@@ -5233,14 +5233,25 @@ mod retained_hybrid_scene_tests {
             .last_graphics_plan_for_test()
             .expect("dismissed graphics plan")
             .expect("dismissed plan");
-        assert_eq!(dismissed_plan.resources().len(), 1);
+        // The panel and the modal are separate translucent groups. The edge of the modal's
+        // shadow only grazes the panel's text, so the two are not merged into one screen surface.
+        assert_eq!(dismissed_plan.resources().len(), 2);
         assert_eq!(dismissed_plan.damage(), &[sytui_engine::PaintRect::new(0, 0, 80, 80)]);
-        let mut expected_dismissed =
-            vec![b"\x1b_Ga=d,i=2,p=2,d=i\x1b\\".to_vec(), b"\x1b_Ga=d,i=2,d=I\x1b\\".to_vec()];
-        expected_dismissed.extend(expected_transfer_chunks(&dismissed_plan, &[3]));
-        expected_dismissed
-            .push(b"\x1b[1;1H\x1b_Ga=p,i=3,p=3,x=0,y=0,w=80,h=80,c=10,r=5,C=1,z=-1\x1b\\".to_vec());
-        assert_eq!(dismissed_graphics, expected_dismissed);
+        let deletes =
+            [b"\x1b_Ga=d,i=2,p=2,d=i\x1b\\".to_vec(), b"\x1b_Ga=d,i=2,d=I\x1b\\".to_vec()];
+        let placements = [
+            b"\x1b[1;1H\x1b_Ga=p,i=4,p=3,x=0,y=0,w=80,h=48,c=10,r=3,C=1,z=-2\x1b\\".to_vec(),
+            b"\x1b[3;1H\x1b_Ga=p,i=3,p=4,x=0,y=0,w=80,h=48,c=10,r=3,C=1,z=-1\x1b\\".to_vec(),
+        ];
+        // Old image out first, both uploads next (in either order), placements last.
+        let uploads = dismissed_graphics.len() - placements.len();
+        assert_eq!(dismissed_graphics[..deletes.len()], deletes);
+        assert_eq!(dismissed_graphics[uploads..], placements);
+        let mut sent = dismissed_graphics[deletes.len()..uploads].to_vec();
+        let mut expected_uploads = expected_transfer_chunks(&dismissed_plan, &[4, 3]);
+        sent.sort();
+        expected_uploads.sort();
+        assert_eq!(sent, expected_uploads);
         assert_eq!(pointer_target(&session, 1, 1), "4");
 
         session.resize_handle(REFLOW_COLUMNS, REFLOW_ROWS).expect("reflow resize");
@@ -5264,8 +5275,12 @@ mod retained_hybrid_scene_tests {
         // The root canvas paints the whole 12x6-cell viewport, so the surface is the viewport
         // size (96x96 px) rather than the root box plus the modal's shadow.
         assert_eq!(reflow_plan.damage(), &[sytui_engine::PaintRect::new(0, 0, 96, 96)]);
-        let mut expected_reflow =
-            vec![b"\x1b_Ga=d,i=3,p=3,d=i\x1b\\".to_vec(), b"\x1b_Ga=d,i=3,d=I\x1b\\".to_vec()];
+        let mut expected_reflow = vec![
+            b"\x1b_Ga=d,i=3,p=4,d=i\x1b\\".to_vec(),
+            b"\x1b_Ga=d,i=4,p=3,d=i\x1b\\".to_vec(),
+            b"\x1b_Ga=d,i=3,d=I\x1b\\".to_vec(),
+            b"\x1b_Ga=d,i=4,d=I\x1b\\".to_vec(),
+        ];
         expected_reflow.extend(expected_transfer_chunks(&reflow_plan, &[1]));
         expected_reflow
             .push(b"\x1b[1;1H\x1b_Ga=p,i=1,p=1,x=0,y=0,w=96,h=96,c=12,r=6,C=1,z=-1\x1b\\".to_vec());
