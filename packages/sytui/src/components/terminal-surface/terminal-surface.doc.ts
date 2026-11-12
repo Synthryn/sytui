@@ -124,7 +124,7 @@ export default {
     {
       name: "className",
       type: "string | (values) => string",
-      default: '"flex-col overflow-hidden"',
+      default: '"flex flex-col overflow-hidden"',
       description: "Replaces the default utilities.",
     },
     {

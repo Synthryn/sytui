@@ -102,7 +102,7 @@ export default {
     {
       name: "className",
       type: "string | (values) => string",
-      default: '"relative flex-col w-full max-w-[256px] h-[192px]"',
+      default: '"relative flex flex-col w-full max-w-[256px] h-[192px]"',
       description:
         "Replaces the default utilities; the height should stay twelve rows, one per gradient.",
     },

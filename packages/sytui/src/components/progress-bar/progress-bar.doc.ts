@@ -31,7 +31,7 @@ export default {
           children: ({ valueText }) =>
             createElement(
               "view",
-              { className: "flex-col" },
+              { className: "flex flex-col" },
               createElement(Label, null, "Steps"),
               createElement(
                 "view",

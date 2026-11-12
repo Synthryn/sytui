@@ -7,7 +7,7 @@ import { Slider, SliderOutput, SliderThumb, SliderTrack } from "./slider.ts";
 const Demo = () =>
   createElement(
     Slider,
-    { defaultValue: 40, minValue: 0, maxValue: 100, className: "flex-col w-full gap-1" },
+    { defaultValue: 40, minValue: 0, maxValue: 100, className: "flex flex-col w-full gap-1" },
     createElement(
       "view",
       { className: "flex justify-between" },
@@ -114,7 +114,7 @@ export default {
     {
       name: "className",
       type: "string | (values) => string",
-      default: '"flex-col w-full"',
+      default: '"flex flex-col w-full"',
       description: "Replaces the default utilities.",
     },
     {
@@ -156,7 +156,7 @@ export default {
   source: `const Demo = () =>
   createElement(
     Slider,
-    { defaultValue: 40, minValue: 0, maxValue: 100, className: "flex-col w-full gap-1" },
+    { defaultValue: 40, minValue: 0, maxValue: 100, className: "flex flex-col w-full gap-1" },
     createElement(
       "view",
       { className: "flex justify-between" },

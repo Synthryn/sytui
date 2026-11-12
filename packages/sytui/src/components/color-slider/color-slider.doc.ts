@@ -9,7 +9,11 @@ import { ColorSlider } from "./color-slider.ts";
 const Demo = () =>
   createElement(
     ColorSlider,
-    { channel: "hue", defaultValue: "hsl(210, 100%, 50%)", className: "flex-col w-full gap-1" },
+    {
+      channel: "hue",
+      defaultValue: "hsl(210, 100%, 50%)",
+      className: "flex flex-col w-full gap-1",
+    },
     createElement(
       "view",
       { className: "flex justify-between" },
@@ -105,7 +109,7 @@ export default {
     {
       name: "className",
       type: "string | (values) => string",
-      default: '"flex-col w-full"',
+      default: '"flex flex-col w-full"',
       description: "Replaces the default utilities.",
     },
     {
@@ -148,7 +152,7 @@ export default {
   source: `const Demo = () =>
   createElement(
     ColorSlider,
-    { channel: "hue", defaultValue: "hsl(210, 100%, 50%)", className: "flex-col w-full gap-1" },
+    { channel: "hue", defaultValue: "hsl(210, 100%, 50%)", className: "flex flex-col w-full gap-1" },
     createElement(
       "view",
       { className: "flex justify-between" },

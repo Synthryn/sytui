@@ -137,7 +137,7 @@ export default {
     {
       name: "className",
       type: "string | (values) => string",
-      default: '"flex-col"',
+      default: '"flex flex-col"',
       description: "Replaces the default utilities.",
     },
     {

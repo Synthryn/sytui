@@ -47,7 +47,7 @@ export default {
       Demo: () =>
         createElement(
           "view",
-          { className: "flex-col" },
+          { className: "flex flex-col" },
           createElement(Button, null, "Before"),
           createElement(
             Tree,

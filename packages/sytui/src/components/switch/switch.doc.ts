@@ -6,7 +6,7 @@ import { Switch } from "./switch.ts";
 const Demo = () =>
   createElement(
     "view",
-    { className: "flex-col" },
+    { className: "flex flex-col" },
     createElement(Switch, { defaultSelected: true }, "Notifications"),
     createElement(Switch, null, "Airplane mode"),
   );
@@ -156,7 +156,7 @@ export default {
   source: `const Demo = () =>
   createElement(
     "view",
-    { className: "flex-col" },
+    { className: "flex flex-col" },
     createElement(Switch, { defaultSelected: true }, "Notifications"),
     createElement(Switch, null, "Airplane mode"),
   );`,

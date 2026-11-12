@@ -6,7 +6,7 @@ import { Separator } from "./separator.ts";
 const Demo = () =>
   createElement(
     "view",
-    { className: "flex-col gap-1" },
+    { className: "flex flex-col gap-1" },
     createElement("text", null, "Above"),
     createElement(Separator, { "aria-label": "Section break" }),
     createElement("text", null, "Below"),
@@ -81,7 +81,7 @@ export default {
   source: `const Demo = () =>
   createElement(
     "view",
-    { className: "flex-col gap-1" },
+    { className: "flex flex-col gap-1" },
     createElement("text", null, "Above"),
     createElement(Separator, { "aria-label": "Section break" }),
     createElement("text", null, "Below"),

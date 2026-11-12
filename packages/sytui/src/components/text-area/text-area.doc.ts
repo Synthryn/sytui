@@ -27,7 +27,7 @@ export default {
       Demo: () =>
         createElement(
           "view",
-          { className: "flex-col" },
+          { className: "flex flex-col" },
           createElement(
             TextField,
             { "aria-label": "First", defaultValue: "first" },

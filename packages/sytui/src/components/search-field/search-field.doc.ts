@@ -10,7 +10,7 @@ const Demo = () =>
   createElement(SearchField, {
     defaultValue: "kitty",
     onSubmit: () => undefined,
-    className: "flex-col",
+    className: "flex flex-col",
     children: ({ isEmpty }) => [
       createElement(Label, { key: "label" }, "Search"),
       createElement(
@@ -129,7 +129,7 @@ export default {
     {
       name: "className",
       type: "string | (values) => string",
-      default: '"flex-col"',
+      default: '"flex flex-col"',
       description: "Replaces the default utilities.",
     },
     {
@@ -181,7 +181,7 @@ export default {
   createElement(SearchField, {
     defaultValue: "kitty",
     onSubmit: () => undefined,
-    className: "flex-col",
+    className: "flex flex-col",
     children: ({ isEmpty }) => [
       createElement(Label, { key: "label" }, "Search"),
       createElement(

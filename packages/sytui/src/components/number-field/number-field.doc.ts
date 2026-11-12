@@ -12,7 +12,7 @@ import { NumberField } from "./number-field.ts";
 const Demo = () =>
   createElement(
     NumberField,
-    { defaultValue: 3, minValue: 0, maxValue: 10, className: "flex-col gap-1" },
+    { defaultValue: 3, minValue: 0, maxValue: 10, className: "flex flex-col gap-1" },
     createElement(Label, null, "Quantity"),
     createElement(
       Group,
@@ -133,7 +133,7 @@ export default {
     {
       name: "className",
       type: "string | (values) => string",
-      default: '"flex-col"',
+      default: '"flex flex-col"',
       description: "Replaces the default utilities.",
     },
     {
@@ -181,7 +181,7 @@ export default {
   source: `const Demo = () =>
   createElement(
     NumberField,
-    { defaultValue: 3, minValue: 0, maxValue: 10, className: "flex-col gap-1" },
+    { defaultValue: 3, minValue: 0, maxValue: 10, className: "flex flex-col gap-1" },
     createElement(Label, null, "Quantity"),
     createElement(
       Group,

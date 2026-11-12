@@ -13,7 +13,7 @@ const Demo = () =>
     {
       defaultValue: new CalendarDate(2026, 6, 10),
       maxValue: new CalendarDate(2026, 12, 31),
-      className: "flex-col gap-1",
+      className: "flex flex-col gap-1",
     },
     createElement(Label, null, "Birthday"),
     createElement(DateInput),
@@ -162,7 +162,7 @@ export default {
     {
       name: "className",
       type: "string | (values) => string",
-      default: "flex-col",
+      default: "flex flex-col",
       description: "Replaces the default utilities.",
     },
     {
@@ -219,7 +219,7 @@ export default {
     {
       defaultValue: new CalendarDate(2026, 6, 10),
       maxValue: new CalendarDate(2026, 12, 31),
-      className: "flex-col gap-1",
+      className: "flex flex-col gap-1",
     },
     createElement(Label, null, "Birthday"),
     createElement(DateInput),

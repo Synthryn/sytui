@@ -81,7 +81,7 @@ function TokenField(): ReactElement {
   };
   return createElement(
     "view",
-    { className: "flex-col" },
+    { className: "flex flex-col" },
     createElement(
       TagGroup,
       {

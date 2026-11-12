@@ -17,7 +17,7 @@ const Demo = () =>
     { defaultValue: "hsl(210, 80%, 50%)" },
     createElement(
       "view",
-      { className: "flex-col gap-1 w-full" },
+      { className: "flex flex-col gap-1 w-full" },
       createElement(ColorSwatch),
       createElement(
         ColorSlider,
@@ -45,7 +45,7 @@ export default {
           children: ({ color }: { color: Color }) =>
             createElement(
               "view",
-              { className: "flex-col gap-1" },
+              { className: "flex flex-col gap-1" },
               createElement(ColorSwatch),
               createElement("text", null, color.toString("hex")),
             ),
@@ -90,7 +90,7 @@ export default {
     { defaultValue: "hsl(210, 80%, 50%)" },
     createElement(
       "view",
-      { className: "flex-col gap-1 w-full" },
+      { className: "flex flex-col gap-1 w-full" },
       createElement(ColorSwatch),
       createElement(
         ColorSlider,

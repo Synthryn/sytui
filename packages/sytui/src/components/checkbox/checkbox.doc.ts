@@ -6,7 +6,7 @@ import { Checkbox } from "./checkbox.ts";
 const Demo = () =>
   createElement(
     "view",
-    { className: "flex-col" },
+    { className: "flex flex-col" },
     createElement(Checkbox, { defaultSelected: true }, "Subscribe to updates"),
     createElement(Checkbox, null, "Accept the terms"),
   );
@@ -29,7 +29,7 @@ export default {
       Demo: () =>
         createElement(
           "view",
-          { className: "flex-col" },
+          { className: "flex flex-col" },
           createElement(Checkbox, { isDisabled: true }, "Unavailable"),
           createElement(Checkbox, { isInvalid: true }, "Required consent"),
         ),
@@ -39,7 +39,7 @@ export default {
       Demo: () =>
         createElement(
           "view",
-          { className: "flex-col" },
+          { className: "flex flex-col" },
           createElement(Checkbox, { isReadOnly: true, defaultSelected: true }, "Locked"),
           createElement(Checkbox, { isRequired: true }, "Agree"),
         ),
@@ -207,7 +207,7 @@ export default {
   source: `const Demo = () =>
   createElement(
     "view",
-    { className: "flex-col" },
+    { className: "flex flex-col" },
     createElement(Checkbox, { defaultSelected: true }, "Subscribe to updates"),
     createElement(Checkbox, null, "Accept the terms"),
   );`,

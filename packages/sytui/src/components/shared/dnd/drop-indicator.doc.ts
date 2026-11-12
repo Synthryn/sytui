@@ -6,7 +6,7 @@ import { DropIndicator } from "./drop-indicator.ts";
 const Demo = () =>
   createElement(
     "view",
-    { className: "flex-col" },
+    { className: "flex flex-col" },
     createElement("text", null, "Apple"),
     createElement(DropIndicator, {
       target: { type: "item", key: "banana", dropPosition: "before" },
@@ -76,7 +76,7 @@ export default {
   source: `const Demo = () =>
   createElement(
     "view",
-    { className: "flex-col" },
+    { className: "flex flex-col" },
     createElement("text", null, "Apple"),
     createElement(DropIndicator, {
       target: { type: "item", key: "banana", dropPosition: "before" },

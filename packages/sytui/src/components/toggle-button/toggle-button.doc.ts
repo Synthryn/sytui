@@ -6,7 +6,7 @@ import { ToggleButton } from "./toggle-button.ts";
 const Demo = () =>
   createElement(
     "view",
-    { className: "flex-col gap-1" },
+    { className: "flex flex-col gap-1" },
     createElement(ToggleButton, { defaultSelected: true }, "Bold"),
     createElement(ToggleButton, null, "Italic"),
   );
@@ -173,7 +173,7 @@ export default {
   source: `const Demo = () =>
   createElement(
     "view",
-    { className: "flex-col gap-1" },
+    { className: "flex flex-col gap-1" },
     createElement(ToggleButton, { defaultSelected: true }, "Bold"),
     createElement(ToggleButton, null, "Italic"),
   );`,

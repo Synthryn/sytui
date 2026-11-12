@@ -11,7 +11,7 @@ import { TimeField } from "./index.ts";
 const Demo = () =>
   createElement(
     TimeField,
-    { defaultValue: new Time(14, 30), className: "flex-col gap-1" },
+    { defaultValue: new Time(14, 30), className: "flex flex-col gap-1" },
     createElement(Label, null, "Alarm"),
     createElement(DateInput),
     createElement(Text, { slot: "description" }, "Type digits, then a or p"),
@@ -145,7 +145,7 @@ export default {
     {
       name: "className",
       type: "string | (values) => string",
-      default: "flex-col",
+      default: "flex flex-col",
       description: "Replaces the default utilities.",
     },
     {
@@ -192,7 +192,7 @@ export default {
   source: `const Demo = () =>
   createElement(
     TimeField,
-    { defaultValue: new Time(14, 30), className: "flex-col gap-1" },
+    { defaultValue: new Time(14, 30), className: "flex flex-col gap-1" },
     createElement(Label, null, "Alarm"),
     createElement(DateInput),
     createElement(Text, { slot: "description" }, "Type digits, then a or p"),

@@ -24,7 +24,7 @@ import { DatePicker } from "./index.ts";
 const Demo = () =>
   createElement(
     DatePicker,
-    { defaultValue: new CalendarDate(2026, 6, 10), className: "flex-col gap-1" },
+    { defaultValue: new CalendarDate(2026, 6, 10), className: "flex flex-col gap-1" },
     createElement(Label, null, "Appointment"),
     createElement(
       Group,
@@ -210,7 +210,7 @@ export default {
     {
       name: "className",
       type: "string | (values) => string",
-      default: "flex-col",
+      default: "flex flex-col",
       description: "Replaces the default utilities.",
     },
     {
@@ -254,7 +254,7 @@ export default {
   source: `const Demo = () =>
   createElement(
     DatePicker,
-    { defaultValue: new CalendarDate(2026, 6, 10), className: "flex-col gap-1" },
+    { defaultValue: new CalendarDate(2026, 6, 10), className: "flex flex-col gap-1" },
     createElement(Label, null, "Appointment"),
     createElement(
       Group,

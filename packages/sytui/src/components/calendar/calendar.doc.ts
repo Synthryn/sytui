@@ -20,7 +20,7 @@ const Demo = () =>
     {
       "aria-label": "Appointment",
       defaultValue: new CalendarDate(2026, 6, 10),
-      className: "flex-col gap-1",
+      className: "flex flex-col gap-1",
     },
     createElement(
       "view",
@@ -209,7 +209,7 @@ export default {
     {
       name: "className",
       type: "string | (values) => string",
-      default: '"flex-col"',
+      default: '"flex flex-col"',
       description: "Replaces the default utilities.",
     },
     {
@@ -276,7 +276,7 @@ export default {
     {
       "aria-label": "Appointment",
       defaultValue: new CalendarDate(2026, 6, 10),
-      className: "flex-col gap-1",
+      className: "flex flex-col gap-1",
     },
     createElement(
       "view",

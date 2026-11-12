@@ -6,7 +6,7 @@ import { Link } from "./link.ts";
 const Demo = () =>
   createElement(
     "view",
-    { className: "flex-col gap-1" },
+    { className: "flex flex-col gap-1" },
     createElement(Link, { onPress: () => undefined }, "Documentation"),
     createElement(Link, { "aria-current": "page" }, "Home"),
   );
@@ -155,7 +155,7 @@ export default {
   source: `const Demo = () =>
   createElement(
     "view",
-    { className: "flex-col gap-1" },
+    { className: "flex flex-col gap-1" },
     createElement(Link, { onPress: () => undefined }, "Documentation"),
     createElement(Link, { "aria-current": "page" }, "Home"),
   );`,
