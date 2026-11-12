@@ -99,6 +99,23 @@ export function inputArrivalRange(
   return Object.freeze([Object.freeze({ start: 0, end: byteLength, sequenceStartArrival })]);
 }
 
+/** One input holding `inputs` in order, each keeping the arrival ranges it was admitted with. */
+export function mergeAdmittedInputs(inputs: readonly Uint8Array[]): Uint8Array {
+  const merged = concatBytes(inputs);
+  const ranges: InputArrivalRange[] = [];
+  let offset = 0;
+  for (const input of inputs) {
+    for (const range of inputArrivalRanges(input)) {
+      ranges.push(
+        Object.freeze({ ...range, start: range.start + offset, end: range.end + offset }),
+      );
+    }
+    offset += input.byteLength;
+  }
+  Object.defineProperty(merged, INPUT_ARRIVAL_RANGES, { value: Object.freeze(ranges) });
+  return merged;
+}
+
 export function admittedInput(
   input: InputRemainder,
   arrivalRanges: readonly InputArrivalRange[],

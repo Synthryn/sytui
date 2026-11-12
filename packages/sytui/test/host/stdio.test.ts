@@ -688,6 +688,27 @@ describe("SyTUI stdio terminal boundary", () => {
     expect(handle.close(CLOSE_PLAN)).toEqual({ outcome: "closed" });
   });
 
+  it("returns the chunks that queued behind a busy reader as one read", async () => {
+    const input = new FakeInput();
+    const output = new FakeOutput();
+    const handle = createStdioTerminalHandle({ input, output, rawMode: false });
+    const wheel = textBytes("\u001b[<65;90;25M");
+
+    expect(handle.open(OPEN_PLAN)).toEqual({ outcome: "opened" });
+    input.emit("data", wheel);
+    input.emit("data", wheel);
+    input.emit("data", wheel);
+
+    const burst = requireInputBytes(await handle.read());
+    expect(burst).toEqual(concatTestBytes([wheel, wheel, wheel]));
+    expect(inputArrivalRanges(burst)).toEqual([
+      { start: 0, end: wheel.byteLength, sequenceStartArrival: 1n },
+      { start: wheel.byteLength, end: 2 * wheel.byteLength, sequenceStartArrival: 2n },
+      { start: 2 * wheel.byteLength, end: 3 * wheel.byteLength, sequenceStartArrival: 3n },
+    ]);
+    expect(handle.close(CLOSE_PLAN)).toEqual({ outcome: "closed" });
+  });
+
   it("reads resize dimensions from a proxied output without installing a global listener", async () => {
     const input = new FakeInput();
     const target = new FakeOutput();

@@ -1,6 +1,7 @@
 import type { InputArrivalRange, NodeTerminalHandleReadResult } from "./host-node-contracts.ts";
 import {
   admittedInput,
+  mergeAdmittedInputs,
   inputArrivalRange,
   inputRemainderByteLengthWithOverflow,
   isInputRemainderEmpty,
@@ -14,6 +15,8 @@ import {
 import type { StdioHandleState } from "./stdio-lifecycle.ts";
 
 const MAX_QUEUED_READS = 256;
+// Below the native admission bound even at one event per byte.
+const MAX_MERGED_READ_BYTES = 4_096;
 const INPUT_QUEUE_OVERFLOW_REASON = "stdio input queue capacity exceeded";
 
 type PendingRead = (result: NodeTerminalHandleReadResult) => void;
@@ -74,12 +77,37 @@ export class StdioInputFraming {
           if (this.#queuedResizeIndex >= 0) this.#queuedResizeIndex += 1;
         }
       }
-      return Promise.resolve({ outcome: "input", input: queued.input });
+      return Promise.resolve({ outcome: "input", input: this.#withQueuedInput(queued) });
     }
     if (this.#eof) return Promise.resolve({ outcome: "eof" });
     return new Promise<NodeTerminalHandleReadResult>((resolve) => {
       this.#pendingReads.push(resolve);
     });
+  }
+
+  /**
+   * Chunks that queued while the caller was busy (a frame in flight) are one read: a wheel or
+   * key burst then costs one admission and one frame, as if the terminal had delivered it whole.
+   */
+  #withQueuedInput(first: QueuedInput): Uint8Array {
+    if (!isInputRemainderEmpty(first.remainder)) return first.input;
+    const inputs = [first.input];
+    let bytes = first.input.byteLength;
+    for (
+      let next = this.#queuedReads[0];
+      next?.outcome === "input" &&
+      isInputRemainderEmpty(next.remainder) &&
+      bytes + next.input.byteLength <= MAX_MERGED_READ_BYTES;
+      next = this.#queuedReads[0]
+    ) {
+      this.#queuedReads.shift();
+      if (this.#queuedResizeIndex >= 0) this.#queuedResizeIndex -= 1;
+      this.#queuedLosslessReads -= 1;
+      this.#queuedInputBytes -= next.retainedBytes;
+      inputs.push(next.input);
+      bytes += next.input.byteLength;
+    }
+    return inputs.length === 1 ? first.input : mergeAdmittedInputs(inputs);
   }
 
   enqueue(result: NodeTerminalHandleReadResult, state: StdioHandleState): void {
