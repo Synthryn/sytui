@@ -176,6 +176,10 @@ rerender }`.
 
 ### Fixed
 
+- Trackpad scrolling: input chunks that arrive while a frame is in flight are read as one burst
+  (up to 4 KiB), so a wheel burst costs one frame per frame time instead of one per report, and
+  surfaces that scroll under a rounded clip whose arcs miss them keep their identity instead of
+  being rasterized and uploaded again on every row.
 - Display typography on the pixel route: Tailwind's `text-2xl` … `text-9xl` (a `font-size` of 24px and
   up) now reach the engine as 2 … 9 cells, layout reserves that many rows and columns per text cell on
   both routes, and the pixel route draws the text that tall in Inter (`font-mono`: JetBrains Mono); cells

@@ -2,7 +2,7 @@
 /**
  * Input-to-output latency of a terminal app in a real PTY (design C2 5.1).
  *
- * usage: node scripts/bench/pty-latency/run.mjs --scenario showcase-tab|showcase-page|showcase-wheel|showcase-hover|showcase-arrow|leaf-2000|leaf-2000-direct
+ * usage: node scripts/bench/pty-latency/run.mjs --scenario showcase-tab|showcase-page|showcase-wheel|showcase-trackpad|showcase-hover|showcase-arrow|leaf-2000|leaf-2000-direct
  *          |list-10k|counter [--route cell|kitty] [--keys N] [--budget p50=33,p95=50] [--cols N --rows N]
  *          [--idle SECONDS] [--profile]
  *
@@ -55,6 +55,12 @@ const SCENARIOS = {
     command: ["showcase/dist/main.js"],
     ready: "SyTUI showcase",
     key: (index) => `\x1b[<${index % 8 < 4 ? 65 : 64};60;20M`,
+  },
+  // A trackpad flick: forty wheel reports per step, down then back up.
+  "showcase-trackpad": {
+    command: ["showcase/dist/main.js"],
+    ready: "SyTUI showcase",
+    key: (index) => `\x1b[<${index % 2 === 0 ? 65 : 64};60;20M`.repeat(40),
   },
   "showcase-hover": {
     command: ["showcase/dist/main.js"],
