@@ -225,6 +225,26 @@ void test(
   },
 );
 
+void test(
+  "keeps its colours when the terminal is resized while it starts",
+  { timeout: 40_000, skip },
+  async () => {
+    const app = launch({ COLORTERM: "truecolor", NO_COLOR: "" });
+    // The colour depth is settled as the first frame is drawn. A resize every millisecond,
+    // each to a size not used just before, leaves the terminal changing right at that moment.
+    for (let i = 0; i < 5000 && !app.screen().includes("SyTUI showcase"); i += 1) {
+      app.terminal.resize(COLUMNS + (i % 40), ROWS + (i % 10));
+      await wait(1);
+    }
+    app.terminal.resize(COLUMNS, ROWS);
+    await app.until("Actions");
+    const { exitCode } = await app.quit();
+    assert.ok(count(app.output, "48;2;") > 0, "the frames carry background colours");
+    assert.ok(count(app.output, "38;2;") > 0, "the frames carry foreground colours");
+    assert.equal(exitCode, 0);
+  },
+);
+
 /** How the app loses its terminal or is told to stop, without a key press. */
 const ENDINGS = [
   { name: "its terminal goes away", end: (terminal) => terminal.destroy() },
