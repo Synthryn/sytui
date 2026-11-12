@@ -49,6 +49,8 @@ pub struct KittyFrameBridge {
     resource_budget: budget::KittyResourceBudget,
     placement_mode: KittyPlacementMode,
     tmux_passthrough: bool,
+    /// How the terminal reads uploaded image samples.
+    pub(super) image_color_space: crate::KittyImageColorSpace,
     /// Temporary files the terminal may not have read yet, shared by clones and generations.
     pub(super) temp_files: Arc<Mutex<KittyTempFileLedger>>,
 }
@@ -108,6 +110,7 @@ impl KittyFrameBridge {
             resource_budget: budget::KittyResourceBudget::default(),
             placement_mode: KittyPlacementMode::Direct,
             tmux_passthrough: false,
+            image_color_space: crate::KittyImageColorSpace::Srgb,
             temp_files: Arc::default(),
         }
     }
@@ -125,6 +128,14 @@ impl KittyFrameBridge {
     ) -> Self {
         self.placement_mode = mode;
         self.tmux_passthrough = behind_tmux;
+        self
+    }
+
+    /// Upload image samples encoded for a terminal that reads them in `space`,
+    /// so they match its cell colors. Images already resident keep their samples.
+    #[must_use]
+    pub const fn with_image_color_space(mut self, space: crate::KittyImageColorSpace) -> Self {
+        self.image_color_space = space;
         self
     }
 
@@ -562,6 +573,7 @@ impl KittyFrameBridge {
             resource_budget: budget::KittyResourceBudget::default(),
             placement_mode: self.placement_mode,
             tmux_passthrough: self.tmux_passthrough,
+            image_color_space: self.image_color_space,
             temp_files: Arc::clone(&self.temp_files),
         }
     }

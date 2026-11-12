@@ -1,0 +1,128 @@
+//! The color space a terminal shows uploaded image samples in.
+//!
+//! Cell colors and image pixels must agree, because a rounded box is cells
+//! with image corners. A terminal that displays image samples as Display P3
+//! while its cells are sRGB shifts every image color; uploading the Display P3
+//! encoding of the same colors cancels the shift.
+
+use std::borrow::Cow;
+use std::collections::HashMap;
+use std::sync::LazyLock;
+
+/// How the terminal interprets the RGB samples of an uploaded image.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum KittyImageColorSpace {
+    /// Samples are shown as sent, like cell colors.
+    #[default]
+    Srgb,
+    /// Samples are read as Display P3 while cell colors are sRGB.
+    DisplayP3,
+}
+
+/// Linear sRGB to linear Display P3 (both D65).
+const SRGB_TO_DISPLAY_P3: [[f32; 3]; 3] =
+    [[0.822_462, 0.177_538, 0.0], [0.033_194, 0.966_806, 0.0], [0.017_083, 0.072_397, 0.910_520]];
+
+/// Linear light for each encoded sRGB sample.
+static LINEAR: LazyLock<[f32; 256]> = LazyLock::new(|| {
+    let mut table = [0.0; 256];
+    for (value, slot) in (0_u8..=255).zip(table.iter_mut()) {
+        let encoded = f32::from(value) / 255.0;
+        *slot = if encoded <= 0.040_45 {
+            encoded / 12.92
+        } else {
+            ((encoded + 0.055) / 1.055).powf(2.4)
+        };
+    }
+    table
+});
+
+/// The sRGB transfer function, which Display P3 shares.
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "the encoded sample is clamped to 0..=255 before the cast"
+)]
+fn encode_sample(linear: f32) -> u8 {
+    let linear = linear.clamp(0.0, 1.0);
+    let encoded =
+        if linear <= 0.003_130_8 { linear * 12.92 } else { 1.055 * linear.powf(1.0 / 2.4) - 0.055 };
+    (encoded * 255.0).round().clamp(0.0, 255.0) as u8
+}
+
+fn srgb_to_display_p3(rgb: [u8; 3]) -> [u8; 3] {
+    let linear = rgb.map(|sample| LINEAR[usize::from(sample)]);
+    SRGB_TO_DISPLAY_P3
+        .map(|row| encode_sample(row[0] * linear[0] + row[1] * linear[1] + row[2] * linear[2]))
+}
+
+impl KittyImageColorSpace {
+    /// The samples to upload for straight-alpha sRGB `rgba` so the terminal
+    /// shows the same colors as its cells do. Alpha is unchanged.
+    #[must_use]
+    pub fn encode(self, rgba: &[u8]) -> Cow<'_, [u8]> {
+        if self == Self::Srgb {
+            return Cow::Borrowed(rgba);
+        }
+        // UI surfaces hold few distinct colors: convert each once.
+        let mut converted: HashMap<[u8; 3], [u8; 3]> = HashMap::new();
+        let mut output = rgba.to_vec();
+        for pixel in output.chunks_exact_mut(4) {
+            let rgb = [pixel[0], pixel[1], pixel[2]];
+            let mapped = *converted.entry(rgb).or_insert_with(|| srgb_to_display_p3(rgb));
+            pixel[..3].copy_from_slice(&mapped);
+        }
+        Cow::Owned(output)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Display P3 samples as an sRGB-referred display shows them: the inverse matrix.
+    fn shown(rgb: [u8; 3]) -> [u8; 3] {
+        const DISPLAY_P3_TO_SRGB: [[f32; 3]; 3] = [
+            [1.224_940, -0.224_940, 0.0],
+            [-0.042_057, 1.042_057, 0.0],
+            [-0.019_638, -0.078_636, 1.098_274],
+        ];
+        let linear = rgb.map(|sample| LINEAR[usize::from(sample)]);
+        DISPLAY_P3_TO_SRGB
+            .map(|row| encode_sample(row[0] * linear[0] + row[1] * linear[1] + row[2] * linear[2]))
+    }
+
+    #[test]
+    fn srgb_terminals_get_the_samples_unchanged_and_uncopied() {
+        let rgba = [30, 58, 138, 255, 1, 2, 3, 4];
+        assert!(
+            matches!(KittyImageColorSpace::Srgb.encode(&rgba), Cow::Borrowed(same) if same == rgba)
+        );
+    }
+
+    #[test]
+    fn a_display_p3_terminal_shows_the_authored_color_after_encoding() {
+        // Colors measured in a terminal that reads image samples as Display P3:
+        // unencoded, (30, 58, 138) showed as (19, 59, 143).
+        for color in [[30, 58, 138], [21, 128, 61], [161, 98, 7], [127, 29, 29], [244, 244, 245]] {
+            let rgba = [color[0], color[1], color[2], 200];
+            let encoded = KittyImageColorSpace::DisplayP3.encode(&rgba);
+            assert_eq!(encoded[3], 200, "alpha is not a color");
+            // Eight-bit samples round twice on the way, most coarsely in the dark end.
+            let seen = shown([encoded[0], encoded[1], encoded[2]]);
+            for (seen, wanted) in seen.into_iter().zip(color) {
+                assert!(seen.abs_diff(wanted) <= 2, "{color:?} shows as {seen} for {wanted}");
+            }
+        }
+        assert_eq!(shown([30, 58, 138]), [19, 59, 143], "the measured shift, reproduced");
+    }
+
+    #[test]
+    fn neutral_colors_do_not_shift() {
+        for gray in [0, 24, 128, 255] {
+            let rgba = [gray, gray, gray, 255];
+            let encoded = KittyImageColorSpace::DisplayP3.encode(&rgba);
+            assert_eq!(&encoded[..3], &[gray, gray, gray]);
+        }
+    }
+}

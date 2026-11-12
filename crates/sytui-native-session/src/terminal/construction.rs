@@ -67,6 +67,8 @@ impl NativeTerminal {
             Ok(physical) => {
                 let mut terminal = Self::from_physical(&physical, maximum_output, graphics_route)?;
                 terminal.behind_tmux = super::process_behind_tmux();
+                terminal.graphics = std::mem::take(&mut terminal.graphics)
+                    .with_image_color_space(super::process_image_color_space());
                 Ok(terminal)
             }
             Err(sytui_terminal::TerminalAdapterError::NotTerminal) => {

@@ -31,7 +31,7 @@ impl KittyFrameBridge {
         resource: &KittyFrameResource,
         image_id: KittyImageId,
     ) -> Option<KittyTransferFrame> {
-        let object = KittyTempFile::create(&resource.rgba).ok()?;
+        let object = KittyTempFile::create(&self.image_color_space.encode(&resource.rgba)).ok()?;
         let transfer = KittyTransferFrame::temp_file(&object, resource.width, resource.height)
             .and_then(|frame| frame.with_image_id(image_id))
             .ok()?;
@@ -274,15 +274,15 @@ impl KittyFrameBridge {
                         return Ok(transfer);
                     }
                 }
-                let payload =
-                    KittyTransferPayload::rgba(resource.width, resource.height, &resource.rgba)
-                        .and_then(|payload| payload.choose_compression(&graphics.encoding))
-                        .map_err(|error| {
-                            KittyFramePlanError::new(
-                                KittyFramePlanErrorKind::Framing,
-                                error.to_string(),
-                            )
-                        })?;
+                let samples = self.image_color_space.encode(&resource.rgba);
+                let payload = KittyTransferPayload::rgba(resource.width, resource.height, &samples)
+                    .and_then(|payload| payload.choose_compression(&graphics.encoding))
+                    .map_err(|error| {
+                        KittyFramePlanError::new(
+                            KittyFramePlanErrorKind::Framing,
+                            error.to_string(),
+                        )
+                    })?;
                 let transfer = KittyTransferFrame::new(
                     &payload,
                     TransferLimits::default_for(crate::TransferMedia::Chunked),

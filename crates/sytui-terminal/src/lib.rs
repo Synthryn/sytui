@@ -39,6 +39,7 @@ use kitty::placement::frame_plan as kitty_frame_plan;
 use kitty::placement::geometry as kitty_geometry;
 use kitty::placement::placeholder as kitty_placeholder;
 use kitty::placement::stacking as kitty_stacking;
+pub use kitty::transfer::color::KittyImageColorSpace;
 use kitty::transfer::framing as kitty_framing;
 use kitty::transfer::payload as kitty_payload;
 use kitty::transfer::temp_file as kitty_temp_file;

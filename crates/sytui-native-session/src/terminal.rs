@@ -82,6 +82,39 @@ pub(super) fn process_behind_tmux() -> bool {
     behind_tmux(|name| std::env::var_os(name).is_some_and(|value| !value.is_empty()))
 }
 
+/// How the terminal reads uploaded image samples, from its identity.
+///
+/// `SYTUI_IMAGE_COLOR_SPACE` (`srgb` or `display-p3`) decides when set. Otherwise
+/// Ghostty on macOS counts as Display P3: it shows image samples in that space
+/// while its cells are sRGB by default, so unencoded image colors would not
+/// match the cells beside them.
+pub(super) fn image_color_space(
+    declared: Option<&str>,
+    terminal_program: Option<&str>,
+    macos: bool,
+) -> sytui_terminal::KittyImageColorSpace {
+    match declared {
+        Some("display-p3") => sytui_terminal::KittyImageColorSpace::DisplayP3,
+        Some("srgb") => sytui_terminal::KittyImageColorSpace::Srgb,
+        _ if macos && terminal_program == Some("ghostty") => {
+            sytui_terminal::KittyImageColorSpace::DisplayP3
+        }
+        _ => sytui_terminal::KittyImageColorSpace::Srgb,
+    }
+}
+
+#[expect(
+    clippy::disallowed_methods,
+    reason = "The native terminal owner snapshots route markers once at construction."
+)]
+pub(super) fn process_image_color_space() -> sytui_terminal::KittyImageColorSpace {
+    image_color_space(
+        std::env::var("SYTUI_IMAGE_COLOR_SPACE").ok().as_deref(),
+        std::env::var("TERM_PROGRAM").ok().as_deref(),
+        cfg!(target_os = "macos"),
+    )
+}
+
 impl NativeGraphicsRoute {
     #[expect(
         clippy::disallowed_methods,
