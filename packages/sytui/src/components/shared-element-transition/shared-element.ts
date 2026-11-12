@@ -36,8 +36,8 @@ export interface SharedElementProps extends RenderProps<SharedElementRenderProps
 
 export const DEFAULT_SHARED_ELEMENT_DURATION = 200;
 
-/** Opacity, translate and scale: what a move animates. */
-const MOVED = "opacity, translate, scale";
+/** Translate and scale: what a move animates. */
+const MOVED = "translate, scale";
 const SETTLED: CSSProperties = { translate: "0px 0px", scale: "1 1" };
 
 type Phase = "rest" | "hidden" | "offset" | "settle";
@@ -57,7 +57,8 @@ export function offsetStyle(from: DirectRect, to: DirectRect): CSSProperties {
 /**
  * An element that glides from where a same-named one just was. It is committed three times so the
  * motion engine, which never transitions an element's first evaluation, sees each step: hidden at
- * its new place (no transition); once the host reports where that is, shown at the old place
+ * its new place (no transition, and by `visibility`, since a translucent box makes the engine
+ * draw everything behind it as one image); once the host reports where that is, shown at the old place
  * (a 1 ms transition); then back at no offset over `duration`. Cell terminals ignore translate and
  * scale, so there it simply appears in its place.
  */
@@ -108,11 +109,11 @@ export function SharedElement(props: SharedElementProps): ReactElement {
   });
   const defaultStyle: CSSProperties | undefined =
     phase === "hidden"
-      ? { opacity: 0 }
+      ? { visibility: "hidden" }
       : phase === "offset"
-        ? { opacity: 1, ...offset, ...transition(1) }
+        ? { visibility: "visible", ...offset, ...transition(1) }
         : phase === "settle"
-          ? { opacity: 1, ...SETTLED, ...transition(duration) }
+          ? { visibility: "visible", ...SETTLED, ...transition(duration) }
           : undefined;
   const resolved = useRenderProps({
     className: props.className,

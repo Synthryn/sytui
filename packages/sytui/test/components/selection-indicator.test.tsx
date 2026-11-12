@@ -130,19 +130,19 @@ describe("SharedElement and SelectionIndicator", () => {
     await vi.waitFor(() => expect(settled()?.transitionDuration).toBe("200ms"));
     const moved = styles.filter(isStyled);
     const [hidden, shifted, released] = moved;
-    expect(hidden).toEqual({ opacity: 0 });
+    expect(hidden).toEqual({ visibility: "hidden" });
     // The tabs are as wide as each other, so the indicator starts one tab to the left.
     const back = columnOf(alpha) - columnOf(bravo);
     expect(shifted).toMatchObject({
-      opacity: 1,
+      visibility: "visible",
       translate: `${back}ch 0ch`,
       scale: "1 1",
-      transitionProperty: "opacity, translate, scale",
+      transitionProperty: "translate, scale",
       transitionDuration: "1ms",
     });
     expect(back).toBeLessThan(0);
     expect(released).toMatchObject({
-      opacity: 1,
+      visibility: "visible",
       translate: "0px 0px",
       scale: "1 1",
       transitionDuration: "200ms",
