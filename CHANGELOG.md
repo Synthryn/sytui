@@ -196,6 +196,12 @@ rerender }`.
   a resize. The size is no longer part of that check. A resize in the few milliseconds after the first
   frame also ended the app with `native terminal control generation is stale`: the queued mouse-mode
   request was refused and startup failed. The request is now sent again.
+- Trackpad scrolling at a limit: wheel-left and wheel-right reports (buttons 66/67) were read as
+  wheel-up and wheel-down, so the sideways component of a gesture moved the page a row down at the
+  top and the next upward report pulled it back. They are horizontal now and never scroll
+  vertically. A wheel report no longer makes text selection read the whole frame (about 7 ms per
+  scroll frame). `node scripts/bench/pty-latency/trackpad.mjs` replays steps, bursts and momentum
+  past a limit and reports per-frame scroll offsets.
 - Trackpad scrolling: input chunks that arrive while a frame is in flight are read as one burst
   (up to 4 KiB), so a wheel burst costs one frame per frame time instead of one per report, and
   surfaces that scroll under a rounded clip whose arcs miss them keep their identity instead of
