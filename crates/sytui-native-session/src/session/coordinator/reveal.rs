@@ -1,8 +1,8 @@
 //! Reveal the focused node through its scroll owners during a commit.
 
 use sytui_engine::{
-    Engine, FocusGeometry, FocusScrollAdjustment, LayoutOverlayGeometry, LayoutResult,
-    LayoutViewport, MAX_FOCUS_DEPTH, RichStyleBudget, StyleLocalStateKey,
+    Engine, FocusGeometry, FocusScrollAdjustment, LayoutNode, LayoutResult, LayoutViewport,
+    MAX_FOCUS_DEPTH, RichStyleBudget, StyleLocalStateKey,
 };
 use sytui_protocol::{
     BoundedText, CURRENT_PROTOCOL_REVISION, HostHandle, MAX_TEXT_BYTES, Mutation, MutationBatch,
@@ -55,7 +55,7 @@ pub(super) fn reveal_focused_node(
         else {
             return Ok(layout);
         };
-        if let Some(inside) = overlay_scope(&layout, &pending.context, target) {
+        if let Some(inside) = overlay_scope(candidate, pending.viewport, target) {
             adjustments.retain(|adjustment| inside.contains(&adjustment.container_id));
         }
         if adjustments.is_empty() {
@@ -70,37 +70,29 @@ pub(super) fn reveal_focused_node(
     Ok(layout)
 }
 
-/// The nodes from `target` up to the root of the overlay that holds it, or
+/// The nodes from the root of the overlay that holds `target` down to it, or
 /// `None` when it is in the page.
 ///
 /// A popup is laid out under its trigger and drawn against the viewport, so
-/// scrolling what lies above its root moves the page and reveals nothing.
-fn overlay_scope(layout: &LayoutResult, context: &CommitContext, target: u64) -> Option<Vec<u64>> {
-    let roots: Vec<u64> = context
-        .overlays
-        .iter()
-        .map(|overlay| match overlay.geometry {
-            LayoutOverlayGeometry::Retained { root_id, .. } => root_id,
-            LayoutOverlayGeometry::Rectangle { .. } => overlay.owner_id,
-        })
-        .collect();
-    let mut inside = Vec::new();
-    let mut current = Some(target);
-    while let Some(id) = current {
-        if inside.contains(&id) || inside.len() >= MAX_FOCUS_DEPTH {
-            return None;
+/// scrolling what lies above its root moves the page and reveals nothing. The
+/// node itself says it is an overlay; its projection may only arrive with a
+/// later commit, after the host has measured it.
+fn overlay_scope(engine: &Engine, viewport: ViewportSnapshot, target: u64) -> Option<Vec<u64>> {
+    fn descend(node: &LayoutNode, target: u64, path: &mut Vec<(u64, bool)>) -> bool {
+        path.push((node.id, node.overlay));
+        if node.id == target || node.children.iter().any(|child| descend(child, target, path)) {
+            return true;
         }
-        inside.push(id);
-        if roots.contains(&id) {
-            return Some(inside);
-        }
-        current = layout
-            .placements
-            .iter()
-            .find(|placement| placement.id == id && !placement.is_overlay)
-            .and_then(|placement| placement.owner_id);
+        path.pop();
+        false
     }
-    None
+    let request = engine.layout_request(viewport.layout()).ok()?;
+    let mut path = Vec::new();
+    if !descend(&request.root, target, &mut path) {
+        return None;
+    }
+    let root = path.iter().rposition(|(_, overlay)| *overlay)?;
+    Some(path[root..].iter().map(|(id, _)| *id).collect())
 }
 
 fn focused_node(context: &CommitContext) -> Option<u64> {
