@@ -377,3 +377,27 @@ fn default_raster_text_columns_align_with_cell_boundaries() {
         }
     }
 }
+
+#[test]
+fn display_typography_makes_only_its_own_text_pixels() {
+    let mut engine = card(&[white(), ("fontWeight", PropertyValue::Integer(900))]);
+    let frame = frame(&mut engine);
+    let placements = frame.graphics().placements();
+    assert_eq!(placements.len(), 1, "{placements:?}");
+    let destination = placements[0].destination();
+    assert!(
+        destination.width <= 12 * CELL.0 && destination.height <= 3 * CELL.1,
+        "the surface is the text box, not the scene around it: {destination:?}"
+    );
+    let surface = card_surface(&frame);
+    assert_eq!(
+        pixel(surface, surface.width() - 1, surface.height() - 1)[3],
+        0,
+        "the surface holds glyphs only; cells keep painting the card behind them"
+    );
+    assert_ne!(
+        frame.screen().cell(2, 11).expect("card cell").style().id(),
+        frame.screen().cell(4, 19).expect("root cell").style().id(),
+        "the card is still cells"
+    );
+}

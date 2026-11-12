@@ -261,8 +261,12 @@ pub(super) fn build_paint_nodes(
             .with_policy(style.text())
             .with_stacking(stacking);
             if super::text::has_display_typography(node) {
-                // Cells cannot draw the authored weight, family or size.
-                anchor = anchor.with_promotion_reason(RasterPromotionReason::DisplayTypography);
+                // Cells cannot draw the authored weight, family or size. The
+                // text is its own stacking context, so only its own box
+                // becomes pixels and everything around it stays cells.
+                anchor = anchor
+                    .with_stacking(StackingMetadata::isolated(stacking.z_index, stacking.order))
+                    .with_promotion_reason(RasterPromotionReason::DisplayTypography);
             }
             body.push(anchor, rich_budget)?;
         }
