@@ -44,7 +44,7 @@ const PRIMARY =
   "px-2 bg-primary text-primary-foreground data-[focus-visible]:underline data-[hovered]:bg-primary/80";
 const QUIET =
   "px-2 bg-muted text-foreground data-[focus-visible]:underline data-[hovered]:bg-border";
-const FIELD = "flex-col";
+const FIELD = "flex flex-col";
 const INPUT = "flex-1 bg-muted px-1 data-[focus-visible]:underline";
 const PROSE = "whitespace-normal text-muted-foreground";
 
@@ -92,10 +92,10 @@ export function SettingsForm(): ReactElement {
   const [digest, setDigest] = useState(false);
   const [saved, setSaved] = useState("Nothing saved yet");
   return (
-    <view className="flex-col gap-1">
+    <view className="flex flex-col gap-1">
       <Form
         aria-label="Account settings"
-        className="flex-col gap-1"
+        className="flex flex-col gap-1"
         onSubmit={(event) => {
           const summary = `${event.data.name ?? ""} <${event.data.email ?? ""}>`;
           setSaved(`Saved ${summary}`);
@@ -178,12 +178,12 @@ export function PeopleTable(): ReactElement {
   );
   const active = PEOPLE.find((person) => person.id === activeId) ?? PEOPLE[0];
   return (
-    <view className="flex-col gap-1">
+    <view className="flex flex-col gap-1">
       <SearchField
         aria-label="Search people"
         value={query}
         onChange={setQuery}
-        className="flex-col"
+        className="flex flex-col"
       >
         <view className="flex flex-row gap-1">
           <Label>Search</Label>
@@ -234,7 +234,7 @@ export function PeopleTable(): ReactElement {
         <DialogTrigger isOpen={open} onOpenChange={setOpen}>
           <Button className={QUIET}>Details</Button>
           <Sheet side="right" isDismissable>
-            <Dialog aria-label="Person details" className="flex-col gap-1 p-1">
+            <Dialog aria-label="Person details" className="flex flex-col gap-1 p-1">
               <Heading slot="title" level={2} className="font-bold text-ring">
                 {active?.name ?? ""}
               </Heading>
@@ -316,7 +316,7 @@ export function EditorLayout(): ReactElement {
     }
   };
   return (
-    <view className="flex-col gap-1">
+    <view className="flex flex-col gap-1">
       <MenuTrigger>
         <Button className={`${QUIET} self-start`}>File</Button>
         <Popover>
@@ -327,18 +327,18 @@ export function EditorLayout(): ReactElement {
           </Menu>
         </Popover>
       </MenuTrigger>
-      <view className="flex-col gap-1 2xl:flex 2xl:flex-row 2xl:gap-2">
+      <view className="flex flex-col gap-1 2xl:flex 2xl:flex-row 2xl:gap-2">
         <Tree
           aria-label="Files"
           defaultExpandedKeys={["src"]}
           onAction={(key) => open(String(key))}
-          className="flex-col 2xl:w-[24ch] 2xl:shrink-0"
+          className="flex flex-col 2xl:w-[24ch] 2xl:shrink-0"
         >
           {folder("src", ["src/main.ts", "src/app.tsx"])}
           {folder("docs", ["docs/README.md"])}
           {file("package.json")}
         </Tree>
-        <view className="flex-col flex-1 min-w-0">
+        <view className="flex flex-col flex-1 min-w-0">
           {openFiles.length === 0 ? (
             <text className={PROSE}>Open a file from the tree.</text>
           ) : (
@@ -352,7 +352,7 @@ export function EditorLayout(): ReactElement {
               </TabList>
               {openFiles.map((path) => (
                 <TabPanel key={path} id={path}>
-                  <view className="flex-col bg-muted px-2">
+                  <view className="flex flex-col bg-muted px-2">
                     <text className="whitespace-pre text-foreground">{FILES[path] ?? ""}</text>
                   </view>
                 </TabPanel>

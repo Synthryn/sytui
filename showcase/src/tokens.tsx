@@ -36,12 +36,16 @@ function Editor(props: {
       value={props.value}
       onChange={(color) => props.onChange(color.toString("hex").toLowerCase())}
     >
-      <view className="flex-col gap-1 flex-1 min-w-0" aria-label={props.token} {...ROLE.region}>
+      <view
+        className="flex flex-col gap-1 flex-1 min-w-0"
+        aria-label={props.token}
+        {...ROLE.region}
+      >
         <view className="flex flex-row gap-1 items-center">
           <ColorSwatch className="w-6 h-1">{" ".repeat(6)}</ColorSwatch>
           <text className="font-bold text-foreground">{props.token}</text>
         </view>
-        <ColorField className="flex-col" aria-label="Hex value">
+        <ColorField className="flex flex-col" aria-label="Hex value">
           <view className="flex flex-row gap-1">
             <Label>Hex</Label>
             <Input className="flex-1 bg-muted px-1 data-[focus-visible]:underline" />
@@ -85,7 +89,7 @@ function Export(props: { block: string; clipboard?: Clipboard | undefined }): Re
           {status}
         </text>
       </view>
-      <view className="flex-col bg-muted px-2">
+      <view className="flex flex-col bg-muted px-2">
         <text className="whitespace-pre text-foreground">{props.block}</text>
       </view>
     </Section>
@@ -97,11 +101,11 @@ export function TokenEditor(props: AppPageProps): ReactElement {
   const [token, setToken] = useState<TokenName>("--color-primary");
   const { tokens, mode, clipboard } = props;
   return (
-    <view className="flex-col gap-1">
+    <view className="flex flex-col gap-1">
       <text className="whitespace-pre-wrap text-muted-foreground">
         {`Pick a token and change its colour: every component re-themes at once. Editing the ${mode} theme. Radius and spacing tokens do not apply: the terminal draws on a cell grid.`}
       </text>
-      <view className="flex-col gap-1 2xl:flex 2xl:flex-row 2xl:gap-2">
+      <view className="flex flex-col gap-1 2xl:flex 2xl:flex-row 2xl:gap-2">
         <ListBox
           aria-label="Tokens"
           selectionMode="single"

@@ -1,4 +1,4 @@
-import { useState, type ReactElement } from "react";
+import { useEffect, useRef, useState, type ReactElement } from "react";
 import { COMPONENT_DOCS, GROUP_ORDER } from "sytui/_internal/docs";
 import {
   Button,
@@ -15,6 +15,7 @@ import {
   componentThemeCss,
   run,
   type ComponentDoc,
+  type DirectHandle,
   useApp,
   useClipboard,
   useRenderContext,
@@ -77,25 +78,50 @@ function Sidebar(props: {
   open: (doc: Entry) => void;
   className: string;
 }): ReactElement {
+  const list = useRef<DirectHandle>(null);
+  const current = useRef<DirectHandle>(null);
+  // Opening a page by filter or from another page leaves its link wherever the
+  // list was scrolled: bring it into view once, then leave scrolling to the reader.
+  const reveal = useRef(true);
+  useEffect(() => {
+    reveal.current = true;
+  }, [props.slug, props.filtering]);
+  const bringIntoView = (): void => {
+    const view = list.current?.getRect() ?? null;
+    const item = current.current?.getRect() ?? null;
+    const scroll = list.current?.getScroll() ?? null;
+    if (!reveal.current || view === null || item === null || scroll === null) return;
+    reveal.current = false;
+    const above = view.row - item.row;
+    const below = item.row + item.height - (view.row + view.height);
+    if (above > 0) list.current?.scrollTo(Math.max(0, scroll.offset.row - above - 1));
+    else if (below > 0) list.current?.scrollTo(scroll.offset.row + below + 1);
+  };
   const link = (doc: Entry, mark: boolean): ReactElement => (
-    <Link
+    <view
       key={doc.slug}
-      aria-current={doc.slug === props.slug ? "page" : undefined}
-      onPress={() => props.open(doc)}
-      className={({ isCurrent, isHovered, isFocusVisible }) =>
-        `flex flex-row px-2 rounded-lg ${
-          isCurrent ? "bg-secondary text-foreground font-bold" : "text-muted-foreground"
-        } ${isHovered && !isCurrent ? "bg-muted text-foreground" : ""} ${
-          isFocusVisible ? "ring-2 ring-ring" : ""
-        }`
-      }
+      {...(doc.slug === props.slug ? { ref: current, onLayoutChange: bringIntoView } : {})}
+      className="flex flex-col"
     >
-      {`${mark ? "› " : ""}${doc.name}`}
-    </Link>
+      <Link
+        aria-current={doc.slug === props.slug ? "page" : undefined}
+        onPress={() => props.open(doc)}
+        className={({ isCurrent, isHovered, isFocusVisible }) =>
+          `flex flex-row px-2 rounded-lg ${
+            isCurrent ? "bg-secondary text-foreground font-bold" : "text-muted-foreground"
+          } ${isHovered && !isCurrent ? "bg-muted text-foreground" : ""} ${
+            isFocusVisible ? "ring-2 ring-ring" : ""
+          }`
+        }
+      >
+        {`${mark ? "› " : ""}${doc.name}`}
+      </Link>
+    </view>
   );
   const top = props.docs[0];
   return (
     <Toolbar
+      ref={list}
       orientation="vertical"
       aria-label="Components"
       className={`${props.className} flex flex-col overflow-y-auto px-1`}
@@ -115,7 +141,7 @@ function Sidebar(props: {
         GROUPS.map((group) => {
           const members = props.docs.filter((doc) => doc.group === group);
           return members.length === 0 ? null : (
-            <view key={group} className="flex-col">
+            <view key={group} className="flex flex-col">
               <Heading level={2} className="text-foreground font-bold px-2 mt-1">
                 {group}
               </Heading>
@@ -194,7 +220,7 @@ export function Showcase(props: ShowcaseProps = {}): ReactElement {
             const first = matches[0];
             if (first !== undefined) open(first);
           }}
-          className="flex-col px-3 mb-1"
+          className="flex flex-col px-3 mb-1"
         >
           <view className="flex flex-row gap-1 bg-card rounded-lg px-2">
             <Label className="text-muted-foreground">{`${ICON.search} Filter`}</Label>
@@ -276,8 +302,8 @@ function RendererSwitch(props: {
 function AppPageView(props: AppPageProps & { page: AppPage }): ReactElement {
   const { page, ...rest } = props;
   return (
-    <view className="flex-col gap-1" {...ROLE.document} aria-label={page.name}>
-      <view className="flex-col">
+    <view className="flex flex-col gap-1" {...ROLE.document} aria-label={page.name}>
+      <view className="flex flex-col">
         <Heading level={1} className="text-foreground font-bold">
           {page.name}
         </Heading>

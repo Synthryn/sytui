@@ -16,8 +16,8 @@ const PROSE = "whitespace-normal text-muted-foreground";
 
 export function Section({ title, children }: { title: string; children: ReactNode }): ReactElement {
   return (
-    <view className="flex-col" aria-label={title} {...ROLE.region}>
-      <Heading level={2} className="text-foreground font-bold mb-1">
+    <view className="flex flex-col" aria-label={title} {...ROLE.region}>
+      <Heading level={2} className="text-foreground font-bold">
         {title}
       </Heading>
       {children}
@@ -26,7 +26,7 @@ export function Section({ title, children }: { title: string; children: ReactNod
 }
 
 /** A raised frame around an example or a block of code. */
-const FRAME = "flex-col bg-background rounded-xl px-3 py-1";
+const FRAME = "flex flex-col bg-background rounded-xl px-3 py-1";
 
 const CODE_COLOR: Readonly<Record<CodeToken["kind"], string>> = {
   plain: "text-foreground",
@@ -40,7 +40,7 @@ const CODE_COLOR: Readonly<Record<CodeToken["kind"], string>> = {
 /** Source with colours, one row per line; leading spaces are kept so the indentation reads. */
 function Code({ source }: { source: string }): ReactElement {
   return (
-    <view className="flex-col flex-1 min-w-0">
+    <view className="flex flex-col flex-1 min-w-0">
       {source.split("\n").map((line, row) => (
         <view key={row} className="flex flex-row">
           {line === "" ? (
@@ -66,7 +66,7 @@ function Entry(props: {
   description: string;
 }): ReactElement {
   return (
-    <view className="flex-col 2xl:flex 2xl:flex-row 2xl:gap-2 mb-1">
+    <view className="flex flex-col 2xl:flex 2xl:flex-row 2xl:gap-2 mb-1">
       <view className="flex flex-row gap-1 2xl:w-[48ch] 2xl:shrink-0">
         <text className="font-bold text-foreground">{props.name}</text>
         {props.type === undefined ? null : (
@@ -120,7 +120,7 @@ function SourceBlock({
       <doc.Demo />
       <view className="flex flex-row gap-2 bg-card rounded-lg px-2 py-1">
         <Code source={doc.source} />
-        <view className="flex-col items-end shrink-0">
+        <view className="flex flex-col items-end shrink-0">
           <Button variant="quiet" onPress={copy} aria-label="Copy source">
             {status.startsWith("Copied") ? `${ICON.check} Copied` : `${ICON.copy} Copy`}
           </Button>
@@ -148,8 +148,8 @@ export function DocPage({
   clipboard?: Clipboard;
 }): ReactElement {
   return (
-    <view className="flex-col gap-1" {...ROLE.document} aria-label={doc.name}>
-      <view className="flex-col">
+    <view className="flex flex-col gap-1" {...ROLE.document} aria-label={doc.name}>
+      <view className="flex flex-col">
         <Heading level={1} className="text-foreground font-bold">
           {doc.name}
         </Heading>
