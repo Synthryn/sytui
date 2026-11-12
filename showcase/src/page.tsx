@@ -79,13 +79,24 @@ function Entry(props: {
   );
 }
 
+/** Centres an example with room around it; the example is at least 40 columns wide. */
+function Stage({ children }: { children: ReactNode }): ReactElement {
+  return (
+    <view className="flex flex-col items-center py-1">
+      <view className="flex flex-col min-w-[40ch] max-w-full">{children}</view>
+    </view>
+  );
+}
+
 function Demos({ doc }: { doc: ComponentDoc }): ReactElement {
   return (
     <>
       {(doc.variants ?? []).map(({ title, Demo }) => (
         <Section key={title} title={title}>
           <view className={FRAME}>
-            <Demo />
+            <Stage>
+              <Demo />
+            </Stage>
           </view>
         </Section>
       ))}
@@ -117,7 +128,9 @@ function SourceBlock({
   };
   return (
     <view className={`${FRAME} gap-1`} aria-label="Example" {...ROLE.region}>
-      <doc.Demo />
+      <Stage>
+        <doc.Demo />
+      </Stage>
       <view className="flex flex-row gap-2 bg-card rounded-lg px-2 py-1">
         <Code source={doc.source} />
         <view className="flex flex-col items-end shrink-0">
@@ -148,7 +161,11 @@ export function DocPage({
   clipboard?: Clipboard;
 }): ReactElement {
   return (
-    <view className="flex flex-col gap-1" {...ROLE.document} aria-label={doc.name}>
+    <view
+      className="flex flex-col gap-1 w-full max-w-[112ch]"
+      {...ROLE.document}
+      aria-label={doc.name}
+    >
       <view className="flex flex-col">
         <Heading level={1} className="text-foreground font-bold">
           {doc.name}

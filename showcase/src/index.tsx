@@ -262,7 +262,7 @@ export function Showcase(props: ShowcaseProps = {}): ReactElement {
           ) : null}
           {showPage ? (
             <view className="flex flex-col flex-1 min-w-0 bg-card rounded-xl px-4 py-1 mr-2">
-              <view className="flex flex-col flex-1 min-h-0 overflow-y-auto">
+              <view className="flex flex-col flex-1 min-h-0 overflow-y-auto items-center">
                 {doc === undefined ? null : "Page" in doc ? (
                   <AppPageView
                     key={doc.slug}
@@ -322,7 +322,11 @@ function RendererSwitch(props: {
 function AppPageView(props: AppPageProps & { page: AppPage }): ReactElement {
   const { page, ...rest } = props;
   return (
-    <view className="flex flex-col gap-1" {...ROLE.document} aria-label={page.name}>
+    <view
+      className="flex flex-col gap-1 w-full max-w-[112ch]"
+      {...ROLE.document}
+      aria-label={page.name}
+    >
       <view className="flex flex-col">
         <Heading level={1} className="text-foreground font-bold">
           {page.name}
