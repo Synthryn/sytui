@@ -40,9 +40,8 @@ import {
 } from "sytui";
 import { ROLE } from "./page.tsx";
 
-const FIELD = "flex flex-col";
 const INPUT =
-  "flex-1 rounded-lg bg-muted text-foreground px-2 ring-1 ring-border data-[focused]:ring-2 data-[focused]:ring-ring data-[invalid]:ring-destructive";
+  "rounded-lg bg-muted text-foreground px-2 ring-1 ring-border data-[focused]:ring-2 data-[focused]:ring-ring data-[invalid]:ring-destructive";
 const PROSE = "whitespace-normal text-muted-foreground";
 
 interface Note {
@@ -50,9 +49,27 @@ interface Note {
   description: string;
 }
 
+/** One titled card of the settings page. */
+function Section(props: {
+  title: string;
+  description: string;
+  children: ReactElement | readonly ReactElement[];
+}): ReactElement {
+  return (
+    <view className="flex flex-col bg-background rounded-xl px-3 py-1">
+      <Heading level={2} className="text-foreground font-bold">
+        {props.title}
+      </Heading>
+      <text className={PROSE}>{props.description}</text>
+      <view className="flex flex-col gap-1 mt-1">{props.children}</view>
+    </view>
+  );
+}
+
 function textField(props: {
   name: string;
   label: string;
+  hint: string;
   required?: boolean;
   defaultValue?: string;
   validate?: (value: string) => string | null;
@@ -63,14 +80,29 @@ function textField(props: {
       isRequired={props.required ?? false}
       defaultValue={props.defaultValue ?? ""}
       {...(props.validate === undefined ? {} : { validate: props.validate })}
-      className={FIELD}
+      className="flex flex-col flex-1 min-w-[24ch]"
     >
-      <view className="flex flex-row gap-1">
-        <Label className="w-[12ch] shrink-0">{props.label}</Label>
-        <Input className={INPUT} />
-      </view>
+      <Label className="text-foreground font-bold">{props.label}</Label>
+      <Input className={INPUT} />
+      <Text slot="description" className={PROSE}>
+        {props.hint}
+      </Text>
       <FieldError className="text-destructive" />
     </TextField>
+  );
+}
+
+/** Label on the left, control on the right: the whole row is the press target of the control. */
+const SETTING =
+  "flex flex-row-reverse justify-between gap-3 text-foreground data-[focus-visible]:underline";
+
+/** A setting: its control row, then what it does. */
+function settingRow(description: string, control: ReactElement): ReactElement {
+  return (
+    <view key={description} className="flex flex-col">
+      {control}
+      <text className={PROSE}>{description}</text>
+    </view>
   );
 }
 
@@ -82,14 +114,14 @@ const url = (value: string): string | null =>
     ? null
     : "Start the address with http:// or https://";
 
-/** A settings form: required and checked fields, a submit that validates, then a Toast. */
+/** A settings page: cards of fields and switches, a submit that validates, then a Toast. */
 export function SettingsForm(): ReactElement {
   const [queue] = useState(() => new ToastQueue<Note>());
   const [news, setNews] = useState(true);
   const [digest, setDigest] = useState(false);
   const [saved, setSaved] = useState("Nothing saved yet");
   return (
-    <view className="flex flex-col gap-1">
+    <view className="flex flex-col gap-1 w-full max-w-[96ch]">
       <Form
         aria-label="Account settings"
         className="flex flex-col gap-1"
@@ -100,23 +132,52 @@ export function SettingsForm(): ReactElement {
         }}
         onReset={() => setSaved("Reset to the defaults")}
       >
-        {textField({ name: "name", label: "Name", required: true, defaultValue: "Ada Lovelace" })}
-        {textField({ name: "email", label: "Email", required: true, validate: email })}
-        {textField({ name: "site", label: "Website", validate: url })}
-        <Switch isSelected={news} onChange={setNews}>
-          Product news
-        </Switch>
-        <Checkbox isSelected={digest} onChange={setDigest}>
-          Weekly digest
-        </Checkbox>
-        <view className="flex flex-row gap-2">
-          <Button type="submit">Save</Button>
+        <Section title="Profile" description="How you appear to the people you work with.">
+          <view className="flex flex-row flex-wrap gap-x-3 gap-y-1">
+            {textField({
+              name: "name",
+              label: "Name",
+              hint: "Your full name.",
+              required: true,
+              defaultValue: "Ada Lovelace",
+            })}
+            {textField({
+              name: "email",
+              label: "Email",
+              hint: "Used to sign in and for notifications.",
+              required: true,
+              validate: email,
+            })}
+          </view>
+          {textField({
+            name: "site",
+            label: "Website",
+            hint: "Shown on your profile. Optional.",
+            validate: url,
+          })}
+        </Section>
+        <Section title="Notifications" description="Choose what reaches your inbox.">
+          {settingRow(
+            "New features and improvements, about once a month.",
+            <Switch className={SETTING} isSelected={news} onChange={setNews}>
+              Product news
+            </Switch>,
+          )}
+          {settingRow(
+            "A summary of team activity every Monday.",
+            <Checkbox className={SETTING} isSelected={digest} onChange={setDigest}>
+              Weekly digest
+            </Checkbox>,
+          )}
+        </Section>
+        <view className="flex flex-row justify-end gap-2 px-3">
           <Button type="reset" variant="secondary">
             Reset
           </Button>
+          <Button type="submit">Save</Button>
         </view>
       </Form>
-      <text {...ROLE.status} className={PROSE}>
+      <text {...ROLE.status} className={`${PROSE} px-3`}>
         {`${saved}. News ${news ? "on" : "off"}, digest ${digest ? "on" : "off"}.`}
       </text>
       <ToastRegion<Note> queue={queue}>
@@ -182,7 +243,7 @@ export function PeopleTable(): ReactElement {
       >
         <view className="flex flex-row gap-1">
           <Label>Search</Label>
-          <Input placeholder="name, role or team" className={INPUT} />
+          <Input placeholder="name, role or team" className={`flex-1 ${INPUT}`} />
         </view>
       </SearchField>
       <Table

@@ -184,7 +184,7 @@ void test(
     const app = launch();
     await app.until("Actions");
     await app.keys(["s", "e", "t", "t", "i", "n", "g", "s", "\r"]);
-    await app.until("Weekly digest");
+    await app.until("How you appear");
     const header = app
       .screen()
       .split("\n")
@@ -196,8 +196,8 @@ void test(
     for (let i = 0; i < 300 && count(app.output, ALT_ON) < 2; i += 1) await wait(100);
     assert.equal(count(app.output, ALT_ON), 2, "the app restarted in a new terminal session");
     assert.equal(count(app.output, ALT_OFF), 1, "the first session restored the terminal");
-    await app.until("Weekly digest");
-    await app.until("Product news");
+    await app.until("How you appear");
+    await app.until("Your full name");
     assert.equal((await app.quit()).exitCode, 0);
     assert.equal(count(app.output, ALT_OFF), 2);
   },
