@@ -112,6 +112,11 @@ describe("isNativeCommitOvertaken", () => {
     ).toBe(false);
   });
 
+  it("lets the previous root back in once the admitted root was aborted", () => {
+    expect(isNativeCommitOvertaken(context("5"), context("6"), new Set(["6"]))).toBe(false);
+    expect(isNativeCommitOvertaken(context("5"), context("6"), new Set(["4"]))).toBe(true);
+  });
+
   it("does not compare roots of different sessions", () => {
     expect(isNativeCommitOvertaken(context("5"), { ...context("6"), sessionGeneration: "2" })).toBe(
       false,

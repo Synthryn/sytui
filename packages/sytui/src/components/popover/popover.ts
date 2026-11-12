@@ -210,8 +210,8 @@ const POINTERS: Readonly<Record<PlacementSide, string>> = {
 const EDGE_OFFSETS: Readonly<Record<PlacementSide, CSSProperties>> = {
   bottom: { top: "-16px" },
   top: { bottom: "-16px" },
-  right: { left: "-8px" },
-  left: { right: "-8px" },
+  right: { left: "-1ch" },
+  left: { right: "-1ch" },
 };
 
 /**
@@ -232,7 +232,7 @@ export function OverlayArrow(props: OverlayArrowProps): ReactElement | null {
   const beside = placement === "left" || placement === "right";
   const style: CSSProperties = {
     position: "absolute",
-    ...(beside ? { top: `${along * 16}px` } : { left: `${along * 8}px` }),
+    ...(beside ? { top: `${along * 16}px` } : { left: `${along}ch` }),
     ...EDGE_OFFSETS[placement],
     ...resolved.style,
   };

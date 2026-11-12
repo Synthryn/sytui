@@ -88,10 +88,11 @@ describe("sidebar", () => {
 
   it("walks the list with Tab, the arrow keys and Enter", async () => {
     const view = await mount(80);
-    // The filter field has focus; Tab goes to the component list, whose arrows move between links.
+    // The filter field has focus; Tab passes the appearance switches in the top bar and reaches
+    // the component list, whose arrows move between links.
     const actions = COMPONENT_DOCS.filter((doc) => doc.group === "Actions");
     const steps = actions.findIndex((doc) => doc.name === "ToggleButton");
-    await view.user.keyboard(`{Tab}${"{ArrowDown}".repeat(steps)}{Enter}`);
+    await view.user.keyboard(`{Tab}{Tab}${"{ArrowDown}".repeat(steps)}{Enter}`);
     expect(page(view, "ToggleButton")).toBe(true);
   });
 });

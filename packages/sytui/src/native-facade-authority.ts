@@ -152,8 +152,11 @@ export function nativeFacadeCommitAuthority(options: {
 export function isNativeCommitOvertaken(
   next: NativeCommitContext,
   admitted: NativeCommitContext | undefined,
+  abortedRootEpochs: ReadonlySet<string> = new Set(),
 ): boolean {
   if (admitted === undefined || next.sessionGeneration !== admitted.sessionGeneration) return false;
+  // An admitted root that was then aborted is replaced by the root before it.
+  if (abortedRootEpochs.has(admitted.rootEpoch)) return false;
   if (next.fullFrame === true || next.recoveryOfTransaction !== undefined) return false;
   const epoch = /^\d+$/u;
   return (
@@ -181,7 +184,9 @@ function shouldAdmitNativeFacadeCommit(options: {
     return false;
   if (isNativeUint8Array(options.submission) || options.submission.context === undefined)
     return true;
-  if (isNativeCommitOvertaken(options.submission.context, options.admitted)) {
+  if (
+    isNativeCommitOvertaken(options.submission.context, options.admitted, options.abortedRootEpochs)
+  ) {
     discardPendingNativeCommit(options.pendingCommitQueue, options.submission.context.rootEpoch);
     return false;
   }

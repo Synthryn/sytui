@@ -293,12 +293,12 @@ export function Select(props: SelectProps): ReactElement {
     triggerRef,
     trigger: "Select",
     placement: "bottom start",
-    // The list is at least as wide as the trigger (a cell is 8px wide).
+    // The list is at least as wide as the trigger.
     style: ({ defaultStyle }) => {
       const width = triggerRef.current?.getRect()?.width;
       return width === undefined
         ? { ...defaultStyle }
-        : { ...defaultStyle, minWidth: `${width * 8}px` };
+        : { ...defaultStyle, minWidth: `${width}ch` };
     },
   };
   const listBoxProps: ListBoxProps<never> = {

@@ -52,6 +52,8 @@ export interface ShowcaseState {
 
 /** The viewport width below which the sidebar and the page take turns. */
 const NARROW_BELOW = 48;
+/** Wide enough for the longest component name with room on both sides. */
+const NAV_WIDTH = "w-[28ch] shrink-0";
 const MODES: readonly ThemeMode[] = ["dark", "light"];
 
 export interface ShowcaseProps {
@@ -107,9 +109,9 @@ function Sidebar(props: {
         aria-current={doc.slug === props.slug ? "page" : undefined}
         onPress={() => props.open(doc)}
         className={({ isCurrent, isHovered, isFocusVisible }) =>
-          `flex flex-row px-2 rounded-lg ${
-            isCurrent ? "bg-secondary text-foreground font-bold" : "text-muted-foreground"
-          } ${isHovered && !isCurrent ? "bg-muted text-foreground" : ""} ${
+          `flex flex-row px-3 rounded-lg text-foreground ${
+            isCurrent ? "bg-secondary font-bold" : ""
+          } ${isHovered && !isCurrent ? "bg-muted" : ""} ${
             isFocusVisible ? "ring-2 ring-ring" : ""
           }`
         }
@@ -124,14 +126,14 @@ function Sidebar(props: {
       ref={list}
       orientation="vertical"
       aria-label="Components"
-      className={`${props.className} flex flex-col overflow-y-auto px-1`}
+      className={`${props.className} flex flex-col overflow-y-auto px-2`}
     >
       {props.filtering ? (
         props.docs.length === 0 ? (
-          <text className="text-muted-foreground px-2">No component matches.</text>
+          <text className="text-muted-foreground px-3">No component matches.</text>
         ) : (
           <>
-            <Heading level={2} className="text-foreground font-bold px-2">
+            <Heading level={2} className="text-muted-foreground px-3">
               {`Results (${String(props.docs.length)}), Enter opens ›`}
             </Heading>
             {props.docs.map((doc) => link(doc, doc === top))}
@@ -141,8 +143,8 @@ function Sidebar(props: {
         GROUPS.map((group) => {
           const members = props.docs.filter((doc) => doc.group === group);
           return members.length === 0 ? null : (
-            <view key={group} className="flex flex-col">
-              <Heading level={2} className="text-foreground font-bold px-2 mt-1">
+            <view key={group} className="flex flex-col mb-1">
+              <Heading level={2} className="text-muted-foreground px-3">
                 {group}
               </Heading>
               {members.map((doc) => link(doc, false))}
@@ -151,6 +153,29 @@ function Sidebar(props: {
         })
       )}
     </Toolbar>
+  );
+}
+
+/** The filter field of the top bar: as wide as its text needs, never the whole window. */
+function Search(props: {
+  query: string;
+  change: (query: string) => void;
+  submit: () => void;
+}): ReactElement {
+  return (
+    <SearchField
+      autoFocus
+      aria-label="Filter components"
+      value={props.query}
+      onChange={props.change}
+      onSubmit={props.submit}
+      className="flex flex-col flex-1 min-w-0 items-center"
+    >
+      <view className="flex flex-row gap-1 w-full max-w-[44ch] bg-card rounded-full px-3">
+        <Label className="text-muted-foreground">{ICON.search}</Label>
+        <Input placeholder="Search components" className="flex-1 min-w-0 text-foreground" />
+      </view>
+    </SearchField>
   );
 }
 
@@ -173,63 +198,58 @@ export function Showcase(props: ShowcaseProps = {}): ReactElement {
     setQuery("");
     setMenuOpen(false);
   };
+  const toolbar = (
+    <Toolbar aria-label="Appearance" className="flex flex-row gap-1 ml-auto">
+      {narrow ? (
+        <Button variant="secondary" aria-label="Menu" onPress={() => setMenuOpen(!menuOpen)}>
+          {`${ICON.menu} Menu`}
+        </Button>
+      ) : null}
+      {props.onRendererChange === undefined ? null : (
+        <RendererSwitch
+          renderer={props.renderer ?? "kitty"}
+          change={(next) =>
+            props.onRendererChange?.(next, { slug: doc?.slug ?? slug, mode, tokens })
+          }
+        />
+      )}
+      <ToggleButtonGroup
+        aria-label="Theme"
+        disallowEmptySelection
+        selectedKeys={[mode]}
+        onSelectionChange={(keys) => {
+          const next = MODES.find((candidate) => keys.has(candidate));
+          if (next !== undefined) setMode(next);
+        }}
+      >
+        {MODES.map((candidate) => (
+          <ToggleButton key={candidate} id={candidate}>
+            {candidate}
+          </ToggleButton>
+        ))}
+      </ToggleButtonGroup>
+    </Toolbar>
+  );
   return (
     <ThemeProvider theme={tokens[mode]} mode={mode}>
       <view className="flex flex-col h-full w-full bg-background text-foreground">
-        <view className="flex flex-row gap-2 px-3 items-center">
-          <Heading level={1} className="text-foreground font-bold">
-            SyTUI showcase
-          </Heading>
-          <Toolbar aria-label="Appearance" className="flex flex-row gap-1 ml-auto">
-            {narrow ? (
-              <Button variant="secondary" aria-label="Menu" onPress={() => setMenuOpen(!menuOpen)}>
-                {`${ICON.menu} Menu`}
-              </Button>
-            ) : null}
-            {props.onRendererChange === undefined ? null : (
-              <RendererSwitch
-                renderer={props.renderer ?? "kitty"}
-                change={(next) =>
-                  props.onRendererChange?.(next, { slug: doc?.slug ?? slug, mode, tokens })
-                }
-              />
-            )}
-            <ToggleButtonGroup
-              aria-label="Theme"
-              disallowEmptySelection
-              selectedKeys={[mode]}
-              onSelectionChange={(keys) => {
-                const next = MODES.find((candidate) => keys.has(candidate));
-                if (next !== undefined) setMode(next);
-              }}
-            >
-              {MODES.map((candidate) => (
-                <ToggleButton key={candidate} id={candidate}>
-                  {candidate}
-                </ToggleButton>
-              ))}
-            </ToggleButtonGroup>
-          </Toolbar>
-        </view>
-        <SearchField
-          autoFocus
-          aria-label="Filter components"
-          value={query}
-          onChange={setQuery}
-          onSubmit={() => {
-            const first = matches[0];
-            if (first !== undefined) open(first);
-          }}
-          className="flex flex-col px-3 mb-1"
-        >
-          <view className="flex flex-row gap-1 bg-card rounded-lg px-2">
-            <Label className="text-muted-foreground">{`${ICON.search} Filter`}</Label>
-            <Input
-              placeholder="type a name, Enter opens the first match"
-              className="flex-1 text-foreground"
-            />
+        <view className={`flex ${narrow ? "flex-col" : "flex-row items-center"} gap-x-2 px-2 mb-1`}>
+          <view className={`flex flex-row items-center px-3 ${narrow ? "" : NAV_WIDTH}`}>
+            <Heading level={1} className="text-foreground font-bold">
+              SyTUI showcase
+            </Heading>
+            {narrow ? toolbar : null}
           </view>
-        </SearchField>
+          <Search
+            query={query}
+            change={setQuery}
+            submit={() => {
+              const first = matches[0];
+              if (first !== undefined) open(first);
+            }}
+          />
+          {narrow ? null : toolbar}
+        </view>
         <view className="flex flex-row flex-1 min-h-0">
           {showNav ? (
             <Sidebar
@@ -237,11 +257,11 @@ export function Showcase(props: ShowcaseProps = {}): ReactElement {
               filtering={filtering}
               slug={doc?.slug ?? ""}
               open={open}
-              className={narrow ? "w-full" : "w-[26ch] shrink-0"}
+              className={narrow ? "w-full" : NAV_WIDTH}
             />
           ) : null}
           {showPage ? (
-            <view className="flex flex-col flex-1 min-w-0 bg-card rounded-xl px-3 py-1 mr-2">
+            <view className="flex flex-col flex-1 min-w-0 bg-card rounded-xl px-4 py-1 mr-2">
               <view className="flex flex-col flex-1 min-h-0 overflow-y-auto">
                 {doc === undefined ? null : "Page" in doc ? (
                   <AppPageView
@@ -267,7 +287,7 @@ export function Showcase(props: ShowcaseProps = {}): ReactElement {
             </view>
           ) : null}
         </view>
-        <text className="text-muted-foreground px-2">
+        <text className="text-muted-foreground px-4">
           Tab moves between regions, arrows inside the list, Enter opens, Ctrl+C quits
         </text>
       </view>

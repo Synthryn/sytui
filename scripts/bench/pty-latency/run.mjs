@@ -43,11 +43,11 @@ const SCENARIOS = {
     ready: "SyTUI showcase",
     key: () => "\t",
   },
-  // Alternate the "Button" and "Link" sidebar rows (6 and 7) at 150x45.
+  // Alternate the "Button" and "Link" sidebar rows (4 and 5) at 150x45.
   "showcase-page": {
     command: ["showcase/dist/main.js"],
     ready: "SyTUI showcase",
-    key: (index) => click(index % 2 === 0 ? 6 : 7),
+    key: (index) => click(index % 2 === 0 ? 4 : 5),
   },
   // Pointer parity with the keyboard scenarios: the wheel over the page (down, then back up),
   // and the pointer moving down the sidebar one row at a time (hover restyles a row).
@@ -59,13 +59,13 @@ const SCENARIOS = {
   "showcase-hover": {
     command: ["showcase/dist/main.js"],
     ready: "SyTUI showcase",
-    key: (index) => `\x1b[<35;5;${6 + (index % 10)}M`,
+    key: (index) => `\x1b[<35;5;${4 + (index % 10)}M`,
   },
-  // Arrow keys inside the sidebar after one Tab into it.
+  // Arrow keys inside the sidebar, two Tabs from the search field.
   "showcase-arrow": {
     command: ["showcase/dist/main.js"],
     ready: "SyTUI showcase",
-    key: (index) => (index === 0 ? "\t" : index % 12 < 6 ? "\x1b[B" : "\x1b[A"),
+    key: (index) => (index === 0 ? "\t\t" : index % 12 < 6 ? "\x1b[B" : "\x1b[A"),
   },
   // Smallest reference app, run through the bundled `sytui` entry (cold start, idle, RSS).
   counter: {

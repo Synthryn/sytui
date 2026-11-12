@@ -324,12 +324,12 @@ function popupProps(inputRef: { current: DirectHandle | null }): PopoverProps {
     placement: "bottom start",
     // The input keeps focus; a press outside moves it, which closes the popup.
     isNonModal: true,
-    // The list is at least as wide as the input (a cell is 8px wide).
+    // The list is at least as wide as the input.
     style: ({ defaultStyle }) => {
       const width = inputRef.current?.getRect()?.width;
       return width === undefined
         ? { ...defaultStyle }
-        : { ...defaultStyle, minWidth: `${width * 8}px` };
+        : { ...defaultStyle, minWidth: `${width}ch` };
     },
   };
 }
