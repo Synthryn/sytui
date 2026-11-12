@@ -282,18 +282,11 @@ impl FocusGeometry {
         let mut owner_id = target.owner_id;
         let mut adjustments = Vec::new();
         let mut visited = Vec::new();
-        // A node drawn in an overlay keeps its in-flow placement and gains a
-        // projection that names it as owner. The overlay is placed against
-        // the viewport, so scrolling the page under it reveals nothing: only
-        // scroll containers that are themselves in the overlay move.
-        let projected: Vec<u64> = placements
-            .iter()
-            .filter(|placement| placement.is_overlay)
-            .filter_map(|placement| placement.owner_id)
-            .collect();
-        let in_overlay = target.is_overlay || projected.contains(&target_id);
+        // An overlay is placed against the viewport, not inside its owners:
+        // scrolling what lies under it moves the page and reveals nothing.
+        let mut overlay = target.is_overlay;
         while let Some(current_id) = owner_id {
-            if in_overlay && !projected.contains(&current_id) {
+            if overlay {
                 break;
             }
             if visited.contains(&current_id) {
@@ -304,6 +297,7 @@ impl FocusGeometry {
             }
             visited.push(current_id);
             let current = index.placement(current_id)?;
+            overlay = current.is_overlay;
             let Some(viewport) = effective_viewport(current)? else {
                 // A fully clipped owner has no actionable viewport in this
                 // solve. Propagate its border box instead of a descendant
