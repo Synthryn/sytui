@@ -11,7 +11,7 @@ const Demo = () =>
     { "aria-label": "Text tools" },
     createElement(ToggleButton, null, "Bold"),
     createElement(ToggleButton, null, "Italic"),
-    createElement(Button, null, "Copy"),
+    createElement(Button, { size: "sm" }, "Copy"),
   );
 // #endregion
 
@@ -29,8 +29,8 @@ export default {
         createElement(
           Toolbar,
           { "aria-label": "Tools", orientation: "vertical" },
-          createElement(Button, null, "Cut"),
-          createElement(Button, null, "Paste"),
+          createElement(Button, { size: "sm" }, "Cut"),
+          createElement(Button, { size: "sm" }, "Paste"),
         ),
     },
   ],
@@ -112,6 +112,6 @@ export default {
     { "aria-label": "Text tools" },
     createElement(ToggleButton, null, "Bold"),
     createElement(ToggleButton, null, "Italic"),
-    createElement(Button, null, "Copy"),
+    createElement(Button, { size: "sm" }, "Copy"),
   );`,
 } satisfies ComponentDoc;
