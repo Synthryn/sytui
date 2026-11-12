@@ -185,6 +185,7 @@ fn text_under_group_opacity_is_drawn_into_the_surface_at_that_opacity() {
     assert_eq!(held(&frame), "Hello", "cells keep it for selection and copy");
     let ansi = String::from_utf8_lossy(frame.ansi().bytes());
     assert!(ansi.contains(";8;"), "the terminal is told to conceal the held glyphs: {ansi:?}");
+    assert!(!ansi.contains("Hello"), "glyphs the surface draws are not written a second time");
 }
 
 /// The one surface that carries glyph ink.

@@ -155,6 +155,10 @@ fn expected(
             let Some(cell) = screen.cell(row, column) else { continue };
             let style = styles.get(cell.style());
             match cell.role() {
+                // A concealed glyph is held by the cell and written as a blank.
+                CellRole::Head if style.conceal => {
+                    cells.insert((row, column), (String::from(" "), style));
+                }
                 CellRole::Head => {
                     let text = screen.cell_text(cell).expect("head text").to_owned();
                     cells.insert((row, column), (text, style));

@@ -59,8 +59,9 @@ pub struct AnsiStyle {
     pub reverse: bool,
     /// Whether struck-through text is active (SGR 9).
     pub strikethrough: bool,
-    /// Whether the glyph is concealed (SGR 8): the cell keeps its text for
-    /// selection and copy while another layer draws the visible glyph.
+    /// Whether the glyph is concealed (SGR 8, and written as a blank because
+    /// not every terminal honors it): the cell keeps its text for selection
+    /// and copy while another layer draws the visible glyph.
     pub conceal: bool,
     /// Foreground color.
     pub foreground: AnsiColor,
@@ -1028,14 +1029,10 @@ fn encode_replacement(
             return Err(AnsiEncodeError::InvalidOperation { row, column });
         }
         write_cursor(context.output.output, cursor, row, column);
-        write_style(
-            context.output.output,
-            &mut carry.pen,
-            ansi_patch_style(options.styles.get(patch.style), patch.selected),
-            depth,
-        );
+        let style = ansi_patch_style(options.styles.get(patch.style), patch.selected);
+        write_style(context.output.output, &mut carry.pen, style, depth);
         let byte_start = context.output.output.len();
-        context.output.output.push_str(&patch.text);
+        push_patch_text(context.output.output, patch, style);
         let byte_end = context.output.output.len();
         if byte_start < byte_end {
             context.output.spans.push(AnsiFrameSpan {
@@ -1157,15 +1154,13 @@ fn encode_non_positioned_replacement(
     }
     plain_position(context.output, context.plain_cursor, row, column);
     if let Some(patch) = new {
-        let style = style_sequence(
-            ansi_patch_style(options.styles.get(patch.style), patch.selected),
-            options.capabilities.color_depth,
-        );
+        let patch_style = ansi_patch_style(options.styles.get(patch.style), patch.selected);
+        let style = style_sequence(patch_style, options.capabilities.color_depth);
         if active.as_deref() != Some(style.as_str()) {
             context.output.push_str(&style);
         }
         let byte_start = context.output.len();
-        context.output.push_str(&patch.text);
+        push_patch_text(context.output, patch, patch_style);
         let byte_end = context.output.len();
         if byte_start < byte_end {
             context.spans.push(AnsiFrameSpan {
@@ -1232,6 +1227,17 @@ fn check_output_limit(actual: usize, maximum: usize) -> Result<(), AnsiEncodeErr
         return Err(AnsiEncodeError::OutputLimitExceeded { actual, maximum });
     }
     Ok(())
+}
+
+/// Write a patch's cells. A concealed patch writes blanks: Kitty and other
+/// terminals ignore SGR 8, and would draw the glyphs a second time over the
+/// surface that shows them.
+fn push_patch_text(output: &mut String, patch: &SpanPatch, style: AnsiStyle) {
+    if style.conceal {
+        output.extend(std::iter::repeat_n(' ', patch.width));
+    } else {
+        output.push_str(&patch.text);
+    }
 }
 
 /// Whether printing `text` leaves the cursor exactly `width` cells to the right on every terminal.
