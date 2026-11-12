@@ -38,6 +38,7 @@ impl NativeTerminal {
     }
 
     pub(super) fn clear_cursor_probe(&mut self) {
+        self.clear_sync_probe();
         self.cursor_probe = None;
         self.cursor_proof = None;
         self.probe_due_ms = None;

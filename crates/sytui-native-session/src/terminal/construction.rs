@@ -147,6 +147,8 @@ impl NativeTerminal {
             geometry_probe: None,
             cursor_probe: None,
             cursor_proof: None,
+            sync_probe: None,
+            sync_proof: None,
             probe_due_ms: None,
             unanswered_da1_probes: VecDeque::new(),
             kitty_probe: None,
@@ -200,6 +202,8 @@ impl NativeTerminal {
             geometry_probe: None,
             cursor_probe: None,
             cursor_proof: None,
+            sync_probe: None,
+            sync_proof: None,
             probe_due_ms: None,
             unanswered_da1_probes: VecDeque::new(),
             kitty_probe: None,
@@ -255,6 +259,7 @@ impl NativeTerminal {
         self.geometry_probe = Some(geometry);
         self.kitty_probe = Some(Self::new_kitty_probe(route, GraphicsEncoding::RawRgb)?);
         self.arm_cursor_probe(&generation);
+        self.arm_sync_probe(&generation);
         self.release_static_probe();
         self.start_next_graphics_probe()
     }
@@ -325,6 +330,7 @@ impl NativeTerminal {
         self.geometry_probe = Some(geometry);
         self.kitty_probe = Some(kitty);
         self.arm_cursor_probe(generation);
+        self.arm_sync_probe(generation);
         self.release_static_probe();
         if self.start_next_graphics_probe().is_err() {
             self.disable_graphics_probes();
@@ -346,6 +352,9 @@ impl NativeTerminal {
         // Cursor addressing is proved first and alone: the coordinator admits
         // one probe at a time, and the proof needs no graphics support.
         if self.start_cursor_probe(at_ms)? {
+            return Ok(());
+        }
+        if self.start_sync_probe(at_ms)? {
             return Ok(());
         }
         // A deadline poll can run while a geometry query awaits its reply; that
@@ -593,6 +602,7 @@ impl NativeTerminal {
         let runtime_error = reply_error.or(timeout_error);
         if self.geometry_probe.is_none()
             && self.cursor_probe.is_none()
+            && self.sync_probe.is_none()
             && self.kitty_probe.is_none()
             && self.kitty_static_probe.is_none()
         {
@@ -644,6 +654,7 @@ impl NativeTerminal {
             self.probe_due_ms = None;
         }
         self.apply_cursor_probe_event(event);
+        self.apply_sync_probe_event(event);
         if let Some(probe) = self.geometry_probe.as_mut() {
             probe.probe_event(event);
         }
@@ -683,6 +694,7 @@ impl NativeTerminal {
         self.geometry_probe = Some(geometry);
         self.kitty_probe = Some(Self::new_kitty_probe(route, GraphicsEncoding::RawRgb)?);
         self.arm_cursor_probe(&generation);
+        self.arm_sync_probe(&generation);
         self.release_static_probe();
         self.start_next_graphics_probe()
     }

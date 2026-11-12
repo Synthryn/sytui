@@ -291,6 +291,13 @@ where
         self.capabilities
     }
 
+    /// Record that the terminal answered the synchronized-output query on this route.
+    ///
+    /// Opening captures environment evidence only, which cannot know this mode.
+    pub const fn confirm_synchronized_output(&mut self) {
+        self.capabilities.synchronized_output = true;
+    }
+
     /// Returns the probe output mode. Failed probe operations always leave it
     /// in conservative cell mode.
     #[must_use]

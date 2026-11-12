@@ -8,6 +8,10 @@ fn geometry_active(terminal: &NativeTerminal, kind: GeometryProbeKind) -> bool {
     terminal.geometry_probe.as_ref().is_some_and(|probe| probe.is_active(kind))
 }
 
+fn sync_in_flight(terminal: &NativeTerminal) -> bool {
+    terminal.sync_probe.as_ref().is_some_and(sytui_terminal::SynchronizedOutputProbe::is_active)
+}
+
 fn kitty_in_flight(terminal: &NativeTerminal) -> bool {
     terminal.kitty_probe.as_ref().is_some_and(|probe| probe.token().is_some())
 }
@@ -44,6 +48,10 @@ fn silent_probe_expires_and_the_next_stage_starts_or_the_chain_ends() {
 
     expire_armed_probe(&mut terminal);
     assert!(!terminal.cursor_probe_in_flight());
+    assert!(sync_in_flight(&terminal));
+    expire_armed_probe(&mut terminal);
+    assert!(!sync_in_flight(&terminal));
+    assert!(terminal.synchronized_output_capability().is_none());
     assert!(geometry_active(&terminal, GeometryProbeKind::WindowPixels));
     // The regression: without an armed deadline the idle worker never polled again.
     assert!(terminal.next_probe_deadline().is_some());
@@ -66,6 +74,7 @@ fn silent_probe_expires_and_the_next_stage_starts_or_the_chain_ends() {
 fn silent_terminal_ends_its_startup_probes_cleanly() {
     let mut terminal = NativeTerminal::new_probing_for_test();
     expire_armed_probe(&mut terminal);
+    expire_armed_probe(&mut terminal);
     assert!(geometry_active(&terminal, GeometryProbeKind::WindowPixels));
 
     // Nothing answers 14t: the startup budget cannot fund another 5 s query.
@@ -79,6 +88,7 @@ fn silent_terminal_ends_its_startup_probes_cleanly() {
 #[test]
 fn next_probe_waits_while_a_geometry_query_awaits_its_reply() {
     let mut terminal = NativeTerminal::new_probing_for_test();
+    expire_armed_probe(&mut terminal);
     expire_armed_probe(&mut terminal);
     assert!(geometry_active(&terminal, GeometryProbeKind::WindowPixels));
     terminal.take_output(1 << 20).expect("query written");
@@ -100,6 +110,9 @@ fn device_attributes_after_each_unanswered_query_end_the_chain_without_a_deadlin
     // The CPR query was followed by DA1: the terminal answered DA1 only, so CPR is dead.
     terminal.observe_probe_record(&device_attributes(&terminal)).expect("cursor DA1");
     assert!(!terminal.cursor_probe_in_flight());
+    assert!(sync_in_flight(&terminal));
+    terminal.observe_probe_record(&device_attributes(&terminal)).expect("mode 2026 DA1");
+    assert!(!sync_in_flight(&terminal));
     assert!(geometry_active(&terminal, GeometryProbeKind::WindowPixels));
 
     // Same for 14t, then 16t, then the Kitty query's own DA1.
@@ -116,9 +129,11 @@ fn device_attributes_after_each_unanswered_query_end_the_chain_without_a_deadlin
 fn geometry_queries_are_written_with_a_trailing_device_attributes_request() {
     let mut terminal = NativeTerminal::new_probing_for_test();
     terminal.observe_probe_record(&device_attributes(&terminal)).expect("cursor DA1");
+    terminal.observe_probe_record(&device_attributes(&terminal)).expect("mode 2026 DA1");
     assert!(geometry_active(&terminal, GeometryProbeKind::WindowPixels));
     let output = terminal.take_output(1 << 20).expect("queries written");
     let text = String::from_utf8_lossy(&output).into_owned();
+    assert!(text.contains("\x1b[?2026$p\x1b[c"), "the mode query is followed by DA1: {text:?}");
     assert!(text.contains("\x1b[14t\x1b[c"), "14t is followed by DA1: {text:?}");
     assert!(text.contains("\x1b[6n\x1b8\x1b[c"), "CPR is followed by DA1: {text:?}");
 }
@@ -127,6 +142,7 @@ fn geometry_queries_are_written_with_a_trailing_device_attributes_request() {
 fn a_late_device_attributes_reply_for_an_answered_query_does_not_settle_the_next_probe() {
     let mut terminal = NativeTerminal::new_probing_for_test();
     terminal.observe_probe_record(&device_attributes(&terminal)).expect("cursor DA1");
+    terminal.observe_probe_record(&device_attributes(&terminal)).expect("mode 2026 DA1");
     terminal.observe_probe_record(&csi_reply(&terminal, "t", "4;480;640")).expect("14t reply");
     assert!(geometry_active(&terminal, GeometryProbeKind::CellDimensions));
 
@@ -144,4 +160,34 @@ fn a_late_device_attributes_reply_for_an_answered_query_does_not_settle_the_next
     assert!(!terminal.graphics_probe_in_flight());
     // The probe itself still runs to its deadline; only the first-layout hold ends.
     assert!(kitty_in_flight(&terminal));
+}
+
+#[test]
+fn a_terminal_that_answers_the_mode_query_gets_graphics_frames_as_one_update() {
+    let mut terminal = NativeTerminal::new_probing_for_test();
+    terminal.observe_probe_record(&device_attributes(&terminal)).expect("cursor DA1");
+    assert!(sync_in_flight(&terminal));
+    assert!(terminal.synchronized_output_capability().is_none());
+    assert!(!terminal.capabilities().synchronized_output);
+
+    // Mode 2026 is known and currently reset.
+    terminal.observe_probe_record(&csi_reply(&terminal, "y", "2026;2")).expect("mode reply");
+    assert!(!sync_in_flight(&terminal));
+    assert!(terminal.capabilities().synchronized_output);
+    let capability = terminal.synchronized_output_capability().expect("proof");
+    assert!(capability.is_supported());
+    // The chain goes on to geometry; the DA1 behind the answered query settles nothing.
+    assert!(geometry_active(&terminal, GeometryProbeKind::WindowPixels));
+    terminal.observe_probe_record(&device_attributes(&terminal)).expect("late mode DA1");
+    assert!(geometry_active(&terminal, GeometryProbeKind::WindowPixels));
+}
+
+#[test]
+fn a_terminal_that_does_not_know_the_mode_keeps_plain_frames() {
+    let mut terminal = NativeTerminal::new_probing_for_test();
+    terminal.observe_probe_record(&device_attributes(&terminal)).expect("cursor DA1");
+    terminal.observe_probe_record(&csi_reply(&terminal, "y", "2026;0")).expect("mode reply");
+    assert!(!sync_in_flight(&terminal));
+    assert!(terminal.synchronized_output_capability().is_none());
+    assert!(!terminal.capabilities().synchronized_output);
 }

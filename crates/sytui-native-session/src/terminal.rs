@@ -16,6 +16,7 @@ mod output;
 mod restoration;
 mod runtime;
 mod runtime_protocol;
+mod synchronized;
 #[cfg(test)]
 mod tests;
 
@@ -247,6 +248,8 @@ pub(super) struct NativeTerminal {
     geometry_probe: Option<GeometryProbe>,
     cursor_probe: Option<sytui_terminal::CursorPositionProbe>,
     cursor_proof: Option<sytui_terminal::ProbeGeneration>,
+    sync_probe: Option<sytui_terminal::SynchronizedOutputProbe>,
+    sync_proof: Option<sytui_terminal::ProbeGeneration>,
     probe_due_ms: Option<u64>,
     /// Probes whose query was followed by a DA1, oldest first: terminals answer in order,
     /// so a DA1 reply for one of these proves its probe will get no answer.
