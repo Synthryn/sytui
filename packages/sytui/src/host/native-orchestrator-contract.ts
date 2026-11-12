@@ -17,6 +17,7 @@ import type {
 import type {
   NativeAppliedCommit,
   NativeCommitAcknowledgement,
+  NativeCommitContext,
   NativeCommitSubmission,
   NativeResizeAcknowledgement,
   NativeSessionHandle,
@@ -140,7 +141,11 @@ export interface NativeOrchestratorOptions {
     error?: unknown,
   ) => NativeSliceCommitRecovery | null | undefined | void;
   /** Rejects a reconciled submission invalidated before native admission. */
-  readonly shouldAdmitCommit?: (submission: NativeCommitSubmission | Uint8Array) => boolean;
+  /** `admitted` is the context of the last submission handed to the engine, if it had one. */
+  readonly shouldAdmitCommit?: (
+    submission: NativeCommitSubmission | Uint8Array,
+    admitted?: NativeCommitContext,
+  ) => boolean;
   /** Observes a mutation only after native frame application and output admission. */
   readonly onCommitAcknowledged?: (
     acknowledgement: NativeCommitAcknowledgement,

@@ -543,7 +543,7 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
       return;
     }
     const predicateSubmission = cloneNativeCommitSubmission(privateSnapshot.submission);
-    if (this.#shouldAdmitCommit?.(predicateSubmission) === false) {
+    if (this.#shouldAdmitCommit?.(predicateSubmission, this.#commitContext) === false) {
       this.#cancelMotionIntents(motionIntents);
       return;
     }

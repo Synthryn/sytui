@@ -1,6 +1,7 @@
 import type {
   InputInteractionArtifactSnapshot,
   NativeAppliedCommit,
+  NativeCommitContext,
   NativeCommitSubmission,
 } from "./host/index.ts";
 
@@ -142,12 +143,33 @@ export function nativeFacadeCommitAuthority(options: {
   });
 }
 
+/**
+ * Whether a submission was built for a root older than the one the engine was last given. The
+ * reconciler can produce a follow-up for the previous root after the next root is admitted; its
+ * context names nodes that root removed, so applying it would fail the commit and end the
+ * application. Recovery resubmits an earlier root on purpose and is never overtaken.
+ */
+export function isNativeCommitOvertaken(
+  next: NativeCommitContext,
+  admitted: NativeCommitContext | undefined,
+): boolean {
+  if (admitted === undefined || next.sessionGeneration !== admitted.sessionGeneration) return false;
+  if (next.fullFrame === true || next.recoveryOfTransaction !== undefined) return false;
+  const epoch = /^\d+$/u;
+  return (
+    epoch.test(next.rootEpoch) &&
+    epoch.test(admitted.rootEpoch) &&
+    BigInt(next.rootEpoch) < BigInt(admitted.rootEpoch)
+  );
+}
+
 function shouldAdmitNativeFacadeCommit(options: {
   readonly submission: NativeCommitSubmission | Uint8Array;
   readonly abortedRootEpochs: ReadonlySet<string>;
   readonly pendingCommitQueue: NativeFacadePendingCommit[];
   readonly authority: NativeFacadeCommitAuthority;
-  readonly onStale: (rootEpoch: string) => void;
+  readonly onStale: (rootEpoch: string, refused: Uint8Array) => void;
+  readonly admitted?: NativeCommitContext | undefined;
 }): boolean {
   if (
     !shouldAdmitNativeCommit(
@@ -159,10 +181,14 @@ function shouldAdmitNativeFacadeCommit(options: {
     return false;
   if (isNativeUint8Array(options.submission) || options.submission.context === undefined)
     return true;
+  if (isNativeCommitOvertaken(options.submission.context, options.admitted)) {
+    discardPendingNativeCommit(options.pendingCommitQueue, options.submission.context.rootEpoch);
+    return false;
+  }
   if (isNativeFacadeCommitCurrent({ context: options.submission.context }, options.authority))
     return true;
   discardPendingNativeCommit(options.pendingCommitQueue, options.submission.context.rootEpoch);
-  options.onStale(options.submission.context.rootEpoch);
+  options.onStale(options.submission.context.rootEpoch, options.submission.bytes);
   return false;
 }
 
@@ -170,11 +196,12 @@ export function createNativeFacadeCommitAdmission(
   abortedRootEpochs: ReadonlySet<string>,
   pendingCommitQueue: NativeFacadePendingCommit[],
   authority: () => NativeFacadeCommitAuthority,
-  onStale: (rootEpoch: string) => void,
-): (submission: NativeCommitSubmission | Uint8Array) => boolean {
-  return (submission) =>
+  onStale: (rootEpoch: string, refused: Uint8Array) => void,
+): (submission: NativeCommitSubmission | Uint8Array, admitted?: NativeCommitContext) => boolean {
+  return (submission, admitted) =>
     shouldAdmitNativeFacadeCommit({
       abortedRootEpochs,
+      admitted,
       authority: authority(),
       onStale,
       pendingCommitQueue,
