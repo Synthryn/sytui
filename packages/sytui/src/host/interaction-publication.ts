@@ -163,36 +163,11 @@ function reconcileFocus(
   }
   const upgraded = upgradeFallbackFocus(registries, intent, eligible);
   if (upgraded !== null) return upgraded;
-  const previousValid =
-    previousFocusedNodeId !== null &&
-    enabled.has(previousFocusedNodeId.toString(10)) &&
-    artifacts.focusOrder.includes(previousFocusedNodeId);
-  const previousTarget =
-    previousFocusedNodeId === null
-      ? undefined
-      : artifacts.targets.find((target) => target.nodeId === previousFocusedNodeId);
   const current = registries.focus.state.focusedNodeId;
-  const currentValid =
-    current !== null &&
-    enabled.has(current.toString(10)) &&
-    artifacts.focusOrder.includes(current) &&
-    (activeScope === undefined || activeScope.nodeIds.includes(current));
-  // Keep FocusManager's same-position replacement for roving composites.
-  const retainedRovingFocus =
-    currentValid &&
-    previousTarget !== undefined &&
-    previousTarget.visible &&
-    !previousTarget.disabled &&
-    !previousTarget.focusable;
-  if ((previousValid || modalStackChanged) && currentValid) return success(true);
-  if (retainedRovingFocus) return success(true);
-  // An item that can no longer hold focus (a day that left the month) hands it to the item
-  // FocusManager put in its place when both belong to one collection, not to the first control.
   if (
-    currentValid &&
-    previousTarget !== undefined &&
-    previousTarget.visible &&
-    sameCollection(artifacts, previousTarget.nodeId, current)
+    current !== null &&
+    eligible(current) &&
+    keepsReplacement(artifacts, previousFocusedNodeId, current, enabled, modalStackChanged)
   ) {
     return success(true);
   }
@@ -217,6 +192,31 @@ function reconcileFocus(
   const focused = registries.focus.focus(candidate);
   if (!focused.ok) return focused;
   return success(true);
+}
+
+/** Whether the valid target FocusManager holds after the scopes changed keeps focus. */
+function keepsReplacement(
+  artifacts: InputInteractionArtifactSnapshot,
+  previousFocusedNodeId: bigint | null,
+  current: bigint,
+  enabled: ReadonlySet<string>,
+  modalStackChanged: boolean,
+): boolean {
+  if (modalStackChanged) return true;
+  if (previousFocusedNodeId === null) return false;
+  if (
+    enabled.has(previousFocusedNodeId.toString(10)) &&
+    artifacts.focusOrder.includes(previousFocusedNodeId)
+  ) {
+    return true;
+  }
+  const previous = artifacts.targets.find((target) => target.nodeId === previousFocusedNodeId);
+  if (previous === undefined || !previous.visible) return false;
+  // A roving composite moved its stop: FocusManager put focus on the replacement.
+  if (!previous.disabled && !previous.focusable) return true;
+  // An item that can no longer hold focus (a day that left the month) hands it to the item
+  // that took its place when both belong to one collection, not to the first control.
+  return sameCollection(artifacts, previous.nodeId, current);
 }
 
 /** Whether two targets share a parent or a grandparent: items of one list, or cells of one grid. */
