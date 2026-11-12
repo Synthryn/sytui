@@ -139,7 +139,7 @@ export default {
       name: "profile",
       type: '"paint" | "auto" | "cell" | ChartUnicodeProfile',
       description:
-        "`paint` and `auto` draw a vector canvas on graphics terminals; `cell` forces the plot.",
+        "`paint` and `auto` draw a vector canvas on graphics terminals; `cell` forces the plot. With a `mode` other than `table` and no `cellFallback` the plot is labelled on both routes: values at the y ticks and point labels under it.",
     },
     {
       name: "unicodeProfile",
@@ -148,7 +148,12 @@ export default {
     },
     { name: "maxRows", type: "number", description: "Caps the rows of the cell plot." },
     { name: "showAxes", type: "boolean", description: "Draws axes on the plot routes." },
-    { name: "showLegend", type: "boolean", description: "Draws a legend on the cell plot." },
+    {
+      name: "showLegend",
+      type: "boolean",
+      description:
+        "Draws a legend: on the first row of the cell plot, or as swatches on a row of its own above a labelled plot.",
+    },
     {
       name: "className",
       type: "string | (values) => string",

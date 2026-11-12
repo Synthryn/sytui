@@ -6,7 +6,7 @@ import {
   type CanvasCommand,
   type CanvasShape,
 } from "../../src/components/shared/canvas-codec.ts";
-import { chartCanvas } from "../../src/components/chart/chart-canvas.ts";
+import { chartCanvas, type ChartCanvasLabel } from "../../src/components/chart/chart-canvas.ts";
 import {
   boundChartModel,
   padChartText,
@@ -151,6 +151,37 @@ describe("chart renderer", () => {
     ]);
   });
 
+  it("labels the value ticks, the points and the legend in the margins around the plot", () => {
+    const { geometry, labels } = chartCanvas(weekModel(), 40, 8, {
+      marginTop: 1,
+      showLegend: true,
+    });
+
+    expect(geometry.plot).toMatchObject({ height: 6, left: 4, top: 1 });
+    expect(labelRows(labels, 40, 8)).toEqual([
+      "    ■ Visits  ■ Sign-ups",
+      "330",
+      "300",
+      "200",
+      "",
+      "100",
+      " 40",
+      "   Mon   Tue   Wed   Thu  Fri   Sat  Sun",
+    ]);
+    expect(labels.map((label) => label.color).filter(Boolean)).toEqual(["#6366f1", "#2dd4bf"]);
+  });
+
+  it("drops the legend without its row, the point labels that would touch and the generated ones", () => {
+    const narrow = chartCanvas(weekModel(), 16, 8, { showLegend: true });
+    expect(narrow.geometry.plot.top).toBe(0);
+    expect(labelRows(narrow.labels, 16, 8)[0]).toBe("330");
+    expect(labelRows(narrow.labels, 16, 8).at(-1)).toBe("   Mon Wed  Sat");
+
+    const unlabelled = chartCanvas(chartModel(), 16, 6, { marginTop: 1, showLegend: true });
+    expect(labelRows(unlabelled.labels, 16, 6).at(-1)).toBe("");
+    expect(labelRows(unlabelled.labels, 16, 6)[0]).toBe("  ■ line  ■ bars");
+  });
+
   it("breaks the line at a missing sample instead of inventing a value", () => {
     const { shapes } = chartCanvas(
       normalizeChart([
@@ -248,6 +279,34 @@ describe("chart renderer", () => {
 function commandsOf(shape: CanvasShape | undefined): readonly CanvasCommand[] {
   if (shape === undefined || typeof shape.path === "string") throw new Error("expected commands");
   return shape.path;
+}
+
+/** The labels as they land on a `width` x `height` cell grid, trailing blanks removed. */
+function labelRows(labels: readonly ChartCanvasLabel[], width: number, height: number): string[] {
+  const grid = Array.from({ length: height }, () => Array<string>(width).fill(" "));
+  for (const label of labels) {
+    const row = grid[label.row];
+    if (row === undefined) throw new Error(`label ${label.text} is outside the canvas`);
+    Array.from(label.text).forEach((char, offset) => {
+      if (row[label.column + offset] !== " ") throw new Error(`label ${label.text} overlaps`);
+      row[label.column + offset] = char;
+    });
+  }
+  return grid.map((row) => row.join("").trimEnd());
+}
+
+function weekModel(): ChartModel {
+  const days = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+  const series = (id: string, label: string, values: readonly number[]) => ({
+    id,
+    kind: "line" as const,
+    label,
+    points: values.map((value, index) => ({ label: days[index], value })),
+  });
+  return normalizeChart([
+    series("visits", "Visits", [120, 180, 150, 240, 310, 260, 330]),
+    series("signups", "Sign-ups", [40, 90, 70, 130, 210, 170, 250]),
+  ]);
 }
 
 function requiredSeries(model: ChartModel): ChartSeries {

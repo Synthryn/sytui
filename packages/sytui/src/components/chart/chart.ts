@@ -1,6 +1,6 @@
 import { createElement, type ReactElement, type ReactNode, type Ref } from "react";
 import type { DirectHandle } from "../../react/index.ts";
-import { chartCanvas } from "./chart-canvas.ts";
+import { chartCanvas, type ChartCanvasLabel } from "./chart-canvas.ts";
 import {
   padChartText,
   renderChartCells,
@@ -18,7 +18,7 @@ import {
   type ChartSeriesInput,
 } from "./chart-model.ts";
 import { Canvas, MAX_CANVAS_CELLS } from "../canvas/canvas.ts";
-import { safeText } from "../shared/cell-fallback.ts";
+import { cells, safeText } from "../shared/cell-fallback.ts";
 import {
   toIntrinsicProps,
   useRenderProps,
@@ -132,6 +132,69 @@ function barRows(
   });
 }
 
+/** Cell text over the plot's margins, in the canvas' logical pixels (8 per column, 16 per row). */
+function chartLabels(labels: readonly ChartCanvasLabel[]): ReactElement {
+  return createElement(
+    "view",
+    { "aria-hidden": true, className: "absolute inset-0" },
+    labels.map((label, index) =>
+      createElement(
+        "view",
+        {
+          key: index,
+          className: "absolute",
+          style: { left: `${String(label.column * 8)}px`, top: `${String(label.row * 16)}px` },
+        },
+        createElement(
+          "text",
+          label.color === undefined
+            ? { className: "text-muted-foreground" }
+            : { style: { color: label.color } },
+          label.text,
+        ),
+      ),
+    ),
+  );
+}
+
+/**
+ * Whether the chart prints labels in the margins of its plot. The engine has no pixel-only text,
+ * so they are cell text on both routes: they need a generated cell plot under them, whose margins
+ * are blank and whose own legend is then left out.
+ */
+function hasLabels(props: ChartProps, paint: boolean): boolean {
+  return (
+    paint && props.cellFallback === undefined && props.mode !== undefined && props.mode !== "table"
+  );
+}
+
+/** The vector canvas over its cell fallback, with the labels beside the plot. */
+function paintedPlot(
+  model: ChartModel,
+  props: ChartProps,
+  box: { label: string; width: number; height: number; marginTop: number },
+  fallback: ReactNode,
+): ReactElement {
+  const { width, height } = box;
+  const canvas = chartCanvas(model, width, height, {
+    marginTop: box.marginTop,
+    showAxes: props.showAxes,
+    showLegend: props.showLegend,
+  });
+  return createElement(
+    "view",
+    { className: "relative", style: { width: cells(width), height: cells(height) } },
+    createElement(Canvas, {
+      alt: box.label,
+      width,
+      height,
+      shapes: canvas.shapes,
+      cellFallback: fallback,
+    }),
+    hasLabels(props, true) ? chartLabels(canvas.labels) : null,
+  );
+}
+
 /**
  * A chart of bars, lines or areas. By default one text row per point; `mode` draws a cell plot
  * (blocks, braille, text or table) and `profile="paint"` a vector canvas on graphics terminals
@@ -156,6 +219,8 @@ export function Chart(props: ChartProps): ReactElement {
   const height =
     props.height ?? (props.mode === undefined && !paint && !cellOnly ? 1 : DEFAULT_PLOT_HEIGHT);
   const plotCells = Number.isInteger(height) && height >= 1 && height <= MAX_CANVAS_CELLS;
+  const labelled = hasLabels(props, paint);
+  const marginTop = labelled && props.showLegend === true ? 1 : 0;
   const plot =
     status === undefined && (props.mode !== undefined || cellOnly || paint) && plotCells
       ? renderChartCells(model, {
@@ -163,10 +228,11 @@ export function Chart(props: ChartProps): ReactElement {
           filteredLabel,
           height,
           invalidLabel,
+          marginTop,
           mode: cellOnly ? "table" : (props.mode ?? "table"),
           profile: glyphs,
           showAxes: props.showAxes,
-          showLegend: props.showLegend,
+          showLegend: labelled ? false : props.showLegend,
           valueSuffix: suffix,
           width,
           maxRows: props.maxRows,
@@ -186,7 +252,7 @@ export function Chart(props: ChartProps): ReactElement {
       { className: "flex-col" },
       ...rows.map((row, index) => createElement("text", { key: index }, row)),
     );
-  const hasPlot =
+  const painted =
     paint && plot !== undefined && model.series.some((series) => series.validPointCount > 0);
   const summary = safeText(
     status ??
@@ -219,14 +285,8 @@ export function Chart(props: ChartProps): ReactElement {
         style: { ...resolved.style, width: `${String(width)}ch` },
       }),
     },
-    hasPlot
-      ? createElement(Canvas, {
-          alt: label,
-          width,
-          height,
-          shapes: chartCanvas(model, width, height, { showAxes: props.showAxes }).shapes,
-          cellFallback: fallback,
-        })
+    painted
+      ? paintedPlot(model, props, { label, width, height, marginTop }, fallback)
       : (props.cellFallback ??
           rows.map((row, index) => createElement("text", { key: index }, row))),
   );

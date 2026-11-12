@@ -9,6 +9,8 @@ import {
   type ChartGeometry,
   type ChartGeometryOptions,
 } from "./chart-axes.ts";
+import { textWidth } from "./chart-axes-labels.ts";
+import { truncateChartText } from "./chart-cell-renderer.ts";
 import {
   decimateChartModel,
   scaleChartValue,
@@ -68,12 +70,24 @@ export interface ChartCanvasOptions extends ChartGeometryOptions {
   readonly palette?: ChartPaintPalette;
   readonly showAxes?: boolean;
   readonly showTicks?: boolean;
+  /** One swatch and label per series on the row above the plot; needs a top margin of one row. */
+  readonly showLegend?: boolean;
 }
 
-/** Vector layers for a chart plus the cell geometry they were derived from. */
+/** One run of cell text beside the plot, at a cell position from the chart's top-left corner. */
+export interface ChartCanvasLabel {
+  readonly row: number;
+  readonly column: number;
+  readonly text: string;
+  /** A series colour as `#rrggbb`; absent for axis text. */
+  readonly color?: string;
+}
+
+/** Vector layers for a chart, the cell text that annotates them, and the cell geometry of both. */
 export interface ChartCanvas {
   readonly geometry: ChartGeometry;
   readonly shapes: readonly CanvasShape[];
+  readonly labels: readonly ChartCanvasLabel[];
 }
 
 export interface PixelPoint {
@@ -90,8 +104,9 @@ interface Plot {
 
 /**
  * Derive anti-aliased vector shapes (logical pixels, canvas-local) for a chart
- * sized `width` x `height` cells. Text such as tick labels and legend entries
- * is not rasterized; the cell fallback and semantic summary carry it.
+ * sized `width` x `height` cells. Text is not rasterized: `labels` places the
+ * value ticks, the point labels and the legend in the margins as cell text.
+ * The margins are blank in the cell plot of the same geometry too.
  */
 export function chartCanvas(
   source: ChartModel,
@@ -133,7 +148,80 @@ export function chartCanvas(
   for (const [index, series] of model.series.entries()) {
     shapes.push(...seriesShapes(series, index, model, geometry, plot, palette));
   }
-  return FREEZE({ geometry, shapes: FREEZE(shapes) });
+  const labels = [
+    ...(options.showLegend === true ? legendLabels(model, geometry) : []),
+    ...valueLabels(geometry),
+    ...categoryLabels(model, geometry),
+  ];
+  return FREEZE({ geometry, labels: FREEZE(labels), shapes: FREEZE(shapes) });
+}
+
+function hex(color: CanvasColorObject): string {
+  const channels = [color.red, color.green, color.blue];
+  return `#${channels.map((value) => value.toString(16).padStart(2, "0")).join("")}`;
+}
+
+/** Swatch and label per series on the row above the plot, while whole entries fit. */
+function legendLabels(model: ChartModel, geometry: ChartGeometry): ChartCanvasLabel[] {
+  const labels: ChartCanvasLabel[] = [];
+  const row = geometry.plot.top - 1;
+  if (row < 0) return labels;
+  let column = geometry.plot.left;
+  for (const [index, series] of model.series.entries()) {
+    const end = column + 2 + textWidth(series.label);
+    if (end > geometry.width) break;
+    labels.push(
+      { color: hex(seriesColor(index)), column, row, text: "■" },
+      { column: column + 2, row, text: series.label },
+    );
+    column = end + 2;
+  }
+  return labels;
+}
+
+/** The value of each visible tick, right-aligned in the left margin on the tick's row. */
+function valueLabels(geometry: ChartGeometry): ChartCanvasLabel[] {
+  const { plot } = geometry;
+  const labels: ChartCanvasLabel[] = [];
+  for (const tick of geometry.yAxis.ticks) {
+    if (!tick.visible) continue;
+    const text = truncateChartText(tick.label, plot.left - 1);
+    if (text === "") continue;
+    labels.push({ column: plot.left - 1 - textWidth(text), row: plot.top + tick.position, text });
+  }
+  return labels;
+}
+
+/**
+ * The authored point labels of the longest series on the row under the plot, each centred on its
+ * sample; a label that would touch the one before it is left out.
+ */
+function categoryLabels(model: ChartModel, geometry: ChartGeometry): ChartCanvasLabel[] {
+  const { plot } = geometry;
+  const labels: ChartCanvasLabel[] = [];
+  const series = model.series.reduce<ChartSeries | undefined>(
+    (longest, next) =>
+      longest === undefined || next.points.length > longest.points.length ? next : longest,
+    undefined,
+  );
+  if (series === undefined || geometry.margins.bottom < 1) return labels;
+  let free = 0;
+  for (const point of series.points) {
+    const ratio = scaleChartValue(point.x, model.scales.x);
+    // A point without an authored label carries its generated id, the series id and an index.
+    const generated =
+      point.label === point.id &&
+      point.id.startsWith(`${series.id}-`) &&
+      /^\d+$/u.test(point.id.slice(series.id.length + 1));
+    if (ratio === null || generated) continue;
+    const width = textWidth(point.label);
+    const centre = plot.left + Math.round(ratio * Math.max(0, plot.width - 1));
+    const column = Math.min(geometry.width - width, centre - Math.floor(width / 2));
+    if (column < free) continue;
+    labels.push({ column, row: plot.top + plot.height, text: point.label });
+    free = column + width + 1;
+  }
+  return labels;
 }
 
 /** Keep the command total inside the canvas budget regardless of series count. */

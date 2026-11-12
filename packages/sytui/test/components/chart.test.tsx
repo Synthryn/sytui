@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { Chart } from "../../src/components/index.ts";
 import doc from "../../src/components/chart/chart.doc.ts";
 import { defineLeafCells } from "./matrix.ts";
-import { mountedInstances, spokenValue } from "./media-support.ts";
+import { mountedInstances, spokenValue, withProp } from "./media-support.ts";
 import { mount } from "./support.ts";
 
 const points = [
@@ -57,6 +57,34 @@ describe("Chart", () => {
       mountedInstances().some((instance) => instance.props["canvas.paths"] instanceof Uint8Array),
     ).toBe(true);
     expect(paint.frame()).toMatch(/[▁▂▃▄▅▆▇█]/u);
+  });
+
+  it("prints the legend, the values and the point labels once, in the margins of the plot", async () => {
+    const series = [
+      {
+        id: "visits",
+        label: "Visits",
+        kind: "line",
+        points: [
+          { label: "Mon", value: 120 },
+          { label: "Tue", value: 330 },
+        ],
+      },
+    ] as const;
+    const chart = { label: "Week", series, showLegend: true, width: 30, height: 6 } as const;
+    const view = await mount(h(Chart, { ...chart, mode: "blocks", profile: "paint" }));
+    const lines = view.frame().split("\n");
+    expect(lines[0]).toBe("    ■ Visits");
+    expect(lines[1]).toMatch(/^300 \+/u);
+    expect(lines[5]).toBe("   Mon                     Tue");
+    expect(view.frame().split("Visits")).toHaveLength(2);
+    expect(withProp("canvas.paths").parent?.children).toHaveLength(2);
+    await view.unmount();
+
+    const table = await mount(h(Chart, { ...chart, profile: "paint" }));
+    expect(table.frame()).toContain("Mon: 120");
+    expect(table.frame()).not.toContain("■");
+    expect(withProp("canvas.paths").parent?.children).toHaveLength(1);
   });
 
   it("replaces the generated rows with an authored fallback", async () => {
