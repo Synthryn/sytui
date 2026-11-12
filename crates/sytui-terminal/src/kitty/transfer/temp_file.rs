@@ -17,7 +17,7 @@ use std::{
     sync::atomic::{AtomicU64, Ordering},
 };
 
-/// Most files whose consumption is still awaited; older ones are removed.
+/// Most files whose consumption is still awaited; further images travel in band.
 pub const MAX_PENDING_KITTY_TEMP_FILES: usize = 16;
 
 /// Substring Kitty requires in every `t=t` path.
@@ -251,13 +251,18 @@ impl KittyTempFileLedger {
         self.pending.iter().map(|file| file.path().to_owned()).collect()
     }
 
+    /// Whether another file may be handed to the terminal.
+    ///
+    /// A file is never removed to make room: the terminal reads it some time
+    /// after the command naming it, and a missing file is a refused image.
+    pub fn has_room(&mut self) -> bool {
+        self.sweep();
+        self.pending.len() < MAX_PENDING_KITTY_TEMP_FILES
+    }
+
     /// Track a file whose path was just handed to the terminal.
     pub fn retain(&mut self, file: KittyTempFile) {
-        self.sweep();
         self.pending.push_back(file);
-        while self.pending.len() > MAX_PENDING_KITTY_TEMP_FILES {
-            self.pending.pop_front();
-        }
     }
 }
 
@@ -305,20 +310,24 @@ mod tests {
     }
 
     #[test]
-    fn ledger_reclaims_consumed_and_overflowing_files() {
+    fn ledger_reclaims_consumed_files_and_never_removes_an_unread_one() {
         let mut ledger = KittyTempFileLedger::new();
         let consumed = KittyTempFile::create(b"a").expect("create");
         fs::remove_file(consumed.path()).expect("terminal removes");
         ledger.retain(consumed);
+        assert!(ledger.has_room());
+        assert!(ledger.is_empty(), "the consumed file left the ledger");
         let first = KittyTempFile::create(b"b").expect("create");
         let first_path = first.path().to_owned();
         ledger.retain(first);
-        assert_eq!(ledger.len(), 1, "the consumed file left on the next retain");
-        for _ in 0..MAX_PENDING_KITTY_TEMP_FILES {
+        for _ in 1..MAX_PENDING_KITTY_TEMP_FILES {
+            assert!(ledger.has_room());
             ledger.retain(KittyTempFile::create(b"c").expect("create"));
         }
-        assert_eq!(ledger.len(), MAX_PENDING_KITTY_TEMP_FILES);
-        assert!(!first_path.exists(), "the oldest file was removed on eviction");
+        assert!(!ledger.has_room(), "a full ledger refuses another file");
+        assert!(first_path.exists(), "the terminal has not read the oldest file yet");
+        fs::remove_file(&first_path).expect("terminal removes");
+        assert!(ledger.has_room(), "a consumed file makes room");
         let survivors = ledger.paths();
         drop(ledger);
         assert!(survivors.iter().all(|path| !path.exists()), "dropping the ledger cleans up");

@@ -82,3 +82,22 @@ fn stale_generation_evidence_does_not_enable_temp_file() {
     );
     assert!(!graphics.transfer.with_temp_file(unsupported).supports(TransferMedia::TemporaryFile));
 }
+
+#[test]
+fn a_terminal_with_unread_files_gets_the_next_image_in_band() {
+    let (text, mut graphics) = proof();
+    graphics.transfer = graphics.transfer.with_temp_file(file_evidence());
+    let bridge = KittyFrameBridge::new();
+    for _ in 0..crate::MAX_PENDING_KITTY_TEMP_FILES {
+        let unread = crate::KittyTempFile::create(&[0; 4]).expect("file");
+        bridge.temp_files.lock().expect("ledger").retain(unread);
+    }
+    let unread = bridge.temp_files.lock().expect("ledger").paths();
+    let plan = bridge_plan(ClipRect::new(0, 0, 8, 16), Some(ClipRect::new(0, 0, 8, 16)));
+    let (bridge, envelope) =
+        bridge.prepare(b"cells", &plan, Some(&text), Some(&graphics)).expect("prepared frame");
+    let bytes = envelope.as_bytes();
+    assert!(contains(bytes, b"t=d") && !contains(bytes, b"t=t"));
+    assert!(unread.iter().all(|path| path.exists()), "no unread file was removed to make room");
+    drop(bridge);
+}

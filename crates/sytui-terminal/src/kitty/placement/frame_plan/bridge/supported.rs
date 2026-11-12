@@ -25,12 +25,18 @@ use crate::{
 use crate::{KittyImageId, KittyTempFile, TransferMedia};
 
 impl KittyFrameBridge {
-    /// Build a `t=t` transfer for one resource, or `None` when the file cannot be made.
+    /// Build a `t=t` transfer for one resource, or `None` when the file cannot be made or the
+    /// terminal still has too many files to read.
     fn temp_file_transfer(
         &self,
         resource: &KittyFrameResource,
         image_id: KittyImageId,
     ) -> Option<KittyTransferFrame> {
+        let has_room =
+            self.temp_files.lock().unwrap_or_else(std::sync::PoisonError::into_inner).has_room();
+        if !has_room {
+            return None;
+        }
         let object = KittyTempFile::create(&self.image_color_space.encode(&resource.rgba)).ok()?;
         let transfer = KittyTransferFrame::temp_file(&object, resource.width, resource.height)
             .and_then(|frame| frame.with_image_id(image_id))
