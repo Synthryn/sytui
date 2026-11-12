@@ -182,6 +182,10 @@ pub(crate) struct RetainedNode {
     /// filter applies to the element and all its descendants). `None` when no ancestor-or-self
     /// filters. Maintained with `resolved_foreground`.
     pub(crate) resolved_filter: Option<String>,
+    /// Text emphasis after inheritance: the node's own `emphasis` words joined with every
+    /// ancestor's, as CSS inherits weight and style and propagates decorations. Maintained
+    /// with `resolved_foreground`.
+    pub(crate) resolved_emphasis: Option<String>,
     pub(crate) dirty: DirtyState,
 }
 
@@ -203,6 +207,7 @@ impl RetainedNode {
             custom_paint: None,
             resolved_foreground: None,
             resolved_filter: None,
+            resolved_emphasis: None,
             dirty: DirtyState::default(),
         }
     }

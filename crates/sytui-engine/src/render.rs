@@ -176,7 +176,7 @@ struct CompactStyleParts {
 /// Encode the bounded paint/emphasis values retained on one host node.
 pub(crate) fn compact_style_for_node(node: &crate::node::RetainedNode) -> TextStyle {
     let parts = CompactStyleParts {
-        attributes: compact_attributes(node.styles.get("emphasis").and_then(property_text)),
+        attributes: compact_attributes(node.resolved_emphasis.as_deref()),
         foreground: filter_compact(
             compact_foreground_for_node(node).unwrap_or(CompactColor::Default),
             node,

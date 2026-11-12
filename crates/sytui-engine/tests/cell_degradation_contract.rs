@@ -673,6 +673,78 @@ fn bold_and_italic_survive_as_sgr_attributes_at_every_depth() {
     }
 }
 
+/// SGR attributes of the cell that writes `x`: a view holding one text.
+fn nested_text_attributes(view: Option<&str>, text: Option<&str>) -> Vec<String> {
+    let mut mutations = vec![
+        Mutation::CreateRoot { handle: handle(1) },
+        Mutation::CreateView { handle: handle(2), parent: handle(1) },
+        Mutation::CreateText { handle: handle(3), parent: handle(2), text: bounded("x") },
+        Mutation::Append { parent: handle(2), child: handle(3) },
+        Mutation::Append { parent: handle(1), child: handle(2) },
+        style(handle(1), "width", int(2)),
+        style(handle(1), "height", int(1)),
+    ];
+    mutations.extend(view.map(|emphasis| style(handle(2), "emphasis", word(emphasis))));
+    mutations.extend(text.map(|emphasis| style(handle(3), "emphasis", word(emphasis))));
+    let (ansi, _) = render(engine_for(mutations, 2, 1), 2, AnsiColorDepth::TrueColor);
+    sgr_lists(&ansi).into_iter().flatten().collect()
+}
+
+#[test]
+fn emphasis_on_a_container_reaches_the_text_inside_it() {
+    // CSS inherits weight and style, and a decoration paints across every descendant.
+    let has = |attributes: &[String], code: &str| attributes.iter().any(|value| value == code);
+    let plain = nested_text_attributes(None, None);
+    assert!(!has(&plain, "1") && !has(&plain, "4"), "{plain:?}");
+    let underlined = nested_text_attributes(Some("underline"), None);
+    assert!(has(&underlined, "4"), "the container's underline (4): {underlined:?}");
+    let both = nested_text_attributes(Some("underline italic"), Some("bold"));
+    assert!(
+        has(&both, "1") && has(&both, "3") && has(&both, "4"),
+        "the text adds bold (1) to the inherited italic (3) and underline (4): {both:?}"
+    );
+}
+
+#[test]
+fn inherited_emphasis_follows_a_change_to_the_container() {
+    let mutations = vec![
+        Mutation::CreateRoot { handle: handle(1) },
+        Mutation::CreateView { handle: handle(2), parent: handle(1) },
+        Mutation::CreateText { handle: handle(3), parent: handle(2), text: bounded("x") },
+        Mutation::Append { parent: handle(2), child: handle(3) },
+        Mutation::Append { parent: handle(1), child: handle(2) },
+        style(handle(1), "width", int(2)),
+        style(handle(1), "height", int(1)),
+    ];
+    let mut engine = engine_for(mutations, 2, 1);
+    let underlined = |engine: &mut Engine| {
+        let frame = engine
+            .commit_frame_with_options(options(2, AnsiColorDepth::TrueColor))
+            .expect("cell frame");
+        let style = frame.screen().cell(0, 0).expect("cell").style();
+        AnsiStyleTable::new().get(style).underline
+    };
+    assert!(!underlined(&mut engine));
+    let restyle = |engine: &mut Engine, transaction: u64, emphasis: &str| {
+        let batch = MutationBatch::new(
+            CURRENT_PROTOCOL_REVISION,
+            vec![
+                style(handle(2), "emphasis", word(emphasis)),
+                Mutation::Commit {
+                    transaction: TransactionId::new(transaction).expect("transaction"),
+                },
+            ],
+        )
+        .expect("batch");
+        engine.apply_batch(&batch).expect("batch applies");
+        engine.layout(LayoutViewport { columns: 2, rows: 1 }).expect("layout");
+    };
+    restyle(&mut engine, 2, "underline");
+    assert!(underlined(&mut engine), "a focus underline on the container shows on its text");
+    restyle(&mut engine, 3, "");
+    assert!(!underlined(&mut engine), "and leaves with it");
+}
+
 /// A 4x2 chart-like custom paint on the root with the given cell fallback.
 fn custom_chart(
     role: CustomPaintSemanticRole,

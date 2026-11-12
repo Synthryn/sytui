@@ -1,4 +1,4 @@
-//! Inherited and subtree-wide retained styles: `color` and `filter`.
+//! Inherited and subtree-wide retained styles: `color`, `filter` and text emphasis.
 //!
 //! Every node keeps its resolved foreground (`RetainedNode::resolved_foreground`): its own
 //! `foreground` unless that is absent or `inherit`, then its parent's. It also keeps the `filter`
@@ -7,6 +7,11 @@
 //! the rendering of the element it sits in. Dirty nodes recompute both from their parent; a
 //! change propagates to the descendants that depend on it and dirties them for paint, so an
 //! ancestor's `text-white` or `grayscale` reaches descendants without a full-tree walk.
+//!
+//! Emphasis (`RetainedNode::resolved_emphasis`) is the node's own words joined with its
+//! parent's: CSS inherits `font-weight` and `font-style`, and a `text-decoration` paints
+//! across every descendant. A retained style only names the emphasis that is on, so a
+//! descendant adds to what it inherits and cannot switch it off.
 use super::{BTreeMap, DirtyFlags, EngineState, NodeGeneration, NodeId, PropertyValue};
 use crate::style_css::{MAX_FILTER_FUNCTIONS, chain_text, parse_chain};
 
@@ -21,6 +26,31 @@ fn own_filter(styles: &BTreeMap<String, PropertyValue>) -> Option<&str> {
     match styles.get("filter") {
         Some(PropertyValue::Text(value)) if !value.as_str().is_empty() => Some(value.as_str()),
         _ => None,
+    }
+}
+
+fn own_emphasis(styles: &BTreeMap<String, PropertyValue>) -> Option<&str> {
+    match styles.get("emphasis") {
+        Some(PropertyValue::Text(value)) if !value.as_str().is_empty() => Some(value.as_str()),
+        _ => None,
+    }
+}
+
+/// The emphasis of a node: its parent's words, then its own that the parent lacks.
+fn compose_emphasis(own: Option<&str>, parent: Option<&str>) -> Option<String> {
+    match (own, parent) {
+        (None, None) => None,
+        (Some(only), None) | (None, Some(only)) => Some(only.to_owned()),
+        (Some(own), Some(parent)) => {
+            let mut joined = parent.to_owned();
+            for word in own.split_ascii_whitespace() {
+                if !parent.split_ascii_whitespace().any(|inherited| inherited == word) {
+                    joined.push(' ');
+                    joined.push_str(word);
+                }
+            }
+            Some(joined)
+        }
     }
 }
 
@@ -39,7 +69,7 @@ fn compose_filter(own: Option<&str>, parent: Option<&str>) -> Option<String> {
 }
 
 impl EngineState {
-    /// Recompute the resolved foreground and filter chain of every node in `pending_dirty` and
+    /// Recompute the resolved foreground, filter chain and emphasis of every node in `pending_dirty` and
     /// of the descendants a change reaches.
     pub(super) fn refresh_resolved_inheritance(
         &mut self,
@@ -56,7 +86,14 @@ impl EngineState {
                 own_filter(&node.styles),
                 parent.and_then(|parent| parent.resolved_filter.as_deref()),
             );
-            if node.resolved_foreground == foreground && node.resolved_filter == filter {
+            let emphasis = compose_emphasis(
+                own_emphasis(&node.styles),
+                parent.and_then(|parent| parent.resolved_emphasis.as_deref()),
+            );
+            if node.resolved_foreground == foreground
+                && node.resolved_filter == filter
+                && node.resolved_emphasis == emphasis
+            {
                 continue;
             }
             let key = (node.handle.node(), node.handle.generation());
@@ -64,6 +101,7 @@ impl EngineState {
             if let Some(node) = self.node_mut(&id) {
                 node.resolved_foreground = foreground;
                 node.resolved_filter = filter;
+                node.resolved_emphasis = emphasis;
             }
             *pending_dirty.entry(key).or_insert(DirtyFlags::NONE) |= DirtyFlags::PAINT;
             stack.extend(children);
