@@ -176,6 +176,12 @@ rerender }`.
 
 ### Fixed
 
+- Display typography on the pixel route: Tailwind's `text-2xl` … `text-9xl` (a `font-size` of 24px and
+  up) now reach the engine as 2 … 9 cells, layout reserves that many rows and columns per text cell on
+  both routes, and the pixel route draws the text that tall in Inter (`font-mono`: JetBrains Mono); cells
+  keep 1x text in the reserved box. `font-mono` / `font-sans` name the bundled faces instead of falling
+  through an unknown family list to Inter. Text a surface draws is written to its cells as blanks, since
+  Kitty ignores SGR 8 and drew the glyphs a second time over the pixels.
 - Showcase (component docs): the root column now sets `flex`, so the page and the sidebar scroll
   inside the viewport instead of overflowing it and hiding the footer and "Copy source". PTY
   smoke scrolls to the Source section and asserts the exact OSC 52 sequence; the packed-install
