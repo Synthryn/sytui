@@ -11,7 +11,7 @@
 //! whole pixels: its cells would be hidden under that image.
 
 use super::lowering::{effective_context_opacity, scope_shapes};
-use super::model::{DirectRasterGroup, contains_rect, intersect_rect, paint_rect, union_rect};
+use super::model::{DirectRasterGroup, intersect_rect, paint_rect, union_rect};
 use super::planning::{align_to_cells, graphics_node_bounds};
 use std::collections::BTreeMap;
 
@@ -78,9 +78,11 @@ pub(super) struct SplitGroup<'a> {
     pub(super) interiors: Vec<(u64, CellInterior)>,
 }
 
-/// Whether the arcs of a box with `radii` pass clear of `inner`, which lies inside it.
+/// Whether the arcs of a box with `radii` pass clear of the part of `inner`
+/// inside it. A scrolled box may reach past its clip, and only what the bounding
+/// rectangle of the clip keeps is drawn, by cells and pixels alike.
 fn solid_over(bounds: PaintRect, radii: CornerRadii, inner: PaintRect) -> bool {
-    contains_rect(bounds, inner) && arcs_clear_of(bounds, radii, inner)
+    intersect_rect(bounds, inner).is_none_or(|kept| arcs_clear_of(bounds, radii, kept))
 }
 
 /// Whether cells clip `bounds` with `radii` exactly as `shape` does: a
