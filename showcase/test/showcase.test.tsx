@@ -213,3 +213,17 @@ describe("every documentation page", () => {
     });
   }
 });
+
+describe("popups", () => {
+  it("opens a Select beside its trigger without scrolling the page under it", async () => {
+    // Twenty rows show only the first example, so its trigger is the one match.
+    const view = await mount(110, 20, "select");
+    const lead = "A labelled choice of one option";
+    expect(view.frame()).toContain(lead);
+    await view.user.press(view.getByText("Select an item"));
+    expect(view.getByRole("option", { name: "Banana" })).toBeDefined();
+    // The top of the page and the trigger are where they were: only the list is new.
+    expect(view.frame()).toContain(lead);
+    expect(view.frame()).toContain("Select an item");
+  });
+});
