@@ -49,7 +49,7 @@ export interface DateInputProps extends Omit<RenderProps<DateInputRenderProps>, 
 export const DateInputContext = createSlotContext<DateInputProps, DirectHandle>();
 
 export const DATE_INPUT_CLASS_NAME =
-  "flex flex-row border border-border bg-background text-foreground px-1 data-[focus-within]:border-ring data-[invalid]:border-destructive data-[disabled]:text-muted-foreground";
+  "flex flex-row border border-border rounded-lg bg-background text-foreground px-1 data-[focus-within]:border-ring data-[invalid]:border-destructive data-[disabled]:text-muted-foreground";
 
 const defaultSegment = (segment: DateSegmentData): ReactNode =>
   createElement(DateSegment, { segment });

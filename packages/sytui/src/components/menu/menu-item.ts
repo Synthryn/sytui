@@ -30,7 +30,7 @@ export interface MenuItemProps extends RenderProps<MenuItemRenderProps> {
 
 /** Default utilities (theme tokens only; hover, focus and selection shades come from `data-*`). */
 export const MENU_ITEM_CLASS_NAME =
-  "flex px-1 text-foreground data-[hovered]:bg-muted data-[focus-visible]:underline data-[selected]:bg-primary data-[selected]:text-primary-foreground data-[disabled]:text-muted-foreground";
+  "flex px-1 rounded-lg text-foreground data-[hovered]:bg-muted data-[focus-visible]:underline data-[selected]:bg-primary data-[selected]:text-primary-foreground data-[disabled]:text-muted-foreground";
 
 /**
  * One command of a `Menu`. The `Menu` renders it: this element only describes the item (its `id`

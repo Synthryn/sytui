@@ -54,7 +54,7 @@ describe("Breadcrumbs", () => {
     element: trail(),
     text: "Home / Docs / Tabs",
     themeLabel: "Home",
-    token: "primary",
+    token: "ring",
     long: h(
       Breadcrumbs,
       { "aria-label": "L" },

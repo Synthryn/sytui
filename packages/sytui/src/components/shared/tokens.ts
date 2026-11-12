@@ -47,16 +47,16 @@ export const DEFAULT_COMPONENT_THEME: Readonly<Record<`--color-${ComponentToken}
     "--color-background": "#18181b",
     "--color-foreground": "#f4f4f5",
     "--color-card": "#222226",
-    "--color-primary": "#4f46e5",
+    "--color-primary": "#5b5bf0",
     "--color-primary-foreground": "#ffffff",
     "--color-secondary": "#34343a",
     "--color-secondary-foreground": "#f4f4f5",
     "--color-muted": "#2a2a2f",
     "--color-muted-foreground": "#a1a1aa",
-    "--color-border": "#3f3f46",
+    "--color-border": "#71717a",
     "--color-ring": "#a5b4fc",
-    "--color-destructive": "#dc2626",
-    "--color-destructive-foreground": "#ffffff",
+    "--color-destructive": "#f87171",
+    "--color-destructive-foreground": "#18181b",
   });
 
 /** `@theme { ... }` CSS declaring every token, with `overrides` replacing default values. */

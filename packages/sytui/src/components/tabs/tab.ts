@@ -21,7 +21,7 @@ export interface TabProps extends RenderProps<TabRenderProps> {
 
 /** Default utilities (theme tokens only; hover, focus and selection shades come from `data-*`). */
 export const TAB_CLASS_NAME =
-  "relative flex px-2 text-foreground data-[hovered]:bg-muted data-[focus-visible]:underline data-[selected]:bg-primary data-[selected]:text-primary-foreground data-[disabled]:text-muted-foreground";
+  "relative flex px-2 rounded-lg text-foreground data-[hovered]:bg-muted data-[focus-visible]:underline data-[selected]:bg-primary data-[selected]:text-primary-foreground data-[disabled]:text-muted-foreground";
 
 /**
  * One tab of a `TabList`. The `TabList` renders it: this element only describes the tab (its

@@ -67,7 +67,7 @@ export const InputContext = createSlotContext<InputProps, DirectHandle>();
 
 /** Default utilities (theme tokens only). */
 export const INPUT_CLASS_NAME =
-  "border border-border bg-background text-foreground px-1 data-[focused]:border-ring data-[invalid]:border-destructive data-[disabled]:text-muted-foreground";
+  "border border-border rounded-lg bg-background text-foreground px-1 data-[focused]:border-ring data-[invalid]:border-destructive data-[disabled]:text-muted-foreground";
 
 /** The host `input` props that are not `aria-*`/handlers (`toIntrinsicProps` allow-list extras). */
 const INPUT_EXTRA = ["value", "defaultValue", "placeholder", "multiline", "readOnly"] as const;

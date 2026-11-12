@@ -21,7 +21,7 @@ export const THEMES: Readonly<Record<ThemeMode, TokenSet>> = {
     "--color-secondary-foreground": "#18181b",
     "--color-muted": "#ececef",
     "--color-muted-foreground": "#52525b",
-    "--color-border": "#d4d4d8",
+    "--color-border": "#85858f",
     "--color-ring": "#4338ca",
     "--color-destructive": "#b91c1c",
     "--color-destructive-foreground": "#ffffff",

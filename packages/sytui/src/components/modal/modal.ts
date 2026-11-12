@@ -14,7 +14,8 @@ import {
 import { Provider, provide, useContextProps } from "../shared/slots.ts";
 import { mergeRefs } from "../shared/utils.ts";
 
-export const MODAL_CLASS_NAME = "flex flex-col border border-border bg-background text-foreground";
+export const MODAL_CLASS_NAME =
+  "flex flex-col border border-border rounded-lg bg-card text-foreground";
 
 export interface ModalRenderProps extends RenderValues {
   /** Reserved for enter animations; always false. */

@@ -55,7 +55,8 @@ const SIZE_CLASS_NAMES: Readonly<Record<SheetSide, string>> = {
   bottom: "h-1/2",
 };
 
-export const SHEET_CLASS_NAME = "flex flex-col border border-border bg-background text-foreground";
+export const SHEET_CLASS_NAME =
+  "flex flex-col border border-border rounded-lg bg-card text-foreground";
 
 function SheetPanel(props: SheetProps): ReactElement {
   const surface = useContext(ModalSurfaceContext);

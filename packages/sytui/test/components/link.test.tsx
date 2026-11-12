@@ -25,7 +25,7 @@ describe("Link", () => {
     docFile: new URL("../../src/components/link/link.doc.ts", import.meta.url).pathname,
     element: h(Link, null, "Docs"),
     text: "Docs",
-    token: "primary",
+    token: "ring",
     long: h(Link, null, "x".repeat(1000)),
   });
 

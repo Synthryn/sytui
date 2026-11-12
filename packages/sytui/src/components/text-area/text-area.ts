@@ -15,7 +15,7 @@ export const TextAreaContext = createSlotContext<TextAreaProps, DirectHandle>();
 
 /** `Input` plus room for several lines. */
 export const TEXT_AREA_CLASS_NAME =
-  "border border-border bg-background text-foreground px-1 h-[5rem] data-[focused]:border-ring data-[invalid]:border-destructive data-[disabled]:text-muted-foreground";
+  "border border-border rounded-lg bg-background text-foreground px-1 h-[5rem] data-[focused]:border-ring data-[invalid]:border-destructive data-[disabled]:text-muted-foreground";
 
 /** A multi-line text input: Enter inserts a newline, Up and Down move the caret between lines. Compose it in a `TextField`. */
 export function TextArea(props: TextAreaProps): ReactElement {
