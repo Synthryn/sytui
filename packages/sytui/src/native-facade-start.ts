@@ -407,7 +407,22 @@ function createNativeMouseModeLease<State>(
   return Object.freeze({
     kind: "required",
     acquire: async (): Promise<void> => {
-      await setMouseModeLease.call(session, { operation: "acquire" });
+      // A resize admitted while the command waits for the worker moves the terminal generation,
+      // and the worker then refuses the command. The terminal is the same one: ask again.
+      for (;;) {
+        try {
+          await setMouseModeLease.call(session, { operation: "acquire" });
+          return;
+        } catch (cause: unknown) {
+          if (
+            context.isDisposed() ||
+            context.disposeRequested() ||
+            !(cause instanceof Error) ||
+            !cause.message.includes("native terminal control generation is stale")
+          )
+            throw cause;
+        }
+      }
     },
     release,
   });

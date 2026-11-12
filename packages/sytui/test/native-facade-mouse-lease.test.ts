@@ -493,6 +493,25 @@ describe("native facade mouse mode lease", () => {
     expect(session.isDisposed()).toBe(true);
   });
 
+  it("asks for the lease again when a resize made the queued acquire stale", async () => {
+    const stale = new Error(
+      "SYTUI_NAPI_INVALID_STATE: native terminal control generation is stale",
+    );
+    const requests: NativeMouseModeLeaseRequest[] = [];
+    const session = sessionWithLeaseResponses(
+      [Promise.reject(stale), Promise.reject(stale), Promise.resolve()],
+      requests,
+    );
+    const fixture = createBridge(session);
+
+    await fixture.bridge.start();
+
+    expect(requests.map((request) => request.operation)).toEqual(["acquire", "acquire", "acquire"]);
+    expect(fixture.ingress.current).not.toBeNull();
+    expect(session.isDisposed()).toBe(false);
+    await fixture.bridge.dispose();
+  });
+
   it("keeps native output live without attaching ingress when mouse leasing is unavailable", async () => {
     const session = Object.assign(new FakeNativeSession(), {
       terminalObservation: () => physicalObservation,
