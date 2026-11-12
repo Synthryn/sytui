@@ -32,7 +32,11 @@ fn proven_temp_file_uploads_by_path_and_tracks_the_file() {
     let (bridge, bytes) = prepared(&graphics);
     assert!(contains(&bytes, b"t=t"), "{}", String::from_utf8_lossy(&bytes));
     assert!(!contains(&bytes, b"t=d"));
-    assert!(contains(&bytes, b",S=4"), "{}", String::from_utf8_lossy(&bytes));
+    assert!(
+        !contains(&bytes, b",S="),
+        "a size key makes Ghostty reject the transfer: {}",
+        String::from_utf8_lossy(&bytes)
+    );
     let paths = bridge.temp_files.lock().expect("ledger").paths();
     assert_eq!(paths.len(), 1, "the unread file stays until the terminal consumes it");
     assert!(paths[0].exists());

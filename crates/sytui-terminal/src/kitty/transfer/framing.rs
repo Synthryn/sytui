@@ -323,8 +323,9 @@ impl KittyTransferFrame {
             KittyField::Transmission(KittyTransmission::TemporaryFile),
             KittyField::Width(u64::from(width)),
             KittyField::Height(u64::from(height)),
-            KittyField::DataSize(u64::from(width) * u64::from(height) * 4),
         ];
+        // No `S` (size) key: the terminal reads the whole file, which is exactly
+        // the image. Ghostty answers EINVAL to a file transfer that carries one.
         let mut bytes = Vec::new();
         command(KittyAction::Transmit, fields, false)?
             .with_payload(&name)
@@ -694,13 +695,13 @@ mod tests {
         let frame = KittyTransferFrame::temp_file(&object, 2, 1).expect("frame");
         let mut name = Vec::new();
         encode_base64(object.path_bytes(), &mut name);
-        let mut expected = b"\x1b_Ga=t,f=32,t=t,s=2,v=1,S=8,m=0;".to_vec();
+        let mut expected = b"\x1b_Ga=t,f=32,t=t,s=2,v=1,m=0;".to_vec();
         expected.extend_from_slice(&name);
         expected.extend_from_slice(b"\x1b\\");
         assert_eq!(frame.as_bytes(), expected.as_slice());
         assert_eq!(frame.chunk_count(), 1);
         let identified = frame.with_image_id(KittyImageId::new(9).expect("id")).expect("image id");
-        assert!(identified.as_bytes().starts_with(b"\x1b_Ga=t,f=32,t=t,s=2,v=1,S=8,i=9,m=0;"));
+        assert!(identified.as_bytes().starts_with(b"\x1b_Ga=t,f=32,t=t,s=2,v=1,i=9,m=0;"));
     }
 
     #[test]
