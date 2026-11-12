@@ -1,6 +1,7 @@
 import { createElement as h } from "react";
 import { describe, expect, it } from "vitest";
 import type { CellSurfaceFrame } from "../../src/core/index.ts";
+import { validateContractValue } from "../../src/spec/index.ts";
 import { TerminalSurface } from "../../src/components/index.ts";
 import doc from "../../src/components/terminal-surface/terminal-surface.doc.ts";
 import { defineLeafCells } from "./matrix.ts";
@@ -85,6 +86,19 @@ describe("TerminalSurface", () => {
     expect(spokenValue(view, "region", "shell")).toBe("running 10x2");
   });
 
+  it("keeps the style runs of one row side by side", async () => {
+    const base = frame(["$ ls"]);
+    const mixed = {
+      ...base,
+      spans: [
+        ...base.spans.slice(0, 2),
+        ...base.spans.slice(2).map((span) => ({ ...span, styleId: "1" })),
+      ],
+    };
+    const view = await mount(h(TerminalSurface, { frame: mixed, label: "shell" }));
+    expect(view.frame().split("\n")).toContain("$ ls");
+  });
+
   it("shows the next frame, a scrollback window and the state labels", async () => {
     const view = await mount(
       h(TerminalSurface, { frame: frame(["one"]), label: "shell", rows: 2 }),
@@ -132,5 +146,18 @@ describe("TerminalSurface", () => {
   it("rejects a box outside 1 to 512 cells", () => {
     expect(() => TerminalSurface({ columns: 0 })).toThrow("columns");
     expect(() => TerminalSurface({ rows: 513 })).toThrow("rows");
+  });
+
+  it("documents a shell session whose frame the CellFrame contract accepts", async () => {
+    const demo = doc.Demo();
+    expect(validateContractValue("CellFrame", demo.props.frame)).toMatchObject({ ok: true });
+    expect(demo.props.frame).toMatchObject({ columns: 56, rows: 8 });
+    const view = await mount(demo);
+    expect(view.frame()).toContain("app on main $ npm test");
+    expect(view.frame()).toContain(" WARN  test/cache.test.ts: 1 test skipped");
+    expect(view.frame()).toContain("91 passed | 1 skipped (92)");
+    const styles = mountedInstances().map((instance) => JSON.stringify(instance.props.style));
+    expect(styles).toContainEqual(expect.stringContaining('"color":"green"'));
+    expect(styles).toContainEqual(expect.stringContaining('"color":"yellow"'));
   });
 });

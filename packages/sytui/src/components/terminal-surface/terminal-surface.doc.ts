@@ -1,43 +1,100 @@
 import { createElement } from "react";
 import type { ComponentDoc } from "../shared/doc.ts";
-import { TerminalSurface } from "./terminal-surface.ts";
+import { TerminalSurface, type CellSurfaceFrame } from "./terminal-surface.ts";
 
 // #region demo
 const DIGEST = "0".repeat(64);
-const frame = {
-  spec: { contractId: "CellFrame", revision: "0.6" },
-  frameId: "1",
-  sceneRevision: "1",
-  columns: 8,
-  rows: 1,
-  unicodeProfileHash: DIGEST,
-  themeProfileHash: DIGEST,
-  cursor: null,
-  styles: [{ id: "1", foreground: "default", background: "default", attributes: [] }],
-  links: [],
-  spans: [
-    {
-      id: "1",
-      row: 0,
-      startColumn: 0,
-      width: 1,
-      text: "$",
-      styleId: "1",
-      linkId: null,
-      semanticOwner: "1",
-      hitOwner: null,
-      sourceStart: null,
-      sourceEnd: null,
-    },
-  ],
-  cells: [
-    { kind: "head", spanId: "1" },
-    ...Array.from({ length: 7 }, () => ({ kind: "empty", styleId: "1", linkId: null }) as const),
-  ],
-  frameHash: DIGEST,
-} as const;
+const COLUMNS = 56;
 
-const Demo = () => createElement(TerminalSurface, { frame, label: "build shell", rows: 2 });
+const styles: CellSurfaceFrame["styles"] = [
+  { id: "1", foreground: "default", background: "default", attributes: [] },
+  { id: "2", foreground: "gray", background: "default", attributes: [] },
+  { id: "3", foreground: "cyan", background: "default", attributes: ["bold"] },
+  { id: "4", foreground: "magenta", background: "default", attributes: [] },
+  { id: "5", foreground: "green", background: "default", attributes: ["bold"] },
+  { id: "6", foreground: "yellow", background: "default", attributes: ["bold"] },
+  { id: "7", foreground: "yellow", background: "default", attributes: [] },
+];
+
+/** One row of the terminal: runs of text, each with the id of its style (plain when omitted). */
+type Line = readonly (readonly [text: string, styleId?: string])[];
+
+const pass = (file: string, tests: string, time: string): Line => [
+  [" PASS ", "5"],
+  [" " + file.padEnd(28)],
+  [tests.padEnd(12), "2"],
+  [time.padStart(6), "2"],
+];
+
+const session: readonly Line[] = [
+  [["app", "3"], [" on ", "2"], ["main", "4"], [" $ ", "5"], ["npm test"]],
+  [],
+  pass("test/router.test.ts", "(12 tests)", "184ms"),
+  pass("test/session.test.ts", "(31 tests)", "406ms"),
+  [
+    [" WARN ", "6"],
+    [" test/cache.test.ts: 1 test skipped", "7"],
+  ],
+  pass("test/render.test.ts", "(48 tests)", "1.21s"),
+  [],
+  [
+    [" Tests  ", "2"],
+    ["91 passed", "5"],
+    [" | ", "2"],
+    ["1 skipped", "7"],
+    [" (92)", "2"],
+  ],
+];
+
+/** One span and one head cell per character, then empty cells to the right edge. */
+function shellFrame(lines: readonly Line[]): CellSurfaceFrame {
+  const spans: CellSurfaceFrame["spans"][number][] = [];
+  const cells: CellSurfaceFrame["cells"][number][] = [];
+  lines.forEach((line, row) => {
+    const start = cells.length;
+    for (const [text, styleId = "1"] of line) {
+      for (const char of text) {
+        const id = String(spans.length + 1);
+        spans.push({
+          id,
+          row,
+          startColumn: cells.length - start,
+          width: 1,
+          text: char,
+          styleId,
+          linkId: null,
+          semanticOwner: "1",
+          hitOwner: null,
+          sourceStart: null,
+          sourceEnd: null,
+        });
+        cells.push({ kind: "head", spanId: id });
+      }
+    }
+    while (cells.length - start < COLUMNS) {
+      cells.push({ kind: "empty", styleId: "1", linkId: null });
+    }
+  });
+  return {
+    spec: { contractId: "CellFrame", revision: "0.6" },
+    frameId: "1",
+    sceneRevision: "1",
+    columns: COLUMNS,
+    rows: lines.length,
+    unicodeProfileHash: DIGEST,
+    themeProfileHash: DIGEST,
+    cursor: null,
+    styles,
+    links: [],
+    spans,
+    cells,
+    frameHash: DIGEST,
+  };
+}
+
+const frame = shellFrame(session);
+
+const Demo = () => createElement(TerminalSurface, { frame, label: "build shell" });
 // #endregion
 
 export default {
@@ -154,38 +211,95 @@ export default {
     notes: ["The value reports state, size and scrollback rows."],
   },
   source: `const DIGEST = "0".repeat(64);
-const frame = {
-  spec: { contractId: "CellFrame", revision: "0.6" },
-  frameId: "1",
-  sceneRevision: "1",
-  columns: 8,
-  rows: 1,
-  unicodeProfileHash: DIGEST,
-  themeProfileHash: DIGEST,
-  cursor: null,
-  styles: [{ id: "1", foreground: "default", background: "default", attributes: [] }],
-  links: [],
-  spans: [
-    {
-      id: "1",
-      row: 0,
-      startColumn: 0,
-      width: 1,
-      text: "$",
-      styleId: "1",
-      linkId: null,
-      semanticOwner: "1",
-      hitOwner: null,
-      sourceStart: null,
-      sourceEnd: null,
-    },
-  ],
-  cells: [
-    { kind: "head", spanId: "1" },
-    ...Array.from({ length: 7 }, () => ({ kind: "empty", styleId: "1", linkId: null }) as const),
-  ],
-  frameHash: DIGEST,
-} as const;
+const COLUMNS = 56;
 
-const Demo = () => createElement(TerminalSurface, { frame, label: "build shell", rows: 2 });`,
+const styles: CellSurfaceFrame["styles"] = [
+  { id: "1", foreground: "default", background: "default", attributes: [] },
+  { id: "2", foreground: "gray", background: "default", attributes: [] },
+  { id: "3", foreground: "cyan", background: "default", attributes: ["bold"] },
+  { id: "4", foreground: "magenta", background: "default", attributes: [] },
+  { id: "5", foreground: "green", background: "default", attributes: ["bold"] },
+  { id: "6", foreground: "yellow", background: "default", attributes: ["bold"] },
+  { id: "7", foreground: "yellow", background: "default", attributes: [] },
+];
+
+/** One row of the terminal: runs of text, each with the id of its style (plain when omitted). */
+type Line = readonly (readonly [text: string, styleId?: string])[];
+
+const pass = (file: string, tests: string, time: string): Line => [
+  [" PASS ", "5"],
+  [" " + file.padEnd(28)],
+  [tests.padEnd(12), "2"],
+  [time.padStart(6), "2"],
+];
+
+const session: readonly Line[] = [
+  [["app", "3"], [" on ", "2"], ["main", "4"], [" $ ", "5"], ["npm test"]],
+  [],
+  pass("test/router.test.ts", "(12 tests)", "184ms"),
+  pass("test/session.test.ts", "(31 tests)", "406ms"),
+  [
+    [" WARN ", "6"],
+    [" test/cache.test.ts: 1 test skipped", "7"],
+  ],
+  pass("test/render.test.ts", "(48 tests)", "1.21s"),
+  [],
+  [
+    [" Tests  ", "2"],
+    ["91 passed", "5"],
+    [" | ", "2"],
+    ["1 skipped", "7"],
+    [" (92)", "2"],
+  ],
+];
+
+/** One span and one head cell per character, then empty cells to the right edge. */
+function shellFrame(lines: readonly Line[]): CellSurfaceFrame {
+  const spans: CellSurfaceFrame["spans"][number][] = [];
+  const cells: CellSurfaceFrame["cells"][number][] = [];
+  lines.forEach((line, row) => {
+    const start = cells.length;
+    for (const [text, styleId = "1"] of line) {
+      for (const char of text) {
+        const id = String(spans.length + 1);
+        spans.push({
+          id,
+          row,
+          startColumn: cells.length - start,
+          width: 1,
+          text: char,
+          styleId,
+          linkId: null,
+          semanticOwner: "1",
+          hitOwner: null,
+          sourceStart: null,
+          sourceEnd: null,
+        });
+        cells.push({ kind: "head", spanId: id });
+      }
+    }
+    while (cells.length - start < COLUMNS) {
+      cells.push({ kind: "empty", styleId: "1", linkId: null });
+    }
+  });
+  return {
+    spec: { contractId: "CellFrame", revision: "0.6" },
+    frameId: "1",
+    sceneRevision: "1",
+    columns: COLUMNS,
+    rows: lines.length,
+    unicodeProfileHash: DIGEST,
+    themeProfileHash: DIGEST,
+    cursor: null,
+    styles,
+    links: [],
+    spans,
+    cells,
+    frameHash: DIGEST,
+  };
+}
+
+const frame = shellFrame(session);
+
+const Demo = () => createElement(TerminalSurface, { frame, label: "build shell" });`,
 } satisfies ComponentDoc;

@@ -123,7 +123,7 @@ function frameRows(frame: CellSurfaceFrame, from: number, to: number, key: strin
         "view",
         {
           key: `${key}${String(row)}`,
-          className: "flex-row",
+          className: "flex flex-row",
           style: { height: cells(1), width: cells(frame.columns) },
         },
         rowSegments(frame, row, spans).map((segment, index) =>
