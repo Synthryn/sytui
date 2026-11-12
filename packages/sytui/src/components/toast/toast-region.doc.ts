@@ -18,7 +18,12 @@ const Item = ({ toast }: { toast: QueuedToast<{ title: string }> }) =>
     createElement(Button, { slot: "close" }, "x"),
   );
 
-const Demo = () => createElement(ToastRegion<{ title: string }>, { queue, children: Item });
+const Demo = () =>
+  createElement(
+    "view",
+    { className: "w-full h-[64px]" },
+    createElement(ToastRegion<{ title: string }>, { queue, children: Item }),
+  );
 // #endregion
 
 export default {
@@ -85,5 +90,10 @@ const Item = ({ toast }: { toast: QueuedToast<{ title: string }> }) =>
     createElement(Button, { slot: "close" }, "x"),
   );
 
-const Demo = () => createElement(ToastRegion<{ title: string }>, { queue, children: Item });`,
+const Demo = () =>
+  createElement(
+    "view",
+    { className: "w-full h-[64px]" },
+    createElement(ToastRegion<{ title: string }>, { queue, children: Item }),
+  );`,
 } satisfies ComponentDoc;

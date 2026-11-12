@@ -134,7 +134,7 @@ function SourceBlock({
       <view className="flex flex-row gap-2 bg-card rounded-lg px-2 py-1">
         <Code source={doc.source} />
         <view className="flex flex-col items-end shrink-0">
-          <Button variant="quiet" onPress={copy} aria-label="Copy source">
+          <Button size="sm" variant="quiet" onPress={copy} aria-label="Copy source">
             {status.startsWith("Copied") ? `${ICON.check} Copied` : `${ICON.copy} Copy`}
           </Button>
         </view>

@@ -24,7 +24,11 @@ const Item = ({ toast }: { toast: QueuedToast<{ title: string; body: string }> }
   );
 
 const Demo = () =>
-  createElement(ToastRegion<{ title: string; body: string }>, { queue, children: Item });
+  createElement(
+    "view",
+    { className: "w-full h-[64px]" },
+    createElement(ToastRegion<{ title: string; body: string }>, { queue, children: Item }),
+  );
 // #endregion
 
 export default {
@@ -77,5 +81,9 @@ const Item = ({ toast }: { toast: QueuedToast<{ title: string; body: string }> }
   );
 
 const Demo = () =>
-  createElement(ToastRegion<{ title: string; body: string }>, { queue, children: Item });`,
+  createElement(
+    "view",
+    { className: "w-full h-[64px]" },
+    createElement(ToastRegion<{ title: string; body: string }>, { queue, children: Item }),
+  );`,
 } satisfies ComponentDoc;
