@@ -128,8 +128,8 @@ function GridListRow(props: {
     // The row is the one Tab stop: its buttons are reached with Left and Right.
     provide(ButtonContext, {
       slots: {
-        [DEFAULT_SLOT]: { excludeFromTabOrder: true },
-        drag: { ...dnd.dragButtonProps(node.key), excludeFromTabOrder: true },
+        [DEFAULT_SLOT]: { size: "sm", excludeFromTabOrder: true },
+        drag: { ...dnd.dragButtonProps(node.key), size: "sm", excludeFromTabOrder: true },
       },
     }),
   ];

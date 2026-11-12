@@ -66,6 +66,7 @@ export function SearchField(props: SearchFieldProps): ReactElement {
     contexts: [
       provide(InputContext, { ...input, role: "searchbox", onKeyDown }),
       provide(ButtonContext, {
+        size: "sm",
         onPress: clear,
         isDisabled: !editable,
         excludeFromTabOrder: true,

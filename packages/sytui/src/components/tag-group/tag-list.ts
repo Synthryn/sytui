@@ -93,8 +93,9 @@ function TagRow(props: {
   const label = `${tagString(locale, "remove")} ${node.textValue}`.trim();
   const buttons = provide(ButtonContext, {
     slots: {
-      [DEFAULT_SLOT]: { excludeFromTabOrder: true },
+      [DEFAULT_SLOT]: { size: "sm", excludeFromTabOrder: true },
       remove: {
+        size: "sm",
         excludeFromTabOrder: true,
         "aria-label": label,
         isDisabled: item.values.isDisabled || remove === undefined,

@@ -82,6 +82,7 @@ export function CalendarFrame<State extends AnyCalendarState>(
     label: props["aria-label"],
   };
   const step = (label: string, move: () => void, isBlocked: boolean): ButtonProps => ({
+    size: "sm",
     "aria-label": label,
     onPress: move,
     isDisabled: state.isDisabled || isBlocked,

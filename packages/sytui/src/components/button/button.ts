@@ -24,6 +24,9 @@ export interface ButtonRenderProps extends RenderValues {
 
 export type ButtonVariant = "primary" | "secondary" | "destructive" | "quiet";
 
+/** `"sm"` is one row tall; `"lg"` adds a row above and below its label, like a button on a web page. */
+export type ButtonSize = "sm" | "lg";
+
 export interface ButtonProps extends RenderProps<ButtonRenderProps> {
   id?: string;
   isDisabled?: boolean;
@@ -32,6 +35,8 @@ export interface ButtonProps extends RenderProps<ButtonRenderProps> {
   autoFocus?: boolean;
   /** The emphasis of the default styling: a filled main action, a lower-emphasis fill, a destructive fill, or no fill until hovered. */
   variant?: ButtonVariant;
+  /** The height and side padding of the default styling. */
+  size?: ButtonSize;
   /** `"submit"` submits and `"reset"` resets the enclosing `Form` on a press; the default `"button"` does neither. */
   type?: "button" | "submit" | "reset";
   excludeFromTabOrder?: boolean;
@@ -65,7 +70,7 @@ export const ButtonContext = createSlotContext<ButtonProps, DirectHandle>();
 
 /** Shared by every variant: as wide as its label, rounded where pixels allow, a ring on keyboard focus. */
 const BUTTON_BASE =
-  "flex w-fit shrink-0 px-2 rounded-lg data-[focus-visible]:ring-2 data-[focus-visible]:ring-ring data-[disabled]:bg-muted data-[disabled]:text-muted-foreground data-[pending]:bg-muted data-[pending]:text-muted-foreground";
+  "flex w-fit shrink-0 rounded-lg data-[focus-visible]:ring-2 data-[focus-visible]:ring-ring data-[disabled]:bg-muted data-[disabled]:text-muted-foreground data-[pending]:bg-muted data-[pending]:text-muted-foreground";
 
 /** Default utilities of each variant (theme tokens only; the pressed and hovered shades come from `data-*`, never `active:`). */
 export const BUTTON_VARIANT_CLASS_NAMES: Readonly<Record<ButtonVariant, string>> = Object.freeze({
@@ -75,8 +80,16 @@ export const BUTTON_VARIANT_CLASS_NAMES: Readonly<Record<ButtonVariant, string>>
   quiet: `${BUTTON_BASE} text-foreground data-[hovered]:bg-secondary data-[pressed]:bg-muted`,
 });
 
-/** Default utilities of the default (`primary`) variant. */
-export const BUTTON_CLASS_NAME = BUTTON_VARIANT_CLASS_NAMES.primary;
+/** Padding of each size: vertical padding comes in whole rows. */
+export const BUTTON_SIZE_CLASS_NAMES: Readonly<Record<ButtonSize, string>> = Object.freeze({
+  sm: "px-2",
+  lg: "px-4 py-[16px] font-medium",
+});
+
+const DEFAULT_BUTTON_SIZE: ButtonSize = "lg";
+
+/** Default utilities of the default (`primary`) variant at the default size. */
+export const BUTTON_CLASS_NAME = `${BUTTON_VARIANT_CLASS_NAMES.primary} ${BUTTON_SIZE_CLASS_NAMES[DEFAULT_BUTTON_SIZE]}`;
 
 /** A pressable control: Enter, Space and a mouse click press it. */
 export function Button(props: ButtonProps): ReactElement {
@@ -114,7 +127,7 @@ export function Button(props: ButtonProps): ReactElement {
   const resolved = useRenderProps({
     ...merged,
     values,
-    defaultClassName: BUTTON_VARIANT_CLASS_NAMES[merged.variant ?? "primary"],
+    defaultClassName: `${BUTTON_VARIANT_CLASS_NAMES[merged.variant ?? "primary"]} ${BUTTON_SIZE_CLASS_NAMES[merged.size ?? DEFAULT_BUTTON_SIZE]}`,
   });
   return createElement(
     "view",

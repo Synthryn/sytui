@@ -112,6 +112,24 @@ describe("Button", () => {
     expect(view.queryByText("focused-visible")).toBeNull();
   });
 
+  it("is three rows tall by default and one row at the small size", async () => {
+    const view = await mount(
+      h(
+        "view",
+        { className: "flex-col" },
+        h(Button, null, "Large"),
+        h("text", null, "between"),
+        h(Button, { size: "sm" }, "Small"),
+        h("text", null, "after"),
+      ),
+    );
+    const large = view.getByText("Large").row;
+    // One row of padding above the first label, one below it before the next sibling.
+    expect(large).toBe(1);
+    expect(view.getByText("between").row).toBe(large + 2);
+    expect(view.getByText("after").row).toBe(view.getByText("Small").row + 1);
+  });
+
   it("emits data attributes for its states", async () => {
     const view = await mount(
       h(

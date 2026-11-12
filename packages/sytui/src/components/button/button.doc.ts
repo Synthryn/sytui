@@ -32,6 +32,16 @@ export default {
           createElement(Button, { isPending: true }, "Saving"),
         ),
     },
+    {
+      title: "Small",
+      Demo: () =>
+        createElement(
+          "view",
+          { className: "flex flex-row flex-wrap gap-2" },
+          createElement(Button, { size: "sm" }, "Save"),
+          createElement(Button, { size: "sm", variant: "secondary" }, "Cancel"),
+        ),
+    },
   ],
   props: [
     { name: "id", type: "string", description: "Element id." },
@@ -40,6 +50,13 @@ export default {
       type: '"primary" | "secondary" | "destructive" | "quiet"',
       default: '"primary"',
       description: "The emphasis of the default styling. A string className replaces it entirely.",
+    },
+    {
+      name: "size",
+      type: '"sm" | "lg"',
+      default: '"lg"',
+      description:
+        "Large adds a row above and below the label; small is one row, for a button inside a field, a row or a toolbar.",
     },
     {
       name: "isDisabled",

@@ -119,7 +119,9 @@ function TableCell(props: CellViewProps): ReactElement {
     provide(ButtonContext, {
       slots: {
         [DEFAULT_SLOT]: {},
-        ...(props.drag === undefined ? {} : { drag: { ...props.drag, excludeFromTabOrder: true } }),
+        ...(props.drag === undefined
+          ? {}
+          : { drag: { ...props.drag, size: "sm", excludeFromTabOrder: true } }),
       },
     }),
   ];

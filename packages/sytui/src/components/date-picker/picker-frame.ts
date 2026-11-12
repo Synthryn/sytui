@@ -214,6 +214,7 @@ export function PickerFrame(input: PickerFrameInput): ReactElement {
   const describedby = fieldProps["aria-describedby"];
   const buttonProps: ButtonProps = {
     id: buttonId,
+    size: "sm",
     // Part of the field, not the primary action of its form.
     variant: "secondary",
     "aria-haspopup": "dialog",
