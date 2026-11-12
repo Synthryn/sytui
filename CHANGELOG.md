@@ -104,6 +104,14 @@ rerender }`.
 
 ### Changed
 
+- Text fields and pickers are three rows tall by default, like `Button`: `Input` and `DateInput` put a
+  row above and below their text and take `size="sm"` for the one-row box (a table cell, a toolbar).
+  Inside `NumberField`, `ComboBox`, `SearchField`, `DatePicker` and `DateRangePicker` a `Group`
+  without a `className` is now the field's rounded box (`size` on the `Group`): the input and the
+  small stepper, clear and picker buttons sit in it on the text row, and the border, focus ring and
+  invalid ring surround all of them. A `Select` trigger is styled as a field (value on the left, what
+  follows it at the right edge, an invalid ring) and `Select` takes `size`. A `className` on any of
+  these parts still replaces the default styling, so restyled fields keep their height.
 - `examples/sytui-showcase` is now the root-level `showcase/` workspace and the package `sytui-showcase` (was `@example/sytui-showcase`); `examples/` no longer exists. The packaged-closure manifest field `examples` and its archive directory are now `showcase`, `pack-check-example.mjs` is `pack-check-showcase.mjs`, and the CI partition `examples` is `showcase`. The packed external consumer gate (showcase `pack:install:*`, packed-consumer contract and adversarial pipeline tests) installs the showcase as its consumer.
 - The former `sytui-pty-smoke` PTY harness (public-facade PTY scenarios, drag and physical-resize PTY legs, owned-PTY guardian, packed install and ConPTY smokes) lives in `packages/sytui/test/pty/` and runs from the `sytui` `test` script (`test:pty-harness`, `pack:install:*`, `pack:conpty:*`).
 - Single package (D-16/D-40): `@sytui/spec`, `@sytui/core`, `@sytui/controllers`, `@sytui/jsx`,

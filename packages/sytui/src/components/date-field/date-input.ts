@@ -11,6 +11,14 @@ import {
 } from "react";
 import type { DirectHandle } from "../../react/index.ts";
 import type { DateSegment as DateSegmentData, DateValue } from "react-stately/useDateFieldState";
+import {
+  FIELD_SIZE_CLASS_NAMES,
+  FieldGroupContext,
+  GROUPED_SIZE_CLASS_NAMES,
+  fieldSurface,
+  useFieldSize,
+  type FieldSize,
+} from "../shared/field-surface.ts";
 import { useHover } from "../shared/hover.ts";
 import { mirrorRow, useLocale } from "../shared/i18n.ts";
 import { useFocusManagerRef } from "../shared/focus-scope.ts";
@@ -42,14 +50,18 @@ export interface DateInputRenderProps extends RenderValues {
 export interface DateInputProps extends Omit<RenderProps<DateInputRenderProps>, "children"> {
   /** Maps each segment to the element that shows it; default is a `DateSegment` per segment. */
   children?: (segment: DateSegmentData) => ReactNode;
+  /** The height and side padding of the default styling. */
+  size?: FieldSize;
   slot?: string | null;
   ref?: Ref<DirectHandle>;
 }
 
 export const DateInputContext = createSlotContext<DateInputProps, DirectHandle>();
 
-export const DATE_INPUT_CLASS_NAME =
-  "flex flex-row rounded-lg bg-muted text-foreground px-2 ring-1 ring-border data-[invalid]:ring-destructive data-[focus-within]:ring-2 data-[focus-within]:ring-ring data-[disabled]:text-muted-foreground";
+const DATE_INPUT_SURFACE = `flex flex-row ${fieldSurface("focus-within")}`;
+
+/** Default utilities at the default size (theme tokens only). */
+export const DATE_INPUT_CLASS_NAME = `${DATE_INPUT_SURFACE} ${FIELD_SIZE_CLASS_NAMES.lg}`;
 
 const defaultSegment = (segment: DateSegmentData): ReactNode =>
   createElement(DateSegment, { segment });
@@ -115,11 +127,16 @@ function DateInputRow(props: DateInputRowProps): ReactElement {
     isReadOnly: state.isReadOnly,
     isInvalid: state.isInvalid,
   };
-  const { children = defaultSegment, ...styling } = merged;
+  const { children = defaultSegment, size: ownSize, ...styling } = merged;
+  const size = useFieldSize(ownSize);
+  // Inside a `Group` that draws the surface: only the segments. The start of a range stays as wide as its text, so the end fills the box.
+  const defaultClassName = useContext(FieldGroupContext)
+    ? `flex flex-row ${merged.slot === "start" ? "" : "flex-1 "}${GROUPED_SIZE_CLASS_NAMES[size]}`
+    : `${DATE_INPUT_SURFACE} ${FIELD_SIZE_CLASS_NAMES[size]}`;
   const resolved = useRenderProps({
     ...styling,
     values,
-    defaultClassName: mirrorRow(DATE_INPUT_CLASS_NAME, direction),
+    defaultClassName: mirrorRow(defaultClassName, direction),
   });
   return createElement(
     DateInputFocusContext.Provider,

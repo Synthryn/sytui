@@ -31,7 +31,7 @@ const Demo = () =>
     createElement(Label, null, "Stay"),
     createElement(
       Group,
-      { className: "flex gap-1" },
+      null,
       createElement(DateInput, { slot: "start" }),
       createElement("text", null, "–"),
       createElement(DateInput, { slot: "end" }),
@@ -81,7 +81,7 @@ const variant = (props: Record<string, unknown>) => () =>
     },
     createElement(
       Group,
-      { className: "flex gap-1" },
+      null,
       createElement(DateInput, { slot: "start" }),
       createElement("text", null, "–"),
       createElement(DateInput, { slot: "end" }),
@@ -250,7 +250,7 @@ export default {
     createElement(Label, null, "Stay"),
     createElement(
       Group,
-      { className: "flex gap-1" },
+      null,
       createElement(DateInput, { slot: "start" }),
       createElement("text", null, "–"),
       createElement(DateInput, { slot: "end" }),

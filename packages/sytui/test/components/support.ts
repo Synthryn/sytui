@@ -5,6 +5,7 @@ import {
   createVirtualScreen,
   type VirtualCell,
   type VirtualScreen,
+  type VirtualScreenSnapshot,
 } from "../host/virtual-screen.ts";
 import * as host from "../../src/host-app.ts";
 import type { SytuiApp } from "../../src/facade-types.ts";
@@ -17,6 +18,8 @@ export type Mounted = RenderResult & {
   readonly cell: (label: string) => VirtualCell;
   /** The painted cell at a terminal position; only with `{ painted: true }`. */
   readonly cellAt: (row: number, column: number) => VirtualCell;
+  /** The terminal cursor, which the focused input puts on its caret; only with `{ painted: true }`. */
+  readonly cursor: () => VirtualScreenSnapshot["cursor"];
 };
 
 const open: RenderResult[] = [];
@@ -75,6 +78,10 @@ export async function mount(
         const found = screen.snapshot().cells[row]?.[column];
         if (found === undefined) throw new Error(`no cell at row ${row}, column ${column}`);
         return found;
+      },
+      cursor: () => {
+        if (screen === null) throw new Error("nothing painted (mount with { painted: true })");
+        return screen.snapshot().cursor;
       },
     };
   } finally {

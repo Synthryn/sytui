@@ -16,18 +16,10 @@ const Demo = () =>
     createElement(Label, null, "Quantity"),
     createElement(
       Group,
-      { className: "flex data-[focus-within]:bg-muted" },
-      createElement(Button, {
-        slot: "decrement",
-        className:
-          "px-1 bg-muted text-foreground data-[hovered]:bg-border data-[pressed]:bg-primary data-[pressed]:text-primary-foreground data-[disabled]:text-muted-foreground",
-      }),
+      null,
+      createElement(Button, { slot: "decrement" }),
       createElement(Input),
-      createElement(Button, {
-        slot: "increment",
-        className:
-          "px-1 bg-muted text-foreground data-[hovered]:bg-border data-[pressed]:bg-primary data-[pressed]:text-primary-foreground data-[disabled]:text-muted-foreground",
-      }),
+      createElement(Button, { slot: "increment" }),
     ),
     createElement(Text, { slot: "description" }, "Between 0 and 10"),
     createElement(FieldError),
@@ -56,6 +48,21 @@ export default {
     {
       title: "Read only and required",
       Demo: variant({ isReadOnly: true, isRequired: true }),
+    },
+    {
+      title: "Small",
+      Demo: () =>
+        createElement(
+          NumberField,
+          { defaultValue: 1, "aria-label": "Count" },
+          createElement(
+            Group,
+            { size: "sm" },
+            createElement(Button, { slot: "decrement" }),
+            createElement(Input),
+            createElement(Button, { slot: "increment" }),
+          ),
+        ),
     },
   ],
   props: [
@@ -185,18 +192,10 @@ export default {
     createElement(Label, null, "Quantity"),
     createElement(
       Group,
-      { className: "flex data-[focus-within]:bg-muted" },
-      createElement(Button, {
-        slot: "decrement",
-        className:
-          "px-1 bg-muted text-foreground data-[hovered]:bg-border data-[pressed]:bg-primary data-[pressed]:text-primary-foreground data-[disabled]:text-muted-foreground",
-      }),
+      null,
+      createElement(Button, { slot: "decrement" }),
       createElement(Input),
-      createElement(Button, {
-        slot: "increment",
-        className:
-          "px-1 bg-muted text-foreground data-[hovered]:bg-border data-[pressed]:bg-primary data-[pressed]:text-primary-foreground data-[disabled]:text-muted-foreground",
-      }),
+      createElement(Button, { slot: "increment" }),
     ),
     createElement(Text, { slot: "description" }, "Between 0 and 10"),
     createElement(FieldError),

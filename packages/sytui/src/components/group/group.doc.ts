@@ -45,6 +45,13 @@ export default {
       description: "Marks the group invalid for styling.",
     },
     {
+      name: "size",
+      type: '"sm" | "lg"',
+      default: '"lg"',
+      description:
+        "Inside a field the group draws the field's box: large is three rows tall, small is one row. The input in the group takes the same size.",
+    },
+    {
       name: "aria-label",
       type: "string",
       description: "Names the group; without it the text of its content names it.",
@@ -54,8 +61,8 @@ export default {
     {
       name: "className",
       type: "string | (values) => string",
-      default: '"flex"',
-      description: "Replaces the default utilities.",
+      default: '"flex"; inside a field, the field\'s rounded box',
+      description: "Replaces the default utilities; the input inside then draws its own box.",
     },
     {
       name: "style",

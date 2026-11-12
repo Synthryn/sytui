@@ -16,7 +16,7 @@ const Demo = () =>
     Select,
     { name: "fruit", isRequired: true },
     createElement(Label, null, "Fruit"),
-    createElement(Button, null, createElement(SelectValue), createElement("text", null, " ▼")),
+    createElement(Button, null, createElement(SelectValue), createElement("text", null, "▼")),
     createElement(Text, { slot: "description" }, "Pick one"),
     createElement(FieldError),
     createElement(
@@ -61,6 +61,7 @@ export default {
   variants: [
     { title: "Invalid", Demo: variant({ isInvalid: true }) },
     { title: "Disabled", Demo: variant({ isDisabled: true }) },
+    { title: "Small", Demo: variant({ size: "sm" }) },
   ],
   props: [
     { name: "id", type: "string", description: "Element id." },
@@ -91,6 +92,13 @@ export default {
       type: "string",
       default: '"Select an item"',
       description: "Shown by SelectValue while nothing is selected.",
+    },
+    {
+      name: "size",
+      type: '"sm" | "lg"',
+      default: '"lg"',
+      description:
+        "The height of the trigger Button, which is styled as a field: large is three rows tall, small is one row. A className on the Button replaces that styling.",
     },
     { name: "isDisabled", type: "boolean", default: "false", description: "Cannot be opened." },
     {
@@ -202,7 +210,7 @@ export default {
     Select,
     { name: "fruit", isRequired: true },
     createElement(Label, null, "Fruit"),
-    createElement(Button, null, createElement(SelectValue), createElement("text", null, " ▼")),
+    createElement(Button, null, createElement(SelectValue), createElement("text", null, "▼")),
     createElement(Text, { slot: "description" }, "Pick one"),
     createElement(FieldError),
     createElement(

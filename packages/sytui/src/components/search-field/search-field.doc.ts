@@ -1,6 +1,7 @@
 import { createElement } from "react";
 import type { ComponentDoc } from "../shared/doc.ts";
 import { Button } from "../button/button.ts";
+import { Group } from "../group/group.ts";
 import { Label } from "../label/label.ts";
 import { Input } from "../text-field/input.ts";
 import { SearchField } from "./search-field.ts";
@@ -14,16 +15,10 @@ const Demo = () =>
     children: ({ isEmpty }) => [
       createElement(Label, { key: "label" }, "Search"),
       createElement(
-        "view",
-        { key: "row", className: "flex" },
+        Group,
+        { key: "row" },
         createElement(Input, { placeholder: "Find a component" }),
-        isEmpty
-          ? null
-          : createElement(Button, {
-              className:
-                "text-muted-foreground px-1 data-[hovered]:text-foreground data-[pressed]:text-primary",
-              children: "✕",
-            }),
+        isEmpty ? null : createElement(Button, null, "✕"),
       ),
     ],
   });
@@ -185,16 +180,10 @@ export default {
     children: ({ isEmpty }) => [
       createElement(Label, { key: "label" }, "Search"),
       createElement(
-        "view",
-        { key: "row", className: "flex" },
+        Group,
+        { key: "row" },
         createElement(Input, { placeholder: "Find a component" }),
-        isEmpty
-          ? null
-          : createElement(Button, {
-              className:
-                "text-muted-foreground px-1 data-[hovered]:text-foreground data-[pressed]:text-primary",
-              children: "✕",
-            }),
+        isEmpty ? null : createElement(Button, null, "✕"),
       ),
     ],
   });`,

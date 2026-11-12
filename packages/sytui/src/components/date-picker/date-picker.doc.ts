@@ -26,12 +26,7 @@ const Demo = () =>
     DatePicker,
     { defaultValue: new CalendarDate(2026, 6, 10), className: "flex flex-col gap-1" },
     createElement(Label, null, "Appointment"),
-    createElement(
-      Group,
-      { className: "flex gap-1" },
-      createElement(DateInput),
-      createElement(Button, null, "▼"),
-    ),
+    createElement(Group, null, createElement(DateInput), createElement(Button, null, "▼")),
     createElement(Text, { slot: "description" }, "Alt+ArrowDown opens the calendar"),
     createElement(FieldError),
     createElement(
@@ -70,12 +65,7 @@ const variant = (props: Record<string, unknown>) => () =>
   createElement(
     DatePicker,
     { "aria-label": "Date", ...props },
-    createElement(
-      Group,
-      { className: "flex gap-1" },
-      createElement(DateInput),
-      createElement(Button, null, "▼"),
-    ),
+    createElement(Group, null, createElement(DateInput), createElement(Button, null, "▼")),
     createElement(FieldError),
     createElement(
       Popover,
@@ -256,12 +246,7 @@ export default {
     DatePicker,
     { defaultValue: new CalendarDate(2026, 6, 10), className: "flex flex-col gap-1" },
     createElement(Label, null, "Appointment"),
-    createElement(
-      Group,
-      { className: "flex gap-1" },
-      createElement(DateInput),
-      createElement(Button, null, "▼"),
-    ),
+    createElement(Group, null, createElement(DateInput), createElement(Button, null, "▼")),
     createElement(Text, { slot: "description" }, "Alt+ArrowDown opens the calendar"),
     createElement(FieldError),
     createElement(

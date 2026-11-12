@@ -1,6 +1,7 @@
 import type { ReactElement } from "react";
 import type { DirectHandle } from "../../react/index.ts";
 import { ButtonContext } from "../button/button.ts";
+import { GroupContext } from "../group/group.ts";
 import type { KeyboardEvent } from "../shared/events.ts";
 import { useField } from "../shared/field.ts";
 import type { RenderProps } from "../shared/props-render.ts";
@@ -34,6 +35,7 @@ export const SEARCH_FIELD_CLASS_NAME = "flex-col";
 /**
  * A text field for queries: Escape clears a non-empty value (an empty one lets Escape travel on),
  * Enter calls `onSubmit` (and submits the enclosing `Form`), and a `Button` inside it clears (`ButtonContext` gives it the clear press, `aria-label="Clear search"` and no Tab stop).
+ * Put the `Input` and the `Button` in a `Group` to draw them as one box.
  */
 export function SearchField(props: SearchFieldProps): ReactElement {
   const [merged, ref] = useContextProps(props, props.ref, SearchFieldContext);
@@ -64,9 +66,12 @@ export function SearchField(props: SearchFieldProps): ReactElement {
     field,
     defaultClassName: SEARCH_FIELD_CLASS_NAME,
     contexts: [
+      provide(GroupContext, { isDisabled: merged.isDisabled === true, isInvalid: state.isInvalid }),
       provide(InputContext, { ...input, role: "searchbox", onKeyDown }),
       provide(ButtonContext, {
         size: "sm",
+        // Part of the field, not an action of its form.
+        variant: "quiet",
         onPress: clear,
         isDisabled: !editable,
         excludeFromTabOrder: true,

@@ -3,6 +3,7 @@ import type { Key } from "react-stately";
 import type { ComponentDoc } from "../shared/doc.ts";
 import { Button } from "../button/button.ts";
 import { FieldError } from "../field-error/field-error.ts";
+import { Group } from "../group/group.ts";
 import { Label } from "../label/label.ts";
 import { ListBox } from "../list-box/list-box.ts";
 import { ListBoxItem } from "../list-box/list-box-item.ts";
@@ -21,8 +22,8 @@ const Demo = () =>
     { name: "fruit", defaultInputValue: "an" },
     createElement(Label, null, "Fruit"),
     createElement(
-      "view",
-      { className: "flex" },
+      Group,
+      null,
       createElement(Input, { placeholder: "Type a fruit" }),
       createElement(Button, null, "▼"),
     ),
@@ -60,12 +61,7 @@ const variant = (props: object) => () =>
   createElement(
     ComboBox,
     { "aria-label": "Fruit", ...props },
-    createElement(
-      "view",
-      { className: "flex" },
-      createElement(Input),
-      createElement(Button, null, "▼"),
-    ),
+    createElement(Group, null, createElement(Input), createElement(Button, null, "▼")),
     createElement(FieldError),
     listBox(),
   );
@@ -328,8 +324,8 @@ export default {
     { name: "fruit", defaultInputValue: "an" },
     createElement(Label, null, "Fruit"),
     createElement(
-      "view",
-      { className: "flex" },
+      Group,
+      null,
       createElement(Input, { placeholder: "Type a fruit" }),
       createElement(Button, null, "▼"),
     ),

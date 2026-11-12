@@ -58,6 +58,15 @@ export default {
           createElement(DateInput),
         ),
     },
+    {
+      title: "Small",
+      Demo: () =>
+        createElement(
+          DateField,
+          { "aria-label": "Day", defaultValue: new CalendarDate(2026, 6, 10) },
+          createElement(DateInput, { size: "sm" }),
+        ),
+    },
   ],
   props: [
     {
@@ -67,9 +76,16 @@ export default {
       description: "Maps each segment to the element that shows it.",
     },
     {
+      name: "size",
+      type: '"sm" | "lg"',
+      default: '"lg"',
+      description:
+        "Large is three rows tall with the segments on the middle row; small is one row, for a field in a table cell or a toolbar.",
+    },
+    {
       name: "className",
       type: "string | (values) => string",
-      default: "bordered row, focus-within and invalid tinted",
+      default: "rounded box, focus-within and invalid ringed",
       description: "Replaces the default utilities; the row is reversed in a right-to-left locale.",
     },
     {

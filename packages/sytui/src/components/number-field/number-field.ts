@@ -171,11 +171,7 @@ export function NumberField(props: NumberFieldProps): ReactElement {
     isReadOnly,
     isRequired,
   };
-  const resolved = useRenderProps({
-    ...merged,
-    values,
-    defaultClassName: NUMBER_FIELD_CLASS_NAME,
-  });
+  const resolved = useRenderProps({ ...merged, values, defaultClassName: NUMBER_FIELD_CLASS_NAME });
 
   const onKeyDown = (event: KeyboardEvent): void =>
     handleKey(state, event, {
@@ -226,6 +222,7 @@ export function NumberField(props: NumberFieldProps): ReactElement {
   ): ButtonProps => ({
     ...repeat,
     size: "sm",
+    variant: "secondary",
     "aria-label": label,
     children: glyph,
     isDisabled: isDisabled || !can,

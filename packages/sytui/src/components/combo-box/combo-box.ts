@@ -14,6 +14,7 @@ import type { ComboBoxState, Key } from "react-stately";
 import type { DirectHandle } from "../../react/index.ts";
 import { ButtonContext, type ButtonProps } from "../button/button.ts";
 import { FieldErrorContext } from "../field-error/field-error.ts";
+import { GroupContext, type GroupProps } from "../group/group.ts";
 import { FormStateContext, useFormField, type ValidationBehavior } from "../form/form-context.ts";
 import {
   useFormValidationState,
@@ -317,20 +318,37 @@ function toggleButtonProps(input: ToggleInput): ButtonProps {
   };
 }
 
-/** The props of the `Popover`: anchored under the input, which keeps focus. */
-function popupProps(inputRef: { current: DirectHandle | null }): PopoverProps {
+/** The props of the `Popover` and of the `Group` it hangs under; without a group it hangs under the input, which keeps focus. */
+function usePopup(
+  inputRef: { current: DirectHandle | null },
+  group: GroupProps,
+): { popoverProps: PopoverProps; groupProps: GroupProps } {
+  const groupRef = useRef<DirectHandle | null>(null);
+  // The popover anchors to its trigger by id.
+  const groupId = useId();
+  const anchor = useMemo(
+    () => ({
+      get current(): DirectHandle | null {
+        return groupRef.current ?? inputRef.current;
+      },
+    }),
+    [inputRef],
+  );
   return {
-    triggerRef: inputRef,
-    trigger: "ComboBox",
-    placement: "bottom start",
-    // The input keeps focus; a press outside moves it, which closes the popup.
-    isNonModal: true,
-    // The list is at least as wide as the input.
-    style: ({ defaultStyle }) => {
-      const width = inputRef.current?.getRect()?.width;
-      return width === undefined
-        ? { ...defaultStyle }
-        : { ...defaultStyle, minWidth: `${width}ch` };
+    groupProps: { ...group, id: groupId, ref: groupRef },
+    popoverProps: {
+      triggerRef: anchor,
+      trigger: "ComboBox",
+      placement: "bottom start",
+      // The input keeps focus; a press outside moves it, which closes the popup.
+      isNonModal: true,
+      // The list is at least as wide as the box it hangs under.
+      style: ({ defaultStyle }) => {
+        const width = anchor.current?.getRect()?.width;
+        return width === undefined
+          ? { ...defaultStyle }
+          : { ...defaultStyle, minWidth: `${width}ch` };
+      },
     },
   };
 }
@@ -405,7 +423,10 @@ export function ComboBox(props: ComboBoxProps): ReactElement {
     openOnBlur,
     isUnavailable: merged.isDisabled === true || merged.isReadOnly === true,
   });
-  const popoverProps = popupProps(inputRef);
+  const { popoverProps, groupProps } = usePopup(inputRef, {
+    isDisabled: merged.isDisabled === true,
+    isInvalid: validation.displayValidation.isInvalid,
+  });
   const listBoxProps: ListBoxProps<never> = {
     id: listId,
     autoFocus: state.focusStrategy ?? false,
@@ -446,6 +467,7 @@ export function ComboBox(props: ComboBoxProps): ReactElement {
         }),
         provide(ComboBoxStateContext, state),
         provide(OverlayTriggerStateContext, state),
+        provide(GroupContext, groupProps),
         provide(InputContext, inputProps),
         provide(ButtonContext, buttonProps),
         provide(PopoverContext, popoverProps),

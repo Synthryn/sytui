@@ -1,4 +1,11 @@
 import { createElement, useState, type ReactElement, type Ref } from "react";
+import {
+  FieldGroupContext,
+  FieldSizeContext,
+  fieldSurface,
+  useFieldSize,
+  type FieldSize,
+} from "../shared/field-surface.ts";
 import type { DirectHandle } from "../../react/index.ts";
 import { useHover } from "../shared/hover.ts";
 import {
@@ -7,7 +14,7 @@ import {
   type RenderProps,
   type RenderValues,
 } from "../shared/props-render.ts";
-import { createSlotContext, useContextProps } from "../shared/slots.ts";
+import { createSlotContext, useContextProps, useSlottedContext } from "../shared/slots.ts";
 import { useEvent } from "../shared/utils.ts";
 
 export interface GroupRenderProps extends RenderValues {
@@ -21,6 +28,8 @@ export interface GroupProps extends RenderProps<GroupRenderProps> {
   id?: string;
   isDisabled?: boolean;
   isInvalid?: boolean;
+  /** The height of the field surface the group draws inside a field; its input takes it. */
+  size?: FieldSize;
   /** A group publishes to accessibility only with a name. */
   "aria-label"?: string;
   "aria-labelledby"?: string;
@@ -33,10 +42,22 @@ export const GroupContext = createSlotContext<GroupProps, DirectHandle>();
 
 export const GROUP_CLASS_NAME = "flex";
 
-/** Lays out related controls as one `group`; tracks hover and focus-within for its styling. */
+/** Inside a field the group is the rounded box: the input and the buttons sit in it, centred on the text row. */
+const FIELD_GROUP_CLASS_NAME = `flex flex-row items-center gap-1 px-2 ${fieldSurface("focus-within")}`;
+
+/**
+ * Lays out related controls as one `group`; tracks hover and focus-within for its styling.
+ * Inside a field that holds its input in a group (`NumberField`, `ComboBox`, `SearchField`, the
+ * date pickers) it draws the field's surface unless a `className` replaces the defaults.
+ */
 export function Group(props: GroupProps): ReactElement {
   const [merged, ref] = useContextProps(props, props.ref, GroupContext);
   const { isDisabled = false, isInvalid = false } = merged;
+  // A field addresses its group through the context: that group is the field's surface.
+  const isSurface =
+    (useSlottedContext(GroupContext, props.slot) ?? null) !== null &&
+    merged.className === undefined;
+  const size = useFieldSize(merged.size);
   const { hoverProps, isHovered } = useHover({ isDisabled });
   const [within, setWithin] = useState(false);
   const onFocusWithin = useEvent(() => setWithin(true));
@@ -47,8 +68,12 @@ export function Group(props: GroupProps): ReactElement {
     isDisabled,
     isInvalid,
   };
-  const resolved = useRenderProps({ ...merged, values, defaultClassName: GROUP_CLASS_NAME });
-  return createElement(
+  const resolved = useRenderProps({
+    ...merged,
+    values,
+    defaultClassName: isSurface ? FIELD_GROUP_CLASS_NAME : GROUP_CLASS_NAME,
+  });
+  const group = createElement(
     "view",
     toIntrinsicProps({
       ...merged,
@@ -59,5 +84,10 @@ export function Group(props: GroupProps): ReactElement {
       role: "group",
       ref,
     }),
+  );
+  return createElement(
+    FieldSizeContext.Provider,
+    { value: size },
+    createElement(FieldGroupContext.Provider, { value: isSurface }, group),
   );
 }

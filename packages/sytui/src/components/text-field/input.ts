@@ -1,8 +1,16 @@
-import { createElement, type ReactElement, type Ref } from "react";
+import { createElement, useContext, type ReactElement, type Ref } from "react";
 import { useControlledState } from "react-stately/useControlledState";
 import type { DirectHandle } from "../../react/index.ts";
 import type { KeyboardEvent, StateEvent } from "../shared/events.ts";
 import { useFocusable } from "../shared/focus.ts";
+import {
+  FIELD_SIZE_CLASS_NAMES,
+  FieldGroupContext,
+  GROUPED_SIZE_CLASS_NAMES,
+  fieldSurface,
+  useFieldSize,
+  type FieldSize,
+} from "../shared/field-surface.ts";
 import { useHover } from "../shared/hover.ts";
 import {
   useRenderProps,
@@ -32,6 +40,8 @@ export interface InputProps extends RenderProps<InputRenderProps> {
   value?: string;
   defaultValue?: string;
   onChange?: (value: string) => void;
+  /** The height and side padding of the default styling. */
+  size?: FieldSize;
   placeholder?: string;
   isDisabled?: boolean;
   isReadOnly?: boolean;
@@ -65,9 +75,13 @@ export interface InputProps extends RenderProps<InputRenderProps> {
 /** Slot context of `Input`: a field provides the value, `onChange` and the aria wiring. */
 export const InputContext = createSlotContext<InputProps, DirectHandle>();
 
-/** Default utilities (theme tokens only). */
-export const INPUT_CLASS_NAME =
-  "min-w-[12ch] rounded-lg bg-muted text-foreground px-2 ring-1 ring-border data-[invalid]:ring-destructive data-[focused]:ring-2 data-[focused]:ring-ring data-[disabled]:text-muted-foreground";
+const INPUT_SURFACE = `min-w-[12ch] ${fieldSurface("focused")}`;
+
+/** Inside a `Group` that draws the surface: only the text, as wide as the group leaves. */
+const GROUPED_INPUT = "flex-1 min-w-[8ch] text-foreground data-[disabled]:text-muted-foreground";
+
+/** Default utilities at the default size (theme tokens only). */
+export const INPUT_CLASS_NAME = `${INPUT_SURFACE} ${FIELD_SIZE_CLASS_NAMES.lg}`;
 
 /** The host `input` props that are not `aria-*`/handlers (`toIntrinsicProps` allow-list extras). */
 const INPUT_EXTRA = ["value", "defaultValue", "placeholder", "multiline", "readOnly"] as const;
@@ -146,5 +160,9 @@ export function useInputElement(
 /** A single-line text input. Inside a `TextField` or `SearchField` it takes its value, validation and naming from the field. */
 export function Input(props: InputProps): ReactElement {
   const [merged, ref] = useContextProps(props, props.ref, InputContext);
-  return useInputElement(merged, ref, { multiline: false, defaultClassName: INPUT_CLASS_NAME });
+  const size = useFieldSize(merged.size);
+  const defaultClassName = useContext(FieldGroupContext)
+    ? `${GROUPED_INPUT} ${GROUPED_SIZE_CLASS_NAMES[size]}`
+    : `${INPUT_SURFACE} ${FIELD_SIZE_CLASS_NAMES[size]}`;
+  return useInputElement(merged, ref, { multiline: false, defaultClassName });
 }

@@ -34,6 +34,12 @@ import {
 } from "../shared/collections/index.ts";
 import type { KeyboardEvent, PressEvent, StateEvent } from "../shared/events.ts";
 import { FieldContext, useField } from "../shared/field.ts";
+import {
+  FIELD_SIZE_CLASS_NAMES,
+  fieldSurface,
+  useFieldSize,
+  type FieldSize,
+} from "../shared/field-surface.ts";
 import { useLocale } from "../shared/i18n.ts";
 import {
   toIntrinsicProps,
@@ -77,6 +83,8 @@ export interface SelectProps {
   onOpenChange?: (isOpen: boolean) => void;
   /** Shown by `SelectValue` while nothing is selected. */
   placeholder?: string;
+  /** The height and side padding of the trigger's default styling. */
+  size?: FieldSize;
   isDisabled?: boolean;
   isRequired?: boolean;
   isInvalid?: boolean;
@@ -102,6 +110,9 @@ export interface SelectProps {
 export const SelectContext = createSlotContext<SelectProps, DirectHandle>();
 
 export const SELECT_CLASS_NAME = "flex-col";
+
+/** The trigger is a field surface: the value on the left, whatever follows it (an arrow) at the right edge. */
+const SELECT_TRIGGER = `flex flex-row items-center gap-2 min-w-[12ch] ${fieldSurface("focus-visible")}`;
 
 const selectString = defineStrings<"placeholder">({
   en: { placeholder: "Select an item" },
@@ -284,7 +295,16 @@ export function Select(props: SelectProps): ReactElement {
   const triggerRef = useRef<DirectHandle | null>(null);
   const { ref: fieldRef, ...naming } = field.fieldProps;
   const controlRef = useMemo(() => mergeRefs<DirectHandle>(triggerRef, fieldRef), [fieldRef]);
-  const triggerProps = useSelectTrigger({ merged, state, triggerId, valueId, controlRef, naming });
+  const trigger = useSelectTrigger({ merged, state, triggerId, valueId, controlRef, naming });
+  const size = useFieldSize(merged.size);
+  const surface = validation.displayValidation.isInvalid
+    ? SELECT_TRIGGER.replace("ring-border", "ring-destructive")
+    : SELECT_TRIGGER;
+  // A function, so a `className` on the `Button` replaces it instead of joining it.
+  const triggerProps: typeof trigger = {
+    ...trigger,
+    className: () => `${surface} ${FIELD_SIZE_CLASS_NAMES[size]}`,
+  };
   const valueProps: SelectValueProps = {
     id: valueId,
     placeholder: merged.placeholder ?? selectString(locale, "placeholder"),

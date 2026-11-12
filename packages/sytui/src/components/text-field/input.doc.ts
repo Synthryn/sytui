@@ -3,8 +3,7 @@ import type { ComponentDoc } from "../shared/doc.ts";
 import { Input } from "./input.ts";
 
 // #region demo
-const Demo = () =>
-  createElement(Input, { "aria-label": "Search", placeholder: "Type here", className: "px-1" });
+const Demo = () => createElement(Input, { "aria-label": "Search", placeholder: "Type here" });
 // #endregion
 
 export default {
@@ -24,6 +23,11 @@ export default {
           createElement(Input, { "aria-label": "First", defaultValue: "first" }),
           createElement(Input, { "aria-label": "Second", defaultValue: "second" }),
         ),
+    },
+    {
+      title: "Small",
+      Demo: () =>
+        createElement(Input, { "aria-label": "Filter", size: "sm", placeholder: "Filter" }),
     },
     {
       title: "Invalid",
@@ -48,6 +52,13 @@ export default {
       name: "placeholder",
       type: "string",
       description: "Shown while empty; names the input when nothing else does.",
+    },
+    {
+      name: "size",
+      type: '"sm" | "lg"',
+      default: '"lg"',
+      description:
+        "Large is three rows tall with the text on the middle row; small is one row, for a field in a table cell or a toolbar.",
     },
     {
       name: "isDisabled",
@@ -158,6 +169,5 @@ export default {
     states: ["disabled", "value"],
     notes: ["Invalid, read-only and required are published as aria-* props only."],
   },
-  source: `const Demo = () =>
-  createElement(Input, { "aria-label": "Search", placeholder: "Type here", className: "px-1" });`,
+  source: `const Demo = () => createElement(Input, { "aria-label": "Search", placeholder: "Type here" });`,
 } satisfies ComponentDoc;
