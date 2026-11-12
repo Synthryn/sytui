@@ -167,7 +167,7 @@ export function DocPage({
       aria-label={doc.name}
     >
       <view className="flex flex-col">
-        <Heading level={1} className="text-foreground font-bold">
+        <Heading level={1} className="text-foreground font-bold text-3xl">
           {doc.name}
         </Heading>
         <Text className={PROSE}>{doc.description}</Text>

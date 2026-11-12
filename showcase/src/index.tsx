@@ -328,7 +328,7 @@ function AppPageView(props: AppPageProps & { page: AppPage }): ReactElement {
       aria-label={page.name}
     >
       <view className="flex flex-col">
-        <Heading level={1} className="text-foreground font-bold">
+        <Heading level={1} className="text-foreground font-bold text-3xl">
           {page.name}
         </Heading>
         <Text className="whitespace-normal text-muted-foreground">{page.description}</Text>
