@@ -21,7 +21,7 @@ pub enum KittyImageColorSpace {
 
 /// Linear sRGB to linear Display P3 (both D65).
 const SRGB_TO_DISPLAY_P3: [[f32; 3]; 3] =
-    [[0.822_462, 0.177_538, 0.0], [0.033_194, 0.966_806, 0.0], [0.017_083, 0.072_397, 0.910_520]];
+    [[0.822_462, 0.177_538, 0.0], [0.033_194, 0.966_806, 0.0], [0.017_083, 0.072_397, 0.910_52]];
 
 /// Linear light for each encoded sRGB sample.
 static LINEAR: LazyLock<[f32; 256]> = LazyLock::new(|| {
@@ -83,7 +83,7 @@ mod tests {
     /// Display P3 samples as an sRGB-referred display shows them: the inverse matrix.
     fn shown(rgb: [u8; 3]) -> [u8; 3] {
         const DISPLAY_P3_TO_SRGB: [[f32; 3]; 3] = [
-            [1.224_940, -0.224_940, 0.0],
+            [1.224_94, -0.224_94, 0.0],
             [-0.042_057, 1.042_057, 0.0],
             [-0.019_638, -0.078_636, 1.098_274],
         ];
