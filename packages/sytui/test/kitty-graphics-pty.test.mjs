@@ -166,7 +166,7 @@ test(
     assert.ok(hasPixel(surfaces, isRed), "image red pixels");
     assert.ok(hasPixel(surfaces, isBlue), "image blue pixels");
     assert.ok(hasPixel(surfaces, isGreen), "canvas green pixels");
-    assert.ok(hasPixel(surfaces, isChartBar), "chart bar pixels");
+    assert.ok(hasPixel(surfaces, isFirstSeries), "chart bar pixels");
     assert.ok(!visibleText(run.output).includes(ESCAPE), "no stray ESC outside complete sequences");
   },
 );
@@ -190,8 +190,8 @@ test("Chart and Sparkline upload vector layers as Kitty graphics", testOptions, 
   const run = await runAgainstKitty({}, { child: CHARTS_CHILD });
   const surfaces = frameUploads(run);
   assert.ok(surfaces.length > 0, `no chart surface was uploaded: ${run.summary()}`);
-  assert.ok(hasPixel(surfaces, isChartBar), "chart bar pixels");
-  assert.ok(hasPixel(surfaces, isSparklineLine), "sparkline line pixels");
+  assert.ok(hasPixel(surfaces, isFirstSeries), "chart bar pixels");
+  assert.ok(hasPixel(surfaces, isSecondSeries), "sparkline line pixels");
   assert.ok(!visibleText(run.output).includes(ESCAPE), "no stray ESC outside complete sequences");
 });
 
@@ -435,8 +435,9 @@ function hasPixel(surfaces, matches) {
 }
 
 const near = (value, target) => Math.abs(value - target) <= 6;
-const isChartBar = ([r, g, b, a]) => a === 255 && near(r, 80) && near(g, 160) && near(b, 220);
-const isSparklineLine = ([r, g, b, a]) => a === 255 && near(r, 80) && near(g, 220) && near(b, 220);
+// The first series of a chart is drawn in the first series colour, bars and lines alike.
+const isFirstSeries = ([r, g, b, a]) => a === 255 && near(r, 99) && near(g, 102) && near(b, 241);
+const isSecondSeries = ([r, g, b, a]) => a === 255 && near(r, 45) && near(g, 212) && near(b, 191);
 const isRed = ([r, g, b, a]) => a === 255 && r > 200 && g < 60 && b < 60;
 const isBlue = ([r, g, b, a]) => a === 255 && b > 200 && r < 60 && g < 60;
 const isGreen = ([r, g, b, a]) => a === 255 && g > 200 && r < 60 && b < 60;

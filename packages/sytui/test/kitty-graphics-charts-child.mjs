@@ -42,7 +42,11 @@ const handle = run(
         mode: "blocks",
         series: [{ id: "latency", kind: "bar", points }],
       }),
-      series: [{ id: "latency", kind: "line", points }],
+      // The line is the second series, so its colour differs from the bars of the chart above.
+      series: [
+        { id: "target", kind: "line", points: points.map(({ x }) => ({ x, value: null })) },
+        { id: "latency", kind: "line", points },
+      ],
     }),
   ),
 );
