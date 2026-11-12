@@ -35,7 +35,7 @@ export interface ToastProps<Content> extends RenderProps<ToastRenderProps<Conten
 export const ToastContext = createSlotContext<ToastProps<never>, DirectHandle>();
 
 export const TOAST_CLASS_NAME =
-  "flex flex-row px-1 border border-border rounded-lg bg-card text-foreground";
+  "flex flex-row gap-2 px-2 min-w-[32ch] border border-border rounded-lg bg-card text-foreground";
 
 /**
  * One notification: an `alert` named by its `Text slot="title"` and described by
@@ -73,12 +73,15 @@ export function Toast<Content>(props: ToastProps<Content>): ReactElement {
           provide(TextContext, {
             slots: {
               [DEFAULT_SLOT]: {},
-              title: { id: titleId },
-              description: { id: descriptionId },
+              title: { id: titleId, className: "font-bold" },
+              description: { id: descriptionId, className: "text-muted-foreground" },
             },
           }),
           provide(ButtonContext, {
-            slots: { [DEFAULT_SLOT]: {}, close: { onPress: () => state?.close(toast.key) } },
+            slots: {
+              [DEFAULT_SLOT]: {},
+              close: { variant: "quiet", onPress: () => state?.close(toast.key) },
+            },
           }),
         ],
       },
@@ -92,7 +95,7 @@ export interface ToastContentProps extends RenderProps<RenderValues> {
   ref?: Ref<DirectHandle>;
 }
 
-export const TOAST_CONTENT_CLASS_NAME = "flex flex-col";
+export const TOAST_CONTENT_CLASS_NAME = "flex flex-col flex-1";
 
 /** The text column of a `Toast`: holds the title and description, beside the close button. */
 export function ToastContent(props: ToastContentProps): ReactElement {

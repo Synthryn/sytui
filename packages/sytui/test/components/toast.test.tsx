@@ -65,7 +65,8 @@ describe("Toast", () => {
     await view.rerender(app(queue));
     const toast = view.getByText("Saved", { exact: false });
     expect(toast.row).toBeGreaterThan(SIZE.rows - 5);
-    expect(toast.column).toBeGreaterThan(SIZE.columns - 12);
+    // The toast reaches the right edge: its close button sits in the last few columns.
+    expect(view.getByText("x").column).toBeGreaterThan(SIZE.columns - 6);
     const nodes = view.accessibility().nodes;
     expect(nodes.find((entry) => entry.role === "region")?.name).toBe("Notifications");
     const alert = nodes.find((entry) => entry.role === "alert");

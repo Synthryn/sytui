@@ -8,7 +8,7 @@ import { ToastQueue, ToastRegion } from "./toast-region.ts";
 
 // #region demo
 const queue = new ToastQueue<{ title: string; body: string }>();
-queue.add({ title: "Saved", body: "All changes" });
+queue.add({ title: "Changes saved", body: "Your profile was updated." });
 
 const Item = ({ toast }: { toast: QueuedToast<{ title: string; body: string }> }) =>
   createElement(
@@ -61,7 +61,7 @@ export default {
     notes: ['Described by Text slot="description"; published as a polite live region.'],
   },
   source: `const queue = new ToastQueue<{ title: string; body: string }>();
-queue.add({ title: "Saved", body: "All changes" });
+queue.add({ title: "Changes saved", body: "Your profile was updated." });
 
 const Item = ({ toast }: { toast: QueuedToast<{ title: string; body: string }> }) =>
   createElement(
