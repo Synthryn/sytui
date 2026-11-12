@@ -315,7 +315,7 @@ def terminal_readiness(master, output):
         return output.rfind(enabled) > output.rfind(disabled)
 
     modes = {
-        "mouseButtonMotionActive": mode_active(b"\x1b[?1002h", b"\x1b[?1002l"),
+        "mouseAnyMotionActive": mode_active(b"\x1b[?1003h", b"\x1b[?1003l"),
         "sgrMouseActive": mode_active(b"\x1b[?1006h", b"\x1b[?1006l"),
     }
     try:
@@ -493,8 +493,8 @@ def test_width(node, program, columns, consumer=None):
             wait_screen(master, child, screen, output, "Ready")
             wait_screen(master, child, screen, output, "Order alpha/beta")
             wait_screen(master, child, screen, output, f"viewport {columns}x24")
-            if b"\x1b[?1006h" not in output or b"\x1b[?1002h" not in output:
-                raise AssertionError("PTY app did not enable SGR button-motion reporting")
+            if b"\x1b[?1006h" not in output or b"\x1b[?1003h" not in output:
+                raise AssertionError("PTY app did not enable SGR any-motion reporting")
 
             # Keyboard: the list has focus. Enter picks alpha up, Down moves the target past beta, Enter drops.
             start = len(read_json_lines(trace_path))
@@ -569,7 +569,7 @@ def test_width(node, program, columns, consumer=None):
             status = wait_for_process_exit(master, child, screen, output, trace_path)
             if status.si_code != os.CLD_EXITED or status.si_status != 0:
                 raise AssertionError(f"PTY app exited unexpectedly: {status}")
-            for mode in (b"\x1b[?1002l", b"\x1b[?1006l", b"\x1b[?1049l", b"\x1b[?2004l"):
+            for mode in (b"\x1b[?1003l", b"\x1b[?1006l", b"\x1b[?1049l", b"\x1b[?2004l"):
                 if mode not in output:
                     raise AssertionError(f"PTY mode was not restored: {mode!r}")
             finished = True
@@ -700,7 +700,7 @@ def test_physical_resize(node, program, consumer=None):
             assert termios.tcgetattr(master) == initial_termios
             run = next(event for event in read_json_lines(trace_path) if event.get("kind") == "run")
             assert run["outcome"] == "closed", run
-            for mode in (b"\x1b[?1002l", b"\x1b[?1006l", b"\x1b[?1049l", b"\x1b[?2004l"):
+            for mode in (b"\x1b[?1003l", b"\x1b[?1006l", b"\x1b[?1049l", b"\x1b[?2004l"):
                 if mode not in output:
                     raise AssertionError(f"PTY mode was not restored: {mode!r}")
             finished = True
