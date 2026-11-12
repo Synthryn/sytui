@@ -163,7 +163,11 @@ export default {
         Row,
         { id: "notes" },
         createElement(Cell, null, "Notes"),
-        createElement(Cell, null, createElement(Button, { "aria-label": "Share Notes", variant: "secondary" }, "Share")),
+        createElement(
+          Cell,
+          null,
+          createElement(Button, { "aria-label": "Share Notes", variant: "secondary" }, "Share"),
+        ),
       ),
     ),
   );`,
