@@ -162,6 +162,8 @@ function useSelectTrigger(
   const triggerProps: ButtonProps & { ref: typeof controlRef } = {
     id: triggerId,
     ref: controlRef,
+    // A closed select reads as a field, not as the primary action of its form.
+    variant: "secondary",
     role: "combobox",
     "aria-haspopup": "listbox",
     "aria-expanded": state.isOpen,
