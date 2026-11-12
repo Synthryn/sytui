@@ -24,9 +24,13 @@ const Demo = () =>
     },
     createElement(
       "view",
-      { className: "flex w-56" },
+      { className: "flex w-[28ch]" },
       createElement(Button, { slot: "previous" }, "<"),
-      createElement(Heading, { className: "flex flex-1 justify-center font-bold" }),
+      createElement(
+        "view",
+        { className: "flex flex-1 justify-center" },
+        createElement(Heading, { className: "font-bold" }),
+      ),
       createElement(Button, { slot: "next" }, ">"),
     ),
     createElement(
@@ -290,9 +294,13 @@ export default {
     },
     createElement(
       "view",
-      { className: "flex w-56" },
+      { className: "flex w-[28ch]" },
       createElement(Button, { slot: "previous" }, "<"),
-      createElement(Heading, { className: "flex flex-1 justify-center font-bold" }),
+      createElement(
+        "view",
+        { className: "flex flex-1 justify-center" },
+        createElement(Heading, { className: "font-bold" }),
+      ),
       createElement(Button, { slot: "next" }, ">"),
     ),
     createElement(

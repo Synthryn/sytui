@@ -198,7 +198,7 @@ export function PeopleTable(): ReactElement {
         }}
       >
         <TableHeader>
-          <Column id="name" isRowHeader allowsSorting>
+          <Column id="name" isRowHeader allowsSorting width={20}>
             Name
           </Column>
           <Column id="role" allowsSorting>
