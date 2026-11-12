@@ -429,7 +429,7 @@ mod tests {
             [
                 TerminalInputEvent {
                     event: InputEvent::Mouse(MouseEvent {
-                        action: MouseAction::Wheel { delta: -1 },
+                        action: MouseAction::Wheel { delta: -1, delta_column: 0 },
                         button: MouseButton::None,
                         ..
                     }),
@@ -437,7 +437,7 @@ mod tests {
                 },
                 TerminalInputEvent {
                     event: InputEvent::Mouse(MouseEvent {
-                        action: MouseAction::Wheel { delta: 1 },
+                        action: MouseAction::Wheel { delta: 1, delta_column: 0 },
                         button: MouseButton::None,
                         ..
                     }),
@@ -452,7 +452,7 @@ mod tests {
             [
                 TerminalInputEvent {
                     event: InputEvent::Mouse(MouseEvent {
-                        action: MouseAction::Wheel { delta: -1 },
+                        action: MouseAction::Wheel { delta: -1, delta_column: 0 },
                         button: MouseButton::None,
                         ..
                     }),
@@ -460,7 +460,7 @@ mod tests {
                 },
                 TerminalInputEvent {
                     event: InputEvent::Mouse(MouseEvent {
-                        action: MouseAction::Wheel { delta: 1 },
+                        action: MouseAction::Wheel { delta: 1, delta_column: 0 },
                         button: MouseButton::None,
                         ..
                     }),
@@ -468,6 +468,29 @@ mod tests {
                 }
             ]
         ));
+    }
+
+    #[test]
+    fn parser_reads_wheel_left_and_right_as_horizontal() {
+        let mut parser = InputParser::new();
+        let sgr = parser.feed(b"\x1b[<66;2;3M\x1b[<67;2;3M", 1);
+        let x10 = parser.feed(&[0x1b, b'[', b'M', 98, 33, 34, 0x1b, b'[', b'M', 99, 33, 34], 2);
+        for events in [sgr.events, x10.events] {
+            let actions: Vec<_> = events
+                .iter()
+                .filter_map(|event| match &event.event {
+                    InputEvent::Mouse(mouse) => Some(mouse.action),
+                    _ => None,
+                })
+                .collect();
+            assert_eq!(
+                actions,
+                [
+                    MouseAction::Wheel { delta: 0, delta_column: -1 },
+                    MouseAction::Wheel { delta: 0, delta_column: 1 },
+                ]
+            );
+        }
     }
 
     #[test]

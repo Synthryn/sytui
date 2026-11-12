@@ -320,7 +320,10 @@ fn encode_x10_mouse(event: &MouseEvent, maximum: usize) -> Result<Vec<u8>, Child
 
 fn mouse_code(event: &MouseEvent, release_code: u16) -> u16 {
     let mut code = match event.action {
-        MouseAction::Wheel { delta } => 64 | u16::from(delta.is_negative()),
+        MouseAction::Wheel { delta_column, .. } if delta_column != 0 => {
+            66 | u16::from(delta_column > 0)
+        }
+        MouseAction::Wheel { delta, .. } => 64 | u16::from(delta.is_negative()),
         MouseAction::Release => release_code,
         _ => button_code(event.button),
     };

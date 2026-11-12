@@ -408,7 +408,7 @@ impl InputParser {
             return true;
         }
         let action = if code & 64 != 0 {
-            MouseAction::Wheel { delta: if code & 1 == 0 { -1 } else { 1 } }
+            MouseAction::wheel(u32::from(code))
         } else if code & 32 != 0 {
             MouseAction::Motion
         } else if code & 3 == 3 {

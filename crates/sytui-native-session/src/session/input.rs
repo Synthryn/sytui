@@ -791,11 +791,14 @@ pub(crate) fn populate_native_input_event(
             });
             native.column = Some(u32::from(mouse.column));
             native.row = Some(u32::from(mouse.row));
-            native.delta = Some(match mouse.action {
-                MouseAction::Wheel { delta } => i32::from(delta),
-                MouseAction::Press | MouseAction::Release | MouseAction::Motion => 0,
-            });
-            native.delta_column = Some(0);
+            let (delta, delta_column) = match mouse.action {
+                MouseAction::Wheel { delta, delta_column } => {
+                    (i32::from(delta), i32::from(delta_column))
+                }
+                MouseAction::Press | MouseAction::Release | MouseAction::Motion => (0, 0),
+            };
+            native.delta = Some(delta);
+            native.delta_column = Some(delta_column);
             native.modifiers = Some(modifier_names(mouse.modifiers.bits()));
         }
         InputEvent::Focus(focused) => {

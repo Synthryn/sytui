@@ -248,11 +248,13 @@ impl TerminalEventAssembler {
         &mut self,
         event: MouseEvent,
     ) -> Result<SemanticEvent, EventAssemblyError> {
-        let (phase, delta_row) = match event.action {
-            MouseAction::Press => (PointerPhase::Press, 0),
-            MouseAction::Release => (PointerPhase::Release, 0),
-            MouseAction::Motion => (PointerPhase::Move, 0),
-            MouseAction::Wheel { delta } => (PointerPhase::Wheel, i32::from(delta)),
+        let (phase, delta_row, delta_column) = match event.action {
+            MouseAction::Press => (PointerPhase::Press, 0, 0),
+            MouseAction::Release => (PointerPhase::Release, 0, 0),
+            MouseAction::Motion => (PointerPhase::Move, 0, 0),
+            MouseAction::Wheel { delta, delta_column } => {
+                (PointerPhase::Wheel, i32::from(delta), i32::from(delta_column))
+            }
         };
         Ok(SemanticEvent::Pointer {
             sequence: self.sequence()?,
@@ -262,7 +264,7 @@ impl TerminalEventAssembler {
             button: pointer_button(event.button),
             column: i32::from(event.column),
             row: i32::from(event.row),
-            delta_column: 0,
+            delta_column,
             delta_row,
             modifiers: event.modifiers,
         })

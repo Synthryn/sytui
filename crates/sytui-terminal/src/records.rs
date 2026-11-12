@@ -28,8 +28,20 @@ pub enum MouseAction {
     Release,
     /// Motion with no button transition.
     Motion,
-    /// Wheel movement encoded in the button field.
-    Wheel { delta: i8 },
+    /// Wheel movement encoded in the button field: one step on one axis.
+    Wheel { delta: i8, delta_column: i8 },
+}
+
+impl MouseAction {
+    /// The wheel step of a button code: 64/65 are up/down, 66/67 left/right.
+    pub(crate) fn wheel(code: u32) -> Self {
+        let step = if code & 1 == 0 { -1 } else { 1 };
+        if code & 2 == 0 {
+            Self::Wheel { delta: step, delta_column: 0 }
+        } else {
+            Self::Wheel { delta: 0, delta_column: step }
+        }
+    }
 }
 
 /// Wire encoding used by one mouse report.
@@ -232,7 +244,7 @@ fn parse_sgr_mouse(bytes: &[u8], encoding: MouseEncoding) -> Result<MouseEvent, 
         }
     };
     let action = if wheel {
-        MouseAction::Wheel { delta: if code & 1 == 0 { -1 } else { 1 } }
+        MouseAction::wheel(u32::from(code))
     } else if release == b'm' {
         MouseAction::Release
     } else if motion {
@@ -277,7 +289,7 @@ fn parse_x10_mouse(bytes: &[u8]) -> Result<MouseEvent, RecordParseError> {
     };
     let wheel = code & 64 != 0;
     let action = if wheel {
-        MouseAction::Wheel { delta: if code & 1 == 0 { -1 } else { 1 } }
+        MouseAction::wheel(u32::from(code))
     } else if motion {
         MouseAction::Motion
     } else if button_code == 3 {
