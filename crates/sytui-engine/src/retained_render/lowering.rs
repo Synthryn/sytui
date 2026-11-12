@@ -143,10 +143,26 @@ pub(super) fn build_paint_nodes(
     };
     // Bottom layer first: each later node paints over the one before it.
     let (mut outer, mut inner) = (Vec::new(), Vec::new());
+    // Cells cannot draw a ring (a spread with no blur or offset) around a box
+    // without covering its neighbours, so the box wears it on its own two edges.
+    let mut cell_ring = None;
     if !hidden {
         let first = style.paint().shadow().map(|shadow| (shadow, style.paint().shadow_inset()));
         for (shadow, inset) in first.into_iter().chain(super::validation::extra_shadows(node)).rev()
         {
+            let ring = !inset
+                && shadow.spread() != 0
+                && shadow.blur_radius() == 0
+                && shadow.offset_x() == 0
+                && shadow.offset_y() == 0;
+            if ring && !record.pixel {
+                cell_ring = match shadow.color() {
+                    StylePaintColor::TerminalDefault => Some(style.paint().foreground()),
+                    color => Some(resolved_paint_color(color)),
+                }
+                .filter(|color| color.alpha != 0);
+                continue;
+            }
             if let Some(node) = layer(shadow, inset) {
                 if inset { inner.push(node) } else { outer.push(node) }
             }
@@ -210,6 +226,23 @@ pub(super) fn build_paint_nodes(
         node.styles.get("glyphProfile"),
         Some(PropertyValue::Text(profile)) if profile.as_str() == "ascii"
     );
+    if let (Some(color), Ok(last)) = (cell_ring, i32::try_from(bounds.width.saturating_sub(1))) {
+        if bounds.width >= 2 {
+            let edges = [
+                (crate::BorderEdge::Left, bounds.x),
+                (crate::BorderEdge::Right, bounds.x.saturating_add(last)),
+            ];
+            for (side, x) in edges {
+                let mut edge =
+                    crate::Rect::new(PaintRect::new(x, bounds.y, 1, bounds.height), color)
+                        .with_border_edge(side);
+                if ascii_lines {
+                    edge = edge.with_ascii_lines();
+                }
+                body.push(PaintNode::Rect(edge).with_stacking(stacking), rich_budget)?;
+            }
+        }
+    }
     let line_styles = border_line_styles(node);
     for border in border_nodes(style, bounds, stacking, scale, ascii_lines, line_styles) {
         if !hidden {

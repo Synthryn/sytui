@@ -498,8 +498,9 @@ fn an_inset_shadow_paints_the_padding_box_edge_the_offset_points_away_from() {
 }
 
 #[test]
-fn a_ring_is_a_spread_only_shadow_one_cell_wide_around_the_box() {
-    // `ring-2 ring-red-500`: `0 0 0 2px`; the spread is one cell on every side.
+fn a_ring_is_two_lines_on_the_edges_of_its_own_box_and_never_covers_a_neighbour() {
+    // `ring-2 ring-red-500`: `0 0 0 2px`. Cells have no room to draw around the box
+    // without painting over whatever sits beside it, so the box wears the ring.
     let mut scene = boxed(6, 3);
     scene.push(style(1, "padding", PropertyValue::Integer(2)));
     scene.push(style(1, "background", word("truecolor:ffffff")));
@@ -507,14 +508,23 @@ fn a_ring_is_a_spread_only_shadow_one_cell_wide_around_the_box() {
     let (packets, ids) = composed(&[32, 33]);
     let mut engine = engine_for(packets, scene, &[(2, &ids)], 20, 8);
     let frame = commit(&mut engine, 20);
-    // Box: columns 2..=7, rows 2..=4. Ring: columns 1..=8, rows 1..=5, minus the box.
+    let screen = frame.screen();
+    // Box: columns 2..=7, rows 2..=4.
+    for row in 2..=4 {
+        for column in [2, 7] {
+            assert_eq!(screen.text_at(row, column), Some("│"), "edge {row},{column}");
+            assert_eq!(foreground(&frame, row, column), rgb(RED_500), "edge {row},{column}");
+            assert_eq!(background(&frame, row, column), AnsiColor::Ansi16(7));
+        }
+    }
     for (row, column) in [(1, 1), (1, 5), (1, 8), (3, 1), (3, 8), (5, 1), (5, 4), (5, 8)] {
-        assert_eq!(background(&frame, row, column), rgb(RED_500), "ring cell {row},{column}");
+        assert_eq!(background(&frame, row, column), rgb(WHITE), "beside the box {row},{column}");
+        assert!(
+            matches!(screen.text_at(row, column), None | Some(" ")),
+            "beside the box {row},{column}"
+        );
     }
-    for (row, column) in [(0, 0), (1, 0), (1, 9), (6, 1), (3, 0), (3, 9)] {
-        assert_eq!(background(&frame, row, column), rgb(WHITE), "outside {row},{column}");
-    }
-    for (row, column) in [(2, 2), (3, 5), (4, 7)] {
+    for (row, column) in [(2, 3), (3, 5), (4, 6)] {
         assert_eq!(background(&frame, row, column), AnsiColor::Ansi16(7), "box {row},{column}");
     }
 }
