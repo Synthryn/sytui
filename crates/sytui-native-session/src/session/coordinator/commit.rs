@@ -428,9 +428,11 @@ pub(in crate::session) fn committed_focus(
     }
 
     if let Some(identity) = explicit {
-        let handle = scene_handle(engine, identity).ok_or_else(|| {
-            BindingError::invalid_input("commit focus evidence names a stale node")
-        })?;
+        let Some(handle) = scene_handle(engine, identity) else {
+            // The host named a node removed since the frame it was last shown:
+            // focus stays where it was, as for a node that cannot take it.
+            return Ok(previous.filter(|focused| semantic_focusable_node(engine, *focused)));
+        };
         if !semantic_focusable_node(engine, handle) {
             // `focus` is also a style predicate. Ignore evidence on nodes that
             // cannot receive interaction focus instead of turning a visual

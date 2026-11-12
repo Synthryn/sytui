@@ -393,7 +393,7 @@ mod input_target_tests {
     }
 
     #[test]
-    fn focus_style_evidence_requires_a_live_focusable_node() {
+    fn focus_style_evidence_for_a_removed_node_leaves_focus_where_it_was() {
         let engine = routed_engine(false);
         let focused = vec![(
             StyleCacheNodeIdentity::new(2, 1),
@@ -410,12 +410,14 @@ mod input_target_tests {
             StyleCacheNodeIdentity::new(3, 1),
             StyleLocalVariantContext::new().with_focus(true),
         )];
+        let previous = committed_focus(&engine, &focused, None).expect("focus evidence");
         assert_eq!(
-            committed_focus(&engine, &stale, None)
-                .expect_err("stale focus evidence must be rejected")
-                .message(),
-            "commit focus evidence names a stale node"
+            committed_focus(&engine, &stale, previous)
+                .expect("a removed node is not a failure")
+                .map(|handle| handle.node().get()),
+            Some(2)
         );
+        assert_eq!(committed_focus(&engine, &stale, None).expect("no focus to keep"), None);
     }
 
     #[test]
@@ -634,7 +636,7 @@ mod viewport_tests {
         BindingErrorKind, NativeCapabilityEvidence, NativeCapabilitySnapshot, NativeCommitContext,
         NativeMotionProperty, NativeMotionStartRequest, NativeMotionTiming,
         NativeMotionTransitionTrack, NativeMotionValue, NativeOutputProfile, NativeStyleDataState,
-        NativeStyleStateEvidence, NativeTargetBinding, TestValueExt,
+        NativeStyleStateEvidence, TestValueExt,
     };
     use sytui_protocol::{
         BoundedText, CURRENT_PROTOCOL_REVISION, HostHandle, Mutation, MutationBatch,
@@ -2697,11 +2699,9 @@ mod viewport_tests {
     fn failed_frame_lowering_does_not_publish_engine_or_output_state() {
         let session = NativeSession::with_event_limit_and_mode(4, NativeTerminalMode::Headless);
         let mut invalid = context(1);
-        invalid.target_bindings = Some(vec![NativeTargetBinding {
-            public_node: String::from("9001"),
-            native_node: String::from("999"),
-            generation: String::from("1"),
-        }]);
+        // Two nodes cannot both hold focus.
+        invalid.style_states =
+            Some(vec![style_state(1, 1, Some(true)), style_state(2, 1, Some(true))]);
         session
             .commit_with_context_handle(&root_batch(1), invalid)
             .expect("lowering failure is discovered during execution");
@@ -2751,11 +2751,9 @@ mod viewport_tests {
         );
 
         let mut invalid = context(2);
-        invalid.target_bindings = Some(vec![NativeTargetBinding {
-            public_node: String::from("9001"),
-            native_node: String::from("999"),
-            generation: String::from("1"),
-        }]);
+        // Two nodes cannot both hold focus.
+        invalid.style_states =
+            Some(vec![style_state(1, 1, Some(true)), style_state(2, 1, Some(true))]);
         session
             .commit_with_context_handle(&update_child_batch(2), invalid)
             .expect("preparation failure is discovered during execution");

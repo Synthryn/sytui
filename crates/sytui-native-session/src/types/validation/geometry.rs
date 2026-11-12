@@ -63,9 +63,8 @@ impl NativeInteractionGeometry {
         if bindings.is_empty() {
             return Ok(self.clone());
         }
-        let by_native = target_bindings_by_native(bindings)?;
         let placements_by_native = placements_by_native(&self.placements)?;
-        validate_target_bindings(bindings, &placements_by_native)?;
+        let by_native = live_target_bindings(bindings, &placements_by_native)?;
         let placements = bound_placements(&self.placements, &by_native)?;
         let hit_regions = bound_hit_regions(&self.placements, &by_native, &placements_by_native);
         Ok(Self {
@@ -264,19 +263,6 @@ fn visible_scroll_anchors_by_owner(
     Ok(visible_anchors)
 }
 
-fn target_bindings_by_native(
-    bindings: &[TargetBinding],
-) -> BindingResult<BTreeMap<u64, &TargetBinding>> {
-    bindings.iter().try_fold(BTreeMap::new(), |mut map: BTreeMap<u64, &TargetBinding>, binding| {
-        if map.insert(binding.native_node, binding).is_some() {
-            return Err(BindingError::invalid_input(
-                "native target bindings contain duplicate native nodes",
-            ));
-        }
-        Ok(map)
-    })
-}
-
 fn placements_by_native(
     placements: &[NativeGeometryPlacement],
 ) -> BindingResult<BTreeMap<u64, &NativeGeometryPlacement>> {
@@ -294,28 +280,32 @@ fn placements_by_native(
         .collect::<BindingResult<BTreeMap<_, _>>>()
 }
 
-fn validate_target_bindings(
-    bindings: &[TargetBinding],
+/// The bindings whose node this geometry places, by native node.
+///
+/// The host derives bindings from the last frame it was shown, so they can
+/// name a node this frame no longer holds, or an older generation of one it
+/// does. Such a binding has nothing to bind and is left out.
+fn live_target_bindings<'a>(
+    bindings: &'a [TargetBinding],
     placements_by_native: &BTreeMap<u64, &NativeGeometryPlacement>,
-) -> BindingResult<()> {
+) -> BindingResult<BTreeMap<u64, &'a TargetBinding>> {
+    let mut seen = BTreeSet::new();
+    let mut live = BTreeMap::new();
     for binding in bindings {
-        let placement = placements_by_native.get(&binding.native_node).ok_or_else(|| {
-            BindingError::invalid_input(format!(
-                "native target binding references missing geometry node {}",
-                binding.native_node
-            ))
-        })?;
+        if !seen.insert(binding.native_node) {
+            return Err(BindingError::invalid_input(
+                "native target bindings contain duplicate native nodes",
+            ));
+        }
+        let Some(placement) = placements_by_native.get(&binding.native_node) else { continue };
         let generation = placement.generation.parse::<u64>().map_err(|_| {
             BindingError::internal("native geometry generation is not an unsigned 64-bit integer")
         })?;
-        if generation != binding.generation {
-            return Err(BindingError::invalid_input(format!(
-                "native target binding generation mismatch for node {}",
-                binding.native_node
-            )));
+        if generation == binding.generation {
+            live.insert(binding.native_node, binding);
         }
     }
-    Ok(())
+    Ok(live)
 }
 
 fn bound_placements(

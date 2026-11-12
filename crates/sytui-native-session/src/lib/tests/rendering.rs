@@ -646,6 +646,35 @@ fn visible_child_anchor_fixture() -> (LayoutResult, sytui_engine::LayoutVisibleC
 }
 
 #[test]
+fn a_binding_for_a_node_the_frame_no_longer_holds_binds_nothing() {
+    // The host derives bindings from the last frame it was shown: node 77 has
+    // been removed since, and node 2 was replaced by a newer generation.
+    let (layout, anchor) = visible_child_anchor_fixture();
+    let geometry = crate::NativeInteractionGeometry::from_layout(
+        &layout,
+        &[anchor],
+        7,
+        9,
+        4,
+        2,
+        (&BTreeSet::new(), &[]),
+    )
+    .expect("geometry")
+    .bind_targets(&[
+        crate::TargetBinding { public_node: 9001, native_node: 1, generation: 3 },
+        crate::TargetBinding { public_node: 9002, native_node: 2, generation: 4 },
+        crate::TargetBinding { public_node: 9077, native_node: 77, generation: 1 },
+    ])
+    .expect("stale bindings do not fail the commit");
+
+    let nodes: Vec<&str> =
+        geometry.placements.iter().map(|placement| placement.node.as_str()).collect();
+    assert!(nodes.contains(&"9001"), "the live binding applies: {nodes:?}");
+    assert!(!nodes.contains(&"9002"), "an older generation binds nothing: {nodes:?}");
+    assert!(!nodes.contains(&"9077"), "a removed node binds nothing: {nodes:?}");
+}
+
+#[test]
 fn applied_geometry_binds_visible_child_anchor_to_its_commit_witness() {
     let (layout, anchor) = visible_child_anchor_fixture();
     let geometry = crate::NativeInteractionGeometry::from_layout(
