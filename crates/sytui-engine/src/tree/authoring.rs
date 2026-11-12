@@ -121,7 +121,7 @@ impl EngineState {
             self.authoring.changed = false;
             return Ok(());
         }
-        self.validate_style_state_evidence()?;
+        self.prune_style_state_evidence();
         if self.authoring.theme.is_none() {
             return Err(EngineError::invalid_state(
                 "original style sources require an authoring theme",

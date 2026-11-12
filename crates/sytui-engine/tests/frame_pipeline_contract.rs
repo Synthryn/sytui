@@ -2659,3 +2659,51 @@ fn removing_rounded_rich_paint_reserves_previous_clip_validation_scratch() {
         assert_eq!(budget.used, baseline, "replacement leaves no retained paint charge");
     }
 }
+
+#[test]
+fn evidence_for_a_node_removed_since_the_last_frame_is_dropped_not_fatal() {
+    // The host builds hover, press and focus evidence from the last frame it
+    // saw. A press that removes the pressed node sends that node's evidence
+    // with the batch that deletes it, or with the commit after.
+    let (root, kept, gone) = (handle(1), handle(2), handle(3));
+    let mut engine =
+        Engine::new().with_style_cache_context(StyleCacheContext::new().with_local_mouse(true));
+    let batch =
+        |operations| MutationBatch::new(CURRENT_PROTOCOL_REVISION, operations).expect("batch");
+    let commit =
+        |id| Mutation::Commit { transaction: TransactionId::new(id).expect("transaction") };
+    engine
+        .apply_batch(&batch(vec![
+            Mutation::CreateRoot { handle: root },
+            Mutation::CreateText { handle: kept, parent: root, text: text("kept") },
+            Mutation::SetStyleClasses { handle: kept, source: text("hover:opacity-40") },
+            Mutation::Append { parent: root, child: kept },
+            Mutation::CreateText { handle: gone, parent: root, text: text("gone") },
+            Mutation::SetStyleClasses { handle: gone, source: text("hover:opacity-40") },
+            Mutation::Append { parent: root, child: gone },
+            commit(1),
+        ]))
+        .expect("two hoverable texts");
+    let hovered = |node| {
+        (
+            StyleCacheNodeIdentity::new(node, 1),
+            StyleLocalVariantContext::new().with_hover(true).with_mouse(true),
+        )
+    };
+
+    engine
+        .apply_batch(&batch(vec![
+            Mutation::Remove { parent: root, child: gone },
+            Mutation::Delete { handle: gone },
+            commit(2),
+        ]))
+        .expect("the hovered text is removed");
+    engine.set_style_state_evidence(&[hovered(2), hovered(3)]).expect("stale evidence is accepted");
+    engine.apply_batch(&batch(vec![commit(3)])).expect("the next commit survives it");
+
+    // The node that is still there keeps its state.
+    lay_out(&mut engine, 20, 1);
+    let frame = engine.commit_frame(20).expect("frame");
+    assert_eq!(frame.screen().text_at(0, 0), Some("k"));
+    assert!(!frame.warnings().is_empty(), "the kept text is still hovered: {:?}", frame.warnings());
+}

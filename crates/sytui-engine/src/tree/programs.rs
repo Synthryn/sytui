@@ -770,7 +770,7 @@ impl EngineState {
             self.programs.take_restyle();
             return Ok(());
         }
-        self.validate_style_state_evidence()?;
+        self.prune_style_state_evidence();
         let mut forced = self.programs.take_restyle();
         let mut dirty = BTreeSet::new();
         let rebuilt = self.program_eval.topology_stale;

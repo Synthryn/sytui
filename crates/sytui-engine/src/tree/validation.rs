@@ -61,7 +61,7 @@ impl EngineState {
         pending_dirty: &mut BTreeMap<(NodeId, NodeGeneration), DirtyFlags>,
         budget: &mut Option<&mut dyn crate::RichStyleBudget>,
     ) -> EngineResult<()> {
-        self.validate_style_state_evidence()?;
+        self.prune_style_state_evidence();
         let sources = self
             .nodes
             .values()
@@ -172,22 +172,18 @@ impl EngineState {
         Ok(())
     }
 
-    pub(super) fn validate_style_state_evidence(&self) -> EngineResult<()> {
-        for (node_id, (generation, _)) in &self.style_state_evidence {
-            let Some(node) = self.nodes.get(&NodeId::new(*node_id).map_err(|_| {
-                EngineError::invalid_input("style state evidence node ID is invalid")
-            })?) else {
-                return Err(EngineError::invalid_input(
-                    "style state evidence references an absent node",
-                ));
-            };
-            if node.handle.generation().get() != *generation {
-                return Err(EngineError::invalid_input(
-                    "style state evidence references a stale node generation",
-                ));
-            }
-        }
-        Ok(())
+    /// Drop evidence for nodes the tree does not hold. The host derives its
+    /// evidence from the last frame it was shown, so a batch that removes a
+    /// hovered, pressed or focused node still arrives with that node named;
+    /// a node that is gone has no style to resolve.
+    pub(super) fn prune_style_state_evidence(&mut self) {
+        let nodes = &self.nodes;
+        self.style_state_evidence.retain(|node_id, (generation, _)| {
+            NodeId::new(*node_id)
+                .ok()
+                .and_then(|id| nodes.get(&id))
+                .is_some_and(|node| node.handle.generation().get() == *generation)
+        });
     }
 
     pub(super) fn style_context_for_node(
