@@ -455,7 +455,11 @@ impl<'a> PlannerAnalysis<'a> {
                 && !self.arcs_spare(id, entry.node)
             {
                 reasons.add_reason(RasterPromotionReason::Clipping).map_err(paint_error)?;
-                target = outermost_context(target, id, &self.order, budget)?;
+                // A text that is its own stacking context is clipped as its own
+                // surface; any other takes the whole clip context with it.
+                if !entry.node.stacking().context {
+                    target = outermost_context(target, id, &self.order, budget)?;
+                }
             }
             context = self.order.context(id).and_then(crate::PaintStackingContext::parent);
         }

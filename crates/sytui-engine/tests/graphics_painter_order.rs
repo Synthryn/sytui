@@ -158,19 +158,27 @@ fn an_overlay_surface_stacks_above_every_surface_it_overlaps() {
 }
 
 #[test]
-fn captioned_cards_and_an_overlay_each_own_one_surface_in_stacking_order() {
+fn captioned_cards_and_an_overlay_keep_their_surfaces_apart_in_stacking_order() {
     let (mut engine, dialog) = scene([Some("left card"), Some("right card"), Some("confirm")]);
     let frame = frame(&mut engine, vec![covering_overlay(dialog)]);
     let mut placements: Vec<_> = frame.graphics().placements().iter().collect();
 
-    // A caption stays in its own card's surface, so no surface is widened to
-    // the scene: the two cards and the dialog's in-flow sliver come first and
-    // the overlay paints last.
+    // A caption is its own surface and a card is its corners, so no surface is
+    // widened to the scene, and everything of the overlay paints last.
     placements.sort_by_key(|placement| key(placement));
-    assert_eq!(placements.len(), 4, "{placements:?}");
     assert!(placements.iter().all(|placement| placement.destination().width <= 112));
-    let last = placements.last().expect("overlay").destination();
-    assert_eq!((last.x, last.width), (OVERLAY_LEFT_PX, 112), "{placements:?}");
+    let overlay_end = OVERLAY_LEFT_PX + 112;
+    let within_overlay = |placement: &&GraphicsFramePlacement| {
+        let destination = placement.destination();
+        destination.x >= OVERLAY_LEFT_PX
+            && i64::from(destination.x) + i64::from(destination.width) <= i64::from(overlay_end)
+    };
+    let first_of_overlay = placements
+        .iter()
+        .position(|placement| placement.z_index() == placements.last().expect("overlay").z_index())
+        .expect("overlay");
+    assert!(first_of_overlay > 0, "the cards paint first: {placements:?}");
+    assert!(placements.iter().skip(first_of_overlay).all(|p| within_overlay(&p)), "{placements:?}");
 }
 
 /// Three equal shadowed cards in a row; the middle one is translucent, so it

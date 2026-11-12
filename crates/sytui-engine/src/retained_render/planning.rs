@@ -458,7 +458,7 @@ pub(crate) fn build_retained_paint(
             record.placement.owner_id.is_some_and(|owner_id| normal_ids.contains(&owner_id));
         if !is_child || record.placement.is_overlay {
             paint_nodes.extend(
-                build_paint_nodes(state, &records, &children, index, rich_budget)?,
+                build_paint_nodes(state, &records, &children, index, &mut Vec::new(), rich_budget)?,
                 rich_budget,
             )?;
         }

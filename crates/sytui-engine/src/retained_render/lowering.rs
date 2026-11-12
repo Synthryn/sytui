@@ -66,6 +66,7 @@ pub(super) fn build_paint_nodes(
     records: &[PlacementPaint],
     children: &BTreeMap<u64, Vec<usize>>,
     index: usize,
+    arcs: &mut Vec<(PaintRect, crate::CornerRadii)>,
     rich_budget: &mut Option<&mut dyn crate::RichStyleBudget>,
 ) -> Result<RichPaintNodes, FramePipelineError> {
     let Some(record) = records.get(index) else {
@@ -260,23 +261,40 @@ pub(super) fn build_paint_nodes(
             )
             .with_policy(style.text())
             .with_stacking(stacking);
-            if super::text::has_display_typography(node) {
-                // Cells cannot draw the authored weight, family or size. The
-                // text is its own stacking context, so only its own box
-                // becomes pixels and everything around it stays cells.
+            let display = super::text::has_display_typography(node);
+            // An arc of this box or of a rounded ancestor cuts the text box.
+            let cut = record.pixel
+                && ((!radii.is_zero()
+                    && !crate::paint::arcs_clear_of(bounds, radii, content_bounds))
+                    || arcs.iter().any(|(clip, radii)| {
+                        !crate::paint::arcs_clear_of(*clip, *radii, content_bounds)
+                    }));
+            if display || cut {
+                // Cells cannot draw the authored weight, family or size, nor
+                // clip a glyph along an arc. The text is its own stacking
+                // context, so only its own box becomes pixels and everything
+                // around it stays cells.
                 anchor = anchor
-                    .with_stacking(StackingMetadata::isolated(stacking.z_index, stacking.order))
-                    .with_promotion_reason(RasterPromotionReason::DisplayTypography);
+                    .with_stacking(StackingMetadata::isolated(stacking.z_index, stacking.order));
+            }
+            if display {
+                anchor = anchor.with_promotion_reason(RasterPromotionReason::DisplayTypography);
             }
             body.push(anchor, rich_budget)?;
         }
     }
     if let Some(child_indices) = children.get(&record.placement.id) {
+        if !radii.is_zero() {
+            arcs.push((bounds, radii));
+        }
         for child_index in child_indices {
             body.extend(
-                build_paint_nodes(state, records, children, *child_index, rich_budget)?,
+                build_paint_nodes(state, records, children, *child_index, arcs, rich_budget)?,
                 rich_budget,
             )?;
+        }
+        if !radii.is_zero() {
+            arcs.pop();
         }
     }
     if body.nodes.is_empty() && outer.is_empty() {

@@ -187,16 +187,32 @@ fn text_under_group_opacity_is_drawn_into_the_surface_at_that_opacity() {
     assert!(ansi.contains(";8;"), "the terminal is told to conceal the held glyphs: {ansi:?}");
 }
 
+/// The one surface that carries glyph ink.
+fn text_surface(frame: &CommittedFrame) -> &GraphicsFrameResource {
+    let mut inked =
+        frame.graphics().resources().iter().filter(|resource| ink_box(resource).is_some());
+    let surface = inked.next().expect("a surface draws the label");
+    assert!(inked.next().is_none(), "the label is drawn once");
+    surface
+}
+
 #[test]
-fn text_in_a_rounded_clip_is_drawn_into_the_clipped_surface() {
+fn text_a_corner_arc_cuts_is_its_own_surface_and_the_card_stays_cells() {
     let mut engine = card(&[("radius", PropertyValue::Integer(16)), white()]);
     let frame = frame(&mut engine);
-    let surface = card_surface(&frame);
+    let surface = text_surface(&frame);
 
     assert!(ink_in_first_row(surface, [255, 255, 255, 255]), "opaque white glyph pixels");
-    assert_eq!(pixel(surface, 0, 0)[3], 0, "the rounded corner is clipped away");
-    assert_eq!(pixel(surface, 5 * CELL.0, 2 * CELL.1 + 8), [32, 64, 128, 255]);
+    // The surface is the text and nothing else: no card fill comes with it.
+    let filled = (0..surface.height())
+        .flat_map(|y| (0..surface.width()).map(move |x| (x, y)))
+        .any(|(x, y)| pixel(surface, x, y) == [32, 64, 128, 255]);
+    assert!(!filled, "the card fill is not drawn into the text surface");
     assert_eq!(shown(&frame), "");
+    assert_eq!(held(&frame), "Hello");
+    // The card itself is four corner images over a cell interior.
+    let card_pixels = frame.graphics().resources().len() - 1;
+    assert_eq!(card_pixels, 4, "{:?}", frame.graphics().placements());
 }
 
 #[test]
@@ -311,7 +327,7 @@ fn ink_box(resource: &GraphicsFrameResource) -> Option<(u32, u32, u32, u32)> {
         .flat_map(|y| (0..resource.width()).map(move |x| (x, y)))
         .filter(|&(x, y)| {
             let pixel = pixel(resource, x, y);
-            pixel[3] > 200 && pixel[0] > 128
+            pixel[3] > 64 && pixel[0] > 128
         })
         .collect::<Vec<_>>();
     let xs = ink.iter().map(|&(x, _)| x);
@@ -335,7 +351,7 @@ fn a_label_the_corner_arc_cuts_is_one_concealed_copy_over_its_own_cells() {
     // A sixteen-pixel arc on a two-row card reaches well into the label.
     let mut engine = button("Hello", 16, 2);
     let frame = frame(&mut engine);
-    let ink = ink_box(card_surface(&frame)).expect("the surface draws the label");
+    let ink = ink_box(text_surface(&frame)).expect("the surface draws the label");
 
     assert_eq!(shown(&frame), "", "cells conceal the label the surface draws");
     assert_eq!(held(&frame), "Hello");
@@ -350,7 +366,7 @@ fn promoted_text_never_draws_wider_than_the_cells_that_hold_it() {
     // Proportional capitals are wider than eight-pixel cells.
     let mut engine = button("WWWWWW", 16, 2);
     let frame = frame(&mut engine);
-    let (_, _, right, _) = ink_box(card_surface(&frame)).expect("the surface draws the label");
+    let (_, _, right, _) = ink_box(text_surface(&frame)).expect("the surface draws the label");
 
     assert!(right <= 6 * CELL.0, "ink reaches x={right}, past the six label cells");
 }
