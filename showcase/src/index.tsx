@@ -201,7 +201,12 @@ export function Showcase(props: ShowcaseProps = {}): ReactElement {
   const toolbar = (
     <Toolbar aria-label="Appearance" className="flex flex-row gap-1 ml-auto">
       {narrow ? (
-        <Button size="sm" variant="secondary" aria-label="Menu" onPress={() => setMenuOpen(!menuOpen)}>
+        <Button
+          size="sm"
+          variant="secondary"
+          aria-label="Menu"
+          onPress={() => setMenuOpen(!menuOpen)}
+        >
           {`${ICON.menu} Menu`}
         </Button>
       ) : null}
