@@ -40,7 +40,7 @@ const CODE_COLOR: Readonly<Record<CodeToken["kind"], string>> = {
 /** Source with colours, one row per line; leading spaces are kept so the indentation reads. */
 function Code({ source }: { source: string }): ReactElement {
   return (
-    <view className="flex flex-col flex-1 min-w-0">
+    <view className="flex flex-col flex-1 min-w-0 overflow-hidden">
       {source.split("\n").map((line, row) => (
         <view key={row} className="flex flex-row">
           {line === "" ? (

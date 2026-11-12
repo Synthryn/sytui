@@ -17,9 +17,6 @@ import type { AppPageProps } from "./app-page.ts";
 import { ROLE, Section, type Clipboard } from "./page.tsx";
 
 const PRESETS = ["#38bdf8", "#ef4444", "#f5a524", "#30a46c", "#8e4ec6", "#fafafa", "#27272a"];
-const SMALL_BUTTON =
-  "px-2 bg-primary text-primary-foreground data-[focus-visible]:underline data-[hovered]:bg-primary/80";
-
 /** The `@theme { ... }` block of `tokens`, ready for a Tailwind v4 stylesheet. */
 export function themeBlock(tokens: TokenSet): string {
   return componentThemeCss(tokens);
@@ -48,7 +45,7 @@ function Editor(props: {
         <ColorField className="flex flex-col" aria-label="Hex value">
           <view className="flex flex-row gap-1">
             <Label>Hex</Label>
-            <Input className="flex-1 bg-muted px-1 data-[focus-visible]:underline" />
+            <Input className="flex-1 rounded-lg bg-background text-foreground px-2 ring-1 ring-border data-[focused]:ring-2 data-[focused]:ring-ring data-[invalid]:ring-destructive" />
           </view>
         </ColorField>
         <ColorSwatchPicker aria-label="Presets">
@@ -82,14 +79,12 @@ function Export(props: { block: string; clipboard?: Clipboard | undefined }): Re
   return (
     <Section title="Tailwind v4 export">
       <view className="flex flex-row gap-2 mb-1">
-        <Button onPress={copy} className={SMALL_BUTTON}>
-          Copy @theme
-        </Button>
+        <Button onPress={copy}>Copy @theme</Button>
         <text {...ROLE.status} className="text-muted-foreground">
           {status}
         </text>
       </view>
-      <view className="flex flex-col bg-muted px-2">
+      <view className="flex flex-col bg-background rounded-lg px-2">
         <text className="whitespace-pre text-foreground">{props.block}</text>
       </view>
     </Section>
@@ -130,10 +125,7 @@ export function TokenEditor(props: AppPageProps): ReactElement {
         />
       </view>
       <view className="flex flex-row gap-2">
-        <Button
-          onPress={() => props.resetTokens()}
-          className="px-2 bg-muted text-foreground data-[hovered]:bg-border data-[focus-visible]:underline"
-        >
+        <Button onPress={() => props.resetTokens()} variant="secondary">
           {`Reset ${mode} tokens`}
         </Button>
       </view>

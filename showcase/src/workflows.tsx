@@ -40,12 +40,9 @@ import {
 } from "sytui";
 import { ROLE } from "./page.tsx";
 
-const PRIMARY =
-  "px-2 bg-primary text-primary-foreground data-[focus-visible]:underline data-[hovered]:bg-primary/80";
-const QUIET =
-  "px-2 bg-muted text-foreground data-[focus-visible]:underline data-[hovered]:bg-border";
 const FIELD = "flex flex-col";
-const INPUT = "flex-1 bg-muted px-1 data-[focus-visible]:underline";
+const INPUT =
+  "flex-1 rounded-lg bg-background text-foreground px-2 ring-1 ring-border data-[focused]:ring-2 data-[focused]:ring-ring data-[invalid]:ring-destructive";
 const PROSE = "whitespace-normal text-muted-foreground";
 
 interface Note {
@@ -113,10 +110,8 @@ export function SettingsForm(): ReactElement {
           Weekly digest
         </Checkbox>
         <view className="flex flex-row gap-2">
-          <Button type="submit" className={PRIMARY}>
-            Save
-          </Button>
-          <Button type="reset" className={QUIET}>
+          <Button type="submit">Save</Button>
+          <Button type="reset" variant="secondary">
             Reset
           </Button>
         </view>
@@ -232,7 +227,7 @@ export function PeopleTable(): ReactElement {
           {`${String(rows.length)} of ${String(PEOPLE.length)} shown, ${String(selected)} selected`}
         </text>
         <DialogTrigger isOpen={open} onOpenChange={setOpen}>
-          <Button className={QUIET}>Details</Button>
+          <Button variant="secondary">Details</Button>
           <Sheet side="right" isDismissable>
             <Dialog aria-label="Person details" className="flex flex-col gap-1 p-1">
               <Heading slot="title" level={2} className="font-bold text-ring">
@@ -241,9 +236,7 @@ export function PeopleTable(): ReactElement {
               <text className="text-foreground">{`Role: ${active?.role ?? ""}`}</text>
               <text className="text-foreground">{`Team: ${active?.team ?? ""}`}</text>
               <text className="text-foreground">{`Status: ${active?.status ?? ""}`}</text>
-              <Button slot="close" className={PRIMARY}>
-                Close
-              </Button>
+              <Button slot="close">Close</Button>
             </Dialog>
           </Sheet>
         </DialogTrigger>
@@ -318,7 +311,7 @@ export function EditorLayout(): ReactElement {
   return (
     <view className="flex flex-col gap-1">
       <MenuTrigger>
-        <Button className={`${QUIET} self-start`}>File</Button>
+        <Button variant="secondary">File</Button>
         <Popover>
           <Menu aria-label="File" onAction={menu}>
             <MenuItem id="save">Save</MenuItem>
@@ -352,7 +345,7 @@ export function EditorLayout(): ReactElement {
               </TabList>
               {openFiles.map((path) => (
                 <TabPanel key={path} id={path}>
-                  <view className="flex flex-col bg-muted px-2">
+                  <view className="flex flex-col bg-background rounded-lg px-2">
                     <text className="whitespace-pre text-foreground">{FILES[path] ?? ""}</text>
                   </view>
                 </TabPanel>

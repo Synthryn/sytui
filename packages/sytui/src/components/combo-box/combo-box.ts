@@ -300,6 +300,7 @@ interface ToggleInput {
 function toggleButtonProps(input: ToggleInput): ButtonProps {
   const { state, inputRef, openOnBlur } = input;
   return {
+    variant: "secondary",
     excludeFromTabOrder: true,
     isDisabled: input.isUnavailable,
     "aria-label": comboBoxString(input.locale, "showSuggestions"),
