@@ -15,9 +15,9 @@ function tree(): ReactElement {
   return createElement(
     "view",
     { className: "flex-col" },
-    createElement(Button, null, "first"),
-    createElement(Button, null, "chosen field"),
-    createElement(Button, { isDisabled: true }, "disabled"),
+    createElement(Button, { size: "sm" }, "first"),
+    createElement(Button, { size: "sm" }, "chosen field"),
+    createElement(Button, { size: "sm", isDisabled: true }, "disabled"),
     createElement("text", null, "label"),
   );
 }
