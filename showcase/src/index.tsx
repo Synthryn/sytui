@@ -25,6 +25,7 @@ import { filterDocs } from "./filter.ts";
 import { DocPage, ROLE } from "./page.tsx";
 import { APP_PAGES } from "./pages.tsx";
 import { THEMES, type ThemeMode, type TokenSet } from "./theme.ts";
+import { ICON } from "./icons.ts";
 
 export { filterDocs } from "./filter.ts";
 export { APP_PAGES } from "./pages.tsx";
@@ -155,8 +156,8 @@ export function Showcase(props: ShowcaseProps = {}): ReactElement {
           </Heading>
           <Toolbar aria-label="Appearance" className="flex flex-row gap-1 ml-auto">
             {narrow ? (
-              <Button variant="secondary" onPress={() => setMenuOpen(!menuOpen)}>
-                Menu
+              <Button variant="secondary" aria-label="Menu" onPress={() => setMenuOpen(!menuOpen)}>
+                {`${ICON.menu} Menu`}
               </Button>
             ) : null}
             {props.onRendererChange === undefined ? null : (
@@ -196,7 +197,7 @@ export function Showcase(props: ShowcaseProps = {}): ReactElement {
           className="flex-col px-3 mb-1"
         >
           <view className="flex flex-row gap-1 bg-card rounded-lg px-2">
-            <Label className="text-muted-foreground">Filter</Label>
+            <Label className="text-muted-foreground">{`${ICON.search} Filter`}</Label>
             <Input
               placeholder="type a name, Enter opens the first match"
               className="flex-1 text-foreground"

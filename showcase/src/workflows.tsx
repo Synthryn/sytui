@@ -235,7 +235,7 @@ export function PeopleTable(): ReactElement {
           <Button className={QUIET}>Details</Button>
           <Sheet side="right" isDismissable>
             <Dialog aria-label="Person details" className="flex-col gap-1 p-1">
-              <Heading slot="title" level={2} className="font-bold text-primary">
+              <Heading slot="title" level={2} className="font-bold text-ring">
                 {active?.name ?? ""}
               </Heading>
               <text className="text-foreground">{`Role: ${active?.role ?? ""}`}</text>

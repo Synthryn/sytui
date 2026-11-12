@@ -1,6 +1,7 @@
 import { useState, type ReactElement, type ReactNode } from "react";
 import { Button, Heading, Keyboard, Text, type ComponentDoc, type SytuiClipboard } from "sytui";
 import { highlightLine, type CodeToken } from "./highlight.ts";
+import { ICON } from "./icons.ts";
 
 export type Clipboard = Pick<SytuiClipboard, "write">;
 
@@ -29,10 +30,10 @@ const FRAME = "flex-col bg-background rounded-xl px-3 py-1";
 
 const CODE_COLOR: Readonly<Record<CodeToken["kind"], string>> = {
   plain: "text-foreground",
-  keyword: "text-pink-400",
-  string: "text-emerald-400",
-  tag: "text-orange-400",
-  number: "text-sky-400",
+  keyword: "text-pink-700 dark:text-pink-400",
+  string: "text-emerald-700 dark:text-emerald-400",
+  tag: "text-orange-700 dark:text-orange-400",
+  number: "text-sky-700 dark:text-sky-400",
   comment: "text-muted-foreground",
 };
 
@@ -121,7 +122,7 @@ function SourceBlock({
         <Code source={doc.source} />
         <view className="flex-col items-end shrink-0">
           <Button variant="quiet" onPress={copy} aria-label="Copy source">
-            Copy
+            {status.startsWith("Copied") ? `${ICON.check} Copied` : `${ICON.copy} Copy`}
           </Button>
         </view>
       </view>
