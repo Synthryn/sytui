@@ -254,7 +254,13 @@ impl KittyFrameEnvelope {
         let synchronized = self.synchronization_proven(session, capability);
         let serialized = self.serialized(synchronized);
         let bytes = serialized.as_deref().unwrap_or(&self.bytes);
-        self.write_serialized_cancellable(session, bytes, policy, synchronized, cancelled)
+        let mut receipt =
+            self.write_serialized_cancellable(session, bytes, policy, synchronized, cancelled)?;
+        // Callers account for the envelope they prepared, not for the mode controls around it.
+        if synchronized && receipt.bytes == bytes.len() {
+            receipt.bytes = self.bytes.len();
+        }
+        Ok(receipt)
     }
 
     fn synchronization_proven<IO, PLATFORM>(
@@ -342,8 +348,25 @@ impl KittyFrameEnvelope {
         let mut bytes = Vec::with_capacity(capacity);
         bytes.extend_from_slice(SYNCHRONIZED_OUTPUT_START);
         bytes.extend_from_slice(&self.bytes);
+        keep_update_open(&mut bytes[SYNCHRONIZED_OUTPUT_START.len()..]);
         bytes.extend_from_slice(SYNCHRONIZED_OUTPUT_END);
         Some(bytes)
+    }
+}
+
+/// Cell bytes may carry their own end of a synchronized update, which would release the
+/// terminal before the image commands after them. Turn each into a begin: the same length,
+/// so transfer boundaries hold, and a no-op inside an open update.
+fn keep_update_open(bytes: &mut [u8]) {
+    let end = SYNCHRONIZED_OUTPUT_END;
+    let mut index = 0;
+    while let Some(offset) = bytes[index..].iter().position(|byte| *byte == end[0]) {
+        let start = index + offset;
+        let Some(candidate) = bytes.get_mut(start..start + end.len()) else { return };
+        if *candidate == *end {
+            candidate.copy_from_slice(SYNCHRONIZED_OUTPUT_START);
+        }
+        index = start + 1;
     }
 }
 
@@ -359,6 +382,20 @@ mod tests {
         CapabilityEvidenceSource, KittyAction, KittyField, KittyTransferPayload,
         TerminalRouteCapabilities, TransferLimits,
     };
+
+    #[test]
+    fn a_synchronized_envelope_ends_its_update_once_after_the_last_byte() {
+        // Cells that close their own update, then an image command.
+        let mut envelope = KittyFrameEnvelope::new(b"\x1b[?2026hcells\x1b[?2026l".to_vec());
+        envelope.push_graphics(b"\x1b_Ga=d\x1b\\");
+        let plain_len = envelope.len();
+        let bytes = envelope.serialized(true).expect("synchronized bytes");
+        let ends = bytes.windows(8).filter(|window| *window == SYNCHRONIZED_OUTPUT_END).count();
+        assert_eq!(ends, 1, "{}", String::from_utf8_lossy(&bytes));
+        assert!(bytes.ends_with(SYNCHRONIZED_OUTPUT_END));
+        assert!(bytes.starts_with(SYNCHRONIZED_OUTPUT_START));
+        assert_eq!(bytes.len(), plain_len + 16, "inner controls keep their length");
+    }
 
     fn proven_capability() -> SynchronizedOutputCapability {
         let evidence = CapabilityEvidenceRecord::new(

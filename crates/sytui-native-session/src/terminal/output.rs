@@ -168,7 +168,9 @@ impl NativeTerminal {
             ));
         }
 
-        let policy = WritePolicy::new(maximum_bytes, maximum_writes);
+        // A synchronized frame carries a begin and an end control around the envelope.
+        let controls = if capability.is_some() { 16 } else { 0 };
+        let policy = WritePolicy::new(maximum_bytes.saturating_add(controls), maximum_writes);
         let policy = if matches!(self.backend, NativeTerminalBackend::Physical { .. }) {
             policy.with_retry_deadline_ms(PHYSICAL_WRITE_RETRY_DEADLINE_MS)
         } else {
