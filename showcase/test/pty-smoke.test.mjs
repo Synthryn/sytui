@@ -82,6 +82,7 @@ function launch(env = {}) {
     click,
     scrollAndClick,
     quit,
+    exited,
   };
 }
 
@@ -223,3 +224,20 @@ void test(
     assert.equal((await app.quit()).exitCode, 0);
   },
 );
+
+/** How the app loses its terminal or is told to stop, without a key press. */
+const ENDINGS = [
+  { name: "its terminal goes away", end: (terminal) => terminal.destroy() },
+  { name: "SIGTERM", end: (terminal) => process.kill(terminal.pid, "SIGTERM") },
+  { name: "SIGHUP", end: (terminal) => process.kill(terminal.pid, "SIGHUP") },
+];
+
+for (const { name, end } of ENDINGS) {
+  void test(`ends within two seconds on ${name}`, { timeout: 40_000, skip }, async () => {
+    const app = launch();
+    await app.until("Actions");
+    end(app.terminal);
+    const outcome = await Promise.race([app.exited, wait(2000).then(() => "still running")]);
+    assert.notEqual(outcome, "still running");
+  });
+}
