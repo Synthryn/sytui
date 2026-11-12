@@ -523,9 +523,42 @@ impl<'a> PlannerAnalysis<'a> {
                 Ordering::Greater => false,
                 Ordering::Equal => continue,
             };
+            if !before && self.grazes(entry.source_order, candidate) {
+                continue;
+            }
             candidates.push(InterleavingCandidate { context: candidate.context, before });
         }
         Ok(candidates)
+    }
+
+    /// Whether a later decoration only grazes the text box: the spread of a
+    /// neighbour's focus ring or the edge of its shadow, thinner than a quarter
+    /// of the box. Glyphs keep clear of the edge of their cells, so the text
+    /// can stay cell text above it instead of pulling its whole context into
+    /// pixels.
+    fn grazes(&self, text: usize, candidate: &PaintOrderEntry<'a>) -> bool {
+        let decoration = match candidate.node {
+            PaintNode::Shadow(_) => true,
+            PaintNode::RoundedRect(rect) => rect.stroke != 0,
+            _ => false,
+        };
+        if !decoration {
+            return false;
+        }
+        let bounds =
+            |source: usize| self.footprints.get(source).copied().and_then(Footprint::bounds);
+        let (Some(text), Some(other)) = (bounds(text), bounds(candidate.source_order)) else {
+            return false;
+        };
+        let span = |start: i32, extent: u32, other_start: i32, other_extent: u32| {
+            let end = i64::from(start) + i64::from(extent);
+            let other_end = i64::from(other_start) + i64::from(other_extent);
+            end.min(other_end) - i64::from(start.max(other_start))
+        };
+        let width = span(text.x, text.width, other.x, other.width);
+        let height = span(text.y, text.height, other.y, other.height);
+        let quarter = i64::from(text.height) / 4;
+        width <= quarter || height <= quarter
     }
 
     fn interleaving_context(

@@ -662,3 +662,31 @@ fn graphics_on_both_sides_of_promoted_text_do_not_widen_its_surface() {
     assert_eq!(promotion.reasons().reasons(), &[RasterPromotionReason::Clipping]);
     assert_eq!(promotion.source_orders(), &[2]);
 }
+
+/// Text over an image, with the shadow of the box below it spreading `spread` rows up into it.
+fn text_under_a_neighbouring_shadow(spread: u32) -> RasterPromotionPlan {
+    use crate::{PaintColor, PaintPoint, Shadow};
+    let below = PaintRect::new(0, 4, 8, 4);
+    let paint = PaintIR::from_nodes(vec![
+        PaintNode::image(image_resource(70), bounds()),
+        text(71, bounds()),
+        PaintNode::Shadow(Shadow::new(
+            below,
+            PaintPoint::new(0, 0),
+            0,
+            spread,
+            PaintColor::rgb(1, 2, 3),
+        )),
+    ])
+    .expect("paint");
+    plan_raster_promotions(&paint).expect("plan")
+}
+
+#[test]
+fn a_decoration_that_only_grazes_text_does_not_promote_it() {
+    // A focus ring on the next row spreads a sliver into this text box: glyphs do not ink there.
+    assert!(text_under_a_neighbouring_shadow(1).is_empty());
+    // Half the box under a later shadow is real interleaving.
+    let plan = text_under_a_neighbouring_shadow(2);
+    assert!(plan.promotions()[0].reasons().contains(RasterPromotionReason::InterleavedStacking));
+}
