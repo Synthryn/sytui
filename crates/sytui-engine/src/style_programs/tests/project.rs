@@ -253,3 +253,25 @@ fn inline_origin_precedes_selector_specificity_but_not_importance() {
             > crate::style_programs::cascade_rank(&class, 1)
     );
 }
+
+#[test]
+fn font_size_and_family_project_onto_the_display_size_and_the_bundled_face() {
+    // Tailwind: text-xl 20px, text-2xl 24px, text-3xl 30px, text-9xl 128px.
+    for (pixels, cells) in [(16.0, 1), (20.0, 1), (24.0, 2), (30.0, 3), (47.0, 4), (128.0, 9)] {
+        let projection = project_winners([declaration("font-size", px(pixels))].iter());
+        assert_eq!(
+            projection.styles.get("fontSize"),
+            Some(&PropertyValue::Integer(cells)),
+            "{pixels}px"
+        );
+    }
+    for (list, face) in [
+        ("ui-monospace, SFMono-Regular, Menlo, \"Courier New\", monospace", "mono"),
+        ("ui-sans-serif, system-ui, sans-serif, \"Apple Color Emoji\"", "sans"),
+        ("Fraunces", "Fraunces"),
+    ] {
+        let family = declaration("font-family", LoweredValue::Text(list.to_owned()));
+        let projection = project_winners([family].iter());
+        assert_eq!(text(&projection, "fontFamily").as_deref(), Some(face), "{list}");
+    }
+}

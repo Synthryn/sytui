@@ -148,6 +148,34 @@ fn outline_px(value: &LoweredValue) -> Option<i64> {
     Some((sum.px + sum.em * 16.0).clamp(-32_768.0, 32_768.0).round() as i64)
 }
 
+/// CSS pixels at which a `font-size` becomes two, three, ... nine cells: Tailwind's
+/// `text-2xl` through `text-9xl`.
+const DISPLAY_SIZE_STEPS: [f64; 8] = [24.0, 30.0, 36.0, 48.0, 60.0, 72.0, 96.0, 128.0];
+
+/// Display size in whole cells of a `font-size`: the retained text is drawn that many rows
+/// tall, and anything below `text-2xl` is ordinary one-cell text.
+fn font_size_cells(value: &LoweredValue) -> Option<i64> {
+    let LoweredValue::Length(Length::Expr(LengthExpr::Sum(sum))) = value else { return None };
+    if sum.percent != 0.0 || sum.vw != 0.0 || sum.vh != 0.0 {
+        return None;
+    }
+    let px = sum.px + sum.em * 16.0;
+    let steps = (2..).zip(DISPLAY_SIZE_STEPS).take_while(|(_, step)| px >= *step);
+    Some(steps.last().map_or(1, |(cells, _)| cells))
+}
+
+/// The bundled face a `font-family` list names: its first generic family decides, since the
+/// engine draws with its own sans and monospace faces. A list without one is kept as written.
+fn font_family(list: &str) -> &str {
+    list.split(',')
+        .find_map(|name| match name.trim() {
+            "mono" | "monospace" | "ui-monospace" => Some("mono"),
+            "sans" | "sans-serif" | "ui-sans-serif" | "system-ui" => Some("sans"),
+            _ => None,
+        })
+        .unwrap_or(list)
+}
+
 /// Retained form of an `outline-*` declaration; `None` is not retainable.
 fn outline(key: &str, value: &LoweredValue) -> Option<PropertyValue> {
     match (key, value) {
@@ -261,7 +289,6 @@ const fn length_key(key: &str) -> Option<&'static str> {
         b"border-right-width" => "border-right-width",
         b"border-bottom-width" => "border-bottom-width",
         b"border-left-width" => "border-left-width",
-        b"font-size" => "fontSize",
         _ => return None,
     })
 }
@@ -397,7 +424,7 @@ pub(crate) fn project_winners<'a>(
                 _ => keyword_key(key).zip(text(word)),
             },
             LoweredValue::Text(value) => match key {
-                "font-family" => text(value).map(|value| ("fontFamily", value)),
+                "font-family" => text(font_family(value)).map(|value| ("fontFamily", value)),
                 "aspect-ratio"
                 | "grid-template-columns"
                 | "grid-template-rows"
@@ -438,6 +465,8 @@ pub(crate) fn project_winners<'a>(
                 }
                 _ => None,
             },
+            LoweredValue::Length(_) if key == "font-size" => font_size_cells(&declaration.value)
+                .map(|cells| ("fontSize", PropertyValue::Integer(cells))),
             LoweredValue::Length(length) => length_key(key).zip(text(length_text(length))),
             LoweredValue::Color(color) => match (key, color) {
                 ("color", Color::Rgba(rgba)) => text(rgba_text(*rgba)).map(|v| ("foreground", v)),
