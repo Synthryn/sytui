@@ -23,6 +23,40 @@ export async function retryAfterNativeAbort<Output>(
   }
 }
 
+/**
+ * Run `first` once; when a resize aborts its native root before anything is written, settle on
+ * `rebuild` instead. For a frame that follows routed input: the events were delivered already,
+ * so the rebuild must not deliver them again.
+ */
+export async function rebuildAfterNativeAbort<Output>(
+  first: () => Promise<Output>,
+  rebuild: () => Promise<Output>,
+): Promise<Output> {
+  try {
+    return await first();
+  } catch (cause: unknown) {
+    if (!isNativeOutputAbortCancellation(cause)) throw cause;
+    return retryAfterNativeAbort(rebuild);
+  }
+}
+
+/**
+ * The frame after routed input, unless a frame since the read already covers it. The input was
+ * delivered before the frame is built, so a frame whose root a resize aborted is rebuilt as a
+ * plain refresh.
+ */
+export function renderInputFrame<Event, Output>(
+  covered: () => boolean,
+  events: readonly Event[],
+  render: (reason: "input" | "refresh", events: readonly Event[]) => Promise<Output | null>,
+): Promise<Output | null> {
+  if (covered()) return Promise.resolve(null);
+  return rebuildAfterNativeAbort(
+    () => render("input", events),
+    () => render("refresh", []),
+  );
+}
+
 export interface RenderSeries<Output> {
   readonly render: () => Promise<Output>;
   /** Consume the rerun request; it is not asked once the cap is reached. */

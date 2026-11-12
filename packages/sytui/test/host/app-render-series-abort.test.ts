@@ -1,6 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { retryAfterNativeAbort } from "../../src/host/app-render-series.ts";
+import {
+  rebuildAfterNativeAbort,
+  renderInputFrame,
+  retryAfterNativeAbort,
+} from "../../src/host/app-render-series.ts";
 import {
   isNativeOutputAbortCancellation,
   NativeOutputBarrierQueue,
@@ -55,5 +59,52 @@ describe("retryAfterNativeAbort", () => {
       }),
     ).rejects.toBe(failure);
     expect(calls).toBe(1);
+  });
+});
+
+describe("rebuildAfterNativeAbort", () => {
+  it("settles on the rebuild when the root of the first render is aborted, and runs the first once", async () => {
+    const abort = await abortError();
+    const first = vi.fn<() => Promise<string>>().mockRejectedValue(abort);
+    const rebuild = vi
+      .fn<() => Promise<string>>()
+      .mockRejectedValueOnce(abort)
+      .mockResolvedValue("refreshed");
+    const result = await rebuildAfterNativeAbort(first, rebuild);
+    expect([result, first.mock.calls.length, rebuild.mock.calls.length]).toEqual([
+      "refreshed",
+      1,
+      2,
+    ]);
+  });
+
+  it("does not rebuild a render that settled or failed for another reason", async () => {
+    const rebuild = vi.fn<() => Promise<string>>().mockResolvedValue("refreshed");
+    expect(await rebuildAfterNativeAbort(() => Promise.resolve("input"), rebuild)).toBe("input");
+    const failure = new Error("boom");
+    await expect(rebuildAfterNativeAbort(() => Promise.reject(failure), rebuild)).rejects.toBe(
+      failure,
+    );
+    expect(rebuild).not.toHaveBeenCalled();
+  });
+});
+
+type Render = (reason: "input" | "refresh", events: readonly string[]) => Promise<string>;
+
+describe("renderInputFrame", () => {
+  it("delivers the input once and rebuilds an aborted frame as a refresh", async () => {
+    const abort = await abortError();
+    const render = vi.fn<Render>().mockRejectedValueOnce(abort).mockResolvedValue("frame");
+    expect(await renderInputFrame(() => false, ["key"], render)).toBe("frame");
+    expect(render.mock.calls).toEqual([
+      ["input", ["key"]],
+      ["refresh", []],
+    ]);
+  });
+
+  it("renders nothing when a frame since the read already covers the input", async () => {
+    const render = vi.fn<Render>().mockResolvedValue("frame");
+    expect(await renderInputFrame(() => true, ["key"], render)).toBeNull();
+    expect(render).not.toHaveBeenCalled();
   });
 });

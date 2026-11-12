@@ -1,5 +1,5 @@
 import { DeferredInputRenderSlot } from "./app-deferred-input-render.ts";
-import { retryAfterNativeAbort, runRenderSeries } from "./app-render-series.ts";
+import { renderInputFrame, retryAfterNativeAbort, runRenderSeries } from "./app-render-series.ts";
 import { isNativeOutputAbortCancellation } from "./native-output.ts";
 import {
   registerTerminalPresentationRender,
@@ -597,7 +597,7 @@ export class TerminalApp {
     if (shouldRender) {
       try {
         output = await this.enqueueRender(() =>
-          covered() ? Promise.resolve(null) : this.renderFrame("input", routed),
+          renderInputFrame(covered, routed, (reason, events) => this.renderFrame(reason, events)),
         );
       } catch (cause: unknown) {
         this.#deferredInputRender.reject(cause);
