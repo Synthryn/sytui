@@ -42,7 +42,7 @@ import { ROLE } from "./page.tsx";
 
 const FIELD = "flex flex-col";
 const INPUT =
-  "flex-1 rounded-lg bg-background text-foreground px-2 ring-1 ring-border data-[focused]:ring-2 data-[focused]:ring-ring data-[invalid]:ring-destructive";
+  "flex-1 rounded-lg bg-muted text-foreground px-2 ring-1 ring-border data-[focused]:ring-2 data-[focused]:ring-ring data-[invalid]:ring-destructive";
 const PROSE = "whitespace-normal text-muted-foreground";
 
 interface Note {
