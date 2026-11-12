@@ -14,6 +14,7 @@ use sytui_protocol::{NodeId, PropertyValue};
 use tiny_skia::Mask;
 
 use crate::frame_pipeline::{CellSidecar, build_cell_sidecar, text_frame_for_node};
+use crate::layout_mapping::display_size;
 use crate::raster::RasterCanvas;
 use crate::{
     AnsiColor, AnsiStyleTable, EngineError, EngineState, FontFamily, FontRequest, FontSystem,
@@ -90,26 +91,23 @@ fn text_paint(node: &crate::node::RetainedNode) -> Option<TextPaint> {
         _ if style.bold => 700,
         _ => 400,
     };
+    let size = display_size(&node.styles);
     let family = match node.styles.get("fontFamily") {
         Some(PropertyValue::Text(name)) => match name.as_str() {
             "sans" => FontFamily::Sans,
             "mono" | "monospace" => FontFamily::Mono,
             other => FontFamily::Named(other.to_owned()),
         },
+        // One-cell text keeps the cell grid's monospace columns; a display
+        // size has left the grid and reads as a heading.
+        _ if size > 1 => FontFamily::Sans,
         _ => FontFamily::Mono,
     };
     Some(TextPaint {
         color: [red, green, blue, alpha],
         request: FontRequest { family, weight, italic: style.italic },
-        size: display_size(node),
+        size,
     })
-}
-
-fn display_size(node: &crate::node::RetainedNode) -> u32 {
-    match node.styles.get("fontSize") {
-        Some(PropertyValue::Integer(size)) => u32::try_from((*size).clamp(1, 9)).unwrap_or(1),
-        _ => 1,
-    }
 }
 
 /// Whether the node's text uses typography terminal cells cannot draw: a
@@ -124,7 +122,7 @@ pub(super) fn has_display_typography(node: &crate::node::RetainedNode) -> bool {
         node.styles.get("fontFamily"),
         Some(PropertyValue::Text(name)) if name.as_str() != "sans"
     );
-    weight || family || display_size(node) > 1
+    weight || family || display_size(&node.styles) > 1
 }
 
 /// Whether terminal cells could not show this text exactly, so a surface that

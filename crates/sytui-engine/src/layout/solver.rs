@@ -548,6 +548,7 @@ fn shape_code(leaf: &Leaf) -> u64 {
         mix(2);
         mix(u64::try_from(text.content.len()).unwrap_or(u64::MAX));
         mix(super::helpers::policy_code(&text.policy));
+        mix(u64::from(text.size));
     }
     hash
 }
@@ -583,12 +584,13 @@ impl Measure<'_> {
                 AvailableSpace::MinContent => Some(0),
                 AvailableSpace::MaxContent => None,
             });
-            let (width, height) =
-                text_flow::measure(&text.content, &text.policy, width.unwrap_or(usize::MAX));
-            LayoutSize {
-                width: u32::try_from(width).unwrap_or(u32::MAX),
-                height: u32::try_from(height).unwrap_or(u32::MAX),
-            }
+            // A display size lays text out as if each cell were `size` cells.
+            let size = text.size.max(1);
+            let columns = width.map_or(usize::MAX, |width| width / size as usize);
+            let (width, height) = text_flow::measure(&text.content, &text.policy, columns);
+            let cells =
+                |value: usize| u32::try_from(value).unwrap_or(u32::MAX).saturating_mul(size);
+            LayoutSize { width: cells(width), height: cells(height) }
         } else {
             leaf.intrinsic.unwrap_or_default()
         };

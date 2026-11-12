@@ -353,7 +353,7 @@ impl LayoutMapper {
         }
         node.text = match node.text.take() {
             Some(authored) if retained.children.is_empty() => Self::node_text(retained)
-                .map(|content| LayoutText { content: Arc::from(content), policy: authored.policy }),
+                .map(|content| LayoutText { content: Arc::from(content), ..authored }),
             _ => None,
         };
         node.cell_fallback = crate::rich_media::is_cell_fallback(&retained.properties);
@@ -665,8 +665,8 @@ impl LayoutMapper {
                 | "shadow-layer-3-inset"
                 | "shadow-layer-4"
                 | "shadow-layer-4-inset"
-                // Authored typography: cells render at 1x in the reserved
-                // box, so it does not change cell geometry.
+                // Authored typography is painted, not placed; a display
+                // size scales the text measurement instead.
                 | "fontWeight"
                 | "fontFamily"
                 | "fontSize"
@@ -735,7 +735,11 @@ impl LayoutMapper {
         }
         node.overflow_x = overflow_x;
         node.overflow_y = overflow_y;
-        node.text = policy.is_authored().then(|| LayoutText { content: Arc::from(""), policy });
+        node.text = policy.is_authored().then(|| LayoutText {
+            content: Arc::from(""),
+            policy,
+            size: display_size(styles),
+        });
         if let (Some(minimum), Some(maximum)) = (node.min_width, node.max_width) {
             if minimum > maximum {
                 return Err(LayoutMappingError::invalid(
@@ -877,12 +881,16 @@ impl LayoutMapper {
         let height = u32::try_from(height).map_err(|_| {
             LayoutMappingError::limit("text measurement height exceeds native bounds")
         })?;
+        let size = display_size(&node.styles);
         Ok(Some(MeasuredIntrinsic {
-            size: LayoutSize { width, height },
-            // Terminal text is measured in one-cell rows. The baseline is
+            size: LayoutSize {
+                width: width.saturating_mul(size),
+                height: height.saturating_mul(size),
+            },
+            // Text is measured in rows of its display size. The baseline is
             // therefore the first row for both single-line and multiline
             // text; opaque/non-text measurements intentionally omit it.
-            baseline: Some(1),
+            baseline: Some(size),
         }))
     }
 }
@@ -1040,6 +1048,15 @@ pub(crate) fn text_policy(
         apply_text_policy(&mut policy, key, value)?;
     }
     Ok(policy)
+}
+
+/// Display size of a node's text in whole cell multiples: layout reserves that
+/// many rows and columns per text cell, and a raster surface draws it that tall.
+pub(crate) fn display_size(styles: &BTreeMap<String, PropertyValue>) -> u32 {
+    match styles.get("fontSize") {
+        Some(PropertyValue::Integer(size)) => u32::try_from((*size).clamp(1, 9)).unwrap_or(1),
+        _ => 1,
+    }
 }
 
 fn parse_white_space(value: &str) -> Result<LayoutWhiteSpace, LayoutMappingError> {

@@ -6,7 +6,7 @@ mod lowered;
 mod model;
 mod validation;
 
-pub(crate) use input::{PROPERTY_OFFSET_ROW, text_policy};
+pub(crate) use input::{PROPERTY_OFFSET_ROW, display_size, text_policy};
 pub(crate) use model::{
     LayoutMapper, LayoutMappingError, LayoutMappingErrorKind, MappingBase, SYNTHETIC_LAYOUT_ROOT_ID,
 };

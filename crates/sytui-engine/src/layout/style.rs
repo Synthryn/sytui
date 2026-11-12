@@ -290,4 +290,7 @@ pub struct LayoutText {
     pub content: Arc<str>,
     /// Flow policy.
     pub policy: LayoutTextPolicy,
+    /// Display size in whole cell multiples: each glyph cell is this many
+    /// columns wide and rows tall.
+    pub size: u32,
 }

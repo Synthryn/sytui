@@ -418,3 +418,64 @@ fn display_typography_makes_only_its_own_text_pixels() {
         "the card is still cells"
     );
 }
+
+/// A card sized by its own text, drawn at `size` cells per text cell.
+fn heading(label: &str, size: i64, extra: &[(&str, PropertyValue)]) -> Engine {
+    let mut styles = vec![
+        white(),
+        ("width", text("auto")),
+        ("height", text("auto")),
+        ("align-self", text("start")),
+        ("fontSize", PropertyValue::Integer(size)),
+    ];
+    styles.extend_from_slice(extra);
+    labelled_card(label, &styles)
+}
+
+/// The card's box in cells: `(width, height)`.
+fn card_cells(engine: &mut Engine) -> (u32, u32) {
+    let layout = engine
+        .layout(LayoutViewport { columns: u32::from(COLUMNS), rows: u32::from(ROWS) })
+        .expect("layout");
+    let card = layout.placements.iter().find(|placement| placement.id == 2).expect("card");
+    (card.rect.width, card.rect.height)
+}
+
+#[test]
+fn a_display_size_reserves_its_rows_and_columns_and_is_drawn_that_tall() {
+    let mut engine = heading("Hello", 2, &[]);
+    assert_eq!(card_cells(&mut engine), (10, 2), "each of five text cells is two cells square");
+
+    let frame = frame(&mut engine);
+    let ink = ink_box(text_surface(&frame)).expect("the surface draws the label");
+    let (_, top, right, bottom) = ink;
+    assert!(bottom - top > CELL.1, "glyphs are taller than one row: {ink:?}");
+    assert!(right <= 10 * CELL.0 && bottom <= 2 * CELL.1, "ink leaves the reserved box: {ink:?}");
+    assert_eq!(shown(&frame), "", "cells do not draw a second, one-row copy");
+    assert_eq!(held(&frame), "Hello");
+}
+
+#[test]
+fn a_display_size_wraps_at_its_own_cell_width() {
+    // Twelve columns hold six two-cell glyphs: "aa bb" then "cc".
+    let wrapped = [("width", PropertyValue::Integer(12)), ("white-space", text("normal"))];
+    let mut engine = heading("aa bb cc", 2, &wrapped);
+    assert_eq!(card_cells(&mut engine), (12, 4), "two lines, each two rows tall");
+
+    let frame = frame(&mut engine);
+    let ink = ink_box(text_surface(&frame)).expect("the surface draws the label");
+    assert!(ink.3 > 2 * CELL.1, "the second line is drawn below the first: {ink:?}");
+}
+
+#[test]
+fn a_display_size_is_drawn_in_the_sans_face_unless_monospace_is_authored() {
+    // Narrow letters keep their own width in a proportional face only.
+    let right = |extra: &[(&str, PropertyValue)]| -> u32 {
+        let mut engine = heading("iiii", 2, extra);
+        let frame = frame(&mut engine);
+        ink_box(text_surface(&frame)).expect("the surface draws the label").2
+    };
+    let (sans, mono) = (right(&[]), right(&[("fontFamily", text("mono"))]));
+    assert!(sans < 6 * CELL.0, "four proportional `i` end at x={sans}");
+    assert!(mono > 6 * CELL.0, "four monospace `i` fill their two-cell columns, x={mono}");
+}
