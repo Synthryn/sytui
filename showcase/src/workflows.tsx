@@ -40,8 +40,6 @@ import {
 } from "sytui";
 import { ROLE } from "./page.tsx";
 
-const INPUT =
-  "rounded-lg bg-muted text-foreground px-2 ring-1 ring-border data-[focused]:ring-2 data-[focused]:ring-ring data-[invalid]:ring-destructive";
 const PROSE = "whitespace-normal text-muted-foreground";
 
 interface Note {
@@ -83,7 +81,7 @@ function textField(props: {
       className="flex flex-col flex-1 min-w-[24ch]"
     >
       <Label className="text-foreground font-bold">{props.label}</Label>
-      <Input className={INPUT} />
+      <Input />
       <Text slot="description" className={PROSE}>
         {props.hint}
       </Text>
@@ -243,7 +241,7 @@ export function PeopleTable(): ReactElement {
       >
         <view className="flex flex-row gap-1">
           <Label>Search</Label>
-          <Input placeholder="name, role or team" className={`flex-1 ${INPUT}`} />
+          <Input size="sm" placeholder="name, role or team" style={{ flexGrow: 1 }} />
         </view>
       </SearchField>
       <Table

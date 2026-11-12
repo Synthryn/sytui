@@ -45,7 +45,7 @@ function Editor(props: {
         <ColorField className="flex flex-col" aria-label="Hex value">
           <view className="flex flex-row gap-1">
             <Label>Hex</Label>
-            <Input className="flex-1 rounded-lg bg-muted text-foreground px-2 ring-1 ring-border data-[focused]:ring-2 data-[focused]:ring-ring data-[invalid]:ring-destructive" />
+            <Input size="sm" style={{ flexGrow: 1 }} />
           </view>
         </ColorField>
         <ColorSwatchPicker aria-label="Presets">
