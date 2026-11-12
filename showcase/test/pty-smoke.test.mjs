@@ -85,6 +85,56 @@ function launch(env = {}) {
   };
 }
 
+const sgr = (code, column, row, release = false) =>
+  `\u001b[<${code};${column};${row}${release ? "m" : "M"}`;
+
+/**
+ * A seeded stream of input: clicks, wheel, hover, drag, keys, typing and resizes, the mix that
+ * once ended the process with a stale reference or a refused commit. Returns the next write.
+ */
+function storm(seed, terminal) {
+  let state = seed;
+  let columns = COLUMNS;
+  let rows = ROWS;
+  const random = () => {
+    state ^= state << 13;
+    state >>>= 0;
+    state ^= state >>> 17;
+    state ^= state << 5;
+    state >>>= 0;
+    return state / 0x1_0000_0000;
+  };
+  const pick = (n) => Math.floor(random() * n);
+  const click = (column, row) => sgr(0, column, row) + sgr(0, column, row, true);
+  const actions = [
+    () => click(3 + pick(20), 3 + pick(rows - 4)),
+    () => click(30 + pick(Math.max(1, columns - 32)), 3 + pick(rows - 4)),
+    () => click(columns - 1 - pick(30), 1),
+    () => sgr(64 + pick(2), 50, 15).repeat(1 + pick(30)),
+    () => sgr(64 + pick(2), 5, 15).repeat(1 + pick(30)),
+    () => Array.from({ length: 20 }, () => sgr(35, 1 + pick(columns), 1 + pick(rows))).join(""),
+    () => "\t".repeat(1 + pick(6)),
+    () => "\u001b[Z".repeat(1 + pick(4)),
+    () => ["\u001b[A", "\u001b[B", "\u001b[C", "\u001b[D"][pick(4)].repeat(1 + pick(12)),
+    () => "\r",
+    () => " ",
+    () => "\u001b",
+    () => ["but", "sel", "tab", "cal", "dia", "men", "x", "zz"][pick(8)],
+    () => "\u007f".repeat(1 + pick(4)),
+    () =>
+      sgr(0, 40, 10) +
+      Array.from({ length: 10 }, (_, n) => sgr(32, 40 + n * 3, 10 + n)).join("") +
+      sgr(0, 70, 20, true),
+    () => {
+      columns = 40 + pick(140);
+      rows = 12 + pick(40);
+      terminal.resize(columns, rows);
+      return "";
+    },
+  ];
+  return { next: () => actions[pick(actions.length)](), pause: () => 10 + pick(60) };
+}
+
 const osc52 = (text) => `\u001b]52;c;${Buffer.from(text).toString("base64")}\u0007`;
 
 void test(
@@ -149,5 +199,27 @@ void test(
     await app.until("Product news");
     assert.equal((await app.quit()).exitCode, 0);
     assert.equal(count(app.output, ALT_OFF), 2);
+  },
+);
+
+void test(
+  "survives a seeded storm of clicks, wheel, keys, typing and resizes",
+  { timeout: 90_000, skip },
+  async () => {
+    const app = launch();
+    await app.until("Actions");
+    const ended = { event: null };
+    app.terminal.onExit((event) => {
+      ended.event = event;
+    });
+    const input = storm(7, app.terminal);
+    for (let step = 0; step < 300 && ended.event === null; step += 1) {
+      const data = input.next();
+      if (data !== "") app.terminal.write(data);
+      await wait(input.pause());
+    }
+    await wait(1500);
+    assert.equal(ended.event, null, "the app ended during the storm: " + app.output.slice(-2000));
+    assert.equal((await app.quit()).exitCode, 0);
   },
 );

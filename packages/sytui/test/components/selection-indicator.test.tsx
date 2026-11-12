@@ -2,6 +2,7 @@ import { createElement as h, type CSSProperties, type ReactElement } from "react
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Radio, RadioGroup } from "../../src/components/radio-group/index.ts";
 import {
+  SELECTION_INDICATOR_CLASS_NAME,
   SelectionIndicator,
   type SelectionIndicatorProps,
 } from "../../src/components/selection-indicator/index.ts";
@@ -25,7 +26,7 @@ const docPath = (dir: string, name: string): string =>
 const styles: (CSSProperties | undefined)[] = [];
 
 const watched: SelectionIndicatorProps = {
-  className: "absolute inset-0 -z-10 bg-red-500",
+  className: "absolute inset-0 bg-red-500",
   style: ({ defaultStyle }) => {
     styles.push(defaultStyle);
     return defaultStyle ?? {};
@@ -37,8 +38,8 @@ function tabs(indicator: SelectionIndicatorProps = watched): ReactElement {
     h(
       Tab,
       { id, textValue: label, className: "relative flex px-2", key: id },
-      label,
       h(SelectionIndicator, indicator),
+      label,
     );
   return h(
     Tabs,
@@ -76,6 +77,26 @@ describe("SharedElement and SelectionIndicator", () => {
   afterEach(async () => {
     styles.length = 0;
     await unmountAll();
+  });
+
+  it("shows the default indicator inside an opaque container, under the label", async () => {
+    const view = await mount(
+      h(
+        "view",
+        { className: "flex flex-col w-full bg-slate-800" },
+        // The default utilities, with a colour that needs no theme.
+        tabs({ className: SELECTION_INDICATOR_CLASS_NAME.replace("bg-primary", "bg-red-500") }),
+      ),
+      { columns: 30, rows: 4, painted: true },
+    );
+    const [row] = view.frame().split("\n");
+    expect(row).toContain("Alpha");
+    expect(row).toContain("Bravo");
+    // The selected tab is filled with the indicator's colour; the other shows the container.
+    const selected = view.cellAt(0, row.indexOf("Alpha")).background;
+    const other = view.cellAt(0, row.indexOf("Bravo")).background;
+    expect(selected).not.toBeNull();
+    expect(selected).not.toEqual(other);
   });
 
   it("documents the three components", async () => {
@@ -230,7 +251,7 @@ describe("SharedElement and SelectionIndicator", () => {
         className: "w-[16px] h-[16px] bg-red-500",
         style: watched.style,
       }),
-      { columns: 30, rows: 4 },
+      { columns: 30, rows: 4, painted: true },
     );
     expect(view.frame()).toBeDefined();
     expect(styles.every((style) => style === undefined)).toBe(true);

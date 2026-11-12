@@ -13,14 +13,18 @@ export interface SelectionIndicatorProps extends Omit<SharedElementProps, "name"
   isSelected?: boolean;
 }
 
-/** Default utilities: fills the item behind its content (the item is `relative`); items that paint their own selected background cover it. */
-export const SELECTION_INDICATOR_CLASS_NAME = "absolute inset-0 -z-10 bg-primary";
+/**
+ * Default utilities: fills the item (the item is `relative`). Content that follows the indicator
+ * paints over it, so it goes first in the item. A negative `z-index` would put it under every
+ * opaque ancestor instead, where it cannot be seen.
+ */
+export const SELECTION_INDICATOR_CLASS_NAME = "absolute inset-0 bg-primary";
 
 const NAME = "selection-indicator";
 
 /**
  * Marks the selected item of a group and glides to the next one when the selection moves. Put it
- * in a `Tab`, `ToggleButton` or `Radio`; it shows only while that item is selected, and only
+ * first in a `Tab`, `ToggleButton` or `Radio`; it shows only while that item is selected, and only
  * animates when its group scopes a `SharedElementTransition` (`Tabs`, `ToggleButtonGroup` and
  * `RadioGroup` do).
  */

@@ -15,14 +15,14 @@ const Demo = () =>
       { id: "notes", textValue: "Notes" },
       createElement(Checkbox, { slot: "selection" }),
       createElement("text", null, "Notes"),
-      createElement(Button, { "aria-label": "Share Notes" }, "Share"),
+      createElement(Button, { "aria-label": "Share Notes", variant: "secondary" }, "Share"),
     ),
     createElement(
       GridListItem,
       { id: "plan", textValue: "Plan" },
       createElement(Checkbox, { slot: "selection" }),
       createElement("text", null, "Plan"),
-      createElement(Button, { "aria-label": "Share Plan" }, "Share"),
+      createElement(Button, { "aria-label": "Share Plan", variant: "secondary" }, "Share"),
     ),
   );
 // #endregion
@@ -219,14 +219,14 @@ export default {
       { id: "notes", textValue: "Notes" },
       createElement(Checkbox, { slot: "selection" }),
       createElement("text", null, "Notes"),
-      createElement(Button, { "aria-label": "Share Notes" }, "Share"),
+      createElement(Button, { "aria-label": "Share Notes", variant: "secondary" }, "Share"),
     ),
     createElement(
       GridListItem,
       { id: "plan", textValue: "Plan" },
       createElement(Checkbox, { slot: "selection" }),
       createElement("text", null, "Plan"),
-      createElement(Button, { "aria-label": "Share Plan" }, "Share"),
+      createElement(Button, { "aria-label": "Share Plan", variant: "secondary" }, "Share"),
     ),
   );`,
 } satisfies ComponentDoc;

@@ -14,7 +14,7 @@ const Demo = () =>
       GridListItem,
       { id: "review", textValue: "Review" },
       createElement("text", null, "Review"),
-      createElement(Button, { "aria-label": "Edit Review" }, "Edit"),
+      createElement(Button, { "aria-label": "Edit Review", variant: "secondary" }, "Edit"),
     ),
     createElement(GridListItem, { id: "ship", textValue: "Ship", isDisabled: true }, "Ship"),
   );
@@ -146,7 +146,7 @@ export default {
       GridListItem,
       { id: "review", textValue: "Review" },
       createElement("text", null, "Review"),
-      createElement(Button, { "aria-label": "Edit Review" }, "Edit"),
+      createElement(Button, { "aria-label": "Edit Review", variant: "secondary" }, "Edit"),
     ),
     createElement(GridListItem, { id: "ship", textValue: "Ship", isDisabled: true }, "Ship"),
   );`,
