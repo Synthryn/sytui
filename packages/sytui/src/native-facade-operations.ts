@@ -298,8 +298,8 @@ export class NativeFacadeOperations<State> {
       onAcceptedMotionCommit: runtime.onAcceptedMotionCommit,
       cancelledCorrelations: runtime.cancelledNativeRootCorrelations,
       getNativeCommitAuthority: () => this.#capabilities.nativeCommitAuthority(),
-      abortStaleRoot: (epoch) =>
-        abortNativeRootByEpoch(runtime, epoch, (root) => this.abortRootCommit(root)),
+      abortStaleRoot: (epoch, refused) =>
+        abortNativeRootByEpoch(runtime, epoch, (root) => this.abortRootCommit(root), refused),
       resizeNativeInput: runtime.resizeNativeInput,
       isStarting: () => runtime.startOperation !== null,
       isDisposed: () => runtime.disposed,
