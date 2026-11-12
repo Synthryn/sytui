@@ -66,7 +66,7 @@ describe("DateRangePicker", () => {
       }),
       SIZE,
     );
-    expect(firstLine(view)).toMatch(/^\[6\]\/10\/2026\s+(- )?6\/12\/2026$/u);
+    expect(firstLine(view)).toMatch(/^\[6\]\/10\/2026\s+(-\s+)?6\/12\/2026$/u);
     await view.user.keyboard("{Alt+ArrowDown}");
     expect(focusedDay(view)).toBe("10");
     await view.user.keyboard("{Enter}{ArrowRight}{ArrowRight}{Enter}");
@@ -122,7 +122,7 @@ describe("DateRangePicker behaviour", () => {
       await pressText(view, "19");
       expect(seen).toEqual(["2026-06-16..2026-06-19"]);
       expect(view.queryByRole("dialog")).toBeNull();
-      expect(firstLine(view)).toMatch(/\[?6\]?\/16\/2026\s+(- )?6\/19\/2026/u);
+      expect(firstLine(view)).toMatch(/\[?6\]?\/16\/2026\s+(-\s+)?6\/19\/2026/u);
     });
 
     it("pressing the later day first still commits an ordered range", async () => {
@@ -161,9 +161,9 @@ describe("DateRangePicker behaviour", () => {
       expect(names).toContain("Start Date");
       expect(names).toContain("End Date");
       await view.user.keyboard("{Tab}{Tab}");
-      expect(firstLine(view)).toMatch(/^6\/10\/\[2026\]\s+(- )?6\/12\/2026$/u);
+      expect(firstLine(view)).toMatch(/^6\/10\/\[2026\]\s+(-\s+)?6\/12\/2026$/u);
       await view.user.keyboard("{Tab}");
-      expect(firstLine(view)).toMatch(/^6\/10\/2026\s+(- )?\[6\]\/12\/2026$/u);
+      expect(firstLine(view)).toMatch(/^6\/10\/2026\s+(-\s+)?\[6\]\/12\/2026$/u);
     });
 
     it("typing past the start's year moves on to the end's month", async () => {
@@ -416,9 +416,9 @@ describe("DateRangePicker behaviour", () => {
       await pressText(view, "16");
       await pressText(view, "18");
       expect(seen).toEqual(["2026-06-16..2026-06-18"]);
-      expect(firstLine(view)).toMatch(/\[?6\]?\/10\/2026\s+(- )?6\/12\/2026/u);
+      expect(firstLine(view)).toMatch(/\[?6\]?\/10\/2026\s+(-\s+)?6\/12\/2026/u);
       await view.rerender(picker({ value: range(3, 5) }));
-      expect(firstLine(view)).toMatch(/\[?6\]?\/3\/2026\s+(- )?6\/5\/2026/u);
+      expect(firstLine(view)).toMatch(/\[?6\]?\/3\/2026\s+(-\s+)?6\/5\/2026/u);
     });
   });
 
@@ -426,12 +426,12 @@ describe("DateRangePicker behaviour", () => {
     it("Escape restores focus to the segment that opened it", async () => {
       const view = await mount(picker({ defaultValue: range(10, 12) }), SIZE);
       await view.user.keyboard("{Tab}{Tab}{Tab}");
-      expect(firstLine(view)).toMatch(/\s+(- )?\[6\]\/12\/2026$/u);
+      expect(firstLine(view)).toMatch(/\s+(-\s+)?\[6\]\/12\/2026$/u);
       await view.user.keyboard("{Alt+ArrowDown}");
       expect(view.getByRole("dialog")).toBeDefined();
       await view.user.keyboard("{Escape}");
       expect(view.queryByRole("dialog")).toBeNull();
-      expect(firstLine(view)).toMatch(/\s+(- )?\[6\]\/12\/2026$/u);
+      expect(firstLine(view)).toMatch(/\s+(-\s+)?\[6\]\/12\/2026$/u);
     });
 
     it("presses the Label to focus the start's first segment", async () => {

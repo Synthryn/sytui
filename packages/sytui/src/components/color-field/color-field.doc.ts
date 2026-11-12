@@ -117,7 +117,7 @@ export default {
     {
       name: "className",
       type: "string | (values) => string",
-      default: '"flex flex-col w-full"',
+      default: '"flex-col w-full"',
       description: "Replaces the default utilities.",
     },
     {

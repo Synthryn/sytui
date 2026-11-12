@@ -57,9 +57,9 @@ export const lines = (view: Mounted): string[] =>
     .split("\n")
     .map((line) => line.trim().replaceAll("\u202f", " "));
 
-/** The line of the picker's input row: the first one with a year in it. */
+/** The picker's input: the first line with a year in it, without the `v` popup button on its row. */
 export const firstLine = (view: Mounted): string =>
-  lines(view).find((line) => /\d{4}/u.test(line)) ?? "";
+  (lines(view).find((line) => /\d{4}/u.test(line)) ?? "").replace(/\s+v$/u, "");
 
 /** The day number the host focus is on in the open calendar, read from the bracketed cell. */
 export const focusedDay = (view: Mounted): string | null =>
