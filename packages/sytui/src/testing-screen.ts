@@ -144,8 +144,11 @@ function spansOf(app: SytuiApp<null>): readonly Span[] {
 /** Cells of text more than this far apart are separate items, not one phrase. */
 const MAX_PHRASE_GAP = 1;
 
-/** Box-drawing and block glyphs: the lines of a border or a focus ring, never part of a phrase. */
-const LINE_GLYPHS = /^[\u2500-\u259f]+$/u;
+/**
+ * The side line of a border or of a cell-route focus ring: it stands beside a label on the same
+ * row and is never part of its phrase. Horizontal lines stay: components draw tracks with them.
+ */
+const LINE_GLYPHS = /^[│┃┆┇┊┋║]+$/u;
 
 /** The frame's graphemes joined into the phrases a user reads: one per run of near-adjacent cells. */
 function runsOf(app: SytuiApp<null>): readonly Span[] {
