@@ -7,6 +7,12 @@ All notable changes to SyTUI are recorded here. Every package is a private
 
 ### Added
 
+- `Chart` with `profile="paint"` or `"auto"` prints text around its plot: a value at every y tick, the
+  authored point labels under the plot (one that would touch its neighbour is left out) and, with
+  `showLegend`, a row of coloured swatches and series labels above it. The engine has no text that only
+  the graphics route paints, so the labels are cell text over the plot's margins on both routes and the
+  cell plot leaves its own legend out. They need a generated cell plot under them: a chart whose fallback
+  is the table (`mode` unset or `"table"`) or an authored `cellFallback` stays unlabelled.
 - tmux Kitty opt-in (D-42): behind `TMUX` the route stays cell unless `run({ renderer: "kitty" })`,
   `SYTUI_RENDERER=kitty` or `SYTUI_GRAPHICS=kitty`; the opt-in skips probes and draws Unicode-placeholder
   placements in tmux passthrough (`set -g allow-passthrough on`). Mosh and Zellij stay on cells.
@@ -180,6 +186,8 @@ rerender }`.
   (up to 4 KiB), so a wheel burst costs one frame per frame time instead of one per report, and
   surfaces that scroll under a rounded clip whose arcs miss them keep their identity instead of
   being rasterized and uploaded again on every row.
+- `TerminalSurface` rows with more than one style: the runs of a row were stacked instead of laid side
+  by side, so only the first run of each row was visible.
 - Display typography on the pixel route: Tailwind's `text-2xl` … `text-9xl` (a `font-size` of 24px and
   up) now reach the engine as 2 … 9 cells, layout reserves that many rows and columns per text cell on
   both routes, and the pixel route draws the text that tall in Inter (`font-mono`: JetBrains Mono); cells
