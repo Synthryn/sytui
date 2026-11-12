@@ -2,7 +2,7 @@
 /**
  * Input-to-output latency of a terminal app in a real PTY (design C2 5.1).
  *
- * usage: node scripts/bench/pty-latency/run.mjs --scenario showcase-tab|showcase-page|leaf-2000|leaf-2000-direct
+ * usage: node scripts/bench/pty-latency/run.mjs --scenario showcase-tab|showcase-page|showcase-wheel|showcase-hover|showcase-arrow|leaf-2000|leaf-2000-direct
  *          |list-10k|counter [--route cell|kitty] [--keys N] [--budget p50=33,p95=50] [--cols N --rows N]
  *          [--idle SECONDS] [--profile]
  *
@@ -48,6 +48,24 @@ const SCENARIOS = {
     command: ["showcase/dist/main.js"],
     ready: "SyTUI showcase",
     key: (index) => click(index % 2 === 0 ? 6 : 7),
+  },
+  // Pointer parity with the keyboard scenarios: the wheel over the page (down, then back up),
+  // and the pointer moving down the sidebar one row at a time (hover restyles a row).
+  "showcase-wheel": {
+    command: ["showcase/dist/main.js"],
+    ready: "SyTUI showcase",
+    key: (index) => `\x1b[<${index % 8 < 4 ? 65 : 64};60;20M`,
+  },
+  "showcase-hover": {
+    command: ["showcase/dist/main.js"],
+    ready: "SyTUI showcase",
+    key: (index) => `\x1b[<35;5;${6 + (index % 10)}M`,
+  },
+  // Arrow keys inside the sidebar after one Tab into it.
+  "showcase-arrow": {
+    command: ["showcase/dist/main.js"],
+    ready: "SyTUI showcase",
+    key: (index) => (index === 0 ? "\t" : index % 12 < 6 ? "\x1b[B" : "\x1b[A"),
   },
   // Smallest reference app, run through the bundled `sytui` entry (cold start, idle, RSS).
   counter: {
