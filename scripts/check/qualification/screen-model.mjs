@@ -25,17 +25,17 @@ export function renderStyledCells(bytes, size) {
 }
 
 /**
- * The same screen with every glyph the terminal draws blanked: only cells
- * concealed by SGR 8 keep their text, because another layer draws them.
+ * The cells concealed by SGR 8 as `#`, every other cell blank: another layer
+ * draws their glyphs, so the host writes them as blanks.
  * @param {Uint8Array | string} bytes
  * @param {{ columns: number, rows: number }} size
  * @returns {string[]} one string per row, right-trimmed
  */
-export function renderConcealedCells(bytes, size) {
-  const { grid, hidden } = paint(bytes, size);
-  return grid.map((cells, row) =>
+export function renderConcealedMask(bytes, size) {
+  const { hidden } = paint(bytes, size);
+  return hidden.map((cells) =>
     cells
-      .map((char, col) => (hidden[row][col] ? char : " "))
+      .map((concealed) => (concealed ? "#" : " "))
       .join("")
       .trimEnd(),
   );

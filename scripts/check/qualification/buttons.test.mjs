@@ -1,11 +1,11 @@
 // A one-row Button with rounded corners on the Kitty route shows its label
 // exactly once: either as visible cells with no raster text over them, or as
-// concealed cells with a single raster copy over those same cells.
+// concealed blank cells with a single raster copy over those same cells.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { ptyUnavailableReason, runScenario } from "./harness.mjs";
 import { decodeRgbaUploads, replayGraphics } from "./kitty-model.mjs";
-import { renderCells, renderConcealedCells } from "./screen-model.mjs";
+import { renderCells, renderConcealedMask } from "./screen-model.mjs";
 
 const skip = ptyUnavailableReason() ?? false;
 const VIEWPORT = Object.freeze({ columns: 100, rows: 30 });
@@ -49,12 +49,16 @@ void test("a one-row rounded button label is shown once, never as two copies", {
   assert.ok(surfaces.length >= 1, "the buttons reach the terminal as surfaces");
   const uploads = decodeRgbaUploads(run.transcript);
   const all = renderCells(run.transcript, VIEWPORT);
-  const concealed = renderConcealedCells(run.transcript, VIEWPORT);
+  const concealed = renderConcealedMask(run.transcript, VIEWPORT);
+  // Kitty ignores SGR 8: a glyph written under a raster copy would show twice.
+  assert.ok(!all.join("\n").includes("Faded"), "a label the surface draws is not written as cells");
 
   const copies = {};
-  for (const label of ["Plain", "Faded"]) {
-    const { row, col } = locate(all, label);
-    const hidden = concealed[row].slice(col, col + label.length).trim();
+  const labels = { Plain: all, Faded: concealed.map((line) => line.replaceAll("#####", "Faded")) };
+  for (const [label, rows] of Object.entries(labels)) {
+    const { row, col } = locate(rows, label);
+    const mask = concealed[row].slice(col, col + label.length).trim();
+    const hidden = mask === "#".repeat(label.length) ? label : mask;
     assert.ok(
       hidden === "" || hidden === label,
       `${label}: its cells are all concealed or all visible, got ${JSON.stringify(hidden)}`,
