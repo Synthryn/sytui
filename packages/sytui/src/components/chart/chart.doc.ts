@@ -3,13 +3,50 @@ import type { ComponentDoc } from "../shared/doc.ts";
 import { Chart } from "./chart.ts";
 
 // #region demo
-const points = [
-  { id: "mon", label: "Mon", value: 3 },
-  { id: "tue", label: "Tue", value: 7 },
-  { id: "wed", label: "Wed", value: 5 },
-];
+const point = (label: string, value: number) => ({ id: label, label, value });
 
-const Demo = () => createElement(Chart, { label: "Deploys per day", points, width: 30 });
+const series = [
+  {
+    id: "visits",
+    label: "Visits",
+    kind: "area",
+    points: [
+      point("Mon", 120),
+      point("Tue", 180),
+      point("Wed", 150),
+      point("Thu", 240),
+      point("Fri", 310),
+      point("Sat", 260),
+      point("Sun", 330),
+    ],
+  },
+  {
+    id: "signups",
+    label: "Sign-ups",
+    kind: "line",
+    points: [
+      point("Mon", 40),
+      point("Tue", 90),
+      point("Wed", 70),
+      point("Thu", 130),
+      point("Fri", 210),
+      point("Sat", 170),
+      point("Sun", 250),
+    ],
+  },
+] as const;
+
+const Demo = () =>
+  createElement(Chart, {
+    label: "Traffic this week",
+    series,
+    width: 64,
+    height: 12,
+    mode: "blocks",
+    profile: "auto",
+    showAxes: true,
+    showLegend: true,
+  });
 // #endregion
 
 export default {
@@ -139,11 +176,48 @@ export default {
       "The value is a text summary of every point, so the data is readable without the picture.",
     ],
   },
-  source: `const points = [
-  { id: "mon", label: "Mon", value: 3 },
-  { id: "tue", label: "Tue", value: 7 },
-  { id: "wed", label: "Wed", value: 5 },
-];
+  source: `const point = (label: string, value: number) => ({ id: label, label, value });
 
-const Demo = () => createElement(Chart, { label: "Deploys per day", points, width: 30 });`,
+const series = [
+  {
+    id: "visits",
+    label: "Visits",
+    kind: "area",
+    points: [
+      point("Mon", 120),
+      point("Tue", 180),
+      point("Wed", 150),
+      point("Thu", 240),
+      point("Fri", 310),
+      point("Sat", 260),
+      point("Sun", 330),
+    ],
+  },
+  {
+    id: "signups",
+    label: "Sign-ups",
+    kind: "line",
+    points: [
+      point("Mon", 40),
+      point("Tue", 90),
+      point("Wed", 70),
+      point("Thu", 130),
+      point("Fri", 210),
+      point("Sat", 170),
+      point("Sun", 250),
+    ],
+  },
+] as const;
+
+const Demo = () =>
+  createElement(Chart, {
+    label: "Traffic this week",
+    series,
+    width: 64,
+    height: 12,
+    mode: "blocks",
+    profile: "auto",
+    showAxes: true,
+    showLegend: true,
+  });`,
 } satisfies ComponentDoc;
