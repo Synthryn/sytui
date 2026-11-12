@@ -119,26 +119,6 @@ fn scroll_into_view_reports_nearest_owner_first_and_clamps() {
 }
 
 #[test]
-fn scroll_into_view_does_not_scroll_the_page_under_a_popup() {
-    // A popup list is laid out under its trigger in the page. Its root keeps
-    // that in-flow placement and is drawn through an overlay projection that
-    // names it as owner. Revealing an option scrolls the list, never the page.
-    let mut page = placement(10, 0, 0, 4, 3, None);
-    page.scroll_extent = LayoutSize { width: 12, height: 3 };
-    let mut popup = placement(11, 0, 0, 4, 3, Some(10));
-    popup.scroll_extent = LayoutSize { width: 10, height: 3 };
-    let option = placement(12, 9, 0, 2, 2, Some(11));
-    let mut drawn = placement(911, 0, 0, 4, 3, Some(11));
-    drawn.is_overlay = true;
-    let adjustments = FocusGeometry::scroll_into_view(&[page, popup, option, drawn], 12)
-        .expect("scroll geometry");
-
-    assert_eq!(adjustments.len(), 1, "{adjustments:?}");
-    assert_eq!(adjustments[0].container_id, 11);
-    assert_eq!(adjustments[0].delta, FocusScrollDelta { columns: 6, rows: 0 });
-}
-
-#[test]
 fn scroll_into_view_skips_non_containing_outer_axis() {
     let mut outer = placement(10, 0, 0, 4, 3, None);
     outer.scroll_extent = LayoutSize { width: 12, height: 3 };

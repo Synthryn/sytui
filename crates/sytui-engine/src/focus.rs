@@ -282,21 +282,7 @@ impl FocusGeometry {
         let mut owner_id = target.owner_id;
         let mut adjustments = Vec::new();
         let mut visited = Vec::new();
-        // The root of a popup keeps its in-flow placement and is drawn through
-        // an overlay projection that names it as owner. The popup is placed
-        // against the viewport, so scrolling what lies above its root moves
-        // the page and reveals nothing: the walk ends at that root.
-        let overlay_roots: Vec<u64> = placements
-            .iter()
-            .filter(|placement| placement.is_overlay)
-            .filter_map(|placement| placement.owner_id)
-            .collect();
-        let mut left_overlay = target.is_overlay || overlay_roots.contains(&target_id);
         while let Some(current_id) = owner_id {
-            if left_overlay {
-                break;
-            }
-            left_overlay = overlay_roots.contains(&current_id);
             if visited.contains(&current_id) {
                 return Err(FocusGeometryError::invalid("layout owner chain contains a cycle"));
             }
