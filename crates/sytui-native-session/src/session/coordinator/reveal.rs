@@ -1,8 +1,8 @@
 //! Reveal the focused node through its scroll owners during a commit.
 
 use sytui_engine::{
-    Engine, FocusGeometry, FocusScrollAdjustment, LayoutResult, LayoutViewport, MAX_FOCUS_DEPTH,
-    RichStyleBudget, StyleLocalStateKey,
+    Engine, FocusGeometry, FocusScrollAdjustment, LayoutOverlayGeometry, LayoutResult,
+    LayoutViewport, MAX_FOCUS_DEPTH, RichStyleBudget, StyleLocalStateKey,
 };
 use sytui_protocol::{
     BoundedText, CURRENT_PROTOCOL_REVISION, HostHandle, MAX_TEXT_BYTES, Mutation, MutationBatch,
@@ -51,9 +51,13 @@ pub(super) fn reveal_focused_node(
         return Ok(layout);
     };
     for _ in 0..MAX_FOCUS_DEPTH {
-        let Ok(adjustments) = FocusGeometry::scroll_into_view(&layout.placements, target) else {
+        let Ok(mut adjustments) = FocusGeometry::scroll_into_view(&layout.placements, target)
+        else {
             return Ok(layout);
         };
+        if let Some(inside) = overlay_scope(&layout, &pending.context, target) {
+            adjustments.retain(|adjustment| inside.contains(&adjustment.container_id));
+        }
         if adjustments.is_empty() {
             break;
         }
@@ -64,6 +68,39 @@ pub(super) fn reveal_focused_node(
         layout = solve_layout(candidate, pending.viewport, &pending.context)?;
     }
     Ok(layout)
+}
+
+/// The nodes from `target` up to the root of the overlay that holds it, or
+/// `None` when it is in the page.
+///
+/// A popup is laid out under its trigger and drawn against the viewport, so
+/// scrolling what lies above its root moves the page and reveals nothing.
+fn overlay_scope(layout: &LayoutResult, context: &CommitContext, target: u64) -> Option<Vec<u64>> {
+    let roots: Vec<u64> = context
+        .overlays
+        .iter()
+        .map(|overlay| match overlay.geometry {
+            LayoutOverlayGeometry::Retained { root_id, .. } => root_id,
+            LayoutOverlayGeometry::Rectangle { .. } => overlay.owner_id,
+        })
+        .collect();
+    let mut inside = Vec::new();
+    let mut current = Some(target);
+    while let Some(id) = current {
+        if inside.contains(&id) || inside.len() >= MAX_FOCUS_DEPTH {
+            return None;
+        }
+        inside.push(id);
+        if roots.contains(&id) {
+            return Some(inside);
+        }
+        current = layout
+            .placements
+            .iter()
+            .find(|placement| placement.id == id && !placement.is_overlay)
+            .and_then(|placement| placement.owner_id);
+    }
+    None
 }
 
 fn focused_node(context: &CommitContext) -> Option<u64> {
