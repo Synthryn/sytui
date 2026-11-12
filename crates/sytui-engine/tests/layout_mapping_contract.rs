@@ -998,7 +998,9 @@ fn retained_capacity_error_names_the_limit_and_observed_count() {
 #[test]
 fn measured_cell_geometry_resolves_pixel_classes_and_invalidates_layout() {
     // D-05: a pixel length spans ceil(px / cell width) columns, never fewer than one when non-zero.
-    // 20px over 10px-wide cells is exactly 2 columns; over the 8px fallback it is 2.5, so 3.
+    // An authored pixel is 1/16 of a cell's height, so a measured cell changes the result by its
+    // proportions, not by how many device pixels it holds. 20px over the 8px fallback is 2.5
+    // columns, so 3; a cell three quarters as wide as it is high is 12px wide, so 2.
     let root = handle(1);
     let child = handle(2);
     let mut engine = Engine::new();
@@ -1024,8 +1026,10 @@ fn measured_cell_geometry_resolves_pixel_classes_and_invalidates_layout() {
     };
 
     assert_eq!(width(&mut engine), 3, "no observation falls back to 8x16");
-    engine.set_cell_pixel_metrics(Some(PixelDimensions::try_new(10, 20).expect("cell")));
-    assert_eq!(width(&mut engine), 2, "observed 10x20 cells re-resolve the cached layout");
+    engine.set_cell_pixel_metrics(Some(PixelDimensions::try_new(18, 38).expect("cell")));
+    assert_eq!(width(&mut engine), 3, "a denser cell of the usual proportions changes nothing");
+    engine.set_cell_pixel_metrics(Some(PixelDimensions::try_new(15, 20).expect("cell")));
+    assert_eq!(width(&mut engine), 2, "observed 3:4 cells re-resolve the cached layout");
     engine.set_cell_pixel_metrics(None);
     assert_eq!(width(&mut engine), 3, "dropping the observation restores the fallback");
 }

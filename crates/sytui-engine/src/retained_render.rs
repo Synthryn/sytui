@@ -30,6 +30,9 @@ mod tests;
 mod icon_tests;
 
 pub(crate) use planning::{build_retained_paint, derive_graphics_plan_with_budget};
+/// Authored pixels in one cell height, for layout and paint alike.
+pub(crate) const LOGICAL_PIXELS_PER_CELL_HEIGHT: u32 =
+    model::LengthScale::LOGICAL_PIXELS_PER_CELL_HEIGHT;
 pub(crate) use raster_cache::RasterCache;
 pub use raster_cache::RasterCacheStats;
 pub(crate) use rasterize::RasterResources;

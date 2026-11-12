@@ -76,12 +76,26 @@ impl LayoutMapper {
 
     /// Resolve pixel-derived lengths against the measured cell geometry; without
     /// it the 8x16 fallback applies.
+    ///
+    /// An authored pixel is 1/16 of a cell's height, as it is for paint, so a
+    /// layout does not shrink on a terminal whose cells hold more device
+    /// pixels. The measurement only decides how many of those pixels a column
+    /// is wide: the cell is 16 pixels high and keeps its measured proportions.
     #[must_use]
-    pub(crate) const fn with_pixel_metrics(
+    pub(crate) fn with_pixel_metrics(
         mut self,
         pixel_metrics: Option<crate::PixelDimensions>,
     ) -> Self {
-        self.pixel_metrics = pixel_metrics;
+        self.pixel_metrics = pixel_metrics.and_then(|device| {
+            let height = u64::from(crate::retained_render::LOGICAL_PIXELS_PER_CELL_HEIGHT);
+            let width = (u64::from(device.width()) * height + u64::from(device.height()) / 2)
+                / u64::from(device.height().max(1));
+            crate::PixelDimensions::try_new(
+                u32::try_from(width.max(1)).ok()?,
+                crate::retained_render::LOGICAL_PIXELS_PER_CELL_HEIGHT,
+            )
+            .ok()
+        });
         self
     }
 }
