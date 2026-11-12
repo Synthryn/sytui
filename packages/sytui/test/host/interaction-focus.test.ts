@@ -174,6 +174,78 @@ describe("SyTUI host focus conformance", () => {
     expect(focus.state.focusedNodeId).toBe(2n);
   });
 
+  it("hands focus to a neighbour in the same grid when the focused cell becomes disabled", () => {
+    // One control before a grid of two rows; every enabled cell is a tab stop, as in a calendar.
+    const grid = (left: boolean): InteractionTarget[] => [
+      target(3n),
+      target(20n, { focusable: false }),
+      target(37n, { parentId: 20n, focusable: false }),
+      target(38n, { parentId: 20n, focusable: false }),
+      target(28n, { parentId: 37n, focusable: !left, disabled: left }),
+      target(32n, { parentId: 37n }),
+      target(34n, { parentId: 37n }),
+      target(41n, { parentId: 38n }),
+    ];
+    const { focus, host } = publishedFixture(grid(false), [
+      { id: "root", nodeIds: [3n, 28n, 32n, 34n, 41n] },
+    ]);
+    expect(focus.focus(28n)).toEqual({ ok: true, value: 28n });
+
+    // The month changed under the focused day: its cell now shows a day outside the month.
+    expect(
+      host.replaceArtifacts(
+        artifacts(grid(true), [{ id: "root", nodeIds: [3n, 32n, 34n, 41n] }], 2n),
+      ),
+    ).toEqual({ ok: true, value: true });
+    expect(focus.state.focusedNodeId).toBe(32n);
+  });
+
+  it("hands focus to the next row when the last cell of a row becomes disabled", () => {
+    const grid = (left: boolean): InteractionTarget[] => [
+      target(3n),
+      target(20n, { focusable: false }),
+      target(37n, { parentId: 20n, focusable: false }),
+      target(38n, { parentId: 20n, focusable: false }),
+      target(32n, { parentId: 37n }),
+      target(34n, { parentId: 37n, focusable: !left, disabled: left }),
+      target(41n, { parentId: 38n }),
+      target(43n, { parentId: 38n }),
+    ];
+    const { focus, host } = publishedFixture(grid(false), [
+      { id: "root", nodeIds: [3n, 32n, 34n, 41n, 43n] },
+    ]);
+    expect(focus.focus(34n)).toEqual({ ok: true, value: 34n });
+
+    expect(
+      host.replaceArtifacts(
+        artifacts(grid(true), [{ id: "root", nodeIds: [3n, 32n, 41n, 43n] }], 2n),
+      ),
+    ).toEqual({ ok: true, value: true });
+    expect(focus.state.focusedNodeId).toBe(41n);
+  });
+
+  it("still falls back to the first control when the focused control leaves its group", () => {
+    const page = (gone: boolean): InteractionTarget[] => [
+      target(3n),
+      target(50n, { focusable: false }),
+      target(51n, { parentId: 50n, focusable: false }),
+      target(60n, { focusable: false }),
+      target(61n, { parentId: 60n, focusable: false }),
+      target(52n, { parentId: 51n, focusable: !gone, disabled: gone }),
+      target(62n, { parentId: 61n }),
+      target(63n, { parentId: 61n }),
+    ];
+    const { focus, host } = publishedFixture(page(false), [
+      { id: "root", nodeIds: [3n, 52n, 62n, 63n] },
+    ]);
+    expect(focus.focus(52n)).toEqual({ ok: true, value: 52n });
+
+    expect(
+      host.replaceArtifacts(artifacts(page(true), [{ id: "root", nodeIds: [3n, 62n, 63n] }], 2n)),
+    ).toEqual({ ok: true, value: true });
+    expect(focus.state.focusedNodeId).toBe(3n);
+  });
+
   it("clears focus when a modal publication selects a hidden scope node", () => {
     const { focus, host } = publishedFixture([target(1n)], [{ id: "root", nodeIds: [1n] }]);
     expect(focus.focus(1n)).toEqual({ ok: true, value: 1n });

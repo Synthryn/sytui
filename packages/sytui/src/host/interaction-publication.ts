@@ -186,6 +186,16 @@ function reconcileFocus(
     !previousTarget.focusable;
   if ((previousValid || modalStackChanged) && currentValid) return success(true);
   if (retainedRovingFocus) return success(true);
+  // An item that can no longer hold focus (a day that left the month) hands it to the item
+  // FocusManager put in its place when both belong to one collection, not to the first control.
+  if (
+    currentValid &&
+    previousTarget !== undefined &&
+    previousTarget.visible &&
+    sameCollection(artifacts, previousTarget.nodeId, current)
+  ) {
+    return success(true);
+  }
 
   // A virtual collection replaces its focused row when its window moves; keep focus in that
   // collection instead of jumping to the first focusable node. Only a roving collection
@@ -207,6 +217,21 @@ function reconcileFocus(
   const focused = registries.focus.focus(candidate);
   if (!focused.ok) return focused;
   return success(true);
+}
+
+/** Whether two targets share a parent or a grandparent: items of one list, or cells of one grid. */
+function sameCollection(
+  artifacts: InputInteractionArtifactSnapshot,
+  left: bigint,
+  right: bigint,
+): boolean {
+  const parents = new Map(artifacts.targets.map((target) => [target.nodeId, target.parentId]));
+  const above = (nodeId: bigint): (bigint | null)[] => {
+    const parent = parents.get(nodeId) ?? null;
+    return [parent, parent === null ? null : (parents.get(parent) ?? null)];
+  };
+  const leftAbove = above(left);
+  return above(right).some((ancestor) => ancestor !== null && leftAbove.includes(ancestor));
 }
 
 /**
