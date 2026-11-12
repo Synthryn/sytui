@@ -123,11 +123,11 @@ describe("Button", () => {
         h("text", null, "after"),
       ),
     );
-    const large = view.getByText("Large").row;
-    // One row of padding above the first label, one below it before the next sibling.
-    expect(large).toBe(1);
-    expect(view.getByText("between").row).toBe(large + 2);
-    expect(view.getByText("after").row).toBe(view.getByText("Small").row + 1);
+    // A row of padding above and below the large label; the small button is its label's row.
+    expect(view.getByText("Large").row).toBe(1);
+    expect(view.getByText("between").row).toBe(3);
+    expect(view.getByText("Small").row).toBe(4);
+    expect(view.getByText("after").row).toBe(5);
   });
 
   it("emits data attributes for its states", async () => {
