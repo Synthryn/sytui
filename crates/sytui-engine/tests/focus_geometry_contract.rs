@@ -120,17 +120,22 @@ fn scroll_into_view_reports_nearest_owner_first_and_clamps() {
 
 #[test]
 fn scroll_into_view_does_not_scroll_the_page_under_an_overlay() {
-    // A popup list is laid out under its trigger in the page, but drawn as an
-    // overlay against the viewport: revealing its option scrolls the list,
-    // never the page beneath it.
+    // A popup list is laid out under its trigger in the page and drawn as an
+    // overlay: each of its nodes keeps the in-flow placement and gains a
+    // projection that names it as owner. Revealing an option scrolls the
+    // list, never the page beneath it.
     let mut page = placement(10, 0, 0, 4, 3, None);
     page.scroll_extent = LayoutSize { width: 12, height: 3 };
     let mut popup = placement(11, 0, 0, 4, 3, Some(10));
     popup.scroll_extent = LayoutSize { width: 10, height: 3 };
-    popup.is_overlay = true;
     let option = placement(12, 9, 0, 2, 2, Some(11));
-    let adjustments =
-        FocusGeometry::scroll_into_view(&[page, popup, option], 12).expect("scroll geometry");
+    let drawn = |id, node| {
+        let mut projection = placement(id, 0, 0, 2, 2, Some(node));
+        projection.is_overlay = true;
+        projection
+    };
+    let placements = [page, popup, option, drawn(911, 11), drawn(912, 12)];
+    let adjustments = FocusGeometry::scroll_into_view(&placements, 12).expect("scroll geometry");
 
     assert_eq!(adjustments.len(), 1, "{adjustments:?}");
     assert_eq!(adjustments[0].container_id, 11);
