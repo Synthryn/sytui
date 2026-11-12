@@ -153,4 +153,16 @@ describe("sytui/testing render", () => {
     await user.press(getByText("Save it", { exact: false }));
     expect(pressed).toEqual(["save"]);
   });
+  it("finds a label by its exact text when a border line touches it", async () => {
+    const { getByText, frame } = await mount(
+      createElement(
+        "view",
+        { className: "border border-white w-fit" },
+        createElement("text", null, "Save"),
+      ),
+    );
+    // The frame draws the box; the phrase is the label alone.
+    expect(frame()).toContain("│Save│");
+    expect(getByText("Save")).toBeDefined();
+  });
 });
