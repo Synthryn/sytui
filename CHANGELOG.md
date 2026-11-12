@@ -182,6 +182,12 @@ rerender }`.
 
 ### Fixed
 
+- A terminal resize that lands while an app starts no longer leaves the whole session without colour.
+  The colour depth is settled at the first frame, and the native terminal's facts were rejected when its
+  size differed from the host's; the two read the size at different moments, so they differ right after
+  a resize. The size is no longer part of that check. A resize in the few milliseconds after the first
+  frame also ended the app with `native terminal control generation is stale`: the queued mouse-mode
+  request was refused and startup failed. The request is now sent again.
 - Trackpad scrolling: input chunks that arrive while a frame is in flight are read as one burst
   (up to 4 KiB), so a wheel burst costs one frame per frame time instead of one per report, and
   surfaces that scroll under a rounded clip whose arcs miss them keep their identity instead of
