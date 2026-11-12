@@ -178,7 +178,7 @@ fn captioned_cards_and_an_overlay_keep_their_surfaces_apart_in_stacking_order() 
         .position(|placement| placement.z_index() == placements.last().expect("overlay").z_index())
         .expect("overlay");
     assert!(first_of_overlay > 0, "the cards paint first: {placements:?}");
-    assert!(placements.iter().skip(first_of_overlay).all(within_overlay), "{placements:?}");
+    assert!(placements.iter().skip(first_of_overlay).all(|p| within_overlay(&p)), "{placements:?}");
 }
 
 /// Three equal shadowed cards in a row; the middle one is translucent, so it

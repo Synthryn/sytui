@@ -282,13 +282,7 @@ impl FocusGeometry {
         let mut owner_id = target.owner_id;
         let mut adjustments = Vec::new();
         let mut visited = Vec::new();
-        // An overlay is placed against the viewport, not inside its owners:
-        // scrolling what lies under it moves the page and reveals nothing.
-        let mut overlay = target.is_overlay;
         while let Some(current_id) = owner_id {
-            if overlay {
-                break;
-            }
             if visited.contains(&current_id) {
                 return Err(FocusGeometryError::invalid("layout owner chain contains a cycle"));
             }
@@ -297,7 +291,6 @@ impl FocusGeometry {
             }
             visited.push(current_id);
             let current = index.placement(current_id)?;
-            overlay = current.is_overlay;
             let Some(viewport) = effective_viewport(current)? else {
                 // A fully clipped owner has no actionable viewport in this
                 // solve. Propagate its border box instead of a descendant
