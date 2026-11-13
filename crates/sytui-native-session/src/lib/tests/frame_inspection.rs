@@ -185,6 +185,10 @@ fn receipts_carry_all_eight_phases_and_total_their_sum() {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "The phase trace reads the real diagnostic clock, so only a real wait separates the phases."
+)]
 fn the_wait_for_a_presentation_decision_is_charged_to_scheduling() {
     const HELD: std::time::Duration = std::time::Duration::from_millis(80);
     let session = NativeSession::with_event_limit(8);
