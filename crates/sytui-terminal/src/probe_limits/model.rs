@@ -21,7 +21,7 @@ pub const DEFAULT_MAX_DIAGNOSTICS: usize = 64;
 /// Maximum duration of the startup probe window.
 pub const DEFAULT_MAX_STARTUP_BUDGET_MS: u64 = 10_000;
 /// Maximum probe attempts in the startup window.
-pub const DEFAULT_MAX_STARTUP_PROBES: usize = 8;
+pub const DEFAULT_MAX_STARTUP_PROBES: usize = 16;
 /// Maximum reply bytes consumed by the startup window.
 pub const DEFAULT_MAX_STARTUP_REPLY_BYTES: usize = 32_768;
 
