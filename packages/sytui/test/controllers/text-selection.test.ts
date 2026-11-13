@@ -271,18 +271,17 @@ describe("TextSelectionController", () => {
 
   it("selects a span whole when the engine gave it a width this runtime measures differently", () => {
     // The runtime counts this as one cell; the engine laid it out in two.
-    const row = selectionRow(
-      normalizeFrame({
-        unicodeProfile: "sytui-unicode-17-narrow-v1",
-        columns: 4,
-        rows: 1,
-        spans: [
-          { row: 0, column: 0, width: 2, text: "e\u0301" },
-          { row: 0, column: 2, width: 2, text: "ab" },
-        ],
-      }),
-      0,
-    );
+    const disputed: TextSelectionFrame = {
+      unicodeProfile: "sytui-unicode-17-narrow-v1",
+      columns: 4,
+      rows: 1,
+      spans: [
+        { row: 0, column: 0, width: 2, text: "e\u0301" },
+        { row: 0, column: 2, width: 2, text: "ab" },
+      ],
+    };
+    expect(normalizeFrame(disputed)?.spans).toHaveLength(2);
+    const row = selectionRow(disputed, 0);
 
     expect(row.units.map(({ unit }) => [unit.column, unit.width, unit.text])).toEqual([
       [0, 2, "e\u0301"],

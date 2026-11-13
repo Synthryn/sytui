@@ -135,3 +135,26 @@ for (const seed of [2, 3, 5]) {
     },
   );
 }
+
+void test(
+  "stays up when the mouse is pressed on a screen showing Unicode the runtime measures differently",
+  { timeout: 30_000, skip },
+  async () => {
+    const app = launch(KITTY_ENV, kittyTerminal());
+    const ended = { event: null };
+    app.terminal.onExit((event) => {
+      ended.event = event;
+    });
+    await wait(2500);
+    // Typed into the sidebar filter: a digit, a combining accent and an emoji variation selector.
+    // The engine lays that out in one cell; the runtime's own rules call it two.
+    app.terminal.write("6\u0301\ufe0f");
+    await wait(400);
+    app.terminal.write(
+      "\u001b[<0;87;7M\u001b[<0;87;7m\u001b[<0;10;3M\u001b[<32;40;3M\u001b[<0;40;3m",
+    );
+    await wait(800);
+    assert.equal(ended.event, null, "the app ended: " + app.output.slice(-800));
+    assert.equal((await app.quit()).exitCode, 0);
+  },
+);
