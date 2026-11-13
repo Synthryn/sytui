@@ -17,6 +17,8 @@ const CTRL_C = "\u0003";
 const INTERRUPT_DEADLINE_MS = 3_000;
 /** A live view stalled on a terminal that stopped draining fails closed within this bound. */
 const STALL_FAILURE_DEADLINE_MS = 3_000;
+/** How long a tiny live view may take to fill the deepest terminal queue (Linux pipes and ptys). */
+const QUEUE_FILL_DEADLINE_MS = 60_000;
 const TIMEOUT_MS = 30_000;
 const CHILD = fileURLToPath(new URL("./stalled-output-pty-child.mjs", import.meta.url));
 
@@ -25,16 +27,33 @@ const testOptions = Object.freeze({
   timeout: TIMEOUT_MS + 5_000,
   skip,
 });
+const fillOptions = Object.freeze({
+  timeout: QUEUE_FILL_DEADLINE_MS + TIMEOUT_MS + 5_000,
+  skip,
+});
 
-test("a run whose terminal stops draining fails closed within a bound", testOptions, async (t) => {
+/** Milliseconds from the last frame that got through to the run's failure; NaN when either is missing. */
+function stallElapsedMs(run) {
+  const stalledAt = run.lastEvent("progress")?.at ?? Number.NaN;
+  const endedAt = run.lastEvent("run-error")?.at ?? Number.NaN;
+  return endedAt - stalledAt;
+}
+
+test("a run whose terminal stops draining fails closed within a bound", fillOptions, async (t) => {
   const run = await startChild(t, "live");
   await run.until(() => run.progress() >= 5, "the live view never made progress");
   run.pause();
-  const stalledAt = Date.now();
-  await run.until(() => !run.alive(), "the stalled run never ended", STALL_FAILURE_DEADLINE_MS);
+  // The run keeps painting until the terminal's queue is full, which takes as long as the
+  // platform's queue is deep: the stall, and the bound, start at the last frame that got through.
+  await run.until(
+    () => !run.alive(),
+    "the stalled run never ended",
+    QUEUE_FILL_DEADLINE_MS + STALL_FAILURE_DEADLINE_MS,
+  );
   assert.equal(run.lastEvent("run-error")?.code, "SYTUI_APP_FAILURE", run.summary());
-  t.diagnostic(`fail-closed-elapsed-ms=${Date.now() - stalledAt} ${run.summary()}`);
-  assert.ok(Date.now() - stalledAt <= STALL_FAILURE_DEADLINE_MS);
+  const elapsed = stallElapsedMs(run);
+  t.diagnostic(`fail-closed-elapsed-ms=${elapsed} ${run.summary()}`);
+  assert.ok(elapsed <= STALL_FAILURE_DEADLINE_MS, run.summary());
 
   // The terminal drains again only after the child is gone; the shell's termios
   // receipt must then be on the wire.
