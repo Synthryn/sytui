@@ -88,11 +88,17 @@ export async function routeNativeInputRecordsInOrder(
   else await state.suppressNativeResize(route);
 }
 
-/** An unroutable event is not fatal; record why in the SYTUI_LOG file, never on the TTY. */
-export function tolerateNativeRouteRejection(error: InteractionError): void {
+/**
+ * An unroutable event is not fatal; record why in the SYTUI_LOG file, never on the TTY. A terminal
+ * reply or resize that arrives before the first frame has nothing to route to and is not something
+ * the user did, so it is a debug record; a rejected key, pointer or paste is a warning.
+ */
+export function tolerateNativeRouteRejection(error: InteractionError, input: string): void {
   if (error.code !== "interaction-target-invalid") throw new Error(error.remedy);
-  logEvent("warn", "sytui.native.route-rejected", {
+  const level = input === "reply" || input === "resize" ? "debug" : "warn";
+  logEvent(level, "sytui.native.route-rejected", {
     code: error.code,
+    input,
     operation: error.operation,
     expected: error.expected,
     received: error.received,
@@ -105,7 +111,7 @@ function consumeNativeRecord(
   admission: NativeInputAdmission | undefined,
 ): void {
   const result = routeBridge.dispatchInputRecordConsumed(record, admission);
-  if (!result.ok) tolerateNativeRouteRejection(result.error);
+  if (!result.ok) tolerateNativeRouteRejection(result.error, record.event.type);
 }
 
 function recordNativeRecordRouteReceipts(
@@ -121,7 +127,7 @@ function recordNativeRecordRouteReceipts(
     const sourceIndex = routableIndexes[index];
     if (sourceIndex === undefined) throw new Error("native input record route has no source index");
     if (!result.ok) {
-      tolerateNativeRouteRejection(result.error);
+      tolerateNativeRouteRejection(result.error, records[index]?.event.type ?? "unknown");
     } else if (routableBelongsToRead[index]) {
       const entry = pendingEntries.find((candidate) => candidate.sourceIndex === sourceIndex);
       if (entry !== undefined) entry.receipt = result.value;

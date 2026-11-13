@@ -321,6 +321,7 @@ describe("native facade input ordering", () => {
           level: "warn",
           event: "sytui.native.route-rejected",
           code: "interaction-target-invalid",
+          input: "key",
         });
         expect(JSON.stringify(record)).toContain('"operation":"interaction.native.route');
       }
@@ -329,6 +330,42 @@ describe("native facade input ordering", () => {
     } finally {
       vi.unstubAllEnvs();
       vi.restoreAllMocks();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("keeps a rejected terminal reply out of the warnings", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "sytui-route-log-"));
+    const file = join(dir, "log.jsonl");
+    vi.stubEnv("SYTUI_LOG", `debug,file=${file}`);
+    try {
+      const fixture = createFixture([], [], true);
+      const reply: NativeInputRecord = {
+        sequence: "malformed",
+        routeGeneration: "native-source",
+        event: {
+          type: "reply",
+          kind: "csi",
+          command: "c",
+          payload: "?62",
+          routeGeneration: "native-source",
+        },
+        target: null,
+      };
+      await routeNativeInputRecords(fixture.state, [reply], [admission("malformed")]);
+      const records = readFileSync(file, "utf8")
+        .trim()
+        .split("\n")
+        .map((line): unknown => JSON.parse(line));
+      expect(records).toEqual([
+        expect.objectContaining({
+          level: "debug",
+          event: "sytui.native.route-rejected",
+          input: "reply",
+        }),
+      ]);
+    } finally {
+      vi.unstubAllEnvs();
       rmSync(dir, { recursive: true, force: true });
     }
   });

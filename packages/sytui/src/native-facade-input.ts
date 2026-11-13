@@ -384,7 +384,7 @@ function consumeNativeEvent(
   admission: NativeInputAdmission | undefined,
 ): void {
   const result = routeBridge.dispatchConsumed(event, admission);
-  if (!result.ok) tolerateNativeRouteRejection(result.error);
+  if (!result.ok) tolerateNativeRouteRejection(result.error, event.kind);
 }
 
 function recordNativeRouteReceipts(
@@ -403,7 +403,7 @@ function recordNativeRouteReceipts(
     const sourceIndex = routableIndexes[index];
     if (sourceIndex === undefined) throw new Error("native input route result has no source index");
     if (!result.ok) {
-      tolerateNativeRouteRejection(result.error);
+      tolerateNativeRouteRejection(result.error, event.kind);
     } else if (result.value !== null && routableBelongsToRead[index]) {
       const entry = pendingEntries.find((candidate) => candidate.sourceIndex === sourceIndex);
       if (entry !== undefined) entry.receipt = result.value;

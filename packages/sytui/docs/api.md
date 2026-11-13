@@ -378,7 +378,9 @@ Log records are JSON lines in a file, never on the terminal. Without `file=` the
 Records carry metadata only, never application text. At `info`: `sytui.app.start` (columns, rows,
 `TERM`), `sytui.app.exit` (`reason` is `normal`, `error` or the signal, plus frames written) and
 `sytui.frame.commit` (per-stage microseconds). At `warn`: `sytui.commit.failed` (stage, stable
-error code, transaction) and `sytui.native.route-rejected`. At `debug`: `sytui.commit.superseded`.
+error code, transaction) and `sytui.native.route-rejected` for a key, pointer or paste that had no
+target (`input` names the kind). At `debug`: `sytui.commit.superseded` and the same rejection for
+terminal replies and resizes.
 
 `SYTUI_IMAGE_COLOR_SPACE=srgb|display-p3` sets the encoding of uploaded images.
 Unset, images are sent as sRGB, except in Ghostty on macOS
