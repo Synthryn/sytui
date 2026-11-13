@@ -88,13 +88,21 @@ export async function routeNativeInputRecordsInOrder(
   else await state.suppressNativeResize(route);
 }
 
+/** Rejections caused by what the terminal sent, which the app can neither prevent nor repair. */
+const TOLERATED_ROUTE_REJECTIONS: ReadonlySet<string> = new Set([
+  "interaction-target-invalid",
+  // A press while another contact is down (two buttons, or a release lost to a resize), a
+  // multi-contact sample, or a release with no press before it.
+  "interaction-pointer-invalid",
+]);
+
 /**
  * An unroutable event is not fatal; record why in the SYTUI_LOG file, never on the TTY. A terminal
  * reply or resize that arrives before the first frame has nothing to route to and is not something
  * the user did, so it is a debug record; a rejected key, pointer or paste is a warning.
  */
 export function tolerateNativeRouteRejection(error: InteractionError, input: string): void {
-  if (error.code !== "interaction-target-invalid") throw new Error(error.remedy);
+  if (!TOLERATED_ROUTE_REJECTIONS.has(error.code)) throw new Error(error.remedy);
   const level = input === "reply" || input === "resize" ? "debug" : "warn";
   logEvent(level, "sytui.native.route-rejected", {
     code: error.code,

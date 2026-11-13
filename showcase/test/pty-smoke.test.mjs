@@ -165,6 +165,31 @@ void test(
 );
 
 void test(
+  "stays up when a second mouse button goes down before the first is released",
+  { timeout: 40_000, skip },
+  async () => {
+    const app = launch(KITTY_ENV, kittyTerminal());
+    await app.until("Actions");
+    await app.until("Cancel");
+    // Left down, right down, right up, left up on a button: the second press arrives while the
+    // first contact is still down and is dropped.
+    const rows = app.screen().split("\n");
+    const row = rows.findIndex((line) => line.includes("Cancel"));
+    const column = rows[row].indexOf("Cancel") + 2;
+    app.terminal.write(
+      sgr(0, column, row + 1) +
+        sgr(2, column, row + 1) +
+        sgr(2, column, row + 1, true) +
+        sgr(0, column, row + 1, true),
+    );
+    await wait(600);
+    await app.keys(["s", "l", "\r"]);
+    await app.until("Picks a number or a range");
+    assert.equal((await app.quit()).exitCode, 0);
+  },
+);
+
+void test(
   "the token editor exports the @theme block over OSC 52",
   { timeout: 40_000, skip },
   async () => {

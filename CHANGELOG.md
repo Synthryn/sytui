@@ -237,6 +237,9 @@ rerender }`.
 
 ### Fixed
 
+- Pressing a second mouse button while the first was still down ended the app with "release or
+  cancel the active pointer". A pointer event the terminal sends out of order is now dropped and
+  logged, like any other input with nothing to route to.
 - Release tooling: `npm run pack:closure` failed with `ENOBUFS` once a packed module passed one
   megabyte, and the publish verification only imported the package. It now installs the staged
   tarball with React and draws a frame, so a tarball without a working native addon is refused.
