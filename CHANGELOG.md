@@ -235,6 +235,9 @@ rerender }`.
 
 ### Fixed
 
+- Release tooling: `npm run pack:closure` failed with `ENOBUFS` once a packed module passed one
+  megabyte, and the publish verification only imported the package. It now installs the staged
+  tarball with React and draws a frame, so a tarball without a working native addon is refused.
 - Under tmux, an image no longer sits on a black band: the placeholder cells that show it now
   repeat the background colour of the cells they replace.
 - A clipboard write that a resize overtook is sent again (three attempts) instead of failing. The

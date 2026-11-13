@@ -432,6 +432,45 @@ for (const format of ["ustar", "pax"]) {
   });
 }
 
+void test("reads a module larger than a megabyte from an archive only tar can list", () => {
+  const { root, revision, closure } = sourceFixture();
+  try {
+    const manifest = JSON.parse(readFileSync(join(closure.directory, "manifest.json"), "utf8"));
+    const record = manifest.packages[0];
+    const staging = join(root, "staging");
+    const packageRoot = join(staging, "package");
+    mkdirSync(packageRoot, { recursive: true });
+    copyFileSync(
+      join(root, "packages/fixture-package/package.json"),
+      join(packageRoot, "package.json"),
+    );
+    // A PAX path record keeps the in-memory reader out, so the bundle is read through tar.
+    const nested = join(packageRoot, "nested".repeat(15));
+    mkdirSync(nested);
+    writeFileSync(
+      join(nested, "member".repeat(12) + ".js"),
+      `export const bundle = "${"x".repeat(2 * 1024 * 1024)}";\n`,
+    );
+    const archive = join(closure.directory, record.archive);
+    execFileSync(process.platform === "win32" ? "tar.exe" : "tar", [
+      "--format=pax",
+      "-czf",
+      archive,
+      "-C",
+      staging,
+      "package",
+    ]);
+    const bytes = readFileSync(archive);
+    record.bytes = bytes.byteLength;
+    record.sha256 = createHash("sha256").update(bytes).digest("hex");
+    writePackagedClosureManifest(closure.directory, manifest);
+    const verified = assertPackagedClosure(closure.directory, { expectedSourceRevision: revision });
+    assert.equal(verified.manifest.packages.length, 1);
+  } finally {
+    rmSync(root, { force: true, recursive: true });
+  }
+});
+
 void test("parses both npm pack JSON formats and still selects exactly one named archive", () => {
   const entry = { manifest: { name: "@fixture/package" } };
   const record = { filename: "fixture-package-1.0.0.tgz" };

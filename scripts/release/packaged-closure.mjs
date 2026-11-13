@@ -304,7 +304,7 @@ function run(command, args, options) {
     cwd: options.cwd,
     env: options.env,
     encoding: options.binary === true ? "buffer" : "utf8",
-    maxBuffer: 1024 * 1024,
+    maxBuffer: 64 * 1024 * 1024,
     input: options.input,
     stdio: [options.input === undefined ? "ignore" : "pipe", "pipe", "pipe"],
   });

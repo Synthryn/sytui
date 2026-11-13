@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Restages the verified packaged closure for the private Forgejo npm registry:
 // one lockstep version, no `private`. Source manifests stay private at 0.0.0.
-// `--verify` installs the staged tarball into a clean consumer.
+// `--verify` installs the staged tarball into a clean consumer and draws a frame with it.
 
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -21,6 +21,11 @@ const ROOT = resolve(import.meta.dirname, "../..");
 const VERSION_PATTERN = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/u;
 const REGISTRY_PATTERN = /^https:\/\/[^\s/]+\/api\/packages\/[^\s/]+\/npm\/$/u;
 const NAMES = new Set(CANONICAL_RELEASE_PACKAGE_NAMES);
+/** The React the consumer installs: the version this package is built and tested against. */
+const REACT_VERSION = JSON.parse(
+  readFileSync(join(ROOT, "packages", "sytui", "package.json"), "utf8"),
+).devDependencies.react;
+const PROBE_TEXT = "consumer frame ok";
 
 function nativePackageNames() {
   const root = join(ROOT, "native");
@@ -124,16 +129,22 @@ function verify({ out }) {
         name: "sytui-alpha-consumer",
         private: true,
         type: "module",
-        dependencies: { sytui: `file:${files.get("sytui")}` },
+        dependencies: { sytui: `file:${files.get("sytui")}`, react: REACT_VERSION },
       }),
     );
     npm(["install", "--ignore-scripts", "--no-audit", "--no-fund", "--no-package-lock"], {
       cwd: consumer,
     });
+    // Importing the package never opens the native addon; drawing a frame does. A tarball
+    // without an addon for this platform, or with a broken one, fails here.
     const probe = `
-      const sytui = await import("sytui");
-      if (Object.keys(sytui).length === 0) process.exit(1);
-      console.log("consumer import ok");`;
+      const { createElement } = await import("react");
+      const { render } = await import("sytui/testing");
+      const view = await render(createElement("text", null, "${PROBE_TEXT}"), { columns: 40, rows: 4 });
+      const frame = view.frame();
+      await view.unmount();
+      if (!frame.includes("${PROBE_TEXT}")) process.exit(1);
+      console.log(frame.trim());`;
     process.stdout.write(
       run(process.execPath, ["--input-type=module", "-e", probe], { cwd: consumer }),
     );
