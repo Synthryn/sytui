@@ -246,9 +246,11 @@ void test(
 const kittyTerminal = () =>
   createProbeResponder({ cols: COLUMNS, rows: ROWS, cellPixelWidth: 9, cellPixelHeight: 19 });
 const KITTY_ENV = { TERM: "xterm-kitty", COLORTERM: "truecolor" };
+// `SYTUI_STORM_SEED` runs another storm, to hunt for a failure the fixed seeds do not reach.
+const seedOr = (fallback) => Number(process.env.SYTUI_STORM_SEED ?? fallback);
 const STORMS = [
-  { route: "cell", env: {}, seed: 7, responder: () => null, graphics: false },
-  { route: "kitty", env: KITTY_ENV, seed: 11, responder: kittyTerminal, graphics: true },
+  { route: "cell", env: {}, seed: seedOr(7), responder: () => null, graphics: false },
+  { route: "kitty", env: KITTY_ENV, seed: seedOr(11), responder: kittyTerminal, graphics: true },
 ];
 for (const { route, env, seed, responder, graphics } of STORMS) {
   void test(
