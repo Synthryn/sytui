@@ -256,6 +256,8 @@ pub(super) struct NativeTerminal {
     unanswered_da1_probes: VecDeque<sytui_terminal::ProbeToken>,
     kitty_probe: Option<KittyGraphicsProbe>,
     kitty_static_probe: Option<sytui_terminal::KittyStaticProbe>,
+    /// The route last written to the log, so a change is recorded once.
+    logged_route: Option<(&'static str, &'static str)>,
     resize_generation: u64,
     graphics_reupload_generation: u64,
     graphics_evidence_closed: bool,

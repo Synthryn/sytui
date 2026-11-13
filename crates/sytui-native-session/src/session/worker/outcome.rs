@@ -582,40 +582,9 @@ pub(crate) fn publish_input_error(
 
 #[cfg(test)]
 mod tests {
-    use std::io::Write;
-    use std::sync::{Arc, Mutex};
-
     use super::{FailureStage, log_worker_failure};
     use crate::BindingError;
-
-    #[derive(Clone, Default)]
-    struct Captured(Arc<Mutex<Vec<u8>>>);
-
-    impl Write for Captured {
-        fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
-            self.0.lock().map_err(|_| std::io::ErrorKind::Other)?.extend_from_slice(bytes);
-            Ok(bytes.len())
-        }
-
-        fn flush(&mut self) -> std::io::Result<()> {
-            Ok(())
-        }
-    }
-
-    fn records(emit: impl FnOnce()) -> std::io::Result<Vec<String>> {
-        let captured = Captured::default();
-        let writer = captured.clone();
-        let subscriber = tracing_subscriber::fmt()
-            .json()
-            .flatten_event(true)
-            .with_ansi(false)
-            .with_max_level(tracing::Level::INFO)
-            .with_writer(move || writer.clone())
-            .finish();
-        tracing::subscriber::with_default(subscriber, emit);
-        let bytes = captured.0.lock().map_err(|_| std::io::ErrorKind::Other)?.clone();
-        Ok(String::from_utf8_lossy(&bytes).lines().map(str::to_owned).collect())
-    }
+    use crate::test_log::records;
 
     #[test]
     fn a_failed_commit_logs_one_warning_with_its_transaction_and_code_only() -> std::io::Result<()>

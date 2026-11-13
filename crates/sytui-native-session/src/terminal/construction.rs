@@ -2,10 +2,10 @@ use std::collections::VecDeque;
 use std::sync::{Arc, atomic::AtomicBool};
 
 use sytui_terminal::{
-    CompositionFeature, GeometryProbe, GeometryProbeKind, GraphicsEncoding, KittyFrameBridge,
-    KittyFrameEnvelope, KittyGraphicsProbe, PhysicalTerminal, ProbeEventSink, ProbeGeneration,
-    ProbeStart, ProbeSubmission, TerminalCapabilities, TerminalInputEvent, TerminalSession,
-    TerminalSize, TransferRouteEvidence, is_device_attributes,
+    CapabilityEvidence, CompositionFeature, GeometryProbe, GeometryProbeKind, GraphicsEncoding,
+    KittyFrameBridge, KittyFrameEnvelope, KittyGraphicsProbe, PhysicalTerminal, ProbeEventSink,
+    ProbeGeneration, ProbeStart, ProbeSubmission, TerminalCapabilities, TerminalInputEvent,
+    TerminalSession, TerminalSize, TransferRouteEvidence, is_device_attributes,
 };
 
 use super::io::{
@@ -153,6 +153,7 @@ impl NativeTerminal {
             unanswered_da1_probes: VecDeque::new(),
             kitty_probe: None,
             kitty_static_probe: None,
+            logged_route: None,
             resize_generation: 0,
             graphics_reupload_generation: 0,
             graphics_evidence_closed: false,
@@ -208,6 +209,7 @@ impl NativeTerminal {
             unanswered_da1_probes: VecDeque::new(),
             kitty_probe: None,
             kitty_static_probe: None,
+            logged_route: None,
             resize_generation: 0,
             graphics_reupload_generation: 0,
             graphics_evidence_closed: false,
@@ -718,28 +720,49 @@ impl NativeTerminal {
     }
 
     pub(crate) fn update_trusted_graphics(&mut self) {
-        let Some(geometry) = self.geometry_probe.as_ref() else {
-            self.trusted_graphics = None;
+        self.trusted_graphics = self.resolve_trusted_graphics();
+        if self.trusted_graphics.is_none() {
             self.positioned_output_committed = None;
-            return;
+        }
+        self.log_route_change();
+    }
+
+    /// One record each time the drawing route changes: which route the session is on and how
+    /// far the startup proof got. Environment and probe outcomes only, no application content.
+    fn log_route_change(&mut self) {
+        let evidence = |state| match state {
+            CapabilityEvidence::Supported => "supported",
+            CapabilityEvidence::Unsupported => "unsupported",
+            CapabilityEvidence::Unknown => "unknown",
         };
-        let Some(kitty) = self.kitty_probe.as_ref() else {
-            self.trusted_graphics = None;
-            self.positioned_output_committed = None;
+        let graphics = if self.trusted_graphics.is_some() { "kitty" } else { "cells" };
+        let temp_file = self
+            .kitty_static_probe
+            .as_ref()
+            .map_or("unknown", |probe| evidence(probe.temp_file().state));
+        let route = (graphics, temp_file);
+        if self.logged_route == Some(route) {
             return;
-        };
-        let Some(graphics) = kitty.status().capabilities().cloned() else {
-            self.trusted_graphics = None;
-            self.positioned_output_committed = None;
-            return;
-        };
+        }
+        self.logged_route = Some(route);
+        tracing::info!(
+            event = "sytui.terminal.route",
+            graphics,
+            environment = self.graphics_route.generation_name(),
+            temp_file,
+            resize_generation = self.resize_generation
+        );
+    }
+
+    fn resolve_trusted_graphics(&self) -> Option<TrustedGraphicsEvidence> {
+        let geometry = self.geometry_probe.as_ref()?;
+        let kitty = self.kitty_probe.as_ref()?;
+        let graphics = kitty.status().capabilities().cloned()?;
         if !geometry.supports_compositing()
             || !graphics.supports_media()
             || !graphics.supports_rgba()
         {
-            self.trusted_graphics = None;
-            self.positioned_output_committed = None;
-            return;
+            return None;
         }
         let graphics = match self.kitty_static_probe.as_ref() {
             Some(probe) if probe.is_complete() && *probe.generation() == graphics.generation => {
@@ -756,12 +779,12 @@ impl NativeTerminal {
             }
             _ => graphics,
         };
-        self.trusted_graphics = Some(TrustedGraphicsEvidence {
+        Some(TrustedGraphicsEvidence {
             geometry: geometry.capabilities().clone(),
             graphics,
             resize_generation: self.resize_generation,
             host_route_witness: self.host_route_witness.clone(),
-        });
+        })
     }
 
     pub(crate) fn restoration_owner(&self) -> Arc<NativeTerminalRestorationOwner> {

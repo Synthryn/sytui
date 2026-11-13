@@ -191,3 +191,18 @@ fn a_terminal_that_does_not_know_the_mode_keeps_plain_frames() {
     assert!(terminal.synchronized_output_capability().is_none());
     assert!(!terminal.capabilities().synchronized_output);
 }
+
+#[test]
+fn the_drawing_route_is_logged_once_until_it_changes() -> std::io::Result<()> {
+    let mut terminal = NativeTerminal::new_probing_for_test();
+    let lines = crate::test_log::records(|| {
+        terminal.update_trusted_graphics();
+        terminal.update_trusted_graphics();
+    })?;
+    assert_eq!(lines.len(), 1, "{lines:?}");
+    let line = &lines[0];
+    assert!(line.contains("\"event\":\"sytui.terminal.route\""), "{line}");
+    assert!(line.contains("\"graphics\":\"cells\""), "{line}");
+    assert!(line.contains("\"temp_file\":\"unknown\""), "{line}");
+    Ok(())
+}

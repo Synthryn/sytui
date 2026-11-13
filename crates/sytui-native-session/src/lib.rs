@@ -70,6 +70,8 @@ pub use wrap_window::{
 };
 
 #[cfg(test)]
+pub(crate) mod test_log;
+#[cfg(test)]
 pub(crate) mod test_wait;
 pub mod types;
 pub use types::*;

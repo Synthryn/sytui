@@ -377,7 +377,9 @@ Log records are JSON lines in a file, never on the terminal. Without `file=` the
 `sytui-<pid>.jsonl` in `$XDG_STATE_HOME/sytui`, `~/Library/Logs/sytui` on macOS or `~/.local/state/sytui`.
 Records carry metadata only, never application text. At `info`: `sytui.app.start` (columns, rows,
 `TERM`), `sytui.app.exit` (`reason` is `normal`, `error` or the signal, plus frames written) and
-`sytui.frame.commit` (per-stage microseconds). At `warn`: `sytui.commit.failed` (stage, stable
+`sytui.frame.commit` (per-stage microseconds) and `sytui.terminal.route` each time the drawing
+route changes (`graphics` is `kitty` or `cells`, `environment` is `direct`, `ssh`, `multiplexer` and
+so on, `temp_file` is what the temporary-file probe found). At `warn`: `sytui.commit.failed` (stage, stable
 error code, transaction) and `sytui.native.route-rejected` for a key, pointer or paste that had no
 target (`input` names the kind). At `debug`: `sytui.commit.superseded` and the same rejection for
 terminal replies and resizes.
