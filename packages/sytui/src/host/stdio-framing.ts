@@ -14,7 +14,10 @@ import {
 } from "./stdio-utils.ts";
 import type { StdioHandleState } from "./stdio-lifecycle.ts";
 
-const MAX_QUEUED_READS = 256;
+// Reads waiting for a busy app: keys, pointer reports and resizes each arrive as their own read,
+// and a slow frame can let hundreds pile up. The byte bound is the memory bound; this one only
+// stops a flood of empty-handed reads.
+const MAX_QUEUED_READS = 16_384;
 // Below the native admission bound even at one event per byte.
 const MAX_MERGED_READ_BYTES = 4_096;
 const INPUT_QUEUE_OVERFLOW_REASON = "stdio input queue capacity exceeded";

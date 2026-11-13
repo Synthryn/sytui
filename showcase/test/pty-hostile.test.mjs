@@ -1,0 +1,137 @@
+import assert from "node:assert/strict";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test } from "node:test";
+import { COLUMNS, KITTY_ENV, kittyTerminal, launch, ROWS, skip, wait } from "./pty-app.mjs";
+
+// A report that decodes to Ctrl-C (code 3 or `c` with Control) is a legitimate quit, so it is
+// turned into another key.
+const withoutQuit = (data) =>
+  data
+    .replaceAll("\u001b[3;", "\u001b[5;")
+    .replaceAll("\u001b[3u", "\u001b[5u")
+    .replaceAll("\u001b[99;", "\u001b[98;")
+    .replaceAll("\u001b[99u", "\u001b[98u");
+
+/**
+ * A seeded stream of what a hostile or broken terminal can send: mouse reports with absurd
+ * coordinates and buttons, reports and control strings with huge or missing parameters,
+ * unterminated pastes, raw bytes, odd Unicode and resizes down to one cell. Returns the next write.
+ */
+function hostileInput(seed, terminal) {
+  let state = seed;
+  const random = () => {
+    state ^= state << 13;
+    state >>>= 0;
+    state ^= state >>> 17;
+    state ^= state << 5;
+    state >>>= 0;
+    return state / 0x1_0000_0000;
+  };
+  const int = (limit) => Math.floor(random() * limit);
+  const pick = (values) => values[int(values.length)];
+  const number = () =>
+    pick([0, 1, 2, 5, 80, 255, 256, 9999, 65_535, 65_536, 2_147_483_647, 4_294_967_296, int(200)]);
+  const generators = [
+    () =>
+      `\u001b[<${pick([0, 1, 2, 3, 4, 8, 16, 32, 35, 64, 65, 66, 67, 128, 129, 255])};${number()};${number()}${pick(["M", "m"])}`,
+    () =>
+      `\u001b[${number()};${number()}${pick(["R", "t", "~", "u", "H", "A", "B", "C", "D", "Z", "c", "n", "y"])}`,
+    () =>
+      `\u001b[${Array.from({ length: int(40) }, number).join(";")}${pick(["m", "u", "~", "t"])}`,
+    () =>
+      `\u001b[200~${"x".repeat(int(3) === 0 ? 200_000 : int(300))}${int(4) === 0 ? "" : "\u001b[201~"}`,
+    () => `\u001b_G${"i=1,".repeat(int(50))};${"A".repeat(int(2000))}\u001b\\`,
+    () => `\u001b]${number()};${"z".repeat(int(500))}${pick(["\u0007", "\u001b\\", ""])}`,
+    () => `\u001bP${"q".repeat(int(500))}${pick(["\u001b\\", ""])}`,
+    // Raw bytes, without Ctrl-C: that one is a legitimate quit.
+    () =>
+      Buffer.from(
+        Array.from({ length: 1 + int(40) }, () => int(256)).map((byte) => (byte === 3 ? 4 : byte)),
+      ).toString("latin1"),
+    () =>
+      pick([
+        "\u001b",
+        "\u001b[",
+        "\u001b[<",
+        "\u001b[?",
+        "\u001b]",
+        "\u001bO",
+        "\u001b[1;",
+        "\u0000",
+      ]),
+    () =>
+      pick(["\u001b[A", "\u001b[B", "\t", "\u001b[Z", "\r", " ", "\u001b[5~"]).repeat(1 + int(30)),
+    () =>
+      String.fromCodePoint(
+        ...Array.from({ length: 1 + int(20) }, () =>
+          pick([
+            0x1_f600, 0x200d, 0xfe0f, 0x0301, 0x202e, 0xd7ff, 0x10_ffff, 0x1_f1e6, 0x3042, 0xad,
+          ]),
+        ),
+      ),
+    () => {
+      terminal.resize(
+        pick([1, 2, 3, 10, 20, 47, 48, 80, 200, 500]),
+        pick([1, 2, 3, 5, 24, 60, 200]),
+      );
+      return "";
+    },
+    () => `\u001b[?${number()};${pick([0, 1, 2, 3, 4])}$y`,
+    () => `\u001b[<${pick([0, 2])};${1 + int(COLUMNS)};${1 + int(ROWS)}M`.repeat(1 + int(4)),
+    () => `\u001b[<${32 + pick([0, 3])};${1 + int(COLUMNS)};${1 + int(ROWS)}M`.repeat(1 + int(60)),
+  ];
+  return { next: () => withoutQuit(pick(generators)()), pause: () => 5 + int(40) };
+}
+
+/** Why the app said it ended, from its log file; `undefined` when it wrote no exit record. */
+function exitReason(logFile) {
+  if (!existsSync(logFile)) return undefined;
+  const exits = readFileSync(logFile, "utf8")
+    .split("\n")
+    .filter((line) => line.includes('"sytui.app.exit"'));
+  const last = exits.at(-1);
+  return last === undefined ? undefined : JSON.parse(last).reason;
+}
+
+for (const seed of [2, 3, 5]) {
+  void test(
+    `survives hostile terminal input on the kitty route (seed ${String(seed)})`,
+    { timeout: 90_000, skip },
+    async () => {
+      const directory = mkdtempSync(join(tmpdir(), "sytui-hostile-"));
+      const logFile = join(directory, "app.jsonl");
+      try {
+        const app = launch({ ...KITTY_ENV, SYTUI_LOG: `info,file=${logFile}` }, kittyTerminal());
+        const ended = { event: null };
+        app.terminal.onExit((event) => {
+          ended.event = event;
+        });
+        await wait(2500);
+        const input = hostileInput(seed, app.terminal);
+        for (let step = 0; step < 300 && ended.event === null; step += 1) {
+          const data = input.next();
+          if (data !== "") app.terminal.write(data);
+          await wait(input.pause());
+        }
+        await wait(1500);
+        // Random reports can spell Ctrl-C in several keyboard encodings. That is the user
+        // quitting, not a failure; anything else that ends the app is.
+        const quitByKey = ended.event !== null && exitReason(logFile) === "interrupt";
+        assert.ok(
+          ended.event === null || quitByKey,
+          "the app ended: " + String(exitReason(logFile)) + " " + app.output.slice(-1500),
+        );
+        if (ended.event !== null) return;
+        // End a paste the stream may have left open, so the quit key is read as a key.
+        app.terminal.write("\u001b[201~");
+        app.terminal.resize(COLUMNS, ROWS);
+        await wait(300);
+        assert.equal((await app.quit()).exitCode, 0);
+      } finally {
+        rmSync(directory, { recursive: true, force: true });
+      }
+    },
+  );
+}

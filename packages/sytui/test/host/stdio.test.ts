@@ -448,6 +448,22 @@ describe("region-safe output UTF-8", () => {
   });
 });
 
+/** Reads until `count` input bytes arrived or a read is not byte input. */
+async function readInputBytes(
+  handle: { read(): Promise<unknown> },
+  count: number,
+): Promise<number[]> {
+  const received: number[] = [];
+  while (received.length < count) {
+    const result = await handle.read();
+    const input: unknown =
+      typeof result === "object" && result !== null ? Reflect.get(result, "input") : undefined;
+    if (!(input instanceof Uint8Array)) return received;
+    received.push(...input);
+  }
+  return received;
+}
+
 describe("SyTUI stdio terminal boundary", () => {
   it("restores a borrowed paused stdin stream exactly once", () => {
     const input = new FakeInput();
@@ -2021,24 +2037,18 @@ describe("SyTUI stdio terminal boundary", () => {
     });
   });
 
-  it("fails closed instead of silently dropping an input burst", async () => {
+  it("keeps every read of a burst that arrives while the app is busy", async () => {
     const input = new FakeInput();
     const output = new FakeOutput();
     const handle = createStdioTerminalHandle({ input, output, rawMode: false });
 
     expect(handle.open(OPEN_PLAN)).toEqual({ outcome: "opened" });
-    for (let index = 0; index < 257; index += 1) {
-      input.emit("data", Uint8Array.from([0x61]));
-    }
+    // Held keys and pointer reports during one slow frame: far more reads than one frame's worth.
+    const burst = Uint8Array.from({ length: 2000 }, (_, index) => 0x61 + (index % 26));
+    for (const byte of burst) input.emit("data", Uint8Array.from([byte]));
 
-    await expect(handle.read()).resolves.toEqual({
-      outcome: "unavailable",
-      reason: "stdio input queue capacity exceeded",
-    });
-    await expect(handle.read()).resolves.toEqual({
-      outcome: "unavailable",
-      reason: "stdio input queue capacity exceeded",
-    });
+    const received = await readInputBytes(handle, burst.byteLength);
+    expect(received).toEqual([...burst]);
     expect(handle.close(CLOSE_PLAN)).toEqual({ outcome: "closed" });
   });
 

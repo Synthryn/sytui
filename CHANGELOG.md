@@ -237,6 +237,9 @@ rerender }`.
 
 ### Fixed
 
+- More than 256 reads waiting for a busy app (held keys or pointer reports during one slow
+  frame) ended the app as if the terminal had failed. The wait queue now holds 16,384 reads within
+  its 4 MB budget.
 - Mouse presses that keep arriving while a slow frame is prepared no longer end the app with
   "repeated render invalidation"; the frame is rendered again up to sixteen times.
 - An input holds at most 16,384 characters and keeps the beginning of a paste that is larger.

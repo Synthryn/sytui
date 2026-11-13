@@ -1,97 +1,16 @@
 import assert from "node:assert/strict";
 import process from "node:process";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { execFileSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 import { test } from "node:test";
-import { createTerminalModel } from "./terminal-model.mjs";
-import { createProbeResponder } from "../../scripts/bench/pty-latency/probes.mjs";
-import { loadGuardedNodePty } from "../../packages/sytui/test/pty/node-pty-test-helper.mjs";
+import { COLUMNS, KITTY_ENV, kittyTerminal, launch, ROWS, skip, wait } from "./pty-app.mjs";
 
-const ROOT = fileURLToPath(new URL("../", import.meta.url));
-const COLUMNS = 80;
-const ROWS = 32;
 const { COMPONENT_DOCS } = await import("sytui/_internal/docs");
 const { componentThemeCss } = await import("sytui");
-const nodePty = await loadGuardedNodePty();
 
-const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const count = (text, part) => text.split(part).length - 1;
 const ALT_ON = "\u001b[?1049h";
 const ALT_OFF = "\u001b[?1049l";
-const skip = nodePty === null ? "node-pty unavailable" : false;
-
-/** The showcase on a pseudo-terminal, with the screen model and a few helpers. */
-function launch(env = {}, responder = null) {
-  const terminal = nodePty.spawn(process.execPath, [join("dist", "main.js")], {
-    cols: COLUMNS,
-    rows: ROWS,
-    cwd: ROOT,
-    env: { ...process.env, TERM: "xterm-256color", ...env },
-    name: "xterm-256color",
-  });
-  const model = createTerminalModel(COLUMNS, ROWS);
-  const session = { terminal, model, output: "" };
-  terminal.onData((chunk) => {
-    session.output += chunk;
-    model.replay(chunk);
-    // A terminal that answers capability probes, which is what selects the Kitty route.
-    const reply = responder?.feed(chunk) ?? "";
-    if (reply !== "") terminal.write(reply);
-  });
-  const exited = new Promise((resolve) => terminal.onExit(resolve));
-  const screen = () => model.snapshot().join("\n");
-  const until = async (text) => {
-    for (let i = 0; i < 300; i += 1) {
-      if (screen().includes(text)) return;
-      await wait(100);
-    }
-    throw new Error(`never showed ${text}: ${screen()}`);
-  };
-  const keys = async (sequence) => {
-    for (const key of sequence) {
-      terminal.write(key);
-      await wait(150);
-    }
-  };
-  /** Click `text` where it is on screen. */
-  const click = async (text) => {
-    await until(text);
-    const rows = model.snapshot();
-    const row = rows.findIndex((line) => line.includes(text));
-    const column = rows[row].indexOf(text) + 1;
-    terminal.write(`\u001b[<0;${column + 1};${row + 1}M\u001b[<0;${column + 1};${row + 1}m`);
-  };
-  /** Wheel the page down until `text` is on screen, then click it. */
-  const scrollAndClick = async (text) => {
-    terminal.write("\u001b[<65;60;15M".repeat(300));
-    await until(text);
-    await wait(1500);
-    const rows = model.snapshot();
-    const row = rows.findIndex((line) => line.includes(text));
-    const column = rows[row].indexOf(text) + 1;
-    terminal.write(`\u001b[<0;${column + 1};${row + 1}M\u001b[<0;${column + 1};${row + 1}m`);
-  };
-  const quit = async () => {
-    terminal.write("\u0003");
-    return exited;
-  };
-  return {
-    ...session,
-    get output() {
-      return session.output;
-    },
-    screen,
-    until,
-    keys,
-    click,
-    scrollAndClick,
-    quit,
-    exited,
-  };
-}
 
 const sgr = (code, column, row, release = false) =>
   `\u001b[<${code};${column};${row}${release ? "m" : "M"}`;
@@ -245,9 +164,6 @@ void test(
   },
 );
 
-const kittyTerminal = () =>
-  createProbeResponder({ cols: COLUMNS, rows: ROWS, cellPixelWidth: 9, cellPixelHeight: 19 });
-const KITTY_ENV = { TERM: "xterm-kitty", COLORTERM: "truecolor" };
 // `SYTUI_STORM_SEED` runs another storm, to hunt for a failure the fixed seeds do not reach.
 const seedOr = (fallback) => Number(process.env.SYTUI_STORM_SEED ?? fallback);
 const STORMS = [
@@ -359,135 +275,4 @@ for (const signal of ["SIGTERM", "SIGHUP"]) {
     await Promise.race([app.exited, wait(2000)]);
     assert.ok(app.output.slice(before).includes(ALT_OFF), "it leaves the alternate screen first");
   });
-}
-
-// A report that decodes to Ctrl-C (code 3 or `c` with Control) is a legitimate quit, so it is
-// turned into another key.
-const withoutQuit = (data) =>
-  data
-    .replaceAll("\u001b[3;", "\u001b[5;")
-    .replaceAll("\u001b[3u", "\u001b[5u")
-    .replaceAll("\u001b[99;", "\u001b[98;")
-    .replaceAll("\u001b[99u", "\u001b[98u");
-
-/**
- * A seeded stream of what a hostile or broken terminal can send: mouse reports with absurd
- * coordinates and buttons, reports and control strings with huge or missing parameters,
- * unterminated pastes, raw bytes, odd Unicode and resizes down to one cell. Returns the next write.
- */
-function hostileInput(seed, terminal) {
-  let state = seed;
-  const random = () => {
-    state ^= state << 13;
-    state >>>= 0;
-    state ^= state >>> 17;
-    state ^= state << 5;
-    state >>>= 0;
-    return state / 0x1_0000_0000;
-  };
-  const int = (limit) => Math.floor(random() * limit);
-  const pick = (values) => values[int(values.length)];
-  const number = () =>
-    pick([0, 1, 2, 5, 80, 255, 256, 9999, 65_535, 65_536, 2_147_483_647, 4_294_967_296, int(200)]);
-  const generators = [
-    () =>
-      `\u001b[<${pick([0, 1, 2, 3, 4, 8, 16, 32, 35, 64, 65, 66, 67, 128, 129, 255])};${number()};${number()}${pick(["M", "m"])}`,
-    () =>
-      `\u001b[${number()};${number()}${pick(["R", "t", "~", "u", "H", "A", "B", "C", "D", "Z", "c", "n", "y"])}`,
-    () =>
-      `\u001b[${Array.from({ length: int(40) }, number).join(";")}${pick(["m", "u", "~", "t"])}`,
-    () =>
-      `\u001b[200~${"x".repeat(int(3) === 0 ? 200_000 : int(300))}${int(4) === 0 ? "" : "\u001b[201~"}`,
-    () => `\u001b_G${"i=1,".repeat(int(50))};${"A".repeat(int(2000))}\u001b\\`,
-    () => `\u001b]${number()};${"z".repeat(int(500))}${pick(["\u0007", "\u001b\\", ""])}`,
-    () => `\u001bP${"q".repeat(int(500))}${pick(["\u001b\\", ""])}`,
-    // Raw bytes, without Ctrl-C: that one is a legitimate quit.
-    () =>
-      Buffer.from(
-        Array.from({ length: 1 + int(40) }, () => int(256)).map((byte) => (byte === 3 ? 4 : byte)),
-      ).toString("latin1"),
-    () =>
-      pick([
-        "\u001b",
-        "\u001b[",
-        "\u001b[<",
-        "\u001b[?",
-        "\u001b]",
-        "\u001bO",
-        "\u001b[1;",
-        "\u0000",
-      ]),
-    () =>
-      pick(["\u001b[A", "\u001b[B", "\t", "\u001b[Z", "\r", " ", "\u001b[5~"]).repeat(1 + int(30)),
-    () =>
-      String.fromCodePoint(
-        ...Array.from({ length: 1 + int(20) }, () =>
-          pick([
-            0x1_f600, 0x200d, 0xfe0f, 0x0301, 0x202e, 0xd7ff, 0x10_ffff, 0x1_f1e6, 0x3042, 0xad,
-          ]),
-        ),
-      ),
-    () => {
-      terminal.resize(
-        pick([1, 2, 3, 10, 20, 47, 48, 80, 200, 500]),
-        pick([1, 2, 3, 5, 24, 60, 200]),
-      );
-      return "";
-    },
-    () => `\u001b[?${number()};${pick([0, 1, 2, 3, 4])}$y`,
-    () => `\u001b[<${pick([0, 2])};${1 + int(COLUMNS)};${1 + int(ROWS)}M`.repeat(1 + int(4)),
-    () => `\u001b[<${32 + pick([0, 3])};${1 + int(COLUMNS)};${1 + int(ROWS)}M`.repeat(1 + int(60)),
-  ];
-  return { next: () => withoutQuit(pick(generators)()), pause: () => 5 + int(40) };
-}
-
-/** Why the app said it ended, from its log file; `undefined` when it wrote no exit record. */
-function exitReason(logFile) {
-  if (!existsSync(logFile)) return undefined;
-  const exits = readFileSync(logFile, "utf8")
-    .split("\n")
-    .filter((line) => line.includes('"sytui.app.exit"'));
-  const last = exits.at(-1);
-  return last === undefined ? undefined : JSON.parse(last).reason;
-}
-
-for (const seed of [2, 3, 5]) {
-  void test(
-    `survives hostile terminal input on the kitty route (seed ${String(seed)})`,
-    { timeout: 90_000, skip },
-    async () => {
-      const directory = mkdtempSync(join(tmpdir(), "sytui-hostile-"));
-      const logFile = join(directory, "app.jsonl");
-      try {
-        const app = launch({ ...KITTY_ENV, SYTUI_LOG: `info,file=${logFile}` }, kittyTerminal());
-        const ended = { event: null };
-        app.terminal.onExit((event) => {
-          ended.event = event;
-        });
-        await wait(2500);
-        const input = hostileInput(seed, app.terminal);
-        for (let step = 0; step < 300 && ended.event === null; step += 1) {
-          const data = input.next();
-          if (data !== "") app.terminal.write(data);
-          await wait(input.pause());
-        }
-        await wait(1500);
-        // Random reports can spell Ctrl-C in several keyboard encodings. That is the user
-        // quitting, not a failure; anything else that ends the app is.
-        const quitByKey = ended.event !== null && exitReason(logFile) === "interrupt";
-        assert.ok(
-          ended.event === null || quitByKey,
-          "the app ended: " + String(exitReason(logFile)) + " " + app.output.slice(-1500),
-        );
-        if (ended.event !== null) return;
-        // End a paste the stream may have left open, so the quit key is read as a key.
-        app.terminal.write("\u001b[201~");
-        app.terminal.resize(COLUMNS, ROWS);
-        await wait(300);
-        assert.equal((await app.quit()).exitCode, 0);
-      } finally {
-        rmSync(directory, { recursive: true, force: true });
-      }
-    },
-  );
 }

@@ -1,0 +1,88 @@
+import process from "node:process";
+import { fileURLToPath } from "node:url";
+import { join } from "node:path";
+import { createTerminalModel } from "./terminal-model.mjs";
+import { createProbeResponder } from "../../scripts/bench/pty-latency/probes.mjs";
+import { loadGuardedNodePty } from "../../packages/sytui/test/pty/node-pty-test-helper.mjs";
+
+const ROOT = fileURLToPath(new URL("../", import.meta.url));
+export const COLUMNS = 80;
+export const ROWS = 32;
+const nodePty = await loadGuardedNodePty();
+
+export const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+export const skip = nodePty === null ? "node-pty unavailable" : false;
+
+/** The showcase on a pseudo-terminal, with the screen model and a few helpers. */
+export function launch(env = {}, responder = null) {
+  const terminal = nodePty.spawn(process.execPath, [join("dist", "main.js")], {
+    cols: COLUMNS,
+    rows: ROWS,
+    cwd: ROOT,
+    env: { ...process.env, TERM: "xterm-256color", ...env },
+    name: "xterm-256color",
+  });
+  const model = createTerminalModel(COLUMNS, ROWS);
+  const session = { terminal, model, output: "" };
+  terminal.onData((chunk) => {
+    session.output += chunk;
+    model.replay(chunk);
+    // A terminal that answers capability probes, which is what selects the Kitty route.
+    const reply = responder?.feed(chunk) ?? "";
+    if (reply !== "") terminal.write(reply);
+  });
+  const exited = new Promise((resolve) => terminal.onExit(resolve));
+  const screen = () => model.snapshot().join("\n");
+  const until = async (text) => {
+    for (let i = 0; i < 300; i += 1) {
+      if (screen().includes(text)) return;
+      await wait(100);
+    }
+    throw new Error(`never showed ${text}: ${screen()}`);
+  };
+  const keys = async (sequence) => {
+    for (const key of sequence) {
+      terminal.write(key);
+      await wait(150);
+    }
+  };
+  /** Click `text` where it is on screen. */
+  const click = async (text) => {
+    await until(text);
+    const rows = model.snapshot();
+    const row = rows.findIndex((line) => line.includes(text));
+    const column = rows[row].indexOf(text) + 1;
+    terminal.write(`\u001b[<0;${column + 1};${row + 1}M\u001b[<0;${column + 1};${row + 1}m`);
+  };
+  /** Wheel the page down until `text` is on screen, then click it. */
+  const scrollAndClick = async (text) => {
+    terminal.write("\u001b[<65;60;15M".repeat(300));
+    await until(text);
+    await wait(1500);
+    const rows = model.snapshot();
+    const row = rows.findIndex((line) => line.includes(text));
+    const column = rows[row].indexOf(text) + 1;
+    terminal.write(`\u001b[<0;${column + 1};${row + 1}M\u001b[<0;${column + 1};${row + 1}m`);
+  };
+  const quit = async () => {
+    terminal.write("\u0003");
+    return exited;
+  };
+  return {
+    ...session,
+    get output() {
+      return session.output;
+    },
+    screen,
+    until,
+    keys,
+    click,
+    scrollAndClick,
+    quit,
+    exited,
+  };
+}
+
+export const kittyTerminal = () =>
+  createProbeResponder({ cols: COLUMNS, rows: ROWS, cellPixelWidth: 9, cellPixelHeight: 19 });
+export const KITTY_ENV = { TERM: "xterm-kitty", COLORTERM: "truecolor" };
