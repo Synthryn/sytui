@@ -7,6 +7,9 @@ All notable changes to SyTUI are recorded here. Every package is a private
 
 ### Added
 
+- A warning (`SYTUI_STYLE_NO_EFFECT`) when `flex-col`, `flex-row`, `flex-wrap` or `gap-*` sits on an
+  element that is not a flex or grid container, where it does nothing. It names the class and the
+  remedy (add `flex`), is logged once per component and class, and never fails `strictUtilities`.
 - Log events `sytui.app.start`, `sytui.app.exit` (with the reason: normal, error or the signal) and
   `sytui.commit.failed` (stage, stable error code and transaction; never the message text).
 - The gate type-checks every `ts` and `tsx` sample in the user documentation (39 today) against the

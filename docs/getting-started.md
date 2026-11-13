@@ -120,6 +120,10 @@ and `@custom-variant` rules with the `tailwind` option of `run`. `ThemeProvider`
 switches theme variables (the showcase uses `bg-background`, `text-primary` and
 other semantic tokens for dark and light).
 
+As in a browser, `flex-col` and `gap-*` only act on a flex or grid container: write
+`flex flex-col gap-1`. With `SYTUI_LOG=warn` a class that does nothing is logged as
+`SYTUI_STYLE_NO_EFFECT`.
+
 [Tailwind support](./tailwind-support.md) lists, utility by utility, what works on the cell
 route, what does not yet, and what cells cannot show.
 
