@@ -392,6 +392,23 @@ cells are sRGB: there they are sent as Display P3 so an image colour matches
 the cell beside it. Set `srgb` when Ghostty itself runs with
 `window-colorspace = display-p3`.
 
+## Limits
+
+A frame is bounded, so one screen cannot grow without end. These are the bounds an app is most
+likely to meet:
+
+| What                          | Bound                 |
+| ----------------------------- | --------------------- |
+| Text of one `text` element    | 65,536 bytes of UTF-8 |
+| All text painted in one frame | 262,144 bytes         |
+| Width or height of one box    | 32,768 cells          |
+| Text held by one `Input`      | 16,384 characters     |
+
+An `Input` keeps the beginning of a paste that is larger than it can hold. Text the engine
+measures is laid out no wider than the box bound. A frame that passes the other bounds is refused
+and the app ends with an error naming the bound, so show long content through `Virtualizer` or a
+window of it, not as one element.
+
 ## Testing
 
 `render(element, { columns, rows, tailwind, strictUtilities })` from

@@ -237,6 +237,8 @@ rerender }`.
 
 ### Fixed
 
+- Mouse presses that keep arriving while a slow frame is prepared no longer end the app with
+  "repeated render invalidation"; the frame is rendered again up to sixteen times.
 - An input holds at most 16,384 characters and keeps the beginning of a paste that is larger.
   Longer text passed what one frame can paint and ended the app.
 - `user.type` in `sytui/testing` paces long text; more than about 260 characters in one call used

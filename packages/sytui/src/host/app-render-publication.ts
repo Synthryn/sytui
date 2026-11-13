@@ -107,6 +107,12 @@ export interface DeferredInputRender {
 }
 
 const NOOP_INPUT_RENDER: (value?: unknown) => void = () => undefined;
+/**
+ * How many times one publication renders again because a pointer press had to be cancelled
+ * under it. Presses can keep arriving while a slow frame is prepared, so the bound is generous;
+ * past it the render fails instead of spinning.
+ */
+const POINTER_CANCEL_REPLACEMENTS = 16;
 
 export function createDeferredInputRender(): DeferredInputRender {
   let resolveInput: DeferredInputRender["resolve"] = NOOP_INPUT_RENDER;
@@ -299,7 +305,7 @@ async function executeLeasedTerminalRender(
   options: LeasedTerminalRenderExecutionOptions,
 ): Promise<NodeHostWriteReceipt | null> {
   const control = getRenderPublicationControl(options.interaction);
-  for (let replacement = 0; replacement < 2; replacement += 1) {
+  for (let replacement = 0; replacement < POINTER_CANCEL_REPLACEMENTS; replacement += 1) {
     const { rendered, candidate } = await renderWithCancellation(options, options.context());
     try {
       options.assertLifecycle();
@@ -333,7 +339,7 @@ async function executeLeasedTerminalRender(
           if (cancelled.value) {
             await layout?.finish(true);
             retireRenderCandidate(candidate, options);
-            if (replacement === 0) {
+            if (replacement < POINTER_CANCEL_REPLACEMENTS - 1) {
               options.onReplaceCandidate();
               continue;
             }
