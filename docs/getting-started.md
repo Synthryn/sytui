@@ -180,6 +180,12 @@ In the app, the filter field has focus at start: type a name (or its CamelCase
 initials, `tg` for ToggleButtonGroup) and press Enter. `npm run showcase:fresh`
 rebuilds everything first.
 
+To open a page directly, name it, with a theme and a route if you like:
+
+```sh
+npm run showcase -- DatePicker --light --cell
+```
+
 ## Run in production
 
 Run released apps with `NODE_ENV=production` so React uses its production

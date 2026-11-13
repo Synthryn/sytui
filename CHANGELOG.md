@@ -7,6 +7,8 @@ All notable changes to SyTUI are recorded here. Every package is a private
 
 ### Added
 
+- The showcase takes a page, a theme and a route on its command line:
+  `npm run showcase -- DatePicker --light --cell`.
 - The showcase page column shows a scroll thumb: how much of the page is visible and where the
   reader is in it.
 - A warning (`SYTUI_STYLE_NO_EFFECT`) when `flex-col`, `flex-row`, `flex-wrap` or `gap-*` sits on an
