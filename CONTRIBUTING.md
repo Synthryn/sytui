@@ -701,3 +701,18 @@ A nightly workflow runs `npm run audit:npm` and `npm run audit:cargo` (cargo-aud
 release that builds with the pinned Rust). A red run needs a dependency bump. When no fixed release
 can be used yet, add the advisory to `.cargo/audit.toml` with the reason it does not apply and the
 date, and remove the entry once the upgrade is possible.
+
+## Release profile experiments
+
+Measured on 2026-11-13 (Apple silicon, Rust 1.85, `cargo bench -p sytui-engine --features perf-spans
+--bench frame_bench -- --frames 200`, two runs each):
+
+| Profile                       | Addon size | Clean build | Frame medians                   |
+| ----------------------------- | ---------- | ----------- | ------------------------------- |
+| default release               | 15.5 MB    | 48 s        | baseline                        |
+| `lto = "thin"`                | 15.5 MB    | 48 s        | not measured, no change in size |
+| `lto = "fat"`, 1 codegen unit | 13.8 MB    | 102 s       | 5 to 13 percent faster          |
+
+Fat LTO is not adopted yet: the gain is a fraction of a millisecond per frame, and the doubled build
+has not been run on the CI runner (three cores, 4 GB, 30 minutes) or through the reproducibility check.
+Revisit once CI runs the native build on current code.
