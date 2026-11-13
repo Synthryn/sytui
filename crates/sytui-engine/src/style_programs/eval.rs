@@ -59,6 +59,13 @@ pub(crate) const CODE_NOT_RETAINED: &str = "SYTUI_STYLE_NOT_RETAINED";
 const REMEDY_NOT_RETAINED: &str =
     "remove the utility; the retained terminal style has no field for this property yet";
 
+/// Advisory: the declaration is valid CSS that cannot change this node.
+pub(crate) const CODE_NO_EFFECT: &str = "SYTUI_STYLE_NO_EFFECT";
+const REMEDY_NO_EFFECT: &str = "add `flex` (or `grid`) to the same element";
+/// Properties that only a flex or grid container reads.
+pub(crate) const FLEX_ONLY_PROPERTIES: [&str; 4] =
+    ["flex-direction", "flex-wrap", "row-gap", "column-gap"];
+
 /// What a node last evaluated of the programs its ancestors attach to target it.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub(crate) struct InheritedPrograms {
@@ -198,6 +205,25 @@ impl ProgramEval {
             code: CODE_NOT_RETAINED,
             reason: format!("`{property}` has no retained terminal style field"),
             remedy: REMEDY_NOT_RETAINED.to_owned(),
+        });
+    }
+
+    pub(crate) fn report_no_effect(
+        &mut self,
+        handle: HostHandle,
+        candidate: &str,
+        program_id: u32,
+        property: &str,
+    ) {
+        self.report(StyleDiagnostic {
+            handle,
+            program_id,
+            candidate: candidate.to_owned(),
+            property: property.to_owned(),
+            value: String::new(),
+            code: CODE_NO_EFFECT,
+            reason: format!("`{property}` does nothing on a block container"),
+            remedy: REMEDY_NO_EFFECT.to_owned(),
         });
     }
 

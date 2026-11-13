@@ -1,3 +1,6 @@
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { createElement as h, useEffect, useState, type ReactElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { decodeSliceMutationCommit, type SliceMutation } from "../src/jsx/index.ts";
@@ -275,6 +278,32 @@ describe("direct variants on a real native cell session", () => {
     await expect(
       render(column(label("X", "not-a-real-utility")), { strictUtilities: true }),
     ).rejects.toThrow(/not-a-real-utility/u);
+  });
+
+  it("warns about a flex-only class on a block container, and strict mode still renders", async () => {
+    const directory = mkdtempSync(join(tmpdir(), "sytui-no-effect-"));
+    const file = join(directory, "log.jsonl");
+    vi.stubEnv("SYTUI_LOG", `warn,file=${file}`);
+    try {
+      const view = await render(
+        h("view", { className: "flex-col gap-1" }, label("A", ""), label("B", "")),
+        { strictUtilities: true },
+      );
+      mounted.push(view);
+      // Block flow: the two labels stack with no gap row between them.
+      expect(view.frame().split("\n").slice(0, 2)).toEqual(["A", "B"]);
+      const records = readFileSync(file, "utf8")
+        .trim()
+        .split("\n")
+        .map((line): unknown => JSON.parse(line));
+      expect(records).toEqual([
+        expect.objectContaining({ code: "SYTUI_STYLE_NO_EFFECT", token: "flex-col" }),
+        expect.objectContaining({ code: "SYTUI_STYLE_NO_EFFECT", token: "gap-1" }),
+      ]);
+    } finally {
+      vi.unstubAllEnvs();
+      rmSync(directory, { recursive: true, force: true });
+    }
   });
 });
 

@@ -17,7 +17,8 @@ use crate::{
         declared_custom_properties, lower_programs,
     },
     style_programs::{
-        InheritedPrograms, OwnedProgramRecord, cascade_rank, condition_evidence, project_winners,
+        FLEX_ONLY_PROPERTIES, InheritedPrograms, OwnedProgramRecord, cascade_rank,
+        condition_evidence, project_winners,
     },
 };
 
@@ -673,6 +674,28 @@ impl EngineState {
 
         let mut styles = projection.styles;
         self.apply_css_initial_flow(node_id, &mut styles);
+        // A flex-only property on a block container does nothing, which reads as a broken layout.
+        // A node whose display is declared anywhere, even under an inactive variant, is left alone.
+        let display_authored = parsed
+            .iter()
+            .chain(inherited.iter().map(|(_, record)| record))
+            .any(|record| record.declarations.iter().any(|d| d.property == "display"));
+        let block = matches!(
+            styles.get("display"),
+            Some(sytui_protocol::PropertyValue::Text(display)) if display.as_str() == "block"
+        );
+        if block && !display_authored {
+            for key in FLEX_ONLY_PROPERTIES {
+                if let Some((_, declaration)) = winners.get(key) {
+                    self.program_eval.report_no_effect(
+                        handle,
+                        candidate_of(declaration.program_id),
+                        declaration.program_id,
+                        key,
+                    );
+                }
+            }
+        }
         let reduced = self.program_eval.environment.reduced_motion == Some(true);
         let no_styles = BTreeMap::new();
         let shown = self.nodes.get(&node_id).map_or(&no_styles, |node| &node.class_styles);

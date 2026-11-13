@@ -115,6 +115,9 @@ function registerOperations(packets: readonly Uint8Array[]): SliceMutation[] {
 }
 
 /** One refusal: strict throws it, otherwise it is logged once per (component, token). */
+/** The native evaluator's code for a declaration that cannot change its node. */
+const NO_EFFECT_CLASS_CODE = "SYTUI_STYLE_NO_EFFECT";
+
 function createReporter(
   strict: boolean,
   log: ClassPolicyOptions<ProgramIdentity>["log"],
@@ -122,7 +125,10 @@ function createReporter(
   const warned = new Set<string>();
   return (problem, context) => {
     const { token, code, reason, remedy } = problem;
-    if (strict) throw new UnsupportedClassError(code, token, context.component, reason, remedy);
+    // Advisory codes describe valid CSS that does nothing here: worth a warning, never a failure.
+    if (strict && code !== NO_EFFECT_CLASS_CODE) {
+      throw new UnsupportedClassError(code, token, context.component, reason, remedy);
+    }
     const key = `${context.component}\0${token}`;
     if (warned.has(key)) return;
     warned.add(key);

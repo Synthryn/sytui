@@ -779,3 +779,41 @@ fn a_projected_gradient_is_released_as_charged_after_a_rich_clone() {
     drop(clone);
     sytui_engine::RichStyleBudget::release_after_drop(&mut quota, remaining).expect("retirement");
 }
+
+fn no_effect_properties(engine: &mut Engine) -> Vec<String> {
+    engine
+        .take_style_diagnostics()
+        .into_iter()
+        .filter(|diagnostic| diagnostic.code == "SYTUI_STYLE_NO_EFFECT")
+        .map(|diagnostic| format!("{}:{}", diagnostic.candidate, diagnostic.property))
+        .collect()
+}
+
+#[test]
+fn a_flex_only_utility_on_a_block_container_is_reported_once_with_its_remedy() {
+    let packets = vec![
+        record(900, "flex-col", &[("flex-direction", "column")]),
+        record(901, "gap-1", &[("row-gap", "4px"), ("column-gap", "4px")]),
+    ];
+    let mut engine = engine_for(packets, boxed(6, 3), &[(2, &[900, 901])], 20, 8);
+    let diagnostics = engine.take_style_diagnostics();
+    let reported: Vec<_> = diagnostics
+        .iter()
+        .filter(|diagnostic| diagnostic.code == "SYTUI_STYLE_NO_EFFECT")
+        .map(|diagnostic| (diagnostic.candidate.as_str(), diagnostic.property.as_str()))
+        .collect();
+    // One per program: the first flex-only property each one sets.
+    assert_eq!(reported, [("flex-col", "flex-direction"), ("gap-1", "row-gap")]);
+    assert!(diagnostics.iter().all(|diagnostic| diagnostic.remedy.contains("`flex`")));
+}
+
+#[test]
+fn the_same_utilities_on_a_flex_container_are_not_reported() {
+    let packets = vec![
+        record(910, "flex", &[("display", "flex")]),
+        record(911, "flex-col", &[("flex-direction", "column")]),
+        record(912, "gap-1", &[("row-gap", "4px"), ("column-gap", "4px")]),
+    ];
+    let mut engine = engine_for(packets, boxed(6, 3), &[(2, &[910, 911, 912])], 20, 8);
+    assert_eq!(no_effect_properties(&mut engine), Vec::<String>::new());
+}
