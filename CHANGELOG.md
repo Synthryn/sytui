@@ -214,6 +214,9 @@ rerender }`.
 
 ### Fixed
 
+- `SYTUI_PROFILE` no longer charges the wait for queue room and for the host's presentation decision
+  to `receipt_ms`; it is `scheduling_ms`. The receipt stage looked like the largest native cost while
+  it was mostly waiting on the JavaScript thread.
 - A press on the item that already holds focus (the first item of a menu reopened after it was closed
   from the keyboard) is no longer dropped: a focus request for the node that has focus is not retried, so
   it cannot cancel the press between its down and its up.

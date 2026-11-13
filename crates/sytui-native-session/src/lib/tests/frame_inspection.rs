@@ -183,3 +183,41 @@ fn receipts_carry_all_eight_phases_and_total_their_sum() {
     assert_eq!(receipt.total_micros(), phases.iter().sum::<u64>());
     assert!(receipt.total_micros() > 0, "a cold commit takes measurable time: {phases:?}");
 }
+
+#[test]
+fn the_wait_for_a_presentation_decision_is_charged_to_scheduling() {
+    const HELD: std::time::Duration = std::time::Duration::from_millis(80);
+    let session = NativeSession::with_event_limit(8);
+    session.enable_completion_receipts_handle().assert_value("arm receipts");
+    session.defer_presentation_handle().assert_value("defer");
+    let root = vec![
+        Mutation::CreateRoot { handle: handle(1) },
+        Mutation::CreateView { handle: handle(2), parent: handle(1) },
+        Mutation::Append { parent: handle(1), child: handle(2) },
+    ];
+    session.commit_handle(&wire(2, root)).assert_value("commit");
+    assert_eq!(drain_ready_events(&session, 1)[0].transaction, "2");
+    // The host takes its time deciding; the worker only waits.
+    std::thread::sleep(HELD);
+    session
+        .present_commit_handle("2", false)
+        .assert_value("decide")
+        .wait_handle()
+        .assert_value("decided");
+    let receipt = session
+        .completion_receipt_handle("2")
+        .assert_value("lookup")
+        .assert_value("armed commit has a receipt");
+    let held = u64::try_from(HELD.as_micros()).assert_value("held micros");
+    assert!(
+        receipt.scheduling_micros >= held,
+        "the wait is scheduling time: {} < {held}",
+        receipt.scheduling_micros
+    );
+    assert!(
+        receipt.receipt_micros < held,
+        "the receipt phase holds no wait: {} >= {held}",
+        receipt.receipt_micros
+    );
+    session.dispose_handle().assert_value("dispose");
+}

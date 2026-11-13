@@ -245,6 +245,11 @@ pub(crate) fn execute_commit(
             return;
         }
     };
+    // Queue room and the host's presentation decision are waits on another thread, not receipt
+    // work: charging them to the receipt hid where a frame's time went.
+    if let Some(trace) = completion.as_mut() {
+        trace.enter(FramePhase::Scheduling);
+    }
     loop {
         let Ok(mut guard) = state.lock() else { return };
         if guard.disposed {
