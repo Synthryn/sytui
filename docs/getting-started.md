@@ -86,7 +86,7 @@ import { Button, run } from "sytui";
 function App() {
   const [count, setCount] = useState(0);
   return (
-    <view className="flex-col gap-1 p-1">
+    <view className="flex flex-col gap-1 p-1">
       <text className="font-bold text-primary">Counter</text>
       <text>{`count: ${count}`}</text>
       <Button

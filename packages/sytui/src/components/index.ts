@@ -18,7 +18,14 @@ export {
   type BarTrackProps,
 } from "./progress-bar/index.ts";
 export { Meter, type MeterProps, type MeterRenderProps } from "./meter/index.ts";
-export { Button, ButtonContext, type ButtonProps, type ButtonRenderProps } from "./button/index.ts";
+export {
+  Button,
+  ButtonContext,
+  type ButtonProps,
+  type ButtonRenderProps,
+  type ButtonSize,
+} from "./button/index.ts";
+export type { FieldSize } from "./shared/field-surface.ts";
 export {
   ToggleButton,
   ToggleButtonContext,

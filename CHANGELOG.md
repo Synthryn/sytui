@@ -7,6 +7,7 @@ All notable changes to SyTUI are recorded here. Every package is a private
 
 ### Added
 
+- `ButtonSize` and `FieldSize` are exported from `sytui`.
 - `user.type(target, text)` in `sytui/testing` presses the target, then types into it; any call that is
   neither `(text)` nor `(target, text)` throws a `TypeError` naming both shapes.
 - The error for an unsupported host element (`<div>`, `<span>`, ...) now says what to use instead:
@@ -194,6 +195,13 @@ rerender }`.
 
 ### Fixed
 
+- Hover works in a real terminal: the session asks for any-motion mouse tracking (DEC 1003) instead of
+  button-event tracking (1002), which reports movement only while a button is held.
+- On a terminal that answers the synchronized-output query (DEC 2026), a frame with graphics is written
+  as one update, image commands included.
+- A React error boundary contains a render error; only an error no boundary catches ends the run.
+- The terminal cursor is hidden unless a frame places a caret.
+- `portal` is no longer a typed JSX element: the renderer never accepted it.
 - A terminal resize that lands while an app starts no longer leaves the whole session without colour.
   The colour depth is settled at the first frame, and the native terminal's facts were rejected when its
   size differed from the host's; the two read the size at different moments, so they differ right after

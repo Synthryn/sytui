@@ -76,14 +76,22 @@ terminal restoration or stdin parsing.
 `sytui` exports React Aria-shaped components: `Button`, `ToggleButton`,
 `TextField`, `TextArea`, `Select`, `ComboBox`, `Menu`, `Dialog`, `Popover`,
 `Tabs`, `Table`, `Tree`, `Calendar`, `DatePicker` and more (see the
-[product guide](./product-guide.md)). They are unstyled: style every part with
-`className`, with state exposed as `data-*` attributes and render props, and
-handle input with callbacks such as `onPress`, `onChange` and
-`onSelectionChange`. Every component has a showcase page with its props,
+[product guide](./product-guide.md)). Each has default classes built on the
+theme tokens below, so they need `componentThemeCss()` passed as
+`tailwind.theme`; a string `className` replaces the defaults of that part. State
+is exposed as `data-*` attributes and render props, and input arrives through
+callbacks such as `onPress`, `onChange` and `onSelectionChange`. Every component has a showcase page with its props,
 keyboard map, accessibility notes and a demo (`npm run showcase`).
 
 Components that need a name for assistive technology take `aria-label` or a
 `Label` child; tests query by that role and name.
+
+Vertical padding comes in whole rows, so a control is one row or three. `Button`
+takes `size`: `"lg"` (default, three rows) or `"sm"` (one row); the type is
+`ButtonSize`. Text fields, selects and pickers take the same two sizes
+(`FieldSize`). A `Group` draws the box of a compound field (an input with a
+button beside it) and gives its `size` to the input inside it; buttons inside
+another control default to `"sm"`.
 
 ## Application keymaps
 
@@ -291,8 +299,10 @@ output cannot blend with the terminal's own background.
 ## Themes
 
 The component tokens are `background`, `foreground`, `primary`,
-`primary-foreground`, `muted`, `muted-foreground`, `border`, `ring`,
-`destructive` and `destructive-foreground`. `componentThemeCss` returns an
+`primary-foreground`, `muted`, `muted-foreground`, `accent`,
+`accent-foreground`, `border`, `ring`, `destructive` and
+`destructive-foreground`. `accent` tints a selected row so its text and
+checkbox stay readable. `componentThemeCss` returns an
 `@theme` block with a dark default for each; pass it, extended with your own
 entries, as `tailwind.theme`:
 
@@ -361,6 +371,13 @@ TypeScript config files need a TypeScript-capable runtime (Node 22.18+/24 type
 stripping with erasable syntax, tsx or bun); otherwise the error names the file
 and suggests `sytui.config.mjs`. `getResolvedConfig()` returns the merged settings
 of the latest `run()`.
+
+`SYTUI_IMAGE_COLOR_SPACE=srgb|display-p3` sets the encoding of uploaded images.
+Unset, images are sent as sRGB, except in Ghostty on macOS
+(`TERM_PROGRAM=ghostty`), which shows image samples as Display P3 while its
+cells are sRGB: there they are sent as Display P3 so an image colour matches
+the cell beside it. Set `srgb` when Ghostty itself runs with
+`window-colorspace = display-p3`.
 
 ## Testing
 

@@ -4,7 +4,6 @@ import type {
   CustomSurfaceProps,
   InputProps,
   OverlayProps,
-  PortalProps,
   ScrollAreaProps,
   TextProps,
   ViewProps,
@@ -37,7 +36,6 @@ export namespace JSX {
     readonly "custom-surface": ReactIntrinsicProps<CustomSurfaceProps>;
     readonly input: ReactIntrinsicProps<InputProps>;
     readonly overlay: ReactIntrinsicProps<OverlayProps>;
-    readonly portal: ReactIntrinsicProps<PortalProps>;
     readonly "scroll-area": ReactIntrinsicProps<ScrollAreaProps>;
     readonly text: ReactIntrinsicProps<TextProps>;
     readonly view: ReactIntrinsicProps<ViewProps>;
