@@ -237,6 +237,9 @@ rerender }`.
 
 ### Fixed
 
+- Text holding a character wider than its box no longer ends the app. In a narrow box the one-cell
+  stand-in for such a character was placed one column past the edge ("text span has invalid
+  width"); it now wraps like any other cell and respects the row limit.
 - Pressing a second mouse button while the first was still down ended the app with "release or
   cancel the active pointer". A pointer event the terminal sends out of order is now dropped and
   logged, like any other input with nothing to route to.

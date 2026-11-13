@@ -382,9 +382,10 @@ impl LayoutState {
                     return Ok(false);
                 }
             } else {
+                // An atom wider than the box is drawn as a one-cell stand-in.
                 let width = atom_width(atom, self.column, profile);
-                if width <= columns
-                    && self.column.saturating_add(width) > columns
+                let width = if width > columns { 1 } else { width };
+                if self.column.saturating_add(width) > columns
                     && self.row.saturating_add(1) >= max_rows
                 {
                     return Ok(false);
@@ -469,6 +470,11 @@ impl LayoutState {
         profile: UnicodeProfile,
     ) -> (String, usize) {
         if width > columns {
+            // The stand-in is one cell wide and wraps like any other cell.
+            if self.column >= columns {
+                self.row = self.row.saturating_add(1);
+                self.column = 0;
+            }
             return (String::from('\u{fffd}'), 1);
         }
         if self.column.saturating_add(width) > columns {

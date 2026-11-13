@@ -385,3 +385,25 @@ fn glyph_identity_includes_source_metadata() {
 
     assert_ne!(tracked.spans()[0].glyph_id(), untracked.spans()[0].glyph_id());
 }
+
+#[test]
+fn an_atom_wider_than_the_box_wraps_as_one_cell_and_respects_the_row_limit() {
+    // Found by fuzzing the showcase filter field: this text in a narrow box put a span one
+    // column past the grid and ended the app.
+    let text = "\u{10ffff}\u{d7ff}\u{202e}";
+    let buffer = TextRunBuffer::new(&[run(text, 1)], default_unicode_profile()).expect("buffer");
+    for columns in 1..=12 {
+        let frame = buffer.layout(columns, TextLayoutOptions::default()).expect("layout");
+        assert!(
+            frame.spans().iter().all(|span| span.column() + span.width() <= columns),
+            "a span leaves the {columns}-column grid"
+        );
+        for max_rows in 1..=8 {
+            let frame = buffer
+                .layout_with_row_limit(columns, TextLayoutOptions::default(), max_rows)
+                .expect("bounded layout");
+            assert!(frame.rows() <= max_rows, "{columns} columns, limit {max_rows}");
+            assert!(frame.spans().iter().all(|span| span.row() < frame.rows()));
+        }
+    }
+}
