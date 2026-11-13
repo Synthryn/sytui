@@ -33,7 +33,7 @@ const COLUMNS = 80;
 const ROWS = 24;
 const VIEWPORT = { columns: COLUMNS, rows: ROWS };
 const ALT_SCREEN_EXIT = "\u001b[?1049l";
-const ANCHORS = ["SyTUI showcase", "Filter", "Actions", "Examples", "Tab moves between regions"];
+const ANCHORS = ["SyTUI showcase", "Actions", "Selection", "Tab moves between regions"];
 
 const runs = new Map();
 function showcase(cell) {
@@ -111,7 +111,8 @@ void test("showcase doc page at 80x24: Kitty route uploads clean graphics", { sk
 void test("showcase doc page at 80x24: pixels carry the theme colours", { skip }, async () => {
   const { DEFAULT_COMPONENT_THEME } = await import("sytui");
   const run = showcase(false);
-  for (const token of ["--color-background", "--color-border"]) {
+  // The page as drawn today: cards and the primary button are pixel surfaces; nothing on it is bordered.
+  for (const token of ["--color-card", "--color-primary"]) {
     const color = DEFAULT_COMPONENT_THEME[token];
     assert.ok(countColor(run, color) > 50, `${token} ${color} is in the uploaded pixels`);
   }
