@@ -1,5 +1,5 @@
-import { appendFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { closeSync, constants, mkdirSync, openSync, writeSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { sanitizeSytuiReceiptText } from "./core/index.ts";
 
@@ -39,13 +39,49 @@ export function logEvent(
   }
 }
 
-/** The SYTUI_LOG file, or the per-process default beside it. */
+/**
+ * The directory of the default log file: the user's own state directory, never the shared temp
+ * directory, where another user could plant the file name. `null` without a home directory.
+ * The native logger resolves the same directory from the same inputs.
+ */
+export function defaultLogDirectory(
+  stateHome: string | undefined,
+  home: string,
+  platform: NodeJS.Platform,
+): string | null {
+  if (stateHome !== undefined && stateHome !== "") return join(stateHome, "sytui");
+  if (home === "") return null;
+  return platform === "darwin"
+    ? join(home, "Library", "Logs", "sytui")
+    : join(home, ".local", "state", "sytui");
+}
+
+let preparedDirectory: string | null | undefined;
+
+function preparedLogDirectory(): string {
+  if (preparedDirectory === undefined) {
+    const directory = defaultLogDirectory(process.env.XDG_STATE_HOME, homedir(), process.platform);
+    preparedDirectory = null;
+    if (directory !== null) {
+      try {
+        mkdirSync(directory, { recursive: true, mode: 0o700 });
+        preparedDirectory = directory;
+      } catch {
+        // A home that cannot hold the directory (a read-only container) falls back to the temp directory.
+        preparedDirectory = null;
+      }
+    }
+  }
+  return preparedDirectory ?? tmpdir();
+}
+
+/** The SYTUI_LOG file, or the per-process default in the user's state directory. */
 export function logFilePath(): string {
   const setting = process.env.SYTUI_LOG ?? "";
   const separator = setting.indexOf(",file=");
   return (
     (separator < 0 ? "" : setting.slice(separator + 6)) ||
-    join(tmpdir(), `sytui-${process.pid}.jsonl`)
+    join(preparedLogDirectory(), `sytui-${process.pid}.jsonl`)
   );
 }
 
@@ -61,11 +97,20 @@ export function appendLogRecord(
     const safeFields = Object.fromEntries(
       Object.entries(fields).map(([key, value]) => [key, sanitizeLogValue(value)]),
     );
-    appendFileSync(
+    // A link at the path is refused: the record must not land in a file someone else chose.
+    const descriptor = openSync(
       file,
-      `${JSON.stringify({ timestamp: new Date().toISOString(), level, event, ...safeFields })}\n`,
-      { mode: 0o600 },
+      constants.O_WRONLY | constants.O_APPEND | constants.O_CREAT | constants.O_NOFOLLOW,
+      0o600,
     );
+    try {
+      writeSync(
+        descriptor,
+        `${JSON.stringify({ timestamp: new Date().toISOString(), level, event, ...safeFields })}\n`,
+      );
+    } finally {
+      closeSync(descriptor);
+    }
     return null;
   } catch (cause: unknown) {
     return cause instanceof Error ? cause : new Error("diagnostic log write failed");

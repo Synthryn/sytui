@@ -109,6 +109,10 @@ rerender }`.
 
 ### Changed
 
+- The default diagnostic log file (`SYTUI_LOG` without `file=`) moved from the shared temp directory to
+  the user's own state directory (`$XDG_STATE_HOME/sytui`, `~/Library/Logs/sytui` on macOS,
+  `~/.local/state/sytui` elsewhere), created for its owner only. A symbolic link at the log path is
+  refused, also for an explicit `file=`.
 - Text fields and pickers are three rows tall by default, like `Button`: `Input` and `DateInput` put a
   row above and below their text and take `size="sm"` for the one-row box (a table cell, a toolbar).
   Inside `NumberField`, `ComboBox`, `SearchField`, `DatePicker` and `DateRangePicker` a `Group`

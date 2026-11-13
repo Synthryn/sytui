@@ -234,7 +234,8 @@ links or repository `dist` files when validating an application.
 
 `SYTUI_PROFILE=1` (or `run(app, { profile: true })`, or `profile: { budgetMs, overlayKey, file }`)
 turns on developer profiling; `SYTUI_PROFILE=file=<path>` also picks the output file (default: the
-`SYTUI_LOG` file, else `$TMPDIR/sytui-<pid>.jsonl`). Off, nothing is installed: no React `Profiler`,
+`SYTUI_LOG` file, else `sytui-<pid>.jsonl` in `$XDG_STATE_HOME/sytui`, or `~/Library/Logs/sytui` on
+macOS and `~/.local/state/sytui` elsewhere). Off, nothing is installed: no React `Profiler`,
 no timer, no log line.
 
 - `sytui.profile.frame` (one JSONL record per frame): `trigger` (`key`/`pointer`/`resize`/`state`),
