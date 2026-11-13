@@ -694,3 +694,10 @@ The required TypeScript/package and Rust gates are:
 ```sh
 npm run check && npm run check:rust
 ```
+
+## Dependency advisories
+
+A nightly workflow runs `npm run audit:npm` and `npm run audit:cargo` (cargo-audit 0.22.1, the last
+release that builds with the pinned Rust). A red run needs a dependency bump. When no fixed release
+can be used yet, add the advisory to `.cargo/audit.toml` with the reason it does not apply and the
+date, and remove the entry once the upgrade is possible.

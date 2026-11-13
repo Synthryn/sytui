@@ -33,6 +33,8 @@
     "check:serial": "npm run check:dependencies && npm run check:retained-host-removal && npm run protocol:check --workspace=sytui && npm run native:authoring-data:check && npm run build && npm run typecheck && npm run lint && npm run lint:tests && npm run format:check && npm run tailwind:property-order:check && npm run tailwind:property-order:validate && npm run tailwind:support:check && npm run spec:hashes && npm run test:prepared && npm run check:removal && npm run pack",
     "check:retained-host-removal": "node scripts/check/check-retained-host-removal.mjs",
     "tailwind:property-order:check": "node scripts/build/generate-tailwind-property-order.mjs --check",
+    "audit:npm": "npm audit --omit=dev --audit-level=high",
+    "audit:cargo": "cargo audit --deny warnings",
     "tailwind:support:check": "tsx scripts/build/generate-tailwind-support.mjs --check",
     "tailwind:property-order:validate": "node scripts/build/tailwind-property-order-validate.mjs",
     "clean": "node scripts/build/clean.mjs",
