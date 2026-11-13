@@ -381,15 +381,34 @@ fn write_all_before(
             Ok(written) => bytes = &bytes[written..],
             Err(Errno::INTR) => {}
             Err(Errno::AGAIN) => {
-                if Instant::now() >= deadline {
+                let remaining = deadline.saturating_duration_since(Instant::now());
+                if remaining.is_zero() {
                     return Err(PlatformError::Failed);
                 }
-                std::thread::sleep(CONTROL_WRITE_RETRY);
+                if !wait_writable(&descriptor, remaining) {
+                    std::thread::sleep(CONTROL_WRITE_RETRY.min(remaining));
+                }
             }
             Err(_) => return Err(PlatformError::Failed),
         }
     }
     Ok(())
+}
+
+/// Wait until the descriptor accepts bytes or `timeout` passes. `false` when the wait itself
+/// could not be made (interrupted, or a descriptor poll cannot watch): the caller pauses instead.
+fn wait_writable(descriptor: impl AsFd, timeout: Duration) -> bool {
+    use rustix::event::{PollFd, PollFlags, Timespec, poll};
+
+    let timeout = Timespec {
+        tv_sec: i64::try_from(timeout.as_secs()).unwrap_or(i64::MAX),
+        tv_nsec: timeout.subsec_nanos().into(),
+    };
+    let mut descriptors = [PollFd::new(&descriptor, PollFlags::OUT)];
+    match poll(&mut descriptors, Some(&timeout)) {
+        Ok(_) => !descriptors[0].revents().contains(PollFlags::NVAL),
+        Err(_) => false,
+    }
 }
 
 /// Restore the saved terminal mode and discard unread input.

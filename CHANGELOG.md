@@ -120,6 +120,8 @@ rerender }`.
 
 ### Changed
 
+- A terminal mode write that finds the terminal full waits for it to become writable instead of
+  sleeping in 5 ms steps, so restoring the terminal no longer adds up to 5 ms per retry.
 - After `SIGTERM`, `SIGHUP`, `SIGQUIT`, `SIGABRT` or `SIGPIPE`, an app whose cleanup has not finished
   within three seconds ends with that signal anyway, so a process can no longer outlive a terminal
   that went away. `SIGINT` is not bounded: the app may be asking the user to confirm.
