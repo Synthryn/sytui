@@ -237,12 +237,15 @@ rerender }`.
 
 ### Fixed
 
+- A mouse press on a screen that shows unusual Unicode ended the app with "repair the mouse
+  input handler". The host measured every text span again with the runtime's grapheme rules and
+  refused the frame when they disagreed with the engine; the engine's width is now taken as given.
 - More than 256 reads waiting for a busy app (held keys or pointer reports during one slow
   frame) ended the app as if the terminal had failed. The wait queue now holds 16,384 reads within
   its 4 MB budget.
 - Mouse presses that keep arriving while a slow frame is prepared no longer end the app with
   "repeated render invalidation"; the frame is rendered again up to sixteen times.
-- An input holds at most 16,384 characters and keeps the beginning of a paste that is larger.
+- An input holds at most 16,384 bytes of UTF-8 and keeps the beginning of a paste that is larger.
   Longer text passed what one frame can paint and ended the app.
 - `user.type` in `sytui/testing` paces long text; more than about 260 characters in one call used
   to close the app under test.

@@ -205,7 +205,10 @@ class Input implements DirectInput {
     }
     const before = controller.snapshot.value;
     const { cursor, selectionStart, selectionEnd } = controller.snapshot;
-    const fitted = fittingInsertion(command, before.length - (selectionEnd - selectionStart));
+    const fitted = fittingInsertion(
+      command,
+      before.slice(0, selectionStart) + before.slice(selectionEnd),
+    );
     if (fitted === null) return true;
     dispatchInputController(controller, fitted);
     const after = controller.snapshot.value;
@@ -235,27 +238,35 @@ class Input implements DirectInput {
 }
 
 /**
- * The longest text an input holds, in UTF-16 units. One line of it has to fit what layout and
- * paint can describe, with room for characters two cells wide.
+ * The most text an input holds, in bytes of UTF-8. Every painted text is kept four times over
+ * (shown, read aloud, copied, searched) inside one frame's text budget, so a single field may
+ * only take a share of it.
  */
-export const DIRECT_INPUT_MAX_LENGTH = 16_384;
+export const DIRECT_INPUT_MAX_BYTES = 16_384;
+
+const utf8 = new TextEncoder();
 
 /**
- * `command` with the text it inserts cut to the room left after `retained` units, at a whole
- * character; null when nothing fits. A paste larger than the field keeps its beginning.
+ * `command` with the text it inserts cut to the room `retained` leaves, at a whole character;
+ * null when nothing fits. A paste larger than the field keeps its beginning.
  */
 function fittingInsertion(
   command: SytuiControllerInput,
-  retained: number,
+  retained: string,
 ): SytuiControllerInput | null {
   if (command.kind !== "command" || typeof command.text !== "string") return command;
   if (command.commandId !== "input.insert" && command.commandId !== "input.paste") return command;
-  const room = DIRECT_INPUT_MAX_LENGTH - retained;
-  if (command.text.length <= room) return command;
-  if (room <= 0) return null;
-  // Never split a surrogate pair.
-  const cut = /[\uD800-\uDBFF]$/u.test(command.text.slice(0, room)) ? room - 1 : room;
-  return cut <= 0 ? null : { ...command, text: command.text.slice(0, cut) };
+  let room = DIRECT_INPUT_MAX_BYTES - utf8.encode(retained).byteLength;
+  // Three bytes is the most one UTF-16 unit costs, so text this short always fits.
+  if (command.text.length * 3 <= room) return command;
+  let kept = "";
+  for (const character of command.text) {
+    room -= utf8.encode(character).byteLength;
+    if (room < 0) break;
+    kept += character;
+  }
+  if (kept === command.text) return command;
+  return kept === "" ? null : { ...command, text: kept };
 }
 
 export function createDirectInput(options: DirectInputOptions): DirectInput {

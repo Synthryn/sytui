@@ -1,9 +1,5 @@
 import { NativeLoaderError } from "./native-loader-error.ts";
-import {
-  isUnicodeProfileId,
-  unicodeProfileGraphemeWidths,
-  type UnicodeProfileId,
-} from "../core/index.ts";
+import { isUnicodeProfileId, type UnicodeProfileId } from "../core/index.ts";
 
 export interface NativeFrameSpan {
   readonly id: string;
@@ -485,13 +481,6 @@ function validateNativeFrameSpanText(
       artifactPath,
     );
   }
-  if (facts.width !== width) {
-    throw new NativeLoaderError(
-      "SYTUI_NATIVE_ARTIFACT_INVALID",
-      `native frame span ${index} does not have a profile-aware grapheme-width bijection`,
-      artifactPath,
-    );
-  }
   budget.textUnits += textUnits;
   budget.textBytes += textBytes;
   budget.spanCells += width;
@@ -596,10 +585,9 @@ function nativeFrameCoordinate(
 
 interface NativeSpanTextFacts {
   readonly bytes: number;
-  readonly width: number;
 }
 
-// Well-formedness, UTF-8 size and profile-aware width are pure functions of
+// Well-formedness and UTF-8 size are pure functions of
 // (profile, text), so identical span text from consecutive frames is measured
 // once. Only well-formed text is recorded; the budget checks stay per span.
 const MAX_SPAN_TEXT_FACT_CODE_UNITS = 262_144;
@@ -611,13 +599,9 @@ function nativeSpanTextFacts(text: string, profile: UnicodeProfileId): NativeSpa
   const known = byText?.get(text);
   if (known !== undefined) return known;
   if (!isWellFormedUtf16(text)) return null;
-  const facts = Object.freeze({
-    bytes: utf8ByteLength(text),
-    width: unicodeProfileGraphemeWidths(text, profile).reduce(
-      (total: number, measured: number) => total + measured,
-      0,
-    ),
-  });
+  // The engine decides how wide a span is. Measuring it again here with the runtime's own
+  // grapheme rules disagreed on unusual sequences and turned a valid frame into a fatal error.
+  const facts = Object.freeze({ bytes: utf8ByteLength(text) });
   if (spanTextFactCodeUnits + text.length > MAX_SPAN_TEXT_FACT_CODE_UNITS) {
     spanTextFacts.clear();
     spanTextFactCodeUnits = 0;

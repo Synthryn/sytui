@@ -21,34 +21,31 @@ describe("native frame validation", () => {
     });
   });
 
-  it("validates ambiguous glyph widths against the producing profile", () => {
-    const narrow = validFrame();
-    spans(narrow)[0] = { ...spans(narrow)[0], width: 1, text: "·" };
-    narrow.empty_runs = [{ start: 1, count: 2, style_id: "0" }];
-    expect(nativeFrameSnapshot(narrow, ARTIFACT_PATH)?.spans[0].width).toBe(1);
+  it("takes the engine's width for a glyph the runtime would measure differently", () => {
+    // U+00B7 is one cell in the default profile and two in the CJK-wide one. The engine
+    // measured the span; the host does not second-guess it in either direction.
+    for (const profile of ["sytui-unicode-17-narrow-v1", "sytui-unicode-17-cjk-wide-v1"]) {
+      const narrow = validFrame();
+      narrow.unicode_profile = profile;
+      spans(narrow)[0] = { ...spans(narrow)[0], width: 1, text: "\u00b7" };
+      narrow.empty_runs = [{ start: 1, count: 2, style_id: "0" }];
+      expect(nativeFrameSnapshot(narrow, ARTIFACT_PATH)?.spans[0].width).toBe(1);
 
-    const wide = validFrame();
-    wide.unicode_profile = "sytui-unicode-17-cjk-wide-v1";
-    spans(wide)[0].text = "·";
-    spans(wide)[0].width = 1;
-    expect(() => nativeFrameSnapshot(wide, ARTIFACT_PATH)).toThrow(/grapheme-width/);
-    spans(wide)[0].width = 2;
-    expect(nativeFrameSnapshot(wide, ARTIFACT_PATH)?.spans[0].width).toBe(2);
+      const wide = validFrame();
+      wide.unicode_profile = profile;
+      spans(wide)[0].text = "\u00b7";
+      expect(nativeFrameSnapshot(wide, ARTIFACT_PATH)?.spans[0].width).toBe(2);
+    }
   });
 
-  it("keeps checking width and budgets for span text it has already measured", () => {
+  it("rejects a span whose width leaves a cell of the row uncovered, however often it is read", () => {
     for (let round = 0; round < 2; round += 1) {
       expect(nativeFrameSnapshot(validFrame(), ARTIFACT_PATH)?.spans[0].width).toBe(2);
 
-      const wrongWidth = validFrame();
-      spans(wrongWidth)[0].width = 1;
-      wrongWidth.empty_runs = [{ start: 1, count: 2, style_id: "0" }];
-      expect(() => nativeFrameSnapshot(wrongWidth, ARTIFACT_PATH)).toThrow(/grapheme-width/);
+      const short = validFrame();
+      spans(short)[0].width = 1;
+      expect(() => nativeFrameSnapshot(short, ARTIFACT_PATH)).toThrow(/cell 1 is missing/);
     }
-
-    const narrow = validFrame();
-    spans(narrow)[0] = { ...spans(narrow)[0], width: 1, text: "界" };
-    expect(() => nativeFrameSnapshot(narrow, ARTIFACT_PATH)).toThrow(/grapheme-width/);
   });
 
   it("rejects malformed UTF-16 span text on every presentation", () => {
@@ -99,7 +96,7 @@ describe("native frame validation", () => {
       [(value) => emptyRuns(value).pop(), /cell 2 is missing/],
       [(value) => (value.empty_runs = [1]), /empty run 0 is not an object/],
       [(value) => delete value.empty_runs, /incomplete native frame tables/],
-      [(value) => (spans(value)[0].width = 1), /profile-aware grapheme-width/],
+      [(value) => (spans(value)[0].width = 1), /cell 1 is missing/],
     ];
 
     for (const [mutate, message] of mutations) {

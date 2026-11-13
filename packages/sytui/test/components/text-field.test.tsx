@@ -9,7 +9,7 @@ import {
 } from "../../src/components/text-field/index.ts";
 import doc from "../../src/components/text-field/text-field.doc.ts";
 import { getFocused } from "../../src/direct-focus.ts";
-import { DIRECT_INPUT_MAX_LENGTH } from "../../src/direct-input.ts";
+import { DIRECT_INPUT_MAX_BYTES } from "../../src/direct-input.ts";
 import { defineLeafCells } from "./matrix.ts";
 import { inputProps } from "./text-field-support.ts";
 import { mount, unmountAll } from "./support.ts";
@@ -95,12 +95,20 @@ describe("TextField", () => {
   it("keeps the beginning of text too long for an input and stays up", async () => {
     const view = await mount(field());
     await view.user.keyboard("{Tab}");
-    await view.user.type("x".repeat(DIRECT_INPUT_MAX_LENGTH + 4000));
-    expect(inputProps().value).toBe("x".repeat(DIRECT_INPUT_MAX_LENGTH));
+    await view.user.type("x".repeat(DIRECT_INPUT_MAX_BYTES + 4000));
+    expect(inputProps().value).toBe("x".repeat(DIRECT_INPUT_MAX_BYTES));
     // A full field takes nothing more, and a selection can still be replaced.
     await view.user.type("y");
-    expect(inputProps().value).toBe("x".repeat(DIRECT_INPUT_MAX_LENGTH));
+    expect(inputProps().value).toBe("x".repeat(DIRECT_INPUT_MAX_BYTES));
     expect(view.getByText("Name")).toBeDefined();
+  });
+
+  it("counts what an input holds in bytes, so wide text fills it sooner", async () => {
+    const view = await mount(field());
+    await view.user.keyboard("{Tab}");
+    // One of these is three bytes of UTF-8.
+    await view.user.type("\u754c".repeat(6000));
+    expect(inputProps().value).toBe("\u754c".repeat(Math.floor(DIRECT_INPUT_MAX_BYTES / 3)));
   });
 
   it("focuses the input when its Label is pressed", async () => {

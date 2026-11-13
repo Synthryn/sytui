@@ -402,7 +402,7 @@ likely to meet:
 | Text of one `text` element    | 65,536 bytes of UTF-8 |
 | All text painted in one frame | 262,144 bytes         |
 | Width or height of one box    | 32,768 cells          |
-| Text held by one `Input`      | 16,384 characters     |
+| Text held by one `Input`      | 16,384 bytes of UTF-8 |
 
 An `Input` keeps the beginning of a paste that is larger than it can hold. Text the engine
 measures is laid out no wider than the box bound. A frame that passes the other bounds is refused
