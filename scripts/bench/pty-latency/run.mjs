@@ -20,7 +20,7 @@
  * step, `quiet` is output silence required before the step, `wait` bounds those conditions.
  * Measures the app + PTY boundary only, not a terminal emulator's parse/render time.
  */
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import os from "node:os";
 import { join } from "node:path";
@@ -291,6 +291,12 @@ async function runSteps({ terminal, steps, silent, geometry, readyMarker }) {
   };
 }
 
+function spawnSpinners(count) {
+  return Array.from({ length: count }, () =>
+    spawn(process.execPath, ["-e", "for(;;);"], { stdio: "ignore" }),
+  );
+}
+
 export async function measure({
   scenarioName,
   route,
@@ -301,6 +307,7 @@ export async function measure({
   cellPixelHeight,
   idleSeconds = 0,
   profile = false,
+  warm = false,
 }) {
   const scenario = SCENARIOS[scenarioName];
   if (scenario === undefined) throw new Error(`unknown scenario: ${scenarioName}`);
@@ -325,13 +332,22 @@ export async function measure({
       ...(profileFile === null ? {} : { SYTUI_PROFILE: `file=${profileFile}` }),
     },
   });
-  const { chunks, sends, cleanExit, readyChunk, processSamples, hold } = await runSteps({
-    terminal,
-    readyMarker: scenario.ready,
-    steps: buildSteps(scenario, keys, idleSeconds),
-    silent: route === "cell",
-    geometry: { cols, rows, cellPixelWidth, cellPixelHeight },
-  });
+  // After an idle gap the cores are asleep and the first work runs several times slower; spinning
+  // helpers keep them awake, so a warm run times the app and a cold run times the wake-up too.
+  const helpers = warm ? spawnSpinners(os.availableParallelism() <= 4 ? 1 : 2) : [];
+  let measured;
+  try {
+    measured = await runSteps({
+      terminal,
+      readyMarker: scenario.ready,
+      steps: buildSteps(scenario, keys, idleSeconds),
+      silent: route === "cell",
+      geometry: { cols, rows, cellPixelWidth, cellPixelHeight },
+    });
+  } finally {
+    for (const helper of helpers) helper.kill("SIGKILL");
+  }
+  const { chunks, sends, cleanExit, readyChunk, processSamples, hold } = measured;
   let frame = null;
   if (profileDir !== null) {
     try {
@@ -348,6 +364,7 @@ export async function measure({
   return {
     scenario: scenarioName,
     route,
+    warm,
     startupFirstByteMs: chunks[0] === undefined ? null : Math.round(chunks[0].ms * 10) / 10,
     firstFrameMs: firstFrameMs === null ? null : Math.round(firstFrameMs * 10) / 10,
     idleCpuPercent:
@@ -382,6 +399,7 @@ async function main() {
       rows: { type: "string", default: "45" },
       idle: { type: "string", default: "0" },
       profile: { type: "boolean", default: false },
+      warm: { type: "boolean", default: false },
     },
   });
   const budget = values.budget === undefined ? [] : parseBudget(values.budget);
@@ -395,6 +413,7 @@ async function main() {
     cellPixelHeight: 19,
     idleSeconds: Number(values.idle),
     profile: values.profile,
+    warm: values.warm,
   });
   const violations = checkBudget(report, budget);
   process.stdout.write(

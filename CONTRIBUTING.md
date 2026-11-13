@@ -147,7 +147,10 @@ counter scenarios without the frame bench, about two minutes. Both tiers fail a 
 in which fewer than nine in ten keys drew anything, since latency is taken only from
 answered keys. Latency read after an idle gap includes the machine's wake-up cost: on a
 locked or background-priority session the same key can cost several times what it costs
-on awake cores, so compare runs taken in the same machine state. `npm run bench:trackpad`
+on awake cores, so compare runs taken in the same machine state. `--warm` (on
+`check-budgets.mjs` and `bench:pty`) keeps the cores awake with spinning helper processes
+for the length of each scenario and prints the state above the table; memory, cold start
+and idle CPU are read from the app process and are the same in both states. `npm run bench:trackpad`
 and the `showcase-wheel`, `showcase-hover`, `showcase-arrow` and `showcase-trackpad`
 scenarios of `npm run bench:pty` are manual and have no budgets.
 
