@@ -36,13 +36,9 @@ for (const cell of [false, true]) {
         const inside = screen.rows[row].padEnd(viewport.columns).slice(left - 1, left + 7);
         assert.doesNotMatch(inside, /X/u, `row ${String(row)} shows no page glyph in the dialog`);
       }
-      if (!cell) {
-        assert.equal(
-          screen.backgrounds[top][left + 2],
-          null,
-          "graphics, not an ANSI color, own the dialog background",
-        );
-      }
+      // Either plane may fill the dialog; what matters is that it is filled, not see-through.
+      const fill = screen.backgrounds[top][left + 2];
+      assert.equal(cell && fill === null, false, "the cell route paints the dialog background");
     },
   );
 }

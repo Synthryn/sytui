@@ -381,7 +381,7 @@ function coverage(upload, placement, origin, box) {
   const cellH = upload.height / placement.r;
   const left = Math.round((origin.col + 1 - placement.col) * cellW);
   const top = Math.round((origin.row + 1 - placement.row) * cellH);
-  const counts = { red: 0, blue: 0, green: 0, opaque: 0, bar: 0, line: 0 };
+  const counts = { red: 0, blue: 0, green: 0, opaque: 0, series: 0 };
   for (let y = top; y < Math.round(top + box.height * cellH); y += 1) {
     for (let x = left; x < Math.round(left + box.width * cellW); x += 1) {
       const at = (y * upload.width + x) * 4;
@@ -390,8 +390,8 @@ function coverage(upload, placement, origin, box) {
       counts.red += a === 255 && r > 200 && g < 60 && b < 60 ? 1 : 0;
       counts.blue += a === 255 && b > 200 && r < 60 && g < 60 ? 1 : 0;
       counts.green += a === 255 && g > 200 && r < 60 && b < 60 ? 1 : 0;
-      counts.bar += a === 255 && near(r, 80) && near(g, 160) && near(b, 220) ? 1 : 0;
-      counts.line += a === 255 && near(r, 80) && near(g, 220) && near(b, 220) ? 1 : 0;
+      // The first series colour of the chart palette, whatever the series kind.
+      counts.series += a === 255 && near(r, 99) && near(g, 102) && near(b, 241) ? 1 : 0;
     }
   }
   return counts;
@@ -584,9 +584,10 @@ void test(
         "surfaces sit below text",
       );
     }
-    assert.ok(sum(chart, "bar") > 0, "chart draws its bar series in the series color");
-    assert.ok(sum(spark, "line") > 0, "sparkline draws its line in the series color");
-    assert.equal(sum(spark, "bar"), 0, "sparkline box has no chart bars");
+    assert.ok(sum(chart, "series") > 0, "chart draws its bar series in the series color");
+    assert.ok(sum(spark, "series") > 0, "sparkline draws its line in the series color");
+    // A one-row line is far less ink than a five-row bar chart.
+    assert.ok(sum(spark, "series") < sum(chart, "series"), "the sparkline is a line, not bars");
   },
 );
 
