@@ -467,17 +467,15 @@ impl NativeTerminal {
         };
         // A refused admission (for example an exhausted startup budget) only
         // forgoes the pixel route; query and geometry evidence stay intact.
-        let Ok(start) =
-            self.start_probe_submission(ProbeSubmission::new(request.spec, request.query), at_ms)
-        else {
-            if let Some(probe) = self.kitty_static_probe.as_mut() {
-                probe.abandon();
-                if let Some(bytes) = probe.cleanup_bytes() {
-                    probe.cleanup_written();
-                    return self.write_probe_bytes(bytes);
-                }
+        let start = match self
+            .start_probe_submission(ProbeSubmission::new(request.spec, request.query), at_ms)
+        {
+            Ok(start) => start,
+            Err(error) => {
+                // The refusal text names probe limits only, never application content.
+                tracing::debug!(event = "sytui.terminal.probe-refused", reason = error.message());
+                return self.abandon_static_probe();
             }
-            return Ok(());
         };
         if let Some(probe) = self.kitty_static_probe.as_mut() {
             probe.bind(&start).map_err(|error| {
@@ -485,6 +483,18 @@ impl NativeTerminal {
             })?;
         }
         self.write_probe_query(&start)
+    }
+
+    /// Stop the static proof early, deleting its image first when one may remain.
+    fn abandon_static_probe(&mut self) -> BindingResult<()> {
+        if let Some(probe) = self.kitty_static_probe.as_mut() {
+            probe.abandon();
+            if let Some(bytes) = probe.cleanup_bytes() {
+                probe.cleanup_written();
+                return self.write_probe_bytes(bytes);
+            }
+        }
+        Ok(())
     }
 
     /// Drop the static proof, deleting its image first when one may remain.
