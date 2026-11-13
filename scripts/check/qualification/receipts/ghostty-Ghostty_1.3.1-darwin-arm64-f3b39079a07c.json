@@ -24,21 +24,9 @@
       "width": 16,
       "height": 34
     },
-    "center": [
-      96,
-      61,
-      139
-    ],
-    "outside": [
-      37,
-      39,
-      45
-    ],
-    "corner": [
-      37,
-      39,
-      45
-    ],
+    "center": [96, 61, 139],
+    "outside": [37, 39, 45],
+    "corner": [37, 39, 45],
     "separation": 94,
     "cardDiffersFromCanvas": true,
     "cornerMatchesCanvas": true

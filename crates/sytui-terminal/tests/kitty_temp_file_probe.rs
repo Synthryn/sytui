@@ -47,6 +47,8 @@ fn base64_decode(input: &str) -> Vec<u8> {
 fn respond(terminal: Terminal, image: u32, query: &str) -> Option<String> {
     let reply =
         |placement: u32, payload: &str| format!("\x1b_Gi={image},p={placement};{payload}\x1b\\");
+    // Real Kitty and Ghostty answer a query under the image id alone, with no placement id.
+    let query_reply = |payload: &str| format!("\x1b_Gi={image};{payload}\x1b\\");
     if query.contains("t=t") {
         let encoded = query.split_once(';')?.1.split('\x1b').next()?;
         let path = String::from_utf8(base64_decode(encoded)).expect("utf-8 path");
@@ -58,9 +60,9 @@ fn respond(terminal: Terminal, image: u32, query: &str) -> Option<String> {
                 assert!(std::path::Path::new(&path).starts_with(std::env::temp_dir()), "{path}");
                 assert_eq!(std::fs::read(&path).expect("file must exist when queried").len(), 4);
                 std::fs::remove_file(&path).expect("terminal deletes after reading");
-                Some(reply(4, "OK"))
+                Some(query_reply("OK"))
             }
-            Terminal::Refuses => Some(reply(4, "EINVAL:unsupported transmission medium")),
+            Terminal::Refuses => Some(query_reply("EINVAL:unsupported transmission medium")),
             Terminal::Silent => None,
         };
     }

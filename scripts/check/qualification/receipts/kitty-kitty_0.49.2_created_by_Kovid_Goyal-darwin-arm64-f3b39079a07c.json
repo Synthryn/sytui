@@ -24,21 +24,9 @@
       "width": 17.02,
       "height": 37.06666666666667
     },
-    "center": [
-      103,
-      59,
-      145
-    ],
-    "outside": [
-      36,
-      35,
-      35
-    ],
-    "corner": [
-      36,
-      35,
-      35
-    ],
+    "center": [103, 59, 145],
+    "outside": [36, 35, 35],
+    "corner": [36, 35, 35],
     "separation": 110,
     "cardDiffersFromCanvas": true,
     "cornerMatchesCanvas": true
