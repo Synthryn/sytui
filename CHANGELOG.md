@@ -115,7 +115,8 @@ rerender }`.
 - The pseudo-terminal suites (Kitty graphics, clipboard, selection, streaming input, stalled output,
   cursor probe, mouse restore, exit, confirm dialog) no longer skip outside macOS arm64: they run wherever
   `node-pty` loads, and `SYTUI_REQUIRE_PTY=1` (set in the CI `check` job) turns a missing pseudo-terminal
-  into a failure. They have not yet been run on Linux.
+  into a failure. On Linux arm64 (glibc) they pass; the stalled-output bound now starts at the last frame
+  that got through, because a Linux terminal queue takes longer to fill.
 - The component theme tokens are declared by default: a bare `<Button>` is styled without passing
   `componentThemeCss()` to `run` or `render`, and its default classes are accepted under
   `strictUtilities`. An application `@theme` is appended after the defaults and overrides them. Apps
