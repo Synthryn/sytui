@@ -802,7 +802,7 @@ fn temp_file_stage(
                     "0",
                     InputEvent::Reply {
                         kind: InputReplyKind::Apc,
-                        command: format!("Gi={},p=4", probe.image_id().get()),
+                        command: format!("Gi={}", probe.image_id().get()),
                         payload: payload.to_owned(),
                     },
                 ),
@@ -828,7 +828,7 @@ fn temp_file_stage_queries_t_t_and_proves_only_from_an_ok_reply() {
 
     let (query, path) = temp_file_stage(&mut probe, &mut coordinator, Some("OK"), true);
     let id = probe.image_id().get();
-    assert!(query.starts_with(&format!("\x1b_Ga=q,f=32,t=t,s=1,v=1,i={id},p=4;")), "{query}");
+    assert!(query.starts_with(&format!("\x1b_Ga=q,f=32,t=t,s=1,v=1,i={id};")), "{query}");
     assert!(path.to_string_lossy().contains("tty-graphics-protocol"));
     let mut encoded = Vec::new();
     crate::kitty_framing::encode_base64(path.to_string_lossy().as_bytes(), &mut encoded);

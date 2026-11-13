@@ -208,9 +208,15 @@ impl KittyStaticProbe {
         }
         let mut query = self.stage_commands(stage)?;
         query.extend_from_slice(KITTY_DEVICE_ATTRIBUTES_QUERY);
-        // The dispatcher keeps settled matchers per generation, so each stage
-        // replies under a distinct placement id (Kitty echoes `p` in replies).
-        let command = format!("Gi={},p={}", self.image.get(), stage.placement());
+        // The dispatcher keeps settled matchers per generation, so each stage needs its own
+        // reply command. Placements echo their `p`; a query reply never carries one, so the
+        // temporary-file query is the only stage answered under the bare image id.
+        let command = match stage {
+            KittyStaticStage::Display | KittyStaticStage::Cleanup => {
+                format!("Gi={},p={}", self.image.get(), stage.placement())
+            }
+            KittyStaticStage::TemporaryFile => format!("Gi={}", self.image.get()),
+        };
         let matcher = ProbeMatcher::new(InputReplyKind::Apc, command)?;
         let request = ProbeRequest {
             query_bytes: query.len(),
@@ -298,7 +304,6 @@ impl KittyStaticProbe {
                         .with_field(KittyField::Width(1))
                         .with_field(KittyField::Height(1))
                         .with_field(image)
-                        .with_field(placement)
                         .with_payload(&name)
                         .map_err(|_| KittyProbeError::InvalidId)?,
                 )
