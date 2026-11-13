@@ -2,8 +2,8 @@
 # remove the entry as soon as the upgrade is possible.
 [advisories]
 ignore = [
-    # time 0.3.45, stack exhaustion while parsing RFC 2822 input. Reached only through
-    # tracing-appender's non-blocking writer, which never parses a date. The fixed release
-    # needs Rust 1.88; the workspace is pinned to 1.85. Recorded 2026-11-13.
-    "RUSTSEC-2026-0009",
+  # time 0.3.45, stack exhaustion while parsing RFC 2822 input. Reached only through
+  # tracing-appender's non-blocking writer, which never parses a date. The fixed release
+  # needs Rust 1.88; the workspace is pinned to 1.85. Recorded 2026-11-13.
+  "RUSTSEC-2026-0009",
 ]
