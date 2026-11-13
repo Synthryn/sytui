@@ -117,7 +117,8 @@ class Graph implements DirectInteractionGraph {
       this.#pendingFocus = null;
       return;
     }
-    if (!this.#mounted.has(node)) {
+    // Already there: asking again changes nothing and would cancel a press in progress.
+    if (!this.#mounted.has(node) || this.focusedNode() === node) {
       this.#pendingFocus = null;
       return;
     }

@@ -12,6 +12,7 @@ import { Popover } from "../../src/components/popover/index.ts";
 import { Header } from "../../src/components/shared/collections/index.ts";
 import { I18nProvider } from "../../src/components/shared/i18n.ts";
 import { getFocused } from "../../src/direct-focus.ts";
+import { componentThemeCss } from "../../src/components/shared/tokens.ts";
 import doc from "../../src/components/menu/menu.doc.ts";
 import itemDoc from "../../src/components/menu/menu-item.doc.ts";
 import sectionDoc from "../../src/components/menu/menu-section.doc.ts";
@@ -201,6 +202,26 @@ describe("Menu", () => {
     expect(log).toEqual(["cut", "copy", "cut"]);
     expect(getFocused()?.id).toBe("trigger");
   });
+
+  // With the component theme a focused item restyles, so frames land between press and release.
+  it.each(["{Escape}", "{Enter}"])(
+    "a press picks an item after the menu was closed with %s",
+    async (key) => {
+      const log: string[] = [];
+      const view = await mount(page({ log }), {
+        ...SIZE,
+        tailwind: { theme: componentThemeCss() },
+      });
+      await open(view);
+      await view.user.keyboard(key);
+      log.length = 0;
+      await open(view);
+      // The first item: it holds focus from the moment the menu opens.
+      await view.user.press(view.getByText("Cut"));
+      expect(log).toEqual(["cut"]);
+      expect(names(view, "menu")).toEqual([]);
+    },
+  );
 
   it("a disabled item neither acts nor closes", async () => {
     const log: string[] = [];

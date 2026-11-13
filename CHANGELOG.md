@@ -199,6 +199,9 @@ rerender }`.
 
 ### Fixed
 
+- A press on the item that already holds focus (the first item of a menu reopened after it was closed
+  from the keyboard) is no longer dropped: a focus request for the node that has focus is not retried, so
+  it cannot cancel the press between its down and its up.
 - A date or time field whose `validationBehavior` prop appears or disappears between renders no longer
   changes its hook order: the enclosing `Form` is always read.
 - Hover works in a real terminal: the session asks for any-motion mouse tracking (DEC 1003) instead of
