@@ -479,7 +479,12 @@ impl<'a> PlannerAnalysis<'a> {
                 reasons
                     .add_reason(RasterPromotionReason::InterleavedStacking)
                     .map_err(paint_error)?;
-                target = self.interleaving_context(entry.context, &candidates, budget)?;
+                // The surface holds the text and the graphics under it. A graphic over it is
+                // an image of its own and stacks above the surface by painter order, so it
+                // must not pull its context (for a dialog, the whole screen) into the surface.
+                let under: Vec<_> =
+                    candidates.iter().copied().filter(|candidate| candidate.before).collect();
+                target = self.interleaving_context(entry.context, &under, budget)?;
             }
         }
         Ok((reasons, target))

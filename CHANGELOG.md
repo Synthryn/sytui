@@ -224,6 +224,9 @@ rerender }`.
 
 ### Fixed
 
+- Opening a dialog over cards that have gradients, rounded corners or shadows no longer re-uploads the
+  whole screen as full-width image strips on the Kitty route (about 4 MB in one frame at 150 columns).
+  Only the cards whose text the dialog covers are redrawn.
 - `SYTUI_PROFILE` no longer charges the wait for queue room and for the host's presentation decision
   to `receipt_ms`; it is `scheduling_ms`. The receipt stage looked like the largest native cost while
   it was mostly waiting on the JavaScript thread.

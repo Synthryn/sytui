@@ -690,3 +690,22 @@ fn a_decoration_that_only_grazes_text_does_not_promote_it() {
     let plan = text_under_a_neighbouring_shadow(2);
     assert!(plan.promotions()[0].reasons().contains(RasterPromotionReason::InterleavedStacking));
 }
+
+#[test]
+fn a_graphic_over_cell_text_does_not_pull_its_context_into_the_text_surface() {
+    // A card holds an image under its cell text; a dialog image paints later, over both.
+    // The card becomes one surface and the dialog stacks above it as its own image. The
+    // dialog's context (the root, so the whole screen) is not rasterized with the card.
+    let card = PaintNode::clip(
+        bounds(),
+        vec![PaintNode::image(image_resource(80), bounds()), text(81, bounds())],
+    );
+    let paint = PaintIR::from_nodes(vec![card, PaintNode::image(image_resource(82), bounds())])
+        .expect("paint");
+    let plan = plan_raster_promotions(&paint).expect("plan");
+    assert_eq!(plan.promotions().len(), 1);
+    let promotion = &plan.promotions()[0];
+    assert!(promotion.reasons().contains(RasterPromotionReason::InterleavedStacking));
+    assert_ne!(promotion.context(), PaintContextId::new(0), "the root is not promoted");
+    assert_eq!(promotion.source_orders(), &[1, 2], "the card's image and text only");
+}
