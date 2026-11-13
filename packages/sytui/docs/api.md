@@ -77,8 +77,8 @@ terminal restoration or stdin parsing.
 `TextField`, `TextArea`, `Select`, `ComboBox`, `Menu`, `Dialog`, `Popover`,
 `Tabs`, `Table`, `Tree`, `Calendar`, `DatePicker` and more (see the
 [product guide](./product-guide.md)). Each has default classes built on the
-theme tokens below, so they need `componentThemeCss()` passed as
-`tailwind.theme`; a string `className` replaces the defaults of that part. State
+theme tokens below, which are always declared, so a component is styled with no
+configuration; a string `className` replaces the defaults of that part. State
 is exposed as `data-*` attributes and render props, and input arrives through
 callbacks such as `onPress`, `onChange` and `onSelectionChange`. Every component has a showcase page with its props,
 keyboard map, accessibility notes and a demo (`npm run showcase`).
@@ -302,7 +302,8 @@ The component tokens are `background`, `foreground`, `primary`,
 `primary-foreground`, `muted`, `muted-foreground`, `accent`,
 `accent-foreground`, `border`, `ring`, `destructive` and
 `destructive-foreground`. `accent` tints a selected row so its text and
-checkbox stay readable. `componentThemeCss` returns an
+checkbox stay readable. Every token has a dark default without any setup; your
+own `@theme` comes after the defaults and wins. `componentThemeCss` returns an
 `@theme` block with a dark default for each; pass it, extended with your own
 entries, as `tailwind.theme`:
 

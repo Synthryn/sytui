@@ -416,7 +416,10 @@ describe("Popover", () => {
       const view = await mount(nested(refs, []), SIZE);
       await open(view);
       await view.user.press(view.getByText("more"));
-      await view.user.press(view.getByText("outer body"));
+      // The inner popover is opaque and covers the end of the outer text: press the part still showing.
+      const lines = view.frame().split("\n");
+      const row = lines.findIndex((line) => line.includes("outer"));
+      await view.user.pointer({ row, column: lines[row]?.indexOf("outer") ?? -1 });
       expect(view.queryByText("deep")).toBeNull();
       expect(view.getByText("outer body")).toBeDefined();
     });

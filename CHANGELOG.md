@@ -109,6 +109,10 @@ rerender }`.
 
 ### Changed
 
+- The component theme tokens are declared by default: a bare `<Button>` is styled without passing
+  `componentThemeCss()` to `run` or `render`, and its default classes are accepted under
+  `strictUtilities`. An application `@theme` is appended after the defaults and overrides them. Apps
+  that rendered components without the theme now get the styled look (fills, focus rings, selection).
 - The default diagnostic log file (`SYTUI_LOG` without `file=`) moved from the shared temp directory to
   the user's own state directory (`$XDG_STATE_HOME/sytui`, `~/Library/Logs/sytui` on macOS,
   `~/.local/state/sytui` elsewhere), created for its owner only. A symbolic link at the log path is

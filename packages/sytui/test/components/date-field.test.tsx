@@ -53,7 +53,7 @@ const shown = (view: Mounted): string =>
   view
     .frame()
     .split("\n")
-    .map((line) => line.trim().replaceAll("\u202f", " "))
+    .map((line) => line.replaceAll("│", " ").trim().replaceAll("\u202f", " "))
     .find((line) => line !== "") ?? "";
 
 /** Presses the cell of the first character of `text` on screen (segments share a text run). */
@@ -111,6 +111,8 @@ describe("DateField", () => {
       docFile: docFile(file),
       element: plain(),
       text: "6/10/2026",
+      // The month holds focus and wears the focus colours: the day is plain field text.
+      themeLabel: "10",
       token: "foreground",
     });
   });

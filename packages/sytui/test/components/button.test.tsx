@@ -251,3 +251,15 @@ describe("Button", () => {
     expect(presses).toBe(200);
   });
 });
+
+describe("Button without configuration", () => {
+  afterEach(unmountAll);
+
+  it("is coloured by the default theme and accepted under strictUtilities", async () => {
+    const view = await mount(h(Button, null, "Go"), { painted: true, strictUtilities: true });
+    const { background, foreground } = view.cell("Go");
+    expect(background).not.toBeNull();
+    expect(foreground).not.toBeNull();
+    expect(background).not.toEqual(foreground);
+  });
+});

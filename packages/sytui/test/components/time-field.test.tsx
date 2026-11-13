@@ -34,7 +34,7 @@ const shown = (view: Mounted): string =>
   view
     .frame()
     .split("\n")
-    .map((line) => line.trim().replaceAll("\u202f", " "))
+    .map((line) => line.replaceAll("│", " ").trim().replaceAll("\u202f", " "))
     .find((line) => line !== "") ?? "";
 
 const spoken = (view: Mounted): Record<string, string | null> =>
@@ -74,6 +74,8 @@ describe("TimeField", () => {
       h(DateInput),
     ),
     text: "14:30",
+    // The hour holds focus and wears the focus colours: the minute is plain field text.
+    themeLabel: "30",
     token: "foreground",
   });
 

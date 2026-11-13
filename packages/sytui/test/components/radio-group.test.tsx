@@ -48,14 +48,10 @@ describe("RadioGroup", () => {
   defineLeafCells({
     doc: groupDoc,
     docFile: groupFile,
-    element: h(
-      RadioGroup,
-      { "aria-label": "Letters", className: (values) => `${values.defaultClassName} text-primary` },
-      h(Radio, { value: "a" }, "Alpha"),
-    ),
+    element: h(RadioGroup, { "aria-label": "Letters" }, h(Radio, { value: "a" }, "Alpha")),
     text: "○ Alpha",
     themeLabel: "Alpha",
-    token: "primary",
+    token: "foreground",
     long: h(RadioGroup, { "aria-label": "Long" }, h(Radio, { value: "a" }, "x".repeat(1000))),
   });
 

@@ -32,7 +32,7 @@ import {
   type TailwindCompilerOptions,
 } from "./tailwind/compiler.ts";
 import { encodeProgramRecord } from "./tailwind/contract.ts";
-import { defaultTailwindCompiler } from "./tailwind/default-compiler.ts";
+import { defaultTailwindCompiler, withComponentTheme } from "./tailwind/default-compiler.ts";
 import { createThemeScopeHost, ThemeScopeHostContext } from "./theme-provider/index.ts";
 import {
   FrameProfiler,
@@ -194,7 +194,7 @@ function createCompilerSlot(tailwind: TailwindCompilerOptions | undefined) {
           current =
             tailwind === undefined
               ? await defaultTailwindCompiler()
-              : await createTailwindCompiler(tailwind);
+              : await createTailwindCompiler(withComponentTheme(tailwind));
         })();
         // The failure surfaces where `start` awaits it, not as an unhandled rejection.
         building.catch(() => undefined);

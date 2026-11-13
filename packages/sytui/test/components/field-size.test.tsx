@@ -214,7 +214,10 @@ describe("field size", () => {
     expect(view.getByText("below select").row).toBe(view.getByText("below input").row);
     expect(view.getByText("below select").row).toBe(3);
     // Two cells of padding, the value, then the arrow two cells before the end of the 24-cell trigger.
-    expect(view.frame().split("\n")[1]).toMatch(/^ {2}Select an item {5}v {2}/u);
+    // The focus ring draws its edge lines in the first and last of those cells.
+    expect(view.frame().split("\n")[1]?.replaceAll("│", " ")).toMatch(
+      /^ {2}Select an item {5}v {2}/u,
+    );
   });
 
   it("an invalid Select rings its trigger like an invalid Input", async () => {

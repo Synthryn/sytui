@@ -32,14 +32,10 @@ describe("CheckboxGroup", () => {
     doc,
     docFile: new URL("../../src/components/checkbox-group/checkbox-group.doc.ts", import.meta.url)
       .pathname,
-    element: h(
-      CheckboxGroup,
-      { "aria-label": "Letters", className: (values) => `${values.defaultClassName} text-primary` },
-      h(Checkbox, { value: "a" }, "Alpha"),
-    ),
+    element: h(CheckboxGroup, { "aria-label": "Letters" }, h(Checkbox, { value: "a" }, "Alpha")),
     text: "□ Alpha",
     themeLabel: "Alpha",
-    token: "primary",
+    token: "foreground",
     long: h(CheckboxGroup, { "aria-label": "Long" }, h(Checkbox, { value: "a" }, "x".repeat(1000))),
   });
 

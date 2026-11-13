@@ -90,7 +90,7 @@ async function interact(view: Mounted, into: Set<string>, hoverDelay: number): P
   const first = view
     .frame()
     .split("\n")
-    .map((line) => line.trim())
+    .map((line) => line.replaceAll("│", " ").trim())
     .find((line) => line !== "");
   // Controls laid out in a row share a line: then the text of the first one is the target.
   const target =

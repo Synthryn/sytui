@@ -55,7 +55,7 @@ export const lines = (view: Mounted): string[] =>
   view
     .frame()
     .split("\n")
-    .map((line) => line.trim().replaceAll("\u202f", " "));
+    .map((line) => line.replaceAll("│", " ").trim().replaceAll("\u202f", " "));
 
 /** The picker's input: the first line with a year in it, without the `v` popup button on its row. */
 export const firstLine = (view: Mounted): string =>
