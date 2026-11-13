@@ -7,6 +7,8 @@ All notable changes to SyTUI are recorded here. Every package is a private
 
 ### Added
 
+- The showcase page column shows a scroll thumb: how much of the page is visible and where the
+  reader is in it.
 - A warning (`SYTUI_STYLE_NO_EFFECT`) when `flex-col`, `flex-row`, `flex-wrap` or `gap-*` sits on an
   element that is not a flex or grid container, where it does nothing. It names the class and the
   remedy (add `flex`), is logged once per component and class, and never fails `strictUtilities`.

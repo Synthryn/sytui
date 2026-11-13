@@ -24,6 +24,7 @@ import {
 import type { AppPage, AppPageProps } from "./app-page.ts";
 import { filterDocs } from "./filter.ts";
 import { DocPage, ROLE } from "./page.tsx";
+import { ScrollPanel } from "./scroll.tsx";
 import { APP_PAGES } from "./pages.tsx";
 import { THEMES, type ThemeMode, type TokenSet } from "./theme.ts";
 import { ICON } from "./icons.ts";
@@ -267,7 +268,7 @@ export function Showcase(props: ShowcaseProps = {}): ReactElement {
           ) : null}
           {showPage ? (
             <view className="flex flex-col flex-1 min-w-0 bg-card rounded-xl px-4 py-1 mr-2">
-              <view className="flex flex-col flex-1 min-h-0 overflow-y-auto items-center">
+              <ScrollPanel className="items-center">
                 {doc === undefined ? null : "Page" in doc ? (
                   <AppPageView
                     key={doc.slug}
@@ -288,7 +289,7 @@ export function Showcase(props: ShowcaseProps = {}): ReactElement {
                 ) : (
                   <DocPage doc={doc} clipboard={props.clipboard} />
                 )}
-              </view>
+              </ScrollPanel>
             </view>
           ) : null}
         </view>
