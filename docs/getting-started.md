@@ -22,7 +22,12 @@ forward Kitty graphics by default. To opt in, when the outer terminal supports K
 
 ```tmux
 set -g allow-passthrough on
+set -as terminal-features ",xterm-kitty:RGB:usstyle"
 ```
+
+The `usstyle` feature matters: the placeholder cells carry the placement in their underline
+colour, and tmux drops that colour without it, which leaves black cells where images belong.
+Replace `xterm-kitty` with the outer terminal's `TERM` if it differs.
 
 <!-- docs-example: skip -->
 

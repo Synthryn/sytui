@@ -230,6 +230,9 @@ rerender }`.
 
 ### Fixed
 
+- The tmux instructions now include `terminal-features ",xterm-kitty:RGB:usstyle"`. Without `usstyle`
+  tmux drops the underline colour that carries each image placement, and real Kitty showed black cells
+  instead of images.
 - Opening a dialog over cards that have gradients, rounded corners or shadows no longer re-uploads the
   whole screen as full-width image strips on the Kitty route (about 4 MB in one frame at 150 columns).
   Only the cards whose text the dialog covers are redrawn.
