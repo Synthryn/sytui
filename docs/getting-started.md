@@ -118,6 +118,9 @@ and `@custom-variant` rules with the `tailwind` option of `run`. `ThemeProvider`
 switches theme variables (the showcase uses `bg-background`, `text-primary` and
 other semantic tokens for dark and light).
 
+[Tailwind support](./tailwind-support.md) lists, utility by utility, what works on the cell
+route, what does not yet, and what cells cannot show.
+
 ## Components
 
 `sytui` exports React Aria-shaped components: Button, ToggleButton, TextField,

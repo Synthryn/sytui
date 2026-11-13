@@ -7,6 +7,9 @@ All notable changes to SyTUI are recorded here. Every package is a private
 
 ### Added
 
+- `docs/tailwind-support.md`: a generated table of 187 representative Tailwind utilities on the cell
+  route (works, does not work yet, or outside what cells can show), checked against the probe matrix in
+  the gate. The probe baseline now holds all 149 passing rows.
 - `ButtonSize` and `FieldSize` are exported from `sytui`.
 - `user.type(target, text)` in `sytui/testing` presses the target, then types into it; any call that is
   neither `(text)` nor `(target, text)` throws a `TypeError` naming both shapes.

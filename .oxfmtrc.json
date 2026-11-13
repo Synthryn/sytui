@@ -9,6 +9,7 @@
     "rust-toolchain.toml",
     "rustfmt.toml",
     "packages/sytui/release-metadata.json",
+    "docs/tailwind-support.md",
     "spec/sytui/styleir-layout-catalog.json",
     "spec/tailwind-compat-0.5.json",
     "spec/tailwind-compat-tailwind-build.html",
