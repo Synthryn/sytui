@@ -25,7 +25,7 @@
     "smoke": "node test/runtime-smoke.mjs",
     "smoke:bun": "npm run build && bun run test/runtime-smoke.mjs",
     "pty": "node --test --test-concurrency=1 --test-timeout=70000 test/pty-smoke.test.mjs && npm run qualification",
-    "qualification": "node --test --test-concurrency=1 ../scripts/check/qualification/buttons.test.mjs ../scripts/check/qualification/kitty-model.test.mjs ../scripts/check/qualification/opacity-default-canvas.test.mjs ../scripts/check/qualification/overlay-occlusion.test.mjs ../scripts/check/qualification/pixel-assert.test.mjs ../scripts/check/qualification/probe-replies.test.mjs ../scripts/check/qualification/routes.test.mjs ../scripts/check/qualification/scenarios.test.mjs ../scripts/check/qualification/showcase.test.mjs ../scripts/check/qualification/wezterm-profile.test.mjs",
+    "qualification": "node --test --test-concurrency=1 ../scripts/check/qualification/buttons.test.mjs ../scripts/check/qualification/kitty-model.test.mjs ../scripts/check/qualification/opacity-default-canvas.test.mjs ../scripts/check/qualification/overlay-occlusion.test.mjs ../scripts/check/qualification/pixel-assert.test.mjs ../scripts/check/qualification/probe-replies.test.mjs ../scripts/check/qualification/routes.test.mjs ../scripts/check/qualification/scenarios.test.mjs ../scripts/check/qualification/showcase.test.mjs ../scripts/check/qualification/transforms.test.mjs ../scripts/check/qualification/wezterm-profile.test.mjs",
     "pack:install": "node test/packed-install-smoke.mjs",
     "pack:install:node": "node test/packed-install-smoke.mjs node",
     "pack:install:bun": "bun test/packed-install-smoke.mjs bun",

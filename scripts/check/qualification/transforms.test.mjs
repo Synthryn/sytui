@@ -1,6 +1,6 @@
 // D-32 on the Kitty route: `translate-*`, `scale-*`, `hover:scale-105` and `active:scale-95`
-// move and scale the card's raster surface, measured as the pixel box of the card's own colour
-// on screen (placement cell + pixel offset + crop, over the decoded uploads). A transform
+// move and scale the card, measured as the pixel box of the card's own colour on the composed
+// screen (red cell backgrounds plus the red pixels of the placements on screen). A transform
 // transition (D-36) is measured the same way, frame by frame, between its rest and end boxes.
 // The cell route keeps the layout box: its screen is identical with and without the class.
 //
@@ -21,7 +21,7 @@ import {
   SETTLED_QUIET_SECONDS,
 } from "./harness.mjs";
 import { decodeRgbaUploads, parseGraphicsStream } from "./kitty-model.mjs";
-import { renderCells } from "./screen-model.mjs";
+import { renderCells, renderStyledCells } from "./screen-model.mjs";
 
 const FIXTURE = `${REPOSITORY_ROOT}/scripts/check/qualification/fixtures/transform-app.mjs`;
 const skip = ptyUnavailableReason() ?? false;
@@ -30,8 +30,8 @@ const VIEWPORT = { columns: 40, rows: 12 };
 const CELL = { width: 10, height: 22 };
 // A logical pixel is a sixteenth of a cell height (`LengthScale`), on both axes.
 const DEVICE_PER_LOGICAL = CELL.height / 16;
-// A cell inside the card (columns 13..20, rows 3..5 at rest).
-const OVER_CARD = { column: 15, row: 4 };
+// A cell inside the card: at rest it covers columns 17..27 and rows 3..6 (160..270 by 44..132 px).
+const OVER_CARD = { column: 22, row: 5 };
 const ESC = "\u001b";
 const mouse = (code, { column, row }) => `${ESC}[<${code};${column};${row}M`;
 const HOVER = mouse(35, OVER_CARD);
@@ -70,69 +70,92 @@ function card(classes, { act, cell = false } = {}) {
 const isRed = (rgba, at) =>
   rgba[at] === 255 && rgba[at + 1] === 0 && rgba[at + 2] === 0 && rgba[at + 3] === 255;
 
-/** The red pixels' box inside an upload, in image pixels, or null. */
-function redBox(upload) {
-  const { width, height, rgba } = upload;
-  const box = { left: width, top: height, right: -1, bottom: -1 };
-  for (let at = 0; at < rgba.length; at += 4) {
-    if (!isRed(rgba, at)) continue;
-    const pixel = at / 4;
-    const x = pixel % width;
-    const y = Math.floor(pixel / width);
-    box.left = Math.min(box.left, x);
-    box.right = Math.max(box.right, x);
-    box.top = Math.min(box.top, y);
-    box.bottom = Math.max(box.bottom, y);
-  }
-  return box.right < 0 ? null : box;
-}
+const SYNC_END = "\u001b[?2026l";
+const CARD_RED = "#ff0000";
 
 /**
- * The card's screen box (device pixels) at every placement of the run, in order: the cell the
- * placement starts in, its pixel offset, and the crop of the image it shows, applied to the
- * red box of the upload resident at that moment.
+ * The card's box on screen (device pixels) once the output up to `end` is drawn, or null when
+ * nothing red shows: the union of the red cell backgrounds and of the red pixels the placements
+ * alive at that point show (start cell + pixel offset + crop). A card at rest is cells with
+ * image corners; a transformed card is one image.
  */
-function boxes(run) {
-  const { commands } = parseGraphicsStream(run.transcript);
-  const boxesOfImage = new Map();
-  let uploads = new Map();
-  let uploadCount = 0;
-  const found = [];
-  for (const command of commands) {
-    if (command.action === "p" && command.row !== undefined) {
-      const known = commands.filter(
-        (earlier) => earlier.offset < command.offset && /^[tT]$/u.test(earlier.action),
-      ).length;
-      if (known !== uploadCount) {
-        uploadCount = known;
-        uploads = decodeRgbaUploads(run.transcript.subarray(0, command.offset));
-        boxesOfImage.clear();
+function composedBox(run, end) {
+  const drawn = run.transcript.subarray(0, end);
+  const box = { left: Infinity, top: Infinity, right: -1, bottom: -1 };
+  const add = (left, top, right, bottom) => {
+    box.left = Math.min(box.left, left);
+    box.top = Math.min(box.top, top);
+    box.right = Math.max(box.right, right);
+    box.bottom = Math.max(box.bottom, bottom);
+  };
+  renderStyledCells(drawn, VIEWPORT).backgrounds.forEach((cells, row) => {
+    cells.forEach((background, column) => {
+      if (background !== CARD_RED) return;
+      add(
+        column * CELL.width,
+        row * CELL.height,
+        (column + 1) * CELL.width,
+        (row + 1) * CELL.height,
+      );
+    });
+  });
+  const uploads = decodeRgbaUploads(drawn);
+  for (const command of livePlacements(parseGraphicsStream(drawn).commands)) {
+    const upload = uploads.get(command.imageId);
+    if (upload === undefined) continue;
+    const number = (name, fallback) => Number(command.keys[name] ?? fallback);
+    const cropLeft = number("x", 0);
+    const cropTop = number("y", 0);
+    const cropRight = cropLeft + number("w", upload.width);
+    const cropBottom = cropTop + number("h", upload.height);
+    const originX = (command.col - 1) * CELL.width + number("X", 0) - cropLeft;
+    const originY = (command.row - 1) * CELL.height + number("Y", 0) - cropTop;
+    for (let y = cropTop; y < cropBottom; y += 1) {
+      for (let x = cropLeft; x < cropRight; x += 1) {
+        if (!isRed(upload.rgba, (y * upload.width + x) * 4)) continue;
+        add(originX + x, originY + y, originX + x + 1, originY + y + 1);
       }
-      const upload = uploads.get(command.imageId);
-      if (upload === undefined) continue;
-      if (!boxesOfImage.has(command.imageId)) boxesOfImage.set(command.imageId, redBox(upload));
-      const red = boxesOfImage.get(command.imageId);
-      if (red === null) continue;
-      const number = (name, fallback) => Number(command.keys[name] ?? fallback);
-      const cropLeft = number("x", 0);
-      const cropTop = number("y", 0);
-      const cropRight = cropLeft + number("w", upload.width);
-      const cropBottom = cropTop + number("h", upload.height);
-      const left = Math.max(red.left, cropLeft);
-      const top = Math.max(red.top, cropTop);
-      const right = Math.min(red.right + 1, cropRight);
-      const bottom = Math.min(red.bottom + 1, cropBottom);
-      const originX = (command.col - 1) * CELL.width + number("X", 0) - cropLeft;
-      const originY = (command.row - 1) * CELL.height + number("Y", 0) - cropTop;
-      found.push({
-        left: originX + left,
-        top: originY + top,
-        width: right - left,
-        height: bottom - top,
-      });
     }
   }
-  return found;
+  if (box.right < 0) return null;
+  return {
+    left: box.left,
+    top: box.top,
+    width: box.right - box.left,
+    height: box.bottom - box.top,
+  };
+}
+
+/** The placements still on screen after `commands`: a delete takes its image's placements away. */
+function livePlacements(commands) {
+  const live = new Map();
+  for (const command of commands) {
+    if (command.action === "p" && command.row !== undefined) {
+      live.set(`${String(command.imageId)}:${String(command.placementId)}`, command);
+    } else if (command.action === "d") {
+      const scope = String(command.keys.d ?? "a").toLowerCase();
+      for (const [key, placed] of live) {
+        const sameImage = scope === "a" || placed.imageId === command.imageId;
+        const samePlacement =
+          scope === "a" ||
+          command.placementId === undefined ||
+          placed.placementId === command.placementId;
+        if (sameImage && samePlacement) live.delete(key);
+      }
+    }
+  }
+  return live.values();
+}
+
+/** The card's screen box after every completed frame of the run, in order. */
+function boxes(run) {
+  const text = run.transcript.toString("latin1");
+  const ends = [];
+  for (let at = text.indexOf(SYNC_END); at >= 0; at = text.indexOf(SYNC_END, at + 1)) {
+    ends.push(at + SYNC_END.length);
+  }
+  assert.ok(ends.length > 0, "the run draws synchronized frames");
+  return ends.map((end) => composedBox(run, end)).filter((box) => box !== null);
 }
 
 const first = (run) => boxes(run)[0];
