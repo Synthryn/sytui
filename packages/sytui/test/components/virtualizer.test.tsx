@@ -177,7 +177,8 @@ describe("virtualizer in cells", () => {
     await result.user.keyboard("{PageDown}");
     expect(lines(result)).toContain("> Row 9");
     expect(names(result)).toEqual(Array.from({ length: 10 }, (_, i) => i));
-  });
+    // 304 keys take 1.6 s alone and over 5 s beside the rest of the gate; speed has its own budget.
+  }, 20_000);
 
   it("scrolls to an unrendered key and keeps the focused row mounted far outside the window", async () => {
     const result = await mountList(10_000);
