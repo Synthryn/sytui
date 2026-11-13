@@ -5,6 +5,7 @@ import { CheckboxGroup } from "../../src/components/checkbox-group/index.ts";
 import doc from "../../src/components/checkbox-group/checkbox-group.doc.ts";
 import { FieldError } from "../../src/components/field-error/index.ts";
 import { Label } from "../../src/components/label/index.ts";
+import { Separator } from "../../src/components/separator/index.ts";
 import { Text } from "../../src/components/text/index.ts";
 import { getFocused } from "../../src/direct-focus.ts";
 import { defineLeafCells } from "./matrix.ts";
@@ -254,5 +255,26 @@ describe("CheckboxGroup", () => {
     }
     await view.rerender(h("view", null, h(Controlled)));
     expect(view.getByRole("group", { name: "Cycle" })).toBeDefined();
+  });
+
+  it("is as wide as its widest item, so a separator inside it does not span the screen", async () => {
+    const view = await mount(
+      h(
+        "view",
+        { className: "flex flex-col" },
+        h(
+          CheckboxGroup,
+          { "aria-label": "Toppings" },
+          h(Checkbox, { value: "a" }, "Ham"),
+          h(Separator, null),
+          h(Checkbox, { value: "b" }, "Pineapple"),
+        ),
+      ),
+      { columns: 40, rows: 6 },
+    );
+    const lines = view.frame().split("\n");
+    const widest = lines.find((line) => line.includes("Pineapple"));
+    const rule = lines.find((line) => line.includes("\u2500"));
+    expect(rule?.trimEnd().length).toBe(widest?.trimEnd().length);
   });
 });

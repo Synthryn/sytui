@@ -38,7 +38,7 @@ export interface CheckboxGroupProps extends RenderProps<CheckboxGroupRenderProps
 
 export const CheckboxGroupContext = createSlotContext<CheckboxGroupProps, DirectHandle>();
 
-export const CHECKBOX_GROUP_CLASS_NAME = "flex flex-col";
+export const CHECKBOX_GROUP_CLASS_NAME = "flex flex-col w-fit";
 
 /**
  * Owns the selection of the `Checkbox`es inside it. Named by its `Label` (or `aria-label`);

@@ -120,6 +120,8 @@ rerender }`.
 
 ### Changed
 
+- `CheckboxGroup` and a vertical `RadioGroup` are as wide as their widest item by default (`w-fit`), so a
+  `Separator` inside one no longer spans the screen. Pass `className` to stretch them.
 - `npm run check` now runs the pixel-route qualification suites that pass (thirteen files, 67 tests: Kitty
   scenarios, transforms, dialog occlusion, routes, showcase doc page and the terminal models). Three
   showcase pages are compared with PNG goldens composed from the cell backgrounds and the images on

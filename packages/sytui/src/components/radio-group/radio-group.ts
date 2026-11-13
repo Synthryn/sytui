@@ -47,7 +47,7 @@ export const RadioGroupContext = createSlotContext<RadioGroupProps, DirectHandle
 
 /** Default utilities per orientation (theme tokens only). */
 export const RADIO_GROUP_CLASS_NAME = Object.freeze({
-  vertical: "flex flex-col",
+  vertical: "flex flex-col w-fit",
   horizontal: "flex flex-row gap-2",
 });
 
