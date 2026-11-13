@@ -49,6 +49,12 @@ export function createProbeResponder({ cols, rows, cellPixelWidth, cellPixelHeig
     }
     if (image === undefined) return;
     const ident = `i=${image}${placement !== undefined && action !== "q" ? `,p=${placement}` : ""}`;
+    if (pairs.get("t") === "t") {
+      // This terminal shares no files with the app, so it refuses the temporary-file medium.
+      if (quiet !== "2")
+        replies.push(`\x1b_G${ident};EINVAL:unsupported transmission medium\x1b\\`);
+      return;
+    }
     if (action === "p" && !images.has(image)) {
       if (quiet !== "2") replies.push(`\x1b_G${ident};ENOENT:Image not found\x1b\\`);
       return;

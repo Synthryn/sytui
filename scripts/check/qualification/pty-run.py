@@ -128,6 +128,12 @@ def kitty_reply(control):
     if image is None:
         return
     ident = b"i=" + image + (b",p=" + pairs[b"p"] if b"p" in pairs and action != b"q" else b"")
+    if pairs.get(b"t") == b"t":
+        # This terminal shares no files with the app, so it refuses the temporary-file medium
+        # and every image stays in the byte stream the models read.
+        if quiet != b"2":
+            reply(b"\x1b_G" + ident + b";EINVAL:unsupported transmission medium\x1b\\")
+        return
     if action == b"p" and options.no_placement_reply and image in images:
         return
     if action == b"p" and image not in images:
