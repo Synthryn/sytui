@@ -14,8 +14,14 @@ export interface PointerInput {
 export interface User {
   /** Point at the target, press the primary button and release it. */
   press: (target: TestHandle) => Promise<void>;
-  /** Type printable text into the focused input, one character at a time. */
-  type: (text: string) => Promise<void>;
+  /**
+   * Type printable text, one character at a time: into the focused input, or into `target` after
+   * pressing it so it holds focus.
+   */
+  type: {
+    (text: string): Promise<void>;
+    (target: TestHandle, text: string): Promise<void>;
+  };
   /** Send keys: plain characters and `{Enter}`, `{Tab}`, `{Escape}`, `{ArrowUp}`, `{Ctrl+c}`, `{Shift+Tab}`, or held modifiers (`{Shift>}{Tab}{/Shift}`)... (`{{` is a brace). */
   keyboard: (keys: string) => Promise<void>;
   pointer: (input: PointerInput) => Promise<void>;
@@ -204,7 +210,15 @@ export function createUser(
   };
   return Object.freeze({
     press: (target: TestHandle) => pointer({ target }),
-    type: async (text: string) => {
+    type: async (first: string | TestHandle, second?: string) => {
+      const target = typeof first === "string" ? null : first;
+      const text = target === null ? first : second;
+      const shape =
+        target === null ? second === undefined : typeof target === "object" && target !== null;
+      if (!shape || typeof text !== "string") {
+        throw new TypeError("user.type: expected (text) or (target, text)");
+      }
+      if (target !== null) await pointer({ target });
       for (const character of text) input.feed(character);
       await settle();
     },

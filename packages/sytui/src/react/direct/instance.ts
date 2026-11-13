@@ -21,7 +21,9 @@ export function kindOfType(type: string): DirectKind {
   const native = NATIVE_KINDS.get(type);
   if (native !== undefined) return native;
 
-  throw new ReactHostError(`unsupported React host element ${type}`);
+  throw new ReactHostError(
+    `unsupported React host element ${type}. SyTUI has no DOM: use <view> for containers and <text> for text (also <input>, <scroll-area>).`,
+  );
 }
 
 export function createInstance(

@@ -7,6 +7,10 @@ All notable changes to SyTUI are recorded here. Every package is a private
 
 ### Added
 
+- `user.type(target, text)` in `sytui/testing` presses the target, then types into it; any call that is
+  neither `(text)` nor `(target, text)` throws a `TypeError` naming both shapes.
+- The error for an unsupported host element (`<div>`, `<span>`, ...) now says what to use instead:
+  `<view>` for containers and `<text>` for text.
 - `Chart` with `profile="paint"` or `"auto"` prints text around its plot: a value at every y tick, the
   authored point labels under the plot (one that would touch its neighbour is left out) and, with
   `showLegend`, a row of coloured swatches and series labels above it. The engine has no text that only
