@@ -2705,5 +2705,8 @@ fn evidence_for_a_node_removed_since_the_last_frame_is_dropped_not_fatal() {
     lay_out(&mut engine, 20, 1);
     let frame = engine.commit_frame(20).expect("frame");
     assert_eq!(frame.screen().text_at(0, 0), Some("k"));
-    assert!(!frame.warnings().is_empty(), "the kept text is still hovered: {:?}", frame.warnings());
+    // `hover:opacity-40` is resolved on it: 40% of 255.
+    let styles = engine.node(kept).expect("kept node").styles().clone();
+    assert_eq!(styles.get("opacity"), Some(&PropertyValue::Integer(102)), "{styles:?}");
+    assert!(engine.node(gone).is_err(), "the removed node stays removed");
 }
