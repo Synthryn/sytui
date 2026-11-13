@@ -764,12 +764,20 @@ impl LayoutMapper {
         retained: &RetainedNode,
     ) -> Result<Option<MeasuredIntrinsic>, LayoutMappingError> {
         let measured = match measurements.get(&id).copied() {
-            Some(size) => Some(MeasuredIntrinsic { size, baseline: None }),
-            None => self.measurement(retained)?,
+            Some(size) => {
+                self.validate_size(size, "intrinsic measurement")?;
+                Some(MeasuredIntrinsic { size, baseline: None })
+            }
+            // Text the engine measures follows what the user typed or pasted, so a size past the
+            // layout limit is cut to the limit instead of refusing the frame.
+            None => self.measurement(retained)?.map(|measured| MeasuredIntrinsic {
+                size: LayoutSize {
+                    width: measured.size.width.min(self.limits.max_dimension),
+                    height: measured.size.height.min(self.limits.max_dimension),
+                },
+                baseline: measured.baseline,
+            }),
         };
-        if let Some(measured) = measured {
-            self.validate_size(measured.size, "intrinsic measurement")?;
-        }
         Ok(measured)
     }
 

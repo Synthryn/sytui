@@ -237,6 +237,9 @@ rerender }`.
 
 ### Fixed
 
+- Text longer than the widest box layout can describe (a 40 KB paste into an input) ended the app
+  with "intrinsic measurement exceeds maximum dimension". Its measured size is now cut to the
+  limit.
 - Terminal input the parser only partly read ended the app with a terminal handle failure: a
   malformed sequence it discarded mid-read, or more events than one feed takes (a big paste from a
   terminal without bracketed paste). The session now feeds on what the parser hands back, and a

@@ -311,3 +311,32 @@ fn overlay_root_packs_at_the_start_unless_it_authors_align_items() {
     assert_eq!(overlay_root_align(None), crate::layout::LayoutAlign::Start);
     assert_eq!(overlay_root_align(Some("center")), crate::layout::LayoutAlign::Center);
 }
+
+#[test]
+fn text_longer_than_the_layout_limit_is_cut_to_it_instead_of_refusing_the_frame() {
+    let session = SessionId::new(1).expect("session");
+    let generation = NodeGeneration::new(1).expect("generation");
+    let root_id = NodeId::new(1).expect("root");
+    let text_id = NodeId::new(2).expect("text");
+    let mut root = RetainedNode::new(
+        HostHandle::new(session, root_id, generation),
+        crate::NodeKind::Root,
+        None,
+    );
+    root.children.push(text_id);
+    let mut text = RetainedNode::new(
+        HostHandle::new(session, text_id, generation),
+        crate::NodeKind::Text,
+        // A paste larger than the widest box layout can describe.
+        Some("x".repeat(50_000)),
+    );
+    text.parent = Some(root_id);
+    let mut state = EngineState::default();
+    state.nodes.insert(root_id, std::sync::Arc::new(root));
+    state.nodes.insert(text_id, std::sync::Arc::new(text));
+    state.roots.push(root_id);
+    let mapped = mapper()
+        .map_state(&state, &BTreeMap::new(), LayoutViewport { columns: 20, rows: 8 })
+        .expect("the frame is still laid out");
+    assert_eq!(mapped.children[0].children.len(), 1);
+}
