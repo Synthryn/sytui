@@ -115,6 +115,9 @@ rerender }`.
 
 ### Changed
 
+- After `SIGTERM`, `SIGHUP`, `SIGQUIT`, `SIGABRT` or `SIGPIPE`, an app whose cleanup has not finished
+  within three seconds ends with that signal anyway, so a process can no longer outlive a terminal
+  that went away. `SIGINT` is not bounded: the app may be asking the user to confirm.
 - The pseudo-terminal suites (Kitty graphics, clipboard, selection, streaming input, stalled output,
   cursor probe, mouse restore, exit, confirm dialog) no longer skip outside macOS arm64: they run wherever
   `node-pty` loads, and `SYTUI_REQUIRE_PTY=1` (set in the CI `check` job) turns a missing pseudo-terminal

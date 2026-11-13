@@ -39,6 +39,7 @@ import {
 } from "./capabilities.ts";
 import { isCtrlCInterruptKey } from "./interrupt-key.ts";
 import {
+  escalateProcessSignal,
   processSignals,
   requireOwnedProcessHooks,
   resolveProcessHooks,
@@ -297,6 +298,19 @@ function createInteractionDispatchQueue(
   return queue;
 }
 
+/**
+ * How long cleanup may take after a terminating signal before the process ends anyway. An
+ * interactive interrupt is not bounded: the app may be asking the user to confirm.
+ */
+export const SHUTDOWN_WATCHDOG_MS = 3_000;
+const SHUTDOWN_WATCHDOG_SIGNALS: ReadonlySet<SytuiProcessSignal> = new Set([
+  "SIGTERM",
+  "SIGHUP",
+  "SIGQUIT",
+  "SIGABRT",
+  "SIGPIPE",
+]);
+
 function createInterruptCloser(close: () => Promise<unknown> | undefined): () => void {
   let closeOperation: Promise<unknown> | null = null;
   return (): void => {
@@ -336,7 +350,7 @@ export function createReadHandler(
 }
 
 export function installInterruptHandlers<State>(
-  app: SytuiApp<State>,
+  app: Pick<SytuiApp<State>, "close">,
   options: SytuiInterruptOptions | undefined,
   onSignal?: (signal: SytuiProcessSignal) => void,
   ownedProcessHooks?: SytuiOwnedProcessHooks,
@@ -355,16 +369,35 @@ export function installInterruptHandlers<State>(
     );
   }
   const closeOnInterrupt = createInterruptCloser(() => app.close());
+  const installed: Array<readonly [SytuiProcessSignal, () => void]> = [];
+  let removed = false;
+  let pendingSignal: SytuiProcessSignal | null = null;
+  let watchdog: ReturnType<typeof setTimeout> | null = null;
+  const armWatchdog = (signal: SytuiProcessSignal): void => {
+    if (!SHUTDOWN_WATCHDOG_SIGNALS.has(signal)) return;
+    pendingSignal = escalateProcessSignal(pendingSignal, signal);
+    watchdog ??= setTimeout((): void => {
+      // Cleanup did not finish: stop waiting and let the signal end the process.
+      const strongest = pendingSignal ?? signal;
+      removed = true;
+      try {
+        removeInterruptHandlers(processHooks, installed);
+      } finally {
+        processHooks.raise(strongest);
+      }
+    }, SHUTDOWN_WATCHDOG_MS);
+    watchdog.unref();
+  };
   const listeners: readonly (readonly [SytuiProcessSignal, () => void])[] = signals.map(
     (signal): readonly [SytuiProcessSignal, () => void] => [
       signal,
       (): void => {
         onSignal?.(signal);
+        armWatchdog(signal);
         closeOnInterrupt();
       },
     ],
   );
-  const installed: Array<readonly [SytuiProcessSignal, () => void]> = [];
   try {
     for (const [signal, listener] of listeners) {
       processHooks.on(signal, listener);
@@ -379,8 +412,9 @@ export function installInterruptHandlers<State>(
     }
     throw failure;
   }
-  let removed = false;
   return (): void => {
+    if (watchdog !== null) clearTimeout(watchdog);
+    watchdog = null;
     if (removed) return;
     removeInterruptHandlers(processHooks, installed);
     removed = true;
