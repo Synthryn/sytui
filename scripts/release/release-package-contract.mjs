@@ -46,7 +46,7 @@ const REQUIRED_PACKAGE_RELEASE_SCRIPTS = Object.freeze({
     lint: "oxlint --type-aware --deny-warnings src test scripts",
     "format:check": "oxfmt --config ../../.oxfmtrc.json --check src test scripts",
     "metadata:check": "node --test test/package-metadata.test.mjs",
-    test: "node ../../scripts/check/run-prepared-package-tests.mjs && vitest run --config vitest.config.ts && node --test scripts/native-provenance.test.mjs scripts/pack-check.test.mjs test/host/native-import-cycle.test.mjs test/core/retained-host-removal.test.mjs test/public-contract-types.test.mjs test/public-import.test.mjs && node --test --test-concurrency=2 test/starter-import.test.mjs && npm run test:native-selection:pty && npm run test:terminal:pty && npm run test:lifecycle:pty && npm run test:pty-harness",
+    test: "node ../../scripts/check/run-prepared-package-tests.mjs && vitest run --config vitest.config.ts && node --test scripts/native-provenance.test.mjs scripts/pack-check.test.mjs test/host/native-import-cycle.test.mjs test/host/host-barrel.test.mjs test/native-provenance-drift.test.mjs test/core/retained-host-removal.test.mjs test/public-contract-types.test.mjs test/public-import.test.mjs && node --test --test-concurrency=2 test/starter-import.test.mjs && npm run test:native-selection:pty && npm run test:terminal:pty && npm run test:lifecycle:pty && npm run test:pty-harness",
     "test:pty-harness":
       "node --test --test-concurrency=1 test/pty/pty-smoke.test.mjs test/pty/owned-pty-guardian.test.mjs",
     "test:lifecycle:pty":
