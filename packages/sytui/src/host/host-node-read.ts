@@ -42,7 +42,7 @@ import {
   mergeNativeInputResults,
   nativeEventsReceipt,
 } from "./host-node-read-receipts.ts";
-import { retryWhileNativeBackpressured } from "./native-backpressure.ts";
+import { feedNativeInputInParts } from "./native-input-parts.ts";
 import { inputArrivalRanges } from "./stdio-utils.ts";
 
 type ReadRace =
@@ -483,10 +483,7 @@ export class NodeHostReader {
             : undefined;
           if (!canContinue()) return this.inactiveInputReceipt();
           const nativeResult = await this.trackNativeInputAdmission(() =>
-            retryWhileNativeBackpressured(
-              () => nativeInputIngress.feedInput(prepared.input, arrivalRanges),
-              canContinue,
-            ),
+            feedNativeInputInParts(nativeInputIngress, prepared.input, arrivalRanges, canContinue),
           );
           if (!canContinue()) return this.inactiveInputReceipt();
           refreshNativeInputDeadline(this.#nativeDeadline, nativeInputIngress, timestamp);
