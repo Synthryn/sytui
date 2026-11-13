@@ -1,9 +1,9 @@
 {
-  "name": "ghostty-Ghostty_1.3.1-darwin-arm64-32c874322c87",
+  "name": "ghostty-Ghostty_1.3.1-darwin-arm64-f3b39079a07c",
   "terminal": "ghostty",
   "terminalVersion": "Ghostty 1.3.1",
   "route": "kitty-graphics",
-  "commit": "32c874322c87",
+  "commit": "f3b39079a07c",
   "dirtyTree": false,
   "host": "darwin-arm64",
   "grid": {
@@ -24,15 +24,27 @@
       "width": 16,
       "height": 34
     },
-    "center": [96, 61, 139],
-    "outside": [37, 39, 45],
-    "corner": [37, 39, 45],
+    "center": [
+      96,
+      61,
+      139
+    ],
+    "outside": [
+      37,
+      39,
+      45
+    ],
+    "corner": [
+      37,
+      39,
+      45
+    ],
     "separation": 94,
     "cardDiffersFromCanvas": true,
     "cornerMatchesCanvas": true
   },
   "card": {
-    "offset": 9640,
+    "offset": 9846,
     "content": true,
     "id": "2",
     "row": 3,
@@ -49,7 +61,7 @@
   },
   "terminalLog": "",
   "shellLog": "",
-  "transcriptBytes": 10307,
-  "transcriptSha256": "fb0b9381e02984f8e60ba483071e6170fb9302db69962f1ca76de51fb5c2ed44",
-  "recordedAt": "2026-11-13T14:04:16.293Z"
+  "transcriptBytes": 10513,
+  "transcriptSha256": "dc92c1568286c3f334c74deecfae3533d6a5b7b7f785fc878a61ba0b055f776b",
+  "recordedAt": "2026-11-13T15:18:16.085Z"
 }

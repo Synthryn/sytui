@@ -1,0 +1,67 @@
+{
+  "name": "kitty-kitty_0.49.2_created_by_Kovid_Goyal-darwin-arm64-f3b39079a07c",
+  "terminal": "kitty",
+  "terminalVersion": "kitty 0.49.2 created by Kovid Goyal",
+  "route": "kitty-graphics",
+  "commit": "f3b39079a07c",
+  "dirtyTree": false,
+  "host": "darwin-arm64",
+  "grid": {
+    "columns": 100,
+    "rows": 30
+  },
+  "status": "pass",
+  "captureError": null,
+  "assertions": {
+    "transcriptRecorded": true,
+    "graphicsRoute": true,
+    "noProtocolViolations": true,
+    "noLeftoverImagesAfterExit": true,
+    "cardPixels": true
+  },
+  "pixels": {
+    "cellPx": {
+      "width": 17.02,
+      "height": 37.06666666666667
+    },
+    "center": [
+      103,
+      59,
+      145
+    ],
+    "outside": [
+      36,
+      35,
+      35
+    ],
+    "corner": [
+      36,
+      35,
+      35
+    ],
+    "separation": 110,
+    "cardDiffersFromCanvas": true,
+    "cornerMatchesCanvas": true
+  },
+  "card": {
+    "offset": 10624,
+    "content": true,
+    "id": "2",
+    "row": 3,
+    "col": 1,
+    "c": 32,
+    "r": 7,
+    "z": -6
+  },
+  "graphics": {
+    "uploads": 3,
+    "frames": 2,
+    "violations": [],
+    "leftoverImages": []
+  },
+  "terminalLog": "[2.706] The uniform: draw_bg_bitfield is not active in the linked GPU program: 1. Setting it will have no effect and rendering may be incorrect.\n[2.724] Pending mode change to already current mode (1) requested. Either pending mode expired or there is an application bug.\n[2.724] Pending mode change to already current mode (1) requested. Either pending mode expired or there is an application bug.\n",
+  "shellLog": "",
+  "transcriptBytes": 11302,
+  "transcriptSha256": "6e7ffa733857c7c7d136466c7e59e11ea26a30fd45fe8d8475375adcb0b49651",
+  "recordedAt": "2026-11-13T15:18:10.357Z"
+}

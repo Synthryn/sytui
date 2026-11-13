@@ -232,6 +232,10 @@ rerender }`.
 
 ### Fixed
 
+- Kitty and Ghostty on the same machine now receive images through temporary files after startup,
+  as designed. The probe for it was never answered: the startup probe budget ran out one query
+  early, and its reply was matched against a placement id that a query reply never carries. Every
+  image had been sent inline.
 - The tmux instructions now include `terminal-features ",xterm-kitty:RGB:usstyle"`. Without `usstyle`
   tmux drops the underline colour that carries each image placement, and real Kitty showed black cells
   instead of images.
