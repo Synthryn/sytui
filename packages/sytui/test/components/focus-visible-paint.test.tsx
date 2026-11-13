@@ -2,7 +2,19 @@ import { createElement as h, type ReactElement } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import { Button } from "../../src/components/button/index.ts";
 import { Checkbox } from "../../src/components/checkbox/index.ts";
+import { ColorSlider } from "../../src/components/color-slider/index.ts";
+import { ColorThumb } from "../../src/components/color-thumb/index.ts";
+import { GridList, GridListItem } from "../../src/components/grid-list/index.ts";
 import { Link } from "../../src/components/link/index.ts";
+import { Menu, MenuItem, MenuTrigger } from "../../src/components/menu/index.ts";
+import { Popover } from "../../src/components/popover/index.ts";
+import { Cell } from "../../src/components/table/cell.ts";
+import { Column } from "../../src/components/table/column.ts";
+import { Row } from "../../src/components/table/row.ts";
+import { Table } from "../../src/components/table/table.ts";
+import { TableBody } from "../../src/components/table/table-body.ts";
+import { TableHeader } from "../../src/components/table/table-header.ts";
+import { Tree, TreeItem, TreeItemContent } from "../../src/components/tree/index.ts";
 import { ListBox, ListBoxItem } from "../../src/components/list-box/index.ts";
 import { Radio, RadioGroup } from "../../src/components/radio-group/index.ts";
 import { Slider, SliderThumb, SliderTrack } from "../../src/components/slider/index.ts";
@@ -33,6 +45,9 @@ async function mounted(control: ReactElement): Promise<Mounted> {
     painted: true,
   });
 }
+
+const treeItem = (id: string, label: string): ReactElement =>
+  h(TreeItem, { id, key: id, textValue: label }, h(TreeItemContent, null, label));
 
 const FAMILIES: readonly (readonly [string, ReactElement])[] = [
   ["Button", h(Button, { key: "c" }, "Save")],
@@ -76,6 +91,46 @@ const FAMILIES: readonly (readonly [string, ReactElement])[] = [
     ),
   ],
   [
+    "GridList",
+    h(
+      GridList,
+      { key: "c", "aria-label": "Files" },
+      h(GridListItem, { id: "a" }, "Alpha"),
+      h(GridListItem, { id: "b" }, "Beta"),
+    ),
+  ],
+  [
+    "Tree",
+    h(
+      Tree,
+      { key: "c", "aria-label": "Files" },
+      treeItem("docs", "Docs"),
+      treeItem("media", "Media"),
+    ),
+  ],
+  [
+    "Table",
+    h(
+      Table,
+      { key: "c", "aria-label": "People", selectionMode: "single" },
+      h(TableHeader, null, h(Column, { id: "name", isRowHeader: true }, "Name")),
+      h(
+        TableBody,
+        null,
+        h(Row, { id: "ada" }, h(Cell, null, "Ada")),
+        h(Row, { id: "bob" }, h(Cell, null, "Bob")),
+      ),
+    ),
+  ],
+  [
+    "ColorSlider",
+    h(
+      ColorSlider,
+      { key: "c", channel: "hue", defaultValue: "hsl(120, 100%, 50%)" },
+      h(SliderTrack, null, h(ColorThumb)),
+    ),
+  ],
+  [
     "ListBox",
     h(
       ListBox,
@@ -107,6 +162,34 @@ describe("keyboard focus is painted", () => {
       ),
     );
     await view.user.keyboard("{Tab}");
+    const first = paint(view);
+    await view.user.keyboard("{ArrowDown}");
+    const second = paint(view);
+    await view.user.keyboard("{ArrowDown}");
+    const third = paint(view);
+    expect(new Set([first, second, third]).size).toBe(3);
+  });
+
+  it("each arrow step inside an open Menu repaints", async () => {
+    const view = await mounted(
+      h(
+        MenuTrigger,
+        null,
+        h(Button, null, "Actions"),
+        h(
+          Popover,
+          null,
+          h(
+            Menu,
+            { "aria-label": "Actions" },
+            h(MenuItem, { id: "cut" }, "Cut"),
+            h(MenuItem, { id: "copy" }, "Copy"),
+            h(MenuItem, { id: "paste" }, "Paste"),
+          ),
+        ),
+      ),
+    );
+    await view.user.keyboard("{Tab}{Enter}");
     const first = paint(view);
     await view.user.keyboard("{ArrowDown}");
     const second = paint(view);
