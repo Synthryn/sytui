@@ -120,9 +120,10 @@ rerender }`.
 
 ### Changed
 
-- `npm run check` now runs the pixel-route qualification suites that pass (eleven files, 61 tests: Kitty
-  scenarios, transforms, dialog occlusion, routes, showcase doc page and the terminal models). The
-  showcase pixel-hash suite stays outside until it has reviewable goldens.
+- `npm run check` now runs the pixel-route qualification suites that pass (thirteen files, 67 tests: Kitty
+  scenarios, transforms, dialog occlusion, routes, showcase doc page and the terminal models). Three
+  showcase pages are compared with PNG goldens composed from the cell backgrounds and the images on
+  screen, so a visual change shows up as a picture a person can open, not a hash.
 - A terminal mode write that finds the terminal full waits for it to become writable instead of
   sleeping in 5 ms steps, so restoring the terminal no longer adds up to 5 ms per retry.
 - After `SIGTERM`, `SIGHUP`, `SIGQUIT`, `SIGABRT` or `SIGPIPE`, an app whose cleanup has not finished

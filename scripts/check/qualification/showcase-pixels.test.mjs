@@ -1,13 +1,14 @@
-// Pixel visual regression of three showcase pages on the Kitty route: each page opens at 150x45 under
-// the PTY harness, and the pixels the page left resident when it was last drawn (every uploaded
-// surface, size and RGBA) are hashed to one digest per page. The digests are stable because the
-// surfaces are rasterised by the engine, not by a terminal; a changed digest is a visual change of
-// the page. After an intended visual change, regenerate them with `SYTUI_QUAL_UPDATE=1`.
+// Pixel visual regression of showcase pages on the Kitty route. Each page opens at 150x45 under the
+// PTY harness and the screen it left is composed into one image: every cell's background colour,
+// then the placements still on screen in stacking order (crop, pixel offset and scaling applied).
+// Glyphs are not drawn; the cell text of the same screen is checked separately by the other suites.
+// The image is compared with a PNG golden a person can open. After an intended visual change run
+// with `SYTUI_QUAL_UPDATE=1`, look at the PNGs, and commit them.
 //
-// Requires `npm run build` (the example's dist) and the native host build.
+// Requires `npm run build` (the showcase dist) and the native host build.
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import {
@@ -19,81 +20,167 @@ import {
   runInPty,
   SETTLED_QUIET_SECONDS,
 } from "./harness.mjs";
-import { decodeRgbaUploads, replayGraphics } from "./kitty-model.mjs";
+import { decodeRgbaUploads, parseGraphicsStream } from "./kitty-model.mjs";
+import { decodePng, encodePng } from "./png.mjs";
+import { renderCells, renderStyledCells } from "./screen-model.mjs";
 
 const SHOWCASE_MAIN = join(REPOSITORY_ROOT, "showcase", "dist", "main.js");
-const GOLDEN = join(
+const GOLDEN_DIRECTORY = join(
   REPOSITORY_ROOT,
   "scripts",
   "check",
   "qualification",
   "fixtures",
   "golden",
-  "showcase-pixels-150x45.json",
 );
 const skip =
   ptyUnavailableReason() ??
   (existsSync(SHOWCASE_MAIN) ? false : "build showcase first (npm run build)");
 
 const VIEWPORT = { columns: 150, rows: 45 };
-// Sidebar rows of the page list (column 5): Button, ToggleButton and Table.
-const PAGES = { Button: 5, ToggleButton: 12, Table: 37 };
-const click = (row) => `\u001b[<0;5;${row}M\u001b[<0;5;${row}m`;
+// pty-run answers the cell-size queries with these pixels.
+const CELL = { width: 10, height: 22 };
+const WIDTH = VIEWPORT.columns * CELL.width;
+const HEIGHT = VIEWPORT.rows * CELL.height;
+/** The filter text that opens each page, and a line only that page shows. */
+const PAGES = [
+  { slug: "button", filter: "button", shows: "A pressable control activated by Enter" },
+  { slug: "slider", filter: "sl", shows: "Picks a number or a range" },
+  { slug: "switch", filter: "switch", shows: "Switch" },
+];
 
-function pixelDigest(run) {
-  const quit = run.stepOffsets.at(-1).offset;
-  const replay = replayGraphics(
-    run.transcript.subarray(0, quit),
-    VIEWPORT,
-    run.frameBoundaries.filter((boundary) => boundary < quit),
-  );
-  const resident = new Set(replay.leftoverImages);
-  const surfaces = [];
-  for (const [id, { width, height, rgba }] of decodeRgbaUploads(run.transcript)) {
-    if (!resident.has(id) || width * height === 1) continue;
-    surfaces.push(
-      createHash("sha256")
-        .update(`${String(width)}x${String(height)}:`)
-        .update(rgba)
-        .digest("hex"),
-    );
-  }
-  surfaces.sort((left, right) => left.localeCompare(right));
-  return {
-    surfaces: surfaces.length,
-    sha256: createHash("sha256").update(surfaces.join("\n")).digest("hex"),
-  };
-}
-
-function page(row) {
+function open(page) {
   const run = runInPty([appNode() ?? "node", SHOWCASE_MAIN], {
     cols: VIEWPORT.columns,
     rows: VIEWPORT.rows,
     term: "xterm-kitty",
     env: { COLORTERM: "truecolor" },
     steps: [
-      afterDrawn({ send: click(row) }, CONTENT_UPLOAD, SETTLED_QUIET_SECONDS),
+      afterDrawn({ send: page.filter }, CONTENT_UPLOAD, SETTLED_QUIET_SECONDS),
+      afterDrawn({ send: "\r" }, CONTENT_UPLOAD, SETTLED_QUIET_SECONDS),
       afterDrawn({ send: "\u0003" }, CONTENT_UPLOAD, SETTLED_QUIET_SECONDS),
     ],
     timeoutSeconds: 90,
     gapMs: 50,
   });
   assert.equal(run.exit, 0, "Ctrl-C exits cleanly");
-  return pixelDigest(run);
+  return run;
 }
 
-void test("three showcase pages keep their pixels on the Kitty route", { skip }, () => {
-  const digests = Object.fromEntries(Object.entries(PAGES).map(([name, row]) => [name, page(row)]));
-  for (const [name, digest] of Object.entries(digests)) {
-    assert.ok(digest.surfaces >= 1, `${name} left surfaces resident`);
+/** The placements on screen after `commands`, lowest first: a delete takes its image's away. */
+function livePlacements(commands) {
+  const live = new Map();
+  for (const command of commands) {
+    if (command.action === "p" && command.row !== undefined) {
+      live.set(`${String(command.imageId)}:${String(command.placementId)}`, command);
+    } else if (command.action === "d") {
+      const scope = String(command.keys.d ?? "a").toLowerCase();
+      for (const [key, placed] of live) {
+        const sameImage = scope === "a" || placed.imageId === command.imageId;
+        const samePlacement =
+          scope === "a" ||
+          command.placementId === undefined ||
+          placed.placementId === command.placementId;
+        if (sameImage && samePlacement) live.delete(key);
+      }
+    }
   }
-  assert.equal(
-    new Set(Object.values(digests).map((digest) => digest.sha256)).size,
-    Object.keys(PAGES).length,
-    "each page draws different pixels",
+  return [...live.values()].toSorted(
+    (left, right) =>
+      Number(left.keys.z ?? 0) - Number(right.keys.z ?? 0) || left.offset - right.offset,
   );
-  if (process.env.SYTUI_QUAL_UPDATE === "1") {
-    writeFileSync(GOLDEN, `${JSON.stringify(digests, null, 2)}\n`);
+}
+
+/** The screen as drawn just before the quit key: cell backgrounds, then the images over them. */
+function compose(run) {
+  const drawn = run.transcript.subarray(0, run.stepOffsets.at(-1).offset);
+  const canvas = Buffer.alloc(WIDTH * HEIGHT * 4);
+  for (let at = 3; at < canvas.length; at += 4) canvas[at] = 255;
+  renderStyledCells(drawn, VIEWPORT).backgrounds.forEach((cells, row) => {
+    cells.forEach((background, column) => {
+      const match = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/u.exec(background ?? "");
+      if (match === null) return;
+      const colour = match.slice(1).map((part) => Number.parseInt(part, 16));
+      for (let y = row * CELL.height; y < (row + 1) * CELL.height; y += 1) {
+        for (let x = column * CELL.width; x < (column + 1) * CELL.width; x += 1) {
+          canvas.set(colour, (y * WIDTH + x) * 4);
+        }
+      }
+    });
+  });
+  const uploads = decodeRgbaUploads(drawn);
+  for (const command of livePlacements(parseGraphicsStream(drawn).commands)) {
+    const upload = uploads.get(command.imageId);
+    if (upload === undefined) continue;
+    const number = (name, fallback) => Number(command.keys[name] ?? fallback);
+    const crop = {
+      left: number("x", 0),
+      top: number("y", 0),
+      width: number("w", upload.width),
+      height: number("h", upload.height),
+    };
+    // A placement given a cell box scales its crop to that box; otherwise it shows it 1:1.
+    const shown = {
+      width: command.keys.c === undefined ? crop.width : number("c", 0) * CELL.width,
+      height: command.keys.r === undefined ? crop.height : number("r", 0) * CELL.height,
+    };
+    const originX = (command.col - 1) * CELL.width + number("X", 0);
+    const originY = (command.row - 1) * CELL.height + number("Y", 0);
+    for (let y = 0; y < shown.height; y += 1) {
+      const screenY = originY + y;
+      if (screenY < 0 || screenY >= HEIGHT) continue;
+      const sourceY = crop.top + Math.floor((y * crop.height) / shown.height);
+      for (let x = 0; x < shown.width; x += 1) {
+        const screenX = originX + x;
+        if (screenX < 0 || screenX >= WIDTH) continue;
+        const sourceX = crop.left + Math.floor((x * crop.width) / shown.width);
+        const from = (sourceY * upload.width + sourceX) * 4;
+        const alpha = upload.rgba[from + 3];
+        if (alpha === 0) continue;
+        const to = (screenY * WIDTH + screenX) * 4;
+        for (let channel = 0; channel < 3; channel += 1) {
+          canvas[to + channel] = Math.round(
+            (upload.rgba[from + channel] * alpha + canvas[to + channel] * (255 - alpha)) / 255,
+          );
+        }
+      }
+    }
   }
-  assert.deepEqual(digests, JSON.parse(readFileSync(GOLDEN, "utf8")));
-});
+  return canvas;
+}
+
+/** How many pixels of two equally sized images differ. */
+function differingPixels(left, right) {
+  let count = 0;
+  for (let at = 0; at < left.length; at += 4) {
+    if (left.readUInt32BE(at) !== right.readUInt32BE(at)) count += 1;
+  }
+  return count;
+}
+
+/** Compare `canvas` with the page's golden; a mismatch leaves this run's image beside its message. */
+function assertGolden(slug, canvas) {
+  const golden = join(GOLDEN_DIRECTORY, `showcase-${slug}-150x45.png`);
+  if (process.env.SYTUI_QUAL_UPDATE === "1") {
+    writeFileSync(golden, encodePng(WIDTH, HEIGHT, canvas));
+  }
+  const expected = decodePng(readFileSync(golden));
+  assert.deepEqual([expected.width, expected.height], [WIDTH, HEIGHT]);
+  const differing = differingPixels(canvas, expected.rgba);
+  if (differing === 0) return;
+  const actual = join(mkdtempSync(join(tmpdir(), "sytui-pixels-")), `${slug}.actual.png`);
+  writeFileSync(actual, encodePng(WIDTH, HEIGHT, canvas));
+  assert.fail(`${String(differing)} pixels differ from ${golden}; this run: ${actual}`);
+}
+
+for (const page of PAGES) {
+  void test(`the ${page.slug} page keeps its pixels on the Kitty route`, { skip }, () => {
+    const run = open(page);
+    const drawn = run.transcript.subarray(0, run.stepOffsets.at(-1).offset);
+    assert.ok(
+      renderCells(drawn, VIEWPORT).some((line) => line.includes(page.shows)),
+      `the ${page.slug} page is open`,
+    );
+    assertGolden(page.slug, compose(run));
+  });
+}
