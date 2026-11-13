@@ -62,8 +62,8 @@ function open(page) {
   const run = runInPty([appNode() ?? "node", SHOWCASE_MAIN], {
     cols: page.screen.columns,
     rows: page.screen.rows,
-    cellWidth: page.screen.cell.width,
-    cellHeight: page.screen.cell.height,
+    cellPixelWidth: page.screen.cell.width,
+    cellPixelHeight: page.screen.cell.height,
     term: "xterm-kitty",
     env: { COLORTERM: "truecolor" },
     steps: [
