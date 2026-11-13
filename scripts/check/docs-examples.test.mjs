@@ -8,7 +8,7 @@ import { checkExamples, extractExamples } from "./docs-examples.mjs";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 
-test("only ts and tsx fences are samples, each with the line its code starts on", () => {
+void test("only ts and tsx fences are samples, each with the line its code starts on", () => {
   const examples = extractExamples(
     ["# Title", "```sh", "npm i", "```", "", "```tsx", "const a = 1;", "```"].join("\n"),
   );
@@ -17,7 +17,7 @@ test("only ts and tsx fences are samples, each with the line its code starts on"
   ]);
 });
 
-test("the skip marker applies across a blank line and only to the next fence", () => {
+void test("the skip marker applies across a blank line and only to the next fence", () => {
   const examples = extractExamples(
     [
       "<!-- docs-example: skip -->",
@@ -36,11 +36,11 @@ test("the skip marker applies across a blank line and only to the next fence", (
   );
 });
 
-test("an unterminated sample is an error, not a silently dropped block", () => {
+void test("an unterminated sample is an error, not a silently dropped block", () => {
   assert.throws(() => extractExamples("```ts\nconst a = 1;\n"), /unterminated ts block at line 1/u);
 });
 
-test("a sample naming an export that does not exist fails at its Markdown line", (t) => {
+void test("a sample naming an export that does not exist fails at its Markdown line", (t) => {
   mkdirSync(join(ROOT, ".cache"), { recursive: true });
   const directory = mkdtempSync(join(ROOT, ".cache", "docs-examples-test-"));
   t.after(() => rmSync(directory, { recursive: true, force: true }));
