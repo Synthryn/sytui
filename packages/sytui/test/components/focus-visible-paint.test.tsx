@@ -1,10 +1,20 @@
 import { createElement as h, type ReactElement } from "react";
+import { CalendarDate, type DateValue } from "@internationalized/date";
 import { afterEach, describe, expect, it } from "vitest";
 import { Button } from "../../src/components/button/index.ts";
+import {
+  Calendar,
+  CalendarCell,
+  CalendarGrid,
+  CalendarGridBody,
+  CalendarGridHeader,
+  CalendarHeaderCell,
+} from "../../src/components/calendar/index.ts";
 import { Checkbox } from "../../src/components/checkbox/index.ts";
 import { ColorSlider } from "../../src/components/color-slider/index.ts";
 import { ColorThumb } from "../../src/components/color-thumb/index.ts";
 import { GridList, GridListItem } from "../../src/components/grid-list/index.ts";
+import { Heading } from "../../src/components/heading/heading.ts";
 import { Link } from "../../src/components/link/index.ts";
 import { Menu, MenuItem, MenuTrigger } from "../../src/components/menu/index.ts";
 import { Popover } from "../../src/components/popover/index.ts";
@@ -25,7 +35,7 @@ import { ToggleButton } from "../../src/components/toggle-button/index.ts";
 import { mount, unmountAll, type Mounted } from "./support.ts";
 
 const COLUMNS = 40;
-const ROWS = 12;
+const ROWS = 16;
 
 const lead = h("view", { key: "lead", id: "lead", focusable: true }, h("text", null, "lead"));
 
@@ -164,6 +174,36 @@ describe("keyboard focus is painted", () => {
     await view.user.keyboard("{Tab}");
     const first = paint(view);
     await view.user.keyboard("{ArrowDown}");
+    const second = paint(view);
+    await view.user.keyboard("{ArrowDown}");
+    const third = paint(view);
+    expect(new Set([first, second, third]).size).toBe(3);
+  });
+
+  it("each arrow step across Calendar dates repaints", async () => {
+    const view = await mounted(
+      h(
+        Calendar<DateValue>,
+        { "aria-label": "Date", defaultValue: new CalendarDate(2026, 6, 10) },
+        h(
+          "view",
+          { className: "flex gap-4" },
+          h(Button, { slot: "previous", size: "sm" }, "<"),
+          h(Heading),
+          h(Button, { slot: "next", size: "sm" }, ">"),
+        ),
+        h(
+          CalendarGrid,
+          null,
+          h(CalendarGridHeader, { children: (day: string) => h(CalendarHeaderCell, null, day) }),
+          h(CalendarGridBody, { children: (date: CalendarDate) => h(CalendarCell, { date }) }),
+        ),
+      ),
+    );
+    // Past the previous and next buttons, onto the focused date.
+    await view.user.keyboard("{Tab}{Tab}{Tab}");
+    const first = paint(view);
+    await view.user.keyboard("{ArrowRight}");
     const second = paint(view);
     await view.user.keyboard("{ArrowDown}");
     const third = paint(view);
