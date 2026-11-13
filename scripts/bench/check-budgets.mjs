@@ -3,7 +3,7 @@
  * `npm run check:perf`: PTY scenarios and the frame bench against the plan's performance budgets
  * (`scripts/bench/budgets.json`) and the committed frame-bench baseline (`scripts/bench/baseline.json`).
  *
- *   node scripts/bench/check-budgets.mjs [--runs N] [--build] [--only SCENARIO] [--skip-frame-bench] [--write-baseline]
+ *   node scripts/bench/check-budgets.mjs [--runs N] [--build] [--only SCENARIO] [--skip-frame-bench] [--write-baseline] [--quick]
  *
  * Every scenario runs `runs` times and each metric is the median, so one noisy run cannot fail the
  * gate. Exit status 1 lists every exceeded budget or frame-bench regression in a table.
@@ -118,6 +118,29 @@ export function evaluate(medians, budgets) {
   return budgets.map((budget) => {
     const value = medians[budget.scenario]?.get(budget.metric) ?? null;
     return { ...budget, value, ok: value !== null && value <= budget.max };
+  });
+}
+
+/** The scenarios of `--quick`: one run each, a few minutes, no frame bench. */
+export const QUICK_SCENARIOS = Object.freeze([
+  "showcase-page",
+  "showcase-tab",
+  "leaf-2000-direct",
+  "leaf-2000-direct-frame",
+  "counter",
+]);
+
+const ANSWERED_SHARE = 0.9;
+
+/**
+ * Scenarios whose keys mostly drew nothing: `{scenario, sent, answered}`. Latency is taken only
+ * from answered keys, so a scenario that stopped responding would otherwise report good numbers.
+ */
+export function unansweredScenarios(medians) {
+  return Object.entries(medians).flatMap(([scenario, report]) => {
+    const sent = report.get("keysSent") ?? 0;
+    const answered = report.get("keysAnswered") ?? 0;
+    return sent > 0 && answered < ANSWERED_SHARE * sent ? [{ scenario, sent, answered }] : [];
   });
 }
 
@@ -237,10 +260,11 @@ async function main() {
       only: { type: "string" },
       "skip-frame-bench": { type: "boolean", default: false },
       "write-baseline": { type: "boolean", default: false },
+      quick: { type: "boolean", default: false },
     },
   });
   const config = parseBudgets(readFileSync(BUDGETS, "utf8"));
-  const runs = values.runs === undefined ? config.runs : Number(values.runs);
+  const runs = values.quick ? 1 : values.runs === undefined ? config.runs : Number(values.runs);
   if (values.build || isStale(PACKAGE_OUTPUT)) run("npm", ["run", "build"], { stdio: "inherit" });
   if (values.build || isStale(SHOWCASE_OUTPUT))
     run("npm", ["run", "build", "-w", "showcase"], { stdio: "inherit" });
@@ -254,7 +278,9 @@ async function main() {
   const { measure } = await import("./pty-latency/run.mjs");
   const medians = {};
   const selected = Object.entries(config.scenarios).filter(
-    ([name]) => values.only === undefined || name === values.only,
+    ([name]) =>
+      (values.only === undefined || name === values.only) &&
+      (!values.quick || QUICK_SCENARIOS.includes(name)),
   );
   for (const [name, options] of selected)
     medians[name] = await measureScenario(name, options, runs, measure);
@@ -263,7 +289,7 @@ async function main() {
     config.budgets.filter((budget) => budget.scenario in medians),
   );
   let regressions = [];
-  if (!values["skip-frame-bench"]) {
+  if (!values["skip-frame-bench"] && !values.quick) {
     const baseline = JSON.parse(readFileSync(BASELINE, "utf8"));
     const frames = compare(medianFrameBench(config.frameBench, runs), baseline);
     regressions = frameRegressions(frames, config.frameBench);
@@ -273,7 +299,10 @@ async function main() {
   }
   process.stdout.write(`${renderTable(rows)}\n`);
   if (regressions.length > 0) process.stdout.write(`${renderRegressions(regressions)}\n`);
-  const failed = rows.filter((row) => !row.ok).length + regressions.length;
+  const silent = unansweredScenarios(medians);
+  for (const { scenario, sent, answered } of silent)
+    process.stdout.write(`perf: ${scenario} answered ${answered} of ${sent} keys\n`);
+  const failed = rows.filter((row) => !row.ok).length + regressions.length + silent.length;
   process.stdout.write(
     failed === 0 ? "perf: all budgets met\n" : `perf: ${failed} budget failure(s)\n`,
   );

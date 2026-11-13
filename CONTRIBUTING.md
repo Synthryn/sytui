@@ -142,6 +142,15 @@ quiet macOS machine; run the check with nothing else building. After an
 intentional frame-bench change, refresh the baseline on a quiet machine with
 `node scripts/bench/check-budgets.mjs --write-baseline` and commit it with the numbers.
 
+`npm run check:perf:quick` is the short tier: one run of the showcase, 2,000-leaf and
+counter scenarios without the frame bench, about two minutes. Both tiers fail a scenario
+in which fewer than nine in ten keys drew anything, since latency is taken only from
+answered keys. Latency read after an idle gap includes the machine's wake-up cost: on a
+locked or background-priority session the same key can cost several times what it costs
+on awake cores, so compare runs taken in the same machine state. `npm run bench:trackpad`
+and the `showcase-wheel`, `showcase-hover`, `showcase-arrow` and `showcase-trackpad`
+scenarios of `npm run bench:pty` are manual and have no budgets.
+
 The Forgejo `Perf` workflow (`.forgejo/workflows/perf.yml`) runs `npm run check:perf`
 nightly and on manual dispatch. It is not part of the fast `check` job; the
 shared Linux runner is noisier than the budgets assume, so treat a single

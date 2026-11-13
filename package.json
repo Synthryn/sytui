@@ -25,6 +25,8 @@
     "check:rust": "node scripts/check/check-rust.mjs",
     "check:rust:pedantic": "cargo clippy --workspace --all-targets --all-features --locked -- -W clippy::pedantic",
     "check:perf": "node scripts/bench/check-budgets.mjs",
+    "check:perf:quick": "node scripts/bench/check-budgets.mjs --quick",
+    "bench:trackpad": "node scripts/bench/pty-latency/trackpad.mjs",
     "bench:pty": "node scripts/bench/pty-latency/run.mjs",
     "bench:completion": "node scripts/bench/completion.mjs",
     "check": "node scripts/check/check-parallel.mjs",

@@ -17,6 +17,7 @@ run(
     h(ListBox, {
       "aria-label": "Items",
       autoFocus: "first",
+      selectionMode: "single",
       items,
       children: renderItem,
       className: "h-full w-full",

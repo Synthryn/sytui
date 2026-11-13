@@ -8,7 +8,9 @@ import {
   median,
   medianReport,
   parseBudgets,
+  QUICK_SCENARIOS,
   renderTable,
+  unansweredScenarios,
 } from "./check-budgets.mjs";
 
 const valid = {
@@ -93,4 +95,25 @@ void test("frameRegressions allows tolerance plus floor and flags bytes growth",
     ["median µs", "bytes p95"],
   );
   assert.deepEqual(frameRegressions([{ name: "new", medianUs: 1e9 }], options), []);
+});
+
+const keys = (sent, answered) =>
+  new Map([
+    ["keysSent", sent],
+    ["keysAnswered", answered],
+  ]);
+
+void test("a scenario fails when fewer than nine in ten keys drew anything", () => {
+  const silent = unansweredScenarios({
+    quiet: keys(30, 16),
+    edge: keys(30, 27),
+    idle: keys(0, 0),
+    unmeasured: new Map(),
+  });
+  assert.deepEqual(silent, [{ scenario: "quiet", sent: 30, answered: 16 }]);
+});
+
+void test("the quick tier names scenarios the budgets file defines", () => {
+  const config = parseBudgets(readFileSync(new URL("./budgets.json", import.meta.url), "utf8"));
+  for (const name of QUICK_SCENARIOS) assert.ok(name in config.scenarios, name);
 });
