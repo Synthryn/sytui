@@ -7,6 +7,8 @@ All notable changes to SyTUI are recorded here. Every package is a private
 
 ### Added
 
+- Log events `sytui.app.start`, `sytui.app.exit` (with the reason: normal, error or the signal) and
+  `sytui.commit.failed` (stage, stable error code and transaction; never the message text).
 - The gate type-checks every `ts` and `tsx` sample in the user documentation (39 today) against the
   package source, so a sample cannot name an export or prop that does not exist. A deliberate fragment
   is marked `<!-- docs-example: skip -->`.

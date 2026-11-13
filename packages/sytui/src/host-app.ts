@@ -48,6 +48,7 @@ import {
 } from "./app-assembly.ts";
 import { withDefaultNativeSession } from "./native-public-bridge.ts";
 import { observeRenderFeedback } from "./feedback-loop-source.ts";
+import { logEvent } from "./logging.ts";
 import { trackNativeRoot } from "./native-facade.ts";
 import { createNativeMeasuredScrollContext } from "./native-facade-context.ts";
 import { profileNativeSession } from "./profile/session.ts";
@@ -303,6 +304,31 @@ function createSourceAppInternal<State>(
   }
 }
 
+function logAppStart<State>(options: SourceAppOptions<State>): void {
+  const output = options.advanced?.output ?? process.stdout;
+  logEvent("info", "sytui.app.start", {
+    columns: output.columns ?? null,
+    rows: output.rows ?? null,
+    term: options.advanced?.environment?.term ?? process.env.TERM ?? null,
+  });
+}
+
+function logAppExit(
+  outcome:
+    | Readonly<{ readonly kind: "fulfilled"; readonly value: SytuiRunReceipt }>
+    | Readonly<{ readonly kind: "rejected"; readonly cause: unknown }>,
+  processFailed: boolean,
+  processSignal: SytuiProcessSignal | null,
+): void {
+  const failed = processFailed || outcome.kind === "rejected";
+  logEvent("info", "sytui.app.exit", {
+    reason: failed
+      ? "error"
+      : (processSignal ?? (outcome.kind === "fulfilled" ? outcome.value.signal : null) ?? "normal"),
+    framesWritten: outcome.kind === "fulfilled" ? outcome.value.framesWritten : null,
+  });
+}
+
 /** Run a source-backed app with process-owned signals, failures and cleanup until exit. Internal: see `run`. */
 export async function runSourceApp<State>(
   options: SourceAppOptions<State>,
@@ -318,6 +344,7 @@ export async function runSourceApp<State>(
   }
   const ownedProcessHooks = processBoundary.owned;
   const app = createSourceAppInternal(options, true, processBoundary.explicit);
+  logAppStart(options);
   let removeSignals: (() => void) | null = null;
   let removeProcessFailures: (() => void) | null = null;
   let processSignal: SytuiProcessSignal | null = null;
@@ -364,6 +391,7 @@ export async function runSourceApp<State>(
     });
   }
   const pendingProcessFailure = processFailure as { readonly cause: unknown } | null;
+  logAppExit(outcome, pendingProcessFailure !== null, processSignal);
   if (pendingProcessFailure !== null) {
     if (ownedProcessHooks === null) {
       throw new SytuiAppError({

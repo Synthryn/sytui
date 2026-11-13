@@ -1,4 +1,7 @@
 import { EventEmitter } from "node:events";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -193,6 +196,32 @@ describe("sytui process boundary", () => {
     expect(input.rawCalls).toEqual([true, false]);
     expect(process.raised).toEqual(["SIGHUP"]);
     expect(process.listenerCount("SIGHUP")).toBe(0);
+  });
+
+  it("logs one start and one exit record that names the signal", async () => {
+    const directory = mkdtempSync(join(tmpdir(), "sytui-app-log-"));
+    const file = join(directory, "app.jsonl");
+    vi.stubEnv("SYTUI_LOG", `info,file=${file}`);
+    const input = new TestInput();
+    const process = new ProcessBoundary();
+    const running = runSourceApp(options(input, new TestOutput(), process));
+    await waitForInput(input);
+    process.emit("SIGHUP");
+    await running;
+    const records = readFileSync(file, "utf8")
+      .trim()
+      .split("\n")
+      .map((line): unknown => JSON.parse(line));
+    rmSync(directory, { recursive: true, force: true });
+    expect(records).toEqual([
+      expect.objectContaining({
+        event: "sytui.app.start",
+        columns: 40,
+        rows: 12,
+        term: "xterm-256color",
+      }),
+      expect.objectContaining({ event: "sytui.app.exit", reason: "SIGHUP" }),
+    ]);
   });
 
   it("finishes startup before retiring native output for a signal received during render", async () => {

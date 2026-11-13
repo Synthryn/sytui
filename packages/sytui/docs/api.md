@@ -373,6 +373,13 @@ stripping with erasable syntax, tsx or bun); otherwise the error names the file
 and suggests `sytui.config.mjs`. `getResolvedConfig()` returns the merged settings
 of the latest `run()`.
 
+Log records are JSON lines in a file, never on the terminal. Without `file=` the file is
+`sytui-<pid>.jsonl` in `$XDG_STATE_HOME/sytui`, `~/Library/Logs/sytui` on macOS or `~/.local/state/sytui`.
+Records carry metadata only, never application text. At `info`: `sytui.app.start` (columns, rows,
+`TERM`), `sytui.app.exit` (`reason` is `normal`, `error` or the signal, plus frames written) and
+`sytui.frame.commit` (per-stage microseconds). At `warn`: `sytui.commit.failed` (stage, stable
+error code, transaction) and `sytui.native.route-rejected`. At `debug`: `sytui.commit.superseded`.
+
 `SYTUI_IMAGE_COLOR_SPACE=srgb|display-p3` sets the encoding of uploaded images.
 Unset, images are sent as sRGB, except in Ghostty on macOS
 (`TERM_PROGRAM=ghostty`), which shows image samples as Display P3 while its

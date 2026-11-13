@@ -222,12 +222,48 @@ pub(crate) fn publish_output_failure(
     clippy::too_many_lines,
     reason = "Worker failure settlement keeps queue cancellation and wake publication atomic."
 )]
+/// Where a worker outcome that carries an error came from.
+#[derive(Clone, Copy)]
+enum FailureStage {
+    Startup,
+    Commit,
+    Output,
+    Superseded,
+}
+
+/// One log record per failed worker outcome. Metadata only: the error message can quote
+/// application text, so only its stable code is written.
+fn log_worker_failure(stage: FailureStage, error: &BindingError, transaction: Option<u64>) {
+    let stage_name = match stage {
+        FailureStage::Startup => "startup",
+        FailureStage::Commit => "commit",
+        FailureStage::Output => "output",
+        FailureStage::Superseded => {
+            // A commit overtaken by a newer one is routine, not a failure to act on.
+            tracing::debug!(event = "sytui.commit.superseded", transaction);
+            return;
+        }
+    };
+    tracing::warn!(
+        event = "sytui.commit.failed",
+        stage = stage_name,
+        code = error.code(),
+        transaction
+    );
+}
+
 pub(crate) fn publish_worker_outcome(
     state: &Arc<Mutex<SessionState>>,
     signal: &Arc<Condvar>,
     notifier: &WakeNotifier,
     outcome: WorkerOutcome,
 ) {
+    let stage = match &outcome {
+        WorkerOutcome::Startup { .. } => FailureStage::Startup,
+        WorkerOutcome::Commit { .. } => FailureStage::Commit,
+        WorkerOutcome::Output { .. } => FailureStage::Output,
+        WorkerOutcome::StaleCommit { .. } => FailureStage::Superseded,
+    };
     let (
         error,
         output_desynchronized,
@@ -280,6 +316,7 @@ pub(crate) fn publish_worker_outcome(
             Some(resident_bytes),
         ),
     };
+    log_worker_failure(stage, &error, transaction);
     if work_kind.is_some() {
         #[cfg(test)]
         notifier.panic_worker_at(WorkerOperationKind::Commit, WorkerPanicPoint::BeforePublication);
@@ -540,5 +577,67 @@ pub(crate) fn publish_input_error(
     signal.notify_all();
     if ready_edge {
         let _ = notifier.dispatch_worker_held(operation);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io::Write;
+    use std::sync::{Arc, Mutex};
+
+    use super::{FailureStage, log_worker_failure};
+    use crate::BindingError;
+
+    #[derive(Clone, Default)]
+    struct Captured(Arc<Mutex<Vec<u8>>>);
+
+    impl Write for Captured {
+        fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+            self.0.lock().map_err(|_| std::io::ErrorKind::Other)?.extend_from_slice(bytes);
+            Ok(bytes.len())
+        }
+
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    fn records(emit: impl FnOnce()) -> std::io::Result<Vec<String>> {
+        let captured = Captured::default();
+        let writer = captured.clone();
+        let subscriber = tracing_subscriber::fmt()
+            .json()
+            .flatten_event(true)
+            .with_ansi(false)
+            .with_max_level(tracing::Level::INFO)
+            .with_writer(move || writer.clone())
+            .finish();
+        tracing::subscriber::with_default(subscriber, emit);
+        let bytes = captured.0.lock().map_err(|_| std::io::ErrorKind::Other)?.clone();
+        Ok(String::from_utf8_lossy(&bytes).lines().map(str::to_owned).collect())
+    }
+
+    #[test]
+    fn a_failed_commit_logs_one_warning_with_its_transaction_and_code_only() -> std::io::Result<()>
+    {
+        let error = BindingError::invalid_input("rejected: secret application text");
+        let lines = records(|| log_worker_failure(FailureStage::Commit, &error, Some(42)))?;
+        assert_eq!(lines.len(), 1, "{lines:?}");
+        let line = &lines[0];
+        assert!(line.contains("\"level\":\"WARN\""), "{line}");
+        assert!(line.contains("\"event\":\"sytui.commit.failed\""), "{line}");
+        assert!(line.contains("\"stage\":\"commit\""), "{line}");
+        assert!(line.contains("\"transaction\":42"), "{line}");
+        assert!(line.contains(&format!("\"code\":\"{}\"", error.code())), "{line}");
+        assert!(!line.contains("secret application text"), "{line}");
+        Ok(())
+    }
+
+    #[test]
+    fn a_superseded_commit_is_not_a_warning() -> std::io::Result<()> {
+        let error = BindingError::invalid_state("stale");
+        let lines = records(|| log_worker_failure(FailureStage::Superseded, &error, Some(7)))?;
+        assert!(lines.is_empty(), "{lines:?}");
+        Ok(())
     }
 }
