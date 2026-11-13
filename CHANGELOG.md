@@ -232,6 +232,8 @@ rerender }`.
 
 ### Fixed
 
+- Under tmux, an image no longer sits on a black band: the placeholder cells that show it now
+  repeat the background colour of the cells they replace.
 - A clipboard write that a resize overtook is sent again (three attempts) instead of failing. The
   native refusal now has its own code, `SYTUI_NAPI_STALE_GENERATION`.
 - Kitty and Ghostty on the same machine now receive images through temporary files after startup,

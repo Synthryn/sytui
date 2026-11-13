@@ -526,6 +526,31 @@ fn compact_color_from_field(field: u64) -> CompactColor {
     legacy_color(u16::try_from(field & COMPACT_LEGACY_COLOR_MASK).unwrap_or(0))
 }
 
+/// The background a cell style paints, for output that must repeat it outside the cell stream.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum CellBackground {
+    /// The terminal's own background, or a style this lookup cannot resolve.
+    Default,
+    /// One of the 256 palette colours.
+    Indexed(u8),
+    /// A 24-bit colour.
+    Rgb(u8, u8, u8),
+}
+
+/// Return the background colour `style` paints.
+#[must_use]
+pub fn cell_background(style: TextStyle) -> CellBackground {
+    match compact_background(style.id()) {
+        Some((CompactColor::Ansi16(index) | CompactColor::Ansi256(index), _)) => {
+            CellBackground::Indexed(index)
+        }
+        Some((CompactColor::TrueColor { red, green, blue }, _)) => {
+            CellBackground::Rgb(red, green, blue)
+        }
+        Some((CompactColor::Default, _)) | None => CellBackground::Default,
+    }
+}
+
 fn compact_background(id: u64) -> Option<(CompactColor, bool)> {
     if id & COMPACT_STYLE_MARKER == 0 {
         return None;

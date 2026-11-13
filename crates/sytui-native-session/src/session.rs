@@ -4100,7 +4100,15 @@ mod viewport_tests {
             "no passthrough envelope: {:?}",
             String::from_utf8_lossy(master)
         );
-        assert!(find_bytes(master, "\u{10EEEE}".as_bytes()).is_some(), "no placeholder cells");
+        let first_cell =
+            find_bytes(master, "\u{10EEEE}".as_bytes()).ok_or("no placeholder cells")?;
+        // The placeholder replaces a cell of the scene, so it repeats that cell's colour.
+        let before = &master[first_cell.saturating_sub(24)..first_cell];
+        assert!(
+            find_bytes(before, b"\x1b[48;").is_some(),
+            "placeholder written without the scene background: {:?}",
+            String::from_utf8_lossy(before)
+        );
         assert!(find_bytes(master, b"U=1").is_some(), "no virtual placement");
         for probe in [&b"\x1b[6n"[..], b"\x1b[14t", b"\x1b[16t", b"a=q"] {
             assert!(find_bytes(master, probe).is_none(), "probe sent: {probe:?}");

@@ -230,7 +230,10 @@ pub use kitty_payload::{
     KittyPayloadArithmetic, KittyPayloadError, KittyPayloadErrorKind, KittyPayloadMetadata,
     KittyTransferPayload, MAX_KITTY_TRANSFER_PAYLOAD_BYTES,
 };
-pub use kitty_placeholder::{KITTY_PLACEHOLDER, KITTY_PLACEHOLDER_DIACRITICS, KittyPlacementMode};
+pub use kitty_placeholder::{
+    KITTY_PLACEHOLDER, KITTY_PLACEHOLDER_DIACRITICS, KittyPlaceholderBackdrop,
+    KittyPlaceholderBackground, KittyPlacementMode,
+};
 pub use kitty_probe::{
     DEFAULT_KITTY_PROBE_DEADLINE_MS, DeviceAttributesReply, KITTY_DEVICE_ATTRIBUTES_QUERY,
     KITTY_GRAPHICS_QUERY, KITTY_GRAPHICS_QUERY_ID, KITTY_GRAPHICS_QUERY_PAYLOAD, KITTY_PROBE_QUERY,

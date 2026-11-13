@@ -22,7 +22,7 @@ fn placeholder_frame_places_virtually_then_writes_cells_after_the_frame_cells() 
         .prepare(b"cells", &plan, Some(&text), Some(&graphics))
         .expect("placeholder frame");
     let expected = format!(
-        "{}\x1b_Ga=p,i=1,p=1,x=0,y=0,w=1,h=1,c=1,r=1,C=1,U=1\x1b\\cells\x1b7\x1b[38;5;1;58;5;1m\x1b[1;1H{}\x1b[39;59m\x1b8",
+        "{}\x1b_Ga=p,i=1,p=1,x=0,y=0,w=1,h=1,c=1,r=1,C=1,U=1\x1b\\cells\x1b7\x1b[38;5;1;58;5;1m\x1b[1;1H\x1b[49m{}\x1b[39;49;59m\x1b8",
         upload(),
         first_cell(),
     );
@@ -41,7 +41,8 @@ fn placeholder_text_is_repainted_when_cells_change_but_not_when_idle() {
     assert!(idle.as_bytes().is_empty(), "{:?}", idle.as_bytes());
     let (_, repaint) =
         bridge.prepare(b"more", &plan, Some(&text), Some(&graphics)).expect("cell change");
-    let expected = format!("more\x1b7\x1b[38;5;1;58;5;1m\x1b[1;1H{}\x1b[39;59m\x1b8", first_cell());
+    let expected =
+        format!("more\x1b7\x1b[38;5;1;58;5;1m\x1b[1;1H\x1b[49m{}\x1b[39;49;59m\x1b8", first_cell());
     assert_eq!(String::from_utf8(repaint.as_bytes().to_vec()).expect("utf8"), expected);
 }
 
@@ -55,7 +56,7 @@ fn moved_placeholder_placement_replaces_the_virtual_placement_and_repaints_cells
     let moved = bridge_plan(ClipRect::new(8, 0, 8, 16), Some(ClipRect::new(8, 0, 8, 16)));
     let (_, frame) = bridge.prepare(b"", &moved, Some(&text), Some(&graphics)).expect("moved");
     let expected = format!(
-        "\x1b_Ga=d,i=1,p=1,d=i\x1b\\\x1b_Ga=p,i=1,p=2,x=0,y=0,w=1,h=1,c=1,r=1,C=1,U=1\x1b\\\x1b7\x1b[38;5;1;58;5;2m\x1b[1;2H{}\x1b[39;59m\x1b8",
+        "\x1b_Ga=d,i=1,p=1,d=i\x1b\\\x1b_Ga=p,i=1,p=2,x=0,y=0,w=1,h=1,c=1,r=1,C=1,U=1\x1b\\\x1b7\x1b[38;5;1;58;5;2m\x1b[1;2H\x1b[49m{}\x1b[39;49;59m\x1b8",
         first_cell()
     );
     assert_eq!(String::from_utf8(frame.as_bytes().to_vec()).expect("utf8"), expected);
@@ -82,7 +83,7 @@ fn tmux_placeholder_frame_wraps_graphics_and_leaves_placeholder_cells_plain() {
         .expect("tmux placeholder frame");
     assert!(bridge.behind_tmux());
     let expected = format!(
-        "\x1bPtmux;\x1b\x1b_Ga=t,f=32,t=d,s=1,v=1,i=1,m=0;/////w==\x1b\x1b\\\x1b\\\x1bPtmux;\x1b\x1b_Ga=p,i=1,p=1,x=0,y=0,w=1,h=1,c=1,r=1,C=1,U=1\x1b\x1b\\\x1b\\cells\x1b7\x1b[38;5;1;58;5;1m\x1b[1;1H{}\x1b[39;59m\x1b8",
+        "\x1bPtmux;\x1b\x1b_Ga=t,f=32,t=d,s=1,v=1,i=1,m=0;/////w==\x1b\x1b\\\x1b\\\x1bPtmux;\x1b\x1b_Ga=p,i=1,p=1,x=0,y=0,w=1,h=1,c=1,r=1,C=1,U=1\x1b\x1b\\\x1b\\cells\x1b7\x1b[38;5;1;58;5;1m\x1b[1;1H\x1b[49m{}\x1b[39;49;59m\x1b8",
         first_cell()
     );
     assert_eq!(String::from_utf8(frame.as_bytes().to_vec()).expect("utf8"), expected);

@@ -246,11 +246,15 @@ impl KittyFrameBridge {
                         columns: footprint.columns,
                         rows: footprint.rows,
                     };
-                    let cells =
-                        encode_placeholder_cells(token.image_id().get(), token.id().get(), rect)
-                            .map_err(|reason| {
-                                KittyFramePlanError::new(KittyFramePlanErrorKind::Geometry, reason)
-                            })?;
+                    let cells = encode_placeholder_cells(
+                        token.image_id().get(),
+                        token.id().get(),
+                        rect,
+                        self.placeholder_backdrop.as_deref(),
+                    )
+                    .map_err(|reason| {
+                        KittyFramePlanError::new(KittyFramePlanErrorKind::Geometry, reason)
+                    })?;
                     placeholder_cells.push((entry.key(), cells));
                 }
                 if changed || clears_screen {

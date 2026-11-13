@@ -293,8 +293,8 @@ pub use raster_promotion::{
 };
 pub use render::{
     AnsiCapabilities, AnsiColor, AnsiColorDepth, AnsiEncodeError, AnsiEncodeOptions, AnsiEncoder,
-    AnsiFrame, AnsiFrameSpan, AnsiStyle, AnsiStyleTable, encode_frame_diff,
-    encode_frame_diff_with_options,
+    AnsiFrame, AnsiFrameSpan, AnsiStyle, AnsiStyleTable, CellBackground, cell_background,
+    encode_frame_diff, encode_frame_diff_with_options,
 };
 pub use render_cache::{
     DEFAULT_RENDER_CACHE_ENTRIES, DEFAULT_RENDER_CACHE_WEIGHT, RenderCache, RenderCacheError,

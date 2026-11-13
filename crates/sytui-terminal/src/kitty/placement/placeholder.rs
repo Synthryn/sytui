@@ -82,6 +82,56 @@ fn push_color(output: &mut String, prefix: u8, id: u32) {
     };
 }
 
+/// The background a placeholder cell must carry. Writing a placeholder replaces the cell, so the
+/// colour that was under the image has to be written again with it.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum KittyPlaceholderBackground {
+    /// The terminal's own background.
+    #[default]
+    Default,
+    /// One of the 256 palette colours.
+    Indexed(u8),
+    /// A 24-bit colour.
+    Rgb(u8, u8, u8),
+}
+
+/// The cell backgrounds of one frame, row by row, for the placeholder cells drawn over them.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct KittyPlaceholderBackdrop {
+    columns: u32,
+    cells: Vec<KittyPlaceholderBackground>,
+}
+
+impl KittyPlaceholderBackdrop {
+    /// Take `cells` as rows of `columns` backgrounds. A trailing partial row is ignored.
+    #[must_use]
+    pub const fn new(columns: u32, cells: Vec<KittyPlaceholderBackground>) -> Self {
+        Self { columns, cells }
+    }
+
+    /// The background at a zero-based cell; the terminal default outside the grid.
+    #[must_use]
+    pub fn at(&self, column: u32, row: u32) -> KittyPlaceholderBackground {
+        if column >= self.columns {
+            return KittyPlaceholderBackground::Default;
+        }
+        usize::try_from(u64::from(row) * u64::from(self.columns) + u64::from(column))
+            .ok()
+            .and_then(|index| self.cells.get(index).copied())
+            .unwrap_or_default()
+    }
+}
+
+fn push_background(output: &mut String, background: KittyPlaceholderBackground) {
+    let _ = match background {
+        KittyPlaceholderBackground::Default => write!(output, "\x1b[49m"),
+        KittyPlaceholderBackground::Indexed(index) => write!(output, "\x1b[48;5;{index}m"),
+        KittyPlaceholderBackground::Rgb(red, green, blue) => {
+            write!(output, "\x1b[48;2;{red};{green};{blue}m")
+        }
+    };
+}
+
 /// Absolute cell rectangle shown by one virtual placement.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) struct PlaceholderRect {
@@ -95,7 +145,9 @@ pub(crate) struct PlaceholderRect {
 ///
 /// Each row is positioned absolutely, so the caller brackets the result with
 /// cursor save/restore. Columns past the diacritic table carry no marks and
-/// continue from the cell to their left, as Kitty specifies.
+/// continue from the cell to their left, as Kitty specifies. Every cell is
+/// written over the background `backdrop` holds for it; without a backdrop the
+/// cells take the terminal's own background.
 ///
 /// # Errors
 ///
@@ -105,6 +157,7 @@ pub(crate) fn encode_placeholder_cells(
     image_id: u32,
     placement_id: u32,
     rect: PlaceholderRect,
+    backdrop: Option<&KittyPlaceholderBackdrop>,
 ) -> Result<Vec<u8>, &'static str> {
     let table = &KITTY_PLACEHOLDER_DIACRITICS;
     if !usize::try_from(rect.rows).is_ok_and(|rows| rows <= table.len()) {
@@ -125,6 +178,8 @@ pub(crate) fn encode_placeholder_cells(
         .then(|| usize::try_from(high_byte).ok().and_then(|index| table.get(index)))
         .flatten()
         .and_then(|mark| char::from_u32(*mark));
+    // The background in force when these cells are written is unknown, so the first one states it.
+    let mut current = None;
     for row in 0..rect.rows {
         let _ = write!(cells, "\x1b[{};{}H", rect.row + 1 + row, rect.column + 1);
         let row_mark = usize::try_from(row)
@@ -132,6 +187,13 @@ pub(crate) fn encode_placeholder_cells(
             .and_then(|index| table.get(index))
             .and_then(|mark| char::from_u32(*mark));
         for column in 0..rect.columns {
+            let background = backdrop.map_or(KittyPlaceholderBackground::Default, |backdrop| {
+                backdrop.at(rect.column + column, rect.row + row)
+            });
+            if current != Some(background) {
+                push_background(&mut cells, background);
+                current = Some(background);
+            }
             cells.push(KITTY_PLACEHOLDER);
             let column_mark = usize::try_from(column)
                 .ok()
@@ -144,7 +206,7 @@ pub(crate) fn encode_placeholder_cells(
             }
         }
     }
-    cells.push_str("\x1b[39;59m");
+    cells.push_str("\x1b[39;49;59m");
     Ok(cells.into_bytes())
 }
 

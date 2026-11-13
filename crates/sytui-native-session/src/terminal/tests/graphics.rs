@@ -46,6 +46,7 @@ fn stale_cursor_proof_rejects_positioned_bytes_before_any_write() {
     let result = terminal.write_committed_graphics_frame_checked(
         b"\x1b[1;1Hcells",
         None,
+        None,
         8,
         &AtomicBool::new(false),
         true,

@@ -129,6 +129,7 @@ impl NativeTerminal {
         self.write_committed_graphics_frame_checked(
             cell_bytes,
             graphics,
+            None,
             maximum_writes,
             cancel,
             false,
@@ -139,6 +140,7 @@ impl NativeTerminal {
         &mut self,
         cell_bytes: &[u8],
         graphics: Option<&sytui_engine::GraphicsFramePlan>,
+        screen: Option<&sytui_engine::ScreenBuffer>,
         maximum_writes: usize,
         cancel: &AtomicBool,
         cursor_requires_physical_proof: bool,
@@ -196,6 +198,9 @@ impl NativeTerminal {
             self.graphics = std::mem::take(&mut self.graphics)
                 .with_placement_route(placement_mode, self.behind_tmux);
         }
+        self.graphics.set_placeholder_backdrop(
+            screen.filter(|_| placement_mode.is_placeholder()).map(placeholder_backdrop),
+        );
         let source = self.graphics.clone();
         self.reserve_graphics_upload().map_err(CommittedFrameError::Preparation)?;
         let prepared = self.graphics.prepare_with_graphics_budget(
@@ -343,4 +348,34 @@ fn resident_graphics_resources(
         });
     }
     resources
+}
+
+/// The background of every screen cell, for the placeholder cells that will replace some of them.
+fn placeholder_backdrop(
+    screen: &sytui_engine::ScreenBuffer,
+) -> sytui_terminal::KittyPlaceholderBackdrop {
+    let mut cells = Vec::with_capacity(screen.rows().saturating_mul(screen.columns()));
+    for row in 0..screen.rows() {
+        for column in 0..screen.columns() {
+            let background =
+                screen.cell(row, column).map_or(sytui_engine::CellBackground::Default, |cell| {
+                    sytui_engine::cell_background(cell.style())
+                });
+            cells.push(match background {
+                sytui_engine::CellBackground::Default => {
+                    sytui_terminal::KittyPlaceholderBackground::Default
+                }
+                sytui_engine::CellBackground::Indexed(index) => {
+                    sytui_terminal::KittyPlaceholderBackground::Indexed(index)
+                }
+                sytui_engine::CellBackground::Rgb(red, green, blue) => {
+                    sytui_terminal::KittyPlaceholderBackground::Rgb(red, green, blue)
+                }
+            });
+        }
+    }
+    sytui_terminal::KittyPlaceholderBackdrop::new(
+        u32::try_from(screen.columns()).unwrap_or(u32::MAX),
+        cells,
+    )
 }

@@ -49,6 +49,8 @@ pub struct KittyFrameBridge {
     resource_budget: budget::KittyResourceBudget,
     placement_mode: KittyPlacementMode,
     tmux_passthrough: bool,
+    /// Cell backgrounds of the frame being prepared, for its placeholder cells.
+    pub(super) placeholder_backdrop: Option<Arc<crate::KittyPlaceholderBackdrop>>,
     /// How the terminal reads uploaded image samples.
     pub(super) image_color_space: crate::KittyImageColorSpace,
     /// Temporary files the terminal may not have read yet, shared by clones and generations.
@@ -110,9 +112,16 @@ impl KittyFrameBridge {
             resource_budget: budget::KittyResourceBudget::default(),
             placement_mode: KittyPlacementMode::Direct,
             tmux_passthrough: false,
+            placeholder_backdrop: None,
             image_color_space: crate::KittyImageColorSpace::Srgb,
             temp_files: Arc::default(),
         }
+    }
+
+    /// Give the cell backgrounds of the next frame. Placeholder cells replace the cells under an
+    /// image, so they repeat these colours; direct placements ignore them.
+    pub fn set_placeholder_backdrop(&mut self, backdrop: Option<crate::KittyPlaceholderBackdrop>) {
+        self.placeholder_backdrop = backdrop.map(Arc::new);
     }
 
     /// Choose how images reach the screen on this route.
@@ -573,6 +582,7 @@ impl KittyFrameBridge {
             resource_budget: budget::KittyResourceBudget::default(),
             placement_mode: self.placement_mode,
             tmux_passthrough: self.tmux_passthrough,
+            placeholder_backdrop: self.placeholder_backdrop.clone(),
             image_color_space: self.image_color_space,
             temp_files: Arc::clone(&self.temp_files),
         }

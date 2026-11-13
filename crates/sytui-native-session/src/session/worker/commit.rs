@@ -834,6 +834,7 @@ pub(crate) fn write_commit_output(
             runtime.terminal.write_committed_graphics_frame_checked(
                 frame.ansi().bytes(),
                 Some(frame.graphics()),
+                Some(frame.screen()),
                 DEFAULT_OUTPUT_BYTES,
                 cancel,
                 context.cursor_requires_physical_proof,

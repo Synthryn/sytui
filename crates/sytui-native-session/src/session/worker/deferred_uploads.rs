@@ -183,6 +183,7 @@ fn follow_up_frame(
     let written = runtime.terminal.write_committed_graphics_frame_checked(
         frame.ansi().bytes(),
         Some(frame.graphics()),
+        Some(frame.screen()),
         DEFAULT_OUTPUT_BYTES,
         cancel,
         deferred.cursor_requires_physical_proof,
