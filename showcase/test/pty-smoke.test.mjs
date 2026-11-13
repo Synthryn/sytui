@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import process from "node:process";
+import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -245,19 +246,64 @@ void test(
   },
 );
 
-/** How the app loses its terminal or is told to stop, without a key press. */
-const ENDINGS = [
-  { name: "its terminal goes away", end: (terminal) => terminal.destroy() },
-  { name: "SIGTERM", end: (terminal) => process.kill(terminal.pid, "SIGTERM") },
-  { name: "SIGHUP", end: (terminal) => process.kill(terminal.pid, "SIGHUP") },
-];
+/**
+ * The showcase process under the pseudo-terminal. `terminal.pid` is the guardian that owns the
+ * pty; a signal sent there is answered by the guardian, which kills the app after half a second
+ * whatever the app does.
+ */
+function appPid(guardian) {
+  const rows = execFileSync("ps", ["-axo", "pid=,ppid=,command="], { encoding: "utf8" })
+    .split("\n")
+    .map((line) => /^\s*(\d+)\s+(\d+)\s+(.*)$/u.exec(line))
+    .filter((match) => match !== null)
+    .map((match) => ({ pid: Number(match[1]), parent: Number(match[2]), command: match[3] }));
+  const parents = new Map(rows.map((row) => [row.pid, row.parent]));
+  const under = (pid) => {
+    for (let at = pid, hops = 0; at !== undefined && hops < 16; at = parents.get(at), hops += 1) {
+      if (at === guardian) return true;
+    }
+    return false;
+  };
+  // The guardian's own command line names the script too: the app is the innermost match.
+  const named = rows.filter(
+    (row) => row.command.includes(join("dist", "main.js")) && under(row.pid),
+  );
+  const app = named.find((row) => !named.some((other) => other.parent === row.pid));
+  assert.ok(app, "the showcase process is running under the pseudo-terminal");
+  return app.pid;
+}
 
-for (const { name, end } of ENDINGS) {
-  void test(`ends within two seconds on ${name}`, { timeout: 40_000, skip }, async () => {
+function alive(pid) {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Milliseconds until the process was gone, or null when it outlived the wait. */
+async function gone(pid, withinMs) {
+  const started = performance.now();
+  while (performance.now() - started < withinMs) {
+    if (!alive(pid)) return Math.round(performance.now() - started);
+    await wait(10);
+  }
+  return alive(pid) ? null : withinMs;
+}
+
+for (const signal of ["SIGTERM", "SIGHUP"]) {
+  void test(`restores the terminal and ends on ${signal}`, { timeout: 40_000, skip }, async () => {
     const app = launch();
     await app.until("Actions");
-    end(app.terminal);
-    const outcome = await Promise.race([app.exited, wait(2000).then(() => "still running")]);
-    assert.notEqual(outcome, "still running");
+    const pid = appPid(app.terminal.pid);
+    const before = app.output.length;
+    // Sent to the app itself, so nothing but its own handler can end it.
+    process.kill(pid, signal);
+    const ended = await gone(pid, 2000);
+    if (ended === null) process.kill(pid, "SIGKILL");
+    assert.notEqual(ended, null, `the app handles ${signal} and exits within two seconds`);
+    await Promise.race([app.exited, wait(2000)]);
+    assert.ok(app.output.slice(before).includes(ALT_OFF), "it leaves the alternate screen first");
   });
 }
