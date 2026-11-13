@@ -1,4 +1,3 @@
-import { graphemeMetrics } from "./text-input-graphemes.ts";
 import { isUnicodeProfileId, type UnicodeProfileId } from "../core/index.ts";
 
 export interface TextSelectionFrame {
@@ -75,9 +74,7 @@ export function normalizeFrame(frame: TextSelectionFrame | null): TextSelectionF
     }
     validateSpanBudget(span, index, frame.columns, frame.rows, budget);
   }
-  const spans = frame.spans.map((span, index) =>
-    normalizeSpan(span, index, frame.columns, frame.rows, frame.unicodeProfile),
-  );
+  const spans = frame.spans.map((span, index) => normalizeSpan(span, index));
   spans.sort((left, right) => left.row - right.row || left.column - right.column);
   rejectOverlappingSpans(spans);
   const cells =
@@ -138,19 +135,9 @@ function validateSpanBudget(
   budget.spanCells += span.width;
 }
 
-function normalizeSpan(
-  span: TextSelectionSpan,
-  index: number,
-  columns: number,
-  rows: number,
-  profile: UnicodeProfileId,
-): TextSelectionSpan {
-  const metrics = graphemeMetrics(span.text, profile);
-  const measuredWidth = metrics.widths.reduce((total, width) => total + width, 0);
-  if (metrics.widths.length === 0 || measuredWidth !== span.width) {
-    throw new RangeError(
-      `text selection span ${String(index)} does not have a grapheme-width bijection`,
-    );
+function normalizeSpan(span: TextSelectionSpan, index: number): TextSelectionSpan {
+  if (span.text === "") {
+    throw new RangeError(`text selection span ${String(index)} has no text`);
   }
   return Object.freeze({
     ...(span.id === undefined ? {} : { id: span.id }),

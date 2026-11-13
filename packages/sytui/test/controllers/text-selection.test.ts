@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { normalizeFrame } from "../../src/controllers/text-selection-frame.ts";
+import { selectionRow } from "../../src/controllers/text-selection-geometry.ts";
 import {
   TextSelectionController,
   type TextSelectionFrame,
@@ -255,17 +256,6 @@ describe("TextSelectionController", () => {
             unicodeProfile: "sytui-unicode-17-narrow-v1",
             columns: 2,
             rows: 1,
-            spans: [{ row: 0, column: 0, width: 2, text: "e\u0301" }],
-          },
-        }),
-    ).toThrow(/grapheme-width/);
-    expect(
-      () =>
-        new TextSelectionController({
-          frame: {
-            unicodeProfile: "sytui-unicode-17-narrow-v1",
-            columns: 2,
-            rows: 1,
             spans: [
               { id: "a", row: 0, column: 0, width: 1, text: "a" },
               { id: "b", row: 0, column: 1, width: 1, text: "b" },
@@ -277,6 +267,28 @@ describe("TextSelectionController", () => {
           },
         }),
     ).toThrow(/does not match its span/);
+  });
+
+  it("selects a span whole when the engine gave it a width this runtime measures differently", () => {
+    // The runtime counts this as one cell; the engine laid it out in two.
+    const row = selectionRow(
+      normalizeFrame({
+        unicodeProfile: "sytui-unicode-17-narrow-v1",
+        columns: 4,
+        rows: 1,
+        spans: [
+          { row: 0, column: 0, width: 2, text: "e\u0301" },
+          { row: 0, column: 2, width: 2, text: "ab" },
+        ],
+      }),
+      0,
+    );
+
+    expect(row.units.map(({ unit }) => [unit.column, unit.width, unit.text])).toEqual([
+      [0, 2, "e\u0301"],
+      [2, 1, "a"],
+      [3, 1, "b"],
+    ]);
   });
 
   it("normalizes cell tables to the same frozen values and shares empty cells", () => {

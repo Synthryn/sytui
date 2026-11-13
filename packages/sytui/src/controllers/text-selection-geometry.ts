@@ -93,6 +93,13 @@ function rangeForUnits(
   });
 }
 
+function wholeSpan(length: number): Readonly<{
+  boundaries: readonly number[];
+  widths: readonly number[];
+}> {
+  return { boundaries: [0, length], widths: [1] };
+}
+
 export function selectionRow(frame: TextSelectionFrame, row: number): SelectionRow {
   const units: SelectionRowUnit[] = [];
   const spans = frame.spans.filter((span) => span.row === row);
@@ -104,7 +111,11 @@ export function selectionRow(frame: TextSelectionFrame, row: number): SelectionR
       text += gap;
       column = span.column;
     }
-    const metrics = graphemeMetrics(span.text, frame.unicodeProfile);
+    const measured = graphemeMetrics(span.text, frame.unicodeProfile);
+    // The engine laid the span out; where this runtime's grapheme rules add up to another
+    // width, the span is selected whole rather than split at columns nobody painted.
+    const agrees = measured.widths.reduce((total, width) => total + width, 0) === span.width;
+    const metrics = agrees ? measured : wholeSpan(span.text.length);
     let localColumn = span.column;
     for (let index = 0; index < metrics.widths.length; index += 1) {
       const start = metrics.boundaries[index];

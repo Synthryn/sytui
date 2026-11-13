@@ -239,7 +239,8 @@ rerender }`.
 
 - A mouse press on a screen that shows unusual Unicode ended the app with "repair the mouse
   input handler". The host measured every text span again with the runtime's grapheme rules and
-  refused the frame when they disagreed with the engine; the engine's width is now taken as given.
+  refused the frame when they disagreed with the engine; the engine's width is now taken as given. Text
+  selection made the same check; it now selects such a span whole.
 - More than 256 reads waiting for a busy app (held keys or pointer reports during one slow
   frame) ended the app as if the terminal had failed. The wait queue now holds 16,384 reads within
   its 4 MB budget.
