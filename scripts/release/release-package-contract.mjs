@@ -26,6 +26,7 @@ const REQUIRED_ROOT_RELEASE_SCRIPTS = Object.freeze({
   "tailwind:property-order:check":
     "node scripts/build/generate-tailwind-property-order.mjs --check",
   "tailwind:property-order:validate": "node scripts/build/tailwind-property-order-validate.mjs",
+  "tailwind:support:check": "tsx scripts/build/generate-tailwind-support.mjs --check",
   "test:release":
     "node --test scripts/check/check-graph.test.mjs scripts/check/check-parallel.test.mjs scripts/check/check-scheduler.test.mjs scripts/bench/run.test.mjs scripts/bench/completion.test.mjs scripts/bench/check-budgets.test.mjs scripts/bench/pty-latency/stats.test.mjs scripts/ci/ci-tier.test.mjs scripts/ci/ci-stage-receipt.test.mjs scripts/release/release-check.test.mjs scripts/release/release-contract.test.mjs scripts/build/tailwind-compat.test.mjs scripts/build/tailwind-compatibility-contract.test.mjs scripts/build/tailwind-property-order.test.mjs scripts/build/validate-tailwind-terminal-mapping.test.mjs scripts/release/release-native-aggregate.test.mjs scripts/ci/release-ci-environment.test.mjs scripts/release/release-toolchain.test.mjs scripts/check/check-removal.test.mjs scripts/check/prepared-output.test.mjs scripts/release/packaged-closure.test.mjs scripts/release/clean-consumer.test.mjs scripts/build/clean.test.mjs scripts/release/local-package-bundle.test.mjs scripts/build/checkout-bootstrap.test.mjs scripts/check/check-rust.test.mjs scripts/check/lint-tests.test.mjs scripts/spec/spec-hashes.test.mjs",
   lint: "oxlint --type-aware --deny-warnings .",
@@ -36,7 +37,7 @@ const REQUIRED_ROOT_RELEASE_SCRIPTS = Object.freeze({
   "check:removal": "node scripts/check/check-removal.mjs",
   check: "node scripts/check/check-parallel.mjs",
   "check:serial":
-    "npm run check:dependencies && npm run check:retained-host-removal && npm run protocol:check --workspace=sytui && npm run native:authoring-data:check && npm run build && npm run typecheck && npm run lint && npm run lint:tests && npm run format:check && npm run tailwind:property-order:check && npm run tailwind:property-order:validate && npm run spec:hashes && npm run test:prepared && npm run check:removal && npm run pack",
+    "npm run check:dependencies && npm run check:retained-host-removal && npm run protocol:check --workspace=sytui && npm run native:authoring-data:check && npm run build && npm run typecheck && npm run lint && npm run lint:tests && npm run format:check && npm run tailwind:property-order:check && npm run tailwind:property-order:validate && npm run tailwind:support:check && npm run spec:hashes && npm run test:prepared && npm run check:removal && npm run pack",
 });
 const REQUIRED_PACKAGE_RELEASE_SCRIPTS = Object.freeze({
   sytui: Object.freeze({
