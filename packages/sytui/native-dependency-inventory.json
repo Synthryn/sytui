@@ -3,7 +3,7 @@
   "packageName": "sytui",
   "crate": "sytui-napi",
   "lockfile": "Cargo.lock",
-  "lockfileSha256": "8fe1b9bb907d8a4771646da68aa63c0cf65fdfb10d1b08b70e27394a726f7738",
+  "lockfileSha256": "b4512648de65e8a0485a0ed333e42725157ee3a6503368d1a5c5441eedb097fb",
   "licenseSourceManifest": {
     "path": "packages/sytui/native-license-sources.json",
     "sha256": "c4f8a1c14d92440221b2d773b4d9c26bf2e268880d3a7b860aef818f8797e2db",
@@ -1356,9 +1356,9 @@
     },
     {
       "name": "rustix",
-      "version": "1.1.4",
+      "version": "1.1.6",
       "source": "registry+https://github.com/rust-lang/crates.io-index",
-      "checksum": "b6fe4565b9518b83ef4f91bb47ce29620ca828bd32cb7e408f0062e9930ba190",
+      "checksum": "e5e76742e5294153d4dde1207dbec5bdd81eef6fabdc0d2118babadabfd858aa",
       "license": "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT",
       "authors": ["Dan Gohman <dev@sunfishcode.online>", "Jakub Konka <kubkon@jakubkonka.com>"],
       "repository": "https://github.com/bytecodealliance/rustix",
@@ -2725,5 +2725,5 @@
       "copyrightFiles": []
     }
   ],
-  "inventorySha256": "b74cd672c3d49d7137e4d1563b9ecb79483b3bc454ebc9aa0b0d4eb73b077ab1"
+  "inventorySha256": "689cf09d5bef732c152777f2ffb4c091448c5f72625313580ed54d12da52024b"
 }
