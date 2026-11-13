@@ -364,9 +364,10 @@ export function useWindowedList<Item>(
     ...(layout === undefined ? {} : { layout }),
     persistedKeys: [focusedKey, manager.firstSelectedKey, collection.getFirstKey()],
   });
+  const { scrollToKey } = virtual;
   useLayoutEffect(() => {
-    if (focusedKey !== null) virtual.scrollToKey(focusedKey);
-  }, [focusedKey, virtual.scrollToKey]);
+    if (focusedKey !== null) scrollToKey(focusedKey);
+  }, [focusedKey, scrollToKey]);
   return virtual;
 }
 

@@ -7,7 +7,7 @@ import { usePress } from "../press.ts";
 import { useEvent } from "../utils.ts";
 import { hasNonContiguousModifier, hasPrimaryModifier } from "./modifiers.ts";
 import type { CollectionSelectionManager } from "./use-selectable-collection.ts";
-import { VirtualFocusContext, virtualItemId } from "./virtual-focus.ts";
+import { VirtualFocusContext, holdSlot, virtualItemId } from "./virtual-focus.ts";
 
 /** What selects an item: a press, with the modifiers held (a pointer press carries none until the host reports them). */
 export interface SelectGesture {
@@ -178,10 +178,7 @@ export function useSelectableItem(props: UseSelectableItemProps): SelectableItem
       if (hasAction) act();
       else if (allowsSelection) selectItem(manager, selectionKey, { pointerType: "keyboard" });
     };
-    virtual.press.current = press;
-    return () => {
-      if (virtual.press.current === press) virtual.press.current = null;
-    };
+    return holdSlot(virtual.press, press);
   });
   return {
     itemProps: {

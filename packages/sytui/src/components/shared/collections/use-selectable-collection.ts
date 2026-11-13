@@ -7,7 +7,7 @@ import { useEvent } from "../utils.ts";
 import type { KeyboardDelegate } from "./keyboard-delegate.ts";
 import { hasNonContiguousModifier, hasPrimaryModifier } from "./modifiers.ts";
 import { useTypeSelect } from "./use-type-select.ts";
-import { VirtualFocusContext, virtualItemId } from "./virtual-focus.ts";
+import { VirtualFocusContext, holdSlot, virtualItemId } from "./virtual-focus.ts";
 
 /** The selection manager every collection state hook returns (`useListState().selectionManager`). */
 export type CollectionSelectionManager = ListState<unknown>["selectionManager"];
@@ -263,10 +263,7 @@ export function useSelectableCollection(
   const onKeys = keyboardProps.onKeyDown;
   useLayoutEffect(() => {
     if (virtual === null || onKeys === undefined) return undefined;
-    virtual.keys.current = onKeys;
-    return () => {
-      if (virtual.keys.current === onKeys) virtual.keys.current = null;
-    };
+    return holdSlot(virtual.keys, onKeys);
   }, [virtual, onKeys]);
   const clearFocus = useEvent((): void => manager.setFocusedKey(null));
   const { focusedKey } = manager;
@@ -276,10 +273,7 @@ export function useSelectableCollection(
       : virtualItemId(virtual.idPrefix, focusedKey);
   useLayoutEffect(() => {
     if (virtual === null) return undefined;
-    virtual.clear.current = clearFocus;
-    return () => {
-      if (virtual.clear.current === clearFocus) virtual.clear.current = null;
-    };
+    return holdSlot(virtual.clear, clearFocus);
   }, [virtual, clearFocus]);
   useLayoutEffect(() => {
     if (virtual === null) return undefined;

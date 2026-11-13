@@ -57,7 +57,7 @@
     "typescript/restrict-template-expressions": "error",
     "no-warning-comments": "error",
     "react/rules-of-hooks": "error",
-    "react/exhaustive-deps": "off",
+    "react/exhaustive-deps": "error",
     "react/exhaustive-effect-dependencies": "off",
     "react/globals": "off",
     "react/immutability": "off",

@@ -411,10 +411,11 @@ export function SliderThumb(props: SliderThumbProps): ReactElement {
     ref: external,
   });
   useLayoutEffect(() => {
+    const registry = thumbs.current;
     const current = handle.current;
-    if (current !== null) thumbs.current.set(index, current);
+    if (current !== null) registry.set(index, current);
     return () => {
-      thumbs.current.delete(index);
+      registry.delete(index);
     };
   });
   const { hoverProps, isHovered } = useHover({ isDisabled });

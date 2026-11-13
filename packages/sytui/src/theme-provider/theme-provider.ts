@@ -74,6 +74,7 @@ function ScopeApply({
   useLayoutEffect(() => {
     host.applyScope({ scopeId, parentScopeId, variables });
     // `signature` stands for `variables`: equal contents never re-apply.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [host, scopeId, parentScopeId, signature]);
   return null;
 }

@@ -74,6 +74,8 @@ export function useOverlayPosition(props: UseOverlayPositionProps): OverlayPosit
   const placement = resolvePlacement(props.placement ?? "bottom", direction);
   const [anchorId, setAnchorId] = useState<string | null>(null);
   const [rects, setRects] = useState<{ overlay: DirectRect; trigger: DirectRect } | null>(null);
+  // Runs after every commit on purpose: the trigger ref can point at another element at any time.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   useLayoutEffect(() => {
     const trigger = triggerRef.current;
     if (trigger !== null && trigger.id === null) {

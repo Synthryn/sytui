@@ -1,5 +1,5 @@
 import * as React from "react";
-import { createElement, useLayoutEffect, useMemo, type ReactNode } from "react";
+import { createElement, useLayoutEffect, useState, type ReactNode } from "react";
 import type { Key } from "react-stately";
 import {
   focusHostOf,
@@ -589,7 +589,7 @@ function onKey(event: DirectKeyObservation): void {
  * live announcements and the pointer drag preview. Inert without `hooks`.
  */
 export function useCollectionDnd(adapter: DndAdapter): CollectionDnd {
-  const dnd = useMemo(() => new CollectionDnd(adapter), []);
+  const [dnd] = useState(() => new CollectionDnd(adapter));
   // The latest adapter is what handlers read; the drag state itself lives outside React.
   dnd.adapter = adapter;
   const enabled = dnd.enabled;

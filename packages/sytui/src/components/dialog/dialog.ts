@@ -71,6 +71,8 @@ export function Dialog(props: DialogProps): ReactElement {
   const mergedRef = useMemo(() => mergeRefs<DirectHandle>(root, ref), [ref]);
   // A dialog with nothing to tab to takes focus itself, so Escape and the focus scope have a place to land.
   const [bare, setBare] = useState(false);
+  // Runs after every commit on purpose: children can gain or lose their tab stops at any time.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   useLayoutEffect(() => setBare(!hasTabStop(root.current)));
   const named = merged["aria-label"] !== undefined || merged["aria-labelledby"] !== undefined;
   const values: DialogRenderProps = { close };

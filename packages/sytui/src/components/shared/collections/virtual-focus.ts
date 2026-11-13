@@ -41,3 +41,11 @@ export function createVirtualFocus(
     setActiveId,
   };
 }
+
+/** Put `value` in a shared slot; the returned cleanup empties the slot unless a later holder replaced it. */
+export function holdSlot<Value>(slot: { current: Value | null }, value: Value): () => void {
+  slot.current = value;
+  return () => {
+    if (slot.current === value) slot.current = null;
+  };
+}
