@@ -14,6 +14,7 @@ All notable changes to SyTUI are recorded here. Every package is a private
   remedy (add `flex`), is logged once per component and class, and never fails `strictUtilities`.
 - Log events `sytui.app.start`, `sytui.app.exit` (with the reason: normal, error or the signal) and
   `sytui.commit.failed` (stage, stable error code and transaction; never the message text).
+- Log event `sytui.frame.slow` (debug) for a frame whose stages add up to more than 33 ms.
 - Log event `sytui.terminal.route`, written each time the drawing route changes: Kitty graphics or
   cells, the environment the route was chosen for, and the outcome of the temporary-file probe.
 - The gate type-checks every `ts` and `tsx` sample in the user documentation (39 today) against the

@@ -665,18 +665,7 @@ pub(crate) fn execute_commit(
                 .and_then(|clock| clock.as_ref().map(NativeReadyPublicationClock::now_micros));
             if let Ok(mut guard) = state.lock() {
                 let receipt = NativeWorkerCompletionReceipt::from_nanos(trace.finish());
-                tracing::info!(
-                    event = "sytui.frame.commit",
-                    transaction,
-                    apply_micros = receipt.apply_micros,
-                    style_micros = receipt.style_micros,
-                    layout_micros = receipt.layout_micros,
-                    composition_micros = receipt.composition_micros,
-                    damage_micros = receipt.damage_micros,
-                    output_micros = receipt.output_micros,
-                    receipt_micros = receipt.receipt_micros,
-                    scheduling_micros = receipt.scheduling_micros,
-                );
+                log_frame_commit(transaction, &receipt);
                 if let Some(state) = guard.worker_completion_receipts.get_mut(&transaction) {
                     state.receipt = receipt;
                     state.ready_signaled = true;
@@ -909,5 +898,72 @@ pub(crate) fn write_commit_output(
             );
             Err(error)
         }
+    }
+}
+
+/// A frame slower than this gets its own record, so slow frames can be found without reading
+/// every commit: two refreshes of a 60 Hz display.
+const SLOW_FRAME_MICROS: u64 = 33_000;
+
+/// One record per timed commit with its stage breakdown, and a second one when the stages the
+/// worker spent on the frame add up to a slow frame. Durations only, no application content.
+fn log_frame_commit(transaction: u64, receipt: &NativeWorkerCompletionReceipt) {
+    tracing::info!(
+        event = "sytui.frame.commit",
+        transaction,
+        apply_micros = receipt.apply_micros,
+        style_micros = receipt.style_micros,
+        layout_micros = receipt.layout_micros,
+        composition_micros = receipt.composition_micros,
+        damage_micros = receipt.damage_micros,
+        output_micros = receipt.output_micros,
+        receipt_micros = receipt.receipt_micros,
+        scheduling_micros = receipt.scheduling_micros,
+    );
+    let total_micros = [
+        receipt.apply_micros,
+        receipt.style_micros,
+        receipt.layout_micros,
+        receipt.composition_micros,
+        receipt.damage_micros,
+        receipt.output_micros,
+        receipt.receipt_micros,
+        receipt.scheduling_micros,
+    ]
+    .into_iter()
+    .fold(0_u64, u64::saturating_add);
+    if total_micros > SLOW_FRAME_MICROS {
+        tracing::debug!(event = "sytui.frame.slow", transaction, total_micros);
+    }
+}
+
+#[cfg(test)]
+mod frame_log_tests {
+    use super::{NativeWorkerCompletionReceipt, log_frame_commit};
+
+    fn receipt(layout_micros: u64, output_micros: u64) -> NativeWorkerCompletionReceipt {
+        NativeWorkerCompletionReceipt {
+            layout_micros,
+            output_micros,
+            ..NativeWorkerCompletionReceipt::default()
+        }
+    }
+
+    #[test]
+    fn a_slow_frame_gets_its_own_record_and_a_fast_one_does_not() -> std::io::Result<()> {
+        let fast = crate::test_log::records_at(tracing::Level::DEBUG, || {
+            log_frame_commit(7, &receipt(9_000, 8_000))
+        })?;
+        assert_eq!(fast.len(), 1, "{fast:?}");
+        assert!(fast[0].contains("\"event\":\"sytui.frame.commit\""), "{fast:?}");
+
+        let slow = crate::test_log::records_at(tracing::Level::DEBUG, || {
+            log_frame_commit(8, &receipt(20_000, 14_000))
+        })?;
+        assert_eq!(slow.len(), 2, "{slow:?}");
+        assert!(slow[1].contains("\"event\":\"sytui.frame.slow\""), "{slow:?}");
+        assert!(slow[1].contains("\"transaction\":8"), "{slow:?}");
+        assert!(slow[1].contains("\"total_micros\":34000"), "{slow:?}");
+        Ok(())
     }
 }

@@ -17,13 +17,21 @@ impl Write for Captured {
 
 /// Run `emit` and return the JSON log lines it wrote at `info` and above.
 pub(crate) fn records(emit: impl FnOnce()) -> std::io::Result<Vec<String>> {
+    records_at(tracing::Level::INFO, emit)
+}
+
+/// Run `emit` and return the JSON log lines it wrote at `level` and above.
+pub(crate) fn records_at(
+    level: tracing::Level,
+    emit: impl FnOnce(),
+) -> std::io::Result<Vec<String>> {
     let captured = Captured::default();
     let writer = captured.clone();
     let subscriber = tracing_subscriber::fmt()
         .json()
         .flatten_event(true)
         .with_ansi(false)
-        .with_max_level(tracing::Level::INFO)
+        .with_max_level(level)
         .with_writer(move || writer.clone())
         .finish();
     tracing::subscriber::with_default(subscriber, emit);

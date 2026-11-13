@@ -381,7 +381,8 @@ Records carry metadata only, never application text. At `info`: `sytui.app.start
 route changes (`graphics` is `kitty` or `cells`, `environment` is `direct`, `ssh`, `multiplexer` and
 so on, `temp_file` is what the temporary-file probe found). At `warn`: `sytui.commit.failed` (stage, stable
 error code, transaction) and `sytui.native.route-rejected` for a key, pointer or paste that had no
-target (`input` names the kind). At `debug`: `sytui.commit.superseded` and the same rejection for
+target (`input` names the kind). At `debug`: `sytui.frame.slow` for a frame whose stages add up to more than 33 ms
+(transaction and total), `sytui.terminal.probe-refused`, `sytui.commit.superseded` and the same rejection for
 terminal replies and resizes.
 
 `SYTUI_IMAGE_COLOR_SPACE=srgb|display-p3` sets the encoding of uploaded images.
