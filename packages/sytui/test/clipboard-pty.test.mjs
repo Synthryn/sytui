@@ -3,7 +3,7 @@ import process from "node:process";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { loadGuardedNodePty as loadNodePty } from "./pty/node-pty-test-helper.mjs";
+import { ptySupport } from "./pty/node-pty-test-helper.mjs";
 import { supportsCanonicalNodeVersion } from "../../../scripts/release/release-package-contract.mjs";
 
 const TIMEOUT_MS = 15_000;
@@ -11,15 +11,11 @@ const CHILD = fileURLToPath(new URL("./clipboard-pty-child.mjs", import.meta.url
 const OSC52 = "\u001b]52;c;Y29waWVk\u0007";
 const RECEIPT = "\u001b]9;sytui-clipboard:";
 
-const supported =
-  supportsCanonicalNodeVersion(process.versions.node) &&
-  process.platform === "darwin" &&
-  process.arch === "arm64";
-const nodePty = supported ? await loadNodePty() : null;
+const { nodePty, skip } = await ptySupport(supportsCanonicalNodeVersion(process.versions.node));
 
 const testOptions = Object.freeze({
   timeout: TIMEOUT_MS + 5_000,
-  skip: supported ? false : "requires supported Node 22 darwin-arm64 PTY",
+  skip,
 });
 
 /** Run the child in a PTY and collect output until its in-band receipt arrives. */

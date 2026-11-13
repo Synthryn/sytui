@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { loadGuardedNodePty as loadNodePty } from "./pty/node-pty-test-helper.mjs";
+import { ptySupport } from "./pty/node-pty-test-helper.mjs";
 import { createTerminalModel } from "../../../showcase/test/terminal-model.mjs";
 import { supportsCanonicalNodeVersion } from "../../../scripts/release/release-package-contract.mjs";
 
@@ -18,14 +18,10 @@ const RECEIPT_SUFFIX = "\u0007";
 const CHILD = fileURLToPath(new URL("./streaming-input-pty-child.mjs", import.meta.url));
 const SPIN_CHILD = fileURLToPath(new URL("./streaming-input-spin-child.ts", import.meta.url));
 
-const supported =
-  supportsCanonicalNodeVersion(process.versions.node) &&
-  process.platform === "darwin" &&
-  process.arch === "arm64";
-const nodePty = supported ? await loadNodePty() : null;
+const { nodePty, skip } = await ptySupport(supportsCanonicalNodeVersion(process.versions.node));
 const testOptions = {
   timeout: STARTUP_BUDGET_MS * 2 + 20000,
-  skip: supported ? false : "requires supported Node 22 darwin-arm64 PTY",
+  skip,
 };
 
 function latestReceipt(output) {

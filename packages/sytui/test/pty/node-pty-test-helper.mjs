@@ -24,6 +24,19 @@ export function loadNodePty() {
   return nodePtyPromise;
 }
 
+/**
+ * node-pty for a PTY suite, or the reason the suite is skipped. With `SYTUI_REQUIRE_PTY=1` a
+ * missing pseudo-terminal is an error, so a runner cannot count the suites as passed without
+ * running them.
+ */
+export async function ptySupport(canonicalNode) {
+  const nodePty = canonicalNode ? await loadGuardedNodePty() : null;
+  if (nodePty !== null) return { nodePty, skip: false };
+  const reason = canonicalNode ? "node-pty is unavailable" : "requires the supported Node 22 line";
+  if (process.env.SYTUI_REQUIRE_PTY === "1") throw new Error(`SYTUI_REQUIRE_PTY=1: ${reason}`);
+  return { nodePty: null, skip: reason };
+}
+
 async function loadNodePtyModule() {
   if (process.platform === "darwin" && process.arch === "arm64") return loadDarwinNodePty();
 

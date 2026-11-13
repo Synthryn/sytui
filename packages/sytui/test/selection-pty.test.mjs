@@ -3,18 +3,14 @@ import process from "node:process";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { loadGuardedNodePty as loadNodePty } from "./pty/node-pty-test-helper.mjs";
+import { ptySupport } from "./pty/node-pty-test-helper.mjs";
 import { supportsCanonicalNodeVersion } from "../../../scripts/release/release-package-contract.mjs";
 
 const CHILD = fileURLToPath(new URL("./selection-pty-child.mjs", import.meta.url));
-const supported =
-  supportsCanonicalNodeVersion(process.versions.node) &&
-  process.platform === "darwin" &&
-  process.arch === "arm64";
-const nodePty = supported ? await loadNodePty() : null;
+const { nodePty, skip } = await ptySupport(supportsCanonicalNodeVersion(process.versions.node));
 const testOptions = Object.freeze({
   timeout: 40_000,
-  skip: supported ? false : "requires supported Node 22 darwin-arm64 PTY",
+  skip,
 });
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const WAIT_MS = 15_000;

@@ -4,7 +4,7 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { inflateSync } from "node:zlib";
 
-import { loadGuardedNodePty as loadNodePty } from "./pty/node-pty-test-helper.mjs";
+import { ptySupport } from "./pty/node-pty-test-helper.mjs";
 import { supportsCanonicalNodeVersion } from "../../../scripts/release/release-package-contract.mjs";
 
 const COLUMNS = 40;
@@ -18,14 +18,10 @@ const CHARTS_CHILD = fileURLToPath(new URL("./kitty-graphics-charts-child.mjs", 
 const PHASES_CHILD = fileURLToPath(new URL("./kitty-graphics-phases-child.mjs", import.meta.url));
 const PHASE_PREFIX = "\u001b]9;sytui-phase:";
 
-const supported =
-  supportsCanonicalNodeVersion(process.versions.node) &&
-  process.platform === "darwin" &&
-  process.arch === "arm64";
-const nodePty = supported ? await loadNodePty() : null;
+const { nodePty, skip } = await ptySupport(supportsCanonicalNodeVersion(process.versions.node));
 const testOptions = Object.freeze({
   timeout: TIMEOUT_MS + 5_000,
-  skip: supported ? false : "requires supported Node 22 darwin-arm64 PTY",
+  skip,
 });
 
 test(

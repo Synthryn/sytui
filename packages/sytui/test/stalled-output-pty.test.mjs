@@ -7,7 +7,7 @@ import process from "node:process";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { loadGuardedNodePty as loadNodePty } from "./pty/node-pty-test-helper.mjs";
+import { ptySupport } from "./pty/node-pty-test-helper.mjs";
 import { supportsCanonicalNodeVersion } from "../../../scripts/release/release-package-contract.mjs";
 
 const COLUMNS = 80;
@@ -20,14 +20,10 @@ const STALL_FAILURE_DEADLINE_MS = 3_000;
 const TIMEOUT_MS = 30_000;
 const CHILD = fileURLToPath(new URL("./stalled-output-pty-child.mjs", import.meta.url));
 
-const supported =
-  supportsCanonicalNodeVersion(process.versions.node) &&
-  process.platform === "darwin" &&
-  process.arch === "arm64";
-const nodePty = supported ? await loadNodePty() : null;
+const { nodePty, skip } = await ptySupport(supportsCanonicalNodeVersion(process.versions.node));
 const testOptions = Object.freeze({
   timeout: TIMEOUT_MS + 5_000,
-  skip: supported ? false : "requires supported Node 22 darwin-arm64 PTY",
+  skip,
 });
 
 test("a run whose terminal stops draining fails closed within a bound", testOptions, async (t) => {
