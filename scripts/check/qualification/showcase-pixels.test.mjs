@@ -1,4 +1,4 @@
-// Pixel visual regression of showcase pages on the Kitty route. Each page opens at 150x45 under the
+// Pixel visual regression of showcase pages on the Kitty route. Each page opens under the
 // PTY harness and the screen it left is composed into one image: every cell's background colour,
 // then the placements still on screen in stacking order (crop, pixel offset and scaling applied).
 // Glyphs are not drawn; the cell text of the same screen is checked separately by the other suites.
@@ -37,22 +37,33 @@ const skip =
   ptyUnavailableReason() ??
   (existsSync(SHOWCASE_MAIN) ? false : "build showcase first (npm run build)");
 
-const VIEWPORT = { columns: 150, rows: 45 };
-// pty-run answers the cell-size queries with these pixels.
-const CELL = { width: 10, height: 22 };
-const WIDTH = VIEWPORT.columns * CELL.width;
-const HEIGHT = VIEWPORT.rows * CELL.height;
-/** The filter text that opens each page, and a line only that page shows. */
+// The usual harness size, and a large window with large cells (169x54 at 17x37 px).
+const STANDARD = { columns: 150, rows: 45, cell: { width: 10, height: 22 } };
+const LARGE = { columns: 169, rows: 54, cell: { width: 17, height: 37 } };
+/** The filter text that opens each page, a line only that page shows, and the screen it runs on. */
 const PAGES = [
-  { slug: "button", filter: "button", shows: "A pressable control activated by Enter" },
-  { slug: "slider", filter: "sl", shows: "Picks a number or a range" },
-  { slug: "switch", filter: "switch", shows: "Switch" },
+  {
+    slug: "button",
+    filter: "button",
+    shows: "A pressable control activated by Enter",
+    screen: STANDARD,
+  },
+  { slug: "slider", filter: "sl", shows: "Picks a number or a range", screen: STANDARD },
+  { slug: "switch", filter: "switch", shows: "Switch", screen: STANDARD },
+  {
+    slug: "datepicker",
+    filter: "datepicker",
+    shows: "Alt+ArrowDown opens the calendar",
+    screen: LARGE,
+  },
 ];
 
 function open(page) {
   const run = runInPty([appNode() ?? "node", SHOWCASE_MAIN], {
-    cols: VIEWPORT.columns,
-    rows: VIEWPORT.rows,
+    cols: page.screen.columns,
+    rows: page.screen.rows,
+    cellWidth: page.screen.cell.width,
+    cellHeight: page.screen.cell.height,
     term: "xterm-kitty",
     env: { COLORTERM: "truecolor" },
     steps: [
@@ -92,18 +103,21 @@ function livePlacements(commands) {
 }
 
 /** The screen as drawn just before the quit key: cell backgrounds, then the images over them. */
-function compose(run) {
+function compose(run, screen) {
+  const cell = screen.cell;
+  const width = screen.columns * cell.width;
+  const height = screen.rows * cell.height;
   const drawn = run.transcript.subarray(0, run.stepOffsets.at(-1).offset);
-  const canvas = Buffer.alloc(WIDTH * HEIGHT * 4);
+  const canvas = Buffer.alloc(width * height * 4);
   for (let at = 3; at < canvas.length; at += 4) canvas[at] = 255;
-  renderStyledCells(drawn, VIEWPORT).backgrounds.forEach((cells, row) => {
+  renderStyledCells(drawn, screen).backgrounds.forEach((cells, row) => {
     cells.forEach((background, column) => {
       const match = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/u.exec(background ?? "");
       if (match === null) return;
       const colour = match.slice(1).map((part) => Number.parseInt(part, 16));
-      for (let y = row * CELL.height; y < (row + 1) * CELL.height; y += 1) {
-        for (let x = column * CELL.width; x < (column + 1) * CELL.width; x += 1) {
-          canvas.set(colour, (y * WIDTH + x) * 4);
+      for (let y = row * cell.height; y < (row + 1) * cell.height; y += 1) {
+        for (let x = column * cell.width; x < (column + 1) * cell.width; x += 1) {
+          canvas.set(colour, (y * width + x) * 4);
         }
       }
     });
@@ -121,23 +135,23 @@ function compose(run) {
     };
     // A placement given a cell box scales its crop to that box; otherwise it shows it 1:1.
     const shown = {
-      width: command.keys.c === undefined ? crop.width : number("c", 0) * CELL.width,
-      height: command.keys.r === undefined ? crop.height : number("r", 0) * CELL.height,
+      width: command.keys.c === undefined ? crop.width : number("c", 0) * cell.width,
+      height: command.keys.r === undefined ? crop.height : number("r", 0) * cell.height,
     };
-    const originX = (command.col - 1) * CELL.width + number("X", 0);
-    const originY = (command.row - 1) * CELL.height + number("Y", 0);
+    const originX = (command.col - 1) * cell.width + number("X", 0);
+    const originY = (command.row - 1) * cell.height + number("Y", 0);
     for (let y = 0; y < shown.height; y += 1) {
       const screenY = originY + y;
-      if (screenY < 0 || screenY >= HEIGHT) continue;
+      if (screenY < 0 || screenY >= height) continue;
       const sourceY = crop.top + Math.floor((y * crop.height) / shown.height);
       for (let x = 0; x < shown.width; x += 1) {
         const screenX = originX + x;
-        if (screenX < 0 || screenX >= WIDTH) continue;
+        if (screenX < 0 || screenX >= width) continue;
         const sourceX = crop.left + Math.floor((x * crop.width) / shown.width);
         const from = (sourceY * upload.width + sourceX) * 4;
         const alpha = upload.rgba[from + 3];
         if (alpha === 0) continue;
-        const to = (screenY * WIDTH + screenX) * 4;
+        const to = (screenY * width + screenX) * 4;
         for (let channel = 0; channel < 3; channel += 1) {
           canvas[to + channel] = Math.round(
             (upload.rgba[from + channel] * alpha + canvas[to + channel] * (255 - alpha)) / 255,
@@ -146,7 +160,7 @@ function compose(run) {
       }
     }
   }
-  return canvas;
+  return { width, height, rgba: canvas };
 }
 
 /** How many pixels of two equally sized images differ. */
@@ -158,29 +172,35 @@ function differingPixels(left, right) {
   return count;
 }
 
-/** Compare `canvas` with the page's golden; a mismatch leaves this run's image beside its message. */
-function assertGolden(slug, canvas) {
-  const golden = join(GOLDEN_DIRECTORY, `showcase-${slug}-150x45.png`);
+/** Compare `image` with the page's golden; a mismatch leaves this run's image beside its message. */
+function assertGolden(page, image) {
+  const size = `${String(page.screen.columns)}x${String(page.screen.rows)}`;
+  const golden = join(GOLDEN_DIRECTORY, `showcase-${page.slug}-${size}.png`);
   if (process.env.SYTUI_QUAL_UPDATE === "1") {
-    writeFileSync(golden, encodePng(WIDTH, HEIGHT, canvas));
+    writeFileSync(golden, encodePng(image.width, image.height, image.rgba));
   }
   const expected = decodePng(readFileSync(golden));
-  assert.deepEqual([expected.width, expected.height], [WIDTH, HEIGHT]);
-  const differing = differingPixels(canvas, expected.rgba);
+  assert.deepEqual([expected.width, expected.height], [image.width, image.height]);
+  const differing = differingPixels(image.rgba, expected.rgba);
   if (differing === 0) return;
-  const actual = join(mkdtempSync(join(tmpdir(), "sytui-pixels-")), `${slug}.actual.png`);
-  writeFileSync(actual, encodePng(WIDTH, HEIGHT, canvas));
+  const actual = join(mkdtempSync(join(tmpdir(), "sytui-pixels-")), `${page.slug}.actual.png`);
+  writeFileSync(actual, encodePng(image.width, image.height, image.rgba));
   assert.fail(`${String(differing)} pixels differ from ${golden}; this run: ${actual}`);
 }
 
 for (const page of PAGES) {
-  void test(`the ${page.slug} page keeps its pixels on the Kitty route`, { skip }, () => {
-    const run = open(page);
-    const drawn = run.transcript.subarray(0, run.stepOffsets.at(-1).offset);
-    assert.ok(
-      renderCells(drawn, VIEWPORT).some((line) => line.includes(page.shows)),
-      `the ${page.slug} page is open`,
-    );
-    assertGolden(page.slug, compose(run));
-  });
+  const size = `${String(page.screen.columns)}x${String(page.screen.rows)}`;
+  void test(
+    `the ${page.slug} page keeps its pixels on the Kitty route at ${size}`,
+    { skip },
+    () => {
+      const run = open(page);
+      const drawn = run.transcript.subarray(0, run.stepOffsets.at(-1).offset);
+      assert.ok(
+        renderCells(drawn, page.screen).some((line) => line.includes(page.shows)),
+        `the ${page.slug} page is open`,
+      );
+      assertGolden(page, compose(run, page.screen));
+    },
+  );
 }
