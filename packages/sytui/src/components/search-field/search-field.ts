@@ -9,7 +9,7 @@ import { createSlotContext, provide, useContextProps } from "../shared/slots.ts"
 import { InputContext } from "../text-field/input.ts";
 import {
   fieldInputProps,
-  renderField,
+  useFieldRoot,
   type TextFieldBaseProps,
   type TextFieldRenderProps,
 } from "../text-field/text-field.ts";
@@ -59,7 +59,7 @@ export function SearchField(props: SearchFieldProps): ReactElement {
       state.submitOnEnter(event);
     }
   };
-  return renderField({
+  return useFieldRoot({
     props: merged,
     ref,
     state,

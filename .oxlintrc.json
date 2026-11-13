@@ -4,7 +4,7 @@
     "correctness": "error",
     "suspicious": "error"
   },
-  "plugins": ["unicorn", "typescript", "oxc", "promise", "import", "node", "vitest"],
+  "plugins": ["unicorn", "typescript", "oxc", "promise", "import", "node", "vitest", "react"],
   "rules": {
     "vitest/valid-expect": ["error", { "maxArgs": 2 }],
     "typescript/no-explicit-any": "error",
@@ -55,9 +55,25 @@
     "typescript/no-misused-promises": "error",
     "typescript/restrict-plus-operands": "error",
     "typescript/restrict-template-expressions": "error",
-    "no-warning-comments": "error"
+    "no-warning-comments": "error",
+    "react/rules-of-hooks": "error",
+    "react/exhaustive-deps": "off",
+    "react/exhaustive-effect-dependencies": "off",
+    "react/globals": "off",
+    "react/immutability": "off",
+    "react/memo-dependencies": "off",
+    "react/no-children-prop": "off",
+    "react/purity": "off",
+    "react/react-in-jsx-scope": "off",
+    "react/refs": "off",
+    "react/set-state-in-effect": "off",
+    "react/void-use-memo": "off"
   },
   "overrides": [
+    {
+      "files": ["**/*.test-d.ts"],
+      "rules": { "react/rules-of-hooks": "off" }
+    },
     {
       "files": ["**/src/**/interaction-handlers.ts"],
       "rules": { "unicorn/no-thenable": "off" }

@@ -199,6 +199,8 @@ rerender }`.
 
 ### Fixed
 
+- A date or time field whose `validationBehavior` prop appears or disappears between renders no longer
+  changes its hook order: the enclosing `Form` is always read.
 - Hover works in a real terminal: the session asks for any-motion mouse tracking (DEC 1003) instead of
   button-event tracking (1002), which reports movement only while a button is held.
 - On a terminal that answers the synchronized-output query (DEC 2026), a frame with graphics is written

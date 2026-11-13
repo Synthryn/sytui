@@ -108,7 +108,7 @@ export function fieldInputProps(
 }
 
 /** The root element and contexts every field shares; `children` is what `renderProps` resolved. */
-export function renderField(options: {
+export function useFieldRoot(options: {
   props: TextFieldBaseProps & RenderProps<TextFieldRenderProps>;
   ref: Ref<DirectHandle> | undefined;
   state: TextFieldState;
@@ -168,7 +168,7 @@ export function TextField(props: TextFieldProps): ReactElement {
   const state = useTextFieldState({ ...merged, focus: field.context.focusControl });
   const input = fieldInputProps(merged, state, field);
   const onKeyDown = input.onKeyDown;
-  return renderField({
+  return useFieldRoot({
     props: merged,
     ref,
     state,
