@@ -47,7 +47,7 @@ export function logEvent(
 export function defaultLogDirectory(
   stateHome: string | undefined,
   home: string,
-  platform: NodeJS.Platform,
+  platform: string,
 ): string | null {
   if (stateHome !== undefined && stateHome !== "") return join(stateHome, "sytui");
   if (home === "") return null;
