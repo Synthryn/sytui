@@ -97,6 +97,13 @@ async function open(view: Mounted): Promise<void> {
   await view.user.press(view.getByText("open"));
 }
 
+/** Presses the first cell where `text` shows on screen, whatever covers the rest of its node. */
+async function pressShown(view: Mounted, text: string): Promise<void> {
+  const lines = view.frame().split("\n");
+  const row = lines.findIndex((line) => line.includes(text));
+  await view.user.pointer({ row, column: lines[row]?.indexOf(text) ?? -1 });
+}
+
 describe("Popover", () => {
   afterEach(unmountAll);
 
@@ -417,9 +424,7 @@ describe("Popover", () => {
       await open(view);
       await view.user.press(view.getByText("more"));
       // The inner popover is opaque and covers the end of the outer text: press the part still showing.
-      const lines = view.frame().split("\n");
-      const row = lines.findIndex((line) => line.includes("outer"));
-      await view.user.pointer({ row, column: lines[row]?.indexOf("outer") ?? -1 });
+      await pressShown(view, "outer");
       expect(view.queryByText("deep")).toBeNull();
       expect(view.getByText("outer body")).toBeDefined();
     });
