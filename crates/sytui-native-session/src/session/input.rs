@@ -65,18 +65,28 @@ impl NativeSession {
             })?;
             let session_generation = parser.session_generation();
             let route_generation = parser.route_generation().to_owned();
-            let (parsed, offsets) = parser.feed_with_generation_and_offsets(
-                bytes,
-                timestamp,
-                session_generation,
-                &route_generation,
-            );
-            if !parsed.remainder.is_empty() || parsed.accepted_bytes != bytes.len() {
-                return Err(BindingError::invalid_input(
-                    "terminal input exceeds the bounded parser event budget",
-                ));
+            // The parser stops early when one chunk fills its event budget or it discards a
+            // malformed sequence, and hands back what it did not read: keep feeding that.
+            let mut parsed_events = Vec::new();
+            let mut offsets = Vec::new();
+            let mut unread = bytes;
+            while !unread.is_empty() {
+                let (parsed, chunk_offsets) = parser.feed_with_generation_and_offsets(
+                    unread,
+                    timestamp,
+                    session_generation,
+                    &route_generation,
+                );
+                parsed_events.extend(parsed.events);
+                offsets.extend(chunk_offsets);
+                if parsed.accepted_bytes == 0 || parsed.accepted_bytes > unread.len() {
+                    return Err(BindingError::invalid_input(
+                        "terminal input was refused by the bounded parser",
+                    ));
+                }
+                unread = &unread[parsed.accepted_bytes..];
             }
-            let events = assemble_input(parsed.events, offsets, &mut assembler)?;
+            let events = assemble_input(parsed_events, offsets, &mut assembler)?;
             let terminal_input_invalidates_graphics = !events.is_empty();
             let next_deadline_generation =
                 state.input_deadline_generation.checked_add(1).ok_or_else(|| {

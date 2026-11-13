@@ -237,9 +237,10 @@ rerender }`.
 
 ### Fixed
 
-- A burst of plain input larger than one parser feed accepts (a big paste from a terminal without
-  bracketed paste) ended the app with a terminal handle failure. A refused read is now fed in
-  halves.
+- Terminal input the parser only partly read ended the app with a terminal handle failure: a
+  malformed sequence it discarded mid-read, or more events than one feed takes (a big paste from a
+  terminal without bracketed paste). The session now feeds on what the parser hands back, and a
+  read that is still refused is offered again in halves.
 - Text holding a character wider than its box no longer ends the app. In a narrow box the one-cell
   stand-in for such a character was placed one column past the edge ("text span has invalid
   width"); it now wraps like any other cell and respects the row limit.
