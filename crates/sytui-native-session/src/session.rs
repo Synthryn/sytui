@@ -3361,7 +3361,7 @@ mod viewport_tests {
         hook.release.wait();
 
         let error = completion.wait_handle().expect_err("queued generation became stale");
-        assert_eq!(error.message(), "native terminal control generation is stale");
+        assert_eq!(error.code(), "SYTUI_NAPI_STALE_GENERATION");
     }
 
     #[cfg(any(target_os = "macos", target_os = "linux"))]

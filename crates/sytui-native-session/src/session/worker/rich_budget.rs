@@ -118,7 +118,9 @@ impl Drop for RichExecutionBudget {
 fn engine_error(error: &BindingError) -> EngineError {
     match error.kind() {
         BindingErrorKind::Internal => EngineError::internal(error.message()),
-        BindingErrorKind::InvalidState => EngineError::invalid_state(error.message()),
+        BindingErrorKind::InvalidState | BindingErrorKind::StaleGeneration => {
+            EngineError::invalid_state(error.message())
+        }
         _ => EngineError::invalid_input(error.message()),
     }
 }

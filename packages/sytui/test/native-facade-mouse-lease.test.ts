@@ -495,7 +495,7 @@ describe("native facade mouse mode lease", () => {
 
   it("asks for the lease again when a resize made the queued acquire stale", async () => {
     const stale = new Error(
-      "SYTUI_NAPI_INVALID_STATE: native terminal control generation is stale",
+      "SYTUI_NAPI_STALE_GENERATION: native terminal control generation is stale",
     );
     const requests: NativeMouseModeLeaseRequest[] = [];
     const session = sessionWithLeaseResponses(

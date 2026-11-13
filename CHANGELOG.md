@@ -232,6 +232,8 @@ rerender }`.
 
 ### Fixed
 
+- A clipboard write that a resize overtook is sent again (three attempts) instead of failing. The
+  native refusal now has its own code, `SYTUI_NAPI_STALE_GENERATION`.
 - Kitty and Ghostty on the same machine now receive images through temporary files after startup,
   as designed. The probe for it was never answered: the startup probe budget ran out one query
   early, and its reply was matched against a placement id that a query reply never carries. Every

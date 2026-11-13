@@ -14,6 +14,8 @@ pub enum BindingErrorKind {
     InvalidInput,
     /// The operation is not valid for the handle's lifecycle state.
     InvalidState,
+    /// A terminal control named a generation the terminal has since left; asking again is safe.
+    StaleGeneration,
     /// Retained node capacity was exceeded.
     NodeLimitExceeded {
         /// Maximum retained nodes.
@@ -32,6 +34,7 @@ impl BindingErrorKind {
         match self {
             Self::InvalidInput => "SYTUI_NAPI_INVALID_INPUT",
             Self::InvalidState => "SYTUI_NAPI_INVALID_STATE",
+            Self::StaleGeneration => "SYTUI_NAPI_STALE_GENERATION",
             Self::NodeLimitExceeded { .. } => "SYTUI_NAPI_NODE_LIMIT_EXCEEDED",
             Self::Unsupported => "SYTUI_NAPI_UNSUPPORTED",
             Self::Internal => "SYTUI_NAPI_INTERNAL",
@@ -41,9 +44,10 @@ impl BindingErrorKind {
     #[cfg(feature = "napi")]
     const fn status(self) -> Status {
         match self {
-            Self::InvalidInput | Self::InvalidState | Self::NodeLimitExceeded { .. } => {
-                Status::InvalidArg
-            }
+            Self::InvalidInput
+            | Self::InvalidState
+            | Self::StaleGeneration
+            | Self::NodeLimitExceeded { .. } => Status::InvalidArg,
             Self::Unsupported | Self::Internal => Status::GenericFailure,
         }
     }
@@ -82,6 +86,11 @@ impl BindingError {
     /// Creates an invalid-state error.
     pub fn invalid_state(message: impl Into<String>) -> Self {
         Self::new(BindingErrorKind::InvalidState, message)
+    }
+
+    /// Creates the refusal of a terminal control whose generation the terminal has left.
+    pub fn stale_generation(message: impl Into<String>) -> Self {
+        Self::new(BindingErrorKind::StaleGeneration, message)
     }
 
     /// Creates an unsupported-operation error.

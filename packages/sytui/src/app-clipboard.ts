@@ -1,5 +1,13 @@
 import type { SytuiClipboard, SytuiClipboardWriteReceipt } from "./capabilities.ts";
-import type { NativeFacadeBridge } from "./native-facade.ts";
+import { isStaleGenerationRefusal } from "./host/native-stale-generation.ts";
+import type { NativeSessionHandle } from "./host/native-public-types.ts";
+
+const CLIPBOARD_WRITE_ATTEMPTS = 3;
+
+/** The part of the native bridge a clipboard write needs: whichever session is current. */
+export interface ClipboardSessionSource {
+  readonly session: Pick<NativeSessionHandle, "writeClipboardText"> | null;
+}
 
 /** Clipboard for an app without a physical native terminal. */
 export const UNAVAILABLE_CLIPBOARD: SytuiClipboard = Object.freeze({
@@ -27,7 +35,7 @@ function isSet(name: string): boolean {
 }
 
 /** Write through the bridge's current native session, serialized with frames. */
-export function nativeClipboard<State>(bridge: NativeFacadeBridge<State>): SytuiClipboard {
+export function nativeClipboard(bridge: ClipboardSessionSource): SytuiClipboard {
   return Object.freeze({
     write: async (text: string): Promise<SytuiClipboardWriteReceipt> => {
       const write = bridge.session?.writeClipboardText;
@@ -38,19 +46,24 @@ export function nativeClipboard<State>(bridge: NativeFacadeBridge<State>): Sytui
           message: "clipboard writes need a native physical terminal",
         });
       }
-      try {
-        await write.call(bridge.session, text);
-        return Object.freeze({
-          ok: true,
-          transport: behindTmux() ? "osc52-tmux" : "osc52",
-          acceptance: "unconfirmed",
-        });
-      } catch (cause: unknown) {
-        return Object.freeze({
-          ok: false,
-          code: "SYTUI_CLIPBOARD_WRITE_FAILED",
-          message: cause instanceof Error ? cause.message : "native clipboard write failed",
-        });
+      // A resize landing while the write waits makes the session refuse it; ask again, a few
+      // times at most so a terminal that keeps resizing cannot hold the caller forever.
+      for (let attempt = 1; ; attempt += 1) {
+        try {
+          await write.call(bridge.session, text);
+          return Object.freeze({
+            ok: true,
+            transport: behindTmux() ? "osc52-tmux" : "osc52",
+            acceptance: "unconfirmed",
+          });
+        } catch (cause: unknown) {
+          if (attempt < CLIPBOARD_WRITE_ATTEMPTS && isStaleGenerationRefusal(cause)) continue;
+          return Object.freeze({
+            ok: false,
+            code: "SYTUI_CLIPBOARD_WRITE_FAILED",
+            message: cause instanceof Error ? cause.message : "native clipboard write failed",
+          });
+        }
       }
     },
   });

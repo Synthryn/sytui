@@ -63,7 +63,9 @@ pub(crate) fn bounded_response(id: &str, result: Value) -> Value {
 pub(crate) fn map_binding(error: BindingError) -> RequestError {
     let (code, expected, received) = match error.kind() {
         BindingErrorKind::InvalidInput => (ErrorCode::InvalidInput, None, None),
-        BindingErrorKind::InvalidState => (ErrorCode::InvalidState, None, None),
+        BindingErrorKind::InvalidState | BindingErrorKind::StaleGeneration => {
+            (ErrorCode::InvalidState, None, None)
+        }
         BindingErrorKind::NodeLimitExceeded { limit, count } => (
             ErrorCode::InvalidInput,
             Some(format!("at most {limit} retained nodes")),

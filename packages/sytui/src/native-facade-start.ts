@@ -43,6 +43,7 @@ import { handleNativeFacadeCommitFailure } from "./native-facade-recovery.ts";
 import { assertNativeFacadeHealthy, scheduleNativeFacadeDisposal } from "./native-facade-error.ts";
 import { assertNativeOutputAuthority } from "./native-output-authority.ts";
 import { establishNativeSessionLease } from "./native-session-lease.ts";
+import { isStaleGenerationRefusal } from "./host/native-stale-generation.ts";
 import type { nativeOutputContext } from "./native-facade-context.ts";
 import type { NativeFacadeOutputQueue } from "./native-facade-output-queue.ts";
 
@@ -417,8 +418,7 @@ function createNativeMouseModeLease<State>(
           if (
             context.isDisposed() ||
             context.disposeRequested() ||
-            !(cause instanceof Error) ||
-            !cause.message.includes("native terminal control generation is stale")
+            !isStaleGenerationRefusal(cause)
           )
             throw cause;
         }

@@ -376,7 +376,7 @@ fn validate_terminal_control_generation(
     if generation.session() != guard.input_parser.session_generation()
         || generation.route() != guard.input_parser.route_generation()
     {
-        return Err(BindingError::invalid_state("native terminal control generation is stale"));
+        return Err(BindingError::stale_generation("native terminal control generation is stale"));
     }
     if matches!(command, NativeTerminalControl::MouseModeLease(_)) {
         super::super::types::ensure_native_mouse_mode_platform_supported()?;
