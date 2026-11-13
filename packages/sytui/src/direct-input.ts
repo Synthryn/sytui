@@ -205,7 +205,9 @@ class Input implements DirectInput {
     }
     const before = controller.snapshot.value;
     const { cursor, selectionStart, selectionEnd } = controller.snapshot;
-    dispatchInputController(controller, command);
+    const fitted = fittingInsertion(command, before.length - (selectionEnd - selectionStart));
+    if (fitted === null) return true;
+    dispatchInputController(controller, fitted);
     const after = controller.snapshot.value;
     if (after !== before) {
       const onChange = propFunction(instance, "onChange");
@@ -230,6 +232,30 @@ class Input implements DirectInput {
     }
     return true;
   }
+}
+
+/**
+ * The longest text an input holds, in UTF-16 units. One line of it has to fit what layout and
+ * paint can describe, with room for characters two cells wide.
+ */
+export const DIRECT_INPUT_MAX_LENGTH = 16_384;
+
+/**
+ * `command` with the text it inserts cut to the room left after `retained` units, at a whole
+ * character; null when nothing fits. A paste larger than the field keeps its beginning.
+ */
+function fittingInsertion(
+  command: SytuiControllerInput,
+  retained: number,
+): SytuiControllerInput | null {
+  if (command.kind !== "command" || typeof command.text !== "string") return command;
+  if (command.commandId !== "input.insert" && command.commandId !== "input.paste") return command;
+  const room = DIRECT_INPUT_MAX_LENGTH - retained;
+  if (command.text.length <= room) return command;
+  if (room <= 0) return null;
+  // Never split a surrogate pair.
+  const cut = /[\uD800-\uDBFF]$/u.test(command.text.slice(0, room)) ? room - 1 : room;
+  return cut <= 0 ? null : { ...command, text: command.text.slice(0, cut) };
 }
 
 export function createDirectInput(options: DirectInputOptions): DirectInput {

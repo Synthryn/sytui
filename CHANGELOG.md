@@ -237,6 +237,10 @@ rerender }`.
 
 ### Fixed
 
+- An input holds at most 16,384 characters and keeps the beginning of a paste that is larger.
+  Longer text passed what one frame can paint and ended the app.
+- `user.type` in `sytui/testing` paces long text; more than about 260 characters in one call used
+  to close the app under test.
 - Text longer than the widest box layout can describe (a 40 KB paste into an input) ended the app
   with "intrinsic measurement exceeds maximum dimension". Its measured size is now cut to the
   limit.

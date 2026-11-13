@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import process from "node:process";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";
@@ -439,30 +441,53 @@ function hostileInput(seed, terminal) {
   return { next: () => withoutQuit(pick(generators)()), pause: () => 5 + int(40) };
 }
 
+/** Why the app said it ended, from its log file; `undefined` when it wrote no exit record. */
+function exitReason(logFile) {
+  if (!existsSync(logFile)) return undefined;
+  const exits = readFileSync(logFile, "utf8")
+    .split("\n")
+    .filter((line) => line.includes('"sytui.app.exit"'));
+  const last = exits.at(-1);
+  return last === undefined ? undefined : JSON.parse(last).reason;
+}
+
 for (const seed of [2, 3, 5]) {
   void test(
     `survives hostile terminal input on the kitty route (seed ${String(seed)})`,
     { timeout: 90_000, skip },
     async () => {
-      const app = launch(KITTY_ENV, kittyTerminal());
-      const ended = { event: null };
-      app.terminal.onExit((event) => {
-        ended.event = event;
-      });
-      await wait(2500);
-      const input = hostileInput(seed, app.terminal);
-      for (let step = 0; step < 300 && ended.event === null; step += 1) {
-        const data = input.next();
-        if (data !== "") app.terminal.write(data);
-        await wait(input.pause());
+      const directory = mkdtempSync(join(tmpdir(), "sytui-hostile-"));
+      const logFile = join(directory, "app.jsonl");
+      try {
+        const app = launch({ ...KITTY_ENV, SYTUI_LOG: `info,file=${logFile}` }, kittyTerminal());
+        const ended = { event: null };
+        app.terminal.onExit((event) => {
+          ended.event = event;
+        });
+        await wait(2500);
+        const input = hostileInput(seed, app.terminal);
+        for (let step = 0; step < 300 && ended.event === null; step += 1) {
+          const data = input.next();
+          if (data !== "") app.terminal.write(data);
+          await wait(input.pause());
+        }
+        await wait(1500);
+        // Random reports can spell Ctrl-C in several keyboard encodings. That is the user
+        // quitting, not a failure; anything else that ends the app is.
+        const quitByKey = ended.event !== null && exitReason(logFile) === "interrupt";
+        assert.ok(
+          ended.event === null || quitByKey,
+          "the app ended: " + String(exitReason(logFile)) + " " + app.output.slice(-1500),
+        );
+        if (ended.event !== null) return;
+        // End a paste the stream may have left open, so the quit key is read as a key.
+        app.terminal.write("\u001b[201~");
+        app.terminal.resize(COLUMNS, ROWS);
+        await wait(300);
+        assert.equal((await app.quit()).exitCode, 0);
+      } finally {
+        rmSync(directory, { recursive: true, force: true });
       }
-      await wait(1500);
-      assert.equal(ended.event, null, "the app ended: " + app.output.slice(-1500));
-      // End a paste the stream may have left open, so the quit key is read as a key.
-      app.terminal.write("\u001b[201~");
-      app.terminal.resize(COLUMNS, ROWS);
-      await wait(300);
-      assert.equal((await app.quit()).exitCode, 0);
     },
   );
 }

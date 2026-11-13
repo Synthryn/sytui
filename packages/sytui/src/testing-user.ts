@@ -1,5 +1,8 @@
 import type { TestHandle } from "./testing-screen.ts";
 
+/** Characters `user.type` sends before it lets the app catch up. */
+const TYPE_BURST = 128;
+
 export type PointerAction = "move" | "down" | "up" | "click";
 
 export interface PointerInput {
@@ -219,7 +222,17 @@ export function createUser(
         throw new TypeError("user.type: expected (text) or (target, text)");
       }
       if (target !== null) await pointer({ target });
-      for (const character of text) input.feed(character);
+      // Each character is its own read. The app takes a bounded number of pending reads, so a
+      // long text is typed in bursts with the app catching up between them.
+      let pending = 0;
+      for (const character of text) {
+        input.feed(character);
+        pending += 1;
+        if (pending === TYPE_BURST) {
+          await settle();
+          pending = 0;
+        }
+      }
       await settle();
     },
     keyboard: async (keys: string) => {
