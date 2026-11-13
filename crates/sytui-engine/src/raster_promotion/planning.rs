@@ -476,15 +476,20 @@ impl<'a> PlannerAnalysis<'a> {
             let before = candidates.iter().any(|candidate| candidate.before);
             let after = candidates.iter().any(|candidate| !candidate.before);
             if before && after {
+                // Plain cell text needs a surface with the graphics under it only: a graphic
+                // over it is an image of its own and stacks above that surface by painter
+                // order, so it must not pull its context (for a dialog, the whole screen) in.
+                // Text of an effect group composites with its neighbours on both sides.
+                let plain = reasons.is_empty();
                 reasons
                     .add_reason(RasterPromotionReason::InterleavedStacking)
                     .map_err(paint_error)?;
-                // The surface holds the text and the graphics under it. A graphic over it is
-                // an image of its own and stacks above the surface by painter order, so it
-                // must not pull its context (for a dialog, the whole screen) into the surface.
-                let under: Vec<_> =
-                    candidates.iter().copied().filter(|candidate| candidate.before).collect();
-                target = self.interleaving_context(entry.context, &under, budget)?;
+                let shared: Vec<_> = candidates
+                    .iter()
+                    .copied()
+                    .filter(|candidate| candidate.before || !plain)
+                    .collect();
+                target = self.interleaving_context(entry.context, &shared, budget)?;
             }
         }
         Ok((reasons, target))
