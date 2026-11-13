@@ -315,11 +315,15 @@ export function createTerminalModel(columns, rows, observer) {
         next.italic = false;
         next.underline = false;
         next.inverse = false;
+        next.conceal = false;
       } else if (value === 1) next.bold = true;
       else if (value === 2) next.dim = true;
       else if (value === 3) next.italic = true;
       else if (value === 4) next.underline = true;
       else if (value === 7) next.inverse = true;
+      // Concealed text sits under a Kitty image; the model keeps the characters.
+      else if (value === 8) next.conceal = true;
+      else if (value === 28) next.conceal = false;
       else if (value === 22) {
         next.bold = false;
         next.dim = false;

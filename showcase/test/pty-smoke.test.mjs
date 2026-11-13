@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 import { test } from "node:test";
 import { createTerminalModel } from "./terminal-model.mjs";
+import { createProbeResponder } from "../../scripts/bench/pty-latency/probes.mjs";
 import { loadGuardedNodePty } from "../../packages/sytui/test/pty/node-pty-test-helper.mjs";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
@@ -21,7 +22,7 @@ const ALT_OFF = "\u001b[?1049l";
 const skip = nodePty === null ? "node-pty unavailable" : false;
 
 /** The showcase on a pseudo-terminal, with the screen model and a few helpers. */
-function launch(env = {}) {
+function launch(env = {}, responder = null) {
   const terminal = nodePty.spawn(process.execPath, [join("dist", "main.js")], {
     cols: COLUMNS,
     rows: ROWS,
@@ -34,6 +35,9 @@ function launch(env = {}) {
   terminal.onData((chunk) => {
     session.output += chunk;
     model.replay(chunk);
+    // A terminal that answers capability probes, which is what selects the Kitty route.
+    const reply = responder?.feed(chunk) ?? "";
+    if (reply !== "") terminal.write(reply);
   });
   const exited = new Promise((resolve) => terminal.onExit(resolve));
   const screen = () => model.snapshot().join("\n");
@@ -204,27 +208,37 @@ void test(
   },
 );
 
-void test(
-  "survives a seeded storm of clicks, wheel, keys, typing and resizes",
-  { timeout: 90_000, skip },
-  async () => {
-    const app = launch();
-    await app.until("Actions");
-    const ended = { event: null };
-    app.terminal.onExit((event) => {
-      ended.event = event;
-    });
-    const input = storm(7, app.terminal);
-    for (let step = 0; step < 300 && ended.event === null; step += 1) {
-      const data = input.next();
-      if (data !== "") app.terminal.write(data);
-      await wait(input.pause());
-    }
-    await wait(1500);
-    assert.equal(ended.event, null, "the app ended during the storm: " + app.output.slice(-2000));
-    assert.equal((await app.quit()).exitCode, 0);
-  },
-);
+const kittyTerminal = () =>
+  createProbeResponder({ cols: COLUMNS, rows: ROWS, cellPixelWidth: 9, cellPixelHeight: 19 });
+const KITTY_ENV = { TERM: "xterm-kitty", COLORTERM: "truecolor" };
+const STORMS = [
+  { route: "cell", env: {}, seed: 7, responder: () => null, graphics: false },
+  { route: "kitty", env: KITTY_ENV, seed: 11, responder: kittyTerminal, graphics: true },
+];
+for (const { route, env, seed, responder, graphics } of STORMS) {
+  void test(
+    `survives a seeded storm of clicks, wheel, keys, typing and resizes on the ${route} route`,
+    { timeout: 90_000, skip },
+    async () => {
+      const app = launch(env, responder());
+      await app.until("Actions");
+      const ended = { event: null };
+      app.terminal.onExit((event) => {
+        ended.event = event;
+      });
+      const input = storm(seed, app.terminal);
+      for (let step = 0; step < 300 && ended.event === null; step += 1) {
+        const data = input.next();
+        if (data !== "") app.terminal.write(data);
+        await wait(input.pause());
+      }
+      await wait(1500);
+      assert.equal(ended.event, null, "the app ended during the storm: " + app.output.slice(-2000));
+      assert.equal(app.output.includes("\u001b_G"), graphics, "Kitty image commands on the wire");
+      assert.equal((await app.quit()).exitCode, 0);
+    },
+  );
+}
 
 void test(
   "keeps its colours when the terminal is resized while it starts",
