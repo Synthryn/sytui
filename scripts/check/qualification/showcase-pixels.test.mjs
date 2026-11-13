@@ -40,12 +40,33 @@ const skip =
 // The usual harness size, and a large window with large cells (169x54 at 17x37 px).
 const STANDARD = { columns: 150, rows: 45, cell: { width: 10, height: 22 } };
 const LARGE = { columns: 169, rows: 54, cell: { width: 17, height: 37 } };
-/** The filter text that opens each page, a line only that page shows, and the screen it runs on. */
+const CLICK_LIGHT = "\u001b[<0;146;1M\u001b[<0;146;1m";
+const WHEEL_DOWN = "\u001b[<65;80;20M";
+/**
+ * The filter text that opens each page, a line only that state shows, and the screen it runs on.
+ * A `variant` names a state reached by sending `after` once the page opened.
+ */
 const PAGES = [
   {
     slug: "button",
     filter: "button",
     shows: "A pressable control activated by Enter",
+    screen: STANDARD,
+  },
+  {
+    slug: "button",
+    variant: "light",
+    filter: "button",
+    after: [CLICK_LIGHT],
+    shows: "A pressable control activated by Enter",
+    screen: STANDARD,
+  },
+  {
+    slug: "table",
+    variant: "scrolled",
+    filter: "table",
+    after: [WHEEL_DOWN.repeat(12)],
+    shows: "Sorted, with a row action",
     screen: STANDARD,
   },
   { slug: "slider", filter: "sl", shows: "Picks a number or a range", screen: STANDARD },
@@ -69,6 +90,9 @@ function open(page) {
     steps: [
       afterDrawn({ send: page.filter }, CONTENT_UPLOAD, SETTLED_QUIET_SECONDS),
       afterDrawn({ send: "\r" }, CONTENT_UPLOAD, SETTLED_QUIET_SECONDS),
+      ...(page.after ?? []).map((send) =>
+        afterDrawn({ send }, CONTENT_UPLOAD, SETTLED_QUIET_SECONDS),
+      ),
       afterDrawn({ send: "\u0003" }, CONTENT_UPLOAD, SETTLED_QUIET_SECONDS),
     ],
     timeoutSeconds: 90,
@@ -172,10 +196,12 @@ function differingPixels(left, right) {
   return count;
 }
 
+const nameOf = (page) => (page.variant === undefined ? page.slug : `${page.slug}-${page.variant}`);
+
 /** Compare `image` with the page's golden; a mismatch leaves this run's image beside its message. */
 function assertGolden(page, image) {
   const size = `${String(page.screen.columns)}x${String(page.screen.rows)}`;
-  const golden = join(GOLDEN_DIRECTORY, `showcase-${page.slug}-${size}.png`);
+  const golden = join(GOLDEN_DIRECTORY, `showcase-${nameOf(page)}-${size}.png`);
   if (process.env.SYTUI_QUAL_UPDATE === "1") {
     writeFileSync(golden, encodePng(image.width, image.height, image.rgba));
   }
@@ -183,7 +209,7 @@ function assertGolden(page, image) {
   assert.deepEqual([expected.width, expected.height], [image.width, image.height]);
   const differing = differingPixels(image.rgba, expected.rgba);
   if (differing === 0) return;
-  const actual = join(mkdtempSync(join(tmpdir(), "sytui-pixels-")), `${page.slug}.actual.png`);
+  const actual = join(mkdtempSync(join(tmpdir(), "sytui-pixels-")), `${nameOf(page)}.actual.png`);
   writeFileSync(actual, encodePng(image.width, image.height, image.rgba));
   assert.fail(`${String(differing)} pixels differ from ${golden}; this run: ${actual}`);
 }
@@ -191,14 +217,14 @@ function assertGolden(page, image) {
 for (const page of PAGES) {
   const size = `${String(page.screen.columns)}x${String(page.screen.rows)}`;
   void test(
-    `the ${page.slug} page keeps its pixels on the Kitty route at ${size}`,
+    `the ${nameOf(page)} page keeps its pixels on the Kitty route at ${size}`,
     { skip },
     () => {
       const run = open(page);
       const drawn = run.transcript.subarray(0, run.stepOffsets.at(-1).offset);
       assert.ok(
         renderCells(drawn, page.screen).some((line) => line.includes(page.shows)),
-        `the ${page.slug} page is open`,
+        `the ${nameOf(page)} page is open`,
       );
       assertGolden(page, compose(run, page.screen));
     },
