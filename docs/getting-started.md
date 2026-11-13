@@ -24,6 +24,8 @@ forward Kitty graphics by default. To opt in, when the outer terminal supports K
 set -g allow-passthrough on
 ```
 
+<!-- docs-example: skip -->
+
 ```ts
 run(<App />, { renderer: "kitty" }); // or SYTUI_GRAPHICS=kitty / SYTUI_RENDERER=kitty
 ```

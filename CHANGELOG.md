@@ -7,6 +7,9 @@ All notable changes to SyTUI are recorded here. Every package is a private
 
 ### Added
 
+- The gate type-checks every `ts` and `tsx` sample in the user documentation (39 today) against the
+  package source, so a sample cannot name an export or prop that does not exist. A deliberate fragment
+  is marked `<!-- docs-example: skip -->`.
 - `docs/tailwind-support.md`: a generated table of 187 representative Tailwind utilities on the cell
   route (works, does not work yet, or outside what cells can show), checked against the probe matrix in
   the gate. The probe baseline now holds all 149 passing rows.

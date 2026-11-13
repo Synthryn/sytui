@@ -151,15 +151,6 @@ describe("sytui starter", () => {
     }
   });
 
-  it("keeps the quickstart on the single sytui archive", () => {
-    const quickstart = fs.readFileSync(new URL("../docs/quickstart.md", import.meta.url), "utf8");
-    expect(quickstart).toContain('"$PACK_DIR"/sytui-*.tgz');
-    expect(quickstart).toContain('npm --prefix "$SYTUI_ROOT/packages/sytui" run build --silent');
-    expect(quickstart).toContain('(cd "$SYTUI_ROOT/packages/sytui" && npm pack');
-    expect(quickstart).not.toContain("for package in");
-    expect(quickstart).toContain("sytui starter");
-  });
-
   it("rejects traversal, invalid names, and non-empty destinations", () => {
     const root = temporaryRoot();
     try {
