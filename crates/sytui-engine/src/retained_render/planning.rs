@@ -7,7 +7,7 @@ use super::corner_split::{cell_filled_boxes, split_group};
 use super::damage::{coalesce_damage, damage_regions, placement_damage_bounds};
 use super::lowering::{
     build_paint_nodes, context_clip_until, context_has_raster_output, context_visible_bounds,
-    effective_context_opacity, opacity_owner_context,
+    effective_context_opacity, opacity_owner_context, opacity_path,
 };
 use super::model::{
     DirectRasterGroup, LengthScale, PlacementPaint, RasterizedContext, contains_rect,
@@ -653,10 +653,13 @@ fn direct_raster_groups<'a>(
     let mut direct_groups = Vec::new();
     let mut interiors = Vec::new();
     for ((context, _, _, _), entries) in groups {
-        // A group with translucent layers composites as one surface.
+        // A group with translucent layers of its own composites as one surface. A translucent
+        // descendant drawn as another surface does not: it blends over this group's cells.
         if let (Some(geometry), Some(filled)) = (split, filled.as_ref()) {
             if effective_context_opacity(order, context) == u8::MAX
-                && opacity_orders_covered_by_context(order, context).is_empty()
+                && entries
+                    .iter()
+                    .all(|entry| opacity_path(order, entry.context, context).is_empty())
             {
                 if let Some(parts) = split_group(context, &entries, order, geometry, filled)? {
                     direct_groups.extend(parts.groups);

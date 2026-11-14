@@ -1,6 +1,7 @@
 import { createElement as h } from "react";
 import { describe, expect, it } from "vitest";
 import type { CellSurfaceFrame } from "../../src/core/index.ts";
+import type { VirtualCell } from "../host/virtual-screen.ts";
 import { validateContractValue } from "../../src/spec/index.ts";
 import { TerminalSurface } from "../../src/components/index.ts";
 import doc from "../../src/components/terminal-surface/terminal-surface.doc.ts";
@@ -58,6 +59,26 @@ function frame(rows: readonly string[], columns = 10): CellSurfaceFrame {
   };
 }
 
+/** `base` with further styles; the span at each column takes the style id at that index of `ids`. */
+function restyled(
+  base: CellSurfaceFrame,
+  ids: string,
+  styles: CellSurfaceFrame["styles"],
+): CellSurfaceFrame {
+  return {
+    ...base,
+    styles: [...base.styles, ...styles],
+    spans: base.spans.map((span) => ({ ...span, styleId: ids.charAt(span.startColumn) })),
+  };
+}
+
+/** The colors a cell shows, whichever way the terminal was told to swap them. */
+function shownColors(cell: VirtualCell): { ink: unknown; fill: unknown } {
+  return cell.inverse
+    ? { ink: cell.background, fill: cell.foreground }
+    : { ink: cell.foreground, fill: cell.background };
+}
+
 describe("TerminalSurface", () => {
   defineLeafCells({
     doc,
@@ -97,6 +118,27 @@ describe("TerminalSurface", () => {
     };
     const view = await mount(h(TerminalSurface, { frame: mixed, label: "shell" }));
     expect(view.frame().split("\n")).toContain("$ ls");
+  });
+
+  it("fades dim runs over the card behind them and swaps the colors of inverse runs", async () => {
+    const mixed = restyled(frame(["", "ab cd ef gh"], 12), "11133144155", [
+      { id: "3", foreground: "yellow", background: "default", attributes: ["dim"] },
+      { id: "4", foreground: "yellow", background: "blue", attributes: [] },
+      { id: "5", foreground: "yellow", background: "blue", attributes: ["inverse"] },
+    ]);
+    const view = await mount(
+      h(
+        "view",
+        { style: { backgroundColor: "red" } },
+        h(TerminalSurface, { frame: mixed, label: "shell" }),
+      ),
+      { painted: true },
+    );
+    const shown = (label: string): { ink: unknown; fill: unknown } => shownColors(view.cell(label));
+    expect(shown("cd").fill).toEqual(shown("ab").fill);
+    expect(shown("cd").ink).not.toEqual(shown("ef").ink);
+    expect(shown("ef").fill).not.toEqual(shown("ab").fill);
+    expect(shown("gh")).toEqual({ ink: shown("ef").fill, fill: shown("ef").ink });
   });
 
   it("shows the next frame, a scrollback window and the state labels", async () => {

@@ -15,7 +15,8 @@ use sytui_engine::{
 };
 use sytui_protocol::{
     BoundedText, CURRENT_PROTOCOL_REVISION, HostHandle, MAX_TEXT_BYTES, Mutation, MutationBatch,
-    NodeGeneration, NodeId, PropertyValue, SessionId, TransactionId,
+    NodeGeneration, NodeId, PropertyValue, SessionId, StylePaintColor, StyleShadowValue,
+    TransactionId,
 };
 
 const CELL: (u32, u32) = (8, 16);
@@ -439,14 +440,15 @@ impl GraphicsDeferral for ShowsOnly {
 
 #[test]
 fn a_moved_flat_box_is_not_drawn_by_cells_when_the_surface_around_it_is_deferred() {
-    // A rounded card holds a flat child and a fading one. While anything in it fades, the
-    // card is one surface instead of four corners.
+    // A rounded card over its own shadow holds a flat child. The shadow is an image beneath
+    // the card, so the card is one surface instead of four corners.
     let build = |child_styles: &[(&str, &str)]| {
-        let (card, child, fading) = (handle(3), handle(5), handle(6));
+        let (card, child) = (handle(3), handle(5));
+        let black = StylePaintColor::Rgba { red: 0, green: 0, blue: 0, alpha: 255 };
+        let shadow = StyleShadowValue::new(0, 0, 0, 0, black).expect("shadow");
         let mut engine = scene(&[]);
         let mut children = view(child, card, (2, 2), "red", child_styles);
-        children.extend(view(fading, card, (2, 2), "red", &[]));
-        children.push(style(fading, "opacity", PropertyValue::Integer(128)));
+        children.push(style(card, "shadow", PropertyValue::Shadow(Some(shadow))));
         amend(&mut engine, children);
         engine
     };
