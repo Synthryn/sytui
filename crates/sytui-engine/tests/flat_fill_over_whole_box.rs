@@ -219,9 +219,15 @@ fn mix(over: Rgb, under: Rgb, alpha: u8) -> Rgb {
 /// over it.
 fn shown_at(frame: &CommittedFrame, cell: (usize, usize), x: u32, y: u32) -> Rgb {
     let style = frame.screen().cell(cell.0, cell.1).expect("cell").style();
-    let background = match AnsiStyleTable::new().get(style).background {
-        AnsiColor::TrueColor { red, green, blue } => [red, green, blue],
-        other => panic!("cell {cell:?} has no colour of its own: {other:?}"),
+    let colour = AnsiStyleTable::new().get(style).background;
+    assert!(
+        matches!(colour, AnsiColor::TrueColor { .. }),
+        "cell {cell:?} has no colour of its own: {colour:?}"
+    );
+    let background = if let AnsiColor::TrueColor { red, green, blue } = colour {
+        [red, green, blue]
+    } else {
+        [0, 0, 0]
     };
     image_pixels(frame, cell, x, y)
         .into_iter()
