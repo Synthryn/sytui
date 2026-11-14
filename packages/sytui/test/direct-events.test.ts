@@ -27,6 +27,15 @@ const list = (order: string[]) =>
 const pressTarget = (props: Record<string, unknown>) =>
   h("view", null, h("view", { id: "b", ...props }));
 
+const labelled = (label: string, pointerEvents: string, ids: readonly string[]) =>
+  h(
+    "view",
+    null,
+    ...ids.map((id) =>
+      h("view", { id, key: id, onPress: () => undefined, "aria-label": label, pointerEvents }),
+    ),
+  );
+
 describe("direct press", () => {
   it("orders PressStart, PressEnd, Press on a click", async () => {
     const log: string[] = [];
@@ -402,5 +411,42 @@ describe("direct interaction snapshot", () => {
     await fixture.key("Enter");
     fixture.events.acceptCommit(null);
     expect(log).toEqual([]);
+  });
+
+  it("hands over the records of unchanged elements again and the host publishes those", () => {
+    const fixture = createFixture();
+    fixture.render(labelled("Open", "auto", ["a", "b"]));
+    const first = defined(fixture.snapshots.at(-1), "first snapshot");
+    const published = fixture.host.artifacts;
+    fixture.render(labelled("Open", "auto", ["a", "b", "c"]));
+    const second = defined(fixture.snapshots.at(-1), "second snapshot");
+
+    expect(second.targets).toHaveLength(4);
+    expect(
+      second.targets.slice(0, 3).map((target, index) => target === first.targets[index]),
+    ).toEqual([true, true, true]);
+    expect(second.parents[1]).toBe(first.parents[1]);
+    expect(second.bindings[1]).toBe(first.bindings[1]);
+    expect(second.commandTargets?.[1]).toBe(first.commandTargets?.[1]);
+    expect(published?.bindings[1]).toBe(first.bindings[1]);
+    expect(fixture.host.artifacts?.bindings[1]).toBe(first.bindings[1]);
+    expect(fixture.host.artifacts?.parents[1]).toBe(first.parents[1]);
+  });
+
+  it("rebuilds the record of an element that changed and leaves the earlier snapshot alone", () => {
+    const fixture = createFixture();
+    fixture.render(labelled("Open", "auto", ["a", "b"]));
+    const first = defined(fixture.snapshots.at(-1), "first snapshot");
+    const [a, b] = [fixture.node("a"), fixture.node("b")];
+    fixture.render(labelled("Close", "none", ["a"]));
+    const second = defined(fixture.snapshots.at(-1), "second snapshot");
+
+    expect(second.bindings.map((binding) => binding.title)).toEqual(["Close"]);
+    expect(second.targets.map((target) => target.pointerEvents)).toEqual(["auto", "none"]);
+    expect(second.focusScopes).toEqual([{ id: "root", nodeIds: [a] }]);
+    expect(fixture.host.artifacts?.bindings.map((binding) => binding.title)).toEqual(["Close"]);
+    expect(first.bindings.map((binding) => binding.title)).toEqual(["Open", "Open"]);
+    expect(first.targets.map((target) => target.pointerEvents)).toEqual(["auto", "auto", "auto"]);
+    expect(first.focusScopes).toEqual([{ id: "root", nodeIds: [a, b] }]);
   });
 });

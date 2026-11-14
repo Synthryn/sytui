@@ -6,7 +6,6 @@ import {
   type InteractionTarget,
   type VisualLayer,
 } from "./core/index.ts";
-import type { AccessibilitySnapshot } from "./spec/index.ts";
 import {
   createInputInteractionArtifactSnapshot,
   type InputInteractionArtifactSnapshot,
@@ -105,9 +104,15 @@ class SnapshotBuilder {
   readonly accessibility: AccessibilitySourceNode[] = [];
   #byId: Map<string, DirectInstance> | null = null;
   readonly #source: SnapshotSource;
+  /**
+   * The snapshot built before this one. A record that comes out the same at the same position is
+   * taken from it instead of being built again, so the host recognises it by identity.
+   */
+  readonly #previous: InputInteractionArtifactSnapshot | undefined;
 
-  constructor(source: SnapshotSource) {
+  constructor(source: SnapshotSource, previous: InputInteractionArtifactSnapshot | undefined) {
     this.#source = source;
+    this.#previous = previous;
   }
 
   /** Resolves `id` props for `aria-labelledby`/`aria-describedby`; the index is built on first use. */
@@ -141,18 +146,31 @@ class SnapshotBuilder {
     const node = instance.handle.node;
     const focusable = isFocusable(instance);
     const inner = this.#enter(instance, context);
+    // An overlay root is itself on the layer it opens.
+    const layer = instance.kind === "overlay" ? inner.layer : context.layer;
+    const disabled = isDisabled(instance);
+    const pointerEvents = instance.props.pointerEvents === "none" ? "none" : "auto";
+    const knownTarget = this.#previous?.targets[this.targets.length];
     this.targets.push(
-      target(
-        node,
-        context.parentId,
-        // An overlay root is itself on the layer it opens.
-        instance.kind === "overlay" ? inner.layer : context.layer,
-        focusable,
-        isDisabled(instance),
-        instance.props.pointerEvents === "none" ? "none" : "auto",
-      ),
+      knownTarget !== undefined &&
+        knownTarget.nodeId === node &&
+        knownTarget.parentId === context.parentId &&
+        knownTarget.layer === layer &&
+        knownTarget.visible &&
+        knownTarget.pointerEvents === pointerEvents &&
+        knownTarget.focusable === focusable &&
+        knownTarget.disabled === disabled
+        ? knownTarget
+        : target(node, context.parentId, layer, focusable, disabled, pointerEvents),
     );
-    this.parents.push(Object.freeze({ childId: node, parentId: context.parentId }));
+    const knownParent = this.#previous?.parents[this.parents.length];
+    this.parents.push(
+      knownParent !== undefined &&
+        knownParent.childId === node &&
+        knownParent.parentId === context.parentId
+        ? knownParent
+        : Object.freeze({ childId: node, parentId: context.parentId }),
+    );
     if (focusable) this.#focusable(node, context.scopes, isTabStop(instance));
     if (isPressable(instance)) this.#press(instance);
     const source = accessibilitySource(instance, context.a11yParent, this.#lookup);
@@ -193,8 +211,23 @@ class SnapshotBuilder {
 
   #press(instance: DirectInstance): void {
     const node = instance.handle.node;
-    const commandId = pressCommandId(node);
     const label = instance.props["aria-label"];
+    const title = typeof label === "string" && label.length > 0 ? label : "Press";
+    const knownBinding = this.#previous?.bindings[this.bindings.length];
+    const knownCommand = this.#previous?.commandTargets?.[this.commandTargets.length];
+    // Everything else in both records follows from the node.
+    if (
+      knownBinding !== undefined &&
+      knownCommand !== undefined &&
+      knownBinding.targetId === node &&
+      knownBinding.title === title &&
+      knownCommand.nodeId === node
+    ) {
+      this.bindings.push(knownBinding);
+      this.commandTargets.push(knownCommand);
+      return;
+    }
+    const commandId = pressCommandId(node);
     this.bindings.push(
       Object.freeze({
         actionId: node,
@@ -203,7 +236,7 @@ class SnapshotBuilder {
         pointerRoutes: PRESS_POINTER,
         source: "focused-component" as const,
         targetId: node,
-        title: typeof label === "string" && label.length > 0 ? label : "Press",
+        title,
       }),
     );
     this.commandTargets.push(
@@ -237,33 +270,52 @@ class SnapshotBuilder {
 
   scopes(): readonly FocusScopeDefinition[] {
     const modal = this.modals.length > 0;
-    return Object.freeze([
-      Object.freeze({
-        id: "root",
-        ...(modal ? { inert: true } : {}),
-        nodeIds: Object.freeze(this.rootNodes),
+    const scopes: FocusScopeDefinition[] = [
+      { id: "root", ...(modal ? { inert: true } : {}), nodeIds: this.rootNodes },
+      ...this.modals.map((scope) => ({
+        id: scope.id,
+        modal: true,
+        nodeIds: scope.nodeIds,
+        parentId: scope.parentId,
+        ...(scope.invokerId === null ? {} : { invokerId: scope.invokerId }),
+      })),
+    ];
+    return Object.freeze(
+      scopes.map((scope, index) => {
+        const known = this.#previous?.focusScopes[index];
+        if (known !== undefined && sameScope(scope, known)) return known;
+        Object.freeze(scope.nodeIds);
+        return Object.freeze(scope);
       }),
-      ...this.modals.map((scope) =>
-        Object.freeze({
-          id: scope.id,
-          modal: true,
-          nodeIds: Object.freeze(scope.nodeIds),
-          parentId: scope.parentId,
-          ...(scope.invokerId === null ? {} : { invokerId: scope.invokerId }),
-        }),
-      ),
-    ]);
+    );
   }
 }
 
-/** One complete interaction publication for a commit, derived from the live instance tree. */
+/** Whether two scopes built by `SnapshotBuilder.scopes` say the same. */
+function sameScope(next: FocusScopeDefinition, known: FocusScopeDefinition): boolean {
+  return (
+    next.id === known.id &&
+    next.inert === known.inert &&
+    next.modal === known.modal &&
+    next.parentId === known.parentId &&
+    next.invokerId === known.invokerId &&
+    next.nodeIds.length === known.nodeIds.length &&
+    next.nodeIds.every((nodeId, index) => nodeId === known.nodeIds[index])
+  );
+}
+
+/**
+ * One complete interaction publication for a commit, derived from the live instance tree.
+ * `previous` is the snapshot this function returned last: records and accessibility entries that
+ * did not change are reused from it by identity.
+ */
 export function buildSnapshot(
   source: SnapshotSource,
   revision: bigint,
   sessionGeneration: bigint,
-  previousAccessibility?: AccessibilitySnapshot,
+  previous?: InputInteractionArtifactSnapshot,
 ): InputInteractionArtifactSnapshot {
-  const builder = new SnapshotBuilder(source);
+  const builder = new SnapshotBuilder(source, previous);
   const root: Context = { parentId: null, a11yParent: null, layer: "content", scopes: [] };
   for (const child of source.top) builder.visit(child, root);
   const focused = source.focused;
@@ -273,7 +325,7 @@ export function buildSnapshot(
         ? focused
         : null,
     fullResync: true,
-    ...(previousAccessibility === undefined ? {} : { previousSnapshot: previousAccessibility }),
+    ...(previous === undefined ? {} : { previousSnapshot: previous.accessibility }),
     nodes: builder.publishedAccessibility(),
     revision,
     sessionGeneration,

@@ -135,6 +135,9 @@ rerender }`.
   intrinsic element, for example `onLayoutChange`) no longer republishes the interaction snapshot
   of the whole tree, and sends no commit when nothing else changed. Handlers are read when an event
   runs, so the latest one still runs. A showcase page switch spends about 5 ms less in JavaScript.
+- Interaction metadata that has not changed between two frames is published as the same frozen
+  objects instead of being rebuilt, copied and compared again, which takes host work out of every
+  frame of a large app.
 - Wheel reports that arrive together (a trackpad fling) are routed once with their summed delta
   on the native input route too. Each report used to be routed on its own, so a burst of forty
   spread over eight or nine frames. A reversal, another position or any other input in between
