@@ -4,6 +4,7 @@ mod class_residency;
 mod deferred_uploads;
 mod focus_reveal;
 mod frame_inspection;
+mod hit_paint_order;
 mod input;
 mod input_caret;
 mod media_payload;

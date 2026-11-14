@@ -141,7 +141,7 @@ impl Stacking<'_> {
     fn assign(
         &mut self,
         context: usize,
-        records: &mut [PlacementPaint],
+        store: &mut impl FnMut(Member, i32),
         last: &mut Option<(i32, u64)>,
     ) {
         let Some(entry) = self.contexts.get_mut(context) else { return };
@@ -149,13 +149,10 @@ impl Stacking<'_> {
         let mut items = core::mem::take(&mut entry.items);
         items.sort_by_key(|item| (item.level, item.order));
         for item in items {
-            let index = match item.member {
-                Member::Context(inner) => {
-                    self.assign(inner, records, last);
-                    continue;
-                }
-                Member::Own(index) | Member::Content(index) | Member::Whole(index) => index,
-            };
+            if let Member::Context(inner) = item.member {
+                self.assign(inner, store, last);
+                continue;
+            }
             let floor = if context == 0 { item.level } else { context_floor };
             // Levels never fall along the paint order and rise wherever source order falls,
             // so the flat `(level, source order)` sort is this order.
@@ -163,31 +160,27 @@ impl Stacking<'_> {
                 floor.max(if item.order < order { level.saturating_add(1) } else { level })
             });
             *last = Some((level, item.order));
-            let Some(record) = records.get_mut(index) else { continue };
-            match item.member {
-                Member::Own(_) => record.levels.own = level,
-                Member::Content(_) => record.levels.content = level,
-                Member::Whole(_) | Member::Context(_) => {
-                    record.levels = StackLevels { own: level, content: level };
-                }
-            }
+            store(item.member, level);
         }
     }
 }
 
-/// Resolve every record's paint levels.
-pub(super) fn assign_levels(state: &crate::EngineState, records: &mut [PlacementPaint]) {
+/// Stack `placements`, each with the index its levels are stored under.
+fn stack<'a, 'p>(
+    state: &'a crate::EngineState,
+    placements: impl Iterator<Item = (usize, NodeId, &'p crate::LayoutPlacement)>,
+) -> Stacking<'a> {
     let mut stacking = Stacking {
         state,
         contexts: vec![Context { floor: 0, items: Vec::new() }],
         scopes: BTreeMap::new(),
     };
-    for (index, record) in records.iter().enumerate() {
-        let order = u64::try_from(record.placement.source_order).unwrap_or(u64::MAX);
-        let scope = stacking.scope(record.node_id, order);
-        if record.placement.is_overlay {
+    for (index, node_id, placement) in placements {
+        let order = u64::try_from(placement.source_order).unwrap_or(u64::MAX);
+        let scope = stacking.scope(node_id, order);
+        if placement.is_overlay {
             // An overlay's layer level (modal above popover) outranks the CSS z-index below it.
-            let level = match record.placement.z_index {
+            let level = match placement.z_index {
                 0 if scope.context == 0 => paint_level(0, scope.positioned),
                 0 => stacking.floor(scope.context),
                 layer => paint_level(layer, false),
@@ -201,5 +194,58 @@ pub(super) fn assign_levels(state: &crate::EngineState, records: &mut [Placement
             stacking.push(scope.context, level, order, Member::Whole(index));
         }
     }
-    stacking.assign(0, records, &mut None);
+    stacking
+}
+
+/// Resolve every record's paint levels.
+pub(super) fn assign_levels(state: &crate::EngineState, records: &mut [PlacementPaint]) {
+    let mut stacking = stack(
+        state,
+        records
+            .iter()
+            .enumerate()
+            .map(|(index, record)| (index, record.node_id, &record.placement)),
+    );
+    stacking.assign(
+        0,
+        &mut |member, level| {
+            let (Member::Own(index) | Member::Content(index) | Member::Whole(index)) = member
+            else {
+                return;
+            };
+            let Some(record) = records.get_mut(index) else { return };
+            match member {
+                Member::Own(_) => record.levels.own = level,
+                Member::Content(_) => record.levels.content = level,
+                Member::Whole(_) | Member::Context(_) => {
+                    record.levels = StackLevels { own: level, content: level };
+                }
+            }
+        },
+        &mut None,
+    );
+}
+
+/// The level each placement's box paints at, by placement index: `(level, source order)` sorts
+/// the boxes of `layout` bottom first.
+pub(crate) fn box_levels(state: &crate::EngineState, layout: &crate::LayoutResult) -> Vec<i32> {
+    let mut levels = vec![0; layout.placements.len()];
+    let mut stacking = stack(
+        state,
+        layout.placements.iter().enumerate().filter_map(|(index, placement)| {
+            Some((index, NodeId::new(placement.paint_source_id()?).ok()?, placement))
+        }),
+    );
+    stacking.assign(
+        0,
+        &mut |member, level| {
+            if let Member::Own(index) | Member::Whole(index) = member {
+                if let Some(slot) = levels.get_mut(index) {
+                    *slot = level;
+                }
+            }
+        },
+        &mut None,
+    );
+    levels
 }

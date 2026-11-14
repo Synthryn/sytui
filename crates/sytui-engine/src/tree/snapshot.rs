@@ -376,6 +376,15 @@ impl Engine {
         self.state.layout_cache.visible_scroll_anchors_for_result(layout)
     }
 
+    /// Return the level each placement of `layout` paints its box at, in placement order.
+    ///
+    /// Sorted by `(level, source order)` the placements run bottom first, as the painter
+    /// stacks them once CSS `z-index` and stacking contexts are resolved.
+    #[must_use]
+    pub fn placement_paint_levels(&self, layout: &LayoutResult) -> Vec<i32> {
+        crate::retained_render::box_levels(&self.state, layout)
+    }
+
     /// Clone this engine for a fallible commit, moving the retained layout
     /// tree into the clone so its solve edits it in place instead of
     /// deep-copying a tree still shared with `self`.

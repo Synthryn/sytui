@@ -572,10 +572,13 @@ fn bound_native_hit_geometry_keeps_layout_scroll_translation_single() {
         (&BTreeSet::new(), &[]),
     )
     .expect("layout geometry")
-    .bind_targets(&[
-        crate::TargetBinding { public_node: 1, native_node: 1, generation: 1 },
-        crate::TargetBinding { public_node: 2, native_node: 2, generation: 1 },
-    ])
+    .bind_targets(
+        &[
+            crate::TargetBinding { public_node: 1, native_node: 1, generation: 1 },
+            crate::TargetBinding { public_node: 2, native_node: 2, generation: 1 },
+        ],
+        &[],
+    )
     .expect("bound geometry");
 
     for hit in &geometry.hit_regions {
@@ -660,11 +663,14 @@ fn a_binding_for_a_node_the_frame_no_longer_holds_binds_nothing() {
         (&BTreeSet::new(), &[]),
     )
     .expect("geometry")
-    .bind_targets(&[
-        crate::TargetBinding { public_node: 9001, native_node: 1, generation: 3 },
-        crate::TargetBinding { public_node: 9002, native_node: 2, generation: 4 },
-        crate::TargetBinding { public_node: 9077, native_node: 77, generation: 1 },
-    ])
+    .bind_targets(
+        &[
+            crate::TargetBinding { public_node: 9001, native_node: 1, generation: 3 },
+            crate::TargetBinding { public_node: 9002, native_node: 2, generation: 4 },
+            crate::TargetBinding { public_node: 9077, native_node: 77, generation: 1 },
+        ],
+        &[],
+    )
     .expect("stale bindings do not fail the commit");
 
     let nodes: Vec<&str> =
@@ -687,10 +693,13 @@ fn applied_geometry_binds_visible_child_anchor_to_its_commit_witness() {
         (&BTreeSet::new(), &[]),
     )
     .expect("geometry with visible anchor")
-    .bind_targets(&[
-        crate::TargetBinding { public_node: 9001, native_node: 1, generation: 3 },
-        crate::TargetBinding { public_node: 9002, native_node: 2, generation: 5 },
-    ])
+    .bind_targets(
+        &[
+            crate::TargetBinding { public_node: 9001, native_node: 1, generation: 3 },
+            crate::TargetBinding { public_node: 9002, native_node: 2, generation: 5 },
+        ],
+        &[],
+    )
     .expect("bound geometry");
 
     let owner = geometry
@@ -1004,10 +1013,13 @@ fn projected_visible_anchor_uses_presented_geometry_and_retained_target_identity
         (&BTreeSet::new(), &overlays),
     )
     .expect("projected anchor geometry")
-    .bind_targets(&[
-        crate::TargetBinding { public_node: 9001, native_node: 1, generation: 3 },
-        crate::TargetBinding { public_node: 9002, native_node: 2, generation: 5 },
-    ])
+    .bind_targets(
+        &[
+            crate::TargetBinding { public_node: 9001, native_node: 1, generation: 3 },
+            crate::TargetBinding { public_node: 9002, native_node: 2, generation: 5 },
+        ],
+        &[],
+    )
     .expect("bound projected geometry");
     let owner = geometry
         .placements

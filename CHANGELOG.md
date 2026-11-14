@@ -135,6 +135,9 @@ rerender }`.
   intrinsic element, for example `onLayoutChange`) no longer republishes the interaction snapshot
   of the whole tree, and sends no commit when nothing else changed. Handlers are read when an event
   runs, so the latest one still runs. A showcase page switch spends about 5 ms less in JavaScript.
+- Interaction metadata that has not changed between two frames is published as the same frozen
+  objects instead of being rebuilt, copied and compared again, which takes host work out of every
+  frame of a large app.
 - Wheel reports that arrive together (a trackpad fling) are routed once with their summed delta
   on the native input route too. Each report used to be routed on its own, so a burst of forty
   spread over eight or nine frames. A reversal, another position or any other input in between
@@ -257,6 +260,10 @@ rerender }`.
 
 ### Fixed
 
+- A click or hover where stacked boxes overlap now reaches the box painted on top. Pointer hit
+  testing ignored CSS `z-index`, so a `z-1` box lost the pointer to a later sibling it covered,
+  and a `-z-10` child of a `relative z-0` card took it from the card's text painted over it.
+  Popovers, modals and backdrops keep their priority over the content below.
 - A fast wheel run over an element whose wheel is bound to a command also scrolled the
   container around it: only the first report of the run was marked as claimed.
 - A wheel report cancelled, or overtaken by a new frame, while its run was waiting to be routed no

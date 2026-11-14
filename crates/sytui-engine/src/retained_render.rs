@@ -43,5 +43,6 @@ pub(crate) const LOGICAL_PIXELS_PER_CELL_HEIGHT: u32 =
 pub(crate) use raster_cache::RasterCache;
 pub use raster_cache::RasterCacheStats;
 pub(crate) use rasterize::RasterResources;
+pub(crate) use stacking::box_levels;
 pub(crate) use text::{TextFonts, TextRaster};
 pub(crate) use validation::CSS_INHERIT_BACKGROUND;

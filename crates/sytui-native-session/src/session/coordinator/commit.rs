@@ -297,7 +297,10 @@ pub(in crate::session) fn apply_pending_commit(
         candidate.set_modal_scope(modal_scope).map_err(|error| {
             BindingError::invalid_input(format!("native modal scope assembly failed: {error}"))
         })?;
-        let geometry = geometry.bind_targets(&pending.context.target_bindings)?;
+        let geometry = geometry.bind_targets(
+            &pending.context.target_bindings,
+            &candidate.placement_paint_levels(&layout),
+        )?;
         let hit_regions = native_hit_regions(candidate, &geometry, modal_scope.is_some())?;
         candidate.replace_hit_regions(&hit_regions).map_err(|error| {
             BindingError::invalid_input(format!("native hit geometry assembly failed: {error}"))

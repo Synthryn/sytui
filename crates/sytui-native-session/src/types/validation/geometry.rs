@@ -59,14 +59,21 @@ impl NativeInteractionGeometry {
         })
     }
 
-    pub(crate) fn bind_targets(&self, bindings: &[TargetBinding]) -> BindingResult<Self> {
+    /// `paint_levels` holds the engine's resolved paint level of each placement, in
+    /// placement order; a missing level ranks as in-flow content.
+    pub(crate) fn bind_targets(
+        &self,
+        bindings: &[TargetBinding],
+        paint_levels: &[i32],
+    ) -> BindingResult<Self> {
         if bindings.is_empty() {
             return Ok(self.clone());
         }
         let placements_by_native = placements_by_native(&self.placements)?;
         let by_native = live_target_bindings(bindings, &placements_by_native)?;
         let placements = bound_placements(&self.placements, &by_native)?;
-        let hit_regions = bound_hit_regions(&self.placements, &by_native, &placements_by_native);
+        let hit_regions =
+            bound_hit_regions(&self.placements, paint_levels, &by_native, &placements_by_native);
         Ok(Self {
             geometry_hash: self.geometry_hash.clone(),
             witness: self.witness.clone(),
@@ -368,10 +375,11 @@ fn bound_placements(
 
 fn bound_hit_regions(
     placements: &[NativeGeometryPlacement],
+    paint_levels: &[i32],
     by_native: &BTreeMap<u64, &TargetBinding>,
     placements_by_native: &BTreeMap<u64, &NativeGeometryPlacement>,
 ) -> Vec<NativeGeometryHitRegion> {
-    let mut paint_order = placements.iter().collect::<Vec<_>>();
+    let mut paint_order = placements.iter().enumerate().collect::<Vec<_>>();
     let modal_group_order: BTreeMap<String, u32> = placements
         .iter()
         .filter_map(|placement| {
@@ -387,7 +395,11 @@ fn bound_hit_regions(
                 .or_insert(source_order);
             groups
         });
-    paint_order.sort_by_key(|placement| {
+    // The overlay layer, modal group and backdrop outrank the CSS stacking level, which with
+    // the source order is the order the painter stacks the boxes in.
+    // shortcut: a stacking context's own text ranks with its box, under its negative
+    // z-index children; upgrade when a region can rank its text apart from its box.
+    paint_order.sort_by_key(|(index, placement)| {
         let group = placement
             .modal_scope
             .as_ref()
@@ -397,13 +409,14 @@ fn bound_hit_regions(
             placement.z_index,
             if placement.z_index == 2 { group } else { 0 },
             !placement.backdrop,
+            paint_levels.get(*index).copied().unwrap_or(0),
             placement.source_order,
         )
     });
     let paint_order = paint_order
         .into_iter()
         .enumerate()
-        .filter_map(|(index, placement)| {
+        .filter_map(|(index, (_, placement))| {
             u32::try_from(index).ok().map(|order| (placement.native_node.clone(), order))
         })
         .collect::<BTreeMap<_, _>>();
