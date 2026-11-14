@@ -65,13 +65,15 @@ export async function routeNativeInputRecordsInOrder(
         consumeNativeRecord(routeBridge, record, admission);
         continue;
       }
-      if (hooks !== null) {
-        // Handlers read the focus and hover the previous record left behind.
+      // Handlers read the focus and hover the previous record left behind. A wheel moves
+      // neither, so a run of wheels stays queued and routes as one batch.
+      const flushes =
+        hooks !== null && !(record.event.type === "mouse" && record.event.action === "wheel");
+      if (flushes) await routeRoutable();
+      if (hooks !== null && hooks.preRouteRecord(record)) {
         await routeRoutable();
-        if (hooks.preRouteRecord(record)) {
-          consumeNativeRecord(routeBridge, record, admission);
-          continue;
-        }
+        consumeNativeRecord(routeBridge, record, admission);
+        continue;
       }
       routableRecords.push(record);
       routableAdmissions.push(admission);
@@ -80,7 +82,7 @@ export async function routeNativeInputRecordsInOrder(
       if (belongsToRead === undefined)
         throw new Error("native input record route work is incomplete");
       routableBelongsToRead.push(belongsToRead);
-      if (hooks !== null) await routeRoutable();
+      if (flushes) await routeRoutable();
     }
     await routeRoutable();
   };

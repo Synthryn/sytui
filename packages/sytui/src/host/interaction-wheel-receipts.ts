@@ -1,12 +1,38 @@
 import type { InteractionResult } from "../core/index.ts";
 import type { InputInteractionReceipt } from "./interaction-host.ts";
 import type { InputMouseEvent } from "./index.ts";
+import type { WheelBurst } from "./interaction-wheel.ts";
 import {
   invokeInputAsync,
   invokeInputSync,
   type InputInteractionLifecycle,
 } from "./interaction-handlers.ts";
 import { failure } from "./interaction-dispatch-support.ts";
+
+/**
+ * A burst the native route dispatches as its first event. The host dispatches the summed delta
+ * once and leaves one receipt per member here.
+ */
+export interface RoutedWheelBurst {
+  readonly burst: WheelBurst;
+  receipts: readonly InteractionResult<InputInteractionReceipt>[] | null;
+}
+
+const routedWheelBursts = new WeakMap<InputMouseEvent, RoutedWheelBurst>();
+
+export function routeWheelBurst(event: InputMouseEvent, burst: WheelBurst): RoutedWheelBurst {
+  const routed: RoutedWheelBurst = { burst, receipts: null };
+  routedWheelBursts.set(event, routed);
+  return routed;
+}
+
+export function routedWheelBurst(event: InputMouseEvent): RoutedWheelBurst | undefined {
+  return routedWheelBursts.get(event);
+}
+
+export function releaseRoutedWheelBurst(event: InputMouseEvent): void {
+  routedWheelBursts.delete(event);
+}
 
 export function repeatWheelReceipt(
   event: InputMouseEvent,

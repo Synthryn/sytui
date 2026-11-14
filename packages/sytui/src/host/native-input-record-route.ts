@@ -1,7 +1,7 @@
 import { attachNativeDispatchGuard } from "./interaction-native-dispatch.ts";
 import type { InteractionError, InteractionResult } from "../core/index.ts";
 import type { InputInteractionHost, InputInteractionReceipt } from "./interaction-host.ts";
-import type { InputParserEvent } from "./input-parser-types.ts";
+import type { InputMouseEvent, InputParserEvent } from "./input-parser-types.ts";
 import type { NativeInputRecord } from "./native.ts";
 import type { SemanticEventTarget } from "./event-decoder.ts";
 import {
@@ -13,8 +13,11 @@ import { nativeRecordHitTest, nativeRecordRouteCancellation } from "./native-inp
 import type { NativeHitTestReceipt } from "./native-public-types.ts";
 import {
   attachNativeHitTest as attachValidatedHitTest,
+  nativeHitTestFor,
   type ValidatedNativeHitTest,
 } from "./interaction-native-hit-test.ts";
+import { createWheelBurst, type WheelAuthorization, type WheelBurst } from "./interaction-wheel.ts";
+import { releaseRoutedWheelBurst, routeWheelBurst } from "./interaction-wheel-receipts.ts";
 
 function routeError(
   code: InteractionError["code"],
@@ -555,16 +558,13 @@ function noteRoutedInput(
     context.noteInputRouted?.(admission.transaction);
 }
 
-async function dispatchNativeInputRecordAsync(
+function nativeInputRecordGuard(
   contextForRecord: () => NativeInputRecordRouteContext,
+  context: NativeInputRecordRouteContext,
   record: NativeInputRecord,
-  admission?: NativeInputAdmission,
-): Promise<InteractionResult<InputInteractionReceipt>> {
-  const context = contextForRecord();
-  const route = prepareNativeInputRecord(context, record, admission);
-  if (!route.ok) return route;
-  context.setLastEventSequence(route.value.sequence);
-  attachNativeDispatchGuard(route.value.event, () => {
+  admission: NativeInputAdmission | undefined,
+): () => InteractionResult<boolean> {
+  return () => {
     const current = contextForRecord();
     if (nativeRecordRouteCancellation(record)?.cancelled === true)
       return staleError(
@@ -583,7 +583,22 @@ async function dispatchNativeInputRecordAsync(
       );
     const checked = prepareNativeInputRecordAuthority(current, record, admission);
     return checked.ok ? success(true) : checked;
-  });
+  };
+}
+
+async function dispatchNativeInputRecordAsync(
+  contextForRecord: () => NativeInputRecordRouteContext,
+  record: NativeInputRecord,
+  admission?: NativeInputAdmission,
+): Promise<InteractionResult<InputInteractionReceipt>> {
+  const context = contextForRecord();
+  const route = prepareNativeInputRecord(context, record, admission);
+  if (!route.ok) return route;
+  context.setLastEventSequence(route.value.sequence);
+  attachNativeDispatchGuard(
+    route.value.event,
+    nativeInputRecordGuard(contextForRecord, context, record, admission),
+  );
   try {
     const result = await context.interaction.dispatchAsync(route.value.event);
     if (!result.ok) return result;
@@ -591,6 +606,96 @@ async function dispatchNativeInputRecordAsync(
     return compareReceiptTarget(result.value, route.value.target);
   } catch (cause: unknown) {
     return nativeInputRecordRouteFailure(cause);
+  }
+}
+
+interface WheelRecordRoute {
+  readonly record: NativeInputRecord;
+  readonly admission: NativeInputAdmission | undefined;
+  readonly event: InputMouseEvent;
+  readonly target: SemanticEventTarget | null;
+  readonly sequence: bigint;
+}
+
+/**
+ * The wheel burst that starts at `start`, every member admitted as it would be routed alone and
+ * resolved to the same native target and owner. Null when the record does not start one.
+ */
+function prepareWheelRecordBurst(
+  context: NativeInputRecordRouteContext,
+  records: readonly NativeInputRecord[],
+  events: readonly InputParserEvent[],
+  admissions: readonly NativeInputAdmission[],
+  start: number,
+): { readonly burst: WheelBurst; readonly routes: readonly WheelRecordRoute[] } | null {
+  // A lone wheel routes like any other record, admitted once.
+  const next = events[start + 1];
+  if (next?.type !== "mouse" || next.action !== "wheel") return null;
+  const routes: WheelRecordRoute[] = [];
+  let previous = context.previousSequence();
+  // The burst authorizes its members in order and ends at the first refusal, so the member
+  // being authorized is always the one after the routes admitted so far.
+  const burst = createWheelBurst(events, start, (): WheelAuthorization | null => {
+    const index = start + routes.length;
+    const record = records[index];
+    if (record === undefined || nativeRecordRouteCancellation(record)?.cancelled === true)
+      return null;
+    const sequence = validateInputRecordSequence(record, previous);
+    if (!sequence.ok) return null;
+    const admission = admissions[index];
+    const route = prepareNativeInputRecordAuthority(context, record, admission);
+    if (!route.ok || route.value.event.type !== "mouse") return null;
+    const { event, target } = route.value;
+    const hit = nativeHitTestFor(event);
+    const targetId = hit?.targetId ?? target?.node;
+    if (targetId === undefined) return null;
+    previous = sequence.value;
+    routes.push({ record, admission, event, target, sequence: sequence.value });
+    return { targetId, ownerId: hit?.ownerId ?? targetId };
+  });
+  if (burst === null) return null;
+  const members = routes.slice(0, burst.events.length);
+  return {
+    burst: Object.freeze({ ...burst, events: Object.freeze(members.map((route) => route.event)) }),
+    routes: members,
+  };
+}
+
+async function dispatchNativeWheelBurstAsync(
+  contextForRecord: () => NativeInputRecordRouteContext,
+  context: NativeInputRecordRouteContext,
+  burst: WheelBurst,
+  routes: readonly WheelRecordRoute[],
+): Promise<readonly InteractionResult<InputInteractionReceipt>[]> {
+  const first = routes[0];
+  const last = routes[routes.length - 1];
+  if (first === undefined || last === undefined) return [];
+  context.setLastEventSequence(last.sequence);
+  const guards = routes.map((route) =>
+    nativeInputRecordGuard(contextForRecord, context, route.record, route.admission),
+  );
+  attachNativeDispatchGuard(first.event, () => {
+    for (const guard of guards) {
+      const checked = guard();
+      if (!checked.ok) return checked;
+    }
+    return success(true);
+  });
+  const routed = routeWheelBurst(first.event, burst);
+  try {
+    const result = await context.interaction.dispatchAsync(first.event);
+    if (!result.ok) return routes.map(() => result);
+    return routes.map((route, index) => {
+      const receipt = index === 0 ? result : (routed.receipts?.[index] ?? result);
+      if (!receipt.ok) return receipt;
+      noteRoutedInput(context, route.record, route.admission);
+      return compareReceiptTarget(receipt.value, route.target);
+    });
+  } catch (cause: unknown) {
+    const failed = nativeInputRecordRouteFailure(cause);
+    return routes.map(() => failed);
+  } finally {
+    releaseRoutedWheelBurst(first.event);
   }
 }
 
@@ -609,14 +714,36 @@ export async function dispatchNativeInputRecordsBatchAsync(
     return Object.freeze(records.map(() => rejected));
   }
   const results: InteractionResult<InputInteractionReceipt>[] = [];
-  for (const [index, record] of records.entries()) {
+  const events = records.map((record) => record.event);
+  let index = 0;
+  while (index < records.length) {
+    const record = records[index];
+    if (record === undefined) break;
     if (nativeRecordRouteCancellation(record)?.cancelled === true) {
       results.push(
         staleError("interaction.native.route", "an uncancelled input route", "route cancelled"),
       );
+      index += 1;
       continue;
     }
-    results.push(await dispatchNativeInputRecordAsync(contextForRecord, record, admissions[index]));
+    const wheel = prepareWheelRecordBurst(contextForRecord(), records, events, admissions, index);
+    if (wheel === null) {
+      results.push(
+        await dispatchNativeInputRecordAsync(contextForRecord, record, admissions[index]),
+      );
+      index += 1;
+      continue;
+    }
+    const context = contextForRecord();
+    results.push(
+      ...(await dispatchNativeWheelBurstAsync(
+        contextForRecord,
+        context,
+        wheel.burst,
+        wheel.routes,
+      )),
+    );
+    index += wheel.routes.length;
   }
   return Object.freeze(results);
 }

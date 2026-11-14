@@ -127,6 +127,10 @@ rerender }`.
 
 ### Changed
 
+- Wheel reports that arrive together (a trackpad fling) are routed once with their summed delta
+  on the native input route too. Each report used to be routed on its own, so a burst of forty
+  spread over eight or nine frames. A reversal, another position or any other input in between
+  still ends the run, and a mouse handler still sees every report.
 - A scroll step moves each image that stays on screen with one command. Every placement used
   to be deleted and placed again under a new id, because nothing ever told the output stage that
   the terminal can move a placement, and because placement ids follow paint order, which shifts

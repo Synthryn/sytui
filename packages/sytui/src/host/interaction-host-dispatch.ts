@@ -44,7 +44,11 @@ import {
   dispatchWheelBurstAsync,
   type WheelAuthorization,
 } from "./interaction-wheel.ts";
-import { repeatWheelReceipt, repeatWheelReceiptAsync } from "./interaction-wheel-receipts.ts";
+import {
+  repeatWheelReceipt,
+  repeatWheelReceiptAsync,
+  routedWheelBurst,
+} from "./interaction-wheel-receipts.ts";
 import { hoverOwnerFor } from "./interaction-mouse.ts";
 import { continuePointerDispatch } from "./interaction-pointer-continuation.ts";
 import { failure } from "./interaction-dispatch-support.ts";
@@ -248,12 +252,7 @@ export async function dispatchHostEventAsync(
         case "key":
           return context.dispatchKeyAsync(event, dispatchGeneration);
         case "mouse":
-          return context.dispatchMouseEventAsync(
-            event,
-            dispatchGeneration,
-            event.delta,
-            event.deltaColumn ?? 0,
-          );
+          return dispatchMouseRecordAsync(context, event, dispatchGeneration);
         case "focus":
           return context.dispatchFocusAsync(event, dispatchGeneration);
         case "resize":
@@ -382,19 +381,50 @@ export async function dispatchHostBatchAsync(
         burst,
         (event, delta, deltaColumn) =>
           context.dispatchMouseAsync(event, dispatchGeneration, delta, deltaColumn),
-        (event, value) =>
-          repeatWheelReceiptAsync(
-            event,
-            value,
-            context.onMouse,
-            context.onMouseAsync,
-            context.lifecycle,
-            (wheelEvent, handled, targetId) =>
-              context.receipt(wheelEvent, "pointer", handled, targetId, null, null),
-          ),
+        (event, value) => repeatWheelAsync(context, event, value),
       )),
     );
     index += burst.events.length;
   }
   return Object.freeze(results);
+}
+
+function repeatWheelAsync(
+  context: InteractionHostDispatchContext,
+  event: InputMouseEvent,
+  first: InputInteractionReceipt,
+): Promise<InteractionResult<InputInteractionReceipt>> {
+  return repeatWheelReceiptAsync(
+    event,
+    first,
+    context.onMouse,
+    context.onMouseAsync,
+    context.lifecycle,
+    (wheelEvent, handled, targetId) =>
+      context.receipt(wheelEvent, "pointer", handled, targetId, null, null),
+  );
+}
+
+async function dispatchMouseRecordAsync(
+  context: InteractionHostDispatchContext,
+  event: InputMouseEvent,
+  dispatchGeneration: number,
+): Promise<InteractionResult<InputInteractionReceipt>> {
+  const routed = routedWheelBurst(event);
+  if (routed === undefined) {
+    return context.dispatchMouseEventAsync(
+      event,
+      dispatchGeneration,
+      event.delta,
+      event.deltaColumn ?? 0,
+    );
+  }
+  const receipts = await dispatchWheelBurstAsync(
+    routed.burst,
+    (first, delta, deltaColumn) =>
+      context.dispatchMouseEventAsync(first, dispatchGeneration, delta, deltaColumn),
+    (repeated, value) => repeatWheelAsync(context, repeated, value),
+  );
+  routed.receipts = receipts;
+  return receipts[0] ?? ignoredInteractionReceipt(event, context.receipt);
 }
