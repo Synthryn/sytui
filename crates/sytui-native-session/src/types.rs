@@ -3,6 +3,8 @@
 mod frame_inspection;
 #[cfg(feature = "napi")]
 mod frame_napi;
+#[cfg(feature = "napi")]
+mod geometry_napi;
 mod inspection;
 mod model;
 mod options;
@@ -34,6 +36,7 @@ pub use model::NativeFrameSnapshot;
 pub use model::NativeFrameSpan;
 pub use model::NativeGeometryHitRegion;
 pub use model::NativeGeometryMask;
+pub use model::NativeGeometryPacked;
 pub use model::NativeGeometryPlacement;
 pub use model::NativeGeometryRect;
 pub use model::NativeGeometryScroll;

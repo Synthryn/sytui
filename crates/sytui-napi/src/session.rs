@@ -554,10 +554,11 @@ impl NativeSession {
 
     /// Drains at most the requested number of completed semantic events.
     ///
-    /// Each applied witness carries only the geometry entries that changed
-    /// since the previously drained witness (`delta` set), or a full snapshot
-    /// after a reset or a viewport, session or epoch change. Hosts apply every
-    /// drained event in order.
+    /// Each applied witness carries its geometry entries as packed records
+    /// (`geometry.packed`): only those that changed since the previously
+    /// drained witness (`delta` set), or a full snapshot after a reset or a
+    /// viewport, session or epoch change. Hosts apply every drained event in
+    /// order.
     ///
     /// # Errors
     ///

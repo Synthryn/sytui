@@ -2,49 +2,27 @@ import {
   MAX_NATIVE_GEOMETRY_HIT_REGIONS,
   MAX_NATIVE_GEOMETRY_PLACEMENTS,
   isRecord,
-  nativeGeometryArray,
   nativeGeometryEnvelope,
-  nativeGeometryHitRegions,
-  nativeGeometryPlacements,
+  nativeGeometrySnapshot,
   parseNativeGeometry,
   type NativeGeometryFailure,
   type NativeGeometryHitRegion,
   type NativeGeometryPlacement,
   type NativeInteractionGeometry,
 } from "./native-geometry.ts";
+import { unpackNativeGeometry } from "./native-geometry-packed.ts";
 import { validateNativeGeometryVisibleChildAnchors } from "./native-geometry-visible-anchor.ts";
 
 function hitRegionKey(region: NativeGeometryHitRegion): string {
   return `${region.target.nativeNode}/${region.owner.nativeNode}`;
 }
 
-function removedKeys(
-  value: unknown,
-  label: string,
-  artifactPath: string,
-  fail: NativeGeometryFailure,
-): readonly string[] {
-  const keys = nativeGeometryArray(
-    value,
-    label,
-    MAX_NATIVE_GEOMETRY_PLACEMENTS,
-    artifactPath,
-    fail,
-    `the artifact returned invalid ${label}`,
-    `the artifact returned too many ${label}`,
-  );
-  const strings = keys.filter((key): key is string => typeof key === "string");
-  if (strings.length !== keys.length) {
-    throw fail(`the artifact returned invalid ${label}`, artifactPath);
-  }
-  return strings;
-}
-
 /**
  * Rebuilds the full applied geometry from the native event drain, which sends
- * only entries that changed since the previous drained witness (`delta`) or a
- * complete snapshot. Every drained witness must pass through `apply` in order;
- * after a throw the native side must also drop its baseline.
+ * its entries packed: either only those that changed since the previous
+ * drained witness (`delta`) or a complete snapshot. Every drained witness must
+ * pass through `apply` in order; after a throw the native side must also drop
+ * its baseline.
  */
 export class NativeGeometryAssembler {
   readonly #placements = new Map<string, NativeGeometryPlacement>();
@@ -82,48 +60,43 @@ export class NativeGeometryAssembler {
     fail: NativeGeometryFailure,
   ): NativeInteractionGeometry | null {
     if (value === null || value === undefined) return null;
-    if (!isRecord(value) || value.delta !== true) {
+    if (!isRecord(value) || value.packed === undefined || value.packed === null) {
+      // A snapshot with one object per entry, as every read but the event drain returns it.
       const full = parseNativeGeometry(value, artifactPath, fail);
       if (full !== null) this.#load(full);
+      return full;
+    }
+    const packed = unpackNativeGeometry(value.packed, artifactPath, fail);
+    const envelope = nativeGeometryEnvelope(value, artifactPath, fail);
+    if (!packed.delta) {
+      const full = nativeGeometrySnapshot(
+        envelope,
+        packed.placements,
+        packed.hitRegions,
+        artifactPath,
+        fail,
+      );
+      this.#load(full);
       return full;
     }
     if (!this.#primed) {
       throw fail("the artifact returned a geometry delta without a baseline", artifactPath);
     }
-    const envelope = nativeGeometryEnvelope(value, artifactPath, fail);
-    const changedPlacements = nativeGeometryPlacements(value.placements, artifactPath, fail);
-    const removedPlacements = removedKeys(
-      value.removed_placements ?? value.removedPlacements,
-      "native removed placements",
-      artifactPath,
-      fail,
-    );
-    const hitRegionsValue = value.hit_regions ?? value.hitRegions;
-    const changedHitRegions =
-      hitRegionsValue === undefined
-        ? []
-        : nativeGeometryHitRegions(hitRegionsValue, artifactPath, fail);
-    const removedHitRegions = removedKeys(
-      value.removed_hit_regions ?? value.removedHitRegions,
-      "native removed hit regions",
-      artifactPath,
-      fail,
-    );
     if (
       this.#hitRegions === undefined &&
-      (changedHitRegions.length > 0 || removedHitRegions.length > 0)
+      (packed.hitRegions.length > 0 || packed.removedHitRegions.length > 0)
     ) {
       throw fail("the artifact returned a hit region delta without a baseline", artifactPath);
     }
     const placementsChanged = this.#mergePlacements(
-      changedPlacements,
-      removedPlacements,
+      packed.placements,
+      packed.removedPlacements,
       artifactPath,
       fail,
     );
     const hitRegionsChanged = this.#mergeHitRegions(
-      changedHitRegions,
-      removedHitRegions,
+      packed.hitRegions,
+      packed.removedHitRegions,
       artifactPath,
       fail,
     );

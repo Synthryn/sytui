@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { NativeGeometryAssembler } from "../../src/host/native-geometry-assembler.ts";
 import { parseNativeGeometry } from "../../src/host/native-geometry.ts";
+import { packGeometry, type PackedGeometryWire } from "./native-geometry-packed-fixture.ts";
 
 const fail = (message: string, artifactPath: string): Error =>
   new Error(`${message} (${artifactPath})`);
@@ -36,36 +37,53 @@ const target = (native: number): Wire => ({
   native_node: String(native),
 });
 
+/** Optional fields follow from the arguments, so every sequence covers present and absent ones. */
 function placement(native: number, order: number, visible: boolean, width: number): Wire {
+  const scrolled = width % 4 === 0;
   return {
     node: String(1000 + native),
     generation: "1",
-    owner: null,
+    owner: native % 2 === 0 ? "1001" : null,
     native_node: String(native),
-    native_owner: null,
-    rect: { column: 0, row: order, width, height: 1 },
+    native_owner: native % 2 === 0 ? "1" : null,
+    rect: { column: 0, row: order - (scrolled ? 7 : 0), width, height: 1 },
     content_rect: { column: 0, row: order, width, height: 1 },
-    clipped_rect: null,
-    scroll_extent: { width, height: 1 },
-    scroll_offset: { columns: 0, rows: 0 },
+    clipped_rect: width % 3 === 0 ? { column: 0, row: order, width: width - 1, height: 1 } : null,
+    scroll_extent: { width, height: scrolled ? 9 : 1 },
+    scroll_offset: { columns: 0, rows: scrolled ? 7 : 0 },
     visible,
-    is_overlay: false,
-    z_index: 0,
+    is_overlay: width % 7 === 0,
+    z_index: width % 7 === 0 ? -2 : 0,
     source_order: order,
+    ...(width % 5 === 0 ? { backdrop: true, modal_scope: target(1) } : {}),
   };
 }
 
 function hitRegion(native: number, owner: number, width: number): Wire {
+  const clip = { column: 0, row: native, width: 2, height: 1 };
   return {
     target: target(native),
     owner: target(owner),
     rect: { column: 0, row: native, width, height: 1 },
-    clip_rect: null,
-    owner_span: null,
-    scroll_offset: { columns: 0, rows: 0 },
-    visible: true,
+    clip_rect: width % 2 === 0 ? clip : null,
+    owner_span: width % 3 === 0 ? { column: -1, row: native, width: 80, height: 1 } : null,
+    scroll_offset: { columns: 0, rows: width % 4 },
+    visible: width % 5 !== 0,
     paint_order: native,
     backdrop: false,
+    ...(width % 6 === 0
+      ? {
+          modal_scope: target(1),
+          pointer_events: "none",
+          disabled: true,
+          rounded_mask: {
+            bounds: clip,
+            depth: 1,
+            shape_generation: "4294967297",
+            data: Uint8Array.of(1, 0),
+          },
+        }
+      : {}),
   };
 }
 
@@ -113,14 +131,19 @@ function fullWire(snapshot: Snapshot, transaction: number): Wire {
     active_conditions: [],
     placements: snapshot.placements,
     hit_regions: snapshot.hitRegions,
-    delta: false,
-    removed_placements: [],
-    removed_hit_regions: [],
   };
 }
 
-/** What the native drain sends: a delta against the geometry last delivered, else a full snapshot. */
-function nativeWire(snapshot: Snapshot, baseline: Snapshot | undefined, transaction: number): Wire {
+/**
+ * What the native drain sends: packed entries, a delta against the geometry last delivered or
+ * else a full snapshot.
+ */
+function nativeWire(
+  snapshot: Snapshot,
+  baseline: Snapshot | undefined,
+  transaction: number,
+): Wire & { readonly packed: PackedGeometryWire } {
+  const header = { ...fullWire(snapshot, transaction), placements: [], hit_regions: [] };
   if (
     baseline !== undefined &&
     baseline.session === snapshot.session &&
@@ -137,16 +160,25 @@ function nativeWire(snapshot: Snapshot, baseline: Snapshot | undefined, transact
     );
     if (placements !== null && hitRegions !== null) {
       return {
-        ...fullWire(snapshot, transaction),
-        placements: placements.changed,
-        hit_regions: hitRegions.changed,
-        delta: true,
-        removed_placements: placements.removed,
-        removed_hit_regions: hitRegions.removed,
+        ...header,
+        packed: packGeometry({
+          delta: true,
+          placements: placements.changed,
+          hitRegions: hitRegions.changed,
+          removedPlacements: placements.removed,
+          removedHitRegions: hitRegions.removed,
+        }),
       };
     }
   }
-  return fullWire(snapshot, transaction);
+  return {
+    ...header,
+    packed: packGeometry({
+      delta: false,
+      placements: snapshot.placements,
+      hitRegions: snapshot.hitRegions,
+    }),
+  };
 }
 
 function mutate(snapshot: Snapshot, next: () => number, counter: { value: number }): Snapshot {
@@ -226,8 +258,8 @@ function runSequence(seed: number) {
       baseline = undefined;
     }
     const wire = nativeWire(snapshot, baseline, step);
-    deltas += Number(wire.delta === true);
-    fulls += Number(wire.delta !== true);
+    deltas += Number(wire.packed.delta);
+    fulls += Number(!wire.packed.delta);
     assembled.push(assembler.apply(wire, "fixture", fail));
     expected.push(parseNativeGeometry(fullWire(snapshot, step), "fixture", fail));
     baseline = snapshot;
@@ -236,9 +268,9 @@ function runSequence(seed: number) {
 }
 
 describe("native geometry delta assembly", () => {
-  it("rebuilds the full snapshot for random update, add, remove, reorder, resize and reset sequences", () => {
+  it("rebuilds the snapshot the object parser reads for random update, add, remove, reorder, resize and reset sequences", () => {
     const totals = Array.from({ length: 150 }, (_, index) => runSequence(index + 1));
-    expect(totals.flatMap((entry) => entry.assembled)).toEqual(
+    expect(totals.flatMap((entry) => entry.assembled)).toStrictEqual(
       totals.flatMap((entry) => entry.expected),
     );
     const deltas = totals.reduce((sum, entry) => sum + entry.deltas, 0);
@@ -251,7 +283,7 @@ describe("native geometry delta assembly", () => {
   it("keeps unchanged placements and hit regions identity-stable across deltas", () => {
     const assembler = new NativeGeometryAssembler();
     const first = initial();
-    const before = assembler.apply(fullWire(first, 1), "fixture", fail);
+    const before = assembler.apply(nativeWire(first, undefined, 1), "fixture", fail);
     const changed = { ...first, placements: [...first.placements] };
     changed.placements[1] = placement(2, 1, false, 10);
     const after = assembler.apply(nativeWire(changed, first, 2), "fixture", fail);
@@ -265,13 +297,17 @@ describe("native geometry delta assembly", () => {
     const first = initial();
     const second = { ...first, placements: first.placements.slice(0, 2) };
     const delta = nativeWire(second, first, 2);
-    expect(delta.delta).toBe(true);
+    expect(delta.packed.delta).toBe(true);
     const assembler = new NativeGeometryAssembler();
     expect(() => assembler.apply(delta, "fixture", fail)).toThrow(/without a baseline/u);
 
-    assembler.apply(fullWire(first, 1), "fixture", fail);
+    assembler.apply(nativeWire(first, undefined, 1), "fixture", fail);
     expect(() =>
-      assembler.apply({ ...delta, removed_placements: ["99"] }, "fixture", fail),
+      assembler.apply(
+        { ...delta, packed: { ...delta.packed, removedPlacements: Uint32Array.of(99, 0) } },
+        "fixture",
+        fail,
+      ),
     ).toThrow(/unknown native geometry node 99/u);
     expect(() => assembler.apply(delta, "fixture", fail)).toThrow(/without a baseline/u);
   });

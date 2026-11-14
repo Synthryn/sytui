@@ -1,0 +1,261 @@
+import { types as nodeTypes } from "node:util";
+
+import {
+  MAX_NATIVE_GEOMETRY_HIT_REGIONS,
+  MAX_NATIVE_GEOMETRY_PLACEMENTS,
+  isRecord,
+  type NativeGeometryFailure,
+  type NativeGeometryHitRegion,
+  type NativeGeometryPlacement,
+  type NativeGeometryRect,
+  type NativeGeometryTarget,
+} from "./native-geometry.ts";
+
+// The record layouts are documented on `NativeGeometryPacked` in the native session crate.
+const PLACEMENT_WORDS = 43;
+const HIT_REGION_WORDS = 42;
+
+/** The entries of one drained geometry, decoded from their packed records. */
+export interface NativeGeometryPackedEntries {
+  /** True when the entries patch the geometry last drained; false replaces it. */
+  readonly delta: boolean;
+  readonly placements: NativeGeometryPlacement[];
+  readonly hitRegions: NativeGeometryHitRegion[];
+  /** Native nodes of the placements the baseline holds and this geometry dropped. */
+  readonly removedPlacements: string[];
+  /** `target/owner` native-node keys of the hit regions this geometry dropped. */
+  readonly removedHitRegions: string[];
+}
+
+/** One table of fixed-width `u32` records. */
+class PackedRecords {
+  readonly words: Uint32Array;
+  readonly count: number;
+  readonly #label: string;
+  readonly #artifactPath: string;
+  readonly #fail: NativeGeometryFailure;
+
+  constructor(
+    value: unknown,
+    width: number,
+    maximum: number,
+    label: string,
+    artifactPath: string,
+    fail: NativeGeometryFailure,
+  ) {
+    if (!nodeTypes.isUint32Array(value)) {
+      throw fail(`the artifact returned invalid ${label}`, artifactPath);
+    }
+    // A copy reads the typed array's own storage, whatever properties the value carries.
+    this.words = new Uint32Array(value);
+    this.count = this.words.length / width;
+    if (!Number.isInteger(this.count)) {
+      throw fail(`the artifact returned invalid ${label}`, artifactPath);
+    }
+    if (this.count > maximum) throw fail(`the artifact returned too many ${label}`, artifactPath);
+    this.#label = label;
+    this.#artifactPath = artifactPath;
+    this.#fail = fail;
+  }
+
+  /** The non-zero unsigned 64-bit identity at `at`, in canonical decimal. */
+  id(at: number): string {
+    const low = this.words[at];
+    const high = this.words[at + 1];
+    if (high === 0) {
+      if (low === 0) throw this.invalid("hold a zero identity");
+      return String(low);
+    }
+    return ((BigInt(high) << 32n) | BigInt(low)).toString(10);
+  }
+
+  target(at: number): NativeGeometryTarget {
+    return Object.freeze({
+      node: this.id(at),
+      generation: this.id(at + 2),
+      nativeNode: this.id(at + 4),
+    });
+  }
+
+  rect(at: number): NativeGeometryRect {
+    const words = this.words;
+    return Object.freeze({
+      column: words[at] | 0,
+      row: words[at + 1] | 0,
+      width: words[at + 2],
+      height: words[at + 3],
+    });
+  }
+
+  invalid(problem: string): Error {
+    return this.#fail(`the artifact returned ${this.#label} that ${problem}`, this.#artifactPath);
+  }
+}
+
+function placementAt(records: PackedRecords, at: number): NativeGeometryPlacement {
+  const words = records.words;
+  const flags = words[at];
+  const placement = {
+    node: records.id(at + 1),
+    generation: records.id(at + 3),
+    owner: (flags & 1) === 0 ? null : records.id(at + 5),
+    nativeNode: records.id(at + 7),
+    nativeOwner: (flags & 2) === 0 ? null : records.id(at + 9),
+    rect: records.rect(at + 11),
+    contentRect: records.rect(at + 15),
+    clippedRect: (flags & 4) === 0 ? null : records.rect(at + 19),
+    scrollExtent: Object.freeze({ width: words[at + 23], height: words[at + 24] }),
+    scrollOffset: Object.freeze({ columns: words[at + 25], rows: words[at + 26] }),
+    visible: (flags & 8) !== 0,
+    isOverlay: (flags & 16) !== 0,
+    zIndex: words[at + 27] | 0,
+    sourceOrder: words[at + 28],
+    backdrop: (flags & 32) !== 0,
+  };
+  // Most placements carry neither optional field and keep the plain literal's shape.
+  if ((flags & 192) === 0) return Object.freeze(placement);
+  return Object.freeze({
+    ...placement,
+    ...((flags & 64) === 0 ? {} : { modalScope: records.target(at + 29) }),
+    ...((flags & 128) === 0
+      ? {}
+      : {
+          visibleChildAnchor: Object.freeze({
+            child: records.target(at + 35),
+            intraChildRow: words[at + 41],
+            viewportRow: words[at + 42],
+          }),
+        }),
+  });
+}
+
+function hitRegionAt(
+  records: PackedRecords,
+  at: number,
+  mask: Uint8Array | null,
+): NativeGeometryHitRegion {
+  const words = records.words;
+  const flags = words[at];
+  const clipRect = (flags & 1) === 0 ? null : records.rect(at + 17);
+  let roundedMask: NativeGeometryHitRegion["roundedMask"] = null;
+  if (mask !== null) {
+    const bounds = records.rect(at + 34);
+    if (mask.length !== bounds.width * bounds.height) {
+      throw records.invalid("hold stale rounded mask data");
+    }
+    if (
+      clipRect !== null &&
+      (clipRect.column !== bounds.column ||
+        clipRect.row !== bounds.row ||
+        clipRect.width !== bounds.width ||
+        clipRect.height !== bounds.height)
+    ) {
+      throw records.invalid("hold stale rounded mask bounds");
+    }
+    roundedMask = Object.freeze({
+      bounds,
+      depth: words[at + 38],
+      shapeGeneration: records.id(at + 39),
+      data: mask,
+    });
+  }
+  const pointerEvents: "auto" | "none" = (flags & 32) === 0 ? "auto" : "none";
+  const region = {
+    target: records.target(at + 1),
+    owner: records.target(at + 7),
+    rect: records.rect(at + 13),
+    clipRect,
+    ownerSpan: (flags & 2) === 0 ? null : records.rect(at + 21),
+    scrollOffset: Object.freeze({ columns: words[at + 25], rows: words[at + 26] }),
+    visible: (flags & 4) !== 0,
+    paintOrder: words[at + 27],
+    backdrop: (flags & 8) !== 0,
+    pointerEvents,
+    disabled: (flags & 64) !== 0,
+    roundedMask,
+  };
+  if ((flags & 16) === 0) return Object.freeze(region);
+  return Object.freeze({ ...region, modalScope: records.target(at + 28) });
+}
+
+function hitRegions(
+  records: PackedRecords,
+  masksValue: unknown,
+  artifactPath: string,
+  fail: NativeGeometryFailure,
+): NativeGeometryHitRegion[] {
+  if (!nodeTypes.isUint8Array(masksValue)) {
+    throw fail("the artifact returned invalid native hit region masks", artifactPath);
+  }
+  const masks = new Uint8Array(masksValue);
+  const regions: NativeGeometryHitRegion[] = [];
+  let maskStart = 0;
+  for (let at = 0; at < records.words.length; at += HIT_REGION_WORDS) {
+    let mask: Uint8Array | null = null;
+    if ((records.words[at] & 128) !== 0) {
+      const maskEnd = maskStart + records.words[at + 41];
+      if (maskEnd > masks.length) throw records.invalid("hold truncated rounded mask data");
+      mask = masks.slice(maskStart, maskEnd);
+      maskStart = maskEnd;
+    }
+    regions.push(hitRegionAt(records, at, mask));
+  }
+  if (maskStart !== masks.length) throw records.invalid("leave rounded mask data unused");
+  return regions;
+}
+
+/** Decodes the `packed` entries the native event drain sends instead of one object per entry. */
+export function unpackNativeGeometry(
+  value: unknown,
+  artifactPath: string,
+  fail: NativeGeometryFailure,
+): NativeGeometryPackedEntries {
+  if (!isRecord(value) || typeof value.delta !== "boolean") {
+    throw fail("the artifact returned invalid packed native geometry", artifactPath);
+  }
+  const table = (entries: unknown, width: number, maximum: number, label: string): PackedRecords =>
+    new PackedRecords(entries, width, maximum, label, artifactPath, fail);
+  const placementRecords = table(
+    value.placements,
+    PLACEMENT_WORDS,
+    MAX_NATIVE_GEOMETRY_PLACEMENTS,
+    "native geometry placements",
+  );
+  const placements: NativeGeometryPlacement[] = [];
+  for (let at = 0; at < placementRecords.words.length; at += PLACEMENT_WORDS) {
+    placements.push(placementAt(placementRecords, at));
+  }
+  const regionRecords = table(
+    value.hitRegions,
+    HIT_REGION_WORDS,
+    MAX_NATIVE_GEOMETRY_HIT_REGIONS,
+    "native geometry hit regions",
+  );
+  const removedPlacementRecords = table(
+    value.removedPlacements,
+    2,
+    MAX_NATIVE_GEOMETRY_PLACEMENTS,
+    "native removed placements",
+  );
+  const removedPlacements: string[] = [];
+  for (let at = 0; at < removedPlacementRecords.words.length; at += 2) {
+    removedPlacements.push(removedPlacementRecords.id(at));
+  }
+  const removedRegionRecords = table(
+    value.removedHitRegions,
+    4,
+    MAX_NATIVE_GEOMETRY_HIT_REGIONS,
+    "native removed hit regions",
+  );
+  const removedHitRegions: string[] = [];
+  for (let at = 0; at < removedRegionRecords.words.length; at += 4) {
+    removedHitRegions.push(`${removedRegionRecords.id(at)}/${removedRegionRecords.id(at + 2)}`);
+  }
+  return {
+    delta: value.delta,
+    placements,
+    hitRegions: hitRegions(regionRecords, value.masks, artifactPath, fail),
+    removedPlacements,
+    removedHitRegions,
+  };
+}

@@ -53,9 +53,7 @@ impl NativeInteractionGeometry {
             active_conditions: layout.active_conditions.clone(),
             placements,
             hit_regions: Vec::new(),
-            delta: false,
-            removed_placements: Vec::new(),
-            removed_hit_regions: Vec::new(),
+            packed: None,
         })
     }
 
@@ -80,9 +78,7 @@ impl NativeInteractionGeometry {
             active_conditions: self.active_conditions.clone(),
             placements,
             hit_regions,
-            delta: false,
-            removed_placements: Vec::new(),
-            removed_hit_regions: Vec::new(),
+            packed: None,
         })
     }
 
@@ -95,9 +91,7 @@ impl NativeInteractionGeometry {
             active_conditions: self.active_conditions.clone(),
             placements: Vec::new(),
             hit_regions: Vec::new(),
-            delta: false,
-            removed_placements: Vec::new(),
-            removed_hit_regions: Vec::new(),
+            packed: None,
         }
     }
 
@@ -123,37 +117,11 @@ impl NativeInteractionGeometry {
     pub(crate) fn is_delta_baseline(&self) -> bool {
         let mut placements = std::collections::HashSet::with_capacity(self.placements.len());
         let mut hit_regions = std::collections::HashSet::with_capacity(self.hit_regions.len());
-        !self.delta
+        self.packed.is_none()
             && self.placements.iter().all(|placement| placements.insert(&placement.native_node))
             && self.hit_regions.iter().all(|region| {
                 hit_regions.insert((&region.target.native_node, &region.owner.native_node))
             })
-    }
-
-    /// Reduces this full snapshot to the entries that differ from `baseline`,
-    /// the geometry the host last received. Returns `None` (send a full
-    /// snapshot) when either side repeats a key, because a keyed delta could
-    /// then not reproduce the snapshot.
-    pub(crate) fn delta_from(&self, baseline: &Self) -> Option<Self> {
-        if self.delta || baseline.delta {
-            return None;
-        }
-        let (placements, removed_placements) =
-            keyed_delta(&baseline.placements, &self.placements, |placement| {
-                placement.native_node.clone()
-            })?;
-        let (hit_regions, removed_hit_regions) =
-            keyed_delta(&baseline.hit_regions, &self.hit_regions, hit_region_key)?;
-        Some(Self {
-            geometry_hash: self.geometry_hash.clone(),
-            witness: self.witness.clone(),
-            active_conditions: self.active_conditions.clone(),
-            placements,
-            hit_regions,
-            delta: true,
-            removed_placements,
-            removed_hit_regions,
-        })
     }
 }
 
@@ -636,86 +604,4 @@ fn bound_geometry_target(
 
 fn native_geometry_rect(rect: LayoutRect) -> NativeGeometryRect {
     NativeGeometryRect { column: rect.x, row: rect.y, width: rect.width, height: rect.height }
-}
-
-fn hit_region_key(region: &NativeGeometryHitRegion) -> String {
-    format!("{}/{}", region.target.native_node, region.owner.native_node)
-}
-
-/// Entries of `current` that differ from `baseline`, and the keys `baseline`
-/// holds that `current` dropped. `None` when either side repeats a key, or when
-/// applying the delta (drop removed keys, replace changed ones in place, append
-/// new ones) would not reproduce the order of `current`.
-fn keyed_delta<T: Clone + PartialEq>(
-    baseline: &[T],
-    current: &[T],
-    key: impl Fn(&T) -> String,
-) -> Option<(Vec<T>, Vec<String>)> {
-    let mut previous = std::collections::HashMap::with_capacity(baseline.len());
-    for (position, item) in baseline.iter().enumerate() {
-        if previous.insert(key(item), (position, item)).is_some() {
-            return None;
-        }
-    }
-    let mut kept = std::collections::HashSet::with_capacity(current.len());
-    let mut changed = Vec::new();
-    let mut last_survivor: Option<usize> = None;
-    let mut appended = false;
-    for item in current {
-        let item_key = key(item);
-        match previous.get(&item_key) {
-            Some((position, old)) => {
-                // Survivors keep their baseline order and precede every new key.
-                if appended || last_survivor.is_some_and(|last| last >= *position) {
-                    return None;
-                }
-                last_survivor = Some(*position);
-                if *old != item {
-                    changed.push(item.clone());
-                }
-            }
-            None => {
-                appended = true;
-                changed.push(item.clone());
-            }
-        }
-        if !kept.insert(item_key) {
-            return None;
-        }
-    }
-    let mut removed: Vec<String> =
-        previous.into_keys().filter(|item_key| !kept.contains(item_key)).collect();
-    removed.sort_unstable();
-    Some((changed, removed))
-}
-
-#[cfg(test)]
-mod delta_tests {
-    use super::keyed_delta;
-
-    type OwnedDelta = (Vec<(String, u8)>, Vec<String>);
-
-    fn delta(baseline: &[(&str, u8)], current: &[(&str, u8)]) -> Option<OwnedDelta> {
-        let own = |items: &[(&str, u8)]| -> Vec<(String, u8)> {
-            items.iter().map(|(key, value)| ((*key).to_owned(), *value)).collect()
-        };
-        keyed_delta(&own(baseline), &own(current), |(key, _)| key.clone())
-    }
-
-    #[test]
-    fn keeps_only_changed_new_and_removed_entries() {
-        let (changed, removed) =
-            delta(&[("a", 1), ("b", 2), ("c", 3)], &[("a", 1), ("c", 9), ("d", 4)]).expect("delta");
-        assert_eq!(changed, [("c".to_owned(), 9), ("d".to_owned(), 4)]);
-        assert_eq!(removed, ["b"]);
-    }
-
-    #[test]
-    fn falls_back_to_a_snapshot_when_a_delta_cannot_reproduce_the_order_or_keys() {
-        // Reordered survivors, an entry inserted before a survivor, and repeated keys.
-        assert!(delta(&[("a", 1), ("b", 2)], &[("b", 2), ("a", 1)]).is_none());
-        assert!(delta(&[("a", 1)], &[("n", 0), ("a", 1)]).is_none());
-        assert!(delta(&[("a", 1), ("a", 2)], &[("a", 1)]).is_none());
-        assert!(delta(&[("a", 1)], &[("a", 1), ("a", 1)]).is_none());
-    }
 }

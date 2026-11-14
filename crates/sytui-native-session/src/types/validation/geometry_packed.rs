@@ -1,0 +1,482 @@
+//! Packs geometry entries into the fixed-width records of [`NativeGeometryPacked`].
+
+use std::collections::{HashMap, HashSet};
+use std::hash::Hash;
+
+use crate::error::{BindingError, BindingResult};
+
+use super::super::{
+    NativeGeometryHitRegion, NativeGeometryPacked, NativeGeometryPlacement, NativeGeometryRect,
+    NativeGeometryTarget, NativeInteractionGeometry,
+};
+
+const PLACEMENT_WORDS: usize = 43;
+const HIT_REGION_WORDS: usize = 42;
+
+impl NativeInteractionGeometry {
+    /// Every entry of this snapshot as packed records that replace the host's geometry.
+    pub(crate) fn packed_snapshot(&self) -> BindingResult<NativeGeometryPacked> {
+        pack(false, &self.placements, &self.hit_regions, &[], &[])
+    }
+
+    /// The packed entries that differ from `baseline`, the geometry the host last
+    /// received. Returns `None` (send a full snapshot) when either side repeats a
+    /// key, because a keyed delta could then not reproduce the snapshot.
+    pub(crate) fn packed_delta_from(
+        &self,
+        baseline: &Self,
+    ) -> BindingResult<Option<NativeGeometryPacked>> {
+        if self.packed.is_some() || baseline.packed.is_some() {
+            return Ok(None);
+        }
+        let Some((placements, removed_placements)) =
+            keyed_delta(&baseline.placements, &self.placements, |placement| {
+                placement.native_node.parse::<u64>().ok()
+            })
+        else {
+            return Ok(None);
+        };
+        let Some((hit_regions, removed_hit_regions)) =
+            keyed_delta(&baseline.hit_regions, &self.hit_regions, |region| {
+                Some((
+                    region.target.native_node.parse::<u64>().ok()?,
+                    region.owner.native_node.parse::<u64>().ok()?,
+                ))
+            })
+        else {
+            return Ok(None);
+        };
+        pack(true, placements, hit_regions, &removed_placements, &removed_hit_regions).map(Some)
+    }
+}
+
+fn pack<'a>(
+    delta: bool,
+    placements: impl IntoIterator<Item = &'a NativeGeometryPlacement, IntoIter: ExactSizeIterator>,
+    hit_regions: impl IntoIterator<Item = &'a NativeGeometryHitRegion, IntoIter: ExactSizeIterator>,
+    removed_placements: &[u64],
+    removed_hit_regions: &[(u64, u64)],
+) -> BindingResult<NativeGeometryPacked> {
+    let placements = placements.into_iter();
+    let hit_regions = hit_regions.into_iter();
+    let mut packed = NativeGeometryPacked {
+        delta,
+        placements: Vec::with_capacity(placements.len().saturating_mul(PLACEMENT_WORDS)),
+        hit_regions: Vec::with_capacity(hit_regions.len().saturating_mul(HIT_REGION_WORDS)),
+        masks: Vec::new(),
+        removed_placements: Vec::with_capacity(removed_placements.len().saturating_mul(2)),
+        removed_hit_regions: Vec::with_capacity(removed_hit_regions.len().saturating_mul(4)),
+    };
+    for placement in placements {
+        pack_placement(&mut packed.placements, placement)?;
+    }
+    for region in hit_regions {
+        pack_hit_region(&mut packed.hit_regions, &mut packed.masks, region)?;
+    }
+    for native_node in removed_placements {
+        packed.removed_placements.extend(id_words(*native_node));
+    }
+    for (target, owner) in removed_hit_regions {
+        packed.removed_hit_regions.extend(id_words(*target));
+        packed.removed_hit_regions.extend(id_words(*owner));
+    }
+    Ok(packed)
+}
+
+fn pack_placement(words: &mut Vec<u32>, placement: &NativeGeometryPlacement) -> BindingResult<()> {
+    let anchor = placement.visible_child_anchor.as_ref();
+    words.push(
+        flag(0, placement.owner.is_some())
+            | flag(1, placement.native_owner.is_some())
+            | flag(2, placement.clipped_rect.is_some())
+            | flag(3, placement.visible)
+            | flag(4, placement.is_overlay)
+            | flag(5, placement.backdrop)
+            | flag(6, placement.modal_scope.is_some())
+            | flag(7, anchor.is_some()),
+    );
+    push_id(words, Some(&placement.node))?;
+    push_id(words, Some(&placement.generation))?;
+    push_id(words, placement.owner.as_deref())?;
+    push_id(words, Some(&placement.native_node))?;
+    push_id(words, placement.native_owner.as_deref())?;
+    push_rect(words, Some(&placement.rect));
+    push_rect(words, Some(&placement.content_rect));
+    push_rect(words, placement.clipped_rect.as_ref());
+    words.extend([
+        placement.scroll_extent.width,
+        placement.scroll_extent.height,
+        placement.scroll_offset.columns,
+        placement.scroll_offset.rows,
+        signed_word(placement.z_index),
+        placement.source_order,
+    ]);
+    push_target(words, placement.modal_scope.as_ref())?;
+    push_target(words, anchor.map(|anchor| &anchor.child))?;
+    words.extend([
+        anchor.map_or(0, |anchor| anchor.intra_child_row),
+        anchor.map_or(0, |anchor| anchor.viewport_row),
+    ]);
+    Ok(())
+}
+
+fn pack_hit_region(
+    words: &mut Vec<u32>,
+    masks: &mut Vec<u8>,
+    region: &NativeGeometryHitRegion,
+) -> BindingResult<()> {
+    let pointer_events_none = match region.pointer_events.as_str() {
+        "auto" => false,
+        "none" => true,
+        _ => return Err(BindingError::internal("native hit region pointer-events is invalid")),
+    };
+    let mask = region.rounded_mask.as_ref();
+    words.push(
+        flag(0, region.clip_rect.is_some())
+            | flag(1, region.owner_span.is_some())
+            | flag(2, region.visible)
+            | flag(3, region.backdrop)
+            | flag(4, region.modal_scope.is_some())
+            | flag(5, pointer_events_none)
+            | flag(6, region.disabled)
+            | flag(7, mask.is_some()),
+    );
+    push_target(words, Some(&region.target))?;
+    push_target(words, Some(&region.owner))?;
+    push_rect(words, Some(&region.rect));
+    push_rect(words, region.clip_rect.as_ref());
+    push_rect(words, region.owner_span.as_ref());
+    words.extend([region.scroll_offset.columns, region.scroll_offset.rows, region.paint_order]);
+    push_target(words, region.modal_scope.as_ref())?;
+    push_rect(words, mask.map(|mask| &mask.bounds));
+    words.push(mask.map_or(0, |mask| mask.depth));
+    push_id(words, mask.map(|mask| mask.shape_generation.as_str()))?;
+    let mask_bytes = mask.map_or(&[][..], |mask| mask.data.as_slice());
+    words.push(
+        u32::try_from(mask_bytes.len())
+            .map_err(|_| BindingError::internal("native hit region rounded mask is too large"))?,
+    );
+    masks.extend_from_slice(mask_bytes);
+    Ok(())
+}
+
+fn flag(bit: u32, set: bool) -> u32 {
+    u32::from(set) << bit
+}
+
+fn signed_word(value: i32) -> u32 {
+    u32::from_ne_bytes(value.to_ne_bytes())
+}
+
+/// The low and the high word of `value`.
+fn id_words(value: u64) -> [u32; 2] {
+    let [b0, b1, b2, b3, b4, b5, b6, b7] = value.to_le_bytes();
+    [u32::from_le_bytes([b0, b1, b2, b3]), u32::from_le_bytes([b4, b5, b6, b7])]
+}
+
+fn push_id(words: &mut Vec<u32>, value: Option<&str>) -> BindingResult<()> {
+    let value = value.map_or(Ok(0), str::parse::<u64>).map_err(|_| {
+        BindingError::internal("native geometry identity is not an unsigned 64-bit integer")
+    })?;
+    words.extend(id_words(value));
+    Ok(())
+}
+
+fn push_target(words: &mut Vec<u32>, target: Option<&NativeGeometryTarget>) -> BindingResult<()> {
+    push_id(words, target.map(|target| target.node.as_str()))?;
+    push_id(words, target.map(|target| target.generation.as_str()))?;
+    push_id(words, target.map(|target| target.native_node.as_str()))
+}
+
+fn push_rect(words: &mut Vec<u32>, rect: Option<&NativeGeometryRect>) {
+    words.extend(rect.map_or([0; 4], |rect| {
+        [signed_word(rect.column), signed_word(rect.row), rect.width, rect.height]
+    }));
+}
+
+/// Entries of `current` that differ from `baseline`, and the keys `baseline`
+/// holds that `current` dropped. `None` when an entry has no key, when either
+/// side repeats a key, or when applying the delta (drop removed keys, replace
+/// changed ones in place, append new ones) would not reproduce the order of
+/// `current`.
+fn keyed_delta<'a, T: PartialEq, K: Eq + Hash + Ord>(
+    baseline: &[T],
+    current: &'a [T],
+    key: impl Fn(&T) -> Option<K>,
+) -> Option<(Vec<&'a T>, Vec<K>)> {
+    let mut previous = HashMap::with_capacity(baseline.len());
+    for (position, item) in baseline.iter().enumerate() {
+        if previous.insert(key(item)?, (position, item)).is_some() {
+            return None;
+        }
+    }
+    let mut kept = HashSet::with_capacity(current.len());
+    let mut changed = Vec::new();
+    let mut last_survivor: Option<usize> = None;
+    let mut appended = false;
+    for item in current {
+        let item_key = key(item)?;
+        match previous.get(&item_key) {
+            Some((position, old)) => {
+                // Survivors keep their baseline order and precede every new key.
+                if appended || last_survivor.is_some_and(|last| last >= *position) {
+                    return None;
+                }
+                last_survivor = Some(*position);
+                if *old != item {
+                    changed.push(item);
+                }
+            }
+            None => {
+                appended = true;
+                changed.push(item);
+            }
+        }
+        if !kept.insert(item_key) {
+            return None;
+        }
+    }
+    let mut removed: Vec<K> =
+        previous.into_keys().filter(|item_key| !kept.contains(item_key)).collect();
+    removed.sort_unstable();
+    Some((changed, removed))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::super::{
+        NativeGeometryMask, NativeGeometryScroll, NativeGeometrySize,
+        NativeGeometryVisibleChildAnchor, NativeGeometryWitness,
+    };
+    use super::*;
+
+    type OwnedDelta = (Vec<(String, u8)>, Vec<String>);
+
+    fn delta(baseline: &[(&str, u8)], current: &[(&str, u8)]) -> Option<OwnedDelta> {
+        let own = |items: &[(&str, u8)]| -> Vec<(String, u8)> {
+            items.iter().map(|(key, value)| ((*key).to_owned(), *value)).collect()
+        };
+        let current = own(current);
+        let (changed, removed) =
+            keyed_delta(&own(baseline), &current, |(key, _)| Some(key.clone()))?;
+        Some((changed.into_iter().cloned().collect(), removed))
+    }
+
+    #[test]
+    fn keeps_only_changed_new_and_removed_entries() {
+        let (changed, removed) =
+            delta(&[("a", 1), ("b", 2), ("c", 3)], &[("a", 1), ("c", 9), ("d", 4)]).expect("delta");
+        assert_eq!(changed, [("c".to_owned(), 9), ("d".to_owned(), 4)]);
+        assert_eq!(removed, ["b"]);
+    }
+
+    #[test]
+    fn falls_back_to_a_snapshot_when_a_delta_cannot_reproduce_the_order_or_keys() {
+        // Reordered survivors, an entry inserted before a survivor, and repeated keys.
+        assert!(delta(&[("a", 1), ("b", 2)], &[("b", 2), ("a", 1)]).is_none());
+        assert!(delta(&[("a", 1)], &[("n", 0), ("a", 1)]).is_none());
+        assert!(delta(&[("a", 1), ("a", 2)], &[("a", 1)]).is_none());
+        assert!(delta(&[("a", 1)], &[("a", 1), ("a", 1)]).is_none());
+    }
+
+    fn target(native: u64) -> NativeGeometryTarget {
+        NativeGeometryTarget {
+            node: (native + 1000).to_string(),
+            generation: String::from("3"),
+            native_node: native.to_string(),
+        }
+    }
+
+    fn rect(column: i32, row: i32) -> NativeGeometryRect {
+        NativeGeometryRect { column, row, width: 7, height: 9 }
+    }
+
+    fn placement(native: u64, row: i32) -> NativeGeometryPlacement {
+        NativeGeometryPlacement {
+            node: (native + 1000).to_string(),
+            generation: String::from("3"),
+            owner: None,
+            native_node: native.to_string(),
+            native_owner: None,
+            rect: rect(1, row),
+            content_rect: rect(2, row),
+            clipped_rect: None,
+            scroll_extent: NativeGeometrySize { width: 0, height: 0 },
+            scroll_offset: NativeGeometryScroll { columns: 0, rows: 0 },
+            visible: false,
+            is_overlay: false,
+            z_index: 0,
+            source_order: 0,
+            backdrop: false,
+            modal_scope: None,
+            visible_child_anchor: None,
+        }
+    }
+
+    fn hit_region(native: u64, owner: u64) -> NativeGeometryHitRegion {
+        NativeGeometryHitRegion {
+            target: target(native),
+            owner: target(owner),
+            rect: rect(1, 1),
+            clip_rect: None,
+            owner_span: None,
+            scroll_offset: NativeGeometryScroll { columns: 0, rows: 0 },
+            visible: false,
+            paint_order: 0,
+            backdrop: false,
+            modal_scope: None,
+            pointer_events: String::from("auto"),
+            disabled: false,
+            rounded_mask: None,
+        }
+    }
+
+    fn geometry(
+        placements: Vec<NativeGeometryPlacement>,
+        hit_regions: Vec<NativeGeometryHitRegion>,
+    ) -> NativeInteractionGeometry {
+        NativeInteractionGeometry {
+            geometry_hash: String::from("1"),
+            witness: NativeGeometryWitness {
+                transaction: String::from("1"),
+                session_generation: String::from("1"),
+                scene_revision: String::from("1"),
+                root_epoch: String::from("1"),
+                columns: 80,
+                rows: 24,
+            },
+            active_conditions: Vec::new(),
+            placements,
+            hit_regions,
+            packed: None,
+        }
+    }
+
+    #[test]
+    fn a_placement_record_holds_every_field_at_its_documented_word() {
+        let full = NativeGeometryPlacement {
+            node: u64::MAX.to_string(),
+            owner: Some(String::from("5")),
+            native_owner: Some(String::from("6")),
+            rect: rect(-4, -2),
+            clipped_rect: Some(rect(0, -1)),
+            scroll_extent: NativeGeometrySize { width: 11, height: 12 },
+            scroll_offset: NativeGeometryScroll { columns: 13, rows: 14 },
+            visible: true,
+            is_overlay: true,
+            z_index: -3,
+            source_order: 15,
+            backdrop: true,
+            modal_scope: Some(target(8)),
+            visible_child_anchor: Some(NativeGeometryVisibleChildAnchor {
+                child: target(9),
+                intra_child_row: 16,
+                viewport_row: 17,
+            }),
+            ..placement(7, 20)
+        };
+        let packed = geometry(vec![placement(1, 0), full], Vec::new())
+            .packed_snapshot()
+            .expect("packed snapshot");
+        assert!(!packed.delta);
+        #[rustfmt::skip]
+        let expected = [
+            0xff,
+            u32::MAX, u32::MAX, 3, 0, 5, 0, 7, 0, 6, 0,
+            0xffff_fffc, 0xffff_fffe, 7, 9,
+            2, 20, 7, 9,
+            0, 0xffff_ffff, 7, 9,
+            11, 12, 13, 14, 0xffff_fffd, 15,
+            1008, 0, 3, 0, 8, 0,
+            1009, 0, 3, 0, 9, 0,
+            16, 17,
+        ];
+        assert_eq!(packed.placements.len(), 2 * PLACEMENT_WORDS);
+        assert_eq!(packed.placements[PLACEMENT_WORDS..], expected);
+        // Absent optional fields are zero with their flags clear.
+        assert_eq!(packed.placements[0], 0);
+        assert_eq!(packed.placements[5..7], [0, 0]);
+        assert_eq!(packed.placements[19..23], [0; 4]);
+        assert_eq!(packed.placements[29..PLACEMENT_WORDS], [0; 14]);
+    }
+
+    #[test]
+    fn a_hit_region_record_holds_every_field_and_its_mask_bytes_in_order() {
+        let masked = |native: u64, data: Vec<u8>| NativeGeometryHitRegion {
+            clip_rect: Some(rect(3, 4)),
+            owner_span: Some(rect(-5, 6)),
+            scroll_offset: NativeGeometryScroll { columns: 10, rows: 11 },
+            visible: true,
+            paint_order: 12,
+            backdrop: true,
+            modal_scope: Some(target(8)),
+            pointer_events: String::from("none"),
+            disabled: true,
+            rounded_mask: Some(NativeGeometryMask {
+                bounds: rect(3, 4),
+                depth: 2,
+                shape_generation: (1_u64 << 32).to_string(),
+                data,
+            }),
+            ..hit_region(native, 2)
+        };
+        let packed =
+            geometry(Vec::new(), vec![masked(1, vec![1, 2]), hit_region(4, 2), masked(5, vec![3])])
+                .packed_snapshot()
+                .expect("packed snapshot");
+        #[rustfmt::skip]
+        let expected = [
+            0xff,
+            1001, 0, 3, 0, 1, 0,
+            1002, 0, 3, 0, 2, 0,
+            1, 1, 7, 9,
+            3, 4, 7, 9,
+            0xffff_fffb, 6, 7, 9,
+            10, 11, 12,
+            1008, 0, 3, 0, 8, 0,
+            3, 4, 7, 9,
+            2, 0, 1, 2,
+        ];
+        assert_eq!(packed.hit_regions.len(), 3 * HIT_REGION_WORDS);
+        assert_eq!(packed.hit_regions[..HIT_REGION_WORDS], expected);
+        assert_eq!(packed.hit_regions[HIT_REGION_WORDS], 0);
+        assert_eq!(packed.hit_regions[HIT_REGION_WORDS + 17..2 * HIT_REGION_WORDS], [0; 25]);
+        assert_eq!(packed.masks, [1, 2, 3]);
+    }
+
+    #[test]
+    fn a_delta_packs_only_changed_entries_and_the_removed_keys() {
+        let baseline = geometry(
+            vec![placement(1, 0), placement(2, 4), placement(3, 8)],
+            vec![hit_region(1, 1), hit_region(2, 1), hit_region(3, 1)],
+        );
+        let current = geometry(
+            vec![placement(1, 0), placement(3, 6), placement(1 << 40, 9)],
+            vec![hit_region(1, 1), hit_region(3, 1)],
+        );
+        let packed =
+            current.packed_delta_from(&baseline).expect("packed delta").expect("keyed delta");
+        assert!(packed.delta);
+        let moved = geometry(vec![placement(3, 6), placement(1 << 40, 9)], Vec::new())
+            .packed_snapshot()
+            .expect("packed snapshot");
+        assert_eq!(packed.placements, moved.placements);
+        assert!(packed.hit_regions.is_empty());
+        assert_eq!(packed.removed_placements, [2, 0]);
+        assert_eq!(packed.removed_hit_regions, [2, 0, 1, 0]);
+        assert_eq!(packed.placements[PLACEMENT_WORDS + 7..PLACEMENT_WORDS + 9], [0, 1 << 8]);
+    }
+
+    #[test]
+    fn a_repeated_key_or_an_unpackable_field_is_not_a_delta() {
+        let baseline = geometry(vec![placement(1, 0)], Vec::new());
+        let repeated = geometry(vec![placement(1, 0), placement(1, 0)], Vec::new());
+        assert_eq!(repeated.packed_delta_from(&baseline).expect("packed delta"), None);
+        let mut unknown = hit_region(1, 1);
+        unknown.pointer_events = String::from("all");
+        assert!(geometry(Vec::new(), vec![unknown]).packed_snapshot().is_err());
+        let mut unnumbered = placement(1, 0);
+        unnumbered.generation = String::from("x");
+        assert!(geometry(vec![unnumbered], Vec::new()).packed_snapshot().is_err());
+    }
+}

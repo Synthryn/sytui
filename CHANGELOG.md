@@ -135,6 +135,8 @@ rerender }`.
   previous hit regions until a second publication replaced them, and every frame validated and
   projected the same native evidence again after it was shown. A scroll frame spends about 2 ms
   less in JavaScript and a showcase page switch about 7 ms less.
+- The event drain hands the host its geometry as packed typed-array records instead of one object
+  per placement and hit region, which takes about 4 ms off a scroll frame of the showcase.
 - A commit lowers its graphics for the Kitty route once instead of three times: the deferral
   verdict, the deferred count and the write now share one plan, so the pixels of every image on
   screen are copied once per frame instead of three times.

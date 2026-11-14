@@ -180,7 +180,7 @@ impl PreviousReceipt<'_> {
     ) -> Option<&std::sync::Arc<NativeInteractionGeometry>> {
         let (previous, geometry) = self.geometry?;
         (!context.reveal_focus
-            && !geometry.delta
+            && geometry.packed.is_none()
             && previous.session_generation == context.session_generation
             && previous.columns == context.columns
             && previous.rows == context.rows

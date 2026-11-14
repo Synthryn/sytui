@@ -7,7 +7,8 @@ use sytui_engine::ScreenBuffer;
 
 use crate::{
     BindingError, BindingResult, NativeAnsiSpan, NativeAppliedCommit, NativeEvent,
-    NativeFrameSnapshot, NativeFrameSpan, NativeGeometryWitness, NativeInteractionGeometry,
+    NativeFrameSnapshot, NativeFrameSpan, NativeGeometryPacked, NativeGeometryWitness,
+    NativeInteractionGeometry,
 };
 
 use super::types::{
@@ -159,33 +160,35 @@ impl CompactNativeAppliedCommit {
         self.native_frame.frame_hash()
     }
 
-    /// Converts with only the geometry entries that differ from `baseline`, the
-    /// geometry last delivered to the host. A baseline from another session,
-    /// (the root epoch advances with every commit), or an absent one, yields a full snapshot.
+    /// Converts with the geometry entries packed: only those that differ from `baseline`, the
+    /// geometry last delivered to the host, or every entry when there is no baseline to patch.
+    /// A baseline from another session or viewport, or an absent one, yields a full snapshot.
     /// The same shared snapshot as the baseline differs in nothing.
     fn to_native_delta(
         &self,
         baseline: Option<&Arc<NativeInteractionGeometry>>,
     ) -> BindingResult<NativeAppliedCommit> {
-        let delta = baseline
-            .filter(|baseline| {
-                baseline.witness.session_generation == self.geometry.witness.session_generation
-                    && baseline.witness.columns == self.geometry.witness.columns
-                    && baseline.witness.rows == self.geometry.witness.rows
-            })
-            .and_then(|baseline| {
-                if Arc::ptr_eq(baseline, &self.geometry) {
-                    Some(NativeInteractionGeometry {
-                        delta: true,
-                        ..self.geometry.without_entries(self.geometry.witness.clone())
-                    })
-                } else {
-                    self.geometry.delta_from(baseline)
-                }
-            });
+        let delta = match baseline.filter(|baseline| {
+            baseline.witness.session_generation == self.geometry.witness.session_generation
+                && baseline.witness.columns == self.geometry.witness.columns
+                && baseline.witness.rows == self.geometry.witness.rows
+        }) {
+            Some(baseline) if Arc::ptr_eq(baseline, &self.geometry) => {
+                Some(NativeGeometryPacked { delta: true, ..NativeGeometryPacked::default() })
+            }
+            Some(baseline) => self.geometry.packed_delta_from(baseline)?,
+            None => None,
+        };
+        let packed = match delta {
+            Some(delta) => delta,
+            None => self.geometry.packed_snapshot()?,
+        };
         // The host drain carries the frame header only; the tables are read on demand.
         self.to_native_with_geometry(
-            delta.unwrap_or_else(|| self.geometry.as_ref().clone()),
+            NativeInteractionGeometry {
+                packed: Some(packed),
+                ..self.geometry.without_entries(self.geometry.witness.clone())
+            },
             self.native_frame.to_header(),
         )
     }
@@ -317,7 +320,8 @@ impl CompactNativeEvent {
         // A repeated key leaves the host without a baseline it can address, so the
         // next drain must be a full snapshot rather than a delta against it.
         if let (Some(source), Some(native)) = (self.applied.as_ref(), applied.as_ref()) {
-            *baseline = (native.geometry.delta || native.geometry.is_delta_baseline())
+            let patched = native.geometry.packed.as_ref().is_some_and(|packed| packed.delta);
+            *baseline = (patched || source.geometry.is_delta_baseline())
                 .then(|| Arc::clone(&source.geometry));
         }
         Ok(applied)

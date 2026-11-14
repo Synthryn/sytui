@@ -142,7 +142,7 @@ function isInt32(value: unknown): value is number {
   );
 }
 
-export function nativeGeometryArray(
+function nativeGeometryArray(
   value: unknown,
   label: string,
   maximum: number,
@@ -756,7 +756,7 @@ export function nativeGeometryEnvelope(
   };
 }
 
-export function nativeGeometryPlacements(
+function nativeGeometryPlacements(
   value: unknown,
   artifactPath: string,
   fail: NativeGeometryFailure,
@@ -774,7 +774,7 @@ export function nativeGeometryPlacements(
   );
 }
 
-export function nativeGeometryHitRegions(
+function nativeGeometryHitRegions(
   value: unknown,
   artifactPath: string,
   fail: NativeGeometryFailure,
@@ -808,6 +808,17 @@ export function parseNativeGeometry(
     hitRegionsValue === undefined
       ? undefined
       : nativeGeometryHitRegions(hitRegionsValue, artifactPath, fail);
+  return nativeGeometrySnapshot(envelope, placements, hitRegions, artifactPath, fail);
+}
+
+/** A full snapshot of decoded entries; a repeated placement identity or a stale anchor fails. */
+export function nativeGeometrySnapshot(
+  envelope: NativeGeometryEnvelope,
+  placements: NativeGeometryPlacement[],
+  hitRegions: NativeGeometryHitRegion[] | undefined,
+  artifactPath: string,
+  fail: NativeGeometryFailure,
+): NativeInteractionGeometry {
   const nodes = new Set<string>();
   const nativeNodes = new Set<string>();
   for (const placement of placements) {

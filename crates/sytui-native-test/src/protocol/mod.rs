@@ -653,9 +653,7 @@ mod tests {
                 active_conditions: Vec::new(),
                 placements: Vec::new(),
                 hit_regions: Vec::new(),
-                delta: false,
-                removed_placements: Vec::new(),
-                removed_hit_regions: Vec::new(),
+                packed: None,
             },
             native_frame: NativeFrameSnapshot {
                 frame_hash: String::from("native-frame"),

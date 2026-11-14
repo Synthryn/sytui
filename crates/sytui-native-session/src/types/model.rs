@@ -279,13 +279,43 @@ pub struct NativeInteractionGeometry {
     pub active_conditions: Vec<String>,
     pub placements: Vec<NativeGeometryPlacement>,
     pub hit_regions: Vec<NativeGeometryHitRegion>,
-    /// True when `placements` and `hit_regions` carry only entries that changed
-    /// since the last geometry delivered to the host; false is a full snapshot.
+    /// Set by the host event drain only: the entries as packed records, with
+    /// `placements` and `hit_regions` left empty.
+    pub packed: Option<NativeGeometryPacked>,
+}
+
+/// The entries of one drained geometry as fixed-width `u32` records, so the host
+/// reads them from typed arrays instead of one object per entry.
+///
+/// Identities are `u64` values split into a low and a high word, signed cells keep
+/// their two's-complement bits, and an absent optional field is zero with its flag
+/// bit clear. The host decoder in `native-geometry-packed.ts` mirrors both layouts.
+///
+/// A placement is 43 words: flags (bit 0 owner, 1 native owner, 2 clipped rect,
+/// 3 visible, 4 overlay, 5 backdrop, 6 modal scope, 7 visible child anchor), node,
+/// generation, owner, native node, native owner, rect, content rect, clipped rect
+/// (column, row, width, height each), scroll extent (width, height), scroll offset
+/// (columns, rows), z-index, source order, modal scope and anchor child (node,
+/// generation, native node each), intra-child row, viewport row.
+///
+/// A hit region is 42 words: flags (bit 0 clip rect, 1 owner span, 2 visible,
+/// 3 backdrop, 4 modal scope, 5 `pointer-events: none`, 6 disabled, 7 rounded mask),
+/// target, owner, rect, clip rect, owner span, scroll offset, paint order, modal
+/// scope, mask bounds, mask depth, mask shape generation, mask byte count. Mask
+/// bytes follow each other in `masks` in record order.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[cfg_attr(feature = "napi", napi(object, object_to_js = false))]
+pub struct NativeGeometryPacked {
+    /// True when the records patch the geometry last delivered to the host;
+    /// false replaces it.
     pub delta: bool,
+    pub placements: Vec<u32>,
+    pub hit_regions: Vec<u32>,
+    pub masks: Vec<u8>,
     /// Native nodes of placements dropped since the baseline (delta only).
-    pub removed_placements: Vec<String>,
-    /// `target/owner` native-node keys of hit regions dropped since the baseline (delta only).
-    pub removed_hit_regions: Vec<String>,
+    pub removed_placements: Vec<u32>,
+    /// Target and owner native nodes of hit regions dropped since the baseline (delta only).
+    pub removed_hit_regions: Vec<u32>,
 }
 
 /// A native materialized grapheme in the composed screen.
