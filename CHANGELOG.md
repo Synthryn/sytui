@@ -253,6 +253,8 @@ rerender }`.
 
 ### Fixed
 
+- A fast wheel run over a table or virtualized list inside a scrolling container also scrolled
+  the container: only the first report of the run was marked as claimed.
 - Starting an app could fail with "native deferred presentation must be selected before the
   first commit" when the terminal sent anything (a probe reply, a key) before the host had chosen
   how frames are presented. Only a commit makes that choice too late now.

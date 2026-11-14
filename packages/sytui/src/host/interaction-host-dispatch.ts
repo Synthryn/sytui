@@ -337,8 +337,10 @@ export function dispatchHostBatch(
             value,
             context.onMouse,
             context.onMouseAsync !== undefined,
+            // A repeat of a wheel a binding claimed is claimed too: without the command the
+            // caller would scroll the container around the target once more per report.
             (wheelEvent, handled, targetId) =>
-              context.receipt(wheelEvent, "pointer", handled, targetId, null, null),
+              context.receipt(wheelEvent, "pointer", handled, targetId, value.command, null),
           ),
       ),
     );
@@ -401,7 +403,7 @@ function repeatWheelAsync(
     context.onMouseAsync,
     context.lifecycle,
     (wheelEvent, handled, targetId) =>
-      context.receipt(wheelEvent, "pointer", handled, targetId, null, null),
+      context.receipt(wheelEvent, "pointer", handled, targetId, first.command, null),
   );
 }
 
