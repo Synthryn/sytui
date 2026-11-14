@@ -44,7 +44,15 @@ Run by `npm run qualification`; receipts are recorded with `npm run qualificatio
 | `physical-receipt.mjs`                                                                                                                                                                                                           | Records a named physical-terminal receipt (kitty/ghostty) on a Mac        |
 | `wezterm-windows-receipt.mjs`, `wezterm-conpty-receipt.mjs`, `wezterm-windows/`                                                                                                                                                  | WezTerm-on-Windows route receipts (operator-run)                          |
 | `buttons.test.mjs`, `opacity-default-canvas.test.mjs`, `overlay-occlusion.test.mjs`, `routes.test.mjs`, `scenarios.test.mjs`, `showcase.test.mjs`, `showcase-pixels.test.mjs`, `transforms.test.mjs`, `wezterm-profile.test.mjs` | Qualification scenario tests                                              |
+| `showcase-frame.mjs`, `showcase-pages.pixels.mjs`                                                                                                                                                                                | Pixel goldens of every showcase page (below); shared frame composition    |
 | `fixtures/`, `receipts/`                                                                                                                                                                                                         | Scenario apps, golden screens and recorded receipts                       |
+
+`showcase-pixels.test.mjs` compares six showcase states with PNG goldens in `fixtures/golden/` as
+part of the qualification suite. `showcase-pages.pixels.mjs` does the same for every page (dark
+theme, 150x45, goldens in `fixtures/golden/pages/`); it is not part of the gate, run it with
+`npm --prefix showcase run pixels:pages` after `npm run build && npm --prefix showcase run build`.
+A mismatch prints the golden path and the path of the PNG this run composed. After an intended
+visual change run either suite with `SYTUI_QUAL_UPDATE=1`, look at the PNGs, and commit them.
 
 ## spec/
 
