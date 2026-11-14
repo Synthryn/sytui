@@ -330,6 +330,69 @@ fn interactive_movement_reuses_resource_and_updates_placement_in_place() {
 }
 
 #[test]
+fn an_image_that_scrolls_under_a_new_placement_id_is_moved_not_deleted_and_placed() {
+    let (text, graphics) = interactive_proof();
+    // Two placements of one image; paint order numbers them 5 and 6.
+    let mut initial = bridge_plan(ClipRect::new(0, 0, 8, 16), Some(ClipRect::new(0, 0, 8, 16)));
+    initial.placements[0].id = 5;
+    let mut second = initial.placements[0];
+    second.id = 6;
+    second.source_order = 1;
+    second.destination = ClipRect::new(16, 0, 8, 16);
+    second.visible_destination = Some(ClipRect::new(16, 0, 8, 16));
+    initial.placements.push(second);
+    let (bridge, _) = KittyFrameBridge::new()
+        .prepare(b"cells", &initial, Some(&text), Some(&graphics))
+        .expect("initial frame");
+
+    // Content above them scrolled away, so the same two are numbered 1 and 2 now, one cell
+    // further right each.
+    let mut scrolled = bridge_plan(ClipRect::new(8, 0, 8, 16), Some(ClipRect::new(8, 0, 8, 16)));
+    let mut entering = scrolled.placements[0];
+    entering.id = 2;
+    entering.source_order = 1;
+    entering.destination = ClipRect::new(24, 0, 8, 16);
+    entering.visible_destination = Some(ClipRect::new(24, 0, 8, 16));
+    scrolled.placements.push(entering);
+    let (mut candidate, movement) =
+        bridge.prepare(b"cells", &scrolled, Some(&text), Some(&graphics)).expect("scrolled frame");
+    let bytes = String::from_utf8_lossy(movement.as_bytes()).into_owned();
+
+    assert!(!bytes.contains("a=d,"), "{bytes:?}");
+    assert!(!bytes.contains("a=t,"), "{bytes:?}");
+    assert_eq!(bytes.matches("a=p,").count(), 2, "{bytes:?}");
+    assert!(bytes.contains("\x1b[1;2H\x1b_Ga=p,i=1,p=1,"), "{bytes:?}");
+    assert!(bytes.contains("\x1b[1;4H\x1b_Ga=p,i=1,p=2,"), "{bytes:?}");
+    assert_eq!(candidate.placement_count(), 2);
+}
+
+#[test]
+fn a_placement_nobody_takes_over_is_still_deleted() {
+    let (text, graphics) = interactive_proof();
+    let mut initial = bridge_plan(ClipRect::new(0, 0, 8, 16), Some(ClipRect::new(0, 0, 8, 16)));
+    let mut second = initial.placements[0];
+    second.id = 2;
+    second.source_order = 1;
+    second.destination = ClipRect::new(16, 0, 8, 16);
+    second.visible_destination = Some(ClipRect::new(16, 0, 8, 16));
+    initial.placements.push(second);
+    let (bridge, _) = KittyFrameBridge::new()
+        .prepare(b"cells", &initial, Some(&text), Some(&graphics))
+        .expect("initial frame");
+
+    // Only one copy remains, under an id neither had.
+    let mut remaining = bridge_plan(ClipRect::new(8, 0, 8, 16), Some(ClipRect::new(8, 0, 8, 16)));
+    remaining.placements[0].id = 9;
+    let (mut candidate, update) =
+        bridge.prepare(b"cells", &remaining, Some(&text), Some(&graphics)).expect("update");
+    let bytes = String::from_utf8_lossy(update.as_bytes()).into_owned();
+
+    assert_eq!(bytes.matches("a=d,").count(), 1, "{bytes:?}");
+    assert_eq!(bytes.matches("a=p,").count(), 1, "{bytes:?}");
+    assert_eq!(candidate.placement_count(), 1);
+}
+
+#[test]
 fn cleanup_is_idempotent_after_the_first_successful_retirement() {
     let (text, graphics) = proof();
     let plan = bridge_plan(ClipRect::new(0, 0, 8, 16), Some(ClipRect::new(0, 0, 8, 16)));

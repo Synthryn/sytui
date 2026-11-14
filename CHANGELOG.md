@@ -129,7 +129,8 @@ rerender }`.
 
 - A scroll step moves each image that stays on screen with one command. Every placement used
   to be deleted and placed again under a new id, because nothing ever told the output stage that
-  the terminal can move a placement.
+  the terminal can move a placement, and because placement ids follow paint order, which shifts
+  as content scrolls in and out. Placements are now matched by the image they show.
 - `CheckboxGroup` and a vertical `RadioGroup` are as wide as their widest item by default (`w-fit`), so a
   `Separator` inside one no longer spans the screen. Pass `className` to stretch them.
 - `npm run check` now runs the pixel-route qualification suites that pass (thirteen files, 67 tests: Kitty

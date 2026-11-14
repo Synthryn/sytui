@@ -168,6 +168,9 @@ impl KittyFrameBridge {
             KittyFramePlanError::new(KittyFramePlanErrorKind::Geometry, error.to_string())
         })?;
 
+        if allow_in_place_update {
+            self.rebind_placements(&desired, &mut envelope)?;
+        }
         let existing_ids = self.placement_tokens.keys().copied().collect::<Vec<_>>();
         for id in existing_ids {
             if !desired.contains_key(&id) {
@@ -558,6 +561,62 @@ impl KittyFrameBridge {
         self.placement_tokens.insert(placement.id, token);
         self.placement_geometry.insert(placement.id, result);
         Ok(token)
+    }
+
+    /// Hand each terminal placement whose id left the frame, or now names another image, to an
+    /// id that shows the same image and has no placement of it yet.
+    ///
+    /// Ids follow paint order, which shifts whenever content scrolls in or out of view, while
+    /// the images are addressed by content. Without this every scrolled image would be deleted
+    /// under its old id and placed under a new one instead of moved.
+    fn rebind_placements(
+        &mut self,
+        desired: &BTreeMap<u64, (KittyFramePlacement, TerminalImageResidency, KittyCropResult)>,
+        envelope: &mut KittyFrameEnvelope,
+    ) -> Result<(), KittyFramePlanError> {
+        let shows = |tokens: &BTreeMap<u64, crate::TerminalPlacement>, id: &u64| {
+            let token = tokens.get(id)?;
+            let (_, image, _) = desired.get(id)?;
+            (token.image().key() == image.key()).then_some(())
+        };
+        let mut free = BTreeMap::<(u64, u64), Vec<u64>>::new();
+        for (id, token) in &self.placement_tokens {
+            if shows(&self.placement_tokens, id).is_none() {
+                free.entry(resource_identity(token.image().resource())).or_default().push(*id);
+            }
+        }
+        if free.is_empty() {
+            return Ok(());
+        }
+        let mut moves = Vec::new();
+        for (id, (_, image, _)) in desired {
+            if shows(&self.placement_tokens, id).is_some() {
+                continue;
+            }
+            let source = free
+                .get_mut(&resource_identity(image.resource()))
+                .and_then(|ids| ids.iter().position(|from| from != id).map(|at| ids.remove(at)));
+            if let Some(from) = source {
+                moves.push((from, *id));
+            }
+        }
+        // Every source is taken out before any target is written, so a chain of moves through
+        // the same id cannot overwrite a placement that is still to be moved.
+        let mut taken = Vec::with_capacity(moves.len());
+        for (from, to) in moves {
+            if let Some(token) = self.placement_tokens.remove(&from) {
+                taken.push((to, token, self.placement_geometry.remove(&from)));
+            }
+        }
+        for (to, token, geometry) in taken {
+            // What the target id still holds is a placement of another image nobody took.
+            self.delete_current(to, envelope)?;
+            self.placement_tokens.insert(to, token);
+            if let Some(geometry) = geometry {
+                self.placement_geometry.insert(to, geometry);
+            }
+        }
+        Ok(())
     }
 
     fn placement_matches(
