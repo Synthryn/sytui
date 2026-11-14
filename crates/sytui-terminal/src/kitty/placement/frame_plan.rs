@@ -13,7 +13,7 @@ use bridge::KittyUploadSlots;
 #[cfg(test)]
 use model::{KITTY_CURSOR_RESTORE, KITTY_CURSOR_SAVE};
 
-pub use bridge::KittyFrameBridge;
+pub use bridge::{KittyFrameBridge, KittyPreparedUploads};
 pub use model::{
     DEFAULT_KITTY_NEAR_VISIBLE_CELLS, KittyFrameGeometry, KittyFramePlacement, KittyFramePlan,
     KittyFrameResource, MAX_KITTY_ENCODED_BYTES, MAX_KITTY_FRAME_OUTPUT_BYTES,

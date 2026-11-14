@@ -25,6 +25,9 @@ use super::outcome::{
     WorkerOutcome, commit_is_stale, finish_in_flight, mark_in_flight_published,
     publish_output_failure, publish_worker_outcome, release_reserved_completed_event,
 };
+use super::presentation::{
+    PresentationDecision, await_presentation_decision, publish_prepared_presentation,
+};
 use super::runtime::WorkerRuntime;
 use super::witness::{refresh_completed_input_witness, refresh_pending_input_witness};
 use crate::BindingError;
@@ -333,20 +336,42 @@ pub(crate) fn execute_commit(
         drop(guard);
     }
     let mut event = Some(event);
-    let presentation = match prepare_presentation(
+    let Ok(deferred) = publish_prepared_presentation(
         state,
         signal,
         notifier,
         &mut event,
-        &pending,
+        transaction,
         completed_event_bytes,
         applied_resident_bytes,
-    ) {
-        Ok(completion) => completion,
-        Err(()) => return,
+    ) else {
+        return;
+    };
+    let presentation = if deferred {
+        // The host takes about a frame's worth of work to decide, so the part of the write that
+        // needs no decision is done in that wait instead of after it.
+        if let Some(trace) = completion.as_mut() {
+            trace.enter(FramePhase::Output);
+        }
+        runtime.terminal.prepare_graphics_uploads(frame.graphics());
+        if let Some(trace) = completion.as_mut() {
+            trace.enter(FramePhase::Scheduling);
+        }
+        let Ok(decision) = await_presentation_decision(
+            state,
+            signal,
+            pending_resident_bytes,
+            applied_resident_bytes,
+        ) else {
+            return;
+        };
+        Some(decision)
+    } else {
+        None
     };
     if let Some(PresentationDecision { discard: true, completion }) = presentation {
         // The probe was never written: the terminal still shows the presented frame.
+        runtime.terminal.discard_prepared_uploads();
         candidate.restore_frame_baseline(
             runtime.pending_engine.as_ref().unwrap_or(&runtime.engine).frame_baseline(),
         );
@@ -713,71 +738,6 @@ fn frame_warnings(frame: &sytui_engine::CommittedFrame) -> Vec<crate::NativeFram
             message: warning.message().to_owned(),
         })
         .collect()
-}
-
-struct PresentationDecision {
-    discard: bool,
-    completion: std::sync::mpsc::Sender<crate::BindingResult<()>>,
-}
-
-fn prepare_presentation(
-    state: &Arc<Mutex<SessionState>>,
-    signal: &Arc<Condvar>,
-    notifier: &WakeNotifier,
-    event: &mut Option<CompactNativeEvent>,
-    pending: &PendingCommit,
-    event_bytes: usize,
-    applied_bytes: usize,
-) -> Result<Option<PresentationDecision>, ()> {
-    let transaction = pending.transaction;
-    let pending_bytes = pending.resident_bytes;
-    let dispatch = notifier.dispatch.lock().map_err(|_| ())?;
-    let mut guard = state.lock().map_err(|_| ())?;
-    if !guard.deferred_presentation {
-        return Ok(None);
-    }
-    if guard.disposed {
-        return Err(());
-    }
-    let prepared = event.take().ok_or(())?;
-    let ready_edge = !guard.has_ready_work();
-    guard.prepared_presentation =
-        Some(super::super::types::PreparedPresentation { transaction, decision: None });
-    guard.completed.push_back(CompletedCommit::Event {
-        event: Box::new(prepared),
-        resident_bytes: event_bytes,
-        applied_resident_bytes: applied_bytes,
-    });
-    mark_in_flight_published(&mut guard, false);
-    drop(guard);
-    signal.notify_all();
-    if ready_edge {
-        let _ = notifier.dispatch_worker_held(WorkerOperationKind::Commit);
-    }
-    drop(dispatch);
-    let mut guard = state.lock().map_err(|_| ())?;
-    loop {
-        if guard.disposed {
-            return Err(());
-        }
-        let prepared = guard.prepared_presentation.as_mut().ok_or(())?;
-        if let Some((discard, completion)) = prepared.decision.take() {
-            guard.prepared_presentation = None;
-            if discard {
-                if let Err(error) = guard.release_completed_event(applied_bytes) {
-                    guard.worker_failure = Some(error.clone());
-                    let _ = completion.send(Err(error));
-                    return Err(());
-                }
-                finish_in_flight(&mut guard, true, pending_bytes, false);
-                guard.in_flight_work = None;
-                signal.notify_all();
-                return Ok(Some(PresentationDecision { discard, completion }));
-            }
-            return Ok(Some(PresentationDecision { discard, completion }));
-        }
-        guard = signal.wait(guard).map_err(|_| ())?;
-    }
 }
 
 #[derive(Clone, Copy)]

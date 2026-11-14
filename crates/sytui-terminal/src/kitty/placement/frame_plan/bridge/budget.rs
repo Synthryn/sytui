@@ -21,7 +21,7 @@ pub(super) struct KittyResourceBudget {
 impl KittyFrameBridge {
     /// Choose the resources this frame uploads or keeps resident under the
     /// byte and residency budgets, without recording the choice.
-    fn select_frame_resources(&self, plan: &KittyFramePlan) -> BTreeSet<(u64, u64)> {
+    pub(super) fn select_frame_resources(&self, plan: &KittyFramePlan) -> BTreeSet<(u64, u64)> {
         let resident = plan.resident_resource_keys();
         let visible = visible_resource_keys(plan);
         let mut resources = plan

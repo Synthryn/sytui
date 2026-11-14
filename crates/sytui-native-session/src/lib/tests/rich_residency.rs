@@ -285,6 +285,58 @@ fn shedding_graphics_after_a_graphics_frame_deletes_the_previous_placements() {
     );
 }
 
+/// Commit `bytes` on a session that defers presentation, check nothing was written while the
+/// decision was open, then decide and return what reached the terminal.
+fn decided_output(
+    session: &NativeSession,
+    bytes: &[u8],
+    transaction: u64,
+    discard: bool,
+) -> String {
+    session.commit_handle(bytes).assert_value("admit");
+    assert_eq!(drain_ready_events(session, 1)[0].transaction, transaction.to_string());
+    assert_eq!(
+        session.pending_output_handle().assert_value("pending output"),
+        0,
+        "nothing is written before the decision"
+    );
+    session
+        .present_commit_handle(&transaction.to_string(), discard)
+        .assert_value("decide")
+        .wait_handle()
+        .assert_value("decided");
+    settled(session);
+    String::from_utf8_lossy(&session.drain_output_handle(u32::MAX).assert_value("output"))
+        .into_owned()
+}
+
+#[test]
+fn a_card_presented_after_its_decision_is_the_bytes_of_an_immediate_write() {
+    let (_, immediate) = card_output_refusing(None);
+    assert!(immediate.contains("a=t") && immediate.contains("a=p"), "the card uploads");
+
+    let session = NativeSession::with_event_limit_and_trusted_graphics(4);
+    session.defer_presentation_handle().assert_value("defer");
+    assert_eq!(decided_output(&session, &rounded_gradient_card(), 1, false), immediate);
+    session.dispose_handle().assert_value("dispose");
+}
+
+#[test]
+fn a_discarded_card_writes_nothing_and_its_successor_uploads_it_whole() {
+    let (_, immediate) = card_output_refusing(None);
+
+    let session = NativeSession::with_event_limit_and_trusted_graphics(4);
+    session.defer_presentation_handle().assert_value("defer");
+    let discarded = decided_output(&session, &rounded_gradient_card(), 1, true);
+    assert!(discarded.is_empty(), "a discarded frame writes nothing: {discarded:?}");
+    assert_eq!(
+        decided_output(&session, &wire(2, Vec::new()), 2, false),
+        immediate,
+        "the discarded frame left no image resident and no upload half done"
+    );
+    session.dispose_handle().assert_value("dispose");
+}
+
 #[test]
 fn discarded_rich_candidates_coexist_with_presented_ownership_until_replaced() {
     let session = NativeSession::with_event_limit(4);

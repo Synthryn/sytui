@@ -243,6 +243,9 @@ pub(super) struct NativeTerminal {
     /// count, the write), and each lowering copies every resident image.
     lowered_graphics:
         Mutex<Option<(sytui_engine::GraphicsFramePlan, Arc<sytui_terminal::KittyFramePlan>)>>,
+    /// What [`Self::prepare_graphics_uploads`] computed for the plan it was given, until the
+    /// next write takes it or a discarded frame drops it.
+    prepared_uploads: Option<sytui_terminal::KittyPreparedUploads>,
     trusted_graphics: Option<TrustedGraphicsEvidence>,
     positioned_output_committed: Option<(sytui_terminal::ProbeGeneration, u64)>,
     graphics_cleanup: Option<KittyGraphicsCleanup>,

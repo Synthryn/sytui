@@ -9,16 +9,17 @@ use super::super::validation::{
     KittyFramePlanError, KittyFramePlanErrorKind, absolute_cursor_position, check_encoded_budget,
     lower_plan_placement, resource_identity, supports_in_place_update,
 };
+use super::uploads::{KittyPreparedUploads, transfer_payload};
 use super::{KittyFrameBridge, KittyUploadSlots};
 use crate::kitty_crop::KittyCropResult;
 use crate::kitty_delete::KittyDeletePlan;
 use crate::kitty_geometry::assemble_kitty_geometry;
 use crate::kitty_placeholder::{PlaceholderRect, encode_placeholder_cells};
 use crate::{
-    GraphicsDimensions, GraphicsEncoding, GraphicsResourceId, GraphicsResourceInput,
-    GraphicsResourceKey, GraphicsResourceKind, KittyCursorMovement, KittyField, KittyFormat,
-    KittyFrameEnvelope, KittyGraphicsCapabilities, KittyStackingBounds, KittyStackingEntry,
-    KittyStackingKind, KittyTransferFrame, KittyTransferPayload, TerminalImageResidency,
+    GraphicsContentHash, GraphicsDimensions, GraphicsEncoding, GraphicsResourceId,
+    GraphicsResourceInput, GraphicsResourceKey, GraphicsResourceKind, KittyCursorMovement,
+    KittyField, KittyFormat, KittyFrameEnvelope, KittyGraphicsCapabilities, KittyStackingBounds,
+    KittyStackingEntry, KittyStackingKind, KittyTransferFrame, TerminalImageResidency,
     TerminalPlacementGeometry, TerminalPlacementSpec, TerminalTextGeometryCapabilities,
     TransferLimits,
 };
@@ -58,6 +59,7 @@ impl KittyFrameBridge {
         geometry: Option<&TerminalTextGeometryCapabilities>,
         graphics: Option<&KittyGraphicsCapabilities>,
         maximum_encoded_bytes: usize,
+        uploads: Option<&KittyPreparedUploads>,
     ) -> Result<KittyFrameEnvelope, KittyFramePlanError> {
         let geometry = geometry.ok_or_else(|| {
             KittyFramePlanError::new(
@@ -108,7 +110,8 @@ impl KittyFrameBridge {
         self.retire_missing_resources(&desired_resources, &mut envelope)?;
         let mut resource_images = BTreeMap::<(u64, u64), TerminalImageResidency>::new();
         for ((id, generation), resource) in &desired_resources {
-            let key = self.admit_resource(*id, *generation, resource)?;
+            let hash = uploads.and_then(|uploads| uploads.hash((*id, *generation)));
+            let key = self.admit_resource(*id, *generation, resource, hash)?;
             let image = self.images.upload(key, KittyFormat::Rgba).map_err(|error| {
                 KittyFramePlanError::new(KittyFramePlanErrorKind::LimitExceeded, error.to_string())
             })?;
@@ -284,17 +287,24 @@ impl KittyFrameBridge {
                         return Ok(transfer);
                     }
                 }
-                let samples = self.image_color_space.encode(&resource.rgba);
-                let payload = KittyTransferPayload::rgba(resource.width, resource.height, &samples)
-                    .and_then(|payload| payload.choose_compression(&graphics.encoding))
-                    .map_err(|error| {
-                        KittyFramePlanError::new(
-                            KittyFramePlanErrorKind::Framing,
-                            error.to_string(),
-                        )
-                    })?;
+                let prepared = uploads.and_then(|uploads| {
+                    uploads.payload(self.image_color_space, &graphics.encoding, (id, generation))
+                });
+                let built;
+                let payload = if let Some(payload) = prepared {
+                    payload
+                } else {
+                    built = transfer_payload(self.image_color_space, &graphics.encoding, resource)
+                        .map_err(|error| {
+                            KittyFramePlanError::new(
+                                KittyFramePlanErrorKind::Framing,
+                                error.to_string(),
+                            )
+                        })?;
+                    &built
+                };
                 let transfer = KittyTransferFrame::new(
-                    &payload,
+                    payload,
                     TransferLimits::default_for(crate::TransferMedia::Chunked),
                 )?
                 .with_image_id(image.image_id())
@@ -383,6 +393,7 @@ impl KittyFrameBridge {
         id: u64,
         generation: u64,
         resource: &KittyFrameResource,
+        hash: Option<GraphicsContentHash>,
     ) -> Result<GraphicsResourceKey, KittyFramePlanError> {
         if let Some(key) = self.resource_keys.get(&(id, generation)).copied() {
             if key.format() == GraphicsEncoding::RawRgba
@@ -411,11 +422,11 @@ impl KittyFrameBridge {
         let has_old = self.resource_ids.contains(&id);
         let resources = Arc::make_mut(&mut self.resources);
         let key = if has_old {
-            resources.replace(input).map_err(|error| {
+            resources.replace_hashed(input, hash).map_err(|error| {
                 KittyFramePlanError::new(KittyFramePlanErrorKind::InvalidInput, error.to_string())
             })?
         } else {
-            resources.insert(input).map_err(|error| {
+            resources.insert_hashed(input, hash).map_err(|error| {
                 KittyFramePlanError::new(KittyFramePlanErrorKind::InvalidInput, error.to_string())
             })?
         };

@@ -30,9 +30,12 @@ impl GraphicsResourceLedger {
         Ok(entry)
     }
 
+    /// Check `input` against the limits and return its digest. A `hash` computed ahead must be
+    /// the digest of `input.bytes`; it only saves reading them again.
     pub(super) fn validate_input(
         &self,
         input: GraphicsResourceInput<'_>,
+        hash: Option<GraphicsContentHash>,
     ) -> Result<GraphicsContentHash, GraphicsResourceError> {
         if !input.format.is_known() {
             return Err(GraphicsResourceError::UnknownFormat { format: input.format });
@@ -87,7 +90,7 @@ impl GraphicsResourceLedger {
                 });
             }
         }
-        Ok(GraphicsContentHash::from_bytes(input.bytes))
+        Ok(hash.unwrap_or_else(|| GraphicsContentHash::from_bytes(input.bytes)))
     }
 
     pub(super) fn find_content(

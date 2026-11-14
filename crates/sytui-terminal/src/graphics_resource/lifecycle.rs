@@ -59,7 +59,16 @@ impl GraphicsResourceLedger {
         &mut self,
         input: GraphicsResourceInput<'_>,
     ) -> Result<GraphicsResourceKey, GraphicsResourceError> {
-        let hash = self.validate_input(input)?;
+        self.insert_hashed(input, None)
+    }
+
+    /// [`Self::insert`] with the digest of `input.bytes` computed ahead of the admission.
+    pub(crate) fn insert_hashed(
+        &mut self,
+        input: GraphicsResourceInput<'_>,
+        hash: Option<GraphicsContentHash>,
+    ) -> Result<GraphicsResourceKey, GraphicsResourceError> {
+        let hash = self.validate_input(input, hash)?;
         if let Some(existing) = self.resources.get(&input.id) {
             if entry_matches(existing.key, input, hash, &self.content) {
                 let key = existing.key;
@@ -115,7 +124,16 @@ impl GraphicsResourceLedger {
         &mut self,
         input: GraphicsResourceInput<'_>,
     ) -> Result<GraphicsResourceKey, GraphicsResourceError> {
-        let hash = self.validate_input(input)?;
+        self.replace_hashed(input, None)
+    }
+
+    /// [`Self::replace`] with the digest of `input.bytes` computed ahead of the admission.
+    pub(crate) fn replace_hashed(
+        &mut self,
+        input: GraphicsResourceInput<'_>,
+        hash: Option<GraphicsContentHash>,
+    ) -> Result<GraphicsResourceKey, GraphicsResourceError> {
+        let hash = self.validate_input(input, hash)?;
         let Some(current) = self.resources.get(&input.id) else {
             return Err(GraphicsResourceError::Missing { id: input.id });
         };

@@ -18,6 +18,21 @@ fn content_hash_matches_engine_vectors() {
     }
 }
 
+#[test]
+fn a_digest_computed_ahead_is_the_digest_of_the_admitted_resource() {
+    let bytes = [1, 2, 3, 4];
+    let hash = GraphicsContentHash::from_bytes(&bytes);
+    let mut ahead = GraphicsResourceLedger::new();
+    let mut plain = GraphicsResourceLedger::new();
+    let key = ahead.insert_hashed(rgba(1, &bytes), Some(hash)).expect("hashed insert");
+    assert_eq!(key, plain.insert(rgba(1, &bytes)).expect("insert"));
+    let next = [5, 6, 7, 8];
+    let hash = GraphicsContentHash::from_bytes(&next);
+    let key = ahead.replace_hashed(rgba(1, &next), Some(hash)).expect("hashed replace");
+    assert_eq!(key, plain.replace(rgba(1, &next)).expect("replace"));
+    assert_eq!(ahead.bytes(key).expect("bytes"), next);
+}
+
 fn id(value: u64) -> GraphicsResourceId {
     GraphicsResourceId::new(value).expect("id")
 }

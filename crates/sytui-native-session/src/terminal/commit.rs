@@ -130,6 +130,38 @@ impl NativeTerminal {
         Some(plan)
     }
 
+    /// The plan a write of `graphics` hands to the Kitty bridge, when it hands one.
+    fn committed_graphics_plan(
+        &self,
+        graphics: &sytui_engine::GraphicsFramePlan,
+    ) -> Option<Arc<KittyFramePlan>> {
+        if graphics.is_cell_only_fallback() {
+            return None;
+        }
+        // A plan with only near-visible resources has no immediate
+        // placement output but still needs the bridge to warm its
+        // bounded image residency for the next virtualized scroll.
+        if graphics.is_noop() && graphics.resources().is_empty() {
+            None
+        } else {
+            self.lower_committed_graphics(graphics)
+        }
+    }
+
+    /// Hash and encode the images a write of `graphics` would upload, ahead of that write.
+    /// Nothing reaches the terminal and the bridge records nothing, so a frame that is never
+    /// written costs only [`Self::discard_prepared_uploads`].
+    pub(crate) fn prepare_graphics_uploads(&mut self, graphics: &sytui_engine::GraphicsFramePlan) {
+        self.prepared_uploads = self.committed_graphics_plan(graphics).and_then(|plan| {
+            let evidence = self.trusted_graphics_evidence()?;
+            Some(self.graphics.prepare_uploads(plan, &evidence.graphics))
+        });
+    }
+
+    pub(crate) fn discard_prepared_uploads(&mut self) {
+        self.prepared_uploads = None;
+    }
+
     #[cfg(test)]
     pub(crate) fn write_committed_graphics_frame(
         &mut self,
@@ -157,6 +189,7 @@ impl NativeTerminal {
         cancel: &AtomicBool,
         cursor_requires_physical_proof: bool,
     ) -> Result<WriteReceipt, CommittedFrameError> {
+        let uploads = self.prepared_uploads.take();
         self.poll_runtime_kitty_replies().map_err(CommittedFrameError::Output)?;
         self.recover_graphics_cleanup(maximum_writes, cancel)
             .map_err(CommittedFrameError::Output)?;
@@ -170,19 +203,7 @@ impl NativeTerminal {
             .map_or(sytui_terminal::MAX_KITTY_ENCODED_BYTES, |graphics| {
                 graphics.budget().max_encoded_bytes
             });
-        let plan = graphics.and_then(|graphics| {
-            if graphics.is_cell_only_fallback() {
-                return None;
-            }
-            // A plan with only near-visible resources has no immediate
-            // placement output but still needs the bridge to warm its
-            // bounded image residency for the next virtualized scroll.
-            if graphics.is_noop() && graphics.resources().is_empty() {
-                None
-            } else {
-                self.lower_committed_graphics(graphics)
-            }
-        });
+        let plan = graphics.and_then(|graphics| self.committed_graphics_plan(graphics));
         // This write is the last reader of the commit's plan, so its copy of the pixels goes
         // with it instead of staying resident until the next commit.
         if let Ok(lowered) = self.lowered_graphics.get_mut() {
@@ -196,6 +217,8 @@ impl NativeTerminal {
                 cancel,
             );
         };
+        // Uploads prepared for another plan belong to a frame that was not written.
+        let uploads = uploads.filter(|uploads| Arc::ptr_eq(uploads.plan(), &plan));
         let Some(trusted) = self.trusted_graphics_evidence() else {
             return Err(CommittedFrameError::Preparation(BindingError::invalid_state(
                 "native terminal graphics evidence is unavailable",
@@ -220,14 +243,24 @@ impl NativeTerminal {
         );
         let source = self.graphics.clone();
         self.reserve_graphics_upload().map_err(CommittedFrameError::Preparation)?;
-        let prepared = self.graphics.prepare_with_graphics_budget(
-            cell_bytes,
-            &plan,
-            Some(&trusted_geometry),
-            Some(&trusted_graphics),
-            maximum_output,
-            maximum_encoded_bytes,
-        );
+        let prepared = match uploads.as_ref() {
+            Some(uploads) => self.graphics.prepare_with_uploads(
+                cell_bytes,
+                uploads,
+                Some(&trusted_geometry),
+                Some(&trusted_graphics),
+                maximum_output,
+                maximum_encoded_bytes,
+            ),
+            None => self.graphics.prepare_with_graphics_budget(
+                cell_bytes,
+                &plan,
+                Some(&trusted_geometry),
+                Some(&trusted_graphics),
+                maximum_output,
+                maximum_encoded_bytes,
+            ),
+        };
         let (candidate, envelope) = match prepared {
             Ok(prepared) => prepared,
             // A frame whose uploads exceed the output limit retires earlier

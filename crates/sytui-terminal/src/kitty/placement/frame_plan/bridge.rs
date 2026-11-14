@@ -23,6 +23,11 @@ use crate::{
 mod budget;
 mod supported;
 mod tint;
+mod uploads;
+
+pub use uploads::KittyPreparedUploads;
+#[cfg(test)]
+pub(super) use uploads::PAYLOADS_BUILT;
 /// A session-local retained graphics bridge for frame-to-frame reuse.
 ///
 /// The bridge owns terminal image and placement identities, while the input
@@ -264,6 +269,57 @@ impl KittyFrameBridge {
         maximum_output: usize,
         maximum_encoded_bytes: usize,
     ) -> Result<(Self, KittyFrameEnvelope), KittyFramePlanError> {
+        self.prepare_frame(
+            cell_bytes,
+            plan,
+            None,
+            geometry,
+            graphics,
+            maximum_output,
+            maximum_encoded_bytes,
+        )
+    }
+
+    /// [`Self::prepare_with_graphics_budget`] for the plan of `uploads`, taking from them the
+    /// digests and payloads they already hold. The envelope is the same bytes either way.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when either budget or the plan is invalid.
+    pub fn prepare_with_uploads(
+        &self,
+        cell_bytes: &[u8],
+        uploads: &KittyPreparedUploads,
+        geometry: Option<&TerminalTextGeometryCapabilities>,
+        graphics: Option<&KittyGraphicsCapabilities>,
+        maximum_output: usize,
+        maximum_encoded_bytes: usize,
+    ) -> Result<(Self, KittyFrameEnvelope), KittyFramePlanError> {
+        self.prepare_frame(
+            cell_bytes,
+            uploads.plan(),
+            Some(uploads),
+            geometry,
+            graphics,
+            maximum_output,
+            maximum_encoded_bytes,
+        )
+    }
+
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "one frame is admitted against its proofs and both budgets at once"
+    )]
+    fn prepare_frame(
+        &self,
+        cell_bytes: &[u8],
+        plan: &KittyFramePlan,
+        uploads: Option<&KittyPreparedUploads>,
+        geometry: Option<&TerminalTextGeometryCapabilities>,
+        graphics: Option<&KittyGraphicsCapabilities>,
+        maximum_output: usize,
+        maximum_encoded_bytes: usize,
+    ) -> Result<(Self, KittyFrameEnvelope), KittyFramePlanError> {
         let maximum_output = bounded_output_budget(maximum_output);
         validate_encoded_budget(maximum_encoded_bytes)?;
         if cell_bytes.len() > maximum_output {
@@ -308,6 +364,7 @@ impl KittyFrameBridge {
             geometry,
             graphics,
             maximum_encoded_bytes,
+            uploads,
         )?;
         if let Some(stale_cleanup) = stale_cleanup {
             envelope.prepend_graphics(stale_cleanup.as_bytes());

@@ -135,3 +135,4 @@ mod caching;
 mod pipeline;
 mod placeholder;
 mod temp_file;
+mod uploads;

@@ -137,6 +137,9 @@ rerender }`.
   less in JavaScript and a showcase page switch about 7 ms less.
 - The event drain hands the host its geometry as packed typed-array records instead of one object
   per placement and hit region, which takes about 4 ms off a scroll frame of the showcase.
+- On the Kitty route the images a frame uploads are hashed and compressed while the application
+  decides whether to present the frame, not after the decision, so the frame is written sooner.
+  The bytes written are the same, and a frame that is not presented still writes nothing.
 - A commit lowers its graphics for the Kitty route once instead of three times: the deferral
   verdict, the deferred count and the write now share one plan, so the pixels of every image on
   screen are copied once per frame instead of three times.

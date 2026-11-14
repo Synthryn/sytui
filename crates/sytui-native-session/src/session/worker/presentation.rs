@@ -1,0 +1,80 @@
+use std::sync::{Arc, Condvar, Mutex};
+
+use super::super::CompactNativeEvent;
+use super::super::types::{
+    CompletedCommit, PreparedPresentation, SessionState, WorkerOperationKind,
+};
+use super::dispatch::WakeNotifier;
+use super::outcome::{finish_in_flight, mark_in_flight_published};
+
+pub(super) struct PresentationDecision {
+    pub(super) discard: bool,
+    pub(super) completion: std::sync::mpsc::Sender<crate::BindingResult<()>>,
+}
+
+/// Hand the laid-out frame to the host for its decision. `false` when presentation is not
+/// deferred and the frame is written at once.
+pub(super) fn publish_prepared_presentation(
+    state: &Arc<Mutex<SessionState>>,
+    signal: &Arc<Condvar>,
+    notifier: &WakeNotifier,
+    event: &mut Option<CompactNativeEvent>,
+    transaction: u64,
+    event_bytes: usize,
+    applied_bytes: usize,
+) -> Result<bool, ()> {
+    let dispatch = notifier.dispatch.lock().map_err(|_| ())?;
+    let mut guard = state.lock().map_err(|_| ())?;
+    if !guard.deferred_presentation {
+        return Ok(false);
+    }
+    if guard.disposed {
+        return Err(());
+    }
+    let prepared = event.take().ok_or(())?;
+    let ready_edge = !guard.has_ready_work();
+    guard.prepared_presentation = Some(PreparedPresentation { transaction, decision: None });
+    guard.completed.push_back(CompletedCommit::Event {
+        event: Box::new(prepared),
+        resident_bytes: event_bytes,
+        applied_resident_bytes: applied_bytes,
+    });
+    mark_in_flight_published(&mut guard, false);
+    drop(guard);
+    signal.notify_all();
+    if ready_edge {
+        let _ = notifier.dispatch_worker_held(WorkerOperationKind::Commit);
+    }
+    drop(dispatch);
+    Ok(true)
+}
+
+pub(super) fn await_presentation_decision(
+    state: &Arc<Mutex<SessionState>>,
+    signal: &Arc<Condvar>,
+    pending_bytes: usize,
+    applied_bytes: usize,
+) -> Result<PresentationDecision, ()> {
+    let mut guard = state.lock().map_err(|_| ())?;
+    loop {
+        if guard.disposed {
+            return Err(());
+        }
+        let prepared = guard.prepared_presentation.as_mut().ok_or(())?;
+        if let Some((discard, completion)) = prepared.decision.take() {
+            guard.prepared_presentation = None;
+            if discard {
+                if let Err(error) = guard.release_completed_event(applied_bytes) {
+                    guard.worker_failure = Some(error.clone());
+                    let _ = completion.send(Err(error));
+                    return Err(());
+                }
+                finish_in_flight(&mut guard, true, pending_bytes, false);
+                guard.in_flight_work = None;
+                signal.notify_all();
+            }
+            return Ok(PresentationDecision { discard, completion });
+        }
+        guard = signal.wait(guard).map_err(|_| ())?;
+    }
+}

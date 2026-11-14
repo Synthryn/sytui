@@ -4,5 +4,6 @@ mod graphics;
 mod incremental;
 mod output;
 mod placeholder_tint;
+mod prepared_uploads;
 mod probes;
 mod support;
