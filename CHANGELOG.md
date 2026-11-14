@@ -237,9 +237,9 @@ rerender }`.
 
 ### Fixed
 
-- The caret in an input sat one cell off after a character, a combining mark or joiner, and an
-  emoji variation selector. The selector now widens only the character right before it, as the
-  engine measures it.
+- The runtime measured a character, a combining mark or joiner, and an emoji variation selector
+  as two cells where the engine draws one. The selector now widens only the character right
+  before it.
 - A mouse press on a screen that shows unusual Unicode ended the app with "repair the mouse
   input handler". The host measured every text span again with the runtime's grapheme rules and
   refused the frame when they disagreed with the engine; the engine's width is now taken as given. Text
