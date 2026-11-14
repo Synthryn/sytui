@@ -55,15 +55,15 @@ fn stale_cursor_proof_rejects_positioned_bytes_before_any_write() {
     assert!(terminal.take_output(1_024).expect("output").is_empty());
 }
 
-#[test]
-fn retained_engine_graphics_are_consumed_by_the_native_bridge() {
+/// A committed 4x1 frame: `label` over a root that paints a graphics surface.
+fn shadowed_label_frame(label_text: &str) -> sytui_engine::CommittedFrame {
     let root = handle(1);
     let label = handle(2);
     let batch = MutationBatch::new(
         CURRENT_PROTOCOL_REVISION,
         vec![
             Mutation::CreateRoot { handle: root },
-            Mutation::CreateText { handle: label, parent: root, text: text("label") },
+            Mutation::CreateText { handle: label, parent: root, text: text(label_text) },
             Mutation::SetStyle {
                 handle: root,
                 name: text("width"),
@@ -123,7 +123,12 @@ fn retained_engine_graphics_are_consumed_by_the_native_bridge() {
         .commit_frame_with_pixel_geometry(FramePipelineOptions::new(4), geometry)
         .expect("frame");
     assert!(!frame.graphics().resources().is_empty());
+    frame
+}
 
+#[test]
+fn retained_engine_graphics_are_consumed_by_the_native_bridge() {
+    let frame = shadowed_label_frame("label");
     let mut terminal = NativeTerminal::new_injected(4, 1, 4 * 1024 * 1024).expect("terminal");
     terminal
         .install_trusted_graphics_for_test(7, "kitty", 4, 1, 8, 16, 32, 16)
@@ -149,6 +154,40 @@ fn retained_engine_graphics_are_consumed_by_the_native_bridge() {
         .expect("unchanged graphics frame");
     assert!(terminal.take_output(usize::MAX).expect("idle output").is_empty());
     assert_eq!(terminal.graphics_uploads_in_flight, 0);
+}
+
+#[test]
+fn placeholder_cells_skip_the_screen_cells_that_hold_text() {
+    let frame = shadowed_label_frame("a b");
+    let mut terminal = NativeTerminal::new_injected(4, 1, 4 * 1024 * 1024).expect("terminal");
+    terminal
+        .install_trusted_graphics_for_test(7, "kitty", 4, 1, 8, 16, 32, 16)
+        .expect("graphics evidence");
+    terminal.behind_tmux = true;
+    terminal
+        .write_committed_graphics_frame_checked(
+            frame.ansi().bytes(),
+            Some(frame.graphics()),
+            Some(frame.screen()),
+            8,
+            &AtomicBool::new(false),
+            false,
+        )
+        .expect("placeholder output");
+    let output = terminal.take_output(usize::MAX).expect("output");
+    let output = String::from_utf8(output).expect("utf8");
+    let cell = |column: usize| {
+        let mark = |index: usize| {
+            char::from_u32(sytui_terminal::KITTY_PLACEHOLDER_DIACRITICS[index]).expect("mark")
+        };
+        format!("{}{}{}", sytui_terminal::KITTY_PLACEHOLDER, mark(0), mark(column))
+    };
+    let expected = format!(
+        "\x1b7\x1b[38;5;1;58;5;1m\x1b[1;2H\x1b[49m{}\x1b[1;4H{}\x1b[39;49;59m\x1b8",
+        cell(1),
+        cell(3),
+    );
+    assert!(output.ends_with(&expected), "{output:?}");
 }
 
 /// D-42: tmux stays on cells unless the user opts in; the opt-in never reaches

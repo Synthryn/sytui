@@ -245,8 +245,15 @@ rerender }`.
 
 ### Fixed
 
+<<<<<<< ours
 - SelectionIndicator demos in a ToggleButtonGroup and a RadioGroup kept dark text on the
   indicator in the light theme; the selected item takes the primary foreground.
+=======
+- Behind tmux, text under an image lost its glyphs: the placeholder cells that show the image
+  replaced them. Cells that hold a glyph now keep it, and the cells an image leaves when it
+  moves or goes away are blanked back to the screen's background instead of keeping stale
+  placeholder text.
+>>>>>>> theirs
 - Showcase and component fixes from a below-the-fold pass over every page: a long default in a
   props table ran into the description; the number of an invalid calendar selection on an
   unavailable date was the colour of its fill; a `Keyboard` keycap stretched to the width of its

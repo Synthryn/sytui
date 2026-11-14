@@ -13,7 +13,7 @@ use super::{KittyFrameBridge, KittyUploadSlots};
 use crate::kitty_crop::KittyCropResult;
 use crate::kitty_delete::KittyDeletePlan;
 use crate::kitty_geometry::assemble_kitty_geometry;
-use crate::kitty_placeholder::{PlaceholderRect, encode_placeholder_cells};
+use crate::kitty_placeholder::{PlaceholderRect, encode_placeholder_cells, encode_vacated_cells};
 use crate::{
     GraphicsDimensions, GraphicsEncoding, GraphicsResourceId, GraphicsResourceInput,
     GraphicsResourceKey, GraphicsResourceKind, KittyCursorMovement, KittyField, KittyFormat,
@@ -87,6 +87,10 @@ impl KittyFrameBridge {
         if clears_screen {
             self.forget_terminal_images()?;
         }
+        let placeholder = self.placement_mode.is_placeholder();
+        // An erase already emptied the cells earlier placements held.
+        let rects_before =
+            if placeholder && !clears_screen { self.placeholder_rects() } else { Vec::new() };
         let mut desired_resources = BTreeMap::<(u64, u64), &KittyFrameResource>::new();
         let mut desired_resource_ids = std::collections::BTreeSet::new();
         let resident_resource_keys = self.admit_frame_resources(plan);
@@ -188,7 +192,6 @@ impl KittyFrameBridge {
             }
         }
         let mut placement_commands = Vec::new();
-        let placeholder = self.placement_mode.is_placeholder();
         let mut placeholder_cells = Vec::new();
         for entry in stacking.entries() {
             let Some((placement, image, result)) = desired.get(&entry.identity).copied() else {
@@ -235,33 +238,22 @@ impl KittyFrameBridge {
             self.placement_geometry.insert(placement.id, result);
             if placeholder {
                 if changed || cells_changed {
-                    let footprint = result.footprint;
-                    let rect = PlaceholderRect {
-                        column: u32::try_from(footprint.x).map_err(|_| {
-                            KittyFramePlanError::new(
-                                KittyFramePlanErrorKind::Geometry,
-                                "Kitty placeholder placement has no absolute terminal origin",
+                    let cells = PlaceholderRect::of(result.footprint)
+                        .and_then(|rect| {
+                            encode_placeholder_cells(
+                                token.image_id().get(),
+                                token.id().get(),
+                                rect,
+                                self.placeholder_backdrop.as_deref(),
                             )
-                        })?,
-                        row: u32::try_from(footprint.y).map_err(|_| {
-                            KittyFramePlanError::new(
-                                KittyFramePlanErrorKind::Geometry,
-                                "Kitty placeholder placement has no absolute terminal origin",
-                            )
-                        })?,
-                        columns: footprint.columns,
-                        rows: footprint.rows,
-                    };
-                    let cells = encode_placeholder_cells(
-                        token.image_id().get(),
-                        token.id().get(),
-                        rect,
-                        self.placeholder_backdrop.as_deref(),
-                    )
-                    .map_err(|reason| {
-                        KittyFramePlanError::new(KittyFramePlanErrorKind::Geometry, reason)
-                    })?;
-                    placeholder_cells.push((entry.key(), cells));
+                        })
+                        .map_err(|reason| {
+                            KittyFramePlanError::new(KittyFramePlanErrorKind::Geometry, reason)
+                        })?;
+                    // Every cell of the footprint may hold text of its own.
+                    if !cells.is_empty() {
+                        placeholder_cells.push((entry.key(), cells));
+                    }
                 }
                 if changed || clears_screen {
                     placement_commands.push((entry.key(), Vec::new(), command));
@@ -350,11 +342,15 @@ impl KittyFrameBridge {
             envelope.push_cells_after_graphics(cell_bytes);
             self.last_cell_bytes = Some(cell_bytes.to_vec());
         }
-        if !placeholder_cells.is_empty() {
+        let vacated = self.placeholder_backdrop.as_deref().map_or_else(Vec::new, |backdrop| {
+            encode_vacated_cells(&rects_before, &self.placeholder_rects(), backdrop)
+        });
+        if !placeholder_cells.is_empty() || !vacated.is_empty() {
             // Placeholder text is ordinary cell content: it goes after the
             // frame's cells so those cannot paint over it.
             placeholder_cells.sort_by_key(|(key, _)| *key);
             envelope.push_cells_after_graphics(KITTY_CURSOR_SAVE);
+            envelope.push_cells_after_graphics(vacated);
             for (_, cells) in placeholder_cells {
                 envelope.push_cells_after_graphics(cells);
             }

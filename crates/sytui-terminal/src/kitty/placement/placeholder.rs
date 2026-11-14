@@ -95,30 +95,49 @@ pub enum KittyPlaceholderBackground {
     Rgb(u8, u8, u8),
 }
 
-/// The cell backgrounds of one frame, row by row, for the placeholder cells drawn over them.
+/// The cells of one frame, row by row, for the placeholder cells drawn over them: each cell's
+/// background, and whether it holds a visible glyph of its own.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct KittyPlaceholderBackdrop {
     columns: u32,
     cells: Vec<KittyPlaceholderBackground>,
+    glyphs: Vec<bool>,
 }
 
 impl KittyPlaceholderBackdrop {
     /// Take `cells` as rows of `columns` backgrounds. A trailing partial row is ignored.
     #[must_use]
     pub const fn new(columns: u32, cells: Vec<KittyPlaceholderBackground>) -> Self {
-        Self { columns, cells }
+        Self { columns, cells, glyphs: Vec::new() }
+    }
+
+    /// Mark the cells that hold a visible glyph, in the order of the backgrounds. A placeholder
+    /// would replace the glyph, so those cells keep their text and show no image.
+    #[must_use]
+    pub fn with_glyphs(mut self, glyphs: Vec<bool>) -> Self {
+        self.glyphs = glyphs;
+        self
+    }
+
+    fn index(&self, column: u32, row: u32) -> Option<usize> {
+        if column >= self.columns {
+            return None;
+        }
+        usize::try_from(u64::from(row) * u64::from(self.columns) + u64::from(column))
+            .ok()
+            .filter(|index| *index < self.cells.len())
     }
 
     /// The background at a zero-based cell; the terminal default outside the grid.
     #[must_use]
     pub fn at(&self, column: u32, row: u32) -> KittyPlaceholderBackground {
-        if column >= self.columns {
-            return KittyPlaceholderBackground::Default;
-        }
-        usize::try_from(u64::from(row) * u64::from(self.columns) + u64::from(column))
-            .ok()
-            .and_then(|index| self.cells.get(index).copied())
-            .unwrap_or_default()
+        self.index(column, row).and_then(|index| self.cells.get(index).copied()).unwrap_or_default()
+    }
+
+    /// Whether a zero-based cell holds a visible glyph; never outside the grid.
+    #[must_use]
+    pub fn has_glyph(&self, column: u32, row: u32) -> bool {
+        self.index(column, row).and_then(|index| self.glyphs.get(index).copied()).unwrap_or(false)
     }
 }
 
@@ -141,13 +160,87 @@ pub(crate) struct PlaceholderRect {
     pub(crate) rows: u32,
 }
 
+impl PlaceholderRect {
+    /// The rectangle a placement footprint covers.
+    ///
+    /// # Errors
+    ///
+    /// Returns a static reason when the footprint starts left of or above the screen.
+    pub(crate) fn of(footprint: crate::TerminalPlacementGeometry) -> Result<Self, &'static str> {
+        let origin = |value| {
+            u32::try_from(value)
+                .map_err(|_| "Kitty placeholder placement has no absolute terminal origin")
+        };
+        Ok(Self {
+            column: origin(footprint.x)?,
+            row: origin(footprint.y)?,
+            columns: footprint.columns,
+            rows: footprint.rows,
+        })
+    }
+
+    const fn contains(self, column: u32, row: u32) -> bool {
+        column >= self.column
+            && column - self.column < self.columns
+            && row >= self.row
+            && row - self.row < self.rows
+    }
+}
+
+/// Encode blanks over the cells of `before` that no rectangle of `after` covers.
+///
+/// Those cells still hold the placeholder text of a placement that left them, and the cell diff
+/// does not write them again because the screen's own content there did not change. A cell with
+/// a glyph never held a placeholder, so it is left alone. Rows are positioned absolutely, like
+/// [`encode_placeholder_cells`]; the result is empty when no cell was left.
+// shortcut: a blank is written with its background only, so a styled blank (an underlined
+// space) loses its decoration until the cell diff writes it; restore from full cell styles
+// when the backdrop carries them.
+pub(crate) fn encode_vacated_cells(
+    before: &[PlaceholderRect],
+    after: &[PlaceholderRect],
+    backdrop: &KittyPlaceholderBackdrop,
+) -> Vec<u8> {
+    let mut cells = String::new();
+    let mut current = None;
+    for rect in before.iter().filter(|rect| !after.contains(rect)) {
+        for row in rect.row..rect.row.saturating_add(rect.rows) {
+            let mut positioned = false;
+            for column in rect.column..rect.column.saturating_add(rect.columns) {
+                if backdrop.index(column, row).is_none()
+                    || backdrop.has_glyph(column, row)
+                    || after.iter().any(|shown| shown.contains(column, row))
+                {
+                    positioned = false;
+                    continue;
+                }
+                if !positioned {
+                    let _ = write!(cells, "\x1b[{};{}H", row + 1, column + 1);
+                    positioned = true;
+                }
+                let background = backdrop.at(column, row);
+                if current != Some(background) {
+                    push_background(&mut cells, background);
+                    current = Some(background);
+                }
+                cells.push(' ');
+            }
+        }
+    }
+    if !cells.is_empty() {
+        cells.push_str("\x1b[49m");
+    }
+    cells.into_bytes()
+}
+
 /// Encode the placeholder cells that show `image_id`/`placement_id` over `rect`.
 ///
-/// Each row is positioned absolutely, so the caller brackets the result with
+/// Each run of cells is positioned absolutely, so the caller brackets the result with
 /// cursor save/restore. Columns past the diacritic table carry no marks and
 /// continue from the cell to their left, as Kitty specifies. Every cell is
 /// written over the background `backdrop` holds for it; without a backdrop the
-/// cells take the terminal's own background.
+/// cells take the terminal's own background. A cell whose own glyph `backdrop`
+/// records is skipped, so text under an image stays readable.
 ///
 /// # Errors
 ///
@@ -181,12 +274,25 @@ pub(crate) fn encode_placeholder_cells(
     // The background in force when these cells are written is unknown, so the first one states it.
     let mut current = None;
     for row in 0..rect.rows {
-        let _ = write!(cells, "\x1b[{};{}H", rect.row + 1 + row, rect.column + 1);
+        let mut positioned = false;
         let row_mark = usize::try_from(row)
             .ok()
             .and_then(|index| table.get(index))
             .and_then(|mark| char::from_u32(*mark));
         for column in 0..rect.columns {
+            if backdrop
+                .is_some_and(|backdrop| backdrop.has_glyph(rect.column + column, rect.row + row))
+            {
+                positioned = false;
+                continue;
+            }
+            if !positioned {
+                // shortcut: a cell past the diacritic table that follows a skipped glyph has no
+                // left neighbour to continue from; number wide columns explicitly if screens
+                // wider than the table need text over images.
+                let _ = write!(cells, "\x1b[{};{}H", rect.row + 1 + row, rect.column + 1 + column);
+                positioned = true;
+            }
             let background = backdrop.map_or(KittyPlaceholderBackground::Default, |backdrop| {
                 backdrop.at(rect.column + column, rect.row + row)
             });
@@ -205,6 +311,9 @@ pub(crate) fn encode_placeholder_cells(
                 cells.extend(high);
             }
         }
+    }
+    if current.is_none() {
+        return Ok(Vec::new());
     }
     cells.push_str("\x1b[39;49;59m");
     Ok(cells.into_bytes())

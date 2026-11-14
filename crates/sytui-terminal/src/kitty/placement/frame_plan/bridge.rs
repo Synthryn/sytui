@@ -49,7 +49,7 @@ pub struct KittyFrameBridge {
     resource_budget: budget::KittyResourceBudget,
     placement_mode: KittyPlacementMode,
     tmux_passthrough: bool,
-    /// Cell backgrounds of the frame being prepared, for its placeholder cells.
+    /// Cells of the frame being prepared, for the placeholder cells drawn over them.
     pub(super) placeholder_backdrop: Option<Arc<crate::KittyPlaceholderBackdrop>>,
     /// How the terminal reads uploaded image samples.
     pub(super) image_color_space: crate::KittyImageColorSpace,
@@ -118,10 +118,21 @@ impl KittyFrameBridge {
         }
     }
 
-    /// Give the cell backgrounds of the next frame. Placeholder cells replace the cells under an
-    /// image, so they repeat these colours; direct placements ignore them.
+    /// Give the cells of the next frame. Placeholder cells replace the cells under an image, so
+    /// they repeat these backgrounds, leave cells with a glyph alone, and are blanked from these
+    /// backgrounds where a placement left; direct placements ignore them.
     pub fn set_placeholder_backdrop(&mut self, backdrop: Option<crate::KittyPlaceholderBackdrop>) {
         self.placeholder_backdrop = backdrop.map(Arc::new);
+    }
+
+    /// The cells every current placement shows through placeholders.
+    pub(super) fn placeholder_rects(&self) -> Vec<crate::kitty_placeholder::PlaceholderRect> {
+        self.placement_geometry
+            .values()
+            .filter_map(|result| {
+                crate::kitty_placeholder::PlaceholderRect::of(result.footprint).ok()
+            })
+            .collect()
     }
 
     /// Choose how images reach the screen on this route.
