@@ -784,20 +784,22 @@ impl NativeTerminal {
                     composition.source,
                     composition.confidence,
                 );
-                // Placing an image again under an id it already has moves that placement; the
-                // protocol defines no separate capability for it. A terminal that composes
-                // placements therefore moves them in one command instead of delete and place.
-                let _ = graphics.composition.record(
-                    CompositionFeature::InteractivePlacement,
-                    composition.state,
-                    composition.source,
-                    composition.confidence,
-                );
                 graphics.transfer = graphics.transfer.with_temp_file(probe.temp_file());
                 graphics
             }
             _ => graphics,
         };
+        let mut graphics = graphics;
+        // Placing an image again under an id it already has moves that placement; the protocol
+        // has no separate capability for it. A terminal that shows images therefore moves a
+        // placement in one command instead of deleting it and placing it anew.
+        let media = graphics.composition.evidence(CompositionFeature::StaticMedia);
+        let _ = graphics.composition.record(
+            CompositionFeature::InteractivePlacement,
+            media.state,
+            media.source,
+            media.confidence,
+        );
         Some(TrustedGraphicsEvidence {
             geometry: geometry.capabilities().clone(),
             graphics,
