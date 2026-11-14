@@ -1,75 +1,95 @@
 import { describe, expect, it } from "vitest";
 import {
   normalizeNativeOverlayGeometry,
+  type NativeOverlayGeometryHitRegion,
   type NativeOverlayGeometryPlacement,
   type NativeOverlayPlan,
 } from "../../src/jsx/native-overlay.ts";
 
+const syntheticRoot = "18446744073709551615";
+const projectionId = "18446744073709551614";
+const rect = { column: 0, row: 0, width: 20, height: 24 };
+
+function placement(
+  nativeNode: string,
+  sourceOrder: number,
+  overrides: Partial<NativeOverlayGeometryPlacement> = {},
+): NativeOverlayGeometryPlacement {
+  return {
+    node: nativeNode,
+    generation: "4",
+    nativeNode,
+    owner: null,
+    nativeOwner: null,
+    rect,
+    contentRect: rect,
+    clippedRect: rect,
+    scrollExtent: { width: 20, height: 24 },
+    scrollOffset: { columns: 0, rows: 0 },
+    visible: true,
+    isOverlay: false,
+    zIndex: 0,
+    sourceOrder,
+    ...overrides,
+  };
+}
+
+/** The region native publishes for a placement: an overlay placement targets its owner. */
+function hitRegion(
+  nativeTarget: string,
+  paintOrder: number,
+  overrides: Partial<NativeOverlayGeometryHitRegion> = {},
+): NativeOverlayGeometryHitRegion {
+  const target = { node: nativeTarget, nativeNode: nativeTarget, generation: "4" };
+  return {
+    target,
+    owner: target,
+    rect,
+    clipRect: rect,
+    ownerSpan: rect,
+    scrollOffset: { columns: 0, rows: 0 },
+    visible: true,
+    paintOrder,
+    ...overrides,
+  };
+}
+
+/** One overlay element, native node 100 and semantic node 42, projected as `projectionId`. */
+function plan(): NativeOverlayPlan {
+  return {
+    overlays: [],
+    retainedNativeNodes: new Set(["100"]),
+    bindings: new Map([
+      [
+        projectionId,
+        {
+          semanticNode: "42",
+          semanticOwner: null,
+          nativeNode: "100",
+          generation: "4",
+          nativeOwner: syntheticRoot,
+          ownerGeneration: "1",
+        },
+      ],
+    ]),
+  };
+}
+
 describe("native overlay geometry", () => {
   it("keeps a root modal hit-region owner on its semantic placement, not the synthetic root", () => {
-    const rect = { column: 0, row: 0, width: 20, height: 24 };
-    const syntheticRoot = "18446744073709551615";
-    const placement: NativeOverlayGeometryPlacement = {
-      node: "100",
-      generation: "4",
-      nativeNode: "100",
-      owner: null,
-      nativeOwner: syntheticRoot,
-      rect,
-      contentRect: rect,
-      clippedRect: rect,
-      scrollExtent: { width: 20, height: 24 },
-      scrollOffset: { columns: 0, rows: 0 },
-      visible: true,
-      isOverlay: true,
-      zIndex: 2,
-      sourceOrder: 1,
-    };
-    const plan: NativeOverlayPlan = {
-      overlays: [],
-      retainedNativeNodes: new Set(),
-      bindings: new Map([
-        [
-          "100",
-          {
-            semanticNode: "42",
-            semanticOwner: null,
-            nativeNode: "100",
-            generation: "4",
-            nativeOwner: syntheticRoot,
-            ownerGeneration: "1",
-          },
-        ],
-      ]),
-    };
     const normalized = normalizeNativeOverlayGeometry(
       {
         geometryHash: "root-modal",
         placements: [
-          {
-            ...placement,
-            node: syntheticRoot,
-            nativeNode: syntheticRoot,
-            generation: "1",
-            sourceOrder: 0,
-          },
-          placement,
+          placement(syntheticRoot, 0, { generation: "1" }),
+          placement("100", 1, { nativeOwner: syntheticRoot, zIndex: 2 }),
+          placement(projectionId, 2, { isOverlay: true, nativeOwner: "100", zIndex: 2 }),
         ],
-        hitRegions: [
-          {
-            target: { node: "100", nativeNode: "100", generation: "4" },
-            owner: { node: syntheticRoot, nativeNode: syntheticRoot, generation: "1" },
-            rect,
-            clipRect: rect,
-            ownerSpan: rect,
-            scrollOffset: { columns: 0, rows: 0 },
-            visible: true,
-            paintOrder: 1,
-          },
-        ],
+        hitRegions: [hitRegion("100", 1), hitRegion("100", 2)],
       },
-      plan,
+      plan(),
     );
+    expect(normalized.hitRegions).toHaveLength(1);
     const region = normalized.hitRegions[0];
     expect(region?.owner).toEqual({ node: "42", nativeNode: "100", generation: "4" });
     expect(
@@ -78,5 +98,68 @@ describe("native overlay geometry", () => {
       node: region?.owner.node,
       generation: region?.owner.generation,
     });
+  });
+
+  it("names the overlay by its native target when z-index reorders the content beside it", () => {
+    // Native ranks by stacking level before source order: the z-index box 1 paints last, so
+    // the ranks are 2, 100, its projection, 1 — not the source order 1, 2, 100, projection.
+    const normalized = normalizeNativeOverlayGeometry(
+      {
+        geometryHash: "z-index-beside-overlay",
+        placements: [
+          placement("1", 0),
+          placement("2", 1),
+          placement("100", 2),
+          placement(projectionId, 3, { isOverlay: true, nativeOwner: "100" }),
+        ],
+        hitRegions: [
+          hitRegion("1", 3),
+          hitRegion("2", 0),
+          hitRegion("100", 1),
+          hitRegion("100", 2),
+        ],
+      },
+      plan(),
+    );
+    expect(normalized.hitRegions.map((region) => [region.target.node, region.paintOrder])).toEqual([
+      ["1", 3],
+      ["2", 0],
+      ["42", 3],
+    ]);
+    expect(normalized.hitRegions[2]?.target).toEqual({
+      node: "42",
+      nativeNode: "100",
+      generation: "4",
+    });
+  });
+
+  it("takes the projection's region, not the one of its retained source", () => {
+    const scope = { node: "100", nativeNode: "100", generation: "4" };
+    const parent = { node: "7", nativeNode: "7", generation: "4" };
+    const normalized = normalizeNativeOverlayGeometry(
+      {
+        geometryHash: "projection-twins",
+        placements: [
+          placement("7", 0),
+          placement("100", 1, { nativeOwner: "7", zIndex: 2 }),
+          placement(projectionId, 2, {
+            isOverlay: true,
+            nativeOwner: "100",
+            zIndex: 2,
+            backdrop: true,
+            modalScope: scope,
+          }),
+        ],
+        hitRegions: [
+          hitRegion("7", 0),
+          hitRegion("100", 1, { owner: parent }),
+          hitRegion("100", 2, { modalScope: scope }),
+          hitRegion("100", 3, { backdrop: true, modalScope: scope }),
+        ],
+      },
+      plan(),
+    );
+    expect(normalized.hitRegions.map((region) => region.target.node)).toEqual(["7", "42"]);
+    expect(normalized.hitRegions[1]).toMatchObject({ backdrop: true, modalScope: scope });
   });
 });

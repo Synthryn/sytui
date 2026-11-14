@@ -260,6 +260,12 @@ rerender }`.
 
 ### Fixed
 
+- The pointer evidence of an overlay keeps naming the overlay's own element when a `z-index` box
+  shares the screen with it. The binding matched native hit regions to overlay placements by a
+  paint order it recomputed from source order, so a `z-index` reorder could label an ordinary
+  box's region as the overlay's and leave the overlay's region on its hidden source. With no
+  native hit regions, a published hit region also keeps its own paint order instead of layout
+  order.
 - A click or hover where stacked boxes overlap now reaches the box painted on top. Pointer hit
   testing ignored CSS `z-index`, so a `z-1` box lost the pointer to a later sibling it covered,
   and a `-z-10` child of a `relative z-0` card took it from the card's text painted over it.

@@ -544,7 +544,9 @@ function nativeHitRegionForArtifact(
       owner: nativeOwner,
       ...values,
       layer: region.layer,
-      paintOrder: nativeHitRegion?.paintOrder ?? targetPlacement?.sourceOrder ?? region.paintOrder,
+      // Without native hit regions the publisher's paint order stands: a placement's source
+      // order is layout order, which z-index does not follow.
+      paintOrder: nativeHitRegion?.paintOrder ?? region.paintOrder,
       visible: nativeHitRegion?.visible ?? targetPlacement?.visible ?? region.visible,
       pointerEvents: nativeHitRegion?.pointerEvents ?? region.pointerEvents,
       disabled: nativeHitRegion?.disabled ?? region.disabled,

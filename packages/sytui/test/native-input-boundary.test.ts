@@ -191,6 +191,38 @@ describe("native input evidence", () => {
     expect(evidence.hitRegions?.[0]?.scrollOffset).toBeUndefined();
   });
 
+  it("keeps the published paint order of a z-index reorder when native sends no hit regions", () => {
+    const source = artifacts();
+    // Target 11 is first in layout order and painted on top; 22 overlaps it underneath.
+    const evidence = nativeEvidence(
+      {
+        acknowledged: true,
+        transaction: "5",
+        sessionGeneration: "9",
+        sceneRevision: "4",
+        rootEpoch: "2",
+        viewport: { columns: 80, rows: 24 },
+      },
+      {
+        ...source,
+        hitRegions: source.hitRegions.flatMap((region) => [
+          { ...region, paintOrder: 1 },
+          { ...region, targetId: 22n, ownerId: 22n, paintOrder: 0 },
+        ]),
+      },
+      {
+        ...geometry(),
+        hitRegions: undefined,
+        placements: [geometryPlacement("11", "3", 4), geometryPlacement("22", "7", 4)],
+      },
+    );
+
+    expect(evidence.hitRegions?.map((entry) => [entry.target.node, entry.paintOrder])).toEqual([
+      [11n, 1],
+      [22n, 0],
+    ]);
+  });
+
   it("binds native handles to public targets for pointer and focus evidence", () => {
     const bindings: readonly NativeTargetBinding[] = [
       { publicNode: "11", nativeNode: "101", generation: "3" },

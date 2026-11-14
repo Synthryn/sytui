@@ -89,6 +89,7 @@ export interface NativeOverlayGeometryHitRegion {
   readonly visible: boolean;
   readonly paintOrder: number;
   readonly backdrop?: boolean;
+  readonly modalScope?: NativeOverlayGeometryTarget | null;
 }
 
 export interface NativeOverlayGeometry {
@@ -667,21 +668,37 @@ function normalizeNativeOverlayHitRegions(
   normalizedPlacements: readonly NativeOverlayGeometryPlacement[],
   plan: NativeOverlayPlan,
 ): readonly NativeOverlayGeometryHitRegion[] {
-  const paintOrder = nativePaintOrder(source.placements);
+  const projections = new Map<string, NativeOverlayGeometryPlacement>();
+  for (const placement of source.placements) {
+    if (
+      placement.isOverlay &&
+      placement.nativeOwner !== null &&
+      plan.bindings.has(placement.nativeNode)
+    ) {
+      projections.set(placement.nativeOwner, placement);
+    }
+  }
   const normalizedByNode = new Map(
     normalizedPlacements.map((placement) => [placement.node, placement] as const),
   );
+  const projected = new Set<string>();
   return (source.hitRegions ?? []).flatMap((region) => {
-    const placement = paintOrder.get(region.paintOrder);
-    if (placement !== undefined && plan.retainedNativeNodes.has(placement.nativeNode)) return [];
-    const binding = placement === undefined ? undefined : plan.bindings.get(placement.nativeNode);
-    if (binding === undefined) return [region];
+    const nativeTarget = region.target.nativeNode;
+    const projection = projections.get(nativeTarget);
+    const binding = projection === undefined ? undefined : plan.bindings.get(projection.nativeNode);
+    if (projection === undefined || binding === undefined) {
+      return plan.retainedNativeNodes.has(nativeTarget) ? [] : [region];
+    }
+    // The retained source of a projection can publish the same target/owner key; only one
+    // region per projection survives, and the others differ at most in paint order.
+    if (!isProjectionRegion(region, projection) || projected.has(nativeTarget)) return [];
     const targetPlacement = normalizedByNode.get(binding.semanticNode);
     const ownerPlacement =
       binding.semanticOwner === null
         ? targetPlacement
         : normalizedByNode.get(binding.semanticOwner);
     if (targetPlacement === undefined || ownerPlacement === undefined) return [];
+    projected.add(nativeTarget);
     const target = Object.freeze({
       node: binding.semanticNode,
       generation: binding.generation,
@@ -704,41 +721,16 @@ function normalizeNativeOverlayHitRegions(
   });
 }
 
-function nativePaintOrder(
-  placements: readonly NativeOverlayGeometryPlacement[],
-): ReadonlyMap<number, NativeOverlayGeometryPlacement> {
-  const modalGroupOrder = new Map<string, number>();
-  for (const placement of placements) {
-    const scope = placement.modalScope;
-    if (scope === undefined || scope === null) continue;
-    const current = modalGroupOrder.get(scope.nativeNode);
-    if (current === undefined || placement.sourceOrder < current) {
-      modalGroupOrder.set(scope.nativeNode, placement.sourceOrder);
-    }
-  }
-  const ordered = placements
-    .map((placement, index) => ({ index, placement }))
-    .toSorted(
-      (left, right) =>
-        left.placement.zIndex - right.placement.zIndex ||
-        (left.placement.zIndex === 2 ? modalGroupOrderFor(left.placement, modalGroupOrder) : 0) -
-          (right.placement.zIndex === 2
-            ? modalGroupOrderFor(right.placement, modalGroupOrder)
-            : 0) ||
-        Number(!(left.placement.backdrop ?? false)) -
-          Number(!(right.placement.backdrop ?? false)) ||
-        left.placement.sourceOrder - right.placement.sourceOrder ||
-        left.index - right.index,
-    );
-  return new Map(ordered.map(({ placement }, index) => [index, placement] as const));
-}
-
-function modalGroupOrderFor(
-  placement: NativeOverlayGeometryPlacement,
-  groups: ReadonlyMap<string, number>,
-): number {
-  const scope = placement.modalScope;
-  return scope === undefined || scope === null
-    ? placement.sourceOrder
-    : (groups.get(scope.nativeNode) ?? placement.sourceOrder);
+/** Whether `region` is the one native publishes for the overlay placement `projection`. */
+function isProjectionRegion(
+  region: NativeOverlayGeometryHitRegion,
+  projection: NativeOverlayGeometryPlacement,
+): boolean {
+  return (
+    region.owner.nativeNode === region.target.nativeNode &&
+    (region.backdrop ?? false) === (projection.backdrop ?? false) &&
+    (projection.modalScope === undefined ||
+      projection.modalScope === null ||
+      region.modalScope?.nativeNode === projection.modalScope.nativeNode)
+  );
 }
