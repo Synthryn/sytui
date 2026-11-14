@@ -19,7 +19,13 @@ import { ColorThumb } from "../../src/components/color-thumb/index.ts";
 import { ColorWheel, ColorWheelTrack } from "../../src/components/color-wheel/index.ts";
 import doc_wheel from "../../src/components/color-wheel/color-wheel.doc.ts";
 import { Label } from "../../src/components/label/label.ts";
-import { parseColor, type Color, type ColorChannel } from "../../src/components/shared/color.ts";
+import {
+  atFraction,
+  channelStops,
+  parseColor,
+  type Color,
+  type ColorChannel,
+} from "../../src/components/shared/color.ts";
 import { I18nProvider } from "../../src/components/shared/i18n.ts";
 import { SliderOutput, SliderTrack } from "../../src/components/slider/index.ts";
 import { Input } from "../../src/components/text-field/input.ts";
@@ -403,6 +409,21 @@ const area = (props: Record<string, unknown> = {}): ReactElement =>
     },
     h(ColorThumb),
   );
+
+describe("gradient stops", () => {
+  it("are whole #rrggbb colours when a channel sits at a fraction of its range", () => {
+    // Half of green's range is 127.5; the row of an RGB area sweeps red from there.
+    const row = atFraction(parseColor("#336699"), "green", 0.5);
+
+    expect(channelStops(row, "red")).toEqual([
+      "#008099",
+      "#408099",
+      "#808099",
+      "#BF8099",
+      "#FF8099",
+    ]);
+  });
+});
 
 describe("ColorArea", () => {
   afterEach(unmountAll);

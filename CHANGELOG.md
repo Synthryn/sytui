@@ -241,6 +241,8 @@ rerender }`.
 
 ### Fixed
 
+- A `ColorArea` over red, green or blue painted no plane: a row's colour sat at a fraction of a
+  channel, and its gradient stops were written with the fraction inside the hex digits.
 - The wheel scrolled a program inside `TerminalSurface` the wrong way: wheel up was forwarded as
   wheel down and the reverse.
 - The runtime measured a character, a combining mark or joiner, and an emoji variation selector

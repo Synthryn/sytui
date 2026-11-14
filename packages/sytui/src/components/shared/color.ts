@@ -17,7 +17,15 @@ export function toColor(value: ColorValue): Color {
 
 /** The opaque `#rrggbb` of a colour: what a cell can show. Alpha is dropped. */
 export function hexOf(color: Color): string {
-  return color.toString("hex");
+  // A channel set to a fraction of its range is not whole, and the colour's own hex form then
+  // writes the fraction into the digits.
+  const rgb = color.toFormat("rgb");
+  const part = (channel: "red" | "green" | "blue"): string =>
+    Math.min(255, Math.max(0, Math.round(rgb.getChannelValue(channel))))
+      .toString(16)
+      .padStart(2, "0")
+      .toUpperCase();
+  return `#${part("red")}${part("green")}${part("blue")}`;
 }
 
 /** Whether two colours are the same colour with the same alpha, whatever space they are written in. */
