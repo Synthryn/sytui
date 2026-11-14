@@ -19,11 +19,13 @@ const COMPACT_LEGACY_BACKGROUND_MASK: u64 =
 const SELECTION_BACKGROUND_CODE: u64 = 5;
 
 impl NativeFrameSnapshot {
-    pub(crate) fn from_committed(
+    /// The frame identity and cursor of a committed frame, without its span and cell tables:
+    /// those are built from the committed screen when something reads them.
+    pub(crate) fn header_from_committed(
         frame: &CommittedFrame,
         profile: UnicodeProfile,
     ) -> BindingResult<Self> {
-        Self::from_screen_with_profile(frame.screen(), frame.composite().cursor(), profile)
+        Self::header(frame.screen(), frame.composite().cursor(), profile)
     }
 
     #[cfg(test)]
@@ -31,10 +33,12 @@ impl NativeFrameSnapshot {
         screen: &ScreenBuffer,
         cursor: Option<CursorLocation>,
     ) -> BindingResult<Self> {
-        Self::from_screen_with_profile(screen, cursor, sytui_engine::default_unicode_profile())
+        let (spans, cells) = Self::tables(screen)?;
+        let header = Self::header(screen, cursor, sytui_engine::default_unicode_profile())?;
+        Ok(Self { spans, cells, ..header })
     }
 
-    fn from_screen_with_profile(
+    fn header(
         screen: &ScreenBuffer,
         cursor: Option<CursorLocation>,
         profile: UnicodeProfile,
@@ -43,13 +47,6 @@ impl NativeFrameSnapshot {
             .map_err(|_| BindingError::internal("native frame columns exceed Node-API range"))?;
         let rows = u32::try_from(screen.rows())
             .map_err(|_| BindingError::internal("native frame rows exceed Node-API range"))?;
-        let mut spans = Vec::new();
-        let mut span_ids: Vec<Option<String>> = vec![None; screen.cell_count()];
-        let mut cells = Vec::with_capacity(screen.cell_count());
-        for (index, cell) in screen.cells().iter().copied().enumerate() {
-            let cell_value = native_frame_cell(screen, index, cell, &mut spans, &mut span_ids)?;
-            cells.push(cell_value);
-        }
         let cursor = cursor.map(native_frame_cursor).transpose()?;
         let frame_hash = native_frame_hash(screen, cursor.as_ref(), profile);
         Ok(Self {
@@ -57,10 +54,42 @@ impl NativeFrameSnapshot {
             unicode_profile: profile.id.to_string(),
             columns,
             rows,
-            spans,
-            cells,
+            spans: Vec::new(),
+            cells: Vec::new(),
             cursor,
         })
+    }
+
+    /// The span and cell tables of a screen, in row-major order.
+    pub(crate) fn tables(
+        screen: &ScreenBuffer,
+    ) -> BindingResult<(Vec<NativeFrameSpan>, Vec<NativeFrameCell>)> {
+        let mut spans = Vec::new();
+        let mut span_ids: Vec<Option<String>> = vec![None; screen.cell_count()];
+        let mut cells = Vec::with_capacity(screen.cell_count());
+        for (index, cell) in screen.cells().iter().copied().enumerate() {
+            let cell_value = native_frame_cell(screen, index, cell, &mut spans, &mut span_ids)?;
+            cells.push(cell_value);
+        }
+        Ok((spans, cells))
+    }
+
+    /// The span of the grapheme covering one cell, as `tables` would report it but without an
+    /// identifier: that is the span's position in the whole table.
+    pub(crate) fn span_at(
+        screen: &ScreenBuffer,
+        row: usize,
+        column: usize,
+    ) -> BindingResult<Option<NativeFrameSpan>> {
+        let head_column = match screen.cell(row, column).map(ScreenCell::role) {
+            None | Some(CellRole::Empty) => return Ok(None),
+            Some(CellRole::Head) => column,
+            Some(CellRole::Continuation { head_column }) => head_column,
+        };
+        let head = screen.cell(row, head_column).ok_or_else(|| {
+            BindingError::internal("native continuation cell has no preceding head grapheme")
+        })?;
+        native_frame_span(screen, row, head_column, head, String::new()).map(Some)
     }
 }
 
@@ -99,13 +128,33 @@ fn native_frame_head_cell(
     spans: &mut Vec<NativeFrameSpan>,
     span_ids: &mut [Option<String>],
 ) -> BindingResult<NativeFrameCell> {
+    let id = spans.len().to_string();
+    span_ids[index] = Some(id.clone());
+    spans.push(native_frame_span(screen, row, column, cell, id.clone())?);
+    Ok(NativeFrameCell {
+        kind: String::from("head"),
+        span_id: Some(id),
+        head_offset: None,
+        style_id: native_frame_style_id(cell),
+        selectable: cell.selectable(),
+        selected: cell.selected(),
+        renderer_selected: cell.renderer_selected(),
+    })
+}
+
+fn native_frame_span(
+    screen: &ScreenBuffer,
+    row: usize,
+    column: usize,
+    cell: ScreenCell,
+    id: String,
+) -> BindingResult<NativeFrameSpan> {
     let glyph_id = cell
         .glyph_id()
         .ok_or_else(|| BindingError::internal("native head cell has no retained glyph"))?;
     let glyph = screen
         .glyph(glyph_id)
         .ok_or_else(|| BindingError::internal("native head cell refers to a missing glyph"))?;
-    let id = spans.len().to_string();
     let row = u32::try_from(row)
         .map_err(|_| BindingError::internal("native frame span row exceeds Node-API range"))?;
     let column = u32::try_from(column)
@@ -129,9 +178,8 @@ fn native_frame_head_cell(
         (None, None)
     };
     let source_node = glyph.source_owner().map(|owner| owner.to_string());
-    span_ids[index] = Some(id.clone());
-    spans.push(NativeFrameSpan {
-        id: id.clone(),
+    Ok(NativeFrameSpan {
+        id,
         row,
         column,
         width,
@@ -141,15 +189,6 @@ fn native_frame_head_cell(
         source_end,
         source_node,
         selectable: glyph.selectable(),
-        selected: cell.selected(),
-        renderer_selected: cell.renderer_selected(),
-    });
-    Ok(NativeFrameCell {
-        kind: String::from("head"),
-        span_id: Some(id),
-        head_offset: None,
-        style_id: native_frame_style_id(cell),
-        selectable: cell.selectable(),
         selected: cell.selected(),
         renderer_selected: cell.renderer_selected(),
     })

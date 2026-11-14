@@ -134,6 +134,10 @@ rerender }`.
   on the native input route too. Each report used to be routed on its own, so a burst of forty
   spread over eight or nine frames. A reversal, another position or any other input in between
   still ends the run, and a mouse handler still sees every report.
+- A commit no longer builds the span and cell tables of its frame. The native session keeps the
+  committed screen and builds the tables when the host reads them (`frameSnapshot`, a full drain, the
+  last applied commit), so the per-commit cost no longer grows with the tables. A retained frame
+  is now charged at the size of its screen.
 - A scroll step moves each image that stays on screen with one command. Every placement used
   to be deleted and placed again under a new id, because nothing ever told the output stage that
   the terminal can move a placement, and because placement ids follow paint order, which shifts

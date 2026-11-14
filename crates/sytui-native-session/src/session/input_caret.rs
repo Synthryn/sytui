@@ -282,7 +282,8 @@ impl NativeSession {
         if source_node != native_node || source_start > source_end {
             return Ok(None);
         }
-        let (source_offset_utf16, affinity) = if span.local_cell < span.width.div_ceil(2) {
+        let local_cell = query.hit_test.column.saturating_sub(span.column);
+        let (source_offset_utf16, affinity) = if local_cell < span.width.div_ceil(2) {
             (source_start, "leading")
         } else {
             (source_end, "trailing")

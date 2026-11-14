@@ -182,7 +182,7 @@ pub(crate) fn execute_commit(
     };
     let observable_text_bytes = observables.text_bytes();
     let authority = observables.clone();
-    let event = match CompactNativeEvent::from_native(event) {
+    let event = match CompactNativeEvent::from_native(event, Some(frame.screen())) {
         Ok(mut event) => {
             if let Some(shared) = shared_geometry {
                 event.share_geometry(shared);
@@ -413,7 +413,7 @@ pub(crate) fn execute_commit(
         || {
             applied_witness.as_ref().map_or_else(
                 || format!("native-{transaction}"),
-                |applied| applied.native_frame.frame_hash.clone(),
+                |applied| applied.frame_hash().to_owned(),
             )
         },
         |frame| frame,

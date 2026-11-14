@@ -5372,13 +5372,16 @@ mod standalone_worker_completion_tests {
     fn completed_event_stays_hidden_until_final_receipt_publication() {
         let mut state =
             SessionState { worker_completion_probe_enabled: true, ..SessionState::default() };
-        let event = CompactNativeEvent::from_native(NativeEvent {
-            kind: String::from("commit"),
-            transaction: String::from("1"),
-            node_count: 0,
-            applied: None,
-            style_diagnostics: None,
-        })
+        let event = CompactNativeEvent::from_native(
+            NativeEvent {
+                kind: String::from("commit"),
+                transaction: String::from("1"),
+                node_count: 0,
+                applied: None,
+                style_diagnostics: None,
+            },
+            None,
+        )
         .expect("compact event");
         state.completed.push_back(CompletedCommit::Event {
             event: Box::new(event),

@@ -313,8 +313,10 @@ pub(in crate::session) fn apply_pending_commit(
         rich_budget,
     )?;
     candidate.enter_frame_phase(FramePhase::Receipt);
+    // Header only: the receipt retains the committed screen and builds the span and cell
+    // tables when something reads them.
     let native_frame =
-        NativeFrameSnapshot::from_committed(&frame, pending.context.unicode_profile)?;
+        NativeFrameSnapshot::header_from_committed(&frame, pending.context.unicode_profile)?;
     let node_count = candidate.node_count();
     let mut event = NativeEvent::from(SemanticEvent { transaction, node_count });
     event.style_diagnostics = (!style_diagnostics.is_empty()).then_some(style_diagnostics);

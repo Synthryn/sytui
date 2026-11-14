@@ -639,13 +639,16 @@ mod completion_wait_tests {
 
     fn state_with_event(transaction: &str) -> Mutex<SessionState> {
         let mut state = SessionState::default();
-        let event = CompactNativeEvent::from_native(NativeEvent {
-            kind: String::from("commit"),
-            transaction: String::from(transaction),
-            node_count: 0,
-            applied: None,
-            style_diagnostics: None,
-        })
+        let event = CompactNativeEvent::from_native(
+            NativeEvent {
+                kind: String::from("commit"),
+                transaction: String::from(transaction),
+                node_count: 0,
+                applied: None,
+                style_diagnostics: None,
+            },
+            None,
+        )
         .expect("compact completion event");
         state.completed.push_back(CompletedCommit::Event {
             event: Box::new(event),
