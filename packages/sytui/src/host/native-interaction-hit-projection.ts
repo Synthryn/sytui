@@ -38,35 +38,6 @@ interface ProjectedHitRegion {
   readonly result: ArtifactRegion;
 }
 
-type OptionalRect = InteractionRect | null | undefined;
-
-function sameRect(next: OptionalRect, published: OptionalRect): boolean {
-  if (next === undefined || next === null || published === undefined || published === null) {
-    return next === published;
-  }
-  return (
-    next.column === published.column &&
-    next.row === published.row &&
-    next.width === published.width &&
-    next.height === published.height
-  );
-}
-
-/** Whether projecting `region` onto the published `original` would rebuild exactly `original`. */
-function repeatsOriginal(region: NativeInteractionHitRegion, original: ArtifactRegion): boolean {
-  return (
-    sameRect(region.rect, original.rect) &&
-    (region.clipRect === undefined || sameRect(region.clipRect, original.clipRect)) &&
-    (region.ownerSpan === undefined || sameRect(region.ownerSpan, original.ownerSpan)) &&
-    (region.scrollOffset === undefined ||
-      (original.scrollOffset !== undefined &&
-        region.scrollOffset.column === original.scrollOffset.column &&
-        region.scrollOffset.row === original.scrollOffset.row)) &&
-    (region.paintOrder === undefined || region.paintOrder === original.paintOrder) &&
-    (region.visible === undefined || region.visible === original.visible)
-  );
-}
-
 // A frozen native region projects to the same record while the artifact facts it reads stay put.
 const PROJECTED_HIT_REGIONS = new WeakMap<NativeInteractionHitRegion, ProjectedHitRegion>();
 
@@ -88,8 +59,6 @@ export function projectedHitRegion(
   ) {
     return known.result;
   }
-  // A steady frame: native geometry repeats what the published record says, so nothing is rebuilt.
-  if (original !== undefined && repeatsOriginal(region, original)) return original;
   const derived =
     original ??
     Object.freeze({

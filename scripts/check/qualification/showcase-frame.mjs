@@ -79,13 +79,17 @@ function livePlacements(commands) {
   );
 }
 
-/** The screen as drawn just before the quit key: cell backgrounds, then the images over them. */
-export function compose(run, screen) {
+/**
+ * The screen once the output up to `end` is drawn (by default just before the quit key): cell
+ * backgrounds, then the images over them. `placed` is 1 for each pixel an opaque image pixel covers.
+ */
+export function compose(run, screen, end = run.stepOffsets.at(-1).offset) {
   const cell = screen.cell;
   const width = screen.columns * cell.width;
   const height = screen.rows * cell.height;
-  const drawn = run.transcript.subarray(0, run.stepOffsets.at(-1).offset);
+  const drawn = run.transcript.subarray(0, end);
   const canvas = Buffer.alloc(width * height * 4);
+  const placed = new Uint8Array(width * height);
   for (let at = 3; at < canvas.length; at += 4) canvas[at] = 255;
   renderStyledCells(drawn, screen).backgrounds.forEach((cells, row) => {
     cells.forEach((background, column) => {
@@ -129,6 +133,7 @@ export function compose(run, screen) {
         const alpha = upload.rgba[from + 3];
         if (alpha === 0) continue;
         const to = (screenY * width + screenX) * 4;
+        if (alpha === 255) placed[to / 4] = 1;
         for (let channel = 0; channel < 3; channel += 1) {
           canvas[to + channel] = Math.round(
             (upload.rgba[from + channel] * alpha + canvas[to + channel] * (255 - alpha)) / 255,
@@ -137,7 +142,7 @@ export function compose(run, screen) {
       }
     }
   }
-  return { width, height, rgba: canvas };
+  return { width, height, rgba: canvas, placed };
 }
 
 /** How many pixels of two equally sized images differ. */

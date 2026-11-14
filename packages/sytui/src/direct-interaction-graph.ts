@@ -1,4 +1,5 @@
 import { EventDispatcher, type InteractionResult } from "./core/index.ts";
+import type { AccessibilitySnapshot } from "./spec/index.ts";
 import type { InputInteractionArtifactSnapshot } from "./host/index.ts";
 
 import {
@@ -90,8 +91,8 @@ class Graph implements DirectInteractionGraph {
   readonly #listening = new Map<DirectInstance, (() => void)[]>();
 
   #active: Active | null = null;
-  /** The previous snapshot: unchanged records are reused from it by identity. */
-  #lastSnapshot: InputInteractionArtifactSnapshot | undefined;
+  /** The previous projection: unchanged accessibility records are reused from it by identity. */
+  #lastAccessibility: AccessibilitySnapshot | undefined;
   #pendingFocus: bigint | null = null;
   #focusFlushes = 0;
   /** The focused node when the pending request was refused. */
@@ -268,9 +269,9 @@ class Graph implements DirectInteractionGraph {
       },
       revision,
       sessionGeneration,
-      this.#lastSnapshot,
+      this.#lastAccessibility,
     );
-    this.#lastSnapshot = snapshot;
+    this.#lastAccessibility = snapshot.accessibility;
     return snapshot;
   }
 

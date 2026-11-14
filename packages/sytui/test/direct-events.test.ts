@@ -26,6 +26,7 @@ const list = (order: string[]) =>
 
 const pressTarget = (props: Record<string, unknown>) =>
   h("view", null, h("view", { id: "b", ...props }));
+<<<<<<< ours
 
 const labelled = (label: string, pointerEvents: string, ids: readonly string[]) =>
   h(
@@ -35,6 +36,8 @@ const labelled = (label: string, pointerEvents: string, ids: readonly string[]) 
       h("view", { id, key: id, onPress: () => undefined, "aria-label": label, pointerEvents }),
     ),
   );
+=======
+>>>>>>> theirs
 
 describe("direct press", () => {
   it("orders PressStart, PressEnd, Press on a click", async () => {
@@ -411,6 +414,7 @@ describe("direct interaction snapshot", () => {
     await fixture.key("Enter");
     fixture.events.acceptCommit(null);
     expect(log).toEqual([]);
+<<<<<<< ours
   });
 
   it("hands over the records of unchanged elements again and the host publishes those", () => {
@@ -448,5 +452,7 @@ describe("direct interaction snapshot", () => {
     expect(first.bindings.map((binding) => binding.title)).toEqual(["Open", "Open"]);
     expect(first.targets.map((target) => target.pointerEvents)).toEqual(["auto", "auto", "auto"]);
     expect(first.focusScopes).toEqual([{ id: "root", nodeIds: [a, b] }]);
+=======
+>>>>>>> theirs
   });
 });

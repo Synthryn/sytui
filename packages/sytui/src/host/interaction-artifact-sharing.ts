@@ -1,5 +1,3 @@
-import { types as nodeTypes } from "node:util";
-
 import { normalizeJsonValue } from "../spec/index.ts";
 import type { InputInteractionArtifactSnapshot } from "./interaction-artifacts.ts";
 
@@ -176,45 +174,11 @@ function ownData(object: object, vouched: boolean, key: string): unknown {
 
 export const DEEP_FROZEN = new WeakSet<object>();
 
-/** Deeper data is copied instead: the copy handles cycles, the adoption check does not. */
-const MAX_ADOPTED_DEPTH = 8;
-
-/**
- * Whether `value` already is what a copy of it would be: a frozen plain object or dense array of
- * enumerable own data properties holding primitives or more such data. Nothing can change it any
- * more, so it is published as is; a producer that hands it over again is then matched by identity.
- */
-function adoptFrozenData(value: object, depth = 0): boolean {
-  if (DEEP_FROZEN.has(value)) return true;
-  if (depth > MAX_ADOPTED_DEPTH || !Object.isFrozen(value) || nodeTypes.isProxy(value)) {
-    return false;
-  }
-  const length = Array.isArray(value) ? value.length : null;
-  const prototype: unknown = Object.getPrototypeOf(value);
-  if (prototype !== (length === null ? Object.prototype : Array.prototype)) return false;
-  const keys = Reflect.ownKeys(value);
-  if (length !== null && keys.length !== length + 1) return false;
-  for (const key of keys) {
-    if (length !== null && key === "length") continue;
-    if (typeof key !== "string") return false;
-    const descriptor = Object.getOwnPropertyDescriptor(value, key);
-    if (descriptor === undefined || !("value" in descriptor) || descriptor.enumerable !== true) {
-      return false;
-    }
-    const child: unknown = descriptor.value;
-    if (typeof child === "object" && child !== null && !adoptFrozenData(child, depth + 1)) {
-      return false;
-    }
-  }
-  DEEP_FROZEN.add(value);
-  return true;
-}
-
 function deepCloneAndFreeze<Value>(value: Value, seen: WeakMap<object, object>): Value;
 function deepCloneAndFreeze(value: unknown, seen: WeakMap<object, object>): unknown {
   if (typeof value !== "object" || value === null) return value;
-  // Deeply frozen data never changes again: reuse, don't re-copy.
-  if (adoptFrozenData(value)) return value;
+  // Outputs of this function are deeply frozen and never change again: reuse, don't re-copy.
+  if (DEEP_FROZEN.has(value)) return value;
   const existing = seen.get(value);
   if (existing !== undefined) return existing;
 
