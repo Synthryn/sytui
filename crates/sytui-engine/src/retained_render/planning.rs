@@ -72,13 +72,19 @@ pub(crate) fn derive_graphics_plan_with_budget(
             &promotion,
             &promoted_source_orders,
             resources.text,
-            Some(geometry),
+            (geometry, true),
         )?;
         // Splitting trades pixels for placements; a frame the split would push
         // past its budget keeps whole groups.
         let count = promotion.promotions().len().saturating_add(split.0.len());
         if count > budget.max_placements.min(budget.max_resources).min(budget.max_surfaces) {
-            direct_raster_groups(&order, &promotion, &promoted_source_orders, resources.text, None)?
+            direct_raster_groups(
+                &order,
+                &promotion,
+                &promoted_source_orders,
+                resources.text,
+                (geometry, false),
+            )?
         } else {
             split
         }
@@ -566,19 +572,37 @@ type GroupKey = (crate::PaintContextId, i32, u64, Option<u64>);
 /// promoted context or a group of another owner lies between two entries.
 /// An opacity owner is the exception; its group opacity composites as one
 /// surface, so all of its entries stay together.
+///
+/// A flat fill is cells unless an earlier box that is pixels as a whole lies under it; then it
+/// is direct paint too, in the surface of the box when nothing else stacks between them.
 fn direct_raster_groups<'a>(
     order: &PaintOrder<'a>,
     promotion: &crate::RasterPromotionPlan,
     promoted_source_orders: &BTreeSet<usize>,
     text: &TextRaster<'_>,
-    split: Option<&PixelGeometry>,
+    (geometry, split): (&PixelGeometry, bool),
 ) -> Result<DirectGroups<'a>, FramePipelineError> {
-    let surfaces = promotion
+    let mut surfaces = BTreeSet::new();
+    let mut surface_bounds = BTreeMap::new();
+    for context in promotion
         .promotions()
         .iter()
         .filter(|context| promotion_context_admitted(context, promotion, order, text))
-        .flat_map(|context| context.source_orders().iter().copied())
-        .collect::<BTreeSet<_>>();
+    {
+        let bounds = align_to_cells(context.bounds(), geometry.identity().cell_dimensions())?;
+        surfaces.extend(context.source_orders().iter().copied());
+        surface_bounds.extend(context.source_orders().iter().map(|source| (*source, bounds)));
+    }
+    let filled = cell_filled_boxes(
+        order,
+        geometry,
+        split,
+        |entry| {
+            !promoted_source_orders.contains(&entry.source_order)
+                && direct_graphics_required(*entry, order)
+        },
+        |entry| surface_bounds.get(&entry.source_order).copied(),
+    )?;
     let mut groups: Vec<(GroupKey, Vec<crate::PaintOrderEntry<'a>>)> = Vec::new();
     // The group of the last surface met in painter order; `None` after a
     // promoted context.
@@ -589,7 +613,8 @@ fn direct_raster_groups<'a>(
             continue;
         }
         if promoted_source_orders.contains(&entry.source_order)
-            || !direct_graphics_required(entry, order)
+            || !(direct_graphics_required(entry, order)
+                || filled.raised.contains(&entry.source_order))
         {
             continue;
         }
@@ -625,47 +650,19 @@ fn direct_raster_groups<'a>(
         groups[index].1.push(entry);
         last = Some(index);
     }
-    let filled = match split {
-        Some(geometry) => {
-            let cell = geometry.identity().cell_dimensions();
-            let mut surface_bounds = BTreeMap::new();
-            for context in promotion
-                .promotions()
-                .iter()
-                .filter(|context| promotion_context_admitted(context, promotion, order, text))
-            {
-                let bounds = align_to_cells(context.bounds(), cell)?;
-                surface_bounds
-                    .extend(context.source_orders().iter().map(|source| (*source, bounds)));
-            }
-            Some(cell_filled_boxes(
-                order,
-                geometry,
-                |entry| {
-                    !promoted_source_orders.contains(&entry.source_order)
-                        && direct_graphics_required(*entry, order)
-                },
-                |entry| surface_bounds.get(&entry.source_order).copied(),
-            )?)
-        }
-        None => None,
-    };
     let mut direct_groups = Vec::new();
     let mut interiors = Vec::new();
     for ((context, _, _, _), entries) in groups {
         // A group with translucent layers of its own composites as one surface. A translucent
         // descendant drawn as another surface does not: it blends over this group's cells.
-        if let (Some(geometry), Some(filled)) = (split, filled.as_ref()) {
-            if effective_context_opacity(order, context) == u8::MAX
-                && entries
-                    .iter()
-                    .all(|entry| opacity_path(order, entry.context, context).is_empty())
-            {
-                if let Some(parts) = split_group(context, &entries, order, geometry, filled)? {
-                    direct_groups.extend(parts.groups);
-                    interiors.extend(parts.interiors);
-                    continue;
-                }
+        if split
+            && effective_context_opacity(order, context) == u8::MAX
+            && entries.iter().all(|entry| opacity_path(order, entry.context, context).is_empty())
+        {
+            if let Some(parts) = split_group(context, &entries, order, geometry, &filled)? {
+                direct_groups.extend(parts.groups);
+                interiors.extend(parts.interiors);
+                continue;
             }
         }
         let Some(bounds) = direct_group_bounds(&entries)? else { continue };

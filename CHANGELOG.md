@@ -272,6 +272,10 @@ rerender }`.
   `opacity` on a `text`) no longer turns that box into one opaque image. The image hid every
   background that cells paint inside the box: the swapped colors of an inverse run and the fill of
   boxes within it.
+- On the Kitty route, a box drawn as one image because of its shadow or gradient no longer hides
+  the flat backgrounds painted over it: the colors of an inverse run, a child with a plain `bg-*`
+  fill, and under a shadow the fill of a box without rounding. Those fills are now part of the
+  box's image.
 - The pointer evidence of an overlay keeps naming the overlay's own element when a `z-index` box
   shares the screen with it. The binding matched native hit regions to overlay placements by a
   paint order it recomputed from source order, so a `z-index` reorder could label an ordinary

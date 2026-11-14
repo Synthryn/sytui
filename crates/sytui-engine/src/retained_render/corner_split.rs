@@ -13,7 +13,7 @@
 use super::lowering::{effective_context_opacity, scope_shapes};
 use super::model::{DirectRasterGroup, intersect_rect, paint_rect, union_rect};
 use super::planning::{align_to_cells, graphics_node_bounds};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use crate::graphics_frame::CellInterior;
 use crate::paint::{arcs_clear_of, corner_squares};
@@ -27,24 +27,48 @@ use crate::{
 /// blocks in pixels and their cells.
 pub(super) struct CellFilledBoxes {
     boxes: BTreeMap<usize, (Vec<PaintRect>, CellInterior)>,
+    /// Opaque flat fills (by source order) that lie over the pixels of an earlier box. Their
+    /// cells would be hidden under that image, so they are pixels too.
+    pub(super) raised: BTreeSet<usize>,
     /// The first placement identity past every paint node: a split surface has
     /// no node of its own.
     base: usize,
 }
 
-/// Decide in painter order which rounded boxes cells fill. `direct` says
-/// whether an entry is direct graphics; `surface` gives the bounds of the
-/// promoted surface an entry is drawn into, if any.
+/// The bounds the pixels of `node` fill, hiding the cells beneath. A drop shadow lies under
+/// its whole box. A translucent flat fill, a border ring, an inset shadow and a vector path
+/// leave the cells inside their bounds showing.
+fn filled_bounds(node: &PaintNode) -> Option<PaintRect> {
+    match node {
+        PaintNode::RoundedRect(rect) => {
+            (rect.stroke == 0 && rect.fill.alpha != 0).then_some(rect.bounds)
+        }
+        PaintNode::Gradient(gradient) => Some(gradient.bounds),
+        PaintNode::Image(image) => image.decoded.as_ref().map(|_| image.bounds),
+        PaintNode::Shadow(shadow) => {
+            (!shadow.inset && shadow.color.alpha != 0).then_some(shadow.bounds)
+        }
+        _ => None,
+    }
+}
+
+/// Decide in painter order which rounded boxes cells fill (none unless `split`) and which
+/// flat fills an earlier image hides. `direct` says whether an entry is direct graphics;
+/// `surface` gives the bounds of the promoted surface an entry is drawn into, if any.
 pub(super) fn cell_filled_boxes<'a>(
     order: &PaintOrder<'a>,
     geometry: &PixelGeometry,
+    split: bool,
     direct: impl Fn(&PaintOrderEntry<'a>) -> bool,
     surface: impl Fn(&PaintOrderEntry<'a>) -> Option<PaintRect>,
 ) -> Result<CellFilledBoxes, FramePipelineError> {
     let cell = geometry.identity().cell_dimensions();
     let mut boxes = BTreeMap::new();
+    let mut raised = BTreeSet::new();
     // Every image painted so far.
     let mut beneath: Vec<PaintRect> = Vec::new();
+    // The bounds pixels fill so far: a cell fill over one of them would not show.
+    let mut filled: Vec<PaintRect> = Vec::new();
     let mut base = 0;
     for entry in order.entries() {
         base = base.max(entry.source_order + 1);
@@ -55,19 +79,31 @@ pub(super) fn cell_filled_boxes<'a>(
             continue;
         }
         if !direct(entry) {
+            // A border edge is a line the cells draw as glyphs, which show over an image.
+            let PaintNode::Rect(rect) = entry.node else { continue };
+            let hidden = |image: &PaintRect| intersect_rect(*image, rect.bounds).is_some();
+            if rect.border_edge.is_none() && rect.fill.alpha == u8::MAX && filled.iter().any(hidden)
+            {
+                raised.insert(entry.source_order);
+                beneath.push(align_to_cells(rect.bounds, cell)?);
+                filled.push(rect.bounds);
+            }
             continue;
         }
         let Some(bounds) = graphics_node_bounds(entry.node)? else { continue };
         let covered = |window: &PaintRect| intersect_rect(*window, bounds).is_some();
-        match corner_blocks(entry, order, geometry) {
+        match corner_blocks(entry, order, geometry).filter(|_| split) {
             Some((blocks, interior)) if !beneath.iter().any(covered) => {
                 beneath.extend(blocks.iter().copied());
                 boxes.insert(entry.source_order, (blocks, interior));
             }
-            _ => beneath.push(align_to_cells(bounds, cell)?),
+            _ => {
+                beneath.push(align_to_cells(bounds, cell)?);
+                filled.extend(filled_bounds(entry.node));
+            }
         }
     }
-    Ok(CellFilledBoxes { boxes, base })
+    Ok(CellFilledBoxes { boxes, raised, base })
 }
 
 /// The surfaces of one split group and the boxes its cells fill.
