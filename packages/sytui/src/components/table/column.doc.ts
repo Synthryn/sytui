@@ -189,7 +189,7 @@ export default {
     states: ["sort"],
     notes: [
       "A sortable header publishes `aria-sort`; the snapshot carries `sort` as `ascending` or `descending` and omits it for `none`.",
-      "Resizing a column is not supported in Alpha (D-37): there is no `ColumnResizer`.",
+      "Resizing a column is not supported in Alpha: there is no `ColumnResizer`.",
     ],
   },
   source: `const Demo = () =>

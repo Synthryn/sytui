@@ -320,6 +320,21 @@ describe("Calendar", () => {
     ).toBeDefined();
   });
 
+  it("keeps the number of an invalid selection readable on its fill", async () => {
+    // The date is unavailable too, and that state colours text like the invalid fill.
+    const view = await mount(
+      calendar({
+        defaultValue: new CalendarDate(2026, 6, 13),
+        isDateUnavailable: (date) => date.day === 13,
+      }),
+      { columns: 40, rows: 14, painted: true },
+    );
+    const cell = view.cell("13");
+
+    expect(cell.background).not.toBeNull();
+    expect(cell.foreground).not.toBe(cell.background);
+  });
+
   it("ignores every key and press while disabled", async () => {
     const changes: unknown[] = [];
     const view = await open({ isDisabled: true, onChange: (value) => changes.push(value) });

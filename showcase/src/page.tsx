@@ -72,7 +72,9 @@ function Entry(props: {
         {props.type === undefined ? null : (
           <text className="text-muted-foreground whitespace-normal flex-1">{props.type}</text>
         )}
-        {props.extra === undefined ? null : <text className="text-ring">{props.extra}</text>}
+        {props.extra === undefined ? null : (
+          <text className="text-ring whitespace-normal max-w-[22ch]">{props.extra}</text>
+        )}
       </view>
       <text className={`${PROSE} 2xl:flex-1`}>{props.description}</text>
     </view>

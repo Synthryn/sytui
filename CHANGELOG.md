@@ -241,6 +241,10 @@ rerender }`.
 
 ### Fixed
 
+- Showcase and component fixes from a below-the-fold pass over every page: a long default in a
+  props table ran into the description; the number of an invalid calendar selection on an
+  unavailable date was the colour of its fill; a `Keyboard` keycap stretched to the width of its
+  container; four table pages showed an internal decision id.
 - The ModalOverlay page showed an empty demo: the overlay had no trigger. The Toast and
   ToastRegion demos stayed empty once their only toast was dismissed; each has a button that adds
   one now. Every documented demo is checked to paint something.

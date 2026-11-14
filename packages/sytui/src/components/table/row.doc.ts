@@ -213,7 +213,7 @@ export default {
     states: ["disabled", "selected"],
     notes: [
       "Holds `gridcell`s, preceded by a selection cell in a toggle-selectable table; `aria-selected` is set when the table is selectable.",
-      "Tree-grid child rows are not supported in Alpha (D-37): a Row cannot nest rows.",
+      "Tree-grid child rows are not supported in Alpha: a Row cannot nest rows.",
     ],
   },
   source: `const Demo = () =>

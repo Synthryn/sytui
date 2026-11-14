@@ -143,7 +143,7 @@ export default {
     states: ["disabled", "selected"],
     notes: [
       "Buttons inside a cell are off the Tab walk; the arrow keys reach them.",
-      "A per-cell action (`onCellAction`) is not supported in Alpha (D-37): use `onRowAction` on the Table or `onAction` on the Row.",
+      "A per-cell action (`onCellAction`) is not supported in Alpha: use `onRowAction` on the Table or `onAction` on the Row.",
     ],
   },
   source: `const Demo = () =>
