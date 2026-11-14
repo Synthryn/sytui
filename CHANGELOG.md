@@ -131,6 +131,10 @@ rerender }`.
 
 ### Changed
 
+- A re-render that only replaces an event handler with another one (a fresh closure on an
+  intrinsic element, for example `onLayoutChange`) no longer republishes the interaction snapshot
+  of the whole tree, and sends no commit when nothing else changed. Handlers are read when an event
+  runs, so the latest one still runs. A showcase page switch spends about 5 ms less in JavaScript.
 - Wheel reports that arrive together (a trackpad fling) are routed once with their summed delta
   on the native input route too. Each report used to be routed on its own, so a burst of forty
   spread over eight or nine frames. A reversal, another position or any other input in between

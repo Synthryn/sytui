@@ -24,6 +24,9 @@ function preventTree(log: string[], prevent: boolean) {
 const list = (order: string[]) =>
   h("view", null, ...order.map((id) => h("view", { key: id, id, onPress: () => undefined })));
 
+const pressTarget = (props: Record<string, unknown>) =>
+  h("view", null, h("view", { id: "b", ...props }));
+
 describe("direct press", () => {
   it("orders PressStart, PressEnd, Press on a click", async () => {
     const log: string[] = [];
@@ -346,5 +349,58 @@ describe("direct interaction snapshot", () => {
     fixture.render(list(["b"]));
     expect(fixture.snapshots.at(-1)?.focusOrder).toEqual([b]);
     expect(fixture.graph.resolve(a)).toBeUndefined();
+  });
+
+  it("runs the handlers of the latest render without publishing again for their new identities", async () => {
+    const log: string[] = [];
+    const fixture = createFixture();
+    const handlers = (label: string) => ({
+      onPress: trace(log, `${label}:press`),
+      onKeyDown: trace(log, `${label}:key`),
+    });
+    fixture.render(pressTarget(handlers("first")));
+    const published = fixture.snapshots.length;
+    fixture.render(pressTarget(handlers("second")));
+    expect(fixture.snapshots).toHaveLength(published);
+    await fixture.key("x");
+    await fixture.pointer("press", "b");
+    await fixture.pointer("release", "b");
+    expect(log).toEqual(["second:key", "second:press"]);
+  });
+
+  it("publishes again when a handler appears or goes away", () => {
+    const fixture = createFixture();
+    fixture.render(pressTarget({}));
+    expect(fixture.snapshots.at(-1)?.bindings).toEqual([]);
+    fixture.render(pressTarget({ onPress: () => undefined }));
+    expect(fixture.snapshots.at(-1)?.bindings).toHaveLength(1);
+    expect(fixture.snapshots.at(-1)?.focusOrder).toEqual([fixture.node("b")]);
+    fixture.render(pressTarget({}));
+    expect(fixture.snapshots.at(-1)?.bindings).toEqual([]);
+  });
+
+  it("keeps no handler of an unmounted element", async () => {
+    const log: string[] = [];
+    const fixture = createFixture();
+    fixture.render(
+      h(
+        "view",
+        null,
+        h("view", {
+          id: "b",
+          onPress: trace(log, "press"),
+          onKeyDown: trace(log, "key"),
+          onLayoutChange: trace(log, "layout"),
+        }),
+      ),
+    );
+    const b = fixture.node("b");
+    expect(fixture.graph.layoutWatchers().has(b)).toBe(true);
+    fixture.render(h("view", null));
+    expect(fixture.graph.resolve(b)).toBeUndefined();
+    expect(fixture.graph.layoutWatchers().has(b)).toBe(false);
+    await fixture.key("Enter");
+    fixture.events.acceptCommit(null);
+    expect(log).toEqual([]);
   });
 });

@@ -298,6 +298,30 @@ describe("direct renderer operation streams", () => {
     expect(calls.slice(-2)).toEqual(["unmount text", "unmount view"]);
   });
 
+  it("counts a handler appearing or going away as an interaction update, but not one replacing another", () => {
+    const updates: string[] = [];
+    const graph: InteractionGraph = {
+      mount: () => undefined,
+      update: (instance: DirectInstance) => updates.push(instance.type),
+      unmount: () => undefined,
+      snapshot: () => undefined,
+    };
+    const h = createHarness({ interactionGraph: graph });
+    const render = (props: { onPress?: () => void }): void =>
+      h.root.render(createElement("view", props));
+    render({ onPress: () => undefined });
+    h.take();
+    // A fresh closure of the same handler: nothing to send, and no interaction change to publish.
+    render({ onPress: () => undefined });
+    expect(h.take()).toBeNull();
+    expect(updates).toEqual([]);
+    render({});
+    expect(h.take()?.interaction?.updated).toBe(1);
+    render({ onPress: () => undefined });
+    expect(h.take()?.interaction?.updated).toBe(1);
+    expect(updates).toEqual(["view", "view"]);
+  });
+
   it("rejects portal and catalogue host elements with a clear error", () => {
     for (const type of ["portal", "sytui-catalogue", "sytui-catalogue-slot"]) {
       const h = createHarness();

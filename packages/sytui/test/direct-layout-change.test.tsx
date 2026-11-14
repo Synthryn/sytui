@@ -17,6 +17,12 @@ const rows = (count: number): ReactElement[] =>
     createElement("text", { key: index }, `row${String(index).padStart(2, "0")}`),
   );
 
+const watched = (events: LayoutEvent[]): ReactElement =>
+  createElement("view", {
+    className: "h-full w-full",
+    onLayoutChange: (e: LayoutEvent) => events.push(e),
+  });
+
 describe("onLayoutChange and the public scroll handle", () => {
   afterEach(async () => {
     await mounted?.unmount();
@@ -68,6 +74,17 @@ describe("onLayoutChange and the public scroll handle", () => {
     expect(events.at(-1)?.rect).toMatchObject({ width: 30, height: 10 });
     await result.user.resize(12, 4);
     expect(events.at(-1)?.rect).toMatchObject({ width: 12, height: 4 });
+  });
+
+  it("reports to the handler of the latest render", async () => {
+    const first: LayoutEvent[] = [];
+    const second: LayoutEvent[] = [];
+    const result = await mount(watched(first));
+    expect(first).toHaveLength(1);
+    await result.rerender(watched(second));
+    await result.user.resize(12, 4);
+    expect(first).toHaveLength(1);
+    expect(second.at(-1)?.rect).toMatchObject({ width: 12, height: 4 });
   });
 
   it("scrollTo(row) moves the container and getScroll() reports it after the commit", async () => {

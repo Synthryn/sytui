@@ -258,7 +258,9 @@ const TRUE: SlicePropertyValue = Object.freeze({ kind: "bool", value: true });
 
 /**
  * Properties emitted for a prop change; shallow by reference, no clones.
- * Returns whether anything beyond `className` and `children` changed.
+ * Returns whether anything the interaction graph publishes may differ: a prop other than
+ * `className` and `children` changed. A handler replaced by another handler does not count:
+ * handlers are read from the props when an event runs, and only their presence is published.
  */
 export function emitUpdateProperties(
   handle: SliceHandle,
@@ -270,7 +272,8 @@ export function emitUpdateProperties(
   let changed = false;
   for (const name of Object.keys(next)) {
     if (Object.is(previous[name], next[name])) continue;
-    if (name !== "className" && name !== "children") changed = true;
+    const handlerSwap = typeof previous[name] === "function" && typeof next[name] === "function";
+    if (name !== "className" && name !== "children" && !handlerSwap) changed = true;
     if (isReserved(kind, name)) continue;
     const value = scalar(name, next[name]);
     const before = scalar(name, previous[name]);
