@@ -1,6 +1,6 @@
 use super::{
-    BTreeSet, Engine, EngineError, EngineResult, EngineState, HostHandle, LayoutScrollIntent,
-    NodeId, NodeKind, NodeSnapshotRef, RetainedNode,
+    BTreeSet, Engine, EngineError, EngineResult, EngineState, HostHandle, InvalidationRevision,
+    LayoutScrollIntent, NodeId, NodeKind, NodeSnapshotRef, RetainedNode,
 };
 
 impl Engine {
@@ -10,6 +10,17 @@ impl Engine {
             .roots
             .iter()
             .filter_map(|id| self.state.nodes.get(id).map(|node| node.handle))
+            .collect()
+    }
+
+    /// Returns the retained handles some category was dirtied on after revision `since`, in
+    /// identifier order. Text and merged styles only change together with such a mark.
+    pub fn dirtied_since(&self, since: InvalidationRevision) -> Vec<HostHandle> {
+        self.state
+            .nodes
+            .values()
+            .filter(|node| node.dirty.revision() > since)
+            .map(|node| node.handle)
             .collect()
     }
 

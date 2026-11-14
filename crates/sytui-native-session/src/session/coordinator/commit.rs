@@ -2,11 +2,11 @@ use super::super::{
     AnsiColorDepth, AuthoritySnapshot, BTreeSet, BindingError, BindingResult, CommitContext,
     Engine, HitTestIndex, HostHandle, LayoutResult, Mutation, MutationBatch, NativeEvent,
     NativeFrameSnapshot, NativeInputDispatcher, NativeInteractionGeometry, NativeTerminal,
-    PendingCommit, SemanticEvent, StyleCacheContext, StyleCacheNodeIdentity,
+    PatchableBatch, PendingCommit, SemanticEvent, StyleCacheContext, StyleCacheNodeIdentity,
     StyleCapabilityEvidence, StyleCapabilityTier, StyleColorDepth, StyleEnvironment,
     StyleEnvironmentGenerations, StyleLocalStateKey, StyleLocalVariantContext, StyleMotionEvidence,
     StyleMotionPreference, StyleRouteEvidence, StyleRouteKind, authority_snapshot,
-    capability_observed_value, collect_scene_handles, semantic_focusable_node, text_only_changes,
+    capability_observed_value, collect_scene_handles, patchable_batch, semantic_focusable_node,
 };
 use crate::messages::RESIDENT_LIMIT_REFUSAL;
 use sytui_engine::{FramePhase, FramePhaseTrace};
@@ -263,12 +263,13 @@ pub(in crate::session) fn apply_pending_commit(
     let solves_before = candidate.layout_work_stats();
     let mut layout = solve_layout(candidate, pending.viewport, &pending.context)?;
     let solves_after = candidate.layout_work_stats();
-    // A batch that only rewrote text leaves structure, callbacks and focus order alone.
-    let text_changes = text_only_changes(&pending.batch);
+    // A patchable batch leaves structure and callbacks alone; only a text rewrite also leaves
+    // paint order and hit regions alone, so only it can share the previous geometry.
+    let patchable = patchable_batch(&pending.batch);
     let solved_nothing = solves_after.solves > solves_before.solves
         && solves_after.solves - solves_before.solves
             == solves_after.no_op_solves - solves_before.no_op_solves;
-    let reused_geometry = if text_changes.is_some() && solved_nothing {
+    let reused_geometry = if patchable == Some(PatchableBatch::Text) && solved_nothing {
         previous.reusable_geometry(&pending.context).map(std::sync::Arc::clone)
     } else {
         None
@@ -330,21 +331,17 @@ pub(in crate::session) fn apply_pending_commit(
     event.applied = Some(applied);
     let focused_node =
         committed_focus(candidate, &pending.context.style_states, previous_focused_node)?;
-    let patched = match (text_changes.as_deref(), previous.authority) {
-        (Some(changed), Some(snapshot)) => snapshot.with_text_updates(
-            candidate,
-            changed,
-            transaction,
-            &pending.context,
-            focused_node,
-        )?,
+    let patched = match (patchable, previous.authority) {
+        (Some(_), Some(snapshot)) => {
+            snapshot.patched(candidate, transaction, &pending.context, focused_node)?
+        }
         _ => None,
     };
     let observables = match patched {
         Some(snapshot) => snapshot,
         None => authority_snapshot(candidate, transaction, &pending.context, focused_node)?,
     };
-    let input_dispatcher = if text_changes.is_some()
+    let input_dispatcher = if patchable.is_some()
         && previous
             .dispatcher
             .is_some_and(|routes| routes.bound_under(&pending.context.target_bindings))

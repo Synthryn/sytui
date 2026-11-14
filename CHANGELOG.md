@@ -131,6 +131,11 @@ rerender }`.
 
 ### Changed
 
+- A scroll frame, and a frame that only restyles through Tailwind programs, patches the native
+  scene, semantics and focus snapshot of the previous frame instead of rebuilding it: about 1.3 ms
+  less per scroll frame of the showcase. The patch re-reads every node the frame restyled, so a
+  state change that makes a node focusable or disabled on a text-only or empty frame no longer
+  leaves the reported focus order stale until the next full rebuild.
 - A frame commits its natively projected interaction geometry once. A scroll frame used to keep the
   previous hit regions until a second publication replaced them, and every frame validated and
   projected the same native evidence again after it was shown. A scroll frame spends about 2 ms

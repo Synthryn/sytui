@@ -14,6 +14,7 @@ mod recovery_output;
 mod recovery_state;
 mod rendering;
 mod rich_residency;
+mod scroll_commit;
 mod style_inspection;
 pub(super) mod support;
 

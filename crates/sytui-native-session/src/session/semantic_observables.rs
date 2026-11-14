@@ -3,7 +3,7 @@
 use std::collections::{BTreeSet, HashMap};
 use std::sync::{Arc, Mutex};
 
-use sytui_engine::{Engine, NodeKind, NodeSnapshotRef};
+use sytui_engine::{Engine, InvalidationRevision, NodeKind, NodeSnapshotRef};
 use sytui_frontend::DispatchOutcome;
 use sytui_protocol::{
     BoundedText, EventSequence, HostHandle, Mutation, MutationBatch, SemanticRole,
@@ -22,12 +22,14 @@ use super::types::{CommitContext, MAX_AUTHORITY_SNAPSHOT_TEXT_BYTES, PendingInpu
 use super::worker::{EmittedCommand, NativeInputDispatch, NativeInputDispatcher};
 
 pub(super) fn focusable_node(engine: &Engine, handle: HostHandle) -> bool {
-    if engine.is_cell_fallback_node(handle).unwrap_or(true) {
-        return false;
-    }
-    engine.node_ref(handle).ok().is_some_and(|node| {
-        property_bool(node.styles(), "focusable") && !property_bool(node.styles(), "disabled")
-    })
+    engine.node_ref(handle).ok().is_some_and(|node| focusable(engine, &node))
+}
+
+fn focusable(engine: &Engine, node: &NodeSnapshotRef<'_>) -> bool {
+    // Styles first: the fallback test walks the ancestors, and few nodes are focusable.
+    property_bool(node.styles(), "focusable")
+        && !property_bool(node.styles(), "disabled")
+        && !engine.is_cell_fallback_node(node.handle()).unwrap_or(true)
 }
 
 pub(super) fn semantic_focusable_node(engine: &Engine, handle: HostHandle) -> bool {
@@ -49,8 +51,11 @@ pub(crate) struct AuthoritySnapshot {
     focus_order: Arc<Vec<String>>,
     semantic: Vec<Arc<NativeSemanticNodeSnapshot>>,
     projection: Vec<Arc<NativeSemanticTextProjection>>,
-    /// Scene and semantic positions per node; changes only with tree structure.
+    /// Scene and semantic positions and focusability per node. A patch keeps them, so one that
+    /// would change any of them rebuilds instead.
     slots: Arc<HashMap<u64, Slot>>,
+    /// The engine revision these observables were read at.
+    engine_revision: InvalidationRevision,
     session_generation: String,
     revision: String,
     focused_node_id: Option<String>,
@@ -61,6 +66,7 @@ pub(crate) struct AuthoritySnapshot {
 struct Slot {
     scene: usize,
     semantic: Option<usize>,
+    focusable: bool,
 }
 
 impl AuthoritySnapshot {
@@ -116,23 +122,40 @@ impl AuthoritySnapshot {
         }
     }
 
-    /// Applies a commit that only rewrote node text, in time proportional to
-    /// the changed nodes. `None` means the commit changed structure or
-    /// semantics this cannot patch; build a fresh snapshot instead.
-    pub(super) fn with_text_updates(
+    /// Applies a commit whose batch is a [`PatchableBatch`], in time proportional to the nodes
+    /// the engine dirtied since this snapshot. Those are the only nodes whose text (a batch
+    /// edit or a motion glyph) or merged styles (a program, state evidence or motion) can
+    /// differ. `None` means a node's focusability or semantics changed; build a fresh snapshot
+    /// instead.
+    pub(super) fn patched(
         &self,
         engine: &Engine,
-        changed: &[HostHandle],
         transaction: u64,
         context: &CommitContext,
         focused_node: Option<HostHandle>,
     ) -> BindingResult<Option<Self>> {
+        let revision = engine.revision();
+        if revision < self.engine_revision {
+            return Ok(None);
+        }
         let mut next = self.clone();
-        for handle in changed {
+        next.engine_revision = revision;
+        let dirtied = if revision == self.engine_revision {
+            Vec::new()
+        } else {
+            engine.dirtied_since(self.engine_revision)
+        };
+        for handle in &dirtied {
             let Some(slot) = self.slots.get(&handle.node().get()).copied() else { return Ok(None) };
             let Ok(node) = engine.node_ref(*handle) else { return Ok(None) };
-            let scene = scene_node_snapshot(&node);
+            if focusable(engine, &node) != slot.focusable {
+                return Ok(None);
+            }
             let old_scene = &next.scene[slot.scene];
+            if node.text() == old_scene.text.as_deref() {
+                continue;
+            }
+            let scene = scene_node_snapshot(&node);
             if scene.kind != old_scene.kind || scene.children != old_scene.children {
                 return Ok(None);
             }
@@ -178,21 +201,44 @@ impl AuthoritySnapshot {
             + self.semantic.iter().map(|node| semantic_text_bytes(node)).sum::<usize>()
             + self.projection.iter().map(|node| projection_text_bytes(node)).sum::<usize>()
     }
+
+    /// Whether this snapshot was patched from `other` (or the reverse) rather than rebuilt.
+    #[cfg(test)]
+    pub(crate) fn patched_from(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.slots, &other.slots)
+    }
 }
 
-/// The handles a batch rewrites when it changes node text and nothing else.
-pub(super) fn text_only_changes(batch: &MutationBatch) -> Option<Vec<HostHandle>> {
-    batch
-        .operations()
-        .iter()
-        .filter_map(|operation| match operation {
-            Mutation::SetText { handle, .. }
-            | Mutation::InsertText { handle, .. }
-            | Mutation::DeleteText { handle, .. } => Some(Some(*handle)),
-            Mutation::Commit { .. } => None,
-            _ => Some(None),
-        })
-        .collect()
+/// A batch that leaves tree structure, properties, class sources and callbacks alone: the
+/// previous authority snapshot can be patched and the input routes kept.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum PatchableBatch {
+    /// Text edits at most: a commit that also solves nothing keeps its geometry.
+    Text,
+    /// Scroll offsets or style programs too: paint order and hit regions may move.
+    Layout,
+}
+
+pub(super) fn patchable_batch(batch: &MutationBatch) -> Option<PatchableBatch> {
+    let mut kind = PatchableBatch::Text;
+    for operation in batch.operations() {
+        match operation {
+            Mutation::SetText { .. }
+            | Mutation::InsertText { .. }
+            | Mutation::DeleteText { .. }
+            | Mutation::Commit { .. } => {}
+            // No observable reads a scroll offset or a program; what programs restyle is
+            // dirtied, and `patched` checks it.
+            Mutation::RegisterPrograms { .. }
+            | Mutation::AttachPrograms { .. }
+            | Mutation::RetirePrograms { .. } => kind = PatchableBatch::Layout,
+            Mutation::SetProperty { name, .. } if name.as_str() == "offsetRow" => {
+                kind = PatchableBatch::Layout;
+            }
+            _ => return None,
+        }
+    }
+    Some(kind)
 }
 
 fn scene_node_snapshot(node: &NodeSnapshotRef<'_>) -> NativeSceneNodeSnapshot {
@@ -257,10 +303,11 @@ pub(super) fn authority_snapshot(
         if !node.class_source().is_empty() {
             classes.extend(node.class_source().split_whitespace().map(String::from));
         }
-        if focusable_node(engine, *handle) {
+        let focusable = focusable(engine, &node);
+        if focusable {
             focus_order.push(handle.node().get().to_string());
         }
-        slots.insert(handle.node().get(), Slot { scene: scene.len(), semantic: None });
+        slots.insert(handle.node().get(), Slot { scene: scene.len(), semantic: None, focusable });
         scene.push(Arc::new(scene_node_snapshot(&node)));
     }
     let mut semantic = Vec::new();
@@ -301,6 +348,7 @@ pub(super) fn authority_snapshot(
         semantic,
         projection,
         slots: Arc::new(slots),
+        engine_revision: engine.revision(),
         session_generation: context.session_generation.to_string(),
         revision: transaction.to_string(),
         focused_node_id,
@@ -985,11 +1033,11 @@ mod tests {
             ],
         )
         .expect("batch");
-        let changed = text_only_changes(&batch).expect("text-only batch");
+        assert_eq!(patchable_batch(&batch), Some(PatchableBatch::Text));
         engine.apply_batch(&batch).expect("batch applies");
 
         let patched = before
-            .with_text_updates(&engine, &changed, 2, &context, Some(handle(3)))
+            .patched(&engine, 2, &context, Some(handle(3)))
             .expect("patch")
             .expect("patchable");
         let rebuilt = authority_snapshot(&engine, 2, &context, Some(handle(3))).expect("rebuilt");
@@ -1000,16 +1048,46 @@ mod tests {
     }
 
     #[test]
-    fn structural_batches_are_not_text_only() {
-        let batch = MutationBatch::new(
-            CURRENT_PROTOCOL_REVISION,
-            vec![
-                Mutation::SetText { handle: handle(3), text: bounded_text("x") },
-                Mutation::SetStyleClasses { handle: handle(3), source: bounded_text("p-1") },
-                Mutation::Commit { transaction: TransactionId::new(2).expect("transaction") },
-            ],
-        )
-        .expect("batch");
-        assert!(text_only_changes(&batch).is_none());
+    fn batches_that_change_observables_are_not_patchable() {
+        let kind = |other: Mutation| {
+            let batch = MutationBatch::new(
+                CURRENT_PROTOCOL_REVISION,
+                vec![
+                    Mutation::SetText { handle: handle(3), text: bounded_text("x") },
+                    other,
+                    Mutation::Commit { transaction: TransactionId::new(2).expect("transaction") },
+                ],
+            )
+            .expect("batch");
+            patchable_batch(&batch)
+        };
+        let property = |name: &str| Mutation::SetProperty {
+            handle: handle(3),
+            name: bounded_text(name),
+            value: PropertyValue::Integer(1),
+        };
+        assert_eq!(kind(property("offsetRow")), Some(PatchableBatch::Layout));
+        assert_eq!(
+            kind(Mutation::RetirePrograms { program_ids: vec![1] }),
+            Some(PatchableBatch::Layout)
+        );
+        // Any other property may be a role, a name, a route or the cell fallback mark.
+        assert_eq!(kind(property("semanticRole")), None);
+        assert_eq!(
+            kind(Mutation::RemoveProperty { handle: handle(3), name: bounded_text("offsetRow") }),
+            None
+        );
+        assert_eq!(
+            kind(Mutation::SetStyleClasses { handle: handle(3), source: bounded_text("p-1") }),
+            None
+        );
+        assert_eq!(
+            kind(Mutation::SetStyle {
+                handle: handle(3),
+                name: bounded_text("focusable"),
+                value: PropertyValue::Bool(true),
+            }),
+            None
+        );
     }
 }
