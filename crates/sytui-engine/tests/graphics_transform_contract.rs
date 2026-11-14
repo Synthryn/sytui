@@ -6,9 +6,12 @@
 //! D-32: `translate` and `scale` move and scale boxes on the pixel (Kitty) route; the cell
 //! route keeps the layout box.
 
+use std::collections::BTreeSet;
+
 use sytui_engine::{
-    CommittedFrame, Engine, FramePipelineOptions, LayoutViewport, PixelDimensions, PixelGeometry,
-    PixelGeometryEvidence, PixelGeometryGeneration, PixelGeometryWitness, RasterPromotionProfile,
+    CommittedFrame, Engine, EngineResult, FramePipelineOptions, GraphicsDeferral,
+    GraphicsFramePlan, LayoutViewport, NoGraphicsDeferral, PixelDimensions, PixelGeometry,
+    PixelGeometryEvidence, PixelGeometryGeneration, PixelGeometryWitness, RichStyleBudget,
 };
 use sytui_protocol::{
     BoundedText, CURRENT_PROTOCOL_REVISION, HostHandle, MAX_TEXT_BYTES, Mutation, MutationBatch,
@@ -94,7 +97,50 @@ fn card_scene(card_styles: &[(&str, &str)], child: bool, radius: i64) -> Engine 
     engine
 }
 
+/// Apply `mutations` to a built scene as its next transaction.
+fn amend(engine: &mut Engine, mut mutations: Vec<Mutation>) {
+    mutations.push(Mutation::Commit { transaction: TransactionId::new(2).expect("transaction") });
+    let batch = MutationBatch::new(CURRENT_PROTOCOL_REVISION, mutations).expect("batch");
+    engine.apply_batch(&batch).expect("batch applies");
+}
+
+/// A view of `size` cells appended to `parent`, with a background and further text styles.
+fn view(
+    node: HostHandle,
+    parent: HostHandle,
+    size: (i64, i64),
+    background: &str,
+    styles: &[(&str, &str)],
+) -> Vec<Mutation> {
+    let mut mutations = vec![
+        Mutation::CreateView { handle: node, parent },
+        style(node, "width", PropertyValue::Integer(size.0)),
+        style(node, "height", PropertyValue::Integer(size.1)),
+        style(node, "background", text(background)),
+    ];
+    mutations.extend(styles.iter().map(|(name, value)| style(node, name, text(value))));
+    mutations.push(Mutation::Append { parent, child: node });
+    mutations
+}
+
+struct Unlimited;
+
+impl RichStyleBudget for Unlimited {
+    fn reserve(&mut self, _additional: usize) -> EngineResult<()> {
+        Ok(())
+    }
+
+    fn release_after_drop(&mut self, _bytes: usize) -> EngineResult<()> {
+        Ok(())
+    }
+}
+
 fn kitty_frame(engine: &mut Engine) -> CommittedFrame {
+    kitty_frame_deferring(engine, &NoGraphicsDeferral)
+}
+
+/// The Kitty frame of a terminal that does not show the surfaces `deferral` names this frame.
+fn kitty_frame_deferring(engine: &mut Engine, deferral: &dyn GraphicsDeferral) -> CommittedFrame {
     let viewport = LayoutViewport { columns: u32::from(COLUMNS), rows: u32::from(ROWS) };
     let layout = engine.layout(viewport).expect("layout");
     let generation = PixelGeometryGeneration::new(1, "kitty", 1).expect("generation");
@@ -115,10 +161,11 @@ fn kitty_frame(engine: &mut Engine) -> CommittedFrame {
         .expect("geometry")
         .expect("observed geometry");
     engine
-        .commit_frame_with_pixel_geometry_profile(
+        .commit_frame_with_rich_budget(
             FramePipelineOptions::new(COLUMNS),
-            geometry,
-            RasterPromotionProfile::conservative(),
+            Some(&geometry),
+            &mut Unlimited,
+            deferral,
         )
         .expect("graphics frame")
 }
@@ -197,16 +244,19 @@ fn a_zero_scale_paints_nothing() {
 
 #[test]
 fn the_cell_route_keeps_the_layout_box() {
-    let cells = |card_styles: &[(&str, &str)]| {
-        let mut engine = scene(card_styles);
-        let viewport = LayoutViewport { columns: u32::from(COLUMNS), rows: u32::from(ROWS) };
-        engine.layout(viewport).expect("layout");
-        engine.commit_frame(COLUMNS).expect("cell frame")
-    };
-    let plain = cells(&[]);
-    let moved = cells(&[("translate", "24 0 0 0 0 0"), ("scale", "2 2")]);
-    assert_eq!(plain.ansi().as_str(), moved.ansi().as_str());
-    assert_eq!(plain.screen(), moved.screen());
+    // The rounded card and the flat one.
+    for build in [scene, flat_scene] {
+        let cells = |card_styles: &[(&str, &str)]| {
+            let mut engine = build(card_styles);
+            let viewport = LayoutViewport { columns: u32::from(COLUMNS), rows: u32::from(ROWS) };
+            engine.layout(viewport).expect("layout");
+            engine.commit_frame(COLUMNS).expect("cell frame")
+        };
+        let plain = cells(&[]);
+        let moved = cells(&[("translate", "24 0 0 0 0 0"), ("scale", "2 2")]);
+        assert_eq!(plain.ansi().as_str(), moved.ansi().as_str());
+        assert_eq!(plain.screen(), moved.screen());
+    }
 }
 
 #[test]
@@ -300,32 +350,132 @@ fn a_flat_box_returns_to_cells_in_the_frame_its_transform_ends() {
     let mut engine = flat_scene(&[("translate", "0 0 2 0 0 0")]);
     let moved = kitty_frame(&mut engine);
     assert_eq!(surfaces(&moved).len(), 1);
-    let rest = MutationBatch::new(
-        CURRENT_PROTOCOL_REVISION,
-        vec![
-            style(handle(3), "translate", text("0 0 0 0 0 0")),
-            Mutation::Commit { transaction: TransactionId::new(2).expect("transaction") },
-        ],
-    )
-    .expect("batch");
-    engine.apply_batch(&rest).expect("batch applies");
+    amend(&mut engine, vec![style(handle(3), "translate", text("0 0 0 0 0 0"))]);
     let settled = kitty_frame(&mut engine);
     assert_eq!(surfaces(&settled), [], "the surface is gone");
     assert!(cells_fill_the_layout_box(&settled), "and the cells are back in the same frame");
 }
 
 #[test]
+fn a_transform_that_moves_no_pixel_leaves_a_flat_box_cells() {
+    let plain = kitty_frame(&mut flat_scene(&[]));
+    // A third of a pixel right; a 64 px box a thousandth larger about its centre.
+    for card_styles in [[("translate", "0.3 0 0 0 0 0")], [("scale", "1.001 1.001")]] {
+        let frame = kitty_frame(&mut flat_scene(&card_styles));
+        assert_eq!(surfaces(&frame), [], "{card_styles:?}");
+        assert_eq!(plain.ansi().as_str(), frame.ansi().as_str(), "{card_styles:?}");
+        assert_eq!(plain.screen(), frame.screen(), "{card_styles:?}");
+    }
+}
+
+#[test]
+fn a_one_pixel_move_makes_a_flat_box_a_surface() {
+    // Pixels 81..145, on the whole cells they touch.
+    let frame = kitty_frame(&mut flat_scene(&[("translate", "1 0 0 0 0 0")]));
+    assert_eq!(surfaces(&frame), [(CARD_LEFT, 0, CARD_WIDTH + 8, 64)]);
+    assert!(!cells_fill_the_layout_box(&frame), "the cell fill stayed at the layout box");
+}
+
+/// The flat card with a red two-cell child at its top-left, which has `child_styles`.
+fn flat_scene_with_child(
+    card_styles: &[(&str, &str)],
+    child_size: (i64, i64),
+    child_styles: &[(&str, &str)],
+) -> Engine {
+    let mut engine = flat_scene(card_styles);
+    amend(&mut engine, view(handle(4), handle(3), child_size, "red", child_styles));
+    engine
+}
+
+fn style_at(frame: &CommittedFrame, row: usize, column: usize) -> u64 {
+    frame.screen().cell(row, column).expect("cell").style().id()
+}
+
+#[test]
+fn a_moved_flat_box_carries_a_flat_child() {
+    let rest = kitty_frame(&mut flat_scene_with_child(&[], (2, 2), &[]));
+    assert_eq!(surfaces(&rest), []);
+    let moved =
+        kitty_frame(&mut flat_scene_with_child(&[("translate", "0 0 2 0 0 0")], (2, 2), &[]));
+    // The card, then its child above it, each two cells right of its layout box.
+    assert_eq!(
+        surfaces(&moved),
+        [(CARD_LEFT + 16, 0, CARD_WIDTH, 64), (CARD_LEFT + 16, 0, 16, 32)]
+    );
+    assert_ne!(
+        style_at(&moved, 0, 10),
+        style_at(&rest, 0, 10),
+        "the child's cell fill stayed at its layout box"
+    );
+}
+
+#[test]
+fn a_box_inside_a_scaled_ancestor_is_a_surface_even_where_layout_put_it() {
+    // The card is three times its size and the child, as large as the card, a third of its
+    // own: the child's pixels do not move, but cells would lie under the card's surface.
+    let frame = kitty_frame(&mut flat_scene_with_child(
+        &[("scale", "3 3")],
+        (8, 4),
+        &[("scale", "0.3333 0.3333")],
+    ));
+    assert_eq!(surfaces(&frame), [(16, -64, 192, 192), (CARD_LEFT, 0, CARD_WIDTH, 64)]);
+}
+
+/// Defers every surface but the one at `0`, as a terminal whose upload budget the rest exceed.
+struct ShowsOnly((i32, i32, u32, u32));
+
+impl GraphicsDeferral for ShowsOnly {
+    fn deferred_source_orders(&self, plan: &GraphicsFramePlan) -> BTreeSet<usize> {
+        plan.placements()
+            .iter()
+            .filter(|placement| {
+                let at = placement.destination();
+                (at.x, at.y, at.width, at.height) != self.0
+            })
+            .map(|placement| placement.source_order())
+            .collect()
+    }
+}
+
+#[test]
+fn a_moved_flat_box_is_not_drawn_by_cells_when_the_surface_around_it_is_deferred() {
+    // A rounded card holds a flat child and a fading one. While anything in it fades, the
+    // card is one surface instead of four corners.
+    let build = |child_styles: &[(&str, &str)]| {
+        let (card, child, fading) = (handle(3), handle(5), handle(6));
+        let mut engine = scene(&[]);
+        let mut children = view(child, card, (2, 2), "red", child_styles);
+        children.extend(view(fading, card, (2, 2), "red", &[]));
+        children.push(style(fading, "opacity", PropertyValue::Integer(128)));
+        amend(&mut engine, children);
+        engine
+    };
+    let rest = kitty_frame(&mut build(&[]));
+    assert!(
+        surfaces(&rest).contains(&(CARD_LEFT, 0, CARD_WIDTH, 64)),
+        "the card is one surface: {:?}",
+        surfaces(&rest)
+    );
+    // The child two cells right of its layout box (columns 10 and 11, rows 0 and 1).
+    let moved = (CARD_LEFT + 16, 0, 16, 32);
+    let frame =
+        kitty_frame_deferring(&mut build(&[("translate", "0 0 2 0 0 0")]), &ShowsOnly(moved));
+    assert!(
+        surfaces(&frame).contains(&moved),
+        "the moved box is a surface of its own bounds: {:?}",
+        surfaces(&frame)
+    );
+    assert_ne!(
+        style_at(&frame, 0, 10),
+        style_at(&rest, 0, 10),
+        "cells drew the moved box where layout put it"
+    );
+}
+
+#[test]
 fn a_flat_box_carries_its_border_on_the_surface() {
     let mut engine = flat_scene(&[("translate", "0 0 2 0 0 0"), ("border", "white")]);
-    let bordered = MutationBatch::new(
-        CURRENT_PROTOCOL_REVISION,
-        vec![
-            style(handle(3), "borderWidth", PropertyValue::Integer(1)),
-            Mutation::Commit { transaction: TransactionId::new(2).expect("transaction") },
-        ],
-    )
-    .expect("batch");
-    engine.apply_batch(&bordered).expect("batch applies");
+    amend(&mut engine, vec![style(handle(3), "borderWidth", PropertyValue::Integer(1))]);
     let frame = kitty_frame(&mut engine);
     assert_eq!(surfaces(&frame), [(CARD_LEFT + 16, 0, CARD_WIDTH, 64)]);
     let [surface] = frame.graphics().resources() else {
@@ -337,5 +487,25 @@ fn a_flat_box_carries_its_border_on_the_surface() {
     assert_ne!(edge, inside, "the edge pixel is the border, not the fill");
     for column in 10..12 {
         assert_eq!(frame.screen().text_at(0, column), None, "no border cell stays behind");
+    }
+}
+
+#[test]
+fn a_flat_box_carries_a_border_of_unequal_widths_on_the_surface() {
+    // A border colour alone is one pixel on every side here; the top is two.
+    let mut engine = flat_scene(&[("translate", "0 0 2 0 0 0"), ("border", "white")]);
+    amend(&mut engine, vec![style(handle(3), "borderTopWidth", PropertyValue::Integer(2))]);
+    let frame = kitty_frame(&mut engine);
+    assert_eq!(surfaces(&frame), [(CARD_LEFT + 16, 0, CARD_WIDTH, 64)]);
+    let [surface] = frame.graphics().resources() else {
+        panic!("{:?}", frame.graphics().resources().len())
+    };
+    let pixel = |x: usize, y: usize| surface.rgba().get((y * 64 + x) * 4..(y * 64 + x) * 4 + 4);
+    let inside = pixel(32, 32);
+    assert_ne!(pixel(32, 1), inside, "the second pixel row is the top edge");
+    assert_eq!(pixel(32, 62), inside, "the row above the last is the fill");
+    assert_ne!(pixel(32, 63), inside, "the last row is the bottom edge");
+    for column in 10..20 {
+        assert_eq!(frame.screen().text_at(0, column), None, "no border cell is drawn");
     }
 }

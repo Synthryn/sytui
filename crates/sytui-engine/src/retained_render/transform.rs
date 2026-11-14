@@ -3,12 +3,16 @@
 //! The retained values are applied to placement geometry before paint nodes are built, so a
 //! transformed box paints, clips and stacks like any other. Shortcuts, each a deliberate limit:
 //! - the origin is the box centre (Tailwind's default); `rotate`, `skew` and 3D are not lowered;
-//! - a scaled box and its media scale, but text keeps its glyph size and only follows the
-//!   scaled box's centre (the raster text path has no scaled glyph form);
+//! - a scaled box and its media scale, but text drawn as pixels keeps its glyph size and only
+//!   follows the scaled box's centre (the raster text path has no scaled glyph form);
+//! - text drawn by cells does not move: the cell layer is built from the layout box, so the
+//!   label of a translated box stays where layout put it;
 //! - hit testing and layout keep the untransformed box, as `transform` does in CSS for layout;
 //! - an ancestor's overflow clip moves with the transform, other clips stay in place;
-//! - a flat box (cells at rest) paints its fill and uniform border as a surface while a
-//!   non-identity transform reaches it, and returns to cells the frame it ends.
+//! - a flat box (cells at rest) paints its fill and border as a surface of its own while a
+//!   transform moves or resizes its device rectangle, or an ancestor's, and returns to cells
+//!   the frame that ends. A transform too small to change a pixel (a 0.3 px translate) leaves
+//!   it cells. Border edges of unequal width are solid on that surface.
 //!
 //! The cell route (no pixel geometry) never calls this module: cells keep the layout box.
 use std::collections::BTreeMap;
@@ -112,6 +116,8 @@ fn own(
 pub(super) struct Inherited {
     affine: Affine,
     owner: PaintRect,
+    /// An ancestor is a surface: a box inside it is one too, or that surface covers its cells.
+    moved: bool,
 }
 
 /// Apply every transform in the subtree at `index` to the placement records.
@@ -131,6 +137,18 @@ pub(super) fn apply(
         if transformed { own(node, original, record.scale, cell) } else { Affine::IDENTITY };
     let outer = inherited.map_or(Affine::IDENTITY, |inherited| inherited.affine);
     let total = outer.after(local);
+    let keeps_size = node.kind == NodeKind::Text;
+    let bounds = total.rect(original);
+    let content_bounds = if keeps_size {
+        total.recentred(record.content_bounds)
+    } else {
+        total.rect(record.content_bounds)
+    };
+    // What counts is the device grid: a transform that leaves every pixel of the box where
+    // layout put it (a 0.3 px translate) keeps a flat box cells.
+    let moved = inherited.is_some_and(|inherited| inherited.moved)
+        || bounds != original
+        || content_bounds != record.content_bounds;
     let next = (total != Affine::IDENTITY).then(|| Inherited {
         affine: total,
         owner: if transformed {
@@ -138,18 +156,14 @@ pub(super) fn apply(
         } else {
             inherited.map_or(original, |inherited| inherited.owner)
         },
+        moved,
     });
-    let keeps_size = node.kind == NodeKind::Text;
     let child_indices = children.get(&record.placement.id).cloned().unwrap_or_default();
-    if next.is_some() {
+    if moved {
         if let Some(record) = records.get_mut(index) {
             record.transformed = true;
-            record.bounds = total.rect(original);
-            record.content_bounds = if keeps_size {
-                total.recentred(record.content_bounds)
-            } else {
-                total.rect(record.content_bounds)
-            };
+            record.bounds = bounds;
+            record.content_bounds = content_bounds;
             // An inherited clip inside the transformed ancestor's box is that ancestor's own
             // overflow clip: it moves with the ancestor, an outer clip stays put.
             if let (Some(clip), Some(inherited)) = (record.clip, inherited) {

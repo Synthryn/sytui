@@ -163,13 +163,6 @@ void test("a gliding SharedElement is never drawn as cells on the way", { skip }
   assertNoJump(shared());
 });
 
-void test(
-  "a gliding SelectionIndicator is never drawn as cells on the way",
-  {
-    skip,
-    todo: "most runs draw one frame of the glide as cells at the destination, with no placement",
-  },
-  () => {
-    assertNoJump(indicator());
-  },
-);
+void test("a gliding SelectionIndicator is never drawn as cells on the way", { skip }, () => {
+  assertNoJump(indicator());
+});

@@ -281,7 +281,14 @@ rerender }`.
 - On the Kitty route `translate` and `scale` now move and scale a flat box (a solid background with
   square corners), as they already did a rounded one. The transform used to be ignored, so the
   default `SelectionIndicator` and shared-element moves jumped instead of gliding and
-  `hover:scale-105` on a flat button did nothing. The box is pixels only while it is transformed.
+  `hover:scale-105` on a flat button did nothing. The box is pixels only while the transform moves
+  or resizes at least one of its pixels (a 0.3 px translate leaves it cells), and its border goes
+  with it, also when the sides differ in width. Text drawn by cells does not move with a
+  translated box: it stays where layout put it.
+- A gliding `SelectionIndicator` could show for one frame at its destination, drawn by cells,
+  while a `TabPanel` was fading in: the indicator shared one large image with the page around it,
+  and when the terminal put off part of that image the cells drew the indicator without its
+  transform. A flat box that a transform moves is now always an image of its own.
 - Starting an app could fail with "native deferred presentation must be selected before the
   first commit" when the terminal sent anything (a probe reply, a key) before the host had chosen
   how frames are presented. Only a commit makes that choice too late now.

@@ -620,6 +620,12 @@ fn border_nodes(
     border_rects(style, bounds, scale)
         .into_iter()
         .map(|(side, edge)| {
+            // The cells leave a moved flat box to its surface, so edges of unequal width are
+            // fills of that surface; they are solid whatever their line style.
+            if transformed && radii.is_zero() && color.alpha != 0 {
+                return PaintNode::RoundedRect(crate::RoundedRect::new(edge, 0, color))
+                    .with_stacking(stacking);
+            }
             let mut rect = crate::Rect::new(edge, color)
                 .with_border_edge(side)
                 .with_line_style(line_styles[edge_index(side)]);

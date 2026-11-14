@@ -555,6 +555,10 @@ fn first_painter_position(
 type DirectGroups<'a> =
     (Vec<DirectRasterGroup<'a>>, Vec<(u64, crate::graphics_frame::CellInterior)>);
 
+/// What the entries of one group share: the owner context, its z-index and order hint, and
+/// the placement order of a moved flat box.
+type GroupKey = (crate::PaintContextId, i32, u64, Option<u64>);
+
 /// Direct paint grouped into surfaces per owner context.
 ///
 /// A surface is stacked as a whole, so a group must not span an entry of
@@ -575,8 +579,7 @@ fn direct_raster_groups<'a>(
         .filter(|context| promotion_context_admitted(context, promotion, order, text))
         .flat_map(|context| context.source_orders().iter().copied())
         .collect::<BTreeSet<_>>();
-    let mut groups: Vec<((crate::PaintContextId, i32, u64), Vec<crate::PaintOrderEntry<'a>>)> =
-        Vec::new();
+    let mut groups: Vec<(GroupKey, Vec<crate::PaintOrderEntry<'a>>)> = Vec::new();
     // The group of the last surface met in painter order; `None` after a
     // promoted context.
     let mut last: Option<usize> = None;
@@ -594,12 +597,21 @@ fn direct_raster_groups<'a>(
         let (z_index, order_hint) = order
             .context(owner)
             .map_or((entry.z_index, entry.order), |context| (context.z_index(), context.order()));
-        let key = (owner, z_index, order_hint);
         // A translucent owner composites as one surface.
         let whole = order.context(owner).is_some_and(|context| {
             context.kind() == crate::PaintStackingContextKind::Opacity
                 && context.opacity() != u8::MAX
         });
+        // A flat box a transform moved (its paint has no arcs) is a surface of its own bounds.
+        // In a surface shared with its neighbours it would return to cells whenever the
+        // terminal defers that surface, and cells draw it where layout put it.
+        let moved = match entry.node {
+            PaintNode::RoundedRect(rect) if rect.radii.is_zero() && !whole => {
+                Some(rect.stacking.order)
+            }
+            _ => None,
+        };
+        let key = (owner, z_index, order_hint, moved);
         let index = match last {
             Some(index) if groups[index].0 == key => index,
             _ => match groups.iter().position(|(existing, _)| *existing == key && whole) {
@@ -640,7 +652,7 @@ fn direct_raster_groups<'a>(
     };
     let mut direct_groups = Vec::new();
     let mut interiors = Vec::new();
-    for ((context, _, _), entries) in groups {
+    for ((context, _, _, _), entries) in groups {
         // A group with translucent layers composites as one surface.
         if let (Some(geometry), Some(filled)) = (split, filled.as_ref()) {
             if effective_context_opacity(order, context) == u8::MAX
