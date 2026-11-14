@@ -14,16 +14,34 @@ import { failure } from "./interaction-dispatch-support.ts";
  * once and leaves one receipt per member here.
  */
 export interface RoutedWheelBurst {
-  readonly burst: WheelBurst;
+  /**
+   * The run to dispatch, asked for once when the host is about to dispatch it: a member may
+   * have lost its authority while the run was queued, and the run then ends before it.
+   */
+  readonly admit: () => WheelBurst;
   receipts: readonly InteractionResult<InputInteractionReceipt>[] | null;
 }
 
 const routedWheelBursts = new WeakMap<InputMouseEvent, RoutedWheelBurst>();
 
-export function routeWheelBurst(event: InputMouseEvent, burst: WheelBurst): RoutedWheelBurst {
-  const routed: RoutedWheelBurst = { burst, receipts: null };
+export function routeWheelBurst(event: InputMouseEvent, admit: () => WheelBurst): RoutedWheelBurst {
+  const routed: RoutedWheelBurst = { admit, receipts: null };
   routedWheelBursts.set(event, routed);
   return routed;
+}
+
+/** The first `count` members of `burst` with their summed delta. */
+export function wheelBurstPrefix(burst: WheelBurst, count: number): WheelBurst {
+  if (count >= burst.events.length) return burst;
+  const events = burst.events.slice(0, count);
+  const delta = events.reduce((sum, event) => sum + event.delta, 0);
+  return Object.freeze({
+    ...burst,
+    events: Object.freeze(events),
+    deltaRow: delta,
+    delta,
+    deltaColumn: events.reduce((sum, event) => sum + (event.deltaColumn ?? 0), 0),
+  });
 }
 
 export function routedWheelBurst(event: InputMouseEvent): RoutedWheelBurst | undefined {

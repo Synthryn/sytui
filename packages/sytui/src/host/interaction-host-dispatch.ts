@@ -422,7 +422,7 @@ async function dispatchMouseRecordAsync(
     );
   }
   const receipts = await dispatchWheelBurstAsync(
-    routed.burst,
+    routed.admit(),
     (first, delta, deltaColumn) =>
       context.dispatchMouseEventAsync(first, dispatchGeneration, delta, deltaColumn),
     (repeated, value) => repeatWheelAsync(context, repeated, value),

@@ -17,7 +17,11 @@ import {
   type ValidatedNativeHitTest,
 } from "./interaction-native-hit-test.ts";
 import { createWheelBurst, type WheelAuthorization, type WheelBurst } from "./interaction-wheel.ts";
-import { releaseRoutedWheelBurst, routeWheelBurst } from "./interaction-wheel-receipts.ts";
+import {
+  releaseRoutedWheelBurst,
+  routeWheelBurst,
+  wheelBurstPrefix,
+} from "./interaction-wheel-receipts.ts";
 
 function routeError(
   code: InteractionError["code"],
@@ -668,24 +672,39 @@ async function dispatchNativeWheelBurstAsync(
   routes: readonly WheelRecordRoute[],
 ): Promise<readonly InteractionResult<InputInteractionReceipt>[]> {
   const first = routes[0];
-  const last = routes[routes.length - 1];
-  if (first === undefined || last === undefined) return [];
-  context.setLastEventSequence(last.sequence);
+  if (first === undefined) return [];
+  context.setLastEventSequence(first.sequence);
   const guards = routes.map((route) =>
     nativeInputRecordGuard(contextForRecord, context, route.record, route.admission),
   );
+  // The dispatch stands for its first member until the host takes the run. A member that lost
+  // its authority while the run was queued ends the run and fails alone; the caller routes the
+  // members behind it as a new run.
+  const run: { admitted: number; rejected: InteractionResult<never> | null } = {
+    admitted: 1,
+    rejected: null,
+  };
   attachNativeDispatchGuard(first.event, () => {
-    for (const guard of guards) {
+    for (const guard of guards.slice(0, run.admitted)) {
       const checked = guard();
       if (!checked.ok) return checked;
     }
     return success(true);
   });
-  const routed = routeWheelBurst(first.event, burst);
+  const routed = routeWheelBurst(first.event, () => {
+    for (run.admitted = 1; run.admitted < guards.length; run.admitted += 1) {
+      const checked = guards[run.admitted]?.();
+      if (checked !== undefined && !checked.ok) {
+        run.rejected = failure(checked.error);
+        break;
+      }
+    }
+    return wheelBurstPrefix(burst, run.admitted);
+  });
+  let results: InteractionResult<InputInteractionReceipt>[];
   try {
     const result = await context.interaction.dispatchAsync(first.event);
-    if (!result.ok) return routes.map(() => result);
-    return routes.map((route, index) => {
+    results = routes.slice(0, run.admitted).map((route, index) => {
       const receipt = index === 0 ? result : (routed.receipts?.[index] ?? result);
       if (!receipt.ok) return receipt;
       noteRoutedInput(context, route.record, route.admission);
@@ -693,10 +712,16 @@ async function dispatchNativeWheelBurstAsync(
     });
   } catch (cause: unknown) {
     const failed = nativeInputRecordRouteFailure(cause);
-    return routes.map(() => failed);
+    results = routes.slice(0, run.admitted).map(() => failed);
   } finally {
     releaseRoutedWheelBurst(first.event);
   }
+  if (run.rejected !== null) results.push(run.rejected);
+  // The rejected member consumed its sequence like any record that fails after admission.
+  const settled = routes[results.length - 1];
+  if (settled !== undefined && settled.sequence > context.previousSequence())
+    context.setLastEventSequence(settled.sequence);
+  return results;
 }
 
 export async function dispatchNativeInputRecordsBatchAsync(
@@ -735,15 +760,14 @@ export async function dispatchNativeInputRecordsBatchAsync(
       continue;
     }
     const context = contextForRecord();
-    results.push(
-      ...(await dispatchNativeWheelBurstAsync(
-        contextForRecord,
-        context,
-        wheel.burst,
-        wheel.routes,
-      )),
+    const routed = await dispatchNativeWheelBurstAsync(
+      contextForRecord,
+      context,
+      wheel.burst,
+      wheel.routes,
     );
-    index += wheel.routes.length;
+    results.push(...routed);
+    index += routed.length;
   }
   return Object.freeze(results);
 }

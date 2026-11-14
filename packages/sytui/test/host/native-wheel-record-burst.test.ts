@@ -10,12 +10,21 @@ import {
 } from "../../src/host/index.ts";
 import { routeNativeInputRecords } from "../../src/native-facade-input.ts";
 import {
+  attachNativeRecordRouteCancellation,
+  NativeInputRouteCancellation,
+} from "../../src/host/native-input-private.ts";
+import {
   artifacts,
   evidence,
   nativeHitTest,
   nativeInputAdmission,
   nativeInputRecord,
 } from "./native-interaction-fixtures.ts";
+
+function defined<Value>(value: Value | undefined): Value {
+  if (value === undefined) throw new Error("fixture value is missing");
+  return value;
+}
 
 function fixture(onMouse?: (event: InputMouseEvent) => void) {
   const dispatcher = new EventDispatcher();
@@ -176,5 +185,83 @@ describe("native wheel record bursts", () => {
       ["5", "mouse"],
       ["6", "mouse"],
     ]);
+  });
+
+  it("drops only the cancelled report of a run and starts a new run behind it", async () => {
+    const { bridge, trace } = fixture();
+    const records = Array.from({ length: 6 }, (_, index) => wheel(index + 1));
+    const cancellation = new NativeInputRouteCancellation();
+    attachNativeRecordRouteCancellation(defined(records[3]), cancellation);
+    const routing = bridge.dispatchInputRecordsBatchAsync(
+      records,
+      records.map((record) => nativeInputAdmission(Number(record.sequence))),
+    );
+    // The run is admitted and queued; the cancellation lands before the host dispatches it.
+    cancellation.cancel();
+    const results = await routing;
+    expect(results.map((result) => result.ok)).toEqual([true, true, true, false, true, true]);
+    expect(results[3]).toMatchObject({
+      error: { code: "interaction-target-invalid", received: ["route cancelled"] },
+    });
+    expect(trace).toEqual(["wheel:3/0", "wheel:2/0"]);
+  });
+
+  it("routes a wheel that hit nothing alone, between the runs around it", async () => {
+    const { bridge, trace } = fixture();
+    const miss = nativeInputRecord(
+      3,
+      {
+        type: "mouse",
+        action: "wheel",
+        button: "none",
+        column: 40,
+        row: 20,
+        delta: 1,
+        modifiers: [],
+        pointerId: 1,
+        routeGeneration: "native-source",
+      },
+      null,
+    );
+    const records = [wheel(1), wheel(2), miss, wheel(4), wheel(5)];
+    const results = await bridge.dispatchInputRecordsBatchAsync(
+      records,
+      records.map((record) => nativeInputAdmission(Number(record.sequence))),
+    );
+    expect(results.map((result) => result.ok)).toEqual([true, true, true, true, true]);
+    expect(results[2]).toMatchObject({ value: { targetId: null, command: null } });
+    expect(trace).toEqual(["wheel:2/0", "wheel:2/0"]);
+  });
+
+  it("loses only the report in flight when a native commit lands under a queued run", async () => {
+    const { bridge, trace } = fixture();
+    const records = Array.from({ length: 4 }, (_, index) => wheel(index + 1));
+    const routing = bridge.dispatchInputRecordsBatchAsync(
+      records,
+      records.map((record) => nativeInputAdmission(Number(record.sequence))),
+    );
+    const next = evidence();
+    expect(bridge.publish({ ...next, commit: { ...next.commit, transaction: "2" } })).toEqual({
+      ok: true,
+      value: true,
+    });
+    const results = await routing;
+    expect(results.map((result) => result.ok)).toEqual([false, true, true, true]);
+    expect(results[0]).toMatchObject({
+      error: {
+        code: "interaction-target-invalid",
+        received: ["authority changed before dispatch"],
+      },
+    });
+    expect(trace).toEqual(["wheel:3/0"]);
+  });
+
+  it("splits a run longer than one burst and loses no report", async () => {
+    const { bridge, trace } = fixture();
+    await route(
+      bridge,
+      Array.from({ length: 150 }, (_, index) => wheel(index + 1)),
+    );
+    expect(trace).toEqual(["wheel:64/0", "wheel:64/0", "wheel:22/0"]);
   });
 });

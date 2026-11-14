@@ -260,8 +260,10 @@ rerender }`.
 
 ### Fixed
 
-- A fast wheel run over a table or virtualized list inside a scrolling container also scrolled
-  the container: only the first report of the run was marked as claimed.
+- A fast wheel run over an element whose wheel is bound to a command also scrolled the
+  container around it: only the first report of the run was marked as claimed.
+- A wheel report cancelled, or overtaken by a new frame, while its run was waiting to be routed no
+  longer drops the other reports of the run: only that report is lost.
 - On the Kitty route `translate` and `scale` now move and scale a flat box (a solid background with
   square corners), as they already did a rounded one. The transform used to be ignored, so the
   default `SelectionIndicator` and shared-element moves jumped instead of gliding and
