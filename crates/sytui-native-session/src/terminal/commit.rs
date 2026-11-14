@@ -1,4 +1,4 @@
-use std::sync::atomic::AtomicBool;
+use std::sync::{Arc, atomic::AtomicBool};
 
 use sytui_terminal::{
     KittyFrameGeometry, KittyFramePlacement, KittyFramePlan, KittyFrameResource, WriteReceipt,
@@ -37,10 +37,12 @@ impl NativeTerminal {
 }
 
 impl NativeTerminal {
+    /// The Kitty plan of `graphics` under the current terminal evidence. A plan lowered from
+    /// the same graphics for the same geometry is shared until a write consumes it.
     pub(crate) fn lower_committed_graphics(
         &self,
         graphics: &sytui_engine::GraphicsFramePlan,
-    ) -> Option<KittyFramePlan> {
+    ) -> Option<Arc<KittyFramePlan>> {
         let evidence = self.trusted_graphics_evidence()?;
         let identity = graphics.geometry()?;
         let pixel_geometry = graphics.pixel_geometry()?;
@@ -60,6 +62,12 @@ impl NativeTerminal {
             || pixel_geometry.identity() != identity.clone()
         {
             return None;
+        }
+        // The checks above pin every input of the lowering other than `graphics` to its identity.
+        if let Ok(lowered) = self.lowered_graphics.lock() {
+            if let Some((_, plan)) = lowered.as_ref().filter(|(source, _)| source == graphics) {
+                return Some(Arc::clone(plan));
+            }
         }
         let mut plan = KittyFramePlan {
             geometry: KittyFrameGeometry {
@@ -115,6 +123,10 @@ impl NativeTerminal {
         // limit; resident images are not re-sent, so no estimate is made here.
         plan.resources = resident_graphics_resources(graphics, &plan);
         plan.split_oversized_resources();
+        let plan = Arc::new(plan);
+        if let Ok(mut lowered) = self.lowered_graphics.lock() {
+            *lowered = Some((graphics.clone(), Arc::clone(&plan)));
+        }
         Some(plan)
     }
 
@@ -171,6 +183,11 @@ impl NativeTerminal {
                 self.lower_committed_graphics(graphics)
             }
         });
+        // This write is the last reader of the commit's plan, so its copy of the pixels goes
+        // with it instead of staying resident until the next commit.
+        if let Ok(lowered) = self.lowered_graphics.get_mut() {
+            *lowered = None;
+        }
         let Some(plan) = plan else {
             return self.write_graphics_cleanup_frame(
                 cell_bytes,

@@ -1,5 +1,5 @@
 use std::collections::VecDeque;
-use std::sync::{Arc, atomic::AtomicBool};
+use std::sync::{Arc, Mutex, atomic::AtomicBool};
 
 use sytui_terminal::{
     CapabilityEvidence, CompositionFeature, GeometryProbe, GeometryProbeKind, GraphicsEncoding,
@@ -137,6 +137,7 @@ impl NativeTerminal {
             host_route_witness: None,
             restoration_owner,
             graphics: KittyFrameBridge::new(),
+            lowered_graphics: Mutex::new(None),
             trusted_graphics: None,
             positioned_output_committed: None,
             graphics_cleanup: None,
@@ -193,6 +194,7 @@ impl NativeTerminal {
             host_route_witness: None,
             restoration_owner,
             graphics: KittyFrameBridge::new(),
+            lowered_graphics: Mutex::new(None),
             trusted_graphics: None,
             positioned_output_committed: None,
             graphics_cleanup: None,

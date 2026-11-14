@@ -21,9 +21,9 @@ mod synchronized;
 mod tests;
 
 use std::collections::VecDeque;
-use std::sync::Arc;
 #[cfg(test)]
 use std::sync::atomic::AtomicBool;
+use std::sync::{Arc, Mutex};
 
 #[cfg(test)]
 use sytui_terminal::TerminalSize;
@@ -238,6 +238,11 @@ pub(super) struct NativeTerminal {
     host_route_witness: Option<crate::NativeHostRouteWitness>,
     restoration_owner: Arc<NativeTerminalRestorationOwner>,
     graphics: KittyFrameBridge,
+    /// The plan last lowered for Kitty and what it was lowered from. One commit asks for the
+    /// same lowering three times (the deferral verdict it is composed under, the deferred
+    /// count, the write), and each lowering copies every resident image.
+    lowered_graphics:
+        Mutex<Option<(sytui_engine::GraphicsFramePlan, Arc<sytui_terminal::KittyFramePlan>)>>,
     trusted_graphics: Option<TrustedGraphicsEvidence>,
     positioned_output_committed: Option<(sytui_terminal::ProbeGeneration, u64)>,
     graphics_cleanup: Option<KittyGraphicsCleanup>,

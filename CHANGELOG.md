@@ -131,6 +131,9 @@ rerender }`.
 
 ### Changed
 
+- A commit lowers its graphics for the Kitty route once instead of three times: the deferral
+  verdict, the deferred count and the write now share one plan, so the pixels of every image on
+  screen are copied once per frame instead of three times.
 - A re-render that only replaces an event handler with another one (a fresh closure on an
   intrinsic element, for example `onLayoutChange`) no longer republishes the interaction snapshot
   of the whole tree, and sends no commit when nothing else changed. Handlers are read when an event

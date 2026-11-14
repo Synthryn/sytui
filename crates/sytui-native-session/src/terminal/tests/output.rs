@@ -511,3 +511,53 @@ fn committed_graphics_scroll_uses_translated_origin_once_and_retires_exactly() {
     );
     assert!(!terminal.has_graphics_state());
 }
+
+#[test]
+fn one_commit_lowers_its_graphics_once_and_the_write_releases_the_plan() {
+    let mut terminal =
+        NativeTerminal::new_injected(10, 5, 4 * 1024 * 1024).expect("injected terminal");
+    terminal
+        .install_trusted_graphics_for_test(7, "kitty", 10, 5, 8, 16, 80, 80)
+        .expect("trusted test evidence");
+    let graphics = committed_graphics_fixture(0);
+
+    let verdict = terminal.lower_committed_graphics(&graphics).expect("plan for the verdict");
+    let count = terminal.lower_committed_graphics(&graphics).expect("plan for the count");
+    assert!(Arc::ptr_eq(&verdict, &count), "the same graphics lower to one shared plan");
+    drop(count);
+
+    terminal
+        .write_committed_graphics_frame(b"", Some(&graphics), 8, &AtomicBool::new(false))
+        .expect("graphics frame");
+    assert_eq!(Arc::strong_count(&verdict), 1, "the write keeps no copy of the pixels");
+    let output = terminal.take_output(usize::MAX).expect("output");
+    assert!(output.windows(4).any(|window| window == b"a=t,"), "the shared plan uploads");
+}
+
+#[test]
+fn changed_graphics_or_evidence_lower_again() {
+    let mut terminal =
+        NativeTerminal::new_injected(10, 5, 4 * 1024 * 1024).expect("injected terminal");
+    terminal
+        .install_trusted_graphics_for_test(7, "kitty", 10, 5, 8, 16, 80, 80)
+        .expect("trusted test evidence");
+    let first = committed_graphics_fixture(0);
+    let moved = committed_graphics_fixture_at(
+        0,
+        sytui_engine::PaintRect::new(8, 0, 8, 16),
+        Some(sytui_engine::PaintRect::new(8, 0, 8, 16)),
+    );
+
+    let lowered = terminal.lower_committed_graphics(&first).expect("first plan");
+    let relowered = terminal.lower_committed_graphics(&moved).expect("moved plan");
+    assert_eq!(lowered.placements[0].destination.x, 0);
+    assert_eq!(relowered.placements[0].destination.x, 8, "a moved placement is not served stale");
+
+    terminal
+        .install_trusted_graphics_for_test(8, "kitty", 10, 5, 8, 16, 80, 80)
+        .expect("reconnected test evidence");
+    assert!(
+        terminal.lower_committed_graphics(&moved).is_none(),
+        "a plan lowered under evidence that no longer holds is not reused"
+    );
+}
