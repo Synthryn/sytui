@@ -73,7 +73,6 @@ impl KittyFrameBridge {
         })?;
         self.resize_generation = plan.geometry.resize_generation;
         let allow_in_place_update = supports_in_place_update(plan, graphics);
-        { use std::io::Write as _; if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open("/tmp/sytui-real/bridge-debug.txt") { let _ = writeln!(f, "frame allow={allow_in_place_update} placements={} tokens={}", plan.placements.len(), self.placement_tokens.len()); } }
         let cells_changed = self.last_cell_bytes.as_deref() != Some(cell_bytes);
         // Kitty frees every uploaded image and drops every placement when the
         // screen is erased, so a clearing repaint goes first, the terminal
@@ -172,7 +171,6 @@ impl KittyFrameBridge {
         let existing_ids = self.placement_tokens.keys().copied().collect::<Vec<_>>();
         for id in existing_ids {
             if !desired.contains_key(&id) {
-                { use std::io::Write as _; if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open("/tmp/sytui-real/bridge-debug.txt") { let _ = writeln!(f, "gone id={id}"); } }
                 self.delete_current(id, &mut envelope)?;
             }
         }
@@ -485,7 +483,6 @@ impl KittyFrameBridge {
                 return Ok(current);
             }
             if current.image().key() != image.key() {
-                { use std::io::Write as _; if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open("/tmp/sytui-real/bridge-debug.txt") { let _ = writeln!(f, "imagekey id={}", placement.id); } }
                 // Application placement ids may be recycled by a virtualized
                 // list. Retire the old terminal placement before binding the
                 // id to its new image instead of leaving a stale placement.
@@ -509,7 +506,6 @@ impl KittyFrameBridge {
                 return Ok(token);
             }
             if !allow_in_place_update {
-                { use std::io::Write as _; if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open("/tmp/sytui-real/bridge-debug.txt") { let _ = writeln!(f, "noinplace id={}", placement.id); } }
                 self.delete_current(placement.id, envelope)?;
                 let token = self
                     .placements
