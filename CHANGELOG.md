@@ -237,6 +237,8 @@ rerender }`.
 
 ### Fixed
 
+- The wheel scrolled a program inside `TerminalSurface` the wrong way: wheel up was forwarded as
+  wheel down and the reverse.
 - The runtime measured a character, a combining mark or joiner, and an emoji variation selector
   as two cells where the engine draws one. The selector now widens only the character right
   before it.

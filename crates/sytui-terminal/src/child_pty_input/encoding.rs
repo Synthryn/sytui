@@ -323,7 +323,7 @@ fn mouse_code(event: &MouseEvent, release_code: u16) -> u16 {
         MouseAction::Wheel { delta_column, .. } if delta_column != 0 => {
             66 | u16::from(delta_column > 0)
         }
-        MouseAction::Wheel { delta, .. } => 64 | u16::from(delta.is_negative()),
+        MouseAction::Wheel { delta, .. } => 64 | u16::from(delta > 0),
         MouseAction::Release => release_code,
         _ => button_code(event.button),
     };
@@ -445,6 +445,24 @@ mod tests {
             .apply(ChildVtOperation::Mode(ChildVtMode { private: true, mode: 1006, enabled: true }))
             .expect("sgr mode");
         assert_eq!(encode_mouse(&event, &model, 64).expect("mouse"), b"\x1b[<0;5;3M");
+    }
+
+    #[test]
+    fn a_wheel_report_reaches_the_child_in_the_direction_it_arrived() {
+        let mut model = ChildVtModel::new(20, 4).expect("model");
+        for mode in [1000, 1006] {
+            model
+                .apply(ChildVtOperation::Mode(ChildVtMode { private: true, mode, enabled: true }))
+                .expect("mode");
+        }
+        // 64 is wheel up, 65 down, 66 left and 67 right on the wire.
+        for code in [64_u16, 65, 66, 67] {
+            let event = mouse(MouseAction::wheel(u32::from(code)));
+            assert_eq!(
+                encode_mouse(&event, &model, 64).expect("wheel"),
+                format!("\x1b[<{code};5;3M").into_bytes(),
+            );
+        }
     }
 
     #[test]
