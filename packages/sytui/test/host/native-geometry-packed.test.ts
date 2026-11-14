@@ -209,4 +209,113 @@ describe("packed native geometry", () => {
     resized[84 + 37] = 2;
     expect(() => decode({ ...wire, hitRegions: resized })).toThrow(/stale rounded mask data/u);
   });
+
+  it.each([
+    ["flag bit 8", 0x100],
+    ["flag bit 31", 0x8000_0000],
+  ])("rejects a placement and a hit region with unknown %s", (_name, bit) => {
+    const wire = packed();
+    const placementFlags = Uint32Array.of(bit, ...wire.placements.subarray(1));
+    expect(() => decode({ ...wire, placements: placementFlags })).toThrow(
+      /native geometry placements that hold unknown flags/u,
+    );
+    const regionFlags = Uint32Array.of(bit, ...wire.hitRegions.subarray(1));
+    expect(() => decode({ ...wire, hitRegions: regionFlags })).toThrow(
+      /native geometry hit regions that hold unknown flags/u,
+    );
+  });
+
+  // Record starts: placements 0, 43, 86, 129 words; hit regions 0, 42, 84 words.
+  it.each([
+    ["placements", "owner", 5],
+    ["placements", "native owner high word", 10],
+    ["placements", "clipped rect height", 22],
+    ["placements", "modal scope", 29],
+    ["placements", "anchor child", 86 + 35],
+    ["placements", "anchor viewport row", 86 + 42],
+    ["hitRegions", "clip rect", 84 + 17],
+    ["hitRegions", "owner span height", 42 + 24],
+    ["hitRegions", "modal scope", 28],
+    ["hitRegions", "mask bounds", 34],
+    ["hitRegions", "mask depth", 38],
+    ["hitRegions", "mask shape generation", 39],
+    ["hitRegions", "mask byte count", 41],
+  ] as const)("rejects %s that carry an absent %s", (table, _field, at) => {
+    const wire = packed();
+    expect(wire[table][at]).toBe(0);
+    const words = Uint32Array.from(wire[table]);
+    words[at] = 1;
+    expect(() => decode({ ...wire, [table]: words })).toThrow(/hold data for an absent field/u);
+  });
+
+  it("round-trips identities above 2^53 and at the u64 maximum", () => {
+    const maximum = "18446744073709551615";
+    const wide = { node: "9007199254740993", generation: maximum, native_node: maximum };
+    const owner = {
+      node: maximum,
+      generation: "9007199254740993",
+      native_node: "9007199254740993",
+    };
+    const rect = { column: 0, row: 0, width: 2, height: 2 };
+    const entry = (
+      identity: typeof wide,
+      owners: { owner: string | null; native_owner: string | null },
+    ) => ({
+      ...identity,
+      ...owners,
+      rect,
+      content_rect: rect,
+      clipped_rect: null,
+      scroll_extent: { width: 2, height: 2 },
+      scroll_offset: { columns: 0, rows: 0 },
+      visible: true,
+      is_overlay: false,
+      z_index: 0,
+      source_order: 0,
+      modal_scope: owner,
+    });
+    const wideGeometry = {
+      placements: [
+        entry(owner, { owner: null, native_owner: null }),
+        entry(wide, { owner: owner.node, native_owner: owner.native_node }),
+      ],
+      hitRegions: [
+        {
+          target: wide,
+          owner,
+          rect,
+          clip_rect: rect,
+          owner_span: null,
+          scroll_offset: { columns: 0, rows: 0 },
+          visible: true,
+          paint_order: 0,
+          backdrop: false,
+          modal_scope: owner,
+          rounded_mask: {
+            bounds: rect,
+            depth: 1,
+            shape_generation: maximum,
+            data: Uint8Array.of(1, 0, 0, 1),
+          },
+        },
+      ],
+    };
+    const decoded = decode({ ...packGeometry({ delta: false, ...wideGeometry }) });
+    expect(decoded).toStrictEqual(
+      parseNativeGeometry(
+        { ...header, placements: wideGeometry.placements, hit_regions: wideGeometry.hitRegions },
+        "fixture",
+        fail,
+      ),
+    );
+    expect(decoded?.placements[1]).toMatchObject({
+      node: "9007199254740993",
+      generation: maximum,
+      nativeNode: maximum,
+      owner: maximum,
+      nativeOwner: "9007199254740993",
+      modalScope: { node: maximum, generation: "9007199254740993" },
+    });
+    expect(decoded?.hitRegions?.[0]?.roundedMask?.shapeGeneration).toBe(maximum);
+  });
 });

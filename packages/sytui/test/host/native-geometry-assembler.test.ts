@@ -31,6 +31,8 @@ function random(seed: number): () => number {
   };
 }
 
+const wide = (native: string): Wire => ({ node: native, generation: "1", native_node: native });
+
 const target = (native: number): Wire => ({
   node: String(1000 + native),
   generation: "1",
@@ -310,5 +312,73 @@ describe("native geometry delta assembly", () => {
       ),
     ).toThrow(/unknown native geometry node 99/u);
     expect(() => assembler.apply(delta, "fixture", fail)).toThrow(/without a baseline/u);
+  });
+
+  it("rejects an object-form delta, which a native artifact older than slice 0.20 sends", () => {
+    const first = initial();
+    const assembler = new NativeGeometryAssembler();
+    assembler.apply(nativeWire(first, undefined, 1), "fixture", fail);
+    const legacy = { ...fullWire(first, 2), delta: true, placements: [], hit_regions: [] };
+    expect(() => assembler.apply(legacy, "fixture", fail)).toThrow(
+      /geometry delta without packed entries/u,
+    );
+    expect(() => assembler.apply(nativeWire(first, first, 3), "fixture", fail)).toThrow(
+      /without a baseline/u,
+    );
+  });
+
+  it("moves a key that one delta both removes and sends to the end of the order", () => {
+    const first = initial();
+    const assembler = new NativeGeometryAssembler();
+    assembler.apply(nativeWire(first, undefined, 1), "fixture", fail);
+    const readded = placement(2, 1, false, 12);
+    const region = hitRegion(2, 1, 12);
+    const wire = {
+      ...nativeWire(first, first, 2),
+      packed: packGeometry({
+        delta: true,
+        placements: [readded],
+        hitRegions: [region],
+        removedPlacements: ["2"],
+        removedHitRegions: ["2/1"],
+      }),
+    };
+    const expected = {
+      ...first,
+      placements: [...first.placements.filter((entry) => entry.native_node !== "2"), readded],
+      hitRegions: [region],
+    };
+    expect(assembler.apply(wire, "fixture", fail)).toStrictEqual(
+      parseNativeGeometry(fullWire(expected, 2), "fixture", fail),
+    );
+  });
+
+  it("removes keys above 2^53 and at the u64 maximum", () => {
+    const maximum = "18446744073709551615";
+    const precise = "9007199254740993";
+    const kept = initial();
+    const first = {
+      ...kept,
+      placements: [
+        ...kept.placements,
+        { ...placement(4, 3, true, 10), ...wide(precise) },
+        { ...placement(5, 4, true, 10), ...wide(maximum) },
+      ],
+      hitRegions: [
+        ...kept.hitRegions,
+        { ...hitRegion(4, 1, 10), target: wide(maximum), owner: wide(precise) },
+      ],
+    };
+    const assembler = new NativeGeometryAssembler();
+    expect(assembler.apply(nativeWire(first, undefined, 1), "fixture", fail)).toStrictEqual(
+      parseNativeGeometry(fullWire(first, 1), "fixture", fail),
+    );
+    const delta = nativeWire(kept, first, 2);
+    expect(delta.packed.delta).toBe(true);
+    expect(delta.packed.removedPlacements).toHaveLength(4);
+    expect(delta.packed.removedHitRegions).toHaveLength(4);
+    expect(assembler.apply(delta, "fixture", fail)).toStrictEqual(
+      parseNativeGeometry(fullWire(kept, 2), "fixture", fail),
+    );
   });
 });

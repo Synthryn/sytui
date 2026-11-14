@@ -191,7 +191,7 @@ fn set_u16(bytes: &mut [u8], offset: usize, value: u16) {
 fn every_manifest_field_matches_protocol_exports_and_vectors() {
     let manifest = manifest();
     assert_eq!(manifest["contractId"], "sytui.native.slice");
-    assert_eq!(manifest["revision"], "0.19");
+    assert_eq!(manifest["revision"], "0.20");
     assert_eq!(manifest["specRevision"], CURRENT_SPEC_REVISION.to_string());
     assert_eq!(
         manifest["protocolRevision"],

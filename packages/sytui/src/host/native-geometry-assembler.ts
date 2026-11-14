@@ -61,6 +61,10 @@ export class NativeGeometryAssembler {
   ): NativeInteractionGeometry | null {
     if (value === null || value === undefined) return null;
     if (!isRecord(value) || value.packed === undefined || value.packed === null) {
+      // Object-form deltas predate native slice 0.20; read as a snapshot one would drop entries.
+      if (isRecord(value) && value.delta === true) {
+        throw fail("the artifact returned a geometry delta without packed entries", artifactPath);
+      }
       // A snapshot with one object per entry, as every read but the event drain returns it.
       const full = parseNativeGeometry(value, artifactPath, fail);
       if (full !== null) this.#load(full);

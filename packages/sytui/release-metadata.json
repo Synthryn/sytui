@@ -20,14 +20,14 @@
   },
   "nativeContract": {
     "id": "sytui.native.slice",
-    "revision": "0.19",
+    "revision": "0.20",
     "specRevision": "0.15",
     "protocolRevision": {
       "major": 0,
       "minor": 7
     },
     "manifest": "spec/sytui/native-slice-manifest.json",
-    "manifestDigest": "31552b335a0b157690ec11d307e0562a1230938bbb667d3da15546e441ef49ab",
+    "manifestDigest": "fd86e1abf311ec23313899a9e36a4229291a3f5f485fa66f1d4f05576056dcd5",
     "migrationKey": "contract-major-minor"
   },
   "childVtSurfaceContract": {

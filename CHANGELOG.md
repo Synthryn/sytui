@@ -137,6 +137,9 @@ rerender }`.
   less in JavaScript and a showcase page switch about 7 ms less.
 - The event drain hands the host its geometry as packed typed-array records instead of one object
   per placement and hit region, which takes about 4 ms off a scroll frame of the showcase.
+- Native slice 0.20 declares the packed geometry records of the event drain in its manifest
+  (`deltaContract.geometry.packed`); a host and a native artifact of different revisions refuse to
+  load together. The wire byte formats are unchanged.
 - On the Kitty route the images a frame uploads are hashed and compressed while the application
   decides whether to present the frame, not after the decision, so the frame is written sooner.
   The bytes written are the same, and a frame that is not presented still writes nothing.

@@ -1,6 +1,6 @@
 {
   "contractId": "sytui.native.slice",
-  "revision": "0.19",
+  "revision": "0.20",
   "hashAlgorithm": "sha256",
   "specRevision": "0.15",
   "protocolRevision": {
@@ -157,7 +157,7 @@
     "style-parameter-update",
     "custom-paint-update"
   ],
-  "manifestDigest": "31552b335a0b157690ec11d307e0562a1230938bbb667d3da15546e441ef49ab",
+  "manifestDigest": "fd86e1abf311ec23313899a9e36a4229291a3f5f485fa66f1d4f05576056dcd5",
   "richStyleContract": {
     "minimumProtocolRevision": {
       "major": 0,
@@ -297,10 +297,91 @@
       "recovery": "A context-free commit, a failed commit, a session generation change, a full-frame commit and a recovery commit make the next context self-contained."
     },
     "geometry": {
-      "field": "applied geometry delta: { delta:true, placements:changed entries, removedPlacements:native node list, hitRegions:changed entries, removedHitRegions:target/owner native node key list }",
-      "base": "Native sends a complete geometry snapshot (delta:false) when no baseline exists, after a host baseline reset, and when the session generation, columns or rows differ from the baseline; otherwise only entries that changed since the last geometry delivered to the host. Delta is selected by the event drain; the plain drain always returns complete snapshots.",
-      "apply": "The host merges every drained witness in order: placements by native node, hit regions by target/owner native node key; removals delete, changed entries replace. The envelope fields (geometryHash, witness, activeConditions) are always complete.",
-      "failure": "A delta without a baseline, a removal of an unknown placement or hit region, a duplicate native node or node id in the merged result, or a merged set above the bounded limits fails the drain; the host drops its baseline and native resends a complete snapshot from its next delta drain."
+      "field": "applied geometry entries: packed { delta:boolean, placements:Uint32Array, hitRegions:Uint32Array, masks:Uint8Array, removedPlacements:Uint32Array, removedHitRegions:Uint32Array }; the sibling placements and hitRegions object lists are empty whenever packed is present",
+      "base": "The event drain always sends packed. It sends every entry (delta:false) when no baseline exists, after a host baseline reset, when the session generation, columns or rows differ from the baseline, and when a keyed delta could not reproduce the current entries: an entry without a numeric key, a key repeated on either side, surviving entries in a different order, or a new entry ahead of a surviving one. Otherwise it sends delta:true with the changed and new entries in current order and the keys the baseline holds and the current geometry dropped, in ascending order. Every other read returns one object per entry without packed.",
+      "apply": "The host applies every drained witness in order. delta:false replaces its placements and hit regions. delta:true first deletes the removed keys, then replaces a changed entry in place and appends a new one: placements by native node, hit regions by target/owner native node key. The envelope fields (geometryHash, witness, activeConditions) are always complete.",
+      "failure": "A delta:true geometry without packed, a table that is not the named typed array, a table length that is not a multiple of its record width, more records than a table's limit, a flag bit the layout does not name, a non-zero word in an absent field, a zero identity in a present field, mask bytes that are truncated, left unused or not bounds width times height long, mask bounds that differ from a present clip rect, a delta without a baseline, a removal of an unknown placement or hit region, a duplicate native node or node id in the merged result, or a merged set above the limits fails the drain; the host drops its baseline and native resends every entry from its next drain. Native fails the drain instead of packing an identity that is not a decimal u64 or a pointer-events value other than auto or none.",
+      "packed": {
+        "encoding": "Tables are typed arrays passed in-process across the Node-API boundary and are never serialized: a word is one Uint32Array element in host byte order. u64 is two words, low then high, read as canonical decimal. i32 keeps its two's-complement bits in one word. rect is four words: column:i32, row:i32, width:u32, height:u32. target is six words: node:u64, generation:u64, nativeNode:u64. flags is one word of presence and boolean bits; the bits a record does not name are zero. An optional field is present when the flag bit of its name, or of the first segment of its path, is set; an absent field is all zero words. Field names are the host property paths.",
+        "maximumRecords": {
+          "placements": 65536,
+          "hitRegions": 65536,
+          "removedPlacements": 65536,
+          "removedHitRegions": 65536
+        },
+        "placement": {
+          "words": 43,
+          "flags": {
+            "owner": 0,
+            "nativeOwner": 1,
+            "clippedRect": 2,
+            "visible": 3,
+            "isOverlay": 4,
+            "backdrop": 5,
+            "modalScope": 6,
+            "visibleChildAnchor": 7
+          },
+          "layout": [
+            "flags:flags",
+            "node:u64",
+            "generation:u64",
+            "owner:u64",
+            "nativeNode:u64",
+            "nativeOwner:u64",
+            "rect:rect",
+            "contentRect:rect",
+            "clippedRect:rect",
+            "scrollExtent.width:u32",
+            "scrollExtent.height:u32",
+            "scrollOffset.columns:u32",
+            "scrollOffset.rows:u32",
+            "zIndex:i32",
+            "sourceOrder:u32",
+            "modalScope:target",
+            "visibleChildAnchor.child:target",
+            "visibleChildAnchor.intraChildRow:u32",
+            "visibleChildAnchor.viewportRow:u32"
+          ]
+        },
+        "hitRegion": {
+          "words": 42,
+          "flags": {
+            "clipRect": 0,
+            "ownerSpan": 1,
+            "visible": 2,
+            "backdrop": 3,
+            "modalScope": 4,
+            "pointerEventsNone": 5,
+            "disabled": 6,
+            "roundedMask": 7
+          },
+          "layout": [
+            "flags:flags",
+            "target:target",
+            "owner:target",
+            "rect:rect",
+            "clipRect:rect",
+            "ownerSpan:rect",
+            "scrollOffset.columns:u32",
+            "scrollOffset.rows:u32",
+            "paintOrder:u32",
+            "modalScope:target",
+            "roundedMask.bounds:rect",
+            "roundedMask.depth:u32",
+            "roundedMask.shapeGeneration:u64",
+            "roundedMask.data:maskByteCount"
+          ]
+        },
+        "masks": "The rounded mask bytes of every hit region with the roundedMask flag, concatenated in record order. maskByteCount is one word: the number of bytes that record takes, zero without the flag.",
+        "removedPlacement": {
+          "words": 2,
+          "layout": ["nativeNode:u64"]
+        },
+        "removedHitRegion": {
+          "words": 4,
+          "layout": ["target.nativeNode:u64", "owner.nativeNode:u64"]
+        }
+      }
     }
   }
 }

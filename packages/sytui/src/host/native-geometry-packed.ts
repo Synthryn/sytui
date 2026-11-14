@@ -87,6 +87,21 @@ class PackedRecords {
     });
   }
 
+  /** The record's flag word, whose bits above the eight the layouts name must be clear. */
+  flags(at: number): number {
+    const flags = this.words[at];
+    if (flags > 0xff) throw this.invalid("hold unknown flags");
+    return flags;
+  }
+
+  /** Requires the `count` words of a field whose flag bit is clear to be zero. */
+  absent(at: number, count: number): null {
+    for (let word = at; word < at + count; word += 1) {
+      if (this.words[word] !== 0) throw this.invalid("hold data for an absent field");
+    }
+    return null;
+  }
+
   invalid(problem: string): Error {
     return this.#fail(`the artifact returned ${this.#label} that ${problem}`, this.#artifactPath);
   }
@@ -94,16 +109,16 @@ class PackedRecords {
 
 function placementAt(records: PackedRecords, at: number): NativeGeometryPlacement {
   const words = records.words;
-  const flags = words[at];
+  const flags = records.flags(at);
   const placement = {
     node: records.id(at + 1),
     generation: records.id(at + 3),
-    owner: (flags & 1) === 0 ? null : records.id(at + 5),
+    owner: (flags & 1) === 0 ? records.absent(at + 5, 2) : records.id(at + 5),
     nativeNode: records.id(at + 7),
-    nativeOwner: (flags & 2) === 0 ? null : records.id(at + 9),
+    nativeOwner: (flags & 2) === 0 ? records.absent(at + 9, 2) : records.id(at + 9),
     rect: records.rect(at + 11),
     contentRect: records.rect(at + 15),
-    clippedRect: (flags & 4) === 0 ? null : records.rect(at + 19),
+    clippedRect: (flags & 4) === 0 ? records.absent(at + 19, 4) : records.rect(at + 19),
     scrollExtent: Object.freeze({ width: words[at + 23], height: words[at + 24] }),
     scrollOffset: Object.freeze({ columns: words[at + 25], rows: words[at + 26] }),
     visible: (flags & 8) !== 0,
@@ -112,6 +127,8 @@ function placementAt(records: PackedRecords, at: number): NativeGeometryPlacemen
     sourceOrder: words[at + 28],
     backdrop: (flags & 32) !== 0,
   };
+  if ((flags & 64) === 0) records.absent(at + 29, 6);
+  if ((flags & 128) === 0) records.absent(at + 35, 8);
   // Most placements carry neither optional field and keep the plain literal's shape.
   if ((flags & 192) === 0) return Object.freeze(placement);
   return Object.freeze({
@@ -135,10 +152,11 @@ function hitRegionAt(
   mask: Uint8Array | null,
 ): NativeGeometryHitRegion {
   const words = records.words;
-  const flags = words[at];
-  const clipRect = (flags & 1) === 0 ? null : records.rect(at + 17);
+  const flags = records.flags(at);
+  const clipRect = (flags & 1) === 0 ? records.absent(at + 17, 4) : records.rect(at + 17);
   let roundedMask: NativeGeometryHitRegion["roundedMask"] = null;
-  if (mask !== null) {
+  if (mask === null) records.absent(at + 34, 8);
+  else {
     const bounds = records.rect(at + 34);
     if (mask.length !== bounds.width * bounds.height) {
       throw records.invalid("hold stale rounded mask data");
@@ -165,7 +183,7 @@ function hitRegionAt(
     owner: records.target(at + 7),
     rect: records.rect(at + 13),
     clipRect,
-    ownerSpan: (flags & 2) === 0 ? null : records.rect(at + 21),
+    ownerSpan: (flags & 2) === 0 ? records.absent(at + 21, 4) : records.rect(at + 21),
     scrollOffset: Object.freeze({ columns: words[at + 25], rows: words[at + 26] }),
     visible: (flags & 4) !== 0,
     paintOrder: words[at + 27],
@@ -174,7 +192,10 @@ function hitRegionAt(
     disabled: (flags & 64) !== 0,
     roundedMask,
   };
-  if ((flags & 16) === 0) return Object.freeze(region);
+  if ((flags & 16) === 0) {
+    records.absent(at + 28, 6);
+    return Object.freeze(region);
+  }
   return Object.freeze({ ...region, modalScope: records.target(at + 28) });
 }
 
