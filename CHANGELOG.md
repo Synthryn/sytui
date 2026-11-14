@@ -241,6 +241,9 @@ rerender }`.
 
 ### Fixed
 
+- The ModalOverlay page showed an empty demo: the overlay had no trigger. The Toast and
+  ToastRegion demos stayed empty once their only toast was dismissed; each has a button that adds
+  one now. Every documented demo is checked to paint something.
 - A `ColorArea` over red, green or blue painted no plane: a row's colour sat at a fraction of a
   channel, and its gradient stops were written with the fraction inside the hex digits.
 - The wheel scrolled a program inside `TerminalSurface` the wrong way: wheel up was forwarded as

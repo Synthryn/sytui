@@ -27,6 +27,14 @@ const Demo = () =>
   createElement(
     "view",
     { className: "w-full h-[64px]" },
+    createElement(
+      Button,
+      {
+        onPress: () =>
+          void queue.add({ title: "Changes saved", body: "Your profile was updated." }),
+      },
+      "Save",
+    ),
     createElement(ToastRegion<{ title: string; body: string }>, { queue, children: Item }),
   );
 // #endregion
@@ -84,6 +92,14 @@ const Demo = () =>
   createElement(
     "view",
     { className: "w-full h-[64px]" },
+    createElement(
+      Button,
+      {
+        onPress: () =>
+          void queue.add({ title: "Changes saved", body: "Your profile was updated." }),
+      },
+      "Save",
+    ),
     createElement(ToastRegion<{ title: string; body: string }>, { queue, children: Item }),
   );`,
 } satisfies ComponentDoc;

@@ -8,6 +8,18 @@ import { DEFAULT_TOOLTIP_DELAY } from "../../src/components/tooltip/tooltip-trig
 import { mount, type Mounted } from "./support.ts";
 
 const COLUMNS = [40, 80, 150] as const;
+const ROWS = 12;
+
+/** Whether any cell of the first frame holds a glyph or a background of its own. */
+function paintsSomething(view: Mounted, columns: number): boolean {
+  for (let row = 0; row < ROWS; row += 1) {
+    for (let column = 0; column < columns; column += 1) {
+      const cell = view.cellAt(row, column);
+      if (cell.text.trim() !== "" || cell.background !== null) return true;
+    }
+  }
+  return false;
+}
 
 /** The text between the region markers, as the showcase shows it. */
 export function regionText(file: string): string {
@@ -114,8 +126,8 @@ async function interact(view: Mounted, into: Set<string>, hoverDelay: number): P
 /**
  * Verifies a `ComponentDoc` against its files: required fields are filled, `props` are props of the
  * component's type (resolved with the TypeScript compiler API, so nothing is redeclared), `source`
- * equals the demo region of `file`, every demo renders at 40, 80 and 150 columns without the legacy
- * bridge, and every documented `data-*` attribute is emitted by the demos (statically, after Tab,
+ * equals the demo region of `file`, every demo renders and paints something at 40, 80 and 150
+ * columns without the legacy bridge, and every documented `data-*` attribute is emitted by the demos (statically, after Tab,
  * on hover, while a pointer press is held, or after a press opened an overlay). `file` is the doc module (`<name>.doc.ts`).
  */
 export async function checkDoc(doc: ComponentDoc, file: string): Promise<ReadonlySet<string>> {
@@ -136,7 +148,9 @@ export async function checkDoc(doc: ComponentDoc, file: string): Promise<Readonl
   const demos = [doc.Demo, ...(doc.variants ?? []).map((variant) => variant.Demo)];
   for (const Demo of demos) {
     for (const columns of COLUMNS) {
-      const view = await mount(Demo(), { columns, rows: 12 });
+      const view = await mount(Demo(), { columns, rows: ROWS, painted: true });
+      // A page whose demo is an empty panel documents nothing: a closed overlay needs its trigger.
+      expect(paintsSomething(view, columns), `${doc.name} demo at ${columns} columns`).toBe(true);
       for (const name of emitted()) seen.add(name);
       if (columns === 80)
         await interact(

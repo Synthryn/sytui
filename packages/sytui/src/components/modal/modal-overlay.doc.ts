@@ -3,23 +3,29 @@ import type { ComponentDoc } from "../shared/doc.ts";
 import { Button } from "../button/button.ts";
 import { Dialog } from "../dialog/dialog.ts";
 import { Heading } from "../heading/heading.ts";
+import { DialogTrigger } from "../popover/dialog-trigger.ts";
 import { Modal } from "./modal.ts";
 import { ModalOverlay } from "./modal-overlay.ts";
 
 // #region demo
 const Demo = () =>
   createElement(
-    ModalOverlay,
-    { isDismissable: true },
+    DialogTrigger,
+    null,
+    createElement(Button, null, "Remove"),
     createElement(
-      Modal,
-      null,
+      ModalOverlay,
+      { isDismissable: true },
       createElement(
-        Dialog,
+        Modal,
         null,
-        createElement(Heading, { slot: "title" }, "Delete file"),
-        createElement("text", null, "This cannot be undone."),
-        createElement(Button, { slot: "close" }, "Cancel"),
+        createElement(
+          Dialog,
+          null,
+          createElement(Heading, { slot: "title" }, "Delete file"),
+          createElement("text", null, "This cannot be undone."),
+          createElement(Button, { slot: "close" }, "Cancel"),
+        ),
       ),
     ),
   );
@@ -97,17 +103,22 @@ export default {
   },
   source: `const Demo = () =>
   createElement(
-    ModalOverlay,
-    { isDismissable: true },
+    DialogTrigger,
+    null,
+    createElement(Button, null, "Remove"),
     createElement(
-      Modal,
-      null,
+      ModalOverlay,
+      { isDismissable: true },
       createElement(
-        Dialog,
+        Modal,
         null,
-        createElement(Heading, { slot: "title" }, "Delete file"),
-        createElement("text", null, "This cannot be undone."),
-        createElement(Button, { slot: "close" }, "Cancel"),
+        createElement(
+          Dialog,
+          null,
+          createElement(Heading, { slot: "title" }, "Delete file"),
+          createElement("text", null, "This cannot be undone."),
+          createElement(Button, { slot: "close" }, "Cancel"),
+        ),
       ),
     ),
   );`,
