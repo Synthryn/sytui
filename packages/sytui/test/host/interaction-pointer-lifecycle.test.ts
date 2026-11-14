@@ -619,7 +619,10 @@ describe("SyTUI pointer lifecycle host bridge", () => {
         },
       },
     });
-    expect(horizontal[1]).toMatchObject({ ok: true, value: { command: null } });
+    expect(horizontal[1]).toMatchObject({
+      ok: true,
+      value: { command: { commandId: "canvas.scroll" } },
+    });
     expect(invocations).toHaveLength(2);
   });
 
