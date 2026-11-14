@@ -190,6 +190,123 @@ fn placeholder_cells_skip_the_screen_cells_that_hold_text() {
     assert!(output.ends_with(&expected), "{output:?}");
 }
 
+fn set_style(handle: sytui_protocol::HostHandle, name: &str, value: PropertyValue) -> Mutation {
+    Mutation::SetStyle { handle, name: text(name), value }
+}
+
+/// Commit `mutations` and compose the 6x2 frame they leave.
+fn commit_title_frame(
+    engine: &mut Engine,
+    transaction: u64,
+    mut mutations: Vec<Mutation>,
+) -> sytui_engine::CommittedFrame {
+    mutations.push(Mutation::Commit { transaction: TransactionId::new(transaction).expect("tx") });
+    engine
+        .apply_batch(&MutationBatch::new(CURRENT_PROTOCOL_REVISION, mutations).expect("batch"))
+        .expect("batch applies");
+    let layout = engine.layout(LayoutViewport { columns: 6, rows: 2 }).expect("layout");
+    let generation = PixelGeometryGeneration::new(7, "kitty", 1).expect("generation");
+    let observed = |width, height| {
+        PixelGeometryEvidence::observed(
+            PixelDimensions::try_new(width, height).expect("dimensions"),
+            generation.clone(),
+        )
+    };
+    let witness = PixelGeometryWitness::try_new(
+        layout.viewport,
+        generation.clone(),
+        observed(8, 16),
+        observed(48, 32),
+    )
+    .expect("witness");
+    let geometry = PixelGeometry::from_observed(&layout, Some(&witness), &generation)
+        .expect("projection")
+        .expect("geometry");
+    engine
+        .commit_frame_with_pixel_geometry_profile(
+            FramePipelineOptions::new(6),
+            geometry,
+            sytui_engine::RasterPromotionProfile::conservative(),
+        )
+        .expect("frame")
+}
+
+/// How many placeholder cells the last run written at a one-based `row`/`column` holds.
+fn placeholder_run(output: &str, row: u32, column: u32) -> usize {
+    let start = format!("\x1b[{row};{column}H");
+    let Some(run) = output.rfind(&start).map(|index| &output[index + start.len()..]) else {
+        return 0;
+    };
+    let run =
+        run.strip_prefix("\x1b[").and_then(|run| run.split_once('m')).map_or(run, |run| run.1);
+    run.chars()
+        .take_while(|character| *character != '\x1b')
+        .filter(|character| *character == sytui_terminal::KITTY_PLACEHOLDER)
+        .count()
+}
+
+#[test]
+fn a_title_drawn_as_an_image_keeps_every_placeholder_when_another_placement_is_removed() {
+    let (root, title, other) = (handle(1), handle(2), handle(3));
+    let mut engine = Engine::new();
+    // The surface draws "Hi": the cells hold the text for copy and show blanks.
+    let translucent = |handle, background: &str| {
+        [
+            set_style(handle, "width", PropertyValue::Integer(4)),
+            set_style(handle, "height", PropertyValue::Integer(1)),
+            set_style(handle, "background", PropertyValue::Text(text(background))),
+            set_style(handle, "opacity", PropertyValue::Integer(128)),
+            set_style(handle, "foreground", PropertyValue::Text(text("truecolor:ffffff"))),
+        ]
+    };
+    let mut scene = vec![
+        Mutation::CreateRoot { handle: root },
+        Mutation::CreateView { handle: title, parent: root },
+        Mutation::CreateView { handle: other, parent: root },
+        Mutation::SetProperty {
+            handle: title,
+            name: text("text"),
+            value: PropertyValue::Text(text("Hi")),
+        },
+        set_style(root, "width", PropertyValue::Integer(6)),
+        set_style(root, "height", PropertyValue::Integer(2)),
+        set_style(root, "background", PropertyValue::Text(text("truecolor:101010"))),
+        Mutation::Append { parent: root, child: title },
+        Mutation::Append { parent: root, child: other },
+    ];
+    scene.extend(translucent(title, "truecolor:204080"));
+    scene.extend(translucent(other, "truecolor:804020"));
+    let first = commit_title_frame(&mut engine, 1, scene);
+    let second = commit_title_frame(
+        &mut engine,
+        2,
+        vec![Mutation::Remove { parent: root, child: other }, Mutation::Delete { handle: other }],
+    );
+    assert_eq!(first.screen().text_at(0, 0), Some("H"), "the cells hold the title for copy");
+    assert!(!String::from_utf8_lossy(first.ansi().bytes()).contains("Hi"), "and show blanks");
+
+    let mut terminal = NativeTerminal::new_injected(6, 2, 4 * 1024 * 1024).expect("terminal");
+    terminal
+        .install_trusted_graphics_for_test(7, "kitty", 6, 2, 8, 16, 48, 32)
+        .expect("graphics evidence");
+    terminal.behind_tmux = true;
+    for (frame, moment) in [(&first, "first shown"), (&second, "the other placement left")] {
+        terminal
+            .write_committed_graphics_frame_checked(
+                frame.ansi().bytes(),
+                Some(frame.graphics()),
+                Some(frame.screen()),
+                8,
+                &AtomicBool::new(false),
+                false,
+            )
+            .expect("placeholder output");
+        let output =
+            String::from_utf8(terminal.take_output(usize::MAX).expect("output")).expect("utf8");
+        assert_eq!(placeholder_run(&output, 1, 1), 4, "{moment}: {output:?}");
+    }
+}
+
 /// D-42: tmux stays on cells unless the user opts in; the opt-in never reaches
 /// other multiplexers or Mosh, and never turns on probing.
 #[test]

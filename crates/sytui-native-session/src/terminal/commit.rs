@@ -350,21 +350,25 @@ fn resident_graphics_resources(
     resources
 }
 
-/// The background of every screen cell and whether it shows a glyph, for the placeholder cells
-/// that replace the blank ones under an image.
+/// The background of every screen cell and whether the terminal shows a glyph there, for the
+/// placeholder cells that replace the blank ones under an image.
 fn placeholder_backdrop(
     screen: &sytui_engine::ScreenBuffer,
 ) -> sytui_terminal::KittyPlaceholderBackdrop {
     let mut cells = Vec::with_capacity(screen.rows().saturating_mul(screen.columns()));
     let mut glyphs = Vec::with_capacity(cells.capacity());
+    // Only decodes the attributes a cell style carries in its own bits.
+    let styles = sytui_engine::AnsiStyleTable::new();
     for row in 0..screen.rows() {
         for column in 0..screen.columns() {
             let cell = screen.cell(row, column);
             // A wide glyph's continuation cell resolves to the same text, so it is kept too.
-            glyphs.push(
-                cell.and_then(|cell| screen.cell_text(cell))
-                    .is_some_and(|text| !text.trim().is_empty()),
-            );
+            // A concealed cell holds text an image draws: it is written as a blank and must
+            // show the image.
+            glyphs.push(cell.is_some_and(|cell| {
+                !styles.get(cell.style()).conceal
+                    && screen.cell_text(cell).is_some_and(|text| !text.trim().is_empty())
+            }));
             let background = cell.map_or(sytui_engine::CellBackground::Default, |cell| {
                 sytui_engine::cell_background(cell.style())
             });
