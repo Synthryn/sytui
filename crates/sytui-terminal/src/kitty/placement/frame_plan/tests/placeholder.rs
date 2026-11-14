@@ -48,18 +48,21 @@ fn placeholder_text_is_repainted_when_cells_change_but_not_when_idle() {
 
 #[test]
 fn moved_placeholder_placement_replaces_the_virtual_placement_and_repaints_cells() {
-    let (text, graphics) = proof();
-    let plan = bridge_plan(ClipRect::new(0, 0, 8, 16), Some(ClipRect::new(0, 0, 8, 16)));
-    let (bridge, _) = placeholder_bridge(false)
-        .prepare(b"", &plan, Some(&text), Some(&graphics))
-        .expect("first frame");
-    let moved = bridge_plan(ClipRect::new(8, 0, 8, 16), Some(ClipRect::new(8, 0, 8, 16)));
-    let (_, frame) = bridge.prepare(b"", &moved, Some(&text), Some(&graphics)).expect("moved");
-    let expected = format!(
-        "\x1b_Ga=d,i=1,p=1,d=i\x1b\\\x1b_Ga=p,i=1,p=2,x=0,y=0,w=1,h=1,c=1,r=1,C=1,U=1\x1b\\\x1b7\x1b[38;5;1;58;5;2m\x1b[1;2H\x1b[49m{}\x1b[39;49;59m\x1b8",
-        first_cell()
-    );
-    assert_eq!(String::from_utf8(frame.as_bytes().to_vec()).expect("utf8"), expected);
+    // The cells name the placement they show, so even a terminal that can move a placement
+    // gets a new one here.
+    for (text, graphics) in [proof(), interactive_proof()] {
+        let plan = bridge_plan(ClipRect::new(0, 0, 8, 16), Some(ClipRect::new(0, 0, 8, 16)));
+        let (bridge, _) = placeholder_bridge(false)
+            .prepare(b"", &plan, Some(&text), Some(&graphics))
+            .expect("first frame");
+        let moved = bridge_plan(ClipRect::new(8, 0, 8, 16), Some(ClipRect::new(8, 0, 8, 16)));
+        let (_, frame) = bridge.prepare(b"", &moved, Some(&text), Some(&graphics)).expect("moved");
+        let expected = format!(
+            "\x1b_Ga=d,i=1,p=1,d=i\x1b\\\x1b_Ga=p,i=1,p=2,x=0,y=0,w=1,h=1,c=1,r=1,C=1,U=1\x1b\\\x1b7\x1b[38;5;1;58;5;2m\x1b[1;2H\x1b[49m{}\x1b[39;49;59m\x1b8",
+            first_cell()
+        );
+        assert_eq!(String::from_utf8(frame.as_bytes().to_vec()).expect("utf8"), expected);
+    }
 }
 
 #[test]

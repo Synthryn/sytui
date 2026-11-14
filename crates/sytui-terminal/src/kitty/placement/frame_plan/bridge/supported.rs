@@ -72,7 +72,10 @@ impl KittyFrameBridge {
             )
         })?;
         self.resize_generation = plan.geometry.resize_generation;
-        let allow_in_place_update = supports_in_place_update(plan, graphics);
+        // Placeholder cells name the image and placement they show. Moving a placement under
+        // them would need those cells written again, so that route keeps delete and place.
+        let allow_in_place_update =
+            supports_in_place_update(plan, graphics) && !self.placement_mode.is_placeholder();
         let cells_changed = self.last_cell_bytes.as_deref() != Some(cell_bytes);
         // Kitty frees every uploaded image and drops every placement when the
         // screen is erased, so a clearing repaint goes first, the terminal
