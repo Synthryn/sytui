@@ -149,12 +149,7 @@ async function execute(command: Readonly<Record<string, unknown>>): Promise<void
     const environment: unknown = command.environment ?? null;
     assert.ok(typeof environment === "object");
     const scene = sceneOf(command);
-    // shortcut: a session started right after another closed in the same process is now and
-    // then refused (SYTUI_NAPI_INVALID_STATE); retried twice, fix the host if applications
-    // ever start sessions back to back.
-    mounted = await mount(scene, environment)
-      .catch(() => mount(scene, environment))
-      .catch(() => mount(scene, environment));
+    mounted = await mount(scene, environment);
   } else if (command.op === "show") {
     const { app, show } = active();
     show(sceneOf(command));
