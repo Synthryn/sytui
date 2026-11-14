@@ -37,6 +37,8 @@ interface UnicodeWidthState {
   regionalIndicators: number;
   previousBaseCodePoint: number | undefined;
   previousBaseWidth: number;
+  /** The code point just read is one the emoji variation selector can widen. */
+  baseIsAdjacent: boolean;
   emojiPresentation: boolean;
   pendingZwj: boolean;
   pendingRegionalPair: boolean;
@@ -72,6 +74,7 @@ function unicodeProfileStringWidth(value: string, profile: UnicodeProfileId): Un
     regionalIndicators: 0,
     previousBaseCodePoint: undefined,
     previousBaseWidth: 0,
+    baseIsAdjacent: false,
     emojiPresentation: false,
     pendingZwj: false,
     pendingRegionalPair: false,
@@ -92,8 +95,15 @@ function updateUnicodeWidthState(
   state.hasZeroWidthComponent ||= characterWidth === 0;
   if (characterWidth > 0) state.visible = true;
   if (isRegionalIndicator(codePoint)) state.regionalIndicators += 1;
+  // The emoji variation selector widens only the character right before it; a combining mark
+  // or joiner in between leaves the base as it was.
+  const baseWasAdjacent = state.baseIsAdjacent;
+  state.baseIsAdjacent = characterWidth > 0;
   if (codePoint === 0xfe0e) return updateTextVariationState(state, profile);
-  if (codePoint === 0xfe0f) return updateEmojiVariationState(state);
+  if (codePoint === 0xfe0f) {
+    if (baseWasAdjacent) updateEmojiVariationState(state);
+    return;
+  }
   if (state.pendingRegionalPair && isRegionalIndicator(codePoint)) {
     state.width -= characterWidth;
     state.pendingRegionalPair = false;

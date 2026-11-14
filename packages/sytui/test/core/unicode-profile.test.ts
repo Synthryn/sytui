@@ -44,6 +44,13 @@ describe("Unicode profile widths", () => {
     expect(unicodeProfileGraphemeWidths(value, "sytui-unicode-17-cjk-wide-v1")).toEqual([4]);
   });
 
+  it("widens for the emoji variation selector only right after its base, as the engine does", () => {
+    // Engine widths observed for these: one cell each.
+    for (const value of ["6\u0301\ufe0f", "5\u200d\ufe0f", "6\u200d\u200d\ufe0f\ufe0f"]) {
+      expect(unicodeProfileGraphemeWidths(value, DEFAULT_UNICODE_PROFILE)).toEqual([1]);
+    }
+  });
+
   it("uses native escaped widths for C0 and C1 controls", () => {
     expect(
       unicodeProfileGraphemeWidths("\u0000\u001b\u007f\u0080", DEFAULT_UNICODE_PROFILE),
