@@ -784,6 +784,15 @@ impl NativeTerminal {
                     composition.source,
                     composition.confidence,
                 );
+                // Placing an image again under an id it already has moves that placement; the
+                // protocol defines no separate capability for it. A terminal that composes
+                // placements therefore moves them in one command instead of delete and place.
+                let _ = graphics.composition.record(
+                    CompositionFeature::InteractivePlacement,
+                    composition.state,
+                    composition.source,
+                    composition.confidence,
+                );
                 graphics.transfer = graphics.transfer.with_temp_file(probe.temp_file());
                 graphics
             }
