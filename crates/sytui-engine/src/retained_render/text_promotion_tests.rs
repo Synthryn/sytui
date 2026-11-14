@@ -1,0 +1,152 @@
+//! Display text becomes a surface of its own box, not of the box around it.
+
+use sytui_protocol::{
+    BoundedText, CURRENT_PROTOCOL_REVISION, HostHandle, MAX_TEXT_BYTES, Mutation, MutationBatch,
+    NodeGeneration, NodeId, PropertyValue, SessionId, TransactionId,
+};
+
+use super::planning::align_to_cells;
+use crate::{
+    CommittedFrame, Engine, FramePipelineOptions, LayoutViewport, PaintNode, PaintRect,
+    PixelDimensions, PixelGeometry, PixelGeometryEvidence, PixelGeometryGeneration,
+    PixelGeometryWitness,
+};
+
+const COLUMNS: u16 = 20;
+const ROWS: u32 = 6;
+const CELL: (u32, u32) = (8, 16);
+const CARD: PaintRect = PaintRect::new(0, 0, COLUMNS as u32 * CELL.0, ROWS * CELL.1);
+
+fn text(value: &str) -> BoundedText {
+    BoundedText::try_from_str(value, MAX_TEXT_BYTES).expect("text")
+}
+
+fn handle(id: u64) -> HostHandle {
+    HostHandle::new(
+        SessionId::new(1).expect("session"),
+        NodeId::new(id).expect("node"),
+        NodeGeneration::new(1).expect("generation"),
+    )
+}
+
+fn style(id: u64, name: &str, value: PropertyValue) -> Mutation {
+    Mutation::SetStyle { handle: handle(id), name: text(name), value }
+}
+
+fn word(id: u64, name: &str, value: &str) -> Mutation {
+    style(id, name, PropertyValue::Text(text(value)))
+}
+
+fn line(id: u64, parent: u64, value: &str) -> [Mutation; 3] {
+    [
+        Mutation::CreateText { handle: handle(id), parent: handle(parent), text: text(value) },
+        Mutation::Append { parent: handle(parent), child: handle(id) },
+        word(id, "foreground", "truecolor:ffffff"),
+    ]
+}
+
+/// A square-cornered red card (2) filling the screen: a heading (3) carrying
+/// `heading_style`, then two lines of plain text (4, 5). The card carries
+/// `card_style`.
+fn card(heading_style: (&str, i64), card_style: Option<(&str, i64)>) -> CommittedFrame {
+    let size = |id| {
+        [
+            style(id, "width", PropertyValue::Integer(i64::from(COLUMNS))),
+            style(id, "height", PropertyValue::Integer(i64::from(ROWS))),
+            word(id, "flex-direction", "column"),
+        ]
+    };
+    let mut mutations = vec![Mutation::CreateRoot { handle: handle(1) }];
+    mutations.extend(size(1));
+    mutations.push(Mutation::CreateView { handle: handle(2), parent: handle(1) });
+    mutations.push(Mutation::Append { parent: handle(1), child: handle(2) });
+    mutations.extend(size(2));
+    mutations.push(word(2, "background", "truecolor:ff0000"));
+    if let Some((name, value)) = card_style {
+        mutations.push(style(2, name, PropertyValue::Integer(value)));
+    }
+    mutations.extend(line(3, 2, "Title"));
+    mutations.push(style(3, heading_style.0, PropertyValue::Integer(heading_style.1)));
+    mutations.extend(line(4, 2, "first line"));
+    mutations.extend(line(5, 2, "second line"));
+    mutations.push(Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") });
+    let mut engine = Engine::new();
+    engine
+        .apply_batch(&MutationBatch::new(CURRENT_PROTOCOL_REVISION, mutations).expect("batch"))
+        .expect("batch applies");
+
+    let layout =
+        engine.layout(LayoutViewport { columns: u32::from(COLUMNS), rows: ROWS }).expect("layout");
+    let generation = PixelGeometryGeneration::new(1, "kitty", 1).expect("generation");
+    let observed = |width, height| {
+        PixelGeometryEvidence::observed(
+            PixelDimensions::try_new(width, height).expect("dimensions"),
+            generation.clone(),
+        )
+    };
+    let witness = PixelGeometryWitness::try_new(
+        layout.viewport,
+        generation.clone(),
+        observed(CELL.0, CELL.1),
+        observed(CARD.width, CARD.height),
+    )
+    .expect("witness");
+    let geometry = PixelGeometry::from_observed(&layout, Some(&witness), &generation)
+        .expect("geometry")
+        .expect("observed geometry");
+    engine
+        .commit_frame_with_pixel_geometry(FramePipelineOptions::new(COLUMNS), geometry)
+        .expect("graphics frame")
+}
+
+/// Bounds and placement order of every text anchor, in source order.
+fn anchors(frame: &CommittedFrame) -> Vec<(PaintRect, u64)> {
+    frame
+        .paint_snapshot()
+        .paint()
+        .iter()
+        .filter_map(|node| match node {
+            PaintNode::NativeTextAnchor(anchor) => Some((anchor.bounds, anchor.stacking.order)),
+            _ => None,
+        })
+        .collect()
+}
+
+fn destinations(frame: &CommittedFrame) -> Vec<PaintRect> {
+    frame.graphics().placements().iter().map(|placement| placement.destination()).collect()
+}
+
+#[test]
+fn a_heading_in_a_plain_card_is_a_surface_of_its_own_box() {
+    // `text-4xl` scales the text; `font-semibold` is a weight cells cannot draw.
+    for heading_style in [("fontSize", 2), ("fontWeight", 600)] {
+        let frame = card(heading_style, None);
+        let anchors = anchors(&frame);
+        let [heading, first, second] = anchors[..] else { panic!("three texts: {anchors:?}") };
+        let cell = PixelDimensions::try_new(CELL.0, CELL.1).expect("cell");
+        let heading_box = align_to_cells(heading.0, cell).expect("aligned");
+
+        assert_eq!(destinations(&frame), [heading_box], "{heading_style:?}");
+        assert!(heading_box.height < CARD.height, "{heading_style:?}: {heading_box:?}");
+        let surface = frame.graphics().resources().first().expect("heading surface");
+        assert_eq!(
+            (surface.width(), surface.height()),
+            (heading_box.width, heading_box.height),
+            "{heading_style:?}"
+        );
+
+        assert!(frame.graphics().has_text_raster_coverage(heading.1), "{heading_style:?}");
+        for plain in [first, second] {
+            assert!(!frame.graphics().has_text_raster_coverage(plain.1), "{heading_style:?}");
+        }
+    }
+}
+
+#[test]
+fn a_heading_in_a_translucent_card_stays_in_the_one_group_surface() {
+    let frame = card(("fontSize", 2), Some(("opacity", 128)));
+    assert_eq!(destinations(&frame), [CARD]);
+    for (_, order) in anchors(&frame) {
+        assert!(frame.graphics().has_text_raster_coverage(order));
+    }
+}
