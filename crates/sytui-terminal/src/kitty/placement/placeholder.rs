@@ -102,13 +102,21 @@ pub struct KittyPlaceholderBackdrop {
     columns: u32,
     cells: Vec<KittyPlaceholderBackground>,
     glyphs: Vec<bool>,
+    glyph_writes: String,
+    glyph_write_ends: Vec<u32>,
 }
 
 impl KittyPlaceholderBackdrop {
     /// Take `cells` as rows of `columns` backgrounds. A trailing partial row is ignored.
     #[must_use]
     pub const fn new(columns: u32, cells: Vec<KittyPlaceholderBackground>) -> Self {
-        Self { columns, cells, glyphs: Vec::new() }
+        Self {
+            columns,
+            cells,
+            glyphs: Vec::new(),
+            glyph_writes: String::new(),
+            glyph_write_ends: Vec::new(),
+        }
     }
 
     /// Mark the cells that hold a visible glyph, in the order of the backgrounds. A placeholder
@@ -116,6 +124,16 @@ impl KittyPlaceholderBackdrop {
     #[must_use]
     pub fn with_glyphs(mut self, glyphs: Vec<bool>) -> Self {
         self.glyphs = glyphs;
+        self
+    }
+
+    /// Give the bytes that write each glyph again: the SGR for its attributes and foreground
+    /// (no reset and no background) followed by its text. `writes` holds them in cell order and
+    /// `ends[n]` is where the bytes of cell `n` end. A cell with no bytes is never written again.
+    #[must_use]
+    pub fn with_glyph_writes(mut self, writes: String, ends: Vec<u32>) -> Self {
+        self.glyph_writes = writes;
+        self.glyph_write_ends = ends;
         self
     }
 
@@ -139,6 +157,16 @@ impl KittyPlaceholderBackdrop {
     pub fn has_glyph(&self, column: u32, row: u32) -> bool {
         self.index(column, row).and_then(|index| self.glyphs.get(index).copied()).unwrap_or(false)
     }
+
+    /// The bytes that write the glyph of a zero-based cell again, when it has any.
+    pub(crate) fn glyph_write(&self, column: u32, row: u32) -> Option<&str> {
+        let index = self.index(column, row)?;
+        let offset = |index: usize| {
+            self.glyph_write_ends.get(index).and_then(|end| usize::try_from(*end).ok())
+        };
+        let start = index.checked_sub(1).map_or(Some(0), offset)?;
+        self.glyph_writes.get(start..offset(index)?).filter(|write| !write.is_empty())
+    }
 }
 
 fn push_background(output: &mut String, background: KittyPlaceholderBackground) {
@@ -149,6 +177,22 @@ fn push_background(output: &mut String, background: KittyPlaceholderBackground) 
             write!(output, "\x1b[48;2;{red};{green};{blue}m")
         }
     };
+}
+
+/// Encode one text cell again over `background`: `glyph` is its entry in the backdrop's glyph
+/// writes. The pen is left in the glyph's style, so the caller resets it after the last cell.
+pub(crate) fn encode_glyph_cell(
+    output: &mut String,
+    column: u32,
+    row: u32,
+    background: KittyPlaceholderBackground,
+    glyph: &str,
+) {
+    let _ = write!(output, "\x1b[{};{}H\x1b[0m", row + 1, column + 1);
+    if background != KittyPlaceholderBackground::Default {
+        push_background(output, background);
+    }
+    output.push_str(glyph);
 }
 
 /// Absolute cell rectangle shown by one virtual placement.

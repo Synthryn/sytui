@@ -286,6 +286,10 @@ rerender }`.
 - Behind tmux, text an image draws itself (a large page title) lost the part of the image over
   the cells that hold its text for copy. Those cells are written as blanks, so they now show the
   image like the rest of its footprint.
+- Behind tmux, text over a flat part of an image (a row label on its focus ring) sat on boxes of
+  the page background that cut into the image. Such a cell is now written over the image's
+  colour where the image is one opaque colour across the whole cell, and gets its own
+  background back when the image moves away.
 - A negative `z-index` child of a stacking context (`relative z-0`, `isolate`, or an element with
   `opacity` below 1) paints over that element's background and under its content, on cells and
   on Kitty graphics. It used to be ordered against the whole page, so it vanished behind the

@@ -186,3 +186,125 @@ fn a_removed_placeholder_placement_leaves_the_screen_content_in_its_cells() {
     let (_, idle) = bridge.prepare(b"", &hidden, Some(&text), Some(&graphics)).expect("idle");
     assert!(idle.as_bytes().is_empty(), "{:?}", idle.as_bytes());
 }
+
+const GLYPH: &str = "\x1b[1mT";
+
+/// [`backdrop`] whose glyphs can all be written again, as a bold `T`.
+fn written_backdrop(glyphs: &[(usize, usize)]) -> crate::KittyPlaceholderBackdrop {
+    let mut writes = String::new();
+    let ends = (0..50)
+        .map(|index| {
+            if glyphs.iter().any(|(column, row)| row * 10 + column == index) {
+                writes.push_str(GLYPH);
+            }
+            u32::try_from(writes.len()).expect("offset")
+        })
+        .collect();
+    backdrop(glyphs).with_glyph_writes(writes, ends)
+}
+
+/// The placeholder cells of [`row_plan`] around a glyph in its middle cell.
+fn row_cells(row: usize, placement: u32, background: &str) -> String {
+    format!(
+        "\x1b[38;5;1;58;5;{placement}m\x1b[{0};1H{background}{1}\x1b[{0};3H{2}\x1b[39;49;59m",
+        row + 1,
+        cell(0, 0),
+        cell(0, 2),
+    )
+}
+
+fn utf8(frame: &crate::KittyFrameEnvelope) -> String {
+    String::from_utf8(frame.as_bytes().to_vec()).expect("utf8")
+}
+
+#[test]
+fn a_text_cell_over_a_uniform_image_is_written_again_over_the_image_colour() {
+    let (text, graphics) = proof();
+    let mut bridge = placeholder_bridge(false);
+    bridge.set_placeholder_backdrop(Some(written_backdrop(&[(1, 0)])));
+    let (mut bridge, frame) =
+        bridge.prepare(b"TEXT", &row_plan(0), Some(&text), Some(&graphics)).expect("frame");
+    let frame = utf8(&frame);
+    let (_, cells) = frame.split_once("TEXT").expect("cell bytes");
+    // The image is opaque white; the cell's own background is the row's tint.
+    let tinted = format!("\x1b[1;2H\x1b[0m\x1b[48;2;255;255;255m{GLYPH}\x1b[0m");
+    let placeholders = row_cells(0, 1, "\x1b[48;2;1;2;3m");
+    assert_eq!(cells, format!("\x1b7{placeholders}{tinted}\x1b8"));
+
+    // Nothing wrote the cell, so an idle frame leaves it alone.
+    bridge.set_placeholder_backdrop(Some(written_backdrop(&[(1, 0)])));
+    let (mut bridge, idle) =
+        bridge.prepare(b"TEXT", &row_plan(0), Some(&text), Some(&graphics)).expect("idle");
+    assert!(idle.as_bytes().is_empty(), "{:?}", idle.as_bytes());
+
+    // The cell diff may have written the cell with its own background again.
+    bridge.set_placeholder_backdrop(Some(written_backdrop(&[(1, 0)])));
+    let (_, repaint) =
+        bridge.prepare(b"MORE", &row_plan(0), Some(&text), Some(&graphics)).expect("repaint");
+    assert_eq!(utf8(&repaint), format!("MORE\x1b7{placeholders}{tinted}\x1b8"));
+}
+
+#[test]
+fn a_text_cell_keeps_its_background_where_the_image_is_not_one_other_opaque_colour() {
+    let (text, graphics) = proof();
+    // Per case: the two pixels the middle cell shows, and the background the screen gives it.
+    let translucent = [255, 255, 255, 128, 255, 255, 255, 128];
+    let two_coloured = [255, 255, 255, 255, 0, 0, 0, 255];
+    let same_as_cell = [1, 2, 3, 255, 1, 2, 3, 255];
+    for pixels in [translucent, two_coloured, same_as_cell] {
+        let mut plan = row_plan(0);
+        plan.resources[0].width = 6;
+        plan.resources[0].rgba =
+            [[9, 9, 9, 255, 9, 9, 9, 255], pixels, [9, 9, 9, 255, 9, 9, 9, 255]].concat();
+        let mut bridge = placeholder_bridge(false);
+        bridge.set_placeholder_backdrop(Some(written_backdrop(&[(1, 0)])));
+        let (_, frame) =
+            bridge.prepare(b"TEXT", &plan, Some(&text), Some(&graphics)).expect("frame");
+        let frame = utf8(&frame);
+        let (_, cells) = frame.split_once("TEXT").expect("cell bytes");
+        let placeholders = row_cells(0, 1, "\x1b[48;2;1;2;3m");
+        assert_eq!(cells, format!("\x1b7{placeholders}\x1b8"), "{pixels:?}");
+    }
+}
+
+#[test]
+fn a_tinted_text_cell_gets_its_own_background_back_before_the_cells_of_the_frame_that_untints_it() {
+    let (text, graphics) = proof();
+    let restored = format!("\x1b7\x1b[1;2H\x1b[0m\x1b[48;2;1;2;3m{GLYPH}\x1b[0m\x1b8");
+    let tinted = |bridge: &mut KittyFrameBridge| {
+        bridge.set_placeholder_backdrop(Some(written_backdrop(&[(1, 0), (1, 1)])));
+        let (mut bridge, _) =
+            bridge.prepare(b"TEXT", &row_plan(0), Some(&text), Some(&graphics)).expect("tinted");
+        bridge.set_placeholder_backdrop(Some(written_backdrop(&[(1, 0), (1, 1)])));
+        bridge
+    };
+
+    // The placement moves to the next row, whose own background is the terminal's.
+    let bridge = tinted(&mut placeholder_bridge(false));
+    let (bridge, moved) =
+        bridge.prepare(b"MOVE", &row_plan(1), Some(&text), Some(&graphics)).expect("moved");
+    let moved = utf8(&moved);
+    let (_, cells) = moved.split_once("U=1\x1b\\").expect("placement");
+    let expected = format!(
+        "{restored}MOVE\x1b7\x1b[1;1H\x1b[48;2;1;2;3m \x1b[1;3H \x1b[49m{}\x1b[2;2H\x1b[0m\x1b[48;2;255;255;255m{GLYPH}\x1b[0m\x1b8",
+        row_cells(1, 2, "\x1b[49m"),
+    );
+    assert_eq!(cells, expected);
+    assert!(bridge.has_state());
+
+    // Every placement is retired.
+    let bridge = tinted(&mut placeholder_bridge(false));
+    let generation = ProbeGeneration::new(7, "kitty").expect("generation");
+    let (bridge, cleanup) =
+        bridge.prepare_cleanup_for_generation(b"GONE", usize::MAX, &generation).expect("cleanup");
+    assert!(utf8(&cleanup).ends_with(&format!("{restored}GONE")), "{cleanup:?}");
+    assert!(!bridge.has_state());
+
+    // A frame that reaches the terminal without its graphics.
+    let bridge = tinted(&mut placeholder_bridge(false));
+    let (bridge, cells_only) =
+        bridge.prepare(b"BARE", &row_plan(0), None, None).expect("cell-only frame");
+    assert_eq!(utf8(&cells_only), format!("{restored}BARE"));
+    let (_, idle) = bridge.prepare(b"BARE", &row_plan(0), None, None).expect("idle");
+    assert!(idle.as_bytes().is_empty(), "{:?}", idle.as_bytes());
+}

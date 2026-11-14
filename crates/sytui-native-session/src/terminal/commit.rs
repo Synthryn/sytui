@@ -350,25 +350,88 @@ fn resident_graphics_resources(
     resources
 }
 
-/// The background of every screen cell and whether the terminal shows a glyph there, for the
-/// placeholder cells that replace the blank ones under an image.
+/// Append the bytes that write `cell`'s glyph again in its own attributes and foreground, when
+/// those bytes reproduce the cell: nothing is appended for a wide glyph, or for reverse video
+/// or a selection, where the background is not the colour behind the glyph.
+fn push_glyph_write(
+    writes: &mut String,
+    screen: &sytui_engine::ScreenBuffer,
+    cell: sytui_engine::ScreenCell,
+    style: sytui_engine::AnsiStyle,
+) {
+    use core::fmt::Write as _;
+
+    let single = cell.glyph_id().and_then(|id| screen.glyph(id)).is_some_and(|glyph| {
+        glyph.width() == 1 && matches!(cell.role(), sytui_engine::CellRole::Head)
+    });
+    let Some(text) = screen
+        .cell_text(cell)
+        .filter(|_| single && !style.reverse && !cell.selected() && !cell.renderer_selected())
+    else {
+        return;
+    };
+    let start = writes.len();
+    writes.push_str("\x1b[");
+    for (on, code) in [
+        (style.bold, "1;"),
+        (style.dim, "2;"),
+        (style.italic, "3;"),
+        (style.underline, "4;"),
+        (style.strikethrough, "9;"),
+    ] {
+        if on {
+            writes.push_str(code);
+        }
+    }
+    let _ = match style.foreground {
+        sytui_engine::AnsiColor::Default => Ok(()),
+        sytui_engine::AnsiColor::Ansi16(index) | sytui_engine::AnsiColor::Ansi256(index) => {
+            write!(writes, "38;5;{index};")
+        }
+        sytui_engine::AnsiColor::TrueColor { red, green, blue } => {
+            write!(writes, "38;2;{red};{green};{blue};")
+        }
+    };
+    if writes.len() == start + 2 {
+        writes.truncate(start);
+    } else {
+        writes.pop();
+        writes.push('m');
+    }
+    writes.push_str(text);
+}
+
+/// The background of every screen cell, whether the terminal shows a glyph there and how to
+/// write that glyph again, for the placeholder cells that replace the blank ones under an image
+/// and the text cells written over the image's colour.
+// shortcut: glyph writes carry 24-bit and palette foregrounds as the styles hold them, which is
+// what the cell stream writes at the colour depth a Kitty terminal has; lower them here if a
+// placeholder route ever runs at a lower depth.
 fn placeholder_backdrop(
     screen: &sytui_engine::ScreenBuffer,
 ) -> sytui_terminal::KittyPlaceholderBackdrop {
     let mut cells = Vec::with_capacity(screen.rows().saturating_mul(screen.columns()));
     let mut glyphs = Vec::with_capacity(cells.capacity());
+    let mut writes = String::new();
+    let mut write_ends = Vec::with_capacity(cells.capacity());
     // Only decodes the attributes a cell style carries in its own bits.
     let styles = sytui_engine::AnsiStyleTable::new();
     for row in 0..screen.rows() {
         for column in 0..screen.columns() {
             let cell = screen.cell(row, column);
+            let style = cell.map(|cell| styles.get(cell.style()));
             // A wide glyph's continuation cell resolves to the same text, so it is kept too.
             // A concealed cell holds text an image draws: it is written as a blank and must
             // show the image.
-            glyphs.push(cell.is_some_and(|cell| {
-                !styles.get(cell.style()).conceal
-                    && screen.cell_text(cell).is_some_and(|text| !text.trim().is_empty())
-            }));
+            let glyph = cell.zip(style).filter(|(cell, style)| {
+                !style.conceal
+                    && screen.cell_text(*cell).is_some_and(|text| !text.trim().is_empty())
+            });
+            glyphs.push(glyph.is_some());
+            if let Some((cell, style)) = glyph {
+                push_glyph_write(&mut writes, screen, cell, style);
+            }
+            write_ends.push(u32::try_from(writes.len()).unwrap_or(u32::MAX));
             let background = cell.map_or(sytui_engine::CellBackground::Default, |cell| {
                 sytui_engine::cell_background(cell.style())
             });
@@ -390,4 +453,5 @@ fn placeholder_backdrop(
         cells,
     )
     .with_glyphs(glyphs)
+    .with_glyph_writes(writes, write_ends)
 }

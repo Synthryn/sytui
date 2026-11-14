@@ -13,7 +13,7 @@ use super::{KittyFrameBridge, KittyUploadSlots};
 use crate::kitty_crop::KittyCropResult;
 use crate::kitty_delete::KittyDeletePlan;
 use crate::kitty_geometry::assemble_kitty_geometry;
-use crate::kitty_placeholder::{PlaceholderRect, encode_placeholder_cells, encode_vacated_cells};
+use crate::kitty_placeholder::{PlaceholderRect, encode_placeholder_cells};
 use crate::{
     GraphicsDimensions, GraphicsEncoding, GraphicsResourceId, GraphicsResourceInput,
     GraphicsResourceKey, GraphicsResourceKind, KittyCursorMovement, KittyField, KittyFormat,
@@ -193,6 +193,7 @@ impl KittyFrameBridge {
         }
         let mut placement_commands = Vec::new();
         let mut placeholder_cells = Vec::new();
+        let mut tint_sources = Vec::new();
         for entry in stacking.entries() {
             let Some((placement, image, result)) = desired.get(&entry.identity).copied() else {
                 continue;
@@ -237,6 +238,7 @@ impl KittyFrameBridge {
             }
             self.placement_geometry.insert(placement.id, result);
             if placeholder {
+                tint_sources.push((entry.key(), result, placement));
                 if changed || cells_changed {
                     let cells = PlaceholderRect::of(result.footprint)
                         .and_then(|rect| {
@@ -338,24 +340,14 @@ impl KittyFrameBridge {
             .map(|image| resource_identity(image.resource()))
             .collect::<BTreeSet<_>>();
         self.cleanup_unreferenced_images(&desired_resource_keys, &mut envelope)?;
+        let (untint, tint) =
+            self.retint(tint_sources, &desired_resources, cells_changed, clears_screen);
+        envelope.push_cells_after_graphics(untint);
         if cells_changed && !clears_screen {
             envelope.push_cells_after_graphics(cell_bytes);
             self.last_cell_bytes = Some(cell_bytes.to_vec());
         }
-        let vacated = self.placeholder_backdrop.as_deref().map_or_else(Vec::new, |backdrop| {
-            encode_vacated_cells(&rects_before, &self.placeholder_rects(), backdrop)
-        });
-        if !placeholder_cells.is_empty() || !vacated.is_empty() {
-            // Placeholder text is ordinary cell content: it goes after the
-            // frame's cells so those cannot paint over it.
-            placeholder_cells.sort_by_key(|(key, _)| *key);
-            envelope.push_cells_after_graphics(KITTY_CURSOR_SAVE);
-            envelope.push_cells_after_graphics(vacated);
-            for (_, cells) in placeholder_cells {
-                envelope.push_cells_after_graphics(cells);
-            }
-            envelope.push_cells_after_graphics(KITTY_CURSOR_RESTORE);
-        }
+        self.push_placeholder_cells(&mut envelope, &rects_before, placeholder_cells, tint);
         Ok(envelope)
     }
 

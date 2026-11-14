@@ -22,6 +22,7 @@ use crate::{
 
 mod budget;
 mod supported;
+mod tint;
 /// A session-local retained graphics bridge for frame-to-frame reuse.
 ///
 /// The bridge owns terminal image and placement identities, while the input
@@ -51,6 +52,8 @@ pub struct KittyFrameBridge {
     tmux_passthrough: bool,
     /// Cells of the frame being prepared, for the placeholder cells drawn over them.
     pub(super) placeholder_backdrop: Option<Arc<crate::KittyPlaceholderBackdrop>>,
+    /// Text cells written again over the colour of the image under them, by row and column.
+    placeholder_tints: BTreeMap<(u32, u32), tint::PlaceholderTint>,
     /// How the terminal reads uploaded image samples.
     pub(super) image_color_space: crate::KittyImageColorSpace,
     /// Temporary files the terminal may not have read yet, shared by clones and generations.
@@ -113,6 +116,7 @@ impl KittyFrameBridge {
             placement_mode: KittyPlacementMode::Direct,
             tmux_passthrough: false,
             placeholder_backdrop: None,
+            placeholder_tints: BTreeMap::new(),
             image_color_space: crate::KittyImageColorSpace::Srgb,
             temp_files: Arc::default(),
         }
@@ -120,7 +124,8 @@ impl KittyFrameBridge {
 
     /// Give the cells of the next frame. Placeholder cells replace the cells under an image, so
     /// they repeat these backgrounds, leave cells with a glyph alone, and are blanked from these
-    /// backgrounds where a placement left; direct placements ignore them.
+    /// backgrounds where a placement left. A glyph the backdrop can write again is written over
+    /// the image's colour where that is one opaque colour. Direct placements ignore them.
     pub fn set_placeholder_backdrop(&mut self, backdrop: Option<crate::KittyPlaceholderBackdrop>) {
         self.placeholder_backdrop = backdrop.map(Arc::new);
     }
@@ -341,6 +346,7 @@ impl KittyFrameBridge {
         let mut envelope = candidate.envelope(Vec::new());
         candidate.retire_missing_resources(&BTreeMap::new(), &mut envelope)?;
         candidate.cleanup_all_images(&mut envelope)?;
+        envelope.push_cells_after_graphics(candidate.untint());
         if cells_changed {
             envelope.push_cells_after_graphics(cell_bytes);
             candidate.last_cell_bytes = Some(cell_bytes.to_vec());
@@ -498,6 +504,7 @@ impl KittyFrameBridge {
             || !self.images.is_empty()
             || !self.placement_tokens.is_empty()
             || !self.placement_geometry.is_empty()
+            || !self.placeholder_tints.is_empty()
     }
 
     /// Record a successfully written cell frame for idle-frame suppression.
@@ -540,14 +547,14 @@ impl KittyFrameBridge {
     fn prepare_cell_only(&self, cell_bytes: &[u8]) -> (Self, KittyFrameEnvelope) {
         let changed = self.last_cell_bytes.as_deref() != Some(cell_bytes);
         let mut candidate = self.clone();
-        if changed {
-            candidate.last_cell_bytes = Some(cell_bytes.to_vec());
+        if !changed {
+            return (candidate, KittyFrameEnvelope::new(Vec::new()));
         }
-        let envelope = if changed {
-            KittyFrameEnvelope::new(cell_bytes.to_vec())
-        } else {
-            KittyFrameEnvelope::new(Vec::new())
-        };
+        candidate.last_cell_bytes = Some(cell_bytes.to_vec());
+        // The cell bytes may write a tinted cell, which the bridge could then no longer put back.
+        let mut bytes = candidate.untint();
+        bytes.extend_from_slice(cell_bytes);
+        let envelope = KittyFrameEnvelope::new(bytes);
         (candidate, envelope)
     }
 
@@ -565,6 +572,7 @@ impl KittyFrameBridge {
         self.resource_ids.clear();
         self.placement_tokens.clear();
         self.placement_geometry.clear();
+        self.placeholder_tints.clear();
         self.last_cell_bytes = None;
         self.resource_budget = budget::KittyResourceBudget::default();
         self
@@ -594,6 +602,7 @@ impl KittyFrameBridge {
             placement_mode: self.placement_mode,
             tmux_passthrough: self.tmux_passthrough,
             placeholder_backdrop: self.placeholder_backdrop.clone(),
+            placeholder_tints: BTreeMap::new(),
             image_color_space: self.image_color_space,
             temp_files: Arc::clone(&self.temp_files),
         }

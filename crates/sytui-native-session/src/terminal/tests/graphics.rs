@@ -56,7 +56,7 @@ fn stale_cursor_proof_rejects_positioned_bytes_before_any_write() {
 }
 
 /// A committed 4x1 frame: `label` over a root that paints a graphics surface.
-fn shadowed_label_frame(label_text: &str) -> sytui_engine::CommittedFrame {
+pub(super) fn shadowed_label_frame(label_text: &str) -> sytui_engine::CommittedFrame {
     let root = handle(1);
     let label = handle(2);
     let batch = MutationBatch::new(
@@ -195,7 +195,7 @@ fn set_style(handle: sytui_protocol::HostHandle, name: &str, value: PropertyValu
 }
 
 /// Commit `mutations` and compose the 6x2 frame they leave.
-fn commit_title_frame(
+pub(super) fn commit_title_frame(
     engine: &mut Engine,
     transaction: u64,
     mut mutations: Vec<Mutation>,
