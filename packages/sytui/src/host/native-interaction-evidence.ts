@@ -137,6 +137,20 @@ function geometryHasModalScope(geometry: NativeInteractionGeometry | undefined):
   return regions;
 }
 
+export function hasNativeModalGeometry(
+  geometry: NativeInteractionEvidence["commit"]["geometry"],
+): boolean {
+  return (
+    geometry?.placements.some(
+      (placement) => placement.modalScope !== undefined && placement.modalScope !== null,
+    ) === true ||
+    geometry?.hitRegions?.some(
+      (region) =>
+        (region.modalScope !== undefined && region.modalScope !== null) || region.backdrop === true,
+    ) === true
+  );
+}
+
 interface ValidatedEvidence {
   readonly session: string;
   readonly artifactTargets: InputInteractionArtifactSnapshot["targets"];
@@ -465,6 +479,29 @@ function validateHitRegionShape(region: NativeInteractionHitRegion): void {
   if (Object.isFrozen(region)) SHAPE_VALIDATED_HIT_REGIONS.add(region);
 }
 
+/** The failure for a native region whose target/owner pair the artifact hit map does not hold. */
+function outsideArtifactHitMap(
+  artifacts: InputInteractionArtifactSnapshot,
+  target: NativeInteractionTarget,
+  owner: NativeInteractionTarget,
+): InteractionResult<never> | null {
+  if (
+    matchingArtifactRegion(artifacts, target, owner) !== undefined ||
+    (artifacts.hitRegions.length === 0 && artifactOwnerMatches(artifacts, target.node, owner.node))
+  ) {
+    return null;
+  }
+  return failure(
+    routeError(
+      "interaction-hit-test-invalid",
+      "interaction.native.evidence.hit-region",
+      "a target/owner pair from the current TypeScript hit map",
+      `${nodeKey(target.node)}/${nodeKey(owner.node)}`,
+      "derive native geometry from the committed TypeScript interaction targets",
+    ),
+  );
+}
+
 function validateHitRegion(
   artifacts: InputInteractionArtifactSnapshot,
   region: NativeInteractionHitRegion,
@@ -482,21 +519,8 @@ function validateHitRegion(
         "generation-checked target and owner identities",
         "missing target or owner",
       );
-    if (
-      matchingArtifactRegion(artifacts, target.value, owner.value) === undefined &&
-      (artifacts.hitRegions.length > 0 ||
-        !artifactOwnerMatches(artifacts, target.value.node, owner.value.node))
-    ) {
-      return failure(
-        routeError(
-          "interaction-hit-test-invalid",
-          "interaction.native.evidence.hit-region",
-          "a target/owner pair from the current TypeScript hit map",
-          `${nodeKey(target.value.node)}/${nodeKey(owner.value.node)}`,
-          "derive native geometry from the committed TypeScript interaction targets",
-        ),
-      );
-    }
+    const outside = outsideArtifactHitMap(artifacts, target.value, owner.value);
+    if (outside !== null) return outside;
     validateHitRegionShape(region);
     return success(true);
   } catch (cause: unknown) {
@@ -618,7 +642,11 @@ function validateFocusCandidate(
   }
 }
 
-/** Target, modal, hit-region and focus checks; a repeat of the previous arrays is not rechecked. */
+/**
+ * Target, modal, hit-region and focus checks; a repeat of the previous arrays is not rechecked.
+ * Only hit-map membership reads the artifact hit regions, so a snapshot that differs from a checked
+ * one in nothing else (the projected form of a frame's producer snapshot) rechecks just that.
+ */
 function validateEvidenceContents(
   artifacts: InputInteractionArtifactSnapshot,
   evidence: NativeInteractionEvidence,
@@ -628,19 +656,27 @@ function validateEvidenceContents(
 ): InteractionResult<NativeIdentityIndex> {
   const placements = evidence.commit.geometry?.placements;
   const geometryHitRegions = evidence.commit.geometry?.hitRegions;
-  const known = recentValidations.find(
-    (entry) =>
-      entry.session === expectedSession &&
-      entry.artifactTargets === artifacts.targets &&
-      entry.artifactHitRegions === artifacts.hitRegions &&
-      entry.artifactFocusScopes === artifacts.focusScopes &&
-      entry.targets === evidence.targets &&
-      entry.hitRegions === evidence.hitRegions &&
-      entry.focusCandidates === evidence.focusCandidates &&
-      entry.placements === placements &&
-      entry.geometryHitRegions === geometryHitRegions,
-  );
+  const elsewhere = (entry: ValidatedEvidence): boolean =>
+    entry.session === expectedSession &&
+    entry.artifactTargets === artifacts.targets &&
+    entry.artifactFocusScopes === artifacts.focusScopes &&
+    entry.targets === evidence.targets &&
+    entry.hitRegions === evidence.hitRegions &&
+    entry.focusCandidates === evidence.focusCandidates &&
+    entry.placements === placements &&
+    entry.geometryHitRegions === geometryHitRegions;
+  const known =
+    recentValidations.find(
+      (entry) => entry.artifactHitRegions === artifacts.hitRegions && elsewhere(entry),
+    ) ?? recentValidations.find(elsewhere);
   if (known !== undefined) {
+    if (known.artifactHitRegions !== artifacts.hitRegions) {
+      for (const region of evidence.hitRegions ?? []) {
+        const outside = outsideArtifactHitMap(artifacts, region.target, region.owner);
+        if (outside !== null) return outside;
+      }
+      recentValidations.remember({ ...known, artifactHitRegions: artifacts.hitRegions });
+    }
     return success({ byNode: known.byNode, sceneRevision, commit });
   }
   const targets = validateEvidenceTargets(

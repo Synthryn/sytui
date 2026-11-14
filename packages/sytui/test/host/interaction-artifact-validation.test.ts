@@ -1,13 +1,21 @@
-import { HitTester, type HitRegion } from "../../src/core/index.ts";
+import {
+  CommandRegistry,
+  EventDispatcher,
+  FocusManager,
+  HitTester,
+  type HitRegion,
+} from "../../src/core/index.ts";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   ArtifactValidationMemo,
   validateArtifactSnapshot,
   type InputInteractionArtifactLimits,
+  type InputInteractionArtifactPreparation,
   type InputInteractionArtifactSnapshot,
 } from "../../src/host/interaction-artifacts.ts";
 import { freezeArtifactSnapshot } from "../../src/host/interaction-artifact-sharing.ts";
+import { InputInteractionHost } from "../../src/host/interaction-host.ts";
 import { artifacts, target } from "./native-interaction-fixtures.ts";
 
 const limits: InputInteractionArtifactLimits = {
@@ -155,5 +163,133 @@ describe("incremental artifact validation", () => {
       validateArtifactSnapshot(mutable, limits),
     );
     expect(validateArtifactSnapshot(mutable, limits, memo).ok).toBe(false);
+  });
+});
+
+/** What native projection hands back: the producer's arrays with clipped hit geometry. */
+function projected(
+  producer: InputInteractionArtifactSnapshot,
+  changes: Partial<InputInteractionArtifactSnapshot> = {},
+): InputInteractionArtifactSnapshot {
+  return {
+    ...producer,
+    hitRegions: producer.hitRegions.map((entry) => ({ ...entry, clipRect: entry.rect })),
+    ...changes,
+  };
+}
+
+function preparation(
+  host: InputInteractionHost,
+  snapshot: InputInteractionArtifactSnapshot,
+): InputInteractionArtifactPreparation {
+  const result = host.prepareArtifacts(snapshot);
+  if (!result.ok) throw new Error(result.error.operation);
+  return result.value;
+}
+
+const prepared = (
+  host: InputInteractionHost,
+  snapshot: InputInteractionArtifactSnapshot,
+): InputInteractionArtifactSnapshot => preparation(host, snapshot).artifacts;
+
+describe("the producer and projected publications of one frame", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  /** A host showing the fixture page, and the producer snapshot of a page with all new nodes. */
+  function pageSwitch(): {
+    host: InputInteractionHost;
+    producer: InputInteractionArtifactSnapshot;
+  } {
+    const host = new InputInteractionHost({
+      commands: new CommandRegistry(),
+      dispatcher: new EventDispatcher(),
+      focus: new FocusManager(),
+      hitTester: new HitTester(),
+    });
+    expect(host.replaceArtifacts(artifacts())).toEqual({ ok: true, value: true });
+    const producer = freezeArtifactSnapshot({
+      ...artifacts(),
+      bindings: artifacts().bindings.map((binding) => ({ ...binding, id: "open" })),
+      focusOrder: [3n, 4n],
+      focusScopes: [{ id: "root", nodeIds: [3n, 4n] }],
+      hitRegions: [region(3n), region(4n)],
+      parents: [
+        { childId: 3n, parentId: null },
+        { childId: 4n, parentId: null },
+      ],
+      targets: [target(3n), target(4n)],
+    });
+    return { host, producer };
+  }
+
+  it("validates the projected snapshot only where it differs from the producer's", () => {
+    const { host, producer } = pageSwitch();
+    const first = prepared(host, producer);
+    const targets = vi.spyOn(EventDispatcher.prototype, "replaceTargets");
+    const commands = vi.spyOn(CommandRegistry.prototype, "replace");
+    const scopes = vi.spyOn(FocusManager.prototype, "replaceScopes");
+    const regions = vi.spyOn(HitTester.prototype, "replace");
+
+    const second = prepared(host, projected(producer));
+
+    expect(second.targets).toBe(first.targets);
+    expect(second.parents).toBe(first.parents);
+    expect(second.bindings).toBe(first.bindings);
+    expect(second.focusScopes).toBe(first.focusScopes);
+    expect(second.focusOrder).toBe(first.focusOrder);
+    expect(targets).not.toHaveBeenCalled();
+    expect(commands).not.toHaveBeenCalled();
+    expect(scopes).not.toHaveBeenCalled();
+    expect(regions).toHaveBeenCalledTimes(1);
+    expect(regions.mock.calls[0]?.[0]).toEqual(second.hitRegions);
+    expect(second.hitRegions[0]?.clipRect).toEqual(region(3n).rect);
+  });
+
+  it("publishes the projected snapshot, not the producer's, when it commits", () => {
+    const { host, producer } = pageSwitch();
+    prepared(host, producer);
+
+    expect(host.commitArtifacts(preparation(host, projected(producer)))).toEqual({
+      ok: true,
+      value: true,
+    });
+
+    expect(host.artifacts).toEqual(freezeArtifactSnapshot(projected(producer)));
+    expect(Object.isFrozen(host.artifacts?.targets)).toBe(true);
+  });
+
+  it("validates a target the projection changed", () => {
+    const { host, producer } = pageSwitch();
+    const first = prepared(host, producer);
+    const targets = vi.spyOn(EventDispatcher.prototype, "replaceTargets");
+    const hidden = { ...target(4n), focusable: false, visible: false };
+
+    const second = prepared(
+      host,
+      projected(producer, {
+        focusOrder: [3n],
+        focusScopes: [{ id: "root", nodeIds: [3n] }],
+        targets: [...first.targets.slice(0, 1), hidden],
+      }),
+    );
+
+    expect(second.targets).not.toBe(first.targets);
+    expect(second.targets[0]).toBe(first.targets[0]);
+    expect(second.targets[1]).toEqual(hidden);
+    expect(targets).toHaveBeenCalledTimes(1);
+  });
+
+  it("rejects a projected snapshot that is invalid where it differs", () => {
+    const { host, producer } = pageSwitch();
+    prepared(host, producer);
+
+    expect(
+      host.prepareArtifacts(projected(producer, { hitRegions: [region(3n, 4n)] })),
+    ).toMatchObject({ ok: false, error: { code: "interaction-hit-test-invalid" } });
+    expect(
+      host.prepareArtifacts(
+        projected(producer, { targets: [target(3n), { ...target(4n), focusable: false }] }),
+      ),
+    ).toMatchObject({ ok: false, error: { code: "interaction-focus-invalid" } });
   });
 });

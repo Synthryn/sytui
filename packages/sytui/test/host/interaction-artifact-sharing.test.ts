@@ -118,6 +118,18 @@ describe("producer objects and published artifacts", () => {
     expect(published.focusScopes[0]).toBe(scope);
   });
 
+  it("takes an array it published before as is, even when it is not the previous one", () => {
+    const shown = freezeArtifactSnapshot(artifacts());
+    const page = { ...artifacts(), targets: [target(1n), target(2n), target(3n)] };
+    const producer = freezeArtifactSnapshot(page, shown);
+
+    const projected = freezeArtifactSnapshot({ ...producer, hitRegions: [] }, shown);
+
+    expect(projected.targets).toBe(producer.targets);
+    expect(projected.hitRegions).toEqual([]);
+    expect(projected).toEqual(freezeArtifactSnapshot({ ...structuredClone(page), hitRegions: [] }));
+  });
+
   it("copies a frozen record that is more than plain data", () => {
     const getter = vi.fn<() => boolean>(() => true);
     const accessor = Object.freeze(

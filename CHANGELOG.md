@@ -131,6 +131,10 @@ rerender }`.
 
 ### Changed
 
+- A frame commits its natively projected interaction geometry once. A scroll frame used to keep the
+  previous hit regions until a second publication replaced them, and every frame validated and
+  projected the same native evidence again after it was shown. A scroll frame spends about 2 ms
+  less in JavaScript and a showcase page switch about 7 ms less.
 - A commit lowers its graphics for the Kitty route once instead of three times: the deferral
   verdict, the deferred count and the write now share one plan, so the pixels of every image on
   screen are copied once per frame instead of three times.

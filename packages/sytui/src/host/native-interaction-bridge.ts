@@ -7,7 +7,6 @@ import {
   success,
   registerNativePresentationBridge,
   createNativePresentationPreparer,
-  hasNativeModalGeometry,
 } from "./render-publication-private.ts";
 import { attachNativeDispatchGuard } from "./interaction-native-dispatch.ts";
 import { joinInteractionWork } from "./interaction-handlers.ts";
@@ -33,8 +32,9 @@ import {
   dispatchNativeInputRecordsBatchAsync,
   type NativeInputRecordRouteContext,
 } from "./native-input-record-route.ts";
-import { projectNativeEvidence } from "./native-interaction-projection.ts";
+import { isRenderProjection, projectNativeEvidence } from "./native-interaction-projection.ts";
 import {
+  hasNativeModalGeometry,
   validateNativeEvidence,
   validateNativeTarget,
   type NativeInputAdmission,
@@ -375,44 +375,36 @@ export class NativeInteractionRouteBridge {
         rootEpoch.toString(10),
       );
     if (
-      evidence.hitRegions === undefined &&
-      evidence.focusCandidates === undefined &&
-      !hasNativeModalGeometry(evidence.commit.geometry)
+      evidence.hitRegions !== undefined ||
+      evidence.focusCandidates !== undefined ||
+      hasNativeModalGeometry(evidence.commit.geometry)
     ) {
-      this.#evidence = checked.value;
-      this.#lastCommitTransaction = transaction;
-      this.#lastSceneRevision = sceneRevision;
-      this.#lastRootEpoch = rootEpoch;
-      this.#recentCommits.record(checked.value, artifacts);
-      return success(true);
-    }
-    let projected: NonNullable<InputInteractionHost["artifacts"]>;
-    try {
-      projected = projectNativeEvidence(
-        artifacts,
+      let projected: NonNullable<InputInteractionHost["artifacts"]>;
+      try {
+        // The render that committed its own projection of this evidence left nothing to project.
+        projected = isRenderProjection(this.#interaction, artifacts, evidence)
+          ? artifacts
+          : projectNativeEvidence(artifacts, evidence, this.#sessionGeneration, checked.value);
+      } catch (cause: unknown) {
+        return failure(
+          routeError(
+            "interaction-hit-test-invalid",
+            "interaction.native.publish",
+            "native geometry derived from the current TypeScript artifact",
+            cause instanceof Error ? cause.message : "malformed native geometry",
+            "rebuild native geometry from the current committed frame",
+          ),
+        );
+      }
+      const replaced = publishNativeRootProjection(
+        this,
+        this.#interaction,
         evidence,
-        this.#sessionGeneration,
-        checked.value,
+        artifacts,
+        projected,
       );
-    } catch (cause: unknown) {
-      return failure(
-        routeError(
-          "interaction-hit-test-invalid",
-          "interaction.native.publish",
-          "native geometry derived from the current TypeScript artifact",
-          cause instanceof Error ? cause.message : "malformed native geometry",
-          "rebuild native geometry from the current committed frame",
-        ),
-      );
+      if (!replaced.ok) return replaced;
     }
-    const replaced = publishNativeRootProjection(
-      this,
-      this.#interaction,
-      evidence,
-      artifacts,
-      projected,
-    );
-    if (!replaced.ok) return replaced;
     this.#evidence = checked.value;
     this.#lastCommitTransaction = transaction;
     this.#lastSceneRevision = sceneRevision;

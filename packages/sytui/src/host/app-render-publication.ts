@@ -25,6 +25,7 @@ import {
 } from "./interaction-handlers.ts";
 import { isNativeOutputAbortCancellation } from "./native-output.ts";
 import { getRenderPublicationControl } from "./render-publication-control.ts";
+import { adoptRenderProjection, sameProjectedParts } from "./native-interaction-projection.ts";
 import {
   type RenderPublicationAttempt,
   type InputInteractionArtifactPreparation,
@@ -315,7 +316,7 @@ async function executeLeasedTerminalRender(
       const attempt = createRenderPublicationAttempt(options, candidate, preparation, transaction);
       const layout =
         frame === null && preparation !== null && options.presentation === undefined
-          ? beginNativeRenderLayout(options.interaction, attempt)
+          ? beginNativeRenderLayout(options.interaction, attempt, preparation.artifacts)
           : null;
       try {
         if (layout !== null) {
@@ -326,9 +327,15 @@ async function executeLeasedTerminalRender(
             options.cancellation,
           );
           options.assertLifecycle();
-          const prepared = options.interaction.prepareArtifacts(projected, options.lease);
-          if (!prepared.ok) throw artifactFailure(options, prepared.error);
-          preparation = prepared.value;
+          // A projection that moved nothing leaves the frame's own preparation standing.
+          if (preparation === null || !sameProjectedParts(projected, preparation.artifacts)) {
+            // Moved geometry is prepared in full: a restamp would keep the committed arrays.
+            const { unchanged: _restamp, ...moved } = projected;
+            const prepared = options.interaction.prepareArtifacts(moved, options.lease);
+            if (!prepared.ok) throw artifactFailure(options, prepared.error);
+            preparation = prepared.value;
+          }
+          adoptRenderProjection(options.interaction, projected, preparation.artifacts);
         }
         if (preparation !== null) {
           const cancelled = await control.cancelPointer(preparation);

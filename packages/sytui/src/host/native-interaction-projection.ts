@@ -145,6 +145,66 @@ function sharedIfSame<Value extends readonly unknown[]>(next: Value, previous: V
   return sameArtifactData(next, previous) ? previous : next;
 }
 
+interface RenderProjection {
+  readonly projected: InputInteractionArtifactSnapshot;
+  readonly evidence: NativeInteractionEvidence;
+  prepared: ProjectedParts | null;
+}
+
+const renderProjections = new WeakMap<object, RenderProjection>();
+
+/** Whether projection left every part of `artifacts` as it was. */
+export function sameProjectedParts(projected: ProjectedParts, artifacts: ProjectedParts): boolean {
+  return (
+    projected.targets === artifacts.targets &&
+    projected.focusOrder === artifacts.focusOrder &&
+    projected.hitRegions === artifacts.hitRegions &&
+    projected.focusScopes === artifacts.focusScopes
+  );
+}
+
+/** Notes the snapshot a render of `host` projected from `evidence`, before the host prepares it. */
+export function stageRenderProjection(
+  host: object,
+  projected: InputInteractionArtifactSnapshot,
+  evidence: NativeInteractionEvidence,
+): void {
+  renderProjections.set(host, { projected, evidence, prepared: null });
+}
+
+/** Notes `prepared` as the host's copy of the staged `projected`, which its render commits. */
+export function adoptRenderProjection(
+  host: object,
+  projected: InputInteractionArtifactSnapshot,
+  prepared: InputInteractionArtifactSnapshot,
+): void {
+  const staged = renderProjections.get(host);
+  if (staged?.projected === projected) staged.prepared = prepared;
+}
+
+/**
+ * Whether `artifacts` already is the projection of `evidence`: the render that committed these
+ * parts projected them from the same native arrays, so projecting again would rebuild them.
+ */
+export function isRenderProjection(
+  host: object,
+  artifacts: InputInteractionArtifactSnapshot,
+  evidence: NativeInteractionEvidence,
+): boolean {
+  const staged = renderProjections.get(host);
+  if (staged === undefined || staged.prepared === null) return false;
+  const geometry = evidence.commit.geometry;
+  const known = staged.evidence.commit.geometry;
+  return (
+    sameProjectedParts(staged.prepared, artifacts) &&
+    staged.evidence.targets === evidence.targets &&
+    staged.evidence.hitRegions === evidence.hitRegions &&
+    staged.evidence.focusCandidates === evidence.focusCandidates &&
+    known?.placements === geometry?.placements &&
+    known?.hitRegions === geometry?.hitRegions
+  );
+}
+
 function projectNativeTargets(
   artifacts: InputInteractionArtifactSnapshot,
   evidence: NativeInteractionEvidence,

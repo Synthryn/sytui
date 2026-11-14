@@ -1,5 +1,5 @@
 import type { FocusManager, InteractionError, InteractionResult } from "../core/index.ts";
-import { projectNativeEvidence } from "./native-interaction-projection.ts";
+import { projectNativeEvidence, stageRenderProjection } from "./native-interaction-projection.ts";
 import {
   validateNativeEvidence,
   type NativeIdentityIndex,
@@ -417,20 +417,6 @@ export function createNativePresentationPreparer(
   };
 }
 
-export function hasNativeModalGeometry(
-  geometry: NativeInteractionEvidence["commit"]["geometry"],
-): boolean {
-  return (
-    geometry?.placements.some(
-      (placement) => placement.modalScope !== undefined && placement.modalScope !== null,
-    ) === true ||
-    geometry?.hitRegions?.some(
-      (region) =>
-        (region.modalScope !== undefined && region.modalScope !== null) || region.backdrop === true,
-    ) === true
-  );
-}
-
 export function routeError(
   code: InteractionError["code"],
   operation: string,
@@ -527,6 +513,8 @@ const ROOT_PROJECTION_CANDIDATES = new WeakMap<object, RootProjectionInstallatio
 
 interface NativeRenderLayout {
   readonly attempt: RenderPublicationAttempt;
+  /** The host's validated copy of `attempt.sourceArtifacts`: evidence is checked and projected against it. */
+  readonly prepared: InputInteractionArtifactSnapshot;
   readonly resolve: (artifacts: InputInteractionArtifactSnapshot) => void;
   readonly reject: (cause: unknown) => void;
   readonly wait: () => Promise<void>;
@@ -581,6 +569,7 @@ export { requestInteractionClose } from "./interaction-handlers.ts";
 export function beginNativeRenderLayout(
   host: InputInteractionHost,
   attempt: RenderPublicationAttempt,
+  prepared: InputInteractionArtifactSnapshot,
 ): Readonly<{
   projected: Promise<InputInteractionArtifactSnapshot>;
   finish: (discard: boolean) => Promise<void>;
@@ -604,6 +593,7 @@ export function beginNativeRenderLayout(
   const projected = new Promise<InputInteractionArtifactSnapshot>((resolve, reject) => {
     NATIVE_RENDER_LAYOUTS.set(host, {
       attempt,
+      prepared,
       resolve,
       reject,
       resume: resumeLayout,
@@ -667,12 +657,18 @@ export async function stageNativeRenderLayout(
       attempt.viewport?.rows !== evidence.commit.viewport.rows
     )
       throw new Error("native render layout does not match its host publication");
-    const checked = validateNativeEvidence(artifacts, evidence, artifacts.sessionGeneration);
+    const { prepared } = layout;
+    const checked = validateNativeEvidence(prepared, evidence, prepared.sessionGeneration);
     if (!checked.ok) throw new Error(checked.error.remedy);
     layout.rootEpoch = context.rootEpoch;
-    layout.resolve(
-      projectNativeEvidence(artifacts, evidence, artifacts.sessionGeneration, checked.value),
+    const projected = projectNativeEvidence(
+      prepared,
+      evidence,
+      prepared.sessionGeneration,
+      checked.value,
     );
+    stageRenderProjection(host, projected, evidence);
+    layout.resolve(projected);
   } catch (cause: unknown) {
     layout.reject(cause);
     layout.settle();

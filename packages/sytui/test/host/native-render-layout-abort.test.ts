@@ -28,14 +28,18 @@ describe("native render layout abort", () => {
       viewport: { columns: 80, rows: 24 },
       sourceArtifacts: artifacts,
     };
-    const layout = beginNativeRenderLayout(host, attempt);
+    const layout = beginNativeRenderLayout(host, attempt, artifacts);
     const failure = layout?.projected.catch((cause: unknown) => cause);
     abortNativeRenderLayout(artifacts, "1", 1n);
     expect(isNativeOutputAbortCancellation(await failure)).toBe(true);
     await layout?.finish(true);
     layout?.retire();
 
-    const replacement = beginNativeRenderLayout(host, { ...attempt, targetFrameId: "2" });
+    const replacement = beginNativeRenderLayout(
+      host,
+      { ...attempt, targetFrameId: "2" },
+      artifacts,
+    );
     let settled = false;
     const replacementFailure = replacement?.projected.catch((cause: unknown) => {
       settled = true;

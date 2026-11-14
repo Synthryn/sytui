@@ -108,13 +108,19 @@ function adoptFrozenJson<Value>(value: Value, seen: WeakMap<object, object>): Va
   return deepCloneAndFreeze(value, seen);
 }
 
-/** An array whose items equal to the previous array's (matched by `key`, else by position) are reused. */
+/**
+ * An array whose items equal to the previous array's (matched by `key`, else by position) are
+ * reused. An array that was published before is immutable and is taken as is: the snapshot
+ * projected from a frame's producer snapshot hands most of its arrays back.
+ */
 function keyedArray(
   key: string | null,
   copy: (value: unknown, seen: WeakMap<object, object>) => unknown = deepCloneAndFreeze,
 ): SharedField {
   return (value, previous, seen) => {
-    if (!Array.isArray(value) || !isUnknownArray(previous)) return copy(value, seen);
+    if (!Array.isArray(value) || !isUnknownArray(previous) || DEEP_FROZEN.has(value)) {
+      return copy(value, seen);
+    }
     const items = value as readonly unknown[];
     let byKey: Map<unknown, unknown> | undefined;
     let identical = items.length === previous.length;
