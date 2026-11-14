@@ -15,48 +15,6 @@ use crate::{
     RasterPromotionContext, RasterPromotionReason, RgbaSurface, StackingMetadata,
 };
 
-/// The paint level of a node: twice the z-index of the outermost ancestor-or-self whose `z-index`
-/// applies (a positioned element or a flex/grid item), since its subtree stacks as one unit.
-/// Positioned boxes at `z-index: auto`/0 take the odd level 1, above non-positioned in-flow boxes
-/// (level 0) and below positive z (CSS 2.1 Appendix E step 8). Paint order is one flat
-/// `(level, source order)` list, so a nested context's own level is not ordered against its
-/// siblings' (shortcut: inner contexts keep source order, upgrade with per-context stacking lists).
-fn stack_level(state: &crate::EngineState, node: &crate::node::RetainedNode) -> i32 {
-    let mut level = 0;
-    let mut any_positioned = false;
-    let mut current = Some(node);
-    while let Some(node) = current {
-        let parent = node.parent.and_then(|parent| state.nodes.get(&parent));
-        let positioned = matches!(
-            node.styles.get("position"),
-            Some(PropertyValue::Text(word)) if word.as_str() != "static"
-        );
-        let item = parent.is_some_and(|parent| {
-            matches!(
-                parent.styles.get("display"),
-                Some(PropertyValue::Text(word))
-                    if matches!(word.as_str(), "flex" | "inline-flex" | "grid" | "inline-grid")
-            )
-        });
-        any_positioned |= positioned;
-        if positioned || item {
-            if let Some(PropertyValue::Integer(z)) = node.styles.get("z-index") {
-                level = i32::try_from(*z).unwrap_or(if *z < 0 { i32::MIN } else { i32::MAX });
-            }
-        }
-        current = parent.map(|parent| &**parent);
-    }
-    paint_level(level, any_positioned)
-}
-
-/// Spread levels so a positioned zero/auto box sits between z 0 and positive z.
-fn paint_level(z_index: i32, positioned: bool) -> i32 {
-    match z_index {
-        0 => i32::from(positioned),
-        z => z.saturating_mul(2),
-    }
-}
-
 #[expect(
     clippy::too_many_lines,
     reason = "One retained placement keeps its paint order and child contexts atomic."
@@ -84,16 +42,9 @@ pub(super) fn build_paint_nodes(
     let style = &record.style;
     let scale = record.scale;
     let radii = device_radii(style, bounds, scale);
-    let stacking = StackingMetadata::new(
-        // An overlay's layer level (modal above popover) outranks the CSS z-index below it.
-        if record.placement.z_index == 0 {
-            stack_level(state, node)
-        } else {
-            paint_level(record.placement.z_index, false)
-        },
-        u64::try_from(record.placement.source_order).unwrap_or(u64::MAX),
-        false,
-    );
+    let order = u64::try_from(record.placement.source_order).unwrap_or(u64::MAX);
+    let stacking = StackingMetadata::new(record.levels.own, order, false);
+    let content = StackingMetadata::new(record.levels.content, order, false);
     let hidden = record.hidden;
     // The shadows paint outside the node's rounded content clip but inside its opacity group,
     // as CSS composites box-shadow with the element. An inset shadow paints over the
@@ -257,7 +208,7 @@ pub(super) fn build_paint_nodes(
         }
     }
     if !hidden {
-        if let Some(image) = super::image_producer::produce(state, record, node, stacking) {
+        if let Some(image) = super::image_producer::produce(state, record, node, content) {
             body.push(image, rich_budget)?;
         }
         if let Some(custom) = &node.custom_paint {
@@ -266,10 +217,10 @@ pub(super) fn build_paint_nodes(
                     "custom paint bounds exceed the assigned layout bounds",
                 )));
             }
-            body.push(PaintNode::custom(custom.clone().with_stacking(stacking)), rich_budget)?;
+            body.push(PaintNode::custom(custom.clone().with_stacking(content)), rich_budget)?;
         }
-        super::canvas_producer::append(state, record, stacking, &mut body, rich_budget)?;
-        super::icon_producer::append(state, record, stacking, &mut body, rich_budget)?;
+        super::canvas_producer::append(state, record, content, &mut body, rich_budget)?;
+        super::icon_producer::append(state, record, content, &mut body, rich_budget)?;
     }
     if let Some(text) = text_for_node(node).filter(|_| !hidden) {
         // A focused empty input still anchors its caret.
@@ -293,7 +244,7 @@ pub(super) fn build_paint_nodes(
                 source.as_ref().clone(),
             )
             .with_policy(style.text())
-            .with_stacking(stacking);
+            .with_stacking(content);
             let display = super::text::has_display_typography(node);
             // An arc of this box or of a rounded ancestor cuts the text box.
             let cut = record.pixel
@@ -308,7 +259,7 @@ pub(super) fn build_paint_nodes(
                 // context, so only its own box becomes pixels and everything
                 // around it stays cells.
                 anchor = anchor
-                    .with_stacking(StackingMetadata::isolated(stacking.z_index, stacking.order));
+                    .with_stacking(StackingMetadata::isolated(content.z_index, content.order));
             }
             if display {
                 anchor = anchor.with_promotion_reason(RasterPromotionReason::DisplayTypography);

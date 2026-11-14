@@ -650,6 +650,7 @@ impl LayoutMapper {
                 | "scale"
                 // Painted by the stacking and visibility passes, not placed here.
                 | "z-index"
+                | "isolation"
                 | "visibility"
                 | "radius"
                 | "radiusTopLeft"

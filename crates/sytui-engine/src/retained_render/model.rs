@@ -15,6 +15,8 @@ pub(super) struct PlacementPaint {
     pub(super) pixel: bool,
     /// CSS `visibility: hidden` resolved through inheritance: layout stays, paint is skipped.
     pub(super) hidden: bool,
+    /// Resolved once every record exists.
+    pub(super) levels: super::stacking::StackLevels,
 }
 
 /// Converts authored paint lengths (radius, border, shadow) to device pixels.

@@ -399,8 +399,10 @@ pub(crate) fn build_retained_paint(
             content_bounds,
             clip,
             scale,
+            levels: super::stacking::StackLevels::default(),
         });
     }
+    super::stacking::assign_levels(state, &mut records);
     let normal_ids = records
         .iter()
         .filter(|record| !record.placement.is_overlay)

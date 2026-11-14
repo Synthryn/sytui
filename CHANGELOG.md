@@ -254,6 +254,11 @@ rerender }`.
   replaced them. Cells that hold a glyph now keep it, and the cells an image leaves when it
   moves or goes away are blanked back to the screen's background instead of keeping stale
   placeholder text.
+- A negative `z-index` child of a stacking context (`relative z-0`, `isolate`, or an element with
+  `opacity` below 1) paints over that element's background and under its content, on cells and
+  on Kitty graphics. It used to be ordered against the whole page, so it vanished behind the
+  element's own background or an ancestor, or covered the element's text. `isolation: isolate`
+  is now retained and forms a stacking context; z-index inside a context is resolved within it.
 - Showcase and component fixes from a below-the-fold pass over every page: a long default in a
   props table ran into the description; the number of an invalid calendar selection on an
   unavailable date was the colour of its fill; a `Keyboard` keycap stretched to the width of its

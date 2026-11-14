@@ -1,0 +1,202 @@
+//! CSS stacking order of the retained placements.
+//!
+//! Paint nodes and cell surfaces are ordered by one flat `(level, source order)` key. The
+//! nested order is resolved here, one list per stacking context, and flattened into levels
+//! whose flat order reproduces it.
+//!
+//! A positioned element or flex/grid item with an integer `z-index`, a translucent element
+//! and `isolation: isolate` each form a context: the subtree stacks as one unit in the
+//! enclosing context, and inside it the element's own box paints first, then its negative
+//! `z-index` children, in-flow content, positioned boxes at `z-index: auto` and positive
+//! `z-index` (CSS 2.1 Appendix E).
+//! shortcut: boxes of one layer keep source order across nested non-context positioned
+//! boxes, and an overlay placement stacks flat by its layer; upgrade when either shows.
+
+use std::collections::BTreeMap;
+
+use sytui_protocol::{NodeId, PropertyValue};
+
+use super::model::PlacementPaint;
+
+/// Flat paint levels of one placement.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(super) struct StackLevels {
+    /// Background, borders and shadows.
+    pub(super) own: i32,
+    /// Text and media: above the negative `z-index` children of the placement's own context.
+    pub(super) content: i32,
+}
+
+/// Spread levels so a positioned zero/auto box sits between z 0 and positive z.
+fn paint_level(z_index: i32, positioned: bool) -> i32 {
+    match z_index {
+        0 => i32::from(positioned),
+        z => z.saturating_mul(2),
+    }
+}
+
+fn keyword<'a>(node: &'a crate::node::RetainedNode, key: &str) -> Option<&'a str> {
+    match node.styles.get(key) {
+        Some(PropertyValue::Text(word)) => Some(word.as_str()),
+        _ => None,
+    }
+}
+
+#[derive(Clone, Copy)]
+enum Member {
+    /// A context root's own box.
+    Own(usize),
+    /// A context root's own content.
+    Content(usize),
+    /// A placement that stacks whole.
+    Whole(usize),
+    Context(usize),
+}
+
+struct Item {
+    level: i32,
+    order: u64,
+    member: Member,
+}
+
+struct Context {
+    /// Level of the outermost enclosing context in the root list.
+    floor: i32,
+    items: Vec<Item>,
+}
+
+/// Where a node's children stack.
+#[derive(Clone, Copy)]
+struct Scope {
+    context: usize,
+    /// A positioned box between the context root and here lifts the subtree to its layer.
+    positioned: bool,
+    /// The node forms `context` itself.
+    root: bool,
+}
+
+const ROOT: Scope = Scope { context: 0, positioned: false, root: false };
+
+struct Stacking<'a> {
+    state: &'a crate::EngineState,
+    contexts: Vec<Context>,
+    scopes: BTreeMap<NodeId, Scope>,
+}
+
+impl Stacking<'_> {
+    /// `order` places a context whose root has no placement of its own.
+    fn scope(&mut self, id: NodeId, order: u64) -> Scope {
+        if let Some(scope) = self.scopes.get(&id) {
+            return *scope;
+        }
+        let state = self.state;
+        let Some(node) = state.nodes.get(&id) else { return ROOT };
+        let outer = node.parent.map_or(ROOT, |parent| self.scope(parent, order));
+        let is_positioned = keyword(node, "position").is_some_and(|word| word != "static");
+        let item = node.parent.and_then(|parent| state.nodes.get(&parent)).is_some_and(|parent| {
+            matches!(
+                keyword(parent, "display"),
+                Some("flex" | "inline-flex" | "grid" | "inline-grid")
+            )
+        });
+        let z_index = match node.styles.get("z-index") {
+            Some(PropertyValue::Integer(z)) if is_positioned || item => {
+                Some(i32::try_from(*z).unwrap_or(if *z < 0 { i32::MIN } else { i32::MAX }))
+            }
+            _ => None,
+        };
+        let translucent = matches!(
+            node.styles.get(super::validation::STYLE_OPACITY),
+            Some(PropertyValue::Integer(value)) if *value != i64::from(u8::MAX)
+        );
+        let isolated = keyword(node, "isolation") == Some("isolate");
+        let positioned = outer.positioned || is_positioned;
+        let scope = if z_index.is_some() || translucent || isolated {
+            let level = paint_level(z_index.unwrap_or(0), positioned);
+            let context = self.contexts.len();
+            let floor = if outer.context == 0 { level } else { self.floor(outer.context) };
+            self.push(outer.context, level, order, Member::Context(context));
+            self.contexts.push(Context { floor, items: Vec::new() });
+            Scope { context, positioned: false, root: true }
+        } else {
+            Scope { root: false, positioned, ..outer }
+        };
+        self.scopes.insert(id, scope);
+        scope
+    }
+
+    fn floor(&self, context: usize) -> i32 {
+        self.contexts.get(context).map_or(0, |context| context.floor)
+    }
+
+    fn push(&mut self, context: usize, level: i32, order: u64, member: Member) {
+        if let Some(context) = self.contexts.get_mut(context) {
+            context.items.push(Item { level, order, member });
+        }
+    }
+
+    fn assign(
+        &mut self,
+        context: usize,
+        records: &mut [PlacementPaint],
+        last: &mut Option<(i32, u64)>,
+    ) {
+        let Some(entry) = self.contexts.get_mut(context) else { return };
+        let context_floor = entry.floor;
+        let mut items = core::mem::take(&mut entry.items);
+        items.sort_by_key(|item| (item.level, item.order));
+        for item in items {
+            let index = match item.member {
+                Member::Context(inner) => {
+                    self.assign(inner, records, last);
+                    continue;
+                }
+                Member::Own(index) | Member::Content(index) | Member::Whole(index) => index,
+            };
+            let floor = if context == 0 { item.level } else { context_floor };
+            // Levels never fall along the paint order and rise wherever source order falls,
+            // so the flat `(level, source order)` sort is this order.
+            let level = last.map_or(floor, |(level, order)| {
+                floor.max(if item.order < order { level.saturating_add(1) } else { level })
+            });
+            *last = Some((level, item.order));
+            let Some(record) = records.get_mut(index) else { continue };
+            match item.member {
+                Member::Own(_) => record.levels.own = level,
+                Member::Content(_) => record.levels.content = level,
+                Member::Whole(_) | Member::Context(_) => {
+                    record.levels = StackLevels { own: level, content: level };
+                }
+            }
+        }
+    }
+}
+
+/// Resolve every record's paint levels.
+pub(super) fn assign_levels(state: &crate::EngineState, records: &mut [PlacementPaint]) {
+    let mut stacking = Stacking {
+        state,
+        contexts: vec![Context { floor: 0, items: Vec::new() }],
+        scopes: BTreeMap::new(),
+    };
+    for (index, record) in records.iter().enumerate() {
+        let order = u64::try_from(record.placement.source_order).unwrap_or(u64::MAX);
+        let scope = stacking.scope(record.node_id, order);
+        if record.placement.is_overlay {
+            // An overlay's layer level (modal above popover) outranks the CSS z-index below it.
+            let level = match record.placement.z_index {
+                0 if scope.context == 0 => paint_level(0, scope.positioned),
+                0 => stacking.floor(scope.context),
+                layer => paint_level(layer, false),
+            };
+            stacking.push(0, level, order, Member::Whole(index));
+        } else if scope.root {
+            stacking.push(scope.context, i32::MIN, order, Member::Own(index));
+            stacking.push(scope.context, 0, order, Member::Content(index));
+        } else {
+            let level = paint_level(0, scope.positioned);
+            stacking.push(scope.context, level, order, Member::Whole(index));
+        }
+    }
+    stacking.assign(0, records, &mut None);
+}

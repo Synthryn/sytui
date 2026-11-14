@@ -19,6 +19,7 @@ mod raster_cache;
 mod raster_key;
 mod rasterize;
 mod rich_nodes;
+mod stacking;
 mod text;
 mod transform;
 mod validation;
@@ -28,6 +29,9 @@ mod tests;
 
 #[cfg(test)]
 mod icon_tests;
+
+#[cfg(test)]
+mod stacking_tests;
 
 pub(crate) use planning::{build_retained_paint, derive_graphics_plan_with_budget};
 /// Authored pixels in one cell height, for layout and paint alike.

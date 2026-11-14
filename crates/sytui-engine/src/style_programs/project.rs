@@ -84,13 +84,12 @@ const CORNER_KEYS: [&str; 4] = [
 ];
 const RADIUS_KEYS: [&str; 4] =
     ["radiusTopLeft", "radiusTopRight", "radiusBottomRight", "radiusBottomLeft"];
-const NO_CELL_EFFECT: [&str; 7] = [
+const NO_CELL_EFFECT: [&str; 6] = [
     "line-height",
     "letter-spacing",
     "fill",
     "accent-color",
     "caret-color",
-    "isolation",
     // The container marker: the host publishes container evidence for every node, so there
     // is nothing to retain; `@md:` conditions read that evidence.
     "container-type",
@@ -310,6 +309,8 @@ const fn keyword_key(key: &str) -> Option<&'static str> {
         b"overflow-x" => "overflow-x",
         b"overflow-y" => "overflow-y",
         b"visibility" => "visibility",
+        // Forms a stacking context for the paint order.
+        b"isolation" => "isolation",
         b"white-space" => "white-space",
         b"text-wrap" => "text-wrap",
         b"overflow-wrap" => "overflow-wrap",
