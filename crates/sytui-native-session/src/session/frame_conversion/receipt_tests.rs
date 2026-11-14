@@ -250,8 +250,94 @@ fn dispose_releases_the_retained_host_frames() {
     assert_eq!(state.completed_event_bytes + state.host_frame_resident_bytes(), 0);
 }
 
+/// A scene whose geometry outweighs the rest of a 6x3 frame.
+fn large_geometry_scene(transaction: u64) -> Vec<u8> {
+    let mut operations = vec![
+        Mutation::CreateRoot { handle: handle(1) },
+        Mutation::CreateText { handle: handle(2), parent: handle(1), text: text("aaaa") },
+        Mutation::Append { parent: handle(1), child: handle(2) },
+    ];
+    for node in 3..400 {
+        operations.push(Mutation::CreateText {
+            handle: handle(node),
+            parent: handle(1),
+            text: text("row"),
+        });
+        operations.push(Mutation::Append { parent: handle(1), child: handle(node) });
+    }
+    batch(transaction, operations)
+}
+
+fn newest_host_geometry_bytes(session: &NativeSession) -> usize {
+    let state = session.state.lock().expect("state lock");
+    let frame = state.host_frames.back().expect("retained host frame");
+    super::native_interaction_geometry_resident_bytes(&frame.applied.geometry)
+        .expect("geometry bytes")
+}
+
 #[test]
-fn a_failed_table_build_leaves_its_event_and_the_ones_before_it_drainable() {
+fn eight_frames_sharing_one_geometry_are_charged_one_geometry_and_all_stay_retained() {
+    let session = session(6, 3);
+    let first = commit(&session, 1, &large_geometry_scene(1));
+    let frame_bytes = newest_host_frame_bytes(&session);
+    let geometry_bytes = newest_host_geometry_bytes(&session);
+    assert!(geometry_bytes > frame_bytes / 2, "{geometry_bytes} of {frame_bytes} is geometry");
+    // One geometry with eight frames beside it, and room for the next event and the witness
+    // it replaces while a commit publishes. Eight frames charged a geometry each do not fit.
+    let limit = 3 * frame_bytes + 8 * (frame_bytes - geometry_bytes);
+    session.state.lock().expect("state lock").maximum_completed_event_bytes = limit;
+
+    for transaction in 2..=8 {
+        // The same width as the text it replaces, so the commit shares the geometry.
+        commit(&session, transaction, &set_text(transaction, &format!("t{transaction:03}")));
+    }
+
+    {
+        let state = session.state.lock().expect("state lock");
+        assert_eq!(state.host_frames.len(), 8, "all eight frames fit the limit");
+        let shared = &state.host_frames[0].applied.geometry;
+        assert!(
+            state
+                .host_frames
+                .iter()
+                .all(|frame| std::sync::Arc::ptr_eq(&frame.applied.geometry, shared)),
+            "the frames share one geometry",
+        );
+        let frames: usize = state.host_frames.iter().map(|frame| frame.resident_bytes).sum();
+        assert_eq!(
+            state.completed_event_bytes + state.host_frame_resident_bytes(),
+            frames - 7 * geometry_bytes,
+            "the shared geometry is charged once",
+        );
+    }
+    assert!(session.frame_snapshot_handle(&first).expect("fetch").is_some());
+    session.dispose_handle().expect("dispose");
+}
+
+#[test]
+fn frames_with_distinct_geometries_are_each_charged() {
+    let session = session(6, 3);
+    commit(&session, 1, &large_geometry_scene(1));
+    // Each rewrite changes the text width, so each commit assembles its own geometry.
+    commit(&session, 2, &set_text(2, "aa"));
+    commit(&session, 3, &set_text(3, "a"));
+
+    let state = session.state.lock().expect("state lock");
+    let geometry = |index: usize| &state.host_frames[index].applied.geometry;
+    assert!(
+        !std::sync::Arc::ptr_eq(geometry(0), geometry(1))
+            && !std::sync::Arc::ptr_eq(geometry(1), geometry(2))
+            && !std::sync::Arc::ptr_eq(geometry(0), geometry(2)),
+        "the frames hold three geometries",
+    );
+    let frames: usize = state.host_frames.iter().map(|frame| frame.resident_bytes).sum();
+    assert_eq!(state.completed_event_bytes + state.host_frame_resident_bytes(), frames);
+    drop(state);
+    session.dispose_handle().expect("dispose");
+}
+
+#[test]
+fn a_failed_table_build_is_reported_once_with_its_transaction_and_the_events_behind_it_drain() {
     let session = session(6, 3);
     session.commit_handle(&scene(1)).expect("first commit accepted");
     assert!(session.wait_for_commit_handle("1").expect("first commit wait"));
@@ -262,16 +348,25 @@ fn a_failed_table_build_leaves_its_event_and_the_ones_before_it_drainable() {
         let applied = &state.last_applied_commit.as_ref().expect("applied commit").applied;
         std::sync::Arc::clone(&applied.native_frame.fail_table_builds)
     };
+    session.commit_handle(&set_text(3, "yy")).expect("third commit accepted");
+    assert!(session.wait_for_commit_handle("3").expect("third commit wait"));
+    // The build of the second frame fails for good, as a broken screen invariant would.
     fail_second.store(true, std::sync::atomic::Ordering::Relaxed);
 
-    let delivered = session.drain_events_handle(2).expect("the first event is still delivered");
+    let delivered = session.drain_events_handle(3).expect("the first event is still delivered");
     assert_eq!(delivered.iter().map(|event| event.transaction.as_str()).collect::<Vec<_>>(), ["1"]);
-    session.drain_events_handle(2).expect_err("the failed build is reported");
+
+    session.drain_events_handle(3).expect_err("the failed build is reported");
+    assert!(!session.failed_commit_requires_recovery_handle().expect("recovery state"));
+    assert_eq!(
+        session.failed_commit_transaction_handle().expect("failed transaction").as_deref(),
+        Some("2"),
+    );
     assert_eq!(session.pending_events_handle().expect("pending events"), 1);
 
-    fail_second.store(false, std::sync::atomic::Ordering::Relaxed);
-    let recovered = session.drain_events_handle(2).expect("drain after the failure").remove(0);
-    assert_eq!(recovered.transaction, "2");
-    assert_eq!(first_row_text(&recovered.applied.expect("applied").native_frame), "zz");
+    let behind = session.drain_events_handle(3).expect("the failure is reported once").remove(0);
+    assert_eq!(behind.transaction, "3");
+    assert_eq!(first_row_text(&behind.applied.expect("applied").native_frame), "yy");
+    assert_eq!(session.failed_commit_transaction_handle().expect("failed transaction"), None);
     session.dispose_handle().expect("dispose");
 }

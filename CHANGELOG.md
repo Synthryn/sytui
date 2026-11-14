@@ -260,6 +260,11 @@ rerender }`.
 
 ### Fixed
 
+- A frame whose tables cannot be built no longer stalls the event drain. Its event leaves the
+  queue and is reported once as a failed commit with its transaction, and the events behind it
+  are delivered.
+- The frames the host keeps readable are charged a shared interaction geometry once instead of
+  once per frame, so an app with large geometry keeps all eight frames instead of about four.
 - The pointer evidence of an overlay keeps naming the overlay's own element when a `z-index` box
   shares the screen with it. The binding matched native hit regions to overlay placements by a
   paint order it recomputed from source order, so a `z-index` reorder could label an ordinary

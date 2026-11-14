@@ -8,6 +8,8 @@ const MAX_HOST_FRAMES: usize = 8;
 pub(crate) struct HostFrame {
     pub(crate) applied: Arc<CompactNativeAppliedCommit>,
     pub(crate) resident_bytes: usize,
+    /// The part of `resident_bytes` that is the geometry, which other frames may share.
+    geometry_bytes: usize,
 }
 
 impl SessionState {
@@ -22,12 +24,35 @@ impl SessionState {
             })
     }
 
+    /// Whether the geometry of the host frame at `index` is already charged: the witness or
+    /// another witness-charged frame holds it, or an older host frame does.
+    fn geometry_charged_elsewhere(&self, index: usize, frame: &HostFrame) -> bool {
+        let geometry = &frame.applied.geometry;
+        self.last_applied_commit
+            .as_ref()
+            .is_some_and(|witness| Arc::ptr_eq(&witness.applied.geometry, geometry))
+            || self.host_frames.iter().enumerate().any(|(other_index, other)| {
+                other_index != index
+                    && Arc::ptr_eq(&other.applied.geometry, geometry)
+                    && (other_index < index || self.witness_charges(&other.applied))
+            })
+    }
+
     /// Resident bytes of the retained host frames beyond what the completed-event bytes hold.
+    /// A geometry shared between frames is one allocation and is charged once.
     pub(crate) fn host_frame_resident_bytes(&self) -> usize {
         self.host_frames
             .iter()
-            .filter(|frame| !self.witness_charges(&frame.applied))
-            .fold(0, |total, frame| total.saturating_add(frame.resident_bytes))
+            .enumerate()
+            .filter(|(_, frame)| !self.witness_charges(&frame.applied))
+            .fold(0, |total, (index, frame)| {
+                let shared = if self.geometry_charged_elsewhere(index, frame) {
+                    frame.geometry_bytes
+                } else {
+                    0
+                };
+                total.saturating_add(frame.resident_bytes.saturating_sub(shared))
+            })
     }
 
     fn retain_host_frame(
@@ -38,7 +63,16 @@ impl SessionState {
         if self.host_frames.len() == MAX_HOST_FRAMES {
             self.host_frames.pop_front();
         }
-        self.host_frames.push_back(HostFrame { applied, resident_bytes });
+        // A geometry that cannot be measured is never deducted, so it stays charged per frame.
+        let geometry_bytes = self
+            .host_frames
+            .iter()
+            .find(|frame| Arc::ptr_eq(&frame.applied.geometry, &applied.geometry))
+            .map_or_else(
+                || native_interaction_geometry_resident_bytes(&applied.geometry).unwrap_or(0),
+                |frame| frame.geometry_bytes,
+            );
+        self.host_frames.push_back(HostFrame { applied, resident_bytes, geometry_bytes });
         self.evict_host_frames_over_limit();
     }
 
@@ -47,14 +81,11 @@ impl SessionState {
     /// the drain that delivered it, and the limit already admitted it as an event.
     pub(crate) fn evict_host_frames_over_limit(&mut self) {
         let others = self.completed_event_bytes.saturating_add(self.retained_diagnostic_bytes());
-        let mut charged = self.host_frame_resident_bytes();
         while self.host_frames.len() > 1
-            && others.saturating_add(charged) > self.maximum_completed_event_bytes
+            && others.saturating_add(self.host_frame_resident_bytes())
+                > self.maximum_completed_event_bytes
         {
-            let Some(frame) = self.host_frames.pop_front() else { break };
-            if !self.witness_charges(&frame.applied) {
-                charged = charged.saturating_sub(frame.resident_bytes);
-            }
+            self.host_frames.pop_front();
         }
     }
 }
@@ -410,8 +441,15 @@ impl NativeSession {
                 Ok(applied) => applied,
                 // The events already taken are delivered; the next drain reports this failure.
                 Err(_) if !events.is_empty() => break,
+                // The build fails the same way on every attempt, so the event leaves the
+                // queue and is reported once as a failed commit.
                 Err(error) => {
+                    let transaction = event.transaction.parse::<u64>().ok();
                     state.host_geometry = baseline;
+                    state.take_completed_front()?;
+                    state.last_failed_commit_transaction = transaction;
+                    drop(state);
+                    self.worker.notify();
                     return Err(error);
                 }
             };
