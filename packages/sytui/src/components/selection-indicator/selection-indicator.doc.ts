@@ -60,13 +60,19 @@ export default {
           { "aria-label": "Align", defaultSelectedKeys: ["left"], disallowEmptySelection: true },
           createElement(
             ToggleButton,
-            { id: "left", className: "relative flex px-2 bg-muted" },
+            {
+              id: "left",
+              className: "relative flex px-2 bg-muted data-[selected]:text-primary-foreground",
+            },
             createElement(SelectionIndicator),
             "Left",
           ),
           createElement(
             ToggleButton,
-            { id: "right", className: "relative flex px-2 bg-muted" },
+            {
+              id: "right",
+              className: "relative flex px-2 bg-muted data-[selected]:text-primary-foreground",
+            },
             createElement(SelectionIndicator),
             "Right",
           ),
@@ -80,13 +86,19 @@ export default {
           { "aria-label": "Size", defaultValue: "small" },
           createElement(
             Radio,
-            { value: "small", className: "relative flex flex-row gap-1" },
+            {
+              value: "small",
+              className: "relative flex flex-row gap-1 data-[selected]:text-primary-foreground",
+            },
             createElement(SelectionIndicator, { duration: 400 }),
             "Small",
           ),
           createElement(
             Radio,
-            { value: "large", className: "relative flex flex-row gap-1" },
+            {
+              value: "large",
+              className: "relative flex flex-row gap-1 data-[selected]:text-primary-foreground",
+            },
             createElement(SelectionIndicator, { duration: 400 }),
             "Large",
           ),

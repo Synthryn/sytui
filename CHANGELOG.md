@@ -241,6 +241,8 @@ rerender }`.
 
 ### Fixed
 
+- SelectionIndicator demos in a ToggleButtonGroup and a RadioGroup kept dark text on the
+  indicator in the light theme; the selected item takes the primary foreground.
 - Showcase and component fixes from a below-the-fold pass over every page: a long default in a
   props table ran into the description; the number of an invalid calendar selection on an
   unavailable date was the colour of its fill; a `Keyboard` keycap stretched to the width of its
