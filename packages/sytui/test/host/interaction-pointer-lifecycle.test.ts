@@ -578,7 +578,12 @@ describe("SyTUI pointer lifecycle host bridge", () => {
         },
       },
     });
-    expect(results[1]).toMatchObject({ ok: true, value: { command: null } });
+    // The second report of the run is claimed by the same command, which ran once: a caller
+    // that scrolls on unclaimed wheels must not scroll for it.
+    expect(results[1]).toMatchObject({
+      ok: true,
+      value: { command: { commandId: "canvas.scroll" } },
+    });
     expect(invocations).toHaveLength(1);
 
     const horizontal = host.dispatchBatch([
