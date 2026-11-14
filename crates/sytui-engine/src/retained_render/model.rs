@@ -15,6 +15,8 @@ pub(super) struct PlacementPaint {
     pub(super) pixel: bool,
     /// CSS `visibility: hidden` resolved through inheritance: layout stays, paint is skipped.
     pub(super) hidden: bool,
+    /// A non-identity `translate` or `scale` reaches this box (pixel route only).
+    pub(super) transformed: bool,
     /// Resolved once every record exists.
     pub(super) levels: super::stacking::StackLevels,
 }

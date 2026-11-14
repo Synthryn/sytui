@@ -392,6 +392,7 @@ pub(crate) fn build_retained_paint(
         records.push(PlacementPaint {
             pixel: geometry.is_some(),
             hidden: is_hidden(&state.nodes, node),
+            transformed: false,
             placement: *placement,
             node_id,
             style,
@@ -973,7 +974,8 @@ fn direct_graphics_required(entry: crate::PaintOrderEntry<'_>, order: &PaintOrde
                 && (rect.fill.alpha != u8::MAX
                     || effective_context_opacity(order, entry.context) != u8::MAX)
         }
-        PaintNode::RoundedRect(rect) => !rect.radii.is_zero(),
+        // Without arcs it is the fill of a transformed flat box, which cells cannot place.
+        PaintNode::RoundedRect(_) => true,
         PaintNode::Image(image) => image.decoded.is_some(),
         PaintNode::Path(path) => path.is_drawable(),
         PaintNode::Gradient(_) | PaintNode::Shadow(_) => true,

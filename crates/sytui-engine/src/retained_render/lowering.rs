@@ -161,7 +161,9 @@ pub(super) fn build_paint_nodes(
     {
         // An explicit `default` has no RGBA to paint, but cell renderers
         // still clear what lies beneath it with the terminal's background.
-        let background = if radii.is_zero() {
+        // Cells cannot sit off the layout box, so a transformed flat box is a surface:
+        // a rounded rect without arcs.
+        let background = if radii.is_zero() && !record.transformed {
             PaintNode::rect(bounds, style.paint().background())
         } else {
             PaintNode::RoundedRect(
@@ -195,7 +197,9 @@ pub(super) fn build_paint_nodes(
         }
     }
     let line_styles = border_line_styles(node);
-    for border in border_nodes(style, bounds, stacking, scale, ascii_lines, line_styles) {
+    for border in
+        border_nodes(style, bounds, stacking, scale, ascii_lines, line_styles, record.transformed)
+    {
         if !hidden {
             body.push(border, rich_budget)?;
         }
@@ -590,6 +594,7 @@ fn border_nodes(
     scale: super::model::LengthScale,
     ascii_lines: bool,
     line_styles: [crate::BorderLineStyle; 4],
+    transformed: bool,
 ) -> Vec<PaintNode> {
     let color = style.paint().border().color();
     let widths = style.paint().border().widths();
@@ -600,8 +605,9 @@ fn border_nodes(
         && widths.top != 0
         && line_styles.iter().all(|line| *line == line_styles[0]);
     // Straight edge rects clipped to a rounded mask leave gaps at the corners;
-    // a uniform rounded border is one ring that follows the curve.
-    if !radii.is_zero() && uniform && color.alpha != 0 {
+    // a uniform rounded border is one ring that follows the curve. A transformed
+    // box's ring moves with its surface, where edge cells could not follow.
+    if (!radii.is_zero() || transformed) && uniform && color.alpha != 0 {
         let mut ring = crate::RoundedRect::new(bounds, 0, color)
             .with_radii(radii)
             .with_stroke(scale.px(widths.top))

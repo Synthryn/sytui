@@ -24,7 +24,7 @@ The probe detects a change, not its fidelity: it cannot tell an exact rendering 
 approximated one (rounded corners drawn with cell glyphs count as `works`).
 
 - Cell route: 149 works, 3 partial, 15 no effect, 1 rejected, 17 not probed, 2 n/a.
-- Kitty route: 135 works, 4 partial, 14 no effect, 12 rejected, 20 not probed, 2 n/a.
+- Kitty route: 141 works, 4 partial, 8 no effect, 12 rejected, 20 not probed, 2 n/a.
 
 ## Spacing
 
@@ -97,7 +97,7 @@ approximated one (rounded corners drawn with cell glyphs count as `works`).
 | `z-10` | works | works |  |
 | `fixed` | works | works |  |
 | `sticky` | partial | partial |  |
-| `translate-x-2` | not probed | no effect | Cell: Transforms are not executed on this route yet. |
+| `translate-x-2` | not probed | works | Cell: Transforms are not executed on this route yet. |
 | `isolate` | no effect | no effect | Cell: isolation (only affects blending) has no cell representation. |
 
 ## Display/overflow
@@ -210,10 +210,10 @@ approximated one (rounded corners drawn with cell glyphs count as `works`).
 
 | Utility | Cell route | Kitty route | Note |
 | --- | --- | --- | --- |
-| `scale-105` | not probed | no effect | Cell: Transforms are not executed on this route yet. |
-| `hover:scale-105` | not probed | no effect | Cell: Transforms are not executed on this route yet. |
+| `scale-105` | not probed | works | Cell: Transforms are not executed on this route yet. |
+| `hover:scale-105` | not probed | works | Cell: Transforms are not executed on this route yet. |
 | `rotate-45` | not probed | rejected | Cell: Transforms are not executed on this route yet. |
-| `translate-y-1` | not probed | no effect | Cell: Transforms are not executed on this route yet. |
+| `translate-y-1` | not probed | works | Cell: Transforms are not executed on this route yet. |
 | `skew-x-3` | not probed | rejected | Cell: Transforms are not executed on this route yet. |
 | `origin-center` | not probed | rejected | Cell: Transforms are not executed on this route yet. |
 | `transform-gpu` | not probed | rejected | Cell: Transforms are not executed on this route yet. |
@@ -252,7 +252,7 @@ approximated one (rounded corners drawn with cell glyphs count as `works`).
 | `hover:bg-blue-500` | works | works |  |
 | `focus:ring-2` | partial | partial |  |
 | `focus-visible:outline` | partial | partial |  |
-| `active:scale-95` | not probed | no effect | Cell: Transforms are not executed on this route yet. |
+| `active:scale-95` | not probed | works | Cell: Transforms are not executed on this route yet. |
 | `disabled:opacity-50` | works | works |  |
 | `aria-selected:bg-blue-500` | works | works |  |
 | `data-[state=open]:block` | works | works |  |
@@ -309,6 +309,6 @@ approximated one (rounded corners drawn with cell glyphs count as `works`).
 | --- | --- | --- | --- |
 | `!p-4` | works | works |  |
 | `p-4!` | works | works |  |
-| `-translate-x-2` | not probed | no effect | Cell: Transforms are not executed on this route yet. |
+| `-translate-x-2` | not probed | works | Cell: Transforms are not executed on this route yet. |
 | `*:p-2` | works | works |  |
 | `**:text-sm` | no effect | no effect | Cell: font-size is accepted without effect on the cell route. |

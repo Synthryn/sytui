@@ -6,7 +6,9 @@
 //! - a scaled box and its media scale, but text keeps its glyph size and only follows the
 //!   scaled box's centre (the raster text path has no scaled glyph form);
 //! - hit testing and layout keep the untransformed box, as `transform` does in CSS for layout;
-//! - an ancestor's overflow clip moves with the transform, other clips stay in place.
+//! - an ancestor's overflow clip moves with the transform, other clips stay in place;
+//! - a flat box (cells at rest) paints its fill and uniform border as a surface while a
+//!   non-identity transform reaches it, and returns to cells the frame it ends.
 //!
 //! The cell route (no pixel geometry) never calls this module: cells keep the layout box.
 use std::collections::BTreeMap;
@@ -141,6 +143,7 @@ pub(super) fn apply(
     let child_indices = children.get(&record.placement.id).cloned().unwrap_or_default();
     if next.is_some() {
         if let Some(record) = records.get_mut(index) {
+            record.transformed = true;
             record.bounds = total.rect(original);
             record.content_bounds = if keeps_size {
                 total.recentred(record.content_bounds)

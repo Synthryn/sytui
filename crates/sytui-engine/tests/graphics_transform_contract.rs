@@ -48,8 +48,17 @@ fn scene(card_styles: &[(&str, &str)]) -> Engine {
     scene_with_child(card_styles, false)
 }
 
-/// `scene`, optionally with a two-cell rounded child at the card's top-left.
+/// `scene` with a square-cornered card: at rest it is cells only.
+fn flat_scene(card_styles: &[(&str, &str)]) -> Engine {
+    card_scene(card_styles, false, 0)
+}
+
 fn scene_with_child(card_styles: &[(&str, &str)], child: bool) -> Engine {
+    card_scene(card_styles, child, 8)
+}
+
+/// The card scene, optionally with a two-cell rounded child at the card's top-left.
+fn card_scene(card_styles: &[(&str, &str)], child: bool, radius: i64) -> Engine {
     let (root, spacer, card, inner) = (handle(1), handle(2), handle(3), handle(4));
     let mut mutations = vec![
         Mutation::CreateRoot { handle: root },
@@ -62,7 +71,7 @@ fn scene_with_child(card_styles: &[(&str, &str)], child: bool) -> Engine {
         style(spacer, "height", PropertyValue::Integer(4)),
         style(card, "width", PropertyValue::Integer(8)),
         style(card, "height", PropertyValue::Integer(4)),
-        style(card, "radius", PropertyValue::Integer(8)),
+        style(card, "radius", PropertyValue::Integer(radius)),
         style(card, "background", text("blue")),
     ];
     mutations.extend(card_styles.iter().map(|(name, value)| style(card, name, text(value))));
@@ -235,4 +244,98 @@ fn a_transform_carries_the_subtree() {
     let (card, inner) = (scaled[0], scaled[1]);
     assert_eq!((card.2, card.3), (128, 128), "{scaled:?}");
     assert_eq!((inner.2, inner.3), (32, 64), "{scaled:?}");
+}
+
+/// Surfaces smaller than the viewport, as `(x, y, width, height)`.
+fn surfaces(frame: &CommittedFrame) -> Vec<(i32, i32, u32, u32)> {
+    frame
+        .graphics()
+        .placements()
+        .iter()
+        .map(|placement| placement.destination())
+        .filter(|destination| destination.width < u32::from(COLUMNS) * CELL.0)
+        .map(|destination| (destination.x, destination.y, destination.width, destination.height))
+        .collect()
+}
+
+/// Whether a cell inside the card's layout box carries the fill the flat card has at rest.
+fn cells_fill_the_layout_box(frame: &CommittedFrame) -> bool {
+    let style = |frame: &CommittedFrame| frame.screen().cell(1, 11).expect("cell").style().id();
+    style(frame) == style(&kitty_frame(&mut flat_scene(&[])))
+}
+
+#[test]
+fn a_flat_box_moves_as_one_surface_and_leaves_no_cells_behind() {
+    // Two cells right: the layout box's first two columns are vacated.
+    let moved = kitty_frame(&mut flat_scene(&[("translate", "0 0 2 0 0 0")]));
+    assert_eq!(surfaces(&moved), [(CARD_LEFT + 16, 0, CARD_WIDTH, 64)]);
+    assert!(!cells_fill_the_layout_box(&moved), "the cell fill stayed at the layout box");
+
+    // 5 px right, half as wide about the moved centre (x 117): pixels 101..133, on a
+    // surface that spans the whole cells they touch (96..136).
+    let scaled = kitty_frame(&mut flat_scene(&[("translate", "5 0 0 0 0 0"), ("scale", "0.5 1")]));
+    assert_eq!(surfaces(&scaled), [(96, 0, 40, 64)]);
+    assert!(!cells_fill_the_layout_box(&scaled), "the cell fill stayed at the layout box");
+    let [surface] = scaled.graphics().resources() else {
+        panic!("{:?}", scaled.graphics().resources().len())
+    };
+    let opaque: Vec<usize> =
+        (0..40).filter(|x| surface.rgba().get(x * 4 + 3) == Some(&u8::MAX)).collect();
+    assert_eq!(opaque, (5..37).collect::<Vec<_>>(), "the fill sits at pixels 101..133");
+}
+
+#[test]
+fn a_flat_box_with_an_identity_transform_stays_cells() {
+    let plain = kitty_frame(&mut flat_scene(&[]));
+    assert_eq!(surfaces(&plain), []);
+    assert!(cells_fill_the_layout_box(&plain));
+    let identity = kitty_frame(&mut flat_scene(&[("translate", "0 0 0 0 0 0"), ("scale", "1 1")]));
+    assert_eq!(surfaces(&identity), []);
+    assert_eq!(plain.ansi().as_str(), identity.ansi().as_str());
+    assert_eq!(plain.screen(), identity.screen());
+}
+
+#[test]
+fn a_flat_box_returns_to_cells_in_the_frame_its_transform_ends() {
+    let mut engine = flat_scene(&[("translate", "0 0 2 0 0 0")]);
+    let moved = kitty_frame(&mut engine);
+    assert_eq!(surfaces(&moved).len(), 1);
+    let rest = MutationBatch::new(
+        CURRENT_PROTOCOL_REVISION,
+        vec![
+            style(handle(3), "translate", text("0 0 0 0 0 0")),
+            Mutation::Commit { transaction: TransactionId::new(2).expect("transaction") },
+        ],
+    )
+    .expect("batch");
+    engine.apply_batch(&rest).expect("batch applies");
+    let settled = kitty_frame(&mut engine);
+    assert_eq!(surfaces(&settled), [], "the surface is gone");
+    assert!(cells_fill_the_layout_box(&settled), "and the cells are back in the same frame");
+}
+
+#[test]
+fn a_flat_box_carries_its_border_on_the_surface() {
+    let mut engine = flat_scene(&[("translate", "0 0 2 0 0 0"), ("border", "white")]);
+    let bordered = MutationBatch::new(
+        CURRENT_PROTOCOL_REVISION,
+        vec![
+            style(handle(3), "borderWidth", PropertyValue::Integer(1)),
+            Mutation::Commit { transaction: TransactionId::new(2).expect("transaction") },
+        ],
+    )
+    .expect("batch");
+    engine.apply_batch(&bordered).expect("batch applies");
+    let frame = kitty_frame(&mut engine);
+    assert_eq!(surfaces(&frame), [(CARD_LEFT + 16, 0, CARD_WIDTH, 64)]);
+    let [surface] = frame.graphics().resources() else {
+        panic!("{:?}", frame.graphics().resources().len())
+    };
+    let pixel = |x: usize, y: usize| surface.rgba().get((y * 64 + x) * 4..(y * 64 + x) * 4 + 4);
+    let (edge, inside) = (pixel(0, 0).expect("edge"), pixel(32, 32).expect("inside"));
+    assert_eq!(edge[3], u8::MAX);
+    assert_ne!(edge, inside, "the edge pixel is the border, not the fill");
+    for column in 10..12 {
+        assert_eq!(frame.screen().text_at(0, column), None, "no border cell stays behind");
+    }
 }
