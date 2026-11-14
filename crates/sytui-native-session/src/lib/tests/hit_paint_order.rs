@@ -3,7 +3,7 @@
 use super::{prelude::*, support::*};
 
 fn text(value: &str) -> BoundedText {
-    BoundedText::try_from_str(value, MAX_TEXT_BYTES).expect("bounded text")
+    BoundedText::try_from_str(value, MAX_TEXT_BYTES).assert_value("bounded text")
 }
 
 fn style(node: u64, name: &str, value: PropertyValue) -> Mutation {
@@ -21,7 +21,7 @@ fn button(node: u64, parent: u64, position: &str) -> Vec<Mutation> {
         style(node, "height", PropertyValue::Integer(1)),
         Mutation::CallbackToken {
             handle: handle(node),
-            token: sytui_protocol::CallbackToken::new(node).expect("callback token"),
+            token: sytui_protocol::CallbackToken::new(node).assert_value("callback token"),
         },
     ]
 }
@@ -39,11 +39,12 @@ fn painted_and_hit(scene: Vec<Mutation>, nodes: u64) -> (String, String) {
         style(1, "height", PropertyValue::Integer(2)),
     ];
     mutations.extend(scene);
-    mutations.push(Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") });
+    mutations
+        .push(Mutation::Commit { transaction: TransactionId::new(1).assert_value("transaction") });
     let batch = MutationBatch::new(CURRENT_PROTOCOL_REVISION, mutations)
-        .expect("scene batch")
+        .assert_value("scene batch")
         .encode()
-        .expect("encoded scene batch");
+        .assert_value("encoded scene batch");
     let session = NativeSession::with_event_limit(2);
     let mut context = full_frame_context("4", "2", 8, 2);
     context.full_frame = None;
@@ -57,20 +58,21 @@ fn painted_and_hit(scene: Vec<Mutation>, nodes: u64) -> (String, String) {
             })
             .collect(),
     );
-    session.commit_with_context_handle(&batch, context).expect("scene commit accepted");
+    session.commit_with_context_handle(&batch, context).assert_value("scene commit accepted");
     let events = drain_ready_events(&session, 1);
-    let applied = events[0].applied.as_ref().expect("applied frame");
+    let applied = events[0].applied.as_ref().assert_value("applied frame");
     let painted = applied
         .native_frame
         .spans
         .iter()
         .find(|span| span.row == 0 && span.column == 0)
         .and_then(|span| span.source_node.as_deref())
-        .expect("text painted at the first cell")
+        .assert_value("text painted at the first cell")
         .parse::<u64>()
-        .expect("native source node");
-    let hit = session.hit_test_handle(0, 0, None).expect("hit query").expect("hit receipt");
-    session.dispose_handle().expect("dispose");
+        .assert_value("native source node");
+    let hit =
+        session.hit_test_handle(0, 0, None).assert_value("hit query").assert_value("hit receipt");
+    session.dispose_handle().assert_value("dispose");
     ((9000 + painted).to_string(), hit.target.node)
 }
 
