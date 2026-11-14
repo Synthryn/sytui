@@ -220,12 +220,15 @@ fn direct_paint_is_not_merged_across_another_surface() {
     let mut engine = translucent_middle_scene();
     let frame = frame(&mut engine, Vec::new());
     let mut placements: Vec<_> = frame.graphics().placements().iter().collect();
-    // The flat scene paints in source order. The root's two shadows (left and
-    // right card) are separated by the left card, the translucent surface and
-    // the right card's own paint: five surfaces, not four.
-    placements.sort_by_key(|placement| placement.source_order());
+    // The root's two shadows (left and right card) are separated by the left card's own
+    // paint, and the translucent surface is a fifth: five surfaces, not four.
     assert_eq!(placements.len(), 5, "{placements:?}");
+    // A translucent box stacks with the positioned boxes (css-color-3 section 3.2), above the
+    // in-flow cards around it; those keep source order.
+    placements.sort_by_key(|placement| key(placement));
+    let translucent = placements.pop().expect("translucent surface");
+    assert_eq!(translucent.destination().x, 64, "the middle card is on top: {translucent:?}");
     for pair in placements.windows(2) {
-        assert!(key(pair[0]) < key(pair[1]), "painter order is stacking order: {pair:?}");
+        assert!(pair[0].source_order() < pair[1].source_order(), "in-flow order: {pair:?}");
     }
 }

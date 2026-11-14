@@ -11,6 +11,8 @@
 //! `z-index` (CSS 2.1 Appendix E).
 //! shortcut: boxes of one layer keep source order across nested non-context positioned
 //! boxes, and an overlay placement stacks flat by its layer; upgrade when either shows.
+//! Clip and opacity wrappers of the paint IR are contexts of their own, so a `z-index` child
+//! of a rounded or clipped non-context parent cannot rise above that parent's later siblings.
 
 use std::collections::BTreeMap;
 
@@ -112,7 +114,8 @@ impl Stacking<'_> {
         let isolated = keyword(node, "isolation") == Some("isolate");
         let positioned = outer.positioned || is_positioned;
         let scope = if z_index.is_some() || translucent || isolated {
-            let level = paint_level(z_index.unwrap_or(0), positioned);
+            // A context root paints with the positioned boxes of its level, positioned or not.
+            let level = paint_level(z_index.unwrap_or(0), true);
             let context = self.contexts.len();
             let floor = if outer.context == 0 { level } else { self.floor(outer.context) };
             self.push(outer.context, level, order, Member::Context(context));

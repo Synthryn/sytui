@@ -6,9 +6,9 @@ use sytui_protocol::{
 };
 
 use crate::{
-    AnsiColor, AnsiStyleTable, CommittedFrame, Engine, FramePipelineOptions, LayoutViewport,
-    PaintColor, PaintNode, PixelDimensions, PixelGeometry, PixelGeometryEvidence,
-    PixelGeometryGeneration, PixelGeometryWitness,
+    AnsiColor, AnsiStyleTable, CommittedFrame, Engine, FramePipelineOptions, LayoutOverlay,
+    LayoutRect, LayoutViewport, PaintColor, PaintNode, PixelDimensions, PixelGeometry,
+    PixelGeometryEvidence, PixelGeometryGeneration, PixelGeometryWitness,
 };
 
 const RED: (u8, u8, u8) = (255, 0, 0);
@@ -76,13 +76,24 @@ fn engine(mut mutations: Vec<Mutation>) -> Engine {
 }
 
 fn cells(engine: &mut Engine) -> CommittedFrame {
-    engine.layout(LayoutViewport { columns: u32::from(COLUMNS), rows: 1 }).expect("layout");
+    cells_over(engine, Vec::new())
+}
+
+fn cells_over(engine: &mut Engine, overlays: Vec<LayoutOverlay>) -> CommittedFrame {
+    engine
+        .layout_with_overlays(LayoutViewport { columns: u32::from(COLUMNS), rows: 1 }, overlays)
+        .expect("layout");
     engine.commit_frame(COLUMNS).expect("cell frame")
 }
 
 fn pixels(engine: &mut Engine) -> CommittedFrame {
-    let layout =
-        engine.layout(LayoutViewport { columns: u32::from(COLUMNS), rows: 1 }).expect("layout");
+    pixels_over(engine, Vec::new())
+}
+
+fn pixels_over(engine: &mut Engine, overlays: Vec<LayoutOverlay>) -> CommittedFrame {
+    let layout = engine
+        .layout_with_overlays(LayoutViewport { columns: u32::from(COLUMNS), rows: 1 }, overlays)
+        .expect("layout");
     let generation = PixelGeometryGeneration::new(1, "kitty", 1).expect("generation");
     let observed = |width, height| {
         PixelGeometryEvidence::observed(
@@ -145,7 +156,8 @@ fn captioned_card(own_caption: bool) -> Engine {
 fn a_negative_child_paints_over_its_context_background_and_under_its_text_on_cells() {
     for own_caption in [false, true] {
         let frame = cells(&mut captioned_card(own_caption));
-        // A box's own text cells carry the box's background, so those two stay red.
+        // A box's own text cells still show the box's background instead of the decoration:
+        // a known gap, so those two cells stay unasserted.
         for column in if own_caption { 2 } else { 0 }..usize::from(COLUMNS) {
             assert_eq!(background(&frame, column), rgb(GREEN), "{own_caption} column {column}");
         }
@@ -262,7 +274,7 @@ fn a_negative_child_composites_over_its_translucent_context_background() {
 }
 
 #[test]
-fn root_levels_and_positive_z_index_keep_their_order() {
+fn in_flow_then_positioned_then_positive_z_index_paint_in_that_order() {
     // In-flow red (2), positioned green at `z-index: auto` (3), blue lifted by `z-index: 1`
     // (4) although it comes first among the positioned boxes in the tree.
     let mut mutations = root();
@@ -273,16 +285,167 @@ fn root_levels_and_positive_z_index_keep_their_order() {
     mutations.push(fill(3, GREEN));
     mutations.extend(view(2, 1));
     mutations.push(fill(2, RED));
-    let frame = pixels(&mut engine(mutations));
-    let levels: Vec<_> = frame
-        .paint_snapshot()
-        .paint()
+    assert_paints(mutations, &[], &[RED, GREEN, BLUE]);
+}
+
+const YELLOW: (u8, u8, u8) = (255, 255, 0);
+const CYAN: (u8, u8, u8) = (0, 255, 255);
+const MAGENTA: (u8, u8, u8) = (255, 0, 255);
+
+/// The fills in graphics paint order, bottom first.
+fn fills(frame: &CommittedFrame) -> Vec<PaintColor> {
+    let order = frame.paint_snapshot().paint().analyze_stacking().expect("order");
+    order
+        .entries()
         .iter()
-        .filter_map(|node| match node {
-            PaintNode::Rect(rect) => Some((rect.fill, rect.stacking.z_index)),
+        .filter_map(|entry| match entry.node {
+            PaintNode::Rect(rect) => Some(rect.fill),
             _ => None,
         })
-        .collect();
-    let rgb = |(red, green, blue): (u8, u8, u8)| PaintColor::rgb(red, green, blue);
-    assert_eq!(levels, [(rgb(BLUE), 2), (rgb(GREEN), 1), (rgb(RED), 0)]);
+        .collect()
+}
+
+/// Full-row boxes paint in `expected` order, bottom first: the graphics paint order, and
+/// the last one on the cells.
+#[track_caller]
+fn assert_paints(mutations: Vec<Mutation>, overlays: &[LayoutOverlay], expected: &[(u8, u8, u8)]) {
+    let mut engine = engine(mutations);
+    let painted = fills(&pixels_over(&mut engine, overlays.to_vec()));
+    let wanted: Vec<_> =
+        expected.iter().map(|&(red, green, blue)| PaintColor::rgb(red, green, blue)).collect();
+    assert_eq!(painted, wanted);
+    let top = expected.last().copied().expect("a box");
+    assert_eq!(background(&cells_over(&mut engine, overlays.to_vec()), 0), rgb(top));
+}
+
+/// A box (id, colour) pinned over the row with an integer `z-index`: a stacking context.
+fn layer(id: u64, parent: u64, z_index: i64, color: (u8, u8, u8)) -> Vec<Mutation> {
+    let mut mutations = pinned(id, parent);
+    mutations.push(style(id, "z-index", PropertyValue::Integer(z_index)));
+    mutations.push(fill(id, color));
+    mutations
+}
+
+/// A positioned green box (3), then an in-flow red box (2) holding a positioned yellow
+/// child (4), then an in-flow blue box (5) pulled up over them. `context` makes the red box
+/// a stacking context without positioning it.
+fn unpositioned_context(context: impl FnOnce(&mut Vec<Mutation>)) -> Vec<Mutation> {
+    let mut mutations = root();
+    mutations.extend(pinned(3, 1));
+    mutations.push(fill(3, GREEN));
+    mutations.extend(view(2, 1));
+    mutations.push(fill(2, RED));
+    mutations.extend(pinned(4, 2));
+    mutations.push(fill(4, YELLOW));
+    mutations.extend(view(5, 1));
+    mutations.push(style(5, "margin-top", PropertyValue::Integer(-1)));
+    mutations.push(fill(5, BLUE));
+    context(&mut mutations);
+    mutations
+}
+
+/// CSS 2.1 Appendix E step 8: the later in-flow sibling stays below, and the context joins
+/// the positioned `z-index: auto` boxes in tree order, its positioned child inside it.
+const UNPOSITIONED_CONTEXT_ORDER: [(u8, u8, u8); 4] = [BLUE, GREEN, RED, YELLOW];
+
+#[test]
+fn without_a_context_an_in_flow_box_stays_under_the_positioned_boxes() {
+    assert_paints(unpositioned_context(|_| {}), &[], &[RED, BLUE, GREEN, YELLOW]);
+}
+
+#[test]
+fn a_translucent_box_that_is_not_positioned_paints_with_the_positioned_boxes() {
+    let mutations = unpositioned_context(|mutations| {
+        mutations.push(style(2, "opacity", PropertyValue::Integer(128)));
+    });
+    let mut engine = engine(mutations);
+    let wanted =
+        UNPOSITIONED_CONTEXT_ORDER.map(|(red, green, blue)| PaintColor::rgb(red, green, blue));
+    assert_eq!(fills(&pixels(&mut engine)), wanted);
+    // The cell shows the group's yellow child faded over the green box, not over the blue.
+    assert_eq!(background(&cells(&mut engine), 0), rgb((128, 255, 0)));
+}
+
+#[test]
+fn an_isolated_box_that_is_not_positioned_paints_with_the_positioned_boxes() {
+    let mutations = unpositioned_context(|mutations| {
+        mutations.insert(
+            0,
+            Mutation::RegisterPrograms { packets: vec![program(7, &[("isolation", "isolate")])] },
+        );
+        mutations.push(Mutation::AttachPrograms {
+            handle: handle(2),
+            program_ids: vec![7],
+            theme_scope_id: 0,
+        });
+    });
+    assert_paints(mutations, &[], &UNPOSITIONED_CONTEXT_ORDER);
+}
+
+#[test]
+fn a_flex_item_with_a_z_index_that_is_not_positioned_paints_with_the_positioned_boxes() {
+    let mutations = unpositioned_context(|mutations| {
+        mutations.push(word(1, "display", "flex"));
+        mutations.push(word(1, "flex-direction", "column"));
+        mutations.push(style(2, "z-index", PropertyValue::Integer(0)));
+    });
+    assert_paints(mutations, &[], &UNPOSITIONED_CONTEXT_ORDER);
+}
+
+#[test]
+fn overlay_layers_keep_their_order_over_the_page() {
+    // The modal (3) precedes the popover (4) in the tree and in the overlay list. Each owner
+    // also paints in the page, under both overlays.
+    let mut mutations = root();
+    mutations.extend(view(2, 1));
+    mutations.push(fill(2, RED));
+    mutations.extend(pinned(3, 1));
+    mutations.push(fill(3, GREEN));
+    mutations.extend(pinned(4, 1));
+    mutations.push(fill(4, BLUE));
+    let row = LayoutRect { x: 0, y: 0, width: u32::from(COLUMNS), height: 1 };
+    let overlays = [
+        LayoutOverlay::rectangle(90, 3, row, 2, false),
+        LayoutOverlay::rectangle(91, 4, row, 1, false),
+    ];
+    assert_paints(mutations, &overlays, &[RED, GREEN, BLUE, BLUE, GREEN]);
+}
+
+#[test]
+fn a_nested_context_orders_its_negative_and_positive_children_inside_its_parent_context() {
+    // Red (2) holds, in tree order: magenta `z-1` (7), green `z-0` (3) holding cyan `z-1`
+    // (5) and blue `-z-1` (4), and yellow `-z-1` (6).
+    let mut mutations = root();
+    mutations.extend(layer(2, 1, 0, RED));
+    mutations.extend(layer(7, 2, 1, MAGENTA));
+    mutations.extend(layer(3, 2, 0, GREEN));
+    mutations.extend(layer(5, 3, 1, CYAN));
+    mutations.extend(layer(4, 3, -1, BLUE));
+    mutations.extend(layer(6, 2, -1, YELLOW));
+    assert_paints(mutations, &[], &[RED, YELLOW, GREEN, BLUE, CYAN, MAGENTA]);
+}
+
+#[test]
+fn a_context_contains_its_children_between_the_boxes_outside_it() {
+    // Red `z-0` (2) holds green `z-50` (3) and blue `-z-5` (4). Outside it: yellow `z-10`
+    // (5) after it and an in-flow cyan box (6).
+    let mut mutations = root();
+    mutations.extend(layer(2, 1, 0, RED));
+    mutations.extend(layer(3, 2, 50, GREEN));
+    mutations.extend(layer(4, 2, -5, BLUE));
+    mutations.extend(layer(5, 1, 10, YELLOW));
+    mutations.extend(view(6, 1));
+    mutations.push(fill(6, CYAN));
+    assert_paints(mutations, &[], &[CYAN, RED, BLUE, GREEN, YELLOW]);
+}
+
+#[test]
+fn sibling_contexts_with_equal_z_index_paint_in_source_order() {
+    // The first context's child outranks the second's by `z-index`, yet stays inside it.
+    let mut mutations = root();
+    mutations.extend(layer(2, 1, 5, RED));
+    mutations.extend(layer(3, 2, 9, GREEN));
+    mutations.extend(layer(4, 1, 5, BLUE));
+    mutations.extend(layer(5, 4, 1, YELLOW));
+    assert_paints(mutations, &[], &[RED, GREEN, BLUE, YELLOW]);
 }

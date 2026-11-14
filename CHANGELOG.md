@@ -272,6 +272,9 @@ rerender }`.
   on Kitty graphics. It used to be ordered against the whole page, so it vanished behind the
   element's own background or an ancestor, or covered the element's text. `isolation: isolate`
   is now retained and forms a stacking context; z-index inside a context is resolved within it.
+- An element with `opacity` below 1, `isolation: isolate`, or a flex or grid item with a
+  `z-index` paints above the in-flow siblings that follow it even when it is not positioned, as
+  in CSS. A later overlapping sibling used to cover it and its positioned children.
 - Showcase and component fixes from a below-the-fold pass over every page: a long default in a
   props table ran into the description; the number of an invalid calendar selection on an
   unavailable date was the colour of its fill; a `Keyboard` keycap stretched to the width of its
