@@ -54,8 +54,9 @@ pub(crate) struct SessionState {
     pub(crate) last_failed_commit_requires_recovery: bool,
     /// Geometry the host last received through the delta drain; later drains send only changes.
     pub(crate) host_geometry: Option<Arc<NativeInteractionGeometry>>,
-    /// The newest frames the host drain delivered as headers; the host reads their tables on demand.
-    pub(crate) host_frames: VecDeque<Arc<CompactNativeAppliedCommit>>,
+    /// The newest frames the host drain delivered as headers; the host reads their tables on
+    /// demand. Their bytes count toward `maximum_completed_event_bytes` beside the events.
+    pub(crate) host_frames: VecDeque<crate::session::commit::HostFrame>,
     pub(crate) output: VecDeque<OutputRecord>,
     pub(crate) maximum_output: usize,
     /// Resident bound for completed events and the optional records beside them.
@@ -199,6 +200,7 @@ impl SessionState {
         self.input_deadline_generation = 0;
         self.next_input_admission = 1;
         self.output.clear();
+        self.host_frames.clear();
         self.full_frame_pending = false;
         self.recovery_transaction = None;
         self.last_failed_commit_transaction = None;
@@ -284,6 +286,7 @@ impl SessionState {
             self.frame_inspection.yield_to_mandatory();
         }
         self.completed_event_bytes = next;
+        self.evict_host_frames_over_limit();
         Ok(())
     }
 

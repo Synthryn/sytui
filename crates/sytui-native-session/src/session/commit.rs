@@ -4,6 +4,61 @@ use super::*;
 /// Frames the host drain keeps readable after delivering their headers.
 const MAX_HOST_FRAMES: usize = 8;
 
+/// A frame the host drain delivered, with the resident bytes it was published at.
+pub(crate) struct HostFrame {
+    pub(crate) applied: Arc<CompactNativeAppliedCommit>,
+    pub(crate) resident_bytes: usize,
+}
+
+impl SessionState {
+    /// Whether the completed-event bytes already hold `applied`: it is the retained witness,
+    /// or the prepared commit that becomes it.
+    fn witness_charges(&self, applied: &Arc<CompactNativeAppliedCommit>) -> bool {
+        self.last_applied_commit
+            .as_ref()
+            .is_some_and(|witness| Arc::ptr_eq(&witness.applied, applied))
+            || self.prepared_presentation.as_ref().is_some_and(|prepared| {
+                applied.transaction.parse::<u64>().ok() == Some(prepared.transaction)
+            })
+    }
+
+    /// Resident bytes of the retained host frames beyond what the completed-event bytes hold.
+    pub(crate) fn host_frame_resident_bytes(&self) -> usize {
+        self.host_frames
+            .iter()
+            .filter(|frame| !self.witness_charges(&frame.applied))
+            .fold(0, |total, frame| total.saturating_add(frame.resident_bytes))
+    }
+
+    fn retain_host_frame(
+        &mut self,
+        applied: Arc<CompactNativeAppliedCommit>,
+        resident_bytes: usize,
+    ) {
+        if self.host_frames.len() == MAX_HOST_FRAMES {
+            self.host_frames.pop_front();
+        }
+        self.host_frames.push_back(HostFrame { applied, resident_bytes });
+        self.evict_host_frames_over_limit();
+    }
+
+    /// Drops the oldest host frames until events, diagnostics and host frames fit the
+    /// completed-event limit together. The newest frame stays: the host reads it right after
+    /// the drain that delivered it, and the limit already admitted it as an event.
+    pub(crate) fn evict_host_frames_over_limit(&mut self) {
+        let others = self.completed_event_bytes.saturating_add(self.retained_diagnostic_bytes());
+        let mut charged = self.host_frame_resident_bytes();
+        while self.host_frames.len() > 1
+            && others.saturating_add(charged) > self.maximum_completed_event_bytes
+        {
+            let Some(frame) = self.host_frames.pop_front() else { break };
+            if !self.witness_charges(&frame.applied) {
+                charged = charged.saturating_sub(frame.resident_bytes);
+            }
+        }
+    }
+}
+
 impl NativeSession {
     /// Require a decision after layout and before physical terminal output.
     pub fn defer_presentation_handle(&self) -> BindingResult<()> {
@@ -309,8 +364,8 @@ impl NativeSession {
             .host_frames
             .iter()
             .rev()
-            .find(|applied| applied.frame_hash() == frame_hash)
-            .map(|applied| applied.frame_snapshot())
+            .find(|frame| frame.applied.frame_hash() == frame_hash)
+            .map(|frame| frame.applied.frame_snapshot())
             .transpose()
     }
 
@@ -342,27 +397,34 @@ impl NativeSession {
         let mut baseline = state.host_geometry.take();
         let mut events = Vec::with_capacity(count);
         while events.len() < count {
-            match state.take_completed_front()? {
-                Some(CompletedCommit::Event { event, .. }) => events.push(if delta {
-                    if let Some(applied) = event.applied.as_ref() {
-                        if state.host_frames.len() == MAX_HOST_FRAMES {
-                            state.host_frames.pop_front();
-                        }
-                        state.host_frames.push_back(Arc::clone(applied));
-                    }
-                    event.into_native_delta(&mut baseline)?
-                } else {
-                    event.into_native()?
-                }),
-                Some(CompletedCommit::Error(failure)) => {
-                    state.completed.push_front(CompletedCommit::Error(failure));
-                    break;
-                }
-                None => {
+            let Some(CompletedCommit::Event { event, .. }) = state.completed.front() else {
+                break;
+            };
+            // Converted while still queued: a failed conversion must not lose the event.
+            let applied = if delta {
+                event.applied_native_delta(&mut baseline)
+            } else {
+                event.applied_native()
+            };
+            let applied = match applied {
+                Ok(applied) => applied,
+                // The events already taken are delivered; the next drain reports this failure.
+                Err(_) if !events.is_empty() => break,
+                Err(error) => {
                     state.host_geometry = baseline;
-                    return Err(BindingError::internal("native commit completion queue changed"));
+                    return Err(error);
                 }
+            };
+            let Some(CompletedCommit::Event { event, applied_resident_bytes, .. }) =
+                state.take_completed_front()?
+            else {
+                state.host_geometry = baseline;
+                return Err(BindingError::internal("native commit completion queue changed"));
+            };
+            if let (true, Some(frame)) = (delta, event.applied.as_ref()) {
+                state.retain_host_frame(Arc::clone(frame), applied_resident_bytes);
             }
+            events.push(event.into_native_with(applied));
         }
         state.host_geometry = baseline;
         drop(state);

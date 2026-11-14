@@ -186,3 +186,92 @@ fn a_frame_read_after_newer_commits_is_the_frame_of_its_own_commit_or_absent() {
     assert!(read(&first).is_none(), "an evicted frame is absent, never a newer one");
     session.dispose_handle().expect("dispose");
 }
+
+/// What the completed-event limit bounds: the events and the witness, and the host frames
+/// beside them.
+fn charged_bytes(session: &NativeSession) -> usize {
+    let state = session.state.lock().expect("state lock");
+    state.completed_event_bytes + state.host_frame_resident_bytes()
+}
+
+fn newest_host_frame_bytes(session: &NativeSession) -> usize {
+    let state = session.state.lock().expect("state lock");
+    state.host_frames.back().expect("retained host frame").resident_bytes
+}
+
+#[test]
+fn an_80x512_retained_frame_stays_within_the_default_limit() {
+    let session = session(80, 512);
+    commit(&session, 1, &scene(1));
+
+    let frame_bytes = newest_host_frame_bytes(&session);
+    assert!(
+        frame_bytes <= crate::terminal::DEFAULT_OUTPUT_BYTES,
+        "an 80x512 retained frame exceeded the resident limit: {frame_bytes}"
+    );
+    assert_eq!(charged_bytes(&session), frame_bytes, "the newest frame is charged once");
+    session.dispose_handle().expect("dispose");
+}
+
+#[test]
+fn retained_host_frames_count_toward_the_limit_and_the_oldest_yield_first() {
+    let session = session(80, 512);
+    let first = commit(&session, 1, &scene(1));
+    // Room for the witness and the next event beside it, and not for eight frames.
+    let limit = 4 * newest_host_frame_bytes(&session);
+    session.state.lock().expect("state lock").maximum_completed_event_bytes = limit;
+
+    let mut newest = String::new();
+    for transaction in 2..=10 {
+        newest = commit(&session, transaction, &set_text(transaction, &format!("t{transaction}")));
+        let charged = charged_bytes(&session);
+        assert!(charged <= limit, "commit {transaction} retained {charged} of {limit} bytes");
+    }
+
+    let retained = session.state.lock().expect("state lock").host_frames.len();
+    assert!((2..8).contains(&retained), "{retained} frames fit the limit");
+    let read = |frame_hash: &str| session.frame_snapshot_handle(frame_hash).expect("fetch");
+    assert!(read(&first).is_none(), "the oldest frame yielded");
+    assert_eq!(first_row_text(&read(&newest).expect("newest frame")), "t10");
+    session.dispose_handle().expect("dispose");
+}
+
+#[test]
+fn dispose_releases_the_retained_host_frames() {
+    let session = session(6, 3);
+    commit(&session, 1, &scene(1));
+    commit(&session, 2, &set_text(2, "zz"));
+    assert!(session.state.lock().expect("state lock").host_frame_resident_bytes() > 0);
+
+    session.dispose_handle().expect("dispose");
+
+    let state = session.state.lock().expect("state lock");
+    assert!(state.host_frames.is_empty());
+    assert_eq!(state.completed_event_bytes + state.host_frame_resident_bytes(), 0);
+}
+
+#[test]
+fn a_failed_table_build_leaves_its_event_and_the_ones_before_it_drainable() {
+    let session = session(6, 3);
+    session.commit_handle(&scene(1)).expect("first commit accepted");
+    assert!(session.wait_for_commit_handle("1").expect("first commit wait"));
+    session.commit_handle(&set_text(2, "zz")).expect("second commit accepted");
+    assert!(session.wait_for_commit_handle("2").expect("second commit wait"));
+    let fail_second = {
+        let state = session.state.lock().expect("state lock");
+        let applied = &state.last_applied_commit.as_ref().expect("applied commit").applied;
+        std::sync::Arc::clone(&applied.native_frame.fail_table_builds)
+    };
+    fail_second.store(true, std::sync::atomic::Ordering::Relaxed);
+
+    let delivered = session.drain_events_handle(2).expect("the first event is still delivered");
+    assert_eq!(delivered.iter().map(|event| event.transaction.as_str()).collect::<Vec<_>>(), ["1"]);
+    session.drain_events_handle(2).expect_err("the failed build is reported");
+    assert_eq!(session.pending_events_handle().expect("pending events"), 1);
+
+    fail_second.store(false, std::sync::atomic::Ordering::Relaxed);
+    let recovered = session.drain_events_handle(2).expect("drain after the failure").remove(0);
+    assert_eq!(recovered.transaction, "2");
+    assert_eq!(first_row_text(&recovered.applied.expect("applied").native_frame), "zz");
+    session.dispose_handle().expect("dispose");
+}

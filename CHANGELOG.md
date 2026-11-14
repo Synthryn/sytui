@@ -264,6 +264,12 @@ rerender }`.
   container around it: only the first report of the run was marked as claimed.
 - A wheel report cancelled, or overtaken by a new frame, while its run was waiting to be routed no
   longer drops the other reports of the run: only that report is lost.
+- The frames the native session keeps for `frameSnapshot` (up to eight) now count toward the
+  completed-event memory limit and the oldest are dropped first when they would exceed it; they
+  were kept uncounted (about 38 MB at 500x200). `dispose` releases them. A full event drain that
+  fails to build a frame's tables no longer discards that event or the ones drained before it.
+- A fast wheel run over a table or virtualized list inside a scrolling container also scrolled
+  the container: only the first report of the run was marked as claimed.
 - On the Kitty route `translate` and `scale` now move and scale a flat box (a solid background with
   square corners), as they already did a rounded one. The transform used to be ignored, so the
   default `SelectionIndicator` and shared-element moves jumped instead of gliding and

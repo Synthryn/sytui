@@ -33,6 +33,9 @@ pub(crate) struct RetainedNativeFrame {
     screen: ScreenBuffer,
     #[cfg(test)]
     table_builds: Arc<std::sync::atomic::AtomicUsize>,
+    /// A committed screen always converts, so tests force the failure a drain must survive.
+    #[cfg(test)]
+    pub(crate) fail_table_builds: Arc<std::sync::atomic::AtomicBool>,
 }
 
 impl RetainedNativeFrame {
@@ -48,7 +51,12 @@ impl RetainedNativeFrame {
 
     fn to_native(&self) -> BindingResult<NativeFrameSnapshot> {
         #[cfg(test)]
-        self.table_builds.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        {
+            self.table_builds.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            if self.fail_table_builds.load(std::sync::atomic::Ordering::Relaxed) {
+                return Err(BindingError::internal("native frame table build failed"));
+            }
+        }
         let (spans, cells) = NativeFrameSnapshot::tables(&self.screen)?;
         Ok(NativeFrameSnapshot { spans, cells, ..self.header.clone() })
     }
@@ -130,6 +138,8 @@ impl CompactNativeAppliedCommit {
                 screen,
                 #[cfg(test)]
                 table_builds: Arc::default(),
+                #[cfg(test)]
+                fail_table_builds: Arc::default(),
             },
             ansi_spans,
             motion_wake_delay_micros,
@@ -288,21 +298,17 @@ impl CompactNativeEvent {
         })
     }
 
-    pub(crate) fn into_native(self) -> BindingResult<NativeEvent> {
-        Ok(NativeEvent {
-            kind: self.kind,
-            transaction: self.transaction,
-            node_count: self.node_count,
-            applied: self.applied.as_ref().map(|applied| applied.to_native()).transpose()?,
-            style_diagnostics: self.style_diagnostics,
-        })
+    /// The full applied commit of this event. Building its frame tables is the only step of a
+    /// drain that can fail, so a drain converts through this before it takes the event.
+    pub(crate) fn applied_native(&self) -> BindingResult<Option<NativeAppliedCommit>> {
+        self.applied.as_ref().map(|applied| applied.to_native()).transpose()
     }
 
-    /// Converts for the host drain, advancing `baseline` to this event's geometry.
-    pub(crate) fn into_native_delta(
-        self,
+    /// The applied commit for the host drain, advancing `baseline` to this event's geometry.
+    pub(crate) fn applied_native_delta(
+        &self,
         baseline: &mut Option<Arc<NativeInteractionGeometry>>,
-    ) -> BindingResult<NativeEvent> {
+    ) -> BindingResult<Option<NativeAppliedCommit>> {
         let applied = self
             .applied
             .as_ref()
@@ -314,13 +320,18 @@ impl CompactNativeEvent {
             *baseline = (native.geometry.delta || native.geometry.is_delta_baseline())
                 .then(|| Arc::clone(&source.geometry));
         }
-        Ok(NativeEvent {
+        Ok(applied)
+    }
+
+    /// Completes a drain with the applied commit converted from this event beforehand.
+    pub(crate) fn into_native_with(self, applied: Option<NativeAppliedCommit>) -> NativeEvent {
+        NativeEvent {
             kind: self.kind,
             transaction: self.transaction,
             node_count: self.node_count,
             applied,
             style_diagnostics: self.style_diagnostics,
-        })
+        }
     }
 }
 
