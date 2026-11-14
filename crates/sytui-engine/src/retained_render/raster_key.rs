@@ -207,6 +207,7 @@ pub(super) fn raster_key<'a, 'b: 'a>(
     order: &PaintOrder<'_>,
     text: Option<&TextRaster<'_>>,
     cell: PixelDimensions,
+    shared: super::model::Shared<'_>,
 ) -> RasterKey {
     let origin = (bounds.x, bounds.y);
     let mut hasher = KeyHasher::new();
@@ -218,6 +219,14 @@ pub(super) fn raster_key<'a, 'b: 'a>(
     hasher.write_u8(super::lowering::effective_context_opacity(order, root));
     for shape in super::lowering::group_mask_shapes(order, root, bounds) {
         clip_shape(&mut hasher, &shape, origin);
+    }
+    // A surface that shares nothing keeps the key it always had.
+    if shared.corner {
+        hasher.write_u8(20);
+    }
+    for hole in shared.holes {
+        hasher.write_u8(21);
+        hasher.rect(*hole, origin);
     }
     // Contexts are named by first appearance, not by analyzer index, so the
     // same layers hash the same wherever the group sits in the frame.
@@ -253,7 +262,8 @@ mod tests {
         let order = paint.analyze_stacking().expect("order");
         let root = order.entries().first().expect("entry").context;
         let cell = PixelDimensions::try_new(8, 16).expect("cell");
-        raster_key(order.entries().iter(), root, bounds, &order, None, cell)
+        let shared = crate::retained_render::model::Shared::default();
+        raster_key(order.entries().iter(), root, bounds, &order, None, cell, shared)
     }
 
     fn rect(x: i32, y: i32, fill: PaintColor) -> PaintNode {

@@ -51,6 +51,8 @@ pub(super) struct Candidate<'p, 'o> {
     pub(super) source: Source<'p, 'o>,
     pub(super) bounds: PaintRect,
     pub(super) key: RasterKey,
+    /// Corner blocks of the boxes around the group that draw its paint there.
+    pub(super) holes: Vec<PaintRect>,
 }
 
 /// Resolve every candidate to cached or freshly rasterized output.
@@ -76,17 +78,26 @@ pub(super) fn resolve(
             None => misses.push(candidate),
         }
     }
-    // Native text needs the engine's font state, so promoted contexts paint
-    // one after another; rich groups are independent and paint in parallel.
+    // Native text needs the engine's font state, so promoted contexts and the corner
+    // surfaces that draw paint inside their box paint one after another; other rich groups
+    // are independent and paint in parallel.
     let mut painted: Vec<(RasterKey, Result<Option<RgbaSurface>, FramePipelineError>)> = Vec::new();
-    let mut groups: Vec<(RasterKey, &DirectRasterGroup<'_>, PaintRect)> = Vec::new();
+    let mut groups: Vec<Independent<'_, '_>> = Vec::new();
     for miss in &misses {
+        let (bounds, holes) = (miss.bounds, miss.holes.as_slice());
         match &miss.source {
             Source::Context(context) => painted.push((
                 miss.key,
-                raster_promotion_context(context, miss.bounds, order, budget, resources.text),
+                raster_promotion_context(context, bounds, order, budget, resources.text, holes),
             )),
-            Source::Group(group) => groups.push((miss.key, group, miss.bounds)),
+            Source::Group(group) if !group.inside.is_empty() => {
+                let text = Some(&mut *resources.text);
+                painted.push((
+                    miss.key,
+                    raster_graphics_group(group, bounds, order, budget, text, holes),
+                ));
+            }
+            Source::Group(group) => groups.push((miss.key, group, bounds, holes)),
         }
     }
     painted.extend(raster_groups(&groups, order, budget));
@@ -113,15 +124,18 @@ pub(super) fn resolve(
         .collect())
 }
 
+/// One group that paints without text: its key, bounds and holes.
+type Independent<'p, 'o> = (RasterKey, &'p DirectRasterGroup<'o>, PaintRect, &'p [PaintRect]);
+
 /// Paint independent groups on at most [`MAX_RASTER_WORKERS`] threads. Results
 /// keep the input order, so the first failure reported is deterministic.
 fn raster_groups(
-    groups: &[(RasterKey, &DirectRasterGroup<'_>, PaintRect)],
+    groups: &[Independent<'_, '_>],
     order: &PaintOrder<'_>,
     budget: GraphicsBudget,
 ) -> Vec<(RasterKey, Result<Option<RgbaSurface>, FramePipelineError>)> {
-    let paint = |(key, group, bounds): &(RasterKey, &DirectRasterGroup<'_>, PaintRect)| {
-        (*key, raster_graphics_group(&group.entries, group.context, *bounds, order, budget))
+    let paint = |(key, group, bounds, holes): &Independent<'_, '_>| {
+        (*key, raster_graphics_group(group, *bounds, order, budget, None, holes))
     };
     let hardware = std::thread::available_parallelism().map_or(1, std::num::NonZeroUsize::get);
     let workers = groups.len().min(MAX_RASTER_WORKERS).min(hardware);

@@ -10,9 +10,9 @@
 //! with an image beneath it (a shadow, a gradient, a translucent scrim) stays
 //! whole pixels: its cells would be hidden under that image.
 
-use super::lowering::{effective_context_opacity, scope_shapes};
+use super::lowering::{effective_context_opacity, opacity_path, scope_shapes};
 use super::model::{DirectRasterGroup, intersect_rect, paint_rect, union_rect};
-use super::planning::{align_to_cells, graphics_node_bounds};
+use super::planning::{align_to_cells, context_is_descendant, graphics_node_bounds};
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::graphics_frame::CellInterior;
@@ -27,7 +27,7 @@ use crate::{
 /// blocks in pixels and their cells.
 pub(super) struct CellFilledBoxes {
     boxes: BTreeMap<usize, (Vec<PaintRect>, CellInterior)>,
-    /// Opaque flat fills (by source order) that lie over the pixels of an earlier box. Their
+    /// Opaque flat fills (by source order) that show over the pixels of an earlier box. Their
     /// cells would be hidden under that image, so they are pixels too.
     pub(super) raised: BTreeSet<usize>,
     /// The first placement identity past every paint node: a split surface has
@@ -81,12 +81,15 @@ pub(super) fn cell_filled_boxes<'a>(
         if !direct(entry) {
             // A border edge is a line the cells draw as glyphs, which show over an image.
             let PaintNode::Rect(rect) = entry.node else { continue };
-            let hidden = |image: &PaintRect| intersect_rect(*image, rect.bounds).is_some();
+            let shown = visible(order, entry.context, rect.bounds);
+            let hidden = |image: &PaintRect| {
+                shown.is_some_and(|shown| intersect_rect(*image, shown).is_some())
+            };
             if rect.border_edge.is_none() && rect.fill.alpha == u8::MAX && filled.iter().any(hidden)
             {
                 raised.insert(entry.source_order);
                 beneath.push(align_to_cells(rect.bounds, cell)?);
-                filled.push(rect.bounds);
+                filled.extend(shown);
             }
             continue;
         }
@@ -99,7 +102,8 @@ pub(super) fn cell_filled_boxes<'a>(
             }
             _ => {
                 beneath.push(align_to_cells(bounds, cell)?);
-                filled.extend(filled_bounds(entry.node));
+                let shown = |bounds| visible(order, entry.context, bounds);
+                filled.extend(filled_bounds(entry.node).and_then(shown));
             }
         }
     }
@@ -240,48 +244,124 @@ fn merge(windows: &mut Vec<Window>) {
     }
 }
 
-/// Whether any of `window` can show through the clips above `context`. A
-/// transformed clip is not followed: the window then counts as showing.
-fn shows(order: &PaintOrder<'_>, context: PaintContextId, window: PaintRect) -> bool {
+/// The part of `window` that can show through the clips above `context`, as their bounding
+/// rectangles cut it. A transformed clip is not followed: the whole window then counts.
+fn visible(
+    order: &PaintOrder<'_>,
+    context: PaintContextId,
+    window: PaintRect,
+) -> Option<PaintRect> {
     let mut visible = window;
     for shape in scope_shapes(order, context, None) {
         let bounds = match shape {
             ClipShape::Rect(rect) => rect,
             ClipShape::Paint(clip) => {
                 if clip.transform() != PaintTransform::identity() {
-                    return true;
+                    return Some(window);
                 }
                 match clip.shape() {
                     PaintClipShape::Rect(rect) => rect,
                     PaintClipShape::RoundedRect { bounds, .. } => bounds,
-                    PaintClipShape::Empty => return false,
+                    PaintClipShape::Empty => return None,
                 }
             }
         };
-        match intersect_rect(visible, bounds) {
-            Some(rest) => visible = rest,
-            None => return false,
+        visible = intersect_rect(visible, bounds)?;
+    }
+    Some(visible)
+}
+
+/// The paint of other surfaces inside the box of `context` that touches its corner `block`,
+/// or nothing unless some of it is translucent.
+///
+/// Two images cannot show translucent paint over a rounded box along its arc: each is cut by
+/// the arc on its own, so the pixels the arc partly covers would be covered twice. The
+/// corner surface therefore draws that paint itself, with everything else that is pixels
+/// inside the box there so that the painter order holds, and the surfaces that own the
+/// paint leave the block out (`holes`).
+fn inside<'a>(
+    order: &PaintOrder<'a>,
+    context: PaintContextId,
+    block: PaintRect,
+    pixels: &dyn Fn(&PaintOrderEntry<'a>) -> bool,
+) -> Result<Vec<PaintOrderEntry<'a>>, FramePipelineError> {
+    let mut inside = Vec::new();
+    let mut translucent = false;
+    for entry in order.entries() {
+        let bounds = match entry.node {
+            PaintNode::NativeTextAnchor(anchor) => Some(anchor.bounds),
+            node => graphics_node_bounds(node)?,
+        };
+        // The bounds rule out nearly every entry of the frame before the walk up its contexts.
+        if bounds.is_some_and(|bounds| intersect_rect(bounds, block).is_some())
+            && entry.context != context
+            && pixels(entry)
+            && context_is_descendant(order, context, entry.context)
+        {
+            translucent |= !opacity_path(order, entry.context, context).is_empty();
+            inside.push(*entry);
         }
     }
-    true
+    Ok(if translucent { inside } else { Vec::new() })
+}
+
+/// The placement, opacity and text orders of the paint `group` draws for other surfaces.
+pub(super) fn inside_orders(
+    group: &DirectRasterGroup<'_>,
+    order: &PaintOrder<'_>,
+    text: &super::text::TextRaster<'_>,
+) -> [Vec<u64>; 3] {
+    let mut orders = [Vec::new(), Vec::new(), Vec::new()];
+    for entry in &group.inside {
+        orders[0].push(entry.node.stacking().order);
+        for (context, _) in opacity_path(order, entry.context, group.context) {
+            orders[1].extend(order.context(context).map(crate::PaintStackingContext::order));
+        }
+        if text.will_draw(order, entry) {
+            orders[2].push(entry.node.stacking().order);
+        }
+    }
+    orders
+}
+
+/// The corner blocks among `groups` that draw the paint a surface of `context` has in
+/// `bounds`.
+pub(super) fn holes(
+    groups: &[DirectRasterGroup<'_>],
+    order: &PaintOrder<'_>,
+    context: PaintContextId,
+    bounds: PaintRect,
+) -> Vec<PaintRect> {
+    groups
+        .iter()
+        .filter(|group| {
+            !group.inside.is_empty()
+                && group.context != context
+                && context_is_descendant(order, group.context, context)
+        })
+        .filter_map(|group| intersect_rect(group.bounds, bounds))
+        .collect()
 }
 
 /// Split the group of `entries` owned by `context`, or `None` when it holds no
-/// box cells can fill.
+/// box cells can fill. `pixels` says whether a surface draws an entry.
 pub(super) fn split_group<'a>(
     context: PaintContextId,
     entries: &[PaintOrderEntry<'a>],
     order: &PaintOrder<'a>,
     geometry: &PixelGeometry,
     filled: &CellFilledBoxes,
+    pixels: &dyn Fn(&PaintOrderEntry<'a>) -> bool,
 ) -> Result<Option<SplitGroup<'a>>, FramePipelineError> {
     let cell = geometry.identity().cell_dimensions();
     let viewport = paint_rect(geometry.device_bounds());
     let mut windows = Vec::new();
+    let mut corners = Vec::new();
     let mut interiors = Vec::new();
     for entry in entries {
         if let Some((blocks, interior)) = filled.boxes.get(&entry.source_order) {
             interiors.push((entry.node.stacking().order, interior.clone()));
+            corners.extend(blocks.iter().copied());
             windows.extend(blocks.iter().enumerate().map(|(corner, bounds)| Window {
                 bounds: *bounds,
                 tag: (entry.source_order, corner),
@@ -303,7 +383,7 @@ pub(super) fn split_group<'a>(
     for (index, window) in windows.into_iter().enumerate() {
         // A window scrolled or clipped out of sight costs nothing until it shows.
         let on_screen = intersect_rect(window.bounds, viewport);
-        if !on_screen.is_some_and(|window| shows(order, context, window)) {
+        if on_screen.is_none_or(|window| visible(order, context, window).is_none()) {
             continue;
         }
         let mut owned = Vec::new();
@@ -318,6 +398,7 @@ pub(super) fn split_group<'a>(
             continue;
         }
         let (source_order, corner) = window.tag;
+        let arc = |corner: &PaintRect| intersect_rect(*corner, window.bounds).is_some();
         groups.push(DirectRasterGroup {
             context,
             source_order: if index == 0 {
@@ -327,6 +408,11 @@ pub(super) fn split_group<'a>(
             },
             bounds: window.bounds,
             entries: owned,
+            inside: if corners.iter().any(arc) {
+                inside(order, context, window.bounds, pixels)?
+            } else {
+                Vec::new()
+            },
         });
     }
     Ok(Some(SplitGroup { groups, interiors }))

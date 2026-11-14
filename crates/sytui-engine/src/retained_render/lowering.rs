@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 
 use sytui_protocol::{PropertyValue, StylePaintColor, StyleShadowValue};
 
-use super::model::{PlacementPaint, contains_rect, intersect_rect};
+use super::model::{DirectRasterGroup, PlacementPaint, Shared, contains_rect, intersect_rect};
 use super::text::TextRaster;
 use super::validation::{end_point, gradient_line};
 use crate::raster::{ClipShape, RasterCanvas};
@@ -339,18 +339,25 @@ pub(super) fn build_paint_nodes(
 }
 
 pub(super) fn raster_graphics_group(
-    entries: &[crate::PaintOrderEntry<'_>],
-    context: crate::PaintContextId,
+    group: &DirectRasterGroup<'_>,
     bounds: PaintRect,
     order: &PaintOrder<'_>,
     budget: GraphicsBudget,
+    text: Option<&mut TextRaster<'_>>,
+    holes: &[PaintRect],
 ) -> Result<Option<RgbaSurface>, FramePipelineError> {
-    raster_group(entries.iter(), context, bounds, order, budget, None)
+    let shared = Shared { corner: !group.inside.is_empty(), holes };
+    raster_group(group.drawn(order).iter(), group.context, bounds, order, budget, text, shared)
 }
 
 /// Rasterize one atomic group: nested opacity contexts composite as layers,
 /// descendant clips apply per entry, and the group's own clip and opacity
 /// apply once at the end.
+///
+/// The corner surface of a rounded box that draws the paint inside it composites those
+/// layers over the box alone, where the box is. The box and its clip have the same edge, so
+/// a layer blended over everything and cut by the clip on its own would cover the edge
+/// pixels twice and leave too little of what lies behind the box.
 fn raster_group<'a, 'b: 'a>(
     entries: impl Iterator<Item = &'a crate::PaintOrderEntry<'b>>,
     root: crate::PaintContextId,
@@ -358,6 +365,7 @@ fn raster_group<'a, 'b: 'a>(
     order: &PaintOrder<'_>,
     budget: GraphicsBudget,
     mut text: Option<&mut TextRaster<'_>>,
+    shared: Shared<'_>,
 ) -> Result<Option<RgbaSurface>, FramePipelineError> {
     budget.check_surface(bounds.width, bounds.height).map_err(|error| {
         FramePipelineError::Graphics(crate::GraphicsFramePlanError::budget(error))
@@ -373,7 +381,7 @@ fn raster_group<'a, 'b: 'a>(
             .take_while(|((layer, _, _), (context, _))| layer == context)
             .count();
         while layers.len() > common {
-            pop_layer(&mut layers, &mut base);
+            pop_layer(&mut layers, &mut base, shared.corner);
         }
         for (context, opacity) in path.into_iter().skip(common) {
             budget.check_surface(bounds.width, bounds.height).map_err(|error| {
@@ -399,19 +407,29 @@ fn raster_group<'a, 'b: 'a>(
         }
     }
     while !layers.is_empty() {
-        pop_layer(&mut layers, &mut base);
+        pop_layer(&mut layers, &mut base, shared.corner);
     }
     if let Some(mask) = crate::raster::clip_mask(bounds, group_mask_shapes(order, root, bounds))? {
         base.apply_mask(&mask);
     }
     base.scale_opacity(effective_context_opacity(order, root));
+    for hole in shared.holes {
+        base.clear(*hole)?;
+    }
     base.into_surface()
 }
 
-fn pop_layer(layers: &mut Vec<(crate::PaintContextId, RasterCanvas, u8)>, base: &mut RasterCanvas) {
+fn pop_layer(
+    layers: &mut Vec<(crate::PaintContextId, RasterCanvas, u8)>,
+    base: &mut RasterCanvas,
+    inside: bool,
+) {
     let Some((_, layer, opacity)) = layers.pop() else { return };
-    let target = layers.last_mut().map_or(base, |(_, canvas, _)| canvas);
-    target.composite(&layer, opacity);
+    match layers.last_mut() {
+        Some((_, target, _)) => target.composite(&layer, opacity),
+        None if inside => base.composite_inside(&layer, opacity),
+        None => base.composite(&layer, opacity),
+    }
 }
 
 /// Opacity contexts strictly inside `root` that enclose `context`, outermost first.
@@ -757,6 +775,7 @@ pub(super) fn raster_promotion_context(
     order: &PaintOrder<'_>,
     budget: GraphicsBudget,
     text: &mut TextRaster<'_>,
+    holes: &[PaintRect],
 ) -> Result<Option<RgbaSurface>, FramePipelineError> {
     let source_orders = context.source_orders();
     raster_group(
@@ -766,6 +785,7 @@ pub(super) fn raster_promotion_context(
         order,
         budget,
         Some(text),
+        Shared { corner: false, holes },
     )
 }
 

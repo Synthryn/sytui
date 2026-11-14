@@ -23,7 +23,6 @@ const CELL: (u32, u32) = (8, 16);
 const COLUMNS: u16 = 20;
 const ROWS: u16 = 8;
 type Rgb = [u8; 3];
-const ROOT: Rgb = [0x10, 0x10, 0x10];
 const CARD: Rgb = [0x20, 0x40, 0x80];
 const RUN: Rgb = [0, 0xff, 0];
 const BAND: Rgb = [0x30, 0x30, 0x30];
@@ -34,7 +33,10 @@ const RUN_CELL: (usize, usize) = (1, 1);
 const BAND_ROW: usize = 2;
 const BAND_TEXT: usize = 1;
 const BAND_BLANK: usize = 10;
-/// The later sibling lies over the middle of the flat box.
+/// The text of the flat box runs under the later sibling.
+const BAND_LABEL: &str = "xyzwvuts";
+/// The later sibling lies over the middle of the flat box, and starts with the text "Z".
+const COVER_COLUMNS: std::ops::Range<usize> = 4..8;
 const COVERED: usize = 5;
 /// A cell of the card nothing else paints.
 const CARD_CELL: (usize, usize) = (4, 5);
@@ -76,16 +78,23 @@ fn rgba(red: u8, green: u8, blue: u8) -> StylePaintColor {
 }
 
 /// A card that is pixels as a whole for `whole`, holding a text run with its own background,
-/// a flat box with text below it, and a later sibling over the middle of that box.
+/// a flat box with text below it, and a later sibling with text of its own over the middle of
+/// that box and of its text.
 fn frame(whole: Whole) -> CommittedFrame {
-    let (root, card, run, band, label, cover) = (1, 2, 3, 4, 5, 6);
+    let (root, card, run, band, label, cover, mark) = (1, 2, 3, 4, 5, 6, 7);
     let mut mutations = vec![
         Mutation::CreateRoot { handle: handle(root) },
         Mutation::CreateView { handle: handle(card), parent: handle(root) },
         Mutation::CreateText { handle: handle(run), parent: handle(card), text: bounded("ef") },
         Mutation::CreateView { handle: handle(band), parent: handle(card) },
-        Mutation::CreateText { handle: handle(label), parent: handle(band), text: bounded("xy") },
+        Mutation::CreateText {
+            handle: handle(label),
+            parent: handle(band),
+            text: bounded(BAND_LABEL),
+        },
         Mutation::CreateView { handle: handle(cover), parent: handle(card) },
+        Mutation::CreateText { handle: handle(mark), parent: handle(cover), text: bounded("Z") },
+        style(mark, "foreground", text("truecolor:ffffff")),
         style(root, "width", PropertyValue::Integer(i64::from(COLUMNS))),
         style(root, "height", PropertyValue::Integer(i64::from(ROWS))),
         style(root, "background", text("truecolor:101010")),
@@ -113,13 +122,7 @@ fn frame(whole: Whole) -> CommittedFrame {
         style(cover, "background", text("truecolor:ff0000")),
     ];
     mutations.push(match whole {
-        Whole::Shadow | Whole::SquareShadow => style(
-            card,
-            "shadow",
-            PropertyValue::Shadow(Some(
-                StyleShadowValue::new(0, 4, 8, 0, rgba(0, 0, 0)).expect("shadow"),
-            )),
-        ),
+        Whole::Shadow | Whole::SquareShadow => style(card, "shadow", shadow()),
         Whole::Gradient => style(
             card,
             "gradient",
@@ -133,9 +136,59 @@ fn frame(whole: Whole) -> CommittedFrame {
         ),
         Whole::Opacity => style(card, "opacity", PropertyValue::Integer(i64::from(CARD_ALPHA))),
     });
-    for (parent, child) in [(band, label), (card, run), (card, band), (card, cover), (root, card)] {
+    for (parent, child) in
+        [(band, label), (cover, mark), (card, run), (card, band), (card, cover), (root, card)]
+    {
         mutations.push(Mutation::Append { parent: handle(parent), child: handle(child) });
     }
+    commit(mutations)
+}
+
+fn shadow() -> PropertyValue {
+    PropertyValue::Shadow(Some(StyleShadowValue::new(0, 4, 8, 0, rgba(0, 0, 0)).expect("shadow")))
+}
+
+/// The size in cells of the flat box `clipped_frame` cuts off above the card.
+const CLIPPED: (u32, u32) = (9, 4);
+
+/// A shadowed card low on the screen, and after it a clipping box above the card. Its flat
+/// child shows in the last row of the clip and runs on below it, to where the card is.
+fn clipped_frame() -> CommittedFrame {
+    let (root, card, clipper, band) = (1, 2, 3, 4);
+    let view = |node, parent| Mutation::CreateView { handle: handle(node), parent: handle(parent) };
+    let place = |node, top, (width, height): (u32, u32)| {
+        [
+            style(node, "position", text("absolute")),
+            style(node, "top", PropertyValue::Integer(top)),
+            style(node, "left", PropertyValue::Integer(0)),
+            style(node, "width", PropertyValue::Integer(i64::from(width))),
+            style(node, "height", PropertyValue::Integer(i64::from(height))),
+        ]
+    };
+    let mut mutations = vec![
+        Mutation::CreateRoot { handle: handle(root) },
+        view(card, root),
+        view(clipper, root),
+        view(band, clipper),
+        style(root, "width", PropertyValue::Integer(i64::from(COLUMNS))),
+        style(root, "height", PropertyValue::Integer(i64::from(ROWS))),
+        style(root, "background", text("truecolor:101010")),
+        style(card, "radius", PropertyValue::Integer(16)),
+        style(card, "background", text("truecolor:204080")),
+        style(card, "shadow", shadow()),
+        style(clipper, "overflow", text("hidden")),
+        style(band, "background", text("truecolor:303030")),
+    ];
+    mutations.extend(place(card, 4, (12, 3)));
+    mutations.extend(place(clipper, 0, (12, 2)));
+    mutations.extend(place(band, 1, CLIPPED));
+    for (parent, child) in [(clipper, band), (root, card), (root, clipper)] {
+        mutations.push(Mutation::Append { parent: handle(parent), child: handle(child) });
+    }
+    commit(mutations)
+}
+
+fn commit(mut mutations: Vec<Mutation>) -> CommittedFrame {
     mutations.push(Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") });
     let batch = MutationBatch::new(CURRENT_PROTOCOL_REVISION, mutations).expect("batch");
     let mut engine = Engine::new();
@@ -252,11 +305,18 @@ fn close(left: Rgb, right: Rgb) -> bool {
     left.iter().zip(right).all(|(left, right)| left.abs_diff(right) <= 2)
 }
 
-/// Whether `shown` is `fill` as it shows through the card. A translucent card fades it over
-/// the root; the cells under the faded image still paint an opaque fill, which then shows at
-/// full strength.
-fn shows(whole: Whole, shown: Rgb, fill: Rgb) -> bool {
-    close(shown, fill) || (whole == Whole::Opacity && close(shown, mix(fill, ROOT, CARD_ALPHA)))
+/// Whether the last pixel of `cell` is `fill` as it shows through the card.
+///
+/// A translucent card fades `fill` over the root, and its image does hold `fill` at the card's
+/// opacity; that is what is asserted. The colour the terminal ends up showing is not: the
+/// cell layer leaves only the card's own box to the image, so the cell under it still paints
+/// the opaque fill of the box inside and the fill shows at full strength, not faded.
+fn shows(whole: Whole, frame: &CommittedFrame, cell: (usize, usize), fill: Rgb) -> bool {
+    if whole != Whole::Opacity {
+        return close(shown(frame, cell), fill);
+    }
+    let images = image_pixels(frame, cell, CELL.0 - 1, CELL.1 - 1);
+    matches!(images[..], [[red, green, blue, CARD_ALPHA]] if close([red, green, blue], fill))
 }
 
 const SCENES: [Whole; 4] = [Whole::Shadow, Whole::SquareShadow, Whole::Gradient, Whole::Opacity];
@@ -265,8 +325,9 @@ const SCENES: [Whole; 4] = [Whole::Shadow, Whole::SquareShadow, Whole::Gradient,
 fn wrong(cell: (usize, usize), fill: Rgb) -> Vec<(Whole, Rgb)> {
     SCENES
         .into_iter()
-        .map(|whole| (whole, shown(&frame(whole), cell)))
-        .filter(|(whole, shown)| !shows(*whole, *shown, fill))
+        .map(|whole| (whole, frame(whole)))
+        .filter(|(whole, frame)| !shows(*whole, frame, cell, fill))
+        .map(|(whole, frame)| (whole, shown(&frame, cell)))
         .collect()
 }
 
@@ -293,11 +354,60 @@ fn a_later_sibling_covers_the_flat_box() {
     assert_eq!(wrong((BAND_ROW, COVERED), COVER), []);
 }
 
+/// The text a row of cells draws, a space for a cell without a glyph.
+fn row_text(frame: &CommittedFrame, row: usize) -> String {
+    (0..usize::from(COLUMNS))
+        .map(|column| {
+            frame
+                .screen()
+                .cell(row, column)
+                .and_then(|cell| cell.glyph_id())
+                .and_then(|glyph| frame.screen().glyph(glyph))
+                .map_or(" ", |glyph| glyph.text())
+                .to_owned()
+        })
+        .collect()
+}
+
+/// The flat box, its text and the later sibling are one surface with cell text between them
+/// in painter order, and cells draw glyphs above every image. The text does not show over
+/// the sibling because the sibling is still painted into the cells too, which drops the
+/// glyphs it covers.
+#[test]
+fn a_later_sibling_hides_the_text_it_covers_and_shows_its_own() {
+    for whole in SCENES {
+        let frame = frame(whole);
+        assert_eq!(row_text(&frame, BAND_ROW).trim_end(), " xyzZ   s", "{whole:?}");
+        for column in COVER_COLUMNS {
+            let cell = (BAND_ROW, column);
+            assert!(shows(whole, &frame, cell, COVER), "{whole:?} {column}");
+            let ink = draws_glyph(&frame, cell);
+            assert_eq!(ink, column == COVER_COLUMNS.start, "{whole:?} {column}: glyph");
+        }
+    }
+}
+
 #[test]
 fn a_shadowed_card_shows_its_own_fill() {
     for whole in [Whole::Shadow, Whole::SquareShadow] {
         assert_eq!(shown(&frame(whole), CARD_CELL), CARD, "{whole:?}");
     }
+}
+
+/// A flat fill is drawn into an image only where it shows over one. Its bounds reach the
+/// card here, but its clip hides that part, so no surface is spent on it.
+#[test]
+fn a_flat_box_clipped_away_from_a_whole_box_stays_cells() {
+    let frame = clipped_frame();
+    let sizes: Vec<_> = frame
+        .graphics()
+        .placements()
+        .iter()
+        .map(|placement| (placement.destination().width, placement.destination().height))
+        .collect();
+    assert!(sizes.contains(&(112, 80)), "the card and its shadow are an image: {sizes:?}");
+    let clipped = (CLIPPED.0 * CELL.0, CLIPPED.1 * CELL.1);
+    assert!(!sizes.contains(&clipped), "the hidden flat box is no image: {sizes:?}");
 }
 
 #[test]

@@ -101,12 +101,32 @@ impl RasterCanvas {
 
     /// Composite another canvas with the same bounds using one group opacity.
     pub(crate) fn composite(&mut self, layer: &Self, opacity: u8) {
+        self.blend(layer, opacity, BlendMode::SourceOver);
+    }
+
+    /// Composite another canvas with the same bounds over the paint this one already holds,
+    /// keeping this canvas's coverage: the layer shows only where there is paint under it.
+    pub(crate) fn composite_inside(&mut self, layer: &Self, opacity: u8) {
+        self.blend(layer, opacity, BlendMode::SourceAtop);
+    }
+
+    fn blend(&mut self, layer: &Self, opacity: u8, blend_mode: BlendMode) {
         let paint = PixmapPaint {
             opacity: f32::from(opacity) / 255.0,
-            blend_mode: BlendMode::SourceOver,
+            blend_mode,
             quality: tiny_skia::FilterQuality::Nearest,
         };
         self.pixmap.draw_pixmap(0, 0, layer.pixmap.as_ref(), &paint, Transform::identity(), None);
+    }
+
+    /// Make every pixel inside `bounds` transparent.
+    pub(crate) fn clear(&mut self, bounds: PaintRect) -> Result<(), FramePipelineError> {
+        let local = self.local(bounds)?;
+        let paint = Paint { blend_mode: BlendMode::Clear, anti_alias: false, ..Paint::default() };
+        if let Some(rect) = Rect::from_xywh(local.0, local.1, local.2, local.3) {
+            self.pixmap.fill_rect(rect, &paint, Transform::identity(), None);
+        }
+        Ok(())
     }
 
     /// Keep only pixels covered by `mask`, scaling partial coverage.

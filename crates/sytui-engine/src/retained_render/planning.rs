@@ -3,14 +3,14 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use sytui_protocol::NodeId;
 
-use super::corner_split::{cell_filled_boxes, split_group};
+use super::corner_split::{cell_filled_boxes, holes, inside_orders, split_group};
 use super::damage::{coalesce_damage, damage_regions, placement_damage_bounds};
 use super::lowering::{
     build_paint_nodes, context_clip_until, context_has_raster_output, context_visible_bounds,
     effective_context_opacity, opacity_owner_context, opacity_path,
 };
 use super::model::{
-    DirectRasterGroup, LengthScale, PlacementPaint, RasterizedContext, contains_rect,
+    DirectRasterGroup, LengthScale, PlacementPaint, RasterizedContext, Shared, contains_rect,
     intersect_rect, paint_rect, union_rect,
 };
 use super::raster_cache::RasterOutput;
@@ -114,6 +114,7 @@ pub(crate) fn derive_graphics_plan_with_budget(
                 continue;
             }
             let bounds = align_to_cells(context.bounds(), cell)?;
+            let holes = holes(&direct_graphics, &order, context.context(), bounds);
             let key = raster_key(
                 context_entries(context, &order),
                 context.context(),
@@ -121,13 +122,23 @@ pub(crate) fn derive_graphics_plan_with_budget(
                 &order,
                 Some(resources.text),
                 cell,
+                Shared { corner: false, holes: &holes },
             );
-            candidates.push(Candidate { source: Source::Context(context), bounds, key });
+            candidates.push(Candidate { source: Source::Context(context), bounds, key, holes });
         }
         for group in &direct_graphics {
             let bounds = align_to_cells(group.bounds, cell)?;
-            let key = raster_key(group.entries.iter(), group.context, bounds, &order, None, cell);
-            candidates.push(Candidate { source: Source::Group(group), bounds, key });
+            let holes = holes(&direct_graphics, &order, group.context, bounds);
+            let key = raster_key(
+                group.drawn(&order).iter(),
+                group.context,
+                bounds,
+                &order,
+                Some(resources.text),
+                cell,
+                Shared { corner: !group.inside.is_empty(), holes: &holes },
+            );
+            candidates.push(Candidate { source: Source::Group(group), bounds, key, holes });
         }
     }
     let outputs = resolve(&candidates, &order, budget, resources)?;
@@ -153,6 +164,7 @@ pub(crate) fn derive_graphics_plan_with_budget(
                     .collect(),
                 bounds,
                 resource,
+                inside: [Vec::new(), Vec::new(), Vec::new()],
             },
             Source::Group(group) => RasterizedContext {
                 source_order: group.source_order,
@@ -170,6 +182,7 @@ pub(crate) fn derive_graphics_plan_with_budget(
                     .collect(),
                 bounds,
                 resource,
+                inside: inside_orders(group, &order, resources.text),
             },
         });
     }
@@ -186,6 +199,7 @@ pub(crate) fn derive_graphics_plan_with_budget(
     })?
     .with_revision(revision);
 
+    let mut inside = Vec::new();
     for (rank, item) in raster_items.into_iter().enumerate() {
         let source_order = item.source_order;
         let opacity_orders = item.opacity_orders;
@@ -218,6 +232,27 @@ pub(crate) fn derive_graphics_plan_with_budget(
         }
         for text_order in text_orders {
             plan.record_text_raster_coverage(text_order, source_order);
+        }
+        if item.visible.is_some() {
+            inside.push((source_order, item.inside));
+        }
+    }
+    // A corner surface covers the paint it draws for a surface its block left nothing of.
+    for (source_order, [placements, opacities, texts]) in inside {
+        for order in placements {
+            if !plan.has_raster_coverage(order) {
+                plan.record_raster_coverage(order, source_order);
+            }
+        }
+        for order in opacities {
+            if !plan.has_opacity_raster_coverage(order) {
+                plan.record_opacity_raster_coverage(order, source_order);
+            }
+        }
+        for order in texts {
+            if !plan.has_text_raster_coverage(order) {
+                plan.record_text_raster_coverage(order, source_order);
+            }
         }
     }
 
@@ -659,7 +694,14 @@ fn direct_raster_groups<'a>(
             && effective_context_opacity(order, context) == u8::MAX
             && entries.iter().all(|entry| opacity_path(order, entry.context, context).is_empty())
         {
-            if let Some(parts) = split_group(context, &entries, order, geometry, &filled)? {
+            let pixels = |entry: &crate::PaintOrderEntry<'a>| {
+                surfaces.contains(&entry.source_order)
+                    || (!promoted_source_orders.contains(&entry.source_order)
+                        && (direct_graphics_required(*entry, order)
+                            || filled.raised.contains(&entry.source_order)))
+            };
+            if let Some(parts) = split_group(context, &entries, order, geometry, &filled, &pixels)?
+            {
                 direct_groups.extend(parts.groups);
                 interiors.extend(parts.interiors);
                 continue;
@@ -671,6 +713,7 @@ fn direct_raster_groups<'a>(
             source_order: entries.iter().map(|entry| entry.source_order).min().unwrap_or(0),
             bounds,
             entries,
+            inside: Vec::new(),
         });
     }
     Ok((direct_groups, interiors))
@@ -744,7 +787,7 @@ fn opacity_orders_covered_by_context(
         .collect()
 }
 
-fn context_is_descendant(
+pub(super) fn context_is_descendant(
     order: &PaintOrder<'_>,
     ancestor: crate::PaintContextId,
     mut current: crate::PaintContextId,

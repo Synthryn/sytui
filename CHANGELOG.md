@@ -294,6 +294,11 @@ rerender }`.
   the flat backgrounds painted over it: the colors of an inverse run, a child with a plain `bg-*`
   fill, and under a shadow the fill of a box without rounding. Those fills are now part of the
   box's image.
+- On the Kitty route, translucent content that crosses the rounded corner of an opaque box (a dim
+  run or an `opacity` child in the first cells of a card) is blended over the box before the arc
+  cuts it. It was cut on its own, which left a fringe of its color outside the box along the arc.
+- On the Kitty route, a plain `bg-*` fill becomes part of an image only where it shows over one. A
+  fill whose clipped-away part alone reached a shadowed or gradient box was drawn as an image too.
 - The pointer evidence of an overlay keeps naming the overlay's own element when a `z-index` box
   shares the screen with it. The binding matched native hit regions to overlay placements by a
   paint order it recomputed from source order, so a `z-index` reorder could label an ordinary

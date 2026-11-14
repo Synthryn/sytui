@@ -69,6 +69,9 @@ pub(super) struct RasterizedContext {
     pub(super) bounds: PaintRect,
     /// Content-addressed pixels, shared with the raster cache.
     pub(super) resource: crate::GraphicsFrameResource,
+    /// The placement, opacity and text orders of the paint this surface draws for other
+    /// surfaces. It covers them only when no surface of their own does.
+    pub(super) inside: [Vec<u64>; 3],
 }
 
 pub(super) struct DirectRasterGroup<'a> {
@@ -76,6 +79,38 @@ pub(super) struct DirectRasterGroup<'a> {
     pub(super) source_order: usize,
     pub(super) bounds: PaintRect,
     pub(super) entries: Vec<crate::PaintOrderEntry<'a>>,
+    /// Paint of other surfaces that this corner surface of a rounded box draws for them
+    /// (see `corner_split`); empty for every other surface.
+    pub(super) inside: Vec<crate::PaintOrderEntry<'a>>,
+}
+
+impl<'a> DirectRasterGroup<'a> {
+    /// Everything the surface draws, in painter order.
+    pub(super) fn drawn(
+        &self,
+        order: &crate::PaintOrder<'_>,
+    ) -> std::borrow::Cow<'_, [crate::PaintOrderEntry<'a>]> {
+        if self.inside.is_empty() {
+            return std::borrow::Cow::Borrowed(&self.entries);
+        }
+        order
+            .entries()
+            .iter()
+            .filter_map(|entry| {
+                let mut drawn = self.entries.iter().chain(&self.inside);
+                drawn.find(|drawn| drawn.source_order == entry.source_order).copied()
+            })
+            .collect()
+    }
+}
+
+/// What a surface shares with the corner surfaces of the rounded boxes around it.
+#[derive(Clone, Copy, Default)]
+pub(super) struct Shared<'a> {
+    /// The surface is a corner of a box and draws the translucent paint inside it.
+    pub(super) corner: bool,
+    /// The corner blocks of boxes around this surface that draw its paint for it.
+    pub(super) holes: &'a [PaintRect],
 }
 
 pub(super) fn paint_rect(rect: crate::PixelRect) -> PaintRect {
