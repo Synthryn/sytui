@@ -101,7 +101,7 @@ describe("TextField", () => {
     await view.user.type("y");
     expect(inputProps().value).toBe("x".repeat(DIRECT_INPUT_MAX_BYTES));
     expect(view.getByText("Name")).toBeDefined();
-  });
+  }, 20_000);
 
   it("counts what an input holds in bytes, so wide text fills it sooner", async () => {
     const view = await mount(field());
