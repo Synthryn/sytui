@@ -1,0 +1,50 @@
+// The support table must report each route's own finding for a row, and keep a route's reason
+// for not probing a row apart from the other route's measurement.
+import { describe, expect, it } from "vitest";
+import { renderSupport, supportRows } from "../../../scripts/build/generate-tailwind-support.mjs";
+
+const row = (
+  className: string,
+  exclusion: string | null = null,
+  kittyExclusion: string | null = null,
+): {
+  category: string;
+  className: string;
+  exclusion: string | null;
+  kittyExclusion: string | null;
+} => ({
+  category: "Family",
+  className,
+  exclusion,
+  kittyExclusion,
+});
+
+describe("Tailwind support table", () => {
+  it("gives every route its own state and attributes a one-route note to that route", () => {
+    const rows = supportRows(
+      [
+        row("a|b"),
+        row("text-sm", "D-30 cell no-op: font-size is accepted without effect on the cell route."),
+        row("scale-105"),
+        row("print:hidden", "No print context.", "No print context."),
+      ],
+      { "a|b": "works", "scale-105": "deferred" },
+      { "a|b": "partial", "text-sm": "no effect", "scale-105": "rejected" },
+    );
+    expect(rows.map(({ cell, kitty, note }) => [cell, kitty, note])).toEqual([
+      ["works", "partial", ""],
+      ["no effect", "no effect", "Cell: font-size is accepted without effect on the cell route."],
+      ["not probed", "rejected", "Cell: Transforms are not executed on this route yet."],
+      ["n/a", "n/a", "No print context."],
+    ]);
+    const table = renderSupport(rows).split("\n");
+    expect(table).toContain("| `a\\|b` | works | partial |  |");
+    expect(table).toContain(
+      "| `scale-105` | not probed | rejected | Cell: Transforms are not executed on this route yet. |",
+    );
+  });
+
+  it("refuses a probed row without a recorded verdict instead of guessing a state", () => {
+    expect(() => supportRows([row("p-4")], {}, { "p-4": "works" })).toThrow(/p-4/u);
+  });
+});

@@ -2,22 +2,63 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { vi, type MockInstance } from "vitest";
+import { vi } from "vitest";
 import type { NativeFrameSnapshot } from "../../../src/host/index.ts";
 import * as nativeFacadeModule from "../../../src/native-facade.ts";
 import { createTailwindCompiler, type TailwindCompiler } from "../../../src/tailwind/compiler.ts";
+import { createUser } from "../../../src/testing-user.ts";
 import { render, type RenderResult } from "../../../src/testing.ts";
 import { TestOutputStream } from "../../../src/testing-streams.ts";
 import { inventory } from "./inventory.ts";
+import { openKittyTerminal } from "./kitty-terminal.mjs";
 import { motionVerifiers } from "./motion.ts";
-import { recipe, type Channel, type Recipe, type Row } from "./recipes.ts";
+import { recipe, type Actor, type Channel, type Recipe, type Row } from "./recipes.ts";
+
+/** Where the frame goes: terminal cells, or cells plus Kitty graphics on a real pseudo-terminal. */
+export type RouteName = "cell" | "kitty";
+/**
+ * What the probe found for a row. `partial`: the effect shows, but the inactive state differs
+ * from the control or a live switch does not come back. `rejected`: the compiler or the engine
+ * refuses the class. `deferred`: the route does not execute the row yet.
+ */
+export type Verdict = "works" | "partial" | "no effect" | "rejected" | "deferred";
+
+/** A probe finding other than `works`, with the verdict the baseline records for the row. */
+class Finding extends Error {
+  readonly verdict: Exclude<Verdict, "works">;
+  constructor(verdict: Exclude<Verdict, "works">, message: string) {
+    super(message);
+    this.verdict = verdict;
+  }
+}
+
+function hold(condition: boolean, verdict: Exclude<Verdict, "works">, message: string): void {
+  if (!condition) throw new Finding(verdict, message);
+}
 
 interface Evidence {
-  readonly text: string;
-  readonly geometry: readonly (readonly [string, number, number, number])[];
-  readonly partition: string;
-  readonly columns: number;
+  /** Everything two observations are compared by. */
+  readonly shape: string;
+  /** SGR codes written while the scene was shown; only the cell route compares paint by them. */
   readonly sgr: readonly string[];
+  readonly summary: object;
+}
+/** One application showing a probe scene. */
+interface Session {
+  readonly actor: Actor;
+  /** Replace the scene by its active or inactive form. */
+  show(on: boolean): Promise<void>;
+  resize(columns: number, rows: number): Promise<void>;
+  evidence(): Evidence;
+  close(): Promise<void>;
+}
+interface Route {
+  /** Why the route leaves the row out of its measurement, or null when it probes it. */
+  exclusion(row: Row): string | null;
+  /** The verdict of a row the route verifies another way than candidate versus control, else null. */
+  special(row: Row): Promise<void> | null;
+  open(row: Row, spec: Recipe, classes: string, on: boolean): Promise<Session>;
+  close(): Promise<void>;
 }
 interface Counts {
   total: number;
@@ -30,12 +71,14 @@ export interface Measurement {
   readonly totals: Readonly<Record<string, number>>;
   readonly families: Readonly<Record<string, Counts>>;
   readonly passing: readonly string[];
+  /** The verdict of every probed row, in inventory order. */
+  readonly verdicts: Readonly<Record<string, Verdict>>;
   readonly failing: readonly { readonly className: string; readonly failure: string }[];
   readonly reportPath: string;
 }
 
 const root = new URL("../../../../../", import.meta.url);
-export const reportPath = fileURLToPath(new URL(".cache/tailwind-probe-matrix.json", root));
+const suffix = (route: RouteName): string => (route === "cell" ? "" : `-${route}`);
 // Unique per run: the matrix and gate tests may measure in parallel.
 const logPath = fileURLToPath(new URL(`.cache/tailwind-probe-${randomUUID()}.jsonl`, root));
 const C8_FAMILIES: Readonly<Record<string, true>> = {
@@ -54,41 +97,164 @@ const C8_ROWS: Readonly<Record<string, true>> = {
 const isC8 = (row: { readonly category: string; readonly className: string }): boolean =>
   (row.category in C8_FAMILIES || row.className in C8_ROWS) && !(row.className in motionVerifiers);
 const SGR = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, "gu");
-let outputBytes = "";
+const DEFAULT_SIZE: readonly [number, number] = [80, 24];
 
-type Spy = MockInstance<typeof nativeFacadeModule.createNativeFacadeBridge>;
-
-function evidence(mounted: RenderResult, spy: Spy): Evidence {
-  const text = mounted.frame();
-  // Observe the real bridge's admitted frame, not the selection-only projection.
-  const result = spy.mock.results.at(-1);
-  const frame: NativeFrameSnapshot | null | undefined =
-    result?.type === "return"
-      ? result.value.session?.lastAppliedCommit?.()?.nativeFrame
-      : undefined;
-  if (frame === undefined || frame === null) throw new Error("native cell frame was not published");
-  // Style ids are per-frame interned: compare their partition of every cell, not the raw ids.
-  const order = new Map<string, number>();
-  const partition = frame.cells
-    .map((cell) => {
-      const known = order.get(cell.styleId) ?? order.size;
-      order.set(cell.styleId, known);
-      return known.toString(36);
-    })
-    .join("");
-  const sgr = [...new Set(outputBytes.match(SGR) ?? [])];
-  outputBytes = "";
+/** The cell route: a headless native session whose admitted cell frame is read back. */
+function cellRoute(): Route {
+  let outputBytes = "";
+  vi.stubEnv("SYTUI_LOG", `trace,file=${logPath}`);
+  const spy = vi.spyOn(nativeFacadeModule, "createNativeFacadeBridge");
+  const outputSpy = vi
+    .spyOn(TestOutputStream.prototype, "write")
+    .mockImplementation((...arguments_: unknown[]): boolean => {
+      const bytes = arguments_[0];
+      if (typeof bytes === "string") outputBytes += bytes;
+      else if (bytes instanceof Uint8Array) outputBytes += new TextDecoder().decode(bytes);
+      return true;
+    });
+  const takeOutput = (): string => {
+    const bytes = outputBytes;
+    outputBytes = "";
+    return bytes;
+  };
+  const evidence = (mounted: RenderResult): Evidence => {
+    const text = mounted.frame();
+    // Observe the real bridge's admitted frame, not the selection-only projection.
+    const result = spy.mock.results.at(-1);
+    const frame: NativeFrameSnapshot | null | undefined =
+      result?.type === "return"
+        ? result.value.session?.lastAppliedCommit?.()?.nativeFrame
+        : undefined;
+    if (frame === undefined || frame === null) {
+      throw new Error("native cell frame was not published");
+    }
+    // Style ids are per-frame interned: compare their partition of every cell, not the raw ids.
+    const order = new Map<string, number>();
+    const partition = frame.cells
+      .map((cell) => {
+        const known = order.get(cell.styleId) ?? order.size;
+        order.set(cell.styleId, known);
+        return known.toString(36);
+      })
+      .join("");
+    const geometry = frame.spans.map((span) => [span.text, span.column, span.row, span.width]);
+    const sgr = [...new Set(takeOutput().match(SGR) ?? [])];
+    return {
+      shape: JSON.stringify([frame.columns, partition, geometry]),
+      sgr,
+      summary: {
+        text,
+        geometry,
+        styleGroups: new Set(partition).size,
+        partitionRows: partition.match(new RegExp(`.{1,${String(frame.columns)}}`, "gu")),
+        sgr,
+      },
+    };
+  };
   return {
-    text,
-    geometry: frame.spans.map((span) => [span.text, span.column, span.row, span.width]),
-    partition,
-    columns: frame.columns,
-    sgr,
+    exclusion: (row) => row.exclusion,
+    special: (row) => {
+      const motion = motionVerifiers[row.className];
+      if (motion !== undefined) {
+        // A motion verifier fails when its samples over time do not differ as the utility says.
+        return motion(takeOutput).catch((cause: unknown) => {
+          throw new Finding("no effect", cause instanceof Error ? cause.message : String(cause));
+        });
+      }
+      return isC8(row)
+        ? Promise.reject(
+            new Finding("deferred", "C8-deferred motion/transform execution; not browser-only"),
+          )
+        : null;
+    },
+    open: async (_row, spec, classes, on) => {
+      const state = on ? "on" : "off";
+      const [columns, rows] = spec.variant?.size?.[state] ?? DEFAULT_SIZE;
+      const environment = spec.variant?.env?.[state];
+      spy.mockClear();
+      outputBytes = "";
+      const mounted = await render(spec.scene(classes, on), {
+        columns,
+        rows,
+        ...(environment === undefined ? {} : { styleEnvironment: environment }),
+      });
+      return {
+        actor: mounted,
+        show: (next) => mounted.rerender(spec.scene(classes, next)),
+        resize: (nextColumns, nextRows) => mounted.user.resize(nextColumns, nextRows),
+        evidence: () => evidence(mounted),
+        close: () => mounted.unmount(),
+      };
+    },
+    close: () => {
+      spy.mockRestore();
+      outputSpy.mockRestore();
+      vi.unstubAllEnvs();
+      return Promise.resolve();
+    },
   };
 }
 
-const shape = (value: Evidence): string =>
-  JSON.stringify([value.columns, value.partition, value.geometry]);
+/**
+ * The Kitty route: the same scenes in a real application on a pseudo-terminal that answers like
+ * a Kitty terminal, read back as the cells and the image pixels that terminal would show.
+ */
+async function kittyRoute(): Promise<Route> {
+  const terminal = await openKittyTerminal({ env: { SYTUI_LOG: `trace,file=${logPath}` } });
+  let typed = "";
+  // `user` settles after every write: that is when the typed bytes reach the terminal.
+  const user = createUser(
+    {
+      feed: (bytes) => {
+        typed += bytes;
+      },
+      columns: DEFAULT_SIZE[0],
+      rows: DEFAULT_SIZE[1],
+    },
+    { emit: () => true, columns: DEFAULT_SIZE[0], rows: DEFAULT_SIZE[1] },
+    async () => {
+      const bytes = typed;
+      typed = "";
+      if (bytes !== "") await terminal.input(bytes);
+    },
+    () => Promise.resolve(),
+    {
+      advanceClock: () => {
+        throw new Error("a real terminal session has no test motion clock");
+      },
+      frame: () => Promise.resolve(),
+    },
+  );
+  return {
+    exclusion: (row) => row.kittyExclusion,
+    special: () => null,
+    open: async (row, spec, classes, on) => {
+      const state = on ? "on" : "off";
+      const environment = spec.variant?.env?.[state] ?? null;
+      const mount = (columns: number, rows: number, shown: boolean): Promise<void> =>
+        terminal.mount({ row: row.id, classes, on: shown, environment, columns, rows });
+      let shown = on;
+      const [columns, rows] = spec.variant?.size?.[state] ?? DEFAULT_SIZE;
+      await mount(columns, rows, shown);
+      return {
+        actor: { user },
+        show: async (next) => {
+          shown = next;
+          await terminal.show({ row: row.id, classes, on: next });
+        },
+        // A fresh session per size: after a live resize the application proves graphics again,
+        // and that exchange with the terminal has no end a probe could wait for.
+        resize: async (nextColumns, nextRows) => {
+          await terminal.unmount();
+          await mount(nextColumns, nextRows, shown);
+        },
+        evidence: () => ({ ...terminal.evidence(), sgr: [] }),
+        close: () => terminal.unmount(),
+      };
+    },
+    close: () => terminal.close(),
+  };
+}
 
 /** Whether `next` writes an SGR code the earlier output never wrote (a visible paint change). */
 const introduces = (next: Evidence, earlier: Evidence): boolean =>
@@ -96,48 +262,9 @@ const introduces = (next: Evidence, earlier: Evidence): boolean =>
 
 function differs(left: Evidence, right: Evidence, channel: Channel): boolean {
   return (
-    shape(left) !== shape(right) ||
+    left.shape !== right.shape ||
     (channel === "paint" && (introduces(left, right) || introduces(right, left)))
   );
-}
-
-function summary(value: Evidence | undefined): object | null {
-  if (value === undefined) return null;
-  return {
-    text: value.text,
-    geometry: value.geometry,
-    styleGroups: new Set(value.partition).size,
-    partitionRows: value.partition.match(new RegExp(`.{1,${String(value.columns)}}`, "gu")),
-    sgr: value.sgr,
-  };
-}
-
-/** A fresh session showing `classes` with the recipe's condition switched `on` or off. */
-async function observe(
-  spec: Recipe,
-  classes: string,
-  on: boolean,
-  spy: Spy,
-  diagnostics: string[] | null,
-): Promise<Evidence> {
-  const state = on ? "on" : "off";
-  const [columns, rows] = spec.variant?.size?.[state] ?? [80, 24];
-  const environment = spec.variant?.env?.[state];
-  const logStart = readFileSync(logPath, "utf8").length;
-  spy.mockClear();
-  outputBytes = "";
-  const mounted = await render(spec.scene(classes, on), {
-    columns,
-    rows,
-    ...(environment === undefined ? {} : { styleEnvironment: environment }),
-  });
-  try {
-    await spec.variant?.act?.(mounted, on);
-    return evidence(mounted, spy);
-  } finally {
-    await mounted.unmount();
-    if (diagnostics !== null) diagnostics.push(...unsupportedSince(logStart));
-  }
 }
 
 function unsupportedSince(offset: number): string[] {
@@ -147,39 +274,54 @@ function unsupportedSince(offset: number): string[] {
     .filter((line) => line.includes('"event":"sytui.style.unsupported"'));
 }
 
-/** One session that flips the condition live and back (not possible for environment). */
-async function toggle(
+/** A fresh session showing `classes` with the recipe's condition switched `on` or off. */
+async function observe(
+  route: Route,
+  row: Row,
   spec: Recipe,
   classes: string,
-  spy: Spy,
+  on: boolean,
+  diagnostics: string[] | null,
+): Promise<Evidence> {
+  const logStart = readFileSync(logPath, "utf8").length;
+  const session = await route.open(row, spec, classes, on);
+  try {
+    await spec.variant?.act?.(session.actor, on);
+    return session.evidence();
+  } finally {
+    await session.close();
+    if (diagnostics !== null) diagnostics.push(...unsupportedSince(logStart));
+  }
+}
+
+/** One session that flips the condition live and back (not possible for environment). */
+async function toggle(
+  route: Route,
+  row: Row,
+  spec: Recipe,
+  classes: string,
 ): Promise<{ off: Evidence; on: Evidence; restored: Evidence } | null> {
   const { variant } = spec;
   if (variant === null || variant.env !== undefined) return null;
-  const sizeOff = variant.size?.off ?? [80, 24];
-  spy.mockClear();
-  outputBytes = "";
-  const mounted = await render(spec.scene(classes, false), {
-    columns: sizeOff[0],
-    rows: sizeOff[1],
-  });
+  const session = await route.open(row, spec, classes, false);
   try {
-    await variant.act?.(mounted, false);
-    const off = evidence(mounted, spy);
+    await variant.act?.(session.actor, false);
+    const off = session.evidence();
     const flip = async (on: boolean): Promise<Evidence> => {
       if (variant.size === undefined) {
-        await mounted.rerender(spec.scene(classes, on));
-        await variant.act?.(mounted, on);
+        await session.show(on);
+        await variant.act?.(session.actor, on);
       } else {
         const [columns, rows] = on ? variant.size.on : variant.size.off;
-        await mounted.user.resize(columns, rows);
+        await session.resize(columns, rows);
       }
-      return evidence(mounted, spy);
+      return session.evidence();
     };
     const on = await flip(true);
     const restored = await flip(false);
     return { off, on, restored };
   } finally {
-    await mounted.unmount();
+    await session.close();
   }
 }
 
@@ -191,134 +333,136 @@ interface Outcome {
 }
 
 async function verify(
+  route: Route,
   row: Row,
   spec: Recipe,
-  spy: Spy,
   diagnostics: string[],
   seen: { -readonly [Key in keyof Outcome]: Outcome[Key] },
 ): Promise<void> {
-  const motion = motionVerifiers[row.className];
-  if (motion !== undefined) {
-    await motion(() => {
-      const bytes = outputBytes;
-      outputBytes = "";
-      return bytes;
-    });
+  const special = route.special(row);
+  if (special !== null) {
+    await special;
     return;
   }
-  if (isC8(row)) {
-    throw new Error("C8-deferred motion/transform execution; not browser-only");
-  }
+  const look = (classes: string, on: boolean, sink: string[] | null): Promise<Evidence> =>
+    observe(route, row, spec, classes, on, sink);
   if (spec.variant === null) {
-    seen.control = await observe(spec, spec.control, false, spy, null);
-    seen.inactive = await observe(spec, row.className, false, spy, diagnostics);
-    assert.ok(
+    seen.control = await look(spec.control, false, null);
+    seen.inactive = await look(row.className, false, diagnostics);
+    hold(
       differs(seen.inactive, seen.control, spec.channel),
+      "no effect",
       `${spec.channel} contrasts with control`,
     );
     return;
   }
   const { variant } = spec;
   if (variant.activeOnly === true) {
-    seen.control = await observe(spec, spec.control, true, spy, null);
-    seen.active = await observe(spec, row.className, true, spy, diagnostics);
-    assert.ok(
+    seen.control = await look(spec.control, true, null);
+    seen.active = await look(row.className, true, diagnostics);
+    hold(
       differs(seen.active, seen.control, spec.channel),
+      "no effect",
       "active variant differs from control",
     );
     return;
   }
-  const controlOff = await observe(spec, spec.control, false, spy, null);
-  seen.control = await observe(spec, spec.control, true, spy, null);
-  seen.inactive = await observe(spec, row.className, false, spy, diagnostics);
-  seen.active = await observe(spec, row.className, true, spy, diagnostics);
-  assert.equal(shape(seen.inactive), shape(controlOff), "inactive variant equals the control");
-  assert.ok(
+  const controlOff = await look(spec.control, false, null);
+  seen.control = await look(spec.control, true, null);
+  seen.inactive = await look(row.className, false, diagnostics);
+  seen.active = await look(row.className, true, diagnostics);
+  hold(
     differs(seen.active, seen.control, spec.channel),
+    "no effect",
     "active variant differs from control",
   );
-  const live = await toggle(spec, row.className, spy);
+  hold(seen.inactive.shape === controlOff.shape, "partial", "inactive variant equals the control");
+  const live = await toggle(route, row, spec, row.className);
   if (live === null) return;
   seen.restored = live.restored;
-  assert.ok(differs(live.on, live.off, spec.channel), "live activation changes evidence");
-  assert.equal(shape(live.restored), shape(live.off), "variant restores the inactive frame");
+  hold(differs(live.on, live.off, spec.channel), "partial", "live activation changes evidence");
+  hold(live.restored.shape === live.off.shape, "partial", "variant restores the inactive frame");
 }
 
 async function probeRow(
+  route: Route,
   row: Row,
   compiler: TailwindCompiler,
-  spy: Spy,
-): Promise<{ failure: string | null; entry: object }> {
+): Promise<{ failure: string | null; verdict: Verdict; entry: object }> {
   const compiled = compiler.compileClasses(row.className);
   const records = compiled.records.filter((record) => record.candidate === row.className);
   const spec = recipe(row);
   const diagnostics: string[] = [];
   const seen: { -readonly [Key in keyof Outcome]: Outcome[Key] } = {};
   let failure: string | null = null;
+  let verdict: Verdict = "works";
   try {
     assert.deepEqual(compiled.unknown, [], "official recognition");
     assert.deepEqual(compiled.unsupported, [], "condition/declaration record lowering");
     assert.ok(records.length > 0, "official program records");
-    await verify(row, spec, spy, diagnostics, seen);
+    await verify(route, row, spec, diagnostics, seen);
   } catch (cause: unknown) {
     failure =
       cause instanceof Error
         ? `${cause.message}${cause.cause instanceof Error ? `: ${cause.cause.message}` : ""}`
         : String(cause);
+    // Anything else is the harness failing (a session that never started, a model it cannot
+    // read): it must fail the run, never be recorded as what the utility does.
+    if (!(cause instanceof Finding) && !(cause instanceof assert.AssertionError)) throw cause;
+    verdict = cause instanceof Finding ? cause.verdict : "rejected";
   }
   if (diagnostics.length > 0) {
     failure = `native admission/lowering diagnostic: ${[...new Set(diagnostics)].join("\n")}`;
+    verdict = "rejected";
   }
   return {
     failure,
+    verdict,
     entry: {
       ...row,
       scope: isC8(row) ? "C8" : "C3",
       result: failure === null ? "pass" : "fail",
+      verdict,
       failure,
       official: { unknown: compiled.unknown, unsupported: compiled.unsupported, records },
       diagnostics,
       evidence: {
         channel: spec.channel,
-        control: control(seen),
-        inactive: summary(seen.inactive),
-        active: summary(seen.active),
-        restored: summary(seen.restored),
+        control: seen.control?.summary ?? null,
+        inactive: seen.inactive?.summary ?? null,
+        active: seen.active?.summary ?? null,
+        restored: seen.restored?.summary ?? null,
       },
     },
   };
 }
 
-const control = (seen: Outcome): object | null => summary(seen.control);
+const baselinePath = (route: RouteName): string =>
+  fileURLToPath(new URL(`./baseline${suffix(route)}.json`, import.meta.url));
 
-const baselinePath = fileURLToPath(new URL("./baseline.json", import.meta.url));
-
-/** Rows that passed when the baseline was last recorded (`SYTUI_PROBE_UPDATE_BASELINE=1`). */
-export function readBaseline(): readonly string[] {
-  const parsed: unknown = JSON.parse(readFileSync(baselinePath, "utf8"));
-  assert.ok(Array.isArray(parsed) && parsed.every((name) => typeof name === "string"));
-  return parsed.map(String);
+/** Rows that passed when the route's baseline was last recorded (`SYTUI_PROBE_UPDATE_BASELINE=1`). */
+export function readBaseline(route: RouteName = "cell"): readonly string[] {
+  const parsed: unknown = JSON.parse(readFileSync(baselinePath(route), "utf8"));
+  assert.ok(typeof parsed === "object" && parsed !== null);
+  return Object.entries(parsed)
+    .filter(([, verdict]) => verdict === "works")
+    .map(([name]) => name);
 }
 
-export async function measure(): Promise<Measurement> {
+export async function measure(routeName: RouteName = "cell"): Promise<Measurement> {
   assert.equal(inventory.length, 187);
   assert.equal(new Set(inventory.map((row) => row.className)).size, 187);
   mkdirSync(new URL(".cache/", root), { recursive: true });
   writeFileSync(logPath, "");
-  vi.stubEnv("SYTUI_LOG", `trace,file=${logPath}`);
-  const spy = vi.spyOn(nativeFacadeModule, "createNativeFacadeBridge");
-  const outputSpy = vi
-    .spyOn(TestOutputStream.prototype, "write")
-    .mockImplementation((...arguments_: unknown[]): boolean => {
-      const bytes = arguments_[0];
-      if (typeof bytes === "string") outputBytes += bytes;
-      else if (bytes instanceof Uint8Array) outputBytes += new TextDecoder().decode(bytes);
-      return true;
-    });
+  const reportPath = fileURLToPath(
+    new URL(`.cache/tailwind-probe-matrix${suffix(routeName)}.json`, root),
+  );
+  const route = routeName === "cell" ? cellRoute() : await kittyRoute();
   const compiler = await createTailwindCompiler();
   const results: object[] = [];
   const families = new Map<string, Counts>();
   const passing: string[] = [];
+  const verdicts: Record<string, Verdict> = {};
   const failing: { className: string; failure: string }[] = [];
   let excluded = 0;
   let c3Eligible = 0;
@@ -334,17 +478,19 @@ export async function measure(): Promise<Measurement> {
       };
       families.set(row.category, family);
       family.total += 1;
-      if (row.exclusion !== null) {
+      const exclusion = route.exclusion(row);
+      if (exclusion !== null) {
         excluded += 1;
         family.excluded += 1;
-        results.push({ ...row, result: "excluded", evidence: row.exclusion });
+        results.push({ ...row, result: "excluded", evidence: exclusion });
         continue;
       }
       family.eligible += 1;
       const c3 = !isC8(row);
       if (c3) c3Eligible += 1;
-      const { failure, entry } = await probeRow(row, compiler, spy);
+      const { failure, verdict, entry } = await probeRow(route, row, compiler);
       results.push(entry);
+      verdicts[row.className] = verdict;
       if (failure === null) {
         family.pass += 1;
         passing.push(row.className);
@@ -353,12 +499,9 @@ export async function measure(): Promise<Measurement> {
         family.fail += 1;
         failing.push({ className: row.className, failure });
       }
-      spy.mockClear();
     }
   } finally {
-    spy.mockRestore();
-    outputSpy.mockRestore();
-    vi.unstubAllEnvs();
+    await route.close();
     rmSync(logPath, { force: true });
   }
   const eligible = inventory.length - excluded;
@@ -377,10 +520,10 @@ export async function measure(): Promise<Measurement> {
   const familyTotals = Object.fromEntries(families);
   writeFileSync(
     reportPath,
-    `${JSON.stringify({ totals, families: familyTotals, officialCSS: compiler.css, results }, null, 2)}\n`,
+    `${JSON.stringify({ route: routeName, totals, families: familyTotals, officialCSS: compiler.css, results }, null, 2)}\n`,
   );
   if (process.env.SYTUI_PROBE_UPDATE_BASELINE === "1") {
-    writeFileSync(baselinePath, `${JSON.stringify(passing, null, 2)}\n`);
+    writeFileSync(baselinePath(routeName), `${JSON.stringify(verdicts, null, 2)}\n`);
   }
-  return { totals, families: familyTotals, passing, failing, reportPath };
+  return { totals, families: familyTotals, passing, verdicts, failing, reportPath };
 }

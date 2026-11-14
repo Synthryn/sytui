@@ -42,16 +42,35 @@ definite container.
 From `packages/sytui`:
 
 ```sh
-npx vitest run test/tailwind-probe-matrix.test.tsx
+npx vitest run test/tailwind-probe-matrix.test.tsx test/tailwind-probe-kitty.test.tsx
 ```
 
-`tailwind-probe-matrix.test.tsx` is the regression lock: every row in `baseline.json` must keep
-passing. After a fix lands, record the new baseline with `SYTUI_PROBE_UPDATE_BASELINE=1`.
+`tailwind-probe-matrix.test.tsx` (cell route, `baseline.json`) and `tailwind-probe-kitty.test.tsx`
+(Kitty route, `baseline-kitty.json`) are the regression locks: every row a baseline records as
+`works` must keep passing. A baseline maps each probed row to its verdict (`works`, `partial`,
+`no effect`, `rejected`, `deferred`). After a fix lands, record both with
+`SYTUI_PROBE_UPDATE_BASELINE=1`, then regenerate `docs/tailwind-support.md` with
+`tsx scripts/build/generate-tailwind-support.mjs`.
 
 `tailwind-probe-gate.test.tsx` holds the C3 exit gate (C3 ratio >= 0.90). It is skipped until the
 coordinator enables it at C3 exit with `SYTUI_PROBE_GATE=1` (remove the `skipIf` to make it
 permanent).
 
-The report is written to `.cache/tailwind-probe-matrix.json` (repository root) even when a test
-fails: all row results, official CSS and declaration/condition records, diagnostics, contrasting
-native cell evidence and per-family totals.
+The report is written to `.cache/tailwind-probe-matrix.json` (cell) or
+`.cache/tailwind-probe-matrix-kitty.json` (repository root) even when a test fails: all row
+results, official CSS and declaration/condition records, diagnostics, contrasting evidence and
+per-family totals.
+
+## The Kitty route
+
+`kitty-terminal.mjs` spawns `kitty-child.ts` in a pseudo-terminal and answers its startup probes
+like a Kitty terminal, so the application draws on the pixel route. Evidence is what that terminal
+would show: the cell grid with its attributes and every placed image with a digest of its pixels.
+The verification steps are the cell route's, with three differences:
+
+- the cell-route no-ops and route-limited rows are probed; rows no terminal has and
+  component-dependent rows stay out;
+- transitions and animations are not probed: a real session runs on wall time, and only the test
+  session's frozen motion clock gives repeatable samples;
+- a viewport variant is observed in a fresh session per size instead of a live resize, after which
+  the application proves graphics again without an end the probe could wait for.

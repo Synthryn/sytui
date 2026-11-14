@@ -6,6 +6,8 @@ import type { RenderOptions, RenderResult } from "../../../src/testing.ts";
 import type { inventory } from "./inventory.ts";
 
 export type Row = (typeof inventory)[number];
+/** What a variant's `act` drives: the simulated user of whichever session shows the scene. */
+export type Actor = Pick<RenderResult, "user">;
 export type Channel = "geometry" | "paint" | "text";
 export type Environment = NonNullable<RenderOptions["styleEnvironment"]>;
 export type Scene = (classes: string, on: boolean) => ReactElement;
@@ -22,7 +24,7 @@ export interface Variant {
   /** The inactive side cannot be produced by the test terminal (mouse capture is negotiated). */
   readonly activeOnly?: boolean;
   /** Drive pointer/keyboard state; the scene itself toggles structure and props. */
-  readonly act?: (mounted: RenderResult, on: boolean) => Promise<void>;
+  readonly act?: (mounted: Actor, on: boolean) => Promise<void>;
 }
 
 export interface Recipe {
@@ -207,14 +209,14 @@ const CONTROLS: Readonly<Record<string, string>> = {
   "caret-blue-500": "caret-red-500",
 };
 
-const hover = async (mounted: RenderResult, on: boolean): Promise<void> =>
+const hover = async (mounted: Actor, on: boolean): Promise<void> =>
   mounted.user.pointer({ column: on ? 1 : 70, row: on ? 1 : 20, action: "move" });
-const unhover = async (mounted: RenderResult, on: boolean): Promise<void> => hover(mounted, !on);
-const focus = async (mounted: RenderResult, on: boolean): Promise<void> =>
+const unhover = async (mounted: Actor, on: boolean): Promise<void> => hover(mounted, !on);
+const focus = async (mounted: Actor, on: boolean): Promise<void> =>
   mounted.user.keyboard(on ? "{Tab}" : "{Escape}");
-const press = async (mounted: RenderResult, on: boolean): Promise<void> =>
+const press = async (mounted: Actor, on: boolean): Promise<void> =>
   mounted.user.pointer({ column: 1, row: 1, action: on ? "down" : "up" });
-const scrolled = async (mounted: RenderResult, on: boolean): Promise<void> => {
+const scrolled = async (mounted: Actor, on: boolean): Promise<void> => {
   if (on) await mounted.user.keyboard(WHEEL_DOWN.repeat(3));
 };
 

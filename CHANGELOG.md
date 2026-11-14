@@ -25,9 +25,10 @@ All notable changes to SyTUI are recorded here. Every package is a private
 - The gate type-checks every `ts` and `tsx` sample in the user documentation (39 today) against the
   package source, so a sample cannot name an export or prop that does not exist. A deliberate fragment
   is marked `<!-- docs-example: skip -->`.
-- `docs/tailwind-support.md`: a generated table of 187 representative Tailwind utilities on the cell
-  route (works, does not work yet, or outside what cells can show), checked against the probe matrix in
-  the gate. The probe baseline now holds all 149 passing rows.
+- `docs/tailwind-support.md`: a generated table of 187 representative Tailwind utilities with a
+  column per route, cells and Kitty pixels (works, partial, no effect, rejected, not probed or n/a),
+  checked against the probe matrix in the gate. The probe now also runs on the Kitty route, in a real
+  application on a pseudo-terminal, and each route's baseline records a verdict for every probed row.
 - `ButtonSize` and `FieldSize` are exported from `sytui`.
 - `user.type(target, text)` in `sytui/testing` presses the target, then types into it; any call that is
   neither `(text)` nor `(target, text)` throws a `TypeError` naming both shapes.

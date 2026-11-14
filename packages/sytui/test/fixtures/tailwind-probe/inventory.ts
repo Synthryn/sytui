@@ -76,10 +76,15 @@ const CELL_NO_OP = (property: string): string =>
   `D-30 cell no-op: ${property} is accepted without effect on the cell route.`;
 // D-31: icon fill, form-control accent and caret colours are verified with the C5 components.
 const COMPONENT_DEPENDENT = (property: string): string =>
-  `D-31 component-dependent: ${property} is verified with the C5 components.`;
-// D-32: effects with no cell representation are verified on the Kitty raster route in C8.
+  `D-31 component-dependent: ${property} is verified with the components that use it.`;
+// D-32: effects with no cell representation leave the cell matrix; the Kitty route probes them.
 const ROUTE_LIMITED = (property: string): string =>
-  `D-32 cell route-limited: ${property} is verified on the Kitty raster route in C8.`;
+  `D-32 cell route-limited: ${property} has no cell representation.`;
+const CELL_ONLY = / cell (?:no-op|route-limited): /u;
+// The Kitty probe is a real session on wall time, where no sample of a running transition or
+// animation is repeatable; the cell route samples them on the test session's frozen motion clock.
+const KITTY_MOTION =
+  "Motion is verified on the cell route only: sampling it needs the test session's frozen clock.";
 const excluded: Readonly<Record<string, string>> = {
   "print:hidden": BROWSER_ONLY,
   "text-sm": CELL_NO_OP("font-size"),
@@ -102,10 +107,27 @@ const excluded: Readonly<Record<string, string>> = {
   "[mask-type:luminance]": BROWSER_ONLY_MASK,
 };
 
+/** Why the Kitty probe leaves a row out: no terminal has it, or only a frozen clock can sample it. */
+function kittyExclusion(category: string, className: string): string | null {
+  const reason = excluded[className];
+  if (reason !== undefined && !CELL_ONLY.test(reason)) return reason;
+  const motion =
+    category === "Transitions" || category === "Animations" || className.startsWith("motion-");
+  return motion ? KITTY_MOTION : null;
+}
+
 export const inventory = Object.freeze(
   families
     .flatMap(([category, candidates]) =>
       candidates.split(" ").map((className) => ({ category, className })),
     )
-    .map((row, id) => Object.freeze({ id, ...row, exclusion: excluded[row.className] ?? null })),
+    .map((row, id) =>
+      Object.freeze({
+        id,
+        ...row,
+        /** Why the cell probe leaves the row out, or null. */
+        exclusion: excluded[row.className] ?? null,
+        kittyExclusion: kittyExclusion(row.category, row.className),
+      }),
+    ),
 );

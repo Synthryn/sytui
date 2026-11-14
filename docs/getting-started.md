@@ -129,8 +129,8 @@ As in a browser, `flex-col` and `gap-*` only act on a flex or grid container: wr
 `flex flex-col gap-1`. With `SYTUI_LOG=warn` a class that does nothing is logged as
 `SYTUI_STYLE_NO_EFFECT`.
 
-[Tailwind support](./tailwind-support.md) lists, utility by utility, what works on the cell
-route, what does not yet, and what cells cannot show.
+[Tailwind support](./tailwind-support.md) lists, utility by utility and for each route (cells
+and Kitty pixels), what works, what has no effect and what is rejected.
 
 ## Components
 
