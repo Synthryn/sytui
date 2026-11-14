@@ -253,6 +253,9 @@ rerender }`.
 
 ### Fixed
 
+- Starting an app could fail with "native deferred presentation must be selected before the
+  first commit" when the terminal sent anything (a probe reply, a key) before the host had chosen
+  how frames are presented. Only a commit makes that choice too late now.
 - SelectionIndicator demos in a ToggleButtonGroup and a RadioGroup kept dark text on the
   indicator in the light theme; the selected item takes the primary foreground.
 - Behind tmux, text under an image lost its glyphs: the placeholder cells that show the image

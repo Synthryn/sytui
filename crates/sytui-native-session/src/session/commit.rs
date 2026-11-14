@@ -11,7 +11,10 @@ impl NativeSession {
             .state
             .lock()
             .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
-        if state.disposed || state.has_pending_work() || state.last_applied_commit.is_some() {
+        // Only a commit reads this choice. Input, a resize or a terminal reply that reached the
+        // session first leaves it open; refusing on those failed startup whenever the terminal
+        // answered before the host had chosen.
+        if state.disposed || state.pending_commit_len() > 0 || state.last_applied_commit.is_some() {
             return Err(BindingError::invalid_state(
                 "native deferred presentation must be selected before the first commit",
             ));

@@ -1063,6 +1063,31 @@ mod viewport_tests {
     }
 
     #[test]
+    fn input_that_arrives_before_the_presentation_choice_does_not_refuse_it() {
+        // A terminal reply or an early key can reach the session before the host has chosen how
+        // frames are presented. Only a commit makes that choice too late.
+        let failure = Arc::new(super::OutputFailureHook { armed: AtomicBool::new(false) });
+        let session = NativeSession::with_event_limit_and_trusted_graphics_and_output_failure_hook(
+            4, failure,
+        );
+        session.feed_input_handle(b"a").expect("early input");
+
+        session.defer_presentation_handle().expect("presentation chosen after early input");
+    }
+
+    #[test]
+    fn a_commit_before_the_presentation_choice_refuses_it() {
+        let failure = Arc::new(super::OutputFailureHook { armed: AtomicBool::new(false) });
+        let session = NativeSession::with_event_limit_and_trusted_graphics_and_output_failure_hook(
+            4, failure,
+        );
+        session.commit_with_context_handle(&dense_text_batch(1), context(1)).expect("commit");
+
+        let refused = session.defer_presentation_handle().expect_err("too late to defer");
+        assert_eq!(refused.kind(), BindingErrorKind::InvalidState);
+    }
+
+    #[test]
     fn prepared_commit_discard_never_enters_native_output() {
         let failure = Arc::new(super::OutputFailureHook { armed: AtomicBool::new(true) });
         let session = NativeSession::with_event_limit_and_trusted_graphics_and_output_failure_hook(
