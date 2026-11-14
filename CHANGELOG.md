@@ -147,7 +147,8 @@ rerender }`.
   load together. The wire byte formats are unchanged.
 - On the Kitty route the images a frame uploads are hashed and compressed while the application
   decides whether to present the frame, not after the decision, so the frame is written sooner.
-  The bytes written are the same, and a frame that is not presented still writes nothing.
+  The bytes written are the same, and a frame that is not presented still writes nothing: that
+  work stops within a millisecond of a discard or a dispose, even for a full-screen image.
 - A commit lowers its graphics for the Kitty route once instead of three times: the deferral
   verdict, the deferred count and the write now share one plan, so the pixels of every image on
   screen are copied once per frame instead of three times.

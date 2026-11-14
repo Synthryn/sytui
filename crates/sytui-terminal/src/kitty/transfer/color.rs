@@ -56,6 +56,19 @@ fn srgb_to_display_p3(rgb: [u8; 3]) -> [u8; 3] {
         .map(|row| encode_sample(row[0] * linear[0] + row[1] * linear[1] + row[2] * linear[2]))
 }
 
+/// Convert `pixels` in place. UI surfaces hold few distinct colors: `converted` keeps each
+/// one that was already worked out.
+fn convert_pixels(converted: &mut HashMap<[u8; 3], [u8; 3]>, pixels: &mut [u8]) {
+    for pixel in pixels.chunks_exact_mut(4) {
+        let rgb = [pixel[0], pixel[1], pixel[2]];
+        let mapped = *converted.entry(rgb).or_insert_with(|| srgb_to_display_p3(rgb));
+        pixel[..3].copy_from_slice(&mapped);
+    }
+}
+
+/// Colors [`KittyImageColorSpace::encode_until`] remembers before it starts over.
+const MAX_REMEMBERED_COLORS: usize = 4096;
+
 impl KittyImageColorSpace {
     /// The samples to upload for straight-alpha sRGB `rgba` so the terminal
     /// shows the same colors as its cells do. Alpha is unchanged.
@@ -64,15 +77,37 @@ impl KittyImageColorSpace {
         if self == Self::Srgb {
             return Cow::Borrowed(rgba);
         }
-        // UI surfaces hold few distinct colors: convert each once.
-        let mut converted: HashMap<[u8; 3], [u8; 3]> = HashMap::new();
         let mut output = rgba.to_vec();
-        for pixel in output.chunks_exact_mut(4) {
-            let rgb = [pixel[0], pixel[1], pixel[2]];
-            let mapped = *converted.entry(rgb).or_insert_with(|| srgb_to_display_p3(rgb));
-            pixel[..3].copy_from_slice(&mapped);
-        }
+        convert_pixels(&mut HashMap::new(), &mut output);
         Cow::Owned(output)
+    }
+
+    /// [`Self::encode`] that asks `stop` before every `stride` bytes it converts and gives up
+    /// with `None` once it answers yes.
+    pub(crate) fn encode_until<'a>(
+        self,
+        rgba: &'a [u8],
+        stride: usize,
+        stop: &mut dyn FnMut() -> bool,
+    ) -> Option<Cow<'a, [u8]>> {
+        if self == Self::Srgb {
+            return Some(Cow::Borrowed(rgba));
+        }
+        let mut converted = HashMap::new();
+        let mut output = rgba.to_vec();
+        // Whole pixels per stride, so none is split between two.
+        for pixels in output.chunks_mut((stride / 4).max(1) * 4) {
+            if stop() {
+                return None;
+            }
+            // An image of many colors would grow the table until rehashing it outlasts a
+            // stride; such an image gains nothing from remembering them.
+            if converted.len() > MAX_REMEMBERED_COLORS {
+                converted.clear();
+            }
+            convert_pixels(&mut converted, pixels);
+        }
+        Some(Cow::Owned(output))
     }
 }
 
@@ -124,5 +159,23 @@ mod tests {
             let encoded = KittyImageColorSpace::DisplayP3.encode(&rgba);
             assert_eq!(&encoded[..3], &[gray, gray, gray]);
         }
+    }
+
+    #[test]
+    fn samples_encoded_in_strides_are_the_samples_encoded_whole() {
+        let rgba: Vec<u8> =
+            (0..40_u8).flat_map(|index| [index * 6, 58, 255 - index, 200]).collect();
+        for space in [KittyImageColorSpace::Srgb, KittyImageColorSpace::DisplayP3] {
+            for stride in [1, 4, 6, 64, 160, 4096] {
+                let encoded = space.encode_until(&rgba, stride, &mut || false);
+                assert_eq!(encoded, Some(space.encode(&rgba)), "{space:?} in strides of {stride}");
+            }
+        }
+        let mut asked = 0;
+        let stopped = KittyImageColorSpace::DisplayP3.encode_until(&rgba, 16, &mut || {
+            asked += 1;
+            asked == 3
+        });
+        assert_eq!((stopped, asked), (None, 3), "nothing is converted after the stop");
     }
 }

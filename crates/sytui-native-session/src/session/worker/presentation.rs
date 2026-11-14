@@ -1,4 +1,4 @@
-use std::sync::{Arc, Condvar, Mutex};
+use std::sync::{Arc, Condvar, Mutex, TryLockError};
 
 use super::super::CompactNativeEvent;
 use super::super::types::{
@@ -47,6 +47,20 @@ pub(super) fn publish_prepared_presentation(
     }
     drop(dispatch);
     Ok(true)
+}
+
+/// Whether the frame awaiting its decision will not be written, read without waiting for the
+/// state lock: `None` while the host has not decided or holds the lock.
+pub(super) fn presentation_abandoned(state: &Mutex<SessionState>) -> Option<bool> {
+    match state.try_lock() {
+        Ok(guard) if guard.disposed => Some(true),
+        Ok(guard) => match guard.prepared_presentation.as_ref() {
+            Some(prepared) => prepared.decision.as_ref().map(|(discard, _)| *discard),
+            None => Some(true),
+        },
+        Err(TryLockError::WouldBlock) => None,
+        Err(TryLockError::Poisoned(_)) => Some(true),
+    }
 }
 
 pub(super) fn await_presentation_decision(

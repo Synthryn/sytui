@@ -5,6 +5,7 @@ use super::KittyFrameBridge;
 use crate::{
     GraphicsCapabilityProfile, GraphicsContentHash, KittyGraphicsCapabilities,
     KittyImageColorSpace, KittyPayloadError, KittyTransferPayload, TransferMedia,
+    kitty::transfer::deflate::INTERRUPT_STRIDE_BYTES,
 };
 
 /// The digests and transfer payloads of a plan's new images, computed before its frame is
@@ -61,6 +62,16 @@ thread_local! {
         const { std::cell::Cell::new(0) };
 }
 
+/// `samples`, one image's pixels as the terminal reads them, packed and not yet compressed.
+fn packed_samples(
+    resource: &KittyFrameResource,
+    samples: &[u8],
+) -> Result<KittyTransferPayload, KittyPayloadError> {
+    #[cfg(test)]
+    PAYLOADS_BUILT.with(|built| built.set(built.get() + 1));
+    KittyTransferPayload::rgba(resource.width, resource.height, samples)
+}
+
 /// The in-band payload of one image: its samples as the terminal reads them, compressed when
 /// that is proven and smaller.
 pub(super) fn transfer_payload(
@@ -68,11 +79,7 @@ pub(super) fn transfer_payload(
     encoding: &GraphicsCapabilityProfile,
     resource: &KittyFrameResource,
 ) -> Result<KittyTransferPayload, KittyPayloadError> {
-    #[cfg(test)]
-    PAYLOADS_BUILT.with(|built| built.set(built.get() + 1));
-    let samples = color_space.encode(&resource.rgba);
-    KittyTransferPayload::rgba(resource.width, resource.height, &samples)
-        .and_then(|payload| payload.choose_compression(encoding))
+    packed_samples(resource, &color_space.encode(&resource.rgba))?.choose_compression(encoding)
 }
 
 impl KittyFrameBridge {
@@ -80,42 +87,66 @@ impl KittyFrameBridge {
     ///
     /// This reads the bridge and records nothing: dropping the result leaves no trace, and an
     /// image it did not foresee is hashed and encoded when the frame is prepared.
+    ///
+    /// `stop` is asked before each image and before every 16 KiB hashed or compressed. Once it
+    /// answers yes the images finished so far are returned and the rest are left to the frame.
     #[must_use]
     pub fn prepare_uploads(
         &self,
         plan: Arc<KittyFramePlan>,
         graphics: &KittyGraphicsCapabilities,
+        stop: &mut dyn FnMut() -> bool,
     ) -> KittyPreparedUploads {
-        let admitted = self.select_frame_resources(&plan);
-        // A temporary file holds raw pixels and is created by the write, so no payload is needed.
-        let in_band = !graphics.transfer.supports(TransferMedia::TemporaryFile);
-        let uploads = plan
-            .resources
-            .iter()
-            .filter_map(|resource| {
+        let mut uploads = BTreeMap::new();
+        if !stop() {
+            let admitted = self.select_frame_resources(&plan);
+            // A temporary file holds raw pixels and is created by the write: no payload needed.
+            let in_band = !graphics.transfer.supports(TransferMedia::TemporaryFile);
+            for resource in &plan.resources {
                 let key = (resource.id, resource.generation);
                 if !admitted.contains(&key) || self.resource_keys.contains_key(&key) {
-                    return None;
+                    continue;
                 }
-                let payload = in_band
-                    .then(|| {
-                        transfer_payload(self.image_color_space, &graphics.encoding, resource).ok()
-                    })
-                    .flatten();
-                Some((
-                    key,
-                    PreparedUpload {
-                        hash: GraphicsContentHash::from_bytes(&resource.rgba),
-                        payload,
-                    },
-                ))
-            })
-            .collect();
+                let Some(upload) = self.prepare_upload(resource, in_band, graphics, stop) else {
+                    break;
+                };
+                let _ = uploads.insert(key, upload);
+            }
+        }
         KittyPreparedUploads {
             plan,
             color_space: self.image_color_space,
             encoding: graphics.encoding,
             uploads,
         }
+    }
+
+    /// One image's digest and payload, or `None` once `stop` answers yes.
+    fn prepare_upload(
+        &self,
+        resource: &KittyFrameResource,
+        in_band: bool,
+        graphics: &KittyGraphicsCapabilities,
+        stop: &mut dyn FnMut() -> bool,
+    ) -> Option<PreparedUpload> {
+        let hash =
+            GraphicsContentHash::from_bytes_until(&resource.rgba, INTERRUPT_STRIDE_BYTES, stop)?;
+        if !in_band {
+            return Some(PreparedUpload { hash, payload: None });
+        }
+        let samples =
+            self.image_color_space.encode_until(&resource.rgba, INTERRUPT_STRIDE_BYTES, stop)?;
+        if stop() {
+            return None;
+        }
+        let payload = match packed_samples(resource, &samples) {
+            Ok(packed) => match packed.choose_compression_until(&graphics.encoding, stop) {
+                Ok(Some(payload)) => Some(payload),
+                Ok(None) => return None,
+                Err(_) => None,
+            },
+            Err(_) => None,
+        };
+        Some(PreparedUpload { hash, payload })
     }
 }

@@ -31,7 +31,8 @@ impl GraphicsResourceLedger {
     }
 
     /// Check `input` against the limits and return its digest. A `hash` computed ahead must be
-    /// the digest of `input.bytes`; it only saves reading them again.
+    /// the digest of `input.bytes`; it only saves reading them again, so debug and test builds
+    /// read them anyway and refuse another digest.
     pub(super) fn validate_input(
         &self,
         input: GraphicsResourceInput<'_>,
@@ -90,7 +91,13 @@ impl GraphicsResourceLedger {
                 });
             }
         }
-        Ok(hash.unwrap_or_else(|| GraphicsContentHash::from_bytes(input.bytes)))
+        let Some(hash) = hash else { return Ok(GraphicsContentHash::from_bytes(input.bytes)) };
+        debug_assert_eq!(
+            hash,
+            GraphicsContentHash::from_bytes(input.bytes),
+            "a digest computed ahead is not the digest of the admitted bytes"
+        );
+        Ok(hash)
     }
 
     pub(super) fn find_content(

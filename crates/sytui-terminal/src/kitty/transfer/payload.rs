@@ -11,6 +11,8 @@ use crate::{
     KittyField, KittyFormat, KittyTransmission,
 };
 
+use super::deflate::zlib_until;
+
 /// Maximum bytes retained by one direct Kitty payload.
 pub const MAX_KITTY_TRANSFER_PAYLOAD_BYTES: usize = 4 * 1024 * 1024;
 
@@ -520,18 +522,26 @@ impl KittyTransferPayload {
     /// Returns [`KittyPayloadError`] when the source is outside the bounded
     /// payload contract or compression cannot be represented safely.
     pub fn compress(&self) -> Result<Self, KittyPayloadError> {
+        Ok(self.compress_until(&mut || false)?.unwrap_or_else(|| self.clone()))
+    }
+
+    /// [`Self::compress`], giving up with `None` once `stop` answers yes.
+    fn compress_until(
+        &self,
+        stop: &mut dyn FnMut() -> bool,
+    ) -> Result<Option<Self>, KittyPayloadError> {
         if !matches!(self.compression(), GraphicsCompression::None) {
-            return Ok(self.clone());
+            return Ok(Some(self.clone()));
         }
-        let compressed = miniz_oxide::deflate::compress_to_vec_zlib(&self.bytes, 6);
+        let Some(compressed) = zlib_until(&self.bytes, stop)? else { return Ok(None) };
         if compressed.len() >= self.bytes.len() {
-            return Ok(self.clone());
+            return Ok(Some(self.clone()));
         }
         validate_opaque_len(compressed.len())?;
         let mut metadata = self.metadata;
         metadata.compression = GraphicsCompression::Zlib;
         metadata.payload_bytes = compressed.len();
-        Ok(Self { metadata, bytes: compressed })
+        Ok(Some(Self { metadata, bytes: compressed }))
     }
 
     /// Select compression using capability evidence.
@@ -548,16 +558,26 @@ impl KittyTransferPayload {
         &self,
         profile: &GraphicsCapabilityProfile,
     ) -> Result<Self, KittyPayloadError> {
+        Ok(self.choose_compression_until(profile, &mut || false)?.unwrap_or_else(|| self.clone()))
+    }
+
+    /// [`Self::choose_compression`] that asks `stop` before every stride it compresses and
+    /// gives up with `None` once it answers yes. The payload is the same bytes either way.
+    pub(crate) fn choose_compression_until(
+        &self,
+        profile: &GraphicsCapabilityProfile,
+        stop: &mut dyn FnMut() -> bool,
+    ) -> Result<Option<Self>, KittyPayloadError> {
         if !profile.supports_encoding(self.encoding()) {
             return Err(KittyPayloadError::EncodingUnavailable { format: self.format() });
         }
         if !matches!(self.compression(), GraphicsCompression::None) {
-            return self.clone().admit(profile);
+            return self.clone().admit(profile).map(Some);
         }
         if !profile.supports_compression(GraphicsCompression::Zlib) {
-            return Ok(self.clone());
+            return Ok(Some(self.clone()));
         }
-        self.compress()
+        self.compress_until(stop)
     }
 
     /// Decompress the payload to its exact original bytes.

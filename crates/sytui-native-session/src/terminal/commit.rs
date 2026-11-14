@@ -150,11 +150,16 @@ impl NativeTerminal {
 
     /// Hash and encode the images a write of `graphics` would upload, ahead of that write.
     /// Nothing reaches the terminal and the bridge records nothing, so a frame that is never
-    /// written costs only [`Self::discard_prepared_uploads`].
-    pub(crate) fn prepare_graphics_uploads(&mut self, graphics: &sytui_engine::GraphicsFramePlan) {
+    /// written costs only [`Self::discard_prepared_uploads`]. `stop` is asked before each image
+    /// and every 16 KiB within one; once it answers yes the rest is left to the write.
+    pub(crate) fn prepare_graphics_uploads(
+        &mut self,
+        graphics: &sytui_engine::GraphicsFramePlan,
+        stop: &mut dyn FnMut() -> bool,
+    ) {
         self.prepared_uploads = self.committed_graphics_plan(graphics).and_then(|plan| {
             let evidence = self.trusted_graphics_evidence()?;
-            Some(self.graphics.prepare_uploads(plan, &evidence.graphics))
+            Some(self.graphics.prepare_uploads(plan, &evidence.graphics, stop))
         });
     }
 

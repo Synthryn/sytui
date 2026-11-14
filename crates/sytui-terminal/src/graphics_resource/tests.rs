@@ -18,19 +18,93 @@ fn content_hash_matches_engine_vectors() {
     }
 }
 
+/// The digest of `b"abcd"`, evaluated here from the digest's definition so that neither
+/// implementation under test supplies its own expectation.
+const ABCD_DIGEST: [u8; 32] = {
+    let mut lanes = [
+        0xcbf2_9ce4_8422_2325_u64,
+        0x8422_2325_cbf2_9ce4_u64,
+        0x9e37_79b1_85eb_ca87_u64,
+        0xd6e8_feb8_6659_fd93_u64,
+    ];
+    let mut digest = [0; 32];
+    let mut lane = 0;
+    while lane < 4 {
+        let mut byte = b'a';
+        while byte <= b'd' {
+            lanes[lane] = (lanes[lane] ^ byte as u64).wrapping_mul(0x0100_0000_01b3);
+            byte += 1;
+        }
+        let bytes = lanes[lane].to_le_bytes();
+        let mut index = 0;
+        while index < 8 {
+            digest[lane * 8 + index] = bytes[index];
+            index += 1;
+        }
+        lane += 1;
+    }
+    digest
+};
+
 #[test]
-fn a_digest_computed_ahead_is_the_digest_of_the_admitted_resource() {
-    let bytes = [1, 2, 3, 4];
-    let hash = GraphicsContentHash::from_bytes(&bytes);
+fn a_digest_taken_in_strides_is_the_engine_digest() {
+    assert_eq!(GraphicsContentHash::from_bytes(b"abcd").as_bytes(), ABCD_DIGEST);
+    let bytes: Vec<u8> = (0..1000_u32).map(|index| (index * 7 + index / 13) as u8).collect();
+    for stride in [1, 3, 64, 999, 1000, 4096] {
+        let mut asked = 0;
+        let digest = GraphicsContentHash::from_bytes_until(&bytes, stride, &mut || {
+            asked += 1;
+            false
+        });
+        assert_eq!(digest, Some(GraphicsContentHash::from_bytes(&bytes)), "stride {stride}");
+        assert_eq!(asked, bytes.len().div_ceil(stride), "one look per stride of {stride}");
+    }
+    assert_eq!(
+        GraphicsContentHash::from_bytes_until(b"abcd", 2, &mut || false)
+            .map(|hash| hash.as_bytes()),
+        Some(ABCD_DIGEST)
+    );
+    let mut asked = 0;
+    let stopped = GraphicsContentHash::from_bytes_until(&bytes, 64, &mut || {
+        asked += 1;
+        asked == 3
+    });
+    assert_eq!((stopped, asked), (None, 3), "nothing is read after the stop");
+}
+
+#[test]
+fn a_digest_computed_ahead_admits_the_resource_a_plain_admission_does() {
+    let bytes = *b"abcd";
     let mut ahead = GraphicsResourceLedger::new();
     let mut plain = GraphicsResourceLedger::new();
-    let key = ahead.insert_hashed(rgba(1, &bytes), Some(hash)).expect("hashed insert");
+    let supplied = Some(GraphicsContentHash::new(ABCD_DIGEST));
+    let key = ahead.insert_hashed(rgba(1, &bytes), supplied).expect("hashed insert");
     assert_eq!(key, plain.insert(rgba(1, &bytes)).expect("insert"));
+    assert_eq!(key.hash().as_bytes(), ABCD_DIGEST);
     let next = [5, 6, 7, 8];
-    let hash = GraphicsContentHash::from_bytes(&next);
-    let key = ahead.replace_hashed(rgba(1, &next), Some(hash)).expect("hashed replace");
+    let supplied = GraphicsContentHash::from_bytes_until(&next, 3, &mut || false);
+    let key = ahead.replace_hashed(rgba(1, &next), supplied).expect("hashed replace");
     assert_eq!(key, plain.replace(rgba(1, &next)).expect("replace"));
     assert_eq!(ahead.bytes(key).expect("bytes"), next);
+}
+
+// The check is a debug assertion: a release build trusts the digest it is handed.
+#[cfg(debug_assertions)]
+#[test]
+#[should_panic(expected = "a digest computed ahead is not the digest of the admitted bytes")]
+fn inserting_under_the_digest_of_other_bytes_is_caught() {
+    let other = GraphicsContentHash::new(ABCD_DIGEST);
+    let _ = GraphicsResourceLedger::new().insert_hashed(rgba(1, &[5, 6, 7, 8]), Some(other));
+}
+
+#[cfg(debug_assertions)]
+#[test]
+#[should_panic(expected = "a digest computed ahead is not the digest of the admitted bytes")]
+fn replacing_under_the_digest_of_other_bytes_is_caught() {
+    let mut ledger = GraphicsResourceLedger::new();
+    let _ = ledger.insert(rgba(1, &[5, 6, 7, 8]));
+    let stale = GraphicsContentHash::from_bytes(&[5, 6, 7, 8]);
+    let _ = ledger.replace_hashed(rgba(1, &[9, 9, 9, 9]), Some(stale));
 }
 
 fn id(value: u64) -> GraphicsResourceId {

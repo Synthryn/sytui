@@ -23,6 +23,38 @@ impl GraphicsContentHash {
         Self(GraphicsResourceContentHash::from_bytes(bytes).as_bytes())
     }
 
+    /// [`Self::from_bytes`] that asks `stop` before every `stride` bytes and gives up with
+    /// `None` once it answers yes.
+    pub(crate) fn from_bytes_until(
+        bytes: &[u8],
+        stride: usize,
+        stop: &mut dyn FnMut() -> bool,
+    ) -> Option<Self> {
+        // The engine's digest has no resumable form, so its lanes are repeated here; the ledger
+        // checks every digest it is handed against the engine's in debug and test builds.
+        let mut lanes = [
+            0xcbf2_9ce4_8422_2325_u64,
+            0x8422_2325_cbf2_9ce4_u64,
+            0x9e37_79b1_85eb_ca87_u64,
+            0xd6e8_feb8_6659_fd93_u64,
+        ];
+        for chunk in bytes.chunks(stride.max(1)) {
+            if stop() {
+                return None;
+            }
+            for byte in chunk {
+                for lane in &mut lanes {
+                    *lane = (*lane ^ u64::from(*byte)).wrapping_mul(0x0100_0000_01b3);
+                }
+            }
+        }
+        let mut digest = [0_u8; GRAPHICS_CONTENT_HASH_BYTES];
+        for (bytes, lane) in digest.chunks_exact_mut(8).zip(lanes) {
+            bytes.copy_from_slice(&lane.to_le_bytes());
+        }
+        Some(Self(digest))
+    }
+
     /// Return the digest bytes.
     #[must_use]
     pub const fn as_bytes(self) -> [u8; GRAPHICS_CONTENT_HASH_BYTES] {

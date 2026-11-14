@@ -26,7 +26,8 @@ use super::outcome::{
     publish_output_failure, publish_worker_outcome, release_reserved_completed_event,
 };
 use super::presentation::{
-    PresentationDecision, await_presentation_decision, publish_prepared_presentation,
+    PresentationDecision, await_presentation_decision, presentation_abandoned,
+    publish_prepared_presentation,
 };
 use super::runtime::WorkerRuntime;
 use super::witness::{refresh_completed_input_witness, refresh_pending_input_witness};
@@ -349,11 +350,16 @@ pub(crate) fn execute_commit(
     };
     let presentation = if deferred {
         // The host takes about a frame's worth of work to decide, so the part of the write that
-        // needs no decision is done in that wait instead of after it.
-        if let Some(trace) = completion.as_mut() {
-            trace.enter(FramePhase::Output);
+        // needs no decision is done in that wait instead of after it. A frame already decided
+        // has no wait to fill, and one that will not be written is dropped within a stride.
+        if presentation_abandoned(state).is_none() {
+            if let Some(trace) = completion.as_mut() {
+                trace.enter(FramePhase::Output);
+            }
+            runtime.terminal.prepare_graphics_uploads(frame.graphics(), &mut || {
+                presentation_abandoned(state) == Some(true)
+            });
         }
-        runtime.terminal.prepare_graphics_uploads(frame.graphics());
         if let Some(trace) = completion.as_mut() {
             trace.enter(FramePhase::Scheduling);
         }

@@ -76,11 +76,15 @@ fn size(name: &str, cells: i64) -> Mutation {
 }
 
 fn scene(source: &[u8], limits: Limits) -> Vec<u8> {
+    sized_scene(source, limits, 12, 6)
+}
+
+fn sized_scene(source: &[u8], limits: Limits, columns: i64, rows: i64) -> Vec<u8> {
     let mut operations = vec![
         Mutation::CreateRoot { handle: handle(1) },
         Mutation::CreateView { handle: handle(2), parent: handle(1) },
-        size("width", 12),
-        size("height", 6),
+        size("width", columns),
+        size("height", rows),
         property(
             "image.source",
             PropertyValue::Bytes(
@@ -115,6 +119,77 @@ fn half_mebibyte_png_commits_and_uploads_through_the_kitty_route() {
     assert!(text.contains("\x1b_G") && text.contains("a=t"), "no Kitty upload");
     assert!(text.contains("a=p"), "no Kitty placement");
     session.dispose_handle().assert_value("dispose");
+}
+
+/// An image filling a 120 by 40 viewport of 8 by 16 pixel cells: 2.46 MiB of new pixels, far
+/// more than the worker can hash and compress inside the shutdown deadline in a test build.
+fn large_upload() -> Vec<u8> {
+    sized_scene(&noise_png(480, 320), Limits::DEFAULT, 120, 40)
+}
+
+fn large_viewport() -> NativeSession {
+    let session = NativeSession::with_event_limit_and_trusted_graphics(4);
+    session.resize_handle(120, 40).assert_value("resize");
+    let _ = drain_ready_input(&session, 1);
+    session
+}
+
+/// A session whose frame with [`large_upload`] is laid out and waits for its decision, so the
+/// worker is preparing the upload.
+fn preparing_a_large_upload() -> NativeSession {
+    let session = large_viewport();
+    session.defer_presentation_handle().assert_value("defer");
+    session.commit_handle(&large_upload()).assert_value("admit");
+    assert_eq!(drain_ready_events(&session, 1)[0].transaction, "1");
+    session
+}
+
+#[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "The bound under test is wall-clock time between a decision and its completion."
+)]
+fn a_discard_during_the_preparation_of_a_large_upload_completes_within_the_shutdown_deadline() {
+    let immediate = large_viewport();
+    immediate.commit_handle(&large_upload()).assert_value("admit");
+    assert_eq!(drain_ready_events(&immediate, 1)[0].transaction, "1");
+    let expected = immediate.drain_output_handle(u32::MAX).assert_value("output");
+    assert!(String::from_utf8_lossy(&expected).contains("a=t"), "the frame uploads the image");
+    immediate.dispose_handle().assert_value("dispose");
+
+    let session = preparing_a_large_upload();
+    let decided = std::time::Instant::now();
+    session
+        .present_commit_handle("1", true)
+        .assert_value("discard")
+        .wait_handle()
+        .assert_value("discarded");
+    let waited = decided.elapsed();
+    // The worker's shutdown deadline, which a dispose in the same state is held to.
+    assert!(
+        waited < std::time::Duration::from_millis(100),
+        "the discard waited {waited:?} behind the preparation"
+    );
+    assert_eq!(session.pending_output_handle().assert_value("pending output"), 0);
+
+    // Nothing of the abandoned preparation stayed: the successor uploads the image whole.
+    session.commit_handle(&batch(2)).assert_value("successor");
+    assert_eq!(drain_ready_events(&session, 1)[0].transaction, "2");
+    session
+        .present_commit_handle("2", false)
+        .assert_value("present")
+        .wait_handle()
+        .assert_value("presented");
+    assert_eq!(session.drain_output_handle(u32::MAX).assert_value("output"), expected);
+    session.dispose_handle().assert_value("dispose");
+}
+
+#[test]
+fn a_dispose_during_the_preparation_of_a_large_upload_completes_within_the_shutdown_deadline() {
+    let session = preparing_a_large_upload();
+    // One call, no retry: a worker still preparing past the deadline fails it.
+    session.dispose_handle().assert_value("dispose inside the shutdown deadline");
+    assert!(session.is_disposed_handle().assert_value("disposed"));
 }
 
 #[test]
