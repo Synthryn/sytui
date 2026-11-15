@@ -6,6 +6,10 @@
 
 include!("probe_ids.rs");
 include!("probe_engine.rs");
+include!("probe_capabilities.rs");
+include!("probe_parsing.rs");
+include!("probe_errors.rs");
+include!("probe_queries.rs");
 include!("static_probe.rs");
 
 #[cfg(test)]

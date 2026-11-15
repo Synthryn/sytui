@@ -1,0 +1,489 @@
+use super::*;
+
+#[test]
+fn clipboard_write_refuses_a_headless_terminal() {
+    let session = NativeSession::with_event_limit(4);
+    let error = session.write_clipboard_text_handle("copied").err().expect("refused");
+    assert_eq!(error.message(), "native clipboard write requires a physical terminal");
+}
+
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+#[test]
+fn mouse_mode_completion_waits_across_queued_timeout_until_worker_settles() {
+    let hook = RenderDelayHook::new();
+    let session = NativeSession::with_event_limit_and_render_hook(4, Arc::clone(&hook));
+    session.commit_with_context_handle(&dense_text_batch(1), context(1)).expect("commit accepted");
+    hook.entered.wait();
+
+    mark_test_terminal_physical(&session);
+    let completion = session.set_mouse_mode_lease_handle(false).expect("mouse release queued");
+    let (completed, result) = std::sync::mpsc::sync_channel(1);
+    let waiter = std::thread::spawn(move || {
+        completed
+            .send(completion.wait_until_complete_handle())
+            .expect("completion waiter remains open");
+    });
+    assert!(matches!(result.try_recv(), Err(std::sync::mpsc::TryRecvError::Empty)));
+
+    let first_result =
+        result.recv_timeout(COMPLETION_WAIT_TIMEOUT + std::time::Duration::from_millis(250));
+    let remained_pending = matches!(&first_result, Err(std::sync::mpsc::RecvTimeoutError::Timeout));
+    assert!(
+        session
+            .state
+            .lock()
+            .expect("session state")
+            .work
+            .iter()
+            .any(|work| matches!(work, PendingWork::TerminalControl { .. })),
+        "mouse mode command remains queued behind the delayed frame",
+    );
+    hook.release.wait();
+    let completion_result = match first_result {
+        Ok(completion_result) => completion_result,
+        Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
+            result.recv_timeout(std::time::Duration::from_secs(5)).unwrap_or_else(|_| {
+                Err(crate::BindingError::internal(
+                    "mouse mode worker did not settle after backlog release",
+                ))
+            })
+        }
+        Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
+            Err(crate::BindingError::internal("mouse mode completion waiter disconnected"))
+        }
+    };
+    assert!(remained_pending, "a receive timeout must not reject a live worker command");
+    assert_eq!(completion_result, Ok(()));
+    waiter.join().expect("completion waiter joins");
+    let state = session.state.lock().expect("settled session state");
+    assert!(state.work.is_empty());
+    assert_eq!(state.in_flight, 0);
+    assert!(state.in_flight_work.is_none());
+    assert_eq!(state.pending_work_bytes, 0);
+    drop(state);
+    assert!(!session.drain_output_handle(u32::MAX).expect("completed frame output").is_empty());
+}
+
+#[test]
+fn mouse_mode_lease_admission_captures_generation_after_route_handoff_and_resize() {
+    let hook = RenderDelayHook::new();
+    let session = NativeSession::with_event_limit_and_render_hook(8, Arc::clone(&hook));
+    let headless =
+        session.set_mouse_mode_lease_handle(false).err().expect("headless operation is rejected");
+    assert_eq!(headless.kind(), crate::BindingErrorKind::InvalidState);
+    assert!(session.state.lock().expect("session state").work.is_empty());
+
+    session.commit_with_context_handle(&root_batch(1), context(1)).expect("commit accepted");
+    hook.entered.wait();
+    mark_test_terminal_physical(&session);
+    session
+        .bind_host_route_witness_handle(Some(NativeHostRouteWitness {
+            route: String::from("ssh"),
+            route_generation: String::from("host-2"),
+            epoch: String::from("2"),
+        }))
+        .expect("route generation advances");
+    session.resize_handle(40, 10).expect("terminal resize advances generation");
+    let current_generation = {
+        let state = session.state.lock().expect("session state");
+        ProbeGeneration::new(
+            state.input_parser.session_generation(),
+            state.input_parser.route_generation().to_owned(),
+        )
+        .expect("current input-parser generation")
+    };
+    let completion =
+        session.set_mouse_mode_lease_handle(false).expect("current generation release queues");
+    {
+        let state = session.state.lock().expect("session state");
+        let generation = state.work.iter().find_map(|work| match work {
+            PendingWork::TerminalControl { command, .. } => Some(command.generation().clone()),
+            _ => None,
+        });
+        assert_eq!(generation, Some(current_generation));
+    }
+    hook.release.wait();
+    assert_eq!(completion.wait_handle(), Ok(()));
+}
+
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+#[test]
+fn mouse_mode_write_serializes_route_change_after_generation_check() {
+    let (session, hook) = session_with_worker_panic(
+        WorkerOperationKind::MouseModeLease,
+        WorkerPanicPoint::AfterPublication,
+    );
+    let session = Arc::new(session);
+    let generation = mark_test_terminal_physical(&session);
+    let current_route = generation.route().to_owned();
+    let completion = session
+        .submit_mouse_mode_lease_command_handle(NativeMouseModeLeaseCommand::Release(generation))
+        .expect("mouse release queued");
+    hook.entered.wait();
+    assert!(matches!(session.wake_dispatch.try_lock(), Err(std::sync::TryLockError::WouldBlock)));
+
+    let route_session = Arc::clone(&session);
+    let (started, started_rx) = std::sync::mpsc::sync_channel(1);
+    let (completed, completed_rx) = std::sync::mpsc::sync_channel(1);
+    let route_update = std::thread::spawn(move || {
+        started.send(()).expect("test remains open");
+        let result = route_session.bind_host_route_witness_handle(Some(NativeHostRouteWitness {
+            route: String::from("ssh"),
+            route_generation: String::from("host-3"),
+            epoch: String::from("3"),
+        }));
+        completed.send(result).expect("test remains open");
+    });
+    started_rx.recv_timeout(std::time::Duration::from_secs(5)).expect("route update started");
+    assert!(matches!(completed_rx.try_recv(), Err(std::sync::mpsc::TryRecvError::Empty)));
+    assert_eq!(
+        session.state.lock().expect("session state").input_parser.route_generation(),
+        current_route
+    );
+
+    hook.release.wait();
+    assert_eq!(completion.wait_handle(), Ok(()));
+    assert!(
+        completed_rx
+            .recv_timeout(std::time::Duration::from_secs(5))
+            .expect("route update completion")
+            .expect("route update accepted")
+    );
+    route_update.join().expect("route update thread joins");
+}
+
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+#[test]
+fn in_flight_mouse_mode_completion_precedes_overlapping_dispose() {
+    let (session, hook) = session_with_worker_panic(
+        WorkerOperationKind::MouseModeLease,
+        WorkerPanicPoint::AfterPublication,
+    );
+    let session = Arc::new(session);
+    let generation = mark_test_terminal_physical(&session);
+    let completion = session
+        .submit_mouse_mode_lease_command_handle(NativeMouseModeLeaseCommand::Release(generation))
+        .expect("mouse release queued");
+    hook.entered.wait();
+    let close_session = Arc::clone(&session);
+    let (started, started_rx) = std::sync::mpsc::sync_channel(1);
+    let (closed, closed_rx) = std::sync::mpsc::sync_channel(1);
+    let closer = std::thread::spawn(move || {
+        started.send(()).expect("test remains open");
+        closed.send(close_session.dispose_handle()).expect("test remains open");
+    });
+    started_rx.recv_timeout(std::time::Duration::from_secs(5)).expect("close started");
+    assert!(!session.state.lock().expect("session state").disposed);
+    assert!(matches!(session.wake_dispatch.try_lock(), Err(std::sync::TryLockError::WouldBlock)));
+
+    hook.release.wait();
+    assert_eq!(completion.wait_handle(), Ok(()));
+    closed_rx
+        .recv_timeout(std::time::Duration::from_secs(5))
+        .expect("close completion")
+        .expect("close succeeds");
+    closer.join().expect("close thread joins");
+    assert!(session.state.lock().expect("session state").disposed);
+}
+
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+#[test]
+fn dispose_winning_while_mouse_mode_is_queued_returns_explicit_error() {
+    let render = RenderDelayHook::new();
+    let session = Arc::new(NativeSession::with_event_limit_and_render_hook(4, Arc::clone(&render)));
+    session.commit_with_context_handle(&root_batch(1), context(1)).expect("commit accepted");
+    render.entered.wait();
+    let generation = mark_test_terminal_physical(&session);
+    let completion = session
+        .submit_mouse_mode_lease_command_handle(NativeMouseModeLeaseCommand::Release(generation))
+        .expect("mouse release queued behind commit");
+
+    let close_session = Arc::clone(&session);
+    let (started, started_rx) = std::sync::mpsc::sync_channel(1);
+    let (closed, closed_rx) = std::sync::mpsc::sync_channel(1);
+    let closer = std::thread::spawn(move || {
+        started.send(()).expect("test remains open");
+        closed.send(close_session.dispose_handle()).expect("test remains open");
+    });
+    started_rx.recv_timeout(std::time::Duration::from_secs(5)).expect("close started");
+    let disposed =
+        crate::test_wait::wait_until(|| session.state.lock().expect("session state").disposed);
+    assert!(disposed, "dispose should cancel queued mouse work before joining");
+    render.release.wait();
+    closed_rx
+        .recv_timeout(std::time::Duration::from_secs(5))
+        .expect("close completion")
+        .expect("close succeeds");
+    closer.join().expect("close thread joins");
+
+    let error = completion.wait_handle().expect_err("closed session rejects queued command");
+    assert_eq!(error.message(), "native session is already disposed");
+}
+
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+#[test]
+fn refused_clipboard_write_fails_alone_and_frames_continue() {
+    let session = NativeSession::with_event_limit(8);
+    session.commit_with_context_handle(&root_batch(1), context(1)).expect("commit accepted");
+    let _ = drain_ready_events(&session, 8);
+    // A physical observation whose terminal forbids VT controls (TERM=dumb).
+    mark_test_terminal_physical(&session);
+
+    let completion = session.write_clipboard_text_handle("copied").expect("admitted");
+    let error = completion.wait_until_complete_handle().expect_err("refused by the worker");
+    assert_eq!(error.message(), "native terminal control sequences are disabled for this terminal");
+    assert!(!error.is_output_fenced());
+
+    session
+        .commit_with_context_handle(&empty_commit_batch(2), context(2))
+        .expect("later frame accepted");
+    let events = drain_ready_events(&session, 8);
+    assert!(!events.is_empty(), "the later frame completes");
+}
+
+#[test]
+fn mouse_mode_command_rechecks_generation_when_worker_reaches_it() {
+    let hook = RenderDelayHook::new();
+    let session = NativeSession::with_event_limit_and_render_hook(4, Arc::clone(&hook));
+    session.commit_with_context_handle(&root_batch(1), context(1)).expect("commit accepted");
+    hook.entered.wait();
+
+    mark_test_terminal_physical(&session);
+    let completion =
+        session.set_mouse_mode_lease_handle(false).expect("current mouse release queued");
+    session.resize_handle(40, 10).expect("new terminal generation queued");
+    hook.release.wait();
+
+    let error = completion.wait_handle().expect_err("queued generation became stale");
+    assert_eq!(error.code(), "SYTUI_NAPI_STALE_GENERATION");
+}
+
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+#[test]
+fn mouse_mode_terminal_errors_reach_the_completion() {
+    let session = NativeSession::with_event_limit(4);
+    mark_test_terminal_physical(&session);
+    let completion = session.set_mouse_mode_lease_handle(true).expect("mouse acquire queued");
+
+    let error = completion.wait_handle().expect_err("headless backend rejects acquire");
+    assert_eq!(error.message(), "native mouse mode lease requires a physical terminal",);
+    let state = session.state.lock().expect("session state");
+    assert_eq!(state.pending_work_bytes, 0);
+    assert_eq!(state.in_flight, 0);
+}
+
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+#[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "The PTY subprocess test needs bounded wall-clock deadlines for real OS IO."
+)]
+fn physical_mouse_mode_write_failure_fails_closed_and_disposes()
+-> Result<(), Box<dyn std::error::Error>> {
+    use rustix::fs::{Mode, OFlags, fcntl_getfl, fcntl_setfl, open};
+    use rustix::pty::{OpenptFlags, grantpt, openpt, ptsname, unlockpt};
+    use rustix::termios::{Winsize, tcsetwinsize};
+    use std::io::Write;
+    use std::process::{Command, Stdio};
+
+    const CHILD_MARKER: &str = "SYTUI_1715_MOUSE_PTY_CHILD";
+    const CONTROL_SOCKET_ENV: &str = "SYTUI_1715_MOUSE_CONTROL_SOCKET";
+    const READY_MARKER: &str = "SYTUI_1715_MOUSE_PTY_READY";
+    const ACK_MARKER: &[u8] = b"SYTUI_1715_MOUSE_ACK";
+    const CHILD_TEST: &str =
+        "session::viewport_tests::physical_child::physical_mouse_mode_write_failure_child";
+
+    let master = openpt(OpenptFlags::RDWR | OpenptFlags::NOCTTY)?;
+    // The child must not inherit a master that would keep the slave connected.
+    rustix::io::fcntl_setfd(&master, rustix::io::FdFlags::CLOEXEC)?;
+    grantpt(&master)?;
+    unlockpt(&master)?;
+    let slave_name = ptsname(&master, Vec::new())?;
+    let slave =
+        std::fs::File::from(open(&slave_name, OFlags::RDWR | OFlags::NOCTTY, Mode::empty())?);
+    tcsetwinsize(&slave, Winsize { ws_row: 24, ws_col: 80, ws_xpixel: 0, ws_ypixel: 0 })?;
+    let child_stdout = slave.try_clone()?;
+
+    let (control_listener, control_path) = bind_test_control_socket()?;
+    let _control_path = TestSocketPath(control_path.clone());
+    let mut master_file = std::fs::File::from(master);
+    let flags = fcntl_getfl(&master_file)?;
+    fcntl_setfl(&master_file, flags | OFlags::NONBLOCK)?;
+    let drain_master = master_file.try_clone()?;
+    let (drain_stop_sender, drain_stop_receiver) = std::sync::mpsc::sync_channel(1);
+    let drain_thread =
+        std::thread::spawn(move || drain_pty_until_stopped(drain_master, drain_stop_receiver));
+
+    let mut child = match Command::new(std::env::current_exe()?)
+        .args(["--exact", CHILD_TEST, "--quiet"])
+        .env(CHILD_MARKER, "1")
+        .env(CONTROL_SOCKET_ENV, &control_path)
+        .env("MOSH_CONNECTION", "test")
+        // A VT terminal type lets the physical owner take the alternate screen.
+        .env("TERM", "xterm-256color")
+        .stdin(Stdio::from(slave))
+        .stdout(Stdio::from(child_stdout))
+        .stderr(Stdio::piped())
+        .spawn()
+    {
+        Ok(child) => child,
+        Err(error) => {
+            let _ = drain_stop_sender.send(());
+            let _ = drain_thread.join();
+            return Err(error.into());
+        }
+    };
+    let child_stderr = child
+        .stderr
+        .take()
+        .ok_or_else(|| std::io::Error::other("PTY child stderr was not captured"))?;
+    let (stderr_sender, stderr_receiver) = std::sync::mpsc::sync_channel(8);
+    let stderr_reader = std::thread::spawn(move || {
+        use std::io::BufRead;
+
+        let mut reader = std::io::BufReader::new(child_stderr);
+        loop {
+            let mut line = String::new();
+            match reader.read_line(&mut line) {
+                Ok(0) => break,
+                Ok(_) => {
+                    if stderr_sender.send(line).is_err() {
+                        break;
+                    }
+                }
+                Err(error) => {
+                    let _ = stderr_sender.send(format!("PTY stderr read failed: {error}"));
+                    break;
+                }
+            }
+        }
+    });
+
+    let startup_deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    let mut stderr_text = String::new();
+    let ready = loop {
+        let remaining = startup_deadline.saturating_duration_since(std::time::Instant::now());
+        if remaining.is_zero() {
+            break false;
+        }
+        match stderr_receiver.recv_timeout(remaining) {
+            Ok(line) => {
+                stderr_text.push_str(&line);
+                if line.trim() == READY_MARKER {
+                    break true;
+                }
+                if line.starts_with("SYTUI_1715_MOUSE_PTY_ERROR:") {
+                    break false;
+                }
+            }
+            Err(_) => break false,
+        }
+    };
+    if !ready {
+        for line in stderr_receiver.try_iter() {
+            stderr_text.push_str(&line);
+        }
+        let _ = child.kill();
+        let _ = child.wait();
+        let _ = drain_stop_sender.send(());
+        let _ = drain_thread.join();
+        for line in stderr_receiver.try_iter() {
+            stderr_text.push_str(&line);
+        }
+        let _ = stderr_reader.join();
+        return Err(format!("PTY child did not reach its write gate: {stderr_text}").into());
+    }
+
+    let _ = drain_stop_sender.send(());
+    let mut output = match drain_thread.join() {
+        Ok(Ok(output)) => output,
+        Ok(Err(error)) => {
+            let _ = child.kill();
+            let _ = child.wait();
+            let _ = stderr_reader.join();
+            return Err(error.into());
+        }
+        Err(_) => {
+            let _ = child.kill();
+            let _ = child.wait();
+            let _ = stderr_reader.join();
+            return Err("PTY drain thread panicked".into());
+        }
+    };
+    let mut control_stream = match accept_test_control_socket(&control_listener) {
+        Ok(stream) => stream,
+        Err(error) => {
+            let _ = child.kill();
+            let _ = child.wait();
+            let _ = stderr_reader.join();
+            return Err(error.into());
+        }
+    };
+    output.extend(read_available_pty_output(&mut master_file)?);
+    // A full queue can regain space without a reader on Linux; hangup makes writes fail.
+    // The drain thread has closed its clone, so this closes the last master.
+    drop(master_file);
+    control_stream.write_all(b"\n")?;
+    control_stream.flush()?;
+
+    let child_status = match wait_for_pty_child(&mut child, &stderr_receiver, &mut stderr_text) {
+        Ok(status) => status,
+        Err(error) => {
+            let _ = stderr_reader.join();
+            for line in stderr_receiver.try_iter() {
+                stderr_text.push_str(&line);
+            }
+            return Err(format!("{error}; child stderr: {stderr_text}").into());
+        }
+    };
+    stderr_reader.join().map_err(|_| "PTY stderr reader panicked")?;
+    for line in stderr_receiver.try_iter() {
+        stderr_text.push_str(&line);
+    }
+    assert!(child_status.success(), "PTY child {child_status:?} failed: {stderr_text}");
+
+    let track_enable = b"\x1b[?1003h";
+    let sgr_enable = b"\x1b[?1006h";
+    let track_enable_at = output
+        .windows(track_enable.len())
+        .position(|window| window == track_enable)
+        .ok_or("PTY did not receive DEC any-motion tracking enable")?;
+    let sgr_enable_at = output
+        .windows(sgr_enable.len())
+        .position(|window| window == sgr_enable)
+        .ok_or("PTY did not receive DEC SGR enable")?;
+    let track_disable = b"\x1b[?1003l";
+    let sgr_disable = b"\x1b[?1006l";
+    let ack_at = output
+        .windows(ACK_MARKER.len())
+        .position(|window| window == ACK_MARKER)
+        .ok_or("PTY did not receive the post-flush acknowledgement marker")?;
+    let offsets = |needle: &[u8]| {
+        output
+            .windows(needle.len())
+            .enumerate()
+            .filter_map(|(offset, window)| (window == needle).then_some(offset))
+            .collect::<Vec<_>>()
+    };
+    let track_enable_offsets = offsets(track_enable);
+    let sgr_enable_offsets = offsets(sgr_enable);
+    let track_disable_offsets = offsets(track_disable);
+    let sgr_disable_offsets = offsets(sgr_disable);
+    // Writes after the injected hang-up fail, so primary-screen restoration is outside
+    // this transcript; entry must precede the first mode lease.
+    let alternate_enter = offsets(b"\x1b[?1049h");
+    assert_eq!(alternate_enter.len(), 1, "the physical owner enters the alternate screen once");
+    assert!(alternate_enter[0] < track_enable_at);
+    assert_eq!(track_enable_offsets.len(), 2);
+    assert_eq!(sgr_enable_offsets.len(), 2);
+    assert_eq!(track_disable_offsets.len(), 1);
+    assert_eq!(sgr_disable_offsets.len(), 1);
+    assert!(track_enable_at < sgr_enable_at && sgr_enable_at < ack_at);
+    assert!(
+        ack_at < sgr_disable_offsets[0]
+            && sgr_disable_offsets[0] < track_disable_offsets[0]
+            && track_disable_offsets[0] < track_enable_offsets[1]
+            && track_enable_offsets[1] < sgr_enable_offsets[1]
+    );
+    Ok(())
+}

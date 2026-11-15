@@ -5,6 +5,8 @@
 //! layer); chunking and rendering policy live above it.
 
 include!("model.rs");
+include!("model_field.rs");
+include!("model_error.rs");
 include!("encode.rs");
 
 #[cfg(test)]

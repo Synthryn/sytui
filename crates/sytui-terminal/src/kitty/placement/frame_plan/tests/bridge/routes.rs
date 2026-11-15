@@ -1,0 +1,435 @@
+use super::*;
+
+#[test]
+fn fresh_visibility_recomputes_subcell_offset_even_when_footprint_is_unchanged() {
+    let (text, graphics) = interactive_proof();
+    let mut initial = bridge_plan(ClipRect::new(0, 0, 16, 16), Some(ClipRect::new(0, 0, 8, 16)));
+    let mut bridge = KittyFrameBridge::new();
+    let (next, first) =
+        bridge.prepare(b"", &initial, Some(&text), Some(&graphics)).expect("initial frame");
+    let mut session = crate::TerminalSession::open_headless(
+        crate::testing::FakeTerminalIo::default(),
+        crate::testing::FakeTerminalPlatform::default(),
+    )
+    .expect("session");
+    first.write_to(&mut session, None).expect("initial write");
+    bridge = next;
+    initial.placements[0].visible_destination = Some(ClipRect::new(1, 0, 7, 16));
+    let (_, update) =
+        bridge.prepare(b"", &initial, Some(&text), Some(&graphics)).expect("fresh visibility");
+    assert!(!update.as_bytes().windows(4).any(|window| window == b"a=d,"));
+    assert!(update.as_bytes().windows(3).any(|window| window == b"X=1"));
+    assert!(update.as_bytes().windows(5).any(|window| window == b"p=1,x"));
+}
+
+#[test]
+fn bridge_candidate_is_not_published_when_the_envelope_write_fails() {
+    let (text, graphics) = proof();
+    let plan = bridge_plan(ClipRect::new(0, 0, 8, 16), Some(ClipRect::new(0, 0, 8, 16)));
+    let bridge = KittyFrameBridge::new();
+    let (candidate, envelope) =
+        bridge.prepare(b"", &plan, Some(&text), Some(&graphics)).expect("frame");
+    let mut io = crate::testing::FakeTerminalIo::default();
+    io.fail_after_bytes(2, crate::TerminalIoError::Failed);
+    let mut session =
+        crate::TerminalSession::open_headless(io, crate::testing::FakeTerminalPlatform::default())
+            .expect("session");
+    assert!(envelope.write_to(&mut session, None).is_err());
+    assert_eq!(bridge.residency_count(), 0);
+    let (_, retry) = bridge.prepare(b"", &plan, Some(&text), Some(&graphics)).expect("retry frame");
+    assert!(retry.as_bytes().windows(4).any(|window| window == b"a=t,"));
+    let _ = candidate;
+}
+
+#[test]
+fn failed_reflow_cleanup_retains_old_and_candidate_placement_ids() {
+    let (text, graphics) = proof();
+    let initial = bridge_plan(ClipRect::new(0, 0, 8, 16), Some(ClipRect::new(0, 0, 8, 16)));
+    let mut bridge = KittyFrameBridge::new();
+    let (next, first) =
+        bridge.prepare(b"", &initial, Some(&text), Some(&graphics)).expect("initial frame");
+    let mut session = crate::TerminalSession::open_headless(
+        crate::testing::FakeTerminalIo::default(),
+        crate::testing::FakeTerminalPlatform::default(),
+    )
+    .expect("session");
+    first.write_to(&mut session, None).expect("initial write");
+    bridge = next;
+
+    let moved = bridge_plan(ClipRect::new(8, 0, 8, 16), Some(ClipRect::new(8, 0, 8, 16)));
+    let (candidate, _) =
+        bridge.prepare(b"", &moved, Some(&text), Some(&graphics)).expect("movement frame");
+    let generation = ProbeGeneration::new(7, "kitty").expect("generation");
+    let (_, cleanup) = bridge
+        .prepare_cleanup_after_failure(&candidate, b"cells", usize::MAX, &generation)
+        .expect("failure cleanup");
+    let bytes = cleanup.as_bytes();
+    assert!(bytes.windows(6).any(|window| window == b"p=1,d="));
+    assert!(bytes.windows(6).any(|window| window == b"p=2,d="));
+    let first_delete = bytes
+        .windows(6)
+        .position(|window| window == b"p=1,d=")
+        .unwrap_or_else(|| panic!("old placement delete"));
+    let second_delete = bytes
+        .windows(6)
+        .position(|window| window == b"p=2,d=")
+        .unwrap_or_else(|| panic!("candidate placement delete"));
+    let image_free = bytes
+        .windows(3)
+        .position(|window| window == b"d=I")
+        .unwrap_or_else(|| panic!("image free"));
+    assert!(first_delete < second_delete && second_delete < image_free);
+    assert!(bytes.ends_with(b"cells"));
+}
+
+#[test]
+fn capability_loss_emits_cleanup_without_publishing_until_delete_succeeds() {
+    let (text, graphics) = proof();
+    let plan = bridge_plan(ClipRect::new(0, 0, 8, 16), Some(ClipRect::new(0, 0, 8, 16)));
+    let mut bridge = KittyFrameBridge::new();
+    let (next, first) =
+        bridge.prepare(b"cells", &plan, Some(&text), Some(&graphics)).expect("initial frame");
+    let mut session = crate::TerminalSession::open_headless(
+        crate::testing::FakeTerminalIo::default(),
+        crate::testing::FakeTerminalPlatform::default(),
+    )
+    .expect("session");
+    first.write_to(&mut session, None).expect("initial write");
+    bridge = next;
+    assert_eq!(bridge.residency_count(), 1);
+
+    let generation = ProbeGeneration::new(7, "kitty").expect("generation");
+    let (clean, cleanup) = bridge
+        .prepare_cleanup_for_generation(b"cells", usize::MAX, &generation)
+        .expect("capability downgrade cleanup");
+    assert!(cleanup.as_bytes().windows(4).any(|window| window == b"a=d,"));
+    assert_eq!(bridge.residency_count(), 1);
+    assert_eq!(clean.residency_count(), 0);
+    cleanup.write_to(&mut session, None).expect("cleanup write");
+}
+
+#[test]
+fn missing_kitty_proof_keeps_cell_fallback_free_of_unproven_deletes() {
+    let (text, graphics) = proof();
+    let plan = bridge_plan(ClipRect::new(0, 0, 8, 16), Some(ClipRect::new(0, 0, 8, 16)));
+    let bridge = KittyFrameBridge::new();
+    let (bridge, first) = bridge.prepare(b"", &plan, Some(&text), Some(&graphics)).expect("frame");
+    let mut session = crate::TerminalSession::open_headless(
+        crate::testing::FakeTerminalIo::default(),
+        crate::testing::FakeTerminalPlatform::default(),
+    )
+    .expect("session");
+    first.write_to(&mut session, None).expect("write");
+
+    let (_, fallback) = bridge.prepare(b"cells", &plan, Some(&text), None).expect("cell fallback");
+    assert_eq!(fallback.as_bytes(), b"cells");
+    assert!(bridge.has_state());
+}
+
+#[test]
+fn route_change_never_sends_cleanup_to_the_replacement_endpoint() {
+    let (text, graphics) = proof();
+    let plan = bridge_plan(ClipRect::new(0, 0, 8, 16), Some(ClipRect::new(0, 0, 8, 16)));
+    let mut bridge = KittyFrameBridge::new();
+    let (next, first) =
+        bridge.prepare(b"cells", &plan, Some(&text), Some(&graphics)).expect("frame");
+    let mut session = crate::TerminalSession::open_headless(
+        crate::testing::FakeTerminalIo::default(),
+        crate::testing::FakeTerminalPlatform::default(),
+    )
+    .expect("session");
+    first.write_to(&mut session, None).expect("write");
+    bridge = next;
+    let candidate = bridge
+        .prepare_cleanup_after_failure(
+            &bridge,
+            b"cells",
+            usize::MAX,
+            &ProbeGeneration::new(7, "other-route").expect("generation"),
+        )
+        .expect("route cleanup");
+    assert_eq!(candidate.1.as_bytes(), b"cells");
+    assert!(!candidate.1.as_bytes().windows(4).any(|window| window == b"a=d,"));
+}
+
+#[test]
+fn failed_new_route_frame_cleans_current_route_candidate_ids() {
+    let (text, graphics) = proof();
+    let initial = bridge_plan(ClipRect::new(0, 0, 8, 16), Some(ClipRect::new(0, 0, 8, 16)));
+    let bridge = KittyFrameBridge::new();
+    let (bridge, first) =
+        bridge.prepare(b"", &initial, Some(&text), Some(&graphics)).expect("frame");
+    assert_eq!(bridge.generation.as_ref().map(|generation| generation.1.as_str()), Some("kitty"));
+    let mut session = crate::TerminalSession::open_headless(
+        crate::testing::FakeTerminalIo::default(),
+        crate::testing::FakeTerminalPlatform::default(),
+    )
+    .expect("session");
+    first.write_to(&mut session, None).expect("write");
+    let mut changed = bridge_plan(ClipRect::new(0, 0, 8, 16), Some(ClipRect::new(0, 0, 8, 16)));
+    changed.geometry.session_generation = 8;
+    changed.geometry.route_generation = String::from("other-route");
+    changed.placements[0].id = 2;
+    changed.placements.push(KittyFramePlacement {
+        id: 3,
+        source_order: 1,
+        ..changed.placements[0]
+    });
+    let (next_text, mut next_graphics) = proof_for(8, "other-route");
+    next_graphics.composition.static_composition = CapabilityEvidenceRecord::new(
+        CapabilityEvidence::Supported,
+        CapabilityEvidenceSource::ProbeReply,
+        CapabilityConfidence::Confirmed,
+        8,
+        2,
+    );
+    let (candidate, _) = bridge
+        .prepare(b"", &changed, Some(&next_text), Some(&next_graphics))
+        .expect("new route frame");
+    assert_eq!(
+        candidate.generation.as_ref().map(|generation| generation.1.as_str()),
+        Some("other-route")
+    );
+    assert_eq!(candidate.placement_tokens.keys().copied().collect::<Vec<_>>(), vec![2, 3]);
+    let cleanup = bridge
+        .prepare_cleanup_after_failure(
+            &candidate,
+            b"cells",
+            usize::MAX,
+            &ProbeGeneration::new(8, "other-route").expect("generation"),
+        )
+        .expect("candidate cleanup")
+        .1;
+    assert!(cleanup.as_bytes().windows(5).any(|window| window == b"p=2,d"));
+}
+
+#[test]
+fn same_route_resize_cleanup_precedes_cells_before_namespace_reuse() {
+    let (text, graphics) = proof();
+    let plan = bridge_plan(ClipRect::new(0, 0, 8, 16), Some(ClipRect::new(0, 0, 8, 16)));
+    let bridge = KittyFrameBridge::new();
+    let (bridge, first) = bridge.prepare(b"", &plan, Some(&text), Some(&graphics)).expect("frame");
+    let mut session = crate::TerminalSession::open_headless(
+        crate::testing::FakeTerminalIo::default(),
+        crate::testing::FakeTerminalPlatform::default(),
+    )
+    .expect("session");
+    first.write_to(&mut session, None).expect("write");
+    let resized = ProbeGeneration::new(8, "kitty").expect("generation");
+    let (candidate, cleanup) = bridge
+        .prepare_cleanup_for_generation(b"cells", usize::MAX, &resized)
+        .expect("same route cleanup");
+    assert!(cleanup.as_bytes().windows(4).any(|window| window == b"a=d,"));
+    assert!(cleanup.as_bytes().ends_with(b"cells"));
+    assert!(!candidate.has_state());
+}
+
+#[test]
+fn same_route_generation_reset_cleans_old_namespace_before_new_frame() {
+    let (text, graphics) = proof();
+    let plan = bridge_plan(ClipRect::new(0, 0, 8, 16), Some(ClipRect::new(0, 0, 8, 16)));
+    let bridge = KittyFrameBridge::new();
+    let (bridge, first) = bridge.prepare(b"", &plan, Some(&text), Some(&graphics)).expect("frame");
+    let mut session = crate::TerminalSession::open_headless(
+        crate::testing::FakeTerminalIo::default(),
+        crate::testing::FakeTerminalPlatform::default(),
+    )
+    .expect("session");
+    first.write_to(&mut session, None).expect("write");
+    let mut next_plan = bridge_plan(ClipRect::new(0, 0, 8, 16), Some(ClipRect::new(0, 0, 8, 16)));
+    next_plan.geometry.session_generation = 8;
+    let (next_text, next_graphics) = proof_for(8, "kitty");
+    next_plan.geometry.cell_width = 8;
+    next_plan.geometry.cell_height = 16;
+    next_plan.geometry.window_width = 80;
+    next_plan.geometry.window_height = 80;
+    let (_, frame) = bridge
+        .prepare(b"cells", &next_plan, Some(&next_text), Some(&next_graphics))
+        .expect("reset frame");
+    let bytes = frame.as_bytes();
+    let delete = bytes
+        .windows(4)
+        .position(|window| window == b"a=d,")
+        .unwrap_or_else(|| panic!("old cleanup"));
+    let transfer = bytes
+        .windows(4)
+        .position(|window| window == b"a=t,")
+        .unwrap_or_else(|| panic!("new transfer"));
+    assert!(delete < transfer);
+    assert!(bytes.ends_with(b"cells"));
+}
+
+#[test]
+fn older_same_route_generation_cannot_repopulate_graphics_state() {
+    let (text, graphics) = proof();
+    let plan = bridge_plan(ClipRect::new(0, 0, 8, 16), Some(ClipRect::new(0, 0, 8, 16)));
+    let bridge = KittyFrameBridge::new();
+    let (bridge, first) = bridge.prepare(b"", &plan, Some(&text), Some(&graphics)).expect("frame");
+    let mut session = crate::TerminalSession::open_headless(
+        crate::testing::FakeTerminalIo::default(),
+        crate::testing::FakeTerminalPlatform::default(),
+    )
+    .expect("session");
+    first.write_to(&mut session, None).expect("write");
+    let mut stale = plan;
+    stale.geometry.session_generation = 6;
+    let (mut candidate, fallback) =
+        bridge.prepare(b"cells", &stale, Some(&text), Some(&graphics)).expect("stale fallback");
+    assert_eq!(fallback.as_bytes(), b"cells");
+    assert_eq!(candidate.placement_count(), 1);
+}
+
+#[test]
+fn oversized_scene_is_rejected_before_bridge_state_admission() {
+    let (text, graphics) = proof();
+    let mut plan = bridge_plan(ClipRect::new(0, 0, 8, 16), Some(ClipRect::new(0, 0, 8, 16)));
+    let template = plan.placements[0];
+    for id in 2..=u64::try_from(crate::MAX_TERMINAL_PLACEMENTS).unwrap_or(u64::MAX) + 1 {
+        plan.placements.push(KittyFramePlacement { id, source_order: id, ..template });
+    }
+    let bridge = KittyFrameBridge::new();
+    let error =
+        bridge.prepare(b"cells", &plan, Some(&text), Some(&graphics)).expect_err("placement bound");
+    assert_eq!(error.kind(), KittyFramePlanErrorKind::LimitExceeded);
+    assert_eq!(bridge.resource_count(), 0);
+}
+
+#[test]
+fn route_change_abandons_old_ids_without_sending_them_to_the_new_route() {
+    let (text, graphics) = proof();
+    let plan = bridge_plan(ClipRect::new(0, 0, 8, 16), Some(ClipRect::new(0, 0, 8, 16)));
+    let mut bridge = KittyFrameBridge::new();
+    let (next, first) =
+        bridge.prepare(b"cells", &plan, Some(&text), Some(&graphics)).expect("initial frame");
+    let mut session = crate::TerminalSession::open_headless(
+        crate::testing::FakeTerminalIo::default(),
+        crate::testing::FakeTerminalPlatform::default(),
+    )
+    .expect("session");
+    first.write_to(&mut session, None).expect("initial write");
+    bridge = next;
+
+    let mut changed = plan;
+    changed.geometry.route_generation = String::from("replacement");
+    let (candidate, abandoned) =
+        bridge.prepare(b"cells", &changed, None, None).expect("route replacement");
+    assert!(!abandoned.as_bytes().windows(4).any(|window| window == b"a=d,"));
+    assert_eq!(bridge.residency_count(), 1);
+    assert_eq!(candidate.residency_count(), 0);
+}
+
+#[test]
+fn output_budget_rejects_before_candidate_admission() {
+    let (text, graphics) = proof();
+    let plan = bridge_plan(ClipRect::new(0, 0, 8, 16), Some(ClipRect::new(0, 0, 8, 16)));
+    let bridge = KittyFrameBridge::new();
+    let error = bridge
+        .prepare_with_budget(b"cells", &plan, Some(&text), Some(&graphics), 32)
+        .expect_err("output budget");
+    assert_eq!(error.kind(), KittyFramePlanErrorKind::LimitExceeded);
+    assert_eq!(bridge.residency_count(), 0);
+}
+
+#[test]
+fn same_generation_resource_metadata_and_bytes_cannot_change_in_place() {
+    let (text, graphics) = proof();
+    let original = bridge_plan(ClipRect::new(0, 0, 8, 16), Some(ClipRect::new(0, 0, 8, 16)));
+    let mut bridge = KittyFrameBridge::new();
+    let (next, _) =
+        bridge.prepare(b"", &original, Some(&text), Some(&graphics)).expect("initial frame");
+    bridge = next;
+    let mut changed = original;
+    changed.resources[0].width = 2;
+    changed.resources[0].height = 2;
+    changed.resources[0].rgba = vec![1; 16];
+    let error = bridge
+        .prepare(b"", &changed, Some(&text), Some(&graphics))
+        .expect_err("same-generation mutation");
+    assert_eq!(error.kind(), KittyFramePlanErrorKind::StaleGeneration);
+}
+
+#[test]
+fn newer_resource_generation_frees_the_old_terminal_image_before_replacement() {
+    let (text, graphics) = proof();
+    let original = bridge_plan(ClipRect::new(0, 0, 8, 16), Some(ClipRect::new(0, 0, 8, 16)));
+    let mut bridge = KittyFrameBridge::new();
+    let (next, first) =
+        bridge.prepare(b"", &original, Some(&text), Some(&graphics)).expect("initial frame");
+    let mut session = crate::TerminalSession::open_headless(
+        crate::testing::FakeTerminalIo::default(),
+        crate::testing::FakeTerminalPlatform::default(),
+    )
+    .expect("session");
+    first.write_to(&mut session, None).expect("initial write");
+    bridge = next;
+
+    let mut replacement = original;
+    replacement.resources[0].generation = 2;
+    replacement.placements[0].resource_generation = 2;
+    replacement.resources[0].rgba = vec![1; 4];
+    let (_, envelope) =
+        bridge.prepare(b"", &replacement, Some(&text), Some(&graphics)).expect("replacement frame");
+    assert!(envelope.as_bytes().windows(3).any(|window| window == b"d=I"));
+    assert!(envelope.as_bytes().windows(4).any(|window| window == b"a=t,"));
+}
+
+fn screen_plan(width: u32, height: u32) -> KittyFramePlan {
+    let destination = ClipRect::new(0, 0, width, height);
+    let mut plan = bridge_plan(destination, Some(destination));
+    plan.geometry.window_width = width;
+    plan.geometry.window_height = height;
+    plan.geometry.columns = u16::try_from(width / 8).expect("columns");
+    plan.geometry.rows = u16::try_from(height / 16).expect("rows");
+    plan.resources[0].width = width;
+    plan.resources[0].height = height;
+    plan.resources[0].rgba = vec![255; width as usize * height as usize * 4];
+    plan
+}
+
+#[test]
+fn a_screen_sized_surface_is_split_into_bands_the_terminal_accepts() {
+    let (_, graphics) = proof();
+    let mut text = TerminalTextGeometryCapabilities::new(7);
+    text.observe_cell_dimensions(crate::CellDimensions::new(8, 16));
+    text.observe_window_pixels(crate::WindowPixels::new(1200, 880));
+    let _ = text.reconcile_with_size(crate::TerminalSize::new(150, 55));
+    // 1200x880 RGBA is 4_224_000 bytes, over the 4 MiB single-image bound.
+    let mut plan = screen_plan(1200, 880);
+    let unsplit = plan.clone();
+    plan.split_oversized_resources();
+
+    assert!(plan.resources.len() > 1);
+    let mut rows = 0;
+    for (resource, placement) in plan.resources.iter().zip(&plan.placements) {
+        assert!(resource.rgba.len() <= crate::MAX_GRAPHICS_RESOURCE_PAYLOAD_BYTES / 4);
+        assert_eq!(placement.resource_id, resource.id);
+        assert_eq!(placement.destination, ClipRect::new(0, rows, 1200, resource.height));
+        assert_eq!(placement.visible_destination, Some(placement.destination));
+        assert_eq!(placement.engine_source_order(), unsplit.placements[0].source_order);
+        assert_eq!(resource.height % 16, 0, "bands break on cell rows");
+        rows += i32::try_from(resource.height).expect("height");
+    }
+    assert_eq!(rows, 880);
+    assert_eq!(plan.resources.iter().map(|r| r.rgba.len()).sum::<usize>(), 4_224_000);
+    assert_eq!(
+        plan.resources.iter().map(|r| r.id).collect::<BTreeSet<_>>().len(),
+        plan.resources.len()
+    );
+    assert_eq!(
+        plan.placements.iter().map(|p| p.id).collect::<BTreeSet<_>>().len(),
+        plan.placements.len()
+    );
+
+    // The whole image cannot upload in one frame, but the bands that fit do.
+    let bridge = KittyFrameBridge::new();
+    assert_eq!(bridge.deferred_source_orders(&plan), BTreeSet::from([0]));
+    let (_, frame) =
+        bridge.prepare(b"cells", &plan, Some(&text), Some(&graphics)).expect("banded frame");
+    assert!(frame.has_graphics());
+
+    // The same image unsplit is a limit the commit degrades on, not a malformed plan.
+    let error = KittyFrameBridge::new()
+        .prepare(b"cells", &unsplit, Some(&text), Some(&graphics))
+        .expect_err("single image over the payload bound");
+    assert_eq!(error.kind(), KittyFramePlanErrorKind::LimitExceeded);
+}

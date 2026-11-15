@@ -1,0 +1,310 @@
+use super::*;
+
+pub(crate) fn parse_color_depth(value: &str) -> BindingResult<AnsiColorDepth> {
+    match value {
+        "monochrome" => Ok(AnsiColorDepth::Monochrome),
+        "ansi16" => Ok(AnsiColorDepth::Ansi16),
+        "ansi256" => Ok(AnsiColorDepth::Ansi256),
+        "truecolor" => Ok(AnsiColorDepth::TrueColor),
+        _ => Err(BindingError::invalid_input(
+            "commit context color depth must be monochrome, ansi16, ansi256, or truecolor",
+        )),
+    }
+}
+
+pub(crate) fn parse_text_selection(
+    value: NativeTextSelection,
+    columns: u16,
+    rows: u16,
+) -> BindingResult<ScreenSelection> {
+    let point = |point: crate::NativeTextSelectionPoint| {
+        let row = point.row.min(u32::from(rows).saturating_sub(1)) as usize;
+        let column = point.column.min(u32::from(columns).saturating_sub(1)) as usize;
+        ScreenPoint::new(row, column)
+    };
+    Ok(ScreenSelection::new(point(value.anchor), point(value.extent)))
+}
+
+pub(crate) fn parse_unicode_profile(value: &str) -> BindingResult<UnicodeProfile> {
+    unicode_profile(value)
+        .ok_or_else(|| BindingError::invalid_input("commit context Unicode profile is unsupported"))
+}
+
+pub(crate) fn parse_output_profile(
+    profile: &NativeOutputProfile,
+) -> BindingResult<ParsedOutputProfile> {
+    let kind = match profile.kind.as_str() {
+        "plain" => OutputProfileKind::Plain,
+        "ansi" => OutputProfileKind::Ansi,
+        "terminfo" => OutputProfileKind::Terminfo,
+        _ => {
+            return Err(BindingError::invalid_input(
+                "commit context output profile kind must be plain, ansi, or terminfo",
+            ));
+        }
+    };
+    if let Some(name) = profile.name.as_ref() {
+        if name.is_empty()
+            || name.len() > MAX_PROFILE_NAME_BYTES
+            || name.chars().any(char::is_control)
+        {
+            return Err(BindingError::invalid_input(
+                "commit context output profile name must be a bounded non-control string",
+            ));
+        }
+    }
+    if kind == OutputProfileKind::Terminfo && profile.name.is_none() {
+        return Err(BindingError::invalid_input(
+            "terminfo output profiles must include a profile name",
+        ));
+    }
+    if matches!(kind, OutputProfileKind::Plain | OutputProfileKind::Ansi) && profile.name.is_some()
+    {
+        return Err(BindingError::invalid_input(
+            "plain and ansi output profiles must not include a profile name",
+        ));
+    }
+    if kind == OutputProfileKind::Plain
+        && (profile.color_depth.is_some() || profile.no_color.is_some() || profile.osc8.is_some())
+    {
+        return Err(BindingError::invalid_input(
+            "plain output profiles must not include ANSI options",
+        ));
+    }
+    let color_depth = profile.color_depth.as_deref().map(parse_color_depth).transpose()?;
+    let no_color = profile.no_color.unwrap_or(false)
+        || color_depth.is_some_and(|depth| depth == AnsiColorDepth::Monochrome);
+    let osc8 = profile.osc8.unwrap_or(false);
+    Ok(ParsedOutputProfile { kind, name: profile.name.clone(), color_depth, no_color, osc8 })
+}
+
+pub(crate) fn parse_capability_snapshot(
+    snapshot: NativeCapabilitySnapshot,
+) -> BindingResult<ParsedCapabilitySnapshot> {
+    parse_binding_id(&snapshot.route_generation, "capability route generation", true)?;
+    if snapshot.evidence.len() > MAX_CAPABILITY_EVIDENCE {
+        return Err(BindingError::invalid_input(
+            "commit context capability evidence exceeds the bounded evidence limit",
+        ));
+    }
+    if let Some(route) = snapshot.route.as_ref() {
+        if route.is_empty()
+            || route.len() > MAX_CAPABILITY_FIELD_BYTES
+            || route.chars().any(char::is_control)
+        {
+            return Err(BindingError::invalid_input(
+                "capability snapshot route must be a bounded non-control string",
+            ));
+        }
+    }
+    let route = snapshot.route;
+    let route_generation = snapshot.route_generation.clone();
+    let mut features = std::collections::BTreeMap::new();
+    for evidence in snapshot.evidence {
+        if evidence.feature.is_empty()
+            || evidence.feature.len() > MAX_CAPABILITY_FIELD_BYTES
+            || evidence.feature.chars().any(char::is_control)
+        {
+            return Err(BindingError::invalid_input(
+                "capability evidence feature must be a bounded non-control string",
+            ));
+        }
+        if evidence.route_generation != snapshot.route_generation {
+            return Err(BindingError::invalid_input(
+                "capability evidence must use the snapshot route generation",
+            ));
+        }
+        if evidence.route_generation.len() > MAX_CAPABILITY_FIELD_BYTES {
+            return Err(BindingError::invalid_input(
+                "capability evidence route generation is too long",
+            ));
+        }
+        if evidence.state.len() > MAX_CAPABILITY_FIELD_BYTES
+            || evidence.source.len() > MAX_CAPABILITY_FIELD_BYTES
+            || evidence.recognition.len() > MAX_CAPABILITY_FIELD_BYTES
+        {
+            return Err(BindingError::invalid_input(
+                "capability evidence fields must be bounded strings",
+            ));
+        }
+        if !matches!(evidence.state.as_str(), "disabled" | "observed" | "unknown" | "unsupported") {
+            return Err(BindingError::invalid_input("capability evidence state is not recognized"));
+        }
+        if !matches!(
+            evidence.source.as_str(),
+            "configuration" | "environment" | "probe" | "route-observation" | "user"
+        ) {
+            return Err(BindingError::invalid_input(
+                "capability evidence source is not recognized",
+            ));
+        }
+        if !matches!(evidence.recognition.as_str(), "confirmed" | "unknown") {
+            return Err(BindingError::invalid_input(
+                "capability evidence recognition is not recognized",
+            ));
+        }
+        let observation =
+            match (evidence.state.as_str(), evidence.recognition.as_str(), evidence.conflict) {
+                ("observed", "confirmed", false) => CapabilityEvidence::Supported,
+                ("disabled" | "unsupported", "confirmed", false) => CapabilityEvidence::Unsupported,
+                _ => CapabilityEvidence::Unknown,
+            };
+        if features.insert(evidence.feature, observation).is_some() {
+            return Err(BindingError::invalid_input(
+                "capability snapshot contains duplicate feature evidence",
+            ));
+        }
+    }
+    Ok(ParsedCapabilitySnapshot { features, route, route_generation })
+}
+
+pub(crate) fn parse_style_states(
+    states: Option<Vec<NativeStyleStateEvidence>>,
+) -> BindingResult<Vec<(StyleCacheNodeIdentity, StyleLocalVariantContext)>> {
+    let states = states.unwrap_or_default();
+    if states.len() > MAX_TARGET_BINDINGS {
+        return Err(BindingError::invalid_input(
+            "commit context style state evidence exceeds the bounded node limit",
+        ));
+    }
+    let mut seen = BTreeSet::new();
+    states
+        .into_iter()
+        .map(|state| {
+            let node = parse_binding_id(&state.node, "style state node", false)?;
+            let generation = parse_binding_id(&state.generation, "style state generation", false)?;
+            if !seen.insert(node) {
+                return Err(BindingError::invalid_input(
+                    "commit context style state evidence contains duplicate nodes",
+                ));
+            }
+            let mut context = StyleLocalVariantContext::new();
+            for (key, value) in [
+                (StyleLocalStateKey::Hover, state.hover),
+                (StyleLocalStateKey::Focus, state.focus),
+                (StyleLocalStateKey::FocusVisible, state.focus_visible),
+                (StyleLocalStateKey::FocusWithin, state.focus_within),
+                (StyleLocalStateKey::Active, state.active),
+                (StyleLocalStateKey::Selected, state.selected),
+                (StyleLocalStateKey::Disabled, state.disabled),
+                (StyleLocalStateKey::Checked, state.checked),
+                (StyleLocalStateKey::Expanded, state.expanded),
+            ] {
+                context.set_state(key, value);
+            }
+            for aria in state.aria.unwrap_or_default() {
+                context.set_aria(aria.key, aria.value).map_err(|error| {
+                    BindingError::invalid_input(format!(
+                        "commit context style aria evidence is invalid: {error}"
+                    ))
+                })?;
+            }
+            for (names, is_group) in [(state.groups, true), (state.peers, false)] {
+                for name in names.unwrap_or_default() {
+                    let result =
+                        if is_group { context.add_group(name) } else { context.add_peer(name) };
+                    result.map_err(|error| {
+                        BindingError::invalid_input(format!(
+                            "commit context style marker evidence is invalid: {error}"
+                        ))
+                    })?;
+                }
+            }
+            context.set_container(state.container.map(|container| container.name)).map_err(
+                |error| {
+                    BindingError::invalid_input(format!(
+                        "commit context style container evidence is invalid: {error}"
+                    ))
+                },
+            )?;
+            let data_states = state.data_states.unwrap_or_default();
+            if data_states.len() > MAX_STYLE_DATA_STATE_ENTRIES {
+                return Err(BindingError::invalid_input(
+                    "commit context style data-state evidence exceeds its entry limit",
+                ));
+            }
+            let mut data_keys = BTreeSet::new();
+            for data_state in data_states {
+                if !data_keys.insert(data_state.key.clone()) {
+                    return Err(BindingError::invalid_input(
+                        "commit context style data-state evidence contains duplicate keys",
+                    ));
+                }
+                context.set_data_state(data_state.key, data_state.value).map_err(|error| {
+                    BindingError::invalid_input(format!(
+                        "commit context style data-state evidence is invalid: {error}"
+                    ))
+                })?;
+            }
+            Ok((StyleCacheNodeIdentity::new(node, generation), context))
+        })
+        .collect()
+}
+
+pub(crate) fn parse_terminal_modes(modes: &NativeTerminalModes) -> ParsedTerminalModes {
+    ParsedTerminalModes { cursor: modes.cursor, mouse: modes.mouse }
+}
+
+pub(crate) fn capability_value(
+    snapshot: Option<&ParsedCapabilitySnapshot>,
+    names: &[&str],
+) -> Option<bool> {
+    capability_evidence(snapshot, names).map(CapabilityEvidence::is_supported)
+}
+
+pub(crate) fn capability_observed_value(
+    snapshot: Option<&ParsedCapabilitySnapshot>,
+    names: &[&str],
+    fallback: Option<bool>,
+) -> Option<bool> {
+    match capability_evidence(snapshot, names) {
+        None => fallback,
+        Some(CapabilityEvidence::Supported) => Some(true),
+        Some(CapabilityEvidence::Unsupported) => Some(false),
+        Some(CapabilityEvidence::Unknown) => None,
+    }
+}
+
+pub(super) fn capability_evidence(
+    snapshot: Option<&ParsedCapabilitySnapshot>,
+    names: &[&str],
+) -> Option<CapabilityEvidence> {
+    // A supplied unknown observation masks lower-priority aliases and fallback.
+    // Output authorization still maps it to false through capability_value.
+    names.iter().find_map(|name| snapshot.and_then(|value| value.features.get(*name)).copied())
+}
+
+pub(crate) fn native_ansi_span(
+    span: &sytui_engine::AnsiFrameSpan,
+) -> BindingResult<NativeAnsiSpan> {
+    Ok(NativeAnsiSpan {
+        row: u32::try_from(span.row())
+            .map_err(|_| BindingError::internal("native ANSI span row exceeds Node-API range"))?,
+        column: u32::try_from(span.column()).map_err(|_| {
+            BindingError::internal("native ANSI span column exceeds Node-API range")
+        })?,
+        width: u32::try_from(span.width())
+            .map_err(|_| BindingError::internal("native ANSI span width exceeds Node-API range"))?,
+        start: u32::try_from(span.byte_start())
+            .map_err(|_| BindingError::internal("native ANSI span start exceeds Node-API range"))?,
+        end: u32::try_from(span.byte_end())
+            .map_err(|_| BindingError::internal("native ANSI span end exceeds Node-API range"))?,
+    })
+}
+
+pub(crate) fn parse_binding_id(value: &str, label: &str, allow_zero: bool) -> BindingResult<u64> {
+    if !value.chars().all(|character| character.is_ascii_digit())
+        || (value.len() > 1 && value.starts_with('0'))
+    {
+        return Err(BindingError::invalid_input(format!(
+            "{label} must be a canonical unsigned 64-bit integer"
+        )));
+    }
+    let parsed = value
+        .parse::<u64>()
+        .map_err(|_| BindingError::invalid_input(format!("{label} is out of range")))?;
+    if !allow_zero && parsed == 0 {
+        return Err(BindingError::invalid_input(format!("{label} must be non-zero")));
+    }
+    Ok(parsed)
+}

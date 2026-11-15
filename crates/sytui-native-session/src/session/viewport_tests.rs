@@ -1,0 +1,45 @@
+use std::sync::{
+    Arc, Barrier,
+    atomic::{AtomicBool, Ordering},
+};
+
+mod commit_acceptance;
+mod cursor_challenge;
+mod fixtures;
+mod headless_output;
+mod motion_and_frames;
+mod mouse_mode;
+mod physical_child;
+mod style_evidence;
+mod tmux_pty;
+mod worker_failures;
+use commit_acceptance::*;
+use cursor_challenge::*;
+use fixtures::*;
+use motion_and_frames::*;
+use style_evidence::*;
+use tmux_pty::*;
+
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+use super::OutputDelayHook;
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+use super::types::COMPLETION_WAIT_TIMEOUT;
+use super::{
+    CommitContext, NativeHostRouteWitness, NativeMouseModeLeaseCommand, NativeSession,
+    NativeTerminalModes, OutputFailureHook, OutputProfileKind, ParsedOutputProfile, PendingWork,
+    RenderDelayHook, ansi_color_depth, effective_color_depth,
+};
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+use super::{WakeDispatchHook, WorkerOperationKind, WorkerPanicHook, WorkerPanicPoint};
+use crate::terminal::{NativeMouseModeRestoreStatus, NativeTerminalMode};
+use crate::{
+    BindingErrorKind, NativeCapabilityEvidence, NativeCapabilitySnapshot, NativeCommitContext,
+    NativeMotionProperty, NativeMotionStartRequest, NativeMotionTiming,
+    NativeMotionTransitionTrack, NativeMotionValue, NativeOutputProfile, NativeStyleDataState,
+    NativeStyleStateEvidence, TestValueExt,
+};
+use sytui_protocol::{
+    BoundedText, CURRENT_PROTOCOL_REVISION, HostHandle, Mutation, MutationBatch, NodeGeneration,
+    NodeId, PropertyValue, SessionId, TransactionId,
+};
+use sytui_terminal::ProbeGeneration;

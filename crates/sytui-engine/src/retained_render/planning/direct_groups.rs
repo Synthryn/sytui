@@ -1,0 +1,213 @@
+use super::*;
+
+/// Direct raster groups, and the boxes (by placement order) whose insides cells fill.
+pub(super) type DirectGroups<'a> =
+    (Vec<DirectRasterGroup<'a>>, Vec<(u64, crate::graphics_frame::CellInterior)>);
+
+/// What the entries of one group share: the owner context, its z-index and order hint, and
+/// the placement order of a moved flat box.
+pub(super) type GroupKey = (crate::PaintContextId, i32, u64, Option<u64>);
+
+/// Direct paint grouped into surfaces per owner context.
+///
+/// A surface is stacked as a whole, so a group must not span an entry of
+/// another surface: the walk in painter order starts a new group whenever a
+/// promoted context or a group of another owner lies between two entries.
+/// An opacity owner is the exception; its group opacity composites as one
+/// surface, so all of its entries stay together.
+///
+/// A flat fill is cells unless an earlier box that is pixels as a whole lies under it; then it
+/// is direct paint too, in the surface of the box when nothing else stacks between them.
+pub(super) fn direct_raster_groups<'a>(
+    order: &PaintOrder<'a>,
+    promotion: &crate::RasterPromotionPlan,
+    promoted_source_orders: &BTreeSet<usize>,
+    text: &TextRaster<'_>,
+    (geometry, split): (&PixelGeometry, bool),
+) -> Result<DirectGroups<'a>, FramePipelineError> {
+    let mut surfaces = BTreeSet::new();
+    let mut surface_bounds = BTreeMap::new();
+    for context in promotion
+        .promotions()
+        .iter()
+        .filter(|context| promotion_context_admitted(context, promotion, order, text))
+    {
+        let bounds = align_to_cells(context.bounds(), geometry.identity().cell_dimensions())?;
+        surfaces.extend(context.source_orders().iter().copied());
+        surface_bounds.extend(context.source_orders().iter().map(|source| (*source, bounds)));
+    }
+    let filled = cell_filled_boxes(
+        order,
+        geometry,
+        split,
+        |entry| {
+            !promoted_source_orders.contains(&entry.source_order)
+                && direct_graphics_required(*entry, order)
+        },
+        |entry| surface_bounds.get(&entry.source_order).copied(),
+    )?;
+    let mut groups: Vec<(GroupKey, Vec<crate::PaintOrderEntry<'a>>)> = Vec::new();
+    // The group of the last surface met in painter order; `None` after a
+    // promoted context.
+    let mut last: Option<usize> = None;
+    for entry in order.entries().iter().copied() {
+        if surfaces.contains(&entry.source_order) {
+            last = None;
+            continue;
+        }
+        if promoted_source_orders.contains(&entry.source_order)
+            || !(direct_graphics_required(entry, order)
+                || filled.raised.contains(&entry.source_order))
+        {
+            continue;
+        }
+        let owner = opacity_owner_context(order, entry.context);
+        let (z_index, order_hint) = order
+            .context(owner)
+            .map_or((entry.z_index, entry.order), |context| (context.z_index(), context.order()));
+        // A translucent owner composites as one surface.
+        let whole = order.context(owner).is_some_and(|context| {
+            context.kind() == crate::PaintStackingContextKind::Opacity
+                && context.opacity() != u8::MAX
+        });
+        // A flat box a transform moved (its paint has no arcs) is a surface of its own bounds.
+        // In a surface shared with its neighbours it would return to cells whenever the
+        // terminal defers that surface, and cells draw it where layout put it.
+        let moved = match entry.node {
+            PaintNode::RoundedRect(rect) if rect.radii.is_zero() && !whole => {
+                Some(rect.stacking.order)
+            }
+            _ => None,
+        };
+        let key = (owner, z_index, order_hint, moved);
+        let index = match last {
+            Some(index) if groups[index].0 == key => index,
+            _ => match groups.iter().position(|(existing, _)| *existing == key && whole) {
+                Some(index) => index,
+                None => {
+                    groups.push((key, Vec::new()));
+                    groups.len() - 1
+                }
+            },
+        };
+        groups[index].1.push(entry);
+        last = Some(index);
+    }
+    let mut direct_groups = Vec::new();
+    let mut interiors = Vec::new();
+    for ((context, _, _, _), entries) in groups {
+        // A group with translucent layers of its own composites as one surface. A translucent
+        // descendant drawn as another surface does not: it blends over this group's cells.
+        if split
+            && effective_context_opacity(order, context) == u8::MAX
+            && entries.iter().all(|entry| opacity_path(order, entry.context, context).is_empty())
+        {
+            let pixels = |entry: &crate::PaintOrderEntry<'a>| {
+                surfaces.contains(&entry.source_order)
+                    || (!promoted_source_orders.contains(&entry.source_order)
+                        && (direct_graphics_required(*entry, order)
+                            || filled.raised.contains(&entry.source_order)))
+            };
+            if let Some(parts) = split_group(context, &entries, order, geometry, &filled, &pixels)?
+            {
+                direct_groups.extend(parts.groups);
+                interiors.extend(parts.interiors);
+                continue;
+            }
+        }
+        let Some(bounds) = direct_group_bounds(&entries)? else { continue };
+        direct_groups.push(DirectRasterGroup {
+            context,
+            source_order: entries.iter().map(|entry| entry.source_order).min().unwrap_or(0),
+            bounds,
+            entries,
+            inside: Vec::new(),
+        });
+    }
+    Ok((direct_groups, interiors))
+}
+
+pub(super) fn direct_group_bounds(
+    entries: &[crate::PaintOrderEntry<'_>],
+) -> Result<Option<PaintRect>, FramePipelineError> {
+    entries
+        .iter()
+        .try_fold(None, |bounds, entry| Ok(union_rect(bounds, graphics_node_bounds(entry.node)?)))
+}
+
+pub(super) fn direct_group_opacity_coverage(
+    group: &DirectRasterGroup<'_>,
+    promotion: &crate::RasterPromotionPlan,
+    order: &PaintOrder<'_>,
+) -> Vec<u64> {
+    let opacity_orders = opacity_orders_covered_by_context(order, group.context);
+    if opacity_orders.is_empty() {
+        return opacity_orders;
+    }
+    let entries = order
+        .entries()
+        .iter()
+        .filter(|entry| context_is_descendant(order, group.context, entry.context))
+        .collect::<Vec<_>>();
+    if entries.len() != group.entries.len()
+        || !direct_group_contexts_representable(group.context, order)
+        || entries.iter().any(|entry| {
+            !direct_graphics_required(**entry, order)
+                || promotion
+                    .fallbacks()
+                    .iter()
+                    .any(|fallback| fallback.source_order() == entry.source_order)
+        })
+    {
+        return Vec::new();
+    }
+    opacity_orders
+}
+
+pub(super) fn direct_group_contexts_representable(
+    root: crate::PaintContextId,
+    order: &PaintOrder<'_>,
+) -> bool {
+    order.contexts().iter().filter(|context| context_is_descendant(order, root, context.id())).all(
+        |context| match context.kind() {
+            crate::PaintStackingContextKind::Transform => {
+                context.transform() == crate::PaintTransform::identity()
+            }
+            crate::PaintStackingContextKind::Explicit => !context.is_isolated(),
+            _ => true,
+        },
+    )
+}
+
+pub(super) fn opacity_orders_covered_by_context(
+    order: &PaintOrder<'_>,
+    root: crate::PaintContextId,
+) -> Vec<u64> {
+    order
+        .contexts()
+        .iter()
+        .filter(|context| {
+            context.kind() == crate::PaintStackingContextKind::Opacity
+                && context.opacity() != u8::MAX
+                && context_is_descendant(order, root, context.id())
+        })
+        .map(crate::PaintStackingContext::order)
+        .collect()
+}
+
+pub(in super::super) fn context_is_descendant(
+    order: &PaintOrder<'_>,
+    ancestor: crate::PaintContextId,
+    mut current: crate::PaintContextId,
+) -> bool {
+    loop {
+        if current == ancestor {
+            return true;
+        }
+        let Some(parent) = order.context(current).and_then(crate::PaintStackingContext::parent)
+        else {
+            return false;
+        };
+        current = parent;
+    }
+}
