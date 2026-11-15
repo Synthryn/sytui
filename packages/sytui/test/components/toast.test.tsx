@@ -3,6 +3,7 @@ import type { QueuedToast } from "react-stately";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Button } from "../../src/components/button/index.ts";
 import { Text } from "../../src/components/text/index.ts";
+import toastDoc from "../../src/components/toast/toast.doc.ts";
 import { Toast, ToastContent, ToastQueue, ToastRegion } from "../../src/components/toast/index.ts";
 import { focusedText } from "./list-support.ts";
 import { mount, unmountAll, type Mounted } from "./support.ts";
@@ -161,5 +162,26 @@ describe("Toast", () => {
     expect(focusedText()).toBe("x");
     await view.user.keyboard("{F6}");
     expect(focusedText()).toBe("Main");
+  });
+
+  it("keeps the demo's trigger button content-sized, with no fill left at the toast's edge", async () => {
+    // The showcase's Stage: a centred column as wide as its widest content, at least 40 cells.
+    const stage = h(
+      "view",
+      { className: "flex flex-col items-center py-1" },
+      h("view", { className: "flex flex-col min-w-[40ch] max-w-full" }, h(toastDoc.Demo)),
+    );
+    const view = await mount(stage, { columns: 80, rows: 12, painted: true });
+    await view.rerender(stage);
+    const row = view
+      .frame()
+      .split("\n")
+      .findIndex((line) => line.includes("Save"));
+    const fill = view.cell("Save").background;
+    const marks = Array.from({ length: 80 }, (_, column) =>
+      String(Number(view.cellAt(row, column).background === fill)),
+    ).join("");
+    // One contiguous run: a stretched button peeks out again past the toast.
+    expect(marks).toMatch(/^0*1+0*$/);
   });
 });

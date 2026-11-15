@@ -26,7 +26,7 @@ const Item = ({ toast }: { toast: QueuedToast<{ title: string; body: string }> }
 const Demo = () =>
   createElement(
     "view",
-    { className: "w-full h-[64px]" },
+    { className: "flex flex-row items-start w-full min-w-[48ch] h-[64px]" },
     createElement(
       Button,
       {
@@ -91,7 +91,7 @@ const Item = ({ toast }: { toast: QueuedToast<{ title: string; body: string }> }
 const Demo = () =>
   createElement(
     "view",
-    { className: "w-full h-[64px]" },
+    { className: "flex flex-row items-start w-full min-w-[48ch] h-[64px]" },
     createElement(
       Button,
       {

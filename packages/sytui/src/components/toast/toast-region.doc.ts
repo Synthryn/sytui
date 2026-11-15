@@ -21,7 +21,7 @@ const Item = ({ toast }: { toast: QueuedToast<{ title: string }> }) =>
 const Demo = () =>
   createElement(
     "view",
-    { className: "w-full h-[64px]" },
+    { className: "flex flex-row items-start w-full min-w-[48ch] h-[64px]" },
     createElement(Button, { onPress: () => void queue.add({ title: "Saved" }) }, "Save"),
     createElement(ToastRegion<{ title: string }>, { queue, children: Item }),
   );
@@ -94,7 +94,7 @@ const Item = ({ toast }: { toast: QueuedToast<{ title: string }> }) =>
 const Demo = () =>
   createElement(
     "view",
-    { className: "w-full h-[64px]" },
+    { className: "flex flex-row items-start w-full min-w-[48ch] h-[64px]" },
     createElement(Button, { onPress: () => void queue.add({ title: "Saved" }) }, "Save"),
     createElement(ToastRegion<{ title: string }>, { queue, children: Item }),
   );`,

@@ -3,7 +3,8 @@ import { describe, expect, it } from "vitest";
 import { Image } from "../../src/components/index.ts";
 import doc from "../../src/components/image/image.doc.ts";
 import { defineLeafCells } from "./matrix.ts";
-import { PNG, bytesProp, mountedInstances, withProp } from "./media-support.ts";
+import { PNG, bytesProp, mountedInstances, textInBox, withProp } from "./media-support.ts";
+import type { DirectHandle } from "../../src/react/index.ts";
 import { mount } from "./support.ts";
 
 const source = { mimeType: "image/png", data: PNG, width: 8, height: 4 } as const;
@@ -72,5 +73,24 @@ describe("Image", () => {
     expect(() =>
       Image({ alt: "x", bounds, source: { mimeType: "image/png", data: "!!" } }),
     ).toThrow("malformed base64");
+  });
+
+  it("centres a text fallback in its box on both axes", async () => {
+    const box: { current: DirectHandle | null } = { current: null };
+    const view = await mount(
+      h(Image, {
+        alt: "Swatch",
+        bounds,
+        source,
+        cellFallback: "MID",
+        ref: (next: DirectHandle | null) => {
+          box.current = next;
+        },
+      }),
+      { columns: 40, rows: 12 },
+    );
+    const at = textInBox(view, box, "MID");
+    expect(at.row).toBe(1);
+    expect(at.column).toBe(Math.round((at.width - 3) / 2));
   });
 });

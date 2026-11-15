@@ -1,4 +1,4 @@
-import { latestFocusHost, type DirectInstance } from "../../src/react/index.ts";
+import { latestFocusHost, type DirectHandle, type DirectInstance } from "../../src/react/index.ts";
 import type { Mounted } from "./support.ts";
 
 /** Every mounted host element under the roots, depth first. */
@@ -33,4 +33,22 @@ export function bytesProp(instance: DirectInstance, name: string): Uint8Array {
   const value = instance.props[name];
   if (!(value instanceof Uint8Array)) throw new Error(`prop ${name} is not a Uint8Array`);
   return value;
+}
+
+/** Where `text` sits in the frame, relative to the top-left of the box `box` occupies. */
+export function textInBox(
+  view: Mounted,
+  box: { current: DirectHandle | null },
+  text: string,
+): { row: number; column: number; width: number } {
+  const rect = box.current?.getRect();
+  if (rect === undefined || rect === null) throw new Error("the box has no rect");
+  const rows = view.frame().split("\n");
+  const row = rows.findIndex((line) => line.includes(text));
+  if (row < 0) throw new Error(`${text} is not on screen`);
+  return {
+    row: row - rect.row,
+    column: (rows[row] ?? "").indexOf(text) - rect.column,
+    width: rect.width,
+  };
 }
