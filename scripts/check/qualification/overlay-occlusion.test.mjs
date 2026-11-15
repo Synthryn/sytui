@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { appNode, ptyUnavailableReason, runInPty } from "./harness.mjs";
+import { appNode, ptySkip, runInPty } from "./harness.mjs";
 import { replayGraphics } from "./kitty-model.mjs";
 import { renderStyledCells } from "./screen-model.mjs";
 
 const APP = fileURLToPath(new URL("./fixtures/overlay-occlusion-app.mjs", import.meta.url));
 const viewport = { columns: 80, rows: 24 };
-const skip = ptyUnavailableReason() ?? false;
+const skip = ptySkip();
 
 for (const cell of [false, true]) {
   void test(

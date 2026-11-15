@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -329,4 +329,14 @@ void test("the page pixel goldens are one gated terminal step", () => {
   );
   assert.equal(pages.length, 1);
   assert.ok(pages[0]?.locks.includes("pty"), "it never overlaps a timing-sensitive terminal suite");
+});
+
+void test("every qualification test file is run by the showcase qualification step", () => {
+  const directory = join(ROOT, "scripts", "check", "qualification");
+  const gated = graphOf(ROOT)
+    .tasks.map((task) => task.command)
+    .join("\n");
+  for (const file of readdirSync(directory).filter((name) => name.endsWith(".test.mjs"))) {
+    assert.ok(gated.includes(`qualification/${file}`), file);
+  }
 });

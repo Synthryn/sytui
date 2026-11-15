@@ -8,12 +8,12 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { ptyUnavailableReason, runScenario } from "./harness.mjs";
+import { ptySkip, runScenario } from "./harness.mjs";
 import { replayGraphics } from "./kitty-model.mjs";
 import { renderCells } from "./screen-model.mjs";
 
 const HERE = fileURLToPath(new URL(".", import.meta.url));
-const skip = ptyUnavailableReason() ?? false;
+const skip = ptySkip();
 const VIEWPORT = Object.freeze({ columns: 100, rows: 30 });
 const GOLDEN = join(HERE, "fixtures", "golden", "cards-cell-100x30.txt");
 

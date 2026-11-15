@@ -36,16 +36,16 @@ Every script resolves the repository root two levels up (`../..`).
 
 Run by `npm run qualification`; receipts are recorded with `npm run qualification:receipt`.
 
-| File                                                                                                                                                                                                                             | Purpose                                                                   |
-| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
-| `harness.mjs`, `screen-model.mjs`, `kitty-model.mjs` (+ test), `probe-replies.mjs` (+ test), `pty-run.py`                                                                                                                        | Headless PTY harness: scripted terminal, screen and Kitty-graphics models |
-| `pixel-assert.mjs` (+ test), `x11-shot.sh`                                                                                                                                                                                       | Pixel assertions and X11 screenshots of a real terminal                   |
-| `ssh-route.mjs`                                                                                                                                                                                                                  | SSH-route runner for the scenario fixture                                 |
-| `physical-receipt.mjs`                                                                                                                                                                                                           | Records a named physical-terminal receipt (kitty/ghostty) on a Mac        |
-| `wezterm-windows-receipt.mjs`, `wezterm-conpty-receipt.mjs`, `wezterm-windows/`                                                                                                                                                  | WezTerm-on-Windows route receipts (operator-run)                          |
-| `buttons.test.mjs`, `opacity-default-canvas.test.mjs`, `overlay-occlusion.test.mjs`, `routes.test.mjs`, `scenarios.test.mjs`, `showcase.test.mjs`, `showcase-pixels.test.mjs`, `transforms.test.mjs`, `wezterm-profile.test.mjs` | Qualification scenario tests                                              |
-| `showcase-frame.mjs`, `showcase-pages.pixels.mjs`                                                                                                                                                                                | Pixel goldens of every showcase page (below); shared frame composition    |
-| `fixtures/`, `receipts/`                                                                                                                                                                                                         | Scenario apps, golden screens and recorded receipts                       |
+| File                                                                                                                                                                                                                                                       | Purpose                                                                   |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| `harness.mjs` (+ test), `screen-model.mjs`, `kitty-model.mjs` (+ test), `probe-replies.mjs` (+ test), `pty-run.py`                                                                                                                                         | Headless PTY harness: scripted terminal, screen and Kitty-graphics models |
+| `pixel-assert.mjs` (+ test), `x11-shot.sh`                                                                                                                                                                                                                 | Pixel assertions and X11 screenshots of a real terminal                   |
+| `ssh-route.mjs`                                                                                                                                                                                                                                            | SSH-route runner for the scenario fixture                                 |
+| `physical-receipt.mjs`                                                                                                                                                                                                                                     | Records a named physical-terminal receipt (kitty/ghostty) on a Mac        |
+| `wezterm-windows-receipt.mjs`, `wezterm-conpty-receipt.mjs`, `wezterm-windows/`                                                                                                                                                                            | WezTerm-on-Windows route receipts (operator-run)                          |
+| `buttons.test.mjs`, `opacity-default-canvas.test.mjs`, `overlay-occlusion.test.mjs`, `routes.test.mjs`, `scenarios.test.mjs`, `search-typing.test.mjs`, `showcase.test.mjs`, `showcase-pixels.test.mjs`, `transforms.test.mjs`, `wezterm-profile.test.mjs` | Qualification scenario tests                                              |
+| `showcase-frame.mjs`, `showcase-pages.pixels.mjs`                                                                                                                                                                                                          | Pixel goldens of every showcase page (below); shared frame composition    |
+| `fixtures/`, `receipts/`                                                                                                                                                                                                                                   | Scenario apps, golden screens and recorded receipts                       |
 
 `showcase-pixels.test.mjs` compares six showcase states with PNG goldens in `fixtures/golden/` as
 part of the qualification suite. `showcase-pages.pixels.mjs` does the same for every page (dark
@@ -54,6 +54,9 @@ theme, 150x45, goldens in `fixtures/golden/pages/`). Both are part of the gate t
 `npm --prefix showcase run pixels:pages` on its own (after
 `npm run build && npm --prefix showcase run build`). See "Pixel goldens" in
 [`CONTRIBUTING.md`](../CONTRIBUTING.md) for what a mismatch prints and how to update a golden.
+
+A suite that cannot run here (no Node 22, no `python3` with `pty`/`termios`, no built showcase) is
+skipped with that reason; with `SYTUI_REQUIRE_PTY=1`, as in CI, it fails with it instead.
 
 ## spec/
 

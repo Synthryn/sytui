@@ -11,27 +11,18 @@
 //
 // Requires `npm run build` (the example's dist) and the native host build.
 import assert from "node:assert/strict";
-import { existsSync } from "node:fs";
-import { join } from "node:path";
 import { test } from "node:test";
 import {
   afterDrawn,
   appNode,
   CELLS_PAINTED,
   CONTENT_UPLOAD,
-  ptyUnavailableReason,
-  REPOSITORY_ROOT,
   runInPty,
   SETTLED_QUIET_SECONDS,
 } from "./harness.mjs";
 import { decodeRgbaUploads, replayGraphics } from "./kitty-model.mjs";
 import { renderCells, renderConcealedMask } from "./screen-model.mjs";
-import { compose, STANDARD } from "./showcase-frame.mjs";
-
-const SHOWCASE_MAIN = join(REPOSITORY_ROOT, "showcase", "dist", "main.js");
-const skip =
-  ptyUnavailableReason() ??
-  (existsSync(SHOWCASE_MAIN) ? false : "build showcase first (npm run build)");
+import { compose, SHOWCASE_MAIN, skip, STANDARD } from "./showcase-frame.mjs";
 
 const COLUMNS = 80;
 const ROWS = 24;

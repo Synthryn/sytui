@@ -217,6 +217,27 @@ describe("a replacement that was not prepared", () => {
     });
   });
 
+  it("re-reads a shallow-frozen array a registry was already given", () => {
+    const open: { -readonly [Key in keyof CommandDefinition]: CommandDefinition[Key] } = command(
+      "open",
+      "o",
+    );
+    const close = { ...command("close", "c") };
+    const definitions = Object.freeze([open, close]);
+    const registry = new CommandRegistry();
+    expect(registry.replace(definitions).ok).toBe(true);
+
+    open.keyboardRoutes = [{ keys: [{ key: "p" }] }];
+    expect(registry.replace(definitions).ok).toBe(true);
+    expect(registry.get("open")?.keyboardRoutes).toEqual([{ keys: [{ key: "p" }] }]);
+
+    close.id = "open";
+    expect(registry.replace(definitions)).toMatchObject({
+      ok: false,
+      error: { code: "interaction-command-invalid" },
+    });
+  });
+
   it("does not remember a deeply frozen replacement that failed validation", () => {
     const targets = deepFrozen([target(1n, 9n)]);
     const before = replacementValidations.targets;

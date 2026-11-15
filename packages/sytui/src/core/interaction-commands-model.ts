@@ -52,7 +52,7 @@ export class CommandRegistryModel {
   readonly #maxBindings: number;
   #nextOrder = 0;
   #bindingCount = 0;
-  /** The frozen definition array the registry was last replaced with, until anything else changes it. */
+  /** The deeply frozen definition array the registry was last replaced with, until anything else changes it. */
   #source: readonly CommandDefinition[] | null = null;
   #revision = 0;
 
@@ -217,8 +217,7 @@ export class CommandRegistryModel {
   }
 
   replace(definitions: readonly CommandDefinition[]): InteractionResult<boolean> {
-    // A frozen array the registry already holds cannot have changed.
-    if (definitions === this.#source && Object.isFrozen(definitions)) return success(true);
+    if (definitions === this.#source) return success(true);
     const built = this.#candidate(definitions);
     if (!built.ok) return built;
     const candidate = built.value;
@@ -231,7 +230,7 @@ export class CommandRegistryModel {
     this.#bindingCount = candidate.#bindingCount;
     this.#conflicts.length = 0;
     this.#conflicts.push(...candidate.#conflicts);
-    this.#source = definitions;
+    this.#source = DEEP_FROZEN.has(definitions) ? definitions : null;
     this.#revision += 1;
     return success(true);
   }

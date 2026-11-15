@@ -3,11 +3,11 @@
 // concealed blank cells with a single raster copy over those same cells.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { ptyUnavailableReason, runScenario } from "./harness.mjs";
+import { ptySkip, runScenario } from "./harness.mjs";
 import { decodeRgbaUploads, replayGraphics } from "./kitty-model.mjs";
 import { renderCells, renderConcealedMask } from "./screen-model.mjs";
 
-const skip = ptyUnavailableReason() ?? false;
+const skip = ptySkip();
 const VIEWPORT = Object.freeze({ columns: 100, rows: 30 });
 // pty-run answers the cell-size queries with these pixels.
 const CELL = Object.freeze({ width: 10, height: 22 });

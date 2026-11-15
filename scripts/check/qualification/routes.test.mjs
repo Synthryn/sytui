@@ -8,12 +8,12 @@ import { join } from "node:path";
 import { gzipSync } from "node:zlib";
 import process from "node:process";
 import { after, test } from "node:test";
-import { appNode, ptyUnavailableReason, REPOSITORY_ROOT, SCENARIO_APP } from "./harness.mjs";
+import { appNode, ptySkip, REPOSITORY_ROOT, SCENARIO_APP } from "./harness.mjs";
 import { replayGraphics } from "./kitty-model.mjs";
 import { renderCells } from "./screen-model.mjs";
 import { frameByteStats, probeRemote, runSshScenario, sshConfiguration } from "./ssh-route.mjs";
 
-const ptySkip = ptyUnavailableReason() ?? false;
+const noPty = ptySkip();
 const sleepSync = (seconds) => spawnSync("sleep", [String(seconds)]);
 const scratch = mkdtempSync(join(tmpdir(), "sytui-routes-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));
@@ -22,7 +22,7 @@ const tmuxAvailable = spawnSync("tmux", ["-V"], { encoding: "utf8" }).status ===
 
 void test(
   "tmux: the app stays on the cell route and paints the cards as text",
-  { skip: ptySkip || (!tmuxAvailable && "tmux is not installed") },
+  { skip: noPty || (!tmuxAvailable && "tmux is not installed") },
   () => {
     const socket = `sytui-qual-${process.pid}`;
     const tmux = (...args) =>
@@ -66,7 +66,7 @@ void test(
 
 // SSH forced PTY to a provisioned remote host (see ssh-route.mjs for the env vars).
 const ssh = sshConfiguration();
-const sshSkip = ptySkip || ssh.skip || false;
+const sshSkip = noPty || ssh.skip || false;
 const VIEWPORT = { columns: 100, rows: 30 };
 const GOLDEN = join(
   REPOSITORY_ROOT,

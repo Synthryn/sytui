@@ -3,11 +3,11 @@
 // the button unfaded on both the Kitty route and the cell route.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { ptyUnavailableReason, runScenario } from "./harness.mjs";
+import { ptySkip, runScenario } from "./harness.mjs";
 import { decodeRgbaUploads } from "./kitty-model.mjs";
 import { renderCells, renderConcealedMask } from "./screen-model.mjs";
 
-const skip = ptyUnavailableReason() ?? false;
+const skip = ptySkip();
 const VIEWPORT = Object.freeze({ columns: 100, rows: 30 });
 const INK_PIXELS = 20;
 

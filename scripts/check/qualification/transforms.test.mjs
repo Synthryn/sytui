@@ -17,7 +17,7 @@ import {
   appNode,
   CELLS_PAINTED,
   CONTENT_UPLOAD,
-  ptyUnavailableReason,
+  ptySkip,
   REPOSITORY_ROOT,
   runInPty,
   SETTLED_QUIET_SECONDS,
@@ -27,7 +27,7 @@ import { renderCells, renderStyledCells } from "./screen-model.mjs";
 import { compose } from "./showcase-frame.mjs";
 
 const FIXTURE = `${REPOSITORY_ROOT}/scripts/check/qualification/fixtures/transform-app.mjs`;
-const skip = ptyUnavailableReason() ?? false;
+const skip = ptySkip();
 const VIEWPORT = { columns: 40, rows: 12 };
 // pty-run answers the cell-size queries with these pixels.
 const CELL = { width: 10, height: 22 };

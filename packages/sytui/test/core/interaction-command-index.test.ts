@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { CommandRegistry } from "../../src/core/interaction-commands.ts";
 import type { CommandDefinition } from "../../src/core/interaction-shared.ts";
+import { DEEP_FROZEN } from "../../src/core/interaction-prepared-private.ts";
 
 function keyed(id: string, key: string, source: CommandDefinition["source"] = "application") {
   return { id, title: id, source, keyboardRoutes: [{ keys: [{ key, modifiers: [] }] }] };
@@ -39,9 +40,11 @@ describe("CommandRegistry signature index", () => {
     expect(registry.diagnostics()).toEqual([]);
   });
 
-  it("skips an identical frozen replacement and bumps the revision for a changed one", () => {
+  it("skips an identical deeply frozen replacement and bumps the revision for a changed one", () => {
     const registry = new CommandRegistry();
     const frozen = Object.freeze([keyed("a", "a"), keyed("b", "b")]);
+    // The registry trusts only arrays the host vouched for as frozen all the way down.
+    DEEP_FROZEN.add(frozen);
     expect(registry.replace(frozen).ok).toBe(true);
     const revision = registry.revision;
     expect(registry.replace(frozen).ok).toBe(true);

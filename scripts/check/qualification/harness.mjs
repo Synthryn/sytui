@@ -41,6 +41,20 @@ export function ptyUnavailableReason() {
   return probe.status === 0 ? undefined : "python3 with pty/termios is required";
 }
 
+/**
+ * The `skip` option of a suite that cannot run for `reason` (undefined when it can). With
+ * `SYTUI_REQUIRE_PTY=1` a reason is an error, so a runner cannot count the suite as passed
+ * without running it.
+ */
+export function skipOrRequire(reason, env = process.env) {
+  if (reason === undefined) return false;
+  if (env.SYTUI_REQUIRE_PTY === "1") throw new Error(`SYTUI_REQUIRE_PTY=1: ${reason}`);
+  return reason;
+}
+
+/** `skipOrRequire` for a suite that needs only the PTY runner. */
+export const ptySkip = () => skipOrRequire(ptyUnavailableReason());
+
 /** The pty-run.py arguments of one run, how to read what it left, and how to remove that. */
 function ptyInvocation(command, options) {
   const dir = mkdtempSync(join(tmpdir(), "sytui-qual-"));

@@ -13,6 +13,7 @@ import {
   runInPty,
   runInPtyAsync,
   SETTLED_QUIET_SECONDS,
+  skipOrRequire,
 } from "./harness.mjs";
 import { decodeRgbaUploads, parseGraphicsStream } from "./kitty-model.mjs";
 import { decodePng, encodePng } from "./png.mjs";
@@ -27,9 +28,10 @@ export const GOLDEN_DIRECTORY = join(
   "fixtures",
   "golden",
 );
-export const skip =
+export const skip = skipOrRequire(
   ptyUnavailableReason() ??
-  (existsSync(SHOWCASE_MAIN) ? false : "build showcase first (npm run build)");
+    (existsSync(SHOWCASE_MAIN) ? undefined : "build showcase first (npm run build)"),
+);
 
 /** The usual harness size. */
 export const STANDARD = { columns: 150, rows: 45, cell: { width: 10, height: 22 } };
