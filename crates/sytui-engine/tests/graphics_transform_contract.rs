@@ -779,6 +779,58 @@ fn reverse_video_text_of_a_translated_box_is_drawn_reversed_where_the_box_is() {
     }
 }
 
+fn push_text(out: &mut Vec<u8>, value: &str) {
+    out.extend(u32::try_from(value.len()).expect("length").to_le_bytes());
+    out.extend(value.as_bytes());
+}
+
+/// An unconditional class program of one declaration, as the Tailwind compiler registers it.
+fn class_program(program_id: u32, candidate: &str, property: &str, value: &str) -> Vec<u8> {
+    let mut out = b"SYTP\0\0\x04\0".to_vec();
+    out.extend(program_id.to_le_bytes());
+    push_text(&mut out, "class");
+    push_text(&mut out, candidate);
+    out.extend(1_u32.to_le_bytes());
+    push_text(&mut out, property);
+    push_text(&mut out, value);
+    out.push(0);
+    push_text(&mut out, "utilities");
+    for part in [0_u32, 1, 0, 1] {
+        out.extend(part.to_le_bytes());
+    }
+    out.push(0);
+    out.extend(0_u32.to_le_bytes());
+    push_text(&mut out, "self");
+    out.push(0);
+    out.extend(0_u32.to_le_bytes());
+    out.extend(0_u32.to_le_bytes());
+    push_text(&mut out, "tailwindcss@4.3.5");
+    push_text(&mut out, "");
+    push_text(&mut out, "");
+    out
+}
+
+#[test]
+fn the_inverse_utility_fills_a_moved_label_like_inline_reverse_video() {
+    let inline = kitty_frame(&mut styled_label_scene(&MOVED_TWO_CELLS, &[("emphasis", "inverse")]));
+    let mut engine = styled_label_scene(&MOVED_TWO_CELLS, &[]);
+    amend(
+        &mut engine,
+        vec![
+            Mutation::RegisterPrograms {
+                packets: vec![class_program(1, "inverse", "text-inverse", "inverse")],
+            },
+            Mutation::AttachPrograms { handle: handle(4), program_ids: vec![1], theme_scope_id: 0 },
+        ],
+    );
+    let frame = kitty_frame(&mut engine);
+    assert_eq!(cell_glyphs(&frame), "", "cells drew the label at its layout cells");
+    assert_eq!(surfaces(&frame), surfaces(&inline));
+    assert_eq!(surface_pixels(&frame), surface_pixels(&inline));
+    let plain = kitty_frame(&mut styled_label_scene(&MOVED_TWO_CELLS, &[]));
+    assert_ne!(surface_pixels(&frame), surface_pixels(&plain), "the label is not reversed");
+}
+
 #[test]
 fn default_colour_and_reverse_video_labels_at_rest_stay_cells() {
     for label_styles in [&[][..], &[("emphasis", "inverse")]] {

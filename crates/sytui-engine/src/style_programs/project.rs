@@ -326,7 +326,7 @@ pub(crate) fn project_winners<'a>(
     winners: impl Iterator<Item = &'a LoweredDeclaration>,
 ) -> Projection {
     let mut out = Projection::default();
-    let mut emphasis = [false; 4];
+    let mut emphasis = [false; 6];
     let mut has_emphasis = false;
     let mut corners = [None::<i64>; 4];
     let mut border_colors: [Option<(u32, &'static str, String)>; 4] = [None, None, None, None];
@@ -412,6 +412,16 @@ pub(crate) fn project_winners<'a>(
                 "font-style" => {
                     has_emphasis = true;
                     emphasis[1] = matches!(*word, "italic" | "oblique");
+                    continue;
+                }
+                "text-intensity" => {
+                    has_emphasis = true;
+                    emphasis[4] = *word == "dim";
+                    continue;
+                }
+                "text-inverse" => {
+                    has_emphasis = true;
+                    emphasis[5] = *word == "inverse";
                     continue;
                 }
                 "text-decoration" => {
@@ -567,7 +577,7 @@ pub(crate) fn project_winners<'a>(
         }
     }
     if has_emphasis {
-        let words: Vec<&str> = ["bold", "italic", "underline", "strikethrough"]
+        let words: Vec<&str> = ["bold", "italic", "underline", "strikethrough", "dim", "inverse"]
             .into_iter()
             .zip(emphasis)
             .filter_map(|(w, on)| on.then_some(w))

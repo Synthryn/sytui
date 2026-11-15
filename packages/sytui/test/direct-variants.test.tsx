@@ -191,6 +191,30 @@ describe("direct variants on a real native cell session", () => {
     expect(observed.cell("D").background).toEqual(B);
   });
 
+  it("paints the inverse and dim utilities, combined, inherited and variant-gated", async () => {
+    const observed = observe();
+    const tree = (state: string): ReactElement =>
+      column(
+        label("I", "inverse"),
+        label("D", "dim"),
+        label("B", "inverse dim"),
+        h("view", { className: "inverse" }, label("H", "")),
+        label("S", "data-[state=selected]:inverse", { "data-state": state }),
+        label("N", ""),
+      );
+    const result = await mount(tree("idle"));
+    expect(observed.cell("I")).toMatchObject({ inverse: true, dim: false });
+    expect(observed.cell("D")).toMatchObject({ inverse: false, dim: true });
+    expect(observed.cell("B")).toMatchObject({ inverse: true, dim: true });
+    expect(observed.cell("H").inverse).toBe(true);
+    expect(observed.cell("S").inverse).toBe(false);
+    expect(observed.cell("N")).toMatchObject({ inverse: false, dim: false });
+    await result.rerender(tree("selected"));
+    expect(observed.cell("S").inverse).toBe(true);
+    await result.rerender(tree("idle"));
+    expect(observed.cell("S").inverse).toBe(false);
+  });
+
   it("publishes disabled and invalid from control props and semantics", async () => {
     const observed = observe();
     const tree = (on: boolean): ReactElement =>

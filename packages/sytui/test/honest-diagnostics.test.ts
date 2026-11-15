@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createElement } from "react";
@@ -16,6 +16,33 @@ function logFile(): string {
   const path = join(directory, "events.jsonl");
   vi.stubEnv("SYTUI_LOG", `trace,file=${path}`);
   return path;
+}
+
+/** The tokens logged as unsupported by an app whose classes include `group` markers and one unknown. */
+async function warnedTokens(env: string): Promise<unknown[]> {
+  const path = logFile();
+  vi.stubEnv("NODE_ENV", env);
+  const app = createHostedApp({
+    ...appOptions(new TestInput(), new TestOutput()),
+    element: createElement(
+      "view",
+      { className: "group unknown-class" },
+      createElement("text", { className: "group/row inverse" }, "x"),
+    ),
+  });
+  try {
+    await app.start();
+    const text = existsSync(path) ? readFileSync(path, "utf8") : "";
+    return text
+      .split("\n")
+      .filter((line) => line.includes(`"event":"sytui.style.unsupported"`))
+      .map((line): unknown => JSON.parse(line))
+      .map((record) =>
+        typeof record === "object" && record !== null && "token" in record ? record.token : null,
+      );
+  } finally {
+    await app.close();
+  }
 }
 
 describe("honest diagnostics", () => {
@@ -56,6 +83,14 @@ describe("honest diagnostics", () => {
     } finally {
       await app.close();
     }
+  });
+
+  it("warns for an unknown class in development, never for group", async () => {
+    expect(await warnedTokens("development")).toEqual(["unknown-class"]);
+  });
+
+  it("does not warn for an unknown class in production", async () => {
+    expect(await warnedTokens("production")).toEqual([]);
   });
 
   it("strict mode names the rejected token", async () => {

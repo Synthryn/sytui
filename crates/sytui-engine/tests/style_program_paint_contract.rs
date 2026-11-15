@@ -817,3 +817,22 @@ fn the_same_utilities_on_a_flex_container_are_not_reported() {
     let mut engine = engine_for(packets, boxed(6, 3), &[(2, &[910, 911, 912])], 20, 8);
     assert_eq!(no_effect_properties(&mut engine), Vec::<String>::new());
 }
+
+#[test]
+fn text_inverse_and_text_intensity_programs_reverse_and_dim_the_cells_and_inherit() {
+    let mut scene = boxed(6, 1);
+    scene.push(Mutation::CreateText { handle: handle(3), parent: handle(2), text: text("ab") });
+    scene.push(Mutation::Append { parent: handle(2), child: handle(3) });
+    let packets = vec![
+        record(1, "inverse", &[("text-inverse", "inverse")]),
+        record(2, "dim", &[("text-intensity", "dim")]),
+    ];
+    let mut engine = engine_for(packets, scene, &[(2, &[1, 2])], 20, 8);
+    let frame = commit(&mut engine, 20);
+    let table = AnsiStyleTable::new();
+    // The text node inherits both from its box, as it does bold and italic.
+    for column in 0..2 {
+        let style = table.get(frame.screen().cell(0, column).expect("cell").style());
+        assert!(style.reverse && style.dim, "column {column}: {style:?}");
+    }
+}

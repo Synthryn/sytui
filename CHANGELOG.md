@@ -8,6 +8,10 @@ All notable changes to SyTUI are recorded here. Every package is a private
 ### Added
 
 - A configured viewport that differs from the live terminal size makes the host refuse the terminal's reported dimensions (colour and graphics fall back to the safe route) and log `sytui.host.terminal-dimensions-refused` with `SYTUI_PLATFORM_ROUTE_MISMATCH`; a resize that makes them match trusts them again.
+- `inverse` and `dim` utilities (reverse video and dim text), usable with variants such as
+  `data-[selected]:inverse`, on the cell and Kitty routes.
+- A development-only warning (`SYTUI_STYLE_UNKNOWN_CLASS`) for a class Tailwind compiles to nothing;
+  production does not warn for it; `strictUtilities` still fails in every mode.
 - `npm run check` compares the Kitty-route frame of every showcase page (dark theme, 150x45) with a
   PNG golden under `scripts/check/qualification/fixtures/golden/pages/`, up to four pages at a time
   (`npm --prefix showcase run pixels:pages` on its own). A mismatch names the page, the count of

@@ -676,6 +676,11 @@ pub(super) fn lower_property(property: &str, tokens: &[Tok]) -> Res<Fields> {
             tokens,
             &[("normal", "normal"), ("italic", "italic"), ("oblique", "oblique")],
         ),
+        // SyTUI terminal emphasis, written by the `dim` and `inverse` utilities.
+        "text-intensity" => kw("text-intensity", tokens, &[("normal", "normal"), ("dim", "dim")]),
+        "text-inverse" => {
+            kw("text-inverse", tokens, &[("normal", "normal"), ("inverse", "inverse")])
+        }
         "line-height" => one("line-height", line_height(tokens)?),
         "letter-spacing" => match tokens {
             [Tok::Ident(word)] if word == "normal" => {

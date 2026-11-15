@@ -129,6 +129,8 @@ function createReporter(
     if (strict && code !== NO_EFFECT_CLASS_CODE) {
       throw new UnsupportedClassError(code, token, context.component, reason, remedy);
     }
+    // An unknown-class warning is a development aid; strict mode still fails in production.
+    if (code === UNKNOWN_CLASS_CODE && process.env.NODE_ENV === "production") return;
     const key = `${context.component}\0${token}`;
     if (warned.has(key)) return;
     warned.add(key);

@@ -129,6 +129,16 @@ As in a browser, `flex-col` and `gap-*` only act on a flex or grid container: wr
 `flex flex-col gap-1`. With `SYTUI_LOG=warn` a class that does nothing is logged as
 `SYTUI_STYLE_NO_EFFECT`.
 
+Terminal emphasis has two SyTUI utilities Tailwind lacks: `inverse` swaps foreground and
+background (reverse video; the Kitty route fills the text's cells) and `dim` fades the text. They
+combine (`inverse dim`), inherit like `font-bold` and `italic`, and take variants such as
+`data-[selected]:inverse`.
+
+In development (`NODE_ENV` is not `production`) a class Tailwind compiles to nothing, other than
+the `group` and `peer` markers, is logged once per element and token as `SYTUI_STYLE_UNKNOWN_CLASS`
+(visible with `SYTUI_LOG=warn`), naming the token and the element. Production neither warns nor
+throws for it.
+
 [Tailwind support](./tailwind-support.md) lists, utility by utility and for each route (cells
 and Kitty pixels), what works, what has no effect and what is rejected.
 
