@@ -27,10 +27,11 @@ pub(super) fn append(
     let color = record.style.paint().foreground();
     let mut path = crate::icons::path(name.as_str(), square, color)
         .unwrap_or_else(|| Path::new(bounds, Vec::new()));
-    scale_path(&mut path, |value| {
+    let scale = |value: i32| {
         let scaled = (i64::from(value) * i64::from(side) + 12) / 24;
         i32::try_from(scaled).unwrap_or(i32::MAX)
-    });
+    };
+    scale_path(&mut path, scale, scale);
     // Cell summaries use the whole reserved box, not the fitted square.
     if !state.has_cell_fallback(record.node_id) {
         path.alt = Some(label(node, name.as_str()));

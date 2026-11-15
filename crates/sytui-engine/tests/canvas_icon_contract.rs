@@ -95,6 +95,9 @@ fn cells(engine: &mut Engine) -> String {
     plain(&engine.commit_frame_with_options(FramePipelineOptions::new(20)).expect("frame"))
 }
 fn pixel_geometry(engine: &mut Engine) -> PixelGeometry {
+    pixel_geometry_at(engine, 16, 32)
+}
+fn pixel_geometry_at(engine: &mut Engine, cell_width: u32, cell_height: u32) -> PixelGeometry {
     let layout = engine.layout(LayoutViewport { columns: 20, rows: 8 }).expect("layout");
     let generation = PixelGeometryGeneration::new(1, "kitty", 1).expect("generation");
     let observed = |w, h| {
@@ -106,8 +109,8 @@ fn pixel_geometry(engine: &mut Engine) -> PixelGeometry {
     let witness = PixelGeometryWitness::try_new(
         layout.viewport,
         generation.clone(),
-        observed(16, 32),
-        observed(320, 256),
+        observed(cell_width, cell_height),
+        observed(20 * cell_width, 8 * cell_height),
     )
     .expect("witness");
     PixelGeometry::from_observed(&layout, Some(&witness), &generation)
@@ -115,7 +118,14 @@ fn pixel_geometry(engine: &mut Engine) -> PixelGeometry {
         .expect("proved")
 }
 fn pixels(engine: &mut Engine) -> sytui_engine::CommittedFrame {
-    let geometry = pixel_geometry(engine);
+    pixels_at(engine, 16, 32)
+}
+fn pixels_at(
+    engine: &mut Engine,
+    cell_width: u32,
+    cell_height: u32,
+) -> sytui_engine::CommittedFrame {
+    let geometry = pixel_geometry_at(engine, cell_width, cell_height);
     engine
         .commit_frame_with_pixel_geometry_profile(
             FramePipelineOptions::new(20),
@@ -252,6 +262,37 @@ fn icon_fits_a_centered_square_and_scales_stroke_with_it() {
     // Grid units scale by 64/24 with round-half-up: 1024 -> 2731, 3072 -> 8192, 512 -> 1365.
     assert_eq!(path.commands[0], C::MoveTo(2731, 8192));
     assert_eq!(path.stroke.expect("stroke").width, 1365);
+}
+#[test]
+fn canvas_spans_its_cell_box_on_cells_that_are_not_one_by_two() {
+    // The whole 8x2-cell canvas: 64x32 logical pixels, 8 per cell across and 16 per cell down.
+    let authored = vec![
+        C::MoveTo(0, 0),
+        C::LineTo(64 * 256, 0),
+        C::LineTo(64 * 256, 32 * 256),
+        C::LineTo(0, 32 * 256),
+        C::Close,
+    ];
+    let mut shape = Path::new(PaintRect::new(0, 0, 1, 1), authored.clone());
+    shape.fill = Some(PathFill { color: PaintColor::rgb(255, 0, 0), rule: PathFillRule::NonZero });
+    let bytes = sytui_engine::canvas_path::encode(&[shape]).expect("encode");
+    let drawn = |cell_width, cell_height| {
+        let mut engine = scene(canvas(&bytes), false);
+        let frame = pixels_at(&mut engine, cell_width, cell_height);
+        frame
+            .graphics()
+            .paint()
+            .expect("paint")
+            .iter()
+            .find_map(|n| if let PaintNode::Path(p) = n { Some(p.clone()) } else { None })
+            .expect("path")
+    };
+    let path = drawn(10, 22);
+    assert_eq!(path.bounds, PaintRect::new(0, 0, 80, 44));
+    // The right edge of the drawing is the right edge of the box, not 88 px (64 * 22 / 16).
+    assert_eq!(path.commands[2], C::LineTo(80 * 256, 44 * 256));
+    // A cell of 8x16 px is one device pixel per logical pixel.
+    assert_eq!(drawn(8, 16).commands, authored);
 }
 #[test]
 fn pinned_cross_language_canvas_bytes_are_encoded_and_decoded() {

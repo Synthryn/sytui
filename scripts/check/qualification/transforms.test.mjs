@@ -3,6 +3,8 @@
 // screen (red cell backgrounds plus the red pixels of the placements on screen). A transform
 // transition (D-36) is measured the same way, frame by frame, between its rest and end boxes.
 // The cell route keeps the layout box: its screen is identical with and without the class.
+// The Counter of the getting-started guide, its Button given `hover:scale-105`, is measured from
+// the whole composed screen before, during and after a hover, label included.
 //
 // `animate-spin` is measured from the screen captures of a real run: the spin keyframes rotate the
 // glyph of the text node, and the Kitty route must keep redrawing it (successive captures differ).
@@ -22,6 +24,7 @@ import {
 } from "./harness.mjs";
 import { decodeRgbaUploads, parseGraphicsStream } from "./kitty-model.mjs";
 import { renderCells, renderStyledCells } from "./screen-model.mjs";
+import { compose } from "./showcase-frame.mjs";
 
 const FIXTURE = `${REPOSITORY_ROOT}/scripts/check/qualification/fixtures/transform-app.mjs`;
 const skip = ptyUnavailableReason() ?? false;
@@ -328,4 +331,142 @@ void test("the cell route keeps the layout box under every transform class", { s
       `${classes} leaves the cell screen unchanged`,
     );
   }
+});
+
+const BUTTON_FIXTURE = `${REPOSITORY_ROOT}/scripts/check/qualification/fixtures/hover-button-app.mjs`;
+const SCREEN = { ...VIEWPORT, cell: CELL };
+const BUTTON_CLASSES = "hover:scale-105";
+const LABEL = "Add one";
+// The Button is on the third row, columns 5..12; the pointer then leaves for an empty cell.
+const OVER_BUTTON = mouse(35, { column: 8, row: 3 });
+const AWAY = mouse(35, { column: 30, row: 10 });
+
+/** The Counter fixture: drawn, hovered, left again, quit. A flat Button at rest uploads nothing. */
+function counter(cell) {
+  const key = `counter|${cell}`;
+  if (!runs.has(key)) {
+    runs.set(
+      key,
+      runInPty([appNode() ?? "node", BUTTON_FIXTURE], {
+        cols: VIEWPORT.columns,
+        rows: VIEWPORT.rows,
+        term: cell ? "xterm-256color" : "xterm-kitty",
+        env: {
+          SYTUI_QUAL_CLASSES: BUTTON_CLASSES,
+          COLORTERM: "truecolor",
+          ...(cell ? { SYTUI_RENDERER: "cell" } : {}),
+        },
+        steps: [OVER_BUTTON, AWAY, QUIT].map((send) =>
+          afterDrawn({ send }, CELLS_PAINTED, SETTLED_QUIET_SECONDS),
+        ),
+        timeoutSeconds: 90,
+        gapMs: 50,
+      }),
+    );
+  }
+  return runs.get(key);
+}
+
+/** The screens of a Counter run when each step went in: at rest, hovered, left again. */
+function phases(run, read) {
+  assert.equal(run.exit, 0, "Ctrl-C exits cleanly");
+  const [rest, hovered, left] = run.stepOffsets.map(({ offset }) => read(offset));
+  return { rest, hovered, left };
+}
+
+/** Pixel box (right and bottom exclusive) of the pixels of `image` that `matches`, or null. */
+function pixelBox(image, matches) {
+  const box = { left: Infinity, top: Infinity, right: -1, bottom: -1 };
+  for (let y = 0; y < image.height; y += 1) {
+    for (let x = 0; x < image.width; x += 1) {
+      const at = (y * image.width + x) * 4;
+      if (!matches(image.rgba[at], image.rgba[at + 1], image.rgba[at + 2])) continue;
+      box.left = Math.min(box.left, x);
+      box.top = Math.min(box.top, y);
+      box.right = Math.max(box.right, x + 1);
+      box.bottom = Math.max(box.bottom, y + 1);
+    }
+  }
+  return box.right < 0 ? null : box;
+}
+
+/** Everything painted over the backdrop (the colour of the screen's last pixel). */
+function paintedBox(image) {
+  const backdrop = [...image.rgba.subarray(image.rgba.length - 4, image.rgba.length - 1)];
+  return pixelBox(image, (...pixel) => pixel.some((part, at) => part !== backdrop[at]));
+}
+
+/** Raster glyphs: the label is white, the Button pure red and the backdrop dark. */
+const inkBox = (image) => pixelBox(image, (_red, green, blue) => Math.min(green, blue) > 120);
+
+void test(
+  "the Counter's hover:scale-105 Button grows about its centre with its label inside, and leaving restores the rest pixels",
+  { skip },
+  () => {
+    const run = counter(false);
+    const image = phases(run, (end) => compose(run, SCREEN, end));
+    const rows = phases(run, (end) => renderCells(run.transcript.subarray(0, end), VIEWPORT));
+    assert.ok(rows.hovered.includes("count: 0 hover: on"), "the pointer reached the Button");
+
+    const rest = paintedBox(image.rest);
+    assert.deepEqual(
+      rest,
+      {
+        left: 4 * CELL.width,
+        top: 2 * CELL.height,
+        right: 12 * CELL.width,
+        bottom: 3 * CELL.height,
+      },
+      "at rest the Button is 80 px wide",
+    );
+    assert.equal(rows.rest[2], `    ${LABEL}`, "at rest the label is cell text on the Button");
+    assert.equal(inkBox(image.rest), null, "and nothing draws it a second time");
+
+    const grown = paintedBox(image.hovered);
+    assert.ok(grown !== null, "the hovered Button is painted");
+    assert.ok(grown.left <= rest.left - 1, `the left edge moves out: ${JSON.stringify(grown)}`);
+    assert.ok(grown.right >= rest.right + 1, `the right edge moves out: ${JSON.stringify(grown)}`);
+    assert.ok(grown.top <= rest.top && grown.bottom >= rest.bottom, "no edge moves in");
+    near(grown.right - grown.left, (rest.right - rest.left) * 1.05, 1, "hovered width");
+    near(grown.bottom - grown.top, (rest.bottom - rest.top) * 1.05, 1, "hovered height");
+    near(grown.left + grown.right, rest.left + rest.right, 2, "grown about the horizontal centre");
+    near(grown.top + grown.bottom, rest.top + rest.bottom, 2, "grown about the vertical centre");
+
+    const ink = inkBox(image.hovered);
+    if (ink === null) {
+      assert.equal(rows.hovered[2], rows.rest[2], "the hovered label is still cell text");
+    } else {
+      // Kitty ignores SGR 8: a glyph written under the raster copy would show twice.
+      assert.ok(!rows.hovered.join("\n").includes(LABEL), "the label is not also cell text");
+      assert.ok(
+        ink.left > grown.left &&
+          ink.right < grown.right &&
+          ink.top > grown.top &&
+          ink.bottom < grown.bottom,
+        `the label ${JSON.stringify(ink)} stays inside the Button ${JSON.stringify(grown)}`,
+      );
+      assert.ok(
+        ink.right - ink.left > (LABEL.length - 1) * CELL.width,
+        `the whole label is drawn: ${JSON.stringify(ink)}`,
+      );
+    }
+
+    assert.ok(image.left.rgba.equals(image.rest.rgba), "leaving restores the exact rest pixels");
+    assert.deepEqual(rows.left, rows.rest, "and the rest cells");
+  },
+);
+
+void test("the Counter's hover:scale-105 Button keeps the cell route's layout", { skip }, () => {
+  const run = counter(true);
+  assert.ok(!run.transcript.toString("latin1").includes("\u001b_G"), "no Kitty graphics bytes");
+  const screen = phases(run, (end) => renderStyledCells(run.transcript.subarray(0, end), VIEWPORT));
+  assert.equal(screen.rest.rows[2], `    ${LABEL}`);
+  assert.equal(screen.hovered.rows[1], "count: 0 hover: on", "the pointer reached the Button");
+  assert.deepEqual(
+    screen.hovered.rows.toSpliced(1, 1),
+    screen.rest.rows.toSpliced(1, 1),
+    "hovering changes no other text",
+  );
+  assert.deepEqual(screen.hovered.backgrounds, screen.rest.backgrounds, "nor any cell colour");
+  assert.deepEqual(screen.left, screen.rest, "leaving restores the rest screen");
 });

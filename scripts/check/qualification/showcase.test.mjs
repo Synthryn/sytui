@@ -5,6 +5,9 @@
 //     retired at exit) and carries the theme colours of the page in its pixels;
 //   - both routes keep the page's text anchors on the same cells;
 //   - the forced cell route sends no graphics bytes.
+// The media pages (Canvas, Chart, Image, TerminalSurface) open at 150x45 on both routes: the Kitty
+// route shows the pixels and not the cell fallback, the cell route the fallback and no graphics,
+// and every label of the demo is cell text exactly once on either route.
 //
 // Requires `npm run build` (the example's dist) and the native host build.
 import assert from "node:assert/strict";
@@ -22,7 +25,8 @@ import {
   SETTLED_QUIET_SECONDS,
 } from "./harness.mjs";
 import { decodeRgbaUploads, replayGraphics } from "./kitty-model.mjs";
-import { renderCells } from "./screen-model.mjs";
+import { renderCells, renderConcealedMask } from "./screen-model.mjs";
+import { compose, STANDARD } from "./showcase-frame.mjs";
 
 const SHOWCASE_MAIN = join(REPOSITORY_ROOT, "showcase", "dist", "main.js");
 const skip =
@@ -135,3 +139,218 @@ void test("showcase doc page at 80x24: forced cell route sends no graphics", { s
   assert.equal(run.exit, 0);
   assert.ok(!run.transcript.toString("latin1").includes("\u001b_G"), "no Kitty graphics bytes");
 });
+
+// The page column starts right of the component list.
+const PAGE_COLUMN = 30;
+const WEEK = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+
+/** The pixel box (right and bottom exclusive) of the opaque `colour` pixels of the demo, or null. */
+function colourBox({ image, top, bottom }, colour) {
+  const box = { left: Infinity, top: Infinity, right: -1, bottom: -1, peak: -1 };
+  for (let y = top; y < bottom; y += 1) {
+    for (let x = PAGE_COLUMN * STANDARD.cell.width; x < image.width; x += 1) {
+      const at = y * image.width + x;
+      if (image.placed[at] !== 1) continue;
+      if (colour.some((part, channel) => image.rgba[at * 4 + channel] !== part)) continue;
+      // The first pixel met is the highest: where the colour peaks.
+      if (box.peak < 0) box.peak = x;
+      box.left = Math.min(box.left, x);
+      box.top = Math.min(box.top, y);
+      box.right = Math.max(box.right, x + 1);
+      box.bottom = Math.max(box.bottom, y + 1);
+    }
+  }
+  return box.right < 0 ? null : box;
+}
+
+const near = (actual, expected, tolerance, message) =>
+  assert.ok(
+    Math.abs(actual - expected) <= tolerance,
+    `${message}: ${String(actual)} is not within ${String(tolerance)} of ${String(expected)}`,
+  );
+
+/**
+ * Each media page: the slug that opens it, the end of its description and the start of its
+ * source (the demo is between them), the text its demo shows on both routes, the text only the
+ * cell fallback shows, and what the Kitty route's pixels must show.
+ */
+const MEDIA_PAGES = [
+  {
+    name: "Canvas",
+    slug: "canvas",
+    describes: "everywhere else.",
+    source: "// A dusk landscape",
+    labels: [],
+    fallback: "[a sun setting behind three ranges of hills]",
+    pixels(demo) {
+      const sky = colourBox(demo, [0x0f, 0x17, 0x2a]);
+      const sun = colourBox(demo, [0xfb, 0xbf, 0x24]);
+      assert.ok(sky !== null && sun !== null, "the sky and the sun are drawn");
+      assert.equal(
+        sky.right - sky.left,
+        48 * STANDARD.cell.width,
+        "the drawing fills its 48 cells",
+      );
+      // The sun's centre is at 286 of the drawing's 384 logical pixels.
+      near(
+        (sun.left + sun.right) / 2 - sky.left,
+        (286 / 384) * (sky.right - sky.left),
+        2,
+        "the sun's place across the drawing",
+      );
+    },
+  },
+  {
+    name: "Chart",
+    slug: "chart",
+    describes: "vector canvas on Kitty graphics terminals.",
+    source: "const point = (label",
+    labels: ["Visits", "Sign-ups", "330", "300", "200", "100", "40", ...WEEK],
+    pixels(demo) {
+      const visits = colourBox(demo, [99, 102, 241]);
+      assert.ok(visits !== null, "the Visits line is drawn");
+      assert.ok(colourBox(demo, [45, 212, 191]) !== null, "the Sign-ups line is drawn");
+      // Visits peaks on Sunday, the last sample: its highest pixel is over that label.
+      const row = demo.rows.find((line) => line.includes("Sun")) ?? "";
+      near(
+        visits.peak,
+        (PAGE_COLUMN + row.indexOf("Sun") + 1.5) * STANDARD.cell.width,
+        1.5 * STANDARD.cell.width,
+        "the peak of the Visits line, over the Sun label",
+      );
+    },
+  },
+  {
+    name: "Image",
+    slug: "image",
+    describes: "author text everywhere else.",
+    source: "// A 128x64 PNG",
+    labels: [],
+    fallback: "[a sun setting behind three ridges]",
+    pixels({ image, top, bottom }) {
+      const colours = new Set();
+      for (let at = top * image.width; at < bottom * image.width; at += 1) {
+        if (image.placed[at] === 1) colours.add(image.rgba.readUIntBE(at * 4, 3));
+      }
+      // The PNG has 48 colours; the page around it a handful.
+      assert.ok(colours.size >= 40, `the picture is drawn: ${String(colours.size)} colours`);
+    },
+  },
+  {
+    name: "TerminalSurface",
+    slug: "terminal-surface",
+    describes: "native custom surface.",
+    source: "const DIGEST",
+    labels: [
+      "app on main $ npm test",
+      "PASS  test/router.test.ts         (12 tests)   184ms",
+      "PASS  test/session.test.ts        (31 tests)   406ms",
+      "WARN  test/cache.test.ts: 1 test skipped",
+      "PASS  test/render.test.ts         (48 tests)   1.21s",
+      "Tests  91 passed | 1 skipped (92)",
+    ],
+    // The surface is cell text on both routes: there are no pixels to show.
+    pixels() {},
+  },
+];
+
+/**
+ * The page on one route, as the screen it left before the quit key. It is opened by its slug
+ * argument: nothing is typed while the terminal's replies arrive.
+ */
+function mediaPage(page, cell) {
+  const key = `${page.name}|${String(cell)}`;
+  if (!runs.has(key)) {
+    const ready = cell ? CELLS_PAINTED : CONTENT_UPLOAD;
+    const run = runInPty([appNode() ?? "node", SHOWCASE_MAIN, page.slug, "--dark"], {
+      cols: STANDARD.columns,
+      rows: STANDARD.rows,
+      term: cell ? "xterm-256color" : "xterm-kitty",
+      env: cell ? { SYTUI_RENDERER: "cell", COLORTERM: "truecolor" } : { COLORTERM: "truecolor" },
+      steps: [afterDrawn({ send: "\u0003" }, ready, SETTLED_QUIET_SECONDS)],
+      timeoutSeconds: 90,
+      gapMs: 50,
+    });
+    assert.equal(run.exit, 0, "Ctrl-C exits cleanly");
+    const drawn = run.transcript.subarray(0, run.stepOffsets.at(-1).offset);
+    const screen = renderCells(drawn, STANDARD).map((line) => line.slice(PAGE_COLUMN));
+    const first = screen.findIndex((line) => line.includes(page.describes)) + 1;
+    const last = screen.findIndex((line) => line.includes(page.source));
+    assert.ok(first > 0 && last > first, `the ${page.name} page is open:\n${screen.join("\n")}`);
+    runs.set(key, {
+      run,
+      screen,
+      rows: screen.slice(first, last),
+      concealed: renderConcealedMask(drawn, STANDARD)
+        .slice(first, last)
+        .map((line) => line.slice(PAGE_COLUMN)),
+      top: first * STANDARD.cell.height,
+      bottom: last * STANDARD.cell.height,
+    });
+  }
+  return runs.get(key);
+}
+
+const occurrences = (rows, text) => rows.join("\n").split(text).length - 1;
+const words = (rows) =>
+  new Set(
+    rows
+      .join(" ")
+      .split(/\s+/u)
+      .filter((word) => word !== ""),
+  );
+
+for (const page of MEDIA_PAGES) {
+  void test(
+    `${page.name} page: the Kitty route shows the pixels and each label once`,
+    { skip },
+    () => {
+      const demo = mediaPage(page, false);
+      for (const label of page.labels) {
+        assert.equal(
+          occurrences(demo.rows, label),
+          1,
+          `${label} is shown once:\n${demo.rows.join("\n")}`,
+        );
+      }
+      // A concealed cell is text a surface draws: a label would then be pixels the cell route lacks.
+      assert.deepEqual(
+        demo.concealed.filter((line) => line !== ""),
+        [],
+        "the demo's text is cell text",
+      );
+      if (page.fallback !== undefined) {
+        assert.equal(occurrences(demo.screen, page.fallback), 0, "the cell fallback is not shown");
+      }
+      page.pixels({ ...demo, image: compose(demo.run, STANDARD) });
+    },
+  );
+
+  void test(
+    `${page.name} page: the cell route shows the fallback and each label once`,
+    { skip },
+    () => {
+      const demo = mediaPage(page, true);
+      assert.ok(
+        !demo.run.transcript.toString("latin1").includes("\u001b_G"),
+        "no Kitty graphics bytes",
+      );
+      for (const label of [
+        ...page.labels,
+        ...(page.fallback === undefined ? [] : [page.fallback]),
+      ]) {
+        assert.equal(
+          occurrences(demo.rows, label),
+          1,
+          `${label} is shown once:\n${demo.rows.join("\n")}`,
+        );
+      }
+      const shown = words(demo.rows);
+      assert.deepEqual(
+        [...words(mediaPage(page, false).rows)].filter((word) => !shown.has(word)),
+        [],
+        "the Kitty route shows no text the cell route lacks",
+      );
+    },
+  );
+}

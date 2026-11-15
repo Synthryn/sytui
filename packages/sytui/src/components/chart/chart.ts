@@ -132,7 +132,7 @@ function barRows(
   });
 }
 
-/** Cell text over the plot's margins, in the canvas' logical pixels (8 per column, 16 per row). */
+/** Cell text over the plot's margins: columns in cells (`px` is square, a cell rarely 8 px wide). */
 function chartLabels(labels: readonly ChartCanvasLabel[]): ReactElement {
   return createElement(
     "view",
@@ -143,7 +143,7 @@ function chartLabels(labels: readonly ChartCanvasLabel[]): ReactElement {
         {
           key: index,
           className: "absolute",
-          style: { left: `${String(label.column * 8)}px`, top: `${String(label.row * 16)}px` },
+          style: { left: cells(label.column), top: `${String(label.row * 16)}px` },
         },
         createElement(
           "text",

@@ -26,8 +26,23 @@ pub(super) fn append(
         _ => None,
     };
     let mut paths = decoded.unwrap_or_default();
+    let down = |value| record.scale.signed_px(value);
+    // A canvas is 8 logical pixels per cell across, so its drawing spans the cell box whatever
+    // the shape of a cell; `px` alone would scale both axes by the cell height.
+    let columns = i64::from(record.placement.content_rect.width);
+    let across = |value: i32| {
+        if !record.pixel || columns <= 0 {
+            return down(value);
+        }
+        let logical = columns * 8;
+        let scaled = (i64::from(value.unsigned_abs()) * i64::from(record.content_bounds.width)
+            + logical / 2)
+            / logical;
+        let magnitude = i32::try_from(scaled).unwrap_or(i32::MAX);
+        if value < 0 { -magnitude } else { magnitude }
+    };
     if paths.iter_mut().any(|path| {
-        scale_path(path, |value| record.scale.signed_px(value));
+        scale_path(path, across, down);
         path.validate().is_err()
     }) {
         paths.clear();
@@ -47,26 +62,27 @@ pub(super) fn append(
     Ok(())
 }
 
-pub(super) fn scale_path(path: &mut Path, scale: impl Fn(i32) -> i32) {
+/// Scale x coordinates by `across`, y coordinates and the stroke width by `down`.
+pub(super) fn scale_path(path: &mut Path, across: impl Fn(i32) -> i32, down: impl Fn(i32) -> i32) {
     for command in &mut path.commands {
         *command = match *command {
-            PathCommand::MoveTo(x, y) => PathCommand::MoveTo(scale(x), scale(y)),
-            PathCommand::LineTo(x, y) => PathCommand::LineTo(scale(x), scale(y)),
+            PathCommand::MoveTo(x, y) => PathCommand::MoveTo(across(x), down(y)),
+            PathCommand::LineTo(x, y) => PathCommand::LineTo(across(x), down(y)),
             PathCommand::QuadTo(cx, cy, x, y) => {
-                PathCommand::QuadTo(scale(cx), scale(cy), scale(x), scale(y))
+                PathCommand::QuadTo(across(cx), down(cy), across(x), down(y))
             }
             PathCommand::CubicTo(c1x, c1y, c2x, c2y, x, y) => PathCommand::CubicTo(
-                scale(c1x),
-                scale(c1y),
-                scale(c2x),
-                scale(c2y),
-                scale(x),
-                scale(y),
+                across(c1x),
+                down(c1y),
+                across(c2x),
+                down(c2y),
+                across(x),
+                down(y),
             ),
             PathCommand::Close => PathCommand::Close,
         };
     }
     if let Some(stroke) = &mut path.stroke {
-        stroke.width = scale(stroke.width);
+        stroke.width = down(stroke.width);
     }
 }
