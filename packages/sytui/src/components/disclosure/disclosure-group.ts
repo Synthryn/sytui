@@ -30,7 +30,7 @@ export interface DisclosureGroupProps extends RenderProps<DisclosureGroupRenderP
 /** The expansion state a `Disclosure` inside a `DisclosureGroup` reads and writes by its `id`. */
 export const DisclosureGroupStateContext = createContext<DisclosureGroupState | null>(null);
 
-export const DISCLOSURE_GROUP_CLASS_NAME = "flex flex-col";
+export const DISCLOSURE_GROUP_CLASS_NAME = "flex flex-col gap-1";
 
 /**
  * A stack of `Disclosure`s that open together or one at a time (`allowsMultipleExpanded`). Each

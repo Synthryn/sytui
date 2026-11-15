@@ -46,7 +46,7 @@ export interface DisclosurePanelValue {
 
 export const DisclosurePanelContext = createContext<DisclosurePanelValue | null>(null);
 
-export const DISCLOSURE_CLASS_NAME = "flex flex-col";
+export const DISCLOSURE_CLASS_NAME = "flex flex-col gap-1";
 
 /**
  * A heading with content that expands and collapses: a `Button slot="trigger"` toggles the
@@ -75,6 +75,7 @@ export function Disclosure(props: DisclosureProps): ReactElement {
       [DEFAULT_SLOT]: {},
       trigger: {
         size: "sm",
+        variant: state.isExpanded ? "primary" : "secondary",
         id: panel.triggerId,
         "aria-expanded": state.isExpanded,
         isDisabled,

@@ -94,7 +94,12 @@ function shellFrame(lines: readonly Line[]): CellSurfaceFrame {
 
 const frame = shellFrame(session);
 
-const Demo = () => createElement(TerminalSurface, { frame, label: "build shell" });
+const Demo = () =>
+  createElement(TerminalSurface, {
+    frame,
+    label: "build shell",
+    className: "flex-col overflow-hidden bg-[#18181b] text-[#e4e4e7]",
+  });
 // #endregion
 
 export default {
@@ -301,5 +306,10 @@ function shellFrame(lines: readonly Line[]): CellSurfaceFrame {
 
 const frame = shellFrame(session);
 
-const Demo = () => createElement(TerminalSurface, { frame, label: "build shell" });`,
+const Demo = () =>
+  createElement(TerminalSurface, {
+    frame,
+    label: "build shell",
+    className: "flex-col overflow-hidden bg-[#18181b] text-[#e4e4e7]",
+  });`,
 } satisfies ComponentDoc;

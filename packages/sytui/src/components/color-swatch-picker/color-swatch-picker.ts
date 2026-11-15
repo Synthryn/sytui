@@ -150,7 +150,7 @@ export interface ColorSwatchPickerItemProps extends RenderProps<ColorSwatchPicke
   ref?: Ref<DirectHandle>;
 }
 
-export const COLOR_SWATCH_PICKER_ITEM_CLASS_NAME = "flex";
+export const COLOR_SWATCH_PICKER_ITEM_CLASS_NAME = "flex data-[disabled]:[opacity:0.4]";
 
 /** One choice: an `option` showing its colour, a check while it is picked and a dot while it has keyboard focus. */
 export function ColorSwatchPickerItem(props: ColorSwatchPickerItemProps): ReactElement {

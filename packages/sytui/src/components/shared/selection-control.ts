@@ -22,7 +22,7 @@ export const SELECTION_GLYPHS = Object.freeze({
   unicode: Object.freeze({
     checkboxOff: "□",
     checkboxOn: "■",
-    checkboxMixed: "▣",
+    checkboxMixed: "▬",
     switchOff: "○─",
     switchOn: "─●",
     radioOff: "○",
