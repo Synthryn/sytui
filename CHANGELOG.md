@@ -7,9 +7,11 @@ All notable changes to SyTUI are recorded here. Every package is a private
 
 ### Added
 
-- `npm --prefix showcase run pixels:pages` compares the Kitty-route frame of every showcase page
-  (dark theme, 150x45) with a PNG golden under `scripts/check/qualification/fixtures/golden/pages/`.
-  It is run on demand, not by the gate; `SYTUI_QUAL_UPDATE=1` rewrites the goldens.
+- `npm run check` compares the Kitty-route frame of every showcase page (dark theme, 150x45) with a
+  PNG golden under `scripts/check/qualification/fixtures/golden/pages/`, up to four pages at a time
+  (`npm --prefix showcase run pixels:pages` on its own). A mismatch names the page, the count of
+  differing pixels, the golden, this run's PNG and a side-by-side PNG with the differing pixels
+  marked; `SYTUI_QUAL_UPDATE=1` rewrites the goldens.
 - The showcase takes a page, a theme and a route on its command line:
   `npm run showcase -- DatePicker --light --cell`.
 - The showcase page column shows a scroll thumb: how much of the page is visible and where the

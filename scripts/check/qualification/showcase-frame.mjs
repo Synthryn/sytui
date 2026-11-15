@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import {
   afterDrawn,
   appNode,
@@ -11,6 +11,7 @@ import {
   ptyUnavailableReason,
   REPOSITORY_ROOT,
   runInPty,
+  runInPtyAsync,
   SETTLED_QUIET_SECONDS,
 } from "./harness.mjs";
 import { decodeRgbaUploads, parseGraphicsStream } from "./kitty-model.mjs";
@@ -33,26 +34,41 @@ export const skip =
 /** The usual harness size. */
 export const STANDARD = { columns: 150, rows: 45, cell: { width: 10, height: 22 } };
 
+function showcaseRun(screen, args, sends) {
+  return [
+    [appNode() ?? "node", SHOWCASE_MAIN, ...args],
+    {
+      cols: screen.columns,
+      rows: screen.rows,
+      cellPixelWidth: screen.cell.width,
+      cellPixelHeight: screen.cell.height,
+      term: "xterm-kitty",
+      env: { COLORTERM: "truecolor" },
+      steps: [...sends, "\u0003"].map((send) =>
+        afterDrawn({ send }, CONTENT_UPLOAD, SETTLED_QUIET_SECONDS),
+      ),
+      timeoutSeconds: 90,
+      gapMs: 50,
+    },
+  ];
+}
+
+function exitedCleanly(run) {
+  assert.equal(run.exit, 0, "Ctrl-C exits cleanly");
+  return run;
+}
+
 /**
  * Run the showcase with `args` on `screen`, send each of `sends` once the frame before it settled,
  * then quit. The run's last step offset is where the quit key went in.
  */
 export function openShowcase(screen, args, sends) {
-  const run = runInPty([appNode() ?? "node", SHOWCASE_MAIN, ...args], {
-    cols: screen.columns,
-    rows: screen.rows,
-    cellPixelWidth: screen.cell.width,
-    cellPixelHeight: screen.cell.height,
-    term: "xterm-kitty",
-    env: { COLORTERM: "truecolor" },
-    steps: [...sends, "\u0003"].map((send) =>
-      afterDrawn({ send }, CONTENT_UPLOAD, SETTLED_QUIET_SECONDS),
-    ),
-    timeoutSeconds: 90,
-    gapMs: 50,
-  });
-  assert.equal(run.exit, 0, "Ctrl-C exits cleanly");
-  return run;
+  return exitedCleanly(runInPty(...showcaseRun(screen, args, sends)));
+}
+
+/** `openShowcase` without blocking, so one suite can have several showcases open. */
+export async function openShowcaseAsync(screen, args, sends) {
+  return exitedCleanly(await runInPtyAsync(...showcaseRun(screen, args, sends)));
 }
 
 /** The placements on screen after `commands`, lowest first: a delete takes its image's away. */
@@ -145,28 +161,71 @@ export function compose(run, screen, end = run.stepOffsets.at(-1).offset) {
   return { width, height, rgba: canvas, placed };
 }
 
-/** How many pixels of two equally sized images differ. */
-function differingPixels(left, right) {
-  let count = 0;
-  for (let at = 0; at < left.length; at += 4) {
-    if (left.readUInt32BE(at) !== right.readUInt32BE(at)) count += 1;
+/**
+ * `expected`, `actual` and a dimmed `actual` with every differing pixel in magenta, side by side.
+ * Returns the count of differing pixels with the picture.
+ */
+function sideBySide(expected, actual) {
+  const { width, height } = actual;
+  const rgba = Buffer.alloc(width * 3 * height * 4, 255);
+  let differing = 0;
+  for (let y = 0; y < height; y += 1) {
+    const from = y * width * 4;
+    const to = from * 3;
+    expected.rgba.copy(rgba, to, from, from + width * 4);
+    actual.rgba.copy(rgba, to + width * 4, from, from + width * 4);
+    for (let x = 0; x < width * 4; x += 4) {
+      const differs = expected.rgba.readUInt32BE(from + x) !== actual.rgba.readUInt32BE(from + x);
+      if (differs) differing += 1;
+      for (let channel = 0; channel < 3; channel += 1) {
+        rgba[to + width * 8 + x + channel] = differs
+          ? [255, 0, 255][channel]
+          : actual.rgba[from + x + channel] >> 2;
+      }
+    }
   }
-  return count;
+  return { differing, png: encodePng(width * 3, height, rgba) };
 }
 
 /**
- * Compare `image` with the PNG at `golden`; a mismatch leaves this run's image, named after
- * `name`, beside its message. `SYTUI_QUAL_UPDATE=1` rewrites the golden first.
+ * Compare `image` with the PNG at `golden`. A mismatch names `name`, the count of differing
+ * pixels and the golden, and leaves this run's image and a side-by-side picture to open.
+ * `SYTUI_QUAL_UPDATE=1` rewrites the golden first.
  */
 export function assertGolden(golden, name, image) {
   if (process.env.SYTUI_QUAL_UPDATE === "1") {
     writeFileSync(golden, encodePng(image.width, image.height, image.rgba));
   }
+  const update = [
+    "  if the change is intended, run from the repository root",
+    `    SYTUI_QUAL_UPDATE=1 node --test ${relative(REPOSITORY_ROOT, process.argv[1] ?? "")}`,
+    "  then look at the PNGs and commit them",
+  ].join("\n");
+  assert.ok(existsSync(golden), `${name}: no golden at ${golden}\n${update}`);
   const expected = decodePng(readFileSync(golden));
-  assert.deepEqual([expected.width, expected.height], [image.width, image.height]);
-  const differing = differingPixels(image.rgba, expected.rgba);
-  if (differing === 0) return;
-  const actual = join(mkdtempSync(join(tmpdir(), "sytui-pixels-")), `${name}.actual.png`);
+  if (expected.rgba.equals(image.rgba) && expected.width === image.width) return;
+  const directory = mkdtempSync(join(tmpdir(), "sytui-pixels-"));
+  const actual = join(directory, `${name}.actual.png`);
   writeFileSync(actual, encodePng(image.width, image.height, image.rgba));
-  assert.fail(`${String(differing)} pixels differ from ${golden}; this run: ${actual}`);
+  const lines = [`  golden: ${golden}`, `  this run: ${actual}`];
+  if (expected.width !== image.width || expected.height !== image.height) {
+    assert.fail(
+      [
+        `${name}: ${String(image.width)}x${String(image.height)} px, the golden is ${String(expected.width)}x${String(expected.height)} px`,
+        ...lines,
+        update,
+      ].join("\n"),
+    );
+  }
+  const compared = sideBySide(expected, image);
+  const diff = join(directory, `${name}.diff.png`);
+  writeFileSync(diff, compared.png);
+  assert.fail(
+    [
+      `${name}: ${String(compared.differing)} of ${String(image.width * image.height)} pixels differ`,
+      ...lines,
+      `  side by side (golden | this run | differing pixels in magenta): ${diff}`,
+      update,
+    ].join("\n"),
+  );
 }

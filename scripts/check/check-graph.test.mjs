@@ -322,3 +322,11 @@ void test("previously orphaned suites are gated with terminal resource isolation
     assert.ok(named(file), file);
   }
 });
+
+void test("the page pixel goldens are one gated terminal step", () => {
+  const pages = graphOf(ROOT).tasks.filter((task) =>
+    task.command.includes("showcase-pages.pixels.mjs"),
+  );
+  assert.equal(pages.length, 1);
+  assert.ok(pages[0]?.locks.includes("pty"), "it never overlaps a timing-sensitive terminal suite");
+});

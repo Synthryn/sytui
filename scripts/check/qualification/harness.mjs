@@ -1,10 +1,11 @@
 // Runs a command under a real PTY (pty-run.py) and returns its raw transcript.
-import { spawnSync } from "node:child_process";
+import { execFile, spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
 import { SCENARIO_ADVANCES } from "./fixtures/scenario-advances.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -40,11 +41,8 @@ export function ptyUnavailableReason() {
   return probe.status === 0 ? undefined : "python3 with pty/termios is required";
 }
 
-/**
- * @param {string[]} command
- * @param {{ cols?: number, rows?: number, term?: string, silent?: boolean, noPlacementReply?: boolean, env?: Record<string, string>, unset?: string[], steps?: object[], timeoutSeconds?: number }} [options]
- */
-export function runInPty(command, options = {}) {
+/** The pty-run.py arguments of one run, how to read what it left, and how to remove that. */
+function ptyInvocation(command, options) {
   const dir = mkdtempSync(join(tmpdir(), "sytui-qual-"));
   const transcriptPath = join(dir, "transcript.bin");
   const marksPath = join(dir, "marks.json");
@@ -82,19 +80,47 @@ export function runInPty(command, options = {}) {
     args.push("--unset", name);
   }
   args.push("--", ...command);
+  return {
+    args,
+    result: (stdout) => ({
+      ...JSON.parse(stdout),
+      transcript: readFileSync(transcriptPath),
+      frameBoundaries: idleGapBoundaries(
+        JSON.parse(readFileSync(marksPath, "utf8")),
+        options.gapMs ?? 12,
+      ),
+    }),
+    remove: () => rmSync(dir, { recursive: true, force: true }),
+  };
+}
+
+/**
+ * @param {string[]} command
+ * @param {{ cols?: number, rows?: number, term?: string, silent?: boolean, noPlacementReply?: boolean, env?: Record<string, string>, unset?: string[], steps?: object[], timeoutSeconds?: number }} [options]
+ */
+export function runInPty(command, options = {}) {
+  const invocation = ptyInvocation(command, options);
   try {
-    const run = spawnSync("python3", args, { encoding: "utf8", cwd: REPOSITORY_ROOT });
+    const run = spawnSync("python3", invocation.args, { encoding: "utf8", cwd: REPOSITORY_ROOT });
     if (run.status !== 0) {
       throw new Error(`pty-run failed: ${run.stderr}`);
     }
-    const marks = JSON.parse(readFileSync(marksPath, "utf8"));
-    return {
-      ...JSON.parse(run.stdout),
-      transcript: readFileSync(transcriptPath),
-      frameBoundaries: idleGapBoundaries(marks, options.gapMs ?? 12),
-    };
+    return invocation.result(run.stdout);
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    invocation.remove();
+  }
+}
+
+/** `runInPty` without blocking, so one process can have several runs open. */
+export async function runInPtyAsync(command, options = {}) {
+  const invocation = ptyInvocation(command, options);
+  try {
+    const run = await promisify(execFile)("python3", invocation.args, { cwd: REPOSITORY_ROOT });
+    return invocation.result(run.stdout);
+  } catch (error) {
+    throw new Error(`pty-run failed: ${error.stderr ?? String(error)}`, { cause: error });
+  } finally {
+    invocation.remove();
   }
 }
 

@@ -1,27 +1,30 @@
 // Pixel visual regression of every showcase page on the Kitty route: each page is opened by its
 // slug argument in the dark theme at 150x45 and compared with `fixtures/golden/pages/`, the same
-// way `showcase-pixels.test.mjs` compares its six states. Not part of `npm run qualification`;
-// run it with `npm --prefix showcase run pixels:pages`. After an intended visual change run with
-// `SYTUI_QUAL_UPDATE=1`, look at the PNGs, and commit them.
+// way `showcase-pixels.test.mjs` compares its six states. Part of the gate through the showcase
+// `pty` script; on its own it is `npm --prefix showcase run pixels:pages`. After an intended
+// visual change run with `SYTUI_QUAL_UPDATE=1`, look at the PNGs, and commit them.
 //
 // Requires `npm run build` (the showcase dist) and the native host build.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { availableParallelism } from "node:os";
 import { join } from "node:path";
-import { test } from "node:test";
+import { describe, test } from "node:test";
 import { pathToFileURL } from "node:url";
 import { appNode, REPOSITORY_ROOT } from "./harness.mjs";
 import {
   assertGolden,
   compose,
   GOLDEN_DIRECTORY,
-  openShowcase,
+  openShowcaseAsync,
   skip,
   STANDARD,
 } from "./showcase-frame.mjs";
 
 /** Pages whose first frame is not the same on every run, each with the reason. */
 const EXCLUDED = new Map([]);
+// Showcases open at once: at most four, and two cores stay free for the terminal side of each run.
+const CONCURRENT = Math.max(1, Math.min(4, availableParallelism() - 2));
 
 /** Every page slug of the built showcase, in sidebar order. */
 function slugs() {
@@ -50,17 +53,19 @@ void test("every excluded page is a page of the showcase", { skip }, () => {
   );
 });
 
-for (const slug of pages) {
-  void test(
-    `the ${slug} page keeps its pixels on the Kitty route at ${size}`,
-    { skip: EXCLUDED.get(slug) ?? false },
-    () => {
-      const run = openShowcase(STANDARD, [slug, "--dark"], []);
-      assertGolden(
-        join(GOLDEN_DIRECTORY, "pages", `${slug}-dark-${size}.png`),
-        `${slug}-dark-${size}`,
-        compose(run, STANDARD),
-      );
-    },
-  );
-}
+void describe(
+  `every showcase page keeps its pixels on the Kitty route at ${size}`,
+  { skip, concurrency: CONCURRENT },
+  () => {
+    for (const slug of pages) {
+      void test(`the ${slug} page`, { skip: EXCLUDED.get(slug) ?? false }, async () => {
+        const run = await openShowcaseAsync(STANDARD, [slug, "--dark"], []);
+        assertGolden(
+          join(GOLDEN_DIRECTORY, "pages", `${slug}-dark-${size}.png`),
+          `${slug}-dark-${size}`,
+          compose(run, STANDARD),
+        );
+      });
+    }
+  },
+);

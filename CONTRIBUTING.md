@@ -108,6 +108,33 @@ transcript and receipt; `SYTUI_TEST_PTY_FILTER=app-truecolor` selects the trueco
 case for repetition. Physical output retries yield between full-queue attempts
 within the existing deadline and write-call budget so the PTY reader can drain.
 
+## Pixel goldens
+
+`npm run check` composes the Kitty-route frame of six showcase states
+(`scripts/check/qualification/showcase-pixels.test.mjs`) and of every showcase page in the dark
+theme at 150x45 (`showcase-pages.pixels.mjs`) and compares each with a PNG golden under
+`scripts/check/qualification/fixtures/golden/`. The page suite is one gate step,
+`showcase :: node --test ../scripts/check/qualification/showcase-pages.pixels.mjs`; it holds the
+`pty` lock like the other terminal suites and opens at most four showcases at a time (fewer when
+the machine has fewer than six cores). CI's `check` job reaches it through `check:serial`. Run it
+alone with `npm --prefix showcase run pixels:pages` after
+`npm run build && npm --prefix showcase run build`.
+
+Both suites skip, with the reason in the report, where the frame cannot be produced: on Windows
+(no POSIX PTY), without Node 22.x for the native host, without `python3` with `pty` and `termios`,
+or before the showcase is built. A skip is not a pass; the report counts it under `skipped`.
+
+A mismatch names the page, the count of differing pixels, the golden, the PNG this run composed
+and a side-by-side PNG (golden, this run, then this run dimmed with every differing pixel in
+magenta), the last two in a fresh directory under the system temporary directory. A new page has
+no golden and fails the same way. After an intended visual change, rewrite the goldens from the
+repository root, look at the PNGs, and commit them:
+
+```sh
+SYTUI_QUAL_UPDATE=1 node --test scripts/check/qualification/showcase-pages.pixels.mjs
+SYTUI_QUAL_UPDATE=1 node --test scripts/check/qualification/showcase-pixels.test.mjs
+```
+
 ## Performance budgets
 
 `npm run check:perf` (`scripts/bench/check-budgets.mjs`) enforces the Alpha performance

@@ -49,10 +49,11 @@ Run by `npm run qualification`; receipts are recorded with `npm run qualificatio
 
 `showcase-pixels.test.mjs` compares six showcase states with PNG goldens in `fixtures/golden/` as
 part of the qualification suite. `showcase-pages.pixels.mjs` does the same for every page (dark
-theme, 150x45, goldens in `fixtures/golden/pages/`); it is not part of the gate, run it with
-`npm --prefix showcase run pixels:pages` after `npm run build && npm --prefix showcase run build`.
-A mismatch prints the golden path and the path of the PNG this run composed. After an intended
-visual change run either suite with `SYTUI_QUAL_UPDATE=1`, look at the PNGs, and commit them.
+theme, 150x45, goldens in `fixtures/golden/pages/`). Both are part of the gate through the showcase
+`pty` script; the page suite is one step that opens up to four showcases at a time and is
+`npm --prefix showcase run pixels:pages` on its own (after
+`npm run build && npm --prefix showcase run build`). See "Pixel goldens" in
+[`CONTRIBUTING.md`](../CONTRIBUTING.md) for what a mismatch prints and how to update a golden.
 
 ## spec/
 
