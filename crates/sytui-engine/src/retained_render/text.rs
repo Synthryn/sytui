@@ -294,7 +294,12 @@ impl<'a> TextRaster<'a> {
     /// may be rasterized, and pixels can show its colors, or its box moved
     /// (see [`TextPaint::approximate`]).
     pub(super) fn will_draw(&self, order: &PaintOrder<'_>, entry: &PaintOrderEntry<'_>) -> bool {
-        let PaintNode::NativeTextAnchor(anchor) = entry.node else { return false };
+        matches!(entry.node, PaintNode::NativeTextAnchor(anchor) if self.can_draw(anchor))
+            && needs_pixels(order, entry, self.cell)
+    }
+
+    /// Whether this anchor's text can be drawn into a surface.
+    pub(super) fn can_draw(&self, anchor: &NativeTextAnchor) -> bool {
         let moved = anchor
             .promotion
             .as_ref()
@@ -304,11 +309,13 @@ impl<'a> TextRaster<'a> {
             && self
                 .resolve(anchor)
                 .is_some_and(|(node, _)| moved || !text_paint(self.state, node).approximate)
-            && needs_pixels(order, entry, self.cell)
     }
 
     /// What the pixels of this anchor's text depend on besides its source.
     pub(super) fn fingerprint(&self, anchor: &NativeTextAnchor) -> String {
+        if !self.can_draw(anchor) {
+            return String::new();
+        }
         self.resolve(anchor).map_or_else(String::new, |(node, _)| {
             format!("{:?}{:?}", text_paint(self.state, node), self.cell)
         })
@@ -333,14 +340,16 @@ impl<'a> TextRaster<'a> {
         text_frame_for_node(node, &scaled, true, self.options.profile)
     }
 
-    /// Draw one anchor's text into `canvas`, restricted by `mask`. The caller
-    /// has asked [`Self::will_draw`].
+    /// Draw one anchor's text into `canvas`, restricted by `mask`.
     pub(super) fn draw(
         &mut self,
         canvas: &mut RasterCanvas,
         anchor: &NativeTextAnchor,
         mask: Option<&Mask>,
     ) -> Result<(), FramePipelineError> {
+        if !self.can_draw(anchor) {
+            return Ok(());
+        }
         let Some((node, placement)) = self.resolve(anchor) else { return Ok(()) };
         let paint = text_paint(self.state, node);
         let Some(frame) = self.frame_for(node, placement, paint.size)? else { return Ok(()) };

@@ -5271,15 +5271,15 @@ mod retained_hybrid_scene_tests {
         let deletes =
             [b"\x1b_Ga=d,i=2,p=2,d=i\x1b\\".to_vec(), b"\x1b_Ga=d,i=2,d=I\x1b\\".to_vec()];
         let placements = [
-            b"\x1b[1;1H\x1b_Ga=p,i=4,p=3,x=0,y=0,w=80,h=48,c=10,r=3,C=1,z=-2\x1b\\".to_vec(),
-            b"\x1b[3;1H\x1b_Ga=p,i=3,p=4,x=0,y=0,w=80,h=48,c=10,r=3,C=1,z=-1\x1b\\".to_vec(),
+            b"\x1b[1;1H\x1b_Ga=p,i=3,p=3,x=0,y=0,w=80,h=48,c=10,r=3,C=1,z=-2\x1b\\".to_vec(),
+            b"\x1b[3;1H\x1b_Ga=p,i=4,p=4,x=0,y=0,w=80,h=48,c=10,r=3,C=1,z=-1\x1b\\".to_vec(),
         ];
         // Old image out first, both uploads next (in either order), placements last.
         let uploads = dismissed_graphics.len() - placements.len();
         assert_eq!(dismissed_graphics[..deletes.len()], deletes);
         assert_eq!(dismissed_graphics[uploads..], placements);
         let mut sent = dismissed_graphics[deletes.len()..uploads].to_vec();
-        let mut expected_uploads = expected_transfer_chunks(&dismissed_plan, &[4, 3]);
+        let mut expected_uploads = expected_transfer_chunks(&dismissed_plan, &[3, 4]);
         sent.sort();
         expected_uploads.sort();
         assert_eq!(sent, expected_uploads);
@@ -5307,8 +5307,8 @@ mod retained_hybrid_scene_tests {
         // size (96x96 px) rather than the root box plus the modal's shadow.
         assert_eq!(reflow_plan.damage(), &[sytui_engine::PaintRect::new(0, 0, 96, 96)]);
         let mut expected_reflow = vec![
-            b"\x1b_Ga=d,i=3,p=4,d=i\x1b\\".to_vec(),
-            b"\x1b_Ga=d,i=4,p=3,d=i\x1b\\".to_vec(),
+            b"\x1b_Ga=d,i=3,p=3,d=i\x1b\\".to_vec(),
+            b"\x1b_Ga=d,i=4,p=4,d=i\x1b\\".to_vec(),
             b"\x1b_Ga=d,i=3,d=I\x1b\\".to_vec(),
             b"\x1b_Ga=d,i=4,d=I\x1b\\".to_vec(),
         ];
