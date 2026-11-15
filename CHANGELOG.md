@@ -131,6 +131,9 @@ rerender }`.
 
 ### Changed
 
+- A full native geometry snapshot keeps the placement and hit-region records it repeats, as a delta
+  does, so a page switch revalidates and reprojects only the nodes that changed (about 40% of the
+  showcase's): about 2 ms less main-thread time per showcase page switch.
 - A scroll frame, and a frame that only restyles through Tailwind programs, patches the native
   scene, semantics and focus snapshot of the previous frame instead of rebuilding it: about 1.3 ms
   less per scroll frame of the showcase. The patch re-reads every node the frame restyled, so a
@@ -281,6 +284,7 @@ rerender }`.
 
 ### Fixed
 
+- `app.interaction.snapshot` no longer throws "invalid key conflicts" when more than 512 key routes overlap: `keySequence.conflicts` holds the first 512 overlaps, the new `keySequence.conflictCount` the total, and both lists are computed on first read instead of on every key.
 - On the Kitty route a box with `opacity` below 1 now fades the flat backgrounds of its children and
   of its text runs with the rest of the box. The cells under it kept those backgrounds at full
   strength, so they showed through the box's image unfaded.

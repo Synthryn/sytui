@@ -27,7 +27,12 @@ export interface SytuiKeySequenceConflict {
   readonly conflictingCommandId: string;
 }
 
-/** Live progress and ambiguity metadata for multi-stroke keyboard routes. */
+/**
+ * Live progress and ambiguity metadata for multi-stroke keyboard routes.
+ *
+ * `contracts` and `conflicts` are computed on first read. `conflicts` holds at
+ * most the first 512 overlaps in stable order; `conflictCount` is the total.
+ */
 export interface SytuiKeySequenceProgress {
   readonly pending: readonly SytuiKeySequenceContract["sequence"][number][];
   readonly pendingDisplay: string | null;
@@ -37,4 +42,5 @@ export interface SytuiKeySequenceProgress {
   readonly allowOverlapping: boolean;
   readonly contracts: readonly SytuiKeySequenceContract[];
   readonly conflicts: readonly SytuiKeySequenceConflict[];
+  readonly conflictCount: number;
 }

@@ -295,6 +295,59 @@ describe("native geometry delta assembly", () => {
     expect(after?.hitRegions?.[0]).toBe(before?.hitRegions?.[0]);
   });
 
+  it("keeps the records a full snapshot repeats and rebuilds the ones it changes", () => {
+    const assembler = new NativeGeometryAssembler();
+    const first = { ...initial(), hitRegions: [hitRegion(2, 1, 10), hitRegion(3, 1, 12)] };
+    const before = assembler.apply(nativeWire(first, undefined, 1), "fixture", fail);
+    const repeated = assembler.apply(nativeWire(first, undefined, 2), "fixture", fail);
+    expect(repeated?.placements).toBe(before?.placements);
+    expect(repeated?.hitRegions).toBe(before?.hitRegions);
+    expect(repeated?.witness?.transaction).toBe("2");
+
+    const masked = {
+      ...hitRegion(3, 1, 12),
+      rounded_mask: { ...asWire(hitRegion(3, 1, 12).rounded_mask), data: Uint8Array.of(1, 1) },
+    };
+    // An entry ahead of the retained ones cannot be sent as a delta.
+    const changed = {
+      ...first,
+      placements: [
+        placement(4, 3, true, 10),
+        ...first.placements.slice(0, 1),
+        placement(2, 1, false, 10),
+        ...first.placements.slice(2),
+      ],
+      hitRegions: [...first.hitRegions.slice(0, 1), masked],
+    };
+    const wire = nativeWire(changed, first, 3);
+    expect(wire.packed.delta).toBe(false);
+    const after = assembler.apply(wire, "fixture", fail);
+    expect(after).toStrictEqual(parseNativeGeometry(fullWire(changed, 3), "fixture", fail));
+    expect(after?.placements[1]).toBe(before?.placements[0]);
+    expect(after?.placements[3]).toBe(before?.placements[2]);
+    expect(after?.placements[2]).not.toBe(before?.placements[1]);
+    expect(after?.placements[2]?.visible).toBe(false);
+    expect(after?.hitRegions?.[0]).toBe(before?.hitRegions?.[0]);
+    expect(after?.hitRegions?.[1]).not.toBe(before?.hitRegions?.[1]);
+    expect(after?.hitRegions?.[1]?.roundedMask?.data).toStrictEqual(Uint8Array.of(1, 1));
+  });
+
+  it("refuses a malformed full snapshot of retained records and retains nothing afterwards", () => {
+    const assembler = new NativeGeometryAssembler();
+    const first = initial();
+    const before = assembler.apply(nativeWire(first, undefined, 1), "fixture", fail);
+    const duplicated = {
+      ...first,
+      placements: [...first.placements, ...first.placements.slice(1, 2)],
+    };
+    expect(() => assembler.apply(nativeWire(duplicated, undefined, 2), "fixture", fail)).toThrow(
+      /duplicate native geometry node/u,
+    );
+    const after = assembler.apply(nativeWire(first, undefined, 3), "fixture", fail);
+    expect(after?.placements).toStrictEqual(before?.placements);
+    expect(after?.placements[0]).not.toBe(before?.placements[0]);
+  });
+
   it("rejects a delta without a baseline and drops its state after any failure", () => {
     const first = initial();
     const second = { ...first, placements: first.placements.slice(0, 2) };

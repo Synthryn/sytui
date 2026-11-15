@@ -30,6 +30,10 @@ export interface CompositeKeyRouterOptions {
   readonly allowOverlapping?: boolean;
 }
 
+/**
+ * `conflicts` is a lazy accessor: the overlap list is quadratic in the number
+ * of contracts and is built on first read, then cached per contract set.
+ */
 export interface CompositeKeyDiagnostics {
   readonly contractCount: number;
   readonly pending: readonly KeyStroke[];
@@ -40,7 +44,10 @@ export interface CompositeKeyDiagnostics {
   readonly conflicts: readonly CompositeKeyConflictDiagnostic[];
 }
 
-/** Stable, bounded inspection data for leader and multi-stroke routes. */
+/**
+ * Stable inspection data for leader and multi-stroke routes. `contracts` is
+ * a lazy accessor like `conflicts`.
+ */
 export interface CompositeKeyInspection extends CompositeKeyDiagnostics {
   readonly contracts: readonly CompositeKeyContractInspection[];
   readonly pendingDisplay: string | null;
@@ -71,11 +78,20 @@ export type CompositeKeyResolution =
   | Readonly<{ readonly status: "prefix"; readonly contractId: string }>
   | Readonly<{ readonly status: "match"; readonly contractId: string; readonly commandId: string }>;
 
+type CompositeKeyEntry = Readonly<{
+  readonly contract: CompositeKeyContract;
+  readonly signature: string;
+}>;
+
+/** Values derived on demand from one contract set that no longer changes. */
+interface CompositeKeyDerived {
+  readonly entries: ReadonlyMap<string, CompositeKeyEntry>;
+  conflicts: readonly CompositeKeyConflictDiagnostic[] | null;
+  inspected: readonly CompositeKeyContractInspection[] | null;
+}
+
 export class CompositeKeyRouter {
-  #contracts = new Map<
-    string,
-    Readonly<{ readonly contract: CompositeKeyContract; readonly signature: string }>
-  >();
+  #contracts = new Map<string, CompositeKeyEntry>();
   readonly #maxContracts: number;
   readonly #timeoutMs: number;
   readonly #now: CompositeKeyClock;
@@ -84,9 +100,8 @@ export class CompositeKeyRouter {
   #pendingSince: number | null = null;
   #pendingDeadline: number | null = null;
   #lastNow = 0;
-  /** Derived from `#contracts` only; reset wherever they change. */
-  #conflicts: readonly CompositeKeyConflictDiagnostic[] | null = null;
-  #inspected: readonly CompositeKeyContractInspection[] | null = null;
+  /** Bound to the current `#contracts` map; a change of contracts drops it. */
+  #derived: CompositeKeyDerived | null = null;
 
   constructor(options: CompositeKeyRouterOptions = {}) {
     this.#maxContracts = Math.min(
@@ -138,25 +153,30 @@ export class CompositeKeyRouter {
       if (!normalized.ok) return normalized;
       sequence.push(cloneKeyStroke(normalized.value));
     }
-    for (const existing of this.#contracts.values()) {
-      const sameSequence = existing.signature === signature.value;
-      const hasPrefixConflict =
-        existing.signature.startsWith(`${signature.value}>`) ||
-        signature.value.startsWith(`${existing.signature}>`);
-      if (!this.#allowOverlapping && (sameSequence || hasPrefixConflict)) {
-        return failure(
-          errorRecord(
-            "interaction-command-conflict",
-            "interaction.composite.register",
-            ["non-overlapping composite key sequences"],
-            [signature.value, existing.signature],
-            "choose a distinct sequence or remove the existing contract",
-          ),
-        );
+    if (!this.#allowOverlapping) {
+      for (const existing of this.#contracts.values()) {
+        const sameSequence = existing.signature === signature.value;
+        const hasPrefixConflict =
+          existing.signature.startsWith(`${signature.value}>`) ||
+          signature.value.startsWith(`${existing.signature}>`);
+        if (sameSequence || hasPrefixConflict) {
+          return failure(
+            errorRecord(
+              "interaction-command-conflict",
+              "interaction.composite.register",
+              ["non-overlapping composite key sequences"],
+              [signature.value, existing.signature],
+              "choose a distinct sequence or remove the existing contract",
+            ),
+          );
+        }
       }
     }
-    this.#conflicts = null;
-    this.#inspected = null;
+    // An earlier snapshot still reads its lazy lists from the old map.
+    if (this.#derived !== null) {
+      this.#contracts = new Map(this.#contracts);
+      this.#derived = null;
+    }
     this.#contracts.set(
       contract.id,
       Object.freeze({
@@ -186,8 +206,7 @@ export class CompositeKeyRouter {
       if (!registered.ok) return registered;
     }
     this.#contracts = candidate.#contracts;
-    this.#conflicts = null;
-    this.#inspected = null;
+    this.#derived = null;
     this.clearPending();
     return success(true);
   }
@@ -281,6 +300,7 @@ export class CompositeKeyRouter {
 
   diagnostics(): CompositeKeyDiagnostics {
     this.expirePending(this.readNow());
+    const derived = this.derived();
     return Object.freeze({
       contractCount: this.#contracts.size,
       pending: Object.freeze([...this.#pending]),
@@ -288,7 +308,9 @@ export class CompositeKeyRouter {
       pendingDeadline: this.#pendingDeadline,
       timeoutMs: this.#timeoutMs,
       allowOverlapping: this.#allowOverlapping,
-      conflicts: this.conflicts(),
+      get conflicts(): readonly CompositeKeyConflictDiagnostic[] {
+        return derivedConflicts(derived);
+      },
     });
   }
 
@@ -299,39 +321,28 @@ export class CompositeKeyRouter {
    * callers never observe mutable router state or caller-owned key arrays.
    */
   inspect(): CompositeKeyInspection {
-    const diagnostics = this.diagnostics();
-    this.#inspected ??= Object.freeze(
-      this.contracts().flatMap((contract) => {
-        const signature = keySignature(contract.sequence);
-        if (!signature.ok) return [];
-        return [
-          Object.freeze({
-            ...contract,
-            signature: signature.value,
-            display: displayKeySequence(contract.sequence),
-          }),
-        ];
-      }),
-    );
+    this.expirePending(this.readNow());
+    const derived = this.derived();
     return Object.freeze({
-      ...diagnostics,
-      contracts: this.#inspected,
-      pendingDisplay:
-        diagnostics.pending.length === 0 ? null : displayKeySequence(diagnostics.pending),
+      contractCount: this.#contracts.size,
+      pending: Object.freeze([...this.#pending]),
+      pendingSince: this.#pendingSince,
+      pendingDeadline: this.#pendingDeadline,
+      timeoutMs: this.#timeoutMs,
+      allowOverlapping: this.#allowOverlapping,
+      get conflicts(): readonly CompositeKeyConflictDiagnostic[] {
+        return derivedConflicts(derived);
+      },
+      get contracts(): readonly CompositeKeyContractInspection[] {
+        return derivedInspection(derived);
+      },
+      pendingDisplay: this.#pending.length === 0 ? null : displayKeySequence(this.#pending),
     });
   }
 
   /** Return the current contracts for keymap inspection and legend generation. */
   contracts(): readonly CompositeKeyContract[] {
-    const contracts = [...this.#contracts.values()]
-      .toSorted((left, right) => compareStableText(left.contract.id, right.contract.id))
-      .map((entry) =>
-        Object.freeze({
-          ...entry.contract,
-          sequence: Object.freeze(entry.contract.sequence.map(cloneKeyStroke)),
-        }),
-      );
-    return Object.freeze(contracts);
+    return Object.freeze(sortedEntries(this.#contracts).map(cloneContract));
   }
 
   /**
@@ -340,57 +351,7 @@ export class CompositeKeyRouter {
    * deterministic exact-match-first dispatch policy.
    */
   conflicts(): readonly CompositeKeyConflictDiagnostic[] {
-    if (this.#conflicts !== null) return this.#conflicts;
-    const entries = [...this.#contracts.values()].toSorted((left, right) =>
-      compareStableText(left.contract.id, right.contract.id),
-    );
-    const conflicts: CompositeKeyConflictDiagnostic[] = [];
-    for (let leftIndex = 0; leftIndex < entries.length; leftIndex += 1) {
-      const left = entries[leftIndex];
-      if (left === undefined) continue;
-      for (let rightIndex = leftIndex + 1; rightIndex < entries.length; rightIndex += 1) {
-        const right = entries[rightIndex];
-        if (right === undefined) continue;
-        if (left.signature === right.signature) {
-          conflicts.push(
-            Object.freeze({
-              kind: "exact",
-              signature: left.signature,
-              conflictingSignature: right.signature,
-              contractId: left.contract.id,
-              conflictingContractId: right.contract.id,
-              commandId: left.contract.commandId,
-              conflictingCommandId: right.contract.commandId,
-            }),
-          );
-          continue;
-        }
-        const shorter = compositeShorterPrefix(left.signature, right.signature);
-        if (shorter === null) continue;
-        const shortEntry = shorter === left.signature ? left : right;
-        const longEntry = shorter === left.signature ? right : left;
-        conflicts.push(
-          Object.freeze({
-            kind: "prefix",
-            signature: shortEntry.signature,
-            conflictingSignature: longEntry.signature,
-            contractId: shortEntry.contract.id,
-            conflictingContractId: longEntry.contract.id,
-            commandId: shortEntry.contract.commandId,
-            conflictingCommandId: longEntry.contract.commandId,
-          }),
-        );
-      }
-    }
-    conflicts.sort(
-      (left, right) =>
-        compareStableText(left.signature, right.signature) ||
-        conflictKindRank(left.kind) - conflictKindRank(right.kind) ||
-        compareStableText(left.conflictingSignature, right.conflictingSignature) ||
-        compareStableText(left.contractId, right.contractId) ||
-        compareStableText(left.conflictingContractId, right.conflictingContractId),
-    );
-    return (this.#conflicts = Object.freeze(conflicts));
+    return derivedConflicts(this.derived());
   }
 
   clearPending(): void {
@@ -400,10 +361,13 @@ export class CompositeKeyRouter {
   }
 
   clear(): void {
-    this.#contracts.clear();
-    this.#conflicts = null;
-    this.#inspected = null;
+    this.#contracts = new Map();
+    this.#derived = null;
     this.clearPending();
+  }
+
+  private derived(): CompositeKeyDerived {
+    return (this.#derived ??= { entries: this.#contracts, conflicts: null, inspected: null });
   }
 
   private readNow(): number {
@@ -426,6 +390,85 @@ export class CompositeKeyRouter {
     const deadline = now + this.#timeoutMs;
     this.#pendingDeadline = Number.isFinite(deadline) ? deadline : Number.MAX_VALUE;
   }
+}
+
+function sortedEntries(entries: ReadonlyMap<string, CompositeKeyEntry>): CompositeKeyEntry[] {
+  return [...entries.values()].toSorted((left, right) =>
+    compareStableText(left.contract.id, right.contract.id),
+  );
+}
+
+function cloneContract(entry: CompositeKeyEntry): CompositeKeyContract {
+  return Object.freeze({
+    ...entry.contract,
+    sequence: Object.freeze(entry.contract.sequence.map(cloneKeyStroke)),
+  });
+}
+
+function derivedInspection(
+  derived: CompositeKeyDerived,
+): readonly CompositeKeyContractInspection[] {
+  return (derived.inspected ??= Object.freeze(
+    sortedEntries(derived.entries).map((entry) =>
+      Object.freeze({
+        ...cloneContract(entry),
+        signature: entry.signature,
+        display: displayKeySequence(entry.contract.sequence),
+      }),
+    ),
+  ));
+}
+
+function derivedConflicts(derived: CompositeKeyDerived): readonly CompositeKeyConflictDiagnostic[] {
+  if (derived.conflicts !== null) return derived.conflicts;
+  const entries = sortedEntries(derived.entries);
+  const conflicts: CompositeKeyConflictDiagnostic[] = [];
+  for (let leftIndex = 0; leftIndex < entries.length; leftIndex += 1) {
+    const left = entries[leftIndex];
+    if (left === undefined) continue;
+    for (let rightIndex = leftIndex + 1; rightIndex < entries.length; rightIndex += 1) {
+      const right = entries[rightIndex];
+      if (right === undefined) continue;
+      if (left.signature === right.signature) {
+        conflicts.push(
+          Object.freeze({
+            kind: "exact",
+            signature: left.signature,
+            conflictingSignature: right.signature,
+            contractId: left.contract.id,
+            conflictingContractId: right.contract.id,
+            commandId: left.contract.commandId,
+            conflictingCommandId: right.contract.commandId,
+          }),
+        );
+        continue;
+      }
+      const shorter = compositeShorterPrefix(left.signature, right.signature);
+      if (shorter === null) continue;
+      const shortEntry = shorter === left.signature ? left : right;
+      const longEntry = shorter === left.signature ? right : left;
+      conflicts.push(
+        Object.freeze({
+          kind: "prefix",
+          signature: shortEntry.signature,
+          conflictingSignature: longEntry.signature,
+          contractId: shortEntry.contract.id,
+          conflictingContractId: longEntry.contract.id,
+          commandId: shortEntry.contract.commandId,
+          conflictingCommandId: longEntry.contract.commandId,
+        }),
+      );
+    }
+  }
+  conflicts.sort(
+    (left, right) =>
+      compareStableText(left.signature, right.signature) ||
+      conflictKindRank(left.kind) - conflictKindRank(right.kind) ||
+      compareStableText(left.conflictingSignature, right.conflictingSignature) ||
+      compareStableText(left.contractId, right.contractId) ||
+      compareStableText(left.conflictingContractId, right.conflictingContractId),
+  );
+  return (derived.conflicts = Object.freeze(conflicts));
 }
 
 function compositeShorterPrefix(left: string, right: string): string | null {

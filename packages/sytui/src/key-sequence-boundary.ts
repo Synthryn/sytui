@@ -11,6 +11,9 @@ const MODIFIERS = ["alt", "control", "meta", "shift"] as const;
 
 function adaptKeySequenceProgress(value: unknown): SytuiKeySequenceProgress {
   const record = readRecord(value, "key sequence progress");
+  let contracts: readonly SytuiKeySequenceContract[] | undefined;
+  let conflicts: readonly SytuiKeySequenceConflict[] | undefined;
+  // The host builds both lists on first read, so they are adapted on first read too.
   return Object.freeze({
     pending: adaptArray(field(record, "pending"), adaptStroke, "pending key sequence"),
     pendingDisplay: nullableText(field(record, "pendingDisplay"), "pending key display"),
@@ -18,9 +21,26 @@ function adaptKeySequenceProgress(value: unknown): SytuiKeySequenceProgress {
     pendingDeadlineMs: nullableTimestamp(field(record, "pendingDeadline"), "pending key deadline"),
     timeoutMs: nonNegativeInteger(field(record, "timeoutMs"), "key timeout"),
     allowOverlapping: boolean(field(record, "allowOverlapping"), "key overlap policy"),
-    contracts: adaptArray(field(record, "contracts"), adaptContract, "key contracts"),
-    conflicts: adaptArray(field(record, "conflicts"), adaptConflict, "key conflicts"),
+    get contracts(): readonly SytuiKeySequenceContract[] {
+      return (contracts ??= adaptArray(field(record, "contracts"), adaptContract, "key contracts"));
+    },
+    get conflicts(): readonly SytuiKeySequenceConflict[] {
+      return (conflicts ??= adaptArray(
+        conflictList(record).slice(0, MAX_ITEMS),
+        adaptConflict,
+        "key conflicts",
+      ));
+    },
+    get conflictCount(): number {
+      return conflictList(record).length;
+    },
   });
+}
+
+function conflictList(record: Record<string, unknown>): readonly unknown[] {
+  const conflicts: unknown = field(record, "conflicts");
+  if (!Array.isArray(conflicts)) throw new TypeError("invalid key conflicts");
+  return conflicts;
 }
 
 export function adaptOptionalKeySequenceProgress(value: unknown): SytuiKeySequenceProgress | null {

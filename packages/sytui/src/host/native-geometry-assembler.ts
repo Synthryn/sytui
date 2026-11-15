@@ -17,6 +17,58 @@ function hitRegionKey(region: NativeGeometryHitRegion): string {
   return `${region.target.nativeNode}/${region.owner.nativeNode}`;
 }
 
+/** Whether two decoded geometry values hold the same data. */
+function sameGeometryData(left: unknown, right: unknown): boolean {
+  if (left === right) return true;
+  if (typeof left !== "object" || typeof right !== "object" || left === null || right === null) {
+    return false;
+  }
+  if (left instanceof Uint8Array || right instanceof Uint8Array) {
+    return (
+      left instanceof Uint8Array &&
+      right instanceof Uint8Array &&
+      left.length === right.length &&
+      left.every((byte, index) => byte === right[index])
+    );
+  }
+  // Decoded records are plain objects: `in` walks their own keys without allocating a key list.
+  let unmatched = 0;
+  for (const key in left) {
+    if (
+      !Object.hasOwn(right, key) ||
+      !sameGeometryData(Reflect.get(left, key), Reflect.get(right, key))
+    ) {
+      return false;
+    }
+    unmatched += 1;
+  }
+  for (const key in right) if (Object.hasOwn(right, key)) unmatched -= 1;
+  return unmatched === 0;
+}
+
+/**
+ * `next` with each entry replaced by the retained record that holds the same data, so everything
+ * memoized per record downstream holds across a full snapshot as it does across a delta. The
+ * retained list itself is returned when the snapshot repeats it entry for entry.
+ */
+function retainEqual<Entry>(
+  next: readonly Entry[],
+  retained: readonly Entry[] | undefined,
+  find: (entry: Entry) => Entry | undefined,
+): readonly Entry[] {
+  let kept = 0;
+  let repeats = retained?.length === next.length;
+  const merged = next.map((entry, index) => {
+    const known = find(entry);
+    const chosen = known !== undefined && sameGeometryData(known, entry) ? known : entry;
+    if (chosen !== entry) kept += 1;
+    if (chosen !== retained?.[index]) repeats = false;
+    return chosen;
+  });
+  if (repeats && retained !== undefined) return retained;
+  return kept === 0 ? next : Object.freeze(merged);
+}
+
 /**
  * Rebuilds the full applied geometry from the native event drain, which sends
  * its entries packed: either only those that changed since the previous
@@ -67,21 +119,14 @@ export class NativeGeometryAssembler {
       }
       // A snapshot with one object per entry, as every read but the event drain returns it.
       const full = parseNativeGeometry(value, artifactPath, fail);
-      if (full !== null) this.#load(full);
-      return full;
+      return full === null ? null : this.#load(full);
     }
     const packed = unpackNativeGeometry(value.packed, artifactPath, fail);
     const envelope = nativeGeometryEnvelope(value, artifactPath, fail);
     if (!packed.delta) {
-      const full = nativeGeometrySnapshot(
-        envelope,
-        packed.placements,
-        packed.hitRegions,
-        artifactPath,
-        fail,
+      return this.#load(
+        nativeGeometrySnapshot(envelope, packed.placements, packed.hitRegions, artifactPath, fail),
       );
-      this.#load(full);
-      return full;
     }
     if (!this.#primed) {
       throw fail("the artifact returned a geometry delta without a baseline", artifactPath);
@@ -118,21 +163,36 @@ export class NativeGeometryAssembler {
     });
   }
 
-  #load(full: NativeInteractionGeometry): void {
+  /** Takes `full` as the baseline; the result is `full` holding the retained records it repeats. */
+  #load(full: NativeInteractionGeometry): NativeInteractionGeometry {
+    const placements = retainEqual(full.placements, this.#placementList, (placement) =>
+      this.#placements.get(placement.nativeNode),
+    );
+    const known = this.#hitRegions;
+    const hitRegions =
+      full.hitRegions === undefined
+        ? undefined
+        : retainEqual(full.hitRegions, this.#hitRegionList, (region) =>
+            known?.get(hitRegionKey(region)),
+          );
     this.reset();
-    for (const placement of full.placements) {
+    for (const placement of placements) {
       this.#placements.set(placement.nativeNode, placement);
       this.#nodes.set(placement.node, placement.nativeNode);
     }
-    this.#placementList = full.placements;
+    this.#placementList = placements;
     this.#primed = true;
-    if (full.hitRegions === undefined) return;
-    const regions = new Map<string, NativeGeometryHitRegion>();
-    for (const region of full.hitRegions) regions.set(hitRegionKey(region), region);
-    this.#hitRegions = regions;
-    this.#hitRegionList = full.hitRegions;
-    // A repeated key cannot be addressed by a delta; native never sends one for it.
-    if (regions.size !== full.hitRegions.length) this.#primed = false;
+    if (hitRegions !== undefined) {
+      const regions = new Map<string, NativeGeometryHitRegion>();
+      for (const region of hitRegions) regions.set(hitRegionKey(region), region);
+      this.#hitRegions = regions;
+      this.#hitRegionList = hitRegions;
+      // A repeated key cannot be addressed by a delta; native never sends one for it.
+      if (regions.size !== hitRegions.length) this.#primed = false;
+    }
+    return placements === full.placements && hitRegions === full.hitRegions
+      ? full
+      : Object.freeze({ ...full, placements, ...(hitRegions === undefined ? {} : { hitRegions }) });
   }
 
   #mergePlacements(
