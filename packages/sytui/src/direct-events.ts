@@ -275,6 +275,8 @@ class Events implements DirectInputHooks {
   readonly #scroll: DirectScroll;
   /** What each `onLayoutChange` watcher last saw, as a comparable string. */
   readonly #seenLayouts = new Map<bigint, string>();
+  /** The last routed wheel report, while a command claimed it. */
+  #claimedWheel: NativePointer | null = null;
   #keyboardFocus = false;
 
   constructor(options: DirectEventsOptions) {
@@ -605,10 +607,21 @@ class Events implements DirectInputHooks {
     this.#fire(instance, "onPress", "press", "keyboard");
   }
 
-  /** A wheel nobody claimed through a binding scrolls the innermost container under the pointer. */
+  /**
+   * A wheel nobody claimed through a binding scrolls the innermost container under the pointer.
+   * A report the host refused carries no claim of its own: it stays with the command that claimed
+   * the last report routed at its cell, and scrolls the container when none did.
+   */
   #scrollByWheel(input: NativePointer, receipt: InputInteractionReceipt | null): void {
-    if (input.target === null || input.deltaRow === 0 || (receipt?.command ?? null) !== null)
+    if (receipt !== null) this.#claimedWheel = (receipt.command ?? null) === null ? null : input;
+    const claimed = this.#claimedWheel;
+    if (
+      input.target === null ||
+      input.deltaRow === 0 ||
+      (claimed !== null && claimed.column === input.column && claimed.row === input.row)
+    ) {
       return;
+    }
     this.#scroll.scroll(input.target, wheelStep(input.deltaRow));
   }
 

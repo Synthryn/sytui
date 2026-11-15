@@ -133,6 +133,10 @@ rerender }`.
 
 ### Changed
 
+- A frame's interaction artifacts are validated once. The command registry, event dispatcher and hit
+  tester adopt the frozen bindings, targets and hit regions the publication step already validated
+  (by identity, for the same limits) instead of validating them again on commit, and skip an array
+  they already hold. Committing a 400-target publication takes about half the time (0.97 to 0.45 ms).
 - A full native geometry snapshot keeps the placement and hit-region records it repeats, as a delta
   does, so a page switch revalidates and reprojects only the nodes that changed (about 40% of the
   showcase's): about 2 ms less main-thread time per showcase page switch.
@@ -334,6 +338,12 @@ rerender }`.
   container around it: only the first report of the run was marked as claimed.
 - A wheel report cancelled, or overtaken by a new frame, while its run was waiting to be routed no
   longer drops the other reports of the run: only that report is lost.
+- Wheel reports read together with the press that opens a modal no longer scroll the page beneath
+  it: until the modal's frame was shown the host still routed them to the list under the pointer.
+  While a modal overlay is open, wheel and navigation keys scroll only containers inside it (or on
+  the system layer).
+- A wheel report the host refused inside a run that a command had claimed no longer scrolls the
+  container around the claiming element by one row.
 - The frames the native session keeps for `frameSnapshot` (up to eight) now count toward the
   completed-event memory limit and the oldest are dropped first when they would exceed it; they
   were kept uncounted (about 38 MB at 500x200). `dispose` releases them. A full event drain that

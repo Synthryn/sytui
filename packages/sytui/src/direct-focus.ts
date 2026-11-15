@@ -56,11 +56,16 @@ function focusables(roots: readonly DirectInstance[], skipModals: boolean): Dire
   return out;
 }
 
-/** Native focus scoping: while a modal overlay is open, only its subtree takes focus. */
-function activeScope(host: DirectFocusHost): { roots: readonly DirectInstance[]; skip: boolean } {
+/** The modal overlay on top, the last one open in tree order; undefined when none is open. */
+export function topModal(host: DirectFocusHost): DirectInstance | undefined {
   const modals: DirectInstance[] = [];
   for (const root of host.roots()) collect(root, false, [], modals);
-  const top = modals.at(-1);
+  return modals.at(-1);
+}
+
+/** Native focus scoping: while a modal overlay is open, only its subtree takes focus. */
+function activeScope(host: DirectFocusHost): { roots: readonly DirectInstance[]; skip: boolean } {
+  const top = topModal(host);
   return top === undefined ? { roots: host.roots(), skip: true } : { roots: [top], skip: false };
 }
 

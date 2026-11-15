@@ -19,6 +19,10 @@ import {
   nativeInputAdmission,
   nativeInputRecord,
 } from "./host/native-interaction-fixtures.ts";
+import {
+  attachNativeRecordRouteCancellation,
+  NativeInputRouteCancellation,
+} from "../src/host/native-input-private.ts";
 
 const REPORTS = 3;
 
@@ -149,10 +153,14 @@ function fixture(claimed: boolean, commitLandsMidRun = false) {
     },
   });
 
-  const wheelOverInner = async (reports = REPORTS): Promise<void> => {
+  let sequence = 0;
+  /** Routes one read of wheel reports over `inner`; the report at index `withdrawn` has its route cancelled first. */
+  const wheelOverInner = async (reports = REPORTS, withdrawn = -1): Promise<void> => {
+    const first = sequence + 1;
+    sequence += reports;
     const records = Array.from({ length: reports }, (_, index) =>
       nativeInputRecord(
-        index + 1,
+        first + index,
         {
           type: "mouse",
           action: "wheel",
@@ -164,9 +172,15 @@ function fixture(claimed: boolean, commitLandsMidRun = false) {
           pointerId: 1,
           routeGeneration: "native-source",
         },
-        nativeHitTest(inner, index + 1),
+        nativeHitTest(inner, first + index),
       ),
     );
+    const cancelled = records[withdrawn];
+    if (cancelled !== undefined) {
+      const cancellation = new NativeInputRouteCancellation();
+      cancellation.cancel();
+      attachNativeRecordRouteCancellation(cancelled, cancellation);
+    }
     await routeNativeInputRecords(
       {
         routeBridge: bridge,
@@ -213,5 +227,18 @@ describe("a queued wheel run through the direct event hooks", () => {
     await wheelOverInner(5);
     expect(commandRows).toEqual([5]);
     expect(scrolled).toEqual([]);
+  });
+
+  it("keeps the container still for a report refused inside a claimed run", async () => {
+    const { commandRows, scrolled, wheelOverInner } = fixture(true);
+    await wheelOverInner(5, 2);
+    expect(commandRows).toEqual([2, 2]);
+    expect(scrolled).toEqual([]);
+  });
+
+  it("scrolls the container for a refused report when the run around it is unclaimed", async () => {
+    const { scrolled, wheelOverInner } = fixture(false);
+    await wheelOverInner(5, 2);
+    expect(scrolled).toEqual(["outer:1", "outer:2", "outer:3", "outer:4", "outer:5"]);
   });
 });

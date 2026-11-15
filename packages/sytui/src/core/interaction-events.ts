@@ -2,6 +2,7 @@ import {
   interactionAdmission,
   type InteractionAdmission,
 } from "./interaction-admission-private.ts";
+import { DEEP_FROZEN } from "./interaction-prepared-private.ts";
 import { validateTargetReplacement } from "./interaction-reconciliation.ts";
 import type { VisualLayer } from "./interaction-pointer.ts";
 import {
@@ -155,6 +156,8 @@ export class EventDispatcher {
   readonly #targets = new Map<string, InteractionTarget>();
   readonly #listeners = new Map<string, ListenerBucket>();
   readonly #maxTargets: number;
+  /** The deeply frozen array the targets were last replaced with, until anything else changes them. */
+  #source: readonly InteractionTarget[] | null = null;
 
   constructor(options: Readonly<{ readonly maxTargets?: number }> = {}) {
     this.#maxTargets = Math.min(
@@ -192,6 +195,7 @@ export class EventDispatcher {
       );
     }
     this.#targets.set(key, Object.freeze({ ...target }));
+    this.#source = null;
     return success(true);
   }
 
@@ -209,6 +213,7 @@ export class EventDispatcher {
       );
     }
     this.#listeners.delete(decimalId(nodeId));
+    this.#source = null;
     return success(true);
   }
 
@@ -217,6 +222,7 @@ export class EventDispatcher {
    * for stable node IDs survive the replacement; removed targets lose theirs.
    */
   replaceTargets(targets: readonly InteractionTarget[]): InteractionResult<boolean> {
+    if (targets === this.#source) return success(true);
     const checked = validateTargetReplacement(targets, this.#maxTargets);
     if (!checked.ok) return checked;
     const retainedListeners = new Map<string, ListenerBucket>();
@@ -229,6 +235,7 @@ export class EventDispatcher {
     for (const target of checked.value) this.#targets.set(decimalId(target.nodeId), target);
     this.#listeners.clear();
     for (const [key, bucket] of retainedListeners) this.#listeners.set(key, bucket);
+    this.#source = DEEP_FROZEN.has(targets) ? targets : null;
     return success(true);
   }
 

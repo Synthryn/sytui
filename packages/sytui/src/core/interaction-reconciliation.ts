@@ -4,6 +4,7 @@ import type {
   InteractionResult,
   InteractionTarget,
 } from "./interaction.ts";
+import { DEEP_FROZEN, replacementValidations } from "./interaction-prepared-private.ts";
 
 type NodeId = bigint;
 
@@ -41,7 +42,32 @@ function errorRecord(
   });
 }
 
+const PREPARED_TARGETS = new WeakMap<
+  readonly InteractionTarget[],
+  {
+    readonly maxTargets: number;
+    readonly checked: InteractionResult<readonly InteractionTarget[]>;
+  }
+>();
+
+/**
+ * The validated, frozen copy of `targets`. A deeply frozen array is validated once per limit: the
+ * verdict depends on nothing else, so every dispatcher with that limit adopts the same copy.
+ */
 export function validateTargetReplacement(
+  targets: readonly InteractionTarget[],
+  maxTargets: number,
+): InteractionResult<readonly InteractionTarget[]> {
+  const prepared = PREPARED_TARGETS.get(targets);
+  if (prepared?.maxTargets === maxTargets) return prepared.checked;
+  replacementValidations.targets += 1;
+  const checked = checkTargetReplacement(targets, maxTargets);
+  if (checked.ok && DEEP_FROZEN.has(targets))
+    PREPARED_TARGETS.set(targets, { maxTargets, checked });
+  return checked;
+}
+
+function checkTargetReplacement(
   targets: readonly InteractionTarget[],
   maxTargets: number,
 ): InteractionResult<readonly InteractionTarget[]> {

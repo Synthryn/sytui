@@ -3,6 +3,7 @@ import {
   registerPointerCancellation,
   type InteractionAdmission,
 } from "./interaction-admission-private.ts";
+import { DEEP_FROZEN, replacementValidations } from "./interaction-prepared-private.ts";
 import type {
   EventDispatchResult,
   EventDispatcher,
@@ -201,9 +202,83 @@ function isHigherHit(
   return decimalId(candidate.region.targetId).localeCompare(decimalId(current.region.targetId)) > 0;
 }
 
+/** Deeply frozen region -> its validated copy. A region is valid on its own, whatever the tester. */
+const PREPARED_REGIONS = new WeakMap<HitRegion, HitRegion>();
+
+function checkHitRegion(region: HitRegion): InteractionResult<HitRegion> {
+  replacementValidations.hitRegions += 1;
+  if (region.targetId < 0n || region.ownerId < 0n) {
+    return failure(
+      errorRecord(
+        "interaction-hit-test-invalid",
+        "interaction.hit-map.replace",
+        ["non-negative target and owner IDs"],
+        [decimalId(region.targetId), decimalId(region.ownerId)],
+        "derive hit ownership from admitted semantic nodes",
+      ),
+    );
+  }
+  const rect = quantizeInteractionRect(region.rect);
+  if (!rect.ok) return rect;
+  const clip =
+    region.clipRect === undefined || region.clipRect === null
+      ? null
+      : quantizeInteractionRect(region.clipRect);
+  if (clip !== null && !clip.ok) return clip;
+  const ownerSpan =
+    region.ownerSpan === undefined || region.ownerSpan === null
+      ? null
+      : quantizeInteractionRect(region.ownerSpan);
+  if (ownerSpan !== null && !ownerSpan.ok) return ownerSpan;
+  const roundedMask =
+    region.roundedMask === undefined || region.roundedMask === null
+      ? null
+      : quantizeRoundedHitMask(region.roundedMask);
+  if (roundedMask !== null && !roundedMask.ok) return roundedMask;
+  if (!Number.isSafeInteger(region.paintOrder) || region.paintOrder < 0) {
+    return failure(
+      errorRecord(
+        "interaction-hit-test-invalid",
+        "interaction.hit-map.replace",
+        ["a non-negative safe integer paint order"],
+        [String(region.paintOrder)],
+        "use final paint traversal order instead of arbitrary z-index",
+      ),
+    );
+  }
+  if (
+    region.scrollOffset !== undefined &&
+    (!finiteInteger(region.scrollOffset.column) || !finiteInteger(region.scrollOffset.row))
+  ) {
+    return failure(
+      errorRecord(
+        "interaction-hit-test-invalid",
+        "interaction.hit-map.replace",
+        ["finite integer scroll offsets"],
+        [JSON.stringify(region.scrollOffset)],
+        "provide final quantized scroll offsets",
+      ),
+    );
+  }
+  return success(
+    Object.freeze({
+      ...region,
+      rect: rect.value,
+      clipRect: clip === null ? null : clip.value,
+      ownerSpan: ownerSpan === null ? null : ownerSpan.value,
+      roundedMask: roundedMask === null ? null : roundedMask.value,
+      ...(region.scrollOffset === undefined
+        ? {}
+        : { scrollOffset: Object.freeze({ ...region.scrollOffset }) }),
+    }),
+  );
+}
+
 export class HitTester {
-  readonly #regions: HitRegion[] = [];
+  #regions: readonly HitRegion[] = [];
   readonly #maxRegions: number;
+  /** The deeply frozen array the regions were last replaced with. */
+  #source: readonly HitRegion[] | null = null;
 
   constructor(options: Readonly<{ readonly maxRegions?: number }> = {}) {
     this.#maxRegions = Math.min(
@@ -217,6 +292,7 @@ export class HitTester {
   }
 
   replace(regions: readonly HitRegion[]): InteractionResult<boolean> {
+    if (regions === this.#source) return success(true);
     if (regions.length > this.#maxRegions) {
       return failure(
         errorRecord(
@@ -230,74 +306,17 @@ export class HitTester {
     }
     const checked: HitRegion[] = [];
     for (const region of regions) {
-      if (region.targetId < 0n || region.ownerId < 0n) {
-        return failure(
-          errorRecord(
-            "interaction-hit-test-invalid",
-            "interaction.hit-map.replace",
-            ["non-negative target and owner IDs"],
-            [decimalId(region.targetId), decimalId(region.ownerId)],
-            "derive hit ownership from admitted semantic nodes",
-          ),
-        );
+      let known = PREPARED_REGIONS.get(region);
+      if (known === undefined) {
+        const fresh = checkHitRegion(region);
+        if (!fresh.ok) return fresh;
+        known = fresh.value;
+        if (DEEP_FROZEN.has(region)) PREPARED_REGIONS.set(region, known);
       }
-      const rect = quantizeInteractionRect(region.rect);
-      if (!rect.ok) return rect;
-      const clip =
-        region.clipRect === undefined || region.clipRect === null
-          ? null
-          : quantizeInteractionRect(region.clipRect);
-      if (clip !== null && !clip.ok) return clip;
-      const ownerSpan =
-        region.ownerSpan === undefined || region.ownerSpan === null
-          ? null
-          : quantizeInteractionRect(region.ownerSpan);
-      if (ownerSpan !== null && !ownerSpan.ok) return ownerSpan;
-      const roundedMask =
-        region.roundedMask === undefined || region.roundedMask === null
-          ? null
-          : quantizeRoundedHitMask(region.roundedMask);
-      if (roundedMask !== null && !roundedMask.ok) return roundedMask;
-      if (!Number.isSafeInteger(region.paintOrder) || region.paintOrder < 0) {
-        return failure(
-          errorRecord(
-            "interaction-hit-test-invalid",
-            "interaction.hit-map.replace",
-            ["a non-negative safe integer paint order"],
-            [String(region.paintOrder)],
-            "use final paint traversal order instead of arbitrary z-index",
-          ),
-        );
-      }
-      if (
-        region.scrollOffset !== undefined &&
-        (!finiteInteger(region.scrollOffset.column) || !finiteInteger(region.scrollOffset.row))
-      ) {
-        return failure(
-          errorRecord(
-            "interaction-hit-test-invalid",
-            "interaction.hit-map.replace",
-            ["finite integer scroll offsets"],
-            [JSON.stringify(region.scrollOffset)],
-            "provide final quantized scroll offsets",
-          ),
-        );
-      }
-      checked.push(
-        Object.freeze({
-          ...region,
-          rect: rect.value,
-          clipRect: clip === null ? null : clip.value,
-          ownerSpan: ownerSpan === null ? null : ownerSpan.value,
-          roundedMask: roundedMask === null ? null : roundedMask.value,
-          ...(region.scrollOffset === undefined
-            ? {}
-            : { scrollOffset: Object.freeze({ ...region.scrollOffset }) }),
-        }),
-      );
+      checked.push(known);
     }
-    this.#regions.length = 0;
-    this.#regions.push(...checked);
+    this.#regions = checked;
+    this.#source = DEEP_FROZEN.has(regions) ? regions : null;
     return success(true);
   }
 

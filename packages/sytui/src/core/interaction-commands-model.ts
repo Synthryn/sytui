@@ -21,6 +21,7 @@ import {
   normalizeLimit,
   shorterPrefix,
 } from "./interaction-commands-validation.ts";
+import { DEEP_FROZEN, replacementValidations } from "./interaction-prepared-private.ts";
 import {
   captureCommandDefinition,
   createCommandLegend,
@@ -28,6 +29,16 @@ import {
   snapshotCommandDefinition,
   type CommandLegendEntry,
 } from "./interaction-commands-serialization.ts";
+
+const PREPARED_COMMANDS = new WeakMap<
+  readonly CommandDefinition[],
+  {
+    readonly maxBindings: number;
+    readonly maxCommands: number;
+    readonly commands: readonly StoredCommand[];
+    readonly conflicts: readonly CommandConflictDiagnostic[];
+  }
+>();
 
 export class CommandRegistryModel {
   #commands = new Map<string, StoredCommand>();
@@ -208,14 +219,9 @@ export class CommandRegistryModel {
   replace(definitions: readonly CommandDefinition[]): InteractionResult<boolean> {
     // A frozen array the registry already holds cannot have changed.
     if (definitions === this.#source && Object.isFrozen(definitions)) return success(true);
-    const candidate = new CommandRegistryModel({
-      maxBindings: this.#maxBindings,
-      maxCommands: this.#maxCommands,
-    });
-    for (const definition of definitions) {
-      const registered = candidate.register(definition);
-      if (!registered.ok) return registered;
-    }
+    const built = this.#candidate(definitions);
+    if (!built.ok) return built;
+    const candidate = built.value;
     this.#commands = candidate.#commands;
     this.#order = candidate.#order;
     this.#nextOrder = candidate.#nextOrder;
@@ -230,6 +236,40 @@ export class CommandRegistryModel {
     return success(true);
   }
 
+  /**
+   * A registry holding exactly `definitions`. A deeply frozen array is validated once per pair of
+   * limits: the verdict depends on nothing else, so later registries re-index its stored commands.
+   */
+  #candidate(definitions: readonly CommandDefinition[]): InteractionResult<CommandRegistryModel> {
+    const candidate = new CommandRegistryModel({
+      maxBindings: this.#maxBindings,
+      maxCommands: this.#maxCommands,
+    });
+    const prepared = PREPARED_COMMANDS.get(definitions);
+    if (
+      prepared !== undefined &&
+      prepared.maxBindings === this.#maxBindings &&
+      prepared.maxCommands === this.#maxCommands
+    ) {
+      for (const command of prepared.commands) candidate.commit(command.definition.id, command);
+      candidate.#conflicts.push(...prepared.conflicts);
+      return success(candidate);
+    }
+    replacementValidations.commands += 1;
+    for (const definition of definitions) {
+      const registered = candidate.register(definition);
+      if (!registered.ok) return registered;
+    }
+    if (DEEP_FROZEN.has(definitions)) {
+      PREPARED_COMMANDS.set(definitions, {
+        maxBindings: this.#maxBindings,
+        maxCommands: this.#maxCommands,
+        commands: candidate.storedCommands(),
+        conflicts: [...candidate.#conflicts],
+      });
+    }
+    return success(candidate);
+  }
   get(commandId: string): CommandDefinition | undefined {
     const definition = this.#commands.get(commandId)?.definition;
     return definition === undefined ? undefined : snapshotCommandDefinition(definition);

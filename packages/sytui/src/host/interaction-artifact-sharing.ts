@@ -1,5 +1,6 @@
 import { types as nodeTypes } from "node:util";
 
+import { DEEP_FROZEN } from "../core/interaction-prepared-private.ts";
 import { normalizeJsonValue } from "../spec/index.ts";
 import type { InputInteractionArtifactSnapshot } from "./interaction-artifacts.ts";
 
@@ -180,7 +181,7 @@ function ownData(object: object, vouched: boolean, key: string): unknown {
   return descriptor !== undefined && "value" in descriptor ? (descriptor.value as unknown) : ABSENT;
 }
 
-export const DEEP_FROZEN = new WeakSet<object>();
+export { DEEP_FROZEN };
 
 /** Deeper data is copied instead: the copy handles cycles, the adoption check does not. */
 const MAX_ADOPTED_DEPTH = 8;

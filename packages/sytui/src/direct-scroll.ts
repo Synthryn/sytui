@@ -136,10 +136,11 @@ class Scroll implements DirectScroll {
     const seen = new Set<string>();
     let at =
       index.get(String(node)) ?? (this.#recent === null ? undefined : index.get(this.#recent.node));
+    const modal = this.#graph.topModal();
     // The owner chain is the native layout parentage; a repeated owner would loop forever.
     for (; at !== undefined && !seen.has(at.nativeNode); at = this.#owner(index, at)) {
       seen.add(at.nativeNode);
-      if (this.#scrollOne(at, step)) {
+      if (this.#scrollOne(at, step, modal)) {
         this.#recent = { node: at.nativeNode, frames: 0 };
         return true;
       }
@@ -159,7 +160,11 @@ class Scroll implements DirectScroll {
     return this.#index;
   }
 
-  #scrollOne(placement: NativeGeometryPlacement, step: ScrollStep): boolean {
+  #scrollOne(
+    placement: NativeGeometryPlacement,
+    step: ScrollStep,
+    modal: DirectInstance | undefined,
+  ): boolean {
     const max = Math.max(0, placement.scrollExtent.height - placement.contentRect.height);
     if (max === 0) return false;
     const current = this.#pending.get(placement.nativeNode)?.row ?? placement.scrollOffset.rows;
@@ -169,7 +174,9 @@ class Scroll implements DirectScroll {
     );
     if (row === current) return false;
     const instance = this.#target(placement);
-    if (instance === null || this.#scrollTo === undefined) return false;
+    if (instance === null || this.#scrollTo === undefined || !reachable(instance, modal)) {
+      return false;
+    }
     this.#pending.set(placement.nativeNode, { row, frames: 0 });
     this.#scrollTo(instance, row);
     return true;
@@ -182,6 +189,19 @@ class Scroll implements DirectScroll {
     if (instance === undefined || instance.handle.node !== node) return null;
     return instance.kind === "view" || instance.kind === "scroll-area" ? instance : null;
   }
+}
+
+/**
+ * The page beneath an open modal overlay is inert: only a container inside the overlay scrolls,
+ * or one on the system layer above it. The live tree decides, since the host still routes the
+ * reports read before the frame that publishes the overlay.
+ */
+function reachable(instance: DirectInstance, modal: DirectInstance | undefined): boolean {
+  if (modal === undefined) return true;
+  for (let at: DirectInstance | null = instance; at !== null; at = at.parent) {
+    if (at === modal || (at.kind === "overlay" && at.props.layer === "system")) return true;
+  }
+  return false;
 }
 
 export function createDirectScroll(options: DirectScrollOptions): DirectScroll {

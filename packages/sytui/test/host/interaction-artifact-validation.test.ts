@@ -16,6 +16,11 @@ import {
 } from "../../src/host/interaction-artifacts.ts";
 import { freezeArtifactSnapshot } from "../../src/host/interaction-artifact-sharing.ts";
 import { InputInteractionHost } from "../../src/host/interaction-host.ts";
+import {
+  applyArtifactRegistries,
+  type InputInteractionRegistries,
+} from "../../src/host/interaction-publication.ts";
+import { replacementValidations } from "../../src/core/interaction-prepared-private.ts";
 import { artifacts, target } from "./native-interaction-fixtures.ts";
 
 const limits: InputInteractionArtifactLimits = {
@@ -291,5 +296,79 @@ describe("the producer and projected publications of one frame", () => {
         projected(producer, { targets: [target(3n), { ...target(4n), focusable: false }] }),
       ),
     ).toMatchObject({ ok: false, error: { code: "interaction-focus-invalid" } });
+  });
+});
+
+function registries(): InputInteractionRegistries {
+  return {
+    commands: new CommandRegistry(),
+    dispatcher: new EventDispatcher(),
+    focus: new FocusManager(),
+    hitTester: new HitTester(),
+  };
+}
+
+describe("the registries of a host that prepared a publication", () => {
+  it("adopt what the preparation validated instead of validating it again", () => {
+    const owned = registries();
+    const host = new InputInteractionHost(owned);
+    const before = { ...replacementValidations };
+    const staged = preparation(host, artifacts());
+    const validated = { ...replacementValidations };
+    expect(validated).toEqual({
+      commands: before.commands + 1,
+      hitRegions: before.hitRegions + 2,
+      targets: before.targets + 1,
+    });
+
+    expect(host.commitArtifacts(staged)).toEqual({ ok: true, value: true });
+
+    expect(replacementValidations).toEqual(validated);
+    expect(owned.dispatcher.getTarget(2n)).toEqual(target(2n));
+    expect(owned.commands.get("activate")).toMatchObject({ title: "Activate" });
+    expect(owned.hitTester.hitTest(9, 1)).toMatchObject({ ok: true, value: { targetId: 2n } });
+  });
+
+  it("validate a snapshot no preparation vouched for, and refuse it when it is malformed", () => {
+    const owned = registries();
+    const before = { ...replacementValidations };
+
+    expect(applyArtifactRegistries(owned, artifacts())).toEqual({ ok: true, value: true });
+    expect(replacementValidations).toEqual({
+      commands: before.commands + 1,
+      hitRegions: before.hitRegions + 2,
+      targets: before.targets + 1,
+    });
+
+    expect(
+      applyArtifactRegistries(owned, {
+        ...artifacts(),
+        hitRegions: [{ ...region(1n), paintOrder: -1 }],
+      }),
+    ).toMatchObject({ ok: false, error: { code: "interaction-hit-test-invalid" } });
+    expect(
+      applyArtifactRegistries(owned, { ...artifacts(), targets: [target(1n), target(1n)] }),
+    ).toMatchObject({ ok: false, error: { code: "interaction-target-invalid" } });
+  });
+
+  it("validate again what was prepared for registries with other limits", () => {
+    const host = new InputInteractionHost(registries());
+    const staged = preparation(host, artifacts());
+    const before = { ...replacementValidations };
+    const smaller: InputInteractionRegistries = {
+      ...registries(),
+      commands: new CommandRegistry({ maxCommands: 8 }),
+      dispatcher: new EventDispatcher({ maxTargets: 1 }),
+    };
+
+    expect(applyArtifactRegistries(smaller, staged.artifacts)).toMatchObject({
+      ok: false,
+      error: { code: "interaction-limit-exceeded" },
+    });
+    expect(replacementValidations).toEqual({
+      ...before,
+      commands: before.commands + 1,
+      targets: before.targets + 1,
+    });
   });
 });

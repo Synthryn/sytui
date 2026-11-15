@@ -12,6 +12,7 @@ import {
   type InteractionGraph,
 } from "./react/index.ts";
 import { hasHandler, isDisabled, propFunction } from "./direct-interaction-props.ts";
+import { topModal } from "./direct-focus.ts";
 import { buildSnapshot, instanceTarget } from "./direct-interaction-snapshot.ts";
 
 const LAYOUT_PROP = "onLayoutChange";
@@ -57,6 +58,8 @@ export interface DirectInteractionGraph
   observePointer(event: DirectPointerObservation): void;
   /** The mounted elements with an `onLayoutChange` handler, by native node. */
   layoutWatchers(): ReadonlyMap<bigint, DirectInstance>;
+  /** The modal overlay on top in the live tree, ahead of the commit that publishes it; undefined when none is open. */
+  topModal(): DirectInstance | undefined;
   /** Runs `event` capture -> target -> bubble from `node`; rethrows the first error a handler threw. */
   dispatch(node: bigint, names: PropagationNames, event: PropagatingEvent): void;
   /**
@@ -100,6 +103,8 @@ class Graph implements DirectInteractionGraph {
   #scrollOf: (node: bigint) => DirectScrollInfo | null = () => null;
   #scrollTo: (instance: DirectInstance, row: number) => void = () => {};
   readonly #layoutWatchers = new Map<bigint, DirectInstance>();
+  /** Mounted overlays on the modal layer: empty for most of a session, which spares `topModal` its tree walk. */
+  readonly #modals = new Set<DirectInstance>();
   readonly #keyListeners = new Set<(event: DirectKeyObservation) => void>();
   readonly #pointerListeners = new Set<(event: DirectPointerObservation) => void>();
 
@@ -150,6 +155,10 @@ class Graph implements DirectInteractionGraph {
 
   layoutWatchers(): ReadonlyMap<bigint, DirectInstance> {
     return this.#layoutWatchers;
+  }
+
+  topModal(): DirectInstance | undefined {
+    return this.#modals.size === 0 ? undefined : topModal(this);
   }
 
   roots(): readonly DirectInstance[] {
@@ -221,12 +230,14 @@ class Graph implements DirectInteractionGraph {
     });
     this.#syncListeners(instance);
     this.#syncLayoutWatcher(instance);
+    this.#syncModal(instance);
   }
 
   update(instance: DirectInstance): void {
     if (!this.#mounted.has(instance.handle.node)) return;
     this.#syncListeners(instance);
     this.#syncLayoutWatcher(instance);
+    this.#syncModal(instance);
   }
 
   unmount(instance: DirectInstance): void {
@@ -235,6 +246,7 @@ class Graph implements DirectInteractionGraph {
     if (this.#pendingFocus === node) this.#pendingFocus = null;
     this.#listening.delete(instance);
     this.#layoutWatchers.delete(node);
+    this.#modals.delete(instance);
     this.#dispatcher.unregisterTarget(node);
   }
 
@@ -296,6 +308,11 @@ class Graph implements DirectInteractionGraph {
     const node = instance.handle.node;
     if (hasHandler(instance, [LAYOUT_PROP])) this.#layoutWatchers.set(node, instance);
     else this.#layoutWatchers.delete(node);
+  }
+
+  #syncModal(instance: DirectInstance): void {
+    if (instance.kind === "overlay" && instance.props.layer === "modal") this.#modals.add(instance);
+    else this.#modals.delete(instance);
   }
 
   #syncListeners(instance: DirectInstance): void {
