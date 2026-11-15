@@ -50,5 +50,7 @@ export function createInstance(
     emitted: false,
     native: null,
     hidden: false,
+    changed: 0,
+    placed: 0,
   };
 }

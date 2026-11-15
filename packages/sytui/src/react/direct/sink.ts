@@ -81,6 +81,8 @@ export class DirectSink {
   #unmounted = 0;
   #moved = 0;
   #updated = 0;
+  /** Source of the `changed` and `placed` stamps; every stamp is handed out once. */
+  #stamp = 0;
   /** `set-theme-scope` operations; sent first so every attach of the commit finds its scope. */
   #scopeHead: SliceMutation[] = [];
   /** `remove-theme-scope` operations; sent last, after the nodes that used the scope are gone. */
@@ -152,8 +154,11 @@ export class DirectSink {
       if (parent.children.length >= MAX_CHILDREN) {
         throw new ReactHostError("element child count exceeds the limit");
       }
-      if (child.parent !== null)
+      if (child.parent !== null) {
         child.parent.children.splice(child.parent.children.indexOf(child), 1);
+        this.#touch(child.parent);
+        this.#displace(child);
+      }
     }
     child.parent = parent;
     const index = before === null ? -1 : parent.children.indexOf(before);
@@ -166,11 +171,13 @@ export class DirectSink {
       if (child.hidden) return;
       this.#place(child);
       this.#moved += 1;
+      this.#touch(parent);
       // Moved into another theme scope: the node and its subtree attach their programs again.
       if (child.kind !== "scope" && this.#scopeOf(child) !== child.scopeId)
         this.#resync(child, null);
       return;
     }
+    this.#touch(parent);
     this.#emit(child, parent, this.#depth(parent) + 1);
   }
 
@@ -191,6 +198,7 @@ export class DirectSink {
 
     if (index >= 0) parent.children.splice(index, 1);
     child.parent = null;
+    this.#touch(parent);
     if (child.emitted) {
       const owner = this.#owner(parent);
       if (owner !== null) this.#detach(owner, child);
@@ -230,6 +238,7 @@ export class DirectSink {
     }
     if (changed) {
       this.#updated += 1;
+      this.#touch(instance);
       this.#options.interactionGraph?.update(instance, previous);
     }
   }
@@ -266,6 +275,8 @@ export class DirectSink {
       for (const member of instance.children) this.hide(member);
       return;
     }
+    this.#touch(instance);
+    instance.placed = this.#stamp;
     const owner = instance.parent === null ? null : this.#owner(instance.parent);
     if (!instance.emitted || owner === null) return;
     this.#operations.push({ kind: "remove", parent: owner.handle, child: instance.handle });
@@ -279,6 +290,8 @@ export class DirectSink {
       for (const member of instance.children) this.unhide(member);
       return;
     }
+    this.#touch(instance);
+    instance.placed = this.#stamp;
     if (!instance.emitted || instance.parent === null || this.#owner(instance.parent) === null)
       return;
     this.#place(instance);
@@ -296,6 +309,23 @@ export class DirectSink {
     this.#operations.push({ kind: "delete", handle: this.root.handle });
     this.#disposed = true;
     return this.#seal();
+  }
+
+  /** Stamps `instance` and its ancestors as changed for the interaction snapshot. */
+  #touch(instance: DirectInstance): void {
+    this.#stamp += 1;
+    const stamp = this.#stamp;
+    for (let at: DirectInstance | null = instance; at !== null; at = at.parent) at.changed = stamp;
+  }
+
+  /** Stamps the nodes standing for `instance` (a scope's members) as placed anew: they left their native parent. */
+  #displace(instance: DirectInstance): void {
+    if (instance.kind === "scope") {
+      for (const member of instance.children) this.#displace(member);
+      return;
+    }
+    this.#stamp += 1;
+    instance.placed = this.#stamp;
   }
 
   #seal(): DirectCommit {
@@ -434,6 +464,8 @@ export class DirectSink {
     const operations = this.#operations;
 
     instance.native = handle;
+    this.#stamp += 1;
+    instance.placed = this.#stamp;
     if (kind === "text" || kind === "input") {
       operations.push({
         kind: "create-text",
@@ -475,6 +507,8 @@ export class DirectSink {
     instance.emitted = false;
     if (instance.kind === "scope") return;
     instance.native = null;
+    this.#stamp += 1;
+    instance.placed = this.#stamp;
     this.styleEvidence.delete(instance.handle.node);
     this.classContexts.delete(instance.handle.node);
     this.#unmounted += 1;
@@ -490,7 +524,10 @@ export class DirectSink {
   #syncText(instance: DirectInstance, text: string): string {
     if (instance.text !== text && instance.emitted) {
       this.#operations.push({ kind: "set-text", handle: instance.handle, text });
-      if (namesAccessibility(instance)) this.#updated += 1;
+      if (namesAccessibility(instance)) {
+        this.#updated += 1;
+        this.#touch(instance);
+      }
     }
     return text;
   }

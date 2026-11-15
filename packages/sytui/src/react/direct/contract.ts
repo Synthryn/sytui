@@ -95,6 +95,14 @@ export interface DirectInstance {
   native: SliceHandle | null;
   /** Detached from its native parent by a Suspense/offscreen hide; restored on unhide. */
   hidden: boolean;
+  /**
+   * Stamp of the last change at or below this instance that interaction artifacts read: every
+   * change counted in {@link InteractionDelta}. A snapshot record of the subtree taken under
+   * another stamp is stale.
+   */
+  changed: number;
+  /** Stamp of the last time this instance took or lost its place in the shown tree (emit, release, hide, unhide, new parent). */
+  placed: number;
 }
 
 /** What changed for interaction purposes in one commit; `null` on a commit means nothing did. */

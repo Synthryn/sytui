@@ -13,7 +13,7 @@ import {
 } from "./react/index.ts";
 import { hasHandler, isDisabled, propFunction } from "./direct-interaction-props.ts";
 import { topModal } from "./direct-focus.ts";
-import { buildSnapshot, instanceTarget } from "./direct-interaction-snapshot.ts";
+import { buildSnapshot, instanceTarget, type SnapshotMemo } from "./direct-interaction-snapshot.ts";
 
 const LAYOUT_PROP = "onLayoutChange";
 const KEY_PROPS: readonly string[] = ["onKeyDown", "onKeyDownCapture", "onKeyUp", "onKeyUpCapture"];
@@ -93,8 +93,8 @@ class Graph implements DirectInteractionGraph {
   readonly #listening = new Map<DirectInstance, (() => void)[]>();
 
   #active: Active | null = null;
-  /** The previous snapshot: unchanged records are reused from it by identity. */
-  #lastSnapshot: InputInteractionArtifactSnapshot | undefined;
+  /** The previous build: untouched subtrees are copied from it, unchanged records reused by identity. */
+  #memo: SnapshotMemo | undefined;
   #pendingFocus: bigint | null = null;
   #focusFlushes = 0;
   /** The focused node when the pending request was refused. */
@@ -271,7 +271,10 @@ class Graph implements DirectInteractionGraph {
   }
 
   snapshot(revision: bigint, sessionGeneration: bigint): InputInteractionArtifactSnapshot {
-    const snapshot = buildSnapshot(
+    const memo = this.#memo;
+    // A build that throws leaves the memo's records half rewritten: the next one starts over.
+    this.#memo = undefined;
+    this.#memo = buildSnapshot(
       {
         top: this.#top(),
         mounted: (instance) => this.#mounted.get(instance.handle.node) === instance,
@@ -280,10 +283,9 @@ class Graph implements DirectInteractionGraph {
       },
       revision,
       sessionGeneration,
-      this.#lastSnapshot,
+      memo,
     );
-    this.#lastSnapshot = snapshot;
-    return snapshot;
+    return this.#memo.snapshot;
   }
 
   /** The container's children: the topmost ancestor of anything the graph knows. */
