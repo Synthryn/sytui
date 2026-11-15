@@ -63,27 +63,66 @@ impl fmt::Debug for TextFonts {
 #[derive(Clone, Debug, Eq, PartialEq)]
 struct TextPaint {
     color: [u8; 4],
+    /// Reverse video: the color filling the text's cells beneath its glyphs.
+    fill: Option<[u8; 4]>,
+    /// The text uses colors only the terminal resolves exactly: its default
+    /// foreground, or reverse video. Pixels approximate them, so they draw
+    /// such text only where cells would be wrong anyway: in a box a transform
+    /// moved off its layout cells.
+    approximate: bool,
     request: FontRequest,
     /// Display size in whole cell multiples.
     size: u32,
 }
 
-/// Resolve how a node's text looks, or `None` when pixels could not match
-/// what the author asked for: a terminal-default foreground has no color to
-/// draw, and reverse video swaps colors the surface does not know.
-fn text_paint(node: &crate::node::RetainedNode) -> Option<TextPaint> {
-    let style = AnsiStyleTable::new().get(crate::render::compact_style_for_node(node));
-    if style.reverse {
-        return None;
+/// The terminal's default foreground and background as pixels draw them.
+///
+/// The engine is never told those colors, only the color scheme, so they are
+/// the palette's white on black for a dark scheme and black on bright white
+/// for a light one. An unstated scheme is dark, as the style environment
+/// resolves it.
+/// shortcut: a themed terminal's own default colors differ from these while a
+/// transform moves the text; draw the probed colors (OSC 10/11) once a host reports them.
+const fn assumed_defaults(dark: Option<bool>) -> ((u8, u8, u8), (u8, u8, u8)) {
+    match dark {
+        Some(false) => ((0, 0, 0), (255, 255, 255)),
+        _ => ((229, 229, 229), (0, 0, 0)),
     }
-    let (red, green, blue) = match style.foreground {
-        AnsiColor::Default => return None,
+}
+
+/// Resolve how a node's text looks as pixels.
+fn text_paint(state: &EngineState, node: &crate::node::RetainedNode) -> TextPaint {
+    let table = AnsiStyleTable::new();
+    let rgb = |color| match color {
+        AnsiColor::Default => None,
         AnsiColor::Ansi16(index) | AnsiColor::Ansi256(index) => {
-            crate::paint::style_color::ansi256_rgb(index)
+            Some(crate::paint::style_color::ansi256_rgb(index))
         }
-        AnsiColor::TrueColor { red, green, blue } => (red, green, blue),
+        AnsiColor::TrueColor { red, green, blue } => Some((red, green, blue)),
     };
-    let alpha = if style.dim { 153 } else { u8::MAX };
+    let style = table.get(crate::render::compact_style_for_node(node));
+    let (default_foreground, default_background) = assumed_defaults(state.dark_scheme());
+    let (red, green, blue) = rgb(style.foreground).unwrap_or(default_foreground);
+    let foreground = [red, green, blue, if style.dim { 153 } else { u8::MAX }];
+    let (color, fill) = if style.reverse {
+        // A text cell without a background of its own shows the nearest filled
+        // box beneath it, which reverse video makes the glyph color.
+        let mut background = rgb(style.background);
+        let mut current = node;
+        // The chain cannot be longer than the tree; the bound only stops a corrupt cycle.
+        for _ in 0..state.nodes.len() {
+            if background.is_some() {
+                break;
+            }
+            let Some(parent) = current.parent.and_then(|id| state.nodes.get(&id)) else { break };
+            background = rgb(table.get(crate::render::compact_style_for_node(parent)).background);
+            current = parent;
+        }
+        let (red, green, blue) = background.unwrap_or(default_background);
+        ([red, green, blue, u8::MAX], Some(foreground))
+    } else {
+        (foreground, None)
+    };
     let weight = match node.styles.get("fontWeight") {
         Some(PropertyValue::Integer(weight)) => {
             u16::try_from((*weight).clamp(100, 900)).unwrap_or(400)
@@ -103,11 +142,13 @@ fn text_paint(node: &crate::node::RetainedNode) -> Option<TextPaint> {
         _ if size > 1 => FontFamily::Sans,
         _ => FontFamily::Mono,
     };
-    Some(TextPaint {
-        color: [red, green, blue, alpha],
+    TextPaint {
+        color,
+        fill,
+        approximate: style.reverse || style.foreground == AnsiColor::Default,
         request: FontRequest { family, weight, italic: style.italic },
         size,
-    })
+    }
 }
 
 /// Whether the node's text uses typography terminal cells cannot draw: a
@@ -249,25 +290,28 @@ impl<'a> TextRaster<'a> {
         Some((node, placement))
     }
 
-    /// Whether this entry's text is drawn into a surface: it needs pixels and
-    /// has a color and a font to draw them with.
+    /// Whether this entry's text is drawn into a surface: it needs pixels,
+    /// may be rasterized, and pixels can show its colors, or its box moved
+    /// (see [`TextPaint::approximate`]).
     pub(super) fn will_draw(&self, order: &PaintOrder<'_>, entry: &PaintOrderEntry<'_>) -> bool {
-        matches!(entry.node, PaintNode::NativeTextAnchor(anchor) if self.can_draw(anchor))
-            && needs_pixels(order, entry, self.cell)
-    }
-
-    /// Whether this anchor's text can be drawn into a surface.
-    pub(super) fn can_draw(&self, anchor: &NativeTextAnchor) -> bool {
+        let PaintNode::NativeTextAnchor(anchor) = entry.node else { return false };
+        let moved = anchor
+            .promotion
+            .as_ref()
+            .is_some_and(|reasons| reasons.contains(RasterPromotionReason::Transform));
         anchor.policy.allows_raster()
             && anchor.source.is_some()
-            && self.resolve(anchor).is_some_and(|(node, _)| text_paint(node).is_some())
+            && self
+                .resolve(anchor)
+                .is_some_and(|(node, _)| moved || !text_paint(self.state, node).approximate)
+            && needs_pixels(order, entry, self.cell)
     }
 
     /// What the pixels of this anchor's text depend on besides its source.
     pub(super) fn fingerprint(&self, anchor: &NativeTextAnchor) -> String {
-        self.resolve(anchor)
-            .map(|(node, _)| text_paint(node))
-            .map_or_else(String::new, |paint| format!("{paint:?}{:?}", self.cell))
+        self.resolve(anchor).map_or_else(String::new, |(node, _)| {
+            format!("{:?}{:?}", text_paint(self.state, node), self.cell)
+        })
     }
 
     fn frame_for(
@@ -289,18 +333,16 @@ impl<'a> TextRaster<'a> {
         text_frame_for_node(node, &scaled, true, self.options.profile)
     }
 
-    /// Draw one anchor's text into `canvas`, restricted by `mask`.
+    /// Draw one anchor's text into `canvas`, restricted by `mask`. The caller
+    /// has asked [`Self::will_draw`].
     pub(super) fn draw(
         &mut self,
         canvas: &mut RasterCanvas,
         anchor: &NativeTextAnchor,
         mask: Option<&Mask>,
     ) -> Result<(), FramePipelineError> {
-        if !self.can_draw(anchor) {
-            return Ok(());
-        }
         let Some((node, placement)) = self.resolve(anchor) else { return Ok(()) };
-        let Some(paint) = text_paint(node) else { return Ok(()) };
+        let paint = text_paint(self.state, node);
         let Some(frame) = self.frame_for(node, placement, paint.size)? else { return Ok(()) };
         let size = i64::from(paint.size);
         let cell_width = i64::from(self.cell.width()) * size;
@@ -340,13 +382,24 @@ impl<'a> TextRaster<'a> {
                 fitted *= room / wide;
                 shaped = shape(system, fitted)?;
             }
-            let Some(image) = rasterize(atlas, &shaped, paint.color, device_scale) else {
-                continue;
-            };
             let column = i64::try_from(run.column).unwrap_or(0);
             let row = i64::try_from(run.row).unwrap_or(0);
             let left = i64::from(anchor.bounds.x) + column * cell_width;
             let top = i64::from(anchor.bounds.y) + row * cell_height;
+            if let Some([red, green, blue, alpha]) = paint.fill {
+                let cells = PaintRect::new(
+                    i32::try_from(left).unwrap_or(i32::MAX),
+                    i32::try_from(top).unwrap_or(i32::MAX),
+                    u32::try_from(i64::try_from(run.width).unwrap_or(0) * cell_width)
+                        .unwrap_or(u32::MAX),
+                    u32::try_from(cell_height).unwrap_or(u32::MAX),
+                );
+                let fill = crate::PaintColor::rgba(red, green, blue, alpha);
+                canvas.draw(&PaintNode::rect(cells, fill), mask)?;
+            }
+            let Some(image) = rasterize(atlas, &shaped, paint.color, device_scale) else {
+                continue;
+            };
             let baseline = top as f32
                 + (cell_height as f32 - (shaped.ascent() + shaped.descent()) * device_scale) / 2.0
                 + shaped.ascent() * device_scale;

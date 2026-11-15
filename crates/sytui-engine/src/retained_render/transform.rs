@@ -6,9 +6,9 @@
 //! - a scaled box and its media scale, but text keeps its glyph size and only follows the
 //!   scaled box's centre (the raster text path has no scaled glyph form);
 //! - the text of a box whose pixels moved is drawn as pixels where the box is, a surface of
-//!   its own text box above it, and returns to cell glyphs the frame the transform ends. Text
-//!   pixels cannot draw (a terminal-default foreground, reverse video) stays cells at the
-//!   layout box;
+//!   its own text box above it, and returns to cell glyphs the frame the transform ends. The
+//!   terminal's default colours are unknown to pixels: default-colour and reverse-video text
+//!   moves with its box in the colours `text::assumed_defaults` picks for the colour scheme;
 //! - hit testing and layout keep the untransformed box, as `transform` does in CSS for layout;
 //! - an ancestor's overflow clip moves with the transform, other clips stay in place;
 //! - a flat box (cells at rest) paints its fill and border as a surface of its own while a

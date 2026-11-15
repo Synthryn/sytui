@@ -347,7 +347,12 @@ rerender }`.
 - On the Kitty route the text of a box that `translate` or `scale` moves is drawn where the box is.
   It stayed at its layout cells, so `hover:translate-x-1` or `active:scale-95` left a button's label
   behind its background. The text is pixels only while the transform moves a pixel of its box and
-  keeps its glyph size under `scale`; text in the terminal's default color still stays in place.
+  keeps its glyph size under `scale`.
+- On the Kitty route text in the terminal's default color and reverse-video text now move with a
+  box that `translate` or `scale` moves; they stayed at their layout cells. The engine is not told
+  the terminal's default colors, so while the transform lasts such text is drawn in the palette's
+  white on black for a dark (or unstated) `colorScheme` and black on white for a light one, which
+  can differ slightly from a themed terminal's own colors. At rest it is cells, exactly as before.
 - A gliding `SelectionIndicator` could show for one frame at its destination, drawn by cells,
   while a `TabPanel` was fading in: the indicator shared one large image with the page around it,
   and when the terminal put off part of that image the cells drew the indicator without its

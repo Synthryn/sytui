@@ -193,14 +193,15 @@ pub(crate) fn compact_style_for_node(node: &crate::node::RetainedNode) -> TextSt
     if id == COMPACT_STYLE_MARKER { TextStyle::default() } else { TextStyle::new(id) }
 }
 
-/// The same compact style with its glyph concealed.
+/// The same compact style with its glyph concealed. Reverse video goes with
+/// it: a concealed reversed cell would still show a block of its foreground.
 pub(crate) const fn concealed(style: TextStyle) -> TextStyle {
     if style.id() == 0 {
         TextStyle::new(COMPACT_STYLE_MARKER | COMPACT_CONCEAL)
     } else if style.id() & COMPACT_STYLE_MARKER == 0 {
         style
     } else {
-        TextStyle::new(style.id() | COMPACT_CONCEAL)
+        TextStyle::new(style.id() & !COMPACT_INVERSE | COMPACT_CONCEAL)
     }
 }
 

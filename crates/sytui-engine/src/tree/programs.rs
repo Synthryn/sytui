@@ -27,6 +27,11 @@ fn condition_error(error: ConditionError) -> EngineError {
 }
 
 impl EngineState {
+    /// `prefers-color-scheme: dark` as the host last published it.
+    pub(crate) const fn dark_scheme(&self) -> Option<bool> {
+        self.program_eval.environment.dark
+    }
+
     pub(super) fn register_programs(&mut self, packets: &[Vec<u8>]) -> EngineResult<bool> {
         self.programs.register(packets)
     }

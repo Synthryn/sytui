@@ -11,7 +11,8 @@ use std::collections::BTreeSet;
 use sytui_engine::{
     AnsiStyleTable, CommittedFrame, Engine, EngineResult, FramePipelineOptions, GraphicsDeferral,
     GraphicsFramePlan, LayoutViewport, NoGraphicsDeferral, PixelDimensions, PixelGeometry,
-    PixelGeometryEvidence, PixelGeometryGeneration, PixelGeometryWitness, RichStyleBudget,
+    PixelGeometryEvidence, PixelGeometryGeneration, PixelGeometryWitness, ProgramEnvironment,
+    RichStyleBudget,
 };
 use sytui_protocol::{
     BoundedText, CURRENT_PROTOCOL_REVISION, HostHandle, MAX_TEXT_BYTES, Mutation, MutationBatch,
@@ -553,21 +554,24 @@ fn a_flat_box_carries_a_border_of_unequal_widths_on_the_surface() {
 /// The flat card holding the white label "MM" one cell in from its left edge, as a button's
 /// padding puts it: layout pixels 88..104 of row 0.
 fn labelled_scene(card_styles: &[(&str, &str)]) -> Engine {
+    styled_label_scene(card_styles, &[("foreground", "truecolor:ffffff")])
+}
+
+/// `labelled_scene` with the label styled by `label_styles` alone.
+fn styled_label_scene(card_styles: &[(&str, &str)], label_styles: &[(&str, &str)]) -> Engine {
     let mut engine = flat_scene(card_styles);
     let label = handle(4);
-    amend(
-        &mut engine,
-        vec![
-            Mutation::CreateText {
-                handle: label,
-                parent: handle(3),
-                text: BoundedText::try_from_str("MM", MAX_TEXT_BYTES).expect("text"),
-            },
-            style(handle(3), "padding-left", PropertyValue::Integer(1)),
-            style(label, "foreground", text("truecolor:ffffff")),
-            Mutation::Append { parent: handle(3), child: label },
-        ],
-    );
+    let mut mutations = vec![
+        Mutation::CreateText {
+            handle: label,
+            parent: handle(3),
+            text: BoundedText::try_from_str("MM", MAX_TEXT_BYTES).expect("text"),
+        },
+        style(handle(3), "padding-left", PropertyValue::Integer(1)),
+        Mutation::Append { parent: handle(3), child: label },
+    ];
+    mutations.extend(label_styles.iter().map(|(name, value)| style(label, name, text(value))));
+    amend(&mut engine, mutations);
     engine
 }
 
@@ -668,4 +672,114 @@ fn the_label_returns_to_cells_in_the_frame_the_transform_ends() {
     let frame = kitty_frame(&mut engine);
     assert_eq!(cell_glyphs(&frame), "MM");
     assert_eq!(label_ink(&frame), None);
+}
+
+/// The pixels of every surface of the frame, in placement order.
+fn surface_pixels(frame: &CommittedFrame) -> Vec<Vec<u8>> {
+    frame
+        .graphics()
+        .placements()
+        .iter()
+        .map(|placement| {
+            frame
+                .graphics()
+                .resources()
+                .iter()
+                .find(|resource| resource.resource() == placement.resource())
+                .expect("surface resource")
+                .rgba()
+                .to_vec()
+        })
+        .collect()
+}
+
+const MOVED_TWO_CELLS: [(&str, &str); 1] = [("translate", "0 0 2 0 0 0")];
+
+#[test]
+fn default_colour_text_of_a_translated_box_is_drawn_in_the_scheme_foreground() {
+    // The engine knows the terminal's colour scheme, not its colours: a dark scheme, and an
+    // unstated one, draw the palette's white, a light scheme its black.
+    for (dark, assumed) in [
+        (None, "truecolor:e5e5e5"),
+        (Some(true), "truecolor:e5e5e5"),
+        (Some(false), "truecolor:000000"),
+    ] {
+        let frame_of = |label_styles: &[(&str, &str)]| {
+            let mut engine = styled_label_scene(&MOVED_TWO_CELLS, label_styles);
+            engine.set_program_environment(ProgramEnvironment { dark, ..Default::default() });
+            kitty_frame(&mut engine)
+        };
+        let frame = frame_of(&[]);
+        assert_eq!(cell_glyphs(&frame), "", "{dark:?}: cells drew the label at its layout cells");
+        // The card's surface and, above it, the label's: pixels 104..120 of row 0 hold "MM".
+        assert_eq!(surfaces(&frame), [(CARD_LEFT + 16, 0, CARD_WIDTH, 64), (104, 0, 56, 16)]);
+        assert_eq!(
+            surface_pixels(&frame),
+            surface_pixels(&frame_of(&[("foreground", assumed)])),
+            "{dark:?}"
+        );
+    }
+    let (left, top, right, bottom) =
+        label_ink(&kitty_frame(&mut styled_label_scene(&MOVED_TWO_CELLS, &[])))
+            .expect("the label is drawn as pixels");
+    assert!(104 <= left && right <= 120 && 0 <= top && bottom <= 16);
+}
+
+#[test]
+fn reverse_video_text_of_a_translated_box_is_drawn_reversed_where_the_box_is() {
+    // Reverse video fills the text's cells with the foreground and inks the glyphs with the
+    // background, here the blue card's: (36, 114, 200).
+    let ink = [36, 114, 200];
+    for (label_styles, fill) in [
+        (&[("emphasis", "inverse")][..], [229, 229, 229]),
+        (&[("emphasis", "inverse"), ("foreground", "truecolor:ff0000")], [255, 0, 0]),
+    ] {
+        let frame = kitty_frame(&mut styled_label_scene(&MOVED_TWO_CELLS, label_styles));
+        assert_eq!(cell_glyphs(&frame), "", "cells drew the label at its layout cells");
+        let table = AnsiStyleTable::new();
+        for column in 11..13 {
+            let style = table.get(frame.screen().cell(0, column).expect("cell").style());
+            assert!(!style.reverse, "a reversed block stayed at layout column {column}");
+        }
+        assert_eq!(surfaces(&frame), [(CARD_LEFT + 16, 0, CARD_WIDTH, 64), (104, 0, 56, 16)]);
+        let pixels = surface_pixels(&frame);
+        let label = &pixels[1];
+        let pixel = |x: usize, y: usize| &label[(y * 56 + x) * 4..][..4];
+        // The two cells of "MM" are filled; the rest of the text box is clear.
+        assert_eq!(pixel(0, 0), [fill[0], fill[1], fill[2], 255]);
+        assert_eq!(pixel(15, 15), [fill[0], fill[1], fill[2], 255]);
+        assert_eq!(pixel(16, 0), [0, 0, 0, 0]);
+        let cells: Vec<_> =
+            (0..16).flat_map(|y| (0..16).map(move |x| (x, y))).map(|(x, y)| pixel(x, y)).collect();
+        // Every pixel is the fill, the ink or a glyph edge between them.
+        for value in &cells {
+            for channel in 0..3 {
+                let (low, high) =
+                    (ink[channel].min(fill[channel]), ink[channel].max(fill[channel]));
+                assert!((low..=high).contains(&value[channel]) && value[3] == 255, "{value:?}");
+            }
+        }
+        // Glyph cores are nearer the ink than the fill.
+        let near_ink = |value: &&&[u8]| {
+            (0..3).all(|channel| {
+                value[channel].abs_diff(ink[channel]) < value[channel].abs_diff(fill[channel])
+                    || ink[channel] == fill[channel]
+            })
+        };
+        assert!(cells.iter().filter(near_ink).count() >= 8, "no glyph ink in the moved cells");
+    }
+}
+
+#[test]
+fn default_colour_and_reverse_video_labels_at_rest_stay_cells() {
+    for label_styles in [&[][..], &[("emphasis", "inverse")]] {
+        let plain = kitty_frame(&mut styled_label_scene(&[], label_styles));
+        assert_eq!(cell_glyphs(&plain), "MM");
+        assert_eq!(surfaces(&plain), []);
+        let identity = [("translate", "0 0 0 0 0 0"), ("scale", "1 1")];
+        let frame = kitty_frame(&mut styled_label_scene(&identity, label_styles));
+        assert_eq!(surfaces(&frame), [], "{label_styles:?}");
+        assert_eq!(plain.ansi().as_str(), frame.ansi().as_str(), "{label_styles:?}");
+        assert_eq!(plain.screen(), frame.screen(), "{label_styles:?}");
+    }
 }
