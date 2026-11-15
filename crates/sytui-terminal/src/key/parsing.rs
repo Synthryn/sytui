@@ -7,7 +7,7 @@ use super::model::{
     InputParserLimits, InputParserState, InputStringKind, Key, KeyParseError,
     MAX_INPUT_BUFFER_BYTES, TerminalInputEvent,
 };
-use super::valid_utf16_offset;
+use super::{completes_escape_sequence, valid_utf16_offset};
 
 const PASTE_CHUNK_COALESCE_BYTES: usize = 64;
 
@@ -41,6 +41,8 @@ pub struct InputParser {
     pub(super) quarantined_bytes: usize,
     pub(super) timeout_recovery: Option<TimeoutRecovery>,
     pub(super) paste_recovery: Option<PasteRecovery>,
+    /// Stream offset just past a lone ESC that was given up (Escape timeout, resize, signal).
+    pub(super) released_escape_at: Option<u64>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -168,6 +170,7 @@ impl InputParser {
             quarantined_bytes: 0,
             timeout_recovery: None,
             paste_recovery: None,
+            released_escape_at: None,
         }
     }
 
@@ -230,6 +233,7 @@ impl InputParser {
             quarantined_bytes: 0,
             timeout_recovery: None,
             paste_recovery: None,
+            released_escape_at: None,
         })
     }
 
@@ -410,7 +414,17 @@ impl InputParser {
             );
         }
         self.last_timestamp = at_ms;
-        self.check_timeout(at_ms, &mut events);
+        // An ESC whose window elapsed is still the introducer of a control sequence that this
+        // read completes: a terminal reply cut right after its ESC must not be typed as text.
+        let lone_escape = self.state == InputParserState::Escape && self.sequence_bytes == 1;
+        if (lone_escape || self.released_escape_at == Some(self.stream_offset))
+            && completes_escape_sequence(bytes)
+        {
+            self.sequence_start_offset = Some(self.stream_offset.saturating_sub(1));
+            self.start_sequence(InputParserState::Escape, at_ms);
+        } else {
+            self.check_timeout(at_ms, &mut events);
+        }
         let admitted = bytes.len().min(self.limits.max_input_bytes);
         let mut offset = 0;
         let mut stream_offset_exhausted = false;
@@ -593,6 +607,7 @@ impl InputParser {
         self.session_generation = self.session_generation.saturating_add(1);
         route_generation.clone_into(&mut self.route_generation);
         self.stream_offset = 0;
+        self.released_escape_at = None;
         self.current_byte_offset = 0;
         self.sequence_start_offset = None;
         self.mouse_encoding = MouseEncoding::Sgr;
@@ -627,7 +642,7 @@ impl InputParser {
         } else {
             self.last_timestamp = at_ms;
             self.flush_text(&mut events);
-            self.abort_pending_with_recovery(at_ms);
+            self.abort_pending_in_stream(at_ms);
             self.emit(&mut events, InputEvent::Resize(TerminalSize::new(columns, rows)));
             // Keep the resize record's provenance, then fence replies emitted
             // after the viewport changes under the next generation.
@@ -653,7 +668,7 @@ impl InputParser {
         }
         self.last_timestamp = at_ms;
         self.flush_text(&mut events);
-        self.abort_pending_with_recovery(at_ms);
+        self.abort_pending_in_stream(at_ms);
         if signal == TerminalSignal::Suspend {
             self.emit_composition_cancel(&mut events);
         }
@@ -716,7 +731,7 @@ impl InputParser {
             return events;
         }
         self.flush_text(&mut events);
-        self.abort_pending_with_recovery(at_ms);
+        self.abort_pending_in_stream(at_ms);
         self.timeout_recovery = None;
         self.emit(
             &mut events,
@@ -768,6 +783,7 @@ impl InputParser {
         self.timeout_recovery = None;
         self.composition_active = false;
         self.stream_offset = 0;
+        self.released_escape_at = None;
         self.current_byte_offset = 0;
         self.sequence_start_offset = None;
         self.mouse_encoding = MouseEncoding::Sgr;

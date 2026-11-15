@@ -5,6 +5,7 @@ import { NodeHostReader } from "../../src/host/host-node-read.ts";
 import { admittedInput } from "../../src/host/stdio-utils.ts";
 import { defaultTeardownScheduler } from "../../src/host/terminal-assembly.ts";
 import {
+  completesEscapeSequence,
   refreshNativeInputDeadline,
   type NativeInputDeadlineState,
 } from "../../src/host/native-input-deadline.ts";
@@ -573,6 +574,120 @@ describe("native PTY input deadline", () => {
       nativeRouted: true,
     });
     expect(actions).toEqual(["feed:27", "advance:1", "feed:14"]);
+  });
+
+  /** A reader whose first read is a lone ESC and whose second read is `continuation`. */
+  function pendingEscapeReader(
+    scheduler: NodeHostTeardownScheduler,
+    now: () => number,
+  ): {
+    readonly actions: string[];
+    readonly continuation: Deferred<NodeTerminalHandleReadResult>;
+    readonly host: NodeHostReader;
+    readonly session: TerminalSession;
+  } {
+    const continuation = deferred<NodeTerminalHandleReadResult>();
+    const session = new TerminalSession({
+      parser: new InputParser({ routeGeneration: "1" }),
+      routeGeneration: "1",
+      writer: new SerializedWriter(sink()),
+    });
+    let pending = { pending: false, generation: "0", origin: "1", timeoutMs: 10 };
+    const actions: string[] = [];
+    const host = new NodeHostReader({
+      handle: {
+        open: () => ({ outcome: "opened" }),
+        read: inputReads(continuation.promise),
+        close: () => ({ outcome: "closed" }),
+      },
+      onLateIssue: () => undefined,
+      readCancellation: NEVER,
+      readClock: now,
+      scheduler,
+      session,
+      state: () => "active",
+      teardownTimeoutMs: 100,
+    });
+    host.attachNativeInputIngress({
+      feedInput: (bytes) => {
+        actions.push(`feed:${new TextDecoder().decode(bytes)}`);
+        pending = { pending: bytes.at(-1) === 0x1b, generation: "1", origin: "1", timeoutMs: 10 };
+      },
+      pendingDeadline: () => pending,
+      advanceInput: (generation) => {
+        actions.push(`advance:${generation}`);
+        pending = { pending: false, generation: "2", origin: "1", timeoutMs: 10 };
+      },
+      resize: () => undefined,
+    });
+    return { actions, continuation, host, session };
+  }
+
+  const replyTail = new TextEncoder().encode("_Gi=48,p=25;OK\u001b\\chart");
+
+  it("feeds a reply tail handled after the Escape window without flushing an Escape key", async () => {
+    let now = 1;
+    const reader = pendingEscapeReader(
+      { schedule: () => ({ expired: NEVER, cancel: () => undefined }) },
+      () => now,
+    );
+    await reader.session.open();
+
+    await expect(reader.host.read()).resolves.toMatchObject({ outcome: "events", events: [] });
+    // The host was busy past the 10 ms window while the rest of the reply waited to be read.
+    now = 500;
+    reader.continuation.resolve({ outcome: "input", input: replyTail });
+    await expect(reader.host.read()).resolves.toMatchObject({ outcome: "events", events: [] });
+    expect(reader.actions).toEqual(["feed:\u001b", "feed:_Gi=48,p=25;OK\u001b\\chart"]);
+  });
+
+  it("takes input that is readable when the Escape timer fires before flushing", async () => {
+    const timers = [deferred<void>(), deferred<void>()];
+    let scheduled = 0;
+    let now = 1;
+    const reader = pendingEscapeReader(
+      {
+        schedule: () => ({
+          expired: required(timers[scheduled++]).promise,
+          cancel: () => undefined,
+        }),
+      },
+      () => now,
+    );
+    await reader.session.open();
+
+    await expect(reader.host.read()).resolves.toMatchObject({ outcome: "events", events: [] });
+    const read = reader.host.read();
+    for (let index = 0; index < 8; index += 1) await Promise.resolve();
+    // A late event loop runs the expired timer first; the I/O poll after it delivers the bytes.
+    now = 500;
+    required(timers[0]).resolve(undefined);
+    for (let index = 0; index < 8; index += 1) await Promise.resolve();
+    reader.continuation.resolve({ outcome: "input", input: replyTail });
+    for (let index = 0; index < 8; index += 1) await Promise.resolve();
+    required(timers[1]).resolve(undefined);
+    await expect(read).resolves.toMatchObject({ outcome: "events", events: [] });
+    expect(reader.actions).toEqual(["feed:\u001b", "feed:_Gi=48,p=25;OK\u001b\\chart"]);
+  });
+
+  it.each([
+    ["_Gi=48,p=25;OK\u001b\\", true],
+    ["P1$r0m\u001b\\", true],
+    ["]11;rgb:1e1e/1e1e/2e2e\u0007", true],
+    ["[3;4R", true],
+    ["[?2026;2$y", true],
+    ["_G", false],
+    ["_Gi=1;OK\u001b[A", false],
+    ["_Gi=1;OK\u0007", false],
+    ["P", false],
+    ["]", false],
+    ["[", false],
+    ["[A", false],
+    ["[1", false],
+    ["x", false],
+    ["", false],
+  ])("reads %j as completing a pending ESC: %s", (tail, completes) => {
+    expect(completesEscapeSequence(new TextEncoder().encode(tail))).toBe(completes);
   });
 
   it("does not continue a deferred native advance after ingress close", async () => {

@@ -1,0 +1,244 @@
+//! A terminal reply is never typed text or a key, however the reads split it.
+
+use super::*;
+
+const REPLY: &[u8] = b"\x1b_Gi=48,p=25;OK\x1b\\";
+
+fn reply() -> InputEvent {
+    InputEvent::Reply {
+        kind: InputReplyKind::Apc,
+        command: String::from("Gi=48,p=25"),
+        payload: String::from("OK"),
+    }
+}
+
+fn text(value: &str) -> InputEvent {
+    InputEvent::Text(String::from(value))
+}
+
+fn escape() -> InputEvent {
+    InputEvent::Key(KeyEvent::plain(Key::Escape))
+}
+
+/// Feed like the native session does: what one feed hands back is fed on.
+fn feed(parser: &mut InputParser, bytes: &[u8], at_ms: u64) -> Vec<InputEvent> {
+    let mut events = Vec::new();
+    let mut unread = bytes.to_vec();
+    while !unread.is_empty() {
+        let result = parser.feed(&unread, at_ms);
+        assert!(result.accepted_bytes > 0, "the parser makes progress");
+        events.extend(result.events.into_iter().map(|record| record.event));
+        unread = result.remainder;
+    }
+    events
+}
+
+fn without_errors(events: Vec<InputEvent>) -> Vec<InputEvent> {
+    events.into_iter().filter(|event| !matches!(event, InputEvent::Error(_))).collect()
+}
+
+fn short_timeouts() -> InputParser {
+    InputParser::with_limits(InputParserLimits {
+        sequence_timeout_ms: 10,
+        standalone_escape_timeout_ms: 10,
+        ..InputParserLimits::default()
+    })
+    .expect("limits")
+}
+
+#[test]
+fn a_kitty_reply_is_one_reply_at_every_split() {
+    for first in 0..=REPLY.len() {
+        for second in first..=REPLY.len() {
+            let mut parser = InputParser::new();
+            let mut events = feed(&mut parser, &REPLY[..first], 1);
+            events.extend(feed(&mut parser, &REPLY[first..second], 2));
+            events.extend(feed(&mut parser, &REPLY[second..], 3));
+            assert_eq!(events, [reply()], "split at {first} and {second}");
+            assert_eq!(parser.state(), InputParserState::Ground);
+        }
+    }
+}
+
+#[test]
+fn keys_around_a_kitty_reply_stay_apart_from_it_at_every_split() {
+    let input = [b"ab".as_slice(), REPLY, b"cd\r"].concat();
+    for split in 0..=input.len() {
+        let mut parser = InputParser::new();
+        let mut events = feed(&mut parser, &input[..split], 1);
+        events.extend(feed(&mut parser, &input[split..], 2));
+        let typed = events
+            .iter()
+            .filter_map(|event| match event {
+                InputEvent::Text(typed) => Some(typed.as_str()),
+                _ => None,
+            })
+            .collect::<String>();
+        assert_eq!(typed, "abcd", "split at {split}");
+        let others = events
+            .into_iter()
+            .filter(|event| !matches!(event, InputEvent::Text(_)))
+            .collect::<Vec<_>>();
+        assert_eq!(others, [reply(), InputEvent::Key(KeyEvent::plain(Key::Enter))]);
+    }
+}
+
+#[test]
+fn bel_does_not_end_an_apc_string_and_its_bytes_are_not_typed() {
+    let mut parser = InputParser::new();
+    let events = feed(&mut parser, b"\x1b_Gi=1;OK\x07typed\x1b\\after", 1);
+    assert!(
+        matches!(
+            events.as_slice(),
+            [InputEvent::Reply { kind: InputReplyKind::Apc, command, .. }, InputEvent::Text(after)]
+                if command == "Gi=1" && after == "after"
+        ),
+        "{events:?}"
+    );
+}
+
+#[test]
+fn an_oversized_apc_string_is_dropped_whole_wherever_the_limit_falls() {
+    for body in 0..48 {
+        let mut input = b"\x1b_G".to_vec();
+        input.extend(std::iter::repeat_n(b'z', body));
+        input.extend_from_slice(b"\x1b\\\x1b[A");
+        for split in 0..=input.len() {
+            let mut parser = InputParser::with_limits(InputParserLimits {
+                max_apc_bytes: 16,
+                ..InputParserLimits::default()
+            })
+            .expect("limits");
+            let mut events = feed(&mut parser, &input[..split], 1);
+            events.extend(feed(&mut parser, &input[split..], 2));
+            let events = without_errors(events)
+                .into_iter()
+                .filter(|event| !matches!(event, InputEvent::Reply { .. }))
+                .collect::<Vec<_>>();
+            assert_eq!(
+                events,
+                [InputEvent::Key(KeyEvent::plain(Key::Up))],
+                "body of {body} bytes split at {split}"
+            );
+        }
+    }
+}
+
+#[test]
+fn an_unterminated_apc_string_ends_at_the_sequence_timeout() {
+    for body in [4, 64] {
+        let mut parser = InputParser::with_limits(InputParserLimits {
+            max_apc_bytes: 16,
+            sequence_timeout_ms: 10,
+            ..InputParserLimits::default()
+        })
+        .expect("limits");
+        let mut input = b"\x1b_G".to_vec();
+        input.extend(std::iter::repeat_n(b'z', body));
+        assert_eq!(without_errors(feed(&mut parser, &input, 1)), []);
+        assert_eq!(without_errors(feed(&mut parser, b"swallowed", 5)), []);
+        assert_eq!(parser.pending_deadline_at_ms(), Some(11));
+        let timed_out = parser.advance(11);
+        assert!(matches!(
+            timed_out.as_slice(),
+            [TerminalInputEvent {
+                event: InputEvent::Error(InputParserError {
+                    code: InputErrorCode::SequenceTimeout,
+                    ..
+                }),
+                ..
+            }]
+        ));
+        assert_eq!(feed(&mut parser, b"next", 12), [text("next")]);
+    }
+}
+
+#[test]
+fn a_reply_tail_read_after_the_escape_window_is_still_the_reply() {
+    // Late by the feed's own clock: no timer ran in between.
+    let mut parser = short_timeouts();
+    assert_eq!(feed(&mut parser, b"ab\x1b", 100), [text("ab")]);
+    assert_eq!(feed(&mut parser, &[&REPLY[1..], b"chart"].concat(), 400), [reply(), text("chart")]);
+
+    // The timer already gave the ESC up as an Escape key: the tail is still no text.
+    let mut parser = short_timeouts();
+    assert_eq!(feed(&mut parser, b"\x1b", 100), []);
+    let flushed = parser.advance(110).into_iter().map(|record| record.event).collect::<Vec<_>>();
+    assert_eq!(flushed, [escape()]);
+    assert_eq!(feed(&mut parser, &[&REPLY[1..], b"chart"].concat(), 111), [reply(), text("chart")]);
+
+    // Other reply families split the same way.
+    for tail in [b"[3;4R".as_slice(), b"[?62;22c", b"]11;rgb:1e1e/1e1e/2e2e\x07", b"P1$r0m\x1b\\"] {
+        let mut parser = short_timeouts();
+        assert_eq!(feed(&mut parser, b"\x1b", 100), []);
+        assert_eq!(parser.advance(110).len(), 1);
+        let events = feed(&mut parser, tail, 111);
+        assert!(
+            matches!(events.as_slice(), [InputEvent::Reply { .. }]),
+            "{:?} gave {events:?}",
+            String::from_utf8_lossy(tail)
+        );
+    }
+}
+
+#[test]
+fn an_escape_key_press_is_still_an_escape_key() {
+    let mut parser = short_timeouts();
+    assert_eq!(feed(&mut parser, b"\x1b", 100), []);
+    let flushed = parser.advance(110).into_iter().map(|record| record.event).collect::<Vec<_>>();
+    assert_eq!(flushed, [escape()]);
+    assert_eq!(feed(&mut parser, b"chart", 111), [text("chart")]);
+
+    // Typed after Escape, late: an introducer with no terminator in the read is typing.
+    for typed in ["_G", "P", "]", "[", "[A", "x"] {
+        let mut parser = short_timeouts();
+        assert_eq!(feed(&mut parser, b"\x1b", 100), []);
+        assert_eq!(
+            feed(&mut parser, typed.as_bytes(), 400),
+            [escape(), text(typed)],
+            "Escape, then {typed:?}"
+        );
+    }
+
+    // Typing between the flushed Escape and a complete control string keeps both apart.
+    let mut parser = short_timeouts();
+    assert_eq!(feed(&mut parser, b"\x1b", 100), []);
+    assert_eq!(parser.advance(110).len(), 1);
+    assert_eq!(feed(&mut parser, b"x", 111), [text("x")]);
+    assert_eq!(feed(&mut parser, b"_G", 112), [text("_G")]);
+
+    // Inside the window the next byte still decides: Alt+x.
+    let mut parser = short_timeouts();
+    assert_eq!(feed(&mut parser, b"\x1b", 100), []);
+    assert!(matches!(
+        feed(&mut parser, b"x", 105).as_slice(),
+        [InputEvent::Key(KeyEvent { key: Key::Character('x'), modifiers, .. })]
+            if modifiers.bits() == Modifiers::ALT
+    ));
+}
+
+#[test]
+fn a_resize_signal_or_composition_inside_a_reply_drops_the_rest_of_it() {
+    for cut in 2..REPLY.len() {
+        for operation in 0..3 {
+            let mut parser = InputParser::new();
+            assert_eq!(feed(&mut parser, &REPLY[..cut], 1), []);
+            match operation {
+                0 => assert_eq!(parser.resize(80, 24, 2).len(), 1),
+                1 => assert_eq!(parser.signal(TerminalSignal::WindowChange, 2).len(), 1),
+                _ => assert_eq!(parser.composition(CompositionPhase::Cancel, "", 0, 2).len(), 1),
+            }
+            assert_eq!(
+                feed(&mut parser, &[&REPLY[cut..], b"ok"].concat(), 3),
+                [text("ok")],
+                "operation {operation} after {cut} bytes"
+            );
+        }
+    }
+
+    // After a lone ESC the stream is not cut either: the reply arrives whole.
+    let mut parser = InputParser::new();
+    assert_eq!(feed(&mut parser, b"\x1b", 1), []);
+    assert_eq!(parser.resize(80, 24, 2).len(), 1);
+    assert_eq!(feed(&mut parser, &[&REPLY[1..], b"ok"].concat(), 3), [reply(), text("ok")]);
+}

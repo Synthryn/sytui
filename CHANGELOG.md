@@ -294,6 +294,7 @@ rerender }`.
 
 ### Fixed
 
+- A terminal reply is no longer typed into the focused field. A Kitty graphics acknowledgement cut right after its ESC (the read boundary of a full terminal queue) and handled after the 50 ms Escape window was read as an Escape key followed by `_Gi=…;OK` as text. The rest of a control sequence that completes in one read now joins its ESC however late it is handled; an oversized control string, or one interrupted by a resize or signal, is discarded up to its terminator instead of typed.
 - On the Kitty route a `Canvas` (and the plot of a painted `Chart`) is drawn 8 logical pixels per cell across, as documented, whatever the shape of a cell. It was scaled by the cell height on both axes, so on a cell that is not exactly twice as tall as wide (10x22, 17x37) the drawing was too wide and cut off at the right, and the labels of a `Chart` drifted right with it until the last one (`Sun` in the showcase) was not shown. The labels are now placed in cells.
 - `app.interaction.snapshot` no longer throws "invalid key conflicts" when more than 512 key routes overlap: `keySequence.conflicts` holds the first 512 overlaps, the new `keySequence.conflictCount` the total, and both lists are computed on first read instead of on every key.
 - On the Kitty route a box with `opacity` below 1 now fades the flat backgrounds of its children and

@@ -316,8 +316,8 @@ impl InputParser {
         byte: u8,
         events: &mut Vec<TerminalInputEvent>,
     ) -> bool {
-        if !self.record_sequence_byte(events) {
-            return false;
+        if self.string_exceeds_limit(events) {
+            return self.process_discard_byte(byte);
         }
         if byte == 0x1b {
             self.state = InputParserState::StringEscape;
@@ -346,8 +346,8 @@ impl InputParser {
         byte: u8,
         events: &mut Vec<TerminalInputEvent>,
     ) -> bool {
-        if !self.record_sequence_byte(events) {
-            return false;
+        if self.string_exceeds_limit(events) {
+            return self.process_discard_byte(byte);
         }
         if byte == b'\\' {
             self.finish_string(events);

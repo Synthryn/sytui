@@ -73,6 +73,9 @@ function ptyInvocation(command, options) {
   if (options.noPlacementReply) {
     args.push("--no-placement-reply");
   }
+  if (options.replyTailDelaySeconds) {
+    args.push("--reply-tail-delay", String(options.replyTailDelaySeconds));
+  }
   for (const [key, value] of Object.entries(options.env ?? {})) {
     args.push("--env", `${key}=${value}`);
   }

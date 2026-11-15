@@ -30,9 +30,6 @@ impl InputParser {
         self.sequence_bytes = self.sequence_bytes.saturating_add(1);
         let limit = match self.state {
             InputParserState::Csi => self.limits.max_csi_bytes.min(self.limits.max_sequence_bytes),
-            InputParserState::Osc => self.limits.max_osc_bytes.min(self.limits.max_sequence_bytes),
-            InputParserState::Dcs => self.limits.max_dcs_bytes.min(self.limits.max_sequence_bytes),
-            InputParserState::Apc => self.limits.max_apc_bytes.min(self.limits.max_sequence_bytes),
             _ => self.limits.max_sequence_bytes,
         };
         if self.sequence_bytes <= limit {
@@ -48,6 +45,36 @@ impl InputParser {
         );
         self.abort_pending();
         false
+    }
+
+    /// Count one byte of a control string. Past its limit the string is discarded up to its
+    /// terminator (or the sequence timeout), so none of it is read as typing.
+    pub(super) fn string_exceeds_limit(&mut self, events: &mut Vec<TerminalInputEvent>) -> bool {
+        self.sequence_bytes = self.sequence_bytes.saturating_add(1);
+        let limit = match self.sequence_kind {
+            Some(InputStringKind::Osc) => self.limits.max_osc_bytes,
+            Some(InputStringKind::Dcs) => self.limits.max_dcs_bytes,
+            Some(InputStringKind::Apc) => self.limits.max_apc_bytes,
+            None => self.limits.max_sequence_bytes,
+        };
+        if self.sequence_bytes <= limit.min(self.limits.max_sequence_bytes) {
+            return false;
+        }
+        self.emit_error(
+            events,
+            InputErrorCode::LimitExceeded,
+            InputErrorClass::ResourceLimit,
+            "bounded terminal sequence",
+            "sequence exceeds its configured limit",
+            "discard the oversized sequence and retry with bounded input",
+        );
+        self.string_bytes.clear();
+        self.state = if self.state == InputParserState::StringEscape {
+            InputParserState::DiscardEscape
+        } else {
+            InputParserState::Discard
+        };
+        true
     }
 
     pub(super) fn append_string_byte(&mut self, byte: u8) -> bool {
@@ -106,6 +133,7 @@ impl InputParser {
         }
         if self.state == InputParserState::Escape && self.sequence_bytes == 1 {
             self.abort_pending();
+            self.released_escape_at = Some(self.stream_offset);
             self.emit_key(events, KeyEvent::plain(Key::Escape));
             return;
         }
@@ -185,6 +213,32 @@ impl InputParser {
                 candidate: Vec::new(),
                 expires_at: at_ms.saturating_add(self.limits.sequence_timeout_ms),
             });
+        }
+    }
+
+    /// Abort a partial record at a resize, signal or composition. The terminal's byte stream is
+    /// not cut there: the rest of a control string is still discarded up to its terminator, and
+    /// the read after a lone ESC may still complete its sequence.
+    pub(super) fn abort_pending_in_stream(&mut self, at_ms: u64) {
+        let string_tail = match self.state {
+            InputParserState::Osc
+            | InputParserState::Dcs
+            | InputParserState::Apc
+            | InputParserState::Discard => Some(InputParserState::Discard),
+            InputParserState::StringEscape | InputParserState::DiscardEscape => {
+                Some(InputParserState::DiscardEscape)
+            }
+            _ => None,
+        };
+        let lone_escape = self.state == InputParserState::Escape && self.sequence_bytes == 1;
+        let (kind, started_at) = (self.sequence_kind, self.sequence_started_at);
+        self.abort_pending_with_recovery(at_ms);
+        if let Some(state) = string_tail {
+            self.state = state;
+            self.sequence_kind = kind;
+            self.sequence_started_at = started_at;
+        } else if lone_escape {
+            self.released_escape_at = Some(self.stream_offset);
         }
     }
 

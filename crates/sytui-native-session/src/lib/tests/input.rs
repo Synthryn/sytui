@@ -295,3 +295,58 @@ fn input_the_parser_hands_back_is_fed_on_instead_of_refused() {
     let events = session.feed_input_handle(&bytes).expect("the whole read is accepted");
     assert!(events >= 1, "the input after the discarded sequence still arrives");
 }
+
+#[test]
+fn a_kitty_reply_nobody_asked_for_is_a_reply_record_between_the_typed_text() {
+    let session = NativeSession::with_event_limit(16);
+
+    assert_eq!(session.feed_input_handle(b"a\x1b_Gi=48,p=25;OK\x1b\\b").expect("input"), 3);
+    let drain = drain_ready_input(&session, 3);
+    assert_eq!(
+        drain.events.iter().map(|event| event.kind.as_str()).collect::<Vec<_>>(),
+        ["text", "reply", "text"]
+    );
+    assert_eq!(drain.events[0].text.as_deref(), Some("a"));
+    assert_eq!(drain.events[1].command.as_deref(), Some("Gi=48,p=25"));
+    assert_eq!(drain.events[1].text, None);
+    assert_eq!(drain.events[2].text.as_deref(), Some("b"));
+}
+
+#[test]
+fn a_reply_tail_fed_after_the_escape_deadline_is_a_reply_and_not_typed_text() {
+    let session = NativeSession::with_event_limit(16);
+
+    assert_eq!(session.feed_input_handle(b"\x1b").expect("reply cut after its ESC"), 0);
+    let deadline = session.pending_input_deadline_handle().expect("escape deadline");
+    assert_eq!(
+        session.advance_input_handle(&deadline.generation.to_string()).expect("timeout").count,
+        1
+    );
+    assert_eq!(session.feed_input_handle(b"_Gi=48,p=25;OK\x1b\\chart").expect("reply tail"), 2);
+
+    let drain = drain_ready_input(&session, 3);
+    assert_eq!(
+        drain.events.iter().map(|event| event.kind.as_str()).collect::<Vec<_>>(),
+        ["key", "reply", "text"]
+    );
+    assert_eq!(drain.events[1].command.as_deref(), Some("Gi=48,p=25"));
+    assert_eq!(drain.events[2].text.as_deref(), Some("chart"));
+}
+
+#[test]
+fn an_oversized_apc_string_in_one_read_types_none_of_its_bytes() {
+    let session = NativeSession::with_event_limit(64);
+    let mut bytes = b"\x1b_G".to_vec();
+    bytes.extend(std::iter::repeat_n(b'z', 6_000));
+    bytes.extend_from_slice(b"\x1b\\ok");
+
+    let count = session.feed_input_handle(&bytes).expect("the whole read is accepted");
+    let drain = drain_ready_input(&session, count);
+    let typed = drain
+        .events
+        .iter()
+        .filter(|event| event.kind != "error")
+        .map(|event| (event.kind.as_str(), event.text.as_deref()))
+        .collect::<Vec<_>>();
+    assert_eq!(typed, [("text", Some("ok"))]);
+}

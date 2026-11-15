@@ -74,6 +74,28 @@ pub(super) fn is_prefix(candidate: &[u8], pattern: &[u8]) -> bool {
         && candidate.iter().zip(pattern).all(|(left, right)| left == right)
 }
 
+/// Whether `bytes` start with the rest of an escape sequence whose ESC was read earlier and
+/// that ends inside `bytes`: a terminated APC, DCS or OSC string, or a CSI sequence with
+/// parameters. Typing after an Escape key press has neither shape.
+pub(super) fn completes_escape_sequence(bytes: &[u8]) -> bool {
+    let Some((introducer, rest)) = bytes.split_first() else { return false };
+    match introducer {
+        b'_' | b'P' | b']' => {
+            rest.iter().enumerate().find_map(|(index, byte)| match byte {
+                0x1b => Some(rest.get(index + 1) == Some(&b'\\')),
+                0x07 if *introducer == b']' => Some(true),
+                _ => None,
+            }) == Some(true)
+        }
+        b'[' => {
+            let parameters = rest.iter().take_while(|byte| (0x30..=0x3f).contains(*byte)).count();
+            let final_byte = rest[parameters..].iter().find(|byte| !(0x20..=0x2f).contains(*byte));
+            parameters > 0 && final_byte.is_some_and(|byte| (0x40..=0x7e).contains(byte))
+        }
+        _ => false,
+    }
+}
+
 pub(super) fn valid_utf16_offset(text: &str, offset: usize) -> bool {
     if offset == 0 {
         return true;

@@ -47,6 +47,8 @@ parser.add_argument("--silent", action="store_true")
 # WezTerm answers `a=q` queries but never replies to an `a=p` placement of a stored image
 # (observed: no OK and no error, the DA1 fence right behind it is answered).
 parser.add_argument("--no-placement-reply", action="store_true")
+# A slow link: the first Kitty reply after a pause arrives as ESC, then the rest this much later.
+parser.add_argument("--reply-tail-delay", type=float, default=0)
 parser.add_argument("--env", action="append", default=[])
 parser.add_argument("--unset", action="append", default=[])
 parser.add_argument("--steps", default="[]")
@@ -87,12 +89,22 @@ CURSOR_SAVE = re.compile(rb"\x1b([78])")
 OSC_QUERY = re.compile(rb"\x1b\](\d+);([^\x07\x1b]*)(\x07|\x1b\\)")
 
 
+last_reply = 0.0
+
+
 def reply(data):
+    global last_reply
     if os.environ.get("PTY_RUN_TRACE"):
         with open(os.environ["PTY_RUN_TRACE"], "ab") as trace:
             trace.write(b"%.3f " % (time.monotonic() - start) + data.replace(b"\x1b", b"ESC") + b"\n")
     if not options.silent:
         try:
+            if options.reply_tail_delay and data.startswith(b"\x1b_G"):
+                if time.monotonic() - last_reply > 0.03:
+                    os.write(fd, data[:1])
+                    time.sleep(options.reply_tail_delay)
+                    data = data[1:]
+                last_reply = time.monotonic()
             os.write(fd, data)
         except OSError:
             pass

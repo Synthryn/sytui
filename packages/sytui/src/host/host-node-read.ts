@@ -31,6 +31,7 @@ import { observeOperation, teardownIssue, type ObservedOperation } from "./host-
 import {
   clearNativeInputDeadline,
   nativeInputDeadlineExpired,
+  settledInput,
   refreshNativeInputDeadline,
   type InputDeadlineTimer,
   type NativeInputDeadlineState,
@@ -308,6 +309,18 @@ export class NodeHostReader {
       }
       const deadlineError = this.inputDeadlineError(deadlineAtMs);
       if (deadlineError !== null) return unavailableReceipt(deadlineError);
+      const result =
+        context.nativeInputIngress === null
+          ? null
+          : await settledInput(context.operation, () => this.createInputDeadline(0, 0));
+      if (result !== null) {
+        this.#pendingHandleRead = null;
+        const read = Object.freeze({ kind: "read" as const, result });
+        return this.consumeHandleRead(context, read, deadlineAtMs);
+      }
+      if (this.handleReadFenceChanged(context)) {
+        return this.inactiveHandleRead(context);
+      }
       const now = deadlineAtMs === null ? this.#readClock() : deadlineAtMs;
       try {
         const timestamp = deadlineAtMs ?? now;
@@ -467,11 +480,13 @@ export class NodeHostReader {
           result.input instanceof Uint8Array ? inputArrivalRanges(result.input) : undefined;
         const prepared = this.prepareNativeInput(result.input);
         try {
+          // Bytes completing a pending ESC's sequence continue it even after its window.
           const expired = nativeInputDeadlineExpired(
             this.#nativeDeadline,
             nativeInputIngress,
             timestamp,
             canContinue,
+            prepared.input,
           );
           const timeoutResult = expired
             ? await this.advanceNativeInput(

@@ -34,10 +34,14 @@ use encoding::{
 };
 use modifier::{csi_modifiers, kitty_modifiers, mouse_modifiers, without_shift};
 use validation::{
-    is_prefix, is_utf8_continuation, safe_payload, utf8_expected_length, valid_utf16_offset,
+    completes_escape_sequence, is_prefix, is_utf8_continuation, safe_payload, utf8_expected_length,
+    valid_utf16_offset,
 };
 
 const PASTE_END_BYTES: &[u8] = b"\x1b[201~";
+
+#[cfg(test)]
+mod terminal_reply_tests;
 
 #[cfg(test)]
 mod tests {
