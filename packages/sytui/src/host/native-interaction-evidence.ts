@@ -261,16 +261,23 @@ function parseDecimal(value: string): bigint | null {
   }
 }
 
-// Evidence targets are frozen and reused across commits, so one validation holds for every reuse.
-const CHECKED_TARGETS = new WeakMap<NativeInteractionTarget, NativeInteractionTarget>();
+interface CheckedTarget {
+  readonly target: NativeInteractionTarget;
+  /** Decimal session and node, kept so a reused target is not converted again on every lookup. */
+  readonly session: string;
+  readonly node: string;
+}
 
-function nativeTarget(value: NativeInteractionTarget, label: string): NativeInteractionTarget {
+// Evidence targets are frozen and reused across commits, so one validation holds for every reuse.
+const CHECKED_TARGETS = new WeakMap<NativeInteractionTarget, CheckedTarget>();
+
+function nativeTarget(value: NativeInteractionTarget, label: string): CheckedTarget {
   const known = CHECKED_TARGETS.get(value);
   if (known !== undefined) return known;
-  canonicalUint64(value.session, `${label}.session`);
-  canonicalUint64(value.node, `${label}.node`);
+  const session = canonicalUint64(value.session, `${label}.session`);
+  const node = canonicalUint64(value.node, `${label}.node`);
   canonicalUint64(value.generation, `${label}.generation`);
-  const checked = Object.freeze({ ...value });
+  const checked = { target: Object.freeze({ ...value }), session, node };
   if (Object.isFrozen(value)) CHECKED_TARGETS.set(value, checked);
   return checked;
 }
@@ -377,27 +384,28 @@ export function validateNativeTarget(
 ): InteractionResult<NativeInteractionTarget | null> {
   if (target === null) return success(null);
   try {
-    const checked = nativeTarget(target, label);
-    if (checked.session.toString(10) !== expectedSession) {
+    const { target: checked, session, node } = nativeTarget(target, label);
+    if (session !== expectedSession) {
       return targetError(
         "interaction.native.target",
         `session generation ${expectedSession}`,
-        checked.session.toString(10),
+        session,
       );
     }
-    const known = index.byNode.get(nodeKey(checked.node));
-    if (known === undefined || identityKey(known) !== identityKey(checked)) {
+    const known = index.byNode.get(node);
+    // The witness of a reused target is the very object checked here.
+    if (known === undefined || (known !== checked && identityKey(known) !== identityKey(checked))) {
       return targetError(
         "interaction.native.target",
         "the current node generation witness",
         identityKey(checked),
       );
     }
-    if (artifactTarget(artifacts, nodeKey(checked.node)) === undefined) {
+    if (artifactTarget(artifacts, node) === undefined) {
       return targetError(
         "interaction.native.target",
         "a target from the current TypeScript scene",
-        nodeKey(checked.node),
+        node,
       );
     }
     return success(checked);
@@ -420,18 +428,17 @@ function validateEvidenceTargets(
   const byNode = new Map<string, NativeInteractionTarget>();
   try {
     for (const candidate of evidence.targets) {
-      const checked = nativeTarget(candidate, "evidence.target");
-      const key = nodeKey(checked.node);
+      const { target: checked, session, node: key } = nativeTarget(candidate, "evidence.target");
       if (byNode.has(key))
         return targetError("interaction.native.evidence", "one generation witness per node", key);
-      if (checked.session.toString(10) !== expectedSession) {
+      if (session !== expectedSession) {
         return targetError(
           "interaction.native.evidence",
           `target session ${expectedSession}`,
-          checked.session.toString(10),
+          session,
         );
       }
-      if (artifactTarget(artifacts, nodeKey(checked.node)) === undefined) {
+      if (artifactTarget(artifacts, key) === undefined) {
         return targetError(
           "interaction.native.evidence",
           "targets from the current TypeScript scene",

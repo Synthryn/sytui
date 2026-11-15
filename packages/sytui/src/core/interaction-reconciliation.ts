@@ -112,11 +112,16 @@ function checkTargetReplacement(
     checked.push(normalized);
     byKey.set(key, normalized);
   }
+  // A chain that reaches a target already walked to its root is complete and acyclic, so every
+  // target is walked once, not once per descendant.
+  const rooted = new Set<string>();
+  const seen = new Set<string>();
   for (const target of checked) {
-    const seen = new Set<string>();
+    seen.clear();
     let parentId = target.parentId;
     while (parentId !== null) {
       const parentKey = decimalId(parentId);
+      if (rooted.has(parentKey)) break;
       if (seen.has(parentKey)) {
         return failure(
           errorRecord(
@@ -143,6 +148,7 @@ function checkTargetReplacement(
       }
       parentId = parent.parentId;
     }
+    for (const key of seen) rooted.add(key);
   }
   return success(Object.freeze(checked));
 }

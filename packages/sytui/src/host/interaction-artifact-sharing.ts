@@ -45,7 +45,10 @@ export function freezeArtifactSnapshot(
 type SharedField = (value: unknown, previous: unknown, seen: WeakMap<object, object>) => unknown;
 
 function ownValue(value: unknown, key: string): unknown {
-  const data = typeof value === "object" && value !== null ? ownData(value, false, key) : ABSENT;
+  const data =
+    typeof value === "object" && value !== null
+      ? ownData(value, DEEP_FROZEN.has(value), key)
+      : ABSENT;
   return data === ABSENT ? undefined : data;
 }
 
@@ -109,6 +112,11 @@ function adoptFrozenJson<Value>(value: Value, seen: WeakMap<object, object>): Va
   return deepCloneAndFreeze(value, seen);
 }
 
+// A producer snapshot's empty array (hit regions before projection, say) is the same array in every
+// publication, so identity-keyed validation and projection results still match the next frame.
+const EMPTY: readonly unknown[] = Object.freeze([]);
+DEEP_FROZEN.add(EMPTY);
+
 /**
  * An array whose items equal to the previous array's (matched by `key`, else by position) are
  * reused. An array that was published before is immutable and is taken as is: the snapshot
@@ -123,6 +131,7 @@ function keyedArray(
       return copy(value, seen);
     }
     const items = value as readonly unknown[];
+    if (items.length === 0 && previous.length !== 0) return EMPTY;
     let byKey: Map<unknown, unknown> | undefined;
     let identical = items.length === previous.length;
     const shared = items.map((item, index) => {

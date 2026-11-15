@@ -104,6 +104,15 @@ function boundGeometryPlacement(
     bindings,
     `placement ${placement.nativeNode} modal scope`,
   );
+  // Bindings that rename nothing leave a frozen placement as its own bound form.
+  if (
+    node === placement.node &&
+    owner === placement.owner &&
+    modalScope === placement.modalScope &&
+    Object.isFrozen(placement)
+  ) {
+    return placement;
+  }
   const result = Object.freeze({
     ...placement,
     node,
@@ -208,6 +217,14 @@ function bindHitRegion(
     bindings,
     `hit region ${index} modal scope`,
   );
+  if (
+    boundTarget === region.target &&
+    owner === region.owner &&
+    modalScope === region.modalScope &&
+    Object.isFrozen(region)
+  ) {
+    return region;
+  }
   return Object.freeze({
     ...region,
     target: boundTarget,
@@ -241,10 +258,17 @@ function boundGeometryTarget(
   if (geometryTarget.node !== placement.node && geometryTarget.node !== node) {
     throw new Error(`native geometry node mismatch for ${label}`);
   }
-  return Object.freeze({
-    ...geometryTarget,
-    node,
-  });
+  return renamedTarget(geometryTarget, node);
+}
+
+/** `record` itself when it keeps its node and nothing can change it, else a frozen renamed copy. */
+function renamedTarget(
+  record: NativeGeometryHitRegion["target"],
+  node: string,
+): NativeGeometryHitRegion["target"] {
+  return node === record.node && Object.isFrozen(record)
+    ? record
+    : Object.freeze({ ...record, node });
 }
 
 function boundGeometryScope(
@@ -256,10 +280,7 @@ function boundGeometryScope(
   if (binding !== undefined && binding.generation !== geometryTarget.generation) {
     throw new Error(`native target binding generation mismatch for ${label}`);
   }
-  return Object.freeze({
-    ...geometryTarget,
-    node: binding?.publicNode ?? geometryTarget.node,
-  });
+  return renamedTarget(geometryTarget, binding?.publicNode ?? geometryTarget.node);
 }
 
 // Evidence building looks up every node, so index each source array once instead of rescanning it.
@@ -370,10 +391,33 @@ interface EvidenceCore {
   readonly focusCandidates: readonly NativeInteractionFocusCandidate[];
 }
 
-// A text-only commit hands in the same placement, hit-region, target and binding arrays it did
-// before (the assembler and artifact snapshots share unchanged arrays). Every array derived from
-// them is then identical too, so the previous commit's derived arrays are returned as they are.
+// A commit that moves nothing hands in the placement and hit-region arrays it did before (the
+// assembler shares unchanged arrays), and its targets, scopes and bindings are the previous
+// records, in the same arrays or in new ones. Every array derived from them is then identical too,
+// so the previous commit's derived arrays are returned as they are.
 let lastEvidenceCore: EvidenceCore | undefined;
+
+/**
+ * The same array, or the same records in the same order. A record stands for its content only once
+ * nothing can change what evidence reads from it, which `fixed` decides.
+ */
+function sameRecords<Item extends object>(
+  known: readonly Item[],
+  next: readonly Item[],
+  fixed: (record: Item) => boolean,
+): boolean {
+  if (known === next) return true;
+  if (known.length !== next.length) return false;
+  for (let index = 0; index < next.length; index += 1) {
+    const record = next[index];
+    if (record === undefined || record !== known[index] || !fixed(record)) return false;
+  }
+  return true;
+}
+
+// Evidence reads only a scope's directional routes.
+const fixedScope = (scope: InputInteractionArtifactSnapshot["focusScopes"][number]): boolean =>
+  Object.isFrozen(scope) && (scope.directional === undefined || Object.isFrozen(scope.directional));
 
 function evidenceCoreMatches(
   core: EvidenceCore | undefined,
@@ -385,12 +429,13 @@ function evidenceCoreMatches(
   return (
     core !== undefined &&
     core.session === session &&
-    core.targets === artifacts.targets &&
-    core.hitRegionSource === artifacts.hitRegions &&
-    core.focusScopes === artifacts.focusScopes &&
+    sameRecords(core.targets, artifacts.targets, Object.isFrozen) &&
+    (core.hitRegionSource === artifacts.hitRegions ||
+      (core.hitRegionSource.length === 0 && artifacts.hitRegions.length === 0)) &&
+    sameRecords(core.focusScopes, artifacts.focusScopes, fixedScope) &&
     core.placements === geometry?.placements &&
     core.geometryHitRegions === geometry?.hitRegions &&
-    core.bindings === bindings
+    sameRecords(core.bindings, bindings, Object.isFrozen)
   );
 }
 

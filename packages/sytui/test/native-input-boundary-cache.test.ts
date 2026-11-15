@@ -266,3 +266,153 @@ describe("native input boundary array reuse", () => {
     expect(sharedTargets).toBeGreaterThanOrEqual(6);
   });
 });
+
+const frozenBinding = (node: number, generation = "1"): NativeTargetBinding =>
+  Object.freeze({ publicNode: String(node), nativeNode: String(100 + node), generation });
+
+describe("native input boundary record reuse", () => {
+  type Scopes = InputInteractionArtifactSnapshot["focusScopes"];
+  const scene = () => ({
+    placements: [1, 2, 3].map((node) => placement(node, 1, node)),
+    hitRegions: [1, 2, 3].map((node) => hitRegion(node, 1, node)),
+    targets: [1n, 2n, 3n].map((node) => Object.freeze(artifactTarget(node, "content"))),
+    bindings: [frozenBinding(2)],
+    focusScopes: [] as Scopes,
+  });
+  let step = 0;
+  function derive(input: ReturnType<typeof scene>) {
+    step += 1;
+    const commit: NativeCommitEvidence = {
+      acknowledged: true,
+      transaction: String(step),
+      sessionGeneration: 9n,
+      sceneRevision: "4",
+      rootEpoch: "2",
+      viewport: { columns: 80, rows: 24 },
+    };
+    const { placements, hitRegions, bindings, targets, focusScopes } = input;
+    const geometry = { geometryHash: String(step), placements, hitRegions };
+    return nativeEvidence(commit, { ...baseArtifacts(), targets, focusScopes }, geometry, bindings);
+  }
+
+  // A focus move publishes new target, scope and binding arrays around the previous records.
+  it("returns the derived arrays of the previous commit for the same records in new arrays", () => {
+    const input = scene();
+    const first = derive(input);
+    const second = derive({
+      ...input,
+      targets: [...input.targets],
+      bindings: [...input.bindings],
+      focusScopes: [],
+    });
+
+    expect(second.targets).toBe(first.targets);
+    expect(second.hitRegions).toBe(first.hitRegions);
+    expect(second.focusCandidates).toBe(first.focusCandidates);
+    expect(second.commit.geometry?.placements).toBe(first.commit.geometry?.placements);
+    expect(second.commit.transaction).not.toBe(first.commit.transaction);
+  });
+
+  it("derives again when one record is replaced", () => {
+    const input = scene();
+    const first = derive(input);
+    const changed = {
+      ...input,
+      targets: input.targets.with(1, Object.freeze(artifactTarget(2n, "modal"))),
+    };
+    const second = derive(changed);
+
+    expect(second.hitRegions).not.toBe(first.hitRegions);
+    expect(second.hitRegions?.map((region) => region.layer)).toEqual([
+      "content",
+      "modal",
+      "content",
+    ]);
+    expect(second.hitRegions).toEqual(derive(structuredClone(changed)).hitRegions);
+  });
+
+  it("reads records again that their producer can still change", () => {
+    const mutable = artifactTarget(1n, "content");
+    const targets = [mutable, artifactTarget(2n, "content"), artifactTarget(3n, "content")];
+    const directional: Record<string, bigint> = { "1:down": 2n };
+    const focusScopes: Scopes = [Object.freeze({ id: "root", nodeIds: [1n, 2n], directional })];
+    const input = { ...scene(), targets, focusScopes };
+    expect(derive(input).focusCandidates).toHaveLength(1);
+
+    Reflect.set(mutable, "layer", "modal");
+    directional["2:up"] = 1n;
+    const second = derive({ ...input, targets: [...targets], focusScopes: [...focusScopes] });
+
+    expect(second.hitRegions?.[0]?.layer).toBe("modal");
+    expect(second.focusCandidates).toHaveLength(2);
+  });
+
+  it("refuses malformed bindings that arrive after a reusable commit", () => {
+    const input = scene();
+    derive(input);
+    derive({ ...input, bindings: [...input.bindings] });
+
+    expect(() => derive({ ...input, bindings: [frozenBinding(2), frozenBinding(2)] })).toThrow(
+      "native target binding map contains duplicate nodes",
+    );
+    expect(() => derive({ ...input, bindings: [frozenBinding(2, "7")] })).toThrow(
+      "native target binding generation mismatch for 102",
+    );
+  });
+});
+
+describe("native input boundary unrenamed records", () => {
+  const commit: NativeCommitEvidence = {
+    acknowledged: true,
+    transaction: "1",
+    sessionGeneration: 9n,
+    sceneRevision: "4",
+    rootEpoch: "2",
+    viewport: { columns: 80, rows: 24 },
+  };
+  const frozenRegion = (node: number): NativeGeometryHitRegion => {
+    const region = hitRegion(node, 1, node);
+    Object.freeze(region.target);
+    return Object.freeze(region);
+  };
+  const bound = (
+    placements: NativeGeometryPlacement[],
+    hitRegions: NativeGeometryHitRegion[],
+    bindings: NativeTargetBinding[],
+  ) => {
+    const targets = [Object.freeze(artifactTarget(1n, "content"))];
+    const geometry = { geometryHash: "1", placements, hitRegions };
+    return nativeEvidence(commit, { ...baseArtifacts(), targets }, geometry, bindings).commit
+      .geometry;
+  };
+
+  it("keeps a frozen record that its binding does not rename", () => {
+    const frozen = Object.freeze(placement(1, 1, 1));
+    const region = frozenRegion(1);
+    const geometry = bound([frozen], [region], [frozenBinding(1)]);
+
+    expect(geometry?.placements[0]).toBe(frozen);
+    expect(geometry?.hitRegions?.[0]).toBe(region);
+  });
+
+  it("copies a record its binding renames, and one its producer can still change", () => {
+    const frozen = Object.freeze(placement(1, 1, 1));
+    const region = frozenRegion(1);
+    const renaming = Object.freeze({ publicNode: "1", nativeNode: "101", generation: "1" });
+    const renamed = bound(
+      [Object.freeze({ ...frozen, node: "101" })],
+      [Object.freeze({ ...region, target: region.target, owner: region.owner })],
+      [renaming],
+    );
+    expect(renamed?.placements[0]).toEqual(frozen);
+
+    const mutable = placement(1, 1, 1);
+    const mutableRegion = hitRegion(1, 1, 1);
+    const copied = bound([mutable], [mutableRegion], [frozenBinding(1)]);
+    expect(copied?.placements[0]).not.toBe(mutable);
+    expect(copied?.placements[0]).toEqual(mutable);
+    expect(Object.isFrozen(copied?.placements[0])).toBe(true);
+    expect(copied?.hitRegions?.[0]).not.toBe(mutableRegion);
+    expect(Object.isFrozen(copied?.hitRegions?.[0]?.target)).toBe(true);
+  });
+});

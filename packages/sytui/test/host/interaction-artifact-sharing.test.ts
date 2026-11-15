@@ -180,6 +180,22 @@ describe("artifact publication sharing", () => {
     expect(shared.accessibility.nodes[1]?.name).toBe("c");
   });
 
+  // A producer snapshot carries no hit regions until native geometry is projected onto it, so each
+  // frame's empty array meets the previous frame's projected regions.
+  it("publishes one empty array for every frame whose array is empty", () => {
+    const projected = freezeArtifactSnapshot(artifacts());
+    const first = freezeArtifactSnapshot(
+      { ...artifacts(), hitRegions: [], focusOrder: [] },
+      projected,
+    );
+    const second = freezeArtifactSnapshot({ ...artifacts(), hitRegions: [] }, projected);
+
+    expect(first.hitRegions).toEqual([]);
+    expect(Object.isFrozen(first.hitRegions)).toBe(true);
+    expect(second.hitRegions).toBe(first.hitRegions);
+    expect(second.focusOrder).toBe(projected.focusOrder);
+  });
+
   it("moves a keyed item without copying it and freezes what is new", () => {
     const first = freezeArtifactSnapshot(artifacts());
     const source = artifacts();

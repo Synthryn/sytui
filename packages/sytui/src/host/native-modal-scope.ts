@@ -367,6 +367,8 @@ export function artifactOwnerMatches(
   targetId: bigint,
   ownerId: bigint,
 ): boolean {
+  // Most regions are owned by their own target: no index, no set.
+  if (targetId === ownerId) return true;
   const { parents } = artifactTargetIndex(artifacts);
   const seen = new Set<string>();
   let current: bigint | null = targetId;
