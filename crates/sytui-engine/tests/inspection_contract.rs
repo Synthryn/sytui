@@ -61,8 +61,18 @@ fn resolved_style_inspection_explains_winner_and_redacts_theme_value() -> Result
 #[test]
 fn typed_style_inspection_retains_scalar_units_without_slot_expression()
 -> Result<(), Box<dyn Error>> {
-    let typed = sytui_engine::StyleClassCascadeCompiler::new(catalog())
-        .compile_class_source("w-[12vw] h-(--private-height)")?;
+    let compilation =
+        sytui_engine::compile_style_source(catalog(), "w-[12vw] h-(--private-height)")?;
+    let mut input = sytui_engine::StyleCascadeTypedInput::new();
+    for declaration in compilation.declarations() {
+        input.push_declaration(sytui_engine::StyleCascadeTypedDeclaration::new(
+            StyleCascadeLayer::Class,
+            declaration.property(),
+            declaration.value().clone(),
+        ))?;
+    }
+    input.set_slots(compilation.slots().iter().cloned())?;
+    let typed = sytui_engine::StyleCascade::new(catalog()).resolve_typed(&input)?;
     let snapshot = inspect_typed_style(catalog(), &typed);
     let width = snapshot.property(property("width")).ok_or("missing width")?;
     let height = snapshot.property(property("height")).ok_or("missing height")?;

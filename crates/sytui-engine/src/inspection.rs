@@ -15,11 +15,10 @@ pub(in crate::inspection) use crate::{
     LayoutLength, PaintIR, PaintNode, PaintNodeKind, PaintOrder, PaintRect, PaintResourceKind,
     PaintResourceRef, RasterPromotionFallback, RasterPromotionPlan, StyleCapabilityRequirement,
     StyleCascadeLayer, StyleCascadeProvenance, StyleCatalog, StyleCatalogDependency,
-    StyleCatalogEntry, StyleContextGeneration, StyleEnvironment, StyleLocalVariantResult,
-    StylePaintCellOutcome, StylePaintRichOutcome, StylePropertyId, StyleRelationshipEvaluation,
-    StyleRelationshipProgram, StyleThemeDiagnosticCode, StyleValue, StyleValueKind,
-    StyleValueOrigin, StyleValueProvenance, StyleVariantReasonCode, ThemeComputedStyle,
-    TypedComputedStyle,
+    StyleCatalogEntry, StyleContextGeneration, StyleEnvironment, StylePaintCellOutcome,
+    StylePaintRichOutcome, StylePropertyId, StyleRelationshipEvaluation, StyleRelationshipProgram,
+    StyleThemeDiagnosticCode, StyleValue, StyleValueKind, StyleValueOrigin, StyleValueProvenance,
+    StyleVariantReasonCode, ThemeComputedStyle, TypedComputedStyle,
 };
 
 mod assignment;
@@ -52,11 +51,10 @@ pub use projection::StyleInspectionProjectionPlan;
 pub(crate) use projection::{build_canonical_projection, plan_canonical_projection};
 pub(crate) use queries::inspect_token_variants;
 pub use queries::{
-    inspect_environment_variants, inspect_graphics_frame, inspect_local_variants, inspect_paint,
-    inspect_paint_ir, inspect_paint_ir_with_graphics, inspect_relationship_variants,
-    inspect_resolved_style, inspect_responsive_variants, inspect_style, inspect_style_cascade,
-    inspect_style_program, inspect_theme_style, inspect_typed_cascade, inspect_typed_style,
-    inspect_variants,
+    inspect_environment_variants, inspect_graphics_frame, inspect_paint, inspect_paint_ir,
+    inspect_paint_ir_with_graphics, inspect_relationship_variants, inspect_resolved_style,
+    inspect_responsive_variants, inspect_style, inspect_style_cascade, inspect_style_program,
+    inspect_theme_style, inspect_typed_cascade, inspect_typed_style, inspect_variants,
 };
 pub use snapshots::{
     DamageInspection, GraphicsInspectionSnapshot, PaintContextInspection,

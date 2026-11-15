@@ -7,10 +7,9 @@ use sytui_engine::{
     CompiledStyleValue, LayoutLength, LayoutSize, LayoutViewport, PixelDimensions,
     ResolvedStyleLength, StyleCascade, StyleCascadeDeclaration, StyleCascadeErrorKind,
     StyleCascadeInput, StyleCascadeLayer, StyleCascadePriority, StyleCascadeProvenance,
-    StyleCascadeTypedDeclaration, StyleCascadeTypedInput, StyleClassCascadeCompiler,
-    StyleDeclarations, StyleLocalVariantCompiler, StyleLocalVariantContext, StyleResolutionContext,
-    StyleResolutionTarget, StyleTheme, StyleThemeResolver, StyleToken, StyleTokenReference,
-    StyleValue, StyleValueSource, canonical_style_catalog,
+    StyleCascadeTypedDeclaration, StyleCascadeTypedInput, StyleDeclarations,
+    StyleResolutionContext, StyleResolutionTarget, StyleTheme, StyleThemeResolver, StyleToken,
+    StyleTokenReference, StyleValue, StyleValueSource, canonical_style_catalog,
 };
 
 fn property(name: &str) -> sytui_engine::StylePropertyId {
@@ -440,8 +439,7 @@ fn important_border_shorthand_retains_priority_on_every_physical_edge() {
 }
 
 #[test]
-fn class_and_local_variant_compilers_preserve_priority_and_inactive_rules() {
-    let catalog = canonical_style_catalog().expect("catalog");
+fn important_stylesheet_rule_beats_normal_inline_and_inactive_important_rules() {
     let background = property("background-color");
     let priority = StyleCascadePriority::new(true, Some(2), [1, 2, 3]);
     let mut input = StyleCascadeInput::new();
@@ -468,18 +466,6 @@ fn class_and_local_variant_compilers_preserve_priority_and_inactive_rules() {
         )
         .expect("inactive important rule");
     assert_priority_winner(&input, background, &color("danger"), priority);
-    let class =
-        StyleClassCascadeCompiler::new(catalog).compile_source("p-1", &input).expect("classes");
-    let local = StyleLocalVariantCompiler::new(catalog)
-        .compile_source("p-1", &input, &StyleLocalVariantContext::new())
-        .expect("local variants");
-    for result in [&class, local.computed()] {
-        let winner = result.get(background).expect("background");
-        assert_eq!(winner.value().static_value(), Some(&color("danger")));
-        assert_eq!(winner.priority(), priority);
-        assert_eq!(winner.provenance().layer(), StyleCascadeLayer::Stylesheet);
-        assert_eq!(winner.provenance().order(), 1);
-    }
 }
 
 #[test]

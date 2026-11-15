@@ -55,7 +55,6 @@ mod style_authoring_data;
 mod style_cache;
 mod style_cascade;
 mod style_catalog;
-mod style_class_cascade;
 pub mod style_css;
 mod style_dynamic;
 mod style_environment;
@@ -197,11 +196,10 @@ pub use inspection::{
     StyleProgramSourceInspection, StyleProgramSourceKind, StylePropertyInspection,
     StyleValueInspection, StyleVariantInspection, StyleVariantInspectionSnapshot,
     StyleVariantInspectionSource, StyleWinnerInspection, VariantInspectionSnapshot,
-    inspect_environment_variants, inspect_graphics_frame, inspect_local_variants, inspect_paint,
-    inspect_paint_ir, inspect_paint_ir_with_graphics, inspect_relationship_variants,
-    inspect_resolved_style, inspect_responsive_variants, inspect_style, inspect_style_cascade,
-    inspect_style_program, inspect_theme_style, inspect_typed_cascade, inspect_typed_style,
-    inspect_variants,
+    inspect_environment_variants, inspect_graphics_frame, inspect_paint, inspect_paint_ir,
+    inspect_paint_ir_with_graphics, inspect_relationship_variants, inspect_resolved_style,
+    inspect_responsive_variants, inspect_style, inspect_style_cascade, inspect_style_program,
+    inspect_theme_style, inspect_typed_cascade, inspect_typed_style, inspect_variants,
 };
 pub use invalidation::{
     DirtyFlags, DirtyKind, DirtyState, EngineRevision, InvalidationRevision, InvalidationState,
@@ -353,11 +351,6 @@ pub use style_catalog::{
     StyleRichOutcome, StyleSemanticColor, StyleSupport, StyleUtilityContract, StyleVariantContract,
     canonical_style_catalog, canonical_style_registry,
 };
-pub use style_class_cascade::{
-    StyleClassCascadeCompiler, StyleClassCascadeError, StyleClassCascadeErrorKind,
-    StyleClassCascadeResult, StyleClassCascadeValue, compile_style_class_cascade,
-    compile_style_class_source,
-};
 pub use style_dynamic::StyleDynamicClassCompiler;
 pub use style_environment::{
     StyleAppearanceDecision, StyleCapabilityEvidence, StyleCapabilityReasonCode,
@@ -381,10 +374,8 @@ pub use style_extensions::{
 };
 pub use style_local_variants::{
     MAX_STYLE_DATA_STATE_ENTRIES, MAX_STYLE_DATA_STATE_KEY_BYTES, MAX_STYLE_DATA_STATE_VALUE_BYTES,
-    StyleLocalStateKey, StyleLocalVariantCompiler, StyleLocalVariantContext,
-    StyleLocalVariantDependencies, StyleLocalVariantDependency, StyleLocalVariantError,
-    StyleLocalVariantErrorKind, StyleLocalVariantInvalidation, StyleLocalVariantPredicate,
-    StyleLocalVariantResult, compile_style_local_variant_source, compile_style_local_variants,
+    StyleLocalStateKey, StyleLocalVariantContext, StyleLocalVariantError,
+    StyleLocalVariantErrorKind, StyleLocalVariantPredicate,
 };
 pub use style_parameters::{
     MAX_STYLE_PARAMETER_DECLARATIONS, MAX_STYLE_PARAMETER_NAME_BYTES, MAX_STYLE_PARAMETER_UPDATES,

@@ -13,10 +13,10 @@ use super::{
     MAX_STYLE_INSPECTION_REGIONS, MAX_STYLE_INSPECTION_VARIANTS, PaintIR, PaintInspectionSnapshot,
     PaintNodeInspection, PaintResourceInspection, ResolvedStyleInspection,
     StyleCapabilityRequirement, StyleCatalog, StyleCatalogDependency, StyleContextGeneration,
-    StyleEnvironment, StyleInspectionDiagnostic, StyleInspectionError, StyleLocalVariantResult,
-    StyleRelationshipEvaluation, StyleRelationshipProgram, StyleVariantInspection,
-    StyleVariantInspectionSource, StyleVariantReasonCode, StyleWinnerInspection,
-    ThemeComputedStyle, TypedComputedStyle, VariantInspectionSnapshot,
+    StyleEnvironment, StyleInspectionDiagnostic, StyleInspectionError, StyleRelationshipEvaluation,
+    StyleRelationshipProgram, StyleVariantInspection, StyleVariantInspectionSource,
+    StyleVariantReasonCode, StyleWinnerInspection, ThemeComputedStyle, TypedComputedStyle,
+    VariantInspectionSnapshot,
 };
 
 /// Inspect a canonical cascade result without exposing raw value payloads.
@@ -222,55 +222,6 @@ pub fn inspect_environment_variants(
     VariantInspectionSnapshot {
         revision: CURRENT_STYLE_INSPECTION_REVISION,
         source: StyleVariantInspectionSource::Environment,
-        variants,
-        truncated,
-    }
-}
-
-/// Inspect local interaction/data predicates and their activation decisions.
-#[must_use]
-pub fn inspect_local_variants(
-    classes: &crate::ParsedUtilityList,
-    result: &StyleLocalVariantResult,
-) -> VariantInspectionSnapshot {
-    let mut variants = Vec::new();
-    let mut truncated = false;
-    for (ordinal, token) in classes.iter().enumerate() {
-        if variants.len() >= MAX_STYLE_INSPECTION_VARIANTS {
-            truncated = true;
-            break;
-        }
-        let active = result.token_is_active(ordinal).unwrap_or(false);
-        let codes = token
-            .prefixes()
-            .iter()
-            .map(|prefix| canonical_variant_code(&prefix.unescaped()))
-            .collect::<Vec<_>>();
-        let code = codes.first().copied().unwrap_or("local");
-        variants.push(StyleVariantInspection::new(
-            StyleVariantInspectionSource::Local,
-            ordinal,
-            Some(ordinal as u64),
-            code,
-            active,
-            if token.prefixes().is_empty() {
-                StyleCatalogDependency::None
-            } else {
-                StyleCatalogDependency::State
-            },
-            if token.prefixes().is_empty() {
-                StyleContextGeneration::Static
-            } else {
-                StyleContextGeneration::Frame
-            },
-            StyleCapabilityRequirement::None,
-            (!active && !token.prefixes().is_empty()).then_some("predicate-inactive"),
-            token.prefixes().len(),
-        ));
-    }
-    VariantInspectionSnapshot {
-        revision: CURRENT_STYLE_INSPECTION_REVISION,
-        source: StyleVariantInspectionSource::Local,
         variants,
         truncated,
     }
