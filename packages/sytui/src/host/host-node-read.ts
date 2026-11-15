@@ -480,7 +480,7 @@ export class NodeHostReader {
           result.input instanceof Uint8Array ? inputArrivalRanges(result.input) : undefined;
         const prepared = this.prepareNativeInput(result.input);
         try {
-          // Bytes completing a pending ESC's sequence continue it even after its window.
+          // Bytes that may be the rest of a pending ESC's sequence are fed, not timed out first.
           const expired = nativeInputDeadlineExpired(
             this.#nativeDeadline,
             nativeInputIngress,

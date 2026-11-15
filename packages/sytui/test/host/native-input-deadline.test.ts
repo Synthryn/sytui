@@ -5,7 +5,7 @@ import { NodeHostReader } from "../../src/host/host-node-read.ts";
 import { admittedInput } from "../../src/host/stdio-utils.ts";
 import { defaultTeardownScheduler } from "../../src/host/terminal-assembly.ts";
 import {
-  completesEscapeSequence,
+  continuesEscapeSequence,
   refreshNativeInputDeadline,
   type NativeInputDeadlineState,
 } from "../../src/host/native-input-deadline.ts";
@@ -625,21 +625,25 @@ describe("native PTY input deadline", () => {
 
   const replyTail = new TextEncoder().encode("_Gi=48,p=25;OK\u001b\\chart");
 
-  it("feeds a reply tail handled after the Escape window without flushing an Escape key", async () => {
-    let now = 1;
-    const reader = pendingEscapeReader(
-      { schedule: () => ({ expired: NEVER, cancel: () => undefined }) },
-      () => now,
-    );
-    await reader.session.open();
+  // The tail whole, a tail cut before its terminator, and one with an ESC that does not end it.
+  it.each(["_Gi=48,p=25;OK\u001b\\chart", "_Gi=48,p=25;OK", "_abc\u001bXdef\u001b\\"])(
+    "feeds the reply tail %j handled after the Escape window without flushing an Escape key",
+    async (tail) => {
+      let now = 1;
+      const reader = pendingEscapeReader(
+        { schedule: () => ({ expired: NEVER, cancel: () => undefined }) },
+        () => now,
+      );
+      await reader.session.open();
 
-    await expect(reader.host.read()).resolves.toMatchObject({ outcome: "events", events: [] });
-    // The host was busy past the 10 ms window while the rest of the reply waited to be read.
-    now = 500;
-    reader.continuation.resolve({ outcome: "input", input: replyTail });
-    await expect(reader.host.read()).resolves.toMatchObject({ outcome: "events", events: [] });
-    expect(reader.actions).toEqual(["feed:\u001b", "feed:_Gi=48,p=25;OK\u001b\\chart"]);
-  });
+      await expect(reader.host.read()).resolves.toMatchObject({ outcome: "events", events: [] });
+      // The host was busy past the 10 ms window while the rest of the reply waited to be read.
+      now = 500;
+      reader.continuation.resolve({ outcome: "input", input: new TextEncoder().encode(tail) });
+      await expect(reader.host.read()).resolves.toMatchObject({ outcome: "events", events: [] });
+      expect(reader.actions).toEqual(["feed:\u001b", `feed:${tail}`]);
+    },
+  );
 
   it("takes input that is readable when the Escape timer fires before flushing", async () => {
     const timers = [deferred<void>(), deferred<void>()];
@@ -676,18 +680,20 @@ describe("native PTY input deadline", () => {
     ["]11;rgb:1e1e/1e1e/2e2e\u0007", true],
     ["[3;4R", true],
     ["[?2026;2$y", true],
-    ["_G", false],
-    ["_Gi=1;OK\u001b[A", false],
-    ["_Gi=1;OK\u0007", false],
-    ["P", false],
-    ["]", false],
+    // A string that does not end in the read is left to the native parser, which holds it.
+    ["_G", true],
+    ["_Gi=1;OK\u001b[A", true],
+    ["_abc\u001bXdef\u001b\\", true],
+    ["_Gi=1;OK\u0007", true],
+    ["P", true],
+    ["]", true],
     ["[", false],
     ["[A", false],
     ["[1", false],
     ["x", false],
     ["", false],
-  ])("reads %j as completing a pending ESC: %s", (tail, completes) => {
-    expect(completesEscapeSequence(new TextEncoder().encode(tail))).toBe(completes);
+  ])("reads %j as continuing a pending ESC: %s", (tail, continues) => {
+    expect(continuesEscapeSequence(new TextEncoder().encode(tail))).toBe(continues);
   });
 
   it("does not continue a deferred native advance after ingress close", async () => {

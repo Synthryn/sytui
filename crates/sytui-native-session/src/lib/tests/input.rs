@@ -350,3 +350,51 @@ fn an_oversized_apc_string_in_one_read_types_none_of_its_bytes() {
         .collect::<Vec<_>>();
     assert_eq!(typed, [("text", Some("ok"))]);
 }
+
+#[test]
+fn a_reply_tail_fed_in_two_reads_after_the_escape_deadline_types_none_of_its_bytes() {
+    let session = NativeSession::with_event_limit(16);
+
+    assert_eq!(session.feed_input_handle(b"\x1b").expect("reply cut after its ESC"), 0);
+    let deadline = session.pending_input_deadline_handle().expect("escape deadline");
+    assert_eq!(
+        session.advance_input_handle(&deadline.generation.to_string()).expect("timeout").count,
+        1
+    );
+    assert_eq!(session.feed_input_handle(b"_Gi=48,p=25;OK").expect("unterminated tail"), 0);
+    assert_eq!(session.feed_input_handle(b"\x1b\\chart").expect("terminator"), 2);
+
+    let drain = drain_ready_input(&session, 3);
+    assert_eq!(
+        drain.events.iter().map(|event| event.kind.as_str()).collect::<Vec<_>>(),
+        ["key", "reply", "text"]
+    );
+    assert_eq!(drain.events[1].command.as_deref(), Some("Gi=48,p=25"));
+    assert_eq!(drain.events[2].text.as_deref(), Some("chart"));
+}
+
+#[test]
+fn an_introducer_typed_after_the_escape_gate_closed_is_text_at_once() {
+    let session = NativeSession::with_event_limit(16);
+
+    assert_eq!(session.feed_input_handle(b"\x1b").expect("Escape key"), 0);
+    let deadline = session.pending_input_deadline_handle().expect("escape deadline");
+    assert_eq!(
+        session.advance_input_handle(&deadline.generation.to_string()).expect("timeout").count,
+        1
+    );
+    // The host arms this deadline on its own clock; it closes the gate without a record.
+    let gate = session.pending_input_deadline_handle().expect("gate deadline");
+    assert!(gate.pending);
+    assert_eq!(gate.timeout_ms, 20);
+    assert_eq!(session.advance_input_handle(&gate.generation.to_string()).expect("gate").count, 0);
+    assert!(!session.pending_input_deadline_handle().expect("no deadline").pending);
+
+    assert_eq!(session.feed_input_handle(b"_").expect("typed underscore"), 1);
+    assert_eq!(session.feed_input_handle(b"ab").expect("typed after it"), 1);
+    let drain = drain_ready_input(&session, 3);
+    assert_eq!(
+        drain.events.iter().map(|event| event.text.as_deref()).collect::<Vec<_>>(),
+        [None, Some("_"), Some("ab")]
+    );
+}

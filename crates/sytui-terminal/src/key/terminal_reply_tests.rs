@@ -294,3 +294,128 @@ fn an_unterminated_string_swallows_no_more_than_the_sequence_byte_limit() {
         }
     }
 }
+
+fn advance(parser: &mut InputParser, at_ms: u64) -> Vec<InputEvent> {
+    parser.advance(at_ms).into_iter().map(|record| record.event).collect()
+}
+
+const REPLY_BODY: &[u8] = b"_Gi=48,p=25;OK";
+
+#[test]
+fn a_reply_tail_spanning_reads_after_the_escape_window_is_still_the_reply() {
+    // Late by the feed's own clock: the ESC is still pending and no Escape key is owed.
+    let mut parser = InputParser::new();
+    assert_eq!(feed(&mut parser, b"\x1b", 0), []);
+    assert_eq!(feed(&mut parser, REPLY_BODY, 300), []);
+    assert_eq!(parser.pending_deadline_at_ms(), Some(1_000), "bounded from the ESC");
+    assert_eq!(feed(&mut parser, b"\x1b", 301), []);
+    assert_eq!(feed(&mut parser, b"\\chart", 302), [reply(), text("chart")]);
+
+    // The timer already published Escape: the tail right behind it is still no typing.
+    let mut parser = InputParser::new();
+    assert_eq!(feed(&mut parser, b"\x1b", 0), []);
+    assert_eq!(advance(&mut parser, 50), [escape()]);
+    assert_eq!(parser.pending_deadline_at_ms(), Some(70), "the gate for a late string");
+    assert_eq!(feed(&mut parser, REPLY_BODY, 69), []);
+    assert_eq!(parser.pending_deadline_at_ms(), Some(1_000), "bounded from the ESC");
+    assert_eq!(feed(&mut parser, b"\x1b\\chart", 400), [reply(), text("chart")]);
+}
+
+#[test]
+fn an_introducer_typed_after_escape_is_never_lost() {
+    for typed in ["_", "P", "]"] {
+        // Past the gate the key is text at once, whether or not a timer closed the gate.
+        for close_gate in [false, true] {
+            let mut parser = InputParser::new();
+            assert_eq!(feed(&mut parser, b"\x1b", 0), []);
+            assert_eq!(advance(&mut parser, 50), [escape()]);
+            if close_gate {
+                assert_eq!(advance(&mut parser, 70), []);
+                assert_eq!(parser.pending_deadline_at_ms(), None);
+            }
+            assert_eq!(feed(&mut parser, typed.as_bytes(), 70), [text(typed)], "{typed:?}");
+            assert_eq!(
+                feed(&mut parser, b"ab\r", 71),
+                [text("ab"), InputEvent::Key(KeyEvent::plain(Key::Enter))]
+            );
+        }
+
+        // Inside the gate it is held with the keys after it, to one second from the ESC.
+        let mut parser = InputParser::new();
+        assert_eq!(feed(&mut parser, b"\x1b", 0), []);
+        assert_eq!(advance(&mut parser, 50), [escape()]);
+        assert_eq!(feed(&mut parser, typed.as_bytes(), 69), []);
+        assert_eq!(feed(&mut parser, b"ab\r", 500), []);
+        assert_eq!(parser.pending_deadline_at_ms(), Some(1_000));
+        assert_eq!(advance(&mut parser, 999), []);
+        assert_eq!(
+            advance(&mut parser, 1_000),
+            [text(&format!("{typed}ab")), InputEvent::Key(KeyEvent::plain(Key::Enter))],
+            "{typed:?}"
+        );
+        assert_eq!(feed(&mut parser, b"c", 1_001), [text("c")]);
+
+        // Read while the ESC was still pending: the Escape key is delivered with the keys.
+        let mut parser = InputParser::new();
+        assert_eq!(feed(&mut parser, b"\x1b", 0), []);
+        assert_eq!(feed(&mut parser, typed.as_bytes(), 300), []);
+        assert_eq!(feed(&mut parser, b"x", 400), []);
+        assert_eq!(
+            feed(&mut parser, b"y", 1_000),
+            [escape(), text(&format!("{typed}x")), text("y")]
+        );
+    }
+}
+
+#[test]
+fn a_provisional_string_longer_than_typing_is_terminal_output() {
+    let mut parser = InputParser::new();
+    assert_eq!(feed(&mut parser, b"\x1b", 0), []);
+    let mut body = b"_G".to_vec();
+    body.extend(std::iter::repeat_n(b'z', MAX_INPUT_BUFFER_BYTES));
+    assert_eq!(feed(&mut parser, &body, 300), []);
+    assert_eq!(without_errors(advance(&mut parser, 1_000)), []);
+    assert_eq!(feed(&mut parser, b"next", 1_001), [text("next")]);
+}
+
+#[test]
+fn an_escape_inside_a_late_reply_tail_does_not_end_it() {
+    for tail in [b"_abc\x1bXdef\x1b\\after".as_slice(), b"]0;a\x1b\x1b\\b\x07after"] {
+        let mut parser = InputParser::new();
+        assert_eq!(feed(&mut parser, b"\x1b", 0), []);
+        assert_eq!(advance(&mut parser, 50), [escape()]);
+        let events = feed(&mut parser, tail, 500);
+        assert!(
+            matches!(events.as_slice(), [InputEvent::Reply { .. }, InputEvent::Text(after)] if after == "after"),
+            "{:?} gave {events:?}",
+            String::from_utf8_lossy(tail)
+        );
+    }
+    // An ESC that takes the following `\` as payload leaves the string open.
+    assert!(!completes_escape_sequence(b"_a\x1b\x1b\\"));
+}
+
+#[test]
+fn a_string_is_bounded_from_its_escape_in_time_and_bytes() {
+    let mut parser = InputParser::new();
+    assert_eq!(feed(&mut parser, b"\x1b", 0), []);
+    assert_eq!(feed(&mut parser, b"_", 49), []);
+    assert_eq!(parser.pending_deadline_at_ms(), Some(1_000));
+    assert_eq!(feed(&mut parser, b"\x03", 999), []);
+    assert_eq!(feed(&mut parser, b"\x03", 1_000), [escape(), text("_"), control_c(), control_c()]);
+}
+
+#[test]
+fn the_escape_is_the_first_counted_byte_and_the_byte_past_the_limit_is_input_again() {
+    for split in [0, 1] {
+        let mut parser = InputParser::with_limits(InputParserLimits {
+            max_sequence_bytes: 8,
+            ..InputParserLimits::default()
+        })
+        .expect("limits");
+        let input = b"\x1b_abcdefghij";
+        let mut events = feed(&mut parser, &input[..split], 1);
+        events.extend(feed(&mut parser, &input[split..], 2));
+        assert_eq!(without_errors(events), [text("ghij")], "split at {split}");
+    }
+}

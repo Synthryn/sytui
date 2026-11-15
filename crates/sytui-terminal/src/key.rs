@@ -291,8 +291,10 @@ mod tests {
         assert_eq!(parser.pending_deadline_at_ms(), Some(150));
         assert!(parser.advance(149).is_empty());
         assert_eq!(parser.advance(150)[0].event, InputEvent::Key(KeyEvent::plain(Key::Escape)));
-        assert_eq!(parser.pending_deadline_at_ms(), None);
+        // What stays pending is only the gate in which a late control string may still begin.
+        assert_eq!(parser.pending_deadline_at_ms(), Some(170));
         assert!(parser.advance(5_100).is_empty());
+        assert_eq!(parser.pending_deadline_at_ms(), None);
 
         let mut parser = InputParser::with_limits(InputParserLimits {
             standalone_escape_timeout_ms: 125,

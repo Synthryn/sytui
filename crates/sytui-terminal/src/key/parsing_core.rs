@@ -6,7 +6,7 @@ use crate::{
 
 use super::model::{
     InputControlKind, InputErrorClass, InputErrorCode, InputEvent, InputParserState,
-    InputStringKind, Key, KeyEvent, TerminalInputEvent,
+    InputStringKind, Key, KeyEvent, MAX_INPUT_BUFFER_BYTES, TerminalInputEvent,
 };
 use super::parsing::InputParser;
 use super::{
@@ -21,6 +21,13 @@ impl InputParser {
         timestamp: u64,
         events: &mut Vec<TerminalInputEvent>,
     ) -> bool {
+        if self.provisional.as_mut().is_some_and(|held| {
+            held.bytes.push(byte);
+            held.bytes.len() > MAX_INPUT_BUFFER_BYTES
+        }) {
+            // More than anyone types before the string's time bound: terminal output.
+            self.provisional = None;
+        }
         if self.consume_paste_recovery_byte(byte, timestamp, true) {
             return true;
         }
@@ -36,14 +43,33 @@ impl InputParser {
         if self.state == InputParserState::X10Mouse {
             return self.process_x10_byte(byte, events);
         }
-        if self.state == InputParserState::Discard || self.state == InputParserState::DiscardEscape
-        {
+        let discarding =
+            matches!(self.state, InputParserState::Discard | InputParserState::DiscardEscape);
+        let in_string = matches!(
+            self.state,
+            InputParserState::Osc
+                | InputParserState::Dcs
+                | InputParserState::Apc
+                | InputParserState::StringEscape
+        );
+        if discarding || in_string {
             self.sequence_bytes = self.sequence_bytes.saturating_add(1);
-            if self.sequence_bytes <= self.limits.max_sequence_bytes {
+            if self.sequence_bytes > self.limits.max_sequence_bytes {
+                if in_string {
+                    self.emit_error(
+                        events,
+                        InputErrorCode::LimitExceeded,
+                        InputErrorClass::ResourceLimit,
+                        "bounded terminal sequence",
+                        "sequence exceeds its configured limit",
+                        "discard the oversized sequence and retry with bounded input",
+                    );
+                }
+                // A string without a terminator stops swallowing here; this byte is input again.
+                self.abort_pending();
+            } else if discarding {
                 return self.process_discard_byte(byte);
             }
-            // A string without a terminator stops swallowing here; this byte is input again.
-            self.abort_pending();
         }
         if !self.utf8_bytes.is_empty() {
             if is_utf8_continuation(byte) {
@@ -184,16 +210,13 @@ impl InputParser {
                 self.start_sequence(InputParserState::Csi, timestamp);
                 true
             }
-            b']' => {
-                self.start_string(InputParserState::Osc, InputStringKind::Osc, timestamp);
-                true
-            }
-            b'P' => {
-                self.start_string(InputParserState::Dcs, InputStringKind::Dcs, timestamp);
-                true
-            }
-            b'_' => {
-                self.start_string(InputParserState::Apc, InputStringKind::Apc, timestamp);
+            b']' | b'P' | b'_' => {
+                // The string's time and byte bounds run from its ESC, not from this byte.
+                (self.state, self.sequence_kind) = match byte {
+                    b']' => (InputParserState::Osc, Some(InputStringKind::Osc)),
+                    b'P' => (InputParserState::Dcs, Some(InputStringKind::Dcs)),
+                    _ => (InputParserState::Apc, Some(InputStringKind::Apc)),
+                };
                 true
             }
             b'O' => {

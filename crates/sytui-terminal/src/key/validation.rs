@@ -81,11 +81,17 @@ pub(super) fn completes_escape_sequence(bytes: &[u8]) -> bool {
     let Some((introducer, rest)) = bytes.split_first() else { return false };
     match introducer {
         b'_' | b'P' | b']' => {
-            rest.iter().enumerate().find_map(|(index, byte)| match byte {
-                0x1b => Some(rest.get(index + 1) == Some(&b'\\')),
-                0x07 if *introducer == b']' => Some(true),
-                _ => None,
-            }) == Some(true)
+            // As the parser reads it: an ESC not followed by `\` stays inside the string.
+            let mut escaped = false;
+            rest.iter().any(|byte| {
+                let terminated = if escaped {
+                    *byte == b'\\'
+                } else {
+                    *byte == 0x9c || (*byte == 0x07 && *introducer == b']')
+                };
+                escaped = !escaped && *byte == 0x1b;
+                terminated
+            })
         }
         b'[' => {
             let parameters = rest.iter().take_while(|byte| (0x30..=0x3f).contains(*byte)).count();

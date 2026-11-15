@@ -1,9 +1,11 @@
 use super::model::{
-    InputErrorClass, InputErrorCode, InputParserState, InputStringKind, Key, KeyEvent,
-    TerminalInputEvent,
+    CONTROL_STRING_TIMEOUT_MS, InputErrorClass, InputErrorCode, InputParserState, InputStringKind,
+    Key, KeyEvent, RELEASED_ESCAPE_STRING_GATE_MS, TerminalInputEvent,
 };
-use super::parsing::{InputParser, PasteRecovery, TimeoutRecovery};
-use super::{PASTE_END_BYTES, is_prefix};
+use super::parsing::{
+    InputParser, PasteRecovery, ProvisionalString, ReleasedEscape, TimeoutRecovery,
+};
+use super::{PASTE_END_BYTES, completes_escape_sequence, is_prefix};
 
 impl InputParser {
     pub(super) fn start_sequence(&mut self, state: InputParserState, timestamp: u64) {
@@ -47,17 +49,16 @@ impl InputParser {
         false
     }
 
-    /// Count one byte of a control string. Past its limit the string is discarded up to its
+    /// Whether a control string outgrew the limit of its kind. It is then discarded up to its
     /// terminator, `max_sequence_bytes` or the string timeout, so none of it is read as typing.
     pub(super) fn string_exceeds_limit(&mut self, events: &mut Vec<TerminalInputEvent>) -> bool {
-        self.sequence_bytes = self.sequence_bytes.saturating_add(1);
         let limit = match self.sequence_kind {
             Some(InputStringKind::Osc) => self.limits.max_osc_bytes,
             Some(InputStringKind::Dcs) => self.limits.max_dcs_bytes,
             Some(InputStringKind::Apc) => self.limits.max_apc_bytes,
             None => self.limits.max_sequence_bytes,
         };
-        if self.sequence_bytes <= limit.min(self.limits.max_sequence_bytes) {
+        if self.sequence_bytes <= limit {
             return false;
         }
         self.emit_error(
@@ -124,16 +125,104 @@ impl InputParser {
         self.paste_candidate.clear();
         self.utf8_bytes.clear();
         self.utf8_expected = 0;
+        self.provisional = None;
     }
+
+    pub(super) fn released_escape_here(&self) -> Option<ReleasedEscape> {
+        self.released_escape.filter(|escape| escape.offset == self.stream_offset)
+    }
+
+    fn release_escape(&mut self, at_ms: u64) {
+        let escape_at = self.sequence_started_at.unwrap_or(at_ms);
+        self.abort_pending();
+        self.released_escape = Some(ReleasedEscape {
+            offset: self.stream_offset,
+            escape_at,
+            string_gate_until: Some(at_ms.saturating_add(RELEASED_ESCAPE_STRING_GATE_MS)),
+        });
+    }
+
+    /// Join a read to the ESC that ended an earlier read, so that no timeout is taken first.
+    ///
+    /// A control sequence this read completes always joins: the event loop was late, not the
+    /// terminal. A read that begins a control string without ending it joins provisionally,
+    /// while the ESC is still pending or within the gate after its Escape key was flushed.
+    pub(super) fn continue_lone_escape(&mut self, bytes: &[u8], at_ms: u64) -> bool {
+        let pending = self.state == InputParserState::Escape && self.sequence_bytes == 1;
+        let (escape_at, gate_open) = match (pending, self.released_escape_here()) {
+            (true, _) => (self.sequence_started_at.unwrap_or(at_ms), true),
+            (false, Some(escape)) => {
+                (escape.escape_at, escape.string_gate_until.is_some_and(|until| at_ms < until))
+            }
+            (false, None) => return false,
+        };
+        let complete = completes_escape_sequence(bytes);
+        if !complete {
+            let string_ends_at = escape_at
+                .saturating_add(self.limits.sequence_timeout_ms.min(CONTROL_STRING_TIMEOUT_MS));
+            if !gate_open
+                || !matches!(bytes.first(), Some(b'_' | b'P' | b']'))
+                || at_ms >= string_ends_at
+                || self.paste_recovery.is_some()
+                || self.timeout_recovery.is_some()
+            {
+                return false;
+            }
+        }
+        self.sequence_start_offset = Some(self.stream_offset.saturating_sub(1));
+        // A provisional string keeps its ESC's clock: its bounds run from there.
+        self.start_sequence(InputParserState::Escape, if complete { at_ms } else { escape_at });
+        if !complete {
+            self.provisional = Some(ProvisionalString {
+                first_offset: self.stream_offset,
+                bytes: Vec::new(),
+                escape_owed: pending,
+            });
+        }
+        true
+    }
+
+    /// A provisional string reached its time bound without a terminator. A terminal writes a
+    /// reply in one piece, so only typing is this slow: the Escape key and the held bytes are
+    /// read as the ordinary input they were.
+    pub(super) fn reread_provisional(
+        &mut self,
+        held: ProvisionalString,
+        timestamp: u64,
+        events: &mut Vec<TerminalInputEvent>,
+    ) {
+        self.abort_pending();
+        if held.escape_owed {
+            self.sequence_start_offset = Some(held.first_offset.saturating_sub(1));
+            self.emit_key(events, KeyEvent::plain(Key::Escape));
+        }
+        let mut offset = held.first_offset;
+        for byte in held.bytes {
+            self.current_byte_offset = offset;
+            self.process_byte(byte, timestamp, events);
+            offset = offset.saturating_add(1);
+        }
+        self.flush_text(events);
+    }
+
     pub(super) fn check_timeout(&mut self, timestamp: u64, events: &mut Vec<TerminalInputEvent>) {
         self.expire_paste_recovery(timestamp);
         let Some(deadline) = self.pending_deadline_at_ms() else { return };
         if timestamp < deadline {
             return;
         }
+        if self.sequence_started_at.is_none() {
+            if let Some(escape) = self.released_escape.as_mut() {
+                escape.string_gate_until = None;
+            }
+            return;
+        }
+        if let Some(held) = self.provisional.take() {
+            self.reread_provisional(held, timestamp, events);
+            return;
+        }
         if self.state == InputParserState::Escape && self.sequence_bytes == 1 {
-            self.abort_pending();
-            self.released_escape_at = Some(self.stream_offset);
+            self.release_escape(timestamp);
             self.emit_key(events, KeyEvent::plain(Key::Escape));
             return;
         }
@@ -233,14 +322,17 @@ impl InputParser {
         let lone_escape = self.state == InputParserState::Escape && self.sequence_bytes == 1;
         let (kind, started_at, bytes) =
             (self.sequence_kind, self.sequence_started_at, self.sequence_bytes);
+        let provisional = self.provisional.take();
+        if lone_escape {
+            self.release_escape(at_ms);
+        }
         self.abort_pending_with_recovery(at_ms);
         if let Some(state) = string_tail {
             self.state = state;
             self.sequence_kind = kind;
             self.sequence_started_at = started_at;
             self.sequence_bytes = bytes;
-        } else if lone_escape {
-            self.released_escape_at = Some(self.stream_offset);
+            self.provisional = provisional;
         }
     }
 

@@ -20,6 +20,10 @@ pub const DEFAULT_SEQUENCE_TIMEOUT_MS: u64 = 5_000;
 /// a reply in one piece; a stray introducer must not swallow typing for the sequence timeout.
 pub(super) const CONTROL_STRING_TIMEOUT_MS: u64 = 1_000;
 
+/// How long after a lone ESC was given up as an Escape key the next read may still begin the
+/// control string that ESC introduced. `_`, `P` or `]` typed later than this is never held.
+pub(super) const RELEASED_ESCAPE_STRING_GATE_MS: u64 = 20;
+
 /// Default ambiguity window for a standalone Escape key (50 milliseconds).
 pub const DEFAULT_STANDALONE_ESCAPE_TIMEOUT_MS: u64 = 50;
 

@@ -5,9 +5,9 @@ use crate::{MouseEncoding, TerminalSignal, TerminalSize};
 use super::model::{
     CONTROL_STRING_TIMEOUT_MS, CompositionPhase, InputErrorClass, InputErrorCode, InputEvent,
     InputFeedResult, InputParserLimits, InputParserState, InputStringKind, Key, KeyParseError,
-    MAX_INPUT_BUFFER_BYTES, TerminalInputEvent,
+    MAX_INPUT_BUFFER_BYTES, RELEASED_ESCAPE_STRING_GATE_MS, TerminalInputEvent,
 };
-use super::{completes_escape_sequence, valid_utf16_offset};
+use super::valid_utf16_offset;
 
 const PASTE_CHUNK_COALESCE_BYTES: usize = 64;
 
@@ -41,8 +41,8 @@ pub struct InputParser {
     pub(super) quarantined_bytes: usize,
     pub(super) timeout_recovery: Option<TimeoutRecovery>,
     pub(super) paste_recovery: Option<PasteRecovery>,
-    /// Stream offset just past a lone ESC that was given up (Escape timeout, resize, signal).
-    pub(super) released_escape_at: Option<u64>,
+    pub(super) released_escape: Option<ReleasedEscape>,
+    pub(super) provisional: Option<ProvisionalString>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -132,6 +132,28 @@ pub(super) struct PasteRecovery {
     pub(super) expires_at: u64,
 }
 
+/// A lone ESC that was given up (Escape timeout, resize, signal).
+#[derive(Clone, Copy, Debug)]
+pub(super) struct ReleasedEscape {
+    /// Stream offset just past the ESC.
+    pub(super) offset: u64,
+    pub(super) escape_at: u64,
+    /// Until when the next read may begin a control string that is not complete in that read.
+    pub(super) string_gate_until: Option<u64>,
+}
+
+/// A control string whose ESC ended one read and whose introducer began a later one. Only its
+/// terminator tells a terminal reply from `_`, `P` or `]` typed after Escape, so its bytes are
+/// kept until then.
+#[derive(Clone, Debug)]
+pub(super) struct ProvisionalString {
+    /// Stream offset of the introducer.
+    pub(super) first_offset: u64,
+    pub(super) bytes: Vec<u8>,
+    /// The Escape key press was not published yet.
+    pub(super) escape_owed: bool,
+}
+
 impl Default for InputParser {
     fn default() -> Self {
         Self::new()
@@ -170,7 +192,8 @@ impl InputParser {
             quarantined_bytes: 0,
             timeout_recovery: None,
             paste_recovery: None,
-            released_escape_at: None,
+            released_escape: None,
+            provisional: None,
         }
     }
 
@@ -205,36 +228,7 @@ impl InputParser {
     /// Returns [`KeyParseError::InvalidConfiguration`] for zero or unsafe limits.
     pub fn with_limits(limits: InputParserLimits) -> Result<Self, KeyParseError> {
         let limits = limits.validate()?;
-        Ok(Self {
-            limits,
-            session_generation: 0,
-            route_generation: String::from("0"),
-            state: InputParserState::Ground,
-            stream_offset: 0,
-            current_byte_offset: 0,
-            sequence_start_offset: None,
-            event_sequence_offsets: Vec::new(),
-            sequence_started_at: None,
-            sequence_bytes: 0,
-            sequence_kind: None,
-            string_bytes: Vec::new(),
-            csi_parameters: Vec::new(),
-            csi_intermediates: Vec::new(),
-            x10_bytes: Vec::new(),
-            mouse_encoding: MouseEncoding::Sgr,
-            paste_bytes: PasteBuffer::default(),
-            paste_candidate: Vec::new(),
-            utf8_bytes: Vec::new(),
-            utf8_expected: 0,
-            text: String::new(),
-            text_bytes: 0,
-            composition_active: false,
-            last_timestamp: 0,
-            quarantined_bytes: 0,
-            timeout_recovery: None,
-            paste_recovery: None,
-            released_escape_at: None,
-        })
+        Ok(Self { limits, ..Self::new() })
     }
 
     /// Return the active limits.
@@ -312,10 +306,13 @@ impl InputParser {
         self.sequence_bytes.max(self.utf8_bytes.len())
     }
 
-    /// Return the timeout deadline for the current split record, if any.
+    /// Return the timeout deadline for the current split record, if any. After an Escape key
+    /// was flushed this is the end of the short gate in which a control string may still begin.
     #[must_use]
     pub fn pending_deadline_at_ms(&self) -> Option<u64> {
-        self.sequence_started_at.map(|started| started.saturating_add(self.pending_timeout_ms()))
+        self.sequence_started_at
+            .map(|started| started.saturating_add(self.pending_timeout_ms()))
+            .or_else(|| self.released_escape_here().and_then(|escape| escape.string_gate_until))
     }
 
     /// Return the ambiguity window or incomplete-sequence lifetime for the current state.
@@ -324,6 +321,9 @@ impl InputParser {
         match self.state {
             InputParserState::Escape if self.sequence_bytes == 1 => {
                 self.limits.standalone_escape_timeout_ms
+            }
+            InputParserState::Ground if self.utf8_bytes.is_empty() => {
+                RELEASED_ESCAPE_STRING_GATE_MS
             }
             InputParserState::Osc
             | InputParserState::Dcs
@@ -423,15 +423,7 @@ impl InputParser {
             );
         }
         self.last_timestamp = at_ms;
-        // An ESC whose window elapsed is still the introducer of a control sequence that this
-        // read completes: a terminal reply cut right after its ESC must not be typed as text.
-        let lone_escape = self.state == InputParserState::Escape && self.sequence_bytes == 1;
-        if (lone_escape || self.released_escape_at == Some(self.stream_offset))
-            && completes_escape_sequence(bytes)
-        {
-            self.sequence_start_offset = Some(self.stream_offset.saturating_sub(1));
-            self.start_sequence(InputParserState::Escape, at_ms);
-        } else {
+        if !self.continue_lone_escape(bytes, at_ms) {
             self.check_timeout(at_ms, &mut events);
         }
         let admitted = bytes.len().min(self.limits.max_input_bytes);
@@ -616,7 +608,7 @@ impl InputParser {
         self.session_generation = self.session_generation.saturating_add(1);
         route_generation.clone_into(&mut self.route_generation);
         self.stream_offset = 0;
-        self.released_escape_at = None;
+        self.released_escape = None;
         self.current_byte_offset = 0;
         self.sequence_start_offset = None;
         self.mouse_encoding = MouseEncoding::Sgr;
@@ -766,6 +758,9 @@ impl InputParser {
             return events;
         }
         self.last_timestamp = at_ms;
+        if let Some(held) = self.provisional.take() {
+            self.reread_provisional(held, at_ms, &mut events);
+        }
         if self.has_pending() {
             self.emit_error(
                 &mut events,
@@ -792,7 +787,7 @@ impl InputParser {
         self.timeout_recovery = None;
         self.composition_active = false;
         self.stream_offset = 0;
-        self.released_escape_at = None;
+        self.released_escape = None;
         self.current_byte_offset = 0;
         self.sequence_start_offset = None;
         self.mouse_encoding = MouseEncoding::Sgr;

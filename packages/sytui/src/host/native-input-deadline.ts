@@ -27,7 +27,7 @@ export function nativeInputDeadlineExpired(
   input?: Uint8Array,
 ): boolean {
   if (
-    (input !== undefined && completesEscapeSequence(input)) ||
+    (input !== undefined && continuesEscapeSequence(input)) ||
     ingress.pendingDeadline === undefined ||
     state.generation === null ||
     state.atMs === null ||
@@ -41,21 +41,16 @@ export function nativeInputDeadlineExpired(
 }
 
 /**
- * Whether `input` starts with the rest of an escape sequence whose ESC was read earlier and that
- * ends inside `input`: a terminated APC, DCS or OSC string, or a CSI sequence with parameters.
- * Such a read continues a pending ESC even when it is handled after the Escape window: the event
- * loop was late, not the terminal. Typing after an Escape key press has neither shape. Mirrors
- * `completes_escape_sequence` in the native parser.
+ * Whether `input` may be the rest of an escape sequence whose ESC was read earlier: it begins an
+ * APC, DCS or OSC string, or is a CSI sequence with parameters that ends inside `input`. Such a
+ * read is fed without first flushing an expired deadline, even when it is handled after the
+ * Escape window: the event loop was late, not the terminal. The native parser then decides. A
+ * string that ends is a reply; one that never ends within a second of its ESC was typed after
+ * Escape, and the parser delivers the key and the held bytes then.
  */
-export function completesEscapeSequence(input: Uint8Array): boolean {
+export function continuesEscapeSequence(input: Uint8Array): boolean {
   const introducer = input[0];
-  if (introducer === 0x5f || introducer === 0x50 || introducer === 0x5d) {
-    for (let index = 1; index < input.byteLength; index += 1) {
-      if (input[index] === 0x1b) return input[index + 1] === 0x5c;
-      if (input[index] === 0x07 && introducer === 0x5d) return true;
-    }
-    return false;
-  }
+  if (introducer === 0x5f || introducer === 0x50 || introducer === 0x5d) return true;
   if (introducer !== 0x5b) return false;
   let index = 1;
   while (inRange(input[index], 0x30, 0x3f)) index += 1;
