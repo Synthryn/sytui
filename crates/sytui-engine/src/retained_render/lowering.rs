@@ -257,7 +257,10 @@ pub(super) fn build_paint_nodes(
                     || arcs.iter().any(|(clip, radii)| {
                         !crate::paint::arcs_clear_of(*clip, *radii, content_bounds)
                     }));
-            if display || cut {
+            // Cells sit on the layout box: the text of a box a transform moved is pixels,
+            // drawn where the box is.
+            let moved = record.pixel && record.transformed;
+            if display || cut || moved {
                 // Cells cannot draw the authored weight, family or size, nor
                 // clip a glyph along an arc. The text is its own stacking
                 // context, so only its own box becomes pixels and everything
@@ -267,6 +270,9 @@ pub(super) fn build_paint_nodes(
             }
             if display {
                 anchor = anchor.with_promotion_reason(RasterPromotionReason::DisplayTypography);
+            }
+            if moved {
+                anchor = anchor.with_promotion_reason(RasterPromotionReason::Transform);
             }
             body.push(anchor, rich_budget)?;
         }

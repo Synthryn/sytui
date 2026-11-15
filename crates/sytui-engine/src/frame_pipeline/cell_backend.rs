@@ -164,11 +164,14 @@ struct Scope {
     base: Option<Rgb>,
     /// The unfaded color of the content painted so far inside the group.
     layer: Option<Rgb>,
+    /// An enclosing translucent group is one image of the graphics layer. Its fills are
+    /// in that image, so cells paint none of them; cell glyphs sit above it and are faded.
+    pixels: bool,
 }
 
 impl Scope {
     const fn new(clip: PaintRect) -> Self {
-        Self { clip, alpha: u8::MAX, opaque_groups: true, base: None, layer: None }
+        Self { clip, alpha: u8::MAX, opaque_groups: true, base: None, layer: None, pixels: false }
     }
 
     const fn in_group(&self) -> bool {
@@ -362,12 +365,10 @@ impl Lowering<'_> {
                 inner.opaque_groups &= group.opacity == u8::MAX;
                 if group.opacity != u8::MAX {
                     self.note_box(order, group.bounds);
-                    // The graphics layer composites the groups it owns.
+                    inner.pixels |= self.raster_orders.contains(&order);
                     // Without colors there is nothing to blend, so the group's
                     // content shows as authored.
-                    if !self.raster_orders.contains(&order)
-                        && self.depth != AnsiColorDepth::Monochrome
-                    {
+                    if self.depth != AnsiColorDepth::Monochrome {
                         if !scope.in_group() {
                             inner.base = intersect(scope.clip, group.bounds)
                                 .and_then(|visible| self.backdrop.at(visible));
@@ -377,7 +378,7 @@ impl Lowering<'_> {
                         if scope.in_group() || inner.base.is_some() {
                             inner.alpha = mul255(scope.alpha, group.opacity);
                             inner.layer = None;
-                        } else {
+                        } else if !inner.pixels {
                             note_unfaded(&mut self.warnings, order);
                         }
                     }
@@ -581,6 +582,14 @@ impl Lowering<'_> {
             }
             return Ok(());
         }
+        if scope.pixels {
+            // The group's image holds the fill at the group's opacity. The cells keep what
+            // is behind the group, and an opaque fill still drops the glyphs it covers.
+            if color.alpha == u8::MAX {
+                self.keep_behind(order, z_index, rect);
+            }
+            return Ok(());
+        }
         if color.alpha == 0 {
             // Only an explicit `default` fills: it clears what lies beneath
             // with the terminal's own background. Plain transparency does not.
@@ -702,8 +711,8 @@ impl Lowering<'_> {
     /// palette entry at 256 colours and vanish. With no opaque backdrop behind a
     /// cell the colour shows as authored, as for every translucent cell paint.
     fn shadow(&mut self, order: u64, z_index: i32, scope: &Scope, shadow: &crate::Shadow) {
-        // The graphics layer draws the shadows it owns.
-        if shadow.color.alpha == 0 || self.raster_orders.contains(&order) {
+        // The graphics layer draws the shadows it owns, and all of a faded group it owns.
+        if shadow.color.alpha == 0 || scope.pixels || self.raster_orders.contains(&order) {
             return;
         }
         let alpha = shadow.color.alpha.max(MIN_SHADOW_ALPHA);
@@ -776,6 +785,41 @@ impl Lowering<'_> {
         }
     }
 
+    /// Paint each cell of `rect` with the color already behind it, in runs of equal cells.
+    fn keep_behind(&mut self, order: u64, z_index: i32, rect: PaintRect) {
+        for row in 0..rect.height {
+            let y = rect.y.saturating_add(i32::try_from(row).unwrap_or(i32::MAX));
+            let mut run: Option<(PaintRect, Option<Rgb>)> = None;
+            for column in 0..rect.width {
+                let x = rect.x.saturating_add(i32::try_from(column).unwrap_or(i32::MAX));
+                let cell = PaintRect::new(x, y, 1, 1);
+                let behind = self.backdrop.at(cell);
+                run = match run {
+                    Some((cells, color)) if color == behind => {
+                        Some((PaintRect::new(cells.x, y, cells.width + 1, 1), color))
+                    }
+                    previous => {
+                        if let Some((cells, color)) = previous {
+                            self.push_behind(order, z_index, cells, color);
+                        }
+                        Some((cell, behind))
+                    }
+                };
+            }
+            if let Some((cells, color)) = run {
+                self.push_behind(order, z_index, cells, color);
+            }
+        }
+    }
+
+    fn push_behind(&mut self, order: u64, z_index: i32, rect: PaintRect, behind: Option<Rgb>) {
+        let style = behind.map_or_else(
+            || TextStyle::new(crate::render::COMPACT_STYLE_MARKER),
+            |behind| rgb_background(behind, self.depth),
+        );
+        self.push_background(order, z_index, rect, style);
+    }
+
     fn push_background(&mut self, order: u64, z_index: i32, rect: PaintRect, style: TextStyle) {
         let clip = composite_clip(rect);
         self.surfaces.push(
@@ -816,15 +860,21 @@ impl Lowering<'_> {
         if self.raster_boxes.iter().any(|raster| within(bounds, *raster)) {
             surface = surface.with_inverse_hidden();
         }
-        if self.raster_text.contains(&order) {
+        let concealed = self.raster_text.contains(&order);
+        if concealed {
             // The surface draws the glyphs; the cells keep the text so
             // selection, copy and the native frame still read it.
             surface = surface.with_concealed();
-        } else if let (true, Some(backdrop)) = (scope.in_group(), scope.base) {
+        }
+        // A group that is one image holds the background of its text, at the group's
+        // opacity; a glyph the cells draw above it takes the faded colour itself. Over
+        // an unknown backdrop the alpha is whole and only the background goes.
+        if scope.pixels || (scope.in_group() && !concealed) {
             surface = surface.with_fade(crate::compositor::Fade {
-                backdrop,
+                backdrop: scope.base.unwrap_or_default(),
                 alpha: scope.alpha,
                 depth: self.depth,
+                background: !scope.pixels,
             });
         }
         self.surfaces.push(surface);
@@ -1073,15 +1123,16 @@ mod tests {
     const FILL: PaintColor = PaintColor::rgb(200, 100, 50);
 
     fn lower(nodes: Vec<PaintNode>) -> CompositeFrame {
+        lower_owned(nodes, &BTreeSet::new())
+    }
+
+    /// Lower `nodes` with the placements of `orders` drawn by the graphics layer.
+    fn lower_owned(nodes: Vec<PaintNode>, orders: &BTreeSet<u64>) -> CompositeFrame {
         let paint = PaintIR::from_nodes(nodes).expect("paint");
         lower_to_composite(
             &paint,
             &CellSidecar::default(),
-            &RasterOwnership {
-                orders: &BTreeSet::new(),
-                text: &BTreeSet::new(),
-                interiors: &BTreeMap::new(),
-            },
+            &RasterOwnership { orders, text: &BTreeSet::new(), interiors: &BTreeMap::new() },
             Target {
                 columns: 10,
                 rows: 6,
@@ -1205,5 +1256,47 @@ mod tests {
             AnsiColor::TrueColor { red: 200, green: 100, blue: 50 }
         );
         assert_eq!(style_of(&frame, 2, 4).background, AnsiColor::Default);
+    }
+
+    /// A translucent group over a backdrop; `owned` makes it an image of the graphics layer.
+    fn faded_box(owned: bool) -> CompositeFrame {
+        let at = |order| StackingMetadata::new(0, order, false);
+        let bounds = PaintRect::new(1, 1, 6, 4);
+        let top = Rect::new(PaintRect::new(1, 1, 6, 1), BORDER).with_border_edge(BorderEdge::Top);
+        let group = PaintNode::opacity_group(
+            bounds,
+            128,
+            vec![
+                PaintNode::rect(bounds, FILL).with_stacking(at(3)),
+                PaintNode::Rect(top).with_stacking(at(3)),
+            ],
+        )
+        .with_stacking(at(2));
+        let backdrop = PaintNode::rect(PaintRect::new(0, 0, 10, 6), PaintColor::rgb(16, 16, 16))
+            .with_stacking(at(1));
+        lower_owned(vec![backdrop, group], &BTreeSet::from_iter(owned.then_some(2)))
+    }
+
+    fn true_color((red, green, blue): Rgb) -> AnsiColor {
+        AnsiColor::TrueColor { red, green, blue }
+    }
+
+    #[test]
+    fn a_group_the_graphics_layer_fades_leaves_its_fills_out_of_the_cells() {
+        let (behind, alpha) = ((16, 16, 16), 128);
+        let frame = faded_box(true);
+        // The image holds the fill at the group's opacity; the cell under it is the backdrop.
+        assert_eq!(style_of(&frame, 2, 3).background, true_color(behind));
+        // Cells draw the line above the image, so its colour is faded here.
+        assert_eq!(row(&frame, 1), " ──────   ");
+        assert_eq!(style_of(&frame, 1, 3).background, true_color(behind));
+        assert_eq!(style_of(&frame, 1, 3).foreground, true_color(mix((10, 20, 30), behind, alpha)));
+
+        // Without graphics the cells fade the fill themselves.
+        let cells = faded_box(false);
+        assert_eq!(
+            style_of(&cells, 2, 3).background,
+            true_color(mix((200, 100, 50), behind, alpha))
+        );
     }
 }

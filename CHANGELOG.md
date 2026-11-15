@@ -281,6 +281,9 @@ rerender }`.
 
 ### Fixed
 
+- On the Kitty route a box with `opacity` below 1 now fades the flat backgrounds of its children and
+  of its text runs with the rest of the box. The cells under it kept those backgrounds at full
+  strength, so they showed through the box's image unfaded.
 - A frame whose tables cannot be built no longer stalls the event drain. Its event leaves the
   queue and is reported once as a failed commit with its transaction, and the events behind it
   are delivered.
@@ -322,8 +325,11 @@ rerender }`.
   default `SelectionIndicator` and shared-element moves jumped instead of gliding and
   `hover:scale-105` on a flat button did nothing. The box is pixels only while the transform moves
   or resizes at least one of its pixels (a 0.3 px translate leaves it cells), and its border goes
-  with it, also when the sides differ in width. Text drawn by cells does not move with a
-  translated box: it stays where layout put it.
+  with it, also when the sides differ in width.
+- On the Kitty route the text of a box that `translate` or `scale` moves is drawn where the box is.
+  It stayed at its layout cells, so `hover:translate-x-1` or `active:scale-95` left a button's label
+  behind its background. The text is pixels only while the transform moves a pixel of its box and
+  keeps its glyph size under `scale`; text in the terminal's default color still stays in place.
 - A gliding `SelectionIndicator` could show for one frame at its destination, drawn by cells,
   while a `TabPanel` was fading in: the indicator shared one large image with the page around it,
   and when the terminal put off part of that image the cells drew the indicator without its

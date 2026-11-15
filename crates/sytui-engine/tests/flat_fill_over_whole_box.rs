@@ -24,6 +24,7 @@ const COLUMNS: u16 = 20;
 const ROWS: u16 = 8;
 type Rgb = [u8; 3];
 const CARD: Rgb = [0x20, 0x40, 0x80];
+const ROOT: Rgb = [0x10, 0x10, 0x10];
 const RUN: Rgb = [0, 0xff, 0];
 const BAND: Rgb = [0x30, 0x30, 0x30];
 const COVER: Rgb = [0xff, 0, 0];
@@ -305,18 +306,11 @@ fn close(left: Rgb, right: Rgb) -> bool {
     left.iter().zip(right).all(|(left, right)| left.abs_diff(right) <= 2)
 }
 
-/// Whether the last pixel of `cell` is `fill` as it shows through the card.
-///
-/// A translucent card fades `fill` over the root, and its image does hold `fill` at the card's
-/// opacity; that is what is asserted. The colour the terminal ends up showing is not: the
-/// cell layer leaves only the card's own box to the image, so the cell under it still paints
-/// the opaque fill of the box inside and the fill shows at full strength, not faded.
+/// Whether the last pixel of `cell` is `fill` as it shows through the card: as it is, or for
+/// the translucent card faded with the card over the root behind it.
 fn shows(whole: Whole, frame: &CommittedFrame, cell: (usize, usize), fill: Rgb) -> bool {
-    if whole != Whole::Opacity {
-        return close(shown(frame, cell), fill);
-    }
-    let images = image_pixels(frame, cell, CELL.0 - 1, CELL.1 - 1);
-    matches!(images[..], [[red, green, blue, CARD_ALPHA]] if close([red, green, blue], fill))
+    let required = if whole == Whole::Opacity { mix(fill, ROOT, CARD_ALPHA) } else { fill };
+    close(shown(frame, cell), required)
 }
 
 const SCENES: [Whole; 4] = [Whole::Shadow, Whole::SquareShadow, Whole::Gradient, Whole::Opacity];
@@ -391,6 +385,44 @@ fn a_later_sibling_hides_the_text_it_covers_and_shows_its_own() {
 fn a_shadowed_card_shows_its_own_fill() {
     for whole in [Whole::Shadow, Whole::SquareShadow] {
         assert_eq!(shown(&frame(whole), CARD_CELL), CARD, "{whole:?}");
+    }
+}
+
+#[test]
+fn a_translucent_card_fades_its_own_fill_over_what_is_behind_it() {
+    assert!(close(shown(&frame(Whole::Opacity), CARD_CELL), mix(CARD, ROOT, CARD_ALPHA)));
+}
+
+/// The text of a translucent card is ink in the card's image, so it fades with the card and
+/// stays readable: its strongest pixel is far from the fill and no stronger than the text
+/// colour faded over the root. The cells keep the text concealed, over what is behind the
+/// card and not over a fill the image shows too.
+#[test]
+fn a_translucent_card_fades_its_text() {
+    let frame = frame(Whole::Opacity);
+    let [red, green, blue] = ROOT;
+    // The strongest ink of a cell: the pixel that differs most in green from its fill.
+    let ink = |cell: (usize, usize), fill: Rgb| {
+        (0..CELL.1)
+            .flat_map(|y| (0..CELL.0).map(move |x| (x, y)))
+            .map(|(x, y)| shown_at(&frame, cell, x, y))
+            .max_by_key(|pixel| pixel[1].abs_diff(mix(fill, ROOT, CARD_ALPHA)[1]))
+            .expect("pixels")
+    };
+    for (cell, fill, colour) in
+        [(RUN_CELL, RUN, [0, 0, 0]), ((BAND_ROW, BAND_TEXT), BAND, [0xff, 0xff, 0xff])]
+    {
+        let style =
+            AnsiStyleTable::new().get(frame.screen().cell(cell.0, cell.1).expect("cell").style());
+        assert!(style.conceal, "{cell:?}: the image draws the glyph");
+        assert_eq!(style.background, AnsiColor::TrueColor { red, green, blue }, "{cell:?}");
+        let (shown, fill, full) =
+            (ink(cell, fill)[1], mix(fill, ROOT, CARD_ALPHA)[1], mix(colour, ROOT, CARD_ALPHA)[1]);
+        assert!(shown.abs_diff(fill) > 64, "{cell:?}: ink {shown} reads on {fill}");
+        assert!(
+            shown.abs_diff(fill) <= full.abs_diff(fill) + 2,
+            "{cell:?}: ink {shown}, not {full}"
+        );
     }
 }
 

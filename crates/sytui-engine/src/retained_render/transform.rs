@@ -3,10 +3,12 @@
 //! The retained values are applied to placement geometry before paint nodes are built, so a
 //! transformed box paints, clips and stacks like any other. Shortcuts, each a deliberate limit:
 //! - the origin is the box centre (Tailwind's default); `rotate`, `skew` and 3D are not lowered;
-//! - a scaled box and its media scale, but text drawn as pixels keeps its glyph size and only
-//!   follows the scaled box's centre (the raster text path has no scaled glyph form);
-//! - text drawn by cells does not move: the cell layer is built from the layout box, so the
-//!   label of a translated box stays where layout put it;
+//! - a scaled box and its media scale, but text keeps its glyph size and only follows the
+//!   scaled box's centre (the raster text path has no scaled glyph form);
+//! - the text of a box whose pixels moved is drawn as pixels where the box is, a surface of
+//!   its own text box above it, and returns to cell glyphs the frame the transform ends. Text
+//!   pixels cannot draw (a terminal-default foreground, reverse video) stays cells at the
+//!   layout box;
 //! - hit testing and layout keep the untransformed box, as `transform` does in CSS for layout;
 //! - an ancestor's overflow clip moves with the transform, other clips stay in place;
 //! - a flat box (cells at rest) paints its fill and border as a surface of its own while a

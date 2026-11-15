@@ -9,7 +9,7 @@
 use std::collections::BTreeSet;
 
 use sytui_engine::{
-    CommittedFrame, Engine, EngineResult, FramePipelineOptions, GraphicsDeferral,
+    AnsiStyleTable, CommittedFrame, Engine, EngineResult, FramePipelineOptions, GraphicsDeferral,
     GraphicsFramePlan, LayoutViewport, NoGraphicsDeferral, PixelDimensions, PixelGeometry,
     PixelGeometryEvidence, PixelGeometryGeneration, PixelGeometryWitness, RichStyleBudget,
 };
@@ -510,4 +510,124 @@ fn a_flat_box_carries_a_border_of_unequal_widths_on_the_surface() {
     for column in 10..20 {
         assert_eq!(frame.screen().text_at(0, column), None, "no border cell is drawn");
     }
+}
+
+/// The flat card holding the white label "MM" one cell in from its left edge, as a button's
+/// padding puts it: layout pixels 88..104 of row 0.
+fn labelled_scene(card_styles: &[(&str, &str)]) -> Engine {
+    let mut engine = flat_scene(card_styles);
+    let label = handle(4);
+    amend(
+        &mut engine,
+        vec![
+            Mutation::CreateText {
+                handle: label,
+                parent: handle(3),
+                text: BoundedText::try_from_str("MM", MAX_TEXT_BYTES).expect("text"),
+            },
+            style(handle(3), "padding-left", PropertyValue::Integer(1)),
+            style(label, "foreground", text("truecolor:ffffff")),
+            Mutation::Append { parent: handle(3), child: label },
+        ],
+    );
+    engine
+}
+
+/// The glyphs the terminal draws as cells; a concealed cell holds text a surface draws.
+fn cell_glyphs(frame: &CommittedFrame) -> String {
+    let table = AnsiStyleTable::new();
+    (0..usize::from(ROWS))
+        .flat_map(|row| (0..usize::from(COLUMNS)).map(move |column| (row, column)))
+        .filter(|&(row, column)| {
+            !table.get(frame.screen().cell(row, column).expect("cell").style()).conceal
+        })
+        .filter_map(|(row, column)| frame.screen().text_at(row, column))
+        .collect::<String>()
+        .replace(' ', "")
+}
+
+/// The device box `(left, top, right, bottom)` of the white label ink on the frame's surfaces.
+fn label_ink(frame: &CommittedFrame) -> Option<(i32, i32, i32, i32)> {
+    let mut ink: Option<(i32, i32, i32, i32)> = None;
+    for placement in frame.graphics().placements() {
+        let resource = frame
+            .graphics()
+            .resources()
+            .iter()
+            .find(|resource| resource.resource() == placement.resource())
+            .expect("surface resource");
+        let destination = placement.destination();
+        let width = resource.width() as usize;
+        for (index, pixel) in resource.rgba().chunks_exact(4).enumerate() {
+            // A uniform surface is one pixel the terminal scales: a fill, never a glyph.
+            if resource.rgba().len() == 4 || pixel[..3].iter().any(|channel| *channel < 200) {
+                continue;
+            }
+            let x = destination.x + i32::try_from(index % width).expect("x");
+            let y = destination.y + i32::try_from(index / width).expect("y");
+            let (left, top, right, bottom) = ink.unwrap_or((x, y, x + 1, y + 1));
+            ink = Some((left.min(x), top.min(y), right.max(x + 1), bottom.max(y + 1)));
+        }
+    }
+    ink
+}
+
+#[test]
+fn the_label_of_a_box_at_rest_is_cell_glyphs() {
+    let plain = kitty_frame(&mut labelled_scene(&[]));
+    assert_eq!(cell_glyphs(&plain), "MM");
+    assert_eq!(surfaces(&plain), []);
+    // An identity transform, and one too small to move a pixel.
+    for card_styles in
+        [&[("translate", "0 0 0 0 0 0"), ("scale", "1 1")][..], &[("translate", "0.3 0 0 0 0 0")]]
+    {
+        let frame = kitty_frame(&mut labelled_scene(card_styles));
+        assert_eq!(surfaces(&frame), [], "{card_styles:?}");
+        assert_eq!(plain.ansi().as_str(), frame.ansi().as_str(), "{card_styles:?}");
+        assert_eq!(plain.screen(), frame.screen(), "{card_styles:?}");
+    }
+}
+
+#[test]
+fn the_label_of_a_translated_box_is_drawn_where_the_box_is() {
+    // Two cells right: the label's box is pixels 104..120 of row 0.
+    let whole = kitty_frame(&mut labelled_scene(&[("translate", "0 0 2 0 0 0")]));
+    assert_eq!(cell_glyphs(&whole), "", "cells drew the label at its layout cells");
+    let (left, top, right, bottom) = label_ink(&whole).expect("the label is drawn as pixels");
+    assert!(104 <= left && right <= 120 && 0 <= top && bottom <= 16, "{:?}", label_ink(&whole));
+    // The label is a surface of its own text box, stacked above the card's.
+    assert_eq!(surfaces(&whole), [(CARD_LEFT + 16, 0, CARD_WIDTH, 64), (104, 0, 56, 16)]);
+    let [card, label] = whole.graphics().placements() else { panic!("two surfaces") };
+    assert!(card.z_index() < label.z_index());
+
+    // 5 px right: the same ink, 11 px left of where the two-cell move put it.
+    let fraction = kitty_frame(&mut labelled_scene(&[("translate", "5 0 0 0 0 0")]));
+    assert_eq!(cell_glyphs(&fraction), "", "cells drew the label at its layout cells");
+    assert_eq!(label_ink(&fraction), Some((left - 11, top, right - 11, bottom)));
+}
+
+#[test]
+fn the_label_of_a_scaled_box_is_drawn_inside_the_scaled_box() {
+    // `scale-95` about the centre (112, 32): the 64 px card spans 82..142 by 2..62. Glyphs
+    // keep their size and follow the centre, so the first row's ink moves down with it.
+    let rest = label_ink(&kitty_frame(&mut labelled_scene(&[("translate", "0 0 2 0 0 0")])))
+        .expect("the label is drawn as pixels");
+    let frame = kitty_frame(&mut labelled_scene(&[("scale", "0.95 0.95")]));
+    assert_eq!(cell_glyphs(&frame), "", "cells drew the label at its layout cells");
+    let (left, top, right, bottom) = label_ink(&frame).expect("the label is drawn as pixels");
+    assert!(82 <= left && right <= 142 && 2 <= top && bottom <= 62, "{:?}", label_ink(&frame));
+    assert!(rest.1 < top && right - left == rest.2 - rest.0, "{:?}", label_ink(&frame));
+}
+
+#[test]
+fn the_label_returns_to_cells_in_the_frame_the_transform_ends() {
+    let mut engine = labelled_scene(&[("translate", "0 0 2 0 0 0")]);
+    assert_eq!(cell_glyphs(&kitty_frame(&mut engine)), "");
+    let mut end = vec![style(handle(3), "translate", text("0 0 0 0 0 0"))];
+    end.push(Mutation::Commit { transaction: TransactionId::new(3).expect("transaction") });
+    let batch = MutationBatch::new(CURRENT_PROTOCOL_REVISION, end).expect("batch");
+    engine.apply_batch(&batch).expect("batch applies");
+    let frame = kitty_frame(&mut engine);
+    assert_eq!(cell_glyphs(&frame), "MM");
+    assert_eq!(label_ink(&frame), None);
 }

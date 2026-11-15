@@ -139,11 +139,10 @@ pub(super) fn needs_pixels(
     cell: PixelDimensions,
 ) -> bool {
     let PaintNode::NativeTextAnchor(anchor) = entry.node else { return false };
-    if anchor
-        .promotion
-        .as_ref()
-        .is_some_and(|reasons| reasons.contains(RasterPromotionReason::DisplayTypography))
-    {
+    if anchor.promotion.as_ref().is_some_and(|reasons| {
+        reasons.contains(RasterPromotionReason::DisplayTypography)
+            || reasons.contains(RasterPromotionReason::Transform)
+    }) {
         return true;
     }
     let margin =

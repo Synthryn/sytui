@@ -86,6 +86,8 @@ pub(crate) struct Fade {
     pub(crate) alpha: u8,
     /// The color depth the faded colors are quantized to.
     pub(crate) depth: crate::AnsiColorDepth,
+    /// Whether the cells show the text's own background; an image above them may hold it.
+    pub(crate) background: bool,
 }
 
 impl PaintSurface {

@@ -250,12 +250,14 @@ pub(crate) fn compact_rgb_style(
 
 /// Blend a compact style's colors toward an opaque backdrop, as a translucent
 /// group composites its content. Default colors are unknown and stay as they
-/// are; palette colors become the RGB they resolve to.
+/// are; palette colors become the RGB they resolve to. Without `background` the
+/// style loses its background: an image above the cell holds it.
 pub(crate) fn fade_compact_style(
     style: TextStyle,
     backdrop: (u8, u8, u8),
     alpha: u8,
     depth: AnsiColorDepth,
+    background: bool,
 ) -> TextStyle {
     let Some(ansi) = compact_style(style.id()) else { return style };
     let fade = |color: AnsiColor| match color {
@@ -269,8 +271,8 @@ pub(crate) fn fade_compact_style(
         }
     };
     let foreground = fade(ansi.foreground);
-    let background = fade(ansi.background);
-    if foreground.is_default() && background.is_default() {
+    let background = if background { fade(ansi.background) } else { CompactColor::Default };
+    if foreground.is_default() && ansi.background == AnsiColor::Default {
         return style;
     }
     let attributes = style.id() & ((1 << COMPACT_FOREGROUND_SHIFT) - 1);
