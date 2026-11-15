@@ -134,6 +134,10 @@ rerender }`.
 - A full native geometry snapshot keeps the placement and hit-region records it repeats, as a delta
   does, so a page switch revalidates and reprojects only the nodes that changed (about 40% of the
   showcase's): about 2 ms less main-thread time per showcase page switch.
+- The showcase scroll thumb is sized and placed with inline declarations, so a thumb position not
+  seen before no longer rebuilds the Tailwind sheet, and a page opened again draws its thumb in the
+  frame that shows the page: two frames per return instead of three for ArrowDown and Enter. A
+  scroll step that leaves the thumb on the same row is one frame, not two.
 - A scroll frame, and a frame that only restyles through Tailwind programs, patches the native
   scene, semantics and focus snapshot of the previous frame instead of rebuilding it: about 1.3 ms
   less per scroll frame of the showcase. The patch re-reads every node the frame restyled, so a

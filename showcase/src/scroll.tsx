@@ -1,9 +1,6 @@
 import { useRef, useState, type ReactElement, type ReactNode } from "react";
 import type { DirectHandle } from "sytui";
 
-/** Tailwind spacing units in one terminal row. */
-const ROW = 4;
-
 interface ScrollState {
   /** Rows scrolled past the top. */
   readonly offset: number;
@@ -13,13 +10,16 @@ interface ScrollState {
   readonly viewport: number;
 }
 
+interface Thumb {
+  readonly top: number;
+  readonly size: number;
+}
+
 /**
  * Where the thumb sits in a track as tall as the viewport: it covers the share of the content
  * that is visible, at least one row, and reaches the last row exactly when the content does.
  */
-export function thumbOf(
-  scroll: ScrollState,
-): { readonly top: number; readonly size: number } | null {
+export function thumbOf(scroll: ScrollState): Thumb | null {
   const { offset, extent, viewport } = scroll;
   if (viewport <= 0 || extent <= viewport) return null;
   const size = Math.max(1, Math.round((viewport * viewport) / extent));
@@ -28,28 +28,53 @@ export function thumbOf(
   return { top: Math.round(progress * travel), size };
 }
 
-/** A vertically scrolling column with a thumb at its right edge showing where the reader is. */
+/**
+ * A vertically scrolling column with a thumb at its right edge showing where the reader is.
+ * `contentKey` names the content: on a return to content measured before, the thumb is drawn in
+ * the same frame as the content rather than one frame later.
+ */
 export function ScrollPanel(props: {
   readonly className?: string;
+  readonly contentKey?: string;
   readonly children: ReactNode;
 }): ReactElement {
-  const [scroll, setScroll] = useState<ScrollState | null>(null);
+  const [thumb, setThumb] = useState<Thumb | null>(null);
+  const [shown, setShown] = useState(props.contentKey);
   const panel = useRef<DirectHandle>(null);
+  const measured = useRef<(ScrollState & { readonly width: number }) | null>(null);
+  /** Content rows per `contentKey` at the measured width and viewport. */
+  const extents = useRef(new Map<string | undefined, number>());
+  // The same thumb as an object of its own would be a second commit after every content change.
+  const place = (next: Thumb | null): void =>
+    setThumb((current) =>
+      current?.top === next?.top && current?.size === next?.size ? current : next,
+    );
+  if (shown !== props.contentKey) {
+    setShown(props.contentKey);
+    const extent = extents.current.get(props.contentKey);
+    const last = measured.current;
+    if (last !== null && extent !== undefined) {
+      // The layout keeps the offset across content and clamps it to the new end.
+      const offset = Math.min(last.offset, Math.max(0, extent - last.viewport));
+      place(thumbOf({ offset, extent, viewport: last.viewport }));
+    }
+  }
   const measure = (): void => {
     const state = panel.current?.getScroll() ?? null;
     const rect = panel.current?.getRect() ?? null;
     if (state === null || rect === null) return;
-    const next = { offset: state.offset.row, extent: state.extent.height, viewport: rect.height };
-    setScroll((current) =>
-      current !== null &&
-      current.offset === next.offset &&
-      current.extent === next.extent &&
-      current.viewport === next.viewport
-        ? current
-        : next,
-    );
+    const last = measured.current;
+    if (last?.width !== rect.width || last.viewport !== rect.height) extents.current.clear();
+    const next = {
+      offset: state.offset.row,
+      extent: state.extent.height,
+      viewport: rect.height,
+      width: rect.width,
+    };
+    measured.current = next;
+    extents.current.set(props.contentKey, next.extent);
+    place(thumbOf(next));
   };
-  const thumb = scroll === null ? null : thumbOf(scroll);
   return (
     <view className="flex flex-row flex-1 min-h-0">
       <view
@@ -60,8 +85,10 @@ export function ScrollPanel(props: {
       </view>
       <view className="flex flex-col w-1 shrink-0" aria-hidden>
         {thumb === null ? null : (
+          // Inline, not `mt-N h-N`: every new class token rebuilds the Tailwind sheet. 1rem is one row.
           <view
-            className={`bg-muted-foreground rounded-full w-1 mt-${thumb.top * ROW} h-${thumb.size * ROW}`}
+            className="bg-muted-foreground rounded-full w-1"
+            style={{ marginTop: `${String(thumb.top)}rem`, height: `${String(thumb.size)}rem` }}
           />
         )}
       </view>

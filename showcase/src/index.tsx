@@ -268,7 +268,7 @@ export function Showcase(props: ShowcaseProps = {}): ReactElement {
           ) : null}
           {showPage ? (
             <view className="flex flex-col flex-1 min-w-0 bg-card rounded-xl px-4 py-1 mr-2">
-              <ScrollPanel className="items-center">
+              <ScrollPanel className="items-center" contentKey={doc?.slug}>
                 {doc === undefined ? null : "Page" in doc ? (
                   <AppPageView
                     key={doc.slug}
