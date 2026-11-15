@@ -279,6 +279,7 @@ rerender }`.
 
 ### Removed
 
+- The removal-guard scripts and their gate steps, the scraped Tailwind compatibility inventory with its generators and contract, and unreachable modules (`host/custom-surface`, the modal-focus validator) are gone; `npm run knip` now fails the gate on source files no public entry reaches.
 - `examples/sytui-agent-console` (an internal consumer app; its packed-consumer role moved to the showcase) and `examples/sytui-pty-smoke` (moved to `packages/sytui/test/pty/`), with their workspaces, gate entries, release-contract scripts and the `runtime-console` CI stage.
 - The component catalogue (`spec/sytui/component-catalogue.*`, `@sytui/spec` `COMPONENT_CATALOGUE_METADATA`, Rust `sytui-protocol` `component_catalogue`, `scripts/legacy/*`, `npm run catalogue:*`), the dense-community semantic fixture, the catalogue gallery/pilot/reference qualification pages and the legacy-root commit benchmark scenario. The Kitty qualification scenarios and `scripts/bench/commit.mjs` run on the direct `run()` / `sytui/testing` path.
 - `NativeLayoutProbe` (`@sytui/host-node`) and the `@sytui/jsx` semantic lowering (`lowerSemanticTree`, `lowerSemanticTreeWithMetadata`, `projectNativeTree`, `semanticArtifactsForScene`, `semanticStyleState`, `actionIdForKey`) with their tests; `scripts/bench/commit.mjs` no longer counts layout probes. The TypeScript `StyleCompiler` stays: `StyleRetention` compiles host styles with it.

@@ -16,7 +16,7 @@ export function supportsCanonicalNodeVersion(version) {
 const REQUIRED_ROOT_RELEASE_SCRIPTS = Object.freeze({
   "check:dependencies":
     "node --test scripts/check/check-first-party-dependencies.test.mjs && node scripts/check/check-first-party-dependencies.mjs",
-  "check:retained-host-removal": "node scripts/check/check-retained-host-removal.mjs",
+  knip: "knip --production --include files",
   build: "node scripts/build/build-packages.mjs",
   "build:typescript": "node scripts/build/build-typescript-packages.mjs",
   typecheck: "tsc -p tsconfig.json --noEmit && tsc -p showcase/tsconfig.json --noEmit",
@@ -29,16 +29,15 @@ const REQUIRED_ROOT_RELEASE_SCRIPTS = Object.freeze({
   "tailwind:support:check": "tsx scripts/build/generate-tailwind-support.mjs --check",
   "docs:examples:check": "node scripts/check/docs-examples.mjs",
   "test:release":
-    "node --test scripts/check/check-graph.test.mjs scripts/check/check-parallel.test.mjs scripts/check/check-scheduler.test.mjs scripts/check/docs-examples.test.mjs scripts/bench/run.test.mjs scripts/bench/completion.test.mjs scripts/bench/check-budgets.test.mjs scripts/bench/pty-latency/stats.test.mjs scripts/ci/ci-tier.test.mjs scripts/ci/ci-stage-receipt.test.mjs scripts/release/release-check.test.mjs scripts/release/release-contract.test.mjs scripts/build/tailwind-compat.test.mjs scripts/build/tailwind-compatibility-contract.test.mjs scripts/build/tailwind-property-order.test.mjs scripts/build/validate-tailwind-terminal-mapping.test.mjs scripts/release/release-native-aggregate.test.mjs scripts/ci/release-ci-environment.test.mjs scripts/release/release-toolchain.test.mjs scripts/check/check-removal.test.mjs scripts/check/prepared-output.test.mjs scripts/release/packaged-closure.test.mjs scripts/release/clean-consumer.test.mjs scripts/build/clean.test.mjs scripts/release/local-package-bundle.test.mjs scripts/build/checkout-bootstrap.test.mjs scripts/check/check-rust.test.mjs scripts/check/lint-tests.test.mjs scripts/spec/spec-hashes.test.mjs",
+    "node --test scripts/check/check-graph.test.mjs scripts/check/check-parallel.test.mjs scripts/check/check-scheduler.test.mjs scripts/check/docs-examples.test.mjs scripts/bench/run.test.mjs scripts/bench/completion.test.mjs scripts/bench/check-budgets.test.mjs scripts/bench/pty-latency/stats.test.mjs scripts/ci/ci-tier.test.mjs scripts/ci/ci-stage-receipt.test.mjs scripts/release/release-check.test.mjs scripts/release/release-contract.test.mjs scripts/build/tailwind-property-order.test.mjs scripts/release/release-native-aggregate.test.mjs scripts/ci/release-ci-environment.test.mjs scripts/release/release-toolchain.test.mjs scripts/check/prepared-output.test.mjs scripts/release/packaged-closure.test.mjs scripts/release/clean-consumer.test.mjs scripts/build/clean.test.mjs scripts/release/local-package-bundle.test.mjs scripts/build/checkout-bootstrap.test.mjs scripts/check/check-rust.test.mjs scripts/check/lint-tests.test.mjs scripts/spec/spec-hashes.test.mjs",
   lint: "oxlint --type-aware --deny-warnings .",
   "lint:tests": "node scripts/check/lint-tests.mjs",
   "format:check": "oxfmt --check .",
   pack: "npm run pack:check --workspace=sytui --workspace=showcase --if-present",
   "check:rust": "node scripts/check/check-rust.mjs",
-  "check:removal": "node scripts/check/check-removal.mjs",
   check: "node scripts/check/check-parallel.mjs",
   "check:serial":
-    "npm run check:dependencies && npm run check:retained-host-removal && npm run protocol:check --workspace=sytui && npm run native:authoring-data:check && npm run build && npm run typecheck && npm run lint && npm run lint:tests && npm run format:check && npm run tailwind:property-order:check && npm run tailwind:property-order:validate && npm run tailwind:support:check && npm run docs:examples:check && npm run spec:hashes && npm run test:prepared && npm run check:removal && npm run pack",
+    "npm run check:dependencies && npm run knip && npm run protocol:check --workspace=sytui && npm run native:authoring-data:check && npm run build && npm run typecheck && npm run lint && npm run lint:tests && npm run format:check && npm run tailwind:property-order:check && npm run tailwind:property-order:validate && npm run tailwind:support:check && npm run docs:examples:check && npm run spec:hashes && npm run test:prepared && npm run pack",
 });
 const REQUIRED_PACKAGE_RELEASE_SCRIPTS = Object.freeze({
   sytui: Object.freeze({
@@ -47,7 +46,7 @@ const REQUIRED_PACKAGE_RELEASE_SCRIPTS = Object.freeze({
     lint: "oxlint --type-aware --deny-warnings src test scripts",
     "format:check": "oxfmt --config ../../.oxfmtrc.json --check src test scripts",
     "metadata:check": "node --test test/package-metadata.test.mjs",
-    test: "node ../../scripts/check/run-prepared-package-tests.mjs && vitest run --config vitest.config.ts && node --test scripts/native-provenance.test.mjs scripts/pack-check.test.mjs test/host/native-import-cycle.test.mjs test/host/host-barrel.test.mjs test/native-provenance-drift.test.mjs test/core/retained-host-removal.test.mjs test/public-contract-types.test.mjs test/public-import.test.mjs && node --test --test-concurrency=2 test/starter-import.test.mjs && npm run test:native-selection:pty && npm run test:terminal:pty && npm run test:lifecycle:pty && npm run test:pty-harness",
+    test: "node ../../scripts/check/run-prepared-package-tests.mjs && vitest run --config vitest.config.ts && node --test scripts/native-provenance.test.mjs scripts/pack-check.test.mjs test/host/native-import-cycle.test.mjs test/host/host-barrel.test.mjs test/native-provenance-drift.test.mjs test/public-contract-types.test.mjs test/public-import.test.mjs && node --test --test-concurrency=2 test/starter-import.test.mjs && npm run test:native-selection:pty && npm run test:terminal:pty && npm run test:lifecycle:pty && npm run test:pty-harness",
     "test:pty-harness":
       "node --test --test-concurrency=1 test/pty/pty-smoke.test.mjs test/pty/owned-pty-guardian.test.mjs",
     "test:lifecycle:pty":
@@ -64,7 +63,6 @@ const REQUIRED_SHOWCASE_RELEASE_SCRIPTS = Object.freeze({
     lint: "oxlint --type-aware --tsconfig tsconfig.build.json --deny-warnings --report-unused-disable-directives src test",
     "format:check": "oxfmt --check src test",
     test: "npm run build && vitest run --config vitest.config.ts && npm run pty && node --test test/packed-pipeline-adversarial.test.mjs test/packed-consumer-contract.test.mjs",
-    "pack:check": "npm run build && node ../scripts/release/pack-check-showcase.mjs",
   }),
 });
 

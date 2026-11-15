@@ -20,7 +20,6 @@ import {
 import { dirname, isAbsolute, join, relative, resolve, sep, win32 } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { gunzipSync } from "node:zlib";
-import { assertPackedRemoval } from "../check/check-removal.mjs";
 
 const TAR_COMMAND = process.platform === "win32" ? "tar.exe" : "tar";
 const CLOSURE_SCHEMA_VERSION = "0.1";
@@ -410,7 +409,8 @@ function inspectArchive(snapshot, environment) {
   });
   const files = new Set(output.split(/\r?\n/u).filter(Boolean));
   const contents = archiveTextContents(snapshot.bytes, files);
-  snapshot.inspection = { digest, files, contents, removalNames: new Set() };
+  snapshot.inspection = { digest, files, contents };
+  validatedArchives.set(digest, snapshot.inspection);
   return snapshot.inspection;
 }
 
@@ -459,23 +459,6 @@ export function archiveTextContents(compressed, files) {
   return undefined;
 }
 
-function assertArchiveRemoval(name, snapshot, files, environment) {
-  const inspection = inspectArchive(snapshot, environment);
-  if (inspection.removalNames.has(name)) return;
-  const contents = new Map();
-  for (const path of files) {
-    if (!ARCHIVE_TEXT_FILE.test(path)) continue;
-    const bytes = archiveFile(snapshot, path, environment);
-    if (bytes.includes(0)) continue;
-    contents.set(path, bytes.toString("utf8"));
-  }
-  assertPackedRemoval(name, files, contents);
-  inspection.removalNames.add(name);
-  const manifest = archiveFile(snapshot, "package/package.json", environment);
-  inspection.contents = new Map([["package/package.json", Buffer.from(manifest)]]);
-  validatedArchives.set(inspection.digest, inspection);
-}
-
 export function archiveDigestRecord(entry, archive, closureRoot) {
   const bytes = readFileSync(archive);
   return Object.freeze({
@@ -498,7 +481,6 @@ function archiveRecord(entry, archive, environment, closureRoot) {
     throw new Error(`packaged closure archive version differs for ${entry.manifest.name}`);
   }
   const files = archiveRecords(snapshot, environment);
-  assertArchiveRemoval(entry.manifest.name, snapshot, files, environment);
   if (!files.has("package/package.json")) {
     throw new Error(`packaged closure archive has no package manifest for ${entry.manifest.name}`);
   }
@@ -667,7 +649,6 @@ function assertRecords(directory, records, kind, environment, semantic) {
       throw new Error(`packaged closure archive metadata is stale for ${record.name}`);
     }
     const files = archiveRecords(snapshot, environment);
-    assertArchiveRemoval(record.name, snapshot, files, environment);
     if (!files.has("package/package.json")) {
       throw new Error(`packaged closure archive has no package manifest for ${record.name}`);
     }

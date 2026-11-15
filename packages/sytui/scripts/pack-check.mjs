@@ -32,7 +32,6 @@ import {
   packagedClosureArchives,
   resolveNpmInvocation,
 } from "../../../scripts/release/packaged-closure.mjs";
-import { assertPackedRemoval } from "../../../scripts/check/check-removal.mjs";
 import { assertInstalledRuntimeGraph, tarballDigests } from "./pack-registry.mjs";
 import {
   packOfflineExternalPackages,
@@ -250,7 +249,7 @@ function packedTextContents(name, tarball, files, environment) {
       runCommand(TAR_COMMAND, ["-xOf", tarball, path], {
         cwd: REPOSITORY_ROOT,
         env: environment,
-        label: `reading packed ${name} removal inventory`,
+        label: `reading packed ${name} text inventory`,
       }),
     );
   }
@@ -356,7 +355,6 @@ export function assertPackedArchive(
     return;
   }
   const packedText = packedTextContents(name, tarball, files, environment);
-  assertPackedRemoval(name, files, packedText);
   assertNoInternalSpecifiers(name, packedText);
   const nativeFiles = packedNativeAvailableFiles(tarball, environment);
   for (const required of [

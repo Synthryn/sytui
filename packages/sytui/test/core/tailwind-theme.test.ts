@@ -54,10 +54,7 @@ describe("Tailwind v4 theme and custom utility boundary", () => {
   });
 
   it("retains lossless source spelling and representative compatibility values", () => {
-    const source = readFileSync(
-      new URL("../../../../spec/tailwind-compat-tailwind-theme.css", import.meta.url),
-      "utf8",
-    );
+    const source = readFileSync(new URL("../fixtures/tailwind/theme.css", import.meta.url), "utf8");
     const theme = requireTheme(source);
     expect(theme.source).toBe(source);
     expect(theme.serialize()).toBe(source);

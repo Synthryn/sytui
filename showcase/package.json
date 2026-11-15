@@ -35,7 +35,6 @@
     "format": "oxfmt --write src test",
     "format:check": "oxfmt --check src test",
     "pack": "npm pack --ignore-scripts --dry-run",
-    "pack:check": "npm run build && node ../scripts/release/pack-check-showcase.mjs",
     "check": "npm run test && npm run lint && npm run format:check && npm run pack && npm run pack:install"
   },
   "dependencies": {

@@ -63,7 +63,7 @@ programs and evaluates them against element state and the style environment
 (color scheme, reduced motion, pointer, capabilities), so a state change needs
 no JavaScript restyle. Classes with no terminal meaning are reported, or reject
 in strict mode. The record contract is versioned; the compatibility claims live
-in `spec/tailwind-compatibility-contract.json`.
+in the Tailwind coverage tests under `packages/sytui/test/core/`.
 
 ## Kitty-first rendering with cell fallback
 

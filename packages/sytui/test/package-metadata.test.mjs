@@ -369,16 +369,6 @@ test("documents the current incubation-alpha contract", () => {
     manifestDigest: childVtSurfaceManifest.manifestDigest,
     migrationKey: "contract-major-minor",
   });
-  const tailwindContractManifest = readJson(
-    join(REPOSITORY_ROOT, "spec/tailwind-compatibility-contract.json"),
-  );
-  assert.deepEqual(metadata.tailwindContract, {
-    id: tailwindContractManifest.contractId,
-    revision: tailwindContractManifest.revision,
-    manifest: "spec/tailwind-compatibility-contract.json",
-    manifestDigest: tailwindContractManifest.manifestDigest,
-    migrationKey: "contract-major-minor",
-  });
   assert.deepEqual(Object.keys(metadata.channels), ["incubation-alpha"]);
   assert.deepEqual(metadata.channels["incubation-alpha"], {
     version: "0.0.0",

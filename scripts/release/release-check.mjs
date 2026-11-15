@@ -893,16 +893,12 @@ function runCommand(command, args, root, label, environment) {
 
 const GATE_STEPS = Object.freeze([
   Object.freeze({ label: "check:dependencies", args: ["run", "check:dependencies"] }),
-  Object.freeze({
-    label: "check:retained-host-removal",
-    args: ["run", "check:retained-host-removal"],
-  }),
+  Object.freeze({ label: "knip", args: ["run", "knip"] }),
   Object.freeze({ label: "build:typescript", args: ["run", "build:typescript"] }),
   Object.freeze({ label: "typecheck", args: ["run", "typecheck"] }),
   Object.freeze({ label: "lint", args: ["run", "lint"] }),
   Object.freeze({ label: "format", args: ["run", "format:check"] }),
   Object.freeze({ label: "tests", args: ["run", "test"] }),
-  Object.freeze({ label: "check:removal", args: ["run", "check:removal"] }),
   Object.freeze({ label: "pack", args: ["run", "pack"] }),
   Object.freeze({ label: "rust", args: ["run", "check:rust"] }),
 ]);

@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import inventory from "../../../../spec/tailwind-compat.json" with { type: "json" };
-import mapping from "../../../../spec/tailwind-terminal-mapping.json" with { type: "json" };
+import variants from "../fixtures/tailwind/variants.json" with { type: "json" };
 
 import {
   composeStyleVariants,
@@ -22,7 +21,7 @@ const IMPLEMENTED_STATE_VARIANTS = new Set([
   "selected",
   "expanded",
 ]);
-const CANONICAL_VARIANT_NAMES = inventory.variants.map((entry) => entry.name);
+const CANONICAL_VARIANT_NAMES = variants.inventoryVariants;
 const COMPOUND_VARIANT_REGISTRATION_ROOTS = new Set(["not"]);
 const IMPLEMENTED_CANONICAL_VARIANT_NAMES = CANONICAL_VARIANT_NAMES.filter(
   (name) => name !== "@" && isImplementedCanonicalVariant(name),
@@ -36,14 +35,10 @@ const UNSUPPORTED_CANONICAL_VARIANT_NAMES = CANONICAL_VARIANT_NAMES.filter(
 const PARSEABLE_CANONICAL_VARIANT_NAMES = CANONICAL_VARIANT_NAMES.filter(
   (name) => name !== "@" && !COMPOUND_VARIANT_REGISTRATION_ROOTS.has(name),
 );
-const MAPPED_UNSUPPORTED_CANONICAL_VARIANT_NAMES = mapping.variants
+const MAPPED_UNSUPPORTED_CANONICAL_VARIANT_NAMES = variants.mappedVariants
   .filter((entry) => entry.name !== "" && entry.name !== "not" && !entry.supported)
   .map((entry) => entry.name);
-const MALFORMED_INVENTORY_VARIANT_SPELLINGS = mapping.entries.flatMap((entry) =>
-  entry.tokens
-    .filter((token) => token.endsWith(":") || token.includes("::"))
-    .map((token) => token.replace(/^\./u, "")),
-);
+const MALFORMED_INVENTORY_VARIANT_SPELLINGS = variants.malformedVariantSpellings;
 
 function isImplementedCanonicalVariant(name: string): boolean {
   if (IMPLEMENTED_STATE_VARIANTS.has(name)) return true;
@@ -573,7 +568,7 @@ describe("Tailwind-style variant composition", () => {
         UNSUPPORTED_CANONICAL_VARIANT_NAMES.length +
         COMPOUND_VARIANT_REGISTRATION_ROOTS.size +
         1,
-    ).toBe(inventory.variants.length);
+    ).toBe(variants.inventoryVariants.length);
   });
 
   it("keeps named @container variants separate from viewport breakpoints", () => {

@@ -381,57 +381,6 @@ void test("reuses archive validation without trusting stale records or changed b
   }
 });
 
-for (const format of ["ustar", "pax"]) {
-  void test(`scans changed ${format} archives after warming the digest cache`, () => {
-    const { root, revision, closure } = sourceFixture();
-    try {
-      const manifest = JSON.parse(readFileSync(join(closure.directory, "manifest.json"), "utf8"));
-      const record = manifest.packages[0];
-      const staging = join(root, "staging");
-      const packageRoot = join(staging, "package");
-      mkdirSync(packageRoot, { recursive: true });
-      copyFileSync(
-        join(root, "packages/fixture-package/package.json"),
-        join(packageRoot, "package.json"),
-      );
-      // Exercise ustar prefixes as well as PAX extended path records.
-      const nested = join(packageRoot, "nested".repeat(15));
-      mkdirSync(nested);
-      const member = join(nested, "member".repeat(12) + ".js");
-      const archive = join(closure.directory, record.archive);
-      for (const source of [
-        "export const valid = true;",
-        'void import("@sytui/core/layout.js");',
-      ]) {
-        writeFileSync(member, source);
-        execFileSync(process.platform === "win32" ? "tar.exe" : "tar", [
-          `--format=${format}`,
-          "-czf",
-          archive,
-          "-C",
-          staging,
-          "package",
-        ]);
-        const bytes = readFileSync(archive);
-        record.bytes = bytes.byteLength;
-        record.sha256 = createHash("sha256").update(bytes).digest("hex");
-        writePackagedClosureManifest(closure.directory, manifest);
-        const verify = () =>
-          assertPackagedClosure(closure.directory, { expectedSourceRevision: revision });
-        if (source.startsWith("export")) {
-          assert.equal(verify().manifest.packages.length, 1);
-          assert.equal(verify().manifest.packages.length, 1);
-        } else {
-          assert.throws(verify, /removed module layout/u);
-          assert.throws(verify, /removed module layout/u);
-        }
-      }
-    } finally {
-      rmSync(root, { force: true, recursive: true });
-    }
-  });
-}
-
 void test("reads a module larger than a megabyte from an archive only tar can list", () => {
   const { root, revision, closure } = sourceFixture();
   try {

@@ -50,7 +50,7 @@ fn variant_sample(pattern: &str) -> String {
         .replace("<value>", "open")
 }
 
-// Generated from `spec/tailwind-terminal-mapping.json`, excluding compound
+// Mirrors `packages/sytui/test/fixtures/tailwind/variants.json`, excluding compound
 // registration roots that are not runtime variant inputs.
 const MAPPED_UNSUPPORTED_CANONICAL_VARIANTS: &[&str] = &[
     "@",

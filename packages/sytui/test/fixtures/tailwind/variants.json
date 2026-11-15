@@ -1,0 +1,719 @@
+{
+  "inventoryVariants": [
+    "@",
+    "@2xl",
+    "@2xs",
+    "@3xl",
+    "@3xs",
+    "@4xl",
+    "@5xl",
+    "@6xl",
+    "@7xl",
+    "@container-size",
+    "@lg",
+    "@max",
+    "@max-[960px]",
+    "@max-2xl",
+    "@max-2xs",
+    "@max-3xl",
+    "@max-3xs",
+    "@max-4xl",
+    "@max-5xl",
+    "@max-6xl",
+    "@max-7xl",
+    "@max-lg",
+    "@max-md",
+    "@max-sm",
+    "@max-xl",
+    "@max-xs",
+    "@md",
+    "@min",
+    "@min-[475px]",
+    "@sm",
+    "@sm/main",
+    "@xl",
+    "@xs",
+    "*",
+    "**",
+    "2xl",
+    "active",
+    "after",
+    "any-pointer-coarse",
+    "any-pointer-fine",
+    "any-pointer-none",
+    "aria",
+    "aria-busy",
+    "aria-checked",
+    "aria-disabled",
+    "aria-expanded",
+    "aria-hidden",
+    "aria-pressed",
+    "aria-readonly",
+    "aria-required",
+    "aria-selected",
+    "autofill",
+    "backdrop",
+    "before",
+    "checked",
+    "contrast-less",
+    "contrast-more",
+    "dark",
+    "data",
+    "default",
+    "details-content",
+    "disabled",
+    "empty",
+    "enabled",
+    "even",
+    "file",
+    "first",
+    "first-letter",
+    "first-line",
+    "first-of-type",
+    "focus",
+    "focus-visible",
+    "focus-within",
+    "forced-colors",
+    "group",
+    "has",
+    "hover",
+    "in",
+    "in-range",
+    "indeterminate",
+    "inert",
+    "invalid",
+    "inverted-colors",
+    "landscape",
+    "last",
+    "last-of-type",
+    "lg",
+    "ltr",
+    "marker",
+    "max",
+    "max-2xl",
+    "max-lg",
+    "max-md",
+    "max-sm",
+    "max-xl",
+    "md",
+    "min",
+    "motion-reduce",
+    "motion-safe",
+    "noscript",
+    "not",
+    "nth",
+    "nth-last",
+    "nth-last-of-type",
+    "nth-of-type",
+    "odd",
+    "only",
+    "only-of-type",
+    "open",
+    "optional",
+    "orientation",
+    "out-of-range",
+    "peer",
+    "placeholder",
+    "placeholder-shown",
+    "pointer-coarse",
+    "pointer-fine",
+    "pointer-none",
+    "portrait",
+    "prefers-color-scheme",
+    "prefers-contrast",
+    "prefers-reduced-motion",
+    "print",
+    "read-only",
+    "required",
+    "rtl",
+    "scripting",
+    "selection",
+    "sm",
+    "starting",
+    "supports",
+    "target",
+    "user-invalid",
+    "user-valid",
+    "valid",
+    "visited",
+    "xl"
+  ],
+  "mappedVariants": [
+    {
+      "name": "@",
+      "supported": false
+    },
+    {
+      "name": "@2xl",
+      "supported": true
+    },
+    {
+      "name": "@2xs",
+      "supported": true
+    },
+    {
+      "name": "@3xl",
+      "supported": true
+    },
+    {
+      "name": "@3xs",
+      "supported": true
+    },
+    {
+      "name": "@4xl",
+      "supported": true
+    },
+    {
+      "name": "@5xl",
+      "supported": true
+    },
+    {
+      "name": "@6xl",
+      "supported": true
+    },
+    {
+      "name": "@7xl",
+      "supported": true
+    },
+    {
+      "name": "@container-size",
+      "supported": false
+    },
+    {
+      "name": "@lg",
+      "supported": true
+    },
+    {
+      "name": "@max",
+      "supported": false
+    },
+    {
+      "name": "@max-[960px]",
+      "supported": true
+    },
+    {
+      "name": "@max-2xl",
+      "supported": true
+    },
+    {
+      "name": "@max-2xs",
+      "supported": true
+    },
+    {
+      "name": "@max-3xl",
+      "supported": true
+    },
+    {
+      "name": "@max-3xs",
+      "supported": true
+    },
+    {
+      "name": "@max-4xl",
+      "supported": true
+    },
+    {
+      "name": "@max-5xl",
+      "supported": true
+    },
+    {
+      "name": "@max-6xl",
+      "supported": true
+    },
+    {
+      "name": "@max-7xl",
+      "supported": true
+    },
+    {
+      "name": "@max-lg",
+      "supported": true
+    },
+    {
+      "name": "@max-md",
+      "supported": true
+    },
+    {
+      "name": "@max-sm",
+      "supported": true
+    },
+    {
+      "name": "@max-xl",
+      "supported": true
+    },
+    {
+      "name": "@max-xs",
+      "supported": true
+    },
+    {
+      "name": "@md",
+      "supported": true
+    },
+    {
+      "name": "@min",
+      "supported": false
+    },
+    {
+      "name": "@min-[475px]",
+      "supported": true
+    },
+    {
+      "name": "@sm",
+      "supported": true
+    },
+    {
+      "name": "@sm/main",
+      "supported": true
+    },
+    {
+      "name": "@xl",
+      "supported": true
+    },
+    {
+      "name": "@xs",
+      "supported": true
+    },
+    {
+      "name": "*",
+      "supported": false
+    },
+    {
+      "name": "**",
+      "supported": false
+    },
+    {
+      "name": "2xl",
+      "supported": true
+    },
+    {
+      "name": "active",
+      "supported": true
+    },
+    {
+      "name": "after",
+      "supported": false
+    },
+    {
+      "name": "any-pointer-coarse",
+      "supported": false
+    },
+    {
+      "name": "any-pointer-fine",
+      "supported": false
+    },
+    {
+      "name": "any-pointer-none",
+      "supported": false
+    },
+    {
+      "name": "aria",
+      "supported": false
+    },
+    {
+      "name": "aria-busy",
+      "supported": false
+    },
+    {
+      "name": "aria-checked",
+      "supported": false
+    },
+    {
+      "name": "aria-disabled",
+      "supported": false
+    },
+    {
+      "name": "aria-expanded",
+      "supported": false
+    },
+    {
+      "name": "aria-hidden",
+      "supported": false
+    },
+    {
+      "name": "aria-pressed",
+      "supported": false
+    },
+    {
+      "name": "aria-readonly",
+      "supported": false
+    },
+    {
+      "name": "aria-required",
+      "supported": false
+    },
+    {
+      "name": "aria-selected",
+      "supported": false
+    },
+    {
+      "name": "autofill",
+      "supported": false
+    },
+    {
+      "name": "backdrop",
+      "supported": false
+    },
+    {
+      "name": "before",
+      "supported": false
+    },
+    {
+      "name": "checked",
+      "supported": true
+    },
+    {
+      "name": "contrast-less",
+      "supported": false
+    },
+    {
+      "name": "contrast-more",
+      "supported": false
+    },
+    {
+      "name": "dark",
+      "supported": false
+    },
+    {
+      "name": "data",
+      "supported": false
+    },
+    {
+      "name": "default",
+      "supported": false
+    },
+    {
+      "name": "details-content",
+      "supported": false
+    },
+    {
+      "name": "disabled",
+      "supported": true
+    },
+    {
+      "name": "empty",
+      "supported": false
+    },
+    {
+      "name": "enabled",
+      "supported": false
+    },
+    {
+      "name": "even",
+      "supported": false
+    },
+    {
+      "name": "file",
+      "supported": false
+    },
+    {
+      "name": "first",
+      "supported": false
+    },
+    {
+      "name": "first-letter",
+      "supported": false
+    },
+    {
+      "name": "first-line",
+      "supported": false
+    },
+    {
+      "name": "first-of-type",
+      "supported": false
+    },
+    {
+      "name": "focus",
+      "supported": true
+    },
+    {
+      "name": "focus-visible",
+      "supported": true
+    },
+    {
+      "name": "focus-within",
+      "supported": true
+    },
+    {
+      "name": "forced-colors",
+      "supported": false
+    },
+    {
+      "name": "group",
+      "supported": false
+    },
+    {
+      "name": "has",
+      "supported": false
+    },
+    {
+      "name": "hover",
+      "supported": true
+    },
+    {
+      "name": "in",
+      "supported": false
+    },
+    {
+      "name": "in-range",
+      "supported": false
+    },
+    {
+      "name": "indeterminate",
+      "supported": false
+    },
+    {
+      "name": "inert",
+      "supported": false
+    },
+    {
+      "name": "invalid",
+      "supported": false
+    },
+    {
+      "name": "inverted-colors",
+      "supported": false
+    },
+    {
+      "name": "landscape",
+      "supported": false
+    },
+    {
+      "name": "last",
+      "supported": false
+    },
+    {
+      "name": "last-of-type",
+      "supported": false
+    },
+    {
+      "name": "lg",
+      "supported": true
+    },
+    {
+      "name": "ltr",
+      "supported": false
+    },
+    {
+      "name": "marker",
+      "supported": false
+    },
+    {
+      "name": "max",
+      "supported": false
+    },
+    {
+      "name": "max-2xl",
+      "supported": true
+    },
+    {
+      "name": "max-lg",
+      "supported": true
+    },
+    {
+      "name": "max-md",
+      "supported": true
+    },
+    {
+      "name": "max-sm",
+      "supported": true
+    },
+    {
+      "name": "max-xl",
+      "supported": true
+    },
+    {
+      "name": "md",
+      "supported": true
+    },
+    {
+      "name": "min",
+      "supported": false
+    },
+    {
+      "name": "motion-reduce",
+      "supported": true
+    },
+    {
+      "name": "motion-safe",
+      "supported": true
+    },
+    {
+      "name": "noscript",
+      "supported": false
+    },
+    {
+      "name": "not",
+      "supported": false
+    },
+    {
+      "name": "nth",
+      "supported": false
+    },
+    {
+      "name": "nth-last",
+      "supported": false
+    },
+    {
+      "name": "nth-last-of-type",
+      "supported": false
+    },
+    {
+      "name": "nth-of-type",
+      "supported": false
+    },
+    {
+      "name": "odd",
+      "supported": false
+    },
+    {
+      "name": "only",
+      "supported": false
+    },
+    {
+      "name": "only-of-type",
+      "supported": false
+    },
+    {
+      "name": "open",
+      "supported": false
+    },
+    {
+      "name": "optional",
+      "supported": false
+    },
+    {
+      "name": "orientation",
+      "supported": false
+    },
+    {
+      "name": "out-of-range",
+      "supported": false
+    },
+    {
+      "name": "peer",
+      "supported": false
+    },
+    {
+      "name": "placeholder",
+      "supported": false
+    },
+    {
+      "name": "placeholder-shown",
+      "supported": false
+    },
+    {
+      "name": "pointer-coarse",
+      "supported": false
+    },
+    {
+      "name": "pointer-fine",
+      "supported": false
+    },
+    {
+      "name": "pointer-none",
+      "supported": false
+    },
+    {
+      "name": "portrait",
+      "supported": false
+    },
+    {
+      "name": "prefers-color-scheme",
+      "supported": false
+    },
+    {
+      "name": "prefers-contrast",
+      "supported": false
+    },
+    {
+      "name": "prefers-reduced-motion",
+      "supported": false
+    },
+    {
+      "name": "print",
+      "supported": false
+    },
+    {
+      "name": "read-only",
+      "supported": false
+    },
+    {
+      "name": "required",
+      "supported": false
+    },
+    {
+      "name": "rtl",
+      "supported": false
+    },
+    {
+      "name": "scripting",
+      "supported": false
+    },
+    {
+      "name": "selection",
+      "supported": false
+    },
+    {
+      "name": "sm",
+      "supported": true
+    },
+    {
+      "name": "starting",
+      "supported": false
+    },
+    {
+      "name": "supports",
+      "supported": false
+    },
+    {
+      "name": "target",
+      "supported": false
+    },
+    {
+      "name": "user-invalid",
+      "supported": false
+    },
+    {
+      "name": "user-valid",
+      "supported": false
+    },
+    {
+      "name": "valid",
+      "supported": false
+    },
+    {
+      "name": "visited",
+      "supported": false
+    },
+    {
+      "name": "xl",
+      "supported": true
+    }
+  ],
+  "malformedVariantSpellings": [
+    "sm:",
+    "md:",
+    "lg:",
+    "xl:",
+    "placeholder-transparent::placeholder",
+    "placeholder-current::placeholder",
+    "placeholder-black::placeholder",
+    "placeholder-white::placeholder",
+    "placeholder-gray-600::placeholder",
+    "placeholder-red-600::placeholder",
+    "placeholder-orange-600::placeholder",
+    "placeholder-yellow-600::placeholder",
+    "placeholder-green-600::placeholder",
+    "placeholder-teal-600::placeholder",
+    "placeholder-blue-600::placeholder",
+    "placeholder-indigo-600::placeholder",
+    "placeholder-purple-600::placeholder",
+    "placeholder-pink-600::placeholder",
+    "placeholder-gray-100::placeholder",
+    "placeholder-gray-200::placeholder",
+    "placeholder-gray-300::placeholder",
+    "placeholder-gray-400::placeholder",
+    "placeholder-gray-500::placeholder",
+    "placeholder-gray-700::placeholder",
+    "placeholder-gray-800::placeholder",
+    "placeholder-gray-900::placeholder"
+  ]
+}

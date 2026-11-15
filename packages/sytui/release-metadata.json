@@ -65,12 +65,5 @@
       "deprecation": "document-before-removal",
       "migration": "contract-major-minor"
     }
-  },
-  "tailwindContract": {
-    "id": "sytui.tailwind.compatibility",
-    "revision": "0.39",
-    "manifest": "spec/tailwind-compatibility-contract.json",
-    "manifestDigest": "0966f41a2ebbb4dfe096de61b3f77eb30b1340624517b17942333cd6182d758e",
-    "migrationKey": "contract-major-minor"
   }
 }

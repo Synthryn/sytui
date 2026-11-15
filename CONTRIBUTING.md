@@ -68,13 +68,14 @@ by role under [`scripts/`](scripts/README.md):
   Packed native provenance checks stream each gzip archive once to a private
   temporary tar snapshot, then retain the exact-member, link, duplicate-header,
   checksum, and attestation checks against that snapshot. The temporary snapshot
-  is removed on success and failure. Packed-removal inventory uses the shared
+  is removed on success and failure. Packed text inventory uses the shared
   plain-ustar text reader rather than decompressing an archive for every source
   file; unsupported headers retain the per-member tar fallback.
 
 - Focused gates include `npm run typecheck`, `npm run lint`,
   `npm run format:check`, `npm run check:dependencies`,
-  `npm run check:removal`, and `npm run check:retained-host-removal`.
+  and `npm run knip`, which fails on source files unreachable from the
+  package's public entry points.
   `npm run format` writes files; use `format:check` to validate only.
 - `npm run lint:tests` is the advisory test-quality lint, also run by
   `npm run check`. It reports constant or self-comparison assertions,
@@ -446,8 +447,8 @@ Runtime smoke jobs share one deadline across all packed consumers. When
 diagnosing a deadline at the PTY step, compare its start time with the job
 deadline before treating it as a child-process hang. Packed consumers recheck
 closure inventories, archive digests, metadata and source identity on every read.
-Within a process, archive listings and successful removal-policy scans are cached
-by archive SHA-256 (and package name for removal policy). Plain ustar text members
+Within a process, archive listings are cached
+by archive SHA-256. Plain ustar text members
 are read together in memory after tar validates the listing; extended archives
 retain tar's member-reading behavior. No cache survives the process or bypasses
 descriptor identity checks. A job deadline alone does not identify a stalled PTY

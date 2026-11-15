@@ -19,7 +19,7 @@ function fixture(overrides = {}) {
     workspaces: ["packages/*", "showcase"],
     scripts: {
       "check:serial":
-        "npm run static && npm run build && npm run typecheck && npm run test:prepared && npm run check:removal && npm run pack",
+        "npm run static && npm run build && npm run typecheck && npm run test:prepared && npm run check:docs && npm run pack",
       static: "node scripts/static.mjs --check && node --test scripts/static.test.mjs",
       typecheck: "tsc -p tsconfig.json --noEmit",
       build: "node scripts/build/build-packages.mjs",
@@ -27,7 +27,7 @@ function fixture(overrides = {}) {
       "test:prepared": "node scripts/check/run-prepared-package-tests.mjs --root",
       test: "npm run test:release && npm run test --workspaces --if-present",
       "test:release": "node --test scripts/a.test.mjs scripts/b.test.mjs",
-      "check:removal": "node scripts/check/check-removal.mjs",
+      "check:docs": "node scripts/check/docs-examples.mjs",
       pack: "npm run pack:check --workspaces --if-present",
       ...overrides,
     },
@@ -110,7 +110,7 @@ void test("static checks have no deps, post-build gates wait for TypeScript, tes
         assert.equal(entry.env.SYTUI_USE_PREPARED_OUTPUTS, "1");
       }
     }
-    assert.deepEqual(named("check-removal.mjs").deps, [record.id]);
+    assert.deepEqual(named("docs-examples.mjs").deps, [record.id]);
     assert.deepEqual(named("pack-check.mjs").deps, [record.id]);
     assert.equal(
       named("pack-check.mjs").env.npm_package_json,
@@ -269,21 +269,19 @@ void test("skipping a task removes it and releases its dependents", () => {
   }
 });
 
-void test("the repository gate expands into an acyclic graph that plans every workspace pack check", () => {
+void test("the repository gate expands into an acyclic graph that plans the package pack check", () => {
   const tasks = buildCheckGraph({ root: ROOT, cpus: 8, env: { PATH: process.env.PATH ?? "" } });
   assert.equal(
     criticalPaths(tasks).size,
     tasks.length,
     "graph validates: no cycles, no unknown deps",
   );
-  for (const workspace of ["packages/sytui", "showcase"]) {
-    assert.ok(
-      tasks.some(
-        (entry) => entry.id.startsWith(`${workspace} ::`) && /pack-check/u.test(entry.command),
-      ),
-      `${workspace} pack check is planned`,
-    );
-  }
+  assert.ok(
+    tasks.some(
+      (entry) => entry.id.startsWith("packages/sytui ::") && /pack-check/u.test(entry.command),
+    ),
+    "packages/sytui pack check is planned",
+  );
 });
 
 void test("cargo steps share a lock and the packed starter install takes the whole CPU budget", () => {

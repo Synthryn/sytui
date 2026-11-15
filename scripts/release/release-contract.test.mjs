@@ -524,7 +524,7 @@ void test("rejects no-op and partial critical release scripts", () => {
         "lint",
         "pack",
         "check:rust",
-        "check:removal",
+        "knip",
         "native:authoring-data:check",
         "check",
         "check:serial",
@@ -542,8 +542,8 @@ void test("rejects no-op and partial critical release scripts", () => {
 
       const canonicalCheck = rootManifest.scripts["check:serial"];
       const reorderedCheck = canonicalCheck.replace(
-        "npm run check:retained-host-removal && npm run protocol:check --workspace=sytui",
-        "npm run protocol:check --workspace=sytui && npm run check:retained-host-removal",
+        "npm run knip && npm run protocol:check --workspace=sytui",
+        "npm run protocol:check --workspace=sytui && npm run knip",
       );
       const missingDependencyCheck = canonicalCheck.replace("npm run check:dependencies && ", "");
       const missingCheck = canonicalCheck.replace(
