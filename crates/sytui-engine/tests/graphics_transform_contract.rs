@@ -881,7 +881,7 @@ fn pixel_box(
     matches: impl Fn(&[u8; 4]) -> bool,
 ) -> Option<(i32, i32, i32, i32)> {
     let mut found: Option<(i32, i32, i32, i32)> = None;
-    for (index, pixel) in screen.iter().enumerate().filter(|(_, pixel)| matches(pixel)) {
+    for (index, _) in screen.iter().enumerate().filter(|(_, pixel)| matches(pixel)) {
         let x = i32::try_from(index % width).expect("x");
         let y = i32::try_from(index / width).expect("y");
         let (left, top, right, bottom) = found.unwrap_or((x, y, x + 1, y + 1));

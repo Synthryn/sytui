@@ -136,18 +136,22 @@ void test("a 1x1 a=t upload is content whatever its footprint; only a=T 1x1 is a
   assert.deepEqual(query.unmodelled, []);
 });
 
+const at = (keys) => ({ keys, col: 3, row: 2 });
+
 void test("a placement given columns and rows is drawn scaled to that cell box", () => {
   const cell = { width: 10, height: 22 };
   const upload = { width: 90, height: 44 };
-  const at = (keys) => ({ keys, col: 3, row: 2 });
   // A 22 px crop over two rows is 44 px tall, from the cell origin plus the offset.
-  assert.deepEqual(shownRect(at({ y: "6", w: "90", h: "22", c: "9", r: "2", Y: "6" }), upload, cell), {
-    crop: { left: 0, top: 6, width: 90, height: 22 },
-    left: 20,
-    top: 28,
-    width: 90,
-    height: 44,
-  });
+  assert.deepEqual(
+    shownRect(at({ y: "6", w: "90", h: "22", c: "9", r: "2", Y: "6" }), upload, cell),
+    {
+      crop: { left: 0, top: 6, width: 90, height: 22 },
+      left: 20,
+      top: 28,
+      width: 90,
+      height: 44,
+    },
+  );
   // Without a cell box the crop keeps its own size.
   const own = shownRect(at({ y: "6", w: "90", h: "22", Y: "6" }), upload, cell);
   assert.deepEqual([own.width, own.height], [90, 22]);
