@@ -143,6 +143,15 @@ fn kitty_frame(engine: &mut Engine) -> CommittedFrame {
 
 /// The Kitty frame of a terminal that does not show the surfaces `deferral` names this frame.
 fn kitty_frame_deferring(engine: &mut Engine, deferral: &dyn GraphicsDeferral) -> CommittedFrame {
+    kitty_frame_on(engine, CELL, deferral)
+}
+
+/// The Kitty frame of a terminal whose cells are `cell` pixels.
+fn kitty_frame_on(
+    engine: &mut Engine,
+    cell: (u32, u32),
+    deferral: &dyn GraphicsDeferral,
+) -> CommittedFrame {
     let viewport = LayoutViewport { columns: u32::from(COLUMNS), rows: u32::from(ROWS) };
     let layout = engine.layout(viewport).expect("layout");
     let generation = PixelGeometryGeneration::new(1, "kitty", 1).expect("generation");
@@ -155,8 +164,8 @@ fn kitty_frame_deferring(engine: &mut Engine, deferral: &dyn GraphicsDeferral) -
     let witness = PixelGeometryWitness::try_new(
         layout.viewport,
         generation.clone(),
-        observed(CELL.0, CELL.1),
-        observed(u32::from(COLUMNS) * CELL.0, u32::from(ROWS) * CELL.1),
+        observed(cell.0, cell.1),
+        observed(u32::from(COLUMNS) * cell.0, u32::from(ROWS) * cell.1),
     )
     .expect("witness");
     let geometry = PixelGeometry::from_observed(&layout, Some(&witness), &generation)
@@ -781,5 +790,159 @@ fn default_colour_and_reverse_video_labels_at_rest_stay_cells() {
         assert_eq!(surfaces(&frame), [], "{label_styles:?}");
         assert_eq!(plain.ansi().as_str(), frame.ansi().as_str(), "{label_styles:?}");
         assert_eq!(plain.screen(), frame.screen(), "{label_styles:?}");
+    }
+}
+
+/// A one-row rounded box after the ten-cell spacer, padded two cells each side around the
+/// seven-cell label "Default": columns 10..21, the label in columns 12..19.
+fn padded_label_scene(card_translate: &str, label_styles: &[(&str, &str)]) -> Engine {
+    let (root, spacer, card, label) = (handle(1), handle(2), handle(3), handle(4));
+    let mut mutations = vec![
+        Mutation::CreateRoot { handle: root },
+        Mutation::CreateView { handle: spacer, parent: root },
+        Mutation::CreateView { handle: card, parent: root },
+        Mutation::CreateText {
+            handle: label,
+            parent: card,
+            text: BoundedText::try_from_str("Default", MAX_TEXT_BYTES).expect("text"),
+        },
+        style(root, "direction", text("row")),
+        style(root, "width", PropertyValue::Integer(i64::from(COLUMNS))),
+        style(root, "height", PropertyValue::Integer(i64::from(ROWS))),
+        style(spacer, "width", PropertyValue::Integer(10)),
+        style(spacer, "height", PropertyValue::Integer(1)),
+        style(card, "height", PropertyValue::Integer(1)),
+        style(card, "padding-left", PropertyValue::Integer(2)),
+        style(card, "padding-right", PropertyValue::Integer(2)),
+        style(card, "radius", PropertyValue::Integer(6)),
+        style(card, "background", text("blue")),
+        style(card, "translate", text(card_translate)),
+    ];
+    mutations.extend(label_styles.iter().map(|(name, value)| style(label, name, text(value))));
+    mutations.extend([
+        Mutation::Append { parent: card, child: label },
+        Mutation::Append { parent: root, child: spacer },
+        Mutation::Append { parent: root, child: card },
+        Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") },
+    ]);
+    let batch = MutationBatch::new(CURRENT_PROTOCOL_REVISION, mutations).expect("batch");
+    let mut engine = Engine::new();
+    engine.apply_batch(&batch).expect("batch applies");
+    engine
+}
+
+/// The frame's surfaces as a terminal shows them: each resource over its destination, cut to
+/// the visible part, blended in placement order onto a transparent screen of `cell` cells.
+fn composed(frame: &CommittedFrame, cell: (u32, u32)) -> (usize, Vec<[u8; 4]>) {
+    let width = usize::from(COLUMNS) * cell.0 as usize;
+    let height = usize::from(ROWS) * cell.1 as usize;
+    let mut screen = vec![[0_u8; 4]; width * height];
+    for placement in frame.graphics().placements() {
+        let Some(visible) = placement.visible_destination() else { continue };
+        let resource = frame
+            .graphics()
+            .resources()
+            .iter()
+            .find(|resource| resource.resource() == placement.resource())
+            .expect("surface resource");
+        let destination = placement.destination();
+        for y in visible.y..visible.y + i32::try_from(visible.height).expect("height") {
+            for x in visible.x..visible.x + i32::try_from(visible.width).expect("width") {
+                let (Ok(column), Ok(row)) = (usize::try_from(x), usize::try_from(y)) else {
+                    continue;
+                };
+                if column >= width || row >= height {
+                    continue;
+                }
+                let source = |at: i32, origin: i32, shown: u32, stored: u32| {
+                    (at - origin) as usize * stored as usize / shown as usize
+                };
+                let from = source(y, destination.y, destination.height, resource.height())
+                    * resource.width() as usize
+                    + source(x, destination.x, destination.width, resource.width());
+                let pixel = &resource.rgba()[from * 4..][..4];
+                let under = &mut screen[row * width + column];
+                let alpha = u32::from(pixel[3]);
+                for channel in 0..3 {
+                    let mixed = u32::from(pixel[channel]) * alpha
+                        + u32::from(under[channel]) * (255 - alpha);
+                    under[channel] = u8::try_from(mixed / 255).expect("channel");
+                }
+                under[3] = under[3].max(pixel[3]);
+            }
+        }
+    }
+    (width, screen)
+}
+
+/// The box `(left, top, right, bottom)` of the composed pixels `matches` accepts.
+fn pixel_box(
+    (width, screen): &(usize, Vec<[u8; 4]>),
+    matches: impl Fn(&[u8; 4]) -> bool,
+) -> Option<(i32, i32, i32, i32)> {
+    let mut found: Option<(i32, i32, i32, i32)> = None;
+    for (index, pixel) in screen.iter().enumerate().filter(|(_, pixel)| matches(pixel)) {
+        let x = i32::try_from(index % width).expect("x");
+        let y = i32::try_from(index / width).expect("y");
+        let (left, top, right, bottom) = found.unwrap_or((x, y, x + 1, y + 1));
+        found = Some((left.min(x), top.min(y), right.max(x + 1), bottom.max(y + 1)));
+    }
+    found
+}
+
+#[test]
+fn the_label_of_a_box_moved_part_of_a_row_keeps_its_glyph_size_and_its_box_its_height() {
+    // `translate-y-1`: four logical pixels, a sixteenth of the cell height each.
+    const PART: &str = "0 0 0 4 0 0";
+    const ONE_ROW: &str = "0 0 0 16 0 0";
+    // The blue box is (36, 114, 200); white and the scheme's default foreground are brighter.
+    let bright = |pixel: &[u8; 4]| pixel[3] == 255 && pixel[0] > 132;
+    let painted = |pixel: &[u8; 4]| pixel[3] == 255;
+    for cell in [(8_u32, 16_u32), (10, 22)] {
+        let (wide, tall) =
+            (i32::try_from(cell.0).expect("width"), i32::try_from(cell.1).expect("height"));
+        let shift = (tall + 2) / 4;
+        let frame_of = |card_translate: &str, label_styles: &[(&str, &str)]| {
+            let mut engine = padded_label_scene(card_translate, label_styles);
+            let frame = kitty_frame_on(&mut engine, cell, &NoGraphicsDeferral);
+            assert_eq!(cell_glyphs(&frame), "", "{cell:?}: cells drew the label");
+            composed(&frame, cell)
+        };
+        for label_styles in [&[][..], &[("foreground", "truecolor:ffffff")]] {
+            let part = frame_of(PART, label_styles);
+            // The box keeps its one-row layout height, four logical pixels down.
+            assert_eq!(
+                pixel_box(&part, painted),
+                Some((10 * wide, shift, 21 * wide, shift + tall)),
+                "{cell:?} {label_styles:?}"
+            );
+            // The same glyphs as one whole row down, where every pixel lands on the cell grid.
+            let (left, top, right, bottom) =
+                pixel_box(&part, bright).expect("the label is drawn as pixels");
+            let whole = pixel_box(&frame_of(ONE_ROW, label_styles), bright);
+            assert_eq!(
+                Some((left, top - shift + tall, right, bottom - shift + tall)),
+                whole,
+                "{cell:?} {label_styles:?}"
+            );
+            // Ink inside the label's seven cells, a capital's height: over half a row, under one.
+            assert!(12 * wide <= left && right <= 19 * wide, "{cell:?} {left}..{right}");
+            assert!(right - left > 6 * wide, "{cell:?} {left}..{right}");
+            assert!(shift < top && bottom < shift + tall, "{cell:?} {top}..{bottom}");
+            assert!(bottom - top > tall / 2, "{cell:?} {top}..{bottom}");
+        }
+        // Reverse video fills exactly the label's cells; the glyphs are the box's blue.
+        let reversed = frame_of(PART, &[("emphasis", "inverse")]);
+        assert_eq!(
+            pixel_box(&reversed, bright),
+            Some((12 * wide, shift, 19 * wide, shift + tall)),
+            "{cell:?}"
+        );
+        let blue = |pixel: &[u8; 4]| pixel[3] == 255 && pixel[0] < 132;
+        let glyphs = reversed.1.iter().enumerate().filter(|(index, pixel)| {
+            let x = i32::try_from(index % reversed.0).expect("x");
+            (12 * wide..19 * wide).contains(&x) && blue(pixel)
+        });
+        assert!(glyphs.count() >= 8, "{cell:?}: no glyph ink in the reversed cells");
     }
 }

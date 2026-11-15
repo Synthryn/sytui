@@ -238,6 +238,10 @@ impl KittyFrameBridge {
                     )
                 });
                 command = command.with_field(KittyField::VirtualPlacement);
+            } else if result.shows_at_source_size() {
+                command
+                    .fields
+                    .retain(|field| !matches!(field, KittyField::Columns(_) | KittyField::Rows(_)));
             }
             self.placement_geometry.insert(placement.id, result);
             if placeholder {

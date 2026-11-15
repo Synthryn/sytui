@@ -22,7 +22,7 @@ import {
   runInPty,
   SETTLED_QUIET_SECONDS,
 } from "./harness.mjs";
-import { decodeRgbaUploads, parseGraphicsStream } from "./kitty-model.mjs";
+import { decodeRgbaUploads, parseGraphicsStream, shownRect } from "./kitty-model.mjs";
 import { renderCells, renderStyledCells } from "./screen-model.mjs";
 import { compose } from "./showcase-frame.mjs";
 
@@ -106,17 +106,15 @@ function composedBox(run, end) {
   for (const command of livePlacements(parseGraphicsStream(drawn).commands)) {
     const upload = uploads.get(command.imageId);
     if (upload === undefined) continue;
-    const number = (name, fallback) => Number(command.keys[name] ?? fallback);
-    const cropLeft = number("x", 0);
-    const cropTop = number("y", 0);
-    const cropRight = cropLeft + number("w", upload.width);
-    const cropBottom = cropTop + number("h", upload.height);
-    const originX = (command.col - 1) * CELL.width + number("X", 0) - cropLeft;
-    const originY = (command.row - 1) * CELL.height + number("Y", 0) - cropTop;
-    for (let y = cropTop; y < cropBottom; y += 1) {
-      for (let x = cropLeft; x < cropRight; x += 1) {
-        if (!isRed(upload.rgba, (y * upload.width + x) * 4)) continue;
-        add(originX + x, originY + y, originX + x + 1, originY + y + 1);
+    const shown = shownRect(command, upload, CELL);
+    const { crop } = shown;
+    // A placement given a cell box has its crop scaled to it, as a terminal draws it.
+    for (let y = 0; y < shown.height; y += 1) {
+      const sourceY = crop.top + Math.floor((y * crop.height) / shown.height);
+      for (let x = 0; x < shown.width; x += 1) {
+        const sourceX = crop.left + Math.floor((x * crop.width) / shown.width);
+        if (!isRed(upload.rgba, (sourceY * upload.width + sourceX) * 4)) continue;
+        add(shown.left + x, shown.top + y, shown.left + x + 1, shown.top + y + 1);
       }
     }
   }

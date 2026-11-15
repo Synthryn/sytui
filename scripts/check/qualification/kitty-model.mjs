@@ -344,3 +344,28 @@ export function decodeRgbaUploads(bytes) {
 }
 
 const KITTY_APC_PATTERN = new RegExp(`${ESC}_G([^;${ESC}]*)(?:;([^${ESC}]*))?${ESC}\\\\`, "gu");
+
+/**
+ * Where a terminal draws a placement: its crop of `upload` (`x,y,w,h`) from the cell the cursor
+ * was in plus the `X,Y` pixel offsets, scaled to `c` columns by `r` rows when either is given and
+ * at the crop's own size otherwise.
+ * @param {{ keys: Record<string, string>, col: number, row: number }} command
+ * @param {{ width: number, height: number }} upload
+ * @param {{ width: number, height: number }} cell
+ */
+export function shownRect(command, upload, cell) {
+  const number = (name, fallback) => Number(command.keys[name] ?? fallback);
+  const crop = {
+    left: number("x", 0),
+    top: number("y", 0),
+    width: number("w", upload.width),
+    height: number("h", upload.height),
+  };
+  return {
+    crop,
+    left: (command.col - 1) * cell.width + number("X", 0),
+    top: (command.row - 1) * cell.height + number("Y", 0),
+    width: command.keys.c === undefined ? crop.width : number("c", 0) * cell.width,
+    height: command.keys.r === undefined ? crop.height : number("r", 0) * cell.height,
+  };
+}

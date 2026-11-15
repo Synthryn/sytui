@@ -195,6 +195,25 @@ fn subcell_scroll_reissues_the_placement_for_a_changed_pixel_offset() {
 }
 
 #[test]
+fn an_unscaled_surface_cut_inside_a_cell_is_placed_at_its_own_size() {
+    // A two-row surface holding a one-row box a transform moved 5 px down, cut to that box.
+    // With `c=2,r=2` Kitty draws the 16 px crop 27 px tall and Ghostty 32.
+    let (text, graphics) = proof();
+    let mut plan = bridge_plan(ClipRect::new(16, 0, 16, 32), Some(ClipRect::new(16, 5, 16, 16)));
+    plan.resources[0].width = 16;
+    plan.resources[0].height = 32;
+    plan.resources[0].rgba = vec![255; 16 * 32 * 4];
+    let (_, frame) =
+        KittyFrameBridge::new().prepare(b"", &plan, Some(&text), Some(&graphics)).expect("frame");
+    let placement = b"\x1b[1;3H\x1b_Ga=p,i=1,p=1,x=0,y=5,w=16,h=16,Y=5,C=1,z=-1\x1b\\\x1b8";
+    assert!(
+        frame.as_bytes().ends_with(placement),
+        "{:?}",
+        String::from_utf8_lossy(frame.as_bytes())
+    );
+}
+
+#[test]
 fn unsupported_interactive_evidence_recreates_with_absolute_positioning() {
     let (text, graphics) = proof();
     let initial = bridge_plan(ClipRect::new(0, 0, 8, 16), Some(ClipRect::new(0, 0, 8, 16)));

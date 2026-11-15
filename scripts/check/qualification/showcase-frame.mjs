@@ -15,7 +15,7 @@ import {
   SETTLED_QUIET_SECONDS,
   skipOrRequire,
 } from "./harness.mjs";
-import { decodeRgbaUploads, parseGraphicsStream } from "./kitty-model.mjs";
+import { decodeRgbaUploads, parseGraphicsStream, shownRect } from "./kitty-model.mjs";
 import { decodePng, encodePng } from "./png.mjs";
 import { renderStyledCells } from "./screen-model.mjs";
 
@@ -125,20 +125,10 @@ export function compose(run, screen, end = run.stepOffsets.at(-1).offset) {
   for (const command of livePlacements(parseGraphicsStream(drawn).commands)) {
     const upload = uploads.get(command.imageId);
     if (upload === undefined) continue;
-    const number = (name, fallback) => Number(command.keys[name] ?? fallback);
-    const crop = {
-      left: number("x", 0),
-      top: number("y", 0),
-      width: number("w", upload.width),
-      height: number("h", upload.height),
-    };
-    // A placement given a cell box scales its crop to that box; otherwise it shows it 1:1.
-    const shown = {
-      width: command.keys.c === undefined ? crop.width : number("c", 0) * cell.width,
-      height: command.keys.r === undefined ? crop.height : number("r", 0) * cell.height,
-    };
-    const originX = (command.col - 1) * cell.width + number("X", 0);
-    const originY = (command.row - 1) * cell.height + number("Y", 0);
+    const shown = shownRect(command, upload, cell);
+    const { crop } = shown;
+    const originX = shown.left;
+    const originY = shown.top;
     for (let y = 0; y < shown.height; y += 1) {
       const screenY = originY + y;
       if (screenY < 0 || screenY >= height) continue;

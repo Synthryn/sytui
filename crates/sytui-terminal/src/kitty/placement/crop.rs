@@ -146,6 +146,28 @@ pub(crate) struct KittyCropResult {
     pub(crate) generation: u64,
 }
 
+impl KittyCropResult {
+    /// Whether the placement is shown at the size of its source crop instead
+    /// of over its cell footprint.
+    ///
+    /// A terminal scales a placement given columns and rows to that cell box,
+    /// and terminals disagree on whether an offset box still ends on the cell
+    /// boundary. A crop that is already the size of its visible destination
+    /// needs no scaling, so one that does not fill whole cells (a box a
+    /// transform moved by part of a cell) is placed without a cell box.
+    /// shortcut: a crop that is both scaled and off the cell grid (a uniform
+    /// 1x1 surface under a clip that ends inside a cell) still fills its
+    /// footprint; raster it at device size if that ever shows.
+    pub(crate) fn shows_at_source_size(&self) -> bool {
+        let visible = self.visible_destination;
+        let fills_cells = u64::from(visible.width)
+            == u64::from(self.footprint.columns) * u64::from(self.cell.width)
+            && u64::from(visible.height)
+                == u64::from(self.footprint.rows) * u64::from(self.cell.height);
+        (self.source.width, self.source.height) == (visible.width, visible.height) && !fills_cells
+    }
+}
+
 /// The stable failure classification for Kitty crop lowering.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum KittyCropErrorKind {
@@ -595,6 +617,29 @@ mod tests {
         let expected = Some(TerminalPlacementGeometry::new(0, 0, 2, 2));
         assert_eq!(target_cell_footprint(&geometry), Ok(expected));
         assert_eq!(target_cell_footprint(&geometry), Ok(expected));
+    }
+
+    #[test]
+    fn only_an_unscaled_crop_off_the_cell_grid_is_shown_at_its_own_size() {
+        // A 9x2-cell surface (10x22 px cells) holding a one-row box moved 6 px down.
+        let lowered = |resource: (u32, u32), clip: KittyPixelRect| {
+            let geometry = KittyPixelGeometry {
+                destination: KittyPixelRect::new(220, 66, 90, 44),
+                visible_destination: Some(clip),
+                cell: CellDimensions::new(10, 22),
+                generation: 1,
+            };
+            let resource = crate::GraphicsDimensions { width: resource.0, height: resource.1 };
+            lower_crop_parts(resource, None, &geometry).expect("crop").expect("visible")
+        };
+        let moved = lowered((90, 44), KittyPixelRect::new(220, 72, 90, 22));
+        assert_eq!(moved.source, CropRect::new(0, 6, 90, 22));
+        // Its footprint is two rows: scaled over them the 22 px box would draw 38 or 44 px tall.
+        assert_eq!((moved.footprint.columns, moved.footprint.rows), (9, 2));
+        assert!(moved.shows_at_source_size());
+        // Whole cells need no exception, and a scaled crop needs its cell box.
+        assert!(!lowered((90, 44), KittyPixelRect::new(220, 66, 90, 44)).shows_at_source_size());
+        assert!(!lowered((1, 1), KittyPixelRect::new(220, 72, 90, 22)).shows_at_source_size());
     }
 
     #[test]
