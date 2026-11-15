@@ -14,14 +14,14 @@ use sytui_protocol::{NodeId, PropertyValue};
 use tiny_skia::Mask;
 
 use crate::frame_pipeline::{CellSidecar, build_cell_sidecar, text_frame_for_node};
-use crate::layout_mapping::display_size;
+use crate::layout_mapping::{LayoutMapper, display_size, proportional_display_request, text_cells};
 use crate::raster::RasterCanvas;
 use crate::{
     AnsiColor, AnsiStyleTable, EngineError, EngineState, FontFamily, FontRequest, FontSystem,
     FramePipelineError, FramePipelineOptions, GlyphAtlas, LayoutPlacement, LayoutResult,
     NativeTextAnchor, PaintClipShape, PaintNode, PaintOrder, PaintOrderEntry, PaintRect,
-    PaintStackingScope, PaintTransform, PixelDimensions, RasterPromotionReason, TextFrame,
-    rasterize,
+    PaintStackingScope, PaintTransform, PixelDimensions, RasterPromotionReason, ShapeError,
+    TextFrame, rasterize,
 };
 
 /// Logical pixels of one cell's height; shaped text is fitted to it and
@@ -41,12 +41,63 @@ const INK_MARGIN_Y_DIVISOR: u32 = 5;
 pub(crate) struct TextFonts {
     system: Option<FontSystem>,
     atlas: GlyphAtlas,
+    /// Shaped widest-line advances by request, size and text: layout asks for
+    /// every display heading on every solve.
+    advances: std::collections::HashMap<String, f32>,
 }
+
+/// Entries one engine remembers before starting over.
+const ADVANCE_MEMO_ENTRIES: usize = 256;
 
 impl TextFonts {
     fn parts(&mut self) -> (&mut FontSystem, &mut GlyphAtlas) {
         (self.system.get_or_insert_with(FontSystem::new), &mut self.atlas)
     }
+
+    /// Whole layout cells the widest line of display `text` needs on the pixel
+    /// route: the advance [`TextRaster::draw`] shapes it at, rounded up to
+    /// cells of `cell` device pixels.
+    pub(crate) fn display_cells(
+        &mut self,
+        text: &str,
+        request: &FontRequest,
+        size: u32,
+        cell: PixelDimensions,
+    ) -> Result<u32, ShapeError> {
+        let key = format!("{request:?}|{size}|{text}");
+        let advance = if let Some(advance) = self.advances.get(&key) {
+            *advance
+        } else {
+            let nominal = LOGICAL_CELL_HEIGHT * size as f32;
+            let (system, _) = self.parts();
+            let mut widest = 0.0_f32;
+            for line in text.split('\n') {
+                let fitted = fitted_size(system, request, nominal, line)?;
+                widest = widest.max(system.shape(line, request, fitted, &[])?.advance());
+            }
+            if self.advances.len() >= ADVANCE_MEMO_ENTRIES {
+                self.advances.clear();
+            }
+            self.advances.insert(key, widest);
+            widest
+        };
+        let device = advance * cell.height() as f32 / LOGICAL_CELL_HEIGHT;
+        // The shaped advance is a float; a hair of slack keeps an exact
+        // multiple of a cell from rounding up a whole extra cell.
+        Ok(((device / cell.width() as f32 - 1e-3).ceil().max(1.0)) as u32)
+    }
+}
+
+/// The size at which a non-monospace face's line height fills `nominal`.
+fn fitted_size(
+    system: &mut FontSystem,
+    request: &FontRequest,
+    nominal: f32,
+    text: &str,
+) -> Result<f32, ShapeError> {
+    let line = system.shape(text, request, nominal, &[])?;
+    let line = line.ascent() + line.descent();
+    Ok(if line > 0.0 { nominal * nominal / line } else { nominal })
 }
 
 impl fmt::Debug for TextFonts {
@@ -123,14 +174,31 @@ fn text_paint(state: &EngineState, node: &crate::node::RetainedNode) -> TextPain
     } else {
         (foreground, None)
     };
+    let size = display_size(&node.styles);
+    let request = font_request(node, style.bold, style.italic);
+    TextPaint {
+        color,
+        fill,
+        approximate: style.reverse || style.foreground == AnsiColor::Default,
+        request,
+        size,
+    }
+}
+
+/// The face a node's text is drawn in: its authored family and weight, else a
+/// heading's sans or a cell's monospace.
+pub(crate) fn font_request(
+    node: &crate::node::RetainedNode,
+    bold: bool,
+    italic: bool,
+) -> FontRequest {
     let weight = match node.styles.get("fontWeight") {
         Some(PropertyValue::Integer(weight)) => {
             u16::try_from((*weight).clamp(100, 900)).unwrap_or(400)
         }
-        _ if style.bold => 700,
+        _ if bold => 700,
         _ => 400,
     };
-    let size = display_size(&node.styles);
     let family = match node.styles.get("fontFamily") {
         Some(PropertyValue::Text(name)) => match name.as_str() {
             "sans" => FontFamily::Sans,
@@ -139,16 +207,10 @@ fn text_paint(state: &EngineState, node: &crate::node::RetainedNode) -> TextPain
         },
         // One-cell text keeps the cell grid's monospace columns; a display
         // size has left the grid and reads as a heading.
-        _ if size > 1 => FontFamily::Sans,
+        _ if display_size(&node.styles) > 1 => FontFamily::Sans,
         _ => FontFamily::Mono,
     };
-    TextPaint {
-        color,
-        fill,
-        approximate: style.reverse || style.foreground == AnsiColor::Default,
-        request: FontRequest { family, weight, italic: style.italic },
-        size,
-    }
+    FontRequest { family, weight, italic }
 }
 
 /// Whether the node's text uses typography terminal cells cannot draw: a
@@ -337,6 +399,18 @@ impl<'a> TextRaster<'a> {
         // A display size lays out as if each cell were `size` cells wide.
         let mut scaled = *placement;
         scaled.content_rect.width = (scaled.content_rect.width / size).max(1);
+        // Proportional text reserved its shaped width, not `size` cells per
+        // character: wrap at the characters that width holds.
+        if let (Some(request), Some(text)) =
+            (proportional_display_request(node), LayoutMapper::node_text(node))
+        {
+            let reserved = self.fonts.display_cells(text, &request, size, self.cell);
+            if let (Ok(reserved), Ok((chars, _))) = (reserved, text_cells(text)) {
+                let columns = u64::from(placement.content_rect.width) * chars as u64
+                    / u64::from(reserved.max(1));
+                scaled.content_rect.width = u32::try_from(columns).unwrap_or(u32::MAX).max(1);
+            }
+        }
         text_frame_for_node(node, &scaled, true, self.options.profile)
     }
 
@@ -365,6 +439,7 @@ impl<'a> TextRaster<'a> {
             .map_err(|error| {
                 FramePipelineError::Engine(EngineError::invalid_input(error.to_string()))
             })?;
+        let proportional = proportional_display_request(node).is_some();
         for run in runs(&frame) {
             let shape = |system: &mut FontSystem, size: f32| {
                 system.shape(&run.text, &paint.request, size, &[]).map_err(|error| {
@@ -377,23 +452,27 @@ impl<'a> TextRaster<'a> {
             let mut fitted = if let Some(size) = mono_size {
                 size
             } else {
-                let line = shape(system, nominal)?;
-                let line = line.ascent() + line.descent();
-                if line > 0.0 { nominal * nominal / line } else { nominal }
+                fitted_size(system, &paint.request, nominal, &run.text).map_err(|error| {
+                    FramePipelineError::Engine(EngineError::invalid_input(error.to_string()))
+                })?
             };
             let mut shaped = shape(system, fitted)?;
             // The face is proportional, the cells are not: a run never draws
             // wider than the cells that hold (and conceal) its text, so its
             // glyphs stay over their own cells.
             let wide = shaped.advance() * device_scale;
-            let room = (run.width as f32) * (cell_width as f32);
+            let column = i64::try_from(run.column).unwrap_or(0);
+            let left = i64::from(anchor.bounds.x) + column * cell_width;
+            let mut room = (run.width as f32) * (cell_width as f32);
+            if proportional {
+                // Its box is its shaped width, not a cell per character.
+                room = (i64::from(anchor.bounds.x) + i64::from(anchor.bounds.width) - left) as f32;
+            }
             if wide > room && room > 0.0 {
                 fitted *= room / wide;
                 shaped = shape(system, fitted)?;
             }
-            let column = i64::try_from(run.column).unwrap_or(0);
             let row = i64::try_from(run.row).unwrap_or(0);
-            let left = i64::from(anchor.bounds.x) + column * cell_width;
             let top = i64::from(anchor.bounds.y) + row * cell_height;
             if let Some([red, green, blue, alpha]) = paint.fill {
                 let cells = PaintRect::new(

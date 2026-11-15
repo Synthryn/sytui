@@ -733,7 +733,7 @@ impl From<LayoutMappingError> for LayoutError {
 ///
 /// Padding, border widths and sizes that arrive as lowered `sum()/min()/max()` text resolve
 /// through the same D-05 resolver layout uses, so paint never applies a second rounding rule.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub(crate) struct PaintLengths {
     mapper: LayoutMapper,
     context: StyleResolutionContext,

@@ -94,7 +94,7 @@ const MEASURE_HEIGHT: [&str; 2] = ["measureHeight", "intrinsicHeight"];
 impl LayoutMapper {
     /// Map all visible retained roots into one synthetic layout root.
     pub(crate) fn map_state(
-        self,
+        &self,
         state: &EngineState,
         measurements: &BTreeMap<NodeId, LayoutSize>,
         viewport: LayoutViewport,
@@ -108,7 +108,7 @@ impl LayoutMapper {
     /// whose retained inputs changed since then. The result equals a full mapping. The returned
     /// count covers only freshly lowered nodes.
     pub(crate) fn map_state_with_count(
-        self,
+        &self,
         state: &EngineState,
         measurements: &BTreeMap<NodeId, LayoutSize>,
         viewport: LayoutViewport,
@@ -153,7 +153,7 @@ impl LayoutMapper {
     }
 
     fn map_children(
-        self,
+        &self,
         state: &EngineState,
         ids: &[NodeId],
         measurements: &BTreeMap<NodeId, LayoutSize>,
@@ -187,7 +187,7 @@ impl LayoutMapper {
     }
 
     fn map_node(
-        self,
+        &self,
         state: &EngineState,
         id: NodeId,
         measurements: &BTreeMap<NodeId, LayoutSize>,
@@ -302,7 +302,7 @@ impl LayoutMapper {
         reason = "The lowering reads the retained node, its parent's context and the overlay classification."
     )]
     fn lower_node(
-        self,
+        &self,
         state: &EngineState,
         retained: &RetainedNode,
         id: NodeId,
@@ -384,7 +384,7 @@ impl LayoutMapper {
 
     #[cfg(test)]
     pub(super) fn map_styles_for_parent(
-        self,
+        &self,
         styles: &BTreeMap<String, PropertyValue>,
         node: &mut LayoutNode,
         parent_axis: LayoutAxis,
@@ -403,7 +403,7 @@ impl LayoutMapper {
         reason = "The retained style vocabulary stays in one deterministic lowering match."
     )]
     fn map_styles_for_parent_with_context(
-        self,
+        &self,
         styles: &BTreeMap<String, PropertyValue>,
         node: &mut LayoutNode,
         parent_axis: LayoutAxis,
@@ -827,7 +827,7 @@ impl LayoutMapper {
             .map(|value| self.dimension(value, "measurement height"))
             .transpose()?;
         match (width, height) {
-            (None, None) => Self::text_measurement(node),
+            (None, None) => self.text_measurement(node),
             (Some(width), Some(height)) => {
                 Ok(Some(MeasuredIntrinsic { size: LayoutSize { width, height }, baseline: None }))
             }
@@ -837,7 +837,17 @@ impl LayoutMapper {
         }
     }
 
-    fn node_text(node: &RetainedNode) -> Option<&str> {
+    /// Cells display-size text reserves on the pixel route; see
+    /// [`proportional_display_request`]. `None` where cells draw it (one
+    /// column per character).
+    fn display_width(&self, node: &RetainedNode, text: &str) -> Option<u32> {
+        let (fonts, cell) = self.display_fonts.as_ref()?;
+        let request = proportional_display_request(node)?;
+        // A face the shaper refuses is also refused at paint, which then draws nothing.
+        fonts.borrow_mut().display_cells(text, &request, display_size(&node.styles), *cell).ok()
+    }
+
+    pub(crate) fn node_text(node: &RetainedNode) -> Option<&str> {
         match node.kind {
             NodeKind::Root | NodeKind::Text => node.text.as_deref(),
             NodeKind::View => node.properties.get("text").and_then(|value| match value {
@@ -869,6 +879,7 @@ impl LayoutMapper {
     }
 
     fn text_measurement(
+        &self,
         node: &RetainedNode,
     ) -> Result<Option<MeasuredIntrinsic>, LayoutMappingError> {
         let Some(text) = Self::node_text(node) else { return Ok(None) };
@@ -891,11 +902,9 @@ impl LayoutMapper {
             LayoutMappingError::limit("text measurement height exceeds native bounds")
         })?;
         let size = display_size(&node.styles);
+        let width = self.display_width(node, text).unwrap_or_else(|| width.saturating_mul(size));
         Ok(Some(MeasuredIntrinsic {
-            size: LayoutSize {
-                width: width.saturating_mul(size),
-                height: height.saturating_mul(size),
-            },
+            size: LayoutSize { width, height: height.saturating_mul(size) },
             // Text is measured in rows of its display size. The baseline is
             // therefore the first row for both single-line and multiline
             // text; opaque/non-text measurements intentionally omit it.
@@ -926,7 +935,7 @@ thread_local! {
 /// and remembered by exact content in a small per-thread memo: layout re-maps
 /// every node on every solve, and a pure function of the text never goes stale.
 /// Input the segmenter refuses is never remembered, so it keeps failing.
-pub(super) fn text_cells(text: &str) -> Result<(usize, usize), LayoutMappingError> {
+pub(crate) fn text_cells(text: &str) -> Result<(usize, usize), LayoutMappingError> {
     if text.len() <= MAX_UNICODE_INPUT_BYTES
         && text.bytes().all(|byte| (0x20..0x7f).contains(&byte))
     {
@@ -1057,6 +1066,20 @@ pub(crate) fn text_policy(
         apply_text_policy(&mut policy, key, value)?;
     }
     Ok(policy)
+}
+
+/// The face of display-size text a raster surface draws in a proportional
+/// font, whose reserved width is its shaped ink and not one column per
+/// character. `None` for one-cell text, for the cell grid's monospace, and for
+/// text with authored flow (wrapping, clamping), whose layout still counts
+/// columns.
+pub(crate) fn proportional_display_request(node: &RetainedNode) -> Option<crate::FontRequest> {
+    if display_size(&node.styles) < 2 || text_policy(&node.styles).ok()?.is_authored() {
+        return None;
+    }
+    let style = crate::AnsiStyleTable::new().get(crate::render::compact_style_for_node(node));
+    let request = crate::retained_render::font_request(node, style.bold, style.italic);
+    (request.family != crate::FontFamily::Mono).then_some(request)
 }
 
 /// Display size of a node's text in whole cell multiples: layout reserves that

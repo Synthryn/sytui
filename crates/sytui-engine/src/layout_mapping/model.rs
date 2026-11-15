@@ -48,11 +48,17 @@ impl std::fmt::Display for LayoutMappingError {
 impl std::error::Error for LayoutMappingError {}
 
 /// Bounded retained-style lowering with the same limits as the layout adapter.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug)]
 pub(crate) struct LayoutMapper {
     pub(super) limits: LayoutLimits,
     pub(super) pixel_metrics: Option<crate::PixelDimensions>,
+    /// The engine's fonts and the device cell, present on the pixel route:
+    /// display text reserves the width its shaped ink takes.
+    pub(super) display_fonts: Option<DisplayFonts>,
 }
+
+pub(crate) type DisplayFonts =
+    (std::rc::Rc<std::cell::RefCell<crate::retained_render::TextFonts>>, crate::PixelDimensions);
 
 #[derive(Clone, Copy)]
 pub(super) struct MeasuredIntrinsic {
@@ -71,7 +77,20 @@ pub(super) struct MappingContext {
 
 impl LayoutMapper {
     pub(crate) const fn new(limits: LayoutLimits) -> Self {
-        Self { limits, pixel_metrics: None }
+        Self { limits, pixel_metrics: None, display_fonts: None }
+    }
+
+    /// Measure display-size text with the fonts a raster surface draws it in,
+    /// given the device pixels of one cell. Without them (the cell route) such
+    /// text measures one column per character, as cells draw it.
+    #[must_use]
+    pub(crate) fn with_display_fonts(
+        mut self,
+        fonts: std::rc::Rc<std::cell::RefCell<crate::retained_render::TextFonts>>,
+        cell: Option<crate::PixelDimensions>,
+    ) -> Self {
+        self.display_fonts = cell.map(|cell| (fonts, cell));
+        self
     }
 
     /// Resolve pixel-derived lengths against the measured cell geometry; without

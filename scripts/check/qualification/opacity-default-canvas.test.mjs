@@ -45,8 +45,8 @@ for (const [route, term] of [
       const drawn = renderConcealedMask(run.transcript, VIEWPORT).some((row) =>
         row.split(/ +/u).includes("#####"),
       );
-      assert.ok(/Faded/u.test(screen) || drawn, "the faded button's label is on the screen");
-      if (drawn) assert.ok(hasFadedInk(run.transcript), "the surface draws the label, faded");
+      assert.ok(drawn, "the faded button's label is drawn by a surface, not left to cells");
+      assert.ok(hasFadedInk(run.transcript), "the surface draws the label, faded");
       assert.doesNotMatch(
         run.transcript.toString("latin1"),
         /SYTUI_STYLE_UNSUPPORTED_PROPERTY/u,

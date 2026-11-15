@@ -479,3 +479,29 @@ fn a_display_size_is_drawn_in_the_sans_face_unless_monospace_is_authored() {
     assert!(sans < 6 * CELL.0, "four proportional `i` end at x={sans}");
     assert!(mono > 6 * CELL.0, "four monospace `i` fill their two-cell columns, x={mono}");
 }
+
+#[test]
+fn on_the_pixel_route_a_display_size_reserves_the_width_of_its_shaped_ink() {
+    // The sans face is proportional: four `i` are far narrower than four
+    // two-cell columns and four `W` far wider.
+    for label in ["iiii", "WWWW"] {
+        let mut engine = heading(label, 2, &[]);
+        engine
+            .set_cell_pixel_metrics(Some(PixelDimensions::try_new(CELL.0, CELL.1).expect("cell")));
+        let (reserved, _) = card_cells(&mut engine);
+        let frame = frame(&mut engine);
+        let (_, _, right, _) = ink_box(text_surface(&frame)).expect("the surface draws the label");
+
+        assert!(right <= reserved * CELL.0, "{label}: ink x={right} leaves {reserved} cells");
+        assert!(
+            reserved * CELL.0 - right <= CELL.0 + 2,
+            "{label}: {reserved} cells reserve more than the ink x={right} needs"
+        );
+    }
+}
+
+#[test]
+fn on_the_cell_route_a_display_size_still_reserves_a_column_per_character() {
+    let mut engine = heading("iiii", 2, &[]);
+    assert_eq!(card_cells(&mut engine), (8, 2));
+}
