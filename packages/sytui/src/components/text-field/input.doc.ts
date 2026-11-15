@@ -19,7 +19,7 @@ export default {
       Demo: () =>
         createElement(
           "view",
-          { className: "flex flex-col" },
+          { className: "flex flex-col gap-1" },
           createElement(Input, { "aria-label": "First", defaultValue: "first" }),
           createElement(Input, { "aria-label": "Second", defaultValue: "second" }),
         ),

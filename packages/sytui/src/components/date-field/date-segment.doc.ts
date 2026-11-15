@@ -12,8 +12,12 @@ const Demo = () =>
       children: (segment) =>
         createElement(DateSegment, {
           segment,
-          className:
-            "px-0 data-[placeholder]:text-muted-foreground data-[focused]:bg-ring data-[focused]:text-primary-foreground",
+          className: [
+            "px-0",
+            "data-[placeholder]:text-muted-foreground",
+            "data-[focused]:bg-ring",
+            "data-[focused]:text-primary-foreground",
+          ].join(" "),
         }),
     }),
   );
@@ -128,8 +132,12 @@ export default {
       children: (segment) =>
         createElement(DateSegment, {
           segment,
-          className:
-            "px-0 data-[placeholder]:text-muted-foreground data-[focused]:bg-ring data-[focused]:text-primary-foreground",
+          className: [
+            "px-0",
+            "data-[placeholder]:text-muted-foreground",
+            "data-[focused]:bg-ring",
+            "data-[focused]:text-primary-foreground",
+          ].join(" "),
         }),
     }),
   );`,

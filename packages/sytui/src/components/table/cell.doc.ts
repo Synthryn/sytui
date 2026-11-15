@@ -17,7 +17,7 @@ const Demo = () =>
       TableHeader,
       null,
       createElement(Column, { id: "name", isRowHeader: true }, "Name"),
-      createElement(Column, { id: "actions", width: 8 }, "Actions"),
+      createElement(Column, { id: "actions", width: 12 }, "Actions"),
     ),
     createElement(
       TableBody,
@@ -154,7 +154,7 @@ export default {
       TableHeader,
       null,
       createElement(Column, { id: "name", isRowHeader: true }, "Name"),
-      createElement(Column, { id: "actions", width: 8 }, "Actions"),
+      createElement(Column, { id: "actions", width: 12 }, "Actions"),
     ),
     createElement(
       TableBody,
