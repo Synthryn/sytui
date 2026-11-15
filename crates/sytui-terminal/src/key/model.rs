@@ -16,6 +16,10 @@ pub const DEFAULT_MAX_EVENTS_PER_FEED: usize = 512;
 /// Default maximum lifetime of an incomplete terminal sequence.
 pub const DEFAULT_SEQUENCE_TIMEOUT_MS: u64 = 5_000;
 
+/// Maximum lifetime of a control string (APC, DCS, OSC) from its introducer. A terminal writes
+/// a reply in one piece; a stray introducer must not swallow typing for the sequence timeout.
+pub(super) const CONTROL_STRING_TIMEOUT_MS: u64 = 1_000;
+
 /// Default ambiguity window for a standalone Escape key (50 milliseconds).
 pub const DEFAULT_STANDALONE_ESCAPE_TIMEOUT_MS: u64 = 50;
 

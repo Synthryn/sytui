@@ -242,3 +242,55 @@ fn a_resize_signal_or_composition_inside_a_reply_drops_the_rest_of_it() {
     assert_eq!(parser.resize(80, 24, 2).len(), 1);
     assert_eq!(feed(&mut parser, &[&REPLY[1..], b"ok"].concat(), 3), [reply(), text("ok")]);
 }
+
+fn control_c() -> InputEvent {
+    InputEvent::Key(KeyEvent::plain(Key::Control('c')))
+}
+
+#[test]
+fn an_unterminated_string_swallows_one_second_from_its_introducer_whatever_arrives() {
+    for introducer in [b"\x1b_G".as_slice(), b"\x1bPq", b"\x1b]0;z", b"\x9f"] {
+        for resized in [false, true] {
+            let mut parser = InputParser::new();
+            assert_eq!(feed(&mut parser, introducer, 1_000), []);
+            if resized {
+                assert_eq!(parser.resize(80, 24, 1_050).len(), 1);
+            }
+            for at_ms in (1_100..2_000).step_by(100) {
+                assert_eq!(feed(&mut parser, b"swallowed\x03", at_ms), []);
+                assert_eq!(parser.pending_deadline_at_ms(), Some(2_000), "not re-armed");
+            }
+            assert_eq!(
+                without_errors(feed(&mut parser, b"\x03", 2_000)),
+                [control_c()],
+                "{:?}, resized {resized}",
+                String::from_utf8_lossy(introducer)
+            );
+            assert_eq!(parser.state(), InputParserState::Ground);
+        }
+    }
+}
+
+#[test]
+fn an_unterminated_string_swallows_no_more_than_the_sequence_byte_limit() {
+    let limit = InputParserLimits::default().max_sequence_bytes;
+    for introducer in [b"\x1b_G".as_slice(), b"\x1bPq", b"\x1b]0;z"] {
+        for resized in [false, true] {
+            let mut parser = InputParser::new();
+            assert_eq!(feed(&mut parser, introducer, 1), []);
+            if resized {
+                assert_eq!(parser.resize(80, 24, 1).len(), 1);
+            }
+            // Mouse motion keeps arriving, each report with an ESC a discard must not restart on.
+            let reports = b"\x1b[<35;1;1M".repeat(limit / 10);
+            assert_eq!(without_errors(feed(&mut parser, &reports[..limit - 100], 1)), []);
+            let after = without_errors(feed(&mut parser, &[&reports[..200], b"\x03"].concat(), 1));
+            assert_eq!(
+                after.last(),
+                Some(&control_c()),
+                "{:?}, resized {resized}",
+                String::from_utf8_lossy(introducer)
+            );
+        }
+    }
+}

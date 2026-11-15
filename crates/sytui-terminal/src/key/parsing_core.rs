@@ -38,7 +38,12 @@ impl InputParser {
         }
         if self.state == InputParserState::Discard || self.state == InputParserState::DiscardEscape
         {
-            return self.process_discard_byte(byte);
+            self.sequence_bytes = self.sequence_bytes.saturating_add(1);
+            if self.sequence_bytes <= self.limits.max_sequence_bytes {
+                return self.process_discard_byte(byte);
+            }
+            // A string without a terminator stops swallowing here; this byte is input again.
+            self.abort_pending();
         }
         if !self.utf8_bytes.is_empty() {
             if is_utf8_continuation(byte) {

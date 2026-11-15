@@ -48,7 +48,7 @@ impl InputParser {
     }
 
     /// Count one byte of a control string. Past its limit the string is discarded up to its
-    /// terminator (or the sequence timeout), so none of it is read as typing.
+    /// terminator, `max_sequence_bytes` or the string timeout, so none of it is read as typing.
     pub(super) fn string_exceeds_limit(&mut self, events: &mut Vec<TerminalInputEvent>) -> bool {
         self.sequence_bytes = self.sequence_bytes.saturating_add(1);
         let limit = match self.sequence_kind {
@@ -231,12 +231,14 @@ impl InputParser {
             _ => None,
         };
         let lone_escape = self.state == InputParserState::Escape && self.sequence_bytes == 1;
-        let (kind, started_at) = (self.sequence_kind, self.sequence_started_at);
+        let (kind, started_at, bytes) =
+            (self.sequence_kind, self.sequence_started_at, self.sequence_bytes);
         self.abort_pending_with_recovery(at_ms);
         if let Some(state) = string_tail {
             self.state = state;
             self.sequence_kind = kind;
             self.sequence_started_at = started_at;
+            self.sequence_bytes = bytes;
         } else if lone_escape {
             self.released_escape_at = Some(self.stream_offset);
         }

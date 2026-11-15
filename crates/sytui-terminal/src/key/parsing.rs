@@ -3,8 +3,8 @@ use std::sync::Arc;
 use crate::{MouseEncoding, TerminalSignal, TerminalSize};
 
 use super::model::{
-    CompositionPhase, InputErrorClass, InputErrorCode, InputEvent, InputFeedResult,
-    InputParserLimits, InputParserState, InputStringKind, Key, KeyParseError,
+    CONTROL_STRING_TIMEOUT_MS, CompositionPhase, InputErrorClass, InputErrorCode, InputEvent,
+    InputFeedResult, InputParserLimits, InputParserState, InputStringKind, Key, KeyParseError,
     MAX_INPUT_BUFFER_BYTES, TerminalInputEvent,
 };
 use super::{completes_escape_sequence, valid_utf16_offset};
@@ -321,10 +321,19 @@ impl InputParser {
     /// Return the ambiguity window or incomplete-sequence lifetime for the current state.
     #[must_use]
     pub fn pending_timeout_ms(&self) -> u64 {
-        if self.state == InputParserState::Escape && self.sequence_bytes == 1 {
-            self.limits.standalone_escape_timeout_ms
-        } else {
-            self.limits.sequence_timeout_ms
+        match self.state {
+            InputParserState::Escape if self.sequence_bytes == 1 => {
+                self.limits.standalone_escape_timeout_ms
+            }
+            InputParserState::Osc
+            | InputParserState::Dcs
+            | InputParserState::Apc
+            | InputParserState::StringEscape
+            | InputParserState::Discard
+            | InputParserState::DiscardEscape => {
+                self.limits.sequence_timeout_ms.min(CONTROL_STRING_TIMEOUT_MS)
+            }
+            _ => self.limits.sequence_timeout_ms,
         }
     }
 
