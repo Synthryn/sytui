@@ -25,12 +25,24 @@ const REPORTS = 3;
 /**
  * The real direct event hooks on the real native record route: an `inner` view inside an `outer`
  * scroll container with more content than fits. `claimed` gives `inner` a wheel command.
+ * `commitLandsMidRun` gives the host a mouse handler for unclaimed reports and lands a native
+ * commit once the host has taken the run: inside the command that claimed it, or inside the
+ * handler of its second report. The host refuses the reports it has not delivered by then.
  */
-function fixture(claimed: boolean) {
+function fixture(claimed: boolean, commitLandsMidRun = false) {
   /** The wheel rows each command invocation received. */
   const commandRows: number[] = [];
   /** Every scroll the direct hooks asked for, as `id:row`. */
   const scrolled: string[] = [];
+  /** Reports the host's mouse handler received. */
+  let handled = 0;
+  const landCommit = (): void => {
+    const next = evidence();
+    expect(bridge.publish({ ...next, commit: { ...next.commit, transaction: "2" } })).toEqual({
+      ok: true,
+      value: true,
+    });
+  };
   const host = new InputInteractionHost({
     commands: new CommandRegistry(),
     dispatcher: new EventDispatcher(),
@@ -38,7 +50,16 @@ function fixture(claimed: boolean) {
     hitTester: new HitTester(),
     onCommand: (invocation) => {
       commandRows.push(invocation.pointer?.deltaRow ?? 0);
+      if (commitLandsMidRun) landCommit();
     },
+    ...(commitLandsMidRun
+      ? {
+          onMouse: (): void => {
+            handled += 1;
+            if (handled === 2) landCommit();
+          },
+        }
+      : {}),
   });
   const graph = createDirectInteractionGraph({
     focusedNode: () => host.snapshot.focusedNodeId,
@@ -128,8 +149,8 @@ function fixture(claimed: boolean) {
     },
   });
 
-  const wheelOverInner = async (): Promise<void> => {
-    const records = Array.from({ length: REPORTS }, (_, index) =>
+  const wheelOverInner = async (reports = REPORTS): Promise<void> => {
+    const records = Array.from({ length: reports }, (_, index) =>
       nativeInputRecord(
         index + 1,
         {
@@ -160,7 +181,7 @@ function fixture(claimed: boolean) {
       records.map((record) => nativeInputAdmission(Number(record.sequence))),
     );
   };
-  return { commandRows, scrolled, wheelOverInner };
+  return { commandRows, handled: () => handled, scrolled, wheelOverInner };
 }
 
 describe("a queued wheel run through the direct event hooks", () => {
@@ -176,5 +197,21 @@ describe("a queued wheel run through the direct event hooks", () => {
     await wheelOverInner();
     expect(commandRows).toEqual([]);
     expect(scrolled).toEqual(["outer:1", "outer:2", "outer:3"]);
+  });
+
+  it("hands the handler no report after a commit landed mid-run, and still scrolls the container once per report", async () => {
+    const { handled, scrolled, wheelOverInner } = fixture(false, true);
+    await wheelOverInner(5);
+    expect(handled()).toBe(2);
+    // A refused report still belongs to the container under the pointer: a list that remounts
+    // its rows as it scrolls must not lose it.
+    expect(scrolled).toEqual(["outer:1", "outer:2", "outer:3", "outer:4", "outer:5"]);
+  });
+
+  it("keeps the container still when a commit landed inside the command that claimed the run", async () => {
+    const { commandRows, scrolled, wheelOverInner } = fixture(true, true);
+    await wheelOverInner(5);
+    expect(commandRows).toEqual([5]);
+    expect(scrolled).toEqual([]);
   });
 });

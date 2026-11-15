@@ -29,6 +29,9 @@ export interface KittyTerminal {
   close(): Promise<void>;
 }
 
+/** Why this host cannot open the terminal, by the rule every PTY suite follows; false when it can. */
+export function kittyTerminalSkip(): Promise<string | false>;
+
 export function openKittyTerminal(options?: {
   readonly env?: Readonly<Record<string, string>>;
 }): Promise<KittyTerminal>;

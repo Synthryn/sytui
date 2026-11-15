@@ -705,7 +705,9 @@ async function dispatchNativeWheelBurstAsync(
   try {
     const result = await context.interaction.dispatchAsync(first.event);
     results = routes.slice(0, run.admitted).map((route, index) => {
-      const receipt = index === 0 ? result : (routed.receipts?.[index] ?? result);
+      const own = routed.receipts?.[index];
+      // A member refused mid-run fails the dispatch; the first, already delivered, keeps its receipt.
+      const receipt = index === 0 && (result.ok || own?.ok !== true) ? result : (own ?? result);
       if (!receipt.ok) return receipt;
       noteRoutedInput(context, route.record, route.admission);
       return compareReceiptTarget(receipt.value, route.target);

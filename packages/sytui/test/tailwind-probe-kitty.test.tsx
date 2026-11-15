@@ -4,10 +4,13 @@
 // SYTUI_PROBE_UPDATE_BASELINE=1.
 import { describe, expect, it } from "vitest";
 import { measure, readBaseline } from "./fixtures/tailwind-probe/harness.ts";
+import { kittyTerminalSkip } from "./fixtures/tailwind-probe/kitty-terminal.mjs";
+
+// The native host's pseudo-terminal is POSIX; the Windows gate keeps the cell-route lock.
+const skip = process.platform === "win32" || (await kittyTerminalSkip()) !== false;
 
 describe("frozen Tailwind probe matrix on the Kitty route", () => {
-  // The native host's pseudo-terminal is POSIX; the Windows gate keeps the cell-route lock.
-  it.skipIf(process.platform === "win32")(
+  it.skipIf(skip)(
     "keeps every baseline row passing",
     async () => {
       const measured = await measure("kitty");

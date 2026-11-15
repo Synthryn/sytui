@@ -284,6 +284,8 @@ rerender }`.
 - On the Kitty route a box with `opacity` below 1 now fades the flat backgrounds of its children and
   of its text runs with the rest of the box. The cells under it kept those backgrounds at full
   strength, so they showed through the box's image unfaded.
+- A wheel report the mouse handler had already taken is no longer reported and logged as rejected
+  when a commit, a cancellation or an unmount ends its queued run behind it.
 - A frame whose tables cannot be built no longer stalls the event drain. Its event leaves the
   queue and is reported once as a failed commit with its transaction, and the events behind it
   are delivered.

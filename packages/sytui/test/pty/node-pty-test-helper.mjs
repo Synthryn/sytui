@@ -38,7 +38,16 @@ export async function ptySupport(canonicalNode) {
 }
 
 async function loadNodePtyModule() {
-  if (process.platform === "darwin" && process.arch === "arm64") return loadDarwinNodePty();
+  if (process.platform === "darwin" && process.arch === "arm64") {
+    // Not installed is a skip, as on every other host; an installed copy that cannot be
+    // prepared stays an error.
+    try {
+      require.resolve("node-pty");
+    } catch {
+      return null;
+    }
+    return loadDarwinNodePty();
+  }
 
   try {
     return await import("node-pty");

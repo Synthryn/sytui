@@ -14,7 +14,8 @@ import {
   decodeRgbaUploads,
   replayGraphics,
 } from "../../../../../scripts/check/qualification/kitty-model.mjs";
-import { loadNodePty } from "../../pty/node-pty-test-helper.mjs";
+import { supportsCanonicalNodeVersion } from "../../../../../scripts/release/release-package-contract.mjs";
+import { loadNodePty, ptySupport } from "../../pty/node-pty-test-helper.mjs";
 
 const ROOT = fileURLToPath(new URL("../../../../../", import.meta.url));
 const CHILD = fileURLToPath(new URL("./kitty-child.ts", import.meta.url));
@@ -173,6 +174,11 @@ function placedImages(text) {
       return { row, col, c, r, z, width: image.width, height: image.height, pixels };
     })
     .toSorted((left, right) => left.row - right.row || left.col - right.col || left.z - right.z);
+}
+
+/** Why this host cannot open the terminal, by the rule every PTY suite follows; false when it can. */
+export async function kittyTerminalSkip() {
+  return (await ptySupport(supportsCanonicalNodeVersion(process.versions.node))).skip;
 }
 
 /**
