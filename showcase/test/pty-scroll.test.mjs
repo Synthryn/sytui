@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { createProbeResponder } from "../../scripts/bench/pty-latency/probes.mjs";
 import { KITTY_ENV, kittyTerminal, launch, skip, wait } from "./pty-app.mjs";
 
 /** The `i=…,p=…` pairs of every image command of one action in `bytes`. */
@@ -43,6 +44,59 @@ void test(
         [],
         "a placement was deleted and placed again under the same id",
       );
+      assert.equal((await app.quit()).exitCode, 0);
+    } finally {
+      app.terminal.kill();
+    }
+  },
+);
+
+/** 160 wheel reports of `button`, every `reverseEvery`th one in the opposite direction. */
+const wheel = (button, reverseEvery) =>
+  Array.from({ length: 160 }, (_, index) =>
+    index % reverseEvery === reverseEvery - 1
+      ? `\u001b[<${button === 65 ? 64 : 65};90;25M`
+      : `\u001b[<${button};90;25M`,
+  );
+
+void test(
+  "a trackpad fling on a 169x54 terminal with 17x37 px cells never jumps back to the top, across a page switch",
+  { timeout: 30_000, skip },
+  async () => {
+    const size = { columns: 169, rows: 54 };
+    const app = launch(
+      KITTY_ENV,
+      createProbeResponder({ cols: 169, rows: 54, cellPixelWidth: 17, cellPixelHeight: 37 }),
+      size,
+    );
+    const fling = async (reports, onTick) => {
+      for (const report of reports) {
+        app.terminal.write(report);
+        await wait(8);
+        onTick();
+      }
+    };
+    try {
+      await wait(3000);
+      const page = () => app.model.snapshot().map((line) => line.slice(42, 166));
+      const top = page().join("\n");
+      let left = false;
+      let returned = 0;
+      const watch = () => {
+        const now = page().join("\n") === top;
+        if (!now) left = true;
+        else if (left) returned += 1;
+      };
+      await fling(wheel(65, 40), watch);
+      await wait(600);
+      assert.ok(left, "the page never scrolled");
+      assert.equal(returned, 0, "the page showed its top again during a downward fling");
+      // A page switch in flight, then a long fling up with stray reverse reports.
+      app.terminal.write("\u001b[<0;8;12M\u001b[<0;8;12m");
+      await fling(wheel(65, 1000), () => {});
+      await fling(wheel(64, 17), () => {});
+      await wait(600);
+      assert.ok(app.screen().includes("SyTUI showcase"), "the showcase is gone");
       assert.equal((await app.quit()).exitCode, 0);
     } finally {
       app.terminal.kill();

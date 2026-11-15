@@ -83,6 +83,11 @@ export function createProbeResponder({ cols, rows, cellPixelWidth, cellPixelHeig
   };
 
   return {
+    /** The terminal changed size: later size queries report the new grid. */
+    resize(nextCols, nextRows) {
+      cols = nextCols;
+      rows = nextRows;
+    },
     feed(text) {
       const data = pending + text;
       const found = [];
