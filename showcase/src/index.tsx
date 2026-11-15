@@ -186,6 +186,8 @@ export function Showcase(props: ShowcaseProps = {}): ReactElement {
   const [mode, setMode] = useState<ThemeMode>(props.initialMode ?? "dark");
   const [tokens, setTokens] = useState(props.initialTokens ?? THEMES);
   const [query, setQuery] = useState("");
+  // Counts page openings, so opening the page already shown starts it at the top again.
+  const [visit, setVisit] = useState(0);
   // Below 48 columns the sidebar replaces the page while the menu is open or a filter is typed.
   const [menuOpen, setMenuOpen] = useState(false);
   const matches = filterDocs(ENTRIES, query);
@@ -196,6 +198,7 @@ export function Showcase(props: ShowcaseProps = {}): ReactElement {
   const doc = ENTRIES.find((entry) => entry.slug === slug) ?? ENTRIES[0];
   const open = (target: Entry): void => {
     setSlug(target.slug);
+    setVisit((count) => count + 1);
     setQuery("");
     setMenuOpen(false);
   };
@@ -268,7 +271,7 @@ export function Showcase(props: ShowcaseProps = {}): ReactElement {
           ) : null}
           {showPage ? (
             <view className="flex flex-col flex-1 min-w-0 bg-card rounded-xl px-4 py-1 mr-2">
-              <ScrollPanel className="items-center" contentKey={doc?.slug}>
+              <ScrollPanel className="items-center" contentKey={doc?.slug} visit={visit}>
                 {doc === undefined ? null : "Page" in doc ? (
                   <AppPageView
                     key={doc.slug}

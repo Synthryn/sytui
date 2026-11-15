@@ -30,16 +30,19 @@ export function thumbOf(scroll: ScrollState): Thumb | null {
 
 /**
  * A vertically scrolling column with a thumb at its right edge showing where the reader is.
- * `contentKey` names the content: on a return to content measured before, the thumb is drawn in
- * the same frame as the content rather than one frame later.
+ * `contentKey` names the content and `visit` counts arrivals at it: a change of either starts the
+ * reader at the top, like a new page of a docs site. On a return to content measured before, the
+ * thumb is drawn in the same frame as the content rather than one frame later.
  */
 export function ScrollPanel(props: {
   readonly className?: string;
   readonly contentKey?: string;
+  readonly visit?: number;
   readonly children: ReactNode;
 }): ReactElement {
   const [thumb, setThumb] = useState<Thumb | null>(null);
-  const [shown, setShown] = useState(props.contentKey);
+  const epoch = `${props.contentKey ?? ""}\u0000${String(props.visit ?? 0)}`;
+  const [shown, setShown] = useState(epoch);
   const panel = useRef<DirectHandle>(null);
   const measured = useRef<(ScrollState & { readonly width: number }) | null>(null);
   /** Content rows per `contentKey` at the measured width and viewport. */
@@ -49,14 +52,12 @@ export function ScrollPanel(props: {
     setThumb((current) =>
       current?.top === next?.top && current?.size === next?.size ? current : next,
     );
-  if (shown !== props.contentKey) {
-    setShown(props.contentKey);
+  if (shown !== epoch) {
+    setShown(epoch);
     const extent = extents.current.get(props.contentKey);
     const last = measured.current;
     if (last !== null && extent !== undefined) {
-      // The layout keeps the offset across content and clamps it to the new end.
-      const offset = Math.min(last.offset, Math.max(0, extent - last.viewport));
-      place(thumbOf({ offset, extent, viewport: last.viewport }));
+      place(thumbOf({ offset: 0, extent, viewport: last.viewport }));
     }
   }
   const measure = (): void => {
@@ -78,6 +79,7 @@ export function ScrollPanel(props: {
   return (
     <view className="flex flex-row flex-1 min-h-0">
       <view
+        key={epoch}
         className={`flex flex-col flex-1 min-w-0 min-h-0 overflow-y-auto ${props.className ?? ""}`}
         {...{ ref: panel, onLayoutChange: measure }}
       >

@@ -263,3 +263,18 @@ describe("Button without configuration", () => {
     expect(background).not.toEqual(foreground);
   });
 });
+
+describe("Button without colour", () => {
+  afterEach(unmountAll);
+
+  it("draws its label in brackets", async () => {
+    const view = await mount(h(Button, null, "Save"), { styleEnvironment: { noColor: true } });
+    expect(view.frame()).toContain("[ Save ]");
+  });
+
+  it("draws no brackets with colour", async () => {
+    const view = await mount(h(Button, null, "Save"));
+    expect(view.frame()).toContain("Save");
+    expect(view.frame()).not.toContain("[");
+  });
+});

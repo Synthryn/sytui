@@ -1,4 +1,5 @@
 import { createElement, useContext, type ReactElement, type Ref } from "react";
+import { useNoColor } from "../../react/root-context.ts";
 import type { DirectHandle } from "../../react/index.ts";
 import type { KeyboardEvent, PressEvent, StateEvent } from "../shared/events.ts";
 import { FormStateContext } from "../form/form-context.ts";
@@ -129,6 +130,8 @@ export function Button(props: ButtonProps): ReactElement {
     values,
     defaultClassName: `${BUTTON_VARIANT_CLASS_NAMES[merged.variant ?? "primary"]} ${BUTTON_SIZE_CLASS_NAMES[merged.size ?? DEFAULT_BUTTON_SIZE]}`,
   });
+  const noColor = useNoColor();
+  const { children, ...rest } = resolved;
   return createElement(
     "view",
     toIntrinsicProps({
@@ -139,12 +142,14 @@ export function Button(props: ButtonProps): ReactElement {
       "aria-expanded": merged["aria-expanded"],
       "aria-haspopup": merged["aria-haspopup"],
       ...(isPending ? { "aria-disabled": "true" } : {}),
-      ...resolved,
+      ...rest,
       ...hoverProps,
       ...pressProps,
       ...focusableProps,
       role: merged.role ?? "button",
       ref: focusRef,
     }),
+    // Without colour the fill that gives a button its shape is gone; brackets keep it visible.
+    ...(noColor ? ["[ ", children, " ]"] : [children]),
   );
 }

@@ -20,6 +20,8 @@ export interface DirectEnvironmentOptions {
   readonly actions?: Readonly<Record<string, UIActionHandler>>;
   readonly actionRegistry?: UIActionRegistry;
   readonly app?: AppServices;
+  /** Whether the host draws without colour; read at render time, since the host binds late. */
+  readonly noColor?: () => boolean;
 }
 
 /**
@@ -105,6 +107,7 @@ export function createDirectEnvironment(options: DirectEnvironmentOptions = {}):
     unregister,
   };
   const app = options.app ?? null;
+  const noColor = options.noColor ?? ((): boolean => false);
 
   return {
     store,
@@ -123,12 +126,16 @@ export function createDirectEnvironment(options: DirectEnvironmentOptions = {}):
           null,
           React.createElement(
             RenderContextProvider,
-            { store, actions: scope, app },
+            { store, actions: scope, app, noColor },
             element.props.children,
           ),
         );
       }
-      return React.createElement(RenderContextProvider, { store, actions: scope, app }, element);
+      return React.createElement(
+        RenderContextProvider,
+        { store, actions: scope, app, noColor },
+        element,
+      );
     },
     dispose() {
       disposed = true;

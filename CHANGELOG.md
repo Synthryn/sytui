@@ -134,6 +134,8 @@ rerender }`.
 
 ### Changed
 
+- `Button` draws its label in brackets, `[ Save ]`, when colour is off (`NO_COLOR`), so it keeps a visible shape; the button grows by the two brackets and their spaces.
+- Opening a page in the showcase, including the one already shown, starts it at the top.
 - A frame's interaction artifacts are validated once. The command registry, event dispatcher and hit
   tester adopt the frozen bindings, targets and hit regions the publication step already validated
   (by identity, for the same limits) instead of validating them again on commit, and skip an array

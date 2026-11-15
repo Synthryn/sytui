@@ -119,15 +119,24 @@ export interface AppServices extends AppControls {
 
 const AppContext = React.createContext<AppServices | null>(null);
 
+const NoColorContext = React.createContext<() => boolean>(() => false);
+
+/** Whether the running host draws without colour; components with no visible shape then mark it with text. */
+export function useNoColor(): boolean {
+  return React.useContext(NoColorContext)();
+}
+
 export function RenderContextProvider({
   store,
   actions,
   app,
+  noColor,
   children,
 }: {
   readonly store: RenderContextStore;
   readonly actions: ReactActionScope;
   readonly app: AppServices | null;
+  readonly noColor: () => boolean;
   readonly children?: ReactNode;
 }): ReactElement {
   return React.createElement(
@@ -136,7 +145,11 @@ export function RenderContextProvider({
     React.createElement(
       ActionScopeContext.Provider,
       { value: actions },
-      React.createElement(AppContext.Provider, { value: app }, children),
+      React.createElement(
+        AppContext.Provider,
+        { value: app },
+        React.createElement(NoColorContext.Provider, { value: noColor }, children),
+      ),
     ),
   );
 }

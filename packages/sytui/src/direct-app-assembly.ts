@@ -242,11 +242,17 @@ export function createDirectAppAssembly(options: DirectAppAssemblyOptions): Dire
   const sessionGeneration = options.sessionGeneration ?? 1n;
   const transactionAllocator = new NativeMutationTransactionAllocator();
   const nodeAllocator = createNodeAllocator();
-  const env = createDirectEnvironment(environmentOptions(options));
   const compilers = createCompilerSlot(options.tailwind);
 
   const hostLink = createHostLink();
   const { defaultFocusTarget, focusedNode, graph, isInputBound, style } = hostLink;
+  const env = createDirectEnvironment({
+    ...environmentOptions(options),
+    noColor: () => {
+      const { styleEnvironment } = style();
+      return styleEnvironment?.noColor === true || styleEnvironment?.colorDepth === "monochrome";
+    },
+  });
 
   const profiler = options.profile === undefined ? undefined : new FrameProfiler(options.profile);
   const signals = new DirectFrameSignals();
