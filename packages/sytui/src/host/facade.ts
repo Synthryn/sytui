@@ -21,6 +21,7 @@ import {
 import type { NativeSessionHandle, NativeTerminalObservation } from "./native-public-types.ts";
 import type { TextWrapProvider } from "../jsx/index.ts";
 import { isLoadedNativeSession } from "./native-session-runtime-private.ts";
+import { configuredViewportMatchesTerminal } from "./terminal-dimensions-trust.ts";
 import { loadNativeTextWrap } from "./native-text-wrap-loader.ts";
 import {
   createTerminalApp,
@@ -707,11 +708,9 @@ function nativeObservationIsTrusted(
     return false;
   }
   const expectedRoute = environment.platform === "win32" ? "windows" : "posix";
-  const dimensions = environment.dimensions;
   return (
     (environment.platform === undefined || observation.route === expectedRoute) &&
-    (dimensions === undefined ||
-      (observation.columns === dimensions.columns && observation.rows === dimensions.rows))
+    configuredViewportMatchesTerminal(environment.dimensions, observation)
   );
 }
 

@@ -1,4 +1,7 @@
 import { EventEmitter } from "node:events";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 import { describe, expect, it } from "vitest";
 
@@ -103,6 +106,27 @@ function createColorApp(environment: NodeTerminalEnvironment, styleEnvironment?:
       subscribe: () => () => undefined,
     },
   });
+}
+
+function withLog<Result>(run: (read: () => unknown[]) => Result): Result {
+  const directory = mkdtempSync(join(tmpdir(), "sytui-dims-"));
+  const file = join(directory, "log.jsonl");
+  const previous = process.env.SYTUI_LOG;
+  process.env.SYTUI_LOG = `warn,file=${file}`;
+  try {
+    return run(() =>
+      existsSync(file)
+        ? readFileSync(file, "utf8")
+            .split("\n")
+            .filter((line) => line !== "")
+            .map((line): unknown => JSON.parse(line))
+        : [],
+    );
+  } finally {
+    if (previous === undefined) delete process.env.SYTUI_LOG;
+    else process.env.SYTUI_LOG = previous;
+    rmSync(directory, { recursive: true, force: true });
+  }
 }
 
 const physicalObservation = {
@@ -293,6 +317,61 @@ describe("effective color capability", () => {
       noColor: true,
     });
     runtime.app.dispose();
+  });
+
+  describe("configured viewport against the live terminal size", () => {
+    const environment = (dimensions: {
+      columns: number;
+      rows: number;
+    }): NodeTerminalEnvironment => ({
+      inputIsTTY: true,
+      noColor: false,
+      outputIsTTY: true,
+      platform: "linux",
+      rawModeAvailable: true,
+      remote: false,
+      dimensions,
+      term: "xterm-256color",
+      nativeObservation: physicalObservation,
+    });
+
+    it("trusts the observation when the viewport equals the live size", () => {
+      withLog((read) => {
+        const runtime = createColorApp(environment({ columns: 80, rows: 24 }));
+        expect(runtime.app.styleEnvironment.colorDepth).toBe("truecolor");
+        expect(read()).toEqual([]);
+        runtime.app.dispose();
+      });
+    });
+
+    it("refuses it with a typed code in the log when the viewport differs", () => {
+      withLog((read) => {
+        const runtime = createColorApp(environment({ columns: 90, rows: 30 }));
+        expect(runtime.app.styleEnvironment.colorDepth).toBe("monochrome");
+        expect(read()).toMatchObject([
+          {
+            event: "sytui.host.terminal-dimensions-refused",
+            code: "SYTUI_PLATFORM_ROUTE_MISMATCH",
+            configuredColumns: 90,
+            configuredRows: 30,
+            terminalColumns: 80,
+            terminalRows: 24,
+          },
+        ]);
+        runtime.app.dispose();
+      });
+    });
+
+    it("trusts it again once a resize makes the live size match", () => {
+      withLog((read) => {
+        const runtime = createColorApp(environment({ columns: 100, rows: 31 }));
+        expect(runtime.app.styleEnvironment.colorDepth).toBe("monochrome");
+        runtime.app.setNativeObservation({ ...physicalObservation, columns: 100, rows: 31 });
+        expect(runtime.app.styleEnvironment.colorDepth).toBe("truecolor");
+        expect(read()).toHaveLength(1);
+        runtime.app.dispose();
+      });
+    });
   });
 
   it("keeps a caller-supplied physical observation conservative over Kitty SSH", () => {

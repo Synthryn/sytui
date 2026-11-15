@@ -7,6 +7,7 @@ All notable changes to SyTUI are recorded here. Every package is a private
 
 ### Added
 
+- A configured viewport that differs from the live terminal size makes the host refuse the terminal's reported dimensions (colour and graphics fall back to the safe route) and log `sytui.host.terminal-dimensions-refused` with `SYTUI_PLATFORM_ROUTE_MISMATCH`; a resize that makes them match trusts them again.
 - `npm run check` compares the Kitty-route frame of every showcase page (dark theme, 150x45) with a
   PNG golden under `scripts/check/qualification/fixtures/golden/pages/`, up to four pages at a time
   (`npm --prefix showcase run pixels:pages` on its own). A mismatch names the page, the count of
