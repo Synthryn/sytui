@@ -286,6 +286,12 @@ rerender }`.
   strength, so they showed through the box's image unfaded.
 - A wheel report the mouse handler had already taken is no longer reported and logged as rejected
   when a commit, a cancellation or an unmount ends its queued run behind it.
+- A text-selection gesture that reads a frame native has already dropped no longer throws: the
+  selection has no frame until the next commit delivers one.
+- Under the completed-event byte limit a frame or style inspection record now yields before a
+  retained host frame is dropped, and is not installed in room the host frames need.
+- Setting rounded hit masks on an applied commit no longer charges its frame to the byte limit a
+  second time.
 - A frame whose tables cannot be built no longer stalls the event drain. Its event leaves the
   queue and is reported once as a failed commit with its transaction, and the events behind it
   are delivered.

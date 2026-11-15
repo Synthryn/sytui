@@ -273,20 +273,8 @@ impl SessionState {
                 next, self.maximum_completed_event_bytes
             )));
         }
-        // Optional diagnostic records yield to mandatory publication. The
-        // bounded completion receipts count toward the same budget but are
-        // never evicted: event visibility depends on them.
-        if next
-            .checked_add(self.completion_receipt_resident_bytes()?)
-            .and_then(|total| total.checked_add(self.inspection.resident_bytes()))
-            .and_then(|total| total.checked_add(self.frame_inspection.resident_bytes()))
-            .is_none_or(|total| total > self.maximum_completed_event_bytes)
-        {
-            self.inspection.yield_to_mandatory();
-            self.frame_inspection.yield_to_mandatory();
-        }
         self.completed_event_bytes = next;
-        self.evict_host_frames_over_limit();
+        self.yield_optional_residents_over_limit();
         Ok(())
     }
 

@@ -31,6 +31,7 @@ import type {
 } from "./facade-types.ts";
 import { SytuiAppError } from "./errors.ts";
 import type { TextSelectionController } from "./controllers/index.ts";
+import { retainedNativeFrame } from "./host/native-frame.ts";
 import type { createNativeVectorGraphicsEvidenceSource } from "./capabilities.ts";
 import type { PublicNativePointerAdmission } from "./public-interaction.ts";
 
@@ -734,7 +735,9 @@ export function publicSelectionOptions(
       // Pressing a focusable row republishes the frame for its own focus change. Only a source
       // update ends a drag; the next frame set after release carries the settled geometry.
       if (controller.snapshot.dragging && sameSource) return;
-      controller.setFrameSource(() => frame);
+      // The controller reads the frame at the next gesture, which may be after native dropped
+      // its tables; selection then has no frame until the next commit delivers one.
+      controller.setFrameSource(() => retainedNativeFrame(frame));
     },
   };
 }

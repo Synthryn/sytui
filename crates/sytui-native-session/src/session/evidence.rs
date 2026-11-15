@@ -256,6 +256,8 @@ impl NativeSession {
         applied.hit_test = hit_test;
         applied.applied_resident_bytes = next_applied_bytes;
         state.completed_event_bytes = next_completed_bytes;
+        state.share_witness_with_host_frame();
+        state.yield_optional_residents_over_limit();
         // The exported witness geometry changed in place, so cached host copies are stale.
         state.last_applied_commit_epoch = state.last_applied_commit_epoch.wrapping_add(1);
         Ok(true)

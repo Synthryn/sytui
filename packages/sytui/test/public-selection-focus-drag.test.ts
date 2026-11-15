@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { TextSelectionController } from "../src/controllers/index.ts";
 import type { NativeFrameSnapshot } from "../src/host/index.ts";
+import { nativeFrameSnapshot } from "../src/host/native-frame.ts";
 import { publicSelectionOptions } from "../src/native-public-bridge.ts";
 
 function rowFrame(text: string): NativeFrameSnapshot {
@@ -83,5 +84,22 @@ describe("public selection frame delivery during a drag", () => {
     deliver(rowFrame("beta"));
 
     expect(controller.frame?.columns).toBe(4);
+  });
+
+  it("has no selection frame once native dropped the tables of the delivered frame", () => {
+    const controller = new TextSelectionController();
+    const deliver = frameCallback(controller, { current: "state-1" });
+    const header = {
+      frame_hash: "9",
+      unicode_profile: "sytui-unicode-17-narrow-v1",
+      columns: 3,
+      rows: 1,
+      cursor: null,
+    };
+    deliver(nativeFrameSnapshot(header, "native-fixture.node", () => null));
+
+    expect(controller.frame).toBeNull();
+    controller.dispatchPointer(press);
+    expect(controller.snapshot.dragging).toBe(false);
   });
 });

@@ -195,8 +195,11 @@ impl SessionState {
             self.inspection.clear_record();
             return;
         };
-        let available =
-            self.maximum_completed_event_bytes.saturating_sub(self.completed_event_bytes);
+        // Host frames outrank the record, so it is built in the room they leave.
+        let available = self
+            .maximum_completed_event_bytes
+            .saturating_sub(self.completed_event_bytes)
+            .saturating_sub(self.host_frame_resident_bytes());
         match self.build_inspection_record(&capture, witness, available) {
             Some(record) => {
                 self.inspection.bytes = record.resident().unwrap_or(0);

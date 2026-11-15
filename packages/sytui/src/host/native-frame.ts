@@ -202,6 +202,30 @@ export function nativeFrameSnapshot(
   });
 }
 
+type NativeFrameTables = Pick<NativeFrameSnapshot, "spans" | "cells">;
+
+/** How to read the tables of each header-only frame; `null` once native has dropped them. */
+const lazyFrameTables = new WeakMap<NativeFrameSnapshot, () => NativeFrameTables | null>();
+
+/** Thrown by `spans` and `cells` of a header-only frame whose tables native has dropped. */
+export class NativeFrameEvictedError extends Error {
+  constructor(frameHash: string) {
+    super(`native dropped frame ${frameHash} before its tables were read`);
+    this.name = "NativeFrameEvictedError";
+  }
+}
+
+/**
+ * `frame` while its tables can be read, else `null`. Native keeps only its newest frames, so a
+ * consumer that reads a frame later than the commit that delivered it asks here first and goes
+ * without a frame that is gone, instead of meeting `NativeFrameEvictedError` in a read.
+ */
+export function retainedNativeFrame(frame: NativeFrameSnapshot | null): NativeFrameSnapshot | null {
+  if (frame === null) return null;
+  const load = lazyFrameTables.get(frame);
+  return load === undefined || load() !== null ? frame : null;
+}
+
 /**
  * Native delivers only the frame header with each commit. The span and cell tables are read and
  * validated the first time a consumer touches them, so a commit nobody inspects pays nothing.
@@ -212,12 +236,16 @@ function lazyNativeFrame(
   fetchFrame: NativeFrameFetch,
   artifactPath: string,
 ): NativeFrameSnapshot {
-  let tables: Pick<NativeFrameSnapshot, "spans" | "cells"> | undefined;
-  const load = (): Pick<NativeFrameSnapshot, "spans" | "cells"> => {
+  let tables: NativeFrameTables | null | undefined;
+  const load = (): NativeFrameTables | null => {
     if (tables !== undefined) return tables;
     const full = nativeFrameSnapshot(fetchFrame(header.frameHash), artifactPath);
+    if (full === null) {
+      // Native never brings a dropped frame back, so it is asked once.
+      tables = null;
+      return tables;
+    }
     if (
-      full === null ||
       full.frameHash !== header.frameHash ||
       full.columns !== header.columns ||
       full.rows !== header.rows
@@ -231,16 +259,23 @@ function lazyNativeFrame(
     tables = { spans: full.spans, cells: full.cells };
     return tables;
   };
-  return Object.freeze({
+  const read = (): NativeFrameTables => {
+    const loaded = load();
+    if (loaded === null) throw new NativeFrameEvictedError(header.frameHash);
+    return loaded;
+  };
+  const frame = Object.freeze({
     ...header,
     cursor,
     get spans() {
-      return load().spans;
+      return read().spans;
     },
     get cells() {
-      return load().cells;
+      return read().cells;
     },
   });
+  lazyFrameTables.set(frame, load);
+  return frame;
 }
 
 interface NativeFrameSelectionMetadata {

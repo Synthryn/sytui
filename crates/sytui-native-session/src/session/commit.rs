@@ -73,18 +73,46 @@ impl SessionState {
                 |frame| frame.geometry_bytes,
             );
         self.host_frames.push_back(HostFrame { applied, resident_bytes, geometry_bytes });
-        self.evict_host_frames_over_limit();
+        self.share_witness_with_host_frame();
+        self.yield_optional_residents_over_limit();
     }
 
-    /// Drops the oldest host frames until events, diagnostics and host frames fit the
-    /// completed-event limit together. The newest frame stays: the host reads it right after
-    /// the drain that delivered it, and the limit already admitted it as an event.
-    pub(crate) fn evict_host_frames_over_limit(&mut self) {
-        let others = self.completed_event_bytes.saturating_add(self.retained_diagnostic_bytes());
-        while self.host_frames.len() > 1
-            && others.saturating_add(self.host_frame_resident_bytes())
-                > self.maximum_completed_event_bytes
-        {
+    /// Points the host frame of the witness commit at the witness snapshot. Replacing rounded
+    /// masks copies the snapshot; the host frame kept beside the copy is the same frame, and
+    /// held separately it would be charged a second time.
+    pub(crate) fn share_witness_with_host_frame(&mut self) {
+        let Some(witness) = self.last_applied_commit.as_ref() else { return };
+        let Some(frame) = self.host_frames.iter_mut().find(|frame| {
+            !Arc::ptr_eq(&frame.applied, &witness.applied)
+                && frame.applied.transaction == witness.applied.transaction
+                && frame.applied.frame_hash() == witness.applied.frame_hash()
+        }) else {
+            return;
+        };
+        frame.geometry_bytes =
+            native_interaction_geometry_resident_bytes(&witness.applied.geometry).unwrap_or(0);
+        frame.resident_bytes = witness.applied_resident_bytes;
+        frame.applied = Arc::clone(&witness.applied);
+    }
+
+    /// Makes events, completion receipts, inspection records and host frames fit the
+    /// completed-event limit together. The inspection records are optional and yield first;
+    /// then the oldest host frames go. The receipts never yield: event visibility depends on
+    /// them. The newest frame stays: the host reads it right after the drain that delivered it,
+    /// and the limit already admitted it as an event.
+    pub(crate) fn yield_optional_residents_over_limit(&mut self) {
+        let over_limit = |state: &Self| {
+            state
+                .completed_event_bytes
+                .saturating_add(state.retained_diagnostic_bytes())
+                .saturating_add(state.host_frame_resident_bytes())
+                > state.maximum_completed_event_bytes
+        };
+        if over_limit(self) {
+            self.inspection.yield_to_mandatory();
+            self.frame_inspection.yield_to_mandatory();
+        }
+        while self.host_frames.len() > 1 && over_limit(self) {
             self.host_frames.pop_front();
         }
     }

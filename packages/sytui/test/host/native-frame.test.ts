@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-import { nativeFrameSnapshot } from "../../src/host/native-frame.ts";
+import {
+  NativeFrameEvictedError,
+  nativeFrameSnapshot,
+  retainedNativeFrame,
+} from "../../src/host/native-frame.ts";
 
 const ARTIFACT_PATH = "native-fixture.node";
 
@@ -270,9 +274,40 @@ describe("header-only native frames", () => {
     expect(fetched).toHaveLength(1);
   });
 
-  it("fails when native no longer retains the frame, and without a fetcher", () => {
-    const snapshot = nativeFrameSnapshot(header(), ARTIFACT_PATH, () => null);
-    expect(() => snapshot?.spans).toThrow(/replaced before its tables were read/);
+  it("reports a frame native no longer retains as gone, after asking native once", () => {
+    let fetches = 0;
+    const snapshot = nativeFrameSnapshot(header(), ARTIFACT_PATH, () => {
+      fetches += 1;
+      return null;
+    });
+
+    expect(retainedNativeFrame(snapshot)).toBeNull();
+    expect(() => snapshot?.spans).toThrow(NativeFrameEvictedError);
+    expect(() => snapshot?.cells).toThrow(NativeFrameEvictedError);
+    expect(fetches).toBe(1);
+  });
+
+  it("keeps a frame whose tables can be read", () => {
+    let fetches = 0;
+    const lazy = nativeFrameSnapshot(header(), ARTIFACT_PATH, () => {
+      fetches += 1;
+      return validFrame();
+    });
+    const complete = nativeFrameSnapshot(validFrame(), ARTIFACT_PATH);
+
+    expect(retainedNativeFrame(lazy)).toBe(lazy);
+    expect(lazy?.spans[0]?.text).toBe("ab");
+    expect(fetches).toBe(1);
+    expect(retainedNativeFrame(complete)).toBe(complete);
+    expect(retainedNativeFrame(null)).toBeNull();
+  });
+
+  it("rejects a header without a fetcher and tables of another frame", () => {
     expect(() => nativeFrameSnapshot(header(), ARTIFACT_PATH)).toThrow(/incomplete native frame/);
+    const other = nativeFrameSnapshot(header(), ARTIFACT_PATH, () => ({
+      ...validFrame(),
+      frame_hash: "10",
+    }));
+    expect(() => retainedNativeFrame(other)).toThrow(/replaced before its tables were read/);
   });
 });

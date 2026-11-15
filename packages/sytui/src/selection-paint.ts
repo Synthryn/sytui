@@ -18,6 +18,7 @@ import type {
   InputMouseEvent,
   InputInteractionPublicationLease,
 } from "./host/index.ts";
+import { retainedNativeFrame } from "./host/native-frame.ts";
 import {
   assertTerminalPresentationLease,
   prepareNativePresentationBridge,
@@ -530,6 +531,9 @@ export class SelectionPaintCoordinator<State> {
       const baseline = runtime.lastNativeCommit;
       if (baseline?.nativeFrame === undefined)
         throw new Error("native selection paint baseline is unavailable");
+      // The paint is compared against the baseline tables. Read here they stay readable for
+      // the comparison; already dropped, this paint has nothing to compare against.
+      if (retainedNativeFrame(baseline.nativeFrame) === null) continue;
       const ticket = new NativeSelectionPaintTicket(
         requested.owner.accepted.fact.context,
         latest.selection,

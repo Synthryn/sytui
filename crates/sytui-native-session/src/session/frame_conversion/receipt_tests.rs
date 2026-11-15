@@ -3,7 +3,10 @@ use sytui_protocol::{
     NodeGeneration, NodeId, PropertyValue, SessionId, TransactionId,
 };
 
-use crate::{NativeFrameSnapshot, NativeSession};
+use crate::{
+    NativeFrameInspectionQuery, NativeFrameSnapshot, NativeGeometryMask, NativeHitTestMask,
+    NativeSession,
+};
 
 fn handle(node: u64) -> HostHandle {
     HostHandle::new(
@@ -368,5 +371,162 @@ fn a_failed_table_build_is_reported_once_with_its_transaction_and_the_events_beh
     assert_eq!(behind.transaction, "3");
     assert_eq!(first_row_text(&behind.applied.expect("applied").native_frame), "yy");
     assert_eq!(session.failed_commit_transaction_handle().expect("failed transaction"), None);
+    session.dispose_handle().expect("dispose");
+}
+
+/// Three commits with distinct geometries, the first two drained. Returns the first frame's
+/// hash and the bytes the third commit needs beside what is already retained.
+fn three_commits(session: &NativeSession, limit: Option<usize>) -> (String, usize) {
+    let first = commit(session, 1, &scene(1));
+    commit(session, 2, &set_text(2, "zz"));
+    let retained = charged_bytes(session);
+    if let Some(limit) = limit {
+        session.state.lock().expect("state lock").maximum_completed_event_bytes = limit;
+    }
+    session.commit_handle(&set_text(3, "y")).expect("third commit accepted");
+    assert!(session.wait_for_commit_handle("3").expect("third commit wait"));
+    let published = session.state.lock().expect("state lock").completed_event_bytes;
+    session.drain_events_delta_handle(1).expect("delta drain");
+    (first, retained + published)
+}
+
+#[test]
+fn an_optional_inspection_record_yields_before_a_host_frame_does() {
+    // The most the third commit holds at once: the witness, the oldest frame and its own event.
+    let probe = session(6, 3);
+    let (_, limit) = three_commits(&probe, None);
+    probe.dispose_handle().expect("dispose");
+    let unarmed = session(6, 3);
+    let (first, _) = three_commits(&unarmed, Some(limit));
+    assert!(
+        unarmed.frame_snapshot_handle(&first).expect("fetch").is_some(),
+        "the limit holds all three frames",
+    );
+    unarmed.dispose_handle().expect("dispose");
+
+    let session = session(6, 3);
+    session.enable_frame_inspection_handle(true).expect("arm frame inspection");
+    let (first, _) = three_commits(&session, Some(limit));
+
+    assert!(
+        session.frame_snapshot_handle(&first).expect("fetch").is_some(),
+        "the host frame outranks the inspection record",
+    );
+    let applied = session.last_applied_commit_handle().expect("applied").expect("witness");
+    let read = session
+        .read_frame_inspection_handle(&NativeFrameInspectionQuery {
+            transaction: applied.transaction,
+            session_generation: applied.session_generation,
+            scene_revision: applied.scene_revision,
+            root_epoch: applied.root_epoch,
+        })
+        .expect("inspection read");
+    assert_eq!(read.refusal.as_deref(), Some("evicted"), "the record had no room left");
+    session.dispose_handle().expect("dispose");
+}
+
+/// Commits the scene with its text nodes bound to public targets, so it has hit regions.
+fn commit_bound_scene(session: &NativeSession) {
+    let binding = |node: u64| crate::NativeTargetBinding {
+        public_node: (9000 + node).to_string(),
+        native_node: node.to_string(),
+        generation: String::from("1"),
+    };
+    let context = crate::NativeCommitContext {
+        session_generation: String::from("1"),
+        scene_revision: String::from("1"),
+        root_epoch: String::from("1"),
+        columns: 6,
+        rows: 3,
+        frame: None,
+        style_states: None,
+        target_bindings: Some(vec![binding(1), binding(2)]),
+        overlays: None,
+        color_depth: None,
+        no_color: None,
+        profile: None,
+        unicode_profile: None,
+        capability_snapshot: None,
+        reduced_motion: None,
+        modes: None,
+        full_frame: None,
+        recovery_of_transaction: None,
+        reveal_focus: None,
+        dark: None,
+        hover_capable: None,
+        selection: None,
+        delta: None,
+    };
+    session.commit_with_context_handle(&scene(1), context).expect("commit accepted");
+    assert!(session.wait_for_commit_handle("1").expect("commit wait"));
+}
+
+fn drain_frame_hash(session: &NativeSession) -> String {
+    let event = session.drain_events_delta_handle(1).expect("delta drain").remove(0);
+    event.applied.expect("applied").native_frame.frame_hash
+}
+
+/// A rounded mask over the first hit region of the applied commit.
+fn rounded_mask(session: &NativeSession) -> NativeHitTestMask {
+    let state = session.state.lock().expect("state lock");
+    let applied = &state.last_applied_commit.as_ref().expect("applied commit").applied;
+    let region = applied.geometry.hit_regions.first().expect("hit region");
+    let bounds = region.clip_rect.clone().unwrap_or_else(|| region.rect.clone());
+    let pixels = usize::try_from(bounds.width * bounds.height).expect("mask size");
+    NativeHitTestMask {
+        transaction: applied.transaction.clone(),
+        session_generation: applied.session_generation.clone(),
+        scene_revision: applied.scene_revision.clone(),
+        root_epoch: applied.root_epoch.clone(),
+        columns: applied.columns,
+        rows: applied.rows,
+        geometry_hash: applied.geometry.geometry_hash.clone(),
+        region: region.target.clone(),
+        target: region.target.clone(),
+        mask: NativeGeometryMask {
+            bounds,
+            depth: 1,
+            shape_generation: String::from("1"),
+            data: vec![u8::MAX; pixels],
+        },
+    }
+}
+
+fn witness_bytes(session: &NativeSession) -> usize {
+    let state = session.state.lock().expect("state lock");
+    state.last_applied_commit.as_ref().expect("applied commit").applied_resident_bytes
+}
+
+#[test]
+fn rounded_masks_on_a_drained_frame_charge_only_the_masks() {
+    let session = session(6, 3);
+    commit_bound_scene(&session);
+    let frame_hash = drain_frame_hash(&session);
+    assert_eq!(charged_bytes(&session), witness_bytes(&session));
+
+    let mask = rounded_mask(&session);
+    assert!(session.set_hit_test_masks_handle(std::slice::from_ref(&mask)).expect("masks"));
+
+    let charged = witness_bytes(&session);
+    assert_eq!(charged_bytes(&session), charged, "the drained frame is not charged again");
+
+    assert!(session.set_hit_test_masks_handle(&[mask]).expect("the same masks"));
+    assert_eq!(charged_bytes(&session), charged, "the same masks charge nothing more");
+    assert!(session.frame_snapshot_handle(&frame_hash).expect("fetch").is_some());
+    session.dispose_handle().expect("dispose");
+}
+
+#[test]
+fn rounded_masks_set_before_the_drain_leave_one_charged_frame_after_it() {
+    let session = session(6, 3);
+    commit_bound_scene(&session);
+    let mask = rounded_mask(&session);
+    assert!(session.set_hit_test_masks_handle(&[mask]).expect("masks"));
+
+    let frame_hash = drain_frame_hash(&session);
+
+    let witness = witness_bytes(&session);
+    assert_eq!(charged_bytes(&session), witness, "the witness and its host frame are one frame");
+    assert!(session.frame_snapshot_handle(&frame_hash).expect("fetch").is_some());
     session.dispose_handle().expect("dispose");
 }

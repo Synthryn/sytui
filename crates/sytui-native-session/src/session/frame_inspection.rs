@@ -75,7 +75,11 @@ impl SessionState {
             return;
         }
         let Some(observation) = candidate.frame_inspection() else { return };
-        let others = self.retained_diagnostic_bytes().saturating_add(self.completed_event_bytes);
+        // Host frames outrank the record, so it fits only beside them.
+        let others = self
+            .retained_diagnostic_bytes()
+            .saturating_add(self.completed_event_bytes)
+            .saturating_add(self.host_frame_resident_bytes());
         let fits = others
             .checked_add(size_of::<Record>())
             .is_some_and(|total| total <= self.maximum_completed_event_bytes);
