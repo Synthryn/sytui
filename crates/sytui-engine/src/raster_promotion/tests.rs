@@ -709,3 +709,20 @@ fn a_graphic_over_cell_text_does_not_pull_its_context_into_the_text_surface() {
     assert_ne!(promotion.context(), PaintContextId::new(0), "the root is not promoted");
     assert_eq!(promotion.source_orders(), &[1, 2], "the card's image and text only");
 }
+
+#[test]
+fn a_moved_flat_box_over_cell_text_does_not_promote_it() {
+    // A rounded card's fill under a label, then another fill over the label.
+    let plan = |radius| {
+        let fill = |radius, blue| {
+            let color = crate::PaintColor::rgb(1, 2, blue);
+            PaintNode::RoundedRect(crate::RoundedRect::new(bounds(), radius, color))
+        };
+        let paint = PaintIR::from_nodes(vec![fill(1, 3), text(90, bounds()), fill(radius, 4)])
+            .expect("paint");
+        plan_raster_promotions(&paint).expect("plan")
+    };
+    assert!(plan(1).promotions()[0].reasons().contains(RasterPromotionReason::InterleavedStacking));
+    // Without arcs the later fill is a flat box a transform moved: a surface of its own.
+    assert!(plan(0).is_empty());
+}

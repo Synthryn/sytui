@@ -475,6 +475,44 @@ fn a_moved_flat_box_is_not_drawn_by_cells_when_the_surface_around_it_is_deferred
 }
 
 #[test]
+fn a_flat_box_moved_over_a_label_does_not_join_the_card_around_them() {
+    // A rounded card holds a label clear of its arcs and, a row below, a flat child.
+    let build = |child_styles: &[(&str, &str)]| {
+        let (card, holder, child, label) = (handle(3), handle(4), handle(5), handle(6));
+        let mut engine = scene(&[]);
+        let mut children = view(holder, card, (4, 1), "blue", &[]);
+        children.extend([
+            Mutation::CreateText {
+                handle: label,
+                parent: holder,
+                text: BoundedText::try_from_str("MM", MAX_TEXT_BYTES).expect("text"),
+            },
+            style(card, "padding-left", PropertyValue::Integer(1)),
+            style(label, "foreground", text("truecolor:ffffff")),
+            Mutation::Append { parent: holder, child: label },
+        ]);
+        children.extend(view(child, card, (2, 2), "red", child_styles));
+        amend(&mut engine, children);
+        engine
+    };
+    let rest = kitty_frame(&mut build(&[]));
+    // The child one row up, over the label: rows 0 and 1 of columns 11 and 12.
+    let moved = (CARD_LEFT + 8, 0, 16, 32);
+    let frame =
+        kitty_frame_deferring(&mut build(&[("translate", "0 0 0 0 0 -1")]), &ShowsOnly(moved));
+    assert!(
+        surfaces(&frame).contains(&moved) && !surfaces(&frame).contains(&(CARD_LEFT, 0, 64, 64)),
+        "the moved box is a surface of its own bounds, not part of the card's: {:?}",
+        surfaces(&frame)
+    );
+    assert_ne!(
+        style_at(&frame, 2, 11),
+        style_at(&rest, 2, 11),
+        "cells drew the moved box where layout put it"
+    );
+}
+
+#[test]
 fn a_flat_box_carries_its_border_on_the_surface() {
     let mut engine = flat_scene(&[("translate", "0 0 2 0 0 0"), ("border", "white")]);
     amend(&mut engine, vec![style(handle(3), "borderWidth", PropertyValue::Integer(1))]);

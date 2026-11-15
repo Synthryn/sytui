@@ -543,6 +543,14 @@ impl<'a> PlannerAnalysis<'a> {
             if !before && self.grazes(entry.source_order, candidate) {
                 continue;
             }
+            // A fill without arcs is a flat box a transform moved: an image of its own bounds
+            // that cells cannot follow. Cell text shows above it in a shared surface as well,
+            // and that surface would hand the box to cells whenever the terminal defers it.
+            if !before
+                && matches!(candidate.node, PaintNode::RoundedRect(rect) if rect.radii.is_zero())
+            {
+                continue;
+            }
             candidates.push(InterleavingCandidate { context: candidate.context, before });
         }
         Ok(candidates)

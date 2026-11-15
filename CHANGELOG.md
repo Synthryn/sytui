@@ -350,6 +350,11 @@ rerender }`.
   while a `TabPanel` was fading in: the indicator shared one large image with the page around it,
   and when the terminal put off part of that image the cells drew the indicator without its
   transform. A flat box that a transform moves is now always an image of its own.
+- A gliding `SelectionIndicator` inside a rounded card could still show for one frame at its
+  destination, drawn by cells (about one switch in four on a 150-column screen). A label the
+  indicator passed over made the whole card one image for the length of the glide, about 4 MB
+  uploaded again every frame, and the terminal put off part of it. A flat box that moves over
+  text no longer joins the card around them: the card stays cells and only the box is uploaded.
 - Starting an app could fail with "native deferred presentation must be selected before the
   first commit" when the terminal sent anything (a probe reply, a key) before the host had chosen
   how frames are presented. Only a commit makes that choice too late now.
