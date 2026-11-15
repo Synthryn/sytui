@@ -346,6 +346,16 @@ const MEDIA_BOXES = Object.freeze({
 });
 const ABSENT_ON_KITTY = ["ALTIMG", "FALLIMG", "ALTCANVAS", "FALLCANVAS"];
 
+/** A one-line fallback is centred in its box: each offset within half a cell of the middle. */
+function assertCentred(found, origin, box, what) {
+  const offset = { row: found.row - origin.row, col: found.col - origin.col };
+  const middle = { row: (box.height - 1) / 2, col: (box.width - box.text.length) / 2 };
+  assert.ok(
+    Math.abs(offset.row - middle.row) <= 0.5 && Math.abs(offset.col - middle.col) <= 0.5,
+    `${what} is centred in its box: offset ${JSON.stringify(offset)}, middle ${JSON.stringify(middle)}`,
+  );
+}
+
 /** 0-based {row, col} of the first occurrence of `needle` in the grid. */
 function locate(rows, needle) {
   const row = rows.findIndex((line) => line.includes(needle));
@@ -412,10 +422,11 @@ void test(
     const cellRows = renderCells(cellRun.transcript, VIEWPORT);
     const cellLayout = mediaLayout(cellRows);
     for (const [name, box] of Object.entries(MEDIA_BOXES)) {
-      assert.deepEqual(
+      assertCentred(
         locate(cellRows, box.marker),
         cellLayout.boxes[name],
-        `${name} fallback text sits at its box origin`,
+        { ...box, text: box.marker },
+        `${name} fallback text`,
       );
     }
     assert.ok(!cellRows.join("\n").includes("ALT"), "author fallback replaces alt text");
@@ -518,10 +529,11 @@ void test(
       cellRows.join("\n").includes("FALLCHART"),
       "the author's chart fallback is the cell route",
     );
-    assert.deepEqual(
+    assertCentred(
       locate(cellRows, "FALLCHART"),
       origins.chart,
-      "chart fallback sits at its box origin",
+      { ...CHART_BOXES.chart, text: "FALLCHART" },
+      "chart fallback",
     );
     assert.match(
       boxCells(cellRows, origins.spark, CHART_BOXES.spark).join(""),
