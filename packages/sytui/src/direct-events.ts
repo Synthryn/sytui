@@ -11,7 +11,12 @@ import { publicInstanceOf, type DirectHandle, type DirectInstance } from "./reac
 import type { DirectInteractionGraph, PropagatingEvent } from "./direct-interaction-graph.ts";
 import { tabStep } from "./direct-focus.ts";
 import { createDirectInput, type DirectInput } from "./direct-input.ts";
-import { createDirectScroll, keyStep, wheelStep, type DirectScroll } from "./direct-scroll.ts";
+import {
+  createDirectScroll,
+  keyStep,
+  type DirectScroll,
+  type ScrollFeel,
+} from "./direct-scroll.ts";
 import {
   hasHandler,
   isDisabled,
@@ -69,6 +74,10 @@ export interface DirectEventsOptions {
   readonly onStyleNodes?: () => void;
   /** Moves a scroll container to an absolute row and asks for the frame that shows it; without it nothing scrolls. */
   readonly scrollTo?: (instance: DirectInstance, row: number) => void;
+  /** Whether the user asked for reduced motion; scrolling then never glides. */
+  readonly reducedMotion?: () => boolean;
+  /** The clock and constants of wheel acceleration and gliding; the defaults suit a terminal. */
+  readonly scrollFeel?: ScrollFeel;
 }
 
 /** The event `onKeyDown`/`onKeyUp` (and their `Capture` variants) receive. */
@@ -294,6 +303,8 @@ class Events implements DirectInputHooks {
     this.#scroll = createDirectScroll({
       graph: options.graph,
       ...(options.scrollTo === undefined ? {} : { scrollTo: options.scrollTo }),
+      ...(options.reducedMotion === undefined ? {} : { reducedMotion: options.reducedMotion }),
+      ...(options.scrollFeel === undefined ? {} : { feel: options.scrollFeel }),
       onScroll: (instance, row, placement) => {
         const handler = propFunction(instance, "onScroll");
         if (handler === null || isDisabled(instance)) return;
@@ -314,7 +325,11 @@ class Events implements DirectInputHooks {
     options.graph.bindGeometry((node) => this.#scroll.rect(node));
     options.graph.bindScroll(
       (node) => this.#scroll.scrollInfo(node),
-      (instance, row) => options.scrollTo?.(instance, row),
+      (instance, row, smooth) => {
+        if (smooth && this.#scroll.scrollContainer(instance.handle.node, row, true)) return;
+        this.#scroll.stop(instance.handle.node);
+        options.scrollTo?.(instance, row);
+      },
     );
   }
 
@@ -565,8 +580,8 @@ class Events implements DirectInputHooks {
     if (input.phase === "release" || input.modifiers.length > 0 || target.kind === "input") {
       return false;
     }
-    const step = keyStep(input.key);
-    return step !== null && this.#scroll.scroll(target.handle.node, step);
+    const jump = keyStep(input.key);
+    return jump !== null && this.#scroll.scroll(target.handle.node, jump.step, jump.smooth);
   }
 
   /** The nearest element at or above the native target that has a press callback. */
@@ -638,7 +653,7 @@ class Events implements DirectInputHooks {
     ) {
       return;
     }
-    this.#scroll.scroll(input.target, wheelStep(input.deltaRow));
+    this.#scroll.wheel(input.target, input.deltaRow);
   }
 
   /** Pointer events: the press picks and captures the receiver, later reports of that pointer follow it. */

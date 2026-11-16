@@ -50,7 +50,7 @@ export interface DirectInteractionGraph
   /** Where `ref.getScroll()` and `ref.scrollTo(row)` go: the accepted commits' scroll state and the root's scroll operation. */
   bindScroll(
     scrollOf: (node: bigint) => DirectScrollInfo | null,
-    scrollTo: (instance: DirectInstance, row: number) => void,
+    scrollTo: (instance: DirectInstance, row: number, smooth: boolean) => void,
   ): void;
   /** Hands one key stroke to the global observers, in subscription order. */
   observeKey(event: DirectKeyObservation): void;
@@ -101,7 +101,7 @@ class Graph implements DirectInteractionGraph {
   #pendingFrom: bigint | null = null;
   #rectOf: (node: bigint) => DirectRect | null = () => null;
   #scrollOf: (node: bigint) => DirectScrollInfo | null = () => null;
-  #scrollTo: (instance: DirectInstance, row: number) => void = () => {};
+  #scrollTo: (instance: DirectInstance, row: number, smooth: boolean) => void = () => {};
   readonly #layoutWatchers = new Map<bigint, DirectInstance>();
   /** Mounted overlays on the modal layer: empty for most of a session, which spares `topModal` its tree walk. */
   readonly #modals = new Set<DirectInstance>();
@@ -147,7 +147,7 @@ class Graph implements DirectInteractionGraph {
 
   bindScroll(
     scrollOf: (node: bigint) => DirectScrollInfo | null,
-    scrollTo: (instance: DirectInstance, row: number) => void,
+    scrollTo: (instance: DirectInstance, row: number, smooth: boolean) => void,
   ): void {
     this.#scrollOf = scrollOf;
     this.#scrollTo = scrollTo;
@@ -225,7 +225,7 @@ class Graph implements DirectInteractionGraph {
       },
       rect: (): DirectRect | null => this.#rectOf(node),
       scroll: (): DirectScrollInfo | null => this.#scrollOf(node),
-      scrollTo: (row: number): void => this.#scrollTo(instance, row),
+      scrollTo: (row: number, smooth: boolean): void => this.#scrollTo(instance, row, smooth),
       host: this,
     });
     this.#syncListeners(instance);

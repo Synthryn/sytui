@@ -40,6 +40,7 @@ export type {
   DirectLayoutEvent,
   DirectRect,
   DirectScrollEvent,
+  DirectScrollToOptions,
   DirectScrollInfo,
 } from "./direct/public-instance.ts";
 export { UnsupportedClassError, createClassPolicy } from "./direct/classes.ts";

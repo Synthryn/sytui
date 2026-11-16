@@ -42,6 +42,11 @@ export interface DirectScrollEvent {
   readonly target: DirectHandle;
 }
 
+/** How `DirectHandle.scrollTo` gets there. */
+export interface DirectScrollToOptions {
+  readonly smooth?: boolean;
+}
+
 /** What `ref.current` holds for a direct host element. */
 export interface DirectHandle extends ReactPrimitiveHandle {
   /** Asks the host to move native focus to this element. */
@@ -57,9 +62,11 @@ export interface DirectHandle extends ReactPrimitiveHandle {
   getScroll(): DirectScrollInfo | null;
   /**
    * Moves a `view`/`scroll-area` to an absolute row (the layout clamps it) and asks for the frame that
-   * shows it. `getScroll()` reports it after that frame is accepted.
+   * shows it. `getScroll()` reports it after that frame is accepted. `smooth` glides there over about a
+   * tenth of a second, row by row, when the move is more than a row or two and the user did not ask
+   * for reduced motion; any other scroll of the element ends the glide where it stands.
    */
-  scrollTo(row: number): void;
+  scrollTo(row: number, options?: DirectScrollToOptions): void;
 }
 
 /** One pointer report as global observers see it, before any element receives it. */
@@ -107,7 +114,7 @@ export interface DirectFocusTarget {
   blur(): void;
   rect(): DirectRect | null;
   scroll(): DirectScrollInfo | null;
-  scrollTo(row: number): void;
+  scrollTo(row: number, smooth: boolean): void;
   readonly host: DirectFocusHost;
 }
 
@@ -163,7 +170,8 @@ export function publicInstanceOf(instance: DirectInstance): DirectHandle {
     blur: (): void => focusTargets.get(instance)?.blur(),
     getRect: (): DirectRect | null => focusTargets.get(instance)?.rect() ?? null,
     getScroll: (): DirectScrollInfo | null => focusTargets.get(instance)?.scroll() ?? null,
-    scrollTo: (row: number): void => focusTargets.get(instance)?.scrollTo(row),
+    scrollTo: (row: number, options?: DirectScrollToOptions): void =>
+      focusTargets.get(instance)?.scrollTo(row, options?.smooth === true),
   });
   handles.set(instance, handle);
   instances.set(handle, instance);

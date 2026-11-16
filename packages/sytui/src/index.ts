@@ -65,6 +65,10 @@ export {
   useRenderContext,
 } from "./react/root-context.ts";
 export type { AppControls, AppServices } from "./react/root-context.ts";
-export type { DirectHandle, DirectScrollEvent } from "./react/direct/public-instance.ts";
+export type {
+  DirectHandle,
+  DirectScrollEvent,
+  DirectScrollToOptions,
+} from "./react/direct/public-instance.ts";
 export { defineConfig } from "./config/index.ts";
 export type * from "./config/types.ts";

@@ -5,6 +5,7 @@ import { observedHeadlessNativeSession } from "./native-public-bridge.ts";
 import { createDirectAppAssembly } from "./direct-app-assembly.ts";
 import type { SytuiApp, SytuiTerminalDimensions } from "./facade-types.ts";
 import { createSourceApp } from "./host-app.ts";
+import type { ScrollFeel } from "./direct-scroll.ts";
 import type { TailwindCompilerOptions } from "./tailwind/compiler.ts";
 import type { SytuiTheme } from "./public-types.ts";
 import type { StyleEnvironment } from "./public-types-style.ts";
@@ -13,6 +14,7 @@ import { TestInputStream, TestOutputStream } from "./testing-streams.ts";
 import { createUser, type User } from "./testing-user.ts";
 
 export type { PointerAction, PointerInput, User } from "./testing-user.ts";
+export type { ScrollFeel } from "./direct-scroll.ts";
 export type {
   RoleQueryOptions,
   Screen,
@@ -33,6 +35,11 @@ export interface RenderOptions {
   readonly tailwind?: TailwindCompilerOptions;
   /** Terminal preferences and capabilities feeding `dark:`, `motion-*:`, `pointer-*:`, `forced-colors:` and similar variants. */
   readonly styleEnvironment?: StyleEnvironment;
+  /**
+   * Wheel acceleration and gliding, with the clock they run on. The harness defaults to one row per
+   * wheel report and no gliding, so `user.scroll(target, rows)` moves exactly `rows`.
+   */
+  readonly scrollFeel?: ScrollFeel;
 }
 
 export interface RenderResult {
@@ -99,6 +106,7 @@ export async function render(
   const assembly = createDirectAppAssembly({
     ...(options.strictUtilities === undefined ? {} : { strictUtilities: options.strictUtilities }),
     ...(options.tailwind === undefined ? {} : { tailwind: options.tailwind }),
+    scrollFeel: options.scrollFeel ?? { notchRows: 1, animate: false },
   });
   await assembly.ready.catch((cause: unknown) => {
     assembly.unmount();

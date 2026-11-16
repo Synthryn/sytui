@@ -1,8 +1,19 @@
 import { Profiler, type ReactElement } from "react";
 import { describe, expect, it } from "vitest";
-import { render } from "sytui/testing";
+import { render, type RenderResult } from "sytui/testing";
 import { ScrollPanel } from "../src/scroll.tsx";
 
+const mountLong = (): Promise<RenderResult> =>
+  render(
+    <view className="flex flex-col h-full w-full">
+      <ScrollPanel contentKey="long">
+        {Array.from({ length: 200 }, (_, row) => (
+          <text key={row}>{`row ${String(row)}`}</text>
+        ))}
+      </ScrollPanel>
+    </view>,
+    { columns: 40, rows: 20 },
+  );
 describe("scroll panel", () => {
   it("draws the thumb of content it measured before in the commit that shows the content", async () => {
     let commits = 0;
@@ -97,5 +108,43 @@ describe("scroll panel", () => {
     } finally {
       await view.unmount();
     }
+  });
+
+  describe("scrollbar", () => {
+    /** The scrollbar is the last two columns; its thumb sits in the last one. */
+    const TRACK = 39;
+
+    it("pages toward a press on the track, one row of overlap", async () => {
+      const view = await mountLong();
+      const top = (): string | undefined => view.frame().split("\n")[0];
+      try {
+        await view.user.pointer({ column: TRACK, row: 15, action: "click" });
+        expect(top()).toBe("row 19");
+        await view.user.pointer({ column: TRACK, row: 19, action: "click" });
+        expect(top()).toBe("row 38");
+        await view.user.pointer({ column: TRACK, row: 0, action: "click" });
+        expect(top()).toBe("row 19");
+      } finally {
+        await view.unmount();
+      }
+    });
+
+    it("scrolls with the thumb while it is dragged and lets go on release", async () => {
+      const view = await mountLong();
+      const top = (): string | undefined => view.frame().split("\n")[0];
+      try {
+        await view.user.pointer({ column: TRACK, row: 0, action: "down" });
+        await view.user.pointer({ column: TRACK, row: 10, action: "move" });
+        // A two-row thumb has 18 rows of travel over 180 rows of scroll.
+        expect(top()).toBe("row 100");
+        await view.user.pointer({ column: TRACK, row: 18, action: "move" });
+        expect(top()).toBe("row 180");
+        await view.user.pointer({ column: TRACK, row: 18, action: "up" });
+        await view.user.pointer({ column: TRACK, row: 2, action: "move" });
+        expect(top()).toBe("row 180");
+      } finally {
+        await view.unmount();
+      }
+    });
   });
 });

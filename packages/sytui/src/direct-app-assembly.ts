@@ -18,6 +18,7 @@ import { DirectFramePublisher } from "./direct-frame-publisher.ts";
 
 import { DirectFrameSignals, createDirectFrameSource } from "./direct-frame-source.ts";
 import { createDirectEvents, type DirectInputHooks } from "./direct-events.ts";
+import type { ScrollFeel } from "./direct-scroll.ts";
 import { createDirectInteractionGraph } from "./direct-interaction-graph.ts";
 import { SytuiAppError } from "./errors.ts";
 import type { SytuiRenderRoot } from "./facade-types.ts";
@@ -55,6 +56,8 @@ export interface DirectAppAssemblyOptions {
   readonly onCommitted?: ReactRootCommittedObserver;
   /** Developer profiling settings (D-23); omitted, no profiler, `Profiler` or timer exists. */
   readonly profile?: ResolvedProfile;
+  /** Wheel acceleration and gliding; the defaults suit a terminal, tests inject a clock. */
+  readonly scrollFeel?: ScrollFeel;
 }
 
 /** The React root, its interaction graph and events, and the frame source that drives them. */
@@ -215,14 +218,21 @@ function createNodeAllocator(): { next(): SliceHandle } {
   return { next: (): SliceHandle => ({ session: 1n, node: nextNode++, generation: 1n }) };
 }
 
+/** What the events read of the host link. */
+interface EventsHost {
+  readonly graph: Parameters<typeof createDirectEvents>[0]["graph"];
+  readonly isInputBound: (node: bigint) => boolean;
+  readonly style: DirectHostBindings["style"];
+}
+
 /** The input hooks of one root, with the profiler outermost when profiling. */
 function assemblyEvents(
-  graph: Parameters<typeof createDirectEvents>[0]["graph"],
   env: ReturnType<typeof createDirectEnvironment>,
   root: ReturnType<typeof createDirectRoot>,
   requestFrame: () => void,
   profiler: FrameProfiler | undefined,
-  isInputBound: (node: bigint) => boolean,
+  { graph, isInputBound, style }: EventsHost,
+  scrollFeel: ScrollFeel | undefined,
 ): DirectInputHooks {
   const events = createDirectEvents({
     graph,
@@ -234,6 +244,8 @@ function assemblyEvents(
       root.scrollTo(instance, row);
       requestFrame();
     },
+    reducedMotion: () => style().styleEnvironment?.reducedMotion === true,
+    ...(scrollFeel === undefined ? {} : { scrollFeel }),
   });
   return profiler === undefined ? events : profileEvents(events, profiler);
 }
@@ -245,7 +257,7 @@ export function createDirectAppAssembly(options: DirectAppAssemblyOptions): Dire
   const compilers = createCompilerSlot(options.tailwind);
 
   const hostLink = createHostLink();
-  const { defaultFocusTarget, focusedNode, graph, isInputBound, style } = hostLink;
+  const { defaultFocusTarget, focusedNode, graph, style } = hostLink;
   const env = createDirectEnvironment({
     ...environmentOptions(options),
     noColor: () => {
@@ -276,7 +288,7 @@ export function createDirectAppAssembly(options: DirectAppAssemblyOptions): Dire
     release: (scopeId) => root.removeThemeScope(scopeId),
   });
   const requestFrame = (): void => queueMicrotask(signals.notify);
-  const events = assemblyEvents(graph, env, root, requestFrame, profiler, isInputBound);
+  const events = assemblyEvents(env, root, requestFrame, profiler, hostLink, options.scrollFeel);
   const publisher = new DirectFramePublisher({
     graph,
     sessionGeneration,
