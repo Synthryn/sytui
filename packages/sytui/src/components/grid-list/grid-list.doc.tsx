@@ -25,6 +25,23 @@ const Demo = () => (
 );
 // #endregion
 
+// #region variant: Row actions
+const RowActions = () => (
+  <GridList aria-label="Tasks" onAction={() => undefined}>
+    <GridListItem id="write">Write</GridListItem>
+    <GridListItem id="ship">Ship</GridListItem>
+  </GridList>
+);
+// #endregion
+
+// #region variant: Empty
+const Empty = () => (
+  <GridList aria-label="Results" renderEmptyState={() => "No results"}>
+    {[]}
+  </GridList>
+);
+// #endregion
+
 export default {
   name: "GridList",
   slug: "grid-list",
@@ -35,20 +52,22 @@ export default {
   variants: [
     {
       title: "Row actions",
-      Demo: () => (
-        <GridList aria-label="Tasks" onAction={() => undefined}>
-          <GridListItem id="write">Write</GridListItem>
-          <GridListItem id="ship">Ship</GridListItem>
-        </GridList>
-      ),
+      Demo: RowActions,
+      source: `const RowActions = () => (
+  <GridList aria-label="Tasks" onAction={() => undefined}>
+    <GridListItem id="write">Write</GridListItem>
+    <GridListItem id="ship">Ship</GridListItem>
+  </GridList>
+);`,
     },
     {
       title: "Empty",
-      Demo: () => (
-        <GridList aria-label="Results" renderEmptyState={() => "No results"}>
-          {[]}
-        </GridList>
-      ),
+      Demo: Empty,
+      source: `const Empty = () => (
+  <GridList aria-label="Results" renderEmptyState={() => "No results"}>
+    {[]}
+  </GridList>
+);`,
     },
   ],
   props: [

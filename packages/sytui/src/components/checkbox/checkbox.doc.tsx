@@ -10,6 +10,38 @@ const Demo = () => (
 );
 // #endregion
 
+// #region variant: Indeterminate
+const Indeterminate = () => <Checkbox isIndeterminate>Select all</Checkbox>;
+// #endregion
+
+// #region variant: Disabled and invalid
+const DisabledAndInvalid = () => (
+  <view className="flex flex-col">
+    <Checkbox isDisabled>Unavailable</Checkbox>
+    <Checkbox isInvalid>Required consent</Checkbox>
+  </view>
+);
+// #endregion
+
+// #region variant: Read only and required
+const ReadOnlyAndRequired = () => (
+  <view className="flex flex-col">
+    <Checkbox isReadOnly defaultSelected>
+      Locked
+    </Checkbox>
+    <Checkbox isRequired>Agree</Checkbox>
+  </view>
+);
+// #endregion
+
+// #region variant: ASCII glyphs
+const ASCIIGlyphs = () => (
+  <Checkbox glyphs="ascii" defaultSelected>
+    Plain
+  </Checkbox>
+);
+// #endregion
+
 export default {
   name: "Checkbox",
   slug: "checkbox",
@@ -20,35 +52,39 @@ export default {
   variants: [
     {
       title: "Indeterminate",
-      Demo: () => <Checkbox isIndeterminate>Select all</Checkbox>,
+      Demo: Indeterminate,
+      source: `const Indeterminate = () => <Checkbox isIndeterminate>Select all</Checkbox>;`,
     },
     {
       title: "Disabled and invalid",
-      Demo: () => (
-        <view className="flex flex-col">
-          <Checkbox isDisabled>Unavailable</Checkbox>
-          <Checkbox isInvalid>Required consent</Checkbox>
-        </view>
-      ),
+      Demo: DisabledAndInvalid,
+      source: `const DisabledAndInvalid = () => (
+  <view className="flex flex-col">
+    <Checkbox isDisabled>Unavailable</Checkbox>
+    <Checkbox isInvalid>Required consent</Checkbox>
+  </view>
+);`,
     },
     {
       title: "Read only and required",
-      Demo: () => (
-        <view className="flex flex-col">
-          <Checkbox isReadOnly defaultSelected>
-            Locked
-          </Checkbox>
-          <Checkbox isRequired>Agree</Checkbox>
-        </view>
-      ),
+      Demo: ReadOnlyAndRequired,
+      source: `const ReadOnlyAndRequired = () => (
+  <view className="flex flex-col">
+    <Checkbox isReadOnly defaultSelected>
+      Locked
+    </Checkbox>
+    <Checkbox isRequired>Agree</Checkbox>
+  </view>
+);`,
     },
     {
       title: "ASCII glyphs",
-      Demo: () => (
-        <Checkbox glyphs="ascii" defaultSelected>
-          Plain
-        </Checkbox>
-      ),
+      Demo: ASCIIGlyphs,
+      source: `const ASCIIGlyphs = () => (
+  <Checkbox glyphs="ascii" defaultSelected>
+    Plain
+  </Checkbox>
+);`,
     },
   ],
   props: [

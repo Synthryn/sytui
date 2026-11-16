@@ -19,6 +19,26 @@ const Demo = () => (
 );
 // #endregion
 
+// #region variant: From items with a custom separator
+const FromItemsWithACustomSeparator = () => (
+  <Breadcrumbs
+    aria-label="Path"
+    separator=">"
+    items={[
+      { id: "root", label: "Root" },
+      { id: "src", label: "src" },
+      { id: "main", label: "main.ts" },
+    ]}
+  >
+    {(item) => (
+      <Breadcrumb id={item.id}>
+        <Link>{item.label}</Link>
+      </Breadcrumb>
+    )}
+  </Breadcrumbs>
+);
+// #endregion
+
 export default {
   name: "Breadcrumbs",
   slug: "breadcrumbs",
@@ -29,23 +49,24 @@ export default {
   variants: [
     {
       title: "From items with a custom separator",
-      Demo: () => (
-        <Breadcrumbs
-          aria-label="Path"
-          separator=">"
-          items={[
-            { id: "root", label: "Root" },
-            { id: "src", label: "src" },
-            { id: "main", label: "main.ts" },
-          ]}
-        >
-          {(item) => (
-            <Breadcrumb id={item.id}>
-              <Link>{item.label}</Link>
-            </Breadcrumb>
-          )}
-        </Breadcrumbs>
-      ),
+      Demo: FromItemsWithACustomSeparator,
+      source: `const FromItemsWithACustomSeparator = () => (
+  <Breadcrumbs
+    aria-label="Path"
+    separator=">"
+    items={[
+      { id: "root", label: "Root" },
+      { id: "src", label: "src" },
+      { id: "main", label: "main.ts" },
+    ]}
+  >
+    {(item) => (
+      <Breadcrumb id={item.id}>
+        <Link>{item.label}</Link>
+      </Breadcrumb>
+    )}
+  </Breadcrumbs>
+);`,
     },
   ],
   props: [
@@ -113,8 +134,7 @@ export default {
     name: "aria-label or aria-labelledby",
     states: [],
     notes: [
-      'Each step is a `listitem`; its Link is a `link`, and the current one carries aria-current="page" and is disabled.',
-      'The trail is a labelled `navigation` whose steps are `listitem` elements; the Link of the last step publishes `current: "page"`.',
+      'The trail is a labelled `navigation` of `listitem` steps, each holding a `link`; the current step\'s link carries aria-current="page" and is disabled.',
       "A Link has no href: a terminal has nowhere to navigate, so onAction does the work.",
     ],
   },

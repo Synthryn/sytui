@@ -28,6 +28,20 @@ const Demo = () => (
 );
 // #endregion
 
+// #region variant: Reached by Tab from another control
+const ReachedByTabFromAnotherControl = () => (
+  <view className="flex flex-col gap-1">
+    <Button>Before</Button>
+    <TagGroup aria-label="Steps">
+      <TagList>
+        <Tag id="one">One</Tag>
+        <Tag id="two">Two</Tag>
+      </TagList>
+    </TagGroup>
+  </view>
+);
+// #endregion
+
 export default {
   name: "Tag",
   slug: "tag",
@@ -38,17 +52,18 @@ export default {
   variants: [
     {
       title: "Reached by Tab from another control",
-      Demo: () => (
-        <view className="flex flex-col">
-          <Button>Before</Button>
-          <TagGroup aria-label="Steps">
-            <TagList>
-              <Tag id="one">One</Tag>
-              <Tag id="two">Two</Tag>
-            </TagList>
-          </TagGroup>
-        </view>
-      ),
+      Demo: ReachedByTabFromAnotherControl,
+      source: `const ReachedByTabFromAnotherControl = () => (
+  <view className="flex flex-col gap-1">
+    <Button>Before</Button>
+    <TagGroup aria-label="Steps">
+      <TagList>
+        <Tag id="one">One</Tag>
+        <Tag id="two">Two</Tag>
+      </TagList>
+    </TagGroup>
+  </view>
+);`,
     },
   ],
   props: [

@@ -22,6 +22,7 @@ const Demo = () => (
 );
 // #endregion
 
+// #region variant: Placeholder
 const Placeholder = () => (
   <Select aria-label="Size" placeholder="Pick a size">
     <Button>
@@ -34,6 +35,7 @@ const Placeholder = () => (
     </Popover>
   </Select>
 );
+// #endregion
 
 export default {
   name: "SelectValue",
@@ -42,7 +44,24 @@ export default {
   description:
     "The selected option of the enclosing Select, or its placeholder. Put it inside the trigger Button.",
   Demo,
-  variants: [{ title: "Placeholder", Demo: Placeholder }],
+  variants: [
+    {
+      title: "Placeholder",
+      Demo: Placeholder,
+      source: `const Placeholder = () => (
+  <Select aria-label="Size" placeholder="Pick a size">
+    <Button>
+      <SelectValue />
+    </Button>
+    <Popover>
+      <ListBox>
+        <ListBoxItem id="s">Small</ListBoxItem>
+      </ListBox>
+    </Popover>
+  </Select>
+);`,
+    },
+  ],
   props: [
     { name: "id", type: "string", description: "Element id." },
     {

@@ -22,6 +22,21 @@ const Demo = () => (
 );
 // #endregion
 
+// #region variant: Reached by Tab from another control
+const ReachedByTabFromAnotherControl = () => (
+  <view className="flex flex-col gap-1">
+    <Button>Before</Button>
+    <Tabs>
+      <TabList aria-label="Steps">
+        <Tab id="one">One</Tab>
+        <Tab id="two">Two</Tab>
+      </TabList>
+      <TabPanel>Body</TabPanel>
+    </Tabs>
+  </view>
+);
+// #endregion
+
 export default {
   name: "Tab",
   slug: "tab",
@@ -32,18 +47,19 @@ export default {
   variants: [
     {
       title: "Reached by Tab from another control",
-      Demo: () => (
-        <view className="flex flex-col">
-          <Button>Before</Button>
-          <Tabs>
-            <TabList aria-label="Steps">
-              <Tab id="one">One</Tab>
-              <Tab id="two">Two</Tab>
-            </TabList>
-            <TabPanel>Body</TabPanel>
-          </Tabs>
-        </view>
-      ),
+      Demo: ReachedByTabFromAnotherControl,
+      source: `const ReachedByTabFromAnotherControl = () => (
+  <view className="flex flex-col gap-1">
+    <Button>Before</Button>
+    <Tabs>
+      <TabList aria-label="Steps">
+        <Tab id="one">One</Tab>
+        <Tab id="two">Two</Tab>
+      </TabList>
+      <TabPanel>Body</TabPanel>
+    </Tabs>
+  </view>
+);`,
     },
   ],
   props: [
@@ -117,7 +133,7 @@ export default {
   ],
   keys: [
     { key: "Enter / Space", action: "Selects the tab (manual activation)." },
-    { key: "Press", action: "Selects the tab and focuses it." },
+    { key: "Click", action: "Selects the tab and focuses it." },
   ],
   a11y: {
     role: "tab",

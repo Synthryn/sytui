@@ -12,6 +12,37 @@ const Demo = () => (
 );
 // #endregion
 
+// #region variant: Dynamic items and a disabled item
+const DynamicItemsAndADisabledItem = () => (
+  <ListBox<{ id: string }>
+    aria-label="Letters"
+    selectionMode="single"
+    disabledKeys={["b"]}
+    items={[{ id: "a" }, { id: "b" }, { id: "c" }]}
+  >
+    {(item) => <ListBoxItem id={item.id}>{item.id.toUpperCase()}</ListBoxItem>}
+  </ListBox>
+);
+// #endregion
+
+// #region variant: Horizontal
+const Horizontal = () => (
+  <ListBox aria-label="Size" orientation="horizontal" selectionMode="single">
+    <ListBoxItem id="s">S</ListBoxItem>
+    <ListBoxItem id="m">M</ListBoxItem>
+    <ListBoxItem id="l">L</ListBoxItem>
+  </ListBox>
+);
+// #endregion
+
+// #region variant: Empty
+const Empty = () => (
+  <ListBox aria-label="Results" renderEmptyState={() => "No results"}>
+    {[]}
+  </ListBox>
+);
+// #endregion
+
 export default {
   name: "ListBox",
   slug: "list-box",
@@ -21,35 +52,38 @@ export default {
   Demo,
   variants: [
     {
-      title: "Dynamic items, disabled item and sections",
-      Demo: () => (
-        <ListBox<{ id: string }>
-          aria-label="Letters"
-          selectionMode="single"
-          disabledKeys={["b"]}
-          items={[{ id: "a" }, { id: "b" }, { id: "c" }]}
-        >
-          {(item) => <ListBoxItem id={item.id}>{item.id.toUpperCase()}</ListBoxItem>}
-        </ListBox>
-      ),
+      title: "Dynamic items and a disabled item",
+      Demo: DynamicItemsAndADisabledItem,
+      source: `const DynamicItemsAndADisabledItem = () => (
+  <ListBox<{ id: string }>
+    aria-label="Letters"
+    selectionMode="single"
+    disabledKeys={["b"]}
+    items={[{ id: "a" }, { id: "b" }, { id: "c" }]}
+  >
+    {(item) => <ListBoxItem id={item.id}>{item.id.toUpperCase()}</ListBoxItem>}
+  </ListBox>
+);`,
     },
     {
       title: "Horizontal",
-      Demo: () => (
-        <ListBox aria-label="Size" orientation="horizontal" selectionMode="single">
-          <ListBoxItem id="s">S</ListBoxItem>
-          <ListBoxItem id="m">M</ListBoxItem>
-          <ListBoxItem id="l">L</ListBoxItem>
-        </ListBox>
-      ),
+      Demo: Horizontal,
+      source: `const Horizontal = () => (
+  <ListBox aria-label="Size" orientation="horizontal" selectionMode="single">
+    <ListBoxItem id="s">S</ListBoxItem>
+    <ListBoxItem id="m">M</ListBoxItem>
+    <ListBoxItem id="l">L</ListBoxItem>
+  </ListBox>
+);`,
     },
     {
       title: "Empty",
-      Demo: () => (
-        <ListBox aria-label="Results" renderEmptyState={() => "No results"}>
-          {[]}
-        </ListBox>
-      ),
+      Demo: Empty,
+      source: `const Empty = () => (
+  <ListBox aria-label="Results" renderEmptyState={() => "No results"}>
+    {[]}
+  </ListBox>
+);`,
     },
   ],
   props: [

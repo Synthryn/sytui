@@ -22,6 +22,18 @@ const Demo = () => (
 );
 // #endregion
 
+// #region variant: Reached by Tab from another control
+const ReachedByTabFromAnotherControl = () => (
+  <view className="flex flex-col gap-1">
+    <Button>Before</Button>
+    <ListBox aria-label="Steps">
+      <ListBoxItem id="one">One</ListBoxItem>
+      <ListBoxItem id="two">Two</ListBoxItem>
+    </ListBox>
+  </view>
+);
+// #endregion
+
 export default {
   name: "ListBoxItem",
   slug: "list-box-item",
@@ -32,15 +44,16 @@ export default {
   variants: [
     {
       title: "Reached by Tab from another control",
-      Demo: () => (
-        <view className="flex flex-col">
-          <Button>Before</Button>
-          <ListBox aria-label="Steps">
-            <ListBoxItem id="one">One</ListBoxItem>
-            <ListBoxItem id="two">Two</ListBoxItem>
-          </ListBox>
-        </view>
-      ),
+      Demo: ReachedByTabFromAnotherControl,
+      source: `const ReachedByTabFromAnotherControl = () => (
+  <view className="flex flex-col gap-1">
+    <Button>Before</Button>
+    <ListBox aria-label="Steps">
+      <ListBoxItem id="one">One</ListBoxItem>
+      <ListBoxItem id="two">Two</ListBoxItem>
+    </ListBox>
+  </view>
+);`,
     },
   ],
   props: [

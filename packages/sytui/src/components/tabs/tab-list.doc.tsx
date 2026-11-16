@@ -17,6 +17,22 @@ const Demo = () => (
 );
 // #endregion
 
+// #region variant: From items
+const FromItems = () => (
+  <Tabs>
+    <TabList<{ id: string; title: string }>
+      aria-label="Pages"
+      items={[
+        { id: "home", title: "Home" },
+        { id: "docs", title: "Docs" },
+      ]}
+      children={(item) => <Tab id={item.id}>{item.title}</Tab>}
+    />
+    <TabPanel>Page content</TabPanel>
+  </Tabs>
+);
+// #endregion
+
 export default {
   name: "TabList",
   slug: "tab-list",
@@ -27,19 +43,20 @@ export default {
   variants: [
     {
       title: "From items",
-      Demo: () => (
-        <Tabs>
-          <TabList<{ id: string; title: string }>
-            aria-label="Pages"
-            items={[
-              { id: "home", title: "Home" },
-              { id: "docs", title: "Docs" },
-            ]}
-            children={(item) => <Tab id={item.id}>{item.title}</Tab>}
-          />
-          <TabPanel>Page content</TabPanel>
-        </Tabs>
-      ),
+      Demo: FromItems,
+      source: `const FromItems = () => (
+  <Tabs>
+    <TabList<{ id: string; title: string }>
+      aria-label="Pages"
+      items={[
+        { id: "home", title: "Home" },
+        { id: "docs", title: "Docs" },
+      ]}
+      children={(item) => <Tab id={item.id}>{item.title}</Tab>}
+    />
+    <TabPanel>Page content</TabPanel>
+  </Tabs>
+);`,
     },
   ],
   props: [

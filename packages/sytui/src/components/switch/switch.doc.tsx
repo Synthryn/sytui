@@ -10,6 +10,29 @@ const Demo = () => (
 );
 // #endregion
 
+// #region variant: Disabled
+const Disabled = () => (
+  <view className="flex flex-col">
+    <Switch isDisabled>Locked off</Switch>
+    <Switch isDisabled defaultSelected>
+      Locked on
+    </Switch>
+  </view>
+);
+// #endregion
+
+// #region variant: Read only
+const ReadOnly = () => <Switch isReadOnly>Managed by policy</Switch>;
+// #endregion
+
+// #region variant: ASCII glyphs
+const ASCIIGlyphs = () => (
+  <Switch glyphs="ascii" defaultSelected>
+    Plain
+  </Switch>
+);
+// #endregion
+
 export default {
   name: "Switch",
   slug: "switch",
@@ -19,23 +42,29 @@ export default {
   variants: [
     {
       title: "Disabled",
-      Demo: () => (
-        <Switch isDisabled defaultSelected>
-          Locked
-        </Switch>
-      ),
+      Demo: Disabled,
+      source: `const Disabled = () => (
+  <view className="flex flex-col">
+    <Switch isDisabled>Locked off</Switch>
+    <Switch isDisabled defaultSelected>
+      Locked on
+    </Switch>
+  </view>
+);`,
     },
     {
       title: "Read only",
-      Demo: () => <Switch isReadOnly>Managed by policy</Switch>,
+      Demo: ReadOnly,
+      source: `const ReadOnly = () => <Switch isReadOnly>Managed by policy</Switch>;`,
     },
     {
       title: "ASCII glyphs",
-      Demo: () => (
-        <Switch glyphs="ascii" defaultSelected>
-          Plain
-        </Switch>
-      ),
+      Demo: ASCIIGlyphs,
+      source: `const ASCIIGlyphs = () => (
+  <Switch glyphs="ascii" defaultSelected>
+    Plain
+  </Switch>
+);`,
     },
   ],
   props: [

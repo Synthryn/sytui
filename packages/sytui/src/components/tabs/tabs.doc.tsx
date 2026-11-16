@@ -19,6 +19,34 @@ const Demo = () => (
 );
 // #endregion
 
+// #region variant: Manual activation
+const ManualActivation = () => (
+  <Tabs keyboardActivation="manual">
+    <TabList aria-label="Sections">
+      <Tab id="one">One</Tab>
+      <Tab id="two">Two</Tab>
+    </TabList>
+    <TabPanel id="one">First panel</TabPanel>
+    <TabPanel id="two">Second panel</TabPanel>
+  </Tabs>
+);
+// #endregion
+
+// #region variant: Vertical with a disabled tab
+const VerticalWithADisabledTab = () => (
+  <Tabs orientation="vertical" disabledKeys={["logs"]}>
+    <TabList aria-label="Server">
+      <Tab id="status">Status</Tab>
+      <Tab id="logs">Logs</Tab>
+      <Tab id="config">Config</Tab>
+    </TabList>
+    <TabPanel id="status">All systems up</TabPanel>
+    <TabPanel id="logs">No logs</TabPanel>
+    <TabPanel id="config">Two settings</TabPanel>
+  </Tabs>
+);
+// #endregion
+
 export default {
   name: "Tabs",
   slug: "tabs",
@@ -29,31 +57,33 @@ export default {
   variants: [
     {
       title: "Manual activation",
-      Demo: () => (
-        <Tabs keyboardActivation="manual">
-          <TabList aria-label="Sections">
-            <Tab id="one">One</Tab>
-            <Tab id="two">Two</Tab>
-          </TabList>
-          <TabPanel id="one">First panel</TabPanel>
-          <TabPanel id="two">Second panel</TabPanel>
-        </Tabs>
-      ),
+      Demo: ManualActivation,
+      source: `const ManualActivation = () => (
+  <Tabs keyboardActivation="manual">
+    <TabList aria-label="Sections">
+      <Tab id="one">One</Tab>
+      <Tab id="two">Two</Tab>
+    </TabList>
+    <TabPanel id="one">First panel</TabPanel>
+    <TabPanel id="two">Second panel</TabPanel>
+  </Tabs>
+);`,
     },
     {
       title: "Vertical with a disabled tab",
-      Demo: () => (
-        <Tabs orientation="vertical" disabledKeys={["logs"]}>
-          <TabList aria-label="Server">
-            <Tab id="status">Status</Tab>
-            <Tab id="logs">Logs</Tab>
-            <Tab id="config">Config</Tab>
-          </TabList>
-          <TabPanel id="status">All systems up</TabPanel>
-          <TabPanel id="logs">No logs</TabPanel>
-          <TabPanel id="config">Two settings</TabPanel>
-        </Tabs>
-      ),
+      Demo: VerticalWithADisabledTab,
+      source: `const VerticalWithADisabledTab = () => (
+  <Tabs orientation="vertical" disabledKeys={["logs"]}>
+    <TabList aria-label="Server">
+      <Tab id="status">Status</Tab>
+      <Tab id="logs">Logs</Tab>
+      <Tab id="config">Config</Tab>
+    </TabList>
+    <TabPanel id="status">All systems up</TabPanel>
+    <TabPanel id="logs">No logs</TabPanel>
+    <TabPanel id="config">Two settings</TabPanel>
+  </Tabs>
+);`,
     },
   ],
   props: [

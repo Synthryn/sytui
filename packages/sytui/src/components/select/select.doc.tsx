@@ -30,12 +30,15 @@ const Demo = () => (
 );
 // #endregion
 
-const variant = (props: object) => () => (
-  <Select aria-label="Fruit" {...props}>
+// #region variant: Invalid
+const Invalid = () => (
+  <Select isInvalid>
+    <Label>Fruit</Label>
     <Button>
       <SelectValue />
+      <text>▼</text>
     </Button>
-    <FieldError />
+    <FieldError>Choose a fruit</FieldError>
     <Popover>
       <ListBox>
         <ListBoxItem id="apple">Apple</ListBoxItem>
@@ -44,6 +47,42 @@ const variant = (props: object) => () => (
     </Popover>
   </Select>
 );
+// #endregion
+
+// #region variant: Disabled
+const Disabled = () => (
+  <Select isDisabled>
+    <Label>Fruit</Label>
+    <Button>
+      <SelectValue />
+      <text>▼</text>
+    </Button>
+    <Popover>
+      <ListBox>
+        <ListBoxItem id="apple">Apple</ListBoxItem>
+        <ListBoxItem id="banana">Banana</ListBoxItem>
+      </ListBox>
+    </Popover>
+  </Select>
+);
+// #endregion
+
+// #region variant: Small
+const Small = () => (
+  <Select aria-label="Fruit" size="sm">
+    <Button>
+      <SelectValue />
+      <text>▼</text>
+    </Button>
+    <Popover>
+      <ListBox>
+        <ListBoxItem id="apple">Apple</ListBoxItem>
+        <ListBoxItem id="banana">Banana</ListBoxItem>
+      </ListBox>
+    </Popover>
+  </Select>
+);
+// #endregion
 
 export default {
   name: "Select",
@@ -53,9 +92,63 @@ export default {
     "A labelled choice of one option from a popup list. Enter, Space, a press or ArrowDown opens it, typing on the closed button picks a match, and focus returns to the button when it closes.",
   Demo,
   variants: [
-    { title: "Invalid", Demo: variant({ isInvalid: true }) },
-    { title: "Disabled", Demo: variant({ isDisabled: true }) },
-    { title: "Small", Demo: variant({ size: "sm" }) },
+    {
+      title: "Invalid",
+      Demo: Invalid,
+      source: `const Invalid = () => (
+  <Select isInvalid>
+    <Label>Fruit</Label>
+    <Button>
+      <SelectValue />
+      <text>▼</text>
+    </Button>
+    <FieldError>Choose a fruit</FieldError>
+    <Popover>
+      <ListBox>
+        <ListBoxItem id="apple">Apple</ListBoxItem>
+        <ListBoxItem id="banana">Banana</ListBoxItem>
+      </ListBox>
+    </Popover>
+  </Select>
+);`,
+    },
+    {
+      title: "Disabled",
+      Demo: Disabled,
+      source: `const Disabled = () => (
+  <Select isDisabled>
+    <Label>Fruit</Label>
+    <Button>
+      <SelectValue />
+      <text>▼</text>
+    </Button>
+    <Popover>
+      <ListBox>
+        <ListBoxItem id="apple">Apple</ListBoxItem>
+        <ListBoxItem id="banana">Banana</ListBoxItem>
+      </ListBox>
+    </Popover>
+  </Select>
+);`,
+    },
+    {
+      title: "Small",
+      Demo: Small,
+      source: `const Small = () => (
+  <Select aria-label="Fruit" size="sm">
+    <Button>
+      <SelectValue />
+      <text>▼</text>
+    </Button>
+    <Popover>
+      <ListBox>
+        <ListBoxItem id="apple">Apple</ListBoxItem>
+        <ListBoxItem id="banana">Banana</ListBoxItem>
+      </ListBox>
+    </Popover>
+  </Select>
+);`,
+    },
   ],
   props: [
     { name: "id", type: "string", description: "Element id." },
@@ -110,9 +203,9 @@ export default {
     {
       name: "validationBehavior",
       type: '"native" | "aria"',
-      default: "the Form's, else native",
+      default: '"native"',
       description:
-        "Native holds an error back until a choice is made or the Form submits, and blocks submit; aria shows it live.",
+        "Defaults to the enclosing Form's behavior. Native holds an error back until a choice is made or the Form submits, and blocks submit; aria shows it live.",
     },
     {
       name: "disabledKeys",

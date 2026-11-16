@@ -26,6 +26,19 @@ const Demo = () => (
 );
 // #endregion
 
+// #region variant: Reached by Tab from another control
+const ReachedByTabFromAnotherControl = () => (
+  <view className="flex flex-col gap-1">
+    <Button>Before</Button>
+    <Tree aria-label="Steps">
+      <TreeItem id="one" textValue="One">
+        <TreeItemContent>One</TreeItemContent>
+      </TreeItem>
+    </Tree>
+  </view>
+);
+// #endregion
+
 export default {
   name: "TreeItem",
   slug: "tree-item",
@@ -36,16 +49,17 @@ export default {
   variants: [
     {
       title: "Reached by Tab from another control",
-      Demo: () => (
-        <view className="flex flex-col">
-          <Button>Before</Button>
-          <Tree aria-label="Steps">
-            <TreeItem id="one" textValue="One">
-              <TreeItemContent>One</TreeItemContent>
-            </TreeItem>
-          </Tree>
-        </view>
-      ),
+      Demo: ReachedByTabFromAnotherControl,
+      source: `const ReachedByTabFromAnotherControl = () => (
+  <view className="flex flex-col gap-1">
+    <Button>Before</Button>
+    <Tree aria-label="Steps">
+      <TreeItem id="one" textValue="One">
+        <TreeItemContent>One</TreeItemContent>
+      </TreeItem>
+    </Tree>
+  </view>
+);`,
     },
   ],
   props: [

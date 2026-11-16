@@ -194,7 +194,7 @@ describe("Table", () => {
       expect(view.getByRole("columnheader", { name: "Name", sort: "ascending" })).toBeDefined();
       expect(view.queryByRole("columnheader", { name: "Age", sort: "ascending" })).toBeNull();
       await view.user.keyboard("{Tab}{ArrowRight}{ArrowUp}");
-      expect(focusedText()).toBe("Name");
+      expect(focusedText()).toBe("Name▲");
       await view.user.keyboard("{Enter}");
       expect(log).toEqual([{ column: "name", direction: "descending" }]);
       await view.user.keyboard("{ArrowRight}{Enter}");

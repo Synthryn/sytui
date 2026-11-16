@@ -1,3 +1,5 @@
+import { useState, type ReactElement } from "react";
+import type { Key } from "react-stately";
 import { Button } from "../button/button.ts";
 import type { ComponentDoc } from "../shared/doc.ts";
 import { Tree } from "./tree.ts";
@@ -45,6 +47,54 @@ const Demo = () => (
 );
 // #endregion
 
+// #region variant: Dynamic items and controlled expansion
+type OutlineNode = { id: string; children?: OutlineNode[] };
+
+const outline: OutlineNode[] = [
+  { id: "alpha", children: [{ id: "one" }, { id: "two" }] },
+  { id: "beta" },
+];
+
+const outlineLabel =
+  (name: string) =>
+  ({ hasChildItems, isExpanded }: TreeItemRenderProps) => (
+    <>
+      {hasChildItems ? (
+        <Button slot="chevron" className="flex">
+          {isExpanded ? "▾" : "▸"}
+        </Button>
+      ) : (
+        <text> </text>
+      )}
+      <text>{name}</text>
+    </>
+  );
+function Outline(): ReactElement {
+  const [expanded, setExpanded] = useState<Set<Key>>(new Set(["alpha"]));
+  const renderItem = (item: OutlineNode): ReactElement => (
+    <TreeItem key={item.id} id={item.id} textValue={item.id}>
+      <TreeItemContent>{outlineLabel(item.id)}</TreeItemContent>
+      {(item.children ?? []).map(renderItem)}
+    </TreeItem>
+  );
+  return (
+    <Tree aria-label="Outline" expandedKeys={expanded} onExpandedChange={setExpanded}>
+      {outline.map(renderItem)}
+    </Tree>
+  );
+}
+
+const DynamicItemsAndControlledExpansion = () => <Outline />;
+// #endregion
+
+// #region variant: Empty
+const Empty = () => (
+  <Tree aria-label="Results" renderEmptyState={() => "No results"}>
+    {[]}
+  </Tree>
+);
+// #endregion
+
 export default {
   name: "Tree",
   slug: "tree",
@@ -55,32 +105,53 @@ export default {
   variants: [
     {
       title: "Dynamic items and controlled expansion",
-      Demo: () => (
-        <Tree<{ id: string; children?: { id: string }[] }>
-          aria-label="Outline"
-          expandedKeys={["alpha"]}
-          items={[{ id: "alpha", children: [{ id: "one" }, { id: "two" }] }, { id: "beta" }]}
-        >
-          {(item) => (
-            <TreeItem id={item.id} textValue={item.id}>
-              <TreeItemContent>{item.id}</TreeItemContent>
-              {(item.children ?? []).map((child) => (
-                <TreeItem key={child.id} id={child.id} textValue={child.id}>
-                  <TreeItemContent>{child.id}</TreeItemContent>
-                </TreeItem>
-              ))}
-            </TreeItem>
-          )}
-        </Tree>
-      ),
+      Demo: DynamicItemsAndControlledExpansion,
+      source: `type OutlineNode = { id: string; children?: OutlineNode[] };
+
+const outline: OutlineNode[] = [
+  { id: "alpha", children: [{ id: "one" }, { id: "two" }] },
+  { id: "beta" },
+];
+
+const outlineLabel =
+  (name: string) =>
+  ({ hasChildItems, isExpanded }: TreeItemRenderProps) => (
+    <>
+      {hasChildItems ? (
+        <Button slot="chevron" className="flex">
+          {isExpanded ? "▾" : "▸"}
+        </Button>
+      ) : (
+        <text> </text>
+      )}
+      <text>{name}</text>
+    </>
+  );
+function Outline(): ReactElement {
+  const [expanded, setExpanded] = useState<Set<Key>>(new Set(["alpha"]));
+  const renderItem = (item: OutlineNode): ReactElement => (
+    <TreeItem key={item.id} id={item.id} textValue={item.id}>
+      <TreeItemContent>{outlineLabel(item.id)}</TreeItemContent>
+      {(item.children ?? []).map(renderItem)}
+    </TreeItem>
+  );
+  return (
+    <Tree aria-label="Outline" expandedKeys={expanded} onExpandedChange={setExpanded}>
+      {outline.map(renderItem)}
+    </Tree>
+  );
+}
+
+const DynamicItemsAndControlledExpansion = () => <Outline />;`,
     },
     {
       title: "Empty",
-      Demo: () => (
-        <Tree aria-label="Results" renderEmptyState={() => "No results"}>
-          {[]}
-        </Tree>
-      ),
+      Demo: Empty,
+      source: `const Empty = () => (
+  <Tree aria-label="Results" renderEmptyState={() => "No results"}>
+    {[]}
+  </Tree>
+);`,
     },
   ],
   props: [

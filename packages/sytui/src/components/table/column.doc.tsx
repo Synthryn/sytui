@@ -1,3 +1,5 @@
+import { useState, type ReactElement } from "react";
+import type { SortDescriptor } from "react-stately";
 import type { ComponentDoc } from "../shared/doc.ts";
 import { Cell } from "./cell.ts";
 import { Column } from "./column.ts";
@@ -7,24 +9,78 @@ import { TableBody } from "./table-body.ts";
 import { TableHeader } from "./table-header.ts";
 
 // #region demo
-const Demo = () => (
-  <Table aria-label="Sizes" sortDescriptor={{ column: "name", direction: "ascending" }}>
+function SortableSizes(): ReactElement {
+  const [sort, setSort] = useState<SortDescriptor>({ column: "name", direction: "ascending" });
+  const sizes = [
+    { id: "a", name: "Alpha", size: 3 },
+    { id: "b", name: "Beta", size: 5 },
+  ].toSorted((x, y) => {
+    const order = sort.column === "size" ? x.size - y.size : x.name.localeCompare(y.name);
+    return sort.direction === "ascending" ? order : -order;
+  });
+  return (
+    <Table aria-label="Sizes" sortDescriptor={sort} onSortChange={setSort}>
+      <TableHeader>
+        <Column id="name" isRowHeader allowsSorting>
+          Name
+        </Column>
+        <Column id="size" width={9} allowsSorting>
+          Size
+        </Column>
+      </TableHeader>
+      <TableBody items={sizes}>
+        {(item) => (
+          <Row id={item.id}>
+            <Cell>{item.name}</Cell>
+            <Cell>{item.size}</Cell>
+          </Row>
+        )}
+      </TableBody>
+    </Table>
+  );
+}
+
+const Demo = () => <SortableSizes />;
+// #endregion
+
+// #region variant: Custom sort indicator
+const CustomSortIndicator = () => (
+  <Table aria-label="Names" sortDescriptor={{ column: "name", direction: "descending" }}>
     <TableHeader>
       <Column id="name" isRowHeader allowsSorting>
-        Name
-      </Column>
-      <Column id="size" width={8} allowsSorting>
-        Size
+        {({ sortDirection }) => (sortDirection === "descending" ? "Name ↓" : "Name")}
       </Column>
     </TableHeader>
     <TableBody>
       <Row id="a">
         <Cell>Alpha</Cell>
-        <Cell>3</Cell>
       </Row>
-      <Row id="b">
-        <Cell>Beta</Cell>
-        <Cell>5</Cell>
+    </TableBody>
+  </Table>
+);
+// #endregion
+
+// #region variant: Widths and a group
+const WidthsAndAGroup = () => (
+  <Table aria-label="Grouped">
+    <TableHeader>
+      <Column id="id" width={4}>
+        Id
+      </Column>
+      <Column title="Person">
+        <Column id="first" isRowHeader width="2fr">
+          First
+        </Column>
+        <Column id="last" width="1fr" minWidth={6}>
+          Last
+        </Column>
+      </Column>
+    </TableHeader>
+    <TableBody>
+      <Row id="1">
+        <Cell>1</Cell>
+        <Cell>Ann</Cell>
+        <Cell>Lee</Cell>
       </Row>
     </TableBody>
   </Table>
@@ -40,48 +96,50 @@ export default {
   Demo,
   variants: [
     {
-      title: "One sortable column",
-      Demo: () => (
-        <Table aria-label="Names">
-          <TableHeader>
-            <Column id="name" isRowHeader allowsSorting>
-              Name
-            </Column>
-          </TableHeader>
-          <TableBody>
-            <Row id="a">
-              <Cell>Alpha</Cell>
-            </Row>
-          </TableBody>
-        </Table>
-      ),
+      title: "Custom sort indicator",
+      Demo: CustomSortIndicator,
+      source: `const CustomSortIndicator = () => (
+  <Table aria-label="Names" sortDescriptor={{ column: "name", direction: "descending" }}>
+    <TableHeader>
+      <Column id="name" isRowHeader allowsSorting>
+        {({ sortDirection }) => (sortDirection === "descending" ? "Name ↓" : "Name")}
+      </Column>
+    </TableHeader>
+    <TableBody>
+      <Row id="a">
+        <Cell>Alpha</Cell>
+      </Row>
+    </TableBody>
+  </Table>
+);`,
     },
     {
       title: "Widths and a group",
-      Demo: () => (
-        <Table aria-label="Grouped">
-          <TableHeader>
-            <Column id="id" width={4}>
-              Id
-            </Column>
-            <Column title="Person">
-              <Column id="first" isRowHeader width="2fr">
-                First
-              </Column>
-              <Column id="last" width="1fr" minWidth={6}>
-                Last
-              </Column>
-            </Column>
-          </TableHeader>
-          <TableBody>
-            <Row id="1">
-              <Cell>1</Cell>
-              <Cell>Ann</Cell>
-              <Cell>Lee</Cell>
-            </Row>
-          </TableBody>
-        </Table>
-      ),
+      Demo: WidthsAndAGroup,
+      source: `const WidthsAndAGroup = () => (
+  <Table aria-label="Grouped">
+    <TableHeader>
+      <Column id="id" width={4}>
+        Id
+      </Column>
+      <Column title="Person">
+        <Column id="first" isRowHeader width="2fr">
+          First
+        </Column>
+        <Column id="last" width="1fr" minWidth={6}>
+          Last
+        </Column>
+      </Column>
+    </TableHeader>
+    <TableBody>
+      <Row id="1">
+        <Cell>1</Cell>
+        <Cell>Ann</Cell>
+        <Cell>Lee</Cell>
+      </Row>
+    </TableBody>
+  </Table>
+);`,
     },
   ],
   props: [
@@ -182,26 +240,36 @@ export default {
       "Resizing a column is not supported in Alpha: there is no `ColumnResizer`.",
     ],
   },
-  source: `const Demo = () => (
-  <Table aria-label="Sizes" sortDescriptor={{ column: "name", direction: "ascending" }}>
-    <TableHeader>
-      <Column id="name" isRowHeader allowsSorting>
-        Name
-      </Column>
-      <Column id="size" width={8} allowsSorting>
-        Size
-      </Column>
-    </TableHeader>
-    <TableBody>
-      <Row id="a">
-        <Cell>Alpha</Cell>
-        <Cell>3</Cell>
-      </Row>
-      <Row id="b">
-        <Cell>Beta</Cell>
-        <Cell>5</Cell>
-      </Row>
-    </TableBody>
-  </Table>
-);`,
+  source: `function SortableSizes(): ReactElement {
+  const [sort, setSort] = useState<SortDescriptor>({ column: "name", direction: "ascending" });
+  const sizes = [
+    { id: "a", name: "Alpha", size: 3 },
+    { id: "b", name: "Beta", size: 5 },
+  ].toSorted((x, y) => {
+    const order = sort.column === "size" ? x.size - y.size : x.name.localeCompare(y.name);
+    return sort.direction === "ascending" ? order : -order;
+  });
+  return (
+    <Table aria-label="Sizes" sortDescriptor={sort} onSortChange={setSort}>
+      <TableHeader>
+        <Column id="name" isRowHeader allowsSorting>
+          Name
+        </Column>
+        <Column id="size" width={9} allowsSorting>
+          Size
+        </Column>
+      </TableHeader>
+      <TableBody items={sizes}>
+        {(item) => (
+          <Row id={item.id}>
+            <Cell>{item.name}</Cell>
+            <Cell>{item.size}</Cell>
+          </Row>
+        )}
+      </TableBody>
+    </Table>
+  );
+}
+
+const Demo = () => <SortableSizes />;`,
 } satisfies ComponentDoc;

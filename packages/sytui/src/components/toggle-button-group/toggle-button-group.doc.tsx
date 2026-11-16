@@ -16,6 +16,20 @@ const Demo = () => (
 );
 // #endregion
 
+// #region variant: Single selection, vertical and disabled
+const SingleSelectionVerticalAndDisabled = () => (
+  <ToggleButtonGroup
+    aria-label="Align"
+    orientation="vertical"
+    isDisabled
+    defaultSelectedKeys={["left"]}
+  >
+    <ToggleButton id="left">Left</ToggleButton>
+    <ToggleButton id="right">Right</ToggleButton>
+  </ToggleButtonGroup>
+);
+// #endregion
+
 export default {
   name: "ToggleButtonGroup",
   slug: "toggle-button-group",
@@ -26,17 +40,18 @@ export default {
   variants: [
     {
       title: "Single selection, vertical and disabled",
-      Demo: () => (
-        <ToggleButtonGroup
-          aria-label="Align"
-          orientation="vertical"
-          isDisabled
-          defaultSelectedKeys={["left"]}
-        >
-          <ToggleButton id="left">Left</ToggleButton>
-          <ToggleButton id="right">Right</ToggleButton>
-        </ToggleButtonGroup>
-      ),
+      Demo: SingleSelectionVerticalAndDisabled,
+      source: `const SingleSelectionVerticalAndDisabled = () => (
+  <ToggleButtonGroup
+    aria-label="Align"
+    orientation="vertical"
+    isDisabled
+    defaultSelectedKeys={["left"]}
+  >
+    <ToggleButton id="left">Left</ToggleButton>
+    <ToggleButton id="right">Right</ToggleButton>
+  </ToggleButtonGroup>
+);`,
     },
   ],
   props: [

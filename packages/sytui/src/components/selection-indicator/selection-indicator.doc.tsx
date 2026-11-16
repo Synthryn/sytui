@@ -36,6 +36,48 @@ const Demo = () => (
 );
 // #endregion
 
+// #region variant: In a ToggleButtonGroup
+const InAToggleButtonGroup = () => (
+  <ToggleButtonGroup aria-label="Align" defaultSelectedKeys={["left"]} disallowEmptySelection>
+    <ToggleButton
+      id="left"
+      className="relative flex px-2 bg-muted data-[selected]:text-primary-foreground"
+    >
+      <SelectionIndicator />
+      Left
+    </ToggleButton>
+    <ToggleButton
+      id="right"
+      className="relative flex px-2 bg-muted data-[selected]:text-primary-foreground"
+    >
+      <SelectionIndicator />
+      Right
+    </ToggleButton>
+  </ToggleButtonGroup>
+);
+// #endregion
+
+// #region variant: In a RadioGroup, 400 ms
+const InARadioGroup400Ms = () => (
+  <RadioGroup aria-label="Size" defaultValue="small">
+    <Radio
+      value="small"
+      className="relative flex flex-row gap-1 data-[selected]:text-primary-foreground"
+    >
+      <SelectionIndicator duration={400} />
+      Small
+    </Radio>
+    <Radio
+      value="large"
+      className="relative flex flex-row gap-1 data-[selected]:text-primary-foreground"
+    >
+      <SelectionIndicator duration={400} />
+      Large
+    </Radio>
+  </RadioGroup>
+);
+// #endregion
+
 export default {
   name: "SelectionIndicator",
   slug: "selection-indicator",
@@ -46,45 +88,47 @@ export default {
   variants: [
     {
       title: "In a ToggleButtonGroup",
-      Demo: () => (
-        <ToggleButtonGroup aria-label="Align" defaultSelectedKeys={["left"]} disallowEmptySelection>
-          <ToggleButton
-            id="left"
-            className="relative flex px-2 bg-muted data-[selected]:text-primary-foreground"
-          >
-            <SelectionIndicator />
-            Left
-          </ToggleButton>
-          <ToggleButton
-            id="right"
-            className="relative flex px-2 bg-muted data-[selected]:text-primary-foreground"
-          >
-            <SelectionIndicator />
-            Right
-          </ToggleButton>
-        </ToggleButtonGroup>
-      ),
+      Demo: InAToggleButtonGroup,
+      source: `const InAToggleButtonGroup = () => (
+  <ToggleButtonGroup aria-label="Align" defaultSelectedKeys={["left"]} disallowEmptySelection>
+    <ToggleButton
+      id="left"
+      className="relative flex px-2 bg-muted data-[selected]:text-primary-foreground"
+    >
+      <SelectionIndicator />
+      Left
+    </ToggleButton>
+    <ToggleButton
+      id="right"
+      className="relative flex px-2 bg-muted data-[selected]:text-primary-foreground"
+    >
+      <SelectionIndicator />
+      Right
+    </ToggleButton>
+  </ToggleButtonGroup>
+);`,
     },
     {
       title: "In a RadioGroup, 400 ms",
-      Demo: () => (
-        <RadioGroup aria-label="Size" defaultValue="small">
-          <Radio
-            value="small"
-            className="relative flex flex-row gap-1 data-[selected]:text-primary-foreground"
-          >
-            <SelectionIndicator duration={400} />
-            Small
-          </Radio>
-          <Radio
-            value="large"
-            className="relative flex flex-row gap-1 data-[selected]:text-primary-foreground"
-          >
-            <SelectionIndicator duration={400} />
-            Large
-          </Radio>
-        </RadioGroup>
-      ),
+      Demo: InARadioGroup400Ms,
+      source: `const InARadioGroup400Ms = () => (
+  <RadioGroup aria-label="Size" defaultValue="small">
+    <Radio
+      value="small"
+      className="relative flex flex-row gap-1 data-[selected]:text-primary-foreground"
+    >
+      <SelectionIndicator duration={400} />
+      Small
+    </Radio>
+    <Radio
+      value="large"
+      className="relative flex flex-row gap-1 data-[selected]:text-primary-foreground"
+    >
+      <SelectionIndicator duration={400} />
+      Large
+    </Radio>
+  </RadioGroup>
+);`,
     },
   ],
   props: [

@@ -8,7 +8,22 @@ const Demo = () => (
   <Toolbar aria-label="Text tools">
     <ToggleButton>Bold</ToggleButton>
     <ToggleButton>Italic</ToggleButton>
-    <Button size="sm">Copy</Button>
+    <Button size="sm" variant="secondary">
+      Copy
+    </Button>
+  </Toolbar>
+);
+// #endregion
+
+// #region variant: Vertical
+const Vertical = () => (
+  <Toolbar aria-label="Tools" orientation="vertical">
+    <Button size="sm" variant="secondary">
+      Cut
+    </Button>
+    <Button size="sm" variant="secondary">
+      Paste
+    </Button>
   </Toolbar>
 );
 // #endregion
@@ -23,12 +38,17 @@ export default {
   variants: [
     {
       title: "Vertical",
-      Demo: () => (
-        <Toolbar aria-label="Tools" orientation="vertical">
-          <Button size="sm">Cut</Button>
-          <Button size="sm">Paste</Button>
-        </Toolbar>
-      ),
+      Demo: Vertical,
+      source: `const Vertical = () => (
+  <Toolbar aria-label="Tools" orientation="vertical">
+    <Button size="sm" variant="secondary">
+      Cut
+    </Button>
+    <Button size="sm" variant="secondary">
+      Paste
+    </Button>
+  </Toolbar>
+);`,
     },
   ],
   props: [
@@ -107,7 +127,9 @@ export default {
   <Toolbar aria-label="Text tools">
     <ToggleButton>Bold</ToggleButton>
     <ToggleButton>Italic</ToggleButton>
-    <Button size="sm">Copy</Button>
+    <Button size="sm" variant="secondary">
+      Copy
+    </Button>
   </Toolbar>
 );`,
 } satisfies ComponentDoc;

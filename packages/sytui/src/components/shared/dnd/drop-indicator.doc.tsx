@@ -11,6 +11,17 @@ const Demo = () => (
 );
 // #endregion
 
+// #region variant: Custom content
+const CustomContent = () => (
+  <DropIndicator
+    target={{ type: "item", key: "banana", dropPosition: "after" }}
+    className="text-primary"
+  >
+    <text>──── drop here ────</text>
+  </DropIndicator>
+);
+// #endregion
+
 export default {
   name: "DropIndicator",
   slug: "drop-indicator",
@@ -21,14 +32,15 @@ export default {
   variants: [
     {
       title: "Custom content",
-      Demo: () => (
-        <DropIndicator
-          target={{ type: "item", key: "banana", dropPosition: "after" }}
-          className="text-primary"
-        >
-          <text>──── drop here ────</text>
-        </DropIndicator>
-      ),
+      Demo: CustomContent,
+      source: `const CustomContent = () => (
+  <DropIndicator
+    target={{ type: "item", key: "banana", dropPosition: "after" }}
+    className="text-primary"
+  >
+    <text>──── drop here ────</text>
+  </DropIndicator>
+);`,
     },
   ],
   props: [

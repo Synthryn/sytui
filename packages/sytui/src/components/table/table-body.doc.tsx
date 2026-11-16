@@ -33,6 +33,19 @@ const Demo = () => (
 );
 // #endregion
 
+// #region variant: Empty
+const Empty = () => (
+  <Table aria-label="Results">
+    <TableHeader>
+      <Column id="name" isRowHeader>
+        Name
+      </Column>
+    </TableHeader>
+    <TableBody renderEmptyState={() => "Nothing found"} children={[]} />
+  </Table>
+);
+// #endregion
+
 export default {
   name: "TableBody",
   slug: "table-body",
@@ -43,16 +56,17 @@ export default {
   variants: [
     {
       title: "Empty",
-      Demo: () => (
-        <Table aria-label="Results">
-          <TableHeader>
-            <Column id="name" isRowHeader>
-              Name
-            </Column>
-          </TableHeader>
-          <TableBody renderEmptyState={() => "Nothing found"} children={[]} />
-        </Table>
-      ),
+      Demo: Empty,
+      source: `const Empty = () => (
+  <Table aria-label="Results">
+    <TableHeader>
+      <Column id="name" isRowHeader>
+        Name
+      </Column>
+    </TableHeader>
+    <TableBody renderEmptyState={() => "Nothing found"} children={[]} />
+  </Table>
+);`,
     },
   ],
   props: [

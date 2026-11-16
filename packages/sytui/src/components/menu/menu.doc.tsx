@@ -14,6 +14,14 @@ const Demo = () => (
 );
 // #endregion
 
+// #region variant: Empty
+const Empty = () => (
+  <Menu aria-label="Results" renderEmptyState={() => "Nothing to do"}>
+    {[]}
+  </Menu>
+);
+// #endregion
+
 export default {
   name: "Menu",
   slug: "menu",
@@ -24,11 +32,12 @@ export default {
   variants: [
     {
       title: "Empty",
-      Demo: () => (
-        <Menu aria-label="Results" renderEmptyState={() => "Nothing to do"}>
-          {[]}
-        </Menu>
-      ),
+      Demo: Empty,
+      source: `const Empty = () => (
+  <Menu aria-label="Results" renderEmptyState={() => "Nothing to do"}>
+    {[]}
+  </Menu>
+);`,
     },
   ],
   props: [

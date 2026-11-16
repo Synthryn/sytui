@@ -18,6 +18,25 @@ const Demo = () => (
 );
 // #endregion
 
+// #region variant: Columns from data
+const ColumnsFromData = () => (
+  <Table aria-label="Fields">
+    <TableHeader<{ id: string; name: string }>
+      columns={[
+        { id: "a", name: "Alpha" },
+        { id: "b", name: "Beta" },
+      ]}
+      children={(column) => (
+        <Column id={column.id} isRowHeader={column.id === "a"}>
+          {column.name}
+        </Column>
+      )}
+    />
+    <TableBody renderEmptyState={() => "No rows"} children={[]} />
+  </Table>
+);
+// #endregion
+
 export default {
   name: "TableHeader",
   slug: "table-header",
@@ -28,22 +47,23 @@ export default {
   variants: [
     {
       title: "Columns from data",
-      Demo: () => (
-        <Table aria-label="Fields">
-          <TableHeader<{ id: string; name: string }>
-            columns={[
-              { id: "a", name: "Alpha" },
-              { id: "b", name: "Beta" },
-            ]}
-            children={(column) => (
-              <Column id={column.id} isRowHeader={column.id === "a"}>
-                {column.name}
-              </Column>
-            )}
-          />
-          <TableBody renderEmptyState={() => "No rows"} children={[]} />
-        </Table>
-      ),
+      Demo: ColumnsFromData,
+      source: `const ColumnsFromData = () => (
+  <Table aria-label="Fields">
+    <TableHeader<{ id: string; name: string }>
+      columns={[
+        { id: "a", name: "Alpha" },
+        { id: "b", name: "Beta" },
+      ]}
+      children={(column) => (
+        <Column id={column.id} isRowHeader={column.id === "a"}>
+          {column.name}
+        </Column>
+      )}
+    />
+    <TableBody renderEmptyState={() => "No rows"} children={[]} />
+  </Table>
+);`,
     },
   ],
   props: [

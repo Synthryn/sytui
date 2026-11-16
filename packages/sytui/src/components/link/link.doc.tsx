@@ -10,6 +10,10 @@ const Demo = () => (
 );
 // #endregion
 
+// #region variant: Disabled
+const Disabled = () => <Link isDisabled>Unavailable</Link>;
+// #endregion
+
 export default {
   name: "Link",
   slug: "link",
@@ -20,7 +24,8 @@ export default {
   variants: [
     {
       title: "Disabled",
-      Demo: () => <Link isDisabled>Unavailable</Link>,
+      Demo: Disabled,
+      source: `const Disabled = () => <Link isDisabled>Unavailable</Link>;`,
     },
   ],
   props: [

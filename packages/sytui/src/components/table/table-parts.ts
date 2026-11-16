@@ -281,6 +281,18 @@ function HeaderCell(props: HeaderCellProps): ReactElement {
     defaultClassName: selection ? "pl-1" : COLUMN_CLASS_NAME,
   });
   const { className, style, children, ...data } = resolved;
+  // A sorted text header shows its direction; a render-function header draws its own from `sortDirection`.
+  const marked =
+    direction !== undefined &&
+    typeof columnProps.children !== "function" &&
+    typeof children === "string"
+      ? createElement(
+          "view",
+          { className: "flex flex-row gap-1" },
+          createElement("text", null, children),
+          createElement("text", { "aria-hidden": true }, direction === "ascending" ? "▲" : "▼"),
+        )
+      : children;
   const contexts = [
     provide(CheckboxContext, {
       slots: {
@@ -310,7 +322,7 @@ function HeaderCell(props: HeaderCellProps): ReactElement {
     createElement(
       Provider,
       { values: contexts },
-      select ? createElement(Checkbox, { slot: "selection" }) : content(children),
+      select ? createElement(Checkbox, { slot: "selection" }) : content(marked),
     ),
   );
 }

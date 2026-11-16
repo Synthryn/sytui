@@ -1,19 +1,32 @@
+import { Button } from "../button/button.ts";
 import type { ComponentDoc } from "../shared/doc.ts";
 import { Tree } from "./tree.ts";
-import { TreeItem } from "./tree-item.ts";
+import { TreeItem, type TreeItemRenderProps } from "./tree-item.ts";
 import { TreeItemContent } from "./tree-item-content.ts";
 
 // #region demo
+/** A chevron where the row has children, a blank cell where it has none, then the text: names line up at every level. */
+const content =
+  (name: string) =>
+  ({ hasChildItems, isExpanded, level }: TreeItemRenderProps) => (
+    <>
+      {hasChildItems ? (
+        <Button slot="chevron" className="flex">
+          {isExpanded ? "▾" : "▸"}
+        </Button>
+      ) : (
+        <text> </text>
+      )}
+      <text>{`${name} (level ${String(level)})`}</text>
+    </>
+  );
+
 const Demo = () => (
   <Tree aria-label="Outline" defaultExpandedKeys={["alpha"]}>
     <TreeItem id="alpha" textValue="Alpha">
-      <TreeItemContent>
-        {({ isExpanded, level }) =>
-          `Alpha (level ${String(level)}, ${isExpanded ? "open" : "closed"})`
-        }
-      </TreeItemContent>
+      <TreeItemContent>{content("Alpha")}</TreeItemContent>
       <TreeItem id="beta" textValue="Beta">
-        <TreeItemContent>{({ level }) => `Beta (level ${String(level)})`}</TreeItemContent>
+        <TreeItemContent>{content("Beta")}</TreeItemContent>
       </TreeItem>
     </TreeItem>
   </Tree>
@@ -65,16 +78,28 @@ export default {
       'A `Button slot="chevron"` inside the content is named Expand or Collapse and toggles the row; it is off the Tab walk. Render it only when `hasChildItems` is set.',
     ],
   },
-  source: `const Demo = () => (
+  source: `/** A chevron where the row has children, a blank cell where it has none, then the text: names line up at every level. */
+const content =
+  (name: string) =>
+  ({ hasChildItems, isExpanded, level }: TreeItemRenderProps) => (
+    <>
+      {hasChildItems ? (
+        <Button slot="chevron" className="flex">
+          {isExpanded ? "▾" : "▸"}
+        </Button>
+      ) : (
+        <text> </text>
+      )}
+      <text>{\`\${name} (level \${String(level)})\`}</text>
+    </>
+  );
+
+const Demo = () => (
   <Tree aria-label="Outline" defaultExpandedKeys={["alpha"]}>
     <TreeItem id="alpha" textValue="Alpha">
-      <TreeItemContent>
-        {({ isExpanded, level }) =>
-          \`Alpha (level \${String(level)}, \${isExpanded ? "open" : "closed"})\`
-        }
-      </TreeItemContent>
+      <TreeItemContent>{content("Alpha")}</TreeItemContent>
       <TreeItem id="beta" textValue="Beta">
-        <TreeItemContent>{({ level }) => \`Beta (level \${String(level)})\`}</TreeItemContent>
+        <TreeItemContent>{content("Beta")}</TreeItemContent>
       </TreeItem>
     </TreeItem>
   </Tree>

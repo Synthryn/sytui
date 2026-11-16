@@ -10,6 +10,14 @@ const Demo = () => (
 );
 // #endregion
 
+// #region variant: Disabled
+const Disabled = () => (
+  <ToggleButton isDisabled isSelected>
+    Locked
+  </ToggleButton>
+);
+// #endregion
+
 export default {
   name: "ToggleButton",
   slug: "toggle-button",
@@ -20,11 +28,12 @@ export default {
   variants: [
     {
       title: "Disabled",
-      Demo: () => (
-        <ToggleButton isDisabled isSelected>
-          Locked
-        </ToggleButton>
-      ),
+      Demo: Disabled,
+      source: `const Disabled = () => (
+  <ToggleButton isDisabled isSelected>
+    Locked
+  </ToggleButton>
+);`,
     },
   ],
   props: [

@@ -14,6 +14,14 @@ const Demo = () => (
 );
 // #endregion
 
+// #region variant: Empty
+const Empty = () => (
+  <TagGroup aria-label="Filters">
+    <TagList renderEmptyState={() => "No filters"} children={[]} />
+  </TagGroup>
+);
+// #endregion
+
 export default {
   name: "TagList",
   slug: "tag-list",
@@ -24,11 +32,12 @@ export default {
   variants: [
     {
       title: "Empty",
-      Demo: () => (
-        <TagGroup aria-label="Filters">
-          <TagList renderEmptyState={() => "No filters"} children={[]} />
-        </TagGroup>
-      ),
+      Demo: Empty,
+      source: `const Empty = () => (
+  <TagGroup aria-label="Filters">
+    <TagList renderEmptyState={() => "No filters"} children={[]} />
+  </TagGroup>
+);`,
     },
   ],
   props: [

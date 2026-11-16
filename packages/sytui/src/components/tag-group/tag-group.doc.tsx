@@ -1,3 +1,4 @@
+import { Button } from "../button/button.ts";
 import { Label } from "../label/label.ts";
 import type { ComponentDoc } from "../shared/doc.ts";
 import { Text } from "../text/text.ts";
@@ -19,6 +20,29 @@ const Demo = () => (
 );
 // #endregion
 
+// #region variant: Removable
+const Removable = () => (
+  <TagGroup aria-label="Recipients" onRemove={() => undefined}>
+    <TagList>
+      <Tag id="ada" textValue="Ada">
+        Ada <Button slot="remove">×</Button>
+      </Tag>
+      <Tag id="grace" textValue="Grace">
+        Grace <Button slot="remove">×</Button>
+      </Tag>
+    </TagList>
+  </TagGroup>
+);
+// #endregion
+
+// #region variant: Empty
+const Empty = () => (
+  <TagGroup aria-label="Filters">
+    <TagList renderEmptyState={() => "No filters"} children={[]} />
+  </TagGroup>
+);
+// #endregion
+
 export default {
   name: "TagGroup",
   slug: "tag-group",
@@ -29,26 +53,28 @@ export default {
   variants: [
     {
       title: "Removable",
-      Demo: () => (
-        <TagGroup aria-label="Recipients" onRemove={() => undefined}>
-          <TagList>
-            <Tag id="ada" textValue="Ada">
-              Ada
-            </Tag>
-            <Tag id="grace" textValue="Grace">
-              Grace
-            </Tag>
-          </TagList>
-        </TagGroup>
-      ),
+      Demo: Removable,
+      source: `const Removable = () => (
+  <TagGroup aria-label="Recipients" onRemove={() => undefined}>
+    <TagList>
+      <Tag id="ada" textValue="Ada">
+        Ada <Button slot="remove">×</Button>
+      </Tag>
+      <Tag id="grace" textValue="Grace">
+        Grace <Button slot="remove">×</Button>
+      </Tag>
+    </TagList>
+  </TagGroup>
+);`,
     },
     {
       title: "Empty",
-      Demo: () => (
-        <TagGroup aria-label="Filters">
-          <TagList renderEmptyState={() => "No filters"} children={[]} />
-        </TagGroup>
-      ),
+      Demo: Empty,
+      source: `const Empty = () => (
+  <TagGroup aria-label="Filters">
+    <TagList renderEmptyState={() => "No filters"} children={[]} />
+  </TagGroup>
+);`,
     },
   ],
   props: [

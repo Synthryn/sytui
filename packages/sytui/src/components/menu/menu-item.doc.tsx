@@ -6,12 +6,24 @@ import { MenuItem } from "./menu-item.ts";
 // #region demo
 const Demo = () => (
   <Menu aria-label="File" selectionMode="multiple" defaultSelectedKeys={["bold"]}>
-    <MenuItem id="bold">Bold</MenuItem>
-    <MenuItem id="italic">Italic</MenuItem>
+    <MenuItem id="bold">{({ isSelected }) => (isSelected ? "✓ Bold" : "  Bold")}</MenuItem>
+    <MenuItem id="italic">{({ isSelected }) => (isSelected ? "✓ Italic" : "  Italic")}</MenuItem>
     <MenuItem id="strike" isDisabled>
-      Strikethrough
+      {({ isSelected }) => (isSelected ? "✓ Strikethrough" : "  Strikethrough")}
     </MenuItem>
   </Menu>
+);
+// #endregion
+
+// #region variant: Reached by Tab from another control
+const ReachedByTabFromAnotherControl = () => (
+  <view className="flex flex-col gap-1">
+    <Button>Before</Button>
+    <Menu aria-label="Steps">
+      <MenuItem id="one">One</MenuItem>
+      <MenuItem id="two">Two</MenuItem>
+    </Menu>
+  </view>
 );
 // #endregion
 
@@ -25,15 +37,16 @@ export default {
   variants: [
     {
       title: "Reached by Tab from another control",
-      Demo: () => (
-        <view className="flex flex-col">
-          <Button>Before</Button>
-          <Menu aria-label="Steps">
-            <MenuItem id="one">One</MenuItem>
-            <MenuItem id="two">Two</MenuItem>
-          </Menu>
-        </view>
-      ),
+      Demo: ReachedByTabFromAnotherControl,
+      source: `const ReachedByTabFromAnotherControl = () => (
+  <view className="flex flex-col gap-1">
+    <Button>Before</Button>
+    <Menu aria-label="Steps">
+      <MenuItem id="one">One</MenuItem>
+      <MenuItem id="two">Two</MenuItem>
+    </Menu>
+  </view>
+);`,
     },
   ],
   props: [
@@ -127,20 +140,21 @@ export default {
     { key: "ArrowRight", action: "On a submenu item, opens the submenu." },
   ],
   a11y: {
-    role: "menuitem, or menuitemradio (single selection) / menuitemcheckbox (multiple selection)",
+    role: "menuitem | menuitemradio | menuitemcheckbox",
     name: "its text, or aria-label",
     states: ["checked", "disabled", "expanded"],
     notes: [
+      "menuitemradio in a single-selection menu, menuitemcheckbox in a multiple-selection one.",
       "In a menu with a selectionMode the item publishes checked: true while it is selected.",
       'An item with a submenu is expanded or collapsed and carries data-state="open" while the submenu is open.',
     ],
   },
   source: `const Demo = () => (
   <Menu aria-label="File" selectionMode="multiple" defaultSelectedKeys={["bold"]}>
-    <MenuItem id="bold">Bold</MenuItem>
-    <MenuItem id="italic">Italic</MenuItem>
+    <MenuItem id="bold">{({ isSelected }) => (isSelected ? "✓ Bold" : "  Bold")}</MenuItem>
+    <MenuItem id="italic">{({ isSelected }) => (isSelected ? "✓ Italic" : "  Italic")}</MenuItem>
     <MenuItem id="strike" isDisabled>
-      Strikethrough
+      {({ isSelected }) => (isSelected ? "✓ Strikethrough" : "  Strikethrough")}
     </MenuItem>
   </Menu>
 );`,

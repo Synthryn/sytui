@@ -1,3 +1,5 @@
+import { useState, type ReactElement } from "react";
+import type { SortDescriptor } from "react-stately";
 import type { ComponentDoc } from "../shared/doc.ts";
 import { Cell } from "./cell.ts";
 import { Column } from "./column.ts";
@@ -10,7 +12,7 @@ import { TableHeader } from "./table-header.ts";
 const Demo = () => (
   <Table aria-label="People" selectionMode="multiple" defaultSelectedKeys={["ann"]}>
     <TableHeader>
-      <Column id="name" isRowHeader allowsSorting>
+      <Column id="name" isRowHeader>
         Name
       </Column>
       <Column id="age" width={8}>
@@ -31,6 +33,60 @@ const Demo = () => (
 );
 // #endregion
 
+// #region variant: Sortable, with a row action
+function SortableFiles(): ReactElement {
+  const [sort, setSort] = useState<SortDescriptor>({ column: "size", direction: "descending" });
+  const files = [
+    { id: "a", name: "a.txt", kb: 9 },
+    { id: "b", name: "b.txt", kb: 2 },
+    { id: "c", name: "c.txt", kb: 5 },
+  ].toSorted((x, y) => {
+    const order = sort.column === "size" ? x.kb - y.kb : x.name.localeCompare(y.name);
+    return sort.direction === "ascending" ? order : -order;
+  });
+  return (
+    <Table
+      aria-label="Files"
+      sortDescriptor={sort}
+      onSortChange={setSort}
+      onRowAction={() => undefined}
+    >
+      <TableHeader>
+        <Column id="file" isRowHeader allowsSorting>
+          File
+        </Column>
+        <Column id="size" allowsSorting width={10}>
+          Size
+        </Column>
+      </TableHeader>
+      <TableBody items={files}>
+        {(file) => (
+          <Row id={file.id}>
+            <Cell>{file.name}</Cell>
+            <Cell>{`${file.kb} KB`}</Cell>
+          </Row>
+        )}
+      </TableBody>
+    </Table>
+  );
+}
+
+const SortableWithARowAction = () => <SortableFiles />;
+// #endregion
+
+// #region variant: Empty
+const Empty = () => (
+  <Table aria-label="Results">
+    <TableHeader>
+      <Column id="name" isRowHeader>
+        Name
+      </Column>
+    </TableHeader>
+    <TableBody renderEmptyState={() => "No results"} children={[]} />
+  </Table>
+);
+// #endregion
+
 export default {
   name: "Table",
   slug: "table",
@@ -40,47 +96,60 @@ export default {
   Demo,
   variants: [
     {
-      title: "Sorted, with a row action",
-      Demo: () => (
-        <Table
-          aria-label="Files"
-          sortDescriptor={{ column: "size", direction: "descending" }}
-          onSortChange={() => undefined}
-          onRowAction={() => undefined}
-        >
-          <TableHeader>
-            <Column id="file" isRowHeader allowsSorting>
-              File
-            </Column>
-            <Column id="size" allowsSorting width={10}>
-              Size
-            </Column>
-          </TableHeader>
-          <TableBody>
-            <Row id="a">
-              <Cell>a.txt</Cell>
-              <Cell>9 KB</Cell>
-            </Row>
-            <Row id="b">
-              <Cell>b.txt</Cell>
-              <Cell>2 KB</Cell>
-            </Row>
-          </TableBody>
-        </Table>
-      ),
+      title: "Sortable, with a row action",
+      Demo: SortableWithARowAction,
+      source: `function SortableFiles(): ReactElement {
+  const [sort, setSort] = useState<SortDescriptor>({ column: "size", direction: "descending" });
+  const files = [
+    { id: "a", name: "a.txt", kb: 9 },
+    { id: "b", name: "b.txt", kb: 2 },
+    { id: "c", name: "c.txt", kb: 5 },
+  ].toSorted((x, y) => {
+    const order = sort.column === "size" ? x.kb - y.kb : x.name.localeCompare(y.name);
+    return sort.direction === "ascending" ? order : -order;
+  });
+  return (
+    <Table
+      aria-label="Files"
+      sortDescriptor={sort}
+      onSortChange={setSort}
+      onRowAction={() => undefined}
+    >
+      <TableHeader>
+        <Column id="file" isRowHeader allowsSorting>
+          File
+        </Column>
+        <Column id="size" allowsSorting width={10}>
+          Size
+        </Column>
+      </TableHeader>
+      <TableBody items={files}>
+        {(file) => (
+          <Row id={file.id}>
+            <Cell>{file.name}</Cell>
+            <Cell>{\`\${file.kb} KB\`}</Cell>
+          </Row>
+        )}
+      </TableBody>
+    </Table>
+  );
+}
+
+const SortableWithARowAction = () => <SortableFiles />;`,
     },
     {
       title: "Empty",
-      Demo: () => (
-        <Table aria-label="Results">
-          <TableHeader>
-            <Column id="name" isRowHeader>
-              Name
-            </Column>
-          </TableHeader>
-          <TableBody renderEmptyState={() => "No results"} children={[]} />
-        </Table>
-      ),
+      Demo: Empty,
+      source: `const Empty = () => (
+  <Table aria-label="Results">
+    <TableHeader>
+      <Column id="name" isRowHeader>
+        Name
+      </Column>
+    </TableHeader>
+    <TableBody renderEmptyState={() => "No results"} children={[]} />
+  </Table>
+);`,
     },
   ],
   props: [
@@ -273,7 +342,7 @@ export default {
   source: `const Demo = () => (
   <Table aria-label="People" selectionMode="multiple" defaultSelectedKeys={["ann"]}>
     <TableHeader>
-      <Column id="name" isRowHeader allowsSorting>
+      <Column id="name" isRowHeader>
         Name
       </Column>
       <Column id="age" width={8}>

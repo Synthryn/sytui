@@ -16,6 +16,24 @@ const Demo = () => (
 );
 // #endregion
 
+// #region variant: Disabled and invalid
+const DisabledAndInvalid = () => (
+  <CheckboxGroup aria-label="Toppings" isDisabled isInvalid>
+    <Checkbox value="cheese">Cheese</Checkbox>
+    <Checkbox value="olives">Olives</Checkbox>
+  </CheckboxGroup>
+);
+// #endregion
+
+// #region variant: Read only and required
+const ReadOnlyAndRequired = () => (
+  <CheckboxGroup aria-label="Terms" isReadOnly isRequired defaultValue={["a"]}>
+    <Checkbox value="a">Accept</Checkbox>
+    <Checkbox value="b">Subscribe</Checkbox>
+  </CheckboxGroup>
+);
+// #endregion
+
 export default {
   name: "CheckboxGroup",
   slug: "checkbox-group",
@@ -26,21 +44,23 @@ export default {
   variants: [
     {
       title: "Disabled and invalid",
-      Demo: () => (
-        <CheckboxGroup aria-label="Toppings" isDisabled isInvalid>
-          <Checkbox value="cheese">Cheese</Checkbox>
-          <Checkbox value="olives">Olives</Checkbox>
-        </CheckboxGroup>
-      ),
+      Demo: DisabledAndInvalid,
+      source: `const DisabledAndInvalid = () => (
+  <CheckboxGroup aria-label="Toppings" isDisabled isInvalid>
+    <Checkbox value="cheese">Cheese</Checkbox>
+    <Checkbox value="olives">Olives</Checkbox>
+  </CheckboxGroup>
+);`,
     },
     {
       title: "Read only and required",
-      Demo: () => (
-        <CheckboxGroup aria-label="Terms" isReadOnly isRequired defaultValue={["a"]}>
-          <Checkbox value="a">Accept</Checkbox>
-          <Checkbox value="b">Subscribe</Checkbox>
-        </CheckboxGroup>
-      ),
+      Demo: ReadOnlyAndRequired,
+      source: `const ReadOnlyAndRequired = () => (
+  <CheckboxGroup aria-label="Terms" isReadOnly isRequired defaultValue={["a"]}>
+    <Checkbox value="a">Accept</Checkbox>
+    <Checkbox value="b">Subscribe</Checkbox>
+  </CheckboxGroup>
+);`,
     },
   ],
   props: [

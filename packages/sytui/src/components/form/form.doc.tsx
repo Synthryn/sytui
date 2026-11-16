@@ -1,3 +1,4 @@
+import { Button } from "../button/button.ts";
 import type { ComponentDoc } from "../shared/doc.ts";
 import { FieldError } from "../field-error/field-error.ts";
 import { Label } from "../label/label.ts";
@@ -9,6 +10,19 @@ import { Form } from "./form.ts";
 const Demo = () => (
   <Form aria-label="Sign in" onSubmit={() => undefined}>
     <TextField name="user" isRequired>
+      <Label>User *</Label>
+      <Input />
+      <FieldError />
+    </TextField>
+    <Button type="submit">Sign in</Button>
+  </Form>
+);
+// #endregion
+
+// #region variant: Server errors
+const ServerErrors = () => (
+  <Form aria-label="Register" validationErrors={{ user: "Name taken" }}>
+    <TextField name="user" defaultValue="kitty">
       <Label>User</Label>
       <Input />
       <FieldError />
@@ -27,15 +41,16 @@ export default {
   variants: [
     {
       title: "Server errors",
-      Demo: () => (
-        <Form aria-label="Register" validationErrors={{ user: "Name taken" }}>
-          <TextField name="user" defaultValue="kitty">
-            <Label>User</Label>
-            <Input />
-            <FieldError />
-          </TextField>
-        </Form>
-      ),
+      Demo: ServerErrors,
+      source: `const ServerErrors = () => (
+  <Form aria-label="Register" validationErrors={{ user: "Name taken" }}>
+    <TextField name="user" defaultValue="kitty">
+      <Label>User</Label>
+      <Input />
+      <FieldError />
+    </TextField>
+  </Form>
+);`,
     },
   ],
   props: [
@@ -109,10 +124,11 @@ export default {
   source: `const Demo = () => (
   <Form aria-label="Sign in" onSubmit={() => undefined}>
     <TextField name="user" isRequired>
-      <Label>User</Label>
+      <Label>User *</Label>
       <Input />
       <FieldError />
     </TextField>
+    <Button type="submit">Sign in</Button>
   </Form>
 );`,
 } satisfies ComponentDoc;

@@ -30,6 +30,70 @@ const Demo = () => (
 );
 // #endregion
 
+// #region variant: Header named but not shown
+const HeaderNamedButNotShown = () => (
+  <Table aria-label="Names" selectionMode="single" selectionBehavior="replace">
+    <TableHeader>
+      <Column id="name" isRowHeader aria-label="Name" />
+    </TableHeader>
+    <TableBody>
+      <Row id="a" onAction={() => undefined}>
+        <Cell>Alpha</Cell>
+      </Row>
+    </TableBody>
+  </Table>
+);
+// #endregion
+
+// #region variant: Reached by Tab from another control
+const ReachedByTabFromAnotherControl = () => (
+  <view className="flex flex-col gap-1">
+    <Button>Before</Button>
+    <Table aria-label="Steps">
+      <TableHeader>
+        <Column id="step" isRowHeader>
+          Step
+        </Column>
+      </TableHeader>
+      <TableBody>
+        <Row id="one">
+          <Cell>One</Cell>
+        </Row>
+        <Row id="two">
+          <Cell>Two</Cell>
+        </Row>
+      </TableBody>
+    </Table>
+  </view>
+);
+// #endregion
+
+// #region variant: Cells from columns
+const CellsFromColumns = () => {
+  type Field = { id: string };
+  const columns: Field[] = [{ id: "a" }, { id: "b" }];
+  return (
+    <Table aria-label="Generated">
+      <TableHeader<Field>
+        columns={columns}
+        children={(column) => (
+          <Column id={column.id} isRowHeader={column.id === "a"}>
+            {column.id}
+          </Column>
+        )}
+      />
+      <TableBody>
+        <Row<Field>
+          id="1"
+          columns={columns}
+          children={(column) => <Cell>{`${column.id}1`}</Cell>}
+        />
+      </TableBody>
+    </Table>
+  );
+};
+// #endregion
+
 export default {
   name: "Row",
   slug: "row",
@@ -40,67 +104,70 @@ export default {
   variants: [
     {
       title: "Header named but not shown",
-      Demo: () => (
-        <Table aria-label="Names" selectionMode="single" selectionBehavior="replace">
-          <TableHeader>
-            <Column id="name" isRowHeader aria-label="Name" />
-          </TableHeader>
-          <TableBody>
-            <Row id="a" onAction={() => undefined}>
-              <Cell>Alpha</Cell>
-            </Row>
-          </TableBody>
-        </Table>
-      ),
+      Demo: HeaderNamedButNotShown,
+      source: `const HeaderNamedButNotShown = () => (
+  <Table aria-label="Names" selectionMode="single" selectionBehavior="replace">
+    <TableHeader>
+      <Column id="name" isRowHeader aria-label="Name" />
+    </TableHeader>
+    <TableBody>
+      <Row id="a" onAction={() => undefined}>
+        <Cell>Alpha</Cell>
+      </Row>
+    </TableBody>
+  </Table>
+);`,
     },
     {
       title: "Reached by Tab from another control",
-      Demo: () => (
-        <view className="flex flex-col">
-          <Button>Before</Button>
-          <Table aria-label="Steps">
-            <TableHeader>
-              <Column id="step" isRowHeader>
-                Step
-              </Column>
-            </TableHeader>
-            <TableBody>
-              <Row id="one">
-                <Cell>One</Cell>
-              </Row>
-              <Row id="two">
-                <Cell>Two</Cell>
-              </Row>
-            </TableBody>
-          </Table>
-        </view>
-      ),
+      Demo: ReachedByTabFromAnotherControl,
+      source: `const ReachedByTabFromAnotherControl = () => (
+  <view className="flex flex-col gap-1">
+    <Button>Before</Button>
+    <Table aria-label="Steps">
+      <TableHeader>
+        <Column id="step" isRowHeader>
+          Step
+        </Column>
+      </TableHeader>
+      <TableBody>
+        <Row id="one">
+          <Cell>One</Cell>
+        </Row>
+        <Row id="two">
+          <Cell>Two</Cell>
+        </Row>
+      </TableBody>
+    </Table>
+  </view>
+);`,
     },
     {
       title: "Cells from columns",
-      Demo: () => {
-        type Field = { id: string };
-        const columns: Field[] = [{ id: "a" }, { id: "b" }];
-        return (
-          <Table aria-label="Generated">
-            <TableHeader<Field>
-              columns={columns}
-              children={(column) => (
-                <Column id={column.id} isRowHeader={column.id === "a"}>
-                  {column.id}
-                </Column>
-              )}
-            />
-            <TableBody>
-              <Row<Field>
-                id="1"
-                columns={columns}
-                children={(column) => <Cell>{`${column.id}1`}</Cell>}
-              />
-            </TableBody>
-          </Table>
-        );
-      },
+      Demo: CellsFromColumns,
+      source: `const CellsFromColumns = () => {
+  type Field = { id: string };
+  const columns: Field[] = [{ id: "a" }, { id: "b" }];
+  return (
+    <Table aria-label="Generated">
+      <TableHeader<Field>
+        columns={columns}
+        children={(column) => (
+          <Column id={column.id} isRowHeader={column.id === "a"}>
+            {column.id}
+          </Column>
+        )}
+      />
+      <TableBody>
+        <Row<Field>
+          id="1"
+          columns={columns}
+          children={(column) => <Cell>{\`\${column.id}1\`}</Cell>}
+        />
+      </TableBody>
+    </Table>
+  );
+};`,
     },
   ],
   props: [

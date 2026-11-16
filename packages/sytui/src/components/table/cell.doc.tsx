@@ -32,6 +32,47 @@ const Demo = () => (
 );
 // #endregion
 
+// #region variant: Header named but not shown
+const HeaderNamedButNotShown = () => (
+  <Table
+    aria-label="Names"
+    selectionMode="single"
+    selectionBehavior="replace"
+    disabledBehavior="all"
+  >
+    <TableHeader>
+      <Column id="name" isRowHeader aria-label="Name" />
+    </TableHeader>
+    <TableBody>
+      <Row id="a">
+        <Cell>Alpha</Cell>
+      </Row>
+      <Row id="b" isDisabled>
+        <Cell>Beta</Cell>
+      </Row>
+    </TableBody>
+  </Table>
+);
+// #endregion
+
+// #region variant: Spanning two columns
+const SpanningTwoColumns = () => (
+  <Table aria-label="Spans">
+    <TableHeader>
+      <Column id="a" isRowHeader>
+        A
+      </Column>
+      <Column id="b">B</Column>
+    </TableHeader>
+    <TableBody>
+      <Row id="1">
+        <Cell colSpan={2}>Both columns</Cell>
+      </Row>
+    </TableBody>
+  </Table>
+);
+// #endregion
+
 export default {
   name: "Cell",
   slug: "cell",
@@ -42,44 +83,46 @@ export default {
   variants: [
     {
       title: "Header named but not shown",
-      Demo: () => (
-        <Table
-          aria-label="Names"
-          selectionMode="single"
-          selectionBehavior="replace"
-          disabledBehavior="all"
-        >
-          <TableHeader>
-            <Column id="name" isRowHeader aria-label="Name" />
-          </TableHeader>
-          <TableBody>
-            <Row id="a">
-              <Cell>Alpha</Cell>
-            </Row>
-            <Row id="b" isDisabled>
-              <Cell>Beta</Cell>
-            </Row>
-          </TableBody>
-        </Table>
-      ),
+      Demo: HeaderNamedButNotShown,
+      source: `const HeaderNamedButNotShown = () => (
+  <Table
+    aria-label="Names"
+    selectionMode="single"
+    selectionBehavior="replace"
+    disabledBehavior="all"
+  >
+    <TableHeader>
+      <Column id="name" isRowHeader aria-label="Name" />
+    </TableHeader>
+    <TableBody>
+      <Row id="a">
+        <Cell>Alpha</Cell>
+      </Row>
+      <Row id="b" isDisabled>
+        <Cell>Beta</Cell>
+      </Row>
+    </TableBody>
+  </Table>
+);`,
     },
     {
       title: "Spanning two columns",
-      Demo: () => (
-        <Table aria-label="Spans">
-          <TableHeader>
-            <Column id="a" isRowHeader>
-              A
-            </Column>
-            <Column id="b">B</Column>
-          </TableHeader>
-          <TableBody>
-            <Row id="1">
-              <Cell colSpan={2}>Both columns</Cell>
-            </Row>
-          </TableBody>
-        </Table>
-      ),
+      Demo: SpanningTwoColumns,
+      source: `const SpanningTwoColumns = () => (
+  <Table aria-label="Spans">
+    <TableHeader>
+      <Column id="a" isRowHeader>
+        A
+      </Column>
+      <Column id="b">B</Column>
+    </TableHeader>
+    <TableBody>
+      <Row id="1">
+        <Cell colSpan={2}>Both columns</Cell>
+      </Row>
+    </TableBody>
+  </Table>
+);`,
     },
   ],
   props: [

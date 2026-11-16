@@ -14,6 +14,34 @@ const Demo = () => (
 );
 // #endregion
 
+// #region variant: Horizontal
+const Horizontal = () => (
+  <RadioGroup aria-label="Size" orientation="horizontal" defaultValue="m">
+    <Radio value="s">S</Radio>
+    <Radio value="m">M</Radio>
+    <Radio value="l">L</Radio>
+  </RadioGroup>
+);
+// #endregion
+
+// #region variant: Disabled and invalid
+const DisabledAndInvalid = () => (
+  <RadioGroup aria-label="Plan" isDisabled isInvalid>
+    <Radio value="free">Free</Radio>
+    <Radio value="pro">Pro</Radio>
+  </RadioGroup>
+);
+// #endregion
+
+// #region variant: Read only and required
+const ReadOnlyAndRequired = () => (
+  <RadioGroup aria-label="Tier" isReadOnly isRequired defaultValue="a">
+    <Radio value="a">Alpha</Radio>
+    <Radio value="b">Beta</Radio>
+  </RadioGroup>
+);
+// #endregion
+
 export default {
   name: "RadioGroup",
   slug: "radio-group",
@@ -24,31 +52,34 @@ export default {
   variants: [
     {
       title: "Horizontal",
-      Demo: () => (
-        <RadioGroup aria-label="Size" orientation="horizontal" defaultValue="m">
-          <Radio value="s">S</Radio>
-          <Radio value="m">M</Radio>
-          <Radio value="l">L</Radio>
-        </RadioGroup>
-      ),
+      Demo: Horizontal,
+      source: `const Horizontal = () => (
+  <RadioGroup aria-label="Size" orientation="horizontal" defaultValue="m">
+    <Radio value="s">S</Radio>
+    <Radio value="m">M</Radio>
+    <Radio value="l">L</Radio>
+  </RadioGroup>
+);`,
     },
     {
       title: "Disabled and invalid",
-      Demo: () => (
-        <RadioGroup aria-label="Plan" isDisabled isInvalid>
-          <Radio value="free">Free</Radio>
-          <Radio value="pro">Pro</Radio>
-        </RadioGroup>
-      ),
+      Demo: DisabledAndInvalid,
+      source: `const DisabledAndInvalid = () => (
+  <RadioGroup aria-label="Plan" isDisabled isInvalid>
+    <Radio value="free">Free</Radio>
+    <Radio value="pro">Pro</Radio>
+  </RadioGroup>
+);`,
     },
     {
       title: "Read only and required",
-      Demo: () => (
-        <RadioGroup aria-label="Tier" isReadOnly isRequired defaultValue="a">
-          <Radio value="a">Alpha</Radio>
-          <Radio value="b">Beta</Radio>
-        </RadioGroup>
-      ),
+      Demo: ReadOnlyAndRequired,
+      source: `const ReadOnlyAndRequired = () => (
+  <RadioGroup aria-label="Tier" isReadOnly isRequired defaultValue="a">
+    <Radio value="a">Alpha</Radio>
+    <Radio value="b">Beta</Radio>
+  </RadioGroup>
+);`,
     },
   ],
   props: [
