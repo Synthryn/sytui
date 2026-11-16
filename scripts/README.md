@@ -28,6 +28,7 @@ Every script resolves the repository root two levels up (`../..`).
 | `check-rust.mjs` (+ test)                                                                      | Rust fmt/clippy/test gate; `npm run check:rust`, CI `rust` job                                                                          |
 | `check-first-party-dependencies.mjs` (+ test), `dependency-edges.json`                         | First-party npm/Rust dependency edge policy; `npm run check:dependencies`                                                               |
 | `lint-tests.mjs`, `lint-tests-rules.mjs`, `lint-tests.oxlintrc.json` (+ `lint-tests.test.mjs`) | Test-quality lint rules; `npm run lint:tests`                                                                                           |
+| `check-rust-line-cap.mjs` (+ test) | Fails on any non-exempt `.rs` file over 800 lines; `npm run check:rust-lines` |
 | `vitest-worker-budget.mjs`, `vitest-worker-budget.d.mts`                                       | Shared Vitest worker cap; imported by `vitest.base.ts`                                                                                  |
 | `qualification/`                                                                               | Terminal-route qualification suite (below); `npm run qualification`, `linux-qualification.yml`                                          |
 

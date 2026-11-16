@@ -1,0 +1,169 @@
+use super::*;
+
+pub(in super::super) fn raster_promotion_context(
+    context: &RasterPromotionContext,
+    bounds: PaintRect,
+    order: &PaintOrder<'_>,
+    budget: GraphicsBudget,
+    text: &mut TextRaster<'_>,
+    holes: &[PaintRect],
+) -> Result<Option<RgbaSurface>, FramePipelineError> {
+    let source_orders = context.source_orders();
+    raster_group(
+        order.entries().iter().filter(|entry| source_orders.contains(&entry.source_order)),
+        context.context(),
+        bounds,
+        order,
+        budget,
+        Some(text),
+        Shared { corner: false, holes },
+    )
+}
+
+pub(in super::super) fn effective_context_opacity(
+    order: &PaintOrder<'_>,
+    context: crate::PaintContextId,
+) -> u8 {
+    let mut current = Some(context);
+    let mut alpha = u16::from(u8::MAX);
+    while let Some(id) = current {
+        let Some(context) = order.context(id) else { break };
+        alpha = alpha.saturating_mul(u16::from(context.opacity())).saturating_add(127) / 255;
+        current = context.parent();
+    }
+    u8::try_from(alpha).unwrap_or(u8::MAX)
+}
+
+pub(in super::super) fn opacity_owner_context(
+    order: &PaintOrder<'_>,
+    context: crate::PaintContextId,
+) -> crate::PaintContextId {
+    let mut owner = context;
+    let mut current = Some(context);
+    while let Some(id) = current {
+        let Some(value) = order.context(id) else { break };
+        if value.kind() == crate::PaintStackingContextKind::Opacity {
+            owner = id;
+        }
+        current = value.parent();
+    }
+    owner
+}
+
+fn context_clip(
+    order: &PaintOrder<'_>,
+    context: crate::PaintContextId,
+) -> Result<Option<crate::CrossPlaneClipChain>, FramePipelineError> {
+    context_clip_until(order, context, None)
+}
+
+pub(in super::super) fn context_clip_until(
+    order: &PaintOrder<'_>,
+    context: crate::PaintContextId,
+    stop: Option<crate::PaintContextId>,
+) -> Result<Option<crate::CrossPlaneClipChain>, FramePipelineError> {
+    let mut scopes = Vec::new();
+    let mut current = Some(context);
+    while let Some(id) = current {
+        if stop == Some(id) {
+            break;
+        }
+        let Some(context) = order.context(id) else { break };
+        if let Some(scope) = context.scope() {
+            scopes.push(scope);
+        }
+        current = context.parent();
+    }
+    if scopes.is_empty() {
+        return Ok(None);
+    }
+    let mut chain = crate::CrossPlaneClipChain::new();
+    for scope in scopes.into_iter().rev() {
+        chain = match scope {
+            crate::PaintStackingScope::Clip(rect) => chain.with_rect(rect).map_err(|error| {
+                FramePipelineError::Engine(EngineError::invalid_input(error.message()))
+            })?,
+            crate::PaintStackingScope::ClipChain(value) => {
+                let mut output = chain;
+                for clip in value {
+                    output = output.with_paint_clip(*clip).map_err(|error| {
+                        FramePipelineError::Engine(EngineError::invalid_input(error.message()))
+                    })?;
+                }
+                output
+            }
+        };
+    }
+    Ok(Some(chain))
+}
+
+/// The visible part of `bounds` when rectangle arithmetic alone decides it,
+/// else `None` (the caller then resolves a per-pixel mask).
+///
+/// That holds when every clip is an untransformed rectangle or a rounded
+/// rectangle whose arcs miss what is left of `bounds`. One rounded clip may
+/// instead have whole corners inside it: the arc then ends on two edges of the
+/// remainder, so its bounding box is unchanged.
+fn rectangular_visible_bounds(
+    order: &PaintOrder<'_>,
+    context: crate::PaintContextId,
+    bounds: PaintRect,
+    viewport: PaintRect,
+) -> Option<Option<PaintRect>> {
+    let shapes = scope_shapes(order, context, None);
+    let mut visible = intersect_rect(bounds, viewport);
+    let mut rounded = Vec::new();
+    for shape in &shapes {
+        let clip_bounds = match shape {
+            ClipShape::Rect(rect) => *rect,
+            ClipShape::Paint(clip) => {
+                if clip.transform() != crate::PaintTransform::identity()
+                    || clip.space() != crate::PaintClipSpace::Local
+                {
+                    return None;
+                }
+                match clip.shape() {
+                    crate::PaintClipShape::Rect(rect) => rect,
+                    crate::PaintClipShape::RoundedRect { bounds, radii } => {
+                        rounded.push((bounds, radii));
+                        bounds
+                    }
+                    crate::PaintClipShape::Empty => return Some(None),
+                }
+            }
+        };
+        visible = visible.and_then(|rest| intersect_rect(rest, clip_bounds));
+    }
+    let Some(rest) = visible else { return Some(None) };
+    let mut holding_corners = 0;
+    for (clip_bounds, radii) in rounded {
+        let mut whole = false;
+        for square in crate::paint::corner_squares(clip_bounds, radii) {
+            match intersect_rect(square, rest) {
+                None => {}
+                Some(shared) if shared == square => whole = true,
+                Some(_) => return None,
+            }
+        }
+        holding_corners += usize::from(whole);
+    }
+    (holding_corners <= 1).then_some(Some(rest))
+}
+
+pub(in super::super) fn context_visible_bounds(
+    order: &PaintOrder<'_>,
+    context: crate::PaintContextId,
+    bounds: PaintRect,
+    viewport: PaintRect,
+) -> Result<Option<PaintRect>, FramePipelineError> {
+    let visible = intersect_rect(bounds, viewport);
+    if let Some(visible) = rectangular_visible_bounds(order, context, bounds, viewport) {
+        return Ok(visible);
+    }
+    let Some(scope) = context_clip(order, context)? else { return Ok(visible) };
+    let visibility = scope
+        .resolve_with_mask(bounds)
+        .map_err(|error| FramePipelineError::Engine(EngineError::invalid_input(error.message())))?;
+    Ok(visible
+        .and_then(|value| visibility.visible_bounds().and_then(|clip| intersect_rect(value, clip))))
+}

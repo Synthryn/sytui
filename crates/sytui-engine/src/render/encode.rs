@@ -1,0 +1,523 @@
+use super::*;
+
+/// Encode a frame diff with default ANSI capabilities.
+///
+/// # Errors
+///
+/// Returns an error when the diff dimensions or output exceed encoder limits.
+pub fn encode_frame_diff(diff: &FrameDiff) -> Result<AnsiFrame, AnsiEncodeError> {
+    AnsiEncoder::default().encode(diff)
+}
+
+/// Encode a frame diff with explicit options.
+///
+/// # Errors
+///
+/// Returns an error when the diff dimensions or output exceed `options` limits.
+pub fn encode_frame_diff_with_options(
+    diff: &FrameDiff,
+    options: &AnsiEncodeOptions,
+) -> Result<AnsiFrame, AnsiEncodeError> {
+    let (columns, rows) = diff.dimensions();
+    let columns_u16 =
+        u16::try_from(columns).map_err(|_| AnsiEncodeError::InvalidDimensions { columns, rows })?;
+    let rows_u16 =
+        u16::try_from(rows).map_err(|_| AnsiEncodeError::InvalidDimensions { columns, rows })?;
+    if options.maximum_bytes == 0 && !diff.is_noop() {
+        return Err(AnsiEncodeError::OutputLimitExceeded { actual: 1, maximum: 0 });
+    }
+
+    let mut output = String::new();
+    let mut spans = Vec::new();
+    let mut plain_cursor = PlainCursor::default();
+    let mut carry = TerminalCarry::default();
+    let mut replacement_context = ReplacementContext {
+        output: ReplacementOutput {
+            output: &mut output,
+            spans: &mut spans,
+            plain_cursor: &mut plain_cursor,
+            carry: &mut carry,
+        },
+        options,
+        columns,
+        rows,
+    };
+    let resized = diff
+        .operations()
+        .first()
+        .is_some_and(|operation| matches!(operation, DiffOperation::Resize { .. }));
+    let full_frame = options.full_frame || resized;
+    if !diff.is_noop() || options.full_frame {
+        if full_frame && !options.plain_output && options.capabilities.cursor {
+            replacement_context.output.output.push_str(CLEAR_AND_HOME);
+        }
+        if options.capabilities.synchronized_output && !options.plain_output {
+            replacement_context.output.output.push_str(BEGIN_SYNCHRONIZED_OUTPUT);
+        }
+        for operation in diff.operations() {
+            match operation {
+                DiffOperation::Resize { .. } => {}
+                DiffOperation::ReplaceSpan(replacement) => {
+                    encode_replacement(&mut replacement_context, replacement)?;
+                }
+                DiffOperation::ReplaceStyle(replacement) => {
+                    encode_style_replacement(&mut replacement_context, replacement)?;
+                }
+            }
+            check_output_limit(replacement_context.output.output.len(), options.maximum_bytes)?;
+        }
+        if !options.plain_output {
+            replacement_context.output.output.push_str(RESET_STYLE);
+        }
+        if options.capabilities.synchronized_output && !options.plain_output {
+            replacement_context.output.output.push_str(END_SYNCHRONIZED_OUTPUT);
+        }
+        check_output_limit(replacement_context.output.output.len(), options.maximum_bytes)?;
+    }
+    Ok(AnsiFrame { ansi: output, columns: columns_u16, rows: rows_u16, spans })
+}
+
+fn encode_style_replacement(
+    context: &mut ReplacementContext<'_>,
+    replacement: &StyleSpanReplacement,
+) -> Result<(), AnsiEncodeError> {
+    let carried = if context.options.capabilities.cursor {
+        TerminalCarry::default()
+    } else {
+        std::mem::take(context.output.carry)
+    };
+    if replacement.width == 0
+        || replacement.row >= context.rows
+        || replacement.column >= context.columns
+        || replacement.width > context.columns.saturating_sub(replacement.column)
+    {
+        return Err(AnsiEncodeError::InvalidOperation {
+            row: replacement.row,
+            column: replacement.column,
+        });
+    }
+    let depth = context.options.capabilities.color_depth;
+    if context.options.plain_output {
+        plain_position(
+            context.output.output,
+            context.output.plain_cursor,
+            replacement.row,
+            replacement.column,
+        );
+    } else if context.options.capabilities.cursor {
+        let cursor = context.output.carry.cursor.take();
+        write_cursor(context.output.output, cursor, replacement.row, replacement.column);
+        write_style(
+            context.output.output,
+            &mut context.output.carry.pen,
+            context.options.styles.get(replacement.style),
+            depth,
+        );
+    } else {
+        if carried.style.is_some() {
+            context.output.output.push_str(RESET_STYLE);
+        }
+        plain_position(
+            context.output.output,
+            context.output.plain_cursor,
+            replacement.row,
+            replacement.column,
+        );
+        context
+            .output
+            .output
+            .push_str(&style_sequence(context.options.styles.get(replacement.style), depth));
+    }
+    for _ in 0..replacement.width {
+        context.output.output.push(' ');
+    }
+    context.output.plain_cursor.column = replacement.column.saturating_add(replacement.width);
+    if context.options.capabilities.cursor && !context.options.plain_output {
+        context.output.carry.cursor =
+            Some((replacement.row, replacement.column.saturating_add(replacement.width)));
+    } else if !context.options.plain_output {
+        context.output.output.push_str(RESET_STYLE);
+    }
+    Ok(())
+}
+
+struct ReplacementOutput<'a> {
+    output: &'a mut String,
+    spans: &'a mut Vec<AnsiFrameSpan>,
+    plain_cursor: &'a mut PlainCursor,
+    carry: &'a mut TerminalCarry,
+}
+
+/// Terminal state earlier patches deliberately left behind.
+///
+/// A patch of single-width ASCII or box-drawing text ends with the cursor
+/// exactly one cell past its text, and omitting the trailing reset leaves its
+/// style active. The next patch skips the cursor move (or uses a short relative
+/// one on the same row) and writes only the SGR attributes that differ.
+/// Anything else (wide or other non-ASCII text, cursor placement) leaves no
+/// cursor to carry.
+#[derive(Default)]
+struct TerminalCarry {
+    cursor: Option<(usize, usize)>,
+    /// Cursorless output: the style sequence a previous patch left active.
+    style: Option<String>,
+    /// Positioned output: the SGR state the terminal is known to be in, so style
+    /// changes are written as deltas. `None` until the frame writes its first style.
+    pen: Option<AnsiStyle>,
+}
+
+struct ReplacementContext<'a> {
+    output: ReplacementOutput<'a>,
+    options: &'a AnsiEncodeOptions,
+    columns: usize,
+    rows: usize,
+}
+
+fn encode_replacement(
+    context: &mut ReplacementContext<'_>,
+    replacement: &SpanReplacement,
+) -> Result<(), AnsiEncodeError> {
+    let row = replacement.row;
+    let column = replacement.column;
+    let old_width = replacement.old_width;
+    let new = replacement.new.as_ref();
+    let options = context.options;
+    let columns = context.columns;
+    let rows = context.rows;
+    if row >= rows || column >= columns {
+        return Err(AnsiEncodeError::InvalidOperation { row, column });
+    }
+    if options.plain_output {
+        return encode_plain_replacement(&mut context.output, row, column, old_width, new, columns);
+    }
+    if !options.capabilities.cursor {
+        return encode_non_positioned_replacement(
+            &mut context.output,
+            row,
+            column,
+            old_width,
+            new,
+            options,
+            columns,
+        );
+    }
+    let carry = &mut *context.output.carry;
+    let cursor = carry.cursor.take();
+    let depth = options.capabilities.color_depth;
+    if let Some(patch) = new {
+        if patch.width == 0 || column.saturating_add(patch.width) > columns {
+            return Err(AnsiEncodeError::InvalidOperation { row, column });
+        }
+        if old_width > columns.saturating_sub(column) {
+            return Err(AnsiEncodeError::InvalidOperation { row, column });
+        }
+        write_cursor(context.output.output, cursor, row, column);
+        let style = ansi_patch_style(options.styles.get(patch.style), patch.selected);
+        write_style(context.output.output, &mut carry.pen, style, depth);
+        let byte_start = context.output.output.len();
+        push_patch_text(context.output.output, patch, style);
+        let byte_end = context.output.output.len();
+        if byte_start < byte_end {
+            context.output.spans.push(AnsiFrameSpan {
+                row,
+                column,
+                width: patch.width,
+                byte_start,
+                byte_end,
+            });
+        }
+        let clears_tail = old_width > patch.width;
+        if clears_tail {
+            context.output.output.push_str(RESET_STYLE);
+            carry.pen = Some(AnsiStyle::plain());
+            for _ in 0..old_width.saturating_sub(patch.width) {
+                context.output.output.push(' ');
+            }
+        }
+        if patch.cursor {
+            context.output.output.push_str(&cursor_position(row, column));
+            context.output.output.push_str(SHOW_CURSOR);
+            context.output.output.push_str(RESET_STYLE);
+            carry.pen = Some(AnsiStyle::plain());
+        } else if cursor_is_predictable(&patch.text, patch.width) {
+            // Leave the style active; the next patch continues it, or the frame trailer resets.
+            carry.cursor = Some((row, column.saturating_add(patch.width.max(old_width))));
+        }
+    } else {
+        if old_width > columns.saturating_sub(column) {
+            return Err(AnsiEncodeError::InvalidOperation { row, column });
+        }
+        write_cursor(context.output.output, cursor, row, column);
+        context.output.output.push_str(RESET_STYLE);
+        carry.pen = Some(AnsiStyle::plain());
+        for _ in 0..old_width {
+            context.output.output.push(' ');
+        }
+        context.output.output.push_str(HIDE_CURSOR);
+        carry.cursor = Some((row, column.saturating_add(old_width)));
+    }
+    Ok(())
+}
+
+#[derive(Default)]
+struct PlainCursor {
+    row: usize,
+    column: usize,
+    initialized: bool,
+}
+
+fn encode_plain_replacement(
+    context: &mut ReplacementOutput<'_>,
+    row: usize,
+    column: usize,
+    old_width: usize,
+    new: Option<&SpanPatch>,
+    columns: usize,
+) -> Result<(), AnsiEncodeError> {
+    let width = new.map_or(old_width, |patch| patch.width);
+    if width == 0 || column.saturating_add(width) > columns {
+        return Err(AnsiEncodeError::InvalidOperation { row, column });
+    }
+    if new.is_some() && old_width > columns.saturating_sub(column) {
+        return Err(AnsiEncodeError::InvalidOperation { row, column });
+    }
+    plain_position(context.output, context.plain_cursor, row, column);
+    if let Some(patch) = new {
+        let byte_start = context.output.len();
+        context.output.push_str(&patch.text);
+        let byte_end = context.output.len();
+        if byte_start < byte_end {
+            context.spans.push(AnsiFrameSpan {
+                row,
+                column,
+                width: patch.width,
+                byte_start,
+                byte_end,
+            });
+        }
+        if old_width > patch.width {
+            for _ in 0..old_width.saturating_sub(patch.width) {
+                context.output.push(' ');
+            }
+        }
+        context.plain_cursor.column = column.saturating_add(old_width.max(patch.width));
+    } else {
+        for _ in 0..old_width {
+            context.output.push(' ');
+        }
+        context.plain_cursor.column = column.saturating_add(old_width);
+    }
+    Ok(())
+}
+
+fn encode_non_positioned_replacement(
+    context: &mut ReplacementOutput<'_>,
+    row: usize,
+    column: usize,
+    old_width: usize,
+    new: Option<&SpanPatch>,
+    options: &AnsiEncodeOptions,
+    columns: usize,
+) -> Result<(), AnsiEncodeError> {
+    let width = new.map_or(old_width, |patch| patch.width);
+    if width == 0 || column.saturating_add(width) > columns {
+        return Err(AnsiEncodeError::InvalidOperation { row, column });
+    }
+    if new.is_some() && old_width > columns.saturating_sub(column) {
+        return Err(AnsiEncodeError::InvalidOperation { row, column });
+    }
+    // Line breaks and gap fill are unstyled: close any style the previous patch left active
+    // unless this patch starts exactly where that one ended.
+    let adjacent = context.plain_cursor.initialized
+        && context.plain_cursor.row == row
+        && context.plain_cursor.column == column;
+    let mut active = std::mem::take(&mut context.carry.style);
+    if !adjacent && active.take().is_some() {
+        context.output.push_str(RESET_STYLE);
+    }
+    plain_position(context.output, context.plain_cursor, row, column);
+    if let Some(patch) = new {
+        let patch_style = ansi_patch_style(options.styles.get(patch.style), patch.selected);
+        let style = style_sequence(patch_style, options.capabilities.color_depth);
+        if active.as_deref() != Some(style.as_str()) {
+            context.output.push_str(&style);
+        }
+        let byte_start = context.output.len();
+        push_patch_text(context.output, patch, patch_style);
+        let byte_end = context.output.len();
+        if byte_start < byte_end {
+            context.spans.push(AnsiFrameSpan {
+                row,
+                column,
+                width: patch.width,
+                byte_start,
+                byte_end,
+            });
+        }
+        let clears_tail = old_width > patch.width;
+        if clears_tail {
+            context.output.push_str(RESET_STYLE);
+            for _ in 0..old_width.saturating_sub(patch.width) {
+                context.output.push(' ');
+            }
+        } else {
+            // Leave the style active; the next patch continues it, resets it, or the frame
+            // trailer does.
+            context.carry.style = Some(style);
+        }
+        context.plain_cursor.column = column.saturating_add(old_width.max(patch.width));
+    } else {
+        if active.is_some() {
+            context.output.push_str(RESET_STYLE);
+        }
+        for _ in 0..old_width {
+            context.output.push(' ');
+        }
+        context.plain_cursor.column = column.saturating_add(old_width);
+    }
+    Ok(())
+}
+
+fn plain_position(output: &mut String, cursor: &mut PlainCursor, row: usize, column: usize) {
+    if !cursor.initialized {
+        for _ in 0..row {
+            output.push('\n');
+        }
+        for _ in 0..column {
+            output.push(' ');
+        }
+        cursor.initialized = true;
+        cursor.row = row;
+        cursor.column = column;
+        return;
+    }
+    if row > cursor.row {
+        for _ in 0..row.saturating_sub(cursor.row) {
+            output.push('\n');
+        }
+        cursor.row = row;
+        cursor.column = 0;
+    }
+    if row == cursor.row && column > cursor.column {
+        for _ in 0..column.saturating_sub(cursor.column) {
+            output.push(' ');
+        }
+    }
+}
+
+fn check_output_limit(actual: usize, maximum: usize) -> Result<(), AnsiEncodeError> {
+    if actual > maximum {
+        return Err(AnsiEncodeError::OutputLimitExceeded { actual, maximum });
+    }
+    Ok(())
+}
+
+/// Write a patch's cells. A concealed patch writes blanks: Kitty and other
+/// terminals ignore SGR 8, and would draw the glyphs a second time over the
+/// surface that shows them.
+fn push_patch_text(output: &mut String, patch: &SpanPatch, style: AnsiStyle) {
+    if style.conceal {
+        output.extend(std::iter::repeat_n(' ', patch.width));
+    } else {
+        output.push_str(&patch.text);
+    }
+}
+
+/// Whether printing `text` leaves the cursor exactly `width` cells to the right on every terminal.
+///
+/// Printable ASCII is unambiguous; box-drawing and block elements are the
+/// borders and fills the engine paints, which terminals draw one cell wide.
+/// Other non-ASCII text (wide, emoji, combining) is re-addressed instead.
+fn cursor_is_predictable(text: &str, width: usize) -> bool {
+    text.chars().count() == width
+        && text.chars().all(|ch| matches!(ch, '\u{20}'..='\u{7e}' | '\u{2500}'..='\u{259f}'))
+}
+
+/// Move to `(row, column)`: nothing when the cursor is already there, a relative move
+/// along the same row, otherwise an absolute address.
+fn write_cursor(output: &mut String, cursor: Option<(usize, usize)>, row: usize, column: usize) {
+    match cursor {
+        Some((cursor_row, cursor_column)) if cursor_row == row && cursor_column == column => {}
+        Some((cursor_row, cursor_column)) if cursor_row == row && cursor_column < column => {
+            match column - cursor_column {
+                1 => output.push_str("\x1b[C"),
+                gap => {
+                    let _ = fmt::Write::write_fmt(output, format_args!("\x1b[{gap}C"));
+                }
+            }
+        }
+        _ => output.push_str(&cursor_position(row, column)),
+    }
+}
+
+/// Make `target` the active SGR state, as the shorter of a delta from the
+/// known state and a full reset-and-set sequence.
+fn write_style(
+    output: &mut String,
+    pen: &mut Option<AnsiStyle>,
+    target: AnsiStyle,
+    depth: AnsiColorDepth,
+) {
+    match *pen {
+        Some(active) if active == target => {}
+        Some(active) => {
+            let delta = style_delta(active, target, depth);
+            let full = style_sequence(target, depth);
+            if delta.len() < full.len() {
+                output.push_str(&delta);
+            } else {
+                output.push_str(&full);
+            }
+        }
+        None => output.push_str(&style_sequence(target, depth)),
+    }
+    *pen = Some(target);
+}
+
+fn style_delta(active: AnsiStyle, target: AnsiStyle, depth: AnsiColorDepth) -> String {
+    let mut codes: Vec<String> = Vec::new();
+    if (active.bold && !target.bold) || (active.dim && !target.dim) {
+        // SGR 22 clears bold and dim together, so set back whichever is still wanted.
+        codes.push(String::from("22"));
+        if target.bold {
+            codes.push(String::from("1"));
+        }
+        if target.dim {
+            codes.push(String::from("2"));
+        }
+    } else {
+        if target.bold && !active.bold {
+            codes.push(String::from("1"));
+        }
+        if target.dim && !active.dim {
+            codes.push(String::from("2"));
+        }
+    }
+    for (was, now, on, off) in [
+        (active.italic, target.italic, "3", "23"),
+        (active.underline, target.underline, "4", "24"),
+        (active.reverse, target.reverse, "7", "27"),
+        (active.strikethrough, target.strikethrough, "9", "29"),
+        (active.conceal, target.conceal, "8", "28"),
+    ] {
+        if was != now {
+            codes.push(String::from(if now { on } else { off }));
+        }
+    }
+    if depth != AnsiColorDepth::Monochrome {
+        for (was, now, background) in [
+            (active.foreground, target.foreground, false),
+            (active.background, target.background, true),
+        ] {
+            let code = color_code(now, background, depth);
+            if was != now && code != color_code(was, background, depth) {
+                codes.push(code);
+            }
+        }
+    }
+    if codes.is_empty() { String::new() } else { format!("\x1b[{}m", codes.join(";")) }
+}
+
+fn cursor_position(row: usize, column: usize) -> String {
+    format!("\x1b[{};{}H", row.saturating_add(1), column.saturating_add(1))
+}

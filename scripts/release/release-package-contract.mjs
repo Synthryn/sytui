@@ -32,12 +32,14 @@ const REQUIRED_ROOT_RELEASE_SCRIPTS = Object.freeze({
     "node --test scripts/check/check-graph.test.mjs scripts/check/check-parallel.test.mjs scripts/check/check-scheduler.test.mjs scripts/check/docs-examples.test.mjs scripts/bench/run.test.mjs scripts/bench/completion.test.mjs scripts/bench/check-budgets.test.mjs scripts/bench/pty-latency/stats.test.mjs scripts/ci/ci-tier.test.mjs scripts/ci/ci-stage-receipt.test.mjs scripts/release/release-check.test.mjs scripts/release/release-contract.test.mjs scripts/build/tailwind-property-order.test.mjs scripts/release/release-native-aggregate.test.mjs scripts/ci/release-ci-environment.test.mjs scripts/release/release-toolchain.test.mjs scripts/check/prepared-output.test.mjs scripts/release/packaged-closure.test.mjs scripts/release/clean-consumer.test.mjs scripts/build/clean.test.mjs scripts/release/local-package-bundle.test.mjs scripts/build/checkout-bootstrap.test.mjs scripts/check/check-rust.test.mjs scripts/check/lint-tests.test.mjs scripts/spec/spec-hashes.test.mjs",
   lint: "oxlint --type-aware --deny-warnings .",
   "lint:tests": "node scripts/check/lint-tests.mjs",
+  "check:rust-lines":
+    "node --test scripts/check/check-rust-line-cap.test.mjs && node scripts/check/check-rust-line-cap.mjs",
   "format:check": "oxfmt --check .",
   pack: "npm run pack:check --workspace=sytui --workspace=showcase --if-present",
   "check:rust": "node scripts/check/check-rust.mjs",
   check: "node scripts/check/check-parallel.mjs",
   "check:serial":
-    "npm run check:dependencies && npm run knip && npm run protocol:check --workspace=sytui && npm run native:authoring-data:check && npm run build && npm run typecheck && npm run lint && npm run lint:tests && npm run format:check && npm run tailwind:property-order:check && npm run tailwind:property-order:validate && npm run tailwind:support:check && npm run docs:examples:check && npm run spec:hashes && npm run test:prepared && npm run pack",
+    "npm run check:dependencies && npm run knip && npm run protocol:check --workspace=sytui && npm run native:authoring-data:check && npm run build && npm run typecheck && npm run lint && npm run lint:tests && npm run check:rust-lines && npm run format:check && npm run tailwind:property-order:check && npm run tailwind:property-order:validate && npm run tailwind:support:check && npm run docs:examples:check && npm run spec:hashes && npm run test:prepared && npm run pack && npm run check:perf:quick",
 });
 const REQUIRED_PACKAGE_RELEASE_SCRIPTS = Object.freeze({
   sytui: Object.freeze({

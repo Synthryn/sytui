@@ -1,0 +1,242 @@
+use super::*;
+
+/// Entries and key bytes one thread keeps for repeated non-ASCII measurements.
+const TEXT_MEMO_ENTRIES: usize = 4_096;
+const TEXT_MEMO_BYTES: usize = 1 << 20;
+
+#[derive(Default)]
+struct TextCellsMemo {
+    entries: std::collections::HashMap<Box<str>, (usize, usize)>,
+    bytes: usize,
+}
+
+thread_local! {
+    static TEXT_CELLS_MEMO: std::cell::RefCell<TextCellsMemo> =
+        std::cell::RefCell::new(TextCellsMemo::default());
+}
+
+/// Cells `(width, height)` of display text.
+///
+/// Printable ASCII is one single-width cluster per byte under every supported
+/// profile, so it needs no grapheme segmentation. Other text is segmented once
+/// and remembered by exact content in a small per-thread memo: layout re-maps
+/// every node on every solve, and a pure function of the text never goes stale.
+/// Input the segmenter refuses is never remembered, so it keeps failing.
+pub(crate) fn text_cells(text: &str) -> Result<(usize, usize), LayoutMappingError> {
+    if text.len() <= MAX_UNICODE_INPUT_BYTES
+        && text.bytes().all(|byte| (0x20..0x7f).contains(&byte))
+    {
+        return Ok((text.len(), 1));
+    }
+    if text.len() > TEXT_MEMO_BYTES {
+        return segmented_text_cells(text);
+    }
+    if let Some(cells) = TEXT_CELLS_MEMO.with(|memo| memo.borrow().entries.get(text).copied()) {
+        return Ok(cells);
+    }
+    let cells = segmented_text_cells(text)?;
+    TEXT_CELLS_MEMO.with(|memo| {
+        let mut memo = memo.borrow_mut();
+        if memo.entries.len() >= TEXT_MEMO_ENTRIES || memo.bytes + text.len() > TEXT_MEMO_BYTES {
+            memo.entries.clear();
+            memo.bytes = 0;
+        }
+        memo.bytes += text.len();
+        memo.entries.insert(text.into(), cells);
+    });
+    Ok(cells)
+}
+
+pub(in super::super) fn segmented_text_cells(
+    text: &str,
+) -> Result<(usize, usize), LayoutMappingError> {
+    let segmented =
+        try_segment_utf8(text.as_bytes(), default_unicode_profile()).map_err(|error| {
+            LayoutMappingError::limit(format!(
+                "text measurement exceeds native Unicode limits: {error}"
+            ))
+        })?;
+    let mut width = 0_usize;
+    let mut line_width = 0_usize;
+    let mut height = 1_usize;
+    for cluster in segmented.clusters() {
+        if cluster.kind == UnicodeClusterKind::HardBreak {
+            width = width.max(line_width);
+            line_width = 0;
+            height = height.saturating_add(1);
+        } else {
+            line_width = line_width.saturating_add(cluster.width);
+        }
+    }
+    Ok((width.max(line_width), height))
+}
+
+pub(super) fn measurement_token<'a>(
+    properties: &'a BTreeMap<String, PropertyValue>,
+    keys: &[&str],
+) -> Option<&'a PropertyValue> {
+    keys.iter().find_map(|key| properties.get(*key))
+}
+
+pub(super) fn text_of<'a>(
+    value: &'a PropertyValue,
+    key: &str,
+) -> Result<&'a str, LayoutMappingError> {
+    match value {
+        PropertyValue::Text(text) => Ok(text.as_str()),
+        _ => Err(LayoutMappingError::invalid(format!("style {key:?} expects text"))),
+    }
+}
+
+pub(super) fn set_margin(node: &mut LayoutNode, side: usize, value: MarginSide) {
+    let (cells, auto) = match value {
+        MarginSide::Cells(cells) => (cells, false),
+        MarginSide::Auto => (0, true),
+    };
+    let (margin, flags): (&mut LayoutMargin, &mut LayoutAutoMargin) =
+        (&mut node.margin, &mut node.margin_auto);
+    match side {
+        0 => (margin.top, flags.top) = (cells, auto),
+        1 => (margin.right, flags.right) = (cells, auto),
+        2 => (margin.bottom, flags.bottom) = (cells, auto),
+        _ => (margin.left, flags.left) = (cells, auto),
+    }
+}
+
+pub(super) fn parse_display(value: &PropertyValue) -> Result<LayoutDisplay, LayoutMappingError> {
+    match text_of(value, "display")? {
+        "flex" => Ok(LayoutDisplay::Flex),
+        "block" => Ok(LayoutDisplay::Block),
+        "grid" => Ok(LayoutDisplay::Grid),
+        "none" => Ok(LayoutDisplay::None),
+        other => Err(LayoutMappingError::invalid(format!(
+            "display must be block, flex, grid, or none, not {other:?}"
+        ))),
+    }
+}
+
+pub(super) fn parse_box_sizing(value: &PropertyValue) -> Result<bool, LayoutMappingError> {
+    match text_of(value, "box-sizing")? {
+        "border-box" => Ok(false),
+        "content-box" => Ok(true),
+        other => Err(LayoutMappingError::invalid(format!(
+            "box-sizing must be border-box or content-box, not {other:?}"
+        ))),
+    }
+}
+
+/// Fold one text-flow style into `policy`; false when `key` is not a flow property.
+pub(super) fn apply_text_policy(
+    policy: &mut LayoutTextPolicy,
+    key: &str,
+    value: &PropertyValue,
+) -> Result<bool, LayoutMappingError> {
+    match key {
+        "white-space" => policy.white_space = parse_white_space(text_of(value, key)?)?,
+        "text-wrap" => policy.wrap = parse_text_wrap(text_of(value, key)?)?,
+        "overflow-wrap" => policy.overflow_wrap = parse_overflow_wrap(text_of(value, key)?)?,
+        "word-break" => policy.word_break = parse_word_break(text_of(value, key)?)?,
+        "text-transform" => policy.transform = parse_text_transform(text_of(value, key)?)?,
+        "line-clamp" => {
+            let PropertyValue::Integer(rows) = value else {
+                return Err(LayoutMappingError::invalid("style \"line-clamp\" expects an integer"));
+            };
+            policy.line_clamp = u32::try_from(*rows).ok().filter(|rows| *rows > 0);
+        }
+        "truncate" => policy.truncate = matches!(value, PropertyValue::Bool(true)),
+        _ => return Ok(false),
+    }
+    Ok(true)
+}
+
+/// The text-flow policy layout measured for a node; paint reads it through the same parser.
+pub(crate) fn text_policy(
+    styles: &BTreeMap<String, PropertyValue>,
+) -> Result<LayoutTextPolicy, LayoutMappingError> {
+    let mut policy = LayoutTextPolicy::default();
+    for (key, value) in styles {
+        apply_text_policy(&mut policy, key, value)?;
+    }
+    Ok(policy)
+}
+
+/// The face of display-size text a raster surface draws in a proportional
+/// font, whose reserved width is its shaped ink and not one column per
+/// character. `None` for one-cell text, for the cell grid's monospace, and for
+/// text with authored flow (wrapping, clamping), whose layout still counts
+/// columns.
+pub(crate) fn proportional_display_request(node: &RetainedNode) -> Option<crate::FontRequest> {
+    if display_size(&node.styles) < 2 || text_policy(&node.styles).ok()?.is_authored() {
+        return None;
+    }
+    let style = crate::AnsiStyleTable::new().get(crate::render::compact_style_for_node(node));
+    let request = crate::retained_render::font_request(node, style.bold, style.italic);
+    (request.family != crate::FontFamily::Mono).then_some(request)
+}
+
+/// Display size of a node's text in whole cell multiples: layout reserves that
+/// many rows and columns per text cell, and a raster surface draws it that tall.
+pub(crate) fn display_size(styles: &BTreeMap<String, PropertyValue>) -> u32 {
+    match styles.get("fontSize") {
+        Some(PropertyValue::Integer(size)) => u32::try_from((*size).clamp(1, 9)).unwrap_or(1),
+        _ => 1,
+    }
+}
+
+fn parse_white_space(value: &str) -> Result<LayoutWhiteSpace, LayoutMappingError> {
+    Ok(match value {
+        "normal" => LayoutWhiteSpace::Normal,
+        "nowrap" => LayoutWhiteSpace::NoWrap,
+        "pre" => LayoutWhiteSpace::Pre,
+        // Cells cannot hang preserved spaces, so break-spaces shares pre-wrap.
+        "pre-wrap" | "break-spaces" => LayoutWhiteSpace::PreWrap,
+        "pre-line" => LayoutWhiteSpace::PreLine,
+        _ => return Err(LayoutMappingError::invalid(format!("unsupported white-space {value:?}"))),
+    })
+}
+
+fn parse_text_transform(value: &str) -> Result<LayoutTextTransform, LayoutMappingError> {
+    Ok(match value {
+        "none" => LayoutTextTransform::None,
+        "uppercase" => LayoutTextTransform::Uppercase,
+        "lowercase" => LayoutTextTransform::Lowercase,
+        "capitalize" => LayoutTextTransform::Capitalize,
+        _ => {
+            return Err(LayoutMappingError::invalid(format!(
+                "unsupported text-transform {value:?}"
+            )));
+        }
+    })
+}
+
+fn parse_text_wrap(value: &str) -> Result<LayoutTextWrap, LayoutMappingError> {
+    Ok(match value {
+        "wrap" => LayoutTextWrap::Wrap,
+        "nowrap" => LayoutTextWrap::NoWrap,
+        "balance" => LayoutTextWrap::Balance,
+        "pretty" => LayoutTextWrap::Pretty,
+        _ => return Err(LayoutMappingError::invalid(format!("unsupported text-wrap {value:?}"))),
+    })
+}
+
+fn parse_overflow_wrap(value: &str) -> Result<LayoutOverflowWrap, LayoutMappingError> {
+    Ok(match value {
+        "normal" => LayoutOverflowWrap::Normal,
+        "break-word" => LayoutOverflowWrap::BreakWord,
+        "anywhere" => LayoutOverflowWrap::Anywhere,
+        _ => {
+            return Err(LayoutMappingError::invalid(format!(
+                "unsupported overflow-wrap {value:?}"
+            )));
+        }
+    })
+}
+
+fn parse_word_break(value: &str) -> Result<LayoutWordBreak, LayoutMappingError> {
+    Ok(match value {
+        "normal" => LayoutWordBreak::Normal,
+        "break-all" => LayoutWordBreak::BreakAll,
+        "keep-all" => LayoutWordBreak::KeepAll,
+        _ => return Err(LayoutMappingError::invalid(format!("unsupported word-break {value:?}"))),
+    })
+}

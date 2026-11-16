@@ -1,0 +1,184 @@
+use super::*;
+
+#[napi]
+#[expect(
+    clippy::missing_errors_doc,
+    reason = "Node-API adapter methods expose generated napi::Result errors."
+)]
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "Node-API methods own generated Buffer arguments at the host boundary."
+)]
+impl NativeSession {
+    /// Resolves one terminal cell through the current Rust-owned hit-test map.
+    ///
+    /// `pointer_id` is optional for an uncaptured query and uses the native
+    /// capture state when supplied.
+    #[napi]
+    pub fn hit_test(
+        &self,
+        column: u32,
+        row: u32,
+        pointer_id: Option<String>,
+    ) -> napi::Result<Option<NativeHitTestReceipt>> {
+        self.inner.hit_test_handle(column, row, pointer_id.as_deref()).map_err(Into::into)
+    }
+
+    /// Resolves a structural source-map caret candidate from a full hit receipt.
+    #[napi]
+    pub fn input_caret_at(
+        &self,
+        query: crate::NativeInputCaretQuery,
+    ) -> napi::Result<Option<crate::NativeInputCaretCandidate>> {
+        self.inner.input_caret_at_handle(&query).map_err(Into::into)
+    }
+
+    /// Selects the one node whose style producers are captured, or disables
+    /// capture with `null`. Capture is opt-in, bounded, redacted, and starts at
+    /// the node's next class lowering.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error for malformed identifiers or after disposal.
+    #[napi]
+    pub fn select_style_inspection(&self, target: Option<NativeInputTarget>) -> napi::Result<()> {
+        self.inner.select_style_inspection_handle(target.as_ref()).map_err(Into::into)
+    }
+
+    /// Reads the selected node's published style producer evidence for the
+    /// exact publication named by the query. Stale, foreign, unselected,
+    /// evicted, and closed requests return an explicit refusal.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error for malformed identifiers.
+    #[napi]
+    pub fn read_style_inspection(
+        &self,
+        query: crate::NativeStyleInspectionQuery,
+    ) -> napi::Result<crate::NativeStyleInspectionRead> {
+        self.inner.read_style_inspection_handle(&query).map_err(Into::into)
+    }
+
+    /// Arms or disarms frame-producer inspection for commits admitted afterwards.
+    /// Observation is opt-in, bounded, redacted, and never retroactive; a
+    /// disarmed session reads no clock and scans no frame.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error after disposal.
+    #[napi]
+    pub fn enable_frame_inspection(&self, enabled: bool) -> napi::Result<()> {
+        self.inner.enable_frame_inspection_handle(enabled).map_err(Into::into)
+    }
+
+    /// Reads the frame-producer counts published for the exact commit named by
+    /// the query. Stale, disabled, unpublished, evicted, and closed requests
+    /// return an explicit refusal.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error for malformed identifiers.
+    #[napi]
+    pub fn read_frame_inspection(
+        &self,
+        query: crate::NativeFrameInspectionQuery,
+    ) -> napi::Result<crate::NativeFrameInspectionRead> {
+        self.inner.read_frame_inspection_handle(&query).map_err(Into::into)
+    }
+
+    /// Returns the latest bounded Rust-owned retained-tree and interaction
+    /// observables without exposing the mutable engine handle.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error after disposal or when the native session state lock
+    /// is poisoned.
+    #[napi]
+    pub fn snapshot(&self) -> napi::Result<Option<NativeAuthoritySnapshot>> {
+        self.inner.authority_snapshot_handle().map_err(Into::into)
+    }
+
+    /// Returns the number of empty-to-nonempty queue wake transitions.
+    #[napi]
+    pub fn wake_count(&self) -> i64 {
+        i64::try_from(self.inner.wake_count_handle()).unwrap_or(i64::MAX)
+    }
+
+    /// Reports the number of semantic events waiting for the host.
+    ///
+    /// # Errors
+    ///
+    /// Returns a binding error when the native queue state cannot be read.
+    #[napi]
+    pub fn pending_events(&self) -> napi::Result<u32> {
+        self.inner
+            .pending_events_handle()
+            .and_then(|count| {
+                u32::try_from(count).map_err(|_| {
+                    BindingError::internal("event queue length exceeds Node-API range")
+                })
+            })
+            .map_err(Into::into)
+    }
+
+    /// Reports the number of commit completions ready for bounded draining.
+    ///
+    /// # Errors
+    ///
+    /// Returns a binding error when the native session state cannot be read or
+    /// the ready queue length exceeds the Node-API range.
+    #[napi]
+    pub fn pending_ready_events(&self) -> napi::Result<u32> {
+        self.inner
+            .pending_ready_events_handle()
+            .and_then(|count| {
+                u32::try_from(count).map_err(|_| {
+                    BindingError::internal("ready event queue length exceeds Node-API range")
+                })
+            })
+            .map_err(Into::into)
+    }
+
+    /// Waits for the exact commit transaction to become drainable, using the
+    /// native worker condition variable and a bounded monotonic deadline.
+    /// This compatibility method is intentionally synchronous; production
+    /// hosts use the wake-driven asynchronous scheduler instead.
+    ///
+    /// # Errors
+    ///
+    /// Returns a binding error when the transaction is malformed or the native
+    /// session state cannot be read.
+    #[napi]
+    pub fn wait_for_commit(&self, transaction: String) -> napi::Result<bool> {
+        self.inner.wait_for_commit_handle(&transaction).map_err(Into::into)
+    }
+
+    /// Reports the number of input completions ready for bounded draining.
+    ///
+    /// # Errors
+    ///
+    /// Returns a binding error when the native session state cannot be read or
+    /// the ready queue length exceeds the Node-API range.
+    #[napi]
+    pub fn pending_ready_input_events(&self) -> napi::Result<u32> {
+        self.inner
+            .pending_ready_input_events_handle()
+            .and_then(|count| {
+                u32::try_from(count).map_err(|_| {
+                    BindingError::internal("ready input queue length exceeds Node-API range")
+                })
+            })
+            .map_err(Into::into)
+    }
+
+    /// Installs or clears the payload-free event-loop wake handler.
+    ///
+    /// # Errors
+    ///
+    /// Returns a binding error when the handler cannot be registered.
+    #[napi]
+    pub fn set_wake_handler(&self, function: Option<Function<'_, (), ()>>) -> napi::Result<()> {
+        self.inner.set_wake_handler_handle(function)
+    }
+}

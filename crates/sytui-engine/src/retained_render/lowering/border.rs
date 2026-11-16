@@ -1,0 +1,253 @@
+use super::*;
+
+/// Device-pixel corner radii; like CSS, radii that would overlap on a side
+/// shrink proportionally, and no corner exceeds half the box's short side.
+pub(super) fn device_radii(
+    style: &StyleIR,
+    bounds: PaintRect,
+    scale: super::super::model::LengthScale,
+) -> crate::CornerRadii {
+    let radii = style.paint().radii();
+    let limit = bounds.width.min(bounds.height) / 2;
+    crate::CornerRadii {
+        top_left: scale.px(radii.top_left).min(limit),
+        top_right: scale.px(radii.top_right).min(limit),
+        bottom_right: scale.px(radii.bottom_right).min(limit),
+        bottom_left: scale.px(radii.bottom_left).min(limit),
+    }
+    .fitted(bounds.width, bounds.height)
+}
+
+pub(super) fn border_nodes(
+    style: &StyleIR,
+    bounds: PaintRect,
+    stacking: StackingMetadata,
+    scale: super::super::model::LengthScale,
+    ascii_lines: bool,
+    line_styles: [crate::BorderLineStyle; 4],
+    transformed: bool,
+) -> Vec<PaintNode> {
+    let color = style.paint().border().color();
+    let widths = style.paint().border().widths();
+    let radii = device_radii(style, bounds, scale);
+    let uniform = widths.top == widths.right
+        && widths.top == widths.bottom
+        && widths.top == widths.left
+        && widths.top != 0
+        && line_styles.iter().all(|line| *line == line_styles[0]);
+    // Straight edge rects clipped to a rounded mask leave gaps at the corners;
+    // a uniform rounded border is one ring that follows the curve. A transformed
+    // box's ring moves with its surface, where edge cells could not follow.
+    if (!radii.is_zero() || transformed) && uniform && color.alpha != 0 {
+        let mut ring = crate::RoundedRect::new(bounds, 0, color)
+            .with_radii(radii)
+            .with_stroke(scale.px(widths.top))
+            .with_line_style(line_styles[0]);
+        if ascii_lines {
+            ring = ring.with_ascii_lines();
+        }
+        return vec![PaintNode::RoundedRect(ring).with_stacking(stacking)];
+    }
+    border_rects(style, bounds, scale)
+        .into_iter()
+        .map(|(side, edge)| {
+            // The cells leave a moved flat box to its surface, so edges of unequal width are
+            // fills of that surface; they are solid whatever their line style.
+            if transformed && radii.is_zero() && color.alpha != 0 {
+                return PaintNode::RoundedRect(crate::RoundedRect::new(edge, 0, color))
+                    .with_stacking(stacking);
+            }
+            let mut rect = crate::Rect::new(edge, color)
+                .with_border_edge(side)
+                .with_line_style(line_styles[edge_index(side)]);
+            if ascii_lines {
+                rect = rect.with_ascii_lines();
+            }
+            PaintNode::Rect(rect).with_stacking(stacking)
+        })
+        .collect()
+}
+
+const fn edge_index(edge: crate::BorderEdge) -> usize {
+    match edge {
+        crate::BorderEdge::Top => 0,
+        crate::BorderEdge::Right => 1,
+        crate::BorderEdge::Bottom => 2,
+        crate::BorderEdge::Left => 3,
+    }
+}
+
+/// Whole cells of `px` logical pixels on an axis whose cells are `unit` pixels (D-05):
+/// rounded half-up in magnitude, and a non-zero length is never less than one cell.
+pub(super) fn cells_of(px: i64, unit: u32) -> i32 {
+    if px == 0 {
+        return 0;
+    }
+    let unit = i64::from(unit.max(1));
+    let magnitude = ((2 * px.abs() + unit) / (2 * unit)).max(1);
+    i32::try_from(magnitude * px.signum()).unwrap_or(if px < 0 { i32::MIN } else { i32::MAX })
+}
+
+fn line_style_of(word: &str) -> crate::BorderLineStyle {
+    match word {
+        "dashed" => crate::BorderLineStyle::Dashed,
+        "dotted" => crate::BorderLineStyle::Dotted,
+        "double" => crate::BorderLineStyle::Double,
+        _ => crate::BorderLineStyle::Solid,
+    }
+}
+
+/// Line styles of the top, right, bottom and left border sides; solid unless retained.
+pub(super) fn border_line_styles(node: &crate::node::RetainedNode) -> [crate::BorderLineStyle; 4] {
+    ["top", "right", "bottom", "left"].map(|side| {
+        match node.styles.get(format!("border-{side}-style").as_str()) {
+            Some(PropertyValue::Text(word)) => line_style_of(word.as_str()),
+            _ => crate::BorderLineStyle::Solid,
+        }
+    })
+}
+
+/// The outline of a node in cells: a ring `outline-width` wide that starts `outline-offset`
+/// outside the border box, so it never changes layout. Widths and offsets are authored
+/// pixels; each axis converts them with its own cell size (D-05). A negative offset draws
+/// inside the border box. Colour is `currentcolor` (the text colour) until authored.
+pub(super) fn outline_nodes(
+    node: &crate::node::RetainedNode,
+    style: &StyleIR,
+    bounds: PaintRect,
+    stacking: StackingMetadata,
+    ascii_lines: bool,
+    (cell_width, cell_height): (u32, u32),
+) -> Vec<PaintNode> {
+    let line = match node.styles.get("outline-style") {
+        Some(PropertyValue::Text(word))
+            if matches!(word.as_str(), "solid" | "dashed" | "dotted" | "double") =>
+        {
+            line_style_of(word.as_str())
+        }
+        _ => return Vec::new(),
+    };
+    let px = |key| match node.styles.get(key) {
+        Some(PropertyValue::Integer(value)) => *value,
+        _ => 0,
+    };
+    let (width_x, width_y) = (
+        i64::from(cells_of(px("outline-width"), cell_width)),
+        i64::from(cells_of(px("outline-width"), cell_height)),
+    );
+    if width_x == 0 {
+        return Vec::new();
+    }
+    let color = if node.styles.contains_key("outline-color") {
+        super::super::validation::outline_color(node)
+    } else {
+        let foreground = style.paint().foreground();
+        if foreground.alpha == 0 && foreground.palette.is_none() {
+            crate::PaintColor::terminal_default()
+        } else {
+            foreground
+        }
+    };
+    if color.alpha == 0 && color.palette != Some(crate::PaletteColor::Default) {
+        return Vec::new();
+    }
+    let grow_x = i64::from(cells_of(px("outline-offset"), cell_width)) + width_x;
+    let grow_y = i64::from(cells_of(px("outline-offset"), cell_height)) + width_y;
+    let left = i64::from(bounds.x) - grow_x;
+    let top = i64::from(bounds.y) - grow_y;
+    let (Ok(x), Ok(y), Ok(width), Ok(height)) = (
+        i32::try_from(left),
+        i32::try_from(top),
+        u32::try_from(i64::from(bounds.width) + 2 * grow_x),
+        u32::try_from(i64::from(bounds.height) + 2 * grow_y),
+    ) else {
+        return Vec::new();
+    };
+    let (Ok(width_x), Ok(width_y)) = (u32::try_from(width_x), u32::try_from(width_y)) else {
+        return Vec::new();
+    };
+    edge_rects(
+        PaintRect::new(x, y, width, height),
+        crate::LayoutInsets { top: width_y, right: width_x, bottom: width_y, left: width_x },
+    )
+    .into_iter()
+    .map(|(side, edge)| {
+        let mut rect =
+            crate::Rect::new(edge, color).with_border_edge(side).with_line_style(line).as_outline();
+        if ascii_lines {
+            rect = rect.with_ascii_lines();
+        }
+        PaintNode::Rect(rect).with_stacking(stacking)
+    })
+    .collect()
+}
+
+/// Border edges in device pixels; one reserved border cell draws one logical
+/// pixel at the outer edge.
+pub(in super::super) fn border_rects(
+    style: &StyleIR,
+    bounds: PaintRect,
+    scale: super::super::model::LengthScale,
+) -> Vec<(crate::BorderEdge, PaintRect)> {
+    let border = style.paint().border();
+    let cells = border.widths();
+    let widths = crate::LayoutInsets {
+        top: scale.px(cells.top),
+        right: scale.px(cells.right),
+        bottom: scale.px(cells.bottom),
+        left: scale.px(cells.left),
+    };
+    // A border authored in the terminal's own foreground has no RGBA to paint,
+    // but cell renderers still draw its lines.
+    let drawn =
+        border.color().alpha != 0 || border.color().palette == Some(crate::PaletteColor::Default);
+    if !drawn {
+        return Vec::new();
+    }
+    edge_rects(bounds, widths)
+}
+
+/// The four edge rectangles of `bounds` at `widths`, clamped to the box; empty ones are dropped.
+fn edge_rects(
+    bounds: PaintRect,
+    widths: crate::LayoutInsets,
+) -> Vec<(crate::BorderEdge, PaintRect)> {
+    if widths.top == 0 && widths.right == 0 && widths.bottom == 0 && widths.left == 0 {
+        return Vec::new();
+    }
+    let right = i32::try_from(bounds.width).ok().and_then(|width| bounds.x.checked_add(width));
+    let bottom = i32::try_from(bounds.height).ok().and_then(|height| bounds.y.checked_add(height));
+    let Some(right) = right else { return Vec::new() };
+    let Some(bottom) = bottom else { return Vec::new() };
+    [
+        (
+            crate::BorderEdge::Top,
+            PaintRect::new(bounds.x, bounds.y, bounds.width, widths.top.min(bounds.height)),
+        ),
+        (
+            crate::BorderEdge::Bottom,
+            PaintRect::new(
+                bounds.x,
+                bottom.saturating_sub(i32::try_from(widths.bottom).unwrap_or(i32::MAX)),
+                bounds.width,
+                widths.bottom.min(bounds.height),
+            ),
+        ),
+        (
+            crate::BorderEdge::Left,
+            PaintRect::new(bounds.x, bounds.y, widths.left.min(bounds.width), bounds.height),
+        ),
+        (
+            crate::BorderEdge::Right,
+            PaintRect::new(
+                right.saturating_sub(i32::try_from(widths.right).unwrap_or(i32::MAX)),
+                bounds.y,
+                widths.right.min(bounds.width),
+                bounds.height,
+            ),
+        ),
+    ]
+    .into_iter()
+    .filter(|(_, edge)| edge.width != 0 && edge.height != 0)
+    .collect()
+}

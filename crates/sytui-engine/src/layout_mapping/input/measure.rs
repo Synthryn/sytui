@@ -1,0 +1,157 @@
+use super::*;
+
+impl LayoutMapper {
+    pub(super) fn measured_intrinsic(
+        &self,
+        id: NodeId,
+        measurements: &BTreeMap<NodeId, LayoutSize>,
+        retained: &RetainedNode,
+    ) -> Result<Option<MeasuredIntrinsic>, LayoutMappingError> {
+        let measured = match measurements.get(&id).copied() {
+            Some(size) => {
+                self.validate_size(size, "intrinsic measurement")?;
+                Some(MeasuredIntrinsic { size, baseline: None })
+            }
+            // Text the engine measures follows what the user typed or pasted, so a size past the
+            // layout limit is cut to the limit instead of refusing the frame.
+            None => self.measurement(retained)?.map(|measured| MeasuredIntrinsic {
+                size: LayoutSize {
+                    width: measured.size.width.min(self.limits.max_dimension),
+                    height: measured.size.height.min(self.limits.max_dimension),
+                },
+                baseline: measured.baseline,
+            }),
+        };
+        Ok(measured)
+    }
+
+    pub(super) fn map_baseline(
+        retained: &RetainedNode,
+        node: &mut LayoutNode,
+        measured: Option<MeasuredIntrinsic>,
+    ) -> Result<(), LayoutMappingError> {
+        let content_top = node
+            .border
+            .top
+            .checked_add(node.padding.top)
+            .ok_or_else(|| LayoutMappingError::limit("baseline metric overflows"))?;
+        node.baseline = retained
+            .children
+            .is_empty()
+            .then(|| measured.and_then(|measurement| measurement.baseline))
+            .flatten()
+            .map(|baseline| {
+                baseline
+                    .checked_add(content_top)
+                    .ok_or_else(|| LayoutMappingError::limit("baseline metric overflows"))
+            })
+            .transpose()?;
+        Ok(())
+    }
+
+    fn measurement(
+        &self,
+        node: &RetainedNode,
+    ) -> Result<Option<MeasuredIntrinsic>, LayoutMappingError> {
+        // The reconciler represents a text-element root as an empty retained
+        // root with its string in a child text node. Let that child contribute
+        // the root's intrinsic size instead of treating the empty root as a
+        // zero-sized intrinsic leaf.
+        if node.kind == NodeKind::Root
+            && !node.children.is_empty()
+            && node.text.as_deref().is_none_or(str::is_empty)
+        {
+            return Ok(None);
+        }
+        let width = measurement_token(&node.properties, &MEASURE_WIDTH)
+            .map(|value| self.dimension(value, "measurement width"))
+            .transpose()?;
+        let height = measurement_token(&node.properties, &MEASURE_HEIGHT)
+            .map(|value| self.dimension(value, "measurement height"))
+            .transpose()?;
+        match (width, height) {
+            (None, None) => self.text_measurement(node),
+            (Some(width), Some(height)) => {
+                Ok(Some(MeasuredIntrinsic { size: LayoutSize { width, height }, baseline: None }))
+            }
+            _ => Err(LayoutMappingError::invalid(
+                "measurement width and height tokens must be supplied together",
+            )),
+        }
+    }
+
+    /// Cells display-size text reserves on the pixel route; see
+    /// [`proportional_display_request`]. `None` where cells draw it (one
+    /// column per character).
+    fn display_width(&self, node: &RetainedNode, text: &str) -> Option<u32> {
+        let (fonts, cell) = self.display_fonts.as_ref()?;
+        let request = proportional_display_request(node)?;
+        // A face the shaper refuses is also refused at paint, which then draws nothing.
+        fonts.borrow_mut().display_cells(text, &request, display_size(&node.styles), *cell).ok()
+    }
+
+    pub(crate) fn node_text(node: &RetainedNode) -> Option<&str> {
+        match node.kind {
+            NodeKind::Root | NodeKind::Text => node.text.as_deref(),
+            NodeKind::View => node.properties.get("text").and_then(|value| match value {
+                PropertyValue::Text(value) => Some(value.as_str()),
+                _ => None,
+            }),
+        }
+    }
+
+    pub(super) fn tracks(
+        &self,
+        value: &PropertyValue,
+        key: &str,
+        context: &StyleResolutionContext,
+        axis: StyleUnitAxis,
+        containing_available: bool,
+        implicit: bool,
+    ) -> Result<Vec<crate::layout::LayoutGridTrack>, LayoutMappingError> {
+        let text = text_of(value, key)?;
+        let tracks = lowered::parse_tracks(
+            text,
+            &Basis::new(context, axis, containing_available),
+            crate::layout::MAX_LAYOUT_GRID_TRACKS,
+        )?;
+        if implicit && text == "none" {
+            return Err(LayoutMappingError::invalid(format!("style {key:?} cannot be none")));
+        }
+        Ok(tracks)
+    }
+
+    fn text_measurement(
+        &self,
+        node: &RetainedNode,
+    ) -> Result<Option<MeasuredIntrinsic>, LayoutMappingError> {
+        let Some(text) = Self::node_text(node) else { return Ok(None) };
+        if text.is_empty() {
+            // Input leaves still need one terminal row for their caret and padding.
+            // A controlled input carries `value`; an uncontrolled one only the focus marker every input has.
+            let is_input = node.kind == NodeKind::Text
+                && (matches!(node.properties.get("value"), Some(PropertyValue::Text(_)))
+                    || matches!(node.properties.get("inputFocused"), Some(PropertyValue::Bool(_))));
+            return Ok(Some(MeasuredIntrinsic {
+                size: LayoutSize { width: 0, height: u32::from(is_input) },
+                baseline: is_input.then_some(1),
+            }));
+        }
+        let (width, height) = text_cells(text)?;
+        let width = u32::try_from(width).map_err(|_| {
+            LayoutMappingError::limit("text measurement width exceeds native bounds")
+        })?;
+        let height = u32::try_from(height).map_err(|_| {
+            LayoutMappingError::limit("text measurement height exceeds native bounds")
+        })?;
+        let size = display_size(&node.styles);
+        let width = self.display_width(node, text).unwrap_or_else(|| width.saturating_mul(size));
+        Ok(Some(MeasuredIntrinsic {
+            size: LayoutSize { width, height: height.saturating_mul(size) },
+            // Text is measured in rows of its display size. The baseline is
+            // therefore the first row for both single-line and multiline
+            // text; opaque/non-text measurements intentionally omit it.
+            baseline: Some(size),
+        }))
+    }
+}

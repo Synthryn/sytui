@@ -663,3 +663,4 @@ fn golden_registry() -> StyleRegistry {
 }
 
 mod behavior;
+mod frontend;
