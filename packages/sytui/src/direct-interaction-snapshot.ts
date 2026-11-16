@@ -16,6 +16,7 @@ import {
 import type { DirectInstance } from "./react/index.ts";
 import {
   accessibilitySource,
+  isAriaHidden,
   isDisabled,
   isFocusable,
   isPressable,
@@ -68,6 +69,8 @@ interface SubtreeRecord {
   placed: number;
   parentId: bigint | null;
   a11yParent: bigint | null;
+  /** Built inside an `aria-hidden` subtree, so it publishes no accessibility records. */
+  a11yHidden: boolean;
   layer: VisualLayer;
   /** The records follow from the subtree's own instances and the context above alone. */
   reusable: boolean;
@@ -95,6 +98,7 @@ export interface SnapshotMemo {
 interface Context {
   readonly parentId: bigint | null;
   readonly a11yParent: bigint | null;
+  readonly a11yHidden: boolean;
   readonly layer: VisualLayer;
   readonly scopes: readonly ModalScope[];
   /** Start of the enclosing instance's records in the previous build; null when it was not in that build. */
@@ -140,6 +144,7 @@ function follows(record: SubtreeRecord, context: Context): boolean {
     context.scopes.length === 0 &&
     record.parentId === context.parentId &&
     record.a11yParent === context.a11yParent &&
+    record.a11yHidden === context.a11yHidden &&
     record.layer === context.layer
   );
 }
@@ -362,7 +367,8 @@ class SnapshotBuilder {
     this.#own(instance, context.parentId, layer, focusable, before?.targets ?? at.targets);
     if (focusable) this.#focusable(node, context.scopes, isTabStop(instance));
     if (isPressable(instance)) this.#press(instance, before?.bindings ?? at.bindings);
-    const built = accessibilitySource(instance, context.a11yParent, this.#lookup);
+    const hidden = context.a11yHidden || isAriaHidden(instance);
+    const built = hidden ? null : accessibilitySource(instance, context.a11yParent, this.#lookup);
     if (built !== null) {
       const knownSource = this.#memo?.sources[before?.accessibility ?? at.accessibility];
       this.accessibility.push(
@@ -372,6 +378,7 @@ class SnapshotBuilder {
     const next: Context = {
       parentId: node,
       a11yParent: built === null ? context.a11yParent : node,
+      a11yHidden: hidden,
       layer: inner.layer,
       scopes: inner.scopes,
       old: before,
@@ -387,6 +394,7 @@ class SnapshotBuilder {
       placed: 0,
       parentId: null,
       a11yParent: null,
+      a11yHidden: false,
       layer: context.layer,
       reusable,
       start: noMarks(),
@@ -397,6 +405,7 @@ class SnapshotBuilder {
     record.placed = instance.placed;
     record.parentId = context.parentId;
     record.a11yParent = context.a11yParent;
+    record.a11yHidden = context.a11yHidden;
     record.layer = context.layer;
     record.reusable = reusable;
     difference(record.start, at, context.base);
@@ -602,6 +611,7 @@ export function buildSnapshot(
   const root: Context = {
     parentId: null,
     a11yParent: null,
+    a11yHidden: false,
     layer: "content",
     scopes: [],
     old: memo === undefined ? null : noMarks(),

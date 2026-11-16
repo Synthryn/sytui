@@ -307,6 +307,7 @@ rerender }`.
 
 ### Fixed
 
+- An `aria-hidden` element no longer contributes to an accessible name from content, and it and its subtree are absent from the accessibility tree. Without colour, a `Button` is named `Count 1` again, not `[ Count 1 ]`.
 - A windowed `ListBox`, `Tree` or `Table` with its own `className` (`h-full w-full`) no longer goes blank when the focus moves past the first screen: the author's class replaced the default `overflow-y-auto`, so the list never scrolled while the Virtualizer mounted rows around the offset it asked for. A windowed host now always scrolls vertically unless the class sets an overflow itself.
 - An indeterminate `Checkbox` is drawn `▬`, no longer `▣`, which looked like a checked box at text size; a disabled `ColorSwatchPicker` fades its swatches; a `Menu` and a vertical `ListBox` keep one row of room above and below their items; a `Disclosure` trigger is a secondary button while collapsed and a primary one while expanded, with a row between it and its panel; the `TerminalSurface` demo uses colours that read on the light theme.
 - On the Kitty route a heading above one cell (`fontSize` 2 and up, sans or a named family) reserves the width its shaped text takes, rounded up to whole cells, instead of one column per character, so its neighbours sit against the ink; the cell route and monospace headings still reserve a column per character, and headings with authored wrapping keep counting columns.

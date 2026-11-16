@@ -71,7 +71,9 @@ function textOf(instance: DirectInstance, budget: { left: number }): string {
     return instance.text;
   }
   let text = "";
-  for (const child of instance.children) if (!child.hidden) text += textOf(child, budget);
+  for (const child of instance.children) {
+    if (!child.hidden && !isAriaHidden(child)) text += textOf(child, budget);
+  }
   return text;
 }
 
@@ -79,6 +81,11 @@ function ariaBoolean(props: DirectInstance["props"], name: string): boolean | nu
   const value = props[name];
   if (typeof value === "boolean") return value;
   return value === "true" ? true : value === "false" ? false : null;
+}
+
+/** `aria-hidden="true"`: the element and its subtree are out of the accessibility tree and its names. */
+export function isAriaHidden(instance: DirectInstance): boolean {
+  return ariaBoolean(instance.props, "aria-hidden") === true;
 }
 
 const CURRENT_TOKENS = ["page", "step", "location", "date", "time"] as const;

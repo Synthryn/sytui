@@ -50,6 +50,23 @@ describe("Button", () => {
     expect(presses).toEqual(["keyboard", "keyboard"]);
   });
 
+  it("names a button from its visible label and leaves aria-hidden subtrees out of the tree", async () => {
+    const view = await mount(
+      h(
+        Button,
+        null,
+        h("text", { "aria-hidden": true }, "[ "),
+        h("text", null, "Save"),
+        h("view", { "aria-hidden": "true" }, h("view", { role: "img", "aria-label": "Icon" })),
+      ),
+    );
+    const nodes = view.accessibility().nodes;
+    expect(nodes.filter((node) => node.role === "button").map((node) => node.name)).toEqual([
+      "Save",
+    ]);
+    expect(nodes.some((node) => node.name === "Icon")).toBe(false);
+  });
+
   it("presses with a click, and not when released away from it", async () => {
     const log: string[] = [];
     const view = await mount(
