@@ -18,6 +18,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { writeOfflineConsumerLock } from "../../../../scripts/release/offline-consumer-lock.mjs";
 import { packagedClosureArchives } from "../../../../scripts/release/packaged-closure.mjs";
 
 const PACKAGE_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
@@ -90,42 +91,6 @@ function runNpm(args, cwd) {
   });
 }
 
-/**
- * The job's offline npm cache holds the tarballs `npm ci` fetched but no packuments, so a bare
- * resolve cannot find react or sytui's dependencies. Seed the consumer lockfile from the repository
- * lockfile (registry URL + integrity per package) so npm installs straight from that cache.
- */
-function writeConsumerLock(consumerDirectory, variant) {
-  const repository = JSON.parse(readFileSync(join(REPOSITORY_ROOT, "package-lock.json"), "utf8"));
-  const packages = {};
-  for (const [path, entry] of Object.entries(repository.packages)) {
-    if (path.startsWith("node_modules/") && entry.link !== true) packages[path] = entry;
-  }
-  const sources = { sytui: PACKAGE_ROOT };
-  if (variant.nativePackage !== undefined) sources[variant.nativePackage] = variant.nativeDirectory;
-  for (const [name, dependency] of Object.entries(variant.dependencies)) {
-    const { version, dependencies, optionalDependencies, peerDependencies, engines } = JSON.parse(
-      readFileSync(join(sources[name], "package.json"), "utf8"),
-    );
-    packages[`node_modules/${name}`] = {
-      version,
-      resolved: dependency,
-      dependencies,
-      optionalDependencies,
-      peerDependencies,
-      engines,
-    };
-  }
-  packages[""] = {
-    name: "sytui-host-runtime-consumer",
-    dependencies: { ...variant.dependencies, react: "19.3.0" },
-  };
-  writeFileSync(
-    join(consumerDirectory, "package-lock.json"),
-    `${JSON.stringify({ name: "sytui-host-runtime-consumer", lockfileVersion: 3, requires: true, packages }, null, 2)}\n`,
-  );
-}
-
 /** The staged `native/<cell>` package matching this runtime, or `undefined` when none was built. */
 function stagedNativePackage() {
   const config = JSON.parse(readFileSync(join(PACKAGE_ROOT, "native-artifacts.json"), "utf8"));
@@ -196,7 +161,12 @@ try {
         2,
       )}\n`,
     );
-    writeConsumerLock(consumerDirectory, variant);
+    writeOfflineConsumerLock(consumerDirectory, {
+      sytui: PACKAGE_ROOT,
+      ...(variant.nativePackage === undefined
+        ? {}
+        : { [variant.nativePackage]: variant.nativeDirectory }),
+    });
     runNpm(
       ["install", "--ignore-scripts", "--no-audit", "--no-fund", "--offline", "--loglevel=error"],
       consumerDirectory,

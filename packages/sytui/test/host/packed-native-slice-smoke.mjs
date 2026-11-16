@@ -5,12 +5,16 @@
 import { execFile } from "node:child_process";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import {
   packagedClosureArchives,
   resolveNpmInvocation,
 } from "../../../../scripts/release/packaged-closure.mjs";
+import { writeOfflineConsumerLock } from "../../../../scripts/release/offline-consumer-lock.mjs";
+
+const PACKAGE_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 
 const execFileAsync = promisify(execFile);
 const npmInvocation = resolveNpmInvocation({
@@ -77,6 +81,7 @@ async function run() {
         2,
       )}\n`,
     );
+    writeOfflineConsumerLock(temporaryDirectory, { sytui: PACKAGE_ROOT });
     await execFileAsync(
       npmInvocation.command,
       [
@@ -86,7 +91,7 @@ async function run() {
         "--offline",
         "--no-audit",
         "--no-fund",
-        "--package-lock=false",
+        "--loglevel=error",
       ],
       {
         cwd: temporaryDirectory,
