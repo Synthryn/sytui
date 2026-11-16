@@ -9,7 +9,7 @@ All notable changes to SyTUI are recorded here. Every package is a private
 
 - The alpha publish workflow also publishes the `@sytui/native-<cell>` platform packages that carry a built addon (pinned as `sytui`'s `optionalDependencies`) to the private Forgejo registry; `docs/getting-started.md` documents the `@sytui` scope line and installing the registry-fetched `sytui` tarball.
 - Without colour (`NO_COLOR`), every component marks state by emphasis: a selected or mixed element is inverted, keyboard focus is underlined and a disabled one is dimmed. Tab, list, grid, tree, calendar and toggle-group items painted like unselected ones.
-- A configured viewport that differs from the live terminal size makes the host refuse the terminal's reported dimensions (colour and graphics fall back to the safe route) and log `sytui.host.terminal-dimensions-refused` with `SYTUI_PLATFORM_ROUTE_MISMATCH`; a resize that makes them match trusts them again.
+- A configured viewport that differs from the live terminal size makes the host refuse the terminal's reported dimensions (colour and graphics fall back to the safe route); a resize that makes them match trusts them again.
 - `inverse` and `dim` utilities (reverse video and dim text), usable with variants such as
   `data-[selected]:inverse`, on the cell and Kitty routes.
 - A development-only warning (`SYTUI_STYLE_UNKNOWN_CLASS`) for a class Tailwind compiles to nothing;
