@@ -147,8 +147,14 @@ function workspaceSourceMappings(directories) {
   return mappings;
 }
 
-/** An existing path target below another workspace package's dist, as its source. */
+/** A path target that is a workspace package's own source file, or below its dist (as its source). */
 function existingPathSource(directories, target) {
+  if (
+    existsSync(target) &&
+    directories.some((directory) => target.startsWith(`${join(directory, "src")}${sep}`))
+  ) {
+    return target;
+  }
   const owner = directories.find((directory) =>
     target.startsWith(`${join(directory, "dist")}${sep}`),
   );
