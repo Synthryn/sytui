@@ -90,6 +90,42 @@ function runNpm(args, cwd) {
   });
 }
 
+/**
+ * The job's offline npm cache holds the tarballs `npm ci` fetched but no packuments, so a bare
+ * resolve cannot find react or sytui's dependencies. Seed the consumer lockfile from the repository
+ * lockfile (registry URL + integrity per package) so npm installs straight from that cache.
+ */
+function writeConsumerLock(consumerDirectory, variant) {
+  const repository = JSON.parse(readFileSync(join(REPOSITORY_ROOT, "package-lock.json"), "utf8"));
+  const packages = {};
+  for (const [path, entry] of Object.entries(repository.packages)) {
+    if (path.startsWith("node_modules/") && entry.link !== true) packages[path] = entry;
+  }
+  const sources = { sytui: PACKAGE_ROOT };
+  if (variant.nativePackage !== undefined) sources[variant.nativePackage] = variant.nativeDirectory;
+  for (const [name, dependency] of Object.entries(variant.dependencies)) {
+    const { version, dependencies, optionalDependencies, peerDependencies, engines } = JSON.parse(
+      readFileSync(join(sources[name], "package.json"), "utf8"),
+    );
+    packages[`node_modules/${name}`] = {
+      version,
+      resolved: dependency,
+      dependencies,
+      optionalDependencies,
+      peerDependencies,
+      engines,
+    };
+  }
+  packages[""] = {
+    name: "sytui-host-runtime-consumer",
+    dependencies: { ...variant.dependencies, react: "19.3.0" },
+  };
+  writeFileSync(
+    join(consumerDirectory, "package-lock.json"),
+    `${JSON.stringify({ name: "sytui-host-runtime-consumer", lockfileVersion: 3, requires: true, packages }, null, 2)}\n`,
+  );
+}
+
 /** The staged `native/<cell>` package matching this runtime, or `undefined` when none was built. */
 function stagedNativePackage() {
   const config = JSON.parse(readFileSync(join(PACKAGE_ROOT, "native-artifacts.json"), "utf8"));
@@ -137,6 +173,7 @@ try {
         [native.name]: `file:${packageTarball(native.directory, packsDirectory)}`,
       },
       nativePackage: native.name,
+      nativeDirectory: native.directory,
     });
   }
 
@@ -159,16 +196,9 @@ try {
         2,
       )}\n`,
     );
+    writeConsumerLock(consumerDirectory, variant);
     runNpm(
-      [
-        "install",
-        "--ignore-scripts",
-        "--no-audit",
-        "--no-fund",
-        "--no-package-lock",
-        "--offline",
-        "--loglevel=error",
-      ],
+      ["install", "--ignore-scripts", "--no-audit", "--no-fund", "--offline", "--loglevel=error"],
       consumerDirectory,
     );
     const modules = join(consumerDirectory, "node_modules");
