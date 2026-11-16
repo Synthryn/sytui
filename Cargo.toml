@@ -69,7 +69,8 @@ feature-policy = "opt-in"
 
 [profile.asan]
 inherits = "dev"
-opt-level = 1
+# Level 0 keeps the engine compile under the ASan CI job's memory limit.
+opt-level = 0
 debug = 0
 incremental = false
 codegen-units = 4

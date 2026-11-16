@@ -288,14 +288,12 @@ export function buildCheckGraph({ root, env = process.env, cpus }) {
     memoryMb: 400,
   });
 
-  const PERF_STEP = "npm run check:perf:quick";
-  for (const segment of chain.slice(testAt + 1).filter((entry) => entry !== PERF_STEP)) {
+  for (const segment of chain.slice(testAt + 1)) {
     graph.expandCommand(rootLocation, segment, { ...plain, deps: [record] });
   }
-  // Latency budgets are only meaningful on an otherwise idle machine: run last, alone.
-  if (chain.includes(PERF_STEP)) {
-    graph.leaf(rootLocation, PERF_STEP, { ...plain, deps: [...graph.tasks.keys()] });
-  }
+  // Latency budgets are only meaningful on an otherwise idle machine: run last, alone. The
+  // serial gate (CI) leaves them out; the nightly perf workflow measures them on its own runner.
+  graph.leaf(rootLocation, "npm run check:perf:quick", { ...plain, deps: [...graph.tasks.keys()] });
   return [...graph.tasks.values()];
 }
 

@@ -452,9 +452,11 @@ void test("Forgejo confines namespace and cgroup admissions to isolation consume
     const memory =
       name === "check"
         ? "4096m"
-        : name === "rust-sanitizer" || name === "private-release"
-          ? "2176m"
-          : "1536m";
+        : name === "rust-sanitizer"
+          ? "2816m"
+          : name === "private-release"
+            ? "2176m"
+            : "1536m";
     assert.deepEqual(
       options.filter((option) => /^--memory(?:-swap)?=/u.test(option)),
       [`--memory=${memory}`, `--memory-swap=${memory}`],

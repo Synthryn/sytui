@@ -182,7 +182,12 @@ void test("the final prepared-output assertion waits for every test task and not
     );
     assert.ok(testTasks.length >= 6);
     for (const entry of testTasks) assert.ok(final.deps.includes(entry.id), entry.id);
-    assert.ok(tasks.every((entry) => !entry.deps.includes(final.id)));
+    // Only the quick perf step, which waits for everything, may follow it.
+    assert.ok(
+      tasks.every(
+        (entry) => entry.command === "npm run check:perf:quick" || !entry.deps.includes(final.id),
+      ),
+    );
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
@@ -238,7 +243,7 @@ void test("a changed native build script or gate shape is rejected instead of si
 void test("the quick perf step waits for every other task so it measures an idle machine", () => {
   const root = fixture({
     "check:serial":
-      "npm run static && npm run build && npm run typecheck && npm run test:prepared && npm run pack && npm run check:perf:quick",
+      "npm run static && npm run build && npm run typecheck && npm run test:prepared && npm run pack",
     "check:perf:quick": "node scripts/bench/check-budgets.mjs --quick --warm",
   });
   try {
