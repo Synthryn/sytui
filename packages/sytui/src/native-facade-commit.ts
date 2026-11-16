@@ -246,7 +246,9 @@ export async function handleNativeFacadeCommitAcknowledged(options: {
       const aborted = isNativeCommitAborted(options.abortedRootEpochs, pending, options.applied);
       if (aborted) options.output.removeRootEpoch(options.applied.rootEpoch);
       cleanup(rootEpoch, aborted);
-      cancelCorrelation();
+      // A real failure rejects the output barriers itself. Cancelling here would hand the app an
+      // abort error first, and it would rebuild the frame against the failing facade.
+      if (aborted) cancelCorrelation();
     }
   }
 }

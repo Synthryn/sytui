@@ -177,10 +177,12 @@ describe("direct overlay host", () => {
     expect(mounted.frame()).not.toContain("popover");
   });
 
+  // The anchor failure is the only failure: the aborted-root cancellation must not make the app
+  // rebuild a frame against the failed facade, which used to surface a stale-transaction error.
   it("rejects a missing anchor", async () => {
     await expect(
       render(h("overlay", { layer: "popover", anchorId: "nothing" }, h("text", null, "x")), SIZE),
-    ).rejects.toThrow("SyTUI operation failed");
+    ).rejects.toThrow("native commit admission observer failed");
   });
 });
 
