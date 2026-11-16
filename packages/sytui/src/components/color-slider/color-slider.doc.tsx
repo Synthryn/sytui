@@ -22,13 +22,55 @@ const Demo = () => (
 );
 // #endregion
 
-const variant = (props: Record<string, unknown>) => () => (
-  <ColorSlider channel="saturation" defaultValue="hsl(210, 80%, 50%)" {...props}>
+// #region variant: Saturation
+const SaturationExample = () => (
+  <ColorSlider channel="saturation" defaultValue="hsl(210, 80%, 50%)" aria-label="Saturation">
     <SliderTrack>
       <ColorThumb />
     </SliderTrack>
   </ColorSlider>
 );
+// #endregion
+
+// #region variant: Alpha
+const AlphaExample = () => (
+  <ColorSlider defaultValue="hsl(210, 80%, 50%)" channel="alpha" aria-label="Opacity">
+    <SliderTrack>
+      <ColorThumb />
+    </SliderTrack>
+  </ColorSlider>
+);
+// #endregion
+
+// #region variant: Vertical
+const VerticalExample = () => (
+  <ColorSlider
+    channel="saturation"
+    defaultValue="hsl(210, 80%, 50%)"
+    orientation="vertical"
+    aria-label="Saturation"
+  >
+    <SliderTrack>
+      <ColorThumb />
+    </SliderTrack>
+  </ColorSlider>
+);
+// #endregion
+
+// #region variant: Disabled
+const DisabledExample = () => (
+  <ColorSlider
+    channel="saturation"
+    defaultValue="hsl(210, 80%, 50%)"
+    isDisabled
+    aria-label="Saturation"
+  >
+    <SliderTrack>
+      <ColorThumb />
+    </SliderTrack>
+  </ColorSlider>
+);
+// #endregion
 
 export default {
   name: "ColorSlider",
@@ -38,10 +80,60 @@ export default {
     "Changes one channel of a colour along a track painted with that channel's gradient, one colour per cell. Its slider is the plain Slider track and thumb with a ColorThumb that shows the colour.",
   Demo,
   variants: [
-    { title: "Saturation", Demo: variant({ "aria-label": "Saturation" }) },
-    { title: "Alpha", Demo: variant({ channel: "alpha", "aria-label": "Opacity" }) },
-    { title: "Vertical", Demo: variant({ orientation: "vertical", "aria-label": "Saturation" }) },
-    { title: "Disabled", Demo: variant({ isDisabled: true, "aria-label": "Saturation" }) },
+    {
+      title: "Saturation",
+      Demo: SaturationExample,
+      source: `const SaturationExample = () => (
+  <ColorSlider channel="saturation" defaultValue="hsl(210, 80%, 50%)" aria-label="Saturation">
+    <SliderTrack>
+      <ColorThumb />
+    </SliderTrack>
+  </ColorSlider>
+);`,
+    },
+    {
+      title: "Alpha",
+      Demo: AlphaExample,
+      source: `const AlphaExample = () => (
+  <ColorSlider defaultValue="hsl(210, 80%, 50%)" channel="alpha" aria-label="Opacity">
+    <SliderTrack>
+      <ColorThumb />
+    </SliderTrack>
+  </ColorSlider>
+);`,
+    },
+    {
+      title: "Vertical",
+      Demo: VerticalExample,
+      source: `const VerticalExample = () => (
+  <ColorSlider
+    channel="saturation"
+    defaultValue="hsl(210, 80%, 50%)"
+    orientation="vertical"
+    aria-label="Saturation"
+  >
+    <SliderTrack>
+      <ColorThumb />
+    </SliderTrack>
+  </ColorSlider>
+);`,
+    },
+    {
+      title: "Disabled",
+      Demo: DisabledExample,
+      source: `const DisabledExample = () => (
+  <ColorSlider
+    channel="saturation"
+    defaultValue="hsl(210, 80%, 50%)"
+    isDisabled
+    aria-label="Saturation"
+  >
+    <SliderTrack>
+      <ColorThumb />
+    </SliderTrack>
+  </ColorSlider>
+);`,
+    },
   ],
   props: [
     {

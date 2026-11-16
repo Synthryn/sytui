@@ -57,11 +57,13 @@ const Demo = () => (
 );
 // #endregion
 
-const variant = (props: Record<string, unknown>) => () => (
+// #region variant: Invalid and disabled
+const InvalidAndDisabled = () => (
   <DateRangePicker
     aria-label="Stay"
     defaultValue={{ start: new CalendarDate(2026, 6, 8), end: new CalendarDate(2026, 6, 12) }}
-    {...props}
+    isInvalid
+    isDisabled
   >
     <Group>
       <DateInput slot="start" />
@@ -83,6 +85,37 @@ const variant = (props: Record<string, unknown>) => () => (
     </Popover>
   </DateRangePicker>
 );
+// #endregion
+
+// #region variant: Read only and required
+const ReadOnlyAndRequired = () => (
+  <DateRangePicker
+    aria-label="Stay"
+    defaultValue={{ start: new CalendarDate(2026, 6, 8), end: new CalendarDate(2026, 6, 12) }}
+    isReadOnly
+    isRequired
+  >
+    <Group>
+      <DateInput slot="start" />
+      <text>–</text>
+      <DateInput slot="end" />
+      <Button>▼</Button>
+    </Group>
+    <FieldError />
+    <Popover>
+      <Dialog>
+        <RangeCalendar>
+          <CalendarGrid>
+            <CalendarGridBody>
+              {(date: CalendarDate) => <CalendarCell date={date} />}
+            </CalendarGridBody>
+          </CalendarGrid>
+        </RangeCalendar>
+      </Dialog>
+    </Popover>
+  </DateRangePicker>
+);
+// #endregion
 
 export default {
   name: "DateRangePicker",
@@ -92,8 +125,68 @@ export default {
     "A span of dates typed in a start and an end input or chosen from a range calendar popover. The button, Alt+ArrowDown and Alt+ArrowUp open it, the second date chosen commits the range and closes it.",
   Demo,
   variants: [
-    { title: "Invalid and disabled", Demo: variant({ isInvalid: true, isDisabled: true }) },
-    { title: "Read only and required", Demo: variant({ isReadOnly: true, isRequired: true }) },
+    {
+      title: "Invalid and disabled",
+      Demo: InvalidAndDisabled,
+      source: `const InvalidAndDisabled = () => (
+  <DateRangePicker
+    aria-label="Stay"
+    defaultValue={{ start: new CalendarDate(2026, 6, 8), end: new CalendarDate(2026, 6, 12) }}
+    isInvalid
+    isDisabled
+  >
+    <Group>
+      <DateInput slot="start" />
+      <text>–</text>
+      <DateInput slot="end" />
+      <Button>▼</Button>
+    </Group>
+    <FieldError />
+    <Popover>
+      <Dialog>
+        <RangeCalendar>
+          <CalendarGrid>
+            <CalendarGridBody>
+              {(date: CalendarDate) => <CalendarCell date={date} />}
+            </CalendarGridBody>
+          </CalendarGrid>
+        </RangeCalendar>
+      </Dialog>
+    </Popover>
+  </DateRangePicker>
+);`,
+    },
+    {
+      title: "Read only and required",
+      Demo: ReadOnlyAndRequired,
+      source: `const ReadOnlyAndRequired = () => (
+  <DateRangePicker
+    aria-label="Stay"
+    defaultValue={{ start: new CalendarDate(2026, 6, 8), end: new CalendarDate(2026, 6, 12) }}
+    isReadOnly
+    isRequired
+  >
+    <Group>
+      <DateInput slot="start" />
+      <text>–</text>
+      <DateInput slot="end" />
+      <Button>▼</Button>
+    </Group>
+    <FieldError />
+    <Popover>
+      <Dialog>
+        <RangeCalendar>
+          <CalendarGrid>
+            <CalendarGridBody>
+              {(date: CalendarDate) => <CalendarCell date={date} />}
+            </CalendarGridBody>
+          </CalendarGrid>
+        </RangeCalendar>
+      </Dialog>
+    </Popover>
+  </DateRangePicker>
+);`,
+    },
   ],
   props: [
     { name: "value", type: "{ start, end } | null", description: "The range (controlled)." },

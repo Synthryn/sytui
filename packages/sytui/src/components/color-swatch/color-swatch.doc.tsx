@@ -11,6 +11,14 @@ const Demo = () => (
 );
 // #endregion
 
+// #region variant: Large
+const LargeExample = () => <ColorSwatch color="#8b5cf6" className="w-[64px] h-[32px]" />;
+// #endregion
+
+// #region variant: Named
+const NamedExample = () => <ColorSwatch color="#f59e0b" aria-label="Accent" />;
+// #endregion
+
 export default {
   name: "ColorSwatch",
   slug: "color-swatch",
@@ -21,11 +29,13 @@ export default {
   variants: [
     {
       title: "Large",
-      Demo: () => <ColorSwatch color="#8b5cf6" className="w-[64px] h-[32px]" />,
+      Demo: LargeExample,
+      source: `const LargeExample = () => <ColorSwatch color="#8b5cf6" className="w-[64px] h-[32px]" />;`,
     },
     {
       title: "Named",
-      Demo: () => <ColorSwatch color="#f59e0b" aria-label="Accent" />,
+      Demo: NamedExample,
+      source: `const NamedExample = () => <ColorSwatch color="#f59e0b" aria-label="Accent" />;`,
     },
   ],
   props: [

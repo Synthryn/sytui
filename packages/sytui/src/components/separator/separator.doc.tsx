@@ -11,6 +11,16 @@ const Demo = () => (
 );
 // #endregion
 
+// #region variant: Vertical
+const VerticalExample = () => (
+  <view className="flex-row gap-1 h-3">
+    <text>Left</text>
+    <Separator orientation="vertical" />
+    <text>Right</text>
+  </view>
+);
+// #endregion
+
 export default {
   name: "Separator",
   slug: "separator",
@@ -20,13 +30,14 @@ export default {
   variants: [
     {
       title: "Vertical",
-      Demo: () => (
-        <view className="flex-row gap-1 h-3">
-          <text>Left</text>
-          <Separator orientation="vertical" />
-          <text>Right</text>
-        </view>
-      ),
+      Demo: VerticalExample,
+      source: `const VerticalExample = () => (
+  <view className="flex-row gap-1 h-3">
+    <text>Left</text>
+    <Separator orientation="vertical" />
+    <text>Right</text>
+  </view>
+);`,
     },
   ],
   props: [

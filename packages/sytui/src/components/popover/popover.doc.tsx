@@ -15,14 +15,16 @@ const Demo = () => (
 );
 // #endregion
 
+// #region variant: Beside the trigger
 const Beside = () => (
   <DialogTrigger>
-    <Button>Details</Button>
-    <Popover placement="end" offset={1} trigger="Details">
-      <text className="px-1">Beside it</text>
+    <Button variant="secondary">Open to the side</Button>
+    <Popover placement="end" offset={1} trigger="Open to the side">
+      <text className="px-1">Placed to the right of the button</text>
     </Popover>
   </DialogTrigger>
 );
+// #endregion
 
 export default {
   name: "Popover",
@@ -31,7 +33,20 @@ export default {
   description:
     "An overlay anchored to a trigger that flips at the viewport edge and dismisses on Escape or a press outside. Focus moves into it, stays inside, and returns to the trigger on close.",
   Demo,
-  variants: [{ title: "Beside the trigger", Demo: Beside }],
+  variants: [
+    {
+      title: "Beside the trigger",
+      Demo: Beside,
+      source: `const Beside = () => (
+  <DialogTrigger>
+    <Button variant="secondary">Open to the side</Button>
+    <Popover placement="end" offset={1} trigger="Open to the side">
+      <text className="px-1">Placed to the right of the button</text>
+    </Popover>
+  </DialogTrigger>
+);`,
+    },
+  ],
   props: [
     { name: "id", type: "string", description: "Element id." },
     {

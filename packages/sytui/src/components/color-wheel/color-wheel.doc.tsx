@@ -11,12 +11,23 @@ const Demo = () => (
 );
 // #endregion
 
-const variant = (props: Record<string, unknown>) => () => (
-  <ColorWheel defaultValue="hsl(30, 100%, 50%)" aria-label="Hue" {...props}>
+// #region variant: Thin ring
+const ThinRing = () => (
+  <ColorWheel defaultValue="hsl(30, 100%, 50%)" aria-label="Hue" outerRadius={64} innerRadius={40}>
     <ColorWheelTrack />
     <ColorThumb />
   </ColorWheel>
 );
+// #endregion
+
+// #region variant: Disabled
+const DisabledExample = () => (
+  <ColorWheel defaultValue="hsl(30, 100%, 50%)" aria-label="Hue" isDisabled>
+    <ColorWheelTrack />
+    <ColorThumb />
+  </ColorWheel>
+);
+// #endregion
 
 export default {
   name: "ColorWheel",
@@ -26,8 +37,26 @@ export default {
     "Changes the hue of a colour on a ring painted with every hue, one colour per cell. A press on the ring picks the hue under the pointer and the thumb follows the pointer until release.",
   Demo,
   variants: [
-    { title: "Thin ring", Demo: variant({ outerRadius: 64, innerRadius: 40 }) },
-    { title: "Disabled", Demo: variant({ isDisabled: true }) },
+    {
+      title: "Thin ring",
+      Demo: ThinRing,
+      source: `const ThinRing = () => (
+  <ColorWheel defaultValue="hsl(30, 100%, 50%)" aria-label="Hue" outerRadius={64} innerRadius={40}>
+    <ColorWheelTrack />
+    <ColorThumb />
+  </ColorWheel>
+);`,
+    },
+    {
+      title: "Disabled",
+      Demo: DisabledExample,
+      source: `const DisabledExample = () => (
+  <ColorWheel defaultValue="hsl(30, 100%, 50%)" aria-label="Hue" isDisabled>
+    <ColorWheelTrack />
+    <ColorThumb />
+  </ColorWheel>
+);`,
+    },
   ],
   props: [
     { name: "value", type: "string | Color", description: "The controlled colour." },

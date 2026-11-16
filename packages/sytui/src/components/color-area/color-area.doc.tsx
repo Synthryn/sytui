@@ -15,6 +15,22 @@ const Demo = () => (
 );
 // #endregion
 
+// #region variant: Red and green
+const RedAndGreen = () => (
+  <ColorArea defaultValue="#336699" xChannel="red" yChannel="green">
+    <ColorThumb />
+  </ColorArea>
+);
+// #endregion
+
+// #region variant: Disabled
+const DisabledExample = () => (
+  <ColorArea defaultValue="#336699" isDisabled>
+    <ColorThumb />
+  </ColorArea>
+);
+// #endregion
+
 export default {
   name: "ColorArea",
   slug: "color-area",
@@ -25,19 +41,21 @@ export default {
   variants: [
     {
       title: "Red and green",
-      Demo: () => (
-        <ColorArea defaultValue="#336699" xChannel="red" yChannel="green">
-          <ColorThumb />
-        </ColorArea>
-      ),
+      Demo: RedAndGreen,
+      source: `const RedAndGreen = () => (
+  <ColorArea defaultValue="#336699" xChannel="red" yChannel="green">
+    <ColorThumb />
+  </ColorArea>
+);`,
     },
     {
       title: "Disabled",
-      Demo: () => (
-        <ColorArea defaultValue="#336699" isDisabled>
-          <ColorThumb />
-        </ColorArea>
-      ),
+      Demo: DisabledExample,
+      source: `const DisabledExample = () => (
+  <ColorArea defaultValue="#336699" isDisabled>
+    <ColorThumb />
+  </ColorArea>
+);`,
     },
   ],
   props: [

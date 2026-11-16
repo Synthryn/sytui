@@ -17,8 +17,8 @@ export const DEFAULT_CHART_WIDTH = 80;
 export const DEFAULT_CHART_HEIGHT = 24;
 
 /**
- * Build bounded numeric ticks. Values include both domain endpoints, while
- * interior values use a stable 1/2/5 step. Labels are greedily kept only when
+ * Build bounded numeric ticks on a stable 1/2/5 step. The domain ends are ticks only when they
+ * fall on a step. Labels are greedily kept only when
  * their terminal-cell spans do not overlap an earlier visible label.
  */
 export function createChartTicks(
@@ -121,16 +121,18 @@ function tickValues(
 function buildNiceTickValues(domain: ChartNumericDomain, step: number): readonly number[] {
   if (!Number.isFinite(step) || step <= 0) return [domain.min, domain.max];
   const first = Math.ceil(domain.min / step) * step;
-  const values: number[] = [domain.min];
+  const values: number[] = [];
   if (Number.isFinite(first)) {
     for (let index = 0; index < MAX_CHART_AXIS_TICKS * 4; index += 1) {
-      const value = canonicalZero(first + index * step);
-      if (!Number.isFinite(value) || value >= domain.max) break;
-      if (value > domain.min && value !== values[values.length - 1]) values.push(value);
+      const raw = canonicalZero(first + index * step);
+      const value = Math.abs(raw - domain.max) < step * 1e-9 ? domain.max : raw;
+      if (!Number.isFinite(value) || value > domain.max) break;
+      if (value !== values[values.length - 1]) values.push(value);
     }
   }
-  if (values[values.length - 1] !== domain.max) values.push(domain.max);
-  return Object.freeze(values);
+  // A domain end between two steps is no tick: 100/200/300 read better than 40/100/200/300/330.
+  if (values.length >= 2) return Object.freeze(values);
+  return Object.freeze(domain.min === domain.max ? [domain.min] : [domain.min, domain.max]);
 }
 
 function uniformTickValues(domain: ChartNumericDomain, count: number): readonly number[] {

@@ -7,6 +7,32 @@ import { ProgressBar } from "./progress-bar.ts";
 const Demo = () => <ProgressBar aria-label="Upload" value={42} locale="en-US" />;
 // #endregion
 
+// #region variant: Indeterminate
+const IndeterminateExample = () => <ProgressBar aria-label="Loading" isIndeterminate />;
+// #endregion
+
+// #region variant: Custom value and label
+const CustomValueAndLabel = () => (
+  <ProgressBar value={3} maxValue={4} valueLabel="3 of 4">
+    {({ valueText }) => (
+      <view className="flex flex-col">
+        <Label>Steps</Label>
+        <view className="flex-row gap-1">
+          <BarTrack />
+          <text>{valueText}</text>
+        </view>
+      </view>
+    )}
+  </ProgressBar>
+);
+// #endregion
+
+// #region variant: ASCII glyphs
+const ASCIIGlyphs = () => (
+  <ProgressBar aria-label="Plain" value={60} glyphs="ascii" barWidth={10} />
+);
+// #endregion
+
 export default {
   name: "ProgressBar",
   slug: "progress-bar",
@@ -17,27 +43,32 @@ export default {
   variants: [
     {
       title: "Indeterminate",
-      Demo: () => <ProgressBar aria-label="Loading" isIndeterminate />,
+      Demo: IndeterminateExample,
+      source: `const IndeterminateExample = () => <ProgressBar aria-label="Loading" isIndeterminate />;`,
     },
     {
       title: "Custom value and label",
-      Demo: () => (
-        <ProgressBar value={3} maxValue={4} valueLabel="3 of 4">
-          {({ valueText }) => (
-            <view className="flex flex-col">
-              <Label>Steps</Label>
-              <view className="flex-row gap-1">
-                <BarTrack />
-                <text>{valueText}</text>
-              </view>
-            </view>
-          )}
-        </ProgressBar>
-      ),
+      Demo: CustomValueAndLabel,
+      source: `const CustomValueAndLabel = () => (
+  <ProgressBar value={3} maxValue={4} valueLabel="3 of 4">
+    {({ valueText }) => (
+      <view className="flex flex-col">
+        <Label>Steps</Label>
+        <view className="flex-row gap-1">
+          <BarTrack />
+          <text>{valueText}</text>
+        </view>
+      </view>
+    )}
+  </ProgressBar>
+);`,
     },
     {
       title: "ASCII glyphs",
-      Demo: () => <ProgressBar aria-label="Plain" value={60} glyphs="ascii" barWidth={10} />,
+      Demo: ASCIIGlyphs,
+      source: `const ASCIIGlyphs = () => (
+  <ProgressBar aria-label="Plain" value={60} glyphs="ascii" barWidth={10} />
+);`,
     },
   ],
   props: [

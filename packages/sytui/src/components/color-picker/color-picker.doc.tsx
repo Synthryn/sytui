@@ -28,6 +28,19 @@ const Demo = () => (
 );
 // #endregion
 
+// #region variant: Render function
+const RenderFunction = () => (
+  <ColorPicker defaultValue="#3b82f6">
+    {({ color }: { color: Color }) => (
+      <view className="flex flex-col gap-1">
+        <ColorSwatch />
+        <text>{color.toString("hex")}</text>
+      </view>
+    )}
+  </ColorPicker>
+);
+// #endregion
+
 export default {
   name: "ColorPicker",
   slug: "color-picker",
@@ -38,16 +51,17 @@ export default {
   variants: [
     {
       title: "Render function",
-      Demo: () => (
-        <ColorPicker defaultValue="#3b82f6">
-          {({ color }: { color: Color }) => (
-            <view className="flex flex-col gap-1">
-              <ColorSwatch />
-              <text>{color.toString("hex")}</text>
-            </view>
-          )}
-        </ColorPicker>
-      ),
+      Demo: RenderFunction,
+      source: `const RenderFunction = () => (
+  <ColorPicker defaultValue="#3b82f6">
+    {({ color }: { color: Color }) => (
+      <view className="flex flex-col gap-1">
+        <ColorSwatch />
+        <text>{color.toString("hex")}</text>
+      </view>
+    )}
+  </ColorPicker>
+);`,
     },
   ],
   props: [

@@ -21,6 +21,22 @@ const Demo = () => (
 );
 // #endregion
 
+// #region variant: Empty
+const EmptyExample = () => (
+  <SearchField aria-label="Search">
+    <Input placeholder="Find a component" />
+  </SearchField>
+);
+// #endregion
+
+// #region variant: Disabled and invalid
+const DisabledAndInvalid = () => (
+  <SearchField aria-label="Search" isDisabled isInvalid isReadOnly isRequired>
+    <Input />
+  </SearchField>
+);
+// #endregion
+
 export default {
   name: "SearchField",
   slug: "search-field",
@@ -31,19 +47,21 @@ export default {
   variants: [
     {
       title: "Empty",
-      Demo: () => (
-        <SearchField aria-label="Search">
-          <Input placeholder="Find a component" />
-        </SearchField>
-      ),
+      Demo: EmptyExample,
+      source: `const EmptyExample = () => (
+  <SearchField aria-label="Search">
+    <Input placeholder="Find a component" />
+  </SearchField>
+);`,
     },
     {
       title: "Disabled and invalid",
-      Demo: () => (
-        <SearchField aria-label="Search" isDisabled isInvalid isReadOnly isRequired>
-          <Input />
-        </SearchField>
-      ),
+      Demo: DisabledAndInvalid,
+      source: `const DisabledAndInvalid = () => (
+  <SearchField aria-label="Search" isDisabled isInvalid isReadOnly isRequired>
+    <Input />
+  </SearchField>
+);`,
     },
   ],
   props: [

@@ -22,11 +22,41 @@ const Demo = () => (
 );
 // #endregion
 
-const variant = (props: Record<string, unknown>) => () => (
-  <DateField aria-label="Date" {...props}>
+// #region variant: Placeholders
+const PlaceholdersExample = () => (
+  <DateField aria-label="Date">
     <DateInput>{(segment) => <DateSegment segment={segment} />}</DateInput>
   </DateField>
 );
+// #endregion
+
+// #region variant: Time with AM/PM
+const TimeWithAMPM = () => (
+  <DateField
+    aria-label="Date"
+    defaultValue={new CalendarDateTime(2026, 6, 10, 14, 30)}
+    hourCycle={12}
+  >
+    <DateInput>{(segment) => <DateSegment segment={segment} />}</DateInput>
+  </DateField>
+);
+// #endregion
+
+// #region variant: Invalid and disabled
+const InvalidAndDisabled = () => (
+  <DateField aria-label="Date" defaultValue={new CalendarDate(2026, 6, 10)} isInvalid isDisabled>
+    <DateInput>{(segment) => <DateSegment segment={segment} />}</DateInput>
+  </DateField>
+);
+// #endregion
+
+// #region variant: Read only
+const ReadOnly = () => (
+  <DateField aria-label="Date" defaultValue={new CalendarDate(2026, 6, 10)} isReadOnly>
+    <DateInput>{(segment) => <DateSegment segment={segment} />}</DateInput>
+  </DateField>
+);
+// #endregion
 
 export default {
   name: "DateSegment",
@@ -36,22 +66,45 @@ export default {
     "One part of a date or time: a spinbutton for the month, day, year, hour, minute, second, era or AM/PM, plain text for a separator. Digits fill it and move on; the arrow keys step it.",
   Demo,
   variants: [
-    { title: "Placeholders", Demo: variant({}) },
+    {
+      title: "Placeholders",
+      Demo: PlaceholdersExample,
+      source: `const PlaceholdersExample = () => (
+  <DateField aria-label="Date">
+    <DateInput>{(segment) => <DateSegment segment={segment} />}</DateInput>
+  </DateField>
+);`,
+    },
     {
       title: "Time with AM/PM",
-      Demo: variant({ defaultValue: new CalendarDateTime(2026, 6, 10, 14, 30), hourCycle: 12 }),
+      Demo: TimeWithAMPM,
+      source: `const TimeWithAMPM = () => (
+  <DateField
+    aria-label="Date"
+    defaultValue={new CalendarDateTime(2026, 6, 10, 14, 30)}
+    hourCycle={12}
+  >
+    <DateInput>{(segment) => <DateSegment segment={segment} />}</DateInput>
+  </DateField>
+);`,
     },
     {
       title: "Invalid and disabled",
-      Demo: variant({
-        defaultValue: new CalendarDate(2026, 6, 10),
-        isInvalid: true,
-        isDisabled: true,
-      }),
+      Demo: InvalidAndDisabled,
+      source: `const InvalidAndDisabled = () => (
+  <DateField aria-label="Date" defaultValue={new CalendarDate(2026, 6, 10)} isInvalid isDisabled>
+    <DateInput>{(segment) => <DateSegment segment={segment} />}</DateInput>
+  </DateField>
+);`,
     },
     {
       title: "Read only",
-      Demo: variant({ defaultValue: new CalendarDate(2026, 6, 10), isReadOnly: true }),
+      Demo: ReadOnly,
+      source: `const ReadOnly = () => (
+  <DateField aria-label="Date" defaultValue={new CalendarDate(2026, 6, 10)} isReadOnly>
+    <DateInput>{(segment) => <DateSegment segment={segment} />}</DateInput>
+  </DateField>
+);`,
     },
   ],
   props: [

@@ -12,6 +12,40 @@ const Demo = () => (
 );
 // #endregion
 
+// #region variant: Only the editable segments
+const OnlyTheEditableSegments = () => (
+  <DateField aria-label="Day" defaultValue={new CalendarDate(2026, 6, 10)}>
+    <DateInput>
+      {(segment) => (segment.isEditable ? <DateSegment segment={segment} /> : null)}
+    </DateInput>
+  </DateField>
+);
+// #endregion
+
+// #region variant: Invalid and disabled
+const InvalidAndDisabled = () => (
+  <DateField aria-label="Day" defaultValue={new CalendarDate(2026, 6, 10)} isInvalid isDisabled>
+    <DateInput />
+  </DateField>
+);
+// #endregion
+
+// #region variant: Read only
+const ReadOnly = () => (
+  <DateField aria-label="Day" defaultValue={new CalendarDate(2026, 6, 10)} isReadOnly>
+    <DateInput />
+  </DateField>
+);
+// #endregion
+
+// #region variant: Small
+const SmallExample = () => (
+  <DateField aria-label="Day" defaultValue={new CalendarDate(2026, 6, 10)}>
+    <DateInput size="sm" />
+  </DateField>
+);
+// #endregion
+
 export default {
   name: "DateInput",
   slug: "date-input",
@@ -22,42 +56,41 @@ export default {
   variants: [
     {
       title: "Only the editable segments",
-      Demo: () => (
-        <DateField aria-label="Day" defaultValue={new CalendarDate(2026, 6, 10)}>
-          <DateInput>
-            {(segment) => (segment.isEditable ? <DateSegment segment={segment} /> : null)}
-          </DateInput>
-        </DateField>
-      ),
+      Demo: OnlyTheEditableSegments,
+      source: `const OnlyTheEditableSegments = () => (
+  <DateField aria-label="Day" defaultValue={new CalendarDate(2026, 6, 10)}>
+    <DateInput>
+      {(segment) => (segment.isEditable ? <DateSegment segment={segment} /> : null)}
+    </DateInput>
+  </DateField>
+);`,
     },
     {
       title: "Invalid and disabled",
-      Demo: () => (
-        <DateField
-          aria-label="Day"
-          defaultValue={new CalendarDate(2026, 6, 10)}
-          isInvalid
-          isDisabled
-        >
-          <DateInput />
-        </DateField>
-      ),
+      Demo: InvalidAndDisabled,
+      source: `const InvalidAndDisabled = () => (
+  <DateField aria-label="Day" defaultValue={new CalendarDate(2026, 6, 10)} isInvalid isDisabled>
+    <DateInput />
+  </DateField>
+);`,
     },
     {
       title: "Read only",
-      Demo: () => (
-        <DateField aria-label="Day" defaultValue={new CalendarDate(2026, 6, 10)} isReadOnly>
-          <DateInput />
-        </DateField>
-      ),
+      Demo: ReadOnly,
+      source: `const ReadOnly = () => (
+  <DateField aria-label="Day" defaultValue={new CalendarDate(2026, 6, 10)} isReadOnly>
+    <DateInput />
+  </DateField>
+);`,
     },
     {
       title: "Small",
-      Demo: () => (
-        <DateField aria-label="Day" defaultValue={new CalendarDate(2026, 6, 10)}>
-          <DateInput size="sm" />
-        </DateField>
-      ),
+      Demo: SmallExample,
+      source: `const SmallExample = () => (
+  <DateField aria-label="Day" defaultValue={new CalendarDate(2026, 6, 10)}>
+    <DateInput size="sm" />
+  </DateField>
+);`,
     },
   ],
   props: [

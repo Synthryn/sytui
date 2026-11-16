@@ -5,6 +5,12 @@ import { Text } from "./text.ts";
 const Demo = () => <Text>Plain themed text</Text>;
 // #endregion
 
+// #region variant: Description slot
+const DescriptionSlot = () => (
+  <Text slot="description">Shown muted when a field provides the slot</Text>
+);
+// #endregion
+
 export default {
   name: "Text",
   slug: "text",
@@ -15,7 +21,10 @@ export default {
   variants: [
     {
       title: "Description slot",
-      Demo: () => <Text slot="description">Shown muted when a field provides the slot</Text>,
+      Demo: DescriptionSlot,
+      source: `const DescriptionSlot = () => (
+  <Text slot="description">Shown muted when a field provides the slot</Text>
+);`,
     },
   ],
   props: [

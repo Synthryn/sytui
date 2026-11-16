@@ -37,37 +37,91 @@ const Demo = () => (
 );
 // #endregion
 
-const FRUIT = ["Apple", "Banana", "Mango", "Orange"];
-
-const listBox = () => (
-  <Popover>
-    <ListBox>
-      {FRUIT.map((name) => (
-        <ListBoxItem key={name} id={name.toLowerCase()}>
-          {name}
-        </ListBoxItem>
-      ))}
-    </ListBox>
-  </Popover>
+// #region variant: Open on focus
+const OpenOnFocus = () => (
+  <ComboBox aria-label="Fruit" menuTrigger="focus" defaultSelectedKey="banana">
+    <Group>
+      <Input />
+      <Button>▼</Button>
+    </Group>
+    <Popover>
+      <ListBox>
+        <ListBoxItem id="apple">Apple</ListBoxItem>
+        <ListBoxItem id="banana">Banana</ListBoxItem>
+        <ListBoxItem id="mango">Mango</ListBoxItem>
+        <ListBoxItem id="orange">Orange</ListBoxItem>
+      </ListBox>
+    </Popover>
+  </ComboBox>
 );
+// #endregion
 
-const variant = (props: object) => () => (
-  <ComboBox aria-label="Fruit" {...props}>
+// #region variant: Custom value
+const CustomValue = () => (
+  <ComboBox aria-label="Fruit" allowsCustomValue defaultInputValue="Kiwi">
+    <Group>
+      <Input />
+      <Button>▼</Button>
+    </Group>
+    <Popover>
+      <ListBox>
+        <ListBoxItem id="apple">Apple</ListBoxItem>
+        <ListBoxItem id="banana">Banana</ListBoxItem>
+        <ListBoxItem id="mango">Mango</ListBoxItem>
+        <ListBoxItem id="orange">Orange</ListBoxItem>
+      </ListBox>
+    </Popover>
+  </ComboBox>
+);
+// #endregion
+
+// #region variant: Invalid
+const Invalid = () => (
+  <ComboBox aria-label="Fruit" isInvalid isRequired>
     <Group>
       <Input />
       <Button>▼</Button>
     </Group>
     <FieldError />
-    {listBox()}
+    <Popover>
+      <ListBox>
+        <ListBoxItem id="apple">Apple</ListBoxItem>
+        <ListBoxItem id="banana">Banana</ListBoxItem>
+        <ListBoxItem id="mango">Mango</ListBoxItem>
+        <ListBoxItem id="orange">Orange</ListBoxItem>
+      </ListBox>
+    </Popover>
   </ComboBox>
 );
+// #endregion
 
+// #region variant: Disabled
+const Disabled = () => (
+  <ComboBox aria-label="Fruit" isDisabled>
+    <Group>
+      <Input />
+      <Button>▼</Button>
+    </Group>
+    <Popover>
+      <ListBox>
+        <ListBoxItem id="apple">Apple</ListBoxItem>
+        <ListBoxItem id="banana">Banana</ListBoxItem>
+        <ListBoxItem id="mango">Mango</ListBoxItem>
+        <ListBoxItem id="orange">Orange</ListBoxItem>
+      </ListBox>
+    </Popover>
+  </ComboBox>
+);
+// #endregion
+
+// #region variant: Token field
 /** A token field: the chosen options become removable tags above a combo box. */
-function TokenField(): ReactElement {
+const TokenField = (): ReactElement => {
+  const fruit = ["Apple", "Banana", "Mango", "Orange"];
   const [tokens, setTokens] = useState<string[]>(["Mango"]);
   const [text, setText] = useState("");
   const add = (key: Key | null): void => {
-    const name = FRUIT.find((candidate) => candidate.toLowerCase() === key);
+    const name = fruit.find((candidate) => candidate.toLowerCase() === key);
     if (name !== undefined) setTokens((current) => [...new Set([...current, name])]);
     setText("");
   };
@@ -96,11 +150,22 @@ function TokenField(): ReactElement {
         disabledKeys={tokens.map((name) => name.toLowerCase())}
       >
         <Input placeholder="Add fruit" />
-        {listBox()}
+        <Popover>
+          <ListBox>
+            {fruit.map((name) => (
+              <ListBoxItem key={name} id={name.toLowerCase()}>
+                {name}
+              </ListBoxItem>
+            ))}
+          </ListBox>
+        </Popover>
       </ComboBox>
     </view>
   );
-}
+};
+
+const TokenFieldExample = () => <TokenField />;
+// #endregion
 
 export default {
   name: "ComboBox",
@@ -112,15 +177,139 @@ export default {
   variants: [
     {
       title: "Open on focus",
-      Demo: variant({ menuTrigger: "focus", defaultSelectedKey: "banana" }),
+      Demo: OpenOnFocus,
+      source: `const OpenOnFocus = () => (
+  <ComboBox aria-label="Fruit" menuTrigger="focus" defaultSelectedKey="banana">
+    <Group>
+      <Input />
+      <Button>▼</Button>
+    </Group>
+    <Popover>
+      <ListBox>
+        <ListBoxItem id="apple">Apple</ListBoxItem>
+        <ListBoxItem id="banana">Banana</ListBoxItem>
+        <ListBoxItem id="mango">Mango</ListBoxItem>
+        <ListBoxItem id="orange">Orange</ListBoxItem>
+      </ListBox>
+    </Popover>
+  </ComboBox>
+);`,
     },
     {
       title: "Custom value",
-      Demo: variant({ allowsCustomValue: true, defaultInputValue: "Kiwi" }),
+      Demo: CustomValue,
+      source: `const CustomValue = () => (
+  <ComboBox aria-label="Fruit" allowsCustomValue defaultInputValue="Kiwi">
+    <Group>
+      <Input />
+      <Button>▼</Button>
+    </Group>
+    <Popover>
+      <ListBox>
+        <ListBoxItem id="apple">Apple</ListBoxItem>
+        <ListBoxItem id="banana">Banana</ListBoxItem>
+        <ListBoxItem id="mango">Mango</ListBoxItem>
+        <ListBoxItem id="orange">Orange</ListBoxItem>
+      </ListBox>
+    </Popover>
+  </ComboBox>
+);`,
     },
-    { title: "Invalid", Demo: variant({ isInvalid: true, isRequired: true }) },
-    { title: "Disabled", Demo: variant({ isDisabled: true }) },
-    { title: "Token field", Demo: () => <TokenField /> },
+    {
+      title: "Invalid",
+      Demo: Invalid,
+      source: `const Invalid = () => (
+  <ComboBox aria-label="Fruit" isInvalid isRequired>
+    <Group>
+      <Input />
+      <Button>▼</Button>
+    </Group>
+    <FieldError />
+    <Popover>
+      <ListBox>
+        <ListBoxItem id="apple">Apple</ListBoxItem>
+        <ListBoxItem id="banana">Banana</ListBoxItem>
+        <ListBoxItem id="mango">Mango</ListBoxItem>
+        <ListBoxItem id="orange">Orange</ListBoxItem>
+      </ListBox>
+    </Popover>
+  </ComboBox>
+);`,
+    },
+    {
+      title: "Disabled",
+      Demo: Disabled,
+      source: `const Disabled = () => (
+  <ComboBox aria-label="Fruit" isDisabled>
+    <Group>
+      <Input />
+      <Button>▼</Button>
+    </Group>
+    <Popover>
+      <ListBox>
+        <ListBoxItem id="apple">Apple</ListBoxItem>
+        <ListBoxItem id="banana">Banana</ListBoxItem>
+        <ListBoxItem id="mango">Mango</ListBoxItem>
+        <ListBoxItem id="orange">Orange</ListBoxItem>
+      </ListBox>
+    </Popover>
+  </ComboBox>
+);`,
+    },
+    {
+      title: "Token field",
+      Demo: TokenFieldExample,
+      source: `/** A token field: the chosen options become removable tags above a combo box. */
+const TokenField = (): ReactElement => {
+  const fruit = ["Apple", "Banana", "Mango", "Orange"];
+  const [tokens, setTokens] = useState<string[]>(["Mango"]);
+  const [text, setText] = useState("");
+  const add = (key: Key | null): void => {
+    const name = fruit.find((candidate) => candidate.toLowerCase() === key);
+    if (name !== undefined) setTokens((current) => [...new Set([...current, name])]);
+    setText("");
+  };
+  return (
+    <view className="flex flex-col">
+      <TagGroup
+        aria-label="Chosen fruit"
+        onRemove={(keys: Set<Key>) =>
+          setTokens((current) => current.filter((name) => !keys.has(name.toLowerCase())))
+        }
+      >
+        <TagList>
+          {tokens.map((name) => (
+            <Tag key={name} id={name.toLowerCase()} textValue={name}>
+              {name}
+            </Tag>
+          ))}
+        </TagList>
+      </TagGroup>
+      <ComboBox
+        aria-label="Add fruit"
+        selectedKey={null}
+        inputValue={text}
+        onInputChange={setText}
+        onSelectionChange={add}
+        disabledKeys={tokens.map((name) => name.toLowerCase())}
+      >
+        <Input placeholder="Add fruit" />
+        <Popover>
+          <ListBox>
+            {fruit.map((name) => (
+              <ListBoxItem key={name} id={name.toLowerCase()}>
+                {name}
+              </ListBoxItem>
+            ))}
+          </ListBox>
+        </Popover>
+      </ComboBox>
+    </view>
+  );
+};
+
+const TokenFieldExample = () => <TokenField />;`,
+    },
   ],
   props: [
     { name: "id", type: "string", description: "Element id." },

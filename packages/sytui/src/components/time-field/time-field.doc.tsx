@@ -17,6 +17,51 @@ const Demo = () => (
 );
 // #endregion
 
+// #region variant: With seconds, 24 hours
+const WithSeconds24Hours = () => (
+  <TimeField aria-label="Time" defaultValue={new Time(9, 5, 7)} granularity="second" hourCycle={24}>
+    <DateInput />
+  </TimeField>
+);
+// #endregion
+
+// #region variant: Empty, with placeholders
+const EmptyWithPlaceholders = () => (
+  <TimeField aria-label="Time">
+    <DateInput />
+  </TimeField>
+);
+// #endregion
+
+// #region variant: Out of range
+const OutOfRange = () => (
+  <TimeField
+    aria-label="Time"
+    defaultValue={new Time(15)}
+    maxValue={new Time(12)}
+    validationBehavior="aria"
+  >
+    <DateInput />
+  </TimeField>
+);
+// #endregion
+
+// #region variant: Disabled
+const DisabledExample = () => (
+  <TimeField aria-label="Time" defaultValue={new Time(14, 30)} isDisabled>
+    <DateInput />
+  </TimeField>
+);
+// #endregion
+
+// #region variant: Read only and required
+const ReadOnlyAndRequired = () => (
+  <TimeField aria-label="Time" defaultValue={new Time(14, 30)} isReadOnly isRequired>
+    <DateInput />
+  </TimeField>
+);
+// #endregion
+
 export default {
   name: "TimeField",
   slug: "time-field",
@@ -27,53 +72,53 @@ export default {
   variants: [
     {
       title: "With seconds, 24 hours",
-      Demo: () => (
-        <TimeField
-          aria-label="Time"
-          defaultValue={new Time(9, 5, 7)}
-          granularity="second"
-          hourCycle={24}
-        >
-          <DateInput />
-        </TimeField>
-      ),
+      Demo: WithSeconds24Hours,
+      source: `const WithSeconds24Hours = () => (
+  <TimeField aria-label="Time" defaultValue={new Time(9, 5, 7)} granularity="second" hourCycle={24}>
+    <DateInput />
+  </TimeField>
+);`,
     },
     {
       title: "Empty, with placeholders",
-      Demo: () => (
-        <TimeField aria-label="Time">
-          <DateInput />
-        </TimeField>
-      ),
+      Demo: EmptyWithPlaceholders,
+      source: `const EmptyWithPlaceholders = () => (
+  <TimeField aria-label="Time">
+    <DateInput />
+  </TimeField>
+);`,
     },
     {
       title: "Out of range",
-      Demo: () => (
-        <TimeField
-          aria-label="Time"
-          defaultValue={new Time(15)}
-          maxValue={new Time(12)}
-          validationBehavior="aria"
-        >
-          <DateInput />
-        </TimeField>
-      ),
+      Demo: OutOfRange,
+      source: `const OutOfRange = () => (
+  <TimeField
+    aria-label="Time"
+    defaultValue={new Time(15)}
+    maxValue={new Time(12)}
+    validationBehavior="aria"
+  >
+    <DateInput />
+  </TimeField>
+);`,
     },
     {
       title: "Disabled",
-      Demo: () => (
-        <TimeField aria-label="Time" defaultValue={new Time(14, 30)} isDisabled>
-          <DateInput />
-        </TimeField>
-      ),
+      Demo: DisabledExample,
+      source: `const DisabledExample = () => (
+  <TimeField aria-label="Time" defaultValue={new Time(14, 30)} isDisabled>
+    <DateInput />
+  </TimeField>
+);`,
     },
     {
       title: "Read only and required",
-      Demo: () => (
-        <TimeField aria-label="Time" defaultValue={new Time(14, 30)} isReadOnly isRequired>
-          <DateInput />
-        </TimeField>
-      ),
+      Demo: ReadOnlyAndRequired,
+      source: `const ReadOnlyAndRequired = () => (
+  <TimeField aria-label="Time" defaultValue={new Time(14, 30)} isReadOnly isRequired>
+    <DateInput />
+  </TimeField>
+);`,
     },
   ],
   props: [

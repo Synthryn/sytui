@@ -47,6 +47,45 @@ const body = (
   </CalendarGrid>
 );
 
+// #region variant: Unavailable dates and a range limit
+const UnavailableDatesAndARangeLimit = () => (
+  <RangeCalendar
+    aria-label="Delivery"
+    defaultValue={{
+      start: new CalendarDate(2026, 6, 12),
+      end: new CalendarDate(2026, 6, 16),
+    }}
+    minValue={new CalendarDate(2026, 6, 3)}
+    maxValue={new CalendarDate(2026, 6, 24)}
+    isDateUnavailable={weekends}
+  >
+    <Heading />
+    {body}
+  </RangeCalendar>
+);
+// #endregion
+
+// #region variant: Today
+const TodayExample = () => (
+  <RangeCalendar aria-label="Today">
+    <Heading />
+    {body}
+  </RangeCalendar>
+);
+// #endregion
+
+// #region variant: Disabled
+const DisabledExample = () => (
+  <RangeCalendar
+    aria-label="Locked"
+    isDisabled
+    defaultValue={{ start: new CalendarDate(2026, 6, 8), end: new CalendarDate(2026, 6, 12) }}
+  >
+    {body}
+  </RangeCalendar>
+);
+// #endregion
+
 export default {
   name: "RangeCalendar",
   slug: "range-calendar",
@@ -57,42 +96,45 @@ export default {
   variants: [
     {
       title: "Unavailable dates and a range limit",
-      Demo: () => (
-        <RangeCalendar
-          aria-label="Delivery"
-          defaultValue={{
-            start: new CalendarDate(2026, 6, 12),
-            end: new CalendarDate(2026, 6, 16),
-          }}
-          minValue={new CalendarDate(2026, 6, 3)}
-          maxValue={new CalendarDate(2026, 6, 24)}
-          isDateUnavailable={weekends}
-        >
-          <Heading />
-          {body}
-        </RangeCalendar>
-      ),
+      Demo: UnavailableDatesAndARangeLimit,
+      source: `const UnavailableDatesAndARangeLimit = () => (
+  <RangeCalendar
+    aria-label="Delivery"
+    defaultValue={{
+      start: new CalendarDate(2026, 6, 12),
+      end: new CalendarDate(2026, 6, 16),
+    }}
+    minValue={new CalendarDate(2026, 6, 3)}
+    maxValue={new CalendarDate(2026, 6, 24)}
+    isDateUnavailable={weekends}
+  >
+    <Heading />
+    {body}
+  </RangeCalendar>
+);`,
     },
     {
       title: "Today",
-      Demo: () => (
-        <RangeCalendar aria-label="Today">
-          <Heading />
-          {body}
-        </RangeCalendar>
-      ),
+      Demo: TodayExample,
+      source: `const TodayExample = () => (
+  <RangeCalendar aria-label="Today">
+    <Heading />
+    {body}
+  </RangeCalendar>
+);`,
     },
     {
       title: "Disabled",
-      Demo: () => (
-        <RangeCalendar
-          aria-label="Locked"
-          isDisabled
-          defaultValue={{ start: new CalendarDate(2026, 6, 8), end: new CalendarDate(2026, 6, 12) }}
-        >
-          {body}
-        </RangeCalendar>
-      ),
+      Demo: DisabledExample,
+      source: `const DisabledExample = () => (
+  <RangeCalendar
+    aria-label="Locked"
+    isDisabled
+    defaultValue={{ start: new CalendarDate(2026, 6, 8), end: new CalendarDate(2026, 6, 12) }}
+  >
+    {body}
+  </RangeCalendar>
+);`,
     },
   ],
   props: [

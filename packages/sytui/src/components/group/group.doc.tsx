@@ -15,6 +15,27 @@ const Demo = () => (
 );
 // #endregion
 
+// #region variant: Disabled and invalid
+const DisabledAndInvalid = () => (
+  <view className="flex flex-col gap-1">
+    <Group
+      aria-label="Address"
+      isDisabled
+      className="flex gap-1 px-2 rounded-lg bg-muted text-muted-foreground"
+    >
+      <text>Disabled: Street, 12 Elm</text>
+    </Group>
+    <Group
+      aria-label="Postcode"
+      isInvalid
+      className="flex gap-1 px-2 rounded-lg bg-muted data-[invalid]:bg-destructive data-[invalid]:text-destructive-foreground"
+    >
+      <text>Invalid: 9021</text>
+    </Group>
+  </view>
+);
+// #endregion
+
 export default {
   name: "Group",
   slug: "group",
@@ -25,11 +46,25 @@ export default {
   variants: [
     {
       title: "Disabled and invalid",
-      Demo: () => (
-        <Group aria-label="Address" isDisabled isInvalid>
-          <text>Street</text>
-        </Group>
-      ),
+      Demo: DisabledAndInvalid,
+      source: `const DisabledAndInvalid = () => (
+  <view className="flex flex-col gap-1">
+    <Group
+      aria-label="Address"
+      isDisabled
+      className="flex gap-1 px-2 rounded-lg bg-muted text-muted-foreground"
+    >
+      <text>Disabled: Street, 12 Elm</text>
+    </Group>
+    <Group
+      aria-label="Postcode"
+      isInvalid
+      className="flex gap-1 px-2 rounded-lg bg-muted data-[invalid]:bg-destructive data-[invalid]:text-destructive-foreground"
+    >
+      <text>Invalid: 9021</text>
+    </Group>
+  </view>
+);`,
     },
   ],
   props: [

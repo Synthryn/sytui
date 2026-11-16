@@ -12,6 +12,37 @@ const Demo = () => (
 );
 // #endregion
 
+// #region variant: Two fields
+const TwoFields = () => (
+  <view className="flex flex-col gap-1">
+    <TextField aria-label="First" defaultValue="first">
+      <TextArea />
+    </TextField>
+    <TextField aria-label="Second" defaultValue="second">
+      <TextArea />
+    </TextField>
+  </view>
+);
+// #endregion
+
+// #region variant: Invalid
+const InvalidExample = () => (
+  <TextField isInvalid defaultValue="too short">
+    <Label>Bio</Label>
+    <TextArea />
+  </TextField>
+);
+// #endregion
+
+// #region variant: Disabled
+const DisabledExample = () => (
+  <TextField isDisabled defaultValue="locked">
+    <Label>Log</Label>
+    <TextArea />
+  </TextField>
+);
+// #endregion
+
 export default {
   name: "TextArea",
   slug: "text-area",
@@ -22,34 +53,37 @@ export default {
   variants: [
     {
       title: "Two fields",
-      Demo: () => (
-        <view className="flex flex-col gap-1">
-          <TextField aria-label="First" defaultValue="first">
-            <TextArea />
-          </TextField>
-          <TextField aria-label="Second" defaultValue="second">
-            <TextArea />
-          </TextField>
-        </view>
-      ),
+      Demo: TwoFields,
+      source: `const TwoFields = () => (
+  <view className="flex flex-col gap-1">
+    <TextField aria-label="First" defaultValue="first">
+      <TextArea />
+    </TextField>
+    <TextField aria-label="Second" defaultValue="second">
+      <TextArea />
+    </TextField>
+  </view>
+);`,
     },
     {
       title: "Invalid",
-      Demo: () => (
-        <TextField isInvalid defaultValue="too short">
-          <Label>Bio</Label>
-          <TextArea />
-        </TextField>
-      ),
+      Demo: InvalidExample,
+      source: `const InvalidExample = () => (
+  <TextField isInvalid defaultValue="too short">
+    <Label>Bio</Label>
+    <TextArea />
+  </TextField>
+);`,
     },
     {
       title: "Disabled",
-      Demo: () => (
-        <TextField isDisabled defaultValue="locked">
-          <Label>Log</Label>
-          <TextArea />
-        </TextField>
-      ),
+      Demo: DisabledExample,
+      source: `const DisabledExample = () => (
+  <TextField isDisabled defaultValue="locked">
+    <Label>Log</Label>
+    <TextArea />
+  </TextField>
+);`,
     },
   ],
   props: [

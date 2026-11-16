@@ -20,11 +20,41 @@ const Demo = () => (
 );
 // #endregion
 
-const variant = (props: Record<string, unknown>) => () => (
-  <DateField aria-label="Date" {...props}>
+// #region variant: Date and time, 24 hours
+const DateAndTime24Hours = () => (
+  <DateField
+    aria-label="Date"
+    defaultValue={new CalendarDateTime(2026, 6, 10, 14, 30)}
+    hourCycle={24}
+  >
     <DateInput />
   </DateField>
 );
+// #endregion
+
+// #region variant: Empty, with placeholders
+const EmptyWithPlaceholders = () => (
+  <DateField aria-label="Date">
+    <DateInput />
+  </DateField>
+);
+// #endregion
+
+// #region variant: Invalid and disabled
+const InvalidAndDisabled = () => (
+  <DateField aria-label="Date" defaultValue={new CalendarDate(2026, 6, 10)} isInvalid isDisabled>
+    <DateInput />
+  </DateField>
+);
+// #endregion
+
+// #region variant: Read only and required
+const ReadOnlyAndRequired = () => (
+  <DateField aria-label="Date" defaultValue={new CalendarDate(2026, 6, 10)} isReadOnly isRequired>
+    <DateInput />
+  </DateField>
+);
+// #endregion
 
 export default {
   name: "DateField",
@@ -36,27 +66,43 @@ export default {
   variants: [
     {
       title: "Date and time, 24 hours",
-      Demo: variant({ defaultValue: new CalendarDateTime(2026, 6, 10, 14, 30), hourCycle: 24 }),
+      Demo: DateAndTime24Hours,
+      source: `const DateAndTime24Hours = () => (
+  <DateField
+    aria-label="Date"
+    defaultValue={new CalendarDateTime(2026, 6, 10, 14, 30)}
+    hourCycle={24}
+  >
+    <DateInput />
+  </DateField>
+);`,
     },
     {
       title: "Empty, with placeholders",
-      Demo: variant({}),
+      Demo: EmptyWithPlaceholders,
+      source: `const EmptyWithPlaceholders = () => (
+  <DateField aria-label="Date">
+    <DateInput />
+  </DateField>
+);`,
     },
     {
       title: "Invalid and disabled",
-      Demo: variant({
-        defaultValue: new CalendarDate(2026, 6, 10),
-        isInvalid: true,
-        isDisabled: true,
-      }),
+      Demo: InvalidAndDisabled,
+      source: `const InvalidAndDisabled = () => (
+  <DateField aria-label="Date" defaultValue={new CalendarDate(2026, 6, 10)} isInvalid isDisabled>
+    <DateInput />
+  </DateField>
+);`,
     },
     {
       title: "Read only and required",
-      Demo: variant({
-        defaultValue: new CalendarDate(2026, 6, 10),
-        isReadOnly: true,
-        isRequired: true,
-      }),
+      Demo: ReadOnlyAndRequired,
+      source: `const ReadOnlyAndRequired = () => (
+  <DateField aria-label="Date" defaultValue={new CalendarDate(2026, 6, 10)} isReadOnly isRequired>
+    <DateInput />
+  </DateField>
+);`,
     },
   ],
   props: [

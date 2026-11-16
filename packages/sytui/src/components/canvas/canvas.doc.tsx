@@ -2,48 +2,35 @@ import type { ComponentDoc } from "../shared/doc.ts";
 import { Canvas } from "./canvas.ts";
 
 // #region demo
-// A dusk landscape, 48 by 12 cells: flat fills, cubic curves, a translucent glow and a stroke.
-// Paths are in logical pixels: 8 per cell across, 16 per cell down.
+// A dusk landscape, 48 by 12 cells. Paths are in logical pixels: 8 per cell across, 16 down.
+const WIDTH = 48 * 8;
+const HEIGHT = 12 * 16;
+
+const circle = (x: number, y: number, r: number) => {
+  const k = r * 0.5523;
+  return `M ${x - r} ${y} C ${x - r} ${y - k} ${x - k} ${y - r} ${x} ${y - r} C ${x + k} ${y - r} ${x + r} ${y - k} ${x + r} ${y} C ${x + r} ${y + k} ${x + k} ${y + r} ${x} ${y + r} C ${x - k} ${y + r} ${x - r} ${y + k} ${x - r} ${y} Z`;
+};
+
+/** A ridge: a sine wave filled down to the bottom edge. */
+const hill = (y: number, amplitude: number, phase: number) => {
+  let path = `M 0 ${HEIGHT}`;
+  for (let x = 0; x <= WIDTH; x += 8) {
+    path += ` L ${x} ${(y + amplitude * Math.sin(x / 50 + phase)).toFixed(1)}`;
+  }
+  return `${path} L ${WIDTH} ${HEIGHT} Z`;
+};
+
 const shapes = [
-  { path: "M 0 0 L 384 0 L 384 192 L 0 192 Z", fill: "#0f172a" },
-  {
-    path: "M 234 74 C 234 45.3 257.3 22 286 22 C 314.7 22 338 45.3 338 74 C 338 102.7 314.7 126 286 126 C 257.3 126 234 102.7 234 74 Z",
-    fill: "#f59e0b33",
-  },
-  {
-    path: "M 252 74 C 252 55.2 267.2 40 286 40 C 304.8 40 320 55.2 320 74 C 320 92.8 304.8 108 286 108 C 267.2 108 252 92.8 252 74 Z",
-    fill: "#fbbf24",
-  },
-  {
-    path: "M 0 132 C 60 92 120 100 184 126 C 244 150 304 96 384 120 L 384 192 L 0 192 Z",
-    fill: "#4f46e5",
-  },
-  {
-    path: "M 0 158 C 84 122 150 168 232 150 C 292 136 340 152 384 142 L 384 192 L 0 192 Z",
-    fill: "#3730a3",
-  },
-  {
-    path: "M 0 180 C 70 164 150 186 230 174 C 300 164 350 178 384 172 L 384 192 L 0 192 Z",
-    fill: "#1e1b4b",
-  },
-  {
-    path: "M 24 40 C 60 22 96 22 132 40",
-    stroke: "#a5b4fc",
-    strokeWidth: 3,
-    cap: "round",
-  },
-  {
-    path: "M 57 60 C 57 58.3 58.3 57 60 57 C 61.7 57 63 58.3 63 60 C 63 61.7 61.7 63 60 63 C 58.3 63 57 61.7 57 60 Z",
-    fill: "#e0e7ff",
-  },
-  {
-    path: "M 148 30 C 148 28.9 148.9 28 150 28 C 151.1 28 152 28.9 152 30 C 152 31.1 151.1 32 150 32 C 148.9 32 148 31.1 148 30 Z",
-    fill: "#e0e7ff",
-  },
-  {
-    path: "M 207.5 56 C 207.5 54.6 208.6 53.5 210 53.5 C 211.4 53.5 212.5 54.6 212.5 56 C 212.5 57.4 211.4 58.5 210 58.5 C 208.6 58.5 207.5 57.4 207.5 56 Z",
-    fill: "#e0e7ff",
-  },
+  { path: `M 0 0 L ${WIDTH} 0 L ${WIDTH} ${HEIGHT} L 0 ${HEIGHT} Z`, fill: "#0f172a" },
+  { path: circle(286, 74, 52), fill: "#f59e0b33" },
+  { path: circle(286, 74, 34), fill: "#fbbf24" },
+  { path: hill(120, 16, 0), fill: "#4f46e5" },
+  { path: hill(150, 12, 2), fill: "#3730a3" },
+  { path: hill(176, 6, 4), fill: "#1e1b4b" },
+  { path: "M 24 40 C 60 22 96 22 132 40", stroke: "#a5b4fc", strokeWidth: 3, cap: "round" },
+  { path: circle(60, 60, 3), fill: "#e0e7ff" },
+  { path: circle(150, 30, 2), fill: "#e0e7ff" },
+  { path: circle(210, 56, 2.5), fill: "#e0e7ff" },
 ] as const;
 
 const Demo = () => (
@@ -107,48 +94,35 @@ export default {
     states: [],
     notes: ["The shapes are not exposed; describe what they show in `alt`."],
   },
-  source: `// A dusk landscape, 48 by 12 cells: flat fills, cubic curves, a translucent glow and a stroke.
-// Paths are in logical pixels: 8 per cell across, 16 per cell down.
+  source: `// A dusk landscape, 48 by 12 cells. Paths are in logical pixels: 8 per cell across, 16 down.
+const WIDTH = 48 * 8;
+const HEIGHT = 12 * 16;
+
+const circle = (x: number, y: number, r: number) => {
+  const k = r * 0.5523;
+  return \`M \${x - r} \${y} C \${x - r} \${y - k} \${x - k} \${y - r} \${x} \${y - r} C \${x + k} \${y - r} \${x + r} \${y - k} \${x + r} \${y} C \${x + r} \${y + k} \${x + k} \${y + r} \${x} \${y + r} C \${x - k} \${y + r} \${x - r} \${y + k} \${x - r} \${y} Z\`;
+};
+
+/** A ridge: a sine wave filled down to the bottom edge. */
+const hill = (y: number, amplitude: number, phase: number) => {
+  let path = \`M 0 \${HEIGHT}\`;
+  for (let x = 0; x <= WIDTH; x += 8) {
+    path += \` L \${x} \${(y + amplitude * Math.sin(x / 50 + phase)).toFixed(1)}\`;
+  }
+  return \`\${path} L \${WIDTH} \${HEIGHT} Z\`;
+};
+
 const shapes = [
-  { path: "M 0 0 L 384 0 L 384 192 L 0 192 Z", fill: "#0f172a" },
-  {
-    path: "M 234 74 C 234 45.3 257.3 22 286 22 C 314.7 22 338 45.3 338 74 C 338 102.7 314.7 126 286 126 C 257.3 126 234 102.7 234 74 Z",
-    fill: "#f59e0b33",
-  },
-  {
-    path: "M 252 74 C 252 55.2 267.2 40 286 40 C 304.8 40 320 55.2 320 74 C 320 92.8 304.8 108 286 108 C 267.2 108 252 92.8 252 74 Z",
-    fill: "#fbbf24",
-  },
-  {
-    path: "M 0 132 C 60 92 120 100 184 126 C 244 150 304 96 384 120 L 384 192 L 0 192 Z",
-    fill: "#4f46e5",
-  },
-  {
-    path: "M 0 158 C 84 122 150 168 232 150 C 292 136 340 152 384 142 L 384 192 L 0 192 Z",
-    fill: "#3730a3",
-  },
-  {
-    path: "M 0 180 C 70 164 150 186 230 174 C 300 164 350 178 384 172 L 384 192 L 0 192 Z",
-    fill: "#1e1b4b",
-  },
-  {
-    path: "M 24 40 C 60 22 96 22 132 40",
-    stroke: "#a5b4fc",
-    strokeWidth: 3,
-    cap: "round",
-  },
-  {
-    path: "M 57 60 C 57 58.3 58.3 57 60 57 C 61.7 57 63 58.3 63 60 C 63 61.7 61.7 63 60 63 C 58.3 63 57 61.7 57 60 Z",
-    fill: "#e0e7ff",
-  },
-  {
-    path: "M 148 30 C 148 28.9 148.9 28 150 28 C 151.1 28 152 28.9 152 30 C 152 31.1 151.1 32 150 32 C 148.9 32 148 31.1 148 30 Z",
-    fill: "#e0e7ff",
-  },
-  {
-    path: "M 207.5 56 C 207.5 54.6 208.6 53.5 210 53.5 C 211.4 53.5 212.5 54.6 212.5 56 C 212.5 57.4 211.4 58.5 210 58.5 C 208.6 58.5 207.5 57.4 207.5 56 Z",
-    fill: "#e0e7ff",
-  },
+  { path: \`M 0 0 L \${WIDTH} 0 L \${WIDTH} \${HEIGHT} L 0 \${HEIGHT} Z\`, fill: "#0f172a" },
+  { path: circle(286, 74, 52), fill: "#f59e0b33" },
+  { path: circle(286, 74, 34), fill: "#fbbf24" },
+  { path: hill(120, 16, 0), fill: "#4f46e5" },
+  { path: hill(150, 12, 2), fill: "#3730a3" },
+  { path: hill(176, 6, 4), fill: "#1e1b4b" },
+  { path: "M 24 40 C 60 22 96 22 132 40", stroke: "#a5b4fc", strokeWidth: 3, cap: "round" },
+  { path: circle(60, 60, 3), fill: "#e0e7ff" },
+  { path: circle(150, 30, 2), fill: "#e0e7ff" },
+  { path: circle(210, 56, 2.5), fill: "#e0e7ff" },
 ] as const;
 
 const Demo = () => (

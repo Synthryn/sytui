@@ -20,6 +20,34 @@ const Demo = () => (
 );
 // #endregion
 
+// #region variant: Invalid and required
+const InvalidAndRequired = () => (
+  <TextField isRequired isInvalid defaultValue="abc">
+    <Label>Code</Label>
+    <Input />
+    <Text slot="errorMessage">Use four digits</Text>
+  </TextField>
+);
+// #endregion
+
+// #region variant: Disabled
+const DisabledExample = () => (
+  <TextField isDisabled defaultValue="locked">
+    <Label>Account</Label>
+    <Input />
+  </TextField>
+);
+// #endregion
+
+// #region variant: Read-only
+const ReadOnly = () => (
+  <TextField isReadOnly defaultValue="kitty">
+    <Label>Terminal</Label>
+    <Input />
+  </TextField>
+);
+// #endregion
+
 export default {
   name: "TextField",
   slug: "text-field",
@@ -30,31 +58,34 @@ export default {
   variants: [
     {
       title: "Invalid and required",
-      Demo: () => (
-        <TextField isRequired isInvalid defaultValue="abc">
-          <Label>Code</Label>
-          <Input />
-          <Text slot="errorMessage">Use four digits</Text>
-        </TextField>
-      ),
+      Demo: InvalidAndRequired,
+      source: `const InvalidAndRequired = () => (
+  <TextField isRequired isInvalid defaultValue="abc">
+    <Label>Code</Label>
+    <Input />
+    <Text slot="errorMessage">Use four digits</Text>
+  </TextField>
+);`,
     },
     {
       title: "Disabled",
-      Demo: () => (
-        <TextField isDisabled defaultValue="locked">
-          <Label>Account</Label>
-          <Input />
-        </TextField>
-      ),
+      Demo: DisabledExample,
+      source: `const DisabledExample = () => (
+  <TextField isDisabled defaultValue="locked">
+    <Label>Account</Label>
+    <Input />
+  </TextField>
+);`,
     },
     {
       title: "Read-only",
-      Demo: () => (
-        <TextField isReadOnly defaultValue="kitty">
-          <Label>Terminal</Label>
-          <Input />
-        </TextField>
-      ),
+      Demo: ReadOnly,
+      source: `const ReadOnly = () => (
+  <TextField isReadOnly defaultValue="kitty">
+    <Label>Terminal</Label>
+    <Input />
+  </TextField>
+);`,
     },
   ],
   props: [

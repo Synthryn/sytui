@@ -160,12 +160,12 @@ describe("chart renderer", () => {
     expect(geometry.plot).toMatchObject({ height: 6, left: 4, top: 1 });
     expect(labelRows(labels, 40, 8)).toEqual([
       "    ■ Visits  ■ Sign-ups",
-      "330",
+      "",
       "300",
       "200",
       "",
       "100",
-      " 40",
+      "",
       "   Mon   Tue   Wed   Thu  Fri   Sat  Sun",
     ]);
     expect(labels.map((label) => label.color).filter(Boolean)).toEqual(["#6366f1", "#2dd4bf"]);
@@ -174,7 +174,7 @@ describe("chart renderer", () => {
   it("drops the legend without its row, the point labels that would touch and the generated ones", () => {
     const narrow = chartCanvas(weekModel(), 16, 8, { showLegend: true });
     expect(narrow.geometry.plot.top).toBe(0);
-    expect(labelRows(narrow.labels, 16, 8)[0]).toBe("330");
+    expect(labelRows(narrow.labels, 16, 8)[1]).toBe("300");
     expect(labelRows(narrow.labels, 16, 8).at(-1)).toBe("   Mon Wed  Sat");
 
     const unlabelled = chartCanvas(chartModel(), 16, 6, { marginTop: 1, showLegend: true });

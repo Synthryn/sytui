@@ -16,11 +16,45 @@ const Demo = () => (
 );
 // #endregion
 
-const variant = (props: Record<string, unknown>) => () => (
-  <ColorField defaultValue="#e5484d" aria-label="Accent" {...props}>
+// #region variant: Hue channel
+const HueChannel = () => (
+  <ColorField aria-label="Accent" channel="hue" defaultValue="hsl(210, 80%, 50%)">
     <Input />
   </ColorField>
 );
+// #endregion
+
+// #region variant: Empty
+const EmptyExample = () => (
+  <ColorField aria-label="Accent" defaultValue={null}>
+    <Input />
+  </ColorField>
+);
+// #endregion
+
+// #region variant: Invalid
+const InvalidExample = () => (
+  <ColorField defaultValue="#e5484d" aria-label="Accent" isInvalid>
+    <Input />
+  </ColorField>
+);
+// #endregion
+
+// #region variant: Read only
+const ReadOnly = () => (
+  <ColorField defaultValue="#e5484d" aria-label="Accent" isReadOnly>
+    <Input />
+  </ColorField>
+);
+// #endregion
+
+// #region variant: Disabled
+const DisabledExample = () => (
+  <ColorField defaultValue="#e5484d" aria-label="Accent" isDisabled>
+    <Input />
+  </ColorField>
+);
+// #endregion
 
 export default {
   name: "ColorField",
@@ -30,11 +64,51 @@ export default {
     "A text field for a colour: a hex field by default, or a number field for one channel with `channel`. The text commits on blur or Enter.",
   Demo,
   variants: [
-    { title: "Hue channel", Demo: variant({ channel: "hue", defaultValue: "hsl(210, 80%, 50%)" }) },
-    { title: "Empty", Demo: variant({ defaultValue: null }) },
-    { title: "Invalid", Demo: variant({ isInvalid: true }) },
-    { title: "Read only", Demo: variant({ isReadOnly: true }) },
-    { title: "Disabled", Demo: variant({ isDisabled: true }) },
+    {
+      title: "Hue channel",
+      Demo: HueChannel,
+      source: `const HueChannel = () => (
+  <ColorField aria-label="Accent" channel="hue" defaultValue="hsl(210, 80%, 50%)">
+    <Input />
+  </ColorField>
+);`,
+    },
+    {
+      title: "Empty",
+      Demo: EmptyExample,
+      source: `const EmptyExample = () => (
+  <ColorField aria-label="Accent" defaultValue={null}>
+    <Input />
+  </ColorField>
+);`,
+    },
+    {
+      title: "Invalid",
+      Demo: InvalidExample,
+      source: `const InvalidExample = () => (
+  <ColorField defaultValue="#e5484d" aria-label="Accent" isInvalid>
+    <Input />
+  </ColorField>
+);`,
+    },
+    {
+      title: "Read only",
+      Demo: ReadOnly,
+      source: `const ReadOnly = () => (
+  <ColorField defaultValue="#e5484d" aria-label="Accent" isReadOnly>
+    <Input />
+  </ColorField>
+);`,
+    },
+    {
+      title: "Disabled",
+      Demo: DisabledExample,
+      source: `const DisabledExample = () => (
+  <ColorField defaultValue="#e5484d" aria-label="Accent" isDisabled>
+    <Input />
+  </ColorField>
+);`,
+    },
   ],
   props: [
     {

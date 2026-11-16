@@ -41,6 +41,47 @@ const weekends = (date: DateValue): boolean => {
   return day === 0 || day === 6;
 };
 
+// #region variant: Unavailable dates, a range limit and an invalid selection
+const UnavailableDatesARangeLimitAndAnInvalidSelection = () => (
+  <Calendar
+    aria-label="Delivery"
+    defaultValue={new CalendarDate(2026, 6, 13)}
+    minValue={new CalendarDate(2026, 6, 3)}
+    maxValue={new CalendarDate(2026, 6, 24)}
+    isDateUnavailable={weekends}
+  >
+    <Heading />
+    <CalendarGrid>
+      <CalendarGridHeader>
+        {(day: string) => <CalendarHeaderCell>{day}</CalendarHeaderCell>}
+      </CalendarGridHeader>
+      <CalendarGridBody>{(date: CalendarDate) => <CalendarCell date={date} />}</CalendarGridBody>
+    </CalendarGrid>
+  </Calendar>
+);
+// #endregion
+
+// #region variant: Today
+const TodayExample = () => (
+  <Calendar aria-label="Today">
+    <Heading />
+    <CalendarGrid>
+      <CalendarGridBody>{(date: CalendarDate) => <CalendarCell date={date} />}</CalendarGridBody>
+    </CalendarGrid>
+  </Calendar>
+);
+// #endregion
+
+// #region variant: Disabled
+const DisabledExample = () => (
+  <Calendar aria-label="Locked" isDisabled defaultValue={new CalendarDate(2026, 6, 10)}>
+    <CalendarGrid>
+      <CalendarGridBody>{(date: CalendarDate) => <CalendarCell date={date} />}</CalendarGridBody>
+    </CalendarGrid>
+  </Calendar>
+);
+// #endregion
+
 export default {
   name: "Calendar",
   slug: "calendar",
@@ -51,50 +92,47 @@ export default {
   variants: [
     {
       title: "Unavailable dates, a range limit and an invalid selection",
-      Demo: () => (
-        <Calendar
-          aria-label="Delivery"
-          defaultValue={new CalendarDate(2026, 6, 13)}
-          minValue={new CalendarDate(2026, 6, 3)}
-          maxValue={new CalendarDate(2026, 6, 24)}
-          isDateUnavailable={weekends}
-        >
-          <Heading />
-          <CalendarGrid>
-            <CalendarGridHeader>
-              {(day: string) => <CalendarHeaderCell>{day}</CalendarHeaderCell>}
-            </CalendarGridHeader>
-            <CalendarGridBody>
-              {(date: CalendarDate) => <CalendarCell date={date} />}
-            </CalendarGridBody>
-          </CalendarGrid>
-        </Calendar>
-      ),
+      Demo: UnavailableDatesARangeLimitAndAnInvalidSelection,
+      source: `const UnavailableDatesARangeLimitAndAnInvalidSelection = () => (
+  <Calendar
+    aria-label="Delivery"
+    defaultValue={new CalendarDate(2026, 6, 13)}
+    minValue={new CalendarDate(2026, 6, 3)}
+    maxValue={new CalendarDate(2026, 6, 24)}
+    isDateUnavailable={weekends}
+  >
+    <Heading />
+    <CalendarGrid>
+      <CalendarGridHeader>
+        {(day: string) => <CalendarHeaderCell>{day}</CalendarHeaderCell>}
+      </CalendarGridHeader>
+      <CalendarGridBody>{(date: CalendarDate) => <CalendarCell date={date} />}</CalendarGridBody>
+    </CalendarGrid>
+  </Calendar>
+);`,
     },
     {
       title: "Today",
-      Demo: () => (
-        <Calendar aria-label="Today">
-          <Heading />
-          <CalendarGrid>
-            <CalendarGridBody>
-              {(date: CalendarDate) => <CalendarCell date={date} />}
-            </CalendarGridBody>
-          </CalendarGrid>
-        </Calendar>
-      ),
+      Demo: TodayExample,
+      source: `const TodayExample = () => (
+  <Calendar aria-label="Today">
+    <Heading />
+    <CalendarGrid>
+      <CalendarGridBody>{(date: CalendarDate) => <CalendarCell date={date} />}</CalendarGridBody>
+    </CalendarGrid>
+  </Calendar>
+);`,
     },
     {
       title: "Disabled",
-      Demo: () => (
-        <Calendar aria-label="Locked" isDisabled defaultValue={new CalendarDate(2026, 6, 10)}>
-          <CalendarGrid>
-            <CalendarGridBody>
-              {(date: CalendarDate) => <CalendarCell date={date} />}
-            </CalendarGridBody>
-          </CalendarGrid>
-        </Calendar>
-      ),
+      Demo: DisabledExample,
+      source: `const DisabledExample = () => (
+  <Calendar aria-label="Locked" isDisabled defaultValue={new CalendarDate(2026, 6, 10)}>
+    <CalendarGrid>
+      <CalendarGridBody>{(date: CalendarDate) => <CalendarCell date={date} />}</CalendarGridBody>
+    </CalendarGrid>
+  </Calendar>
+);`,
     },
   ],
   props: [

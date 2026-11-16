@@ -52,8 +52,13 @@ const Demo = () => (
 );
 // #endregion
 
-const variant = (props: Record<string, unknown>) => () => (
-  <DatePicker aria-label="Date" {...props}>
+// #region variant: With a time
+const WithATime = () => (
+  <DatePicker
+    aria-label="Date"
+    defaultValue={new CalendarDateTime(2026, 6, 10, 14, 30)}
+    hourCycle={24}
+  >
     <Group>
       <DateInput />
       <Button>▼</Button>
@@ -72,6 +77,53 @@ const variant = (props: Record<string, unknown>) => () => (
     </Popover>
   </DatePicker>
 );
+// #endregion
+
+// #region variant: Invalid and disabled
+const InvalidAndDisabled = () => (
+  <DatePicker aria-label="Date" defaultValue={new CalendarDate(2026, 6, 10)} isInvalid isDisabled>
+    <Group>
+      <DateInput />
+      <Button>▼</Button>
+    </Group>
+    <FieldError />
+    <Popover>
+      <Dialog>
+        <Calendar>
+          <CalendarGrid>
+            <CalendarGridBody>
+              {(date: CalendarDate) => <CalendarCell date={date} />}
+            </CalendarGridBody>
+          </CalendarGrid>
+        </Calendar>
+      </Dialog>
+    </Popover>
+  </DatePicker>
+);
+// #endregion
+
+// #region variant: Read only and required
+const ReadOnlyAndRequired = () => (
+  <DatePicker aria-label="Date" defaultValue={new CalendarDate(2026, 6, 10)} isReadOnly isRequired>
+    <Group>
+      <DateInput />
+      <Button>▼</Button>
+    </Group>
+    <FieldError />
+    <Popover>
+      <Dialog>
+        <Calendar>
+          <CalendarGrid>
+            <CalendarGridBody>
+              {(date: CalendarDate) => <CalendarCell date={date} />}
+            </CalendarGridBody>
+          </CalendarGrid>
+        </Calendar>
+      </Dialog>
+    </Popover>
+  </DatePicker>
+);
+// #endregion
 
 export default {
   name: "DatePicker",
@@ -83,23 +135,79 @@ export default {
   variants: [
     {
       title: "With a time",
-      Demo: variant({ defaultValue: new CalendarDateTime(2026, 6, 10, 14, 30), hourCycle: 24 }),
+      Demo: WithATime,
+      source: `const WithATime = () => (
+  <DatePicker
+    aria-label="Date"
+    defaultValue={new CalendarDateTime(2026, 6, 10, 14, 30)}
+    hourCycle={24}
+  >
+    <Group>
+      <DateInput />
+      <Button>▼</Button>
+    </Group>
+    <FieldError />
+    <Popover>
+      <Dialog>
+        <Calendar>
+          <CalendarGrid>
+            <CalendarGridBody>
+              {(date: CalendarDate) => <CalendarCell date={date} />}
+            </CalendarGridBody>
+          </CalendarGrid>
+        </Calendar>
+      </Dialog>
+    </Popover>
+  </DatePicker>
+);`,
     },
     {
       title: "Invalid and disabled",
-      Demo: variant({
-        defaultValue: new CalendarDate(2026, 6, 10),
-        isInvalid: true,
-        isDisabled: true,
-      }),
+      Demo: InvalidAndDisabled,
+      source: `const InvalidAndDisabled = () => (
+  <DatePicker aria-label="Date" defaultValue={new CalendarDate(2026, 6, 10)} isInvalid isDisabled>
+    <Group>
+      <DateInput />
+      <Button>▼</Button>
+    </Group>
+    <FieldError />
+    <Popover>
+      <Dialog>
+        <Calendar>
+          <CalendarGrid>
+            <CalendarGridBody>
+              {(date: CalendarDate) => <CalendarCell date={date} />}
+            </CalendarGridBody>
+          </CalendarGrid>
+        </Calendar>
+      </Dialog>
+    </Popover>
+  </DatePicker>
+);`,
     },
     {
       title: "Read only and required",
-      Demo: variant({
-        defaultValue: new CalendarDate(2026, 6, 10),
-        isReadOnly: true,
-        isRequired: true,
-      }),
+      Demo: ReadOnlyAndRequired,
+      source: `const ReadOnlyAndRequired = () => (
+  <DatePicker aria-label="Date" defaultValue={new CalendarDate(2026, 6, 10)} isReadOnly isRequired>
+    <Group>
+      <DateInput />
+      <Button>▼</Button>
+    </Group>
+    <FieldError />
+    <Popover>
+      <Dialog>
+        <Calendar>
+          <CalendarGrid>
+            <CalendarGridBody>
+              {(date: CalendarDate) => <CalendarCell date={date} />}
+            </CalendarGridBody>
+          </CalendarGrid>
+        </Calendar>
+      </Dialog>
+    </Popover>
+  </DatePicker>
+);`,
     },
   ],
   props: [

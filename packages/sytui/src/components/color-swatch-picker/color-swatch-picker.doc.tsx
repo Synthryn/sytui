@@ -15,13 +15,25 @@ const Demo = () => (
 );
 // #endregion
 
-const variant = (props: Record<string, unknown>) => () => (
-  <ColorSwatchPicker aria-label="Accent" defaultValue="#30a46c" {...props}>
+// #region variant: Stack
+const StackExample = () => (
+  <ColorSwatchPicker aria-label="Accent" defaultValue="#30a46c" layout="stack">
     {PALETTE.map((color) => (
       <ColorSwatchPickerItem key={color} color={color} />
     ))}
   </ColorSwatchPicker>
 );
+// #endregion
+
+// #region variant: Disabled
+const DisabledExample = () => (
+  <ColorSwatchPicker aria-label="Accent" defaultValue="#30a46c" isDisabled>
+    {PALETTE.map((color) => (
+      <ColorSwatchPickerItem key={color} color={color} />
+    ))}
+  </ColorSwatchPicker>
+);
+// #endregion
 
 export default {
   name: "ColorSwatchPicker",
@@ -31,8 +43,28 @@ export default {
     "A single choice among colour swatches. One Tab stop; the arrow keys move focus between swatches, and Enter, Space or a click picks one.",
   Demo,
   variants: [
-    { title: "Stack", Demo: variant({ layout: "stack" }) },
-    { title: "Disabled", Demo: variant({ isDisabled: true }) },
+    {
+      title: "Stack",
+      Demo: StackExample,
+      source: `const StackExample = () => (
+  <ColorSwatchPicker aria-label="Accent" defaultValue="#30a46c" layout="stack">
+    {PALETTE.map((color) => (
+      <ColorSwatchPickerItem key={color} color={color} />
+    ))}
+  </ColorSwatchPicker>
+);`,
+    },
+    {
+      title: "Disabled",
+      Demo: DisabledExample,
+      source: `const DisabledExample = () => (
+  <ColorSwatchPicker aria-label="Accent" defaultValue="#30a46c" isDisabled>
+    {PALETTE.map((color) => (
+      <ColorSwatchPickerItem key={color} color={color} />
+    ))}
+  </ColorSwatchPicker>
+);`,
+    },
   ],
   props: [
     { name: "value", type: "string | Color", description: "The controlled colour." },

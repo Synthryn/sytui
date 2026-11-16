@@ -25,6 +25,22 @@ const Demo = () => (
 );
 // #endregion
 
+// #region variant: TextField and ListBox
+const TextFieldAndListBox = () => (
+  <Autocomplete defaultInputValue="an">
+    <TextField>
+      <Label>Fruit</Label>
+      <Input />
+    </TextField>
+    <ListBox aria-label="Fruit">
+      <ListBoxItem id="apple">Apple</ListBoxItem>
+      <ListBoxItem id="banana">Banana</ListBoxItem>
+      <ListBoxItem id="mango">Mango</ListBoxItem>
+    </ListBox>
+  </Autocomplete>
+);
+// #endregion
+
 export default {
   name: "Autocomplete",
   slug: "autocomplete",
@@ -35,19 +51,20 @@ export default {
   variants: [
     {
       title: "TextField and ListBox",
-      Demo: () => (
-        <Autocomplete defaultInputValue="an">
-          <TextField>
-            <Label>Fruit</Label>
-            <Input />
-          </TextField>
-          <ListBox aria-label="Fruit">
-            <ListBoxItem id="apple">Apple</ListBoxItem>
-            <ListBoxItem id="banana">Banana</ListBoxItem>
-            <ListBoxItem id="mango">Mango</ListBoxItem>
-          </ListBox>
-        </Autocomplete>
-      ),
+      Demo: TextFieldAndListBox,
+      source: `const TextFieldAndListBox = () => (
+  <Autocomplete defaultInputValue="an">
+    <TextField>
+      <Label>Fruit</Label>
+      <Input />
+    </TextField>
+    <ListBox aria-label="Fruit">
+      <ListBoxItem id="apple">Apple</ListBoxItem>
+      <ListBoxItem id="banana">Banana</ListBoxItem>
+      <ListBoxItem id="mango">Mango</ListBoxItem>
+    </ListBox>
+  </Autocomplete>
+);`,
     },
   ],
   props: [

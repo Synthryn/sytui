@@ -49,6 +49,23 @@ const Demo = () => (
 );
 // #endregion
 
+// #region variant: Plot
+const PlotExample = () => (
+  <Chart
+    label="Load"
+    series={[{ id: "load", kind: "line", points: [{ value: 1 }, { value: 4 }, { value: 2 }] }]}
+    mode="blocks"
+    profile="auto"
+    width={20}
+    height={4}
+  />
+);
+// #endregion
+
+// #region variant: Empty
+const EmptyExample = () => <Chart label="Nothing" points={[]} />;
+// #endregion
+
 export default {
   name: "Chart",
   slug: "chart",
@@ -59,20 +76,23 @@ export default {
   variants: [
     {
       title: "Plot",
-      Demo: () => (
-        <Chart
-          label="Load"
-          series={[
-            { id: "load", kind: "line", points: [{ value: 1 }, { value: 4 }, { value: 2 }] },
-          ]}
-          mode="blocks"
-          profile="auto"
-          width={20}
-          height={4}
-        />
-      ),
+      Demo: PlotExample,
+      source: `const PlotExample = () => (
+  <Chart
+    label="Load"
+    series={[{ id: "load", kind: "line", points: [{ value: 1 }, { value: 4 }, { value: 2 }] }]}
+    mode="blocks"
+    profile="auto"
+    width={20}
+    height={4}
+  />
+);`,
     },
-    { title: "Empty", Demo: () => <Chart label="Nothing" points={[]} /> },
+    {
+      title: "Empty",
+      Demo: EmptyExample,
+      source: `const EmptyExample = () => <Chart label="Nothing" points={[]} />;`,
+    },
   ],
   props: [
     { name: "id", type: "string", description: "Element id." },

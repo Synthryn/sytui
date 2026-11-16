@@ -19,6 +19,21 @@ const Demo = () => (
 );
 // #endregion
 
+// #region variant: Several open at once, disabled
+const SeveralOpenAtOnceDisabled = () => (
+  <DisclosureGroup allowsMultipleExpanded isDisabled defaultExpandedKeys={["a", "b"]}>
+    <Disclosure id="a">
+      <Button slot="trigger">First</Button>
+      <DisclosurePanel>One</DisclosurePanel>
+    </Disclosure>
+    <Disclosure id="b">
+      <Button slot="trigger">Second</Button>
+      <DisclosurePanel>Two</DisclosurePanel>
+    </Disclosure>
+  </DisclosureGroup>
+);
+// #endregion
+
 export default {
   name: "DisclosureGroup",
   slug: "disclosure-group",
@@ -29,18 +44,19 @@ export default {
   variants: [
     {
       title: "Several open at once, disabled",
-      Demo: () => (
-        <DisclosureGroup allowsMultipleExpanded isDisabled defaultExpandedKeys={["a", "b"]}>
-          <Disclosure id="a">
-            <Button slot="trigger">First</Button>
-            <DisclosurePanel>One</DisclosurePanel>
-          </Disclosure>
-          <Disclosure id="b">
-            <Button slot="trigger">Second</Button>
-            <DisclosurePanel>Two</DisclosurePanel>
-          </Disclosure>
-        </DisclosureGroup>
-      ),
+      Demo: SeveralOpenAtOnceDisabled,
+      source: `const SeveralOpenAtOnceDisabled = () => (
+  <DisclosureGroup allowsMultipleExpanded isDisabled defaultExpandedKeys={["a", "b"]}>
+    <Disclosure id="a">
+      <Button slot="trigger">First</Button>
+      <DisclosurePanel>One</DisclosurePanel>
+    </Disclosure>
+    <Disclosure id="b">
+      <Button slot="trigger">Second</Button>
+      <DisclosurePanel>Two</DisclosurePanel>
+    </Disclosure>
+  </DisclosureGroup>
+);`,
     },
   ],
   props: [

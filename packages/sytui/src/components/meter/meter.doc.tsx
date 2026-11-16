@@ -5,6 +5,23 @@ import { Meter } from "./meter.ts";
 const Demo = () => <Meter aria-label="Disk use" value={72} locale="en-US" />;
 // #endregion
 
+// #region variant: Custom range and format
+const CustomRangeAndFormat = () => (
+  <Meter
+    aria-label="Temperature"
+    value={21}
+    minValue={-10}
+    maxValue={40}
+    formatOptions={{ style: "unit", unit: "celsius" }}
+    locale="en-US"
+  />
+);
+// #endregion
+
+// #region variant: ASCII glyphs
+const ASCIIGlyphs = () => <Meter aria-label="Plain" value={30} glyphs="ascii" barWidth={10} />;
+// #endregion
+
 export default {
   name: "Meter",
   slug: "meter",
@@ -15,20 +32,22 @@ export default {
   variants: [
     {
       title: "Custom range and format",
-      Demo: () => (
-        <Meter
-          aria-label="Temperature"
-          value={21}
-          minValue={-10}
-          maxValue={40}
-          formatOptions={{ style: "unit", unit: "celsius" }}
-          locale="en-US"
-        />
-      ),
+      Demo: CustomRangeAndFormat,
+      source: `const CustomRangeAndFormat = () => (
+  <Meter
+    aria-label="Temperature"
+    value={21}
+    minValue={-10}
+    maxValue={40}
+    formatOptions={{ style: "unit", unit: "celsius" }}
+    locale="en-US"
+  />
+);`,
     },
     {
       title: "ASCII glyphs",
-      Demo: () => <Meter aria-label="Plain" value={30} glyphs="ascii" barWidth={10} />,
+      Demo: ASCIIGlyphs,
+      source: `const ASCIIGlyphs = () => <Meter aria-label="Plain" value={30} glyphs="ascii" barWidth={10} />;`,
     },
   ],
   props: [

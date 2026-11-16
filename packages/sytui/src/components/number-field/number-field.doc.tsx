@@ -22,13 +22,41 @@ const Demo = () => (
 );
 // #endregion
 
-const variant = (props: Record<string, unknown>) => () => (
-  <NumberField defaultValue={1} aria-label="Count" {...props}>
+// #region variant: Disabled and invalid
+const DisabledAndInvalid = () => (
+  <NumberField defaultValue={1} aria-label="Count" isDisabled isInvalid>
     <Group>
+      <Button slot="decrement" />
       <Input />
+      <Button slot="increment" />
     </Group>
   </NumberField>
 );
+// #endregion
+
+// #region variant: Read only and required
+const ReadOnlyAndRequired = () => (
+  <NumberField defaultValue={1} aria-label="Count" isReadOnly isRequired>
+    <Group>
+      <Button slot="decrement" />
+      <Input />
+      <Button slot="increment" />
+    </Group>
+  </NumberField>
+);
+// #endregion
+
+// #region variant: Small
+const SmallExample = () => (
+  <NumberField defaultValue={1} aria-label="Count">
+    <Group size="sm">
+      <Button slot="decrement" />
+      <Input />
+      <Button slot="increment" />
+    </Group>
+  </NumberField>
+);
+// #endregion
 
 export default {
   name: "NumberField",
@@ -40,23 +68,42 @@ export default {
   variants: [
     {
       title: "Disabled and invalid",
-      Demo: variant({ isDisabled: true, isInvalid: true }),
+      Demo: DisabledAndInvalid,
+      source: `const DisabledAndInvalid = () => (
+  <NumberField defaultValue={1} aria-label="Count" isDisabled isInvalid>
+    <Group>
+      <Button slot="decrement" />
+      <Input />
+      <Button slot="increment" />
+    </Group>
+  </NumberField>
+);`,
     },
     {
       title: "Read only and required",
-      Demo: variant({ isReadOnly: true, isRequired: true }),
+      Demo: ReadOnlyAndRequired,
+      source: `const ReadOnlyAndRequired = () => (
+  <NumberField defaultValue={1} aria-label="Count" isReadOnly isRequired>
+    <Group>
+      <Button slot="decrement" />
+      <Input />
+      <Button slot="increment" />
+    </Group>
+  </NumberField>
+);`,
     },
     {
       title: "Small",
-      Demo: () => (
-        <NumberField defaultValue={1} aria-label="Count">
-          <Group size="sm">
-            <Button slot="decrement" />
-            <Input />
-            <Button slot="increment" />
-          </Group>
-        </NumberField>
-      ),
+      Demo: SmallExample,
+      source: `const SmallExample = () => (
+  <NumberField defaultValue={1} aria-label="Count">
+    <Group size="sm">
+      <Button slot="decrement" />
+      <Input />
+      <Button slot="increment" />
+    </Group>
+  </NumberField>
+);`,
     },
   ],
   props: [

@@ -5,6 +5,27 @@ import { Input } from "./input.ts";
 const Demo = () => <Input aria-label="Search" placeholder="Type here" />;
 // #endregion
 
+// #region variant: Two inputs
+const TwoInputs = () => (
+  <view className="flex flex-col gap-1">
+    <Input aria-label="First" defaultValue="first" />
+    <Input aria-label="Second" defaultValue="second" />
+  </view>
+);
+// #endregion
+
+// #region variant: Small
+const SmallExample = () => <Input aria-label="Filter" size="sm" placeholder="Filter" />;
+// #endregion
+
+// #region variant: Invalid
+const InvalidExample = () => <Input aria-label="Code" isInvalid defaultValue="abc" />;
+// #endregion
+
+// #region variant: Disabled
+const DisabledExample = () => <Input aria-label="Account" isDisabled defaultValue="locked" />;
+// #endregion
+
 export default {
   name: "Input",
   slug: "input",
@@ -15,24 +36,28 @@ export default {
   variants: [
     {
       title: "Two inputs",
-      Demo: () => (
-        <view className="flex flex-col gap-1">
-          <Input aria-label="First" defaultValue="first" />
-          <Input aria-label="Second" defaultValue="second" />
-        </view>
-      ),
+      Demo: TwoInputs,
+      source: `const TwoInputs = () => (
+  <view className="flex flex-col gap-1">
+    <Input aria-label="First" defaultValue="first" />
+    <Input aria-label="Second" defaultValue="second" />
+  </view>
+);`,
     },
     {
       title: "Small",
-      Demo: () => <Input aria-label="Filter" size="sm" placeholder="Filter" />,
+      Demo: SmallExample,
+      source: `const SmallExample = () => <Input aria-label="Filter" size="sm" placeholder="Filter" />;`,
     },
     {
       title: "Invalid",
-      Demo: () => <Input aria-label="Code" isInvalid defaultValue="abc" />,
+      Demo: InvalidExample,
+      source: `const InvalidExample = () => <Input aria-label="Code" isInvalid defaultValue="abc" />;`,
     },
     {
       title: "Disabled",
-      Demo: () => <Input aria-label="Account" isDisabled defaultValue="locked" />,
+      Demo: DisabledExample,
+      source: `const DisabledExample = () => <Input aria-label="Account" isDisabled defaultValue="locked" />;`,
     },
   ],
   props: [

@@ -12,6 +12,24 @@ const Demo = () => (
 );
 // #endregion
 
+// #region variant: Collapsed
+const CollapsedExample = () => (
+  <Disclosure>
+    <Button slot="trigger">More</Button>
+    <DisclosurePanel>Hidden until opened</DisclosurePanel>
+  </Disclosure>
+);
+// #endregion
+
+// #region variant: Disabled
+const DisabledExample = () => (
+  <Disclosure isDisabled>
+    <Button slot="trigger">Locked</Button>
+    <DisclosurePanel>Not reachable</DisclosurePanel>
+  </Disclosure>
+);
+// #endregion
+
 export default {
   name: "Disclosure",
   slug: "disclosure",
@@ -22,21 +40,23 @@ export default {
   variants: [
     {
       title: "Collapsed",
-      Demo: () => (
-        <Disclosure>
-          <Button slot="trigger">More</Button>
-          <DisclosurePanel>Hidden until opened</DisclosurePanel>
-        </Disclosure>
-      ),
+      Demo: CollapsedExample,
+      source: `const CollapsedExample = () => (
+  <Disclosure>
+    <Button slot="trigger">More</Button>
+    <DisclosurePanel>Hidden until opened</DisclosurePanel>
+  </Disclosure>
+);`,
     },
     {
       title: "Disabled",
-      Demo: () => (
-        <Disclosure isDisabled>
-          <Button slot="trigger">Locked</Button>
-          <DisclosurePanel>Not reachable</DisclosurePanel>
-        </Disclosure>
-      ),
+      Demo: DisabledExample,
+      source: `const DisabledExample = () => (
+  <Disclosure isDisabled>
+    <Button slot="trigger">Locked</Button>
+    <DisclosurePanel>Not reachable</DisclosurePanel>
+  </Disclosure>
+);`,
     },
   ],
   props: [

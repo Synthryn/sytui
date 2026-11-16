@@ -2,30 +2,31 @@ import type { ComponentDoc } from "../shared/doc.ts";
 import { Image } from "./image.ts";
 
 // #region demo
-// A 128x64 PNG: a sun setting behind three ridges, 48 colours.
-const PNG = [
-  "iVBORw0KGgoAAAANSUhEUgAAAIAAAABACAMAAADlCI9NAAAAkFBMVEX/1nj3znW1f1SbWEGSUkGMT0GGS0F8SEJ3",
-  "REJYPoxzQkJwQEJsPkNnPERkOkNhOENgOURdNkRaNURWM0RTMURQMEVMLkVJLUVGLEVDKkY4KGhBKUY+KEY7JkY5",
-  "JUY2JEc0I0cxIkcvIUctIEgrH0gpH0gnHkgmHUkkHUkjHEkhHEkgG0ofG0oeG0seG0ocFjymh1JoAAAB2ElEQVR4",
-  "2u2T2VqDMBCFjw0QKEYptFXrvu/2/d9Olq7JQCkdnBv/SzjM+Zkvwbcw+BFGXuBLGHwKgw9h8C4M3oTBqzB4EQbP",
-  "wuBJGDwKgwdhcC8M7oTBrTC4EQbXwuBKGFwKgwthcC4MzvpkWtEUwbQ/JlmaFKTZpD6ESV+M02SoPU95nh4m6bgu",
-  "hnE/ZKkJ/cESPzRpRgeR9UL+90X9UUWhkG+BTCLtg5HRqqxHQamgtBlRUYx6IDF6Xb9S0CYhsjjtgaofm1QGRBYn",
-  "/JhQ2f2lgQqNG4bhJ87Pn92fG+QnMXbDOGYn1sQCqhXo2EkjZie//0R/aeCHThpDbkJ6AYsVhHYc4QFEBc7TgDoB",
-  "i1MQOGnozkRrtp77DQK+MwUM9dsSgdcg4AWOQNCJiGD5rlnABlz1KwVfNQgo3xHw9yaqp3yvBrW3IBewgbcnUTNF",
-  "pOEauvPAWl8qKHoF5QJcA6g9mC3ZJVEv4EAKbA2zy9tKULQRoL+cUUQRgwR2l9fUMymgczmTAg6q766wksAeVfwS",
-  "eSsOLick2ooVEeyaOy9glLMlsbN8CavEejZalXNJENPRupxRYXMgWhazKdjjMO8CW31XAUuirSA1prvAoZJ/ItCC",
-  "fwFxgV9ZpCmTwWNA/AAAAABJRU5ErkJggg==",
-].join("");
-const source = { mimeType: "image/png", data: PNG, width: 128, height: 64 } as const;
-
+// SUNSET_PNG is the base64 of a 96x48 PNG; any PNG or JPEG works the same way.
 const Demo = () => (
   <Image
     alt="A sun setting behind three ridges"
     bounds={{ columns: 48, rows: 12 }}
-    source={source}
+    source={{ mimeType: "image/png", data: SUNSET_PNG, width: 96, height: 48 }}
     cellFallback="[a sun setting behind three ridges]"
   />
 );
+// #endregion
+
+const SUNSET_PNG = [
+  "iVBORw0KGgoAAAANSUhEUgAAAGAAAAAwBAMAAAAcOGL8AAAAJFBMVEUeG0sxLoFDOMptS9ioVaj/8bjgYH7yhFz5qFpb",
+  "P6P80nc7KnrRMM4OAAAA6klEQVR42t2VsQ3CMBBFf++KFViBFRgBI0QPGyAmQCIDIHEwAVS0yMshJ/bFl+QSTBGhvMKx",
+  "/79nlwEmwCyTfxTmmYwgLDL5R2GZyYCwyhOstbapYK9jS9Yy7BF2lWC/FsJ844l84ahxiIIV8QjCWePEgoh1geftZkCg",
+  "kmvnCwW1hIIiHQIR4Sl5UM0lCFxSW0jn2RAd6KbOB2MrOlBiUBsW4l3wS/f18RF5F6qP84jBuxKhLkWtRkjKpNYjpCXX",
+  "PRFE6dy7OR8MPsFl8qPw8r9HjgCYsBeFPxhwHItqb5xSoI6rIu6NVkyAD+i2/r3QwBIHAAAAAElFTkSuQmCC",
+].join("");
+
+// #region variant: Loading
+const LoadingExample = () => <Image alt="Avatar" bounds={{ columns: 16, rows: 3 }} loading />;
+// #endregion
+
+// #region variant: Error
+const ErrorExample = () => <Image alt="Avatar" bounds={{ columns: 16, rows: 3 }} error="404" />;
 // #endregion
 
 export default {
@@ -38,11 +39,13 @@ export default {
   variants: [
     {
       title: "Loading",
-      Demo: () => <Image alt="Avatar" bounds={{ columns: 16, rows: 3 }} loading />,
+      Demo: LoadingExample,
+      source: `const LoadingExample = () => <Image alt="Avatar" bounds={{ columns: 16, rows: 3 }} loading />;`,
     },
     {
       title: "Error",
-      Demo: () => <Image alt="Avatar" bounds={{ columns: 16, rows: 3 }} error="404" />,
+      Demo: ErrorExample,
+      source: `const ErrorExample = () => <Image alt="Avatar" bounds={{ columns: 16, rows: 3 }} error="404" />;`,
     },
   ],
   props: [
@@ -120,27 +123,12 @@ export default {
       "The graphics route and the cell route share the name and the box, so layout never changes with the terminal.",
     ],
   },
-  source: `// A 128x64 PNG: a sun setting behind three ridges, 48 colours.
-const PNG = [
-  "iVBORw0KGgoAAAANSUhEUgAAAIAAAABACAMAAADlCI9NAAAAkFBMVEX/1nj3znW1f1SbWEGSUkGMT0GGS0F8SEJ3",
-  "REJYPoxzQkJwQEJsPkNnPERkOkNhOENgOURdNkRaNURWM0RTMURQMEVMLkVJLUVGLEVDKkY4KGhBKUY+KEY7JkY5",
-  "JUY2JEc0I0cxIkcvIUctIEgrH0gpH0gnHkgmHUkkHUkjHEkhHEkgG0ofG0oeG0seG0ocFjymh1JoAAAB2ElEQVR4",
-  "2u2T2VqDMBCFjw0QKEYptFXrvu/2/d9Olq7JQCkdnBv/SzjM+Zkvwbcw+BFGXuBLGHwKgw9h8C4M3oTBqzB4EQbP",
-  "wuBJGDwKgwdhcC8M7oTBrTC4EQbXwuBKGFwKgwthcC4MzvpkWtEUwbQ/JlmaFKTZpD6ESV+M02SoPU95nh4m6bgu",
-  "hnE/ZKkJ/cESPzRpRgeR9UL+90X9UUWhkG+BTCLtg5HRqqxHQamgtBlRUYx6IDF6Xb9S0CYhsjjtgaofm1QGRBYn",
-  "/JhQ2f2lgQqNG4bhJ87Pn92fG+QnMXbDOGYn1sQCqhXo2EkjZie//0R/aeCHThpDbkJ6AYsVhHYc4QFEBc7TgDoB",
-  "i1MQOGnozkRrtp77DQK+MwUM9dsSgdcg4AWOQNCJiGD5rlnABlz1KwVfNQgo3xHw9yaqp3yvBrW3IBewgbcnUTNF",
-  "pOEauvPAWl8qKHoF5QJcA6g9mC3ZJVEv4EAKbA2zy9tKULQRoL+cUUQRgwR2l9fUMymgczmTAg6q766wksAeVfwS",
-  "eSsOLick2ooVEeyaOy9glLMlsbN8CavEejZalXNJENPRupxRYXMgWhazKdjjMO8CW31XAUuirSA1prvAoZJ/ItCC",
-  "fwFxgV9ZpCmTwWNA/AAAAABJRU5ErkJggg==",
-].join("");
-const source = { mimeType: "image/png", data: PNG, width: 128, height: 64 } as const;
-
+  source: `// SUNSET_PNG is the base64 of a 96x48 PNG; any PNG or JPEG works the same way.
 const Demo = () => (
   <Image
     alt="A sun setting behind three ridges"
     bounds={{ columns: 48, rows: 12 }}
-    source={source}
+    source={{ mimeType: "image/png", data: SUNSET_PNG, width: 96, height: 48 }}
     cellFallback="[a sun setting behind three ridges]"
   />
 );`,

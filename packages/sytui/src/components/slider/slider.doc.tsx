@@ -16,6 +16,37 @@ const Demo = () => (
 );
 // #endregion
 
+// #region variant: Range
+const RangeExample = () => (
+  <Slider defaultValue={[20, 70]} aria-label="Price">
+    <SliderTrack>
+      <SliderThumb index={0} aria-label="Minimum" />
+      <SliderThumb index={1} aria-label="Maximum" />
+    </SliderTrack>
+  </Slider>
+);
+// #endregion
+
+// #region variant: Vertical
+const VerticalExample = () => (
+  <Slider defaultValue={60} orientation="vertical" aria-label="Level">
+    <SliderTrack>
+      <SliderThumb />
+    </SliderTrack>
+  </Slider>
+);
+// #endregion
+
+// #region variant: Disabled
+const DisabledExample = () => (
+  <Slider defaultValue={30} isDisabled aria-label="Locked">
+    <SliderTrack>
+      <SliderThumb />
+    </SliderTrack>
+  </Slider>
+);
+// #endregion
+
 export default {
   name: "Slider",
   slug: "slider",
@@ -26,34 +57,37 @@ export default {
   variants: [
     {
       title: "Range",
-      Demo: () => (
-        <Slider defaultValue={[20, 70]} aria-label="Price">
-          <SliderTrack>
-            <SliderThumb index={0} aria-label="Minimum" />
-            <SliderThumb index={1} aria-label="Maximum" />
-          </SliderTrack>
-        </Slider>
-      ),
+      Demo: RangeExample,
+      source: `const RangeExample = () => (
+  <Slider defaultValue={[20, 70]} aria-label="Price">
+    <SliderTrack>
+      <SliderThumb index={0} aria-label="Minimum" />
+      <SliderThumb index={1} aria-label="Maximum" />
+    </SliderTrack>
+  </Slider>
+);`,
     },
     {
       title: "Vertical",
-      Demo: () => (
-        <Slider defaultValue={60} orientation="vertical" aria-label="Level">
-          <SliderTrack>
-            <SliderThumb />
-          </SliderTrack>
-        </Slider>
-      ),
+      Demo: VerticalExample,
+      source: `const VerticalExample = () => (
+  <Slider defaultValue={60} orientation="vertical" aria-label="Level">
+    <SliderTrack>
+      <SliderThumb />
+    </SliderTrack>
+  </Slider>
+);`,
     },
     {
       title: "Disabled",
-      Demo: () => (
-        <Slider defaultValue={30} isDisabled aria-label="Locked">
-          <SliderTrack>
-            <SliderThumb />
-          </SliderTrack>
-        </Slider>
-      ),
+      Demo: DisabledExample,
+      source: `const DisabledExample = () => (
+  <Slider defaultValue={30} isDisabled aria-label="Locked">
+    <SliderTrack>
+      <SliderThumb />
+    </SliderTrack>
+  </Slider>
+);`,
     },
   ],
   props: [
