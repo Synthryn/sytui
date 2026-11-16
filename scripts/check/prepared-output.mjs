@@ -498,6 +498,15 @@ export function recordPreparedOutputs(root = ROOT, beforeBuild) {
   return recorded;
 }
 
+/** Names the top-level fields that differ, so a stale report says what moved. */
+function changedKeys(before, after) {
+  const keys = new Set([...Object.keys(before ?? {}), ...Object.keys(after ?? {})]);
+  const changed = [...keys].filter(
+    (key) => JSON.stringify(before?.[key]) !== JSON.stringify(after?.[key]),
+  );
+  return changed.length === 0 ? "unknown" : changed.join(", ");
+}
+
 export function assertPreparedOutputs(root = ROOT) {
   const path = markerPath(root);
   let recorded;
@@ -518,13 +527,18 @@ export function assertPreparedOutputs(root = ROOT) {
   }
   const identity = toolchain(root);
   if (JSON.stringify(recorded?.toolchain) !== JSON.stringify(identity)) {
-    throw new Error("prepared package outputs are stale; run npm run build");
+    throw new Error(
+      `prepared package outputs are stale (toolchain: ${changedKeys(recorded?.toolchain, identity)}); run npm run build`,
+    );
   }
   const beforeOutputHash = inputState(root, identity);
   const outputsSha256 = outputDigest(realpathSync(root));
   assertSameInputs(beforeOutputHash, inputState(root), "verification");
-  if (JSON.stringify(recorded) !== JSON.stringify({ ...beforeOutputHash, outputsSha256 })) {
-    throw new Error("prepared package outputs are stale; run npm run build");
+  const current = { ...beforeOutputHash, outputsSha256 };
+  if (JSON.stringify(recorded) !== JSON.stringify(current)) {
+    throw new Error(
+      `prepared package outputs are stale (${changedKeys(recorded, current)}); run npm run build`,
+    );
   }
   return recorded;
 }
