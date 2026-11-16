@@ -61,7 +61,7 @@ describe("app pages", () => {
   }
 
   it("lists the tools and the workflows in the sidebar", async () => {
-    const view = await mount("button", 80, 120);
+    const view = await mount("button", 100, 120);
     for (const group of ["Tools", "Workflows"])
       expect(view.queryByRole("heading", { name: group }), group).not.toBeNull();
     for (const page of APP_PAGES)
@@ -165,7 +165,7 @@ describe("settings form", () => {
   it("reports the switch and the checkbox and resets", async () => {
     const view = await mount("settings-form");
     await view.user.press(view.getByRole("switch", { name: "Product news" }));
-    await view.user.press(view.getByRole("checkbox", { name: "Weekly digest" }));
+    await view.user.press(view.getByRole("switch", { name: "Weekly digest" }));
     expect(view.queryByText("News off, digest on.", { exact: false })).not.toBeNull();
     await view.user.press(view.getByRole("button", { name: "Reset" }));
     expect(view.queryByText("Reset to the defaults", { exact: false })).not.toBeNull();

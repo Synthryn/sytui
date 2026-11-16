@@ -1,4 +1,13 @@
-import { useCallback, useRef, useState, type ReactElement, type ReactNode, type Ref } from "react";
+import {
+  createContext,
+  useCallback,
+  useRef,
+  useState,
+  type ReactElement,
+  type ReactNode,
+  type Ref,
+  type RefObject,
+} from "react";
 import type { DirectHandle, DirectScrollEvent } from "sytui";
 
 interface ScrollState {
@@ -85,6 +94,25 @@ function Track(props: {
  * content measured before, the thumb is drawn in the same frame as the content rather than one
  * frame later. `handle` is the scrolling element, for scrolling it from elsewhere.
  */
+/** A ref to the scrolling view that also hands the view to a caller's `outer` ref. */
+function useSharedHandle(
+  outer: Ref<DirectHandle> | undefined,
+): readonly [RefObject<DirectHandle | null>, (node: DirectHandle | null) => void] {
+  const panel = useRef<DirectHandle | null>(null);
+  const attach = useCallback(
+    (node: DirectHandle | null): void => {
+      panel.current = node;
+      if (typeof outer === "function") outer(node);
+      else if (outer !== null && outer !== undefined) outer.current = node;
+    },
+    [outer],
+  );
+  return [panel, attach];
+}
+
+/** The panel's measured width in columns (`null` before its first layout); only a resize changes it, so a page switch renders once. */
+export const PanelWidth = createContext<number | null>(null);
+
 export function ScrollPanel(props: {
   readonly className?: string;
   readonly contentKey?: string;
@@ -96,17 +124,9 @@ export function ScrollPanel(props: {
   const [dragging, setDragging] = useState(false);
   const epoch = `${props.contentKey ?? ""}\u0000${String(props.visit ?? 0)}`;
   const [shown, setShown] = useState(epoch);
-  const panel = useRef<DirectHandle | null>(null);
-  const outer = props.handle;
-  const attach = useCallback(
-    (node: DirectHandle | null): void => {
-      panel.current = node;
-      if (typeof outer === "function") outer(node);
-      else if (outer !== null && outer !== undefined) outer.current = node;
-    },
-    [outer],
-  );
+  const [panel, attach] = useSharedHandle(props.handle);
   const measured = useRef<(ScrollState & { readonly width: number }) | null>(null);
+  const [width, setWidth] = useState<number | null>(null);
   /** Content rows per `contentKey` at the measured width and viewport. */
   const extents = useRef(new Map<string | undefined, number>());
   /** The row a wheel or key gesture asked for, until a measured frame shows it. */
@@ -146,6 +166,7 @@ export function ScrollPanel(props: {
       width: rect.width,
     };
     measured.current = next;
+    if (rect.width !== width) setWidth(rect.width);
     extents.current.set(props.contentKey, next.extent);
     place(thumbOf(next));
   };
@@ -201,7 +222,7 @@ export function ScrollPanel(props: {
         className={`flex flex-col flex-1 min-w-0 min-h-0 overflow-y-auto ${props.className ?? ""}`}
         {...{ ref: attach, onLayoutChange: measure, onScroll }}
       >
-        {props.children}
+        <PanelWidth.Provider value={width}>{props.children}</PanelWidth.Provider>
       </view>
       <Track
         thumb={thumb}

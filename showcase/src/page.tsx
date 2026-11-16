@@ -1,7 +1,23 @@
-import { useState, type ReactElement, type ReactNode } from "react";
-import { Button, Heading, Keyboard, Text, type ComponentDoc, type SytuiClipboard } from "sytui";
-import { highlightLine, type CodeToken } from "./highlight.ts";
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactElement,
+  type ReactNode,
+} from "react";
+import {
+  Button,
+  Heading,
+  Keyboard,
+  useRenderContext,
+  type ComponentDoc,
+  type SytuiClipboard,
+} from "sytui";
+import { wrapCode, type CodeToken } from "./highlight.ts";
 import { ICON } from "./icons.ts";
+import { PanelWidth } from "./scroll.tsx";
 
 export type Clipboard = Pick<SytuiClipboard, "write">;
 
@@ -12,15 +28,83 @@ export const ROLE = {
   document: { role: "document" },
 };
 
-const PROSE = "whitespace-normal text-muted-foreground";
+/** Body text: the primary tone, so long prose stays readable. */
+const PROSE = "whitespace-normal text-foreground";
 
-export function Section({ title, children }: { title: string; children: ReactNode }): ReactElement {
+/** Columns of the page content. */
+const WidthContext = createContext(80);
+
+/** From this content width a table is a row of columns; below, each entry stacks. */
+const TABLE_FROM = 72;
+/** Code longer than this many lines starts collapsed to `COLLAPSED_LINES`. */
+const COLLAPSE_ABOVE = 25;
+const COLLAPSED_LINES = 12;
+const COPIED_FOR_MS = 2000;
+
+const clamp = (value: number, low: number, high: number): number =>
+  Math.max(low, Math.min(high, value));
+const longest = (values: readonly string[]): number =>
+  values.reduce((most, value) => Math.max(most, value.length), 0);
+const column = (cells: number): { width: string } => ({ width: `${String(cells)}ch` });
+
+/** A heading with room above; the page's sections carry a rule, sub-examples only a lighter heading. */
+export function Section({
+  title,
+  level = 2,
+  children,
+}: {
+  title: string;
+  level?: 2 | 3;
+  children: ReactNode;
+}): ReactElement {
   return (
-    <view className="flex flex-col" aria-label={title} {...ROLE.region}>
-      <Heading level={2} className="text-foreground font-bold">
+    <view
+      className={`flex flex-col ${level === 2 ? "mt-2" : "mt-1"}`}
+      aria-label={title}
+      {...ROLE.region}
+    >
+      <Heading
+        level={level}
+        className={level === 2 ? "text-foreground font-bold" : "text-foreground font-bold"}
+      >
         {title}
       </Heading>
+      {level === 2 ? <Rule strong /> : null}
       {children}
+    </view>
+  );
+}
+
+function Rule({ strong = false }: { strong?: boolean }): ReactElement {
+  return (
+    <view
+      className={`w-full border-t ${strong ? "border-border" : "border-secondary"}`}
+      aria-hidden
+    />
+  );
+}
+
+/** Text whose `backtick` spans read as inline code; words wrap only when a span is present. */
+function Rich({ text, className = PROSE }: { text: string; className?: string }): ReactElement {
+  if (!text.includes("`")) return <text className={`whitespace-normal ${className}`}>{text}</text>;
+  const words = text.match(/(?:[^\s`]|`[^`]*`)+/gu) ?? [];
+  return (
+    <view className="flex flex-row flex-wrap gap-x-1">
+      {words.map((word, index) => (
+        <view key={index} className="flex flex-row">
+          {word.split(/(`[^`]*`)/u).map((part, at) =>
+            part === "" ? null : part.length > 1 && part.startsWith("`") && part.endsWith("`") ? (
+              <text key={at} className="whitespace-pre bg-muted text-foreground rounded-md px-1">
+                {part.slice(1, -1)}
+              </text>
+            ) : (
+              <text key={at} className={`whitespace-pre ${className}`}>
+                {part}
+              </text>
+            ),
+          )}
+        </view>
+      ))}
     </view>
   );
 }
@@ -30,24 +114,31 @@ const FRAME = "flex flex-col bg-background rounded-xl px-3 py-1";
 
 const CODE_COLOR: Readonly<Record<CodeToken["kind"], string>> = {
   plain: "text-foreground",
-  keyword: "text-pink-700 dark:text-pink-400",
-  string: "text-emerald-700 dark:text-emerald-400",
-  tag: "text-orange-700 dark:text-orange-400",
-  number: "text-sky-700 dark:text-sky-400",
+  keyword: "text-pink-800 dark:text-pink-300",
+  string: "text-emerald-800 dark:text-emerald-300",
+  tag: "text-orange-800 dark:text-orange-300",
+  number: "text-sky-800 dark:text-sky-300",
   comment: "text-muted-foreground",
 };
 
-/** Source with colours, one row per line; leading spaces are kept so the indentation reads. */
+/** Source rows, wrapped to the width this view is given (leading spaces are kept as indentation). */
 function Code({ source }: { source: string }): ReactElement {
+  const page = useContext(WidthContext);
+  // The page less the example frame (6 cells).
+  const width = page - 6;
+  const rows = useMemo(
+    () => source.split("\n").flatMap((line) => (line === "" ? [[]] : wrapCode(line, width))),
+    [source, width],
+  );
   return (
-    <view className="flex flex-col flex-1 min-w-0 overflow-hidden">
-      {source.split("\n").map((line, row) => (
+    <view className="flex flex-col min-w-0 overflow-hidden">
+      {rows.map((tokens, row) => (
         <view key={row} className="flex flex-row">
-          {line === "" ? (
+          {tokens.length === 0 ? (
             <text> </text>
           ) : (
-            highlightLine(line).map((token, column) => (
-              <text key={column} className={`whitespace-pre ${CODE_COLOR[token.kind]}`}>
+            tokens.map((token, at) => (
+              <text key={at} className={`whitespace-pre ${CODE_COLOR[token.kind]}`}>
                 {token.text}
               </text>
             ))
@@ -58,184 +149,353 @@ function Code({ source }: { source: string }): ReactElement {
   );
 }
 
-/** Name, type and description in one row from 96 columns, stacked below. */
-function Entry(props: {
-  name: string;
-  type?: string;
-  extra?: string;
-  description: string;
-}): ReactElement {
-  return (
-    <view className="flex flex-col 2xl:flex 2xl:flex-row 2xl:gap-2 mb-1">
-      <view className="flex flex-row gap-1 2xl:w-[48ch] 2xl:shrink-0">
-        <text className="font-bold text-foreground">{props.name}</text>
-        {props.type === undefined ? null : (
-          <text className="text-muted-foreground whitespace-normal flex-1">{props.type}</text>
-        )}
-        {props.extra === undefined ? null : (
-          <text className="text-ring whitespace-normal max-w-[22ch]">{props.extra}</text>
-        )}
-      </view>
-      <text className={`${PROSE} 2xl:flex-1`}>{props.description}</text>
-    </view>
-  );
-}
-
-/** Centres an example with room around it; the example is at least 40 columns wide. */
-function Stage({ children }: { children: ReactNode }): ReactElement {
-  return (
-    <view className="flex flex-col items-center py-1">
-      <view className="flex flex-col min-w-[40ch] max-w-full">{children}</view>
-    </view>
-  );
-}
-
-function Demos({ doc }: { doc: ComponentDoc }): ReactElement {
-  return (
-    <>
-      {(doc.variants ?? []).map(({ title, Demo }) => (
-        <Section key={title} title={title}>
-          <view className={FRAME}>
-            <Stage>
-              <Demo />
-            </Stage>
-          </view>
-        </Section>
-      ))}
-    </>
-  );
-}
-
-function SourceBlock({
-  doc,
+/** Code with a header row holding the language and the copy button; long sources start collapsed. */
+function CodeBlock({
+  source,
+  title,
   clipboard,
 }: {
-  doc: ComponentDoc;
+  source: string;
+  title?: string;
   clipboard?: Clipboard;
 }): ReactElement {
   const [status, setStatus] = useState("");
+  const [expanded, setExpanded] = useState(false);
+  const copied = status.startsWith("Copied");
+  useEffect(() => {
+    if (!copied) return undefined;
+    const timer = setTimeout(() => setStatus(""), COPIED_FOR_MS);
+    return () => clearTimeout(timer);
+  }, [copied, status]);
   const copy = (): void => {
     if (clipboard === undefined) {
       setStatus("Copy needs a terminal with clipboard access");
       return;
     }
-    void clipboard.write(doc.source).then((receipt) => {
+    void clipboard.write(source).then((receipt) => {
       setStatus(
         receipt.ok
-          ? `Copied ${String(doc.source.length)} characters (OSC 52, ${receipt.acceptance})`
+          ? `Copied ${String(source.length)} characters (OSC 52, ${receipt.acceptance})`
           : `Copy failed: ${receipt.message}`,
       );
       return undefined;
     });
   };
+  const lines = source.split("\n");
+  const collapsible = lines.length > COLLAPSE_ABOVE;
+  const shown = collapsible && !expanded ? lines.slice(0, COLLAPSED_LINES).join("\n") : source;
   return (
-    <view className={`${FRAME} gap-1`} aria-label="Example" {...ROLE.region}>
-      <Stage>
-        <doc.Demo />
-      </Stage>
-      <view className="flex flex-row gap-2 bg-card rounded-lg px-2 py-1">
-        <Code source={doc.source} />
-        <view className="flex flex-col items-end shrink-0">
-          <Button size="sm" variant="quiet" onPress={copy} aria-label="Copy source">
-            {status.startsWith("Copied") ? `${ICON.check} Copied` : `${ICON.copy} Copy`}
+    <view className="flex flex-col bg-card rounded-lg px-2 py-1">
+      <view className="flex flex-row items-center gap-2">
+        <text
+          {...ROLE.status}
+          className={`flex-1 min-w-0 whitespace-normal ${status === "" ? "text-muted-foreground" : "text-foreground"}`}
+        >
+          {status === "" ? "tsx" : status}
+        </text>
+        <Button
+          size="sm"
+          variant="secondary"
+          onPress={copy}
+          aria-label={title === undefined ? "Copy source" : `Copy ${title} source`}
+        >
+          {copied ? `${ICON.check} Copied` : `${ICON.copy} Copy`}
+        </Button>
+      </view>
+      <Code source={shown} />
+      {collapsible ? (
+        <view className="flex flex-row">
+          <Button size="sm" variant="quiet" onPress={() => setExpanded(!expanded)}>
+            {expanded ? "Show less" : `Show all ${String(lines.length)} lines`}
           </Button>
         </view>
+      ) : null}
+    </view>
+  );
+}
+
+/** Centres an example in its card; the example is at least 40 columns wide when the page has room. */
+function Stage({ children }: { children: ReactNode }): ReactElement {
+  const roomy = useContext(WidthContext) >= 52;
+  return (
+    <view className="flex flex-col items-center py-1">
+      <view className={`flex flex-col max-w-full ${roomy ? "min-w-[40ch]" : "w-full"}`}>
+        {children}
       </view>
-      {status === "" ? null : (
-        <text {...ROLE.status} className="text-muted-foreground">
-          {status}
-        </text>
+    </view>
+  );
+}
+
+function Example({
+  Demo,
+  source,
+  title,
+  clipboard,
+}: {
+  Demo: () => ReactElement;
+  source: string | undefined;
+  title?: string;
+  clipboard?: Clipboard;
+}): ReactElement {
+  return (
+    <view
+      className={FRAME}
+      aria-label={title === undefined ? "Example" : `${title} example`}
+      {...ROLE.region}
+    >
+      <Stage>
+        <Demo />
+      </Stage>
+      {source === undefined ? null : (
+        <CodeBlock source={source} title={title} {...(clipboard ? { clipboard } : {})} />
       )}
     </view>
   );
 }
 
-function List({ items, empty }: { items: readonly ReactNode[]; empty: string }): ReactElement {
-  return items.length === 0 ? <text className="text-muted-foreground">{empty}</text> : <>{items}</>;
+function Variants({
+  doc,
+  clipboard,
+}: {
+  doc: ComponentDoc;
+  clipboard?: Clipboard;
+}): ReactElement | null {
+  const variants = doc.variants ?? [];
+  if (variants.length === 0) return null;
+  return (
+    <Section title="Examples">
+      {variants.map(({ title, Demo, source }) => (
+        <Section key={`${doc.slug}:${title}`} title={title} level={3}>
+          <Example
+            Demo={Demo}
+            source={source}
+            title={title}
+            {...(clipboard ? { clipboard } : {})}
+          />
+        </Section>
+      ))}
+    </Section>
+  );
+}
+
+interface Row {
+  name: string;
+  type?: string | undefined;
+  default?: string | undefined;
+  description: string;
+}
+
+/**
+ * Name, type, default and description as a table with a header row; a column only exists when some
+ * row has a value for it. Below `TABLE_FROM` columns each entry stacks: name and type, default, text.
+ */
+function DocTable({ rows }: { rows: readonly Row[] }): ReactElement {
+  const width = useContext(WidthContext);
+  const hasType = rows.some((row) => row.type !== undefined);
+  const hasDefault = rows.some((row) => row.default !== undefined);
+  if (width < TABLE_FROM) {
+    return (
+      <view className="flex flex-col">
+        {rows.map((row) => (
+          <view key={row.name} className="flex flex-col">
+            <Rule />
+            <view className="flex flex-row flex-wrap gap-x-2">
+              <text className="font-bold text-foreground">{row.name}</text>
+              {row.type === undefined ? null : (
+                <text className="text-ring whitespace-normal min-w-0">{row.type}</text>
+              )}
+            </view>
+            {row.default === undefined ? null : (
+              <view className="flex flex-row gap-1">
+                <text className="text-muted-foreground">default</text>
+                <text className="text-foreground whitespace-normal flex-1 min-w-0">
+                  {row.default}
+                </text>
+              </view>
+            )}
+            <Rich text={row.description} />
+          </view>
+        ))}
+      </view>
+    );
+  }
+  const nameCells = clamp(longest(rows.map((row) => row.name)) + 3, 10, 26);
+  const defaultCells = hasDefault
+    ? clamp(longest(rows.map((row) => row.default ?? "")) + 3, 10, 20)
+    : 0;
+  const typeCells = hasType
+    ? clamp(
+        longest(rows.map((row) => row.type ?? "")) + 3,
+        12,
+        Math.min(30, Math.max(12, width - nameCells - defaultCells - 28)),
+      )
+    : 0;
+  const header = (label: string, cells: number): ReactElement => (
+    <view className="shrink-0" style={column(cells)}>
+      <text className="font-bold text-foreground">{label}</text>
+    </view>
+  );
+  return (
+    <view className="flex flex-col">
+      <view className="flex flex-row">
+        {header("Name", nameCells)}
+        {hasType ? header("Type", typeCells) : null}
+        {hasDefault ? header("Default", defaultCells) : null}
+        <text className="font-bold text-foreground flex-1">Description</text>
+      </view>
+      <Rule strong />
+      {rows.map((row) => (
+        <view key={row.name} className="flex flex-col">
+          <view className="flex flex-row">
+            <view className="shrink-0 pr-2" style={column(nameCells)}>
+              <text className="font-bold text-foreground whitespace-normal">{row.name}</text>
+            </view>
+            {hasType ? (
+              <view className="shrink-0 pr-2" style={column(typeCells)}>
+                <text className="text-ring whitespace-normal">{row.type ?? ""}</text>
+              </view>
+            ) : null}
+            {hasDefault ? (
+              <view className="shrink-0 pr-2" style={column(defaultCells)}>
+                <text className="text-foreground whitespace-normal">{row.default ?? ""}</text>
+              </view>
+            ) : null}
+            <view className="flex flex-col flex-1 min-w-0">
+              <Rich text={row.description} />
+            </view>
+          </view>
+          <Rule />
+        </view>
+      ))}
+    </view>
+  );
+}
+
+function Keys({ keys }: { keys: ComponentDoc["keys"] }): ReactElement {
+  const width = useContext(WidthContext);
+  const cells = clamp(longest(keys.map((entry) => entry.key)) + 4, 10, Math.floor(width * 0.4));
+  return (
+    <view className="flex flex-col">
+      <view className="flex flex-row">
+        <view className="shrink-0" style={column(cells)}>
+          <text className="font-bold text-foreground">Key</text>
+        </view>
+        <text className="font-bold text-foreground flex-1">Action</text>
+      </view>
+      <Rule strong />
+      {keys.map((entry) => (
+        <view key={entry.key} className="flex flex-col">
+          <view className="flex flex-row">
+            <view className="flex flex-row shrink-0 pr-2" style={column(cells)}>
+              <Keyboard className="bg-secondary text-secondary-foreground font-bold px-1 w-fit rounded-md">
+                {entry.key}
+              </Keyboard>
+            </view>
+            <view className="flex flex-col flex-1 min-w-0">
+              <Rich text={entry.action} />
+            </view>
+          </view>
+          <Rule />
+        </view>
+      ))}
+    </view>
+  );
+}
+
+function Accessibility({ a11y }: { a11y: ComponentDoc["a11y"] }): ReactElement {
+  const facts: readonly (readonly [string, string])[] = [
+    ["Role", a11y.role],
+    ["Name", a11y.name],
+    ["States", a11y.states.join(", ")],
+  ];
+  return (
+    <view className="flex flex-col">
+      {facts.map(([label, value]) =>
+        value === "" ? null : (
+          <view key={label} className="flex flex-row">
+            <view className="shrink-0" style={column(10)}>
+              <text className="font-bold text-foreground">{label}</text>
+            </view>
+            <view className="flex flex-col flex-1 min-w-0">
+              <Rich text={value} />
+            </view>
+          </view>
+        ),
+      )}
+      {a11y.notes.length === 0 ? null : <view className="h-1" />}
+      {a11y.notes.map((note) => (
+        <view key={note} className="flex flex-row gap-1">
+          <text className="text-muted-foreground shrink-0">•</text>
+          <view className="flex flex-col flex-1 min-w-0">
+            <Rich text={note} />
+          </view>
+        </view>
+      ))}
+    </view>
+  );
 }
 
 /** The documentation page of one component. */
 export function DocPage({
   doc,
   clipboard,
+  cells = false,
 }: {
   doc: ComponentDoc;
   clipboard?: Clipboard;
+  /** The cell route draws no scaled glyphs, so the title takes one row instead of three. */
+  cells?: boolean;
 }): ReactElement {
+  // Before the panel's first layout the window width stands in; the measured width replaces it once.
+  const measured = useContext(PanelWidth);
+  const columns = useRenderContext().viewport.columns;
+  const width = Math.min(112, measured ?? columns);
   return (
-    <view
-      className="flex flex-col gap-1 w-full max-w-[112ch]"
-      {...ROLE.document}
-      aria-label={doc.name}
-    >
-      <view className="flex flex-col">
-        <Heading level={1} className="text-foreground font-bold text-3xl">
-          {doc.name}
-        </Heading>
-        <Text className={PROSE}>{doc.description}</Text>
-      </view>
-      <SourceBlock key={doc.slug} doc={doc} clipboard={clipboard} />
-      <Demos doc={doc} />
-      <Section title="Props">
-        <List
-          empty="No props."
-          items={doc.props.map((prop) => (
-            <Entry
-              key={prop.name}
-              name={prop.name}
-              type={prop.type}
-              extra={prop.default === undefined ? undefined : `= ${prop.default}`}
-              description={prop.description}
-            />
-          ))}
+    <WidthContext.Provider value={width}>
+      <view
+        className="flex flex-col gap-1 w-full max-w-[112ch]"
+        {...ROLE.document}
+        aria-label={doc.name}
+      >
+        <view className="flex flex-col">
+          <Heading level={1} className={`text-foreground font-bold ${cells ? "" : "text-3xl"}`}>
+            {doc.name}
+          </Heading>
+          <view className="flex flex-col max-w-[96ch]">
+            <Rich text={doc.description} />
+          </view>
+        </view>
+        <Example
+          key={doc.slug}
+          Demo={doc.Demo}
+          source={doc.source}
+          {...(clipboard ? { clipboard } : {})}
         />
-      </Section>
-      <Section title="Keyboard">
-        <List
-          empty="No keyboard interaction."
-          items={doc.keys.map((entry) => (
-            <view key={entry.key} className="flex flex-row gap-2">
-              <Keyboard>{entry.key}</Keyboard>
-              <text className={`${PROSE} flex-1`}>{entry.action}</text>
-            </view>
-          ))}
-        />
-      </Section>
-      <Section title="Accessibility">
-        <Entry name="role" type={doc.a11y.role} description={`Name: ${doc.a11y.name}`} />
-        {doc.a11y.states.length === 0 ? null : (
-          <Entry name="states" type={doc.a11y.states.join(", ")} description="Published states." />
+        <Variants doc={doc} {...(clipboard ? { clipboard } : {})} />
+        {doc.props.length === 0 ? null : (
+          <Section title="Props">
+            <DocTable rows={doc.props} />
+          </Section>
         )}
-        <List
-          empty=""
-          items={doc.a11y.notes.map((note) => (
-            <text key={note} className={PROSE}>
-              {`- ${note}`}
-            </text>
-          ))}
-        />
-      </Section>
-      <Section title="Render props">
-        <List
-          empty="No render props."
-          items={doc.renderProps.map((value) => (
-            <Entry
-              key={value.name}
-              name={value.name}
-              type={value.type}
-              description={value.description}
-            />
-          ))}
-        />
-      </Section>
-      <Section title="Data attributes">
-        <List
-          empty="No data attributes."
-          items={doc.dataAttributes.map((value) => (
-            <Entry key={value.name} name={value.name} description={value.description} />
-          ))}
-        />
-      </Section>
-    </view>
+        {doc.renderProps.length === 0 ? null : (
+          <Section title="Render props">
+            <DocTable rows={doc.renderProps} />
+          </Section>
+        )}
+        {doc.dataAttributes.length === 0 ? null : (
+          <Section title="Data attributes">
+            <DocTable rows={doc.dataAttributes} />
+          </Section>
+        )}
+        {doc.keys.length === 0 ? null : (
+          <Section title="Keyboard">
+            <Keys keys={doc.keys} />
+          </Section>
+        )}
+        <Section title="Accessibility">
+          <Accessibility a11y={doc.a11y} />
+        </Section>
+      </view>
+    </WidthContext.Provider>
   );
 }

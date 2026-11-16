@@ -2,7 +2,6 @@ import { useState, type ReactElement } from "react";
 import {
   Button,
   Cell,
-  Checkbox,
   Column,
   Dialog,
   DialogTrigger,
@@ -36,6 +35,7 @@ import {
   TreeItem,
   TreeItemContent,
   type TableProps,
+  useRenderContext,
   type TreeItemRenderProps,
 } from "sytui";
 import { ROLE } from "./page.tsx";
@@ -69,6 +69,7 @@ function textField(props: {
   label: string;
   hint: string;
   required?: boolean;
+  placeholder?: string;
   defaultValue?: string;
   validate?: (value: string) => string | null;
 }): ReactElement {
@@ -81,7 +82,7 @@ function textField(props: {
       className="flex flex-col flex-1 min-w-[24ch]"
     >
       <Label className="text-foreground font-bold">{props.label}</Label>
-      <Input />
+      <Input {...(props.placeholder === undefined ? {} : { placeholder: props.placeholder })} />
       <Text slot="description" className={PROSE}>
         {props.hint}
       </Text>
@@ -119,7 +120,7 @@ export function SettingsForm(): ReactElement {
   const [digest, setDigest] = useState(false);
   const [saved, setSaved] = useState("Nothing saved yet");
   return (
-    <view className="flex flex-col gap-1 w-full max-w-[96ch]">
+    <view className="flex flex-col gap-1 w-full max-w-[112ch]">
       <Form
         aria-label="Account settings"
         className="flex flex-col gap-1"
@@ -144,6 +145,7 @@ export function SettingsForm(): ReactElement {
               label: "Email",
               hint: "Used to sign in and for notifications.",
               required: true,
+              placeholder: "ada@example.com",
               validate: email,
             })}
           </view>
@@ -163,9 +165,9 @@ export function SettingsForm(): ReactElement {
           )}
           {settingRow(
             "A summary of team activity every Monday.",
-            <Checkbox className={SETTING} isSelected={digest} onChange={setDigest}>
+            <Switch className={SETTING} isSelected={digest} onChange={setDigest}>
               Weekly digest
-            </Checkbox>,
+            </Switch>,
           )}
         </Section>
         <view className="flex flex-row justify-end gap-2 px-3">
@@ -215,14 +217,43 @@ const PEOPLE: readonly Person[] = [
 type SortDescriptor = NonNullable<TableProps["sortDescriptor"]>;
 
 const COLUMNS = ["name", "role", "team", "status"] as const;
+const HEADINGS = { name: "Name", role: "Role", team: "Team", status: "Status" } as const;
+/** The page width (columns) a column needs beyond the ones before it; narrower pages hide it, the details Sheet keeps every field. */
+const COLUMN_FITS = { name: 0, status: 28, role: 40, team: 54 } as const;
+/** The columns a terminal this wide leaves for the page: the sidebar (from 90 columns), padding and the checkbox. */
+export const pageWidth = (columns: number): number => columns - (columns < 90 ? 0 : 28) - 14;
+
+/** A header cell for `name`, or nothing on a page too narrow for it. */
+const header = (name: (typeof COLUMNS)[number], width: number): ReactElement | null =>
+  width < COLUMN_FITS[name] ? null : (
+    <Column
+      id={name}
+      aria-label={HEADINGS[name]}
+      isRowHeader={name === "name"}
+      allowsSorting
+      width={name === "name" ? 20 : "1fr"}
+      className="font-bold"
+    >
+      {({ sortDirection }) =>
+        `${HEADINGS[name]}${sortDirection === undefined ? "" : sortDirection === "ascending" ? " ▲" : " ▼"}`
+      }
+    </Column>
+  );
+
+const cell = (
+  person: Person,
+  name: (typeof COLUMNS)[number],
+  width: number,
+): ReactElement | null => (width < COLUMN_FITS[name] ? null : <Cell>{person[name]}</Cell>);
 
 /** A searchable, sortable, selectable table whose rows open a detail Sheet. */
 export function PeopleTable(): ReactElement {
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<SortDescriptor>({ column: "name", direction: "ascending" });
-  const [selected, setSelected] = useState(0);
+  const [selected, setSelected] = useState<readonly string[]>([]);
   const [open, setOpen] = useState(false);
   const [activeId, setActiveId] = useState("ada");
+  const width = pageWidth(useRenderContext().viewport.columns);
   const needle = query.trim().toLowerCase();
   const column = COLUMNS.find((name) => name === sort.column) ?? "name";
   const rows = PEOPLE.filter((person) =>
@@ -249,44 +280,47 @@ export function PeopleTable(): ReactElement {
         selectionMode="multiple"
         sortDescriptor={sort}
         onSortChange={setSort}
-        dependencies={[rows.map((person) => person.id).join(",")]}
-        onSelectionChange={(keys) => setSelected(keys === "all" ? rows.length : keys.size)}
+        dependencies={[rows.map((person) => person.id).join(","), String(width)]}
+        onSelectionChange={(keys) =>
+          setSelected(keys === "all" ? rows.map((person) => person.id) : [...keys].map(String))
+        }
         onRowAction={(key) => {
           setActiveId(String(key));
           setOpen(true);
         }}
       >
         <TableHeader>
-          <Column id="name" isRowHeader allowsSorting width={20}>
-            Name
-          </Column>
-          <Column id="role" allowsSorting>
-            Role
-          </Column>
-          <Column id="team" allowsSorting>
-            Team
-          </Column>
-          <Column id="status" allowsSorting>
-            Status
-          </Column>
+          {header("name", width)}
+          {header("role", width)}
+          {header("team", width)}
+          {header("status", width)}
         </TableHeader>
         <TableBody>
           {rows.map((person) => (
             <Row key={person.id} id={person.id}>
               <Cell>{person.name}</Cell>
-              <Cell>{person.role}</Cell>
-              <Cell>{person.team}</Cell>
-              <Cell>{person.status}</Cell>
+              {cell(person, "role", width)}
+              {cell(person, "team", width)}
+              {cell(person, "status", width)}
             </Row>
           ))}
         </TableBody>
       </Table>
       <view className="flex flex-row gap-2 items-center">
         <text {...ROLE.status} className={PROSE}>
-          {`${String(rows.length)} of ${String(PEOPLE.length)} shown, ${String(selected)} selected`}
+          {`${String(rows.length)} of ${String(PEOPLE.length)} shown, ${String(selected.length)} selected`}
         </text>
+        <Button
+          variant="secondary"
+          isDisabled={selected.length === 0}
+          onPress={() => {
+            setActiveId(selected[0] ?? activeId);
+            setOpen(true);
+          }}
+        >
+          Details
+        </Button>
         <DialogTrigger isOpen={open} onOpenChange={setOpen}>
-          <Button variant="secondary">Details</Button>
           <Sheet side="right" isDismissable>
             <Dialog aria-label="Person details" className="flex flex-col gap-1 p-1">
               <Heading slot="title" level={2} className="font-bold text-ring">
@@ -367,24 +401,27 @@ export function EditorLayout(): ReactElement {
       setStatus("Closed every file");
     }
   };
+  const wide = pageWidth(useRenderContext().viewport.columns) >= 56;
   return (
     <view className="flex flex-col gap-1">
       <MenuTrigger>
-        <Button variant="secondary">File</Button>
-        <Popover>
-          <Menu aria-label="File" onAction={menu}>
+        <Button variant="secondary" className="self-start">
+          File
+        </Button>
+        <Popover className="bg-background border border-ring rounded-lg">
+          <Menu aria-label="File" onAction={menu} className="bg-background">
             <MenuItem id="save">Save</MenuItem>
             <MenuItem id="close">Close tab</MenuItem>
             <MenuItem id="close-all">Close all</MenuItem>
           </Menu>
         </Popover>
       </MenuTrigger>
-      <view className="flex flex-col gap-1 2xl:flex 2xl:flex-row 2xl:gap-2">
+      <view className={`flex ${wide ? "flex-row gap-2" : "flex-col gap-1"}`}>
         <Tree
           aria-label="Files"
           defaultExpandedKeys={["src"]}
           onAction={(key) => open(String(key))}
-          className="flex flex-col 2xl:w-[24ch] 2xl:shrink-0"
+          className={`flex flex-col bg-background rounded-lg px-1 py-1 ${wide ? "w-[24ch] shrink-0" : ""}`}
         >
           {folder("src", ["src/main.ts", "src/app.tsx"])}
           {folder("docs", ["docs/README.md"])}
@@ -404,7 +441,7 @@ export function EditorLayout(): ReactElement {
               </TabList>
               {openFiles.map((path) => (
                 <TabPanel key={path} id={path}>
-                  <view className="flex flex-col bg-background rounded-lg px-2">
+                  <view className="flex flex-col bg-background rounded-lg px-2 py-1 min-h-[8rem]">
                     <text className="whitespace-pre text-foreground">{FILES[path] ?? ""}</text>
                   </view>
                 </TabPanel>

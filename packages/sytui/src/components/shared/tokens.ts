@@ -57,7 +57,7 @@ export const DEFAULT_COMPONENT_THEME: Readonly<Record<`--color-${ComponentToken}
     "--color-secondary": "#34343a",
     "--color-secondary-foreground": "#f4f4f5",
     "--color-muted": "#2a2a2f",
-    "--color-muted-foreground": "#a1a1aa",
+    "--color-muted-foreground": "#b4b4bd",
     "--color-border": "#71717a",
     "--color-ring": "#a5b4fc",
     "--color-destructive": "#f87171",

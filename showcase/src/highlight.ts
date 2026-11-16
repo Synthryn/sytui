@@ -65,3 +65,48 @@ export function highlightLine(line: string): readonly CodeToken[] {
   }
   return merged;
 }
+
+/**
+ * One source line as display rows no wider than `width` cells. A row breaks at the last space that
+ * fits (else mid-word); continuation rows are indented two cells past the line's own indentation.
+ */
+export function wrapCode(line: string, width: number): readonly (readonly CodeToken[])[] {
+  const tokens = highlightLine(line);
+  const room = Math.max(8, width);
+  if (line.length <= room) return [tokens];
+  const indent = Math.min(line.length - line.trimStart().length + 2, Math.floor(room / 2));
+  const rows: (readonly CodeToken[])[] = [];
+  let start = 0;
+  while (start < line.length) {
+    const capacity = start === 0 ? room : room - indent;
+    let end = Math.min(line.length, start + capacity);
+    let next = end;
+    if (end < line.length) {
+      const space = line.lastIndexOf(" ", end);
+      if (space > start + (start === 0 ? indent : 0)) {
+        end = space;
+        next = space + 1;
+      }
+    }
+    rows.push(sliceTokens(tokens, start, end, start === 0 ? 0 : indent));
+    start = next;
+  }
+  return rows;
+}
+
+/** The part of `tokens` between two offsets of their line, led by `indent` plain spaces. */
+function sliceTokens(
+  tokens: readonly CodeToken[],
+  from: number,
+  to: number,
+  indent: number,
+): readonly CodeToken[] {
+  const slice: CodeToken[] = indent > 0 ? [{ text: " ".repeat(indent), kind: "plain" }] : [];
+  let offset = 0;
+  for (const token of tokens) {
+    const text = token.text.slice(Math.max(0, from - offset), Math.max(0, to - offset));
+    if (text !== "") slice.push({ text, kind: token.kind });
+    offset += token.text.length;
+  }
+  return slice;
+}

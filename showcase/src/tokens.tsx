@@ -11,12 +11,14 @@ import {
   ListBox,
   ListBoxItem,
   componentThemeCss,
+  useRenderContext,
 } from "sytui";
 import { TOKEN_NAMES, type TokenName, type TokenSet } from "./theme.ts";
 import type { AppPageProps } from "./app-page.ts";
 import { ROLE, Section, type Clipboard } from "./page.tsx";
+import { pageWidth } from "./workflows.tsx";
 
-const PRESETS = ["#38bdf8", "#ef4444", "#f5a524", "#30a46c", "#8e4ec6", "#fafafa", "#27272a"];
+const PRESETS = ["#38bdf8", "#ef4444", "#f5a524", "#30a46c", "#8e4ec6", "#fafafa", "#71717a"];
 /** The `@theme { ... }` block of `tokens`, ready for a Tailwind v4 stylesheet. */
 export function themeBlock(tokens: TokenSet): string {
   return componentThemeCss(tokens);
@@ -95,12 +97,13 @@ function Export(props: { block: string; clipboard?: Clipboard | undefined }): Re
 export function TokenEditor(props: AppPageProps): ReactElement {
   const [token, setToken] = useState<TokenName>("--color-primary");
   const { tokens, mode, clipboard } = props;
+  const wide = pageWidth(useRenderContext().viewport.columns) >= 56;
   return (
     <view className="flex flex-col gap-1">
       <text className="whitespace-pre-wrap text-muted-foreground">
         {`Pick a token and change its colour: every component re-themes at once. Editing the ${mode} theme. Radius and spacing tokens do not apply: the terminal draws on a cell grid.`}
       </text>
-      <view className="flex flex-col gap-1 2xl:flex 2xl:flex-row 2xl:gap-2">
+      <view className={`flex ${wide ? "flex-row gap-2" : "flex-col gap-1"}`}>
         <ListBox
           aria-label="Tokens"
           selectionMode="single"
@@ -110,11 +113,16 @@ export function TokenEditor(props: AppPageProps): ReactElement {
             const next = keys === "all" ? undefined : TOKEN_NAMES.find((name) => keys.has(name));
             if (next !== undefined) setToken(next);
           }}
-          className="flex flex-col 2xl:w-[26ch] 2xl:shrink-0"
+          className={`flex flex-col ${wide ? "w-[26ch] shrink-0" : ""}`}
         >
           {TOKEN_NAMES.map((name) => (
             <ListBoxItem key={name} id={name} textValue={label(name)}>
-              {label(name)}
+              <view className="flex flex-row gap-1 items-center">
+                <ColorSwatch color={tokens[name]} className="w-3 h-1">
+                  {"  "}
+                </ColorSwatch>
+                <text>{label(name)}</text>
+              </view>
             </ListBoxItem>
           ))}
         </ListBox>

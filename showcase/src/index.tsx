@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactElement } from "react";
+import { useEffect, useRef, useState, type ReactElement, type RefObject } from "react";
 import { COMPONENT_DOCS, GROUP_ORDER } from "sytui/_internal/docs";
 import {
   Button,
@@ -6,6 +6,7 @@ import {
   Input,
   Label,
   Link,
+  type LinkProps,
   Text,
   SearchField,
   ThemeProvider,
@@ -51,8 +52,12 @@ export interface ShowcaseState {
   readonly tokens: Readonly<Record<ThemeMode, TokenSet>>;
 }
 
-/** The viewport width below which the sidebar and the page take turns. */
-const NARROW_BELOW = 48;
+/** Below this many columns the sidebar and the page take turns (the sidebar sits behind Menu). */
+const COLLAPSE_BELOW = 90;
+/** Below this many columns the renderer and theme switches move into the opened menu. */
+const TINY_BELOW = 64;
+/** Below this many columns the sidebar drops its padding so the longest names fit. */
+const CRAMPED_BELOW = 26;
 /** Wide enough for the longest component name with room on both sides. */
 const NAV_WIDTH = "w-[28ch] shrink-0";
 const MODES: readonly ThemeMode[] = ["dark", "light"];
@@ -74,11 +79,15 @@ export interface ShowcaseProps {
   onRendererChange?: (next: Renderer, state: ShowcaseState) => void;
 }
 
+type PageKey = NonNullable<LinkProps["onKeyDown"]>;
+
 function Sidebar(props: {
   docs: readonly Entry[];
   filtering: boolean;
   slug: string;
   open: (doc: Entry) => void;
+  pageKey: PageKey;
+  cramped: boolean;
   className: string;
 }): ReactElement {
   const list = useRef<DirectHandle>(null);
@@ -95,10 +104,14 @@ function Sidebar(props: {
     const scroll = list.current?.getScroll() ?? null;
     if (!reveal.current || view === null || item === null || scroll === null) return;
     reveal.current = false;
-    const above = view.row - item.row;
-    const below = item.row + item.height - (view.row + view.height);
-    if (above > 0) list.current?.scrollTo(Math.max(0, scroll.offset.row - above - 1));
-    else if (below > 0) list.current?.scrollTo(scroll.offset.row + below + 1);
+    const margin = Math.min(3, Math.floor(view.height / 4));
+    const at = item.row - view.row;
+    // Only an item near an edge (or out of view) is moved, and then to the middle of the list.
+    if (at < margin || at + item.height > view.height - margin) {
+      list.current?.scrollTo(
+        Math.max(0, scroll.offset.row + at - Math.floor((view.height - item.height) / 2)),
+      );
+    }
   };
   const link = (doc: Entry, mark: boolean): ReactElement => (
     <view
@@ -109,8 +122,9 @@ function Sidebar(props: {
       <Link
         aria-current={doc.slug === props.slug ? "page" : undefined}
         onPress={() => props.open(doc)}
+        onKeyDown={props.pageKey}
         className={({ isCurrent, isHovered, isFocusVisible }) =>
-          `flex flex-row px-3 rounded-lg text-foreground ${
+          `flex flex-row ${props.cramped ? "" : "px-3"} rounded-lg text-foreground ${
             isCurrent ? "bg-secondary font-bold" : ""
           } ${isHovered && !isCurrent ? "bg-muted" : ""} ${
             isFocusVisible ? "ring-2 ring-ring" : ""
@@ -122,38 +136,42 @@ function Sidebar(props: {
     </view>
   );
   const top = props.docs[0];
+  const pad = props.cramped ? "" : "px-3";
   return (
-    <Toolbar
-      ref={list}
-      orientation="vertical"
-      aria-label="Components"
-      className={`${props.className} flex flex-col overflow-y-auto px-2`}
-    >
-      {props.filtering ? (
-        props.docs.length === 0 ? (
-          <text className="text-muted-foreground px-3">No component matches.</text>
-        ) : (
-          <>
-            <Heading level={2} className="text-muted-foreground px-3">
-              {`Results (${String(props.docs.length)}), Enter opens ›`}
-            </Heading>
-            {props.docs.map((doc) => link(doc, doc === top))}
-          </>
-        )
-      ) : (
-        GROUPS.map((group) => {
-          const members = props.docs.filter((doc) => doc.group === group);
-          return members.length === 0 ? null : (
-            <view key={group} className="flex flex-col mb-1">
-              <Heading level={2} className="text-muted-foreground px-3">
-                {group}
-              </Heading>
-              {members.map((doc) => link(doc, false))}
-            </view>
-          );
-        })
-      )}
-    </Toolbar>
+    <view className={`${props.className} flex flex-row min-h-0`}>
+      <ScrollPanel handle={list} contentKey="sidebar">
+        <Toolbar
+          orientation="vertical"
+          aria-label="Components"
+          className={`flex flex-col w-full ${props.cramped ? "" : "px-2"}`}
+        >
+          {props.filtering ? (
+            props.docs.length === 0 ? (
+              <text className={`text-muted-foreground ${pad}`}>No component matches.</text>
+            ) : (
+              <>
+                <Heading level={2} className={`text-muted-foreground ${pad}`}>
+                  {`Results (${String(props.docs.length)}), Enter opens ›`}
+                </Heading>
+                {props.docs.map((doc) => link(doc, doc === top))}
+              </>
+            )
+          ) : (
+            GROUPS.map((group) => {
+              const members = props.docs.filter((doc) => doc.group === group);
+              return members.length === 0 ? null : (
+                <view key={group} className="flex flex-col mb-1">
+                  <Heading level={2} className={`text-muted-foreground ${pad}`}>
+                    {group}
+                  </Heading>
+                  {members.map((doc) => link(doc, false))}
+                </view>
+              );
+            })
+          )}
+        </Toolbar>
+      </ScrollPanel>
+    </view>
   );
 }
 
@@ -162,6 +180,8 @@ function Search(props: {
   query: string;
   change: (query: string) => void;
   submit: () => void;
+  pageKey: PageKey;
+  short: boolean;
 }): ReactElement {
   return (
     <SearchField
@@ -174,11 +194,24 @@ function Search(props: {
     >
       <view className="flex flex-row gap-1 w-full max-w-[44ch] bg-card rounded-full px-3">
         <Label className="text-muted-foreground">{ICON.search}</Label>
-        <Input placeholder="Search components" className="flex-1 min-w-0 text-foreground" />
+        <Input
+          placeholder={props.short ? "Search" : "Search components"}
+          onKeyDown={props.pageKey}
+          className="flex-1 min-w-0 text-foreground"
+        />
       </view>
     </SearchField>
   );
 }
+
+/** The footer legend, from the fullest wording that fits one line to the shortest, which wraps. */
+const LEGENDS: readonly string[] = [
+  "Tab moves between regions · ↑↓ in the list · Enter opens · Wheel, PgUp, PgDn scroll · Esc clears search · Copy button copies code · Ctrl+C quits",
+  "Tab regions · ↑↓ list · Enter opens · Wheel/PgUp/PgDn scroll · Esc clears search · Copy · Ctrl+C quits",
+  "Tab · ↑↓ list · Enter open · PgUp/PgDn scroll · Esc clear · Copy · ^C quit",
+  "PgUp/PgDn scroll · Esc clear · Copy · ^C quit",
+  "PgDn scroll · ^C quit",
+];
 
 /** The component documentation app: sidebar by group, filter field, one page per component. */
 export function Showcase(props: ShowcaseProps = {}): ReactElement {
@@ -188,11 +221,16 @@ export function Showcase(props: ShowcaseProps = {}): ReactElement {
   const [query, setQuery] = useState("");
   // Counts page openings, so opening the page already shown starts it at the top again.
   const [visit, setVisit] = useState(0);
-  // Below 48 columns the sidebar replaces the page while the menu is open or a filter is typed.
+  // Below COLLAPSE_BELOW columns the sidebar replaces the page while the menu is open or a filter is typed.
   const [menuOpen, setMenuOpen] = useState(false);
   const matches = filterDocs(ENTRIES, query);
   const filtering = query.trim() !== "";
-  const narrow = useRenderContext().viewport.columns < NARROW_BELOW;
+  const { columns } = useRenderContext().viewport;
+  const narrow = columns < COLLAPSE_BELOW;
+  const tiny = columns < TINY_BELOW;
+  const cramped = columns < CRAMPED_BELOW;
+  const pageRef = useRef<DirectHandle>(null);
+  const pageKey = pageKeyFor(pageRef);
   const showNav = !narrow || menuOpen || filtering;
   const showPage = !narrow || !showNav;
   const doc = ENTRIES.find((entry) => entry.slug === slug) ?? ENTRIES[0];
@@ -202,6 +240,19 @@ export function Showcase(props: ShowcaseProps = {}): ReactElement {
     setQuery("");
     setMenuOpen(false);
   };
+  const pills = (
+    <>
+      {props.onRendererChange === undefined ? null : (
+        <RendererSwitch
+          renderer={props.renderer ?? "kitty"}
+          change={(next) =>
+            props.onRendererChange?.(next, { slug: doc?.slug ?? slug, mode, tokens })
+          }
+        />
+      )}
+      <ThemeSwitch mode={mode} setMode={setMode} />
+    </>
+  );
   const toolbar = (
     <Toolbar aria-label="Appearance" className="flex flex-row gap-1 ml-auto">
       {narrow ? (
@@ -214,38 +265,18 @@ export function Showcase(props: ShowcaseProps = {}): ReactElement {
           {`${ICON.menu} Menu`}
         </Button>
       ) : null}
-      {props.onRendererChange === undefined ? null : (
-        <RendererSwitch
-          renderer={props.renderer ?? "kitty"}
-          change={(next) =>
-            props.onRendererChange?.(next, { slug: doc?.slug ?? slug, mode, tokens })
-          }
-        />
-      )}
-      <ToggleButtonGroup
-        aria-label="Theme"
-        disallowEmptySelection
-        selectedKeys={[mode]}
-        onSelectionChange={(keys) => {
-          const next = MODES.find((candidate) => keys.has(candidate));
-          if (next !== undefined) setMode(next);
-        }}
-      >
-        {MODES.map((candidate) => (
-          <ToggleButton key={candidate} id={candidate}>
-            {candidate}
-          </ToggleButton>
-        ))}
-      </ToggleButtonGroup>
+      {tiny ? null : pills}
     </Toolbar>
   );
   return (
     <ThemeProvider theme={tokens[mode]} mode={mode}>
       <view className="flex flex-col h-full w-full bg-background text-foreground">
         <view className={`flex ${narrow ? "flex-col" : "flex-row items-center"} gap-x-2 px-2 mb-1`}>
-          <view className={`flex flex-row items-center px-3 ${narrow ? "" : NAV_WIDTH}`}>
+          <view
+            className={`flex flex-row items-center gap-2 ${cramped ? "" : "px-3"} ${narrow ? "" : NAV_WIDTH}`}
+          >
             <Heading level={1} className="text-foreground font-bold">
-              SyTUI showcase
+              {cramped ? "SyTUI" : "SyTUI showcase"}
             </Heading>
             {narrow ? toolbar : null}
           </view>
@@ -256,9 +287,16 @@ export function Showcase(props: ShowcaseProps = {}): ReactElement {
               const first = matches[0];
               if (first !== undefined) open(first);
             }}
+            pageKey={pageKey}
+            short={columns < 32}
           />
           {narrow ? null : toolbar}
         </view>
+        {tiny && showNav && !filtering ? (
+          <Toolbar aria-label="Appearance" className="flex flex-row flex-wrap gap-x-1 px-2 mb-1">
+            {pills}
+          </Toolbar>
+        ) : null}
         <view className="flex flex-row flex-1 min-h-0">
           {showNav ? (
             <Sidebar
@@ -266,41 +304,111 @@ export function Showcase(props: ShowcaseProps = {}): ReactElement {
               filtering={filtering}
               slug={doc?.slug ?? ""}
               open={open}
+              pageKey={pageKey}
+              cramped={cramped}
               className={narrow ? "w-full" : NAV_WIDTH}
             />
           ) : null}
           {showPage ? (
             <view className="flex flex-col flex-1 min-w-0 bg-card rounded-xl px-4 py-1 mr-2">
-              <ScrollPanel className="items-center" contentKey={doc?.slug} visit={visit}>
-                {doc === undefined ? null : "Page" in doc ? (
-                  <AppPageView
-                    key={doc.slug}
-                    page={doc}
-                    mode={mode}
-                    tokens={tokens[mode]}
-                    setToken={(name, value) =>
-                      setTokens((current) => ({
-                        ...current,
-                        [mode]: { ...current[mode], [name]: value },
-                      }))
-                    }
-                    resetTokens={() =>
-                      setTokens((current) => ({ ...current, [mode]: THEMES[mode] }))
-                    }
-                    clipboard={props.clipboard}
-                  />
-                ) : (
-                  <DocPage doc={doc} clipboard={props.clipboard} />
-                )}
+              <ScrollPanel
+                className="items-center"
+                contentKey={doc?.slug}
+                visit={visit}
+                handle={pageRef}
+              >
+                <PageBody
+                  doc={doc}
+                  mode={mode}
+                  tokens={tokens}
+                  setTokens={setTokens}
+                  clipboard={props.clipboard}
+                  cells={props.renderer === "cell"}
+                />
               </ScrollPanel>
             </view>
           ) : null}
         </view>
-        <text className="text-muted-foreground px-4">
-          Tab moves between regions, arrows inside the list, Enter opens, Ctrl+C quits
-        </text>
+        <Legend columns={columns} />
       </view>
     </ThemeProvider>
+  );
+}
+
+/** PageUp and PageDown scroll the page from the search box and the sidebar, where they mean nothing else. */
+function pageKeyFor(page: RefObject<DirectHandle | null>): PageKey {
+  return (event) => {
+    const step = event.key === "PageDown" ? 1 : event.key === "PageUp" ? -1 : 0;
+    const view = page.current?.getRect() ?? null;
+    const scroll = page.current?.getScroll() ?? null;
+    if (step === 0 || event.modifiers.length > 0 || view === null || scroll === null) {
+      event.continuePropagation();
+      return;
+    }
+    event.preventDefault();
+    page.current?.scrollTo(Math.max(0, scroll.offset.row + step * Math.max(1, view.height - 1)));
+  };
+}
+
+function ThemeSwitch(props: { mode: ThemeMode; setMode: (mode: ThemeMode) => void }): ReactElement {
+  return (
+    <ToggleButtonGroup
+      aria-label="Theme"
+      disallowEmptySelection
+      selectedKeys={[props.mode]}
+      onSelectionChange={(keys) => {
+        const next = MODES.find((candidate) => keys.has(candidate));
+        if (next !== undefined) props.setMode(next);
+      }}
+    >
+      {MODES.map((candidate) => (
+        <ToggleButton key={candidate} id={candidate}>
+          {candidate}
+        </ToggleButton>
+      ))}
+    </ToggleButtonGroup>
+  );
+}
+
+/** The footer legend, in the fullest wording that fits one line. */
+function Legend(props: { columns: number }): ReactElement {
+  return (
+    <text className="whitespace-normal text-muted-foreground px-4">
+      {LEGENDS.find((text) => text.length <= props.columns - 4) ?? LEGENDS.at(-1)}
+    </text>
+  );
+}
+
+/** The page of the current entry: an app screen, or a component's documentation. */
+function PageBody(props: {
+  doc: Entry | undefined;
+  mode: ThemeMode;
+  tokens: Readonly<Record<ThemeMode, TokenSet>>;
+  setTokens: (
+    update: (
+      current: Readonly<Record<ThemeMode, TokenSet>>,
+    ) => Readonly<Record<ThemeMode, TokenSet>>,
+  ) => void;
+  clipboard: ShowcaseProps["clipboard"];
+  cells: boolean;
+}): ReactElement | null {
+  const { doc, mode } = props;
+  if (doc === undefined) return null;
+  if (!("Page" in doc)) {
+    return <DocPage doc={doc} clipboard={props.clipboard} cells={props.cells} />;
+  }
+  return (
+    <AppPageView
+      key={doc.slug}
+      page={doc}
+      mode={mode}
+      tokens={props.tokens[mode]}
+      setToken={(name, value) =>
+        props.setTokens((current) => ({ ...current, [mode]: { ...current[mode], [name]: value } }))
+      }
+      resetTokens={() => props.setTokens((current) => ({ ...current, [mode]: THEMES[mode] }))}
+      clipboard={props.clipboard}
+    />
   );
 }
 
