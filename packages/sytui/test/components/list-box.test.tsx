@@ -500,6 +500,35 @@ describe("ListBox in a Virtualizer", () => {
     expect(mountedRows(view)).toBeLessThanOrEqual(WINDOW);
   });
 
+  it("keeps the focused row on screen when autoFocus replaces Tab", async () => {
+    const view = await mount(
+      windowed({ autoFocus: "first", selectionMode: "single", className: "h-full w-full" }),
+      { columns: 20, rows: 10 },
+    );
+    const settled = (expected: string): void => {
+      expect(focusedText()).toBe(expected);
+      expect(lines(view)).toContain(expected);
+      expect(lines(view).filter(Boolean).length).toBeGreaterThan(1);
+    };
+    settled("n0");
+    for (let step = 1; step <= 30; step += 1) {
+      await view.user.keyboard("{ArrowDown}");
+      settled(`n${step}`);
+    }
+    let row = 30;
+    for (let page = 0; page < 30; page += 1) {
+      await view.user.keyboard("{PageDown}");
+      expect(lines(view).filter(Boolean).length).toBeGreaterThan(1);
+      expect(lines(view)).toContain(focusedText());
+      row = Number(focusedText().slice(1));
+    }
+    expect(row).toBeGreaterThan(30);
+    await view.user.keyboard("{End}");
+    settled("n9999");
+    await view.user.keyboard("{Home}");
+    settled("n0");
+  });
+
   it("selects through the window, keeps the selected row Tab reaches mounted, and finds a row by typing", async () => {
     const view = await mount(windowed(), { columns: 20, rows: 10 });
     await view.user.keyboard("{Tab}{ArrowDown}{ArrowDown}");

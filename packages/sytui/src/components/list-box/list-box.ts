@@ -51,6 +51,7 @@ import {
   cellHeight,
   useVirtualizerContext,
   type VirtualCollection,
+  scrollable,
 } from "../shared/virtualizer/index.ts";
 import { LIST_BOX_ITEM_CLASS_NAME, type ListBoxItemProps } from "./list-box-item.ts";
 import { LIST_BOX_SECTION_CLASS_NAME, type ListBoxSectionProps } from "./list-box-section.ts";
@@ -235,9 +236,9 @@ function ListBoxBody<T>(
     className: merged.className,
     style: merged.style,
     values,
-    defaultClassName: `${mirrorRow(LIST_BOX_CLASS_NAME[orientation], direction)}${virtual === undefined ? "" : " overflow-y-auto"}`,
+    defaultClassName: mirrorRow(LIST_BOX_CLASS_NAME[orientation], direction),
   });
-  const { children: _children, ...rest } = resolved;
+  const { children: _children, ...rest } = virtual === undefined ? resolved : scrollable(resolved);
   const option = (node: Node<unknown>, height: number | null): ReactElement => {
     const row = createElement(ListBoxOption, {
       key: node.key,

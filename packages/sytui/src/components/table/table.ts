@@ -46,6 +46,7 @@ import {
   useVirtualizerContext,
   type VirtualCollection,
   type VirtualizerLayoutClass,
+  scrollable,
 } from "../shared/virtualizer/index.ts";
 import { TableBody, type TableBodyProps } from "./table-body.ts";
 import { useTableBehavior } from "./table-behavior.ts";
@@ -208,9 +209,9 @@ function TableContent(
     className: merged.className,
     style: merged.style,
     values,
-    defaultClassName: `${TABLE_CLASS_NAME}${virtual === undefined ? "" : " overflow-y-auto"}`,
+    defaultClassName: TABLE_CLASS_NAME,
   });
-  const { children: _children, ...rest } = resolved;
+  const { children: _children, ...rest } = virtual === undefined ? resolved : scrollable(resolved);
   const { focusedKey } = state.selectionManager;
   const focusRow = rowKeyOf(collection, focusedKey);
   const tabRow = rowKeyOf(collection, behavior.tabStopKey);

@@ -16,6 +16,7 @@ export {
   Virtualizer,
   VirtualizerContext,
   VirtualRows,
+  scrollable,
   cellHeight,
   spacer,
   useVirtualCollection,

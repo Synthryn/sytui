@@ -471,4 +471,20 @@ describe("Tree at scale", () => {
     expect(rowProps().get("b1")?.["aria-posinset"]).toBe("2");
     expect(rowProps().get("b1")?.["aria-setsize"]).toBe("100");
   }, 60_000);
+
+  it("keeps scrolling when the author's className replaces the defaults", async () => {
+    const view = await mount(
+      h(Virtualizer, null, dynamic(100, 99, { className: "h-full w-full" })),
+      { columns: 20, rows: 10 },
+    );
+    await view.user.keyboard("{Tab}");
+    for (let step = 1; step <= 25; step += 1) await view.user.keyboard("{ArrowDown}");
+    expect(focusedLabel()).toBe("b0.24");
+    expect(
+      view
+        .frame()
+        .split("\n")
+        .map((line) => line.trim()),
+    ).toContain("b0.24");
+  }, 60_000);
 });

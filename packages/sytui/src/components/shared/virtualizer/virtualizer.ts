@@ -205,6 +205,16 @@ export function useVirtualCollection<T>(
   return { views, model, itemLayout: model, scrollProps, viewport, scrollToRow, scrollToKey };
 }
 
+/**
+ * A windowed list's resolved host props: the author's `className` replaces the defaults, but the
+ * host must scroll or the offset the window follows never moves and the rows around it stay blank.
+ */
+export function scrollable<P extends { className?: string | undefined }>(resolved: P): P {
+  const { className } = resolved;
+  if (className !== undefined && /(^|\s)overflow(-y)?-/.test(className)) return resolved;
+  return { ...resolved, className: `${className ?? ""} overflow-y-auto`.trim() };
+}
+
 /** An in-flow gap of exactly `rows` cells; `ch` is one cell at every cell size, `px`/`em` are not. */
 export function spacer(key: string, rows: number): ReactElement {
   return createElement("view", { key, style: { height: `${rows}ch`, flexShrink: 0 } });

@@ -438,6 +438,17 @@ describe("Table in a Virtualizer", () => {
     expect(mountedRows(view)).toBeLessThanOrEqual(WINDOW);
   });
 
+  it("keeps scrolling when the author's className replaces the defaults", async () => {
+    const view = await mount(windowed({ selectionMode: "none", className: "h-full w-full" }), {
+      columns: 30,
+      rows: 10,
+    });
+    await view.user.keyboard("{ArrowRight}");
+    for (let step = 1; step <= 25; step += 1) await view.user.keyboard("{ArrowDown}");
+    expect(focusedText()).toBe("r25");
+    expect(lines(view).some((line) => line.startsWith("r25"))).toBe(true);
+  });
+
   it("selects through the window and keeps the selection of rows that are not mounted", async () => {
     const log: Selection[] = [];
     const view = await mount(windowed({ onSelectionChange: (keys: Selection) => log.push(keys) }), {

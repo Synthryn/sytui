@@ -58,6 +58,7 @@ import {
   cellHeight,
   useVirtualizerContext,
   type VirtualCollection,
+  scrollable,
 } from "../shared/virtualizer/index.ts";
 import {
   TreeLayout,
@@ -340,9 +341,9 @@ function TreeBody<T>(props: TreeViewProps<T> & { virtual?: VirtualCollection<T> 
     className: merged.className,
     style: merged.style,
     values,
-    defaultClassName: `${TREE_CLASS_NAME}${virtual === undefined ? "" : " overflow-y-auto"}`,
+    defaultClassName: TREE_CLASS_NAME,
   });
-  const { children: _children, ...rest } = resolved;
+  const { children: _children, ...rest } = virtual === undefined ? resolved : scrollable(resolved);
   const onKeyDown = (event: DirectKeyEvent): void => {
     const key = event.key.toLowerCase();
     if (
