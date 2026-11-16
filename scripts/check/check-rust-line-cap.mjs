@@ -29,7 +29,7 @@ export function oversizedRustFiles(root, max = MAX_RUST_LINES, exempt = EXEMPT) 
     const lines = text === "" ? 0 : text.split("\n").length - (text.endsWith("\n") ? 1 : 0);
     if (lines > max) found.push({ path: rel, lines });
   }
-  return found.sort((a, b) => b.lines - a.lines);
+  return found.toSorted((a, b) => b.lines - a.lines);
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
