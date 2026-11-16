@@ -454,7 +454,7 @@ void test("Forgejo confines namespace and cgroup admissions to isolation consume
         ? "4096m"
         : name === "rust-sanitizer"
           ? "2816m"
-          : name === "private-release"
+          : name === "private-release" || name === "native-artifacts"
             ? "2176m"
             : "1536m";
     assert.deepEqual(

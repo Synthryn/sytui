@@ -301,11 +301,18 @@ type PublicLifecycleAssemblyLeak = Extract<
   "session" | "writer"
 >;
 
-async function waitForInput(input: TestInput): Promise<void> {
-  for (let attempt = 0; attempt < 32; attempt += 1) {
-    if (input.listenerCount("data") === 1) return;
+/** Polls once per event-loop turn; the bound is wall time so a loaded machine does not fail it. */
+async function settles(done: () => boolean, limitMs = 2000): Promise<boolean> {
+  const deadline = Date.now() + limitMs;
+  while (Date.now() < deadline) {
+    if (done()) return true;
     await new Promise<void>((resolve) => setImmediate(resolve));
   }
+  return done();
+}
+
+async function waitForInput(input: TestInput): Promise<void> {
+  if (await settles(() => input.listenerCount("data") === 1)) return;
   throw new Error("stdio input listener did not attach");
 }
 
@@ -313,10 +320,7 @@ async function waitForFrames(
   app: { readonly snapshot: Readonly<{ readonly framesWritten: number }> },
   expected: number,
 ): Promise<void> {
-  for (let attempt = 0; attempt < 32; attempt += 1) {
-    if (app.snapshot.framesWritten >= expected) return;
-    await new Promise<void>((resolve) => setImmediate(resolve));
-  }
+  if (await settles(() => app.snapshot.framesWritten >= expected)) return;
   throw new Error(`expected at least ${expected} frames`);
 }
 
