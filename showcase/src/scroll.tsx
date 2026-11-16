@@ -1,5 +1,5 @@
 import { useRef, useState, type ReactElement, type ReactNode } from "react";
-import type { DirectHandle } from "sytui";
+import type { DirectHandle, DirectScrollEvent } from "sytui";
 
 interface ScrollState {
   /** Rows scrolled past the top. */
@@ -47,12 +47,17 @@ export function ScrollPanel(props: {
   const measured = useRef<(ScrollState & { readonly width: number }) | null>(null);
   /** Content rows per `contentKey` at the measured width and viewport. */
   const extents = useRef(new Map<string | undefined, number>());
-  // The same thumb as an object of its own would be a second commit after every content change.
-  const place = (next: Thumb | null): void =>
-    setThumb((current) =>
-      current?.top === next?.top && current?.size === next?.size ? current : next,
-    );
+  /** The row a wheel or key gesture asked for, until a measured frame shows it. */
+  const requested = useRef<number | null>(null);
+  /** The thumb last handed to state: a wheel notch that leaves it alone must not render at all. */
+  const placed = useRef<Thumb | null>(null);
+  const place = (next: Thumb | null): void => {
+    if (placed.current?.top === next?.top && placed.current?.size === next?.size) return;
+    placed.current = next;
+    setThumb(next);
+  };
   if (shown !== epoch) {
+    requested.current = null;
     setShown(epoch);
     const extent = extents.current.get(props.contentKey);
     const last = measured.current;
@@ -66,8 +71,12 @@ export function ScrollPanel(props: {
     if (state === null || rect === null) return;
     const last = measured.current;
     if (last?.width !== rect.width || last.viewport !== rect.height) extents.current.clear();
+    // Frames still behind the gestures show an older row: the thumb stays where the gestures put it.
+    const max = Math.max(0, state.extent.height - rect.height);
+    const wanted = Math.min(requested.current ?? state.offset.row, max);
+    if (wanted === state.offset.row) requested.current = null;
     const next = {
-      offset: state.offset.row,
+      offset: wanted,
       extent: state.extent.height,
       viewport: rect.height,
       width: rect.width,
@@ -76,12 +85,23 @@ export function ScrollPanel(props: {
     extents.current.set(props.contentKey, next.extent);
     place(thumbOf(next));
   };
+  // The host reports a gesture before its frame, so the thumb moves in the frame that moves the content.
+  const onScroll = ({ scrollOffset, scrollExtent, contentRect }: DirectScrollEvent): void => {
+    requested.current = scrollOffset.row;
+    place(
+      thumbOf({
+        offset: scrollOffset.row,
+        extent: scrollExtent.height,
+        viewport: contentRect.height,
+      }),
+    );
+  };
   return (
     <view className="flex flex-row flex-1 min-h-0">
       <view
         key={epoch}
         className={`flex flex-col flex-1 min-w-0 min-h-0 overflow-y-auto ${props.className ?? ""}`}
-        {...{ ref: panel, onLayoutChange: measure }}
+        {...{ ref: panel, onLayoutChange: measure, onScroll }}
       >
         {props.children}
       </view>

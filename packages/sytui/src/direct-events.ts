@@ -294,6 +294,22 @@ class Events implements DirectInputHooks {
     this.#scroll = createDirectScroll({
       graph: options.graph,
       ...(options.scrollTo === undefined ? {} : { scrollTo: options.scrollTo }),
+      onScroll: (instance, row, placement) => {
+        const handler = propFunction(instance, "onScroll");
+        if (handler === null || isDisabled(instance)) return;
+        const { column, row: top, width, height } = placement.contentRect;
+        const event = Object.freeze({
+          type: "scroll",
+          scrollOffset: { row, column: placement.scrollOffset.columns },
+          scrollExtent: {
+            width: placement.scrollExtent.width,
+            height: placement.scrollExtent.height,
+          },
+          contentRect: { column, row: top, width, height },
+          target: publicInstanceOf(instance),
+        });
+        this.#batch(() => handler(event));
+      },
     });
     options.graph.bindGeometry((node) => this.#scroll.rect(node));
     options.graph.bindScroll(

@@ -28,6 +28,20 @@ export interface DirectLayoutEvent {
   readonly target: DirectHandle;
 }
 
+/**
+ * What `onScroll` receives: a wheel or key gesture moved the element. The offset is the row the
+ * host asked for, which the frame being scheduled will show, so a thumb or position readout set
+ * from it lands in that same frame instead of one behind `onLayoutChange`.
+ */
+export interface DirectScrollEvent {
+  readonly type: "scroll";
+  readonly scrollOffset: DirectScrollInfo["offset"];
+  readonly scrollExtent: DirectScrollInfo["extent"];
+  /** The box inside border and padding: the viewport of a scroll container. */
+  readonly contentRect: DirectRect;
+  readonly target: DirectHandle;
+}
+
 /** What `ref.current` holds for a direct host element. */
 export interface DirectHandle extends ReactPrimitiveHandle {
   /** Asks the host to move native focus to this element. */

@@ -71,4 +71,31 @@ describe("scroll panel", () => {
       await view.unmount();
     }
   });
+
+  it("renders once per step of the thumb, not once per wheel notch", async () => {
+    let commits = 0;
+    const view = await render(
+      <view className="flex flex-col h-full w-full">
+        <Profiler id="panel" onRender={() => (commits += 1)}>
+          <ScrollPanel contentKey="long">
+            {Array.from({ length: 200 }, (_, row) => (
+              <text key={row}>{`row ${String(row)}`}</text>
+            ))}
+          </ScrollPanel>
+        </Profiler>
+      </view>,
+      { columns: 40, rows: 20 },
+    );
+    try {
+      for (let notch = 0; notch < 40; notch += 10) {
+        commits = 0;
+        await view.user.scroll(view.getByText(`row ${String(notch)}`), 10);
+        expect(view.frame().split("\n")[0]).toBe(`row ${String(notch + 10)}`);
+        // Ten notches move the thumb one row: one commit, from the notch's own report.
+        expect(commits).toBe(1);
+      }
+    } finally {
+      await view.unmount();
+    }
+  });
 });

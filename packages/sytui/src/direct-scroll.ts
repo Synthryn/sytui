@@ -6,6 +6,12 @@ export interface DirectScrollOptions {
   readonly graph: DirectInteractionGraph;
   /** Moves a scroll container to an absolute row; `DirectRoot.scrollTo` plus a frame request. Without it nothing scrolls. */
   readonly scrollTo?: (instance: DirectInstance, row: number) => void;
+  /** Called right after `scrollTo` with the placement the gesture moved, so the element can report the move before its frame. */
+  readonly onScroll?: (
+    instance: DirectInstance,
+    row: number,
+    placement: NativeGeometryPlacement,
+  ) => void;
 }
 
 /** What one scroll container offers a gesture: where it is, where it ends, and how big a page is. */
@@ -65,6 +71,7 @@ export function keyStep(key: string): ScrollStep | null {
 class Scroll implements DirectScroll {
   readonly #graph: DirectInteractionGraph;
   readonly #scrollTo: DirectScrollOptions["scrollTo"];
+  readonly #onScroll: DirectScrollOptions["onScroll"];
   #placements: readonly NativeGeometryPlacement[] = [];
   /** Built on the first gesture of a commit: scrolling is rare next to commits. */
   #index: ReadonlyMap<string, NativeGeometryPlacement> | null = null;
@@ -80,6 +87,7 @@ class Scroll implements DirectScroll {
   constructor(options: DirectScrollOptions) {
     this.#graph = options.graph;
     this.#scrollTo = options.scrollTo;
+    this.#onScroll = options.onScroll;
   }
 
   accept(commit: NativeAppliedCommit | null): void {
@@ -179,6 +187,7 @@ class Scroll implements DirectScroll {
     }
     this.#pending.set(placement.nativeNode, { row, frames: 0 });
     this.#scrollTo(instance, row);
+    this.#onScroll?.(instance, row, placement);
     return true;
   }
 

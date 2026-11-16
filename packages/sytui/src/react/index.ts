@@ -39,6 +39,7 @@ export type {
   DirectHandle,
   DirectLayoutEvent,
   DirectRect,
+  DirectScrollEvent,
   DirectScrollInfo,
 } from "./direct/public-instance.ts";
 export { UnsupportedClassError, createClassPolicy } from "./direct/classes.ts";

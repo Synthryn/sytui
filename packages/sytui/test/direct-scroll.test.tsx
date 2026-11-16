@@ -1,6 +1,7 @@
 /** @jsxImportSource sytui */
 import { createElement, useState, type ReactElement } from "react";
 import { afterEach, describe, expect, it } from "vitest";
+import type { DirectScrollEvent, DirectScrollInfo } from "../src/react/index.ts";
 import { render, type RenderResult } from "../src/testing.ts";
 
 let mounted: RenderResult | null = null;
@@ -97,6 +98,38 @@ describe("direct scrolling", () => {
     );
     await result.user.scroll(result.getByText("row00"), 2);
     expect(shown(result)).toEqual(["row02", "row03", "row04", "row05"]);
+  });
+
+  it("onScroll reports each gesture's row, clamped, before the frame that shows it", async () => {
+    const seen: DirectScrollEvent[] = [];
+    // The last accepted frame at the time of each report, still the row before the gesture.
+    const accepted: (DirectScrollInfo | null)[] = [];
+    const element = createElement(
+      "view",
+      {
+        className: "h-[64px] overflow-y-auto",
+        onScroll: (event: DirectScrollEvent) => {
+          seen.push(event);
+          accepted.push(event.target.getScroll());
+        },
+      },
+      lines(10),
+    );
+    const result = await mount(element);
+    await result.user.scroll(result.getByText("row00"), 2);
+    await result.user.scroll(result.getByText("row02"), 50);
+    // Already at the end: nothing moves, nothing is reported.
+    await result.user.scroll(result.getByText("row06"), 1);
+    // One report per notch the container took, ending at the clamped last row.
+    expect(seen.map((event) => event.scrollOffset.row)).toEqual([1, 2, 3, 4, 5, 6]);
+    expect(seen.map((event) => event.scrollExtent.height)).toEqual([10, 10, 10, 10, 10, 10]);
+    expect(seen.map((event) => event.contentRect.height)).toEqual([4, 4, 4, 4, 4, 4]);
+    // The report of the first notch comes before any frame shows it.
+    expect(accepted).toHaveLength(6);
+    expect(accepted).toContainEqual({
+      offset: { row: 0, column: 0 },
+      extent: { width: 30, height: 10 },
+    });
   });
 
   it("scrolls with the keyboard from a focused control inside the container", async () => {

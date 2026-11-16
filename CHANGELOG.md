@@ -7,6 +7,7 @@ All notable changes to SyTUI are recorded here. Every package is a private
 
 ### Added
 
+- `onScroll` on `view` and `scroll-area`: the host reports a wheel or key gesture with the row it asked for before the frame that shows it, so a thumb or position readout set from it changes in the same frame as the content. The showcase's scroll thumb uses it and no longer needs a second frame after every scroll step.
 - Every component example in the showcase, and the code its Copy button copies, is JSX; the package compiles `.tsx` sources. The starter project's tests are JSX too, its status line fits 20 columns, and the repository's starter check runs the generated project's tests.
 - The alpha publish workflow also publishes the `@sytui/native-<cell>` platform packages that carry a built addon (pinned as `sytui`'s `optionalDependencies`) to the private Forgejo registry; `docs/getting-started.md` documents the `@sytui` scope line and installing the registry-fetched `sytui` tarball.
 - Without colour (`NO_COLOR`), every component marks state by emphasis: a selected or mixed element is inverted, keyboard focus is underlined and a disabled one is dimmed. Tab, list, grid, tree, calendar and toggle-group items painted like unselected ones.
