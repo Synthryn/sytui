@@ -6,6 +6,7 @@ import { test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { loadGuardedNodePty } from "./node-pty-test-helper.mjs";
+import { isAlive, procStatState } from "./process-liveness.mjs";
 import { POSIX_PLATFORMS } from "./python-owner.mjs";
 
 const HELPER_URL = pathToFileURL(
@@ -48,15 +49,7 @@ async function until(predicate, label, timeoutMs = 8000) {
   throw new Error(`timed out waiting for ${label}`);
 }
 
-function alive(pid) {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (cause) {
-    if (cause?.code === "ESRCH") return false;
-    throw cause;
-  }
-}
+const alive = isAlive;
 
 function pids(output) {
   const match = /APP:(\d+) CHILD:(\d+)/u.exec(output);
@@ -155,4 +148,22 @@ void test("killing the test process leaves no orphan app or guardian", { skip },
   const [app, child, guardian] = [found[1], found[2], found[3]].map(Number);
   victim.kill("SIGKILL");
   await until(() => !alive(app) && !alive(child) && !alive(guardian), "orphan cleanup");
+});
+
+void test("a zombie is dead, a running process alive, a vanished /proc entry dead", () => {
+  assert.equal(procStatState("12 (a) Z (b) S 1 12"), "S");
+  assert.equal(
+    isAlive(process.pid, () => `${process.pid} (node) Z 1 1 1 0 -1`),
+    false,
+  );
+  assert.equal(
+    isAlive(process.pid, () => `${process.pid} (node) S 1 1 1 0 -1`),
+    true,
+  );
+  assert.equal(
+    isAlive(process.pid, () => {
+      throw Object.assign(new Error("gone"), { code: "ENOENT" });
+    }),
+    false,
+  );
 });
