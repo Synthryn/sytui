@@ -1,4 +1,3 @@
-import { createElement } from "react";
 import type { ComponentDoc } from "../shared/doc.ts";
 import { FieldError } from "../field-error/field-error.ts";
 import { Label } from "../label/label.ts";
@@ -7,19 +6,18 @@ import { Input } from "./input.ts";
 import { TextField } from "./text-field.ts";
 
 // #region demo
-const Demo = () =>
-  createElement(
-    TextField,
-    {
-      name: "email",
-      isRequired: true,
-      validate: (value) => (value.includes("@") ? null : "Enter an email address"),
-    },
-    createElement(Label, null, "Email"),
-    createElement(Input, { placeholder: "you@example.com" }),
-    createElement(Text, { slot: "description" }, "We never share it"),
-    createElement(FieldError),
-  );
+const Demo = () => (
+  <TextField
+    name="email"
+    isRequired
+    validate={(value) => (value.includes("@") ? null : "Enter an email address")}
+  >
+    <Label>Email</Label>
+    <Input placeholder="you@example.com" />
+    <Text slot="description">We never share it</Text>
+    <FieldError />
+  </TextField>
+);
 // #endregion
 
 export default {
@@ -32,34 +30,31 @@ export default {
   variants: [
     {
       title: "Invalid and required",
-      Demo: () =>
-        createElement(
-          TextField,
-          { isRequired: true, isInvalid: true, defaultValue: "abc" },
-          createElement(Label, null, "Code"),
-          createElement(Input),
-          createElement(Text, { slot: "errorMessage" }, "Use four digits"),
-        ),
+      Demo: () => (
+        <TextField isRequired isInvalid defaultValue="abc">
+          <Label>Code</Label>
+          <Input />
+          <Text slot="errorMessage">Use four digits</Text>
+        </TextField>
+      ),
     },
     {
       title: "Disabled",
-      Demo: () =>
-        createElement(
-          TextField,
-          { isDisabled: true, defaultValue: "locked" },
-          createElement(Label, null, "Account"),
-          createElement(Input),
-        ),
+      Demo: () => (
+        <TextField isDisabled defaultValue="locked">
+          <Label>Account</Label>
+          <Input />
+        </TextField>
+      ),
     },
     {
       title: "Read-only",
-      Demo: () =>
-        createElement(
-          TextField,
-          { isReadOnly: true, defaultValue: "kitty" },
-          createElement(Label, null, "Terminal"),
-          createElement(Input),
-        ),
+      Demo: () => (
+        <TextField isReadOnly defaultValue="kitty">
+          <Label>Terminal</Label>
+          <Input />
+        </TextField>
+      ),
     },
   ],
   props: [
@@ -181,17 +176,16 @@ export default {
       "There is no password type: the native input cannot mask its text.",
     ],
   },
-  source: `const Demo = () =>
-  createElement(
-    TextField,
-    {
-      name: "email",
-      isRequired: true,
-      validate: (value) => (value.includes("@") ? null : "Enter an email address"),
-    },
-    createElement(Label, null, "Email"),
-    createElement(Input, { placeholder: "you@example.com" }),
-    createElement(Text, { slot: "description" }, "We never share it"),
-    createElement(FieldError),
-  );`,
+  source: `const Demo = () => (
+  <TextField
+    name="email"
+    isRequired
+    validate={(value) => (value.includes("@") ? null : "Enter an email address")}
+  >
+    <Label>Email</Label>
+    <Input placeholder="you@example.com" />
+    <Text slot="description">We never share it</Text>
+    <FieldError />
+  </TextField>
+);`,
 } satisfies ComponentDoc;

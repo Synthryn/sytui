@@ -55,8 +55,8 @@ const GENERATED_FILES = Object.freeze([
   "sytui.config.ts",
   "src/app.tsx",
   "src/main.tsx",
-  "test/app.test.mjs",
-  "test/bun-smoke.test.mjs",
+  "src/app.test.tsx",
+  "src/bun-smoke.test.tsx",
 ]);
 
 /**
@@ -340,8 +340,8 @@ function starterFiles(packageName: string): readonly StarterFile[] {
     { path: "sytui.config.ts", contents: starterConfigSource() },
     { path: "src/app.tsx", contents: starterAppSource() },
     { path: "src/main.tsx", contents: starterMainSource() },
-    { path: "test/app.test.mjs", contents: starterTestSource() },
-    { path: "test/bun-smoke.test.mjs", contents: starterBunSmokeSource() },
+    { path: "src/app.test.tsx", contents: starterTestSource() },
+    { path: "src/bun-smoke.test.tsx", contents: starterBunSmokeSource() },
   ];
   if (files.length !== GENERATED_FILES.length) {
     throw new Error("SyTUI starter file inventory drifted");
@@ -360,9 +360,9 @@ function packageManifest(packageName: string): string {
       scripts: {
         build: "tsc -p tsconfig.json",
         start: "npm run build && node dist/main.js",
-        test: "npm run build && node --test test/app.test.mjs",
+        test: "npm run build && node --test dist/app.test.js",
         "start:bun": "npm run build && bun dist/main.js",
-        "test:bun": "npm run build && bun test test/bun-smoke.test.mjs",
+        "test:bun": "npm run build && bun test dist/bun-smoke.test.js",
         check: "npm test",
       },
       dependencies: {

@@ -7,7 +7,7 @@ import {
   TextField,
   TextFieldContext,
 } from "../../src/components/text-field/index.ts";
-import doc from "../../src/components/text-field/text-field.doc.ts";
+import doc from "../../src/components/text-field/text-field.doc.tsx";
 import { getFocused } from "../../src/direct-focus.ts";
 import { DIRECT_INPUT_MAX_BYTES } from "../../src/direct-input.ts";
 import { defineLeafCells } from "./matrix.ts";
@@ -24,7 +24,8 @@ const field = (props: Props = {}, ...rest: ReactElement[]): ReactElement =>
 describe("TextField", () => {
   defineLeafCells({
     doc,
-    docFile: new URL("../../src/components/text-field/text-field.doc.ts", import.meta.url).pathname,
+    docFile: new URL("../../src/components/text-field/text-field.doc.tsx", import.meta.url)
+      .pathname,
     element: field({ defaultValue: "abc" }),
     text: "Name",
     token: "foreground",

@@ -3,7 +3,13 @@
   "compilerOptions": {
     "outDir": "./dist",
     "rootDir": "./src",
-    "singleThreaded": true
+    "singleThreaded": true,
+    "jsx": "react-jsx",
+    "jsxImportSource": "sytui",
+    "paths": {
+      "sytui/jsx-runtime": ["./src/jsx-runtime.ts"],
+      "sytui/jsx-dev-runtime": ["./src/jsx-dev-runtime.ts"]
+    }
   },
-  "include": ["src/**/*.ts"]
+  "include": ["src/**/*.ts", "src/**/*.tsx"]
 }

@@ -67,6 +67,7 @@ export async function bundlePackage(packageDirectory) {
     ignoreAnnotations: true,
     legalComments: "none",
     metafile: true,
+    plugins: [selfJsxRuntime(packageDirectory, manifest.name)],
     logLevel: "warning",
   });
   for (const name of wrapped) {
@@ -82,6 +83,22 @@ export async function bundlePackage(packageDirectory) {
     );
   }
   return result.metafile;
+}
+
+/**
+ * Compiled `.tsx` modules import the package's own JSX runtime by name. Resolve that import to the
+ * sibling tsc output so the shipped bundle never self-references the package and shares one runtime chunk.
+ */
+function selfJsxRuntime(packageDirectory, packageName) {
+  const filter = new RegExp(`^${packageName}/(jsx-(?:dev-)?runtime)$`);
+  return {
+    name: "self-jsx-runtime",
+    setup(builder) {
+      builder.onResolve({ filter }, (args) => ({
+        path: join(packageDirectory, "dist", `${filter.exec(args.path)?.[1]}.js`),
+      }));
+    },
+  };
 }
 
 /** `export *` of an external package cannot be wrapped blind: name its exports (built earlier). */

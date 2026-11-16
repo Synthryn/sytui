@@ -1,15 +1,13 @@
-import { createElement } from "react";
 import type { ComponentDoc } from "../shared/doc.ts";
 import { Checkbox } from "./checkbox.ts";
 
 // #region demo
-const Demo = () =>
-  createElement(
-    "view",
-    { className: "flex flex-col" },
-    createElement(Checkbox, { defaultSelected: true }, "Subscribe to updates"),
-    createElement(Checkbox, null, "Accept the terms"),
-  );
+const Demo = () => (
+  <view className="flex flex-col">
+    <Checkbox defaultSelected>Subscribe to updates</Checkbox>
+    <Checkbox>Accept the terms</Checkbox>
+  </view>
+);
 // #endregion
 
 export default {
@@ -22,31 +20,35 @@ export default {
   variants: [
     {
       title: "Indeterminate",
-      Demo: () => createElement(Checkbox, { isIndeterminate: true }, "Select all"),
+      Demo: () => <Checkbox isIndeterminate>Select all</Checkbox>,
     },
     {
       title: "Disabled and invalid",
-      Demo: () =>
-        createElement(
-          "view",
-          { className: "flex flex-col" },
-          createElement(Checkbox, { isDisabled: true }, "Unavailable"),
-          createElement(Checkbox, { isInvalid: true }, "Required consent"),
-        ),
+      Demo: () => (
+        <view className="flex flex-col">
+          <Checkbox isDisabled>Unavailable</Checkbox>
+          <Checkbox isInvalid>Required consent</Checkbox>
+        </view>
+      ),
     },
     {
       title: "Read only and required",
-      Demo: () =>
-        createElement(
-          "view",
-          { className: "flex flex-col" },
-          createElement(Checkbox, { isReadOnly: true, defaultSelected: true }, "Locked"),
-          createElement(Checkbox, { isRequired: true }, "Agree"),
-        ),
+      Demo: () => (
+        <view className="flex flex-col">
+          <Checkbox isReadOnly defaultSelected>
+            Locked
+          </Checkbox>
+          <Checkbox isRequired>Agree</Checkbox>
+        </view>
+      ),
     },
     {
       title: "ASCII glyphs",
-      Demo: () => createElement(Checkbox, { glyphs: "ascii", defaultSelected: true }, "Plain"),
+      Demo: () => (
+        <Checkbox glyphs="ascii" defaultSelected>
+          Plain
+        </Checkbox>
+      ),
     },
   ],
   props: [
@@ -204,11 +206,10 @@ export default {
       "Invalid, read-only and required are styling states; the contract does not carry them.",
     ],
   },
-  source: `const Demo = () =>
-  createElement(
-    "view",
-    { className: "flex flex-col" },
-    createElement(Checkbox, { defaultSelected: true }, "Subscribe to updates"),
-    createElement(Checkbox, null, "Accept the terms"),
-  );`,
+  source: `const Demo = () => (
+  <view className="flex flex-col">
+    <Checkbox defaultSelected>Subscribe to updates</Checkbox>
+    <Checkbox>Accept the terms</Checkbox>
+  </view>
+);`,
 } satisfies ComponentDoc;

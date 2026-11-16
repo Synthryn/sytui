@@ -15,11 +15,13 @@ export type ComponentGroup =
   | "Forms";
 
 /**
- * What a component ships for the showcase: a module `<name>.doc.ts` default-exports one.
- * Components are `.ts` files written with `createElement` (the package build compiles only `src/**\/*.ts`),
- * so `source` is that code, not JSX. It is the text between `// #region demo` and `// #endregion` in the
+ * What a component ships for the showcase: a module `<name>.doc.tsx` default-exports one.
+ * Docs are written in JSX against the package's own JSX runtime, exactly as user code is (the build
+ * compiles `src/**\/*.tsx` with `jsxImportSource: "sytui"`), so `source` is the JSX a user pastes into a
+ * `.tsx` file. It is the text between `// #region demo` and `// #endregion` in the
  * same file, duplicated as a literal because a shipped bundle cannot read its own source;
- * `checkDoc` (test helper) verifies the duplicate against the file.
+ * `checkDoc` (test helper) verifies the duplicate against the file. Until converted, a doc may still
+ * be a `<name>.doc.ts` written with `createElement`.
  */
 export interface ComponentDoc {
   /** `"Button"` */

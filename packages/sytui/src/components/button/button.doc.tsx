@@ -1,17 +1,15 @@
-import { createElement } from "react";
 import type { ComponentDoc } from "../shared/doc.ts";
 import { Button } from "./button.ts";
 
 // #region demo
-const Demo = () =>
-  createElement(
-    "view",
-    { className: "flex flex-row flex-wrap gap-2" },
-    createElement(Button, { onPress: () => undefined }, "Save"),
-    createElement(Button, { variant: "secondary" }, "Cancel"),
-    createElement(Button, { variant: "destructive" }, "Delete"),
-    createElement(Button, { variant: "quiet" }, "Skip"),
-  );
+const Demo = () => (
+  <view className="flex flex-row flex-wrap gap-2">
+    <Button onPress={() => undefined}>Save</Button>
+    <Button variant="secondary">Cancel</Button>
+    <Button variant="destructive">Delete</Button>
+    <Button variant="quiet">Skip</Button>
+  </view>
+);
 // #endregion
 
 export default {
@@ -24,23 +22,23 @@ export default {
   variants: [
     {
       title: "Disabled and pending",
-      Demo: () =>
-        createElement(
-          "view",
-          { className: "flex flex-row flex-wrap gap-2" },
-          createElement(Button, { isDisabled: true }, "Disabled"),
-          createElement(Button, { isPending: true }, "Saving"),
-        ),
+      Demo: () => (
+        <view className="flex flex-row flex-wrap gap-2">
+          <Button isDisabled>Disabled</Button>
+          <Button isPending>Saving</Button>
+        </view>
+      ),
     },
     {
       title: "Small",
-      Demo: () =>
-        createElement(
-          "view",
-          { className: "flex flex-row flex-wrap gap-2" },
-          createElement(Button, { size: "sm" }, "Save"),
-          createElement(Button, { size: "sm", variant: "secondary" }, "Cancel"),
-        ),
+      Demo: () => (
+        <view className="flex flex-row flex-wrap gap-2">
+          <Button size="sm">Save</Button>
+          <Button size="sm" variant="secondary">
+            Cancel
+          </Button>
+        </view>
+      ),
     },
   ],
   props: [
@@ -196,13 +194,12 @@ export default {
       "data-pressed is present only during a mouse press.",
     ],
   },
-  source: `const Demo = () =>
-  createElement(
-    "view",
-    { className: "flex flex-row flex-wrap gap-2" },
-    createElement(Button, { onPress: () => undefined }, "Save"),
-    createElement(Button, { variant: "secondary" }, "Cancel"),
-    createElement(Button, { variant: "destructive" }, "Delete"),
-    createElement(Button, { variant: "quiet" }, "Skip"),
-  );`,
+  source: `const Demo = () => (
+  <view className="flex flex-row flex-wrap gap-2">
+    <Button onPress={() => undefined}>Save</Button>
+    <Button variant="secondary">Cancel</Button>
+    <Button variant="destructive">Delete</Button>
+    <Button variant="quiet">Skip</Button>
+  </view>
+);`,
 } satisfies ComponentDoc;

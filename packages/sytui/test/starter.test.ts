@@ -98,8 +98,8 @@ describe("sytui starter", () => {
         "sytui.config.ts",
         "src/app.tsx",
         "src/main.tsx",
-        "test/app.test.mjs",
-        "test/bun-smoke.test.mjs",
+        "src/app.test.tsx",
+        "src/bun-smoke.test.tsx",
       ]);
       expect(secondResult.files).toEqual(firstResult.files);
       expect(readGeneratedFiles(first, firstResult.files)).toEqual(
@@ -112,9 +112,9 @@ describe("sytui starter", () => {
       expect(manifest.scripts).toEqual({
         build: "tsc -p tsconfig.json",
         start: "npm run build && node dist/main.js",
-        test: "npm run build && node --test test/app.test.mjs",
+        test: "npm run build && node --test dist/app.test.js",
         "start:bun": "npm run build && bun dist/main.js",
-        "test:bun": "npm run build && bun test test/bun-smoke.test.mjs",
+        "test:bun": "npm run build && bun test dist/bun-smoke.test.js",
         check: "npm test",
       });
       expect(manifest.engines).toEqual({ node: ">=22.22.1 <23", bun: ">=1.3 <2" });

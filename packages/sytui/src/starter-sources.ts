@@ -239,12 +239,11 @@ export default defineConfig({
 export function starterTestSource(): string {
   return String.raw`import assert from "node:assert/strict";
 import test from "node:test";
-import { createElement } from "react";
 import { render } from "sytui/testing";
-import { STARTER_THEME, StarterApp } from "../dist/app.js";
+import { STARTER_THEME, StarterApp } from "./app.js";
 
 test("starter stays polished and interactive at wide and narrow viewports", async () => {
-  const app = await render(createElement(StarterApp), {
+  const app = await render(<StarterApp />, {
     columns: 80,
     rows: 24,
     tailwind: { theme: STARTER_THEME },
@@ -266,7 +265,7 @@ test("starter stays polished and interactive at wide and narrow viewports", asyn
       [120, 24],
       [40, 18],
       [20, 18],
-    ]) {
+    ] as const) {
       await user.resize(columns, rows);
       assert.ok(getByRole("textbox", { name: "task name input" }));
       await user.press(getByRole("tab", { name: "overview" }));
@@ -305,14 +304,13 @@ export function starterBunSmokeSource(): string {
   return String.raw`import assert from "node:assert/strict";
 import { PassThrough } from "node:stream";
 import test from "node:test";
-import { createElement } from "react";
 import { run } from "sytui";
-import { STARTER_THEME, StarterApp } from "../dist/app.js";
+import { STARTER_THEME, StarterApp } from "./app.js";
 
 test("starter renders and exits through run() under Bun", async () => {
   const input = new PassThrough();
   const output = new PassThrough();
-  const handle = run(createElement(StarterApp), {
+  const handle = run(<StarterApp />, {
     tailwind: { theme: STARTER_THEME },
     advanced: {
       input,
