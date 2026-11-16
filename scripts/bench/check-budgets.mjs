@@ -121,7 +121,7 @@ export function evaluate(medians, budgets) {
   });
 }
 
-/** The scenarios of `--quick`: one run each, a few minutes, no frame bench. */
+/** The scenarios of `--quick`: the PTY scenarios only (median of the configured runs), no frame bench. */
 export const QUICK_SCENARIOS = Object.freeze([
   "showcase-page",
   "showcase-tab",
@@ -266,7 +266,7 @@ async function main() {
     },
   });
   const config = parseBudgets(readFileSync(BUDGETS, "utf8"));
-  const runs = values.quick ? 1 : values.runs === undefined ? config.runs : Number(values.runs);
+  const runs = values.runs === undefined ? config.runs : Number(values.runs);
   if (values.build || isStale(PACKAGE_OUTPUT)) run("npm", ["run", "build"], { stdio: "inherit" });
   if (values.build || isStale(SHOWCASE_OUTPUT))
     run("npm", ["run", "build", "-w", "showcase"], { stdio: "inherit" });

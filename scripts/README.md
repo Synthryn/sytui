@@ -97,13 +97,13 @@ skipped with that reason; with `SYTUI_REQUIRE_PTY=1`, as in CI, it fails with it
 
 ## bench/
 
-| Script                                                                 | Purpose and caller                                                              |
-| ---------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
-| `check-budgets.mjs` (+ test), `budgets.json`, `baseline.json`          | Performance budget gate; `npm run check:perf`, `perf.yml`                       |
-| `run.mjs` (+ test)                                                     | Scenario driver for frame benchmarks; `check-budgets.mjs`                       |
-| `commit.mjs`                                                           | `sytui/testing` commit cost benchmark; run by hand                              |
-| `completion.mjs` (+ test)                                              | Paired commit-completion campaign; `npm run bench:completion`                   |
-| `pty-latency/run.mjs`, `probes.mjs`, `stats.mjs` (+ test), `fixtures/` | Real-PTY keypress/leaf-update latency; `npm run bench:pty`, `check-budgets.mjs` |
+| Script                                                                 | Purpose and caller                                                                       |
+| ---------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| `check-budgets.mjs` (+ test), `budgets.json`, `baseline.json`          | Performance budget gate; `check:perf` (`perf.yml`), `check:perf:quick` (`npm run check`) |
+| `run.mjs` (+ test)                                                     | Scenario driver for frame benchmarks; `check-budgets.mjs`                                |
+| `commit.mjs`                                                           | `sytui/testing` commit cost benchmark; run by hand                                       |
+| `completion.mjs` (+ test)                                              | Paired commit-completion campaign; `npm run bench:completion`                            |
+| `pty-latency/run.mjs`, `probes.mjs`, `stats.mjs` (+ test), `fixtures/` | Real-PTY keypress/leaf-update latency; `npm run bench:pty`, `check-budgets.mjs`          |
 
 ## ci/
 

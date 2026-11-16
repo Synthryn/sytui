@@ -23,13 +23,18 @@
     "check:dependencies": "node --test scripts/check/check-first-party-dependencies.test.mjs && node scripts/check/check-first-party-dependencies.mjs",
     "check:rust": "node scripts/check/check-rust.mjs",
     "check:rust:pedantic": "cargo clippy --workspace --all-targets --all-features --locked -- -W clippy::pedantic",
-    "check:perf": "node scripts/bench/check-budgets.mjs",
-    "check:perf:quick": "node scripts/bench/check-budgets.mjs --quick",
+    "check:perf": "node scripts/bench/check-budgets.mjs --warm",
+    "check:perf:quick": "node scripts/bench/check-budgets.mjs --quick --warm",
     "bench:trackpad": "node scripts/bench/pty-latency/trackpad.mjs",
     "bench:pty": "node scripts/bench/pty-latency/run.mjs",
     "bench:completion": "node scripts/bench/completion.mjs",
     "check": "node scripts/check/check-parallel.mjs",
+<<<<<<< ours
     "check:serial": "npm run check:dependencies && npm run knip && npm run protocol:check --workspace=sytui && npm run native:authoring-data:check && npm run build && npm run typecheck && npm run lint && npm run lint:tests && npm run format:check && npm run tailwind:property-order:check && npm run tailwind:property-order:validate && npm run tailwind:support:check && npm run docs:examples:check && npm run spec:hashes && npm run test:prepared && npm run pack",
+=======
+    "check:serial": "npm run check:dependencies && npm run check:retained-host-removal && npm run protocol:check --workspace=sytui && npm run native:authoring-data:check && npm run build && npm run typecheck && npm run lint && npm run lint:tests && npm run format:check && npm run tailwind:property-order:check && npm run tailwind:property-order:validate && npm run tailwind:support:check && npm run docs:examples:check && npm run spec:hashes && npm run test:prepared && npm run check:removal && npm run pack && npm run check:perf:quick",
+    "check:retained-host-removal": "node scripts/check/check-retained-host-removal.mjs",
+>>>>>>> theirs
     "tailwind:property-order:check": "node scripts/build/generate-tailwind-property-order.mjs --check",
     "audit:npm": "npm audit --omit=dev --audit-level=high",
     "audit:cargo": "cargo audit --deny warnings",

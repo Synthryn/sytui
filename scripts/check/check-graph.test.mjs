@@ -235,6 +235,24 @@ void test("a changed native build script or gate shape is rejected instead of si
   }
 });
 
+void test("the quick perf step waits for every other task so it measures an idle machine", () => {
+  const root = fixture({
+    "check:serial":
+      "npm run static && npm run build && npm run typecheck && npm run test:prepared && npm run check:removal && npm run pack && npm run check:perf:quick",
+    "check:perf:quick": "node scripts/bench/check-budgets.mjs --quick --warm",
+  });
+  try {
+    const { tasks, named } = graphOf(root);
+    const perf = named("npm run check:perf:quick");
+    assert.deepEqual(
+      new Set(perf.deps),
+      new Set(tasks.filter((entry) => entry.id !== perf.id).map((entry) => entry.id)),
+    );
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 void test("selecting a task pulls in its transitive dependencies only", () => {
   const root = fixture();
   try {
