@@ -139,12 +139,16 @@ describe("Menu", () => {
     long: h(Menu, { "aria-label": "L" }, h(MenuItem, { id: "a" }, "x".repeat(1000))),
   });
 
-  it("documents its parts", async () => {
-    expect((await checkDoc(itemDoc, docPath("menu-item"))).size).toBeGreaterThan(0);
-    await checkDoc(sectionDoc, docPath("menu-section"));
-    await checkDoc(triggerDoc, docPath("menu-trigger"));
-    await checkDoc(submenuDoc, docPath("submenu-trigger"));
-  }, DOC_TIMEOUT);
+  it(
+    "documents its parts",
+    async () => {
+      expect((await checkDoc(itemDoc, docPath("menu-item"))).size).toBeGreaterThan(0);
+      await checkDoc(sectionDoc, docPath("menu-section"));
+      await checkDoc(triggerDoc, docPath("menu-trigger"));
+      await checkDoc(submenuDoc, docPath("submenu-trigger"));
+    },
+    DOC_TIMEOUT,
+  );
 
   it("opens from the trigger, publishing menu, menuitem and the trigger's expanded state", async () => {
     const view = await mount(page(), SIZE);

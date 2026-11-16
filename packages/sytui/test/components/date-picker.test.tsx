@@ -42,13 +42,17 @@ const SIZE = { columns: 50, rows: 20 };
 describe("DatePicker", () => {
   afterEach(unmountAll);
 
-  it("matches its doc module", async () => {
-    const checked = await checkDoc(
-      doc,
-      new URL("../../src/components/date-picker/date-picker.doc.ts", import.meta.url).pathname,
-    );
-    expect(checked.size).toBeGreaterThan(0);
-  }, DOC_TIMEOUT);
+  it(
+    "matches its doc module",
+    async () => {
+      const checked = await checkDoc(
+        doc,
+        new URL("../../src/components/date-picker/date-picker.doc.ts", import.meta.url).pathname,
+      );
+      expect(checked.size).toBeGreaterThan(0);
+    },
+    DOC_TIMEOUT,
+  );
 
   it("opens on Alt+ArrowDown, focuses the date, and Escape restores focus to the segment", async () => {
     const view = await mount(picker({ defaultValue: june10 }), SIZE);

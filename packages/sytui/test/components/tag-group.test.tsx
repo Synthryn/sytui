@@ -66,10 +66,14 @@ describe("TagGroup", () => {
     ),
   });
 
-  it("documents TagList and Tag", async () => {
-    expect((await checkDoc(listDoc, docPath("tag-list"))).size).toBeGreaterThan(0);
-    expect((await checkDoc(tagDoc, docPath("tag"))).size).toBeGreaterThan(0);
-  }, DOC_TIMEOUT);
+  it(
+    "documents TagList and Tag",
+    async () => {
+      expect((await checkDoc(listDoc, docPath("tag-list"))).size).toBeGreaterThan(0);
+      expect((await checkDoc(tagDoc, docPath("tag"))).size).toBeGreaterThan(0);
+    },
+    DOC_TIMEOUT,
+  );
 
   it("names the grid from its Label and describes it; tags are rows", async () => {
     const view = await mountList(

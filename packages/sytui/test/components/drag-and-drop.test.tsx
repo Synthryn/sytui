@@ -120,17 +120,21 @@ function Pair(props: { log: PairLog }): ReactElement {
 describe("drag and drop", () => {
   afterEach(unmountAll);
 
-  it("documents DropIndicator", async () => {
-    expect(
-      (
-        await checkDoc(
-          dropIndicatorDoc,
-          new URL("../../src/components/shared/dnd/drop-indicator.doc.ts", import.meta.url)
-            .pathname,
-        )
-      ).has("data-drop-target"),
-    ).toBe(true);
-  }, DOC_TIMEOUT);
+  it(
+    "documents DropIndicator",
+    async () => {
+      expect(
+        (
+          await checkDoc(
+            dropIndicatorDoc,
+            new URL("../../src/components/shared/dnd/drop-indicator.doc.ts", import.meta.url)
+              .pathname,
+          )
+        ).has("data-drop-target"),
+      ).toBe(true);
+    },
+    DOC_TIMEOUT,
+  );
 
   it("reorders a list by dragging with the pointer, with a preview and an indicator", async () => {
     const log: Log = { ends: [] };

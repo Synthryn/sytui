@@ -48,14 +48,18 @@ const SIZE = { columns: 60, rows: 20 };
 describe("DateRangePicker", () => {
   afterEach(unmountAll);
 
-  it("matches its doc module", async () => {
-    const checked = await checkDoc(
-      doc,
-      new URL("../../src/components/date-range-picker/date-range-picker.doc.ts", import.meta.url)
-        .pathname,
-    );
-    expect(checked.size).toBeGreaterThan(0);
-  }, DOC_TIMEOUT);
+  it(
+    "matches its doc module",
+    async () => {
+      const checked = await checkDoc(
+        doc,
+        new URL("../../src/components/date-range-picker/date-range-picker.doc.ts", import.meta.url)
+          .pathname,
+      );
+      expect(checked.size).toBeGreaterThan(0);
+    },
+    DOC_TIMEOUT,
+  );
 
   it("opens on Alt+ArrowDown and commits the second date chosen", async () => {
     const seen: string[] = [];

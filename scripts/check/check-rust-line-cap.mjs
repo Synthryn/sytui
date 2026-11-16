@@ -36,7 +36,9 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   const root = process.argv[2] ?? join(import.meta.dirname, "../..");
   const found = oversizedRustFiles(root);
   for (const { path, lines } of found) {
-    process.stderr.write(`check-rust-line-cap: ${path} has ${lines} lines (cap ${MAX_RUST_LINES})\n`);
+    process.stderr.write(
+      `check-rust-line-cap: ${path} has ${lines} lines (cap ${MAX_RUST_LINES})\n`,
+    );
   }
   process.exit(found.length === 0 ? 0 : 1);
 }

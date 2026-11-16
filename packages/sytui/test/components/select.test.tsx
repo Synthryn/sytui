@@ -81,9 +81,13 @@ describe("Select", () => {
     ),
   });
 
-  it("documents SelectValue", async () => {
-    expect((await checkDoc(valueDoc, docPath("select-value"))).size).toBeGreaterThanOrEqual(0);
-  }, DOC_TIMEOUT);
+  it(
+    "documents SelectValue",
+    async () => {
+      expect((await checkDoc(valueDoc, docPath("select-value"))).size).toBeGreaterThanOrEqual(0);
+    },
+    DOC_TIMEOUT,
+  );
 
   it("publishes a combobox named by its value and label, then a listbox when open", async () => {
     const view = await mount(page(), SIZE);

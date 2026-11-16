@@ -32,12 +32,16 @@ export function defineLeafCells(cells: LeafCells): void {
   const variable = `--color-${cells.token ?? ""}`;
   afterEach(unmountAll);
 
-  it("matches its doc module", async () => {
-    const emitted = await checkDoc(cells.doc, cells.docFile);
-    expect([...emitted]).toEqual(
-      expect.arrayContaining(cells.doc.dataAttributes.map((entry) => entry.name)),
-    );
-  }, DOC_TIMEOUT);
+  it(
+    "matches its doc module",
+    async () => {
+      const emitted = await checkDoc(cells.doc, cells.docFile);
+      expect([...emitted]).toEqual(
+        expect.arrayContaining(cells.doc.dataAttributes.map((entry) => entry.name)),
+      );
+    },
+    DOC_TIMEOUT,
+  );
 
   it.runIf(cells.token !== null)(
     "is coloured by its theme token: swapping the value repaints the same tree",

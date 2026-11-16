@@ -51,9 +51,13 @@ describe("GridList", () => {
     long: h(GridList, { "aria-label": "L" }, h(GridListItem, { id: "a" }, "x".repeat(1000))),
   });
 
-  it("documents GridListItem", async () => {
-    expect((await checkDoc(itemDoc, docPath("grid-list-item"))).size).toBeGreaterThan(0);
-  }, DOC_TIMEOUT);
+  it(
+    "documents GridListItem",
+    async () => {
+      expect((await checkDoc(itemDoc, docPath("grid-list-item"))).size).toBeGreaterThan(0);
+    },
+    DOC_TIMEOUT,
+  );
 
   it("publishes multiselectable only for multiple selection", async () => {
     const single = await mountList(

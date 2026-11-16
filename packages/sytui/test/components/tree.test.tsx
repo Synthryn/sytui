@@ -119,10 +119,14 @@ describe("Tree", () => {
     ),
   });
 
-  it("documents TreeItem and TreeItemContent", async () => {
-    expect((await checkDoc(itemDoc, docPath("tree-item"))).size).toBeGreaterThan(0);
-    expect(await checkDoc(contentDoc, docPath("tree-item-content"))).toBeDefined();
-  }, DOC_TIMEOUT);
+  it(
+    "documents TreeItem and TreeItemContent",
+    async () => {
+      expect((await checkDoc(itemDoc, docPath("tree-item"))).size).toBeGreaterThan(0);
+      expect(await checkDoc(contentDoc, docPath("tree-item-content"))).toBeDefined();
+    },
+    DOC_TIMEOUT,
+  );
 
   it("publishes a named tree of flat treeitems with level, position, size and expansion", async () => {
     const view = await mountList(tree({ defaultExpandedKeys: ["docs", "plan"] }));

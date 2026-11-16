@@ -18,7 +18,11 @@ void test("files over the cap are reported, files at the cap, exempt files and t
     writeFileSync(join(root, "crates/a/src/long.rs"), lines(801));
     writeFileSync(join(root, "crates/a/src/gen.rs"), lines(900));
     writeFileSync(join(root, "crates/a/target/built.rs"), lines(900));
-    const found = oversizedRustFiles(root, 800, new Map([["crates/a/src/gen.rs", "scripts/gen.mjs"]]));
+    const found = oversizedRustFiles(
+      root,
+      800,
+      new Map([["crates/a/src/gen.rs", "scripts/gen.mjs"]]),
+    );
     assert.deepEqual(found, [{ path: "crates/a/src/long.rs", lines: 801 }]);
   } finally {
     rmSync(root, { recursive: true, force: true });

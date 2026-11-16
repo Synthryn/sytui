@@ -1,9 +1,4 @@
-import type {
-  Attributes,
-  FunctionComponent,
-  FunctionComponentElement,
-  ReactNode,
-} from "react";
+import type { Attributes, FunctionComponent, FunctionComponentElement, ReactNode } from "react";
 
 // React's `createElement` tries its string-tag overloads before the component one, and each failed
 // attempt instantiates DOM attribute types per call. This copy of the component overload, declared

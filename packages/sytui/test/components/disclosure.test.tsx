@@ -65,10 +65,14 @@ describe("Disclosure", () => {
     long: one({ defaultExpanded: true }, "x".repeat(1000), "y".repeat(1000)),
   });
 
-  it("documents DisclosurePanel and DisclosureGroup", async () => {
-    expect((await checkDoc(panelDoc, docPath("disclosure-panel"))).size).toBeGreaterThan(0);
-    expect((await checkDoc(groupDoc, docPath("disclosure-group"))).size).toBeGreaterThan(0);
-  }, DOC_TIMEOUT);
+  it(
+    "documents DisclosurePanel and DisclosureGroup",
+    async () => {
+      expect((await checkDoc(panelDoc, docPath("disclosure-panel"))).size).toBeGreaterThan(0);
+      expect((await checkDoc(groupDoc, docPath("disclosure-group"))).size).toBeGreaterThan(0);
+    },
+    DOC_TIMEOUT,
+  );
 
   it("starts collapsed: a button with expanded=false and no panel", async () => {
     const view = await mountList(one());

@@ -26,9 +26,13 @@ const CASES: readonly (readonly [ComponentDoc, string])[] = [
 
 describe("overlay doc modules", () => {
   afterEach(unmountAll);
-  it.each(CASES)("%s matches its files", async (doc, path) => {
-    const file = new URL(`../../src/components/${path}.doc.ts`, import.meta.url).pathname;
-    await checkDoc(doc, file);
-    expect(doc.name).not.toBe("");
-  }, DOC_TIMEOUT);
+  it.each(CASES)(
+    "%s matches its files",
+    async (doc, path) => {
+      const file = new URL(`../../src/components/${path}.doc.ts`, import.meta.url).pathname;
+      await checkDoc(doc, file);
+      expect(doc.name).not.toBe("");
+    },
+    DOC_TIMEOUT,
+  );
 });

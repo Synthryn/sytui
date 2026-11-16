@@ -99,20 +99,27 @@ describe("SharedElement and SelectionIndicator", () => {
     expect(selected).not.toEqual(other);
   });
 
-  it("documents the three components", async () => {
-    expect(
-      await checkDoc(selectionIndicatorDoc, docPath("selection-indicator", "selection-indicator")),
-    ).toBeDefined();
-    expect(
-      await checkDoc(sharedElementDoc, docPath("shared-element-transition", "shared-element")),
-    ).toBeDefined();
-    expect(
-      await checkDoc(
-        transitionDoc,
-        docPath("shared-element-transition", "shared-element-transition"),
-      ),
-    ).toBeDefined();
-  }, DOC_TIMEOUT);
+  it(
+    "documents the three components",
+    async () => {
+      expect(
+        await checkDoc(
+          selectionIndicatorDoc,
+          docPath("selection-indicator", "selection-indicator"),
+        ),
+      ).toBeDefined();
+      expect(
+        await checkDoc(sharedElementDoc, docPath("shared-element-transition", "shared-element")),
+      ).toBeDefined();
+      expect(
+        await checkDoc(
+          transitionDoc,
+          docPath("shared-element-transition", "shared-element-transition"),
+        ),
+      ).toBeDefined();
+    },
+    DOC_TIMEOUT,
+  );
 
   it("offsets a box back to where another was: centre to centre, size ratio", () => {
     const from = { column: 2, row: 1, width: 8, height: 1 };

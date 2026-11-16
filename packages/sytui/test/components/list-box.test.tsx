@@ -65,10 +65,14 @@ describe("ListBox", () => {
     long: h(ListBox, { "aria-label": "L" }, h(ListBoxItem, { id: "a" }, "x".repeat(1000))),
   });
 
-  it("documents ListBoxItem and ListBoxSection", async () => {
-    expect((await checkDoc(itemDoc, docPath("list-box-item"))).size).toBeGreaterThan(0);
-    expect(await checkDoc(sectionDoc, docPath("list-box-section"))).toBeDefined();
-  }, DOC_TIMEOUT);
+  it(
+    "documents ListBoxItem and ListBoxSection",
+    async () => {
+      expect((await checkDoc(itemDoc, docPath("list-box-item"))).size).toBeGreaterThan(0);
+      expect(await checkDoc(sectionDoc, docPath("list-box-section"))).toBeDefined();
+    },
+    DOC_TIMEOUT,
+  );
 
   it("publishes multiselectable only for multiple selection", async () => {
     const single = await mountList(

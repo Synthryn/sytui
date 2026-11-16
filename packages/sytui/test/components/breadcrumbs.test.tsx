@@ -62,9 +62,13 @@ describe("Breadcrumbs", () => {
     ),
   });
 
-  it("documents Breadcrumb", async () => {
-    expect((await checkDoc(crumbDoc, docPath("breadcrumb"))).size).toBeGreaterThan(0);
-  }, DOC_TIMEOUT);
+  it(
+    "documents Breadcrumb",
+    async () => {
+      expect((await checkDoc(crumbDoc, docPath("breadcrumb"))).size).toBeGreaterThan(0);
+    },
+    DOC_TIMEOUT,
+  );
 
   it("publishes a navigation of items with links; the last is current and disabled", async () => {
     const view = await mountList(trail());
