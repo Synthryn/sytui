@@ -180,6 +180,11 @@ void test("prepared outputs bind build inputs, toolchain, and emitted package ar
       writeFileSync(file, original);
       assert.doesNotThrow(() => assertPreparedOutputs(root));
     }
+
+    // A test that runs a Python helper leaves bytecode beside it; that is not a build input.
+    mkdirSync(join(root, "packages/demo/src/__pycache__"));
+    writeFileSync(join(root, "packages/demo/src/__pycache__/helper.cpython-312.pyc"), "bytecode");
+    assert.doesNotThrow(() => assertPreparedOutputs(root));
   } finally {
     rmSync(root, { force: true, recursive: true });
   }

@@ -39,6 +39,8 @@ const IGNORED_DIRECTORIES = new Set([
   ".solima",
   ".sytui-plan",
   ".worktrees",
+  // Python writes bytecode beside a helper the first time a test runs it.
+  "__pycache__",
   "coverage",
   "dist",
   "node_modules",
