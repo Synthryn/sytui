@@ -67,6 +67,24 @@ describe("ToggleButton", () => {
     expect(view.getByRole("button", { name: "Bold" })).toBeDefined();
   });
 
+  it("draws its label in brackets without colour, and keeps the selected state visible", async () => {
+    const options = {
+      styleEnvironment: { noColor: true, colorDepth: "monochrome" },
+      painted: true,
+    } as const;
+    const off = await mount(h(ToggleButton, null, "Bold"), options);
+    expect(off.frame()).toContain("[ Bold ]");
+    const unselected = off.cell("Bold");
+    const on = await mount(h(ToggleButton, { defaultSelected: true }, "Bold"), options);
+    expect(on.frame()).toContain("[ Bold ]");
+    expect(on.cell("Bold")).not.toEqual(unselected);
+  });
+
+  it("draws no brackets with colour", async () => {
+    const view = await mount(h(ToggleButton, null, "Bold"));
+    expect(view.frame()).not.toContain("[");
+  });
+
   it("is controlled by isSelected and keeps the value until the parent changes it", async () => {
     const changes: boolean[] = [];
     const view = await mount(h(Controlled, { changes }));

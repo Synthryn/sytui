@@ -139,6 +139,7 @@ rerender }`.
 ### Changed
 
 - `Button` draws its label in brackets, `[ Save ]`, when colour is off (`NO_COLOR`), so it keeps a visible shape; the button grows by the two brackets and their spaces.
+- `ToggleButton` draws its label in brackets, `[ Bold ]`, when colour is off too; the selected state keeps its inverse.
 - Opening a page in the showcase, including the one already shown, starts it at the top.
 - `npm run check` ends with `check:perf:quick` (warm, median of three runs, alone on the machine),
   and the performance budgets are re-based to warm measurements plus 20%; see CONTRIBUTING.md.
