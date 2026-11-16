@@ -31,4 +31,16 @@ describe("tuneHeapForApp", () => {
     expect(setFlagsFromString).not.toHaveBeenCalled();
     execArgv.mockRestore();
   });
+
+  it("does not touch V8 flags under Bun, where setFlagsFromString throws", async () => {
+    const versions = vi
+      .spyOn(process, "versions", "get")
+      .mockReturnValue({ ...process.versions, bun: "1.3.14" });
+    const { tuneHeapForApp } = await import("../src/process-memory.ts");
+
+    expect(() => tuneHeapForApp()).not.toThrow();
+
+    expect(setFlagsFromString).not.toHaveBeenCalled();
+    versions.mockRestore();
+  });
 });

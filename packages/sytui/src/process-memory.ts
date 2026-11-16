@@ -17,11 +17,13 @@ let tuned = false;
 /**
  * Apply the app heap policy once per process. `run` owns the process boundary, so it owns this
  * too; an explicit `--heap-growing-percent` on the node command line wins. The flag is read at
- * each collection, so setting it after V8 started takes effect.
+ * each collection, so setting it after V8 started takes effect. Bun runs JavaScriptCore, has no
+ * V8 heap to tune, and throws NotImplementedError from `setFlagsFromString`.
  */
 export function tuneHeapForApp(): void {
   if (tuned) return;
   tuned = true;
+  if (typeof process.versions.bun === "string") return;
   if (process.execArgv.some((arg) => arg.startsWith("--heap-growing-percent"))) return;
   setFlagsFromString(`--heap-growing-percent=${String(APP_HEAP_GROWING_PERCENT)}`);
 }
