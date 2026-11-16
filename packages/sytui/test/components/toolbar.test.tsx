@@ -4,7 +4,7 @@ import { Button } from "../../src/components/button/index.ts";
 import { ToggleButton } from "../../src/components/toggle-button/index.ts";
 import { Toolbar, ToolbarContext } from "../../src/components/toolbar/index.ts";
 import { Provider, provide } from "../../src/components/shared/index.ts";
-import doc from "../../src/components/toolbar/toolbar.doc.ts";
+import doc from "../../src/components/toolbar/toolbar.doc.tsx";
 import { getFocused } from "../../src/direct-focus.ts";
 import { defineLeafCells } from "./matrix.ts";
 import { mount, unmountAll, type Mounted } from "./support.ts";
@@ -26,7 +26,7 @@ describe("Toolbar", () => {
   afterEach(unmountAll);
   defineLeafCells({
     doc,
-    docFile: new URL("../../src/components/toolbar/toolbar.doc.ts", import.meta.url).pathname,
+    docFile: new URL("../../src/components/toolbar/toolbar.doc.tsx", import.meta.url).pathname,
     element: h(Toolbar, { "aria-label": "T", className: "bg-muted" }, h("text", null, "tools")),
     text: "tools",
     token: "muted",

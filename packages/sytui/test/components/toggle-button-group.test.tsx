@@ -2,7 +2,7 @@ import { createElement as h, useState, type ReactElement } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import { ToggleButton } from "../../src/components/toggle-button/index.ts";
 import { ToggleButtonGroup } from "../../src/components/toggle-button-group/index.ts";
-import doc from "../../src/components/toggle-button-group/toggle-button-group.doc.ts";
+import doc from "../../src/components/toggle-button-group/toggle-button-group.doc.tsx";
 import { getFocused } from "../../src/direct-focus.ts";
 import { defineLeafCells } from "./matrix.ts";
 import { mount, unmountAll, type Mounted } from "./support.ts";
@@ -21,7 +21,7 @@ describe("ToggleButtonGroup", () => {
   defineLeafCells({
     doc,
     docFile: new URL(
-      "../../src/components/toggle-button-group/toggle-button-group.doc.ts",
+      "../../src/components/toggle-button-group/toggle-button-group.doc.tsx",
       import.meta.url,
     ).pathname,
     element: h(

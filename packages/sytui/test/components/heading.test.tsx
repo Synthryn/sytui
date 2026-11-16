@@ -1,14 +1,14 @@
 import { createElement as h } from "react";
 import { describe, expect, it } from "vitest";
 import { Heading, HeadingContext } from "../../src/components/index.ts";
-import doc from "../../src/components/heading/heading.doc.ts";
+import doc from "../../src/components/heading/heading.doc.tsx";
 import { defineLeafCells } from "./matrix.ts";
 import { mount } from "./support.ts";
 
 describe("Heading", () => {
   defineLeafCells({
     doc,
-    docFile: new URL("../../src/components/heading/heading.doc.ts", import.meta.url).pathname,
+    docFile: new URL("../../src/components/heading/heading.doc.tsx", import.meta.url).pathname,
     element: h(Heading, null, "Title"),
     text: "Title",
     token: "foreground",

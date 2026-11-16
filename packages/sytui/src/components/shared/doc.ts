@@ -20,8 +20,7 @@ export type ComponentGroup =
  * compiles `src/**\/*.tsx` with `jsxImportSource: "sytui"`), so `source` is the JSX a user pastes into a
  * `.tsx` file. It is the text between `// #region demo` and `// #endregion` in the
  * same file, duplicated as a literal because a shipped bundle cannot read its own source;
- * `checkDoc` (test helper) verifies the duplicate against the file. Until converted, a doc may still
- * be a `<name>.doc.ts` written with `createElement`.
+ * `checkDoc` (test helper) verifies the duplicate against the file.
  */
 export interface ComponentDoc {
   /** `"Button"` */

@@ -6,9 +6,9 @@ import {
   SelectionIndicator,
   type SelectionIndicatorProps,
 } from "../../src/components/selection-indicator/index.ts";
-import selectionIndicatorDoc from "../../src/components/selection-indicator/selection-indicator.doc.ts";
-import sharedElementDoc from "../../src/components/shared-element-transition/shared-element.doc.ts";
-import transitionDoc from "../../src/components/shared-element-transition/shared-element-transition.doc.ts";
+import selectionIndicatorDoc from "../../src/components/selection-indicator/selection-indicator.doc.tsx";
+import sharedElementDoc from "../../src/components/shared-element-transition/shared-element.doc.tsx";
+import transitionDoc from "../../src/components/shared-element-transition/shared-element-transition.doc.tsx";
 import {
   SharedElement,
   offsetStyle,
@@ -19,8 +19,8 @@ import { ToggleButton } from "../../src/components/toggle-button/index.ts";
 import { checkDoc, DOC_TIMEOUT } from "./check-doc.ts";
 import { mount, unmountAll, type Mounted } from "./support.ts";
 
-const docPath = (dir: string, name: string): string =>
-  new URL(`../../src/components/${dir}/${name}.doc.ts`, import.meta.url).pathname;
+const docPath = (dir: string, file: string): string =>
+  new URL(`../../src/components/${dir}/${file}`, import.meta.url).pathname;
 
 /** The styles an indicator was rendered with, in order (`undefined`: none of its own). */
 const styles: (CSSProperties | undefined)[] = [];
@@ -105,16 +105,19 @@ describe("SharedElement and SelectionIndicator", () => {
       expect(
         await checkDoc(
           selectionIndicatorDoc,
-          docPath("selection-indicator", "selection-indicator"),
+          docPath("selection-indicator", "selection-indicator.doc.tsx"),
         ),
       ).toBeDefined();
       expect(
-        await checkDoc(sharedElementDoc, docPath("shared-element-transition", "shared-element")),
+        await checkDoc(
+          sharedElementDoc,
+          docPath("shared-element-transition", "shared-element.doc.tsx"),
+        ),
       ).toBeDefined();
       expect(
         await checkDoc(
           transitionDoc,
-          docPath("shared-element-transition", "shared-element-transition"),
+          docPath("shared-element-transition", "shared-element-transition.doc.tsx"),
         ),
       ).toBeDefined();
     },

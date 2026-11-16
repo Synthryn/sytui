@@ -5,8 +5,8 @@ import { latestFocusHost, type DirectInstance } from "../../src/react/index.ts";
 import { Breadcrumb, Breadcrumbs } from "../../src/components/breadcrumbs/index.ts";
 import { Link } from "../../src/components/link/index.ts";
 import { I18nProvider } from "../../src/components/shared/i18n.ts";
-import doc from "../../src/components/breadcrumbs/breadcrumbs.doc.ts";
-import crumbDoc from "../../src/components/breadcrumbs/breadcrumb.doc.ts";
+import doc from "../../src/components/breadcrumbs/breadcrumbs.doc.tsx";
+import crumbDoc from "../../src/components/breadcrumbs/breadcrumb.doc.tsx";
 import { checkDoc, DOC_TIMEOUT } from "./check-doc.ts";
 import { cellOf } from "./grid-support.ts";
 import { focusAfter, mountList } from "./list-support.ts";
@@ -14,7 +14,7 @@ import { defineLeafCells } from "./matrix.ts";
 import { unmountAll } from "./support.ts";
 
 const docPath = (name: string): string =>
-  new URL(`../../src/components/breadcrumbs/${name}.doc.ts`, import.meta.url).pathname;
+  new URL(`../../src/components/breadcrumbs/${name}.doc.tsx`, import.meta.url).pathname;
 
 /** The `aria-current` and `isDisabled` of every mounted link by its text. */
 function links(): Record<string, { current: unknown; disabled: unknown }> {

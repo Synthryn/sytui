@@ -22,7 +22,7 @@ import {
   nodesOf,
   pressText,
 } from "./picker-support.ts";
-import doc from "../../src/components/date-range-picker/date-range-picker.doc.ts";
+import doc from "../../src/components/date-range-picker/date-range-picker.doc.tsx";
 import { checkDoc, DOC_TIMEOUT } from "./check-doc.ts";
 import { mount, unmountAll, type Mounted } from "./support.ts";
 
@@ -53,7 +53,7 @@ describe("DateRangePicker", () => {
     async () => {
       const checked = await checkDoc(
         doc,
-        new URL("../../src/components/date-range-picker/date-range-picker.doc.ts", import.meta.url)
+        new URL("../../src/components/date-range-picker/date-range-picker.doc.tsx", import.meta.url)
           .pathname,
       );
       expect(checked.size).toBeGreaterThan(0);

@@ -1,7 +1,7 @@
 import { createElement as h } from "react";
 import { describe, expect, it } from "vitest";
 import { Chart } from "../../src/components/index.ts";
-import doc from "../../src/components/chart/chart.doc.ts";
+import doc from "../../src/components/chart/chart.doc.tsx";
 import { defineLeafCells } from "./matrix.ts";
 import { mountedInstances, spokenValue, withProp } from "./media-support.ts";
 import { mount } from "./support.ts";
@@ -14,7 +14,7 @@ const points = [
 describe("Chart", () => {
   defineLeafCells({
     doc,
-    docFile: new URL("../../src/components/chart/chart.doc.ts", import.meta.url).pathname,
+    docFile: new URL("../../src/components/chart/chart.doc.tsx", import.meta.url).pathname,
     element: h(Chart, { label: "Counts", points, width: 30 }),
     text: "Alpha: 3",
     token: null,

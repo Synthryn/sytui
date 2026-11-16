@@ -9,7 +9,7 @@ import { Virtualizer } from "../../src/components/shared/virtualizer/index.ts";
 import { I18nProvider } from "../../src/components/shared/i18n.ts";
 import { Input } from "../../src/components/text-field/index.ts";
 import { getFocused } from "../../src/direct-focus.ts";
-import doc from "../../src/components/combo-box/combo-box.doc.ts";
+import doc from "../../src/components/combo-box/combo-box.doc.tsx";
 import { FRUIT, names, selectedNames } from "./list-support.ts";
 import { defineLeafCells } from "./matrix.ts";
 import { mount, unmountAll, type Mounted } from "./support.ts";
@@ -103,7 +103,7 @@ describe("ComboBox", () => {
 
   defineLeafCells({
     doc,
-    docFile: new URL("../../src/components/combo-box/combo-box.doc.ts", import.meta.url).pathname,
+    docFile: new URL("../../src/components/combo-box/combo-box.doc.tsx", import.meta.url).pathname,
     element: combo({ defaultInputValue: "an" }),
     text: "Fruit",
     token: "foreground",

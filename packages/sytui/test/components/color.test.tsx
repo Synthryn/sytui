@@ -1,23 +1,23 @@
 import { createElement as h, type ReactElement } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import { ColorArea } from "../../src/components/color-area/index.ts";
-import doc_area from "../../src/components/color-area/color-area.doc.ts";
+import doc_area from "../../src/components/color-area/color-area.doc.tsx";
 import { ColorField } from "../../src/components/color-field/index.ts";
-import doc_field from "../../src/components/color-field/color-field.doc.ts";
+import doc_field from "../../src/components/color-field/color-field.doc.tsx";
 import { ColorPicker } from "../../src/components/color-picker/index.ts";
-import doc_picker from "../../src/components/color-picker/color-picker.doc.ts";
+import doc_picker from "../../src/components/color-picker/color-picker.doc.tsx";
 import { ColorSlider } from "../../src/components/color-slider/index.ts";
-import doc_slider from "../../src/components/color-slider/color-slider.doc.ts";
+import doc_slider from "../../src/components/color-slider/color-slider.doc.tsx";
 import { ColorSwatch } from "../../src/components/color-swatch/index.ts";
-import doc_swatch from "../../src/components/color-swatch/color-swatch.doc.ts";
+import doc_swatch from "../../src/components/color-swatch/color-swatch.doc.tsx";
 import {
   ColorSwatchPicker,
   ColorSwatchPickerItem,
 } from "../../src/components/color-swatch-picker/index.ts";
-import doc_swatch_picker from "../../src/components/color-swatch-picker/color-swatch-picker.doc.ts";
+import doc_swatch_picker from "../../src/components/color-swatch-picker/color-swatch-picker.doc.tsx";
 import { ColorThumb } from "../../src/components/color-thumb/index.ts";
 import { ColorWheel, ColorWheelTrack } from "../../src/components/color-wheel/index.ts";
-import doc_wheel from "../../src/components/color-wheel/color-wheel.doc.ts";
+import doc_wheel from "../../src/components/color-wheel/color-wheel.doc.tsx";
 import { Label } from "../../src/components/label/label.ts";
 import {
   atFraction,
@@ -36,7 +36,7 @@ import { defineLeafCells } from "./matrix.ts";
 import { mount, unmountAll, type Mounted } from "./support.ts";
 
 const docFile = (name: string): string =>
-  new URL(`../../src/components/${name}/${name}.doc.ts`, import.meta.url).pathname;
+  new URL(`../../src/components/${name}/${name}.doc.tsx`, import.meta.url).pathname;
 
 const rtl = (child: ReactElement): ReactElement => h(I18nProvider, { locale: "ar" }, child);
 

@@ -14,15 +14,15 @@ import {
   rootProps,
   selectedNames,
 } from "./list-support.ts";
-import doc from "../../src/components/grid-list/grid-list.doc.ts";
-import itemDoc from "../../src/components/grid-list/grid-list-item.doc.ts";
+import doc from "../../src/components/grid-list/grid-list.doc.tsx";
+import itemDoc from "../../src/components/grid-list/grid-list-item.doc.tsx";
 import { checkDoc, DOC_TIMEOUT } from "./check-doc.ts";
 import { defineLeafCells } from "./matrix.ts";
 import { cellOf, keysOf } from "./grid-support.ts";
 import { mount, unmountAll } from "./support.ts";
 
 const docPath = (name: string): string =>
-  new URL(`../../src/components/grid-list/${name}.doc.ts`, import.meta.url).pathname;
+  new URL(`../../src/components/grid-list/${name}.doc.tsx`, import.meta.url).pathname;
 
 const rows = (): ReactElement[] =>
   FRUIT.map((name) =>

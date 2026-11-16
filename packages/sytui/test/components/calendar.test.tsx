@@ -22,7 +22,7 @@ import { Button } from "../../src/components/button/button.ts";
 import { Heading } from "../../src/components/heading/heading.ts";
 import { Text } from "../../src/components/text/text.ts";
 import { I18nProvider } from "../../src/components/shared/i18n.ts";
-import doc from "../../src/components/calendar/calendar.doc.ts";
+import doc from "../../src/components/calendar/calendar.doc.tsx";
 import { defineLeafCells } from "./matrix.ts";
 import { mount, unmountAll, type Mounted } from "./support.ts";
 
@@ -125,7 +125,7 @@ describe("Calendar", () => {
 
   defineLeafCells({
     doc,
-    docFile: new URL("../../src/components/calendar/calendar.doc.ts", import.meta.url).pathname,
+    docFile: new URL("../../src/components/calendar/calendar.doc.tsx", import.meta.url).pathname,
     element: calendar(),
     text: "June 2026",
     token: "foreground",

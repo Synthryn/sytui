@@ -355,6 +355,10 @@ test("generated app builds and imports in a clean temporary directory", async ()
         maxBuffer: 1_000_000,
       },
     );
+    await execFileAsync(process.execPath, ["--test", "dist/app.test.js"], {
+      cwd: destination,
+      maxBuffer: 1_000_000,
+    });
     const app = await import(pathToFileURL(join(destination, "dist", "app.js")).href);
     assert.equal(typeof app.StarterApp, "function");
     await assertStarterRenderAtColumns(app, 20);

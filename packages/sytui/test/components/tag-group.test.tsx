@@ -7,16 +7,16 @@ import { I18nProvider } from "../../src/components/shared/i18n.ts";
 import { Tag, TagGroup, TagList } from "../../src/components/tag-group/index.ts";
 import { Text } from "../../src/components/text/index.ts";
 import { focusAfter, focusedText, FRUIT, mountList, selectedNames } from "./list-support.ts";
-import doc from "../../src/components/tag-group/tag-group.doc.ts";
-import listDoc from "../../src/components/tag-group/tag-list.doc.ts";
-import tagDoc from "../../src/components/tag-group/tag.doc.ts";
+import doc from "../../src/components/tag-group/tag-group.doc.tsx";
+import listDoc from "../../src/components/tag-group/tag-list.doc.tsx";
+import tagDoc from "../../src/components/tag-group/tag.doc.tsx";
 import { checkDoc, DOC_TIMEOUT } from "./check-doc.ts";
 import { defineLeafCells } from "./matrix.ts";
 import { cellOf, lineOf } from "./grid-support.ts";
 import { unmountAll } from "./support.ts";
 
 const docPath = (name: string): string =>
-  new URL(`../../src/components/tag-group/${name}.doc.ts`, import.meta.url).pathname;
+  new URL(`../../src/components/tag-group/${name}.doc.tsx`, import.meta.url).pathname;
 
 const tags = (): ReactElement[] =>
   FRUIT.map((name) => h(Tag, { id: name.toLowerCase(), key: name }, name));

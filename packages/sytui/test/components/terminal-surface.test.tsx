@@ -1,10 +1,11 @@
-import { createElement as h } from "react";
+import assert from "node:assert";
+import { createElement as h, isValidElement } from "react";
 import { describe, expect, it } from "vitest";
 import type { CellSurfaceFrame } from "../../src/core/index.ts";
 import type { VirtualCell } from "../host/virtual-screen.ts";
 import { validateContractValue } from "../../src/spec/index.ts";
 import { TerminalSurface } from "../../src/components/index.ts";
-import doc from "../../src/components/terminal-surface/terminal-surface.doc.ts";
+import doc from "../../src/components/terminal-surface/terminal-surface.doc.tsx";
 import { defineLeafCells } from "./matrix.ts";
 import { mountedInstances, spokenValue } from "./media-support.ts";
 import { mount } from "./support.ts";
@@ -83,7 +84,7 @@ describe("TerminalSurface", () => {
   defineLeafCells({
     doc,
     docFile: new URL(
-      "../../src/components/terminal-surface/terminal-surface.doc.ts",
+      "../../src/components/terminal-surface/terminal-surface.doc.tsx",
       import.meta.url,
     ).pathname,
     element: h(TerminalSurface, { frame: frame(["$ ls"]), label: "shell" }),
@@ -192,6 +193,7 @@ describe("TerminalSurface", () => {
 
   it("documents a shell session whose frame the CellFrame contract accepts", async () => {
     const demo = doc.Demo();
+    assert(isValidElement<{ frame: unknown }>(demo));
     expect(validateContractValue("CellFrame", demo.props.frame)).toMatchObject({ ok: true });
     expect(demo.props.frame).toMatchObject({ columns: 56, rows: 8 });
     const view = await mount(demo);

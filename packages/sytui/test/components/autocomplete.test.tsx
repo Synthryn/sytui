@@ -7,7 +7,7 @@ import { Menu, MenuItem } from "../../src/components/menu/index.ts";
 import { SearchField } from "../../src/components/search-field/index.ts";
 import { Input, TextField } from "../../src/components/text-field/index.ts";
 import { getFocused } from "../../src/direct-focus.ts";
-import doc from "../../src/components/autocomplete/autocomplete.doc.ts";
+import doc from "../../src/components/autocomplete/autocomplete.doc.tsx";
 import { FRUIT, names, selectedNames } from "./list-support.ts";
 import { defineLeafCells } from "./matrix.ts";
 import { mount, unmountAll, type Mounted } from "./support.ts";
@@ -63,7 +63,7 @@ describe("Autocomplete", () => {
 
   defineLeafCells({
     doc,
-    docFile: new URL("../../src/components/autocomplete/autocomplete.doc.ts", import.meta.url)
+    docFile: new URL("../../src/components/autocomplete/autocomplete.doc.tsx", import.meta.url)
       .pathname,
     element: commands({ defaultInputValue: "c" }),
     text: "Copy",

@@ -198,9 +198,12 @@ export function StarterApp(): ReactElement {
       <view
         {...ROLE.status}
         aria-label="starter status"
-        className="flex flex-row gap-2 px-1 bg-muted"
+        className="flex flex-col px-1 bg-muted sm:flex-row sm:gap-2"
       >
-        <text className={STATUS_TONE[state.statusKind]}>{"status: " + state.status}</text>
+        <text className={STATUS_TONE[state.statusKind] + " sm:hidden"}>{state.status}</text>
+        <text className={STATUS_TONE[state.statusKind] + " hidden sm:block"}>
+          {"status: " + state.status}
+        </text>
         <text className="text-muted-foreground">{"tasks: " + String(state.tasks.length)}</text>
       </view>
     </view>
@@ -274,6 +277,8 @@ test("starter stays polished and interactive at wide and narrow viewports", asyn
       assert.ok(getByRole("tab", { name: "activity" }));
       if (columns === 20) assert.match(frame(), /left\/right tabs/u);
     }
+    // The form checks need the whole composer on screen; the narrow loop leaves an 18-row terminal.
+    await user.resize(80, 40);
 
     await user.press(getByRole("textbox", { name: "task name input" }));
     await user.type("Ada");

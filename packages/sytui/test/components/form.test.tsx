@@ -4,7 +4,7 @@ import { Button, FieldError, Label, Text } from "../../src/components/index.ts";
 import { Form, FormContext, FormStateContext } from "../../src/components/form/index.ts";
 import { Input, TextField } from "../../src/components/text-field/index.ts";
 import { TextArea } from "../../src/components/text-area/index.ts";
-import doc from "../../src/components/form/form.doc.ts";
+import doc from "../../src/components/form/form.doc.tsx";
 import { getFocused } from "../../src/direct-focus.ts";
 import { defineLeafCells } from "./matrix.ts";
 import { inputProps } from "./text-field-support.ts";
@@ -58,7 +58,7 @@ const tabTo = async (view: Mounted, id: string): Promise<void> => {
 describe("Form", () => {
   defineLeafCells({
     doc,
-    docFile: new URL("../../src/components/form/form.doc.ts", import.meta.url).pathname,
+    docFile: new URL("../../src/components/form/form.doc.tsx", import.meta.url).pathname,
     element: form({}, h(Text, null, "member")),
     text: "member",
     token: "foreground",

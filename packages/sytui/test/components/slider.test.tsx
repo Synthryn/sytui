@@ -9,7 +9,7 @@ import {
   SliderTrack,
   type SliderProps,
 } from "../../src/components/slider/index.ts";
-import doc from "../../src/components/slider/slider.doc.ts";
+import doc from "../../src/components/slider/slider.doc.tsx";
 import { getFocused } from "../../src/direct-focus.ts";
 import { defineLeafCells } from "./matrix.ts";
 import { mount, unmountAll, type Mounted } from "./support.ts";
@@ -73,7 +73,7 @@ describe("Slider", () => {
 
   defineLeafCells({
     doc,
-    docFile: new URL("../../src/components/slider/slider.doc.ts", import.meta.url).pathname,
+    docFile: new URL("../../src/components/slider/slider.doc.tsx", import.meta.url).pathname,
     element: slider({ defaultValue: 30 }),
     text: "█",
     token: "foreground",

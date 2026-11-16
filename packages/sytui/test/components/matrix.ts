@@ -10,7 +10,7 @@ import { mount, unmountAll } from "./support.ts";
  * (6) and the stress cases of (8). Define them inside the primitive's `describe`.
  */
 export interface LeafCells {
-  /** The doc module's own path (`<name>.doc.tsx` or `<name>.doc.ts`). */
+  /** The doc module's own path (`<name>.doc.tsx`). */
   docFile: string;
   doc: ComponentDoc;
   /** The element under test and the text it shows. */

@@ -2,7 +2,7 @@ import { createElement as h } from "react";
 import { describe, expect, it } from "vitest";
 import { Label } from "../../src/components/index.ts";
 import { BarTrack, ProgressBar, trackGlyphs } from "../../src/components/progress-bar/index.ts";
-import doc from "../../src/components/progress-bar/progress-bar.doc.ts";
+import doc from "../../src/components/progress-bar/progress-bar.doc.tsx";
 import { defineLeafCells } from "./matrix.ts";
 import { mount } from "./support.ts";
 
@@ -32,7 +32,7 @@ describe("trackGlyphs", () => {
 describe("ProgressBar", () => {
   defineLeafCells({
     doc,
-    docFile: new URL("../../src/components/progress-bar/progress-bar.doc.ts", import.meta.url)
+    docFile: new URL("../../src/components/progress-bar/progress-bar.doc.tsx", import.meta.url)
       .pathname,
     // Stacked so the value text is a run of its own (a row's equally styled cells form one run).
     element: h(ProgressBar, {

@@ -8,16 +8,16 @@ import {
   DisclosureGroup,
   DisclosurePanel,
 } from "../../src/components/disclosure/index.ts";
-import doc from "../../src/components/disclosure/disclosure.doc.ts";
-import panelDoc from "../../src/components/disclosure/disclosure-panel.doc.ts";
-import groupDoc from "../../src/components/disclosure/disclosure-group.doc.ts";
+import doc from "../../src/components/disclosure/disclosure.doc.tsx";
+import panelDoc from "../../src/components/disclosure/disclosure-panel.doc.tsx";
+import groupDoc from "../../src/components/disclosure/disclosure-group.doc.tsx";
 import { checkDoc, DOC_TIMEOUT } from "./check-doc.ts";
 import { focusAfter, mountList } from "./list-support.ts";
 import { defineLeafCells } from "./matrix.ts";
 import { unmountAll } from "./support.ts";
 
 const docPath = (name: string): string =>
-  new URL(`../../src/components/disclosure/${name}.doc.ts`, import.meta.url).pathname;
+  new URL(`../../src/components/disclosure/${name}.doc.tsx`, import.meta.url).pathname;
 
 function one(props: object = {}, title = "Details", body = "Body text"): ReactElement {
   return h(

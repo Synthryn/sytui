@@ -18,9 +18,9 @@ import { Form } from "../../src/components/form/form.ts";
 import { Label } from "../../src/components/label/label.ts";
 import { Text } from "../../src/components/text/text.ts";
 import { I18nProvider } from "../../src/components/shared/i18n.ts";
-import dateFieldDoc from "../../src/components/date-field/date-field.doc.ts";
-import dateInputDoc from "../../src/components/date-field/date-input.doc.ts";
-import dateSegmentDoc from "../../src/components/date-field/date-segment.doc.ts";
+import dateFieldDoc from "../../src/components/date-field/date-field.doc.tsx";
+import dateInputDoc from "../../src/components/date-field/date-input.doc.tsx";
+import dateSegmentDoc from "../../src/components/date-field/date-segment.doc.tsx";
 import { defineLeafCells } from "./matrix.ts";
 import { mount, unmountAll, type Mounted } from "./support.ts";
 
@@ -87,7 +87,7 @@ const invalidNames = (view: Mounted): string[] =>
     .map((node) => node.name);
 
 const docFile = (name: string): string =>
-  new URL(`../../src/components/date-field/${name}.doc.ts`, import.meta.url).pathname;
+  new URL(`../../src/components/date-field/${name}.doc.tsx`, import.meta.url).pathname;
 
 /** A field with the default segments, for the cells every primitive shares. */
 const plain = (): ReactElement =>

@@ -17,9 +17,9 @@ import {
   TreeItemContent,
   type TreeItemRenderProps,
 } from "../../src/components/tree/index.ts";
-import doc from "../../src/components/tree/tree.doc.ts";
-import itemDoc from "../../src/components/tree/tree-item.doc.ts";
-import contentDoc from "../../src/components/tree/tree-item-content.doc.ts";
+import doc from "../../src/components/tree/tree.doc.tsx";
+import itemDoc from "../../src/components/tree/tree-item.doc.tsx";
+import contentDoc from "../../src/components/tree/tree-item-content.doc.tsx";
 import { checkDoc, DOC_TIMEOUT } from "./check-doc.ts";
 import { defineLeafCells } from "./matrix.ts";
 import {
@@ -33,7 +33,7 @@ import {
 import { mount, unmountAll, type Mounted } from "./support.ts";
 
 const docPath = (name: string): string =>
-  new URL(`../../src/components/tree/${name}.doc.ts`, import.meta.url).pathname;
+  new URL(`../../src/components/tree/${name}.doc.tsx`, import.meta.url).pathname;
 
 /** A chevron for rows with children, the label after it: `+Docs` collapsed, `-Docs` expanded. */
 const content =

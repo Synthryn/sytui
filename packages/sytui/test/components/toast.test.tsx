@@ -3,7 +3,7 @@ import type { QueuedToast } from "react-stately";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Button } from "../../src/components/button/index.ts";
 import { Text } from "../../src/components/text/index.ts";
-import toastDoc from "../../src/components/toast/toast.doc.ts";
+import toastDoc from "../../src/components/toast/toast.doc.tsx";
 import { Toast, ToastContent, ToastQueue, ToastRegion } from "../../src/components/toast/index.ts";
 import { focusedText } from "./list-support.ts";
 import { mount, unmountAll, type Mounted } from "./support.ts";

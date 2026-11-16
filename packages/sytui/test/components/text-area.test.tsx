@@ -4,7 +4,7 @@ import { Label } from "../../src/components/index.ts";
 import { TextArea, TextAreaContext } from "../../src/components/text-area/index.ts";
 import { TextField } from "../../src/components/text-field/index.ts";
 import { Form } from "../../src/components/form/index.ts";
-import doc from "../../src/components/text-area/text-area.doc.ts";
+import doc from "../../src/components/text-area/text-area.doc.tsx";
 import { getFocused } from "../../src/direct-focus.ts";
 import { defineLeafCells } from "./matrix.ts";
 import { inputProps } from "./text-field-support.ts";
@@ -18,7 +18,7 @@ const area = (props: Props = {}, input: ReactElement = h(TextArea)): ReactElemen
 describe("TextArea", () => {
   defineLeafCells({
     doc,
-    docFile: new URL("../../src/components/text-area/text-area.doc.ts", import.meta.url).pathname,
+    docFile: new URL("../../src/components/text-area/text-area.doc.tsx", import.meta.url).pathname,
     element: area({ defaultValue: "one" }),
     text: "Notes",
     token: "foreground",

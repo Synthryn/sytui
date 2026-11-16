@@ -13,11 +13,11 @@ import { Header } from "../../src/components/shared/collections/index.ts";
 import { I18nProvider } from "../../src/components/shared/i18n.ts";
 import { getFocused } from "../../src/direct-focus.ts";
 import { componentThemeCss } from "../../src/components/shared/tokens.ts";
-import doc from "../../src/components/menu/menu.doc.ts";
-import itemDoc from "../../src/components/menu/menu-item.doc.ts";
-import sectionDoc from "../../src/components/menu/menu-section.doc.ts";
-import triggerDoc from "../../src/components/menu/menu-trigger.doc.ts";
-import submenuDoc from "../../src/components/menu/submenu-trigger.doc.ts";
+import doc from "../../src/components/menu/menu.doc.tsx";
+import itemDoc from "../../src/components/menu/menu-item.doc.tsx";
+import sectionDoc from "../../src/components/menu/menu-section.doc.tsx";
+import triggerDoc from "../../src/components/menu/menu-trigger.doc.tsx";
+import submenuDoc from "../../src/components/menu/submenu-trigger.doc.tsx";
 import { checkDoc, DOC_TIMEOUT } from "./check-doc.ts";
 import { focusedText, names } from "./list-support.ts";
 import { defineLeafCells } from "./matrix.ts";
@@ -25,8 +25,8 @@ import { mount, unmountAll, type Mounted } from "./support.ts";
 
 const SIZE = { columns: 60, rows: 16 };
 
-const docPath = (name: string): string =>
-  new URL(`../../src/components/menu/${name}.doc.ts`, import.meta.url).pathname;
+const docPath = (file: string): string =>
+  new URL(`../../src/components/menu/${file}`, import.meta.url).pathname;
 
 interface PageOptions {
   log?: string[];
@@ -127,7 +127,7 @@ describe("Menu", () => {
 
   defineLeafCells({
     doc,
-    docFile: docPath("menu"),
+    docFile: docPath("menu.doc.tsx"),
     element: h(
       Menu,
       { "aria-label": "Edit", defaultSelectedKeys: ["a"], selectionMode: "single" },
@@ -142,10 +142,10 @@ describe("Menu", () => {
   it(
     "documents its parts",
     async () => {
-      expect((await checkDoc(itemDoc, docPath("menu-item"))).size).toBeGreaterThan(0);
-      await checkDoc(sectionDoc, docPath("menu-section"));
-      await checkDoc(triggerDoc, docPath("menu-trigger"));
-      await checkDoc(submenuDoc, docPath("submenu-trigger"));
+      expect((await checkDoc(itemDoc, docPath("menu-item.doc.tsx"))).size).toBeGreaterThan(0);
+      await checkDoc(sectionDoc, docPath("menu-section.doc.tsx"));
+      await checkDoc(triggerDoc, docPath("menu-trigger.doc.tsx"));
+      await checkDoc(submenuDoc, docPath("submenu-trigger.doc.tsx"));
     },
     DOC_TIMEOUT,
   );

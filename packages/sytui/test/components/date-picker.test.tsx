@@ -20,7 +20,7 @@ import {
   nodesOf,
   pressText,
 } from "./picker-support.ts";
-import doc from "../../src/components/date-picker/date-picker.doc.ts";
+import doc from "../../src/components/date-picker/date-picker.doc.tsx";
 import { checkDoc, DOC_TIMEOUT } from "./check-doc.ts";
 import { instanceOfHandle, type DirectHandle } from "../../src/react/index.ts";
 import { getFocused } from "../../src/direct-focus.ts";
@@ -47,7 +47,7 @@ describe("DatePicker", () => {
     async () => {
       const checked = await checkDoc(
         doc,
-        new URL("../../src/components/date-picker/date-picker.doc.ts", import.meta.url).pathname,
+        new URL("../../src/components/date-picker/date-picker.doc.tsx", import.meta.url).pathname,
       );
       expect(checked.size).toBeGreaterThan(0);
     },

@@ -131,7 +131,7 @@ async function interact(view: Mounted, into: Set<string>, hoverDelay: number): P
  * component's type (resolved with the TypeScript compiler API, so nothing is redeclared), `source`
  * equals the demo region of `file`, every demo renders and paints something at 40, 80 and 150
  * columns without the legacy bridge, and every documented `data-*` attribute is emitted by the demos (statically, after Tab,
- * on hover, while a pointer press is held, or after a press opened an overlay). `file` is the doc module (`<name>.doc.tsx` or `<name>.doc.ts`).
+ * on hover, while a pointer press is held, or after a press opened an overlay). `file` is the doc module (`<name>.doc.tsx`).
  */
 export async function checkDoc(doc: ComponentDoc, file: string): Promise<ReadonlySet<string>> {
   expect(doc.name).not.toBe("");
@@ -141,7 +141,7 @@ export async function checkDoc(doc: ComponentDoc, file: string): Promise<Readonl
   expect(doc.a11y.role).not.toBe("");
   expect(doc.source.trim()).not.toBe("");
   expect(doc.source).toBe(regionText(file));
-  const declared = declaredProps(file.replace(/\.doc\.tsx?$/u, ".ts"), doc.name);
+  const declared = declaredProps(file.replace(/\.doc\.tsx$/u, ".ts"), doc.name);
   for (const prop of doc.props) {
     expect(prop.description.trim(), prop.name).not.toBe("");
     expect(declared.has(prop.name), `prop ${prop.name} is declared`).toBe(true);
