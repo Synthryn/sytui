@@ -1,5 +1,5 @@
-import { createRef } from "react";
-import { describe, expect, it, vi } from "vitest";
+import { createElement, createRef, type ReactElement } from "react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   chain,
   dataAttrs,
@@ -7,7 +7,11 @@ import {
   mergeRefs,
   toIntrinsicProps,
   useRenderProps,
+  type RenderValues,
+  type ResolvedRenderProps,
+  type UseRenderPropsInput,
 } from "../../src/components/shared/index.ts";
+import { mount, unmountAll } from "./support.ts";
 
 describe("dataAttrs", () => {
   it('emits "true" for a set flag and nothing for an unset one', () => {
@@ -63,16 +67,30 @@ describe("dataAttrs", () => {
   });
 });
 
+/** `useRenderProps` is a hook: run it in the render of a mounted component. */
+async function resolve(input: UseRenderPropsInput<RenderValues>): Promise<ResolvedRenderProps> {
+  let resolved: ResolvedRenderProps | undefined;
+  const Probe = (): ReactElement => {
+    resolved = useRenderProps(input);
+    return createElement("text", null, "x");
+  };
+  await mount(createElement(Probe));
+  if (resolved === undefined) throw new Error("the probe did not render");
+  return resolved;
+}
+
 describe("useRenderProps", () => {
-  it("lets the default className stand and replaces it with a string", () => {
-    expect(useRenderProps({ values: {}, defaultClassName: "a" }).className).toBe("a");
-    expect(useRenderProps({ values: {}, defaultClassName: "a", className: "b" }).className).toBe(
+  afterEach(unmountAll);
+
+  it("lets the default className stand and replaces it with a string", async () => {
+    expect((await resolve({ values: {}, defaultClassName: "a" })).className).toBe("a");
+    expect((await resolve({ values: {}, defaultClassName: "a", className: "b" })).className).toBe(
       "b",
     );
   });
 
-  it("calls function className, style and children with the render values and the defaults", () => {
-    const resolved = useRenderProps({
+  it("calls function className, style and children with the render values and the defaults", async () => {
+    const resolved = await resolve({
       values: { isHovered: true },
       defaultClassName: "base",
       defaultStyle: { width: 3 },
@@ -88,8 +106,8 @@ describe("useRenderProps", () => {
     expect(resolved["data-hovered"]).toBe("true");
   });
 
-  it("falls back to the defaults for undefined props", () => {
-    const resolved = useRenderProps({
+  it("falls back to the defaults for undefined props", async () => {
+    const resolved = await resolve({
       values: {},
       defaultChildren: "kid",
       defaultStyle: { width: 1 },

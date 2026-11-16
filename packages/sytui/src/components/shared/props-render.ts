@@ -1,4 +1,5 @@
 import type { CSSProperties, ReactNode } from "react";
+import { useNoColor } from "../../react/root-context.ts";
 
 /**
  * The render props every component exposes, and the `data-*` attribute each one publishes
@@ -102,11 +103,13 @@ export function useRenderProps<Values extends RenderValues>(
 ): ResolvedRenderProps {
   const { values, defaultClassName, defaultStyle, defaultChildren } = input;
   const { className, style, children } = input;
+  const cue = monochromeCue(values, useNoColor());
+  const authored =
+    typeof className === "function"
+      ? className({ ...values, defaultClassName })
+      : (className ?? defaultClassName);
   return {
-    className:
-      typeof className === "function"
-        ? className({ ...values, defaultClassName })
-        : (className ?? defaultClassName),
+    className: cue === "" ? authored : authored === undefined ? cue : `${authored} ${cue}`,
     style:
       typeof style === "function" ? style({ ...values, defaultStyle }) : (style ?? defaultStyle),
     children:
@@ -115,6 +118,19 @@ export function useRenderProps<Values extends RenderValues>(
         : (children ?? defaultChildren),
     ...dataAttrs(values),
   };
+}
+
+/**
+ * Without colour a selected, focused or disabled element would paint like an idle one, so the
+ * state is carried by emphasis: selected or mixed inverts, keyboard focus underlines, disabled dims.
+ */
+function monochromeCue(values: RenderValues, noColor: boolean): string {
+  if (!noColor) return "";
+  const cues: string[] = [];
+  if (values.isSelected === true || values.isIndeterminate === true) cues.push("inverse");
+  if (values.isFocusVisible === true) cues.push("underline");
+  if (values.isDisabled === true) cues.push("dim");
+  return cues.join(" ");
 }
 
 const INTRINSIC_KEYS: ReadonlySet<string> = new Set([

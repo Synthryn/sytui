@@ -16,7 +16,6 @@ import { createSlotContext, useContextProps } from "../shared/slots.ts";
 import { useEvent } from "../shared/utils.ts";
 import { useNoColorBrackets } from "../shared/no-color-brackets.ts";
 import { ToggleGroupStateContext } from "../toggle-button-group/toggle-button-group.ts";
-import { useNoColor } from "../../react/root-context.ts";
 
 export interface ToggleButtonRenderProps extends RenderValues {
   isHovered: boolean;
@@ -106,14 +105,10 @@ export function ToggleButton(props: ToggleButtonProps): ReactElement {
     isDisabled,
     isSelected,
   };
-  const noColor = useNoColor();
   const resolved = useRenderProps({
     ...merged,
     values,
-    // The native monochrome cue does not reach this node, so the selected inverse is asked for here.
-    defaultClassName: noColor
-      ? `${TOGGLE_BUTTON_CLASS_NAME} data-[selected]:inverse`
-      : TOGGLE_BUTTON_CLASS_NAME,
+    defaultClassName: TOGGLE_BUTTON_CLASS_NAME,
   });
   const { children, ...rest } = resolved;
   const labelled = useNoColorBrackets(children);
