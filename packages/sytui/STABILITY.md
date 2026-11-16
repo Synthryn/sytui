@@ -6,9 +6,10 @@ green unit test does not by itself make a terminal, adapter, or package a
 release commitment.
 
 **Current posture:** private incubation alpha and controlled-consumer
-candidate. SyTUI is not published to a registry, and no package is ready to be
-called a stable public release. Every package currently reports version
-`0.0.0` and `private: true`.
+candidate. SyTUI is not on the public npm registry (alpha builds are on the private
+Forgejo registry), and no package is ready to be
+called a stable public release. Source manifests report version
+`0.0.0` and `private: true`; the registry staging step sets the alpha version.
 
 ## Support levels
 

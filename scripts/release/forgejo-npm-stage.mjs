@@ -5,7 +5,16 @@
 
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -27,12 +36,18 @@ const REACT_VERSION = JSON.parse(
 ).devDependencies.react;
 const PROBE_TEXT = "consumer frame ok";
 
-function nativePackageNames() {
+/** The `native/<cell>` packages that carry a staged binary (`scripts/build/native-packages.mjs`). */
+function stagedNativePackages() {
   const root = join(ROOT, "native");
   return readdirSync(root, { withFileTypes: true })
-    .filter((entry) => entry.isDirectory())
-    .map((entry) => JSON.parse(readFileSync(join(root, entry.name, "package.json"), "utf8")).name);
+    .filter((entry) => entry.isDirectory() && existsSync(join(root, entry.name, "dist/native")))
+    .map((entry) => ({
+      directory: join(root, entry.name),
+      name: JSON.parse(readFileSync(join(root, entry.name, "package.json"), "utf8")).name,
+    }));
 }
+
+const isNativeName = (name) => name.startsWith("@sytui/native-");
 
 function run(command, args, options = {}) {
   const result = spawnSync(command, args, { encoding: "utf8", stdio: "pipe", ...options });
@@ -48,12 +63,14 @@ function npm(args, options) {
   return run(invocation.command, [...invocation.args, ...args], options);
 }
 
-export function stagedManifest(manifest, { version, registry, repository }) {
-  if (!NAMES.has(manifest.name)) throw new Error(`not a published package: ${manifest.name}`);
+export function stagedManifest(manifest, { version, registry, repository, natives }) {
+  if (!NAMES.has(manifest.name) && !isNativeName(manifest.name)) {
+    throw new Error(`not a published package: ${manifest.name}`);
+  }
   const staged = { ...manifest, version, publishConfig: { registry, tag: "alpha" } };
   delete staged.private;
   if (repository !== undefined) staged.repository = { type: "git", url: repository };
-  return withNativeOptionalDependencies(staged, nativePackageNames(), version);
+  return withNativeOptionalDependencies(staged, natives, version);
 }
 
 function stage({ closure, version, registry, out, repository }) {
@@ -66,6 +83,7 @@ function stage({ closure, version, registry, out, repository }) {
   mkdirSync(out, { recursive: true });
   const work = mkdtempSync(join(tmpdir(), "sytui-forgejo-stage-"));
   const records = [];
+  const natives = stagedNativePackages();
   try {
     for (const record of verified.manifest.packages) {
       if (!NAMES.has(record.name)) continue;
@@ -74,7 +92,12 @@ function stage({ closure, version, registry, out, repository }) {
       run("tar", ["-xzf", join(verified.directory, record.archive), "-C", directory]);
       const manifestPath = join(directory, "package", "package.json");
       const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
-      const staged = stagedManifest(manifest, { version, registry, repository });
+      const staged = stagedManifest(manifest, {
+        version,
+        registry,
+        repository,
+        natives: natives.map((native) => native.name),
+      });
       writeFileSync(manifestPath, `${JSON.stringify(staged, null, 2)}\n`);
       const [{ filename }] = JSON.parse(
         npm(["pack", "--ignore-scripts", "--json", "--pack-destination", out], {
@@ -88,10 +111,32 @@ function stage({ closure, version, registry, out, repository }) {
         sha256: createHash("sha256").update(bytes).digest("hex"),
       });
     }
+    for (const native of natives) {
+      const directory = join(work, native.name.replace(/\W/gu, "-"));
+      cpSync(native.directory, directory, { recursive: true });
+      const manifestPath = join(directory, "package.json");
+      const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
+      writeFileSync(
+        manifestPath,
+        `${JSON.stringify(stagedManifest(manifest, { version, registry, repository, natives: [] }), null, 2)}\n`,
+      );
+      const [{ filename }] = JSON.parse(
+        npm(["pack", "--ignore-scripts", "--json", "--pack-destination", out], { cwd: directory }),
+      );
+      records.push({
+        name: native.name,
+        file: filename,
+        sha256: createHash("sha256")
+          .update(readFileSync(join(out, filename)))
+          .digest("hex"),
+      });
+    }
   } finally {
     rmSync(work, { force: true, recursive: true });
   }
-  if (records.length !== NAMES.size) throw new Error("closure is missing published packages");
+  if (records.length !== NAMES.size + natives.length) {
+    throw new Error("closure is missing published packages");
+  }
   writeFileSync(
     join(out, "stage.json"),
     `${JSON.stringify({ version, packages: records }, null, 2)}\n`,
@@ -102,6 +147,11 @@ function stage({ closure, version, registry, out, repository }) {
 function verify({ out }) {
   const { version, packages } = JSON.parse(readFileSync(join(out, "stage.json"), "utf8"));
   const files = new Map(packages.map((entry) => [entry.name, resolve(out, entry.file)]));
+  const nativeNames = packages
+    .map((entry) => entry.name)
+    .filter(isNativeName)
+    .toSorted((a, b) => a.localeCompare(b));
+  if (nativeNames.length === 0) throw new Error("no native package was staged");
   for (const entry of packages) {
     const manifest = JSON.parse(
       run("tar", ["-xOzf", files.get(entry.name), "package/package.json"]),
@@ -109,11 +159,9 @@ function verify({ out }) {
     if (manifest.private !== undefined || manifest.version !== version) {
       throw new Error(`${entry.name} is not a publishable ${version} manifest`);
     }
-    const expected = Object.fromEntries(
-      nativePackageNames()
-        .toSorted((a, b) => a.localeCompare(b))
-        .map((n) => [n, version]),
-    );
+    const expected = isNativeName(entry.name)
+      ? undefined
+      : Object.fromEntries(nativeNames.map((n) => [n, version]));
     if (JSON.stringify(manifest.optionalDependencies) !== JSON.stringify(expected)) {
       throw new Error(`${entry.name} native optional dependencies are not the staged native set`);
     }
@@ -130,6 +178,8 @@ function verify({ out }) {
         private: true,
         type: "module",
         dependencies: { sytui: `file:${files.get("sytui")}`, react: REACT_VERSION },
+        // The staged natives are not on any registry yet; resolve them from their tarballs.
+        overrides: Object.fromEntries(nativeNames.map((n) => [n, `file:${files.get(n)}`])),
       }),
     );
     npm(["install", "--ignore-scripts", "--no-audit", "--no-fund", "--no-package-lock"], {

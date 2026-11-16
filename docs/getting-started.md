@@ -42,17 +42,23 @@ outer terminal does not support Kitty graphics, leave it off. Mosh and Zellij al
 ## Install
 
 Alpha builds are on the private Forgejo npm registry of the `Synthryn`
-organisation. Create an access token with `read:package` and add to the
-project's `.npmrc`:
+organisation (`https://git.jarodschupp.com/api/packages/Synthryn/npm/`). Create an
+access token with `read:package` and add to the project's `.npmrc`:
 
 ```ini
 @sytui:registry=https://git.jarodschupp.com/api/packages/Synthryn/npm/
 //git.jarodschupp.com/api/packages/Synthryn/npm/:_authToken=${FORGEJO_NPM_TOKEN}
 ```
 
+The `@sytui` line routes the native platform packages (`@sytui/native-<cell>`). The
+main package is the unscoped `sytui`, which npm cannot route per name, and the
+registry does not proxy npmjs, so fetch the tarball from the registry and install it
+as a file; its other dependencies and `react` still come from npmjs:
+
 ```sh
 export FORGEJO_NPM_TOKEN=...   # never commit it
-npm i sytui --registry=https://git.jarodschupp.com/api/packages/Synthryn/npm/
+npm i react
+npm i "./$(npm pack sytui@alpha --registry=https://git.jarodschupp.com/api/packages/Synthryn/npm/ --silent)"
 ```
 
 The Linux x64 glibc native addon ships in the registry packages. On macOS arm64

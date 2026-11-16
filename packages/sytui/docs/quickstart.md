@@ -1,9 +1,11 @@
 # SyTUI quickstart
 
 SyTUI is a private incubation package for building terminal interfaces with
-TypeScript and JSX. It is not published to a registry and is not a production
-support promise yet. Use the local packed workflow below instead of asking npm
-to resolve `sytui@0.0.0` from the public registry.
+TypeScript and JSX. Alpha builds are on the private Forgejo npm registry only
+(install steps are in the repository's `docs/getting-started.md`); nothing is on
+the public npm registry, and this is not a production support promise yet. Use
+the local packed workflow below instead of asking npm to resolve `sytui@0.0.0`
+from the public registry.
 
 SyTUI requires Node `>=22.22.1 <23`. TypeScript and the Node host are the public
 application path, while the host-native Rust renderer is the required runtime

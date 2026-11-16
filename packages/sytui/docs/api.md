@@ -4,8 +4,8 @@ This guide describes the application-facing package surface. Application code
 enters through the public `sytui` entrypoint; `sytui/testing` is for test files.
 Implementation subpaths are not a consumer integration contract.
 
-SyTUI is private incubation software. Package versions are `0.0.0`, the
-packages are not published to a registry, and the support matrix is not a
+SyTUI is private incubation software. Source package versions are `0.0.0`, the
+packages are published only to the private Forgejo npm registry (alpha tags), and the support matrix is not a
 stable-release promise. The supported development path is Node `>=22.22.1 <23`
 and TypeScript at the public boundary, with the host-native Rust renderer behind
 the facade. There is no JavaScript renderer fallback.
