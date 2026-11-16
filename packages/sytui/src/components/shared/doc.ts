@@ -32,7 +32,11 @@ export interface ComponentDoc {
   description: string;
   /** Live and self-contained: no showcase imports; renders at 40, 80 and 150 columns. */
   Demo: () => ReactElement;
-  variants?: { title: string; Demo: () => ReactElement }[];
+  /**
+   * Further examples. `source` is the text between `// #region variant: <title>` and
+   * `// #endregion` in the doc module, duplicated like `source`.
+   */
+  variants?: { title: string; Demo: () => ReactElement; source?: string }[];
   props: { name: string; type: string; default?: string; description: string }[];
   renderProps: { name: string; type: string; description: string }[];
   /** The `data-*` attributes the root element emits. */
@@ -45,3 +49,6 @@ export interface ComponentDoc {
 
 /** The marker lines `source` is cut between. */
 export const DEMO_REGION = { start: "// #region demo", end: "// #endregion" } as const;
+
+/** The start marker of a variant's region; it shares `DEMO_REGION.end`. */
+export const variantRegionStart = (title: string): string => `// #region variant: ${title}`;

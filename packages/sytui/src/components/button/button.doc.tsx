@@ -12,6 +12,26 @@ const Demo = () => (
 );
 // #endregion
 
+// #region variant: Disabled and pending
+const DisabledAndPending = () => (
+  <view className="flex flex-row flex-wrap gap-2">
+    <Button isDisabled>Disabled</Button>
+    <Button isPending>Saving</Button>
+  </view>
+);
+// #endregion
+
+// #region variant: Small
+const Small = () => (
+  <view className="flex flex-row flex-wrap gap-2">
+    <Button size="sm">Save</Button>
+    <Button size="sm" variant="secondary">
+      Cancel
+    </Button>
+  </view>
+);
+// #endregion
+
 export default {
   name: "Button",
   slug: "button",
@@ -22,23 +42,25 @@ export default {
   variants: [
     {
       title: "Disabled and pending",
-      Demo: () => (
-        <view className="flex flex-row flex-wrap gap-2">
-          <Button isDisabled>Disabled</Button>
-          <Button isPending>Saving</Button>
-        </view>
-      ),
+      Demo: DisabledAndPending,
+      source: `const DisabledAndPending = () => (
+  <view className="flex flex-row flex-wrap gap-2">
+    <Button isDisabled>Disabled</Button>
+    <Button isPending>Saving</Button>
+  </view>
+);`,
     },
     {
       title: "Small",
-      Demo: () => (
-        <view className="flex flex-row flex-wrap gap-2">
-          <Button size="sm">Save</Button>
-          <Button size="sm" variant="secondary">
-            Cancel
-          </Button>
-        </view>
-      ),
+      Demo: Small,
+      source: `const Small = () => (
+  <view className="flex flex-row flex-wrap gap-2">
+    <Button size="sm">Save</Button>
+    <Button size="sm" variant="secondary">
+      Cancel
+    </Button>
+  </view>
+);`,
     },
   ],
   props: [

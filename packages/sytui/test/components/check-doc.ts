@@ -3,7 +3,11 @@ import { fileURLToPath } from "node:url";
 import { API, SignatureKind } from "typescript/unstable/sync";
 import { expect } from "vitest";
 import { latestFocusHost, type DirectInstance } from "../../src/react/index.ts";
-import { DEMO_REGION, type ComponentDoc } from "../../src/components/shared/doc.ts";
+import {
+  DEMO_REGION,
+  type ComponentDoc,
+  variantRegionStart,
+} from "../../src/components/shared/doc.ts";
 import { DEFAULT_TOOLTIP_DELAY } from "../../src/components/tooltip/tooltip-trigger.ts";
 import { mount, type Mounted } from "./support.ts";
 
@@ -25,12 +29,12 @@ function paintsSomething(view: Mounted, columns: number): boolean {
 }
 
 /** The text between the region markers, as the showcase shows it. */
-export function regionText(file: string): string {
+export function regionText(file: string, marker: string = DEMO_REGION.start): string {
   const lines = readFileSync(file, "utf8").split("\n");
-  const start = lines.findIndex((line) => line.trim() === DEMO_REGION.start);
+  const start = lines.findIndex((line) => line.trim() === marker);
   const end = lines.findIndex((line, index) => index > start && line.trim() === DEMO_REGION.end);
   if (start === -1 || end === -1)
-    throw new Error(`${file}: missing ${DEMO_REGION.start} / ${DEMO_REGION.end}`);
+    throw new Error(`${file}: missing ${marker} / ${DEMO_REGION.end}`);
   return lines.slice(start + 1, end).join("\n");
 }
 
@@ -141,6 +145,13 @@ export async function checkDoc(doc: ComponentDoc, file: string): Promise<Readonl
   expect(doc.a11y.role).not.toBe("");
   expect(doc.source.trim()).not.toBe("");
   expect(doc.source).toBe(regionText(file));
+  for (const variant of doc.variants ?? []) {
+    if (variant.source !== undefined) {
+      expect(variant.source, variant.title).toBe(
+        regionText(file, variantRegionStart(variant.title)),
+      );
+    }
+  }
   const declared = declaredProps(file.replace(/\.doc\.tsx$/u, ".ts"), doc.name);
   for (const prop of doc.props) {
     expect(prop.description.trim(), prop.name).not.toBe("");
