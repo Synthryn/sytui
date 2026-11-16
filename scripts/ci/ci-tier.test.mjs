@@ -126,6 +126,7 @@ for (const workflow of [".forgejo/workflows/ci.yml"]) {
 
 const PROOF_JOBS = [
   "check",
+  "pty",
   "Documentation",
   "Unicode 17 on Node 22.22.1",
   "Unicode 17 on Node 22.23.2",
@@ -389,7 +390,7 @@ void test("Forgejo keeps staging qualification and master/native protections whi
       );
     }
   }
-  for (const job of ["check", "unicode-contract", "rust", "rust-sanitizer"]) {
+  for (const job of ["check", "pty", "unicode-contract", "rust", "rust-sanitizer"]) {
     const block = source.match(
       new RegExp(`^  ${job}:\\n([\\s\\S]*?)(?=^  [a-z][a-z-]+:|(?![\\s\\S]))`, "mu"),
     )?.[1];
@@ -450,7 +451,7 @@ void test("Forgejo confines namespace and cgroup admissions to isolation consume
     const options = job.match(/^      options: (.+)$/mu)?.[1].split(/\s+/u);
     assert.ok(options, `${name} must declare container limits`);
     const memory =
-      name === "check"
+      name === "check" || name === "pty"
         ? "4096m"
         : name === "rust-sanitizer"
           ? "2816m"
@@ -541,6 +542,14 @@ void test("Forgejo partitions every packed workspace without changing the local 
   assert.ok(check);
   assert.match(check, /runs-on: homelab\n/u);
   assert.match(check, /node scripts\/ci\/ci-check-unprivileged\.mjs/u);
+  assert.match(check, /^ {6}SYTUI_VITEST_MAX_WORKERS: "2"$/mu);
+  const pty = source.match(/^  pty:\n([\s\S]*?)(?=^  check:)/mu)?.[1];
+  assert.ok(pty);
+  assert.match(
+    pty,
+    /node scripts\/ci\/ci-stage-receipt\.mjs pty -- node scripts\/ci\/ci-check-unprivileged\.mjs pty\n/u,
+  );
+  assert.match(source, /const names = \["check", "pty", /u);
   const manifest = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8"));
   assert.ok(manifest.scripts["check:serial"].endsWith(" && npm run pack"));
   assert.equal(manifest.scripts.check, "node scripts/check/check-parallel.mjs");
@@ -553,16 +562,20 @@ void test("Forgejo partitions every packed workspace without changing the local 
       `#!${process.execPath}\nimport { appendFileSync } from "node:fs";\nconst args = process.argv.slice(2);\nappendFileSync(${JSON.stringify(output)}, JSON.stringify(args) + "\\n");\nif (args[1] === process.env.SYTUI_TEST_FAIL_COMMAND) process.exit(23);\n`,
       { mode: 0o755 },
     );
-    const run = (failCommand = "") => {
+    const run = (failCommand = "", ...part) => {
       writeFileSync(output, "");
-      return spawnSync(process.execPath, [join(ROOT, "scripts/ci/ci-check-unprivileged.mjs")], {
-        encoding: "utf8",
-        env: {
-          ...process.env,
-          PATH: `${fixture}:${process.env.PATH}`,
-          SYTUI_TEST_FAIL_COMMAND: failCommand,
+      return spawnSync(
+        process.execPath,
+        [join(ROOT, "scripts/ci/ci-check-unprivileged.mjs"), ...part],
+        {
+          encoding: "utf8",
+          env: {
+            ...process.env,
+            PATH: `${fixture}:${process.env.PATH}`,
+            SYTUI_TEST_FAIL_COMMAND: failCommand,
+          },
         },
-      });
+      );
     };
     const calls = () =>
       readFileSync(output, "utf8")
@@ -572,13 +585,46 @@ void test("Forgejo partitions every packed workspace without changing the local 
     const result = run();
     assert.equal(result.status, 0, result.stderr);
     const commands = calls();
+    // The pseudo-terminal suites run in the `pty` job; the rest of the gate stays in `check`.
     assert.deepEqual(
       commands.slice(0, -1),
       manifest.scripts["check:serial"]
         .split(" && ")
         .slice(0, -1)
-        .map((command) => command.split(" ").slice(1)),
+        .map((command) => command.split(" ").slice(1))
+        .map((command) =>
+          command[1] === "test:prepared" ? ["run", "test:prepared:unit"] : command,
+        ),
     );
+    assert.equal(
+      manifest.scripts["test:prepared:unit"],
+      "node scripts/check/run-prepared-package-tests.mjs --root=test:ci-unit",
+    );
+    assert.equal(
+      manifest.scripts["test:prepared:pty"],
+      "node scripts/check/run-prepared-package-tests.mjs --root=test:ci-pty",
+    );
+    // The two halves together are the per-package `npm test`.
+    for (const workspace of ["packages/sytui", "showcase"]) {
+      const { scripts } = JSON.parse(readFileSync(join(ROOT, workspace, "package.json"), "utf8"));
+      assert.match(scripts.test, /npm run test:unit && npm run test:pty$/u, workspace);
+    }
+    assert.match(
+      manifest.scripts["test:ci-unit"],
+      /^npm run test:release && .*test:unit --workspace=sytui --workspace=showcase/u,
+    );
+    assert.match(
+      manifest.scripts["test:ci-pty"],
+      /test:pty --workspace=sytui --workspace=showcase/u,
+    );
+    run("", "pty");
+    assert.deepEqual(calls(), [
+      ["run", "build"],
+      ["run", "test:prepared:pty"],
+    ]);
+    assert.equal(run("test:prepared:pty", "pty").status, 23);
+    assert.notEqual(run("", "bogus").status, 0);
+    run();
     const args = commands.at(-1);
     assert.deepEqual(args.slice(0, 3), ["run", "pack:check", "--if-present"]);
     const selected = args.slice(3).map((arg) => arg.replace(/^--workspace=/u, ""));

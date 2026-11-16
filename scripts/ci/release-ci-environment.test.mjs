@@ -208,7 +208,7 @@ function hostedStepShell(step) {
 void test("authenticates the preinstalled GNU x64 closure before dependencies in native-building jobs", () => {
   const workflow = readFileSync(join(ROOT, ".forgejo/workflows/ci.yml"), "utf8");
   assert.doesNotMatch(workflow, /\bdocker\b/iu, "hosted jobs must not provision through Docker");
-  for (const job of ["check", "native-artifacts"]) {
+  for (const job of ["check", "pty", "native-artifacts"]) {
     const body = workflow.match(
       new RegExp(`\\n  ${job}:\\n([\\s\\S]*?)(?=\\n  [a-z][a-z-]+:\\n|(?![\\s\\S]))`, "u"),
     )?.[1];

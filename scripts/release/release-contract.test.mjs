@@ -146,12 +146,12 @@ void test("keeps lifecycle PTY regressions in the canonical package test chain",
   assert.doesNotThrow(() => assertReleaseScriptComposition(rootManifest, workspaceEntries));
   const facade = workspaceEntries.find(({ manifest }) => manifest.name === "sytui");
   assert.ok(facade);
-  facade.manifest.scripts.test = facade.manifest.scripts.test.replace(
+  facade.manifest.scripts["test:pty"] = facade.manifest.scripts["test:pty"].replace(
     " && npm run test:lifecycle:pty",
     "",
   );
   assert.throws(() => assertReleaseScriptComposition(rootManifest, workspaceEntries), {
-    message: "release sytui script test is not the canonical validator",
+    message: "release sytui script test:pty is not the canonical validator",
   });
 });
 
@@ -161,12 +161,12 @@ void test("keeps the PTY harness suites in the canonical package test chain", ()
   const workspaceEntries = releaseWorkspaceEntries(root);
   const facade = workspaceEntries.find(({ manifest }) => manifest.name === "sytui");
   assert.ok(facade);
-  facade.manifest.scripts.test = facade.manifest.scripts.test.replace(
+  facade.manifest.scripts["test:pty"] = facade.manifest.scripts["test:pty"].replace(
     " && npm run test:pty-harness",
     "",
   );
   assert.throws(() => assertReleaseScriptComposition(rootManifest, workspaceEntries), {
-    message: "release sytui script test is not the canonical validator",
+    message: "release sytui script test:pty is not the canonical validator",
   });
 });
 
@@ -176,16 +176,16 @@ void test("keeps the native import-cycle test in the canonical release script", 
   const workspaceEntries = releaseWorkspaceEntries(root);
   const facade = workspaceEntries.find(({ manifest }) => manifest.name === "sytui");
   assert.ok(facade);
-  const original = facade.manifest.scripts.test;
+  const original = facade.manifest.scripts["test:unit"];
   const withoutCycle = original.replace("test/host/native-import-cycle.test.mjs ", "");
   assert.notEqual(withoutCycle, original);
-  facade.manifest.scripts.test = withoutCycle;
+  facade.manifest.scripts["test:unit"] = withoutCycle;
   try {
     assert.throws(() => assertReleaseScriptComposition(rootManifest, workspaceEntries), {
-      message: "release sytui script test is not the canonical validator",
+      message: "release sytui script test:unit is not the canonical validator",
     });
   } finally {
-    facade.manifest.scripts.test = original;
+    facade.manifest.scripts["test:unit"] = original;
   }
 });
 

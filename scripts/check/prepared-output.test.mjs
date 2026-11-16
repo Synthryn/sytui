@@ -521,9 +521,9 @@ void test("root prepared tests verify package identity before and after the asse
     join(REPOSITORY_ROOT, "scripts/check/run-prepared-package-tests.mjs"),
     "utf8",
   );
-  const rootRunner = source.indexOf("function runRootTests()");
+  const rootRunner = source.indexOf("function runRootTests(");
   const beforeTests = source.indexOf("assertPreparedOutputs(ROOT)", rootRunner);
-  const tests = source.indexOf('runNpm(["run", "test"]', beforeTests);
+  const tests = source.indexOf('runNpm(["run", script]', beforeTests);
   const afterTests = source.indexOf("assertPreparedOutputs(ROOT)", tests);
   assert.ok(rootRunner >= 0 && rootRunner < beforeTests);
   assert.ok(beforeTests < tests && tests < afterTests);

@@ -19,9 +19,9 @@ function runNpm(args, cwd, env = process.env) {
   if (result.status !== 0) process.exit(result.status ?? 1);
 }
 
-function runRootTests() {
+function runRootTests(script = "test") {
   assertPreparedOutputs(ROOT);
-  runNpm(["run", "test"], ROOT, { ...process.env, [PREPARED_OUTPUTS_ENV]: "1" });
+  runNpm(["run", script], ROOT, { ...process.env, [PREPARED_OUTPUTS_ENV]: "1" });
   assertPreparedOutputs(ROOT);
 }
 
@@ -47,8 +47,9 @@ const invokedPath =
   process.argv[1] === undefined ? undefined : pathToFileURL(resolve(process.argv[1])).href;
 if (invokedPath === import.meta.url) {
   try {
-    if (process.argv.length === 3 && process.argv[2] === "--root") {
-      runRootTests();
+    const rootScript = /^--root(?:=(test:ci-unit|test:ci-pty))?$/u.exec(process.argv[2] ?? "");
+    if (process.argv.length === 3 && rootScript !== null) {
+      runRootTests(rootScript[1]);
     } else if (process.argv.length === 2) {
       preparePackageTest();
     } else {

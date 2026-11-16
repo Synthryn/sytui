@@ -776,7 +776,7 @@ void test("authenticates a clean runner toolchain independently of process local
 
 void test("authenticates the preinstalled Linux producer in native-building Forgejo jobs", () => {
   const workflow = readFileSync(join(ROOT, ".forgejo/workflows/ci.yml"), "utf8");
-  for (const job of ["check", "native-artifacts", "native-artifact-aggregate"]) {
+  for (const job of ["check", "pty", "native-artifacts", "native-artifact-aggregate"]) {
     const block = new RegExp(`\\n  ${job}:\\n([\\s\\S]*?)(?=\\n  [a-z][a-z-]+:\\n|$)`, "u").exec(
       workflow,
     )?.[1];

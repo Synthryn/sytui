@@ -11,6 +11,7 @@ import { runRustChecks } from "../check/check-rust.mjs";
 const ROOT = resolve(import.meta.dirname, "../..");
 const STAGES = new Set([
   "main",
+  "pty",
   "rust-fmt",
   "rust-check",
   "rust-clippy",
