@@ -2,7 +2,7 @@ import { createElement as h, type ReactElement } from "react";
 import { afterEach, expect, it } from "vitest";
 import { ThemeProvider } from "../../src/index.ts";
 import type { ComponentDoc } from "../../src/components/shared/doc.ts";
-import { checkDoc } from "./check-doc.ts";
+import { checkDoc, DOC_TIMEOUT } from "./check-doc.ts";
 import { mount, unmountAll } from "./support.ts";
 
 /**
@@ -37,7 +37,7 @@ export function defineLeafCells(cells: LeafCells): void {
     expect([...emitted]).toEqual(
       expect.arrayContaining(cells.doc.dataAttributes.map((entry) => entry.name)),
     );
-  });
+  }, DOC_TIMEOUT);
 
   it.runIf(cells.token !== null)(
     "is coloured by its theme token: swapping the value repaints the same tree",

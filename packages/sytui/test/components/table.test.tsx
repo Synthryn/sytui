@@ -16,7 +16,7 @@ import rowDoc from "../../src/components/table/row.doc.ts";
 import tableBodyDoc from "../../src/components/table/table-body.doc.ts";
 import tableDoc from "../../src/components/table/table.doc.ts";
 import tableHeaderDoc from "../../src/components/table/table-header.doc.ts";
-import { checkDoc } from "./check-doc.ts";
+import { checkDoc, DOC_TIMEOUT } from "./check-doc.ts";
 import { latestFocusHost, publicInstanceOf, type DirectInstance } from "../../src/react/index.ts";
 import { keysOf } from "./grid-support.ts";
 import { focusAfter, focusedText, mountList } from "./list-support.ts";
@@ -117,7 +117,7 @@ describe("Table", () => {
     async (name, doc) => {
       expect((await checkDoc(doc, docPath(name))).size).toBeGreaterThanOrEqual(0);
     },
-    60_000,
+    DOC_TIMEOUT,
   );
 
   it("documents what Alpha leaves out", () => {

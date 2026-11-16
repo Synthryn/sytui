@@ -23,7 +23,7 @@ import {
   pressText,
 } from "./picker-support.ts";
 import doc from "../../src/components/date-range-picker/date-range-picker.doc.ts";
-import { checkDoc } from "./check-doc.ts";
+import { checkDoc, DOC_TIMEOUT } from "./check-doc.ts";
 import { mount, unmountAll, type Mounted } from "./support.ts";
 
 const picker = (props: Partial<DateRangePickerProps<DateValue>> = {}): ReactElement =>
@@ -55,7 +55,7 @@ describe("DateRangePicker", () => {
         .pathname,
     );
     expect(checked.size).toBeGreaterThan(0);
-  });
+  }, DOC_TIMEOUT);
 
   it("opens on Alt+ArrowDown and commits the second date chosen", async () => {
     const seen: string[] = [];

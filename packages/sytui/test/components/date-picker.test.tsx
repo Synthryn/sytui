@@ -21,7 +21,7 @@ import {
   pressText,
 } from "./picker-support.ts";
 import doc from "../../src/components/date-picker/date-picker.doc.ts";
-import { checkDoc } from "./check-doc.ts";
+import { checkDoc, DOC_TIMEOUT } from "./check-doc.ts";
 import { instanceOfHandle, type DirectHandle } from "../../src/react/index.ts";
 import { getFocused } from "../../src/direct-focus.ts";
 import { mount, unmountAll, type Mounted } from "./support.ts";
@@ -48,7 +48,7 @@ describe("DatePicker", () => {
       new URL("../../src/components/date-picker/date-picker.doc.ts", import.meta.url).pathname,
     );
     expect(checked.size).toBeGreaterThan(0);
-  });
+  }, DOC_TIMEOUT);
 
   it("opens on Alt+ArrowDown, focuses the date, and Escape restores focus to the segment", async () => {
     const view = await mount(picker({ defaultValue: june10 }), SIZE);

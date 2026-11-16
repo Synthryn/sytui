@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import process from "node:process";
 import { execFileSync } from "node:child_process";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { COLUMNS, KITTY_ENV, kittyTerminal, launch, ROWS, skip, wait } from "./pty-app.mjs";
@@ -215,17 +216,38 @@ void test(
   },
 );
 
+/** Every process as `{ pid, parent, command }`: from /proc where it exists (minimal CI images have no `ps`), else from `ps`. */
+function processTable() {
+  if (existsSync("/proc/self/stat")) {
+    const rows = [];
+    for (const entry of readdirSync("/proc")) {
+      if (!/^\d+$/u.test(entry)) continue;
+      try {
+        const stat = readFileSync(`/proc/${entry}/stat`, "utf8");
+        // The command name in parentheses may hold spaces: the fields follow the last ")".
+        const [, parent] = stat.slice(stat.lastIndexOf(")") + 2).split(" ");
+        const command = readFileSync(`/proc/${entry}/cmdline`, "utf8").replaceAll("\0", " ");
+        rows.push({ pid: Number(entry), parent: Number(parent), command });
+      } catch {
+        // The process ended while the table was read.
+      }
+    }
+    return rows;
+  }
+  return execFileSync("ps", ["-axo", "pid=,ppid=,command="], { encoding: "utf8" })
+    .split("\n")
+    .map((line) => /^\s*(\d+)\s+(\d+)\s+(.*)$/u.exec(line))
+    .filter((match) => match !== null)
+    .map((match) => ({ pid: Number(match[1]), parent: Number(match[2]), command: match[3] }));
+}
+
 /**
  * The showcase process under the pseudo-terminal. `terminal.pid` is the guardian that owns the
  * pty; a signal sent there is answered by the guardian, which kills the app after half a second
  * whatever the app does.
  */
 function appPid(guardian) {
-  const rows = execFileSync("ps", ["-axo", "pid=,ppid=,command="], { encoding: "utf8" })
-    .split("\n")
-    .map((line) => /^\s*(\d+)\s+(\d+)\s+(.*)$/u.exec(line))
-    .filter((match) => match !== null)
-    .map((match) => ({ pid: Number(match[1]), parent: Number(match[2]), command: match[3] }));
+  const rows = processTable();
   const parents = new Map(rows.map((row) => [row.pid, row.parent]));
   const under = (pid) => {
     for (let at = pid, hops = 0; at !== undefined && hops < 16; at = parents.get(at), hops += 1) {

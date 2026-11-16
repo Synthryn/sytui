@@ -12,7 +12,7 @@ import { Header, useCollectionSource } from "../../src/components/shared/collect
 import doc from "../../src/components/list-box/list-box.doc.ts";
 import itemDoc from "../../src/components/list-box/list-box-item.doc.ts";
 import sectionDoc from "../../src/components/list-box/list-box-section.doc.ts";
-import { checkDoc } from "./check-doc.ts";
+import { checkDoc, DOC_TIMEOUT } from "./check-doc.ts";
 import { defineLeafCells } from "./matrix.ts";
 import {
   between,
@@ -68,7 +68,7 @@ describe("ListBox", () => {
   it("documents ListBoxItem and ListBoxSection", async () => {
     expect((await checkDoc(itemDoc, docPath("list-box-item"))).size).toBeGreaterThan(0);
     expect(await checkDoc(sectionDoc, docPath("list-box-section"))).toBeDefined();
-  });
+  }, DOC_TIMEOUT);
 
   it("publishes multiselectable only for multiple selection", async () => {
     const single = await mountList(

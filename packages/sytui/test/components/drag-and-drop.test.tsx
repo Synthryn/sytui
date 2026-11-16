@@ -11,7 +11,7 @@ import {
   type DropTarget,
 } from "../../src/components/shared/dnd/index.ts";
 import dropIndicatorDoc from "../../src/components/shared/dnd/drop-indicator.doc.ts";
-import { checkDoc } from "./check-doc.ts";
+import { checkDoc, DOC_TIMEOUT } from "./check-doc.ts";
 import { FRUIT, names } from "./list-support.ts";
 import { mount, unmountAll, type Mounted } from "./support.ts";
 
@@ -130,7 +130,7 @@ describe("drag and drop", () => {
         )
       ).has("data-drop-target"),
     ).toBe(true);
-  });
+  }, DOC_TIMEOUT);
 
   it("reorders a list by dragging with the pointer, with a preview and an indicator", async () => {
     const log: Log = { ends: [] };

@@ -10,6 +10,9 @@ import { mount, type Mounted } from "./support.ts";
 const COLUMNS = [40, 80, 150] as const;
 const ROWS = 12;
 
+/** Rendering every demo at three widths plus interaction is real work; the 3-CPU CI runner needs more than vitest's 5 s. */
+export const DOC_TIMEOUT = 60_000;
+
 /** Whether any cell of the first frame holds a glyph or a background of its own. */
 function paintsSomething(view: Mounted, columns: number): boolean {
   for (let row = 0; row < ROWS; row += 1) {

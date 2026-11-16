@@ -16,7 +16,7 @@ import {
 import { Tab, TabList, TabPanel, Tabs } from "../../src/components/tabs/index.ts";
 import { ToggleButtonGroup } from "../../src/components/toggle-button-group/index.ts";
 import { ToggleButton } from "../../src/components/toggle-button/index.ts";
-import { checkDoc } from "./check-doc.ts";
+import { checkDoc, DOC_TIMEOUT } from "./check-doc.ts";
 import { mount, unmountAll, type Mounted } from "./support.ts";
 
 const docPath = (dir: string, name: string): string =>
@@ -112,7 +112,7 @@ describe("SharedElement and SelectionIndicator", () => {
         docPath("shared-element-transition", "shared-element-transition"),
       ),
     ).toBeDefined();
-  });
+  }, DOC_TIMEOUT);
 
   it("offsets a box back to where another was: centre to centre, size ratio", () => {
     const from = { column: 2, row: 1, width: 8, height: 1 };

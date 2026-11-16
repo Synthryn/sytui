@@ -16,7 +16,7 @@ import {
 } from "./list-support.ts";
 import doc from "../../src/components/grid-list/grid-list.doc.ts";
 import itemDoc from "../../src/components/grid-list/grid-list-item.doc.ts";
-import { checkDoc } from "./check-doc.ts";
+import { checkDoc, DOC_TIMEOUT } from "./check-doc.ts";
 import { defineLeafCells } from "./matrix.ts";
 import { cellOf, keysOf } from "./grid-support.ts";
 import { mount, unmountAll } from "./support.ts";
@@ -53,7 +53,7 @@ describe("GridList", () => {
 
   it("documents GridListItem", async () => {
     expect((await checkDoc(itemDoc, docPath("grid-list-item"))).size).toBeGreaterThan(0);
-  });
+  }, DOC_TIMEOUT);
 
   it("publishes multiselectable only for multiple selection", async () => {
     const single = await mountList(

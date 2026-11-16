@@ -7,7 +7,7 @@ import doc from "../../src/components/tabs/tabs.doc.ts";
 import listDoc from "../../src/components/tabs/tab-list.doc.ts";
 import tabDoc from "../../src/components/tabs/tab.doc.ts";
 import panelDoc from "../../src/components/tabs/tab-panel.doc.ts";
-import { checkDoc } from "./check-doc.ts";
+import { checkDoc, DOC_TIMEOUT } from "./check-doc.ts";
 import { focusAfter, mountList, selectedNames } from "./list-support.ts";
 import { defineLeafCells } from "./matrix.ts";
 import { unmountAll, type Mounted } from "./support.ts";
@@ -56,7 +56,7 @@ describe("Tabs", () => {
     expect((await checkDoc(listDoc, docPath("tab-list"))).size).toBeGreaterThan(0);
     expect((await checkDoc(tabDoc, docPath("tab"))).size).toBeGreaterThan(0);
     expect((await checkDoc(panelDoc, docPath("tab-panel"))).size).toBeGreaterThan(0);
-  });
+  }, DOC_TIMEOUT);
 
   it("publishes a tablist, tabs with the selected one, and the panel named by its tab", async () => {
     const view = await mountList(tabsOf());

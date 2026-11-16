@@ -20,7 +20,7 @@ import {
 import doc from "../../src/components/tree/tree.doc.ts";
 import itemDoc from "../../src/components/tree/tree-item.doc.ts";
 import contentDoc from "../../src/components/tree/tree-item-content.doc.ts";
-import { checkDoc } from "./check-doc.ts";
+import { checkDoc, DOC_TIMEOUT } from "./check-doc.ts";
 import { defineLeafCells } from "./matrix.ts";
 import {
   between,
@@ -122,7 +122,7 @@ describe("Tree", () => {
   it("documents TreeItem and TreeItemContent", async () => {
     expect((await checkDoc(itemDoc, docPath("tree-item"))).size).toBeGreaterThan(0);
     expect(await checkDoc(contentDoc, docPath("tree-item-content"))).toBeDefined();
-  });
+  }, DOC_TIMEOUT);
 
   it("publishes a named tree of flat treeitems with level, position, size and expansion", async () => {
     const view = await mountList(tree({ defaultExpandedKeys: ["docs", "plan"] }));

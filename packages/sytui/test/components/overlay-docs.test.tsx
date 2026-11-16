@@ -9,7 +9,7 @@ import toastRegionDoc from "../../src/components/toast/toast-region.doc.ts";
 import tooltipDoc from "../../src/components/tooltip/tooltip.doc.ts";
 import tooltipTriggerDoc from "../../src/components/tooltip/tooltip-trigger.doc.ts";
 import type { ComponentDoc } from "../../src/components/shared/doc.ts";
-import { checkDoc } from "./check-doc.ts";
+import { checkDoc, DOC_TIMEOUT } from "./check-doc.ts";
 import { unmountAll } from "./support.ts";
 
 const CASES: readonly (readonly [ComponentDoc, string])[] = [
@@ -30,5 +30,5 @@ describe("overlay doc modules", () => {
     const file = new URL(`../../src/components/${path}.doc.ts`, import.meta.url).pathname;
     await checkDoc(doc, file);
     expect(doc.name).not.toBe("");
-  });
+  }, DOC_TIMEOUT);
 });

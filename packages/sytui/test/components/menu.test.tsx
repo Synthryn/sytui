@@ -18,7 +18,7 @@ import itemDoc from "../../src/components/menu/menu-item.doc.ts";
 import sectionDoc from "../../src/components/menu/menu-section.doc.ts";
 import triggerDoc from "../../src/components/menu/menu-trigger.doc.ts";
 import submenuDoc from "../../src/components/menu/submenu-trigger.doc.ts";
-import { checkDoc } from "./check-doc.ts";
+import { checkDoc, DOC_TIMEOUT } from "./check-doc.ts";
 import { focusedText, names } from "./list-support.ts";
 import { defineLeafCells } from "./matrix.ts";
 import { mount, unmountAll, type Mounted } from "./support.ts";
@@ -144,7 +144,7 @@ describe("Menu", () => {
     await checkDoc(sectionDoc, docPath("menu-section"));
     await checkDoc(triggerDoc, docPath("menu-trigger"));
     await checkDoc(submenuDoc, docPath("submenu-trigger"));
-  });
+  }, DOC_TIMEOUT);
 
   it("opens from the trigger, publishing menu, menuitem and the trigger's expanded state", async () => {
     const view = await mount(page(), SIZE);
