@@ -1,4 +1,4 @@
-use super::*;
+use super::StyleCapabilityRequirement;
 
 /// Rendering tiers ordered from the portable cell floor to interactive media.
 #[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd)]

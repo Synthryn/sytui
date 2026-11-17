@@ -1,4 +1,7 @@
-use super::*;
+use super::{
+    MAX_PAINT_CLIPS, PaintClip, PaintClipChainBuilder, PaintClipId, PaintError, PaintLimits,
+    PaintRect, admit_clip_entries,
+};
 
 /// An immutable, bounded chain of rectangular or rounded clips.
 #[derive(Clone, Debug, Eq, PartialEq)]

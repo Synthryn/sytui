@@ -320,28 +320,27 @@ impl FontSystem {
         if !self.system_loaded {
             return None;
         }
-        let found = match self.system_fallback.get(&(ch, color)) {
-            Some(found) => *found,
-            None => {
-                let ids: Vec<ID> = self.db.faces().map(|face| face.id).collect();
-                let wanted_style = if italic { Style::Italic } else { Style::Normal };
-                let mut best: Option<(u32, ID)> = None;
-                for id in ids {
-                    let Some(face) = self.load(id, 400) else { continue };
-                    if !face.covers(ch) || (color && !face.has_color()) {
-                        continue;
-                    }
-                    let info = self.db.face(id)?;
-                    let rank = u32::from(info.style != wanted_style) * 1000
-                        + u32::from(info.weight.0).abs_diff(u32::from(weight)) / 10;
-                    if best.is_none_or(|(r, _)| rank < r) {
-                        best = Some((rank, id));
-                    }
+        let found = if let Some(found) = self.system_fallback.get(&(ch, color)) {
+            *found
+        } else {
+            let ids: Vec<ID> = self.db.faces().map(|face| face.id).collect();
+            let wanted_style = if italic { Style::Italic } else { Style::Normal };
+            let mut best: Option<(u32, ID)> = None;
+            for id in ids {
+                let Some(face) = self.load(id, 400) else { continue };
+                if !face.covers(ch) || (color && !face.has_color()) {
+                    continue;
                 }
-                let found = best.map(|(_, id)| id);
-                self.system_fallback.insert((ch, color), found);
-                found
+                let info = self.db.face(id)?;
+                let rank = u32::from(info.style != wanted_style) * 1000
+                    + u32::from(info.weight.0).abs_diff(u32::from(weight)) / 10;
+                if best.is_none_or(|(r, _)| rank < r) {
+                    best = Some((rank, id));
+                }
             }
+            let found = best.map(|(_, id)| id);
+            self.system_fallback.insert((ch, color), found);
+            found
         };
         self.load(found?, weight)
     }

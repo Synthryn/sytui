@@ -1,4 +1,8 @@
-use super::*;
+use super::{
+    Arc, ByteSpan, MAX_ARBITRARY_NESTING, MAX_UTILITY_LENGTH, MAX_VARIANT_PREFIXES,
+    UtilityParseError, UtilityParseErrorKind, UtilityPrefixKind, UtilityToken,
+    UtilityVariantPrefix,
+};
 
 #[derive(Clone, Copy)]
 pub(super) struct TokenScan {

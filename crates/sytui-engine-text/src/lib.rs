@@ -10,7 +10,7 @@ mod text_raster;
 mod text_runs;
 mod unicode;
 
-use sytui_engine_core::*;
+use sytui_engine_core::GraphicsResourceContentHash;
 
 pub use image_decode::{DecodedImage, ImageDecodeError, ImageDecodeLimits, decode_image};
 pub use line_layout::{

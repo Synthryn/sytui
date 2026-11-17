@@ -16,9 +16,12 @@ use super::{
 mod boxes;
 mod flex;
 mod motion;
-use boxes::*;
-use flex::*;
-use motion::*;
+use boxes::{BORDER_STYLES, border_width_value, box_lower, box_property, radius};
+use flex::{
+    DISPLAY, align_content, align_items, flex_shorthand, flex_weight, gap, gap_value,
+    justify_content, justify_item, overflow_value, place, word,
+};
+use motion::{animation, time_ms, timing_text, transition_property};
 
 pub(super) type Fields = Vec<(&'static str, LoweredValue)>;
 

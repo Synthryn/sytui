@@ -20,8 +20,10 @@ use super::{
 };
 
 mod utility_parsing;
-use utility_parsing::*;
 pub(super) use utility_parsing::{gradient_angle, unwrap_arbitrary};
+use utility_parsing::{
+    prefixed_source, split_property_pair, utility_pattern_value, utility_spec, utility_value,
+};
 
 static NEXT_STYLE_VALUE_COMPILER_ID: AtomicU64 = AtomicU64::new(1);
 

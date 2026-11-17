@@ -466,10 +466,10 @@ impl<'a> StyleCascade<'a> {
                 StyleCascadeError::invalid_value(entry.name(), &detail)
             })?;
             let (properties, count) =
-                if !crate::style_catalog::shorthand_properties(entry.name()).is_empty() {
-                    expanded_properties(self.catalog, declaration.property(), entry.name())?
-                } else {
+                if crate::style_catalog::shorthand_properties(entry.name()).is_empty() {
                     ([declaration.property(); 5], 1)
+                } else {
+                    expanded_properties(self.catalog, declaration.property(), entry.name())?
                 };
             let authored_order = next_authored_order(&mut layer_orders, declaration.layer())?;
             for property in properties.into_iter().take(count) {

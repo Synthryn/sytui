@@ -267,7 +267,7 @@ impl FontSystem {
 }
 
 /// Whether `grapheme` asks for emoji presentation: an explicit U+FE0F, or a
-/// pictograph that is emoji by default (the Emoji_Presentation set).
+/// pictograph that is emoji by default (the `Emoji_Presentation` set).
 fn prefers_emoji(grapheme: &str) -> bool {
     grapheme.contains('\u{FE0F}')
         || grapheme.chars().any(|c| {

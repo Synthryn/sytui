@@ -9,11 +9,11 @@ use std::collections::BTreeMap;
 use crate::{LayoutPlacement, LayoutRect, LayoutScroll};
 
 mod owner_validation;
+use owner_validation::GeometryIndex;
 pub use owner_validation::geometry_eligible;
 pub use owner_validation::validate_owners;
 pub use owner_validation::validate_placement;
 pub use owner_validation::validate_target;
-use owner_validation::*;
 
 /// Maximum number of placements and focus metadata admitted by one query.
 pub const MAX_FOCUS_TARGETS: usize = 65_536;

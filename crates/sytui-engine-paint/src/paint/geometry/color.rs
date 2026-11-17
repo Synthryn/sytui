@@ -1,4 +1,6 @@
-use super::*;
+use super::{
+    MAX_PAINT_DIMENSION, PAINT_TRANSFORM_IDENTITY, PaintError, PaintPoint, validate_transform,
+};
 
 /// A color the author named from the terminal's own palette.
 ///

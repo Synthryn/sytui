@@ -1,4 +1,7 @@
-use super::*;
+use super::{
+    MAX_PAINT_TRANSFORM_COMPONENT, PaintError, PaintPoint, PaintRect, PaintTransform, rect_edges,
+    rect_from_edges, validate_coordinate,
+};
 
 pub(super) fn intersect_bounds(
     left: Option<PaintRect>,

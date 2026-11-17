@@ -1,4 +1,6 @@
-use super::*;
+use super::{
+    Fields, LoweredValue, Res, Tok, invalid, is_none, number, one, split_commas, unsupported,
+};
 
 /// `transition-property`: `none`, or a comma list of property names kept as bounded text.
 pub(super) fn transition_property(tokens: &[Tok]) -> Res<Fields> {

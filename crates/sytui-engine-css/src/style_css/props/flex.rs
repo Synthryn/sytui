@@ -1,4 +1,7 @@
-use super::*;
+use super::{
+    BASIS, Fields, Length, LengthExpr, LoweredValue, MAX_FLEX_WEIGHT, Res, Tok, UNSIGNED, invalid,
+    keyword, math, number, one, parse_length, unsupported, zero_length,
+};
 
 pub(super) fn flex_shorthand(tokens: &[Tok]) -> Res<Fields> {
     let (grow, shrink, basis) = match tokens {

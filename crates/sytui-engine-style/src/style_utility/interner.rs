@@ -1,4 +1,9 @@
-use super::*;
+use super::{
+    Arc, ByteSpan, DelimiterFrame, HashMap, MAX_ARBITRARY_NESTING, MAX_CLASS_NAME_LENGTH,
+    MAX_UTILITY_INTERNED_LISTS, MAX_VARIANT_PREFIXES, ParsedUtilityList, UtilityParseError,
+    UtilityParseErrorKind, UtilityToken, UtilityTokenProvenance, UtilityVariantPrefix,
+    next_interner_id, tokenize_utility_list,
+};
 
 /// A stable handle returned by [`StyleUtilityInterner::intern`].
 ///

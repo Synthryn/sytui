@@ -1,4 +1,7 @@
-use super::*;
+use super::{
+    StyleCatalog, StyleCatalogEntry, UtilitySpec, UtilityToken, looks_like_color,
+    looks_like_length, split_type_hint,
+};
 
 pub(super) fn utility_spec(catalog: &StyleCatalog, body: &str) -> Option<UtilitySpec> {
     if body.starts_with('[') && body.ends_with(']') {

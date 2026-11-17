@@ -16,8 +16,11 @@ use crate::{
 };
 
 mod resolution;
-use resolution::*;
 pub(crate) use resolution::{FALLBACK_CELL_HEIGHT_PIXELS, FALLBACK_CELL_WIDTH_PIXELS};
+use resolution::{
+    clamp_resolved, resolve_cells, resolve_layout_length, resolve_pixel_logical, resolve_relative,
+    validate_layout_length, validate_size,
+};
 
 /// Maximum basis-point percentage accepted by the canonical style contract.
 pub const MAX_STYLE_UNIT_PERCENT_BASIS_POINTS: u32 =

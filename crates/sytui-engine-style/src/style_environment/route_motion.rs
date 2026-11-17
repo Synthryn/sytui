@@ -1,4 +1,4 @@
-use super::*;
+use super::StyleMotionKind;
 
 /// A route category derived from observed transport behaviour.
 #[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd)]

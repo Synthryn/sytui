@@ -20,7 +20,7 @@ use super::{
 
 mod geometry;
 pub(super) use geometry::validate_transform;
-use geometry::*;
+use geometry::{intersect_bounds, shadow_bounds, transform_rect, transform_rect_optional};
 
 fn custom_paint_error(error: &CustomPaintError) -> PaintError {
     let kind = match error.kind() {
