@@ -19,7 +19,7 @@ pub enum LimitKind {
 }
 
 impl fmt::Display for LimitKind {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let name = match self {
             Self::BatchBytes => "batch bytes",
             Self::Records => "records",
@@ -33,7 +33,7 @@ impl fmt::Display for LimitKind {
             Self::StyleParameter => "style parameter",
             Self::StylePaint => "style paint",
         };
-        formatter.write_str(name)
+        f.write_str(name)
     }
 }
 
@@ -63,7 +63,7 @@ pub enum ValueKind {
 }
 
 impl fmt::Display for ValueKind {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let name = match self {
             Self::Bytes => "bytes",
             Self::Text => "text",
@@ -86,7 +86,7 @@ impl fmt::Display for ValueKind {
             Self::StyleGradientPosition => "style gradient position",
             Self::StyleShadowGeometry => "style shadow geometry",
         };
-        formatter.write_str(name)
+        f.write_str(name)
     }
 }
 
@@ -107,33 +107,32 @@ pub enum CodecError {
 }
 
 impl fmt::Display for CodecError {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::InvalidMagic => formatter.write_str("mutation batch magic is invalid"),
+            Self::InvalidMagic => f.write_str("mutation batch magic is invalid"),
             Self::Truncated { offset, needed, remaining } => write!(
-                formatter,
+                f,
                 "mutation batch is truncated at {offset}: need {needed} bytes, have {remaining}"
             ),
             Self::UnknownOperation { tag } => {
-                write!(formatter, "mutation operation tag {tag} is unknown")
+                write!(f, "mutation operation tag {tag} is unknown")
             }
-            Self::TrailingBytes { offset, remaining } => write!(
-                formatter,
-                "mutation batch has {remaining} trailing bytes at offset {offset}"
-            ),
-            Self::EmptyBatch => formatter.write_str("mutation batch must contain an operation"),
-            Self::CommitMissing => formatter.write_str("mutation batch must end with a commit"),
+            Self::TrailingBytes { offset, remaining } => {
+                write!(f, "mutation batch has {remaining} trailing bytes at offset {offset}")
+            }
+            Self::EmptyBatch => f.write_str("mutation batch must contain an operation"),
+            Self::CommitMissing => f.write_str("mutation batch must end with a commit"),
             Self::CommitNotLast { index } => {
-                write!(formatter, "commit operation at index {index} is not last")
+                write!(f, "commit operation at index {index} is not last")
             }
             Self::MultipleCommits { index } => {
-                write!(formatter, "mutation batch has a second commit at index {index}")
+                write!(f, "mutation batch has a second commit at index {index}")
             }
             Self::InvalidOperation { tag } => {
-                write!(formatter, "mutation operation tag {tag} has invalid fields")
+                write!(f, "mutation operation tag {tag} has invalid fields")
             }
-            Self::LengthOverflow => formatter.write_str("mutation batch length overflows usize"),
-            Self::UnknownEvent { tag } => write!(formatter, "semantic event tag {tag} is unknown"),
+            Self::LengthOverflow => f.write_str("mutation batch length overflows usize"),
+            Self::UnknownEvent { tag } => write!(f, "semantic event tag {tag} is unknown"),
         }
     }
 }
@@ -148,13 +147,13 @@ pub enum LimitError {
 }
 
 impl fmt::Display for LimitError {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Invalid { kind, maximum } => {
-                write!(formatter, "{kind} limit must be greater than zero (was {maximum})")
+                write!(f, "{kind} limit must be greater than zero (was {maximum})")
             }
             Self::Exceeded { kind, actual, maximum } => {
-                write!(formatter, "{kind} limit exceeded: {actual} > {maximum}")
+                write!(f, "{kind} limit exceeded: {actual} > {maximum}")
             }
         }
     }
@@ -173,15 +172,15 @@ pub enum ValueError {
 }
 
 impl fmt::Display for ValueError {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Empty { kind } => write!(formatter, "{kind} must not be empty"),
-            Self::Zero { kind } => write!(formatter, "{kind} must not be zero"),
+            Self::Empty { kind } => write!(f, "{kind} must not be empty"),
+            Self::Zero { kind } => write!(f, "{kind} must not be zero"),
             Self::OutOfRange { kind, actual } => {
-                write!(formatter, "{kind} is out of range (was {actual})")
+                write!(f, "{kind} is out of range (was {actual})")
             }
-            Self::InvalidUtf8 => formatter.write_str("text is not valid UTF-8"),
-            Self::InvalidOrder { kind } => write!(formatter, "{kind} is not ordered"),
+            Self::InvalidUtf8 => f.write_str("text is not valid UTF-8"),
+            Self::InvalidOrder { kind } => write!(f, "{kind} is not ordered"),
         }
     }
 }
@@ -231,8 +230,8 @@ impl CellSurfaceErrorKind {
 }
 
 impl fmt::Display for CellSurfaceErrorKind {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str(self.code())
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.code())
     }
 }
 
@@ -263,8 +262,8 @@ impl CellSurfaceError {
 }
 
 impl fmt::Display for CellSurfaceError {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str(self.code())
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.code())
     }
 }
 
@@ -281,14 +280,14 @@ pub enum RevisionError {
 }
 
 impl fmt::Display for RevisionError {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Empty => formatter.write_str("revision must not be empty"),
-            Self::InvalidFormat => formatter.write_str("revision must be major.minor"),
-            Self::LeadingZero => formatter.write_str("revision components must be canonical"),
-            Self::ComponentOverflow => formatter.write_str("revision component is too large"),
+            Self::Empty => f.write_str("revision must not be empty"),
+            Self::InvalidFormat => f.write_str("revision must be major.minor"),
+            Self::LeadingZero => f.write_str("revision components must be canonical"),
+            Self::ComponentOverflow => f.write_str("revision component is too large"),
             Self::Incompatible { supported, requested } => {
-                write!(formatter, "revision {requested} is not supported by {supported}")
+                write!(f, "revision {requested} is not supported by {supported}")
             }
         }
     }
@@ -308,14 +307,14 @@ pub enum ProtocolError {
 }
 
 impl fmt::Display for ProtocolError {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Limit(error) => error.fmt(formatter),
-            Self::Value(error) => error.fmt(formatter),
-            Self::Revision(error) => error.fmt(formatter),
-            Self::Codec(error) => error.fmt(formatter),
-            Self::CellSurface(error) => error.fmt(formatter),
-            Self::StyleAuthoring(error) => error.fmt(formatter),
+            Self::Limit(error) => error.fmt(f),
+            Self::Value(error) => error.fmt(f),
+            Self::Revision(error) => error.fmt(f),
+            Self::Codec(error) => error.fmt(f),
+            Self::CellSurface(error) => error.fmt(f),
+            Self::StyleAuthoring(error) => error.fmt(f),
         }
     }
 }

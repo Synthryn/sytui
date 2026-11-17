@@ -303,9 +303,9 @@ fn scan_text(bytes: &[u8], cursor: &mut usize, maximum: u32) -> Result<usize, Pr
         }
         .into());
     }
-    let length = usize::try_from(length).ok().ok_or_else(|| CodecError::LengthOverflow)?;
+    let length = usize::try_from(length).ok().ok_or(CodecError::LengthOverflow)?;
     let payload = take(bytes, cursor, length)?;
-    core::str::from_utf8(payload).ok().ok_or_else(|| ValueError::InvalidUtf8)?;
+    core::str::from_utf8(payload).ok().ok_or(ValueError::InvalidUtf8)?;
     Ok(length)
 }
 
@@ -371,7 +371,7 @@ fn read_text(bytes: &[u8], cursor: &mut usize, maximum: u32) -> Result<BoundedTe
         }
         .into());
     }
-    let length = usize::try_from(length).ok().ok_or_else(|| CodecError::LengthOverflow)?;
+    let length = usize::try_from(length).ok().ok_or(CodecError::LengthOverflow)?;
     BoundedText::try_from_bytes(take(bytes, cursor, length)?, maximum)
 }
 

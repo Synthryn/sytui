@@ -182,8 +182,8 @@ fn project_retained(
 
 fn translated(rect: LayoutRect, dx: i64, dy: i64) -> Result<LayoutRect, LayoutError> {
     Ok(LayoutRect {
-        x: i32::try_from(i64::from(rect.x) + dx).ok().ok_or_else(|| LayoutError::overflow())?,
-        y: i32::try_from(i64::from(rect.y) + dy).ok().ok_or_else(|| LayoutError::overflow())?,
+        x: i32::try_from(i64::from(rect.x) + dx).ok().ok_or_else(LayoutError::overflow)?,
+        y: i32::try_from(i64::from(rect.y) + dy).ok().ok_or_else(LayoutError::overflow)?,
         ..rect
     })
 }

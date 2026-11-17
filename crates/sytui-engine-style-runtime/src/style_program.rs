@@ -43,21 +43,21 @@ pub enum StyleProgramError {
 }
 
 impl std::fmt::Display for StyleProgramError {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::Compiler(error) => error.fmt(formatter),
+            Self::Compiler(error) => error.fmt(f),
             Self::CatalogMismatch { expected, actual } => write!(
-                formatter,
+                f,
                 "style program catalog identity mismatch (expected {expected:?}, got {actual:?})"
             ),
             Self::ExtensionMismatch { expected, actual } => write!(
-                formatter,
+                f,
                 "style program extension identity mismatch (expected {expected:?}, got {actual:?})"
             ),
-            Self::InvalidCompilation(message) => formatter.write_str(message),
-            Self::Extensions(error) => error.fmt(formatter),
-            Self::Parameters(error) => error.fmt(formatter),
-            Self::Resource(error) => error.fmt(formatter),
+            Self::InvalidCompilation(message) => f.write_str(message),
+            Self::Extensions(error) => error.fmt(f),
+            Self::Parameters(error) => error.fmt(f),
+            Self::Resource(error) => error.fmt(f),
         }
     }
 }

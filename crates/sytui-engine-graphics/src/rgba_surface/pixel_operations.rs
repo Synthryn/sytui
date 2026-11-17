@@ -182,8 +182,8 @@ impl RgbaSurfaceViewMut<'_> {
 }
 
 impl fmt::Debug for RgbaSurfaceView<'_> {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let mut debug = formatter.debug_struct("RgbaSurfaceView");
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let mut debug = f.debug_struct("RgbaSurfaceView");
         debug.field("width", &self.width);
         debug.field("height", &self.height);
         debug.field("stride", &self.stride);
@@ -201,8 +201,8 @@ struct LogicalRows<'view, 'data> {
     view: &'view RgbaSurfaceView<'data>,
 }
 impl fmt::Debug for LogicalRows<'_, '_> {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let mut rows = formatter.debug_list();
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let mut rows = f.debug_list();
         for y in 0..self.view.height {
             if let Some(row) = self.view.row(y) {
                 rows.entry(&row);
@@ -212,9 +212,9 @@ impl fmt::Debug for LogicalRows<'_, '_> {
     }
 }
 impl fmt::Debug for RgbaSurfaceViewMut<'_> {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let view = self.as_view();
-        let mut debug = formatter.debug_struct("RgbaSurfaceViewMut");
+        let mut debug = f.debug_struct("RgbaSurfaceViewMut");
         debug.field("width", &self.width);
         debug.field("height", &self.height);
         debug.field("stride", &self.stride);

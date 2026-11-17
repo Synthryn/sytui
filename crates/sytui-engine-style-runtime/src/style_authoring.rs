@@ -50,13 +50,13 @@ impl From<sytui_protocol::StyleAuthoringError> for AuthoringError {
 }
 
 impl std::fmt::Display for AuthoringError {
-    fn fmt(&self, output: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::Packet(error) => error.fmt(output),
-            Self::Resource(error) => error.fmt(output),
-            Self::Invalid(field) => write!(output, "invalid style authoring {field}"),
+            Self::Packet(error) => error.fmt(f),
+            Self::Resource(error) => error.fmt(f),
+            Self::Invalid(field) => write!(f, "invalid style authoring {field}"),
             Self::Unsupported(field) => {
-                write!(output, "unsupported native style authoring {field}")
+                write!(f, "unsupported native style authoring {field}")
             }
         }
     }

@@ -380,21 +380,20 @@ pub enum CompositorError {
 }
 
 impl fmt::Display for CompositorError {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Screen(error) => error.fmt(formatter),
+            Self::Screen(error) => error.fmt(f),
             Self::FrameDimensions { columns, rows } => {
-                write!(formatter, "surface frame dimensions {columns}x{rows} do not match viewport")
+                write!(f, "surface frame dimensions {columns}x{rows} do not match viewport")
             }
             Self::InvalidClip(clip) => write!(
-                formatter,
+                f,
                 "surface clip at ({},{}) has invalid {}x{} bounds",
                 clip.x, clip.y, clip.width, clip.height
             ),
-            Self::BackgroundCellLimitExceeded { actual, maximum } => write!(
-                formatter,
-                "compositor background work exceeds {maximum} cells (got {actual})"
-            ),
+            Self::BackgroundCellLimitExceeded { actual, maximum } => {
+                write!(f, "compositor background work exceeds {maximum} cells (got {actual})")
+            }
         }
     }
 }

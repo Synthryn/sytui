@@ -1,4 +1,7 @@
-use super::*;
+use super::{
+    AnsiColorDepth, CellSidecar, CompositeClip, GradientStop, LayoutRect, PaintColor, PaintRect,
+    Rgb, TextStyle, VisualLayer,
+};
 
 pub(super) fn rgb_background(color: Rgb, depth: AnsiColorDepth) -> TextStyle {
     crate::compact_rgb_style(color.0, color.1, color.2, true, depth)

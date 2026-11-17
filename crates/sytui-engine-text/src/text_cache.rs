@@ -46,16 +46,13 @@ pub enum TextCacheError {
 }
 
 impl fmt::Display for TextCacheError {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::InvalidBudget { entries, weight } => {
-                write!(
-                    formatter,
-                    "text cache budget must be non-zero (entries={entries}, weight={weight})"
-                )
+                write!(f, "text cache budget must be non-zero (entries={entries}, weight={weight})")
             }
-            Self::Input(error) => error.fmt(formatter),
-            Self::Runs(error) => error.fmt(formatter),
+            Self::Input(error) => error.fmt(f),
+            Self::Runs(error) => error.fmt(f),
         }
     }
 }
@@ -202,7 +199,7 @@ impl TextCache {
     ) -> Result<TextRunBuffer, TextCacheError> {
         crate::unicode::validate_unicode_profile(profile)
             .ok()
-            .ok_or_else(|| TextCacheError::Runs(TextRunError::InvalidProfile))?;
+            .ok_or(TextCacheError::Runs(TextRunError::InvalidProfile))?;
         validate_runs(runs)?;
         let payload = run_payload(runs);
         let key = CacheKey::payload(CacheKind::Runs, payload, profile);

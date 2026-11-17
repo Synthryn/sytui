@@ -1,4 +1,4 @@
-use super::*;
+use super::{PaintNode, PaintRect, PropertyValue, StackingMetadata, StyleIR};
 
 /// Device-pixel corner radii; like CSS, radii that would overlap on a side
 /// shrink proportionally, and no corner exceeds half the box's short side.

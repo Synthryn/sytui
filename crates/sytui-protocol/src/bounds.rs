@@ -102,8 +102,8 @@ impl ClipRect {
     /// Returns [`ClipRectError::Empty`] for an empty input or
     /// [`ClipRectError::Unrepresentable`] when the union exceeds this type.
     pub fn union(self, other: Self) -> Result<Self, ClipRectError> {
-        self.validate().ok().ok_or_else(|| ClipRectError::Empty)?;
-        other.validate().ok().ok_or_else(|| ClipRectError::Empty)?;
+        self.validate().ok().ok_or(ClipRectError::Empty)?;
+        other.validate().ok().ok_or(ClipRectError::Empty)?;
         let left = i64::from(self.x).min(i64::from(other.x));
         let top = i64::from(self.y).min(i64::from(other.y));
         let right = self
@@ -114,13 +114,11 @@ impl ClipRect {
             .bottom()
             .ok_or(ClipRectError::Unrepresentable)?
             .max(other.bottom().ok_or(ClipRectError::Unrepresentable)?);
-        let width =
-            u32::try_from(right - left).ok().ok_or_else(|| ClipRectError::Unrepresentable)?;
-        let height =
-            u32::try_from(bottom - top).ok().ok_or_else(|| ClipRectError::Unrepresentable)?;
+        let width = u32::try_from(right - left).ok().ok_or(ClipRectError::Unrepresentable)?;
+        let height = u32::try_from(bottom - top).ok().ok_or(ClipRectError::Unrepresentable)?;
         Ok(Self::new(
-            i32::try_from(left).ok().ok_or_else(|| ClipRectError::Unrepresentable)?,
-            i32::try_from(top).ok().ok_or_else(|| ClipRectError::Unrepresentable)?,
+            i32::try_from(left).ok().ok_or(ClipRectError::Unrepresentable)?,
+            i32::try_from(top).ok().ok_or(ClipRectError::Unrepresentable)?,
             width,
             height,
         ))
@@ -419,8 +417,8 @@ impl BoundedBytes {
 }
 
 impl core::fmt::Debug for BoundedBytes {
-    fn fmt(&self, formatter: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        formatter.debug_tuple("BoundedBytes").field(&self.inner).finish()
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_tuple("BoundedBytes").field(&self.inner).finish()
     }
 }
 
@@ -448,7 +446,7 @@ impl BoundedText {
     /// Returns an error when `bytes` exceeds `maximum` or is not valid UTF-8.
     pub fn try_from_bytes(bytes: &[u8], maximum: u32) -> Result<Self, crate::ProtocolError> {
         check(LimitKind::TextBytes, bytes.len(), u64::from(maximum))?;
-        let text = core::str::from_utf8(bytes).ok().ok_or_else(|| ValueError::InvalidUtf8)?;
+        let text = core::str::from_utf8(bytes).ok().ok_or(ValueError::InvalidUtf8)?;
         Ok(Self { inner: String::from(text) })
     }
 
@@ -479,7 +477,7 @@ impl BoundedText {
 }
 
 impl core::fmt::Debug for BoundedText {
-    fn fmt(&self, formatter: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        formatter.debug_tuple("BoundedText").field(&self.inner).finish()
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_tuple("BoundedText").field(&self.inner).finish()
     }
 }

@@ -77,17 +77,17 @@ pub enum LineLayoutError {
 }
 
 impl fmt::Display for LineLayoutError {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Input(error) => error.fmt(formatter),
+            Self::Input(error) => error.fmt(f),
             Self::InvalidColumns { actual, maximum } => {
-                write!(formatter, "line-layout columns must be in 1..={maximum}, got {actual}")
+                write!(f, "line-layout columns must be in 1..={maximum}, got {actual}")
             }
             Self::InvalidInitialColumn { actual, columns } => {
-                write!(formatter, "line-layout initial column {actual} exceeds {columns}")
+                write!(f, "line-layout initial column {actual} exceeds {columns}")
             }
             Self::InvalidWindow { actual, maximum } => {
-                write!(formatter, "line-layout window rows must be in 1..={maximum}, got {actual}")
+                write!(f, "line-layout window rows must be in 1..={maximum}, got {actual}")
             }
         }
     }

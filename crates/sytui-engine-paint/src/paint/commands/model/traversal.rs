@@ -236,9 +236,8 @@ impl<'a> Iterator for PaintEventIter<'a> {
 }
 
 impl fmt::Debug for PaintEventIter<'_> {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter
-            .debug_struct("PaintEventIter")
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("PaintEventIter")
             .field("next_source_order", &self.next_source_order)
             .field("max_depth", &self.max_depth)
             .finish()
@@ -246,7 +245,7 @@ impl fmt::Debug for PaintEventIter<'_> {
 }
 
 impl fmt::Debug for PaintNodeIter<'_> {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.debug_struct("PaintNodeIter").field("max_depth", &self.max_depth).finish()
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("PaintNodeIter").field("max_depth", &self.max_depth).finish()
     }
 }

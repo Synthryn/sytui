@@ -227,16 +227,16 @@ pub enum AnsiEncodeError {
 }
 
 impl fmt::Display for AnsiEncodeError {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::InvalidDimensions { columns, rows } => {
-                write!(formatter, "ANSI frame dimensions {columns}x{rows} are invalid")
+                write!(f, "ANSI frame dimensions {columns}x{rows} are invalid")
             }
             Self::OutputLimitExceeded { actual, maximum } => {
-                write!(formatter, "ANSI output exceeds {maximum} bytes (got {actual})")
+                write!(f, "ANSI output exceeds {maximum} bytes (got {actual})")
             }
             Self::InvalidOperation { row, column } => {
-                write!(formatter, "ANSI diff operation points outside ({row},{column})")
+                write!(f, "ANSI diff operation points outside ({row},{column})")
             }
         }
     }

@@ -88,12 +88,12 @@ impl<'a, 'b> RichStyleScope<'a, 'b> {
 }
 
 impl RichStyleBudget for RichStyleScope<'_, '_> {
-    fn reserve(&mut self, bytes: usize) -> EngineResult<()> {
-        let held = self.held.checked_add(bytes).ok_or_else(|| {
+    fn reserve(&mut self, additional: usize) -> EngineResult<()> {
+        let held = self.held.checked_add(additional).ok_or_else(|| {
             crate::EngineError::invalid_input("rich conversion reservation overflowed")
         })?;
         if let Some(parent) = self.parent.as_mut() {
-            parent.reserve(bytes)?;
+            parent.reserve(additional)?;
         }
         self.held = held;
         Ok(())

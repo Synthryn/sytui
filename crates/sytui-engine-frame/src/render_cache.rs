@@ -99,11 +99,11 @@ pub enum RenderCacheError {
 }
 
 impl fmt::Display for RenderCacheError {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::InvalidBudget { entries, weight } => {
                 write!(
-                    formatter,
+                    f,
                     "render cache budget must be non-zero (entries={entries}, weight={weight})"
                 )
             }

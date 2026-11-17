@@ -193,8 +193,8 @@ impl UtilityParseError {
 }
 
 impl fmt::Display for UtilityParseError {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(formatter, "{} at bytes {}..{}", self.message(), self.span.start(), self.span.end())
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{} at bytes {}..{}", self.message(), self.span.start(), self.span.end())
     }
 }
 

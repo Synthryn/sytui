@@ -426,13 +426,13 @@ impl ProgramMotion {
                 let from = endpoint(key, shown.get(key));
                 let to = endpoint(key, target.as_ref());
                 if let (Some(from), Some(to)) = (from, to) {
-                    if from != to {
+                    if from == to {
+                        slot.tracks.remove(key);
+                    } else {
                         slot.tracks.insert(
                             key,
                             Track { from, to, start: now, timing: slot.declared.timing },
                         );
-                    } else {
-                        slot.tracks.remove(key);
                     }
                 }
             } else if !slot.declared.transitions(key) {

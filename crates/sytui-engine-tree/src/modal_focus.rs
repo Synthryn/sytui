@@ -9,7 +9,7 @@ use std::mem::size_of;
 use sytui_protocol::HostHandle;
 
 mod views;
-use views::*;
+use views::{GraphView, SceneView, ScopeTable, TransitionPlan};
 
 const MAX_SCOPES: usize = 256;
 const MAX_REFERENCES: usize = 65_536;
@@ -38,11 +38,11 @@ impl From<GeometryFailure> for ModalPolicyError {
 }
 
 impl std::fmt::Display for ModalPolicyError {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::InvalidInput => formatter.write_str("invalid-input: repair complete modal graph"),
-            Self::LimitExceeded => formatter.write_str("limit-exceeded: reduce modal policy size"),
-            Self::Geometry { kind, message } => write!(formatter, "{kind:?}: {message}"),
+            Self::InvalidInput => f.write_str("invalid-input: repair complete modal graph"),
+            Self::LimitExceeded => f.write_str("limit-exceeded: reduce modal policy size"),
+            Self::Geometry { kind, message } => write!(f, "{kind:?}: {message}"),
         }
     }
 }

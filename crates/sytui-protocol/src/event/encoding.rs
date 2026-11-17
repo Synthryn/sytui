@@ -22,8 +22,7 @@ impl EventBatch {
     /// Returns an error when an event violates `limits` or the encoded size overflows.
     pub fn encode_with_limits(&self, limits: Limits) -> Result<Vec<u8>, ProtocolError> {
         let encoded_size = validate_events(self.revision, &self.events, limits)?;
-        let count =
-            u16::try_from(self.events.len()).ok().ok_or_else(|| CodecError::LengthOverflow)?;
+        let count = u16::try_from(self.events.len()).ok().ok_or(CodecError::LengthOverflow)?;
         let mut bytes = Vec::with_capacity(encoded_size);
         bytes.extend_from_slice(&EVENT_MAGIC);
         put_u16(&mut bytes, self.revision.major());
@@ -138,7 +137,7 @@ fn put_handle(bytes: &mut Vec<u8>, handle: HostHandle) {
 
 fn put_text(bytes: &mut Vec<u8>, text: &BoundedText) -> Result<(), ProtocolError> {
     let payload = text.as_bytes();
-    let length = u32::try_from(payload.len()).ok().ok_or_else(|| CodecError::LengthOverflow)?;
+    let length = u32::try_from(payload.len()).ok().ok_or(CodecError::LengthOverflow)?;
     put_u32(bytes, length);
     bytes.extend_from_slice(payload);
     Ok(())

@@ -15,7 +15,9 @@ use crate::{
 };
 
 mod resolution;
-use resolution::*;
+use resolution::{
+    Rational, distribute, expand_track, expanded_count, gap_total_for_one, quantize, resolve_track,
+};
 
 /// Maximum expanded tracks retained by one grid template.
 pub const MAX_GRID_TRACKS: usize = 64;
@@ -331,8 +333,8 @@ impl GridError {
 }
 
 impl fmt::Display for GridError {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str(&self.message)
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.message)
     }
 }
 

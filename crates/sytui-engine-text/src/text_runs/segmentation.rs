@@ -72,8 +72,7 @@ pub(super) fn source_units_for_run(
         );
     };
     let source = run.source_bytes();
-    let source_text =
-        std::str::from_utf8(source).ok().ok_or_else(|| TextRunError::InvalidSourceMap)?;
+    let source_text = std::str::from_utf8(source).ok().ok_or(TextRunError::InvalidSourceMap)?;
     let source_utf16_boundaries = source_utf16_boundaries(source_text);
     let display = decoded.text.as_bytes();
     let context = SourceUnitContext {

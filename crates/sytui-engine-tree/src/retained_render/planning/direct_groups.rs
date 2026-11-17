@@ -1,4 +1,9 @@
-use super::*;
+use super::{
+    BTreeMap, BTreeSet, DirectRasterGroup, FramePipelineError, PaintNode, PaintOrder, PaintRect,
+    PixelGeometry, TextRaster, align_to_cells, cell_filled_boxes, direct_graphics_required,
+    effective_context_opacity, graphics_node_bounds, opacity_owner_context, opacity_path,
+    promotion_context_admitted, split_group, union_rect,
+};
 
 /// Direct raster groups, and the boxes (by placement order) whose insides cells fill.
 pub(super) type DirectGroups<'a> = (Vec<DirectRasterGroup<'a>>, Vec<(u64, crate::CellInterior)>);
@@ -81,13 +86,16 @@ pub(super) fn direct_raster_groups<'a>(
         let key = (owner, z_index, order_hint, moved);
         let index = match last {
             Some(index) if groups[index].0 == key => index,
-            _ => match groups.iter().position(|(existing, _)| *existing == key && whole) {
-                Some(index) => index,
-                None => {
+            _ => {
+                if let Some(index) =
+                    groups.iter().position(|(existing, _)| *existing == key && whole)
+                {
+                    index
+                } else {
                     groups.push((key, Vec::new()));
                     groups.len() - 1
                 }
-            },
+            }
         };
         groups[index].1.push(entry);
         last = Some(index);

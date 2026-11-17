@@ -226,14 +226,14 @@ pub enum FramePipelineError {
 }
 
 impl fmt::Display for FramePipelineError {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Engine(error) => error.fmt(formatter),
-            Self::Text(error) => error.fmt(formatter),
-            Self::Composition(error) => error.fmt(formatter),
-            Self::Diff(error) => error.fmt(formatter),
-            Self::Ansi(error) => error.fmt(formatter),
-            Self::Graphics(error) => error.fmt(formatter),
+            Self::Engine(error) => error.fmt(f),
+            Self::Text(error) => error.fmt(f),
+            Self::Composition(error) => error.fmt(f),
+            Self::Diff(error) => error.fmt(f),
+            Self::Ansi(error) => error.fmt(f),
+            Self::Graphics(error) => error.fmt(f),
         }
     }
 }

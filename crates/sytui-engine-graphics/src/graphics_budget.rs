@@ -259,44 +259,43 @@ impl GraphicsBudgetError {
 }
 
 impl fmt::Display for GraphicsBudgetError {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::InvalidLimit { limit } => {
-                write!(formatter, "invalid graphics {} limit", limit.label())
+                write!(f, "invalid graphics {} limit", limit.label())
             }
             Self::InvalidDimensions { width, height } => {
-                write!(formatter, "graphics dimensions {width}x{height} must be non-zero")
+                write!(f, "graphics dimensions {width}x{height} must be non-zero")
             }
             Self::DimensionLimitExceeded { limit, actual, maximum } => {
-                write!(formatter, "graphics {} {actual} exceeds maximum {maximum}", limit.label())
+                write!(f, "graphics {} {actual} exceeds maximum {maximum}", limit.label())
             }
             Self::PixelLimitExceeded { actual, maximum } => {
-                write!(formatter, "graphics pixel count {actual} exceeds maximum {maximum}")
+                write!(f, "graphics pixel count {actual} exceeds maximum {maximum}")
             }
             Self::DecodedBytesLimitExceeded { actual, maximum } => {
-                write!(formatter, "graphics decoded bytes {actual} exceed maximum {maximum}")
+                write!(f, "graphics decoded bytes {actual} exceed maximum {maximum}")
             }
             Self::EncodedBytesLimitExceeded { actual, maximum } => {
-                write!(formatter, "graphics encoded bytes {actual} exceed maximum {maximum}")
+                write!(f, "graphics encoded bytes {actual} exceed maximum {maximum}")
             }
             Self::ResourceLimitExceeded { actual, maximum } => {
-                write!(formatter, "graphics resource count {actual} exceeds maximum {maximum}")
+                write!(f, "graphics resource count {actual} exceeds maximum {maximum}")
             }
             Self::PlacementLimitExceeded { actual, maximum } => {
-                write!(formatter, "graphics placement count {actual} exceeds maximum {maximum}")
+                write!(f, "graphics placement count {actual} exceeds maximum {maximum}")
             }
             Self::SurfaceLimitExceeded { actual, maximum } => {
-                write!(formatter, "graphics surface count {actual} exceeds maximum {maximum}")
+                write!(f, "graphics surface count {actual} exceeds maximum {maximum}")
             }
-            Self::InFlightUploadLimitExceeded { actual, maximum } => write!(
-                formatter,
-                "graphics in-flight upload count {actual} exceeds maximum {maximum}"
-            ),
+            Self::InFlightUploadLimitExceeded { actual, maximum } => {
+                write!(f, "graphics in-flight upload count {actual} exceeds maximum {maximum}")
+            }
             Self::DamageRegionLimitExceeded { actual, maximum } => {
-                write!(formatter, "graphics damage region count {actual} exceeds maximum {maximum}")
+                write!(f, "graphics damage region count {actual} exceeds maximum {maximum}")
             }
             Self::ArithmeticOverflow { operation } => {
-                write!(formatter, "graphics {operation:?} arithmetic overflowed")
+                write!(f, "graphics {operation:?} arithmetic overflowed")
             }
         }
     }

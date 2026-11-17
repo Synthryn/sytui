@@ -191,20 +191,20 @@ pub(super) fn reserve_diagnostic<B: ThemeAccounting>(
 
 struct MessageBytes(usize);
 impl core::fmt::Write for MessageBytes {
-    fn write_str(&mut self, value: &str) -> core::fmt::Result {
-        self.0 = self.0.saturating_add(value.len());
+    fn write_str(&mut self, s: &str) -> core::fmt::Result {
+        self.0 = self.0.saturating_add(s.len());
         Ok(())
     }
 }
 
 struct TokenPath<'a>(&'a [super::StyleTokenReference]);
 impl core::fmt::Display for TokenPath<'_> {
-    fn fmt(&self, output: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         for (index, token) in self.0.iter().enumerate() {
             if index != 0 {
-                output.write_str(" -> ")?;
+                f.write_str(" -> ")?;
             }
-            write!(output, "{token}")?;
+            write!(f, "{token}")?;
         }
         Ok(())
     }

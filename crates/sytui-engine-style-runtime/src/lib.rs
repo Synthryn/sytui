@@ -11,11 +11,67 @@ mod style_programs;
 mod style_relationship_variants;
 mod style_responsive_threshold;
 
+#[cfg(test)]
+#[expect(
+    clippy::wildcard_imports,
+    reason = "unit tests address the sibling engine surface through crate::"
+)]
 use sytui_engine_core::*;
+use sytui_engine_core::{
+    DirtyFlags, EngineError, EngineResult, RichStyleBudget, RichStyleMeasure, RichStyleScope,
+    release_rich, reserve_rich, reserve_rich_vector,
+};
 use sytui_engine_css::style_css;
+#[cfg(test)]
+#[expect(
+    clippy::wildcard_imports,
+    reason = "unit tests address the sibling engine surface through crate::"
+)]
 use sytui_engine_layout::*;
+use sytui_engine_layout::{
+    LayoutLength, LayoutViewport, MAX_LAYOUT_DEPTH, MAX_LAYOUT_DIMENSION, MAX_LAYOUT_NODES,
+    MAX_RESPONSIVE_VARIANT_NAME_BYTES, ResponsiveRange,
+};
+#[cfg(test)]
+#[expect(
+    clippy::wildcard_imports,
+    reason = "unit tests address the sibling engine surface through crate::"
+)]
 use sytui_engine_paint::*;
+use sytui_engine_paint::{PaintColor, PaintPoint};
+#[cfg(test)]
+#[expect(
+    clippy::wildcard_imports,
+    reason = "unit tests address the sibling engine surface through crate::"
+)]
 use sytui_engine_style::*;
+use sytui_engine_style::{
+    ByteSpan, CONTAINER_BREAKPOINTS, CSS_COLOR_NAMES, CSS_INHERIT_BACKGROUND,
+    CompiledStyleDeclaration, CompiledStyleValue, InternedUtilityList, MAX_CLASS_NAME_TOKENS,
+    MAX_STYLE_CUSTOM_PROPERTY_NAME_BYTES, MAX_STYLE_DATA_STATE_ENTRIES,
+    MAX_STYLE_DATA_STATE_KEY_BYTES, MAX_STYLE_DATA_STATE_VALUE_BYTES, MAX_STYLE_RADIUS,
+    MAX_STYLE_THEME_REFERENCE_DEPTH, MAX_STYLE_VALUE_SLOTS, MAX_THEME_SCOPE_DEPTH,
+    MAX_UTILITY_LENGTH, MAX_VARIANT_PREFIXES, MOTION_PROGRESS_MAX, MotionEasing, MotionRepeat,
+    MotionSampledValue, MotionTimelinePhase, MotionTiming, PALETTE, ParsedUtilityList,
+    ROOT_THEME_SCOPE, STYLE_CORE_NAMESPACE, STYLE_THEME_DEFAULT_NAMESPACE,
+    StyleCapabilityRequirement, StyleCascade, StyleCascadeInput, StyleCascadeLayer, StyleCatalog,
+    StyleCatalogDependency, StyleCatalogIdentity, StyleCatalogValuePolicy, StyleColorDepth,
+    StyleComputedStyle, StyleContextGeneration, StyleDeclarations, StyleDependencySet,
+    StyleEnvironment, StyleEnvironmentGenerations, StyleExtensionError, StyleExtensionIdentity,
+    StyleExtensionRegistry, StyleGradient, StyleGradientStop, StyleIR, StyleLength,
+    StyleLocalStateKey, StyleLocalVariantContext, StyleLocalVariantPredicate,
+    StyleMotionPreference, StylePaintColor, StylePropertyId, StyleSemanticColor, StyleShadow,
+    StyleTheme, StyleThemeChange, StyleThemeDiagnostic, StyleThemeIdentity, StyleThemeResolver,
+    StyleToken, StyleTokenReference, StyleTokenValue, StyleUtilityInterner, StyleValue,
+    StyleValueCompilation, StyleValueCompileError, StyleValueCompiler, StyleValueSlot,
+    StyleValueSlotId, StyleValueSource, StyleValueType, StyleVariantContract, ThemeConsumer,
+    ThemeRead, ThemeScopeError, ThemeScopeId, ThemeScopeUpdate, ThemeScopes, UtilityInternId,
+    UtilityParseError, UtilityParseErrorKind, UtilityToken, UtilityVariantPrefix, VARIANT_ORDER,
+    VIEWPORT_BREAKPOINTS, btree_entry_bytes, canonical_style_catalog, canonical_style_registry,
+    compile_single_admitted, compile_style_source, compile_style_source_with_extensions,
+    compiled_bytes, is_rich, lower_color, owned_value_bytes, project_authoring_cascade,
+    property_map_bytes, sample_motion_timing, tokenize_utility_list, unescape, value_bytes,
+};
 
 pub use style_authoring::{
     StyleAuthoringCompilation, StyleAuthoringContext, compile_style_authoring,

@@ -267,17 +267,17 @@ impl CustomSurfaceError {
 }
 
 impl fmt::Display for CustomSurfaceError {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::InvalidInput(message) => write!(formatter, "invalid custom surface: {message}"),
+            Self::InvalidInput(message) => write!(f, "invalid custom surface: {message}"),
             Self::LimitExceeded(message) => {
-                write!(formatter, "custom surface limit exceeded: {message}")
+                write!(f, "custom surface limit exceeded: {message}")
             }
             Self::Structured { kind, message } if *kind == CellSurfaceErrorKind::LimitExceeded => {
-                write!(formatter, "custom surface limit exceeded: {message}")
+                write!(f, "custom surface limit exceeded: {message}")
             }
             Self::Structured { message, .. } => {
-                write!(formatter, "invalid custom surface: {message}")
+                write!(f, "invalid custom surface: {message}")
             }
         }
     }

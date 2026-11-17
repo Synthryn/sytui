@@ -266,11 +266,11 @@ impl UnicodeInputError {
 }
 
 impl std::fmt::Display for UnicodeInputError {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         if self.profile_invalid {
-            formatter.write_str("Unicode profile is unsupported or malformed")
+            f.write_str("Unicode profile is unsupported or malformed")
         } else {
-            write!(formatter, "Unicode input exceeds {} bytes", self.maximum)
+            write!(f, "Unicode input exceeds {} bytes", self.maximum)
         }
     }
 }

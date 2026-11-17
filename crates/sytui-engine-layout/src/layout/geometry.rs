@@ -14,10 +14,10 @@ pub(crate) fn rect_of(node_box: NodeBox) -> Result<LayoutRect, LayoutError> {
         return Err(LayoutError::invalid("layout coordinates and dimensions must be non-negative"));
     }
     Ok(LayoutRect {
-        x: i32::try_from(node_box.x).ok().ok_or_else(|| LayoutError::overflow())?,
-        y: i32::try_from(node_box.y).ok().ok_or_else(|| LayoutError::overflow())?,
-        width: u32::try_from(node_box.width).ok().ok_or_else(|| LayoutError::overflow())?,
-        height: u32::try_from(node_box.height).ok().ok_or_else(|| LayoutError::overflow())?,
+        x: i32::try_from(node_box.x).ok().ok_or_else(LayoutError::overflow)?,
+        y: i32::try_from(node_box.y).ok().ok_or_else(LayoutError::overflow)?,
+        width: u32::try_from(node_box.width).ok().ok_or_else(LayoutError::overflow)?,
+        height: u32::try_from(node_box.height).ok().ok_or_else(LayoutError::overflow)?,
     })
 }
 
@@ -151,7 +151,7 @@ impl ScrollBounds {
         let extent_height = (self.max_y - self.min_y).max(available_height);
         let max_columns = extent_width - available_width;
         let max_rows = extent_height - available_height;
-        let narrow = |value: i64| u32::try_from(value).ok().ok_or_else(|| LayoutError::overflow());
+        let narrow = |value: i64| u32::try_from(value).ok().ok_or_else(LayoutError::overflow);
         Ok(ScrollGeometry {
             viewport: LayoutSize {
                 width: narrow(available_width)?,

@@ -302,7 +302,7 @@ impl ShapedText {
         for (offset, ch) in text[range.clone()].char_indices() {
             buffer.push(
                 u32::from(ch),
-                u32::try_from(range.start + offset).ok().ok_or_else(|| ShapeError::Shaper)?,
+                u32::try_from(range.start + offset).ok().ok_or(ShapeError::Shaper)?,
             );
         }
         buffer.guess_segment_properties();
@@ -310,7 +310,7 @@ impl ShapedText {
         let shaper_font = ShaperFont::new(&face.font);
         harfrust::shape(&shaper_font, &mut buffer, ShapeOptions::new().features(features))
             .ok()
-            .ok_or_else(|| ShapeError::Shaper)?;
+            .ok_or(ShapeError::Shaper)?;
         let face_index = self.face_index(face);
         let k = size / face.units_per_em;
         let infos = buffer.glyph_infos();

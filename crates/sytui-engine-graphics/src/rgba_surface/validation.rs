@@ -28,39 +28,39 @@ impl RgbaSurfaceError {
 }
 
 impl fmt::Display for RgbaSurfaceError {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::InvalidLimit { limit } => {
-                write!(formatter, "invalid RGBA surface {limit:?} limit")
+                write!(f, "invalid RGBA surface {limit:?} limit")
             }
             Self::InvalidDimensions { width, height } => {
-                write!(formatter, "RGBA surface dimensions {width}x{height} must be non-zero")
+                write!(f, "RGBA surface dimensions {width}x{height} must be non-zero")
             }
             Self::DimensionLimitExceeded { axis, actual, maximum } => {
-                write!(formatter, "RGBA surface {axis:?} {actual} exceeds maximum {maximum}")
+                write!(f, "RGBA surface {axis:?} {actual} exceeds maximum {maximum}")
             }
             Self::PixelLimitExceeded { actual, maximum } => {
-                write!(formatter, "RGBA surface pixel count {actual} exceeds maximum {maximum}")
+                write!(f, "RGBA surface pixel count {actual} exceeds maximum {maximum}")
             }
             Self::ArithmeticOverflow { operation } => {
-                write!(formatter, "RGBA surface {operation:?} arithmetic overflowed")
+                write!(f, "RGBA surface {operation:?} arithmetic overflowed")
             }
             Self::ByteLimitExceeded { actual, maximum } => {
-                write!(formatter, "RGBA surface bytes {actual} exceed maximum {maximum}")
+                write!(f, "RGBA surface bytes {actual} exceed maximum {maximum}")
             }
             Self::MemoryLimitExceeded { actual, maximum } => {
-                write!(formatter, "RGBA surface memory {actual} exceeds maximum {maximum}")
+                write!(f, "RGBA surface memory {actual} exceeds maximum {maximum}")
             }
             Self::AllocationFailed { bytes } => {
-                write!(formatter, "RGBA surface allocation of {bytes} bytes failed")
+                write!(f, "RGBA surface allocation of {bytes} bytes failed")
             }
             Self::CropOutOfBounds { rect, source_width, source_height } => write!(
-                formatter,
+                f,
                 "RGBA surface crop at ({},{}) with size {}x{} is outside {}x{}",
                 rect.x, rect.y, rect.width, rect.height, source_width, source_height
             ),
             Self::PixelOutOfBounds { x, y, width, height } => {
-                write!(formatter, "RGBA surface pixel ({x},{y}) is outside {width}x{height}")
+                write!(f, "RGBA surface pixel ({x},{y}) is outside {width}x{height}")
             }
         }
     }
@@ -180,10 +180,10 @@ fn checked_layout(
             maximum: limits.max_height,
         });
     }
-    let width = usize::try_from(width).ok().ok_or_else(|| {
+    let width = usize::try_from(width).ok().ok_or({
         RgbaSurfaceError::ArithmeticOverflow { operation: RgbaSurfaceArithmetic::Dimension }
     })?;
-    let height = usize::try_from(height).ok().ok_or_else(|| {
+    let height = usize::try_from(height).ok().ok_or({
         RgbaSurfaceError::ArithmeticOverflow { operation: RgbaSurfaceArithmetic::Dimension }
     })?;
     let pixels = width
@@ -215,10 +215,10 @@ fn checked_layout(
         });
     }
     Ok(RgbaSurfaceLayout {
-        width: u32::try_from(width).ok().ok_or_else(|| RgbaSurfaceError::ArithmeticOverflow {
+        width: u32::try_from(width).ok().ok_or(RgbaSurfaceError::ArithmeticOverflow {
             operation: RgbaSurfaceArithmetic::Dimension,
         })?,
-        height: u32::try_from(height).ok().ok_or_else(|| RgbaSurfaceError::ArithmeticOverflow {
+        height: u32::try_from(height).ok().ok_or(RgbaSurfaceError::ArithmeticOverflow {
             operation: RgbaSurfaceArithmetic::Dimension,
         })?,
         stride,

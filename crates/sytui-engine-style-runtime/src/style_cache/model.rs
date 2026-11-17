@@ -400,22 +400,22 @@ impl StyleCacheError {
 }
 
 impl fmt::Display for StyleCacheError {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::InvalidBudget { entries, weight } => {
                 write!(
-                    formatter,
+                    f,
                     "style cache budget must be non-zero (entries={entries}, weight={weight})"
                 )
             }
-            Self::Tokenizer(error) => error.fmt(formatter),
-            Self::Compiler(error) => error.fmt(formatter),
-            Self::Style(message) => formatter.write_str(message),
-            Self::Parameter(error) => error.fmt(formatter),
-            Self::Program(error) => error.fmt(formatter),
-            Self::Resource(error) => error.fmt(formatter),
+            Self::Tokenizer(error) => error.fmt(f),
+            Self::Compiler(error) => error.fmt(f),
+            Self::Style(message) => f.write_str(message),
+            Self::Parameter(error) => error.fmt(f),
+            Self::Program(error) => error.fmt(f),
+            Self::Resource(error) => error.fmt(f),
             Self::UnsupportedVariant { prefix, .. } => {
-                write!(formatter, "style variant {prefix:?} belongs to another runtime boundary")
+                write!(f, "style variant {prefix:?} belongs to another runtime boundary")
             }
         }
     }

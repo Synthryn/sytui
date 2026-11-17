@@ -31,8 +31,10 @@ use crate::{
 mod direct_groups;
 mod preflight;
 pub(super) use direct_groups::context_is_descendant;
-use direct_groups::*;
-use preflight::*;
+use direct_groups::{
+    direct_group_opacity_coverage, direct_raster_groups, opacity_orders_covered_by_context,
+};
+use preflight::preflight_raster_work;
 
 /// Build a graphics artifact under an explicit renderer-neutral budget.
 #[expect(
@@ -537,10 +539,10 @@ pub(super) fn align_to_cells(
     let right = -(-right).div_euclid(cell_width) * cell_width;
     let bottom = -(-bottom).div_euclid(cell_height) * cell_height;
     Ok(PaintRect::new(
-        i32::try_from(left).ok().ok_or_else(|| overflow())?,
-        i32::try_from(top).ok().ok_or_else(|| overflow())?,
-        u32::try_from(right - left).ok().ok_or_else(|| overflow())?,
-        u32::try_from(bottom - top).ok().ok_or_else(|| overflow())?,
+        i32::try_from(left).ok().ok_or_else(&overflow)?,
+        i32::try_from(top).ok().ok_or_else(&overflow)?,
+        u32::try_from(right - left).ok().ok_or_else(&overflow)?,
+        u32::try_from(bottom - top).ok().ok_or_else(overflow)?,
     ))
 }
 

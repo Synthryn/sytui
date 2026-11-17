@@ -266,7 +266,7 @@ fn next_runtime_id() -> RuntimeResult<RuntimeId> {
     let value = NEXT_RUNTIME_ID
         .fetch_update(Ordering::AcqRel, Ordering::Acquire, |value| value.checked_add(1))
         .ok()
-        .ok_or_else(|| RuntimeError::IdentifierExhausted(RuntimeIdentifierKind::Domain))?;
+        .ok_or(RuntimeError::IdentifierExhausted(RuntimeIdentifierKind::Domain))?;
     let id = NonZeroU64::new(value)
         .ok_or(RuntimeError::IdentifierExhausted(RuntimeIdentifierKind::Domain))?;
     Ok(RuntimeId(id))
@@ -276,8 +276,8 @@ fn next_session_id() -> RuntimeResult<SessionId> {
     let value = NEXT_SESSION_ID
         .fetch_update(Ordering::AcqRel, Ordering::Acquire, |value| value.checked_add(1))
         .ok()
-        .ok_or_else(|| RuntimeError::IdentifierExhausted(RuntimeIdentifierKind::Session))?;
+        .ok_or(RuntimeError::IdentifierExhausted(RuntimeIdentifierKind::Session))?;
     SessionId::new(value)
         .ok()
-        .ok_or_else(|| RuntimeError::IdentifierExhausted(RuntimeIdentifierKind::Session))
+        .ok_or(RuntimeError::IdentifierExhausted(RuntimeIdentifierKind::Session))
 }

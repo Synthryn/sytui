@@ -260,31 +260,31 @@ pub enum ScreenBufferError {
 }
 
 impl fmt::Display for ScreenBufferError {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::InvalidDimensions { columns, rows } => {
-                write!(formatter, "invalid screen dimensions {columns}x{rows}")
+                write!(f, "invalid screen dimensions {columns}x{rows}")
             }
             Self::CellLimitExceeded { actual, maximum } => {
-                write!(formatter, "screen exceeds {maximum} cells (got {actual})")
+                write!(f, "screen exceeds {maximum} cells (got {actual})")
             }
             Self::InvalidSpan { row, column, width } => {
-                write!(formatter, "screen span at ({row},{column}) has invalid width {width}")
+                write!(f, "screen span at ({row},{column}) has invalid width {width}")
             }
             Self::GlyphBytesExceeded { actual, maximum } => {
-                write!(formatter, "screen glyphs exceed {maximum} bytes (got {actual})")
+                write!(f, "screen glyphs exceed {maximum} bytes (got {actual})")
             }
             Self::GlyphLimitExceeded { actual, maximum } => {
-                write!(formatter, "screen exceeds {maximum} glyphs (got {actual})")
+                write!(f, "screen exceeds {maximum} glyphs (got {actual})")
             }
             Self::GlyphConflict { id } => {
-                write!(formatter, "screen glyph {} has conflicting display metadata", id.value())
+                write!(f, "screen glyph {} has conflicting display metadata", id.value())
             }
             Self::MissingGlyph { id } => {
-                write!(formatter, "screen cell refers to missing glyph {}", id.value())
+                write!(f, "screen cell refers to missing glyph {}", id.value())
             }
             Self::FrameDimensions { columns, rows } => {
-                write!(formatter, "screen frame dimensions {columns}x{rows} do not match")
+                write!(f, "screen frame dimensions {columns}x{rows} do not match")
             }
         }
     }

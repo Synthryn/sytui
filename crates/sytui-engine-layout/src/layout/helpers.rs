@@ -53,24 +53,24 @@ impl std::hash::Hasher for IdHasher {
         }
     }
 
-    fn write_u8(&mut self, value: u8) {
-        fingerprint_u64(&mut self.0, u64::from(value));
+    fn write_u8(&mut self, i: u8) {
+        fingerprint_u64(&mut self.0, u64::from(i));
     }
 
-    fn write_u16(&mut self, value: u16) {
-        fingerprint_u64(&mut self.0, u64::from(value));
+    fn write_u16(&mut self, i: u16) {
+        fingerprint_u64(&mut self.0, u64::from(i));
     }
 
-    fn write_u32(&mut self, value: u32) {
-        fingerprint_u64(&mut self.0, u64::from(value));
+    fn write_u32(&mut self, i: u32) {
+        fingerprint_u64(&mut self.0, u64::from(i));
     }
 
-    fn write_u64(&mut self, value: u64) {
-        fingerprint_u64(&mut self.0, value);
+    fn write_u64(&mut self, i: u64) {
+        fingerprint_u64(&mut self.0, i);
     }
 
-    fn write_usize(&mut self, value: usize) {
-        fingerprint_u64(&mut self.0, u64::try_from(value).unwrap_or(u64::MAX));
+    fn write_usize(&mut self, i: usize) {
+        fingerprint_u64(&mut self.0, u64::try_from(i).unwrap_or(u64::MAX));
     }
 }
 

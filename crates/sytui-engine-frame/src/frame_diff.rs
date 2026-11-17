@@ -166,11 +166,11 @@ pub enum FrameDiffError {
 }
 
 impl fmt::Display for FrameDiffError {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Screen(error) => error.fmt(formatter),
+            Self::Screen(error) => error.fmt(f),
             Self::OperationLimitExceeded { actual, maximum } => {
-                write!(formatter, "frame diff exceeds {maximum} operations (got {actual})")
+                write!(f, "frame diff exceeds {maximum} operations (got {actual})")
             }
         }
     }

@@ -34,7 +34,7 @@ impl TextRunBuffer {
     pub fn new(runs: &[TextRun], profile: UnicodeProfile) -> Result<Self, TextRunError> {
         crate::unicode::validate_unicode_profile(profile)
             .ok()
-            .ok_or_else(|| TextRunError::InvalidProfile)?;
+            .ok_or(TextRunError::InvalidProfile)?;
         if runs.len() > MAX_TEXT_RUNS {
             return Err(TextRunError::RunLimitExceeded {
                 actual: runs.len(),

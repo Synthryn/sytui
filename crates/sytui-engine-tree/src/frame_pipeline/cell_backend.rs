@@ -26,7 +26,10 @@ use crate::{
 
 mod sample;
 mod shading;
-use sample::*;
+use sample::{
+    Edges, composite_clip, edges, intersect, layer_of, layout_rect, mul255, paint_rect,
+    rgb_background, rgb_foreground, sample_gradient, sample_gradient_at, surround, within,
+};
 
 type Rgb = (u8, u8, u8);
 

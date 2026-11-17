@@ -57,8 +57,8 @@ pub(crate) struct SolveScratch {
 pub(crate) struct ScratchSlot(Cell<SolveScratch>);
 
 impl std::fmt::Debug for ScratchSlot {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter.write_str("ScratchSlot")
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("ScratchSlot")
     }
 }
 
@@ -337,7 +337,7 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
         fingerprint_option_u32(&mut hash, node.baseline);
         fingerprint_u64(
             &mut hash,
-            u64::try_from(node.children.len()).ok().ok_or_else(|| LayoutError::overflow())?,
+            u64::try_from(node.children.len()).ok().ok_or_else(LayoutError::overflow)?,
         );
         for child in &node.children {
             let child_fingerprint = self

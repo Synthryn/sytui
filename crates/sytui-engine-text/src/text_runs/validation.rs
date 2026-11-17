@@ -65,35 +65,33 @@ pub enum TextRunError {
 }
 
 impl fmt::Display for TextRunError {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::InvalidProfile => {
-                formatter.write_str("text runs require a canonical Unicode profile")
-            }
+            Self::InvalidProfile => f.write_str("text runs require a canonical Unicode profile"),
             Self::InputTooLarge { actual, maximum } => {
-                write!(formatter, "text runs exceed {maximum} bytes (got {actual})")
+                write!(f, "text runs exceed {maximum} bytes (got {actual})")
             }
             Self::RunLimitExceeded { actual, maximum } => {
-                write!(formatter, "text runs exceed {maximum} runs (got {actual})")
+                write!(f, "text runs exceed {maximum} runs (got {actual})")
             }
             Self::CellLimitExceeded { actual, maximum } => {
-                write!(formatter, "text runs exceed {maximum} cells (got {actual})")
+                write!(f, "text runs exceed {maximum} cells (got {actual})")
             }
             Self::InvalidColumns { actual, maximum } => {
-                write!(formatter, "text columns must be in 1..={maximum}, got {actual}")
+                write!(f, "text columns must be in 1..={maximum}, got {actual}")
             }
             Self::InvalidDimensions { columns, rows } => {
-                write!(formatter, "invalid text grid dimensions {columns}x{rows}")
+                write!(f, "invalid text grid dimensions {columns}x{rows}")
             }
             Self::InvalidSelection { start, end } => {
-                write!(formatter, "invalid text selection {start}..{end}")
+                write!(f, "invalid text selection {start}..{end}")
             }
             Self::InvalidCursor { actual, maximum } => {
-                write!(formatter, "text cursor offset {actual} exceeds {maximum}")
+                write!(f, "text cursor offset {actual} exceeds {maximum}")
             }
-            Self::InvalidSourceMap => formatter.write_str("text run source mapping is invalid"),
+            Self::InvalidSourceMap => f.write_str("text run source mapping is invalid"),
             Self::InvalidSpan { row, column, width } => {
-                write!(formatter, "text span at ({row},{column}) has invalid width {width}")
+                write!(f, "text span at ({row},{column}) has invalid width {width}")
             }
         }
     }

@@ -191,9 +191,9 @@ impl StyleValueCompileError {
 }
 
 impl fmt::Display for StyleValueCompileError {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(
-            formatter,
+            f,
             "{}: {} ({:?}) at bytes {}..{}",
             self.kind.as_str(),
             self.detail,

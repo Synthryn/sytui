@@ -707,20 +707,20 @@ impl CappedDebugWriter {
 }
 
 impl fmt::Write for CappedDebugWriter {
-    fn write_str(&mut self, value: &str) -> fmt::Result {
+    fn write_str(&mut self, s: &str) -> fmt::Result {
         if self.truncated {
             return Ok(());
         }
         let remaining = self.limit.saturating_sub(self.output.len());
-        if value.len() <= remaining {
-            self.output.push_str(value);
+        if s.len() <= remaining {
+            self.output.push_str(s);
             return Ok(());
         }
         let mut length = remaining;
-        while length > 0 && !value.is_char_boundary(length) {
+        while length > 0 && !s.is_char_boundary(length) {
             length -= 1;
         }
-        self.output.push_str(&value[..length]);
+        self.output.push_str(&s[..length]);
         self.truncated = true;
         Ok(())
     }

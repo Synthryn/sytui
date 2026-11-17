@@ -17,7 +17,10 @@ use crate::{
 mod cache;
 mod lengths;
 pub use cache::*;
-use lengths::*;
+use lengths::{
+    ExpandedTrack, depends_on_auto, expand_tracks, map_items, resolve_length, validate_constraints,
+    validate_item,
+};
 
 /// Maximum explicit items admitted by the intrinsic grid boundary.
 pub const MAX_GRID_INTRINSIC_ITEMS: usize = MAX_GRID_TRACKS;
@@ -311,8 +314,8 @@ impl GridIntrinsicError {
 }
 
 impl fmt::Display for GridIntrinsicError {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str(&self.message)
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.message)
     }
 }
 

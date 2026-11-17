@@ -275,18 +275,18 @@ impl ContainerQueryDiagnostic {
 }
 
 impl fmt::Display for ContainerQueryDiagnostic {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Cycle { first_pass, repeated_pass } => write!(
-                formatter,
+                f,
                 "container-query cycle repeated state from pass {first_pass} at pass {repeated_pass}"
             ),
             Self::Oscillation { first_pass, repeated_pass } => write!(
-                formatter,
+                f,
                 "container-query oscillation repeated state from pass {first_pass} at pass {repeated_pass}"
             ),
             Self::PassLimit { passes, max_passes } => write!(
-                formatter,
+                f,
                 "container-query stabilization reached pass limit {max_passes} after {passes} passes"
             ),
         }

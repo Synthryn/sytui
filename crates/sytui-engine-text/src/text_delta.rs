@@ -54,18 +54,18 @@ pub enum TextDeltaError {
 }
 
 impl fmt::Display for TextDeltaError {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::SourceTooLarge { actual, maximum } => {
-                write!(formatter, "text delta source exceeds {maximum} bytes (got {actual})")
+                write!(f, "text delta source exceeds {maximum} bytes (got {actual})")
             }
             Self::InitialTooLarge { actual, maximum } => {
-                write!(formatter, "initial stream text exceeds {maximum} bytes (got {actual})")
+                write!(f, "initial stream text exceeds {maximum} bytes (got {actual})")
             }
-            Self::Cancelled => formatter.write_str("text stream is cancelled"),
-            Self::RevisionExhausted => formatter.write_str("text stream revision is exhausted"),
+            Self::Cancelled => f.write_str("text stream is cancelled"),
+            Self::RevisionExhausted => f.write_str("text stream revision is exhausted"),
             Self::InvalidLimit { maximum } => {
-                write!(formatter, "text stream limit is invalid: {maximum} bytes")
+                write!(f, "text stream limit is invalid: {maximum} bytes")
             }
         }
     }

@@ -293,8 +293,8 @@ impl RasterPromotionFallbackReason {
 }
 
 impl fmt::Display for RasterPromotionFallbackReason {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str(self.code())
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.code())
     }
 }
 

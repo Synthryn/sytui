@@ -126,8 +126,8 @@ impl CustomPaintError {
 }
 
 impl fmt::Display for CustomPaintError {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str(&self.message)
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.message)
     }
 }
 
@@ -145,8 +145,8 @@ pub struct CustomPaintAuthority {
 }
 
 impl fmt::Debug for CustomPaintAuthority {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str("CustomPaintAuthority")
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("CustomPaintAuthority")
     }
 }
 
@@ -220,8 +220,8 @@ impl TryFrom<String> for CustomPaintId {
 }
 
 impl fmt::Display for CustomPaintId {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str(self.as_str())
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.as_str())
     }
 }
 
@@ -244,8 +244,8 @@ impl CustomPaintCapability {
 }
 
 impl fmt::Display for CustomPaintCapability {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str(self.as_str())
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.as_str())
     }
 }
 

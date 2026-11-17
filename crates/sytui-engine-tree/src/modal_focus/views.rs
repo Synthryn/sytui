@@ -1,10 +1,14 @@
-use super::*;
+use super::{
+    FocusTarget, GeometryLookup, HostHandle, LayoutPlacement, MAX_SCOPES, ModalCapture,
+    ModalFocusScene, ModalGraph, ModalInvoker, ModalPolicyError, NodeSnapshot, geometry_eligible,
+    valid_id, validate_owners, validate_placement, validate_target,
+};
 
 fn ordinals(buffer: &mut Vec<u32>, len: usize) -> Result<(), ModalPolicyError> {
     // Capacity and counts are checked before any workspace population.
     buffer.clear();
     for i in 0..len {
-        buffer.push(u32::try_from(i).ok().ok_or_else(|| ModalPolicyError::LimitExceeded)?);
+        buffer.push(u32::try_from(i).ok().ok_or(ModalPolicyError::LimitExceeded)?);
     }
     Ok(())
 }

@@ -91,9 +91,8 @@ impl OwnedStyleAuthoring {
 }
 
 impl fmt::Debug for OwnedStyleAuthoring {
-    fn fmt(&self, output: &mut fmt::Formatter<'_>) -> fmt::Result {
-        output
-            .debug_struct("OwnedStyleAuthoring")
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("OwnedStyleAuthoring")
             .field("kind", &self.kind)
             .field("bytes", &self.bytes.len())
             .field("values", &self.values)

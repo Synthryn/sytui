@@ -1,4 +1,8 @@
-use super::*;
+use super::{
+    BTreeSet, CommittedFrame, Engine, EngineError, FramePipelineError, FramePipelineOptions,
+    GraphicsBudget, GraphicsFramePlan, PixelGeometry, RasterPromotionProfile, RenderCacheKey,
+    reserve_paint_cache, retained_paint_bytes,
+};
 
 impl Engine {
     /// Assemble one coherent cell, diff and ANSI outcome for the current revision.
@@ -62,7 +66,7 @@ impl Engine {
         })?;
         crate::validate_unicode_profile(options.profile)
             .ok()
-            .ok_or_else(|| FramePipelineError::Text(crate::TextRunError::InvalidProfile))?;
+            .ok_or(FramePipelineError::Text(crate::TextRunError::InvalidProfile))?;
         let key = RenderCacheKey::new(self.state.revision, options.columns, options.profile)
             .with_color_depth(options.ansi.capabilities.color_depth);
         self.diagnostics.enter(crate::FramePhase::Style);
@@ -247,7 +251,7 @@ impl Engine {
         })?;
         crate::validate_unicode_profile(options.profile)
             .ok()
-            .ok_or_else(|| FramePipelineError::Text(crate::TextRunError::InvalidProfile))?;
+            .ok_or(FramePipelineError::Text(crate::TextRunError::InvalidProfile))?;
         self.diagnostics.enter(crate::FramePhase::Style);
         let paint = crate::retained_render::build_retained_paint(
             &self.state,

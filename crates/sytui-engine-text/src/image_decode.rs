@@ -155,12 +155,12 @@ fn pixel_bytes(
     check_limit("pixels", pixels, limits.max_pixels.min(4 * 1024 * 1024))?;
     let bytes = pixels * 4;
     check_limit("decoded bytes", bytes, limits.max_decoded_bytes.min(16 * 1024 * 1024) as u64)?;
-    usize::try_from(bytes).ok().ok_or_else(|| ImageDecodeError::AllocationFailed)
+    usize::try_from(bytes).ok().ok_or(ImageDecodeError::AllocationFailed)
 }
 
 fn buffer(size: usize) -> Result<Vec<u8>, ImageDecodeError> {
     let mut bytes = Vec::new();
-    bytes.try_reserve_exact(size).ok().ok_or_else(|| ImageDecodeError::AllocationFailed)?;
+    bytes.try_reserve_exact(size).ok().ok_or(ImageDecodeError::AllocationFailed)?;
     bytes.resize(size, 0);
     Ok(bytes)
 }

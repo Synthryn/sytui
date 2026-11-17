@@ -101,9 +101,8 @@ fn fitted_size(
 }
 
 impl fmt::Debug for TextFonts {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter
-            .debug_struct("TextFonts")
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("TextFonts")
             .field("loaded", &self.system.is_some())
             .field("glyphs", &self.atlas.len())
             .finish()

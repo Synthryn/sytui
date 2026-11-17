@@ -90,8 +90,8 @@ impl Hasher for KeyHasher {
 }
 
 impl fmt::Write for KeyHasher {
-    fn write_str(&mut self, text: &str) -> fmt::Result {
-        self.write(text.as_bytes());
+    fn write_str(&mut self, s: &str) -> fmt::Result {
+        self.write(s.as_bytes());
         Ok(())
     }
 }

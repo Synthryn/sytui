@@ -88,8 +88,7 @@ pub(super) fn put_gradient(
         return Ok(());
     };
     bytes.push(1);
-    let count =
-        u16::try_from(gradient.stops().len()).ok().ok_or_else(|| CodecError::LengthOverflow)?;
+    let count = u16::try_from(gradient.stops().len()).ok().ok_or(CodecError::LengthOverflow)?;
     bytes.extend_from_slice(&count.to_le_bytes());
     for stop in gradient.stops() {
         bytes.extend_from_slice(&stop.position().to_le_bytes());

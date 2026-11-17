@@ -49,8 +49,8 @@ impl StyleAuthoringError {
     }
 }
 impl fmt::Display for StyleAuthoringError {
-    fn fmt(&self, output: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(output, "{} at packet byte {}", self.code(), self.offset)
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{} at packet byte {}", self.code(), self.offset)
     }
 }
 impl core::error::Error for StyleAuthoringError {}

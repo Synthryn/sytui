@@ -441,9 +441,9 @@ impl StyleLocalVariantError {
 }
 
 impl fmt::Display for StyleLocalVariantError {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::LimitExceeded(detail) => formatter.write_str(detail),
+            Self::LimitExceeded(detail) => f.write_str(detail),
         }
     }
 }

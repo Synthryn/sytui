@@ -4,11 +4,61 @@ mod inspection;
 #[cfg(test)]
 mod style_program_tests;
 
+#[cfg(test)]
+#[expect(
+    clippy::wildcard_imports,
+    reason = "unit tests address the sibling engine surface through crate::"
+)]
 use sytui_engine_graphics::*;
+use sytui_engine_graphics::{
+    CrossPlaneDamage, CrossPlaneDamagePlan, GraphicsFramePlan, MAX_GRAPHICS_FRAME_DAMAGE_REGIONS,
+};
+#[cfg(test)]
+#[expect(
+    clippy::wildcard_imports,
+    reason = "unit tests address the sibling engine surface through crate::"
+)]
 use sytui_engine_layout::*;
+use sytui_engine_layout::{LayoutLength, ResponsiveVariantEvaluation, ResponsiveVariantProgram};
+#[cfg(test)]
+#[expect(
+    clippy::wildcard_imports,
+    reason = "unit tests address the sibling engine surface through crate::"
+)]
 use sytui_engine_paint::*;
+use sytui_engine_paint::{
+    MAX_PAINT_CONTEXTS, MAX_PAINT_NODES, NativeTextPolicy, NativeTextSource, PaintContextId,
+    PaintErrorKind, PaintIR, PaintNode, PaintNodeKind, PaintOrder, PaintOrderErrorKind, PaintRect,
+    PaintResourceKind, PaintResourceRef, PaintStackingContextKind, RasterPromotionErrorKind,
+    RasterPromotionFallback, RasterPromotionFallbackReason, RasterPromotionPlan, StackingMetadata,
+};
+#[cfg(test)]
+#[expect(
+    clippy::wildcard_imports,
+    reason = "unit tests address the sibling engine surface through crate::"
+)]
 use sytui_engine_style::*;
+use sytui_engine_style::{
+    CompiledStyleValue, ComputedStyle, MAX_STYLE_REGISTRY_ENTRIES, MAX_VARIANT_PREFIXES,
+    ParsedUtilityList, STYLE_VARIANT_INVENTORY, StyleCapabilityRequirement, StyleCascade,
+    StyleCascadeInput, StyleCascadeLayer, StyleCascadeProvenance, StyleCascadeTypedInput,
+    StyleCatalog, StyleCatalogDependency, StyleCatalogEntry, StyleCatalogIdentity,
+    StyleContextGeneration, StyleEnvironment, StyleFallbackCategory, StyleLength,
+    StyleLengthInspection, StylePaintCellOutcome, StylePaintRichOutcome, StylePropertyFamily,
+    StylePropertyId, StyleSemanticColor, StyleThemeDiagnosticCode, StyleValue,
+    StyleValueInspection, StyleValueOrigin, StyleValueProvenance, StyleVariantContract,
+    StyleVariantReasonCode, ThemeComputedStyle, TypedComputedStyle, canonical_style_catalog,
+    storage,
+};
+#[cfg(test)]
+#[expect(
+    clippy::wildcard_imports,
+    reason = "unit tests address the sibling engine surface through crate::"
+)]
 use sytui_engine_style_runtime::*;
+use sytui_engine_style_runtime::{
+    StyleProgram, StyleProgramWinnerCapture, StyleRelationshipEvaluation, StyleRelationshipProgram,
+};
 
 pub use inspection::{
     CURRENT_STYLE_INSPECTION_REVISION, DamageInspection, GraphicsInspectionSnapshot,

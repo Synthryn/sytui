@@ -1,4 +1,8 @@
-use super::*;
+use super::{
+    EngineError, FramePipelineError, GraphicsBudget, PaintOrder, PaintRect, RasterClipShape,
+    RasterPromotionContext, RgbaSurface, Shared, TextRaster, intersect_rect, raster_group,
+    scope_shapes,
+};
 
 pub(in super::super) fn raster_promotion_context(
     context: &RasterPromotionContext,

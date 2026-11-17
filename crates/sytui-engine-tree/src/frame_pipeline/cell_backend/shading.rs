@@ -1,4 +1,8 @@
-use super::*;
+use super::{
+    Edges, FramePipelineError, Lowering, MIN_SHADOW_ALPHA, PaintColor, PaintRect, PaletteColor,
+    Rgb, Scope, TextStyle, adopt, edges, intersect, note_unfaded, paint_rect, palette_style,
+    rgb_background, sample_gradient, sample_gradient_at, shade, surround,
+};
 
 impl Lowering<'_> {
     pub(super) fn fill(

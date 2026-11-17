@@ -74,8 +74,8 @@ impl HostHandle {
 }
 
 impl fmt::Display for HostHandle {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(formatter, "{}:{}:{}", self.session.get(), self.node.get(), self.generation.get())
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}:{}:{}", self.session.get(), self.node.get(), self.generation.get())
     }
 }
 

@@ -127,10 +127,7 @@ fn encode_payload(bytes: &mut Vec<u8>, payload: &CustomPaintPayload) -> Result<(
         CustomPaintPayload::Solid { color } => put_color(bytes, *color),
         CustomPaintPayload::Text { text } => put_text(bytes, text)?,
         CustomPaintPayload::Path { commands, fill } => {
-            put_u32(
-                bytes,
-                u32::try_from(commands.len()).ok().ok_or_else(|| CodecError::LengthOverflow)?,
-            );
+            put_u32(bytes, u32::try_from(commands.len()).ok().ok_or(CodecError::LengthOverflow)?);
             for command in commands {
                 put_path_command(bytes, *command);
             }
@@ -242,7 +239,7 @@ fn put_option_rect(bytes: &mut Vec<u8>, rect: Option<ClipRect>) {
 }
 
 fn put_text(bytes: &mut Vec<u8>, text: &BoundedText) -> Result<(), ProtocolError> {
-    put_u32(bytes, u32::try_from(text.len()).ok().ok_or_else(|| CodecError::LengthOverflow)?);
+    put_u32(bytes, u32::try_from(text.len()).ok().ok_or(CodecError::LengthOverflow)?);
     bytes.extend_from_slice(text.as_bytes());
     Ok(())
 }

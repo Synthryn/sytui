@@ -654,7 +654,7 @@ fn parse_source_offset(value: Option<&str>) -> Result<usize, FramePipelineError>
     if value.is_empty() || !value.bytes().all(|byte| byte.is_ascii_digit()) {
         return Err(invalid_source_map_error());
     }
-    value.parse::<usize>().ok().ok_or_else(|| invalid_source_map_error())
+    value.parse::<usize>().ok().ok_or_else(invalid_source_map_error)
 }
 
 fn invalid_source_map_error() -> FramePipelineError {

@@ -653,21 +653,21 @@ impl StyleRelationshipError {
 }
 
 impl fmt::Display for StyleRelationshipError {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Tokenizer(error) => error.fmt(formatter),
+            Self::Tokenizer(error) => error.fmt(f),
             Self::UnsupportedVariant { prefix, .. } => {
-                write!(formatter, "relationship variant {prefix:?} is unsupported")
+                write!(f, "relationship variant {prefix:?} is unsupported")
             }
             Self::InvalidInput(message)
             | Self::Invalid { message, .. }
             | Self::DuplicateVariant(message)
-            | Self::Limit { message, .. } => formatter.write_str(message),
+            | Self::Limit { message, .. } => f.write_str(message),
             Self::MissingNode(node) => {
-                write!(formatter, "relationship node {} is missing", node.get())
+                write!(f, "relationship node {} is missing", node.get())
             }
             Self::StaleGeneration(node) => write!(
-                formatter,
+                f,
                 "relationship node {} generation {} is stale",
                 node.id.get(),
                 node.generation.get()
