@@ -49,7 +49,7 @@ impl InteractionRect {
             .ok_or_else(|| EngineError::invalid_input("hit rectangle bottom edge overflows"))
     }
 
-    pub(crate) fn validate(self) -> EngineResult<()> {
+    pub fn validate(self) -> EngineResult<()> {
         let _ = self.right()?;
         let _ = self.bottom()?;
         Ok(())

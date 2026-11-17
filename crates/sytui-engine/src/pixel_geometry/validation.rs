@@ -7,7 +7,7 @@ use super::model::{
     PixelGeometryErrorKind, PixelGeometryEvidence, PixelGeometryEvidenceSource,
     PixelGeometryGeneration, PixelGeometryIdentity, PixelGeometryWitness,
 };
-use crate::layout::{LayoutResult, LayoutViewport, PixelDimensions};
+use crate::{LayoutResult, LayoutViewport, PixelDimensions};
 
 impl PixelGeometryGeneration {
     /// Maximum route-generation bytes accepted by the witness.

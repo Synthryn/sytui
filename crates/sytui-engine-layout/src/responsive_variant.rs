@@ -87,7 +87,7 @@ impl ResponsiveRange {
         Ok(())
     }
 
-    pub(crate) fn is_valid(self) -> bool {
+    pub fn is_valid(self) -> bool {
         self.bounds_within_limit() && self.bounds_ordered()
     }
 
@@ -121,7 +121,7 @@ impl ResponsiveRange {
             && self.max_height.is_none_or(|maximum| size.height <= maximum)
     }
 
-    pub(crate) fn matches_current_viewport(
+    pub fn matches_current_viewport(
         self,
         viewport: Option<LayoutViewport>,
         generation: u64,

@@ -1,8 +1,8 @@
 use crate::cross_plane_clip::CrossPlaneLogicalVisibility;
-use crate::layout::{LayoutRect, LayoutViewport, PixelDimensions};
+use crate::{LayoutRect, LayoutViewport, PixelDimensions};
 
 /// The largest placement list accepted by one pixel projection.
-pub const MAX_PIXEL_GEOMETRY_PLACEMENTS: usize = crate::layout::MAX_LAYOUT_TOTAL_NODES;
+pub const MAX_PIXEL_GEOMETRY_PLACEMENTS: usize = crate::MAX_LAYOUT_TOTAL_NODES;
 /// Maximum permitted edge error for native text over pixel backgrounds.
 pub const NATIVE_TEXT_ALIGNMENT_TOLERANCE_PIXELS: u32 = 1;
 /// Maximum number of edge measurements retained by one alignment witness.

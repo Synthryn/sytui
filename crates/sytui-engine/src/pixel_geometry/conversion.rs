@@ -4,7 +4,7 @@ use super::model::{
 };
 use super::validation::viewport_is_valid;
 use crate::PaintRect;
-use crate::layout::{LayoutPlacement, LayoutRect, LayoutResult};
+use crate::{LayoutPlacement, LayoutRect, LayoutResult};
 
 impl PixelGeometry {
     /// Project an existing layout using a current observed geometry witness.

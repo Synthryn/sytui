@@ -108,12 +108,12 @@ impl LayoutMapper {
         axis: StyleUnitAxis,
         containing_available: bool,
         implicit: bool,
-    ) -> Result<Vec<crate::layout::LayoutGridTrack>, LayoutMappingError> {
+    ) -> Result<Vec<crate::LayoutGridTrack>, LayoutMappingError> {
         let text = text_of(value, key)?;
         let tracks = lowered::parse_tracks(
             text,
             &Basis::new(context, axis, containing_available),
-            crate::layout::MAX_LAYOUT_GRID_TRACKS,
+            crate::MAX_LAYOUT_GRID_TRACKS,
         )?;
         if implicit && text == "none" {
             return Err(LayoutMappingError::invalid(format!("style {key:?} cannot be none")));

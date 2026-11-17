@@ -99,7 +99,7 @@ impl LayoutError {
         Self { kind: LayoutErrorKind::InvalidInput, message: message.into() }
     }
 
-    pub(crate) fn invalid_owned(message: impl Into<String>) -> Self {
+    pub fn invalid_owned(message: impl Into<String>) -> Self {
         Self { kind: LayoutErrorKind::InvalidInput, message: message.into() }
     }
 
@@ -117,7 +117,7 @@ impl LayoutError {
         }
     }
 
-    pub(crate) fn mapped(kind: LayoutErrorKind, message: impl Into<String>) -> Self {
+    pub fn mapped(kind: LayoutErrorKind, message: impl Into<String>) -> Self {
         Self { kind, message: message.into() }
     }
 

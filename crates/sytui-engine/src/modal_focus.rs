@@ -1,10 +1,10 @@
 //! Bounded modal restoration over exact native scene identities.
 
-use crate::focus::{
+use crate::{FocusGeometryErrorKind, FocusTarget, LayoutPlacement, NodeSnapshot};
+use crate::{
     GeometryFailure, GeometryLookup, MAX_FOCUS_DEPTH, geometry_eligible, validate_owners,
     validate_placement, validate_target,
 };
-use crate::{FocusGeometryErrorKind, FocusTarget, LayoutPlacement, NodeSnapshot};
 use std::mem::size_of;
 use sytui_protocol::HostHandle;
 

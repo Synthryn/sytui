@@ -4,14 +4,14 @@ use sytui_protocol::{NodeId, PropertyValue};
 
 use std::sync::Arc;
 
-use crate::layout::{
+use crate::node::{NodeKind, RetainedNode};
+use crate::tree::EngineState;
+use crate::{
     LayoutAlign, LayoutAutoMargin, LayoutAxis, LayoutDisplay, LayoutLength, LayoutMargin,
     LayoutNode, LayoutOverflowWrap, LayoutPosition, LayoutPositionInsets, LayoutSize, LayoutText,
     LayoutTextPolicy, LayoutTextTransform, LayoutTextWrap, LayoutViewport, LayoutWhiteSpace,
     LayoutWordBreak, PERCENT_BASIS_POINTS_PER_HUNDRED,
 };
-use crate::node::{NodeKind, RetainedNode};
-use crate::tree::EngineState;
 use crate::{
     MAX_UNICODE_INPUT_BYTES, UnicodeClusterKind, default_unicode_profile, try_segment_utf8,
 };
@@ -26,7 +26,7 @@ use super::validation::{
     parse_text_align,
 };
 use super::{LayoutMappingError, SYNTHETIC_LAYOUT_ROOT_ID};
-use crate::layout::MappingBase;
+use crate::MappingBase;
 
 mod keys;
 mod measure;

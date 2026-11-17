@@ -124,7 +124,7 @@ pub(crate) fn build_cell_sidecar(
 
 pub(crate) fn text_frame_for_node(
     node: &crate::node::RetainedNode,
-    placement: &crate::layout::LayoutPlacement,
+    placement: &crate::LayoutPlacement,
     visible: bool,
     profile: UnicodeProfile,
 ) -> Result<Option<TextFrame>, FramePipelineError> {
@@ -198,7 +198,7 @@ fn painted_flow_text(
         node.styles.get("glyphProfile"),
         Some(PropertyValue::Text(profile)) if profile.as_str() == "ascii"
     );
-    Ok(policy.is_authored().then(|| crate::layout::paint_text(text, &policy, width, ascii)))
+    Ok(policy.is_authored().then(|| crate::paint_text(text, &policy, width, ascii)))
 }
 
 /// Lay out one overlay's text, reusing an identical overlay's frame and
@@ -468,7 +468,7 @@ fn overlay_memory_limit_error(actual: usize) -> FramePipelineError {
 
 fn retained_paint_source<'state>(
     state: &'state EngineState,
-    placement: &crate::layout::LayoutPlacement,
+    placement: &crate::LayoutPlacement,
 ) -> Result<Option<&'state crate::node::RetainedNode>, FramePipelineError> {
     let source_id = placement.paint_source_id().ok_or_else(|| {
         FramePipelineError::Engine(EngineError::internal(
@@ -493,7 +493,7 @@ fn retained_paint_source<'state>(
 
 fn overlay_paint_key(
     node: &crate::node::RetainedNode,
-    placement: &crate::layout::LayoutPlacement,
+    placement: &crate::LayoutPlacement,
     profile: UnicodeProfile,
 ) -> Result<OverlayPaintKey, FramePipelineError> {
     let width = usize::try_from(placement.content_rect.width).map_err(|_| {
@@ -511,7 +511,7 @@ fn overlay_paint_key(
 }
 
 fn materialization_rows(
-    placement: &crate::layout::LayoutPlacement,
+    placement: &crate::LayoutPlacement,
     content_clip: LayoutRect,
 ) -> Result<usize, FramePipelineError> {
     let clip_end =

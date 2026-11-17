@@ -11,6 +11,37 @@ pub use sytui_engine_core::{
     HandleArena, InvalidationRevision, InvalidationState, MAX_INVALIDATION_REVISION,
     NodeInvalidation, RichStyleBudget,
 };
+use sytui_engine_layout::*;
+pub use sytui_engine_layout::{
+    ContainerIdentity, ContainerQuery, ContainerQueryAxis, ContainerQueryContainer,
+    ContainerQueryDependency, ContainerQueryDependencyKind, ContainerQueryDiagnostic,
+    ContainerQueryError, ContainerQueryErrorKind, ContainerQueryEvaluation, ContainerQueryLimits,
+    ContainerQueryMeasurement, ContainerQueryPredicate, ContainerQueryResolver,
+    ContainerQueryResult, ContainerQueryRuntime, ContainerQueryState, ContainerQueryTarget,
+    ContainerVariant, DEFAULT_NOTCH_ROWS, FocusCandidate, FocusDirection, FocusGeometry,
+    FocusGeometryError, FocusGeometryErrorKind, FocusQuery, FocusScrollAdjustment,
+    FocusScrollDelta, FocusTarget, GLIDE_FRAME_MICROS, HitRect, InteractionRect,
+    IntrinsicMeasurementCache, IntrinsicMeasurementLimits, IntrinsicMeasurementStats,
+    LayoutAdapter, LayoutAlign, LayoutAspectRatio, LayoutAutoMargin, LayoutAxis, LayoutCache,
+    LayoutCondition, LayoutDisplay, LayoutError, LayoutErrorKind, LayoutGrid, LayoutGridArea,
+    LayoutGridBound, LayoutGridFlow, LayoutGridLine, LayoutGridTrack, LayoutInset, LayoutInsets,
+    LayoutJustify, LayoutLength, LayoutLimits, LayoutMargin, LayoutNode, LayoutOverflow,
+    LayoutOverflowWrap, LayoutOverlay, LayoutOverlayGeometry, LayoutPercentBounds, LayoutPlacement,
+    LayoutPosition, LayoutPositionInsets, LayoutRect, LayoutRequest, LayoutResult, LayoutScroll,
+    LayoutScrollAxes, LayoutScrollIntent, LayoutSize, LayoutText, LayoutTextPolicy,
+    LayoutTextTransform, LayoutTextWrap, LayoutViewport, LayoutVisibleChildAnchor,
+    LayoutWhiteSpace, LayoutWordBreak, LayoutWorkStats, MAX_CONTAINER_QUERY_CONTAINERS,
+    MAX_CONTAINER_QUERY_NAME_BYTES, MAX_CONTAINER_QUERY_PASSES, MAX_CONTAINER_QUERY_PREDICATES,
+    MAX_CONTAINER_QUERY_QUERIES, MAX_FOCUS_DEPTH, MAX_FOCUS_TARGETS, MAX_HIT_REGIONS,
+    MAX_INTRINSIC_DEPTH, MAX_INTRINSIC_ENTRIES, MAX_INTRINSIC_VISITS, MAX_INTRINSIC_WEIGHT,
+    MAX_LAYOUT_DEPTH, MAX_LAYOUT_DIMENSION, MAX_LAYOUT_NODES, MAX_RESPONSIVE_VARIANT_NAME_BYTES,
+    MAX_RESPONSIVE_VARIANTS, MAX_SCROLL_COMMANDS, MIN_GLIDE_ROWS, NOTCH_GAP_MICROS,
+    PERCENT_BASIS_POINTS_PER_HUNDRED, PixelDimensions, QueryContainerMeasurement, ResponsiveRange,
+    ResponsiveVariant, ResponsiveVariantContext, ResponsiveVariantError,
+    ResponsiveVariantErrorKind, ResponsiveVariantEvaluation, ResponsiveVariantProgram,
+    ScrollCommand, ScrollFeel, ScrollFeelConfig, ScrollIntent, ScrollRevealMove, ScrollRowRequest,
+    compile_responsive_variants, ease_out_cubic, glide_duration_micros,
+};
 use sytui_engine_text::*;
 pub use sytui_engine_text::{
     CJK_WIDE_UNICODE_PROFILE, CellGrid, CellRole, CellSpan, CursorLocation, CursorShape,
@@ -35,11 +66,9 @@ pub use sytui_engine_text::{
 mod cell_lowering;
 mod committed_frame;
 mod compositor;
-mod container_query;
 mod cross_plane_clip;
 mod custom_paint;
 mod custom_surface;
-mod focus;
 mod frame_diff;
 mod frame_pipeline;
 mod frame_trace;
@@ -52,8 +81,6 @@ mod headless;
 mod hit_test;
 pub mod icons;
 mod inspection;
-mod interaction_rect;
-mod layout;
 mod layout_mapping;
 mod modal_focus;
 mod motion;
@@ -66,7 +93,6 @@ mod raster;
 mod raster_promotion;
 mod render;
 mod render_cache;
-mod responsive_variant;
 mod retained_render;
 mod rgba_limits;
 mod rgba_surface;
@@ -75,7 +101,6 @@ mod rich_media_diagnostics;
 pub use rich_media_diagnostics::RichMediaDiagnostic;
 mod runtime;
 mod screen;
-mod scroll_feel;
 mod scroll_thumb;
 mod style_assignment;
 mod style_authoring;
@@ -107,15 +132,6 @@ pub use compositor::{
     CompositeClip, CompositeFrame, CompositorError, MAX_COMPOSITE_BACKGROUND_OVERDRAW,
     PaintSurface, compose,
 };
-pub use container_query::{
-    ContainerIdentity, ContainerQuery, ContainerQueryAxis, ContainerQueryContainer,
-    ContainerQueryDependency, ContainerQueryDependencyKind, ContainerQueryDiagnostic,
-    ContainerQueryError, ContainerQueryErrorKind, ContainerQueryEvaluation, ContainerQueryLimits,
-    ContainerQueryMeasurement, ContainerQueryPredicate, ContainerQueryResolver,
-    ContainerQueryResult, ContainerQueryRuntime, ContainerQueryState, ContainerQueryTarget,
-    MAX_CONTAINER_QUERY_CONTAINERS, MAX_CONTAINER_QUERY_NAME_BYTES, MAX_CONTAINER_QUERY_PASSES,
-    MAX_CONTAINER_QUERY_PREDICATES, MAX_CONTAINER_QUERY_QUERIES, QueryContainerMeasurement,
-};
 pub use cross_plane_clip::{
     CrossPlaneClipChain, CrossPlaneClipError, CrossPlaneClipErrorKind, CrossPlaneClipMask,
     CrossPlaneClipResult, CrossPlaneClipVisibility, CrossPlaneDamage, CrossPlaneDamageKind,
@@ -146,11 +162,6 @@ pub use custom_surface::{
     MAX_CUSTOM_SURFACE_METADATA_BYTES, MAX_CUSTOM_SURFACE_OUTPUT_SPANS, MAX_CUSTOM_SURFACE_RUNS,
     MAX_CUSTOM_SURFACE_STYLE_ATTRIBUTES, MAX_CUSTOM_SURFACE_TEXT_BYTES,
     MAX_CUSTOM_SURFACE_TEXT_UNITS, render_custom_surface,
-};
-pub use focus::{
-    FocusCandidate, FocusDirection, FocusGeometry, FocusGeometryError, FocusGeometryErrorKind,
-    FocusQuery, FocusScrollAdjustment, FocusScrollDelta, FocusTarget, MAX_FOCUS_DEPTH,
-    MAX_FOCUS_TARGETS,
 };
 pub use frame_diff::{
     DiffOperation, FrameDiff, FrameDiffError, MAX_FRAME_DIFF_OPERATIONS, SpanPatch,
@@ -218,21 +229,6 @@ pub use inspection::{
     inspect_paint_ir_with_graphics, inspect_relationship_variants, inspect_resolved_style,
     inspect_responsive_variants, inspect_style, inspect_style_cascade, inspect_style_program,
     inspect_theme_style, inspect_typed_cascade, inspect_typed_style, inspect_variants,
-};
-pub use interaction_rect::{HitRect, InteractionRect, MAX_HIT_REGIONS};
-pub use layout::{
-    IntrinsicMeasurementCache, IntrinsicMeasurementLimits, IntrinsicMeasurementStats,
-    LayoutAdapter, LayoutAlign, LayoutAspectRatio, LayoutAutoMargin, LayoutAxis, LayoutCache,
-    LayoutCondition, LayoutDisplay, LayoutError, LayoutErrorKind, LayoutGrid, LayoutGridArea,
-    LayoutGridBound, LayoutGridFlow, LayoutGridLine, LayoutGridTrack, LayoutInset, LayoutInsets,
-    LayoutJustify, LayoutLength, LayoutLimits, LayoutMargin, LayoutNode, LayoutOverflow,
-    LayoutOverflowWrap, LayoutOverlay, LayoutOverlayGeometry, LayoutPercentBounds, LayoutPlacement,
-    LayoutPosition, LayoutPositionInsets, LayoutRect, LayoutRequest, LayoutResult, LayoutScroll,
-    LayoutScrollAxes, LayoutScrollIntent, LayoutSize, LayoutText, LayoutTextPolicy,
-    LayoutTextTransform, LayoutTextWrap, LayoutViewport, LayoutVisibleChildAnchor,
-    LayoutWhiteSpace, LayoutWordBreak, LayoutWorkStats, MAX_INTRINSIC_DEPTH, MAX_INTRINSIC_ENTRIES,
-    MAX_INTRINSIC_VISITS, MAX_INTRINSIC_WEIGHT, MAX_LAYOUT_DEPTH, MAX_LAYOUT_DIMENSION,
-    MAX_LAYOUT_NODES, PERCENT_BASIS_POINTS_PER_HUNDRED, PixelDimensions,
 };
 pub use motion::{
     AnimationDeclaration, CompiledAnimation, CompiledKeyframes, CompiledMotionKeyframe,
@@ -308,12 +304,6 @@ pub use render_cache::{
     DEFAULT_RENDER_CACHE_ENTRIES, DEFAULT_RENDER_CACHE_WEIGHT, RenderCache, RenderCacheError,
     RenderCacheKey, RenderCacheStats,
 };
-pub use responsive_variant::{
-    ContainerVariant, MAX_RESPONSIVE_VARIANT_NAME_BYTES, MAX_RESPONSIVE_VARIANTS, ResponsiveRange,
-    ResponsiveVariant, ResponsiveVariantContext, ResponsiveVariantError,
-    ResponsiveVariantErrorKind, ResponsiveVariantEvaluation, ResponsiveVariantProgram,
-    compile_responsive_variants,
-};
 pub use retained_render::RasterCacheStats;
 pub use rgba_limits::{
     MAX_RGBA_SURFACE_DIMENSION, MAX_RGBA_SURFACE_MEMORY_BYTES, MAX_RGBA_SURFACE_PIXELS,
@@ -335,11 +325,6 @@ pub use screen::{
     Cell, CellBuffer, MAX_SCREEN_CELLS, MAX_SCREEN_COLUMNS, MAX_SCREEN_GLYPH_BYTES,
     MAX_SCREEN_GLYPHS, MAX_SCREEN_MEMORY_BYTES, MAX_SCREEN_ROWS, Screen, ScreenBuffer,
     ScreenBufferError, ScreenCell, ScreenGlyph, ScreenPoint, ScreenSelection,
-};
-pub use scroll_feel::{
-    DEFAULT_NOTCH_ROWS, GLIDE_FRAME_MICROS, MAX_SCROLL_COMMANDS, MIN_GLIDE_ROWS, NOTCH_GAP_MICROS,
-    ScrollCommand, ScrollFeel, ScrollFeelConfig, ScrollIntent, ScrollRevealMove, ScrollRowRequest,
-    ease_out_cubic, glide_duration_micros,
 };
 pub use scroll_thumb::ScrollThumbEdit;
 pub use style_authoring::{

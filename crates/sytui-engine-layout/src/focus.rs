@@ -9,10 +9,11 @@ use std::collections::BTreeMap;
 use crate::{LayoutPlacement, LayoutRect, LayoutScroll};
 
 mod owner_validation;
+pub use owner_validation::geometry_eligible;
+pub use owner_validation::validate_owners;
+pub use owner_validation::validate_placement;
+pub use owner_validation::validate_target;
 use owner_validation::*;
-pub(crate) use owner_validation::{
-    geometry_eligible, validate_owners, validate_placement, validate_target,
-};
 
 /// Maximum number of placements and focus metadata admitted by one query.
 pub const MAX_FOCUS_TARGETS: usize = 65_536;
@@ -372,9 +373,9 @@ impl FocusGeometry {
 
 /// Allocation-free failures shared by public geometry and modal admission.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct GeometryFailure {
-    pub(crate) kind: FocusGeometryErrorKind,
-    pub(crate) message: &'static str,
+pub struct GeometryFailure {
+    pub kind: FocusGeometryErrorKind,
+    pub message: &'static str,
 }
 
 impl GeometryFailure {
@@ -395,7 +396,7 @@ impl From<GeometryFailure> for FocusGeometryError {
     }
 }
 
-pub(crate) trait GeometryLookup {
+pub trait GeometryLookup {
     fn lookup_placement(&self, id: u64) -> Option<&LayoutPlacement>;
     fn lookup_target(&self, id: u64) -> Option<&FocusTarget>;
 }

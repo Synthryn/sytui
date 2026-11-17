@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 /// Maximum expanded tracks per grid template and the largest line or span.
-pub(crate) const MAX_LAYOUT_GRID_TRACKS: usize = 256;
+pub const MAX_LAYOUT_GRID_TRACKS: usize = 256;
 
 /// Preferred width-to-height ratio of a node's box in cell space (`aspect-ratio`).
 ///

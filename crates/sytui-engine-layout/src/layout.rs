@@ -41,18 +41,19 @@ pub use model::{
     PERCENT_BASIS_POINTS_PER_HUNDRED,
 };
 pub use pixel_dimensions::PixelDimensions;
-pub(crate) use style::MAX_LAYOUT_GRID_TRACKS;
+pub use style::MAX_LAYOUT_GRID_TRACKS;
 pub use style::{
     LayoutAspectRatio, LayoutAutoMargin, LayoutDisplay, LayoutGrid, LayoutGridArea,
     LayoutGridBound, LayoutGridFlow, LayoutGridLine, LayoutGridTrack, LayoutMargin,
     LayoutOverflowWrap, LayoutPercentBounds, LayoutText, LayoutTextPolicy, LayoutTextTransform,
     LayoutTextWrap, LayoutWhiteSpace, LayoutWordBreak,
 };
-pub(crate) use text_flow::paint_text;
-pub(crate) use work::MappingBase;
+pub use text_flow::paint_text;
+pub use work::MappingBase;
 pub use work::{LayoutCache, LayoutWorkStats};
 
-pub(crate) use model::{MAX_LAYOUT_NODE_CAPACITY, MAX_LAYOUT_TOTAL_NODES};
+pub use model::MAX_LAYOUT_NODE_CAPACITY;
+pub use model::MAX_LAYOUT_TOTAL_NODES;
 
 #[cfg(test)]
 mod tests;

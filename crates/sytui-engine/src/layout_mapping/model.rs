@@ -1,8 +1,8 @@
 use std::collections::HashSet;
 use std::sync::Arc;
 
-use crate::layout::{LayoutAxis, LayoutLimits, LayoutNode, LayoutSize, LayoutViewport};
 use crate::tree::EngineState;
+use crate::{LayoutAxis, LayoutLimits, LayoutNode, LayoutSize, LayoutViewport};
 
 /// The reserved identity used when several retained roots share one viewport.
 pub(crate) const SYNTHETIC_LAYOUT_ROOT_ID: u64 = u64::MAX;

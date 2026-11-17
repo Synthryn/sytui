@@ -217,7 +217,7 @@ impl LayoutAdapter {
         )
     }
 
-    pub(crate) fn solve_incremental_with_cache_and_intents(
+    pub fn solve_incremental_with_cache_and_intents(
         &self,
         request: Cow<'_, LayoutRequest>,
         layout_cache: &mut LayoutCache,

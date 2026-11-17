@@ -1,6 +1,6 @@
 use super::*;
-use crate::layout::{LayoutPlacement, LayoutRect, LayoutResult, LayoutViewport, PixelDimensions};
 use crate::{LayoutAdapter, LayoutAxis, LayoutLength, LayoutNode, LayoutRequest};
+use crate::{LayoutPlacement, LayoutRect, LayoutResult, LayoutViewport, PixelDimensions};
 
 fn layout(viewport: LayoutViewport, placements: Vec<LayoutPlacement>) -> LayoutResult {
     LayoutResult { viewport, placements, active_conditions: Vec::new() }

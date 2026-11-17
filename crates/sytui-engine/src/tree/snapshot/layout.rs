@@ -269,9 +269,8 @@ impl Engine {
     /// the next solve rebuilds rather than reusing a tree it no longer owns.
     #[must_use]
     pub fn fork_for_commit(&mut self) -> Self {
-        let tree = self.state.layout_cache.tree.take();
         let mut fork = self.clone();
-        fork.state.layout_cache.tree = tree;
+        self.state.layout_cache.transfer_tree(&mut fork.state.layout_cache);
         fork
     }
 

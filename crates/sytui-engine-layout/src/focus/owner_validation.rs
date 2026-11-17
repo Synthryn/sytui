@@ -1,6 +1,6 @@
 use super::*;
 
-pub(crate) fn validate_owners(
+pub fn validate_owners(
     placements: &[LayoutPlacement],
     index: &impl GeometryLookup,
 ) -> Result<(), GeometryFailure> {
@@ -35,7 +35,7 @@ pub(crate) fn validate_owners(
     Ok(())
 }
 
-pub(crate) fn validate_target(
+pub fn validate_target(
     target: &FocusTarget,
     index: &impl GeometryLookup,
 ) -> Result<(), GeometryFailure> {
@@ -81,10 +81,7 @@ pub(super) fn effectively_inert(
     Ok(false)
 }
 
-pub(crate) fn geometry_eligible(
-    index: &impl GeometryLookup,
-    id: u64,
-) -> Result<bool, GeometryFailure> {
+pub fn geometry_eligible(index: &impl GeometryLookup, id: u64) -> Result<bool, GeometryFailure> {
     let target = index
         .lookup_target(id)
         .ok_or_else(|| GeometryFailure::invalid("focus source metadata does not exist"))?;
@@ -201,7 +198,7 @@ impl GeometryLookup for GeometryIndex<'_, '_> {
     }
 }
 
-pub(crate) fn validate_placement(placement: &LayoutPlacement) -> Result<(), GeometryFailure> {
+pub fn validate_placement(placement: &LayoutPlacement) -> Result<(), GeometryFailure> {
     validate_rect(placement.rect)?;
     validate_rect(placement.content_rect)?;
     if let Some(clipped_rect) = placement.clipped_rect {

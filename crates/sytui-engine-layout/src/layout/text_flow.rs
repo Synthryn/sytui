@@ -196,12 +196,7 @@ fn ellipsize(line: &str, columns: usize, marker: &str, force: bool) -> String {
 /// `truncate` and `line-clamp` ellipses. Joined by `\n`, every row fits, and the
 /// row count equals the height [`measure`] reports.
 #[must_use]
-pub(crate) fn paint_text(
-    text: &str,
-    policy: &LayoutTextPolicy,
-    columns: usize,
-    ascii: bool,
-) -> String {
+pub fn paint_text(text: &str, policy: &LayoutTextPolicy, columns: usize, ascii: bool) -> String {
     let marker = if ascii { "..." } else { "…" };
     let mut lines = flow_lines(text, policy, columns);
     let clamp = policy.line_clamp.map(|rows| usize::try_from(rows).unwrap_or(usize::MAX));

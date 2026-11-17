@@ -6,7 +6,7 @@ use std::process::{Command, Output};
 
 use sha2::{Digest, Sha256};
 
-const SOURCE_ROOTS: [&str; 20] = [
+const SOURCE_ROOTS: [&str; 22] = [
     "Cargo.toml",
     "build.rs",
     "src",
@@ -18,6 +18,8 @@ const SOURCE_ROOTS: [&str; 20] = [
     "../sytui-engine-css/src",
     "../sytui-engine-text/Cargo.toml",
     "../sytui-engine-text/src",
+    "../sytui-engine-layout/Cargo.toml",
+    "../sytui-engine-layout/src",
     "../sytui-engine/Cargo.toml",
     "../sytui-engine/src",
     "../sytui-frontend/Cargo.toml",

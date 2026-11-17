@@ -4,7 +4,7 @@ use sytui_protocol::HostHandle;
 
 use crate::{EngineError, EngineResult};
 
-use crate::interaction_rect::{InteractionRect, MAX_HIT_REGIONS};
+use crate::{InteractionRect, MAX_HIT_REGIONS};
 
 /// A quantized scroll translation applied to a region before clipping.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

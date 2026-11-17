@@ -81,7 +81,7 @@ impl IntrinsicMeasurementCache {
         Ok(Self::unvalidated(limits))
     }
 
-    pub(crate) fn unvalidated(limits: IntrinsicMeasurementLimits) -> Self {
+    pub fn unvalidated(limits: IntrinsicMeasurementLimits) -> Self {
         Self {
             limits,
             entries: BTreeMap::new(),

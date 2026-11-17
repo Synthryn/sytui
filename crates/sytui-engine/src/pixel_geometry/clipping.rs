@@ -6,7 +6,7 @@ use super::model::{
     PixelRect,
 };
 use crate::cross_plane_clip::CrossPlaneLogicalVisibility;
-use crate::layout::{LayoutPlacement, LayoutRect, LayoutResult};
+use crate::{LayoutPlacement, LayoutRect, LayoutResult};
 
 impl PixelClipVisibility {
     /// Return the bound layout placement identity.

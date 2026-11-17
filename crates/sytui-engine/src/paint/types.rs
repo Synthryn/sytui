@@ -1,8 +1,6 @@
 use std::{collections::BTreeMap, fmt, num::NonZeroU64};
 
-use crate::layout::{
-    MAX_LAYOUT_DEPTH, MAX_LAYOUT_DIMENSION, MAX_LAYOUT_NODES, MAX_LAYOUT_TOTAL_NODES,
-};
+use crate::{MAX_LAYOUT_DEPTH, MAX_LAYOUT_DIMENSION, MAX_LAYOUT_NODES, MAX_LAYOUT_TOTAL_NODES};
 
 /// Maximum nodes in one list, including nested children and the synthetic
 /// root, so every layout the layout limit admits can be painted.

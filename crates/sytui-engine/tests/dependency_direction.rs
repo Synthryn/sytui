@@ -233,7 +233,7 @@ fn manifest_keeps_features_opt_in() {
 
 #[test]
 fn layout_adapter_keeps_external_handles_and_types_private() {
-    let source = include_str!("../src/layout.rs");
+    let source = include_str!("../../sytui-engine-layout/src/layout.rs");
 
     assert!(!source.contains("taffy"));
     assert!(!source.contains("HostHandle"));

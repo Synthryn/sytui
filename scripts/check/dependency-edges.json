@@ -8,9 +8,11 @@
     "sytui-engine-core": ["sytui-protocol"],
     "sytui-engine-css": ["sytui-protocol"],
     "sytui-engine-text": ["sytui-engine-core", "sytui-protocol"],
+    "sytui-engine-layout": ["sytui-engine-core", "sytui-engine-text", "sytui-protocol"],
     "sytui-engine": [
       "sytui-engine-core",
       "sytui-engine-css",
+      "sytui-engine-layout",
       "sytui-engine-text",
       "sytui-protocol"
     ],

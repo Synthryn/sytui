@@ -12,9 +12,9 @@ use super::types::{NodeBox, SolveWork};
 
 /// The previous mapping of a retained tree and the nodes that changed since it was made.
 #[derive(Clone, Copy)]
-pub(crate) struct MappingBase<'a> {
-    pub(crate) root: &'a LayoutNode,
-    pub(crate) dirty: &'a [u64],
+pub struct MappingBase<'a> {
+    pub root: &'a LayoutNode,
+    pub dirty: &'a [u64],
 }
 
 /// Cumulative work counters for native layout solves.
@@ -89,12 +89,22 @@ impl LayoutCache {
         self.stats
     }
 
+    /// Drop the previous layout result so the next solve rebuilds it.
+    pub fn clear_snapshot(&mut self) {
+        self.snapshot = None;
+    }
+
+    /// Move the retained layout tree into `to`, leaving this cache without one.
+    pub fn transfer_tree(&mut self, to: &mut Self) {
+        to.tree = self.tree.take();
+    }
+
     /// Return whether one prior layout result is available for reuse.
     pub const fn has_result(&self) -> bool {
         self.snapshot.is_some()
     }
 
-    pub(crate) fn result_for_columns(&self, columns: u16) -> Option<LayoutResult> {
+    pub fn result_for_columns(&self, columns: u16) -> Option<LayoutResult> {
         self.snapshot
             .as_ref()
             .filter(|snapshot| snapshot.result.viewport.columns == u32::from(columns))
@@ -109,10 +119,7 @@ impl LayoutCache {
         self.tree = None;
     }
 
-    pub(crate) fn no_op_result_for_viewport(
-        &mut self,
-        viewport: LayoutViewport,
-    ) -> Option<LayoutResult> {
+    pub fn no_op_result_for_viewport(&mut self, viewport: LayoutViewport) -> Option<LayoutResult> {
         let result = self
             .snapshot
             .as_ref()
@@ -184,7 +191,7 @@ impl LayoutCache {
     }
 
     /// The previous mapping, when it was made for `viewport`, for incremental re-mapping.
-    pub(crate) fn mapping_base<'a>(
+    pub fn mapping_base<'a>(
         &'a self,
         viewport: LayoutViewport,
         dirty: &'a [u64],
@@ -195,11 +202,11 @@ impl LayoutCache {
             .map(|snapshot| MappingBase { root: &snapshot.request.root, dirty })
     }
 
-    pub(crate) fn record_mapped_nodes(&mut self, mapped_nodes: usize) {
+    pub fn record_mapped_nodes(&mut self, mapped_nodes: usize) {
         self.stats.mapped_nodes = self.stats.mapped_nodes.saturating_add(mapped_nodes);
     }
 
-    pub(crate) fn visible_scroll_anchors_for_result(
+    pub fn visible_scroll_anchors_for_result(
         &self,
         result: &LayoutResult,
     ) -> Option<&[LayoutVisibleChildAnchor]> {

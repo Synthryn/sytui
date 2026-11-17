@@ -1,4 +1,4 @@
-use crate::layout::LayoutLimits;
+use crate::LayoutLimits;
 use crate::layout_mapping::{LayoutMapper, PaintLengths};
 use crate::node::NodeKind;
 use sytui_protocol::{BoundedText, HostHandle, NodeGeneration, NodeId, PropertyValue, SessionId};

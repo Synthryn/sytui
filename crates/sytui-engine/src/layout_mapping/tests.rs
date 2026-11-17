@@ -1,11 +1,11 @@
 use std::collections::BTreeMap;
 
-use crate::layout::{
+use crate::node::RetainedNode;
+use crate::tree::EngineState;
+use crate::{
     LayoutAxis, LayoutInset, LayoutLength, LayoutLimits, LayoutNode, LayoutOverflow,
     LayoutPosition, LayoutViewport,
 };
-use crate::node::RetainedNode;
-use crate::tree::EngineState;
 use sytui_protocol::{BoundedText, HostHandle, NodeGeneration, NodeId, PropertyValue, SessionId};
 
 use super::input::{
@@ -276,7 +276,7 @@ fn percentage_bounds_map_to_basis_points_instead_of_cells() {
     assert_eq!((node.max_width, node.percent_bounds.max_width), (Some(12), None));
 }
 
-fn overlay_root_align(align_items: Option<&str>) -> crate::layout::LayoutAlign {
+fn overlay_root_align(align_items: Option<&str>) -> crate::LayoutAlign {
     let session = SessionId::new(1).expect("session");
     let generation = NodeGeneration::new(1).expect("generation");
     let (root_id, overlay_id) = (NodeId::new(1).expect("root"), NodeId::new(2).expect("overlay"));
@@ -308,8 +308,8 @@ fn overlay_root_align(align_items: Option<&str>) -> crate::layout::LayoutAlign {
 
 #[test]
 fn overlay_root_packs_at_the_start_unless_it_authors_align_items() {
-    assert_eq!(overlay_root_align(None), crate::layout::LayoutAlign::Start);
-    assert_eq!(overlay_root_align(Some("center")), crate::layout::LayoutAlign::Center);
+    assert_eq!(overlay_root_align(None), crate::LayoutAlign::Start);
+    assert_eq!(overlay_root_align(Some("center")), crate::LayoutAlign::Center);
 }
 
 #[test]

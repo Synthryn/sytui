@@ -127,7 +127,7 @@ impl Engine {
             return;
         }
         self.state.cell_pixel_metrics = metrics;
-        self.state.layout_cache.snapshot = None;
+        self.state.layout_cache.clear_snapshot();
         self.state.render_cache.clear();
     }
 
@@ -270,9 +270,9 @@ impl EngineState {
             max_nodes: self
                 .retained_node_limit()
                 .saturating_add(1)
-                .min(crate::layout::MAX_LAYOUT_NODE_CAPACITY),
-            max_depth: crate::layout::MAX_LAYOUT_DEPTH,
-            max_dimension: crate::layout::MAX_LAYOUT_DIMENSION,
+                .min(crate::MAX_LAYOUT_NODE_CAPACITY),
+            max_depth: crate::MAX_LAYOUT_DEPTH,
+            max_dimension: crate::MAX_LAYOUT_DIMENSION,
         }
     }
 

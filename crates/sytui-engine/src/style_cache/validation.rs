@@ -45,7 +45,7 @@ fn variant_active(prefix: &str, context: StyleCacheContext) -> bool {
 }
 
 fn responsive_variant_active(prefix: &str, context: StyleCacheContext) -> bool {
-    if prefix.len() > crate::responsive_variant::MAX_RESPONSIVE_VARIANT_NAME_BYTES {
+    if prefix.len() > crate::MAX_RESPONSIVE_VARIANT_NAME_BYTES {
         return false;
     }
     let Some(range) = crate::style_responsive_threshold::viewport_range(prefix) else {
