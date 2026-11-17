@@ -114,7 +114,7 @@
     "@types/react-reconciler": "0.33.0",
     "ajv": "8.20.0",
     "node-pty": "^1.1.0",
-    "oxfmt": "^0.59.0",
+    "oxfmt": "0.79.0",
     "oxlint": "^1.73",
     "react": "19.3.0",
     "tsx": "^4",
