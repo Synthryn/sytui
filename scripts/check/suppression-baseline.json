@@ -1,8 +1,8 @@
 {
   "tsIgnore": 0,
-  "tsExpectError": 34,
+  "tsExpectError": 28,
   "tsNocheck": 0,
-  "lintDisable": 41,
+  "lintDisable": 40,
   "rustAllow": 11,
   "rustExpectWithoutReason": 0
 }
