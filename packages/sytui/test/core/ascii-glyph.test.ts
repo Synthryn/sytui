@@ -1,11 +1,7 @@
+import type { StyleTheme } from "../../src/core/style-types.ts";
 import { describe, expect, it } from "vitest";
 
-import {
-  DEFAULT_THEME,
-  resolveTheme,
-  resolveThemeGlyphText,
-  type StyleTheme,
-} from "../../src/core/style.ts";
+import { DEFAULT_THEME, resolveTheme, resolveThemeGlyphText } from "../../src/core/style-theme.ts";
 
 function requireTheme(result: ReturnType<typeof resolveTheme>) {
   if (!result.ok) throw new Error(result.error.code);

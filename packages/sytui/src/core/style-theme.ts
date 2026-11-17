@@ -11,7 +11,7 @@ import type {
   StyleEnvironment,
   StyleTheme,
   ThemeGlyph,
-} from "./style.ts";
+} from "./style-types.ts";
 import {
   StyleInputError,
   invalid,
@@ -28,7 +28,8 @@ import {
   validateThemeTokenName,
   validateTheme,
 } from "./style-validation.ts";
-import { MAX_ALIAS_DEPTH } from "./style-utility-values.ts";
+
+const MAX_ALIAS_DEPTH = 32;
 
 export const DEFAULT_THEME: StyleTheme & {
   readonly tokens: Readonly<

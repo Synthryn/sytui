@@ -17,10 +17,7 @@ import type {
   NativeTerminalModes,
   NativeTextSelection,
 } from "./host/index.ts";
-import {
-  type NativeOverlayPlan,
-  type NativeMotionIntent,
-} from "./jsx/index.ts";
+import { type NativeOverlayPlan, type NativeMotionIntent } from "./jsx/index.ts";
 import type { StyleEnvironment, StyleTheme, UnicodeProfileId } from "./core/index.ts";
 
 import { nativeCommitContext } from "./native-facade-context.ts";

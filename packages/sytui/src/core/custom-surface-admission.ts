@@ -18,7 +18,7 @@ import {
   type CustomSurfaceNativeSessionCapability,
 } from "./custom-surface-authority.ts";
 import { validateColorReference } from "./style-validation.ts";
-import type { StyleAttribute } from "./style.ts";
+import type { StyleAttribute } from "./style-types.ts";
 import {
   DEFAULT_UNICODE_PROFILE,
   isUnicodeProfileId,

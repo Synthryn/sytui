@@ -8,7 +8,9 @@
       "entry": [
         "src/{index,starter,testing,jsx-runtime,jsx-dev-runtime,docs-internal,cli}.ts!",
         "src/host-internal.ts!",
-        "src/host/native-test-helper.ts!"
+        "src/host/native-test-helper.ts!",
+        "src/core/style-variant-tables.ts!",
+        "src/core/tailwind-colors.ts!"
       ],
       "project": ["src/**/*.{ts,tsx}!"]
     },

@@ -4,7 +4,7 @@ import { registerCustomSurfaceDescriptor } from "./custom-surface-authority.ts";
 import { customSurfaceFailure, invalid, unsafe } from "./custom-surface-errors.ts";
 import { customSurfaceFallbackText } from "./custom-surface-fallback.ts";
 import { normalizeCustomSurfaceContent } from "./custom-surface-native.ts";
-import type { StyleAttribute } from "./style.ts";
+import type { StyleAttribute } from "./style-types.ts";
 import { DEFAULT_UNICODE_PROFILE, type UnicodeProfileId } from "./unicode-profile.ts";
 
 const MAX_ALT_LENGTH = 16_384;

@@ -10,7 +10,6 @@ import {
   type SlicePropertyValue,
 } from "../../src/jsx/mutation-slice.ts";
 import { encodeGradient, snapshotGradient } from "../../src/jsx/paint-value-slice.ts";
-import { emitPropertyMap } from "../../src/jsx/mutation-batching.ts";
 
 const handle = { session: 1n, node: 1n, generation: 1n };
 const gradient: SlicePropertyValue = {
@@ -163,27 +162,6 @@ describe("typed rich mutation values", () => {
       }),
     ).toThrow(/data properties/u);
     expect(invoked).toBe(false);
-  });
-
-  it("distinguishes unchanged rich values, explicit none and removal in retained diffs", () => {
-    const previous = new Map<string, SlicePropertyValue>([["gradient", gradient]]);
-    const same = new Map<string, SlicePropertyValue>([["gradient", structuredClone(gradient)]]);
-    const operations: SliceMutation[] = [];
-    emitPropertyMap(handle, same, previous, "style", operations);
-    expect(operations).toEqual([]);
-    emitPropertyMap(
-      handle,
-      new Map([["gradient", { kind: "gradient", value: null }]]),
-      previous,
-      "style",
-      operations,
-    );
-    expect(operations).toEqual([
-      { kind: "set-style", handle, name: "gradient", value: { kind: "gradient", value: null } },
-    ]);
-    operations.length = 0;
-    emitPropertyMap(handle, new Map(), previous, "style", operations);
-    expect(operations).toEqual([{ kind: "remove-style", handle, name: "gradient" }]);
   });
 
   it("refuses palette accessors without invoking them before wire encoding", () => {

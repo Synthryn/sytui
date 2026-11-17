@@ -208,38 +208,7 @@ export type {
   StyleStateSnapshotInput,
 } from "./render-state.ts";
 export {
-  diagnoseStyleFailure,
-  diagnoseStyleBundle,
-  styleDiagnosticFailureFromError,
-  MAX_STYLE_DIAGNOSTIC_PROVENANCE,
-  MAX_STYLE_DIAGNOSTIC_SPAN,
-  MAX_STYLE_DIAGNOSTIC_SUGGESTIONS,
-  MAX_STYLE_DIAGNOSTIC_ELEMENTS,
-  MAX_STYLE_DIAGNOSTIC_ELEMENT_BYTES,
-  MAX_STYLE_DIAGNOSTIC_LIST_BYTES,
-  MAX_STYLE_DIAGNOSTICS,
-  normalizeStyleDiagnostic,
-  normalizeStyleDiagnostics,
-  styleDiagnosticFailure,
-} from "./style-diagnostics.ts";
-export type {
-  StyleCompileDiagnostic,
-  StyleDiagnosticContextInput,
-  StyleDiagnosticInput,
-  StyleDiagnosticKind,
-  StyleDiagnosticPhase,
-  StyleDiagnosticProvenance,
-  StyleDiagnosticSource,
-  StyleDiagnosticSourceInput,
-  StyleDiagnosticSpan,
-  StyleDiagnosticsSnapshot,
-} from "./style-diagnostics.ts";
-export {
-  assessStyleContrast,
-  compileStyle,
-  createStyleCompiler,
   DARK_THEME,
-  DEFAULT_STYLE_CONTRAST_RATIO,
   DEFAULT_THEME_PROFILE_HASH,
   DEFAULT_THEME,
   LIGHT_THEME,
@@ -250,10 +219,14 @@ export {
   resolveThemeGlyphText,
   resolveThemePaint,
   resolvedThemeProfileHash,
+} from "./style-theme.ts";
+export type { ResolvedStyleEnvironment } from "./style-theme.ts";
+export {
+  assessStyleContrast,
+  DEFAULT_STYLE_CONTRAST_RATIO,
   styleContrastRatio,
-  StyleCompiler,
-  toDeclaredStyle,
-} from "./style.ts";
+} from "./style-contrast.ts";
+export type { StyleContrastResult } from "./style-contrast.ts";
 export {
   createStyleRegistry,
   createStyleRegistryExtension,
@@ -315,7 +288,12 @@ export type {
   StyleVariantRegistration,
   StyleVariantSource,
 } from "./style-registry.ts";
-export { createMotionAuthoring } from "./motion-authoring.ts";
+export {
+  createMotionAuthoring,
+  MAX_MOTION_DELAY_MS,
+  MAX_MOTION_DURATION_MS,
+  MAX_MOTION_REPEAT,
+} from "./motion-authoring.ts";
 export type {
   MotionAnimationInput,
   MotionAuthoring,
@@ -348,90 +326,28 @@ export type {
   MotionTransitionInput,
   MotionValueInput,
 } from "./motion-authoring.ts";
-export {
-  MAX_MOTION_DELAY_MS,
-  MAX_MOTION_DURATION_MS,
-  MAX_MOTION_NAME_BYTES,
-  MAX_MOTION_PROPERTIES,
-  MAX_MOTION_REPEAT,
-  MOTION_CANONICAL_TOKENS,
-  MOTION_UNSUPPORTED_PROPERTY_CODE,
-  MOTION_UNSUPPORTED_REASON,
-  MOTION_UNSUPPORTED_REMEDY,
-  applyMotionUtility,
-  motionAuthoringInput,
-  motionPolicy,
-  motionUtilityDiagnostic,
-  validateMotionUtility,
-} from "./utility-motion.ts";
-export {
-  applyArbitraryUtility,
-  ARBITRARY_STYLE_PROPERTIES,
-  ARBITRARY_UNSUPPORTED_PROPERTY_CODE,
-  ARBITRARY_VALUE_HINTS,
-  classifyArbitraryUtility,
-  diagnoseArbitraryUtility,
-  MAX_ARBITRARY_UTILITY_BYTES,
-  parseArbitraryUtility,
-  resolveArbitraryUtility,
-  validateArbitraryUtility,
-} from "./style-utility-arbitrary.ts";
-export type {
-  ArbitraryStyleProperty,
-  ArbitraryUtilityClassification,
-  ArbitraryUtilityDiagnostic,
-  ArbitraryValueHint,
-  ParsedArbitraryUtility,
-} from "./style-utility-arbitrary.ts";
 export { createThemeProvider, defineTheme, glyph, token } from "./style-dx.ts";
-export { isStyleGradientDirection } from "./style-gradient-direction.ts";
-export {
-  createInlineStyleBuilder,
-  defineInlineStyle,
-  MAX_INLINE_STYLE_SOURCE_BYTES,
-  MAX_INLINE_STYLE_TOKEN_BYTES,
-} from "./style-builder.ts";
 export type {
   ThemeColorDepth,
   ThemeGlyphName,
   ThemeGlyphNameOf,
   ThemeProvider,
-  ThemeProviderCompileInput,
   ThemeProviderEnvironment,
   ThemeToken,
   ThemeTokenName,
 } from "./style-dx.ts";
 export type {
-  InlineStyle,
-  InlineStyleBuilder,
-  InlineStyleProperty,
-  InlineStyleSource,
-  InlineStyleValue,
-} from "./style-builder.ts";
-export type {
   AuthorStyle,
   ColorDepth,
-  CompiledDeclaredStyle,
-  DeclaredStyleIR,
   ResolvedTheme,
-  ResolvedStyleEnvironment,
   StyleAttribute,
   StyleCapabilities,
-  StyleCompilation,
-  StyleLayoutApproximationEvidence,
-  StyleContrastResult,
-  StyleCompileInput,
-  StyleCompilerOptions,
   StyleEnvironment,
   StyleGradient,
   StyleGlyphProfile,
-  StyleIR,
-  StyleLayoutIR,
   StyleLayoutPatch,
-  StylePaintIR,
   StylePaintPatch,
   StylePaintCellFallback,
-  StyleTypographyIR,
   StyleShadow,
   StyleInteractionPatch,
   StylePredicate,
@@ -450,142 +366,5 @@ export type {
   StyleVariantAttribute,
   StyleVariantAttributes,
   StyleVariantRelationship,
-} from "./style.ts";
-export {
-  calculateSpecificity,
-  cascadeStyleDeclarations,
-  cascadeStyleRules,
-  compareSpecificity,
-  DEFAULT_STYLE_CASCADE_PROPERTIES,
-  MAX_STYLE_CASCADE_DECLARATIONS,
-  MAX_STYLE_CASCADE_RULES,
-  MAX_STYLE_CASCADE_SELECTOR_BYTES,
-  MAX_STYLE_SELECTOR_TOKENS,
-  parseStyleSelector,
-  resolveStyleCascade,
-  selectorSpecificity,
-  STYLE_CASCADE_PRECEDENCE,
-  STYLE_CASCADE_ORIGINS,
-  ZERO_STYLE_SPECIFICITY,
-} from "./style-cascade.ts";
-export type {
-  ResolvedStyleDeclaration,
-  StyleCascadeDeclaration,
-  StyleCascadeLayer,
-  StyleCascadeOptions,
-  StyleCascadeOrigin,
-  StyleCascadePropertyMetadata,
-  StyleCascadeResult,
-  StyleCascadeRule,
-  StyleSpecificity,
-  StyleSelectorArm,
-  StyleSelectorAst,
-} from "./style-cascade.ts";
-export {
-  applyStyleCascadeIntegration,
-  applyStyleCompileCascade,
-  compileStyleCascade,
-  integrateStyleCascade,
-  resolveStyleCascadeIntegration,
-  STYLE_SHEET_LAYER,
-  STYLE_SHEET_ORIGIN,
-} from "./style-cascade-integration.ts";
-export type {
-  MatchedStylesheetRuleInput,
-  StyleCascadeIntegrationInput,
-  StyleConditionEvidence,
-  StyleConditionRequirement,
-  StylesheetSource,
-} from "./style-cascade-integration.ts";
-export {
-  adaptInlineCss,
-  adaptInlineCssDeclarationString,
-  adaptInlineCssDeclarations,
-  adaptInlineCssStyleSnapshot,
-  MAX_INLINE_CSS_DECLARATIONS,
-  MAX_INLINE_CSS_PROPERTY_BYTES,
-  normalizeInlineCssProperty,
-} from "./inline-css.ts";
-export type {
-  InlineCssAdapterOptions,
-  InlineCssCascadeDeclaration,
-  InlineCssError,
-  InlineCssResult,
-  InlineCssStyleSnapshot,
-} from "./inline-css.ts";
-export {
-  composeStyleVariants,
-  DEFAULT_STYLE_BREAKPOINTS,
-  DEFAULT_STYLE_CONTAINER_BREAKPOINTS,
-  evaluateStyleVariant,
-  evaluateStyleVariants,
-  MAX_STYLE_ARBITRARY_VARIANT_LENGTH,
-  MAX_STYLE_VARIANTS,
-  parseStyleUtilityToken,
-  parseStyleVariant,
-  splitStyleUtilityToken,
-  styleVariantCascadeOrder,
-  styleVariantCascadeValue,
-  styleVariantContext,
-} from "./style-variants.ts";
-export {
-  compareStyleUtilityCascadeKey,
-  orderStyleUtilities,
-  styleUtilityCascadeKey,
-} from "./style-utility-order.ts";
-export type {
-  ParsedStyleUtility,
-  ParsedStyleVariant,
-  SplitStyleUtility,
-  StyleVariantComposition,
-  StyleVariantContext,
-  StyleVariantEvaluation,
-  StyleVariantKind,
-  StyleVariantParseOptions,
-  StyleVariantRelationshipContext,
-  StyleVariantStatus,
-} from "./style-variants.ts";
-export {
-  compileTailwindUtilities,
-  compileTailwindUtility,
-  compileTailwindUtilityOrThrow,
-  createTailwindThemeFromConfig,
-  createTailwindUtilityRegistry,
-  createTailwindUtilityRegistryExtension,
-  normalizeTailwindTheme,
-  parseTailwindStylesheet,
-  parseTailwindTheme,
-  parseTailwindThemeCss,
-  resolveTailwindUtilities,
-  tailwindThemeFromConfig,
-} from "./tailwind-theme.ts";
-export type {
-  TailwindCustomUtility,
-  TailwindTheme,
-  TailwindThemeMode,
-  TailwindThemeParseOptions,
-  TailwindThemeVariant,
-  TailwindThemeVariable,
-  TailwindUtilityCompilation,
-  TailwindUtilityCompileOptions,
-  TailwindUtilityRegistry,
-} from "./tailwind-theme.ts";
-export {
-  isVerifiedTailwindConfig,
-  normalizeTailwindConfig,
-  parseTailwindConfig,
-  TailwindConfigInputError,
-} from "./tailwind-config.ts";
-export type {
-  TailwindConfig,
-  TailwindConfigFailureCode,
-  TailwindConfigParseOptions,
-  TailwindConfigValue,
-  TailwindDarkMode,
-  TailwindPluginDeclaration,
-  TailwindSafelistEntry,
-  TailwindSourcePaths,
-  TailwindUtilityDeclaration,
-  TailwindVariantDeclaration,
-} from "./tailwind-config.ts";
+} from "./style-types.ts";
 export { sanitizeSytuiReceiptText } from "./diagnostic-text.ts";

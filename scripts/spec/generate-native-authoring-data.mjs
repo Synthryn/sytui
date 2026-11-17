@@ -1,7 +1,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { COLOR_NAMES as CSS_VALUE_COLOR_NAMES } from "../../packages/sytui/src/spec/css-values.ts";
 import {
+  CSS_COLOR_NAMES,
   CSS_NAMED_COLORS,
   TAILWIND_COLOR_NAMES,
   TAILWIND_COLOR_SHADES,
@@ -53,7 +53,7 @@ const generated =
   "\n" +
   numericTable("CONTAINER_BREAKPOINTS", DEFAULT_STYLE_CONTAINER_BREAKPOINTS) +
   "\n" +
-  `pub(super) const CSS_COLOR_NAMES: &[&str] = &[\n${[...CSS_VALUE_COLOR_NAMES]
+  `pub(super) const CSS_COLOR_NAMES: &[&str] = &[\n${[...CSS_COLOR_NAMES]
     .toSorted()
     .map((name) => `    ${JSON.stringify(name)},`)
     .join("\n")}\n];\n`;

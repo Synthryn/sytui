@@ -1,19 +1,13 @@
 import type { ContractResult } from "../spec/index.ts";
 
-import {
-  createStyleCompiler,
-  resolveTheme,
-  type ColorDepth,
-  type ResolvedStyleEnvironment,
-  type ResolvedTheme,
-  type StyleCompileInput,
-  type StyleCompilation,
-  type StyleCompiler,
-  type StyleCompilerOptions,
-  type StyleEnvironment,
-  type StyleTheme,
-  type ThemeGlyph,
-} from "./style.ts";
+import { resolveTheme, type ResolvedStyleEnvironment } from "./style-theme.ts";
+import type {
+  ColorDepth,
+  ResolvedTheme,
+  StyleEnvironment,
+  StyleTheme,
+  ThemeGlyph,
+} from "./style-types.ts";
 import { invalid, validateGlyph, validateIdentifier } from "./style-validation.ts";
 
 /** A token reference that remains assignable to the compiler's string fields. */
@@ -34,16 +28,11 @@ export type ThemeTokenName<Theme extends StyleTheme> = keyof Theme["tokens"] & s
 /** Glyph names available from a literal theme definition. */
 export type ThemeGlyphNameOf<Theme extends StyleTheme> = keyof Theme["glyphs"] & string;
 
-/** The style input accepted by a provider; the provider supplies its theme. */
-export type ThemeProviderCompileInput = Omit<StyleCompileInput, "theme">;
-
-/** A compiler-backed, typed view of one immutable theme. */
+/** A typed view of one immutable theme. */
 export interface ThemeProvider<Theme extends StyleTheme = StyleTheme> {
   readonly theme: Theme;
-  readonly compiler: StyleCompiler;
   readonly token: <Name extends ThemeTokenName<Theme>>(name: Name) => ThemeToken<Name>;
   readonly glyph: <Name extends ThemeGlyphNameOf<Theme>>(name: Name) => ThemeGlyphName<Name>;
-  readonly compile: (input?: ThemeProviderCompileInput) => ContractResult<StyleCompilation>;
   readonly resolve: (environment?: StyleEnvironment) => ContractResult<ResolvedTheme>;
 }
 
@@ -87,19 +76,17 @@ export function glyph(value: string | ThemeGlyph, ascii?: string): ThemeGlyphNam
 }
 
 /**
- * Bind the canonical style compiler to a literal theme.  Provider helpers
+ * Bind a literal theme.  Provider helpers
  * reject unknown names at runtime while their generic signatures reject them
  * at compile time for themes created with `defineTheme`.
  */
 export function createThemeProvider<const Theme extends StyleTheme>(
   theme: Theme,
-  options: Omit<StyleCompilerOptions, "theme"> = {},
 ): ThemeProvider<Theme> {
   // Providers own their theme boundary.  This protects both the compiler and
   // provider helpers when a caller passes a mutable object instead of first
   // using defineTheme.
   const ownedTheme = defineTheme(theme);
-  const compiler = createStyleCompiler({ ...options, theme: ownedTheme });
   const providerToken = <Name extends ThemeTokenName<Theme>>(name: Name): ThemeToken<Name> => {
     if (
       !Object.hasOwn(ownedTheme.tokens, name) &&
@@ -117,11 +104,8 @@ export function createThemeProvider<const Theme extends StyleTheme>(
   };
   const provider = {
     theme: ownedTheme,
-    compiler,
     token: providerToken,
     glyph: providerGlyph,
-    compile: (input: ThemeProviderCompileInput = {}): ContractResult<StyleCompilation> =>
-      compiler.compile({ ...input, theme: ownedTheme }),
     resolve: (environment: StyleEnvironment = {}): ContractResult<ResolvedTheme> =>
       resolveTheme(ownedTheme, environment),
   } satisfies ThemeProvider<Theme>;

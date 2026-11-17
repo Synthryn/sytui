@@ -8,7 +8,7 @@ import type {
   CustomSurfaceSemanticContent,
 } from "./custom-surface.ts";
 import { STYLE_ATTRIBUTES } from "./style-validation.ts";
-import type { StyleAttribute } from "./style.ts";
+import type { StyleAttribute } from "./style-types.ts";
 
 interface NativeRecord {
   readonly [key: string]: unknown;

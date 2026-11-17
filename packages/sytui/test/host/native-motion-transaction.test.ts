@@ -1,9 +1,8 @@
 import { snapshotNativeMotionIntents } from "../../src/host/native-motion-intent-snapshot.ts";
 import { readFileSync } from "node:fs";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import {
   decodeSliceMutationBatch,
-  type NativeMotionCancelIntent,
   type NativeMotionStartIntent,
   type SlicePropertyValue,
 } from "../../src/jsx/index.ts";

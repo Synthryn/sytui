@@ -1,4 +1,4 @@
-import type { StyleState } from "./style.ts";
+import type { StyleState } from "./style-types.ts";
 import type { SceneRenderInteraction } from "./render-artifacts.ts";
 
 const UINT64_MAX = 18_446_744_073_709_551_615n;

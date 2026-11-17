@@ -8,7 +8,6 @@ import {
   cx,
   defineTheme,
   type SytuiStyleClassName,
-  type ThemeCompilerCompileInput,
 } from "sytui";
 
 type Action = Readonly<{ id: string; label: string; run: () => void }>;
@@ -55,25 +54,13 @@ const { accent: omittedAccent, ...incompleteTokens } = theme.tokens;
 void omittedAccent;
 // @ts-expect-error Every public theme must declare the accent semantic token.
 defineTheme({ ...theme, tokens: incompleteTokens });
-const provider = createThemeCompiler(theme);
+void createThemeCompiler(theme).resolve();
 const strictClassName: SytuiStyleClassName = "col gap-1";
 const arbitraryClassName: SytuiStyleClassName = "col gap-1 not-a-utility";
 const dynamicClassName = ["col", "gap-1", "not-a-utility"].join(" ");
-const strictThemeInput: ThemeCompilerCompileInput<typeof theme> = {
-  recipe: "card",
-  utilities: "card fg-text",
-};
-// @ts-expect-error Public theme recipes reject names absent from the literal theme.
-const unknownRecipeInput: ThemeCompilerCompileInput<typeof theme> = { recipe: "missing" };
-const arbitraryUtilityInput: ThemeCompilerCompileInput<typeof theme> = {
-  utilities: dynamicClassName,
-};
-provider.compile(strictThemeInput);
 void strictClassName;
 void arbitraryClassName;
 void dynamicClassName;
-void unknownRecipeInput;
-void arbitraryUtilityInput;
 
 interface ArrowInputProps {
   readonly value: string;

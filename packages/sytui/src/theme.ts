@@ -6,11 +6,7 @@ import {
 } from "./core/index.ts";
 
 import type {
-  SytuiAuthorStyle,
   SytuiColorDepth,
-  SytuiStyleAttribute,
-  SytuiStyleClassNameForTheme,
-  SytuiStyleLength,
   SytuiStyleRecipe,
   SytuiTheme,
   SytuiThemeGlyph,
@@ -57,68 +53,6 @@ export type ThemeGlyphNameOf<Theme extends SytuiTheme> = keyof Theme["glyphs"] &
 export type ThemeColorDepth = SytuiColorDepth;
 export type ThemeCompilerEnvironment = StyleEnvironment;
 
-export interface ThemeCompilerCompileInput<Theme extends SytuiTheme = SytuiTheme> {
-  readonly defaults?: SytuiAuthorStyle;
-  readonly themeRecipe?: SytuiStyleRecipe;
-  /** A recipe registered by the theme; the default structural theme stays open. */
-  readonly recipe?: ThemeRecipeName<Theme>;
-  readonly componentVariant?: SytuiAuthorStyle;
-  readonly utilities?:
-    | SytuiStyleClassNameForTheme<Theme>
-    | readonly SytuiStyleClassNameForTheme<Theme>[];
-  readonly style?: SytuiAuthorStyle;
-  readonly state?: Readonly<Partial<ThemeStyleState>>;
-  readonly capabilities?: Readonly<Partial<ThemeStyleCapabilities>>;
-  readonly conditions?: readonly string[];
-  readonly environment?: StyleEnvironment;
-}
-
-export interface ThemeStyleState {
-  readonly focus: boolean;
-  readonly focusWithin: boolean;
-  readonly hover: boolean;
-  readonly selected: boolean;
-  readonly active: boolean;
-  readonly disabled: boolean;
-}
-
-export interface ThemeStyleCapabilities {
-  readonly colorDepth: SytuiColorDepth;
-  readonly mouse: boolean;
-  readonly reducedMotion: boolean;
-}
-
-export interface ThemeCompiledStyle {
-  readonly layout: Readonly<{
-    readonly direction: "column" | "row";
-    readonly width: SytuiStyleLength;
-    readonly height: SytuiStyleLength;
-    readonly gap: number;
-    readonly padding: number;
-    readonly overflow: "clip" | "hidden" | "scroll" | "visible";
-    readonly overflowX: "clip" | "hidden" | "scroll" | "visible";
-    readonly overflowY: "clip" | "hidden" | "scroll" | "visible";
-    readonly scrollbarWidth: number;
-  }>;
-  readonly paint: Readonly<{
-    readonly foreground: string;
-    readonly background: string;
-    readonly emphasis: readonly SytuiStyleAttribute[];
-  }>;
-  readonly interaction: Readonly<{
-    readonly disabled: boolean;
-    readonly focusable: boolean;
-    readonly pointerEvents: "auto" | "none";
-  }>;
-}
-
-export interface ThemeCompilation {
-  readonly style: ThemeCompiledStyle;
-  readonly glyphs: Readonly<Record<string, string>>;
-  readonly utilities: readonly string[];
-  readonly appliedVariants: readonly string[];
-}
-
 export interface ThemeResolved {
   readonly id: string;
   readonly mode: "dark" | "light";
@@ -143,16 +77,11 @@ export type ThemeResult<Value> =
   | Readonly<{ readonly ok: true; readonly value: Value }>
   | Readonly<{ readonly ok: false; readonly error: ThemeContractError }>;
 
-export interface ThemeCompilerOptions {
-  readonly maxCacheEntries?: number;
-}
-
-/** Compiler-backed, typed view of one immutable public theme. */
+/** Typed view of one immutable public theme. */
 export interface ThemeCompiler<Theme extends SytuiTheme = SytuiTheme> {
   readonly theme: Theme;
   readonly token: <Name extends ThemeTokenName<Theme>>(name: Name) => ThemeToken<Name>;
   readonly glyph: <Name extends ThemeGlyphNameOf<Theme>>(name: Name) => ThemeGlyphName<Name>;
-  readonly compile: (input?: ThemeCompilerCompileInput<Theme>) => ThemeResult<ThemeCompilation>;
   readonly resolve: (environment?: ThemeCompilerEnvironment) => ThemeResult<ThemeResolved>;
 }
 
@@ -184,20 +113,17 @@ export function glyph(
   return coreGlyph(value);
 }
 
-/** Bind the canonical core compiler to a frozen public theme. */
+/** Bind a frozen public theme to typed token and glyph helpers and `resolve`. */
 export function createThemeCompiler<const Theme extends SytuiTheme>(
   theme: Theme,
-  options: ThemeCompilerOptions = {},
 ): ThemeCompiler<Theme> {
-  const coreProvider = createCoreThemeProvider(theme, options);
+  const coreProvider = createCoreThemeProvider(theme);
   const provider = {
     theme: coreProvider.theme,
     token: <Name extends ThemeTokenName<Theme>>(name: Name): ThemeToken<Name> =>
       coreProvider.token(name),
     glyph: <Name extends ThemeGlyphNameOf<Theme>>(name: Name): ThemeGlyphName<Name> =>
       coreProvider.glyph(name),
-    compile: (input: ThemeCompilerCompileInput<Theme> = {}): ThemeResult<ThemeCompilation> =>
-      coreProvider.compile(input),
     resolve: (environment: ThemeCompilerEnvironment = {}): ThemeResult<ThemeResolved> =>
       coreProvider.resolve(environment),
   } satisfies ThemeCompiler<Theme>;

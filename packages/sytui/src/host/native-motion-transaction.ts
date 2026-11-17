@@ -1,7 +1,6 @@
 import {
   encodeSliceMutationBatch,
   type MutationTransactionAllocator,
-  type NativeMotionIntent,
   type NativeMotionStartIntent,
   type SliceHandle,
   type SliceMutation,

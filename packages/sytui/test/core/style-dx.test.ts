@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { DEFAULT_THEME, type StyleCompilation, type StyleTheme } from "../../src/core/style.ts";
+import { DEFAULT_THEME } from "../../src/core/style-theme.ts";
+import type { StyleTheme } from "../../src/core/style-types.ts";
 import { createThemeProvider, defineTheme, glyph, token } from "../../src/core/style-dx.ts";
 
 const theme = defineTheme({
@@ -36,13 +37,6 @@ const recipeTheme = {
     },
   },
 } satisfies StyleTheme;
-
-function requireCompilation(
-  result: ReturnType<ReturnType<typeof createThemeProvider>["compile"]>,
-): StyleCompilation {
-  if (!result.ok) throw new Error(result.error.code);
-  return result.value;
-}
 
 function changeCardBase(mutableTheme: typeof recipeTheme): void {
   const base = mutableTheme.recipes?.card?.base;
@@ -87,14 +81,8 @@ describe("typed theme authoring helpers", () => {
 
   it("binds token and glyph names to the canonical compiler", () => {
     const provider = createThemeProvider(theme);
-    const compilation = requireCompilation(
-      provider.compile({
-        utilities: `fg-${provider.token("accent")} bg-surface`,
-      }),
-    );
-
     expect(provider.theme).toEqual(theme);
-    expect(compilation.ir.paint.foreground).toBe("dark-accent");
+    expect(provider.token("accent")).toBe("accent");
     expect(provider.glyph("marker")).toBe("marker");
     expect(provider.resolve({ colorScheme: "light" })).toMatchObject({ ok: true });
   });

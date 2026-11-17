@@ -9,14 +9,13 @@ import {
 } from "../src/native-facade-commit.ts";
 import { createNativeFacadeCommitAdmissionHandler } from "../src/native-facade-admission.ts";
 import { nativeEvidence } from "../src/native-input-boundary.ts";
-import { createElement as createReactElement } from "react";
 import { createHarness } from "./react/direct-helpers.ts";
 import { requestTerminalPresentationRender } from "../src/host/render-publication-private.ts";
 import { resource } from "./host/app-fixture.ts";
 import { registerLoadedNativeSession } from "../src/host/native.ts";
 import { TextSelectionController } from "../src/controllers/index.ts";
 import { describe, expect, it } from "vitest";
-import { createElement } from "react";
+import { createElement, createElement as createReactElement } from "react";
 import {
   createFacadeInteractionHost,
   createTerminalApp,

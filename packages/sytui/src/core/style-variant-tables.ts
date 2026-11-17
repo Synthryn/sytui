@@ -1,4 +1,21 @@
-import type { StyleVariantKind } from "./style-variants.ts";
+export type StyleVariantKind =
+  | "arbitrary"
+  | "aria"
+  | "capability"
+  | "condition"
+  | "container"
+  | "dark"
+  | "data"
+  | "direction"
+  | "group"
+  | "has"
+  | "motion"
+  | "peer"
+  | "pseudo"
+  | "responsive"
+  | "state"
+  | "supports"
+  | "unsupported";
 
 /** The bounded responsive breakpoints used when a viewport is available. */
 export const DEFAULT_STYLE_BREAKPOINTS: Readonly<Record<string, number>> = Object.freeze({

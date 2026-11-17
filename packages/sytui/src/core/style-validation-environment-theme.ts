@@ -1,4 +1,4 @@
-import type { StyleEnvironment, StyleTheme, ThemeGlyph } from "./style.ts";
+import type { StyleEnvironment, StyleTheme, ThemeGlyph } from "./style-types.ts";
 import {
   MAX_STYLE_VALUE,
   MAX_TOKEN_COUNT,

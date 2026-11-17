@@ -7,7 +7,7 @@ import {
   type LengthValue,
 } from "../spec/index.ts";
 
-import type { StyleAttribute, StyleCapabilities } from "./style.ts";
+import type { StyleAttribute, StyleCapabilities } from "./style-types.ts";
 import {
   ANSI16_COLOR_NAME_SET,
   type ANSI16_COLOR_NAMES,

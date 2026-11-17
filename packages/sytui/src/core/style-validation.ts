@@ -1,4 +1,4 @@
-export { validateAuthorStyle, validateCompileInput } from "./style-validation-author.ts";
+export { validateAuthorStyle } from "./style-validation-author.ts";
 export {
   validateEnvironment,
   validateGlyph,

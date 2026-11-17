@@ -1,3 +1,4 @@
+import type { StyleTheme } from "../../src/core/style-types.ts";
 import { describe, expect, it } from "vitest";
 
 import type { PaintStyle } from "../../src/spec/index.ts";
@@ -8,9 +9,6 @@ import {
   LIGHT_THEME,
   resolveStyleEnvironment,
   resolveTheme,
-  type StyleTheme,
-} from "../../src/core/style.ts";
-import {
   createStyleColorLoweringCache,
   resolveThemeColor,
   resolveThemePaint,

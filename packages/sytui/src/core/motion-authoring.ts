@@ -1,4 +1,3 @@
-import type { MotionPolicy } from "./utility-motion.ts";
 import type {
   StyleInitialValue,
   StyleLengthValue,
@@ -6,7 +5,14 @@ import type {
   StyleSemanticColor,
 } from "./style-registry.ts";
 
-export type { MotionPolicy } from "./utility-motion.ts";
+export type MotionPolicy = "full" | "reduced" | "disabled";
+
+/** Maximum duration admitted by the Rust motion timeline contract. */
+export const MAX_MOTION_DURATION_MS = 32_768;
+/** Maximum delay admitted by the Rust motion timeline contract. */
+export const MAX_MOTION_DELAY_MS = 32_768;
+/** Maximum finite repeat count admitted by the Rust motion timeline contract. */
+export const MAX_MOTION_REPEAT = 32_768;
 
 /** The canonical StyleIR property reference accepted by native admission. */
 export type MotionPropertyReference = StylePropertyReference;

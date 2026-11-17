@@ -179,7 +179,6 @@ export type {
   ThemeGlyphName,
   ThemeGlyphNameOf,
   ThemeProvider,
-  ThemeProviderCompileInput,
   ThemeProviderEnvironment,
   ThemeToken,
   ThemeTokenName,

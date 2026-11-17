@@ -1,7 +1,5 @@
 export {
   UIStyleInputError,
-  compileUIStyle,
-  compileUIStyleCompilation,
   type ComposedClassName,
   type StyleClassName,
   type StyleClassNameForTheme,

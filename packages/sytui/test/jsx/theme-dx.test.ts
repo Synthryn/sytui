@@ -10,10 +10,7 @@ const theme = defineTheme({
 
 describe("JSX theme authoring exports", () => {
   it("re-exports the core helpers without a second compiler", () => {
-    const provider = createThemeProvider(theme);
-    const compiled = provider.compile({ utilities: `fg-${provider.token("accent")}` });
-
-    expect(compiled).toMatchObject({ ok: true });
+    expect(createThemeProvider(theme).theme).toEqual(theme);
     expect(token("accent")).toBe("accent");
     expect(glyph("selection")).toBe("selection");
   });

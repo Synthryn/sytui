@@ -6,15 +6,11 @@ import {
   defineTheme,
   glyph,
   token,
-  type ThemeRecipeName,
   type ThemeResult,
   type ThemeCompiler,
-  type ThemeCompilerCompileInput,
   type SytuiComposedClassName,
   type SytuiStyleClassName,
   type SytuiStyleClassNameForTheme,
-  type ThemeTokenName,
-  type ThemeUtilityAliasName,
 } from "../src/index.ts";
 
 const theme = defineTheme({
@@ -116,57 +112,10 @@ describe("public theme authoring", () => {
     expect(token("accent")).toBe("accent");
   });
 
-  it("preserves typed aliases, utility aliases, and recipes at the public boundary", () => {
+  it("resolves the theme through the canonical resolver", () => {
     const provider: ThemeCompiler<typeof theme> = createThemeCompiler(theme);
-    const tokenName: ThemeTokenName<typeof theme> = "brand";
-    const utilityAlias: ThemeUtilityAliasName<typeof theme> = "card";
-    const recipeName: ThemeRecipeName<typeof theme> = "card";
-    const compileInput: ThemeCompilerCompileInput<typeof theme> = { recipe: recipeName };
-    expect(provider.token(tokenName)).toBe("brand");
-    expect(utilityAlias).toBe("card");
-    const compiled = provider.compile({
-      ...compileInput,
-      utilities: utilityAlias,
-      state: { focus: true, hover: true },
-    });
-
-    expect(compiled).toMatchObject({ ok: true });
-    expect(resultValue(compiled).style.paint.foreground).toBe("cyan");
-    expect(resultValue(compiled).style.paint.emphasis).toEqual(["bold"]);
-    expect(resultValue(compiled).style.paint.background).toBe("black");
-  });
-
-  it("keeps dynamic utilities open while preserving runtime diagnostics", () => {
-    const provider = createThemeCompiler(theme);
-    const strictInput: ThemeCompilerCompileInput<typeof theme> = {
-      recipe: "card",
-      utilities: "card fg-accent",
-    };
-    // @ts-expect-error Literal recipe names stay closed to the declared theme.
-    const unknownRecipe: ThemeCompilerCompileInput<typeof theme> = { recipe: "missing" };
-    const arbitraryUtility: ThemeCompilerCompileInput<typeof theme> = {
-      utilities: "card not-a-utility",
-    };
-    const invalidUtility = provider.compile(arbitraryUtility);
-
-    expect(strictInput.utilities).toBe("card fg-accent");
-    expect(unknownRecipe.recipe).toBe("missing");
-    expect(arbitraryUtility.utilities).toBe("card not-a-utility");
-    expect(invalidUtility).toMatchObject({
-      ok: false,
-      error: { code: "SYTUI_STYLE_UNKNOWN_UTILITY" },
-    });
-  });
-
-  it("delegates compilation and resolution to the canonical compiler", () => {
-    const provider: ThemeCompiler<typeof theme> = createThemeCompiler(theme);
-    const compiled = provider.compile({
-      style: { paint: { foreground: provider.token("accent") } },
-    });
     const resolved = provider.resolve({ ascii: true });
 
-    expect(compiled).toMatchObject({ ok: true });
-    expect(resultValue(compiled).style.paint.foreground).toBe("cyan");
     expect(resolved).toMatchObject({ ok: true });
     const resolvedTheme = resultValue(resolved);
     expect(resolvedTheme.id).toBe("facade-theme-test");
