@@ -59,7 +59,6 @@ describe("SyTUI headless controllers", () => {
         { id: "disabled", label: "disabled", disabled: true },
         { id: "three", label: "three" },
       ],
-      selectedIndex: 1,
       loop: true,
     });
 

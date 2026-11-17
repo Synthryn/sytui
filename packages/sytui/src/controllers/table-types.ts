@@ -88,9 +88,7 @@ export interface TableControllerOptions extends TableSelectionState {
   readonly items?: readonly ControllerItem[];
   readonly rows?: readonly (ControllerItem | TableRowItem | string)[];
   readonly columns?: readonly (TableColumnItem | string)[];
-  readonly selectedIndex?: number;
   readonly selectionMode?: TableSelectionMode | TableCursorType;
-  readonly mode?: TableSelectionMode | TableCursorType;
   readonly rowSelectionMode?: TableSelectionMode;
   readonly loop?: boolean;
   readonly controlled?: boolean;

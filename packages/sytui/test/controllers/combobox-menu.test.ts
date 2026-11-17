@@ -448,7 +448,7 @@ describe("combobox and context-menu controllers", () => {
   it("retains the invoker and bounded pointer invocation without changing menu selection", () => {
     const controller = new ContextMenuController({
       items,
-      selectedIndex: 1,
+      selectedId: "two",
       invokerId: "file-row",
     });
 

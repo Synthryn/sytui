@@ -108,7 +108,7 @@ impl AuthoritySnapshot {
             },
             semantic_snapshot: NativeSemanticSnapshot {
                 spec_contract_id: String::from("accessibility"),
-                spec_revision: String::from("0.4"),
+                spec_revision: String::from("0.8"),
                 session_generation: self.session_generation.clone(),
                 revision: self.revision.clone(),
                 focused_node_id: self.focused_node_id.clone(),

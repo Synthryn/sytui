@@ -185,50 +185,31 @@ export class NativeSliceSchedulerQueue {
         failures += 1;
         await this.#handlers.reportEventError(error, firstEvent);
       }
-    } else if (this.#state.onEvent !== undefined) {
-      for (const event of events) {
-        try {
-          await this.#state.onEvent(event);
-        } catch (error: unknown) {
-          failures += 1;
-          await this.#handlers.reportEventError(error, event);
-        }
-      }
     }
 
     let acknowledgement: NativeCommitAcknowledgement | null = null;
     if (!this.#state.closed && !(this.#state.signal?.aborted ?? false)) {
-      const reconciliationEvents =
-        this.#state.onEvents !== undefined || this.#state.onEvent === undefined
-          ? [events]
-          : events.map((event) => [event]);
-      for (const reconciliation of reconciliationEvents) {
-        if (this.#state.closed || (this.#state.signal?.aborted ?? false)) break;
-        try {
-          const nextBatch = await this.#state.reconcile(reconciliation);
-          if (
-            !this.#state.closed &&
-            !(this.#state.signal?.aborted ?? false) &&
-            nextBatch !== null
-          ) {
-            acknowledgement = admitNativeReconciliation(
-              nextBatch,
-              this.commit.bind(this),
-              this.registerAdmission.bind(this),
-              this.#state.onCommitAdmitted,
-              this.#handlers.failTerminal,
-            );
-          }
-        } catch (error: unknown) {
-          if (
-            error instanceof NativeSliceAdmissionCollisionError ||
-            this.#state.terminalFailureNotified
-          ) {
-            throw error;
-          }
-          failures += 1;
-          await this.#handlers.reportEventError(error, reconciliation[0] ?? firstEvent);
+      const reconciliation = events;
+      try {
+        const nextBatch = await this.#state.reconcile(reconciliation);
+        if (!this.#state.closed && !(this.#state.signal?.aborted ?? false) && nextBatch !== null) {
+          acknowledgement = admitNativeReconciliation(
+            nextBatch,
+            this.commit.bind(this),
+            this.registerAdmission.bind(this),
+            this.#state.onCommitAdmitted,
+            this.#handlers.failTerminal,
+          );
         }
+      } catch (error: unknown) {
+        if (
+          error instanceof NativeSliceAdmissionCollisionError ||
+          this.#state.terminalFailureNotified
+        ) {
+          throw error;
+        }
+        failures += 1;
+        await this.#handlers.reportEventError(error, reconciliation[0] ?? firstEvent);
       }
     }
     return {

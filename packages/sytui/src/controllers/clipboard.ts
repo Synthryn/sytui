@@ -1,8 +1,4 @@
-export {
-  ClipboardCapability,
-  createClipboardCapability,
-  createSynchronousClipboardAdapter,
-} from "./clipboard-state.ts";
+export { ClipboardCapability, createClipboardCapability } from "./clipboard-state.ts";
 export {
   DEFAULT_CLIPBOARD_MAX_BYTES,
   DEFAULT_CLIPBOARD_TIMEOUT_MS,
@@ -21,7 +17,6 @@ export type {
   ClipboardReadReceipt,
   ClipboardResult,
   ClipboardRoute,
-  SynchronousClipboardAdapter,
   ClipboardTextAdapter,
   ClipboardTextReader,
   ClipboardTextSanitization,

@@ -94,7 +94,7 @@ export interface ClipboardCapabilityOptions extends ClipboardTextAdapter {
   readonly timeoutMs?: number;
   /** Default route identity passed to route-scoped adapters. */
   readonly route?: ClipboardRoute;
-  /** Explicit adapter escape hatch for legacy synchronous callbacks. */
+  /** Bundles the read and write callbacks; cannot be combined with them. */
   readonly adapter?: ClipboardTextAdapter;
 }
 
@@ -114,12 +114,6 @@ export interface ClipboardWriteReceipt {
   readonly status: "accepted";
   readonly bytes: number;
   readonly removedControls: number;
-}
-
-/** Explicitly adapts legacy synchronous clipboard callbacks to the async boundary. */
-export interface SynchronousClipboardAdapter {
-  readonly readText?: () => string;
-  readonly writeText?: (text: string) => boolean | void;
 }
 
 export function success<Value>(value: Value): ClipboardResult<Value> {

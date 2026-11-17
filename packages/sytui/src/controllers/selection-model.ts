@@ -34,18 +34,6 @@ export function initialSelectedIds(
       ? Object.freeze([])
       : normalizeSelectedIds(items, [options.selectedId], mode, "selection.create");
   }
-  if (options.selectedIndex !== undefined) {
-    if (
-      !isFiniteInteger(options.selectedIndex) ||
-      options.selectedIndex < 0 ||
-      options.selectedIndex >= items.length
-    ) {
-      throw new ControllerInputError("selectedIndex must identify an existing item");
-    }
-    const requested = items[options.selectedIndex];
-    const first = requested?.disabled === true ? firstEnabled(items) : requested;
-    return first === undefined ? Object.freeze([]) : Object.freeze([first.id]);
-  }
   const declared = declaredSelectedIds(items);
   if (declared.length > 0) {
     return mode === "single" ? Object.freeze([declared[0]]) : declared;

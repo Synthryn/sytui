@@ -5,27 +5,9 @@ import { describe, expect, it } from "vitest";
 const execFileAsync = promisify(execFile);
 const LEASE_MODULE_URL = new URL("../../src/host/ssh-resource-lease.ts", import.meta.url).href;
 const PACKAGE_ROOT = new URL("../..", import.meta.url);
-const REGISTRY_KEY = "sytui.ssh.remote-resource-lease-registry";
 const MARKER_KEY = "sytui.ssh.remote-resource-lease";
 
 describe("SSH resource lease authority", () => {
-  it("fails closed when an invalid non-configurable registry slot is occupied", async () => {
-    const output = await runIsolated(`
-      const key = Symbol.for(${JSON.stringify(REGISTRY_KEY)});
-      Object.defineProperty(globalThis, key, {
-        configurable: false,
-        value: Object.freeze({ get() {}, ensure() {} }),
-      });
-      try {
-        await import(moduleUrl + "?invalid-slot");
-        console.log("loaded");
-      } catch (cause) {
-        console.log(cause instanceof Error ? cause.message : String(cause));
-      }
-    `);
-    expect(output).toContain("occupied slot is not host-owned");
-  });
-
   it("rejects a frozen foreign marker preseed", async () => {
     const output = await runIsolated(`
       const key = Symbol.for(${JSON.stringify(MARKER_KEY)});

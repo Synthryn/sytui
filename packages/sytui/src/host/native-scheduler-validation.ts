@@ -40,8 +40,6 @@ export interface NativeSliceSchedulerOptions {
   readonly maxDrain?: number;
   readonly signal?: AbortSignal;
   readonly scheduleMacrotask?: NativeSliceMacrotaskScheduler;
-  /** Legacy per-event delivery. Prefer `onEvents` for one callback per turn. */
-  readonly onEvent?: (event: NativeSemanticEvent) => void | Promise<void>;
   /** Delivers one immutable commit batch per bounded JavaScript turn. */
   readonly onEvents?: NativeSliceEventHandler;
   /** Delivers one decoded terminal-input batch per bounded JavaScript turn. */

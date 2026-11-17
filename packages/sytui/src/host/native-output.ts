@@ -122,7 +122,7 @@ export class NativeOutputBarrierQueue {
     return reservation;
   }
 
-  /** Register a legacy barrier with an already-known native transaction tuple. */
+  /** Register a barrier for an already-known native transaction tuple. */
   register(transactionId: string, targetFrameId?: string, rootEpoch = "*"): void {
     const target =
       targetFrameId ?? `native-${Math.max(this.#reservationSequence, this.#outputSequence) + 1}`;

@@ -175,7 +175,7 @@ function semantic(
     artifactPath,
     invalidArtifact,
   );
-  if (contractId !== "accessibility" || sourceRevision !== "0.4") {
+  if (contractId !== "accessibility" || sourceRevision !== ACCESSIBILITY_REVISION) {
     throw invalidArtifact(
       "the artifact returned an unsupported AccessibilitySnapshot contract revision",
       artifactPath,

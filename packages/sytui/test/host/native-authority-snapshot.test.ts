@@ -6,7 +6,7 @@ import { nativeAuthoritySnapshot } from "../../src/host/native-authority-snapsho
 const invalidArtifact = (message: string, artifactPath: string): Error =>
   new TypeError(`${artifactPath}: ${message}`);
 
-function snapshot(value: string | null = null, specRevision = "0.4") {
+function snapshot(value: string | null = null, specRevision = "0.8") {
   return {
     scene: {
       root_id: "1",
@@ -68,7 +68,7 @@ describe("native authority accessibility snapshots", () => {
     ).toThrow(/SYTUI_CROSS_REFERENCE_INVALID/u);
   });
 
-  it.each(["0.5", "0.6"])("rejects unsupported native revision %s", (specRevision) => {
+  it.each(["0.4", "0.7"])("rejects unsupported native revision %s", (specRevision) => {
     expect(() =>
       nativeAuthoritySnapshot(snapshot(null, specRevision), "/native.node", invalidArtifact),
     ).toThrow(/unsupported AccessibilitySnapshot contract revision/u);

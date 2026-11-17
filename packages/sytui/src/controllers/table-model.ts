@@ -56,7 +56,6 @@ export function tableSelectionOptions(options: TableControllerOptions): Selectio
     ...(activeId === undefined ? {} : { activeId }),
     ...(options.selectedId === undefined ? {} : { selectedId: options.selectedId }),
     ...(selectedIds === undefined ? {} : { selectedIds }),
-    ...(options.selectedIndex === undefined ? {} : { selectedIndex: options.selectedIndex }),
     ...(anchorId === undefined ? {} : { selectionAnchorId: anchorId }),
     selectionMode,
     ...(options.loop === undefined ? {} : { loop: options.loop }),
@@ -97,7 +96,7 @@ function normalizeTableRow(row: unknown): ControllerItem {
 
 function rowSelectionMode(options: TableControllerOptions): SelectionMode {
   if (options.rowSelectionMode !== undefined) return options.rowSelectionMode;
-  const requested = options.selectionMode ?? options.mode;
+  const requested = options.selectionMode;
   return requested === "single" || requested === "multiple" ? requested : "single";
 }
 
@@ -159,7 +158,6 @@ export function tableCursorType(options: TableControllerOptions): TableCursorTyp
     options.selectionType ??
     options.tableSelectionMode ??
     (isTableCursorType(options.selectionMode) ? options.selectionMode : undefined) ??
-    (isTableCursorType(options.mode) ? options.mode : undefined) ??
     "row";
   if (!isTableCursorType(value))
     throw new ControllerInputError("cursorType must be cell, row, column, or none");

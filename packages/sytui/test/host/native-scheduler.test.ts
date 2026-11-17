@@ -373,8 +373,10 @@ describe("native slice scheduler", () => {
     const scheduler = new NativeSliceScheduler({
       session: fixture.session,
       maxDrain: 2,
-      onEvent: (event) => {
-        routed.push(event.transaction);
+      onEvents: (events) => {
+        for (const event of events) {
+          routed.push(event.transaction);
+        }
       },
       reconcile: () => new Uint8Array([1, 2]),
     });
@@ -382,7 +384,7 @@ describe("native slice scheduler", () => {
     const report = await scheduler.wake();
 
     expect(routed).toEqual(["1", "2"]);
-    expect(fixture.committed).toEqual([new Uint8Array([1, 2]), new Uint8Array([1, 2])]);
+    expect(fixture.committed).toEqual([new Uint8Array([1, 2])]);
     expect(report).toMatchObject({ drained: 2, more: false, cancelled: false });
     expect(report.acknowledgement?.accepted).toBe(true);
   });
@@ -395,7 +397,7 @@ describe("native slice scheduler", () => {
     });
     const scheduler = new NativeSliceScheduler({
       session: fixture.session,
-      onEvent: async () => callback,
+      onEvents: async () => callback,
     });
 
     const first = scheduler.wake();
@@ -455,8 +457,10 @@ describe("native slice scheduler", () => {
     const routed: string[] = [];
     const scheduler = new NativeSliceScheduler({
       session,
-      onEvent: (event) => {
-        routed.push(event.transaction);
+      onEvents: (events) => {
+        for (const event of events) {
+          routed.push(event.transaction);
+        }
       },
     });
 
@@ -664,8 +668,10 @@ describe("native slice scheduler", () => {
     const routed: string[] = [];
     const scheduler = new NativeSliceScheduler({
       session: fixture.session,
-      onEvent: (event) => {
-        routed.push(event.transaction);
+      onEvents: (events) => {
+        for (const event of events) {
+          routed.push(event.transaction);
+        }
       },
     });
 
@@ -709,9 +715,11 @@ describe("native slice scheduler", () => {
     const scheduler = new NativeSliceScheduler({
       session: fixture.session,
       maxDrain: 1,
-      onEvent: (event) => {
-        routed.push(event.transaction);
-        resolveByTransaction.get(event.transaction)?.();
+      onEvents: (events) => {
+        for (const event of events) {
+          routed.push(event.transaction);
+          resolveByTransaction.get(event.transaction)?.();
+        }
       },
     });
 
@@ -736,8 +744,10 @@ describe("native slice scheduler", () => {
       scheduleMacrotask: (task) => {
         scheduled.push(task);
       },
-      onEvent: (event) => {
-        routed.push(event.transaction);
+      onEvents: (events) => {
+        for (const event of events) {
+          routed.push(event.transaction);
+        }
       },
     });
 
@@ -763,8 +773,10 @@ describe("native slice scheduler", () => {
       session: fixture.session,
       maxDrain: 1,
       scheduleMacrotask: (task) => scheduled.push(task),
-      onEvent: (event) => {
-        routed.push(event.transaction);
+      onEvents: (events) => {
+        for (const event of events) {
+          routed.push(event.transaction);
+        }
       },
     });
 
@@ -799,8 +811,10 @@ describe("native slice scheduler", () => {
     const scheduler = new NativeSliceScheduler({
       session,
       scheduleMacrotask: (task) => scheduled.push(task),
-      onEvent: (event) => {
-        routed.push(event.transaction);
+      onEvents: (events) => {
+        for (const event of events) {
+          routed.push(event.transaction);
+        }
       },
     });
 
@@ -879,8 +893,10 @@ describe("native slice scheduler", () => {
       session,
       maxDrain: 1,
       scheduleMacrotask: (task) => scheduled.push(task),
-      onEvent: (event) => {
-        routed.push(event.transaction);
+      onEvents: (events) => {
+        for (const event of events) {
+          routed.push(event.transaction);
+        }
       },
     });
 
@@ -938,8 +954,10 @@ describe("native slice scheduler", () => {
     const scheduler = new NativeSliceScheduler({
       session,
       scheduleMacrotask: (task) => scheduled.push(task),
-      onEvent: (event) => {
-        routed.push(event.transaction);
+      onEvents: (events) => {
+        for (const event of events) {
+          routed.push(event.transaction);
+        }
       },
     });
 
@@ -1022,7 +1040,7 @@ describe("native slice scheduler", () => {
     const failure = new Error("callback failed");
     const scheduler = new NativeSliceScheduler({
       session: fixture.session,
-      onEvent: () => {
+      onEvents: () => {
         throw failure;
       },
     });
@@ -1040,7 +1058,7 @@ describe("native slice scheduler", () => {
     const scheduler = new NativeSliceScheduler({
       session: fixture.session,
       signal: controller.signal,
-      onEvent: () => undefined,
+      onEvents: () => undefined,
     });
 
     await expect(scheduler.wake()).resolves.toMatchObject({ cancelled: true, drained: 0 });
@@ -1057,7 +1075,7 @@ describe("native slice scheduler", () => {
     });
     const scheduler = new NativeSliceScheduler({
       session: fixture.session,
-      onEvent: () => undefined,
+      onEvents: () => undefined,
       reconcile: async () => {
         await reconciliation;
         return new Uint8Array([4]);
@@ -1080,7 +1098,7 @@ describe("native slice scheduler", () => {
     const failing = failingDisposalSession(fixture, clearFailure, disposeFailure);
     const scheduler = new NativeSliceScheduler({
       session: failing.session,
-      onEvent: () => undefined,
+      onEvents: () => undefined,
     });
 
     let failure: unknown;
@@ -1111,7 +1129,7 @@ describe("native slice scheduler", () => {
         disposeActions.shift()?.();
       },
     };
-    const scheduler = new NativeSliceScheduler({ session, onEvent: () => undefined });
+    const scheduler = new NativeSliceScheduler({ session, onEvents: () => undefined });
 
     await expect(scheduler.disposeAsync()).rejects.toThrow(
       "native scheduler session remained active after disposal",
@@ -1275,7 +1293,8 @@ describe("native slice scheduler", () => {
     let submissionIndex = 0;
     const scheduler = new NativeSliceScheduler({
       session: fixture.session,
-      onEvent: () => undefined,
+      maxDrain: 1,
+      onEvents: () => undefined,
       onCommitFailure: (transaction, recoveryRequired) => {
         failureAdmissions.push({ transaction, recoveryRequired });
         return Uint8Array.of(3);
@@ -1286,7 +1305,8 @@ describe("native slice scheduler", () => {
       reconcile: () => submissions[submissionIndex++],
     });
 
-    await expect(scheduler.wake()).resolves.toMatchObject({ commitDrained: 2, more: true });
+    await expect(scheduler.wake()).resolves.toMatchObject({ commitDrained: 1, more: true });
+    await expect(scheduler.wake()).resolves.toMatchObject({ commitDrained: 1, more: true });
     await expect(scheduler.wake()).resolves.toMatchObject({ commitDrained: 0, more: false });
     await expect(scheduler.disposeAsync()).resolves.toBeUndefined();
 
@@ -1318,7 +1338,8 @@ describe("native slice scheduler", () => {
       let terminalCallbacks = 0;
       const scheduler = new NativeSliceScheduler({
         session: fixture.session,
-        onEvent: () => undefined,
+        maxDrain: 1,
+        onEvents: () => undefined,
         onCommitAdmitted: (acknowledgement) => {
           admissions.push(acknowledgement.transaction);
         },
@@ -1328,6 +1349,7 @@ describe("native slice scheduler", () => {
         },
       });
 
+      await expect(scheduler.wake()).resolves.toMatchObject({ commitDrained: 1 });
       await expect(scheduler.wake()).rejects.toThrow(
         "native scheduler admission transaction collision for duplicate",
       );
@@ -1349,7 +1371,8 @@ describe("native slice scheduler", () => {
     let terminalCallbacks = 0;
     const scheduler = new NativeSliceScheduler({
       session: fixture.session,
-      onEvent: () => undefined,
+      maxDrain: 1,
+      onEvents: () => undefined,
       onCommitAdmitted: (acknowledgement) => {
         admissions.push(acknowledgement.transaction);
       },
@@ -1360,7 +1383,8 @@ describe("native slice scheduler", () => {
       reconcile: queuedReconcile([Uint8Array.of(1), Uint8Array.of(2)]),
     });
 
-    await expect(scheduler.wake()).resolves.toMatchObject({ commitDrained: 2, more: true });
+    await expect(scheduler.wake()).resolves.toMatchObject({ commitDrained: 1, more: true });
+    await expect(scheduler.wake()).resolves.toMatchObject({ commitDrained: 1, more: true });
     await expect(scheduler.wake()).rejects.toThrow(
       "native scheduler admission transaction collision for pending",
     );
@@ -1557,7 +1581,9 @@ function concurrentAdmissionFailureFixture(failure: Error): {
     fullFrame: true,
   } as const;
   const committed: Uint8Array[] = [];
-  let phase = 0;
+  let cursor = 0;
+  let failed = false;
+  const pending = (): number => events.length - cursor + (failed ? 0 : 1);
   let disposed = false;
   let disposeCount = 0;
   const session: NativeSessionHandle = {
@@ -1584,20 +1610,21 @@ function concurrentAdmissionFailureFixture(failure: Error): {
       return { accepted: true, transaction: "frame", queued: 1, woke: true };
     },
     drainEvents: (maximum) => {
-      if (phase === 0) {
-        phase = 1;
-        return events.slice(0, maximum);
+      if (cursor < events.length) {
+        const batch = events.slice(cursor, cursor + maximum);
+        cursor += batch.length;
+        return batch;
       }
-      if (phase === 1) {
-        phase = 2;
+      if (!failed) {
+        failed = true;
         throw failure;
       }
       return [];
     },
     failedCommitTransaction: () => "ordinary",
     failedCommitRequiresRecovery: () => false,
-    pendingEvents: () => (phase < 2 ? 1 : 0),
-    pendingReadyEvents: () => (phase < 2 ? 1 : 0),
+    pendingEvents: pending,
+    pendingReadyEvents: pending,
     feedInput: () => 0,
     drainInputEvents: () => new Uint8Array(),
     pendingInputEvents: () => 0,
@@ -1608,7 +1635,7 @@ function concurrentAdmissionFailureFixture(failure: Error): {
     lastFrameRevision: () => null,
     diagnostics: () => ({
       disposed,
-      pendingEvents: phase < 2 ? 1 : 0,
+      pendingEvents: pending(),
       pendingInputEvents: 0,
       pendingOutputBytes: 0,
       wakeCount: 1,
@@ -1636,7 +1663,7 @@ function duplicateAdmissionFixture(): {
     { kind: "commit", transaction: "source-2", nodeCount: 0 },
   ];
   const committed: Uint8Array[] = [];
-  let phase = 0;
+  let cursor = 0;
   let disposed = false;
   let disposeCount = 0;
   const acknowledgement = {
@@ -1664,14 +1691,12 @@ function duplicateAdmissionFixture(): {
       return acknowledgement;
     },
     drainEvents: (maximum) => {
-      if (phase === 0) {
-        phase = 1;
-        return events.slice(0, maximum);
-      }
-      return [];
+      const batch = events.slice(cursor, cursor + maximum);
+      cursor += batch.length;
+      return batch;
     },
-    pendingEvents: () => (phase === 0 ? events.length : 0),
-    pendingReadyEvents: () => (phase === 0 ? events.length : 0),
+    pendingEvents: () => events.length - cursor,
+    pendingReadyEvents: () => events.length - cursor,
     feedInput: () => 0,
     drainInputEvents: () => new Uint8Array(),
     pendingInputEvents: () => 0,
@@ -1682,7 +1707,7 @@ function duplicateAdmissionFixture(): {
     lastFrameRevision: () => null,
     diagnostics: () => ({
       disposed,
-      pendingEvents: phase === 0 ? events.length : 0,
+      pendingEvents: events.length - cursor,
       pendingInputEvents: 0,
       pendingOutputBytes: 0,
       wakeCount: 1,
@@ -1705,7 +1730,9 @@ function recoveryAdmissionCollisionFixture(failure: Error): {
     { kind: "commit", transaction: "source-failed", nodeCount: 0 },
   ];
   const committed: Uint8Array[] = [];
-  let phase = 0;
+  let cursor = 0;
+  let failed = false;
+  const pending = (): number => events.length - cursor + (failed ? 0 : 1);
   let disposed = false;
   let disposeCount = 0;
   const transactions = ["pending", "failed", "pending"] as const;
@@ -1726,18 +1753,19 @@ function recoveryAdmissionCollisionFixture(failure: Error): {
       return { accepted: true, transaction, queued: 1, woke: true };
     },
     drainEvents: (maximum) => {
-      if (phase === 0) {
-        phase = 1;
-        return events.slice(0, maximum);
+      if (cursor < events.length) {
+        const batch = events.slice(cursor, cursor + maximum);
+        cursor += batch.length;
+        return batch;
       }
-      if (phase === 1) {
-        phase = 2;
+      if (!failed) {
+        failed = true;
         throw failure;
       }
       return [];
     },
-    pendingEvents: () => (phase === 0 ? events.length : phase === 1 ? 1 : 0),
-    pendingReadyEvents: () => (phase === 0 ? events.length : phase === 1 ? 1 : 0),
+    pendingEvents: pending,
+    pendingReadyEvents: pending,
     failedCommitTransaction: () => "failed",
     failedCommitRequiresRecovery: () => false,
     feedInput: () => 0,
@@ -1750,7 +1778,7 @@ function recoveryAdmissionCollisionFixture(failure: Error): {
     lastFrameRevision: () => null,
     diagnostics: () => ({
       disposed,
-      pendingEvents: phase === 0 ? events.length : phase === 1 ? 1 : 0,
+      pendingEvents: pending(),
       pendingInputEvents: 0,
       pendingOutputBytes: 0,
       wakeCount: 1,

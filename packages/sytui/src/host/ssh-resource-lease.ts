@@ -1,7 +1,6 @@
 /** Private resource marker key; its value is a module-local token. */
 export const SSH_RESOURCE_LEASE = Symbol.for("sytui.ssh.remote-resource-lease");
 
-const LEGACY_REGISTRY_KEY = Symbol.for("sytui.ssh.remote-resource-lease-registry");
 const MODULE_LEASE_TOKEN = Object.freeze({});
 const LOCAL_LEASES = new WeakMap<object, SshResourceLease>();
 
@@ -12,8 +11,6 @@ export interface SshResourceLease {
   release(owner: object): void;
   retire(owner: object): void;
 }
-
-assertNoLegacyRegistryPreseed();
 
 /** Reserve a caller resource for the host's internal session lease. */
 export function ensureSshResourceLease(resource: object): SshResourceLease {
@@ -91,10 +88,4 @@ function createLease(): SshResourceLease {
       owner = null;
     },
   });
-}
-
-function assertNoLegacyRegistryPreseed(): void {
-  if (Object.getOwnPropertyDescriptor(globalThis, LEGACY_REGISTRY_KEY) !== undefined) {
-    throw new Error("SYTUI_SSH_RESOURCE_REGISTRY: occupied slot is not host-owned");
-  }
 }

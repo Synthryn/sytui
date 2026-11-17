@@ -16,7 +16,6 @@ import {
   type SshResizeTransport,
   type SshRemoteSessionCloseReport,
   type SshRemoteSession,
-  type SshResourceLease,
   type SshStreamEvent,
   type SshStreamListener,
   type SshStreamWriteResult,
@@ -265,25 +264,16 @@ describe("caller-owned SSH remote sessions", () => {
     );
   });
 
-  it("does not let a caller-supplied no-op lease bypass stream ownership", async () => {
+  it("refuses a second session on a stream the host already leased", async () => {
     const stream = new FakeSshStream();
-    const hostileLease = Object.freeze({
-      claimed: false,
-      retired: false,
-      claim: () => undefined,
-      release: () => undefined,
-      retire: () => undefined,
-    }) as SshResourceLease;
     const first = createSshRemoteSession({
       route: route("ssh-host-owned", "1"),
       stream,
-      streamLease: hostileLease,
     });
     expect(() =>
       createSshRemoteSession({
         route: route("ssh-host-owned", "2"),
         stream,
-        streamLease: hostileLease,
       }),
     ).toThrow(/SYTUI_SSH_STREAM_IN_USE/u);
     await first.close();
@@ -373,13 +363,12 @@ describe("caller-owned SSH remote sessions", () => {
       removeListener: () => undefined,
       write: () => true,
     };
-    const lease = ensureSshResourceLease(stream);
+    ensureSshResourceLease(stream);
     Object.freeze(stream);
     expect(Object.isFrozen(stream)).toBe(true);
     const session = createSshRemoteSession({
       route: route("ssh-frozen", "1"),
       stream,
-      streamLease: lease,
     });
     await session.open();
     await session.close();

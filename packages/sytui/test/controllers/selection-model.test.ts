@@ -148,7 +148,7 @@ describe("SelectionController", () => {
         { id: "hidden", label: "Hidden" },
         { id: "visible", label: "Visible" },
       ],
-      selectedIndex: 0,
+      selectedId: "hidden",
     });
     const filtered = value(uncontrolled.setItems([{ id: "visible", label: "Visible" }]));
     expect(filtered).toMatchObject({

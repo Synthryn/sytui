@@ -52,7 +52,7 @@ export class SelectionController extends ControllerBase<SelectionSnapshot> {
       throw new ControllerInputError("selection options must be an object");
     }
     const items = validateItems(options.items);
-    const selectionMode = options.selectionMode ?? options.mode ?? "single";
+    const selectionMode = options.selectionMode ?? "single";
     if (selectionMode !== "single" && selectionMode !== "multiple") {
       throw new ControllerInputError("selectionMode must be single or multiple");
     }

@@ -18,7 +18,6 @@ export class NativeSliceSchedulerState {
   readonly maxDrain: number;
   readonly signal: AbortSignal | undefined;
   readonly scheduleMacrotask: NonNullable<NativeSliceSchedulerOptions["scheduleMacrotask"]>;
-  readonly onEvent: NativeSliceSchedulerOptions["onEvent"];
   readonly onEvents: NativeSliceSchedulerOptions["onEvents"];
   readonly onInput: NativeSliceSchedulerOptions["onInput"];
   readonly onInputRecords: NativeSliceSchedulerOptions["onInputRecords"];
@@ -68,7 +67,6 @@ export class NativeSliceSchedulerState {
     this.maxDrain = maxDrain;
     this.signal = options.signal;
     this.scheduleMacrotask = options.scheduleMacrotask ?? defaultScheduleMacrotask;
-    this.onEvent = options.onEvent;
     this.onEvents = options.onEvents;
     this.onInput = options.onInput;
     this.onInputRecords = options.onInputRecords;

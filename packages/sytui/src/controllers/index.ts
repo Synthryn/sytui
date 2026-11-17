@@ -93,7 +93,6 @@ export {
 export {
   ClipboardCapability,
   createClipboardCapability,
-  createSynchronousClipboardAdapter,
   DEFAULT_CLIPBOARD_MAX_BYTES,
   DEFAULT_CLIPBOARD_TIMEOUT_MS,
   MAX_CLIPBOARD_BYTES,
@@ -109,7 +108,6 @@ export {
   type ClipboardReadReceipt,
   type ClipboardRoute,
   type ClipboardResult,
-  type SynchronousClipboardAdapter,
   type ClipboardTextAdapter,
   type ClipboardTextReader,
   type ClipboardTextSanitization,

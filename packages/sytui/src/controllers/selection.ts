@@ -101,11 +101,7 @@ export interface SelectionState {
 
 export interface SelectionControllerOptions extends SelectionState {
   readonly items: readonly ControllerItem[];
-  /** @deprecated Use activeId and selectedId(s), which survive reordering. */
-  readonly selectedIndex?: number;
   readonly selectionMode?: SelectionMode;
-  /** Short alias accepted by headless callers. */
-  readonly mode?: SelectionMode;
   readonly loop?: boolean;
   /** Controlled callers reconcile state with setState/setSelectedIds. */
   readonly controlled?: boolean;

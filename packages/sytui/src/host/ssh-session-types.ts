@@ -29,7 +29,6 @@ import type {
   SshDuplexStream,
   SshResizeTransport,
 } from "./ssh-transport.ts";
-import type { SshResourceLease } from "./ssh-resource-lease.ts";
 import type { SerializedWriter, WriterSnapshot } from "./writer.ts";
 import type { SshRemoteSessionError } from "./ssh-session-validation.ts";
 
@@ -54,16 +53,10 @@ export interface SshRemoteSessionOptions {
   readonly env?: Readonly<Record<string, string | undefined>>;
   /** Optional dedicated capability ledger; its route must match `route`. */
   readonly capabilities?: CapabilityLedger;
-  /** Legacy compatibility field; the host always creates its own capability lease. */
-  readonly capabilitiesLease?: SshResourceLease;
   /** Optional parser with the same route generation; one parser per session. */
   readonly parser?: SessionParser;
-  /** Legacy compatibility field; the host always creates its own parser lease. */
-  readonly parserLease?: SshResourceLease;
   /** A dedicated mode manager for this session. */
   readonly modes?: ModeLeaseManager;
-  /** Legacy compatibility field; the host always creates its own mode lease. */
-  readonly modesLease?: SshResourceLease;
   /** Builds a dedicated mode manager when `modes` is omitted. */
   readonly modeController?: ModeController;
   readonly initialModes?: readonly TerminalMode[];
@@ -71,8 +64,6 @@ export interface SshRemoteSessionOptions {
   readonly surfaceKind?: ModeSurfaceKind;
   readonly dimensions?: TerminalDimensions;
   readonly clock?: SshRemoteSessionClock;
-  /** Legacy compatibility field; the host always creates its own stream lease. */
-  readonly streamLease?: SshResourceLease;
   /** Receives parser events from this session only. */
   readonly onEvent?: (event: ParserEvent) => void;
   /** Called once after cleanup starts; callback settlement never blocks close. */

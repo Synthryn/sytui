@@ -11,14 +11,12 @@ import type {
   ClipboardCapabilityOptions,
   ClipboardOperationOptions,
   ClipboardPrivacyPolicy,
-  ClipboardTextAdapter,
   ClipboardTextReader,
   ClipboardTextWriter,
   ClipboardResult,
   ClipboardReadReceipt,
   ClipboardRoute,
   ClipboardWriteReceipt,
-  SynchronousClipboardAdapter,
 } from "./clipboard-snapshot.ts";
 
 export interface ClipboardCapabilityState {
@@ -111,16 +109,4 @@ export function createClipboardCapability(
   options: ClipboardCapabilityOptions = {},
 ): ClipboardCapability {
   return new ClipboardCapability(options);
-}
-
-/** Explicitly adapts legacy synchronous clipboard callbacks to the async boundary. */
-export function createSynchronousClipboardAdapter(
-  adapter: SynchronousClipboardAdapter,
-): ClipboardTextAdapter {
-  return Object.freeze({
-    ...(adapter.readText === undefined ? {} : { readText: () => adapter.readText?.() ?? "" }),
-    ...(adapter.writeText === undefined
-      ? {}
-      : { writeText: (text: string) => adapter.writeText?.(text) }),
-  });
 }
