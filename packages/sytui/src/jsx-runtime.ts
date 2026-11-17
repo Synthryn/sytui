@@ -1,14 +1,8 @@
 import { Fragment, jsx, jsxs } from "react/jsx-runtime";
 import type { CSSProperties, JSX as ReactJSX, Key, ReactElement, ReactNode } from "react";
-import type {
-  CustomSurfaceProps,
-  InputProps,
-  OverlayProps,
-  ScrollAreaProps,
-  TextProps,
-  ViewProps,
-  UIActionHandler,
-} from "./jsx/index.ts";
+import type { CustomSurfaceProps, OverlayProps, UIActionHandler } from "./jsx/index.ts";
+
+import type { HtmlIntrinsicElements } from "./html-elements.ts";
 
 export { Fragment, jsx, jsxs };
 
@@ -32,12 +26,8 @@ export namespace JSX {
   export interface IntrinsicAttributes {
     readonly key?: Key;
   }
-  export interface IntrinsicElements {
+  export interface IntrinsicElements extends HtmlIntrinsicElements {
     readonly "custom-surface": ReactIntrinsicProps<CustomSurfaceProps>;
-    readonly input: ReactIntrinsicProps<InputProps>;
     readonly overlay: ReactIntrinsicProps<OverlayProps>;
-    readonly "scroll-area": ReactIntrinsicProps<ScrollAreaProps>;
-    readonly text: ReactIntrinsicProps<TextProps>;
-    readonly view: ReactIntrinsicProps<ViewProps>;
   }
 }

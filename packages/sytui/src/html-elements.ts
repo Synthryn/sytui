@@ -1,0 +1,129 @@
+import type { CSSProperties, Key, ReactNode, Ref } from "react";
+import type { DirectKeyEvent, DirectPressEvent, DirectStateEvent } from "./direct-events.ts";
+import type {
+  UIActionHandler,
+  UIThemeGlyphName,
+  UICommonProps,
+  UIResponsiveProps,
+} from "./jsx/index.ts";
+import type { DirectHandle, DirectScrollEvent } from "./react/direct/public-instance.ts";
+
+/** What `onSubmit` receives: Enter pressed anywhere inside the form. */
+export interface HtmlSubmitEvent {
+  readonly type: "submit";
+  readonly target: DirectHandle;
+}
+
+/**
+ * Props every HTML tag accepts. Events follow the DOM names; payloads are the terminal's own
+ * (press, key, focus and scroll events), not DOM `Event` objects.
+ */
+export interface HtmlProps extends Omit<UICommonProps, "children" | "style">, UIResponsiveProps {
+  readonly children?: ReactNode;
+  readonly key?: Key;
+  readonly ref?: Ref<DirectHandle>;
+  /** Flat CSS declarations. */
+  readonly style?:
+    | UICommonProps["style"]
+    | (CSSProperties & { readonly [name: `--${string}`]: string | number | undefined });
+  readonly onAction?: UIActionHandler;
+  readonly hidden?: boolean;
+  readonly disabled?: boolean;
+  readonly tabIndex?: number;
+  readonly role?: string;
+  readonly title?: string;
+  readonly href?: string;
+  readonly src?: string;
+  readonly alt?: string;
+  readonly type?: string;
+  readonly name?: string;
+  readonly open?: boolean;
+  readonly htmlFor?: string;
+  readonly value?: string | number;
+  readonly defaultValue?: string;
+  readonly checked?: boolean;
+  readonly placeholder?: string;
+  readonly min?: number;
+  readonly max?: number;
+  readonly multiline?: boolean;
+  readonly label?: string;
+  /** On `span`: let the text be selected. */
+  readonly selectable?: boolean;
+  /** On `span`: the name of a theme glyph. */
+  readonly glyph?: UIThemeGlyphName;
+  readonly readOnly?: boolean;
+  readonly [name: `aria-${string}`]: string | number | boolean | undefined;
+  readonly [name: `data-${string}`]: string | number | boolean | undefined;
+  /** A press: a click, or Enter or Space on the focused element. */
+  readonly onClick?: (event: DirectPressEvent) => void;
+  readonly onKeyDown?: (event: DirectKeyEvent) => void;
+  readonly onKeyUp?: (event: DirectKeyEvent) => void;
+  readonly onFocus?: (event: DirectStateEvent) => void;
+  readonly onBlur?: (event: DirectStateEvent) => void;
+  /** An `input` or `textarea` reports its new text as a string. */
+  readonly onChange?: (value: string) => void;
+  readonly onInput?: (value: string) => void;
+  readonly onSubmit?: (event: HtmlSubmitEvent) => void;
+  readonly onMouseEnter?: (event: DirectStateEvent) => void;
+  readonly onMouseLeave?: (event: DirectStateEvent) => void;
+  readonly onScroll?: (event: DirectScrollEvent) => void;
+}
+
+export type HtmlTag =
+  | "div"
+  | "span"
+  | "p"
+  | "h1"
+  | "h2"
+  | "h3"
+  | "h4"
+  | "h5"
+  | "h6"
+  | "a"
+  | "button"
+  | "input"
+  | "textarea"
+  | "select"
+  | "option"
+  | "label"
+  | "form"
+  | "fieldset"
+  | "legend"
+  | "ul"
+  | "ol"
+  | "li"
+  | "img"
+  | "table"
+  | "thead"
+  | "tbody"
+  | "tfoot"
+  | "tr"
+  | "th"
+  | "td"
+  | "section"
+  | "header"
+  | "footer"
+  | "nav"
+  | "main"
+  | "article"
+  | "aside"
+  | "strong"
+  | "em"
+  | "b"
+  | "i"
+  | "u"
+  | "s"
+  | "small"
+  | "mark"
+  | "code"
+  | "pre"
+  | "kbd"
+  | "hr"
+  | "br"
+  | "progress"
+  | "meter"
+  | "details"
+  | "summary"
+  | "dialog";
+
+export type HtmlIntrinsicElements = { readonly [Tag in HtmlTag]: HtmlProps };

@@ -1,4 +1,6 @@
 import type { DirectInstance } from "./contract.ts";
+import { hostElementOf } from "./html.ts";
+import { ReactHostError } from "../host-props.ts";
 import { ownerStackOf } from "./owner-stack.ts";
 import { publicInstanceOf } from "./public-instance.ts";
 import type { DirectSink } from "./sink.ts";
@@ -28,7 +30,8 @@ export function createDirectHostMethods(sink: DirectSink) {
       _context: unknown,
       fiber: unknown,
     ): DirectInstance {
-      return sink.create(type, props, ownerStackOf(fiber));
+      const host = hostElementOf(type, props);
+      return sink.create(host.type, host.props, ownerStackOf(fiber));
     },
     createTextInstance(text: string): DirectInstance {
       return sink.createText(text);
@@ -40,7 +43,7 @@ export function createDirectHostMethods(sink: DirectSink) {
       return false;
     },
     shouldSetTextContent(type: string, props: Props): boolean {
-      return sink.ownsText(type, props);
+      return sink.ownsText(hostElementOf(type, props).type, props);
     },
     getRootHostContext(): DirectHostContext {
       return HOST_CONTEXT;
@@ -77,8 +80,14 @@ export function createDirectHostMethods(sink: DirectSink) {
     commitTextUpdate(instance: DirectInstance, _previous: string, next: string): void {
       sink.updateText(instance, next);
     },
-    commitUpdate(instance: DirectInstance, _type: string, previous: Props, next: Props): void {
-      sink.update(instance, previous, next);
+    commitUpdate(instance: DirectInstance, type: string, previous: Props, next: Props): void {
+      const host = hostElementOf(type, next);
+      if (host.type !== instance.type) {
+        throw new ReactHostError(
+          `<${type}> cannot change between ${instance.type} and ${host.type} while mounted; give it a different key.`,
+        );
+      }
+      sink.update(instance, hostElementOf(type, previous).props, host.props);
     },
     hideInstance: hide,
     hideTextInstance: hide,

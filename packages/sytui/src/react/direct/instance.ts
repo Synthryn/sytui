@@ -22,7 +22,7 @@ export function kindOfType(type: string): DirectKind {
   if (native !== undefined) return native;
 
   throw new ReactHostError(
-    `unsupported React host element ${type}. SyTUI has no DOM: use <view> for containers and <text> for text (also <input>, <scroll-area>).`,
+    `unsupported React host element ${type}. SyTUI has no DOM: write HTML tags such as <div>, <span>, <p>, <button> and <input>.`,
   );
 }
 
