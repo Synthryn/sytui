@@ -2,7 +2,7 @@ use std::{collections::BTreeMap, fmt};
 
 use sytui_protocol::PropertyValue;
 
-use crate::text_runs::TextAlign;
+use crate::TextAlign;
 
 use crate::{
     LayoutAlign, LayoutAxis, LayoutInsets, LayoutJustify, LayoutLength, LayoutOverflow,

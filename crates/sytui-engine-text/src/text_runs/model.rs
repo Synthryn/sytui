@@ -43,11 +43,11 @@ enum TextRunSource {
 
 /// A display-text replacement and its authoritative source range.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) struct SourceMapRange {
-    pub(crate) display_start: usize,
-    pub(crate) display_end: usize,
-    pub(crate) source_start: usize,
-    pub(crate) source_end: usize,
+pub struct SourceMapRange {
+    pub display_start: usize,
+    pub display_end: usize,
+    pub source_start: usize,
+    pub source_end: usize,
 }
 
 impl TextRun {
@@ -76,10 +76,7 @@ impl TextRun {
         })
     }
 
-    pub(crate) fn new_untracked<T: AsRef<[u8]>>(
-        text: T,
-        style: TextStyle,
-    ) -> Result<Self, TextRunError> {
+    pub fn new_untracked<T: AsRef<[u8]>>(text: T, style: TextStyle) -> Result<Self, TextRunError> {
         let text = text.as_ref();
         if text.len() > crate::MAX_UNICODE_INPUT_BYTES {
             return Err(TextRunError::InputTooLarge {
@@ -96,7 +93,7 @@ impl TextRun {
         })
     }
 
-    pub(crate) fn new_with_source_map<T: AsRef<[u8]>, S: AsRef<[u8]>>(
+    pub fn new_with_source_map<T: AsRef<[u8]>, S: AsRef<[u8]>>(
         text: T,
         source: S,
         ranges: Vec<SourceMapRange>,
@@ -125,7 +122,7 @@ impl TextRun {
         })
     }
 
-    pub(crate) fn with_source_owner(mut self, owner: u64) -> Self {
+    pub fn with_source_owner(mut self, owner: u64) -> Self {
         self.source_owner = Some(owner);
         self
     }
@@ -157,14 +154,14 @@ impl TextRun {
         self
     }
 
-    pub(crate) fn source_bytes(&self) -> &[u8] {
+    pub fn source_bytes(&self) -> &[u8] {
         match &self.source {
             TextRunSource::SelfText { .. } => &self.text,
             TextRunSource::Mapped { text, .. } => text,
         }
     }
 
-    pub(crate) fn append_cache_key(&self, payload: &mut Vec<u8>) {
+    pub fn append_cache_key(&self, payload: &mut Vec<u8>) {
         payload.push(u8::from(self.selectable));
         match self.source_owner {
             Some(owner) => {
@@ -217,14 +214,14 @@ impl TextRun {
         }
     }
 
-    pub(crate) fn source_map(&self) -> Option<&[SourceMapRange]> {
+    pub fn source_map(&self) -> Option<&[SourceMapRange]> {
         match &self.source {
             TextRunSource::SelfText { .. } => None,
             TextRunSource::Mapped { ranges, .. } => Some(ranges),
         }
     }
 
-    pub(crate) const fn source_owner(&self) -> Option<u64> {
+    pub const fn source_owner(&self) -> Option<u64> {
         self.source_owner
     }
 }
@@ -332,7 +329,7 @@ impl GlyphId {
         self.0
     }
 
-    pub(crate) fn restyled(self, style: TextStyle) -> Self {
+    pub fn restyled(self, style: TextStyle) -> Self {
         let mut hash = 0xcbf2_9ce4_8422_2325_u64;
         for value in [self.0, style.id()] {
             for byte in value.to_le_bytes() {

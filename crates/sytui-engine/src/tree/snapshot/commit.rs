@@ -60,7 +60,7 @@ impl Engine {
                 "a frame requires a current layout for its columns; solve the viewport first",
             ))
         })?;
-        crate::unicode::validate_unicode_profile(options.profile)
+        crate::validate_unicode_profile(options.profile)
             .map_err(|_| FramePipelineError::Text(crate::TextRunError::InvalidProfile))?;
         let key = RenderCacheKey::new(self.state.revision, options.columns, options.profile)
             .with_color_depth(options.ansi.capabilities.color_depth);
@@ -244,7 +244,7 @@ impl Engine {
                 "graphics frame geometry is stale: {error}"
             )))
         })?;
-        crate::unicode::validate_unicode_profile(options.profile)
+        crate::validate_unicode_profile(options.profile)
             .map_err(|_| FramePipelineError::Text(crate::TextRunError::InvalidProfile))?;
         self.diagnostics.enter(crate::FramePhase::Style);
         let paint = crate::retained_render::build_retained_paint(

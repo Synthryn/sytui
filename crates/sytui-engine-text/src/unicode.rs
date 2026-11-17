@@ -98,7 +98,7 @@ fn is_supported_profile(profile: UnicodeProfile) -> bool {
         && (profile == DEFAULT_UNICODE_PROFILE || profile == CJK_WIDE_UNICODE_PROFILE)
 }
 
-pub(crate) fn validate_unicode_profile(profile: UnicodeProfile) -> Result<(), UnicodeInputError> {
+pub fn validate_unicode_profile(profile: UnicodeProfile) -> Result<(), UnicodeInputError> {
     if is_supported_profile(profile) { Ok(()) } else { Err(UnicodeInputError::invalid_profile()) }
 }
 
@@ -228,7 +228,7 @@ pub struct UnicodeInputError {
 }
 
 impl UnicodeInputError {
-    pub(crate) const fn new(actual: usize, maximum: usize) -> Self {
+    pub const fn new(actual: usize, maximum: usize) -> Self {
         Self { actual, maximum, profile_invalid: false }
     }
 
@@ -327,17 +327,17 @@ pub fn segment_utf8_at(
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct DecodedUnit {
-    pub(crate) normalized_start: usize,
-    pub(crate) normalized_end: usize,
-    pub(crate) source_start: usize,
-    pub(crate) source_end: usize,
-    pub(crate) replacement: bool,
+    pub normalized_start: usize,
+    pub normalized_end: usize,
+    pub source_start: usize,
+    pub source_end: usize,
+    pub replacement: bool,
 }
 
 #[derive(Debug)]
 pub(crate) struct DecodedText {
-    pub(crate) text: String,
-    pub(crate) units: Vec<DecodedUnit>,
+    pub text: String,
+    pub units: Vec<DecodedUnit>,
     malformed_count: usize,
 }
 

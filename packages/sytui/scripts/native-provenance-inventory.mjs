@@ -27,7 +27,7 @@ const UNICODE_LINE_BREAK_SOURCE_PATH = join(
   "spec/sytui/unicode/LineBreak-17.0.0.txt",
 );
 const UNICODE_LICENSE_PATH = join(REPOSITORY_ROOT, "spec/sytui/unicode/UNICODE-LICENSE.txt");
-const BUNDLED_FONT_DIRECTORY = join(REPOSITORY_ROOT, "crates/sytui-engine/assets/fonts");
+const BUNDLED_FONT_DIRECTORY = join(REPOSITORY_ROOT, "crates/sytui-engine-text/assets/fonts");
 const NATIVE_PACKAGE_NAME = provenanceSchema.packageName;
 const NATIVE_CRATE_NAME = provenanceSchema.crate;
 const LOCKED_DEPENDENCY_ROOT = "sytui-napi";

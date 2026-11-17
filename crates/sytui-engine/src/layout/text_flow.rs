@@ -6,7 +6,7 @@
 
 use std::borrow::Cow;
 
-use crate::line_layout::{MAX_LINE_COLUMNS, hard_bound, wrap_text};
+use crate::{MAX_LINE_COLUMNS, hard_bound, wrap_text};
 use crate::{UnicodeProfile, default_unicode_profile, segment_utf8};
 
 use super::style::{

@@ -123,7 +123,7 @@ impl TextRunBuffer {
         self.source_length
     }
 
-    pub(crate) fn cache_weight(&self) -> usize {
+    pub fn cache_weight(&self) -> usize {
         let mut weight = std::mem::size_of::<Self>();
         weight = weight
             .saturating_add(self.runs.capacity().saturating_mul(std::mem::size_of::<TextRun>()));
@@ -158,7 +158,7 @@ impl TextRunBuffer {
     }
 
     /// Materialize runs with bounded inline text alignment.
-    pub(crate) fn layout_with_alignment(
+    pub fn layout_with_alignment(
         &self,
         columns: usize,
         options: TextLayoutOptions,
@@ -172,7 +172,7 @@ impl TextRunBuffer {
     /// The host supplies the first visual line and grapheme column. Wrapped
     /// input rows are sliced from the ordinary cell layout, so selection and
     /// cursor source mapping remain native and grapheme-safe.
-    pub(crate) fn layout_with_input_viewport(
+    pub fn layout_with_input_viewport(
         &self,
         columns: usize,
         rows: usize,
@@ -258,7 +258,7 @@ impl TextRunBuffer {
     /// The native compositor clips positioned surfaces after materialization.
     /// Limiting rows here prevents an overflowing source from allocating its
     /// entire wrapped height when only a small overlay window can be visible.
-    pub(crate) fn layout_with_row_limit(
+    pub fn layout_with_row_limit(
         &self,
         columns: usize,
         options: TextLayoutOptions,
@@ -271,7 +271,7 @@ impl TextRunBuffer {
     }
 
     /// Materialize aligned runs while retaining only a bounded row prefix.
-    pub(crate) fn layout_with_row_limit_and_alignment(
+    pub fn layout_with_row_limit_and_alignment(
         &self,
         columns: usize,
         options: TextLayoutOptions,

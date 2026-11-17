@@ -1,7 +1,7 @@
 use sytui_protocol::{BoundedText, MAX_TEXT_BYTES, PropertyValue};
 
+use crate::TextAlign;
 use crate::style_assignment::LoweredField;
-use crate::text_runs::TextAlign;
 use crate::{
     LayoutAlign, LayoutAxis, LayoutInsets, LayoutJustify, LayoutLength, LayoutOverflow, PaintColor,
     StackingMetadata, StyleCatalog, StyleLength, StylePropertyId, StyleSemanticColor, StyleValue,

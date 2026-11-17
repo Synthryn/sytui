@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 const repositoryRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 export const sourcePath = resolve(repositoryRoot, "spec/sytui/unicode/LineBreak-17.0.0.txt");
 export const outputPaths = [0, 1, 2].map((index) =>
-  resolve(repositoryRoot, `crates/sytui-engine/src/line_layout/break_data_ranges_${index}.rs`),
+  resolve(repositoryRoot, `crates/sytui-engine-text/src/line_layout/break_data_ranges_${index}.rs`),
 );
 
 const expectedSha256 = "e6a18fa91f8f6a6f8e534b1d3f128c21ada45bfe152eb6b1bcc5e15fd8ac92e6";

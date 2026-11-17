@@ -15,11 +15,11 @@ use std::{
 use sytui_protocol::{NodeId, PropertyValue};
 
 use super::{FramePipelineError, FramePipelineOptions, text_for_node};
-use crate::text_runs::SourceMapRange;
+use crate::SourceMapRange;
 use crate::{
-    EngineError, EngineState, LayoutRect, LayoutResult, NodeKind, PaintSurface, TextCell,
-    TextCursor, TextFrame, TextLayoutOptions, TextRun, TextRunBuffer, TextRunError, TextSelection,
-    TextStyle, UnicodeProfile, text_runs::TextAlign,
+    EngineError, EngineState, LayoutRect, LayoutResult, NodeKind, PaintSurface, TextAlign,
+    TextCell, TextCursor, TextFrame, TextLayoutOptions, TextRun, TextRunBuffer, TextRunError,
+    TextSelection, TextStyle, UnicodeProfile,
 };
 
 const NATIVE_SOURCE_TEXT: &str = "nativeSourceText";

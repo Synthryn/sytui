@@ -24,8 +24,8 @@ mod shaping;
 mod tests;
 mod validation;
 
-pub(crate) use align::TextAlign;
-pub(crate) use model::SourceMapRange;
+pub use align::TextAlign;
+pub use model::SourceMapRange;
 pub use model::{
     CellGrid, CellRole, CellSpan, CursorLocation, CursorShape, GlyphId, TextCell, TextCursor,
     TextFrame, TextLayoutOptions, TextRun, TextSelection, TextStyle,

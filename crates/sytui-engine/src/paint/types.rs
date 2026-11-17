@@ -30,9 +30,9 @@ pub const MAX_GRADIENT_POSITION: u16 = 10_000;
 /// Maximum bytes returned by paint debug serialization.
 pub const MAX_PAINT_DEBUG_BYTES: usize = 16 * 1024;
 /// Maximum UTF-8 bytes in one native-text metadata channel or source text.
-pub const MAX_PAINT_TEXT_BYTES: usize = crate::unicode::MAX_UNICODE_INPUT_BYTES;
+pub const MAX_PAINT_TEXT_BYTES: usize = crate::MAX_UNICODE_INPUT_BYTES;
 /// Maximum source ranges retained by one native-text anchor.
-pub const MAX_PAINT_TEXT_RANGES: usize = crate::unicode::MAX_UNICODE_CLUSTERS;
+pub const MAX_PAINT_TEXT_RANGES: usize = crate::MAX_UNICODE_CLUSTERS;
 /// Maximum UTF-8 bytes across display, semantic, copy, and search text channels.
 pub const MAX_PAINT_TEXT_METADATA_BYTES: usize = MAX_PAINT_TEXT_BYTES.saturating_mul(4);
 /// Maximum cumulative native-text metadata bytes admitted by one paint list.

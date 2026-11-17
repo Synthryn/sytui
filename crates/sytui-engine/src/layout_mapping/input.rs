@@ -12,7 +12,7 @@ use crate::layout::{
 };
 use crate::node::{NodeKind, RetainedNode};
 use crate::tree::EngineState;
-use crate::unicode::{
+use crate::{
     MAX_UNICODE_INPUT_BYTES, UnicodeClusterKind, default_unicode_profile, try_segment_utf8,
 };
 use crate::{StyleResolutionContext, StyleUnitAxis};

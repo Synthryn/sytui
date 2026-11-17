@@ -6,7 +6,7 @@ use crate::{
     StylePropertyId,
 };
 
-use crate::text_runs::TextAlign;
+use crate::TextAlign;
 
 use super::{
     model::{StyleIR, StyleLayout},

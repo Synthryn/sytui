@@ -148,11 +148,11 @@ export function writeMinimalReleaseFixture({ availableNativeCellIds } = {}) {
     join(fixture, "packages/sytui/release-metadata.json"),
   );
   cpSync(join(ROOT, "spec"), join(fixture, "spec"), { recursive: true });
-  const fontData = join(fixture, "crates/sytui-engine/assets/fonts");
+  const fontData = join(fixture, "crates/sytui-engine-text/assets/fonts");
   mkdirSync(fontData, { recursive: true });
-  for (const file of readdirSync(join(ROOT, "crates/sytui-engine/assets/fonts"))) {
+  for (const file of readdirSync(join(ROOT, "crates/sytui-engine-text/assets/fonts"))) {
     if (file.startsWith("LICENSE-") && file.endsWith(".txt")) {
-      cpSync(join(ROOT, "crates/sytui-engine/assets/fonts", file), join(fontData, file));
+      cpSync(join(ROOT, "crates/sytui-engine-text/assets/fonts", file), join(fontData, file));
     }
   }
   cpSync(

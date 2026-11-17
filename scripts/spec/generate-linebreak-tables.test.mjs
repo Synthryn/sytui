@@ -9,9 +9,9 @@ void test("reproduces the checked-in Unicode 17.0.0 line-break tables", () => {
   assert.deepEqual(
     outputPaths.map((path) => relative(resolve(import.meta.dirname, "../.."), path)),
     [
-      "crates/sytui-engine/src/line_layout/break_data_ranges_0.rs",
-      "crates/sytui-engine/src/line_layout/break_data_ranges_1.rs",
-      "crates/sytui-engine/src/line_layout/break_data_ranges_2.rs",
+      "crates/sytui-engine-text/src/line_layout/break_data_ranges_0.rs",
+      "crates/sytui-engine-text/src/line_layout/break_data_ranges_1.rs",
+      "crates/sytui-engine-text/src/line_layout/break_data_ranges_2.rs",
     ],
   );
   for (const path of outputPaths) {

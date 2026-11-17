@@ -11,12 +11,30 @@ pub use sytui_engine_core::{
     HandleArena, InvalidationRevision, InvalidationState, MAX_INVALIDATION_REVISION,
     NodeInvalidation, RichStyleBudget,
 };
+use sytui_engine_text::*;
+pub use sytui_engine_text::{
+    CJK_WIDE_UNICODE_PROFILE, CellGrid, CellRole, CellSpan, CursorLocation, CursorShape,
+    DEFAULT_TEXT_CACHE_ENTRIES, DEFAULT_TEXT_CACHE_WEIGHT, DEFAULT_UNICODE_PROFILE, DecodedImage,
+    FontError, FontFamily, FontFeature, FontRequest, FontSystem, GlyphAtlas, GlyphId,
+    ImageDecodeError, ImageDecodeLimits, LineBreakOpportunity, LineLayoutError, LoadedFace,
+    MAX_LINE_COLUMNS, MAX_TEXT_BUFFER_BYTES, MAX_TEXT_CELLS, MAX_TEXT_DELTA_BYTES, MAX_TEXT_ROWS,
+    MAX_TEXT_RUNS, MAX_UNICODE_CLUSTERS, MAX_UNICODE_INPUT_BYTES, MAX_WRAP_WINDOW_ROWS,
+    REJECTED_LINE_BREAK_CRATE, REJECTED_LINE_BREAK_UNICODE_VERSION, RasterText,
+    SYTUI_EAST_ASIAN_WIDTH_REVISION, SYTUI_GRAPHEME_REVISION, SYTUI_LINE_BREAK_REVISION,
+    SYTUI_TAB_SIZE, SYTUI_UNICODE_VERSION, SearchMatch, ShapeError, ShapedGlyph, ShapedText,
+    TextCache, TextCacheError, TextCacheStats, TextCell, TextCursor, TextDelta, TextDeltaBuffer,
+    TextDeltaError, TextDeltaReceipt, TextFrame, TextLayoutOptions, TextRun, TextRunBuffer,
+    TextRunError, TextSelection, TextStyle, UNICODE_SEGMENTATION_CRATE_VERSION,
+    UNICODE_WIDTH_CRATE_VERSION, UnicodeCluster, UnicodeClusterKind, UnicodeInputError,
+    UnicodeProfile, UnicodeText, WrapWindow, WrapWindowRequest, WrapWindowRow, WrappedLine,
+    decode_image, default_unicode_profile, hard_bound, materialize_text_runs, rasterize,
+    segment_utf8, segment_utf8_at, truncate_text, truncate_to_cells, try_segment_utf8,
+    unicode_profile, wrap_line_breaks, wrap_row_count, wrap_text, wrap_text_at, wrap_window,
+};
 
 mod cell_lowering;
 mod committed_frame;
 mod compositor;
-#[cfg(test)]
-mod config;
 mod container_query;
 mod cross_plane_clip;
 mod custom_paint;
@@ -33,12 +51,10 @@ mod grid_placement;
 mod headless;
 mod hit_test;
 pub mod icons;
-mod image_decode;
 mod inspection;
 mod interaction_rect;
 mod layout;
 mod layout_mapping;
-mod line_layout;
 mod modal_focus;
 mod motion;
 mod motion_interpolation;
@@ -84,12 +100,7 @@ mod style_units;
 mod style_utility;
 mod style_value_compiler;
 mod style_value_residency;
-mod text_cache;
-mod text_delta;
-mod text_raster;
-mod text_runs;
 mod tree;
-mod unicode;
 
 pub use committed_frame::{CommittedFrame, FramePipelineError, FramePipelineOptions, FrameWarning};
 pub use compositor::{
@@ -188,7 +199,6 @@ pub use headless::{HeadlessEngine, HeadlessError, HeadlessFrame};
 pub use hit_test::{
     HitRegion, HitTestIndex, HitTestResult, PointerEvents, ScrollOffset, VisualLayer,
 };
-pub use image_decode::{DecodedImage, ImageDecodeError, ImageDecodeLimits, decode_image};
 pub use inspection::{
     CURRENT_STYLE_INSPECTION_REVISION, DamageInspection, GraphicsInspectionSnapshot,
     MAX_STYLE_ASSIGNMENT_CONTRIBUTORS, MAX_STYLE_ASSIGNMENT_ENTRIES, MAX_STYLE_INSPECTION_CONTEXTS,
@@ -223,11 +233,6 @@ pub use layout::{
     LayoutWhiteSpace, LayoutWordBreak, LayoutWorkStats, MAX_INTRINSIC_DEPTH, MAX_INTRINSIC_ENTRIES,
     MAX_INTRINSIC_VISITS, MAX_INTRINSIC_WEIGHT, MAX_LAYOUT_DEPTH, MAX_LAYOUT_DIMENSION,
     MAX_LAYOUT_NODES, PERCENT_BASIS_POINTS_PER_HUNDRED, PixelDimensions,
-};
-pub use line_layout::{
-    LineBreakOpportunity, LineLayoutError, MAX_LINE_COLUMNS, MAX_WRAP_WINDOW_ROWS, WrapWindow,
-    WrapWindowRequest, WrapWindowRow, WrappedLine, hard_bound, truncate_text, truncate_to_cells,
-    wrap_line_breaks, wrap_row_count, wrap_text, wrap_text_at, wrap_window,
 };
 pub use motion::{
     AnimationDeclaration, CompiledAnimation, CompiledKeyframes, CompiledMotionKeyframe,
@@ -473,34 +478,8 @@ pub use style_value_compiler::{
     compile_style_utility_with_extensions,
 };
 pub use sytui_protocol::{ClipRect, ClipRectError};
-pub use text_cache::{
-    DEFAULT_TEXT_CACHE_ENTRIES, DEFAULT_TEXT_CACHE_WEIGHT, TextCache, TextCacheError,
-    TextCacheStats,
-};
-pub use text_delta::{
-    MAX_TEXT_DELTA_BYTES, TextDelta, TextDeltaBuffer, TextDeltaError, TextDeltaReceipt,
-};
-pub use text_raster::{
-    FontError, FontFamily, FontFeature, FontRequest, FontSystem, GlyphAtlas, LoadedFace,
-    RasterText, SearchMatch, ShapeError, ShapedGlyph, ShapedText, rasterize,
-};
-pub use text_runs::{
-    CellGrid, CellRole, CellSpan, CursorLocation, CursorShape, GlyphId, MAX_TEXT_BUFFER_BYTES,
-    MAX_TEXT_CELLS, MAX_TEXT_ROWS, MAX_TEXT_RUNS, TextCell, TextCursor, TextFrame,
-    TextLayoutOptions, TextRun, TextRunBuffer, TextRunError, TextSelection, TextStyle,
-    materialize_text_runs,
-};
 pub(crate) use tree::EngineState;
 pub use tree::{Engine, FrameBaseline, StyleClassCapture, StyleClassProducer, StyleMergeProducer};
-pub use unicode::{
-    CJK_WIDE_UNICODE_PROFILE, DEFAULT_UNICODE_PROFILE, MAX_UNICODE_CLUSTERS,
-    MAX_UNICODE_INPUT_BYTES, REJECTED_LINE_BREAK_CRATE, REJECTED_LINE_BREAK_UNICODE_VERSION,
-    SYTUI_EAST_ASIAN_WIDTH_REVISION, SYTUI_GRAPHEME_REVISION, SYTUI_LINE_BREAK_REVISION,
-    SYTUI_TAB_SIZE, SYTUI_UNICODE_VERSION, UNICODE_SEGMENTATION_CRATE_VERSION,
-    UNICODE_WIDTH_CRATE_VERSION, UnicodeCluster, UnicodeClusterKind, UnicodeInputError,
-    UnicodeProfile, UnicodeText, default_unicode_profile, segment_utf8, segment_utf8_at,
-    try_segment_utf8, unicode_profile,
-};
 
 pub use modal_focus::{
     ModalCapture, ModalEntry, ModalEscape, ModalFocusPolicy, ModalFocusScene, ModalGraph,

@@ -634,6 +634,7 @@ dependencies = [
  "skrifa",
  "sytui-engine-core",
  "sytui-engine-css",
+ "sytui-engine-text",
  "sytui-protocol",
  "taffy",
  "tiny-skia",
@@ -655,6 +656,24 @@ name = "sytui-engine-css"
 version = "0.0.0"
 dependencies = [
  "sytui-protocol",
+]
+
+[[package]]
+name = "sytui-engine-text"
+version = "0.0.0"
+dependencies = [
+ "fontdb",
+ "harfrust",
+ "png",
+ "sha2",
+ "skrifa",
+ "sytui-engine-core",
+ "sytui-protocol",
+ "tiny-skia",
+ "unicode-bidi",
+ "unicode-segmentation",
+ "unicode-width",
+ "zune-jpeg",
 ]
 
 [[package]]

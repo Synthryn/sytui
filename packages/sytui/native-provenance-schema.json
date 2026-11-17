@@ -526,6 +526,7 @@
       "scripts/build/windows-producer.mjs",
       "crates/sytui-protocol",
       "crates/sytui-engine",
+      "crates/sytui-engine-text",
       "crates/sytui-engine-css",
       "crates/sytui-engine-core",
       "crates/sytui-terminal",
@@ -560,6 +561,7 @@
     "nativeBuildInputDirectoryRoots": [
       "crates/sytui-protocol",
       "crates/sytui-engine",
+      "crates/sytui-engine-text",
       "crates/sytui-engine-css",
       "crates/sytui-engine-core",
       "crates/sytui-terminal",

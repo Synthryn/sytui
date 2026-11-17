@@ -112,7 +112,7 @@ impl CellSpan {
         &self.text
     }
 
-    pub(crate) const fn text_storage(&self) -> &Arc<str> {
+    pub const fn text_storage(&self) -> &Arc<str> {
         &self.text
     }
 
@@ -406,7 +406,7 @@ impl CursorLocation {
         self.color
     }
 
-    pub(crate) const fn translated(self, row: usize, column: usize) -> Self {
+    pub const fn translated(self, row: usize, column: usize) -> Self {
         Self { row, column, shape: self.shape, visible: self.visible, color: self.color }
     }
 }
