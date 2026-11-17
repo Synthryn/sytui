@@ -63,7 +63,10 @@ interface HandleReadContext {
   readonly nativeInputIngressToken: object | null;
 }
 
-type NativeInputPreparation = Readonly<{ readonly kind: "native"; readonly input: Uint8Array }>;
+type NativeInputPreparation = Readonly<{
+  readonly kind: "native";
+  readonly input: Uint8Array;
+}>;
 
 export interface NodeHostReaderOptions {
   readonly handle: NodeTerminalHandle;
@@ -94,7 +97,10 @@ export class NodeHostReader {
   #nativeInputIngressEpoch = 0;
   #nativeInputIngressToken: object | null = null;
   #nativeInputIngressStopping = false;
-  readonly #nativeDeadline: NativeInputDeadlineState = { generation: null, atMs: null };
+  readonly #nativeDeadline: NativeInputDeadlineState = {
+    generation: null,
+    atMs: null,
+  };
   readonly #nativeInputAdmissions = new Set<Promise<void>>();
   readonly #trackedLateReads = new Set<Promise<ObservedOperation<NodeTerminalHandleReadResult>>>();
   #closing = false;
@@ -144,6 +150,11 @@ export class NodeHostReader {
   stopNativeInputAdmissions(): Promise<void> {
     this.stopNativeInputIngress();
     return this.stopNativeInputAdmissionsBounded();
+  }
+
+  /** Whether native input is being routed to handlers, between the first event and the read's receipt. */
+  get nativeInputRouting(): boolean {
+    return this.#nativeInputAdmissions.size > 0;
   }
 
   async whenNativeInputSettled(): Promise<void> {
@@ -571,7 +582,10 @@ export class NodeHostReader {
   }
 
   private prepareNativeInput(input: Uint8Array | string): NativeInputPreparation {
-    return Object.freeze({ kind: "native" as const, input: nativeInputBytes(input) });
+    return Object.freeze({
+      kind: "native" as const,
+      input: nativeInputBytes(input),
+    });
   }
 
   private enqueueInput(input: Uint8Array | string): void {
@@ -586,7 +600,9 @@ export class NodeHostReader {
       if (chunk === null) {
         if (!consumedInput && !this.#parserDrainPending) return null;
         this.#parserDrainPending = false;
-        const feed = this.#session.feedInput(new Uint8Array(), { atMs: timestamp });
+        const feed = this.#session.feedInput(new Uint8Array(), {
+          atMs: timestamp,
+        });
         this.recordFeedRemainder(feed);
         if (feed.length > 0) return eventsReceipt(feed.events);
         return null;

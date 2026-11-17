@@ -444,7 +444,10 @@ async function standaloneSettlement(
       outcome === "close"
         ? { code: "SYTUI_APP_INVALID_STATE", received: "closing" }
         : outcome === "render failure"
-          ? { code: "SYTUI_APP_RENDER_FAILURE", received: "standalone repaint failed" }
+          ? {
+              code: "SYTUI_APP_RENDER_FAILURE",
+              received: "standalone repaint failed",
+            }
           : undefined;
     const closing = outcome === "close" ? app.close() : null;
     if (closing !== null) pending.push(Promise.allSettled([closing]));
@@ -457,7 +460,9 @@ async function standaloneSettlement(
         ? { code: result.code, received: result.received }
         : result,
     ).toEqual(expectedFailure);
-    await expect(closing ?? app.close()).resolves.toMatchObject({ outcome: "closed" });
+    await expect(closing ?? app.close()).resolves.toMatchObject({
+      outcome: "closed",
+    });
     expect(renders).toBe(outcome === "close" ? 1 : 2);
     expect(app.snapshot).toMatchObject({
       state: "closed",
@@ -522,7 +527,10 @@ async function activeSeriesCallbackRepaint(): Promise<void> {
     await writes[2]?.promise;
     expect(idleSettled).toBe(false);
     repaintWrite.resolve();
-    await expect(dispatch).resolves.toMatchObject({ ok: true, value: { handled: true } });
+    await expect(dispatch).resolves.toMatchObject({
+      ok: true,
+      value: { handled: true },
+    });
     await refresh;
     await idle;
     expect(app.snapshot).toMatchObject({ framesWritten: 3, inputEvents: 0 });
@@ -678,7 +686,10 @@ describe("SyTUI terminal app runner", () => {
 
     expect(second).toBe(first);
     await expect(Promise.all([first, second])).resolves.toHaveLength(2);
-    expect(fixtureState.app.snapshot).toMatchObject({ state: "active", framesWritten: 1 });
+    expect(fixtureState.app.snapshot).toMatchObject({
+      state: "active",
+      framesWritten: 1,
+    });
     await fixtureState.app.close();
   });
 
@@ -704,7 +715,11 @@ describe("SyTUI terminal app runner", () => {
       received: "native-only render has no attached native output authority",
     });
     expect(commits).toBe(0);
-    expect(app.snapshot).toMatchObject({ state: "closed", framesWritten: 0, frameId: null });
+    expect(app.snapshot).toMatchObject({
+      state: "closed",
+      framesWritten: 0,
+      frameId: null,
+    });
   });
 
   it("cancels startup before a delayed host can render after close", async () => {
@@ -739,7 +754,9 @@ describe("SyTUI terminal app runner", () => {
       openGate.resolve(openedSnapshot);
 
       await expect(closing).resolves.toMatchObject({ outcome: "closed" });
-      await expect(starting).rejects.toMatchObject({ code: "SYTUI_APP_INVALID_STATE" });
+      await expect(starting).rejects.toMatchObject({
+        code: "SYTUI_APP_INVALID_STATE",
+      });
       expect(renders).toBe(0);
       expect(writes).toBe(0);
       expect(app.snapshot).toMatchObject({ framesWritten: 0, state: "closed" });
@@ -763,6 +780,32 @@ describe("SyTUI terminal app runner", () => {
     expect(fixtureState.app.snapshot.inputEvents).toBe(3);
 
     await fixtureState.app.close();
+  });
+
+  it("presents one frame for the renders handlers request while a read routes native input", async () => {
+    let routing = false;
+    const state = fixture({
+      reads: [{ outcome: "input", input: "\r" }, { outcome: "eof" }],
+      readDelay: async (readNumber) => {
+        if (readNumber !== 1) return;
+        routing = true;
+        await state.app.requestRender();
+        await Promise.resolve();
+        await state.app.requestRender();
+        routing = false;
+      },
+    });
+    Object.defineProperty(state.host, "nativeInputRouting", {
+      get: () => routing,
+    });
+    await state.app.start();
+    expect(state.frames).toEqual(["initial:0:none"]);
+
+    await state.app.step();
+
+    expect(state.frames).toHaveLength(2);
+    expect(state.frames[1]).toMatch(/^input:/u);
+    await state.app.close();
   });
 
   it("runs input, interaction, resize, native frame admission, and cleanup in order", async () => {
@@ -802,7 +845,9 @@ describe("SyTUI terminal app runner", () => {
         trace.push("handler");
       },
     });
-    await expect(fixtureState.app.run()).resolves.toMatchObject({ outcome: "eof" });
+    await expect(fixtureState.app.run()).resolves.toMatchObject({
+      outcome: "eof",
+    });
     expect(trace).toEqual(["render", "handler", "render", "handler", "render", "render"]);
   });
 
@@ -909,7 +954,10 @@ describe("SyTUI terminal app runner", () => {
 
     renderGate.resolve();
     await idle;
-    await expect(run).resolves.toMatchObject({ outcome: "eof", framesWritten: 2 });
+    await expect(run).resolves.toMatchObject({
+      outcome: "eof",
+      framesWritten: 2,
+    });
   });
 
   it(
@@ -996,12 +1044,19 @@ describe("SyTUI terminal app runner", () => {
     let closed = false;
     const close = state.app.close().finally(() => (closed = true));
     await expect(
-      state.interaction.dispatchAsync({ type: "text", text: "late", routeGeneration: "1" }),
+      state.interaction.dispatchAsync({
+        type: "text",
+        text: "late",
+        routeGeneration: "1",
+      }),
     ).resolves.toMatchObject({ ok: true, value: { handled: false } });
     expect(closed).toBe(false);
     release.resolve();
     await expect(close).resolves.toMatchObject({ outcome: "closed" });
-    await expect(run).resolves.toMatchObject({ outcome: "closed", close: { outcome: "closed" } });
+    await expect(run).resolves.toMatchObject({
+      outcome: "closed",
+      close: { outcome: "closed" },
+    });
     expect(state.app.snapshot.state).toBe("closed");
   });
 
@@ -1026,10 +1081,16 @@ describe("SyTUI terminal app runner", () => {
 
     await app.start();
     value = "after";
-    await expect(app.requestRender()).resolves.toMatchObject({ session: { outcome: "completed" } });
+    await expect(app.requestRender()).resolves.toMatchObject({
+      session: { outcome: "completed" },
+    });
     expect(reasons).toEqual(["initial", "refresh"]);
     expect(eventCounts).toEqual([0, 0]);
-    expect(app.snapshot).toMatchObject({ frameId: "2", framesWritten: 2, inputEvents: 0 });
+    expect(app.snapshot).toMatchObject({
+      frameId: "2",
+      framesWritten: 2,
+      inputEvents: 0,
+    });
     await app.close();
   });
 
@@ -1190,7 +1251,9 @@ describe("SyTUI terminal app runner", () => {
     await handlerStarted.promise;
     const close = fixtureState.app.close();
 
-    await expect(step).rejects.toMatchObject({ code: "SYTUI_APP_INVALID_STATE" });
+    await expect(step).rejects.toMatchObject({
+      code: "SYTUI_APP_INVALID_STATE",
+    });
     expect([fixtureState.app.snapshot.state, invocations.length]).toEqual(["closing", 1]);
     handlerGate.resolve();
     await expect(close).resolves.toMatchObject({ outcome: "closed" });
@@ -1230,7 +1293,11 @@ describe("SyTUI terminal app runner", () => {
     await app.whenIdle();
 
     expect(reasons).toEqual(["initial", "refresh"]);
-    expect(app.snapshot).toMatchObject({ frameId: "2", framesWritten: 2, inputEvents: 0 });
+    expect(app.snapshot).toMatchObject({
+      frameId: "2",
+      framesWritten: 2,
+      inputEvents: 0,
+    });
     await app.close();
   });
 
@@ -1671,7 +1738,10 @@ describe("SyTUI terminal app runner", () => {
     writeGate.resolve();
     await expect(Promise.all([first, second])).resolves.toHaveLength(2);
     expect(fixtureState.frames).toEqual(["initial:0:none", "refresh:0:1", "refresh:0:2"]);
-    expect(fixtureState.app.snapshot).toMatchObject({ framesWritten: 3, frameId: "3" });
+    expect(fixtureState.app.snapshot).toMatchObject({
+      framesWritten: 3,
+      frameId: "3",
+    });
     await fixtureState.app.close();
   });
 
@@ -1708,7 +1778,9 @@ describe("SyTUI terminal app runner", () => {
     await writeStarted.promise;
     writeGate.resolve();
 
-    await expect(refresh).resolves.toMatchObject({ session: { outcome: "completed" } });
+    await expect(refresh).resolves.toMatchObject({
+      session: { outcome: "completed" },
+    });
     expect(rerun).toBe(refresh);
     expect(renderCount).toBe(3);
     expect(app.snapshot).toMatchObject({ framesWritten: 3, frameId: "3" });
@@ -1813,7 +1885,10 @@ describe("SyTUI terminal app runner", () => {
     });
 
     await app.start();
-    await expect(app.step()).resolves.toMatchObject({ outcome: "events", output: { session: {} } });
+    await expect(app.step()).resolves.toMatchObject({
+      outcome: "events",
+      output: { session: {} },
+    });
     expect(fixtureState.interaction.artifacts).toMatchObject({
       bindings: [{ id: "button.activate" }, { id: "child.activate" }],
       focusScopes: [{ id: "root", nodeIds: [2n, 3n] }],
@@ -1830,7 +1905,11 @@ describe("SyTUI terminal app runner", () => {
       }),
     ).toMatchObject({
       ok: true,
-      value: { handled: true, command: { commandId: "child.activate" }, targetId: 3n },
+      value: {
+        handled: true,
+        command: { commandId: "child.activate" },
+        targetId: 3n,
+      },
     });
     const pointerEvents = new TerminalInputDecoder({ routeGeneration: "1" }).feed(
       `${String.fromCharCode(0x1b)}[<0;9;2M${String.fromCharCode(0x1b)}[<0;9;2m`,
@@ -1838,7 +1917,10 @@ describe("SyTUI terminal app runner", () => {
     );
     expect(fixtureState.interaction.dispatchBatch(pointerEvents)).toMatchObject([
       { ok: true, value: { targetId: 3n } },
-      { ok: true, value: { command: { commandId: "child.activate" }, targetId: 3n } },
+      {
+        ok: true,
+        value: { command: { commandId: "child.activate" }, targetId: 3n },
+      },
     ]);
     expect(invocations.map((invocation) => invocation.commandId)).toContain("child.activate");
   });
@@ -1865,7 +1947,9 @@ describe("SyTUI terminal app runner", () => {
       expected: "a complete interaction artifact snapshot or explicit artifact reuse",
     });
     expect(fixtureState.writes.length).toBe(writesBefore);
-    expect(fixtureState.interaction.artifacts).toMatchObject({ sceneRevision: "1" });
+    expect(fixtureState.interaction.artifacts).toMatchObject({
+      sceneRevision: "1",
+    });
     expect(app.snapshot).toMatchObject({ state: "failed", frameId: "1" });
     await fixtureState.app.close();
   });
@@ -1916,8 +2000,12 @@ describe("SyTUI terminal app runner", () => {
       },
     });
     writeGate.resolve();
-    await expect(step).resolves.toMatchObject({ output: { session: { outcome: "completed" } } });
-    expect(fixtureState.interaction.artifacts).toMatchObject({ sceneRevision: "2" });
+    await expect(step).resolves.toMatchObject({
+      output: { session: { outcome: "completed" } },
+    });
+    expect(fixtureState.interaction.artifacts).toMatchObject({
+      sceneRevision: "2",
+    });
     await fixtureState.app.close();
   });
 
@@ -1948,7 +2036,10 @@ describe("SyTUI terminal app runner", () => {
 
     const start = app.start();
     await writeStarted.promise;
-    Object.assign(firstArtifacts, { sceneRevision: "99", sessionGeneration: "8" });
+    Object.assign(firstArtifacts, {
+      sceneRevision: "99",
+      sessionGeneration: "8",
+    });
     writeGate.resolve();
     await start;
 
@@ -2009,7 +2100,10 @@ describe("SyTUI terminal app runner", () => {
     let renderCount = 0;
     const sequence = [
       { artifacts: artifactA(2, 1n), frame: frame("1", "1   ") },
-      { artifacts: duplicateTargetArtifact(artifactB(2n)), frame: frame("2", "2   ") },
+      {
+        artifacts: duplicateTargetArtifact(artifactB(2n)),
+        frame: frame("2", "2   "),
+      },
     ];
     const app = createTerminalApp({
       host: fixtureState.host,
@@ -2024,7 +2118,9 @@ describe("SyTUI terminal app runner", () => {
 
     await app.start();
     const writesBefore = fixtureState.writes.length;
-    await expect(app.step()).rejects.toMatchObject({ code: "SYTUI_APP_ARTIFACT_FAILURE" });
+    await expect(app.step()).rejects.toMatchObject({
+      code: "SYTUI_APP_ARTIFACT_FAILURE",
+    });
     expect(fixtureState.writes.length).toBe(writesBefore);
     expect(fixtureState.interaction.artifacts).toMatchObject({
       accessibility: { revision: "1" },
@@ -2040,7 +2136,11 @@ describe("SyTUI terminal app runner", () => {
       }),
     ).toMatchObject({
       ok: true,
-      value: { handled: true, command: { commandId: "button.activate" }, targetId: 2n },
+      value: {
+        handled: true,
+        command: { commandId: "button.activate" },
+        targetId: 2n,
+      },
     });
     expect(invocations.map((invocation) => invocation.commandId)).toContain("button.activate");
   });
@@ -2072,7 +2172,9 @@ describe("SyTUI terminal app runner", () => {
 
     await app.start();
     expect(commits).toBe(1);
-    await expect(app.step()).rejects.toMatchObject({ code: "SYTUI_APP_WRITE_FAILURE" });
+    await expect(app.step()).rejects.toMatchObject({
+      code: "SYTUI_APP_WRITE_FAILURE",
+    });
     expect(commits).toBe(1);
     expect(fixtureState.interaction.artifacts).toMatchObject({
       accessibility: { revision: "1" },
@@ -2100,13 +2202,17 @@ describe("SyTUI terminal app runner", () => {
     });
 
     await app.start();
-    await expect(app.step()).rejects.toMatchObject({ code: "SYTUI_APP_RENDER_FAILURE" });
+    await expect(app.step()).rejects.toMatchObject({
+      code: "SYTUI_APP_RENDER_FAILURE",
+    });
     expect(app.snapshot).toMatchObject({
       frameId: "1",
       framesWritten: 1,
       state: "failed",
     });
-    await expect(fixtureState.app.close()).resolves.toMatchObject({ outcome: "closed" });
+    await expect(fixtureState.app.close()).resolves.toMatchObject({
+      outcome: "closed",
+    });
     expect(fixtureState.closeCalls).toHaveLength(1);
     expect(fixtureState.app.snapshot.state).toBe("closed");
   });
@@ -2138,7 +2244,11 @@ describe("SyTUI terminal app runner", () => {
       code: "SYTUI_APP_RENDER_FAILURE",
       received: "refresh render failed",
     });
-    expect(app.snapshot).toMatchObject({ state: "closed", framesWritten: 1, frameId: "1" });
+    expect(app.snapshot).toMatchObject({
+      state: "closed",
+      framesWritten: 1,
+      frameId: "1",
+    });
     await expect(app.requestRender()).rejects.toMatchObject({
       code: "SYTUI_APP_INVALID_STATE",
       received: "closed",
@@ -2189,7 +2299,9 @@ describe("SyTUI terminal app runner", () => {
         throw new Error("render failed");
       },
     });
-    await expect(app.run()).rejects.toMatchObject({ code: "SYTUI_APP_RENDER_FAILURE" });
+    await expect(app.run()).rejects.toMatchObject({
+      code: "SYTUI_APP_RENDER_FAILURE",
+    });
     expect(fixtureState.closeCalls).toHaveLength(1);
   });
 

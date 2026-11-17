@@ -173,6 +173,7 @@ export class TerminalApp {
   readonly #deferredInputRender = new DeferredInputRenderSlot();
   readonly #cleanupFailures: unknown[] = [];
   #inputDispatching = false;
+  #stepReading = false;
   #lifecycleAbort = new AbortController();
   #lifecycleGeneration = 0;
   #stepTail: Promise<void> = Promise.resolve();
@@ -337,9 +338,12 @@ export class TerminalApp {
       this.#requestRenderRerun = true;
       return Promise.resolve(null);
     }
-    if (this.#inputDispatching) {
+    // Native routing hands the handlers their events one at a time; a render between two events
+    // of one read would present the state the first left behind on its own.
+    const routing = this.#stepReading && this.#host.nativeInputRouting;
+    if (this.#inputDispatching || routing) {
       const deferred = this.#deferredInputRender.defer();
-      if (options?.settleDuringInput === "acknowledge") {
+      if (routing || options?.settleDuringInput === "acknowledge") {
         void deferred.catch(() => undefined);
         return Promise.resolve(null);
       }
@@ -544,13 +548,23 @@ export class TerminalApp {
     if (this.#state !== "active") throw this.lifecycleCancellation("step");
     const lifecycleGeneration = this.#lifecycleGeneration;
     const requestsBeforeRead = this.#coverage.requested;
-    const read = await this.#host.read();
+    let read: Awaited<ReturnType<NodeTerminalHost["read"]>>;
+    this.#stepReading = true;
+    try {
+      read = await this.#host.read();
+    } catch (cause: unknown) {
+      this.#deferredInputRender.reject(cause);
+      throw cause;
+    } finally {
+      this.#stepReading = false;
+    }
     const input = admitHostInput(
       this.#inputAdmissionPolicy,
       this.#host.snapshot.capabilities,
       read,
     );
     if (input.outcome !== "events") {
+      await this.renderDeferredInput();
       return Object.freeze({
         events: Object.freeze([]),
         input,
@@ -560,6 +574,7 @@ export class TerminalApp {
     }
     if (this.#state !== "active") {
       this.#inputEvents += input.events.length;
+      this.#deferredInputRender.reject(this.lifecycleCancellation("step"));
       return Object.freeze({
         events: Object.freeze([]),
         input,
@@ -611,6 +626,19 @@ export class TerminalApp {
       output,
       outcome: "events" as const,
     });
+  }
+
+  /** Renders for requests that arrived while a read routed input but left no events to render for. */
+  private async renderDeferredInput(): Promise<void> {
+    if (this.#deferredInputRender.pending === undefined) return;
+    try {
+      this.#deferredInputRender.resolve(
+        await this.enqueueRender(() => this.renderFrame("refresh", [])),
+      );
+    } catch (cause: unknown) {
+      this.#deferredInputRender.reject(cause);
+      throw cause;
+    }
   }
 
   private async requestRenderOnce(): Promise<NodeHostWriteReceipt | null> {

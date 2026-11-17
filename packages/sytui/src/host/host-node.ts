@@ -82,6 +82,11 @@ export class NodeTerminalHost {
     this.#lifecycle.primeRead();
   }
 
+  /** Whether native input is still being routed to handlers; renders wait for the read's receipt. */
+  get nativeInputRouting(): boolean {
+    return this.#runtime.reader.nativeInputRouting;
+  }
+
   inputArrivalWatermark(): bigint | null {
     return this.#runtime.handle.inputArrivalWatermark?.() ?? null;
   }
