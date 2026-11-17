@@ -7,7 +7,7 @@ import { dirname, resolve } from "node:path";
 export const ROOT = resolve(new URL("../..", import.meta.url).pathname);
 export const PROPERTY_ORDER_PATH = "spec/tailwind-property-order.json";
 export const PROPERTY_ORDER_LEDGER_PATH = "spec/tailwind-property-order-revision-ledger.json";
-export const NATIVE_ORDER_PATH = "crates/sytui-engine/src/style_authoring/property_order_data.rs";
+export const NATIVE_ORDER_PATH = "crates/sytui-engine-style-runtime/src/style_authoring/property_order_data.rs";
 export const SOURCE = Object.freeze({
   id: "tailwindcss.utilities",
   url: "https://raw.githubusercontent.com/tailwindlabs/tailwindcss/v4.3.0/packages/tailwindcss/src/utilities.ts",

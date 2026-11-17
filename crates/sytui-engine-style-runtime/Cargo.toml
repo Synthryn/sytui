@@ -1,0 +1,22 @@
+[package]
+name = "sytui-engine-style-runtime"
+description = "Style parameters, programs, relationship variants, cache, dynamic classes and authoring for the retained UI engine"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+default = []
+
+[dependencies]
+sytui-engine-core = { workspace = true }
+sytui-engine-css = { workspace = true }
+sytui-engine-layout = { workspace = true }
+sytui-engine-paint = { workspace = true }
+sytui-engine-style = { workspace = true }
+sytui-protocol = { workspace = true }
+
+[lints]
+workspace = true

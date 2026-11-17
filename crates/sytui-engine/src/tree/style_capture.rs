@@ -325,8 +325,7 @@ impl EngineState {
                         && parse_local_data_prefix(prefix).is_none()
                 })
                 .all(|prefix| {
-                    crate::style_cache::activate_prefix(catalog, &prefix.unescaped(), context)
-                        .unwrap_or(true)
+                    crate::activate_prefix(catalog, &prefix.unescaped(), context).unwrap_or(true)
                 });
             active.push(related && data && environment);
         }

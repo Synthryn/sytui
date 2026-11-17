@@ -15,7 +15,7 @@ pub(super) fn activate_token(
     active
 }
 
-pub(crate) fn activate_prefix(
+pub fn activate_prefix(
     catalog: &StyleCatalog,
     name: &str,
     context: StyleCacheContext,

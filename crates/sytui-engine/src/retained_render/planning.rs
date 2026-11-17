@@ -20,8 +20,8 @@ use super::text::TextRaster;
 use super::validation::{
     computed_style, inherited_background, inherits_background, is_hidden, style_clip,
 };
+use crate::SHADOW_KEYS;
 use crate::layout_mapping::{LayoutMapper, PaintLengths};
-use crate::style_programs::SHADOW_KEYS;
 use crate::{
     EngineError, EngineState, FramePipelineError, GraphicsBudget, GraphicsFramePlacement,
     GraphicsFramePlan, LayoutResult, PaintNode, PaintOrder, PaintRect, PixelGeometry,

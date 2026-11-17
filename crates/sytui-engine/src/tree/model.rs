@@ -253,8 +253,8 @@ impl EngineState {
             last_transaction: None,
             revision: 0,
             style_programs: BTreeMap::new(),
-            programs: crate::style_programs::ProgramStore::default(),
-            program_eval: crate::style_programs::ProgramEval::default(),
+            programs: crate::ProgramStore::default(),
+            program_eval: crate::ProgramEval::default(),
             scroll_feel: crate::ScrollFeel::default(),
             scroll_thumbs: std::collections::BTreeSet::new(),
             style_compiler: crate::canonical_style_catalog()
@@ -266,7 +266,7 @@ impl EngineState {
             style_state_changed: false,
             style_theme: StyleTheme::tailwind_palette(),
             style_capture: None,
-            authoring: crate::style_authoring::StyleAuthoringState::default(),
+            authoring: crate::StyleAuthoringState::default(),
             custom_paint_registry: crate::CustomPaintRegistry::new(),
         }
     }

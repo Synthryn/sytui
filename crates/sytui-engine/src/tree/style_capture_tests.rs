@@ -57,9 +57,9 @@ fn transaction(engine: &Engine) -> u64 {
 #[test]
 fn disabled_capture_never_compiles_or_retains_anything() {
     let mut engine = scene();
-    let before = crate::style_cache::captured_compile_count_for_test();
+    let before = crate::captured_compile_count_for_test();
     engine.apply_batch(&batch(2, vec![classes(2, "p-2 bg-red-500")])).expect("classes");
-    assert_eq!(crate::style_cache::captured_compile_count_for_test(), before);
+    assert_eq!(crate::captured_compile_count_for_test(), before);
     assert!(class_of(&engine).is_none());
     assert!(engine.style_class_capture_target().is_none());
 }
@@ -91,9 +91,9 @@ fn capture_is_genuine_even_when_the_ordinary_program_cache_is_warm_and_never_pol
     let mut engine = scene();
     engine.apply_batch(&batch(2, vec![classes(3, "p-2 bg-red-500")])).expect("warm ordinary");
     engine.select_style_class_capture(Some(handle(2))).expect("select");
-    let before = crate::style_cache::captured_compile_count_for_test();
+    let before = crate::captured_compile_count_for_test();
     engine.apply_batch(&batch(3, vec![classes(2, "p-2 bg-red-500")])).expect("captured");
-    assert_eq!(crate::style_cache::captured_compile_count_for_test(), before + 1);
+    assert_eq!(crate::captured_compile_count_for_test(), before + 1);
     let view = class_of(&engine).expect("capture");
     assert!(view.captured_program().winner_capture().is_some());
 
@@ -108,9 +108,9 @@ fn capture_is_genuine_even_when_the_ordinary_program_cache_is_warm_and_never_pol
 fn unselected_nodes_are_not_captured_while_another_node_is_selected() {
     let mut engine = scene();
     engine.select_style_class_capture(Some(handle(2))).expect("select");
-    let before = crate::style_cache::captured_compile_count_for_test();
+    let before = crate::captured_compile_count_for_test();
     engine.apply_batch(&batch(2, vec![classes(3, "p-4")])).expect("other node");
-    assert_eq!(crate::style_cache::captured_compile_count_for_test(), before);
+    assert_eq!(crate::captured_compile_count_for_test(), before);
     assert!(class_of(&engine).is_none());
 }
 

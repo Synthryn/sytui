@@ -20,11 +20,11 @@ const MAX_RETAINED_TEXT_BYTES: u32 = 4096;
 
 /// Retained styles of one node plus the lowered keys that could not be retained.
 #[derive(Debug, Default)]
-pub(crate) struct Projection {
-    pub(crate) styles: BTreeMap<String, PropertyValue>,
-    pub(crate) unretained: Vec<(u32, &'static str, String)>,
+pub struct Projection {
+    pub styles: BTreeMap<String, PropertyValue>,
+    pub unretained: Vec<(u32, &'static str, String)>,
     /// Transition and animation declarations; the motion evaluator owns them.
-    pub(crate) motion: Vec<(&'static str, LoweredValue)>,
+    pub motion: Vec<(&'static str, LoweredValue)>,
 }
 
 fn text(value: impl AsRef<str>) -> Option<PropertyValue> {
@@ -97,7 +97,7 @@ const ZERO_WIDTH: &str = "sum(0,0,0,0,0,0)";
 /// Retained keys of the shadow layers (value, inset flag): the first is the one the style IR
 /// holds, the rest are the extra layers of a multi-layer `box-shadow` such as a ring plus a
 /// drop shadow (Tailwind composes at most five).
-pub(crate) const SHADOW_KEYS: [(&str, &str); 5] = [
+pub const SHADOW_KEYS: [(&str, &str); 5] = [
     ("shadow", "shadowInset"),
     ("shadow-layer-1", "shadow-layer-1-inset"),
     ("shadow-layer-2", "shadow-layer-2-inset"),
@@ -321,9 +321,7 @@ const fn keyword_key(key: &str) -> Option<&'static str> {
 }
 
 /// Project winners (one declaration per lowered key) onto retained keys.
-pub(crate) fn project_winners<'a>(
-    winners: impl Iterator<Item = &'a LoweredDeclaration>,
-) -> Projection {
+pub fn project_winners<'a>(winners: impl Iterator<Item = &'a LoweredDeclaration>) -> Projection {
     let mut out = Projection::default();
     let mut emphasis = [false; 6];
     let mut has_emphasis = false;

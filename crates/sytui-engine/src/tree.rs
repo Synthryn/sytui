@@ -109,8 +109,8 @@ pub(crate) struct EngineState {
     last_transaction: Option<sytui_protocol::TransactionId>,
     revision: InvalidationRevision,
     style_programs: BTreeMap<StyleProgramId, StyleProgram>,
-    programs: crate::style_programs::ProgramStore,
-    program_eval: crate::style_programs::ProgramEval,
+    programs: crate::ProgramStore,
+    program_eval: crate::ProgramEval,
     scroll_feel: crate::ScrollFeel,
     /// Nodes that ever carried `scrollThumb`; entries of deleted or changed nodes are skipped.
     scroll_thumbs: BTreeSet<NodeId>,
@@ -121,7 +121,7 @@ pub(crate) struct EngineState {
     style_state_changed: bool,
     style_theme: StyleTheme,
     style_capture: Option<style_capture::StyleCaptureState>,
-    authoring: crate::style_authoring::StyleAuthoringState,
+    authoring: crate::StyleAuthoringState,
     custom_paint_registry: crate::CustomPaintRegistry,
 }
 

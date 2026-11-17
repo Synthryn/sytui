@@ -5,14 +5,12 @@ use super::{
 use crate::btree_entry_bytes;
 use crate::{RichStyleMeasure, RichStyleScope, release_rich, reserve_rich};
 
-#[cfg(test)]
 std::thread_local! {
     static CAPTURED_COMPILES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
 /// Number of inspection-enabled compilations performed on this thread.
-#[cfg(test)]
-pub(crate) fn captured_compile_count_for_test() -> usize {
+pub fn captured_compile_count_for_test() -> usize {
     CAPTURED_COMPILES.with(std::cell::Cell::get)
 }
 
@@ -83,7 +81,6 @@ impl StyleCache<'_> {
         context: StyleCacheContext,
         budget: &mut Option<&mut dyn crate::RichStyleBudget>,
     ) -> Result<StyleProgram, StyleCacheError> {
-        #[cfg(test)]
         CAPTURED_COMPILES.with(|count| count.set(count.get() + 1));
         let before = self.resident_charge(budget)?;
         let interned = self.intern_source(source);

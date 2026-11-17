@@ -216,6 +216,35 @@ pub use sytui_engine_style::{
     sample_compiled_keyframes_at, sample_compiled_transition_value, sample_compiled_values,
     sample_motion_timing, tokenize_class_list, tokenize_utility_list,
 };
+use sytui_engine_style_runtime::*;
+pub use sytui_engine_style_runtime::{
+    ConditionAttributeNamespace, ConditionDiagnostic, ConditionDiagnosticCode, ConditionError,
+    ConditionInvalidation, ConditionNodeEvidence, ConditionOutcome, ConditionState,
+    ConditionTarget, DEFAULT_STYLE_CACHE_ENTRIES, DEFAULT_STYLE_CACHE_WEIGHT,
+    MAX_CONDITION_ATTRIBUTES, MAX_CONDITION_MARKERS, MAX_CONDITION_NAME_BYTES,
+    MAX_CONDITION_TREE_DEPTH, MAX_CONDITION_TREE_NODES, MAX_CONDITION_VALUE_BYTES,
+    MAX_CONDITION_VISITS, MAX_CONTAINER_UPDATES_PER_FRAME, MAX_PROGRAM_ATTACHMENTS,
+    MAX_PROGRAM_STORE_BYTES, MAX_REGISTERED_PROGRAMS, MAX_STYLE_PARAMETER_DECLARATIONS,
+    MAX_STYLE_PARAMETER_NAME_BYTES, MAX_STYLE_PARAMETER_UPDATES, MAX_STYLE_PROGRAM_DECLARATIONS,
+    MAX_STYLE_RELATIONSHIP_DEPTH, MAX_STYLE_RELATIONSHIP_EDGES, MAX_STYLE_RELATIONSHIP_FANOUT,
+    MAX_STYLE_RELATIONSHIP_NODES, MAX_STYLE_RELATIONSHIP_PREDICATES,
+    MAX_STYLE_RELATIONSHIP_VARIANTS, OwnedProgramRecord, ProgramEnvironment, ProgramStore,
+    ProgramStyleStats, RelationshipNode, StyleAuthoringCompilation, StyleAuthoringContext,
+    StyleCache, StyleCacheContext, StyleCacheError, StyleCacheErrorKind, StyleCacheGenerations,
+    StyleCacheNodeIdentity, StyleCacheStats, StyleConditionEngine, StyleDiagnostic,
+    StyleDynamicClassCompiler, StyleParameterBatch, StyleParameterError, StyleParameterErrorKind,
+    StyleParameterId, StyleParameterInvalidation, StyleParameterUpdate, StyleProgram,
+    StyleProgramError, StyleProgramId, StyleRelationshipDependencies, StyleRelationshipDependency,
+    StyleRelationshipError, StyleRelationshipErrorKind, StyleRelationshipEvaluation,
+    StyleRelationshipIndex, StyleRelationshipKind, StyleRelationshipLimits,
+    StyleRelationshipMutation, StyleRelationshipPredicate, StyleRelationshipProgram,
+    StyleRelationshipUpdateInvalidation, StyleRelationshipVariant,
+    StyleRelationshipVariantCompiler, StyleRelationshipVariantInvalidation,
+    compile_style_authoring, compile_style_program, compile_style_program_source,
+    compile_style_program_source_with_extensions, compile_style_program_with_extensions,
+    compile_style_program_with_extensions_and_inspection, compile_style_program_with_inspection,
+    compile_style_relationship_variant_source, compile_style_relationship_variants,
+};
 use sytui_engine_text::*;
 pub use sytui_engine_text::{
     CJK_WIDE_UNICODE_PROFILE, CellGrid, CellRole, CellSpan, CursorLocation, CursorShape,
@@ -262,15 +291,7 @@ pub use rich_media_diagnostics::RichMediaDiagnostic;
 mod runtime;
 mod screen;
 mod scroll_thumb;
-mod style_authoring;
-mod style_cache;
 pub use sytui_engine_css::style_css;
-mod style_dynamic;
-mod style_parameters;
-mod style_program;
-mod style_programs;
-mod style_relationship_variants;
-mod style_responsive_threshold;
 mod tree;
 
 pub use committed_frame::{CommittedFrame, FramePipelineError, FramePipelineOptions, FrameWarning};
@@ -353,46 +374,6 @@ pub use screen::{
     ScreenBufferError, ScreenCell, ScreenGlyph, ScreenPoint, ScreenSelection,
 };
 pub use scroll_thumb::ScrollThumbEdit;
-pub use style_authoring::{
-    StyleAuthoringCompilation, StyleAuthoringContext, compile_style_authoring,
-};
-pub use style_cache::{
-    DEFAULT_STYLE_CACHE_ENTRIES, DEFAULT_STYLE_CACHE_WEIGHT, StyleCache, StyleCacheContext,
-    StyleCacheError, StyleCacheErrorKind, StyleCacheGenerations, StyleCacheNodeIdentity,
-    StyleCacheStats,
-};
-pub use style_dynamic::StyleDynamicClassCompiler;
-pub use style_parameters::{
-    MAX_STYLE_PARAMETER_DECLARATIONS, MAX_STYLE_PARAMETER_NAME_BYTES, MAX_STYLE_PARAMETER_UPDATES,
-    StyleParameterBatch, StyleParameterError, StyleParameterErrorKind, StyleParameterId,
-    StyleParameterInvalidation, StyleParameterUpdate, StyleProgramId,
-};
-pub use style_program::{
-    MAX_STYLE_PROGRAM_DECLARATIONS, StyleProgram, StyleProgramError, compile_style_program,
-    compile_style_program_source, compile_style_program_source_with_extensions,
-    compile_style_program_with_extensions, compile_style_program_with_extensions_and_inspection,
-    compile_style_program_with_inspection,
-};
-pub use style_programs::{
-    MAX_PROGRAM_ATTACHMENTS, MAX_PROGRAM_STORE_BYTES, MAX_REGISTERED_PROGRAMS, OwnedProgramRecord,
-    ProgramEnvironment, ProgramStore, ProgramStyleStats, StyleDiagnostic,
-};
-pub use style_relationship_variants::{
-    ConditionAttributeNamespace, ConditionDiagnostic, ConditionDiagnosticCode, ConditionError,
-    ConditionInvalidation, ConditionNodeEvidence, ConditionOutcome, ConditionState,
-    ConditionTarget, MAX_CONDITION_ATTRIBUTES, MAX_CONDITION_MARKERS, MAX_CONDITION_NAME_BYTES,
-    MAX_CONDITION_TREE_DEPTH, MAX_CONDITION_TREE_NODES, MAX_CONDITION_VALUE_BYTES,
-    MAX_CONDITION_VISITS, MAX_CONTAINER_UPDATES_PER_FRAME, MAX_STYLE_RELATIONSHIP_DEPTH,
-    MAX_STYLE_RELATIONSHIP_EDGES, MAX_STYLE_RELATIONSHIP_FANOUT, MAX_STYLE_RELATIONSHIP_NODES,
-    MAX_STYLE_RELATIONSHIP_PREDICATES, MAX_STYLE_RELATIONSHIP_VARIANTS, RelationshipNode,
-    StyleConditionEngine, StyleRelationshipDependencies, StyleRelationshipDependency,
-    StyleRelationshipError, StyleRelationshipErrorKind, StyleRelationshipEvaluation,
-    StyleRelationshipIndex, StyleRelationshipKind, StyleRelationshipLimits,
-    StyleRelationshipMutation, StyleRelationshipPredicate, StyleRelationshipProgram,
-    StyleRelationshipUpdateInvalidation, StyleRelationshipVariant,
-    StyleRelationshipVariantCompiler, StyleRelationshipVariantInvalidation,
-    compile_style_relationship_variant_source, compile_style_relationship_variants,
-};
 pub use sytui_protocol::{ClipRect, ClipRectError};
 pub(crate) use tree::EngineState;
 pub use tree::{Engine, FrameBaseline, StyleClassCapture, StyleClassProducer, StyleMergeProducer};
@@ -405,7 +386,5 @@ pub use modal_focus::{
 
 #[cfg(test)]
 mod graphics_frame_reference_tests;
-#[cfg(test)]
-mod style_program_source_tests;
 #[cfg(test)]
 mod tests;

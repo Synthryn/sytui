@@ -3,8 +3,8 @@ use std::collections::BTreeMap;
 use sytui_protocol::{HostHandle, NodeGeneration, NodeId, OwnedStyleAuthoring, SessionId};
 
 use super::{EngineState, STYLE_CLASS_DIRTY_FLAGS};
-use crate::style_authoring::{StyleAuthoringNode, StyleAuthoringTheme};
 use crate::{DirtyFlags, EngineError, EngineResult, RichStyleBudget, StyleAuthoringContext};
+use crate::{StyleAuthoringNode, StyleAuthoringTheme};
 
 impl EngineState {
     pub(super) fn set_style_authoring(

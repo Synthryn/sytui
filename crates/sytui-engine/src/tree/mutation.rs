@@ -297,7 +297,7 @@ impl EngineState {
                 "style program was compiled against a different catalog revision",
             ));
         }
-        if self.style_programs.len() >= crate::style_program::MAX_STYLE_PROGRAMS {
+        if self.style_programs.len() >= crate::MAX_STYLE_PROGRAMS {
             return Err(EngineError::invalid_state("style program registry limit exceeded"));
         }
         let id = program.id();

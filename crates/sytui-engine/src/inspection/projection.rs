@@ -71,7 +71,7 @@ fn walk<'a>(
 fn require_capture<'a>(
     catalog: &StyleCatalog,
     program: &'a StyleProgram,
-) -> Result<&'a crate::style_program::StyleProgramWinnerCapture, StyleInspectionError> {
+) -> Result<&'a crate::StyleProgramWinnerCapture, StyleInspectionError> {
     if program.catalog_identity() != crate::StyleCatalogIdentity::from_catalog(catalog) {
         return Err(StyleInspectionError::invalid(
             "style program catalog does not match inspection catalog",
@@ -189,7 +189,7 @@ fn annotate_winner(
     property: &mut StylePropertyInspection,
     catalog: &StyleCatalog,
     program: &StyleProgram,
-    capture: &crate::style_program::StyleProgramWinnerCapture,
+    capture: &crate::StyleProgramWinnerCapture,
 ) {
     let id = property.property;
     let selected = capture.local.get(&id).copied();

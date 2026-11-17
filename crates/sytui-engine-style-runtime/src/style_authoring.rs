@@ -23,7 +23,9 @@ mod utility_source;
 mod variant_order;
 
 pub use api::{StyleAuthoringCompilation, StyleAuthoringContext, compile_style_authoring};
-pub(crate) use storage::{StyleAuthoringNode, StyleAuthoringState, StyleAuthoringTheme};
+pub use storage::StyleAuthoringNode;
+pub use storage::StyleAuthoringState;
+pub use storage::StyleAuthoringTheme;
 
 type AuthoringResult<T> = Result<T, AuthoringError>;
 

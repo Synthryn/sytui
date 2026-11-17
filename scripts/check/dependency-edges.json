@@ -31,6 +31,14 @@
       "sytui-engine-text",
       "sytui-protocol"
     ],
+    "sytui-engine-style-runtime": [
+      "sytui-engine-core",
+      "sytui-engine-css",
+      "sytui-engine-layout",
+      "sytui-engine-paint",
+      "sytui-engine-style",
+      "sytui-protocol"
+    ],
     "sytui-engine": [
       "sytui-engine-core",
       "sytui-engine-css",
@@ -38,6 +46,7 @@
       "sytui-engine-layout",
       "sytui-engine-paint",
       "sytui-engine-style",
+      "sytui-engine-style-runtime",
       "sytui-engine-text",
       "sytui-protocol"
     ],

@@ -63,16 +63,16 @@ const REMEDY_NOT_RETAINED: &str =
 pub(crate) const CODE_NO_EFFECT: &str = "SYTUI_STYLE_NO_EFFECT";
 const REMEDY_NO_EFFECT: &str = "add `flex` (or `grid`) to the same element";
 /// Properties that only a flex or grid container reads.
-pub(crate) const FLEX_ONLY_PROPERTIES: [&str; 4] =
+pub const FLEX_ONLY_PROPERTIES: [&str; 4] =
     ["flex-direction", "flex-wrap", "row-gap", "column-gap"];
 
 /// What a node last evaluated of the programs its ancestors attach to target it.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
-pub(crate) struct InheritedPrograms {
+pub struct InheritedPrograms {
     /// Program identities whose target-side filter is registered with the condition engine.
-    pub(crate) filtered: BTreeSet<u32>,
+    pub filtered: BTreeSet<u32>,
     /// The `(owner, program)` pairs whose declarations applied.
-    pub(crate) applied: Vec<(NodeId, u32)>,
+    pub applied: Vec<(NodeId, u32)>,
 }
 
 /// `@supports` verdicts of the cell route. Tailwind guards its `in oklab` gradient interpolation,
@@ -95,31 +95,31 @@ fn native_conditions() -> StyleConditionEngine {
 
 /// Evaluator state carried by the engine and cloned with each atomic candidate.
 #[derive(Clone, Debug)]
-pub(crate) struct ProgramEval {
-    pub(crate) conditions: StyleConditionEngine,
-    pub(crate) topology_stale: bool,
-    pub(crate) evidence_synced: bool,
-    pub(crate) fed: BTreeMap<NodeId, ConditionNodeEvidence>,
-    pub(crate) environment: ProgramEnvironment,
-    pub(crate) environment_fed: Option<(Option<u32>, ProgramEnvironment)>,
-    pub(crate) container_columns: BTreeMap<NodeId, u32>,
-    pub(crate) container_fed: BTreeMap<NodeId, u32>,
-    pub(crate) outcomes: BTreeMap<ConditionTarget, bool>,
-    pub(crate) evaluated: BTreeMap<NodeId, BTreeSet<u32>>,
+pub struct ProgramEval {
+    pub conditions: StyleConditionEngine,
+    pub topology_stale: bool,
+    pub evidence_synced: bool,
+    pub fed: BTreeMap<NodeId, ConditionNodeEvidence>,
+    pub environment: ProgramEnvironment,
+    pub environment_fed: Option<(Option<u32>, ProgramEnvironment)>,
+    pub container_columns: BTreeMap<NodeId, u32>,
+    pub container_fed: BTreeMap<NodeId, u32>,
+    pub outcomes: BTreeMap<ConditionTarget, bool>,
+    pub evaluated: BTreeMap<NodeId, BTreeSet<u32>>,
     /// Owners with attached child/descendant-targeting programs; `true` when any targets all
     /// descendants rather than only children.
-    pub(crate) targeting: BTreeMap<NodeId, bool>,
+    pub targeting: BTreeMap<NodeId, bool>,
     /// Per targeted node: the filters evaluated for it and the `(owner, program)` pairs applied.
-    pub(crate) inherited: BTreeMap<NodeId, InheritedPrograms>,
-    pub(crate) scope_seen: BTreeMap<NodeId, ThemeScopeId>,
+    pub inherited: BTreeMap<NodeId, InheritedPrograms>,
+    pub scope_seen: BTreeMap<NodeId, ThemeScopeId>,
     /// Custom properties each node's active programs declare, inherited by its descendants.
-    pub(crate) custom_properties: BTreeMap<NodeId, BTreeMap<String, String>>,
-    pub(crate) projected: BTreeSet<NodeId>,
+    pub custom_properties: BTreeMap<NodeId, BTreeMap<String, String>>,
+    pub projected: BTreeSet<NodeId>,
     /// Colour and opacity transitions and keyframe animations of the nodes that declare them.
-    pub(crate) motion: super::ProgramMotion,
+    pub motion: super::ProgramMotion,
     seen: BTreeSet<(u32, String)>,
-    pub(crate) diagnostics: Vec<StyleDiagnostic>,
-    pub(crate) stats: ProgramStyleStats,
+    pub diagnostics: Vec<StyleDiagnostic>,
+    pub stats: ProgramStyleStats,
 }
 
 impl Default for ProgramEval {
@@ -150,7 +150,7 @@ impl Default for ProgramEval {
 
 impl ProgramEval {
     /// Forget everything derived from the previous topology; evidence is fed again.
-    pub(crate) fn reset_topology(&mut self) {
+    pub fn reset_topology(&mut self) {
         self.conditions = native_conditions();
         self.topology_stale = false;
         self.evidence_synced = false;
@@ -170,12 +170,7 @@ impl ProgramEval {
         }
     }
 
-    pub(crate) fn report_lowering(
-        &mut self,
-        handle: HostHandle,
-        candidate: &str,
-        diagnostic: Diagnostic,
-    ) {
+    pub fn report_lowering(&mut self, handle: HostHandle, candidate: &str, diagnostic: Diagnostic) {
         self.report(StyleDiagnostic {
             handle,
             program_id: diagnostic.program_id,
@@ -188,7 +183,7 @@ impl ProgramEval {
         });
     }
 
-    pub(crate) fn report_unretained(
+    pub fn report_unretained(
         &mut self,
         handle: HostHandle,
         candidate: &str,
@@ -208,7 +203,7 @@ impl ProgramEval {
         });
     }
 
-    pub(crate) fn report_no_effect(
+    pub fn report_no_effect(
         &mut self,
         handle: HostHandle,
         candidate: &str,
@@ -227,7 +222,7 @@ impl ProgramEval {
         });
     }
 
-    pub(crate) fn report_condition(
+    pub fn report_condition(
         &mut self,
         handle: HostHandle,
         candidate: &str,
@@ -284,7 +279,7 @@ const fn condition_state(key: StyleLocalStateKey) -> ConditionState {
 }
 
 /// Committed evidence of one node as the condition engine stores it.
-pub(crate) fn condition_evidence(
+pub fn condition_evidence(
     context: &StyleLocalVariantContext,
 ) -> Result<ConditionNodeEvidence, ConditionError> {
     let mut evidence = ConditionNodeEvidence::new();
@@ -317,7 +312,7 @@ pub(crate) fn condition_evidence(
 
 /// CSS cascade order of a lowered declaration, ascending priority: `!important`, then layer
 /// (important inverts layer order), specificity, rule order, candidate group and position.
-pub(crate) fn cascade_rank(
+pub fn cascade_rank(
     declaration: &LoweredDeclaration,
     group: usize,
 ) -> (bool, bool, bool, [u32; 3], u32, usize, u32) {

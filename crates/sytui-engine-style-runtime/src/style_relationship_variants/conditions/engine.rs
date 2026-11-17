@@ -455,7 +455,7 @@ impl StyleConditionEngine {
     }
 
     /// Scope-local color scheme; scope invalidation is owned by the program store.
-    pub(crate) fn evaluate_with_dark(
+    pub fn evaluate_with_dark(
         &mut self,
         target: ConditionTarget,
         condition: &Condition<'_>,

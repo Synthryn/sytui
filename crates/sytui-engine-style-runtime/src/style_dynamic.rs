@@ -93,7 +93,7 @@ impl<'catalog> StyleDynamicClassCompiler<'catalog> {
         self.cache.program(source, theme, context)
     }
 
-    pub(crate) fn compile_with_rich_budget(
+    pub fn compile_with_rich_budget(
         &mut self,
         source: &str,
         theme: &StyleTheme,
@@ -104,7 +104,7 @@ impl<'catalog> StyleDynamicClassCompiler<'catalog> {
     }
 
     /// Compile with winner capture, bypassing the program cache entirely.
-    pub(crate) fn compile_captured(
+    pub fn compile_captured(
         &mut self,
         source: &str,
         theme: &StyleTheme,
@@ -113,7 +113,7 @@ impl<'catalog> StyleDynamicClassCompiler<'catalog> {
         self.cache.captured_program(source, theme, context)
     }
 
-    pub(crate) fn compile_captured_with_rich_budget(
+    pub fn compile_captured_with_rich_budget(
         &mut self,
         source: &str,
         theme: &StyleTheme,

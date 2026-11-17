@@ -80,17 +80,17 @@ struct NodeMotion {
 
 /// Motion state of every node that declares a transition or animation.
 #[derive(Clone, Debug, Default)]
-pub(crate) struct ProgramMotion {
+pub struct ProgramMotion {
     /// Evaluation time of the batch being applied, from the native frame clock.
-    pub(crate) now_micros: u64,
+    pub now_micros: u64,
     nodes: BTreeMap<NodeId, NodeMotion>,
 }
 
 /// What an animated node shows right now: a replacement per remembered key (`None` removes it)
 /// and the spin glyph.
-pub(crate) struct Shown {
-    pub(crate) styles: Vec<(&'static str, Option<PropertyValue>)>,
-    pub(crate) glyph: Option<char>,
+pub struct Shown {
+    pub styles: Vec<(&'static str, Option<PropertyValue>)>,
+    pub glyph: Option<char>,
 }
 
 fn easing(text: &str) -> Option<MotionEasing> {
@@ -391,7 +391,7 @@ fn scale_opacity(
 impl ProgramMotion {
     /// Re-evaluate a node whose retained styles were just recomputed. `styles` holds the
     /// authored values and receives what the node shows now; `shown` is what it showed before.
-    pub(crate) fn restyle(
+    pub fn restyle(
         &mut self,
         node: NodeId,
         declarations: &[(&'static str, LoweredValue)],
@@ -458,18 +458,18 @@ impl ProgramMotion {
     }
 
     /// Whether no node declares motion.
-    pub(crate) fn is_empty(&self) -> bool {
+    pub fn is_empty(&self) -> bool {
         self.nodes.is_empty()
     }
 
     /// Forget a node that left the tree or lost its programs.
-    pub(crate) fn forget(&mut self, node: NodeId) {
+    pub fn forget(&mut self, node: NodeId) {
         self.nodes.remove(&node);
     }
 
     /// Nodes that play something right now, with what they show at the injected time. Finished
     /// tracks are dropped after their final value is reported.
-    pub(crate) fn frames(&mut self) -> Vec<(NodeId, Shown)> {
+    pub fn frames(&mut self) -> Vec<(NodeId, Shown)> {
         let now = self.now_micros;
         let mut frames = Vec::new();
         for (node, motion) in &mut self.nodes {
@@ -490,7 +490,7 @@ impl ProgramMotion {
     }
 
     /// The text a spinning node should show instead of `current` (outer `None`: unchanged).
-    pub(crate) fn glyph_text(
+    pub fn glyph_text(
         &mut self,
         node: NodeId,
         current: Option<&str>,
@@ -516,7 +516,7 @@ impl ProgramMotion {
     }
 
     /// Delay until the next frame while anything plays; `None` when the session is idle.
-    pub(crate) fn wake_delay(&self) -> Option<u64> {
+    pub fn wake_delay(&self) -> Option<u64> {
         self.nodes
             .values()
             .any(|motion| motion.animation_live(self.now_micros) || !motion.tracks.is_empty())

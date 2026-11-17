@@ -109,9 +109,7 @@ impl EngineState {
             .ok_or_else(overflow)?;
         if let Some(theme) = &self.authoring.theme {
             total = total
-                .checked_add(crate::style_authoring::StyleAuthoringTheme::source_bytes(
-                    &theme.source,
-                )?)
+                .checked_add(crate::StyleAuthoringTheme::source_bytes(&theme.source)?)
                 .ok_or_else(overflow)?;
         }
         if let Some(compiler) = &self.style_compiler {

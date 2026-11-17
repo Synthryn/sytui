@@ -749,7 +749,7 @@ impl<'catalog> StyleCache<'catalog> {
 }
 
 impl StyleCache<'_> {
-    pub(crate) fn rich_style_bytes(&self, measure: crate::RichStyleMeasure) -> Option<usize> {
+    pub fn rich_style_bytes(&self, measure: crate::RichStyleMeasure) -> Option<usize> {
         use crate::btree_entry_bytes;
         let mut bytes = 0_usize;
         for entry in self.compilations.values() {

@@ -7,7 +7,7 @@ use crate::{RichStyleMeasure, RichStyleScope, release_rich, reserve_rich};
 use crate::{btree_entry_bytes, is_rich, value_bytes};
 
 impl StyleProgram {
-    pub(crate) fn compile_with_rich_budget(
+    pub fn compile_with_rich_budget(
         catalog: &StyleCatalog,
         theme: &StyleTheme,
         compilation: &StyleValueCompilation,

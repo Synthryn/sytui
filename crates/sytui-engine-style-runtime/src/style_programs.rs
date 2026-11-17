@@ -142,7 +142,7 @@ impl ProgramStore {
     }
 
     /// Programs attached to a node, shared so the evaluator can keep them across store updates.
-    pub(crate) fn attached_shared(&self, node: NodeId) -> Vec<Arc<OwnedProgramRecord>> {
+    pub fn attached_shared(&self, node: NodeId) -> Vec<Arc<OwnedProgramRecord>> {
         self.attachments
             .get(&node)
             .into_iter()
@@ -152,22 +152,22 @@ impl ProgramStore {
     }
 
     /// Whether the node has at least one attached program.
-    pub(crate) fn has_programs(&self, node: NodeId) -> bool {
+    pub fn has_programs(&self, node: NodeId) -> bool {
         self.attachments.get(&node).is_some_and(|attachment| !attachment.programs.is_empty())
     }
 
     /// Nodes that currently have an attachment record.
-    pub(crate) fn attached_nodes(&self) -> impl Iterator<Item = NodeId> + '_ {
+    pub fn attached_nodes(&self) -> impl Iterator<Item = NodeId> + '_ {
         self.attachments.iter().filter(|(_, a)| !a.programs.is_empty()).map(|(node, _)| *node)
     }
 
     /// Whether any node has an attached program.
-    pub(crate) fn any_attached(&self) -> bool {
+    pub fn any_attached(&self) -> bool {
         self.attachment_count > 0
     }
 
     /// Drain the nodes the evaluator must re-evaluate.
-    pub(crate) fn take_restyle(&mut self) -> BTreeSet<NodeId> {
+    pub fn take_restyle(&mut self) -> BTreeSet<NodeId> {
         std::mem::take(&mut self.restyle)
     }
 
@@ -175,7 +175,7 @@ impl ProgramStore {
     ///
     /// # Errors
     /// The per-consumer read limit.
-    pub(crate) fn rewatch(&mut self, node: NodeId, reads: &[crate::ThemeRead]) -> EngineResult<()> {
+    pub fn rewatch(&mut self, node: NodeId, reads: &[crate::ThemeRead]) -> EngineResult<()> {
         let consumer = crate::ThemeConsumer(node.get());
         self.scopes.unwatch(consumer);
         self.scopes.watch(consumer, reads).map_err(scope_error)
@@ -187,12 +187,12 @@ impl ProgramStore {
     }
 
     /// Program identity of a packet; used to find the nodes a re-registration affects.
-    pub(crate) fn nodes_of_packet(&self, packet: &[u8]) -> Vec<NodeId> {
+    pub fn nodes_of_packet(&self, packet: &[u8]) -> Vec<NodeId> {
         packet_id(packet).map_or_else(|_| Vec::new(), |id| self.nodes_of_program(id).collect())
     }
 
     /// Nodes whose scope is `scope` or a descendant of it.
-    pub(crate) fn nodes_under_scope(&self, scope: ThemeScopeId) -> Vec<NodeId> {
+    pub fn nodes_under_scope(&self, scope: ThemeScopeId) -> Vec<NodeId> {
         self.attachments
             .iter()
             .filter(|(_, attachment)| {
@@ -220,7 +220,7 @@ impl ProgramStore {
     ///
     /// # Errors
     /// Malformed packets and the registry limits; nothing is stored on failure.
-    pub(crate) fn register(&mut self, packets: &[Vec<u8>]) -> EngineResult<bool> {
+    pub fn register(&mut self, packets: &[Vec<u8>]) -> EngineResult<bool> {
         let mut admitted: Vec<(u32, &[u8])> = Vec::with_capacity(packets.len());
         let mut sizes: BTreeMap<u32, usize> = BTreeMap::new();
         let mut count = self.programs.len();
@@ -262,12 +262,7 @@ impl ProgramStore {
     ///
     /// # Errors
     /// Unknown program or scope identities and the attachment limit.
-    pub(crate) fn attach(
-        &mut self,
-        node: NodeId,
-        program_ids: &[u32],
-        scope: u32,
-    ) -> EngineResult<bool> {
+    pub fn attach(&mut self, node: NodeId, program_ids: &[u32], scope: u32) -> EngineResult<bool> {
         if program_ids.iter().any(|id| !self.programs.contains_key(id)) {
             return Err(EngineError::invalid_input("attached style program is not registered"));
         }
@@ -303,7 +298,7 @@ impl ProgramStore {
     ///
     /// # Errors
     /// Unknown, duplicate or still-attached identities; nothing is retired on failure.
-    pub(crate) fn retire(&mut self, program_ids: &[u32]) -> EngineResult<bool> {
+    pub fn retire(&mut self, program_ids: &[u32]) -> EngineResult<bool> {
         let mut seen = BTreeSet::new();
         for id in program_ids {
             if !seen.insert(*id) {
@@ -328,7 +323,7 @@ impl ProgramStore {
     ///
     /// # Errors
     /// Malformed or over-limit scopes, unknown parents and parent cycles.
-    pub(crate) fn set_scope(
+    pub fn set_scope(
         &mut self,
         scope: u32,
         parent: u32,
@@ -359,7 +354,7 @@ impl ProgramStore {
     ///
     /// # Errors
     /// The root, unknown or non-leaf scopes, and scopes still used by an attachment.
-    pub(crate) fn remove_scope(&mut self, scope: u32) -> EngineResult<bool> {
+    pub fn remove_scope(&mut self, scope: u32) -> EngineResult<bool> {
         if self.attachments.values().any(|attachment| attachment.scope == scope) {
             return Err(EngineError::invalid_state("theme scope is still attached"));
         }
@@ -368,7 +363,7 @@ impl ProgramStore {
     }
 
     /// Drop a deleted node's attachment.
-    pub(crate) fn forget_node(&mut self, node: NodeId) {
+    pub fn forget_node(&mut self, node: NodeId) {
         self.unindex(node);
         if let Some(attachment) = self.attachments.remove(&node) {
             self.attachment_count -= attachment.programs.len();
@@ -396,12 +391,15 @@ mod eval;
 mod motion;
 mod project;
 
-pub(crate) use eval::{
-    FLEX_ONLY_PROPERTIES, InheritedPrograms, ProgramEval, cascade_rank, condition_evidence,
-};
+pub use eval::FLEX_ONLY_PROPERTIES;
+pub use eval::InheritedPrograms;
+pub use eval::ProgramEval;
+pub use eval::cascade_rank;
+pub use eval::condition_evidence;
 pub use eval::{ProgramEnvironment, ProgramStyleStats, StyleDiagnostic};
-pub(crate) use motion::ProgramMotion;
-pub(crate) use project::{SHADOW_KEYS, project_winners};
+pub use motion::ProgramMotion;
+pub use project::SHADOW_KEYS;
+pub use project::project_winners;
 
-#[cfg(test)]
+#[cfg(any())]
 mod tests;

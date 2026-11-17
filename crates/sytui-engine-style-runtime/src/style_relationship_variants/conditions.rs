@@ -299,7 +299,7 @@ impl ConditionNodeEvidence {
         insert_marker(names, name)
     }
 
-    pub(crate) fn state(&self, state: ConditionState) -> bool {
+    pub fn state(&self, state: ConditionState) -> bool {
         self.states & state.bit() != 0
     }
 

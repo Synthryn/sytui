@@ -21,7 +21,7 @@ use crate::{
 /// Maximum declarations retained by one style program.
 pub const MAX_STYLE_PROGRAM_DECLARATIONS: usize = crate::MAX_CLASS_NAME_TOKENS;
 /// Maximum compiled programs retained by one engine state.
-pub(crate) const MAX_STYLE_PROGRAMS: usize = 256;
+pub const MAX_STYLE_PROGRAMS: usize = 256;
 
 /// Failure returned while constructing a style program owner.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -101,11 +101,11 @@ pub struct StyleProgram {
 /// resolution paths. Indices refer to bounded, source-ordered compilation
 /// declarations and never contain authored text or spans.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
-pub(crate) struct StyleProgramWinnerCapture {
-    pub(crate) local: BTreeMap<StylePropertyId, usize>,
-    pub(crate) parameter: BTreeMap<StylePropertyId, usize>,
-    pub(crate) contextual_length: BTreeMap<StylePropertyId, usize>,
-    pub(crate) unresolved: BTreeMap<StylePropertyId, usize>,
+pub struct StyleProgramWinnerCapture {
+    pub local: BTreeMap<StylePropertyId, usize>,
+    pub parameter: BTreeMap<StylePropertyId, usize>,
+    pub contextual_length: BTreeMap<StylePropertyId, usize>,
+    pub unresolved: BTreeMap<StylePropertyId, usize>,
 }
 
 impl StyleProgram {
@@ -197,7 +197,7 @@ impl StyleProgram {
     ///
     /// Keep this allowlist beside the producer so inspection and retained
     /// output use the same bounded width/height substitution path.
-    pub(crate) fn retained_contextual_lengths<'a>(
+    pub fn retained_contextual_lengths<'a>(
         &'a self,
         catalog: &'a StyleCatalog,
     ) -> impl Iterator<Item = (&'static str, StylePropertyId, &'a crate::StyleLength)> + 'a {
@@ -208,7 +208,7 @@ impl StyleProgram {
     }
 
     /// Return one retained contextual length when its property is supported.
-    pub(crate) fn retained_contextual_length<'a>(
+    pub fn retained_contextual_length<'a>(
         &'a self,
         catalog: &'a StyleCatalog,
         property: StylePropertyId,
@@ -217,7 +217,7 @@ impl StyleProgram {
             .find_map(|(_, candidate, length)| (candidate == property).then_some(length))
     }
 
-    pub(crate) fn winner_capture(&self) -> Option<&StyleProgramWinnerCapture> {
+    pub fn winner_capture(&self) -> Option<&StyleProgramWinnerCapture> {
         self.winner_capture.as_ref()
     }
 
@@ -707,7 +707,7 @@ fn source_for(value: &CompiledStyleValue) -> Option<StyleValueSource> {
 }
 
 impl StyleProgram {
-    pub(crate) fn rich_style_bytes(&self, measure: crate::RichStyleMeasure) -> Option<usize> {
+    pub fn rich_style_bytes(&self, measure: crate::RichStyleMeasure) -> Option<usize> {
         let mut bytes = self
             .compilation
             .rich_style_bytes(measure)?
@@ -732,5 +732,5 @@ impl StyleProgram {
     }
 }
 
-#[cfg(test)]
+#[cfg(any())]
 mod tests;

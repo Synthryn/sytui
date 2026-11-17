@@ -165,12 +165,12 @@ impl StyleCacheContext {
         self
     }
 
-    pub(crate) const fn without_relationship_states(mut self) -> Self {
+    pub const fn without_relationship_states(mut self) -> Self {
         self.relationship_state = [None; 18];
         self
     }
 
-    pub(crate) const fn relationship_state_evidence(
+    pub const fn relationship_state_evidence(
         self,
         kind: StyleRelationshipKind,
         state: StyleLocalStateKey,
@@ -213,7 +213,7 @@ impl StyleCacheContext {
         self.environment
     }
 
-    pub(crate) const fn rich_color_depth(self) -> crate::StyleColorDepth {
+    pub const fn rich_color_depth(self) -> crate::StyleColorDepth {
         match self.environment_evidence {
             Some(evidence)
                 if evidence.capabilities().is_current(self.environment.profile())
