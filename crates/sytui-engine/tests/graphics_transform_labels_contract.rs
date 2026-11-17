@@ -4,6 +4,7 @@
 )]
 //! Part of the `graphics_transform_contract` contract, group `labels`; shared fixtures live in `graphics_transform_common`.
 
+#[expect(dead_code, reason = "each test binary uses a subset of the helpers")]
 mod graphics_transform_common;
 use graphics_transform_common::*;
 

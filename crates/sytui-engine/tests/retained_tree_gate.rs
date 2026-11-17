@@ -100,8 +100,8 @@ fn borrowed_node_views_preserve_identity_and_reject_stale_or_foreign_handles() {
         child.node(),
         child.generation(),
     );
-    assert!(engine.node_ref(stale).is_err());
-    assert!(engine.node_ref(foreign).is_err());
+    engine.node_ref(stale).unwrap_err();
+    engine.node_ref(foreign).unwrap_err();
     engine
         .apply_batch(
             &MutationBatch::new(
@@ -114,7 +114,7 @@ fn borrowed_node_views_preserve_identity_and_reject_stale_or_foreign_handles() {
             .expect("delete batch"),
         )
         .expect("delete");
-    assert!(engine.node_ref(child).is_err());
+    engine.node_ref(child).unwrap_err();
 }
 
 #[test]

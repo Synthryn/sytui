@@ -1,6 +1,6 @@
 use super::*;
 use crate::{
-    PaintColor, RelationshipNode, STYLE_CORE_NAMESPACE, StyleCacheContext, StyleCapabilityEvidence,
+    PaintColor, RelationshipNode, STYLE_CORE_NAMESPACE, StyleCapabilityEvidence,
     StyleCapabilityTier, StyleCatalog, StyleColorDepth, StyleEnvironment,
     StyleEnvironmentGenerations, StyleMotionEvidence, StyleMotionPreference, StyleRouteEvidence,
     StyleRouteKind, StyleTheme, StyleTokenValue, StyleValue,

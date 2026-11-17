@@ -1,3 +1,4 @@
+#[expect(dead_code, reason = "each test binary uses a subset of the helpers")]
 mod protocol_common;
 use protocol_common::*;
 

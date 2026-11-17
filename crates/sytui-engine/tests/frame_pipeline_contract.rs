@@ -3,6 +3,7 @@
     reason = "Contract fixtures use immediate-failure setup assertions in actual tests."
 )]
 
+#[expect(dead_code, reason = "each test binary uses a subset of the helpers")]
 mod frame_pipeline_common;
 use frame_pipeline_common::*;
 

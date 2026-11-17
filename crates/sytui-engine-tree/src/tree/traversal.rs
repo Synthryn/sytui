@@ -502,7 +502,7 @@ mod tests {
 
     use sytui_protocol::{
         BoundedText, CURRENT_PROTOCOL_REVISION, MAX_TEXT_BYTES, Mutation, MutationBatch,
-        NodeGeneration, NodeId, PropertyValue, SessionId, TransactionId,
+        NodeGeneration, PropertyValue, SessionId, TransactionId,
     };
 
     fn handle(node: u64) -> HostHandle {

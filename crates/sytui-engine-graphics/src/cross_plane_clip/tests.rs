@@ -3,9 +3,8 @@ use crate::{
     CURRENT_CUSTOM_PAINT_REVISION, CellRole, CustomPaintCellFallback, CustomPaintFallback,
     CustomPaintGeometry, CustomPaintPayload, CustomPaintPayloadKind, CustomPaintRegistration,
     CustomPaintRegistry, CustomPaintSemanticRole, CustomPaintSemantics, LayoutScroll, LayoutSize,
-    PaintClip, PaintClipChain, PaintClipShape, PaintColor, PaintNode, PaintResourceRef,
-    PaintTransform, StackingMetadata, TextRun, TextRunBuffer, TextStyle, UnicodeProfile,
-    default_unicode_profile,
+    PaintClip, PaintColor, PaintResourceRef, StackingMetadata, TextRun, TextRunBuffer, TextStyle,
+    UnicodeProfile, default_unicode_profile,
 };
 
 fn rect(x: i32, y: i32, width: u32, height: u32) -> PaintRect {

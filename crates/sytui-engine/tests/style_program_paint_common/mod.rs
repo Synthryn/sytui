@@ -1,4 +1,3 @@
-#![allow(dead_code, reason = "each test binary uses a subset of the helpers")]
 use std::{fs, path::Path};
 use sytui_engine::{AnsiColor, AnsiStyleTable, CommittedFrame, Engine, LayoutViewport};
 use sytui_protocol::{

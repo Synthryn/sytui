@@ -1,4 +1,3 @@
-#![allow(dead_code, reason = "each test binary uses a subset of the helpers")]
 use sytui_engine::{
     Engine, FramePipelineOptions, LayoutViewport, PixelDimensions, PixelGeometry,
     PixelGeometryEvidence, PixelGeometryGeneration, PixelGeometryWitness,

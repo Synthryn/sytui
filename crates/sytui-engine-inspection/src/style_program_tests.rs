@@ -1,5 +1,4 @@
 use crate::*;
-use crate::{STYLE_CORE_NAMESPACE, StyleCatalogEntry, StyleRegistryEntry, StyleValueType};
 use sytui_engine_style_runtime::*;
 
 fn catalog() -> &'static StyleCatalog {

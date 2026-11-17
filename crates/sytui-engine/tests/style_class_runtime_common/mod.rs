@@ -1,4 +1,3 @@
-#![allow(dead_code, reason = "each test binary uses a subset of the helpers")]
 use sytui_protocol::{
     BoundedText, CURRENT_PROTOCOL_REVISION, HostHandle, Mutation, MutationBatch, NodeGeneration,
     NodeId, SessionId, TransactionId,

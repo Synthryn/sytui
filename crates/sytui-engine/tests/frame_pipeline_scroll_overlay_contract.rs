@@ -4,6 +4,7 @@
 )]
 //! Part of the `frame_pipeline_contract` contract, group `scroll_overlay`; shared fixtures live in `frame_pipeline_common`.
 
+#[expect(dead_code, reason = "each test binary uses a subset of the helpers")]
 mod frame_pipeline_common;
 use frame_pipeline_common::*;
 

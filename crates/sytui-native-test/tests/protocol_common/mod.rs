@@ -1,4 +1,3 @@
-#![allow(dead_code, reason = "each test binary uses a subset of the helpers")]
 use serde_json::{Map, Value, json};
 use std::error::Error;
 use std::io::{self, BufRead, BufReader, Write};

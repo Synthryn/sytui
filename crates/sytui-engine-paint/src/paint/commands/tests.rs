@@ -1,4 +1,3 @@
-use super::super::PAINT_DEBUG_TRUNCATION_MARKER;
 use super::super::*;
 
 fn resource(value: u64) -> PaintResourceRef {

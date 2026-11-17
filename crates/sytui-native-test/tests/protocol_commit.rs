@@ -1,5 +1,6 @@
 //! Part of the `protocol` contract, group `commit`; shared fixtures live in `protocol_common`.
 
+#[expect(dead_code, reason = "each test binary uses a subset of the helpers")]
 mod protocol_common;
 use protocol_common::*;
 

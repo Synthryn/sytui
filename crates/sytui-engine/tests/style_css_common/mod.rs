@@ -1,6 +1,5 @@
 //! Shared builders for the CSS lowering tests. Defaults are copied from the real
 //! tailwindcss 4.3.5 fixtures (`packages/sytui/test/fixtures/tailwind-records`).
-#![allow(dead_code, reason = "each test binary uses a subset of the helpers")]
 use sytui_engine::style_css::{
     Color, Length, LengthExpr, LengthSum, LoweredSet, LoweredValue, Rgba,
     contract::{Condition, CustomPropertyDefault, Declaration, ProgramRecord, Source, Subject},

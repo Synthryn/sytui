@@ -1,4 +1,3 @@
-#![allow(dead_code, reason = "each test binary uses a subset of the helpers")]
 use sytui_engine::{LayoutAxis, LayoutLength, LayoutNode};
 
 pub(crate) fn root(children: Vec<LayoutNode>, width: u32, height: u32) -> LayoutNode {

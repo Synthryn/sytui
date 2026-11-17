@@ -535,7 +535,7 @@ fn cursor_after_atoms(
     column: usize,
 ) -> Option<CursorLocation> {
     let requested = cursor?;
-    (requested.offset == atoms.last().map_or(0, |atom| atom.source_end)).then(|| CursorLocation {
+    (requested.offset == atoms.last().map_or(0, |atom| atom.source_end)).then_some(CursorLocation {
         row,
         column,
         shape: requested.shape,

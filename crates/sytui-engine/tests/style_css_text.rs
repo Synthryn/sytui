@@ -1,4 +1,5 @@
 //! Typography lowering plus variable resolution, diagnostics and bounds.
+#[expect(dead_code, reason = "each test binary uses a subset of the helpers")]
 mod style_css_common;
 
 use style_css_common::{TestResult, keys, lower, px, record, value};

@@ -1,6 +1,7 @@
 //! Layout-family lowering: display, flex, grid, spacing, sizing, position, overflow.
 //! Declarations are those emitted by tailwindcss 4.3.5 (see the tailwind-records fixtures);
 //! expectations come from CSS semantics (1rem = 16px, signed margins, CSS shorthand order).
+#[expect(dead_code, reason = "each test binary uses a subset of the helpers")]
 mod style_css_common;
 
 use style_css_common::{TestResult, keys, lower, px, record, sum, value};

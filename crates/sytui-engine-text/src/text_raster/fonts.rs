@@ -358,7 +358,7 @@ impl FontSystem {
     fn load(&mut self, id: ID, weight: u16) -> Option<Arc<LoadedFace>> {
         let key = FaceKey { id, weight };
         if let Some(face) = self.faces.get(&key) {
-            return Some(Arc::clone(&face));
+            return Some(Arc::clone(face));
         }
         let (source, index) = self.db.face_source(id)?;
         let base = match source {

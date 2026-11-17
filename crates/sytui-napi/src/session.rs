@@ -218,10 +218,6 @@ impl NativeSession {
     /// Returns a binding error when the batch or scene witness is malformed,
     /// the queue is full, or the session is closed.
     #[expect(
-        clippy::allow_attributes,
-        reason = "The generated Node-API method needs this compatibility exception."
-    )]
-    #[allow(
         clippy::too_many_arguments,
         reason = "The Node-API positional signature carries the bounded context and target map."
     )]

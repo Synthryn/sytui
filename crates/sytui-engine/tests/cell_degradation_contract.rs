@@ -6,6 +6,7 @@
 //! authored scene (gradient stops, geometry, alpha arithmetic) and from the
 //! standard xterm/ANSI palettes, never from the engine's own conversions.
 
+#[expect(dead_code, reason = "each test binary uses a subset of the helpers")]
 mod cell_degradation_common;
 use cell_degradation_common::*;
 

@@ -169,8 +169,7 @@ fn raw_mode_startup_failure_attempts_immediate_restoration() {
     platform.inner.fail_next(FakePlatformOperation::EnableRawMode, PlatformError::Failed);
 
     let error = TerminalSession::open(FakeTerminalIo::default(), platform)
-        .err()
-        .expect("raw-mode startup failure is visible");
+        .expect_err("raw-mode startup failure is visible");
 
     assert_eq!(error, OpenError::RawMode { error: PlatformError::Failed, raw_mode_restore: None });
     assert_eq!(
@@ -187,8 +186,7 @@ fn raw_mode_startup_cleanup_failure_is_reported() {
     platform.inner.fail_next(FakePlatformOperation::DisableRawMode, PlatformError::Failed);
 
     let error = TerminalSession::open(FakeTerminalIo::default(), platform)
-        .err()
-        .expect("raw-mode startup failure is visible");
+        .expect_err("raw-mode startup failure is visible");
 
     assert_eq!(
         error,
@@ -210,8 +208,7 @@ fn alternate_screen_startup_failure_restores_all_acquired_modes() {
     platform.inner.fail_next(FakePlatformOperation::EnterAlternateScreen, PlatformError::Failed);
 
     let error = TerminalSession::open(FakeTerminalIo::default(), platform)
-        .err()
-        .expect("alternate-screen startup failure is visible");
+        .expect_err("alternate-screen startup failure is visible");
 
     assert!(matches!(
         error,
@@ -241,8 +238,7 @@ fn alternate_screen_startup_cleanup_failures_are_reported_together() {
     platform.inner.fail_next(FakePlatformOperation::DisableRawMode, PlatformError::Failed);
 
     let error = TerminalSession::open(FakeTerminalIo::default(), platform)
-        .err()
-        .expect("alternate-screen startup failure is visible");
+        .expect_err("alternate-screen startup failure is visible");
 
     assert_eq!(
         error,

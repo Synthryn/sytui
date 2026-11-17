@@ -1,4 +1,3 @@
-#![allow(dead_code, reason = "each test binary uses a subset of the helpers")]
 use sytui_engine::{
     AnsiCapabilities, AnsiColorDepth, AnsiEncodeOptions, Engine, FramePipelineOptions,
     LayoutViewport,

@@ -103,13 +103,12 @@ impl DeferredUploads {
         match step {
             Step::Wait => {}
             Step::Retry if self.remaining > 1 => self.remaining -= 1,
-            Step::Retry => return None,
             // Stop when a frame admitted nothing new: what remains cannot fit this terminal.
             Step::Wrote(left) if left > 0 && left < self.deferred && self.remaining > 1 => {
                 self.deferred = left;
                 self.remaining -= 1;
             }
-            Step::Wrote(_) | Step::End => return None,
+            Step::Wrote(_) | Step::End | Step::Retry => return None,
         }
         self.due = Instant::now() + DEFERRED_UPLOAD_DELAY;
         Some(self)

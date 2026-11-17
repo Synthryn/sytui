@@ -128,7 +128,7 @@ impl RasterCache {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{GraphicsFrameResource, PaintResourceRef};
+    use crate::PaintResourceRef;
 
     fn key(value: u64) -> RasterKey {
         RasterKey::from_parts(value, value)
