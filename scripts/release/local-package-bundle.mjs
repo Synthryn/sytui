@@ -6,6 +6,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readdirSync,
+  renameSync,
   realpathSync,
   rmSync,
   statSync,
@@ -47,7 +48,7 @@ const HELP = `Usage: npm run bundle:local -- <directory>
 
 Materialize the built public SyTUI package closure into a new caller-owned directory.
 The command is offline, does not build or publish packages, and requires a verified
-native artifact plus the repository-source sytui-secure-publish helper.
+native artifact.
 `;
 
 function assertSupportedNode(version) {
@@ -152,142 +153,9 @@ function assertExternalOutput(root, output) {
   }
 }
 
-function directoryIdentity(path) {
-  let metadata;
-  try {
-    metadata = lstatSync(path, { bigint: true });
-  } catch (error) {
-    throw new Error(`local package bundle staging changed during publication: ${path}`, {
-      cause: error,
-    });
-  }
-  if (!metadata.isDirectory() || metadata.isSymbolicLink()) {
-    throw new Error(`local package bundle staging changed during publication: ${path}`);
-  }
-  return Object.freeze({ device: metadata.dev, inode: metadata.ino });
-}
-
-function securePublisherInvocation(root, platform = process.platform) {
-  if (platform !== "darwin" && platform !== "linux") {
-    throw new Error(
-      "local package bundle secure publisher requires macOS or Linux; run the command on a supported host",
-    );
-  }
-  const manifest = join(root, "crates", "sytui-secure-publish", "Cargo.toml");
-  let metadata;
-  try {
-    metadata = lstatSync(manifest);
-  } catch (error) {
-    if (error?.code === "ENOENT") {
-      throw new Error(
-        "local package bundle requires the repository sytui-secure-publish manifest; " +
-          "run from a complete SyTUI checkout and retry",
-        { cause: error },
-      );
-    }
-    throw error;
-  }
-  if (metadata.isSymbolicLink() || !metadata.isFile()) {
-    throw new Error(`local package bundle helper manifest is not a regular file: ${manifest}`);
-  }
-  const repository = realpathSync(root);
-  const resolved = realpathSync(manifest);
-  if (resolved !== repository && !resolved.startsWith(`${repository}${sep}`)) {
-    throw new Error(`local package bundle helper manifest escaped the repository: ${manifest}`);
-  }
-  return Object.freeze({
-    command: platform === "win32" ? "cargo.exe" : "cargo",
-    args: ["run", "--quiet", "--locked", "--offline", "--manifest-path", manifest, "--"],
-  });
-}
-
-export function runSecurePublisher(
-  staging,
-  output,
-  {
-    root = ROOT,
-    platform = process.platform,
-    execute = runCommand,
-    stagingParent = realpathSync(dirname(staging)),
-    outputParent = realpathSync(dirname(output)),
-    stagingIdentity = directoryIdentity(staging),
-    outputParentIdentity = directoryIdentity(outputParent),
-    inventory = packagedClosureInventory(staging),
-  } = {},
-) {
-  const invocation = securePublisherInvocation(root, platform);
-  const options = {
-    cwd: root,
-    env: process.env,
-    label: "running the locked repository secure publisher",
-  };
-  const stagingPath = join(stagingParent, basename(staging));
-  const outputPath = join(outputParent, basename(output));
-  const expectedIdentityArgs = [
-    String(stagingIdentity.device),
-    String(stagingIdentity.inode),
-    String(outputParentIdentity.device),
-    String(outputParentIdentity.inode),
-  ];
-  try {
-    execute(
-      invocation.command,
-      [
-        ...invocation.args,
-        "publish",
-        stagingPath,
-        outputPath,
-        ...expectedIdentityArgs,
-        JSON.stringify(inventory),
-      ],
-      {
-        ...options,
-        label: "publishing the local bundle with retained descriptors",
-      },
-    );
-    return Object.freeze({ stagingRetained: staging });
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    if (/offline|no matching package|failed to download|could not find/iu.test(message)) {
-      throw new Error(
-        "local package bundle secure publisher cache is unavailable; run `cargo fetch --locked` with network access, then retry; " +
-          `staging retained at ${staging}`,
-        { cause: error },
-      );
-    }
-    throw new Error(`${message}; staging retained at ${staging}`, { cause: error });
-  }
-}
-
-let activePublication = false;
-
-export function publishBundle(
-  staging,
-  output,
-  {
-    publisher = runSecurePublisher,
-    stagingParent = realpathSync(dirname(staging)),
-    outputParent = realpathSync(dirname(output)),
-    stagingIdentity = directoryIdentity(staging),
-    outputParentIdentity = directoryIdentity(outputParent),
-    inventory = packagedClosureInventory(staging),
-  } = {},
-) {
-  if (activePublication) {
-    throw new Error("local package bundle publication is already running in this process");
-  }
-  activePublication = true;
-  try {
-    return publisher(staging, output, {
-      stagingParent,
-      outputParent,
-      stagingIdentity,
-      outputParentIdentity,
-      inventory,
-    });
-  } finally {
-    activePublication = false;
-  }
+export function publishBundle(staging, output) {
+  assertDestinationAbsent(output);
+  renameSync(staging, output);
 }
 
 function writeConsumer(directory, bundleDirectory, records) {
@@ -425,10 +293,7 @@ function runLocalPackageBundleUnchecked({
   assertExternalOutput(root, output);
   assertDestinationAbsent(output);
   mkdirSync(dirname(output), { recursive: true });
-  const outputParent = realpathSync(dirname(output));
   const staging = mkdtempSync(join(dirname(output), `.${basename(output)}.tmp-`));
-  const stagingIdentity = directoryIdentity(staging);
-  const outputParentIdentity = directoryIdentity(outputParent);
   let cacheDirectory = mkdtempSync(join(tmpdir(), "sytui-local-bundle-npm-"));
   const packageOutput = join(staging, PACKAGED_CLOSURE_PACKAGE_DIRECTORY);
   const showcaseOutput = join(staging, PACKAGED_CLOSURE_SHOWCASE_DIRECTORY);
@@ -489,18 +354,8 @@ function runLocalPackageBundleUnchecked({
     });
     rmSync(cacheDirectory, { force: true, recursive: true });
     cacheDirectory = undefined;
-    const publication = publish(staging, output, {
-      stagingParent: outputParent,
-      outputParent,
-      stagingIdentity,
-      outputParentIdentity,
-      inventory,
-    });
-    return Object.freeze({
-      directory: output,
-      manifest: Object.freeze(manifest),
-      stagingRetained: publication?.stagingRetained ?? staging,
-    });
+    publish(staging, output);
+    return Object.freeze({ directory: output, manifest: Object.freeze(manifest) });
   } finally {
     if (cacheDirectory !== undefined) {
       rmSync(cacheDirectory, { force: true, recursive: true });
@@ -532,8 +387,7 @@ if (invokedPath === import.meta.url) {
     } else {
       const bundle = runLocalPackageBundle({ outputDirectory: options.outputDirectory });
       process.stdout.write(
-        `sytui-local-bundle: ${String(bundle.manifest.packages.length)} packages in ${bundle.directory}; ` +
-          `staging retained at ${bundle.stagingRetained}\n`,
+        `sytui-local-bundle: ${String(bundle.manifest.packages.length)} packages in ${bundle.directory}\n`,
       );
     }
   } catch (error) {

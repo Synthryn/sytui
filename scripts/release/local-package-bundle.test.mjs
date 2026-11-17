@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { execFile, execFileSync } from "node:child_process";
+import { execFile } from "node:child_process";
 import {
   cpSync,
   existsSync,
@@ -7,20 +7,17 @@ import {
   mkdtempSync,
   readFileSync,
   readdirSync,
-  renameSync,
   rmSync,
-  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { promisify } from "node:util";
-import test, { before } from "node:test";
+import test from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import {
   parseArguments,
   publishBundle,
-  runSecurePublisher,
   runConsumerSmoke,
   runLocalPackageBundle,
 } from "./local-package-bundle.mjs";
@@ -33,25 +30,6 @@ import {
 const execFileAsync = promisify(execFile);
 const repositoryRoot = join(dirname(fileURLToPath(import.meta.url)), "../..");
 const NAMES = Object.freeze(["sytui"]);
-const securePublisherManifest = join(
-  repositoryRoot,
-  "crates",
-  "sytui-secure-publish",
-  "Cargo.toml",
-);
-
-// Publishing runs `cargo run` for the secure publisher under a 120 s command
-// timeout. On a cold or busy machine that window is spent compiling, so build it
-// once here, without a timeout, and the publishing tests only start the binary.
-before(() => {
-  if (existsSync(securePublisherManifest)) {
-    execFileSync(
-      "cargo",
-      ["build", "--quiet", "--locked", "--offline", "--manifest-path", securePublisherManifest],
-      { cwd: repositoryRoot, stdio: "inherit" },
-    );
-  }
-});
 
 function fixture() {
   const root = mkdtempSync(join(tmpdir(), "sytui-local-package-bundle-test-"));
@@ -305,30 +283,21 @@ void test("runs a hermetic Node 22 consumer against the packed archives", () => 
   }
 });
 
-void test(
-  "publishes through the repository-built descriptor helper",
-  { skip: !existsSync(securePublisherManifest) },
-  () => {
-    const value = fixture();
-    const output = join(value.outputRoot, "descriptor-bundle");
-    try {
-      const result = runLocalPackageBundle({
-        ...options(value, output),
-        root: repositoryRoot,
-        publish: publishBundle,
-      });
-      assert.equal(readFileSync(join(output, "packages/sytui-0.0.0.tgz"), "utf8"), "sytui");
-      assert.equal(
-        readdirSync(value.outputRoot).some((name) => name.startsWith(".descriptor-bundle.tmp-")),
-        true,
-      );
-      assert.ok(existsSync(result.stagingRetained));
-    } finally {
-      rmSync(value.root, { force: true, recursive: true });
-      rmSync(value.outputRoot, { force: true, recursive: true });
-    }
-  },
-);
+void test("publishes by moving the validated staging directory into place", () => {
+  const value = fixture();
+  const output = join(value.outputRoot, "bundle");
+  try {
+    runLocalPackageBundle({ ...options(value, output), publish: publishBundle });
+    assert.equal(readFileSync(join(output, "packages/sytui-0.0.0.tgz"), "utf8"), "sytui");
+    assert.equal(
+      readdirSync(value.outputRoot).some((name) => name.startsWith(".bundle.tmp-")),
+      false,
+    );
+  } finally {
+    rmSync(value.root, { force: true, recursive: true });
+    rmSync(value.outputRoot, { force: true, recursive: true });
+  }
+});
 
 void test("fails closed with a stable native-artifact remedy", () => {
   const value = fixture();
@@ -408,7 +377,7 @@ void test("rejects a checkout output and preserves a destination created during 
             },
           }),
         ),
-      /destination already exists/u,
+      /already exists/u,
     );
     assert.equal(readFileSync(join(output, "keep.txt"), "utf8"), "keep");
   } finally {
@@ -431,195 +400,9 @@ void test("does not replace an empty destination created during publish", () => 
             },
           }),
         ),
-      /destination already exists/u,
+      /already exists/u,
     );
     assert.deepEqual(readdirSync(output), []);
-  } finally {
-    rmSync(value.root, { force: true, recursive: true });
-    rmSync(value.outputRoot, { force: true, recursive: true });
-  }
-});
-
-for (const { name, mutate } of [
-  {
-    name: "bytes",
-    mutate: (staging) => writeFileSync(join(staging, "manifest.json"), "changed\n"),
-  },
-  {
-    name: "symlinks",
-    mutate: (staging) => {
-      rmSync(join(staging, "manifest.json"));
-      writeFileSync(join(staging, "outside"), "outside\n");
-      symlinkSync(join(staging, "outside"), join(staging, "manifest.json"));
-    },
-  },
-  {
-    name: "additions",
-    mutate: (staging) => writeFileSync(join(staging, "added.txt"), "added\n"),
-  },
-]) {
-  void test(`rejects ${name} replacement after validation`, () => {
-    const value = fixture();
-    const output = join(value.outputRoot, `bundle-${name}`);
-    try {
-      assert.throws(
-        () =>
-          runLocalPackageBundle(
-            options(value, output, {
-              publish(staging, destination, publication) {
-                mutate(staging);
-                publishBundle(staging, destination, publication);
-              },
-            }),
-          ),
-        /staging|inventory|source file/u,
-      );
-      assert.equal(existsSync(output), false);
-    } finally {
-      rmSync(value.root, { force: true, recursive: true });
-      rmSync(value.outputRoot, { force: true, recursive: true });
-    }
-  });
-}
-
-void test("uses one locked cargo invocation without helper self-reporting", () => {
-  const value = fixture();
-  const staging = join(value.root, "staging");
-  const output = join(value.outputRoot, "bundle");
-  mkdirSync(staging);
-  writeFileSync(join(staging, "manifest.json"), "manifest\n");
-  const calls = [];
-  try {
-    runSecurePublisher(staging, output, {
-      root: repositoryRoot,
-      stagingIdentity: {
-        device: 9_007_199_254_740_993n,
-        inode: 9_007_199_254_740_997n,
-      },
-      outputParentIdentity: {
-        device: 9_007_199_254_740_999n,
-        inode: 9_007_199_254_741_001n,
-      },
-      execute(command, args) {
-        calls.push({ command, args });
-        return "";
-      },
-    });
-    assert.equal(calls.length, 1);
-    assert.equal(calls[0]?.command, process.platform === "win32" ? "cargo.exe" : "cargo");
-    assert.deepEqual(calls[0]?.args.slice(0, 6), [
-      "run",
-      "--quiet",
-      "--locked",
-      "--offline",
-      "--manifest-path",
-      join(repositoryRoot, "crates/sytui-secure-publish/Cargo.toml"),
-    ]);
-    assert.equal(calls[0]?.args[6], "--");
-    assert.equal(calls[0]?.args["length"] > 10, true);
-    assert.equal(calls[0]?.args.at(-5), "9007199254740993");
-    assert.equal(calls[0]?.args.at(-4), "9007199254740997");
-  } finally {
-    rmSync(value.root, { force: true, recursive: true });
-    rmSync(value.outputRoot, { force: true, recursive: true });
-  }
-});
-
-void test("reports a stable offline cache remedy", () => {
-  const value = fixture();
-  const staging = join(value.root, "staging");
-  const output = join(value.outputRoot, "bundle");
-  mkdirSync(staging);
-  writeFileSync(join(staging, "manifest.json"), "manifest\n");
-  try {
-    assert.throws(
-      () =>
-        runSecurePublisher(staging, output, {
-          root: repositoryRoot,
-          execute() {
-            throw new Error("cargo offline: no matching package named missing-cache");
-          },
-        }),
-      /secure publisher cache is unavailable; run `cargo fetch --locked`/u,
-    );
-  } finally {
-    rmSync(value.root, { force: true, recursive: true });
-    rmSync(value.outputRoot, { force: true, recursive: true });
-  }
-});
-
-void test("retains the validated staging directory when it is replaced", () => {
-  const value = fixture();
-  const output = join(value.outputRoot, "bundle");
-  let originalStaging;
-  let replacementStaging;
-  try {
-    assert.throws(
-      () =>
-        runLocalPackageBundle(
-          options(value, output, {
-            publish(staging, destination, publication) {
-              originalStaging = join(value.outputRoot, "original-staging");
-              replacementStaging = staging;
-              renameSync(staging, originalStaging);
-              mkdirSync(replacementStaging);
-              writeFileSync(join(replacementStaging, "evil.txt"), "evil");
-              publishBundle(staging, destination, publication);
-            },
-          }),
-        ),
-      /staging was replaced after validation/u,
-    );
-    assert.equal(readFileSync(join(replacementStaging, "evil.txt"), "utf8"), "evil");
-    assert.ok(existsSync(originalStaging));
-  } finally {
-    rmSync(value.root, { force: true, recursive: true });
-    rmSync(value.outputRoot, { force: true, recursive: true });
-  }
-});
-
-void test("rejects same-process publication reentry", () => {
-  const value = fixture();
-  const output = join(value.outputRoot, "bundle");
-  try {
-    assert.throws(
-      () =>
-        runLocalPackageBundle(
-          options(value, output, {
-            publish(staging, destination) {
-              publishBundle(staging, destination, {
-                publisher() {
-                  publishBundle(staging, destination, { publisher: () => {} });
-                },
-              });
-            },
-          }),
-        ),
-      /publication is already running in this process/u,
-    );
-  } finally {
-    rmSync(value.root, { force: true, recursive: true });
-    rmSync(value.outputRoot, { force: true, recursive: true });
-  }
-});
-
-void test("binds the inventory snapshot across closure validation", () => {
-  const value = fixture();
-  const output = join(value.outputRoot, "snapshot-bundle");
-  try {
-    assert.throws(
-      () =>
-        runLocalPackageBundle(
-          options(value, output, {
-            validateClosure(staging) {
-              writeFileSync(join(staging, "validated-after-snapshot.txt"), "unexpected\n");
-            },
-            publish: publishBundle,
-          }),
-        ),
-      /inventory|staging/u,
-    );
-    assert.equal(existsSync(output), false);
   } finally {
     rmSync(value.root, { force: true, recursive: true });
     rmSync(value.outputRoot, { force: true, recursive: true });

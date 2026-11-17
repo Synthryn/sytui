@@ -289,12 +289,10 @@ npm run bundle:local -- "$BUNDLE_DIR"
 
 The bundle command only packs already-built outputs, runs an offline Node 22
 consumer smoke, and never writes archives or generated files into the
-checkout. It uses only the locked repository-source `sytui-secure-publish` helper,
-reports the retained staging path for explicit cleanup, and fails closed when
-either the helper or host package's verified native artifact is unavailable.
-Terminated commands distinguish exit codes from signals and retain child PID,
-status and signal in the error cause. Concurrent publication fixtures wait for
-all child outcomes before removing shared roots, including after a failure.
+checkout. The finished closure is moved into the caller-owned directory, and the
+command fails closed when the host package's verified native artifact is
+unavailable. Terminated commands distinguish exit codes from signals and retain
+child PID, status and signal in the error cause.
 
 ## Worktree and handoff flow
 
