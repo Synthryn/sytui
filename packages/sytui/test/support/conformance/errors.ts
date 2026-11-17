@@ -60,7 +60,6 @@ export function scenarioSuccess<Value>(value: Value): ScenarioRunnerResult<Value
 }
 
 function defaultOperation(code: ScenarioRunnerErrorCode): ScenarioRunnerOperation {
-  if (code === "SYTUI_GOLDEN_AUTHORIZATION_REQUIRED") return "golden.update";
   if (code === "SYTUI_SCENARIO_MINIMIZATION_BUDGET") return "scenario.minimize";
   if (code === "SYTUI_DIAGNOSTIC_INVALID") return "diagnostics.doctor";
   if (

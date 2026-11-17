@@ -2,9 +2,7 @@ import canonicalValues from "../../../../spec/sytui/canonical-values.json" with 
 import type { ScenarioEvent } from "../../src/spec/index.ts";
 import { describe, expect, it } from "vitest";
 import {
-  authorizeGoldenUpdate,
   compareReplayHashes,
-  createGoldenArtifact,
   formatStructuralDiff,
   loadScenario,
   replayScenario,
@@ -452,44 +450,6 @@ describe("SyTUI deterministic scenario runner", () => {
       expected: "null",
     });
     expect(formatStructuralDiff(nullDiff)).toContain("received <missing>");
-  });
-
-  it("requires reason, contract revision, and profile for golden updates", () => {
-    expect(requireError(authorizeGoldenUpdate({})).code).toBe(
-      "SYTUI_GOLDEN_AUTHORIZATION_REQUIRED",
-    );
-    expect(
-      requireError(
-        authorizeGoldenUpdate({
-          reason: "refresh",
-          contractRevision: "scenarios:0.1",
-          profileVersion: "p1",
-          reviewedDiff: true,
-        }),
-      ).received,
-    ).toEqual(["scenarios:0.1"]);
-
-    const artifact = requireSuccess(
-      createGoldenArtifact(scenarioFixture, {
-        reason: "refresh deterministic fixture",
-        contractRevision: "scenarios:0.2",
-        profileVersion: "unicode-17-narrow-v1",
-        reviewedDiff: true,
-      }),
-    );
-    expect(artifact.canonicalJson).toContain("refresh deterministic fixture");
-    expect(artifact.sha256).toMatch(/^[0-9a-f]{64}$/u);
-
-    const forged = createGoldenArtifact(
-      { value: scenarioFixture, canonicalJson: "forged", scenarioHash: "0".repeat(64) },
-      {
-        reason: "refresh deterministic fixture",
-        contractRevision: "scenarios:0.2",
-        profileVersion: "unicode-17-narrow-v1",
-        reviewedDiff: true,
-      },
-    );
-    expect(requireError(forged).code).toBe("SYTUI_SCENARIO_INVALID");
   });
 });
 

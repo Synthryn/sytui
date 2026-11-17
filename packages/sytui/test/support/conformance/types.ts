@@ -10,8 +10,7 @@ export type ScenarioRunnerErrorCode =
   | "SYTUI_INSPECTOR_MALFORMED"
   | "SYTUI_INSPECTOR_BACKPRESSURE"
   | "SYTUI_INSPECTOR_DISCONNECTED"
-  | "SYTUI_INSPECTOR_FAILURE"
-  | "SYTUI_GOLDEN_AUTHORIZATION_REQUIRED";
+  | "SYTUI_INSPECTOR_FAILURE";
 
 export type ScenarioRunnerOperation =
   | "scenario.load"
@@ -21,8 +20,7 @@ export type ScenarioRunnerOperation =
   | "scenario.minimize"
   | "diagnostics.doctor"
   | "diagnostics.trace"
-  | "diagnostics.inspect"
-  | "golden.update";
+  | "diagnostics.inspect";
 
 export type ScenarioRunnerErrorClass = "invalid-input" | "unavailable" | "unsupported";
 
@@ -194,18 +192,4 @@ export interface StructuralDiffResult {
 export interface HashComparison {
   readonly equal: boolean;
   readonly differences: readonly StructuralDifference[];
-}
-
-export interface GoldenUpdateAuthorization {
-  readonly reason: string;
-  readonly contractRevision: string;
-  readonly profileVersion: string;
-  readonly reviewedDiff: boolean;
-}
-
-export interface GoldenArtifact {
-  readonly authorization: GoldenUpdateAuthorization;
-  readonly scenario: Scenario;
-  readonly canonicalJson: string;
-  readonly sha256: string;
 }

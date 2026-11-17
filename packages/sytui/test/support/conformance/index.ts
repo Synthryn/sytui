@@ -13,7 +13,6 @@ export {
   structuralDiff,
   structuralDiffUnknown,
 } from "./diff.ts";
-export { authorizeGoldenUpdate, createGoldenArtifact } from "./golden.ts";
 export { minimizeScenario } from "./minimizer.ts";
 export { PRIVACY_LIMITS, redactJsonValue, redactText } from "./privacy.ts";
 export {
@@ -53,8 +52,6 @@ export {
   type EvidenceArtifact,
   type EvidenceClass,
   type EvidenceStatus,
-  type GoldenArtifact,
-  type GoldenUpdateAuthorization,
   type HashComparison,
   type LoadedScenario,
   type ReplayEventRecord,
