@@ -39,10 +39,6 @@ pub(super) fn validate_length(value: LayoutLength, label: &str) -> Result<(), St
     }
 }
 
-#[expect(
-    clippy::too_many_lines,
-    reason = "The canonical StyleIR lowering keeps accepted property mappings together."
-)]
 pub(super) fn apply_style_value(
     style: &mut StyleIR,
     catalog: &StyleCatalog,

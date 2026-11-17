@@ -173,7 +173,7 @@ fn unicode_admission_rejects_oversized_payloads_before_decoding() {
 fn native_segmentation_and_widths_match_the_unicode_17_grapheme_contract() {
     let corpus = include_str!("../../../spec/sytui/unicode/GraphemeBreakTest-17.0.0.txt");
     let width_corpus = include_str!("../../../spec/sytui/unicode/GraphemeWidthTest-17.0.0.txt");
-    let width_rows = width_corpus.lines().filter(|line| !line.starts_with("#")).collect::<Vec<_>>();
+    let width_rows = width_corpus.lines().filter(|line| !line.starts_with('#')).collect::<Vec<_>>();
     assert_eq!(width_rows.len(), 766);
     let profiles = [default_unicode_profile(), CJK_WIDE_UNICODE_PROFILE];
     let mut vector_count = 0;
@@ -204,10 +204,10 @@ fn native_segmentation_and_widths_match_the_unicode_17_grapheme_contract() {
             expected_boundaries.push((start, source.len()));
         }
         let (narrow_widths, wide_widths) =
-            width_rows[vector_count].split_once("|").expect("native width row profiles");
+            width_rows[vector_count].split_once('|').expect("native width row profiles");
         let parse_widths = |widths: &str| {
             widths
-                .split(",")
+                .split(',')
                 .map(|width| width.parse::<usize>().expect("native grapheme width"))
                 .collect::<Vec<_>>()
         };

@@ -21,10 +21,6 @@ use sytui_engine_core::{
 };
 use sytui_engine_css::style_css;
 #[cfg(test)]
-#[expect(
-    clippy::wildcard_imports,
-    reason = "unit tests address the sibling engine surface through crate::"
-)]
 use sytui_engine_frame::*;
 use sytui_engine_frame::{
     AnsiColor, AnsiColorDepth, AnsiStyleTable, COMPACT_STYLE_MARKER, CommittedFrame, CompactColor,
@@ -37,10 +33,6 @@ use sytui_engine_frame::{
     truecolor_rgba,
 };
 #[cfg(test)]
-#[expect(
-    clippy::wildcard_imports,
-    reason = "unit tests address the sibling engine surface through crate::"
-)]
 use sytui_engine_graphics::*;
 use sytui_engine_graphics::{
     CellInterior, CrossPlaneClipChain, CrossPlaneLogicalVisibility, GraphicsBudget,
@@ -50,10 +42,6 @@ use sytui_engine_graphics::{
     plan_cross_plane_damage,
 };
 #[cfg(test)]
-#[expect(
-    clippy::wildcard_imports,
-    reason = "unit tests address the sibling engine surface through crate::"
-)]
 use sytui_engine_inspection::*;
 use sytui_engine_inspection::{
     ResolvedStyleInspection, StyleInspectionError, StyleInspectionProjectionPlan,
@@ -61,10 +49,6 @@ use sytui_engine_inspection::{
     inspect_token_variants, plan_canonical_projection,
 };
 #[cfg(test)]
-#[expect(
-    clippy::wildcard_imports,
-    reason = "unit tests address the sibling engine surface through crate::"
-)]
 use sytui_engine_layout::*;
 use sytui_engine_layout::{
     FocusGeometryErrorKind, FocusTarget, GeometryFailure, GeometryLookup,
@@ -83,10 +67,6 @@ use sytui_engine_layout::{
     validate_target,
 };
 #[cfg(test)]
-#[expect(
-    clippy::wildcard_imports,
-    reason = "unit tests address the sibling engine surface through crate::"
-)]
 use sytui_engine_paint::*;
 use sytui_engine_paint::{
     BorderEdge, BorderLineStyle, CornerRadii, CustomPaintCapability, CustomPaintCellFallback,
@@ -103,10 +83,6 @@ use sytui_engine_paint::{
     arcs_clear_of, canvas_path, corner_squares, is_known, path, style_color,
 };
 #[cfg(test)]
-#[expect(
-    clippy::wildcard_imports,
-    reason = "unit tests address the sibling engine surface through crate::"
-)]
 use sytui_engine_style::*;
 use sytui_engine_style::{
     CSS_INHERIT_BACKGROUND, GradientDirection, MAX_STYLE_UNIT_DEPTH, OpacityIntent,
@@ -119,10 +95,6 @@ use sytui_engine_style::{
     canonical_style_catalog, tokenize_utility_list,
 };
 #[cfg(test)]
-#[expect(
-    clippy::wildcard_imports,
-    reason = "unit tests address the sibling engine surface through crate::"
-)]
 use sytui_engine_style_runtime::*;
 use sytui_engine_style_runtime::{
     ConditionError, ConditionState, ConditionTarget, FLEX_ONLY_PROPERTIES, InheritedPrograms,

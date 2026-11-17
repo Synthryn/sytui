@@ -226,10 +226,6 @@ pub(crate) fn publish_output_failure(
     );
 }
 
-#[expect(
-    clippy::too_many_lines,
-    reason = "Worker failure settlement keeps queue cancellation and wake publication atomic."
-)]
 /// Where a worker outcome that carries an error came from.
 #[derive(Clone, Copy)]
 enum FailureStage {

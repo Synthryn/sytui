@@ -185,7 +185,7 @@ fn structured_prefixes_preserve_payloads_and_identifier_guards() {
         parse_utility_token("min-[640.5px]:data-[kind=menu]:p-2").expect("structured prefixes");
     assert_eq!(token.body(), "p-2");
     assert_eq!(
-        token.prefixes().iter().map(|prefix| prefix.as_str()).collect::<Vec<_>>(),
+        token.prefixes().iter().map(sytui_engine::UtilityVariantPrefix::as_str).collect::<Vec<_>>(),
         ["min-[640.5px]", "data-[kind=menu]"]
     );
     assert_eq!(

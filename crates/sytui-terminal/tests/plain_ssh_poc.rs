@@ -152,11 +152,11 @@ impl TerminalIo for ConstrainedRemoteSink {
     )]
     fn write(&mut self, bytes: &[u8]) -> Result<usize, TerminalIoError> {
         let count = bytes.len().min(self.profile.bytes_per_write);
-        let mut state = self.trace.state.lock().ok().ok_or_else(|| TerminalIoError::Failed)?;
+        let mut state = self.trace.state.lock().ok().ok_or(TerminalIoError::Failed)?;
         state.writes.push(bytes[..count].to_vec());
         state.output.extend_from_slice(&bytes[..count]);
         drop(state);
-        let mut link_stats = self.stats.lock().ok().ok_or_else(|| TerminalIoError::Failed)?;
+        let mut link_stats = self.stats.lock().ok().ok_or(TerminalIoError::Failed)?;
         link_stats.bytes = link_stats.bytes.saturating_add(count);
         link_stats.writes = link_stats.writes.saturating_add(1);
         link_stats.virtual_delay_ms =
@@ -206,7 +206,7 @@ impl RemoteFeedSink {
 
 impl TerminalIo for RemoteFeedSink {
     fn read(&mut self, buffer: &mut [u8]) -> Result<usize, TerminalIoError> {
-        let mut state = self.trace.state.lock().ok().ok_or_else(|| TerminalIoError::Failed)?;
+        let mut state = self.trace.state.lock().ok().ok_or(TerminalIoError::Failed)?;
         let count = buffer.len().min(state.input.len());
         for slot in buffer.iter_mut().take(count) {
             if let Some(byte) = state.input.pop_front() {
@@ -217,14 +217,14 @@ impl TerminalIo for RemoteFeedSink {
     }
 
     fn write(&mut self, bytes: &[u8]) -> Result<usize, TerminalIoError> {
-        let mut state = self.trace.state.lock().ok().ok_or_else(|| TerminalIoError::Failed)?;
+        let mut state = self.trace.state.lock().ok().ok_or(TerminalIoError::Failed)?;
         state.writes.push(bytes.to_vec());
         state.output.extend_from_slice(bytes);
         Ok(bytes.len())
     }
 
     fn flush(&mut self) -> Result<(), TerminalIoError> {
-        let mut state = self.trace.state.lock().ok().ok_or_else(|| TerminalIoError::Failed)?;
+        let mut state = self.trace.state.lock().ok().ok_or(TerminalIoError::Failed)?;
         state.flushes = state.flushes.saturating_add(1);
         Ok(())
     }
@@ -253,7 +253,7 @@ impl TerminalPlatform for RemotePlatform {
     }
 
     fn size(&self) -> Result<TerminalSize, PlatformError> {
-        self.size.lock().map(|size| *size).ok().ok_or_else(|| PlatformError::Failed)
+        self.size.lock().map(|size| *size).ok().ok_or(PlatformError::Failed)
     }
 
     fn enable_raw_mode(&mut self) -> Result<(), PlatformError> {

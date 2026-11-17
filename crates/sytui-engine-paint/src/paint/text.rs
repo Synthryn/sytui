@@ -409,23 +409,23 @@ impl NativeTextSource {
         validate_source_ranges(display_text, semantic_text, &source_ranges)?;
         let display_text: Arc<str> = Arc::from(display_text);
         let semantic_text = if semantic_text == display_text.as_ref() {
-            display_text.clone()
+            Arc::clone(&display_text)
         } else {
             Arc::from(semantic_text)
         };
         let copy_text = if copy_text == semantic_text.as_ref() {
-            semantic_text.clone()
+            Arc::clone(&semantic_text)
         } else if copy_text == display_text.as_ref() {
-            display_text.clone()
+            Arc::clone(&display_text)
         } else {
             Arc::from(copy_text)
         };
         let search_text = if search_text == semantic_text.as_ref() {
-            semantic_text.clone()
+            Arc::clone(&semantic_text)
         } else if search_text == display_text.as_ref() {
-            display_text.clone()
+            Arc::clone(&display_text)
         } else if search_text == copy_text.as_ref() {
-            copy_text.clone()
+            Arc::clone(&copy_text)
         } else {
             Arc::from(search_text)
         };

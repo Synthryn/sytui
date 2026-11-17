@@ -269,7 +269,7 @@ impl ChildVtCellFrame {
             cursor,
             scrollback: Arc::new(Vec::new()),
             screen: self.screen,
-            styles: self.styles.clone(),
+            styles: Arc::clone(&self.styles),
         })
     }
 
@@ -461,11 +461,11 @@ impl ChildVtModel {
         ChildVtCellFrame {
             columns: screen.columns,
             rows: screen.rows,
-            cells: screen.cells.clone(),
+            cells: Arc::clone(&screen.cells),
             cursor: self.cursor(),
-            scrollback: screen.scrollback.clone(),
+            scrollback: Arc::clone(&screen.scrollback),
             screen: self.active,
-            styles: self.styles.clone(),
+            styles: Arc::clone(&self.styles),
         }
     }
 }

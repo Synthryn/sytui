@@ -535,15 +535,11 @@ fn cursor_after_atoms(
     column: usize,
 ) -> Option<CursorLocation> {
     let requested = cursor?;
-    if requested.offset == atoms.last().map_or(0, |atom| atom.source_end) {
-        Some(CursorLocation {
-            row,
-            column,
-            shape: requested.shape,
-            visible: requested.visible,
-            color: requested.color,
-        })
-    } else {
-        None
-    }
+    (requested.offset == atoms.last().map_or(0, |atom| atom.source_end)).then(|| CursorLocation {
+        row,
+        column,
+        shape: requested.shape,
+        visible: requested.visible,
+        color: requested.color,
+    })
 }

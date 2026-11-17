@@ -7,27 +7,15 @@ mod pixel_geometry;
 mod rgba_surface;
 
 #[cfg(test)]
-#[expect(
-    clippy::wildcard_imports,
-    reason = "unit tests address the sibling engine surface through crate::"
-)]
 use sytui_engine_core::*;
 use sytui_engine_core::{EngineError, EngineResult};
 #[cfg(test)]
-#[expect(
-    clippy::wildcard_imports,
-    reason = "unit tests address the sibling engine surface through crate::"
-)]
 use sytui_engine_layout::*;
 use sytui_engine_layout::{
     InteractionRect, LayoutPlacement, LayoutRect, LayoutResult, LayoutScroll, LayoutSize,
     LayoutViewport, MAX_LAYOUT_TOTAL_NODES, PixelDimensions,
 };
 #[cfg(test)]
-#[expect(
-    clippy::wildcard_imports,
-    reason = "unit tests address the sibling engine surface through crate::"
-)]
 use sytui_engine_paint::*;
 use sytui_engine_paint::{
     CornerRadii, CustomPaintFallback, MAX_PAINT_CLIP_DEPTH, MAX_PAINT_CLIPS, MAX_PAINT_NODES,
@@ -39,10 +27,6 @@ use sytui_engine_paint::{
 };
 use sytui_engine_text::CellSpan;
 #[cfg(test)]
-#[expect(
-    clippy::wildcard_imports,
-    reason = "unit tests address the sibling engine surface through crate::"
-)]
 use sytui_engine_text::*;
 
 pub use cross_plane_clip::{

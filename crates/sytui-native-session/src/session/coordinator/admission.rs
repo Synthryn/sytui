@@ -261,7 +261,7 @@ impl NativeSession {
             let resident_bytes = host_route_binding_resident_bytes(witness.as_ref(), &generation)?;
             let pending_work_bytes = state.checked_pending_work_total(resident_bytes)?;
             let was_empty = !state.has_pending_work();
-            state.host_route_witness = witness.clone();
+            state.host_route_witness.clone_from(&witness);
             state.native_graphics_evidence = None;
             state.input_parser = parser;
             state.next_native_route_generation = next_native_route_generation;

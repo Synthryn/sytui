@@ -61,7 +61,7 @@ fn a_digest_taken_in_strides_is_the_engine_digest() {
     }
     assert_eq!(
         GraphicsContentHash::from_bytes_until(b"abcd", 2, &mut || false)
-            .map(|hash| hash.as_bytes()),
+            .map(super::ids::GraphicsContentHash::as_bytes),
         Some(ABCD_DIGEST)
     );
     let mut asked = 0;

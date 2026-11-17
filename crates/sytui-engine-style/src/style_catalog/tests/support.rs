@@ -114,9 +114,9 @@
                                     .ok_or("truncated JSON unicode escape")?;
                                 self.cursor += 4;
                                 let text = str::from_utf8(digits)
-                                    .ok().ok_or_else(|| "invalid JSON unicode escape")?;
+                                    .ok().ok_or("invalid JSON unicode escape")?;
                                 let code = u32::from_str_radix(text, 16)
-                                    .ok().ok_or_else(|| "invalid JSON unicode escape")?;
+                                    .ok().ok_or("invalid JSON unicode escape")?;
                                 output.push(char::from_u32(code).ok_or("invalid JSON scalar")?);
                             }
                             _ => return Err("invalid JSON escape"),
@@ -131,7 +131,7 @@
                             .get(start..start + width)
                             .ok_or("truncated UTF-8 in JSON string")?;
                         let text =
-                            str::from_utf8(rest).ok().ok_or_else(|| "invalid UTF-8 in JSON string")?;
+                            str::from_utf8(rest).ok().ok_or("invalid UTF-8 in JSON string")?;
                         if width > 1 {
                             self.cursor += width - 1;
                         }
@@ -180,7 +180,7 @@
                 }
             }
             Ok(str::from_utf8(&self.bytes[start..self.cursor])
-                .ok().ok_or_else(|| "invalid JSON number")?
+                .ok().ok_or("invalid JSON number")?
                 .to_owned())
         }
 

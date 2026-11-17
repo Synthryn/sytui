@@ -46,7 +46,11 @@ fn current_catalog_program_revalidates_static_lengths_and_slots() {
     assert_eq!(program.slots().len(), 1);
     // The padding shorthand is followed by its longhands in top/right/bottom/left order.
     assert_eq!(
-        program.declarations().iter().map(|declaration| declaration.property()).collect::<Vec<_>>(),
+        program
+            .declarations()
+            .iter()
+            .map(sytui_engine_style::CompiledStyleDeclaration::property)
+            .collect::<Vec<_>>(),
         [
             width,
             height,

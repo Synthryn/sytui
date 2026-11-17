@@ -350,12 +350,11 @@ impl FontSystem {
     fn load(&mut self, id: ID, weight: u16) -> Option<Arc<LoadedFace>> {
         let key = FaceKey { id, weight };
         if let Some(face) = self.faces.get(&key) {
-            return Some(face.clone());
+            return Some(Arc::clone(&face));
         }
         let (source, index) = self.db.face_source(id)?;
         let base = match source {
-            Source::Binary(data) => Font::new(data, index),
-            Source::SharedFile(_, data) => Font::new(data, index),
+            Source::SharedFile(_, data) | Source::Binary(data) => Font::new(data, index),
             Source::File(path) => Font::new(std::fs::read(path).ok()?, index),
         }?;
         let font = match base.axes().get_by_tag(Tag::new(b"wght")) {
@@ -375,7 +374,7 @@ impl FontSystem {
             ascent: line.ascender.to_f32(),
             descent: -line.descender.to_f32(),
         });
-        self.faces.insert(key, face.clone());
+        self.faces.insert(key, Arc::clone(&face));
         Some(face)
     }
 }

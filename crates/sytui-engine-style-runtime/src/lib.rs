@@ -12,10 +12,6 @@ mod style_relationship_variants;
 mod style_responsive_threshold;
 
 #[cfg(test)]
-#[expect(
-    clippy::wildcard_imports,
-    reason = "unit tests address the sibling engine surface through crate::"
-)]
 use sytui_engine_core::*;
 use sytui_engine_core::{
     DirtyFlags, EngineError, EngineResult, RichStyleBudget, RichStyleMeasure, RichStyleScope,
@@ -23,27 +19,15 @@ use sytui_engine_core::{
 };
 use sytui_engine_css::style_css;
 #[cfg(test)]
-#[expect(
-    clippy::wildcard_imports,
-    reason = "unit tests address the sibling engine surface through crate::"
-)]
 use sytui_engine_layout::*;
 use sytui_engine_layout::{
     LayoutLength, LayoutViewport, MAX_LAYOUT_DEPTH, MAX_LAYOUT_DIMENSION, MAX_LAYOUT_NODES,
     MAX_RESPONSIVE_VARIANT_NAME_BYTES, ResponsiveRange,
 };
 #[cfg(test)]
-#[expect(
-    clippy::wildcard_imports,
-    reason = "unit tests address the sibling engine surface through crate::"
-)]
 use sytui_engine_paint::*;
 use sytui_engine_paint::{PaintColor, PaintPoint};
 #[cfg(test)]
-#[expect(
-    clippy::wildcard_imports,
-    reason = "unit tests address the sibling engine surface through crate::"
-)]
 use sytui_engine_style::*;
 use sytui_engine_style::{
     ByteSpan, CONTAINER_BREAKPOINTS, CSS_COLOR_NAMES, CSS_INHERIT_BACKGROUND,

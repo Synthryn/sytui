@@ -201,7 +201,11 @@ pub(crate) fn derive_graphics_plan_with_budget(
     let mut plan = with_rich_scratch(rich_budget, scratch, || {
         GraphicsFramePlan::for_geometry_with_budget(geometry, budget)
             .and_then(|plan| {
-                plan.with_shared_paint_promotion(snapshot.paint.clone(), profile, promotion)
+                plan.with_shared_paint_promotion(
+                    std::sync::Arc::clone(&snapshot.paint),
+                    profile,
+                    promotion,
+                )
             })
             .map_err(FramePipelineError::Graphics)
     })?
@@ -637,10 +641,9 @@ fn direct_graphics_required(entry: crate::PaintOrderEntry<'_>, order: &PaintOrde
                     || effective_context_opacity(order, entry.context) != u8::MAX)
         }
         // Without arcs it is the fill of a transformed flat box, which cells cannot place.
-        PaintNode::RoundedRect(_) => true,
+        PaintNode::RoundedRect(_) | PaintNode::Gradient(_) | PaintNode::Shadow(_) => true,
         PaintNode::Image(image) => image.decoded.is_some(),
         PaintNode::Path(path) => path.is_drawable(),
-        PaintNode::Gradient(_) | PaintNode::Shadow(_) => true,
         _ => false,
     }
 }

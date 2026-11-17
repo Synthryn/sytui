@@ -355,7 +355,7 @@ fn row_text(frame: &CommittedFrame, row: usize) -> String {
             frame
                 .screen()
                 .cell(row, column)
-                .and_then(|cell| cell.glyph_id())
+                .and_then(sytui_engine::ScreenCell::glyph_id)
                 .and_then(|glyph| frame.screen().glyph(glyph))
                 .map_or(" ", |glyph| glyph.text())
                 .to_owned()

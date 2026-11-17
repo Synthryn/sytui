@@ -61,7 +61,7 @@ pub(super) fn produce(
     let placeholder = |bounds| {
         let resource = PaintResourceRef::image(1, 1).ok()?;
         let mut image = crate::Image::new(resource, bounds).with_stacking(stacking);
-        image.alt = alt.clone();
+        image.alt.clone_from(&alt);
         Some(PaintNode::Image(image))
     };
     // Cell paint only reserves the box; pixels are decoded for graphics paint.

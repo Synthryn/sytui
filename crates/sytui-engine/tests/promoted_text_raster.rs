@@ -245,7 +245,11 @@ fn promoted_text_still_copies_from_its_source() {
     let mut engine = card(&[("opacity", PropertyValue::Integer(128)), white()]);
     let frame = frame(&mut engine);
     let promotion = frame.graphics().promotion().expect("promotion analysis");
-    let texts: Vec<_> = promotion.promotions().iter().flat_map(|context| context.texts()).collect();
+    let texts: Vec<_> = promotion
+        .promotions()
+        .iter()
+        .flat_map(sytui_engine::RasterPromotionContext::texts)
+        .collect();
     assert_eq!(texts.len(), 1);
     assert_eq!(texts[0].copy_text(), "Hello");
 }

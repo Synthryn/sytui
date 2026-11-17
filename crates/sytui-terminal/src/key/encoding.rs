@@ -230,7 +230,7 @@ pub(super) fn char_from_codepoint(code: u32) -> Option<char> {
 pub(super) fn is_private_use_scalar(code: u32) -> bool {
     (0xe000..=0xf8ff).contains(&code)
         || (0xf0000..=0xffffd).contains(&code)
-        || (0x100000..=0x10fffd).contains(&code)
+        || (0x0010_0000..=0x0010_fffd).contains(&code)
 }
 
 pub(super) fn text_char_from_codepoint(code: u32) -> Option<char> {

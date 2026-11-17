@@ -198,10 +198,7 @@ fn responsive_utility_precedence_and_inactive_errors_remain_native() {
     let source = decode_style_authoring(&bytes).expect("node packet");
     let node = super::super::node::Node::read(&source).expect("node");
     let result = super::super::utility::prepare(&node, &theme, catalog, context, &mut scope);
-    let error = match result {
-        Err(error) => error,
-        Ok(_) => panic!("invalid inactive utility admitted"),
-    };
+    let Err(error) = result else { panic!("invalid inactive utility admitted") };
     assert!(!error.to_string().contains("private-unknown"));
     assert_eq!(scope.checkpoint(), 0, "partial compilation owners refunded");
     scope.finish(0).expect("refusal retirement");

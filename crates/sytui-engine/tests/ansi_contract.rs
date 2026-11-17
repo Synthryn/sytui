@@ -378,8 +378,8 @@ impl Terminal {
                             0 => (bold, foreground, background) = (false, "39".into(), "49".into()),
                             1 => bold = true,
                             22 => bold = false,
-                            30..=37 | 39 => foreground = code.to_owned(),
-                            40..=47 | 49 => background = code.to_owned(),
+                            30..=37 | 39 => code.clone_into(&mut foreground),
+                            40..=47 | 49 => code.clone_into(&mut background),
                             other => unreachable!("unexpected SGR code {other}"),
                         }
                     }

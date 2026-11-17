@@ -241,7 +241,7 @@ fn gradient(gradient: &Gradient) -> Option<(StyleGradientValue, &'static str, Op
 fn retained_shadow(shadow: &Shadow) -> Option<(StyleShadowValue, bool)> {
     let color = match shadow.color {
         Color::CurrentColor { alpha: u8::MAX } => StylePaintColor::TerminalDefault,
-        color => paint_color(color)?,
+        color @ (Color::Rgba(_) | Color::CurrentColor { .. }) => paint_color(color)?,
     };
     #[expect(
         clippy::cast_possible_truncation,
@@ -474,7 +474,6 @@ pub fn project_winners<'a>(winners: impl Iterator<Item = &'a LoweredDeclaration>
                 "opacity" => {
                     #[expect(
                         clippy::cast_possible_truncation,
-                        clippy::cast_sign_loss,
                         reason = "opacity is clamped to 0..=1 before scaling to 0..=255"
                     )]
                     let alpha = (value.clamp(0.0, 1.0) * 255.0).round() as i64;

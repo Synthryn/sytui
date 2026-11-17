@@ -133,7 +133,7 @@ fn committed_text_uses_the_selected_unicode_profile_and_escapes_controls() {
 
     // The CJK profile makes "·" two columns wide; the escape byte is shown, not sent.
     assert_eq!(
-        frame.screen().cell(0, 1).map(|cell| cell.role()),
+        frame.screen().cell(0, 1).map(sytui_engine::ScreenCell::role),
         Some(CellRole::Continuation { head_column: 0 })
     );
     assert_eq!(rows[0].trim_end_matches("\\x1B").trim_end(), "·界");

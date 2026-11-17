@@ -211,12 +211,11 @@ impl Lexer<'_> {
             self.skip_space()?;
             match self.peek(0) {
                 None if depth == 0 => return Ok(out),
-                None => return invalid("unbalanced parenthesis"),
                 Some(b')') if depth > 0 => {
                     self.at += 1;
                     return Ok(out);
                 }
-                Some(b')') => return invalid("unbalanced parenthesis"),
+                Some(b')') | None => return invalid("unbalanced parenthesis"),
                 Some(_) => out.push(self.token(depth)?),
             }
         }

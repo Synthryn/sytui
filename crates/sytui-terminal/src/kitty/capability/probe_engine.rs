@@ -252,7 +252,7 @@ impl KittyGraphicsProbe {
         let (format, payload) = match encoding {
             GraphicsEncoding::RawRgb => (24, KITTY_GRAPHICS_QUERY_PAYLOAD),
             GraphicsEncoding::RawRgba => (32, KITTY_RGBA_GRAPHICS_QUERY_PAYLOAD),
-            _ => return Vec::new(),
+            GraphicsEncoding::Unknown => return Vec::new(),
         };
         let mut query = Vec::with_capacity(DEFAULT_KITTY_QUERY_BYTES);
         query.extend_from_slice(b"\x1b_Gi=");
@@ -422,7 +422,7 @@ impl KittyGraphicsProbe {
             image_query_bytes: match self.encoding {
                 GraphicsEncoding::RawRgb => KITTY_GRAPHICS_QUERY_PAYLOAD.len(),
                 GraphicsEncoding::RawRgba => KITTY_RGBA_GRAPHICS_QUERY_PAYLOAD.len(),
-                _ => 0,
+                GraphicsEncoding::Unknown => 0,
             },
         };
         let spec = ProbeSpec::new(KITTY_PROBE_NAME, request, matcher)?;

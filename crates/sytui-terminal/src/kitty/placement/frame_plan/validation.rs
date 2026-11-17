@@ -285,14 +285,10 @@ pub(super) fn resident_resource_keys(plan: &KittyFramePlan) -> BTreeSet<(u64, u6
     plan.placements
         .iter()
         .filter_map(|placement| {
-            if placement.visible_destination.is_some()
+            (placement.visible_destination.is_some()
                 || (placement.destination.intersect(window).is_none()
-                    && intersects_near_window(placement.destination, &plan.geometry))
-            {
-                Some((placement.resource_id, placement.resource_generation))
-            } else {
-                None
-            }
+                    && intersects_near_window(placement.destination, &plan.geometry)))
+            .then(|| (placement.resource_id, placement.resource_generation))
         })
         .collect()
 }

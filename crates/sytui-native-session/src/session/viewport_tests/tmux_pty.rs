@@ -106,10 +106,6 @@ pub(super) fn run_tmux_opt_in_child() -> Result<CursorChallengeRun, Box<dyn std:
     clippy::exit,
     reason = "The child exits before libtest observes its intentionally exiting PTY."
 )]
-#[expect(
-    clippy::disallowed_methods,
-    reason = "The child exits before libtest observes its intentionally exiting PTY."
-)]
 pub(super) fn tmux_opt_in_child() {
     if crate::config::test_variable("SYTUI_TEST_TMUX_CHILD").is_none() {
         return;
@@ -254,10 +250,6 @@ impl Drop for TestSocketPath {
 }
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]
-#[expect(
-    clippy::disallowed_methods,
-    reason = "The test uses its process ID to isolate a local Unix-domain control socket."
-)]
 pub(super) fn bind_test_control_socket()
 -> Result<(std::os::unix::net::UnixListener, std::path::PathBuf), std::io::Error> {
     use std::os::unix::net::UnixListener;

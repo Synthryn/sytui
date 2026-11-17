@@ -173,21 +173,13 @@ fn color_literal_payload<'a>(value: &'a str, kind: &str) -> Option<&'a str> {
         .iter()
         .find_map(|prefix| {
             prefix.strip_suffix(':').and_then(|prefix_kind| {
-                if prefix_kind == kind && value.starts_with(prefix) {
-                    Some(&value[prefix.len()..])
-                } else {
-                    None
-                }
+                (prefix_kind == kind && value.starts_with(prefix)).then(|| &value[prefix.len()..])
             })
         })
         .or_else(|| {
             COLOR_LITERAL_PREFIXES.iter().find_map(|prefix| {
                 let prefix_kind = prefix.strip_suffix('-')?;
-                if prefix_kind == kind && value.starts_with(prefix) {
-                    Some(&value[prefix.len()..])
-                } else {
-                    None
-                }
+                (prefix_kind == kind && value.starts_with(prefix)).then(|| &value[prefix.len()..])
             })
         })
 }

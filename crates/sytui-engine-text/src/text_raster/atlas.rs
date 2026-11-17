@@ -94,13 +94,13 @@ impl GlyphAtlas {
         self.tick += 1;
         if let Some(entry) = self.entries.get_mut(&key) {
             entry.used = self.tick;
-            return entry.bitmap.clone();
+            return Arc::clone(&entry.bitmap);
         }
         let bitmap =
             Arc::new(raster_glyph(face, key.glyph, px, f32::from(key.phase) / f32::from(PHASES)));
         self.rasterized += 1;
         self.bytes += bitmap.pixels.len();
-        self.entries.insert(key, Entry { bitmap: bitmap.clone(), used: self.tick });
+        self.entries.insert(key, Entry { bitmap: Arc::clone(&bitmap), used: self.tick });
         self.evict(key);
         bitmap
     }

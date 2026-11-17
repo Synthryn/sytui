@@ -164,8 +164,12 @@ fn frame(engine: &mut Engine, overlays: Vec<LayoutOverlay>) -> CommittedFrame {
 
 /// Resources `next` must upload because `previous` did not hold them: (count, bytes).
 fn uploads(previous: &CommittedFrame, next: &CommittedFrame) -> (usize, usize) {
-    let held: BTreeSet<_> =
-        previous.graphics().resources().iter().map(|resource| resource.resource()).collect();
+    let held: BTreeSet<_> = previous
+        .graphics()
+        .resources()
+        .iter()
+        .map(sytui_engine::GraphicsFrameResource::resource)
+        .collect();
     let fresh: BTreeSet<_> = next
         .graphics()
         .resources()

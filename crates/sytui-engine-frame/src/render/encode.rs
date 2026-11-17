@@ -19,12 +19,10 @@ pub fn encode_frame_diff_with_options(
     options: &AnsiEncodeOptions,
 ) -> Result<AnsiFrame, AnsiEncodeError> {
     let (columns, rows) = diff.dimensions();
-    let columns_u16 = u16::try_from(columns)
-        .ok()
-        .ok_or_else(|| AnsiEncodeError::InvalidDimensions { columns, rows })?;
-    let rows_u16 = u16::try_from(rows)
-        .ok()
-        .ok_or_else(|| AnsiEncodeError::InvalidDimensions { columns, rows })?;
+    let columns_u16 =
+        u16::try_from(columns).ok().ok_or(AnsiEncodeError::InvalidDimensions { columns, rows })?;
+    let rows_u16 =
+        u16::try_from(rows).ok().ok_or(AnsiEncodeError::InvalidDimensions { columns, rows })?;
     if options.maximum_bytes == 0 && !diff.is_noop() {
         return Err(AnsiEncodeError::OutputLimitExceeded { actual: 1, maximum: 0 });
     }

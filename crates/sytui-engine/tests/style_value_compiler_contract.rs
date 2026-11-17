@@ -319,7 +319,7 @@ fn every_canonical_utility_contract_has_a_matching_compiler_property() {
                 result
                     .declarations()
                     .iter()
-                    .map(|declaration| declaration.property())
+                    .map(sytui_engine::CompiledStyleDeclaration::property)
                     .collect::<Vec<_>>(),
                 expected_properties,
                 "{} emitted the wrong property set",

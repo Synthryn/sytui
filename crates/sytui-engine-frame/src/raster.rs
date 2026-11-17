@@ -362,10 +362,10 @@ pub fn shadow_effect_bounds(
     let height = i64::from(bounds.height) + 2 * expansion;
     let overflow = || raster_error("shadow geometry arithmetic overflowed");
     Ok(PaintRect::new(
-        i32::try_from(left).ok().ok_or_else(|| overflow())?,
-        i32::try_from(top).ok().ok_or_else(|| overflow())?,
-        u32::try_from(width).ok().ok_or_else(|| overflow())?,
-        u32::try_from(height).ok().ok_or_else(|| overflow())?,
+        i32::try_from(left).ok().ok_or_else(&overflow)?,
+        i32::try_from(top).ok().ok_or_else(&overflow)?,
+        u32::try_from(width).ok().ok_or_else(&overflow)?,
+        u32::try_from(height).ok().ok_or_else(overflow)?,
     ))
 }
 

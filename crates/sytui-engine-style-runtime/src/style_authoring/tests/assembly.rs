@@ -88,10 +88,7 @@ fn all_original_channels_reach_the_canonical_retained_bridge() {
         assert_eq!(value("height"), Some("cells:3"));
         assert_eq!(value("foreground"), Some("green"));
         assert_eq!(value("background"), Some("truecolor:fb2c36"));
-        assert_eq!(
-            compiled.styles().get("gap"),
-            if observed { Some(&PropertyValue::Integer(4)) } else { None }
-        );
+        assert_eq!(compiled.styles().get("gap"), observed.then_some(&PropertyValue::Integer(4)));
         assert_eq!(compiled.styles().get("padding"), Some(&PropertyValue::Integer(1)));
         assert_eq!(compiled.styles().get("borderTopWidth"), Some(&PropertyValue::Integer(2)));
         assert_eq!(compiled.styles().get("radius"), Some(&PropertyValue::Integer(1024)));

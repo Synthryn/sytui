@@ -714,7 +714,7 @@ fn styled_caret_color_reaches_the_frame_diff_and_only_kitty_routes_emit_it() {
     kitty.ansi.caret_color = true;
     let frame = styled_caret_engine().commit_frame_with_options(kitty).expect("kitty caret frame");
     assert_eq!(
-        frame.composite().cursor().and_then(|cursor| cursor.color()),
+        frame.composite().cursor().and_then(sytui_engine::CursorLocation::color),
         Some([0xff, 0x88, 0x00])
     );
     assert_eq!(frame.diff().cursor(), Some((0, 1)));

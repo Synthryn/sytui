@@ -37,7 +37,7 @@ fn apply(source: &str) -> Result<BTreeMap<String, PropertyValue>, String> {
     )
     .expect("batch");
     match engine.apply_batch(&batch) {
-        Ok(_) => Ok(engine.node(root()).expect("node").styles().clone()),
+        Ok(()) => Ok(engine.node(root()).expect("node").styles().clone()),
         Err(error) => {
             assert!(engine.node(root()).is_err(), "partial state published for {source:?}");
             Err(error.to_string())

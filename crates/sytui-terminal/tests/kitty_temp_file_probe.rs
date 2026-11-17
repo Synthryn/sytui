@@ -86,20 +86,17 @@ fn run(terminal: Terminal) -> (KittyStaticProbe, Vec<String>) {
         probe.bind(&start).expect("bind");
         peer.write(&request.query).expect("write query");
         let query = String::from_utf8(request.query).expect("ascii query");
-        match respond(terminal, image, &query) {
-            Some(reply) => {
-                peer.schedule_bytes(reply.into_bytes(), 0, 0).expect("schedule reply");
-                for record in peer.poll_events() {
-                    for event in coordinator.receive(record, now + 1).expect("dispatch") {
-                        probe.apply_event(&event);
-                    }
-                }
-            }
-            None => {
-                now += 5_000;
-                for event in coordinator.poll(now).expect("deadline") {
+        if let Some(reply) = respond(terminal, image, &query) {
+            peer.schedule_bytes(reply.into_bytes(), 0, 0).expect("schedule reply");
+            for record in peer.poll_events() {
+                for event in coordinator.receive(record, now + 1).expect("dispatch") {
                     probe.apply_event(&event);
                 }
+            }
+        } else {
+            now += 5_000;
+            for event in coordinator.poll(now).expect("deadline") {
+                probe.apply_event(&event);
             }
         }
         queries.push(query);

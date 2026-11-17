@@ -6,10 +6,6 @@ use super::*;
     clippy::exit,
     reason = "The child exits before libtest writes into its intentionally hung-up PTY."
 )]
-#[expect(
-    clippy::disallowed_methods,
-    reason = "The child exits before libtest writes into its intentionally hung-up PTY."
-)]
 fn physical_mouse_mode_write_failure_child() {
     const CHILD_MARKER: &str = "SYTUI_TEST_MOUSE_PTY_CHILD";
 

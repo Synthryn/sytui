@@ -18,7 +18,7 @@ impl Engine {
         let limits = self.state.layout_limits();
         let root = LayoutMapper::new(limits)
             .with_pixel_metrics(self.state.cell_pixel_metrics)
-            .with_display_fonts(self.text_fonts.clone(), self.state.cell_pixel_metrics)
+            .with_display_fonts(std::rc::Rc::clone(&self.text_fonts), self.state.cell_pixel_metrics)
             .map_state(&self.state, &BTreeMap::new(), viewport)
             .map_err(LayoutError::from)?;
         Ok(LayoutRequest { viewport, root, conditions: Vec::new(), overlays: Vec::new() })
@@ -77,7 +77,7 @@ impl Engine {
         let _span = crate::Span::start(crate::Stage::Layout);
         let (root, mapped_nodes) = LayoutMapper::new(limits)
             .with_pixel_metrics(self.state.cell_pixel_metrics)
-            .with_display_fonts(self.text_fonts.clone(), self.state.cell_pixel_metrics)
+            .with_display_fonts(std::rc::Rc::clone(&self.text_fonts), self.state.cell_pixel_metrics)
             .map_state_with_count(
                 &self.state,
                 &BTreeMap::new(),
@@ -138,7 +138,7 @@ impl Engine {
         let dirty_ids = self.state.layout_dirty_ids();
         let (root, mapped_nodes) = LayoutMapper::new(limits)
             .with_pixel_metrics(self.state.cell_pixel_metrics)
-            .with_display_fonts(self.text_fonts.clone(), self.state.cell_pixel_metrics)
+            .with_display_fonts(std::rc::Rc::clone(&self.text_fonts), self.state.cell_pixel_metrics)
             .map_state_with_count(
                 &self.state,
                 &BTreeMap::new(),

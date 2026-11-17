@@ -33,7 +33,7 @@ impl TerminalIo for PhysicalRecordingIo {
         if let Ok(mut output) = self.output.lock() {
             output.extend_from_slice(&bytes[..written]);
         }
-        let mut link_stats = self.stats.lock().ok().ok_or_else(|| TerminalIoError::Failed)?;
+        let mut link_stats = self.stats.lock().ok().ok_or(TerminalIoError::Failed)?;
         link_stats.bytes = link_stats.bytes.saturating_add(written);
         link_stats.writes = link_stats.writes.saturating_add(1);
         link_stats.virtual_delay_ms =
@@ -79,7 +79,8 @@ pub(super) fn plain_ssh_physical_scene_trace() -> Result<(), Box<dyn Error>> {
     let output = Arc::new(Mutex::new(Vec::new()));
     let (io, platform) = physical.split();
     let profile = RemoteLinkProfile::constrained();
-    let (recording_io, link_stats) = PhysicalRecordingIo::with_profile(io, output.clone(), profile);
+    let (recording_io, link_stats) =
+        PhysicalRecordingIo::with_profile(io, Arc::clone(&output), profile);
     let mut session =
         stage("physical session open", TerminalSession::open(recording_io, platform))?;
     let generation = stage("physical generation", ProbeGeneration::new(1, ROUTE_GENERATION))?;

@@ -72,7 +72,7 @@ fn text_properties_keep_the_original_limit_for_name_plus_value() {
 fn retained_media_across_nodes_is_bounded_and_refusal_is_atomic() {
     let full = MAX_MEDIA_BYTES as usize;
     let slots = (MAX_RETAINED_MEDIA_BYTES / full) as u64;
-    let per_batch = (Limits::DEFAULT.max_media_batch_bytes() / MAX_MEDIA_BYTES) as u64;
+    let per_batch = u64::from(Limits::DEFAULT.max_media_batch_bytes() / MAX_MEDIA_BYTES);
     let mut engine = engine_with_views(slots + 1);
     let nodes = (2..2 + slots).collect::<Vec<_>>();
     for (index, chunk) in nodes.chunks(per_batch as usize).enumerate() {

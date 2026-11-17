@@ -163,10 +163,6 @@ pub(super) fn run_cursor_challenge_child(
     clippy::exit,
     reason = "The child exits before libtest observes its intentionally exiting PTY."
 )]
-#[expect(
-    clippy::disallowed_methods,
-    reason = "The child exits before libtest observes its intentionally exiting PTY."
-)]
 pub(super) fn cursor_challenge_child() {
     if crate::config::test_variable("SYTUI_TEST_CURSOR_CHILD").is_none() {
         return;

@@ -101,7 +101,6 @@ impl DeferredUploads {
     )]
     fn next(mut self, step: Step) -> Option<Self> {
         match step {
-            Step::End => return None,
             Step::Wait => {}
             Step::Retry if self.remaining > 1 => self.remaining -= 1,
             Step::Retry => return None,
@@ -110,7 +109,7 @@ impl DeferredUploads {
                 self.deferred = left;
                 self.remaining -= 1;
             }
-            Step::Wrote(_) => return None,
+            Step::Wrote(_) | Step::End => return None,
         }
         self.due = Instant::now() + DEFERRED_UPLOAD_DELAY;
         Some(self)

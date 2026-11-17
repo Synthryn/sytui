@@ -36,7 +36,7 @@ impl ParsedKittyApc {
             }
             if name == key {
                 if found.is_some() {
-                    return Err(format!("Kitty APC control field is duplicated: {:?}", key));
+                    return Err(format!("Kitty APC control field is duplicated: {key:?}"));
                 }
                 found = Some(value);
             }
@@ -120,7 +120,7 @@ pub(super) fn decode_base64(value: &[u8]) -> Result<Vec<u8>, String> {
                     return Err("base64 padding appears before the final quartet".to_owned());
                 }
                 let third = base64_value(third)
-                    .ok_or_else(|| format!("invalid base64 byte 0x{:02x}", third))?;
+                    .ok_or_else(|| format!("invalid base64 byte 0x{third:02x}"))?;
                 if third & 0x03 != 0 {
                     return Err("non-canonical base64 padding".to_owned());
                 }
@@ -128,9 +128,9 @@ pub(super) fn decode_base64(value: &[u8]) -> Result<Vec<u8>, String> {
             }
             (third, fourth) => {
                 let third = base64_value(third)
-                    .ok_or_else(|| format!("invalid base64 byte 0x{:02x}", third))?;
+                    .ok_or_else(|| format!("invalid base64 byte 0x{third:02x}"))?;
                 let fourth = base64_value(fourth)
-                    .ok_or_else(|| format!("invalid base64 byte 0x{:02x}", fourth))?;
+                    .ok_or_else(|| format!("invalid base64 byte 0x{fourth:02x}"))?;
                 decoded.push((second << 4) | (third >> 2));
                 decoded.push((third << 6) | fourth);
             }
@@ -140,7 +140,7 @@ pub(super) fn decode_base64(value: &[u8]) -> Result<Vec<u8>, String> {
 }
 
 pub(super) fn kitty_usize(command: &ParsedKittyApc, key: &[u8]) -> Result<usize, String> {
-    let value = command.field(key)?.ok_or_else(|| format!("Kitty APC is missing {:?}", key))?;
+    let value = command.field(key)?.ok_or_else(|| format!("Kitty APC is missing {key:?}"))?;
     let text = std::str::from_utf8(value)
         .map_err(|error| format!("invalid Kitty APC integer: {error}"))?;
     text.parse::<usize>().map_err(|error| format!("invalid Kitty APC integer {text:?}: {error}"))

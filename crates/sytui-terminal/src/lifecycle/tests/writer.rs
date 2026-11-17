@@ -68,10 +68,6 @@ fn bounded_writer_renews_its_stall_deadline_after_progress() {
 }
 
 #[test]
-#[expect(
-    clippy::disallowed_methods,
-    reason = "The physical-output retry contract must yield real execution time to its external reader."
-)]
 fn bounded_writer_retries_only_with_a_deadline_and_restores_after_cancel() {
     let mut io = FakeTerminalIo::default();
     io.queue_write_result(Ok(0));

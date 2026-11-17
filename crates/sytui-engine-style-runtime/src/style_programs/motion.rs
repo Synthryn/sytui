@@ -112,11 +112,7 @@ fn easing(text: &str) -> Option<MotionEasing> {
 
 fn millis(value: &LoweredValue) -> u32 {
     match value {
-        #[expect(
-            clippy::cast_possible_truncation,
-            clippy::cast_sign_loss,
-            reason = "lowered 0..=32768"
-        )]
+        #[expect(clippy::cast_sign_loss, reason = "lowered 0..=32768")]
         LoweredValue::Integer(ms) => (*ms).clamp(0, 32_768) as u32,
         _ => 0,
     }

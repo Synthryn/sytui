@@ -378,10 +378,6 @@ impl KittyFrameBridge {
         for token in tokens.into_values() {
             self.placements.delete(token).map_err(|error| stale_error(error.to_string()))?;
         }
-        #[expect(
-            clippy::needless_collect,
-            reason = "the loop mutates the ledger that `residencies` borrows"
-        )]
         let images = self.images.residencies().collect::<Vec<_>>();
         for image in images {
             let lost = if image.is_lost() {

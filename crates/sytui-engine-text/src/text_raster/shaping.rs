@@ -247,7 +247,7 @@ impl FontSystem {
             }
         }
         if let Some(face) = chain.iter().find(|face| probe.iter().all(|c| face.covers(*c))) {
-            return face.clone();
+            return Arc::clone(&face);
         }
         if let Some(c) = probe.first() {
             // An emoji prefers a system face with color glyphs, then any face.
@@ -262,7 +262,7 @@ impl FontSystem {
                 return face;
             }
         }
-        chain[0].clone()
+        Arc::clone(&chain[0])
     }
 }
 
@@ -360,7 +360,7 @@ impl ShapedText {
     fn face_index(&mut self, face: &Arc<LoadedFace>) -> usize {
         let key: FaceKey = face.key;
         self.faces.iter().position(|f| f.key == key).unwrap_or_else(|| {
-            self.faces.push(face.clone());
+            self.faces.push(Arc::clone(&face));
             self.faces.len() - 1
         })
     }

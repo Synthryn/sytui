@@ -54,10 +54,6 @@ fn direct_physical_output_uses_verified_nonblocking_tty() -> Result<(), Box<dyn 
 }
 
 #[expect(
-    clippy::disallowed_methods,
-    reason = "The test-only subprocess marker distinguishes this helper from the parent test."
-)]
-#[expect(
     clippy::exit,
     reason = "The helper exits before libtest writes to the deliberately full PTY."
 )]

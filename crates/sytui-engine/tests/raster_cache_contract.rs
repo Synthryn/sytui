@@ -127,7 +127,7 @@ fn scene(count: u64, radius: impl Fn(u64) -> i64) -> Engine {
 }
 
 fn resources(frame: &CommittedFrame) -> BTreeSet<PaintResourceRef> {
-    frame.graphics().resources().iter().map(|resource| resource.resource()).collect()
+    frame.graphics().resources().iter().map(sytui_engine::GraphicsFrameResource::resource).collect()
 }
 
 /// Frame and report how many groups were rasterized to produce it.

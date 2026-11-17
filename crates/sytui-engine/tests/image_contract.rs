@@ -226,7 +226,7 @@ fn identical_images_share_one_resource() {
     assert!(
         resources
             .iter()
-            .map(|resource| resource.resource())
+            .map(sytui_engine::GraphicsFrameResource::resource)
             .all(|id| id == resources[0].resource())
     );
 }

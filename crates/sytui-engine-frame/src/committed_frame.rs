@@ -314,8 +314,10 @@ pub fn finish_frame(
     let diff = diff
         .with_caret(caret_of(&composite), previous.is_some_and(|frame| caret_of(frame).is_some()));
     let diff = diff.with_cursor_colors(
-        composite.cursor().and_then(|cursor| cursor.color()),
-        previous.and_then(|frame| frame.cursor()).and_then(|cursor| cursor.color()),
+        composite.cursor().and_then(sytui_engine_text::CursorLocation::color),
+        previous
+            .and_then(super::compositor::CompositeFrame::cursor)
+            .and_then(sytui_engine_text::CursorLocation::color),
     );
     diagnostics.enter(crate::FramePhase::Output);
     let _ansi_span = crate::Span::start(crate::Stage::Ansi);

@@ -211,7 +211,7 @@ impl TryFrom<GraphicsEncoding> for KittyFormat {
         match encoding {
             GraphicsEncoding::RawRgb => Ok(Self::Rgb),
             GraphicsEncoding::RawRgba => Ok(Self::Rgba),
-            other => Err(KittyCommandError::UnsupportedEncoding { encoding: other }),
+            other @ GraphicsEncoding::Unknown => Err(KittyCommandError::UnsupportedEncoding { encoding: other }),
         }
     }
 }

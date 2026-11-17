@@ -221,7 +221,7 @@ impl KittyField {
         let value_len = match self {
             Self::Quiet(quiet) => decimal_len(u64::from(quiet.wire())),
             Self::Format(format) => decimal_len(u64::from(format.wire())),
-            Self::Transmission(_) | Self::Delete(_) => 1,
+            Self::Transmission(_) | Self::Delete(_) | Self::VirtualPlacement => 1,
             Self::More(value) => {
                 decimal_len(u64::from(u8::from(*value)))
             }
@@ -245,7 +245,6 @@ impl KittyField {
             | Self::ImageNumber(id)
             | Self::PlacementId(id) => decimal_len(u64::from(id.get())),
             Self::CursorMovement(movement) => decimal_len(u64::from(movement.wire())),
-            Self::VirtualPlacement => 1,
             Self::ZIndex(value) => {
                 value.to_string().len()
             }
