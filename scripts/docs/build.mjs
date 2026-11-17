@@ -5,6 +5,7 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, posix } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { readGeneratedPages } from "./components.mjs";
 import { environmentTable, loadNotes, renderEnvironment, renderErrorCodes } from "./reference.mjs";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
@@ -107,6 +108,7 @@ function stagePages() {
     pages[site] = rewriteLinks(readFileSync(join(ROOT, source), "utf8"), source, map);
   const notes = loadNotes();
   const codes = JSON.parse(readFileSync(join(ROOT, "docs/reference/error-codes.json"), "utf8"));
+  Object.assign(pages, readGeneratedPages());
   pages["reference/environment.md"] = renderEnvironment(environmentTable(notes));
   pages["reference/error-codes.md"] = renderErrorCodes(codes, notes.errorExplanations);
   return pages;

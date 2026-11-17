@@ -72,6 +72,7 @@ const OWN_STEPS = {
     step("tailwind-support", npm("tailwind:support:check"), "npm run tailwind:support:check"),
     step("docs-examples", npm("docs:examples:check"), "npm run docs:examples:check"),
     step("docs-reference", npm("docs:reference:check"), "npm run docs:reference:check"),
+    step("docs-components", npm("docs:components:check"), "npm run docs:components:check"),
     step("spec-hashes", npm("spec:hashes"), "npm run spec:hashes"),
     step("build", npm("build"), "npm run build"),
     step(

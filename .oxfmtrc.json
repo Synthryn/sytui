@@ -11,6 +11,7 @@
     "rustfmt.toml",
     "packages/sytui/release-metadata.json",
     "docs/tailwind-support.md",
+    "docs/components/",
     "spec/sytui/styleir-layout-catalog.json",
     "spec/tailwind-compat-tailwind-utilities.ts",
     "packages/sytui/test/fixtures/tailwind/theme.css",
