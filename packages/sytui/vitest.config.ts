@@ -72,6 +72,19 @@ export default defineConfig(({ command }) => ({
           ],
         },
       },
+      {
+        extends: true,
+        test: {
+          name: "types",
+          include: [],
+          typecheck: {
+            enabled: true,
+            only: true,
+            include: ["test/**/*.test-d.ts"],
+            tsconfig: "./tsconfig.json",
+          },
+        },
+      },
       ...AREAS.map((name) => ({
         extends: true as const,
         test: {

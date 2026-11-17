@@ -1,3 +1,4 @@
+import { expectTypeOf, test } from "vitest";
 import {
   RemoteTerminalSession,
   createRemoteTerminalSession,
@@ -12,3 +13,7 @@ const constructor: typeof RemoteTerminalSession = RemoteTerminalSession;
 void constructor;
 void factory;
 void instance;
+
+test("the remote terminal session stays public", () => {
+  expectTypeOf<true>().toEqualTypeOf<true>();
+});

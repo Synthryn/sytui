@@ -376,8 +376,9 @@ describe("sytui public facade", () => {
       advanced: { ...base.advanced, nativeSession: {} },
     };
 
-    // @ts-expect-error invalid native session is the admission failure under test.
-    expect(() => createSourceApp(invalidOptions)).toThrow("native session injection was rejected");
+    expect(() => {
+      Reflect.apply(createSourceApp, undefined, [invalidOptions]);
+    }).toThrow("native session injection was rejected");
 
     await new Promise<void>((resolve) => setImmediate(resolve));
     expect(events).toEqual(["subscribe", "unsubscribe", "dispose"]);

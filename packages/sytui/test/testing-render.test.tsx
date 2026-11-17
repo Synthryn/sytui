@@ -133,12 +133,13 @@ describe("sytui/testing render", () => {
 
   it("rejects a call that is neither (text) nor (target, text)", async () => {
     const { user, getByText } = await mount(createElement(Field));
-    // @ts-expect-error a number is not a query result
-    await expect(user.type(1, "hi")).rejects.toThrow(
+    const untrustedType = async (...args: readonly unknown[]): Promise<void> => {
+      await Reflect.apply(user.type, user, args);
+    };
+    await expect(untrustedType(1, "hi")).rejects.toThrow(
       "user.type: expected (text) or (target, text)",
     );
-    // @ts-expect-error a target needs the text after it
-    await expect(user.type(getByText("type"))).rejects.toThrow(TypeError);
+    await expect(untrustedType(getByText("type"))).rejects.toThrow(TypeError);
     expect(getByText("echo:")).toBeDefined();
   });
 

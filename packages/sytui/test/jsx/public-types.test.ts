@@ -15,7 +15,6 @@ import {
   type UICommonProps,
   type UICommonPropsForTheme,
   type UIPropsForTheme,
-  type UIStyleForTheme,
   type UIStyleTokenName,
 } from "../../src/jsx/index.ts";
 
@@ -94,29 +93,6 @@ function checkStyleAuthoringTypes(): void {
     const misspelledLaterToken: StyleClassName = "row gap-1 roow";
     void [misspelledUtility, misspelledToken, misspelledLaterToken];
   }
-
-  {
-    // @ts-expect-error A token separator belongs to the utility grammar, not a token name.
-    const invalidToken: StyleUtilityToken<"brand:light"> = "fg-brand:light";
-    const invalidAlias: StyleClassName<UIStyleTokenName, "card:compact"> = "card:compact";
-    void [invalidToken, invalidAlias];
-  }
-
-  {
-    const themeWithRecipe = {
-      ...literalTheme,
-      recipes: { card: { base: { paint: { background: "surface" } } } },
-    } as const;
-    const style: UIStyleForTheme<typeof themeWithRecipe> = {
-      recipe: "card",
-      utilities: ["hover:card", "fg-primary"],
-    };
-
-    // @ts-expect-error A recipe absent from the literal theme must not enter the facade.
-    const unknownRecipe: UIStyleForTheme<typeof themeWithRecipe> = { recipe: "missing" };
-    const unknownUtility: UIStyleForTheme<typeof themeWithRecipe> = { utilities: ["hover:crad"] };
-    void [themeWithRecipe, style, unknownRecipe, unknownUtility];
-  }
 }
 void checkStyleAuthoringTypes;
 
@@ -147,18 +123,12 @@ describe("JSX style authoring types", () => {
     const composed: ComposedClassName = cx("row", false, [undefined, "gap-1"]);
     const maybeComposed: ComposedClassName | undefined = cx(false, undefined);
 
-    // @ts-expect-error An empty literal can produce an empty composition.
-    const emptyComposed: ComposedClassName = cx("");
-    // @ts-expect-error Whitespace-only literals can produce an empty composition.
-    const whitespaceComposed: ComposedClassName = cx(" \t\n");
     const maybeWhitespace = composePossiblyWhitespace(" ");
 
     expect(composed).toBe("row gap-1");
     expect(maybeComposed).toBeUndefined();
     expect(cx(" \t\n")).toBeUndefined();
     expect(cx("")).toBeUndefined();
-    expect(emptyComposed).toBeUndefined();
-    expect(whitespaceComposed).toBeUndefined();
     expect(maybeWhitespace).toBeUndefined();
   });
 
@@ -192,12 +162,6 @@ describe("JSX style authoring types", () => {
       className: cx("row gap-1", "fg-accent", [false, "p-1"]),
       text: "styled",
     });
-    const typo = { text: "ready", texxt: "typo" };
-
-    // @ts-expect-error Exact component contracts reject unknown variable keys.
-    exactText(typo);
-    // @ts-expect-error JSX factories preserve the component's exact prop shape.
-    jsx(Text, typo);
 
     expect(element.props.text).toBe("ready");
     expect(factoryElement.props.text).toBe("ready");

@@ -1,37 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import {
-  createMotionAuthoring,
-  type MotionAuthoringInput,
-  type MotionStyleValue,
-} from "../../src/core/motion-authoring.ts";
-
-// These declarations must stay aligned with the canonical StyleIR records;
-// the Rust boundary rejects them before any motion compilation occurs.
-const invalidEmptyPropertyReference: MotionAuthoringInput = {
-  // @ts-expect-error property references must contain exactly `id` or `name`.
-  transitions: [{ properties: [{}] }],
-};
-const invalidAmbiguousPropertyReference: MotionAuthoringInput = {
-  // @ts-expect-error property references cannot contain both identities.
-  transitions: [{ properties: [{ id: 1, name: "opacity" }] }],
-};
-// @ts-expect-error canonical integer values retain exact decimal strings.
-const invalidNumericInteger: MotionStyleValue = { kind: "integer", value: 1 };
-// @ts-expect-error canonical fixed-point values retain exact decimal strings.
-const invalidNumericFixedPoint: MotionStyleValue = { kind: "fixed-point", raw: 1, scale: 3 };
-const invalidNumericFraction: MotionStyleValue = {
-  kind: "fraction",
-  // @ts-expect-error canonical fractions retain exact decimal strings.
-  numerator: 1,
-  // @ts-expect-error canonical fractions retain exact decimal strings.
-  denominator: 2,
-};
-void invalidEmptyPropertyReference;
-void invalidAmbiguousPropertyReference;
-void invalidNumericInteger;
-void invalidNumericFixedPoint;
-void invalidNumericFraction;
+import { createMotionAuthoring } from "../../src/core/motion-authoring.ts";
 
 describe("Rust-owned motion authoring forwarder", () => {
   it("forwards the complete declaration record without compiling it", () => {

@@ -1,3 +1,4 @@
+import { expectTypeOf, test } from "vitest";
 import type {
   AppRenderContext as FacadeAppRenderContext,
   RenderContext as FacadeRenderContext,
@@ -28,8 +29,13 @@ const renderContextFromJsx: Omit<FacadeRenderContext, "measuredScrollFor"> = jsx
 // commit, so reading it from the hook result needs no cast. The default stays host-neutral.
 const hostRenderContext = useRenderContext<FacadeRenderContext>();
 const hostNativeFrame = hostRenderContext.measuredScrollFor?.("1")?.commit.nativeFrame;
-// @ts-expect-error the host-neutral jsx commit has no `nativeFrame`
-void useRenderContext().measuredScrollFor?.("1")?.commit.nativeFrame;
+type HostNeutralCommit = NonNullable<
+  ReturnType<NonNullable<ReturnType<typeof useRenderContext>["measuredScrollFor"]>>
+>["commit"];
+expectTypeOf<HostNeutralCommit>().not.toHaveProperty("nativeFrame");
+expectTypeOf<
+  NonNullable<ReturnType<NonNullable<FacadeRenderContext["measuredScrollFor"]>>>["commit"]
+>().toHaveProperty("nativeFrame");
 
 declare const facadeAppRenderContext: FacadeAppRenderContext;
 declare const jsxAppRenderContext: JsxAppRenderContext;
@@ -52,3 +58,7 @@ void appRenderContextFromFacade;
 void appRenderContextFromJsx;
 void actionContextFromFacade;
 void actionContextFromJsx;
+
+test("the facade and host-neutral contexts stay aligned", () => {
+  expectTypeOf<true>().toEqualTypeOf<true>();
+});

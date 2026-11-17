@@ -48,8 +48,7 @@
     "promise/no-promise-in-callback": "error",
     "promise/no-nesting": "error",
     "promise/no-return-wrap": "error",
-    "typescript/ban-ts-comment": ["error", { "ts-expect-error": false }],
-    "typescript/prefer-ts-expect-error": "error",
+    "typescript/ban-ts-comment": "error",
     "typescript/no-dynamic-delete": "error",
     "typescript/switch-exhaustiveness-check": "error",
     "typescript/no-misused-promises": "error",
@@ -72,7 +71,7 @@
   "overrides": [
     {
       "files": ["**/*.test-d.ts"],
-      "rules": { "react/rules-of-hooks": "off" }
+      "rules": { "react/rules-of-hooks": "off", "vitest/require-top-level-describe": "off" }
     },
     {
       "files": ["**/src/**/interaction-handlers.ts"],

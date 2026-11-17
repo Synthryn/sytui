@@ -52,8 +52,14 @@ const theme = defineTheme({
 });
 const { accent: omittedAccent, ...incompleteTokens } = theme.tokens;
 void omittedAccent;
-// @ts-expect-error Every public theme must declare the accent semantic token.
-defineTheme({ ...theme, tokens: incompleteTokens });
+// Every public theme must declare the accent semantic token.
+const incompleteThemeRejected: { tokens: typeof incompleteTokens } extends Pick<
+  Parameters<typeof defineTheme>[0],
+  "tokens"
+>
+  ? never
+  : true = true;
+void incompleteThemeRejected;
 void createThemeCompiler(theme).resolve();
 const strictClassName: SytuiStyleClassName = "col gap-1";
 const arbitraryClassName: SytuiStyleClassName = "col gap-1 not-a-utility";

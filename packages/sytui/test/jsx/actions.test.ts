@@ -16,13 +16,19 @@ function requireLease(
   return result.value;
 }
 
+// Method-style signatures are bivariant, so the registry is assignable to its untrusted-JS view.
+interface UntrustedRegistry {
+  register(commandId: unknown, handler: unknown): UIActionResult<null>;
+  registerLease(commandId: unknown, handler: unknown): UIActionResult<UIActionRegistrationLease>;
+}
+
 function invokeUntrustedRegister(
   registry: UIActionRegistry,
   commandId: unknown,
   handler: unknown,
 ): UIActionResult<null> {
-  // @ts-expect-error These values intentionally cross the untrusted JS boundary.
-  return registry.register(commandId, handler);
+  const untrusted: UntrustedRegistry = registry;
+  return untrusted.register(commandId, handler);
 }
 
 function invokeUntrustedRegisterLease(
@@ -30,8 +36,8 @@ function invokeUntrustedRegisterLease(
   commandId: unknown,
   handler: unknown,
 ): UIActionResult<UIActionRegistrationLease> {
-  // @ts-expect-error These values intentionally cross the untrusted JS boundary.
-  return registry.registerLease(commandId, handler);
+  const untrusted: UntrustedRegistry = registry;
+  return untrusted.registerLease(commandId, handler);
 }
 
 const before: UIActionHandler = () => undefined;

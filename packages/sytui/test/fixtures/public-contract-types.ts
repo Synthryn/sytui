@@ -11,5 +11,6 @@ void exit;
 void waitUntilExit;
 void rerender;
 
-// @ts-expect-error The handle exposes no lifecycle beyond exit, waitUntilExit and rerender.
-void handle.close;
+// The handle exposes no lifecycle beyond exit, waitUntilExit and rerender.
+const handleHasNoClose: "close" extends keyof SytuiHandle ? never : true = true;
+void handleHasNoClose;

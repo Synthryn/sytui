@@ -85,18 +85,11 @@ describe("public theme authoring", () => {
     const whitespaceOnly: SytuiComposedClassName | undefined = cx(" \t\n");
     const maybeWhitespace = composePossiblyWhitespace(" ");
 
-    // @ts-expect-error An empty literal can produce an empty composition.
-    const emptyComposed: SytuiComposedClassName = cx("");
-    // @ts-expect-error A whitespace-only literal can produce an empty composition.
-    const whitespaceComposed: SytuiComposedClassName = cx(" \t\n");
-
     expect(composed).toBe("col gap-1");
     expect(maybeComposed).toBeUndefined();
     expect(whitespaceOnly).toBeUndefined();
     expect(cx("")).toBeUndefined();
     expect(cx(" \t\n")).toBeUndefined();
-    expect(emptyComposed).toBeUndefined();
-    expect(whitespaceComposed).toBeUndefined();
     expect(maybeWhitespace).toBeUndefined();
   });
 

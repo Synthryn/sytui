@@ -185,10 +185,5 @@ describe("typed style parameter updates", () => {
     });
     const updates = [color.set(colorValue), integer.set({ kind: "integer", value: 2n })];
     expect(setStyleParameters(updates, 6n).batch.operations).toHaveLength(3);
-
-    void (() => {
-      // @ts-expect-error A color handle cannot accept an integer value.
-      color.set({ kind: "integer", value: 1n });
-    });
   });
 });

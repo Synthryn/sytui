@@ -9,8 +9,9 @@ const source = { mimeType: "image/png", data: "iVBORw0KGgo=" } as const;
 describe("media source contract", () => {
   it("rejects unsupported formats and malformed base64 clearly", () => {
     for (const mimeType of ["image/gif", "image/webp"]) {
-      // @ts-expect-error GIF and WebP are not decodable by the engine.
-      expect(() => createMediaSource({ ...source, mimeType })).toThrow(/invalid-media-mime/u);
+      expect(() => {
+        Reflect.apply(createMediaSource, undefined, [{ ...source, mimeType }]);
+      }).toThrow(/invalid-media-mime/u);
     }
     expect(() => createMediaSource({ ...source, data: "AA=A" })).toThrow(/invalid-media-payload/u);
     expect(() => createMediaSource({ ...source, width: 4097, height: 1 })).toThrow(/dimensions/u);
