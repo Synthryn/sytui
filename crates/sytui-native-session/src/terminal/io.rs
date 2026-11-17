@@ -659,7 +659,8 @@ mod direct_physical_tests {
         match verify_and_fill_tty_output() {
             Ok(()) => std::process::exit(0),
             Err(error) => {
-                eprintln!("{error}");
+                let message = format!("{error}\n");
+                let _ = rustix::io::write(rustix::stdio::stderr(), message.as_bytes());
                 std::process::exit(1);
             }
         }

@@ -211,6 +211,9 @@ fn validate_columns(columns: usize) -> Result<(), LineLayoutError> {
 }
 
 #[cfg(test)]
+mod conformance;
+
+#[cfg(test)]
 use break_classification::classify_boundaries;
 
 #[cfg(test)]
@@ -277,75 +280,6 @@ mod tests {
             "界..."
         );
         assert_eq!(hard_bound("界abcdef", 1, default_unicode_profile()).expect("hard bound"), "�");
-    }
-
-    #[test]
-    fn bounded_unicode_17_line_break_vectors_match_the_adapter() {
-        assert_line_break_fixture(
-            include_str!("../tests/fixtures/LineBreakTest-17.0.0.bounded.txt"),
-            14,
-        );
-    }
-
-    #[test]
-    fn full_unicode_17_line_break_corpus_matches_the_adapter() {
-        assert_line_break_fixture(
-            include_str!("../tests/fixtures/LineBreakTest-17.0.0.txt"),
-            19_338,
-        );
-    }
-
-    fn assert_line_break_fixture(fixture: &str, expected_vectors: usize) {
-        let mut vector_count = 0;
-        for line in fixture.lines() {
-            let body = line.split('#').next().unwrap_or_default().trim();
-            if body.is_empty() {
-                continue;
-            }
-            let tokens = body.split_whitespace().collect::<Vec<_>>();
-            let markers = tokens
-                .iter()
-                .filter(|token| **token == "×" || **token == "÷")
-                .copied()
-                .collect::<Vec<_>>();
-            let code_points = tokens
-                .iter()
-                .filter(|token| **token != "×" && **token != "÷")
-                .map(|token| u32::from_str_radix(token, 16).expect("code point"))
-                .collect::<Vec<_>>();
-            assert_eq!(markers.len(), code_points.len() + 1, "vector {line}");
-
-            let source = code_points
-                .iter()
-                .map(|code_point| char::from_u32(*code_point).expect("scalar"))
-                .collect::<String>();
-            let segmented = segment_utf8(source.as_bytes(), default_unicode_profile());
-            let boundaries = super::classify_boundaries(segmented.clusters());
-            let mut offset = 0;
-            for (index, code_point) in code_points.iter().enumerate() {
-                offset += char::from_u32(*code_point).expect("scalar").len_utf8();
-                let marker = if offset == source.len() {
-                    "÷"
-                } else if let Some(cluster_index) =
-                    segmented.clusters().iter().position(|cluster| cluster.source_end == offset)
-                {
-                    match boundaries.get(cluster_index).copied() {
-                        Some(LineBreakOpportunity::Allowed | LineBreakOpportunity::Mandatory) => {
-                            "÷"
-                        }
-                        _ => "×",
-                    }
-                } else {
-                    // Line-break data includes code-point boundaries inside a
-                    // grapheme, while the renderer intentionally exposes only
-                    // grapheme-safe opportunities.
-                    continue;
-                };
-                assert_eq!(marker, markers[index + 1], "vector {line}");
-            }
-            vector_count += 1;
-        }
-        assert_eq!(vector_count, expected_vectors);
     }
 
     #[test]
