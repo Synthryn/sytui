@@ -1,14 +1,14 @@
 import { getNativeInputPublicationTransport } from "./host/native-input-publication-private.ts";
-import {
-  createNativeOrchestrator,
-  type NativeInteractionRouteBridge,
-  type NativeOrchestrator,
-  type NativeOrchestratorOptions,
-  type NativeOrchestratorSource,
-  type NativeMotionSettlement,
-  type NativeSessionHandle,
-  type NativeSessionOwnership,
-  type NativeSliceInputRecordHandler,
+import { createNativeOrchestrator } from "./host/native-orchestrator.ts";
+import type {
+  NativeInteractionRouteBridge,
+  NativeOrchestrator,
+  NativeOrchestratorOptions,
+  NativeOrchestratorSource,
+  NativeMotionSettlement,
+  NativeSessionHandle,
+  NativeSessionOwnership,
+  NativeSliceInputRecordHandler,
 } from "./host/index.ts";
 
 interface NativeFacadeOrchestratorOptions {

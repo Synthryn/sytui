@@ -1,4 +1,4 @@
-import { disposeNativeSessionWithRetry } from "./host/index.ts";
+import { disposeNativeSessionWithRetry } from "./host/native-session-dispose.ts";
 import { nativeError } from "./native-output-boundary.ts";
 import { nativeFailure } from "./native-safe.ts";
 

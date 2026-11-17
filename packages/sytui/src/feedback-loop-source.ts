@@ -1,4 +1,4 @@
-import { NativeRenderFeedbackDetector } from "./host/index.ts";
+import { NativeRenderFeedbackDetector } from "./host/native-render-feedback.ts";
 import type { FrameSource, SourceAppOptions } from "./host-source.ts";
 
 /**

@@ -1,22 +1,24 @@
 import { createSelectionInputRelay } from "./selection-paint.ts";
+import { createNodeTerminalApp } from "./host/terminal-factory.ts";
+import { normalizeTerminalResourceProfile } from "./host/resource-profile.ts";
 import {
-  createNodeTerminalApp,
-  normalizeTerminalResourceProfile,
   DEFAULT_TERMINAL_DIMENSIONS,
   parseTerminalDimensions,
   readStreamDimensions,
-  type InputLimits,
-  type InputInteractionHostOptions,
-  type InputInteractionArtifactSnapshot,
-  type NativeAppliedCommit,
-  type NodeHostReadReceipt,
-  type NodeTerminalApp,
-  type NodeTerminalOutputOwnership,
-  type StdioJobControlSignalSource,
-  type StdioInputStream,
-  type StdioOutputStream,
-  type TerminalDimensions,
-  type createFacadeInteractionHost,
+} from "./host/platform-adapter.ts";
+import type {
+  InputLimits,
+  InputInteractionHostOptions,
+  InputInteractionArtifactSnapshot,
+  NativeAppliedCommit,
+  NodeHostReadReceipt,
+  NodeTerminalApp,
+  NodeTerminalOutputOwnership,
+  StdioJobControlSignalSource,
+  StdioInputStream,
+  StdioOutputStream,
+  TerminalDimensions,
+  createFacadeInteractionHost,
 } from "./host/index.ts";
 import {
   bindAssembledPublicApp,

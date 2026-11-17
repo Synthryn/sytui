@@ -1,11 +1,11 @@
 import { tuneHeapForApp } from "./process-memory.ts";
 import { CommandRegistry, EventDispatcher, FocusManager, HitTester } from "./core/index.ts";
 import { TextSelectionController } from "./controllers/index.ts";
-import {
-  type InputInteractionHostOptions,
-  type createFacadeInteractionHost,
-  type NativeAppliedCommit,
-  type NodeTerminalApp,
+import type {
+  InputInteractionHostOptions,
+  createFacadeInteractionHost,
+  NativeAppliedCommit,
+  NodeTerminalApp,
 } from "./host/index.ts";
 import type * as PublicTypes from "./public-types.ts";
 import { compileKeymap, transportParserLimits } from "./keymap.ts";

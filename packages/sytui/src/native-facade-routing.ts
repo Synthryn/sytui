@@ -1,9 +1,9 @@
-import {
-  createNativeInteractionRouteBridge,
-  type InputInteractionHost,
-  type InputInteractionArtifactSnapshot,
-  type NativeInteractionRouteBridge,
-  type NativeOrchestratorOptions,
+import { createNativeInteractionRouteBridge } from "./host/native-interaction-bridge.ts";
+import type {
+  InputInteractionHost,
+  InputInteractionArtifactSnapshot,
+  NativeInteractionRouteBridge,
+  NativeOrchestratorOptions,
 } from "./host/index.ts";
 
 export function createNativeFacadeRouteBridge(

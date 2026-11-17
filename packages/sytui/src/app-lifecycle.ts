@@ -1,16 +1,16 @@
-import {
-  TerminalAppError,
-  type InputInteractionArtifactSnapshot,
-  type InputInteractionHost,
-  type InputInteractionLifecycle,
-  type InputEvent as InternalInputEvent,
-  type NodeHostCloseReport,
-  type NodeHostReadReceipt,
-  type NodeHostWriteReceipt,
-  type NodeTerminalApp,
-  type TerminalAppRunReceipt,
-  type TerminalAppSnapshot,
-  type TerminalAppStepReceipt,
+import { TerminalAppError } from "./host/app-error.ts";
+import type {
+  InputInteractionArtifactSnapshot,
+  InputInteractionHost,
+  InputInteractionLifecycle,
+  InputEvent as InternalInputEvent,
+  NodeHostCloseReport,
+  NodeHostReadReceipt,
+  NodeHostWriteReceipt,
+  NodeTerminalApp,
+  TerminalAppRunReceipt,
+  TerminalAppSnapshot,
+  TerminalAppStepReceipt,
 } from "./host/index.ts";
 import type * as PublicTypes from "./public-types.ts";
 import type { TextSelectionController } from "./controllers/index.ts";

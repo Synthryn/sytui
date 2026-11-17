@@ -1,21 +1,20 @@
 import type { NativeFacadeBridgeOptions } from "./native-facade-options.ts";
 import type { SelectionInputDecision } from "./selection-paint.ts";
 import { environmentValue } from "./env/env.ts";
-import {
-  createNativeSession,
-  isLoadedNativeSession,
-  type NativeSessionHandle,
-  type NativeSessionOwnership,
-  type NativeCapabilitySnapshot,
-  type NativeOutputProfile,
-  type NativeAppliedCommit,
-  type NativeRenderBackend,
-  type NativeTerminalObservation,
-  type NativeTerminalModes,
-  type NodeTerminalApp,
-  type NodeTerminalOutputOwnership,
-  type TerminalDimensions,
-  disposeNativeSessionWithRetry,
+import { createNativeSession, isLoadedNativeSession } from "./host/native.ts";
+import { disposeNativeSessionWithRetry } from "./host/native-session-dispose.ts";
+import type {
+  NativeSessionHandle,
+  NativeSessionOwnership,
+  NativeCapabilitySnapshot,
+  NativeOutputProfile,
+  NativeAppliedCommit,
+  NativeRenderBackend,
+  NativeTerminalObservation,
+  NativeTerminalModes,
+  NodeTerminalApp,
+  NodeTerminalOutputOwnership,
+  TerminalDimensions,
 } from "./host/index.ts";
 import {
   attachNativeFacade,

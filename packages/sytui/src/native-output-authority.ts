@@ -1,4 +1,5 @@
-import { NativeLoaderError, type NativeSessionHandle } from "./host/index.ts";
+import { NativeLoaderError } from "./host/native.ts";
+import type { NativeSessionHandle } from "./host/index.ts";
 
 import type { NativeOutputHandler } from "./native-output-boundary.ts";
 

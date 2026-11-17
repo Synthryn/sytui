@@ -1,7 +1,7 @@
 import { inspect } from "node:util";
 import { createElement, type ReactNode } from "react";
 import { resolveTheme } from "./core/index.ts";
-import { NativeMutationTransactionAllocator } from "./host/index.ts";
+import { NativeMutationTransactionAllocator } from "./host/native-motion-transaction.ts";
 import { UIActionRegistry, type SliceHandle } from "./jsx/index.ts";
 import {
   createDirectRoot,

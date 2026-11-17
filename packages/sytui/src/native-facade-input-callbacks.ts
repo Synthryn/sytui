@@ -1,17 +1,17 @@
 import type { DirectInputHooks } from "./direct-events.ts";
-import {
-  type InputCompositionPhase,
-  type InputSignal,
-  type NativeCommitEvidence,
-  type NativeInputAdmission,
-  type NativeInputDeadline,
-  type NativeInputRecord,
-  type NativeInteractionRouteBridge,
-  type NativeOrchestrator,
-  type NativeSessionHandle,
-  type NodeTerminalNativeInputResult,
-  type SemanticEventBatch,
-  nativeSessionOptionalInputCapabilities,
+import { nativeSessionOptionalInputCapabilities } from "./host/native.ts";
+import type {
+  InputCompositionPhase,
+  InputSignal,
+  NativeCommitEvidence,
+  NativeInputAdmission,
+  NativeInputDeadline,
+  NativeInputRecord,
+  NativeInteractionRouteBridge,
+  NativeOrchestrator,
+  NativeSessionHandle,
+  NodeTerminalNativeInputResult,
+  SemanticEventBatch,
 } from "./host/index.ts";
 import { getNativeInputPublicationTransport } from "./host/native-input-publication-private.ts";
 import {

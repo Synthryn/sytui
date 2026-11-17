@@ -1,14 +1,14 @@
 import type { SelectionInputDecision } from "./selection-paint.ts";
-import {
-  createFacadeInteractionHost,
-  type InputInteractionHost,
-  type InputKeyEvent,
-  type InputInteractionHostOptions,
-  type InputInteractionReceipt,
-  type InputEvent,
-  type TerminalAppInputAdmissionPolicy,
-  type TerminalAppInputRouteIdentity,
-  type TerminalDimensions,
+import { createFacadeInteractionHost } from "./host/facade.ts";
+import type {
+  InputInteractionHost,
+  InputKeyEvent,
+  InputInteractionHostOptions,
+  InputInteractionReceipt,
+  InputEvent,
+  TerminalAppInputAdmissionPolicy,
+  TerminalAppInputRouteIdentity,
+  TerminalDimensions,
 } from "./host/index.ts";
 import type { DirectInputHooks } from "./direct-events.ts";
 import type { SytuiRunSignal } from "./facade-types.ts";

@@ -1,13 +1,9 @@
 import { requestInteractionClose } from "./host/render-publication-private.ts";
 import type { SytuiApp } from "./index.ts";
 import { adaptInteractionArtifacts } from "./artifact-boundary.ts";
-import {
-  isOwnedNativeLoaderError,
-  isOwnedTerminalAppError,
-  type NativeLoaderError,
-  type NativeLoaderErrorCode,
-  type TerminalAppError,
-} from "./host/index.ts";
+import { isOwnedNativeLoaderError } from "./host/native-loader-error.ts";
+import { isOwnedTerminalAppError } from "./host/app-error.ts";
+import type { NativeLoaderError, NativeLoaderErrorCode, TerminalAppError } from "./host/index.ts";
 import {
   isOwnedNativeCellOpacityError,
   isOwnedNativeCursorCapabilityError,

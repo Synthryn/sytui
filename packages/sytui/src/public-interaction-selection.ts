@@ -1,9 +1,6 @@
 import type { SelectionInputDecision } from "./selection-paint.ts";
-import {
-  nativeSelectionStartAllowed,
-  type InputInteractionHostOptions,
-  type InputMouseEvent,
-} from "./host/index.ts";
+import { nativeSelectionStartAllowed } from "./host/interaction-native-hit-test.ts";
+import type { InputInteractionHostOptions, InputMouseEvent } from "./host/index.ts";
 import type { TextSelectionController } from "./controllers/index.ts";
 
 export interface PublicSelectionPointerBridge {

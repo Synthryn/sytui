@@ -1,19 +1,19 @@
 import { failNativeRenderLayout } from "./host/render-publication-private.ts";
-import {
-  type InputInteractionHost,
-  type InputArrivalRange,
-  type NativeCommitEvidence,
-  type NativeAppliedCommit,
-  type NativeInteractionRouteBridge,
-  type NativeOrchestrator,
-  type NativeOrchestratorSource,
-  type NativeOutputWatermark,
-  type NativeSessionHandle,
-  type NativeSessionOwnership,
-  type NativeTextSelection,
-  type NodeTerminalNativeInputResult,
-  NativeMutationTransactionAllocator,
-  nativeSessionOptionalInputCapabilities,
+import { NativeMutationTransactionAllocator } from "./host/native-motion-transaction.ts";
+import { nativeSessionOptionalInputCapabilities } from "./host/native.ts";
+import type {
+  InputInteractionHost,
+  InputArrivalRange,
+  NativeCommitEvidence,
+  NativeAppliedCommit,
+  NativeInteractionRouteBridge,
+  NativeOrchestrator,
+  NativeOrchestratorSource,
+  NativeOutputWatermark,
+  NativeSessionHandle,
+  NativeSessionOwnership,
+  NativeTextSelection,
+  NodeTerminalNativeInputResult,
 } from "./host/index.ts";
 import { type StyleEnvironment, type StyleTheme } from "./core/index.ts";
 import type { FrameSource } from "./host-source.ts";

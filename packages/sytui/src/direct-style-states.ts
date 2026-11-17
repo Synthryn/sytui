@@ -1,8 +1,8 @@
-import {
-  predictedInitialFocus,
-  type InputInteractionArtifactSnapshot,
-  type NativeStyleStateEvidence,
-  type NativeTargetBinding,
+import { predictedInitialFocus } from "./host/initial-focus.ts";
+import type {
+  InputInteractionArtifactSnapshot,
+  NativeStyleStateEvidence,
+  NativeTargetBinding,
 } from "./host/index.ts";
 import { cloneNativeSnapshot, sameNativeData } from "./host/native-input-publication-private.ts";
 import type { DirectStyleEvidence } from "./react/index.ts";

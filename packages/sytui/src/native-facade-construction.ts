@@ -1,18 +1,18 @@
 import { NativeMotionWake } from "./native-motion-wake.ts";
 import { failNativeRenderLayout } from "./host/render-publication-private.ts";
-import {
-  createNativeSession,
-  type InputInteractionHost,
-  type NativeCommitEvidence,
-  type NativeFrameSnapshot,
-  type NativeInputAdmission,
-  type NativeInteractionRouteBridge,
-  type NativeOrchestrator,
-  type NativeOrchestratorSource,
-  type NativeSessionHandle,
-  type NativeSessionOwnership,
-  type NativeTextSelection,
-  type NodeTerminalNativeInputResult,
+import { createNativeSession } from "./host/native.ts";
+import type {
+  InputInteractionHost,
+  NativeCommitEvidence,
+  NativeFrameSnapshot,
+  NativeInputAdmission,
+  NativeInteractionRouteBridge,
+  NativeOrchestrator,
+  NativeOrchestratorSource,
+  NativeSessionHandle,
+  NativeSessionOwnership,
+  NativeTextSelection,
+  NodeTerminalNativeInputResult,
 } from "./host/index.ts";
 import { DEFAULT_THEME, type StyleEnvironment, type StyleTheme } from "./core/index.ts";
 import type { FrameSource } from "./host-source.ts";

@@ -6,11 +6,11 @@ import {
   type InteractionTarget,
   type VisualLayer,
 } from "./core/index.ts";
-import {
-  createInputInteractionArtifactSnapshot,
-  type InputInteractionArtifactSnapshot,
-  type InputInteractionCommandTarget,
-  type InputInteractionParent,
+import { createInputInteractionArtifactSnapshot } from "./host/interaction-artifacts.ts";
+import type {
+  InputInteractionArtifactSnapshot,
+  InputInteractionCommandTarget,
+  InputInteractionParent,
 } from "./host/index.ts";
 
 import type { DirectInstance } from "./react/index.ts";

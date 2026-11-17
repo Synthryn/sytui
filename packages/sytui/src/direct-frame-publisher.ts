@@ -1,7 +1,7 @@
-import {
-  DEFAULT_TERMINAL_DIMENSIONS,
-  type InputInteractionArtifactSnapshot,
-  type NativeMutationTransactionAllocator,
+import { DEFAULT_TERMINAL_DIMENSIONS } from "./host/platform-adapter.ts";
+import type {
+  InputInteractionArtifactSnapshot,
+  NativeMutationTransactionAllocator,
 } from "./host/index.ts";
 import {
   SLICE_PROTOCOL_REVISION,
