@@ -190,12 +190,32 @@ fn dependency<'a>(package: &'a PackageMetadata, name: &str) -> Option<&'a Depend
     package.dependencies.iter().find(|dependency| dependency.name == name)
 }
 
-#[test]
-fn manifest_has_no_host_or_framework_dependencies() {
-    let package = cargo_package("sytui-engine");
-    assert!(package.is_some(), "cargo metadata did not describe sytui-engine");
-    let package = package.unwrap_or_default();
+const ENGINE_CRATES: [&str; 14] = [
+    "sytui-engine",
+    "sytui-engine-core",
+    "sytui-engine-css",
+    "sytui-engine-text",
+    "sytui-engine-layout",
+    "sytui-engine-paint",
+    "sytui-engine-graphics",
+    "sytui-engine-style",
+    "sytui-engine-style-runtime",
+    "sytui-engine-inspection",
+    "sytui-engine-grid",
+    "sytui-engine-frame",
+    "sytui-engine-tree",
+    "sytui-engine-runtime",
+];
 
+fn engine_package(name: &str) -> PackageMetadata {
+    let package = cargo_package(name);
+    assert!(package.is_some(), "cargo metadata did not describe {name}");
+    package.unwrap_or_default()
+}
+
+#[test]
+fn text_crate_pins_unicode_dependencies() {
+    let package = engine_package("sytui-engine-text");
     for (name, requirement, feature) in
         [("unicode-segmentation", "^1.13.3", false), ("unicode-width", "^0.2.2", true)]
     {
@@ -207,28 +227,55 @@ fn manifest_has_no_host_or_framework_dependencies() {
                 && dependency.has_cjk_feature == feature
         }));
     }
-    for forbidden in ["unicode-linebreak", "crossterm", "crossbeam"] {
-        assert!(dependency(&package, forbidden).is_none(), "forbidden dependency {forbidden}");
-    }
-    // The only test-time dependency verifies the downloaded Unicode conformance corpus.
-    let unexpected: Vec<&str> = package
-        .dependencies
-        .iter()
-        .filter(|dependency| match dependency.kind.as_deref() {
-            None => false,
-            Some("dev") => dependency.name != "sha2",
-            Some(_) => true,
-        })
-        .map(|dependency| dependency.name.as_str())
-        .collect();
-    assert!(unexpected.is_empty(), "unexpected non-normal dependencies: {unexpected:?}");
 }
 
 #[test]
-fn manifest_keeps_features_opt_in() {
-    let package = cargo_package("sytui-engine");
-    assert!(package.is_some(), "cargo metadata did not describe sytui-engine");
-    assert!(package.unwrap_or_default().default_feature_is_empty);
+fn manifests_have_no_host_or_framework_dependencies() {
+    for name in ENGINE_CRATES {
+        let package = engine_package(name);
+        for forbidden in ["unicode-linebreak", "crossterm", "crossbeam"] {
+            assert!(
+                dependency(&package, forbidden).is_none(),
+                "{name}: forbidden dependency {forbidden}"
+            );
+        }
+        // The text crate's test-time dependency verifies the downloaded Unicode conformance
+        // corpus; the facade's decodes images in its integration tests.
+        let allowed = match name {
+            "sytui-engine-text" => "sha2",
+            "sytui-engine" => "png",
+            _ => "",
+        };
+        let unexpected: Vec<&str> = package
+            .dependencies
+            .iter()
+            .filter(|dependency| match dependency.kind.as_deref() {
+                None => false,
+                Some("dev") => dependency.name != allowed,
+                Some(_) => true,
+            })
+            .map(|dependency| dependency.name.as_str())
+            .collect();
+        assert!(
+            unexpected.is_empty(),
+            "{name}: unexpected non-normal dependencies: {unexpected:?}"
+        );
+    }
+}
+
+#[test]
+fn manifests_keep_features_opt_in() {
+    for name in ENGINE_CRATES {
+        assert!(engine_package(name).default_feature_is_empty, "{name}: default features");
+    }
+}
+
+#[test]
+fn only_the_layout_crate_owns_taffy() {
+    for name in ENGINE_CRATES {
+        let owns = dependency(&engine_package(name), "taffy").is_some();
+        assert_eq!(owns, name == "sytui-engine-layout", "{name}: taffy ownership");
+    }
 }
 
 #[test]

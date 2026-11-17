@@ -1,5 +1,8 @@
-use crate::*;
-use crate::{OpacityIntent, StyleBorder, StyleIR, StyleLayout, StylePaint};
+use sytui_engine_frame::{RasterCanvas, RasterClipShape, clip_mask};
+use sytui_engine_graphics::*;
+use sytui_engine_layout::*;
+use sytui_engine_paint::*;
+use sytui_engine_style::{OpacityIntent, StyleBorder, StyleIR, StyleLayout, StylePaint};
 
 fn resource() -> GraphicsFrameResource {
     GraphicsFrameResource::new(PaintResourceRef::image(1, 1).expect("resource"), 2, 2, [255; 16])
@@ -34,11 +37,11 @@ fn reference_geometry() -> PixelGeometry {
 
 fn reference_style() -> StyleIR {
     let layout = StyleLayout::try_new(
-        crate::LayoutAxis::Column,
-        crate::LayoutLength::Fixed(10),
-        crate::LayoutLength::Fixed(6),
+        LayoutAxis::Column,
+        LayoutLength::Fixed(10),
+        LayoutLength::Fixed(6),
         1,
-        crate::LayoutInsets { top: 1, right: 1, bottom: 1, left: 1 },
+        LayoutInsets { top: 1, right: 1, bottom: 1, left: 1 },
     )
     .expect("style layout");
     let shadow =
@@ -57,9 +60,9 @@ fn reference_style() -> StyleIR {
     StyleIR::try_new(
         layout,
         paint,
-        crate::LayoutOverflow::Scroll,
-        crate::StackingMetadata::isolated(2, 3),
-        crate::NativeTextPolicy::Preferred,
+        LayoutOverflow::Scroll,
+        StackingMetadata::isolated(2, 3),
+        NativeTextPolicy::Preferred,
     )
     .expect("style ir")
 }
@@ -71,42 +74,36 @@ fn reference_paint() -> PaintIR {
     let cells = PaintResourceRef::cell_surface(9, 1).expect("cell resource");
     let clip = PaintClipChain::from_clip(PaintClip::rounded_rect(panel, 2)).expect("rounded clip");
     let text = PaintNode::NativeTextAnchor(
-        crate::NativeTextAnchor::new(text, PaintRect::new(2, 3, 8, 2))
+        NativeTextAnchor::new(text, PaintRect::new(2, 3, 8, 2))
             .with_baseline(1)
             .with_source(NativeTextSource::new("Kitty POC").expect("text source"))
-            .with_policy(crate::NativeTextPolicy::Preferred)
-            .with_stacking(crate::StackingMetadata::new(1, 5, false)),
+            .with_policy(NativeTextPolicy::Preferred)
+            .with_stacking(StackingMetadata::new(1, 5, false)),
     );
     PaintIR::from_nodes(vec![
-        PaintNode::shadow(
-            panel,
-            crate::PaintPoint::new(1, 1),
-            1,
-            1,
-            PaintColor::rgba(0, 0, 0, 160),
-        )
-        .with_stacking(crate::StackingMetadata::new(-2, 0, false)),
+        PaintNode::shadow(panel, PaintPoint::new(1, 1), 1, 1, PaintColor::rgba(0, 0, 0, 160))
+            .with_stacking(StackingMetadata::new(-2, 0, false)),
         PaintNode::rounded_rect(panel, 2, PaintColor::rgb(20, 48, 90))
-            .with_stacking(crate::StackingMetadata::new(-1, 1, false)),
+            .with_stacking(StackingMetadata::new(-1, 1, false)),
         PaintNode::gradient(
             panel,
-            crate::PaintPoint::new(1, 1),
-            crate::PaintPoint::new(11, 7),
+            PaintPoint::new(1, 1),
+            PaintPoint::new(11, 7),
             vec![
-                crate::GradientStop::new(0, PaintColor::rgb(20, 48, 90)),
-                crate::GradientStop::new(10_000, PaintColor::rgb(72, 144, 220)),
+                GradientStop::new(0, PaintColor::rgb(20, 48, 90)),
+                GradientStop::new(10_000, PaintColor::rgb(72, 144, 220)),
             ],
         )
-        .with_stacking(crate::StackingMetadata::new(0, 2, false)),
+        .with_stacking(StackingMetadata::new(0, 2, false)),
         PaintNode::clip_chain(
             clip,
             vec![PaintNode::image(image, PaintRect::new(2, 2, 8, 4)), text],
         ),
         PaintNode::image(image, PaintRect::new(3, 2, 6, 3))
-            .with_stacking(crate::StackingMetadata::new(2, 6, false)),
+            .with_stacking(StackingMetadata::new(2, 6, false)),
         PaintNode::CellSurface(
             CellSurface::new(cells, PaintRect::new(0, 0, 12, 1))
-                .with_stacking(crate::StackingMetadata::new(-3, 7, false)),
+                .with_stacking(StackingMetadata::new(-3, 7, false)),
         ),
     ])
     .expect("reference paint")
@@ -114,12 +111,11 @@ fn reference_paint() -> PaintIR {
 
 fn reference_raster(paint: &PaintIR) -> RgbaSurface {
     let bounds = PaintRect::new(0, 0, 16, 8);
-    let mut canvas = crate::RasterCanvas::new(bounds).expect("raster canvas");
+    let mut canvas = RasterCanvas::new(bounds).expect("raster canvas");
     canvas.draw(&paint.nodes()[0], None).expect("shadow raster");
     canvas.draw(&paint.nodes()[1], None).expect("panel raster");
-    let gradient_clip =
-        crate::clip_mask(bounds, [crate::RasterClipShape::Rect(PaintRect::new(2, 2, 8, 4))])
-            .expect("gradient clip");
+    let gradient_clip = clip_mask(bounds, [RasterClipShape::Rect(PaintRect::new(2, 2, 8, 4))])
+        .expect("gradient clip");
     canvas.draw(&paint.nodes()[2], gradient_clip.as_ref()).expect("gradient raster");
     canvas.into_surface().expect("raster surface").expect("visible raster")
 }
@@ -246,30 +242,30 @@ fn geometry_binding_is_copied_without_terminal_protocol_values() {
 
 #[test]
 fn pixel_scroll_projection_preserves_negative_destination_and_current_clip() {
-    let viewport = crate::LayoutViewport { columns: 4, rows: 1 };
+    let viewport = LayoutViewport { columns: 4, rows: 1 };
     let generation = PixelGeometryGeneration::new(7, "kitty", 1).expect("generation");
-    let cell = crate::PixelDimensions::try_new(8, 16).expect("cell dimensions");
-    let window = crate::PixelDimensions::try_new(32, 16).expect("window dimensions");
-    let witness = crate::PixelGeometryWitness::try_new(
+    let cell = PixelDimensions::try_new(8, 16).expect("cell dimensions");
+    let window = PixelDimensions::try_new(32, 16).expect("window dimensions");
+    let witness = PixelGeometryWitness::try_new(
         viewport,
         generation.clone(),
-        crate::PixelGeometryEvidence::observed(cell, generation.clone()),
-        crate::PixelGeometryEvidence::observed(window, generation.clone()),
+        PixelGeometryEvidence::observed(cell, generation.clone()),
+        PixelGeometryEvidence::observed(window, generation.clone()),
     )
     .expect("geometry witness");
-    let layout = crate::LayoutResult {
+    let layout = LayoutResult {
         viewport,
-        placements: vec![crate::LayoutPlacement {
+        placements: vec![LayoutPlacement {
             id: 1,
             generation: 1,
             owner_id: None,
-            rect: crate::LayoutRect { x: -3, y: 0, width: 8, height: 1 },
-            content_rect: crate::LayoutRect { x: -3, y: 0, width: 8, height: 1 },
-            clipped_rect: Some(crate::LayoutRect { x: 0, y: 0, width: 4, height: 1 }),
-            inherited_clip: Some(crate::LayoutRect { x: 0, y: 0, width: 4, height: 1 }),
-            scroll_extent: crate::LayoutSize { width: 8, height: 1 },
-            scroll_offset: crate::LayoutScroll::default(),
-            scroll_axes: crate::LayoutScrollAxes::default(),
+            rect: LayoutRect { x: -3, y: 0, width: 8, height: 1 },
+            content_rect: LayoutRect { x: -3, y: 0, width: 8, height: 1 },
+            clipped_rect: Some(LayoutRect { x: 0, y: 0, width: 4, height: 1 }),
+            inherited_clip: Some(LayoutRect { x: 0, y: 0, width: 4, height: 1 }),
+            scroll_extent: LayoutSize { width: 8, height: 1 },
+            scroll_offset: LayoutScroll::default(),
+            scroll_axes: LayoutScrollAxes::default(),
             visible: true,
             is_overlay: false,
             cell_fallback: false,
@@ -278,7 +274,7 @@ fn pixel_scroll_projection_preserves_negative_destination_and_current_clip() {
         }],
         active_conditions: Vec::new(),
     };
-    let geometry = crate::PixelGeometry::from_observed(&layout, Some(&witness), &generation)
+    let geometry = PixelGeometry::from_observed(&layout, Some(&witness), &generation)
         .expect("pixel projection")
         .expect("observed geometry");
     let resource = resource();
@@ -292,10 +288,9 @@ fn pixel_scroll_projection_preserves_negative_destination_and_current_clip() {
 
     let mut hidden_layout = layout;
     hidden_layout.placements[0].visible = false;
-    let hidden_geometry =
-        crate::PixelGeometry::from_observed(&hidden_layout, Some(&witness), &generation)
-            .expect("hidden pixel projection")
-            .expect("observed hidden geometry");
+    let hidden_geometry = PixelGeometry::from_observed(&hidden_layout, Some(&witness), &generation)
+        .expect("hidden pixel projection")
+        .expect("observed hidden geometry");
     let hidden = GraphicsFramePlacement::from_pixel_placement(
         resource.resource(),
         &hidden_geometry.placements()[0],
@@ -469,16 +464,16 @@ fn reference_scene_builds_one_plan_and_forced_cell_artifacts() {
     let fallback = style.cell_fallback();
     fallback.validate().expect("style fallback");
     assert_eq!(fallback.layout(), style.layout());
-    assert_eq!(fallback.overflow(), crate::LayoutOverflow::Scroll);
+    assert_eq!(fallback.overflow(), LayoutOverflow::Scroll);
     assert_eq!(fallback.paint().background(), PaintColor::rgb(20, 48, 90));
     assert_eq!(fallback.paint().radius(), 2);
-    assert_eq!(fallback.stacking(), crate::StackingMetadata::isolated(2, 3));
+    assert_eq!(fallback.stacking(), StackingMetadata::isolated(2, 3));
 
     assert_reference_paint(&paint);
 
     let raster = reference_raster(&paint);
     let resource = GraphicsFrameResource::from_surface(image, &raster).expect("raster resource");
-    assert_eq!(resource.byte_len(), 16 * 8 * crate::RGBA_BYTES_PER_PIXEL);
+    assert_eq!(resource.byte_len(), 16 * 8 * RGBA_BYTES_PER_PIXEL);
     assert_eq!(resource.rgba(), raster.data());
     assert!(raster.data().chunks_exact(4).any(|pixel| pixel[3] != 0));
     let samples = [

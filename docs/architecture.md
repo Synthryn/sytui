@@ -22,8 +22,8 @@ sytui                 one npm package: public facade (run, components, theme,
 sytui-napi            thin Node-API binding
     |
 sytui-native-session   session state, commits, scheduling, terminal lifecycle
-    +-- sytui-engine    retained tree, style programs, layout, paint, motion,
-    |                   cell and Kitty output
+    +-- sytui-engine    facade over the sytui-engine-* crates (retained tree, style
+    |                   programs, layout, paint, motion, cell and Kitty output)
     +-- sytui-terminal  raw mode, input parsing, capabilities, terminal IO
     +-- sytui-frontend  owner-thread dispatch
     +-- sytui-protocol  mutation/event values and spec revisions
@@ -35,6 +35,26 @@ published. Dependencies between those areas and between first-party crates are
 allowlisted in
 [`scripts/check/dependency-edges.json`](../scripts/check/dependency-edges.json) and enforced
 by `npm run check:dependencies`.
+
+The engine is split along its dependency direction into sibling crates under
+`crates/`; `sytui-engine` only re-exports their public surface, so consumers keep
+importing `sytui_engine::Name`. A crate depends only on crates listed before it:
+
+| Crate                        | Responsibility                                                                  |
+| ---------------------------- | ------------------------------------------------------------------------------- |
+| `sytui-engine-core`          | errors, handle arena, invalidation, perf spans, content hash, rich-style budget |
+| `sytui-engine-css`           | CSS value parser and lowering                                                   |
+| `sytui-engine-text`          | Unicode, line breaking, text runs and cache, glyph raster, image decode, fonts  |
+| `sytui-engine-layout`        | layout model and solver, container queries, responsive variants, focus, scroll  |
+| `sytui-engine-paint`         | paint IR, custom paint and surfaces, raster promotion, cell lowering, icons     |
+| `sytui-engine-graphics`      | RGBA surfaces, pixel geometry, cross-plane clip, graphics budget and frame plan |
+| `sytui-engine-style`         | style IR, catalog, registry, cascade, theme, value compiler, motion             |
+| `sytui-engine-style-runtime` | style parameters, programs, relationship variants, cache, authoring             |
+| `sytui-engine-inspection`    | style, paint and graphics inspection snapshots                                  |
+| `sytui-engine-grid`          | grid track, placement and intrinsic planners                                    |
+| `sytui-engine-frame`         | screen, compositor, frame diff, ANSI render, trace, raster canvas, hit testing  |
+| `sytui-engine-tree`          | retained tree and render, layout mapping, rich media, modal focus, cell backend |
+| `sytui-engine-runtime`       | commit scheduler and headless engine                                            |
 
 The TypeScript side is never a second renderer. Rust does not evaluate
 components or call application callbacks.
@@ -130,8 +150,12 @@ the sources import against them.
 | Component behavior, props, docs       | `packages/sytui/src/components/<name>/`                              |
 | Reconciler host mapping               | `packages/sytui/src/react/direct/`                                   |
 | Tailwind record compilation           | `packages/sytui/src/tailwind/`                                       |
-| Style programs, layout, paint, motion | `crates/sytui-engine/`                                               |
-| Kitty and cell output                 | `crates/sytui-engine/` (frame pipeline)                              |
+| Style catalog, cascade, theme, motion | `crates/sytui-engine-style/`                                         |
+| Style programs, authoring, cache      | `crates/sytui-engine-style-runtime/`                                 |
+| Layout, container queries, focus      | `crates/sytui-engine-layout/`                                        |
+| Paint IR, raster promotion            | `crates/sytui-engine-paint/`                                         |
+| Kitty and cell output                 | `crates/sytui-engine-frame/`, `crates/sytui-engine-tree/` (cell backend) |
+| Engine public surface, integration tests | `crates/sytui-engine/` (re-exports only)                          |
 | Session, commits, scheduling          | `crates/sytui-native-session/`                                       |
 | Terminal modes, input, capabilities   | `crates/sytui-terminal/`                                             |
 | Wire values and spec revisions        | `crates/sytui-protocol/`, `packages/sytui/src/spec/` (`generated/`)  |

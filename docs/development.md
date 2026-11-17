@@ -320,6 +320,17 @@ The required TypeScript/package and Rust gates are:
 npm run check && npm run check:rust
 ```
 
+## Engine crates
+
+The engine is the `sytui-engine-*` crates (layout in [architecture.md](architecture.md)) behind the
+`sytui-engine` facade, which owns the integration tests in `tests/` and the benchmark. Run unit tests
+of one part with `cargo test -p sytui-engine-<part> --lib`; edits rebuild only that crate and the
+crates above it. A module reaches another crate through its root name (`crate::Name`); items another
+crate needs are `pub` and re-exported in a "Sibling seam" block of the owning crate's `lib.rs`, not
+re-exported by `sytui-engine`. Direct first-party edges are listed in
+`scripts/check/dependency-edges.json`; `crates/sytui-engine/tests/dependency_direction.rs` pins the
+manifest rules.
+
 ## Dependency advisories
 
 `npm run audit:npm` and `npm run audit:cargo` are blocking steps of the heavy tier (the `audit` job of

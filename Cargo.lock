@@ -627,11 +627,7 @@ dependencies = [
 name = "sytui-engine"
 version = "0.0.0"
 dependencies = [
- "fontdb",
- "harfrust",
  "png",
- "sha2",
- "skrifa",
  "sytui-engine-core",
  "sytui-engine-css",
  "sytui-engine-frame",
@@ -640,17 +636,12 @@ dependencies = [
  "sytui-engine-inspection",
  "sytui-engine-layout",
  "sytui-engine-paint",
+ "sytui-engine-runtime",
  "sytui-engine-style",
  "sytui-engine-style-runtime",
  "sytui-engine-text",
  "sytui-engine-tree",
  "sytui-protocol",
- "taffy",
- "tiny-skia",
- "unicode-bidi",
- "unicode-segmentation",
- "unicode-width",
- "zune-jpeg",
 ]
 
 [[package]]
@@ -731,6 +722,17 @@ dependencies = [
  "sytui-engine-css",
  "sytui-engine-layout",
  "sytui-engine-text",
+ "sytui-protocol",
+]
+
+[[package]]
+name = "sytui-engine-runtime"
+version = "0.0.0"
+dependencies = [
+ "sytui-engine-core",
+ "sytui-engine-frame",
+ "sytui-engine-layout",
+ "sytui-engine-tree",
  "sytui-protocol",
 ]
 

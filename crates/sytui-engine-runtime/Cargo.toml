@@ -1,0 +1,21 @@
+[package]
+name = "sytui-engine-runtime"
+description = "Runtime commit scheduler and headless engine for the retained UI engine"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+default = []
+
+[dependencies]
+sytui-engine-core = { workspace = true }
+sytui-engine-frame = { workspace = true }
+sytui-engine-layout = { workspace = true }
+sytui-engine-tree = { workspace = true }
+sytui-protocol = { workspace = true }
+
+[lints]
+workspace = true

@@ -2,16 +2,12 @@
 
 #[cfg(feature = "perf-spans")]
 pub use sytui_engine_core::perf_spans;
-#[cfg(not(feature = "perf-spans"))]
-use sytui_engine_core::perf_spans;
-use sytui_engine_core::*;
 pub use sytui_engine_core::{
     BTREE_NODE_ALLOCATION_FLOOR, DirtyFlags, DirtyKind, DirtyState, EngineError, EngineErrorKind,
     EngineResult, EngineRevision, GRAPHICS_RESOURCE_DIGEST_BYTES, GraphicsResourceContentHash,
     HandleArena, InvalidationRevision, InvalidationState, MAX_INVALIDATION_REVISION,
     NodeInvalidation, RichStyleBudget,
 };
-use sytui_engine_frame::*;
 pub use sytui_engine_frame::{
     AnsiCapabilities, AnsiColor, AnsiColorDepth, AnsiEncodeError, AnsiEncodeOptions, AnsiEncoder,
     AnsiFrame, AnsiFrameSpan, AnsiStyle, AnsiStyleTable, Cell, CellBackground, CellBuffer,
@@ -28,7 +24,6 @@ pub use sytui_engine_frame::{
     VisualLayer, cell_background, compose, diff_frames, encode_frame_diff,
     encode_frame_diff_with_options,
 };
-use sytui_engine_graphics::*;
 pub use sytui_engine_graphics::{
     CrossPlaneClipChain, CrossPlaneClipError, CrossPlaneClipErrorKind, CrossPlaneClipMask,
     CrossPlaneClipResult, CrossPlaneClipVisibility, CrossPlaneDamage, CrossPlaneDamageKind,
@@ -77,7 +72,6 @@ pub use sytui_engine_grid::{
     plan_grid_intrinsic_with_contributions, plan_grid_placement, plan_grid_placements,
     plan_grid_tracks,
 };
-use sytui_engine_inspection::*;
 pub use sytui_engine_inspection::{
     CURRENT_STYLE_INSPECTION_REVISION, DamageInspection, GraphicsInspectionSnapshot,
     MAX_STYLE_INSPECTION_CONTEXTS, MAX_STYLE_INSPECTION_DIAGNOSTICS, MAX_STYLE_INSPECTION_NODES,
@@ -96,7 +90,6 @@ pub use sytui_engine_inspection::{
     inspect_style, inspect_style_cascade, inspect_style_program, inspect_theme_style,
     inspect_typed_cascade, inspect_typed_style, inspect_variants,
 };
-use sytui_engine_layout::*;
 pub use sytui_engine_layout::{
     ContainerIdentity, ContainerQuery, ContainerQueryAxis, ContainerQueryContainer,
     ContainerQueryDependency, ContainerQueryDependencyKind, ContainerQueryDiagnostic,
@@ -127,7 +120,6 @@ pub use sytui_engine_layout::{
     ScrollCommand, ScrollFeel, ScrollFeelConfig, ScrollIntent, ScrollRevealMove, ScrollRowRequest,
     compile_responsive_variants, ease_out_cubic, glide_duration_micros,
 };
-use sytui_engine_paint::*;
 pub use sytui_engine_paint::{
     BorderEdge, BorderLineStyle, CURRENT_CUSTOM_PAINT_REVISION, CUSTOM_PAINT_CONTRACT_ID,
     CellSurface, Clip, ClipChain, ClipChainNode, ClipCoordinateSpace, ClipId, ClipShape, ClipSpace,
@@ -179,7 +171,12 @@ pub use sytui_engine_paint::{
     plan_raster_promotions, plan_raster_promotions_with_modal_marker,
     plan_raster_promotions_with_profile, render_custom_surface,
 };
-use sytui_engine_style::*;
+pub use sytui_engine_runtime::{
+    DEFAULT_RUNTIME_COLUMNS, DEFAULT_RUNTIME_ROWS, DomainHandle, HeadlessEngine, HeadlessError,
+    HeadlessFrame, MAX_RUNTIME_EVENT_MEMORY_BYTES, MAX_RUNTIME_OUTPUT_BYTES, Runtime,
+    RuntimeCommitReceipt, RuntimeError, RuntimeErrorKind, RuntimeEvent, RuntimeFrame, RuntimeId,
+    RuntimeIdentifierKind, RuntimeOutputChunk, RuntimeResult, RuntimeSessionOptions, SessionHandle,
+};
 pub use sytui_engine_style::{
     AnimationDeclaration, ByteSpan, CURRENT_STYLE_CATALOG_REVISION,
     CURRENT_STYLE_EXTENSION_REVISION, CURRENT_STYLE_EXTENSIONS_REVISION,
@@ -270,7 +267,6 @@ pub use sytui_engine_style::{
     sample_compiled_keyframes_at, sample_compiled_transition_value, sample_compiled_values,
     sample_motion_timing, tokenize_class_list, tokenize_utility_list,
 };
-use sytui_engine_style_runtime::*;
 pub use sytui_engine_style_runtime::{
     ConditionAttributeNamespace, ConditionDiagnostic, ConditionDiagnosticCode, ConditionError,
     ConditionInvalidation, ConditionNodeEvidence, ConditionOutcome, ConditionState,
@@ -299,7 +295,6 @@ pub use sytui_engine_style_runtime::{
     compile_style_program_with_extensions_and_inspection, compile_style_program_with_inspection,
     compile_style_relationship_variant_source, compile_style_relationship_variants,
 };
-use sytui_engine_text::*;
 pub use sytui_engine_text::{
     CJK_WIDE_UNICODE_PROFILE, CellGrid, CellRole, CellSpan, CursorLocation, CursorShape,
     DEFAULT_TEXT_CACHE_ENTRIES, DEFAULT_TEXT_CACHE_WEIGHT, DEFAULT_UNICODE_PROFILE, DecodedImage,
@@ -319,7 +314,6 @@ pub use sytui_engine_text::{
     segment_utf8, segment_utf8_at, truncate_text, truncate_to_cells, try_segment_utf8,
     unicode_profile, wrap_line_breaks, wrap_row_count, wrap_text, wrap_text_at, wrap_window,
 };
-use sytui_engine_tree::*;
 pub use sytui_engine_tree::{
     Engine, FrameBaseline, ModalCapture, ModalEntry, ModalEscape, ModalFocusPolicy,
     ModalFocusScene, ModalGraph, ModalInvoker, ModalOperation, ModalPolicyError, ModalProvenance,
@@ -328,18 +322,9 @@ pub use sytui_engine_tree::{
     StyleMergeProducer,
 };
 
-mod headless;
-mod runtime;
 pub use sytui_engine_css::style_css;
 pub use sytui_engine_tree::rich_media;
 
-pub use headless::{HeadlessEngine, HeadlessError, HeadlessFrame};
-pub use runtime::{
-    DEFAULT_RUNTIME_COLUMNS, DEFAULT_RUNTIME_ROWS, DomainHandle, MAX_RUNTIME_EVENT_MEMORY_BYTES,
-    MAX_RUNTIME_OUTPUT_BYTES, Runtime, RuntimeCommitReceipt, RuntimeError, RuntimeErrorKind,
-    RuntimeEvent, RuntimeFrame, RuntimeId, RuntimeIdentifierKind, RuntimeOutputChunk,
-    RuntimeResult, RuntimeSessionOptions, SessionHandle,
-};
 pub use sytui_protocol::{ClipRect, ClipRectError};
 
 #[cfg(test)]

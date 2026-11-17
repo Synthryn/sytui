@@ -13,11 +13,6 @@ default = []
 perf-spans = ["sytui-engine-core/perf-spans"]
 
 [dependencies]
-fontdb = { version = "0.24.0", default-features = false, features = ["std", "fs", "memmap"] }
-harfrust = "0.15.0"
-png = { version = "0.18.0", default-features = false }
-zune-jpeg = { version = "0.5.5", default-features = false, features = ["std"] }
-skrifa = "0.49.0"
 sytui-engine-core = { workspace = true }
 sytui-engine-css = { workspace = true }
 sytui-engine-text = { workspace = true }
@@ -30,15 +25,11 @@ sytui-engine-inspection = { workspace = true }
 sytui-engine-grid = { workspace = true }
 sytui-engine-frame = { workspace = true }
 sytui-engine-tree = { workspace = true }
+sytui-engine-runtime = { workspace = true }
 sytui-protocol = { workspace = true }
-tiny-skia = { version = "0.12.0", default-features = false, features = ["std", "simd"] }
-unicode-bidi = { version = "0.3.18", default-features = false, features = ["std", "hardcoded-data"] }
-unicode-segmentation = { version = "1.13.3", default-features = false }
-unicode-width = { version = "0.2.2", default-features = false, features = ["cjk"] }
-taffy = { version = "0.15.1", default-features = false, features = ["std", "taffy_tree", "flexbox", "grid", "block_layout"] }
 
 [dev-dependencies]
-sha2 = { version = "0.10.9", default-features = false }
+png = { version = "0.18.0", default-features = false }
 
 [[bench]]
 name = "frame_bench"

@@ -70,6 +70,13 @@
       "sytui-engine-text",
       "sytui-protocol"
     ],
+    "sytui-engine-runtime": [
+      "sytui-engine-core",
+      "sytui-engine-frame",
+      "sytui-engine-layout",
+      "sytui-engine-tree",
+      "sytui-protocol"
+    ],
     "sytui-engine": [
       "sytui-engine-core",
       "sytui-engine-css",
@@ -79,6 +86,7 @@
       "sytui-engine-inspection",
       "sytui-engine-layout",
       "sytui-engine-paint",
+      "sytui-engine-runtime",
       "sytui-engine-style",
       "sytui-engine-style-runtime",
       "sytui-engine-text",
