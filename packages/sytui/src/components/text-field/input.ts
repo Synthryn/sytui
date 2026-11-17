@@ -158,9 +158,10 @@ export function useInputElement(
         multiline: options.multiline ? true : undefined,
         readOnly: isReadOnly ? true : undefined,
         isInvalid: isInvalid ? true : undefined,
-        "aria-invalid": isInvalid ? true : undefined,
+        // Both always published: `valid:` and `optional:` match on the explicit `false`.
+        "aria-invalid": isInvalid,
         "aria-readonly": isReadOnly ? true : undefined,
-        "aria-required": isRequired ? true : undefined,
+        "aria-required": isRequired,
         ref: focusRef,
       },
       INPUT_EXTRA,

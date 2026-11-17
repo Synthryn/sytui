@@ -11,7 +11,7 @@ import {
 } from "./host/virtual-screen.ts";
 import * as host from "../src/host-app.ts";
 import type { SytuiApp } from "../src/facade-types.ts";
-import { ThemeProvider } from "../src/index.ts";
+import { Input, TextField, ThemeProvider } from "../src/index.ts";
 import { render, type RenderResult } from "../src/testing.ts";
 
 const create = host.createSourceApp;
@@ -82,6 +82,17 @@ function observe(reducedMotion = false) {
       return cell;
     },
   };
+}
+
+const BORDER_GLYPH = /[\u2500-\u257f]/u;
+
+/** The foreground of the first box-drawing glyph on the screen. */
+function borderForeground(
+  screen: ReturnType<VirtualScreen["snapshot"]>,
+): VirtualCell["foreground"] {
+  const cell = screen.cells.flat().find((candidate) => BORDER_GLYPH.test(candidate.text));
+  if (cell === undefined) throw new Error("no border glyph is painted");
+  return cell.foreground;
 }
 
 const noop = (): void => undefined;
@@ -238,6 +249,32 @@ describe("direct variants on a real native cell session", () => {
     for (const name of ["D", "I", "A", "S", "X"]) expect(observed.cell(name).background).toEqual(B);
     await result.rerender(treePublishesDisabledAndInvalid(false));
     for (const name of ["D", "I", "A", "S", "X"]) expect(observed.cell(name).background).toEqual(R);
+  });
+
+  it("resolves invalid:, valid:, required: and optional: from a TextField's forwarded validation", async () => {
+    const observed = observe();
+    const input = "border border-blue-500 invalid:border-red-500 valid:border-green-500";
+    const value = "text-blue-500 required:text-red-500 optional:text-green-500";
+    const field = (isInvalid: boolean, isRequired: boolean): ReactElement =>
+      column(
+        h(
+          TextField,
+          { isInvalid, isRequired, "aria-label": "Code", defaultValue: "abc" },
+          h(Input, { className: `${input} ${value}` }),
+        ),
+        label("RED", "text-red-500"),
+        label("GRN", "text-green-500"),
+        label("BLU", "text-blue-500"),
+      );
+    const border = (): VirtualCell["foreground"] => borderForeground(observed.snapshot());
+    const result = await mount(field(false, false));
+    const [red, green, blue] = ["RED", "GRN", "BLU"].map((name) => observed.cell(name).foreground);
+    expect(new Set([red, green, blue].map((color) => JSON.stringify(color))).size).toBe(3);
+    expect([border(), observed.cell("abc").foreground]).toEqual([green, green]);
+    await result.rerender(field(true, true));
+    expect([border(), observed.cell("abc").foreground]).toEqual([red, red]);
+    await result.rerender(field(false, true));
+    expect([border(), observed.cell("abc").foreground]).toEqual([green, red]);
   });
 
   it("shows focus-visible for keyboard focus only, and focus-within on ancestors", async () => {

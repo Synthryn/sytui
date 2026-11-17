@@ -135,7 +135,8 @@ function legacyProbe(row: Row, name: string): { probe: string; first: boolean; c
   if (category === "Grid" || name.startsWith("grid-") || name === "col-span-2") probe += " grid";
   if (name.startsWith("gap") || name.startsWith("space")) probe += " flex";
   if (/^(?:inset|top-)/u.test(name)) probe += " relative";
-  if (name === "border-dashed" || name.startsWith("border-zinc")) probe += " border-2";
+  if (name === "border-dashed" || name.startsWith("border-zinc") || name === "border-red-500")
+    probe += " border-2";
   if (name.startsWith("rounded")) probe += " border bg-blue-600";
   if (category === "Gradients") {
     probe += " from-red-500 to-blue-500";

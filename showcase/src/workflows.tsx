@@ -82,7 +82,10 @@ function textField(props: {
       className="flex flex-col flex-1 min-w-[24ch]"
     >
       <Label className="text-foreground font-bold">{props.label}</Label>
-      <Input {...(props.placeholder === undefined ? {} : { placeholder: props.placeholder })} />
+      <Input
+        className={({ defaultClassName }) => `${defaultClassName ?? ""} invalid:text-destructive`}
+        {...(props.placeholder === undefined ? {} : { placeholder: props.placeholder })}
+      />
       <Text slot="description" className={PROSE}>
         {props.hint}
       </Text>

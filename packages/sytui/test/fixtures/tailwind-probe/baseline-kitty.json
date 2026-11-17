@@ -138,7 +138,7 @@
   "not-hover:opacity-75": "works",
   "in-focus:opacity-100": "partial",
   "open:block": "works",
-  "invalid:border-red-500": "no effect",
+  "invalid:border-red-500": "works",
   "first:mt-0": "works",
   "odd:bg-gray-50": "works",
   "sm:flex": "works",

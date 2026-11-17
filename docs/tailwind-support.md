@@ -23,8 +23,8 @@ the pixels of the placed images. Rows marked `works` are held by a regression te
 The probe detects a change, not its fidelity: it cannot tell an exact rendering from an
 approximated one (rounded corners drawn with cell glyphs count as `works`).
 
-- Cell route: 149 works, 3 partial, 15 no effect, 1 rejected, 17 not probed, 2 n/a.
-- Kitty route: 141 works, 4 partial, 8 no effect, 12 rejected, 20 not probed, 2 n/a.
+- Cell route: 150 works, 3 partial, 14 no effect, 1 rejected, 17 not probed, 2 n/a.
+- Kitty route: 142 works, 4 partial, 7 no effect, 12 rejected, 20 not probed, 2 n/a.
 
 ## Spacing
 
@@ -262,7 +262,7 @@ approximated one (rounded corners drawn with cell glyphs count as `works`).
 | `not-hover:opacity-75` | works | works |  |
 | `in-focus:opacity-100` | works | partial |  |
 | `open:block` | works | works |  |
-| `invalid:border-red-500` | no effect | no effect |  |
+| `invalid:border-red-500` | works | works |  |
 | `first:mt-0` | works | works |  |
 | `odd:bg-gray-50` | works | works |  |
 
