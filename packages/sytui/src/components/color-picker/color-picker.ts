@@ -5,7 +5,6 @@ import { ColorFieldContext } from "../color-field/color-field.ts";
 import { ColorSliderContext } from "../color-slider/color-slider.ts";
 import { ColorSwatchPickerContext } from "../color-swatch-picker/color-swatch-picker.ts";
 import { ColorSwatchContext } from "../color-swatch/color-swatch.ts";
-import { ColorWheelContext } from "../color-wheel/color-wheel.ts";
 import { DEFAULT_COLOR, type Color, type ColorValue } from "../shared/color.ts";
 import { provide, Provider } from "../shared/slots.ts";
 
@@ -24,7 +23,7 @@ export interface ColorPickerProps {
 export const ColorPickerStateContext = createContext<ColorPickerState | null>(null);
 
 /**
- * Shares one colour among the colour parts below it: `ColorArea`, `ColorSlider`, `ColorWheel`,
+ * Shares one colour among the colour parts below it: `ColorArea`, `ColorSlider`,
  * `ColorField`, `ColorSwatch` and `ColorSwatchPicker` show it and change it, so any of them can
  * be dropped in without wiring. It draws nothing itself.
  */
@@ -44,7 +43,6 @@ export function ColorPicker(props: ColorPickerProps): ReactNode {
       provide(ColorPickerStateContext, state),
       provide(ColorAreaContext, { value: color, onChange: setColor }),
       provide(ColorSliderContext, { value: color, onChange: setColor }),
-      provide(ColorWheelContext, { value: color, onChange: setColor }),
       provide(ColorFieldContext, { value: color, onChange: setColor }),
       provide(ColorSwatchPickerContext, { value: color, onChange: setColor }),
       provide(ColorSwatchContext, { color }),

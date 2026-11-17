@@ -308,16 +308,6 @@ export {
   type ColorSwatchPickerItemRenderProps,
 } from "./color-swatch-picker/index.ts";
 export {
-  ColorWheel,
-  ColorWheelContext,
-  ColorWheelStateContext,
-  ColorWheelTrack,
-  type ColorWheelProps,
-  type ColorWheelRenderProps,
-  type ColorWheelTrackProps,
-  type ColorWheelTrackRenderProps,
-} from "./color-wheel/index.ts";
-export {
   ColorThumb,
   type ColorThumbProps,
   type ColorThumbRenderProps,

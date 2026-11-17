@@ -46,7 +46,7 @@ export default {
   slug: "color-picker",
   group: "Color",
   description:
-    "Shares one colour among the colour parts below it, so a swatch, slider, area, wheel, field or swatch picker shows it and changes it without wiring. It draws nothing itself.",
+    "Shares one colour among the colour parts below it, so a swatch, slider, area, field or swatch picker shows it and changes it without wiring. It draws nothing itself.",
   Demo,
   variants: [
     {

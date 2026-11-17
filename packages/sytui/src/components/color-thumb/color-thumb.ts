@@ -43,7 +43,7 @@ export interface ColorThumbProps extends RenderProps<ColorThumbRenderProps> {
 /** The thumb cell is painted in the colour it picks, so it only needs a weight when it is held. */
 export const COLOR_THUMB_CLASS_NAME = "data-[dragging]:font-bold data-[focus-visible]:font-bold";
 
-/** What a `ColorArea` or `ColorWheel` tells its `ColorThumb`: where it sits, how it is named and what its keys do. */
+/** What a `ColorArea` tells its `ColorThumb`: where it sits, how it is named and what its keys do. */
 export interface ColorThumbHost {
   /** The colour under the thumb; it fills the thumb's cell. */
   color: Color;
@@ -133,8 +133,8 @@ function HostColorThumb(options: { props: ColorThumbProps; host: ColorThumbHost 
 }
 
 /**
- * The handle of a colour picked on a `ColorSlider` track, a `ColorArea` or a `ColorWheel`: one
- * cell filled with the colour under it. Arrow, Page, Home and End keys move it, and Shift makes an
+ * The handle of a colour picked on a `ColorSlider` track or a `ColorArea`: one cell
+ * filled with the colour under it. Arrow, Page, Home and End keys move it, and Shift makes an
  * arrow as large as a Page key.
  */
 export function ColorThumb(props: ColorThumbProps): ReactElement {
@@ -144,6 +144,6 @@ export function ColorThumb(props: ColorThumbProps): ReactElement {
     return createElement(SliderColorThumb, { props, color: slider.getDisplayColor() });
   }
   if (host === null)
-    throw new Error("ColorThumb must be rendered inside a ColorSlider, ColorArea or ColorWheel");
+    throw new Error("ColorThumb must be rendered inside a ColorSlider or ColorArea");
   return createElement(HostColorThumb, { props, host });
 }

@@ -27,7 +27,6 @@ import colorPickerDoc from "./color-picker/color-picker.doc.tsx";
 import colorSliderDoc from "./color-slider/color-slider.doc.tsx";
 import colorSwatchPickerDoc from "./color-swatch-picker/color-swatch-picker.doc.tsx";
 import colorSwatchDoc from "./color-swatch/color-swatch.doc.tsx";
-import colorWheelDoc from "./color-wheel/color-wheel.doc.tsx";
 import dateFieldDoc from "./date-field/date-field.doc.tsx";
 import dateInputDoc from "./date-field/date-input.doc.tsx";
 import dateSegmentDoc from "./date-field/date-segment.doc.tsx";
@@ -122,7 +121,6 @@ export const COMPONENT_DOCS: readonly ComponentDoc[] = [
   colorSliderDoc,
   colorSwatchPickerDoc,
   colorSwatchDoc,
-  colorWheelDoc,
   dateFieldDoc,
   dateInputDoc,
   dateSegmentDoc,
