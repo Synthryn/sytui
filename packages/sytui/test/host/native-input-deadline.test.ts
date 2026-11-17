@@ -263,7 +263,7 @@ describe("native PTY input deadline", () => {
     refreshNativeInputDeadline(state, ingress, 1_025);
     expect(state.atMs).toBe(1_050);
     expect(parser.feed("x", { atMs: 1_025 })).toEqual([
-      { type: "key", key: "x", modifiers: ["alt"], routeGeneration: "1" },
+      { type: "key", key: "x", modifiers: ["alt"], eventType: "press", routeGeneration: "1" },
     ]);
     refreshNativeInputDeadline(state, ingress, 1_025);
     expect(state.atMs).toBeNull();
