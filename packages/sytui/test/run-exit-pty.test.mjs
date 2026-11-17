@@ -67,7 +67,7 @@ test(
     const summary = JSON.stringify(output.slice(-400));
     assert.ok(output.includes("run-exit-ready"), `the app never rendered: ${summary}`);
     assert.ok(
-      output.includes("SYTUI_TEST_RUN_EXIT:closed"),
+      output.includes("SYTUI_RUN_EXIT:closed"),
       `run did not settle closed: ${summary}`,
     );
     assert.ok(
@@ -111,7 +111,7 @@ test("run() renders a 5,000-row list as one complete commit", testOptions, async
   );
   assert.equal(exitCode, 0, output);
   assert.ok(output.includes("large-list-ready"), output);
-  assert.ok(output.includes("SYTUI_TEST_RUN_EXIT:closed"), output);
+  assert.ok(output.includes("SYTUI_RUN_EXIT:closed"), output);
   assert.ok(output.indexOf("large-list-ready") < output.lastIndexOf(LEAVE_ALT), output);
   t.diagnostic(`5,000 rows PTY output: ${JSON.stringify(output.slice(-400))}`);
 });
