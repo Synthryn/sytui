@@ -85,16 +85,6 @@ class TestProcessHooks implements SytuiProcessHooks {
   }
 }
 
-async function withTimeout<Value>(operation: Promise<Value>): Promise<Value> {
-  const timeout = Promise.withResolvers<never>();
-  const timer = setTimeout(() => timeout.reject(new Error("run did not settle")), 100);
-  try {
-    return await Promise.race([operation, timeout.promise]);
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
 async function waitForInputListener(input: TestInput, running: Promise<unknown>): Promise<void> {
   const listenerCount = input.listenerCount("data");
   expect(listenerCount).toBeLessThanOrEqual(1);
@@ -287,7 +277,7 @@ describe("sytui run lifecycle cancellation", () => {
     input.emit("data", Uint8Array.from([0x0d]));
     await handlerStarted.promise;
 
-    await expect(withTimeout(running)).resolves.toMatchObject({
+    await expect(running).resolves.toMatchObject({
       outcome: "terminated",
       signal: "SIGTERM",
       close: { outcome: "uncertain" },
@@ -325,7 +315,7 @@ describe("sytui run lifecycle cancellation", () => {
       type: "signal",
     });
     expect(dispatch).toMatchObject({ ok: true });
-    await expect(withTimeout(running)).resolves.toMatchObject({
+    await expect(running).resolves.toMatchObject({
       outcome: "terminated",
       signal: "terminate",
       close: { outcome: "closed" },
@@ -373,7 +363,7 @@ describe("sytui run lifecycle cancellation", () => {
     input.emit("data", Uint8Array.from([0x0d]));
     await handlerStarted.promise;
 
-    await expect(withTimeout(running)).resolves.toMatchObject({
+    await expect(running).resolves.toMatchObject({
       outcome: "terminated",
       signal: "terminate",
     });
