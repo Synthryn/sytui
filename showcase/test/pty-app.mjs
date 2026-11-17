@@ -6,7 +6,8 @@ import { createProbeResponder } from "../../scripts/bench/pty-latency/probes.mjs
 import { loadGuardedNodePty } from "../../packages/sytui/test/pty/node-pty-test-helper.mjs";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
-export const COLUMNS = 80;
+// Wide enough for the sidebar beside the page: below 90 columns it folds behind Menu.
+export const COLUMNS = 100;
 export const ROWS = 32;
 const nodePty = await loadGuardedNodePty();
 
