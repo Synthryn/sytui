@@ -43,7 +43,6 @@ export type {
   NodeTerminalAppAdvancedAssembly,
   NodeTerminalAppFactoryOptions,
   NodeTerminalEnvironment,
-  NodeTerminalOwnership,
   NodeTerminalOutputOwnership,
   TerminalAppFactoryOptions,
 } from "./terminal-assembly.ts";

@@ -102,9 +102,6 @@ export interface NodeTerminalEnvironment {
  */
 export type NodeTerminalOutputOwnership = "host" | "native";
 
-/** @deprecated Use `NodeTerminalOutputOwnership`; the old name remains for compatibility. */
-export type NodeTerminalOwnership = NodeTerminalOutputOwnership;
-
 /** Complete low-level assembly for callers that own a terminal boundary. */
 export interface NodeTerminalAppAdvancedAssembly {
   readonly adapter: PlatformAdapter;

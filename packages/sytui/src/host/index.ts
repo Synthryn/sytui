@@ -271,7 +271,6 @@ export type {
   NodeTerminalApp,
   NodeTerminalAppFactoryOptions,
   NodeTerminalEnvironment,
-  NodeTerminalOwnership,
   NodeTerminalOutputOwnership,
   TerminalAppFactoryOptions,
 } from "./terminal-factory.ts";
