@@ -1,4 +1,5 @@
 import { useHitTarget } from "../shared/sizing.ts";
+import { radioMark } from "../shared/selection-marks.ts";
 import {
   createContext,
   createElement,
@@ -143,11 +144,14 @@ export function Radio(props: RadioProps): ReactElement {
     props: merged,
     values,
     defaultClassName: `${RADIO_CLASS_NAME} ${hit.glyph}`,
-    indicator: createElement(
-      "span",
-      { key: "indicator", className: tone },
-      isSelected ? glyphs.radioOn : glyphs.radioOff,
-    ),
+    indicator:
+      merged.glyphs === "ascii"
+        ? createElement(
+            "span",
+            { key: "indicator", className: tone },
+            isSelected ? glyphs.radioOn : glyphs.radioOff,
+          )
+        : radioMark({ isSelected, isDisabled, isInvalid: state.isInvalid }),
     control,
     isSelected,
     state: {

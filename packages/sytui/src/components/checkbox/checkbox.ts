@@ -1,5 +1,6 @@
 import { createContext, createElement, useContext, type ReactElement, type Ref } from "react";
 import { useHitTarget } from "../shared/sizing.ts";
+import { checkboxMark } from "../shared/selection-marks.ts";
 import { useToggleState } from "react-stately/useToggleState";
 import type { CheckboxGroupState } from "react-stately/useCheckboxGroupState";
 import type { DirectHandle } from "../../react/index.ts";
@@ -126,7 +127,10 @@ export function Checkbox(props: CheckboxProps): ReactElement {
     props: merged,
     values,
     defaultClassName: `${CHECKBOX_CLASS_NAME} ${hit.glyph}`,
-    indicator: createElement("span", { key: "indicator", className: tone }, glyph),
+    indicator:
+      merged.glyphs === "ascii"
+        ? createElement("span", { key: "indicator", className: tone }, glyph)
+        : checkboxMark({ isSelected, isDisabled, isInvalid }, isIndeterminate),
     control,
     state: {
       // The host publishes a boolean `checked`; "mixed" is kept for the React tree and style evidence.

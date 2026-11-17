@@ -8,7 +8,9 @@ const Demo = () => (
   <Disclosure defaultExpanded>
     {({ isExpanded }) => (
       <>
-        <Button slot="trigger">{isExpanded ? "▾" : "▸"} Details</Button>
+        <Button slot="trigger">
+          <span className="text-xl">{isExpanded ? "▾" : "▸"}</span> Details
+        </Button>
         <DisclosurePanel>Built on Tuesday, 4 files changed</DisclosurePanel>
       </>
     )}
@@ -21,7 +23,9 @@ const CollapsedExample = () => (
   <Disclosure>
     {({ isExpanded }) => (
       <>
-        <Button slot="trigger">{isExpanded ? "▾" : "▸"} More</Button>
+        <Button slot="trigger">
+          <span className="text-xl">{isExpanded ? "▾" : "▸"}</span> More
+        </Button>
         <DisclosurePanel>Hidden until opened</DisclosurePanel>
       </>
     )}
@@ -34,7 +38,9 @@ const DisabledExample = () => (
   <Disclosure isDisabled>
     {({ isExpanded }) => (
       <>
-        <Button slot="trigger">{isExpanded ? "▾" : "▸"} Locked</Button>
+        <Button slot="trigger">
+          <span className="text-xl">{isExpanded ? "▾" : "▸"}</span> Locked
+        </Button>
         <DisclosurePanel>Not reachable</DisclosurePanel>
       </>
     )}
@@ -57,7 +63,7 @@ export default {
   <Disclosure>
     {({ isExpanded }) => (
       <>
-        <Button slot="trigger">{isExpanded ? "▾" : "▸"} More</Button>
+        <Button slot="trigger"><span className="text-xl">{isExpanded ? "▾" : "▸"}</span> More</Button>
         <DisclosurePanel>Hidden until opened</DisclosurePanel>
       </>
     )}
@@ -71,7 +77,7 @@ export default {
   <Disclosure isDisabled>
     {({ isExpanded }) => (
       <>
-        <Button slot="trigger">{isExpanded ? "▾" : "▸"} Locked</Button>
+        <Button slot="trigger"><span className="text-xl">{isExpanded ? "▾" : "▸"}</span> Locked</Button>
         <DisclosurePanel>Not reachable</DisclosurePanel>
       </>
     )}
@@ -144,7 +150,7 @@ export default {
   <Disclosure defaultExpanded>
     {({ isExpanded }) => (
       <>
-        <Button slot="trigger">{isExpanded ? "▾" : "▸"} Details</Button>
+        <Button slot="trigger"><span className="text-xl">{isExpanded ? "▾" : "▸"}</span> Details</Button>
         <DisclosurePanel>Built on Tuesday, 4 files changed</DisclosurePanel>
       </>
     )}

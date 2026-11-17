@@ -52,7 +52,7 @@ describe("Breadcrumbs", () => {
     doc,
     docFile: docPath("breadcrumbs"),
     element: trail(),
-    text: "Home / Docs / Tabs",
+    text: "Home › Docs › Tabs",
     themeLabel: "Home",
     token: "ring",
     long: h(
@@ -87,7 +87,7 @@ describe("Breadcrumbs", () => {
 
   it("marks the current link aria-current=page and no other", async () => {
     const view = await mountList(trail());
-    expect(view.frame()).toContain("Home / Docs / Tabs");
+    expect(view.frame()).toContain("Home › Docs › Tabs");
     expect(links()).toEqual({
       Home: { current: undefined, disabled: undefined },
       Docs: { current: undefined, disabled: undefined },
@@ -127,7 +127,7 @@ describe("Breadcrumbs", () => {
     const view = await mountList(
       h(Breadcrumbs, { "aria-label": "One" }, h(Breadcrumb, { id: "only" }, h(Link, null, "Only"))),
     );
-    expect(view.frame()).not.toContain("/");
+    expect(view.frame()).not.toContain("›");
     expect(links().Only?.current).toBe("page");
   });
 
@@ -146,7 +146,7 @@ describe("Breadcrumbs", () => {
         }),
       ),
     );
-    expect(view.frame()).toContain("away / here");
+    expect(view.frame()).toContain("away › here");
   });
 
   it("mirrors the trail in a right-to-left locale", async () => {

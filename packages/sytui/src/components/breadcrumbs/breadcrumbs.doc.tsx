@@ -85,7 +85,7 @@ export default {
     {
       name: "separator",
       type: "ReactNode",
-      default: '"/"',
+      default: '"›"',
       description: "Shown between steps.",
     },
     {

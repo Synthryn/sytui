@@ -76,7 +76,7 @@ const settled = (): CSSProperties | undefined => styles.at(-1);
 const radio = (value: string): ReactElement =>
   h(
     Radio,
-    { value, className: "relative flex flex-row gap-1", key: value },
+    { value, glyphs: "ascii", className: "relative flex flex-row gap-1", key: value },
     h("text", null, value),
     h(SelectionIndicator, { className: watched.className }),
   );

@@ -10,7 +10,9 @@ const Demo = () => (
     <Disclosure id="shipping">
       {({ isExpanded }) => (
         <>
-          <Button slot="trigger">{isExpanded ? "▾" : "▸"} Shipping</Button>
+          <Button slot="trigger">
+            <span className="text-xl">{isExpanded ? "▾" : "▸"}</span> Shipping
+          </Button>
           <DisclosurePanel>Ships in two days</DisclosurePanel>
         </>
       )}
@@ -18,7 +20,9 @@ const Demo = () => (
     <Disclosure id="returns">
       {({ isExpanded }) => (
         <>
-          <Button slot="trigger">{isExpanded ? "▾" : "▸"} Returns</Button>
+          <Button slot="trigger">
+            <span className="text-xl">{isExpanded ? "▾" : "▸"}</span> Returns
+          </Button>
           <DisclosurePanel>Free within 30 days</DisclosurePanel>
         </>
       )}
@@ -33,7 +37,9 @@ const SeveralOpenAtOnceDisabled = () => (
     <Disclosure id="a">
       {({ isExpanded }) => (
         <>
-          <Button slot="trigger">{isExpanded ? "▾" : "▸"} First</Button>
+          <Button slot="trigger">
+            <span className="text-xl">{isExpanded ? "▾" : "▸"}</span> First
+          </Button>
           <DisclosurePanel>One</DisclosurePanel>
         </>
       )}
@@ -41,7 +47,9 @@ const SeveralOpenAtOnceDisabled = () => (
     <Disclosure id="b">
       {({ isExpanded }) => (
         <>
-          <Button slot="trigger">{isExpanded ? "▾" : "▸"} Second</Button>
+          <Button slot="trigger">
+            <span className="text-xl">{isExpanded ? "▾" : "▸"}</span> Second
+          </Button>
           <DisclosurePanel>Two</DisclosurePanel>
         </>
       )}
@@ -66,7 +74,7 @@ export default {
     <Disclosure id="a">
       {({ isExpanded }) => (
         <>
-          <Button slot="trigger">{isExpanded ? "▾" : "▸"} First</Button>
+          <Button slot="trigger"><span className="text-xl">{isExpanded ? "▾" : "▸"}</span> First</Button>
           <DisclosurePanel>One</DisclosurePanel>
         </>
       )}
@@ -74,7 +82,7 @@ export default {
     <Disclosure id="b">
       {({ isExpanded }) => (
         <>
-          <Button slot="trigger">{isExpanded ? "▾" : "▸"} Second</Button>
+          <Button slot="trigger"><span className="text-xl">{isExpanded ? "▾" : "▸"}</span> Second</Button>
           <DisclosurePanel>Two</DisclosurePanel>
         </>
       )}
@@ -146,7 +154,7 @@ export default {
     <Disclosure id="shipping">
       {({ isExpanded }) => (
         <>
-          <Button slot="trigger">{isExpanded ? "▾" : "▸"} Shipping</Button>
+          <Button slot="trigger"><span className="text-xl">{isExpanded ? "▾" : "▸"}</span> Shipping</Button>
           <DisclosurePanel>Ships in two days</DisclosurePanel>
         </>
       )}
@@ -154,7 +162,7 @@ export default {
     <Disclosure id="returns">
       {({ isExpanded }) => (
         <>
-          <Button slot="trigger">{isExpanded ? "▾" : "▸"} Returns</Button>
+          <Button slot="trigger"><span className="text-xl">{isExpanded ? "▾" : "▸"}</span> Returns</Button>
           <DisclosurePanel>Free within 30 days</DisclosurePanel>
         </>
       )}

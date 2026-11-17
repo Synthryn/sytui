@@ -49,7 +49,7 @@ describe("RadioGroup", () => {
     doc: groupDoc,
     docFile: groupFile,
     element: h(RadioGroup, { "aria-label": "Letters" }, h(Radio, { value: "a" }, "Alpha")),
-    text: "○ Alpha",
+    text: "Alpha",
     themeLabel: "Alpha",
     token: "foreground",
     long: h(RadioGroup, { "aria-label": "Long" }, h(Radio, { value: "a" }, "x".repeat(1000))),
@@ -370,7 +370,7 @@ describe("Radio", () => {
         "Alpha",
       ),
     ),
-    text: "○ Alpha",
+    text: "Alpha",
     themeLabel: "Alpha",
     token: "primary",
   });

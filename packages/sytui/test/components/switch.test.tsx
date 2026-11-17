@@ -25,7 +25,7 @@ describe("Switch", () => {
       { className: (values) => `${values.defaultClassName} text-primary` },
       "Wi-Fi",
     ),
-    text: "○─ Wi-Fi",
+    text: "Wi-Fi",
     themeLabel: "Wi-Fi",
     token: "primary",
     long: h(Switch, null, "x".repeat(1000)),

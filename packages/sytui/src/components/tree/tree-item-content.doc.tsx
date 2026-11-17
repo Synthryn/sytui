@@ -12,7 +12,7 @@ const content =
     <>
       {hasChildItems ? (
         <Button slot="chevron" className="flex">
-          {isExpanded ? "▾" : "▸"}
+          <span className="text-xl">{isExpanded ? "▾" : "▸"}</span>
         </Button>
       ) : (
         <span> </span>
@@ -85,7 +85,7 @@ const content =
     <>
       {hasChildItems ? (
         <Button slot="chevron" className="flex">
-          {isExpanded ? "▾" : "▸"}
+          <span className="text-xl">{isExpanded ? "▾" : "▸"}</span>
         </Button>
       ) : (
         <span> </span>

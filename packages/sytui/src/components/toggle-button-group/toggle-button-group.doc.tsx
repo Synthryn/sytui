@@ -1,19 +1,43 @@
 import type { ComponentDoc } from "../shared/doc.ts";
 import { ToggleButton } from "../toggle-button/toggle-button.ts";
 import { ToggleButtonGroup } from "./toggle-button-group.ts";
+import { useState } from "react";
 
 // #region demo
-const Demo = () => (
-  <ToggleButtonGroup
-    aria-label="Text style"
-    selectionMode="multiple"
-    defaultSelectedKeys={["bold"]}
-  >
-    <ToggleButton id="bold">Bold</ToggleButton>
-    <ToggleButton id="italic">Italic</ToggleButton>
-    <ToggleButton id="underline">Underline</ToggleButton>
-  </ToggleButtonGroup>
-);
+const TextStyles = () => {
+  const [styles, setStyles] = useState(new Set(["bold"]));
+  return (
+    <div className="flex flex-col gap-1">
+      <ToggleButtonGroup
+        aria-label="Text style"
+        selectionMode="multiple"
+        selectedKeys={styles}
+        onSelectionChange={setStyles}
+      >
+        <ToggleButton id="bold" aria-label="Bold">
+          <span className="font-bold">B</span>
+        </ToggleButton>
+        <ToggleButton id="italic" aria-label="Italic">
+          <span className="italic">I</span>
+        </ToggleButton>
+        <ToggleButton id="underline" aria-label="Underline">
+          <span className="underline">U</span>
+        </ToggleButton>
+      </ToggleButtonGroup>
+      <span
+        className={[
+          styles.has("bold") ? "font-bold" : "",
+          styles.has("italic") ? "italic" : "",
+          styles.has("underline") ? "underline" : "",
+        ].join(" ")}
+      >
+        Sample text
+      </span>
+    </div>
+  );
+};
+
+const Demo = () => <TextStyles />;
 // #endregion
 
 // #region variant: Single selection, vertical and disabled
@@ -144,15 +168,38 @@ export default {
       "A group with neither aria-label nor text is not published.",
     ],
   },
-  source: `const Demo = () => (
-  <ToggleButtonGroup
-    aria-label="Text style"
-    selectionMode="multiple"
-    defaultSelectedKeys={["bold"]}
-  >
-    <ToggleButton id="bold">Bold</ToggleButton>
-    <ToggleButton id="italic">Italic</ToggleButton>
-    <ToggleButton id="underline">Underline</ToggleButton>
-  </ToggleButtonGroup>
-);`,
+  source: `const TextStyles = () => {
+  const [styles, setStyles] = useState(new Set(["bold"]));
+  return (
+    <div className="flex flex-col gap-1">
+      <ToggleButtonGroup
+        aria-label="Text style"
+        selectionMode="multiple"
+        selectedKeys={styles}
+        onSelectionChange={setStyles}
+      >
+        <ToggleButton id="bold" aria-label="Bold">
+          <span className="font-bold">B</span>
+        </ToggleButton>
+        <ToggleButton id="italic" aria-label="Italic">
+          <span className="italic">I</span>
+        </ToggleButton>
+        <ToggleButton id="underline" aria-label="Underline">
+          <span className="underline">U</span>
+        </ToggleButton>
+      </ToggleButtonGroup>
+      <span
+        className={[
+          styles.has("bold") ? "font-bold" : "",
+          styles.has("italic") ? "italic" : "",
+          styles.has("underline") ? "underline" : "",
+        ].join(" ")}
+      >
+        Sample text
+      </span>
+    </div>
+  );
+};
+
+const Demo = () => <TextStyles />;`,
 } satisfies ComponentDoc;

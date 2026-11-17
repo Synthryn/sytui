@@ -6,7 +6,16 @@ import { Radio, RadioGroup } from "../../src/components/radio-group/index.ts";
 import { HIT_TARGET } from "../../src/components/shared/sizing.ts";
 import { Switch } from "../../src/components/switch/switch.ts";
 import { Tag, TagGroup, TagList } from "../../src/components/tag-group/index.ts";
-import { mount, unmountAll } from "./support.ts";
+import { componentThemeCss } from "../../src/components/shared/tokens.ts";
+import { mount, unmountAll, type Mounted } from "./support.ts";
+
+/** The first cell of the control's drawn indicator: its first row with a fill. */
+const filled = (view: Mounted): { row: number | null; column: number | null } => {
+  for (let row = 1; row < 8; row += 1) {
+    if (view.cellAt(row, 0).background !== null) return { row, column: 0 };
+  }
+  return { row: null, column: null };
+};
 
 const place = (handle: {
   row: number | null;
@@ -23,11 +32,14 @@ const around = (control: ReactElement): ReactElement =>
 /** Clicks the visible glyph, then the rows just above and below it; returns how many presses each produced. */
 async function clicksAround(
   control: ReactElement,
-  glyph: string,
+  glyph: string | null,
   log: string[],
 ): Promise<number[]> {
-  const view = await mount(around(control));
-  const at = place(view.getByText(glyph));
+  const view = await mount(around(control), {
+    painted: true,
+    tailwind: { theme: componentThemeCss() },
+  });
+  const at = place(glyph === null ? filled(view) : view.getByText(glyph));
   const counts: number[] = [];
   for (const row of [at.row - 1, at.row, at.row + 1]) {
     log.length = 0;
@@ -44,7 +56,7 @@ describe("hit target", () => {
     const log: string[] = [];
     const counts = await clicksAround(
       h(Checkbox, { "aria-label": "Agree", onChange: () => log.push("press") }),
-      "□",
+      null,
       log,
     );
     expect(counts).toEqual([1, 1, 1]);
@@ -54,7 +66,7 @@ describe("hit target", () => {
     const log: string[] = [];
     const counts = await clicksAround(
       h(Switch, { "aria-label": "Wi-Fi", onChange: () => log.push("press") }),
-      "○─",
+      null,
       log,
     );
     expect(counts).toEqual([1, 1, 1]);
@@ -68,7 +80,7 @@ describe("hit target", () => {
         { "aria-label": "Plan" },
         h(Radio, { value: "a", "aria-label": "A", onPress: () => log.push("press") }),
       ),
-      "○",
+      null,
       log,
     );
     expect(counts).toEqual([1, 1, 1]);

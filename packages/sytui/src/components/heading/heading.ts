@@ -23,11 +23,25 @@ export const HeadingContext = createSlotContext<HeadingProps, DirectHandle>();
 
 export const HEADING_CLASS_NAME = "text-foreground font-bold";
 
+/** Type size of each level, largest first (a no-op on cells, where a row is one size). */
+const HEADING_LEVEL_CLASS_NAMES = [
+  "text-3xl",
+  "text-2xl",
+  "text-xl",
+  "text-lg",
+  "text-base",
+  "text-sm",
+] as const;
+
 /** A `heading` role text. */
 export function Heading(props: HeadingProps): ReactElement {
   const [merged, ref] = useContextProps(props, props.ref, HeadingContext);
   const { level = 3 } = merged;
-  const resolved = useRenderProps({ ...merged, values: {}, defaultClassName: HEADING_CLASS_NAME });
+  const resolved = useRenderProps({
+    ...merged,
+    values: {},
+    defaultClassName: `${HEADING_CLASS_NAME} ${HEADING_LEVEL_CLASS_NAMES[level - 1]}`,
+  });
   return createElement(
     "span",
     toIntrinsicProps({ ...merged, ...resolved, role: "heading", "aria-level": level, ref }),

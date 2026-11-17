@@ -21,16 +21,20 @@ const column = (control: ReactElement): ReactElement =>
 const CONTROLS: readonly (readonly [string, string, ReactElement, string])[] = [
   ["Button", "button", h(Button, null, "Save"), "Save"],
   ["ToggleButton", "button", h(ToggleButton, null, "Bold"), "Bold"],
-  ["Checkbox", "checkbox", h(Checkbox, null, "Agree"), "□"],
+  ["Checkbox", "checkbox", h(Checkbox, { defaultSelected: true }, "Agree"), "✓"],
   ["Checkbox label", "checkbox", h(Checkbox, null, "Agree"), "Agree"],
-  ["Radio", "radio", h(RadioGroup, { "aria-label": "p" }, h(Radio, { value: "a" }, "Alpha")), "○"],
+  [
+    "Radio",
+    "radio",
+    h(RadioGroup, { "aria-label": "p" }, h(Radio, { value: "a" }, "Alpha")),
+    "Alpha",
+  ],
   [
     "Radio label",
     "radio",
     h(RadioGroup, { "aria-label": "p" }, h(Radio, { value: "a" }, "Alpha")),
     "Alpha",
   ],
-  ["Switch", "switch", h(Switch, null, "Wifi"), "○─"],
   ["Switch label", "switch", h(Switch, null, "Wifi"), "Wifi"],
   [
     "Tab",

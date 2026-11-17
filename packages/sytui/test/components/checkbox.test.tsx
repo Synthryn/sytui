@@ -25,7 +25,7 @@ describe("Checkbox", () => {
       { className: (values) => `${values.defaultClassName} text-primary` },
       "Accept",
     ),
-    text: "□ Accept",
+    text: "Accept",
     themeLabel: "Accept",
     token: "primary",
     long: h(Checkbox, null, "x".repeat(1000)),

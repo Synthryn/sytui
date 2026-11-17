@@ -65,7 +65,7 @@ export function defineLeafCells(cells: LeafCells): void {
       await view.rerender(h("view", null, alternate[index % 2]));
     }
     await view.rerender(h("view", null, cells.element));
-    expect(view.getByText(cells.text)).toBeDefined();
+    expect(view.getByText(cells.text, { exact: false })).toBeDefined();
   });
 
   it.runIf(cells.long !== undefined)(

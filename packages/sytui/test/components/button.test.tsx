@@ -161,7 +161,9 @@ describe("Button", () => {
     await view.user.keyboard("{Tab}");
     const states = view.accessibility().nodes;
     expect(states.find((node) => node.name === "Off")?.state).toMatchObject({ disabled: true });
-    expect(states.find((node) => node.name === "Busy")?.state).toMatchObject({ disabled: true });
+    expect(states.find((node) => node.name?.includes("Busy"))?.state).toMatchObject({
+      disabled: true,
+    });
     expect(states.find((node) => node.name === "Save")?.state).toMatchObject({ disabled: false });
   });
 
@@ -219,9 +221,9 @@ describe("Button", () => {
     const log: string[] = [];
     const view = await mount(h(Saving, { log }));
     await view.user.keyboard("{Enter}");
-    expect(view.getByText("Saving")).toBeDefined();
+    expect(view.getByText("Saving", { exact: false })).toBeDefined();
     await view.user.keyboard("{Enter}");
-    await view.user.press(view.getByText("Saving"));
+    await view.user.press(view.getByText("Saving", { exact: false }));
     expect(log).toEqual(["press"]);
     expect(getFocused()).not.toBeNull();
   });

@@ -29,12 +29,16 @@ const Demo = () => (
 // #region variant: Reached by Tab from another control
 const ReachedByTabFromAnotherControl = () => (
   <div className="flex flex-col gap-1">
-    <Button>Before</Button>
-    <Tree aria-label="Steps">
+    <Button variant="secondary">Before</Button>
+    <Tree aria-label="Steps" defaultExpandedKeys={["one"]}>
       <TreeItem id="one" textValue="One">
         <TreeItemContent>One</TreeItemContent>
+        <TreeItem id="two" textValue="Two">
+          <TreeItemContent>Two</TreeItemContent>
+        </TreeItem>
       </TreeItem>
     </Tree>
+    <span className="text-muted-foreground">Tab from the button lands on the tree: one stop.</span>
   </div>
 );
 // #endregion
@@ -52,12 +56,16 @@ export default {
       Demo: ReachedByTabFromAnotherControl,
       source: `const ReachedByTabFromAnotherControl = () => (
   <div className="flex flex-col gap-1">
-    <Button>Before</Button>
-    <Tree aria-label="Steps">
+    <Button variant="secondary">Before</Button>
+    <Tree aria-label="Steps" defaultExpandedKeys={["one"]}>
       <TreeItem id="one" textValue="One">
         <TreeItemContent>One</TreeItemContent>
+        <TreeItem id="two" textValue="Two">
+          <TreeItemContent>Two</TreeItemContent>
+        </TreeItem>
       </TreeItem>
     </Tree>
+    <span className="text-muted-foreground">Tab from the button lands on the tree: one stop.</span>
   </div>
 );`,
     },

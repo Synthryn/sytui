@@ -20,7 +20,7 @@ export interface KeyboardProps extends RenderProps<KeyboardRenderProps> {
 export const KeyboardContext = createSlotContext<KeyboardProps, DirectHandle>();
 
 export const KEYBOARD_CLASS_NAME =
-  "bg-secondary text-secondary-foreground font-bold rounded-md px-2 w-fit";
+  "w-fit rounded-md bg-muted px-2 font-mono text-foreground ring-1 ring-border shadow-sm";
 
 /** A key legend (`Ctrl+K`): text styled as a keycap. It publishes nothing to accessibility. */
 export function Keyboard(props: KeyboardProps): ReactElement {

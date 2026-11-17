@@ -4,7 +4,7 @@ import { Group } from "./group.ts";
 
 // #region demo
 const Demo = () => (
-  <Group aria-label="Toolbar" className="flex gap-1 data-[focus-within]:bg-muted">
+  <Group aria-label="Toolbar" className="flex gap-1">
     <Button size="sm" variant="quiet">
       Bold
     </Button>
@@ -133,7 +133,7 @@ export default {
     notes: ["Named by aria-label, else by its text; a group with neither is not published."],
   },
   source: `const Demo = () => (
-  <Group aria-label="Toolbar" className="flex gap-1 data-[focus-within]:bg-muted">
+  <Group aria-label="Toolbar" className="flex gap-1">
     <Button size="sm" variant="quiet">
       Bold
     </Button>

@@ -1,5 +1,6 @@
 import { createElement, type ReactElement, type Ref } from "react";
 import { useHitTarget } from "../shared/sizing.ts";
+import { switchMark } from "../shared/selection-marks.ts";
 import { useToggleState } from "react-stately/useToggleState";
 import type { DirectHandle } from "../../react/index.ts";
 import {
@@ -89,11 +90,14 @@ export function Switch(props: SwitchProps): ReactElement {
     props: merged,
     values,
     defaultClassName: `${SWITCH_CLASS_NAME} ${hit.glyph}`,
-    indicator: createElement(
-      "span",
-      { key: "indicator", className: tone },
-      isSelected ? glyphs.switchOn : glyphs.switchOff,
-    ),
+    indicator:
+      merged.glyphs === "ascii"
+        ? createElement(
+            "span",
+            { key: "indicator", className: tone },
+            isSelected ? glyphs.switchOn : glyphs.switchOff,
+          )
+        : switchMark({ isSelected, isDisabled, isInvalid: false }),
     control,
     state: {
       "aria-checked": isSelected,

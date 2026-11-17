@@ -27,7 +27,7 @@ export interface BreadcrumbsProps<T = object> extends CollectionSourceProps<T> {
   isDisabled?: boolean;
   /** Runs with the key of a breadcrumb whose link is pressed (the current one cannot be). */
   onAction?: (key: Key) => void;
-  /** Shown between breadcrumbs. Default `"/"`. */
+  /** Shown between breadcrumbs. Default `"›"`. */
   separator?: ReactNode;
   className?: ClassNameProp<BreadcrumbsRenderProps>;
   style?: StyleProp<BreadcrumbsRenderProps>;
@@ -87,7 +87,7 @@ function BreadcrumbsView<T>(props: BreadcrumbsProps<T>): ReactElement {
   });
   const { children: _children, ...rest } = resolved;
   const nodes = [...state.collection].filter((node) => node.type === "item");
-  const separator = props.separator ?? "/";
+  const separator = props.separator ?? "›";
   const steps: ReactNode[] = [];
   nodes.forEach((node, index) => {
     const isCurrent = index === nodes.length - 1;

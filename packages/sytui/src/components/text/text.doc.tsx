@@ -1,13 +1,58 @@
 import type { ComponentDoc } from "../shared/doc.ts";
 import { Text } from "./text.ts";
+import { Link } from "../link/link.ts";
 
 // #region demo
-const Demo = () => <Text>Plain themed text</Text>;
+const Demo = () => (
+  <div className="flex flex-col">
+    <Text className="text-xs">text-xs</Text>
+    <Text className="text-sm">text-sm</Text>
+    <Text className="text-base">text-base</Text>
+    <Text className="text-lg">text-lg</Text>
+    <Text className="text-xl">text-xl</Text>
+    <Text className="text-2xl">text-2xl</Text>
+    <Text className="text-3xl">text-3xl</Text>
+    <Text className="text-4xl">text-4xl</Text>
+    <Text className="text-5xl">text-5xl</Text>
+    <Text className="text-6xl">text-6xl</Text>
+    <Text className="text-7xl">text-7xl</Text>
+    <Text className="text-8xl">text-8xl</Text>
+    <Text className="text-9xl">text-9xl</Text>
+  </div>
+);
 // #endregion
 
 // #region variant: Description slot
 const DescriptionSlot = () => (
   <Text slot="description">Shown muted when a field provides the slot</Text>
+);
+// #endregion
+
+// #region variant: Weights and styles
+const WeightsAndStyles = () => (
+  <div className="flex flex-col">
+    <Text className="font-light">Light</Text>
+    <Text className="font-normal">Normal</Text>
+    <Text className="font-medium">Medium</Text>
+    <Text className="font-semibold">Semibold</Text>
+    <Text className="font-bold">Bold</Text>
+    <Text className="italic">Italic</Text>
+    <Text className="underline">Underline</Text>
+    <Text className="line-through">Strikethrough</Text>
+    <code>Code</code>
+  </div>
+);
+// #endregion
+
+// #region variant: Links and lists
+const LinksAndLists = () => (
+  <div className="flex flex-col gap-1">
+    <Link onPress={() => undefined}>A link</Link>
+    <ul>
+      <li>First</li>
+      <li>Second</li>
+    </ul>
+  </div>
 );
 // #endregion
 
@@ -24,6 +69,36 @@ export default {
       Demo: DescriptionSlot,
       source: `const DescriptionSlot = () => (
   <Text slot="description">Shown muted when a field provides the slot</Text>
+);`,
+    },
+    {
+      title: "Weights and styles",
+      Demo: WeightsAndStyles,
+      source: `const WeightsAndStyles = () => (
+  <div className="flex flex-col">
+    <Text className="font-light">Light</Text>
+    <Text className="font-normal">Normal</Text>
+    <Text className="font-medium">Medium</Text>
+    <Text className="font-semibold">Semibold</Text>
+    <Text className="font-bold">Bold</Text>
+    <Text className="italic">Italic</Text>
+    <Text className="underline">Underline</Text>
+    <Text className="line-through">Strikethrough</Text>
+    <code>Code</code>
+  </div>
+);`,
+    },
+    {
+      title: "Links and lists",
+      Demo: LinksAndLists,
+      source: `const LinksAndLists = () => (
+  <div className="flex flex-col gap-1">
+    <Link onPress={() => undefined}>A link</Link>
+    <ul>
+      <li>First</li>
+      <li>Second</li>
+    </ul>
+  </div>
 );`,
     },
   ],
@@ -59,5 +134,21 @@ export default {
       "A description slot is exposed as the control's accessible description, not as a node of its own.",
     ],
   },
-  source: `const Demo = () => <Text>Plain themed text</Text>;`,
+  source: `const Demo = () => (
+  <div className="flex flex-col">
+    <Text className="text-xs">text-xs</Text>
+    <Text className="text-sm">text-sm</Text>
+    <Text className="text-base">text-base</Text>
+    <Text className="text-lg">text-lg</Text>
+    <Text className="text-xl">text-xl</Text>
+    <Text className="text-2xl">text-2xl</Text>
+    <Text className="text-3xl">text-3xl</Text>
+    <Text className="text-4xl">text-4xl</Text>
+    <Text className="text-5xl">text-5xl</Text>
+    <Text className="text-6xl">text-6xl</Text>
+    <Text className="text-7xl">text-7xl</Text>
+    <Text className="text-8xl">text-8xl</Text>
+    <Text className="text-9xl">text-9xl</Text>
+  </div>
+);`,
 } satisfies ComponentDoc;

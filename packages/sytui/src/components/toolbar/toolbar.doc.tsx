@@ -2,15 +2,39 @@ import type { ComponentDoc } from "../shared/doc.ts";
 import { Button } from "../button/button.ts";
 import { ToggleButton } from "../toggle-button/toggle-button.ts";
 import { Toolbar } from "./toolbar.ts";
+import { Group } from "../group/group.ts";
+import { Menu } from "../menu/menu.ts";
+import { MenuItem } from "../menu/menu-item.ts";
+import { MenuTrigger } from "../menu/menu-trigger.ts";
+import { Popover } from "../popover/popover.ts";
+import { Separator } from "../separator/separator.ts";
 
 // #region demo
 const Demo = () => (
-  <Toolbar aria-label="Text tools">
-    <ToggleButton>Bold</ToggleButton>
-    <ToggleButton>Italic</ToggleButton>
-    <Button size="sm" variant="secondary">
-      Copy
-    </Button>
+  <Toolbar aria-label="Clipboard">
+    <Group aria-label="Edit">
+      <Button size="sm" variant="secondary">
+        Cut
+      </Button>
+      <Button size="sm" variant="secondary">
+        Copy
+      </Button>
+      <Button size="sm" variant="secondary">
+        Paste
+      </Button>
+    </Group>
+    <Separator orientation="vertical" />
+    <MenuTrigger>
+      <Button size="sm" variant="secondary">
+        More
+      </Button>
+      <Popover>
+        <Menu aria-label="More">
+          <MenuItem id="pdf">Export as PDF</MenuItem>
+          <MenuItem id="print">Print</MenuItem>
+        </Menu>
+      </Popover>
+    </MenuTrigger>
   </Toolbar>
 );
 // #endregion
@@ -18,12 +42,19 @@ const Demo = () => (
 // #region variant: Vertical
 const Vertical = () => (
   <Toolbar aria-label="Tools" orientation="vertical">
-    <Button size="sm" variant="secondary">
-      Cut
-    </Button>
-    <Button size="sm" variant="secondary">
-      Paste
-    </Button>
+    <Group aria-label="Edit" className="flex flex-col gap-1">
+      <Button size="sm" variant="secondary">
+        Cut
+      </Button>
+      <Button size="sm" variant="secondary">
+        Copy
+      </Button>
+      <Button size="sm" variant="secondary">
+        Paste
+      </Button>
+    </Group>
+    <Separator />
+    <ToggleButton>Bold</ToggleButton>
   </Toolbar>
 );
 // #endregion
@@ -41,12 +72,19 @@ export default {
       Demo: Vertical,
       source: `const Vertical = () => (
   <Toolbar aria-label="Tools" orientation="vertical">
-    <Button size="sm" variant="secondary">
-      Cut
-    </Button>
-    <Button size="sm" variant="secondary">
-      Paste
-    </Button>
+    <Group aria-label="Edit" className="flex flex-col gap-1">
+      <Button size="sm" variant="secondary">
+        Cut
+      </Button>
+      <Button size="sm" variant="secondary">
+        Copy
+      </Button>
+      <Button size="sm" variant="secondary">
+        Paste
+      </Button>
+    </Group>
+    <Separator />
+    <ToggleButton>Bold</ToggleButton>
   </Toolbar>
 );`,
     },
@@ -124,12 +162,30 @@ export default {
     ],
   },
   source: `const Demo = () => (
-  <Toolbar aria-label="Text tools">
-    <ToggleButton>Bold</ToggleButton>
-    <ToggleButton>Italic</ToggleButton>
-    <Button size="sm" variant="secondary">
-      Copy
-    </Button>
+  <Toolbar aria-label="Clipboard">
+    <Group aria-label="Edit">
+      <Button size="sm" variant="secondary">
+        Cut
+      </Button>
+      <Button size="sm" variant="secondary">
+        Copy
+      </Button>
+      <Button size="sm" variant="secondary">
+        Paste
+      </Button>
+    </Group>
+    <Separator orientation="vertical" />
+    <MenuTrigger>
+      <Button size="sm" variant="secondary">
+        More
+      </Button>
+      <Popover>
+        <Menu aria-label="More">
+          <MenuItem id="pdf">Export as PDF</MenuItem>
+          <MenuItem id="print">Print</MenuItem>
+        </Menu>
+      </Popover>
+    </MenuTrigger>
   </Toolbar>
 );`,
 } satisfies ComponentDoc;

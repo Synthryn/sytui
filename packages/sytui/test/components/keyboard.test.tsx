@@ -11,7 +11,7 @@ describe("Keyboard", () => {
     docFile: new URL("../../src/components/keyboard/keyboard.doc.tsx", import.meta.url).pathname,
     element: h(Keyboard, null, "K"),
     text: "K",
-    token: "secondary",
+    token: "muted",
     property: "background",
     long: h(Keyboard, null, "x".repeat(1000)),
   });

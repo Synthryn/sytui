@@ -234,8 +234,9 @@ describe("Table", () => {
           onSelectionChange: (keys: Selection) => log.push(keys),
         }),
       );
-      expect(nodes(view, "gridcell")).toHaveLength(9);
-      expect(view.frame()).toContain("□");
+      // The checkbox column has no cell node of its own: the checkbox is published in its row.
+      expect(nodes(view, "gridcell")).toHaveLength(6);
+      expect(nodes(view, "checkbox")).toHaveLength(4);
       await view.user.keyboard("{Tab}{Space}");
       expect(selectedRows(view)).toHaveLength(1);
       expect(log.map(keysOf)).toEqual([["ann"]]);
@@ -458,7 +459,7 @@ describe("Table in a Virtualizer", () => {
     });
     await view.user.keyboard("{Space}{ArrowRight}");
     await view.user.keyboard("{Control>}{End}{/Control}{ArrowLeft}{ArrowLeft}");
-    expect(focusedText()).toBe("□");
+    expect(focusedText()).toBe(" ");
     await view.user.keyboard("{Space}");
     expect(log.map(keysOf)).toEqual([["r0"], ["r0", "r9999"]]);
     expect(mountedRows(view)).toBeLessThanOrEqual(WINDOW);

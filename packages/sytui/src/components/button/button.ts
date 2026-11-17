@@ -1,4 +1,4 @@
-import { createElement, useContext, type ReactElement, type Ref } from "react";
+import { createElement, useContext, type ReactElement, type ReactNode, type Ref } from "react";
 import { useNoColorBrackets } from "../shared/no-color-brackets.ts";
 import type { DirectHandle } from "../../react/index.ts";
 import type { KeyboardEvent, PressEvent, StateEvent } from "../shared/events.ts";
@@ -15,6 +15,18 @@ import {
   type RenderValues,
 } from "../shared/props-render.ts";
 import { createSlotContext, useContextProps } from "../shared/slots.ts";
+
+/** A pending button keeps its label and width: the spinner turns in the left padding, over no text. */
+function pendingContent(label: ReactNode): ReactNode[] {
+  return [
+    label,
+    createElement(
+      "div",
+      { key: "spinner", className: "absolute inset-y-0 left-0 flex items-center" },
+      createElement("span", { className: "animate-spin" }, "◜"),
+    ),
+  ];
+}
 
 export interface ButtonRenderProps extends RenderValues {
   isHovered: boolean;
@@ -76,10 +88,10 @@ const BUTTON_BASE =
   "flex w-fit shrink-0 rounded-lg data-[focus-visible]:ring-2 data-[focus-visible]:ring-ring data-[disabled]:bg-muted data-[disabled]:text-muted-foreground data-[pending]:bg-muted data-[pending]:text-muted-foreground";
 
 /** Default utilities of each variant (theme tokens only; the pressed and hovered shades come from `data-*`, never `active:`). */
-const BUTTON_VARIANT_CLASS_NAMES: Readonly<Record<ButtonVariant, string>> = Object.freeze({
-  primary: `${BUTTON_BASE} bg-primary text-primary-foreground data-[hovered]:bg-primary/85 data-[pressed]:bg-primary/70`,
-  secondary: `${BUTTON_BASE} bg-secondary text-secondary-foreground data-[hovered]:bg-secondary/80 data-[pressed]:bg-secondary/60`,
-  destructive: `${BUTTON_BASE} bg-destructive text-destructive-foreground data-[hovered]:bg-destructive/85 data-[pressed]:bg-destructive/70`,
+export const BUTTON_VARIANT_CLASS_NAMES: Readonly<Record<ButtonVariant, string>> = Object.freeze({
+  primary: `${BUTTON_BASE} bg-primary text-primary-foreground data-[hovered]:bg-primary/85 data-[hovered]:text-primary-foreground data-[pressed]:bg-primary/70 data-[pressed]:text-primary-foreground`,
+  secondary: `${BUTTON_BASE} bg-secondary text-secondary-foreground data-[hovered]:bg-secondary/80 data-[hovered]:text-secondary-foreground data-[pressed]:bg-secondary/60 data-[pressed]:text-secondary-foreground`,
+  destructive: `${BUTTON_BASE} bg-destructive text-destructive-foreground data-[hovered]:bg-destructive/85 data-[hovered]:text-destructive-foreground data-[pressed]:bg-destructive/70 data-[pressed]:text-destructive-foreground`,
   quiet: `${BUTTON_BASE} text-foreground data-[hovered]:bg-secondary data-[pressed]:bg-muted`,
 });
 
@@ -135,7 +147,7 @@ export function Button(props: ButtonProps): ReactElement {
   const resolved = useRenderProps({
     ...merged,
     values,
-    defaultClassName: `${BUTTON_VARIANT_CLASS_NAMES[variant]} ${BUTTON_SIZE_CLASS_NAMES[size]}${buttonHitTarget(variant, size, hit.glyph)}`,
+    defaultClassName: `${BUTTON_VARIANT_CLASS_NAMES[variant]} ${BUTTON_SIZE_CLASS_NAMES[size]}${buttonHitTarget(variant, size, hit.glyph)}${isPending ? " relative" : ""}`,
   });
   const { children, ...rest } = resolved;
   const labelled = useNoColorBrackets(children);
@@ -148,7 +160,7 @@ export function Button(props: ButtonProps): ReactElement {
       "aria-describedby": merged["aria-describedby"],
       "aria-expanded": merged["aria-expanded"],
       "aria-haspopup": merged["aria-haspopup"],
-      ...(isPending ? { "aria-disabled": "true" } : {}),
+      ...(isPending ? { "aria-disabled": "true", "aria-busy": "true" } : {}),
       ...rest,
       ...hoverProps,
       ...pressProps,
@@ -156,6 +168,6 @@ export function Button(props: ButtonProps): ReactElement {
       role: merged.role ?? "button",
       ref: focusRef,
     }),
-    labelled,
+    isPending ? pendingContent(labelled) : labelled,
   );
 }

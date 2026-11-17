@@ -9,7 +9,11 @@ import {
 import { useDisclosureState } from "react-stately/useDisclosureState";
 import type { Key } from "react-stately";
 import type { DirectHandle } from "../../react/index.ts";
-import { ButtonContext } from "../button/button.ts";
+import {
+  BUTTON_SIZE_CLASS_NAMES,
+  BUTTON_VARIANT_CLASS_NAMES,
+  ButtonContext,
+} from "../button/button.ts";
 import { content } from "../shared/list-collection.ts";
 import {
   toIntrinsicProps,
@@ -74,7 +78,7 @@ export function Disclosure(props: DisclosureProps): ReactElement {
     slots: {
       [DEFAULT_SLOT]: {},
       trigger: {
-        variant: state.isExpanded ? "primary" : "secondary",
+        className: `${BUTTON_VARIANT_CLASS_NAMES[state.isExpanded ? "primary" : "secondary"]} ${BUTTON_SIZE_CLASS_NAMES.md} w-full ring-1 ring-border`,
         id: panel.triggerId,
         "aria-expanded": state.isExpanded,
         isDisabled,
