@@ -302,6 +302,12 @@ interface Row {
  * Name, type, default and description as a table with a header row; a column only exists when some
  * row has a value for it. Below `TABLE_FROM` columns each entry stacks: name and type, default, text.
  */
+const header = (label: string, cells: number): ReactElement => (
+  <view className="shrink-0" style={column(cells)}>
+    <text className="font-bold text-foreground">{label}</text>
+  </view>
+);
+
 function DocTable({ rows }: { rows: readonly Row[] }): ReactElement {
   const width = useContext(WidthContext);
   const hasType = rows.some((row) => row.type !== undefined);
@@ -343,11 +349,6 @@ function DocTable({ rows }: { rows: readonly Row[] }): ReactElement {
         Math.min(30, Math.max(12, width - nameCells - defaultCells - 28)),
       )
     : 0;
-  const header = (label: string, cells: number): ReactElement => (
-    <view className="shrink-0" style={column(cells)}>
-      <text className="font-bold text-foreground">{label}</text>
-    </view>
-  );
   return (
     <view className="flex flex-col">
       <view className="flex flex-row">

@@ -98,6 +98,27 @@ const plain = (): ReactElement =>
     h(DateInput),
   );
 
+const formed = (
+  behavior: "native" | "aria",
+  submitted: unknown[],
+  invalid: unknown[],
+  props: Partial<DateFieldProps<DateValue>> = {},
+): ReactElement =>
+  h(
+    Form,
+    {
+      validationBehavior: behavior,
+      onSubmit: (event) => submitted.push(event.data),
+      onInvalid: (event) => invalid.push(event.fields),
+    },
+    field({ name: "day", defaultValue: june10, maxValue: june10, ...props }, h(FieldError, null)),
+    h(Button, { type: "submit" }, "Send"),
+    h(Button, { type: "reset" }, "Clear"),
+  );
+
+const withBefore = (props: Partial<DateFieldProps<DateValue>>): ReactElement =>
+  h("view", { className: "flex-col" }, field(props, h(FieldError, null)), h(Button, null, "after"));
+
 describe("DateField", () => {
   afterEach(unmountAll);
 
@@ -378,14 +399,6 @@ describe("DateField", () => {
   });
 
   describe("limits and validation", () => {
-    const withBefore = (props: Partial<DateFieldProps<DateValue>>): ReactElement =>
-      h(
-        "view",
-        { className: "flex-col" },
-        field(props, h(FieldError, null)),
-        h(Button, null, "after"),
-      );
-
     it("wraps a segment within minValue and maxValue by arrow key", async () => {
       const view = await open({
         defaultValue: june10,
@@ -595,27 +608,6 @@ describe("DateField", () => {
   });
 
   describe("in a Form", () => {
-    const formed = (
-      behavior: "native" | "aria",
-      submitted: unknown[],
-      invalid: unknown[],
-      props: Partial<DateFieldProps<DateValue>> = {},
-    ): ReactElement =>
-      h(
-        Form,
-        {
-          validationBehavior: behavior,
-          onSubmit: (event) => submitted.push(event.data),
-          onInvalid: (event) => invalid.push(event.fields),
-        },
-        field(
-          { name: "day", defaultValue: june10, maxValue: june10, ...props },
-          h(FieldError, null),
-        ),
-        h(Button, { type: "submit" }, "Send"),
-        h(Button, { type: "reset" }, "Clear"),
-      );
-
     it("submits its value under its name", async () => {
       const submitted: unknown[] = [];
       const view = await mount(formed("native", submitted, []));

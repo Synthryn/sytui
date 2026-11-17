@@ -19,6 +19,21 @@ const lines = (count: number, prefix = "row"): ReactElement[] =>
 /** The text lines currently shown. */
 const shown = (result: RenderResult): string[] => result.frame().split("\n");
 
+const Remounting = (): ReactElement => {
+  const [epoch, setEpoch] = useState(0);
+  return createElement(
+    "view",
+    {
+      className: "h-[64px] overflow-y-auto",
+      onLayoutChange: ({ scrollOffset }: { scrollOffset: { row: number } }) =>
+        setEpoch(Math.floor(scrollOffset.row / 20)),
+    },
+    Array.from({ length: 400 }, (_, index) =>
+      createElement("text", { key: `${epoch}:${index}` }, label(index, "row")),
+    ),
+  );
+};
+
 describe("direct scrolling", () => {
   afterEach(async () => {
     await mounted?.unmount();
@@ -187,20 +202,6 @@ describe("direct scrolling", () => {
 
   it("a wheel burst continues after its target row was unmounted by the scrolling it caused", async () => {
     // The rows are re-keyed every 20 rows of scroll, as a virtual list swaps its window.
-    const Remounting = (): ReactElement => {
-      const [epoch, setEpoch] = useState(0);
-      return createElement(
-        "view",
-        {
-          className: "h-[64px] overflow-y-auto",
-          onLayoutChange: ({ scrollOffset }: { scrollOffset: { row: number } }) =>
-            setEpoch(Math.floor(scrollOffset.row / 20)),
-        },
-        Array.from({ length: 400 }, (_, index) =>
-          createElement("text", { key: `${epoch}:${index}` }, label(index, "row")),
-        ),
-      );
-    };
     const result = await mount(createElement(Remounting));
     await result.user.scroll(result.getByText("row01"), 150);
     await new Promise((resolve) => setTimeout(resolve, 50));

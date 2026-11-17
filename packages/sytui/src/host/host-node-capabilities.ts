@@ -81,10 +81,6 @@ export class NodeTerminalHostCapabilities {
       write: (bytes, watermark, reservation, guard) => {
         const ownedBytes = new Uint8Array(bytes);
         return enqueue(async () => {
-          const admission = (): string => {
-            reservation.assert(watermark);
-            return assert(guard);
-          };
           try {
             return await nativeOutputWrite(
               ownedBytes,
@@ -95,7 +91,10 @@ export class NodeTerminalHostCapabilities {
                 runtime.nativeOutputSequence = sequence;
               },
               runtime.nativeOutputBarriers,
-              admission,
+              (): string => {
+                reservation.assert(watermark);
+                return assert(guard);
+              },
             );
           } catch (cause: unknown) {
             reservation.cancel(cause);

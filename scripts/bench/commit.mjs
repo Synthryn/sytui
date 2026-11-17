@@ -63,8 +63,9 @@ async function run(name, renderer, step) {
 
 const NAV_PAGES = ["button", "slider", "switch", "button", "checkbox", "link"];
 
+const showcase = (slug) => createElement(Showcase, { key: slug, initialSlug: slug });
+
 async function dashboard(nav) {
-  const showcase = (slug) => createElement(Showcase, { key: slug, initialSlug: slug });
   const view = await render(showcase(NAV_PAGES[0]), {
     columns: 140,
     rows: 44,

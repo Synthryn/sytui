@@ -73,6 +73,22 @@ const isStyled = (style: CSSProperties | undefined): style is CSSProperties => s
 
 const settled = (): CSSProperties | undefined => styles.at(-1);
 
+const radio = (value: string): ReactElement =>
+  h(
+    Radio,
+    { value, className: "relative flex flex-row gap-1", key: value },
+    h("text", null, value),
+    h(SelectionIndicator, { className: watched.className }),
+  );
+
+const button = (id: string): ReactElement =>
+  h(
+    ToggleButton,
+    { id, className: "relative flex px-2", key: id },
+    h("text", null, id),
+    h(SelectionIndicator, { className: watched.className }),
+  );
+
 describe("SharedElement and SelectionIndicator", () => {
   afterEach(async () => {
     styles.length = 0;
@@ -207,13 +223,6 @@ describe("SharedElement and SelectionIndicator", () => {
   });
 
   it("marks the selected button of a ToggleButtonGroup", async () => {
-    const button = (id: string): ReactElement =>
-      h(
-        ToggleButton,
-        { id, className: "relative flex px-2", key: id },
-        h("text", null, id),
-        h(SelectionIndicator, { className: watched.className }),
-      );
     const view = await mount(
       h(
         ToggleButtonGroup,
@@ -231,13 +240,6 @@ describe("SharedElement and SelectionIndicator", () => {
   });
 
   it("marks the selected radio of a RadioGroup", async () => {
-    const radio = (value: string): ReactElement =>
-      h(
-        Radio,
-        { value, className: "relative flex flex-row gap-1", key: value },
-        h("text", null, value),
-        h(SelectionIndicator, { className: watched.className }),
-      );
     const view = await mount(
       h(
         RadioGroup,

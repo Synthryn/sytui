@@ -109,18 +109,63 @@ async function cleanup(): Promise<void> {
   vi.restoreAllMocks();
 }
 
+const treePublishesDisabledAndInvalid = (on: boolean): ReactElement =>
+  column(
+    label("D", "bg-red-500 disabled:bg-blue-500", { disabled: on }),
+    label("I", "bg-red-500 invalid:bg-blue-500", { isInvalid: on }),
+    label("A", "bg-red-500 invalid:bg-blue-500", { "aria-invalid": on }),
+    label("S", "bg-red-500 disabled:bg-blue-500", { semantics: { state: { disabled: on } } }),
+    label("X", "bg-red-500 disabled:bg-blue-500", { "aria-disabled": on }),
+    ...swatches,
+  );
+
+const treePaintsTheInverseAnd = (state: string): ReactElement =>
+  column(
+    label("I", "inverse"),
+    label("D", "dim"),
+    label("B", "inverse dim"),
+    h("view", { className: "inverse" }, label("H", "")),
+    label("S", "data-[state=selected]:inverse", { "data-state": state }),
+    label("N", ""),
+  );
+
+const treeFollowsAriaAndData = (on: boolean, state: string): ReactElement =>
+  column(
+    label("A", "aria-selected:font-bold", { "aria-selected": on }),
+    label("D", "bg-red-500 data-[state=open]:bg-blue-500", { "data-state": state }),
+    ...swatches,
+  );
+
+const treeStylesAGroupChild = (checked: boolean): ReactElement =>
+  column(
+    h(
+      "view",
+      { className: "group", onPress: noop },
+      label("G", ""),
+      label("C", "bg-red-500 group-hover:bg-blue-500"),
+    ),
+    h(
+      "view",
+      null,
+      label("P", "peer", { checked }),
+      label("S", "bg-red-500 peer-checked:bg-blue-500"),
+    ),
+    ...swatches,
+  );
+
+const treePaintsHoverAndA = (dynamic: string): ReactElement =>
+  column(
+    h("view", { className: "bg-red-500 hover:bg-blue-500", onPress: noop }, label("H", "")),
+    label("D", dynamic),
+    ...swatches,
+  );
+
 describe("direct variants on a real native cell session", () => {
   afterEach(cleanup);
 
   it("paints hover and a class string that changes after the first frame", async () => {
     const observed = observe();
-    const tree = (dynamic: string): ReactElement =>
-      column(
-        h("view", { className: "bg-red-500 hover:bg-blue-500", onPress: noop }, label("H", "")),
-        label("D", dynamic),
-        ...swatches,
-      );
-    const result = await mount(tree("bg-red-500"));
+    const result = await mount(treePaintsHoverAndA("bg-red-500"));
     const { R, B } = { R: observed.cell("R").background, B: observed.cell("B").background };
     expect(R).not.toEqual(B);
     expect(observed.cell("H").background).toEqual(R);
@@ -128,7 +173,7 @@ describe("direct variants on a real native cell session", () => {
     expect(observed.cell("H").background).toEqual(B);
     await result.user.hover(result.getByText("R"));
     expect(observed.cell("H").background).toEqual(R);
-    await result.rerender(tree("bg-blue-500"));
+    await result.rerender(treePaintsHoverAndA("bg-blue-500"));
     expect(observed.cell("D").background).toEqual(B);
     expect(
       observed.batches.flat().filter((operation) => operation.kind === "register-programs"),
@@ -146,92 +191,52 @@ describe("direct variants on a real native cell session", () => {
 
   it("styles a group child from its hovered parent and a peer sibling from checked", async () => {
     const observed = observe();
-    const tree = (checked: boolean): ReactElement =>
-      column(
-        h(
-          "view",
-          { className: "group", onPress: noop },
-          label("G", ""),
-          label("C", "bg-red-500 group-hover:bg-blue-500"),
-        ),
-        h(
-          "view",
-          null,
-          label("P", "peer", { checked }),
-          label("S", "bg-red-500 peer-checked:bg-blue-500"),
-        ),
-        ...swatches,
-      );
-    const result = await mount(tree(false));
+    const result = await mount(treeStylesAGroupChild(false));
     const { R, B } = { R: observed.cell("R").background, B: observed.cell("B").background };
     expect(observed.cell("C").background).toEqual(R);
     expect(observed.cell("S").background).toEqual(R);
     await result.user.hover(result.getByText("G"));
     expect(observed.cell("C").background).toEqual(B);
-    await result.rerender(tree(true));
+    await result.rerender(treeStylesAGroupChild(true));
     expect(observed.cell("S").background).toEqual(B);
-    await result.rerender(tree(false));
+    await result.rerender(treeStylesAGroupChild(false));
     expect(observed.cell("S").background).toEqual(R);
   });
 
   it("follows aria and data attributes", async () => {
     const observed = observe();
-    const tree = (on: boolean, state: string): ReactElement =>
-      column(
-        label("A", "aria-selected:font-bold", { "aria-selected": on }),
-        label("D", "bg-red-500 data-[state=open]:bg-blue-500", { "data-state": state }),
-        ...swatches,
-      );
-    const result = await mount(tree(false, "closed"));
+    const result = await mount(treeFollowsAriaAndData(false, "closed"));
     const { R, B } = { R: observed.cell("R").background, B: observed.cell("B").background };
     expect(observed.cell("A").bold).toBe(false);
     expect(observed.cell("D").background).toEqual(R);
-    await result.rerender(tree(true, "open"));
+    await result.rerender(treeFollowsAriaAndData(true, "open"));
     expect(observed.cell("A").bold).toBe(true);
     expect(observed.cell("D").background).toEqual(B);
   });
 
   it("paints the inverse and dim utilities, combined, inherited and variant-gated", async () => {
     const observed = observe();
-    const tree = (state: string): ReactElement =>
-      column(
-        label("I", "inverse"),
-        label("D", "dim"),
-        label("B", "inverse dim"),
-        h("view", { className: "inverse" }, label("H", "")),
-        label("S", "data-[state=selected]:inverse", { "data-state": state }),
-        label("N", ""),
-      );
-    const result = await mount(tree("idle"));
+    const result = await mount(treePaintsTheInverseAnd("idle"));
     expect(observed.cell("I")).toMatchObject({ inverse: true, dim: false });
     expect(observed.cell("D")).toMatchObject({ inverse: false, dim: true });
     expect(observed.cell("B")).toMatchObject({ inverse: true, dim: true });
     expect(observed.cell("H").inverse).toBe(true);
     expect(observed.cell("S").inverse).toBe(false);
     expect(observed.cell("N")).toMatchObject({ inverse: false, dim: false });
-    await result.rerender(tree("selected"));
+    await result.rerender(treePaintsTheInverseAnd("selected"));
     expect(observed.cell("S").inverse).toBe(true);
-    await result.rerender(tree("idle"));
+    await result.rerender(treePaintsTheInverseAnd("idle"));
     expect(observed.cell("S").inverse).toBe(false);
   });
 
   it("publishes disabled and invalid from control props and semantics", async () => {
     const observed = observe();
-    const tree = (on: boolean): ReactElement =>
-      column(
-        label("D", "bg-red-500 disabled:bg-blue-500", { disabled: on }),
-        label("I", "bg-red-500 invalid:bg-blue-500", { isInvalid: on }),
-        label("A", "bg-red-500 invalid:bg-blue-500", { "aria-invalid": on }),
-        label("S", "bg-red-500 disabled:bg-blue-500", { semantics: { state: { disabled: on } } }),
-        label("X", "bg-red-500 disabled:bg-blue-500", { "aria-disabled": on }),
-        ...swatches,
-      );
-    const result = await mount(tree(false));
+    const result = await mount(treePublishesDisabledAndInvalid(false));
     const { R, B } = { R: observed.cell("R").background, B: observed.cell("B").background };
     for (const name of ["D", "I", "A", "S", "X"]) expect(observed.cell(name).background).toEqual(R);
-    await result.rerender(tree(true));
+    await result.rerender(treePublishesDisabledAndInvalid(true));
     for (const name of ["D", "I", "A", "S", "X"]) expect(observed.cell(name).background).toEqual(B);
-    await result.rerender(tree(false));
+    await result.rerender(treePublishesDisabledAndInvalid(false));
     for (const name of ["D", "I", "A", "S", "X"]) expect(observed.cell(name).background).toEqual(R);
   });
 
@@ -360,13 +365,13 @@ describe("theme switching on a live session", () => {
       { "--color-brand": "#ff0000", "--gap": "0px", "--radius-card": "0px" },
       { "--color-brand": "#0000ff", "--gap": "16px", "--radius-card": "16px" },
     ] as const;
-    const tree = (index: 0 | 1): ReactElement =>
+    const treeChangesColourSpacingAnd = (index: 0 | 1): ReactElement =>
       h(
         ThemeProvider,
         { theme: themes[index] },
         h(ThemeProvider, { theme: { "--color-nested": "#00ff00" } }, h(Field)),
       );
-    const result = await mount(tree(0), {
+    const result = await mount(treeChangesColourSpacingAnd(0), {
       tailwind: { theme: "@theme { --color-brand: #ff0000; --radius-card: 0px; }" },
     });
     await result.user.keyboard("{Tab}");
@@ -382,7 +387,7 @@ describe("theme switching on a live session", () => {
     ]);
     const sent = observed.batches.length;
 
-    await result.rerender(tree(1));
+    await result.rerender(treeChangesColourSpacingAnd(1));
     const after = observed.snapshot();
     expect(after.cells).not.toEqual(before.cells);
     expect(
@@ -398,7 +403,7 @@ describe("theme switching on a live session", () => {
     expect(app.interaction.artifacts?.accessibility.nodes.map((node) => node.id)).toEqual(nodes);
     expect(counters).toEqual({ mounts: 1, unmounts: 0, text: "ab" });
 
-    await result.rerender(tree(0));
+    await result.rerender(treeChangesColourSpacingAnd(0));
     expect(observed.snapshot().cells).toEqual(before.cells);
     expect(app.interaction.snapshot.focusedNodeId).toBe(focus);
     expect(counters).toEqual({ mounts: 1, unmounts: 0, text: "ab" });

@@ -74,6 +74,8 @@ const intoGrid = (view: Mounted): Promise<void> => view.user.keyboard("{Tab}{Tab
 const days = (from: number, to: number): number[] =>
   Array.from({ length: to - from + 1 }, (_, index) => from + index);
 
+const inLocale = (locale: string): ReactElement => h(I18nProvider, { locale }, calendar());
+
 describe("RangeCalendar", () => {
   afterEach(unmountAll);
 
@@ -274,8 +276,6 @@ describe("RangeCalendar", () => {
   });
 
   describe("locales", () => {
-    const inLocale = (locale: string): ReactElement => h(I18nProvider, { locale }, calendar());
-
     it("de-DE: German heading, date names and button names", async () => {
       const view = await mount(inLocale("de-DE"), { columns: 40, rows: 14 });
       expect(view.getByRole("heading", { name: "Juni 2026" })).toBeDefined();

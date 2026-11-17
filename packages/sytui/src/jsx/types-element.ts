@@ -11,7 +11,7 @@ export type UIThemeGlyphName =
   | "bullet"
   | "border"
   | "selection"
-  | (string & Readonly<Record<never, never>>);
+  | (string & Record<never, never>);
 
 /** Terminal cell dimensions supplied to an application source render. */
 export interface UIViewport {

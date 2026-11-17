@@ -95,11 +95,12 @@ void test("summaries separate Node submit/wait/drain shares from Rust receipt ph
   assert.equal(summarize([sample(10, 1, 1, 1, 1)]).rust, null, "an unarmed mode has no Rust side");
 });
 
+const run = (candidate, reference) => ({
+  candidate: [sample(candidate, 0, 0, 0, candidate)],
+  reference: [sample(reference, 0, 0, 0, reference)],
+});
+
 void test("paired deltas use the median of per-repeat p95 deltas, so one noisy repeat cannot fail the gate", () => {
-  const run = (candidate, reference) => ({
-    candidate: [sample(candidate, 0, 0, 0, candidate)],
-    reference: [sample(reference, 0, 0, 0, reference)],
-  });
   const quiet = [run(100, 100), run(101, 100), run(100.5, 100), run(300, 100), run(99, 100)];
   const paired = pairedDelta(quiet, "candidate", "reference", "cpuMicros");
   assert.deepEqual(paired.perRepeat, [0, 1, 0.5, 200, -1]);

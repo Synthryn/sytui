@@ -64,6 +64,14 @@ function Controlled(): ReactElement {
   );
 }
 
+const form = (submitted: unknown[], props: SelectProps = {}): ReactElement =>
+  h(
+    Form,
+    { "aria-label": "Order", onSubmit: (event) => submitted.push(event.data) },
+    select(props),
+    h(Button, { type: "submit" }, "Go"),
+  );
+
 describe("Select", () => {
   afterEach(unmountAll);
 
@@ -199,14 +207,6 @@ describe("Select", () => {
   });
 
   describe("forms", () => {
-    const form = (submitted: unknown[], props: SelectProps = {}): ReactElement =>
-      h(
-        Form,
-        { "aria-label": "Order", onSubmit: (event) => submitted.push(event.data) },
-        select(props),
-        h(Button, { type: "submit" }, "Go"),
-      );
-
     it("submits the selected key under its name", async () => {
       const submitted: unknown[] = [];
       const view = await mount(form(submitted, { defaultSelectedKey: "date" }), SIZE);

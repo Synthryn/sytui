@@ -104,6 +104,51 @@ async function pressShown(view: Mounted, text: string): Promise<void> {
   await view.user.pointer({ row, column: lines[row]?.indexOf(text) ?? -1 });
 }
 
+const nested = (refs: Refs, log: string[]): ReactElement =>
+  h(
+    "view",
+    { className: "flex flex-row" },
+    h(
+      DialogTrigger,
+      null,
+      h(Button, { id: "trigger" }, "open"),
+      h(
+        Popover,
+        { ref: refTo(refs, "outer"), placement: "bottom" },
+        h(
+          DialogTrigger,
+          null,
+          h(Button, { id: "inner-trigger" }, "more"),
+          h(
+            Popover,
+            { ref: refTo(refs, "inner"), placement: "right" },
+            h(Button, { id: "deep" }, "deep"),
+          ),
+        ),
+        h("text", null, "outer body"),
+      ),
+    ),
+    h(Button, { id: "beside", onPress: () => log.push("beside") }, "beside"),
+  );
+
+const place = async (locale: string, placement: string) => {
+  const refs: Refs = {};
+  const view = await mount(
+    h(I18nProvider, { locale }, page({ refs, indent: 12, popover: { placement } })),
+    SIZE,
+  );
+  await open(view);
+  const popover = rect(refs, "popover");
+  const trigger = rect(refs, "trigger");
+  const side = placementOf(refs);
+  await view.unmount();
+  return {
+    side,
+    startGap: popover.column - trigger.column,
+    endGap: rightOf(popover) - rightOf(trigger),
+  };
+};
+
 describe("Popover", () => {
   afterEach(unmountAll);
 
@@ -190,23 +235,6 @@ describe("Popover", () => {
     });
 
     it("follows start and end through the locale direction", async () => {
-      const place = async (locale: string, placement: string) => {
-        const refs: Refs = {};
-        const view = await mount(
-          h(I18nProvider, { locale }, page({ refs, indent: 12, popover: { placement } })),
-          SIZE,
-        );
-        await open(view);
-        const popover = rect(refs, "popover");
-        const trigger = rect(refs, "trigger");
-        const side = placementOf(refs);
-        await view.unmount();
-        return {
-          side,
-          startGap: popover.column - trigger.column,
-          endGap: rightOf(popover) - rightOf(trigger),
-        };
-      };
       expect((await place("en-US", "start")).side).toBe("left");
       expect((await place("ar", "start")).side).toBe("right");
       expect((await place("ar", "end")).side).toBe("left");
@@ -361,33 +389,6 @@ describe("Popover", () => {
   });
 
   describe("nested popovers", () => {
-    const nested = (refs: Refs, log: string[]): ReactElement =>
-      h(
-        "view",
-        { className: "flex flex-row" },
-        h(
-          DialogTrigger,
-          null,
-          h(Button, { id: "trigger" }, "open"),
-          h(
-            Popover,
-            { ref: refTo(refs, "outer"), placement: "bottom" },
-            h(
-              DialogTrigger,
-              null,
-              h(Button, { id: "inner-trigger" }, "more"),
-              h(
-                Popover,
-                { ref: refTo(refs, "inner"), placement: "right" },
-                h(Button, { id: "deep" }, "deep"),
-              ),
-            ),
-            h("text", null, "outer body"),
-          ),
-        ),
-        h(Button, { id: "beside", onPress: () => log.push("beside") }, "beside"),
-      );
-
     it("Escape closes only the innermost popover, in order", async () => {
       const refs: Refs = {};
       const view = await mount(nested(refs, []), SIZE);

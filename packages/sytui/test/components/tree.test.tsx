@@ -353,31 +353,31 @@ const forest = (branches: number, leaves: number): { id: string; kids: { id: str
     kids: Array.from({ length: leaves }, (__, leaf) => ({ id: `b${branch}.${leaf}` })),
   }));
 
+const dynamic = (branches: number, leaves: number, extra: object = {}): ReactElement =>
+  h(Tree<{ id: string; kids: { id: string }[] }>, {
+    "aria-label": "Forest",
+    items: forest(branches, leaves),
+    defaultExpandedKeys: forest(branches, 0).map((entry) => entry.id),
+    ...extra,
+    children: (entry) =>
+      h(
+        TreeItem,
+        { id: entry.id, textValue: entry.id },
+        h(TreeItemContent, { children: entry.id }),
+        h(Collection<{ id: string }>, {
+          items: entry.kids,
+          children: (kid) =>
+            h(
+              TreeItem,
+              { id: kid.id, textValue: kid.id },
+              h(TreeItemContent, { children: kid.id }),
+            ),
+        }),
+      ),
+  });
+
 describe("Tree at scale", () => {
   afterEach(unmountAll);
-
-  const dynamic = (branches: number, leaves: number, extra: object = {}): ReactElement =>
-    h(Tree<{ id: string; kids: { id: string }[] }>, {
-      "aria-label": "Forest",
-      items: forest(branches, leaves),
-      defaultExpandedKeys: forest(branches, 0).map((entry) => entry.id),
-      ...extra,
-      children: (entry) =>
-        h(
-          TreeItem,
-          { id: entry.id, textValue: entry.id },
-          h(TreeItemContent, { children: entry.id }),
-          h(Collection<{ id: string }>, {
-            items: entry.kids,
-            children: (kid) =>
-              h(
-                TreeItem,
-                { id: kid.id, textValue: kid.id },
-                h(TreeItemContent, { children: kid.id }),
-              ),
-          }),
-        ),
-    });
 
   it("walks every one of 1,000 nodes down and back up in bounded time", async () => {
     let walked = 0;

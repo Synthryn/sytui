@@ -137,6 +137,25 @@ function adapter() {
   return { value, commits, cancels };
 }
 
+const motionIntent = (
+  properties: NativeMotionStartIntent["motion"]["transitions"][number]["properties"],
+  from: ReadonlyMap<string, SlicePropertyValue>,
+  to: ReadonlyMap<string, SlicePropertyValue>,
+): NativeMotionStartIntent => ({
+  kind: "start",
+  identity: "root",
+  handle: HANDLE,
+  from,
+  to,
+  motion: {
+    policy: "full",
+    transitions: [transitionFixture(properties)],
+    keyframes: [],
+    animations: [],
+    diagnostics: [],
+  },
+});
+
 describe("native motion transactions", () => {
   it("retains concrete RGBA endpoints under the native semantic border schema", () => {
     const border = nativeCatalogProperty("border-color");
@@ -209,24 +228,6 @@ describe("native motion transactions", () => {
   });
 
   it("rejects one-sided optional values and missing required values", () => {
-    const intent = (
-      properties: NativeMotionStartIntent["motion"]["transitions"][number]["properties"],
-      from: ReadonlyMap<string, SlicePropertyValue>,
-      to: ReadonlyMap<string, SlicePropertyValue>,
-    ): NativeMotionStartIntent => ({
-      kind: "start",
-      identity: "root",
-      handle: HANDLE,
-      from,
-      to,
-      motion: {
-        policy: "full",
-        transitions: [transitionFixture(properties)],
-        keyframes: [],
-        animations: [],
-        diagnostics: [],
-      },
-    });
     const opacity = property(140, "opacity", "fixed-point");
     const border = nativeCatalogProperty("border-color");
     const outline = property(194, "outline-color", "color");
@@ -236,7 +237,7 @@ describe("native motion transactions", () => {
     const opacityTo = new Map<string, SlicePropertyValue>([
       ["opacity", { kind: "integer", value: 255n }],
     ]);
-    const oneSidedOptional = intent(
+    const oneSidedOptional = motionIntent(
       [opacity, border],
       opacityFrom,
       new Map([...opacityTo, ["border", { kind: "text", value: "truecolor:ffffff" }]]),
@@ -244,7 +245,7 @@ describe("native motion transactions", () => {
     expect(() => createNativeMotionStartRequest(oneSidedOptional)).toThrow(
       "native motion start is missing style border",
     );
-    const missingRequired = intent([opacity, border, outline], opacityFrom, opacityTo);
+    const missingRequired = motionIntent([opacity, border, outline], opacityFrom, opacityTo);
     expect(() => createNativeMotionStartRequest(missingRequired)).toThrow(
       "native motion start is missing style outline-color",
     );

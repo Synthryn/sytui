@@ -197,10 +197,11 @@ describe("condition mapping", () => {
   });
 });
 
+const specificity = (candidate: string): readonly number[] =>
+  firstRecord(tw, candidate).declarations[0].specificity;
+
 describe("cascade metadata", () => {
   it("computes specificity from the official selector, with :where free and :is maximal", () => {
-    const specificity = (candidate: string): readonly number[] =>
-      firstRecord(tw, candidate).declarations[0].specificity;
     expect(specificity("flex")).toEqual([0, 1, 0]);
     expect(specificity("hover:focus:flex")).toEqual([0, 3, 0]);
     expect(specificity("group-hover:flex")).toEqual([0, 2, 0]);
@@ -255,6 +256,8 @@ describe("cascade metadata", () => {
   });
 });
 
+const twRecord = (candidate: string): ProgramRecord => firstRecord(tw, candidate);
+
 describe("candidate classification", () => {
   it("reports unknown candidates without records", () => {
     const result = tw.compileClasses("flex not-a-utility group peer hover:nope");
@@ -270,8 +273,7 @@ describe("candidate classification", () => {
   });
 
   it("maps child, descendant, ancestor and descendant-state selectors to subjects and relations", () => {
-    const record = (candidate: string): ProgramRecord => firstRecord(tw, candidate);
-    const space = record("space-x-2");
+    const space = twRecord("space-x-2");
     expect(space.subject).toBe("child");
     expect(space.conditions).toEqual({ kind: "and", children: [] });
     expect(space.filter).toEqual({
@@ -279,13 +281,13 @@ describe("candidate classification", () => {
       children: [{ kind: "not", inner: { kind: "state", name: "last" } }],
     });
     expect(space.declarations[0]?.specificity).toEqual([0, 0, 0]);
-    expect(record("divide-y").subject).toBe("child");
-    const children = record("*:p-2");
+    expect(twRecord("divide-y").subject).toBe("child");
+    const children = twRecord("*:p-2");
     expect([children.subject, children.filter]).toEqual(["child", { kind: "and", children: [] }]);
     expect(children.declarations[0]?.specificity).toEqual([0, 1, 0]);
-    expect(record("**:text-sm").subject).toBe("descendant");
+    expect(twRecord("**:text-sm").subject).toBe("descendant");
     // The variant's own conditions stay on the owner; the structural filter follows the subject.
-    const hovered = record("hover:*:p-2");
+    const hovered = twRecord("hover:*:p-2");
     expect(hovered.conditions).toEqual({
       kind: "and",
       children: [
@@ -293,11 +295,11 @@ describe("candidate classification", () => {
         { kind: "media", feature: "hover", value: 1 },
       ],
     });
-    expect(record("*:hover:p-2").filter).toEqual({
+    expect(twRecord("*:hover:p-2").filter).toEqual({
       kind: "and",
       children: [{ kind: "state", name: "hover" }],
     });
-    expect(record("has-[:checked]:bg-blue-50").conditions).toEqual({
+    expect(twRecord("has-[:checked]:bg-blue-50").conditions).toEqual({
       kind: "and",
       children: [
         {
@@ -308,10 +310,10 @@ describe("candidate classification", () => {
         },
       ],
     });
-    expect(record("has-[>:checked]:flex").conditions).toMatchObject({
+    expect(twRecord("has-[>:checked]:flex").conditions).toMatchObject({
       children: [{ kind: "relation", relation: "child" }],
     });
-    expect(record("in-focus:opacity-100").conditions).toEqual({
+    expect(twRecord("in-focus:opacity-100").conditions).toEqual({
       kind: "and",
       children: [
         {
@@ -322,11 +324,11 @@ describe("candidate classification", () => {
         },
       ],
     });
-    expect(record("open:block").conditions).toEqual({
+    expect(twRecord("open:block").conditions).toEqual({
       kind: "and",
       children: [{ kind: "state", name: "expanded" }],
     });
-    expect(record("group-has-[:checked]:flex").conditions).toMatchObject({
+    expect(twRecord("group-has-[:checked]:flex").conditions).toMatchObject({
       children: [{ kind: "relation", relation: "group", inner: { relation: "descendant" } }],
     });
   });

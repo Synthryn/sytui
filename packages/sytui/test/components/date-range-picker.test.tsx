@@ -108,6 +108,23 @@ const spinbuttons = (view: Mounted): string[] => nodesOf(view, "spinbutton").map
 const show = (r: { start: DateValue; end: DateValue } | null): string =>
   `${String(r?.start)}..${String(r?.end)}`;
 
+const pick = async (allows: boolean): Promise<string[]> => {
+  const seen: string[] = [];
+  const view = await mount(
+    picker({
+      defaultValue: range(10, 11),
+      isDateUnavailable: (date) => date.day === 12,
+      allowsNonContiguousRanges: allows,
+      onChange: (value) => seen.push(show(value)),
+    }),
+    WIDE,
+  );
+  await view.user.keyboard("{Alt+ArrowDown}");
+  await view.user.keyboard("{Enter}{ArrowRight}{ArrowRight}{ArrowRight}{Enter}");
+  await unmountAll();
+  return seen;
+};
+
 describe("DateRangePicker behaviour", () => {
   afterEach(unmountAll);
 
@@ -245,22 +262,6 @@ describe("DateRangePicker behaviour", () => {
     });
 
     it("the calendar stops a pick before the unavailable date unless non-contiguous is allowed", async () => {
-      const pick = async (allows: boolean): Promise<string[]> => {
-        const seen: string[] = [];
-        const view = await mount(
-          picker({
-            defaultValue: range(10, 11),
-            isDateUnavailable: (date) => date.day === 12,
-            allowsNonContiguousRanges: allows,
-            onChange: (value) => seen.push(show(value)),
-          }),
-          WIDE,
-        );
-        await view.user.keyboard("{Alt+ArrowDown}");
-        await view.user.keyboard("{Enter}{ArrowRight}{ArrowRight}{ArrowRight}{Enter}");
-        await unmountAll();
-        return seen;
-      };
       expect(await pick(false)).toEqual(["2026-06-10..2026-06-11"]);
       expect(await pick(true)).toEqual(["2026-06-10..2026-06-13"]);
     });

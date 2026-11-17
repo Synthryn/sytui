@@ -138,6 +138,18 @@ function Gate(props: { readonly pending: boolean }): null {
 
 const NEVER = new Promise<never>(() => undefined);
 
+const treeRenamesAnElementLabelled = (label: string): ReactElement =>
+  page(
+    h("view", { key: "label" }, h("text", { id: "label" }, label)),
+    h("view", { key: "field" }, h("input", { "aria-labelledby": "label" })),
+  );
+
+const treeRebuildsAnUntouchedSubtree = (props: Record<string, unknown>): ReactElement =>
+  page(h("overlay", { key: "layer", ...props }, h("view", null, button("Inner"))));
+
+const treeRenamesTheAncestorsNamed = (label: string): ReactElement =>
+  page(h("view", { key: "x", onPress: press }, h("view", null, h("text", null, label))));
+
 describe("interaction snapshot reuse between builds", () => {
   it("copies a subtree nothing stamped without reading it again", () => {
     const fixture = createFixture();
@@ -204,10 +216,8 @@ describe("interaction snapshot reuse between builds", () => {
 
   it("renames the ancestors named from a text that changed", () => {
     const fixture = createFixture();
-    const tree = (label: string): ReactElement =>
-      page(h("view", { key: "x", onPress: press }, h("view", null, h("text", null, label))));
-    publish(fixture, tree("Save"));
-    const { reused, fresh } = publish(fixture, tree("Send"));
+    publish(fixture, treeRenamesTheAncestorsNamed("Save"));
+    const { reused, fresh } = publish(fixture, treeRenamesTheAncestorsNamed("Send"));
     expect(reused).toEqual(fresh);
     expect(names(reused)).toEqual(["Aside", "Keep", "Send"]);
   });
@@ -239,12 +249,13 @@ describe("interaction snapshot reuse between builds", () => {
 
   it("rebuilds an untouched subtree when the ancestry it was built under changed", () => {
     const fixture = createFixture();
-    const tree = (props: Record<string, unknown>): ReactElement =>
-      page(h("overlay", { key: "layer", ...props }, h("view", null, button("Inner"))));
-    publish(fixture, tree({ layer: "popover" }));
-    const relayered = publish(fixture, tree({ layer: "chrome" }));
+    publish(fixture, treeRebuildsAnUntouchedSubtree({ layer: "popover" }));
+    const relayered = publish(fixture, treeRebuildsAnUntouchedSubtree({ layer: "chrome" }));
     expect(relayered.reused).toEqual(relayered.fresh);
-    const named = publish(fixture, tree({ layer: "chrome", role: "group", "aria-label": "Box" }));
+    const named = publish(
+      fixture,
+      treeRebuildsAnUntouchedSubtree({ layer: "chrome", role: "group", "aria-label": "Box" }),
+    );
     expect(named.reused).toEqual(named.fresh);
     const box = defined(
       named.reused.accessibility.nodes.find((node) => node.name === "Box"),
@@ -257,7 +268,7 @@ describe("interaction snapshot reuse between builds", () => {
 
   it("builds a subtree again when it is shown after a build that left it out", () => {
     const fixture = createFixture();
-    const tree = (pending: boolean, ...lead: ReactNode[]): ReactElement =>
+    const treeBuildsASubtreeAgain = (pending: boolean, ...lead: ReactNode[]): ReactElement =>
       page(
         ...lead,
         createElement(
@@ -267,35 +278,30 @@ describe("interaction snapshot reuse between builds", () => {
           createElement(Gate, { pending }),
         ),
       );
-    publish(fixture, tree(false));
-    const hidden = publish(fixture, tree(true, button("Lead")));
+    publish(fixture, treeBuildsASubtreeAgain(false));
+    const hidden = publish(fixture, treeBuildsASubtreeAgain(true, button("Lead")));
     expect(hidden.reused).toEqual(hidden.fresh);
     expect(names(hidden.reused)).toEqual(["Aside", "Keep", "Lead"]);
-    const shown = publish(fixture, tree(false, button("Lead")));
+    const shown = publish(fixture, treeBuildsASubtreeAgain(false, button("Lead")));
     expect(shown.reused).toEqual(shown.fresh);
     expect(names(shown.reused)).toEqual(["Aside", "Keep", "Lead", "One", "Two"]);
   });
 
   it("renames an element labelled by an element elsewhere whose text changed", () => {
     const fixture = createFixture();
-    const tree = (label: string): ReactElement =>
-      page(
-        h("view", { key: "label" }, h("text", { id: "label" }, label)),
-        h("view", { key: "field" }, h("input", { "aria-labelledby": "label" })),
-      );
-    publish(fixture, tree("Email"));
+    publish(fixture, treeRenamesAnElementLabelled("Email"));
     // The label names nothing by itself, so only the reference makes this change visible.
-    const { reused, fresh } = publish(fixture, tree("Address"));
+    const { reused, fresh } = publish(fixture, treeRenamesAnElementLabelled("Address"));
     expect(reused).toEqual(fresh);
     expect(names(reused)).toEqual(["Aside", "Keep", "Address"]);
   });
 
   it("keeps a modal's focus scope in step with its members", () => {
     const fixture = createFixture();
-    const tree = (...members: ReactNode[]): ReactElement =>
+    const treeKeepsAModalS = (...members: ReactNode[]): ReactElement =>
       page(button("Under"), h("overlay", { key: "modal", layer: "modal" }, ...members));
-    publish(fixture, tree(button("Yes")));
-    const { reused, fresh } = publish(fixture, tree(button("Yes"), button("No")));
+    publish(fixture, treeKeepsAModalS(button("Yes")));
+    const { reused, fresh } = publish(fixture, treeKeepsAModalS(button("Yes"), button("No")));
     expect(reused).toEqual(fresh);
     expect(reused.focusScopes.find((scope) => scope.modal === true)?.nodeIds).toHaveLength(2);
     const closed = publish(fixture, page(button("Under")));
@@ -305,17 +311,17 @@ describe("interaction snapshot reuse between builds", () => {
 
   it("matches a build from nothing after every step of a random edit sequence", () => {
     const random = createRandom(0x5eed);
-    const tree: Spec = {
+    const treeMatchesABuildFrom: Spec = {
       key: "root",
       props: {},
       text: null,
       children: [makeSpec(random, 1), makeSpec(random, 1)],
     };
     const fixture = createFixture();
-    publish(fixture, specElement(tree));
+    publish(fixture, specElement(treeMatchesABuildFrom));
     for (let step = 0; step < 300; step += 1) {
-      editSpec(tree, random);
-      const { reused, fresh } = publish(fixture, specElement(tree));
+      editSpec(treeMatchesABuildFrom, random);
+      const { reused, fresh } = publish(fixture, specElement(treeMatchesABuildFrom));
       expect(reused, `step ${String(step)}`).toEqual(fresh);
     }
   });

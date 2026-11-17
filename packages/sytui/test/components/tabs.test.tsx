@@ -40,6 +40,18 @@ const items = (names: string[]): { id: string }[] => names.map((id) => ({ id }))
 const shown = (view: Mounted): string[] =>
   ["a", "b", "c"].filter((id) => view.queryByText(`Panel ${id}`) !== null);
 
+const render = (names: string[]): ReactElement =>
+  h(
+    Tabs,
+    { defaultSelectedKey: "b" },
+    h(TabList<{ id: string }>, {
+      "aria-label": "Dynamic",
+      items: items(names),
+      children: (item) => h(Tab, { id: item.id }, item.id.toUpperCase()),
+    }),
+    h(TabPanel, null, h("text", null, "Body")),
+  );
+
 describe("Tabs", () => {
   afterEach(unmountAll);
   defineLeafCells({
@@ -205,17 +217,6 @@ describe("Tabs", () => {
   });
 
   it("builds tabs from items and moves to a neighbour when the selected tab is removed", async () => {
-    const render = (names: string[]): ReactElement =>
-      h(
-        Tabs,
-        { defaultSelectedKey: "b" },
-        h(TabList<{ id: string }>, {
-          "aria-label": "Dynamic",
-          items: items(names),
-          children: (item) => h(Tab, { id: item.id }, item.id.toUpperCase()),
-        }),
-        h(TabPanel, null, h("text", null, "Body")),
-      );
     const view = await mountList(render(["a", "b", "c"]));
     expect(selectedNames(view, "tab")).toEqual(["B"]);
     await view.rerender(h("view", { className: "flex-col" }, render(["a", "c"])));

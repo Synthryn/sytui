@@ -128,6 +128,12 @@ const node = (state: Record<string, unknown>) => ({
   fullResync: true,
 });
 
+const ok = (state: Record<string, unknown>) =>
+  validateContractValue(
+    "AccessibilitySnapshot",
+    node({ activeDescendant: "1", level: 2, ...state }),
+  ).ok;
+
 describe("accessibility 0.7 state extension", () => {
   it("accepts invalid, readOnly and required on editable roles and pressed on button only", () => {
     for (const role of ["textbox", "searchbox", "checkbox", "combobox", "spinbutton"] as const) {
@@ -157,11 +163,6 @@ describe("accessibility 0.7 state extension", () => {
     expect(semanticRoleSemantics("combobox").state.activeDescendant).toBe("optional");
     expect(semanticRoleSemantics("columnheader").state.sort).toBe("optional");
     expect(semanticRoleSemantics("button").state.sort).toBe("unsupported");
-    const ok = (state: Record<string, unknown>) =>
-      validateContractValue(
-        "AccessibilitySnapshot",
-        node({ activeDescendant: "1", level: 2, ...state }),
-      ).ok;
     expect(ok({ current: "page", orientation: "vertical", sort: "other" })).toBe(true);
     expect(ok({ activeDescendant: "9" })).toBe(false);
     expect(ok({ level: 0 })).toBe(false);

@@ -417,6 +417,13 @@ function isSelectedProvenanceValid(
   );
 }
 
+const buildRecordMatches = (
+  record: unknown,
+  key: keyof typeof NATIVE_PROVENANCE_SCHEMA.paths.buildRecords,
+): boolean => {
+  return validProvenanceFileRecord(record) && record.path === PROVENANCE_BUILD_RECORD_PATHS[key];
+};
+
 function inputRecordsMatchAttestation(
   value: unknown,
   descriptor: NativeArtifactManifest["artifacts"][string],
@@ -436,12 +443,6 @@ function inputRecordsMatchAttestation(
   const expectedCompatibility = descriptor.path === NATIVE_BUILD_CONFIGURATION.artifact;
   const compatibilityAttestation = value.compatibilityAttestation;
   const expectedChecksumPath = `${descriptor.path}${NATIVE_PROVENANCE_SCHEMA.paths.artifactChecksumSuffix}`;
-  const buildRecordMatches = (
-    record: unknown,
-    key: keyof typeof NATIVE_PROVENANCE_SCHEMA.paths.buildRecords,
-  ): boolean => {
-    return validProvenanceFileRecord(record) && record.path === PROVENANCE_BUILD_RECORD_PATHS[key];
-  };
   const checksumRecordMatches = (): boolean => {
     if (
       !validProvenanceFileRecord(artifactChecksum) ||

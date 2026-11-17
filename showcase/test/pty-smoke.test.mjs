@@ -20,6 +20,8 @@ const sgr = (code, column, row, release = false) =>
  * A seeded stream of input: clicks, wheel, hover, drag, keys, typing and resizes, the mix that
  * once ended the process with a stale reference or a refused commit. Returns the next write.
  */
+const click = (column, row) => sgr(0, column, row) + sgr(0, column, row, true);
+
 function storm(seed, terminal) {
   let state = seed;
   let columns = COLUMNS;
@@ -33,7 +35,6 @@ function storm(seed, terminal) {
     return state / 0x1_0000_0000;
   };
   const pick = (n) => Math.floor(random() * n);
-  const click = (column, row) => sgr(0, column, row) + sgr(0, column, row, true);
   const actions = [
     () => click(3 + pick(20), 3 + pick(rows - 4)),
     () => click(30 + pick(Math.max(1, columns - 32)), 3 + pick(rows - 4)),

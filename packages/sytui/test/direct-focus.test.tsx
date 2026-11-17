@@ -45,6 +45,44 @@ async function mount(element: ReactElement): Promise<RenderResult> {
 
 const tabbable = (target: DirectHandle): boolean => target.id !== "g2";
 
+const move = async (id: string): Promise<string[]> => {
+  log.length = 0;
+  handle(id).focus();
+  await flush();
+  return [...log];
+};
+
+const watch = (name: string): Record<string, unknown> => ({
+  onFocusWithin: (event: { target: DirectHandle }) => log.push(`${name}:in:${event.target.id}`),
+  onBlurWithin: (event: { target: DirectHandle }) => log.push(`${name}:out:${event.target.id}`),
+});
+
+const tree = (): ReactElement =>
+  createElement(
+    "view",
+    { className: "flex-col" },
+    stop("a"),
+    stop("off", { disabled: undefined, isDisabled: true }),
+    createElement(
+      "view",
+      { key: "group", id: "group", ref: ref("group"), className: "flex-col" },
+      stop("g1"),
+      stop("g2", { excludeFromTabOrder: true }),
+      stop("g3"),
+    ),
+    stop("z"),
+  );
+
+const labelledTree = (label: string): ReactElement =>
+  createElement(
+    "view",
+    { className: "flex-col" },
+    stop("a"),
+    stop("x", { excludeFromTabOrder: true }),
+    stop("c"),
+    createElement("text", { key: "label" }, label),
+  );
+
 describe("focus model", () => {
   afterEach(async () => {
     await mounted?.unmount();
@@ -77,19 +115,10 @@ describe("focus model", () => {
   });
 
   it("holds focus on an excluded element across commits and leaves it with Tab from there", async () => {
-    const tree = (label: string): ReactElement =>
-      createElement(
-        "view",
-        { className: "flex-col" },
-        stop("a"),
-        stop("x", { excludeFromTabOrder: true }),
-        stop("c"),
-        createElement("text", { key: "label" }, label),
-      );
-    const result = await mount(tree("one"));
+    const result = await mount(labelledTree("one"));
     handle("x").focus();
     expect(focusedId()).toBe("x");
-    await result.rerender(tree("two"));
+    await result.rerender(labelledTree("two"));
     expect(focusedId()).toBe("x");
     await result.user.keyboard("{Tab}");
     expect(focusedId()).toBe("c");
@@ -110,22 +139,6 @@ describe("focus model", () => {
   });
 
   describe("walkers", () => {
-    const tree = (): ReactElement =>
-      createElement(
-        "view",
-        { className: "flex-col" },
-        stop("a"),
-        stop("off", { disabled: undefined, isDisabled: true }),
-        createElement(
-          "view",
-          { key: "group", id: "group", ref: ref("group"), className: "flex-col" },
-          stop("g1"),
-          stop("g2", { excludeFromTabOrder: true }),
-          stop("g3"),
-        ),
-        stop("z"),
-      );
-
     it("moves through focusable elements in tree order, skipping disabled ones", async () => {
       await mount(tree());
       expect(focusFirst()?.id).toBe("a");
@@ -193,10 +206,6 @@ describe("focus model", () => {
   });
 
   it("fires onFocusWithin and onBlurWithin on every ancestor the focus entered or left", async () => {
-    const watch = (name: string): Record<string, unknown> => ({
-      onFocusWithin: (event: { target: DirectHandle }) => log.push(`${name}:in:${event.target.id}`),
-      onBlurWithin: (event: { target: DirectHandle }) => log.push(`${name}:out:${event.target.id}`),
-    });
     await mount(
       createElement(
         "view",
@@ -214,12 +223,6 @@ describe("focus model", () => {
         stop("c"),
       ),
     );
-    const move = async (id: string): Promise<string[]> => {
-      log.length = 0;
-      handle(id).focus();
-      await flush();
-      return [...log];
-    };
     await move("c"); // the host focused the first element when it mounted
     expect(await move("a")).toEqual(["a:focus", "p:in:a", "root:in:a"]);
     expect(await move("b")).toEqual(["a:blur"]); // focus stayed inside p and root

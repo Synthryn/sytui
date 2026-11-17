@@ -267,17 +267,18 @@ function queryRole(
 }
 
 /** Queries over the running app's current frame and accessibility snapshot. */
+const get =
+  <Args extends unknown[]>(
+    query: (...args: Args) => TestHandle | null,
+    describeArgs: (...args: Args) => string,
+  ) =>
+  (...args: Args): TestHandle => {
+    const handle = query(...args);
+    if (handle === null) throw new Error(`screen: ${describeArgs(...args)} not found`);
+    return handle;
+  };
+
 export function createScreen(app: SytuiApp<null>, settle: () => Promise<void>): Screen {
-  const get =
-    <Args extends unknown[]>(
-      query: (...args: Args) => TestHandle | null,
-      describeArgs: (...args: Args) => string,
-    ) =>
-    (...args: Args): TestHandle => {
-      const handle = query(...args);
-      if (handle === null) throw new Error(`screen: ${describeArgs(...args)} not found`);
-      return handle;
-    };
   const find =
     <Args extends unknown[]>(query: (...args: Args) => TestHandle | null, label: string) =>
     async (...args: Args): Promise<TestHandle> => {

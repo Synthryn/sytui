@@ -49,6 +49,29 @@ const emptyState = ({ isEmpty }: { isEmpty: boolean }): string | null =>
 const docPath = (name: string): string =>
   new URL(`../../src/components/list-box/${name}.doc.tsx`, import.meta.url).pathname;
 
+function Host(): ReactElement {
+  const source = useCollectionSource<object>({ children: items() });
+  const state = useListState<object>({ ...source, selectionMode: "single" });
+  return h(ListStateContext.Provider, { value: state }, h(ListBox, { "aria-label": "Ext" }));
+}
+
+const list = (): ReactElement =>
+  h(ListBox, { "aria-label": "Row", orientation: "horizontal" }, ...items());
+
+function Controlled(): ReactElement {
+  const [keys, setKeys] = useState<Selection>(new Set(["banana"]));
+  return h(
+    ListBox,
+    {
+      "aria-label": "Fruit",
+      selectionMode: "single",
+      selectedKeys: keys,
+      onSelectionChange: setKeys,
+    },
+    ...items(),
+  );
+}
+
 describe("ListBox", () => {
   afterEach(unmountAll);
   defineLeafCells({
@@ -242,19 +265,6 @@ describe("ListBox", () => {
   });
 
   it("controlled selection follows selectedKeys", async () => {
-    function Controlled(): ReactElement {
-      const [keys, setKeys] = useState<Selection>(new Set(["banana"]));
-      return h(
-        ListBox,
-        {
-          "aria-label": "Fruit",
-          selectionMode: "single",
-          selectedKeys: keys,
-          onSelectionChange: setKeys,
-        },
-        ...items(),
-      );
-    }
     const view = await mountList(h(Controlled));
     expect(selectedNames(view, "option")).toEqual(["Banana"]);
     await view.user.press(view.getByRole("option", { name: "Date" }));
@@ -369,8 +379,6 @@ describe("ListBox", () => {
   });
 
   it("horizontal lists navigate with Left/Right and mirror in a right-to-left locale", async () => {
-    const list = (): ReactElement =>
-      h(ListBox, { "aria-label": "Row", orientation: "horizontal" }, ...items());
     const ltr = await mountList(list());
     await ltr.user.keyboard("{Tab}");
     expect(await focusAfter(ltr, "{ArrowRight}")).toBe("Banana");
@@ -424,11 +432,6 @@ describe("ListBox", () => {
   });
 
   it("renders from an external list state (ListStateContext)", async () => {
-    function Host(): ReactElement {
-      const source = useCollectionSource<object>({ children: items() });
-      const state = useListState<object>({ ...source, selectionMode: "single" });
-      return h(ListStateContext.Provider, { value: state }, h(ListBox, { "aria-label": "Ext" }));
-    }
     const view = await mountList(h(Host));
     expect(names(view, "option")).toEqual([...FRUIT]);
     await view.user.press(view.getByRole("option", { name: "Date" }));

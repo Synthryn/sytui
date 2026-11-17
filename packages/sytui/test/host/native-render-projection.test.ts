@@ -556,12 +556,13 @@ const modalScene = (): InputInteractionArtifactSnapshot => {
     ],
   };
 };
+function projectAgain({ bridge, staged }: Frame): void {
+  const again = { ...restamped(staged), hitRegions: [...(staged.hitRegions ?? [])] };
+  expect(bridge.publish(again)).toEqual(ACCEPTED);
+}
+
 describe("projecting a frame's committed snapshot a second time", () => {
   /** Publishes the frame's evidence in arrays its render did not project, forcing a projection. */
-  function projectAgain({ bridge, staged }: Frame): void {
-    const again = { ...restamped(staged), hitRegions: [...(staged.hitRegions ?? [])] };
-    expect(bridge.publish(again)).toEqual(ACCEPTED);
-  }
 
   const rectangles = (): NativeInteractionEvidence => ({
     ...evidence(),

@@ -240,32 +240,33 @@ const farRow = (result: RenderResult): number =>
     .split("\n")
     .findIndex((line) => line.startsWith("far"));
 
+async function mountFocusList(
+  feel: ScrollFeel,
+  options: { reducedMotion?: boolean } = {},
+): Promise<RenderResult> {
+  mounted = await render(
+    createElement(
+      "view",
+      { className: "h-[160px] overflow-y-auto" },
+      createElement(Stop, { key: "n", id: "near" }),
+      lines(39),
+      createElement(Stop, { key: "f", id: "far" }),
+      lines(20),
+    ),
+    {
+      columns: 30,
+      rows: VIEW_ROWS,
+      scrollFeel: feel,
+      ...(options.reducedMotion === true ? { styleEnvironment: { reducedMotion: true } } : {}),
+    },
+  );
+  return mounted;
+}
+
 describe("gliding focus reveal", () => {
   afterEach(unmountList);
 
   /** Button "near" is the first line and starts focused, button "far" is line 40. */
-  async function mountFocusList(
-    feel: ScrollFeel,
-    options: { reducedMotion?: boolean } = {},
-  ): Promise<RenderResult> {
-    mounted = await render(
-      createElement(
-        "view",
-        { className: "h-[160px] overflow-y-auto" },
-        createElement(Stop, { key: "n", id: "near" }),
-        lines(39),
-        createElement(Stop, { key: "f", id: "far" }),
-        lines(20),
-      ),
-      {
-        columns: 30,
-        rows: VIEW_ROWS,
-        scrollFeel: feel,
-        ...(options.reducedMotion === true ? { styleEnvironment: { reducedMotion: true } } : {}),
-      },
-    );
-    return mounted;
-  }
 
   it("glides to a focused control, never showing it at its final place before the end", async () => {
     const clock = manualClock();

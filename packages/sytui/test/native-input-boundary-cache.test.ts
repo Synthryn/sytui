@@ -361,6 +361,12 @@ describe("native input boundary record reuse", () => {
   });
 });
 
+const frozenRegion = (node: number): NativeGeometryHitRegion => {
+  const region = hitRegion(node, 1, node);
+  Object.freeze(region.target);
+  return Object.freeze(region);
+};
+
 describe("native input boundary unrenamed records", () => {
   const commit: NativeCommitEvidence = {
     acknowledged: true,
@@ -369,11 +375,6 @@ describe("native input boundary unrenamed records", () => {
     sceneRevision: "4",
     rootEpoch: "2",
     viewport: { columns: 80, rows: 24 },
-  };
-  const frozenRegion = (node: number): NativeGeometryHitRegion => {
-    const region = hitRegion(node, 1, node);
-    Object.freeze(region.target);
-    return Object.freeze(region);
   };
   const bound = (
     placements: NativeGeometryPlacement[],

@@ -19,9 +19,10 @@ function terminalState() {
 
 let target = null;
 
+const phase = (name) => () => record({ kind: "action", phase: name });
+
 function ResizeTest() {
   const { viewport } = useRenderContext();
-  const phase = (name) => () => record({ kind: "action", phase: name });
   return createElement(
     "view",
     { className: "flex flex-col gap-1 p-1" },

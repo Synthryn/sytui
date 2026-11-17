@@ -62,6 +62,12 @@ export function offsetStyle(from: DirectRect, to: DirectRect): CSSProperties {
  * (a 1 ms transition); then back at no offset over `duration`. Cell terminals ignore translate and
  * scale, so there it simply appears in its place.
  */
+const transition = (ms: number): CSSProperties => ({
+  transitionProperty: MOVED,
+  transitionDuration: `${ms}ms`,
+  transitionTimingFunction: "ease-in-out",
+});
+
 export function SharedElement(props: SharedElementProps): ReactElement {
   const { name } = props;
   const duration = props.duration ?? DEFAULT_SHARED_ELEMENT_DURATION;
@@ -102,11 +108,6 @@ export function SharedElement(props: SharedElementProps): ReactElement {
     const timer = setTimeout(() => setPhase("settle"), 0);
     return () => clearTimeout(timer);
   }, [phase]);
-  const transition = (ms: number): CSSProperties => ({
-    transitionProperty: MOVED,
-    transitionDuration: `${ms}ms`,
-    transitionTimingFunction: "ease-in-out",
-  });
   const defaultStyle: CSSProperties | undefined =
     phase === "hidden"
       ? { visibility: "hidden" }

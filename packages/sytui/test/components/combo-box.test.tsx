@@ -98,6 +98,14 @@ function Controlled(): ReactElement {
 const noApples = ({ selectedKey }: { selectedKey: string | number | null }): string | null =>
   selectedKey === "apple" ? "No apples" : null;
 
+const form = (submitted: unknown[], props: Props = {}): ReactElement =>
+  h(
+    Form,
+    { "aria-label": "Order", onSubmit: (event) => submitted.push(event.data) },
+    combo(props),
+    h(Button, { type: "submit" }, "Go"),
+  );
+
 describe("ComboBox", () => {
   afterEach(unmountAll);
 
@@ -351,14 +359,6 @@ describe("ComboBox", () => {
   });
 
   describe("forms", () => {
-    const form = (submitted: unknown[], props: Props = {}): ReactElement =>
-      h(
-        Form,
-        { "aria-label": "Order", onSubmit: (event) => submitted.push(event.data) },
-        combo(props),
-        h(Button, { type: "submit" }, "Go"),
-      );
-
     it("submits the chosen key", async () => {
       const submitted: unknown[] = [];
       const view = await mount(form(submitted, { defaultSelectedKey: "date" }), SIZE);

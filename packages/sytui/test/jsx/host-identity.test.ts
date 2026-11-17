@@ -195,6 +195,11 @@ function failThenDispose(attempts: { value: number }, dispose: () => void): void
   dispose();
 }
 
+const resolveRoot = (children: readonly UIElement[], columns: number): UIElement =>
+  rootWith(
+    children.map((child) => resolveViewportElement(child, { viewport: { columns, rows: 4 } })),
+  );
+
 describe("host identity reconciliation", () => {
   it("normalizes public text children before native append", () => {
     const reconciler = new HostIdentityReconciler({ session: 13n });
@@ -265,10 +270,6 @@ describe("host identity reconciliation", () => {
       jsx(ResponsiveText, { text: "first" }, "first"),
       jsx(ResponsiveText, { text: "second" }, "second"),
     ];
-    const resolveRoot = (children: readonly UIElement[], columns: number): UIElement =>
-      rootWith(
-        children.map((child) => resolveViewportElement(child, { viewport: { columns, rows: 4 } })),
-      );
     const firstElement = requiredElement(first, 0);
     const secondElement = requiredElement(first, 1);
     const resolved = resolveViewportElement(firstElement, {

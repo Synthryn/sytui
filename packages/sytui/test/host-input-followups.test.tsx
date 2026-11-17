@@ -55,6 +55,28 @@ function Box(): ReactElement {
   );
 }
 
+const stops = (log: string[]): ReactElement =>
+  h(
+    "view",
+    { className: "flex-col" },
+    ...["a", "b", "c"].map((id) =>
+      h(
+        "view",
+        {
+          key: id,
+          id,
+          focusable: true,
+          onPress: () => log.push(`press:${id}`),
+          onKeyDown: (event: KeyEvent) =>
+            log.push(
+              `${event.modifiers.join("+")}${event.modifiers.length > 0 ? "+" : ""}${event.key}`,
+            ),
+        },
+        h("text", null, id),
+      ),
+    ),
+  );
+
 describe("host input follow-ups", () => {
   afterEach(async () => {
     await mounted?.unmount();
@@ -146,28 +168,6 @@ describe("host input follow-ups", () => {
   });
 
   describe("user.keyboard", () => {
-    const stops = (log: string[]): ReactElement =>
-      h(
-        "view",
-        { className: "flex-col" },
-        ...["a", "b", "c"].map((id) =>
-          h(
-            "view",
-            {
-              key: id,
-              id,
-              focusable: true,
-              onPress: () => log.push(`press:${id}`),
-              onKeyDown: (event: KeyEvent) =>
-                log.push(
-                  `${event.modifiers.join("+")}${event.modifiers.length > 0 ? "+" : ""}${event.key}`,
-                ),
-            },
-            h("text", null, id),
-          ),
-        ),
-      );
-
     it("moves focus back with {Shift+Tab} and {Shift>}{Tab}{/Shift}", async () => {
       const { user } = await mount(stops([]));
       await user.keyboard("{Tab}");

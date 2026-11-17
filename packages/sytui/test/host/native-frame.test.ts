@@ -254,12 +254,12 @@ function isRecordArray(value: readonly unknown[]): value is Record<string, unkno
   return value.every(isRecord);
 }
 
-describe("header-only native frames", () => {
-  const header = (): Record<string, unknown> => {
-    const { spans: _spans, empty_runs: _runs, ...rest } = validFrame();
-    return rest;
-  };
+const header = (): Record<string, unknown> => {
+  const { spans: _spans, empty_runs: _runs, ...rest } = validFrame();
+  return rest;
+};
 
+describe("header-only native frames", () => {
   it("reads and validates the tables once, on first access", () => {
     const fetched: string[] = [];
     const snapshot = nativeFrameSnapshot(header(), ARTIFACT_PATH, (hash) => {

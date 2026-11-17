@@ -227,6 +227,17 @@ function admitted(
   return { ...nativeInputAdmission(sequence), transaction, sceneRevision };
 }
 
+const withPredicate = (
+  contextPredicate: () => boolean,
+  sceneRevision = "1",
+): InputInteractionArtifactSnapshot => {
+  const base = focusedArtifacts(sceneRevision);
+  return {
+    ...base,
+    bindings: base.bindings.map((binding) => ({ ...binding, contextPredicate })),
+  };
+};
+
 describe("native interaction route bridge", () => {
   it.each([
     { kind: "records", change: "supersede" },
@@ -850,16 +861,6 @@ describe("native interaction route bridge", () => {
         return true;
       },
     });
-    const withPredicate = (
-      contextPredicate: () => boolean,
-      sceneRevision = "1",
-    ): InputInteractionArtifactSnapshot => {
-      const base = focusedArtifacts(sceneRevision);
-      return {
-        ...base,
-        bindings: base.bindings.map((binding) => ({ ...binding, contextPredicate })),
-      };
-    };
     expect(host.replaceArtifacts(withPredicate(() => false))).toEqual({ ok: true, value: true });
     expect(host.requestFocus(1n).ok).toBe(true);
     const bridge = new NativeInteractionRouteBridge({ interaction: host, sessionGeneration: 1n });

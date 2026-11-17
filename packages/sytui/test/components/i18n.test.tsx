@@ -154,18 +154,34 @@ describe("I18nProvider", () => {
   });
 });
 
+const bar = (locale: string): ReactElement =>
+  within(
+    locale,
+    h(ProgressBar, { "aria-label": "P", value: 25, formatOptions: { style: "decimal" } }),
+  );
+
+const toolbar = (locale: string): ReactElement =>
+  within(
+    locale,
+    h(
+      Toolbar,
+      { "aria-label": "T" },
+      ...["a", "b", "c"].map((id) => h(Button, { id, key: id }, id)),
+    ),
+  );
+
+const slider = (locale: string): ReactElement =>
+  within(
+    locale,
+    h(
+      Slider,
+      { "aria-label": "Volume", defaultValue: 50, step: 10 },
+      h(SliderTrack, null, h(SliderThumb)),
+    ),
+  );
+
 describe("right-to-left", () => {
   afterEach(unmountAll);
-
-  const slider = (locale: string): ReactElement =>
-    within(
-      locale,
-      h(
-        Slider,
-        { "aria-label": "Volume", defaultValue: 50, step: 10 },
-        h(SliderTrack, null, h(SliderThumb)),
-      ),
-    );
 
   it("a Slider's ArrowLeft increases and ArrowRight decreases", async () => {
     const view = await mount(slider("he"), { columns: 40, rows: 4 });
@@ -191,15 +207,6 @@ describe("right-to-left", () => {
   });
 
   it("a Toolbar's ArrowLeft moves forward and ArrowRight backward", async () => {
-    const toolbar = (locale: string): ReactElement =>
-      within(
-        locale,
-        h(
-          Toolbar,
-          { "aria-label": "T" },
-          ...["a", "b", "c"].map((id) => h(Button, { id, key: id }, id)),
-        ),
-      );
     const view = await mount(toolbar("he"));
     expect(await focusAfter(view, "{Tab}")).toBe("a");
     expect(await focusAfter(view, "{ArrowLeft}")).toBe("b");
@@ -243,11 +250,6 @@ describe("right-to-left", () => {
   });
 
   it("a ProgressBar fills from the right", async () => {
-    const bar = (locale: string): ReactElement =>
-      within(
-        locale,
-        h(ProgressBar, { "aria-label": "P", value: 25, formatOptions: { style: "decimal" } }),
-      );
     const view = await mount(bar("en-US"), { columns: 40, rows: 3 });
     const row = (): string =>
       view

@@ -1174,19 +1174,21 @@ function createAggregateCandidateValidator(context) {
   return { assertNativeAggregateRecords, assertExactArtifactChecksums };
 }
 
+function noticeRecords(context, schema, root) {
+  return schema.paths.provenanceNoticeFiles.map((path) =>
+    context.assertDigestRecord(
+      context.digestRecord(join(root, path), root),
+      `canonical notice ${path}`,
+    ),
+  );
+}
+
 function createNoticeBindingValidator(context) {
   const schema = context.provenanceSchema ?? DEFAULT_SCHEMA;
-  const { canonicalJson, assertDigestRecord } = context;
+  const { canonicalJson } = context;
   return function canonicalNoticeBinding(noticeRoot, canonicalRoot) {
-    const records = (root) =>
-      schema.paths.provenanceNoticeFiles.map((path) =>
-        assertDigestRecord(
-          context.digestRecord(join(root, path), root),
-          `canonical notice ${path}`,
-        ),
-      );
-    const canonical = records(canonicalRoot);
-    const actual = records(noticeRoot);
+    const canonical = noticeRecords(context, schema, canonicalRoot);
+    const actual = noticeRecords(context, schema, noticeRoot);
     if (canonicalJson(actual) !== canonicalJson(canonical))
       throw new Error("native provenance notice bytes differ from canonical attribution");
     return canonical;

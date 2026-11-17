@@ -38,19 +38,20 @@ function nativeStyle(value: CustomSurfaceStyle | undefined) {
   };
 }
 
+const cell = (entry: CustomSurfaceRenderDescriptor["content"]["cells"][number]) => ({
+  column: entry.column,
+  hitOwner: entry.hitOwner ?? null,
+  row: entry.row,
+  semanticOwner: entry.semanticOwner ?? entry.hitOwner ?? "custom-surface",
+  style: nativeStyle(entry.style),
+  text: entry.text,
+  width: 1,
+});
+
 function nativeSnapshot(
   descriptor: CustomSurfaceRenderDescriptor,
   runWidths?: readonly number[],
 ): CustomSurfaceSnapshot {
-  const cell = (entry: CustomSurfaceRenderDescriptor["content"]["cells"][number]) => ({
-    column: entry.column,
-    hitOwner: entry.hitOwner ?? null,
-    row: entry.row,
-    semanticOwner: entry.semanticOwner ?? entry.hitOwner ?? "custom-surface",
-    style: nativeStyle(entry.style),
-    text: entry.text,
-    width: 1,
-  });
   const run = (entry: CustomSurfaceRenderDescriptor["content"]["runs"][number], index: number) => ({
     column: entry.column,
     hitOwner: entry.hitOwner ?? null,
@@ -105,6 +106,10 @@ function admitSnapshotWithRunWidths(
 ): ContractResult<CustomSurfaceSnapshot> {
   return { ok: true, value: nativeSnapshot(descriptor, runWidths) };
 }
+
+const second: NativeSurfaceAdmission = (descriptor) => admitSnapshot(descriptor);
+
+const first: NativeSurfaceAdmission = (descriptor) => admitSnapshot(descriptor);
 
 describe("mountCustomSurface", () => {
   it("uses admitted native widths for graphemes and ambiguous-width profiles", () => {
@@ -272,8 +277,6 @@ describe("mountCustomSurface", () => {
   });
 
   it("keeps admission authority out of the public JSX context and prevents overwrite", () => {
-    const first: NativeSurfaceAdmission = (descriptor) => admitSnapshot(descriptor);
-    const second: NativeSurfaceAdmission = (descriptor) => admitSnapshot(descriptor);
     const options = {};
     withNativeAdmission(options, first);
     expect(() => withNativeAdmission(options, second)).toThrow(/cannot be overwritten/u);

@@ -16,6 +16,15 @@ const selected = (view: Mounted): string[] =>
     .nodes.filter((node) => node.role === "button" && node.state?.selected)
     .map((node) => node.name ?? "");
 
+function Controlled(): ReactElement {
+  const [keys, setKeys] = useState<Set<string>>(new Set(["italic"]));
+  return h(
+    ToggleButtonGroup,
+    { "aria-label": "Style", selectedKeys: keys, onSelectionChange: setKeys },
+    ...buttons(),
+  );
+}
+
 describe("ToggleButtonGroup", () => {
   afterEach(unmountAll);
   defineLeafCells({
@@ -86,14 +95,6 @@ describe("ToggleButtonGroup", () => {
   });
 
   it("is controlled by selectedKeys", async () => {
-    function Controlled(): ReactElement {
-      const [keys, setKeys] = useState<Set<string>>(new Set(["italic"]));
-      return h(
-        ToggleButtonGroup,
-        { "aria-label": "Style", selectedKeys: keys, onSelectionChange: setKeys },
-        ...buttons(),
-      );
-    }
     const view = await mount(h(Controlled));
     expect(selected(view)).toEqual(["italic"]);
     await view.user.press(view.getByText("underline"));

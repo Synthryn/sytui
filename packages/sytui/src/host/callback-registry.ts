@@ -77,8 +77,9 @@ function bounded(
   return candidate;
 }
 
+const validU64 = (value: bigint): boolean => value > 0n && value <= MAX_CALLBACK_TOKEN;
+
 function validTarget(target: SemanticEventTarget | null): boolean {
-  const validU64 = (value: bigint): boolean => value > 0n && value <= MAX_CALLBACK_TOKEN;
   return (
     target === null ||
     (typeof target.session === "bigint" &&

@@ -188,6 +188,52 @@ function deadlineReader(
   return { advances: () => advanceCount, continuation, host, session };
 }
 
+function pendingEscapeReader(
+  scheduler: NodeHostTeardownScheduler,
+  now: () => number,
+): {
+  readonly actions: string[];
+  readonly continuation: Deferred<NodeTerminalHandleReadResult>;
+  readonly host: NodeHostReader;
+  readonly session: TerminalSession;
+} {
+  const continuation = deferred<NodeTerminalHandleReadResult>();
+  const session = new TerminalSession({
+    parser: new InputParser({ routeGeneration: "1" }),
+    routeGeneration: "1",
+    writer: new SerializedWriter(sink()),
+  });
+  let pending = { pending: false, generation: "0", origin: "1", timeoutMs: 10 };
+  const actions: string[] = [];
+  const host = new NodeHostReader({
+    handle: {
+      open: () => ({ outcome: "opened" }),
+      read: inputReads(continuation.promise),
+      close: () => ({ outcome: "closed" }),
+    },
+    onLateIssue: () => undefined,
+    readCancellation: NEVER,
+    readClock: now,
+    scheduler,
+    session,
+    state: () => "active",
+    teardownTimeoutMs: 100,
+  });
+  host.attachNativeInputIngress({
+    feedInput: (bytes) => {
+      actions.push(`feed:${new TextDecoder().decode(bytes)}`);
+      pending = { pending: bytes.at(-1) === 0x1b, generation: "1", origin: "1", timeoutMs: 10 };
+    },
+    pendingDeadline: () => pending,
+    advanceInput: (generation) => {
+      actions.push(`advance:${generation}`);
+      pending = { pending: false, generation: "2", origin: "1", timeoutMs: 10 };
+    },
+    resize: () => undefined,
+  });
+  return { actions, continuation, host, session };
+}
+
 describe("native PTY input deadline", () => {
   it("keeps a fresh Escape window after completing a pending record", () => {
     const parser = new InputParser({ routeGeneration: "1" });
@@ -577,51 +623,6 @@ describe("native PTY input deadline", () => {
   });
 
   /** A reader whose first read is a lone ESC and whose second read is `continuation`. */
-  function pendingEscapeReader(
-    scheduler: NodeHostTeardownScheduler,
-    now: () => number,
-  ): {
-    readonly actions: string[];
-    readonly continuation: Deferred<NodeTerminalHandleReadResult>;
-    readonly host: NodeHostReader;
-    readonly session: TerminalSession;
-  } {
-    const continuation = deferred<NodeTerminalHandleReadResult>();
-    const session = new TerminalSession({
-      parser: new InputParser({ routeGeneration: "1" }),
-      routeGeneration: "1",
-      writer: new SerializedWriter(sink()),
-    });
-    let pending = { pending: false, generation: "0", origin: "1", timeoutMs: 10 };
-    const actions: string[] = [];
-    const host = new NodeHostReader({
-      handle: {
-        open: () => ({ outcome: "opened" }),
-        read: inputReads(continuation.promise),
-        close: () => ({ outcome: "closed" }),
-      },
-      onLateIssue: () => undefined,
-      readCancellation: NEVER,
-      readClock: now,
-      scheduler,
-      session,
-      state: () => "active",
-      teardownTimeoutMs: 100,
-    });
-    host.attachNativeInputIngress({
-      feedInput: (bytes) => {
-        actions.push(`feed:${new TextDecoder().decode(bytes)}`);
-        pending = { pending: bytes.at(-1) === 0x1b, generation: "1", origin: "1", timeoutMs: 10 };
-      },
-      pendingDeadline: () => pending,
-      advanceInput: (generation) => {
-        actions.push(`advance:${generation}`);
-        pending = { pending: false, generation: "2", origin: "1", timeoutMs: 10 };
-      },
-      resize: () => undefined,
-    });
-    return { actions, continuation, host, session };
-  }
 
   const replyTail = new TextEncoder().encode("_Gi=48,p=25;OK\u001b\\chart");
 

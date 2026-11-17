@@ -452,6 +452,15 @@ function assertPackagedConfig(config, schema) {
   return verified;
 }
 
+const digestRecord = (path, root) => {
+  const bytes = readFileSync(path);
+  return {
+    path: relative(root, path).replaceAll("\\", "/"),
+    sha256: sha256(bytes),
+    bytes: bytes.byteLength,
+  };
+};
+
 function createPackagedSchemaValidators(schema, config, temporaryDirectory) {
   const configCell = (cellId) => {
     const cell = config.cells.find((candidate) => candidate?.id === cellId);
@@ -493,14 +502,6 @@ function createPackagedSchemaValidators(schema, config, temporaryDirectory) {
         throw new Error(`packed native provenance native build input is missing: ${required}`);
       }
     }
-  };
-  const digestRecord = (path, root) => {
-    const bytes = readFileSync(path);
-    return {
-      path: relative(root, path).replaceAll("\\", "/"),
-      sha256: sha256(bytes),
-      bytes: bytes.byteLength,
-    };
   };
   return createNativeProvenanceSchema({
     provenanceSchema: schema,

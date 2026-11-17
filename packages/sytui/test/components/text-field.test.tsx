@@ -21,6 +21,13 @@ const needsAt = (value: string): string | null => (value.includes("@") ? null : 
 const field = (props: Props = {}, ...rest: ReactElement[]): ReactElement =>
   h(TextField, props, h(Label, null, "Name"), h(Input), ...rest);
 
+const withError = (props: Props): ReactElement => field(props, h(FieldError));
+
+function Owner(): ReactElement {
+  const [value, setValue] = useState("");
+  return field({ value, onChange: setValue });
+}
+
 describe("TextField", () => {
   defineLeafCells({
     doc,
@@ -74,10 +81,6 @@ describe("TextField", () => {
   });
 
   it("follows a parent that owns the state", async () => {
-    function Owner(): ReactElement {
-      const [value, setValue] = useState("");
-      return field({ value, onChange: setValue });
-    }
     const view = await mount(h(Owner));
     await view.user.type("abc");
     expect(inputProps().value).toBe("abc");
@@ -254,8 +257,6 @@ describe("TextField", () => {
   });
 
   describe("validation", () => {
-    const withError = (props: Props): ReactElement => field(props, h(FieldError));
-
     it("holds an error back until the field is left (native), then announces and describes it", async () => {
       const view = await mount(
         h(

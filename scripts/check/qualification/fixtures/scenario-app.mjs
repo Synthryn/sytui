@@ -158,17 +158,18 @@ function card(key, title, body, variant) {
  * `rowClass` styles the row: without a background class the backdrop is the
  * default theme's terminal-default canvas, which a faded group cannot composite against.
  */
+const button = (label, className) =>
+  h(
+    Button,
+    {
+      className: `h-1 p-0 rounded-lg bg-slate-600 text-white ${className}`,
+      onPress: () => undefined,
+    },
+    label,
+  );
+
 function buttonsView(rowClass, fade) {
   // An explicit text color: ink the cells cannot show exactly under opacity is what the surface draws.
-  const button = (label, className) =>
-    h(
-      Button,
-      {
-        className: `h-1 p-0 rounded-lg bg-slate-600 text-white ${className}`,
-        onPress: () => undefined,
-      },
-      label,
-    );
   return [row(`gap-8 ${rowClass}`, button("Plain", ""), button("Faded", fade))];
 }
 

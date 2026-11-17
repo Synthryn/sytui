@@ -214,28 +214,28 @@ function matchesWitness(left: HostRouteWitness | null, right: HostRouteWitness):
  * Build the public projection over a host ledger without retaining a host
  * class in the generated public declarations.
  */
+const projectRecord = (record: CapabilityLedgerRecordLike): SytuiCapabilityRecord =>
+  Object.freeze({
+    feature: record.feature,
+    state: record.state,
+    route: record.route,
+    routeGeneration: record.routeGeneration,
+    epoch: record.epoch,
+    source: publicSource(record.source),
+    observedAt: record.observedAt,
+    recognition: record.recognition,
+    modeState: record.modeState,
+    immediatePeer: record.immediatePeer,
+    presentationObservation: record.presentationObservation,
+    conflict: record.conflict,
+    contactPolicy: contactPolicy(record.feature),
+  });
+
 export function createCapabilityInspection(
   ledger: CapabilityLedgerLike,
   imageRecord: (snapshot: CapabilityLedgerSnapshotLike) => SytuiCapabilityRecord = (snapshot) =>
     imageCapabilityRecord(hostRouteWitness(snapshot), false),
 ): SytuiCapabilityInspection {
-  const projectRecord = (record: CapabilityLedgerRecordLike): SytuiCapabilityRecord =>
-    Object.freeze({
-      feature: record.feature,
-      state: record.state,
-      route: record.route,
-      routeGeneration: record.routeGeneration,
-      epoch: record.epoch,
-      source: publicSource(record.source),
-      observedAt: record.observedAt,
-      recognition: record.recognition,
-      modeState: record.modeState,
-      immediatePeer: record.immediatePeer,
-      presentationObservation: record.presentationObservation,
-      conflict: record.conflict,
-      contactPolicy: contactPolicy(record.feature),
-    });
-
   const readSnapshot = (): SytuiCapabilitySnapshot => {
     const snapshot = ledger.snapshot;
     const records = snapshot.records

@@ -196,6 +196,14 @@ function boundedTimeout(value: number | undefined): number {
   return timeout;
 }
 
+const append = (current: string, chunk: Buffer | string): string => {
+  const next = `${current}${chunk.toString()}`;
+  if (Buffer.byteLength(next, "utf8") > MAX_OUTPUT_BYTES) {
+    throw new Error("list control process exceeded its bounded output limit");
+  }
+  return next;
+};
+
 async function invoke(
   request: ListControlProcessRequest,
   binding: ListControlExecutableBinding,
@@ -224,13 +232,6 @@ async function invoke(
         }),
       timeoutMs,
     );
-    const append = (current: string, chunk: Buffer | string): string => {
-      const next = `${current}${chunk.toString()}`;
-      if (Buffer.byteLength(next, "utf8") > MAX_OUTPUT_BYTES) {
-        throw new Error("list control process exceeded its bounded output limit");
-      }
-      return next;
-    };
     child.stdout.on("data", (chunk: Buffer | string) => {
       if (settled) return;
       try {

@@ -26,6 +26,18 @@ function cleanup(): void {
     rmSync(directory, { recursive: true, force: true });
 }
 
+function runProject(files: Record<string, string>, options: object = {}) {
+  const root = project({ "package.json": "{}", "main.js": "", ...files });
+  vi.spyOn(process, "argv", "get").mockReturnValue(["node", join(root, "main.js")]);
+  const input = new TestInput();
+  const output = new TestOutput();
+  const handle = run(createElement("text", null, "hi"), {
+    advanced: appOptions(input, output).advanced ?? {},
+    ...options,
+  });
+  return { root, handle, input };
+}
+
 describe("config", () => {
   afterEach(cleanup);
 
@@ -220,18 +232,6 @@ describe("config", () => {
   });
 
   describe("run()", () => {
-    function runProject(files: Record<string, string>, options: object = {}) {
-      const root = project({ "package.json": "{}", "main.js": "", ...files });
-      vi.spyOn(process, "argv", "get").mockReturnValue(["node", join(root, "main.js")]);
-      const input = new TestInput();
-      const output = new TestOutput();
-      const handle = run(createElement("text", null, "hi"), {
-        advanced: appOptions(input, output).advanced ?? {},
-        ...options,
-      });
-      return { root, handle, input };
-    }
-
     it("applies the project file and restores SYTUI_LOG afterwards", async () => {
       const log = join(mkdtempSync(join(tmpdir(), "sytui-config-log-")), "events.jsonl");
       directories.push(join(log, ".."));

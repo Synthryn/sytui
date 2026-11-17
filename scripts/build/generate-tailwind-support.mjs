@@ -98,8 +98,9 @@ export function renderSupport(rows) {
   return `${lines.join("\n").trimEnd()}\n`;
 }
 
+const verdicts = (name) => JSON.parse(readFileSync(join(FIXTURES, name), "utf8"));
+
 function main() {
-  const verdicts = (name) => JSON.parse(readFileSync(join(FIXTURES, name), "utf8"));
   const text = renderSupport(
     supportRows(inventory, verdicts("baseline.json"), verdicts("baseline-kitty.json")),
   );

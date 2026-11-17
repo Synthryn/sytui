@@ -382,6 +382,8 @@ describe("Table", () => {
   });
 });
 
+const mountedRows = (view: Mounted): number => nodes(view, "row").length;
+
 describe("Table in a Virtualizer", () => {
   afterEach(unmountAll);
   const people = Array.from({ length: 10_000 }, (_, index) => ({
@@ -409,7 +411,6 @@ describe("Table in a Virtualizer", () => {
         }),
       ),
     );
-  const mountedRows = (view: Mounted): number => nodes(view, "row").length;
   const WINDOW = 1 + 10 * (1 + 2 * OVERSCAN_PAGES) + 3;
 
   it("mounts a bounded window of 10,000 rows, scrolls with the focus and keeps the header on top", async () => {

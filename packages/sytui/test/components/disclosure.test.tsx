@@ -53,6 +53,11 @@ function states(): string[] {
 const open = (view: { queryByText: (text: string) => unknown }): string[] =>
   ["a", "b", "c"].filter((id) => view.queryByText(`Panel ${id}`) !== null);
 
+function ControlledExpanded(): ReactElement {
+  const [expanded, setExpanded] = useState(false);
+  return one({ isExpanded: expanded, onExpandedChange: setExpanded });
+}
+
 describe("Disclosure", () => {
   afterEach(unmountAll);
   defineLeafCells({
@@ -109,11 +114,7 @@ describe("Disclosure", () => {
   });
 
   it("is controlled by isExpanded", async () => {
-    function Controlled(): ReactElement {
-      const [expanded, setExpanded] = useState(false);
-      return one({ isExpanded: expanded, onExpandedChange: setExpanded });
-    }
-    const view = await mountList(h(Controlled));
+    const view = await mountList(h(ControlledExpanded));
     await view.user.press(view.getByText("Details"));
     expect(view.getByText("Body text")).toBeDefined();
   });
@@ -141,6 +142,11 @@ describe("Disclosure", () => {
     await expect(mountList(h(DisclosurePanel, null, "x"))).rejects.toThrow(/inside a Disclosure/u);
   });
 });
+
+function ControlledKeys(): ReactElement {
+  const [keys, setKeys] = useState<Set<Key>>(new Set(["b"]));
+  return group({ expandedKeys: keys, onExpandedChange: setKeys });
+}
 
 describe("DisclosureGroup", () => {
   afterEach(unmountAll);
@@ -180,11 +186,7 @@ describe("DisclosureGroup", () => {
   });
 
   it("is controlled by expandedKeys", async () => {
-    function Controlled(): ReactElement {
-      const [keys, setKeys] = useState<Set<Key>>(new Set(["b"]));
-      return group({ expandedKeys: keys, onExpandedChange: setKeys });
-    }
-    const view = await mountList(h(Controlled));
+    const view = await mountList(h(ControlledKeys));
     expect(open(view)).toEqual(["b"]);
     await view.user.press(view.getByText("Third"));
     expect(open(view)).toEqual(["c"]);

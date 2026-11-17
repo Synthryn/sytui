@@ -197,35 +197,36 @@ const prepared = (
   snapshot: InputInteractionArtifactSnapshot,
 ): InputInteractionArtifactSnapshot => preparation(host, snapshot).artifacts;
 
+function pageSwitch(): {
+  host: InputInteractionHost;
+  producer: InputInteractionArtifactSnapshot;
+} {
+  const host = new InputInteractionHost({
+    commands: new CommandRegistry(),
+    dispatcher: new EventDispatcher(),
+    focus: new FocusManager(),
+    hitTester: new HitTester(),
+  });
+  expect(host.replaceArtifacts(artifacts())).toEqual({ ok: true, value: true });
+  const producer = freezeArtifactSnapshot({
+    ...artifacts(),
+    bindings: artifacts().bindings.map((binding) => ({ ...binding, id: "open" })),
+    focusOrder: [3n, 4n],
+    focusScopes: [{ id: "root", nodeIds: [3n, 4n] }],
+    hitRegions: [region(3n), region(4n)],
+    parents: [
+      { childId: 3n, parentId: null },
+      { childId: 4n, parentId: null },
+    ],
+    targets: [target(3n), target(4n)],
+  });
+  return { host, producer };
+}
+
 describe("the producer and projected publications of one frame", () => {
   afterEach(() => vi.restoreAllMocks());
 
   /** A host showing the fixture page, and the producer snapshot of a page with all new nodes. */
-  function pageSwitch(): {
-    host: InputInteractionHost;
-    producer: InputInteractionArtifactSnapshot;
-  } {
-    const host = new InputInteractionHost({
-      commands: new CommandRegistry(),
-      dispatcher: new EventDispatcher(),
-      focus: new FocusManager(),
-      hitTester: new HitTester(),
-    });
-    expect(host.replaceArtifacts(artifacts())).toEqual({ ok: true, value: true });
-    const producer = freezeArtifactSnapshot({
-      ...artifacts(),
-      bindings: artifacts().bindings.map((binding) => ({ ...binding, id: "open" })),
-      focusOrder: [3n, 4n],
-      focusScopes: [{ id: "root", nodeIds: [3n, 4n] }],
-      hitRegions: [region(3n), region(4n)],
-      parents: [
-        { childId: 3n, parentId: null },
-        { childId: 4n, parentId: null },
-      ],
-      targets: [target(3n), target(4n)],
-    });
-    return { host, producer };
-  }
 
   it("validates the projected snapshot only where it differs from the producer's", () => {
     const { host, producer } = pageSwitch();

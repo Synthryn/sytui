@@ -36,6 +36,12 @@ function keyed(keys: readonly string[]): ReactElement {
   );
 }
 
+function Leaf(): ReactElement {
+  const [value, setValue] = useState("a");
+  leafSetter.current = setValue;
+  return <text className="same">{value}</text>;
+}
+
 describe("direct renderer operation streams", () => {
   it("primes the class strings of one commit (React creates children first) together before the first admit", () => {
     const { policy, primed } = scriptedPolicy();
@@ -119,11 +125,6 @@ describe("direct renderer operation streams", () => {
 
   it("updates a leaf with exactly one set-text and one commit", () => {
     const h = createHarness();
-    function Leaf(): ReactElement {
-      const [value, setValue] = useState("a");
-      leafSetter.current = setValue;
-      return <text className="same">{value}</text>;
-    }
     h.root.render(
       <view>
         <Leaf />

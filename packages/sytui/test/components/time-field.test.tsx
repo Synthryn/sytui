@@ -62,6 +62,9 @@ async function pressText(view: Mounted, text: string): Promise<void> {
   await view.user.pointer({ row, column: lines[row]?.indexOf(text) ?? -1 });
 }
 
+const framed = (props: Partial<TimeFieldProps<TimeValue>>): ReactElement =>
+  h("view", { className: "flex-col" }, field(props, h(FieldError, null)), h(Button, null, "after"));
+
 describe("TimeField", () => {
   afterEach(unmountAll);
 
@@ -237,14 +240,6 @@ describe("TimeField", () => {
   });
 
   describe("limits and validation", () => {
-    const framed = (props: Partial<TimeFieldProps<TimeValue>>): ReactElement =>
-      h(
-        "view",
-        { className: "flex-col" },
-        field(props, h(FieldError, null)),
-        h(Button, null, "after"),
-      );
-
     it("aria: shows a time outside the range at once, with the message", async () => {
       const view = await mount(
         framed({ validationBehavior: "aria", defaultValue: new Time(15), maxValue: new Time(12) }),

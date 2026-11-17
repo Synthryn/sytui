@@ -254,9 +254,10 @@ const ACTS: Readonly<Record<string, NonNullable<Variant["act"]>>> = {
 };
 
 /** Scenes that need more than a probe with three children. */
+const standardOf = (probe: string, extra: Partial<Standard> = {}): Scene =>
+  standard({ probe, ...extra });
+
 function custom(row: Row): { scene: Scene; control?: string } | null {
-  const standardOf = (probe: string, extra: Partial<Standard> = {}): Scene =>
-    standard({ probe, ...extra });
   switch (row.className) {
     case "min-w-0":
       return { scene: standardOf("flex w-[80px] h-[128px] bg-blue-600", { on: "first" }) };

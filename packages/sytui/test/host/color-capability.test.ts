@@ -158,6 +158,18 @@ function provedSshSession(
   return session;
 }
 
+const environment = (dimensions: { columns: number; rows: number }): NodeTerminalEnvironment => ({
+  inputIsTTY: true,
+  noColor: false,
+  outputIsTTY: true,
+  platform: "linux",
+  rawModeAvailable: true,
+  remote: false,
+  dimensions,
+  term: "xterm-256color",
+  nativeObservation: physicalObservation,
+});
+
 describe("effective color capability", () => {
   it("keeps NO_COLOR absolute over native color evidence and overrides", () => {
     expect(() =>
@@ -296,21 +308,6 @@ describe("effective color capability", () => {
   });
 
   describe("configured viewport against the live terminal size", () => {
-    const environment = (dimensions: {
-      columns: number;
-      rows: number;
-    }): NodeTerminalEnvironment => ({
-      inputIsTTY: true,
-      noColor: false,
-      outputIsTTY: true,
-      platform: "linux",
-      rawModeAvailable: true,
-      remote: false,
-      dimensions,
-      term: "xterm-256color",
-      nativeObservation: physicalObservation,
-    });
-
     it("trusts the observation when the viewport equals the live size", () => {
       const runtime = createColorApp(environment({ columns: 80, rows: 24 }));
       expect(runtime.app.styleEnvironment.colorDepth).toBe("truecolor");
