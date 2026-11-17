@@ -144,6 +144,8 @@ describe("public input facade editor routes", () => {
       selectionEnd: 1,
     });
 
+    // Native suspend cancels only a composition the parser itself has seen.
+    parser.compositionUpdate("漢字", 2, 2);
     const suspended = parser.signal("suspend", 3);
     await expect(app.interaction.dispatchBatchAsync(suspended)).resolves.toHaveLength(2);
     await app.whenIdle();
