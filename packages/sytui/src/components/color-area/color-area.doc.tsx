@@ -36,7 +36,7 @@ export default {
   slug: "color-area",
   group: "Color",
   description:
-    "Changes two channels of a colour at once on a plane painted with their gradient, one colour per cell. A press picks the cell under the pointer and the thumb follows the pointer until release.",
+    "Changes two channels of a colour at once on a plane painted with their gradient (smooth on Kitty graphics, one colour per cell otherwise). A press picks the colour under the pointer and the thumb follows the pointer until release.",
   Demo,
   variants: [
     {

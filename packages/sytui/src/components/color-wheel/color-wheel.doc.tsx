@@ -34,7 +34,7 @@ export default {
   slug: "color-wheel",
   group: "Color",
   description:
-    "Changes the hue of a colour on a ring painted with every hue, one colour per cell. A press on the ring picks the hue under the pointer and the thumb follows the pointer until release.",
+    "Changes the hue of a colour on a ring painted with every hue (smooth on Kitty graphics, one colour per cell otherwise). A press on the ring picks the hue under the pointer and the thumb follows the pointer until release.",
   Demo,
   variants: [
     {
