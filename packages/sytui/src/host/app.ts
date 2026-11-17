@@ -1,9 +1,5 @@
 import { DeferredInputRenderSlot } from "./app-deferred-input-render.ts";
-import {
-  renderInputFrame,
-  retryAfterNativeAbort,
-  runRenderSeries,
-} from "./app-render-series.ts";
+import { renderInputFrame, retryAfterNativeAbort, runRenderSeries } from "./app-render-series.ts";
 import { isNativeOutputAbortCancellation } from "./native-output.ts";
 import {
   registerTerminalPresentationRender,
@@ -34,15 +30,8 @@ import type {
   NodeTerminalHost,
 } from "./host-node.ts";
 import { getRenderPublicationControl } from "./render-publication-control.ts";
-import {
-  type InputInteractionHost,
-  type InputInteractionReceipt,
-} from "./interaction-host.ts";
-import type {
-  CellFrame,
-  ResourceProfile,
-  TerminalTransaction,
-} from "../spec/index.ts";
+import { type InputInteractionHost, type InputInteractionReceipt } from "./interaction-host.ts";
+import type { CellFrame, ResourceProfile, TerminalTransaction } from "../spec/index.ts";
 import type { InputParserEvent } from "./index.ts";
 import {
   ReentrantQueueWaitError,
@@ -97,8 +86,7 @@ export interface TerminalAppRequestRenderOptions {
   readonly settleDuringInput?: "acknowledge";
 }
 
-export type TerminalAppState =
-  "active" | "closed" | "closing" | "failed" | "new" | "opening";
+export type TerminalAppState = "active" | "closed" | "closing" | "failed" | "new" | "opening";
 
 export interface TerminalAppSnapshot {
   readonly frameId: string | null;
@@ -142,12 +130,7 @@ export class TerminalAppError extends Error {
   readonly received: string;
   readonly remedy: string;
 
-  constructor(
-    code: TerminalAppErrorCode,
-    expected: string,
-    received: string,
-    remedy: string,
-  ) {
+  constructor(code: TerminalAppErrorCode, expected: string, received: string, remedy: string) {
     super(`${code}: ${received}`);
     this.name = "TerminalAppError";
     this.code = code;
@@ -159,14 +142,8 @@ export class TerminalAppError extends Error {
 }
 
 /** Identify errors constructed by this host module, not prototype lookalikes. */
-export function isOwnedTerminalAppError(
-  value: unknown,
-): value is TerminalAppError {
-  return (
-    typeof value === "object" &&
-    value !== null &&
-    OWNED_TERMINAL_APP_ERRORS.has(value)
-  );
+export function isOwnedTerminalAppError(value: unknown): value is TerminalAppError {
+  return typeof value === "object" && value !== null && OWNED_TERMINAL_APP_ERRORS.has(value);
 }
 
 export class TerminalApp {
@@ -196,7 +173,6 @@ export class TerminalApp {
   readonly #deferredInputRender = new DeferredInputRenderSlot();
   readonly #cleanupFailures: unknown[] = [];
   #inputDispatching = false;
-  #stepReading = false;
   #lifecycleAbort = new AbortController();
   #lifecycleGeneration = 0;
   #stepTail: Promise<void> = Promise.resolve();
@@ -212,25 +188,16 @@ export class TerminalApp {
     registerTerminalPresentationRender(this, async (presentation) => {
       await getRenderPublicationControl(this.#interaction).joinDispatches();
       return this.enqueueRender(() =>
-        this.renderFrame(
-          "refresh",
-          [],
-          this.#lifecycleGeneration,
-          presentation,
-        ),
+        this.renderFrame("refresh", [], this.#lifecycleGeneration, presentation),
       );
     });
     this.#render = options.render;
-    this.#resourceProfile = normalizeTerminalResourceProfile(
-      options.resourceProfile,
-    );
+    this.#resourceProfile = normalizeTerminalResourceProfile(options.resourceProfile);
     this.#beforeInitialRender = options.beforeInitialRender;
     this.#beforeHostClose = options.beforeHostClose;
   }
 
-  setBeforeHostClose(
-    callback: NonNullable<TerminalAppOptions["beforeHostClose"]>,
-  ): void {
+  setBeforeHostClose(callback: NonNullable<TerminalAppOptions["beforeHostClose"]>): void {
     if (this.#state !== "new") {
       throw this.invalidState("setBeforeHostClose", this.#state);
     }
@@ -277,11 +244,7 @@ export class TerminalApp {
   private async waitForScheduledRender(): Promise<void> {
     const deferred = this.#deferredInputRender.pending;
     await waitForTerminalPresentations(this);
-    await Promise.all([
-      this.#requestRenderOperation,
-      this.#renderTail,
-      deferred,
-    ]);
+    await Promise.all([this.#requestRenderOperation, this.#renderTail, deferred]);
     if (this.#renderFailure !== null) throw this.#renderFailure.cause;
   }
 
@@ -289,8 +252,7 @@ export class TerminalApp {
     if (this.#state === "active") return Promise.resolve(this.snapshot);
     const denied = this.queueWaitFailure("start");
     if (denied !== null) return Promise.reject(denied);
-    if (this.#state === "opening" && this.#startOperation !== null)
-      return this.#startOperation;
+    if (this.#state === "opening" && this.#startOperation !== null) return this.#startOperation;
     if (this.#state !== "new") {
       return Promise.reject(this.invalidState("start", this.#state));
     }
@@ -312,9 +274,7 @@ export class TerminalApp {
     return tracked;
   }
 
-  private async startExclusive(
-    lifecycleGeneration: number,
-  ): Promise<TerminalAppSnapshot> {
+  private async startExclusive(lifecycleGeneration: number): Promise<TerminalAppSnapshot> {
     try {
       const host = await this.#host.open();
       this.assertLifecycle(lifecycleGeneration, "start");
@@ -337,10 +297,7 @@ export class TerminalApp {
       this.#state = "active";
       return this.snapshot;
     } catch (cause: unknown) {
-      if (
-        this.#state === "opening" &&
-        this.#lifecycleGeneration === lifecycleGeneration
-      ) {
+      if (this.#state === "opening" && this.#lifecycleGeneration === lifecycleGeneration) {
         this.#state = "failed";
       }
       try {
@@ -348,11 +305,7 @@ export class TerminalApp {
       } catch (cleanup: unknown) {
         throw combineRenderFailures(cause, [cleanup]);
       }
-      if (
-        isOwnedNativeLoaderError(cause) ||
-        isOwnedNativeCursorCapabilityError(cause)
-      )
-        throw cause;
+      if (isOwnedNativeLoaderError(cause) || isOwnedNativeCursorCapabilityError(cause)) throw cause;
       throw toAppError("start terminal app", cause);
     }
   }
@@ -369,12 +322,8 @@ export class TerminalApp {
   }
 
   requestRender(): Promise<NodeHostWriteReceipt | null>;
-  requestRender(
-    options: TerminalAppRequestRenderOptions,
-  ): Promise<NodeHostWriteReceipt | null>;
-  requestRender(
-    options?: TerminalAppRequestRenderOptions,
-  ): Promise<NodeHostWriteReceipt | null> {
+  requestRender(options: TerminalAppRequestRenderOptions): Promise<NodeHostWriteReceipt | null>;
+  requestRender(options?: TerminalAppRequestRenderOptions): Promise<NodeHostWriteReceipt | null> {
     if (this.#state !== "active") {
       return Promise.reject(this.invalidState("requestRender", this.#state));
     }
@@ -388,12 +337,9 @@ export class TerminalApp {
       this.#requestRenderRerun = true;
       return Promise.resolve(null);
     }
-    // Native routing hands the handlers their events one at a time; a render between two events
-    // of one read would present the state the first left behind on its own.
-    const routing = this.#stepReading && this.#host.nativeInputRouting;
-    if (this.#inputDispatching || routing) {
+    if (this.#inputDispatching) {
       const deferred = this.#deferredInputRender.defer();
-      if (routing || options?.settleDuringInput === "acknowledge") {
+      if (options?.settleDuringInput === "acknowledge") {
         void deferred.catch(() => undefined);
         return Promise.resolve(null);
       }
@@ -417,8 +363,7 @@ export class TerminalApp {
           this.#failure ??= toAppError("refresh terminal app", cause);
           if (wasActive) this.#state = "failed";
         }
-        if (this.#requestRenderOperation === tracked)
-          this.#requestRenderOperation = null;
+        if (this.#requestRenderOperation === tracked) this.#requestRenderOperation = null;
         if (this.#closeOperation === null && this.#state !== "closed") {
           try {
             await this.closeInternal("automatic");
@@ -465,9 +410,7 @@ export class TerminalApp {
     this.#closeReason = reason;
     if (!preserveFailureState) this.#state = "closing";
     this.#lifecycleAbort.abort();
-    this.#deferredInputRender.reject(
-      this.lifecycleCancellation("requestRender"),
-    );
+    this.#deferredInputRender.reject(this.lifecycleCancellation("requestRender"));
     const interactionClose =
       reason === "requested"
         ? this.#interaction.close()
@@ -477,10 +420,7 @@ export class TerminalApp {
     // complete. Without these joins, a source-triggered repaint or queued
     // input dispatch can outlive the terminal handle and commit after callers
     // have already observed a closed app.
-    const actualWork = Promise.allSettled([
-      joinInteractionWork(this),
-      interactionClose,
-    ]);
+    const actualWork = Promise.allSettled([joinInteractionWork(this), interactionClose]);
     const beforeHostClose = actualWork.then(() => this.#beforeHostClose?.());
     const beforeHostCloseResult = beforeHostClose.then(
       () => null,
@@ -498,8 +438,7 @@ export class TerminalApp {
         const failures = results.flatMap((result) =>
           result.status === "rejected" ? [result.reason as unknown] : [],
         );
-        if (failures.length > 0)
-          throw combineRenderFailures(failures[0], failures.slice(1));
+        if (failures.length > 0) throw combineRenderFailures(failures[0], failures.slice(1));
         return undefined;
       }),
       this.#stepTail,
@@ -516,11 +455,8 @@ export class TerminalApp {
       if (beforeResult.status === "fulfilled" && beforeResult.value !== null)
         failures.push(beforeResult.value.cause);
       if (hostResult.status === "rejected") this.#state = "failed";
-      else
-        this.#state =
-          hostResult.value.outcome === "closed" ? "closed" : "failed";
-      if (failures.length > 0)
-        throw combineRenderFailures(failures[0], failures.slice(1));
+      else this.#state = hostResult.value.outcome === "closed" ? "closed" : "failed";
+      if (failures.length > 0) throw combineRenderFailures(failures[0], failures.slice(1));
       if (hostResult.status === "rejected") throw hostResult.reason;
       return hostResult.value;
     });
@@ -540,10 +476,7 @@ export class TerminalApp {
         steps += 1;
         if (this.#failure !== null) throw this.#failure;
         if (step.outcome !== "events") {
-          if (
-            step.outcome === "unavailable" &&
-            this.#closeReason === "requested"
-          ) {
+          if (step.outcome === "unavailable" && this.#closeReason === "requested") {
             outcome = "closed";
           } else {
             outcome = step.outcome;
@@ -611,23 +544,13 @@ export class TerminalApp {
     if (this.#state !== "active") throw this.lifecycleCancellation("step");
     const lifecycleGeneration = this.#lifecycleGeneration;
     const requestsBeforeRead = this.#coverage.requested;
-    let read: Awaited<ReturnType<NodeTerminalHost["read"]>>;
-    this.#stepReading = true;
-    try {
-      read = await this.#host.read();
-    } catch (cause: unknown) {
-      this.#deferredInputRender.reject(cause);
-      throw cause;
-    } finally {
-      this.#stepReading = false;
-    }
+    const read = await this.#host.read();
     const input = admitHostInput(
       this.#inputAdmissionPolicy,
       this.#host.snapshot.capabilities,
       read,
     );
     if (input.outcome !== "events") {
-      await this.renderDeferredInput();
       return Object.freeze({
         events: Object.freeze([]),
         input,
@@ -637,7 +560,6 @@ export class TerminalApp {
     }
     if (this.#state !== "active") {
       this.#inputEvents += input.events.length;
-      this.#deferredInputRender.reject(this.lifecycleCancellation("step"));
       return Object.freeze({
         events: Object.freeze([]),
         input,
@@ -665,10 +587,7 @@ export class TerminalApp {
     }
     // Native-routed handlers ran inside the read: a render they requested whose renderer has
     // since started already shows their state, so an input render would be zero operations.
-    const covered = this.#coverage.coveredSince(
-      requestsBeforeRead,
-      input.nativeRouted === true,
-    );
+    const covered = this.#coverage.coveredSince(requestsBeforeRead, input.nativeRouted === true);
     const shouldRender = shouldRenderTerminalInput(
       this,
       routed,
@@ -678,9 +597,7 @@ export class TerminalApp {
     if (shouldRender) {
       try {
         output = await this.enqueueRender(() =>
-          renderInputFrame(covered, routed, (reason, events) =>
-            this.renderFrame(reason, events),
-          ),
+          renderInputFrame(covered, routed, (reason, events) => this.renderFrame(reason, events)),
         );
       } catch (cause: unknown) {
         this.#deferredInputRender.reject(cause);
@@ -696,19 +613,6 @@ export class TerminalApp {
     });
   }
 
-  /** Renders for requests that arrived while a read routed input but left no events to render for. */
-  private async renderDeferredInput(): Promise<void> {
-    if (this.#deferredInputRender.pending === undefined) return;
-    try {
-      this.#deferredInputRender.resolve(
-        await this.enqueueRender(() => this.renderFrame("refresh", [])),
-      );
-    } catch (cause: unknown) {
-      this.#deferredInputRender.reject(cause);
-      throw cause;
-    }
-  }
-
   private async requestRenderOnce(): Promise<NodeHostWriteReceipt | null> {
     if (this.#requestRenderDispatchWait) {
       // Input callbacks must release their dispatch before publication takes its lease.
@@ -716,8 +620,7 @@ export class TerminalApp {
       this.#requestRenderDispatchWait = false;
       this.#requestRenderRerun = false;
     }
-    if (this.#state !== "active")
-      throw this.lifecycleCancellation("requestRender");
+    if (this.#state !== "active") throw this.lifecycleCancellation("requestRender");
     return retryAfterNativeAbort(() => this.renderFrame("refresh", []));
   }
 
@@ -741,9 +644,7 @@ export class TerminalApp {
   private resumeRenderSeries(): void {
     if (this.#state !== "active") return;
     this.#requestRenderRerun = false;
-    this.requestRender({ settleDuringInput: "acknowledge" }).catch(
-      () => undefined,
-    );
+    this.requestRender({ settleDuringInput: "acknowledge" }).catch(() => undefined);
   }
 
   /** Serialize frame composition, publication and writes; an aborted root is rebuilt by its caller, not recorded as a failure. */
@@ -751,11 +652,7 @@ export class TerminalApp {
     const queued = this.#renderTail.then(operation, operation);
     this.#renderTail = queued.then(
       () => undefined,
-      (cause) =>
-        void (
-          isNativeOutputAbortCancellation(cause) ||
-          (this.#renderFailure = { cause })
-        ),
+      (cause) => void (isNativeOutputAbortCancellation(cause) || (this.#renderFailure = { cause })),
     );
     return queued;
   }
@@ -779,8 +676,7 @@ export class TerminalApp {
           result.error.remedy,
         );
         const handlerCause = getInteractionHandlerCause(result.error);
-        if (handlerCause !== undefined)
-          APP_ERROR_CAUSES.set(error, handlerCause);
+        if (handlerCause !== undefined) APP_ERROR_CAUSES.set(error, handlerCause);
         throw error;
       }
       routed.push(result.value);
@@ -813,13 +709,9 @@ export class TerminalApp {
     try {
       const execution: TerminalRenderExecutionOptions = {
         callbackOwner: this,
-        assertLifecycle: () =>
-          this.assertLifecycle(lifecycleGeneration, renderOperation(reason)),
+        assertLifecycle: () => this.assertLifecycle(lifecycleGeneration, renderOperation(reason)),
         cancellation: () =>
-          this.lifecycleCancellation(
-            renderOperation(reason),
-            lifecycleGeneration,
-          ),
+          this.lifecycleCancellation(renderOperation(reason), lifecycleGeneration),
         onReplaceCandidate: () => {
           this.#requestRenderRerun = false;
         },
@@ -845,8 +737,7 @@ export class TerminalApp {
           this.#framesWritten += 1;
         },
         reason,
-        render:
-          presentation === undefined ? this.#render : () => presentation.output,
+        render: presentation === undefined ? this.#render : () => presentation.output,
         ...(presentation === undefined ? {} : { presentation }),
         renderCancellation: (cause, renderReason, generation) =>
           this.renderCancellation(cause, renderReason, generation),
@@ -857,11 +748,7 @@ export class TerminalApp {
         sessionGeneration: this.#sessionGeneration,
         signal: this.#lifecycleAbort.signal,
         writeNativeOnly: (transaction) =>
-          writeTerminalNativeOnly(
-            this.#host,
-            transaction,
-            execution.createError,
-          ),
+          writeTerminalNativeOnly(this.#host, transaction, execution.createError),
         writeFrame: (transaction) => this.writeFrame(transaction),
       };
       const output = await executeTerminalRender(execution);
@@ -870,19 +757,9 @@ export class TerminalApp {
       // Paint the committed focus once; the bound stops a render that keeps moving focus.
       if (!repaint) return output;
       const again = reason === "initial" ? "refresh" : reason;
-      return await this.renderFrame(
-        again,
-        events,
-        lifecycleGeneration,
-        undefined,
-        0,
-      );
+      return await this.renderFrame(again, events, lifecycleGeneration, undefined, 0);
     } catch (cause: unknown) {
-      const cancellation = this.renderCancellation(
-        cause,
-        reason,
-        lifecycleGeneration,
-      );
+      const cancellation = this.renderCancellation(cause, reason, lifecycleGeneration);
       if (cancellation !== null) throw cancellation;
       throw cause;
     }
@@ -893,29 +770,17 @@ export class TerminalApp {
     reason: TerminalAppRenderReason,
     lifecycleGeneration: number,
   ): TerminalAppError | null {
-    if (
-      cause instanceof AggregateError ||
-      this.#cleanupFailures.includes(cause)
-    )
-      return null;
+    if (cause instanceof AggregateError || this.#cleanupFailures.includes(cause)) return null;
     if (isLifecycleCancellation(cause)) return cause;
-    if (
-      this.#state !== "closing" ||
-      lifecycleGeneration === this.#lifecycleGeneration
-    ) {
+    if (this.#state !== "closing" || lifecycleGeneration === this.#lifecycleGeneration) {
       return null;
     }
-    const cancellation = this.lifecycleCancellation(
-      renderOperation(reason),
-      lifecycleGeneration,
-    );
+    const cancellation = this.lifecycleCancellation(renderOperation(reason), lifecycleGeneration);
     cancellation.cause = cause;
     return cancellation;
   }
 
-  private async writeFrame(
-    transaction: TerminalTransaction,
-  ): Promise<NodeHostWriteReceipt> {
+  private async writeFrame(transaction: TerminalTransaction): Promise<NodeHostWriteReceipt> {
     try {
       return await this.#host.write(transaction);
     } catch (cause: unknown) {
@@ -935,10 +800,7 @@ export class TerminalApp {
       : null;
   }
 
-  private invalidState(
-    operation: string,
-    state: TerminalAppState,
-  ): TerminalAppError {
+  private invalidState(operation: string, state: TerminalAppState): TerminalAppError {
     return new TerminalAppError(
       "SYTUI_APP_INVALID_STATE",
       `a terminal app that can ${operation}`,
@@ -947,23 +809,18 @@ export class TerminalApp {
     );
   }
 
-  private lifecycleCancellation(
-    operation: string,
-    lifecycleGeneration?: number,
-  ): TerminalAppError {
+  private lifecycleCancellation(operation: string, lifecycleGeneration?: number): TerminalAppError {
     const error = this.invalidState(operation, this.#state);
     if (
       this.#state === "closing" &&
-      (lifecycleGeneration === undefined ||
-        lifecycleGeneration !== this.#lifecycleGeneration)
+      (lifecycleGeneration === undefined || lifecycleGeneration !== this.#lifecycleGeneration)
     ) {
       LIFECYCLE_CANCELLATIONS.add(error);
     }
     if (
       this.#closeReason === "requested" &&
       this.#state === "closing" &&
-      (lifecycleGeneration === undefined ||
-        lifecycleGeneration !== this.#lifecycleGeneration)
+      (lifecycleGeneration === undefined || lifecycleGeneration !== this.#lifecycleGeneration)
     ) {
       REQUESTED_CLOSE_CANCELLATIONS.add(error);
     }
@@ -985,9 +842,7 @@ export function createTerminalApp(options: TerminalAppOptions): TerminalApp {
   return new TerminalApp(options);
 }
 
-export async function runTerminalApp(
-  options: TerminalAppOptions,
-): Promise<TerminalAppRunReceipt> {
+export async function runTerminalApp(options: TerminalAppOptions): Promise<TerminalAppRunReceipt> {
   return createTerminalApp(options).run();
 }
 
@@ -1011,10 +866,6 @@ function isRequestedCloseCancellation(cause: unknown): boolean {
   return nested !== undefined && isRequestedCloseCancellation(nested);
 }
 
-export function isLifecycleCancellation(
-  cause: unknown,
-): cause is TerminalAppError {
-  return (
-    cause instanceof TerminalAppError && LIFECYCLE_CANCELLATIONS.has(cause)
-  );
+export function isLifecycleCancellation(cause: unknown): cause is TerminalAppError {
+  return cause instanceof TerminalAppError && LIFECYCLE_CANCELLATIONS.has(cause);
 }
