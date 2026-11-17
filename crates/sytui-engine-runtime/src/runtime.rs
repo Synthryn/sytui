@@ -7,7 +7,7 @@
 //! panel through the separate frame queue.
 //!
 //! ```
-//! use sytui_engine::{Runtime, RuntimeResult};
+//! use sytui_engine_runtime::{Runtime, RuntimeResult};
 //!
 //! # fn example() -> RuntimeResult<()> {
 //! let mut runtime = Runtime::new();
