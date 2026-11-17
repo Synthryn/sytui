@@ -26,6 +26,7 @@ mod hit_test;
 pub mod icons;
 mod image_decode;
 mod inspection;
+mod interaction_rect;
 mod invalidation;
 mod layout;
 mod layout_mapping;
@@ -185,8 +186,7 @@ pub use grid_placement::{
 pub use handles::HandleArena;
 pub use headless::{HeadlessEngine, HeadlessError, HeadlessFrame};
 pub use hit_test::{
-    HitRect, HitRegion, HitTestIndex, HitTestResult, InteractionRect, MAX_HIT_REGIONS,
-    PointerEvents, ScrollOffset, VisualLayer,
+    HitRegion, HitTestIndex, HitTestResult, PointerEvents, ScrollOffset, VisualLayer,
 };
 pub use image_decode::{DecodedImage, ImageDecodeError, ImageDecodeLimits, decode_image};
 pub use inspection::{
@@ -209,6 +209,7 @@ pub use inspection::{
     inspect_responsive_variants, inspect_style, inspect_style_cascade, inspect_style_program,
     inspect_theme_style, inspect_typed_cascade, inspect_typed_style, inspect_variants,
 };
+pub use interaction_rect::{HitRect, InteractionRect, MAX_HIT_REGIONS};
 pub use invalidation::{
     DirtyFlags, DirtyKind, DirtyState, EngineRevision, InvalidationRevision, InvalidationState,
     MAX_INVALIDATION_REVISION, NodeInvalidation,
