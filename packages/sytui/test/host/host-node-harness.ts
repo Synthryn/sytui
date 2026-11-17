@@ -131,7 +131,7 @@ export class StalledFeedResult extends Array<InputEvent> implements InputFeedRes
   declare readonly acceptedBytes: number;
   declare readonly remainder: Uint8Array;
 
-  static get [Symbol.species](): ArrayConstructor {
+  static override get [Symbol.species](): ArrayConstructor {
     return Array;
   }
 

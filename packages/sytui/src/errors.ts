@@ -35,7 +35,7 @@ export interface SytuiAppErrorOptions {
 export class SytuiAppError extends Error implements SytuiError {
   readonly code: string;
   readonly remedy: string;
-  readonly cause?: string;
+  override readonly cause?: string;
   readonly redacted = true as const;
 
   constructor(options: SytuiAppErrorOptions);

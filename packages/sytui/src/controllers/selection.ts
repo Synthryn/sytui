@@ -160,7 +160,7 @@ export class TabsController extends SelectionController {
     return this.snapshot.activeIndex;
   }
 
-  dispatch(input: ControllerInput): ControllerResult<ControllerDispatch<SelectionSnapshot>> {
+  override dispatch(input: ControllerInput): ControllerResult<ControllerDispatch<SelectionSnapshot>> {
     if (input.kind === "keyboard" && input.key === "ArrowLeft") {
       if (this.#activationMode === "manual" && !input.modifiers?.includes("control")) {
         return this.navigate({ kind: "move", delta: -1, commandId: "selection.previous" });

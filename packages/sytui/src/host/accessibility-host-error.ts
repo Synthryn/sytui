@@ -65,7 +65,7 @@ export class AccessibilityNativeHostError extends Error {
   readonly expected: string;
   readonly received: string;
   readonly remedy: string;
-  readonly cause: ContractCauseMetadata | null;
+  override readonly cause: ContractCauseMetadata | null;
 
   constructor(code: AccessibilityNativeHostErrorCode, cause?: unknown) {
     const summary = ACCESSIBILITY_HOST_ERROR_SUMMARIES[code];

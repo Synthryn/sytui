@@ -112,6 +112,7 @@ export class StdioOutputIo {
     } catch (cause: unknown) {
       return cause instanceof Error ? cause : new Error(describeCause(cause));
     }
+    return undefined;
   }
 
   restoreInput(): Error | undefined {
@@ -127,6 +128,7 @@ export class StdioOutputIo {
     } catch (cause: unknown) {
       return cause instanceof Error ? cause : new Error(describeCause(cause));
     }
+    return undefined;
   }
 
   restoreWhenSettled(

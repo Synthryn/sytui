@@ -602,7 +602,7 @@ export class OutlineController extends ControllerBase<OutlineSnapshot> {
     return this.dispatchTreeInput(input);
   }
 
-  dispose(): ControllerResult<null> {
+  override dispose(): ControllerResult<null> {
     this.#capturedPointer = null;
     this.#undoStack = [];
     this.#redoStack = [];

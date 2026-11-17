@@ -150,7 +150,7 @@ class InteractionClosePromise<Value> extends Promise<Value> {
     this.#owner = owner;
   }
 
-  static get [Symbol.species](): PromiseConstructor {
+  static override get [Symbol.species](): PromiseConstructor {
     return Promise;
   }
 
