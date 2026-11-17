@@ -145,22 +145,22 @@ the sources import against them.
 
 ## Where to change what
 
-| Change                                | Owner                                                                |
-| ------------------------------------- | -------------------------------------------------------------------- |
-| Component behavior, props, docs       | `packages/sytui/src/components/<name>/`                              |
-| Reconciler host mapping               | `packages/sytui/src/react/direct/`                                   |
-| Tailwind record compilation           | `packages/sytui/src/tailwind/`                                       |
-| Style catalog, cascade, theme, motion | `crates/sytui-engine-style/`                                         |
-| Style programs, authoring, cache      | `crates/sytui-engine-style-runtime/`                                 |
-| Layout, container queries, focus      | `crates/sytui-engine-layout/`                                        |
-| Paint IR, raster promotion            | `crates/sytui-engine-paint/`                                         |
-| Kitty and cell output                 | `crates/sytui-engine-frame/`, `crates/sytui-engine-tree/` (cell backend) |
-| Engine public surface, integration tests | `crates/sytui-engine/` (re-exports only)                          |
-| Session, commits, scheduling          | `crates/sytui-native-session/`                                       |
-| Terminal modes, input, capabilities   | `crates/sytui-terminal/`                                             |
-| Wire values and spec revisions        | `crates/sytui-protocol/`, `packages/sytui/src/spec/` (`generated/`)  |
-| Output writer, loader                 | `packages/sytui/src/host/`                                           |
-| Headless conformance harness          | `packages/sytui/test/support/conformance/` (test-only, never packed) |
+| Change                                   | Owner                                                                    |
+| ---------------------------------------- | ------------------------------------------------------------------------ |
+| Component behavior, props, docs          | `packages/sytui/src/components/<name>/`                                  |
+| Reconciler host mapping                  | `packages/sytui/src/react/direct/`                                       |
+| Tailwind record compilation              | `packages/sytui/src/tailwind/`                                           |
+| Style catalog, cascade, theme, motion    | `crates/sytui-engine-style/`                                             |
+| Style programs, authoring, cache         | `crates/sytui-engine-style-runtime/`                                     |
+| Layout, container queries, focus         | `crates/sytui-engine-layout/`                                            |
+| Paint IR, raster promotion               | `crates/sytui-engine-paint/`                                             |
+| Kitty and cell output                    | `crates/sytui-engine-frame/`, `crates/sytui-engine-tree/` (cell backend) |
+| Engine public surface, integration tests | `crates/sytui-engine/` (re-exports only)                                 |
+| Session, commits, scheduling             | `crates/sytui-native-session/`                                           |
+| Terminal modes, input, capabilities      | `crates/sytui-terminal/`                                                 |
+| Wire values and spec revisions           | `crates/sytui-protocol/`, `packages/sytui/src/spec/` (`generated/`)      |
+| Output writer, loader                    | `packages/sytui/src/host/`                                               |
+| Headless conformance harness             | `packages/sytui/test/support/conformance/` (test-only, never packed)     |
 
 Keep a change in its owning layer. A new capability needs a versioned
 contract, an owner, bounded admission and an independent test before it

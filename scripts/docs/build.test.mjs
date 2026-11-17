@@ -37,7 +37,10 @@ void test("the scans find reads and codes", () => {
     "src/b.rs": 'std::env::var("HOME")',
   };
   const found = scanEnvironment(Object.keys(files), (path) => files[path]);
-  assert.deepEqual([...found.keys()].toSorted(), ["HOME", "SYTUI_LOG", "TMUX"]);
+  assert.deepEqual(
+    [...found.keys()].toSorted((a, b) => (a < b ? -1 : a > b ? 1 : 0)),
+    ["HOME", "SYTUI_LOG", "TMUX"],
+  );
   assert.deepEqual(
     scanErrorCodes(new Set(["SYTUI_LOG"]), ["src/a.ts"], (path) => files[path]),
     [

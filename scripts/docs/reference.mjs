@@ -33,6 +33,8 @@ const ENV_LISTS = [
   /for \(const name of \[((?:\s*"[A-Z][A-Z0-9_]+",?)+)\s*\]\)/gu,
 ];
 
+const byCodePoint = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+
 function shipped(path) {
   return !TEST_PATH.test(path) && /\.(?:ts|tsx|rs)$/u.test(path);
 }
@@ -114,7 +116,7 @@ export function environmentTable(notes = loadNotes(), found = scanEnvironment())
       problems.push(`${NOTES_PATH} documents ${name}, which no shipped source mentions`);
   const rows = Object.entries(notes.variables).map(([name, note]) => ({
     name,
-    reads: [...(found.get(name) ?? [])].toSorted(),
+    reads: [...(found.get(name) ?? [])].toSorted(byCodePoint),
     ...note,
   }));
   return { rows, problems };
@@ -152,7 +154,7 @@ export function renderErrorCodes(codes, explanations) {
     "`docs/reference/environment-notes.json` when one exists.",
     "",
   ];
-  for (const area of [...byArea.keys()].toSorted()) {
+  for (const area of [...byArea.keys()].toSorted(byCodePoint)) {
     lines.push(
       `## ${area}`,
       "",
