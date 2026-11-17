@@ -13,7 +13,10 @@ import type {
 } from "./host-node-contracts.ts";
 import { NodeTerminalHostLifecycle } from "./host-node-lifecycle.ts";
 import type { InputParserEvent } from "./index.ts";
-import type { NativeOutputCorrelation, NativeOutputWatermarkInput } from "./native-output.ts";
+import type {
+  NativeOutputCorrelation,
+  NativeOutputWatermarkInput,
+} from "./native-output.ts";
 
 export type {
   NativeOutputCorrelation,
@@ -54,7 +57,10 @@ export class NodeTerminalHost {
     this.#runtime = new NodeTerminalHostRuntime(options);
     this.#capabilities = new NodeTerminalHostCapabilities(this.#runtime);
     this.#lifecycle = new NodeTerminalHostLifecycle(this.#runtime);
-    registerTerminalPresentationWriter(this, this.#capabilities.presentationWriter());
+    registerTerminalPresentationWriter(
+      this,
+      this.#capabilities.presentationWriter(),
+    );
   }
 
   get snapshot(): NodeTerminalHostSnapshot {
@@ -73,7 +79,9 @@ export class NodeTerminalHost {
    * Route physical terminal bytes through the native session. The returned
    * release function prevents a disposed facade from receiving late reads.
    */
-  attachNativeInputIngress(ingress: NodeTerminalNativeInputIngress): () => void {
+  attachNativeInputIngress(
+    ingress: NodeTerminalNativeInputIngress,
+  ): () => void {
     return this.#capabilities.attachNativeInputIngress(ingress);
   }
 
@@ -82,24 +90,33 @@ export class NodeTerminalHost {
     this.#lifecycle.primeRead();
   }
 
+  /** Whether native input is still being routed to handlers; renders wait for the read's receipt. */
+  get nativeInputRouting(): boolean {
+    return this.#runtime.reader.nativeInputRouting;
+  }
+
   inputArrivalWatermark(): bigint | null {
     return this.#runtime.handle.inputArrivalWatermark?.() ?? null;
   }
 
-  stopNativeInputAdmissions = (): Promise<void> => this.#capabilities.stopNativeInputAdmissions();
+  stopNativeInputAdmissions = (): Promise<void> =>
+    this.#capabilities.stopNativeInputAdmissions();
 
   /** Enable barriers for renders submitted after native startup has drained. */
-  markNativeOutputReady = (): void => this.#capabilities.markNativeOutputReady();
+  markNativeOutputReady = (): void =>
+    this.#capabilities.markNativeOutputReady();
 
   /** Defer native render barriers until the public bridge has started. */
-  deferNativeOutputBarriers = (): void => this.#capabilities.deferNativeOutputBarriers();
+  deferNativeOutputBarriers = (): void =>
+    this.#capabilities.deferNativeOutputBarriers();
 
   /** Stage the public frame/root witness before its native transaction is admitted. */
   stageNativeOutputCorrelation = (correlation: NativeOutputCorrelation): void =>
     this.#capabilities.stageNativeOutputCorrelation(correlation);
 
-  cancelNativeOutputCorrelation = (correlation: NativeOutputCorrelation): void =>
-    this.#capabilities.cancelNativeOutputCorrelation(correlation);
+  cancelNativeOutputCorrelation = (
+    correlation: NativeOutputCorrelation,
+  ): void => this.#capabilities.cancelNativeOutputCorrelation(correlation);
 
   /** Bind the applied native witness to a staged public output barrier. */
   bindNativeOutputCorrelation = (watermark: NativeOutputWatermarkInput): void =>
@@ -141,7 +158,9 @@ export class NodeTerminalHost {
   }
 
   /** Admit a native-only render and wait for its applied output acknowledgement. */
-  async writeNativeOnly(transaction: TerminalTransaction): Promise<NodeHostWriteReceipt> {
+  async writeNativeOnly(
+    transaction: TerminalTransaction,
+  ): Promise<NodeHostWriteReceipt> {
     return this.#capabilities.writeNativeOnly(transaction);
   }
 

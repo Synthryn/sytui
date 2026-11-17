@@ -27,7 +27,11 @@ import {
   type InputRemainder,
 } from "./input-parser-utils.ts";
 import type { TerminalSession } from "./session.ts";
-import { observeOperation, teardownIssue, type ObservedOperation } from "./host-node-teardown.ts";
+import {
+  observeOperation,
+  teardownIssue,
+  type ObservedOperation,
+} from "./host-node-teardown.ts";
 import {
   clearNativeInputDeadline,
   nativeInputDeadlineExpired,
@@ -70,7 +74,10 @@ interface HandleReadContext {
   readonly nativeInputIngressToken: object | null;
 }
 
-type NativeInputPreparation = Readonly<{ readonly kind: "native"; readonly input: Uint8Array }>;
+type NativeInputPreparation = Readonly<{
+  readonly kind: "native";
+  readonly input: Uint8Array;
+}>;
 
 export interface NodeHostReaderOptions {
   readonly handle: NodeTerminalHandle;
@@ -92,7 +99,9 @@ export class NodeHostReader {
   readonly #readClock: () => number;
   readonly #state: () => NodeTerminalHostState;
   readonly #onLateIssue: (issue: NodeHostTeardownIssue) => void;
-  #activeHandleRead: Promise<ObservedOperation<NodeTerminalHandleReadResult>> | null = null;
+  #activeHandleRead: Promise<
+    ObservedOperation<NodeTerminalHandleReadResult>
+  > | null = null;
   #eofReceipt: NodeHostReadReceipt | null = null;
   #pendingHandleRead: PendingHandleRead | null = null;
   #pendingInput: PendingInput[] = [];
@@ -101,9 +110,14 @@ export class NodeHostReader {
   #nativeInputIngressEpoch = 0;
   #nativeInputIngressToken: object | null = null;
   #nativeInputIngressStopping = false;
-  readonly #nativeDeadline: NativeInputDeadlineState = { generation: null, atMs: null };
+  readonly #nativeDeadline: NativeInputDeadlineState = {
+    generation: null,
+    atMs: null,
+  };
   readonly #nativeInputAdmissions = new Set<Promise<void>>();
-  readonly #trackedLateReads = new Set<Promise<ObservedOperation<NodeTerminalHandleReadResult>>>();
+  readonly #trackedLateReads = new Set<
+    Promise<ObservedOperation<NodeTerminalHandleReadResult>>
+  >();
   #closing = false;
 
   constructor(options: NodeHostReaderOptions) {
@@ -117,7 +131,9 @@ export class NodeHostReader {
     this.#onLateIssue = options.onLateIssue;
   }
 
-  get activeHandleRead(): Promise<ObservedOperation<NodeTerminalHandleReadResult>> | null {
+  get activeHandleRead(): Promise<
+    ObservedOperation<NodeTerminalHandleReadResult>
+  > | null {
     return this.#activeHandleRead;
   }
 
@@ -153,6 +169,11 @@ export class NodeHostReader {
     return this.stopNativeInputAdmissionsBounded();
   }
 
+  /** Whether native input is being routed to handlers, between the first event and the read's receipt. */
+  get nativeInputRouting(): boolean {
+    return this.#nativeInputAdmissions.size > 0;
+  }
+
   async whenNativeInputSettled(): Promise<void> {
     while (this.#nativeInputAdmissions.size > 0) {
       await Promise.all(this.#nativeInputAdmissions);
@@ -170,7 +191,9 @@ export class NodeHostReader {
     }
     const epoch = this.#nativeInputIngressEpoch;
     const token = this.#nativeInputIngressToken;
-    return this.trackNativeInputAdmission(() => ingress.resize(columns, rows)).then((result) => {
+    return this.trackNativeInputAdmission(() =>
+      ingress.resize(columns, rows),
+    ).then((result) => {
       if (!this.canContinueNativeInput(ingress, epoch, token)) return undefined;
       return result;
     });
@@ -214,7 +237,11 @@ export class NodeHostReader {
       } catch (cause: unknown) {
         this.#pendingHandleRead = context;
         return unavailableReceipt(
-          toHostError("schedule parser deadline", cause, "SYTUI_HOST_TEARDOWN_FAILURE"),
+          toHostError(
+            "schedule parser deadline",
+            cause,
+            "SYTUI_HOST_TEARDOWN_FAILURE",
+          ),
         );
       }
     }
@@ -224,7 +251,11 @@ export class NodeHostReader {
     } catch (cause: unknown) {
       this.#pendingHandleRead = context;
       return unavailableReceipt(
-        toHostError("await parser deadline", cause, "SYTUI_HOST_TEARDOWN_FAILURE"),
+        toHostError(
+          "await parser deadline",
+          cause,
+          "SYTUI_HOST_TEARDOWN_FAILURE",
+        ),
       );
     } finally {
       deadline?.cancel();
@@ -245,25 +276,38 @@ export class NodeHostReader {
     }
     const pending = this.#pendingHandleRead;
     if (pending !== null && this.handleReadFenceChanged(pending)) {
-      const settled = await Promise.race([pending.operation, this.#readCancellation]);
+      const settled = await Promise.race([
+        pending.operation,
+        this.#readCancellation,
+      ]);
       if (settled === undefined) return null;
-      if (this.#pendingHandleRead?.operation === pending.operation) this.#pendingHandleRead = null;
+      if (this.#pendingHandleRead?.operation === pending.operation)
+        this.#pendingHandleRead = null;
       return this.beginHandleRead();
     }
     this.#pendingHandleRead = null;
     const nativeInputIngress =
       pending === null ? this.#nativeInputIngress : pending.nativeInputIngress;
     const nativeInputIngressEpoch =
-      pending === null ? this.#nativeInputIngressEpoch : pending.nativeInputIngressEpoch;
+      pending === null
+        ? this.#nativeInputIngressEpoch
+        : pending.nativeInputIngressEpoch;
     const nativeInputIngressToken =
-      pending === null ? this.#nativeInputIngressToken : pending.nativeInputIngressToken;
+      pending === null
+        ? this.#nativeInputIngressToken
+        : pending.nativeInputIngressToken;
     if (
       pending !== null &&
-      fenceChanged(nativeInputIngress, nativeInputIngressEpoch, nativeInputIngressToken)
+      fenceChanged(
+        nativeInputIngress,
+        nativeInputIngressEpoch,
+        nativeInputIngressToken,
+      )
     ) {
       return null;
     }
-    const operation = pending?.operation ?? observeOperation(() => this.#handle.read());
+    const operation =
+      pending?.operation ?? observeOperation(() => this.#handle.read());
     if (pending === null) {
       this.#activeHandleRead = operation;
       void operation.then(() => {
@@ -271,7 +315,13 @@ export class NodeHostReader {
         return undefined;
       });
     }
-    if (fenceChanged(nativeInputIngress, nativeInputIngressEpoch, nativeInputIngressToken)) {
+    if (
+      fenceChanged(
+        nativeInputIngress,
+        nativeInputIngressEpoch,
+        nativeInputIngressToken,
+      )
+    ) {
       if (this.#closing) this.trackLateRead(operation);
       return null;
     }
@@ -288,11 +338,19 @@ export class NodeHostReader {
     deadline: InputDeadlineTimer | null,
   ): Promise<ReadRace> {
     const races: Promise<ReadRace>[] = [
-      operation.then((result) => Object.freeze({ kind: "read" as const, result })),
-      this.#readCancellation.then(() => Object.freeze({ kind: "closed" as const })),
+      operation.then((result) =>
+        Object.freeze({ kind: "read" as const, result }),
+      ),
+      this.#readCancellation.then(() =>
+        Object.freeze({ kind: "closed" as const }),
+      ),
     ];
     if (deadline !== null) {
-      races.push(deadline.expired.then(() => Object.freeze({ kind: "deadline" as const })));
+      races.push(
+        deadline.expired.then(() =>
+          Object.freeze({ kind: "deadline" as const }),
+        ),
+      );
     }
     return Promise.race(races);
   }
@@ -312,7 +370,9 @@ export class NodeHostReader {
       const result =
         context.nativeInputIngress === null
           ? null
-          : await settledInput(context.operation, () => this.createInputDeadline(0, 0));
+          : await settledInput(context.operation, () =>
+              this.createInputDeadline(0, 0),
+            );
       if (result !== null) {
         this.#pendingHandleRead = null;
         const read = Object.freeze({ kind: "read" as const, result });
@@ -328,7 +388,10 @@ export class NodeHostReader {
         if (nativeInputIngress === null)
           return eventsReceipt(this.#session.advanceInput(timestamp));
         const generation = this.#nativeDeadline.generation;
-        if (generation === null || nativeInputIngress.advanceInput === undefined) {
+        if (
+          generation === null ||
+          nativeInputIngress.advanceInput === undefined
+        ) {
           clearNativeInputDeadline(this.#nativeDeadline);
           return eventsReceipt([]);
         }
@@ -346,9 +409,13 @@ export class NodeHostReader {
           )
         )
           return this.inactiveHandleRead(context);
-        return nativeResult === undefined ? eventsReceipt([]) : nativeEventsReceipt(nativeResult);
+        return nativeResult === undefined
+          ? eventsReceipt([])
+          : nativeEventsReceipt(nativeResult);
       } catch (cause: unknown) {
-        return unavailableReceipt(toHostError("advance terminal input parser", cause));
+        return unavailableReceipt(
+          toHostError("advance terminal input parser", cause),
+        );
       }
     }
     if (observed.kind === "closed") {
@@ -364,7 +431,9 @@ export class NodeHostReader {
     }
     if (observed.result.kind === "rejected") {
       if (this.#closing) this.trackLateRead(context.operation);
-      return unavailableReceipt(toHostError("read terminal input", observed.result.cause));
+      return unavailableReceipt(
+        toHostError("read terminal input", observed.result.cause),
+      );
     }
     if (this.handleReadFenceChanged(context)) {
       if (this.#closing) this.trackLateRead(context.operation);
@@ -415,12 +484,18 @@ export class NodeHostReader {
     }
   }
 
-  private inputDeadlineError(deadlineAtMs: number | null): NodeTerminalHostError | null {
+  private inputDeadlineError(
+    deadlineAtMs: number | null,
+  ): NodeTerminalHostError | null {
     if (deadlineAtMs === null) return null;
     try {
       if (this.#readClock() >= deadlineAtMs) return null;
     } catch (cause: unknown) {
-      return toHostError("verify parser deadline", cause, "SYTUI_HOST_TEARDOWN_FAILURE");
+      return toHostError(
+        "verify parser deadline",
+        cause,
+        "SYTUI_HOST_TEARDOWN_FAILURE",
+      );
     }
     return new NodeTerminalHostError(
       "SYTUI_HOST_TEARDOWN_FAILURE",
@@ -465,7 +540,13 @@ export class NodeHostReader {
     ingressEpochAtStart: number,
     ingressTokenAtStart: object | null,
   ): Promise<NodeHostReadReceipt> {
-    if (this.nativeInputFenceChanged(ingressAtStart, ingressEpochAtStart, ingressTokenAtStart)) {
+    if (
+      this.nativeInputFenceChanged(
+        ingressAtStart,
+        ingressEpochAtStart,
+        ingressTokenAtStart,
+      )
+    ) {
       return this.inactiveInputReceipt();
     }
     if (result.outcome === "input") {
@@ -474,10 +555,16 @@ export class NodeHostReader {
         const ingressEpoch = this.#nativeInputIngressEpoch;
         const ingressToken = this.#nativeInputIngressToken;
         const canContinue = (): boolean =>
-          this.canContinueNativeInput(nativeInputIngress, ingressEpoch, ingressToken);
+          this.canContinueNativeInput(
+            nativeInputIngress,
+            ingressEpoch,
+            ingressToken,
+          );
         if (!canContinue()) return this.inactiveInputReceipt();
         const arrivalRanges =
-          result.input instanceof Uint8Array ? inputArrivalRanges(result.input) : undefined;
+          result.input instanceof Uint8Array
+            ? inputArrivalRanges(result.input)
+            : undefined;
         const prepared = this.prepareNativeInput(result.input);
         try {
           // Bytes that may be the rest of a pending ESC's sequence are fed, not timed out first.
@@ -498,28 +585,52 @@ export class NodeHostReader {
             : undefined;
           if (!canContinue()) return this.inactiveInputReceipt();
           const nativeResult = await this.trackNativeInputAdmission(() =>
-            feedNativeInputInParts(nativeInputIngress, prepared.input, arrivalRanges, canContinue),
+            feedNativeInputInParts(
+              nativeInputIngress,
+              prepared.input,
+              arrivalRanges,
+              canContinue,
+            ),
           );
           if (!canContinue()) return this.inactiveInputReceipt();
-          refreshNativeInputDeadline(this.#nativeDeadline, nativeInputIngress, timestamp);
+          refreshNativeInputDeadline(
+            this.#nativeDeadline,
+            nativeInputIngress,
+            timestamp,
+          );
           if (!canContinue()) return this.inactiveInputReceipt();
           const merged = mergeNativeInputResults(timeoutResult, nativeResult);
-          return merged === null ? eventsReceipt([]) : nativeEventsReceipt(merged);
+          return merged === null
+            ? eventsReceipt([])
+            : nativeEventsReceipt(merged);
         } catch (cause: unknown) {
           if (!canContinue()) return this.inactiveInputReceipt();
           throw cause;
         }
       }
-      if (this.nativeInputFenceChanged(ingressAtStart, ingressEpochAtStart, ingressTokenAtStart)) {
+      if (
+        this.nativeInputFenceChanged(
+          ingressAtStart,
+          ingressEpochAtStart,
+          ingressTokenAtStart,
+        )
+      ) {
         return this.inactiveInputReceipt();
       }
       this.enqueueInput(result.input);
       const events = this.drainPendingInput(timestamp);
-      if (this.nativeInputFenceChanged(ingressAtStart, ingressEpochAtStart, ingressTokenAtStart)) {
+      if (
+        this.nativeInputFenceChanged(
+          ingressAtStart,
+          ingressEpochAtStart,
+          ingressTokenAtStart,
+        )
+      ) {
         return this.inactiveInputReceipt();
       }
       if (events !== null) return events;
-      if (this.#session.pendingInputDeadlineAtMs !== null) return this.readFromHandle();
+      if (this.#session.pendingInputDeadlineAtMs !== null)
+        return this.readFromHandle();
       return eventsReceipt([]);
     }
     if (result.outcome === "resize") {
@@ -528,8 +639,13 @@ export class NodeHostReader {
         // Keep the host-owned screen geometry current even when native input
         // owns parser events and therefore bypasses the host parser result.
         this.#session.resize(result.columns, result.rows, timestamp);
-        const nativeResult = await this.resizeNativeInput(result.columns, result.rows);
-        return nativeResult === undefined ? eventsReceipt([]) : nativeEventsReceipt(nativeResult);
+        const nativeResult = await this.resizeNativeInput(
+          result.columns,
+          result.rows,
+        );
+        return nativeResult === undefined
+          ? eventsReceipt([])
+          : nativeEventsReceipt(nativeResult);
       }
       return Object.freeze({
         outcome: "events",
@@ -551,8 +667,16 @@ export class NodeHostReader {
       }
       const ingressEpoch = this.#nativeInputIngressEpoch;
       const ingressToken = this.#nativeInputIngressToken;
-      const nativeResult = await this.trackNativeInputAdmission(() => nativeInputIngress.eof?.());
-      if (!this.canContinueNativeInput(nativeInputIngress, ingressEpoch, ingressToken)) {
+      const nativeResult = await this.trackNativeInputAdmission(() =>
+        nativeInputIngress.eof?.(),
+      );
+      if (
+        !this.canContinueNativeInput(
+          nativeInputIngress,
+          ingressEpoch,
+          ingressToken,
+        )
+      ) {
         return this.inactiveInputReceipt();
       }
       const receipt =
@@ -577,8 +701,13 @@ export class NodeHostReader {
     return receipt;
   }
 
-  private prepareNativeInput(input: Uint8Array | string): NativeInputPreparation {
-    return Object.freeze({ kind: "native" as const, input: nativeInputBytes(input) });
+  private prepareNativeInput(
+    input: Uint8Array | string,
+  ): NativeInputPreparation {
+    return Object.freeze({
+      kind: "native" as const,
+      input: nativeInputBytes(input),
+    });
   }
 
   private enqueueInput(input: Uint8Array | string): void {
@@ -593,7 +722,9 @@ export class NodeHostReader {
       if (chunk === null) {
         if (!consumedInput && !this.#parserDrainPending) return null;
         this.#parserDrainPending = false;
-        const feed = this.#session.feedInput(new Uint8Array(), { atMs: timestamp });
+        const feed = this.#session.feedInput(new Uint8Array(), {
+          atMs: timestamp,
+        });
         this.recordFeedRemainder(feed);
         if (feed.length > 0) return eventsReceipt(feed.events);
         return null;
@@ -621,7 +752,8 @@ export class NodeHostReader {
       this.#pendingInput.shift();
       const chunk = first.next();
       if (chunk.bytes.byteLength === 0) return null;
-      if (chunk.continuation !== null) this.#pendingInput.unshift(chunk.continuation);
+      if (chunk.continuation !== null)
+        this.#pendingInput.unshift(chunk.continuation);
       return chunk.bytes;
     }
     const taken = takeInputBytes(first, this.#session.inputChunkBytes);
@@ -636,18 +768,25 @@ export class NodeHostReader {
 
   private recordFeedRemainder(feed: InputParserFeedResult): void {
     this.#parserDrainPending = feed.some(
-      (event) => event.type === "error" && event.code === "SYTUI_INPUT_LIMIT_EXCEEDED",
+      (event) =>
+        event.type === "error" && event.code === "SYTUI_INPUT_LIMIT_EXCEEDED",
     );
     if (feed.remainderContinuation !== null) {
       this.#pendingInput.unshift(feed.remainderContinuation);
     }
     const remainder = toInputRemainder(feed.remainder);
-    if (!isInputRemainderEmpty(remainder)) this.#pendingInput.unshift(remainder);
+    if (!isInputRemainderEmpty(remainder))
+      this.#pendingInput.unshift(remainder);
   }
 
-  private createInputDeadline(deadlineAtMs: number, now: number): InputDeadlineTimer {
+  private createInputDeadline(
+    deadlineAtMs: number,
+    now: number,
+  ): InputDeadlineTimer {
     const timeoutMs = Math.max(0, deadlineAtMs - now);
-    const timer: NodeHostTeardownTimer = requireTeardownTimer(this.#scheduler.schedule(timeoutMs));
+    const timer: NodeHostTeardownTimer = requireTeardownTimer(
+      this.#scheduler.schedule(timeoutMs),
+    );
     return Object.freeze({
       expired: timer.expired,
       cancel: () => {
@@ -660,7 +799,9 @@ export class NodeHostReader {
     });
   }
 
-  private trackLateRead(operation: Promise<ObservedOperation<NodeTerminalHandleReadResult>>): void {
+  private trackLateRead(
+    operation: Promise<ObservedOperation<NodeTerminalHandleReadResult>>,
+  ): void {
     if (this.#trackedLateReads.has(operation)) return;
     this.#trackedLateReads.add(operation);
     void operation
@@ -701,7 +842,9 @@ export class NodeHostReader {
     ) {
       return undefined;
     }
-    const result = await this.trackNativeInputAdmission(() => ingress.advanceInput?.(generation));
+    const result = await this.trackNativeInputAdmission(() =>
+      ingress.advanceInput?.(generation),
+    );
     if (!this.canContinueNativeInput(ingress, epoch, token)) return undefined;
     clearNativeInputDeadline(this.#nativeDeadline);
     refreshNativeInputDeadline(this.#nativeDeadline, ingress, timestamp);
@@ -710,7 +853,11 @@ export class NodeHostReader {
   }
 
   private stopNativeInputIngress(expectedToken: object | null = null): void {
-    if (expectedToken !== null && this.#nativeInputIngressToken !== expectedToken) return;
+    if (
+      expectedToken !== null &&
+      this.#nativeInputIngressToken !== expectedToken
+    )
+      return;
     this.#nativeInputIngressStopping = true;
     this.#nativeInputIngressEpoch += 1;
     this.clearPendingInput();
@@ -728,7 +875,10 @@ export class NodeHostReader {
       return;
     }
     void this.whenNativeInputSettled().then(() => {
-      if (this.#nativeInputIngress === ingress && this.#nativeInputIngressToken === token) {
+      if (
+        this.#nativeInputIngress === ingress &&
+        this.#nativeInputIngressToken === token
+      ) {
         this.#nativeInputIngress = null;
         this.#nativeInputIngressToken = null;
         clearNativeInputDeadline(this.#nativeDeadline);
@@ -757,7 +907,9 @@ export class NodeHostReader {
 
     let timer: NodeHostTeardownTimer;
     try {
-      timer = requireTeardownTimer(this.#scheduler.schedule(this.#teardownTimeoutMs));
+      timer = requireTeardownTimer(
+        this.#scheduler.schedule(this.#teardownTimeoutMs),
+      );
     } catch (cause: unknown) {
       throw toHostError(
         "schedule native input teardown deadline",
@@ -842,5 +994,7 @@ export class NodeHostReader {
 }
 
 function nativeInputBytes(input: Uint8Array | string): Uint8Array {
-  return typeof input === "string" ? new TextEncoder().encode(input) : new Uint8Array(input);
+  return typeof input === "string"
+    ? new TextEncoder().encode(input)
+    : new Uint8Array(input);
 }
