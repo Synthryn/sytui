@@ -11,6 +11,23 @@ pub use sytui_engine_core::{
     HandleArena, InvalidationRevision, InvalidationState, MAX_INVALIDATION_REVISION,
     NodeInvalidation, RichStyleBudget,
 };
+use sytui_engine_frame::*;
+pub use sytui_engine_frame::{
+    AnsiCapabilities, AnsiColor, AnsiColorDepth, AnsiEncodeError, AnsiEncodeOptions, AnsiEncoder,
+    AnsiFrame, AnsiFrameSpan, AnsiStyle, AnsiStyleTable, Cell, CellBackground, CellBuffer,
+    CommittedFrame, CompositeClip, CompositeFrame, CompositorError, DEFAULT_RENDER_CACHE_ENTRIES,
+    DEFAULT_RENDER_CACHE_WEIGHT, DiffOperation, FRAME_PHASE_COUNT, FrameCompactObservation,
+    FrameDiff, FrameDiffError, FrameEncoderObservation, FrameLayoutObservation, FramePhase,
+    FramePhaseNanos, FramePhaseTrace, FramePipelineError, FramePipelineOptions,
+    FrameProducerInspection, FrameWarning, HitRegion, HitTestIndex, HitTestResult,
+    MAX_COMPOSITE_BACKGROUND_OVERDRAW, MAX_FRAME_DIFF_OPERATIONS, MAX_SCREEN_CELLS,
+    MAX_SCREEN_COLUMNS, MAX_SCREEN_GLYPH_BYTES, MAX_SCREEN_GLYPHS, MAX_SCREEN_MEMORY_BYTES,
+    MAX_SCREEN_ROWS, PaintSurface, PointerEvents, RenderCache, RenderCacheError, RenderCacheKey,
+    RenderCacheStats, Screen, ScreenBuffer, ScreenBufferError, ScreenCell, ScreenGlyph,
+    ScreenPoint, ScreenSelection, ScrollOffset, SpanPatch, SpanReplacement, StyleSpanReplacement,
+    VisualLayer, cell_background, compose, diff_frames, encode_frame_diff,
+    encode_frame_diff_with_options,
+};
 use sytui_engine_graphics::*;
 pub use sytui_engine_graphics::{
     CrossPlaneClipChain, CrossPlaneClipError, CrossPlaneClipErrorKind, CrossPlaneClipMask,
@@ -303,68 +320,29 @@ pub use sytui_engine_text::{
     unicode_profile, wrap_line_breaks, wrap_row_count, wrap_text, wrap_text_at, wrap_window,
 };
 
-mod committed_frame;
-mod compositor;
-mod frame_diff;
 mod frame_pipeline;
-mod frame_trace;
 mod headless;
-mod hit_test;
 mod layout_mapping;
 mod modal_focus;
 mod node;
 mod node_compact;
-mod raster;
-mod render;
-mod render_cache;
 mod retained_render;
 pub mod rich_media;
 mod rich_media_diagnostics;
 pub use rich_media_diagnostics::RichMediaDiagnostic;
 mod runtime;
-mod screen;
 mod scroll_thumb;
 pub use sytui_engine_css::style_css;
 mod tree;
 
-pub use committed_frame::{CommittedFrame, FramePipelineError, FramePipelineOptions, FrameWarning};
-pub use compositor::{
-    CompositeClip, CompositeFrame, CompositorError, MAX_COMPOSITE_BACKGROUND_OVERDRAW,
-    PaintSurface, compose,
-};
-pub use frame_diff::{
-    DiffOperation, FrameDiff, FrameDiffError, MAX_FRAME_DIFF_OPERATIONS, SpanPatch,
-    SpanReplacement, StyleSpanReplacement, diff_frames,
-};
-pub use frame_trace::{
-    FRAME_PHASE_COUNT, FrameCompactObservation, FrameEncoderObservation, FrameLayoutObservation,
-    FramePhase, FramePhaseNanos, FramePhaseTrace, FrameProducerInspection,
-};
 pub use headless::{HeadlessEngine, HeadlessError, HeadlessFrame};
-pub use hit_test::{
-    HitRegion, HitTestIndex, HitTestResult, PointerEvents, ScrollOffset, VisualLayer,
-};
 pub use node::{NodeKind, NodeSnapshot, NodeSnapshotRef};
-pub use render::{
-    AnsiCapabilities, AnsiColor, AnsiColorDepth, AnsiEncodeError, AnsiEncodeOptions, AnsiEncoder,
-    AnsiFrame, AnsiFrameSpan, AnsiStyle, AnsiStyleTable, CellBackground, cell_background,
-    encode_frame_diff, encode_frame_diff_with_options,
-};
-pub use render_cache::{
-    DEFAULT_RENDER_CACHE_ENTRIES, DEFAULT_RENDER_CACHE_WEIGHT, RenderCache, RenderCacheError,
-    RenderCacheKey, RenderCacheStats,
-};
 pub use retained_render::RasterCacheStats;
 pub use runtime::{
     DEFAULT_RUNTIME_COLUMNS, DEFAULT_RUNTIME_ROWS, DomainHandle, MAX_RUNTIME_EVENT_MEMORY_BYTES,
     MAX_RUNTIME_OUTPUT_BYTES, Runtime, RuntimeCommitReceipt, RuntimeError, RuntimeErrorKind,
     RuntimeEvent, RuntimeFrame, RuntimeId, RuntimeIdentifierKind, RuntimeOutputChunk,
     RuntimeResult, RuntimeSessionOptions, SessionHandle,
-};
-pub use screen::{
-    Cell, CellBuffer, MAX_SCREEN_CELLS, MAX_SCREEN_COLUMNS, MAX_SCREEN_GLYPH_BYTES,
-    MAX_SCREEN_GLYPHS, MAX_SCREEN_MEMORY_BYTES, MAX_SCREEN_ROWS, Screen, ScreenBuffer,
-    ScreenBufferError, ScreenCell, ScreenGlyph, ScreenPoint, ScreenSelection,
 };
 pub use scroll_thumb::ScrollThumbEdit;
 pub use sytui_protocol::{ClipRect, ClipRectError};

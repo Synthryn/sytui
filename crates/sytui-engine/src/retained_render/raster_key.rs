@@ -13,7 +13,7 @@ use std::fmt::{self, Write as _};
 use std::hash::{DefaultHasher, Hash, Hasher};
 
 use super::text::TextRaster;
-use crate::raster::ClipShape;
+use crate::RasterClipShape;
 use crate::{
     PaintClipShape, PaintContextId, PaintError, PaintNode, PaintOrder, PaintOrderEntry, PaintRect,
     PaintResourceRef, PaintTransform, PixelDimensions,
@@ -92,13 +92,13 @@ impl fmt::Write for KeyHasher {
     }
 }
 
-fn clip_shape(hasher: &mut KeyHasher, shape: &ClipShape<'_>, origin: (i32, i32)) {
+fn clip_shape(hasher: &mut KeyHasher, shape: &RasterClipShape<'_>, origin: (i32, i32)) {
     match shape {
-        ClipShape::Rect(rect) => {
+        RasterClipShape::Rect(rect) => {
             hasher.write_u8(1);
             hasher.rect(*rect, origin);
         }
-        ClipShape::Paint(clip) => {
+        RasterClipShape::Paint(clip) => {
             match clip.shape() {
                 PaintClipShape::Rect(rect) => {
                     hasher.write_u8(1);

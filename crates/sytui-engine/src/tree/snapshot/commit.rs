@@ -81,7 +81,7 @@ impl Engine {
             self.state.render_cache.insert(key, composite.clone());
             composite
         };
-        let frame = crate::committed_frame::finish_frame(
+        let frame = crate::finish_frame(
             self.state.last_composite.as_ref(),
             self.state.revision,
             composite,
@@ -343,7 +343,7 @@ impl Engine {
             }
             composite
         };
-        let frame = crate::committed_frame::finish_frame(
+        let frame = crate::finish_frame(
             self.state.last_composite.as_ref(),
             self.state.revision,
             composite,

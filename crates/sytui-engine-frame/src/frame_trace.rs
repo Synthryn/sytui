@@ -223,8 +223,8 @@ pub struct FrameProducerInspection {
 
 /// Per-engine opt-in diagnostic state.
 #[derive(Clone, Copy, Debug, Default)]
-pub(crate) struct FrameDiagnostics {
-    pub(crate) trace: Option<FramePhaseTrace>,
+pub struct FrameDiagnostics {
+    pub trace: Option<FramePhaseTrace>,
     inspection: Option<InspectionState>,
 }
 
@@ -235,13 +235,13 @@ struct InspectionState {
 }
 
 impl FrameDiagnostics {
-    pub(crate) fn enter(&mut self, phase: FramePhase) {
+    pub fn enter(&mut self, phase: FramePhase) {
         if let Some(trace) = self.trace.as_mut() {
             trace.enter(phase);
         }
     }
 
-    pub(crate) fn set_inspection(&mut self, enabled: bool, layout: LayoutWorkStats) {
+    pub fn set_inspection(&mut self, enabled: bool, layout: LayoutWorkStats) {
         match (enabled, self.inspection.is_some()) {
             (true, false) => {
                 self.inspection = Some(InspectionState { layout_baseline: layout, last: None });
@@ -251,21 +251,16 @@ impl FrameDiagnostics {
         }
     }
 
-    pub(crate) const fn inspection_enabled(&self) -> bool {
+    pub const fn inspection_enabled(&self) -> bool {
         self.inspection.is_some()
     }
 
-    pub(crate) fn last_inspection(&self) -> Option<FrameProducerInspection> {
+    pub fn last_inspection(&self) -> Option<FrameProducerInspection> {
         self.inspection.and_then(|state| state.last)
     }
 
     /// Record the observations for a frame that has just been committed.
-    pub(crate) fn observe(
-        &mut self,
-        frame: &CommittedFrame,
-        layout: LayoutWorkStats,
-        placements: usize,
-    ) {
+    pub fn observe(&mut self, frame: &CommittedFrame, layout: LayoutWorkStats, placements: usize) {
         let Some(state) = self.inspection.as_mut() else { return };
         let observation = FrameProducerInspection {
             scene_revision: frame.revision(),

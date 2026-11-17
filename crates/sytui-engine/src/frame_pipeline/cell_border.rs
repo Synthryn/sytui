@@ -252,7 +252,7 @@ impl BorderBox {
             }
         }
         let fill = if self.terminal_default {
-            crate::render::compact_reverse_style()
+            crate::compact_reverse_style()
         } else {
             palette_style(self.palette, self.color, true, depth)
         };
@@ -343,11 +343,9 @@ pub(super) fn palette_style(
             crate::style_color::ansi256_rgb(*index) == (color.red, color.green, color.blue)
         }
     });
-    named
-        .and_then(|palette| crate::render::compact_palette_style(palette, background))
-        .unwrap_or_else(|| {
-            crate::render::compact_rgb_style(color.red, color.green, color.blue, background, depth)
-        })
+    named.and_then(|palette| crate::compact_palette_style(palette, background)).unwrap_or_else(
+        || crate::compact_rgb_style(color.red, color.green, color.blue, background, depth),
+    )
 }
 
 fn offset(origin: i32, distance: u32) -> Result<i32, FramePipelineError> {

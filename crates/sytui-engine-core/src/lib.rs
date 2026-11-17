@@ -23,3 +23,4 @@ pub use rich_style_budget::{
 
 /// Result type returned by engine operations.
 pub type EngineResult<T> = Result<T, EngineError>;
+pub use perf_spans::{Span, Stage};

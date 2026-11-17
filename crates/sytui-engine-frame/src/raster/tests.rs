@@ -5,7 +5,7 @@ const WHITE: PaintColor = PaintColor::rgb(255, 255, 255);
 
 fn render(bounds: PaintRect, node: &PaintNode, clips: &[PaintClip]) -> RgbaSurface {
     let mut canvas = RasterCanvas::new(bounds).expect("canvas");
-    let mask = clip_mask(bounds, clips.iter().map(ClipShape::Paint)).expect("clip coverage");
+    let mask = clip_mask(bounds, clips.iter().map(RasterClipShape::Paint)).expect("clip coverage");
     canvas.draw(node, mask.as_ref()).expect("paint");
     canvas.into_surface().expect("surface").expect("visible pixels")
 }
@@ -161,7 +161,7 @@ fn nested_rounded_scopes_contain_scrolled_content_on_any_backdrop() {
     for backdrop in [PaintColor::rgb(0, 0, 0), WHITE, PaintColor::rgba(0, 0, 255, 128)] {
         let mut canvas = RasterCanvas::new(bounds).expect("canvas");
         canvas.draw(&PaintNode::rect(bounds, backdrop), None).expect("backdrop");
-        let mask = clip_mask(bounds, clips.iter().map(ClipShape::Paint)).expect("mask");
+        let mask = clip_mask(bounds, clips.iter().map(RasterClipShape::Paint)).expect("mask");
         canvas
             .draw(
                 &PaintNode::rect(PaintRect::new(-4, -6, 24, 24), PaintColor::rgb(255, 0, 0)),

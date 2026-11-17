@@ -1,0 +1,24 @@
+[package]
+name = "sytui-engine-frame"
+description = "Screen, compositor, frame diff, ANSI render, frame trace, raster canvas, hit-test index and committed-frame types for the retained UI engine"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+default = []
+
+[dependencies]
+sytui-engine-core = { workspace = true }
+sytui-engine-css = { workspace = true }
+sytui-engine-graphics = { workspace = true }
+sytui-engine-layout = { workspace = true }
+sytui-engine-paint = { workspace = true }
+sytui-engine-text = { workspace = true }
+sytui-protocol = { workspace = true }
+tiny-skia = { version = "0.12.0", default-features = false, features = ["std", "simd"] }
+
+[lints]
+workspace = true

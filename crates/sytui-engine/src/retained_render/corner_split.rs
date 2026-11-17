@@ -16,7 +16,7 @@ use super::planning::{align_to_cells, context_is_descendant, graphics_node_bound
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::CellInterior;
-use crate::raster::ClipShape;
+use crate::RasterClipShape;
 use crate::{
     CornerRadii, FramePipelineError, PaintClipShape, PaintContextId, PaintNode, PaintOrder,
     PaintOrderEntry, PaintRect, PaintStackingContextKind, PaintTransform, PixelGeometry,
@@ -128,10 +128,10 @@ fn solid_over(bounds: PaintRect, radii: CornerRadii, inner: PaintRect) -> bool {
 /// Whether cells clip `bounds` with `radii` exactly as `shape` does: a
 /// rectangle, the box's own rounding, or a rounded ancestor whose arcs pass
 /// clear of the box.
-fn clip_is_cell_exact(shape: &ClipShape<'_>, bounds: PaintRect, radii: CornerRadii) -> bool {
+fn clip_is_cell_exact(shape: &RasterClipShape<'_>, bounds: PaintRect, radii: CornerRadii) -> bool {
     let clip = match shape {
-        ClipShape::Rect(_) => return true,
-        ClipShape::Paint(clip) => clip,
+        RasterClipShape::Rect(_) => return true,
+        RasterClipShape::Paint(clip) => clip,
     };
     if clip.transform() != PaintTransform::identity() {
         return false;
@@ -254,8 +254,8 @@ fn visible(
     let mut visible = window;
     for shape in scope_shapes(order, context, None) {
         let bounds = match shape {
-            ClipShape::Rect(rect) => rect,
-            ClipShape::Paint(clip) => {
+            RasterClipShape::Rect(rect) => rect,
+            RasterClipShape::Paint(clip) => {
                 if clip.transform() != PaintTransform::identity() {
                     return Some(window);
                 }

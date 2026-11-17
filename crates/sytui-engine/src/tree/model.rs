@@ -27,7 +27,7 @@ impl Engine {
             ),
             text_fonts: std::rc::Rc::default(),
             raster_cache: std::rc::Rc::default(),
-            diagnostics: crate::frame_trace::FrameDiagnostics::default(),
+            diagnostics: crate::FrameDiagnostics::default(),
         }
     }
 
@@ -37,7 +37,7 @@ impl Engine {
             state: EngineState::new(Limits::default(), measurement_limits, crate::MAX_LAYOUT_NODES),
             text_fonts: std::rc::Rc::default(),
             raster_cache: std::rc::Rc::default(),
-            diagnostics: crate::frame_trace::FrameDiagnostics::default(),
+            diagnostics: crate::FrameDiagnostics::default(),
         }
     }
 
@@ -50,7 +50,7 @@ impl Engine {
             state: EngineState::new(limits, measurement_limits, limits.max_records() as usize),
             text_fonts: std::rc::Rc::default(),
             raster_cache: std::rc::Rc::default(),
-            diagnostics: crate::frame_trace::FrameDiagnostics::default(),
+            diagnostics: crate::FrameDiagnostics::default(),
         }
     }
 

@@ -115,8 +115,8 @@ fn rectangular_visible_bounds(
     let mut rounded = Vec::new();
     for shape in &shapes {
         let clip_bounds = match shape {
-            ClipShape::Rect(rect) => *rect,
-            ClipShape::Paint(clip) => {
+            RasterClipShape::Rect(rect) => *rect,
+            RasterClipShape::Paint(clip) => {
                 if clip.transform() != crate::PaintTransform::identity()
                     || clip.space() != crate::PaintClipSpace::Local
                 {

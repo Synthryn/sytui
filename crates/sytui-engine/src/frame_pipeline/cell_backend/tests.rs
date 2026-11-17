@@ -70,7 +70,7 @@ fn vector_summary_is_clipped_to_reserved_box_without_geometry_changes() {
     assert_eq!(row(&frame, 3), "          ");
 }
 
-fn style_of(frame: &CompositeFrame, row: usize, column: usize) -> crate::render::AnsiStyle {
+fn style_of(frame: &CompositeFrame, row: usize, column: usize) -> crate::AnsiStyle {
     AnsiStyleTable::new().get(frame.screen().cell(row, column).expect("cell").style())
 }
 

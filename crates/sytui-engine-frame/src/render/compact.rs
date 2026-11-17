@@ -5,7 +5,7 @@ use super::*;
 /// Host style tables remain the preferred public engine API. The marker keeps
 /// the retained native path self-contained when a host sends ordinary named
 /// paint values without separately constructing an ANSI style table.
-pub(crate) const COMPACT_STYLE_MARKER: u64 = 1_u64 << 63;
+pub const COMPACT_STYLE_MARKER: u64 = 1_u64 << 63;
 const COMPACT_LEGACY_COLOR_MASK: u64 = 0x1ff;
 const COMPACT_COLOR_FIELD_MASK: u64 = 0x1ff_ffff;
 const COMPACT_TRUECOLOR_TAG: u64 = 1_u64 << 24;
@@ -26,7 +26,7 @@ const COMPACT_LEGACY_BACKGROUND_MASK: u64 =
 // payload from the legacy ANSI16/ANSI256 code in the low nine bits.
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) enum CompactColor {
+pub enum CompactColor {
     Default,
     Ansi16(u8),
     Ansi256(u8),
@@ -34,7 +34,7 @@ pub(crate) enum CompactColor {
 }
 
 /// Pack an emphasis list and two compact colors into one compact text style.
-pub(crate) fn compact_style_from_parts(
+pub fn compact_style_from_parts(
     emphasis: Option<&str>,
     foreground: CompactColor,
     background: CompactColor,
@@ -68,10 +68,7 @@ pub(crate) const fn without_inverse(style: TextStyle) -> TextStyle {
 
 /// The compact style that paints `palette` as a background or foreground, when
 /// it names a palette entry (`default` is the absence of a color, not an entry).
-pub(crate) fn compact_palette_style(
-    palette: crate::PaletteColor,
-    background: bool,
-) -> Option<TextStyle> {
+pub fn compact_palette_style(palette: crate::PaletteColor, background: bool) -> Option<TextStyle> {
     let color = match palette {
         crate::PaletteColor::Default => return None,
         crate::PaletteColor::Ansi16(index) => CompactColor::Ansi16(index),
@@ -82,14 +79,14 @@ pub(crate) fn compact_palette_style(
 }
 
 /// A compact style that swaps the default foreground and background.
-pub(crate) const fn compact_reverse_style() -> TextStyle {
+pub const fn compact_reverse_style() -> TextStyle {
     TextStyle::new(COMPACT_STYLE_MARKER | COMPACT_INVERSE)
 }
 
 /// A compact style painting an opaque RGB color as the background or foreground,
 /// quantized to the palette of the output's color depth so the screen holds
 /// what the terminal shows.
-pub(crate) fn compact_rgb_style(
+pub fn compact_rgb_style(
     red: u8,
     green: u8,
     blue: u8,
@@ -206,7 +203,7 @@ fn compact_attributes(emphasis: Option<&str>) -> u64 {
 }
 
 /// The channels of a `truecolor:rrggbb` or `truecolor:rrggbbaa` color.
-pub(crate) fn truecolor_rgba(value: &str) -> Option<(u8, u8, u8, u8)> {
+pub fn truecolor_rgba(value: &str) -> Option<(u8, u8, u8, u8)> {
     let normalized = value.to_ascii_lowercase();
     let hex =
         normalized.strip_prefix("truecolor:").or_else(|| normalized.strip_prefix("truecolor-"))?;
@@ -219,14 +216,14 @@ pub(crate) fn truecolor_rgba(value: &str) -> Option<(u8, u8, u8, u8)> {
     Some((red, green, blue, alpha))
 }
 
-pub(crate) fn property_text(value: &PropertyValue) -> Option<&str> {
+pub fn property_text(value: &PropertyValue) -> Option<&str> {
     match value {
         PropertyValue::Text(value) => Some(value.as_str()),
         _ => None,
     }
 }
 
-pub(crate) fn compact_color(value: &str) -> Option<CompactColor> {
+pub fn compact_color(value: &str) -> Option<CompactColor> {
     let normalized = value.to_ascii_lowercase();
     let named = normalized
         .strip_prefix("ansi16:")

@@ -1,4 +1,4 @@
-use crate::raster::RasterCanvas;
+use crate::RasterCanvas;
 use crate::{PaintColor, PaintNode, PaintRect};
 #[test]
 fn check_mark_raster_has_ink_only_inside_reserved_box() {

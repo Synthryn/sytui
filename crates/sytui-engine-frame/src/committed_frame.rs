@@ -19,7 +19,7 @@ pub struct FrameWarning {
 }
 
 impl FrameWarning {
-    pub(crate) const fn new(code: &'static str, source_order: u64, message: &'static str) -> Self {
+    pub const fn new(code: &'static str, source_order: u64, message: &'static str) -> Self {
         Self { code, source_order, message }
     }
 
@@ -94,13 +94,13 @@ impl FramePipelineOptions {
 /// Paint is retained even when graphics are unavailable or exceed their budget.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct FramePaintSnapshot {
-    pub(crate) paint: std::sync::Arc<crate::PaintIR>,
-    pub(crate) validation_scratch: usize,
+    pub paint: std::sync::Arc<crate::PaintIR>,
+    pub validation_scratch: usize,
     geometry: Option<crate::PixelGeometryIdentity>,
 }
 
 impl FramePaintSnapshot {
-    pub(crate) fn new(
+    pub fn new(
         paint: crate::PaintIR,
         validation_scratch: usize,
         geometry: Option<crate::PixelGeometryIdentity>,
@@ -120,7 +120,7 @@ impl FramePaintSnapshot {
         self.geometry.as_ref()
     }
 
-    pub(crate) fn rich_style_bytes(&self) -> Option<usize> {
+    pub fn rich_style_bytes(&self) -> Option<usize> {
         self.paint.rich_style_bytes(crate::RichStyleMeasure::Resident)
     }
 }
@@ -187,7 +187,7 @@ impl CommittedFrame {
 
     /// Attach a validated graphics plan without changing the cell artifact.
     #[must_use]
-    pub(crate) fn with_graphics(mut self, graphics: GraphicsFramePlan) -> Self {
+    pub fn with_graphics(mut self, graphics: GraphicsFramePlan) -> Self {
         self.graphics = graphics;
         self
     }
@@ -273,7 +273,7 @@ impl From<GraphicsFramePlanError> for FramePipelineError {
     }
 }
 
-pub(crate) fn finish_frame(
+pub fn finish_frame(
     previous: Option<&crate::CompositeFrame>,
     revision: u64,
     mut composite: CompositeFrame,
@@ -290,7 +290,7 @@ pub(crate) fn finish_frame(
     // Control-free output cannot seek back to a changed cell. Rebuild the
     // complete screen for plain or cursor-less routes so the stream remains a
     // usable snapshot instead of a sparse patch.
-    let diff_span = crate::perf_spans::Span::start(crate::perf_spans::Stage::Diff);
+    let diff_span = crate::Span::start(crate::Stage::Diff);
     let diff = if options.ansi.full_frame
         || options.ansi.plain_output
         || !options.ansi.capabilities.cursor
@@ -315,7 +315,7 @@ pub(crate) fn finish_frame(
         previous.and_then(|frame| frame.cursor()).and_then(|cursor| cursor.color()),
     );
     diagnostics.enter(crate::FramePhase::Output);
-    let _ansi_span = crate::perf_spans::Span::start(crate::perf_spans::Stage::Ansi);
+    let _ansi_span = crate::Span::start(crate::Stage::Ansi);
     let ansi = if previous.is_none()
         && !diff.is_noop()
         && !options.ansi.full_frame

@@ -8,12 +8,12 @@ use super::model::{DirectRasterGroup, PlacementPaint, Shared, contains_rect, int
 use super::text::TextRaster;
 use super::validation::{end_point, gradient_line};
 use crate::StyleIR;
-use crate::raster::{ClipShape, RasterCanvas};
 use crate::{
     EngineError, FramePipelineError, GradientStop, GraphicsBudget, NativeTextSource, PaintClip,
     PaintClipChain, PaintNode, PaintOrder, PaintPoint, PaintRect, PaintResourceRef,
     RasterPromotionContext, RasterPromotionReason, RgbaSurface, StackingMetadata,
 };
+use crate::{RasterCanvas, RasterClipShape};
 
 mod border;
 mod context;
@@ -399,9 +399,8 @@ fn raster_group<'a, 'b: 'a>(
         }
         let mask = match masks.entry(entry.context) {
             std::collections::btree_map::Entry::Occupied(slot) => slot.into_mut(),
-            std::collections::btree_map::Entry::Vacant(slot) => slot.insert(
-                crate::raster::clip_mask(bounds, scope_shapes(order, entry.context, Some(root)))?,
-            ),
+            std::collections::btree_map::Entry::Vacant(slot) => slot
+                .insert(crate::clip_mask(bounds, scope_shapes(order, entry.context, Some(root)))?),
         }
         .as_ref();
         let target = layers.last_mut().map_or(&mut base, |(_, canvas, _)| canvas);
@@ -417,7 +416,7 @@ fn raster_group<'a, 'b: 'a>(
     while !layers.is_empty() {
         pop_layer(&mut layers, &mut base, shared.corner);
     }
-    if let Some(mask) = crate::raster::clip_mask(bounds, group_mask_shapes(order, root, bounds))? {
+    if let Some(mask) = crate::clip_mask(bounds, group_mask_shapes(order, root, bounds))? {
         base.apply_mask(&mask);
     }
     base.scale_opacity(effective_context_opacity(order, root));
@@ -467,7 +466,7 @@ pub(super) fn scope_shapes<'a>(
     order: &PaintOrder<'a>,
     context: crate::PaintContextId,
     stop: Option<crate::PaintContextId>,
-) -> Vec<ClipShape<'a>> {
+) -> Vec<RasterClipShape<'a>> {
     let mut shapes = Vec::new();
     let mut current = Some(context);
     while let Some(id) = current {
@@ -482,13 +481,13 @@ pub(super) fn scope_shapes<'a>(
 }
 
 fn extend_scope_shapes<'a>(
-    shapes: &mut Vec<ClipShape<'a>>,
+    shapes: &mut Vec<RasterClipShape<'a>>,
     scope: Option<crate::PaintStackingScope<'a>>,
 ) {
     match scope {
-        Some(crate::PaintStackingScope::Clip(rect)) => shapes.push(ClipShape::Rect(rect)),
+        Some(crate::PaintStackingScope::Clip(rect)) => shapes.push(RasterClipShape::Rect(rect)),
         Some(crate::PaintStackingScope::ClipChain(chain)) => {
-            shapes.extend(chain.clips().iter().map(ClipShape::Paint));
+            shapes.extend(chain.clips().iter().map(RasterClipShape::Paint));
         }
         None => {}
     }
@@ -503,7 +502,7 @@ pub(super) fn group_mask_shapes<'a>(
     order: &PaintOrder<'a>,
     root: crate::PaintContextId,
     bounds: PaintRect,
-) -> Vec<ClipShape<'a>> {
+) -> Vec<RasterClipShape<'a>> {
     let mut shapes = scope_shapes(order, root, None);
     shapes.retain(|shape| !cuts_as_rect(shape, bounds));
     shapes
@@ -511,10 +510,10 @@ pub(super) fn group_mask_shapes<'a>(
 
 /// Whether `shape` keeps of `bounds` exactly what its bounding rectangle keeps:
 /// a rectangle, or a rounded rectangle whose arcs pass clear of `bounds`.
-fn cuts_as_rect(shape: &ClipShape<'_>, bounds: PaintRect) -> bool {
+fn cuts_as_rect(shape: &RasterClipShape<'_>, bounds: PaintRect) -> bool {
     let clip = match shape {
-        ClipShape::Rect(_) => return true,
-        ClipShape::Paint(clip) => clip,
+        RasterClipShape::Rect(_) => return true,
+        RasterClipShape::Paint(clip) => clip,
     };
     if clip.transform() != crate::PaintTransform::identity()
         || clip.space() != crate::PaintClipSpace::Local

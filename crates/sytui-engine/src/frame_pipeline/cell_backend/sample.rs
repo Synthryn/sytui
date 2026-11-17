@@ -1,11 +1,11 @@
 use super::*;
 
 pub(super) fn rgb_background(color: Rgb, depth: AnsiColorDepth) -> TextStyle {
-    crate::render::compact_rgb_style(color.0, color.1, color.2, true, depth)
+    crate::compact_rgb_style(color.0, color.1, color.2, true, depth)
 }
 
 pub(super) fn rgb_foreground(color: Rgb, depth: AnsiColorDepth) -> TextStyle {
-    crate::render::compact_rgb_style(color.0, color.1, color.2, false, depth)
+    crate::compact_rgb_style(color.0, color.1, color.2, false, depth)
 }
 
 pub(super) fn mul255(left: u8, right: u8) -> u8 {

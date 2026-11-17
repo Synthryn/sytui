@@ -33,20 +33,20 @@ mod path_tests;
 pub(crate) const MAX_RASTER_SHADOW_BLUR_RADIUS: u32 = 64;
 
 /// One premultiplied raster target positioned in absolute device pixels.
-pub(crate) struct RasterCanvas {
+pub struct RasterCanvas {
     pixmap: Pixmap,
     bounds: PaintRect,
 }
 
 impl RasterCanvas {
-    pub(crate) fn new(bounds: PaintRect) -> Result<Self, FramePipelineError> {
+    pub fn new(bounds: PaintRect) -> Result<Self, FramePipelineError> {
         let pixmap = Pixmap::new(bounds.width, bounds.height)
             .ok_or_else(|| raster_error("raster canvas dimensions are empty or too large"))?;
         Ok(Self { pixmap, bounds })
     }
 
     /// Paint one primitive node; non-primitive nodes paint nothing.
-    pub(crate) fn draw(
+    pub fn draw(
         &mut self,
         node: &PaintNode,
         mask: Option<&Mask>,
@@ -74,13 +74,7 @@ impl RasterCanvas {
 
     /// Composite rasterized text with its top-left corner at absolute device
     /// pixel (`x`, `y`), restricted by the optional scope `mask`.
-    pub(crate) fn draw_text(
-        &mut self,
-        text: &crate::RasterText,
-        x: i32,
-        y: i32,
-        mask: Option<&Mask>,
-    ) {
+    pub fn draw_text(&mut self, text: &crate::RasterText, x: i32, y: i32, mask: Option<&Mask>) {
         let Some(image) = PixmapRef::from_bytes(&text.rgba, text.width, text.height) else {
             return;
         };
@@ -100,13 +94,13 @@ impl RasterCanvas {
     }
 
     /// Composite another canvas with the same bounds using one group opacity.
-    pub(crate) fn composite(&mut self, layer: &Self, opacity: u8) {
+    pub fn composite(&mut self, layer: &Self, opacity: u8) {
         self.blend(layer, opacity, BlendMode::SourceOver);
     }
 
     /// Composite another canvas with the same bounds over the paint this one already holds,
     /// keeping this canvas's coverage: the layer shows only where there is paint under it.
-    pub(crate) fn composite_inside(&mut self, layer: &Self, opacity: u8) {
+    pub fn composite_inside(&mut self, layer: &Self, opacity: u8) {
         self.blend(layer, opacity, BlendMode::SourceAtop);
     }
 
@@ -120,7 +114,7 @@ impl RasterCanvas {
     }
 
     /// Make every pixel inside `bounds` transparent.
-    pub(crate) fn clear(&mut self, bounds: PaintRect) -> Result<(), FramePipelineError> {
+    pub fn clear(&mut self, bounds: PaintRect) -> Result<(), FramePipelineError> {
         let local = self.local(bounds)?;
         let paint = Paint { blend_mode: BlendMode::Clear, anti_alias: false, ..Paint::default() };
         if let Some(rect) = Rect::from_xywh(local.0, local.1, local.2, local.3) {
@@ -130,12 +124,12 @@ impl RasterCanvas {
     }
 
     /// Keep only pixels covered by `mask`, scaling partial coverage.
-    pub(crate) fn apply_mask(&mut self, mask: &Mask) {
+    pub fn apply_mask(&mut self, mask: &Mask) {
         self.pixmap.apply_mask(mask);
     }
 
     /// Multiply every pixel by one opacity.
-    pub(crate) fn scale_opacity(&mut self, opacity: u8) {
+    pub fn scale_opacity(&mut self, opacity: u8) {
         if opacity == u8::MAX {
             return;
         }
@@ -145,7 +139,7 @@ impl RasterCanvas {
     }
 
     /// Convert to straight-alpha RGBA, or `None` when nothing is visible.
-    pub(crate) fn into_surface(self) -> Result<Option<RgbaSurface>, FramePipelineError> {
+    pub fn into_surface(self) -> Result<Option<RgbaSurface>, FramePipelineError> {
         if self.pixmap.data().chunks_exact(4).all(|pixel| pixel[3] == 0) {
             return Ok(None);
         }
@@ -347,7 +341,7 @@ impl RasterCanvas {
 }
 
 /// Device-pixel bounds touched by a shadow after offset, spread and blur.
-pub(crate) fn shadow_effect_bounds(
+pub fn shadow_effect_bounds(
     bounds: PaintRect,
     offset: PaintPoint,
     blur_radius: u32,
@@ -379,15 +373,15 @@ pub(crate) fn shadow_effect_bounds(
 ///
 /// Every entry intersects. Returns `Ok(None)` for an empty clip list and an
 /// error for shapes this painter cannot represent exactly.
-pub(crate) fn clip_mask<'a>(
+pub fn clip_mask<'a>(
     bounds: PaintRect,
-    clips: impl IntoIterator<Item = ClipShape<'a>>,
+    clips: impl IntoIterator<Item = RasterClipShape<'a>>,
 ) -> Result<Option<Mask>, FramePipelineError> {
     let mut mask: Option<Mask> = None;
     for clip in clips {
         let (rect, radii) = match clip {
-            ClipShape::Rect(rect) => (rect, CornerRadii::default()),
-            ClipShape::Paint(clip) => {
+            RasterClipShape::Rect(rect) => (rect, CornerRadii::default()),
+            RasterClipShape::Paint(clip) => {
                 if clip.transform() != PaintTransform::identity()
                     || clip.space() == PaintClipSpace::Parent
                 {
@@ -431,7 +425,7 @@ pub(crate) fn clip_mask<'a>(
 
 /// One clip contributing to a raster coverage mask.
 #[derive(Clone, Copy)]
-pub(crate) enum ClipShape<'a> {
+pub enum RasterClipShape<'a> {
     Rect(PaintRect),
     Paint(&'a PaintClip),
 }

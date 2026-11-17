@@ -39,7 +39,7 @@ impl Lowering<'_> {
             self.fill_cells(order, z_index, scope, rect, color);
             for (cell, behind) in corners {
                 let style = behind.map_or_else(
-                    || TextStyle::new(crate::render::COMPACT_STYLE_MARKER),
+                    || TextStyle::new(crate::COMPACT_STYLE_MARKER),
                     |behind| rgb_background(behind, self.depth),
                 );
                 self.push_background(order, z_index, cell, style);
@@ -55,7 +55,7 @@ impl Lowering<'_> {
             // wherever its image is transparent (outside a rounded corner).
             if scope.opaque_groups && color.alpha == u8::MAX {
                 let style = self.backdrop.at(rect).map_or_else(
-                    || TextStyle::new(crate::render::COMPACT_STYLE_MARKER),
+                    || TextStyle::new(crate::COMPACT_STYLE_MARKER),
                     |behind| rgb_background(behind, self.depth),
                 );
                 self.push_background(order, z_index, rect, style);
@@ -74,7 +74,7 @@ impl Lowering<'_> {
             // Only an explicit `default` fills: it clears what lies beneath
             // with the terminal's own background. Plain transparency does not.
             if color.palette == Some(PaletteColor::Default) {
-                let style = TextStyle::new(crate::render::COMPACT_STYLE_MARKER);
+                let style = TextStyle::new(crate::COMPACT_STYLE_MARKER);
                 self.push_background(order, z_index, rect, style);
             }
             return Ok(());
@@ -126,7 +126,7 @@ impl Lowering<'_> {
                     order,
                     z_index,
                     rect,
-                    TextStyle::new(crate::render::COMPACT_STYLE_MARKER),
+                    TextStyle::new(crate::COMPACT_STYLE_MARKER),
                 );
             }
             return Ok(());

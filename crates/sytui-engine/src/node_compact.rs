@@ -4,9 +4,7 @@ use sytui_protocol::PropertyValue;
 
 use crate::TextStyle;
 use crate::node::RetainedNode;
-use crate::render::{
-    CompactColor, compact_color, compact_style_from_parts, property_text, truecolor_rgba,
-};
+use crate::{CompactColor, compact_color, compact_style_from_parts, property_text, truecolor_rgba};
 
 /// Encode the bounded paint/emphasis values retained on one host node.
 pub(crate) fn compact_style_for_node(node: &RetainedNode) -> TextStyle {

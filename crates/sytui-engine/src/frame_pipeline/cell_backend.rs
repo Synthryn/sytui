@@ -554,7 +554,7 @@ impl Lowering<'_> {
 
     fn push_behind(&mut self, order: u64, z_index: i32, rect: PaintRect, behind: Option<Rgb>) {
         let style = behind.map_or_else(
-            || TextStyle::new(crate::render::COMPACT_STYLE_MARKER),
+            || TextStyle::new(crate::COMPACT_STYLE_MARKER),
             |behind| rgb_background(behind, self.depth),
         );
         self.push_background(order, z_index, rect, style);
@@ -610,7 +610,7 @@ impl Lowering<'_> {
         // opacity; a glyph the cells draw above it takes the faded colour itself. Over
         // an unknown backdrop the alpha is whole and only the background goes.
         if scope.pixels || (scope.in_group() && !concealed) {
-            surface = surface.with_fade(crate::compositor::Fade {
+            surface = surface.with_fade(crate::Fade {
                 backdrop: scope.base.unwrap_or_default(),
                 alpha: scope.alpha,
                 depth: self.depth,

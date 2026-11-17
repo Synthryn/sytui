@@ -13,9 +13,9 @@ use std::fmt;
 use sytui_protocol::{NodeId, PropertyValue};
 use tiny_skia::Mask;
 
+use crate::RasterCanvas;
 use crate::frame_pipeline::{CellSidecar, build_cell_sidecar, text_frame_for_node};
 use crate::layout_mapping::{LayoutMapper, display_size, proportional_display_request, text_cells};
-use crate::raster::RasterCanvas;
 use crate::{
     AnsiColor, AnsiStyleTable, EngineError, EngineState, FontFamily, FontRequest, FontSystem,
     FramePipelineError, FramePipelineOptions, GlyphAtlas, LayoutPlacement, LayoutResult,

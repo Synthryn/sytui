@@ -302,7 +302,7 @@ pub(super) fn style_clip(
     has_outline: bool,
 ) -> Result<Option<PaintRect>, FramePipelineError> {
     let output_bounds = if let Some(shadow) = style.paint().shadow() {
-        crate::raster::shadow_effect_bounds(
+        crate::shadow_effect_bounds(
             bounds,
             PaintPoint::new(scale.signed_px(shadow.offset_x()), scale.signed_px(shadow.offset_y())),
             scale.px(shadow.blur_radius()),

@@ -19,7 +19,7 @@ fn square(low: i32, high: i32) -> Vec<C> {
 fn draw(path: Path, clips: &[PaintClip]) -> RgbaSurface {
     let bounds = PaintRect::new(0, 0, 16, 16);
     let mut canvas = RasterCanvas::new(bounds).expect("canvas");
-    let mask = clip_mask(bounds, clips.iter().map(ClipShape::Paint)).expect("mask");
+    let mask = clip_mask(bounds, clips.iter().map(RasterClipShape::Paint)).expect("mask");
     canvas.draw(&PaintNode::Path(path), mask.as_ref()).expect("draw");
     canvas.into_surface().expect("surface").expect("ink")
 }

@@ -48,9 +48,19 @@
       "sytui-protocol"
     ],
     "sytui-engine-grid": ["sytui-engine-layout", "sytui-engine-style", "sytui-protocol"],
+    "sytui-engine-frame": [
+      "sytui-engine-core",
+      "sytui-engine-css",
+      "sytui-engine-graphics",
+      "sytui-engine-layout",
+      "sytui-engine-paint",
+      "sytui-engine-text",
+      "sytui-protocol"
+    ],
     "sytui-engine": [
       "sytui-engine-core",
       "sytui-engine-css",
+      "sytui-engine-frame",
       "sytui-engine-graphics",
       "sytui-engine-grid",
       "sytui-engine-inspection",

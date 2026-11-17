@@ -40,7 +40,7 @@ use preflight::*;
     reason = "Retained graphics admission keeps style, paint, raster, and placement order atomic."
 )]
 pub(crate) fn derive_graphics_plan_with_budget(
-    snapshot: &crate::committed_frame::FramePaintSnapshot,
+    snapshot: &crate::FramePaintSnapshot,
     geometry: &PixelGeometry,
     previous: Option<&GraphicsFramePlan>,
     profile: RasterPromotionProfile,
@@ -311,7 +311,7 @@ pub(crate) fn build_retained_paint(
     layout: &LayoutResult,
     geometry: Option<&PixelGeometry>,
     rich_budget: &mut Option<&mut dyn crate::RichStyleBudget>,
-) -> Result<crate::committed_frame::FramePaintSnapshot, FramePipelineError> {
+) -> Result<crate::FramePaintSnapshot, FramePipelineError> {
     let _span = crate::perf_spans::Span::start(crate::perf_spans::Stage::PaintBuild);
     let mut records = Vec::new();
     let mut records_rich = false;
@@ -514,11 +514,7 @@ pub(crate) fn build_retained_paint(
         crate::PaintIR::from_nodes(paint_nodes.nodes)
             .map_err(|error| FramePipelineError::Graphics(error.into()))
     })?;
-    Ok(crate::committed_frame::FramePaintSnapshot::new(
-        paint,
-        scratch,
-        geometry.map(PixelGeometry::identity),
-    ))
+    Ok(crate::FramePaintSnapshot::new(paint, scratch, geometry.map(PixelGeometry::identity)))
 }
 
 /// Expand raster bounds to whole cells. Kitty scales an image to the cells it
@@ -609,7 +605,7 @@ pub(super) fn graphics_node_bounds(
 ) -> Result<Option<PaintRect>, FramePipelineError> {
     match node {
         PaintNode::Shadow(shadow) if shadow.inset => Ok(Some(shadow.bounds)),
-        PaintNode::Shadow(shadow) => crate::raster::shadow_effect_bounds(
+        PaintNode::Shadow(shadow) => crate::shadow_effect_bounds(
             shadow.bounds,
             shadow.offset,
             shadow.blur_radius,

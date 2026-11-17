@@ -79,15 +79,15 @@ pub struct PaintSurface {
 
 /// Group opacity applied to a surface's own text colors.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) struct Fade {
+pub struct Fade {
     /// The opaque color the group composites against.
-    pub(crate) backdrop: (u8, u8, u8),
+    pub backdrop: (u8, u8, u8),
     /// The group's opacity, `0..=255`.
-    pub(crate) alpha: u8,
+    pub alpha: u8,
     /// The color depth the faded colors are quantized to.
-    pub(crate) depth: crate::AnsiColorDepth,
+    pub depth: crate::AnsiColorDepth,
     /// Whether the cells show the text's own background; an image above them may hold it.
-    pub(crate) background: bool,
+    pub background: bool,
 }
 
 impl PaintSurface {
@@ -240,7 +240,7 @@ impl PaintSurface {
     /// backgrounds beneath this surface, so an inverted cell background would
     /// be hidden and leave glyphs in the background color.
     #[must_use]
-    pub(crate) const fn with_inverse_hidden(mut self) -> Self {
+    pub const fn with_inverse_hidden(mut self) -> Self {
         self.inverse_hidden = true;
         self
     }
@@ -248,7 +248,7 @@ impl PaintSurface {
     /// Keep this surface's text in the cells for selection and copy, but
     /// conceal the glyphs: another layer draws them.
     #[must_use]
-    pub(crate) const fn with_concealed(mut self) -> Self {
+    pub const fn with_concealed(mut self) -> Self {
         self.concealed = true;
         self
     }
@@ -256,7 +256,7 @@ impl PaintSurface {
     /// Blend this surface's own foreground and background colors toward a
     /// backdrop, as a translucent group composites its text.
     #[must_use]
-    pub(crate) const fn with_fade(mut self, fade: Fade) -> Self {
+    pub const fn with_fade(mut self, fade: Fade) -> Self {
         self.fade = Some(fade);
         self
     }
@@ -313,7 +313,7 @@ pub struct CompositeFrame {
 }
 
 impl CompositeFrame {
-    pub(crate) fn with_warnings(mut self, warnings: Vec<crate::FrameWarning>) -> Self {
+    pub fn with_warnings(mut self, warnings: Vec<crate::FrameWarning>) -> Self {
         self.warnings = warnings;
         self
     }

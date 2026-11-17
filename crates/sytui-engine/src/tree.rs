@@ -46,7 +46,7 @@ pub struct Engine {
     /// surfaces of the engine it was cloned from.
     raster_cache: std::rc::Rc<std::cell::RefCell<crate::retained_render::RasterCache>>,
     /// Opt-in phase timing and frame-producer observations; disarmed by default.
-    diagnostics: crate::frame_trace::FrameDiagnostics,
+    diagnostics: crate::FrameDiagnostics,
 }
 
 impl Engine {

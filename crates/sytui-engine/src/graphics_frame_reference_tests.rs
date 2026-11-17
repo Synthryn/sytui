@@ -114,14 +114,12 @@ fn reference_paint() -> PaintIR {
 
 fn reference_raster(paint: &PaintIR) -> RgbaSurface {
     let bounds = PaintRect::new(0, 0, 16, 8);
-    let mut canvas = crate::raster::RasterCanvas::new(bounds).expect("raster canvas");
+    let mut canvas = crate::RasterCanvas::new(bounds).expect("raster canvas");
     canvas.draw(&paint.nodes()[0], None).expect("shadow raster");
     canvas.draw(&paint.nodes()[1], None).expect("panel raster");
-    let gradient_clip = crate::raster::clip_mask(
-        bounds,
-        [crate::raster::ClipShape::Rect(PaintRect::new(2, 2, 8, 4))],
-    )
-    .expect("gradient clip");
+    let gradient_clip =
+        crate::clip_mask(bounds, [crate::RasterClipShape::Rect(PaintRect::new(2, 2, 8, 4))])
+            .expect("gradient clip");
     canvas.draw(&paint.nodes()[2], gradient_clip.as_ref()).expect("gradient raster");
     canvas.into_surface().expect("raster surface").expect("visible raster")
 }

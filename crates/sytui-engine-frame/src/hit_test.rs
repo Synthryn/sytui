@@ -437,7 +437,7 @@ impl HitTestIndex {
     }
 
     /// Removes regions, modal scope and captures owned by any listed node ID.
-    pub(crate) fn remove_nodes(&mut self, node_ids: &[sytui_protocol::NodeId]) {
+    pub fn remove_nodes(&mut self, node_ids: &[sytui_protocol::NodeId]) {
         self.regions.retain(|region| {
             !node_ids.contains(&region.target.node())
                 && !node_ids.contains(&region.owner.node())
