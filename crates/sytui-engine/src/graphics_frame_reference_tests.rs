@@ -1,5 +1,5 @@
-use crate::style_ir::{OpacityIntent, StyleBorder, StyleIR, StyleLayout, StylePaint};
 use crate::*;
+use crate::{OpacityIntent, StyleBorder, StyleIR, StyleLayout, StylePaint};
 
 fn resource() -> GraphicsFrameResource {
     GraphicsFrameResource::new(PaintResourceRef::image(1, 1).expect("resource"), 2, 2, [255; 16])

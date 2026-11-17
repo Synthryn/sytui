@@ -130,7 +130,7 @@ impl EngineState {
                 total = total
                     .checked_add(bytes)
                     .and_then(|value| {
-                        value.checked_add(crate::style_value_residency::btree_entry_bytes::<
+                        value.checked_add(crate::btree_entry_bytes::<
                             crate::StyleProgramId,
                             crate::StyleProgram,
                         >()?)

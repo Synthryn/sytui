@@ -1,13 +1,13 @@
 use std::collections::BTreeMap;
 
 use super::{AuthoringError, AuthoringResult, color, fields, theme::Theme};
-use crate::style_value_residency::{btree_entry_bytes, owned_value_bytes};
 use crate::{
     MAX_STYLE_THEME_REFERENCE_DEPTH, RichStyleBudget, STYLE_THEME_DEFAULT_NAMESPACE,
     StyleColorDepth, StyleSemanticColor, StyleTheme, StyleThemeChange, StyleThemeResolver,
     StyleToken, StyleTokenReference, StyleTokenValue, StyleValue,
 };
 use crate::{RichStyleMeasure, RichStyleScope};
+use crate::{btree_entry_bytes, owned_value_bytes};
 use sytui_protocol::{StyleAuthoringRecord, StylePaintColor as WireColor};
 
 #[derive(Clone, Copy, Eq, PartialEq)]
@@ -142,7 +142,7 @@ impl<'a> Colors<'a> {
         // `bg-inherit` is CSS `background-color: inherit`, resolved against the parent at paint
         // time; the legacy `inherit` marker stays reachable only through the paint patch.
         if kind == UtilityColor::Background && name == "inherit" {
-            return Ok(UtilitySelection::Intent(crate::style_catalog::CSS_INHERIT_BACKGROUND));
+            return Ok(UtilitySelection::Intent(crate::CSS_INHERIT_BACKGROUND));
         }
         if kind == UtilityColor::Background {
             if let Some(literal) = palette_literal(name)? {
@@ -248,7 +248,7 @@ impl<'a> Colors<'a> {
             match definitions[0].map(|definition| definition.value) {
                 Some(DefinitionValue::Text(value)) => return self.scalar_value(value, budget),
                 Some(DefinitionValue::Color(value)) => {
-                    return Ok(style_value(crate::style_ir::rich::lower_color(value, self.depth)));
+                    return Ok(style_value(crate::lower_color(value, self.depth)));
                 }
                 _ => {}
             }
@@ -314,11 +314,11 @@ impl<'a> Colors<'a> {
     }
 
     pub(super) fn literal_color(&self, value: crate::PaintColor) -> StyleValue {
-        style_value(crate::style_ir::rich::lower_color(value.into(), self.depth))
+        style_value(crate::lower_color(value.into(), self.depth))
     }
 
     fn lower(&self, value: StyleValue) -> AuthoringResult<StyleValue> {
-        Ok(style_value(crate::style_ir::rich::lower_color(wire_color(value)?, self.depth)))
+        Ok(style_value(crate::lower_color(wire_color(value)?, self.depth)))
     }
 
     fn has_source(&self, name: &str) -> AuthoringResult<bool> {
@@ -490,7 +490,7 @@ pub(super) fn palette_literal(name: &str) -> AuthoringResult<Option<&'static str
     if base.eq_ignore_ascii_case("transparent") {
         return Err(AuthoringError::Unsupported("non-opaque utility color"));
     }
-    let palette = crate::style_authoring_data::PALETTE;
+    let palette = crate::PALETTE;
     let index = palette.binary_search_by(|(key, _)| {
         key.bytes().cmp(base.bytes().map(|byte| byte.to_ascii_lowercase()))
     });

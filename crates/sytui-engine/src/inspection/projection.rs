@@ -14,7 +14,7 @@ use super::{
     StyleInspectionDiagnostic, StyleInspectionError, StyleProgramSourceInspection,
     StyleProgramSourceKind, StylePropertyInspection, StyleValueInspection, StyleWinnerInspection,
 };
-use crate::style_assignment::storage;
+use crate::storage;
 use crate::{StyleCatalogEntry, StyleProgram, StyleValue};
 
 /// Exact heap a program projection will own, computed without allocating.

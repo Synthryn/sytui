@@ -14,7 +14,7 @@ use super::{
     },
     validation::activate_token,
 };
-use crate::style_ir::StyleIR;
+use crate::StyleIR;
 use crate::{
     InternedUtilityList, StyleCatalog, StyleParameterBatch, StyleParameterError,
     StyleParameterInvalidation, StyleProgram, StyleProgramId, StyleTheme, StyleUtilityInterner,
@@ -641,17 +641,11 @@ impl<'catalog> StyleCache<'catalog> {
             if bytes != 0 {
                 let bytes = bytes
                     .checked_add(
-                        crate::style_value_residency::btree_entry_bytes::<
-                            UtilityInternId,
-                            CompilationEntry,
-                        >()
-                        .ok_or_else(rich::overflow)?,
+                        crate::btree_entry_bytes::<UtilityInternId, CompilationEntry>()
+                            .ok_or_else(rich::overflow)?,
                     )
                     .and_then(|bytes| {
-                        bytes.checked_add(crate::style_value_residency::btree_entry_bytes::<
-                            (u64, UtilityInternId),
-                            (),
-                        >()?)
+                        bytes.checked_add(crate::btree_entry_bytes::<(u64, UtilityInternId), ()>()?)
                     })
                     .ok_or_else(rich::overflow)?;
                 crate::reserve_rich(budget, bytes).map_err(StyleCacheError::Resource)?;
@@ -756,7 +750,7 @@ impl<'catalog> StyleCache<'catalog> {
 
 impl StyleCache<'_> {
     pub(crate) fn rich_style_bytes(&self, measure: crate::RichStyleMeasure) -> Option<usize> {
-        use crate::style_value_residency::btree_entry_bytes;
+        use crate::btree_entry_bytes;
         let mut bytes = 0_usize;
         for entry in self.compilations.values() {
             let owned = entry.compilation.rich_style_bytes(measure)?;

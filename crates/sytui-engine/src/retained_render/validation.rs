@@ -3,18 +3,16 @@ use crate::StyleUnitAxis;
 use crate::layout_mapping::PaintLengths;
 use crate::style_color::{ansi256_rgb, filter_paint_color, filter_style_color};
 use crate::style_css::{FilterFn, parse_chain};
-use crate::style_ir::{
-    GradientDirection, OpacityIntent, StyleBorder, StyleIR, StyleLayout, StylePaint,
-};
 use crate::style_programs::SHADOW_KEYS;
 use crate::{
     EngineError, FramePipelineError, GradientShape, LayoutAxis, LayoutInsets, LayoutLength,
     LayoutOverflow, NativeTextPolicy, PaintColor, PaintPoint, PaintRect, PaletteColor,
     StackingMetadata,
 };
+use crate::{GradientDirection, OpacityIntent, StyleBorder, StyleIR, StyleLayout, StylePaint};
 use sytui_protocol::PropertyValue;
 
-use crate::style_catalog::CSS_INHERIT_BACKGROUND;
+use crate::CSS_INHERIT_BACKGROUND;
 use sytui_protocol::{StyleGradientStop, StyleGradientValue, StyleShadowValue};
 
 pub(super) const STYLE_DIRECTION: &str = "direction";
@@ -284,7 +282,7 @@ pub(super) fn computed_style(
     clippy::needless_pass_by_value,
     reason = "Style construction errors are consumed by Result::map_err."
 )]
-fn style_error(error: crate::style_ir::StyleError) -> FramePipelineError {
+fn style_error(error: crate::StyleError) -> FramePipelineError {
     FramePipelineError::Engine(EngineError::invalid_input(error.message()))
 }
 

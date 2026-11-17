@@ -159,9 +159,7 @@ fn canonical_cascade_admits_only_winner_clones_and_settles_scratch() {
         })
         .sum();
     let output_bytes = catalog.len()
-        * (1024
-            + 12 * core::mem::size_of::<(StylePropertyId, crate::style_cascade::StyleCascadeValue)>(
-            ))
+        * (1024 + 12 * core::mem::size_of::<(StylePropertyId, crate::StyleCascadeValue)>())
         + initial_bytes
         + payload;
     assert_eq!(computed.owned_storage_bytes(), Some(output_bytes));
@@ -226,11 +224,8 @@ fn scalar_names_and_rich_theme_colors_keep_distinct_source_semantics() {
     ] {
         let actual = colors.resolve(name, mode, &mut scope).expect("color");
         assert_eq!(actual, expected);
-        let owned = crate::style_value_residency::owned_value_bytes(
-            &actual,
-            crate::RichStyleMeasure::Resident,
-        )
-        .expect("owned value");
+        let owned = crate::owned_value_bytes(&actual, crate::RichStyleMeasure::Resident)
+            .expect("owned value");
         drop(actual);
         scope.release_after_drop(owned).expect("drop returned color");
     }
@@ -352,7 +347,7 @@ fn typed_component_and_inline_patches_share_cascade_and_retained_projection() {
         .iter()
         .map(crate::StyleCascadeDeclaration::property)
         .collect::<std::collections::BTreeSet<_>>();
-    let style = crate::style_ir::StyleIR::try_from_cascade(catalog, &computed).expect("style");
+    let style = crate::StyleIR::try_from_cascade(catalog, &computed).expect("style");
     let retained = style
         .retained_styles(
             catalog,

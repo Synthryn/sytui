@@ -46,7 +46,7 @@ fn full_unicode_17_line_break_corpus_matches_the_adapter() {
         Ok(corpus) => assert_line_break_fixture(&corpus, CORPUS_VECTORS),
         Err(CorpusError::Unavailable(reason)) => report(&format!(
             "SKIPPED full line-break corpus: {reason}. Populate the cache with the command in \
-             the module doc of crates/sytui-engine/src/line_layout/conformance.rs \
+             the module doc of crates/sytui-engine-text/src/line_layout/conformance.rs \
              (target file {})",
             cache.join(CORPUS_FILE).display()
         )),

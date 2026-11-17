@@ -125,6 +125,97 @@ pub use sytui_engine_paint::{
     plan_raster_promotions, plan_raster_promotions_with_modal_marker,
     plan_raster_promotions_with_profile, render_custom_surface,
 };
+use sytui_engine_style::*;
+pub use sytui_engine_style::{
+    AnimationDeclaration, ByteSpan, CURRENT_STYLE_CATALOG_REVISION,
+    CURRENT_STYLE_EXTENSION_REVISION, CURRENT_STYLE_EXTENSIONS_REVISION,
+    CURRENT_STYLE_REGISTRY_REVISION, CompiledAnimation, CompiledKeyframes, CompiledMotionKeyframe,
+    CompiledMotionProperty, CompiledMotionTimeline, CompiledMotionValue, CompiledStyleDeclaration,
+    CompiledStyleValue, CompiledTransition, ComputedStyle, IMPORTANT_MARKERS_ACCEPTED,
+    InternedUtilityList, KeyframeSet, MAX_ARBITRARY_NESTING, MAX_CLASS_NAME_LENGTH,
+    MAX_CLASS_NAME_TOKENS, MAX_MOTION_DELAY_MS, MAX_MOTION_DURATION_MS,
+    MAX_MOTION_KEYFRAME_DECLARATIONS, MAX_MOTION_KEYFRAMES, MAX_MOTION_NAME_BYTES,
+    MAX_MOTION_OFFSET, MAX_MOTION_PROPERTIES, MAX_MOTION_REPEAT, MAX_MOTION_TIMELINES,
+    MAX_STYLE_ASSIGNMENT_CONTRIBUTORS, MAX_STYLE_ASSIGNMENT_ENTRIES,
+    MAX_STYLE_CASCADE_DECLARATIONS, MAX_STYLE_CUSTOM_PROPERTY_NAME_BYTES,
+    MAX_STYLE_DATA_STATE_ENTRIES, MAX_STYLE_DATA_STATE_KEY_BYTES, MAX_STYLE_DATA_STATE_VALUE_BYTES,
+    MAX_STYLE_ENUM_BYTES, MAX_STYLE_ENUM_VALUES, MAX_STYLE_EXTENSION_BYTES,
+    MAX_STYLE_EXTENSION_EXPANSION_BYTES, MAX_STYLE_EXTENSION_NAME_BYTES,
+    MAX_STYLE_EXTENSION_NAMESPACE_BYTES, MAX_STYLE_EXTENSION_RANGES, MAX_STYLE_EXTENSION_RECURSION,
+    MAX_STYLE_EXTENSION_SELECTOR_DEPTH, MAX_STYLE_EXTENSION_UTILITIES,
+    MAX_STYLE_EXTENSION_VALUE_BYTES, MAX_STYLE_EXTENSION_VALUES, MAX_STYLE_EXTENSION_VARIANTS,
+    MAX_STYLE_FRONTEND_METADATA_BYTES, MAX_STYLE_INITIAL_BYTES, MAX_STYLE_INITIAL_VALUE_BYTES,
+    MAX_STYLE_NAMESPACE_BYTES, MAX_STYLE_PROPERTY_NAME_BYTES, MAX_STYLE_REGISTRY_BYTES,
+    MAX_STYLE_REGISTRY_ENTRIES, MAX_STYLE_THEME_BYTES_VALUE, MAX_STYLE_THEME_CHANGE_HISTORY,
+    MAX_STYLE_THEME_NAMESPACE_BYTES, MAX_STYLE_THEME_NAMESPACES, MAX_STYLE_THEME_REFERENCE_DEPTH,
+    MAX_STYLE_THEME_TOKEN_NAME_BYTES, MAX_STYLE_THEME_TOKENS, MAX_STYLE_THEME_VALUE_BYTES,
+    MAX_STYLE_UNIT_DEPTH, MAX_STYLE_UNIT_FLEX_WEIGHT, MAX_STYLE_UNIT_PERCENT_BASIS_POINTS,
+    MAX_STYLE_UNIT_PIXEL_LOGICAL, MAX_STYLE_VALUE_FUNCTION_ARGUMENTS,
+    MAX_STYLE_VALUE_FUNCTION_DEPTH, MAX_STYLE_VALUE_SLOTS, MAX_THEME_CONSUMER_READS,
+    MAX_THEME_RESOLUTION_DEPTH, MAX_THEME_SCOPE_DEPTH, MAX_THEME_SCOPE_VARIABLES, MAX_THEME_SCOPES,
+    MAX_THEME_VARIABLE_NAME_BYTES, MAX_THEME_VARIABLE_VALUE_BYTES, MAX_UTILITY_INTERNED_LISTS,
+    MAX_UTILITY_LENGTH, MAX_VARIANT_PREFIXES, MOTION_PROGRESS_MAX, MotionCompileError,
+    MotionCompileErrorKind, MotionCompiler, MotionDeclarations, MotionDiagnostic,
+    MotionDiagnosticCode, MotionDirection, MotionEasing, MotionFill, MotionInterpolationError,
+    MotionInterpolationErrorKind, MotionKeyframe, MotionLimits, MotionPlayState, MotionPolicy,
+    MotionPropertyMode, MotionPropertyRef, MotionRepeat, MotionSample, MotionSampleKind,
+    MotionSampledValue, MotionStatus, MotionTimelinePhase, MotionTiming, MotionTimingSample,
+    MotionValueDeclaration, ParsedClassList, ParsedUtilityList, ParsedUtilityToken,
+    ROOT_THEME_SCOPE, ResolvedStyleLength, STYLE_CATALOG_ENTRY_COUNT, STYLE_CATALOG_ID_NAME_LOCK,
+    STYLE_CATALOG_MANIFEST_DIGEST, STYLE_CORE_NAMESPACE, STYLE_EXTENSION_CONTRACT_ID,
+    STYLE_EXTENSION_MAGIC, STYLE_EXTENSIONS_CONTRACT_ID, STYLE_PROPERTY_ID_CORE_MAX,
+    STYLE_PROPERTY_ID_EXTENSION_MIN, STYLE_PROPERTY_ID_MAX, STYLE_PROPERTY_ID_MIN,
+    STYLE_REGISTRY_MAGIC, STYLE_REGISTRY_MANIFEST_DIGEST, STYLE_THEME_DEFAULT_NAMESPACE,
+    STYLE_UTILITY_INVENTORY, STYLE_VARIANT_INVENTORY, SourceSpan, StyleAppearanceDecision,
+    StyleAssignmentCause, StyleAssignmentEntry, StyleAssignmentInspection, StyleAxis,
+    StyleCapability, StyleCapabilityEvidence, StyleCapabilityReasonCode,
+    StyleCapabilityRequirement, StyleCapabilityTier, StyleCascade, StyleCascadeDeclaration,
+    StyleCascadeError, StyleCascadeErrorKind, StyleCascadeInput, StyleCascadeLayer,
+    StyleCascadePriority, StyleCascadeProvenance, StyleCascadeResult, StyleCascadeTypedDeclaration,
+    StyleCascadeTypedInput, StyleCascadeTypedResult, StyleCascadeTypedValue, StyleCascadeValue,
+    StyleCatalog, StyleCatalogAccess, StyleCatalogDependency, StyleCatalogEntry,
+    StyleCatalogIdentity, StyleCatalogValuePolicy, StyleCellOutcome, StyleColor, StyleColorDepth,
+    StyleComputedStyle, StyleContextGeneration, StyleContextUnknownPolicy, StyleDeclaration,
+    StyleDeclarations, StyleDegradationCategory, StyleDependencySet, StyleEnvironment,
+    StyleEnvironmentGenerations, StyleEnvironmentInvalidation, StyleExtensionDefinition,
+    StyleExtensionError, StyleExtensionErrorKind, StyleExtensionIdentity, StyleExtensionProperty,
+    StyleExtensionRange, StyleExtensionRegistry, StyleExtensionUtility,
+    StyleExtensionUtilityContract, StyleExtensionVariant, StyleExtensionVariantContract,
+    StyleFallbackCategory, StyleGradient, StyleGradientStop, StyleInheritance, StyleInvalidation,
+    StyleInvalidationClass, StyleLayer, StyleLength, StyleLengthInspection, StyleLengthValue,
+    StyleLocalStateKey, StyleLocalVariantContext, StyleLocalVariantError,
+    StyleLocalVariantErrorKind, StyleLocalVariantPredicate, StyleMotionEvidence, StyleMotionKind,
+    StyleMotionPreference, StyleMotionReasonCode, StylePaintCellOutcome, StylePaintColor,
+    StylePaintCoverage, StylePaintDegradation, StylePaintReasonCode, StylePaintRichOutcome,
+    StylePropertyFamily, StylePropertyId, StyleProvenance, StyleRegistry, StyleRegistryEntry,
+    StyleRegistryError, StyleRegistryErrorKind, StyleResolutionContext, StyleResolutionTarget,
+    StyleResolver, StyleRichOutcome, StyleRouteEvidence, StyleRouteKind, StyleRouteReasonCode,
+    StyleSemanticColor, StyleShadow, StyleSnap, StyleSupport, StyleTheme, StyleThemeChange,
+    StyleThemeDiagnostic, StyleThemeDiagnosticCode, StyleThemeError, StyleThemeErrorKind,
+    StyleThemeIdentity, StyleThemeResolver, StyleToken, StyleTokenNamespace, StyleTokenReference,
+    StyleTokenValue, StyleUnit, StyleUnitAxis, StyleUnitError, StyleUnitErrorKind, StyleUnresolved,
+    StyleUtilityContract, StyleUtilityDefinition, StyleUtilityExtension, StyleUtilityInterner,
+    StyleUtilityParser, StyleValue, StyleValueCompilation, StyleValueCompileError,
+    StyleValueCompileErrorKind, StyleValueCompiler, StyleValueInspection, StyleValueKind,
+    StyleValueOrigin, StyleValueProvenance, StyleValueResolution, StyleValueSlot,
+    StyleValueSlotExpression, StyleValueSlotId, StyleValueSource, StyleValueType, StyleVariable,
+    StyleVariableReference, StyleVariantContract, StyleVariantDecision, StyleVariantDefinition,
+    StyleVariantExtension, StyleVariantReasonCode, StyleVariantSource, ThemeComputedStyle,
+    ThemeConsumer, ThemeInvalidation, ThemeRead, ThemeResolution, ThemeScopeDiagnostic,
+    ThemeScopeDiagnosticCode, ThemeScopeError, ThemeScopeId, ThemeScopeUpdate, ThemeScopes,
+    ThemeToken, ThemeTokenReference, ThemeTokenValue, TransitionDeclaration, TypedComputedStyle,
+    UtilityInternId, UtilityInterner, UtilityParseError, UtilityParseErrorKind, UtilityParser,
+    UtilityPrefixKind, UtilityToken, UtilityTokenList, UtilityTokenProvenance,
+    UtilityVariantPrefix, canonical_style_catalog, canonical_style_registry, compile_keyframes,
+    compile_motion, compile_style_source, compile_style_source_with_extensions,
+    compile_style_utilities, compile_style_utilities_with_extensions, compile_style_utility,
+    compile_style_utility_with_extensions, compile_transition, ease_motion_progress,
+    important_markers_accepted, interpolate_paint_transform,
+    interpolate_paint_transform_with_bounds, interpolate_style_value, parse_utility_token,
+    resolve_style, resolve_style_cascade, resolve_style_token, sample_compiled_keyframes,
+    sample_compiled_keyframes_at, sample_compiled_transition_value, sample_compiled_values,
+    sample_motion_timing, tokenize_class_list, tokenize_utility_list,
+};
 use sytui_engine_text::*;
 pub use sytui_engine_text::{
     CJK_WIDE_UNICODE_PROFILE, CellGrid, CellRole, CellSpan, CursorLocation, CursorShape,
@@ -159,8 +250,6 @@ mod hit_test;
 mod inspection;
 mod layout_mapping;
 mod modal_focus;
-mod motion;
-mod motion_interpolation;
 mod node;
 mod node_compact;
 mod raster;
@@ -173,29 +262,15 @@ pub use rich_media_diagnostics::RichMediaDiagnostic;
 mod runtime;
 mod screen;
 mod scroll_thumb;
-mod style_assignment;
 mod style_authoring;
-mod style_authoring_data;
 mod style_cache;
-mod style_cascade;
-mod style_catalog;
 pub use sytui_engine_css::style_css;
 mod style_dynamic;
-mod style_environment;
-mod style_extensions;
-mod style_ir;
-mod style_local_variants;
 mod style_parameters;
 mod style_program;
 mod style_programs;
-mod style_registry;
 mod style_relationship_variants;
 mod style_responsive_threshold;
-mod style_theme;
-mod style_units;
-mod style_utility;
-mod style_value_compiler;
-mod style_value_residency;
 mod tree;
 
 pub use committed_frame::{CommittedFrame, FramePipelineError, FramePipelineOptions, FrameWarning};
@@ -239,42 +314,21 @@ pub use hit_test::{
 };
 pub use inspection::{
     CURRENT_STYLE_INSPECTION_REVISION, DamageInspection, GraphicsInspectionSnapshot,
-    MAX_STYLE_ASSIGNMENT_CONTRIBUTORS, MAX_STYLE_ASSIGNMENT_ENTRIES, MAX_STYLE_INSPECTION_CONTEXTS,
-    MAX_STYLE_INSPECTION_DIAGNOSTICS, MAX_STYLE_INSPECTION_NODES, MAX_STYLE_INSPECTION_PROPERTIES,
-    MAX_STYLE_INSPECTION_REGIONS, MAX_STYLE_INSPECTION_VARIANTS, MAX_STYLE_MERGE_NAME_BYTES,
-    PaintContextInspection, PaintIRInspectionSnapshot, PaintInspectionSnapshot,
-    PaintNodeInspection, PaintPromotionFallbackInspection, PaintPromotionInspection,
-    PaintResourceInspection, PaintTextSourceCategory, ResolvedStyleInspection,
-    StyleAssignmentCause, StyleAssignmentEntry, StyleAssignmentInspection,
-    StyleDegradationInspection, StyleInspectionDiagnostic, StyleInspectionError,
-    StyleInspectionErrorKind, StyleInspectionProjectionPlan, StyleInspectionSnapshot,
-    StyleLengthInspection, StyleMergeEntry, StyleMergeInspection, StyleMergeSource,
+    MAX_STYLE_INSPECTION_CONTEXTS, MAX_STYLE_INSPECTION_DIAGNOSTICS, MAX_STYLE_INSPECTION_NODES,
+    MAX_STYLE_INSPECTION_PROPERTIES, MAX_STYLE_INSPECTION_REGIONS, MAX_STYLE_INSPECTION_VARIANTS,
+    MAX_STYLE_MERGE_NAME_BYTES, PaintContextInspection, PaintIRInspectionSnapshot,
+    PaintInspectionSnapshot, PaintNodeInspection, PaintPromotionFallbackInspection,
+    PaintPromotionInspection, PaintResourceInspection, PaintTextSourceCategory,
+    ResolvedStyleInspection, StyleDegradationInspection, StyleInspectionDiagnostic,
+    StyleInspectionError, StyleInspectionErrorKind, StyleInspectionProjectionPlan,
+    StyleInspectionSnapshot, StyleMergeEntry, StyleMergeInspection, StyleMergeSource,
     StyleProgramSourceInspection, StyleProgramSourceKind, StylePropertyInspection,
-    StyleValueInspection, StyleVariantInspection, StyleVariantInspectionSnapshot,
-    StyleVariantInspectionSource, StyleWinnerInspection, VariantInspectionSnapshot,
-    inspect_environment_variants, inspect_graphics_frame, inspect_paint, inspect_paint_ir,
-    inspect_paint_ir_with_graphics, inspect_relationship_variants, inspect_resolved_style,
-    inspect_responsive_variants, inspect_style, inspect_style_cascade, inspect_style_program,
-    inspect_theme_style, inspect_typed_cascade, inspect_typed_style, inspect_variants,
-};
-pub use motion::{
-    AnimationDeclaration, CompiledAnimation, CompiledKeyframes, CompiledMotionKeyframe,
-    CompiledMotionProperty, CompiledMotionTimeline, CompiledMotionValue, CompiledTransition,
-    KeyframeSet, MAX_MOTION_DELAY_MS, MAX_MOTION_DURATION_MS, MAX_MOTION_KEYFRAME_DECLARATIONS,
-    MAX_MOTION_KEYFRAMES, MAX_MOTION_NAME_BYTES, MAX_MOTION_OFFSET, MAX_MOTION_PROPERTIES,
-    MAX_MOTION_REPEAT, MAX_MOTION_TIMELINES, MotionCompileError, MotionCompileErrorKind,
-    MotionCompiler, MotionDeclarations, MotionDiagnostic, MotionDiagnosticCode, MotionDirection,
-    MotionEasing, MotionFill, MotionKeyframe, MotionLimits, MotionPlayState, MotionPolicy,
-    MotionPropertyMode, MotionPropertyRef, MotionRepeat, MotionStatus, MotionTiming,
-    MotionValueDeclaration, TransitionDeclaration, compile_keyframes, compile_motion,
-    compile_transition,
-};
-pub use motion_interpolation::{
-    MOTION_PROGRESS_MAX, MotionInterpolationError, MotionInterpolationErrorKind, MotionSample,
-    MotionSampleKind, MotionSampledValue, MotionTimelinePhase, MotionTimingSample,
-    ease_motion_progress, interpolate_paint_transform, interpolate_paint_transform_with_bounds,
-    interpolate_style_value, sample_compiled_keyframes, sample_compiled_keyframes_at,
-    sample_compiled_transition_value, sample_compiled_values, sample_motion_timing,
+    StyleVariantInspection, StyleVariantInspectionSnapshot, StyleVariantInspectionSource,
+    StyleWinnerInspection, VariantInspectionSnapshot, inspect_environment_variants,
+    inspect_graphics_frame, inspect_paint, inspect_paint_ir, inspect_paint_ir_with_graphics,
+    inspect_relationship_variants, inspect_resolved_style, inspect_responsive_variants,
+    inspect_style, inspect_style_cascade, inspect_style_program, inspect_theme_style,
+    inspect_typed_cascade, inspect_typed_style, inspect_variants,
 };
 pub use node::{NodeKind, NodeSnapshot, NodeSnapshotRef};
 pub use render::{
@@ -307,50 +361,7 @@ pub use style_cache::{
     StyleCacheError, StyleCacheErrorKind, StyleCacheGenerations, StyleCacheNodeIdentity,
     StyleCacheStats,
 };
-pub use style_cascade::{
-    ComputedStyle, MAX_STYLE_CASCADE_DECLARATIONS, StyleCascade, StyleCascadeDeclaration,
-    StyleCascadeError, StyleCascadeErrorKind, StyleCascadeInput, StyleCascadeLayer,
-    StyleCascadePriority, StyleCascadeProvenance, StyleCascadeResult, StyleCascadeTypedDeclaration,
-    StyleCascadeTypedInput, StyleCascadeTypedResult, StyleCascadeTypedValue, StyleCascadeValue,
-    StyleDeclaration, StyleLayer, StyleProvenance, TypedComputedStyle, resolve_style_cascade,
-};
-pub use style_catalog::{
-    CURRENT_STYLE_CATALOG_REVISION, STYLE_CATALOG_ENTRY_COUNT, STYLE_CATALOG_ID_NAME_LOCK,
-    STYLE_CATALOG_MANIFEST_DIGEST, STYLE_UTILITY_INVENTORY, STYLE_VARIANT_INVENTORY,
-    StyleCapability, StyleCapabilityRequirement, StyleCatalog, StyleCatalogAccess,
-    StyleCatalogDependency, StyleCatalogEntry, StyleCatalogValuePolicy, StyleCellOutcome,
-    StyleColor, StyleContextGeneration, StyleContextUnknownPolicy, StyleDegradationCategory,
-    StyleInvalidation, StyleInvalidationClass, StylePaintCellOutcome, StylePaintCoverage,
-    StylePaintDegradation, StylePaintReasonCode, StylePaintRichOutcome, StylePropertyFamily,
-    StyleRichOutcome, StyleSemanticColor, StyleSupport, StyleUtilityContract, StyleVariantContract,
-    canonical_style_catalog, canonical_style_registry,
-};
 pub use style_dynamic::StyleDynamicClassCompiler;
-pub use style_environment::{
-    StyleAppearanceDecision, StyleCapabilityEvidence, StyleCapabilityReasonCode,
-    StyleCapabilityTier, StyleColorDepth, StyleEnvironment, StyleEnvironmentGenerations,
-    StyleEnvironmentInvalidation, StyleMotionEvidence, StyleMotionKind, StyleMotionPreference,
-    StyleMotionReasonCode, StyleRouteEvidence, StyleRouteKind, StyleRouteReasonCode,
-    StyleVariantDecision, StyleVariantReasonCode,
-};
-pub use style_extensions::{
-    CURRENT_STYLE_EXTENSION_REVISION, CURRENT_STYLE_EXTENSIONS_REVISION, MAX_STYLE_EXTENSION_BYTES,
-    MAX_STYLE_EXTENSION_EXPANSION_BYTES, MAX_STYLE_EXTENSION_NAME_BYTES,
-    MAX_STYLE_EXTENSION_NAMESPACE_BYTES, MAX_STYLE_EXTENSION_RECURSION,
-    MAX_STYLE_EXTENSION_SELECTOR_DEPTH, MAX_STYLE_EXTENSION_UTILITIES,
-    MAX_STYLE_EXTENSION_VALUE_BYTES, MAX_STYLE_EXTENSION_VALUES, MAX_STYLE_EXTENSION_VARIANTS,
-    STYLE_EXTENSION_CONTRACT_ID, STYLE_EXTENSION_MAGIC, STYLE_EXTENSIONS_CONTRACT_ID,
-    StyleExtensionDefinition, StyleExtensionError, StyleExtensionErrorKind, StyleExtensionIdentity,
-    StyleExtensionProperty, StyleExtensionRegistry, StyleExtensionUtility,
-    StyleExtensionUtilityContract, StyleExtensionVariant, StyleExtensionVariantContract,
-    StyleUtilityDefinition, StyleUtilityExtension, StyleVariantDefinition, StyleVariantExtension,
-    StyleVariantSource,
-};
-pub use style_local_variants::{
-    MAX_STYLE_DATA_STATE_ENTRIES, MAX_STYLE_DATA_STATE_KEY_BYTES, MAX_STYLE_DATA_STATE_VALUE_BYTES,
-    StyleLocalStateKey, StyleLocalVariantContext, StyleLocalVariantError,
-    StyleLocalVariantErrorKind, StyleLocalVariantPredicate,
-};
 pub use style_parameters::{
     MAX_STYLE_PARAMETER_DECLARATIONS, MAX_STYLE_PARAMETER_NAME_BYTES, MAX_STYLE_PARAMETER_UPDATES,
     StyleParameterBatch, StyleParameterError, StyleParameterErrorKind, StyleParameterId,
@@ -365,17 +376,6 @@ pub use style_program::{
 pub use style_programs::{
     MAX_PROGRAM_ATTACHMENTS, MAX_PROGRAM_STORE_BYTES, MAX_REGISTERED_PROGRAMS, OwnedProgramRecord,
     ProgramEnvironment, ProgramStore, ProgramStyleStats, StyleDiagnostic,
-};
-pub use style_registry::{
-    CURRENT_STYLE_REGISTRY_REVISION, MAX_STYLE_ENUM_BYTES, MAX_STYLE_ENUM_VALUES,
-    MAX_STYLE_EXTENSION_RANGES, MAX_STYLE_FRONTEND_METADATA_BYTES, MAX_STYLE_INITIAL_BYTES,
-    MAX_STYLE_INITIAL_VALUE_BYTES, MAX_STYLE_NAMESPACE_BYTES, MAX_STYLE_PROPERTY_NAME_BYTES,
-    MAX_STYLE_REGISTRY_BYTES, MAX_STYLE_REGISTRY_ENTRIES, STYLE_CORE_NAMESPACE,
-    STYLE_PROPERTY_ID_CORE_MAX, STYLE_PROPERTY_ID_EXTENSION_MIN, STYLE_PROPERTY_ID_MAX,
-    STYLE_PROPERTY_ID_MIN, STYLE_REGISTRY_MAGIC, STYLE_REGISTRY_MANIFEST_DIGEST,
-    StyleExtensionRange, StyleFallbackCategory, StyleGradient, StyleGradientStop, StyleInheritance,
-    StylePaintColor, StylePropertyId, StyleRegistry, StyleRegistryEntry, StyleRegistryError,
-    StyleRegistryErrorKind, StyleShadow, StyleValue, StyleValueKind, StyleValueType,
 };
 pub use style_relationship_variants::{
     ConditionAttributeNamespace, ConditionDiagnostic, ConditionDiagnosticCode, ConditionError,
@@ -393,47 +393,6 @@ pub use style_relationship_variants::{
     StyleRelationshipVariantCompiler, StyleRelationshipVariantInvalidation,
     compile_style_relationship_variant_source, compile_style_relationship_variants,
 };
-pub use style_theme::{
-    ComputedStyle as ThemeComputedStyle, MAX_STYLE_THEME_BYTES_VALUE,
-    MAX_STYLE_THEME_CHANGE_HISTORY, MAX_STYLE_THEME_NAMESPACE_BYTES, MAX_STYLE_THEME_NAMESPACES,
-    MAX_STYLE_THEME_REFERENCE_DEPTH, MAX_STYLE_THEME_TOKEN_NAME_BYTES, MAX_STYLE_THEME_TOKENS,
-    MAX_STYLE_THEME_VALUE_BYTES, MAX_THEME_CONSUMER_READS, MAX_THEME_RESOLUTION_DEPTH,
-    MAX_THEME_SCOPE_DEPTH, MAX_THEME_SCOPE_VARIABLES, MAX_THEME_SCOPES,
-    MAX_THEME_VARIABLE_NAME_BYTES, MAX_THEME_VARIABLE_VALUE_BYTES, ROOT_THEME_SCOPE,
-    STYLE_THEME_DEFAULT_NAMESPACE, StyleComputedStyle, StyleDeclarations, StyleDependencySet,
-    StyleResolver, StyleTheme, StyleThemeChange, StyleThemeDiagnostic, StyleThemeDiagnosticCode,
-    StyleThemeError, StyleThemeErrorKind, StyleThemeIdentity, StyleThemeResolver, StyleToken,
-    StyleTokenNamespace, StyleTokenReference, StyleTokenValue, StyleValueOrigin,
-    StyleValueProvenance, StyleValueResolution, StyleValueSource, StyleVariable,
-    StyleVariableReference, ThemeConsumer, ThemeInvalidation, ThemeRead, ThemeResolution,
-    ThemeScopeDiagnostic, ThemeScopeDiagnosticCode, ThemeScopeError, ThemeScopeId,
-    ThemeScopeUpdate, ThemeScopes, ThemeToken, ThemeTokenReference, ThemeTokenValue, resolve_style,
-    resolve_style_token,
-};
-pub use style_units::{
-    MAX_STYLE_UNIT_DEPTH, MAX_STYLE_UNIT_FLEX_WEIGHT, MAX_STYLE_UNIT_PERCENT_BASIS_POINTS,
-    MAX_STYLE_UNIT_PIXEL_LOGICAL, ResolvedStyleLength, StyleAxis, StyleLength, StyleLengthValue,
-    StyleResolutionContext, StyleResolutionTarget, StyleSnap, StyleUnit, StyleUnitAxis,
-    StyleUnitError, StyleUnitErrorKind, StyleUnresolved,
-};
-pub use style_utility::{
-    ByteSpan, IMPORTANT_MARKERS_ACCEPTED, InternedUtilityList, MAX_ARBITRARY_NESTING,
-    MAX_CLASS_NAME_LENGTH, MAX_CLASS_NAME_TOKENS, MAX_UTILITY_INTERNED_LISTS, MAX_UTILITY_LENGTH,
-    MAX_VARIANT_PREFIXES, ParsedClassList, ParsedUtilityList, ParsedUtilityToken, SourceSpan,
-    StyleUtilityInterner, StyleUtilityParser, UtilityInternId, UtilityInterner, UtilityParseError,
-    UtilityParseErrorKind, UtilityParser, UtilityPrefixKind, UtilityToken, UtilityTokenList,
-    UtilityTokenProvenance, UtilityVariantPrefix, important_markers_accepted, parse_utility_token,
-    tokenize_class_list, tokenize_utility_list,
-};
-pub use style_value_compiler::{
-    CompiledStyleDeclaration, CompiledStyleValue, MAX_STYLE_CUSTOM_PROPERTY_NAME_BYTES,
-    MAX_STYLE_VALUE_FUNCTION_ARGUMENTS, MAX_STYLE_VALUE_FUNCTION_DEPTH, MAX_STYLE_VALUE_SLOTS,
-    StyleCatalogIdentity, StyleValueCompilation, StyleValueCompileError,
-    StyleValueCompileErrorKind, StyleValueCompiler, StyleValueSlot, StyleValueSlotExpression,
-    StyleValueSlotId, compile_style_source, compile_style_source_with_extensions,
-    compile_style_utilities, compile_style_utilities_with_extensions, compile_style_utility,
-    compile_style_utility_with_extensions,
-};
 pub use sytui_protocol::{ClipRect, ClipRectError};
 pub(crate) use tree::EngineState;
 pub use tree::{Engine, FrameBaseline, StyleClassCapture, StyleClassProducer, StyleMergeProducer};
@@ -446,5 +405,7 @@ pub use modal_focus::{
 
 #[cfg(test)]
 mod graphics_frame_reference_tests;
+#[cfg(test)]
+mod style_program_source_tests;
 #[cfg(test)]
 mod tests;

@@ -1,7 +1,7 @@
 use sytui_protocol::NodeId;
 
 use crate::PaintRect;
-use crate::style_ir::StyleIR;
+use crate::StyleIR;
 
 #[derive(Clone, Debug)]
 pub(super) struct PlacementPaint {

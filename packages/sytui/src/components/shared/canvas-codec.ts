@@ -2,7 +2,7 @@ import { MAX_MEDIA_PAYLOAD_BYTES } from "./media-contract.ts";
 
 /**
  * Writer for the engine's `canvas.paths` version 1 payload; the byte layout is
- * documented in `crates/sytui-engine/src/paint/canvas_path.rs` and pinned by a
+ * documented in `crates/sytui-engine-paint/src/paint/canvas_path.rs` and pinned by a
  * shared hex vector in `test/canvas-codec.test.ts` and
  * `crates/sytui-engine/tests/canvas_icon_contract.rs`.
  */

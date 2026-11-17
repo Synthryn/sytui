@@ -1,4 +1,4 @@
-use crate::style_authoring_data::{CONTAINER_BREAKPOINTS, VARIANT_ORDER, VIEWPORT_BREAKPOINTS};
+use crate::{CONTAINER_BREAKPOINTS, VARIANT_ORDER, VIEWPORT_BREAKPOINTS};
 
 #[derive(Clone, Copy, Debug, Default, Eq, Ord, PartialEq, PartialOrd)]
 pub(super) struct Rank {

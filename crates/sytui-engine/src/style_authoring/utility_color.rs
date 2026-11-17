@@ -102,7 +102,7 @@ fn gradient_stop(body: &str) -> Option<Plan<'_>> {
 }
 
 fn scalar(name: &str, kind: UtilityColor) -> AuthoringResult<Plan<'_>> {
-    let named = crate::style_authoring_data::CSS_COLOR_NAMES
+    let named = crate::CSS_COLOR_NAMES
         .binary_search_by(|candidate| {
             candidate.bytes().cmp(name.bytes().map(|byte| byte.to_ascii_lowercase()))
         })

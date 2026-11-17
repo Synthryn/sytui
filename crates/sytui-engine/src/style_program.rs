@@ -712,10 +712,7 @@ impl StyleProgram {
             .compilation
             .rich_style_bytes(measure)?
             .checked_add(self.computed.rich_style_bytes(measure)?)?
-            .checked_add(crate::style_value_residency::property_map_bytes(
-                &self.parameter_values,
-                measure,
-            )?)?;
+            .checked_add(crate::property_map_bytes(&self.parameter_values, measure)?)?;
         if let Some(capture) = &self.winner_capture {
             for map in [
                 &capture.local,
@@ -724,17 +721,9 @@ impl StyleProgram {
                 &capture.unresolved,
             ] {
                 for property in map.keys() {
-                    if self
-                        .computed
-                        .value(*property)
-                        .is_some_and(crate::style_value_residency::is_rich)
-                    {
-                        bytes = bytes.checked_add(
-                            crate::style_value_residency::btree_entry_bytes::<
-                                StylePropertyId,
-                                usize,
-                            >()?,
-                        )?;
+                    if self.computed.value(*property).is_some_and(crate::is_rich) {
+                        bytes = bytes
+                            .checked_add(crate::btree_entry_bytes::<StylePropertyId, usize>()?)?;
                     }
                 }
             }

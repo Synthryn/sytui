@@ -48,7 +48,7 @@ after an intentional bundle revision.
 The private resolved paint encoding is SIR2; geometry belongs to the renderer,
 not the canonical rich payload.
 Regenerate catalog vectors and the manifest digest with
-`node scripts/build/cargo-dev.mjs test -p sytui-engine --lib regenerate_catalog_artifacts -- --ignored`,
+`node scripts/build/cargo-dev.mjs test -p sytui-engine-style --lib regenerate_catalog_artifacts -- --ignored`,
 The writer reuses the manifest conformance serializers; historical manifests stay unchanged.
 
 Regenerate native authoring palette, variant-order and breakpoint data with

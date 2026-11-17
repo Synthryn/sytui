@@ -1,4 +1,4 @@
-use crate::style_ir::StyleIR;
+use crate::StyleIR;
 use crate::{InternedUtilityList, StyleProgram, StyleValue, StyleValueCompilation};
 
 #[derive(Clone, Debug, Eq, PartialEq)]

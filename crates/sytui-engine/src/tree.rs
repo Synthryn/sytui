@@ -12,9 +12,9 @@ use sytui_protocol::{
     MutationBatch, NodeGeneration, NodeId, PropertyValue, ProtocolError, SessionId,
 };
 
+use crate::StyleIR;
 use crate::layout_mapping::{LayoutMapper, SYNTHETIC_LAYOUT_ROOT_ID};
 use crate::node::RetainedNode;
-use crate::style_ir::StyleIR;
 
 const STYLE_CLASS_DIRTY_FLAGS: DirtyFlags =
     DirtyFlags::LAYOUT.union(DirtyFlags::PAINT).union(DirtyFlags::HIT_TEST);

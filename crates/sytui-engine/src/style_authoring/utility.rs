@@ -6,7 +6,7 @@ use super::{
     utility_source,
     variant_order::{self, Rank},
 };
-use crate::style_value_compiler::compile_single_admitted;
+use crate::compile_single_admitted;
 use crate::{RichStyleBudget, StyleCacheContext, StyleCatalog, StyleValueCompilation};
 use crate::{RichStyleScope, reserve_rich_vector};
 
@@ -74,7 +74,7 @@ fn prepare_inner(
                 .ok_or(AuthoringError::invalid("compiled utility prefix"))?;
             let decoded = if raw.contains('\\') {
                 budget.reserve(raw.len())?;
-                Some(crate::style_utility::unescape(raw))
+                Some(crate::unescape(raw))
             } else {
                 None
             };

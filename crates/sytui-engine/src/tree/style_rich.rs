@@ -1,5 +1,5 @@
 use super::rich_residency::{rich_entry_storage, rich_map_bytes};
-use crate::style_ir::StyleIR;
+use crate::StyleIR;
 use crate::{
     EngineError, EngineResult, RichStyleBudget, StyleCacheContext, StyleCatalog, StyleColorDepth,
     StyleDynamicClassCompiler, StyleProgram, StylePropertyId, StyleTheme, StyleValue,
@@ -124,8 +124,7 @@ pub(super) fn reserve_selection(
     {
         reserve_rich(
             budget,
-            crate::style_value_residency::btree_entry_bytes::<StylePropertyId, ()>()
-                .ok_or_else(overflow)?,
+            crate::btree_entry_bytes::<StylePropertyId, ()>().ok_or_else(overflow)?,
         )?;
     }
     Ok(())

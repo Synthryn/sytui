@@ -2,7 +2,7 @@ use super::{
     CacheEntry, ContextKey, StyleCache, StyleCacheContext, StyleCacheError, StyleProgram,
     StyleTheme, UtilityInternId, style_weight,
 };
-use crate::style_value_residency::btree_entry_bytes;
+use crate::btree_entry_bytes;
 use crate::{RichStyleMeasure, RichStyleScope, release_rich, reserve_rich};
 
 #[cfg(test)]

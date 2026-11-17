@@ -8,11 +8,11 @@
 //! and viewport units against the viewport in cells, so neither is converted
 //! from pixels a second time.
 
-use crate::style_units::{StyleResolutionContext, StyleUnitAxis};
 use crate::{
     LayoutAspectRatio, LayoutGridArea, LayoutGridBound, LayoutGridFlow, LayoutGridLine,
     LayoutGridTrack,
 };
+use crate::{StyleResolutionContext, StyleUnitAxis};
 
 use super::LayoutMappingError;
 

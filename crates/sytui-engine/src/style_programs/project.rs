@@ -10,11 +10,11 @@ use sytui_protocol::{
     StyleShadowValue,
 };
 
+use crate::MAX_STYLE_RADIUS;
 use crate::style_css::{
     Color, Gradient, GradientKind, Length, LengthExpr, LinearDirection, LoweredDeclaration,
     LoweredValue, Rgba, Shadow,
 };
-use crate::style_ir::MAX_STYLE_RADIUS;
 
 const MAX_RETAINED_TEXT_BYTES: u32 = 4096;
 

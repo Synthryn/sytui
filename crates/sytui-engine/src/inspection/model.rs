@@ -5,7 +5,7 @@ use super::{
     StyleValueProvenance, fmt,
 };
 use super::{StyleLengthInspection, StyleValueInspection};
-use crate::style_assignment::storage;
+use crate::storage;
 
 /// Revision of the engine inspection projection.
 pub const CURRENT_STYLE_INSPECTION_REVISION: Revision = Revision::new(0, 1);

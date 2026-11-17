@@ -1,7 +1,7 @@
 use super::{
     AuthoringError, AuthoringResult, colors::Colors, layer::Layer, utility::Prepared, utility_color,
 };
-use crate::style_value_compiler::compiled_bytes;
+use crate::compiled_bytes;
 use crate::{
     CompiledStyleDeclaration, CompiledStyleValue, LayoutLength, RichStyleBudget, StyleCatalog,
     StyleValue,
@@ -32,7 +32,7 @@ pub(super) fn apply(
             .ok_or(AuthoringError::invalid("utility body span"))?;
         let decoded = if raw.contains('\\') {
             budget.reserve(raw.len())?;
-            Some(crate::style_utility::unescape(raw))
+            Some(crate::unescape(raw))
         } else {
             None
         };
@@ -118,7 +118,7 @@ fn value_action(
     colors: &mut Colors<'_>,
     budget: &mut RichStyleScope<'_, '_>,
 ) -> AuthoringResult<Action> {
-    if crate::style_ir::StyleIR::retained_property_name(property).is_none() {
+    if crate::StyleIR::retained_property_name(property).is_none() {
         return Err(AuthoringError::Unsupported("retained utility property"));
     }
     match value {

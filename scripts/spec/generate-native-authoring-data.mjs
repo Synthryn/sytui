@@ -15,7 +15,7 @@ import {
 } from "../../packages/sytui/src/core/style-variant-tables.ts";
 
 const output = fileURLToPath(
-  new URL("../../crates/sytui-engine/src/style_authoring_data.rs", import.meta.url),
+  new URL("../../crates/sytui-engine-style/src/style_authoring_data.rs", import.meta.url),
 );
 const mode = process.argv[2] ?? "--check";
 if (mode !== "--check" && mode !== "--write") throw new Error("use --check or --write");

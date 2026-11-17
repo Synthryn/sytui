@@ -28,11 +28,8 @@ mod queries;
 mod snapshots;
 mod validation;
 
-pub(crate) use crate::style_assignment::StyleAssignmentRecorder;
-pub use crate::style_assignment::{
-    MAX_STYLE_ASSIGNMENT_CONTRIBUTORS, MAX_STYLE_ASSIGNMENT_ENTRIES, StyleAssignmentCause,
-    StyleAssignmentEntry, StyleAssignmentInspection, StyleLengthInspection, StyleValueInspection,
-};
+pub(crate) use crate::StyleAssignmentRecorder;
+use crate::{StyleLengthInspection, StyleValueInspection};
 pub use merge::{
     MAX_STYLE_MERGE_NAME_BYTES, StyleMergeEntry, StyleMergeInspection, StyleMergeSource,
 };

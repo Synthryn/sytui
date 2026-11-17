@@ -5,7 +5,7 @@
 //! value came from, plus a value-kind code; values themselves are omitted.
 
 use super::{BTreeMap, MAX_STYLE_INSPECTION_PROPERTIES};
-use crate::style_assignment::storage;
+use crate::storage;
 
 /// Longest retained key retained in merge evidence.
 pub const MAX_STYLE_MERGE_NAME_BYTES: usize = 128;

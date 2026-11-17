@@ -7,8 +7,8 @@ use sytui_protocol::{PropertyValue, StylePaintColor, StyleShadowValue};
 use super::model::{DirectRasterGroup, PlacementPaint, Shared, contains_rect, intersect_rect};
 use super::text::TextRaster;
 use super::validation::{end_point, gradient_line};
+use crate::StyleIR;
 use crate::raster::{ClipShape, RasterCanvas};
-use crate::style_ir::StyleIR;
 use crate::{
     EngineError, FramePipelineError, GradientStop, GraphicsBudget, NativeTextSource, PaintClip,
     PaintClipChain, PaintNode, PaintOrder, PaintPoint, PaintRect, PaintResourceRef,

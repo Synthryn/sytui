@@ -132,7 +132,7 @@ fn compile_inner(
         StyleCascade::new(catalog).resolve_with_budget(&input, context.transition, budget)?;
     drop(input);
     budget.release_after_drop(input_bytes)?;
-    let (styles, reservation_bytes) = crate::style_ir::project_authoring_cascade(
+    let (styles, reservation_bytes) = crate::project_authoring_cascade(
         catalog,
         &cascade,
         context.native.rich_color_depth(),

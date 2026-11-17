@@ -80,8 +80,7 @@ fn admitted_utility_compilation_settles_parser_and_slot_owners() {
     let mut scope = crate::RichStyleScope::new(&mut parent);
     for (source, prefixes) in [("p-2", 0), ("hover:p-2", 5)] {
         let compiled =
-            crate::style_value_compiler::compile_single_admitted(catalog, source, &mut scope)
-                .expect("compiled");
+            crate::compile_single_admitted(catalog, source, &mut scope).expect("compiled");
         let expected = 8 * core::mem::size_of::<crate::CompiledStyleDeclaration>()
             + prefixes * core::mem::size_of::<crate::ByteSpan>();
         assert_eq!(compiled.declarations().len(), 5);
@@ -95,9 +94,8 @@ fn admitted_utility_compilation_settles_parser_and_slot_owners() {
         ("[grid-template-columns:minmax(1c,2c)]", declaration + "minmax(1c,2c)".len(), 0),
         ("w-1/3", declaration, 0),
     ] {
-        let compiled =
-            crate::style_value_compiler::compile_single_admitted(catalog, source, &mut scope)
-                .expect("structured compilation");
+        let compiled = crate::compile_single_admitted(catalog, source, &mut scope)
+            .expect("structured compilation");
         assert_eq!(compiled.slots().len(), slots);
         if source == "w-1/3" {
             assert_eq!(
@@ -109,12 +107,8 @@ fn admitted_utility_compilation_settles_parser_and_slot_owners() {
         drop(compiled);
         scope.release_after_drop(expected).expect("drop structured compilation");
     }
-    let error = crate::style_value_compiler::compile_single_admitted(
-        catalog,
-        "hover:[private-unknown:1]",
-        &mut scope,
-    )
-    .expect_err("invalid inactive leaf still refuses");
+    let error = crate::compile_single_admitted(catalog, "hover:[private-unknown:1]", &mut scope)
+        .expect_err("invalid inactive leaf still refuses");
     assert!(!error.to_string().contains("private-unknown"));
     assert_eq!(scope.checkpoint(), 0);
     scope.finish(0).expect("retirement");
@@ -122,9 +116,7 @@ fn admitted_utility_compilation_settles_parser_and_slot_owners() {
     let mut tiny = Quota { held: 0, limit: 1 };
     let mut parent = Some(&mut tiny as &mut dyn RichStyleBudget);
     let mut scope = crate::RichStyleScope::new(&mut parent);
-    assert!(
-        crate::style_value_compiler::compile_single_admitted(catalog, "p-2", &mut scope).is_err()
-    );
+    assert!(crate::compile_single_admitted(catalog, "p-2", &mut scope).is_err());
     assert_eq!(scope.checkpoint(), 0);
     scope.finish(0).expect("refusal retirement");
     assert_eq!(tiny.held, 0);

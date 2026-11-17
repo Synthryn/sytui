@@ -1,4 +1,4 @@
-use crate::style_authoring_data::VIEWPORT_BREAKPOINTS;
+use crate::VIEWPORT_BREAKPOINTS;
 use crate::{MAX_LAYOUT_DIMENSION, ResponsiveRange};
 
 pub(crate) fn viewport_range(prefix: &str) -> Option<ResponsiveRange> {
