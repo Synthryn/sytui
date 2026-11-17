@@ -1,6 +1,6 @@
 import { TextInputController } from "./controllers/index.ts";
 import type { InputPasteEvent, InputTextEvent } from "./host/index.ts";
-import type { DirectInputCaret, DirectInstance } from "./react/index.ts";
+import type { DirectInstance } from "./react/index.ts";
 import type { DirectInteractionGraph } from "./direct-interaction-graph.ts";
 import { isDisabled, propFunction } from "./direct-interaction-props.ts";
 import {
@@ -33,8 +33,6 @@ export interface DirectInputOptions {
   readonly batch: (run: () => void) => void;
   /** Applies the edited text of an uncontrolled input (`DirectRoot.setInputValue`). */
   readonly setValue?: (instance: DirectInstance, value: string) => void;
-  /** Reports the caret of an input whenever its focus, caret or selection may have changed (`DirectRoot.setInputCaret`). */
-  readonly setCaret?: (instance: DirectInstance, caret: DirectInputCaret) => void;
   /** True for a node an explicit input binding owns: it is never edited here, so its controller gets the input. */
   readonly isBound?: (node: bigint) => boolean;
   /** The content box of a node as of the last commit; a multiline input wraps and moves its caret by lines of that width. */
@@ -55,8 +53,6 @@ export interface DirectInput {
   /** True when the text (or IME composition) event edited the focused input. */
   text(event: InputTextEvent): boolean;
   paste(event: InputPasteEvent): boolean;
-  /** Focuses the input that took native focus, so its caret shows before the first key. */
-  focus(node: bigint): void;
   /** The caret state of an input, or null when it was never edited or focused through here. */
   state(node: bigint): DirectInputState | null;
   /** Ends any IME composition and drops the focus of the input that lost native focus. */
@@ -89,7 +85,6 @@ class Input implements DirectInput {
   readonly #batch: (run: () => void) => void;
   readonly #setValue: ((instance: DirectInstance, value: string) => void) | undefined;
   readonly #controllers = new WeakMap<DirectInstance, TextInputController>();
-  readonly #setCaret: DirectInputOptions["setCaret"];
   readonly #contentSize: DirectInputOptions["contentSize"];
   readonly #isBound: (node: bigint) => boolean;
 
@@ -97,7 +92,6 @@ class Input implements DirectInput {
     this.#graph = options.graph;
     this.#batch = options.batch;
     this.#setValue = options.setValue;
-    this.#setCaret = options.setCaret;
     this.#contentSize = options.contentSize;
     this.#isBound = options.isBound ?? ((): boolean => false);
   }
@@ -142,34 +136,11 @@ class Input implements DirectInput {
         };
   }
 
-  focus(node: bigint): void {
-    const instance = this.#editable(node);
-    if (instance === null) return;
-    const controller = this.#controller(instance);
-    if (!controller.snapshot.focused) {
-      dispatchInputController(controller, { kind: "command", commandId: "input.focus" });
-    }
-    this.#publish(instance, controller);
-  }
-
   blur(node: bigint): void {
     const controller = this.#known(node);
     if (controller?.snapshot.focused === true) {
       dispatchInputController(controller, { kind: "command", commandId: "input.blur" });
-      const instance = this.#graph.resolve(node);
-      if (instance !== undefined) this.#publish(instance, controller);
     }
-  }
-
-  #publish(instance: DirectInstance, controller: TextInputController): void {
-    const { focused, cursor, selectionStart, selectionEnd, viewport } = controller.snapshot;
-    this.#setCaret?.(instance, {
-      focused,
-      cursor,
-      selectionStart,
-      selectionEnd,
-      viewport: { topLine: viewport.topLine, leftColumn: viewport.leftColumn },
-    });
   }
 
   #known(node: bigint): TextInputController | undefined {
@@ -180,12 +151,11 @@ class Input implements DirectInput {
   /** The focused enabled input no explicit binding owns, or null. */
   #target(): DirectInstance | null {
     const node = this.#graph.focusedNode();
-    return node === null ? null : this.#editable(node);
-  }
-
-  #editable(node: bigint): DirectInstance | null {
-    const instance = this.#graph.resolve(node);
-    return instance?.kind === "input" && !isDisabled(instance) && !this.#isBound(node)
+    const instance = node === null ? undefined : this.#graph.resolve(node);
+    return node !== null &&
+      instance?.kind === "input" &&
+      !isDisabled(instance) &&
+      !this.#isBound(node)
       ? instance
       : null;
   }
@@ -240,10 +210,7 @@ class Input implements DirectInput {
       command,
       before.slice(0, selectionStart) + before.slice(selectionEnd),
     );
-    if (fitted === null) {
-      this.#publish(instance, controller);
-      return true;
-    }
+    if (fitted === null) return true;
     dispatchInputController(controller, fitted);
     const after = controller.snapshot.value;
     if (after !== before) {
@@ -253,7 +220,6 @@ class Input implements DirectInput {
       if (settled === null) this.#setValue?.(instance, after);
       else if (settled !== after) this.#restore(controller, settled, cursor);
     }
-    this.#publish(instance, controller);
     const now = controller.snapshot;
     if (
       now.cursor !== cursor ||

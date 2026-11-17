@@ -43,7 +43,7 @@ export interface DirectFixture {
   render(element: ReactElement): void;
   /** The native node id of the element with this `id` prop. */
   node(id: string): bigint;
-  key(key: string, phase?: "press" | "release", modifiers?: readonly "shift"[]): Promise<void>;
+  key(key: string, phase?: "press" | "release"): Promise<void>;
   pointer(phase: "move" | "press" | "release" | "cancel", id: string | null): Promise<void>;
 }
 
@@ -85,7 +85,6 @@ export function createFixture(): DirectFixture {
     graph,
     batch: (run) => root.flushSync(run),
     setInputValue: (instance, value) => root.setInputValue(instance, value),
-    setInputCaret: (instance, caret) => root.setInputCaret(instance, caret),
   });
   const bridge = createNativeInteractionRouteBridge({
     interaction: host,
@@ -159,7 +158,7 @@ export function createFixture(): DirectFixture {
       if (node === undefined) throw new Error(`no element with id ${id}`);
       return node;
     },
-    key(key, phase = "press", modifiers = []) {
+    key(key, phase = "press") {
       sequence += 1n;
       return route({
         kind: "key",
@@ -168,8 +167,8 @@ export function createFixture(): DirectFixture {
         token: null,
         key,
         text: key.length === 1 ? key : null,
-        modifiers: [...modifiers],
-        modifierBits: modifiers.length === 0 ? 0 : 1,
+        modifiers: [],
+        modifierBits: 0,
         phase,
       });
     },

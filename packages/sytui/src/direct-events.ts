@@ -12,7 +12,6 @@ import {
   instanceOfHandle,
   publicInstanceOf,
   type DirectHandle,
-  type DirectInputCaret,
   type DirectInstance,
   type DirectRect,
   type DirectScrollInfo,
@@ -79,8 +78,6 @@ export interface DirectEventsOptions {
   readonly batch?: (run: () => void) => void;
   /** Applies the edited text of an uncontrolled `input`; `root.setInputValue`. Without it uncontrolled edits do not show. */
   readonly setInputValue?: (instance: DirectInstance, value: string) => void;
-  /** Publishes the caret of an edited input; `root.setInputCaret`. Without it no caret shows. */
-  readonly setInputCaret?: (instance: DirectInstance, caret: DirectInputCaret) => void;
   /** Called when the hover owner or the pressed node changed, so the host renders a frame that restyles from it. */
   readonly onStyleNodes?: () => void;
   /** Moves a scroll container to an absolute row and asks for the frame that shows it; without it nothing scrolls. */
@@ -311,7 +308,6 @@ class Events implements DirectInputHooks {
       batch: this.#batch,
       ...(options.isInputBound === undefined ? {} : { isBound: options.isInputBound }),
       contentSize: (node) => this.#scroll.contentSize(node),
-      ...(options.setInputCaret === undefined ? {} : { setCaret: options.setInputCaret }),
       ...(options.setInputValue === undefined ? {} : { setValue: options.setInputValue }),
     });
     this.#scroll = createDirectScroll({
@@ -484,7 +480,6 @@ class Events implements DirectInputHooks {
     const entering = focusing?.handle.node === now ? focusing : undefined;
     if (leaving !== undefined) this.#fire(leaving, "onBlur", "blur");
     this.#fireWithin(leaving, entering, "onBlurWithin", "blurwithin");
-    if (now !== null) this.#input.focus(now);
     if (entering !== undefined) this.#fire(entering, "onFocus", "focus");
     this.#fireWithin(entering, leaving, "onFocusWithin", "focuswithin");
   }
