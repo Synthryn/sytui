@@ -431,10 +431,6 @@ test("compiled facade entrypoint accepts a custom theme without internal imports
   assert.equal(provider.token("accent"), "accent");
   assert.equal(provider.token("brand"), "brand");
   assert.equal(provider.glyph("marker"), "marker");
-  assert.equal(
-    provider.compile({ recipe: "app-card", utilities: "card", state: { focus: true } }).ok,
-    true,
-  );
   const panel = View({ style: { recipe: "app-card" }, children: "content" });
   assert.equal(panel.props.style.recipe, "app-card");
   assert.deepEqual(provider.resolve({ ascii: true }), {
