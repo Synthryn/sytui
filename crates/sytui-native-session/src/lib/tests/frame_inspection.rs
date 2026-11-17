@@ -152,7 +152,7 @@ fn mandatory_publication_evicts_the_optional_record_and_reports_it() {
         // Exactly fills the limit: mandatory bytes fit, optional bytes cannot.
         state.reserve_completed_event(headroom).assert_value("mandatory event fits");
         state.release_completed_event(headroom).assert_value("release");
-    }
+    };
     assert_eq!(refusal(&read(&session)), "evicted");
 
     commit(&session, 3, background("red"));

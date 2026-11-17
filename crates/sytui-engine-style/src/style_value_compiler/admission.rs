@@ -114,6 +114,7 @@ impl StyleValueCompilation {
         Ok(declarations)
     }
 
+    #[must_use]
     pub fn owned_storage_bytes(&self) -> Option<usize> {
         let mut bytes = self
             .declarations
@@ -149,6 +150,7 @@ impl CompiledStyleDeclaration {
     }
 }
 
+#[must_use]
 pub fn compiled_bytes(value: &CompiledStyleValue, measure: RichStyleMeasure) -> Option<usize> {
     match value {
         CompiledStyleValue::Static(value) => owned_value_bytes(value, measure),

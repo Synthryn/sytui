@@ -322,18 +322,16 @@ fn malformed_registration_and_payloads_fail_before_paint_admission() -> Result<(
         registry.register(missing_fallback).expect_err("fallback required").kind(),
         sytui_engine::CustomPaintErrorKind::MissingFallback
     );
-    assert!(
-        registry
-            .node(
-                "unknown",
-                CURRENT_CUSTOM_PAINT_REVISION,
-                CustomPaintPayload::Solid { color: PaintColor::default() },
-                PaintRect::new(0, 0, 1, 1),
-                None,
-                PaintRect::new(0, 0, 1, 1),
-                CustomPaintSemantics::new("unknown")?,
-            )
-            .is_err()
-    );
+    registry
+        .node(
+            "unknown",
+            CURRENT_CUSTOM_PAINT_REVISION,
+            CustomPaintPayload::Solid { color: PaintColor::default() },
+            PaintRect::new(0, 0, 1, 1),
+            None,
+            PaintRect::new(0, 0, 1, 1),
+            CustomPaintSemantics::new("unknown")?,
+        )
+        .unwrap_err();
     Ok(())
 }

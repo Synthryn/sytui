@@ -83,6 +83,10 @@ pub(crate) fn write_commit_output(
             return Err(error);
         }
         Err(CommittedFrameError::Output(error)) => {
+            #[expect(
+                clippy::let_underscore_must_use,
+                reason = "the outcome is asserted separately; this only drains pending state"
+            )]
             let _ = runtime.terminal.take_output(usize::MAX);
             publish_output_failure(
                 state,
@@ -97,6 +101,10 @@ pub(crate) fn write_commit_output(
         }
     };
     if expected_bytes.is_some_and(|expected| receipt.bytes != expected) {
+        #[expect(
+            clippy::let_underscore_must_use,
+            reason = "the outcome is asserted separately; this only drains pending state"
+        )]
         let _ = runtime.terminal.take_output(usize::MAX);
         let error = BindingError::invalid_state("native terminal output made partial progress");
         publish_output_failure(

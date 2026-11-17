@@ -187,7 +187,7 @@ fn genuine_identity_and_path_count_limits_report_actual_values() {
 fn identity_controls_and_compatible_revisions_match_the_engine_contract() {
     let mut older = value();
     older.revision = Revision::new(0, 0);
-    assert!(older.validate().is_ok());
+    older.validate().unwrap();
 
     let mut future = value();
     future.revision = Revision::new(0, 2);
@@ -226,8 +226,8 @@ fn scan_rejects_malformed_nested_semantics_geometry_and_paths() {
     let mut no_fallback = original;
     no_fallback[116] = 0;
     no_fallback.truncate(117);
-    assert!(decode_value(&no_fallback, &mut 0, crate::MAX_TEXT_BYTES).is_err());
-    assert!(scan_value(&no_fallback, &mut 0, crate::MAX_TEXT_BYTES).is_err());
+    decode_value(&no_fallback, &mut 0, crate::MAX_TEXT_BYTES).unwrap_err();
+    scan_value(&no_fallback, &mut 0, crate::MAX_TEXT_BYTES).unwrap_err();
 }
 
 #[test]
@@ -261,6 +261,6 @@ fn borrowed_path_validation_preserves_curves_subpaths_and_control_bounds() {
     );
     // The quadratic endpoint remains inside; only its control point is outside.
     bytes[39..43].copy_from_slice(&5_i32.to_le_bytes());
-    assert!(scan_value(&bytes, &mut 0, crate::MAX_TEXT_BYTES).is_err());
-    assert!(decode_value(&bytes, &mut 0, crate::MAX_TEXT_BYTES).is_err());
+    scan_value(&bytes, &mut 0, crate::MAX_TEXT_BYTES).unwrap_err();
+    decode_value(&bytes, &mut 0, crate::MAX_TEXT_BYTES).unwrap_err();
 }

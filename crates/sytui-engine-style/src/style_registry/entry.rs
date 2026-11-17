@@ -109,26 +109,31 @@ impl StyleRegistryEntry {
     }
 
     /// Return the stable property identity.
+    #[must_use]
     pub const fn id(&self) -> StylePropertyId {
         self.id
     }
 
     /// Return the owning namespace.
+    #[must_use]
     pub fn namespace(&self) -> &str {
         &self.namespace
     }
 
     /// Return the canonical property name.
+    #[must_use]
     pub fn name(&self) -> &str {
         &self.name
     }
 
     /// Return the complete typed value schema.
+    #[must_use]
     pub fn value_type(&self) -> &StyleValueType {
         &self.value_type
     }
 
     /// Return the typed initial value.
+    #[must_use]
     pub fn initial_value(&self) -> &StyleValue {
         &self.initial_value
     }
@@ -144,41 +149,49 @@ impl StyleRegistryEntry {
     }
 
     /// Return the inheritance rule.
+    #[must_use]
     pub const fn inheritance(&self) -> StyleInheritance {
         self.inheritance
     }
 
     /// Return the lower-tier fallback category.
+    #[must_use]
     pub const fn fallback(&self) -> StyleFallbackCategory {
         self.fallback
     }
 
     /// Return whether a frontend may author this property.
+    #[must_use]
     pub const fn access(&self) -> StyleCatalogAccess {
         self.access
     }
 
     /// Return whether a frontend may set this property.
+    #[must_use]
     pub const fn is_authorable(&self) -> bool {
         matches!(self.access, StyleCatalogAccess::Authorable)
     }
 
     /// Return whether this property is supplied by runtime context.
+    #[must_use]
     pub const fn is_context_only(&self) -> bool {
         matches!(self.access, StyleCatalogAccess::ContextOnly)
     }
 
     /// Return the runtime dependency for a context-only property.
+    #[must_use]
     pub const fn dependency(&self) -> StyleCatalogDependency {
         self.dependency
     }
 
     /// Return the fail-closed policy for unknown runtime evidence.
+    #[must_use]
     pub const fn unknown_policy(&self) -> StyleContextUnknownPolicy {
         self.unknown_policy
     }
 
     /// Return the generation scope for runtime evidence.
+    #[must_use]
     pub const fn generation(&self) -> StyleContextGeneration {
         self.generation
     }
@@ -247,6 +260,7 @@ pub enum StyleFallbackCategory {
 
 impl StyleFallbackCategory {
     /// Return the stable lower-tier degradation spelling.
+    #[must_use]
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::CompositedMedia => "composited-media",

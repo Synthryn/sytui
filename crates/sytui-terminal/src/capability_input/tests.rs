@@ -145,8 +145,8 @@ mod tests {
         let keyboard = KeyboardCapabilities::kitty_for_session(2);
         let mouse = MouseCapabilities::pixel_for_session(2);
 
-        assert!(keyboard.with_phase_evidence(KeyPhase::Repeat, observed(1)).is_err());
-        assert!(mouse.with_motion_evidence(observed(1)).is_err());
+        keyboard.with_phase_evidence(KeyPhase::Repeat, observed(1)).unwrap_err();
+        mouse.with_motion_evidence(observed(1)).unwrap_err();
     }
 
     #[test]

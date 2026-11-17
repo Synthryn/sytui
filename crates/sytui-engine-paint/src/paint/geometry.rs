@@ -177,6 +177,7 @@ const ARC_UNITS: i64 = 4;
 /// within `bounds`: a rounded clip then cuts `inner` exactly as its bounding
 /// rectangle does. A crossing of up to a quarter pixel counts as inside: no
 /// glyph inks the very corner of its cell.
+#[must_use]
 pub fn arcs_clear_of(bounds: PaintRect, radii: CornerRadii, inner: PaintRect) -> bool {
     let scaled = |origin: i32, extent: u32| {
         let start = ARC_UNITS * i64::from(origin);

@@ -76,6 +76,10 @@ impl TerminalRouteCapabilities {
             } else {
                 CapabilityEvidenceRecord::unknown(session_generation)
             };
+            #[expect(
+                clippy::let_underscore_must_use,
+                reason = "a rejected or redundant update leaves the owner state unchanged by contract"
+            )]
             let _ = terminal.merge(capability, record);
         }
         let images = if self.graphics.images.is_current(session_generation) {
@@ -110,6 +114,10 @@ fn intersect_ledgers(
     capabilities.extend(right.records().map(|(capability, _)| capability));
     for capability in capabilities {
         let record = left.get(capability).intersect(right.get(capability), session_generation);
+        #[expect(
+            clippy::let_underscore_must_use,
+            reason = "a rejected or redundant update leaves the owner state unchanged by contract"
+        )]
         let _ = ledger.merge(capability, record);
     }
     ledger

@@ -21,6 +21,10 @@ fn physical_mouse_mode_write_failure_child() {
         Ok(()) => std::process::exit(0),
         Err(error) => {
             let message = format!("SYTUI_TEST_MOUSE_PTY_ERROR: {error}\n");
+            #[expect(
+                clippy::let_underscore_must_use,
+                reason = "test diagnostic on stderr; a failed write has no recovery path"
+            )]
             let _ = rustix::io::write(rustix::stdio::stderr(), message.as_bytes());
             std::process::exit(1);
         }
@@ -138,6 +142,10 @@ fn run_physical_mouse_mode_write_failure_child() -> Result<(), String> {
     let route_session = Arc::clone(&session);
     let (started, started_rx) = sync_channel(1);
     let route_update = std::thread::spawn(move || {
+        #[expect(
+            clippy::let_underscore_must_use,
+            reason = "the receiver may already be gone; its side owns the outcome"
+        )]
         let _ = started.send(());
         route_session.bind_host_route_witness_handle(Some(NativeHostRouteWitness {
             route: String::from("ssh"),

@@ -57,47 +57,41 @@ fn schemas_validate_enum_numeric_and_canonical_lengths() {
     )
     .expect_err("unknown enum");
     assert_eq!(wrong.kind(), StyleRegistryErrorKind::SchemaMismatch);
-    assert!(
-        StyleRegistryEntry::new(
-            StylePropertyId::new(3).expect("id"),
-            STYLE_CORE_NAMESPACE,
-            "width",
-            StyleValueType::length(),
-            StyleValue::Length(LayoutLength::Fixed(crate::style_ir::MAX_STYLE_DIMENSION + 1)),
-            StyleInheritance::NotInherited,
-            StyleFallbackCategory::Cell
-        )
-        .is_err()
-    );
-    assert!(
-        StyleRegistryEntry::new(
-            StylePropertyId::new(4).expect("id"),
-            STYLE_CORE_NAMESPACE,
-            "percent",
-            StyleValueType::length(),
-            StyleValue::Length(LayoutLength::Percent(
-                crate::style_ir::MAX_STYLE_PERCENT_BASIS_POINTS + 1
-            )),
-            StyleInheritance::NotInherited,
-            StyleFallbackCategory::Cell
-        )
-        .is_err()
-    );
-    assert!(
-        StyleRegistryEntry::new(
-            StylePropertyId::new(5).expect("id"),
-            STYLE_CORE_NAMESPACE,
-            "flex",
-            StyleValueType::length(),
-            StyleValue::Length(LayoutLength::Flex {
-                grow: crate::style_ir::MAX_STYLE_FLEX_WEIGHT + 1,
-                shrink: 0,
-            }),
-            StyleInheritance::NotInherited,
-            StyleFallbackCategory::Cell,
-        )
-        .is_err()
-    );
+    StyleRegistryEntry::new(
+        StylePropertyId::new(3).expect("id"),
+        STYLE_CORE_NAMESPACE,
+        "width",
+        StyleValueType::length(),
+        StyleValue::Length(LayoutLength::Fixed(crate::style_ir::MAX_STYLE_DIMENSION + 1)),
+        StyleInheritance::NotInherited,
+        StyleFallbackCategory::Cell,
+    )
+    .unwrap_err();
+    StyleRegistryEntry::new(
+        StylePropertyId::new(4).expect("id"),
+        STYLE_CORE_NAMESPACE,
+        "percent",
+        StyleValueType::length(),
+        StyleValue::Length(LayoutLength::Percent(
+            crate::style_ir::MAX_STYLE_PERCENT_BASIS_POINTS + 1,
+        )),
+        StyleInheritance::NotInherited,
+        StyleFallbackCategory::Cell,
+    )
+    .unwrap_err();
+    StyleRegistryEntry::new(
+        StylePropertyId::new(5).expect("id"),
+        STYLE_CORE_NAMESPACE,
+        "flex",
+        StyleValueType::length(),
+        StyleValue::Length(LayoutLength::Flex {
+            grow: crate::style_ir::MAX_STYLE_FLEX_WEIGHT + 1,
+            shrink: 0,
+        }),
+        StyleInheritance::NotInherited,
+        StyleFallbackCategory::Cell,
+    )
+    .unwrap_err();
 }
 
 #[test]
@@ -191,26 +185,22 @@ fn context_metadata_and_semantic_colors_are_canonical_registry_fields() {
 
 #[test]
 fn extension_ranges_require_the_same_stable_owner() {
-    assert!(
-        StyleExtensionRange::new(
-            STYLE_CORE_NAMESPACE,
-            STYLE_PROPERTY_ID_EXTENSION_MIN,
-            STYLE_PROPERTY_ID_EXTENSION_MIN + 1,
-        )
-        .is_err()
-    );
-    assert!(
-        StyleRegistryEntry::new(
-            StylePropertyId::new(STYLE_PROPERTY_ID_EXTENSION_MIN).expect("id"),
-            STYLE_CORE_NAMESPACE,
-            "impersonated",
-            StyleValueType::Boolean,
-            StyleValue::Boolean(false),
-            StyleInheritance::NotInherited,
-            StyleFallbackCategory::Cell,
-        )
-        .is_err()
-    );
+    StyleExtensionRange::new(
+        STYLE_CORE_NAMESPACE,
+        STYLE_PROPERTY_ID_EXTENSION_MIN,
+        STYLE_PROPERTY_ID_EXTENSION_MIN + 1,
+    )
+    .unwrap_err();
+    StyleRegistryEntry::new(
+        StylePropertyId::new(STYLE_PROPERTY_ID_EXTENSION_MIN).expect("id"),
+        STYLE_CORE_NAMESPACE,
+        "impersonated",
+        StyleValueType::Boolean,
+        StyleValue::Boolean(false),
+        StyleInheritance::NotInherited,
+        StyleFallbackCategory::Cell,
+    )
+    .unwrap_err();
     let range = StyleExtensionRange::new(
         "plugin.alpha",
         STYLE_PROPERTY_ID_EXTENSION_MIN,

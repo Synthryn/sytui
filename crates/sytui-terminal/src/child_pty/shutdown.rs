@@ -147,6 +147,10 @@ pub(super) fn finish_process_reaping(
 pub(super) fn prune_pending_construction_cleanup() {
     for _ in 0..MAX_PENDING_CONSTRUCTION_CLEANUP {
         if let Some(task) = take_finished_construction_task() {
+            #[expect(
+                clippy::let_underscore_must_use,
+                reason = "teardown join; a worker panic has no caller left to report to"
+            )]
             let _ = task.join();
             continue;
         }
@@ -158,6 +162,10 @@ pub(super) fn prune_pending_construction_cleanup() {
             Err(poisoned) => poisoned.into_inner().as_ref().map(|process| process.killer()),
         };
         if let Some(killer) = killer {
+            #[expect(
+                clippy::let_underscore_must_use,
+                reason = "the child may already have exited; cleanup is best effort"
+            )]
             let _ = killer.kill();
         }
         let task = spawn_process_cleanup_task(Arc::clone(&process_slot));
@@ -241,6 +249,10 @@ fn spawn_process_cleanup_task(
             Err(poisoned) => poisoned.into_inner().take(),
         };
         if let Some(mut process) = process {
+            #[expect(
+                clippy::let_underscore_must_use,
+                reason = "the child may already have exited; cleanup is best effort"
+            )]
             let _ = process.wait();
         }
     });
@@ -430,6 +442,10 @@ impl Drop for ChildPty {
         if self.cleanup_pending() {
             self.stop_reason.get_or_insert(ChildPtyStopReason::Shutdown);
             self.state = ChildPtyState::Stopping;
+            #[expect(
+                clippy::let_underscore_must_use,
+                reason = "best-effort cleanup; the entry may already be gone and no caller can act on a failure"
+            )]
             let _ = self.terminate_resources(true);
             self.state = ChildPtyState::Closed;
         }

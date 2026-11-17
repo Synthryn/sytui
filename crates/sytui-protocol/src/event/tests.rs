@@ -233,15 +233,15 @@ fn modifiers_reject_unknown_bits() {
         Modifiers::new(0x8000),
         Err(ProtocolError::Value(ValueError::OutOfRange { kind: ValueKind::Modifiers, .. }))
     ));
-    assert!(Modifiers::new(Modifiers::SHIFT | Modifiers::SUPER | Modifiers::HYPER).is_ok());
+    Modifiers::new(Modifiers::SHIFT | Modifiers::SUPER | Modifiers::HYPER).unwrap();
     assert_eq!(Modifiers::empty().bits(), 0);
 }
 
 #[test]
 fn extended_modifier_bits_follow_event_protocol_revision() {
     let modifiers = Modifiers::new(Modifiers::SUPER | Modifiers::HYPER).expect("modifiers");
-    assert!(Modifiers::new_for_revision(modifiers.bits(), Revision::new(0, 4)).is_err());
-    assert!(Modifiers::new_for_revision(modifiers.bits(), Revision::new(0, 5)).is_ok());
+    Modifiers::new_for_revision(modifiers.bits(), Revision::new(0, 4)).unwrap_err();
+    Modifiers::new_for_revision(modifiers.bits(), Revision::new(0, 5)).unwrap();
 
     let key = SemanticEvent::Key {
         sequence: sequence(1),
@@ -252,12 +252,12 @@ fn extended_modifier_bits_follow_event_protocol_revision() {
         modifiers,
         phase: KeyPhase::Press,
     };
-    assert!(EventBatch::new(Revision::new(0, 4), vec![key.clone()]).is_err());
+    EventBatch::new(Revision::new(0, 4), vec![key.clone()]).unwrap_err();
     let current = EventBatch::new(Revision::new(0, 5), vec![key]).expect("current batch");
     let encoded = current.encode().expect("encode");
     assert_eq!(EventBatch::decode(&encoded).expect("decode"), current);
 
     let mut legacy = encoded;
     legacy[6..8].copy_from_slice(&4_u16.to_le_bytes());
-    assert!(EventBatch::decode(&legacy).is_err());
+    EventBatch::decode(&legacy).unwrap_err();
 }

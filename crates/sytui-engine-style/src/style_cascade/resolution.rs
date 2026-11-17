@@ -20,6 +20,7 @@ impl StyleCascadePriority {
     ///
     /// `None` denotes unlayered CSS. Named layer ordinals follow declaration
     /// order; their precedence reverses for important declarations.
+    #[must_use]
     pub const fn new(
         important: bool,
         stylesheet_layer: Option<u16>,
@@ -29,16 +30,19 @@ impl StyleCascadePriority {
     }
 
     /// Return whether this declaration is important.
+    #[must_use]
     pub const fn is_important(self) -> bool {
         self.important
     }
 
     /// Return the named stylesheet layer ordinal, or `None` for unlayered CSS.
+    #[must_use]
     pub const fn stylesheet_layer(self) -> Option<u16> {
         self.stylesheet_layer
     }
 
     /// Return the lexicographically ordered selector specificity components.
+    #[must_use]
     pub const fn specificity(self) -> [u16; 3] {
         self.specificity
     }
@@ -81,6 +85,7 @@ pub struct StyleCascadeProvenance {
 
 impl StyleCascadeProvenance {
     /// Return provenance for the catalog's implicit default value.
+    #[must_use]
     pub const fn default_value() -> Self {
         Self { layer: StyleCascadeLayer::Defaults, order: 0, transition: false }
     }
@@ -101,6 +106,7 @@ impl StyleCascadeProvenance {
     }
 
     /// Return whether a native transition currently replaces the authored value.
+    #[must_use]
     pub const fn is_transition(self) -> bool {
         self.transition
     }
@@ -111,21 +117,25 @@ impl StyleCascadeProvenance {
     }
 
     /// Return the underlying authored layer, even while a transition is active.
+    #[must_use]
     pub const fn layer(self) -> StyleCascadeLayer {
         self.layer
     }
 
     /// Alias for [`Self::layer`] used by source-oriented callers.
+    #[must_use]
     pub const fn source(self) -> StyleCascadeLayer {
         self.layer()
     }
 
     /// Return the one-based declaration order within the layer.
+    #[must_use]
     pub const fn order(self) -> u16 {
         self.order
     }
 
     /// Return whether this is an implicit catalog default without a transition.
+    #[must_use]
     pub const fn is_default(self) -> bool {
         !self.transition && self.order == 0 && matches!(self.layer, StyleCascadeLayer::Defaults)
     }

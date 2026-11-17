@@ -112,8 +112,20 @@ impl Helper {
 
 impl Drop for Helper {
     fn drop(&mut self) {
+        #[expect(
+            clippy::let_underscore_must_use,
+            reason = "the child may already have exited; cleanup is best effort"
+        )]
         let _ = self.stdin.flush();
+        #[expect(
+            clippy::let_underscore_must_use,
+            reason = "the child may already have exited; cleanup is best effort"
+        )]
         let _ = self.child.kill();
+        #[expect(
+            clippy::let_underscore_must_use,
+            reason = "the child may already have exited; cleanup is best effort"
+        )]
         let _ = self.child.wait();
     }
 }

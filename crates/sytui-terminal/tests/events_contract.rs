@@ -110,7 +110,7 @@ fn pixel_mouse_assembly_converts_current_geometry_and_rejects_stale_geometry() {
         route_generation: String::from("0"),
         event: InputEvent::Mouse(pixel),
     });
-    assert!(resized.is_ok());
+    resized.unwrap();
 }
 
 #[test]

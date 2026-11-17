@@ -86,6 +86,7 @@ pub enum ConditionState {
 
 impl ConditionState {
     /// Parse the contract spelling.
+    #[must_use]
     pub fn parse(name: &str) -> Option<Self> {
         Some(match name {
             "hover" => Self::Hover,
@@ -114,6 +115,7 @@ impl ConditionState {
     }
 
     /// Whether the state is computed from topology instead of published.
+    #[must_use]
     pub const fn is_derived(self) -> bool {
         matches!(self, Self::Empty | Self::First | Self::Last | Self::Odd | Self::Even)
     }
@@ -153,6 +155,7 @@ pub enum ConditionError {
 
 impl ConditionError {
     /// Stable machine-readable code.
+    #[must_use]
     pub const fn code(self) -> &'static str {
         match self {
             Self::Limit => "style_condition.limit",
@@ -234,6 +237,7 @@ fn insert_marker(set: &mut BTreeSet<String>, name: &str) -> Result<(), Condition
 
 impl ConditionNodeEvidence {
     /// Empty known evidence: every published state false, no attributes or markers.
+    #[must_use]
     pub fn new() -> Self {
         Self::default()
     }
@@ -311,6 +315,7 @@ impl ConditionNodeEvidence {
         insert_marker(names, name)
     }
 
+    #[must_use]
     pub fn state(&self, state: ConditionState) -> bool {
         self.states & state.bit() != 0
     }

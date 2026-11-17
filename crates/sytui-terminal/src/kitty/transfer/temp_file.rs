@@ -108,6 +108,10 @@ impl KittyTempFile {
             };
             if let Err(error) = file.write_all(bytes).and_then(|()| file.flush()) {
                 drop(file);
+                #[expect(
+                    clippy::let_underscore_must_use,
+                    reason = "best-effort cleanup; the entry may already be gone and no caller can act on a failure"
+                )]
                 let _ = fs::remove_file(&path);
                 return Err(KittyTempFileError::Io { stage: "write", kind: error.kind() });
             }
@@ -149,6 +153,10 @@ impl KittyTempFile {
 
 impl Drop for KittyTempFile {
     fn drop(&mut self) {
+        #[expect(
+            clippy::let_underscore_must_use,
+            reason = "best-effort cleanup; the entry may already be gone and no caller can act on a failure"
+        )]
         let _ = fs::remove_file(&self.path);
     }
 }

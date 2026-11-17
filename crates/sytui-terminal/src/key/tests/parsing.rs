@@ -250,13 +250,11 @@ fn standalone_escape_uses_its_own_configurable_deadline() {
     assert!(parser.advance(125).is_empty());
     assert_eq!(parser.advance(126)[0].event, InputEvent::Key(KeyEvent::plain(Key::Escape)));
     assert!(parser.set_standalone_escape_timeout_ms(0).is_err());
-    assert!(
-        InputParser::with_limits(InputParserLimits {
-            standalone_escape_timeout_ms: 0,
-            ..InputParserLimits::default()
-        })
-        .is_err()
-    );
+    InputParser::with_limits(InputParserLimits {
+        standalone_escape_timeout_ms: 0,
+        ..InputParserLimits::default()
+    })
+    .unwrap_err();
 }
 
 #[test]

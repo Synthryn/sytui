@@ -28,6 +28,7 @@ pub enum MotionInterpolationErrorKind {
 
 impl MotionInterpolationErrorKind {
     /// Return the stable diagnostic code.
+    #[must_use]
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::InvalidProgress => "SYTUI_MOTION_INTERPOLATION_INVALID_PROGRESS",
@@ -42,6 +43,7 @@ impl MotionInterpolationErrorKind {
     }
 
     /// Alias for [`Self::as_str`].
+    #[must_use]
     pub const fn code(self) -> &'static str {
         self.as_str()
     }
@@ -75,16 +77,19 @@ impl MotionInterpolationError {
     }
 
     /// Return the stable classification.
+    #[must_use]
     pub const fn kind(&self) -> MotionInterpolationErrorKind {
         self.kind
     }
 
     /// Return the stable diagnostic code.
+    #[must_use]
     pub const fn code(&self) -> &'static str {
         self.kind.code()
     }
 
     /// Return the actionable detail.
+    #[must_use]
     pub fn message(&self) -> &str {
         &self.message
     }
@@ -127,26 +132,31 @@ impl MotionSampledValue {
     }
 
     /// Return the compiled property contract.
+    #[must_use]
     pub const fn property(&self) -> &CompiledMotionProperty {
         &self.property
     }
 
     /// Return the sampled typed value.
+    #[must_use]
     pub const fn value(&self) -> &StyleValue {
         &self.value
     }
 
     /// Return how the value was selected.
+    #[must_use]
     pub const fn kind(&self) -> MotionSampleKind {
         self.kind
     }
 
     /// Return the property's invalidation class.
+    #[must_use]
     pub const fn invalidation(&self) -> StyleInvalidation {
         self.property.invalidation()
     }
 
     /// Return all retained dirty flags for this sampled value.
+    #[must_use]
     pub const fn dirty_flags(&self) -> DirtyFlags {
         self.invalidation().flags()
     }
@@ -185,6 +195,7 @@ pub struct MotionTimingSample {
 
 impl MotionTimingSample {
     /// Return the timeline phase.
+    #[must_use]
     pub const fn phase(self) -> MotionTimelinePhase {
         self.phase
     }
@@ -198,41 +209,49 @@ impl MotionTimingSample {
         clippy::cast_possible_truncation,
         reason = "the explicit upper-bound check makes this narrowing cast safe"
     )]
+    #[must_use]
     pub const fn iteration(self) -> u32 {
         if self.iteration > u32::MAX as u64 { u32::MAX } else { self.iteration as u32 }
     }
 
     /// Return direction-adjusted progress before easing.
+    #[must_use]
     pub const fn progress(self) -> u16 {
         self.progress
     }
 
     /// Return direction-adjusted progress after easing.
+    #[must_use]
     pub const fn eased_progress(self) -> u16 {
         self.eased_progress
     }
 
     /// Return whether the direction reverses this iteration.
+    #[must_use]
     pub const fn is_reversed(self) -> bool {
         self.reversed
     }
 
     /// Return whether the owning scheduler has paused this timeline.
+    #[must_use]
     pub const fn is_paused(self) -> bool {
         self.paused
     }
 
     /// Return whether a real iteration exists (a zero-repeat timeline has none).
+    #[must_use]
     pub const fn has_iteration(self) -> bool {
         self.has_iteration
     }
 
     /// Return whether the scheduler can retire this timeline after the sample.
+    #[must_use]
     pub const fn is_terminal(self) -> bool {
         self.terminal || matches!(self.phase, MotionTimelinePhase::After)
     }
 
     /// Return whether a value should be applied under the supplied fill mode.
+    #[must_use]
     pub const fn should_apply(self, fill: MotionFill) -> bool {
         if !self.has_iteration || matches!(self.phase, MotionTimelinePhase::Cancelled) {
             return false;
@@ -248,6 +267,7 @@ impl MotionTimingSample {
     }
 
     /// Return whether this sample represents the finite end of a timeline.
+    #[must_use]
     pub const fn is_complete(self) -> bool {
         self.is_terminal()
     }
@@ -269,26 +289,31 @@ impl MotionSample {
     }
 
     /// Return timing metadata for this sample.
+    #[must_use]
     pub const fn timing(&self) -> MotionTimingSample {
         self.timing
     }
 
     /// Return sampled values in compiled property order.
+    #[must_use]
     pub fn values(&self) -> &[MotionSampledValue] {
         &self.values
     }
 
     /// Return the invalidation closure for all sampled properties.
+    #[must_use]
     pub const fn invalidation(&self) -> DirtyFlags {
         self.invalidation
     }
 
     /// Return whether any sampled property requires layout work.
+    #[must_use]
     pub const fn affects_layout(&self) -> bool {
         self.invalidation.contains(DirtyFlags::LAYOUT)
     }
 
     /// Return whether this sample only requires paint work.
+    #[must_use]
     pub const fn is_paint_only(&self) -> bool {
         self.invalidation.contains(DirtyFlags::PAINT)
             && !self.invalidation.contains(DirtyFlags::LAYOUT)

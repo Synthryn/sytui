@@ -215,7 +215,7 @@ impl NativeSession {
                 state.dispose()?;
             }
             self.worker.notify();
-        }
+        };
         #[cfg(feature = "napi")]
         {
             let mut owner = self

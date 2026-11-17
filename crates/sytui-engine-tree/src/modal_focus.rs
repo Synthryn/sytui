@@ -185,6 +185,7 @@ pub struct ModalWorkspace {
 impl ModalWorkspace {
     /// Transfer preallocated ordinal buffers, including their actual capacities.
     /// The session must reserve these allocations even while policy work is idle.
+    #[must_use]
     pub const fn new(
         node_index: Vec<u32>,
         placement_index: Vec<u32>,
@@ -288,26 +289,32 @@ impl ModalFocusPolicy {
         Ok(policy)
     }
     /// Complete current graph.
+    #[must_use]
     pub fn graph(&self) -> &ModalGraph {
         &self.graph
     }
     /// Captures in ancestor-ordered stack order.
+    #[must_use]
     pub fn modal_stack(&self) -> &[ModalEntry] {
         &self.stack[..self.stack_len]
     }
     /// Active opaque scope.
+    #[must_use]
     pub fn active_scope_id(&self) -> &str {
         &self.graph.scopes[self.active_scope].id
     }
     /// Actual current focus, not legacy push return.
+    #[must_use]
     pub const fn focused_node(&self) -> Option<HostHandle> {
         self.focused_node
     }
     /// Generation-filtered selected nodes.
+    #[must_use]
     pub fn selected_nodes(&self) -> &[HostHandle] {
         &self.selected_nodes
     }
     /// Surviving escape registrations.
+    #[must_use]
     pub fn escapes(&self) -> &[ModalEscape] {
         &self.escapes
     }

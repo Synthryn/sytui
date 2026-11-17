@@ -644,7 +644,7 @@ mod tests {
         let mut session = TerminalSession::open_headless(io, platform)
             .unwrap_or_else(|_| panic!("headless session"));
 
-        assert!(frame.write_to(&mut session).is_err());
+        frame.write_to(&mut session).unwrap_err();
         assert!(session.io().output().ends_with(b"\x1b\\"));
         session.write_frame(b"later").unwrap_or_else(|_| panic!("cleanup permits output"));
         assert!(session.io().output().ends_with(b"later"));
@@ -663,7 +663,7 @@ mod tests {
         let mut session = TerminalSession::open_headless(io, platform)
             .unwrap_or_else(|_| panic!("headless session"));
 
-        assert!(frame.write_to(&mut session).is_err());
+        frame.write_to(&mut session).unwrap_err();
         assert_eq!(session.write_frame(b"later"), Err(SessionError::OutputFenced));
     }
 
@@ -680,7 +680,7 @@ mod tests {
         let mut session = TerminalSession::open_headless(io, platform)
             .unwrap_or_else(|_| panic!("headless session"));
 
-        assert!(frame.write_to(&mut session).is_err());
+        frame.write_to(&mut session).unwrap_err();
         assert!(session.output_is_fenced());
         session
             .clear_output_fence_after_cleanup()
@@ -711,6 +711,6 @@ mod tests {
             KittyTransferFrame::temp_file(&object, 2, 1).err(),
             Some(KittyFramingError::TempFileSizeMismatch { expected: 8, actual: 7 })
         );
-        assert!(KittyTransferFrame::temp_file(&object, 0, 1).is_err());
+        KittyTransferFrame::temp_file(&object, 0, 1).unwrap_err();
     }
 }

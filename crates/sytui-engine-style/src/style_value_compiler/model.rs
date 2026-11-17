@@ -15,25 +15,30 @@ pub struct StyleCatalogIdentity {
 
 impl StyleCatalogIdentity {
     /// Return the catalog revision.
+    #[must_use]
     pub const fn catalog_revision(self) -> sytui_protocol::Revision {
         self.catalog
     }
 
     /// Return the registry revision.
+    #[must_use]
     pub const fn registry_revision(self) -> sytui_protocol::Revision {
         self.registry
     }
 
     /// Return the canonical catalog/registry content digest.
+    #[must_use]
     pub const fn content_digest(self) -> u64 {
         self.content_digest
     }
 
     /// Alias for [`Self::content_digest`].
+    #[must_use]
     pub const fn digest(self) -> u64 {
         self.content_digest()
     }
 
+    #[must_use]
     pub const fn from_catalog(catalog: &StyleCatalog) -> Self {
         Self {
             catalog: catalog.revision(),
@@ -88,6 +93,7 @@ pub enum StyleValueCompileErrorKind {
 
 impl StyleValueCompileErrorKind {
     /// Return the stable diagnostic code.
+    #[must_use]
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::UnknownUtility => "SYTUI_STYLE_UNKNOWN_UTILITY",
@@ -108,6 +114,7 @@ impl StyleValueCompileErrorKind {
     }
 
     /// Alias for the wire-facing diagnostic code.
+    #[must_use]
     pub const fn code(self) -> &'static str {
         self.as_str()
     }
@@ -135,41 +142,49 @@ impl StyleValueCompileError {
     }
 
     /// Return the stable failure classification.
+    #[must_use]
     pub const fn kind(&self) -> StyleValueCompileErrorKind {
         self.kind
     }
 
     /// Return the stable diagnostic code.
+    #[must_use]
     pub const fn code(&self) -> &'static str {
         self.kind.as_str()
     }
 
     /// Return the exact UTF-8 byte span retained by the tokenizer.
+    #[must_use]
     pub const fn span(&self) -> ByteSpan {
         self.span
     }
 
     /// Return the source provenance span (an alias for span).
+    #[must_use]
     pub const fn provenance(&self) -> ByteSpan {
         self.span
     }
 
     /// Return the canonical property, when one was resolved before failure.
+    #[must_use]
     pub const fn property(&self) -> Option<StylePropertyId> {
         self.property
     }
 
     /// Return the offending value fragment.
+    #[must_use]
     pub fn offending(&self) -> &str {
         &self.offending
     }
 
     /// Return the stable detail without the source prefix.
+    #[must_use]
     pub fn detail(&self) -> &str {
         &self.detail
     }
 
     /// Return the complete stable source diagnostic.
+    #[must_use]
     pub fn message(&self) -> String {
         self.to_string()
     }
@@ -202,6 +217,7 @@ pub enum StyleValueSlotExpression {
 
 impl StyleValueSlotExpression {
     /// Return the function or variable name.
+    #[must_use]
     pub fn name(&self) -> &str {
         match self {
             Self::Variable(reference) => reference.name(),
@@ -210,6 +226,7 @@ impl StyleValueSlotExpression {
     }
 
     /// Return function arguments, or an empty slice for a variable.
+    #[must_use]
     pub fn arguments(&self) -> &[String] {
         match self {
             Self::Variable(_) => &[],
@@ -218,6 +235,7 @@ impl StyleValueSlotExpression {
     }
 
     /// Return the canonical token reference, when this is a variable slot.
+    #[must_use]
     pub fn reference(&self) -> Option<&StyleTokenReference> {
         match self {
             Self::Variable(reference) => Some(reference),
@@ -245,6 +263,7 @@ impl StyleValueSlotId {
     /// # Errors
     ///
     /// Returns `None` for a zero owner or an index outside the slot bound.
+    #[must_use]
     pub const fn from_parts(owner: u64, generation: u32, index: u32) -> Option<Self> {
         if owner == 0 || index >= MAX_STYLE_VALUE_SLOTS_U32 {
             None
@@ -254,16 +273,19 @@ impl StyleValueSlotId {
     }
 
     /// Return the zero-based slot number.
+    #[must_use]
     pub const fn get(self) -> usize {
         self.index as usize
     }
 
     /// Return the compiler owner that issued this slot.
+    #[must_use]
     pub const fn owner(self) -> u64 {
         self.owner
     }
 
     /// Return the compiler generation that issued this slot.
+    #[must_use]
     pub const fn generation(self) -> u32 {
         self.generation
     }
@@ -281,36 +303,43 @@ pub struct StyleValueSlot {
 
 impl StyleValueSlot {
     /// Return the zero-based slot index.
+    #[must_use]
     pub const fn index(&self) -> usize {
         self.id.get()
     }
 
     /// Return the opaque slot identity.
+    #[must_use]
     pub const fn id(&self) -> StyleValueSlotId {
         self.id
     }
 
     /// Return the property receiving the runtime value.
+    #[must_use]
     pub const fn property(&self) -> StylePropertyId {
         self.property
     }
 
     /// Return the full schema expected by this slot.
+    #[must_use]
     pub const fn value_type(&self) -> &StyleValueType {
         &self.value_type
     }
 
     /// Return the schema kind expected by this slot.
+    #[must_use]
     pub const fn kind(&self) -> StyleValueKind {
         self.value_type.kind()
     }
 
     /// Return the source span of the dynamic value.
+    #[must_use]
     pub const fn source(&self) -> ByteSpan {
         self.source
     }
 
     /// Return the structured dynamic expression.
+    #[must_use]
     pub const fn expression(&self) -> &StyleValueSlotExpression {
         &self.expression
     }
@@ -329,6 +358,7 @@ pub enum CompiledStyleValue {
 
 impl CompiledStyleValue {
     /// Return a canonical static value, when this value is not dynamic.
+    #[must_use]
     pub fn static_value(&self) -> Option<&StyleValue> {
         match self {
             Self::Static(value) => Some(value),
@@ -337,6 +367,7 @@ impl CompiledStyleValue {
     }
 
     /// Return a typed length, when this value carries one.
+    #[must_use]
     pub const fn style_length(&self) -> Option<&StyleLength> {
         match self {
             Self::Length(value) => Some(value),
@@ -345,6 +376,7 @@ impl CompiledStyleValue {
     }
 
     /// Return a runtime slot, when this value is late-bound.
+    #[must_use]
     pub const fn slot(&self) -> Option<&StyleValueSlot> {
         match self {
             Self::Slot(value) => Some(value),
@@ -363,21 +395,25 @@ pub struct CompiledStyleDeclaration {
 
 impl CompiledStyleDeclaration {
     /// Return the canonical property identity.
+    #[must_use]
     pub const fn property(&self) -> StylePropertyId {
         self.property
     }
 
     /// Return the typed compiled value.
+    #[must_use]
     pub const fn value(&self) -> &CompiledStyleValue {
         &self.value
     }
 
     /// Return the exact token/body/prefix source spans.
+    #[must_use]
     pub const fn provenance(&self) -> &crate::UtilityTokenProvenance {
         &self.provenance
     }
 
     /// Return the complete token source span.
+    #[must_use]
     pub const fn source_span(&self) -> ByteSpan {
         self.provenance.token()
     }
@@ -394,42 +430,50 @@ pub struct StyleValueCompilation {
 
 impl StyleValueCompilation {
     /// Return declarations in tokenizer/source order.
+    #[must_use]
     pub fn declarations(&self) -> &[CompiledStyleDeclaration] {
         &self.declarations
     }
 
     /// Alias for declarations.
+    #[must_use]
     pub fn values(&self) -> &[CompiledStyleDeclaration] {
         self.declarations()
     }
 
     /// Return all dynamic slots in stable allocation order.
+    #[must_use]
     pub fn slots(&self) -> &[StyleValueSlot] {
         &self.slots
     }
 
     /// Return the catalog/registry revisions that admitted this compilation.
+    #[must_use]
     pub const fn catalog_identity(&self) -> StyleCatalogIdentity {
         self.catalog
     }
 
     /// Return the declarative extension identity that admitted this
     /// compilation, or the empty identity for the canonical vocabulary.
+    #[must_use]
     pub const fn extension_identity(&self) -> StyleExtensionIdentity {
         self.extensions
     }
 
     /// Alias for [`Self::extension_identity`].
+    #[must_use]
     pub const fn extensions(&self) -> StyleExtensionIdentity {
         self.extension_identity()
     }
 
     /// Return whether this compilation has no declarations.
+    #[must_use]
     pub fn is_empty(&self) -> bool {
         self.declarations.is_empty()
     }
 
     /// Return the number of declarations.
+    #[must_use]
     pub fn len(&self) -> usize {
         self.declarations.len()
     }
@@ -441,6 +485,7 @@ impl StyleValueCompilation {
 }
 
 impl StyleValueCompilation {
+    #[must_use]
     pub fn rich_style_bytes(&self, measure: crate::RichStyleMeasure) -> Option<usize> {
         let mut rich = false;
         let mut bytes = 0_usize;

@@ -200,6 +200,7 @@ pub fn intersect_interaction_rects(
     ))
 }
 
+#[must_use]
 pub fn cell_span_fits(
     visible: Option<PaintRect>,
     row: usize,

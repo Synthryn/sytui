@@ -32,36 +32,43 @@ pub struct TextCell {
 impl TextCell {
     /// Return the display text for a head cell. Continuation and empty cells
     /// have no independent text.
+    #[must_use]
     pub fn text(&self) -> Option<&str> {
         self.text.as_deref()
     }
 
     /// Return the grapheme identity, shared by head and continuation cells.
+    #[must_use]
     pub const fn glyph_id(&self) -> Option<GlyphId> {
         self.glyph
     }
 
     /// Return the style retained by this cell.
+    #[must_use]
     pub const fn style(&self) -> TextStyle {
         self.style
     }
 
     /// Return the cell role.
+    #[must_use]
     pub const fn role(&self) -> CellRole {
         self.role
     }
 
     /// Return whether this cell intersects the active selection.
+    #[must_use]
     pub const fn selected(&self) -> bool {
         self.selected
     }
 
     /// Return whether this cell participates in renderer text selection.
+    #[must_use]
     pub const fn selectable(&self) -> bool {
         self.selectable
     }
 
     /// Return whether this cell carries the logical cursor marker.
+    #[must_use]
     pub const fn cursor(&self) -> bool {
         self.cursor
     }
@@ -93,75 +100,90 @@ pub struct CellSpan {
 
 impl CellSpan {
     /// Return the row containing this span's head cell.
+    #[must_use]
     pub const fn row(&self) -> usize {
         self.row
     }
 
     /// Return the head-cell column.
+    #[must_use]
     pub const fn column(&self) -> usize {
         self.column
     }
 
     /// Return the number of terminal cells occupied by this grapheme.
+    #[must_use]
     pub const fn width(&self) -> usize {
         self.width
     }
 
     /// Return display-ready grapheme text.
+    #[must_use]
     pub fn text(&self) -> &str {
         &self.text
     }
 
+    #[must_use]
     pub const fn text_storage(&self) -> &Arc<str> {
         &self.text
     }
 
     /// Return the concatenated source-byte range represented by this span.
+    #[must_use]
     pub const fn source_range(&self) -> (usize, usize) {
         (self.source_start, self.source_end)
     }
 
     /// Return the concatenated UTF-16 source range represented by this span.
+    #[must_use]
     pub const fn source_utf16_range(&self) -> (usize, usize) {
         (self.source_utf16_start, self.source_utf16_end)
     }
 
     /// Return whether this span has an authored source range.
+    #[must_use]
     pub const fn source_tracked(&self) -> bool {
         self.source_tracked
     }
 
     /// Return the retained node identity that painted this span, if known.
+    #[must_use]
     pub const fn source_owner(&self) -> Option<u64> {
         self.source_owner
     }
 
     /// Return the stable grapheme identity.
+    #[must_use]
     pub const fn glyph_id(&self) -> GlyphId {
         self.glyph
     }
 
     /// Return the retained style.
+    #[must_use]
     pub const fn style(&self) -> TextStyle {
         self.style
     }
 
     /// Return whether this span intersects the active selection.
+    #[must_use]
     pub const fn selected(&self) -> bool {
         self.selected
     }
 
     /// Return whether this grapheme participates in renderer text selection.
+    #[must_use]
     pub const fn selectable(&self) -> bool {
         self.selectable
     }
 
     /// Return whether this span carries the logical cursor marker.
+    #[must_use]
     pub const fn cursor(&self) -> bool {
         self.cursor
     }
 
     /// Return one cell projection without reparsing the grapheme.
+    #[must_use]
     pub fn cell_at(&self, offset: usize) -> Option<TextCell> {
         if offset >= self.width {
             return None;
@@ -218,16 +240,19 @@ impl CellGrid {
     }
 
     /// Return the grid width.
+    #[must_use]
     pub const fn columns(&self) -> usize {
         self.columns
     }
 
     /// Return the grid height.
+    #[must_use]
     pub const fn rows(&self) -> usize {
         self.rows
     }
 
     /// Return one cell by row and column.
+    #[must_use]
     pub fn cell(&self, row: usize, column: usize) -> Option<&TextCell> {
         if row >= self.rows || column >= self.columns {
             return None;
@@ -236,6 +261,7 @@ impl CellGrid {
     }
 
     /// Return all cells in row-major order.
+    #[must_use]
     pub fn cells(&self) -> &[TextCell] {
         &self.cells
     }
@@ -331,26 +357,31 @@ pub struct TextFrame {
 
 impl TextFrame {
     /// Return the frame width.
+    #[must_use]
     pub const fn columns(&self) -> usize {
         self.columns
     }
 
     /// Return the frame height.
+    #[must_use]
     pub const fn rows(&self) -> usize {
         self.rows
     }
 
     /// Return spans in deterministic source/layout order.
+    #[must_use]
     pub fn spans(&self) -> &[CellSpan] {
         self.spans.as_slice()
     }
 
     /// Return row-major cells. Strings are only stored on head cells.
+    #[must_use]
     pub fn cells(&self) -> &[TextCell] {
         self.grid.cells()
     }
 
     /// Return the materialized cursor location, if requested.
+    #[must_use]
     pub const fn cursor(&self) -> Option<CursorLocation> {
         self.cursor
     }
@@ -382,30 +413,36 @@ pub struct CursorLocation {
 
 impl CursorLocation {
     /// Return the cursor row.
+    #[must_use]
     pub const fn row(self) -> usize {
         self.row
     }
 
     /// Return the cursor column.
+    #[must_use]
     pub const fn column(self) -> usize {
         self.column
     }
 
     /// Return the cursor shape.
+    #[must_use]
     pub const fn shape(self) -> CursorShape {
         self.shape
     }
 
     /// Return whether the cursor should be painted.
+    #[must_use]
     pub const fn visible(self) -> bool {
         self.visible
     }
 
     /// Return the caret colour (`caret-color`) as RGB, if one was requested.
+    #[must_use]
     pub const fn color(self) -> Option<[u8; 3]> {
         self.color
     }
 
+    #[must_use]
     pub const fn translated(self, row: usize, column: usize) -> Self {
         Self { row, column, shape: self.shape, visible: self.visible, color: self.color }
     }

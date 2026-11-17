@@ -38,6 +38,7 @@ struct ValidatedDirtyIds {
 
 impl LayoutAdapter {
     /// Construct an adapter with the default protocol-aligned bounds.
+    #[must_use]
     pub fn new() -> Self {
         Self {
             limits: LayoutLimits {
@@ -53,6 +54,7 @@ impl LayoutAdapter {
     }
 
     /// Construct an adapter with injected bounds.
+    #[must_use]
     pub fn with_limits(limits: LayoutLimits) -> Self {
         Self {
             limits,
@@ -64,6 +66,7 @@ impl LayoutAdapter {
     }
 
     /// Construct an adapter with injected intrinsic measurement budgets.
+    #[must_use]
     pub fn with_measurement_limits(measurement_limits: IntrinsicMeasurementLimits) -> Self {
         Self {
             limits: LayoutLimits::default(),
@@ -75,6 +78,7 @@ impl LayoutAdapter {
     }
 
     /// Construct an adapter with injected layout and intrinsic budgets.
+    #[must_use]
     pub fn with_limits_and_measurement_limits(
         limits: LayoutLimits,
         measurement_limits: IntrinsicMeasurementLimits,

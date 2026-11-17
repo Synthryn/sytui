@@ -20,6 +20,7 @@ use super::validation::{
 
 impl StyleExtensionRegistry {
     /// Construct an empty registry with the default extension namespace.
+    #[must_use]
     pub fn empty() -> Self {
         Self::default()
     }
@@ -66,11 +67,13 @@ impl StyleExtensionRegistry {
     }
 
     /// Return the owning namespace.
+    #[must_use]
     pub fn namespace(&self) -> &str {
         &self.namespace
     }
 
     /// Return the consumed contract revision.
+    #[must_use]
     pub const fn revision(&self) -> Revision {
         self.revision
     }
@@ -236,11 +239,13 @@ impl StyleExtensionRegistry {
     }
 
     /// Return a registered custom utility.
+    #[must_use]
     pub fn utility(&self, name: &str) -> Option<&StyleUtilityDefinition> {
         self.utilities.get(name)
     }
 
     /// Return a registered custom variant.
+    #[must_use]
     pub fn variant(&self, name: &str) -> Option<&StyleVariantDefinition> {
         self.variants.get(name)
     }
@@ -283,11 +288,13 @@ impl StyleExtensionRegistry {
     }
 
     /// Return the number of custom utilities.
+    #[must_use]
     pub fn utility_count(&self) -> usize {
         self.utilities.len()
     }
 
     /// Return the number of custom variants.
+    #[must_use]
     pub fn variant_count(&self) -> usize {
         self.variants.len()
     }

@@ -28,6 +28,7 @@ pub enum StyleRouteKind {
 
 impl StyleRouteKind {
     /// Return the stable route spelling.
+    #[must_use]
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::Unknown => "unknown",
@@ -44,6 +45,7 @@ impl StyleRouteKind {
     }
 
     /// Return whether this route is remote.
+    #[must_use]
     pub const fn is_remote(self) -> bool {
         matches!(self, Self::Remote | Self::Ssh | Self::Mosh)
     }
@@ -62,6 +64,7 @@ pub enum StyleRouteReasonCode {
 
 impl StyleRouteReasonCode {
     /// Return the stable machine-readable code.
+    #[must_use]
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::Unknown => "route-unknown",
@@ -80,26 +83,31 @@ pub struct StyleRouteEvidence {
 
 impl StyleRouteEvidence {
     /// Construct route evidence.
+    #[must_use]
     pub const fn new(kind: StyleRouteKind, generation: u64) -> Self {
         Self { kind, generation }
     }
 
     /// Construct unknown route evidence.
+    #[must_use]
     pub const fn unknown(generation: u64) -> Self {
         Self::new(StyleRouteKind::Unknown, generation)
     }
 
     /// Return the observed route category.
+    #[must_use]
     pub const fn kind(self) -> StyleRouteKind {
         self.kind
     }
 
     /// Return the route/session generation.
+    #[must_use]
     pub const fn generation(self) -> u64 {
         self.generation
     }
 
     /// Return whether this route belongs to `generation`.
+    #[must_use]
     pub const fn is_current(self, generation: u64) -> bool {
         self.generation == generation
     }
@@ -156,6 +164,7 @@ pub enum StyleMotionReasonCode {
 
 impl StyleMotionReasonCode {
     /// Return the stable machine-readable code.
+    #[must_use]
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::Unknown => "motion-unknown",
@@ -174,31 +183,37 @@ pub struct StyleMotionEvidence {
 
 impl StyleMotionEvidence {
     /// Construct a motion preference observation.
+    #[must_use]
     pub const fn new(preference: StyleMotionPreference, generation: u64) -> Self {
         Self { preference, generation }
     }
 
     /// Construct unknown preference evidence.
+    #[must_use]
     pub const fn unknown(generation: u64) -> Self {
         Self::new(StyleMotionPreference::Unknown, generation)
     }
 
     /// Return the preference.
+    #[must_use]
     pub const fn preference(self) -> StyleMotionPreference {
         self.preference
     }
 
     /// Return the profile generation.
+    #[must_use]
     pub const fn generation(self) -> u64 {
         self.generation
     }
 
     /// Return whether this observation belongs to `generation`.
+    #[must_use]
     pub const fn is_current(self, generation: u64) -> bool {
         self.generation == generation
     }
 
     /// Return whether a motion kind is allowed for the current preference.
+    #[must_use]
     pub const fn allows(self, kind: StyleMotionKind, expected_generation: u64) -> bool {
         if matches!(kind, StyleMotionKind::Functional) {
             return true;

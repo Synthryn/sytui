@@ -96,8 +96,8 @@ fn dropped_transaction_reservations_are_stale_after_later_commit() -> Result<(),
 
     assert_eq!(abandoned.node_id(), committed.node_id());
     assert_ne!(abandoned.generation(), committed.generation());
-    assert!(runtime.engine(session)?.node(abandoned.handle()).is_err());
-    assert!(runtime.engine(session)?.node(committed.handle()).is_ok());
+    runtime.engine(session)?.node(abandoned.handle()).unwrap_err();
+    runtime.engine(session)?.node(committed.handle()).unwrap();
     runtime.close_session(session)?;
     runtime.close_domain(domain)?;
     Ok(())
@@ -111,7 +111,7 @@ fn rejected_transaction_reservations_are_stale_after_later_commit() -> Result<()
         let mut transaction = ui.transaction()?;
         let root = transaction.root()?;
         transaction.append(root, root)?;
-        assert!(transaction.commit().is_err());
+        transaction.commit().unwrap_err();
         root
     };
     let committed = {
@@ -124,8 +124,8 @@ fn rejected_transaction_reservations_are_stale_after_later_commit() -> Result<()
 
     assert_eq!(rejected.node_id(), committed.node_id());
     assert_ne!(rejected.generation(), committed.generation());
-    assert!(runtime.engine(session)?.node(rejected.handle()).is_err());
-    assert!(runtime.engine(session)?.node(committed.handle()).is_ok());
+    runtime.engine(session)?.node(rejected.handle()).unwrap_err();
+    runtime.engine(session)?.node(committed.handle()).unwrap();
     runtime.close_session(session)?;
     runtime.close_domain(domain)?;
     Ok(())
@@ -150,7 +150,7 @@ fn maximum_transaction_reservations_are_unique_with_one_allocation_per_create()
 
     assert_eq!(handles.len(), count);
     let first = handles.iter().next().copied().ok_or(UiError::NodeExhausted)?;
-    assert!(runtime.engine(session)?.node(first.handle()).is_err());
+    runtime.engine(session)?.node(first.handle()).unwrap_err();
     runtime.close_session(session)?;
     runtime.close_domain(domain)?;
     Ok(())
@@ -183,8 +183,8 @@ fn reattach_preserves_detached_handles_and_high_water_allocation() -> Result<(),
     assert!(receipt.accepted);
     assert_eq!(detached.generation(), new_view.generation());
     assert!(new_view.node_id().get() > detached.node_id().get());
-    assert!(runtime.engine(session)?.node(detached.handle()).is_ok());
-    assert!(runtime.engine(session)?.node(new_view.handle()).is_ok());
+    runtime.engine(session)?.node(detached.handle()).unwrap();
+    runtime.engine(session)?.node(new_view.handle()).unwrap();
     runtime.close_session(session)?;
     runtime.close_domain(domain)?;
     Ok(())
@@ -217,8 +217,8 @@ fn reattach_reuses_deleted_slot_with_next_generation() -> Result<(), UiError> {
     assert!(receipt.accepted);
     assert_eq!(reused.node_id(), deleted.node_id());
     assert_eq!(reused.generation().get(), deleted.generation().get() + 1);
-    assert!(runtime.engine(session)?.node(reused.handle()).is_ok());
-    assert!(runtime.engine(session)?.node(deleted.handle()).is_err());
+    runtime.engine(session)?.node(reused.handle()).unwrap();
+    runtime.engine(session)?.node(deleted.handle()).unwrap_err();
     runtime.close_session(session)?;
     runtime.close_domain(domain)?;
     Ok(())

@@ -207,6 +207,10 @@ impl NativeTerminal {
             .observe_cell_dimensions(sytui_terminal::CellDimensions::new(cell_width, cell_height));
         geometry
             .observe_window_pixels(sytui_terminal::WindowPixels::new(window_width, window_height));
+        #[expect(
+            clippy::let_underscore_must_use,
+            reason = "a rejected or redundant update leaves the owner state unchanged by contract"
+        )]
         let _ = geometry.reconcile_with_size(TerminalSize::new(columns, rows));
         let evidence = sytui_terminal::CapabilityEvidenceRecord::new(
             sytui_terminal::CapabilityEvidence::Supported,
@@ -311,6 +315,10 @@ impl NativeTerminal {
             u32::from(size.columns).saturating_mul(cell.width),
             u32::from(size.rows).saturating_mul(cell.height),
         ));
+        #[expect(
+            clippy::let_underscore_must_use,
+            reason = "a rejected or redundant update leaves the owner state unchanged by contract"
+        )]
         let _ = geometry.reconcile_with_size(size);
         let evidence = sytui_terminal::CapabilityEvidenceRecord::new(
             sytui_terminal::CapabilityEvidence::Supported,

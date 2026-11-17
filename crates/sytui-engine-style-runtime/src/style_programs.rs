@@ -39,11 +39,13 @@ pub struct OwnedProgramRecord {
 
 impl OwnedProgramRecord {
     /// Program identity (never zero).
+    #[must_use]
     pub fn program_id(&self) -> u32 {
         self.id
     }
 
     /// The frozen wire packet this record was admitted from.
+    #[must_use]
     pub fn packet(&self) -> &[u8] {
         &self.packet
     }
@@ -94,21 +96,25 @@ fn packet_id(packet: &[u8]) -> EngineResult<u32> {
 
 impl ProgramStore {
     /// Registered program count.
+    #[must_use]
     pub fn len(&self) -> usize {
         self.programs.len()
     }
 
     /// Whether no program is registered.
+    #[must_use]
     pub fn is_empty(&self) -> bool {
         self.programs.is_empty()
     }
 
     /// One registered program.
+    #[must_use]
     pub fn program(&self, id: u32) -> Option<&OwnedProgramRecord> {
         self.programs.get(&id).map(|program| &**program)
     }
 
     /// Whether any node currently references the program.
+    #[must_use]
     pub fn is_attached(&self, id: u32) -> bool {
         self.by_program.contains_key(&id)
     }
@@ -125,6 +131,7 @@ impl ProgramStore {
     /// Theme scope a node was attached with; the root scope when none was assigned.
     ///
     /// Inheritance from ancestor nodes is the evaluator's concern.
+    #[must_use]
     pub fn scope_of(&self, node: NodeId) -> ThemeScopeId {
         self.attachments
             .get(&node)
@@ -132,6 +139,7 @@ impl ProgramStore {
     }
 
     /// The session's theme scopes.
+    #[must_use]
     pub fn scopes(&self) -> &ThemeScopes {
         &self.scopes
     }
@@ -142,6 +150,7 @@ impl ProgramStore {
     }
 
     /// Programs attached to a node, shared so the evaluator can keep them across store updates.
+    #[must_use]
     pub fn attached_shared(&self, node: NodeId) -> Vec<Arc<OwnedProgramRecord>> {
         self.attachments
             .get(&node)
@@ -152,6 +161,7 @@ impl ProgramStore {
     }
 
     /// Whether the node has at least one attached program.
+    #[must_use]
     pub fn has_programs(&self, node: NodeId) -> bool {
         self.attachments.get(&node).is_some_and(|attachment| !attachment.programs.is_empty())
     }
@@ -162,6 +172,7 @@ impl ProgramStore {
     }
 
     /// Whether any node has an attached program.
+    #[must_use]
     pub fn any_attached(&self) -> bool {
         self.attachment_count > 0
     }
@@ -187,11 +198,13 @@ impl ProgramStore {
     }
 
     /// Program identity of a packet; used to find the nodes a re-registration affects.
+    #[must_use]
     pub fn nodes_of_packet(&self, packet: &[u8]) -> Vec<NodeId> {
         packet_id(packet).map_or_else(|_| Vec::new(), |id| self.nodes_of_program(id).collect())
     }
 
     /// Nodes whose scope is `scope` or a descendant of it.
+    #[must_use]
     pub fn nodes_under_scope(&self, scope: ThemeScopeId) -> Vec<NodeId> {
         self.attachments
             .iter()

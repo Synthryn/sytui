@@ -90,7 +90,7 @@ pub(super) fn animation(tokens: &[Tok]) -> Res<Fields> {
                 #[expect(clippy::cast_possible_truncation, reason = "clamped before the cast")]
                 {
                     iterations = count.clamp(0.0, 32_768.0).round() as i64;
-                }
+                };
                 // A finite zero count would play nothing; the lowered 0 means infinite.
                 iterations = iterations.max(1);
             }

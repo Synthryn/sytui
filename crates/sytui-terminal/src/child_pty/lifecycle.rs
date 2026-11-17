@@ -166,6 +166,10 @@ impl ChildPty {
             let process = waiter_slot.lock().ok().and_then(|mut slot| slot.take());
             let Some(mut process) = process else {
                 waiter_active.store(false, Ordering::Release);
+                #[expect(
+                    clippy::let_underscore_must_use,
+                    reason = "the receiver may already be gone; its side owns the outcome"
+                )]
                 let _ =
                     waiter_sender.send(ChildPtyEvent::ProcessFailed(io::ErrorKind::InvalidData));
                 return;
@@ -178,7 +182,7 @@ impl ChildPty {
                                 .lock()
                                 .unwrap_or_else(std::sync::PoisonError::into_inner);
                             *slot = Some(exit);
-                        }
+                        };
                         break ChildPtyEvent::Exited(exit);
                     }
                     Ok(None) => thread::park_timeout(CHILD_PTY_POLL_INTERVAL),
@@ -186,6 +190,10 @@ impl ChildPty {
                 }
             };
             waiter_active.store(false, Ordering::Release);
+            #[expect(
+                clippy::let_underscore_must_use,
+                reason = "the receiver may already be gone; its side owns the outcome"
+            )]
             let _ = waiter_sender.send(event);
         }) else {
             let process = match process_slot.lock() {
@@ -193,7 +201,15 @@ impl ChildPty {
                 Err(poisoned) => poisoned.into_inner().take(),
             }
             .ok_or(ChildPtyError::Cleanup("process-slot"))?;
+            #[expect(
+                clippy::let_underscore_must_use,
+                reason = "the child may already have exited; cleanup is best effort"
+            )]
             let _ = process.killer().kill();
+            #[expect(
+                clippy::let_underscore_must_use,
+                reason = "best-effort cleanup; the entry may already be gone and no caller can act on a failure"
+            )]
             let _ = spawn_process_cleanup(process, "waiter-task", permit);
             return Err(ChildPtyError::Cleanup("waiter-task"));
         };
@@ -211,9 +227,17 @@ impl ChildPty {
             read_child_pty(reader, &reader_control, read_bytes);
         }) else {
             cancelled.store(true, Ordering::Release);
+            #[expect(
+                clippy::let_underscore_must_use,
+                reason = "the child may already have exited; cleanup is best effort"
+            )]
             let _ = killer.kill();
             drop(receiver);
             drop(writer);
+            #[expect(
+                clippy::let_underscore_must_use,
+                reason = "best-effort cleanup; the entry may already be gone and no caller can act on a failure"
+            )]
             let _ = finish_construction_cleanup(waiter_task, "reader-task", permit);
             return Err(ChildPtyError::Cleanup("reader-task"));
         };
@@ -342,6 +366,10 @@ impl ChildPty {
                     self.reader_closed = true;
                     if self.exit.is_none() {
                         let error = ChildPtyError::EventChannelClosed;
+                        #[expect(
+                            clippy::let_underscore_must_use,
+                            reason = "the original error is reported; a cleanup error is secondary"
+                        )]
                         let _ = self.fail_and_cleanup(error);
                         return Err(error);
                     }
@@ -380,6 +408,10 @@ impl ChildPty {
             } else {
                 self.reader_closed = true;
                 let error = ChildPtyError::EventChannelClosed;
+                #[expect(
+                    clippy::let_underscore_must_use,
+                    reason = "the original error is reported; a cleanup error is secondary"
+                )]
                 let _ = self.fail_and_cleanup(error);
                 return Err(error);
             }
@@ -483,6 +515,10 @@ impl ChildPty {
                         actual,
                         maximum: self.options.limits.max_output_bytes,
                     };
+                    #[expect(
+                        clippy::let_underscore_must_use,
+                        reason = "the original error is reported; a cleanup error is secondary"
+                    )]
                     let _ = self.fail_and_cleanup(error);
                     return Err(error);
                 }
@@ -491,6 +527,10 @@ impl ChildPty {
                 self.record_feed(&feed, progress);
                 if let Err(error) = self.model.apply_feed(&feed) {
                     let error = ChildPtyError::Model(error);
+                    #[expect(
+                        clippy::let_underscore_must_use,
+                        reason = "the original error is reported; a cleanup error is secondary"
+                    )]
                     let _ = self.fail_and_cleanup(error);
                     return Err(error);
                 }
@@ -502,6 +542,10 @@ impl ChildPty {
                 self.record_feed(&feed, progress);
                 if let Err(error) = self.model.apply_feed(&feed) {
                     let error = ChildPtyError::Model(error);
+                    #[expect(
+                        clippy::let_underscore_must_use,
+                        reason = "the original error is reported; a cleanup error is secondary"
+                    )]
                     let _ = self.fail_and_cleanup(error);
                     return Err(error);
                 }
@@ -509,6 +553,10 @@ impl ChildPty {
             ChildPtyEvent::ReaderFailed(kind) => {
                 self.reader_closed = true;
                 let error = ChildPtyError::Read(kind);
+                #[expect(
+                    clippy::let_underscore_must_use,
+                    reason = "the original error is reported; a cleanup error is secondary"
+                )]
                 let _ = self.fail_and_cleanup(error);
                 return Err(error);
             }
@@ -518,6 +566,10 @@ impl ChildPty {
             }
             ChildPtyEvent::ProcessFailed(kind) => {
                 let error = ChildPtyError::Process(kind);
+                #[expect(
+                    clippy::let_underscore_must_use,
+                    reason = "the original error is reported; a cleanup error is secondary"
+                )]
                 let _ = self.fail_and_cleanup(error);
                 return Err(error);
             }

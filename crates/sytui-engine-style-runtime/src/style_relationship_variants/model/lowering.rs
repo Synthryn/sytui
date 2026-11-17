@@ -104,26 +104,31 @@ impl StyleRelationshipProgram {
     }
 
     /// Return variants in source order.
+    #[must_use]
     pub fn variants(&self) -> &[StyleRelationshipVariant] {
         &self.variants
     }
 
     /// Return deterministic runtime dependencies.
+    #[must_use]
     pub const fn dependencies(&self) -> &StyleRelationshipDependencies {
         &self.dependencies
     }
 
     /// Return the number of source-order variants.
+    #[must_use]
     pub fn len(&self) -> usize {
         self.variants.len()
     }
 
     /// Return whether no variants are retained.
+    #[must_use]
     pub fn is_empty(&self) -> bool {
         self.variants.is_empty()
     }
 
     /// Return invalidation metadata for the program.
+    #[must_use]
     pub const fn invalidation(&self) -> StyleRelationshipVariantInvalidation {
         StyleRelationshipVariantInvalidation::frame_state()
     }
@@ -579,6 +584,7 @@ impl<'a> StyleRelationshipVariantCompiler<'a> {
     }
 
     /// Return the catalog retained by this compiler.
+    #[must_use]
     pub const fn catalog(&self) -> &'a StyleCatalog {
         self.catalog
     }

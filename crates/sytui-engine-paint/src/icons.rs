@@ -1,4 +1,5 @@
 //! Original SyTUI icon geometry, authored for this project (MIT); no third-party artwork.
+//!
 //! Every icon is stroked polyline geometry on a 24x24 logical grid with a two-unit
 //! round stroke; its color is the owning node's foreground (currentColor).
 use crate::paint::{Path, PathCap, PathCommand, PathJoin, PathStroke};
@@ -48,11 +49,13 @@ pub fn names() -> impl Iterator<Item = &'static str> {
 }
 
 /// Whether `name` is a bundled icon. Unknown names have no vector artwork.
+#[must_use]
 pub fn is_known(name: &str) -> bool {
     ICONS.iter().any(|(known, _)| *known == name)
 }
 
 /// Build one stroked icon in 24-unit grid coordinates (24.8 fixed point).
+#[must_use]
 pub fn path(name: &str, bounds: PaintRect, color: PaintColor) -> Option<Path> {
     let (_, contours) = ICONS.iter().find(|(known, _)| *known == name)?;
     let commands = contours

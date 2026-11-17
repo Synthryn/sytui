@@ -37,12 +37,14 @@ impl NativeInputParser {
 
     /// Maximum bytes one feed admits.
     #[napi(getter)]
+    #[must_use]
     pub fn max_input_bytes(&self) -> u32 {
         self.inner.max_input_bytes()
     }
 
     /// Lifetime of an incomplete sequence in milliseconds.
     #[napi(getter)]
+    #[must_use]
     pub fn sequence_timeout_ms(&self) -> u32 {
         self.inner.sequence_timeout_ms()
     }

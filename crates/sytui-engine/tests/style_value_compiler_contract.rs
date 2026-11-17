@@ -410,7 +410,7 @@ fn variants_use_catalog_admission_for_data_viewport_and_rejected_conditions() {
             compile_style_utility(catalog(), &token(source)).expect_err("unsupported condition");
         assert_eq!(error.kind(), StyleValueCompileErrorKind::InvalidVariant, "{source}");
     }
-    assert!(compile_style_utility(catalog(), &token("group-hover:bg-red")).is_ok());
+    compile_style_utility(catalog(), &token("group-hover:bg-red")).unwrap();
 }
 
 #[test]

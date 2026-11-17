@@ -130,15 +130,15 @@ fn runtime_and_protocol_identities_are_global_and_foreign_access_is_read_only() 
     let nodes_before = second.engine(second_session).expect("engine").node_count();
     let transaction_before = second.last_transaction(second_session).expect("transaction");
 
-    assert!(second.session_id(first_session).is_err());
-    assert!(second.pending_events(first_session).is_err());
-    assert!(second.pending_output(first_session).is_err());
-    assert!(second.last_transaction(first_session).is_err());
-    assert!(second.engine(first_session).is_err());
-    assert!(second.drain_events(first_session, 1).is_err());
-    assert!(second.drain_output(first_session, 1).is_err());
-    assert!(second.drain_output_with_provenance(first_session, 1).is_err());
-    assert!(second.submit_batch(second_session, &first_batch).is_err());
+    second.session_id(first_session).unwrap_err();
+    second.pending_events(first_session).unwrap_err();
+    second.pending_output(first_session).unwrap_err();
+    second.last_transaction(first_session).unwrap_err();
+    second.engine(first_session).unwrap_err();
+    second.drain_events(first_session, 1).unwrap_err();
+    second.drain_output(first_session, 1).unwrap_err();
+    second.drain_output_with_provenance(first_session, 1).unwrap_err();
+    second.submit_batch(second_session, &first_batch).unwrap_err();
     assert!(second.close_session(first_session).is_err());
     assert!(second.close_domain(first_domain).is_err());
 

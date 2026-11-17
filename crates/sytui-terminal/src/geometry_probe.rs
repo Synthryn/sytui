@@ -584,6 +584,10 @@ impl GeometryProbe {
     }
 
     fn reconcile(&mut self) -> GeometrySnapshot {
+        #[expect(
+            clippy::let_underscore_must_use,
+            reason = "a rejected or redundant update leaves the owner state unchanged by contract"
+        )]
         let _ = self.state.capabilities.reconcile_with_size(self.state.size);
         self.snapshot()
     }

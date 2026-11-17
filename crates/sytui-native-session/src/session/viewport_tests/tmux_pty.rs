@@ -77,6 +77,10 @@ pub(super) fn run_tmux_opt_in_child() -> Result<CursorChallengeRun, Box<dyn std:
     let mut child_stderr = child.stderr.take().ok_or("PTY child stderr was not captured")?;
     let stderr_reader = std::thread::spawn(move || {
         let mut text = String::new();
+        #[expect(
+            clippy::let_underscore_must_use,
+            reason = "the outcome is asserted separately; this only drains pending state"
+        )]
         let _ = child_stderr.read_to_string(&mut text);
         text
     });
@@ -85,6 +89,10 @@ pub(super) fn run_tmux_opt_in_child() -> Result<CursorChallengeRun, Box<dyn std:
     let mut stderr_text = String::new();
     let (_unused, status_receiver) = std::sync::mpsc::sync_channel(1);
     let status = wait_for_pty_child(&mut child, &status_receiver, &mut stderr_text)?;
+    #[expect(
+        clippy::let_underscore_must_use,
+        reason = "the receiver may already be gone; its side owns the outcome"
+    )]
     let _ = sender.send(());
     let stderr = stderr_reader.join().map_err(|_| "PTY stderr reader panicked")?;
     let master = drain.join().map_err(|_| "PTY drain panicked")??;
@@ -110,6 +118,10 @@ pub(super) fn tmux_opt_in_child() {
         Ok(()) => 0,
         Err(error) => {
             let message = format!("TMUX_CHILD_ERROR: {error}\n");
+            #[expect(
+                clippy::let_underscore_must_use,
+                reason = "test diagnostic on stderr; a failed write has no recovery path"
+            )]
             let _ = rustix::io::write(rustix::stdio::stderr(), message.as_bytes());
             1
         }
@@ -175,6 +187,10 @@ pub(super) fn run_tmux_opt_in_child_body() -> Result<(), String> {
         Err(error) => format!("err {}", error.message()),
     };
     let message = format!("TMUX_COMMIT:{outcome}\n");
+    #[expect(
+        clippy::let_underscore_must_use,
+        reason = "test diagnostic on stderr; a failed write has no recovery path"
+    )]
     let _ = rustix::io::write(rustix::stdio::stderr(), message.as_bytes());
     Ok(())
 }
@@ -229,6 +245,10 @@ pub(super) struct TestSocketPath(pub(super) std::path::PathBuf);
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 impl Drop for TestSocketPath {
     fn drop(&mut self) {
+        #[expect(
+            clippy::let_underscore_must_use,
+            reason = "best-effort cleanup; the entry may already be gone and no caller can act on a failure"
+        )]
         let _ = std::fs::remove_file(&self.0);
     }
 }
@@ -339,7 +359,15 @@ pub(super) fn wait_for_pty_child(
             for line in stderr.try_iter() {
                 stderr_text.push_str(&line);
             }
+            #[expect(
+                clippy::let_underscore_must_use,
+                reason = "the child may already have exited; cleanup is best effort"
+            )]
             let _ = child.kill();
+            #[expect(
+                clippy::let_underscore_must_use,
+                reason = "the child may already have exited; cleanup is best effort"
+            )]
             let _ = child.wait();
             return Err(std::io::Error::new(
                 std::io::ErrorKind::TimedOut,

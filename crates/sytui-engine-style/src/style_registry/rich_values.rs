@@ -27,6 +27,7 @@ impl StylePaintColor {
     }
 
     /// Owned heap storage, excluding this inline color value.
+    #[must_use]
     pub fn owned_capacity_bytes(&self) -> usize {
         match self {
             Self::Semantic(StyleSemanticColor::Token(token)) => token.capacity(),
@@ -65,10 +66,12 @@ impl StyleGradientStop {
         Ok(Self { position, color })
     }
 
+    #[must_use]
     pub const fn position(&self) -> u16 {
         self.position
     }
 
+    #[must_use]
     pub const fn color(&self) -> &StylePaintColor {
         &self.color
     }
@@ -112,11 +115,13 @@ impl StyleGradient {
         Ok(core::mem::replace(&mut stop.color, color))
     }
 
+    #[must_use]
     pub fn stops(&self) -> &[StyleGradientStop] {
         &self.stops
     }
 
     /// Backing capacity and nested token storage, excluding the inline value.
+    #[must_use]
     pub fn owned_capacity_bytes(&self) -> Option<usize> {
         self.stops.iter().try_fold(
             self.stops.capacity().checked_mul(core::mem::size_of::<StyleGradientStop>())?,
@@ -162,22 +167,27 @@ impl StyleShadow {
         Ok(core::mem::replace(&mut self.color, color))
     }
 
+    #[must_use]
     pub const fn offset(&self) -> PaintPoint {
         self.offset
     }
 
+    #[must_use]
     pub const fn blur_radius(&self) -> u32 {
         self.blur_radius
     }
 
+    #[must_use]
     pub const fn spread(&self) -> u32 {
         self.spread
     }
 
+    #[must_use]
     pub const fn color(&self) -> &StylePaintColor {
         &self.color
     }
 
+    #[must_use]
     pub fn owned_capacity_bytes(&self) -> usize {
         self.color.owned_capacity_bytes()
     }

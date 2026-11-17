@@ -37,6 +37,7 @@ pub enum StylePropertyFamily {
 
 impl StylePropertyFamily {
     /// Return the stable manifest spelling.
+    #[must_use]
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::Sizing => "sizing",
@@ -76,6 +77,7 @@ impl Default for StyleColor {
 
 impl StyleColor {
     /// Return the stable manifest spelling.
+    #[must_use]
     pub fn as_str(self) -> String {
         match self {
             Self::TerminalDefault => String::from("terminal-default"),
@@ -84,11 +86,13 @@ impl StyleColor {
     }
 
     /// Return the complete semantic color reference.
+    #[must_use]
     pub fn manifest_value(self) -> String {
         self.as_str()
     }
 
     /// Return the referenced token, when this is a token color.
+    #[must_use]
     pub const fn token(self) -> Option<&'static str> {
         match self {
             Self::TerminalDefault => None,
@@ -126,6 +130,7 @@ pub enum StyleInvalidation {
 
 impl StyleInvalidation {
     /// Return the retained invalidation flags for this class.
+    #[must_use]
     pub const fn flags(self) -> DirtyFlags {
         match self {
             Self::None => DirtyFlags::NONE,
@@ -155,6 +160,7 @@ impl StyleInvalidation {
     }
 
     /// Return the stable manifest spelling.
+    #[must_use]
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::None => "none",
@@ -222,6 +228,7 @@ impl StyleCapabilityRequirement {
     ];
 
     /// Return the stable manifest spelling.
+    #[must_use]
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::None => "none",
@@ -256,11 +263,13 @@ pub enum StyleSupport {
 
 impl StyleSupport {
     /// Return whether this entry has a SyTUI-defined meaning.
+    #[must_use]
     pub const fn is_supported(&self) -> bool {
         matches!(self, Self::Accepted)
     }
 
     /// Return the stable support category.
+    #[must_use]
     pub const fn as_str(&self) -> &'static str {
         match self {
             Self::Accepted => "accepted",
@@ -269,6 +278,7 @@ impl StyleSupport {
     }
 
     /// Return the explicit unsupported reason, when present.
+    #[must_use]
     pub fn reason(&self) -> Option<&str> {
         match self {
             Self::Accepted => None,
@@ -306,6 +316,7 @@ pub enum StyleCatalogValuePolicy {
 
 impl StyleCatalogValuePolicy {
     /// Return the stable manifest spelling.
+    #[must_use]
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::Registry => "registry",
@@ -355,6 +366,7 @@ impl StylePaintRichOutcome {
     ];
 
     /// Return the stable manifest spelling.
+    #[must_use]
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::Cell => "cell",
@@ -367,11 +379,13 @@ impl StylePaintRichOutcome {
     }
 
     /// Return whether a current lowering exists.
+    #[must_use]
     pub const fn is_supported(self) -> bool {
         !matches!(self, Self::Unsupported)
     }
 
     /// Return whether the outcome uses an optional graphics tier.
+    #[must_use]
     pub const fn is_graphics(self) -> bool {
         matches!(self, Self::Media | Self::CompositedMedia | Self::InteractiveGraphics)
     }
@@ -393,6 +407,7 @@ impl StylePaintCellOutcome {
     pub const ALL: [Self; 3] = [Self::Direct, Self::Approximation, Self::Unsupported];
 
     /// Return the stable manifest spelling.
+    #[must_use]
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::Direct => "direct",
@@ -402,11 +417,13 @@ impl StylePaintCellOutcome {
     }
 
     /// Return whether the cell tier can represent the value.
+    #[must_use]
     pub const fn is_supported(self) -> bool {
         !matches!(self, Self::Unsupported)
     }
 
     /// Return whether the cell result intentionally approximates the value.
+    #[must_use]
     pub const fn is_approximation(self) -> bool {
         matches!(self, Self::Approximation)
     }
@@ -462,6 +479,7 @@ impl StylePaintReasonCode {
     ];
 
     /// Return the stable machine-readable code.
+    #[must_use]
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::DirectCell => "direct-cell",
@@ -481,6 +499,7 @@ impl StylePaintReasonCode {
     }
 
     /// Return the bounded human-readable explanation for this code.
+    #[must_use]
     pub const fn explanation(self) -> &'static str {
         match self {
             Self::GradientCellBackground => {
@@ -524,6 +543,7 @@ impl StylePaintReasonCode {
     }
 
     /// Alias for [`Self::as_str`] used by diagnostic consumers.
+    #[must_use]
     pub const fn code(self) -> &'static str {
         self.as_str()
     }
@@ -540,6 +560,7 @@ pub struct StylePaintDegradation {
 
 impl StylePaintDegradation {
     /// Construct one explicit lowering record.
+    #[must_use]
     pub const fn new(
         rich: StylePaintRichOutcome,
         cell: StylePaintCellOutcome,
@@ -550,46 +571,55 @@ impl StylePaintDegradation {
     }
 
     /// Return the highest executable rich outcome.
+    #[must_use]
     pub const fn rich(self) -> StylePaintRichOutcome {
         self.rich
     }
 
     /// Alias for [`Self::rich`] used by manifest consumers.
+    #[must_use]
     pub const fn rich_outcome(self) -> StylePaintRichOutcome {
         self.rich()
     }
 
     /// Return the safe cell-tier result.
+    #[must_use]
     pub const fn cell(self) -> StylePaintCellOutcome {
         self.cell
     }
 
     /// Alias for [`Self::cell`] used by manifest consumers.
+    #[must_use]
     pub const fn cell_outcome(self) -> StylePaintCellOutcome {
         self.cell()
     }
 
     /// Return the capability predicate required by the rich outcome.
+    #[must_use]
     pub const fn capability(self) -> StyleCapabilityRequirement {
         self.capability
     }
 
     /// Alias for [`Self::capability`] used by requirement consumers.
+    #[must_use]
     pub const fn required_capability(self) -> StyleCapabilityRequirement {
         self.capability()
     }
 
     /// Return the stable reason enum.
+    #[must_use]
     pub const fn reason(self) -> StylePaintReasonCode {
         self.reason
     }
 
     /// Return the stable reason code spelling.
+    #[must_use]
     pub const fn reason_code(self) -> &'static str {
         self.reason.as_str()
     }
 
     /// Return the bounded explanation for the lowering decision.
+    #[must_use]
     pub const fn reason_text(self) -> &'static str {
         self.reason.explanation()
     }

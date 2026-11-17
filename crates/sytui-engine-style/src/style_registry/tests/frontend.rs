@@ -410,10 +410,10 @@ fn terminal_palette_extension_defaults_round_trip_without_text_overloads() {
     assert!(
         registry.frontend_metadata().expect("metadata").contains("kind: \"ansi16\", index: 12")
     );
-    assert!(StyleRegistry::new(sytui_protocol::Revision::new(0, 3), entries, ranges).is_err());
+    StyleRegistry::new(sytui_protocol::Revision::new(0, 3), entries, ranges).unwrap_err();
     let mut mislabeled = bytes;
     mislabeled[6..8].copy_from_slice(&3_u16.to_le_bytes());
-    assert!(StyleRegistry::from_bytes(&mislabeled).is_err());
+    StyleRegistry::from_bytes(&mislabeled).unwrap_err();
     for text in ["red", "ansi256:12", "ANSI256:12", "ansi256:00012"] {
         assert!(StyleValueType::SemanticColor.validate_value(&StyleValue::text(text)).is_err());
     }

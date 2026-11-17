@@ -130,7 +130,7 @@ fn suspend_and_resume_failures_are_retryable_without_losing_probe_state() {
     session
         .platform_mut_for_test()
         .fail_next(FakePlatformOperation::DisableRawMode, PlatformError::Failed);
-    assert!(session.suspend().is_err());
+    session.suspend().unwrap_err();
     assert_eq!(session.state(), LifecycleState::RestorePending);
     assert_eq!(session.outstanding_probes(), 1);
     session.suspend().expect("suspend retry");

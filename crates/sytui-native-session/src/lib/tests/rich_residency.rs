@@ -625,7 +625,7 @@ fn canonical_class_cache_stays_charged_after_class_removal_and_refuses_clone_ove
     {
         let mut state = session.state.lock().assert_value("state");
         state.maximum_resident_work_bytes = state.pending_work_bytes + cached + queued;
-    }
+    };
     session.commit_handle(&successor).assert_value("ordinary queue fits exactly");
     wait_for_ready_events(&session);
     let error =

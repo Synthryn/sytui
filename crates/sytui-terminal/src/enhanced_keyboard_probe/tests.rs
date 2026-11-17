@@ -59,8 +59,8 @@ fn dispatcher_collects_independent_key_evidence_without_text_duplication() {
         let mut sinks: [&mut dyn ProbeEventSink; 1] = [&mut probe];
         dispatcher
             .acknowledge_write(starts[0].token, starts[0].query.len(), &mut sinks)
-            .expect("confirmation write acknowledgement");
-    }
+            .expect("confirmation write acknowledgement")
+    };
     let records = peer.poll_events();
     probe.poll(&mut dispatcher, records, 3).expect("confirmation reply");
     assert_eq!(probe.capabilities().flags.bits(), KeyboardFlags::SUPPORTED);
@@ -114,8 +114,8 @@ fn timeout_malformed_duplicate_and_generation_cleanup_are_fail_closed() {
         let mut sinks: [&mut dyn ProbeEventSink; 1] = [&mut probe];
         dispatcher
             .reconnect(generation.clone(), DEFAULT_KEYBOARD_PROBE_DEADLINE_MS + 2, &mut sinks)
-            .expect("reconnect");
-    }
+            .expect("reconnect")
+    };
     let request = probe.start(generation).expect("request after timeout");
     {
         let mut sinks: [&mut dyn ProbeEventSink; 1] = [&mut probe];
@@ -125,8 +125,8 @@ fn timeout_malformed_duplicate_and_generation_cleanup_are_fail_closed() {
                 DEFAULT_KEYBOARD_PROBE_DEADLINE_MS + 2,
                 &mut sinks,
             )
-            .expect("start after timeout");
-    }
+            .expect("start after timeout")
+    };
     let malformed = dispatcher
         .poll(
             [TerminalInputEvent {
@@ -180,8 +180,8 @@ fn generation_change_keeps_pop_until_ack_and_blocks_new_negotiation() {
         let mut sinks: [&mut dyn ProbeEventSink; 1] = [&mut probe];
         dispatcher
             .start(ProbeSubmission::new(request.spec, request.query), 2, &mut sinks)
-            .expect("push start");
-    }
+            .expect("push start")
+    };
     let token = probe.token().expect("push token");
     let mut sinks: [&mut dyn ProbeEventSink; 1] = [&mut probe];
     dispatcher.acknowledge_write(token, query_len, &mut sinks).expect("push write acknowledgement");
@@ -218,7 +218,7 @@ fn generation_change_keeps_pop_until_ack_and_blocks_new_negotiation() {
     );
     assert!(probe.acknowledge_restoration(KITTY_KEYBOARD_POP, true));
     assert!(!probe.has_pending_cleanup());
-    assert!(probe.prepare_negotiation(KeyboardFlags::new(KeyboardFlags::SUPPORTED)).is_ok());
+    probe.prepare_negotiation(KeyboardFlags::new(KeyboardFlags::SUPPORTED)).unwrap();
 }
 
 #[test]

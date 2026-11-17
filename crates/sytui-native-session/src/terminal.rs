@@ -283,6 +283,10 @@ impl CommittedFrameError {
 
 impl Drop for NativeTerminal {
     fn drop(&mut self) {
+        #[expect(
+            clippy::let_underscore_must_use,
+            reason = "best-effort cleanup; the entry may already be gone and no caller can act on a failure"
+        )]
         let _ = self.close();
     }
 }

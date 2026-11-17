@@ -332,7 +332,7 @@ fn engine_reapplies_same_value_scroll_intent_after_failed_layout() {
         engine.node(root).expect("root snapshot").properties().get("offsetRow"),
         Some(&PropertyValue::Integer(10))
     );
-    assert!(engine.layout(LayoutViewport { columns: u32::MAX, rows: 4 }).is_err());
+    engine.layout(LayoutViewport { columns: u32::MAX, rows: 4 }).unwrap_err();
     let focused = engine
         .layout(LayoutViewport { columns: 80, rows: 4 })
         .expect("explicit focus scroll layout");

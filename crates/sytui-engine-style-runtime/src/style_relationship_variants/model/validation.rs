@@ -623,6 +623,7 @@ impl StyleRelationshipError {
     }
 
     /// Return the stable failure classification.
+    #[must_use]
     pub const fn kind(&self) -> StyleRelationshipErrorKind {
         match self {
             Self::Tokenizer(_) => StyleRelationshipErrorKind::Tokenizer,
@@ -636,6 +637,7 @@ impl StyleRelationshipError {
     }
 
     /// Return the offending source span, when available.
+    #[must_use]
     pub const fn span(&self) -> Option<ByteSpan> {
         match self {
             Self::Tokenizer(error) => Some(error.span()),

@@ -100,7 +100,7 @@ fn startup_advertises_bounded_revision_and_digest() {
 fn readiness_probe_preflights_bounded_receipt_residency() {
     let server = empty_session_server();
     let mut probe = ReadinessProbe::default();
-    assert!(probe.preflight_admit().is_ok());
+    probe.preflight_admit().unwrap();
     probe.enable(server.session_ref().expect("session")).expect("enable readiness probe");
     for index in 0..MAX_READINESS_RECEIPTS {
         probe.preflight_admit().expect("bounded receipt admission");
@@ -151,9 +151,9 @@ fn base64_round_trips_without_unbounded_decode() {
     for value in values {
         assert_eq!(decode_base64(&encode_base64(value)).expect("bounded base64"), value);
     }
-    assert!(decode_base64("AB==").is_err());
-    assert!(decode_base64("AAB=").is_err());
-    assert!(decode_base64("AA=A").is_err());
+    decode_base64("AB==").unwrap_err();
+    decode_base64("AAB=").unwrap_err();
+    decode_base64("AA=A").unwrap_err();
 }
 
 #[test]
@@ -176,7 +176,7 @@ fn capture_resident_budget_is_cumulative_and_atomic() {
 #[test]
 fn serialization_stops_at_the_configured_limit() {
     let value = "x".repeat(1_024);
-    assert!(serialize_json_capped(&value, 1_000, "test JSON").is_err());
+    serialize_json_capped(&value, 1_000, "test JSON").unwrap_err();
     assert_eq!(
         serialize_json_capped(&value, 1_026, "test JSON").expect("quoted JSON").len(),
         1_026
@@ -204,7 +204,7 @@ fn response_preflight_counts_escaped_request_id_bytes() {
 fn event_budget_rejection_does_not_consume_the_native_queue() {
     let mut server = pending_server();
     server.captured.resident_bytes = MAX_CAPTURE_BYTES;
-    assert!(drain_events_into_capture(&mut server, 1, "events").is_err());
+    drain_events_into_capture(&mut server, 1, "events").unwrap_err();
     assert_eq!(
         server.session_ref().expect("session").pending_ready_events_handle().expect("ready count"),
         1
@@ -229,7 +229,7 @@ fn input_budget_rejection_does_not_consume_the_native_queue() {
         std::thread::yield_now();
     }
     server.captured.resident_bytes = MAX_CAPTURE_BYTES;
-    assert!(drain_input_into_capture(&mut server, 1, "input").is_err());
+    drain_input_into_capture(&mut server, 1, "input").unwrap_err();
     assert_eq!(
         server
             .session_ref()
@@ -256,7 +256,7 @@ fn output_budget_rejection_does_not_consume_the_native_queue() {
             (String::from("maximum"), Value::from(MAX_DRAIN)),
         ]),
     };
-    assert!(output(&mut server, &request).is_err());
+    output(&mut server, &request).unwrap_err();
     assert_eq!(
         server.session_ref().expect("session").pending_output_handle().expect("pending output"),
         pending

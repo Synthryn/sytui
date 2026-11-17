@@ -215,6 +215,7 @@ pub enum CellSurfaceErrorKind {
 
 impl CellSurfaceErrorKind {
     /// Return the stable language-neutral error code.
+    #[must_use]
     pub const fn code(self) -> &'static str {
         match self {
             Self::InvalidShape => "cell_surface.invalid_shape",
@@ -243,16 +244,19 @@ pub struct CellSurfaceError {
 
 impl CellSurfaceError {
     /// Construct an error with the supplied stable category.
+    #[must_use]
     pub const fn new(kind: CellSurfaceErrorKind) -> Self {
         Self { kind }
     }
 
     /// Return the stable category of the error.
+    #[must_use]
     pub const fn kind(self) -> CellSurfaceErrorKind {
         self.kind
     }
 
     /// Return the stable language-neutral error code.
+    #[must_use]
     pub const fn code(self) -> &'static str {
         self.kind.code()
     }

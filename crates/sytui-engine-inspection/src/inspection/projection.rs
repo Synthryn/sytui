@@ -35,6 +35,7 @@ impl StyleInspectionProjectionPlan {
     }
 
     /// A plan that under-promises, for refusal tests.
+    #[must_use]
     pub const fn reduced_for_test(self, properties: usize, heap_bytes: usize) -> Self {
         Self { properties, heap_bytes, ..self }
     }

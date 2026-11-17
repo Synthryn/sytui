@@ -62,6 +62,7 @@ impl StyleTokenNamespace {
     }
 
     /// Return the validated namespace spelling.
+    #[must_use]
     pub fn as_str(&self) -> &str {
         &self.0
     }
@@ -111,16 +112,19 @@ impl StyleTokenReference {
     }
 
     /// Return the token namespace.
+    #[must_use]
     pub fn namespace(&self) -> &str {
         self.namespace.as_str()
     }
 
     /// Return the token name.
+    #[must_use]
     pub fn name(&self) -> &str {
         &self.name
     }
 
     /// Return a stable, unambiguous display spelling.
+    #[must_use]
     pub fn qualified_name(&self) -> String {
         format!("{}:{}", self.namespace, self.name)
     }
@@ -153,6 +157,7 @@ impl StyleTokenValue {
     }
 
     /// Construct a late-bound token reference.
+    #[must_use]
     pub fn reference(reference: StyleTokenReference) -> Self {
         Self::Reference(reference)
     }
@@ -167,6 +172,7 @@ impl StyleTokenValue {
     }
 
     /// Return the literal value, when this token is concrete.
+    #[must_use]
     pub fn literal_value(&self) -> Option<&StyleValue> {
         match self {
             Self::Literal(value) => Some(value),
@@ -175,6 +181,7 @@ impl StyleTokenValue {
     }
 
     /// Return the referenced token, when this value is late-bound.
+    #[must_use]
     pub fn reference_value(&self) -> Option<&StyleTokenReference> {
         match self {
             Self::Literal(_) => None,
@@ -234,11 +241,13 @@ impl StyleToken {
     }
 
     /// Return this token's reference key.
+    #[must_use]
     pub const fn reference(&self) -> &StyleTokenReference {
         &self.reference
     }
 
     /// Return this token's late-bound or concrete value.
+    #[must_use]
     pub const fn value(&self) -> &StyleTokenValue {
         &self.value
     }
@@ -255,11 +264,13 @@ pub enum StyleValueSource {
 
 impl StyleValueSource {
     /// Construct a concrete style value.
+    #[must_use]
     pub fn literal(value: StyleValue) -> Self {
         Self::Literal(value)
     }
 
     /// Construct a late-bound token source.
+    #[must_use]
     pub fn token(reference: StyleTokenReference) -> Self {
         Self::Token(reference)
     }
@@ -294,6 +305,7 @@ pub struct StyleDeclarations {
 
 impl StyleDeclarations {
     /// Construct an empty declaration set.
+    #[must_use]
     pub fn new() -> Self {
         Self::default()
     }
@@ -313,11 +325,13 @@ impl StyleDeclarations {
     }
 
     /// Look up one local property source.
+    #[must_use]
     pub fn get(&self, property: StylePropertyId) -> Option<&StyleValueSource> {
         self.values.get(&property)
     }
 
     /// Return local declarations in stable property order.
+    #[must_use]
     pub fn values(&self) -> &BTreeMap<StylePropertyId, StyleValueSource> {
         &self.values
     }
@@ -353,27 +367,32 @@ impl StyleValueProvenance {
     }
 
     /// Return the value origin.
+    #[must_use]
     pub const fn origin(&self) -> StyleValueOrigin {
         self.origin
     }
 
     /// Return the ultimate non-inherited source of this value.
+    #[must_use]
     pub const fn source(&self) -> StyleValueOrigin {
         self.source
     }
 
     /// Alias for [`Self::source`] used by dependency and cascade consumers.
+    #[must_use]
     pub const fn ultimate_origin(&self) -> StyleValueOrigin {
         self.source()
     }
 
     /// Return the token path used to resolve this value.
+    #[must_use]
     pub fn token_chain(&self) -> &[StyleTokenReference] {
         &self.token_chain
     }
 
     /// Return whether this value was selected as an invalid-declaration
     /// fallback.
+    #[must_use]
     pub const fn is_fallback(&self) -> bool {
         self.fallback
     }
@@ -391,26 +410,31 @@ pub struct StyleValueResolution {
 impl StyleValueResolution {
     /// Return the resolved value, when no cycle or unresolved reference was
     /// encountered.
+    #[must_use]
     pub fn value(&self) -> Option<&StyleValue> {
         self.value.as_ref()
     }
 
     /// Return token dependencies, including unresolved references.
+    #[must_use]
     pub const fn dependencies(&self) -> &StyleDependencySet {
         &self.dependencies
     }
 
     /// Return deterministic diagnostics.
+    #[must_use]
     pub fn diagnostics(&self) -> &[StyleThemeDiagnostic] {
         &self.diagnostics
     }
 
     /// Return the reference path used for a successful value.
+    #[must_use]
     pub fn token_chain(&self) -> &[StyleTokenReference] {
         &self.token_chain
     }
 
     /// Return whether resolution selected a diagnostic fallback.
+    #[must_use]
     pub fn is_resolved(&self) -> bool {
         self.value.is_some() && self.diagnostics.is_empty()
     }
@@ -424,31 +448,37 @@ pub struct StyleDependencySet {
 
 impl StyleDependencySet {
     /// Construct an empty dependency set.
+    #[must_use]
     pub fn new() -> Self {
         Self::default()
     }
 
     /// Return whether no theme token was consulted.
+    #[must_use]
     pub fn is_empty(&self) -> bool {
         self.tokens.is_empty()
     }
 
     /// Return token dependencies in deterministic order.
+    #[must_use]
     pub fn tokens(&self) -> &BTreeSet<StyleTokenReference> {
         &self.tokens
     }
 
     /// Return whether a reference is present.
+    #[must_use]
     pub fn contains(&self, reference: &StyleTokenReference) -> bool {
         self.tokens.contains(reference)
     }
 
     /// Return whether this set intersects another token set.
+    #[must_use]
     pub fn intersects(&self, other: &BTreeSet<StyleTokenReference>) -> bool {
         self.tokens.iter().any(|reference| other.contains(reference))
     }
 
     /// Return whether a theme mutation invalidates this dependency set.
+    #[must_use]
     pub fn is_invalidated_by(&self, theme: &StyleTheme, generation: u64) -> bool {
         theme.invalidates(self, generation)
     }
@@ -469,56 +499,67 @@ pub struct StyleComputedStyle {
 
 impl StyleComputedStyle {
     /// Return a computed property value.
+    #[must_use]
     pub fn get(&self, property: StylePropertyId) -> Option<&StyleValue> {
         self.values.get(&property)
     }
 
     /// Alias for [`Self::get`].
+    #[must_use]
     pub fn value(&self, property: StylePropertyId) -> Option<&StyleValue> {
         self.get(property)
     }
 
     /// Return all computed values in stable property order.
+    #[must_use]
     pub fn values(&self) -> &BTreeMap<StylePropertyId, StyleValue> {
         &self.values
     }
 
     /// Return provenance for one computed property.
+    #[must_use]
     pub fn provenance(&self, property: StylePropertyId) -> Option<&StyleValueProvenance> {
         self.provenance.get(&property)
     }
 
     /// Return the exact theme dependencies used by this style.
+    #[must_use]
     pub const fn dependencies(&self) -> &StyleDependencySet {
         &self.dependencies
     }
 
     /// Return the theme dependencies used to compute one property.
+    #[must_use]
     pub fn property_dependencies(&self, property: StylePropertyId) -> Option<&StyleDependencySet> {
         self.property_dependencies.get(&property)
     }
 
     /// Alias for [`Self::property_dependencies`].
+    #[must_use]
     pub fn dependencies_for(&self, property: StylePropertyId) -> Option<&StyleDependencySet> {
         self.property_dependencies(property)
     }
 
     /// Return deterministic diagnostics produced while computing this style.
+    #[must_use]
     pub fn diagnostics(&self) -> &[StyleThemeDiagnostic] {
         &self.diagnostics
     }
 
     /// Return the theme generation used for this style.
+    #[must_use]
     pub const fn theme_generation(&self) -> u64 {
         self.theme_generation
     }
 
     /// Return the theme identity used for this style.
+    #[must_use]
     pub const fn theme_identity(&self) -> StyleThemeIdentity {
         self.theme_identity
     }
 
     /// Return whether this style must be recomputed for the current theme.
+    #[must_use]
     pub fn is_stale(&self, theme: &StyleTheme) -> bool {
         theme.invalidates_with_identity(
             &self.dependencies,
@@ -528,6 +569,7 @@ impl StyleComputedStyle {
     }
 
     /// Return whether one computed property must be recomputed.
+    #[must_use]
     pub fn is_property_stale(&self, theme: &StyleTheme, property: StylePropertyId) -> bool {
         self.property_dependencies(property).is_some_and(|dependencies| {
             theme.invalidates_with_identity(
@@ -568,6 +610,7 @@ pub enum StyleThemeDiagnosticCode {
 
 impl StyleThemeDiagnosticCode {
     /// Return the stable wire-facing diagnostic code.
+    #[must_use]
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::Cycle => "SYTUI_THEME_CYCLE",
@@ -591,26 +634,31 @@ pub struct StyleThemeDiagnostic {
 
 impl StyleThemeDiagnostic {
     /// Return the stable diagnostic code.
+    #[must_use]
     pub const fn code(&self) -> StyleThemeDiagnosticCode {
         self.code
     }
 
     /// Return the property being computed, when applicable.
+    #[must_use]
     pub const fn property(&self) -> Option<StylePropertyId> {
         self.property
     }
 
     /// Return the root token, when applicable.
+    #[must_use]
     pub fn token(&self) -> Option<&StyleTokenReference> {
         self.token.as_ref()
     }
 
     /// Return the stable reference path that led to this diagnostic.
+    #[must_use]
     pub fn provenance(&self) -> &[StyleTokenReference] {
         &self.provenance
     }
 
     /// Return the complete stable diagnostic text.
+    #[must_use]
     pub fn message(&self) -> &str {
         &self.message
     }
@@ -652,11 +700,13 @@ impl StyleThemeError {
     }
 
     /// Return the stable error classification.
+    #[must_use]
     pub const fn kind(&self) -> StyleThemeErrorKind {
         self.kind
     }
 
     /// Return the actionable error message.
+    #[must_use]
     pub fn message(&self) -> &str {
         &self.message
     }

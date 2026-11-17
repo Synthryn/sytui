@@ -1,5 +1,5 @@
 /// Build a complete bounded KGP + DA query for a positive wire id.
-pub fn kitty_probe_query(id: KittyQueryId) -> Vec<u8> {
+#[must_use] pub fn kitty_probe_query(id: KittyQueryId) -> Vec<u8> {
     KittyGraphicsProbe::encode_query(id)
 }
 
@@ -22,7 +22,7 @@ pub fn kitty_probe_query_for_encoding(id: KittyQueryId, encoding: GraphicsEncodi
 }
 
 /// Build only the KGP APC query for a positive wire id.
-pub fn kitty_graphics_query(id: KittyQueryId) -> Vec<u8> {
+#[must_use] pub fn kitty_graphics_query(id: KittyQueryId) -> Vec<u8> {
     let mut query = Vec::with_capacity(DEFAULT_KITTY_QUERY_BYTES);
     query.extend_from_slice(b"\x1b_Gi=");
     query.extend_from_slice(id.get().to_string().as_bytes());

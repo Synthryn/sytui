@@ -166,11 +166,13 @@ pub struct ChildVtStyleId(pub(super) usize);
 
 impl ChildVtStyleId {
     /// Return the zero-based style-table index.
+    #[must_use]
     pub const fn value(self) -> usize {
         self.0
     }
 
     /// Alias for [`Self::value`].
+    #[must_use]
     pub const fn index(self) -> usize {
         self.0
     }
@@ -189,16 +191,19 @@ pub struct ChildVtCursorState {
 
 impl ChildVtCursorState {
     /// Return the zero-based row.
+    #[must_use]
     pub const fn row(self) -> usize {
         self.row
     }
 
     /// Return the zero-based column.
+    #[must_use]
     pub const fn column(self) -> usize {
         self.column
     }
 
     /// Return whether the cursor is visible.
+    #[must_use]
     pub const fn visible(self) -> bool {
         self.visible
     }
@@ -236,41 +241,49 @@ impl ChildVtCell {
 
     /// Return the display text in this cell. Continuation and empty cells have
     /// no independent text.
+    #[must_use]
     pub fn text(&self) -> Option<&str> {
         self.text.as_deref()
     }
 
     /// Return the display text, or an empty string for blank cells.
+    #[must_use]
     pub fn display_text(&self) -> &str {
         self.text.as_deref().unwrap_or_default()
     }
 
     /// Return the first scalar in this cell, if it is occupied.
+    #[must_use]
     pub fn character(&self) -> Option<char> {
         self.text().and_then(|text| text.chars().next())
     }
 
     /// Alias for [`Self::character`].
+    #[must_use]
     pub fn glyph(&self) -> Option<char> {
         self.character()
     }
 
     /// Return the interned style identity retained by this cell.
+    #[must_use]
     pub const fn style(&self) -> ChildVtStyleId {
         self.style
     }
 
     /// Return the interned style identity retained by this cell.
+    #[must_use]
     pub const fn style_id(&self) -> ChildVtStyleId {
         self.style
     }
 
     /// Return the cell's grapheme ownership role.
+    #[must_use]
     pub const fn role(&self) -> ChildVtCellRole {
         self.role
     }
 
     /// Return whether this cell has no grapheme text.
+    #[must_use]
     pub const fn is_empty(&self) -> bool {
         matches!(self.role, ChildVtCellRole::Empty)
     }

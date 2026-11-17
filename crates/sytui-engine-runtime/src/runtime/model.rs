@@ -46,6 +46,7 @@ pub enum RuntimeErrorKind {
 
 impl RuntimeErrorKind {
     /// Return the stable category code for this error.
+    #[must_use]
     pub const fn code(self) -> &'static str {
         match self {
             Self::InvalidHandle => "runtime.invalid_handle",
@@ -97,6 +98,7 @@ pub enum RuntimeError {
 
 impl RuntimeError {
     /// Return the structured category for this error.
+    #[must_use]
     pub const fn kind(&self) -> RuntimeErrorKind {
         match self {
             Self::InvalidDomain(_) | Self::InvalidSession(_) | Self::ForeignSession { .. } => {
@@ -114,6 +116,7 @@ impl RuntimeError {
     }
 
     /// Return the stable category code for this error.
+    #[must_use]
     pub const fn code(&self) -> &'static str {
         self.kind().code()
     }
@@ -193,6 +196,7 @@ pub struct RuntimeId(pub(super) NonZeroU64);
 
 impl RuntimeId {
     /// Return the opaque numeric runtime identity.
+    #[must_use]
     pub const fn get(self) -> u64 {
         self.0.get()
     }
@@ -212,11 +216,13 @@ pub struct DomainHandle {
 
 impl DomainHandle {
     /// Return the opaque numeric identity for diagnostics or external maps.
+    #[must_use]
     pub const fn id(self) -> u64 {
         self.id.get()
     }
 
     /// Return the generation used for stale-handle checks.
+    #[must_use]
     pub const fn generation(self) -> u64 {
         self.generation
     }
@@ -234,21 +240,25 @@ pub struct SessionHandle {
 
 impl SessionHandle {
     /// Return the owning domain handle.
+    #[must_use]
     pub const fn domain(self) -> DomainHandle {
         self.domain
     }
 
     /// Return the opaque runtime identity for diagnostics or external maps.
+    #[must_use]
     pub const fn id(self) -> u64 {
         self.id.get()
     }
 
     /// Return the generation used for stale-handle checks.
+    #[must_use]
     pub const fn generation(self) -> u64 {
         self.generation
     }
 
     /// Return the protocol session identity used in [`HostHandle`] values.
+    #[must_use]
     pub const fn session_id(self) -> SessionId {
         self.session_id
     }

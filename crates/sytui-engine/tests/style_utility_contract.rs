@@ -62,7 +62,7 @@ fn important_marker_policy_matches_current_typescript_boundary() {
         assert_eq!(error.kind(), UtilityParseErrorKind::ImportantMarkerUnsupported);
     }
     assert!(!sytui_engine::important_markers_accepted());
-    assert!(parse_utility_token(r"p-\!1").is_ok());
+    parse_utility_token(r"p-\!1").unwrap();
 }
 
 #[test]

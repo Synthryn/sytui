@@ -51,6 +51,7 @@ pub use model::{
 pub use validation::{ChildVtError, ChildVtLimit};
 
 /// Parse one bounded child VT byte slice with default limits.
+#[must_use]
 pub fn parse_child_vt(bytes: &[u8]) -> ChildVtFeed {
     let mut parser = ChildVtParser::new();
     let mut result = parser.feed(bytes);

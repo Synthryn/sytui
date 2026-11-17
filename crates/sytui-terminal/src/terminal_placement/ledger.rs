@@ -132,6 +132,7 @@ impl TerminalPlacementLedger {
         let session_generation = self.session_generation;
         self.entries.iter().map(move |(id, entry)| {
             // Keep the live image ledger borrowed for the whole observation.
+            #[expect(clippy::let_underscore_must_use, reason = "a rejected or redundant update leaves the owner state unchanged by contract")]
             let _ = images.session_generation();
             TerminalPlacement {
                 id: *id,

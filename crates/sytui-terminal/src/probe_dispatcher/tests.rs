@@ -177,8 +177,8 @@ fn one_dispatcher_owns_geometry_sync_and_kitty_capacity_and_generation() {
             .expect("sync start");
         dispatcher
             .start(ProbeSubmission::new(kitty_request.spec, kitty_request.query), 0, &mut sinks)
-            .expect("kitty start");
-    }
+            .expect("kitty start")
+    };
 
     assert_eq!(dispatcher.outstanding(), 4);
     assert!(synchronized.is_active());
@@ -193,7 +193,7 @@ fn one_dispatcher_owns_geometry_sync_and_kitty_capacity_and_generation() {
             [&mut geometry, &mut synchronized, &mut kitty];
         let cancelled = dispatcher.reconnect(next.clone(), 1, &mut sinks).expect("reconnect");
         assert_eq!(cancelled.len(), 4);
-    }
+    };
     assert_eq!(dispatcher.outstanding(), 0);
     assert_eq!(geometry.generation(), &next);
     assert_eq!(synchronized.generation(), &next);

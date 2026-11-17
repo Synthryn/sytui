@@ -20,11 +20,13 @@ pub enum TextDelta<'a> {
 
 impl<'a> TextDelta<'a> {
     /// Construct an append delta.
+    #[must_use]
     pub const fn append(text: &'a str) -> Self {
         Self::Append(text)
     }
 
     /// Construct a replacement delta.
+    #[must_use]
     pub const fn replace(text: &'a str) -> Self {
         Self::Replace(text)
     }
@@ -113,31 +115,37 @@ impl TextDeltaBuffer {
     }
 
     /// Return the configured stream byte bound.
+    #[must_use]
     pub const fn maximum(&self) -> usize {
         self.maximum
     }
 
     /// Return the current stream revision.
+    #[must_use]
     pub const fn revision(&self) -> u64 {
         self.revision
     }
 
     /// Return the current retained text without materializing another value.
+    #[must_use]
     pub fn text(&self) -> &str {
         &self.text
     }
 
     /// Return the current retained UTF-8 byte length.
+    #[must_use]
     pub fn bytes(&self) -> usize {
         self.text.len()
     }
 
     /// Return whether any admitted delta has discarded source text.
+    #[must_use]
     pub const fn truncated(&self) -> bool {
         self.truncated
     }
 
     /// Return whether this stream has been cancelled.
+    #[must_use]
     pub const fn is_cancelled(&self) -> bool {
         self.cancelled
     }

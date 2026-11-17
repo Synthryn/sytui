@@ -96,6 +96,7 @@ pub(super) fn retained_shadow(
         .transpose()
 }
 
+#[must_use]
 pub fn lower_color(value: StylePaintColor, depth: StyleColorDepth) -> StylePaintColor {
     if depth == StyleColorDepth::Monochrome {
         return StylePaintColor::TerminalDefault;

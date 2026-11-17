@@ -249,26 +249,31 @@ impl<'catalog> StyleCache<'catalog> {
     }
 
     /// Return the style catalog owned by this cache.
+    #[must_use]
     pub const fn catalog(&self) -> &'catalog StyleCatalog {
         self.catalog
     }
 
     /// Return the computed-program entry bound.
+    #[must_use]
     pub const fn max_entries(&self) -> usize {
         self.max_entries
     }
 
     /// Return the weighted computed-program bound.
+    #[must_use]
     pub const fn max_weight(&self) -> usize {
         self.max_weight
     }
 
     /// Return the underlying utility interner for parse-count inspection.
+    #[must_use]
     pub const fn interner(&self) -> &StyleUtilityInterner {
         &self.interner
     }
 
     /// Return cumulative counters and current bounded residency.
+    #[must_use]
     pub fn stats(&self) -> StyleCacheStats {
         let mut stats = self.stats;
         stats.entries = self.entries.len();
@@ -749,6 +754,7 @@ impl<'catalog> StyleCache<'catalog> {
 }
 
 impl StyleCache<'_> {
+    #[must_use]
     pub fn rich_style_bytes(&self, measure: crate::RichStyleMeasure) -> Option<usize> {
         use crate::btree_entry_bytes;
         let mut bytes = 0_usize;

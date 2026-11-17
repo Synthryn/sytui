@@ -95,7 +95,7 @@ fn transform_and_resource_validation_are_bounded() {
         PaintResourceRef::new(0).expect_err("zero is malformed").kind(),
         PaintErrorKind::InvalidResource
     );
-    assert!(PaintTransform::translation(1, 2).validate().is_ok());
+    PaintTransform::translation(1, 2).validate().unwrap();
     let node = PaintNode::transform(
         PaintRect::new(0, 0, MAX_PAINT_DIMENSION, 1),
         PaintTransform::scale(2, 2),
@@ -223,12 +223,12 @@ fn resource_kind_generation_and_missing_entries_are_rejected() {
     table.register(text).expect("text registers");
     table.register(image).expect("different kind does not collide");
     assert_eq!(table.len(), 2);
-    assert!(table.require(text).is_ok());
+    table.require(text).unwrap();
     assert!(table.require(stale).is_err());
     assert!(table.require(PaintResourceRef::image(10, 1).expect("missing")).is_err());
     table.register(stale).expect("new generation replaces the active one");
     assert!(table.require(text).is_err());
-    assert!(table.require(stale).is_ok());
+    table.require(stale).unwrap();
 
     let mut list = PaintList::new();
     list.push(PaintNode::native_text_anchor(text, rect())).expect("text node");
@@ -294,7 +294,7 @@ fn promotion_reasons_are_bounded_and_canonical() {
         RasterPromotionReason::try_from(5).expect("known reason"),
         RasterPromotionReason::DisplayTypography
     );
-    assert!(RasterPromotionReason::try_from(6).is_err());
+    RasterPromotionReason::try_from(6).unwrap_err();
 }
 
 #[test]
@@ -708,8 +708,8 @@ fn translucent_image_keeps_intrinsic_opacity_without_a_synthetic_group() {
     assert_eq!(order.entries().len(), 1);
     assert_eq!(order.entries()[0].context, PaintContextId::new(0));
     assert!(matches!(order.entries()[0].node, PaintNode::Image(image) if image.opacity == 127));
-    assert!(order.linearized().is_ok());
-    assert!(list.validate().is_ok());
+    order.linearized().unwrap();
+    list.validate().unwrap();
 }
 
 #[test]

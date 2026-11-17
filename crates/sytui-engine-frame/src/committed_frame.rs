@@ -19,6 +19,7 @@ pub struct FrameWarning {
 }
 
 impl FrameWarning {
+    #[must_use]
     pub const fn new(code: &'static str, source_order: u64, message: &'static str) -> Self {
         Self { code, source_order, message }
     }
@@ -100,6 +101,7 @@ pub struct FramePaintSnapshot {
 }
 
 impl FramePaintSnapshot {
+    #[must_use]
     pub fn new(
         paint: crate::PaintIR,
         validation_scratch: usize,
@@ -120,6 +122,7 @@ impl FramePaintSnapshot {
         self.geometry.as_ref()
     }
 
+    #[must_use]
     pub fn rich_style_bytes(&self) -> Option<usize> {
         self.paint.rich_style_bytes(crate::RichStyleMeasure::Resident)
     }

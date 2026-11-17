@@ -104,13 +104,9 @@ fn invalid_program_operations_are_refused() {
 #[test]
 fn program_counts_and_packets_are_bounded_before_allocation() {
     let too_many = vec![packet(b""); MAX_PROGRAM_OPERATION_ITEMS + 1];
-    assert!(batch(Mutation::RegisterPrograms { packets: too_many }).is_err());
-    assert!(
-        batch(Mutation::RegisterPrograms {
-            packets: vec![packet(&vec![0; MAX_PROGRAM_PACKET_BYTES])]
-        })
-        .is_err()
-    );
+    batch(Mutation::RegisterPrograms { packets: too_many }).unwrap_err();
+    batch(Mutation::RegisterPrograms { packets: vec![packet(&vec![0; MAX_PROGRAM_PACKET_BYTES])] })
+        .unwrap_err();
 
     // A hostile count with no payload fails during the scan, not by reserving memory.
     let mut encoded = batch(Mutation::RetirePrograms { program_ids: vec![1] })
@@ -119,7 +115,7 @@ fn program_counts_and_packets_are_bounded_before_allocation() {
         .expect("encode");
     encoded[MUTATION_HEADER_BYTES + 1..MUTATION_HEADER_BYTES + 5]
         .copy_from_slice(&u32::MAX.to_le_bytes());
-    assert!(MutationBatch::decode(&encoded).is_err());
+    MutationBatch::decode(&encoded).unwrap_err();
 }
 
 #[test]
@@ -129,14 +125,12 @@ fn truncated_program_operation_is_refused() {
         .encode()
         .expect("encode");
     let cut = &encoded[..MUTATION_HEADER_BYTES + 8];
-    assert!(MutationBatch::decode(cut).is_err());
+    MutationBatch::decode(cut).unwrap_err();
 }
 
 #[test]
 fn program_operations_require_the_style_wire_revision() {
     let old = Revision::new(0, 6);
-    assert!(
-        MutationBatch::new(old, vec![Mutation::RemoveThemeScope { scope_id: 1 }, commit()])
-            .is_err()
-    );
+    MutationBatch::new(old, vec![Mutation::RemoveThemeScope { scope_id: 1 }, commit()])
+        .unwrap_err();
 }

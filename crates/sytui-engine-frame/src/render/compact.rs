@@ -34,6 +34,7 @@ pub enum CompactColor {
 }
 
 /// Pack an emphasis list and two compact colors into one compact text style.
+#[must_use]
 pub fn compact_style_from_parts(
     emphasis: Option<&str>,
     foreground: CompactColor,
@@ -68,6 +69,7 @@ pub(crate) const fn without_inverse(style: TextStyle) -> TextStyle {
 
 /// The compact style that paints `palette` as a background or foreground, when
 /// it names a palette entry (`default` is the absence of a color, not an entry).
+#[must_use]
 pub fn compact_palette_style(palette: crate::PaletteColor, background: bool) -> Option<TextStyle> {
     let color = match palette {
         crate::PaletteColor::Default => return None,
@@ -79,6 +81,7 @@ pub fn compact_palette_style(palette: crate::PaletteColor, background: bool) -> 
 }
 
 /// A compact style that swaps the default foreground and background.
+#[must_use]
 pub const fn compact_reverse_style() -> TextStyle {
     TextStyle::new(COMPACT_STYLE_MARKER | COMPACT_INVERSE)
 }
@@ -86,6 +89,7 @@ pub const fn compact_reverse_style() -> TextStyle {
 /// A compact style painting an opaque RGB color as the background or foreground,
 /// quantized to the palette of the output's color depth so the screen holds
 /// what the terminal shows.
+#[must_use]
 pub fn compact_rgb_style(
     red: u8,
     green: u8,
@@ -203,6 +207,7 @@ fn compact_attributes(emphasis: Option<&str>) -> u64 {
 }
 
 /// The channels of a `truecolor:rrggbb` or `truecolor:rrggbbaa` color.
+#[must_use]
 pub fn truecolor_rgba(value: &str) -> Option<(u8, u8, u8, u8)> {
     let normalized = value.to_ascii_lowercase();
     let hex =
@@ -216,6 +221,7 @@ pub fn truecolor_rgba(value: &str) -> Option<(u8, u8, u8, u8)> {
     Some((red, green, blue, alpha))
 }
 
+#[must_use]
 pub fn property_text(value: &PropertyValue) -> Option<&str> {
     match value {
         PropertyValue::Text(value) => Some(value.as_str()),

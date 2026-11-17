@@ -86,7 +86,7 @@ fn source_records_match_independent_vectors_and_charge_backing_before_decode() -
             0,
         ),
     ] {
-        assert!(batch(Revision::new(0, 6), operation.clone()).is_err());
+        batch(Revision::new(0, 6), operation.clone()).unwrap_err();
         let expected = batch(CURRENT_PROTOCOL_REVISION, operation)?;
         let wire = vector(id)?;
         assert_eq!(expected.encode()?, wire);
@@ -102,7 +102,7 @@ fn source_records_match_independent_vectors_and_charge_backing_before_decode() -
         assert_eq!(scan.decode()?, expected);
         let mut old = wire;
         old[6] = 6;
-        assert!(MutationBatch::scan_with_limits(&old, Limits::default()).is_err());
+        MutationBatch::scan_with_limits(&old, Limits::default()).unwrap_err();
     }
     Ok(())
 }
@@ -111,7 +111,7 @@ fn source_records_match_independent_vectors_and_charge_backing_before_decode() -
 fn wrong_root_and_noncanonical_removal_preferences_refuse_in_the_borrowed_scan() -> TestResult {
     let wrong =
         Mutation::SetStyleAuthoring { handle: handle()?, source: Some(source("red-theme")?) };
-    assert!(batch(CURRENT_PROTOCOL_REVISION, wrong).is_err());
+    batch(CURRENT_PROTOCOL_REVISION, wrong).unwrap_err();
     let packet = source("red-theme")?;
     let mut wire = b"SYTM\x00\x00\x07\x00\x02\x00\x14".to_vec();
     for value in [1_u64, 2, 1] {
@@ -122,24 +122,22 @@ fn wrong_root_and_noncanonical_removal_preferences_refuse_in_the_borrowed_scan()
     wire.extend_from_slice(packet.as_bytes());
     wire.push(7);
     wire.extend_from_slice(&1_u64.to_le_bytes());
-    assert!(MutationBatch::scan_with_limits(&wire, Limits::default()).is_err());
+    MutationBatch::scan_with_limits(&wire, Limits::default()).unwrap_err();
     for flags in [1, 4, 255] {
         let mut absent = vector("mutation-style-authoring-theme-none")?;
         absent[19] = flags;
-        assert!(MutationBatch::scan_with_limits(&absent, Limits::default()).is_err());
+        MutationBatch::scan_with_limits(&absent, Limits::default()).unwrap_err();
     }
-    assert!(
-        batch(
-            CURRENT_PROTOCOL_REVISION,
-            Mutation::SetStyleAuthoringTheme {
-                session: SessionId::new(1)?,
-                source: None,
-                light: true,
-                ascii: false,
-            }
-        )
-        .is_err()
-    );
+    batch(
+        CURRENT_PROTOCOL_REVISION,
+        Mutation::SetStyleAuthoringTheme {
+            session: SessionId::new(1)?,
+            source: None,
+            light: true,
+            ascii: false,
+        },
+    )
+    .unwrap_err();
     Ok(())
 }
 
@@ -148,16 +146,16 @@ fn source_presence_lengths_and_late_utf8_are_validated_before_ownership() -> Tes
     let original = vector("mutation-style-authoring")?;
     let mut presence = original.clone();
     presence[35] = 2;
-    assert!(MutationBatch::scan_with_limits(&presence, Limits::default()).is_err());
+    MutationBatch::scan_with_limits(&presence, Limits::default()).unwrap_err();
     let mut length = original.clone();
     length[36..40].copy_from_slice(&u32::MAX.to_le_bytes());
-    assert!(MutationBatch::scan_with_limits(&length, Limits::default()).is_err());
+    MutationBatch::scan_with_limits(&length, Limits::default()).unwrap_err();
     let mut invalid_text = original;
     let text = b"w-8 h-2 bg-red";
     let index =
         invalid_text.windows(text.len()).position(|value| value == text).ok_or("authored value")?;
     invalid_text[index] = 255;
-    assert!(MutationBatch::scan_with_limits(&invalid_text, Limits::default()).is_err());
+    MutationBatch::scan_with_limits(&invalid_text, Limits::default()).unwrap_err();
     let empty = batch(
         CURRENT_PROTOCOL_REVISION,
         Mutation::SetStyleAuthoring { handle: handle()?, source: Some(source("empty-node")?) },

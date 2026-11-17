@@ -247,15 +247,15 @@ fn replacement_rejects_bounds_atomically() {
     let mut index = HitTestIndex::with_max_regions(1);
     index.replace(&[first.clone()]).expect("initial region");
 
-    assert!(index.replace(&[first.clone(), second]).is_err());
+    index.replace(&[first.clone(), second]).unwrap_err();
     assert_eq!(index.region_count(), 1);
     assert_eq!(index.hit_test(1, 1).expect("old hit").expect("target").target(), handle(1, 1));
 
     let mut malformed = first;
     malformed.rect = InteractionRect::new(i64::MAX, 0, 1, 1);
-    assert!(index.replace(&[malformed]).is_err());
+    index.replace(&[malformed]).unwrap_err();
     assert_eq!(index.hit_test(1, 1).expect("old hit").expect("target").target(), handle(1, 1));
-    assert!(index.hit_test(-1, 0).is_err());
+    index.hit_test(-1, 0).unwrap_err();
 }
 
 #[test]
@@ -359,7 +359,7 @@ fn engine_rejects_stale_regions_and_releases_capture_on_delete_and_reuse() {
             .expect("reuse batch"),
         )
         .expect("reuse");
-    assert!(engine.replace_hit_regions(&[first_region]).is_err());
+    engine.replace_hit_regions(&[first_region]).unwrap_err();
     engine
         .replace_hit_regions(&[region(reused, InteractionRect::new(0, 0, 3, 3))])
         .expect("new generation region");

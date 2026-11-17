@@ -241,7 +241,7 @@ fn kitty_query_formats_chunking_and_ids_use_bounded_protocol_vectors() {
     let mut allocator = KittyProbeIdAllocator::new(u32::MAX - 1).expect("allocator");
     assert_eq!(allocator.allocate().expect("first id").get(), u32::MAX - 1);
     assert_eq!(allocator.allocate().expect("second id").get(), u32::MAX);
-    assert!(allocator.allocate().is_err());
+    allocator.allocate().unwrap_err();
 
     let captured = KittyProfileFixture::captured();
     for feature in [

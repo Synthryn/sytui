@@ -79,7 +79,7 @@ fn rich_theme_exact_boundary_reserves_clone_length_and_refunds_failure() -> Test
         matches!(computed.value(property), Some(StyleValue::Gradient(Some(value))) if value.stops().len() == 2)
     );
     let mut tight = Quota::new(expected - 1);
-    assert!(resolver.resolve_style_with_rich_budget(&local, &mut tight).is_err());
+    resolver.resolve_style_with_rich_budget(&local, &mut tight).unwrap_err();
     assert_eq!(tight.held, 0);
     Ok(())
 }
@@ -120,7 +120,7 @@ fn repeated_long_color_aliases_retire_each_reference_scratch() -> TestResult {
     );
     assert_eq!(computed.dependencies().tokens().len(), 31);
     let mut tight = Quota::new(64 * 1024);
-    assert!(resolver.resolve_style_with_rich_budget(&local, &mut tight).is_err());
+    resolver.resolve_style_with_rich_budget(&local, &mut tight).unwrap_err();
     assert_eq!(tight.held, 0);
     Ok(())
 }

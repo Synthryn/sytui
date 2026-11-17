@@ -215,11 +215,9 @@ fn profile_support_requires_bound_capture_and_keeps_user_override_distinct() {
             .expect_err("configuration is not visual proof"),
         KittyCellBackgroundProfileError::UntrustedEvidence
     );
-    assert!(
-        profile
-            .observe_for(KittyCellBackgroundIntent::NonDefault, &context, capture_record(7, 1),)
-            .is_ok()
-    );
+    profile
+        .observe_for(KittyCellBackgroundIntent::NonDefault, &context, capture_record(7, 1))
+        .unwrap();
     assert!(profile.supports(KittyCellBackgroundIntent::NonDefault));
     assert!(!profile.is_user_overridden(KittyCellBackgroundIntent::NonDefault));
 
@@ -444,20 +442,18 @@ fn unsupported_intent_and_stale_profile_evidence_fail_closed() {
             reason: KittyCellBackgroundPromotionReason::UnsupportedProfile
         }
     ));
-    assert!(
-        profile
-            .merge(
-                KittyCellBackgroundIntent::NonDefault,
-                CapabilityEvidenceRecord::new(
-                    CapabilityEvidence::Supported,
-                    CapabilityEvidenceSource::Capture,
-                    CapabilityConfidence::Observed,
-                    8,
-                    record.revision,
-                )
-            )
-            .is_err()
-    );
+    profile
+        .merge(
+            KittyCellBackgroundIntent::NonDefault,
+            CapabilityEvidenceRecord::new(
+                CapabilityEvidence::Supported,
+                CapabilityEvidenceSource::Capture,
+                CapabilityConfidence::Observed,
+                8,
+                record.revision,
+            ),
+        )
+        .unwrap_err();
     assert!(!profile.supports(KittyCellBackgroundIntent::NonDefault));
 }
 

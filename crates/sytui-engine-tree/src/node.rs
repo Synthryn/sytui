@@ -33,46 +33,55 @@ pub struct NodeSnapshot {
 
 impl NodeSnapshot {
     /// Returns the node's generation-checked host handle.
+    #[must_use]
     pub const fn handle(&self) -> HostHandle {
         self.handle
     }
 
     /// Returns the node kind.
+    #[must_use]
     pub const fn kind(&self) -> NodeKind {
         self.kind
     }
 
     /// Returns the parent handle, or `None` for a top-level retained node.
+    #[must_use]
     pub const fn parent(&self) -> Option<HostHandle> {
         self.parent
     }
 
     /// Returns children in deterministic retained order.
+    #[must_use]
     pub fn children(&self) -> &[HostHandle] {
         &self.children
     }
 
     /// Returns the optional text property.
+    #[must_use]
     pub fn text(&self) -> Option<&str> {
         self.text.as_deref()
     }
 
     /// Returns the optional callback token.
+    #[must_use]
     pub const fn callback_token(&self) -> Option<CallbackToken> {
         self.callback
     }
 
     /// Returns the retained typed host properties in deterministic key order.
+    #[must_use]
     pub fn properties(&self) -> &BTreeMap<String, PropertyValue> {
         &self.properties
     }
 
     /// Returns the retained typed style values in deterministic key order.
+    #[must_use]
     pub fn styles(&self) -> &BTreeMap<String, PropertyValue> {
         &self.styles
     }
 
     /// Returns the authored utility class-list source, when one was retained.
+    #[must_use]
     pub fn class_source(&self) -> &str {
         &self.class_source
     }
@@ -84,11 +93,13 @@ impl NodeSnapshot {
     }
 
     /// Returns the node's retained invalidation state.
+    #[must_use]
     pub const fn dirty(&self) -> DirtyState {
         self.dirty
     }
 
     /// Alias for [`Self::dirty`].
+    #[must_use]
     pub const fn invalidation(&self) -> DirtyState {
         self.dirty()
     }
@@ -123,38 +134,47 @@ impl<'a> NodeSnapshotRef<'a> {
         }
     }
 
+    #[must_use]
     pub const fn kind(self) -> NodeKind {
         self.kind
     }
+    #[must_use]
     pub const fn parent(self) -> Option<HostHandle> {
         self.parent
     }
+    #[must_use]
     pub const fn children_ids(self) -> &'a [NodeId] {
         self.children
     }
+    #[must_use]
     pub const fn callback_token(self) -> Option<CallbackToken> {
         self.callback
     }
+    #[must_use]
     pub const fn styles(self) -> &'a BTreeMap<String, PropertyValue> {
         self.styles
     }
 
     /// Returns the generation-checked host handle.
+    #[must_use]
     pub const fn handle(self) -> HostHandle {
         self.handle
     }
 
     /// Returns the retained text, when present.
+    #[must_use]
     pub const fn text(self) -> Option<&'a str> {
         self.text
     }
 
     /// Returns retained typed host properties without cloning them.
+    #[must_use]
     pub const fn properties(self) -> &'a BTreeMap<String, PropertyValue> {
         self.properties
     }
 
     /// Returns the retained authored utility class source without cloning it.
+    #[must_use]
     pub const fn class_source(self) -> &'a str {
         self.class_source
     }

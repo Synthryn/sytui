@@ -389,7 +389,7 @@ pub(super) fn assert_recovery_rejects_input_and_controls(session: &NativeSession
     assert_eq!(session.resize_handle(60, 20).assert_error("resize is rejected"), expected);
     assert_eq!(session.pending_input_events_handle().assert_value("queued input count"), 2);
     assert_eq!(session.pending_ready_input_events_handle().assert_value("input remains hidden"), 0);
-    assert!(session.drain_input_events_with_provenance_handle(2).is_err());
+    session.drain_input_events_with_provenance_handle(2).assert_error("drain is rejected");
 }
 
 pub(super) fn interactive_root_batch(transaction: u64) -> Vec<u8> {

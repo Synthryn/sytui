@@ -13,6 +13,7 @@ use super::super::{
 use crate::config::SessionSettings;
 
 impl NativeSession {
+    #[must_use]
     pub fn new_handle() -> Self {
         Self::with_event_limit_and_mode(
             DEFAULT_EVENT_LIMIT,
@@ -22,8 +23,13 @@ impl NativeSession {
 
     /// A physical-terminal session that takes the renderer choice and the log setting from the
     /// host instead of the environment.
+    #[must_use]
     pub fn new_handle_with_settings(settings: &SessionSettings) -> Self {
         // Diagnostic setup failures remain inspectable without preventing terminal restoration.
+        #[expect(
+            clippy::let_underscore_must_use,
+            reason = "a rejected or redundant update leaves the owner state unchanged by contract"
+        )]
         let _ = crate::logging::initialize(settings.log.as_deref());
         Self::with_event_limit_and_mode(
             DEFAULT_EVENT_LIMIT,
@@ -31,12 +37,18 @@ impl NativeSession {
         )
     }
 
+    #[must_use]
     pub fn new_headless_handle() -> Self {
         Self::with_event_limit_and_mode(DEFAULT_EVENT_LIMIT, NativeTerminalMode::Headless)
     }
 
     /// A headless session that takes the log setting from the host instead of the environment.
+    #[must_use]
     pub fn new_headless_handle_with_settings(settings: &SessionSettings) -> Self {
+        #[expect(
+            clippy::let_underscore_must_use,
+            reason = "a rejected or redundant update leaves the owner state unchanged by contract"
+        )]
         let _ = crate::logging::initialize(settings.log.as_deref());
         Self::with_event_limit_and_mode(DEFAULT_EVENT_LIMIT, NativeTerminalMode::Headless)
     }

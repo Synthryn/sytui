@@ -26,8 +26,8 @@ fn dispatcher_generation_change_forces_a_fresh_id_and_fences_foreign_events() {
     let next_generation = ProbeGeneration::new(1, "route-2").expect("next generation");
     {
         let mut sinks: [&mut dyn ProbeEventSink; 1] = [&mut probe];
-        dispatcher.reconnect(next_generation.clone(), 1, &mut sinks).expect("reconnect");
-    }
+        dispatcher.reconnect(next_generation.clone(), 1, &mut sinks).expect("reconnect")
+    };
     let request = probe.start(next_generation.clone()).expect("prepare next query");
     assert_ne!(request.id, KittyQueryId::default());
     let current = {

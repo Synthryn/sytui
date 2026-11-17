@@ -15,11 +15,13 @@ pub struct TextStyle {
 
 impl TextStyle {
     /// Construct a style from a stable host-owned identity.
+    #[must_use]
     pub const fn new(id: u64) -> Self {
         Self { id }
     }
 
     /// Return the stable style identity.
+    #[must_use]
     pub const fn id(self) -> u64 {
         self.id
     }
@@ -122,27 +124,32 @@ impl TextRun {
         })
     }
 
+    #[must_use]
     pub fn with_source_owner(mut self, owner: u64) -> Self {
         self.source_owner = Some(owner);
         self
     }
 
     /// Return the original run bytes.
+    #[must_use]
     pub fn bytes(&self) -> &[u8] {
         &self.text
     }
 
     /// Return the original text when it is valid UTF-8.
+    #[must_use]
     pub fn text(&self) -> Option<&str> {
         std::str::from_utf8(&self.text).ok()
     }
 
     /// Return the style identity retained by this run.
+    #[must_use]
     pub const fn style(&self) -> TextStyle {
         self.style
     }
 
     /// Return whether this run participates in renderer text selection.
+    #[must_use]
     pub const fn selectable(&self) -> bool {
         self.selectable
     }
@@ -154,6 +161,7 @@ impl TextRun {
         self
     }
 
+    #[must_use]
     pub fn source_bytes(&self) -> &[u8] {
         match &self.source {
             TextRunSource::SelfText { .. } => &self.text,
@@ -214,6 +222,7 @@ impl TextRun {
         }
     }
 
+    #[must_use]
     pub fn source_map(&self) -> Option<&[SourceMapRange]> {
         match &self.source {
             TextRunSource::SelfText { .. } => None,
@@ -221,6 +230,7 @@ impl TextRun {
         }
     }
 
+    #[must_use]
     pub const fn source_owner(&self) -> Option<u64> {
         self.source_owner
     }
@@ -247,11 +257,13 @@ impl TextSelection {
     }
 
     /// Return the inclusive lower source offset.
+    #[must_use]
     pub const fn start(self) -> usize {
         self.start
     }
 
     /// Return the exclusive upper source offset.
+    #[must_use]
     pub const fn end(self) -> usize {
         self.end
     }
@@ -283,6 +295,7 @@ pub struct TextCursor {
 
 impl TextCursor {
     /// Construct a cursor at a source boundary.
+    #[must_use]
     pub const fn new(offset: usize, shape: CursorShape, visible: bool) -> Self {
         Self { offset, shape, visible, color: None }
     }
@@ -295,16 +308,19 @@ impl TextCursor {
     }
 
     /// Return the source offset requested by the host.
+    #[must_use]
     pub const fn offset(self) -> usize {
         self.offset
     }
 
     /// Return the requested cursor shape.
+    #[must_use]
     pub const fn shape(self) -> CursorShape {
         self.shape
     }
 
     /// Return whether the cursor should be painted.
+    #[must_use]
     pub const fn visible(self) -> bool {
         self.visible
     }
@@ -325,10 +341,12 @@ pub struct GlyphId(pub(super) u64);
 
 impl GlyphId {
     /// Return the stable numeric identity.
+    #[must_use]
     pub const fn value(self) -> u64 {
         self.0
     }
 
+    #[must_use]
     pub fn restyled(self, style: TextStyle) -> Self {
         let mut hash = 0xcbf2_9ce4_8422_2325_u64;
         for value in [self.0, style.id()] {

@@ -43,6 +43,10 @@ pub(super) fn publish_prepared_presentation(
     drop(guard);
     signal.notify_all();
     if ready_edge {
+        #[expect(
+            clippy::let_underscore_must_use,
+            reason = "best-effort wake notification after the outcome is already recorded"
+        )]
         let _ = notifier.dispatch_worker_held(WorkerOperationKind::Commit);
     }
     drop(dispatch);
@@ -80,6 +84,10 @@ pub(super) fn await_presentation_decision(
             if discard {
                 if let Err(error) = guard.release_completed_event(applied_bytes) {
                     guard.worker_failure = Some(error.clone());
+                    #[expect(
+                        clippy::let_underscore_must_use,
+                        reason = "the receiver may already be gone; its side owns the outcome"
+                    )]
                     let _ = completion.send(Err(error));
                     return Err(());
                 }

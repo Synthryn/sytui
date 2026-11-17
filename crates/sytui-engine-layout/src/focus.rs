@@ -52,6 +52,7 @@ pub struct FocusTarget {
 
 impl FocusTarget {
     /// Creates focus metadata for a target with ordinary enabled defaults.
+    #[must_use]
     pub const fn new(id: u64) -> Self {
         Self {
             id,
@@ -83,6 +84,7 @@ pub struct FocusQuery<'placements, 'targets> {
 
 impl<'placements, 'targets> FocusQuery<'placements, 'targets> {
     /// Creates a directional query using the source target's owner scope.
+    #[must_use]
     pub const fn new(
         placements: &'placements [LayoutPlacement],
         targets: &'targets [FocusTarget],
@@ -170,11 +172,13 @@ impl FocusGeometryError {
     }
 
     /// Returns the error classification.
+    #[must_use]
     pub const fn kind(&self) -> FocusGeometryErrorKind {
         self.kind
     }
 
     /// Returns actionable error text.
+    #[must_use]
     pub fn message(&self) -> &str {
         &self.message
     }

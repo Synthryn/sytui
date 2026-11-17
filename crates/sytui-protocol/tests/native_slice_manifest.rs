@@ -340,7 +340,7 @@ fn protocol_vectors_reject_future_revisions_and_malformed_values() {
     assert!(matches!(EventBatch::decode(&event), Err(ProtocolError::Revision(_))));
 
     let extended = key_super_hyper_vector();
-    assert!(EventBatch::decode(&extended).is_ok());
+    EventBatch::decode(&extended).unwrap();
     let mut legacy_extended = extended;
     set_u16(&mut legacy_extended, 6, 4);
     assert!(matches!(

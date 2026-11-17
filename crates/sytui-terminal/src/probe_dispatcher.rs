@@ -299,6 +299,10 @@ impl ProbeDispatcher {
                 continue;
             }
             if owner.is_some() {
+                #[expect(
+                    clippy::let_underscore_must_use,
+                    reason = "best-effort cleanup; the entry may already be gone and no caller can act on a failure"
+                )]
                 let _ = self.coordinator.cancel(start.token);
                 return Err(ProbeCoordinationError::InvalidOwnership);
             }
@@ -344,15 +348,27 @@ impl ProbeDispatcher {
     ) -> Result<ProbeStart, ProbeCoordinationError> {
         let start = self.coordinator.start(submission.spec, &submission.query, at_ms)?;
         let Some(kind) = input_observation_kind_from_name(&start.name) else {
+            #[expect(
+                clippy::let_underscore_must_use,
+                reason = "best-effort cleanup; the entry may already be gone and no caller can act on a failure"
+            )]
             let _ = self.coordinator.cancel(start.token);
             return Err(ProbeCoordinationError::InvalidOwnership);
         };
         let Some(sink) = sinks.get(owner_index) else {
+            #[expect(
+                clippy::let_underscore_must_use,
+                reason = "best-effort cleanup; the entry may already be gone and no caller can act on a failure"
+            )]
             let _ = self.coordinator.cancel(start.token);
             return Err(ProbeCoordinationError::InvalidOwnership);
         };
         let sink_id = sink_identity(&**sink);
         if sinks[owner_index].probe_claim(&start) != Some(kind) {
+            #[expect(
+                clippy::let_underscore_must_use,
+                reason = "best-effort cleanup; the entry may already be gone and no caller can act on a failure"
+            )]
             let _ = self.coordinator.cancel(start.token);
             return Err(ProbeCoordinationError::InvalidOwnership);
         }

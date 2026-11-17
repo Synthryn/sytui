@@ -75,7 +75,7 @@ fn defaults_are_admitted_and_cell_complete() {
     assert_eq!(fallback.overflow(), style.overflow);
     assert_eq!(fallback.stacking(), style.stacking);
     assert_eq!(fallback.text(), style.text);
-    assert!(fallback.validate().is_ok());
+    fallback.validate().unwrap();
 }
 
 #[test]
@@ -128,7 +128,7 @@ fn fallback_maps_every_rich_field_without_metadata_loss() {
     assert_eq!(fallback.overflow(), LayoutOverflow::Scroll);
     assert_eq!(fallback.stacking(), StackingMetadata::isolated(-3, 9));
     assert_eq!(fallback.text(), NativeTextPolicy::Required);
-    assert!(fallback.validate().is_ok());
+    fallback.validate().unwrap();
 }
 
 #[test]
@@ -290,7 +290,7 @@ fn rich_retained_depth_lowering_matches_terminal_identity_and_keeps_alpha() {
         .expect("stop"),
     ])
     .expect("source");
-    assert!(super::rich::canonical_gradient(Some(&unresolved)).is_err());
+    super::rich::canonical_gradient(Some(&unresolved)).unwrap_err();
 }
 
 #[test]

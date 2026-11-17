@@ -81,7 +81,7 @@ fn placement_delete_keeps_image_and_immutable_content() {
     let bytes_before = fixture.resources.bytes(key).expect("resource bytes").to_vec();
     let mut plan = KittyDeletePlan::for_placement(fixture.first).expect("delete plan");
     assert_eq!(plan.commands().count(), 1);
-    assert!(plan.acknowledge_current(&mut fixture.images, &mut fixture.placements).is_ok());
+    plan.acknowledge_current(&mut fixture.images, &mut fixture.placements).unwrap();
     assert!(!fixture.placements.contains(&fixture.images, fixture.first.id()));
     assert_eq!(fixture.images.lookup(fixture.image.key()), Ok(fixture.image));
     assert_eq!(fixture.resources.bytes(key), Ok(bytes_before.as_slice()));
@@ -170,12 +170,10 @@ fn interrupted_cleanup_keeps_step_pending_until_a_complete_frame_writes() {
     let platform = FakeTerminalPlatform::default();
     let mut session = TerminalSession::open_headless(io, platform).expect("headless session");
 
-    assert!(
-        plan.write_current(&mut session, &mut fixture.images, &mut fixture.placements).is_err()
-    );
+    plan.write_current(&mut session, &mut fixture.images, &mut fixture.placements).unwrap_err();
     assert_eq!(plan.remaining(), 3);
     assert!(fixture.placements.contains(&fixture.images, fixture.first.id()));
-    assert!(plan.write_pending(&mut session, &mut fixture.images, &mut fixture.placements).is_ok());
+    plan.write_pending(&mut session, &mut fixture.images, &mut fixture.placements).unwrap();
     assert!(plan.is_complete());
     assert!(fixture.placements.is_empty(&fixture.images));
 }

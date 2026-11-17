@@ -264,26 +264,31 @@ impl StyleIR {
     }
 
     /// Return layout references.
+    #[must_use]
     pub const fn layout(&self) -> StyleLayout {
         self.layout
     }
 
     /// Return rich paint intent.
+    #[must_use]
     pub const fn paint(&self) -> &StylePaint {
         &self.paint
     }
 
     /// Return overflow policy.
+    #[must_use]
     pub const fn overflow(&self) -> LayoutOverflow {
         self.overflow
     }
 
     /// Return stacking metadata.
+    #[must_use]
     pub const fn stacking(&self) -> StackingMetadata {
         self.stacking
     }
 
     /// Return native text policy.
+    #[must_use]
     pub const fn text(&self) -> NativeTextPolicy {
         self.text
     }
@@ -357,6 +362,7 @@ impl StyleIR {
     }
 
     /// Return the complete explicit cell fallback.
+    #[must_use]
     pub fn cell_fallback(&self) -> CellFallback {
         CellFallback {
             layout: self.layout,

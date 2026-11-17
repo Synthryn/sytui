@@ -43,6 +43,7 @@ pub enum StyleValueKind {
 
 impl StyleValueKind {
     /// Return the stable metadata spelling.
+    #[must_use]
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::Boolean => "boolean",
@@ -132,6 +133,7 @@ impl StyleValueType {
     }
 
     /// Construct the canonical bounded `StyleIR` length schema.
+    #[must_use]
     pub const fn length() -> Self {
         Self::Length {
             max_fixed: crate::style_ir::MAX_STYLE_DIMENSION,
@@ -141,6 +143,7 @@ impl StyleValueType {
     }
 
     /// Construct a bounded positioning length schema without flex values.
+    #[must_use]
     pub const fn position_length() -> Self {
         Self::Length {
             max_fixed: crate::style_ir::MAX_STYLE_DIMENSION,
@@ -218,6 +221,7 @@ impl StyleValueType {
     }
 
     /// Return the kind represented by this schema.
+    #[must_use]
     pub const fn kind(&self) -> StyleValueKind {
         match self {
             Self::Boolean => StyleValueKind::Boolean,
@@ -236,6 +240,7 @@ impl StyleValueType {
     }
 
     /// Return the enum vocabulary, when this is an enum schema.
+    #[must_use]
     pub fn enum_values(&self) -> Option<&[String]> {
         match self {
             Self::Enum { values } => Some(values),
@@ -346,11 +351,13 @@ pub enum StyleValue {
 
 impl StyleValue {
     /// Construct a fixed-point value.
+    #[must_use]
     pub const fn fixed_point(raw: i64, scale: u8) -> Self {
         Self::FixedPoint { raw, scale }
     }
 
     /// Construct a fraction value.
+    #[must_use]
     pub const fn fraction(numerator: i64, denominator: u64) -> Self {
         Self::Fraction { numerator, denominator }
     }
@@ -371,6 +378,7 @@ impl StyleValue {
     }
 
     /// Return the value kind without erasing numeric representation.
+    #[must_use]
     pub const fn kind(&self) -> StyleValueKind {
         match self {
             Self::Boolean(_) => StyleValueKind::Boolean,

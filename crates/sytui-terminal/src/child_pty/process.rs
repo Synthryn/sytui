@@ -93,8 +93,8 @@ fn spawn_posix(
             setsid().map_err(io::Error::from)?;
             ioctl_tiocsctty(&ctty).map_err(io::Error::from)?;
             Ok(())
-        });
-    }
+        })
+    };
     let child = process.spawn().map_err(|error| ChildPtyError::Spawn(error.kind()))?;
     let pid = rustix::process::Pid::from_child(&child);
     let process = PosixChildProcess {

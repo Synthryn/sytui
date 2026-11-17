@@ -248,6 +248,7 @@ impl GraphicsFramePlanError {
         }
     }
 
+    #[must_use]
     pub fn budget(error: GraphicsBudgetError) -> Self {
         let kind = match error.kind() {
             crate::GraphicsBudgetErrorKind::InvalidLimit
@@ -272,6 +273,7 @@ impl GraphicsFramePlanError {
         Self { kind, message: error.to_string(), budget: error.limit(), budget_error: Some(error) }
     }
 
+    #[must_use]
     pub fn promotion(error: &crate::RasterPromotionError) -> Self {
         match error.kind() {
             crate::RasterPromotionErrorKind::LimitExceeded => Self::limit(error.message()),
@@ -305,6 +307,7 @@ impl GraphicsFramePlanError {
         self.budget_error
     }
 
+    #[must_use]
     pub const fn is_cell_safe_limit(&self) -> bool {
         matches!(self.kind, GraphicsFramePlanErrorKind::LimitExceeded)
     }
@@ -490,14 +493,17 @@ impl GraphicsFramePlan {
         map.get(&order).is_some_and(|(source_order, _)| deferred.contains(source_order))
     }
 
+    #[must_use]
     pub fn raster_coverage_deferred(&self, order: u64, deferred: &BTreeSet<usize>) -> bool {
         Self::covered_by(&self.raster_coverage, order, deferred)
     }
 
+    #[must_use]
     pub fn text_raster_coverage_deferred(&self, order: u64, deferred: &BTreeSet<usize>) -> bool {
         Self::covered_by(&self.text_raster_coverage, order, deferred)
     }
 
+    #[must_use]
     pub fn opacity_raster_coverage_deferred(&self, order: u64, deferred: &BTreeSet<usize>) -> bool {
         Self::covered_by(&self.opacity_raster_coverage, order, deferred)
     }
@@ -516,6 +522,7 @@ impl GraphicsFramePlan {
 
     /// Whether the text anchor with this placement order is drawn into a
     /// visible raster placement of this revision, so cells must not draw it.
+    #[must_use]
     pub fn has_text_raster_coverage(&self, text_order: u64) -> bool {
         self.text_raster_coverage.get(&text_order).is_some_and(|(source_order, revision)| {
             *revision == self.revision
@@ -525,6 +532,7 @@ impl GraphicsFramePlan {
         })
     }
 
+    #[must_use]
     pub fn has_opacity_raster_coverage(&self, opacity_order: u64) -> bool {
         self.opacity_raster_coverage.get(&opacity_order).is_some_and(|(source_order, revision)| {
             *revision == self.revision
@@ -542,10 +550,12 @@ impl GraphicsFramePlan {
         self.cell_interiors.insert(order, interior);
     }
 
+    #[must_use]
     pub const fn cell_interiors(&self) -> &BTreeMap<u64, CellInterior> {
         &self.cell_interiors
     }
 
+    #[must_use]
     pub fn has_raster_coverage(&self, order: u64) -> bool {
         self.raster_coverage.get(&order).is_some_and(|(source_order, revision)| {
             *revision == self.revision

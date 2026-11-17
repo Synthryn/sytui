@@ -56,6 +56,7 @@ impl CallbackReservation {
     }
 
     /// Cancel this replacement if it remains staged.
+    #[must_use]
     pub fn cancel(&self) -> bool {
         let Some(state) = self.state.upgrade() else { return false };
         let mut state = state.borrow_mut();
@@ -70,6 +71,7 @@ impl CallbackReservation {
     }
 
     /// Alias for [`Self::cancel`].
+    #[must_use]
     pub fn dispose(&self) -> bool {
         self.cancel()
     }
@@ -77,6 +79,10 @@ impl CallbackReservation {
 
 impl Drop for CallbackReservation {
     fn drop(&mut self) {
+        #[expect(
+            clippy::let_underscore_must_use,
+            reason = "best-effort cleanup; the entry may already be gone and no caller can act on a failure"
+        )]
         let _ = self.cancel();
     }
 }
@@ -143,6 +149,7 @@ impl CallbackHandle {
     }
 
     /// Remove this exact registration and queued work for it.
+    #[must_use]
     pub fn remove(&self) -> bool {
         let Some(state) = self.state.upgrade() else { return false };
         let mut state = state.borrow_mut();
@@ -150,16 +157,19 @@ impl CallbackHandle {
     }
 
     /// Alias for [`Self::remove`].
+    #[must_use]
     pub fn cancel(&self) -> bool {
         self.remove()
     }
 
     /// Alias for [`Self::remove`].
+    #[must_use]
     pub fn dispose(&self) -> bool {
         self.remove()
     }
 
     /// Alias for [`Self::remove`].
+    #[must_use]
     pub fn close(&self) -> bool {
         self.remove()
     }
@@ -167,6 +177,10 @@ impl CallbackHandle {
 
 impl Drop for CallbackHandle {
     fn drop(&mut self) {
+        #[expect(
+            clippy::let_underscore_must_use,
+            reason = "best-effort cleanup; the entry may already be gone and no caller can act on a failure"
+        )]
         let _ = self.remove();
     }
 }

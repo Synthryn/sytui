@@ -331,8 +331,8 @@ fn remove_retains_top_level_and_delete_releases_subtree_handles() {
         .expect("delete removes detached subtree");
     assert_eq!(engine.node_count(), 1);
     assert_eq!(engine.roots(), vec![root]);
-    assert!(engine.node(view).is_err());
-    assert!(engine.node(child).is_err());
+    engine.node(view).unwrap_err();
+    engine.node(child).unwrap_err();
 
     let reused = handle(2, 2);
     engine
@@ -341,7 +341,7 @@ fn remove_retains_top_level_and_delete_releases_subtree_handles() {
             Mutation::Commit { transaction: TransactionId::new(4).expect("transaction") },
         ]))
         .expect("released slot can be reused at next generation");
-    assert!(engine.node(view).is_err());
+    engine.node(view).unwrap_err();
     assert_eq!(engine.node(reused).expect("reused").parent(), Some(root));
 }
 

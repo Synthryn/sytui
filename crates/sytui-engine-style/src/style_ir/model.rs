@@ -66,6 +66,7 @@ impl StyleError {
     }
 
     /// Return the actionable failure message.
+    #[must_use]
     pub fn message(&self) -> &str {
         &self.message
     }
@@ -168,6 +169,7 @@ impl StyleLayout {
     }
 
     /// Return content insets.
+    #[must_use]
     pub const fn padding(self) -> LayoutInsets {
         self.padding
     }
@@ -404,6 +406,7 @@ impl StyleIR {
     }
 
     /// Return the executable retained host key, distinct from direct `StyleIR` support.
+    #[must_use]
     pub fn retained_property_name(name: &str) -> Option<&str> {
         Some(match name {
             "background-gradient" => "gradient",
@@ -469,6 +472,7 @@ impl StyleIR {
 }
 
 impl StyleIR {
+    #[must_use]
     pub fn rich_style_bytes(&self, measure: crate::RichStyleMeasure) -> Option<usize> {
         match self.paint.gradient() {
             Some(value) => match measure {

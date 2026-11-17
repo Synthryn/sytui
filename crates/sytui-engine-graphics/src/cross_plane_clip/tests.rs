@@ -603,13 +603,11 @@ fn empty_interaction_intersection_remains_distinct_from_overflow() {
         disjoint
     );
 
-    assert!(
-        intersect_interaction_rects(
-            InteractionRect::new(0, 0, 1, 1),
-            InteractionRect::new(i64::MAX, 0, 1, 1),
-        )
-        .is_err()
-    );
+    intersect_interaction_rects(
+        InteractionRect::new(0, 0, 1, 1),
+        InteractionRect::new(i64::MAX, 0, 1, 1),
+    )
+    .unwrap_err();
 }
 
 #[test]

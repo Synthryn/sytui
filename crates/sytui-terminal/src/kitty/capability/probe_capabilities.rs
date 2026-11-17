@@ -180,9 +180,11 @@ impl KittyProbeCapabilities {
             1,
         );
         let mut encoding = GraphicsCapabilityProfile::unknown(session_generation);
+        #[expect(clippy::let_underscore_must_use, reason = "a rejected or redundant update leaves the owner state unchanged by contract")]
         let _ = encoding.merge_encoding(encoding_kind, record);
         if encoding_kind == GraphicsEncoding::RawRgba {
             // The RGBA query payload is zlib compressed.
+            #[expect(clippy::let_underscore_must_use, reason = "a rejected or redundant update leaves the owner state unchanged by contract")]
             let _ = encoding.merge_compression(crate::GraphicsCompression::Zlib, record);
         }
         let transfer_observation = TransferCapabilityObservation::new(

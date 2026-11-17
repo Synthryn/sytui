@@ -13,11 +13,13 @@ impl Default for EngineState {
 
 impl Engine {
     /// Creates an empty engine with the default retained-node policy.
+    #[must_use]
     pub fn new() -> Self {
         Self::default()
     }
 
     /// Creates an empty engine with explicit retained-tree bounds.
+    #[must_use]
     pub fn with_limits(limits: Limits) -> Self {
         Self {
             state: EngineState::new(
@@ -32,6 +34,7 @@ impl Engine {
     }
 
     /// Creates an empty engine with explicit intrinsic measurement bounds.
+    #[must_use]
     pub fn with_measurement_limits(measurement_limits: IntrinsicMeasurementLimits) -> Self {
         Self {
             state: EngineState::new(Limits::default(), measurement_limits, crate::MAX_LAYOUT_NODES),
@@ -42,6 +45,7 @@ impl Engine {
     }
 
     /// Creates an empty engine with explicit retained and measurement bounds.
+    #[must_use]
     pub fn with_limits_and_measurement_limits(
         limits: Limits,
         measurement_limits: IntrinsicMeasurementLimits,

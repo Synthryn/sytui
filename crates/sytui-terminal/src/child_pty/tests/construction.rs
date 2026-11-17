@@ -219,14 +219,9 @@ fn concurrent_construction_does_not_wait_on_a_slow_spawner() {
     let second_result = second_receiver
         .recv_timeout(Duration::from_millis(250))
         .expect("a slow spawner must not block another construction");
-    assert!(second_result.is_ok());
+    second_result.unwrap();
     release.wait();
-    assert!(
-        first_receiver
-            .recv_timeout(Duration::from_secs(1))
-            .expect("slow construction result")
-            .is_ok()
-    );
+    first_receiver.recv_timeout(Duration::from_secs(1)).expect("slow construction result").unwrap();
     first.join().expect("slow construction thread");
     second.join().expect("concurrent construction thread");
 }

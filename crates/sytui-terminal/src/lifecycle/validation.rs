@@ -262,6 +262,10 @@ where
             WritePolicy::new(payload.len(), payload.len().max(1)),
         );
         if result.is_err() {
+            #[expect(
+                clippy::let_underscore_must_use,
+                reason = "best-effort cleanup; the entry may already be gone and no caller can act on a failure"
+            )]
             let _ = self.probes.cancel(token);
             self.probes.use_cell_mode();
         }
@@ -285,6 +289,10 @@ where
             WritePolicy::new(payload.len(), payload.len().max(1)),
         );
         if result.is_err() {
+            #[expect(
+                clippy::let_underscore_must_use,
+                reason = "best-effort cleanup; the entry may already be gone and no caller can act on a failure"
+            )]
             let _ = self.probes.cancel(token);
             self.probes.use_cell_mode();
         }

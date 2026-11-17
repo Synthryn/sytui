@@ -15,6 +15,7 @@ pub struct NativeStyleRegistry {
 
 impl NativeStyleRegistry {
     /// Create an empty registry. The first registration supplies its namespace.
+    #[must_use]
     pub fn new() -> Self {
         Self { state: Mutex::new(None) }
     }

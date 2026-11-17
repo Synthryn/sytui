@@ -564,6 +564,10 @@ impl TerminalTextGeometryCapabilities {
             self.clear_alignment();
             return false;
         }
+        #[expect(
+            clippy::let_underscore_must_use,
+            reason = "a rejected or redundant update leaves the owner state unchanged by contract"
+        )]
         let _ = self.ledger.observe(
             NATIVE_TEXT_ALIGNMENT_FEATURE,
             evidence.state,
@@ -701,6 +705,10 @@ impl TerminalTextGeometryCapabilities {
         source: CapabilityEvidenceSource,
         confidence: CapabilityConfidence,
     ) {
+        #[expect(
+            clippy::let_underscore_must_use,
+            reason = "a rejected or redundant update leaves the owner state unchanged by contract"
+        )]
         let _ = self.ledger.observe(feature, state, source, confidence);
     }
 

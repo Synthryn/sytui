@@ -422,6 +422,10 @@ fn wait_writable(descriptor: impl AsFd, timeout: Duration) -> bool {
 fn restore_termios(input: &Stdin, original: &Termios) -> Result<(), Errno> {
     tcsetattr(input, OptionalActions::Now, original)?;
     // Best effort: leftover typeahead is not worth failing restoration for.
+    #[expect(
+        clippy::let_underscore_must_use,
+        reason = "best-effort cleanup; the entry may already be gone and no caller can act on a failure"
+    )]
     let _ = tcflush(input, QueueSelector::IFlush);
     Ok(())
 }

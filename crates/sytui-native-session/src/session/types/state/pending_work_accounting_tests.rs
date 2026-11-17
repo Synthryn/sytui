@@ -111,8 +111,8 @@ fn rich_owners_share_the_resident_ceiling_and_the_queue_keeps_its_own_bound() {
     state.reserve_rich_execution(1).expect("exact shared limit");
     assert!(state.reserve_rich_execution(1).is_err());
     assert_eq!(state.rich_execution_bytes, 1);
-    assert!(state.checked_pending_work_total(1).is_err());
-    assert!(state.checked_pending_work_with_rich(0, 1, 0).is_err());
+    state.checked_pending_work_total(1).unwrap_err();
+    state.checked_pending_work_with_rich(0, 1, 0).unwrap_err();
     assert_eq!(state.pending_work_bytes, quarter - 1);
     state.release_rich_execution(1).expect("dropped execution");
     assert_eq!(state.checked_pending_work_total(1).expect("reusable capacity"), quarter);
@@ -123,7 +123,7 @@ fn rich_owners_share_the_resident_ceiling_and_the_queue_keeps_its_own_bound() {
     state.rich_presented_bytes = 2 * state.maximum_pending_work_bytes;
     state.checked_pending_work_total(1).expect("presented state is not queue growth");
     state.pending_work_bytes = state.maximum_pending_work_bytes;
-    assert!(state.checked_pending_work_total(1).is_err());
+    state.checked_pending_work_total(1).unwrap_err();
 
     // A lone item above the bound is admitted when nothing is queued, since
     // no drain could ever make room, but not beside other queued work.
@@ -131,7 +131,7 @@ fn rich_owners_share_the_resident_ceiling_and_the_queue_keeps_its_own_bound() {
     let oversized = state.maximum_pending_work_bytes + 1;
     state.checked_pending_work_total(oversized).expect("lone oversized item");
     state.pending_work_bytes = 1;
-    assert!(state.checked_pending_work_total(oversized).is_err());
+    state.checked_pending_work_total(oversized).unwrap_err();
 }
 
 #[test]

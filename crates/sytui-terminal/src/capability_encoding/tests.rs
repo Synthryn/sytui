@@ -111,16 +111,8 @@ fn raw_payload_must_match_dimensions_unless_compressed() {
         ),
         Err(GraphicsPayloadError::RawPayloadMismatch { expected: 6, actual: 3 })
     ));
-    assert!(
-        GraphicsPayloadDeclaration::new(
-            GraphicsEncoding::RawRgb,
-            GraphicsCompression::Zlib,
-            2,
-            1,
-            1,
-        )
-        .is_ok()
-    );
+    GraphicsPayloadDeclaration::new(GraphicsEncoding::RawRgb, GraphicsCompression::Zlib, 2, 1, 1)
+        .unwrap();
     assert!(matches!(
         GraphicsPayloadDeclaration::new(
             GraphicsEncoding::RawRgb,

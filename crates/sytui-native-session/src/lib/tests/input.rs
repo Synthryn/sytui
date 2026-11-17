@@ -251,7 +251,7 @@ fn native_signal_boundary_accepts_public_signals_and_rejects_continue() {
     for signal in ["interrupt", "terminate", "quit", "hangup", "suspend", "window-change"] {
         assert_eq!(session.signal_handle(signal).expect("supported signal").count, 1);
     }
-    assert!(session.signal_handle("continue").is_err());
+    session.signal_handle("continue").unwrap_err();
 
     let drain = drain_ready_input(&session, 6);
     assert_eq!(

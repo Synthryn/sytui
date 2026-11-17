@@ -165,11 +165,13 @@ impl StyleCacheContext {
         self
     }
 
+    #[must_use]
     pub const fn without_relationship_states(mut self) -> Self {
         self.relationship_state = [None; 18];
         self
     }
 
+    #[must_use]
     pub const fn relationship_state_evidence(
         self,
         kind: StyleRelationshipKind,
@@ -179,40 +181,48 @@ impl StyleCacheContext {
     }
 
     /// Return the local state identity, when supplied.
+    #[must_use]
     pub const fn state_identity(self) -> Option<StyleCacheNodeIdentity> {
         self.state_identity
     }
 
     /// Return the frame/state generation.
+    #[must_use]
     pub const fn state_generation(self) -> u64 {
         self.state_generation
     }
 
     /// Return the relationship-index target, when supplied.
+    #[must_use]
     pub const fn relationship_target(self) -> Option<RelationshipNode> {
         self.relationship_target
     }
 
     /// Return the relationship index generation.
+    #[must_use]
     pub const fn relationship_generation(self) -> u64 {
         self.relationship_generation
     }
 
     /// Return the viewport/layout generation.
+    #[must_use]
     pub const fn viewport_generation(self) -> u64 {
         self.viewport_generation
     }
 
     /// Return the measured-container generation.
+    #[must_use]
     pub const fn container_generation(self) -> u64 {
         self.container_generation
     }
 
     /// Return capability, route, and motion generations.
+    #[must_use]
     pub const fn environment_generations(self) -> StyleEnvironmentGenerations {
         self.environment
     }
 
+    #[must_use]
     pub const fn rich_color_depth(self) -> crate::StyleColorDepth {
         match self.environment_evidence {
             Some(evidence)
@@ -226,16 +236,19 @@ impl StyleCacheContext {
     }
 
     /// Return current capability, route, and motion evidence, when supplied.
+    #[must_use]
     pub const fn environment_evidence(self) -> Option<StyleEnvironment> {
         self.environment_evidence
     }
 
     /// Return committed pointer/mouse capability evidence, when supplied.
+    #[must_use]
     pub const fn local_mouse(self) -> Option<bool> {
         self.local_mouse
     }
 
     /// Return the current logical viewport, when supplied.
+    #[must_use]
     pub const fn viewport(self) -> Option<LayoutViewport> {
         match self.viewport {
             Some((columns, rows)) => Some(LayoutViewport { columns, rows }),
@@ -371,6 +384,7 @@ pub enum StyleCacheError {
 
 impl StyleCacheError {
     /// Return the stable failure classification.
+    #[must_use]
     pub const fn kind(&self) -> StyleCacheErrorKind {
         match self {
             Self::InvalidBudget { .. } => StyleCacheErrorKind::InvalidBudget,

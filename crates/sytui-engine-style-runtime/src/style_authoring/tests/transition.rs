@@ -169,15 +169,13 @@ fn rejected_transition_and_source_validation_retire_temporary_ownership() {
     let values = [width(5000)];
     let invalid_bytes = root_packet(1, record(vec![("classUtilities", text("hover:w-bogus"))]));
     let invalid = decode_style_authoring(&invalid_bytes).expect("invalid authored utility packet");
-    assert!(
-        compile_style_authoring(
-            &invalid,
-            &theme,
-            StyleAuthoringContext::default().with_transition(&values),
-            &mut quota,
-        )
-        .is_err()
-    );
+    compile_style_authoring(
+        &invalid,
+        &theme,
+        StyleAuthoringContext::default().with_transition(&values),
+        &mut quota,
+    )
+    .unwrap_err();
     assert_eq!(quota.held, 0);
 }
 
@@ -237,7 +235,7 @@ fn post_assembly_transition_output_refusal_retires_borrowed_and_owned_candidates
                 .expect("complete source assembly");
         drop(input);
         scope.finish(0).expect("assembled source retirement");
-    }
+    };
     assert_eq!(probe.held, 0);
     let assembly_peak = probe.peak;
     probe.peak = 0;

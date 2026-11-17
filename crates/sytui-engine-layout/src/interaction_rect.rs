@@ -23,6 +23,7 @@ pub struct InteractionRect {
 impl InteractionRect {
     /// Creates a quantized rectangle. Bounds are checked when it is admitted
     /// into a [`HitTestIndex`].
+    #[must_use]
     pub const fn new(column: i64, row: i64, width: u32, height: u32) -> Self {
         Self { column, row, width, height }
     }

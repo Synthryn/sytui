@@ -70,6 +70,10 @@ impl KeyHasher {
 
     fn debug(&mut self, value: &impl fmt::Debug) {
         // Formatting into a hasher cannot fail.
+        #[expect(
+            clippy::let_underscore_must_use,
+            reason = "formatting into an in-memory buffer cannot fail"
+        )]
         let _ = write!(self, "{value:?}");
     }
 }
@@ -187,6 +191,10 @@ fn node(
                 anchor.baseline.hash(hasher);
                 hasher.debug(&anchor.policy);
                 hasher.debug(&anchor.source);
+                #[expect(
+                    clippy::let_underscore_must_use,
+                    reason = "formatting into an in-memory buffer cannot fail"
+                )]
                 let _ = write!(hasher, "{}", text.fingerprint(anchor));
             }
         }

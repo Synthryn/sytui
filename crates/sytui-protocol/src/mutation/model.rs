@@ -203,10 +203,12 @@ pub struct MutationBatch {
 }
 
 impl MutationBatch {
+    #[must_use]
     pub fn revision(&self) -> ProtocolRevision {
         self.revision
     }
 
+    #[must_use]
     pub fn operations(&self) -> &[Mutation] {
         &self.operations
     }

@@ -40,16 +40,19 @@ impl<'a> MotionCompiler<'a> {
     }
 
     /// Return the catalog used for property identity and value validation.
+    #[must_use]
     pub const fn catalog(&self) -> &'a StyleCatalog {
         self.catalog
     }
 
     /// Return configured motion bounds.
+    #[must_use]
     pub const fn limits(&self) -> MotionLimits {
         self.limits
     }
 
     /// Return the host motion policy.
+    #[must_use]
     pub const fn policy(&self) -> MotionPolicy {
         self.policy
     }

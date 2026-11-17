@@ -276,6 +276,10 @@ where
             return;
         }
         self.output.retain_cleanup_ownership();
+        #[expect(
+            clippy::let_underscore_must_use,
+            reason = "best-effort cleanup; the entry may already be gone and no caller can act on a failure"
+        )]
         let _ = self.cleanup_output();
     }
 

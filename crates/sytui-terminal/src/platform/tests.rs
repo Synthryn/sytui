@@ -291,7 +291,7 @@ fn physical_terminal_ownership_admits_only_one_concurrent_session() {
     });
 
     assert_eq!(outcomes.iter().filter(|admitted| **admitted).count(), 1);
-    assert!(TerminalOwnershipLease::acquire().is_ok());
+    TerminalOwnershipLease::acquire().unwrap();
 }
 
 #[test]
@@ -319,7 +319,7 @@ fn physical_terminal_ownership_releases_after_each_handle_close_order() {
             drop(io_handle);
         }
 
-        assert!(TerminalOwnershipLease::acquire().is_ok());
+        TerminalOwnershipLease::acquire().unwrap();
     }
 }
 

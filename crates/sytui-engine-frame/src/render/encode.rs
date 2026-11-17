@@ -456,6 +456,10 @@ fn write_cursor(output: &mut String, cursor: Option<(usize, usize)>, row: usize,
             match column - cursor_column {
                 1 => output.push_str("\x1b[C"),
                 gap => {
+                    #[expect(
+                        clippy::let_underscore_must_use,
+                        reason = "formatting into an in-memory buffer cannot fail"
+                    )]
                     let _ = fmt::Write::write_fmt(output, format_args!("\x1b[{gap}C"));
                 }
             }

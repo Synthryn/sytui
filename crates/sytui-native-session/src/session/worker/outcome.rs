@@ -92,6 +92,10 @@ pub(crate) fn fail_terminal_control_held(
         ready_edge
     };
     if ready_edge {
+        #[expect(
+            clippy::let_underscore_must_use,
+            reason = "best-effort wake notification after the outcome is already recorded"
+        )]
         let _ = notifier.dispatch_worker_held(WorkerOperationKind::MouseModeLease);
     }
 }
@@ -391,8 +395,16 @@ pub(crate) fn publish_worker_outcome(
     signal.notify_all();
     if ready_edge {
         if work_kind.is_some() {
+            #[expect(
+                clippy::let_underscore_must_use,
+                reason = "best-effort wake notification after the outcome is already recorded"
+            )]
             let _ = notifier.dispatch_worker_held(WorkerOperationKind::Commit);
         } else {
+            #[expect(
+                clippy::let_underscore_must_use,
+                reason = "best-effort wake notification after the outcome is already recorded"
+            )]
             let _ = notifier.dispatch_held();
         }
     }
@@ -431,6 +443,10 @@ pub(crate) fn publish_worker_panic(
             }
             Some(InFlightWork::TerminalControl { completion, resident_bytes }) => {
                 finish_terminal_control(&mut guard, resident_bytes);
+                #[expect(
+                    clippy::let_underscore_must_use,
+                    reason = "the receiver may already be gone; its side owns the outcome"
+                )]
                 let _ = completion.send(Err(error.clone()));
                 None
             }
@@ -451,10 +467,14 @@ pub(crate) fn publish_worker_panic(
         }
         guard.completed.extend(canceled_commits);
         guard.completed_input.extend(canceled_input);
-    }
+    };
     signal.notify_all();
     // A panic can interrupt the original ready-edge notification after the
     // completion was published. Retry the wake so ready work remains observable.
+    #[expect(
+        clippy::let_underscore_must_use,
+        reason = "best-effort wake notification after the outcome is already recorded"
+    )]
     let _ = notifier.dispatch_held();
 }
 
@@ -547,6 +567,10 @@ pub(crate) fn publish_input_event(
     notifier.panic_worker_at(operation, WorkerPanicPoint::AfterPublication);
     signal.notify_all();
     if ready_edge {
+        #[expect(
+            clippy::let_underscore_must_use,
+            reason = "best-effort wake notification after the outcome is already recorded"
+        )]
         let _ = notifier.dispatch_worker_held(operation);
     }
 }
@@ -580,6 +604,10 @@ pub(crate) fn publish_input_error(
     notifier.panic_worker_at(operation, WorkerPanicPoint::AfterPublication);
     signal.notify_all();
     if ready_edge {
+        #[expect(
+            clippy::let_underscore_must_use,
+            reason = "best-effort wake notification after the outcome is already recorded"
+        )]
         let _ = notifier.dispatch_worker_held(operation);
     }
 }

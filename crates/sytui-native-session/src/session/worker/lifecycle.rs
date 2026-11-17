@@ -86,10 +86,14 @@ impl WorkerHandle {
                     {
                         let mut guard = crate::lock::lock(&worker_state);
                         guard.terminal_observation = Some(runtime.terminal.observation());
-                    }
+                    };
                     if let Err(error) =
                         initialize_physical_input_parser(&worker_state, &runtime.terminal)
                     {
+                        #[expect(
+                            clippy::let_underscore_must_use,
+                            reason = "best-effort cleanup; the entry may already be gone and no caller can act on a failure"
+                        )]
                         let _ = runtime.terminal.close();
                         publish_worker_outcome(
                             &worker_state,
@@ -97,11 +101,19 @@ impl WorkerHandle {
                             &worker_notifier,
                             WorkerOutcome::Startup { error: error.clone() },
                         );
+                        #[expect(
+                            clippy::let_underscore_must_use,
+                            reason = "the receiver may already be gone; its side owns the outcome"
+                        )]
                         let _ = startup_sender.send(Err(error));
                         mark_worker_finished(&worker_finished_signal);
                         return;
                     }
                     let restoration_owner = runtime.terminal.restoration_owner();
+                    #[expect(
+                        clippy::let_underscore_must_use,
+                        reason = "the receiver may already be gone; its side owns the outcome"
+                    )]
                     let _ = startup_sender.send(Ok(Arc::clone(&restoration_owner)));
                     supervise_worker_loop(
                         &worker_state,
@@ -120,6 +132,10 @@ impl WorkerHandle {
                         &worker_notifier,
                         WorkerOutcome::Startup { error: error.clone() },
                     );
+                    #[expect(
+                        clippy::let_underscore_must_use,
+                        reason = "the receiver may already be gone; its side owns the outcome"
+                    )]
                     let _ = startup_sender.send(Err(error));
                     mark_worker_finished(&worker_finished_signal);
                 }
@@ -164,6 +180,7 @@ impl WorkerHandle {
         let result = std::thread::Builder::new()
             .name(String::from("sytui-native-terminal-restore"))
             .spawn(move || {
+                #[expect(clippy::let_underscore_must_use, reason = "best-effort cleanup; the entry may already be gone and no caller can act on a failure")]
                 let _ = owner.restore();
             });
         if result.is_err() {
@@ -348,13 +365,17 @@ impl Drop for WorkerHandle {
             state.last_applied_commit = None;
             state.retained_observable_text_bytes = 0;
             state.clear_completed();
-        }
+        };
         drop(dispatch_guard);
         self.cancel.store(true, Ordering::Release);
         self.signal.notify_all();
         let worker_quiesced = self.try_join_finished().unwrap_or(false);
         if worker_quiesced {
             self.restoration_owner.release_after_worker_quiesced();
+            #[expect(
+                clippy::let_underscore_must_use,
+                reason = "best-effort cleanup; the entry may already be gone and no caller can act on a failure"
+            )]
             let _ = self.request_restoration();
         }
     }

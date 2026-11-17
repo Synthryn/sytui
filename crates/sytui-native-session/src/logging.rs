@@ -68,8 +68,8 @@ fn create_private_directory(directory: &Path) -> bool {
     #[cfg(unix)]
     {
         use std::os::unix::fs::DirBuilderExt;
-        builder.mode(0o700);
-    }
+        builder.mode(0o700)
+    };
     builder.create(directory).is_ok()
 }
 
@@ -127,7 +127,7 @@ mod tests {
             configuration("debug,file=/tmp/test.jsonl", 12, directory)?,
             Some((LevelFilter::DEBUG, "/tmp/test.jsonl".into()))
         );
-        assert!(configuration("not-a-level", 12, directory).is_err());
+        configuration("not-a-level", 12, directory).unwrap_err();
         assert_eq!(
             configuration("info", 12, directory)?,
             Some((LevelFilter::INFO, "/state/sytui/sytui-12.jsonl".into()))

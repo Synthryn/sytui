@@ -28,6 +28,7 @@ pub struct CompositeClip {
 
 impl CompositeClip {
     /// Construct a clip rectangle.
+    #[must_use]
     pub const fn new(x: i32, y: i32, width: u32, height: u32) -> Self {
         Self { x, y, width, height }
     }
@@ -92,6 +93,7 @@ pub struct Fade {
 
 impl PaintSurface {
     /// Create a surface with no additional clip.
+    #[must_use]
     pub fn new(frame: TextFrame, layer: VisualLayer, paint_order: u64) -> Self {
         Self {
             frame,
@@ -225,6 +227,7 @@ impl PaintSurface {
     }
 
     /// Return the surface's visual layer.
+    #[must_use]
     pub const fn layer(&self) -> VisualLayer {
         self.layer
     }
@@ -262,16 +265,19 @@ impl PaintSurface {
     }
 
     /// Return the surface's intra-layer z-index.
+    #[must_use]
     pub const fn z_index(&self) -> i32 {
         self.z_index
     }
 
     /// Return the stable intra-layer paint order.
+    #[must_use]
     pub const fn paint_order(&self) -> u64 {
         self.paint_order
     }
 
     /// Return the optional clip.
+    #[must_use]
     pub const fn clip(&self) -> Option<CompositeClip> {
         self.clip
     }
@@ -295,6 +301,7 @@ impl PaintSurface {
     }
 
     /// Return the surface's viewport-relative origin.
+    #[must_use]
     pub const fn origin(&self) -> (i32, i32) {
         (self.origin_x, self.origin_y)
     }
@@ -313,17 +320,20 @@ pub struct CompositeFrame {
 }
 
 impl CompositeFrame {
+    #[must_use]
     pub fn with_warnings(mut self, warnings: Vec<crate::FrameWarning>) -> Self {
         self.warnings = warnings;
         self
     }
 
     /// Return the non-fatal warnings raised while lowering this frame.
+    #[must_use]
     pub fn warnings(&self) -> &[crate::FrameWarning] {
         &self.warnings
     }
 
     /// Return the composed screen.
+    #[must_use]
     pub const fn screen(&self) -> &ScreenBuffer {
         &self.screen
     }
@@ -333,6 +343,7 @@ impl CompositeFrame {
     }
 
     /// Return the composed cursor, if one is visible.
+    #[must_use]
     pub const fn cursor(&self) -> Option<CursorLocation> {
         self.cursor
     }

@@ -48,7 +48,7 @@ fn assert_no_panic<F>(decode: F)
 where
     F: FnOnce(),
 {
-    assert!(catch_unwind(AssertUnwindSafe(decode)).is_ok());
+    assert!(matches!(catch_unwind(AssertUnwindSafe(decode)), Ok(())), "decoder panicked");
 }
 
 #[test]

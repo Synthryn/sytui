@@ -30,6 +30,10 @@ pub(crate) fn run<R: BufRead, W: Write>(reader: R, mut writer: W) -> Result<(), 
         write_json(&mut writer, &response)?;
     }
     if let Some(session) = server.session.take() {
+        #[expect(
+            clippy::let_underscore_must_use,
+            reason = "best-effort cleanup; the entry may already be gone and no caller can act on a failure"
+        )]
         let _ = session.dispose_handle();
     }
     Ok(())
@@ -79,7 +83,7 @@ pub(crate) fn read_bounded_line<R: BufRead>(
         {
             let chunk = reader.fill_buf()?;
             line.extend_from_slice(&chunk[..take]);
-        }
+        };
         reader.consume(take);
         if has_newline {
             return Ok(read);

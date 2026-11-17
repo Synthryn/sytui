@@ -36,6 +36,7 @@ fn cascade_key(
 ///
 /// These are the values a node publishes to its descendants; the declaration-site text is kept
 /// raw and resolved against the consuming node's environment.
+#[must_use]
 pub fn declared_custom_properties(programs: &[&ProgramRecord<'_>]) -> BTreeMap<String, String> {
     let mut declared: Vec<_> = programs
         .iter()
@@ -96,6 +97,7 @@ fn lower_one(
 /// Every declaration either appears in [`LoweredSet::declarations`] (shorthands expand to
 /// several entries) or yields exactly one [`Diagnostic`]; a `filter` whose colour functions lower
 /// but which also names `blur()`/`drop-shadow()` does both (route-limited).
+#[must_use]
 pub fn lower_programs(
     programs: &[&ProgramRecord<'_>],
     external: Option<ThemeVariables<'_>>,

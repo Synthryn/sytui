@@ -79,12 +79,12 @@ fn crop_views_keep_parent_stride_and_only_clear_their_pixels() {
         crop.set_pixel(0, 0, [9, 10, 11, 12]).expect("crop pixel");
         crop.clear();
         assert_eq!(crop.pixel(0, 0), Some([0, 0, 0, 0]));
-    }
+    };
 
     assert_eq!(surface.pixel(0, 0), Some([1, 2, 3, 4]));
     assert_eq!(surface.pixel(2, 1), Some([0, 0, 0, 0]));
     assert_eq!(surface.pixel(3, 2), Some([0, 0, 0, 0]));
-    assert!(surface.crop_at(3, 2, 2, 1).is_err());
+    surface.crop_at(3, 2, 2, 1).unwrap_err();
     assert!(surface.pixel(4, 0).is_none());
 }
 

@@ -320,12 +320,10 @@ mod tests {
         let disabled = snapshot_cursor(snapshot("disabled", "confirmed", false, "7", "7"));
         let conflict = snapshot_cursor(snapshot("observed", "confirmed", true, "7", "7"));
 
-        assert!(cursor_capability(false, false, false, false, Some(true), unknown).is_err());
-        assert!(cursor_capability(false, false, false, false, Some(true), disabled).is_err());
-        assert!(cursor_capability(false, false, false, false, Some(true), conflict).is_err());
-        assert!(
-            parse_capability_snapshot(snapshot("observed", "confirmed", false, "7", "6")).is_err()
-        );
+        cursor_capability(false, false, false, false, Some(true), unknown).unwrap_err();
+        cursor_capability(false, false, false, false, Some(true), disabled).unwrap_err();
+        cursor_capability(false, false, false, false, Some(true), conflict).unwrap_err();
+        parse_capability_snapshot(snapshot("observed", "confirmed", false, "7", "6")).unwrap_err();
     }
 
     #[test]
@@ -387,6 +385,6 @@ mod tests {
             ..crate::session::CommitContext::default()
         };
         assert_eq!(snapshot_cursor_for_current_route(&unbound, &disabled), Some(false));
-        assert!(cursor_capability(false, false, false, false, Some(true), None).is_err());
+        cursor_capability(false, false, false, false, Some(true), None).unwrap_err();
     }
 }

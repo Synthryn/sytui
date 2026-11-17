@@ -78,6 +78,7 @@ pub enum ChildVtSurfaceErrorKind {
 
 impl ChildVtSurfaceErrorKind {
     /// Return the stable bridge error code.
+    #[must_use]
     pub const fn code(self) -> &'static str {
         match self {
             Self::InvalidConfiguration => "child_vt_surface.invalid_configuration",
@@ -92,6 +93,7 @@ impl ChildVtSurfaceErrorKind {
     }
 
     /// Return the version of the bridge error contract defining this code.
+    #[must_use]
     pub const fn revision(self) -> &'static str {
         CHILD_VT_SURFACE_ERROR_CONTRACT_REVISION
     }
@@ -136,6 +138,7 @@ impl ChildVtSurfaceRect {
     }
 
     /// Return the checked number of cells in this rectangle.
+    #[must_use]
     pub fn cell_count(self) -> Option<usize> {
         self.width.checked_mul(self.height)
     }
@@ -213,16 +216,19 @@ pub struct ChildVtInput {
 
 impl ChildVtInput {
     /// Return the admitted input bytes without transferring ownership.
+    #[must_use]
     pub fn bytes(&self) -> &[u8] {
         &self.bytes
     }
 
     /// Return the number of admitted input bytes.
+    #[must_use]
     pub fn len(&self) -> usize {
         self.bytes.len()
     }
 
     /// Return whether no input bytes were admitted.
+    #[must_use]
     pub fn is_empty(&self) -> bool {
         self.bytes.is_empty()
     }
@@ -251,16 +257,19 @@ pub struct ChildVtSurfaceUpdate {
 
 impl ChildVtSurfaceUpdate {
     /// Return typed operations in input order.
+    #[must_use]
     pub fn operations(&self) -> &[ChildVtOperation] {
         self.feed.operations()
     }
 
     /// Return parser diagnostics in input order.
+    #[must_use]
     pub fn diagnostics(&self) -> &[ChildVtDiagnostic] {
         self.feed.diagnostics()
     }
 
     /// Return the immutable frame produced by this update.
+    #[must_use]
     pub const fn frame(&self) -> &ChildVtCellFrame {
         &self.frame
     }
@@ -294,6 +303,7 @@ pub enum ChildVtSurfaceError {
 
 impl ChildVtSurfaceError {
     /// Return the stable bridge error category for this failure.
+    #[must_use]
     pub const fn kind(&self) -> ChildVtSurfaceErrorKind {
         match self {
             Self::InvalidConfiguration => ChildVtSurfaceErrorKind::InvalidConfiguration,
@@ -308,11 +318,13 @@ impl ChildVtSurfaceError {
     }
 
     /// Return the stable bridge error code for this failure.
+    #[must_use]
     pub const fn code(&self) -> &'static str {
         self.kind().code()
     }
 
     /// Return the bridge error-contract revision for this failure.
+    #[must_use]
     pub const fn revision(&self) -> &'static str {
         self.kind().revision()
     }
@@ -321,6 +333,7 @@ impl ChildVtSurfaceError {
     ///
     /// Lifecycle, child-input, parser, and bridge copy-budget failures do not
     /// masquerade as raw cell-surface errors and return `None`.
+    #[must_use]
     pub const fn cell_surface_kind(&self) -> Option<CellSurfaceErrorKind> {
         match self {
             Self::Model(error) => match error {
@@ -350,6 +363,7 @@ impl ChildVtSurfaceError {
     }
 
     /// Return a raw `CellSurface` error only for genuine cell admission.
+    #[must_use]
     pub const fn cell_surface_error(&self) -> Option<CellSurfaceError> {
         match self.cell_surface_kind() {
             Some(kind) => Some(CellSurfaceError::new(kind)),
@@ -454,31 +468,37 @@ impl ChildVtSurface {
     }
 
     /// Return the bridge limits.
+    #[must_use]
     pub const fn limits(&self) -> ChildVtSurfaceLimits {
         self.limits
     }
 
     /// Return the bridge lifecycle state.
+    #[must_use]
     pub const fn state(&self) -> ChildVtSurfaceState {
         self.state
     }
 
     /// Return the incremental parser state.
+    #[must_use]
     pub const fn parser_state(&self) -> ChildVtParserState {
         self.parser.state()
     }
 
     /// Return the parser without transferring ownership.
+    #[must_use]
     pub const fn parser(&self) -> &ChildVtParser {
         &self.parser
     }
 
     /// Return the isolated model without transferring ownership.
+    #[must_use]
     pub const fn model(&self) -> &ChildVtModel {
         &self.model
     }
 
     /// Return an immutable snapshot of the active child screen.
+    #[must_use]
     pub fn frame(&self) -> ChildVtCellFrame {
         self.model.frame()
     }

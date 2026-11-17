@@ -29,11 +29,13 @@ pub struct StyleProgramId(u64);
 
 impl StyleProgramId {
     /// Construct an owner identity from a non-zero value.
+    #[must_use]
     pub const fn new(value: u64) -> Option<Self> {
         if value == 0 { None } else { Some(Self(value)) }
     }
 
     /// Return the raw owner identity.
+    #[must_use]
     pub const fn get(self) -> u64 {
         self.0
     }
@@ -62,6 +64,7 @@ impl StyleParameterId {
     }
 
     /// Return the owning program.
+    #[must_use]
     pub const fn program(self) -> StyleProgramId {
         self.program
     }
@@ -310,11 +313,13 @@ impl StyleParameterUpdate {
     }
 
     /// Return the target parameter identity.
+    #[must_use]
     pub const fn id(&self) -> StyleParameterId {
         self.id
     }
 
     /// Return the replacement value.
+    #[must_use]
     pub const fn value(&self) -> &StyleValue {
         &self.value
     }
@@ -345,6 +350,7 @@ impl StyleParameterBatch {
     }
 
     /// Construct an empty batch.
+    #[must_use]
     pub const fn empty() -> Self {
         Self { updates: Vec::new() }
     }
@@ -366,16 +372,19 @@ impl StyleParameterBatch {
     }
 
     /// Return updates in submitted order.
+    #[must_use]
     pub fn updates(&self) -> &[StyleParameterUpdate] {
         &self.updates
     }
 
     /// Return the update count.
+    #[must_use]
     pub fn len(&self) -> usize {
         self.updates.len()
     }
 
     /// Return whether no updates were submitted.
+    #[must_use]
     pub fn is_empty(&self) -> bool {
         self.updates.is_empty()
     }
@@ -403,21 +412,25 @@ impl StyleParameterInvalidation {
     }
 
     /// Return the parameter generation after the batch.
+    #[must_use]
     pub const fn generation(&self) -> u64 {
         self.generation
     }
 
     /// Return changed parameter identities.
+    #[must_use]
     pub fn parameters(&self) -> &[StyleParameterId] {
         &self.parameters
     }
 
     /// Return computed properties whose winning slot changed.
+    #[must_use]
     pub fn properties(&self) -> &[StylePropertyId] {
         &self.properties
     }
 
     /// Return whether no winning computed property was affected.
+    #[must_use]
     pub fn is_empty(&self) -> bool {
         self.properties.is_empty()
     }
@@ -489,11 +502,13 @@ impl StyleParameterError {
     }
 
     /// Return the stable failure classification.
+    #[must_use]
     pub const fn kind(&self) -> StyleParameterErrorKind {
         self.kind
     }
 
     /// Return the actionable failure message.
+    #[must_use]
     pub fn message(&self) -> &str {
         &self.message
     }
@@ -770,12 +785,8 @@ mod color_wire_tests {
             assert_eq!(wire, StyleParameterValue::SemanticColor(expected));
             assert_eq!(style_value_from_protocol(&wire)?, source);
         }
-        assert!(
-            style_value_to_protocol(&StyleValue::SemanticColor(crate::StyleSemanticColor::Ansi16(
-                16
-            )))
-            .is_err()
-        );
+        style_value_to_protocol(&StyleValue::SemanticColor(crate::StyleSemanticColor::Ansi16(16)))
+            .unwrap_err();
         Ok(())
     }
 }

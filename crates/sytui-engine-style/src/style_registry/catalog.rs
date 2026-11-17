@@ -59,6 +59,7 @@ pub enum StyleCatalogAccess {
 
 impl StyleCatalogAccess {
     /// Return the stable manifest spelling.
+    #[must_use]
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::Authorable => "authorable",
@@ -89,6 +90,7 @@ pub enum StyleCatalogDependency {
 
 impl StyleCatalogDependency {
     /// Return the stable manifest spelling.
+    #[must_use]
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::None => "none",
@@ -114,6 +116,7 @@ pub enum StyleContextUnknownPolicy {
 
 impl StyleContextUnknownPolicy {
     /// Return the stable manifest spelling.
+    #[must_use]
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::Inactive => "inactive",
@@ -142,6 +145,7 @@ pub enum StyleContextGeneration {
 
 impl StyleContextGeneration {
     /// Return the stable manifest spelling.
+    #[must_use]
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::Static => "static",
@@ -188,6 +192,7 @@ impl StyleSemanticColor {
     }
 
     /// Return the stable manifest spelling.
+    #[must_use]
     pub fn manifest_value(&self) -> String {
         match self {
             Self::TerminalDefault => String::from("terminal-default"),
@@ -250,11 +255,13 @@ impl StyleRegistryError {
     }
 
     /// Return the stable error classification.
+    #[must_use]
     pub const fn kind(&self) -> StyleRegistryErrorKind {
         self.kind
     }
 
     /// Return the actionable error message.
+    #[must_use]
     pub fn message(&self) -> &str {
         &self.message
     }
@@ -290,16 +297,19 @@ impl StylePropertyId {
     }
 
     /// Return the raw stable identifier.
+    #[must_use]
     pub const fn get(self) -> u32 {
         self.0
     }
 
     /// Return whether this identifier belongs to the extension half.
+    #[must_use]
     pub const fn is_extension(self) -> bool {
         self.0 >= STYLE_PROPERTY_ID_EXTENSION_MIN
     }
 
     /// Return whether this identifier belongs to the core half.
+    #[must_use]
     pub const fn is_core(self) -> bool {
         !self.is_extension()
     }
@@ -351,26 +361,31 @@ impl StyleExtensionRange {
     }
 
     /// Return the stable owning namespace.
+    #[must_use]
     pub fn namespace(&self) -> &str {
         &self.namespace
     }
 
     /// Return the first identifier in the inclusive range.
+    #[must_use]
     pub const fn start(&self) -> StylePropertyId {
         self.start
     }
 
     /// Return the final identifier in the inclusive range.
+    #[must_use]
     pub const fn end(&self) -> StylePropertyId {
         self.end
     }
 
     /// Return whether `id` is covered by this range.
+    #[must_use]
     pub const fn contains(&self, id: StylePropertyId) -> bool {
         id.get() >= self.start.get() && id.get() <= self.end.get()
     }
 
     /// Return whether this range fully contains `other` for the same owner.
+    #[must_use]
     pub fn contains_range(&self, other: &Self) -> bool {
         self.namespace == other.namespace
             && self.start.get() <= other.start.get()

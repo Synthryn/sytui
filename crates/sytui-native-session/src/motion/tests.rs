@@ -8,8 +8,8 @@ fn motion_identifiers_are_canonical_decimal_values() -> Result<(), BindingError>
     assert_eq!(parse_motion_generation("0", "generation")?, 0);
     assert_eq!(parse_motion_transaction("1")?, 1);
 
-    assert!(parse_motion_identity("0").is_err());
-    assert!(parse_motion_transaction("0").is_err());
+    parse_motion_identity("0").unwrap_err();
+    parse_motion_transaction("0").unwrap_err();
 
     for value in ["", "00", "-1", "1.0", "18446744073709551616"] {
         assert!(parse_motion_identity(value).is_err(), "identity: {value}");

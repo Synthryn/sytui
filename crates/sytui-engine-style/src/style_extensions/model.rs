@@ -100,11 +100,13 @@ impl StyleExtensionError {
     }
 
     /// Return the stable failure classification.
+    #[must_use]
     pub const fn kind(&self) -> StyleExtensionErrorKind {
         self.kind
     }
 
     /// Return the actionable failure message.
+    #[must_use]
     pub fn message(&self) -> &str {
         &self.message
     }
@@ -236,32 +238,38 @@ impl StyleUtilityDefinition {
     }
 
     /// Return the utility name or pattern.
+    #[must_use]
     pub fn name(&self) -> &str {
         &self.name
     }
 
     /// Alias for [`Self::name`].
+    #[must_use]
     pub fn utility(&self) -> &str {
         self.name()
     }
 
     /// Return the property reference, if this is a direct property utility.
+    #[must_use]
     pub fn property(&self) -> Option<&StyleExtensionProperty> {
         self.property.as_ref()
     }
 
     /// Return the fixed source value, when present.
+    #[must_use]
     pub fn value(&self) -> Option<&str> {
         self.value.as_deref()
     }
 
     /// Return the alias expansion, when present.
+    #[must_use]
     pub fn expansion(&self) -> Option<&str> {
         self.expansion.as_deref()
     }
 
     /// Return the accepted dynamic vocabulary in canonical order after
     /// registration.
+    #[must_use]
     pub fn values(&self) -> &[String] {
         &self.values
     }
@@ -384,46 +392,55 @@ pub struct StyleExtensionVariantContract {
 
 impl StyleExtensionVariantContract {
     /// Return the custom prefix.
+    #[must_use]
     pub fn prefix(&self) -> &str {
         &self.prefix
     }
 
     /// Return the context property, when this predicate has one.
+    #[must_use]
     pub fn property(&self) -> Option<&str> {
         self.property.as_deref()
     }
 
     /// Return the runtime dependency.
+    #[must_use]
     pub const fn dependency(&self) -> StyleCatalogDependency {
         self.dependency
     }
 
     /// Return the inherited capability requirement.
+    #[must_use]
     pub const fn required_capability(&self) -> StyleCapabilityRequirement {
         self.required_capability
     }
 
     /// Return whether this predicate requires an exact interactive tier.
+    #[must_use]
     pub const fn requires_exact_tier(&self) -> bool {
         matches!(self.required_capability, StyleCapabilityRequirement::InteractiveGraphics)
     }
 
     /// Return the fail-closed unknown policy.
+    #[must_use]
     pub const fn unknown_policy(&self) -> StyleContextUnknownPolicy {
         self.unknown_policy
     }
 
     /// Return the invalidating runtime generation.
+    #[must_use]
     pub const fn generation(&self) -> StyleContextGeneration {
         self.generation
     }
 
     /// All registered custom predicates are supported declarations.
+    #[must_use]
     pub const fn is_supported(&self) -> bool {
         true
     }
 
     /// Return the declarative source retained by this contract.
+    #[must_use]
     pub fn source(&self) -> &StyleVariantSource {
         &self.source
     }
@@ -480,16 +497,19 @@ impl StyleVariantDefinition {
     }
 
     /// Return the custom prefix.
+    #[must_use]
     pub fn name(&self) -> &str {
         &self.name
     }
 
     /// Alias for [`Self::name`].
+    #[must_use]
     pub fn prefix(&self) -> &str {
         self.name()
     }
 
     /// Return the declarative predicate source.
+    #[must_use]
     pub fn source(&self) -> &StyleVariantSource {
         &self.source
     }
@@ -523,26 +543,31 @@ impl Default for StyleExtensionIdentity {
 
 impl StyleExtensionIdentity {
     /// Construct a non-empty identity from a revision and digest.
+    #[must_use]
     pub const fn new(revision: Revision, digest: u64) -> Option<Self> {
         if digest == 0 { None } else { Some(Self { revision, digest }) }
     }
 
     /// Return the empty identity used by the canonical catalog.
+    #[must_use]
     pub const fn empty() -> Self {
         Self { revision: Revision::new(0, 0), digest: 0 }
     }
 
     /// Return whether this identity carries extension declarations.
+    #[must_use]
     pub const fn is_empty(self) -> bool {
         self.digest == 0
     }
 
     /// Return the extension contract revision.
+    #[must_use]
     pub const fn revision(self) -> Revision {
         self.revision
     }
 
     /// Return the canonical extension digest.
+    #[must_use]
     pub const fn digest(self) -> u64 {
         self.digest
     }

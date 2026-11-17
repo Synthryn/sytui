@@ -245,7 +245,7 @@ fn undrawable_stops_and_unsupported_spellings_reject_the_whole_class_list() {
         assert!(error.contains("SYTUI_STYLE_UNSUPPORTED_PROPERTY"), "{source}: {error}");
     }
     // Atomic: one bad stop discards the valid utilities beside it.
-    assert!(apply("rounded-lg bg-gradient-to-r from-current").is_err());
+    apply("rounded-lg bg-gradient-to-r from-current").unwrap_err();
     for source in ["rounded-t-banana", "rounded-t-", "rounded-zz-xl"] {
         assert!(apply(source).is_err(), "{source}");
     }

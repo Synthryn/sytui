@@ -710,7 +710,7 @@ fn production_native_session_derives_one_hybrid_scene_end_to_end() {
     assert!(failed.last_applied_commit_handle().expect("failed applied witness").is_none());
     assert!(failed.last_graphics_plan_for_test().expect("failed graphics witness").is_none());
     assert_eq!(failed.last_frame_revision_handle().expect("failed frame revision"), None);
-    assert!(failed.drain_output_handle(u32::MAX).is_err());
+    failed.drain_output_handle(u32::MAX).unwrap_err();
 
     failed
         .commit_with_context_handle(

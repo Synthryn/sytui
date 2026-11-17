@@ -14,6 +14,7 @@ pub struct UtilityInternId {
 
 impl UtilityInternId {
     /// Return the stable insertion index.
+    #[must_use]
     pub const fn get(self) -> u32 {
         self.index
     }
@@ -28,21 +29,25 @@ pub struct InternedUtilityList {
 
 impl InternedUtilityList {
     /// Return the stable interner handle.
+    #[must_use]
     pub const fn id(&self) -> UtilityInternId {
         self.id
     }
 
     /// Return the parsed list without another lexical pass.
+    #[must_use]
     pub fn parsed(&self) -> &ParsedUtilityList {
         &self.parsed
     }
 
     /// Return the original source spelling.
+    #[must_use]
     pub fn source(&self) -> &str {
         self.parsed.as_str()
     }
 
     /// Return source-order tokens.
+    #[must_use]
     pub fn tokens(&self) -> &[UtilityToken] {
         self.parsed.tokens()
     }
@@ -91,11 +96,13 @@ impl Default for StyleUtilityInterner {
 
 impl StyleUtilityInterner {
     /// Construct an interner with the default entry bound.
+    #[must_use]
     pub fn new() -> Self {
         Self::with_max_entries(MAX_UTILITY_INTERNED_LISTS)
     }
 
     /// Construct an interner with an explicit positive entry bound.
+    #[must_use]
     pub fn with_max_entries(max_entries: usize) -> Self {
         Self {
             by_source: HashMap::new(),
@@ -152,11 +159,13 @@ impl StyleUtilityInterner {
     ///
     /// Only meaningful for handles of the clone's source at clone time; the
     /// index space is identical, only the owner differs.
+    #[must_use]
     pub const fn adopt_cloned(&self, id: UtilityInternId) -> UtilityInternId {
         UtilityInternId { owner: self.owner, generation: self.generation, index: id.index }
     }
 
     /// Return an interned entry by source without parsing or inserting it.
+    #[must_use]
     pub fn get_by_source(&self, source: &str) -> Option<InternedUtilityList> {
         let id = self.by_source.get(source).copied()?;
         if id.owner != self.owner || id.generation != self.generation {
@@ -175,16 +184,19 @@ impl StyleUtilityInterner {
     }
 
     /// Return the number of interned lists.
+    #[must_use]
     pub fn len(&self) -> usize {
         self.values.len()
     }
 
     /// Return whether no lists are interned.
+    #[must_use]
     pub fn is_empty(&self) -> bool {
         self.values.is_empty()
     }
 
     /// Return how many cache misses required a lexical parse.
+    #[must_use]
     pub fn parse_count(&self) -> usize {
         self.parse_count
     }

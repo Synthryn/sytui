@@ -86,6 +86,7 @@ pub struct NativeMessages {
 
 /// Returns the messages the host matches against native errors.
 #[napi]
+#[must_use]
 pub fn native_messages() -> NativeMessages {
     NativeMessages {
         queue_full: core::messages::QUEUE_FULL_REFUSAL.to_owned(),
@@ -106,6 +107,7 @@ pub struct NativeMotionAuthoring {
 )]
 impl NativeMotionAuthoring {
     #[napi(constructor)]
+    #[must_use]
     pub fn new() -> Self {
         Self { inner: core::NativeMotionAuthoring::new() }
     }
@@ -128,6 +130,7 @@ pub struct NativeStyleRegistry {
 )]
 impl NativeStyleRegistry {
     #[napi(constructor)]
+    #[must_use]
     pub fn new() -> Self {
         Self { inner: core::NativeStyleRegistry::new() }
     }

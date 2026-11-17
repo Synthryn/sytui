@@ -486,11 +486,13 @@ impl SemanticDispatcher {
     }
 
     /// Remove one callback and queued work for its token.
+    #[must_use]
     pub fn remove(&self, token: CallbackToken) -> bool {
         self.callbacks.remove(token)
     }
 
     /// Close the dispatcher and its registry.
+    #[must_use]
     pub fn close(&self) -> bool {
         self.callbacks.close()
     }

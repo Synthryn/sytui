@@ -231,6 +231,10 @@ impl AsyncProbeCoordinator {
         let token =
             self.bounded.admit(spec.request, at_ms).map_err(ProbeCoordinationError::from)?;
         if let Err(error) = self.bounded.admit_query(token, query) {
+            #[expect(
+                clippy::let_underscore_must_use,
+                reason = "best-effort cleanup; the entry may already be gone and no caller can act on a failure"
+            )]
             let _ = self.bounded.cancel(token);
             return Err(ProbeCoordinationError::from(error));
         }

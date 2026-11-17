@@ -121,7 +121,7 @@ fn host_route_witness_binding_rebinds_unbinds_and_rejects_malformed_values() {
         route_generation: String::from("host-generation-c"),
         epoch: String::from("host-epoch-c"),
     };
-    assert!(session.bind_host_route_witness(Some(malformed)).is_err());
+    session.bind_host_route_witness(Some(malformed)).unwrap_err();
     assert_eq!(session.native_vector_graphics_evidence().expect("unknown evidence"), None);
     session.dispose().expect("dispose headless session");
 }

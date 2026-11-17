@@ -97,7 +97,7 @@ impl LayoutMapper {
             reuse
                 .as_ref()
                 .zip(base.as_ref())
-                .map(|(reuse, base)| (reuse, &base.root.children[..], true)),
+                .map(|(reuse, base)| (reuse, (&*base.root.children), true)),
         )?;
         let mapped_nodes = node_count
             .checked_add(1)
@@ -243,7 +243,7 @@ impl LayoutMapper {
             },
             node_count,
             previous.as_ref().map(|previous| {
-                (previous.reuse, &previous.node.children[..], children_same_context)
+                (previous.reuse, (&*previous.node.children), children_same_context)
             }),
         )?;
         Ok(Arc::new(node))

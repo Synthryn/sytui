@@ -209,7 +209,7 @@ pub(super) fn assert_worker_panic_settlement(
         assert!(state.in_flight_work.is_none());
         assert!(state.work.is_empty());
         assert_eq!(state.pending_work_bytes, 0);
-    }
+    };
     session.dispose_handle().expect("panicked worker releases terminal");
     assert!(session.is_disposed_handle().expect("session disposed"));
 }

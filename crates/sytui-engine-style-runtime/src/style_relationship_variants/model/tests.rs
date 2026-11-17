@@ -88,10 +88,10 @@ fn rejected_cycle_depth_and_fanout_mutations_leave_index_unchanged() {
     index.create_root(root).expect("root");
     index.create_child(one, root).expect("one");
     index.create_child(two, one).expect("two");
-    assert!(index.create_child(three, two).is_err());
-    assert!(index.append(one, root).is_err());
-    assert!(index.create_child(node(5), root).is_ok());
-    assert!(index.create_child(node(6), root).is_err());
+    index.create_child(three, two).unwrap_err();
+    index.append(one, root).unwrap_err();
+    index.create_child(node(5), root).unwrap();
+    index.create_child(node(6), root).unwrap_err();
     assert_eq!(index.parent(one).expect("parent"), Some(root));
 }
 

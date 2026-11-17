@@ -37,6 +37,7 @@ pub struct HandleArena {
 
 impl HandleArena {
     /// Creates an empty arena for one native session.
+    #[must_use]
     pub fn new(session: SessionId) -> Self {
         Self::with_next_node(session, NodeId::from(NonZeroU64::MIN))
     }
@@ -45,6 +46,7 @@ impl HandleArena {
     ///
     /// This constructor keeps allocation deterministic for hosts that restore
     /// an existing identifier range and makes the `u64` boundary explicit.
+    #[must_use]
     pub fn with_next_node(session: SessionId, next_node: NodeId) -> Self {
         Self {
             session,
@@ -59,16 +61,19 @@ impl HandleArena {
     }
 
     /// Returns the session that owns every handle in this arena.
+    #[must_use]
     pub const fn session(&self) -> SessionId {
         self.session
     }
 
     /// Returns whether the arena has completed disposal.
+    #[must_use]
     pub const fn is_disposed(&self) -> bool {
         self.disposed
     }
 
     /// Returns the number of currently live handles.
+    #[must_use]
     pub fn active_count(&self) -> usize {
         self.slots.values().filter(|slot| slot.state == SlotState::Live).count()
     }
@@ -319,6 +324,7 @@ impl HandleArena {
     }
 
     /// Entries retained across every table; stays bounded for hosts that never reuse ids.
+    #[must_use]
     pub fn retained_entries(&self) -> usize {
         self.slots.len() + self.free.len() + self.released.len() + self.retired.len()
     }

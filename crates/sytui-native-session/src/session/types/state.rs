@@ -195,7 +195,7 @@ impl SessionState {
         #[cfg(test)]
         {
             self.last_graphics = None;
-        }
+        };
         self.next_input_timestamp = 1;
         self.input_deadline_generation = 0;
         self.next_input_admission = 1;

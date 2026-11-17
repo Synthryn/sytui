@@ -31,6 +31,7 @@ impl StyleDependencySet {
 }
 
 impl StyleComputedStyle {
+    #[must_use]
     pub fn rich_style_bytes(&self, measure: RichStyleMeasure) -> Option<usize> {
         let mut bytes = property_map_bytes(&self.values, measure)?;
         if bytes == 0 {

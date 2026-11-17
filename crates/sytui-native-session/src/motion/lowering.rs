@@ -290,7 +290,7 @@ mod color_tests {
         }
         let native =
             project_style_value(&StyleValue::SemanticColor(StyleSemanticColor::Ansi16(16)))?;
-        assert!(super::super::validation::style_value_from_native(&native).is_err());
+        super::super::validation::style_value_from_native(&native).unwrap_err();
         Ok(())
     }
 

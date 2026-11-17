@@ -153,46 +153,55 @@ impl StyleCatalog {
     }
 
     /// Return the catalog revision.
+    #[must_use]
     pub const fn revision(&self) -> Revision {
         self.revision
     }
 
     /// Return the registry wire revision emitted for this catalog.
+    #[must_use]
     pub const fn registry_revision(&self) -> Revision {
         self.registry_revision
     }
 
     /// Return the canonical digest of registry bytes and catalog metadata.
+    #[must_use]
     pub const fn content_digest(&self) -> u64 {
         self.content_digest
     }
 
     /// Alias for [`Self::content_digest`].
+    #[must_use]
     pub const fn digest(&self) -> u64 {
         self.content_digest()
     }
 
     /// Return the underlying canonical registry.
+    #[must_use]
     pub const fn registry(&self) -> &StyleRegistry {
         &self.registry
     }
 
     /// Return entries in ascending stable identifier order.
+    #[must_use]
     pub fn entries(&self) -> &[StyleCatalogEntry] {
         &self.entries
     }
 
     /// Alias for [`Self::entries`] used by registry consumers.
+    #[must_use]
     pub fn properties(&self) -> &[StyleCatalogEntry] {
         self.entries()
     }
 
     /// Return the number of catalog entries.
+    #[must_use]
     pub fn len(&self) -> usize {
         self.entries.len()
     }
 
     /// Return whether the catalog has no entries.
+    #[must_use]
     pub fn is_empty(&self) -> bool {
         self.entries.is_empty()
     }
@@ -206,6 +215,7 @@ impl StyleCatalog {
     }
 
     /// Look up a property by namespace and name.
+    #[must_use]
     pub fn get_by_name(&self, namespace: &str, name: &str) -> Option<&StyleCatalogEntry> {
         self.entries.iter().find(|entry| entry.namespace() == namespace && entry.name() == name)
     }
@@ -234,11 +244,13 @@ impl StyleCatalog {
     }
 
     /// Return the exact accepted utility inventory for this catalog revision.
+    #[must_use]
     pub fn utility_contracts(&self) -> &'static [StyleUtilityContract] {
         STYLE_UTILITY_INVENTORY
     }
 
     /// Resolve a utility spelling to its canonical property entry.
+    #[must_use]
     pub fn property_for_utility(&self, utility: &str) -> Option<&StyleCatalogEntry> {
         let contract = STYLE_UTILITY_INVENTORY.iter().find(|contract| {
             contract.utility == utility || utility_matches_pattern(contract.utility, utility)
@@ -248,6 +260,7 @@ impl StyleCatalog {
     }
 
     /// Return the exact variant-prefix inventory and dependency contracts.
+    #[must_use]
     pub fn variant_contracts(&self) -> &'static [StyleVariantContract] {
         STYLE_VARIANT_INVENTORY
     }
@@ -330,11 +343,19 @@ impl StyleCatalog {
     pub fn frontend_metadata(&self) -> Result<String, StyleRegistryError> {
         self.validate()?;
         let mut output = self.registry.frontend_metadata()?;
+        #[expect(
+            clippy::let_underscore_must_use,
+            reason = "formatting into an in-memory buffer cannot fail"
+        )]
         let _ = writeln!(
             output,
             "export const STYLE_CATALOG_REVISION = {:?} as const;",
             self.revision.to_string()
         );
+        #[expect(
+            clippy::let_underscore_must_use,
+            reason = "formatting into an in-memory buffer cannot fail"
+        )]
         let _ = writeln!(
             output,
             "export const STYLE_CATALOG_MANIFEST_DIGEST = {STYLE_CATALOG_MANIFEST_DIGEST:?} as const;"

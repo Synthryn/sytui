@@ -20,19 +20,23 @@ pub const CURRENT_PROTOCOL_REVISION: ProtocolRevision = Revision::new(0, 7);
 pub const CURRENT_SPEC_REVISION: SpecRevision = Revision::new(0, 15);
 
 impl Revision {
+    #[must_use]
     pub const fn new(major: u16, minor: u16) -> Self {
         Self { major, minor }
     }
 
+    #[must_use]
     pub const fn major(self) -> u16 {
         self.major
     }
 
+    #[must_use]
     pub const fn minor(self) -> u16 {
         self.minor
     }
 
     /// Whether this supported revision can consume `required`.
+    #[must_use]
     pub const fn is_compatible_with(self, required: Self) -> bool {
         self.major == required.major && self.minor >= required.minor
     }

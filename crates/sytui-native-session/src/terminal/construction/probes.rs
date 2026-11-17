@@ -268,6 +268,10 @@ impl NativeTerminal {
         let Some(probe) = self.kitty_static_probe.take() else { return };
         if let Some(bytes) = probe.cleanup_bytes() {
             // Best effort: the route may already be gone, and Kitty never replies to q=2.
+            #[expect(
+                clippy::let_underscore_must_use,
+                reason = "a rejected or redundant update leaves the owner state unchanged by contract"
+            )]
             let _ = self.write_probe_bytes(bytes);
         }
     }
@@ -390,6 +394,10 @@ impl NativeTerminal {
         // graphics reply is a negative answer, not a slow one.
         if da1_for.is_none() {
             if let Some(probe) = self.kitty_probe.as_mut() {
+                #[expect(
+                    clippy::let_underscore_must_use,
+                    reason = "a rejected or redundant update leaves the owner state unchanged by contract"
+                )]
                 let _ = probe.observe_record(record);
             }
         }

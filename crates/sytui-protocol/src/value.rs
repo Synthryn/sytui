@@ -21,6 +21,7 @@ macro_rules! non_zero_id {
                 }
             }
 
+            #[must_use]
             pub const fn get(self) -> u64 {
                 self.0.get()
             }
@@ -51,18 +52,22 @@ pub struct HostHandle {
 }
 
 impl HostHandle {
+    #[must_use]
     pub const fn new(session: SessionId, node: NodeId, generation: NodeGeneration) -> Self {
         Self { session, node, generation }
     }
 
+    #[must_use]
     pub const fn session(self) -> SessionId {
         self.session
     }
 
+    #[must_use]
     pub const fn node(self) -> NodeId {
         self.node
     }
 
+    #[must_use]
     pub const fn generation(self) -> NodeGeneration {
         self.generation
     }

@@ -159,21 +159,25 @@ pub enum LayoutInset {
 
 impl LayoutInset {
     /// Construct a fixed-cell inset.
+    #[must_use]
     pub const fn fixed(value: u32) -> Self {
         Self::Fixed(value)
     }
 
     /// Construct a basis-point percentage inset.
+    #[must_use]
     pub const fn percent(value: u32) -> Self {
         Self::Percent(value)
     }
 
     /// Construct an explicit automatic inset.
+    #[must_use]
     pub const fn auto() -> Self {
         Self::Auto
     }
 
     /// Construct an omitted inset.
+    #[must_use]
     pub const fn unset() -> Self {
         Self::Unset
     }
@@ -216,21 +220,25 @@ pub enum LayoutLength {
 
 impl LayoutLength {
     /// Construct a fixed-cell length.
+    #[must_use]
     pub const fn fixed(value: u32) -> Self {
         Self::Fixed(value)
     }
 
     /// Construct a basis-point percentage length.
+    #[must_use]
     pub const fn percent(basis_points: u32) -> Self {
         Self::Percent(basis_points)
     }
 
     /// Construct an intrinsic/automatic length.
+    #[must_use]
     pub const fn auto() -> Self {
         Self::Auto
     }
 
     /// Construct a flex length with explicit grow and shrink weights.
+    #[must_use]
     pub const fn flex(grow: u32, shrink: u32) -> Self {
         Self::Flex { grow, shrink }
     }
@@ -304,6 +312,7 @@ pub struct LayoutVisibleChildAnchor {
 
 impl LayoutScrollIntent {
     /// Construct a generation-keyed scroll intent.
+    #[must_use]
     pub const fn new(node_id: u64, generation: u64) -> Self {
         Self { node_id, generation }
     }
@@ -477,6 +486,7 @@ impl LayoutNode {
     }
 
     /// Create a node with safe, intrinsic defaults.
+    #[must_use]
     pub fn new(id: u64) -> Self {
         Self {
             id,
@@ -593,6 +603,7 @@ pub struct LayoutOverlay {
 
 impl LayoutOverlay {
     /// Construct an independent rectangle overlay, admitted during layout.
+    #[must_use]
     pub const fn rectangle(
         id: u64,
         owner_id: u64,
@@ -609,6 +620,7 @@ impl LayoutOverlay {
     }
 
     /// Project a retained owner relative to its root's final viewport origin.
+    #[must_use]
     pub const fn retained(
         id: u64,
         owner_id: u64,
@@ -621,6 +633,7 @@ impl LayoutOverlay {
     }
 
     /// Return the retained root for native projection commands.
+    #[must_use]
     pub const fn retained_root_id(&self) -> Option<u64> {
         match self.geometry {
             LayoutOverlayGeometry::Rectangle { .. } => None,
@@ -659,6 +672,7 @@ pub struct LayoutRequest {
 
 impl LayoutRequest {
     /// Construct a request without responsive conditions or overlays.
+    #[must_use]
     pub fn new(viewport: LayoutViewport, root: LayoutNode) -> Self {
         Self { viewport, root, conditions: Vec::new(), overlays: Vec::new() }
     }
@@ -742,6 +756,7 @@ impl LayoutResult {
     ///
     /// Conditions are intentionally excluded; callers can compare this value
     /// when validating partial geometry against an independent full solve.
+    #[must_use]
     pub fn geometry_hash(&self) -> u64 {
         let mut hash = 14_695_981_039_346_656_037_u64;
         fingerprint_u64(&mut hash, u64::from(self.viewport.columns));

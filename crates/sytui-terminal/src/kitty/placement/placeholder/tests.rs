@@ -71,9 +71,9 @@ fn columns_past_the_table_continue_without_marks() {
 #[test]
 fn unrepresentable_rectangles_are_rejected() {
     let tall = PlaceholderRect { column: 0, row: 0, columns: 1, rows: 298 };
-    assert!(encode_placeholder_cells(1, 1, tall, None).is_err());
+    encode_placeholder_cells(1, 1, tall, None).unwrap_err();
     let rect = PlaceholderRect { column: 0, row: 0, columns: 1, rows: 1 };
-    assert!(encode_placeholder_cells(1, 0x0100_0000, rect, None).is_err());
+    encode_placeholder_cells(1, 0x0100_0000, rect, None).unwrap_err();
 }
 
 #[test]

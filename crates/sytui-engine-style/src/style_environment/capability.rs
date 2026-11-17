@@ -29,6 +29,7 @@ impl StyleCapabilityTier {
     ];
 
     /// Return the stable tier spelling.
+    #[must_use]
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::Unknown => "unknown",
@@ -41,11 +42,13 @@ impl StyleCapabilityTier {
     }
 
     /// Return whether the tier is known.
+    #[must_use]
     pub const fn is_known(self) -> bool {
         !matches!(self, Self::Unknown)
     }
 
     /// Return a stable ordinal, or `None` for unknown evidence.
+    #[must_use]
     pub const fn rank(self) -> Option<u8> {
         match self {
             Self::Unknown => None,
@@ -58,6 +61,7 @@ impl StyleCapabilityTier {
     }
 
     /// Return whether this tier can provide the requested tier's appearance.
+    #[must_use]
     pub const fn satisfies(self, requested: Self) -> bool {
         match (self.rank(), requested.rank()) {
             (Some(actual), Some(required)) => actual >= required,
@@ -94,6 +98,7 @@ pub enum StyleColorDepth {
 
 impl StyleColorDepth {
     /// Return the stable spelling.
+    #[must_use]
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::Unknown => "unknown",
@@ -138,6 +143,7 @@ pub enum StyleCapabilityReasonCode {
 
 impl StyleCapabilityReasonCode {
     /// Return the stable machine-readable code.
+    #[must_use]
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::Unknown => "capability-unknown",
@@ -165,6 +171,7 @@ pub struct StyleCapabilityEvidence {
 
 impl StyleCapabilityEvidence {
     /// Construct a profile with a known tier and unknown optional features.
+    #[must_use]
     pub const fn new(tier: StyleCapabilityTier, generation: u64) -> Self {
         Self {
             tier,
@@ -177,6 +184,7 @@ impl StyleCapabilityEvidence {
     }
 
     /// Construct an all-unknown profile for one generation.
+    #[must_use]
     pub const fn unknown(generation: u64) -> Self {
         Self::new(StyleCapabilityTier::Unknown, generation)
     }
@@ -210,36 +218,43 @@ impl StyleCapabilityEvidence {
     }
 
     /// Return the selected capability tier.
+    #[must_use]
     pub const fn tier(self) -> StyleCapabilityTier {
         self.tier
     }
 
     /// Return the observed colour depth.
+    #[must_use]
     pub const fn color_depth(self) -> StyleColorDepth {
         self.color_depth
     }
 
     /// Return the optional mouse observation.
+    #[must_use]
     pub const fn mouse(self) -> Option<bool> {
         self.mouse
     }
 
     /// Return the optional pixel-geometry observation.
+    #[must_use]
     pub const fn pixel_geometry(self) -> Option<bool> {
         self.pixel_geometry
     }
 
     /// Return the optional synchronized-output observation.
+    #[must_use]
     pub const fn synchronized_output(self) -> Option<bool> {
         self.synchronized_output
     }
 
     /// Return the profile generation.
+    #[must_use]
     pub const fn generation(self) -> u64 {
         self.generation
     }
 
     /// Return whether this profile belongs to `generation`.
+    #[must_use]
     pub const fn is_current(self, generation: u64) -> bool {
         self.generation == generation
     }

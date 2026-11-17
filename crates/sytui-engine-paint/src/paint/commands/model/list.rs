@@ -34,6 +34,7 @@ pub type PaintIr = PaintList;
 pub type PaintIR = PaintList;
 
 impl PaintList {
+    #[must_use]
     pub fn rich_style_bytes(&self, measure: crate::RichStyleMeasure) -> Option<usize> {
         rich_node_storage(&self.nodes, measure)
     }
@@ -236,6 +237,10 @@ impl PaintList {
     #[must_use]
     pub fn serialize_debug(&self) -> String {
         let mut writer = CappedDebugWriter::new(MAX_PAINT_DEBUG_BYTES);
+        #[expect(
+            clippy::let_underscore_must_use,
+            reason = "formatting into an in-memory buffer cannot fail"
+        )]
         let _ = fmt::write(&mut writer, format_args!("{self:?}"));
         writer.finish()
     }

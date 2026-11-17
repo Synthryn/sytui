@@ -234,6 +234,7 @@ impl CustomSurfaceError {
     }
 
     /// Return the stable protocol category for this admission failure.
+    #[must_use]
     pub const fn kind(&self) -> CellSurfaceErrorKind {
         match self {
             Self::InvalidInput(_) => CellSurfaceErrorKind::InvalidShape,
@@ -243,11 +244,13 @@ impl CustomSurfaceError {
     }
 
     /// Return the stable protocol code for this admission failure.
+    #[must_use]
     pub const fn code(&self) -> &'static str {
         self.kind().code()
     }
 
     /// Return the human-readable diagnostic without its compatibility prefix.
+    #[must_use]
     pub fn message(&self) -> &str {
         match self {
             Self::InvalidInput(message)
@@ -257,6 +260,7 @@ impl CustomSurfaceError {
     }
 
     /// Return the language-neutral protocol representation of this failure.
+    #[must_use]
     pub const fn protocol_error(&self) -> CellSurfaceError {
         CellSurfaceError::new(self.kind())
     }

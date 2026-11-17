@@ -65,7 +65,7 @@ fn rich_registry_matches_independent_wire_and_preserves_nested_identities() -> T
     }
     let mut descending = wire;
     descending[48] = 1;
-    assert!(StyleRegistry::from_bytes(&descending).is_err());
+    StyleRegistry::from_bytes(&descending).unwrap_err();
     Ok(())
 }
 
@@ -78,9 +78,9 @@ fn absent_rich_values_still_require_the_new_registry_revision() -> TestResult {
         let source = registry(schema, value)?;
         let mut bytes = source.canonical_bytes()?;
         assert_eq!(StyleRegistry::from_bytes(&bytes)?, source);
-        assert!(StyleRegistry::new(Revision::new(0, 4), source.entries().to_vec(), []).is_err());
+        StyleRegistry::new(Revision::new(0, 4), source.entries().to_vec(), []).unwrap_err();
         bytes[6] = 4;
-        assert!(StyleRegistry::from_bytes(&bytes).is_err());
+        StyleRegistry::from_bytes(&bytes).unwrap_err();
     }
     Ok(())
 }
@@ -88,16 +88,16 @@ fn absent_rich_values_still_require_the_new_registry_revision() -> TestResult {
 #[test]
 fn rich_value_bounds_include_token_names_and_owned_stop_capacity() -> TestResult {
     let color = StylePaintColor::Semantic(StyleSemanticColor::Token("bad token".into()));
-    assert!(StyleGradientStop::try_new(0, color).is_err());
-    assert!(StyleGradientStop::try_new(0, StyleSemanticColor::Ansi16(16).into()).is_err());
-    assert!(StyleGradient::try_new(Vec::new()).is_err());
+    StyleGradientStop::try_new(0, color).unwrap_err();
+    StyleGradientStop::try_new(0, StyleSemanticColor::Ansi16(16).into()).unwrap_err();
+    StyleGradient::try_new(Vec::new()).unwrap_err();
     let stop = StyleGradientStop::try_new(10_000, StyleSemanticColor::TerminalDefault.into())?;
     let accepted = StyleGradient::try_new(vec![stop.clone(); 256])?;
-    assert!(registry(StyleValueType::Gradient, StyleValue::Gradient(Some(accepted))).is_ok());
-    assert!(StyleGradient::try_new(vec![stop.clone(); 257]).is_err());
+    registry(StyleValueType::Gradient, StyleValue::Gradient(Some(accepted))).unwrap();
+    StyleGradient::try_new(vec![stop.clone(); 257]).unwrap_err();
     let mut oversized = Vec::with_capacity(257);
     oversized.push(stop);
-    assert!(StyleGradient::try_new(oversized).is_err());
+    StyleGradient::try_new(oversized).unwrap_err();
     for (offset, blur, spread) in
         [(PaintPoint::new(-32_768, 32_768), 32_768, 32_768), (PaintPoint::new(0, 0), 0, 0)]
     {
@@ -112,7 +112,7 @@ fn rich_value_bounds_include_token_names_and_owned_stop_capacity() -> TestResult
         (PaintPoint::new(0, 0), 32_769, 0),
         (PaintPoint::new(0, 0), 0, 32_769),
     ] {
-        assert!(StyleShadow::try_new(offset, blur, spread, PaintColor::default().into()).is_err());
+        StyleShadow::try_new(offset, blur, spread, PaintColor::default().into()).unwrap_err();
     }
     Ok(())
 }

@@ -20,6 +20,7 @@ pub enum MotionPolicy {
 
 impl MotionPolicy {
     /// Return the stable policy spelling.
+    #[must_use]
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::Full => "full",
@@ -103,6 +104,7 @@ impl MotionEasing {
     }
 
     /// Return the stable source spelling for built-in curves.
+    #[must_use]
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::Linear => "linear",
@@ -152,6 +154,7 @@ impl Default for MotionRepeat {
 
 impl MotionRepeat {
     /// Construct a finite repeat count.
+    #[must_use]
     pub const fn count(value: u32) -> Self {
         Self::Count(value)
     }
@@ -171,6 +174,7 @@ impl MotionRepeat {
     }
 
     /// Return the finite count, or `None` for an infinite timeline.
+    #[must_use]
     pub const fn count_value(self) -> Option<u32> {
         match self {
             Self::Count(value) => Some(value),
@@ -249,36 +253,43 @@ impl MotionTiming {
     }
 
     /// Return duration in milliseconds.
+    #[must_use]
     pub const fn duration_ms(self) -> u32 {
         self.duration_ms
     }
 
     /// Return delay in milliseconds.
+    #[must_use]
     pub const fn delay_ms(self) -> u32 {
         self.delay_ms
     }
 
     /// Return easing metadata.
+    #[must_use]
     pub const fn easing(self) -> MotionEasing {
         self.easing
     }
 
     /// Return repeat metadata.
+    #[must_use]
     pub const fn repeat(self) -> MotionRepeat {
         self.repeat
     }
 
     /// Return fill metadata.
+    #[must_use]
     pub const fn fill(self) -> MotionFill {
         self.fill
     }
 
     /// Return direction metadata.
+    #[must_use]
     pub const fn direction(self) -> MotionDirection {
         self.direction
     }
 
     /// Return play-state metadata.
+    #[must_use]
     pub const fn play_state(self) -> MotionPlayState {
         self.play_state
     }

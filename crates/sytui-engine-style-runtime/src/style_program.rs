@@ -139,31 +139,37 @@ impl StyleProgram {
     }
 
     /// Return the original typed utility compilation.
+    #[must_use]
     pub const fn compilation(&self) -> &StyleValueCompilation {
         &self.compilation
     }
 
     /// Return the catalog/registry identity that admitted this program.
+    #[must_use]
     pub const fn catalog_identity(&self) -> StyleCatalogIdentity {
         self.compilation.catalog_identity()
     }
 
     /// Return the declarative extension identity that admitted this program.
+    #[must_use]
     pub const fn extension_identity(&self) -> StyleExtensionIdentity {
         self.compilation.extension_identity()
     }
 
     /// Alias for [`Self::extension_identity`].
+    #[must_use]
     pub const fn extensions(&self) -> StyleExtensionIdentity {
         self.extension_identity()
     }
 
     /// Return the stable identity of this compiled program owner.
+    #[must_use]
     pub const fn id(&self) -> StyleProgramId {
         self.id
     }
 
     /// Return declarations in source order.
+    #[must_use]
     pub fn declarations(&self) -> &[crate::CompiledStyleDeclaration] {
         self.compilation.declarations()
     }
@@ -175,6 +181,7 @@ impl StyleProgram {
     /// ordinary class ordering intact: a later static value or slot suppresses
     /// an earlier contextual value instead of allowing it to leak through as
     /// a fallback.
+    #[must_use]
     pub fn contextual_length(&self, property: StylePropertyId) -> Option<&crate::StyleLength> {
         if let Some(capture) = &self.winner_capture {
             return capture
@@ -205,6 +212,7 @@ impl StyleProgram {
     }
 
     /// Return one retained contextual length when its property is supported.
+    #[must_use]
     pub fn retained_contextual_length<'a>(
         &'a self,
         catalog: &'a StyleCatalog,
@@ -214,11 +222,13 @@ impl StyleProgram {
             .find_map(|(_, candidate, length)| (candidate == property).then_some(length))
     }
 
+    #[must_use]
     pub fn winner_capture(&self) -> Option<&StyleProgramWinnerCapture> {
         self.winner_capture.as_ref()
     }
 
     /// Return runtime slots in stable allocation order.
+    #[must_use]
     pub fn slots(&self) -> &[StyleValueSlot] {
         self.compilation.slots()
     }
@@ -229,6 +239,7 @@ impl StyleProgram {
     }
 
     /// Return the current parameter value for one program-owned identity.
+    #[must_use]
     pub fn parameter_value(&self, id: StyleParameterId) -> Option<&StyleValue> {
         self.parameters.value(id)
     }
@@ -248,6 +259,7 @@ impl StyleProgram {
     }
 
     /// Return the current typed value for one computed property.
+    #[must_use]
     pub fn typed_value(&self, property: StylePropertyId) -> Option<CompiledStyleValue> {
         self.parameter_values
             .get(&property)
@@ -256,6 +268,7 @@ impl StyleProgram {
     }
 
     /// Look up the first parameter identity with a stable name.
+    #[must_use]
     pub fn parameter_id(&self, name: &str) -> Option<StyleParameterId> {
         self.parameters.parameter_id(name)
     }
@@ -309,66 +322,79 @@ impl StyleProgram {
     }
 
     /// Return the current parameter generation.
+    #[must_use]
     pub const fn parameter_generation(&self) -> u64 {
         self.parameters.generation()
     }
 
     /// Return the resolved canonical style view.
+    #[must_use]
     pub const fn computed(&self) -> &StyleComputedStyle {
         &self.computed
     }
 
     /// Return resolved values in stable property order.
+    #[must_use]
     pub fn values(&self) -> &BTreeMap<StylePropertyId, StyleValue> {
         self.computed.values()
     }
 
     /// Return one resolved value, including a resolver-selected fallback.
+    #[must_use]
     pub fn value(&self, property: StylePropertyId) -> Option<&StyleValue> {
         self.computed.value(property)
     }
 
     /// Return all theme token dependencies consulted by this program.
+    #[must_use]
     pub const fn dependencies(&self) -> &StyleDependencySet {
         self.computed.dependencies()
     }
 
     /// Return dependencies consulted for one property.
+    #[must_use]
     pub fn property_dependencies(&self, property: StylePropertyId) -> Option<&StyleDependencySet> {
         self.computed.property_dependencies(property)
     }
 
     /// Return stable diagnostics from theme resolution.
+    #[must_use]
     pub fn diagnostics(&self) -> &[crate::StyleThemeDiagnostic] {
         self.computed.diagnostics()
     }
 
     /// Return the theme generation used for this program.
+    #[must_use]
     pub const fn theme_generation(&self) -> u64 {
         self.computed.theme_generation()
     }
 
     /// Return the theme identity used for this program.
+    #[must_use]
     pub const fn theme_identity(&self) -> StyleThemeIdentity {
         self.computed.theme_identity()
     }
 
     /// Return whether any token dependency is stale for `theme`.
+    #[must_use]
     pub fn is_stale(&self, theme: &StyleTheme) -> bool {
         self.computed.is_stale(theme)
     }
 
     /// Return whether one property's token dependency is stale for `theme`.
+    #[must_use]
     pub fn is_property_stale(&self, theme: &StyleTheme, property: StylePropertyId) -> bool {
         self.computed.is_property_stale(theme, property)
     }
 
     /// Return whether this program has no compiled declarations.
+    #[must_use]
     pub fn is_empty(&self) -> bool {
         self.compilation.is_empty()
     }
 
     /// Return the declaration count.
+    #[must_use]
     pub fn len(&self) -> usize {
         self.compilation.len()
     }

@@ -75,6 +75,10 @@ impl KittyPlacementMode {
 /// fits one byte, otherwise 24-bit RGB.
 fn push_color(output: &mut String, prefix: u8, id: u32) {
     let id = id & 0x00ff_ffff;
+    #[expect(
+        clippy::let_underscore_must_use,
+        reason = "formatting into an in-memory buffer cannot fail"
+    )]
     let _ = if id < 256 {
         write!(output, "{prefix};5;{id}")
     } else {
@@ -170,6 +174,10 @@ impl KittyPlaceholderBackdrop {
 }
 
 fn push_background(output: &mut String, background: KittyPlaceholderBackground) {
+    #[expect(
+        clippy::let_underscore_must_use,
+        reason = "formatting into an in-memory buffer cannot fail"
+    )]
     let _ = match background {
         KittyPlaceholderBackground::Default => write!(output, "\x1b[49m"),
         KittyPlaceholderBackground::Indexed(index) => write!(output, "\x1b[48;5;{index}m"),
@@ -188,6 +196,10 @@ pub(crate) fn encode_glyph_cell(
     background: KittyPlaceholderBackground,
     glyph: &str,
 ) {
+    #[expect(
+        clippy::let_underscore_must_use,
+        reason = "formatting into an in-memory buffer cannot fail"
+    )]
     let _ = write!(output, "\x1b[{};{}H\x1b[0m", row + 1, column + 1);
     if background != KittyPlaceholderBackground::Default {
         push_background(output, background);
@@ -259,6 +271,10 @@ pub(crate) fn encode_vacated_cells(
                     continue;
                 }
                 if !positioned {
+                    #[expect(
+                        clippy::let_underscore_must_use,
+                        reason = "formatting into an in-memory buffer cannot fail"
+                    )]
                     let _ = write!(cells, "\x1b[{};{}H", row + 1, column + 1);
                     positioned = true;
                 }
@@ -334,6 +350,10 @@ pub(crate) fn encode_placeholder_cells(
                 // shortcut: a cell past the diacritic table that follows a skipped glyph has no
                 // left neighbour to continue from; number wide columns explicitly if screens
                 // wider than the table need text over images.
+                #[expect(
+                    clippy::let_underscore_must_use,
+                    reason = "formatting into an in-memory buffer cannot fail"
+                )]
                 let _ = write!(cells, "\x1b[{};{}H", rect.row + 1 + row, rect.column + 1 + column);
                 positioned = true;
             }

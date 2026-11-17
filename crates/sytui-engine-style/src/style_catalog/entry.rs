@@ -26,6 +26,7 @@ pub struct StyleCatalogEntry {
 
 impl StyleCatalogEntry {
     /// Construct one catalog entry from validated registry metadata.
+    #[must_use]
     pub fn new(
         metadata: StyleRegistryEntry,
         family: StylePropertyFamily,
@@ -80,107 +81,128 @@ impl StyleCatalogEntry {
     }
 
     /// Return the underlying canonical registry metadata.
+    #[must_use]
     pub const fn metadata(&self) -> &StyleRegistryEntry {
         &self.metadata
     }
 
     /// Alias for [`Self::metadata`].
+    #[must_use]
     pub const fn entry(&self) -> &StyleRegistryEntry {
         self.metadata()
     }
 
     /// Return the stable property identity.
+    #[must_use]
     pub const fn id(&self) -> StylePropertyId {
         self.metadata.id()
     }
 
     /// Return the owning namespace.
+    #[must_use]
     pub fn namespace(&self) -> &str {
         self.metadata.namespace()
     }
 
     /// Return the canonical property name.
+    #[must_use]
     pub fn name(&self) -> &str {
         self.metadata.name()
     }
 
     /// Return the typed value schema.
+    #[must_use]
     pub fn value_type(&self) -> &StyleValueType {
         self.metadata.value_type()
     }
 
     /// Return the typed default value.
+    #[must_use]
     pub fn initial_value(&self) -> &StyleValue {
         self.metadata.initial_value()
     }
 
     /// Alias for [`Self::initial_value`] used by style resolution callers.
+    #[must_use]
     pub fn default_value(&self) -> &StyleValue {
         self.initial_value()
     }
 
     /// Return the inheritance rule.
+    #[must_use]
     pub const fn inheritance(&self) -> StyleInheritance {
         self.metadata.inheritance()
     }
 
     /// Return the lower-tier fallback category.
+    #[must_use]
     pub const fn fallback(&self) -> StyleFallbackCategory {
         self.metadata.fallback()
     }
 
     /// Return the strongest independently observed capability needed by the
     /// property before its lower-tier fallback is selected.
+    #[must_use]
     pub const fn capability(&self) -> StyleCapabilityRequirement {
         self.capability
     }
 
     /// Alias for [`Self::capability`] used by requirement-oriented callers.
+    #[must_use]
     pub const fn required_capability(&self) -> StyleCapabilityRequirement {
         self.capability()
     }
 
     /// Explicitly named alias for manifest and compiler consumers.
+    #[must_use]
     pub const fn capability_requirement(&self) -> StyleCapabilityRequirement {
         self.capability()
     }
 
     /// Return whether this property can be set by a frontend.
+    #[must_use]
     pub const fn access(&self) -> StyleCatalogAccess {
         self.metadata.access()
     }
 
     /// Return whether this property is an authorable style setter.
+    #[must_use]
     pub const fn is_authorable(&self) -> bool {
         matches!(self.access(), StyleCatalogAccess::Authorable)
     }
 
     /// Compatibility spelling for setter-facing consumers.
+    #[must_use]
     pub const fn is_settable(&self) -> bool {
         self.is_authorable()
     }
 
     /// Return whether this property is supplied by the runtime context.
+    #[must_use]
     pub const fn is_context_only(&self) -> bool {
         matches!(self.access(), StyleCatalogAccess::ContextOnly)
     }
 
     /// Return the runtime dependency consulted by this property or predicate.
+    #[must_use]
     pub const fn dependency(&self) -> StyleCatalogDependency {
         self.metadata.dependency()
     }
 
     /// Return the fail-closed policy for unknown runtime evidence.
+    #[must_use]
     pub const fn unknown_policy(&self) -> StyleContextUnknownPolicy {
         self.metadata.unknown_policy()
     }
 
     /// Return the generation scope that invalidates runtime evidence.
+    #[must_use]
     pub const fn generation(&self) -> StyleContextGeneration {
         self.metadata.generation()
     }
 
     /// Return semantic terminal-default/token metadata for a color property.
+    #[must_use]
     pub fn semantic_color(&self) -> Option<StyleColor> {
         match self.initial_value() {
             StyleValue::SemanticColor(StyleSemanticColor::TerminalDefault) => {
@@ -194,81 +216,97 @@ impl StyleCatalogEntry {
     }
 
     /// Alias for [`Self::semantic_color`] used by default-resolution callers.
+    #[must_use]
     pub fn semantic_default(&self) -> Option<StyleColor> {
         self.semantic_color()
     }
 
     /// Return the deterministic explanation for the lower-tier degradation.
+    #[must_use]
     pub fn degradation_reason(&self) -> &str {
         &self.degradation_reason
     }
 
     /// Alias for [`Self::degradation_reason`] used by fallback callers.
+    #[must_use]
     pub fn fallback_reason(&self) -> &str {
         self.degradation_reason()
     }
 
     /// Return the complete style-to-paint lowering coverage record.
+    #[must_use]
     pub const fn paint_degradation(&self) -> StylePaintDegradation {
         self.paint_degradation
     }
 
     /// Alias for [`Self::paint_degradation`] used by coverage consumers.
+    #[must_use]
     pub const fn paint_coverage(&self) -> StylePaintDegradation {
         self.paint_degradation()
     }
 
     /// Return the highest executable rich lowering tier.
+    #[must_use]
     pub const fn rich_outcome(&self) -> StylePaintRichOutcome {
         self.paint_degradation.rich()
     }
 
     /// Return the safe cell-tier lowering outcome.
+    #[must_use]
     pub const fn cell_outcome(&self) -> StylePaintCellOutcome {
         self.paint_degradation.cell()
     }
 
     /// Return the stable style-to-paint reason code.
+    #[must_use]
     pub const fn degradation_code(&self) -> &'static str {
         self.paint_degradation.reason_code()
     }
 
     /// Return the typed style-to-paint reason code.
+    #[must_use]
     pub const fn paint_reason_code(&self) -> StylePaintReasonCode {
         self.paint_degradation.reason()
     }
 
     /// Return the lower-tier degradation category.
+    #[must_use]
     pub const fn degradation(&self) -> StyleFallbackCategory {
         self.fallback()
     }
 
     /// Explicitly named alias for manifest and compiler consumers.
+    #[must_use]
     pub const fn degradation_category(&self) -> StyleFallbackCategory {
         self.degradation()
     }
 
     /// Return the property family.
+    #[must_use]
     pub const fn family(&self) -> StylePropertyFamily {
         self.family
     }
 
     /// Alias for [`Self::family`] used by property inspection callers.
+    #[must_use]
     pub const fn property_family(&self) -> StylePropertyFamily {
         self.family()
     }
 
     /// Return the invalidation class.
+    #[must_use]
     pub const fn invalidation(&self) -> StyleInvalidation {
         self.invalidation
     }
 
     /// Alias for [`Self::invalidation`] used by invalidation callers.
+    #[must_use]
     pub const fn invalidation_class(&self) -> StyleInvalidation {
         self.invalidation()
     }
 
     /// Return the retained invalidation flags.
+    #[must_use]
     pub const fn dirty_flags(&self) -> DirtyFlags {
         self.invalidation.flags()
     }
@@ -279,31 +317,37 @@ impl StyleCatalogEntry {
     }
 
     /// Return support status and, for unsupported entries, the reason.
+    #[must_use]
     pub fn support(&self) -> &StyleSupport {
         &self.support
     }
 
     /// Return whether this entry is accepted by SyTUI.
+    #[must_use]
     pub const fn is_supported(&self) -> bool {
         self.support.is_supported()
     }
 
     /// Return whether this entry is an explicit unsupported boundary.
+    #[must_use]
     pub const fn is_unsupported(&self) -> bool {
         !self.is_supported()
     }
 
     /// Return the unsupported reason, when this entry is not accepted.
+    #[must_use]
     pub fn unsupported_reason(&self) -> Option<&str> {
         self.support.reason()
     }
 
     /// Return the explicit support reason for an unsupported entry.
+    #[must_use]
     pub fn support_reason(&self) -> Option<&str> {
         self.unsupported_reason()
     }
 
     /// Return the catalog-specific value restriction.
+    #[must_use]
     pub const fn value_policy(&self) -> StyleCatalogValuePolicy {
         self.value_policy
     }

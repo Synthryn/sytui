@@ -87,6 +87,7 @@ impl ResponsiveRange {
         Ok(())
     }
 
+    #[must_use]
     pub fn is_valid(self) -> bool {
         self.bounds_within_limit() && self.bounds_ordered()
     }
@@ -121,6 +122,7 @@ impl ResponsiveRange {
             && self.max_height.is_none_or(|maximum| size.height <= maximum)
     }
 
+    #[must_use]
     pub fn matches_current_viewport(
         self,
         viewport: Option<LayoutViewport>,
@@ -502,6 +504,7 @@ impl ResponsiveVariantEvaluation {
     /// size or generation changes invalidate variants whose existing dependency
     /// edges point at those containers. Active-state and relationship changes
     /// are retained as precise per-variant invalidations.
+    #[must_use]
     pub fn invalidated_variants(&self, previous: &Self) -> BTreeSet<u64> {
         let mut invalidated = BTreeSet::new();
         if self.viewport != previous.viewport {
@@ -538,6 +541,7 @@ impl ResponsiveVariantEvaluation {
     }
 
     /// Return container consumers affected by a changed evaluation.
+    #[must_use]
     pub fn invalidated_consumers(&self, previous: &Self) -> BTreeSet<ContainerIdentity> {
         self.invalidated_variants(previous)
             .iter()

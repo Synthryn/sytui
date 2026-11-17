@@ -137,7 +137,7 @@ pub(crate) fn execute_commit(
     {
         let guard = crate::lock::lock(state);
         candidate.set_motion_clock(guard.motion_clock.now_micros());
-    }
+    };
     let applied = apply_pending_commit(
         &mut candidate,
         &pending,
@@ -406,6 +406,10 @@ pub(crate) fn execute_commit(
             Ok(_) => Err(BindingError::invalid_state("native session is already disposed")),
             Err(_) => Err(BindingError::internal("native session state lock is poisoned")),
         };
+        #[expect(
+            clippy::let_underscore_must_use,
+            reason = "the receiver may already be gone; its side owns the outcome"
+        )]
         let _ = completion.send(result);
         return;
     }
@@ -437,6 +441,10 @@ pub(crate) fn execute_commit(
             // The commit failure is already published; tell the waiting
             // presentation too so it reports it rather than a disposal.
             if let Some(PresentationDecision { completion, .. }) = presentation {
+                #[expect(
+                    clippy::let_underscore_must_use,
+                    reason = "the receiver may already be gone; its side owns the outcome"
+                )]
                 let _ = completion.send(Err(error));
             }
             return;
@@ -516,7 +524,7 @@ pub(crate) fn execute_commit(
                 #[cfg(test)]
                 {
                     guard.output_capacity_waiting = false;
-                }
+                };
                 drop(guard);
                 false
             } else {
@@ -681,6 +689,10 @@ pub(crate) fn execute_commit(
         finish_in_flight(&mut guard, true, pending_resident_bytes, false);
         guard.in_flight_work = None;
         if let Some(PresentationDecision { completion, .. }) = presentation {
+            #[expect(
+                clippy::let_underscore_must_use,
+                reason = "the receiver may already be gone; its side owns the outcome"
+            )]
             let _ = completion.send(Ok(()));
         }
         drop(guard);
@@ -688,6 +700,10 @@ pub(crate) fn execute_commit(
             // A timed commit dispatches the wake before the final notify so
             // the ready-signaling phase covers the whole wake path.
             if ready_edge {
+                #[expect(
+                    clippy::let_underscore_must_use,
+                    reason = "best-effort wake notification after the outcome is already recorded"
+                )]
                 let _ = notifier.dispatch_worker_held(WorkerOperationKind::Commit);
             }
             let ready_publication_micros = {
@@ -707,12 +723,20 @@ pub(crate) fn execute_commit(
             signal.notify_all();
         } else if cfg!(feature = "standalone") {
             if ready_edge {
+                #[expect(
+                    clippy::let_underscore_must_use,
+                    reason = "best-effort wake notification after the outcome is already recorded"
+                )]
                 let _ = notifier.dispatch_worker_held(WorkerOperationKind::Commit);
             }
             signal.notify_all();
         } else {
             signal.notify_all();
             if ready_edge {
+                #[expect(
+                    clippy::let_underscore_must_use,
+                    reason = "best-effort wake notification after the outcome is already recorded"
+                )]
                 let _ = notifier.dispatch_worker_held(WorkerOperationKind::Commit);
             }
         }
@@ -732,8 +756,16 @@ fn apply_inspection_selection(state: &Arc<Mutex<SessionState>>, candidate: &mut 
     if candidate.style_class_capture_target() == desired {
         return;
     }
+    #[expect(
+        clippy::let_underscore_must_use,
+        reason = "a rejected or redundant update leaves the owner state unchanged by contract"
+    )]
     let _ = candidate.select_style_class_capture(None);
     if desired.is_some() {
+        #[expect(
+            clippy::let_underscore_must_use,
+            reason = "a rejected or redundant update leaves the owner state unchanged by contract"
+        )]
         let _ = candidate.select_style_class_capture(desired);
     }
 }

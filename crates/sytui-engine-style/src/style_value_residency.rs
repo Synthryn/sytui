@@ -2,6 +2,7 @@ use crate::{BTREE_NODE_ALLOCATION_FLOOR, RichStyleMeasure};
 use crate::{StylePaintColor, StylePropertyId, StyleSemanticColor, StyleValue};
 use std::collections::BTreeMap;
 
+#[must_use]
 pub const fn is_rich(value: &StyleValue) -> bool {
     matches!(value, StyleValue::Gradient(_) | StyleValue::Shadow(_))
 }
@@ -17,6 +18,7 @@ pub(crate) fn color_bytes(value: &StylePaintColor, measure: RichStyleMeasure) ->
     }
 }
 
+#[must_use]
 pub fn value_bytes(value: &StyleValue, measure: RichStyleMeasure) -> Option<usize> {
     match value {
         StyleValue::Gradient(Some(value)) => {
@@ -33,12 +35,14 @@ pub fn value_bytes(value: &StyleValue, measure: RichStyleMeasure) -> Option<usiz
     }
 }
 
+#[must_use]
 pub fn btree_entry_bytes<Key, Value>() -> Option<usize> {
     // A sparse node can allocate eleven payload slots. Charge twelve plus the
     // existing metadata floor per rich entry, including when nodes are shared.
     core::mem::size_of::<(Key, Value)>().checked_mul(12)?.checked_add(BTREE_NODE_ALLOCATION_FLOOR)
 }
 
+#[must_use]
 pub fn property_map_bytes(
     values: &BTreeMap<StylePropertyId, StyleValue>,
     measure: RichStyleMeasure,
@@ -52,6 +56,7 @@ pub fn property_map_bytes(
     Some(total)
 }
 
+#[must_use]
 pub fn owned_value_bytes(value: &StyleValue, measure: RichStyleMeasure) -> Option<usize> {
     match value {
         StyleValue::Text(value)

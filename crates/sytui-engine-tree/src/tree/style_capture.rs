@@ -72,6 +72,7 @@ pub struct StyleClassCapture<'a> {
 
 impl<'a> StyleClassCapture<'a> {
     /// Return the generation-checked node this capture belongs to.
+    #[must_use]
     pub const fn handle(&self) -> HostHandle {
         self.target
     }
@@ -94,28 +95,33 @@ pub struct StyleClassProducer<'a>(&'a ClassRecord);
 
 impl StyleClassProducer<'_> {
     /// Return the commit transaction that published this record.
+    #[must_use]
     pub const fn transaction(&self) -> Option<TransactionId> {
         self.0.transaction
     }
 
     /// Return the engine invalidation revision after that commit.
+    #[must_use]
     pub const fn revision(&self) -> InvalidationRevision {
         self.0.revision
     }
 
     /// Return the identity of the captured style program.
+    #[must_use]
     pub const fn program(&self) -> StyleProgramId {
         self.0.program.id()
     }
 
     /// Return the actual lowering's assignment evidence: which retained keys
     /// were written, why, and by which canonical properties.
+    #[must_use]
     pub const fn assignments(&self) -> &StyleAssignmentInspection {
         &self.0.assignments
     }
 
     /// Return which authored tokens survived the lowering's variant
     /// predicates. Token text is never copied.
+    #[must_use]
     pub const fn variants(&self) -> &VariantInspectionSnapshot {
         &self.0.variants
     }
@@ -155,16 +161,19 @@ pub struct StyleMergeProducer<'a>(&'a MergeRecord);
 
 impl StyleMergeProducer<'_> {
     /// Return the commit transaction that last changed the merge.
+    #[must_use]
     pub const fn transaction(&self) -> TransactionId {
         self.0.transaction
     }
 
     /// Return the engine invalidation revision after that commit.
+    #[must_use]
     pub const fn revision(&self) -> InvalidationRevision {
         self.0.revision
     }
 
     /// Return the redacted class/inline precedence evidence.
+    #[must_use]
     pub const fn inspection(&self) -> &StyleMergeInspection {
         &self.0.evidence
     }

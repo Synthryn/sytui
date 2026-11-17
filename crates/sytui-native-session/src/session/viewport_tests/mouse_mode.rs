@@ -101,7 +101,7 @@ fn mouse_mode_lease_admission_captures_generation_after_route_handoff_and_resize
             _ => None,
         });
         assert_eq!(generation, Some(current_generation));
-    }
+    };
     hook.release.wait();
     assert_eq!(completion.wait_handle(), Ok(()));
 }
@@ -328,7 +328,15 @@ fn physical_mouse_mode_write_failure_fails_closed_and_disposes()
     {
         Ok(child) => child,
         Err(error) => {
+            #[expect(
+                clippy::let_underscore_must_use,
+                reason = "the receiver may already be gone; its side owns the outcome"
+            )]
             let _ = drain_stop_sender.send(());
+            #[expect(
+                clippy::let_underscore_must_use,
+                reason = "teardown join; a worker panic has no caller left to report to"
+            )]
             let _ = drain_thread.join();
             return Err(error.into());
         }
@@ -352,6 +360,10 @@ fn physical_mouse_mode_write_failure_fails_closed_and_disposes()
                     }
                 }
                 Err(error) => {
+                    #[expect(
+                        clippy::let_underscore_must_use,
+                        reason = "the receiver may already be gone; its side owns the outcome"
+                    )]
                     let _ = stderr_sender.send(format!("PTY stderr read failed: {error}"));
                     break;
                 }
@@ -383,29 +395,77 @@ fn physical_mouse_mode_write_failure_fails_closed_and_disposes()
         for line in stderr_receiver.try_iter() {
             stderr_text.push_str(&line);
         }
+        #[expect(
+            clippy::let_underscore_must_use,
+            reason = "the child may already have exited; cleanup is best effort"
+        )]
         let _ = child.kill();
+        #[expect(
+            clippy::let_underscore_must_use,
+            reason = "the receiver may already be gone; its side owns the outcome"
+        )]
         let _ = child.wait();
+        #[expect(
+            clippy::let_underscore_must_use,
+            reason = "the receiver may already be gone; its side owns the outcome"
+        )]
         let _ = drain_stop_sender.send(());
+        #[expect(
+            clippy::let_underscore_must_use,
+            reason = "teardown join; a worker panic has no caller left to report to"
+        )]
         let _ = drain_thread.join();
         for line in stderr_receiver.try_iter() {
             stderr_text.push_str(&line);
         }
+        #[expect(
+            clippy::let_underscore_must_use,
+            reason = "teardown join; a worker panic has no caller left to report to"
+        )]
         let _ = stderr_reader.join();
         return Err(format!("PTY child did not reach its write gate: {stderr_text}").into());
     }
 
+    #[expect(
+        clippy::let_underscore_must_use,
+        reason = "the receiver may already be gone; its side owns the outcome"
+    )]
     let _ = drain_stop_sender.send(());
     let mut output = match drain_thread.join() {
         Ok(Ok(output)) => output,
         Ok(Err(error)) => {
+            #[expect(
+                clippy::let_underscore_must_use,
+                reason = "the child may already have exited; cleanup is best effort"
+            )]
             let _ = child.kill();
+            #[expect(
+                clippy::let_underscore_must_use,
+                reason = "teardown join; a worker panic has no caller left to report to"
+            )]
             let _ = child.wait();
+            #[expect(
+                clippy::let_underscore_must_use,
+                reason = "teardown join; a worker panic has no caller left to report to"
+            )]
             let _ = stderr_reader.join();
             return Err(error.into());
         }
         Err(_) => {
+            #[expect(
+                clippy::let_underscore_must_use,
+                reason = "the child may already have exited; cleanup is best effort"
+            )]
             let _ = child.kill();
+            #[expect(
+                clippy::let_underscore_must_use,
+                reason = "teardown join; a worker panic has no caller left to report to"
+            )]
             let _ = child.wait();
+            #[expect(
+                clippy::let_underscore_must_use,
+                reason = "teardown join; a worker panic has no caller left to report to"
+            )]
             let _ = stderr_reader.join();
             return Err("PTY drain thread panicked".into());
         }
@@ -413,8 +473,20 @@ fn physical_mouse_mode_write_failure_fails_closed_and_disposes()
     let mut control_stream = match accept_test_control_socket(&control_listener) {
         Ok(stream) => stream,
         Err(error) => {
+            #[expect(
+                clippy::let_underscore_must_use,
+                reason = "the child may already have exited; cleanup is best effort"
+            )]
             let _ = child.kill();
+            #[expect(
+                clippy::let_underscore_must_use,
+                reason = "teardown join; a worker panic has no caller left to report to"
+            )]
             let _ = child.wait();
+            #[expect(
+                clippy::let_underscore_must_use,
+                reason = "teardown join; a worker panic has no caller left to report to"
+            )]
             let _ = stderr_reader.join();
             return Err(error.into());
         }
@@ -429,6 +501,10 @@ fn physical_mouse_mode_write_failure_fails_closed_and_disposes()
     let child_status = match wait_for_pty_child(&mut child, &stderr_receiver, &mut stderr_text) {
         Ok(status) => status,
         Err(error) => {
+            #[expect(
+                clippy::let_underscore_must_use,
+                reason = "teardown join; a worker panic has no caller left to report to"
+            )]
             let _ = stderr_reader.join();
             for line in stderr_receiver.try_iter() {
                 stderr_text.push_str(&line);

@@ -76,17 +76,15 @@ fn plain_ssh_physical_capture_rejects_a_valid_base64_mutation() {
         .iter()
         .find(|command| command.field(b"a").ok().flatten() == Some(b"t".as_slice()))
         .expect("mutated transfer command");
-    assert!(decode_base64(&mutated_transfer.payload).is_ok());
+    decode_base64(&mutated_transfer.payload).unwrap();
     let expected_payload_sha256 = metadata
         .get("payload_sha256")
         .and_then(serde_json::Value::as_str)
         .expect("physical payload digest");
-    assert!(
-        parse_physical_capture(
-            &mutated,
-            metadata_usize(&metadata, "payload_bytes"),
-            expected_payload_sha256,
-        )
-        .is_err()
-    );
+    parse_physical_capture(
+        &mutated,
+        metadata_usize(&metadata, "payload_bytes"),
+        expected_payload_sha256,
+    )
+    .unwrap_err();
 }

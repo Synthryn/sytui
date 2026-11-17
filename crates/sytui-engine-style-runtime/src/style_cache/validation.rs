@@ -15,6 +15,7 @@ pub(super) fn activate_token(
     active
 }
 
+#[must_use]
 pub fn activate_prefix(
     catalog: &StyleCatalog,
     name: &str,

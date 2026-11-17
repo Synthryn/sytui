@@ -90,7 +90,7 @@ fn invalid_and_non_animatable_values_fail_or_report_stably() {
         ],
     )
     .expect("keyframe set");
-    assert!(compile_keyframes(catalog(), &color).is_ok());
+    compile_keyframes(catalog(), &color).unwrap();
 }
 
 #[test]

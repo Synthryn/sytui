@@ -22,6 +22,10 @@ impl KittyFrameBridge {
             }
             retired_resources.push(old_resource);
             if let Some(resource) = self.resource_keys.remove(&key) {
+                #[expect(
+                    clippy::let_underscore_must_use,
+                    reason = "best-effort cleanup; the entry may already be gone and no caller can act on a failure"
+                )]
                 let _ = Arc::make_mut(&mut self.resources).release(resource);
             }
             self.resource_ids.remove(&key.0);
@@ -281,10 +285,18 @@ impl KittyFrameBridge {
                         error.to_string(),
                     )
                 })?;
+                #[expect(
+                    clippy::let_underscore_must_use,
+                    reason = "best-effort cleanup; the entry may already be gone and no caller can act on a failure"
+                )]
                 let _ = self.images.remove(lost);
                 continue;
             }
             if let Ok(lost) = self.images.mark_lost(image) {
+                #[expect(
+                    clippy::let_underscore_must_use,
+                    reason = "best-effort cleanup; the entry may already be gone and no caller can act on a failure"
+                )]
                 let _ = self.images.remove(lost);
             }
         }
@@ -315,6 +327,10 @@ impl KittyFrameBridge {
                     )
                 })?
             };
+            #[expect(
+                clippy::let_underscore_must_use,
+                reason = "best-effort cleanup; the entry may already be gone and no caller can act on a failure"
+            )]
             let _ = self.images.remove(lost);
         }
         Ok(())
@@ -351,6 +367,10 @@ impl KittyFrameBridge {
                     )
                 })?
             };
+            #[expect(
+                clippy::let_underscore_must_use,
+                reason = "best-effort cleanup; the entry may already be gone and no caller can act on a failure"
+            )]
             let _ = self.images.remove(lost);
         }
         Ok(())

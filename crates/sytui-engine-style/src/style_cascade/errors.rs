@@ -60,11 +60,13 @@ impl StyleCascadeError {
     }
 
     /// Return the stable failure classification.
+    #[must_use]
     pub const fn kind(&self) -> StyleCascadeErrorKind {
         self.kind
     }
 
     /// Return the actionable failure message.
+    #[must_use]
     pub fn message(&self) -> &str {
         &self.message
     }

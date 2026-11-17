@@ -8,6 +8,7 @@ pub enum TextAlign {
 }
 
 impl TextAlign {
+    #[must_use]
     pub const fn text(self) -> &'static str {
         match self {
             Self::Start => "start",

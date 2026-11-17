@@ -116,7 +116,7 @@ fn admitted_utility_compilation_settles_parser_and_slot_owners() {
     let mut tiny = Quota { held: 0, limit: 1 };
     let mut parent = Some(&mut tiny as &mut dyn RichStyleBudget);
     let mut scope = crate::RichStyleScope::new(&mut parent);
-    assert!(crate::compile_single_admitted(catalog, "p-2", &mut scope).is_err());
+    crate::compile_single_admitted(catalog, "p-2", &mut scope).unwrap_err();
     assert_eq!(scope.checkpoint(), 0);
     scope.finish(0).expect("refusal retirement");
     assert_eq!(tiny.held, 0);
@@ -334,7 +334,7 @@ fn inactive_or_monochrome_utility_colors_still_require_valid_declared_sources() 
         colors.utility("missing", UtilityColor::Text, &mut scope),
         Err(AuthoringError::Invalid(_))
     ));
-    assert!(colors.utility("transparent", UtilityColor::Background, &mut scope).is_err());
+    colors.utility("transparent", UtilityColor::Background, &mut scope).unwrap_err();
     assert_eq!(scope.checkpoint(), 0, "refused intent has no owner");
     drop(colors);
     scope.finish(0).expect("refusal retirement");

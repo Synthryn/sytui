@@ -173,7 +173,7 @@ fn discarded_source_candidates_keep_their_owners_until_successor_presentation() 
             state.rich_discarded_bytes
                 >= source("blue-layout").as_bytes().len() + source("red-theme").as_bytes().len()
         );
-    }
+    };
     session
         .commit_handle(&wire(3, vec![style(None), theme(None)]))
         .assert_value("successor source removal");

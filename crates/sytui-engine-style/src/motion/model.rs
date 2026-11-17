@@ -48,11 +48,13 @@ impl MotionValueDeclaration {
     }
 
     /// Return the unresolved property reference.
+    #[must_use]
     pub const fn property(&self) -> &MotionPropertyRef {
         &self.property
     }
 
     /// Return the typed value.
+    #[must_use]
     pub const fn value(&self) -> &StyleValue {
         &self.value
     }
@@ -107,11 +109,13 @@ impl MotionKeyframe {
     }
 
     /// Return the normalized offset in basis points.
+    #[must_use]
     pub const fn offset(&self) -> u16 {
         self.offset
     }
 
     /// Return property declarations in source order.
+    #[must_use]
     pub fn declarations(&self) -> &[MotionValueDeclaration] {
         &self.declarations
     }
@@ -148,11 +152,13 @@ impl KeyframeSet {
     }
 
     /// Return the keyframe set name.
+    #[must_use]
     pub fn name(&self) -> &str {
         &self.name
     }
 
     /// Return keyframes in source order.
+    #[must_use]
     pub fn frames(&self) -> &[MotionKeyframe] {
         &self.frames
     }
@@ -212,11 +218,13 @@ impl TransitionDeclaration {
     }
 
     /// Return transition properties in source order.
+    #[must_use]
     pub fn properties(&self) -> &[MotionPropertyRef] {
         &self.properties
     }
 
     /// Return transition timing.
+    #[must_use]
     pub const fn timing(&self) -> MotionTiming {
         self.timing
     }
@@ -268,11 +276,13 @@ impl AnimationDeclaration {
     }
 
     /// Return the referenced keyframe set name.
+    #[must_use]
     pub fn name(&self) -> &str {
         &self.name
     }
 
     /// Return animation timing.
+    #[must_use]
     pub const fn timing(&self) -> MotionTiming {
         self.timing
     }
@@ -336,16 +346,19 @@ impl MotionDeclarations {
     }
 
     /// Return transitions in source order.
+    #[must_use]
     pub fn transitions(&self) -> &[TransitionDeclaration] {
         &self.transitions
     }
 
     /// Return keyframe sets in source order.
+    #[must_use]
     pub fn keyframes(&self) -> &[KeyframeSet] {
         &self.keyframes
     }
 
     /// Return animations in source order.
+    #[must_use]
     pub fn animations(&self) -> &[AnimationDeclaration] {
         &self.animations
     }
@@ -373,11 +386,13 @@ pub struct CompiledMotionValue {
 
 impl CompiledMotionValue {
     /// Return the resolved property contract.
+    #[must_use]
     pub const fn property(&self) -> &CompiledMotionProperty {
         &self.property
     }
 
     /// Return the typed value.
+    #[must_use]
     pub const fn value(&self) -> &StyleValue {
         &self.value
     }
@@ -392,11 +407,13 @@ pub struct CompiledMotionKeyframe {
 
 impl CompiledMotionKeyframe {
     /// Return the normalized offset in basis points.
+    #[must_use]
     pub const fn offset(&self) -> u16 {
         self.offset
     }
 
     /// Return compiled values in source order.
+    #[must_use]
     pub fn declarations(&self) -> &[CompiledMotionValue] {
         &self.declarations
     }
@@ -413,26 +430,31 @@ pub struct CompiledKeyframes {
 
 impl CompiledKeyframes {
     /// Return the canonical keyframe set name.
+    #[must_use]
     pub fn name(&self) -> &str {
         &self.name
     }
 
     /// Return compiled keyframes in source order.
+    #[must_use]
     pub fn frames(&self) -> &[CompiledMotionKeyframe] {
         &self.frames
     }
 
     /// Return the union of properties in first-seen order.
+    #[must_use]
     pub fn properties(&self) -> &[CompiledMotionProperty] {
         &self.properties
     }
 
     /// Return non-fatal diagnostics.
+    #[must_use]
     pub fn diagnostics(&self) -> &[MotionDiagnostic] {
         &self.diagnostics
     }
 
     /// Return whether any property changes discretely.
+    #[must_use]
     pub fn has_discrete_properties(&self) -> bool {
         self.properties.iter().any(|property| !property.is_interpolated())
     }
@@ -449,21 +471,25 @@ pub struct CompiledTransition {
 
 impl CompiledTransition {
     /// Return compiled properties in source order.
+    #[must_use]
     pub fn properties(&self) -> &[CompiledMotionProperty] {
         &self.properties
     }
 
     /// Return policy-adjusted timing.
+    #[must_use]
     pub const fn timing(&self) -> MotionTiming {
         self.timing
     }
 
     /// Return policy-adjusted status.
+    #[must_use]
     pub const fn status(&self) -> MotionStatus {
         self.status
     }
 
     /// Return non-fatal diagnostics.
+    #[must_use]
     pub fn diagnostics(&self) -> &[MotionDiagnostic] {
         &self.diagnostics
     }
@@ -481,26 +507,31 @@ pub struct CompiledAnimation {
 
 impl CompiledAnimation {
     /// Return the referenced keyframe set name.
+    #[must_use]
     pub fn name(&self) -> &str {
         &self.name
     }
 
     /// Return policy-adjusted timing.
+    #[must_use]
     pub const fn timing(&self) -> MotionTiming {
         self.timing
     }
 
     /// Return policy-adjusted status.
+    #[must_use]
     pub const fn status(&self) -> MotionStatus {
         self.status
     }
 
     /// Return compiled named keyframes.
+    #[must_use]
     pub const fn keyframes(&self) -> &CompiledKeyframes {
         &self.keyframes
     }
 
     /// Return non-fatal diagnostics from policy and keyframe compilation.
+    #[must_use]
     pub fn diagnostics(&self) -> &[MotionDiagnostic] {
         &self.diagnostics
     }
@@ -518,31 +549,37 @@ pub struct CompiledMotionTimeline {
 
 impl CompiledMotionTimeline {
     /// Return transitions in source order.
+    #[must_use]
     pub fn transitions(&self) -> &[CompiledTransition] {
         &self.transitions
     }
 
     /// Return named keyframes in source order.
+    #[must_use]
     pub fn keyframes(&self) -> &[CompiledKeyframes] {
         &self.keyframes
     }
 
     /// Return animations in source order.
+    #[must_use]
     pub fn animations(&self) -> &[CompiledAnimation] {
         &self.animations
     }
 
     /// Return the policy used during compilation.
+    #[must_use]
     pub const fn policy(&self) -> MotionPolicy {
         self.policy
     }
 
     /// Return all non-fatal diagnostics in deterministic declaration order.
+    #[must_use]
     pub fn diagnostics(&self) -> &[MotionDiagnostic] {
         &self.diagnostics
     }
 
     /// Return whether this compilation contains no executable timeline.
+    #[must_use]
     pub fn is_empty(&self) -> bool {
         self.transitions.is_empty() && self.animations.is_empty() && self.keyframes.is_empty()
     }

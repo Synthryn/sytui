@@ -12,7 +12,7 @@ fn failed_graphics_output_releases_the_upload_slot() {
 
     let result =
         terminal.write_committed_graphics_frame(b"cells", Some(&plan), 8, &AtomicBool::new(false));
-    assert!(result.is_err());
+    result.unwrap_err();
     assert_eq!(terminal.graphics_uploads_in_flight, 0);
 }
 
@@ -362,7 +362,7 @@ fn silent_runtime_kitty_q2_has_no_expectations_or_reply_deadline() {
         terminal.set_runtime_kitty_time_for_test(RUNTIME_KITTY_REPLY_DEADLINE_MS + 1);
         terminal.poll_runtime_kitty_replies_now().expect("silent q2 expiry poll");
         assert!(terminal.trusted_graphics.is_some());
-        assert!(terminal.observe_probe_record(&kitty_reply(7, "kitty", "Gi=99", payload)).is_ok());
+        terminal.observe_probe_record(&kitty_reply(7, "kitty", "Gi=99", payload)).unwrap();
         assert!(terminal.trusted_graphics.is_some());
     }
 }

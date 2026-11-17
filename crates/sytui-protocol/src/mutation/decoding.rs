@@ -196,13 +196,16 @@ pub struct ScannedMutationBatch<'a> {
 
 impl ScannedMutationBatch<'_> {
     /// Typed rich and original-source backing, separate from the legacy wire proxy.
+    #[must_use]
     pub const fn rich_queue_bytes(&self) -> usize {
         self.rich_queue_bytes
     }
+    #[must_use]
     pub const fn transaction(&self) -> TransactionId {
         self.transaction
     }
     /// Existing conservative operation-storage plus encoded-payload charge.
+    #[must_use]
     pub const fn legacy_queue_bytes(&self) -> usize {
         self.legacy_queue_bytes
     }

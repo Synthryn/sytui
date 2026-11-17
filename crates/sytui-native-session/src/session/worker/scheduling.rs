@@ -216,7 +216,7 @@ pub(crate) fn worker_loop(
                             finish_host_route_binding(&mut guard, resident_bytes);
                         }
                         guard.in_flight_work = None;
-                    }
+                    };
                     publish_worker_outcome(
                         state,
                         signal,
@@ -236,7 +236,11 @@ pub(crate) fn worker_loop(
                     finish_terminal_control(&mut guard, resident_bytes);
                     guard.in_flight_work = None;
                     guard.worker_failure = Some(error.clone());
-                }
+                };
+                #[expect(
+                    clippy::let_underscore_must_use,
+                    reason = "the receiver may already be gone; its side owns the outcome"
+                )]
                 let _ = completion.send(Err(error));
                 continue;
             }
@@ -251,7 +255,7 @@ pub(crate) fn worker_loop(
                     finish_host_route_binding(&mut guard, resident_bytes);
                 }
                 guard.in_flight_work = None;
-            }
+            };
             signal.notify_all();
         }
     }
@@ -354,6 +358,10 @@ fn execute_terminal_control(
         }
     };
     signal.notify_all();
+    #[expect(
+        clippy::let_underscore_must_use,
+        reason = "the receiver may already be gone; its side owns the outcome"
+    )]
     let _ = completion.send(result);
 }
 

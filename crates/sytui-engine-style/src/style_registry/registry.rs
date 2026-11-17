@@ -70,26 +70,31 @@ impl StyleRegistry {
     }
 
     /// Return the registry revision.
+    #[must_use]
     pub const fn revision(&self) -> Revision {
         self.revision
     }
 
     /// Return entries in ascending identifier order.
+    #[must_use]
     pub fn entries(&self) -> &[StyleRegistryEntry] {
         &self.entries
     }
 
     /// Return owned extension ranges in ascending endpoint order.
+    #[must_use]
     pub fn extension_ranges(&self) -> &[StyleExtensionRange] {
         &self.extension_ranges
     }
 
     /// Return the number of registered properties.
+    #[must_use]
     pub fn len(&self) -> usize {
         self.entries.len()
     }
 
     /// Return whether no property is registered.
+    #[must_use]
     pub fn is_empty(&self) -> bool {
         self.entries.is_empty()
     }
@@ -113,6 +118,7 @@ impl StyleRegistry {
     }
 
     /// Look up a property by namespace and name.
+    #[must_use]
     pub fn get_by_name(&self, namespace: &str, name: &str) -> Option<&StyleRegistryEntry> {
         self.entries.iter().find(|entry| entry.namespace() == namespace && entry.name() == name)
     }
@@ -132,6 +138,7 @@ impl StyleRegistry {
     }
 
     /// Return whether this registry can consume a requested older revision.
+    #[must_use]
     pub fn supports_revision(&self, required: Revision) -> bool {
         self.revision.is_compatible_with(required)
     }
@@ -147,6 +154,7 @@ impl StyleRegistry {
     }
 
     /// Return whether this registry contains all metadata in `required`.
+    #[must_use]
     pub fn compatible_with(&self, required: &Self) -> bool {
         self.require_compatible_with(required).is_ok()
     }
@@ -442,6 +450,10 @@ impl StyleRegistry {
         let size = self.frontend_size()?;
         let mut output = String::with_capacity(size);
         output.push_str("// Generated from the Rust StyleIR registry. Do not edit.\n");
+        #[expect(
+            clippy::let_underscore_must_use,
+            reason = "formatting into an in-memory buffer cannot fail"
+        )]
         let _ = writeln!(
             output,
             "export const STYLE_REGISTRY_REVISION = {:?} as const;",
@@ -473,6 +485,10 @@ impl StyleRegistry {
         output.push_str("export interface StylePropertyMetadata { readonly id: number; readonly namespace: string; readonly name: string; readonly valueType: StyleValueType; readonly initialValue: StyleInitialValue; readonly inheritance: \"inherited\" | \"not-inherited\"; readonly fallback: \"composited-media\" | \"media\" | \"enhanced-cell\" | \"cell\" | \"unsupported\"; readonly access: StyleRegistryAccess; readonly dependency: StyleRegistryDependency; readonly unknownPolicy: StyleRegistryUnknownPolicy; readonly generation: StyleRegistryGeneration }\n");
         output.push_str("export const STYLE_PROPERTIES = [\n");
         for entry in &self.entries {
+            #[expect(
+                clippy::let_underscore_must_use,
+                reason = "formatting into an in-memory buffer cannot fail"
+            )]
             let _ = writeln!(
                 output,
                 "  {{ id: {}, namespace: {}, name: {}, valueType: {}, initialValue: {}, inheritance: {:?}, fallback: {:?}, access: {:?}, dependency: {:?}, unknownPolicy: {:?}, generation: {:?} }},",

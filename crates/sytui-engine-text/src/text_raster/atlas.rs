@@ -67,21 +67,25 @@ impl Default for GlyphAtlas {
 
 impl GlyphAtlas {
     /// Atlas that evicts least-recently-used glyphs above `budget` bytes.
+    #[must_use]
     pub fn with_budget(budget: usize) -> Self {
         Self { entries: HashMap::new(), bytes: 0, budget, tick: 0, rasterized: 0 }
     }
 
     /// Number of cached glyph bitmaps.
+    #[must_use]
     pub fn len(&self) -> usize {
         self.entries.len()
     }
 
     /// Whether the atlas holds no glyph.
+    #[must_use]
     pub fn is_empty(&self) -> bool {
         self.entries.is_empty()
     }
 
     /// Glyph outlines rasterized since creation (cache misses).
+    #[must_use]
     pub fn rasterized(&self) -> u64 {
         self.rasterized
     }

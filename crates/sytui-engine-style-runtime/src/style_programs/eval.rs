@@ -323,6 +323,7 @@ pub fn condition_evidence(
 
 /// CSS cascade order of a lowered declaration, ascending priority: `!important`, then layer
 /// (important inverts layer order), specificity, rule order, candidate group and position.
+#[must_use]
 pub fn cascade_rank(
     declaration: &LoweredDeclaration,
     group: usize,

@@ -16,11 +16,13 @@ pub struct StyleThemeIdentity {
 
 impl StyleThemeIdentity {
     /// Return the stable lineage identifier.
+    #[must_use]
     pub const fn lineage(self) -> u64 {
         self.lineage
     }
 
     /// Return the stable hash of the current token content.
+    #[must_use]
     pub const fn content_revision(self) -> u64 {
         self.content_revision
     }
@@ -35,16 +37,19 @@ pub struct StyleThemeChange {
 
 impl StyleThemeChange {
     /// Return the generation after this change.
+    #[must_use]
     pub const fn generation(&self) -> u64 {
         self.generation
     }
 
     /// Return changed token keys in deterministic order.
+    #[must_use]
     pub fn changed_tokens(&self) -> &BTreeSet<StyleTokenReference> {
         &self.changed_tokens
     }
 
     /// Return whether this change affects one dependency set.
+    #[must_use]
     pub fn affects(&self, dependencies: &StyleDependencySet) -> bool {
         dependencies.intersects(&self.changed_tokens)
     }
@@ -62,6 +67,7 @@ pub struct StyleTheme {
 
 impl StyleTheme {
     /// Construct an empty theme at generation zero.
+    #[must_use]
     pub fn new() -> Self {
         Self::default()
     }
@@ -72,6 +78,7 @@ impl StyleTheme {
     /// Application tokens inserted later override these by name, exactly like
     /// any other token. Names that bind to a terminal slot (`red`, `black`,
     /// `white`, ...) keep their terminal meaning and are not tokens.
+    #[must_use]
     pub fn tailwind_palette() -> Self {
         let tokens = crate::style_authoring_data::PALETTE.iter().filter_map(|(name, literal)| {
             let rgb = u32::from_str_radix(literal.strip_prefix("truecolor:")?, 16).ok()?;
@@ -193,36 +200,43 @@ impl StyleTheme {
     }
 
     /// Return the current theme generation.
+    #[must_use]
     pub const fn generation(&self) -> u64 {
         self.generation
     }
 
     /// Return the stable lineage/content identity of this theme.
+    #[must_use]
     pub const fn identity(&self) -> StyleThemeIdentity {
         StyleThemeIdentity { lineage: self.lineage, content_revision: self.content_revision }
     }
 
     /// Return the stable lineage identifier of this theme.
+    #[must_use]
     pub const fn lineage(&self) -> u64 {
         self.lineage
     }
 
     /// Return the stable hash of this theme's current token content.
+    #[must_use]
     pub const fn content_revision(&self) -> u64 {
         self.content_revision
     }
 
     /// Return tokens in stable key order.
+    #[must_use]
     pub fn tokens(&self) -> &BTreeMap<StyleTokenReference, StyleTokenValue> {
         &self.tokens
     }
 
     /// Look up one namespaced token.
+    #[must_use]
     pub fn token(&self, reference: &StyleTokenReference) -> Option<&StyleTokenValue> {
         self.tokens.get(reference)
     }
 
     /// Look up a token in the flat theme namespace.
+    #[must_use]
     pub fn named_token(&self, name: &str) -> Option<&StyleTokenValue> {
         let reference = StyleTokenReference::named(name).ok()?;
         self.token(&reference)
@@ -248,6 +262,7 @@ impl StyleTheme {
 
     /// Return the changes after `generation`, or `None` when retained history
     /// is no longer sufficient to identify every changed key.
+    #[must_use]
     pub fn changes_since(&self, generation: u64) -> Option<BTreeSet<StyleTokenReference>> {
         if generation == self.generation {
             return Some(BTreeSet::new());
@@ -268,6 +283,7 @@ impl StyleTheme {
     }
 
     /// Return whether a computed result with these dependencies is stale.
+    #[must_use]
     pub fn invalidates(&self, dependencies: &StyleDependencySet, generation: u64) -> bool {
         if generation == self.generation || dependencies.is_empty() {
             return false;
@@ -280,6 +296,7 @@ impl StyleTheme {
 
     /// Return whether a computed result is stale, using its lineage and
     /// content identity before consulting precise same-lineage change history.
+    #[must_use]
     pub fn invalidates_with_identity(
         &self,
         dependencies: &StyleDependencySet,
@@ -352,6 +369,7 @@ impl StyleTheme {
 }
 
 impl StyleTheme {
+    #[must_use]
     pub fn rich_style_bytes(&self, measure: crate::RichStyleMeasure) -> Option<usize> {
         use crate::style_value_residency::{btree_entry_bytes, is_rich, value_bytes};
         let mut bytes = 0_usize;

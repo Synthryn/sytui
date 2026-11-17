@@ -37,11 +37,13 @@ pub const ROOT_THEME_SCOPE: ThemeScopeId = ThemeScopeId(0);
 
 impl ThemeScopeId {
     /// Wrap a raw wire identity.
+    #[must_use]
     pub const fn new(raw: u32) -> Self {
         Self(raw)
     }
 
     /// Raw wire identity.
+    #[must_use]
     pub const fn get(self) -> u32 {
         self.0
     }
@@ -92,6 +94,7 @@ pub enum ThemeScopeError {
 
 impl ThemeScopeError {
     /// Stable machine-readable code.
+    #[must_use]
     pub const fn code(self) -> &'static str {
         match self {
             Self::Limit => "style_theme_scope.limit",
@@ -214,6 +217,7 @@ fn validate_variables(variables: &BTreeMap<String, String>) -> Result<(), ThemeS
 
 impl ThemeScopes {
     /// A store holding only the empty root scope.
+    #[must_use]
     pub fn new() -> Self {
         let root = Scope { parent: ROOT_THEME_SCOPE, variables: BTreeMap::new(), generation: 0 };
         Self {
@@ -225,27 +229,32 @@ impl ThemeScopes {
     }
 
     /// Number of scopes including the root.
+    #[must_use]
     pub fn len(&self) -> usize {
         self.scopes.len()
     }
 
     /// Whether only the root exists.
+    #[must_use]
     pub fn is_empty(&self) -> bool {
         self.scopes.len() == 1
     }
 
     /// Whether `scope` is defined.
+    #[must_use]
     pub fn contains(&self, scope: ThemeScopeId) -> bool {
         self.scopes.contains_key(&scope)
     }
 
     /// Parent of a scope; the root is its own parent.
+    #[must_use]
     pub fn parent(&self, scope: ThemeScopeId) -> Option<ThemeScopeId> {
         self.scopes.get(&scope).map(|s| s.parent)
     }
 
     /// Generation of a scope's effective variable set: the newest change in
     /// the scope or any ancestor, so a stale cached resolution is detectable.
+    #[must_use]
     pub fn generation(&self, scope: ThemeScopeId) -> Option<u64> {
         let mut generation = 0;
         let mut current = scope;
@@ -578,6 +587,7 @@ impl ThemeScopes {
     }
 
     /// Consumers with at least one registered read.
+    #[must_use]
     pub fn watched_consumers(&self) -> usize {
         self.by_consumer.len()
     }

@@ -95,7 +95,7 @@ fn integer_and_id_bounds_fail_before_encoding() {
     let overflow = KittyCommand::new(KittyAction::Put)
         .with_field(KittyField::Columns(u64::from(u32::MAX) + 1));
     assert!(matches!(overflow.encode(), Err(KittyCommandError::IntegerOverflow { key: b'c', .. })));
-    assert!(KittyQueryId::new(0).is_err());
+    KittyQueryId::new(0).unwrap_err();
 }
 
 #[test]

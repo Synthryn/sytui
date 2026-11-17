@@ -249,6 +249,7 @@ pub enum Reason {
 
 impl Reason {
     /// Stable machine-readable code.
+    #[must_use]
     pub const fn code(self) -> &'static str {
         match self {
             Self::UnsupportedProperty => "SYTUI_CSS_UNSUPPORTED_PROPERTY",

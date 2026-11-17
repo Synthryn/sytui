@@ -332,7 +332,7 @@ fn style_parameter_empty_text_vector_rejects_empty_enum_and_token() {
     let parameter = StyleParameterId::new(1, 2, 0, 0).expect("parameter identity");
     let empty_text =
         BoundedText::try_from_str("", crate::MAX_STYLE_PARAMETER_VALUE_BYTES).expect("empty text");
-    assert!(StyleParameterValue::Text(empty_text.clone()).validate().is_ok());
+    StyleParameterValue::Text(empty_text.clone()).validate().unwrap();
     assert_eq!(
         StyleParameterValue::Enum(empty_text.clone()).validate(),
         Err(ProtocolError::Value(crate::ValueError::Empty { kind: crate::ValueKind::Text }))

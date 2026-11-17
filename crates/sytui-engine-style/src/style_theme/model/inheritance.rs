@@ -299,6 +299,7 @@ fn attach_dependencies<B: ThemeAccounting>(
 }
 
 /// Resolve one node's style against a registry/theme pair.
+#[must_use]
 pub fn resolve_style(
     registry: &StyleRegistry,
     theme: &StyleTheme,

@@ -252,7 +252,7 @@ fn style_ir_is_cached_and_property_dependencies_remain_exact() {
 fn failed_compilation_drops_resident_source_and_recovers() {
     let mut cache = StyleCache::new(catalog());
     let valid = cache.intern("text-red").expect("valid source");
-    assert!(cache.intern("unknown-utility").is_ok());
+    cache.intern("unknown-utility").unwrap();
     let error = cache.compilation("unknown-utility").expect_err("unknown utility");
     assert_eq!(error.kind(), StyleCacheErrorKind::Compiler);
     assert_eq!(cache.stats().interned_entries, 0);

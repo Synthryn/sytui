@@ -426,7 +426,7 @@ pub(super) fn delayed_dense_replacement_keeps_the_old_and_new_frames_within_the_
             state.last_applied_commit.as_ref().expect("delayed applied witness").transaction,
             1
         );
-    }
+    };
     hook.release.wait();
     assert!(session.wait_for_commit_handle("2").expect("second dense frame wait"));
     {
@@ -444,7 +444,7 @@ pub(super) fn delayed_dense_replacement_keeps_the_old_and_new_frames_within_the_
             state.last_applied_commit.as_ref().expect("replacement applied witness").transaction,
             2
         );
-    }
+    };
     let second = session.drain_events_handle(1).expect("second dense frame drain").remove(0);
     assert_eq!(second.transaction, "2");
     let state = session.state.lock().expect("state lock");

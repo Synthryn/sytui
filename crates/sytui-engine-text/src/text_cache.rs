@@ -119,16 +119,19 @@ impl TextCache {
     }
 
     /// Return the configured entry bound.
+    #[must_use]
     pub const fn max_entries(&self) -> usize {
         self.max_entries
     }
 
     /// Return the configured weighted-byte bound.
+    #[must_use]
     pub const fn max_weight(&self) -> usize {
         self.max_weight
     }
 
     /// Return a snapshot of counters and current resident usage.
+    #[must_use]
     pub fn stats(&self) -> TextCacheStats {
         let mut stats = self.stats;
         stats.entries = self.entries.len();

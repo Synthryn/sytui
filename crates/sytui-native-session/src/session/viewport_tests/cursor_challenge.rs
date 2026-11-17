@@ -113,6 +113,10 @@ pub(super) fn run_cursor_challenge_child(
     let mut child_stderr = child.stderr.take().ok_or("PTY child stderr was not captured")?;
     let stderr_reader = std::thread::spawn(move || {
         let mut text = String::new();
+        #[expect(
+            clippy::let_underscore_must_use,
+            reason = "the outcome is asserted separately; this only drains pending state"
+        )]
         let _ = child_stderr.read_to_string(&mut text);
         text
     });
@@ -133,6 +137,10 @@ pub(super) fn run_cursor_challenge_child(
                 if late {
                     let (row, column) = last_cup_before(&seen, query);
                     std::thread::sleep(std::time::Duration::from_millis(400));
+                    #[expect(
+                        clippy::let_underscore_must_use,
+                        reason = "the outcome is asserted separately; this only drains pending state"
+                    )]
                     let _ = reply_master.write_all(format!("\x1b[{row};{column}R").as_bytes());
                 }
             }
@@ -167,6 +175,10 @@ pub(super) fn cursor_challenge_child() {
         Ok(()) => 0,
         Err(error) => {
             let message = format!("CURSOR_CHILD_ERROR: {error}\n");
+            #[expect(
+                clippy::let_underscore_must_use,
+                reason = "test diagnostic on stderr; a failed write has no recovery path"
+            )]
             let _ = rustix::io::write(rustix::stdio::stderr(), message.as_bytes());
             1
         }
@@ -228,6 +240,10 @@ pub(super) fn run_cursor_challenge_child_body() -> Result<(), String> {
         Err(error) => format!("err {}", error.message()),
     };
     let message = format!("CURSOR_COMMIT:{outcome}\n");
+    #[expect(
+        clippy::let_underscore_must_use,
+        reason = "test diagnostic on stderr; a failed write has no recovery path"
+    )]
     let _ = rustix::io::write(rustix::stdio::stderr(), message.as_bytes());
     Ok(())
 }

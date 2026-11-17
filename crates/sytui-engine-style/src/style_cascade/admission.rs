@@ -35,6 +35,7 @@ impl StyleCascadeInput {
             .map_err(|error| EngineError::invalid_input(error.to_string()))
     }
 
+    #[must_use]
     pub fn owned_storage_bytes(&self) -> Option<usize> {
         self.declarations.iter().try_fold(
             self.declarations
@@ -51,6 +52,7 @@ impl StyleCascadeInput {
 }
 
 impl ComputedStyle {
+    #[must_use]
     pub fn owned_storage_bytes(&self) -> Option<usize> {
         self.values.values().try_fold(
             self.values

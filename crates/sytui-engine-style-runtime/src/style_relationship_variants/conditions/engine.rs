@@ -115,21 +115,25 @@ fn topology_error(error: &StyleRelationshipError) -> ConditionError {
 
 impl StyleConditionEngine {
     /// Empty engine with canonical topology bounds.
+    #[must_use]
     pub fn new() -> Self {
         Self::default()
     }
 
     /// Monotonic count of evidence changes that were not no-ops.
+    #[must_use]
     pub const fn generation(&self) -> u64 {
         self.generation
     }
 
     /// Number of dependent targets visited by reverse lookups so far.
+    #[must_use]
     pub const fn dependent_visits(&self) -> usize {
         self.dependent_visits
     }
 
     /// Whether `outcome` still describes the current evidence.
+    #[must_use]
     pub const fn is_current(&self, outcome: &ConditionOutcome) -> bool {
         outcome.generation == self.generation
     }

@@ -128,7 +128,7 @@ mod tests {
         for flag in flagged {
             let mut bad = cell("empty", "a");
             flag(&mut bad);
-            assert!(empty_runs(&[cell("empty", "a"), bad]).is_err());
+            empty_runs(&[cell("empty", "a"), bad]).unwrap_err();
         }
     }
 }

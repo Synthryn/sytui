@@ -28,7 +28,7 @@ fn native_close_completes_session_restore_after_mouse_release_failure() {
         terminal.restoration_owner.mouse_mode_restore_status(),
         NativeMouseModeRestoreStatus::ConfirmedRestored,
     );
-    assert!(terminal.take_output(usize::MAX).is_err());
+    terminal.take_output(usize::MAX).unwrap_err();
 }
 
 #[test]
@@ -234,9 +234,7 @@ fn cleanup_failure_retains_old_graphics_ownership_for_retry() {
     let _ = terminal.take_output(usize::MAX).expect("initial output");
 
     queue_write_results(&terminal, [Err(TerminalIoError::Failed)]);
-    assert!(
-        terminal.write_committed_graphics_frame(b"", None, 8, &AtomicBool::new(false)).is_err()
-    );
+    terminal.write_committed_graphics_frame(b"", None, 8, &AtomicBool::new(false)).unwrap_err();
     assert!(terminal.graphics.has_state());
 
     terminal

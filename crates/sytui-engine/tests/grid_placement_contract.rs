@@ -197,18 +197,10 @@ fn named_areas_are_rectangular_and_empty_cells_are_allowed() -> Result<(), Box<d
             .kind(),
         GridPlacementErrorKind::InvalidInput
     );
-    assert!(GridNamedAreas::new(vec![vec!["a"], vec!["a", "b"]]).is_err());
-    assert!(
-        GridPlacementPlanner::new()
-            .plan(
-                &rows,
-                &columns,
-                &[GridPlacementItem::area(8, "missing")],
-                GridAutoFlow::Row,
-                &areas
-            )
-            .is_err()
-    );
+    GridNamedAreas::new(vec![vec!["a"], vec!["a", "b"]]).unwrap_err();
+    GridPlacementPlanner::new()
+        .plan(&rows, &columns, &[GridPlacementItem::area(8, "missing")], GridAutoFlow::Row, &areas)
+        .unwrap_err();
     Ok(())
 }
 

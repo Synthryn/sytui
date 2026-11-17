@@ -53,6 +53,10 @@ fn terminal_ledger(
     for (capability, supported) in values {
         let state =
             if supported { CapabilityEvidence::Supported } else { CapabilityEvidence::Unsupported };
+        #[expect(
+            clippy::let_underscore_must_use,
+            reason = "a rejected or redundant update leaves the owner state unchanged by contract"
+        )]
         let _ = ledger.observe(
             capability,
             state,

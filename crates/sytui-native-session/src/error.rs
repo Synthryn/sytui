@@ -110,16 +110,19 @@ impl BindingError {
     }
 
     /// Returns whether this error requires terminal output recovery.
+    #[must_use]
     pub const fn is_output_fenced(&self) -> bool {
         self.output_fenced
     }
 
     /// Returns the typed category of this error.
+    #[must_use]
     pub const fn kind(&self) -> BindingErrorKind {
         self.kind
     }
 
     /// Returns the stable error code exposed by the binding.
+    #[must_use]
     pub const fn code(&self) -> &'static str {
         match self.cell_surface_kind {
             Some(kind) => kind.code(),
@@ -128,6 +131,7 @@ impl BindingError {
     }
 
     /// Returns the diagnostic detail before Node-API conversion.
+    #[must_use]
     pub fn message(&self) -> &str {
         &self.message
     }

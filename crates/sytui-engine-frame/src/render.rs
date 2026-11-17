@@ -254,18 +254,22 @@ pub struct AnsiFrame {
 }
 
 impl AnsiFrame {
+    #[must_use]
     pub fn as_str(&self) -> &str {
         &self.ansi
     }
 
+    #[must_use]
     pub fn bytes(&self) -> &[u8] {
         self.ansi.as_bytes()
     }
 
+    #[must_use]
     pub const fn columns(&self) -> u16 {
         self.columns
     }
 
+    #[must_use]
     pub const fn rows(&self) -> u16 {
         self.rows
     }
@@ -275,6 +279,7 @@ impl AnsiFrame {
     /// Ranges are relative to [`Self::bytes`] and exclude cursor and style
     /// controls.  They let diagnostic consumers redact native output without
     /// searching across terminal control sequences.
+    #[must_use]
     pub fn spans(&self) -> &[AnsiFrameSpan] {
         &self.spans
     }
@@ -292,26 +297,31 @@ pub struct AnsiFrameSpan {
 
 impl AnsiFrameSpan {
     /// Return the target screen row.
+    #[must_use]
     pub const fn row(&self) -> usize {
         self.row
     }
 
     /// Return the target screen column.
+    #[must_use]
     pub const fn column(&self) -> usize {
         self.column
     }
 
     /// Return the number of occupied terminal cells.
+    #[must_use]
     pub const fn width(&self) -> usize {
         self.width
     }
 
     /// Return the inclusive start byte offset in the ANSI frame.
+    #[must_use]
     pub const fn byte_start(&self) -> usize {
         self.byte_start
     }
 
     /// Return the exclusive end byte offset in the ANSI frame.
+    #[must_use]
     pub const fn byte_end(&self) -> usize {
         self.byte_end
     }

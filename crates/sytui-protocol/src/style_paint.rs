@@ -55,9 +55,11 @@ impl StyleGradientStop {
         Ok(Self { position, color })
     }
 
+    #[must_use]
     pub const fn position(self) -> u16 {
         self.position
     }
+    #[must_use]
     pub const fn color(self) -> StylePaintColor {
         self.color
     }
@@ -95,11 +97,13 @@ impl StyleGradientValue {
         Ok(Self { stops })
     }
 
+    #[must_use]
     pub fn stops(&self) -> &[StyleGradientStop] {
         &self.stops
     }
 
     /// Requested backing capacity, excluding the inline Vec descriptor.
+    #[must_use]
     pub fn owned_capacity_bytes(&self) -> usize {
         self.stops.capacity() * core::mem::size_of::<StyleGradientStop>()
     }
@@ -150,18 +154,23 @@ impl StyleShadowValue {
         Ok(Self { offset_x, offset_y, blur_radius, spread, color })
     }
 
+    #[must_use]
     pub const fn offset_x(self) -> i32 {
         self.offset_x
     }
+    #[must_use]
     pub const fn offset_y(self) -> i32 {
         self.offset_y
     }
+    #[must_use]
     pub const fn blur_radius(self) -> u32 {
         self.blur_radius
     }
+    #[must_use]
     pub const fn spread(self) -> u32 {
         self.spread
     }
+    #[must_use]
     pub const fn color(self) -> StylePaintColor {
         self.color
     }

@@ -109,20 +109,24 @@ impl TextRunBuffer {
     }
 
     /// Return the selected Unicode profile.
+    #[must_use]
     pub const fn profile(&self) -> UnicodeProfile {
         self.profile
     }
 
     /// Return the original immutable runs.
+    #[must_use]
     pub fn runs(&self) -> &[TextRun] {
         &self.runs
     }
 
     /// Return concatenated source length in bytes.
+    #[must_use]
     pub const fn source_length(&self) -> usize {
         self.source_length
     }
 
+    #[must_use]
     pub fn cache_weight(&self) -> usize {
         let mut weight = std::mem::size_of::<Self>();
         weight = weight

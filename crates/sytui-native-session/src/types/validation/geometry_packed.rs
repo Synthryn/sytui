@@ -474,9 +474,9 @@ mod tests {
         assert_eq!(repeated.packed_delta_from(&baseline).expect("packed delta"), None);
         let mut unknown = hit_region(1, 1);
         unknown.pointer_events = String::from("all");
-        assert!(geometry(Vec::new(), vec![unknown]).packed_snapshot().is_err());
+        geometry(Vec::new(), vec![unknown]).packed_snapshot().unwrap_err();
         let mut unnumbered = placement(1, 0);
         unnumbered.generation = String::from("x");
-        assert!(geometry(vec![unnumbered], Vec::new()).packed_snapshot().is_err());
+        geometry(vec![unnumbered], Vec::new()).packed_snapshot().unwrap_err();
     }
 }

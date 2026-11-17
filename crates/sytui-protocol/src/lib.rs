@@ -118,7 +118,7 @@ mod tests {
         assert!(limits.max_records() > u32::from(limits.max_pending_commits()));
         assert!(limits.max_nesting_depth() > 0);
         assert!(limits.max_text_bytes() > 0);
-        assert!(limits.validate().is_ok());
+        limits.validate().unwrap();
     }
 
     #[test]

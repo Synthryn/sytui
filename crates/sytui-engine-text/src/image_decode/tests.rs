@@ -18,7 +18,7 @@ fn png_fixture(
             encoder.set_trns(alpha);
         }
         encoder.write_header()?.write_image_data(pixels)?;
-    }
+    };
     Ok(bytes)
 }
 
@@ -82,7 +82,7 @@ fn expands_truecolor_transparency() -> Result<(), Box<dyn std::error::Error>> {
         encoder.set_color(png::ColorType::Rgb);
         encoder.set_trns([0, 3, 0, 4, 0, 5].as_slice());
         encoder.write_header()?.write_image_data(&[3, 4, 5, 6, 7, 8])?;
-    }
+    };
     assert_eq!(
         decode_image(&bytes, ImageDecodeLimits::default())?.rgba,
         [3, 4, 5, 0, 6, 7, 8, 255]
@@ -210,7 +210,7 @@ fn rejects_unsupported_truncated_and_corrupt_inputs() -> Result<(), Box<dyn std:
     }
     let png = png_fixture(1, 1, png::ColorType::Rgba, png::BitDepth::Eight, &[1, 2, 3, 4], None)?;
     for end in [4, 16, png.len() - 5] {
-        assert!(decode_image(&png[..end], ImageDecodeLimits::default()).is_err());
+        decode_image(&png[..end], ImageDecodeLimits::default()).unwrap_err();
     }
     let mut corrupt = png;
     corrupt[29] ^= 1; // IHDR checksum.
@@ -224,6 +224,6 @@ fn rejects_unsupported_truncated_and_corrupt_inputs() -> Result<(), Box<dyn std:
         decode_image(&jpeg, ImageDecodeLimits::default()),
         Err(ImageDecodeError::TruncatedData)
     );
-    assert!(decode_image(b"\xff\xd8garbage", ImageDecodeLimits::default()).is_err());
+    decode_image(b"\xff\xd8garbage", ImageDecodeLimits::default()).unwrap_err();
     Ok(())
 }

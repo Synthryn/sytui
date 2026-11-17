@@ -505,7 +505,7 @@ fn failed_output_build_does_not_replace_the_last_committed_screen() {
         selection: None,
     };
     lay_out(&mut engine, 8, 1);
-    assert!(engine.commit_frame_with_options(options).is_err());
+    engine.commit_frame_with_options(options).unwrap_err();
 
     lay_out(&mut engine, 8, 1);
     let recovered = engine.commit_frame(8).expect("rebuild");

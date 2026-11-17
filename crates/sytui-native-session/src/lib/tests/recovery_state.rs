@@ -145,7 +145,7 @@ fn failed_full_repaint_reports_completed_input_as_unavailable() {
     wait_for_ready_events(&session);
     session.drain_events_handle(1).expect_err("full-frame output failure");
     assert_eq!(session.pending_ready_input_events_handle().expect("input outcome is retained"), 1);
-    assert!(session.drain_input_events_handle(1).is_err());
+    session.drain_input_events_handle(1).unwrap_err();
     let unavailable =
         session.drain_input_events_with_provenance_handle(1).expect("canceled input outcome");
     let protocol_batch = EventBatch::decode(&unavailable.bytes).expect("empty input batch");
@@ -267,7 +267,7 @@ fn failed_full_repaint_reports_queued_admissions_without_wedging() {
     assert_eq!(session.pending_events_handle().expect("commit outcomes consumed"), 0);
 
     assert_eq!(session.pending_ready_input_events_handle().expect("input outcomes ready"), 2);
-    assert!(session.drain_input_events_handle(2).is_err());
+    session.drain_input_events_handle(2).unwrap_err();
     let unavailable = session
         .drain_input_events_with_provenance_handle(2)
         .expect("queued input cancellation outcomes");

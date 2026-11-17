@@ -55,7 +55,7 @@ fn session(columns: u16, rows: u16) -> NativeSession {
         let mut state = session.state.lock().expect("state lock");
         state.frame_columns = columns;
         state.frame_rows = rows;
-    }
+    };
     session
 }
 
@@ -312,7 +312,7 @@ fn eight_frames_sharing_one_geometry_are_charged_one_geometry_and_all_stay_retai
             frames - 7 * geometry_bytes,
             "the shared geometry is charged once",
         );
-    }
+    };
     assert!(session.frame_snapshot_handle(&first).expect("fetch").is_some());
     session.dispose_handle().expect("dispose");
 }

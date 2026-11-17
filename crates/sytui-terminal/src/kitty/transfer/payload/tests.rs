@@ -60,8 +60,8 @@ fn hostile_dimensions_and_payloads_are_bounded() {
 fn admission_requires_format_evidence() {
     let payload =
         KittyTransferPayload::rgb(1, 1, [1, 2, 3]).unwrap_or_else(|_| panic!("valid payload"));
-    assert!(payload.clone().admit(&GraphicsCapabilityProfile::unknown(0)).is_err());
-    assert!(payload.admit(&GraphicsCapabilityProfile::partial(0)).is_ok());
+    payload.clone().admit(&GraphicsCapabilityProfile::unknown(0)).unwrap_err();
+    payload.admit(&GraphicsCapabilityProfile::partial(0)).unwrap();
 }
 
 #[test]
@@ -76,7 +76,7 @@ fn zlib_selection_is_beneficial_and_round_trips_exactly() {
     assert!(compressed.len() < payload.len());
     assert_eq!(compressed.decompress(), Ok(original));
     assert!(compressed.fields().contains(&KittyField::Compression(GraphicsCompression::Zlib)));
-    assert!(compressed.clone().admit(&GraphicsCapabilityProfile::partial(0)).is_ok());
+    compressed.clone().admit(&GraphicsCapabilityProfile::partial(0)).unwrap();
     let mut no_zlib = GraphicsCapabilityProfile::partial(0);
     no_zlib.zlib = crate::CapabilityEvidenceRecord::unknown(0);
     assert_eq!(

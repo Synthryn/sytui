@@ -48,6 +48,7 @@ mod enabled {
             clippy::disallowed_methods,
             reason = "Stage timing is a diagnostic wall clock that never feeds frame output."
         )]
+        #[must_use]
         pub fn start(stage: Stage) -> Self {
             Self { stage, started: Instant::now() }
         }
@@ -66,6 +67,7 @@ mod enabled {
     }
 
     /// Return and clear the stage nanoseconds accumulated on this thread.
+    #[must_use]
     pub fn take() -> Timings {
         NANOS.with(|cell| cell.replace([0; STAGES]))
     }

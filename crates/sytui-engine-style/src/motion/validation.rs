@@ -168,6 +168,7 @@ pub enum MotionCompileErrorKind {
 
 impl MotionCompileErrorKind {
     /// Return the stable diagnostic code.
+    #[must_use]
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::InvalidValue => "SYTUI_MOTION_INVALID_VALUE",
@@ -180,6 +181,7 @@ impl MotionCompileErrorKind {
     }
 
     /// Alias for [`Self::as_str`].
+    #[must_use]
     pub const fn code(self) -> &'static str {
         self.as_str()
     }
@@ -213,26 +215,31 @@ impl MotionCompileError {
     }
 
     /// Return the stable error classification.
+    #[must_use]
     pub const fn kind(&self) -> MotionCompileErrorKind {
         self.kind
     }
 
     /// Return the stable diagnostic code.
+    #[must_use]
     pub const fn code(&self) -> &'static str {
         self.kind.code()
     }
 
     /// Return the property identity associated with this error, when known.
+    #[must_use]
     pub const fn property(&self) -> Option<StylePropertyId> {
         self.property
     }
 
     /// Return the keyframe or property name associated with this error.
+    #[must_use]
     pub fn name(&self) -> Option<&str> {
         self.name.as_deref()
     }
 
     /// Return the stable error detail.
+    #[must_use]
     pub fn message(&self) -> &str {
         &self.message
     }
@@ -263,6 +270,7 @@ pub enum MotionDiagnosticCode {
 
 impl MotionDiagnosticCode {
     /// Return the stable machine-readable code.
+    #[must_use]
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::NonAnimatableProperty => "SYTUI_MOTION_NON_ANIMATABLE_PROPERTY",
@@ -274,6 +282,7 @@ impl MotionDiagnosticCode {
     }
 
     /// Alias for [`Self::as_str`].
+    #[must_use]
     pub const fn code(self) -> &'static str {
         self.as_str()
     }
@@ -304,31 +313,37 @@ impl MotionDiagnostic {
     }
 
     /// Return the stable diagnostic classification.
+    #[must_use]
     pub const fn kind(&self) -> MotionDiagnosticCode {
         self.code
     }
 
     /// Return the stable diagnostic code.
+    #[must_use]
     pub const fn code(&self) -> &'static str {
         self.code.code()
     }
 
     /// Return the associated property identity, when known.
+    #[must_use]
     pub const fn property(&self) -> Option<StylePropertyId> {
         self.property
     }
 
     /// Return the associated canonical property name, when known.
+    #[must_use]
     pub fn property_name(&self) -> Option<&str> {
         self.property_name.as_deref()
     }
 
     /// Return the stable diagnostic detail.
+    #[must_use]
     pub fn detail(&self) -> &str {
         &self.detail
     }
 
     /// Return a complete stable diagnostic string.
+    #[must_use]
     pub fn message(&self) -> String {
         match self.property_name() {
             Some(name) => format!("{}: {} ({name})", self.code(), self.detail),

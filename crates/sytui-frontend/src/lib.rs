@@ -621,6 +621,10 @@ impl UiTransaction<'_, '_> {
 impl Drop for UiTransaction<'_, '_> {
     fn drop(&mut self) {
         if !self.reservation_finalized && !self.reserved.is_empty() {
+            #[expect(
+                clippy::let_underscore_must_use,
+                reason = "best-effort cleanup; the entry may already be gone and no caller can act on a failure"
+            )]
             let _ = self.ui.runtime.abandon_host_handles(self.ui.session, &self.reserved);
         }
     }

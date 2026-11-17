@@ -37,16 +37,19 @@ impl RelationshipNode {
     }
 
     /// Return the protocol node ID.
+    #[must_use]
     pub const fn id(self) -> NodeId {
         self.id
     }
 
     /// Return the generation used for stale-reference checks.
+    #[must_use]
     pub const fn generation(self) -> NodeGeneration {
         self.generation
     }
 
     /// Alias for [`Self::id`].
+    #[must_use]
     pub const fn node_id(self) -> NodeId {
         self.id()
     }
@@ -64,6 +67,7 @@ pub enum StyleRelationshipKind {
 
 impl StyleRelationshipKind {
     /// Return the stable prefix family spelling.
+    #[must_use]
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::Group => "group",
@@ -72,6 +76,7 @@ impl StyleRelationshipKind {
     }
 
     /// Return the explicit dependency label for this relationship family.
+    #[must_use]
     pub const fn dependency_label(self) -> &'static str {
         match self {
             Self::Group => "ancestor-relationship",
@@ -80,11 +85,13 @@ impl StyleRelationshipKind {
     }
 
     /// Return whether this is an ancestor/group relationship.
+    #[must_use]
     pub const fn is_group(self) -> bool {
         matches!(self, Self::Group)
     }
 
     /// Return whether this is a sibling/peer relationship.
+    #[must_use]
     pub const fn is_peer(self) -> bool {
         matches!(self, Self::Peer)
     }
@@ -113,6 +120,7 @@ impl StyleRelationshipPredicate {
     }
 
     /// Return the relationship family.
+    #[must_use]
     pub const fn kind(&self) -> StyleRelationshipKind {
         match self {
             Self::Group(_) => StyleRelationshipKind::Group,
@@ -121,6 +129,7 @@ impl StyleRelationshipPredicate {
     }
 
     /// Return the local state/data predicate.
+    #[must_use]
     pub const fn local(&self) -> &StyleLocalVariantPredicate {
         match self {
             Self::Group(predicate) | Self::Peer(predicate) => predicate,
@@ -128,11 +137,13 @@ impl StyleRelationshipPredicate {
     }
 
     /// Return a local state key, when this predicate is boolean state.
+    #[must_use]
     pub const fn state(&self) -> Option<StyleLocalStateKey> {
         self.local().state()
     }
 
     /// Return a local data key/value, when this predicate is data state.
+    #[must_use]
     pub fn data(&self) -> Option<(&str, &str)> {
         self.local().data()
     }
@@ -150,26 +161,31 @@ pub struct StyleRelationshipDependency {
 
 impl StyleRelationshipDependency {
     /// Return the relationship family.
+    #[must_use]
     pub const fn kind(&self) -> StyleRelationshipKind {
         self.kind
     }
 
     /// Return the local state/data predicate.
+    #[must_use]
     pub const fn predicate(&self) -> &StyleLocalVariantPredicate {
         &self.predicate
     }
 
     /// Return the runtime dependency family.
+    #[must_use]
     pub const fn dependency(&self) -> StyleCatalogDependency {
         self.dependency
     }
 
     /// Return the invalidating generation.
+    #[must_use]
     pub const fn generation(&self) -> StyleContextGeneration {
         self.generation
     }
 
     /// Return any capability required by this predicate.
+    #[must_use]
     pub const fn required_capability(&self) -> StyleCapabilityRequirement {
         self.required_capability
     }
@@ -188,16 +204,19 @@ impl StyleRelationshipDependencies {
     }
 
     /// Return the dependency count.
+    #[must_use]
     pub fn len(&self) -> usize {
         self.entries.len()
     }
 
     /// Return whether no relationship dependency was compiled.
+    #[must_use]
     pub fn is_empty(&self) -> bool {
         self.entries.is_empty()
     }
 
     /// Return whether every dependency is frame-scoped local state.
+    #[must_use]
     pub fn is_frame_state_only(&self) -> bool {
         self.entries.iter().all(|entry| {
             entry.dependency == StyleCatalogDependency::State
@@ -224,21 +243,25 @@ impl StyleRelationshipVariantInvalidation {
     }
 
     /// Return retained work flags affected by relationship state.
+    #[must_use]
     pub const fn dirty_flags(self) -> DirtyFlags {
         self.flags
     }
 
     /// Return the runtime dependency family.
+    #[must_use]
     pub const fn dependency(self) -> StyleCatalogDependency {
         self.dependency
     }
 
     /// Return the invalidating generation.
+    #[must_use]
     pub const fn generation(self) -> StyleContextGeneration {
         self.generation
     }
 
     /// Return whether this is frame-scoped local state.
+    #[must_use]
     pub const fn is_frame_state_only(self) -> bool {
         matches!(self.dependency, StyleCatalogDependency::State)
             && matches!(self.generation, StyleContextGeneration::Frame)
@@ -265,21 +288,25 @@ impl StyleRelationshipVariant {
     }
 
     /// Return the source-order token index.
+    #[must_use]
     pub const fn token_index(&self) -> usize {
         self.token_index
     }
 
     /// Return the original token spelling.
+    #[must_use]
     pub fn token(&self) -> &str {
         &self.token
     }
 
     /// Return relationship predicates in source order.
+    #[must_use]
     pub fn predicates(&self) -> &[StyleRelationshipPredicate] {
         &self.predicates
     }
 
     /// Return whether this token contains a relationship prefix.
+    #[must_use]
     pub fn has_relationship(&self) -> bool {
         !self.predicates.is_empty()
     }
@@ -303,36 +330,43 @@ pub struct StyleRelationshipEvaluation {
 
 impl StyleRelationshipEvaluation {
     /// Return the evaluated target.
+    #[must_use]
     pub const fn target(&self) -> RelationshipNode {
         self.target
     }
 
     /// Return whether one source-order token's relationship predicates match.
+    #[must_use]
     pub fn token_is_active(&self, index: usize) -> Option<bool> {
         self.active_tokens.get(index).copied()
     }
 
     /// Return source-order token decisions.
+    #[must_use]
     pub fn active_tokens(&self) -> &[bool] {
         &self.active_tokens
     }
 
     /// Return whether one source-order token is active.
+    #[must_use]
     pub fn is_active(&self, index: usize) -> bool {
         self.token_is_active(index).unwrap_or(false)
     }
 
     /// Return dependencies consulted by this evaluation.
+    #[must_use]
     pub const fn dependencies(&self) -> &StyleRelationshipDependencies {
         &self.dependencies
     }
 
     /// Return invalidation metadata for this evaluation.
+    #[must_use]
     pub const fn invalidation(&self) -> StyleRelationshipVariantInvalidation {
         self.invalidation
     }
 
     /// Return retained work flags affected by relationship state changes.
+    #[must_use]
     pub const fn dirty_flags(&self) -> DirtyFlags {
         self.invalidation.dirty_flags()
     }
@@ -392,31 +426,37 @@ impl StyleRelationshipUpdateInvalidation {
     }
 
     /// Return invalidated target identities.
+    #[must_use]
     pub fn targets(&self) -> &[RelationshipNode] {
         &self.targets
     }
 
     /// Alias for [`Self::targets`].
+    #[must_use]
     pub fn nodes(&self) -> &[RelationshipNode] {
         self.targets()
     }
 
     /// Return the number of invalidated targets.
+    #[must_use]
     pub fn len(&self) -> usize {
         self.targets.len()
     }
 
     /// Return whether no target was invalidated.
+    #[must_use]
     pub fn is_empty(&self) -> bool {
         self.targets.is_empty()
     }
 
     /// Return whether one target was invalidated.
+    #[must_use]
     pub fn contains(&self, target: RelationshipNode) -> bool {
         self.targets.contains(&target)
     }
 
     /// Return dirty flags, or no flags for a no-op update.
+    #[must_use]
     pub const fn dirty_flags(&self) -> DirtyFlags {
         match self.metadata {
             Some(metadata) => metadata.dirty_flags(),
@@ -425,6 +465,7 @@ impl StyleRelationshipUpdateInvalidation {
     }
 
     /// Return the dependency family, or `None` for a no-op update.
+    #[must_use]
     pub const fn dependency(&self) -> StyleCatalogDependency {
         match self.metadata {
             Some(metadata) => metadata.dependency(),
@@ -433,6 +474,7 @@ impl StyleRelationshipUpdateInvalidation {
     }
 
     /// Return the generation scope, or `Static` for a no-op update.
+    #[must_use]
     pub const fn generation(&self) -> StyleContextGeneration {
         match self.metadata {
             Some(metadata) => metadata.generation(),
@@ -535,26 +577,31 @@ impl StyleRelationshipIndex {
     }
 
     /// Return the active bounds.
+    #[must_use]
     pub const fn limits(&self) -> StyleRelationshipLimits {
         self.limits
     }
 
     /// Return the indexed node count.
+    #[must_use]
     pub fn len(&self) -> usize {
         self.nodes.len()
     }
 
     /// Return whether the index is empty.
+    #[must_use]
     pub fn is_empty(&self) -> bool {
         self.nodes.is_empty()
     }
 
     /// Return whether an exact generation-checked node is indexed.
+    #[must_use]
     pub fn contains(&self, node: RelationshipNode) -> bool {
         self.nodes.get(&node.id).is_some_and(|entry| entry.handle == node)
     }
 
     /// Return reverse-index visit counts from the latest state update.
+    #[must_use]
     pub const fn visit_stats(&self) -> StyleRelationshipVisitStats {
         self.visit_stats
     }

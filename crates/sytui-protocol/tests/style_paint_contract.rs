@@ -16,17 +16,17 @@ fn gradients_preserve_single_duplicate_and_endpoint_stops() {
 fn gradients_refuse_invalid_positions_order_and_storage() {
     let start = StyleGradientStop::new(0, StylePaintColor::Ansi16(15)).unwrap();
     let end = StyleGradientStop::new(10_000, StylePaintColor::TerminalDefault).unwrap();
-    assert!(StyleGradientStop::new(10_001, StylePaintColor::TerminalDefault).is_err());
-    assert!(StyleGradientStop::new(0, StylePaintColor::Ansi16(16)).is_err());
-    assert!(StyleGradientValue::new(vec![]).is_err());
-    assert!(StyleGradientValue::new(vec![end, start]).is_err());
-    assert!(StyleGradientValue::new(vec![start; 257]).is_err());
+    StyleGradientStop::new(10_001, StylePaintColor::TerminalDefault).unwrap_err();
+    StyleGradientStop::new(0, StylePaintColor::Ansi16(16)).unwrap_err();
+    StyleGradientValue::new(vec![]).unwrap_err();
+    StyleGradientValue::new(vec![end, start]).unwrap_err();
+    StyleGradientValue::new(vec![start; 257]).unwrap_err();
     let maximal = StyleGradientValue::new(vec![start; 256]).unwrap();
     assert_eq!(maximal.stops(), &[start; 256]);
     assert_eq!(maximal.owned_capacity_bytes(), 256 * core::mem::size_of::<StyleGradientStop>());
     let mut excess_capacity = Vec::with_capacity(257);
     excess_capacity.push(start);
-    assert!(StyleGradientValue::new(excess_capacity).is_err());
+    StyleGradientValue::new(excess_capacity).unwrap_err();
 }
 
 #[test]
@@ -40,11 +40,9 @@ fn shadows_preserve_signed_geometry_and_terminal_identity() {
     for (x, y, blur, spread) in
         [(-32_769, 0, 0, 0), (0, 32_769, 0, 0), (0, 0, 32_769, 0), (0, 0, 0, 32_769)]
     {
-        assert!(
-            StyleShadowValue::new(x, y, blur, spread, StylePaintColor::TerminalDefault).is_err()
-        );
+        StyleShadowValue::new(x, y, blur, spread, StylePaintColor::TerminalDefault).unwrap_err();
     }
-    assert!(StyleShadowValue::new(0, 0, 0, 0, StylePaintColor::Ansi16(255)).is_err());
+    StyleShadowValue::new(0, 0, 0, 0, StylePaintColor::Ansi16(255)).unwrap_err();
     let transparent = StylePaintColor::Rgba { red: 0, green: 0, blue: 0, alpha: 0 };
     assert_ne!(
         StyleShadowValue::new(0, 0, 0, 0, transparent).unwrap(),
@@ -109,7 +107,7 @@ fn rich_mutation_scan_rejects_old_revisions_invalid_stops_and_property_abuse() {
         );
     }
     for end in 0..original.len() {
-        assert!(MutationBatch::scan_with_limits(&original[..end], Limits::default()).is_err());
+        MutationBatch::scan_with_limits(&original[..end], Limits::default()).unwrap_err();
     }
 }
 
@@ -145,7 +143,7 @@ fn rich_none_and_shadow_require_revision_six_and_round_trip() {
             },
             Mutation::Commit { transaction: TransactionId::new(1).unwrap() },
         ];
-        assert!(MutationBatch::new(Revision::new(0, 5), operations.clone()).is_err());
+        MutationBatch::new(Revision::new(0, 5), operations.clone()).unwrap_err();
         let batch = MutationBatch::new(Revision::new(0, 6), operations).unwrap();
         assert_eq!(MutationBatch::decode(&batch.encode().unwrap()).unwrap(), batch);
     }
@@ -168,17 +166,17 @@ fn parameter_palette_tags_are_independent_revision_six_identities() {
             },
             Mutation::Commit { transaction: TransactionId::new(1).unwrap() },
         ];
-        assert!(MutationBatch::new(Revision::new(0, 5), operations.clone()).is_err());
+        MutationBatch::new(Revision::new(0, 5), operations.clone()).unwrap_err();
         let batch = MutationBatch::new(Revision::new(0, 6), operations).unwrap();
         let mut bytes = batch.encode().unwrap();
         assert_eq!(&bytes[35..38], &[6, tag, index]);
         assert_eq!(MutationBatch::decode(&bytes).unwrap(), batch);
         bytes[6] = 5;
-        assert!(MutationBatch::decode(&bytes).is_err());
+        MutationBatch::decode(&bytes).unwrap_err();
         if tag == 2 {
             bytes[6] = 6;
             bytes[37] = 16;
-            assert!(MutationBatch::decode(&bytes).is_err());
+            MutationBatch::decode(&bytes).unwrap_err();
         }
     }
 }

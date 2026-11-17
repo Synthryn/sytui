@@ -150,10 +150,8 @@ mod tests {
         assert!(path.validate().is_err());
         let mut path = Path::new(bounds, vec![PathCommand::MoveTo(0, 0); MAX_PATH_COMMANDS + 1]);
         assert!(path.validate().is_err());
-        assert!(
-            super::super::PaintIR::from_nodes(vec![super::super::PaintNode::Path(path.clone())])
-                .is_err()
-        );
+        super::super::PaintIR::from_nodes(vec![super::super::PaintNode::Path(path.clone())])
+            .unwrap_err();
         path.commands = vec![PathCommand::MoveTo(i32::MIN, 0)];
         assert!(path.validate().is_err()); // fixed point cannot encode NaN/infinity
         path.commands = vec![PathCommand::MoveTo(0, 0)];
@@ -166,7 +164,7 @@ mod tests {
         });
         assert!(path.validate().is_err());
         path.stroke.as_mut().expect("stroke").width = 256;
-        assert!(path.validate().is_ok());
+        path.validate().unwrap();
         path.stroke.as_mut().expect("stroke").miter_limit = 0;
         assert!(path.validate().is_err());
     }

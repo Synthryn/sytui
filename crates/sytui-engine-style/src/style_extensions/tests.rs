@@ -19,7 +19,7 @@ fn identity_is_order_stable_and_alias_cycles_are_rejected() {
 
 #[test]
 fn selector_and_namespace_bounds_fail_closed() {
-    assert!(StyleExtensionRegistry::with_namespace("bad namespace").is_err());
+    StyleExtensionRegistry::with_namespace("bad namespace").unwrap_err();
     let selector = StyleVariantDefinition::selector("dark", "body { color: red }");
     assert!(selector.validate().is_err());
 }

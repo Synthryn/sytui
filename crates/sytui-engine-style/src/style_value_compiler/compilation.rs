@@ -40,11 +40,13 @@ pub struct StyleValueCompiler<'a> {
 
 impl<'a> StyleValueCompiler<'a> {
     /// Construct a compiler over a validated catalog.
+    #[must_use]
     pub const fn new(catalog: &'a StyleCatalog) -> Self {
         Self { catalog, extensions: None, slots: Vec::new(), owner: 0, generation: 0 }
     }
 
     /// Construct a compiler with a validated declarative extension registry.
+    #[must_use]
     pub const fn with_extensions(
         catalog: &'a StyleCatalog,
         extensions: &'a StyleExtensionRegistry,
@@ -53,31 +55,37 @@ impl<'a> StyleValueCompiler<'a> {
     }
 
     /// Return the catalog used for property admission.
+    #[must_use]
     pub const fn catalog(&self) -> &'a StyleCatalog {
         self.catalog
     }
 
     /// Return the registry that supplies the catalog's typed schemas.
+    #[must_use]
     pub const fn registry(&self) -> &'a crate::StyleRegistry {
         self.catalog.registry()
     }
 
     /// Return the declarative extension registry, when one is attached.
+    #[must_use]
     pub const fn extensions(&self) -> Option<&'a StyleExtensionRegistry> {
         self.extensions
     }
 
     /// Return slots allocated so far.
+    #[must_use]
     pub fn slots(&self) -> &[StyleValueSlot] {
         &self.slots
     }
 
     /// Return the slot owner identity, when a dynamic slot has been allocated.
+    #[must_use]
     pub const fn owner(&self) -> Option<u64> {
         if self.owner == 0 { None } else { Some(self.owner) }
     }
 
     /// Return the current slot generation.
+    #[must_use]
     pub const fn generation(&self) -> u32 {
         self.generation
     }

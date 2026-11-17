@@ -23,7 +23,7 @@ pub(super) fn mark_test_terminal_physical(session: &NativeSession) -> ProbeGener
         observation.headless = false;
         observation.input_is_terminal = true;
         observation.output_is_terminal = true;
-    }
+    };
     ProbeGeneration::new(
         state.input_parser.session_generation(),
         state.input_parser.route_generation().to_owned(),

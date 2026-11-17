@@ -13,6 +13,7 @@ pub enum MotionPropertyMode {
 
 impl MotionPropertyMode {
     /// Return whether interpolation is admitted by the declaration compiler.
+    #[must_use]
     pub const fn is_interpolated(self) -> bool {
         matches!(self, Self::Interpolated)
     }
@@ -31,36 +32,43 @@ pub struct CompiledMotionProperty {
 
 impl CompiledMotionProperty {
     /// Return the canonical property identity.
+    #[must_use]
     pub const fn id(&self) -> StylePropertyId {
         self.id
     }
 
     /// Return the canonical property name.
+    #[must_use]
     pub fn name(&self) -> &str {
         &self.name
     }
 
     /// Return interpolation mode.
+    #[must_use]
     pub const fn mode(&self) -> MotionPropertyMode {
         self.mode
     }
 
     /// Return the value schema kind.
+    #[must_use]
     pub const fn value_kind(&self) -> StyleValueKind {
         self.value_kind
     }
 
     /// Return the resolved value schema used to validate sampled values.
+    #[must_use]
     pub const fn value_type(&self) -> &StyleValueType {
         &self.value_type
     }
 
     /// Return the invalidation class used by the owning style catalog.
+    #[must_use]
     pub const fn invalidation(&self) -> StyleInvalidation {
         self.invalidation
     }
 
     /// Return whether this property has a typed interpolation contract.
+    #[must_use]
     pub const fn is_interpolated(&self) -> bool {
         self.mode.is_interpolated()
     }

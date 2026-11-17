@@ -109,6 +109,7 @@ impl Default for NativeSession {
 impl NativeSession {
     /// Creates an empty native session handle.
     #[napi(constructor)]
+    #[must_use]
     pub fn new() -> Self {
         Self { inner: CoreNativeSession::new_handle() }
     }

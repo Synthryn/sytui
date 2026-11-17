@@ -251,10 +251,12 @@ impl FrameDiagnostics {
         }
     }
 
+    #[must_use]
     pub const fn inspection_enabled(&self) -> bool {
         self.inspection.is_some()
     }
 
+    #[must_use]
     pub fn last_inspection(&self) -> Option<FrameProducerInspection> {
         self.inspection.and_then(|state| state.last)
     }

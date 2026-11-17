@@ -56,6 +56,7 @@ pub struct IntrinsicMeasurementCache {
 
 impl IntrinsicMeasurementCache {
     /// Construct an empty cache with default protocol-aligned budgets.
+    #[must_use]
     pub fn new() -> Self {
         Self {
             limits: IntrinsicMeasurementLimits::default(),
@@ -81,6 +82,7 @@ impl IntrinsicMeasurementCache {
         Ok(Self::unvalidated(limits))
     }
 
+    #[must_use]
     pub fn unvalidated(limits: IntrinsicMeasurementLimits) -> Self {
         Self {
             limits,
@@ -97,11 +99,13 @@ impl IntrinsicMeasurementCache {
     }
 
     /// Return the budgets enforced by this cache.
+    #[must_use]
     pub const fn limits(&self) -> IntrinsicMeasurementLimits {
         self.limits
     }
 
     /// Return current resident size and cumulative counters.
+    #[must_use]
     pub fn stats(&self) -> IntrinsicMeasurementStats {
         IntrinsicMeasurementStats {
             entries: self.entries.len(),

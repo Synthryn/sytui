@@ -128,7 +128,7 @@ impl NativeTerminal {
         {
             let mut lowered = crate::lock::lock(&self.lowered_graphics);
             *lowered = Some((graphics.clone(), Arc::clone(&plan)));
-        }
+        };
         Some(plan)
     }
 
@@ -440,6 +440,10 @@ fn push_glyph_write(
             writes.push_str(code);
         }
     }
+    #[expect(
+        clippy::let_underscore_must_use,
+        reason = "formatting into an in-memory buffer cannot fail"
+    )]
     let _ = match style.foreground {
         sytui_engine::AnsiColor::Default => Ok(()),
         sytui_engine::AnsiColor::Ansi16(index) | sytui_engine::AnsiColor::Ansi256(index) => {

@@ -342,6 +342,7 @@ pub(super) fn next_char(source: &str, offset: usize) -> (char, usize) {
     (character, character.len_utf8())
 }
 
+#[must_use]
 pub fn unescape(value: &str) -> String {
     let mut output = String::with_capacity(value.len());
     let mut cursor = 0;

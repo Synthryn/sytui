@@ -80,6 +80,7 @@ pub struct LayoutCache {
 
 impl LayoutCache {
     /// Construct an empty retained layout cache.
+    #[must_use]
     pub fn new() -> Self {
         Self::default()
     }

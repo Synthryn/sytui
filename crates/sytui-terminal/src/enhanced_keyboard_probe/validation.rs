@@ -181,6 +181,10 @@ impl ProbeEventSink for EnhancedKeyboardProbe {
     }
 
     fn probe_started(&mut self, start: &ProbeStart) {
+        #[expect(
+            clippy::let_underscore_must_use,
+            reason = "a rejected or redundant update leaves the owner state unchanged by contract"
+        )]
         let _ = self.track_start(start);
     }
 
@@ -189,6 +193,10 @@ impl ProbeEventSink for EnhancedKeyboardProbe {
     }
 
     fn probe_write_acknowledged(&mut self, token: ProbeToken, accepted_bytes: usize) {
+        #[expect(
+            clippy::let_underscore_must_use,
+            reason = "a rejected or redundant update leaves the owner state unchanged by contract"
+        )]
         let _ = self.acknowledge_write(token, accepted_bytes);
     }
 
@@ -213,6 +221,10 @@ impl ProbeEventSink for EnhancedKeyboardProbe {
             self.queue_restore();
             return;
         }
+        #[expect(
+            clippy::let_underscore_must_use,
+            reason = "a rejected or redundant update leaves the owner state unchanged by contract"
+        )]
         let _ = self.observe_record(record);
     }
 

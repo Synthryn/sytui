@@ -115,7 +115,7 @@ fn empty_and_invalid_width_frames_are_deterministic() {
     let mut engine = Engine::new();
     lay_out(&mut engine, 20, 1);
     assert_eq!(screen_rows(&engine.commit_frame(20).expect("empty frame")), [""]);
-    assert!(engine.commit_frame(0).is_err());
+    engine.commit_frame(0).unwrap_err();
 }
 
 #[test]

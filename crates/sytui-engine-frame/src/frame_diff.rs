@@ -87,21 +87,25 @@ impl FrameDiff {
     }
 
     /// Where the terminal cursor belongs once the frame is drawn: the caret cell, if any.
+    #[must_use]
     pub const fn cursor(&self) -> Option<(usize, usize)> {
         self.cursor
     }
 
     /// Whether the previous frame left the terminal cursor shown.
+    #[must_use]
     pub const fn cursor_was_visible(&self) -> bool {
         self.cursor_was_visible
     }
 
     /// The colour the caret asks the terminal cursor to take (`caret-color`), if any.
+    #[must_use]
     pub const fn cursor_color(&self) -> Option<[u8; 3]> {
         self.cursor_color
     }
 
     /// The caret colour of the previous frame: the encoder resets or replaces it only when it differs.
+    #[must_use]
     pub const fn previous_cursor_color(&self) -> Option<[u8; 3]> {
         self.previous_cursor_color
     }
@@ -128,21 +132,25 @@ impl FrameDiff {
     }
 
     /// Return the target screen dimensions.
+    #[must_use]
     pub const fn dimensions(&self) -> (usize, usize) {
         (self.columns, self.rows)
     }
 
     /// Return ordered operations.
+    #[must_use]
     pub fn operations(&self) -> &[DiffOperation] {
         &self.operations
     }
 
     /// Return whether applying this diff changes no cells.
+    #[must_use]
     pub fn is_noop(&self) -> bool {
         self.operations.is_empty()
     }
 
     /// Return the number of operations.
+    #[must_use]
     pub fn operation_count(&self) -> usize {
         self.operations.len()
     }

@@ -34,7 +34,7 @@ fn retained_overlay_commands_reject_rectangles_and_unknown_tags() {
     let mut missing_root = retained_overlay();
     missing_root.retained_root = None;
     for invalid in [width, height, clip, unknown, missing_root] {
-        assert!(parse_layout_overlay(&invalid).is_err());
+        parse_layout_overlay(&invalid).unwrap_err();
     }
 }
 
@@ -62,13 +62,13 @@ fn rectangle_overlay_commands_keep_dimension_and_mode_bounds() {
         )
     );
     rectangle.clip_to_owner = None;
-    assert!(parse_layout_overlay(&rectangle).is_err());
+    parse_layout_overlay(&rectangle).unwrap_err();
     rectangle.clip_to_owner = Some(true);
     rectangle.retained_root = Some(String::from("2"));
-    assert!(parse_layout_overlay(&rectangle).is_err());
+    parse_layout_overlay(&rectangle).unwrap_err();
     rectangle.retained_root = None;
     rectangle.width = Some(sytui_engine::MAX_LAYOUT_DIMENSION + 1);
-    assert!(parse_layout_overlay(&rectangle).is_err());
+    parse_layout_overlay(&rectangle).unwrap_err();
 }
 
 #[test]

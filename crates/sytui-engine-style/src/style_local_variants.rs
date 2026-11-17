@@ -57,6 +57,7 @@ impl StyleLocalStateKey {
     ];
 
     /// Return the canonical variant spelling.
+    #[must_use]
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::Hover => "hover",
@@ -83,11 +84,13 @@ pub enum StyleLocalVariantPredicate {
 
 impl StyleLocalVariantPredicate {
     /// Return whether this predicate is a data-state predicate.
+    #[must_use]
     pub const fn is_data(&self) -> bool {
         matches!(self, Self::Data { .. })
     }
 
     /// Return the interaction key, when this is a state predicate.
+    #[must_use]
     pub const fn state(&self) -> Option<StyleLocalStateKey> {
         match self {
             Self::State(key) => Some(*key),
@@ -96,6 +99,7 @@ impl StyleLocalVariantPredicate {
     }
 
     /// Return the data key and value, when this is a data predicate.
+    #[must_use]
     pub fn data(&self) -> Option<(&str, &str)> {
         match self {
             Self::Data { key, value } => Some((key, value)),
@@ -140,6 +144,7 @@ pub struct StyleLocalVariantContext {
 
 impl StyleLocalVariantContext {
     /// Construct a context with all evidence unknown.
+    #[must_use]
     pub const fn new() -> Self {
         Self {
             hover: None,
@@ -234,6 +239,7 @@ impl StyleLocalVariantContext {
     }
 
     /// Return state evidence for one key.
+    #[must_use]
     pub const fn state(&self, key: StyleLocalStateKey) -> Option<bool> {
         match key {
             StyleLocalStateKey::Hover => self.hover,
@@ -290,11 +296,13 @@ impl StyleLocalVariantContext {
     }
 
     /// Return data-state evidence in deterministic key order.
+    #[must_use]
     pub fn data_states(&self) -> &BTreeMap<String, String> {
         &self.data
     }
 
     /// Return the number of observed data-state entries.
+    #[must_use]
     pub fn data_state_len(&self) -> usize {
         self.data.len()
     }
@@ -320,6 +328,7 @@ impl StyleLocalVariantContext {
     }
 
     /// Return observed `aria-*` attributes in deterministic key order.
+    #[must_use]
     pub fn aria(&self) -> &BTreeMap<String, String> {
         &self.aria
     }
@@ -358,11 +367,13 @@ impl StyleLocalVariantContext {
     }
 
     /// Group markers in deterministic order.
+    #[must_use]
     pub fn groups(&self) -> &BTreeSet<String> {
         &self.groups
     }
 
     /// Peer markers in deterministic order.
+    #[must_use]
     pub fn peers(&self) -> &BTreeSet<String> {
         &self.peers
     }
@@ -381,6 +392,7 @@ impl StyleLocalVariantContext {
     }
 
     /// The query-container marker name, when the node is a container.
+    #[must_use]
     pub fn container(&self) -> Option<&str> {
         self.container.as_deref()
     }
@@ -416,6 +428,7 @@ pub enum StyleLocalVariantError {
 
 impl StyleLocalVariantError {
     /// Return the stable error classification.
+    #[must_use]
     pub const fn kind(&self) -> StyleLocalVariantErrorKind {
         match self {
             Self::LimitExceeded(_) => StyleLocalVariantErrorKind::LimitExceeded,

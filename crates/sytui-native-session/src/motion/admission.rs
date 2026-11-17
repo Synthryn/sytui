@@ -25,6 +25,7 @@ pub struct NativeMotionAuthoring;
 
 impl NativeMotionAuthoring {
     /// Construct a stateless motion authoring handle.
+    #[must_use]
     pub fn new() -> Self {
         Self
     }

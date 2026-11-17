@@ -24,6 +24,7 @@ pub const ICON_LABEL: &str = "icon.label";
 pub const MAX_RETAINED_MEDIA_BYTES: usize = 32 * 1024 * 1024;
 
 /// Whether these retained host properties mark a cell-fallback container.
+#[must_use]
 pub fn is_cell_fallback(properties: &BTreeMap<String, PropertyValue>) -> bool {
     matches!(properties.get(CELL_FALLBACK), Some(PropertyValue::Bool(true)))
 }

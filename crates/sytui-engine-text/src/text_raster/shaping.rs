@@ -387,41 +387,49 @@ impl ShapedText {
     }
 
     /// Source string this text was shaped from.
+    #[must_use]
     pub fn source(&self) -> &str {
         &self.source
     }
 
     /// Logical font size in pixels.
+    #[must_use]
     pub fn size(&self) -> f32 {
         self.size
     }
 
     /// Total advance in logical pixels.
+    #[must_use]
     pub fn advance(&self) -> f32 {
         self.advance
     }
 
     /// Maximum ascent above the baseline over all used faces.
+    #[must_use]
     pub fn ascent(&self) -> f32 {
         self.ascent
     }
 
     /// Maximum descent below the baseline over all used faces.
+    #[must_use]
     pub fn descent(&self) -> f32 {
         self.descent
     }
 
     /// Positioned glyphs in visual run order.
+    #[must_use]
     pub fn glyphs(&self) -> &[ShapedGlyph] {
         &self.glyphs
     }
 
     /// Source byte range of the cluster that produced `glyph`.
+    #[must_use]
     pub fn cluster_bytes(&self, glyph: &ShapedGlyph) -> Range<usize> {
         self.clusters[glyph.cluster].bytes.clone()
     }
 
     /// Number of glyphs in the cluster that produced `glyph`.
+    #[must_use]
     pub fn cluster_glyph_count(&self, glyph: &ShapedGlyph) -> usize {
         let range = &self.clusters[glyph.cluster].glyphs;
         range.end - range.start
@@ -436,6 +444,7 @@ impl ShapedText {
     /// The start and end of the line sit on the edges of the paragraph
     /// direction (right then left for RTL); every other boundary is the
     /// leading edge of the grapheme that starts there.
+    #[must_use]
     pub fn caret_x(&self, byte: usize) -> Option<f32> {
         if self.slots.is_empty() {
             return (byte == 0 && self.source.is_empty()).then_some(0.0);
@@ -456,6 +465,7 @@ impl ShapedText {
     }
 
     /// Nearest grapheme boundary (source byte) to pixel `x`.
+    #[must_use]
     pub fn byte_at_x(&self, x: f32) -> usize {
         let len = self.source.len();
         self.slots
@@ -470,6 +480,7 @@ impl ShapedText {
     /// Pixel spans covered by the source range `bytes`, merged.
     ///
     /// Returns `None` when an end is not a grapheme boundary.
+    #[must_use]
     pub fn spans_for(&self, bytes: Range<usize>) -> Option<Vec<(f32, f32)>> {
         self.caret_x(bytes.start)?;
         self.caret_x(bytes.end)?;
@@ -488,6 +499,7 @@ impl ShapedText {
     }
 
     /// Source text selected by dragging between pixels `x0` and `x1`.
+    #[must_use]
     pub fn text_between(&self, x0: f32, x1: f32) -> &str {
         let (a, b) = (self.byte_at_x(x0), self.byte_at_x(x1));
         &self.source[a.min(b)..a.max(b)]

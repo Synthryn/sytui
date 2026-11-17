@@ -497,18 +497,16 @@ pub(super) fn native_geometry_rejects_visible_anchor_from_another_child_generati
     let (layout, anchor) = visible_child_anchor_fixture();
     let stale_anchor = sytui_engine::LayoutVisibleChildAnchor { child_generation: 4, ..anchor };
 
-    assert!(
-        crate::NativeInteractionGeometry::from_layout(
-            &layout,
-            &[stale_anchor],
-            7,
-            9,
-            4,
-            2,
-            (&BTreeSet::new(), &[]),
-        )
-        .is_err()
-    );
+    crate::NativeInteractionGeometry::from_layout(
+        &layout,
+        &[stale_anchor],
+        7,
+        9,
+        4,
+        2,
+        (&BTreeSet::new(), &[]),
+    )
+    .unwrap_err();
 }
 
 #[test]

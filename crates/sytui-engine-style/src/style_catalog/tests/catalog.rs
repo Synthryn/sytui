@@ -79,15 +79,10 @@
         let inset = catalog.get_by_name(STYLE_CORE_NAMESPACE, "inset").expect("inset");
         assert_eq!(inset.value_policy(), StyleCatalogValuePolicy::PositionLength);
         assert!(matches!(inset.value_type(), StyleValueType::Length { max_flex_weight: 0, .. }));
-        assert!(inset.validate_authorable_value(&StyleValue::Length(LayoutLength::Auto)).is_ok());
-        assert!(
-            inset.validate_authorable_value(&StyleValue::Length(LayoutLength::Fixed(2))).is_ok()
-        );
-        assert!(
-            inset
-                .validate_authorable_value(&StyleValue::Length(LayoutLength::Percent(2_500)))
-                .is_ok()
-        );
+        inset.validate_authorable_value(&StyleValue::Length(LayoutLength::Auto)).unwrap();
+        inset.validate_authorable_value(&StyleValue::Length(LayoutLength::Fixed(2))).unwrap();
+        inset
+                .validate_authorable_value(&StyleValue::Length(LayoutLength::Percent(2_500))).unwrap();
         assert!(
             inset
                 .validate_authorable_value(&StyleValue::Length(LayoutLength::Flex {
@@ -103,7 +98,7 @@
         let catalog = StyleCatalog::try_canonical().expect("canonical catalog");
         let gap = catalog.get_by_name(STYLE_CORE_NAMESPACE, "gap").expect("gap");
         assert!(gap.validate_value(&StyleValue::Length(LayoutLength::Auto)).is_err());
-        assert!(gap.validate_value(&StyleValue::Length(LayoutLength::Percent(5_000))).is_ok());
+        gap.validate_value(&StyleValue::Length(LayoutLength::Percent(5_000))).unwrap();
 
         let border =
             catalog.get_by_name(STYLE_CORE_NAMESPACE, "border-width").expect("border width");
@@ -112,26 +107,26 @@
                 .validate_value(&StyleValue::Length(LayoutLength::Flex { grow: 1, shrink: 0 }))
                 .is_err()
         );
-        assert!(border.validate_value(&StyleValue::Length(LayoutLength::Fixed(1))).is_ok());
+        border.validate_value(&StyleValue::Length(LayoutLength::Fixed(1))).unwrap();
 
         let grid = catalog
             .get_by_name(STYLE_CORE_NAMESPACE, "grid-template-columns")
             .expect("grid columns");
-        assert!(grid.validate_value(&StyleValue::text("repeat(2, minmax(8c, 1fr)) 25%")).is_ok());
+        grid.validate_value(&StyleValue::text("repeat(2, minmax(8c, 1fr)) 25%")).unwrap();
         assert!(grid.validate_value(&StyleValue::text("browser-css")).is_err());
         assert!(grid.validate_value(&StyleValue::text("repeat(64, repeat(2, 1fr))")).is_err());
-        assert!(grid.validate_value(&StyleValue::text("12.5% 1fr")).is_ok());
+        grid.validate_value(&StyleValue::text("12.5% 1fr")).unwrap();
         assert!(grid.validate_value(&StyleValue::text("12.345% 1fr")).is_err());
 
         let ratio = catalog.get_by_name(STYLE_CORE_NAMESPACE, "aspect-ratio").expect("ratio");
         assert!(ratio.is_unsupported());
         assert!(ratio.unsupported_reason().is_some());
         assert!(ratio.validate_value(&StyleValue::fraction(0, 1)).is_err());
-        assert!(ratio.validate_value(&StyleValue::fraction(16, 9)).is_ok());
+        ratio.validate_value(&StyleValue::fraction(16, 9)).unwrap();
 
         let tab_size = catalog.get_by_name(STYLE_CORE_NAMESPACE, "tab-size").expect("tab size");
         assert_eq!(tab_size.initial_value(), &StyleValue::Integer(4));
-        assert!(tab_size.validate_value(&StyleValue::Integer(4)).is_ok());
+        tab_size.validate_value(&StyleValue::Integer(4)).unwrap();
         assert!(tab_size.validate_value(&StyleValue::Integer(5)).is_err());
     }
 
@@ -192,7 +187,7 @@
         assert_eq!(viewport.generation(), StyleContextGeneration::Viewport);
         assert!(viewport.validate_authorable_value(&StyleValue::Integer(80)).is_err());
         assert_eq!(viewport.initial_value(), &StyleValue::Integer(0));
-        assert!(viewport.validate_value(&StyleValue::Integer(80)).is_ok());
+        viewport.validate_value(&StyleValue::Integer(80)).unwrap();
         assert!(viewport.validate_value(&StyleValue::Integer(-1)).is_err());
 
         let graphics = catalog.get_by_name(STYLE_CORE_NAMESPACE, "graphics").expect("graphics");
@@ -200,7 +195,7 @@
         assert_eq!(graphics.degradation(), StyleFallbackCategory::Cell);
         let route = catalog.get_by_name(STYLE_CORE_NAMESPACE, "route").expect("route");
         assert_eq!(route.family(), StylePropertyFamily::Route);
-        assert!(route.validate_value(&StyleValue::enum_member("ssh")).is_ok());
+        route.validate_value(&StyleValue::enum_member("ssh")).unwrap();
         assert!(route.validate_value(&StyleValue::enum_member("kitty")).is_err());
 
         let motion = catalog
@@ -430,8 +425,8 @@
         assert!(gradient.validate_value(&StyleValue::text("url(image.png)")).is_err());
 
         let opacity = catalog.get_by_name(STYLE_CORE_NAMESPACE, "opacity").expect("opacity");
-        assert!(opacity.validate_value(&StyleValue::fixed_point(0, 3)).is_ok());
-        assert!(opacity.validate_value(&StyleValue::fixed_point(1_000, 3)).is_ok());
+        opacity.validate_value(&StyleValue::fixed_point(0, 3)).unwrap();
+        opacity.validate_value(&StyleValue::fixed_point(1_000, 3)).unwrap();
         assert!(opacity.validate_value(&StyleValue::fixed_point(1_001, 3)).is_err());
 
         let transform = catalog.get_by_name(STYLE_CORE_NAMESPACE, "transform").expect("transform");
@@ -462,7 +457,7 @@
         }
         let disabled = catalog.get_by_name(STYLE_CORE_NAMESPACE, "disabled").expect("disabled");
         assert!(disabled.is_authorable());
-        assert!(disabled.validate_authorable_value(&StyleValue::Boolean(true)).is_ok());
+        disabled.validate_authorable_value(&StyleValue::Boolean(true)).unwrap();
         let disabled_variant = catalog
             .variant_contracts()
             .iter()
@@ -547,8 +542,8 @@
         let scrollbar = catalog.get_by_name(STYLE_CORE_NAMESPACE, "scrollbar-width").expect("scrollbar");
         assert_eq!(scrollbar.initial_value(), &StyleValue::Integer(0));
         assert_eq!(scrollbar.inheritance(), StyleInheritance::NotInherited);
-        assert!(scrollbar.validate_value(&StyleValue::Integer(0)).is_ok());
-        assert!(scrollbar.validate_value(&StyleValue::Integer(i64::from(crate::style_ir::MAX_STYLE_DIMENSION))).is_ok());
+        scrollbar.validate_value(&StyleValue::Integer(0)).unwrap();
+        scrollbar.validate_value(&StyleValue::Integer(i64::from(crate::style_ir::MAX_STYLE_DIMENSION))).unwrap();
         assert!(scrollbar.validate_value(&StyleValue::Integer(-1)).is_err());
         assert!(scrollbar.validate_value(&StyleValue::Integer(i64::from(crate::style_ir::MAX_STYLE_DIMENSION) + 1)).is_err());
         for name in ["text-intensity", "text-inverse"] {

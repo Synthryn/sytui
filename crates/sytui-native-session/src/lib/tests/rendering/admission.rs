@@ -40,6 +40,10 @@ fn invalid_late_batch_cannot_publish_a_partial_frame() {
         bytes.extend_from_slice(&encoded);
     }
     session.commit_handle(&bytes).expect("admitted");
+    #[expect(
+        clippy::let_underscore_must_use,
+        reason = "the outcome is asserted separately; this only drains pending state"
+    )]
     let _ = session.wait_for_commit_handle("1");
     let error = session.drain_events_handle(1).expect_err("candidate rejected");
     assert_eq!(error.kind(), BindingErrorKind::InvalidInput);
@@ -70,6 +74,10 @@ fn native_node_capacity_failure_preserves_typed_limit_and_count() {
         bytes.extend_from_slice(&encoded);
     }
     session.commit_handle(&bytes).expect("admitted");
+    #[expect(
+        clippy::let_underscore_must_use,
+        reason = "the outcome is asserted separately; this only drains pending state"
+    )]
     let _ = session.wait_for_commit_handle("1");
     let error = session.drain_events_handle(1).expect_err("retained node cap");
     assert_eq!(error.kind(), BindingErrorKind::NodeLimitExceeded { limit, count: limit + 1 });

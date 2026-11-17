@@ -182,6 +182,10 @@ impl RasterPromotionMetadata {
     /// Add one reason without introducing duplicates.
     #[must_use]
     pub fn with_reason(mut self, reason: RasterPromotionReason) -> Self {
+        #[expect(
+            clippy::let_underscore_must_use,
+            reason = "a rejected or redundant update leaves the owner state unchanged by contract"
+        )]
         let _ = self.add_reason(reason);
         self
     }

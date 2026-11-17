@@ -68,11 +68,13 @@ pub struct FontRequest {
 
 impl FontRequest {
     /// Regular-weight upright bundled sans.
+    #[must_use]
     pub fn sans() -> Self {
         Self { family: FontFamily::Sans, weight: 400, italic: false }
     }
 
     /// Regular-weight upright bundled mono.
+    #[must_use]
     pub fn mono() -> Self {
         Self { family: FontFamily::Mono, weight: 400, italic: false }
     }
@@ -110,21 +112,25 @@ pub struct LoadedFace {
 
 impl LoadedFace {
     /// Whether the face maps `ch` to a real glyph.
+    #[must_use]
     pub fn covers(&self, ch: char) -> bool {
         self.font.charmap().map_unicode(ch).is_some_and(|g| g.to_u32() != 0)
     }
 
     /// Whether the face has color glyph tables (`COLR` or bitmap strikes).
+    #[must_use]
     pub fn has_color(&self) -> bool {
         !self.font.bitmap_strikes().is_empty() || !self.font.color_glyphs().is_empty()
     }
 
     /// Ascent above the baseline in design units per em.
+    #[must_use]
     pub fn ascent_em(&self) -> f32 {
         self.ascent / self.units_per_em
     }
 
     /// Descent below the baseline (positive) in design units per em.
+    #[must_use]
     pub fn descent_em(&self) -> f32 {
         self.descent / self.units_per_em
     }
@@ -156,6 +162,7 @@ impl Default for FontSystem {
 
 impl FontSystem {
     /// Database containing only the bundled OFL faces.
+    #[must_use]
     pub fn new() -> Self {
         let mut db = Database::new();
         let mut family_of = |data: &'static [u8]| -> String {
@@ -235,6 +242,7 @@ impl FontSystem {
     }
 
     /// Number of faces in the database (bundled included).
+    #[must_use]
     pub fn face_count(&self) -> usize {
         self.db.len()
     }

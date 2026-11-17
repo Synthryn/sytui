@@ -509,7 +509,7 @@ fn extension_manifest_matches_versioned_palette_and_rich_grammar() {
             );
             let mut old = bytes;
             old[6] = 2;
-            assert!(crate::StyleExtensionRegistry::from_bytes(&old).is_err());
+            crate::StyleExtensionRegistry::from_bytes(&old).unwrap_err();
             let mut old = crate::StyleExtensionRegistry::new("plugin.palette", Revision::new(0, 2))
                 .expect("old registry");
             assert!(old.register_variant(variant).is_err());
@@ -547,12 +547,9 @@ fn extension_manifest_matches_versioned_palette_and_rich_grammar() {
 #[test]
 fn historical_catalogue_revision_is_rejected() {
     let current = StyleCatalog::try_canonical().expect("current");
-    assert!(
-        StyleCatalog::new_with_registry_revision(
+    StyleCatalog::new_with_registry_revision(
             sytui_protocol::Revision::new(0, 12),
             current.registry_revision(),
             current.entries().iter().cloned(),
-        )
-        .is_err()
-    );
+        ).unwrap_err();
 }

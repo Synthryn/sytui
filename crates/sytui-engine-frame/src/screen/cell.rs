@@ -96,6 +96,7 @@ impl<'a> ScreenGlyphInput<'a> {
 
 impl ScreenCell {
     /// Return an empty cell value.
+    #[must_use]
     pub const fn empty() -> Self {
         Self {
             glyph: None,
@@ -110,41 +111,49 @@ impl ScreenCell {
     }
 
     /// Return the retained grapheme identity, if any.
+    #[must_use]
     pub const fn glyph_id(self) -> Option<GlyphId> {
         self.glyph
     }
 
     /// Return the retained style identity.
+    #[must_use]
     pub const fn style(self) -> TextStyle {
         self.style
     }
 
     /// Return whether this is a head, continuation, or empty cell.
+    #[must_use]
     pub const fn role(self) -> CellRole {
         self.role
     }
 
     /// Return whether this cell is selected.
+    #[must_use]
     pub const fn selected(self) -> bool {
         self.selected
     }
 
     /// Return whether this cell is selected by the renderer-wide selection.
+    #[must_use]
     pub const fn renderer_selected(self) -> bool {
         self.renderer_selected
     }
 
     /// Return whether this cell participates in renderer text selection.
+    #[must_use]
     pub const fn selectable(self) -> bool {
         self.selectable
     }
 
     /// Return whether this cell carries a cursor marker.
+    #[must_use]
     pub const fn cursor(self) -> bool {
         self.cursor
     }
 
     /// Return whether this cell has no grapheme owner.
+    #[must_use]
     pub const fn is_empty(self) -> bool {
         self.glyph.is_none()
     }
@@ -169,51 +178,61 @@ pub struct ScreenGlyph {
 
 impl ScreenGlyph {
     /// Return this glyph's stable identity.
+    #[must_use]
     pub const fn id(&self) -> GlyphId {
         self.id
     }
 
     /// Return display-ready grapheme text.
+    #[must_use]
     pub fn text(&self) -> &str {
         &self.text
     }
 
     /// Return the number of terminal cells occupied by this glyph.
+    #[must_use]
     pub const fn width(&self) -> usize {
         self.width
     }
 
     /// Return the style retained with this glyph.
+    #[must_use]
     pub const fn style(&self) -> TextStyle {
         self.style
     }
 
     /// Return the concatenated source-byte range represented by this glyph.
+    #[must_use]
     pub const fn source_range(&self) -> (usize, usize) {
         (self.source_start, self.source_end)
     }
 
     /// Return the concatenated UTF-16 source range represented by this glyph.
+    #[must_use]
     pub const fn source_utf16_range(&self) -> (usize, usize) {
         (self.source_utf16_start, self.source_utf16_end)
     }
 
     /// Return whether this glyph has an authored source range.
+    #[must_use]
     pub const fn source_tracked(&self) -> bool {
         self.source_tracked
     }
 
     /// Return the retained node identity that painted this glyph, if known.
+    #[must_use]
     pub const fn source_owner(&self) -> Option<u64> {
         self.source_owner
     }
 
     /// Return whether this grapheme participates in renderer text selection.
+    #[must_use]
     pub const fn selectable(&self) -> bool {
         self.selectable
     }
 
     /// Return the number of cells that reference this glyph.
+    #[must_use]
     pub const fn references(&self) -> usize {
         self.references
     }

@@ -35,31 +35,37 @@ pub struct StyleEnvironmentGenerations {
 
 impl StyleEnvironmentGenerations {
     /// Construct explicit capability-profile, route, and motion generations.
+    #[must_use]
     pub const fn new(profile: u64, route: u64, motion: u64) -> Self {
         Self { profile, route, motion }
     }
 
     /// Construct generations sharing one session/profile generation.
+    #[must_use]
     pub const fn for_generation(generation: u64) -> Self {
         Self::new(generation, generation, generation)
     }
 
     /// Return capability-profile generation.
+    #[must_use]
     pub const fn profile(self) -> u64 {
         self.profile
     }
 
     /// Return route/session generation.
+    #[must_use]
     pub const fn route(self) -> u64 {
         self.route
     }
 
     /// Return reduced-motion generation.
+    #[must_use]
     pub const fn motion(self) -> u64 {
         self.motion
     }
 
     /// Return the generation used by one catalog context scope.
+    #[must_use]
     pub const fn for_context(self, generation: StyleContextGeneration) -> u64 {
         match generation {
             StyleContextGeneration::CapabilityProfile => self.profile,
@@ -98,21 +104,25 @@ impl StyleVariantDecision {
     }
 
     /// Return whether the variant is active.
+    #[must_use]
     pub const fn is_active(self) -> bool {
         self.active
     }
 
     /// Return the runtime dependency consulted by the variant.
+    #[must_use]
     pub const fn dependency(self) -> StyleCatalogDependency {
         self.dependency
     }
 
     /// Return the invalidating generation scope.
+    #[must_use]
     pub const fn generation(self) -> StyleContextGeneration {
         self.generation
     }
 
     /// Return the reason when the variant is inactive.
+    #[must_use]
     pub const fn reason(self) -> Option<StyleVariantReasonCode> {
         self.reason
     }
@@ -133,6 +143,7 @@ pub enum StyleVariantReasonCode {
 
 impl StyleVariantReasonCode {
     /// Return the stable machine-readable code.
+    #[must_use]
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::UnsupportedVariant => "variant-unsupported",
@@ -153,21 +164,25 @@ pub struct StyleEnvironmentInvalidation {
 
 impl StyleEnvironmentInvalidation {
     /// Return whether capability-profile variants must be recomputed.
+    #[must_use]
     pub const fn profile_changed(self) -> bool {
         self.profile_changed
     }
 
     /// Return whether route variants must be recomputed.
+    #[must_use]
     pub const fn route_changed(self) -> bool {
         self.route_changed
     }
 
     /// Return whether reduced-motion variants must be recomputed.
+    #[must_use]
     pub const fn motion_changed(self) -> bool {
         self.motion_changed
     }
 
     /// Return whether this change affects one catalog dependency.
+    #[must_use]
     pub const fn affects(self, dependency: StyleCatalogDependency) -> bool {
         match dependency {
             StyleCatalogDependency::Capability => self.profile_changed,
@@ -178,11 +193,13 @@ impl StyleEnvironmentInvalidation {
     }
 
     /// Return whether this change affects a catalog variant contract.
+    #[must_use]
     pub const fn affects_contract(self, contract: StyleVariantContract) -> bool {
         self.affects(contract.dependency())
     }
 
     /// Return whether no environment-dependent style needs recomputation.
+    #[must_use]
     pub const fn is_empty(self) -> bool {
         !self.profile_changed && !self.route_changed && !self.motion_changed
     }
@@ -199,6 +216,7 @@ pub struct StyleEnvironment {
 
 impl StyleEnvironment {
     /// Construct an environment whose expected generations come from evidence.
+    #[must_use]
     pub const fn new(
         capabilities: StyleCapabilityEvidence,
         route: StyleRouteEvidence,
@@ -217,6 +235,7 @@ impl StyleEnvironment {
     }
 
     /// Construct an environment with one expected session/profile generation.
+    #[must_use]
     pub const fn for_generation(
         generation: u64,
         capabilities: StyleCapabilityEvidence,
@@ -232,6 +251,7 @@ impl StyleEnvironment {
     }
 
     /// Construct an environment with explicit expected generations.
+    #[must_use]
     pub const fn with_generations(
         generations: StyleEnvironmentGenerations,
         capabilities: StyleCapabilityEvidence,
@@ -242,6 +262,7 @@ impl StyleEnvironment {
     }
 
     /// Construct an all-unknown environment for one generation.
+    #[must_use]
     pub const fn unknown(generation: u64) -> Self {
         Self::for_generation(
             generation,
@@ -252,21 +273,25 @@ impl StyleEnvironment {
     }
 
     /// Return the capability evidence.
+    #[must_use]
     pub const fn capabilities(self) -> StyleCapabilityEvidence {
         self.capabilities
     }
 
     /// Return the route evidence.
+    #[must_use]
     pub const fn route(self) -> StyleRouteEvidence {
         self.route
     }
 
     /// Return the reduced-motion evidence.
+    #[must_use]
     pub const fn motion(self) -> StyleMotionEvidence {
         self.motion
     }
 
     /// Return expected generation values.
+    #[must_use]
     pub const fn generations(self) -> StyleEnvironmentGenerations {
         self.generations
     }
@@ -405,26 +430,31 @@ pub struct StyleAppearanceDecision {
 
 impl StyleAppearanceDecision {
     /// Return the requested visual tier.
+    #[must_use]
     pub const fn requested(self) -> StyleCapabilityTier {
         self.requested
     }
 
     /// Return the selected visual tier, if evidence permits one.
+    #[must_use]
     pub const fn selected(self) -> Option<StyleCapabilityTier> {
         self.selected
     }
 
     /// Return the downgrade reason, if the requested tier was unavailable.
+    #[must_use]
     pub const fn reason(self) -> Option<StyleCapabilityReasonCode> {
         self.reason
     }
 
     /// Return whether this decision leaves required function untouched.
+    #[must_use]
     pub const fn preserves_function(self) -> bool {
         self.preserves_function
     }
 
     /// Return whether this decision changed only appearance.
+    #[must_use]
     pub fn is_downgraded(self) -> bool {
         self.selected != Some(self.requested)
     }

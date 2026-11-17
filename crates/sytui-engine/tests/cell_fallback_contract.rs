@@ -223,5 +223,5 @@ fn fallback_containers_and_descendants_are_inert_to_native_focus_geometry() {
     assert!(candidates.iter().any(|candidate| candidate.id == 3));
     assert!(candidates.iter().all(|candidate| ![5, 6].contains(&candidate.id)));
     let fallback_source = FocusQuery::new(&layout.placements, &targets, 6, FocusDirection::Down);
-    assert!(FocusGeometry::candidates(&fallback_source).is_err());
+    FocusGeometry::candidates(&fallback_source).unwrap_err();
 }

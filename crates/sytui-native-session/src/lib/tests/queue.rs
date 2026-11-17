@@ -8,9 +8,9 @@ fn disposal_cancels_input_output_and_rejects_late_native_work() {
     session.dispose_handle().expect("dispose");
 
     assert_eq!(session.wake_count_handle(), 0);
-    assert!(session.commit_handle(&batch(2)).is_err());
-    assert!(session.feed_input_handle(b"y").is_err());
-    assert!(session.drain_output_handle(10).is_err());
+    session.commit_handle(&batch(2)).unwrap_err();
+    session.feed_input_handle(b"y").unwrap_err();
+    session.drain_output_handle(10).unwrap_err();
 }
 
 #[test]
@@ -88,7 +88,7 @@ fn bounded_queue_rejects_before_engine_mutation() {
     let error = session.commit_handle(&batch(2)).expect_err("full queue rejects");
     assert_eq!(error.kind(), BindingErrorKind::InvalidState);
     assert_eq!(drain_ready_events(&session, 1).len(), 1);
-    assert!(session.commit_handle(&batch(2)).is_ok());
+    session.commit_handle(&batch(2)).unwrap();
 }
 
 #[test]
@@ -112,7 +112,7 @@ fn stalled_output_backpressures_on_record_count_and_resumes_fifo() {
         assert!(state.pending_output_bytes() <= state.maximum_output);
         assert!(state.output_capacity_waiting);
         assert!(state.completed.is_empty());
-    }
+    };
     assert_eq!(session.pending_ready_events_handle().expect("ready events"), 0);
 
     let first = session
@@ -364,6 +364,10 @@ fn a_lone_oversized_commit_is_admitted_and_drains_to_zero() {
 
     session.commit_with_context_handle(&bytes, context).expect("a lone oversized item is admitted");
     wait_for_ready_events(&session);
+    #[expect(
+        clippy::let_underscore_must_use,
+        reason = "the outcome is asserted separately; this only drains pending state"
+    )]
     let _ = session.drain_events_handle(1);
     assert!(
         crate::test_wait::wait_until(|| {
@@ -380,7 +384,7 @@ fn permanent_resident_refusal_is_distinct_from_the_drainable_queue_refusal() {
     {
         let mut state = session.state.lock().assert_value("state");
         state.rich_presented_bytes = state.maximum_resident_work_bytes;
-    }
+    };
     // Input that can never fit is refused at once, and says the limit is resident, not a
     // queue that a drain would empty: hosts retry the latter and fail fast on the former.
     let error = session.feed_input_handle(b"x").expect_err("resident limit refuses input");
@@ -393,7 +397,7 @@ fn permanent_resident_refusal_is_distinct_from_the_drainable_queue_refusal() {
         let mut state = session.state.lock().assert_value("state");
         state.rich_presented_bytes = 0;
         state.pending_work_bytes = state.maximum_pending_work_bytes;
-    }
+    };
     let error = session.feed_input_handle(b"x").expect_err("full queue refuses input");
     session.state.lock().assert_value("state").pending_work_bytes = 0;
     assert!(error.message().contains("queue is full"), "{}", error.message());
@@ -406,7 +410,7 @@ fn control_signals_are_admitted_past_the_queue_byte_bound() {
     {
         let mut state = session.state.lock().assert_value("state");
         state.pending_work_bytes = state.maximum_pending_work_bytes + 1;
-    }
+    };
     let error = session.signal_handle("suspend").expect_err("ordinary input is refused");
     assert!(error.message().contains("queue is full"), "{}", error.message());
     for signal in ["interrupt", "terminate", "quit", "hangup"] {
@@ -679,6 +683,10 @@ fn bounded_commit_close_corpus_has_no_late_wake_or_panic() {
         let bytes = batch(transaction);
         let join = std::thread::spawn(move || {
             ready.wait();
+            #[expect(
+                clippy::let_underscore_must_use,
+                reason = "the child may already have exited; cleanup is best effort"
+            )]
             let _ = writer.commit_handle(&bytes);
         });
 

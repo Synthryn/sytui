@@ -141,7 +141,7 @@ fn canonical_cascade_admits_only_winner_clones_and_settles_scratch() {
     assert_eq!(input.owned_storage_bytes(), Some(input_bytes));
     assert_eq!(quota.held, input_bytes);
     quota.limit = input_bytes;
-    assert!(StyleCascade::new(catalog).resolve_with_budget(&input, &[], &mut quota).is_err());
+    StyleCascade::new(catalog).resolve_with_budget(&input, &[], &mut quota).unwrap_err();
     assert_eq!(quota.held, input_bytes);
     quota.limit = 4 * 1024 * 1024;
     let computed = StyleCascade::new(catalog)

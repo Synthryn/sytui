@@ -29,6 +29,7 @@ impl StyleBorder {
     }
 
     /// Return a border with no visible edges.
+    #[must_use]
     pub const fn none() -> Self {
         Self {
             widths: LayoutInsets { top: 0, right: 0, bottom: 0, left: 0 },
@@ -37,11 +38,13 @@ impl StyleBorder {
     }
 
     /// Return per-edge border widths.
+    #[must_use]
     pub const fn widths(self) -> LayoutInsets {
         self.widths
     }
 
     /// Return the border color.
+    #[must_use]
     pub const fn color(self) -> PaintColor {
         self.color
     }
@@ -77,6 +80,7 @@ impl Default for OpacityIntent {
 
 impl OpacityIntent {
     /// Construct a canonical local alpha intent.
+    #[must_use]
     pub const fn alpha(value: u8) -> Self {
         match value {
             0 => Self::Transparent,
@@ -86,6 +90,7 @@ impl OpacityIntent {
     }
 
     /// Construct a canonical group alpha intent.
+    #[must_use]
     pub const fn group(value: u8) -> Self {
         match value {
             0 => Self::Transparent,
@@ -95,6 +100,7 @@ impl OpacityIntent {
     }
 
     /// Return the effective alpha channel.
+    #[must_use]
     pub const fn value(self) -> u8 {
         match self {
             Self::Opaque => u8::MAX,
@@ -109,6 +115,7 @@ impl OpacityIntent {
     }
 
     /// Return the explicit cell alpha fallback.
+    #[must_use]
     pub const fn cell_fallback(self) -> CellOpacityFallback {
         match self.canonical() {
             Self::Opaque => CellOpacityFallback::Opaque,
@@ -207,6 +214,7 @@ impl GradientDirection {
 
     /// Unit direction of the gradient line for a `width` x `height` box, with
     /// y growing downward.
+    #[must_use]
     pub fn unit_vector(self, width: f64, height: f64) -> (f64, f64) {
         match self {
             Self::Angle(degrees) => {
@@ -277,38 +285,45 @@ impl StylePaint {
     }
 
     /// Return foreground color.
+    #[must_use]
     pub const fn foreground(&self) -> PaintColor {
         self.foreground
     }
 
     /// Return the declared solid background.
+    #[must_use]
     pub const fn background(&self) -> PaintColor {
         self.background
     }
 
     /// Return border intent.
+    #[must_use]
     pub const fn border(&self) -> StyleBorder {
         self.border
     }
 
     /// Return uniform radius.
+    #[must_use]
     pub const fn radius(&self) -> u32 {
         self.radius
     }
 
     /// Return rich gradient intent.
+    #[must_use]
     pub fn gradient(&self) -> Option<&StyleGradientValue> {
         self.gradient.as_ref()
     }
 
     /// Return the authored gradient direction; `None` keeps the default
     /// top-left to bottom-right line.
+    #[must_use]
     pub const fn gradient_direction(&self) -> Option<GradientDirection> {
         self.gradient_direction
     }
 
     /// Return the effective corner radii: each corner override, else the
     /// uniform radius.
+    #[must_use]
     pub fn radii(&self) -> crate::CornerRadii {
         let [top_left, top_right, bottom_right, bottom_left] =
             self.corner_radii.map(|corner| corner.unwrap_or(self.radius));
@@ -327,39 +342,46 @@ impl StylePaint {
     }
 
     /// Whether the shadow paints inside the box (CSS `inset`).
+    #[must_use]
     pub const fn shadow_inset(&self) -> bool {
         self.shadow_inset
     }
 
     /// Paint the shadow inside the box instead of outside it.
+    #[must_use]
     pub const fn with_shadow_inset(mut self, inset: bool) -> Self {
         self.shadow_inset = inset;
         self
     }
 
     /// How the gradient maps the box to its stops.
+    #[must_use]
     pub const fn gradient_shape(&self) -> crate::GradientShape {
         self.gradient_shape
     }
 
     /// Paint the gradient with the given shape instead of along a line.
+    #[must_use]
     pub const fn with_gradient_shape(mut self, shape: crate::GradientShape) -> Self {
         self.gradient_shape = shape;
         self
     }
 
     /// Set the gradient direction.
+    #[must_use]
     pub const fn with_gradient_direction(mut self, direction: Option<GradientDirection>) -> Self {
         self.gradient_direction = direction;
         self
     }
 
     /// Return rich shadow intent.
+    #[must_use]
     pub const fn shadow(&self) -> Option<StyleShadowValue> {
         self.shadow
     }
 
     /// Return opacity intent.
+    #[must_use]
     pub const fn opacity(&self) -> OpacityIntent {
         self.opacity
     }
@@ -382,6 +404,7 @@ impl StylePaint {
     }
 
     /// Return the cell-safe paint mapping.
+    #[must_use]
     pub fn cell_fallback(&self) -> CellPaintFallback {
         let gradient = self
             .gradient

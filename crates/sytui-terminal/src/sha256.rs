@@ -1,6 +1,7 @@
 //! SHA-256 for digests that must not depend on a crypto crate.
 
 /// Compute a lowercase SHA-256 digest without adding a crypto dependency.
+#[must_use]
 pub fn sha256_hex(bytes: &[u8]) -> String {
     const K: [u32; 64] = [
         0x428a_2f98,
@@ -97,6 +98,10 @@ pub fn sha256_hex(bytes: &[u8]) -> String {
     let mut output = String::with_capacity(64);
     for word in state {
         use std::fmt::Write as _;
+        #[expect(
+            clippy::let_underscore_must_use,
+            reason = "formatting into an in-memory buffer cannot fail"
+        )]
         let _ = write!(output, "{word:08x}");
     }
     output

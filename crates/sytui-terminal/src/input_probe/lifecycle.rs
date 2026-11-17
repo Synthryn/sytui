@@ -452,26 +452,46 @@ impl InputProbe {
         );
         match kind {
             InputProbeKind::Focus => {
+                #[expect(
+                    clippy::let_underscore_must_use,
+                    reason = "a rejected or redundant update leaves the owner state unchanged by contract"
+                )]
                 let _ = self.state.capabilities.set_focus(record);
             }
             InputProbeKind::BracketedPaste => {
+                #[expect(
+                    clippy::let_underscore_must_use,
+                    reason = "a rejected or redundant update leaves the owner state unchanged by contract"
+                )]
                 let _ = self.state.capabilities.set_bracketed_paste(record);
             }
             InputProbeKind::MouseCell => {
                 let mouse = self.state.capabilities.mouse;
                 if let Ok(mouse) = mouse.with_evidence(crate::MouseProtocol::Cell, record) {
+                    #[expect(
+                        clippy::let_underscore_must_use,
+                        reason = "a rejected or redundant update leaves the owner state unchanged by contract"
+                    )]
                     let _ = self.state.capabilities.set_mouse(mouse);
                 }
             }
             InputProbeKind::MouseMotion => {
                 let mouse = self.state.capabilities.mouse;
                 if let Ok(mouse) = mouse.with_motion_evidence(record) {
+                    #[expect(
+                        clippy::let_underscore_must_use,
+                        reason = "a rejected or redundant update leaves the owner state unchanged by contract"
+                    )]
                     let _ = self.state.capabilities.set_mouse(mouse);
                 }
             }
             InputProbeKind::MousePixel => {
                 let mouse = self.state.capabilities.mouse;
                 if let Ok(mouse) = mouse.with_evidence(crate::MouseProtocol::Pixel, record) {
+                    #[expect(
+                        clippy::let_underscore_must_use,
+                        reason = "a rejected or redundant update leaves the owner state unchanged by contract"
+                    )]
                     let _ = self.state.capabilities.set_mouse(mouse);
                 }
             }

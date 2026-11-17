@@ -231,6 +231,7 @@ impl StyleAssignmentRecorder {
         self.entries.remove(target);
     }
 
+    #[must_use]
     pub fn finish(self) -> StyleAssignmentInspection {
         let mut entries = Vec::with_capacity(self.entries.len());
         entries.extend(self.entries.into_values());
@@ -277,6 +278,7 @@ pub enum StyleLengthInspection {
 
 impl StyleLengthInspection {
     /// Return the stable length-kind code.
+    #[must_use]
     pub const fn kind(self) -> &'static str {
         match self {
             Self::Auto => "auto",
@@ -327,6 +329,7 @@ pub enum StyleValueInspection {
 
 impl StyleValueInspection {
     /// Return the canonical value kind.
+    #[must_use]
     pub const fn kind(self) -> StyleValueKind {
         match self {
             Self::Boolean(_) => StyleValueKind::Boolean,
@@ -346,11 +349,13 @@ impl StyleValueInspection {
     }
 
     /// Return the stable value-kind code.
+    #[must_use]
     pub const fn kind_code(self) -> &'static str {
         self.kind().as_str()
     }
 
     /// Return whether this summary intentionally omits a source value.
+    #[must_use]
     pub const fn is_redacted(self) -> bool {
         matches!(
             self,
@@ -367,11 +372,13 @@ impl StyleValueInspection {
 /// Checked arithmetic shared by every owned-allocation sizing method.
 pub mod storage {
     /// Bytes owned by one `Vec` allocation with `capacity` elements of `T`.
+    #[must_use]
     pub const fn vec_bytes<T>(capacity: usize) -> Option<usize> {
         capacity.checked_mul(core::mem::size_of::<T>())
     }
 
     /// Checked addition of two allocation sizes.
+    #[must_use]
     pub const fn add(left: usize, right: usize) -> Option<usize> {
         left.checked_add(right)
     }

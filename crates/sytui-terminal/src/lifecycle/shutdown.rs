@@ -32,6 +32,10 @@ where
 {
     fn drop(&mut self) {
         if self.restore_on_drop {
+            #[expect(
+                clippy::let_underscore_must_use,
+                reason = "best-effort cleanup; the entry may already be gone and no caller can act on a failure"
+            )]
             let _ = self.restore();
         }
     }

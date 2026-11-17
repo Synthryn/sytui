@@ -120,6 +120,10 @@ pub(super) fn json_string(value: &str) -> String {
             '\r' => output.push_str("\\r"),
             '\t' => output.push_str("\\t"),
             character if character.is_control() => {
+                #[expect(
+                    clippy::let_underscore_must_use,
+                    reason = "formatting into an in-memory buffer cannot fail"
+                )]
                 let _ = write!(output, "\\u{:04x}", u32::from(character));
             }
             character => output.push(character),
@@ -137,6 +141,10 @@ fn gradient_literal(value: Option<&StyleGradient>) -> String {
             if index != 0 {
                 output.push_str(", ");
             }
+            #[expect(
+                clippy::let_underscore_must_use,
+                reason = "formatting into an in-memory buffer cannot fail"
+            )]
             let _ = write!(output, "{{ position: {}, color: ", stop.position());
             paint_color_literal(&mut output, stop.color());
             output.push_str(" }");
@@ -152,6 +160,10 @@ fn gradient_literal(value: Option<&StyleGradient>) -> String {
 fn shadow_literal(value: Option<&StyleShadow>) -> String {
     let mut output = String::from("{ kind: \"shadow\", value: ");
     if let Some(value) = value {
+        #[expect(
+            clippy::let_underscore_must_use,
+            reason = "formatting into an in-memory buffer cannot fail"
+        )]
         let _ = write!(
             output,
             "{{ offset: {{ x: {}, y: {} }}, blurRadius: {}, spread: {}, color: ",
@@ -172,6 +184,10 @@ fn shadow_literal(value: Option<&StyleShadow>) -> String {
 fn paint_color_literal(output: &mut String, color: &StylePaintColor) {
     match color {
         StylePaintColor::Rgba(value) => {
+            #[expect(
+                clippy::let_underscore_must_use,
+                reason = "formatting into an in-memory buffer cannot fail"
+            )]
             let _ = write!(
                 output,
                 "{{ kind: \"rgba\", red: {}, green: {}, blue: {}, alpha: {} }}",
@@ -182,12 +198,24 @@ fn paint_color_literal(output: &mut String, color: &StylePaintColor) {
             output.push_str("\"terminal-default\"");
         }
         StylePaintColor::Semantic(StyleSemanticColor::Token(token)) => {
+            #[expect(
+                clippy::let_underscore_must_use,
+                reason = "formatting into an in-memory buffer cannot fail"
+            )]
             let _ = write!(output, "{{ kind: \"token\", name: {} }}", json_string(token));
         }
         StylePaintColor::Semantic(StyleSemanticColor::Ansi16(index)) => {
+            #[expect(
+                clippy::let_underscore_must_use,
+                reason = "formatting into an in-memory buffer cannot fail"
+            )]
             let _ = write!(output, "{{ kind: \"ansi16\", index: {index} }}");
         }
         StylePaintColor::Semantic(StyleSemanticColor::Ansi256(index)) => {
+            #[expect(
+                clippy::let_underscore_must_use,
+                reason = "formatting into an in-memory buffer cannot fail"
+            )]
             let _ = write!(output, "{{ kind: \"ansi256\", index: {index} }}");
         }
     }

@@ -71,6 +71,10 @@ fn direct_physical_output_child() {
         Ok(()) => std::process::exit(0),
         Err(error) => {
             let message = format!("{error}\n");
+            #[expect(
+                clippy::let_underscore_must_use,
+                reason = "test diagnostic on stderr; a failed write has no recovery path"
+            )]
             let _ = rustix::io::write(rustix::stdio::stderr(), message.as_bytes());
             std::process::exit(1);
         }
@@ -196,7 +200,15 @@ fn wait_bounded(child: &mut Child) -> std::io::Result<std::process::ExitStatus> 
             return Ok(status);
         }
         if started.elapsed() >= Duration::from_secs(4) {
+            #[expect(
+                clippy::let_underscore_must_use,
+                reason = "the child may already have exited; cleanup is best effort"
+            )]
             let _ = child.kill();
+            #[expect(
+                clippy::let_underscore_must_use,
+                reason = "the child may already have exited; cleanup is best effort"
+            )]
             let _ = child.wait();
             return Err(std::io::Error::new(
                 std::io::ErrorKind::TimedOut,

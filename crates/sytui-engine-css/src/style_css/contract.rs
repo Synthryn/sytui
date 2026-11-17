@@ -18,6 +18,7 @@ pub enum ContractError {
     Trailing,
 }
 impl ContractError {
+    #[must_use]
     pub const fn code(self) -> &'static str {
         match self {
             Self::Limit => "tailwind_record.limit",

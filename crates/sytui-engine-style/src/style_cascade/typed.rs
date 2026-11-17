@@ -17,6 +17,7 @@ pub struct StyleCascadeTypedDeclaration {
 
 impl StyleCascadeTypedDeclaration {
     /// Construct an active typed declaration in one cascade layer.
+    #[must_use]
     pub fn new(
         layer: StyleCascadeLayer,
         property: StylePropertyId,
@@ -33,6 +34,7 @@ impl StyleCascadeTypedDeclaration {
     }
 
     /// Construct a typed declaration with an explicit active result.
+    #[must_use]
     pub fn conditional(
         layer: StyleCascadeLayer,
         property: StylePropertyId,
@@ -50,6 +52,7 @@ impl StyleCascadeTypedDeclaration {
     }
 
     /// Construct an active typed declaration while retaining token metadata.
+    #[must_use]
     pub fn with_token_provenance(
         layer: StyleCascadeLayer,
         property: StylePropertyId,
@@ -74,31 +77,37 @@ impl StyleCascadeTypedDeclaration {
     }
 
     /// Return this declaration's priority metadata.
+    #[must_use]
     pub const fn priority(&self) -> StyleCascadePriority {
         self.priority
     }
 
     /// Return the declaration's precedence layer.
+    #[must_use]
     pub const fn layer(&self) -> StyleCascadeLayer {
         self.layer
     }
 
     /// Return the canonical property identity.
+    #[must_use]
     pub const fn property(&self) -> StylePropertyId {
         self.property
     }
 
     /// Return the typed declaration value.
+    #[must_use]
     pub const fn value(&self) -> &CompiledStyleValue {
         &self.value
     }
 
     /// Return whether the declaration participates in resolution.
+    #[must_use]
     pub const fn is_active(&self) -> bool {
         self.active
     }
 
     /// Return retained utility-token metadata, when applicable.
+    #[must_use]
     pub const fn token_provenance(&self) -> Option<&UtilityTokenProvenance> {
         self.token_provenance.as_ref()
     }
@@ -113,6 +122,7 @@ pub struct StyleCascadeTypedInput {
 
 impl StyleCascadeTypedInput {
     /// Construct an empty typed cascade input.
+    #[must_use]
     pub const fn new() -> Self {
         Self { declarations: Vec::new(), slots: Vec::new() }
     }
@@ -201,21 +211,25 @@ impl StyleCascadeTypedInput {
     }
 
     /// Return declarations in submitted order.
+    #[must_use]
     pub fn declarations(&self) -> &[StyleCascadeTypedDeclaration] {
         &self.declarations
     }
 
     /// Return runtime slots in stable allocation order.
+    #[must_use]
     pub fn slots(&self) -> &[StyleValueSlot] {
         &self.slots
     }
 
     /// Return the number of typed declarations.
+    #[must_use]
     pub fn len(&self) -> usize {
         self.declarations.len()
     }
 
     /// Return whether no typed declarations were submitted.
+    #[must_use]
     pub fn is_empty(&self) -> bool {
         self.declarations.is_empty()
     }
@@ -232,26 +246,31 @@ pub struct StyleCascadeTypedValue {
 
 impl StyleCascadeTypedValue {
     /// Return the winning typed value.
+    #[must_use]
     pub const fn value(&self) -> &CompiledStyleValue {
         &self.value
     }
 
     /// Return the winning declaration's priority metadata.
+    #[must_use]
     pub const fn priority(&self) -> StyleCascadePriority {
         self.priority
     }
 
     /// Return the winning layer and declaration order.
+    #[must_use]
     pub const fn provenance(&self) -> StyleCascadeProvenance {
         self.provenance
     }
 
     /// Return utility-token metadata for a class winner, when applicable.
+    #[must_use]
     pub const fn token_provenance(&self) -> Option<&UtilityTokenProvenance> {
         self.token_provenance.as_ref()
     }
 
     /// Return token metadata as a source alias.
+    #[must_use]
     pub const fn source(&self) -> Option<&UtilityTokenProvenance> {
         self.token_provenance()
     }
@@ -266,6 +285,7 @@ pub struct TypedComputedStyle {
 
 impl TypedComputedStyle {
     /// Return a winning typed value by property identifier.
+    #[must_use]
     pub fn get(&self, property: StylePropertyId) -> Option<&StyleCascadeTypedValue> {
         self.values.get(&property)
     }
@@ -281,6 +301,7 @@ impl TypedComputedStyle {
     }
 
     /// Return all winners in ascending canonical property order.
+    #[must_use]
     pub fn values(&self) -> &BTreeMap<StylePropertyId, StyleCascadeTypedValue> {
         &self.values
     }
@@ -291,16 +312,19 @@ impl TypedComputedStyle {
     }
 
     /// Return runtime slots in stable allocation order.
+    #[must_use]
     pub fn slots(&self) -> &[StyleValueSlot] {
         &self.slots
     }
 
     /// Return the number of canonical properties retained.
+    #[must_use]
     pub fn len(&self) -> usize {
         self.values.len()
     }
 
     /// Return whether no canonical properties were retained.
+    #[must_use]
     pub fn is_empty(&self) -> bool {
         self.values.is_empty()
     }

@@ -198,6 +198,10 @@ fn follow_up_frame(
         Ok(_) => {}
         Err(CommittedFrameError::Preparation(_)) => return Step::Retry,
         Err(CommittedFrameError::Output(error)) => {
+            #[expect(
+                clippy::let_underscore_must_use,
+                reason = "the outcome is asserted separately; this only drains pending state"
+            )]
             let _ = runtime.terminal.take_output(usize::MAX);
             fail_closed(state, signal, notifier, error);
             return Step::End;
@@ -229,10 +233,14 @@ fn follow_up_frame(
     #[cfg(test)]
     {
         guard.last_graphics = Some(frame.graphics().clone());
-    }
+    };
     rich_budget.retain_candidate(&mut guard, runtime, candidate, charge, false);
     drop(guard);
     signal.notify_all();
+    #[expect(
+        clippy::let_underscore_must_use,
+        reason = "best-effort wake notification after the outcome is already recorded"
+    )]
     let _ = notifier.dispatch_held();
     Step::Wrote(composed_deferred)
 }
@@ -260,6 +268,10 @@ fn fail_closed(
         }
     }
     signal.notify_all();
+    #[expect(
+        clippy::let_underscore_must_use,
+        reason = "best-effort wake notification after the outcome is already recorded"
+    )]
     let _ = notifier.dispatch_held();
 }
 

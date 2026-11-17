@@ -54,11 +54,13 @@ impl EngineError {
     }
 
     /// Returns the classification of this error.
+    #[must_use]
     pub const fn kind(&self) -> EngineErrorKind {
         self.kind
     }
 
     /// Returns the human-readable error message.
+    #[must_use]
     pub fn message(&self) -> &str {
         &self.message
     }

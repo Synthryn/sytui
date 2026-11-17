@@ -106,7 +106,7 @@ fn partial_output_failure_requires_a_full_repaint_before_incremental_work() {
             "native terminal output is desynchronized; submit a full-frame recovery commit",
         )
     );
-    assert!(session.drain_output_handle(1).is_err());
+    session.drain_output_handle(1).unwrap_err();
 
     session
         .commit_with_context_handle(

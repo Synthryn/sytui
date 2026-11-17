@@ -389,6 +389,10 @@ impl KittyFrameBridge {
             } else {
                 self.images.mark_lost(image).map_err(|error| stale_error(error.to_string()))?
             };
+            #[expect(
+                clippy::let_underscore_must_use,
+                reason = "best-effort cleanup; the entry may already be gone and no caller can act on a failure"
+            )]
             let _ = self.images.remove(lost);
         }
         Ok(())

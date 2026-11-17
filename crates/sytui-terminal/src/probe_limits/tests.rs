@@ -92,7 +92,7 @@ fn every_failed_public_admission_returns_to_cell_mode() {
     let mut other = ProbeCoordinator::default();
     coordinator.mark_enhanced();
     assert_eq!(coordinator.mode(), super::ProbeMode::Enhanced);
-    assert!(coordinator.admit(request(), 0).is_ok());
+    coordinator.admit(request(), 0).unwrap();
     let foreign = other.admit(request(), 0).unwrap_or_else(|_| panic!("foreign"));
     assert!(coordinator.admit_reply_field(foreign, 1, 1).is_err());
     assert_eq!(coordinator.mode(), super::ProbeMode::Cell);

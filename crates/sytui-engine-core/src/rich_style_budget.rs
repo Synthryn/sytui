@@ -26,6 +26,7 @@ pub enum RichStyleMeasure {
 }
 
 impl RichStyleMeasure {
+    #[must_use]
     pub const fn count(self, length: usize, capacity: usize) -> usize {
         match self {
             Self::Resident => capacity,
@@ -34,6 +35,7 @@ impl RichStyleMeasure {
     }
 }
 
+#[must_use]
 pub fn vector_bytes<T>(values: &Vec<T>, measure: RichStyleMeasure) -> Option<usize> {
     measure.count(values.len(), values.capacity()).checked_mul(core::mem::size_of::<T>())
 }
@@ -58,6 +60,7 @@ impl<'a, 'b> RichStyleScope<'a, 'b> {
         Self { parent, held: owned }
     }
 
+    #[must_use]
     pub const fn checkpoint(&self) -> usize {
         self.held
     }

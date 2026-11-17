@@ -152,7 +152,7 @@ fn rich_none_and_removed_source_are_distinct_while_owners_overlap() {
     );
     let invalid = decode_style_authoring(&invalid_bytes).expect("valid envelope, invalid gradient");
     let held = quota.held;
-    assert!(compile_style_authoring(&invalid, &theme, context, &mut quota).is_err());
+    compile_style_authoring(&invalid, &theme, context, &mut quota).unwrap_err();
     assert_eq!(quota.held, held, "rejection cannot retire existing output owners");
     let empty_bytes = root_packet(1, record(vec![]));
     let empty = decode_style_authoring(&empty_bytes).expect("empty source");
@@ -227,10 +227,8 @@ fn empty_source_does_not_skip_theme_admission_or_consume_style_owners() {
     assert_eq!(quota.held, 0);
     let invalid_bytes = theme_packet(vec![("mode", text("unknown-mode"))]);
     let invalid = decode_style_authoring(&invalid_bytes).expect("valid envelope");
-    assert!(
-        compile_style_authoring(&node, &invalid, StyleAuthoringContext::default(), &mut quota)
-            .is_err()
-    );
+    compile_style_authoring(&node, &invalid, StyleAuthoringContext::default(), &mut quota)
+        .unwrap_err();
     assert_eq!(quota.held, 0);
 }
 

@@ -34,7 +34,7 @@ fn bridge_candidate_is_not_published_when_the_envelope_write_fails() {
     let mut session =
         crate::TerminalSession::open_headless(io, crate::testing::FakeTerminalPlatform::default())
             .expect("session");
-    assert!(envelope.write_to(&mut session, None).is_err());
+    envelope.write_to(&mut session, None).unwrap_err();
     assert_eq!(bridge.residency_count(), 0);
     let (_, retry) = bridge.prepare(b"", &plan, Some(&text), Some(&graphics)).expect("retry frame");
     assert!(retry.as_bytes().windows(4).any(|window| window == b"a=t,"));

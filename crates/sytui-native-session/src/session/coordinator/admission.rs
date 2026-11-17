@@ -121,7 +121,7 @@ impl NativeSession {
                 resident_bytes,
             });
             state.pending_work_bytes = pending_work_bytes;
-        }
+        };
         self.worker.notify();
         Ok(NativeTerminalControlCompletion::new(completion_receiver, Arc::clone(&self.state)))
     }
@@ -191,7 +191,7 @@ impl NativeSession {
                 resident_bytes,
             });
             state.pending_work_bytes = pending_work_bytes;
-        }
+        };
         self.worker.notify();
         Ok(NativeTerminalControlCompletion::new(completion_receiver, Arc::clone(&self.state)))
     }

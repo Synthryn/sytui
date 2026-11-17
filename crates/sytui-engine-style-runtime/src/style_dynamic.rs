@@ -36,11 +36,13 @@ impl<'catalog> StyleDynamicClassCompiler<'catalog> {
     }
 
     /// Return the canonical catalog used by this compiler.
+    #[must_use]
     pub const fn catalog(&self) -> &'catalog StyleCatalog {
         self.cache.catalog()
     }
 
     /// Return the style cache used for runtime programs.
+    #[must_use]
     pub const fn cache(&self) -> &StyleCache<'catalog> {
         &self.cache
     }
@@ -51,6 +53,7 @@ impl<'catalog> StyleDynamicClassCompiler<'catalog> {
     }
 
     /// Return cache counters and current bounded residency.
+    #[must_use]
     pub fn stats(&self) -> StyleCacheStats {
         self.cache.stats()
     }

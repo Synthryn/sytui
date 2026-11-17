@@ -154,6 +154,7 @@ pub struct ContainerQueryEvaluation {
 
 impl ContainerQueryEvaluation {
     /// Return active query identities in deterministic order.
+    #[must_use]
     pub fn active_queries(&self) -> BTreeSet<u64> {
         self.active_predicates.keys().copied().collect()
     }
@@ -176,6 +177,7 @@ impl ContainerQueryEvaluation {
     }
 
     /// Return consumers affected when this evaluation replaces a prior one.
+    #[must_use]
     pub fn invalidated_consumers(&self, previous: &Self) -> BTreeSet<ContainerIdentity> {
         let mut queries = BTreeSet::new();
         if self.generation != previous.generation {

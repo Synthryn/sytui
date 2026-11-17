@@ -183,6 +183,7 @@ impl StyleParameterValue {
     }
 
     /// Return the stable wire discriminant.
+    #[must_use]
     pub const fn tag(&self) -> u8 {
         match self {
             Self::Bool(_) => STYLE_PARAMETER_VALUE_TAG_BOOL,
@@ -199,6 +200,7 @@ impl StyleParameterValue {
     }
 
     /// Return UTF-8/opaque bytes charged against the batch text budget.
+    #[must_use]
     pub fn encoded_bytes(&self) -> usize {
         match self {
             Self::SemanticColor(StyleParameterSemanticColor::Token(value))
@@ -269,21 +271,25 @@ impl StyleParameterId {
     }
 
     /// Return the program owner identity.
+    #[must_use]
     pub const fn program(self) -> u64 {
         self.program
     }
 
     /// Return the compiler owner identity for the slot.
+    #[must_use]
     pub const fn slot_owner(self) -> u64 {
         self.slot_owner
     }
 
     /// Return the compiler generation for the slot.
+    #[must_use]
     pub const fn slot_generation(self) -> u32 {
         self.slot_generation
     }
 
     /// Return the zero-based slot index.
+    #[must_use]
     pub const fn slot_index(self) -> u32 {
         self.slot_index
     }

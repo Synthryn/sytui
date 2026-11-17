@@ -17,6 +17,7 @@ pub struct ScrollOffset {
 
 impl ScrollOffset {
     /// Creates a scroll translation.
+    #[must_use]
     pub const fn new(column: i64, row: i64) -> Self {
         Self { column, row }
     }
@@ -39,6 +40,7 @@ pub enum VisualLayer {
 
 impl VisualLayer {
     /// Returns the stable layer rank used for hit ordering.
+    #[must_use]
     pub const fn rank(self) -> u8 {
         match self {
             Self::Content => 0,
@@ -104,6 +106,7 @@ pub struct HitRegion {
 
 impl HitRegion {
     /// Creates an enabled, visible content region with no clipping.
+    #[must_use]
     pub fn new(target: HostHandle, owner: HostHandle, rect: InteractionRect) -> Self {
         Self {
             target,
@@ -207,64 +210,76 @@ pub struct HitTestResult {
 
 impl HitTestResult {
     /// Returns the target node.
+    #[must_use]
     pub const fn target(&self) -> HostHandle {
         self.target
     }
 
     /// Returns the target node (explicit handle spelling).
+    #[must_use]
     pub const fn target_handle(&self) -> HostHandle {
         self.target()
     }
 
     /// Returns the semantic owner node.
+    #[must_use]
     pub const fn owner(&self) -> HostHandle {
         self.owner
     }
 
     /// Returns the semantic owner node (explicit handle spelling).
+    #[must_use]
     pub const fn owner_handle(&self) -> HostHandle {
         self.owner()
     }
 
     /// Returns the queried column.
+    #[must_use]
     pub const fn column(&self) -> i64 {
         self.column
     }
 
     /// Returns the queried row.
+    #[must_use]
     pub const fn row(&self) -> i64 {
         self.row
     }
 
     /// Returns the visible, clipped region that matched.
+    #[must_use]
     pub const fn visible_rect(&self) -> InteractionRect {
         self.visible_rect
     }
 
     /// Returns the visual layer of the matching region.
+    #[must_use]
     pub const fn layer(&self) -> VisualLayer {
         self.layer
     }
 
     /// Returns the final paint order of the matching region.
+    #[must_use]
     pub const fn paint_order(&self) -> u64 {
         self.paint_order
     }
 
     /// Returns whether pointer capture selected this target instead of the
     /// topmost region at the queried coordinate.
+    #[must_use]
     pub const fn captured(&self) -> bool {
         self.captured
     }
 
     /// Returns whether the matched region belongs to an actionable element
     /// (one that owns a callback), which captures the pointer.
+    #[must_use]
     pub const fn actionable(&self) -> bool {
         self.actionable
     }
 
     /// Returns whether a primary press at this hit may start text selection.
     /// Text is selectable everywhere except inside actionable elements.
+    #[must_use]
     pub const fn selection_start_allowed(&self) -> bool {
         !self.actionable
     }
@@ -287,6 +302,7 @@ impl Default for HitTestIndex {
 
 impl HitTestIndex {
     /// Creates an index with the protocol-independent default region bound.
+    #[must_use]
     pub fn new() -> Self {
         Self::with_max_regions(MAX_HIT_REGIONS)
     }
@@ -295,6 +311,7 @@ impl HitTestIndex {
     ///
     /// Capacities are clamped to one and [`MAX_HIT_REGIONS`] so callers cannot
     /// accidentally request an unbounded allocation.
+    #[must_use]
     pub fn with_max_regions(max_regions: usize) -> Self {
         Self {
             regions: Vec::new(),
@@ -305,11 +322,13 @@ impl HitTestIndex {
     }
 
     /// Returns the configured region capacity.
+    #[must_use]
     pub const fn max_regions(&self) -> usize {
         self.max_regions
     }
 
     /// Returns the number of currently indexed regions.
+    #[must_use]
     pub fn region_count(&self) -> usize {
         self.regions.len()
     }
@@ -391,6 +410,7 @@ impl HitTestIndex {
     }
 
     /// Returns the active modal scope, if a modal surface gates background UI.
+    #[must_use]
     pub const fn active_modal_scope(&self) -> Option<HostHandle> {
         self.active_modal_scope
     }
@@ -422,6 +442,7 @@ impl HitTestIndex {
     }
 
     /// Returns a captured target without making it eligible by itself.
+    #[must_use]
     pub fn captured(&self, pointer_id: u64) -> Option<HostHandle> {
         self.captures.get(&pointer_id).copied()
     }

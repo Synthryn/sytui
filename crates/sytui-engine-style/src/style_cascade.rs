@@ -70,11 +70,13 @@ impl StyleCascadeLayer {
     ];
 
     /// Return the numeric precedence used when layers are resolved.
+    #[must_use]
     pub const fn precedence(self) -> u8 {
         self.rank()
     }
 
     /// Return the stable layer spelling used by diagnostics and metadata.
+    #[must_use]
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::Defaults => "defaults",
@@ -119,11 +121,13 @@ pub struct StyleCascadeDeclaration {
 
 impl StyleCascadeDeclaration {
     /// Construct an active declaration in one precedence layer.
+    #[must_use]
     pub fn new(layer: StyleCascadeLayer, property: StylePropertyId, value: StyleValue) -> Self {
         Self { layer, property, value, active: true, priority: StyleCascadePriority::default() }
     }
 
     /// Construct a declaration whose value is admitted but not applied.
+    #[must_use]
     pub fn conditional(
         layer: StyleCascadeLayer,
         property: StylePropertyId,
@@ -141,26 +145,31 @@ impl StyleCascadeDeclaration {
     }
 
     /// Return this declaration's priority metadata.
+    #[must_use]
     pub const fn priority(&self) -> StyleCascadePriority {
         self.priority
     }
 
     /// Return the declaration's precedence layer.
+    #[must_use]
     pub const fn layer(&self) -> StyleCascadeLayer {
         self.layer
     }
 
     /// Return the stable property identity receiving this declaration.
+    #[must_use]
     pub const fn property(&self) -> StylePropertyId {
         self.property
     }
 
     /// Return the typed declaration value.
+    #[must_use]
     pub const fn value(&self) -> &StyleValue {
         &self.value
     }
 
     /// Return whether this declaration participates in resolution.
+    #[must_use]
     pub const fn is_active(&self) -> bool {
         self.active
     }
@@ -174,6 +183,7 @@ pub struct StyleCascadeInput {
 
 impl StyleCascadeInput {
     /// Construct an empty cascade input.
+    #[must_use]
     pub const fn new() -> Self {
         Self { declarations: Vec::new() }
     }
@@ -259,16 +269,19 @@ impl StyleCascadeInput {
     }
 
     /// Return declarations in their submitted order.
+    #[must_use]
     pub fn declarations(&self) -> &[StyleCascadeDeclaration] {
         &self.declarations
     }
 
     /// Return the number of authored declarations.
+    #[must_use]
     pub fn len(&self) -> usize {
         self.declarations.len()
     }
 
     /// Return whether no authored declarations were submitted.
+    #[must_use]
     pub fn is_empty(&self) -> bool {
         self.declarations.is_empty()
     }
@@ -284,16 +297,19 @@ pub struct StyleCascadeValue {
 
 impl StyleCascadeValue {
     /// Return the winning typed value.
+    #[must_use]
     pub const fn value(&self) -> &StyleValue {
         &self.value
     }
 
     /// Return the underlying authored declaration's priority metadata.
+    #[must_use]
     pub const fn priority(&self) -> StyleCascadePriority {
         self.priority
     }
 
     /// Return authored provenance and any active native transition marker.
+    #[must_use]
     pub const fn provenance(&self) -> StyleCascadeProvenance {
         self.provenance
     }
@@ -307,11 +323,13 @@ pub struct ComputedStyle {
 
 impl ComputedStyle {
     /// Return a winning value by stable property identifier.
+    #[must_use]
     pub fn get(&self, property: StylePropertyId) -> Option<&StyleCascadeValue> {
         self.values.get(&property)
     }
 
     /// Return a winning value by canonical namespace and property name.
+    #[must_use]
     pub fn get_by_name<'a>(
         &'a self,
         catalog: &StyleCatalog,
@@ -333,6 +351,7 @@ impl ComputedStyle {
     }
 
     /// Return all winning values in ascending canonical property order.
+    #[must_use]
     pub fn values(&self) -> &BTreeMap<StylePropertyId, StyleCascadeValue> {
         &self.values
     }
@@ -343,11 +362,13 @@ impl ComputedStyle {
     }
 
     /// Return the number of retained canonical properties.
+    #[must_use]
     pub fn len(&self) -> usize {
         self.values.len()
     }
 
     /// Return whether no canonical properties were retained.
+    #[must_use]
     pub fn is_empty(&self) -> bool {
         self.values.is_empty()
     }
@@ -375,11 +396,13 @@ pub struct StyleCascade<'a> {
 
 impl<'a> StyleCascade<'a> {
     /// Construct a resolver over a validated canonical catalog.
+    #[must_use]
     pub const fn new(catalog: &'a StyleCatalog) -> Self {
         Self { catalog }
     }
 
     /// Return the catalog used by this resolver.
+    #[must_use]
     pub const fn catalog(&self) -> &'a StyleCatalog {
         self.catalog
     }

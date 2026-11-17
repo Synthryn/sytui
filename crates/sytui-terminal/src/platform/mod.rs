@@ -294,6 +294,10 @@ impl TerminfoReaper {
             Ok(()) => self.transferred = true,
             Err(mpsc::SendError(mut child)) => {
                 // A reaper that unexpectedly vanished cannot safely abandon its child.
+                #[expect(
+                    clippy::let_underscore_must_use,
+                    reason = "the child may already have exited; cleanup is best effort"
+                )]
                 let _ = child.kill();
                 reap_terminfo_child(child);
             }
@@ -312,6 +316,10 @@ impl Drop for TerminfoReaper {
 
 #[cfg(unix)]
 fn release_terminfo_reaper_slot(token: u64) {
+    #[expect(
+        clippy::let_underscore_must_use,
+        reason = "best-effort cleanup; the entry may already be gone and no caller can act on a failure"
+    )]
     let _ = TERMINFO_REAPER_OWNER.compare_exchange(token, 0, Ordering::AcqRel, Ordering::Acquire);
 }
 
@@ -363,6 +371,10 @@ fn reap_terminfo_child(mut child: Child) {
                 break;
             }
             Err(_) => {
+                #[expect(
+                    clippy::let_underscore_must_use,
+                    reason = "the child may already have exited; cleanup is best effort"
+                )]
                 let _ = child.kill();
                 thread::park_timeout(Duration::from_millis(100));
             }
@@ -458,6 +470,10 @@ fn terminfo_query_with(
         wait(remaining.min(TERMINFO_QUERY_POLL_INTERVAL_MICROS));
     }
 
+    #[expect(
+        clippy::let_underscore_must_use,
+        reason = "the child may already have exited; cleanup is best effort"
+    )]
     let _ = child.kill();
     let kill_started = clock.now_micros();
     let mut child_reaped = false;

@@ -494,6 +494,6 @@ mod tests {
             hit_owner: Some(String::from("@hit")),
         });
 
-        assert!(render(input).is_ok());
+        render(input).unwrap();
     }
 }

@@ -538,27 +538,32 @@ impl CallbackRegistry {
     }
 
     /// Remove one callback and any queued event for its token.
+    #[must_use]
     pub fn remove(&self, token: CallbackToken) -> bool {
         let mut state = self.state.borrow_mut();
         remove_token(&mut state, token, None)
     }
 
     /// Compatibility alias for [`Self::remove`].
+    #[must_use]
     pub fn unregister(&self, token: CallbackToken) -> bool {
         self.remove(token)
     }
 
     /// Compatibility alias for [`Self::remove`].
+    #[must_use]
     pub fn unregister_callback(&self, token: CallbackToken) -> bool {
         self.remove(token)
     }
 
     /// Compatibility alias for [`Self::remove`].
+    #[must_use]
     pub fn cancel(&self, token: CallbackToken) -> bool {
         self.remove(token)
     }
 
     /// Close the registry and drop callbacks and pending events.
+    #[must_use]
     pub fn close(&self) -> bool {
         let mut state = self.state.borrow_mut();
         if state.closed {

@@ -122,11 +122,13 @@ impl LayoutError {
     }
 
     /// Returns the failure classification.
+    #[must_use]
     pub const fn kind(&self) -> LayoutErrorKind {
         self.kind
     }
 
     /// Returns the actionable failure text.
+    #[must_use]
     pub fn message(&self) -> &str {
         &self.message
     }

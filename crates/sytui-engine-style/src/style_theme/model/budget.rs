@@ -218,9 +218,17 @@ fn diagnostic_message<B: ThemeAccounting>(
     account: &mut B,
 ) -> Result<String, B::Error> {
     let mut size = MessageBytes(0);
+    #[expect(
+        clippy::let_underscore_must_use,
+        reason = "formatting into an in-memory buffer cannot fail"
+    )]
     let _ = core::fmt::write(&mut size, arguments);
     reserve_diagnostic(registry, diagnostics, property, size.0, account)?;
     let mut message = String::with_capacity(size.0);
+    #[expect(
+        clippy::let_underscore_must_use,
+        reason = "formatting into an in-memory buffer cannot fail"
+    )]
     let _ = core::fmt::write(&mut message, arguments);
     Ok(message)
 }

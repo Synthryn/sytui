@@ -38,6 +38,7 @@ pub enum EventKind {
 }
 
 impl EventKind {
+    #[must_use]
     pub const fn tag(self) -> u8 {
         match self {
             Self::Key => EVENT_TAG_KEY,
@@ -78,6 +79,7 @@ pub enum KeyPhase {
 }
 
 impl KeyPhase {
+    #[must_use]
     pub const fn tag(self) -> u8 {
         match self {
             Self::Press => 0,
@@ -107,6 +109,7 @@ pub enum PointerPhase {
 }
 
 impl PointerPhase {
+    #[must_use]
     pub const fn tag(self) -> u8 {
         match self {
             Self::Cancel => 0,
@@ -139,6 +142,7 @@ pub enum PointerButton {
 }
 
 impl PointerButton {
+    #[must_use]
     pub const fn tag(self) -> u8 {
         match self {
             Self::None => 0,
@@ -175,6 +179,7 @@ impl Modifiers {
     const LEGACY_KNOWN: u16 = Self::SHIFT | Self::ALT | Self::CONTROL | Self::META;
     const KNOWN: u16 = Self::LEGACY_KNOWN | Self::SUPER | Self::HYPER;
 
+    #[must_use]
     pub const fn empty() -> Self {
         Self(0)
     }
@@ -212,10 +217,12 @@ impl Modifiers {
         Ok(Self(bits))
     }
 
+    #[must_use]
     pub const fn bits(self) -> u16 {
         self.0
     }
 
+    #[must_use]
     pub const fn contains(self, modifier: u16) -> bool {
         self.0 & modifier == modifier
     }
@@ -230,6 +237,7 @@ pub enum CommandOutcome {
 }
 
 impl CommandOutcome {
+    #[must_use]
     pub const fn tag(self) -> u8 {
         match self {
             Self::Accepted => 0,
@@ -257,6 +265,7 @@ pub enum DiagnosticSeverity {
 }
 
 impl DiagnosticSeverity {
+    #[must_use]
     pub const fn tag(self) -> u8 {
         match self {
             Self::Info => 0,
@@ -287,6 +296,7 @@ pub enum LifecycleOutcome {
 }
 
 impl LifecycleOutcome {
+    #[must_use]
     pub const fn tag(self) -> u8 {
         match self {
             Self::OpenStarted => 0,
@@ -368,6 +378,7 @@ pub enum SemanticEvent {
 }
 
 impl SemanticEvent {
+    #[must_use]
     pub const fn kind(&self) -> EventKind {
         match self {
             Self::Key { .. } => EventKind::Key,
@@ -380,6 +391,7 @@ impl SemanticEvent {
         }
     }
 
+    #[must_use]
     pub const fn sequence(&self) -> EventSequence {
         match self {
             Self::Key { sequence, .. }
@@ -393,6 +405,7 @@ impl SemanticEvent {
     }
 
     /// Return the conservative encoded size used for event queue admission.
+    #[must_use]
     pub fn encoded_size(&self) -> usize {
         let base = 1 + core::mem::size_of::<u64>();
         match self {
@@ -479,14 +492,17 @@ impl EventBatch {
         Ok(Self { revision, events })
     }
 
+    #[must_use]
     pub const fn revision(&self) -> Revision {
         self.revision
     }
 
+    #[must_use]
     pub fn events(&self) -> &[SemanticEvent] {
         &self.events
     }
 
+    #[must_use]
     pub fn is_empty(&self) -> bool {
         self.events.is_empty()
     }

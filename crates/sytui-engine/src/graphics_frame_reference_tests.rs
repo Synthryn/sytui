@@ -220,7 +220,7 @@ fn invalid_crop_and_unknown_resource_fail_before_mutation() {
         PaintResourceRef::image(99, 1).expect("resource"),
         PaintRect::new(0, 0, 2, 2),
     ));
-    assert!(result.is_err());
+    result.unwrap_err();
     assert!(plan.placements().is_empty());
     let reference = resource().resource();
     plan.push_resource(resource()).expect("resource");
@@ -228,7 +228,7 @@ fn invalid_crop_and_unknown_resource_fail_before_mutation() {
         GraphicsFramePlacement::new(1, reference, PaintRect::new(0, 0, 2, 2))
             .with_crop(GraphicsFrameCrop::new(1, 1, 2, 2)),
     );
-    assert!(result.is_err());
+    result.unwrap_err();
     assert!(plan.placements().is_empty());
 }
 

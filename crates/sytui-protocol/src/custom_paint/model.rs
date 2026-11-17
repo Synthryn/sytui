@@ -126,6 +126,7 @@ pub type CustomPaintValue = CustomPaintNodeValue;
 
 impl CustomPaintCapability {
     /// Return the stable wire discriminator.
+    #[must_use]
     pub const fn tag(self) -> u8 {
         match self {
             Self::KittyGraphics => 0,
@@ -147,6 +148,7 @@ impl CustomPaintCapability {
 
 impl CustomPaintSemanticRole {
     /// Return the stable wire discriminator.
+    #[must_use]
     pub const fn tag(self) -> u8 {
         match self {
             Self::Graphic => 0,
@@ -199,6 +201,7 @@ impl CustomPaintPayloadKind {
     pub const ALL: [Self; 3] = [Self::Solid, Self::Text, Self::Path];
 
     /// Return the stable wire discriminator.
+    #[must_use]
     pub const fn tag(self) -> u8 {
         match self {
             Self::Solid => 0,
@@ -208,6 +211,7 @@ impl CustomPaintPayloadKind {
     }
 
     /// Return the stable schema spelling.
+    #[must_use]
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::Solid => "solid",
@@ -219,6 +223,7 @@ impl CustomPaintPayloadKind {
 
 impl CustomPaintPayload {
     /// Return the payload schema discriminator.
+    #[must_use]
     pub const fn kind(&self) -> CustomPaintPayloadKind {
         match self {
             Self::Solid { .. } => CustomPaintPayloadKind::Solid,
@@ -228,6 +233,7 @@ impl CustomPaintPayload {
     }
 
     /// Return the payload discriminator.
+    #[must_use]
     pub const fn tag(&self) -> u8 {
         match self {
             Self::Solid { .. } => 0,
@@ -237,6 +243,7 @@ impl CustomPaintPayload {
     }
 
     /// Return the payload's text bytes.
+    #[must_use]
     pub fn text_bytes(&self) -> usize {
         match self {
             Self::Text { text } => text.len(),

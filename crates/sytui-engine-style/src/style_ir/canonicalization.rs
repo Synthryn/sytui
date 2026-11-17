@@ -20,6 +20,7 @@ impl StyleIR {
     /// variant tags, and optional values carry a one-byte presence tag. Each
     /// scalar uses a fixed-width representation; the gradient stop count is
     /// bounded by [`sytui_protocol::MAX_STYLE_PAINT_STOPS`].
+    #[must_use]
     pub fn canonical_bytes(&self) -> Vec<u8> {
         let mut writer = CanonicalWriter::new();
         writer.u8(b'S');

@@ -4,12 +4,12 @@
 //! Rust motion contract, holds one in-flight frame per generation, and waits
 //! for the owning commit to be accepted before arming another wake.
 
-use std::{collections::BTreeMap, fmt};
+use std::collections::BTreeMap;
 
 use sytui_engine::{
-    CompiledMotionProperty, DirtyFlags, MotionInterpolationError, MotionPolicy, MotionSampleKind,
-    MotionSampledValue, MotionTiming, MotionTimingSample, StyleValue,
-    sample_compiled_transition_value, sample_motion_timing,
+    CompiledMotionProperty, DirtyFlags, MotionPolicy, MotionSampleKind, MotionSampledValue,
+    MotionTiming, MotionTimingSample, StyleValue, sample_compiled_transition_value,
+    sample_motion_timing,
 };
 
 use crate::clock::{DeadlineError, DeadlineKind, DeadlineScheduler, MonotonicClock};
@@ -42,16 +42,19 @@ impl MotionHandle {
     }
 
     /// Return the caller-owned transition identity.
+    #[must_use]
     pub const fn id(self) -> u64 {
         self.id
     }
 
     /// Return the issue generation for this transition.
+    #[must_use]
     pub const fn generation(self) -> u64 {
         self.generation
     }
 
     /// Return the native session epoch that issued this transition.
+    #[must_use]
     pub const fn session_epoch(self) -> u64 {
         self.session_epoch
     }
@@ -73,16 +76,19 @@ impl MotionTransitionValue {
     }
 
     /// Return the compiled property contract.
+    #[must_use]
     pub const fn property(&self) -> &CompiledMotionProperty {
         &self.property
     }
 
     /// Return the initial value.
+    #[must_use]
     pub const fn from(&self) -> &StyleValue {
         &self.from
     }
 
     /// Return the target value.
+    #[must_use]
     pub const fn to(&self) -> &StyleValue {
         &self.to
     }
@@ -117,21 +123,25 @@ impl MotionStartRequest {
     }
 
     /// Return the caller-owned identity.
+    #[must_use]
     pub const fn id(&self) -> u64 {
         self.id
     }
 
     /// Return transition tracks in declaration order.
+    #[must_use]
     pub fn properties(&self) -> &[MotionTransitionValue] {
         &self.properties
     }
 
     /// Return the compiled timing contract.
+    #[must_use]
     pub const fn timing(&self) -> MotionTiming {
         self.timing
     }
 
     /// Return the host-selected motion policy.
+    #[must_use]
     pub const fn policy(&self) -> MotionPolicy {
         self.policy
     }
@@ -150,41 +160,49 @@ pub struct MotionFrame {
 
 impl MotionFrame {
     /// Return the transition issue handle.
+    #[must_use]
     pub const fn handle(&self) -> MotionHandle {
         self.handle
     }
 
     /// Return the monotonic frame sequence within this owner.
+    #[must_use]
     pub const fn sequence(&self) -> u64 {
         self.sequence
     }
 
     /// Return the monotonic sample timestamp in microseconds.
+    #[must_use]
     pub const fn time_micros(&self) -> u64 {
         self.time_micros
     }
 
     /// Return timing phase and normalized progress metadata.
+    #[must_use]
     pub const fn timing(&self) -> MotionTimingSample {
         self.timing
     }
 
     /// Return sampled values in declaration order.
+    #[must_use]
     pub fn values(&self) -> &[MotionSampledValue] {
         &self.values
     }
 
     /// Return whether accepting this frame retires the transition.
+    #[must_use]
     pub const fn is_final(&self) -> bool {
         self.final_frame
     }
 
     /// Return the invalidation closure for this frame.
+    #[must_use]
     pub fn invalidation(&self) -> DirtyFlags {
         self.values.iter().fold(DirtyFlags::NONE, |flags, value| flags | value.dirty_flags())
     }
 
     /// Return whether every value was sampled continuously.
+    #[must_use]
     pub fn is_interpolated(&self) -> bool {
         self.values.iter().all(|value| value.kind() == MotionSampleKind::Interpolated)
     }
@@ -201,21 +219,25 @@ pub struct MotionCommitResult {
 
 impl MotionCommitResult {
     /// Return whether the commit was accepted by the owner.
+    #[must_use]
     pub const fn accepted(self) -> bool {
         self.accepted
     }
 
     /// Return whether the transition remains active.
+    #[must_use]
     pub const fn active(self) -> bool {
         self.active
     }
 
     /// Return whether rejection or cancellation retired the transition.
+    #[must_use]
     pub const fn cancelled(self) -> bool {
         self.cancelled
     }
 
     /// Return the absolute next wake timestamp, if one is armed.
+    #[must_use]
     pub const fn next_wake_micros(self) -> Option<u64> {
         self.next_wake_micros
     }
@@ -230,71 +252,20 @@ pub struct MotionStart {
 
 impl MotionStart {
     /// Return the issued generation-checked handle.
+    #[must_use]
     pub const fn handle(&self) -> MotionHandle {
         self.handle
     }
 
     /// Return the initial frame, which must be committed before playback arms.
+    #[must_use]
     pub const fn frame(&self) -> &MotionFrame {
         &self.frame
     }
 }
 
-/// Errors returned by the native transition owner.
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub enum MotionOwnerError {
-    /// The owner has been closed.
-    Closed,
-    /// The transition identity is already retained.
-    Duplicate,
-    /// The owner has reached its bounded timeline capacity.
-    Capacity,
-    /// The transition request is empty or outside its bounds.
-    InvalidRequest,
-    /// The transition or session handle is stale.
-    StaleHandle,
-    /// The requested frame is no longer the owning in-flight frame.
-    StaleFrame,
-    /// The owner could not represent a new issue generation.
-    GenerationOverflow,
-    /// The owner could not represent a new session epoch.
-    SessionEpochOverflow,
-    /// A deadline queue operation failed.
-    Deadline(DeadlineError),
-    /// Engine sampling rejected a typed value or timing contract.
-    Sampling(MotionInterpolationError),
-}
-
-impl fmt::Display for MotionOwnerError {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Closed => formatter.write_str("native motion owner is closed"),
-            Self::Duplicate => formatter.write_str("motion identity is already active"),
-            Self::Capacity => formatter.write_str("motion owner capacity is exhausted"),
-            Self::InvalidRequest => formatter.write_str("motion request is invalid"),
-            Self::StaleHandle => formatter.write_str("motion handle is stale"),
-            Self::StaleFrame => formatter.write_str("motion frame is stale"),
-            Self::GenerationOverflow => formatter.write_str("motion generation overflowed"),
-            Self::SessionEpochOverflow => formatter.write_str("motion session epoch overflowed"),
-            Self::Deadline(error) => error.fmt(formatter),
-            Self::Sampling(error) => error.fmt(formatter),
-        }
-    }
-}
-
-impl std::error::Error for MotionOwnerError {}
-
-impl From<DeadlineError> for MotionOwnerError {
-    fn from(error: DeadlineError) -> Self {
-        Self::Deadline(error)
-    }
-}
-
-impl From<MotionInterpolationError> for MotionOwnerError {
-    fn from(error: MotionInterpolationError) -> Self {
-        Self::Sampling(error)
-    }
-}
+mod error;
+pub use error::MotionOwnerError;
 
 #[derive(Clone, Debug)]
 struct PendingFrame {

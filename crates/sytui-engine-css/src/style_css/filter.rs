@@ -50,12 +50,14 @@ pub struct FilterList {
 
 impl FilterList {
     /// Retained canonical text of the colour functions (`brightness(0.5) hue-rotate(90deg)`).
+    #[must_use]
     pub fn to_text(&self) -> String {
         chain_text(&self.functions)
     }
 }
 
 /// Canonical retained text of a function chain.
+#[must_use]
 pub fn chain_text(functions: &[FilterFn]) -> String {
     let mut out = String::new();
     for function in functions {
@@ -78,6 +80,7 @@ pub fn chain_text(functions: &[FilterFn]) -> String {
 }
 
 /// Parse the retained text of a chain; unknown or malformed entries are skipped.
+#[must_use]
 pub fn parse_chain(text: &str) -> Vec<FilterFn> {
     text.split(')')
         .filter_map(|part| {
@@ -228,6 +231,7 @@ fn apply_rgb(function: FilterFn, rgb: [f64; 3]) -> [f64; 3] {
     clippy::cast_sign_loss,
     reason = "every channel is clamped to 0..=1 before scaling to a byte"
 )]
+#[must_use]
 pub fn apply_chain(functions: &[FilterFn], [r, g, b, a]: [u8; 4]) -> [u8; 4] {
     if a == 0 || functions.is_empty() {
         return [r, g, b, a];
@@ -284,6 +288,6 @@ mod tests {
         assert_eq!(list.limited, ["blur"]);
         assert_eq!(list.functions, [FilterFn::Grayscale(1.0)]);
         assert!(parse_filter(&tokenize("none").expect("t")).expect("f").functions.is_empty());
-        assert!(parse_filter(&tokenize("brightness(-1)").expect("t")).is_err());
+        parse_filter(&tokenize("brightness(-1)").expect("t")).unwrap_err();
     }
 }

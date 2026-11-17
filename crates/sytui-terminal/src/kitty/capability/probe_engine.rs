@@ -216,12 +216,12 @@ impl KittyGraphicsProbe {
     /// Encode a complete query using an explicit positive wire id.
     ///
     /// The output is bounded by [`MAX_KITTY_QUERY_BYTES`].
-    pub fn encode_query(id: KittyQueryId) -> Vec<u8> {
+    #[must_use] pub fn encode_query(id: KittyQueryId) -> Vec<u8> {
         Self::encode_query_for_encoding(id, GraphicsEncoding::RawRgb)
     }
 
     /// Encode an exact raw RGB or raw RGBA query using normal replies.
-    pub fn encode_query_for_encoding(id: KittyQueryId, encoding: GraphicsEncoding) -> Vec<u8> {
+    #[must_use] pub fn encode_query_for_encoding(id: KittyQueryId, encoding: GraphicsEncoding) -> Vec<u8> {
         Self::encode_query_for_encoding_with_reply_policy(id, encoding, KittyReplyPolicy::Normal)
     }
 
@@ -641,6 +641,7 @@ impl KittyGraphicsProbe {
 
 impl ProbeEventSink for KittyGraphicsProbe {
     fn probe_started(&mut self, start: &ProbeStart) {
+        #[expect(clippy::let_underscore_must_use, reason = "a rejected or redundant update leaves the owner state unchanged by contract")]
         let _ = self.bind(start.clone());
     }
 

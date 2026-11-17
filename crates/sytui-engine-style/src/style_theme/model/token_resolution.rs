@@ -24,6 +24,7 @@ pub(super) enum ReferenceUse {
 
 impl<'a> StyleThemeResolver<'a> {
     /// Construct a resolver for one registry/theme pair.
+    #[must_use]
     pub const fn new(registry: &'a StyleRegistry, theme: &'a StyleTheme) -> Self {
         Self { registry, theme }
     }
@@ -68,6 +69,7 @@ impl StyleThemeResolver<'_> {
     }
 
     /// Resolve one token without applying a property schema.
+    #[must_use]
     pub fn resolve_token(&self, reference: &StyleTokenReference) -> StyleValueResolution {
         let mut dependencies = StyleDependencySet::new();
         let mut diagnostics = Vec::new();
@@ -408,6 +410,7 @@ fn resolution(
 }
 
 /// Resolve one token against a registry/theme pair.
+#[must_use]
 pub fn resolve_style_token(
     registry: &StyleRegistry,
     theme: &StyleTheme,

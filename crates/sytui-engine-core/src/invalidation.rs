@@ -32,6 +32,7 @@ impl DirtyKind {
         [Self::Structural, Self::Layout, Self::Text, Self::Paint, Self::Semantics, Self::HitTest];
 
     /// Returns the flag corresponding to this category.
+    #[must_use]
     pub const fn flag(self) -> DirtyFlags {
         match self {
             Self::Structural => DirtyFlags::STRUCTURAL,
@@ -74,21 +75,25 @@ impl DirtyFlags {
     );
 
     /// Creates a set containing one category.
+    #[must_use]
     pub const fn from_kind(kind: DirtyKind) -> Self {
         kind.flag()
     }
 
     /// Returns whether no category is present.
+    #[must_use]
     pub const fn is_empty(self) -> bool {
         self.0 == 0
     }
 
     /// Returns whether all categories in `other` are present.
+    #[must_use]
     pub const fn contains(self, other: Self) -> bool {
         self.0 & other.0 == other.0
     }
 
     /// Returns whether at least one category in `other` is present.
+    #[must_use]
     pub const fn intersects(self, other: Self) -> bool {
         self.0 & other.0 != 0
     }
@@ -157,26 +162,31 @@ pub struct DirtyState {
 
 impl DirtyState {
     /// Returns the currently uncleared categories.
+    #[must_use]
     pub const fn flags(self) -> DirtyFlags {
         self.flags
     }
 
     /// Alias for [`Self::flags`].
+    #[must_use]
     pub const fn dirty_flags(self) -> DirtyFlags {
         self.flags()
     }
 
     /// Returns whether any retained work is currently dirty.
+    #[must_use]
     pub const fn is_dirty(self) -> bool {
         !self.flags.is_empty()
     }
 
     /// Returns whether one category is currently dirty.
+    #[must_use]
     pub const fn is_dirty_kind(self, kind: DirtyKind) -> bool {
         self.flags.contains(kind.flag())
     }
 
     /// Returns the revision that last dirtied any category in this state.
+    #[must_use]
     pub const fn revision(self) -> InvalidationRevision {
         let mut revision = self.structural_revision;
         if self.layout_revision > revision {
@@ -198,6 +208,7 @@ impl DirtyState {
     }
 
     /// Returns the revision that last dirtied `kind`.
+    #[must_use]
     pub const fn revision_for(self, kind: DirtyKind) -> InvalidationRevision {
         match kind {
             DirtyKind::Structural => self.structural_revision,
@@ -210,31 +221,37 @@ impl DirtyState {
     }
 
     /// Returns the structural invalidation revision.
+    #[must_use]
     pub const fn structural_revision(self) -> InvalidationRevision {
         self.structural_revision
     }
 
     /// Returns the layout invalidation revision.
+    #[must_use]
     pub const fn layout_revision(self) -> InvalidationRevision {
         self.layout_revision
     }
 
     /// Returns the text invalidation revision.
+    #[must_use]
     pub const fn text_revision(self) -> InvalidationRevision {
         self.text_revision
     }
 
     /// Returns the paint invalidation revision.
+    #[must_use]
     pub const fn paint_revision(self) -> InvalidationRevision {
         self.paint_revision
     }
 
     /// Returns the semantics invalidation revision.
+    #[must_use]
     pub const fn semantics_revision(self) -> InvalidationRevision {
         self.semantics_revision
     }
 
     /// Returns the hit-test invalidation revision.
+    #[must_use]
     pub const fn hit_test_revision(self) -> InvalidationRevision {
         self.hit_test_revision
     }

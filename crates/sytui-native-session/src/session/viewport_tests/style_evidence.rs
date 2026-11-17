@@ -67,12 +67,12 @@ pub(super) fn host_route_binding_is_validated_separate_from_native_probe_generat
         route_generation: String::from("4"),
         epoch: String::from("9"),
     };
-    assert!(session.bind_host_route_witness_handle(Some(malformed)).is_err());
+    session.bind_host_route_witness_handle(Some(malformed)).unwrap_err();
     {
         let state = session.state.lock().expect("session state");
         assert!(state.host_route_witness.is_none());
         assert!(state.native_graphics_evidence.is_none());
-    }
+    };
 
     let witness = crate::NativeHostRouteWitness {
         route: String::from("host-route"),
@@ -91,7 +91,7 @@ pub(super) fn host_route_binding_is_validated_separate_from_native_probe_generat
         assert_eq!(state.input_parser.session_generation(), 0);
         assert_eq!(state.input_parser.route_generation(), "native-graphics-1");
         assert!(state.native_graphics_evidence.is_none());
-    }
+    };
     assert!(session.native_vector_graphics_evidence_handle().expect("headless unknown").is_none());
 
     session.resize_handle(40, 10).expect("resize admission");
@@ -148,7 +148,7 @@ pub(super) fn terminal_observation_stays_on_completed_stamp_while_route_and_resi
         let state = session.state.lock().expect("session state");
         assert_eq!(state.host_route_witness, Some(witness.clone()));
         assert_eq!((state.frame_columns, state.frame_rows), (40, 10));
-    }
+    };
 
     hook.release.wait();
     wait_for_ready_input(&session);
@@ -208,7 +208,7 @@ pub(super) fn repeated_host_witness_rebind_does_not_republish_the_first_native_g
         state.input_parser =
             sytui_terminal::InputParser::with_generation(7, "kitty").expect("parser");
         state.terminal_observation.as_mut().expect("observation").headless = false;
-    }
+    };
     assert!(session.bind_host_route_witness_handle(Some(route_a.clone())).expect("bind route A"));
     assert!(session.bind_host_route_witness_handle(Some(route_b)).expect("bind route B"));
     assert!(
@@ -224,7 +224,7 @@ pub(super) fn repeated_host_witness_rebind_does_not_republish_the_first_native_g
             native_route_generation: String::from("native-graphics-1"),
             resize_generation: String::from("0"),
         });
-    }
+    };
     assert!(session.native_vector_graphics_evidence_handle().expect("stale proof").is_none());
 
     hook.release.wait();

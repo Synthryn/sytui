@@ -158,6 +158,10 @@ pub(super) fn a_failed_commit_publishes_no_completion_receipt() {
     );
     session.enable_completion_receipts_handle().expect("arm receipts");
     session.commit_with_context_handle(&dense_text_batch(1), context(1)).expect("admission");
+    #[expect(
+        clippy::let_underscore_must_use,
+        reason = "best-effort cleanup; the entry may already be gone and no caller can act on a failure"
+    )]
     let _ = session.wait_for_commit_handle("1");
     assert!(!failure.armed.load(Ordering::Acquire), "the output failure was exercised");
     assert_eq!(session.completion_receipt_handle("1").expect("lookup"), None);

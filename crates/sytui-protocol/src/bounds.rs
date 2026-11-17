@@ -259,38 +259,47 @@ impl Limits {
         Ok(())
     }
 
+    #[must_use]
     pub const fn max_batch_bytes(self) -> u32 {
         self.max_batch_bytes
     }
 
+    #[must_use]
     pub const fn max_records(self) -> u32 {
         self.max_records
     }
 
+    #[must_use]
     pub const fn max_nesting_depth(self) -> u16 {
         self.max_nesting_depth
     }
 
+    #[must_use]
     pub const fn max_text_bytes(self) -> u32 {
         self.max_text_bytes
     }
 
+    #[must_use]
     pub const fn max_media_bytes(self) -> u32 {
         self.max_media_bytes
     }
 
+    #[must_use]
     pub const fn max_media_batch_bytes(self) -> u32 {
         self.max_media_batch_bytes
     }
 
+    #[must_use]
     pub const fn max_event_bytes(self) -> u32 {
         self.max_event_bytes
     }
 
+    #[must_use]
     pub const fn max_diagnostic_bytes(self) -> u32 {
         self.max_diagnostic_bytes
     }
 
+    #[must_use]
     pub const fn max_pending_commits(self) -> u16 {
         self.max_pending_commits
     }
@@ -381,22 +390,27 @@ impl BoundedBytes {
         Ok(Self { inner: bytes })
     }
 
+    #[must_use]
     pub fn as_slice(&self) -> &[u8] {
         &self.inner
     }
 
+    #[must_use]
     pub fn as_bytes(&self) -> &[u8] {
         self.as_slice()
     }
 
+    #[must_use]
     pub fn len(&self) -> usize {
         self.inner.len()
     }
 
+    #[must_use]
     pub fn is_empty(&self) -> bool {
         self.inner.is_empty()
     }
 
+    #[must_use]
     pub fn into_vec(self) -> Vec<u8> {
         self.inner
     }
@@ -436,22 +450,27 @@ impl BoundedText {
         Ok(Self { inner: String::from(text) })
     }
 
+    #[must_use]
     pub fn as_str(&self) -> &str {
         &self.inner
     }
 
+    #[must_use]
     pub fn as_bytes(&self) -> &[u8] {
         self.inner.as_bytes()
     }
 
+    #[must_use]
     pub fn len(&self) -> usize {
         self.inner.len()
     }
 
+    #[must_use]
     pub fn is_empty(&self) -> bool {
         self.inner.is_empty()
     }
 
+    #[must_use]
     pub fn into_string(self) -> String {
         self.inner
     }

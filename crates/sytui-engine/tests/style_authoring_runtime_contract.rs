@@ -222,7 +222,7 @@ fn semantic_identity_and_quota_refusals_preserve_the_accepted_source_tree() {
         assert_eq!(budget.held, held);
     }
     budget.limit = held;
-    assert!(engine.try_clone_rich(&mut budget).is_err());
+    engine.try_clone_rich(&mut budget).unwrap_err();
     assert!(
         engine
             .apply_batch_with_rich_budget(&batch(2, vec![style(Some("blue-layout"))]), &mut budget)

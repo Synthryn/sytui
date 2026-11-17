@@ -691,7 +691,7 @@ fn oversized_conditions_and_evidence_are_refused() {
     // 1 + 25 * 5 = 126 nodes is within the 128-node limit; 1 + 26 * 5 = 131 is not.
     let tree =
         |ands| Condition::Or((0..ands).map(|_| Condition::And(vec![state("hover"); 4])).collect());
-    assert!(engine.evaluate(target(node(2)), &tree(25)).is_ok());
+    engine.evaluate(target(node(2)), &tree(25)).unwrap();
     assert_eq!(engine.evaluate(target(node(2)), &tree(26)), Err(ConditionError::ConditionTooLarge));
     let mut e = ConditionNodeEvidence::new();
     for index in 0..32 {

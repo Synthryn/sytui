@@ -57,6 +57,7 @@ pub struct WrappedLine {
 
 impl WrappedLine {
     /// Return whether this line fits entirely within the requested viewport.
+    #[must_use]
     pub const fn fits(&self, columns: usize) -> bool {
         !self.overflow && self.width <= columns
     }

@@ -34,10 +34,9 @@ fn decode(bytes: &[&[u8]]) -> Vec<String> {
     let session = NativeSession::with_event_limit(16);
     let mut admitted = 0;
     for chunk in bytes {
-        admitted += session.feed_input_handle(chunk).expect("stream bytes accepted");
+        admitted += session.feed_input_handle(chunk).assert_value("stream bytes accepted");
     }
-    let count = u32::try_from(admitted).expect("small corpus");
-    drain_ready_input(&session, count).events.iter().map(describe).collect()
+    drain_ready_input(&session, admitted).events.iter().map(describe).collect()
 }
 
 #[test]

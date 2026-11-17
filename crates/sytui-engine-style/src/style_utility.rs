@@ -53,6 +53,7 @@ pub struct ByteSpan {
 
 impl ByteSpan {
     /// Construct a span when `start <= end`.
+    #[must_use]
     pub const fn new(start: usize, end: usize) -> Option<Self> {
         if start <= end { Some(Self { start, end }) } else { None }
     }
@@ -65,26 +66,31 @@ impl ByteSpan {
     }
 
     /// Return the first byte in the span.
+    #[must_use]
     pub const fn start(self) -> usize {
         self.start
     }
 
     /// Return the exclusive end byte in the span.
+    #[must_use]
     pub const fn end(self) -> usize {
         self.end
     }
 
     /// Return the number of bytes in the span.
+    #[must_use]
     pub const fn len(self) -> usize {
         self.end - self.start
     }
 
     /// Return whether the span is empty.
+    #[must_use]
     pub const fn is_empty(self) -> bool {
         self.start == self.end
     }
 
     /// Return the equivalent standard-library range.
+    #[must_use]
     pub const fn as_range(self) -> std::ops::Range<usize> {
         self.start..self.end
     }
@@ -131,6 +137,7 @@ pub enum UtilityParseErrorKind {
 
 impl UtilityParseErrorKind {
     /// Return the deterministic diagnostic text for this class of failure.
+    #[must_use]
     pub const fn message(self) -> &'static str {
         match self {
             Self::SourceTooLong => "utility source exceeds its byte limit",
@@ -167,16 +174,19 @@ impl UtilityParseError {
     }
 
     /// Return the stable failure classification.
+    #[must_use]
     pub const fn kind(&self) -> UtilityParseErrorKind {
         self.kind
     }
 
     /// Return the exact offending source span.
+    #[must_use]
     pub const fn span(&self) -> ByteSpan {
         self.span
     }
 
     /// Return a deterministic human-readable diagnostic.
+    #[must_use]
     pub const fn message(&self) -> &'static str {
         self.kind.message()
     }
@@ -213,26 +223,31 @@ pub struct UtilityVariantPrefix {
 
 impl UtilityVariantPrefix {
     /// Return the exact source spelling, including escapes and delimiters.
+    #[must_use]
     pub fn as_str(&self) -> &str {
         &self.source[self.span.as_range()]
     }
 
     /// Alias for [`Self::as_str`] used by source-oriented callers.
+    #[must_use]
     pub fn raw(&self) -> &str {
         self.as_str()
     }
 
     /// Return the source span for this prefix.
+    #[must_use]
     pub const fn span(&self) -> ByteSpan {
         self.span
     }
 
     /// Return the lexical category of this prefix.
+    #[must_use]
     pub const fn kind(&self) -> UtilityPrefixKind {
         self.kind
     }
 
     /// Return whether this is an arbitrary bracket or parenthesis prefix.
+    #[must_use]
     pub const fn is_arbitrary(&self) -> bool {
         matches!(
             self.kind,
@@ -241,6 +256,7 @@ impl UtilityVariantPrefix {
     }
 
     /// Return the spelling with lexical escapes removed.
+    #[must_use]
     pub fn unescaped(&self) -> String {
         unescape(&self.source[self.span.as_range()])
     }
@@ -257,56 +273,67 @@ pub struct UtilityToken {
 
 impl UtilityToken {
     /// Return the exact token source spelling.
+    #[must_use]
     pub fn as_str(&self) -> &str {
         &self.source[self.span.as_range()]
     }
 
     /// Alias for [`Self::as_str`] used by source-oriented callers.
+    #[must_use]
     pub fn raw(&self) -> &str {
         self.as_str()
     }
 
     /// Return the complete token source span.
+    #[must_use]
     pub const fn span(&self) -> ByteSpan {
         self.span
     }
 
     /// Return the utility body source span, excluding variant prefixes.
+    #[must_use]
     pub const fn body_span(&self) -> ByteSpan {
         self.body_span
     }
 
     /// Return the exact utility body spelling.
+    #[must_use]
     pub fn body(&self) -> &str {
         &self.source[self.body_span.as_range()]
     }
 
     /// Return the body with lexical escapes removed.
+    #[must_use]
     pub fn unescaped_body(&self) -> String {
         unescape(self.body())
     }
 
     /// Return variant prefixes in source order.
+    #[must_use]
     pub fn prefixes(&self) -> &[UtilityVariantPrefix] {
         &self.prefixes
     }
 
     /// Alias for [`Self::prefixes`] used by class-oriented callers.
+    #[must_use]
     pub fn variants(&self) -> &[UtilityVariantPrefix] {
         self.prefixes()
     }
 
     /// Return whether the token has no variant prefixes.
+    #[must_use]
     pub fn has_no_variants(&self) -> bool {
         self.prefixes.is_empty()
     }
 
     /// Important markers are not admitted by this grammar.
+    #[must_use]
     pub const fn is_important(&self) -> bool {
         false
     }
 
     /// Return a compact source-oriented provenance record.
+    #[must_use]
     pub fn provenance(&self) -> UtilityTokenProvenance {
         UtilityTokenProvenance {
             token: self.span,
@@ -326,16 +353,19 @@ pub struct UtilityTokenProvenance {
 
 impl UtilityTokenProvenance {
     /// Return the complete token span.
+    #[must_use]
     pub const fn token(&self) -> ByteSpan {
         self.token
     }
 
     /// Return the utility body span.
+    #[must_use]
     pub const fn body(&self) -> ByteSpan {
         self.body
     }
 
     /// Return prefix spans in source order.
+    #[must_use]
     pub fn prefixes(&self) -> &[ByteSpan] {
         &self.prefixes
     }
@@ -350,21 +380,25 @@ pub struct ParsedUtilityList {
 
 impl ParsedUtilityList {
     /// Return the exact original class-list source.
+    #[must_use]
     pub fn as_str(&self) -> &str {
         &self.source
     }
 
     /// Alias for [`Self::as_str`] used by round-trip callers.
+    #[must_use]
     pub fn source(&self) -> &str {
         self.as_str()
     }
 
     /// Return the source span for the complete input.
+    #[must_use]
     pub fn span(&self) -> ByteSpan {
         ByteSpan::from_ordered(0, self.source.len())
     }
 
     /// Return tokens in their original source order.
+    #[must_use]
     pub fn tokens(&self) -> &[UtilityToken] {
         &self.tokens
     }
@@ -375,16 +409,19 @@ impl ParsedUtilityList {
     }
 
     /// Return the number of admitted tokens.
+    #[must_use]
     pub fn len(&self) -> usize {
         self.tokens.len()
     }
 
     /// Return whether the class list has no tokens.
+    #[must_use]
     pub fn is_empty(&self) -> bool {
         self.tokens.is_empty()
     }
 
     /// Return one token by source-order index.
+    #[must_use]
     pub fn get(&self, index: usize) -> Option<&UtilityToken> {
         self.tokens.get(index)
     }
@@ -405,6 +442,7 @@ pub struct StyleUtilityParser;
 
 impl StyleUtilityParser {
     /// Construct the parser.
+    #[must_use]
     pub const fn new() -> Self {
         Self
     }
@@ -516,6 +554,7 @@ pub fn parse_utility_token(source: &str) -> Result<UtilityToken, UtilityParseErr
 }
 
 /// Whether an unescaped important marker is admitted by this grammar.
+#[must_use]
 pub const fn important_markers_accepted() -> bool {
     IMPORTANT_MARKERS_ACCEPTED
 }

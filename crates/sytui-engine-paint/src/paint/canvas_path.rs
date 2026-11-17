@@ -1,4 +1,5 @@
 //! `canvas.paths` version 1, all integers little endian; no padding/trailing bytes.
+//!
 //! Header: u8 version=1, u16 shape count (0..=256).
 //! Each shape: u8 flags (bit0 fill, bit1 stroke; other bits rejected).
 //! Fill: RGBA8 followed by u8 rule (0 nonzero, 1 evenodd).
@@ -224,12 +225,12 @@ mod tests {
         let bytes = encode(&[path.clone()]).expect("encode");
         assert_eq!(decode(&bytes, bounds).expect("decode"), vec![path]);
         for end in 0..bytes.len() {
-            assert!(decode(&bytes[..end], bounds).is_err());
+            decode(&bytes[..end], bounds).unwrap_err();
         }
         for bad in
             [vec![1, 1, 1], vec![1, 1, 0, 0, 1, 16], vec![1, 1, 0, 0, 1, 0, 255], vec![1, 0, 0, 1]]
         {
-            assert!(decode(&bad, bounds).is_err());
+            decode(&bad, bounds).unwrap_err();
         }
         let simple = Path::new(bounds, vec![PathCommand::MoveTo(-256, 128)]);
         assert_eq!(

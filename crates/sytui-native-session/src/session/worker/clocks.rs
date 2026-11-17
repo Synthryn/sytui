@@ -78,6 +78,7 @@ impl NativeReadyPublicationClock {
     }
 
     /// Return elapsed microseconds from this probe's shared monotonic origin.
+    #[must_use]
     pub fn now_micros(&self) -> u64 {
         u64::try_from(self.origin.elapsed().as_micros()).unwrap_or(u64::MAX)
     }

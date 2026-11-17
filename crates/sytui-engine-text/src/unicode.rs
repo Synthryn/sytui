@@ -103,6 +103,7 @@ pub fn validate_unicode_profile(profile: UnicodeProfile) -> Result<(), UnicodeIn
 }
 
 /// Return a known profile by its stable identity.
+#[must_use]
 pub fn unicode_profile(id: &str) -> Option<UnicodeProfile> {
     if id == DEFAULT_UNICODE_PROFILE.id {
         Some(DEFAULT_UNICODE_PROFILE)
@@ -114,12 +115,14 @@ pub fn unicode_profile(id: &str) -> Option<UnicodeProfile> {
 }
 
 /// Return the default SyTUI Unicode profile.
+#[must_use]
 pub const fn default_unicode_profile() -> UnicodeProfile {
     DEFAULT_UNICODE_PROFILE
 }
 
 impl UnicodeProfile {
     /// Return the Unicode table width for one grapheme under this profile.
+    #[must_use]
     pub fn cell_width(self, grapheme: &str) -> usize {
         if !is_supported_profile(self) {
             return 0;
@@ -190,21 +193,25 @@ pub struct UnicodeText {
 
 impl UnicodeText {
     /// Return the profile used for segmentation and widths.
+    #[must_use]
     pub const fn profile(&self) -> UnicodeProfile {
         self.profile
     }
 
     /// Return display-ready clusters in source order.
+    #[must_use]
     pub fn clusters(&self) -> &[UnicodeCluster] {
         &self.clusters
     }
 
     /// Return the source length in bytes, before malformed replacement.
+    #[must_use]
     pub const fn source_length(&self) -> usize {
         self.source_length
     }
 
     /// Return the count of malformed source bytes replaced by U+FFFD.
+    #[must_use]
     pub const fn malformed_count(&self) -> usize {
         self.malformed_count
     }
@@ -215,6 +222,7 @@ impl UnicodeText {
 /// The retained protocol admits at most [`MAX_UNICODE_INPUT_BYTES`] bytes. Use
 /// [`try_segment_utf8`] at an untrusted boundary when that limit must be
 /// enforced before allocating the decoded representation.
+#[must_use]
 pub fn segment_utf8(input: &[u8], profile: UnicodeProfile) -> UnicodeText {
     segment_utf8_at(input, profile, 0)
 }
@@ -228,6 +236,7 @@ pub struct UnicodeInputError {
 }
 
 impl UnicodeInputError {
+    #[must_use]
     pub const fn new(actual: usize, maximum: usize) -> Self {
         Self { actual, maximum, profile_invalid: false }
     }
@@ -237,17 +246,20 @@ impl UnicodeInputError {
     }
 
     /// Return the rejected input length in bytes.
+    #[must_use]
     pub const fn actual(self) -> usize {
         self.actual
     }
 
     /// Return the maximum admitted input length in bytes.
+    #[must_use]
     pub const fn maximum(self) -> usize {
         self.maximum
     }
 
     /// Return whether the supplied Unicode profile was not a supported
     /// canonical profile.
+    #[must_use]
     pub const fn is_profile_invalid(self) -> bool {
         self.profile_invalid
     }
@@ -286,6 +298,7 @@ pub fn try_segment_utf8(
 }
 
 /// Segment bounded UTF-8 with an explicit starting terminal column for tabs.
+#[must_use]
 pub fn segment_utf8_at(
     input: &[u8],
     profile: UnicodeProfile,
@@ -551,7 +564,7 @@ mod tests {
     fn canonical_profiles_are_accepted_by_the_guard() {
         for profile in [DEFAULT_UNICODE_PROFILE, CJK_WIDE_UNICODE_PROFILE] {
             assert!(super::is_supported_profile(profile));
-            assert!(super::try_segment_utf8(b"\t", profile).is_ok());
+            super::try_segment_utf8(b"\t", profile).unwrap();
             assert_eq!(segment_utf8_at(b"\t", profile, 0).clusters()[0].width, 4);
         }
     }

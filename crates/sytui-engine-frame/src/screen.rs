@@ -157,11 +157,13 @@ impl ScreenBuffer {
     }
 
     /// Return the screen width in cells.
+    #[must_use]
     pub const fn columns(&self) -> usize {
         self.columns
     }
 
     /// Return the screen height in cells.
+    #[must_use]
     pub const fn rows(&self) -> usize {
         self.rows
     }
@@ -174,16 +176,19 @@ impl ScreenBuffer {
     }
 
     /// Return the number of cells in the screen.
+    #[must_use]
     pub fn cell_count(&self) -> usize {
         self.storage.cells.len()
     }
 
     /// Return all cells in row-major order.
+    #[must_use]
     pub fn cells(&self) -> &[ScreenCell] {
         &self.storage.cells
     }
 
     /// Return one cell by row and column.
+    #[must_use]
     pub fn cell(&self, row: usize, column: usize) -> Option<ScreenCell> {
         self.index(row, column).and_then(|index| self.storage.cells.get(index).copied())
     }
@@ -195,11 +200,13 @@ impl ScreenBuffer {
     }
 
     /// Resolve the display text for a cell's glyph.
+    #[must_use]
     pub fn cell_text(&self, cell: ScreenCell) -> Option<&str> {
         cell.glyph.and_then(|id| self.glyph(id).map(ScreenGlyph::text))
     }
 
     /// Resolve the glyph occupying one screen coordinate.
+    #[must_use]
     pub fn glyph_at(&self, row: usize, column: usize) -> Option<&ScreenGlyph> {
         let cell = self.cell(row, column)?;
         cell.glyph.and_then(|id| self.glyph(id))
@@ -313,16 +320,19 @@ impl ScreenBuffer {
     }
 
     /// Return the number of live distinct glyphs.
+    #[must_use]
     pub fn glyph_count(&self) -> usize {
         self.storage.glyph_indexes.len()
     }
 
     /// Return the UTF-8 bytes retained by unique glyphs.
+    #[must_use]
     pub const fn glyph_bytes(&self) -> usize {
         self.glyph_bytes
     }
 
     /// Return an estimate of resident storage, including vector capacities.
+    #[must_use]
     pub fn memory_bytes(&self) -> usize {
         self.storage
             .cells
