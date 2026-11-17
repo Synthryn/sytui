@@ -1,5 +1,5 @@
 use super::*;
-use crate::layout::{LayoutPlacement, LayoutRect, LayoutResult, LayoutViewport};
+use crate::layout::{LayoutPlacement, LayoutRect, LayoutResult, LayoutViewport, PixelDimensions};
 use crate::{LayoutAdapter, LayoutAxis, LayoutLength, LayoutNode, LayoutRequest};
 
 fn layout(viewport: LayoutViewport, placements: Vec<LayoutPlacement>) -> LayoutResult {
@@ -170,7 +170,7 @@ fn declaration_only_and_mixed_generation_evidence_are_rejected() {
 fn zero_dimensions_are_rejected_before_witness_construction() {
     assert_eq!(
         PixelDimensions::try_new(0, 16).expect_err("zero dimensions must be rejected").kind(),
-        PixelGeometryErrorKind::InvalidWitness
+        crate::EngineErrorKind::InvalidInput
     );
 }
 

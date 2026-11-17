@@ -17,6 +17,7 @@ mod measurement;
 mod model;
 mod overlay;
 mod paths;
+mod pixel_dimensions;
 mod reuse;
 mod solver;
 mod style;
@@ -39,6 +40,7 @@ pub use model::{
     LayoutVisibleChildAnchor, MAX_LAYOUT_DEPTH, MAX_LAYOUT_DIMENSION, MAX_LAYOUT_NODES,
     PERCENT_BASIS_POINTS_PER_HUNDRED,
 };
+pub use pixel_dimensions::PixelDimensions;
 pub(crate) use style::MAX_LAYOUT_GRID_TRACKS;
 pub use style::{
     LayoutAspectRatio, LayoutAutoMargin, LayoutDisplay, LayoutGrid, LayoutGridArea,

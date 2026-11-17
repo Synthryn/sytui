@@ -140,10 +140,10 @@ fn project_rect(
     let bottom = i64::from(logical.y)
         .checked_add(i64::from(logical.height))
         .ok_or_else(|| PixelGeometryError::overflow("logical vertical edge overflowed"))?;
-    let x = snap_edge(i64::from(logical.x), witness.cell.dimensions.width, "horizontal origin")?;
-    let y = snap_edge(i64::from(logical.y), witness.cell.dimensions.height, "vertical origin")?;
-    let right = snap_edge(right, witness.cell.dimensions.width, "horizontal edge")?;
-    let bottom = snap_edge(bottom, witness.cell.dimensions.height, "vertical edge")?;
+    let x = snap_edge(i64::from(logical.x), witness.cell.dimensions.width(), "horizontal origin")?;
+    let y = snap_edge(i64::from(logical.y), witness.cell.dimensions.height(), "vertical origin")?;
+    let right = snap_edge(right, witness.cell.dimensions.width(), "horizontal edge")?;
+    let bottom = snap_edge(bottom, witness.cell.dimensions.height(), "vertical edge")?;
     let width = u32::try_from(
         i64::from(right)
             .checked_sub(i64::from(x))

@@ -1,5 +1,5 @@
 use crate::cross_plane_clip::CrossPlaneLogicalVisibility;
-use crate::layout::{LayoutRect, LayoutViewport};
+use crate::layout::{LayoutRect, LayoutViewport, PixelDimensions};
 
 /// The largest placement list accepted by one pixel projection.
 pub const MAX_PIXEL_GEOMETRY_PLACEMENTS: usize = crate::layout::MAX_LAYOUT_TOTAL_NODES;
@@ -18,13 +18,6 @@ pub struct PixelGeometryGeneration {
     pub(super) session: u64,
     pub(super) route: String,
     pub(super) resize: u64,
-}
-
-/// A checked pair of device-pixel dimensions.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct PixelDimensions {
-    pub(super) width: u32,
-    pub(super) height: u32,
 }
 
 /// Confidence attached to one terminal geometry evidence record.

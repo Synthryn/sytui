@@ -226,7 +226,7 @@ pub use layout::{
     LayoutTextTransform, LayoutTextWrap, LayoutViewport, LayoutVisibleChildAnchor,
     LayoutWhiteSpace, LayoutWordBreak, LayoutWorkStats, MAX_INTRINSIC_DEPTH, MAX_INTRINSIC_ENTRIES,
     MAX_INTRINSIC_VISITS, MAX_INTRINSIC_WEIGHT, MAX_LAYOUT_DEPTH, MAX_LAYOUT_DIMENSION,
-    MAX_LAYOUT_NODES, PERCENT_BASIS_POINTS_PER_HUNDRED,
+    MAX_LAYOUT_NODES, PERCENT_BASIS_POINTS_PER_HUNDRED, PixelDimensions,
 };
 pub use line_layout::{
     LineBreakOpportunity, LineLayoutError, MAX_LINE_COLUMNS, MAX_WRAP_WINDOW_ROWS, WrapWindow,
@@ -281,9 +281,9 @@ pub use paint::{
 pub use pixel_geometry::{
     MAX_NATIVE_TEXT_ALIGNMENT_EDGES, MAX_PIXEL_GEOMETRY_PLACEMENTS,
     NATIVE_TEXT_ALIGNMENT_TOLERANCE_PIXELS, PixelAlignmentCapture, PixelAlignmentEvidence,
-    PixelBounds, PixelCaptureEdge, PixelCaptureProvenance, PixelClipVisibility, PixelDimensions,
-    PixelEdgeBox, PixelEdgeSide, PixelEdgeTarget, PixelGeometry, PixelGeometryConfidence,
-    PixelGeometryError, PixelGeometryErrorKind, PixelGeometryEvidence, PixelGeometryEvidenceSource,
+    PixelBounds, PixelCaptureEdge, PixelCaptureProvenance, PixelClipVisibility, PixelEdgeBox,
+    PixelEdgeSide, PixelEdgeTarget, PixelGeometry, PixelGeometryConfidence, PixelGeometryError,
+    PixelGeometryErrorKind, PixelGeometryEvidence, PixelGeometryEvidenceSource,
     PixelGeometryGeneration, PixelGeometryIdentity, PixelGeometryWitness, PixelPlacement,
     PixelRect, map_layout_to_pixels,
 };

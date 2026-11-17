@@ -2,12 +2,12 @@ use std::fmt;
 
 use super::model::{
     MAX_NATIVE_TEXT_ALIGNMENT_EDGES, NATIVE_TEXT_ALIGNMENT_TOLERANCE_PIXELS, PixelAlignmentCapture,
-    PixelAlignmentEvidence, PixelCaptureEdge, PixelCaptureProvenance, PixelDimensions,
-    PixelEdgeBox, PixelEdgeSide, PixelEdgeTarget, PixelGeometry, PixelGeometryConfidence,
-    PixelGeometryError, PixelGeometryErrorKind, PixelGeometryEvidence, PixelGeometryEvidenceSource,
+    PixelAlignmentEvidence, PixelCaptureEdge, PixelCaptureProvenance, PixelEdgeBox, PixelEdgeSide,
+    PixelEdgeTarget, PixelGeometry, PixelGeometryConfidence, PixelGeometryError,
+    PixelGeometryErrorKind, PixelGeometryEvidence, PixelGeometryEvidenceSource,
     PixelGeometryGeneration, PixelGeometryIdentity, PixelGeometryWitness,
 };
-use crate::layout::{LayoutResult, LayoutViewport};
+use crate::layout::{LayoutResult, LayoutViewport, PixelDimensions};
 
 impl PixelGeometryGeneration {
     /// Maximum route-generation bytes accepted by the witness.
@@ -52,35 +52,6 @@ impl PixelGeometryGeneration {
     #[must_use]
     pub const fn resize(&self) -> u64 {
         self.resize
-    }
-}
-
-impl PixelDimensions {
-    /// Construct positive dimensions from a terminal observation.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`PixelGeometryErrorKind::InvalidWitness`] for a zero
-    /// dimension.
-    pub fn try_new(width: u32, height: u32) -> Result<Self, PixelGeometryError> {
-        if width == 0 || height == 0 {
-            return Err(PixelGeometryError::invalid_witness(
-                "pixel geometry dimensions must be positive",
-            ));
-        }
-        Ok(Self { width, height })
-    }
-
-    /// Return the width in pixels.
-    #[must_use]
-    pub const fn width(self) -> u32 {
-        self.width
-    }
-
-    /// Return the height in pixels.
-    #[must_use]
-    pub const fn height(self) -> u32 {
-        self.height
     }
 }
 
@@ -135,16 +106,17 @@ impl PixelGeometryWitness {
                 "pixel geometry evidence belongs to another generation",
             ));
         }
-        let expected_width =
-            u64::from(viewport.columns).checked_mul(u64::from(cell.dimensions.width)).ok_or_else(
-                || PixelGeometryError::overflow("pixel geometry viewport width overflowed"),
-            )?;
+        let expected_width = u64::from(viewport.columns)
+            .checked_mul(u64::from(cell.dimensions.width()))
+            .ok_or_else(|| {
+                PixelGeometryError::overflow("pixel geometry viewport width overflowed")
+            })?;
         let expected_height =
-            u64::from(viewport.rows).checked_mul(u64::from(cell.dimensions.height)).ok_or_else(
+            u64::from(viewport.rows).checked_mul(u64::from(cell.dimensions.height())).ok_or_else(
                 || PixelGeometryError::overflow("pixel geometry viewport height overflowed"),
             )?;
-        if expected_width != u64::from(window.dimensions.width)
-            || expected_height != u64::from(window.dimensions.height)
+        if expected_width != u64::from(window.dimensions.width())
+            || expected_height != u64::from(window.dimensions.height())
         {
             return Err(PixelGeometryError::invalid_witness(
                 "pixel geometry window dimensions disagree with the cell viewport",
