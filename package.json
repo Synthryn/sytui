@@ -60,7 +60,7 @@
     "native:authoring-data:check": "node scripts/spec/generate-native-authoring-data.mjs --check"
   },
   "devDependencies": {
-    "@types/node": "^26.1.1",
+    "@types/node": "^22.20.5",
     "esbuild": "0.28.2",
     "knip": "^6.45.1",
     "oxc-parser": "0.159.0",
