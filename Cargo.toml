@@ -10,6 +10,7 @@ members = [
     "crates/sytui-engine-style",
     "crates/sytui-engine-style-runtime",
     "crates/sytui-engine-inspection",
+    "crates/sytui-engine-grid",
     "crates/sytui-engine",
     "crates/sytui-frontend",
     "crates/sytui-terminal",
@@ -37,6 +38,7 @@ sytui-engine-graphics = { path = "crates/sytui-engine-graphics", version = "0.0.
 sytui-engine-style = { path = "crates/sytui-engine-style", version = "0.0.0", default-features = false }
 sytui-engine-style-runtime = { path = "crates/sytui-engine-style-runtime", version = "0.0.0", default-features = false }
 sytui-engine-inspection = { path = "crates/sytui-engine-inspection", version = "0.0.0", default-features = false }
+sytui-engine-grid = { path = "crates/sytui-engine-grid", version = "0.0.0", default-features = false }
 sytui-engine = { path = "crates/sytui-engine", version = "0.0.0", default-features = false }
 sytui-terminal = { path = "crates/sytui-terminal", version = "0.0.0", default-features = false }
 sytui-frontend = { path = "crates/sytui-frontend", version = "0.0.0", default-features = false }

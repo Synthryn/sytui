@@ -42,6 +42,24 @@ pub use sytui_engine_graphics::{
     plan_cross_plane_damage, resolve_clip_chain, resolve_clip_chain_with_mask,
     resolve_cross_plane_clip, resolve_cross_plane_clip_with_mask,
 };
+pub use sytui_engine_grid::{
+    GridAutoFlow, GridBox, GridContentContribution, GridError, GridErrorKind, GridIntrinsicCache,
+    GridIntrinsicCacheKey, GridIntrinsicCacheStats, GridIntrinsicConstraints,
+    GridIntrinsicContribution, GridIntrinsicError, GridIntrinsicErrorKind, GridIntrinsicIdentity,
+    GridIntrinsicItem, GridIntrinsicKey, GridIntrinsicLimits, GridIntrinsicMeasure,
+    GridIntrinsicMeasurement, GridIntrinsicMeasurer, GridIntrinsicPlan, GridIntrinsicPlanner,
+    GridIntrinsicSolveStats, GridItem, GridLimits, GridLine, GridNamedArea, GridNamedAreas,
+    GridNamedAreasInput, GridPlacement, GridPlacementBox, GridPlacementError,
+    GridPlacementErrorKind, GridPlacementItem, GridPlacementLimits, GridPlacementLine,
+    GridPlacementPlan, GridPlacementPlanner, GridPlacementSpec, GridPlacementValue, GridPlan,
+    GridPlanner, GridTrack, GridTrackBox, GridTrackContribution, GridTrackDefinition,
+    GridTrackPlan, GridTrackPlanner, MAX_GRID_IMPLICIT_TRACKS, MAX_GRID_INTRINSIC_ENTRIES,
+    MAX_GRID_INTRINSIC_ITEMS, MAX_GRID_INTRINSIC_ITERATIONS, MAX_GRID_NAMED_AREAS,
+    MAX_GRID_NESTING, MAX_GRID_PLACEMENT_ITEMS, MAX_GRID_PLACEMENT_SPAN, MAX_GRID_PLACEMENT_TRACKS,
+    MAX_GRID_REPEAT, MAX_GRID_TRACKS, plan_grid, plan_grid_intrinsic,
+    plan_grid_intrinsic_with_contributions, plan_grid_placement, plan_grid_placements,
+    plan_grid_tracks,
+};
 use sytui_engine_inspection::*;
 pub use sytui_engine_inspection::{
     CURRENT_STYLE_INSPECTION_REVISION, DamageInspection, GraphicsInspectionSnapshot,
@@ -290,9 +308,6 @@ mod compositor;
 mod frame_diff;
 mod frame_pipeline;
 mod frame_trace;
-mod grid;
-mod grid_intrinsic;
-mod grid_placement;
 mod headless;
 mod hit_test;
 mod layout_mapping;
@@ -324,28 +339,6 @@ pub use frame_diff::{
 pub use frame_trace::{
     FRAME_PHASE_COUNT, FrameCompactObservation, FrameEncoderObservation, FrameLayoutObservation,
     FramePhase, FramePhaseNanos, FramePhaseTrace, FrameProducerInspection,
-};
-pub use grid::{
-    GridBox, GridError, GridErrorKind, GridLimits, GridPlan, GridPlanner, GridTrack, GridTrackBox,
-    GridTrackDefinition, GridTrackPlan, GridTrackPlanner, MAX_GRID_NESTING, MAX_GRID_REPEAT,
-    MAX_GRID_TRACKS, plan_grid, plan_grid_tracks,
-};
-pub use grid_intrinsic::{
-    GridContentContribution, GridIntrinsicCache, GridIntrinsicCacheKey, GridIntrinsicCacheStats,
-    GridIntrinsicConstraints, GridIntrinsicContribution, GridIntrinsicError,
-    GridIntrinsicErrorKind, GridIntrinsicIdentity, GridIntrinsicItem, GridIntrinsicKey,
-    GridIntrinsicLimits, GridIntrinsicMeasure, GridIntrinsicMeasurement, GridIntrinsicMeasurer,
-    GridIntrinsicPlan, GridIntrinsicPlanner, GridIntrinsicSolveStats, GridTrackContribution,
-    MAX_GRID_INTRINSIC_ENTRIES, MAX_GRID_INTRINSIC_ITEMS, MAX_GRID_INTRINSIC_ITERATIONS,
-    plan_grid_intrinsic, plan_grid_intrinsic_with_contributions,
-};
-pub use grid_placement::{
-    GridAutoFlow, GridItem, GridLine, GridNamedArea, GridNamedAreas, GridNamedAreasInput,
-    GridPlacement, GridPlacementBox, GridPlacementError, GridPlacementErrorKind, GridPlacementItem,
-    GridPlacementLimits, GridPlacementLine, GridPlacementPlan, GridPlacementPlanner,
-    GridPlacementSpec, GridPlacementValue, MAX_GRID_IMPLICIT_TRACKS, MAX_GRID_NAMED_AREAS,
-    MAX_GRID_PLACEMENT_ITEMS, MAX_GRID_PLACEMENT_SPAN, MAX_GRID_PLACEMENT_TRACKS,
-    plan_grid_placement, plan_grid_placements,
 };
 pub use headless::{HeadlessEngine, HeadlessError, HeadlessFrame};
 pub use hit_test::{

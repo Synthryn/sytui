@@ -27,6 +27,7 @@ sytui-engine-graphics = { workspace = true }
 sytui-engine-style = { workspace = true }
 sytui-engine-style-runtime = { workspace = true }
 sytui-engine-inspection = { workspace = true }
+sytui-engine-grid = { workspace = true }
 sytui-protocol = { workspace = true }
 tiny-skia = { version = "0.12.0", default-features = false, features = ["std", "simd"] }
 unicode-bidi = { version = "0.3.18", default-features = false, features = ["std", "hardcoded-data"] }
