@@ -4,6 +4,7 @@
     "**/node_modules/**",
     "**/dist/**",
     ".git/**",
+    "**/.prepared-inputs-*",
     "**/*.rs",
     "**/Cargo.toml",
     "rust-toolchain.toml",
