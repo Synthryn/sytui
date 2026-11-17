@@ -1,19 +1,10 @@
-import {
-  Fragment,
-  isValidElement,
-  type ReactElement,
-  type ReactNode,
-} from "react";
+import { Fragment, isValidElement, type ReactElement, type ReactNode } from "react";
 import type { Key } from "react-stately";
 import { logEvent } from "../../../logging.ts";
 import { isProduction } from "../../../env/env.ts";
 import { Header } from "./header.ts";
 import { invalidationOf, shouldInvalidateFor } from "./invalidation.ts";
-import {
-  childrenOf,
-  resolveCollectionChildren,
-  wrapRenderer,
-} from "./resolve-children.ts";
+import { childrenOf, resolveCollectionChildren, wrapRenderer } from "./resolve-children.ts";
 
 /** What the builder passes every `getCollectionNode`: the state hook's `suppressTextValueWarning`. */
 export interface CollectionContext {
@@ -55,10 +46,7 @@ export interface CollectionNodeStatic<Props = never> {
  * node it stands for. The collection component renders the node later, so the component
  * itself is never called by the builder. `dependencies` invalidation is applied here.
  */
-export function defineCollectionItem<
-  Component extends object,
-  Props extends object,
->(
+export function defineCollectionItem<Component extends object, Props extends object>(
   component: Component,
   node: (props: Props, context: CollectionContext) => PartialNode,
 ): Component & CollectionNodeStatic<Props> {
@@ -96,10 +84,8 @@ export interface ItemNodeProps {
 
 /** RAC: `textValue`, else string children, else `aria-label`, else empty. */
 export function textValueOf(props: ItemNodeProps): string {
-  if (props.textValue !== undefined && props.textValue !== "")
-    return props.textValue;
-  if (typeof props.children === "string" && props.children !== "")
-    return props.children;
+  if (props.textValue !== undefined && props.textValue !== "") return props.textValue;
+  if (typeof props.children === "string" && props.children !== "") return props.children;
   return props["aria-label"] ?? "";
 }
 
@@ -109,10 +95,7 @@ const warned = new WeakSet<object>();
  * The node of a leaf item. Without text (`textValue`, string children or `aria-label`) typeahead
  * cannot match it, which is logged once (`SYTUI_LOG`) unless `suppressTextValueWarning` is set.
  */
-export function itemNode(
-  props: ItemNodeProps,
-  context: CollectionContext,
-): PartialNode {
+export function itemNode(props: ItemNodeProps, context: CollectionContext): PartialNode {
   const textValue = textValueOf(props);
   if (
     textValue === "" &&
@@ -137,10 +120,7 @@ export function itemNode(
 }
 
 /** Appends the elements of `children` to `out`, looking through arrays and fragments. */
-export function flattenChildren(
-  children: unknown,
-  out: ReactElement[] = [],
-): ReactElement[] {
+export function flattenChildren(children: unknown, out: ReactElement[] = []): ReactElement[] {
   if (Array.isArray(children)) {
     for (const child of children) flattenChildren(child, out);
   } else if (isValidElement(children)) {
@@ -166,9 +146,7 @@ export function* childPartials(
   const { children, items } = props;
   if (typeof children === "function") {
     if (items === undefined)
-      throw new Error(
-        "props.children was a function but props.items is missing",
-      );
+      throw new Error("props.children was a function but props.items is missing");
     const renderer = wrapRenderer(children, invalidationOf(props));
     let index = 0;
     for (const item of items) {
@@ -191,9 +169,7 @@ export function* childPartials(
 function staticElements(props: DynamicChildrenProps): ReactElement[] {
   return typeof props.children === "function"
     ? []
-    : flattenChildren(
-        resolveCollectionChildren(props.children, invalidationOf(props)),
-      );
+    : flattenChildren(resolveCollectionChildren(props.children, invalidationOf(props)));
 }
 export interface SectionNodeProps extends DynamicChildrenProps {
   id?: Key | undefined;

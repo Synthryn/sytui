@@ -14,24 +14,14 @@ import {
 const MAX_RECORDS = 4096;
 
 void test("parseArgs takes repeats from the campaign variable and rejects bad input", () => {
-  assert.equal(
-    parseArgs([], { SYTUI_BENCH_COMPLETION_REPEATS: "7" }).repeats,
-    7,
-  );
-  assert.equal(
-    parseArgs(["--repeats", "3"], { SYTUI_BENCH_COMPLETION_REPEATS: "7" })
-      .repeats,
-    3,
-  );
+  assert.equal(parseArgs([], { SYTUI_BENCH_COMPLETION_REPEATS: "7" }).repeats, 7);
+  assert.equal(parseArgs(["--repeats", "3"], { SYTUI_BENCH_COMPLETION_REPEATS: "7" }).repeats, 3);
   assert.deepEqual(parseArgs(["--sizes", "100,5000"]).sizes, [100, 5000]);
   assert.throws(() => parseArgs(["--bogus", "1"]), /unknown argument/);
   assert.throws(() => parseArgs(["--out"]), /needs a value/);
   assert.throws(() => parseArgs(["--samples", "0"]), /at least 1/);
   assert.throws(() => parseArgs(["--sizes", "2"]), /between 3 and 20000/);
-  assert.throws(
-    () => parseArgs([], { SYTUI_BENCH_COMPLETION_REPEATS: "many" }),
-    /repeats/,
-  );
+  assert.throws(() => parseArgs([], { SYTUI_BENCH_COMPLETION_REPEATS: "many" }), /repeats/);
 });
 
 void test("percentile is nearest-rank and leaves its input alone", () => {
@@ -46,32 +36,16 @@ void test("percentile is nearest-rank and leaves its input alone", () => {
 void test("scenes contain exactly the requested node count under sections", () => {
   for (const size of [100, 1000, 5000]) {
     const { operations, leaves } = sceneOperations(size);
-    const created = operations.filter((operation) =>
-      operation.kind.startsWith("create-"),
-    );
-    assert.equal(
-      created.length,
-      size,
-      `${size}-node scene creates ${size} nodes`,
-    );
+    const created = operations.filter((operation) => operation.kind.startsWith("create-"));
+    assert.equal(created.length, size, `${size}-node scene creates ${size} nodes`);
     const ids = new Set(created.map((operation) => operation.handle.node));
     assert.equal(ids.size, size, "node ids are unique");
-    assert.equal(
-      leaves.length,
-      created.filter((item) => item.kind === "create-text").length,
-    );
+    assert.equal(leaves.length, created.filter((item) => item.kind === "create-text").length);
     const sections = new Set(
-      created
-        .filter((item) => item.kind === "create-view")
-        .map((item) => item.handle.node),
+      created.filter((item) => item.kind === "create-view").map((item) => item.handle.node),
     );
-    for (const operation of created.filter(
-      (item) => item.kind === "create-text",
-    ))
-      assert.ok(
-        sections.has(operation.parent.node),
-        "every text leaf sits under a section view",
-      );
+    for (const operation of created.filter((item) => item.kind === "create-text"))
+      assert.ok(sections.has(operation.parent.node), "every text leaf sits under a section view");
   }
 });
 
@@ -100,16 +74,9 @@ function sample(wallNs, submitNs, waitNs, drainNs, cpuMicros, receipt = null) {
 
 void test("summaries separate Node submit/wait/drain shares from Rust receipt phases", () => {
   const phases = Object.fromEntries(
-    [
-      "apply",
-      "style",
-      "layout",
-      "composition",
-      "damage",
-      "output",
-      "receipt",
-      "scheduling",
-    ].map((phase, index) => [`${phase}Micros`, index + 1]),
+    ["apply", "style", "layout", "composition", "damage", "output", "receipt", "scheduling"].map(
+      (phase, index) => [`${phase}Micros`, index + 1],
+    ),
   );
   const receipt = { ...phases, totalMicros: 36 };
   const summary = summarize([
@@ -118,18 +85,11 @@ void test("summaries separate Node submit/wait/drain shares from Rust receipt ph
   ]);
   const { submit, wait, drain, untimedWithinWall } = summary.nodeShares;
   assert.deepEqual([submit, wait, drain], [0.1, 0.7, 0.15]);
-  assert.ok(
-    Math.abs(untimedWithinWall - 0.05) < 1e-9,
-    "the remainder of the wall is untimed",
-  );
+  assert.ok(Math.abs(untimedWithinWall - 0.05) < 1e-9, "the remainder of the wall is untimed");
   assert.equal(summary.rust.totalMicrosP50, 36);
   assert.equal(summary.rust.phaseMicrosP50.layout, 3);
   assert.equal(summary.rust.unmeasuredResidualMicrosP50, 700 / 1000 - 36);
-  assert.equal(
-    summarize([sample(10, 1, 1, 1, 1)]).rust,
-    null,
-    "an unarmed mode has no Rust side",
-  );
+  assert.equal(summarize([sample(10, 1, 1, 1, 1)]).rust, null, "an unarmed mode has no Rust side");
 });
 
 const run = (candidate, reference) => ({
@@ -138,13 +98,7 @@ const run = (candidate, reference) => ({
 });
 
 void test("paired deltas use the median of per-repeat p95 deltas, so one noisy repeat cannot fail the gate", () => {
-  const quiet = [
-    run(100, 100),
-    run(101, 100),
-    run(100.5, 100),
-    run(300, 100),
-    run(99, 100),
-  ];
+  const quiet = [run(100, 100), run(101, 100), run(100.5, 100), run(300, 100), run(99, 100)];
   const paired = pairedDelta(quiet, "candidate", "reference", "cpuMicros");
   assert.deepEqual(paired.perRepeat, [0, 1, 0.5, 200, -1]);
   assert.equal(paired.medianP95DeltaPercent, 0.5);
@@ -158,10 +112,6 @@ const sizes = (delta) => ({
 void test("the gate fails above one percent and is explicit when no baseline exists", () => {
   assert.equal(gate({ sizes: sizes(0.9) }, true).status, "pass");
   assert.equal(gate({ sizes: sizes(1.1) }, true).status, "fail");
-  assert.equal(
-    gate({ sizes: sizes(-5) }, true).status,
-    "pass",
-    "faster than baseline passes",
-  );
+  assert.equal(gate({ sizes: sizes(-5) }, true).status, "pass", "faster than baseline passes");
   assert.equal(gate({ sizes: {} }, false).status, "not-evaluated");
 });

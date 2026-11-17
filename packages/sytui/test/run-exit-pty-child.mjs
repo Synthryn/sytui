@@ -17,11 +17,7 @@ function Screen() {
       createElement(
         "view",
         { key: index },
-        createElement(
-          "text",
-          null,
-          index === 0 ? "large-list-ready" : `Row ${index}`,
-        ),
+        createElement("text", null, index === 0 ? "large-list-ready" : `Row ${index}`),
         createElement("text", null, "value"),
       ),
     ),

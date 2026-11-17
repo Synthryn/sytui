@@ -12,17 +12,13 @@ import { supportsCanonicalNodeVersion } from "../../../scripts/release/release-p
 
 const ROWS = 14;
 const TIMEOUT_MS = 20_000;
-const CHILD = fileURLToPath(
-  new URL("./native-mouse-restore-pty-child.mjs", import.meta.url),
-);
+const CHILD = fileURLToPath(new URL("./native-mouse-restore-pty-child.mjs", import.meta.url));
 const ENABLE = ["\u001b[?1003h", "\u001b[?1006h"];
 const RESTORE = ["\u001b[?1003l", "\u001b[?1006l"];
 const POINTER = "\u001b[<0;5;5M\u001b[<0;5;5m";
 const ESCAPE = String.fromCharCode(27);
 
-const { nodePty, skip } = await ptySupport(
-  supportsCanonicalNodeVersion(process.versions.node),
-);
+const { nodePty, skip } = await ptySupport(supportsCanonicalNodeVersion(process.versions.node));
 const testOptions = Object.freeze({
   timeout: TIMEOUT_MS + 5_000,
   skip,
@@ -81,40 +77,19 @@ test(
       "no termios receipt",
     );
 
-    assert.equal(
-      run.event("handoff-bound").bound,
-      true,
-      "the ledger did not advance its route",
-    );
-    assert.equal(
-      run.event("run-error")?.code,
-      "SYTUI_APP_WRITE_FAILURE",
-      run.summary(),
-    );
+    assert.equal(run.event("handoff-bound").bound, true, "the ledger did not advance its route");
+    assert.equal(run.event("run-error")?.code, "SYTUI_APP_WRITE_FAILURE", run.summary());
     for (const sequence of [...ENABLE, ...RESTORE]) {
-      assert.equal(
-        run.count(sequence),
-        1,
-        `${JSON.stringify(sequence)} once: ${run.summary()}`,
-      );
+      assert.equal(run.count(sequence), 1, `${JSON.stringify(sequence)} once: ${run.summary()}`);
     }
     const handoffAt = run.markerOffset("handoff");
     for (const sequence of ENABLE) {
-      assert.ok(
-        run.output().indexOf(sequence) < handoffAt,
-        "enabled before the handoff",
-      );
+      assert.ok(run.output().indexOf(sequence) < handoffAt, "enabled before the handoff");
     }
     for (const sequence of RESTORE) {
-      assert.ok(
-        run.output().indexOf(sequence) > handoffAt,
-        "restored only after the handoff",
-      );
+      assert.ok(run.output().indexOf(sequence) > handoffAt, "restored only after the handoff");
     }
-    assert.ok(
-      run.output().includes("SYTUI_PTY_TERMIOS_RESTORED:yes"),
-      "termios was not restored",
-    );
+    assert.ok(run.output().includes("SYTUI_PTY_TERMIOS_RESTORED:yes"), "termios was not restored");
   },
 );
 
@@ -128,11 +103,7 @@ test(
       () => run.output().includes("SYTUI_PTY_TERMIOS_RESTORED:"),
       "no termios receipt",
     );
-    assert.equal(
-      run.event("run-error")?.code,
-      "SYTUI_APP_RENDER_FAILURE",
-      run.summary(),
-    );
+    assert.equal(run.event("run-error")?.code, "SYTUI_APP_RENDER_FAILURE", run.summary());
     for (const index of [0, 1]) {
       assert.equal(
         run.count(ENABLE[index]),
@@ -140,14 +111,8 @@ test(
         `${JSON.stringify(ENABLE[index])} enable/restore must pair: ${run.summary()}`,
       );
     }
-    assert.ok(
-      run.output().includes("\u001b[?1049l"),
-      "the alternate screen was not left",
-    );
-    assert.ok(
-      run.output().includes("SYTUI_PTY_TERMIOS_RESTORED:yes"),
-      "termios was not restored",
-    );
+    assert.ok(run.output().includes("\u001b[?1049l"), "the alternate screen was not left");
+    assert.ok(run.output().includes("SYTUI_PTY_TERMIOS_RESTORED:yes"), "termios was not restored");
   },
 );
 
@@ -156,10 +121,7 @@ test(
   testOptions,
   async (t) => {
     const run = await startChild(t, "stalled", 80);
-    await run.until(
-      () => run.progress() >= 5,
-      "the live view never made progress",
-    );
+    await run.until(() => run.progress() >= 5, "the live view never made progress");
     assert.equal(run.count(ENABLE[0]), 1, run.summary());
     run.pause();
     const stalledAt = Date.now();
@@ -170,17 +132,11 @@ test(
       () => run.output().includes("SYTUI_PTY_TERMIOS_RESTORED:"),
       "no termios receipt",
     );
-    assert.ok(
-      run.output().includes("SYTUI_PTY_TERMIOS_RESTORED:yes"),
-      "termios was not restored",
-    );
+    assert.ok(run.output().includes("SYTUI_PTY_TERMIOS_RESTORED:yes"), "termios was not restored");
     // The restore bytes cannot reach a terminal that stopped reading; what must
     // hold is that nothing is enabled or restored twice.
     for (const sequence of [...ENABLE, ...RESTORE]) {
-      assert.ok(
-        run.count(sequence) <= 1,
-        `${JSON.stringify(sequence)} repeated: ${run.summary()}`,
-      );
+      assert.ok(run.count(sequence) <= 1, `${JSON.stringify(sequence)} repeated: ${run.summary()}`);
     }
     t.diagnostic(
       `mouse restores delivered after drain: ${RESTORE.map((sequence) => run.count(sequence)).join(",")}`,
@@ -198,15 +154,9 @@ for (const { interrupt, send } of [
     testOptions,
     async (t) => {
       const run = await startChild(t, `hold-${interrupt}`, 80);
-      await run.until(
-        () => run.output().includes("\u001b_G"),
-        "no Kitty query",
-      );
+      await run.until(() => run.output().includes("\u001b_G"), "no Kitty query");
       await new Promise((resolve) => setTimeout(resolve, 200));
-      assert.ok(
-        !run.output().includes("row 0"),
-        "the first frame is still held",
-      );
+      assert.ok(!run.output().includes("row 0"), "the first frame is still held");
       const sentAt = Date.now();
       send(run);
       await run.until(
@@ -215,10 +165,7 @@ for (const { interrupt, send } of [
         1_000,
       );
       assert.ok(Date.now() - sentAt < 1_000, run.summary());
-      assert.ok(
-        run.output().includes("SYTUI_PTY_TERMIOS_RESTORED:yes"),
-        run.summary(),
-      );
+      assert.ok(run.output().includes("SYTUI_PTY_TERMIOS_RESTORED:yes"), run.summary());
     },
   );
 }
@@ -232,20 +179,13 @@ test(
     await new Promise((resolve) => setTimeout(resolve, 200));
     assert.ok(!run.output().includes("row 0"), "the first frame is still held");
     run.resize(100, 20);
-    await run.until(
-      () => run.has("first-frame"),
-      "no first frame after resize",
-    );
+    await run.until(() => run.has("first-frame"), "no first frame after resize");
     const frame = run.event("first-frame");
     assert.equal(frame.observation.columns, 100, run.summary());
     assert.equal(frame.observation.rows, 20, run.summary());
     assert.equal(frame.commit.columns, 100, run.summary());
     assert.equal(frame.commit.rows, 20, run.summary());
-    assert.equal(
-      run.output().split("row 0 tick").length - 1,
-      1,
-      "no stale first frame",
-    );
+    assert.equal(run.output().split("row 0 tick").length - 1, 1, "no stale first frame");
     await run.until(
       () => run.output().includes("SYTUI_PTY_TERMIOS_RESTORED:yes"),
       "termios not restored",
@@ -258,12 +198,7 @@ async function startChild(t, mode, columns) {
   const directory = await mkdtemp(join(tmpdir(), "sytui-mouse-restore-"));
   t.after(() => rm(directory, { force: true, recursive: true }));
   const sidecar = join(directory, "sidecar.jsonl");
-  const {
-    NO_COLOR: _noColor,
-    TMUX: _tmux,
-    SSH_CONNECTION: _ssh,
-    ...inherited
-  } = process.env;
+  const { NO_COLOR: _noColor, TMUX: _tmux, SSH_CONNECTION: _ssh, ...inherited } = process.env;
   const command = [
     "stty sane",
     // PENDIN is a kernel retype-pending-input flag that a bounded restoration on
@@ -305,19 +240,13 @@ async function startChild(t, mode, columns) {
         "gu",
       );
       pattern.lastIndex = scanned;
-      for (
-        let match = pattern.exec(output);
-        match !== null;
-        match = pattern.exec(output)
-      ) {
+      for (let match = pattern.exec(output); match !== null; match = pattern.exec(output)) {
         scanned = pattern.lastIndex;
         const [sequence, row, column, geometry] = match;
         if (sequence === "\u001b7") savedCursor = { ...cursor };
         else if (sequence === "\u001b8") Object.assign(cursor, savedCursor);
-        else if (sequence === "\u001b[6n")
-          terminal.write(`\u001b[${cursor.row};${cursor.column}R`);
-        else if (geometry === "14")
-          terminal.write(`\u001b[4;${ROWS * 20};${columns * 10}t`);
+        else if (sequence === "\u001b[6n") terminal.write(`\u001b[${cursor.row};${cursor.column}R`);
+        else if (geometry === "14") terminal.write(`\u001b[4;${ROWS * 20};${columns * 10}t`);
         else if (geometry === "16") terminal.write("\u001b[6;20;10t");
         else
           Object.assign(cursor, {
@@ -340,8 +269,7 @@ async function startChild(t, mode, columns) {
       return [];
     }
   };
-  const pid = () =>
-    events().find((event) => event.event === "pid")?.pid ?? null;
+  const pid = () => events().find((event) => event.event === "pid")?.pid ?? null;
   const alive = () => {
     const childPid = pid();
     if (childPid === null) return !exited;
@@ -369,26 +297,21 @@ async function startChild(t, mode, columns) {
     alive,
     has: (name) => events().some((event) => event.event === name),
     event: (name) => events().findLast((event) => event.event === name) ?? null,
-    progress: () =>
-      events().filter((event) => event.event === "progress").length,
+    progress: () => events().filter((event) => event.event === "progress").length,
     count: (sequence) => output.split(sequence).length - 1,
     markerOffset(name) {
-      const offset = output.indexOf(
-        `\u001b]9;sytui-mouse-restore:${name}\u0007`,
-      );
+      const offset = output.indexOf(`\u001b]9;sytui-mouse-restore:${name}\u0007`);
       assert.ok(offset >= 0, `marker ${name} missing: ${run.summary()}`);
       return offset;
     },
-    summary: () =>
-      JSON.stringify({ events: events().slice(-6), tail: output.slice(-300) }),
+    summary: () => JSON.stringify({ events: events().slice(-6), tail: output.slice(-300) }),
     pause: () => terminal.pause(),
     resume: () => terminal.resume(),
     write: (text) => terminal.write(text),
     async until(condition, message, timeoutMs = TIMEOUT_MS) {
       const deadline = Date.now() + timeoutMs;
       while (!condition()) {
-        if (Date.now() > deadline)
-          throw new Error(`${message}: ${run.summary()}`);
+        if (Date.now() > deadline) throw new Error(`${message}: ${run.summary()}`);
         await new Promise((resolve) => setTimeout(resolve, 20));
       }
     },

@@ -1,31 +1,13 @@
-import {
-  mkdirSync,
-  readFileSync,
-  realpathSync,
-  mkdtempSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { mkdirSync, readFileSync, realpathSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { defineConfig, run, type SytuiConfig } from "../src/index.ts";
 import { appOptions, TestInput, TestOutput } from "./public-facade-fixtures.ts";
-import {
-  discoverConfigFile,
-  findProjectRoot,
-  loadConfigFile,
-} from "../src/config/load.ts";
-import {
-  configFromEnvironment,
-  localeFromSystem,
-  resolveConfig,
-} from "../src/config/resolve.ts";
-import {
-  validateConfig,
-  validateConfigArgument,
-} from "../src/config/validate.ts";
+import { discoverConfigFile, findProjectRoot, loadConfigFile } from "../src/config/load.ts";
+import { configFromEnvironment, localeFromSystem, resolveConfig } from "../src/config/resolve.ts";
+import { validateConfig, validateConfigArgument } from "../src/config/validate.ts";
 import { logSetting } from "../src/env/env.ts";
 
 const directories: string[] = [];
@@ -47,10 +29,7 @@ function cleanup(): void {
 
 function runProject(files: Record<string, string>, options: object = {}) {
   const root = project({ "package.json": "{}", "main.js": "", ...files });
-  vi.spyOn(process, "argv", "get").mockReturnValue([
-    "node",
-    join(root, "main.js"),
-  ]);
+  vi.spyOn(process, "argv", "get").mockReturnValue(["node", join(root, "main.js")]);
   const input = new TestInput();
   const output = new TestOutput();
   const handle = run(createElement("text", null, "hi"), {
@@ -111,9 +90,7 @@ describe("config", () => {
       });
     });
     it("parses the environment one-offs", () => {
-      expect(
-        configFromEnvironment({ SYTUI_LOG: "debug,file=/tmp/x.log" }).logging,
-      ).toEqual({
+      expect(configFromEnvironment({ SYTUI_LOG: "debug,file=/tmp/x.log" }).logging).toEqual({
         level: "debug",
         file: "/tmp/x.log",
       });
@@ -130,49 +107,31 @@ describe("config", () => {
       expect(configFromEnvironment({})).toEqual({});
     });
     it("rejects malformed environment values", () => {
-      expect(() => configFromEnvironment({ SYTUI_LOG: "loud" })).toThrow(
-        /SYTUI_LOG: expected/u,
-      );
-      expect(() => configFromEnvironment({ SYTUI_PROFILE: "fast" })).toThrow(
-        /SYTUI_PROFILE/u,
-      );
-      expect(() => configFromEnvironment({ SYTUI_RENDERER: "gpu" })).toThrow(
-        /SYTUI_RENDERER/u,
-      );
-      expect(() =>
-        configFromEnvironment({ SYTUI_LOCALE: "not a tag" }),
-      ).toThrow(/SYTUI_LOCALE/u);
+      expect(() => configFromEnvironment({ SYTUI_LOG: "loud" })).toThrow(/SYTUI_LOG: expected/u);
+      expect(() => configFromEnvironment({ SYTUI_PROFILE: "fast" })).toThrow(/SYTUI_PROFILE/u);
+      expect(() => configFromEnvironment({ SYTUI_RENDERER: "gpu" })).toThrow(/SYTUI_RENDERER/u);
+      expect(() => configFromEnvironment({ SYTUI_LOCALE: "not a tag" })).toThrow(/SYTUI_LOCALE/u);
     });
   });
 
   describe("locale", () => {
     it("reads the terminal environment as a BCP 47 tag, LC_ALL first", () => {
       expect(localeFromSystem({ LANG: "de_DE.UTF-8" })).toBe("de-DE");
-      expect(
-        localeFromSystem({ LC_ALL: "fr_CA.UTF-8", LANG: "de_DE.UTF-8" }),
-      ).toBe("fr-CA");
-      expect(localeFromSystem({ LANG: "ar_EG@calendar=islamic" })).toBe(
-        "ar-EG",
-      );
-      expect(
-        localeFromSystem({ LC_ALL: "C", LANG: "de_DE.UTF-8" }),
-      ).toBeUndefined();
+      expect(localeFromSystem({ LC_ALL: "fr_CA.UTF-8", LANG: "de_DE.UTF-8" })).toBe("fr-CA");
+      expect(localeFromSystem({ LANG: "ar_EG@calendar=islamic" })).toBe("ar-EG");
+      expect(localeFromSystem({ LC_ALL: "C", LANG: "de_DE.UTF-8" })).toBeUndefined();
       expect(localeFromSystem({ LANG: "POSIX" })).toBeUndefined();
       expect(localeFromSystem({ LANG: "" })).toBeUndefined();
     });
     it("takes argument, then SYTUI_LOCALE, then file, then the system, then en-US", () => {
       const env = configFromEnvironment({ SYTUI_LOCALE: "fr-FR" });
-      expect(
-        resolveConfig({ argument: { locale: "ja-JP" }, env, system: "de-DE" })
-          .locale,
-      ).toBe("ja-JP");
-      expect(
-        resolveConfig({ env, file: { locale: "es-ES" }, system: "de-DE" })
-          .locale,
-      ).toBe("fr-FR");
-      expect(
-        resolveConfig({ file: { locale: "es-ES" }, system: "de-DE" }).locale,
-      ).toBe("es-ES");
+      expect(resolveConfig({ argument: { locale: "ja-JP" }, env, system: "de-DE" }).locale).toBe(
+        "ja-JP",
+      );
+      expect(resolveConfig({ env, file: { locale: "es-ES" }, system: "de-DE" }).locale).toBe(
+        "fr-FR",
+      );
+      expect(resolveConfig({ file: { locale: "es-ES" }, system: "de-DE" }).locale).toBe("es-ES");
       expect(resolveConfig({ system: "de-DE" }).locale).toBe("de-DE");
       expect(resolveConfig({}).locale).toBe("en-US");
     });
@@ -185,50 +144,20 @@ describe("config", () => {
 
   describe("validation", () => {
     const cases: ReadonlyArray<readonly [unknown, RegExp]> = [
-      [
-        { profile: { budgetMs: -1 } },
-        /^config\.profile\.budgetMs: expected a positive number/u,
-      ],
-      [
-        { profile: { budgetMs: "9" } },
-        /^config\.profile\.budgetMs: expected a positive number/u,
-      ],
-      [
-        { profile: { enabled: 1 } },
-        /^config\.profile\.enabled: expected a boolean/u,
-      ],
-      [
-        { profile: { overlayKey: "ctrl+" } },
-        /^config\.profile\.overlayKey: expected a valid key/u,
-      ],
-      [
-        { logging: { level: "loud" } },
-        /^config\.logging\.level: expected one of/u,
-      ],
-      [
-        { logging: { file: "" } },
-        /^config\.logging\.file: expected a non-empty string/u,
-      ],
-      [
-        { renderer: "gpu" },
-        /^config\.renderer: expected one of "auto", "kitty", "cell"/u,
-      ],
+      [{ profile: { budgetMs: -1 } }, /^config\.profile\.budgetMs: expected a positive number/u],
+      [{ profile: { budgetMs: "9" } }, /^config\.profile\.budgetMs: expected a positive number/u],
+      [{ profile: { enabled: 1 } }, /^config\.profile\.enabled: expected a boolean/u],
+      [{ profile: { overlayKey: "ctrl+" } }, /^config\.profile\.overlayKey: expected a valid key/u],
+      [{ logging: { level: "loud" } }, /^config\.logging\.level: expected one of/u],
+      [{ logging: { file: "" } }, /^config\.logging\.file: expected a non-empty string/u],
+      [{ renderer: "gpu" }, /^config\.renderer: expected one of "auto", "kitty", "cell"/u],
       [{ colorDepth: "16m" }, /^config\.colorDepth: expected one of/u],
-      [
-        { frameBudgetMs: 0 },
-        /^config\.frameBudgetMs: expected a positive number/u,
-      ],
+      [{ frameBudgetMs: 0 }, /^config\.frameBudgetMs: expected a positive number/u],
       [{ mouse: true }, /^config\.mouse: expected one of/u],
-      [
-        { strictUtilities: "yes" },
-        /^config\.strictUtilities: expected a boolean/u,
-      ],
+      [{ strictUtilities: "yes" }, /^config\.strictUtilities: expected a boolean/u],
       [{ theme: 3 }, /^config\.theme: expected a theme object/u],
       [{ colour: "x" }, /^config\.colour: unknown setting/u],
-      [
-        { profile: { budget: 1 } },
-        /^config\.profile\.budget: unknown setting/u,
-      ],
+      [{ profile: { budget: 1 } }, /^config\.profile\.budget: unknown setting/u],
       [null, /^config: expected an object/u],
     ];
     it.each(cases)("rejects %j with a key path", (value, message) => {
@@ -247,11 +176,9 @@ describe("config", () => {
       expect(validateConfig(config)).toEqual(config);
     });
     it("validates only the config keys of run options", () => {
-      expect(validateConfigArgument({ actions: {}, renderer: "cell" })).toEqual(
-        {
-          renderer: "cell",
-        },
-      );
+      expect(validateConfigArgument({ actions: {}, renderer: "cell" })).toEqual({
+        renderer: "cell",
+      });
       expect(() => validateConfigArgument({ frameBudgetMs: -2 })).toThrow(
         /^run options\.frameBudgetMs: expected a positive number/u,
       );
@@ -261,9 +188,7 @@ describe("config", () => {
   describe("discovery and loading", () => {
     it("finds the nearest package.json directory of the entry, else the cwd", () => {
       const root = project({ "package.json": "{}", "src/deep/main.js": "" });
-      expect(findProjectRoot(join(root, "src/deep/main.js"), "/")).toBe(
-        realpathSync(root),
-      );
+      expect(findProjectRoot(join(root, "src/deep/main.js"), "/")).toBe(realpathSync(root));
       const bare = project({ "main.js": "" });
       expect(findProjectRoot(join(bare, "main.js"), bare)).toBe(bare);
       expect(findProjectRoot(undefined, bare)).toBe(bare);
@@ -281,27 +206,20 @@ describe("config", () => {
     });
     it("falls back to the cwd and returns null when there is no file", () => {
       const withFile = project({ "sytui.config.js": "export default {}" });
-      expect(discoverConfigFile({ cwd: withFile })).toMatch(
-        /sytui\.config\.js$/u,
-      );
+      expect(discoverConfigFile({ cwd: withFile })).toMatch(/sytui\.config\.js$/u);
       expect(discoverConfigFile({ cwd: project({ "x.txt": "" }) })).toBeNull();
     });
     it("loads and validates .mjs, .js and .ts config files", async () => {
       const root = project({
-        "a/sytui.config.mjs":
-          "export default { renderer: 'cell', logging: { level: 'warn' } };",
+        "a/sytui.config.mjs": "export default { renderer: 'cell', logging: { level: 'warn' } };",
         "b/sytui.config.mts":
           "const budget: number = 4;\nexport default { frameBudgetMs: budget, strictUtilities: true };",
       });
-      await expect(
-        loadConfigFile(join(root, "a/sytui.config.mjs")),
-      ).resolves.toEqual({
+      await expect(loadConfigFile(join(root, "a/sytui.config.mjs"))).resolves.toEqual({
         renderer: "cell",
         logging: { level: "warn" },
       });
-      await expect(
-        loadConfigFile(join(root, "b/sytui.config.mts")),
-      ).resolves.toEqual({
+      await expect(loadConfigFile(join(root, "b/sytui.config.mts"))).resolves.toEqual({
         frameBudgetMs: 4,
         strictUtilities: true,
       });
@@ -312,17 +230,13 @@ describe("config", () => {
         "none/sytui.config.mjs": "export const x = 1;",
         "broken/sytui.config.mjs": "export default {",
       });
-      await expect(
-        loadConfigFile(join(root, "bad/sytui.config.mjs")),
-      ).rejects.toThrow(
+      await expect(loadConfigFile(join(root, "bad/sytui.config.mjs"))).rejects.toThrow(
         /sytui\.config\.mjs: config\.profile\.budgetMs: expected a positive number/u,
       );
-      await expect(
-        loadConfigFile(join(root, "none/sytui.config.mjs")),
-      ).rejects.toThrow(/expected a default export/u);
-      await expect(
-        loadConfigFile(join(root, "broken/sytui.config.mjs")),
-      ).rejects.toMatchObject({
+      await expect(loadConfigFile(join(root, "none/sytui.config.mjs"))).rejects.toThrow(
+        /expected a default export/u,
+      );
+      await expect(loadConfigFile(join(root, "broken/sytui.config.mjs"))).rejects.toMatchObject({
         code: "SYTUI_CONFIG_LOAD_FAILED",
       });
     });
@@ -330,10 +244,7 @@ describe("config", () => {
 
   describe("run()", () => {
     it("applies the project file and restores SYTUI_LOG afterwards", async () => {
-      const log = join(
-        mkdtempSync(join(tmpdir(), "sytui-config-log-")),
-        "events.jsonl",
-      );
+      const log = join(mkdtempSync(join(tmpdir(), "sytui-config-log-")), "events.jsonl");
       directories.push(join(log, ".."));
       vi.stubEnv("SYTUI_LOG", "");
       const { handle } = runProject({

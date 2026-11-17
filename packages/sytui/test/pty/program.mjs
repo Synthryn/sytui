@@ -4,8 +4,7 @@ import { Button, componentThemeCss, run, useRenderContext } from "sytui";
 const INITIAL_VIEWPORT = Object.freeze({ columns: 80, rows: 24 });
 const OBSERVED_CONPTY_BUILD = readConptyBuild();
 // A card is 34 columns by 7 rows; below 40 columns it fills the width, so the button stays reachable.
-const CARD_CLASS =
-  "flex flex-col w-[272px] h-[56px] p-1 bg-muted text-foreground";
+const CARD_CLASS = "flex flex-col w-[272px] h-[56px] p-1 bg-muted text-foreground";
 const NARROW_CARD_CLASS = "flex flex-col w-full bg-muted text-foreground";
 
 /**
@@ -39,10 +38,8 @@ function createSmokeStore() {
       disposed = true;
       listeners.clear();
     },
-    recordActivation: (route) =>
-      update({ ...state, activation: route, viewport: state.viewport }),
-    recordKeyboard: (key) =>
-      update({ ...state, keyboard: key, viewport: state.viewport }),
+    recordActivation: (route) => update({ ...state, activation: route, viewport: state.viewport }),
+    recordKeyboard: (key) => update({ ...state, keyboard: key, viewport: state.viewport }),
     recordResize: (columns, rows) => {
       const viewport = Object.freeze({ columns, rows });
       update({ ...state, resize: `${columns}x${rows}`, viewport });
@@ -51,11 +48,7 @@ function createSmokeStore() {
 }
 
 function SmokeView({ store }) {
-  const state = useSyncExternalStore(
-    store.subscribe,
-    store.getSnapshot,
-    store.getSnapshot,
-  );
+  const state = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot);
   const { viewport } = useRenderContext();
   return createElement(
     "view",
@@ -84,11 +77,7 @@ function SmokeView({ store }) {
                   : "programmatic",
             ),
         },
-        createElement(
-          "text",
-          { className: "text-primary" },
-          "[ enter / click ]",
-        ),
+        createElement("text", { className: "text-primary" }, "[ enter / click ]"),
       ),
     ),
   );
@@ -97,12 +86,10 @@ function SmokeView({ store }) {
 async function runSmokeApp(mode = readExitMode()) {
   const store = createSmokeStore();
   let handle;
-  const keepAlive =
-    mode === "job-control" ? setInterval(() => undefined, 1_000) : undefined;
+  const keepAlive = mode === "job-control" ? setInterval(() => undefined, 1_000) : undefined;
   const jobControlHooks = {
     on: (signal, listener) => process.on(signal, listener),
-    removeListener: (signal, listener) =>
-      process.removeListener(signal, listener),
+    removeListener: (signal, listener) => process.removeListener(signal, listener),
   };
 
   const appOptions = {
@@ -115,23 +102,16 @@ async function runSmokeApp(mode = readExitMode()) {
         rawModeAvailable: typeof process.stdin.setRawMode === "function",
         term: process.env.TERM,
         capabilities: { route: "direct", synchronizedOutput: true },
-        noColor:
-          typeof process.env.NO_COLOR === "string" &&
-          process.env.NO_COLOR.length > 0,
-        ...(OBSERVED_CONPTY_BUILD === undefined
-          ? {}
-          : { conptyBuild: OBSERVED_CONPTY_BUILD }),
+        noColor: typeof process.env.NO_COLOR === "string" && process.env.NO_COLOR.length > 0,
+        ...(OBSERVED_CONPTY_BUILD === undefined ? {} : { conptyBuild: OBSERVED_CONPTY_BUILD }),
       },
       onRead: (receipt) => {
         for (const candidate of receipt.events) {
-          if (candidate.type === "resize")
-            store.recordResize(candidate.columns, candidate.rows);
+          if (candidate.type === "resize") store.recordResize(candidate.columns, candidate.rows);
         }
         if (
           receipt.events.some(
-            (candidate) =>
-              candidate.type === "key" &&
-              candidate.key.toLowerCase() === "enter",
+            (candidate) => candidate.type === "key" && candidate.key.toLowerCase() === "enter",
           )
         ) {
           store.recordKeyboard("enter");
@@ -165,9 +145,7 @@ async function runSmokeApp(mode = readExitMode()) {
     const receipt = await handle.waitUntilExit();
     const expectedOutcome = mode === "eof" ? "eof" : "closed";
     if (receipt.outcome !== expectedOutcome) {
-      throw new Error(
-        `PTY smoke expected ${expectedOutcome}, ended with ${receipt.outcome}`,
-      );
+      throw new Error(`PTY smoke expected ${expectedOutcome}, ended with ${receipt.outcome}`);
     }
     handle.exit();
     handle.exit();
@@ -178,9 +156,7 @@ async function runSmokeApp(mode = readExitMode()) {
 }
 
 function isQuitEvent(event) {
-  return event.type === "text"
-    ? event.text === "q"
-    : event.type === "key" && event.key === "q";
+  return event.type === "text" ? event.text === "q" : event.type === "key" && event.key === "q";
 }
 
 function readExitMode() {
@@ -195,9 +171,7 @@ function readExitMode() {
 }
 
 function isProbeReply(event) {
-  return (
-    event.type === "reply" && event.kind === "osc" && event.command === "1"
-  );
+  return event.type === "reply" && event.kind === "osc" && event.command === "1";
 }
 
 function isSplitKey(event) {
@@ -205,34 +179,22 @@ function isSplitKey(event) {
 }
 
 function isSuspendKey(event) {
-  return (
-    event.type === "key" &&
-    event.key === "z" &&
-    event.modifiers.includes("ctrl")
-  );
+  return event.type === "key" && event.key === "z" && event.modifiers.includes("ctrl");
 }
 
 function readConptyBuild() {
   if (process.platform !== "win32") return undefined;
   const value = process.env.SYTUI_TEST_CONPTY_BUILD;
-  if (value === undefined)
-    throw new Error("SYTUI_TEST_CONPTY_BUILD is required on Windows");
+  if (value === undefined) throw new Error("SYTUI_TEST_CONPTY_BUILD is required on Windows");
   const match = /^(\d+)\.(\d+)\.(\d+)$/u.exec(value);
   if (match === null) throw new Error("SYTUI_TEST_CONPTY_BUILD is malformed");
   const major = Number(match[1]);
   const minor = Number(match[2]);
   const build = Number(match[3]);
-  if (
-    ![major, minor, build].every(
-      (part) => Number.isSafeInteger(part) && part <= 65_535,
-    )
-  ) {
+  if (![major, minor, build].every((part) => Number.isSafeInteger(part) && part <= 65_535)) {
     throw new Error("SYTUI_TEST_CONPTY_BUILD is malformed");
   }
-  if (!(
-    major > 10 ||
-    (major === 10 && (minor > 0 || (minor === 0 && build >= 17_763)))
-  )) {
+  if (!(major > 10 || (major === 10 && (minor > 0 || (minor === 0 && build >= 17_763))))) {
     throw new Error("SYTUI_TEST_CONPTY_BUILD is unsupported");
   }
   return Object.freeze({ major, minor, build });

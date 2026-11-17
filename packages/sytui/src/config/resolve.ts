@@ -1,16 +1,10 @@
 import { DEFAULT_LOCALE } from "../components/shared/i18n.ts";
-import type {
-  SytuiConfig,
-  SytuiProfileConfig,
-  SytuiResolvedConfig,
-} from "./types.ts";
+import type { SytuiConfig, SytuiProfileConfig, SytuiResolvedConfig } from "./types.ts";
 import { configError, LOG_LEVELS, validateConfig } from "./validate.ts";
 import type { Environment } from "../env/env.ts";
 
 function profileOf(layer: SytuiConfig): SytuiProfileConfig | undefined {
-  return typeof layer.profile === "boolean"
-    ? { enabled: layer.profile }
-    : layer.profile;
+  return typeof layer.profile === "boolean" ? { enabled: layer.profile } : layer.profile;
 }
 
 /** A profile object enables profiling unless it says `enabled: false`. */
@@ -60,29 +54,20 @@ export function configFromEnvironment(env: Environment): SytuiConfig {
   const profile = env.SYTUI_PROFILE;
   if (profile !== undefined && profile !== "") {
     const normalized = profile.toLowerCase();
-    if (["0", "false", "off"].includes(normalized))
-      layer.profile = { enabled: false };
-    else if (["1", "true", "on"].includes(normalized))
-      layer.profile = { enabled: true };
+    if (["0", "false", "off"].includes(normalized)) layer.profile = { enabled: false };
+    else if (["1", "true", "on"].includes(normalized)) layer.profile = { enabled: true };
     else if (profile.startsWith("file=") && profile.length > 5)
       layer.profile = { enabled: true, file: profile.slice(5) };
     else if (/^\d+(?:\.\d+)?$/u.test(profile) && Number(profile) > 0) {
       layer.profile = { enabled: true, budgetMs: Number(profile) };
-    } else
-      throw configError(
-        "SYTUI_PROFILE",
-        "expected 1, 0, or a frame budget in milliseconds",
-      );
+    } else throw configError("SYTUI_PROFILE", "expected 1, 0, or a frame budget in milliseconds");
   }
   const tag = env.SYTUI_LOCALE;
   if (tag !== undefined && tag !== "") {
     try {
       layer.locale = Intl.getCanonicalLocales(tag)[0];
     } catch {
-      throw configError(
-        "SYTUI_LOCALE",
-        'expected a BCP 47 language tag such as "de-DE"',
-      );
+      throw configError("SYTUI_LOCALE", 'expected a BCP 47 language tag such as "de-DE"');
     }
   }
   if (env.SYTUI_RENDERER !== undefined && env.SYTUI_RENDERER !== "")
@@ -90,10 +75,7 @@ export function configFromEnvironment(env: Environment): SytuiConfig {
   try {
     return validateConfig(layer, "SYTUI_*");
   } catch {
-    throw configError(
-      "SYTUI_RENDERER",
-      'expected one of "auto", "kitty", "cell"',
-    );
+    throw configError("SYTUI_RENDERER", 'expected one of "auto", "kitty", "cell"');
   }
 }
 
@@ -108,9 +90,7 @@ export function resolveConfig(layers: {
   const ordered = [layers.argument, layers.env, layers.file].filter(
     (layer): layer is SytuiConfig => layer !== undefined,
   );
-  const pick = <T>(
-    read: (layer: SytuiConfig) => T | undefined,
-  ): T | undefined => {
+  const pick = <T>(read: (layer: SytuiConfig) => T | undefined): T | undefined => {
     for (const layer of ordered) {
       const value = read(layer);
       if (value !== undefined) return value;

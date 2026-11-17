@@ -33,9 +33,7 @@ export function isProduction(): boolean {
 export function readEnvironmentValue(key: string): unknown {
   try {
     const descriptor = Object.getOwnPropertyDescriptor(process.env, key);
-    return descriptor !== undefined && "value" in descriptor
-      ? descriptor.value
-      : undefined;
+    return descriptor !== undefined && "value" in descriptor ? descriptor.value : undefined;
   } catch {
     return undefined;
   }

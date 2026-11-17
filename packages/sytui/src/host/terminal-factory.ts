@@ -70,9 +70,7 @@ export function createTerminalApp(
 export function runTerminalApp<State, Root>(
   options: TerminalAppFactoryOptions<State, Root>,
 ): Promise<TerminalAppRunReceipt>;
-export function runTerminalApp(
-  options: TerminalAppOptions,
-): Promise<TerminalAppRunReceipt>;
+export function runTerminalApp(options: TerminalAppOptions): Promise<TerminalAppRunReceipt>;
 export function runTerminalApp(
   options: TerminalAppOptions | TerminalAppFactoryOptions<unknown, unknown>,
 ): Promise<TerminalAppRunReceipt> {
@@ -86,14 +84,8 @@ export function runTerminalApp(
 export function createNodeTerminalApp<State, Root>(
   options: NodeTerminalAppFactoryOptions<State, Root>,
 ): NodeTerminalApp<State, Root> {
-  validateScreenConfiguration(
-    options.screenMode,
-    options.footerHeight,
-    options.externalOutputMode,
-  );
-  const terminalOwnership = resolveNodeTerminalOwnership(
-    options.terminalOwnership,
-  );
+  validateScreenConfiguration(options.screenMode, options.footerHeight, options.externalOutputMode);
+  const terminalOwnership = resolveNodeTerminalOwnership(options.terminalOwnership);
   rejectUnsupportedNodeJobControl(options, terminalOwnership);
   rejectUnsupportedNodeScreenMode(options, terminalOwnership);
   const input = options.input ?? process.stdin;
@@ -131,12 +123,7 @@ function createFacadeApp<State, Root>(
 function resolveFacadeEnvironment<State, Root>(
   options: TerminalAppFacadeOptions<State, Root>,
 ): TerminalAppHostEnvironment {
-  return resolveHostEnvironment(
-    options.environment,
-    process.stdin,
-    process.stdout,
-    true,
-  );
+  return resolveHostEnvironment(options.environment, process.stdin, process.stdout, true);
 }
 
 function resolveNodeEnvironment<State, Root>(
@@ -149,21 +136,14 @@ function resolveNodeEnvironment<State, Root>(
     options.environment?.remote,
     input !== process.stdin || output !== process.stdout,
   );
-  const hostEnvironment = resolveHostEnvironment(
-    options.environment,
-    input,
-    output,
-    !remote,
-  );
+  const hostEnvironment = resolveHostEnvironment(options.environment, input, output, !remote);
   const inputSupportsRawMode = hasRawMode(input);
   const requestedRawMode = options.environment?.rawModeAvailable;
   const route = readRouteHint(hostEnvironment);
   const inputIsTTY = hostEnvironment.inputIsTTY ?? false;
   const outputIsTTY = hostEnvironment.outputIsTTY ?? false;
-  const mouseCapture =
-    options.mouseCapture ?? options.environment?.mouseCapture;
-  const resizeSource =
-    options.resizeSource ?? options.environment?.resizeSource;
+  const mouseCapture = options.mouseCapture ?? options.environment?.mouseCapture;
+  const resizeSource = options.resizeSource ?? options.environment?.resizeSource;
   const dimensions =
     parseTerminalDimensions(options.dimensions) ??
     parseTerminalDimensions(options.environment?.dimensions);
@@ -172,9 +152,7 @@ function resolveNodeEnvironment<State, Root>(
       ? {}
       : { conptyBuild: options.environment.conptyBuild }),
     ...(dimensions === null ? {} : { dimensions }),
-    ...(hostEnvironment.colorTerm === undefined
-      ? {}
-      : { colorTerm: hostEnvironment.colorTerm }),
+    ...(hostEnvironment.colorTerm === undefined ? {} : { colorTerm: hostEnvironment.colorTerm }),
     inputIsTTY,
     noColor: hostEnvironment.noColor,
     outputIsTTY,
@@ -195,9 +173,7 @@ function resolveNodeEnvironment<State, Root>(
       ? {}
       : { nativeObservation: hostEnvironment.nativeObservation }),
     ...(mouseCapture === undefined ? {} : { mouseCapture }),
-    ...(hostEnvironment.term === undefined
-      ? {}
-      : { term: hostEnvironment.term }),
+    ...(hostEnvironment.term === undefined ? {} : { term: hostEnvironment.term }),
     ...(route === undefined ? {} : { route }),
   });
 }
@@ -214,11 +190,7 @@ function isBooleanTrue(value: unknown): value is true {
   return value === true;
 }
 
-function resolveRemote(
-  option: unknown,
-  environment: unknown,
-  customStreams: boolean,
-): boolean {
+function resolveRemote(option: unknown, environment: unknown, customStreams: boolean): boolean {
   if (!isOptionalBoolean(option) || !isOptionalBoolean(environment)) {
     throw new TypeError("remote must be a boolean");
   }
@@ -316,14 +288,11 @@ function isValidHostEnvironmentConfiguration(
     isOptionalBoolean(noColor) &&
     isOptionalBoolean(outputIsTTY) &&
     (route === undefined || isPlatformRouteHint(route)) &&
-    (colorTerm === undefined ||
-      (typeof colorTerm === "string" && colorTerm.length > 0)) &&
+    (colorTerm === undefined || (typeof colorTerm === "string" && colorTerm.length > 0)) &&
     (term === undefined || (typeof term === "string" && term.length > 0)) &&
-    (dimensions === undefined ||
-      parseTerminalDimensions(dimensions) !== null) &&
+    (dimensions === undefined || parseTerminalDimensions(dimensions) !== null) &&
     isOptionalBoolean(remote) &&
-    (nativeObservation === undefined ||
-      isNativeTerminalObservation(nativeObservation))
+    (nativeObservation === undefined || isNativeTerminalObservation(nativeObservation))
   );
 }
 
@@ -352,9 +321,7 @@ function isNativeTerminalObservation(value: unknown): boolean {
     typeof observation.inputIsTerminal === "boolean" &&
     typeof observation.outputIsTerminal === "boolean" &&
     typeof observation.headless === "boolean" &&
-    ((hostRoute === null &&
-      hostRouteGeneration === null &&
-      hostRouteEpoch === null) ||
+    ((hostRoute === null && hostRouteGeneration === null && hostRouteEpoch === null) ||
       (isNativeObservationField(hostRoute) &&
         isNativeObservationField(hostRouteGeneration) &&
         isNativeObservationField(hostRouteEpoch))) &&
@@ -368,8 +335,7 @@ function isNativeObservationField(value: unknown): value is string {
   if (
     typeof value !== "string" ||
     value.length === 0 ||
-    NATIVE_OBSERVATION_ENCODER.encode(value).byteLength >
-      MAX_NATIVE_OBSERVATION_FIELD_BYTES
+    NATIVE_OBSERVATION_ENCODER.encode(value).byteLength > MAX_NATIVE_OBSERVATION_FIELD_BYTES
   ) {
     return false;
   }
@@ -381,8 +347,7 @@ function isNativeObservationField(value: unknown): value is string {
 }
 
 function isCanonicalUint64(value: unknown): value is string {
-  if (typeof value !== "string" || !/^(0|[1-9]\d{0,19})$/u.test(value))
-    return false;
+  if (typeof value !== "string" || !/^(0|[1-9]\d{0,19})$/u.test(value)) return false;
   try {
     return BigInt(value) <= UINT64_MAX;
   } catch {
@@ -402,9 +367,7 @@ function conservativeHostEnvironment(
     inputIsTTY: false,
     noColor: ambient.noColor,
     outputIsTTY: false,
-    ...(ambient.colorTerm === undefined
-      ? {}
-      : { colorTerm: ambient.colorTerm }),
+    ...(ambient.colorTerm === undefined ? {} : { colorTerm: ambient.colorTerm }),
     ...(ambient.route === undefined ? {} : { route: ambient.route }),
     ...(ambient.term === undefined ? {} : { term: ambient.term }),
   });
@@ -434,9 +397,7 @@ function readAmbientEnvironment(): Readonly<{
   const route = readAmbientRoute();
   return Object.freeze({
     noColor: typeof noColorValue === "string" && noColorValue.length > 0,
-    ...(typeof colorTerm === "string" && colorTerm.length > 0
-      ? { colorTerm }
-      : {}),
+    ...(typeof colorTerm === "string" && colorTerm.length > 0 ? { colorTerm } : {}),
     ...(route === undefined ? {} : { route }),
     ...(typeof term === "string" ? { term } : {}),
   });
@@ -462,9 +423,7 @@ function readRouteHint(value: unknown): PlatformRouteHint | undefined {
   try {
     const descriptor = Object.getOwnPropertyDescriptor(value, "route");
     const route =
-      descriptor !== undefined && "value" in descriptor
-        ? (descriptor.value as unknown)
-        : undefined;
+      descriptor !== undefined && "value" in descriptor ? (descriptor.value as unknown) : undefined;
     return isPlatformRouteHint(route) ? route : undefined;
   } catch {
     return undefined;

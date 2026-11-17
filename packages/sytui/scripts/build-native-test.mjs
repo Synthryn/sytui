@@ -9,22 +9,12 @@ import { rustDevEnvironment } from "../../../scripts/build/cargo-dev.mjs";
 
 const PACKAGE_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const REPOSITORY_ROOT = resolve(PACKAGE_ROOT, "../..");
-const PROFILE =
-  process.env.SYTUI_TEST_NATIVE_PROFILE === "release" ? "release" : "debug";
+const PROFILE = process.env.SYTUI_TEST_NATIVE_PROFILE === "release" ? "release" : "debug";
 const TARGET = process.env.CARGO_BUILD_TARGET?.trim();
-const TARGET_ROOT = resolve(
-  REPOSITORY_ROOT,
-  process.env.CARGO_TARGET_DIR?.trim() || "target",
-);
-const EXECUTABLE =
-  process.platform === "win32" ? "sytui-native-test.exe" : "sytui-native-test";
+const TARGET_ROOT = resolve(REPOSITORY_ROOT, process.env.CARGO_TARGET_DIR?.trim() || "target");
+const EXECUTABLE = process.platform === "win32" ? "sytui-native-test.exe" : "sytui-native-test";
 const HELPER_PROTOCOL_REVISION = Object.freeze({ major: 0, minor: 3 });
-const ARTIFACT = join(
-  TARGET_ROOT,
-  ...(TARGET === undefined ? [] : [TARGET]),
-  PROFILE,
-  EXECUTABLE,
-);
+const ARTIFACT = join(TARGET_ROOT, ...(TARGET === undefined ? [] : [TARGET]), PROFILE, EXECUTABLE);
 const PROVENANCE = `${ARTIFACT}.provenance.json`;
 const SHA256 = /^[a-f0-9]{64}$/u;
 
@@ -131,9 +121,7 @@ const provenance = {
       "CARGO_PROFILE_DEV_CODEGEN_UNITS",
       "CARGO_PROFILE_TEST_DEBUG",
       "CARGO_PROFILE_TEST_CODEGEN_UNITS",
-    ].flatMap((key) =>
-      cargoEnvironment[key] === undefined ? [] : [[key, cargoEnvironment[key]]],
-    ),
+    ].flatMap((key) => (cargoEnvironment[key] === undefined ? [] : [[key, cargoEnvironment[key]]])),
   ),
   protocol: handshake.protocol,
   protocolRevision: handshake.protocolRevision,
@@ -144,8 +132,7 @@ process.stdout.write(`${ARTIFACT}\n`);
 
 function rustHostTarget() {
   const output = spawnSync("rustc", ["-vV"], { encoding: "utf8" });
-  if (output.error !== undefined || output.status !== 0)
-    fail("rustc host target is unavailable");
+  if (output.error !== undefined || output.status !== 0) fail("rustc host target is unavailable");
   const host = output.stdout.match(/^host: (.+)$/mu)?.[1];
   if (host === undefined) fail("rustc host target is malformed");
   return host;

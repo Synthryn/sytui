@@ -42,9 +42,7 @@ export function ptyUnavailableReason() {
   const probe = spawnSync("python3", ["-c", "import pty, termios"], {
     encoding: "utf8",
   });
-  return probe.status === 0
-    ? undefined
-    : "python3 with pty/termios is required";
+  return probe.status === 0 ? undefined : "python3 with pty/termios is required";
 }
 
 /**
@@ -54,8 +52,7 @@ export function ptyUnavailableReason() {
  */
 export function skipOrRequire(reason, env = process.env) {
   if (reason === undefined) return false;
-  if (env.SYTUI_TEST_REQUIRE_PTY === "1")
-    throw new Error(`SYTUI_TEST_REQUIRE_PTY=1: ${reason}`);
+  if (env.SYTUI_TEST_REQUIRE_PTY === "1") throw new Error(`SYTUI_TEST_REQUIRE_PTY=1: ${reason}`);
   return reason;
 }
 
@@ -190,24 +187,14 @@ export const afterDrawn = (step, ready, quiet) => ({
  * app is drawn and idle, in `at` order, with the state changes before them.
  */
 export function runScenario(scenario, options = {}) {
-  const ready =
-    options.silent || options.noPlacementReply ? CELLS_PAINTED : CONTENT_UPLOAD;
-  const advances = Array.from(
-    { length: SCENARIO_ADVANCES[scenario] ?? 0 },
-    () => afterDrawn({ signal: "SIGUSR2" }, ready, FRAME_QUIET_SECONDS),
+  const ready = options.silent || options.noPlacementReply ? CELLS_PAINTED : CONTENT_UPLOAD;
+  const advances = Array.from({ length: SCENARIO_ADVANCES[scenario] ?? 0 }, () =>
+    afterDrawn({ signal: "SIGUSR2" }, ready, FRAME_QUIET_SECONDS),
   );
-  const user = (options.steps ?? []).map((step) =>
-    afterDrawn(step, ready, SETTLED_QUIET_SECONDS),
-  );
+  const user = (options.steps ?? []).map((step) => afterDrawn(step, ready, SETTLED_QUIET_SECONDS));
   const quit = options.keepAlive
     ? []
-    : [
-        afterDrawn(
-          { at: options.quitAt ?? 4, send: "\u0003" },
-          ready,
-          SETTLED_QUIET_SECONDS,
-        ),
-      ];
+    : [afterDrawn({ at: options.quitAt ?? 4, send: "\u0003" }, ready, SETTLED_QUIET_SECONDS)];
   return runInPty([appNode() ?? "node", SCENARIO_APP], {
     timeoutSeconds: SCENARIO_TIMEOUT_SECONDS,
     gapMs: FRAME_GAP_MS,

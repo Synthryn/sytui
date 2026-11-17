@@ -1,50 +1,26 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { execFile } from "node:child_process";
-import {
-  link,
-  mkdir,
-  mkdtemp,
-  readFile,
-  readdir,
-  readlink,
-  rm,
-  symlink,
-} from "node:fs/promises";
+import { link, mkdir, mkdtemp, readFile, readdir, readlink, rm, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 import { promisify } from "node:util";
 import test from "node:test";
-import {
-  assertCleanSourceStatus,
-  resolveNativeHostCell,
-} from "./packed-consumer-contract.mjs";
+import { assertCleanSourceStatus, resolveNativeHostCell } from "./packed-consumer-contract.mjs";
 
 const execFileAsync = promisify(execFile);
 const showcaseRoot = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const smokePath = path.join(showcaseRoot, "test/packed-install-smoke.mjs");
 const successText = /sytui: packed external consumer gate passed/u;
 const mutationDiagnostics = new Map([
-  [
-    "native-host-corrupt",
-    /native provenance artifact bytes do not match attestation/u,
-  ],
+  ["native-host-corrupt", /native provenance artifact bytes do not match attestation/u],
   ["native-host-missing", /native provenance artifact is missing:/u],
-  [
-    "native-host-extra",
-    /native closure differs \(missing: ; extra: forged-host\.node\)/u,
-  ],
+  ["native-host-extra", /native closure differs \(missing: ; extra: forged-host\.node\)/u],
   ["native-host-disabled", /native host cell is unavailable/u],
-  [
-    "native-nonhost-corrupt",
-    /native provenance artifact bytes do not match attestation/u,
-  ],
+  ["native-nonhost-corrupt", /native provenance artifact bytes do not match attestation/u],
   ["native-nonhost-missing", /native provenance artifact is missing:/u],
-  [
-    "native-nonhost-extra",
-    /native closure differs \(missing: ; extra: .*\.node\)/u,
-  ],
+  ["native-nonhost-extra", /native closure differs \(missing: ; extra: .*\.node\)/u],
 ]);
 
 void test("single-cell native host follows non-darwin build provenance", () => {
@@ -91,25 +67,17 @@ async function runSmoke(args, mutation) {
   if (mutation === undefined) delete environment.SYTUI_TEST_PACKED_MUTATION;
   else environment.SYTUI_TEST_PACKED_MUTATION = mutation;
   try {
-    const result = await execFileAsync(
-      process.execPath,
-      [smokePath, "node", ...args],
-      {
-        cwd: showcaseRoot,
-        env: environment,
-        maxBuffer: 2_000_000,
-      },
-    );
+    const result = await execFileAsync(process.execPath, [smokePath, "node", ...args], {
+      cwd: showcaseRoot,
+      env: environment,
+      maxBuffer: 2_000_000,
+    });
     return { status: 0, stdout: result.stdout, stderr: result.stderr };
   } catch (error) {
     const launchDiagnostic =
-      typeof error?.code === "string"
-        ? `packed smoke launch failed (${error.code})`
-        : "";
+      typeof error?.code === "string" ? `packed smoke launch failed (${error.code})` : "";
     const signalDiagnostic =
-      typeof error?.signal === "string"
-        ? `packed smoke terminated by ${error.signal}`
-        : "";
+      typeof error?.signal === "string" ? `packed smoke terminated by ${error.signal}` : "";
     const fallbackDiagnostic =
       launchDiagnostic || signalDiagnostic
         ? ""
@@ -119,12 +87,7 @@ async function runSmoke(args, mutation) {
     return {
       status: typeof error?.code === "number" ? error.code : null,
       stdout: typeof error?.stdout === "string" ? error.stdout : "",
-      stderr: [
-        launchDiagnostic,
-        signalDiagnostic,
-        fallbackDiagnostic,
-        error?.stderr ?? "",
-      ]
+      stderr: [launchDiagnostic, signalDiagnostic, fallbackDiagnostic, error?.stderr ?? ""]
         .filter(Boolean)
         .join("\n"),
     };
@@ -169,9 +132,7 @@ async function fixtureInventory(root, prefix = "") {
 }
 
 async function preparedFixture(result) {
-  const match = result.stdout.match(
-    /^sytui: adversarial fixture ready: (.+)$/mu,
-  );
+  const match = result.stdout.match(/^sytui: adversarial fixture ready: (.+)$/mu);
   assert.ok(match?.[1], "prepared smoke did not report its fixture directory");
   const temporaryDirectory = match[1].trim();
   const exportRoot = path.join(temporaryDirectory, "export");
@@ -186,16 +147,11 @@ async function preparedFixture(result) {
 }
 
 async function runMutation(fixture, mutation) {
-  const temporaryDirectory = await mkdtemp(
-    path.join(tmpdir(), "sytui-packed-mutation-"),
-  );
+  const temporaryDirectory = await mkdtemp(path.join(tmpdir(), "sytui-packed-mutation-"));
   try {
     const exportRoot = path.join(temporaryDirectory, "export");
     await cloneFixture(fixture.exportRoot, exportRoot);
-    return await runSmoke(
-      ["--verify-prepared", exportRoot, fixture.sourceRevision],
-      mutation,
-    );
+    return await runSmoke(["--verify-prepared", exportRoot, fixture.sourceRevision], mutation);
   } finally {
     await rm(temporaryDirectory, { recursive: true, force: true });
   }
@@ -222,16 +178,8 @@ void test("packed pipeline rejects native mutations after one positive gate", as
       const result = await runMutation(fixture, mutation);
       assert.notEqual(result.status, 0, mutation);
       assert.doesNotMatch(diagnostics(result), successText, mutation);
-      assert.match(
-        diagnostics(result),
-        mutationDiagnostics.get(mutation),
-        mutation,
-      );
-      assert.deepEqual(
-        await fixtureInventory(fixture.exportRoot),
-        baselineInventory,
-        mutation,
-      );
+      assert.match(diagnostics(result), mutationDiagnostics.get(mutation), mutation);
+      assert.deepEqual(await fixtureInventory(fixture.exportRoot), baselineInventory, mutation);
     }
   } finally {
     if (fixture !== undefined) {

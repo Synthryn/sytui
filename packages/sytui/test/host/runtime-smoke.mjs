@@ -62,25 +62,15 @@ process.exit(0);
 function packageTarball(directory, destination) {
   const output = execFileSync(
     NPM_COMMAND,
-    [
-      "pack",
-      "--ignore-scripts",
-      "--pack-destination",
-      destination,
-      "--json",
-      "--loglevel=error",
-    ],
+    ["pack", "--ignore-scripts", "--pack-destination", destination, "--json", "--loglevel=error"],
     { cwd: directory, encoding: "utf8", shell: process.platform === "win32" },
   );
   const filename = JSON.parse(output)[0]?.filename;
   if (typeof filename !== "string") {
-    throw new Error(
-      `sytui-runtime: npm pack returned no tarball for ${directory}`,
-    );
+    throw new Error(`sytui-runtime: npm pack returned no tarball for ${directory}`);
   }
   const tarball = join(destination, filename);
-  if (!existsSync(tarball))
-    throw new Error(`sytui-runtime: missing packed ${directory}`);
+  if (!existsSync(tarball)) throw new Error(`sytui-runtime: missing packed ${directory}`);
   return tarball;
 }
 
@@ -103,9 +93,7 @@ function runNpm(args, cwd) {
 
 /** The staged `native/<cell>` package matching this runtime, or `undefined` when none was built. */
 function stagedNativePackage() {
-  const config = JSON.parse(
-    readFileSync(join(PACKAGE_ROOT, "native-artifacts.json"), "utf8"),
-  );
+  const config = JSON.parse(readFileSync(join(PACKAGE_ROOT, "native-artifacts.json"), "utf8"));
   const report = process.report?.getReport?.();
   const libc =
     process.platform !== "linux"
@@ -123,11 +111,8 @@ function stagedNativePackage() {
   const directory = join(REPOSITORY_ROOT, "native", cell.id);
   const staged = join(directory, "dist/native");
   const hasArtifact =
-    existsSync(staged) &&
-    readdirSync(staged).some((name) => name.endsWith(".node"));
-  return hasArtifact
-    ? { name: `@sytui/native-${cell.id}`, directory }
-    : undefined;
+    existsSync(staged) && readdirSync(staged).some((name) => name.endsWith(".node"));
+  return hasArtifact ? { name: `@sytui/native-${cell.id}`, directory } : undefined;
 }
 
 const temporaryDirectory = mkdtempSync(join(tmpdir(), "sytui-host-runtime-"));
@@ -137,15 +122,10 @@ try {
   const closure =
     process.env.SYTUI_PACKAGED_CLOSURE_DIR === undefined
       ? undefined
-      : packagedClosureArchives(process.env.SYTUI_PACKAGED_CLOSURE_DIR, [
-          "sytui",
-        ]);
-  const sytuiTarball =
-    closure?.get("sytui") ?? packageTarball(PACKAGE_ROOT, packsDirectory);
+      : packagedClosureArchives(process.env.SYTUI_PACKAGED_CLOSURE_DIR, ["sytui"]);
+  const sytuiTarball = closure?.get("sytui") ?? packageTarball(PACKAGE_ROOT, packsDirectory);
   const native = stagedNativePackage();
-  const variants = [
-    { label: "own", dependencies: { sytui: `file:${sytuiTarball}` } },
-  ];
+  const variants = [{ label: "own", dependencies: { sytui: `file:${sytuiTarball}` } }];
   if (native === undefined) {
     process.stdout.write(
       "sytui-runtime: no staged native package for this runtime; own-root only\n",
@@ -188,14 +168,7 @@ try {
         : { [variant.nativePackage]: variant.nativeDirectory }),
     });
     runNpm(
-      [
-        "install",
-        "--ignore-scripts",
-        "--no-audit",
-        "--no-fund",
-        "--offline",
-        "--loglevel=error",
-      ],
+      ["install", "--ignore-scripts", "--no-audit", "--no-fund", "--offline", "--loglevel=error"],
       consumerDirectory,
     );
     const modules = join(consumerDirectory, "node_modules");
@@ -212,11 +185,7 @@ try {
       windowsHide: true,
     });
     if (result.error !== undefined) throw result.error;
-    assert.equal(
-      result.status,
-      0,
-      `packed loader smoke failed for ${variant.label}`,
-    );
+    assert.equal(result.status, 0, `packed loader smoke failed for ${variant.label}`);
   }
 } finally {
   rmSync(temporaryDirectory, { recursive: true, force: true });

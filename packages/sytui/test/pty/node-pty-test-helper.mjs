@@ -32,9 +32,7 @@ export function loadNodePty() {
 export async function ptySupport(canonicalNode) {
   const nodePty = canonicalNode ? await loadGuardedNodePty() : null;
   if (nodePty !== null) return { nodePty, skip: false };
-  const reason = canonicalNode
-    ? "node-pty is unavailable"
-    : "requires the supported Node 22 line";
+  const reason = canonicalNode ? "node-pty is unavailable" : "requires the supported Node 22 line";
   if (process.env.SYTUI_TEST_REQUIRE_PTY === "1")
     throw new Error(`SYTUI_TEST_REQUIRE_PTY=1: ${reason}`);
   return { nodePty: null, skip: reason };
@@ -64,40 +62,23 @@ export async function loadDarwinNodePty(copyPackage = cp) {
   try {
     const sourceEntry = require.resolve("node-pty");
     const sourceDirectory = dirname(dirname(sourceEntry));
-    copyDirectory = await mkdtemp(
-      join(tmpdir(), "sytui-pty-smoke-isolated-node-pty-"),
-    );
+    copyDirectory = await mkdtemp(join(tmpdir(), "sytui-pty-smoke-isolated-node-pty-"));
     const copiedPackage = join(copyDirectory, "node-pty");
     await copyPackage(sourceDirectory, copiedPackage, { recursive: true });
-    await chmod(
-      join(copiedPackage, "prebuilds", "darwin-arm64", "spawn-helper"),
-      0o755,
-    );
-    const module = await import(
-      pathToFileURL(join(copiedPackage, "lib", "index.js")).href
-    );
+    await chmod(join(copiedPackage, "prebuilds", "darwin-arm64", "spawn-helper"), 0o755);
+    const module = await import(pathToFileURL(join(copiedPackage, "lib", "index.js")).href);
     temporaryDirectory = copyDirectory;
     return module;
   } catch {
-    if (copyDirectory !== undefined)
-      await rm(copyDirectory, { force: true, recursive: true });
+    if (copyDirectory !== undefined) await rm(copyDirectory, { force: true, recursive: true });
     throw new Error(
       "Could not prepare isolated node-pty for macOS arm64; verify its installed Darwin helper.",
     );
   }
 }
 
-const GUARDIAN_SCRIPT = fileURLToPath(
-  new URL("./owned-pty-guardian.py", import.meta.url),
-);
-const POSIX = new Set([
-  "aix",
-  "darwin",
-  "freebsd",
-  "linux",
-  "openbsd",
-  "sunos",
-]);
+const GUARDIAN_SCRIPT = fileURLToPath(new URL("./owned-pty-guardian.py", import.meta.url));
+const POSIX = new Set(["aix", "darwin", "freebsd", "linux", "openbsd", "sunos"]);
 const CONTROL_RETRY_MS = 20;
 
 /**
@@ -111,12 +92,10 @@ const CONTROL_RETRY_MS = 20;
 export async function loadGuardedNodePty() {
   const module = await loadNodePty();
   if (module === null || !POSIX.has(process.platform)) return module;
-  const { DRAG_PYTHON, cleanupPtySkipReason } =
-    await import("./python-owner.mjs");
+  const { DRAG_PYTHON, cleanupPtySkipReason } = await import("./python-owner.mjs");
   if (cleanupPtySkipReason !== undefined) throw new Error(cleanupPtySkipReason);
   return Object.freeze({
-    spawn: (file, args, options) =>
-      spawnGuarded(module, DRAG_PYTHON, file, args, options),
+    spawn: (file, args, options) => spawnGuarded(module, DRAG_PYTHON, file, args, options),
   });
 }
 
@@ -147,9 +126,7 @@ function spawnGuarded(module, python, file, args, options) {
           reply += String(chunk);
         });
         socket.on("close", () =>
-          reply === ""
-            ? setTimeout(attempt, CONTROL_RETRY_MS)
-            : resolve(reply.trim()),
+          reply === "" ? setTimeout(attempt, CONTROL_RETRY_MS) : resolve(reply.trim()),
         );
         socket.on("error", () => {});
       };

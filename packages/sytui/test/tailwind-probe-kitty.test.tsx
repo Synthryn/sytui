@@ -7,8 +7,7 @@ import { measure, readBaseline } from "./fixtures/tailwind-probe/harness.ts";
 import { kittyTerminalSkip } from "./fixtures/tailwind-probe/kitty-terminal.mjs";
 
 // The native host's pseudo-terminal is POSIX; the Windows gate keeps the cell-route lock.
-const skip =
-  process.platform === "win32" || (await kittyTerminalSkip()) !== false;
+const skip = process.platform === "win32" || (await kittyTerminalSkip()) !== false;
 
 describe("frozen Tailwind probe matrix on the Kitty route", () => {
   it.skipIf(skip)(
@@ -19,9 +18,7 @@ describe("frozen Tailwind probe matrix on the Kitty route", () => {
         `${JSON.stringify({ ...measured.totals, families: measured.families, reportPath: measured.reportPath }, null, 2)}\n`,
       );
       expect(
-        readBaseline("kitty").filter(
-          (name) => !measured.passing.includes(name),
-        ),
+        readBaseline("kitty").filter((name) => !measured.passing.includes(name)),
         `regressed rows; report: ${measured.reportPath}`,
       ).toEqual([]);
     },

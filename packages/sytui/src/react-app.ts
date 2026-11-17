@@ -6,18 +6,10 @@ import type { SourceAppOptions } from "./host-source.ts";
 import { createDirectAppAssembly } from "./direct-app-assembly.ts";
 import type { TailwindCompilerOptions } from "./tailwind/compiler.ts";
 import { resolveProfile } from "./profile/index.ts";
-import type {
-  SytuiApp,
-  SytuiAppOptions,
-  SytuiRunReceipt,
-} from "./facade-types.ts";
+import type { SytuiApp, SytuiAppOptions, SytuiRunReceipt } from "./facade-types.ts";
 import type { SytuiConfig, SytuiResolvedConfig } from "./config/types.ts";
 import { discoverConfigFile, loadConfigFile } from "./config/load.ts";
-import {
-  configFromEnvironment,
-  localeFromSystem,
-  resolveConfig,
-} from "./config/resolve.ts";
+import { configFromEnvironment, localeFromSystem, resolveConfig } from "./config/resolve.ts";
 import { validateConfigArgument } from "./config/validate.ts";
 import {
   environmentSet,
@@ -68,10 +60,7 @@ function mergeConfig(
 }
 
 /** Feed the resolved settings the facade already understands into its options. */
-function applyConfig(
-  options: RunOptions,
-  config: SytuiResolvedConfig,
-): RunOptions {
+function applyConfig(options: RunOptions, config: SytuiResolvedConfig): RunOptions {
   // NO_COLOR is a terminal standard: a configured depth never overrides it.
   const depth = environmentSet("NO_COLOR") ? undefined : config.colorDepth;
   return {
@@ -82,17 +71,14 @@ function applyConfig(
       ? {
           budgetMs: config.profile.budgetMs,
           overlayKey: config.profile.overlayKey,
-          ...(config.profile.file === undefined
-            ? {}
-            : { file: config.profile.file }),
+          ...(config.profile.file === undefined ? {} : { file: config.profile.file }),
         }
       : false,
     advanced: {
       ...options.advanced,
       mouseCapture: options.advanced?.mouseCapture ?? config.mouse,
     },
-    ...(depth === undefined ||
-    options.styleEnvironment?.colorDepth !== undefined
+    ...(depth === undefined || options.styleEnvironment?.colorDepth !== undefined
       ? {}
       : {
           styleEnvironment: { ...options.styleEnvironment, colorDepth: depth },
@@ -103,10 +89,7 @@ function applyConfig(
 /** Publish the configured renderer and log setting for the run; the native session receives them as configuration. */
 function publishRunSettings(config: SytuiResolvedConfig): () => void {
   const { level, file } = config.logging;
-  const log =
-    level === "off"
-      ? ""
-      : `${level}${file === undefined ? "" : `,file=${file}`}`;
+  const log = level === "off" ? "" : `${level}${file === undefined ? "" : `,file=${file}`}`;
   return overrideRunSettings({
     ...(config.renderer === "auto" ? {} : { renderer: config.renderer }),
     ...(log === "" ? {} : { log }),
@@ -126,14 +109,7 @@ function createReactRoot(
   app: AppServices | undefined,
   locale: string,
 ): MountedRoot {
-  const {
-    actions,
-    onCommitted,
-    profile,
-    strictUtilities,
-    tailwind,
-    ...hostOptions
-  } = options;
+  const { actions, onCommitted, profile, strictUtilities, tailwind, ...hostOptions } = options;
   const resolvedProfile = resolveProfile(profile, profileSetting());
   const assembly = createDirectAppAssembly({
     ...(actions === undefined ? {} : { actions }),
@@ -152,8 +128,7 @@ function createReactRoot(
       actions: assembly.actionRegistry,
       source: assembly.source,
     },
-    render: (element) =>
-      assembly.render(createElement(I18nProvider, { locale }, element)),
+    render: (element) => assembly.render(createElement(I18nProvider, { locale }, element)),
     unmount: assembly.unmount,
   };
 }
@@ -193,18 +168,10 @@ export function run(element: ReactNode, options: RunOptions = {}): SytuiHandle {
   let pending = element;
   let mounted: MountedRoot | null = null;
   const start = (file: SytuiConfig | undefined): Promise<SytuiRunReceipt> => {
-    const config = mergeConfig(
-      options,
-      file,
-      localeFromSystem(processEnvironment()),
-    );
+    const config = mergeConfig(options, file, localeFromSystem(processEnvironment()));
     const restoreSettings = publishRunSettings(config);
     activeConfig = config;
-    mounted = createReactRoot(
-      applyConfig(options, config),
-      services,
-      config.locale,
-    );
+    mounted = createReactRoot(applyConfig(options, config), services, config.locale);
     const root = mounted;
     return runSourceApp(root.hostOptions, (running) => {
       app = running;
@@ -227,8 +194,7 @@ export function run(element: ReactNode, options: RunOptions = {}): SytuiHandle {
       return Promise.reject(cause);
     }
   };
-  const exited =
-    file === null ? begin(undefined) : loadConfigFile(file).then(begin);
+  const exited = file === null ? begin(undefined) : loadConfigFile(file).then(begin);
   // The caller may never await the handle; a rejection stays observable through it.
   exited.catch(() => undefined);
   return Object.freeze({

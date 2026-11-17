@@ -22,12 +22,7 @@
 // either `--artifact` or a release build of sytui-napi under CARGO_TARGET_DIR.
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import {
-  copyFileSync,
-  mkdtempSync,
-  readFileSync,
-  writeFileSync,
-} from "node:fs";
+import { copyFileSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import os from "node:os";
 import { join, resolve } from "node:path";
@@ -62,11 +57,7 @@ export function parseArgs(argv, environment = process.env) {
   const numeric = new Set(["--repeats", "--samples", "--warmup"]);
   for (let index = 0; index < argv.length; index += 1) {
     const flag = argv[index];
-    if (
-      !["--artifact", "--baseline", "--sizes", "--out", ...numeric].includes(
-        flag,
-      )
-    )
+    if (!["--artifact", "--baseline", "--sizes", "--out", ...numeric].includes(flag))
       throw new Error(`unknown argument ${flag}`);
     const value = argv[(index += 1)];
     if (value === undefined) throw new Error(`${flag} needs a value`);
@@ -79,11 +70,7 @@ export function parseArgs(argv, environment = process.env) {
     if (!Number.isInteger(options[key]) || options[key] < minimum)
       throw new Error(`--${key} must be an integer of at least ${minimum}`);
   }
-  if (
-    options.sizes.some(
-      (size) => !Number.isInteger(size) || size < 3 || size > 20000,
-    )
-  )
+  if (options.sizes.some((size) => !Number.isInteger(size) || size < 3 || size > 20000))
     throw new Error("--sizes must be integers between 3 and 20000");
   return options;
 }
@@ -135,20 +122,13 @@ export function sceneOperations(nodeCount) {
 }
 
 /** Split operations into commits of at most `budget` records, each ending in a commit. */
-export function chunkBatches(
-  operations,
-  firstTransaction,
-  budget = RECORD_BUDGET,
-) {
+export function chunkBatches(operations, firstTransaction, budget = RECORD_BUDGET) {
   const batches = [];
   let transaction = firstTransaction;
   for (let start = 0; start < operations.length; start += budget) {
     batches.push({
       transaction,
-      operations: [
-        ...operations.slice(start, start + budget),
-        { kind: "commit", transaction },
-      ],
+      operations: [...operations.slice(start, start + budget), { kind: "commit", transaction }],
     });
     transaction += 1n;
   }
@@ -188,8 +168,7 @@ export function summarize(samples) {
       submit: sum("submitNs") / wallTotal,
       wait: sum("waitNs") / wallTotal,
       drain: sum("drainNs") / wallTotal,
-      untimedWithinWall:
-        1 - (sum("submitNs") + sum("waitNs") + sum("drainNs")) / wallTotal,
+      untimedWithinWall: 1 - (sum("submitNs") + sum("waitNs") + sum("drainNs")) / wallTotal,
     },
     nodeP50Ns: {
       submit: percentile(column("submitNs"), 0.5),
@@ -198,9 +177,7 @@ export function summarize(samples) {
     },
     rust: null,
   };
-  const receipts = samples
-    .map((sample) => sample.receipt)
-    .filter((receipt) => receipt !== null);
+  const receipts = samples.map((sample) => sample.receipt).filter((receipt) => receipt !== null);
   if (receipts.length > 0) {
     const rustTotal = percentile(
       receipts.map((receipt) => receipt.totalMicros),
@@ -236,10 +213,7 @@ export function deltaPercent(candidate, reference) {
  */
 export function pairedDelta(runs, candidate, reference, metric) {
   const deltas = runs.map((run) =>
-    deltaPercent(
-      summarize(run[candidate])[metric].p95,
-      summarize(run[reference])[metric].p95,
-    ),
+    deltaPercent(summarize(run[candidate])[metric].p95, summarize(run[reference])[metric].p95),
   );
   return { medianP95DeltaPercent: percentile(deltas, 0.5), perRepeat: deltas };
 }
@@ -269,8 +243,7 @@ function settle(native, encode, batch, armed) {
   if (ack.accepted !== true || ack.transaction !== transaction)
     throw new Error(`commit ${transaction} was not accepted`);
   const waitStart = process.hrtime();
-  if (native.waitForCommit(transaction) !== true)
-    throw new Error(`commit ${transaction} failed`);
+  if (native.waitForCommit(transaction) !== true) throw new Error(`commit ${transaction} failed`);
   const waitNs = elapsedNs(waitStart);
   const drainStart = process.hrtime();
   const events = native.drainEvents(1);
@@ -286,8 +259,7 @@ function settle(native, encode, batch, armed) {
   const wallNs = elapsedNs(wallStart);
   const cpu = process.cpuUsage(cpuStart);
   const frameHash = events[0].applied?.nativeFrame?.frameHash;
-  if (typeof frameHash !== "string")
-    throw new Error(`commit ${transaction} has no frame hash`);
+  if (typeof frameHash !== "string") throw new Error(`commit ${transaction} has no frame hash`);
   const rustReceipt = armed ? native.completionReceipt(transaction) : null;
   if (armed && (rustReceipt === null || rustReceipt === undefined))
     throw new Error(`commit ${transaction} has no completion receipt`);
@@ -305,12 +277,8 @@ function settle(native, encode, batch, armed) {
 
 function receiptNumbers(receipt) {
   const numbers = { totalMicros: Number(receipt.totalMicros) };
-  for (const phase of PHASES)
-    numbers[`${phase}Micros`] = Number(receipt[`${phase}Micros`]);
-  if (
-    PHASES.reduce((total, phase) => total + numbers[`${phase}Micros`], 0) !==
-    numbers.totalMicros
-  )
+  for (const phase of PHASES) numbers[`${phase}Micros`] = Number(receipt[`${phase}Micros`]);
+  if (PHASES.reduce((total, phase) => total + numbers[`${phase}Micros`], 0) !== numbers.totalMicros)
     throw new Error("completion receipt phases do not sum to their total");
   return numbers;
 }
@@ -329,12 +297,7 @@ function runMode({ binding, encode, mode, size, options }) {
     const measured = [];
     for (let tick = 0; tick < options.warmup + options.samples; tick += 1) {
       const leaf = scene.leaves[(tick * 7919) % scene.leaves.length];
-      const sample = settle(
-        native,
-        encode,
-        leafUpdate(leaf, transaction, tick),
-        armed,
-      );
+      const sample = settle(native, encode, leafUpdate(leaf, transaction, tick), armed);
       transaction += 1n;
       if (tick >= options.warmup) measured.push(sample);
     }
@@ -347,23 +310,12 @@ function runMode({ binding, encode, mode, size, options }) {
 function assertSameOutput(reference, other, label) {
   for (const [index, sample] of reference.entries()) {
     const peer = other[index];
-    if (
-      peer.frameHash !== sample.frameHash ||
-      peer.outputHash !== sample.outputHash
-    )
-      throw new Error(
-        `${label}: sample ${index} produced different frame or output bytes`,
-      );
+    if (peer.frameHash !== sample.frameHash || peer.outputHash !== sample.outputHash)
+      throw new Error(`${label}: sample ${index} produced different frame or output bytes`);
   }
 }
 
-export function runCampaign({
-  artifact,
-  baseline,
-  encode,
-  options,
-  load = os.loadavg,
-}) {
+export function runCampaign({ artifact, baseline, encode, options, load = os.loadavg }) {
   const require = createRequire(import.meta.url);
   const bindings = {
     disarmed: require(resolve(artifact)),
@@ -386,11 +338,7 @@ export function runCampaign({
           options,
         });
       for (const mode of modes.filter((candidate) => candidate !== "disarmed"))
-        assertSameOutput(
-          run.disarmed,
-          run[mode],
-          `${size} nodes, repeat ${repeat}, ${mode}`,
-        );
+        assertSameOutput(run.disarmed, run[mode], `${size} nodes, repeat ${repeat}, ${mode}`);
       runs.push(run);
     }
     const pooled = Object.fromEntries(
@@ -429,9 +377,7 @@ export function gate(report, hasBaseline) {
     entry.disarmedVersusBaseline.cpu.medianP95DeltaPercent,
   ]);
   return {
-    status: deltas.every(([, delta]) => delta <= GATE_PERCENT)
-      ? "pass"
-      : "fail",
+    status: deltas.every(([, delta]) => delta <= GATE_PERCENT) ? "pass" : "fail",
     percent: GATE_PERCENT,
     medianP95CpuDeltaPercentBySize: Object.fromEntries(deltas),
   };
@@ -448,14 +394,9 @@ function buildArtifact() {
       env: { ...process.env, CARGO_INCREMENTAL: "0" },
     },
   );
-  if (result.status !== 0)
-    throw new Error(`cargo build failed:\n${result.stderr}`);
-  const name =
-    process.platform === "darwin" ? "libsytui_napi.dylib" : "libsytui_napi.so";
-  const copy = join(
-    mkdtempSync(join(os.tmpdir(), "sytui-completion-")),
-    "sytui-napi.node",
-  );
+  if (result.status !== 0) throw new Error(`cargo build failed:\n${result.stderr}`);
+  const name = process.platform === "darwin" ? "libsytui_napi.dylib" : "libsytui_napi.so";
+  const copy = join(mkdtempSync(join(os.tmpdir(), "sytui-completion-")), "sytui-napi.node");
   copyFileSync(join(target, "release", name), copy);
   return copy;
 }
@@ -496,8 +437,5 @@ async function main() {
   else process.stdout.write(text);
 }
 
-if (
-  process.argv[1] !== undefined &&
-  resolve(process.argv[1]) === fileURLToPath(import.meta.url)
-)
+if (process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(import.meta.url))
   await main();

@@ -4,10 +4,7 @@ import { skipOrRequire } from "./harness.mjs";
 
 void test("a suite that can run is not skipped, required or not", () => {
   assert.equal(skipOrRequire(undefined, {}), false);
-  assert.equal(
-    skipOrRequire(undefined, { SYTUI_TEST_REQUIRE_PTY: "1" }),
-    false,
-  );
+  assert.equal(skipOrRequire(undefined, { SYTUI_TEST_REQUIRE_PTY: "1" }), false);
 });
 
 void test("a suite that cannot run is skipped with its reason", () => {

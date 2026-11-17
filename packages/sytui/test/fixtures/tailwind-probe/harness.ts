@@ -5,23 +5,14 @@ import { fileURLToPath } from "node:url";
 import { vi } from "vitest";
 import type { NativeFrameSnapshot } from "../../../src/host/index.ts";
 import * as nativeFacadeModule from "../../../src/native-facade.ts";
-import {
-  createTailwindCompiler,
-  type TailwindCompiler,
-} from "../../../src/tailwind/compiler.ts";
+import { createTailwindCompiler, type TailwindCompiler } from "../../../src/tailwind/compiler.ts";
 import { createUser } from "../../../src/testing-user.ts";
 import { render, type RenderResult } from "../../../src/testing.ts";
 import { TestOutputStream } from "../../../src/testing-streams.ts";
 import { inventory } from "./inventory.ts";
 import { openKittyTerminal } from "./kitty-terminal.mjs";
 import { motionVerifiers } from "./motion.ts";
-import {
-  recipe,
-  type Actor,
-  type Channel,
-  type Recipe,
-  type Row,
-} from "./recipes.ts";
+import { recipe, type Actor, type Channel, type Recipe, type Row } from "./recipes.ts";
 
 /** Where the frame goes: terminal cells, or cells plus Kitty graphics on a real pseudo-terminal. */
 export type RouteName = "cell" | "kitty";
@@ -30,8 +21,7 @@ export type RouteName = "cell" | "kitty";
  * from the control or a live switch does not come back. `rejected`: the compiler or the engine
  * refuses the class. `deferred`: the route does not execute the row yet.
  */
-export type Verdict =
-  "works" | "partial" | "no effect" | "rejected" | "deferred";
+export type Verdict = "works" | "partial" | "no effect" | "rejected" | "deferred";
 
 /** A probe finding other than `works`, with the verdict the baseline records for the row. */
 class Finding extends Error {
@@ -42,11 +32,7 @@ class Finding extends Error {
   }
 }
 
-function hold(
-  condition: boolean,
-  verdict: Exclude<Verdict, "works">,
-  message: string,
-): void {
+function hold(condition: boolean, verdict: Exclude<Verdict, "works">, message: string): void {
   if (!condition) throw new Finding(verdict, message);
 }
 
@@ -95,12 +81,9 @@ export interface Measurement {
 }
 
 const root = new URL("../../../../../", import.meta.url);
-const suffix = (route: RouteName): string =>
-  route === "cell" ? "" : `-${route}`;
+const suffix = (route: RouteName): string => (route === "cell" ? "" : `-${route}`);
 // Unique per run: the matrix and gate tests may measure in parallel.
-const logPath = fileURLToPath(
-  new URL(`.cache/tailwind-probe-${randomUUID()}.jsonl`, root),
-);
+const logPath = fileURLToPath(new URL(`.cache/tailwind-probe-${randomUUID()}.jsonl`, root));
 const C8_FAMILIES: Readonly<Record<string, true>> = {
   Transforms: true,
   Transitions: true,
@@ -114,12 +97,8 @@ const C8_ROWS: Readonly<Record<string, true>> = {
   "-translate-x-2": true,
   "active:scale-95": true,
 };
-const isC8 = (row: {
-  readonly category: string;
-  readonly className: string;
-}): boolean =>
-  (row.category in C8_FAMILIES || row.className in C8_ROWS) &&
-  !(row.className in motionVerifiers);
+const isC8 = (row: { readonly category: string; readonly className: string }): boolean =>
+  (row.category in C8_FAMILIES || row.className in C8_ROWS) && !(row.className in motionVerifiers);
 const SGR = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, "gu");
 const DEFAULT_SIZE: readonly [number, number] = [80, 24];
 
@@ -133,8 +112,7 @@ function cellRoute(): Route {
     .mockImplementation((...arguments_: unknown[]): boolean => {
       const bytes = arguments_[0];
       if (typeof bytes === "string") outputBytes += bytes;
-      else if (bytes instanceof Uint8Array)
-        outputBytes += new TextDecoder().decode(bytes);
+      else if (bytes instanceof Uint8Array) outputBytes += new TextDecoder().decode(bytes);
       return true;
     });
   const takeOutput = (): string => {
@@ -162,12 +140,7 @@ function cellRoute(): Route {
         return known.toString(36);
       })
       .join("");
-    const geometry = frame.spans.map((span) => [
-      span.text,
-      span.column,
-      span.row,
-      span.width,
-    ]);
+    const geometry = frame.spans.map((span) => [span.text, span.column, span.row, span.width]);
     const sgr = [...new Set(takeOutput().match(SGR) ?? [])];
     return {
       shape: JSON.stringify([frame.columns, partition, geometry]),
@@ -176,9 +149,7 @@ function cellRoute(): Route {
         text,
         geometry,
         styleGroups: new Set(partition).size,
-        partitionRows: partition.match(
-          new RegExp(`.{1,${String(frame.columns)}}`, "gu"),
-        ),
+        partitionRows: partition.match(new RegExp(`.{1,${String(frame.columns)}}`, "gu")),
         sgr,
       },
     };
@@ -190,18 +161,12 @@ function cellRoute(): Route {
       if (motion !== undefined) {
         // A motion verifier fails when its samples over time do not differ as the utility says.
         return motion(takeOutput).catch((cause: unknown) => {
-          throw new Finding(
-            "no effect",
-            cause instanceof Error ? cause.message : String(cause),
-          );
+          throw new Finding("no effect", cause instanceof Error ? cause.message : String(cause));
         });
       }
       return isC8(row)
         ? Promise.reject(
-            new Finding(
-              "deferred",
-              "C8-deferred motion/transform execution; not browser-only",
-            ),
+            new Finding("deferred", "C8-deferred motion/transform execution; not browser-only"),
           )
         : null;
     },
@@ -219,8 +184,7 @@ function cellRoute(): Route {
       return {
         actor: mounted,
         show: (next) => mounted.rerender(spec.scene(classes, next)),
-        resize: (nextColumns, nextRows) =>
-          mounted.user.resize(nextColumns, nextRows),
+        resize: (nextColumns, nextRows) => mounted.user.resize(nextColumns, nextRows),
         evidence: () => evidence(mounted),
         close: () => mounted.unmount(),
       };
@@ -272,11 +236,7 @@ async function kittyRoute(): Promise<Route> {
     open: async (row, spec, classes, on) => {
       const state = on ? "on" : "off";
       const environment = spec.variant?.env?.[state] ?? null;
-      const mount = (
-        columns: number,
-        rows: number,
-        shown: boolean,
-      ): Promise<void> =>
+      const mount = (columns: number, rows: number, shown: boolean): Promise<void> =>
         terminal.mount({
           row: row.id,
           classes,
@@ -315,8 +275,7 @@ const introduces = (next: Evidence, earlier: Evidence): boolean =>
 function differs(left: Evidence, right: Evidence, channel: Channel): boolean {
   return (
     left.shape !== right.shape ||
-    (channel === "paint" &&
-      (introduces(left, right) || introduces(right, left)))
+    (channel === "paint" && (introduces(left, right) || introduces(right, left)))
   );
 }
 
@@ -397,11 +356,8 @@ async function verify(
     await special;
     return;
   }
-  const look = (
-    classes: string,
-    on: boolean,
-    sink: string[] | null,
-  ): Promise<Evidence> => observe(route, row, spec, classes, on, sink);
+  const look = (classes: string, on: boolean, sink: string[] | null): Promise<Evidence> =>
+    observe(route, row, spec, classes, on, sink);
   if (spec.variant === null) {
     seen.control = await look(spec.control, false, null);
     seen.inactive = await look(row.className, false, diagnostics);
@@ -432,24 +388,12 @@ async function verify(
     "no effect",
     "active variant differs from control",
   );
-  hold(
-    seen.inactive.shape === controlOff.shape,
-    "partial",
-    "inactive variant equals the control",
-  );
+  hold(seen.inactive.shape === controlOff.shape, "partial", "inactive variant equals the control");
   const live = await toggle(route, row, spec, row.className);
   if (live === null) return;
   seen.restored = live.restored;
-  hold(
-    differs(live.on, live.off, spec.channel),
-    "partial",
-    "live activation changes evidence",
-  );
-  hold(
-    live.restored.shape === live.off.shape,
-    "partial",
-    "variant restores the inactive frame",
-  );
+  hold(differs(live.on, live.off, spec.channel), "partial", "live activation changes evidence");
+  hold(live.restored.shape === live.off.shape, "partial", "variant restores the inactive frame");
 }
 
 async function probeRow(
@@ -458,9 +402,7 @@ async function probeRow(
   compiler: TailwindCompiler,
 ): Promise<{ failure: string | null; verdict: Verdict; entry: object }> {
   const compiled = compiler.compileClasses(row.className);
-  const records = compiled.records.filter(
-    (record) => record.candidate === row.className,
-  );
+  const records = compiled.records.filter((record) => record.candidate === row.className);
   const spec = recipe(row);
   const diagnostics: string[] = [];
   const seen: { -readonly [Key in keyof Outcome]: Outcome[Key] } = {};
@@ -468,11 +410,7 @@ async function probeRow(
   let verdict: Verdict = "works";
   try {
     assert.deepEqual(compiled.unknown, [], "official recognition");
-    assert.deepEqual(
-      compiled.unsupported,
-      [],
-      "condition/declaration record lowering",
-    );
+    assert.deepEqual(compiled.unsupported, [], "condition/declaration record lowering");
     assert.ok(records.length > 0, "official program records");
     await verify(route, row, spec, diagnostics, seen);
   } catch (cause: unknown) {
@@ -482,11 +420,7 @@ async function probeRow(
         : String(cause);
     // Anything else is the harness failing (a session that never started, a model it cannot
     // read): it must fail the run, never be recorded as what the utility does.
-    if (
-      !(cause instanceof Finding) &&
-      !(cause instanceof assert.AssertionError)
-    )
-      throw cause;
+    if (!(cause instanceof Finding) && !(cause instanceof assert.AssertionError)) throw cause;
     verdict = cause instanceof Finding ? cause.verdict : "rejected";
   }
   if (diagnostics.length > 0) {
@@ -531,9 +465,7 @@ export function readBaseline(route: RouteName = "cell"): readonly string[] {
     .map(([name]) => name);
 }
 
-export async function measure(
-  routeName: RouteName = "cell",
-): Promise<Measurement> {
+export async function measure(routeName: RouteName = "cell"): Promise<Measurement> {
   assert.equal(inventory.length, 187);
   assert.equal(new Set(inventory.map((row) => row.className)).size, 187);
   mkdirSync(new URL(".cache/", root), { recursive: true });
@@ -607,10 +539,7 @@ export async function measure(
     `${JSON.stringify({ route: routeName, totals, families: familyTotals, officialCSS: compiler.css, results }, null, 2)}\n`,
   );
   if (process.env.SYTUI_TEST_PROBE_UPDATE_BASELINE === "1") {
-    writeFileSync(
-      baselinePath(routeName),
-      `${JSON.stringify(verdicts, null, 2)}\n`,
-    );
+    writeFileSync(baselinePath(routeName), `${JSON.stringify(verdicts, null, 2)}\n`);
   }
   return {
     totals,

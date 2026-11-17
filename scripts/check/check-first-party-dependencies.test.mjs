@@ -1,25 +1,12 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import {
-  cpSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
-import {
-  assertCleanReleaseSource,
-  runReleaseCheck,
-} from "../release/release-check.mjs";
-import {
-  runFixtureGit,
-  writeMinimalReleaseFixture,
-} from "../release/release-check-fixture.mjs";
+import { assertCleanReleaseSource, runReleaseCheck } from "../release/release-check.mjs";
+import { runFixtureGit, writeMinimalReleaseFixture } from "../release/release-check-fixture.mjs";
 import {
   areaDependencyGraph,
   assertDependencyEdges,
@@ -57,24 +44,15 @@ void test("root and workspace npm manifests match the canonical first-party poli
   const rootManifest = manifests.find(({ name }) => name === "sytui-workspace");
   assert.ok(rootManifest);
   assert.ok(manifests.some(({ name }) => name === "sytui"));
-  assert.match(
-    rootManifest.scripts["check:serial"],
-    /npm run check:dependencies/u,
-  );
-  assert.match(
-    rootManifest.scripts["check:dependencies"],
-    /check-first-party-dependencies/u,
-  );
+  assert.match(rootManifest.scripts["check:serial"], /npm run check:dependencies/u);
+  assert.match(rootManifest.scripts["check:dependencies"], /check-first-party-dependencies/u);
   assertDependencyEdges("npm", npmDependencyGraph(manifests), POLICY.npm);
 });
 
 void test("sytui area imports match the canonical layering policy", () => {
   assertDependencyEdges(
     "area",
-    areaDependencyGraph(
-      Object.keys(POLICY.areas),
-      join(ROOT, "packages/sytui/src"),
-    ),
+    areaDependencyGraph(Object.keys(POLICY.areas), join(ROOT, "packages/sytui/src")),
     POLICY.areas,
   );
 });
@@ -165,9 +143,7 @@ void test("Cargo metadata paths identify only direct workspace crate dependencie
         id: "other-id",
         name: "fixture-only",
         manifest_path: "/repo/crates/fixture-only/Cargo.toml",
-        dependencies: [
-          { name: "sytui-protocol", path: "/external/sytui-protocol" },
-        ],
+        dependencies: [{ name: "sytui-protocol", path: "/external/sytui-protocol" }],
       },
     ],
   };
@@ -209,9 +185,7 @@ void test(
   { skip: process.platform === "win32" },
   () => {
     const root = writeMinimalReleaseFixture();
-    const temporaryRoot = mkdtempSync(
-      join(tmpdir(), "sytui-release-environment-"),
-    );
+    const temporaryRoot = mkdtempSync(join(tmpdir(), "sytui-release-environment-"));
     const labels = [];
     try {
       const scripts = join(root, "scripts/check");
@@ -225,10 +199,7 @@ void test(
         'import test from "node:test";\nvoid test("fixture harness", () => {});\n',
       );
       mkdirSync(join(root, "docs"), { recursive: true });
-      writeFileSync(
-        join(root, "docs/architecture.md"),
-        "## Area layer rules\n",
-      );
+      writeFileSync(join(root, "docs/architecture.md"), "## Area layer rules\n");
       writeFileSync(
         join(scripts, "dependency-edges.json"),
         `${JSON.stringify(
@@ -259,17 +230,8 @@ void test(
       // `node --test` does not set npm_execpath; fall back to the npm bundled with this Node.
       const npmCliPath =
         process.env.npm_execpath ??
-        join(
-          dirname(process.execPath),
-          "../lib/node_modules/npm/bin/npm-cli.js",
-        );
-      const executeDependencyGate = (
-        command,
-        args,
-        commandRoot,
-        label,
-        environment,
-      ) => {
+        join(dirname(process.execPath), "../lib/node_modules/npm/bin/npm-cli.js");
+      const executeDependencyGate = (command, args, commandRoot, label, environment) => {
         labels.push(label);
         if (label !== "check:dependencies") return;
         assert.equal(command, "npm");
@@ -281,8 +243,7 @@ void test(
           stdio: ["ignore", "pipe", "pipe"],
         });
         if (result.error !== undefined) throw result.error;
-        if (result.status !== 0)
-          throw new Error(result.stderr || result.stdout);
+        if (result.status !== 0) throw new Error(result.stderr || result.stdout);
       };
       const runPrivateDryRun = () =>
         runReleaseCheck({
@@ -303,8 +264,7 @@ void test(
       writeFileSync(manifestPath, `${JSON.stringify(manifest)}\n`);
       const lockfilePath = join(root, "package-lock.json");
       const lockfile = JSON.parse(readFileSync(lockfilePath, "utf8"));
-      lockfile.packages["packages/sytui"].dependencies["sytui-showcase"] =
-        "0.0.0";
+      lockfile.packages["packages/sytui"].dependencies["sytui-showcase"] = "0.0.0";
       writeFileSync(lockfilePath, `${JSON.stringify(lockfile)}\n`);
       commitFixture("forbidden first-party dependency edge");
       assert.notEqual(assertCleanReleaseSource(root).revision, cleanRevision);

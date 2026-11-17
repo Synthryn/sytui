@@ -25,10 +25,7 @@ const SENTINEL = "\u001b[24~";
 const ESCAPE_GAP_MS = 250;
 const COMMAND_TIMEOUT_MS = 20_000;
 const ESC = "\u001b";
-const MARKER = new RegExp(
-  `${ESC}\\]9;sytui-probe:\\d+:([A-Za-z0-9+/=]*)\\u0007`,
-  "gu",
-);
+const MARKER = new RegExp(`${ESC}\\]9;sytui-probe:\\d+:([A-Za-z0-9+/=]*)\\u0007`, "gu");
 // One token per control sequence, line control or printable character.
 const TOKEN = new RegExp(
   `${ESC}\\[([<-?]?)([0-9;:]*)([ -/]*)([@-~])|${ESC}[\\]_P^][^\\u0007${ESC}]*(?:\\u0007|${ESC}\\\\)|${ESC}([78])|${ESC}[=>]|([\\r\\n])|([^\\u0000-\\u001f\\u007f])`,
@@ -63,15 +60,7 @@ const COLOR_SLOTS = new Map([
   [58, "ul"],
 ]);
 // What a blank or concealed cell still shows: its glyph attributes paint nothing.
-const BLANK_FIELDS = [
-  "bg",
-  "underline",
-  "ul",
-  "strike",
-  "inverse",
-  "overline",
-  "conceal",
-];
+const BLANK_FIELDS = ["bg", "underline", "ul", "strike", "inverse", "overline", "conceal"];
 const GLYPH_FIELDS = [...BLANK_FIELDS, "fg", "bold", "dim", "italic", "blink"];
 
 /** The attributes `params` leave on `style`; codes outside the table are reported as unmodelled. */
@@ -91,10 +80,8 @@ function applySgr(style, params, unmodelled) {
         [slot]: [...sub, ...values.slice(at + 1, at + 1 + spent)].join(":"),
       };
       at += spent;
-    } else if (code === 4)
-      next = { ...next, underline: sub[0] === "0" ? false : (sub[0] ?? "1") };
-    else if ((code >= 30 && code <= 37) || (code >= 90 && code <= 97))
-      next = { ...next, fg: head };
+    } else if (code === 4) next = { ...next, underline: sub[0] === "0" ? false : (sub[0] ?? "1") };
+    else if ((code >= 30 && code <= 37) || (code >= 90 && code <= 97)) next = { ...next, fg: head };
     else if ((code >= 40 && code <= 47) || (code >= 100 && code <= 107))
       next = { ...next, bg: head };
     else if (ATTRIBUTES.has(code)) next = { ...next, ...ATTRIBUTES.get(code) };
@@ -105,9 +92,7 @@ function applySgr(style, params, unmodelled) {
 
 /** @returns {[string, Record<string, unknown>][][]} one `[character, attributes]` per cell */
 const blankGrid = (columns, rows) =>
-  Array.from({ length: rows }, () =>
-    Array.from({ length: columns }, () => [" ", {}]),
-  );
+  Array.from({ length: rows }, () => Array.from({ length: columns }, () => [" ", {}]));
 
 /**
  * The cell grid a terminal of `size` shows after `text`: one string of characters per row and,
@@ -123,16 +108,7 @@ export function replayCells(text, { columns, rows }) {
   let saved = { row, column, style };
   const unmodelled = new Set();
   for (const match of text.matchAll(TOKEN)) {
-    const [
-      sequence,
-      prefix,
-      params,
-      intermediate,
-      final,
-      cursor,
-      line,
-      printable,
-    ] = match;
+    const [sequence, prefix, params, intermediate, final, cursor, line, printable] = match;
     if (printable !== undefined) {
       if (column >= columns) {
         column = 0;
@@ -156,13 +132,10 @@ export function replayCells(text, { columns, rows }) {
       row = Math.min(rows - 1, Math.max(0, Number(line1 || 1) - 1));
       column = Math.min(columns - 1, Math.max(0, Number(column1 || 1) - 1));
     } else if (final === "m") style = applySgr(style, params, unmodelled);
-    else if (final === "J" && (params === "2" || params === "3"))
-      grid = blankGrid(columns, rows);
-    else if (final === "C")
-      column = Math.min(columns - 1, column + Number(params || 1));
+    else if (final === "J" && (params === "2" || params === "3")) grid = blankGrid(columns, rows);
+    else if (final === "C") column = Math.min(columns - 1, column + Number(params || 1));
     // Reports and window queries the peer answers; they do not touch the grid.
-    else if (!"cntu".includes(final))
-      unmodelled.add(`CSI ${sequence.slice(2)}`);
+    else if (!"cntu".includes(final)) unmodelled.add(`CSI ${sequence.slice(2)}`);
   }
   return {
     rows: grid.map((cells) => cells.map(([character]) => character).join("")),
@@ -172,8 +145,7 @@ export function replayCells(text, { columns, rows }) {
 }
 
 function visibleStyle([character, style]) {
-  const fields =
-    character === " " || style.conceal === true ? BLANK_FIELDS : GLYPH_FIELDS;
+  const fields = character === " " || style.conceal === true ? BLANK_FIELDS : GLYPH_FIELDS;
   return fields
     .filter((field) => style[field] !== undefined && style[field] !== false)
     .map((field) => `${field}=${String(style[field])}`)
@@ -195,18 +167,13 @@ function runs(values) {
 function placedImages(text) {
   const replay = replayGraphics(text);
   const problems = [...replay.violations, ...replay.unmodelled];
-  if (problems.length > 0)
-    throw new Error(`Kitty graphics model: ${problems.join("; ")}`);
+  if (problems.length > 0) throw new Error(`Kitty graphics model: ${problems.join("; ")}`);
   const uploads = decodeRgbaUploads(text);
   return replay.livePlacements
     .map(({ id, row, col, c, r, z }) => {
       const image = uploads.get(id);
-      if (image === undefined)
-        throw new Error(`Kitty graphics model: image ${id} is not RGBA`);
-      const pixels = createHash("sha256")
-        .update(image.rgba)
-        .digest("hex")
-        .slice(0, 16);
+      if (image === undefined) throw new Error(`Kitty graphics model: image ${id} is not RGBA`);
+      const pixels = createHash("sha256").update(image.rgba).digest("hex").slice(0, 16);
       return {
         row,
         col,
@@ -218,16 +185,12 @@ function placedImages(text) {
         pixels,
       };
     })
-    .toSorted(
-      (left, right) =>
-        left.row - right.row || left.col - right.col || left.z - right.z,
-    );
+    .toSorted((left, right) => left.row - right.row || left.col - right.col || left.z - right.z);
 }
 
 /** Why this host cannot open the terminal, by the rule every PTY suite follows; false when it can. */
 export async function kittyTerminalSkip() {
-  return (await ptySupport(supportsCanonicalNodeVersion(process.versions.node)))
-    .skip;
+  return (await ptySupport(supportsCanonicalNodeVersion(process.versions.node))).skip;
 }
 
 /**
@@ -259,8 +222,7 @@ export async function openKittyTerminal({ env = {} } = {}) {
       SYTUI_TEST_PROBE_SOCKET: socketPath,
     },
   });
-  const newResponder = () =>
-    createProbeResponder({ cols: size.columns, rows: size.rows, ...CELL });
+  const newResponder = () => createProbeResponder({ cols: size.columns, rows: size.rows, ...CELL });
   let responder = newResponder();
   // Output since the last mount, and where the last acknowledged command ended in it.
   let segment = "";
@@ -270,11 +232,7 @@ export async function openKittyTerminal({ env = {} } = {}) {
   let exited = false;
   let waiting = null;
   const fail = (reason) => {
-    waiting?.reject(
-      new Error(
-        `${reason}; output tail: ${JSON.stringify(segment.slice(-400))}`,
-      ),
-    );
+    waiting?.reject(new Error(`${reason}; output tail: ${JSON.stringify(segment.slice(-400))}`));
     waiting = null;
   };
   terminal.onData((data) => {
@@ -293,9 +251,7 @@ export async function openKittyTerminal({ env = {} } = {}) {
   });
   terminal.onExit(() => {
     exited = true;
-    connected.reject(
-      new Error(`the scene server exited: ${segment.slice(-400)}`),
-    );
+    connected.reject(new Error(`the scene server exited: ${segment.slice(-400)}`));
     fail("the scene server exited");
   });
   const socket = await connected.promise;
@@ -342,17 +298,14 @@ export async function openKittyTerminal({ env = {} } = {}) {
       const text = segment.slice(0, acknowledged);
       const cells = replayCells(text, size);
       if (cells.unmodelled.length > 0)
-        throw new Error(
-          `cell model: unmodelled ${cells.unmodelled.join(", ")}`,
-        );
+        throw new Error(`cell model: unmodelled ${cells.unmodelled.join(", ")}`);
       const images = placedImages(text);
       const visible = cells.rows.map((line) => line.trimEnd());
       return {
         shape: JSON.stringify([size.columns, cells.rows, cells.styles, images]),
         summary: {
           text: visible.join("\n").trimEnd(),
-          styleGroups: new Set(cells.styles.flat().map(([, style]) => style))
-            .size,
+          styleGroups: new Set(cells.styles.flat().map(([, style]) => style)).size,
           images,
         },
       };

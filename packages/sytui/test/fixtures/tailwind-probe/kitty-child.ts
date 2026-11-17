@@ -7,11 +7,7 @@ import assert from "node:assert/strict";
 import { createConnection } from "node:net";
 import { createInterface } from "node:readline";
 import { setImmediate as nextTurn } from "node:timers/promises";
-import {
-  createElement as h,
-  useSyncExternalStore,
-  type ReactElement,
-} from "react";
+import { createElement as h, useSyncExternalStore, type ReactElement } from "react";
 import { createDirectAppAssembly } from "../../../src/direct-app-assembly.ts";
 import type { SytuiApp } from "../../../src/facade-types.ts";
 import { createSourceApp } from "../../../src/host-app.ts";
@@ -76,24 +72,18 @@ async function until(condition: () => boolean, what: string): Promise<void> {
   }
 }
 
-async function mount(
-  scene: Scene,
-  environment: Environment | null,
-): Promise<Mounted> {
+async function mount(scene: Scene, environment: Environment | null): Promise<Mounted> {
   let current = scene;
   const listeners = new Set<() => void>();
   const subscribe = (listener: () => void): (() => void) => {
     listeners.add(listener);
     return () => listeners.delete(listener);
   };
-  const Root = (): ReactElement =>
-    sceneElement(useSyncExternalStore(subscribe, () => current));
+  const Root = (): ReactElement => sceneElement(useSyncExternalStore(subscribe, () => current));
   const assembly = createDirectAppAssembly({});
   await assembly.ready;
   const app = createSourceApp({
-    ...(environment === null
-      ? {}
-      : { render: { styleEnvironment: environment } }),
+    ...(environment === null ? {} : { render: { styleEnvironment: environment } }),
     interactionOptions: {
       onKey: (event) => {
         if (event.key !== SENTINEL_KEY) return false;
@@ -125,11 +115,7 @@ async function mount(
   void watch();
   await until(
     () => {
-      assert.equal(
-        ended,
-        null,
-        "the application stopped before its first frame",
-      );
+      assert.equal(ended, null, "the application stopped before its first frame");
       return app.snapshot.framesWritten > 0;
     },
     `the first frame (${JSON.stringify(app.snapshot)})`,
@@ -153,17 +139,11 @@ function active(): Mounted {
 
 function sceneOf(command: Readonly<Record<string, unknown>>): Scene {
   const { row, classes, on } = command;
-  assert.ok(
-    typeof row === "number" &&
-      typeof classes === "string" &&
-      typeof on === "boolean",
-  );
+  assert.ok(typeof row === "number" && typeof classes === "string" && typeof on === "boolean");
   return { row, classes, on };
 }
 
-async function execute(
-  command: Readonly<Record<string, unknown>>,
-): Promise<void> {
+async function execute(command: Readonly<Record<string, unknown>>): Promise<void> {
   if (command.op === "mount") {
     assert.equal(mounted, null, "a scene is already mounted");
     const environment: unknown = command.environment ?? null;
@@ -202,8 +182,7 @@ for await (const line of createInterface({ input: socket })) {
   try {
     await execute({ ...command });
   } catch (cause: unknown) {
-    failure =
-      cause instanceof Error ? (cause.stack ?? cause.message) : String(cause);
+    failure = cause instanceof Error ? (cause.stack ?? cause.message) : String(cause);
   }
   sequence += 1;
   // Written after the frame settled, on the same terminal: the marker closes the command's output.

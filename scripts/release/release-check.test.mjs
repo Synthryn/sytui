@@ -53,10 +53,7 @@ const NATIVE_CELL_MUTATIONS = [
 
 function changeAggregateDuringTests(fixture, _command, _args, _root, label) {
   if (label === "tests") {
-    writeFileSync(
-      join(fixture, "packages/sytui/dist/native/manifest.json"),
-      "changed\n",
-    );
+    writeFileSync(join(fixture, "packages/sytui/dist/native/manifest.json"), "changed\n");
   }
 }
 
@@ -65,33 +62,22 @@ function aggregateSnapshot(fixture) {
   return new Map(
     readdirSync(outputDirectory, { withFileTypes: true })
       .filter((entry) => entry.isFile())
-      .map((entry) => [
-        entry.name,
-        readFileSync(join(outputDirectory, entry.name)),
-      ]),
+      .map((entry) => [entry.name, readFileSync(join(outputDirectory, entry.name))]),
   );
 }
 
 function releaseEnvironmentDirectories(temporaryRoot) {
   return new Set(
-    readdirSync(temporaryRoot).filter((name) =>
-      name.startsWith("sytui-release-check-"),
-    ),
+    readdirSync(temporaryRoot).filter((name) => name.startsWith("sytui-release-check-")),
   );
 }
 
 function withRustExecution(fixture, callback) {
-  const temporaryRoot = mkdtempSync(
-    join(tmpdir(), "sytui-release-rust-legal-"),
-  );
+  const temporaryRoot = mkdtempSync(join(tmpdir(), "sytui-release-rust-legal-"));
   try {
-    const execution = createReleaseEnvironment(
-      { HOME: join(fixture, "home") },
-      fixture,
-      {
-        temporaryRoot,
-      },
-    );
+    const execution = createReleaseEnvironment({ HOME: join(fixture, "home") }, fixture, {
+      temporaryRoot,
+    });
     try {
       return callback(execution);
     } finally {
@@ -103,10 +89,7 @@ function withRustExecution(fixture, callback) {
 }
 
 void test("requires authenticated pinned Rust execution for the release contract", () => {
-  assert.throws(
-    () => assertReleaseContract(),
-    /authenticated pinned Rust execution/u,
-  );
+  assert.throws(() => assertReleaseContract(), /authenticated pinned Rust execution/u);
 });
 
 void test("rejects a caller-injected Rust execution object", () => {
@@ -154,8 +137,7 @@ void test("rejects an internal package dependency in the sole release package", 
     writeFileSync(manifestPath, `${JSON.stringify(manifest)}\n`);
     writeFileSync(lockfilePath, `${JSON.stringify(lockfile)}\n`);
     withRustExecution(fixture, (execution) => {
-      const check = () =>
-        assertReleaseContract(fixture, { rustExecution: execution });
+      const check = () => assertReleaseContract(fixture, { rustExecution: execution });
       assert.throws(check, /declares internal package @sytui\/jsx/u);
     });
   } finally {
@@ -168,10 +150,7 @@ void test("rejects metadata that lists a non-canonical release package", () => {
   try {
     const metadataPath = join(fixture, "packages/sytui/release-metadata.json");
     const metadata = JSON.parse(readFileSync(metadataPath, "utf8"));
-    metadata.packageSet.packageNames = [
-      ...metadata.packageSet.packageNames,
-      "@sytui/core",
-    ];
+    metadata.packageSet.packageNames = [...metadata.packageSet.packageNames, "@sytui/core"];
     writeFileSync(metadataPath, `${JSON.stringify(metadata)}\n`);
     withRustExecution(fixture, (execution) => {
       assert.throws(
@@ -189,13 +168,8 @@ void test("rejects an unlisted package directory in the root package universe", 
   try {
     const rogue = join(fixture, "packages/rogue");
     mkdirSync(rogue, { recursive: true });
-    cpSync(
-      join(fixture, "packages/sytui/package.json"),
-      join(rogue, "package.json"),
-    );
-    const manifest = JSON.parse(
-      readFileSync(join(rogue, "package.json"), "utf8"),
-    );
+    cpSync(join(fixture, "packages/sytui/package.json"), join(rogue, "package.json"));
+    const manifest = JSON.parse(readFileSync(join(rogue, "package.json"), "utf8"));
     manifest.name = "@example/rogue";
     writeFileSync(join(rogue, "package.json"), `${JSON.stringify(manifest)}\n`);
     withRustExecution(fixture, (execution) => {
@@ -237,24 +211,15 @@ void test("rejects altered legal assets and native fallback metadata", () => {
 
 void test("rejects publishable or unlicensed Rust workspace members", () => {
   const fixture = writeMinimalReleaseFixture();
-  const temporaryRoot = mkdtempSync(
-    join(tmpdir(), "sytui-release-rust-legal-"),
-  );
+  const temporaryRoot = mkdtempSync(join(tmpdir(), "sytui-release-rust-legal-"));
   try {
-    const execution = createReleaseEnvironment(
-      { HOME: join(fixture, "home") },
-      fixture,
-      {
-        temporaryRoot,
-      },
-    );
+    const execution = createReleaseEnvironment({ HOME: join(fixture, "home") }, fixture, {
+      temporaryRoot,
+    });
     try {
       const workspacePath = join(fixture, "Cargo.toml");
       const workspaceSource = readFileSync(workspacePath, "utf8");
-      writeFileSync(
-        workspacePath,
-        workspaceSource.replace('license = "MIT"', 'license = "ISC"'),
-      );
+      writeFileSync(workspacePath, workspaceSource.replace('license = "MIT"', 'license = "ISC"'));
       assert.throws(
         () => assertReleaseContract(fixture, { rustExecution: execution }),
         /Rust workspace license is not MIT/u,
@@ -263,10 +228,7 @@ void test("rejects publishable or unlicensed Rust workspace members", () => {
 
       const memberPath = join(fixture, "crates/sytui-napi/Cargo.toml");
       const memberSource = readFileSync(memberPath, "utf8");
-      writeFileSync(
-        memberPath,
-        memberSource.replace("publish.workspace = true", "publish = true"),
-      );
+      writeFileSync(memberPath, memberSource.replace("publish.workspace = true", "publish = true"));
       assert.throws(
         () => assertReleaseContract(fixture, { rustExecution: execution }),
         /sytui-napi is publishable/u,
@@ -299,17 +261,11 @@ void test("rejects a fixture missing a Rust workspace member", () => {
 
 void test("derives effective Rust members from Cargo metadata", () => {
   const fixture = writeMinimalReleaseFixture();
-  const temporaryRoot = mkdtempSync(
-    join(tmpdir(), "sytui-release-rust-legal-"),
-  );
+  const temporaryRoot = mkdtempSync(join(tmpdir(), "sytui-release-rust-legal-"));
   try {
-    const execution = createReleaseEnvironment(
-      { HOME: join(fixture, "home") },
-      fixture,
-      {
-        temporaryRoot,
-      },
-    );
+    const execution = createReleaseEnvironment({ HOME: join(fixture, "home") }, fixture, {
+      temporaryRoot,
+    });
     try {
       const workspacePath = join(fixture, "Cargo.toml");
       const workspaceSource = readFileSync(workspacePath, "utf8");
@@ -317,9 +273,7 @@ void test("derives effective Rust members from Cargo metadata", () => {
         workspacePath,
         `[workspace.metadata.decoy]\nmembers = ["crates/not-a-member"]\n\n${workspaceSource}`,
       );
-      assert.doesNotThrow(() =>
-        assertReleaseContract(fixture, { rustExecution: execution }),
-      );
+      assert.doesNotThrow(() => assertReleaseContract(fixture, { rustExecution: execution }));
 
       const implicitDirectory = join(fixture, "crates/sytui-implicit");
       mkdirSync(join(implicitDirectory, "src"), { recursive: true });
@@ -354,9 +308,7 @@ void test("derives effective Rust members from Cargo metadata", () => {
         join(implicitDirectory, "Cargo.toml"),
         '[package]\nname = "sytui-implicit"\nversion = "0.0.0"\nlicense = "MIT"\npublish = false\n',
       );
-      assert.doesNotThrow(() =>
-        assertReleaseContract(fixture, { rustExecution: execution }),
-      );
+      assert.doesNotThrow(() => assertReleaseContract(fixture, { rustExecution: execution }));
 
       writeFileSync(
         join(implicitDirectory, "Cargo.toml"),
@@ -449,17 +401,11 @@ void test(
         "target source",
         (fixture) => {
           const path = join(fixture, "crates/sytui-engine/src");
-          const externalDirectory = mkdtempSync(
-            join(tmpdir(), "sytui-rust-target-"),
-          );
-          writeFileSync(
-            join(externalDirectory, "lib.rs"),
-            readFileSync(join(path, "lib.rs")),
-          );
+          const externalDirectory = mkdtempSync(join(tmpdir(), "sytui-rust-target-"));
+          writeFileSync(join(externalDirectory, "lib.rs"), readFileSync(join(path, "lib.rs")));
           rmSync(path, { recursive: true });
           symlinkSync(externalDirectory, path);
-          return () =>
-            rmSync(externalDirectory, { force: true, recursive: true });
+          return () => rmSync(externalDirectory, { force: true, recursive: true });
         },
         /Cargo target .*source contains a symlink/u,
       ],
@@ -467,9 +413,7 @@ void test(
         "build script",
         (fixture) => {
           const path = join(fixture, "crates/sytui-napi/build.rs");
-          const externalDirectory = mkdtempSync(
-            join(tmpdir(), "sytui-rust-build-"),
-          );
+          const externalDirectory = mkdtempSync(join(tmpdir(), "sytui-rust-build-"));
           const external = join(externalDirectory, "build.rs");
           writeFileSync(external, "fn main() {}\n");
           symlinkSync(external, path);
@@ -479,8 +423,7 @@ void test(
             manifestPath,
             manifest.replace("[package]\n", '[package]\nbuild = "build.rs"\n'),
           );
-          return () =>
-            rmSync(externalDirectory, { force: true, recursive: true });
+          return () => rmSync(externalDirectory, { force: true, recursive: true });
         },
         /Cargo target .*source contains a symlink/u,
       ],
@@ -491,11 +434,7 @@ void test(
       try {
         cleanup = prepare(fixture);
         withRustExecution(fixture, (execution) => {
-          assert.throws(
-            () => assertRustLegalAssets(fixture, execution),
-            expected,
-            label,
-          );
+          assert.throws(() => assertRustLegalAssets(fixture, execution), expected, label);
         });
       } finally {
         cleanup?.();
@@ -520,10 +459,7 @@ void test("parses only the documented command modes", () => {
     publishDryRun: true,
   });
   assert.throws(() => parseArguments(["--network"]), /unknown release option/u);
-  assert.match(
-    releaseHelp(),
-    /never publishes and forces npm registry requests offline/u,
-  );
+  assert.match(releaseHelp(), /never publishes and forces npm registry requests offline/u);
 });
 
 void test("requires a clean source worktree and permits only declared generated output", () => {
@@ -545,10 +481,7 @@ void test("requires a clean source worktree and permits only declared generated 
 
     const packagePath = join(fixture, "package.json");
     const packageBytes = readFileSync(packagePath);
-    writeFileSync(
-      packagePath,
-      Buffer.concat([packageBytes, Buffer.from("\n")]),
-    );
+    writeFileSync(packagePath, Buffer.concat([packageBytes, Buffer.from("\n")]));
     let childCalls = 0;
     assert.throws(
       () =>
@@ -612,10 +545,7 @@ void test("compares tracked generated files with HEAD despite index visibility f
       ]);
       runFixtureGit(fixture, ["update-index", flag, trackedPath]);
       assert.equal(
-        runFixtureGit(fixture, ["ls-files", "-v", "--", trackedPath]).slice(
-          0,
-          1,
-        ),
+        runFixtureGit(fixture, ["ls-files", "-v", "--", trackedPath]).slice(0, 1),
         marker,
       );
       assert.throws(
@@ -651,16 +581,8 @@ void test("binds source identity to the unreplaced HEAD revision and tree", () =
       GIT_INDEX_FILE: replacementIndex,
     };
     runFixtureGit(fixture, ["read-tree", "HEAD"], replacementEnvironment);
-    runFixtureGit(
-      fixture,
-      ["add", "--", "replacement-marker.txt"],
-      replacementEnvironment,
-    );
-    const replacementTree = runFixtureGit(
-      fixture,
-      ["write-tree"],
-      replacementEnvironment,
-    ).trim();
+    runFixtureGit(fixture, ["add", "--", "replacement-marker.txt"], replacementEnvironment);
+    const replacementTree = runFixtureGit(fixture, ["write-tree"], replacementEnvironment).trim();
     const replacementRevision = runFixtureGit(
       fixture,
       [
@@ -683,11 +605,7 @@ void test("binds source identity to the unreplaced HEAD revision and tree", () =
         GIT_COMMITTER_NAME: "SyTUI release fixture",
       },
     ).trim();
-    runFixtureGit(
-      fixture,
-      ["replace", originalRevision, replacementRevision],
-      defaultEnvironment,
-    );
+    runFixtureGit(fixture, ["replace", originalRevision, replacementRevision], defaultEnvironment);
     rmSync(replacementMarker);
     rmSync(replacementIndex, { force: true });
 
@@ -749,10 +667,7 @@ void test("rejects included and worktree Git credentials before child gates", ()
       includePath,
       '[http "https://github.invalid"]\n\textraheader = Authorization: Bearer included\n',
     );
-    writeFileSync(
-      configPath,
-      `${cleanConfig}\n[include]\n\tpath = release-unsafe.config\n`,
-    );
+    writeFileSync(configPath, `${cleanConfig}\n[include]\n\tpath = release-unsafe.config\n`);
     let childCalls = 0;
     assert.throws(
       () =>
@@ -766,14 +681,8 @@ void test("rejects included and worktree Git credentials before child gates", ()
     );
     assert.equal(childCalls, 0);
 
-    writeFileSync(
-      configPath,
-      `${cleanConfig}\n[extensions]\n\tworktreeConfig = true\n`,
-    );
-    writeFileSync(
-      worktreePath,
-      '[credential "https://github.invalid"]\n\thelper = store\n',
-    );
+    writeFileSync(configPath, `${cleanConfig}\n[extensions]\n\tworktreeConfig = true\n`);
+    writeFileSync(worktreePath, '[credential "https://github.invalid"]\n\thelper = store\n');
     childCalls = 0;
     assert.throws(
       () =>
@@ -810,9 +719,7 @@ void test(
         `#!/bin/sh\nprintf 'invoked\\n' > ${JSON.stringify(marker)}\nprintf 'git version 99.99.99\\n'\n`,
       );
       chmodSync(fakeGit, 0o755);
-      const moduleUrl = pathToFileURL(
-        join(ROOT, "scripts/release/release-check.mjs"),
-      ).href;
+      const moduleUrl = pathToFileURL(join(ROOT, "scripts/release/release-check.mjs")).href;
       const result = spawnSync(
         process.execPath,
         [
@@ -838,9 +745,7 @@ void test(
 
 void test("dry-run executes validation gates and never a publish command", () => {
   const fixture = writeMinimalReleaseFixture();
-  const temporaryRoot = mkdtempSync(
-    join(tmpdir(), "sytui-release-environment-"),
-  );
+  const temporaryRoot = mkdtempSync(join(tmpdir(), "sytui-release-environment-"));
   try {
     const temporaryBefore = releaseEnvironmentDirectories(temporaryRoot);
     const before = aggregateSnapshot(fixture);
@@ -893,21 +798,13 @@ void test("dry-run executes validation gates and never a publish command", () =>
     assert.equal(environment?.GIT_CONFIG_VALUE_1, "");
     const urlMatch = spawnSync(
       "git",
-      [
-        "config",
-        "--get-urlmatch",
-        "http.extraheader",
-        "https://github.invalid",
-      ],
+      ["config", "--get-urlmatch", "http.extraheader", "https://github.invalid"],
       { cwd: fixture, env: environment, encoding: "utf8" },
     );
     assert.equal(urlMatch.status, 0, urlMatch.stderr);
     assert.equal(urlMatch.stdout.trim(), "");
     assert.deepEqual(aggregateSnapshot(fixture), before);
-    assert.deepEqual(
-      releaseEnvironmentDirectories(temporaryRoot),
-      temporaryBefore,
-    );
+    assert.deepEqual(releaseEnvironmentDirectories(temporaryRoot), temporaryBefore);
     assert.equal(calls.at(-1)?.label, "native provenance (final)");
     assert.deepEqual(
       calls.slice(1, -1).map(({ args }) => args),
@@ -934,10 +831,7 @@ void test("documents and enforces the fail-closed Windows release policy", () =>
     () => assertSupportedReleaseHost("win32"),
     /does not support Windows until MSVC and Windows SDK validation is available/u,
   );
-  assert.match(
-    releaseHelp(),
-    /Windows fails closed until its MSVC\/SDK environment is validated/u,
-  );
+  assert.match(releaseHelp(), /Windows fails closed until its MSVC\/SDK environment is validated/u);
 });
 
 void test(
@@ -945,33 +839,18 @@ void test(
   { skip: process.platform === "win32" },
   () => {
     const fixture = mkdtempSync(join(tmpdir(), "sytui-release-rustup-"));
-    const temporaryRoot = mkdtempSync(
-      join(tmpdir(), "sytui-release-environment-"),
-    );
+    const temporaryRoot = mkdtempSync(join(tmpdir(), "sytui-release-environment-"));
     const callerCargoHome = join(fixture, "caller-cargo");
     const cargoBin = join(fixture, "bin");
     const cargoPath = join(cargoBin, "cargo");
     try {
-      cpSync(
-        join(ROOT, "rust-toolchain.toml"),
-        join(fixture, "rust-toolchain.toml"),
-      );
-      cpSync(
-        join(ROOT, "release-toolchain.json"),
-        join(fixture, "release-toolchain.json"),
-      );
-      const { binDirectory: pinnedBin, rustupHome } =
-        writeTrustedRustupFixture(fixture);
+      cpSync(join(ROOT, "rust-toolchain.toml"), join(fixture, "rust-toolchain.toml"));
+      cpSync(join(ROOT, "release-toolchain.json"), join(fixture, "release-toolchain.json"));
+      const { binDirectory: pinnedBin, rustupHome } = writeTrustedRustupFixture(fixture);
       mkdirSync(callerCargoHome, { recursive: true });
       mkdirSync(cargoBin, { recursive: true });
-      writeFileSync(
-        join(callerCargoHome, "config.toml"),
-        "[net]\noffline = true\n",
-      );
-      writeFileSync(
-        cargoPath,
-        `#!${process.execPath}\nprocess.stdout.write("caller cargo\n");\n`,
-      );
+      writeFileSync(join(callerCargoHome, "config.toml"), "[net]\noffline = true\n");
+      writeFileSync(cargoPath, `#!${process.execPath}\nprocess.stdout.write("caller cargo\n");\n`);
       chmodSync(cargoPath, 0o755);
       const execution = createReleaseEnvironment(
         {
@@ -993,30 +872,15 @@ void test(
         assert.equal(execution.environment.RUSTUP_TOOLCHAIN, "1.85.0");
         assert.notEqual(execution.environment.CARGO_HOME, callerCargoHome);
         assert.equal(execution.environment.CARGO_NET_OFFLINE, "false");
-        assert.equal(
-          execution.environment.CARGO_HTTP_CAINFO,
-          "/etc/ssl/cargo.pem",
-        );
-        assert.equal(
-          execution.environment.HTTPS_PROXY,
-          "https://proxy.example.test:8443",
-        );
+        assert.equal(execution.environment.CARGO_HTTP_CAINFO, "/etc/ssl/cargo.pem");
+        assert.equal(execution.environment.HTTPS_PROXY, "https://proxy.example.test:8443");
         assert.equal(execution.environment.SSL_CERT_FILE, "/etc/ssl/cert.pem");
-        assert.equal(
-          execution.environment.NO_PROXY,
-          "127.0.0.1,localhost,cargo.example.test",
-        );
-        assert.equal(
-          execution.environment.PATH.split(delimiter)[0],
-          dirname(execution.cargo),
-        );
+        assert.equal(execution.environment.NO_PROXY, "127.0.0.1,localhost,cargo.example.test");
+        assert.equal(execution.environment.PATH.split(delimiter)[0], dirname(execution.cargo));
         assert.notEqual(dirname(execution.cargo), pinnedBin);
         assert.equal(execution.cargo.startsWith(temporaryRoot), true);
         assert.equal(execution.environment.PATH.includes(cargoBin), false);
-        assert.equal(
-          existsSync(join(execution.environment.CARGO_HOME, "config.toml")),
-          false,
-        );
+        assert.equal(existsSync(join(execution.environment.CARGO_HOME, "config.toml")), false);
         const result = spawnSync("cargo", ["--version"], {
           cwd: ROOT,
           env: execution.environment,
@@ -1039,21 +903,13 @@ void test(
   { skip: process.platform === "win32" },
   () => {
     const fixture = mkdtempSync(join(tmpdir(), "sytui-release-cargo-config-"));
-    const temporaryRoot = mkdtempSync(
-      join(tmpdir(), "sytui-release-environment-"),
-    );
+    const temporaryRoot = mkdtempSync(join(tmpdir(), "sytui-release-environment-"));
     const repository = join(fixture, "repository");
     const before = releaseEnvironmentDirectories(temporaryRoot);
     mkdirSync(repository, { recursive: true });
     try {
-      cpSync(
-        join(ROOT, "rust-toolchain.toml"),
-        join(repository, "rust-toolchain.toml"),
-      );
-      cpSync(
-        join(ROOT, "release-toolchain.json"),
-        join(repository, "release-toolchain.json"),
-      );
+      cpSync(join(ROOT, "rust-toolchain.toml"), join(repository, "rust-toolchain.toml"));
+      cpSync(join(ROOT, "release-toolchain.json"), join(repository, "release-toolchain.json"));
       writeTrustedRustupFixture(repository);
       for (const [label, path] of [
         ["repository config.toml", join(repository, ".cargo", "config.toml")],
@@ -1105,10 +961,7 @@ void test("builds a clean dependency-driven TypeScript package closure", () => {
       calls.map(({ name }) => name),
       ["sytui"],
     );
-    assert.equal(
-      calls.find(({ name }) => name === "sytui")?.script,
-      "build:typescript",
-    );
+    assert.equal(calls.find(({ name }) => name === "sytui")?.script, "build:typescript");
     assert.equal(existsSync(staleOutput), false);
     assert.deepEqual(aggregateSnapshot(fixture), nativeBefore);
   } finally {
@@ -1122,10 +975,7 @@ void test("cleans showcase TypeScript output before the package build gate", () 
     const showcaseDirectory = join(fixture, "showcase");
     const staleOutput = join(showcaseDirectory, "dist", "stale.js");
     mkdirSync(join(staleOutput, ".."), { recursive: true });
-    writeFileSync(
-      join(showcaseDirectory, "package.json"),
-      '{"name":"sytui-showcase"}\n',
-    );
+    writeFileSync(join(showcaseDirectory, "package.json"), '{"name":"sytui-showcase"}\n');
     writeFileSync(staleOutput, "stale\n");
     buildPackages({ root: fixture, script: "build:typescript", execute() {} });
     assert.equal(existsSync(staleOutput), false);
@@ -1140,9 +990,7 @@ void test(
   () => {
     const fixture = writeMinimalReleaseFixture();
     const packageDirectory = join(fixture, "packages/sytui");
-    const externalDirectory = mkdtempSync(
-      join(tmpdir(), "sytui-release-external-output-"),
-    );
+    const externalDirectory = mkdtempSync(join(tmpdir(), "sytui-release-external-output-"));
     const externalMarker = join(externalDirectory, "keep.txt");
     try {
       writeFileSync(externalMarker, "keep\n");
@@ -1173,22 +1021,15 @@ void test(
       ["off-pin", "cargo 9.99.9 (fixture)\n"],
       ["no-op", ""],
     ]) {
-      const fixture = mkdtempSync(
-        join(tmpdir(), `sytui-release-rust-${label}-`),
-      );
-      const temporaryRoot = mkdtempSync(
-        join(tmpdir(), "sytui-release-environment-"),
-      );
+      const fixture = mkdtempSync(join(tmpdir(), `sytui-release-rust-${label}-`));
+      const temporaryRoot = mkdtempSync(join(tmpdir(), "sytui-release-environment-"));
       const before = releaseEnvironmentDirectories(temporaryRoot);
       try {
         writeFileSync(
           join(fixture, "rust-toolchain.toml"),
           '[toolchain]\nchannel = "1.85.0"\nprofile = "minimal"\ncomponents = ["rustfmt", "clippy"]\n',
         );
-        cpSync(
-          join(ROOT, "release-toolchain.json"),
-          join(fixture, "release-toolchain.json"),
-        );
+        cpSync(join(ROOT, "release-toolchain.json"), join(fixture, "release-toolchain.json"));
         cpSync(join(ROOT, "Cargo.lock"), join(fixture, "Cargo.lock"));
         writeTrustedRustupFixture(fixture, cargoOutput);
         assert.throws(
@@ -1206,11 +1047,7 @@ void test(
           /pinned cargo (?:executable digest is not trusted|is off the repository toolchain|did not report its identity)/u,
           label,
         );
-        assert.deepEqual(
-          releaseEnvironmentDirectories(temporaryRoot),
-          before,
-          label,
-        );
+        assert.deepEqual(releaseEnvironmentDirectories(temporaryRoot), before, label);
       } finally {
         rmSync(fixture, { force: true, recursive: true });
         rmSync(temporaryRoot, { force: true, recursive: true });
@@ -1233,22 +1070,15 @@ void test(
       "sysroot",
     ];
     for (const label of labels) {
-      const fixture = mkdtempSync(
-        join(tmpdir(), `sytui-release-rust-component-${label}-`),
-      );
-      const temporaryRoot = mkdtempSync(
-        join(tmpdir(), "sytui-release-environment-"),
-      );
+      const fixture = mkdtempSync(join(tmpdir(), `sytui-release-rust-component-${label}-`));
+      const temporaryRoot = mkdtempSync(join(tmpdir(), "sytui-release-environment-"));
       const before = releaseEnvironmentDirectories(temporaryRoot);
       try {
         writeFileSync(
           join(fixture, "rust-toolchain.toml"),
           '[toolchain]\nchannel = "1.85.0"\nprofile = "minimal"\ncomponents = ["rustfmt", "clippy"]\n',
         );
-        cpSync(
-          join(ROOT, "release-toolchain.json"),
-          join(fixture, "release-toolchain.json"),
-        );
+        cpSync(join(ROOT, "release-toolchain.json"), join(fixture, "release-toolchain.json"));
         cpSync(join(ROOT, "Cargo.lock"), join(fixture, "Cargo.lock"));
         const { components } = writeTrustedRustupFixture(fixture);
         appendFileSync(components[label], "tampered\n");
@@ -1265,11 +1095,7 @@ void test(
           /Rust toolchain tree digest is not trusted/u,
           label,
         );
-        assert.deepEqual(
-          releaseEnvironmentDirectories(temporaryRoot),
-          before,
-          label,
-        );
+        assert.deepEqual(releaseEnvironmentDirectories(temporaryRoot), before, label);
       } finally {
         rmSync(fixture, { force: true, recursive: true });
         rmSync(temporaryRoot, { force: true, recursive: true });
@@ -1298,10 +1124,7 @@ void test("rejects aggregate native cell additions, removals, and substitutions"
   for (const [label, mutate] of NATIVE_CELL_MUTATIONS) {
     const fixture = writeMinimalReleaseFixture();
     try {
-      const manifestPath = join(
-        fixture,
-        "packages/sytui/dist/native/manifest.json",
-      );
+      const manifestPath = join(fixture, "packages/sytui/dist/native/manifest.json");
       const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
       manifest.cells = mutate(manifest.cells);
       writeFileSync(manifestPath, `${JSON.stringify(manifest)}\n`);
@@ -1321,10 +1144,7 @@ void test("rejects native cell config changes instead of deriving a new release 
     const fixture = writeMinimalReleaseFixture();
     try {
       withRustExecution(fixture, (execution) => {
-        const configPath = join(
-          fixture,
-          "packages/sytui/native-artifacts.json",
-        );
+        const configPath = join(fixture, "packages/sytui/native-artifacts.json");
         const config = JSON.parse(readFileSync(configPath, "utf8"));
         config.cells = mutate(config.cells);
         writeFileSync(configPath, `${JSON.stringify(config)}\n`);
@@ -1359,10 +1179,7 @@ void test("fails when a child gate changes an aggregate file", () => {
 void test("requires a complete aggregate candidate before executing the gate", () => {
   const fixture = writeMinimalReleaseFixture();
   try {
-    const manifestPath = join(
-      fixture,
-      "packages/sytui/dist/native/manifest.json",
-    );
+    const manifestPath = join(fixture, "packages/sytui/dist/native/manifest.json");
     const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
     manifest.aggregate = false;
     writeFileSync(manifestPath, `${JSON.stringify(manifest)}\n`);
@@ -1372,13 +1189,8 @@ void test("requires a complete aggregate candidate before executing the gate", (
     );
 
     writeAggregateCandidate(fixture);
-    rmSync(
-      join(fixture, "packages/sytui/dist/native/sytui-napi-win32-x64.node"),
-    );
-    assert.throws(
-      () => assertNativeAggregateCandidate(fixture),
-      /win32-x64 artifact is missing/u,
-    );
+    rmSync(join(fixture, "packages/sytui/dist/native/sytui-napi-win32-x64.node"));
+    assert.throws(() => assertNativeAggregateCandidate(fixture), /win32-x64 artifact is missing/u);
   } finally {
     rmSync(fixture, { force: true, recursive: true });
   }

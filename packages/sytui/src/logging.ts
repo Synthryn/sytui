@@ -32,14 +32,11 @@ export function logEvent(
   try {
     const separator = setting.indexOf(",file=");
     const threshold = separator < 0 ? setting : setting.slice(0, separator);
-    if (!isLogLevel(threshold))
-      return new TypeError(`invalid SYTUI_LOG level: ${threshold}`);
+    if (!isLogLevel(threshold)) return new TypeError(`invalid SYTUI_LOG level: ${threshold}`);
     if (LEVELS[level] > LEVELS[threshold]) return null;
     return appendLogRecord(logFilePath(), level, event, fields);
   } catch (cause: unknown) {
-    return cause instanceof Error
-      ? cause
-      : new Error("diagnostic log write failed");
+    return cause instanceof Error ? cause : new Error("diagnostic log write failed");
   }
 }
 
@@ -53,8 +50,7 @@ export function defaultLogDirectory(
   home: string,
   platform: string,
 ): string | null {
-  if (stateHome !== undefined && stateHome !== "")
-    return join(stateHome, "sytui");
+  if (stateHome !== undefined && stateHome !== "") return join(stateHome, "sytui");
   if (home === "") return null;
   return platform === "darwin"
     ? join(home, "Library", "Logs", "sytui")
@@ -104,18 +100,12 @@ export function appendLogRecord(
   try {
     // Callers supply diagnostic metadata only, never terminal input or application values.
     const safeFields = Object.fromEntries(
-      Object.entries(fields).map(([key, value]) => [
-        key,
-        sanitizeLogValue(value),
-      ]),
+      Object.entries(fields).map(([key, value]) => [key, sanitizeLogValue(value)]),
     );
     // A link at the path is refused: the record must not land in a file someone else chose.
     const descriptor = openSync(
       file,
-      constants.O_WRONLY |
-        constants.O_APPEND |
-        constants.O_CREAT |
-        constants.O_NOFOLLOW,
+      constants.O_WRONLY | constants.O_APPEND | constants.O_CREAT | constants.O_NOFOLLOW,
       0o600,
     );
     try {
@@ -128,9 +118,7 @@ export function appendLogRecord(
     }
     return null;
   } catch (cause: unknown) {
-    return cause instanceof Error
-      ? cause
-      : new Error("diagnostic log write failed");
+    return cause instanceof Error ? cause : new Error("diagnostic log write failed");
   }
 }
 
@@ -139,10 +127,7 @@ function sanitizeLogValue(value: LogValue): LogValue {
   if (Array.isArray(value)) return value.map(sanitizeLogValue);
   if (typeof value === "object" && value !== null) {
     return Object.fromEntries(
-      Object.entries(value).map(([key, entry]) => [
-        key,
-        sanitizeLogValue(entry),
-      ]),
+      Object.entries(value).map(([key, entry]) => [key, sanitizeLogValue(entry)]),
     );
   }
   return value;
