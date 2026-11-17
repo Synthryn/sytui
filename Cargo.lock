@@ -638,7 +638,6 @@ dependencies = [
  "unicode-bidi",
  "unicode-segmentation",
  "unicode-width",
- "windows-sys",
  "zune-jpeg",
 ]
 
