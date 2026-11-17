@@ -7,6 +7,7 @@ use std::{
 
 use super::{
     admission::{PlanBudget, RasterPromotionModalMarker},
+    context_facts::{ContextFacts, FACT_CLIP, FACT_OPACITY, FACT_ROUNDED_CLIP, FACT_TRANSFORM},
     model::{
         MAX_RASTER_PROMOTION_CONTEXTS, MAX_RASTER_PROMOTION_TEXT, RasterPromotionCapability,
         RasterPromotionContext, RasterPromotionFallback, RasterPromotionFallbackReason,
@@ -17,11 +18,10 @@ use super::{
         outermost_context, paint_error, union_rect,
     },
 };
-use crate::cell_lowering::{Footprint, axis_aligned, is_graphical, world_footprints};
+use crate::cell_lowering::{Footprint, is_graphical, world_footprints};
 use crate::{
     MAX_PAINT_CONTEXTS, PaintContextId, PaintIR, PaintNode, PaintOrder, PaintOrderEntry, PaintRect,
-    PaintStackingContextKind, PaintStackingScope, PaintTransform, RasterPromotionMetadata,
-    RasterPromotionReason,
+    PaintStackingScope, RasterPromotionMetadata, RasterPromotionReason,
 };
 
 /// Deterministic planner configured with one renderer-neutral profile.
@@ -686,68 +686,6 @@ impl<'a> PlannerAnalysis<'a> {
             .may_overlap(self.footprints.get(right).copied().unwrap_or(Footprint::Unknown))
     }
 }
-const FACT_OPACITY: u8 = 1;
-const FACT_TRANSFORM: u8 = 1 << 1;
-const FACT_CLIP: u8 = 1 << 2;
-const FACT_ROUNDED_CLIP: u8 = 1 << 3;
-
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
-struct ContextFacts {
-    empty: bool,
-    features: u8,
-}
-
-impl ContextFacts {
-    const fn has(self, feature: u8) -> bool {
-        self.features & feature != 0
-    }
-}
-
-impl ContextFacts {
-    fn add(
-        &mut self,
-        context: &crate::PaintStackingContext<'_>,
-        budget: &mut PlanBudget,
-    ) -> Result<(), RasterPromotionError> {
-        if context.kind() == PaintStackingContextKind::Opacity && context.opacity() != u8::MAX {
-            self.features |= FACT_OPACITY;
-            if context.opacity() == 0 {
-                self.empty = true;
-            }
-        }
-        if context.kind() == PaintStackingContextKind::Transform
-            && context.transform() != PaintTransform::identity()
-        {
-            self.features |= FACT_TRANSFORM;
-        }
-        if let Some(scope) = context.scope() {
-            match scope {
-                PaintStackingScope::Clip(_) => self.features |= FACT_CLIP,
-                PaintStackingScope::ClipChain(chain) => {
-                    budget.work(chain.len())?;
-                    if chain.is_effectively_empty() {
-                        self.empty = true;
-                    } else if !chain.is_unbounded() {
-                        self.features |= FACT_CLIP;
-                        if chain.clips().iter().any(|entry| !axis_aligned(entry.transform())) {
-                            self.features |= FACT_TRANSFORM;
-                        }
-                        if chain.clips().iter().any(|entry| {
-                            matches!(
-                                entry.shape(),
-                                crate::PaintClipShape::RoundedRect { radii, .. } if !radii.is_zero()
-                            )
-                        }) {
-                            self.features |= FACT_ROUNDED_CLIP;
-                        }
-                    }
-                }
-            }
-        }
-        Ok(())
-    }
-}
-
 fn coalesce_requests(
     order: &PaintOrder<'_>,
     requests: Vec<PromotionRequest>,

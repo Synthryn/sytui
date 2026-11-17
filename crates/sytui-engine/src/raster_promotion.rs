@@ -6,6 +6,7 @@
 //! makes that representation observably incorrect.
 
 mod admission;
+mod context_facts;
 mod lowering;
 mod model;
 mod planning;
