@@ -30,6 +30,7 @@ Every script resolves the repository root two levels up (`../..`).
 | `lint-tests.mjs`, `lint-tests-rules.mjs`, `lint-tests.oxlintrc.json` (+ `lint-tests.test.mjs`) | Test-quality lint rules; `npm run lint:tests`                                                                                                                                              |
 | `check-rust-line-cap.mjs` (+ test)                                                             | Fails on any non-exempt `.rs` file over 800 lines; `npm run check:rust-lines`                                                                                                              |
 | `check-suppressions.mjs` (+ test), `suppression-baseline.json`                                 | Ratchet: fails when `@ts-*` directives, lint-disable comments, Rust `#[allow(` or reasonless `#[expect(` exceed the committed baseline (`--write` lowers it); `npm run check:suppressions` |
+| `check-todo-markers.mjs` (+ test)                                                              | Fails on `TODO`/`FIXME`/`HACK`/`XXX` comments in tracked source without `(owner, YYYY-MM-DD)`; `npm run check:todo-markers`                                                                |
 | `vitest-worker-budget.mjs`, `vitest-worker-budget.d.mts`                                       | Shared Vitest worker cap; imported by `vitest.base.ts`                                                                                                                                     |
 
 ### qualification/ (repository root)
