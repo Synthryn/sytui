@@ -212,7 +212,7 @@ fn follow_up_frame(
     };
 
     let _dispatch = crate::lock::lock(&notifier.dispatch);
-    let mut guard = crate::lock::lock(&state);
+    let mut guard = crate::lock::lock(state);
     if guard.disposed {
         return Step::End;
     }
@@ -254,7 +254,7 @@ fn fail_closed(
 ) {
     let _dispatch = crate::lock::lock(&notifier.dispatch);
     {
-        let mut guard = crate::lock::lock(&state);
+        let mut guard = crate::lock::lock(state);
         if !guard.disposed {
             guard.worker_failure.get_or_insert(error);
         }

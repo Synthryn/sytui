@@ -110,14 +110,14 @@ pub(crate) fn execute_commit(
     }
     apply_inspection_selection(state, &mut candidate);
     candidate.set_frame_inspection({
-        let guard = crate::lock::lock(&state);
+        let guard = crate::lock::lock(state);
         guard.frame_inspection.enabled()
     });
     let presented = runtime.pending_engine.is_none();
     // The presented engine's last commit is the one whose geometry a text-only commit can share.
     let prior_geometry = presented
         .then(|| {
-            let guard = crate::lock::lock(&state);
+            let guard = crate::lock::lock(state);
             {
                 guard.last_applied_commit.as_ref().map(|applied| {
                     (Arc::clone(&applied.context), Arc::clone(&applied.applied.geometry))
@@ -135,7 +135,7 @@ pub(crate) fn execute_commit(
         geometry: prior_geometry.as_ref().map(|(context, geometry)| (context.as_ref(), geometry)),
     };
     {
-        let guard = crate::lock::lock(&state);
+        let guard = crate::lock::lock(state);
         candidate.set_motion_clock(guard.motion_clock.now_micros());
     }
     let applied = apply_pending_commit(
@@ -265,7 +265,7 @@ pub(crate) fn execute_commit(
         trace.enter(FramePhase::Scheduling);
     }
     loop {
-        let mut guard = crate::lock::lock(&state);
+        let mut guard = crate::lock::lock(state);
         if guard.disposed {
             finish_in_flight(&mut guard, true, pending_resident_bytes, false);
             signal.notify_all();
@@ -491,7 +491,7 @@ pub(crate) fn execute_commit(
     let mut output = Some(output);
     loop {
         let output_available = {
-            let mut guard = crate::lock::lock(&state);
+            let mut guard = crate::lock::lock(state);
             if guard.disposed {
                 finish_in_flight(&mut guard, true, pending_resident_bytes, false);
                 signal.notify_all();
@@ -534,7 +534,7 @@ pub(crate) fn execute_commit(
         #[cfg(test)]
         notifier.panic_worker_at(WorkerOperationKind::Commit, WorkerPanicPoint::BeforePublication);
         let _dispatch = crate::lock::lock(&notifier.dispatch);
-        let mut guard = crate::lock::lock(&state);
+        let mut guard = crate::lock::lock(state);
         if guard.disposed {
             finish_in_flight(&mut guard, true, pending_resident_bytes, false);
             signal.notify_all();
@@ -695,7 +695,7 @@ pub(crate) fn execute_commit(
                 clock.as_ref().map(NativeReadyPublicationClock::now_micros)
             };
             {
-                let mut guard = crate::lock::lock(&state);
+                let mut guard = crate::lock::lock(state);
                 let receipt = NativeWorkerCompletionReceipt::from_nanos(trace.finish());
                 log_frame_commit(transaction, &receipt);
                 if let Some(state) = guard.worker_completion_receipts.get_mut(&transaction) {
@@ -726,7 +726,7 @@ pub(crate) fn execute_commit(
 /// yet) leaves capture disabled for this commit; it never fails the commit.
 fn apply_inspection_selection(state: &Arc<Mutex<SessionState>>, candidate: &mut Engine) {
     let desired = {
-        let guard = crate::lock::lock(&state);
+        let guard = crate::lock::lock(state);
         guard.inspection.native_target()
     };
     if candidate.style_class_capture_target() == desired {

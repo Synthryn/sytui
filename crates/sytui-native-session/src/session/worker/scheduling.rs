@@ -46,7 +46,7 @@ pub(crate) fn worker_loop(
     let mut first_probe_deadline = None;
     loop {
         let work = {
-            let mut guard = crate::lock::lock(&state);
+            let mut guard = crate::lock::lock(state);
             loop {
                 if guard.disposed
                     || guard.worker_failure.is_some()
@@ -211,7 +211,7 @@ pub(crate) fn worker_loop(
                 notifier.panic_worker_at(operation_kind, WorkerPanicPoint::BeforePublication);
                 if let Err(error) = runtime.terminal.bind_host_route_witness(witness, &generation) {
                     {
-                        let mut guard = crate::lock::lock(&state);
+                        let mut guard = crate::lock::lock(state);
                         if let Some(resident_bytes) = route_binding_bytes {
                             finish_host_route_binding(&mut guard, resident_bytes);
                         }
@@ -232,7 +232,7 @@ pub(crate) fn worker_loop(
                     "native mouse mode command entered the pixel authority path",
                 );
                 {
-                    let mut guard = crate::lock::lock(&state);
+                    let mut guard = crate::lock::lock(state);
                     finish_terminal_control(&mut guard, resident_bytes);
                     guard.in_flight_work = None;
                     guard.worker_failure = Some(error.clone());
@@ -246,7 +246,7 @@ pub(crate) fn worker_loop(
             #[cfg(test)]
             notifier.panic_worker_at(operation_kind, WorkerPanicPoint::AfterPublication);
             {
-                let mut guard = crate::lock::lock(&state);
+                let mut guard = crate::lock::lock(state);
                 if let Some(resident_bytes) = route_binding_bytes {
                     finish_host_route_binding(&mut guard, resident_bytes);
                 }

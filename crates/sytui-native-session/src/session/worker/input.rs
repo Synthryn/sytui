@@ -80,7 +80,7 @@ pub(crate) fn execute_input(
             runtime.focused_node = None;
         }
         {
-            let mut guard = crate::lock::lock(&state);
+            let mut guard = crate::lock::lock(state);
             if let Some(applied) = guard.last_applied_commit.as_mut() {
                 applied.observables.set_focus(runtime.focused_node);
             }
@@ -105,7 +105,7 @@ pub(crate) fn execute_input(
             native_input_observation(&runtime.input_dispatcher, &pending, &dispatch)
         {
             {
-                let mut guard = crate::lock::lock(&state);
+                let mut guard = crate::lock::lock(state);
                 guard.last_input_observation = Some(input);
                 guard.last_event_observations = events;
             }
@@ -147,7 +147,7 @@ pub(crate) fn publish_terminal_observation(
 ) {
     let observation = runtime.terminal.observation();
     {
-        let mut guard = crate::lock::lock(&state);
+        let mut guard = crate::lock::lock(state);
         if !guard.disposed {
             guard.terminal_observation = Some(observation);
         }
@@ -160,7 +160,7 @@ pub(crate) fn refresh_native_graphics_evidence(
 ) {
     let native_evidence = runtime.terminal.vector_graphics_evidence();
     {
-        let mut guard = crate::lock::lock(&state);
+        let mut guard = crate::lock::lock(state);
         let current = native_evidence
             .filter(|evidence| native_vector_graphics_evidence_is_current(&guard, evidence));
         guard.native_graphics_evidence = current;
