@@ -8,18 +8,24 @@
     "sytui-engine": ["sytui-protocol"],
     "sytui-frontend": ["sytui-engine", "sytui-protocol"],
     "sytui-napi": ["sytui-native-session"],
-    "sytui-native-session": ["sytui-engine", "sytui-frontend", "sytui-protocol", "sytui-terminal"],
+    "sytui-native-session": [
+      "sytui-engine",
+      "sytui-frontend",
+      "sytui-protocol",
+      "sytui-terminal"
+    ],
     "sytui-native-test": ["sytui-native-session", "sytui-protocol"],
     "sytui-protocol": [],
     "sytui-secure-publish": [],
     "sytui-terminal": ["sytui-engine", "sytui-protocol"]
   },
   "areas": {
+    "env": [],
     "spec": [],
     "core": ["spec"],
     "controllers": ["core"],
     "jsx": ["core", "spec"],
-    "host": ["core", "jsx", "spec"],
-    "react": ["jsx"]
+    "host": ["core", "env", "jsx", "spec"],
+    "react": ["env", "jsx"]
   }
 }

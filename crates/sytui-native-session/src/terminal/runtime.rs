@@ -75,7 +75,7 @@ impl RuntimeKittyClock {
             #[cfg(test)]
             injected_ms: Arc::new(AtomicU64::new(0)),
             #[cfg(test)]
-            real_time: std::env::var_os("SYTUI_CURSOR_CHILD").is_some(),
+            real_time: crate::config::test_variable("SYTUI_TEST_CURSOR_CHILD").is_some(),
         }
     }
 

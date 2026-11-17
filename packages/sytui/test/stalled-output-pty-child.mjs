@@ -16,13 +16,21 @@ import { createElement as h, useState } from "react";
 // Progress goes to a test-owned sidecar file because the terminal itself is
 // the stalled channel. `live` repaints every tick; `idle` paints once and fills
 // the terminal's output queue itself when the parent asks.
-const sidecar = process.env.SYTUI_STALL_SIDECAR;
-const mode = process.env.SYTUI_STALL_MODE ?? "live";
-if (sidecar === undefined) throw new Error("SYTUI_STALL_SIDECAR is required");
-writeFileSync(sidecar, `${JSON.stringify({ event: "pid", pid: process.pid })}\n`);
+const sidecar = process.env.SYTUI_TEST_STALL_SIDECAR;
+const mode = process.env.SYTUI_TEST_STALL_MODE ?? "live";
+if (sidecar === undefined)
+  throw new Error("SYTUI_TEST_STALL_SIDECAR is required");
+writeFileSync(
+  sidecar,
+  `${JSON.stringify({ event: "pid", pid: process.pid })}\n`,
+);
 const record = (event, detail = {}) =>
-  appendFileSync(sidecar, `${JSON.stringify({ event, at: Date.now(), ...detail })}\n`);
-const sleep = (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds));
+  appendFileSync(
+    sidecar,
+    `${JSON.stringify({ event, at: Date.now(), ...detail })}\n`,
+  );
+const sleep = (milliseconds) =>
+  new Promise((resolve) => setTimeout(resolve, milliseconds));
 
 const ROWS = 18;
 let tick = 0;
@@ -73,7 +81,9 @@ try {
   record("closed");
 } catch (cause) {
   // A fatal-exception dump to a full terminal would block the process itself.
-  record("run-error", { code: typeof cause?.code === "string" ? cause.code : null });
+  record("run-error", {
+    code: typeof cause?.code === "string" ? cause.code : null,
+  });
   process.exit(3);
 } finally {
   working = false;
@@ -86,13 +96,17 @@ function fillTerminal() {
     stdio: ["inherit", "pipe", "ignore"],
     encoding: "utf8",
   }).stdout.trim();
-  const descriptor = openSync(name, constants.O_WRONLY | constants.O_NONBLOCK | constants.O_NOCTTY);
+  const descriptor = openSync(
+    name,
+    constants.O_WRONLY | constants.O_NONBLOCK | constants.O_NOCTTY,
+  );
   const chunk = Buffer.alloc(4096, "x");
   let bytes = 0;
   try {
     for (;;) {
       bytes += writeSync(descriptor, chunk);
-      if (bytes > 64 * 1024 * 1024) throw new Error("the terminal output queue never filled");
+      if (bytes > 64 * 1024 * 1024)
+        throw new Error("the terminal output queue never filled");
     }
   } catch (cause) {
     if (cause?.code !== "EAGAIN") throw cause;

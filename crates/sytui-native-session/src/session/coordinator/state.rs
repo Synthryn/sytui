@@ -10,12 +10,34 @@ use super::super::{
     WakeDispatchHook,
 };
 
+use crate::config::SessionSettings;
+
 impl NativeSession {
     pub fn new_handle() -> Self {
-        Self::with_event_limit_and_mode(DEFAULT_EVENT_LIMIT, NativeTerminalMode::Physical)
+        Self::with_event_limit_and_mode(
+            DEFAULT_EVENT_LIMIT,
+            NativeTerminalMode::Physical(crate::config::Renderer::Auto),
+        )
+    }
+
+    /// A physical-terminal session that takes the renderer choice and the log setting from the
+    /// host instead of the environment.
+    pub fn new_handle_with_settings(settings: &SessionSettings) -> Self {
+        // Diagnostic setup failures remain inspectable without preventing terminal restoration.
+        let _ = crate::logging::initialize(settings.log.as_deref());
+        Self::with_event_limit_and_mode(
+            DEFAULT_EVENT_LIMIT,
+            NativeTerminalMode::Physical(settings.renderer),
+        )
     }
 
     pub fn new_headless_handle() -> Self {
+        Self::with_event_limit_and_mode(DEFAULT_EVENT_LIMIT, NativeTerminalMode::Headless)
+    }
+
+    /// A headless session that takes the log setting from the host instead of the environment.
+    pub fn new_headless_handle_with_settings(settings: &SessionSettings) -> Self {
+        let _ = crate::logging::initialize(settings.log.as_deref());
         Self::with_event_limit_and_mode(DEFAULT_EVENT_LIMIT, NativeTerminalMode::Headless)
     }
 
@@ -26,7 +48,10 @@ impl NativeSession {
 
     #[cfg(test)]
     pub(crate) fn with_event_limit_and_physical_terminal(event_limit: usize) -> Self {
-        Self::with_event_limit_and_mode(event_limit, NativeTerminalMode::Physical)
+        Self::with_event_limit_and_mode(
+            event_limit,
+            NativeTerminalMode::Physical(crate::config::Renderer::Auto),
+        )
     }
 
     #[cfg(test)]
@@ -146,8 +171,6 @@ impl NativeSession {
         #[cfg(test)] startup_error: Option<BindingError>,
         #[cfg(test)] trusted_graphics: bool,
     ) -> Self {
-        // Diagnostic setup failures remain inspectable without preventing terminal restoration.
-        let _ = crate::logging::initialize();
         let initial_state = SessionState::with_event_limit(event_limit);
         let state = Arc::new(Mutex::new(initial_state));
         let wake_handler = Arc::new(Mutex::new(None));
@@ -318,7 +341,7 @@ impl NativeSession {
         restoration_hook: Arc<crate::terminal::RestorationHook>,
     ) -> Self {
         Self::with_event_limit_and_hook(
-            NativeTerminalMode::Physical,
+            NativeTerminalMode::Physical(crate::config::Renderer::Auto),
             event_limit,
             None,
             None,

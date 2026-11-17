@@ -6,15 +6,26 @@ import {
   workspaceSourceAliases,
 } from "../../vitest.base.ts";
 
-const AREAS = ["spec", "core", "controllers", "jsx", "host", "react", "conformance"] as const;
+const AREAS = [
+  "spec",
+  "core",
+  "controllers",
+  "jsx",
+  "host",
+  "react",
+  "conformance",
+] as const;
 const TEST_FILES = ["test/**/*.test.ts", "test/**/*.test.tsx"];
 
-const controllersSuite = process.env.SYTUI_VITEST_SUITE;
-const controllersStress = process.env.SYTUI_VITEST_STRESS === "1";
+const controllersSuite = process.env.SYTUI_TEST_CONTROLLERS_SUITE;
+const controllersStress = process.env.SYTUI_TEST_CONTROLLERS_STRESS === "1";
 const controllersFull = controllersSuite === "all";
 const conformanceProfile = readConformanceProfile();
 
-function area(name: (typeof AREAS)[number]): { include: string[]; exclude?: string[] } {
+function area(name: (typeof AREAS)[number]): {
+  include: string[];
+  exclude?: string[];
+} {
   if (name === "controllers") {
     return {
       include: [
@@ -22,7 +33,10 @@ function area(name: (typeof AREAS)[number]): { include: string[]; exclude?: stri
           ? "test/controllers/**/*.stress.test.ts"
           : "test/controllers/**/*.test.ts",
       ],
-      exclude: controllersStress || controllersFull ? [] : ["test/controllers/**/*.stress.test.ts"],
+      exclude:
+        controllersStress || controllersFull
+          ? []
+          : ["test/controllers/**/*.stress.test.ts"],
     };
   }
   if (name === "conformance") {
@@ -31,13 +45,19 @@ function area(name: (typeof AREAS)[number]): { include: string[]; exclude?: stri
         conformanceProfile === "stress"
           ? ["test/conformance/**/*.stress.test.ts"]
           : ["test/conformance/**/*.test.ts", "test/conformance/**/*.test.mjs"],
-      exclude: conformanceProfile === "fast" ? ["test/conformance/**/*.stress.test.ts"] : [],
+      exclude:
+        conformanceProfile === "fast"
+          ? ["test/conformance/**/*.stress.test.ts"]
+          : [],
     };
   }
-  return { include: [`test/${name}/**/*.test.ts`, `test/${name}/**/*.test.tsx`] };
+  return {
+    include: [`test/${name}/**/*.test.ts`, `test/${name}/**/*.test.tsx`],
+  };
 }
 
-const { include: _include, ...rootDefaults } = sytuiVitestTestDefaults(TEST_FILES);
+const { include: _include, ...rootDefaults } =
+  sytuiVitestTestDefaults(TEST_FILES);
 
 export default defineConfig(({ command }) => ({
   oxc: workspaceOxcJsxOptions(command),
@@ -45,7 +65,9 @@ export default defineConfig(({ command }) => ({
     alias: [
       {
         find: /^@sytui-test\/native-jsx\/(.+)$/u,
-        replacement: fileURLToPath(new URL("./test/support/native-jsx/$1.ts", import.meta.url)),
+        replacement: fileURLToPath(
+          new URL("./test/support/native-jsx/$1.ts", import.meta.url),
+        ),
       },
       ...workspaceSourceAliases(),
     ],
@@ -84,7 +106,8 @@ export default defineConfig(({ command }) => ({
 
 function readConformanceProfile(): "all" | "fast" | "stress" {
   const configured = process.env.SYTUI_TEST_PROFILE;
-  if (configured === "all" || configured === "fast" || configured === "stress") return configured;
+  if (configured === "all" || configured === "fast" || configured === "stress")
+    return configured;
   if (configured !== undefined) {
     throw new Error("SYTUI_TEST_PROFILE must be all, fast, or stress");
   }

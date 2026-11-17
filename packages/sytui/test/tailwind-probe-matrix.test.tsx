@@ -2,7 +2,7 @@
 // baseline.json must keep passing (recognised, lowered without diagnostic, admitted and
 // render-verified against a contrasting control). The 90% coverage gate is a separate test:
 // tailwind-probe-gate.test.tsx. After a fix, record the new baseline with
-// SYTUI_PROBE_UPDATE_BASELINE=1.
+// SYTUI_TEST_PROBE_UPDATE_BASELINE=1.
 import { describe, expect, it } from "vitest";
 import { measure, readBaseline } from "./fixtures/tailwind-probe/harness.ts";
 import { inventory } from "./fixtures/tailwind-probe/inventory.ts";

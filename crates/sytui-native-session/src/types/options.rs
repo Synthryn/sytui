@@ -11,6 +11,12 @@ pub struct NativeSessionOptions {
     pub headless: Option<bool>,
     /// Standalone Escape ambiguity window in milliseconds (default 50, positive).
     pub standalone_escape_timeout_ms: Option<u32>,
+    /// `auto`, `cell` or `kitty`: the renderer the user chose. The session reads no environment
+    /// variable for it.
+    pub renderer: Option<String>,
+    /// `<level>[,file=<path>]`: the diagnostic log setting. The session reads no environment
+    /// variable for it.
+    pub log: Option<String>,
 }
 
 /// Bounded output profile selected by the owning host for one native frame.

@@ -1,8 +1,21 @@
 import { type ChildProcess, spawn } from "node:child_process";
-import { mkdirSync, rmSync, watch, writeFileSync, type FSWatcher } from "node:fs";
+import {
+  mkdirSync,
+  rmSync,
+  watch,
+  writeFileSync,
+  type FSWatcher,
+} from "node:fs";
 import { createRequire } from "node:module";
-import { basename, dirname, extname, join, resolve as resolvePath } from "node:path";
+import {
+  basename,
+  dirname,
+  extname,
+  join,
+  resolve as resolvePath,
+} from "node:path";
 import { pathToFileURL } from "node:url";
+import { processEnvironment } from "./env/env.ts";
 
 export const DEV_USAGE =
   "usage: sytui dev <entry> [--watch <path>]... [-- <app arguments>]\n" +
@@ -21,14 +34,21 @@ export interface SytuiDevArguments {
   readonly appArguments: readonly string[];
 }
 
-export function parseDevArguments(arguments_: readonly string[]): SytuiDevArguments {
+export function parseDevArguments(
+  arguments_: readonly string[],
+): SytuiDevArguments {
   let entry: string | undefined;
   const watchPaths: string[] = [];
   for (let index = 0; index < arguments_.length; index += 1) {
     const argument = arguments_[index] ?? "";
     if (argument === "--") {
-      if (entry === undefined) throw new SytuiDevError("an entry file is required");
-      return { entry, watch: watchPaths, appArguments: arguments_.slice(index + 1) };
+      if (entry === undefined)
+        throw new SytuiDevError("an entry file is required");
+      return {
+        entry,
+        watch: watchPaths,
+        appArguments: arguments_.slice(index + 1),
+      };
     }
     if (argument === "--watch") {
       const next = arguments_[index + 1];
@@ -83,10 +103,14 @@ async function loadEsbuild(directory: string): Promise<EsbuildApi | null> {
       const path = createRequire(base).resolve("esbuild");
       // Optional, runtime-resolved dependency: esbuild is not a dependency of sytui.
       const loaded: unknown = await import(pathToFileURL(path).href);
-      const api = isRecord(loaded) && isRecord(loaded.default) ? loaded.default : loaded;
+      const api =
+        isRecord(loaded) && isRecord(loaded.default) ? loaded.default : loaded;
       if (isRecord(api) && typeof api.build === "function") {
         const build = api.build;
-        return { build: async (options) => void (await Reflect.apply(build, api, [options])) };
+        return {
+          build: async (options) =>
+            void (await Reflect.apply(build, api, [options])),
+        };
       }
     } catch {
       // Try the next resolution root.
@@ -115,7 +139,10 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function isText(value: unknown): value is { readonly text: string } {
   return (
-    typeof value === "object" && value !== null && "text" in value && typeof value.text === "string"
+    typeof value === "object" &&
+    value !== null &&
+    "text" in value &&
+    typeof value.text === "string"
   );
 }
 
@@ -145,7 +172,9 @@ async function buildEntry(
   const entryDirectory = dirname(entry);
   const esbuild = await loadEsbuild(entryDirectory);
   if (esbuild === null) {
-    log(`sytui dev: ${basename(entry)} needs bundling but esbuild is not installed`);
+    log(
+      `sytui dev: ${basename(entry)} needs bundling but esbuild is not installed`,
+    );
     return null;
   }
   const outfile = join(outDirectory, `${basename(entry, extname(entry))}.mjs`);
@@ -189,15 +218,17 @@ class DevRunner {
   constructor(options: SytuiDevOptions) {
     this.#options = options;
     this.#cwd = options.cwd ?? process.cwd();
-    this.#env = { ...(options.env ?? process.env), SYTUI_DEV: "1" };
-    this.#log = options.log ?? ((line: string) => void process.stderr.write(`${line}\n`));
+    this.#env = { ...(options.env ?? processEnvironment()), SYTUI_DEV: "1" };
+    this.#log =
+      options.log ?? ((line: string) => void process.stderr.write(`${line}\n`));
     this.#entry = resolvePath(this.#cwd, options.entry);
     this.#outDirectory = join(dirname(this.#entry), OUT_DIRECTORY);
     let finish: ((code: number) => void) | undefined;
     this.done = new Promise<number>((resolve) => {
       finish = resolve;
     });
-    if (finish === undefined) throw new Error("sytui dev: promise executor did not run");
+    if (finish === undefined)
+      throw new Error("sytui dev: promise executor did not run");
     this.finish = finish;
   }
 
@@ -207,7 +238,11 @@ class DevRunner {
       ...this.#options.watch.map((p) => resolvePath(this.#cwd, p)),
     ];
     for (const root of roots) {
-      this.#watchers.push(watch(root, { recursive: true }, (_event, name) => this.#onChange(name)));
+      this.#watchers.push(
+        watch(root, { recursive: true }, (_event, name) =>
+          this.#onChange(name),
+        ),
+      );
     }
     process.once("SIGINT", this.#onSignal);
     process.once("SIGTERM", this.#onSignal);
@@ -240,7 +275,10 @@ class DevRunner {
   #onChange(name: string | Buffer | null): void {
     if (name !== null && IGNORED.test(name.toString())) return;
     clearTimeout(this.#timer);
-    this.#timer = setTimeout(() => this.#restart(), this.#options.debounceMs ?? 50);
+    this.#timer = setTimeout(
+      () => this.#restart(),
+      this.#options.debounceMs ?? 50,
+    );
   }
 
   #restart(): void {
@@ -259,7 +297,12 @@ class DevRunner {
   async #kill(): Promise<void> {
     const current = this.#child;
     this.#child = null;
-    if (current === null || current.exitCode !== null || current.signalCode !== null) return;
+    if (
+      current === null ||
+      current.exitCode !== null ||
+      current.signalCode !== null
+    )
+      return;
     await new Promise<void>((resolve) => {
       const force = setTimeout(() => current.kill("SIGKILL"), KILL_GRACE_MS);
       current.once("exit", () => {
@@ -276,7 +319,9 @@ class DevRunner {
     if (this.#env.SYTUI_DEVTOOLS !== "1") return nodeArguments;
     const directory = dirname(this.#entry);
     if (!devtoolsAvailable(directory)) {
-      this.#log("sytui dev: SYTUI_DEVTOOLS=1 but react-devtools-core is not installed; skipping");
+      this.#log(
+        "sytui dev: SYTUI_DEVTOOLS=1 but react-devtools-core is not installed; skipping",
+      );
       return nodeArguments;
     }
     mkdirSync(this.#outDirectory, { recursive: true });
@@ -306,14 +351,22 @@ class DevRunner {
     );
     this.#child = spawned;
     if (sink !== undefined) {
-      spawned.stdout?.setEncoding("utf8").on("data", (chunk: string) => sink("stdout", chunk));
-      spawned.stderr?.setEncoding("utf8").on("data", (chunk: string) => sink("stderr", chunk));
+      spawned.stdout
+        ?.setEncoding("utf8")
+        .on("data", (chunk: string) => sink("stdout", chunk));
+      spawned.stderr
+        ?.setEncoding("utf8")
+        .on("data", (chunk: string) => sink("stderr", chunk));
     }
     this.#options.onStart?.(spawned);
     spawned.once("exit", (code, signal) => this.#onExit(spawned, code, signal));
   }
 
-  #onExit(spawned: ChildProcess, code: number | null, signal: NodeJS.Signals | null): void {
+  #onExit(
+    spawned: ChildProcess,
+    code: number | null,
+    signal: NodeJS.Signals | null,
+  ): void {
     if (this.#child !== spawned || this.#stopping) return;
     // A clean exit or signal (e.g. Ctrl+C handled by the app) ends the session; a crash keeps
     // the watcher alive so the next edit restarts the app.
@@ -321,7 +374,9 @@ class DevRunner {
       this.#shutdown(code ?? 0);
       return;
     }
-    this.#log(`sytui dev: app exited with code ${String(code)}; waiting for changes`);
+    this.#log(
+      `sytui dev: app exited with code ${String(code)}; waiting for changes`,
+    );
   }
 }
 

@@ -1,6 +1,10 @@
-import type { SytuiClipboard, SytuiClipboardWriteReceipt } from "./capabilities.ts";
+import type {
+  SytuiClipboard,
+  SytuiClipboardWriteReceipt,
+} from "./capabilities.ts";
 import { isStaleGenerationRefusal } from "./host/native-stale-generation.ts";
 import type { NativeSessionHandle } from "./host/native-public-types.ts";
+import { environmentSet } from "./env/env.ts";
 
 const CLIPBOARD_WRITE_ATTEMPTS = 3;
 
@@ -27,15 +31,16 @@ export const UNAVAILABLE_CLIPBOARD: SytuiClipboard = Object.freeze({
  * tmux marks the route unless Mosh does.
  */
 function behindTmux(): boolean {
-  return !["MOSH_CONNECTION", "MOSH_IP", "MOSH_PORT"].some(isSet) && isSet("TMUX");
-}
-
-function isSet(name: string): boolean {
-  return (process.env[name] ?? "") !== "";
+  return (
+    !["MOSH_CONNECTION", "MOSH_IP", "MOSH_PORT"].some(environmentSet) &&
+    environmentSet("TMUX")
+  );
 }
 
 /** Write through the bridge's current native session, serialized with frames. */
-export function nativeClipboard(bridge: ClipboardSessionSource): SytuiClipboard {
+export function nativeClipboard(
+  bridge: ClipboardSessionSource,
+): SytuiClipboard {
   return Object.freeze({
     write: async (text: string): Promise<SytuiClipboardWriteReceipt> => {
       const write = bridge.session?.writeClipboardText;
@@ -57,11 +62,18 @@ export function nativeClipboard(bridge: ClipboardSessionSource): SytuiClipboard 
             acceptance: "unconfirmed",
           });
         } catch (cause: unknown) {
-          if (attempt < CLIPBOARD_WRITE_ATTEMPTS && isStaleGenerationRefusal(cause)) continue;
+          if (
+            attempt < CLIPBOARD_WRITE_ATTEMPTS &&
+            isStaleGenerationRefusal(cause)
+          )
+            continue;
           return Object.freeze({
             ok: false,
             code: "SYTUI_CLIPBOARD_WRITE_FAILED",
-            message: cause instanceof Error ? cause.message : "native clipboard write failed",
+            message:
+              cause instanceof Error
+                ? cause.message
+                : "native clipboard write failed",
           });
         }
       }

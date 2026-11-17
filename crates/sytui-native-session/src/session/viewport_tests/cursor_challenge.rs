@@ -96,7 +96,7 @@ pub(super) fn run_cursor_challenge_child(
 
     let mut child = Command::new(std::env::current_exe()?)
         .args(["--exact", CHILD_TEST, "--quiet"])
-        .env("SYTUI_CURSOR_CHILD", "1")
+        .env("SYTUI_TEST_CURSOR_CHILD", "1")
         .env("TERM", "xterm-256color")
         .env_remove("TMUX")
         .env_remove("ZELLIJ")
@@ -160,7 +160,7 @@ pub(super) fn run_cursor_challenge_child(
     reason = "The child exits before libtest observes its intentionally exiting PTY."
 )]
 pub(super) fn cursor_challenge_child() {
-    if std::env::var_os("SYTUI_CURSOR_CHILD").is_none() {
+    if crate::config::test_variable("SYTUI_TEST_CURSOR_CHILD").is_none() {
         return;
     }
     let code = match run_cursor_challenge_child_body() {

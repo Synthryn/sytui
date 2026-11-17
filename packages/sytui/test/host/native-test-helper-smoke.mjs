@@ -16,17 +16,34 @@ import { VirtualizationController } from "../../dist/controllers/index.js";
 import { createNativeTestHelper } from "../../dist/host/native-test-helper.js";
 import { nativeArtifactUrl } from "../../dist/host/index.js";
 
+const helperLocation = {
+  profile:
+    process.env.SYTUI_TEST_NATIVE_PROFILE === "release" ? "release" : "debug",
+  ...(process.env.CARGO_BUILD_TARGET?.trim()
+    ? { target: process.env.CARGO_BUILD_TARGET.trim() }
+    : {}),
+  ...(process.env.CARGO_TARGET_DIR?.trim()
+    ? { targetDirectory: process.env.CARGO_TARGET_DIR.trim() }
+    : {}),
+};
+
 function assert(condition, message) {
   if (!condition) throw new Error(`native helper smoke: ${message}`);
 }
 
 function record(value, label) {
-  assert(value !== null && typeof value === "object" && !Array.isArray(value), `${label} object`);
+  assert(
+    value !== null && typeof value === "object" && !Array.isArray(value),
+    `${label} object`,
+  );
   return value;
 }
 
 function success(response, label) {
-  assert(response.ok === true, `${label} failed: ${JSON.stringify(response.error)}`);
+  assert(
+    response.ok === true,
+    `${label} failed: ${JSON.stringify(response.error)}`,
+  );
   return record(response.result, `${label} result`);
 }
 
@@ -44,15 +61,35 @@ const encoded = encodeSliceMutationBatch({
   revision: SLICE_PROTOCOL_REVISION,
   operations: [
     { kind: "create-root", handle: handle(1) },
-    { kind: "set-style", handle: handle(1), name: "width", value: text("cells:4") },
-    { kind: "set-style", handle: handle(1), name: "height", value: text("cells:2") },
+    {
+      kind: "set-style",
+      handle: handle(1),
+      name: "width",
+      value: text("cells:4"),
+    },
+    {
+      kind: "set-style",
+      handle: handle(1),
+      name: "height",
+      value: text("cells:2"),
+    },
     { kind: "create-view", handle: handle(2), parent: handle(1) },
-    { kind: "set-style", handle: handle(2), name: "width", value: text("cells:2") },
-    { kind: "set-style", handle: handle(2), name: "height", value: text("cells:1") },
+    {
+      kind: "set-style",
+      handle: handle(2),
+      name: "width",
+      value: text("cells:2"),
+    },
+    {
+      kind: "set-style",
+      handle: handle(2),
+      name: "height",
+      value: text("cells:1"),
+    },
     { kind: "commit", transaction: 1n },
   ],
 });
-const helper = await createNativeTestHelper();
+const helper = await createNativeTestHelper(helperLocation);
 try {
   const created = success(await helper.request("create"), "create");
   assert(created.sessionId === "1", "session identity");
@@ -88,27 +125,44 @@ try {
   assert(
     readiness.counters.workerReadyPublicationCount === 1 &&
       readiness.receipts[0].workerReadyPublicationCount === 1 &&
-      Number.isSafeInteger(readiness.receipts[0].workerReadyPublicationMicros) &&
+      Number.isSafeInteger(
+        readiness.receipts[0].workerReadyPublicationMicros,
+      ) &&
       readiness.receipts[0].workerReadyPublicationMicros >= 0,
     "worker publication timing",
   );
-  const workerPhases = record(readiness.receipts[0].workerPhases, "worker phases");
+  const workerPhases = record(
+    readiness.receipts[0].workerPhases,
+    "worker phases",
+  );
   assert(workerPhases.totalMicros >= 0, "worker phase total");
-  assert(typeof workerPhases.dominantSubphase === "string", "worker dominant phase");
+  assert(
+    typeof workerPhases.dominantSubphase === "string",
+    "worker dominant phase",
+  );
   assert(readiness.streamHash.length === 64, "readiness stream hash");
-  const applied = record(record(commits[0], "commit").applied, "applied commit");
+  const applied = record(
+    record(commits[0], "commit").applied,
+    "applied commit",
+  );
   const geometry = record(applied.geometry, "geometry");
   assert(typeof geometry.geometryHash === "string", "geometry hash");
-  assert(Array.isArray(geometry.hitRegions) && geometry.hitRegions.length >= 2, "hit regions");
+  assert(
+    Array.isArray(geometry.hitRegions) && geometry.hitRegions.length >= 2,
+    "hit regions",
+  );
   assert(Array.isArray(geometry.placements), "placements");
   const region = record(
-    geometry.hitRegions.find((value) => record(value, "hit region").target.node === "2"),
+    geometry.hitRegions.find(
+      (value) => record(value, "hit region").target.node === "2",
+    ),
     "child hit region",
   );
   const regionTarget = target(region.target);
   const placement = record(
     geometry.placements.find(
-      (value) => record(value, "placement").nativeNode === regionTarget.nativeNode,
+      (value) =>
+        record(value, "placement").nativeNode === regionTarget.nativeNode,
     ),
     "child placement",
   );
@@ -158,7 +212,10 @@ try {
     await helper.request("evidence.hit", { column: 3, row: 1, pointerId: "1" }),
     "captured pointer move",
   );
-  assert(moved.captured === true && moved.target.node === "2", "captured move target");
+  assert(
+    moved.captured === true && moved.target.node === "2",
+    "captured move target",
+  );
 
   const stale = await helper.request("capture.pointer", {
     ...witness,
@@ -177,7 +234,8 @@ try {
   assert(!foreign.ok, "forged target rejection");
   const otherPlacement = record(
     geometry.placements.find(
-      (value) => record(value, "placement").nativeNode !== regionTarget.nativeNode,
+      (value) =>
+        record(value, "placement").nativeNode !== regionTarget.nativeNode,
     ),
     "other placement",
   );
@@ -222,7 +280,10 @@ try {
     await helper.request("evidence.hit", { column: 3, row: 1, pointerId: "1" }),
     "released pointer move",
   );
-  assert(released.captured === false || released.target.node !== "2", "released move target");
+  assert(
+    released.captured === false || released.target.node !== "2",
+    "released move target",
+  );
 
   const malformed = await helper.send({
     requestId: "raw-malformed",
@@ -258,33 +319,68 @@ await verifyMeasuredScrollProjection();
 verifyAddonExports();
 
 async function verifyMeasuredScrollProjection() {
-  const scrollHelper = await createNativeTestHelper();
+  const scrollHelper = await createNativeTestHelper(helperLocation);
   const reconciler = new HostIdentityReconciler({ session: 1n });
-  const controller = new VirtualizationController({ itemCount: 0, viewportSize: 1 });
+  const controller = new VirtualizationController({
+    itemCount: 0,
+    viewportSize: 1,
+  });
   try {
-    success(await scrollHelper.request("create"), "measured scroll session create");
-    success(await scrollHelper.request("evidence.receipt"), "measured scroll readiness");
+    success(
+      await scrollHelper.request("create"),
+      "measured scroll session create",
+    );
+    success(
+      await scrollHelper.request("evidence.receipt"),
+      "measured scroll readiness",
+    );
 
-    const first = await commitScrollFrame(scrollHelper, reconciler, 40, 1, undefined, 5);
+    const first = await commitScrollFrame(
+      scrollHelper,
+      reconciler,
+      40,
+      1,
+      undefined,
+      5,
+    );
     assert(
       first.placement.scrollExtent.height > first.placement.contentRect.height,
       "Rust measured variable-height prose beyond the viewport",
     );
-    assert(syncScroll(controller, first.applied, first.target).ok, "controller accepts the commit");
+    assert(
+      syncScroll(controller, first.applied, first.target).ok,
+      "controller accepts the commit",
+    );
     assert(
       controller.snapshot.itemCount === first.placement.scrollExtent.height &&
-        controller.snapshot.viewportSize === first.placement.contentRect.height &&
+        controller.snapshot.viewportSize ===
+          first.placement.contentRect.height &&
         controller.snapshot.offset === first.placement.scrollOffset.rows,
       "actual Rust geometry synchronizes controller",
     );
     const userScroll = controller.scrollBy(1);
     assert(userScroll.ok, "controller accepts user scroll intent");
     const userOffset = controller.snapshot.offset;
-    assert(syncScroll(controller, first.applied, first.target).ok, "duplicate commit is accepted");
-    assert(controller.snapshot.offset === userOffset, "same commit re-sync preserves user offset");
+    assert(
+      syncScroll(controller, first.applied, first.target).ok,
+      "duplicate commit is accepted",
+    );
+    assert(
+      controller.snapshot.offset === userOffset,
+      "same commit re-sync preserves user offset",
+    );
 
-    const second = await commitScrollFrame(scrollHelper, reconciler, 80, 2, controller);
-    assert(syncScroll(controller, second.applied, second.target).ok, "controller accepts commit 2");
+    const second = await commitScrollFrame(
+      scrollHelper,
+      reconciler,
+      80,
+      2,
+      controller,
+    );
+    assert(
+      syncScroll(controller, second.applied, second.target).ok,
+      "controller accepts commit 2",
+    );
     const visibleChildAnchor = second.placement.visibleChildAnchor;
     const controllerAnchor = controller.snapshot.visibleChildAnchor;
     // A full-layout helper commit may carry no anchor (anchors come from retained scroll projection):
@@ -295,9 +391,12 @@ async function verifyMeasuredScrollProjection() {
         : controllerAnchor !== undefined &&
             controllerAnchor !== null &&
             controllerAnchor.child.node === visibleChildAnchor.child.node &&
-            controllerAnchor.child.generation === visibleChildAnchor.child.generation &&
-            controllerAnchor.child.nativeNode === visibleChildAnchor.child.nativeNode &&
-            controllerAnchor.intraChildRow === visibleChildAnchor.intraChildRow &&
+            controllerAnchor.child.generation ===
+              visibleChildAnchor.child.generation &&
+            controllerAnchor.child.nativeNode ===
+              visibleChildAnchor.child.nativeNode &&
+            controllerAnchor.intraChildRow ===
+              visibleChildAnchor.intraChildRow &&
             controllerAnchor.viewportRow === visibleChildAnchor.viewportRow,
       "native visible child anchor reaches virtualization state without identity loss",
     );
@@ -317,8 +416,14 @@ async function verifyMeasuredScrollProjection() {
     const otherPlacement = second.applied.geometry.placements.find(
       (placement) => placement.nativeNode !== second.target.nativeNode,
     );
-    assert(otherPlacement !== undefined, "native commit includes a distinct target");
-    const freshController = new VirtualizationController({ itemCount: 0, viewportSize: 1 });
+    assert(
+      otherPlacement !== undefined,
+      "native commit includes a distinct target",
+    );
+    const freshController = new VirtualizationController({
+      itemCount: 0,
+      viewportSize: 1,
+    });
     const freshSnapshot = freshController.snapshot;
     assert(
       !syncScroll(freshController, second.applied, otherPlacement).ok &&
@@ -331,10 +436,13 @@ async function verifyMeasuredScrollProjection() {
       "foreign target cannot mutate a bound controller",
     );
 
-    const noncanonicalController = new VirtualizationController({ itemCount: 0, viewportSize: 1 });
+    const noncanonicalController = new VirtualizationController({
+      itemCount: 0,
+      viewportSize: 1,
+    });
     assert(
-      !syncScroll(noncanonicalController, second.applied, second.target, "01").ok &&
-        noncanonicalController.snapshot.itemCount === 0,
+      !syncScroll(noncanonicalController, second.applied, second.target, "01")
+        .ok && noncanonicalController.snapshot.itemCount === 0,
       "noncanonical decimal id fails closed without syncing geometry",
     );
   } finally {
@@ -358,11 +466,19 @@ function syncScroll(controller, commit, scrollTarget, ownerNode = "1") {
 }
 
 function scrollAreaStyle() {
-  return { layout: { width: { kind: "cells", value: 4 }, height: { kind: "cells", value: 2 } } };
+  return {
+    layout: {
+      width: { kind: "cells", value: 4 },
+      height: { kind: "cells", value: 2 },
+    },
+  };
 }
 
 function scrollText(lineCount) {
-  return Array.from({ length: lineCount }, (_, index) => `line${String(index % 10)}`).join("\n");
+  return Array.from(
+    { length: lineCount },
+    (_, index) => `line${String(index % 10)}`,
+  ).join("\n");
 }
 
 async function commitScrollFrame(
@@ -373,7 +489,10 @@ async function commitScrollFrame(
   controller,
   offsetRow,
 ) {
-  const element = renderScroll(lineCount, controller?.snapshot.offset ?? offsetRow);
+  const element = renderScroll(
+    lineCount,
+    controller?.snapshot.offset ?? offsetRow,
+  );
   const result = reconciler.reconcile(element);
   const rootHandle = result.handles.get("root");
   if (rootHandle === undefined)
@@ -400,7 +519,10 @@ async function commitScrollFrame(
     }),
     `measured scroll commit ${String(sceneRevision)}`,
   );
-  const capture = success(await scrollHelper.request("capture"), "measured scroll capture");
+  const capture = success(
+    await scrollHelper.request("capture"),
+    "measured scroll capture",
+  );
   const commits = capture.commits;
   if (!Array.isArray(commits) || commits.length === 0) {
     throw new Error("native helper smoke: applied ScrollArea commit missing");
@@ -419,7 +541,8 @@ function targetForRoot(applied, rootHandle) {
   const placement = applied.geometry.placements.find(
     (candidate) => candidate.nativeNode === rootHandle.node.toString(10),
   );
-  if (placement === undefined) throw new Error("native helper smoke: ScrollArea placement missing");
+  if (placement === undefined)
+    throw new Error("native helper smoke: ScrollArea placement missing");
   return Object.freeze({
     node: placement.node,
     generation: placement.generation,
@@ -434,7 +557,8 @@ function placementForTarget(applied, scrollTarget) {
       candidate.generation === scrollTarget.generation &&
       candidate.nativeNode === scrollTarget.nativeNode,
   );
-  if (placement === undefined) throw new Error("native helper smoke: measured placement missing");
+  if (placement === undefined)
+    throw new Error("native helper smoke: measured placement missing");
   return placement;
 }
 
@@ -456,7 +580,8 @@ function verifyAddonExports() {
     "createNativeTestSession",
     "create_native_test_session",
   ];
-  for (const name of forbidden) assert(!(name in binding), `production addon exposes ${name}`);
+  for (const name of forbidden)
+    assert(!(name in binding), `production addon exposes ${name}`);
   const prototype = binding.NativeSession?.prototype;
   assert(prototype !== undefined, "production NativeSession export");
   for (const name of [
@@ -470,11 +595,15 @@ function verifyAddonExports() {
     assert(!(name in prototype), `production addon session exposes ${name}`);
   }
   const directory = mkdtempSync(join(tmpdir(), "sytui-native-addon-copy-"));
-  const copied = join(directory, process.platform === "win32" ? "copied.node" : "copied.node");
+  const copied = join(
+    directory,
+    process.platform === "win32" ? "copied.node" : "copied.node",
+  );
   copyFileSync(artifact, copied);
   try {
     const copiedBinding = createRequire(import.meta.url)(copied);
-    for (const name of forbidden) assert(!(name in copiedBinding), `copied addon exposes ${name}`);
+    for (const name of forbidden)
+      assert(!(name in copiedBinding), `copied addon exposes ${name}`);
   } finally {
     rmSync(directory, { force: true, recursive: true });
   }

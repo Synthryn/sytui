@@ -17,6 +17,7 @@ use super::{
     NativeGraphicsRoute, NativeTerminal, NativeTerminalBackend, NativeTerminalRestorationOwner,
     RuntimeKittyClock, TrustedGraphicsEvidence,
 };
+use crate::config::Renderer;
 use crate::{BindingError, BindingResult, NativeHostRouteWitness, NativeTerminalObservation};
 
 mod probes;
@@ -25,15 +26,6 @@ mod probes;
 const DEVICE_ATTRIBUTES_QUERY: &[u8] = b"\x1b[c";
 /// Startup issues a handful of probes; a terminal that never answers DA1 cannot grow the queue.
 const MAX_TRACKED_DA1_PROBES: usize = 16;
-
-#[expect(
-    clippy::disallowed_methods,
-    reason = "The physical terminal owner snapshots the explicit TERM=dumb control prohibition."
-)]
-fn process_vt_controls_allowed() -> bool {
-    let term = std::env::var("TERM").ok();
-    vt_controls_allowed(term.as_deref())
-}
 
 fn vt_controls_allowed(term: Option<&str>) -> bool {
     term.is_some_and(|term| {
@@ -62,9 +54,14 @@ impl NativeTerminal {
     /// Construct the native terminal route. Process stdio is preferred when it
     /// is a proven interactive terminal and is held by one exclusive owner;
     /// pipes and test consumers use the explicitly mode-free injected route.
-    pub(crate) fn new(columns: u16, rows: u16, maximum_output: usize) -> BindingResult<Self> {
+    pub(crate) fn new(
+        columns: u16,
+        rows: u16,
+        maximum_output: usize,
+        renderer: Renderer,
+    ) -> BindingResult<Self> {
         Self::validate_configuration(columns, rows, maximum_output)?;
-        let graphics_route = NativeGraphicsRoute::from_process_environment();
+        let graphics_route = NativeGraphicsRoute::from_process_environment(renderer);
         match PhysicalTerminal::open() {
             Ok(physical) => {
                 let mut terminal = Self::from_physical(&physical, maximum_output, graphics_route)?;
@@ -100,7 +97,7 @@ impl NativeTerminal {
     ) -> BindingResult<Self> {
         let runtime_kitty_clock = RuntimeKittyClock::new();
         let (_, platform) = physical.split();
-        let vt_controls_allowed = process_vt_controls_allowed();
+        let vt_controls_allowed = vt_controls_allowed(crate::config::term().as_deref());
         let session_platform = PhysicalSessionPlatform::new(platform.clone(), vt_controls_allowed);
         let restoration_owner =
             NativeTerminalRestorationOwner::physical(platform, session_platform.clone());

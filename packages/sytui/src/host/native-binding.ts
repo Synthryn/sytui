@@ -4,7 +4,10 @@ import {
 } from "./native-artifact-identity.ts";
 import { bindingCandidate } from "./native-session-adapter.ts";
 import { sealedExecutableFactory } from "./native-sealed-executable.ts";
-import type { NativeBinding, NativeSessionOptions } from "./native-session-types.ts";
+import type {
+  NativeBinding,
+  NativeSessionOptions,
+} from "./native-session-types.ts";
 import {
   bindNativeCustomSurfaceSession,
   nativeCustomSurfaceSession,
@@ -13,7 +16,10 @@ import {
   installNativeLoadedSessionMethods,
   type NativeSessionReceiverGuard,
 } from "./native-loaded-session.ts";
-import { invalidNativeArtifact, NativeLoaderError } from "./native-loader-error.ts";
+import {
+  invalidNativeArtifact,
+  NativeLoaderError,
+} from "./native-loader-error.ts";
 import {
   nativeSessionHandle,
   registerLoadedNativeSession,
@@ -29,6 +35,7 @@ import {
 } from "./native-motion-private.ts";
 import { admitNativeMessages } from "./native-messages.ts";
 import { nativeTextWrapProvider } from "./native-text-wrap.ts";
+import { logSetting, rendererSetting } from "../env/env.ts";
 type NativeSessionConstructor = new () => unknown;
 
 const defineProperty = Object.defineProperty;
@@ -107,51 +114,82 @@ function installLoadedSessionDelegates(
   defineLoadedSessionMethod(target, "close", receiverGuard, () => {
     handle.close();
   });
-  defineLoadedSessionMethod(target, "isDisposed", receiverGuard, () => handle.isDisposed());
-  defineLoadedSessionMethod(target, "commit", receiverGuard, (bytes: Uint8Array) =>
-    handle.commit(bytes),
+  defineLoadedSessionMethod(target, "isDisposed", receiverGuard, () =>
+    handle.isDisposed(),
   );
-  defineLoadedSessionMethod(target, "drainEvents", receiverGuard, (maximum: number) =>
-    handle.drainEvents(maximum),
+  defineLoadedSessionMethod(
+    target,
+    "commit",
+    receiverGuard,
+    (bytes: Uint8Array) => handle.commit(bytes),
   );
-  defineLoadedSessionMethod(target, "pendingEvents", receiverGuard, () => handle.pendingEvents());
+  defineLoadedSessionMethod(
+    target,
+    "drainEvents",
+    receiverGuard,
+    (maximum: number) => handle.drainEvents(maximum),
+  );
+  defineLoadedSessionMethod(target, "pendingEvents", receiverGuard, () =>
+    handle.pendingEvents(),
+  );
   if (handle.pendingReadyEvents === undefined) {
     defineLoadedSessionMethod(target, "pendingReadyEvents", receiverGuard, () =>
       handle.pendingEvents(),
     );
   }
-  defineLoadedSessionMethod(target, "feedInput", receiverGuard, (bytes: Uint8Array) =>
-    handle.feedInput(bytes),
+  defineLoadedSessionMethod(
+    target,
+    "feedInput",
+    receiverGuard,
+    (bytes: Uint8Array) => handle.feedInput(bytes),
   );
-  defineLoadedSessionMethod(target, "drainInputEvents", receiverGuard, (maximum: number) =>
-    handle.drainInputEvents(maximum),
+  defineLoadedSessionMethod(
+    target,
+    "drainInputEvents",
+    receiverGuard,
+    (maximum: number) => handle.drainInputEvents(maximum),
   );
   defineLoadedSessionMethod(target, "pendingInputEvents", receiverGuard, () =>
     handle.pendingInputEvents(),
   );
   if (handle.pendingReadyInputEvents === undefined) {
-    defineLoadedSessionMethod(target, "pendingReadyInputEvents", receiverGuard, () =>
-      handle.pendingInputEvents(),
+    defineLoadedSessionMethod(
+      target,
+      "pendingReadyInputEvents",
+      receiverGuard,
+      () => handle.pendingInputEvents(),
     );
   }
-  defineLoadedSessionMethod(target, "resize", receiverGuard, (columns: number, rows: number) =>
-    handle.resize(columns, rows),
+  defineLoadedSessionMethod(
+    target,
+    "resize",
+    receiverGuard,
+    (columns: number, rows: number) => handle.resize(columns, rows),
   );
-  defineLoadedSessionMethod(target, "drainOutput", receiverGuard, (maximum: number) =>
-    handle.drainOutput(maximum),
+  defineLoadedSessionMethod(
+    target,
+    "drainOutput",
+    receiverGuard,
+    (maximum: number) => handle.drainOutput(maximum),
   );
-  defineLoadedSessionMethod(target, "pendingOutput", receiverGuard, () => handle.pendingOutput());
+  defineLoadedSessionMethod(target, "pendingOutput", receiverGuard, () =>
+    handle.pendingOutput(),
+  );
   defineLoadedSessionMethod(target, "lastFrameRevision", receiverGuard, () =>
     handle.lastFrameRevision(),
   );
-  defineLoadedSessionMethod(target, "diagnostics", receiverGuard, () => handle.diagnostics());
+  defineLoadedSessionMethod(target, "diagnostics", receiverGuard, () =>
+    handle.diagnostics(),
+  );
   defineLoadedSessionMethod(
     target,
     "setWakeHandler",
     receiverGuard,
     (handler: (() => void) | null) => handle.setWakeHandler(handler),
   );
-  defineLoadedSessionMethod(target, "wakeCount", receiverGuard, () => handle.wakeCount());
+  defineLoadedSessionMethod(target, "wakeCount", receiverGuard, () =>
+    handle.wakeCount(),
+  );
 }
 
 export function loadedNativeSession(
@@ -173,7 +211,9 @@ export function loadedNativeSession(
     declare readonly commit: NativeSessionHandle["commit"];
     declare readonly drainEvents: NativeSessionHandle["drainEvents"];
     declare readonly pendingEvents: NativeSessionHandle["pendingEvents"];
-    declare readonly pendingReadyEvents: NonNullable<NativeSessionHandle["pendingReadyEvents"]>;
+    declare readonly pendingReadyEvents: NonNullable<
+      NativeSessionHandle["pendingReadyEvents"]
+    >;
     declare readonly feedInput: NativeSessionHandle["feedInput"];
     declare readonly pendingInputDeadline?: NativeSessionHandle["pendingInputDeadline"];
     declare readonly advanceInput?: NativeSessionHandle["advanceInput"];
@@ -211,9 +251,13 @@ export function loadedNativeSession(
         artifactIdentity,
         false,
       );
-      const receiverGuard: NativeSessionReceiverGuard = (receiver: unknown): void => {
+      const receiverGuard: NativeSessionReceiverGuard = (
+        receiver: unknown,
+      ): void => {
         if (receiver !== this) {
-          throw new TypeError("native session method called with an invalid receiver");
+          throw new TypeError(
+            "native session method called with an invalid receiver",
+          );
         }
       };
 
@@ -271,12 +315,16 @@ function loadedNativeStyleRegistry(
       }
       const receiverGuard = (receiver: unknown): void => {
         if (receiver !== this) {
-          throw new TypeError("native StyleIR registry method called with an invalid receiver");
+          throw new TypeError(
+            "native StyleIR registry method called with an invalid receiver",
+          );
         }
       };
       const register = value.register;
       this.#handle = freeze({
-        register: (registration: NativeStyleRegistryRegistrationInput): unknown => {
+        register: (
+          registration: NativeStyleRegistryRegistrationInput,
+        ): unknown => {
           receiverGuard(this);
           return Reflect.apply(register, value, [registration]);
         },
@@ -298,7 +346,12 @@ function loadedNativeStyleRegistryBinding(
   artifactPath: string,
 ): { readonly NativeStyleRegistry?: new () => NativeStyleRegistryHandle } {
   return typeof nativeRegistryConstructor === "function"
-    ? { NativeStyleRegistry: loadedNativeStyleRegistry(nativeRegistryConstructor, artifactPath) }
+    ? {
+        NativeStyleRegistry: loadedNativeStyleRegistry(
+          nativeRegistryConstructor,
+          artifactPath,
+        ),
+      }
     : {};
 }
 
@@ -322,7 +375,9 @@ function loadedNativeMotionAuthoring(
       }
       const receiverGuard = (receiver: unknown): void => {
         if (receiver !== this) {
-          throw new TypeError("native motion authoring method called with an invalid receiver");
+          throw new TypeError(
+            "native motion authoring method called with an invalid receiver",
+          );
         }
       };
       const compile = value.compile;
@@ -344,7 +399,9 @@ function loadedNativeMotionAuthoring(
   return LoadedNativeMotionAuthoring;
 }
 
-function isNativeStyleRegistry(value: unknown): value is NativeStyleRegistryHandle {
+function isNativeStyleRegistry(
+  value: unknown,
+): value is NativeStyleRegistryHandle {
   if (value === null || typeof value !== "object") return false;
   return typeof nativeMethod(value, "register") === "function";
 }
@@ -353,7 +410,8 @@ function nativeMethod(value: object, key: string): unknown {
   let current: object | null = value;
   while (current !== null) {
     const descriptor = Object.getOwnPropertyDescriptor(current, key);
-    if (descriptor !== undefined) return "value" in descriptor ? descriptor.value : undefined;
+    if (descriptor !== undefined)
+      return "value" in descriptor ? descriptor.value : undefined;
     current = Reflect.getPrototypeOf(current);
   }
   return undefined;
@@ -380,18 +438,32 @@ export function asNativeBinding(
   const nativeWrapRowCount = candidate.wrap_row_count ?? candidate.wrapRowCount;
   const nativeMessages = candidate.native_messages ?? candidate.nativeMessages;
   if (typeof nativeMessages !== "function") {
-    throw invalidNativeArtifact("the artifact did not expose native messages", artifactPath);
+    throw invalidNativeArtifact(
+      "the artifact did not expose native messages",
+      artifactPath,
+    );
   }
-  const messages = admitNativeMessages(Reflect.apply(nativeMessages, undefined, []), artifactPath);
+  const messages = admitNativeMessages(
+    Reflect.apply(nativeMessages, undefined, []),
+    artifactPath,
+  );
   let binding: NativeBinding | undefined;
-  const receiverGuard: NativeSessionReceiverGuard = (receiver: unknown): void => {
+  const receiverGuard: NativeSessionReceiverGuard = (
+    receiver: unknown,
+  ): void => {
     if (receiver !== binding) {
-      throw new TypeError("native binding method called with an invalid receiver");
+      throw new TypeError(
+        "native binding method called with an invalid receiver",
+      );
     }
   };
   const createdBinding: NativeBinding = {
     messages,
-    NativeSession: loadedNativeSession(nativeSessionConstructor, artifactPath, artifactIdentity),
+    NativeSession: loadedNativeSession(
+      nativeSessionConstructor,
+      artifactPath,
+      artifactIdentity,
+    ),
     ...loadedNativeStyleRegistryBinding(
       candidate.NativeStyleRegistry ?? candidate.StyleRegistry,
       artifactPath,
@@ -404,12 +476,15 @@ export function asNativeBinding(
           ),
         }
       : {}),
-    ...(typeof nativeWrapWindow === "function" && typeof nativeWrapRowCount === "function"
+    ...(typeof nativeWrapWindow === "function" &&
+    typeof nativeWrapRowCount === "function"
       ? {
           textWrap: nativeTextWrapProvider(
             {
-              wrapWindow: (request) => Reflect.apply(nativeWrapWindow, undefined, [request]),
-              wrapRowCount: (request) => Reflect.apply(nativeWrapRowCount, undefined, [request]),
+              wrapWindow: (request) =>
+                Reflect.apply(nativeWrapWindow, undefined, [request]),
+              wrapRowCount: (request) =>
+                Reflect.apply(nativeWrapRowCount, undefined, [request]),
             },
             artifactPath,
           ),
@@ -420,19 +495,39 @@ export function asNativeBinding(
       const timeoutMs = options?.standaloneEscapeTimeoutMs;
       if (
         timeoutMs !== undefined &&
-        (!Number.isSafeInteger(timeoutMs) || timeoutMs <= 0 || timeoutMs > 0xffff_ffff)
+        (!Number.isSafeInteger(timeoutMs) ||
+          timeoutMs <= 0 ||
+          timeoutMs > 0xffff_ffff)
       ) {
-        throw new RangeError("standaloneEscapeTimeoutMs must be a positive uint32");
+        throw new RangeError(
+          "standaloneEscapeTimeoutMs must be a positive uint32",
+        );
       }
+      const renderer = options?.renderer ?? rendererSetting();
+      const log = options?.log ?? logSetting();
+      const nativeOptions: NativeSessionOptions = {
+        ...options,
+        ...(renderer === undefined ? {} : { renderer }),
+        ...(log === undefined ? {} : { log }),
+      };
       return nativeSessionHandle(
-        create.call(null, options),
+        create.call(null, nativeOptions),
         artifactPath,
         artifactIdentity,
         options?.headless,
       );
     },
-    ...sealedExecutableFactory(candidate, artifactPath, receiverGuard, invalidNativeArtifact),
+    ...sealedExecutableFactory(
+      candidate,
+      artifactPath,
+      receiverGuard,
+      invalidNativeArtifact,
+    ),
   };
-  binding = freezeNativeArtifactValue(createdBinding, artifactIdentity, receiverGuard);
+  binding = freezeNativeArtifactValue(
+    createdBinding,
+    artifactIdentity,
+    receiverGuard,
+  );
   return binding;
 }

@@ -17,6 +17,7 @@ pub mod terminal;
 #[cfg(feature = "napi")]
 pub mod wrap_window;
 
+pub mod config;
 #[path = "lib/events.rs"]
 mod events;
 mod lock;

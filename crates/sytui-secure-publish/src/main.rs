@@ -4,6 +4,9 @@ use std::process::ExitCode;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 mod posix;
 
+#[cfg(all(test, any(target_os = "macos", target_os = "linux")))]
+mod config;
+
 #[derive(Debug)]
 enum Error {
     Usage(&'static str),

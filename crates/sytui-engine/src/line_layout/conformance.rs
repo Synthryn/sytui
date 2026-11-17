@@ -1,7 +1,7 @@
 //! Unicode 17.0.0 `LineBreakTest.txt` conformance data.
 //!
 //! The 3 MB corpus is not stored in git. The full-corpus test reads it from a
-//! cache directory, which is `$SYTUI_UNICODE_CACHE` when set and otherwise
+//! cache directory, which is `$SYTUI_TEST_UNICODE_CACHE` when set and otherwise
 //! `target/unicode-cache` in the workspace. A cold cache is filled by
 //! downloading [`CORPUS_URL`] with `curl`; the bytes must match [`CORPUS_SHA256`]
 //! or the test fails, so a changed corpus is never used silently.
@@ -61,12 +61,8 @@ enum CorpusError {
     Changed(String),
 }
 
-#[expect(
-    clippy::disallowed_methods,
-    reason = "The cache location is chosen by the developer or CI environment running the test."
-)]
 fn cache_dir() -> PathBuf {
-    std::env::var_os("SYTUI_UNICODE_CACHE").map_or_else(
+    crate::config::unicode_cache_directory().map_or_else(
         || Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/unicode-cache"),
         PathBuf::from,
     )

@@ -15,7 +15,7 @@ use sha2::{Digest, Sha256};
 
 use super::*;
 
-const TEST_CHILD_ENV: &str = "SYTUI_1904_POSIX_FIFO_CHILD";
+const TEST_CHILD_ENV: &str = "SYTUI_TEST_POSIX_FIFO_CHILD";
 static CASE: AtomicUsize = AtomicUsize::new(0);
 
 struct Case(PathBuf);
@@ -68,12 +68,8 @@ fn wait_for_child(child: &mut Child) -> ChildResult {
     }
 }
 
-#[expect(
-    clippy::disallowed_methods,
-    reason = "A private environment selector keeps the FIFO regression running only in its supervised child."
-)]
 fn run_fifo_test(test_name: &str, stat_number: usize) {
-    if let Some(root) = std::env::var_os(TEST_CHILD_ENV) {
+    if let Some(root) = crate::config::test_variable(TEST_CHILD_ENV) {
         run_fifo_replacement(Path::new(&root), stat_number);
         return;
     }

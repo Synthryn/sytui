@@ -474,7 +474,7 @@ def test_width(node, program, columns, consumer=None):
                 "TERM": "xterm-256color",
                 "COLORTERM": "truecolor",
                 "NO_COLOR": "1",
-                "SYTUI_PTY_DRAG_TRACE": trace_path,
+                "SYTUI_TEST_PTY_DRAG_TRACE": trace_path,
             }
         )
 
@@ -610,7 +610,7 @@ def test_physical_resize(node, program, consumer=None):
                 "TERM": "xterm-256color",
                 "COLORTERM": "truecolor",
                 "NO_COLOR": "1",
-                "SYTUI_PTY_RESIZE_TRACE": trace_path,
+                "SYTUI_TEST_PTY_RESIZE_TRACE": trace_path,
             }
         )
 

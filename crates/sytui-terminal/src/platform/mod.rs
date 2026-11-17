@@ -218,18 +218,14 @@ impl TerminalObservation {
 /// optional control-sequence support. Features that cannot be proven remain
 /// `Unknown` and therefore resolve to unsupported in
 /// [`TerminalCapabilities::from_probe`].
-#[expect(
-    clippy::disallowed_methods,
-    reason = "The terminal capability boundary is the sole owner of ambient process environment evidence."
-)]
 pub(crate) fn capabilities_from_environment(
     input_is_terminal: bool,
     output_is_terminal: bool,
     raw_mode: CapabilityEvidence,
 ) -> TerminalCapabilities {
-    let terminal_type = std::env::var("TERM").ok();
-    let color_terminal = std::env::var("COLORTERM").ok();
-    let no_color = std::env::var_os("NO_COLOR").is_some_and(|value| !value.is_empty());
+    let terminal_type = crate::config::term();
+    let color_terminal = crate::config::color_terminal();
+    let no_color = crate::config::no_color();
     #[cfg(unix)]
     let terminfo_truecolor = output_is_terminal
         && !no_color
@@ -241,10 +237,7 @@ pub(crate) fn capabilities_from_environment(
         });
     #[cfg(not(unix))]
     let terminfo_truecolor = false;
-    let locale_available = std::env::var_os("LC_ALL")
-        .or_else(|| std::env::var_os("LC_CTYPE"))
-        .or_else(|| std::env::var_os("LANG"))
-        .is_some_and(|locale| !locale.is_empty());
+    let locale_available = crate::config::locale_declared();
 
     capabilities_from_environment_values(
         input_is_terminal,

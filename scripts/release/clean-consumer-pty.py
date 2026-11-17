@@ -26,7 +26,7 @@ script = "; ".join(
         "stty sane",
         "snapshot() { stty -a | sed -e 's/-pendin//' -e 's/pendin//'; }",
         "before=$(snapshot)",
-        '"$SYTUI_NODE" "$SYTUI_ENTRY"',
+        '"$SYTUI_TEST_NODE" "$SYTUI_TEST_ENTRY"',
         "status=$?",
         "after=$(snapshot)",
         'if [ "$before" = "$after" ]; then printf "\\nSYTUI_TERMIOS_RESTORED:yes\\n"; else printf "\\nSYTUI_TERMIOS_RESTORED:no\\n"; fi',
@@ -38,7 +38,7 @@ pid, fd = pty.fork()
 if pid == 0:
     os.chdir(cwd)
     env = {k: v for k, v in os.environ.items() if k not in ("NO_COLOR", "TMUX", "SSH_CONNECTION")}
-    env.update(TERM="xterm-256color", SYTUI_NODE=node, SYTUI_ENTRY=entry)
+    env.update(TERM="xterm-256color", SYTUI_TEST_NODE=node, SYTUI_TEST_ENTRY=entry)
     os.execvpe("sh", ["sh", "-c", script], env)
 fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack("HHHH", 24, 80, 0, 0))
 

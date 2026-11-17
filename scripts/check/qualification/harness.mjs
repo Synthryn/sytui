@@ -24,7 +24,9 @@ export function appNode() {
     if (!candidate) {
       return false;
     }
-    const probe = spawnSync(candidate, ["-p", "process.versions.node"], { encoding: "utf8" });
+    const probe = spawnSync(candidate, ["-p", "process.versions.node"], {
+      encoding: "utf8",
+    });
     return probe.status === 0 && probe.stdout.trim().startsWith("22.");
   });
 }
@@ -37,18 +39,23 @@ export function ptyUnavailableReason() {
   if (!appNode()) {
     return "Node 22.x (SYTUI_QUAL_NODE or mise node@22) is required by the native host";
   }
-  const probe = spawnSync("python3", ["-c", "import pty, termios"], { encoding: "utf8" });
-  return probe.status === 0 ? undefined : "python3 with pty/termios is required";
+  const probe = spawnSync("python3", ["-c", "import pty, termios"], {
+    encoding: "utf8",
+  });
+  return probe.status === 0
+    ? undefined
+    : "python3 with pty/termios is required";
 }
 
 /**
  * The `skip` option of a suite that cannot run for `reason` (undefined when it can). With
- * `SYTUI_REQUIRE_PTY=1` a reason is an error, so a runner cannot count the suite as passed
+ * `SYTUI_TEST_REQUIRE_PTY=1` a reason is an error, so a runner cannot count the suite as passed
  * without running it.
  */
 export function skipOrRequire(reason, env = process.env) {
   if (reason === undefined) return false;
-  if (env.SYTUI_REQUIRE_PTY === "1") throw new Error(`SYTUI_REQUIRE_PTY=1: ${reason}`);
+  if (env.SYTUI_TEST_REQUIRE_PTY === "1")
+    throw new Error(`SYTUI_TEST_REQUIRE_PTY=1: ${reason}`);
   return reason;
 }
 
@@ -118,7 +125,10 @@ function ptyInvocation(command, options) {
 export function runInPty(command, options = {}) {
   const invocation = ptyInvocation(command, options);
   try {
-    const run = spawnSync("python3", invocation.args, { encoding: "utf8", cwd: REPOSITORY_ROOT });
+    const run = spawnSync("python3", invocation.args, {
+      encoding: "utf8",
+      cwd: REPOSITORY_ROOT,
+    });
     if (run.status !== 0) {
       throw new Error(`pty-run failed: ${run.stderr}`);
     }
@@ -132,10 +142,14 @@ export function runInPty(command, options = {}) {
 export async function runInPtyAsync(command, options = {}) {
   const invocation = ptyInvocation(command, options);
   try {
-    const run = await promisify(execFile)("python3", invocation.args, { cwd: REPOSITORY_ROOT });
+    const run = await promisify(execFile)("python3", invocation.args, {
+      cwd: REPOSITORY_ROOT,
+    });
     return invocation.result(run.stdout);
   } catch (error) {
-    throw new Error(`pty-run failed: ${error.stderr ?? String(error)}`, { cause: error });
+    throw new Error(`pty-run failed: ${error.stderr ?? String(error)}`, {
+      cause: error,
+    });
   } finally {
     invocation.remove();
   }
@@ -176,14 +190,24 @@ export const afterDrawn = (step, ready, quiet) => ({
  * app is drawn and idle, in `at` order, with the state changes before them.
  */
 export function runScenario(scenario, options = {}) {
-  const ready = options.silent || options.noPlacementReply ? CELLS_PAINTED : CONTENT_UPLOAD;
-  const advances = Array.from({ length: SCENARIO_ADVANCES[scenario] ?? 0 }, () =>
-    afterDrawn({ signal: "SIGUSR2" }, ready, FRAME_QUIET_SECONDS),
+  const ready =
+    options.silent || options.noPlacementReply ? CELLS_PAINTED : CONTENT_UPLOAD;
+  const advances = Array.from(
+    { length: SCENARIO_ADVANCES[scenario] ?? 0 },
+    () => afterDrawn({ signal: "SIGUSR2" }, ready, FRAME_QUIET_SECONDS),
   );
-  const user = (options.steps ?? []).map((step) => afterDrawn(step, ready, SETTLED_QUIET_SECONDS));
+  const user = (options.steps ?? []).map((step) =>
+    afterDrawn(step, ready, SETTLED_QUIET_SECONDS),
+  );
   const quit = options.keepAlive
     ? []
-    : [afterDrawn({ at: options.quitAt ?? 4, send: "\u0003" }, ready, SETTLED_QUIET_SECONDS)];
+    : [
+        afterDrawn(
+          { at: options.quitAt ?? 4, send: "\u0003" },
+          ready,
+          SETTLED_QUIET_SECONDS,
+        ),
+      ];
   return runInPty([appNode() ?? "node", SCENARIO_APP], {
     timeoutSeconds: SCENARIO_TIMEOUT_SECONDS,
     gapMs: FRAME_GAP_MS,

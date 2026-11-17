@@ -12,17 +12,25 @@ import { installInterruptHandlers } from "../dist/app-lifecycle.js";
 //   close            ready, one pointer report, ordinary close
 //   startup-failure  the first render throws, so the run never starts
 //   stalled          a live view whose terminal stops draining fails closed
-const mode = process.env.SYTUI_MOUSE_MODE ?? "close";
-const sidecar = process.env.SYTUI_MOUSE_SIDECAR;
-if (sidecar === undefined) throw new Error("SYTUI_MOUSE_SIDECAR is required");
-writeFileSync(sidecar, `${JSON.stringify({ event: "pid", pid: process.pid })}\n`);
+const mode = process.env.SYTUI_TEST_MOUSE_MODE ?? "close";
+const sidecar = process.env.SYTUI_TEST_MOUSE_SIDECAR;
+if (sidecar === undefined)
+  throw new Error("SYTUI_TEST_MOUSE_SIDECAR is required");
+writeFileSync(
+  sidecar,
+  `${JSON.stringify({ event: "pid", pid: process.pid })}\n`,
+);
 const record = (event, detail = {}) =>
-  appendFileSync(sidecar, `${JSON.stringify({ event, at: Date.now(), ...detail })}\n`);
+  appendFileSync(
+    sidecar,
+    `${JSON.stringify({ event, at: Date.now(), ...detail })}\n`,
+  );
 const marker = (name) => {
   record(name);
   process.stdout.write(`\u001b]9;sytui-mouse-restore:${name}\u0007`);
 };
-const sleep = (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds));
+const sleep = (milliseconds) =>
+  new Promise((resolve) => setTimeout(resolve, milliseconds));
 
 let publish = () => undefined;
 function Screen() {
@@ -33,14 +41,21 @@ function Screen() {
     "view",
     { className: "flex-col" },
     ...Array.from({ length: 12 }, (_, row) =>
-      h("text", { key: row }, `row ${row} tick ${String(tick).padStart(6, "0")} ${"=".repeat(30)}`),
+      h(
+        "text",
+        { key: row },
+        `row ${row} tick ${String(tick).padStart(6, "0")} ${"=".repeat(30)}`,
+      ),
     ),
   );
 }
 const session = createNativeSession({ headless: false });
 // The facade keeps its ledger private; capture the live instance to drive the handoff.
 let ledger = null;
-const ledgerSnapshot = Object.getOwnPropertyDescriptor(CapabilityLedger.prototype, "snapshot");
+const ledgerSnapshot = Object.getOwnPropertyDescriptor(
+  CapabilityLedger.prototype,
+  "snapshot",
+);
 Object.defineProperty(CapabilityLedger.prototype, "snapshot", {
   ...ledgerSnapshot,
   get() {
@@ -55,7 +70,10 @@ const app = createHostedApp({
       ...(mode.startsWith("hold-")
         ? {}
         : {
-            dimensions: { columns: process.stdout.columns, rows: process.stdout.rows },
+            dimensions: {
+              columns: process.stdout.columns,
+              rows: process.stdout.rows,
+            },
           }),
       inputIsTTY: true,
       noColor: false,
@@ -68,12 +86,15 @@ const app = createHostedApp({
     },
     mouseCapture: "capture",
     onRead: (receipt) => {
-      if (receipt.events?.some((event) => event?.type === "mouse")) record("pointer-read");
+      if (receipt.events?.some((event) => event?.type === "mouse"))
+        record("pointer-read");
     },
   },
   element: h(Screen),
 });
-const removeInterrupts = mode.startsWith("hold-") ? installInterruptHandlers(app) : () => undefined;
+const removeInterrupts = mode.startsWith("hold-")
+  ? installInterruptHandlers(app)
+  : () => undefined;
 process.once("exit", () => record("exit"));
 const running = app.run().then(
   () => null,
@@ -97,12 +118,17 @@ try {
     // frame cannot be written against a mismatched route, so the run fails
     // closed and the native lease must be restored exactly once.
     ledger.beginRoute(ledger.snapshot.route, "2", "2");
-    record("handoff-bound", { bound: app.capabilities.snapshot.routeGeneration === "2" });
+    record("handoff-bound", {
+      bound: app.capabilities.snapshot.routeGeneration === "2",
+    });
     marker("handoff");
     publish(1);
   } else if (mode === "startup-failure") {
     await sleep(1_500);
-    outcome = app.lastError === undefined || app.lastError === null ? "started" : "rejected";
+    outcome =
+      app.lastError === undefined || app.lastError === null
+        ? "started"
+        : "rejected";
     await app.close().catch(() => undefined);
   } else if (mode.startsWith("hold-")) {
     // The peer answers geometry but withholds Kitty proof until the hold expires.
@@ -129,7 +155,9 @@ try {
     })().catch(() => undefined);
   }
 } catch (cause) {
-  record("run-error", { code: typeof cause?.code === "string" ? cause.code : null });
+  record("run-error", {
+    code: typeof cause?.code === "string" ? cause.code : null,
+  });
   process.exit(3);
 }
 const failure = await running;
@@ -168,7 +196,9 @@ function causes(error) {
     cause !== undefined && cause !== null && chain.length < 5;
     cause = cause.cause
   ) {
-    chain.push(`${cause.code ?? cause.name}: ${String(cause.message).slice(0, 160)}`);
+    chain.push(
+      `${cause.code ?? cause.name}: ${String(cause.message).slice(0, 160)}`,
+    );
   }
   return chain.join(" <- ");
 }

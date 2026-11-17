@@ -12,6 +12,8 @@
     reason = "A benchmark binary fails immediately on bad setup, owns the clock, stdout and environment, and counts allocations through a forwarding global allocator."
 )]
 
+#[path = "support/config.rs"]
+mod config;
 #[path = "support/workloads.rs"]
 mod workloads;
 
@@ -119,10 +121,7 @@ struct Session {
 
 /// Transcript length override: `SYTUI_BENCH_MESSAGES`.
 fn messages() -> usize {
-    std::env::var("SYTUI_BENCH_MESSAGES")
-        .ok()
-        .and_then(|value| value.parse().ok())
-        .unwrap_or(DEFAULT_MESSAGES)
+    config::messages().unwrap_or(DEFAULT_MESSAGES)
 }
 
 fn nanos(started: Instant) -> u64 {
@@ -315,7 +314,7 @@ fn measure(
     let mut samples = Vec::with_capacity(frames);
     // The runtime commit edits a fork of the committed engine, which it keeps until the commit
     // lands; `SYTUI_BENCH_HOLD_CLONE` reproduces that fork per frame.
-    let hold = std::env::var_os("SYTUI_BENCH_HOLD_CLONE").is_some();
+    let hold = config::hold_clone();
     for index in 0..frames + WARMUP_FRAMES {
         let held = hold.then(|| {
             let mut fork = session.engine.fork_for_commit();
@@ -330,8 +329,7 @@ fn measure(
     }
     if std::env::args().any(|arg| arg == "--stats") {
         let started = Instant::now();
-        let copies =
-            std::env::var("SYTUI_BENCH_CLONES").ok().and_then(|v| v.parse().ok()).unwrap_or(20);
+        let copies = config::clones().unwrap_or(20);
         for _ in 0..copies {
             drop(std::hint::black_box(session.engine.clone()));
         }

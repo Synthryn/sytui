@@ -4,7 +4,7 @@
 //   node scripts/bench/completion.mjs [--artifact sytui-napi.node] [--baseline other.node]
 //        [--repeats N] [--samples N] [--warmup N] [--sizes 100,1000,5000] [--out FILE]
 //
-// Repeats default to SYTUI_COMPLETION_CAMPAIGN_REPEATS (20). One sample is one
+// Repeats default to SYTUI_BENCH_COMPLETION_REPEATS (20). One sample is one
 // completed one-leaf text commit: submit, waitForCommit, then event and output
 // drain. For every size and repeat the modes run back to back on fresh headless
 // sessions with alternating order, so slow host drift lands on both sides:
@@ -22,7 +22,12 @@
 // either `--artifact` or a release build of sytui-napi under CARGO_TARGET_DIR.
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { copyFileSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  copyFileSync,
+  mkdtempSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
 import { createRequire } from "node:module";
 import os from "node:os";
 import { join, resolve } from "node:path";
@@ -48,7 +53,7 @@ export function parseArgs(argv, environment = process.env) {
   const options = {
     artifact: undefined,
     baseline: undefined,
-    repeats: Number(environment.SYTUI_COMPLETION_CAMPAIGN_REPEATS ?? 20),
+    repeats: Number(environment.SYTUI_BENCH_COMPLETION_REPEATS ?? 20),
     samples: 30,
     warmup: 5,
     sizes: DEFAULT_SIZES,
@@ -57,7 +62,11 @@ export function parseArgs(argv, environment = process.env) {
   const numeric = new Set(["--repeats", "--samples", "--warmup"]);
   for (let index = 0; index < argv.length; index += 1) {
     const flag = argv[index];
-    if (!["--artifact", "--baseline", "--sizes", "--out", ...numeric].includes(flag))
+    if (
+      !["--artifact", "--baseline", "--sizes", "--out", ...numeric].includes(
+        flag,
+      )
+    )
       throw new Error(`unknown argument ${flag}`);
     const value = argv[(index += 1)];
     if (value === undefined) throw new Error(`${flag} needs a value`);
@@ -70,7 +79,11 @@ export function parseArgs(argv, environment = process.env) {
     if (!Number.isInteger(options[key]) || options[key] < minimum)
       throw new Error(`--${key} must be an integer of at least ${minimum}`);
   }
-  if (options.sizes.some((size) => !Number.isInteger(size) || size < 3 || size > 20000))
+  if (
+    options.sizes.some(
+      (size) => !Number.isInteger(size) || size < 3 || size > 20000,
+    )
+  )
     throw new Error("--sizes must be integers between 3 and 20000");
   return options;
 }
@@ -107,7 +120,12 @@ export function sceneOperations(nodeCount) {
       leaves.push(next);
       inSection += 1;
       operations.push(
-        { kind: "create-text", handle: handle(next), parent: handle(section), text: `row ${next}` },
+        {
+          kind: "create-text",
+          handle: handle(next),
+          parent: handle(section),
+          text: `row ${next}`,
+        },
         { kind: "append", parent: handle(section), child: handle(next) },
       );
     }
@@ -117,13 +135,20 @@ export function sceneOperations(nodeCount) {
 }
 
 /** Split operations into commits of at most `budget` records, each ending in a commit. */
-export function chunkBatches(operations, firstTransaction, budget = RECORD_BUDGET) {
+export function chunkBatches(
+  operations,
+  firstTransaction,
+  budget = RECORD_BUDGET,
+) {
   const batches = [];
   let transaction = firstTransaction;
   for (let start = 0; start < operations.length; start += budget) {
     batches.push({
       transaction,
-      operations: [...operations.slice(start, start + budget), { kind: "commit", transaction }],
+      operations: [
+        ...operations.slice(start, start + budget),
+        { kind: "commit", transaction },
+      ],
     });
     transaction += 1n;
   }
@@ -134,7 +159,11 @@ export function leafUpdate(leaf, transaction, tick) {
   return {
     transaction,
     operations: [
-      { kind: "set-text", handle: handle(leaf), text: `tick ${String(tick).padStart(6, "0")}` },
+      {
+        kind: "set-text",
+        handle: handle(leaf),
+        text: `tick ${String(tick).padStart(6, "0")}`,
+      },
       { kind: "commit", transaction },
     ],
   };
@@ -147,7 +176,10 @@ export function summarize(samples) {
   const wallTotal = sum("wallNs");
   const summary = {
     samples: samples.length,
-    wallNs: { p50: percentile(column("wallNs"), 0.5), p95: percentile(column("wallNs"), 0.95) },
+    wallNs: {
+      p50: percentile(column("wallNs"), 0.5),
+      p95: percentile(column("wallNs"), 0.95),
+    },
     cpuMicros: {
       p50: percentile(column("cpuMicros"), 0.5),
       p95: percentile(column("cpuMicros"), 0.95),
@@ -156,7 +188,8 @@ export function summarize(samples) {
       submit: sum("submitNs") / wallTotal,
       wait: sum("waitNs") / wallTotal,
       drain: sum("drainNs") / wallTotal,
-      untimedWithinWall: 1 - (sum("submitNs") + sum("waitNs") + sum("drainNs")) / wallTotal,
+      untimedWithinWall:
+        1 - (sum("submitNs") + sum("waitNs") + sum("drainNs")) / wallTotal,
     },
     nodeP50Ns: {
       submit: percentile(column("submitNs"), 0.5),
@@ -165,7 +198,9 @@ export function summarize(samples) {
     },
     rust: null,
   };
-  const receipts = samples.map((sample) => sample.receipt).filter((receipt) => receipt !== null);
+  const receipts = samples
+    .map((sample) => sample.receipt)
+    .filter((receipt) => receipt !== null);
   if (receipts.length > 0) {
     const rustTotal = percentile(
       receipts.map((receipt) => receipt.totalMicros),
@@ -201,7 +236,10 @@ export function deltaPercent(candidate, reference) {
  */
 export function pairedDelta(runs, candidate, reference, metric) {
   const deltas = runs.map((run) =>
-    deltaPercent(summarize(run[candidate])[metric].p95, summarize(run[reference])[metric].p95),
+    deltaPercent(
+      summarize(run[candidate])[metric].p95,
+      summarize(run[reference])[metric].p95,
+    ),
   );
   return { medianP95DeltaPercent: percentile(deltas, 0.5), perRepeat: deltas };
 }
@@ -231,7 +269,8 @@ function settle(native, encode, batch, armed) {
   if (ack.accepted !== true || ack.transaction !== transaction)
     throw new Error(`commit ${transaction} was not accepted`);
   const waitStart = process.hrtime();
-  if (native.waitForCommit(transaction) !== true) throw new Error(`commit ${transaction} failed`);
+  if (native.waitForCommit(transaction) !== true)
+    throw new Error(`commit ${transaction} failed`);
   const waitNs = elapsedNs(waitStart);
   const drainStart = process.hrtime();
   const events = native.drainEvents(1);
@@ -247,7 +286,8 @@ function settle(native, encode, batch, armed) {
   const wallNs = elapsedNs(wallStart);
   const cpu = process.cpuUsage(cpuStart);
   const frameHash = events[0].applied?.nativeFrame?.frameHash;
-  if (typeof frameHash !== "string") throw new Error(`commit ${transaction} has no frame hash`);
+  if (typeof frameHash !== "string")
+    throw new Error(`commit ${transaction} has no frame hash`);
   const rustReceipt = armed ? native.completionReceipt(transaction) : null;
   if (armed && (rustReceipt === null || rustReceipt === undefined))
     throw new Error(`commit ${transaction} has no completion receipt`);
@@ -265,8 +305,12 @@ function settle(native, encode, batch, armed) {
 
 function receiptNumbers(receipt) {
   const numbers = { totalMicros: Number(receipt.totalMicros) };
-  for (const phase of PHASES) numbers[`${phase}Micros`] = Number(receipt[`${phase}Micros`]);
-  if (PHASES.reduce((total, phase) => total + numbers[`${phase}Micros`], 0) !== numbers.totalMicros)
+  for (const phase of PHASES)
+    numbers[`${phase}Micros`] = Number(receipt[`${phase}Micros`]);
+  if (
+    PHASES.reduce((total, phase) => total + numbers[`${phase}Micros`], 0) !==
+    numbers.totalMicros
+  )
     throw new Error("completion receipt phases do not sum to their total");
   return numbers;
 }
@@ -285,7 +329,12 @@ function runMode({ binding, encode, mode, size, options }) {
     const measured = [];
     for (let tick = 0; tick < options.warmup + options.samples; tick += 1) {
       const leaf = scene.leaves[(tick * 7919) % scene.leaves.length];
-      const sample = settle(native, encode, leafUpdate(leaf, transaction, tick), armed);
+      const sample = settle(
+        native,
+        encode,
+        leafUpdate(leaf, transaction, tick),
+        armed,
+      );
       transaction += 1n;
       if (tick >= options.warmup) measured.push(sample);
     }
@@ -298,14 +347,28 @@ function runMode({ binding, encode, mode, size, options }) {
 function assertSameOutput(reference, other, label) {
   for (const [index, sample] of reference.entries()) {
     const peer = other[index];
-    if (peer.frameHash !== sample.frameHash || peer.outputHash !== sample.outputHash)
-      throw new Error(`${label}: sample ${index} produced different frame or output bytes`);
+    if (
+      peer.frameHash !== sample.frameHash ||
+      peer.outputHash !== sample.outputHash
+    )
+      throw new Error(
+        `${label}: sample ${index} produced different frame or output bytes`,
+      );
   }
 }
 
-export function runCampaign({ artifact, baseline, encode, options, load = os.loadavg }) {
+export function runCampaign({
+  artifact,
+  baseline,
+  encode,
+  options,
+  load = os.loadavg,
+}) {
   const require = createRequire(import.meta.url);
-  const bindings = { disarmed: require(resolve(artifact)), armed: require(resolve(artifact)) };
+  const bindings = {
+    disarmed: require(resolve(artifact)),
+    armed: require(resolve(artifact)),
+  };
   if (baseline !== undefined) bindings.baseline = require(resolve(baseline));
   const modes = Object.keys(bindings);
   const report = { loadAverageStart: load(), sizes: {} };
@@ -315,9 +378,19 @@ export function runCampaign({ artifact, baseline, encode, options, load = os.loa
       const order = repeat % 2 === 0 ? modes : modes.toReversed();
       const run = {};
       for (const mode of order)
-        run[mode] = runMode({ binding: bindings[mode], encode, mode, size, options });
+        run[mode] = runMode({
+          binding: bindings[mode],
+          encode,
+          mode,
+          size,
+          options,
+        });
       for (const mode of modes.filter((candidate) => candidate !== "disarmed"))
-        assertSameOutput(run.disarmed, run[mode], `${size} nodes, repeat ${repeat}, ${mode}`);
+        assertSameOutput(
+          run.disarmed,
+          run[mode],
+          `${size} nodes, repeat ${repeat}, ${mode}`,
+        );
       runs.push(run);
     }
     const pooled = Object.fromEntries(
@@ -356,7 +429,9 @@ export function gate(report, hasBaseline) {
     entry.disarmedVersusBaseline.cpu.medianP95DeltaPercent,
   ]);
   return {
-    status: deltas.every(([, delta]) => delta <= GATE_PERCENT) ? "pass" : "fail",
+    status: deltas.every(([, delta]) => delta <= GATE_PERCENT)
+      ? "pass"
+      : "fail",
     percent: GATE_PERCENT,
     medianP95CpuDeltaPercentBySize: Object.fromEntries(deltas),
   };
@@ -367,11 +442,20 @@ function buildArtifact() {
   const result = spawnSync(
     "cargo",
     ["build", "--locked", "--release", "-p", "sytui-napi", "--jobs", "4"],
-    { cwd: ROOT, encoding: "utf8", env: { ...process.env, CARGO_INCREMENTAL: "0" } },
+    {
+      cwd: ROOT,
+      encoding: "utf8",
+      env: { ...process.env, CARGO_INCREMENTAL: "0" },
+    },
   );
-  if (result.status !== 0) throw new Error(`cargo build failed:\n${result.stderr}`);
-  const name = process.platform === "darwin" ? "libsytui_napi.dylib" : "libsytui_napi.so";
-  const copy = join(mkdtempSync(join(os.tmpdir(), "sytui-completion-")), "sytui-napi.node");
+  if (result.status !== 0)
+    throw new Error(`cargo build failed:\n${result.stderr}`);
+  const name =
+    process.platform === "darwin" ? "libsytui_napi.dylib" : "libsytui_napi.so";
+  const copy = join(
+    mkdtempSync(join(os.tmpdir(), "sytui-completion-")),
+    "sytui-napi.node",
+  );
   copyFileSync(join(target, "release", name), copy);
   return copy;
 }
@@ -396,7 +480,10 @@ async function main() {
     baselineArtifact:
       options.baseline === undefined
         ? null
-        : { path: resolve(options.baseline), sha256: fileSha256(options.baseline) },
+        : {
+            path: resolve(options.baseline),
+            sha256: fileSha256(options.baseline),
+          },
     ...runCampaign({
       artifact,
       baseline: options.baseline,
@@ -409,5 +496,8 @@ async function main() {
   else process.stdout.write(text);
 }
 
-if (process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(import.meta.url))
+if (
+  process.argv[1] !== undefined &&
+  resolve(process.argv[1]) === fileURLToPath(import.meta.url)
+)
   await main();

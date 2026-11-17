@@ -3,8 +3,9 @@ import { appendFileSync } from "node:fs";
 import { createElement } from "react";
 import { componentThemeCss, run, useRenderContext } from "sytui";
 
-const tracePath = process.env.SYTUI_PTY_RESIZE_TRACE;
-if (tracePath === undefined) throw new Error("PTY resize observation path is required");
+const tracePath = process.env.SYTUI_TEST_PTY_RESIZE_TRACE;
+if (tracePath === undefined)
+  throw new Error("PTY resize observation path is required");
 
 function record(value) {
   appendFileSync(tracePath, `${JSON.stringify(value)}\n`);
@@ -26,7 +27,11 @@ function ResizeTest() {
   return createElement(
     "view",
     { className: "flex flex-col gap-1 p-1" },
-    createElement("text", null, `viewport ${viewport.columns}x${viewport.rows}`),
+    createElement(
+      "text",
+      null,
+      `viewport ${viewport.columns}x${viewport.rows}`,
+    ),
     createElement(
       "view",
       {
@@ -68,7 +73,8 @@ handle = run(createElement(ResizeTest), {
             viewport: { columns: event.columns, rows: event.rows },
           });
         }
-        if (event.type === "text" && event.text === "q") setTimeout(() => handle.exit(), 0);
+        if (event.type === "text" && event.text === "q")
+          setTimeout(() => handle.exit(), 0);
       }
     },
   },
@@ -89,8 +95,12 @@ const placed = setInterval(() => {
 try {
   const result = await handle.waitUntilExit();
   record({ kind: "run", outcome: result.outcome, error: result.error ?? null });
-  if (result.outcome !== "closed") throw new Error(`PTY resize app ended with ${result.outcome}`);
+  if (result.outcome !== "closed")
+    throw new Error(`PTY resize app ended with ${result.outcome}`);
 } finally {
   clearInterval(placed);
-  record({ kind: "restoration", equal: terminalState() === initialTerminalState });
+  record({
+    kind: "restoration",
+    equal: terminalState() === initialTerminalState,
+  });
 }

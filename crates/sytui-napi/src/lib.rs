@@ -188,12 +188,23 @@ fn native_input_deadline(metadata: core::InputDeadlineMetadata) -> NativeInputDe
 /// Rejects a zero standalone Escape timeout or an unavailable session lock.
 #[napi]
 pub fn create(options: Option<NativeSessionOptions>) -> napi::Result<NativeSession> {
-    let inner = if options.as_ref().is_some_and(|options| options.headless == Some(true)) {
-        CoreNativeSession::new_headless_handle()
-    } else {
-        CoreNativeSession::new_handle()
+    let (headless, timeout_ms, settings) = match options {
+        Some(options) => (
+            options.headless == Some(true),
+            options.standalone_escape_timeout_ms,
+            core::config::SessionSettings {
+                renderer: core::config::Renderer::from_setting(options.renderer.as_deref()),
+                log: options.log,
+            },
+        ),
+        None => (false, None, core::config::SessionSettings::default()),
     };
-    if let Some(timeout_ms) = options.and_then(|options| options.standalone_escape_timeout_ms) {
+    let inner = if headless {
+        CoreNativeSession::new_headless_handle_with_settings(&settings)
+    } else {
+        CoreNativeSession::new_handle_with_settings(&settings)
+    };
+    if let Some(timeout_ms) = timeout_ms {
         inner.set_standalone_escape_timeout_handle(timeout_ms)?;
     }
     Ok(NativeSession { inner })

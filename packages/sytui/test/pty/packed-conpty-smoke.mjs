@@ -20,17 +20,20 @@ const npmInvocation =
       ? { command: "npm.cmd", args: [], shell: true }
       : { ...resolveNpmInvocation(), shell: false };
 const packageNames = Object.freeze(["sytui"]);
-const ANSI_CSI = new RegExp(`${String.fromCodePoint(0x1b)}\\[[0-?]*[ -/]*[@-~]`, "gu");
+const ANSI_CSI = new RegExp(
+  `${String.fromCodePoint(0x1b)}\\[[0-?]*[ -/]*[@-~]`,
+  "gu",
+);
 const ALT_SCREEN_SETUP = "\u001b[?1049h";
 const ALT_SCREEN_TEARDOWN = "\u001b[?1049l";
 const CURSOR_HIDE = "\u001b[?25l";
 const CURSOR_SHOW = "\u001b[?25h";
-const CONPTY_CLEANUP = "SYTUI_CONPTY_CLEANUP:observed";
+const CONPTY_CLEANUP = "SYTUI_TEST_CONPTY_CLEANUP:observed";
 const MINIMUM_CONPTY_BUILD = 17_763;
-const CONPTY_BUILD_ENVIRONMENT_VARIABLE = "SYTUI_CONPTY_BUILD";
+const CONPTY_BUILD_ENVIRONMENT_VARIABLE = "SYTUI_TEST_CONPTY_BUILD";
 const KITTY_APC_PREFIX = "\u001b_G";
 const CONPTY_MODE_PATTERN =
-  /SYTUI_CONPTY_MODE:(BEFORE|AFTER):INPUT=([0-9A-F]{8}):OUTPUT=([0-9A-F]{8})/gu;
+  /SYTUI_TEST_CONPTY_MODE:(BEFORE|AFTER):INPUT=([0-9A-F]{8}):OUTPUT=([0-9A-F]{8})/gu;
 const CONPTY_MODE_PROBE_SCRIPT = String.raw`param(
   [Parameter(Mandatory = $true)]
   [ValidateSet("before", "after")]
@@ -75,7 +78,7 @@ public static class SytuiConptyModeProbe
     {
         var input = ReadMode(StdInputHandle) & InputRelevantMask;
         var output = ReadMode(StdOutputHandle) & OutputRelevantMask;
-        Console.WriteLine("SYTUI_CONPTY_MODE:{0}:INPUT={1:X8}:OUTPUT={2:X8}", label.ToUpperInvariant(), input, output);
+        Console.WriteLine("SYTUI_TEST_CONPTY_MODE:{0}:INPUT={1:X8}:OUTPUT={2:X8}", label.ToUpperInvariant(), input, output);
     }
 }
 '@
@@ -94,13 +97,16 @@ function runtimeCommand() {
 async function installClosure(temporaryDirectory) {
   const closureDirectory = process.env.SYTUI_PACKAGED_CLOSURE_DIR;
   if (closureDirectory === undefined) {
-    throw new Error("SYTUI_PACKAGED_CLOSURE_DIR is required for packed ConPTY smoke");
+    throw new Error(
+      "SYTUI_PACKAGED_CLOSURE_DIR is required for packed ConPTY smoke",
+    );
   }
   const archives = packagedClosureArchives(closureDirectory, packageNames);
   const dependencies = Object.fromEntries(
     packageNames.map((name) => {
       const archive = archives.get(name);
-      if (archive === undefined) throw new Error(`packed closure has no archive for ${name}`);
+      if (archive === undefined)
+        throw new Error(`packed closure has no archive for ${name}`);
       return [name, `file:${archive}`];
     }),
   );
@@ -132,7 +138,10 @@ async function installClosure(temporaryDirectory) {
   );
   // The PTY program is a consumer of the installed public package: it runs from the install root.
   const installedProgram = join(temporaryDirectory, "pty-program.mjs");
-  await copyFile(fileURLToPath(new URL("./program.mjs", import.meta.url)), installedProgram);
+  await copyFile(
+    fileURLToPath(new URL("./program.mjs", import.meta.url)),
+    installedProgram,
+  );
   return installedProgram;
 }
 
@@ -223,7 +232,9 @@ async function runConpty(installedProgram, temporaryDirectory, conptyBuild) {
         }
         if (phase !== "exit") {
           settle(
-            new Error(`packed ${command} ConPTY did not complete first-frame, resize, and input`),
+            new Error(
+              `packed ${command} ConPTY did not complete first-frame, resize, and input`,
+            ),
           );
           return;
         }
@@ -244,24 +255,26 @@ function formatConptyBuild(build) {
 function readObservedConptyBuild() {
   const value = osRelease();
   const match = /^(\d+)\.(\d+)\.(\d+)$/u.exec(value);
-  if (match === null) throw new Error(`Windows build evidence is malformed: ${value}`);
+  if (match === null)
+    throw new Error(`Windows build evidence is malformed: ${value}`);
   const build = Object.freeze({
     major: Number(match[1]),
     minor: Number(match[2]),
     build: Number(match[3]),
   });
   if (
-    !Object.values(build).every((part) => Number.isSafeInteger(part) && part >= 0 && part <= 65_535)
+    !Object.values(build).every(
+      (part) => Number.isSafeInteger(part) && part >= 0 && part <= 65_535,
+    )
   ) {
     throw new Error(`Windows build evidence is malformed: ${value}`);
   }
-  if (
-    !(
-      build.major > 10 ||
-      (build.major === 10 &&
-        (build.minor > 0 || (build.minor === 0 && build.build >= MINIMUM_CONPTY_BUILD)))
-    )
-  ) {
+  if (!(
+    build.major > 10 ||
+    (build.major === 10 &&
+      (build.minor > 0 ||
+        (build.minor === 0 && build.build >= MINIMUM_CONPTY_BUILD)))
+  )) {
     throw new Error(`Windows build evidence is unsupported: ${value}`);
   }
   return build;
@@ -277,7 +290,8 @@ function parseConptyModeEvidence(output) {
     const label = match[1];
     const input = match[2];
     const outputMode = match[3];
-    if (label === undefined || input === undefined || outputMode === undefined) continue;
+    if (label === undefined || input === undefined || outputMode === undefined)
+      continue;
     // ConPTY may repaint identical pre-alternate-screen evidence on teardown.
     const previous = evidence.get(label);
     if (previous !== undefined) {
@@ -291,7 +305,9 @@ function parseConptyModeEvidence(output) {
   const before = evidence.get("BEFORE");
   const after = evidence.get("AFTER");
   if (before === undefined || after === undefined) {
-    throw new Error("ConPTY did not emit before-and-after console mode evidence");
+    throw new Error(
+      "ConPTY did not emit before-and-after console mode evidence",
+    );
   }
   return Object.freeze({ before, after });
 }
@@ -300,32 +316,69 @@ async function main() {
   if (process.platform !== "win32") {
     throw new Error("packed ConPTY smoke requires a Windows runner");
   }
-  const temporaryDirectory = await mkdtemp(join(tmpdir(), "sytui-packed-conpty-"));
+  const temporaryDirectory = await mkdtemp(
+    join(tmpdir(), "sytui-packed-conpty-"),
+  );
   try {
     const conptyBuild = readObservedConptyBuild();
     const installedProgram = await installClosure(temporaryDirectory);
-    const output = await runConpty(installedProgram, temporaryDirectory, conptyBuild);
+    const output = await runConpty(
+      installedProgram,
+      temporaryDirectory,
+      conptyBuild,
+    );
     const visible = stripTerminalBytes(output);
     const modeEvidence = parseConptyModeEvidence(output);
     assert.match(visible, /sytui pty smoke/u, "ConPTY app did not render");
-    assert.match(visible, /viewport 80x24/u, "ConPTY app missed its first frame");
+    assert.match(
+      visible,
+      /viewport 80x24/u,
+      "ConPTY app missed its first frame",
+    );
     assert.match(visible, /viewport 40x8/u, "ConPTY app missed its resize");
-    assert.match(visible, /keyboard enter/u, "ConPTY app did not receive input");
-    assert.ok(output.includes(ALT_SCREEN_SETUP), "ConPTY app missed alternate-screen setup");
-    assert.ok(output.includes(ALT_SCREEN_TEARDOWN), "ConPTY app missed alternate-screen teardown");
+    assert.match(
+      visible,
+      /keyboard enter/u,
+      "ConPTY app did not receive input",
+    );
+    assert.ok(
+      output.includes(ALT_SCREEN_SETUP),
+      "ConPTY app missed alternate-screen setup",
+    );
+    assert.ok(
+      output.includes(ALT_SCREEN_TEARDOWN),
+      "ConPTY app missed alternate-screen teardown",
+    );
     assert.ok(output.includes(CURSOR_HIDE), "ConPTY app missed cursor setup");
-    assert.ok(output.includes(CURSOR_SHOW), "ConPTY app missed cursor teardown");
-    assert.ok(!output.includes(KITTY_APC_PREFIX), "ConPTY app emitted Kitty APC output");
-    assert.match(visible, new RegExp(CONPTY_CLEANUP, "u"), "ConPTY child cleanup failed");
+    assert.ok(
+      output.includes(CURSOR_SHOW),
+      "ConPTY app missed cursor teardown",
+    );
+    assert.ok(
+      !output.includes(KITTY_APC_PREFIX),
+      "ConPTY app emitted Kitty APC output",
+    );
+    assert.match(
+      visible,
+      new RegExp(CONPTY_CLEANUP, "u"),
+      "ConPTY child cleanup failed",
+    );
     assert.deepEqual(
       modeEvidence.before,
       modeEvidence.after,
       "ConPTY console mode bits were not restored after the app exited",
     );
   } finally {
-    await rm(temporaryDirectory, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    await rm(temporaryDirectory, {
+      recursive: true,
+      force: true,
+      maxRetries: 5,
+      retryDelay: 100,
+    });
   }
-  process.stdout.write(`sytui: packed ConPTY consumer passed (${process.argv[2] ?? "node"})\n`);
+  process.stdout.write(
+    `sytui: packed ConPTY consumer passed (${process.argv[2] ?? "node"})\n`,
+  );
 }
 
 await main();

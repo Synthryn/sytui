@@ -50,17 +50,25 @@ const localToolPackages = Object.freeze([
 ]);
 const bunAvailable = commandAvailable("bun");
 const npmCommand = process.platform === "win32" ? "npm.cmd" : "npm";
-const packedTestOptions = Object.freeze({ concurrency: true, timeout: 120_000 });
+const packedTestOptions = Object.freeze({
+  concurrency: true,
+  timeout: 120_000,
+});
 const bunTestOptions = bunAvailable
   ? packedTestOptions
   : Object.freeze({
       ...packedTestOptions,
       skip: "Bun is not installed in this runtime cell",
     });
-const ANSI_CSI = new RegExp(`${String.fromCodePoint(0x1b)}\\[[0-?]*[ -/]*[@-~]`, "gu");
+const ANSI_CSI = new RegExp(
+  `${String.fromCodePoint(0x1b)}\\[[0-?]*[ -/]*[@-~]`,
+  "gu",
+);
 let packedArtifactsPromise;
 let packedArtifactsRoot;
-const buildLocalRuntimePackagesOnce = createFreshBuildPromise(buildLocalRuntimePackages);
+const buildLocalRuntimePackagesOnce = createFreshBuildPromise(
+  buildLocalRuntimePackages,
+);
 
 after(async () => {
   const root = packedArtifactsRoot;
@@ -81,14 +89,20 @@ await runPackedPhase(setupDiagnostics, "package build setup", () =>
 async function assertStarterRenderAtColumns(app, columns) {
   const { createElement } = await import("react");
   const { render } = await import("sytui/testing");
-  const { frame, getByRole, unmount } = await render(createElement(app.StarterApp), {
-    columns,
-    rows: 24,
-    tailwind: { theme: app.STARTER_THEME },
-  });
+  const { frame, getByRole, unmount } = await render(
+    createElement(app.StarterApp),
+    {
+      columns,
+      rows: 24,
+      tailwind: { theme: app.STARTER_THEME },
+    },
+  );
   try {
     assert.ok(getByRole("textbox", { name: "task name input" }));
-    assert.match(frame(), columns >= 80 ? /sytui \/ starter/u : /left\/right tabs/u);
+    assert.match(
+      frame(),
+      columns >= 80 ? /sytui \/ starter/u : /left\/right tabs/u,
+    );
   } finally {
     await unmount();
   }
@@ -122,7 +136,11 @@ async function assertStarterRuns(app) {
     },
   });
   await handle.waitUntilExit();
-  assert.match(painted, /sytui \/ starter/u, "the starter did not paint through run()");
+  assert.match(
+    painted,
+    /sytui \/ starter/u,
+    "the starter did not paint through run()",
+  );
   // A pipe is colorless by design: the brand color is a theme token a TTY applies, so assert the token.
   assert.match(app.STARTER_THEME, /--color-primary: #56d6c9/u);
 }
@@ -149,7 +167,11 @@ async function runWithEof(command, arguments_, options) {
       _resolve({ code, signal });
     });
   });
-  assert.equal(result.code, 0, `${command} exited with ${result.code ?? result.signal}: ${stderr}`);
+  assert.equal(
+    result.code,
+    0,
+    `${command} exited with ${result.code ?? result.signal}: ${stderr}`,
+  );
   return { stderr, stdout };
 }
 
@@ -167,7 +189,9 @@ test("compiled starter subpath exports the deterministic generator", async () =>
     });
     assert.equal(result.packageName, "generated-app");
     assert.equal(
-      (await readFile(join(destination, "src", "main.tsx"), "utf8")).includes("run(<StarterApp />"),
+      (await readFile(join(destination, "src", "main.tsx"), "utf8")).includes(
+        "run(<StarterApp />",
+      ),
       true,
     );
   } finally {
@@ -187,7 +211,9 @@ test("compiled sytui starter command creates an app without installing anything"
       "cli-app",
     ]);
     assert.match(stdout, /sytui starter: created cli-app/u);
-    const manifest = JSON.parse(await readFile(join(destination, "package.json"), "utf8"));
+    const manifest = JSON.parse(
+      await readFile(join(destination, "package.json"), "utf8"),
+    );
     assert.equal(manifest.name, "cli-app");
     assert.equal(manifest.private, true);
   } finally {
@@ -221,7 +247,10 @@ test("generated README pack commands execute from each package directory", async
   await mkdir(temporaryDirectory, { recursive: true });
   try {
     const starter = await import("sytui/starter");
-    starter.generateSytuiStarter({ directory: destination, name: "runbook-app" });
+    starter.generateSytuiStarter({
+      directory: destination,
+      name: "runbook-app",
+    });
     for (const packageDirectory of localRuntimePackages) {
       const directory = join(checkout, "packages", packageDirectory);
       await mkdir(directory, { recursive: true });
@@ -251,12 +280,12 @@ if (args.includes("pack")) {
     );
     await writeFile(
       join(fakeBin, "npm"),
-      '#!/bin/sh\nexec "$SYTUI_NODE" "$SYTUI_FAKE_NPM" "$SYTUI_NPM_LOG" "$@"\n',
+      '#!/bin/sh\nexec "$SYTUI_TEST_NODE" "$SYTUI_TEST_FAKE_NPM" "$SYTUI_TEST_NPM_LOG" "$@"\n',
     );
     await chmod(join(fakeBin, "npm"), 0o755);
     await writeFile(
       join(fakeBin, "mktemp"),
-      '#!/bin/sh\nmkdir -p "$SYTUI_PACK_DIR"\nprintf \'%s\\n\' "$SYTUI_PACK_DIR"\n',
+      '#!/bin/sh\nmkdir -p "$SYTUI_TEST_PACK_DIR"\nprintf \'%s\\n\' "$SYTUI_TEST_PACK_DIR"\n',
     );
     await chmod(join(fakeBin, "mktemp"), 0o755);
 
@@ -264,16 +293,22 @@ if (args.includes("pack")) {
     const runbook = readme.match(/```sh\n([\s\S]*?)\n```/u)?.[1];
     assert.ok(runbook);
     const command = runbook
-      .replace("SYTUI_ROOT=/absolute/path/to/sytui", `SYTUI_ROOT=${shellQuote(checkout)}`)
-      .replace("APP_ROOT=/absolute/path/to/generated-app", `APP_ROOT=${shellQuote(destination)}`);
+      .replace(
+        "SYTUI_ROOT=/absolute/path/to/sytui",
+        `SYTUI_ROOT=${shellQuote(checkout)}`,
+      )
+      .replace(
+        "APP_ROOT=/absolute/path/to/generated-app",
+        `APP_ROOT=${shellQuote(destination)}`,
+      );
     await execFileAsync("/bin/sh", ["-eu", "-c", command], {
       cwd: root,
       env: {
         PATH: `${fakeBin}:/bin:/usr/bin`,
-        SYTUI_FAKE_NPM: fakeNpm,
-        SYTUI_NPM_LOG: npmLog,
-        SYTUI_PACK_DIR: join(root, "packs"),
-        SYTUI_NODE: process.execPath,
+        SYTUI_TEST_FAKE_NPM: fakeNpm,
+        SYTUI_TEST_NPM_LOG: npmLog,
+        SYTUI_TEST_PACK_DIR: join(root, "packs"),
+        SYTUI_TEST_NODE: process.execPath,
         TMPDIR: temporaryDirectory,
       },
       maxBuffer: 1_000_000,
@@ -290,13 +325,23 @@ if (args.includes("pack")) {
     const realPackageDirectories = await Promise.all(
       packageDirectories.map((directory) => realpath(directory)),
     );
-    const buildRecords = records.filter((record) => record.args.includes("build"));
+    const buildRecords = records.filter((record) =>
+      record.args.includes("build"),
+    );
     assert.equal(buildRecords.length, localRuntimePackages.length);
     assert.deepEqual(
       buildRecords.map((record) => record.args),
-      packageDirectories.map((directory) => ["--prefix", directory, "run", "build", "--silent"]),
+      packageDirectories.map((directory) => [
+        "--prefix",
+        directory,
+        "run",
+        "build",
+        "--silent",
+      ]),
     );
-    const packRecords = records.filter((record) => record.args.includes("pack"));
+    const packRecords = records.filter((record) =>
+      record.args.includes("pack"),
+    );
     assert.equal(packRecords.length, localRuntimePackages.length);
     assert.deepEqual(
       packRecords.map((record) => record.cwd),
@@ -319,7 +364,12 @@ if (args.includes("pack")) {
     assert.equal(install.args[1], destination);
     assert.deepEqual(
       install.args.filter((argument) =>
-        ["--offline", "--ignore-scripts", "--package-lock=false", "--no-save"].includes(argument),
+        [
+          "--offline",
+          "--ignore-scripts",
+          "--package-lock=false",
+          "--no-save",
+        ].includes(argument),
       ),
       ["--offline", "--ignore-scripts", "--package-lock=false", "--no-save"],
     );
@@ -328,7 +378,9 @@ if (args.includes("pack")) {
     assert.deepEqual(
       install.args.slice(noSaveIndex + 1),
       localRuntimePackages
-        .map((packageDirectory) => join(root, "packs", `${packageDirectory}-0.0.0.tgz`))
+        .map((packageDirectory) =>
+          join(root, "packs", `${packageDirectory}-0.0.0.tgz`),
+        )
         .toSorted((left, right) => left.localeCompare(right)),
     );
     const check = records.find((record) => record.args.includes("check"));
@@ -344,12 +396,19 @@ test("generated app builds and imports in a clean temporary directory", async ()
   try {
     const destination = join(root, "generated-app");
     const starter = await import("sytui/starter");
-    starter.generateSytuiStarter({ directory: destination, name: "generated-app" });
+    starter.generateSytuiStarter({
+      directory: destination,
+      name: "generated-app",
+    });
     await linkLocalRuntimePackages(destination);
 
     await execFileAsync(
       process.execPath,
-      [resolve(repositoryRoot, "node_modules/typescript/bin/tsc"), "-p", "tsconfig.json"],
+      [
+        resolve(repositoryRoot, "node_modules/typescript/bin/tsc"),
+        "-p",
+        "tsconfig.json",
+      ],
       {
         cwd: destination,
         maxBuffer: 1_000_000,
@@ -359,7 +418,9 @@ test("generated app builds and imports in a clean temporary directory", async ()
       cwd: destination,
       maxBuffer: 1_000_000,
     });
-    const app = await import(pathToFileURL(join(destination, "dist", "app.js")).href);
+    const app = await import(
+      pathToFileURL(join(destination, "dist", "app.js")).href
+    );
     assert.equal(typeof app.StarterApp, "function");
     await assertStarterRenderAtColumns(app, 20);
     await assertStarterRenderAtColumns(app, 120);
@@ -394,10 +455,15 @@ test(
     try {
       const destination = join(root, "packed-app");
       const starter = await import("sytui/starter");
-      starter.generateSytuiStarter({ directory: destination, name: "packed-app" });
+      starter.generateSytuiStarter({
+        directory: destination,
+        name: "packed-app",
+      });
 
-      const { archives } = await runPackedPhase(context, "archive creation", () =>
-        getPackedArtifacts(context),
+      const { archives } = await runPackedPhase(
+        context,
+        "archive creation",
+        () => getPackedArtifacts(context),
       );
       await runPackedPhase(context, "offline install", () =>
         execFileAsync(
@@ -438,7 +504,11 @@ test(
         ),
       );
       assert.match(stripTerminalBytes(started.stdout), /sytui \/ starter/u);
-      await assertPackedNativeArtifactFailure(destination, process.execPath, "Node");
+      await assertPackedNativeArtifactFailure(
+        destination,
+        process.execPath,
+        "Node",
+      );
       await assertPackedCounter(destination);
       assert.equal(existsSync(join(destination, "dist", "app.js")), true);
       assert.equal(existsSync(join(destination, "dist", "main.js")), true);
@@ -512,48 +582,61 @@ async function runPackedPhase(context, name, operation) {
   try {
     return await operation();
   } finally {
-    context?.diagnostic(`packed starter ${name}: ${Math.round(performance.now() - started)}ms`);
+    context?.diagnostic(
+      `packed starter ${name}: ${Math.round(performance.now() - started)}ms`,
+    );
   }
 }
 
-test("generated app runs under Bun from packed archives", bunTestOptions, async () => {
-  const root = await mkdtemp(join(tmpdir(), "sytui-starter-bun-"));
-  const cacheDirectory = join(root, "npm-cache");
-  await mkdir(cacheDirectory);
-  try {
-    const destination = join(root, "packed-bun-app");
-    const starter = await import("sytui/starter");
-    starter.generateSytuiStarter({ directory: destination, name: "packed-bun-app" });
-    const { archives } = await getPackedArtifacts();
-    await execFileAsync(
-      npmCommand,
-      [
-        "install",
-        "--offline",
-        "--cache",
-        cacheDirectory,
-        "--ignore-scripts",
-        "--no-audit",
-        "--no-fund",
-        "--package-lock=false",
-        "--no-save",
-        ...archives,
-      ],
-      { cwd: destination, maxBuffer: 1_000_000 },
-    );
-    await execFileAsync("bun", ["run", "test:bun", "--silent"], {
-      cwd: destination,
-      maxBuffer: 1_000_000,
-    });
-    const started = await runWithEof("bun", ["run", "start:bun", "--silent"], {
-      cwd: destination,
-    });
-    assert.match(stripTerminalBytes(started.stdout), /sytui \/ starter/u);
-    await assertPackedNativeArtifactFailure(destination, "bun", "Bun");
-  } finally {
-    await rm(root, { force: true, recursive: true });
-  }
-});
+test(
+  "generated app runs under Bun from packed archives",
+  bunTestOptions,
+  async () => {
+    const root = await mkdtemp(join(tmpdir(), "sytui-starter-bun-"));
+    const cacheDirectory = join(root, "npm-cache");
+    await mkdir(cacheDirectory);
+    try {
+      const destination = join(root, "packed-bun-app");
+      const starter = await import("sytui/starter");
+      starter.generateSytuiStarter({
+        directory: destination,
+        name: "packed-bun-app",
+      });
+      const { archives } = await getPackedArtifacts();
+      await execFileAsync(
+        npmCommand,
+        [
+          "install",
+          "--offline",
+          "--cache",
+          cacheDirectory,
+          "--ignore-scripts",
+          "--no-audit",
+          "--no-fund",
+          "--package-lock=false",
+          "--no-save",
+          ...archives,
+        ],
+        { cwd: destination, maxBuffer: 1_000_000 },
+      );
+      await execFileAsync("bun", ["run", "test:bun", "--silent"], {
+        cwd: destination,
+        maxBuffer: 1_000_000,
+      });
+      const started = await runWithEof(
+        "bun",
+        ["run", "start:bun", "--silent"],
+        {
+          cwd: destination,
+        },
+      );
+      assert.match(stripTerminalBytes(started.stdout), /sytui \/ starter/u);
+      await assertPackedNativeArtifactFailure(destination, "bun", "Bun");
+    } finally {
+      await rm(root, { force: true, recursive: true });
+    }
+  },
+);
 
 /** The packed package ships no loader module, so the current cell is read from its native manifest. */
 function installedNativeArtifactPath(destination) {
@@ -562,15 +645,29 @@ function installedNativeArtifactPath(destination) {
     readFileSync(join(installed, "dist", "native", "manifest.json"), "utf8"),
   );
   const cell = manifest.cells
-    .filter((candidate) => candidate.os === process.platform && candidate.arch === process.arch)
+    .filter(
+      (candidate) =>
+        candidate.os === process.platform && candidate.arch === process.arch,
+    )
     .find((candidate) => existsSync(join(installed, candidate.artifact)));
-  assert.ok(cell, "packed package declares no native artifact for this platform");
+  assert.ok(
+    cell,
+    "packed package declares no native artifact for this platform",
+  );
   return join(installed, cell.artifact);
 }
 
-async function assertPackedNativeArtifactFailure(destination, runtime, runtimeName) {
+async function assertPackedNativeArtifactFailure(
+  destination,
+  runtime,
+  runtimeName,
+) {
   const artifactPath = installedNativeArtifactPath(destination);
-  assert.equal(artifactPath.length > 0, true, "packed native loader returned no artifact path");
+  assert.equal(
+    artifactPath.length > 0,
+    true,
+    "packed native loader returned no artifact path",
+  );
   const original = await readFile(artifactPath);
   try {
     await rm(artifactPath);
@@ -607,20 +704,38 @@ async function expectPackedNativeFacadeFailure(
   message,
   remedy,
 ) {
-  const probePath = join(destination, `native-failure-${runtimeName.toLowerCase()}.mjs`);
+  const probePath = join(
+    destination,
+    `native-failure-${runtimeName.toLowerCase()}.mjs`,
+  );
   await writeFile(probePath, packedNativeFailureProbe());
   const result = await execFileAsync(runtime, [probePath], {
     cwd: destination,
     maxBuffer: 1_000_000,
   });
-  assert.equal(result.stderr, "", `${runtimeName} public failure probe wrote raw diagnostics`);
+  assert.equal(
+    result.stderr,
+    "",
+    `${runtimeName} public failure probe wrote raw diagnostics`,
+  );
   const records = JSON.parse(result.stdout);
-  assert.equal(Array.isArray(records), true, `${runtimeName} failure probe returned no records`);
-  assert.equal(records.length, 1, `${runtimeName} failure probe did not exercise the run facade`);
+  assert.equal(
+    Array.isArray(records),
+    true,
+    `${runtimeName} failure probe returned no records`,
+  );
+  assert.equal(
+    records.length,
+    1,
+    `${runtimeName} failure probe did not exercise the run facade`,
+  );
   for (const record of records) {
     assert.equal(record.facade, "run");
     const failures = flattenPublicFailures(record.failure);
-    assert.ok(failures.length > 0, `${runtimeName} ${record.facade} returned no public failures`);
+    assert.ok(
+      failures.length > 0,
+      `${runtimeName} ${record.facade} returned no public failures`,
+    );
     for (const failure of failures) {
       // Framework loader diagnostics now carry their own detail after the stable code prefix.
       assert.ok(failure.message.startsWith(`${code}: `), failure.message);
@@ -734,7 +849,11 @@ async function getPackedArtifacts(context) {
     await mkdir(cacheDirectory);
     try {
       await buildLocalRuntimePackagesOnce(context);
-      const archives = await packLocalPackages(packDirectory, cacheDirectory, context);
+      const archives = await packLocalPackages(
+        packDirectory,
+        cacheDirectory,
+        context,
+      );
       return { archives };
     } catch (error) {
       await rm(root, { force: true, recursive: true });
@@ -756,25 +875,28 @@ async function packLocalPackages(destination, cacheDirectory, context) {
     if (!existsSync(join(packageDirectory, "package.json"))) {
       throw new Error(`missing local package for starter smoke: ${directory}`);
     }
-    const result = await runPackedPhase(context, `package archive ${directory}`, () =>
-      execFileAsync(
-        npmCommand,
-        [
-          "pack",
-          "--offline",
-          "--ignore-scripts",
-          "--pack-destination",
-          destination,
-          "--cache",
-          cacheDirectory,
-          "--json",
-          "--loglevel=error",
-        ],
-        {
-          cwd: packageDirectory,
-          maxBuffer: 1_000_000,
-        },
-      ),
+    const result = await runPackedPhase(
+      context,
+      `package archive ${directory}`,
+      () =>
+        execFileAsync(
+          npmCommand,
+          [
+            "pack",
+            "--offline",
+            "--ignore-scripts",
+            "--pack-destination",
+            destination,
+            "--cache",
+            cacheDirectory,
+            "--json",
+            "--loglevel=error",
+          ],
+          {
+            cwd: packageDirectory,
+            maxBuffer: 1_000_000,
+          },
+        ),
     );
     const records = JSON.parse(result.stdout);
     const filename = records[0]?.filename;
@@ -806,7 +928,11 @@ async function linkLocalRuntimePackages(destination) {
     );
   }
   for (const name of ["react", "react-reconciler", "scheduler", "csstype"]) {
-    await symlink(resolve(repositoryRoot, "node_modules", name), join(nodeModules, name), "dir");
+    await symlink(
+      resolve(repositoryRoot, "node_modules", name),
+      join(nodeModules, name),
+      "dir",
+    );
   }
 }
 

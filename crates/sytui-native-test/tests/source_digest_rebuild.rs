@@ -175,12 +175,8 @@ fn build(workspace: &Path, target: &Path) -> TestResult<String> {
     run_cargo(command, "offline locked fixture build")
 }
 
-#[expect(
-    clippy::disallowed_methods,
-    reason = "Cargo supplies its executable path to integration-test processes."
-)]
 fn cargo_command(workspace: &Path, target: &Path) -> Command {
-    let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
+    let cargo = option_env!("CARGO").unwrap_or("cargo");
     let mut command = Command::new(cargo);
     command
         .current_dir(workspace)

@@ -48,7 +48,7 @@ Run by `npm run qualification`; receipts are recorded with `npm run qualificatio
 | `fixtures/`, `receipts/`                                                                                                                                                                                                       | Scenario apps and recorded receipts                                              |
 
 A suite that cannot run here (no Node 22, no `python3` with `pty`/`termios`, no built showcase) is
-skipped with that reason; with `SYTUI_REQUIRE_PTY=1`, as in CI, it fails with it instead.
+skipped with that reason; with `SYTUI_TEST_REQUIRE_PTY=1`, as in CI, it fails with it instead.
 
 ## spec/
 

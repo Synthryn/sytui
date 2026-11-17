@@ -3,28 +3,24 @@
 use std::ffi::OsString;
 use std::fs::File;
 use std::path::{Path, PathBuf};
-use std::sync::LazyLock;
+use std::sync::OnceLock;
 use tracing::level_filters::LevelFilter;
 use tracing_appender::non_blocking::WorkerGuard;
 
-static LOGGER: LazyLock<Result<Option<WorkerGuard>, String>> = LazyLock::new(create_logger);
+static LOGGER: OnceLock<Result<Option<WorkerGuard>, String>> = OnceLock::new();
 
-/// Initialise once without making diagnostic I/O a session-startup dependency.
+/// Initialise once, from the host's `<level>[,file=<path>]` setting, without making diagnostic
+/// I/O a session-startup dependency. The first session decides; later settings are ignored.
 /// Configuration/open/subscriber errors remain available through this result, never stderr.
-pub fn initialize() -> &'static Result<Option<WorkerGuard>, String> {
-    &LOGGER
+pub fn initialize(setting: Option<&str>) -> &'static Result<Option<WorkerGuard>, String> {
+    LOGGER.get_or_init(|| create_logger(setting))
 }
 
-#[expect(
-    clippy::disallowed_methods,
-    reason = "SYTUI_LOG is the opt-in diagnostics boundary, read once before any session or terminal exists."
-)]
-fn create_logger() -> Result<Option<WorkerGuard>, String> {
-    let Some(setting) = std::env::var_os("SYTUI_LOG") else { return Ok(None) };
-    let setting = setting.to_str().ok_or("SYTUI_LOG must be UTF-8")?;
+fn create_logger(setting: Option<&str>) -> Result<Option<WorkerGuard>, String> {
+    let Some(setting) = setting else { return Ok(None) };
     let directory = default_log_directory(
-        std::env::var_os("XDG_STATE_HOME"),
-        std::env::var_os("HOME"),
+        crate::config::state_home(),
+        crate::config::home(),
         cfg!(target_os = "macos"),
     )
     .filter(|directory| create_private_directory(directory))

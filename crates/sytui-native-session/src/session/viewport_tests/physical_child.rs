@@ -11,16 +11,16 @@ use super::*;
     reason = "The child exits before libtest writes into its intentionally hung-up PTY."
 )]
 fn physical_mouse_mode_write_failure_child() {
-    const CHILD_MARKER: &str = "SYTUI_1715_MOUSE_PTY_CHILD";
+    const CHILD_MARKER: &str = "SYTUI_TEST_MOUSE_PTY_CHILD";
 
-    if std::env::var_os(CHILD_MARKER).is_none() {
+    if crate::config::test_variable(CHILD_MARKER).is_none() {
         return;
     }
 
     match run_physical_mouse_mode_write_failure_child() {
         Ok(()) => std::process::exit(0),
         Err(error) => {
-            let message = format!("SYTUI_1715_MOUSE_PTY_ERROR: {error}\n");
+            let message = format!("SYTUI_TEST_MOUSE_PTY_ERROR: {error}\n");
             let _ = rustix::io::write(rustix::stdio::stderr(), message.as_bytes());
             std::process::exit(1);
         }
@@ -38,7 +38,7 @@ fn run_physical_mouse_mode_write_failure_child() -> Result<(), String> {
     use std::sync::mpsc::sync_channel;
     use std::time::{Duration, Instant};
 
-    const ACK_MARKER: &[u8] = b"SYTUI_1715_MOUSE_ACK";
+    const ACK_MARKER: &[u8] = b"SYTUI_TEST_MOUSE_ACK";
 
     let output_hook = OutputDelayHook::new();
     output_hook.armed.store(false, Ordering::Release);
@@ -123,10 +123,10 @@ fn run_physical_mouse_mode_write_failure_child() -> Result<(), String> {
     let completion =
         session.set_mouse_mode_lease_handle(false).map_err(|error| error.message().to_owned())?;
     output_hook.entered.wait();
-    let ready_message = b"SYTUI_1715_MOUSE_PTY_READY\n";
+    let ready_message = b"SYTUI_TEST_MOUSE_PTY_READY\n";
     rustix::io::write(rustix::stdio::stderr(), ready_message)
         .map_err(|error| format!("signal PTY parent drain: {error}"))?;
-    let control_path = std::env::var_os("SYTUI_1715_MOUSE_CONTROL_SOCKET")
+    let control_path = crate::config::test_variable("SYTUI_TEST_MOUSE_CONTROL_SOCKET")
         .ok_or_else(|| String::from("PTY parent control socket path was not supplied"))?;
     let mut control_stream = UnixStream::connect(control_path)
         .map_err(|error| format!("connect PTY parent control socket: {error}"))?;

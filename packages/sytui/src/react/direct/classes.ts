@@ -1,5 +1,11 @@
 import type { SliceMutation } from "../../jsx/index.ts";
-import type { ClassContext, ClassFlush, ClassPolicy, ClassProblem } from "./contract.ts";
+import type {
+  ClassContext,
+  ClassFlush,
+  ClassPolicy,
+  ClassProblem,
+} from "./contract.ts";
+import { isProduction } from "../../env/env.ts";
 
 /** Event name logged once per (token, component) for a candidate the direct path cannot apply. */
 export const UNSUPPORTED_CLASS_EVENT = "sytui.style.unsupported";
@@ -8,7 +14,8 @@ export const UNSUPPORTED_CLASS_EVENT = "sytui.style.unsupported";
 export const UNKNOWN_CLASS_CODE = "SYTUI_STYLE_UNKNOWN_CLASS";
 export const UNREPRESENTABLE_CLASS_CODE = "SYTUI_STYLE_UNSUPPORTED_CLASS";
 
-const UNKNOWN_REASON = "the official Tailwind compiler emits no CSS for it in this theme";
+const UNKNOWN_REASON =
+  "the official Tailwind compiler emits no CSS for it in this theme";
 const UNKNOWN_REMEDY =
   "use a Tailwind v4 utility or variant, or declare the name in the app theme (@theme or customVariants)";
 const UNSUPPORTED_REMEDY =
@@ -21,7 +28,10 @@ const MARKER = /^(?:group|peer)(?:\/.+)?$/u;
 export interface ProgramCompileResult<Program extends ProgramIdentity> {
   readonly records: readonly Program[];
   readonly unknown: readonly string[];
-  readonly unsupported: readonly { readonly candidate: string; readonly reason: string }[];
+  readonly unsupported: readonly {
+    readonly candidate: string;
+    readonly reason: string;
+  }[];
   readonly generation: number;
 }
 
@@ -47,7 +57,10 @@ export interface ClassPolicyOptions<Program extends ProgramIdentity> {
   /** Throw {@link UnsupportedClassError} instead of dropping and warning. */
   readonly strict?: boolean;
   /** Injected logger; the host passes `logEvent` from `packages/sytui/src/logging.ts`. */
-  readonly log?: (event: string, fields: Readonly<Record<string, unknown>>) => void;
+  readonly log?: (
+    event: string,
+    fields: Readonly<Record<string, unknown>>,
+  ) => void;
 }
 
 /** Strict-mode refusal naming the first unsupported token. */
@@ -58,8 +71,16 @@ export class UnsupportedClassError extends Error {
   readonly reason: string;
   readonly remedy: string;
 
-  constructor(code: string, token: string, component: string, reason: string, remedy: string) {
-    super(`unsupported class token "${token}" on <${component}>: ${reason}. ${remedy}`);
+  constructor(
+    code: string,
+    token: string,
+    component: string,
+    reason: string,
+    remedy: string,
+  ) {
+    super(
+      `unsupported class token "${token}" on <${component}>: ${reason}. ${remedy}`,
+    );
     this.name = "UnsupportedClassError";
     this.code = code;
     this.token = token;
@@ -86,8 +107,14 @@ function sameBytes(left: Uint8Array | undefined, right: Uint8Array): boolean {
   return true;
 }
 
-export function sameIds(left: readonly number[], right: readonly number[]): boolean {
-  return left.length === right.length && left.every((id, index) => id === right[index]);
+export function sameIds(
+  left: readonly number[],
+  right: readonly number[],
+): boolean {
+  return (
+    left.length === right.length &&
+    left.every((id, index) => id === right[index])
+  );
 }
 
 /** Packets split under the operation bounds, in registration order. */
@@ -96,7 +123,8 @@ function registerOperations(packets: readonly Uint8Array[]): SliceMutation[] {
   let batch: Uint8Array[] = [];
   let bytes = 0;
   const close = (): void => {
-    if (batch.length > 0) operations.push({ kind: "register-programs", programs: batch });
+    if (batch.length > 0)
+      operations.push({ kind: "register-programs", programs: batch });
     batch = [];
     bytes = 0;
   };
@@ -127,10 +155,16 @@ function createReporter(
     const { token, code, reason, remedy } = problem;
     // Advisory codes describe valid CSS that does nothing here: worth a warning, never a failure.
     if (strict && code !== NO_EFFECT_CLASS_CODE) {
-      throw new UnsupportedClassError(code, token, context.component, reason, remedy);
+      throw new UnsupportedClassError(
+        code,
+        token,
+        context.component,
+        reason,
+        remedy,
+      );
     }
     // An unknown-class warning is a development aid; strict mode still fails in production.
-    if (code === UNKNOWN_CLASS_CODE && process.env.NODE_ENV === "production") return;
+    if (code === UNKNOWN_CLASS_CODE && isProduction()) return;
     const key = `${context.component}\0${token}`;
     if (warned.has(key)) return;
     warned.add(key);
@@ -143,7 +177,9 @@ function createReporter(
   };
 }
 
-function classProblems(result: ProgramCompileResult<ProgramIdentity>): ClassProblem[] {
+function classProblems(
+  result: ProgramCompileResult<ProgramIdentity>,
+): ClassProblem[] {
   return [
     ...result.unknown
       .filter((token) => !MARKER.test(token))
@@ -194,7 +230,12 @@ export function createClassPolicy<Program extends ProgramIdentity>(
       if (ids.includes(record.programId)) continue;
       ids.push(record.programId);
       const bytes = packet(record);
-      if (!sameBytes(pending.get(record.programId) ?? registered.get(record.programId), bytes)) {
+      if (
+        !sameBytes(
+          pending.get(record.programId) ?? registered.get(record.programId),
+          bytes,
+        )
+      ) {
         pending.set(record.programId, bytes);
       }
     }
@@ -206,7 +247,8 @@ export function createClassPolicy<Program extends ProgramIdentity>(
     result: ProgramCompileResult<Program>,
     context: ClassContext,
   ): void => {
-    for (const problem of classProblems(result)) report({ ...problem, source }, context);
+    for (const problem of classProblems(result))
+      report({ ...problem, source }, context);
   };
 
   return {
@@ -279,9 +321,10 @@ export function createClassPolicy<Program extends ProgramIdentity>(
       for (const entry of [...retained.values(), ...inline.values()]) {
         for (const id of entry.ids) live.add(id);
       }
-      const dead = [...compiler.takeRetired(), ...retiredInline.splice(0)].filter(
-        (id) => !live.has(id),
-      );
+      const dead = [
+        ...compiler.takeRetired(),
+        ...retiredInline.splice(0),
+      ].filter((id) => !live.has(id));
       const owed = [...pending];
       for (const [id, bytes] of owed) registered.set(id, bytes);
       pending.clear();
@@ -291,7 +334,10 @@ export function createClassPolicy<Program extends ProgramIdentity>(
       );
       return {
         register: registerOperations(owed.map(([, bytes]) => bytes)),
-        retire: retire.length === 0 ? [] : [{ kind: "retire-programs", programIds: retire }],
+        retire:
+          retire.length === 0
+            ? []
+            : [{ kind: "retire-programs", programIds: retire }],
         changed,
       };
     },

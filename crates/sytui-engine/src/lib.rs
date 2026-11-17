@@ -2,6 +2,8 @@
 
 mod cell_lowering;
 mod compositor;
+#[cfg(test)]
+mod config;
 mod container_query;
 mod cross_plane_clip;
 mod custom_paint;

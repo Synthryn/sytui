@@ -68,8 +68,8 @@ impl WorkerRuntime {
             return Err(error);
         }
         let terminal = match terminal_mode {
-            NativeTerminalMode::Physical => {
-                NativeTerminal::new(DEFAULT_COLUMNS, DEFAULT_ROWS, DEFAULT_OUTPUT_BYTES)?
+            NativeTerminalMode::Physical(renderer) => {
+                NativeTerminal::new(DEFAULT_COLUMNS, DEFAULT_ROWS, DEFAULT_OUTPUT_BYTES, renderer)?
             }
             NativeTerminalMode::Headless => {
                 NativeTerminal::new_headless(DEFAULT_COLUMNS, DEFAULT_ROWS, DEFAULT_OUTPUT_BYTES)?

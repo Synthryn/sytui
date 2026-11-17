@@ -2,6 +2,7 @@ import { closeSync, constants, mkdirSync, openSync, writeSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { sanitizeSytuiReceiptText } from "./core/index.ts";
+import { environmentValue, logSetting } from "./env/env.ts";
 
 export type LogLevel = "error" | "warn" | "info" | "debug" | "trace";
 /** A JSON value a log record may carry; strings are sanitized at any depth. */
@@ -26,16 +27,19 @@ export function logEvent(
   event: string,
   fields: Readonly<Record<string, LogValue>> = {},
 ): Error | null {
-  const setting = process.env.SYTUI_LOG;
+  const setting = logSetting();
   if (setting === undefined || setting === "" || setting === "off") return null;
   try {
     const separator = setting.indexOf(",file=");
     const threshold = separator < 0 ? setting : setting.slice(0, separator);
-    if (!isLogLevel(threshold)) return new TypeError(`invalid SYTUI_LOG level: ${threshold}`);
+    if (!isLogLevel(threshold))
+      return new TypeError(`invalid SYTUI_LOG level: ${threshold}`);
     if (LEVELS[level] > LEVELS[threshold]) return null;
     return appendLogRecord(logFilePath(), level, event, fields);
   } catch (cause: unknown) {
-    return cause instanceof Error ? cause : new Error("diagnostic log write failed");
+    return cause instanceof Error
+      ? cause
+      : new Error("diagnostic log write failed");
   }
 }
 
@@ -49,7 +53,8 @@ export function defaultLogDirectory(
   home: string,
   platform: string,
 ): string | null {
-  if (stateHome !== undefined && stateHome !== "") return join(stateHome, "sytui");
+  if (stateHome !== undefined && stateHome !== "")
+    return join(stateHome, "sytui");
   if (home === "") return null;
   return platform === "darwin"
     ? join(home, "Library", "Logs", "sytui")
@@ -60,7 +65,11 @@ let preparedDirectory: string | null | undefined;
 
 function preparedLogDirectory(): string {
   if (preparedDirectory === undefined) {
-    const directory = defaultLogDirectory(process.env.XDG_STATE_HOME, homedir(), process.platform);
+    const directory = defaultLogDirectory(
+      environmentValue("XDG_STATE_HOME"),
+      homedir(),
+      process.platform,
+    );
     preparedDirectory = null;
     if (directory !== null) {
       try {
@@ -77,7 +86,7 @@ function preparedLogDirectory(): string {
 
 /** The SYTUI_LOG file, or the per-process default in the user's state directory. */
 export function logFilePath(): string {
-  const setting = process.env.SYTUI_LOG ?? "";
+  const setting = logSetting() ?? "";
   const separator = setting.indexOf(",file=");
   return (
     (separator < 0 ? "" : setting.slice(separator + 6)) ||
@@ -95,12 +104,18 @@ export function appendLogRecord(
   try {
     // Callers supply diagnostic metadata only, never terminal input or application values.
     const safeFields = Object.fromEntries(
-      Object.entries(fields).map(([key, value]) => [key, sanitizeLogValue(value)]),
+      Object.entries(fields).map(([key, value]) => [
+        key,
+        sanitizeLogValue(value),
+      ]),
     );
     // A link at the path is refused: the record must not land in a file someone else chose.
     const descriptor = openSync(
       file,
-      constants.O_WRONLY | constants.O_APPEND | constants.O_CREAT | constants.O_NOFOLLOW,
+      constants.O_WRONLY |
+        constants.O_APPEND |
+        constants.O_CREAT |
+        constants.O_NOFOLLOW,
       0o600,
     );
     try {
@@ -113,7 +128,9 @@ export function appendLogRecord(
     }
     return null;
   } catch (cause: unknown) {
-    return cause instanceof Error ? cause : new Error("diagnostic log write failed");
+    return cause instanceof Error
+      ? cause
+      : new Error("diagnostic log write failed");
   }
 }
 
@@ -122,7 +139,10 @@ function sanitizeLogValue(value: LogValue): LogValue {
   if (Array.isArray(value)) return value.map(sanitizeLogValue);
   if (typeof value === "object" && value !== null) {
     return Object.fromEntries(
-      Object.entries(value).map(([key, entry]) => [key, sanitizeLogValue(entry)]),
+      Object.entries(value).map(([key, entry]) => [
+        key,
+        sanitizeLogValue(entry),
+      ]),
     );
   }
   return value;

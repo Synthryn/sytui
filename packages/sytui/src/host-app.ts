@@ -1,5 +1,10 @@
 import { tuneHeapForApp } from "./process-memory.ts";
-import { CommandRegistry, EventDispatcher, FocusManager, HitTester } from "./core/index.ts";
+import {
+  CommandRegistry,
+  EventDispatcher,
+  FocusManager,
+  HitTester,
+} from "./core/index.ts";
 import { TextSelectionController } from "./controllers/index.ts";
 import {
   type InputInteractionHostOptions,
@@ -9,6 +14,7 @@ import {
 } from "./host/index.ts";
 import type * as PublicTypes from "./public-types.ts";
 import { compileKeymap, transportParserLimits } from "./keymap.ts";
+import { environmentValue } from "./env/env.ts";
 import {
   dispatchInputController,
   normalizeInputBindings,
@@ -27,7 +33,11 @@ import {
   resolveRunProcessBoundary,
 } from "./app-lifecycle.ts";
 import { escalateProcessSignal } from "./app-process-hooks.ts";
-import type { DirectFrameHost, FrameSource, SourceAppOptions } from "./host-source.ts";
+import type {
+  DirectFrameHost,
+  FrameSource,
+  SourceAppOptions,
+} from "./host-source.ts";
 import { adaptPublicApp, adaptPublicFailure } from "./error-boundary.ts";
 import { SytuiAppError } from "./errors.ts";
 import {
@@ -36,7 +46,10 @@ import {
   type SytuiProcessSignal,
   type SytuiRunReceipt,
 } from "./facade-types.ts";
-import { normalizePublicCommandInvocation, normalizePublicMouseEvent } from "./pointer-metadata.ts";
+import {
+  normalizePublicCommandInvocation,
+  normalizePublicMouseEvent,
+} from "./pointer-metadata.ts";
 import { createApplicationRenderRoot } from "./render-root.ts";
 import {
   assemblePublicApp,
@@ -55,10 +68,15 @@ import { profileNativeSession } from "./profile/session.ts";
 
 type NativeResize = (columns: number, rows: number) => void;
 type FacadeInteraction = ReturnType<typeof createFacadeInteractionHost>;
-type FacadeState<State> = { app: SytuiApp<State> | null; current?: FacadeInteraction };
+type FacadeState<State> = {
+  app: SytuiApp<State> | null;
+  current?: FacadeInteraction;
+};
 
 /** Create a source-backed app on the canonical Node host. Internal: applications enter through `run`. */
-export function createSourceApp<State>(options: SourceAppOptions<State>): SytuiApp<State> {
+export function createSourceApp<State>(
+  options: SourceAppOptions<State>,
+): SytuiApp<State> {
   return createSourceAppInternal(options, false);
 }
 
@@ -72,12 +90,15 @@ function bindDirectHost<State>(
   inputBindings: readonly SytuiInputBinding[],
 ): void {
   source.direct.bind({
-    isInputBound: (node) => inputBindings.some((binding) => binding.nodeId === node),
-    defaultFocusTarget: () => interactionOptions?.defaultFocusTarget?.() ?? null,
+    isInputBound: (node) =>
+      inputBindings.some((binding) => binding.nodeId === node),
+    defaultFocusTarget: () =>
+      interactionOptions?.defaultFocusTarget?.() ?? null,
     focusedNode: () => interactionState.current?.snapshot.focusedNodeId ?? null,
     focus: (node) => {
       const app = interactionState.app;
-      if (app === undefined || app === null) throw new TypeError("the application has not started");
+      if (app === undefined || app === null)
+        throw new TypeError("the application has not started");
       // A node created in the commit being rendered is not published yet, and focus moves are
       // refused while a publication finalizes: the host applies the request at the next
       // publication, and the throw makes the graph retry it after publications that still lack
@@ -87,7 +108,10 @@ function bindDirectHost<State>(
       source.invalidate?.("controller");
       throw new TypeError("focus is waiting for the next publication");
     },
-    style: () => ({ theme, styleEnvironment: assemblyState.assembled?.app.styleEnvironment }),
+    style: () => ({
+      theme,
+      styleEnvironment: assemblyState.assembled?.app.styleEnvironment,
+    }),
   });
 }
 
@@ -95,7 +119,11 @@ function bindDirectHost<State>(
 function directAcceptedCommit(
   direct: DirectFrameHost | undefined,
   measured: ReturnType<typeof createNativeMeasuredScrollContext>,
-): { readonly onAcceptedAppliedCommit?: (commit: NativeAppliedCommit | null) => void } {
+): {
+  readonly onAcceptedAppliedCommit?: (
+    commit: NativeAppliedCommit | null,
+  ) => void;
+} {
   if (direct === undefined) return {};
   return {
     onAcceptedAppliedCommit: (commit) => {
@@ -139,9 +167,9 @@ function abandonApp<State>(
   ownedTextSelection: TextSelectionController | null,
 ): void {
   ownedTextSelection?.dispose();
-  void (interactionState.app?.dispose() ?? assemblyState.assembled?.app.close())?.catch(
-    () => undefined,
-  );
+  void (
+    interactionState.app?.dispose() ?? assemblyState.assembled?.app.close()
+  )?.catch(() => undefined);
 }
 
 function prepareSourceAppInputs<State>(
@@ -149,7 +177,10 @@ function prepareSourceAppInputs<State>(
   runOwnedJobControl: boolean,
   processBoundaryExplicit?: boolean,
 ) {
-  const configuredKeymap = resolveConfiguredKeymap(options.keymap, options.keymapOptions);
+  const configuredKeymap = resolveConfiguredKeymap(
+    options.keymap,
+    options.keymapOptions,
+  );
   const {
     actionPolicy,
     actions,
@@ -168,7 +199,10 @@ function prepareSourceAppInputs<State>(
     runOwnedJobControl,
     processBoundaryExplicit,
   );
-  const explicitInputBindings = normalizeInputBindings(inputBinding, configuredInputBindings);
+  const explicitInputBindings = normalizeInputBindings(
+    inputBinding,
+    configuredInputBindings,
+  );
   const measured = createNativeMeasuredScrollContext();
   return {
     actionPolicy,
@@ -215,15 +249,20 @@ function createSourceAppInternal<State>(
       measured,
       render,
       theme,
-    } = prepareSourceAppInputs(options, runOwnedJobControl, processBoundaryExplicit);
+    } = prepareSourceAppInputs(
+      options,
+      runOwnedJobControl,
+      processBoundaryExplicit,
+    );
     const source = ownInputBindings(configuredSource, explicitInputBindings);
     const interactionLifecycle = createSytuiInteractionLifecycle();
-    const { canonicalRenderOptions, styledMouseEnvironment } = preparePublicRenderOptions(
-      render,
-      theme,
-      options.styleEnvironment,
-      advanced,
-    );
+    const { canonicalRenderOptions, styledMouseEnvironment } =
+      preparePublicRenderOptions(
+        render,
+        theme,
+        options.styleEnvironment,
+        advanced,
+      );
     const trackedRoot = trackNativeRoot(
       createApplicationRenderRoot(
         source.direct.renderRoot,
@@ -241,18 +280,27 @@ function createSourceAppInternal<State>(
       options,
       explicitInputBindings,
     );
-    const { dimensions, terminalDimensions } = preparePublicViewport(options, render);
+    const { dimensions, terminalDimensions } = preparePublicViewport(
+      options,
+      render,
+    );
     let nativeResize: NativeResize | null = null,
-      lifecycle = createInterruptLifecycle(advanced?.interrupts?.enabled !== false);
+      lifecycle = createInterruptLifecycle(
+        advanced?.interrupts?.enabled !== false,
+      );
     const interactionAssembly = createSytuiAppInteraction({
       actions,
       actionPolicy,
       bindings: () => explicitInputBindings,
-      currentArtifacts: () => interactionState.current?.artifacts ?? measured.artifacts,
-      currentFocusedNodeId: () => interactionState.current?.snapshot.focusedNodeId ?? null,
+      currentArtifacts: () =>
+        interactionState.current?.artifacts ?? measured.artifacts,
+      currentFocusedNodeId: () =>
+        interactionState.current?.snapshot.focusedNodeId ?? null,
       directKeys: source.direct.events,
       dimensions,
-      existingInteractionOptions: materializeInteractionOptions(options.interactionOptions),
+      existingInteractionOptions: materializeInteractionOptions(
+        options.interactionOptions,
+      ),
       initiallyAdmitted: jobControlOptions.terminalOwnership !== "native",
       interactionLifecycle,
       invalidate: () => source.invalidate?.("controller"),
@@ -265,7 +313,9 @@ function createSourceAppInternal<State>(
     const { app: attachedApp, resize } = assemblePublicApp({
       advanced,
       canonicalRenderOptions,
-      configuredDimensions: hasExplicitViewport(advanced, render) ? terminalDimensions : undefined,
+      configuredDimensions: hasExplicitViewport(advanced, render)
+        ? terminalDimensions
+        : undefined,
       dimensions,
       terminalDimensions,
       interaction: interactionAssembly.publicInteraction,
@@ -284,13 +334,18 @@ function createSourceAppInternal<State>(
       ...measured.acceptedCommitCallbacks,
       ...directAcceptedCommit(source.direct, measured),
 
-      onRead: createReadHandler(advanced?.interrupts, advanced?.onRead, lifecycle.requestClose),
+      onRead: createReadHandler(
+        advanced?.interrupts,
+        advanced?.onRead,
+        lifecycle.requestClose,
+      ),
       parserLimits: transportParserLimits(configuredKeymap),
       renderRoot: trackedRoot.renderRoot,
       source,
       styleEnvironment: styledMouseEnvironment,
       suppressNativeResize: interactionAssembly.suppressNativeResize,
-      setNativePointerInputAdmission: interactionAssembly.setNativePointerInputAdmission,
+      setNativePointerInputAdmission:
+        interactionAssembly.setNativePointerInputAdmission,
       admitHostInputEvents: interactionAssembly.admitHostInputEvents,
       textSelection,
       ownsTextSelection,
@@ -299,7 +354,11 @@ function createSourceAppInternal<State>(
     nativeResize = resize;
     return publicApp(lifecycle, attachedApp, source.direct);
   } catch (cause: unknown) {
-    abandonApp(interactionState, assemblyState, ownsTextSelection ? textSelection : null);
+    abandonApp(
+      interactionState,
+      assemblyState,
+      ownsTextSelection ? textSelection : null,
+    );
     throw adaptPublicFailure(cause);
   }
 }
@@ -309,7 +368,8 @@ function logAppStart<State>(options: SourceAppOptions<State>): void {
   logEvent("info", "sytui.app.start", {
     columns: output.columns ?? null,
     rows: output.rows ?? null,
-    term: options.advanced?.environment?.term ?? process.env.TERM ?? null,
+    term:
+      options.advanced?.environment?.term ?? environmentValue("TERM") ?? null,
   });
 }
 
@@ -324,8 +384,11 @@ function logAppExit(
   logEvent("info", "sytui.app.exit", {
     reason: failed
       ? "error"
-      : (processSignal ?? (outcome.kind === "fulfilled" ? outcome.value.signal : null) ?? "normal"),
-    framesWritten: outcome.kind === "fulfilled" ? outcome.value.framesWritten : null,
+      : (processSignal ??
+        (outcome.kind === "fulfilled" ? outcome.value.signal : null) ??
+        "normal"),
+    framesWritten:
+      outcome.kind === "fulfilled" ? outcome.value.framesWritten : null,
   });
 }
 
@@ -390,24 +453,33 @@ export async function runSourceApp<State>(
       remedy: "retry the application run",
     });
   }
-  const pendingProcessFailure = processFailure as { readonly cause: unknown } | null;
+  const pendingProcessFailure = processFailure as {
+    readonly cause: unknown;
+  } | null;
   logAppExit(outcome, pendingProcessFailure !== null, processSignal);
   if (pendingProcessFailure !== null) {
     if (ownedProcessHooks === null) {
       throw new SytuiAppError({
         code: "SYTUI_APP_INVALID_STATE",
         message: "a fatal process failure without an owned process boundary",
-        remedy: "provide an owned process boundary or use caller-owned signal policy",
+        remedy:
+          "provide an owned process boundary or use caller-owned signal policy",
       });
     }
     ownedProcessHooks.rethrow(pendingProcessFailure.cause);
   }
-  if (processSignal !== null && processSignal !== "interrupt" && processSignal !== "terminate") {
+  if (
+    processSignal !== null &&
+    processSignal !== "interrupt" &&
+    processSignal !== "terminate"
+  ) {
     if (ownedProcessHooks === null) {
       throw new SytuiAppError({
         code: "SYTUI_APP_INVALID_STATE",
-        message: "a terminating process signal without an owned process boundary",
-        remedy: "provide an owned process boundary or use caller-owned signal policy",
+        message:
+          "a terminating process signal without an owned process boundary",
+        remedy:
+          "provide an owned process boundary or use caller-owned signal policy",
       });
     }
     ownedProcessHooks.raise(processSignal);
@@ -419,7 +491,8 @@ export async function runSourceApp<State>(
 /** Familiar alias for the default SyTUI application entry point. */
 
 function resolveConfiguredKeymap(
-  input: PublicTypes.SytuiKeymapInput | PublicTypes.SytuiCompiledKeymap | undefined,
+  input:
+    PublicTypes.SytuiKeymapInput | PublicTypes.SytuiCompiledKeymap | undefined,
   options: PublicTypes.SytuiKeymapCompileOptions | undefined,
 ): PublicTypes.SytuiCompiledKeymap | null {
   if (input === undefined) return null;
@@ -451,7 +524,8 @@ function materializeInteractionOptions(
   options: SytuiInteractionOptions | undefined,
 ): InputInteractionHostOptions | undefined {
   if (options === undefined) return undefined;
-  const { onCommand, onCommandAsync, onMouse, onMouseAsync, ...handlers } = options;
+  const { onCommand, onCommandAsync, onMouse, onMouseAsync, ...handlers } =
+    options;
   return {
     commands: new CommandRegistry(),
     dispatcher: new EventDispatcher(),
@@ -461,7 +535,9 @@ function materializeInteractionOptions(
     ...(onCommand === undefined
       ? {}
       : {
-          onCommand: (invocation: PublicTypes.SytuiCommandInvocation): undefined => {
+          onCommand: (
+            invocation: PublicTypes.SytuiCommandInvocation,
+          ): undefined => {
             onCommand(normalizePublicCommandInvocation(invocation));
             return undefined;
           },
@@ -473,7 +549,10 @@ function materializeInteractionOptions(
             invocation: PublicTypes.SytuiCommandInvocation,
             context,
           ): Promise<void> => {
-            await onCommandAsync(normalizePublicCommandInvocation(invocation), context);
+            await onCommandAsync(
+              normalizePublicCommandInvocation(invocation),
+              context,
+            );
           },
         }),
     ...(onMouse === undefined
@@ -488,7 +567,8 @@ function materializeInteractionOptions(
           onMouseAsync: async (
             event: PublicTypes.SytuiInputMouseEvent,
             context,
-          ): Promise<boolean | void> => onMouseAsync(normalizePublicMouseEvent(event), context),
+          ): Promise<boolean | void> =>
+            onMouseAsync(normalizePublicMouseEvent(event), context),
         }),
   };
 }

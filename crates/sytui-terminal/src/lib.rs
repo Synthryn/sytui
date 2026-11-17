@@ -20,6 +20,7 @@ mod child_vt_model;
 mod child_vt_surface;
 mod clipboard;
 mod clock;
+mod config;
 mod cursor_position_probe;
 mod enhanced_keyboard_probe;
 mod events;

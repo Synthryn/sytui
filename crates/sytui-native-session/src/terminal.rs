@@ -30,6 +30,7 @@ use sytui_terminal::TerminalSize;
 use sytui_terminal::{GeometryProbe, KittyFrameBridge, KittyGraphicsProbe, TransferRoute};
 
 use crate::BindingError;
+use crate::config::{self, Renderer};
 
 use backend::NativeTerminalBackend;
 use graphics::{KittyGraphicsCleanup, TrustedGraphicsEvidence};
@@ -51,7 +52,7 @@ const MAX_RUNTIME_KITTY_COMMAND_BYTES: usize = 256;
 
 #[derive(Clone, Copy, Debug)]
 pub(super) enum NativeTerminalMode {
-    Physical,
+    Physical(Renderer),
     Headless,
 }
 
@@ -61,7 +62,7 @@ pub(super) enum NativeGraphicsRoute {
     Ssh,
     Multiplexer,
     Mosh,
-    /// `SYTUI_RENDERER=cell`: the user chose the cell renderer.
+    /// The user chose the cell renderer.
     CellOverride,
     /// tmux with the Kitty opt-in (`SYTUI_GRAPHICS=kitty` or `SYTUI_RENDERER=kitty`, D-42):
     /// placeholder placements through DCS passthrough on declared, never probed, evidence.
@@ -75,12 +76,8 @@ pub(super) fn behind_tmux(mut present: impl FnMut(&str) -> bool) -> bool {
     !["MOSH_CONNECTION", "MOSH_IP", "MOSH_PORT"].into_iter().any(&mut present) && present("TMUX")
 }
 
-#[expect(
-    clippy::disallowed_methods,
-    reason = "The native terminal owner snapshots route markers once at construction."
-)]
 pub(super) fn process_behind_tmux() -> bool {
-    behind_tmux(|name| std::env::var_os(name).is_some_and(|value| !value.is_empty()))
+    behind_tmux(config::is_present)
 }
 
 /// How the terminal reads uploaded image samples, from its identity.
@@ -104,34 +101,21 @@ pub(super) fn image_color_space(
     }
 }
 
-#[expect(
-    clippy::disallowed_methods,
-    reason = "The native terminal owner snapshots route markers once at construction."
-)]
 pub(super) fn process_image_color_space() -> sytui_terminal::KittyImageColorSpace {
     image_color_space(
-        std::env::var("SYTUI_IMAGE_COLOR_SPACE").ok().as_deref(),
-        std::env::var("TERM_PROGRAM").ok().as_deref(),
+        config::image_color_space_setting().as_deref(),
+        config::terminal_program().as_deref(),
         cfg!(target_os = "macos"),
     )
 }
 
 impl NativeGraphicsRoute {
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "The native terminal owner snapshots route markers; a positive graphics probe is still required."
-    )]
-    pub(super) fn from_process_environment() -> Self {
-        let renderer = std::env::var_os("SYTUI_RENDERER");
-        if renderer.as_ref().is_some_and(|value| value == "cell") {
+    pub(super) fn from_process_environment(renderer: Renderer) -> Self {
+        if renderer == Renderer::Cell {
             return Self::CellOverride;
         }
-        let kitty_opt_in = renderer.is_some_and(|value| value == "kitty")
-            || std::env::var_os("SYTUI_GRAPHICS").is_some_and(|value| value == "kitty");
-        Self::from_environment(
-            |name| std::env::var_os(name).is_some_and(|value| !value.is_empty()),
-            kitty_opt_in,
-        )
+        let kitty_opt_in = renderer == Renderer::Kitty || config::graphics_kitty_opt_in();
+        Self::from_environment(config::is_present, kitty_opt_in)
     }
 
     /// `kitty_opt_in` is the user's declaration that the terminal behind tmux shows Kitty graphics.

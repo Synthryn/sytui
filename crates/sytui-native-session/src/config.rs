@@ -1,0 +1,81 @@
+//! The only module of this crate that reads the process environment.
+//!
+//! The host hands the renderer choice and the log setting over as [`SessionSettings`]: the
+//! TypeScript side owns `SYTUI_RENDERER` and `SYTUI_LOG` and merges them with the app's
+//! configuration, so this crate never reads either variable. What remains here are the terminal
+//! standards and the user-facing `SYTUI_GRAPHICS` and `SYTUI_IMAGE_COLOR_SPACE` variables.
+#![expect(
+    clippy::disallowed_methods,
+    reason = "This module is the crate's single environment boundary; the terminal owner snapshots route markers once at construction."
+)]
+
+use std::ffi::OsString;
+
+/// The renderer the user chose, as configuration from the host.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Renderer {
+    /// Use the best route the terminal proves.
+    #[default]
+    Auto,
+    /// Force the cell renderer.
+    Cell,
+    /// Opt in to Kitty graphics behind a multiplexer.
+    Kitty,
+}
+
+impl Renderer {
+    /// `cell` and `kitty` select a renderer; anything else leaves the choice to the terminal.
+    #[must_use]
+    pub fn from_setting(setting: Option<&str>) -> Self {
+        match setting {
+            Some("cell") => Self::Cell,
+            Some("kitty") => Self::Kitty,
+            _ => Self::Auto,
+        }
+    }
+}
+
+/// Settings the host passes when it creates a session.
+#[derive(Debug, Clone, Default)]
+pub struct SessionSettings {
+    pub renderer: Renderer,
+    /// `<level>[,file=<path>]`; unset or `off` disables diagnostics.
+    pub log: Option<String>,
+}
+
+/// A variable is set to a non-empty value.
+pub(crate) fn is_present(name: &str) -> bool {
+    std::env::var_os(name).is_some_and(|value| !value.is_empty())
+}
+
+/// `SYTUI_GRAPHICS=kitty`: the user declares that the terminal behind tmux shows Kitty graphics.
+pub(crate) fn graphics_kitty_opt_in() -> bool {
+    std::env::var_os("SYTUI_GRAPHICS").is_some_and(|value| value == "kitty")
+}
+
+/// `SYTUI_IMAGE_COLOR_SPACE`: `srgb` or `display-p3`.
+pub(crate) fn image_color_space_setting() -> Option<String> {
+    std::env::var("SYTUI_IMAGE_COLOR_SPACE").ok()
+}
+
+pub(crate) fn terminal_program() -> Option<String> {
+    std::env::var("TERM_PROGRAM").ok()
+}
+
+pub(crate) fn term() -> Option<String> {
+    std::env::var("TERM").ok()
+}
+
+pub(crate) fn state_home() -> Option<OsString> {
+    std::env::var_os("XDG_STATE_HOME")
+}
+
+pub(crate) fn home() -> Option<OsString> {
+    std::env::var_os("HOME")
+}
+
+/// A variable the test processes use to tell a spawned child from the parent run.
+#[cfg(test)]
+pub(crate) fn test_variable(name: &str) -> Option<OsString> {
+    std::env::var_os(name)
+}

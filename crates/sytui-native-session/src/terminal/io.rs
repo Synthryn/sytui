@@ -597,7 +597,7 @@ mod direct_physical_tests {
     use std::time::{Duration, Instant};
     use sytui_terminal::TerminalIo;
 
-    const CHILD_MARKER: &str = "SYTUI_1717_DIRECT_PHYSICAL_CHILD";
+    const CHILD_MARKER: &str = "SYTUI_TEST_DIRECT_PHYSICAL_CHILD";
     const FRAME: &[u8] = b"SYTUI-1717-frame";
 
     #[test]
@@ -655,7 +655,7 @@ mod direct_physical_tests {
     )]
     #[test]
     fn direct_physical_output_child() {
-        if std::env::var_os(CHILD_MARKER).is_none() {
+        if crate::config::test_variable(CHILD_MARKER).is_none() {
             return;
         }
 

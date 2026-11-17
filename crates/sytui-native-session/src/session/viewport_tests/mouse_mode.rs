@@ -286,10 +286,10 @@ fn physical_mouse_mode_write_failure_fails_closed_and_disposes()
     use std::io::Write;
     use std::process::{Command, Stdio};
 
-    const CHILD_MARKER: &str = "SYTUI_1715_MOUSE_PTY_CHILD";
-    const CONTROL_SOCKET_ENV: &str = "SYTUI_1715_MOUSE_CONTROL_SOCKET";
-    const READY_MARKER: &str = "SYTUI_1715_MOUSE_PTY_READY";
-    const ACK_MARKER: &[u8] = b"SYTUI_1715_MOUSE_ACK";
+    const CHILD_MARKER: &str = "SYTUI_TEST_MOUSE_PTY_CHILD";
+    const CONTROL_SOCKET_ENV: &str = "SYTUI_TEST_MOUSE_CONTROL_SOCKET";
+    const READY_MARKER: &str = "SYTUI_TEST_MOUSE_PTY_READY";
+    const ACK_MARKER: &[u8] = b"SYTUI_TEST_MOUSE_ACK";
     const CHILD_TEST: &str =
         "session::viewport_tests::physical_child::physical_mouse_mode_write_failure_child";
 
@@ -372,7 +372,7 @@ fn physical_mouse_mode_write_failure_fails_closed_and_disposes()
                 if line.trim() == READY_MARKER {
                     break true;
                 }
-                if line.starts_with("SYTUI_1715_MOUSE_PTY_ERROR:") {
+                if line.starts_with("SYTUI_TEST_MOUSE_PTY_ERROR:") {
                     break false;
                 }
             }

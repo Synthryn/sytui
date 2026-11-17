@@ -49,11 +49,11 @@ npx vitest run test/tailwind-probe-matrix.test.tsx test/tailwind-probe-kitty.tes
 (Kitty route, `baseline-kitty.json`) are the regression locks: every row a baseline records as
 `works` must keep passing. A baseline maps each probed row to its verdict (`works`, `partial`,
 `no effect`, `rejected`, `deferred`). After a fix lands, record both with
-`SYTUI_PROBE_UPDATE_BASELINE=1`, then regenerate `docs/tailwind-support.md` with
+`SYTUI_TEST_PROBE_UPDATE_BASELINE=1`, then regenerate `docs/tailwind-support.md` with
 `tsx scripts/build/generate-tailwind-support.mjs`.
 
 `tailwind-probe-gate.test.tsx` holds the C3 exit gate (C3 ratio >= 0.90). It is skipped until the
-coordinator enables it at C3 exit with `SYTUI_PROBE_GATE=1` (remove the `skipIf` to make it
+coordinator enables it at C3 exit with `SYTUI_TEST_PROBE_GATE=1` (remove the `skipIf` to make it
 permanent).
 
 The report is written to `.cache/tailwind-probe-matrix.json` (cell) or
