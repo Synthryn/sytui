@@ -57,6 +57,7 @@ export type {
   ClassPolicy,
   DirectCommit,
   DirectCommitSource,
+  DirectInputCaret,
   DirectInstance,
   DirectKind,
   InteractionDelta,

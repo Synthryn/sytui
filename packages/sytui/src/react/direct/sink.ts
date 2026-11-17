@@ -1,4 +1,4 @@
-import type { SliceHandle, SliceMutation } from "../../jsx/index.ts";
+import type { SliceHandle, SliceMutation, SlicePropertyValue } from "../../jsx/index.ts";
 
 import { styleEvidenceOf, type DirectStyleEvidence } from "./style-evidence.ts";
 import { MAX_CHILDREN, MAX_DEPTH, ReactHostError, validateText } from "../host-props.ts";
@@ -8,6 +8,7 @@ import type {
   ClassContext,
   ClassPolicy,
   DirectCommit,
+  DirectInputCaret,
   DirectInstance,
   InteractionDelta,
   InteractionGraph,
@@ -22,13 +23,20 @@ import {
   emitUpdateProperties,
   idKey,
   inputText,
+  inputValue,
   isTextContent,
   inlineStyleOf,
+  samePropertyValue,
   textOfChildren,
+  utf8Offset,
 } from "./props.ts";
 
 type Props = Readonly<Record<string, unknown>>;
 const NO_PROGRAMS: readonly number[] = Object.freeze([]);
+
+function integer(value: number): SlicePropertyValue {
+  return { kind: "integer", value: BigInt(value) };
+}
 
 export interface DirectSinkOptions {
   readonly nodeAllocator: NodeAllocator;
@@ -88,6 +96,9 @@ export class DirectSink {
   /** `remove-theme-scope` operations; sent last, after the nodes that used the scope are gone. */
   #scopeTail: SliceMutation[] = [];
   readonly #typed = new WeakMap<DirectInstance, string>();
+  /** The caret the host last reported per input, and the `input*` properties sent for it. */
+  readonly #carets = new WeakMap<DirectInstance, DirectInputCaret>();
+  readonly #sentCarets = new WeakMap<DirectInstance, Map<string, SlicePropertyValue>>();
   /** Class strings of instances created since the last prime: the compiler builds them in one pass. */
   readonly #unprimed = new Set<string>();
   #disposed = false;
@@ -220,6 +231,7 @@ export class DirectSink {
       instance.text = this.#syncText(instance, textOfChildren(next.children));
     else if (instance.kind === "input") {
       instance.text = this.#syncText(instance, inputText(next, this.#typed.get(instance)));
+      this.#emitCaret(instance);
     }
     if (!instance.emitted) return;
     if (previous.className !== next.className || previous.style !== next.style)
@@ -249,6 +261,59 @@ export class DirectSink {
     if (instance.kind !== "input" || instance.props.value !== undefined) return;
     this.#typed.set(instance, value);
     instance.text = this.#syncText(instance, inputText(instance.props, value));
+    this.#emitCaret(instance);
+  }
+
+  /** Records the caret the host reports for an input; native offsets are bytes of its current value. */
+  setInputCaret(instance: DirectInstance, caret: DirectInputCaret): void {
+    if (instance.kind !== "input") return;
+    this.#carets.set(instance, caret);
+    this.#emitCaret(instance);
+  }
+
+  /** Sends the `input*` properties that differ from what was sent; offsets are clamped to the value as it is now. */
+  #emitCaret(instance: DirectInstance): void {
+    const caret = this.#carets.get(instance);
+    if (caret === undefined || !instance.emitted) return;
+    const value = inputValue(instance.props, this.#typed.get(instance));
+    const offset = (units: number): SlicePropertyValue =>
+      integer(utf8Offset(value, Math.min(units, value.length)));
+    const next = new Map<string, SlicePropertyValue>([
+      ["inputFocused", { kind: "bool", value: caret.focused }],
+    ]);
+    if (caret.focused) {
+      next.set("inputCursor", offset(caret.cursor));
+      next.set("inputSelectionStart", offset(caret.selectionStart));
+      next.set("inputSelectionEnd", offset(caret.selectionEnd));
+    }
+    if (caret.viewport !== undefined && instance.props.multiline === true) {
+      next.set("inputViewportTopLine", integer(caret.viewport.topLine));
+      next.set("inputViewportLeftColumn", integer(caret.viewport.leftColumn));
+      next.set("inputWrap", { kind: "bool", value: true });
+    }
+    const sent = this.#sentCarets.get(instance) ?? new Map<string, SlicePropertyValue>();
+    this.#sentCarets.set(instance, sent);
+    for (const [name, property] of next) {
+      const before = sent.get(name);
+      if (before === undefined || !samePropertyValue(before, property)) {
+        this.#operations.push({
+          kind: "set-property",
+          handle: instance.handle,
+          name,
+          value: property,
+        });
+        sent.set(name, property);
+      }
+    }
+    // A blurred input keeps its viewport (its text stays windowed) but loses caret and selection.
+    for (const name of ["inputCursor", "inputSelectionStart", "inputSelectionEnd"]) {
+      if (next.has(name) || !sent.delete(name)) continue;
+      this.#operations.push({
+        kind: "remove-property",
+        handle: instance.handle,
+        name,
+      });
+    }
   }
 
   /** Sets the scroll row the host chose (wheel, keys); it outlives re-renders until the author changes `offsetRow`. */
@@ -279,7 +344,11 @@ export class DirectSink {
     instance.placed = this.#stamp;
     const owner = instance.parent === null ? null : this.#owner(instance.parent);
     if (!instance.emitted || owner === null) return;
-    this.#operations.push({ kind: "remove", parent: owner.handle, child: instance.handle });
+    this.#operations.push({
+      kind: "remove",
+      parent: owner.handle,
+      child: instance.handle,
+    });
     this.#moved += 1;
   }
 
@@ -432,7 +501,12 @@ export class DirectSink {
     this.#operations.push(
       before === null
         ? { kind: "append", parent: owner.handle, child: handle }
-        : { kind: "insert-before", parent: owner.handle, child: handle, before },
+        : {
+            kind: "insert-before",
+            parent: owner.handle,
+            child: handle,
+            before,
+          },
     );
   }
 
@@ -445,7 +519,11 @@ export class DirectSink {
     const native = child.native;
     if (!child.emitted || native === null) return;
     if (!child.hidden)
-      this.#operations.push({ kind: "remove", parent: owner.handle, child: native });
+      this.#operations.push({
+        kind: "remove",
+        parent: owner.handle,
+        child: native,
+      });
     this.#operations.push({ kind: "delete", handle: native });
   }
 
@@ -523,7 +601,11 @@ export class DirectSink {
 
   #syncText(instance: DirectInstance, text: string): string {
     if (instance.text !== text && instance.emitted) {
-      this.#operations.push({ kind: "set-text", handle: instance.handle, text });
+      this.#operations.push({
+        kind: "set-text",
+        handle: instance.handle,
+        text,
+      });
       if (namesAccessibility(instance)) {
         this.#updated += 1;
         this.#touch(instance);
@@ -621,5 +703,9 @@ export class DirectSink {
 }
 
 function contextOf(instance: DirectInstance): ClassContext {
-  return { component: instance.type, element: instance.kind, owner: instance.owner };
+  return {
+    component: instance.type,
+    element: instance.kind,
+    owner: instance.owner,
+  };
 }

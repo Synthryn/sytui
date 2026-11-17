@@ -239,6 +239,7 @@ function assemblyEvents(
     isInputBound,
     batch: (run) => env.flushSync(run),
     setInputValue: (instance, value) => root.setInputValue(instance, value),
+    setInputCaret: (instance, caret) => root.setInputCaret(instance, caret),
     onStyleNodes: requestFrame,
     scrollTo: (instance, row) => {
       root.scrollTo(instance, row);

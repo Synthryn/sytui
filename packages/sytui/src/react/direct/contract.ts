@@ -67,6 +67,18 @@ export interface ClassPolicy {
   flush(): ClassFlush;
 }
 
+/**
+ * Where a host-edited input's caret is, in UTF-16 offsets of its text; the sink turns it into the
+ * native `input*` properties. A viewport (multiline) windows the wrapped text.
+ */
+export interface DirectInputCaret {
+  readonly focused: boolean;
+  readonly cursor: number;
+  readonly selectionStart: number;
+  readonly selectionEnd: number;
+  readonly viewport?: { readonly topLine: number; readonly leftColumn: number };
+}
+
 /** One host record. Created detached (no ops); native nodes exist only once `emitted`. */
 export interface DirectInstance {
   readonly handle: SliceHandle;
