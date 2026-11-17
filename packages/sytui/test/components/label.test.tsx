@@ -1,6 +1,6 @@
 import { createElement as h } from "react";
 import { describe, expect, it } from "vitest";
-import { Label } from "../../src/components/index.ts";
+import { Input, Label, TextField } from "../../src/components/index.ts";
 import doc from "../../src/components/label/label.doc.tsx";
 import { defineLeafCells } from "./matrix.ts";
 import { mount } from "./support.ts";
@@ -19,6 +19,13 @@ describe("Label", () => {
     const view = await mount(h(Label, null, "Email"));
     expect(view.getByText("Email")).toBeDefined();
     expect(view.accessibility().nodes.some((node) => node.name === "Email")).toBe(false);
+  });
+
+  it("names a required field's control without its asterisk", async () => {
+    const view = await mount(h(TextField, { isRequired: true }, h(Label, null, "Email"), h(Input)));
+    expect(view.frame()).toMatch(/^Email \*$/mu);
+    expect(view.getByRole("textbox", { name: "Email", exact: true, required: true })).toBeDefined();
+    expect(view.accessibility().nodes.filter((node) => node.name === "Email")).toHaveLength(1);
   });
 
   it("takes className and children as functions of the render values", async () => {

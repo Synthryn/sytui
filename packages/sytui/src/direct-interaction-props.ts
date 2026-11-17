@@ -246,7 +246,8 @@ export function accessibilitySource(
       ? "textbox"
       : pressable
         ? "button"
-        : label !== null || labelledBy.text.length > 0
+        : // A text run's own `aria-label` only names it for the elements that reference it.
+          (label !== null && instance.kind !== "text") || labelledBy.text.length > 0
           ? "group"
           : null);
   if (role === null) return null;

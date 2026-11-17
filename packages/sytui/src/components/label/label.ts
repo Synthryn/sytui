@@ -47,11 +47,16 @@ export function Label(props: LabelProps): ReactElement {
     defaultClassName: LABEL_CLASS_NAME,
   });
   const onPointerDown = merged.onPointerDown ?? field?.focusControl;
+  // The marker is decoration (the control publishes `aria-required`): a text label names its
+  // control without it, and stays out of the accessibility tree itself.
+  const markerFreeName =
+    isRequired && typeof resolved.children === "string" ? { "aria-label": resolved.children } : {};
   return createElement(
     "span",
     toIntrinsicProps({
       ...merged,
       ...resolved,
+      ...markerFreeName,
       ...(onPointerDown === undefined ? {} : { onPointerDown }),
       ref,
     }),

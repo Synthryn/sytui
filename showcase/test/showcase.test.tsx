@@ -90,9 +90,10 @@ describe("page grouping", () => {
 
   it("leads the Menu page with a trigger that opens the menu", async () => {
     const view = await mount(110, 60, "menu");
-    expect(view.queryByRole("menuitem", { name: "Cut" })).toBeNull();
-    await view.user.press(view.getByRole("button", { name: "Edit" }));
-    expect(view.queryByRole("menuitem", { name: "Cut" })).not.toBeNull();
+    // The page's variants show open menus with the same items, so the trigger's own state is the proof.
+    expect(view.queryByRole("button", { name: "Edit", expanded: true })).toBeNull();
+    await view.user.press(view.getByRole("button", { name: "Edit", expanded: false }));
+    expect(view.queryByRole("button", { name: "Edit", expanded: true })).not.toBeNull();
   });
 });
 
