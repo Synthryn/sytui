@@ -3,19 +3,15 @@
 // output is replayed through the protocol model. Frame boundaries are idle
 // gaps between PTY reads because this host does not yet emit mode 2026.
 import assert from "node:assert/strict";
-import { readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
 import { test } from "node:test";
-import { fileURLToPath } from "node:url";
+import { cardsCellProblems } from "./cards-cells.mjs";
 import { noisePng } from "./fixtures/noise-png.mjs";
 import { ptySkip, runScenario } from "./harness.mjs";
 import { decodeRgbaUploads, replayGraphics } from "./kitty-model.mjs";
 import { renderCells } from "./screen-model.mjs";
 
-const HERE = fileURLToPath(new URL(".", import.meta.url));
 const skip = ptySkip();
 const VIEWPORT = Object.freeze({ columns: 100, rows: 30 });
-const GOLDEN = join(HERE, "fixtures", "golden", "cards-cell-100x30.txt");
 const ALT_SCREEN_EXIT = "\u001b[?1049l";
 const MOUSE_OFF = "\u001b[?1003l";
 
@@ -59,18 +55,14 @@ void test(
 );
 
 void test(
-  "startup without graphics proof stays on the cell route and matches the golden",
+  "startup without graphics proof stays on the cell route and shows the cards",
   { skip },
   () => {
     const run = runScenario("cards", { silent: true, term: "xterm-256color" });
     const replay = analyze(run);
     assert.equal(run.exit, 0);
     assert.equal(replay.commands.length, 0, "a non-graphics terminal must receive no APC at all");
-    const rows = `${renderCells(run.transcript, VIEWPORT).join("\n")}\n`;
-    if (process.env.SYTUI_QUAL_UPDATE === "1") {
-      writeFileSync(GOLDEN, rows);
-    }
-    assert.equal(rows, readFileSync(GOLDEN, "utf8"));
+    assert.deepEqual(cardsCellProblems(renderCells(run.transcript, VIEWPORT), VIEWPORT), []);
   },
 );
 

@@ -4,18 +4,14 @@
 // A reply-less placement proves neither z-order nor text coexistence, so the host must keep
 // card surfaces on cells.
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { test } from "node:test";
-import { fileURLToPath } from "node:url";
+import { cardsCellProblems } from "./cards-cells.mjs";
 import { ptySkip, runScenario } from "./harness.mjs";
 import { replayGraphics } from "./kitty-model.mjs";
 import { renderCells } from "./screen-model.mjs";
 
-const HERE = fileURLToPath(new URL(".", import.meta.url));
 const skip = ptySkip();
 const VIEWPORT = Object.freeze({ columns: 100, rows: 30 });
-const GOLDEN = join(HERE, "fixtures", "golden", "cards-cell-100x30.txt");
 
 void test(
   "a terminal that answers capability queries but not placement proofs gets cards as cells",
@@ -32,9 +28,6 @@ void test(
     assert.deepEqual(replay.violations, []);
     assert.deepEqual(replay.leftoverImages, [], "the proof's own image is freed");
     assert.deepEqual(replay.leftoverPlacements, []);
-    assert.equal(
-      `${renderCells(run.transcript, VIEWPORT).join("\n")}\n`,
-      readFileSync(GOLDEN, "utf8"),
-    );
+    assert.deepEqual(cardsCellProblems(renderCells(run.transcript, VIEWPORT), VIEWPORT), []);
   },
 );

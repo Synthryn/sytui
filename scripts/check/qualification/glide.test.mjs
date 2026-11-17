@@ -2,7 +2,7 @@
 // bg-primary`, square corners) and the `SharedElement` of the SharedElementTransition demo are cells
 // at rest and an image placement while they glide. Each page of the built showcase is opened under
 // the PTY harness, one click starts a move, and every frame from the click on is composed the way
-// `showcase-pixels.test.mjs` composes its screens. The element is the primary colour in the rows
+// `showcase-frame.mjs` composes screens. The element is the primary colour in the rows
 // it moves in: where an opaque image pixel covers the screen a placement shows it, elsewhere the
 // cell backgrounds do.
 //

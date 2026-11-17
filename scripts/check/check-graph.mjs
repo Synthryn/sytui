@@ -20,7 +20,7 @@ export const NATIVE_CARGO_JOBS_MAX = 4;
 const COMPOUND_SHELL = /\|\||[;|`]|\$\(/u;
 const PREPARED_RUNNER = /^node (?:\.\.\/)*scripts\/check\/run-prepared-package-tests\.mjs$/u;
 const NODE_TEST = /^node --test((?: --\S+)*) (\S.*)$/u;
-// Pseudo-terminal suites, including the pixel qualification suites, run one at a time.
+// Pseudo-terminal suites, run one at a time.
 const PTY_TEST = /pty|qualification/iu;
 // Steps that run cargo against the shared target directory. Cargo serialises them on its
 // build-directory lock, so a step that waits there burns its own wall-clock timeout.

@@ -1,9 +1,8 @@
-// Shared by the showcase pixel suites: open the built showcase under the PTY harness, compose the
-// screen it left into one image, and compare that image with a PNG golden.
+// Shared by the showcase qualification suites: open the built showcase under the PTY harness and
+// compose the screen it left into one image to measure.
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join, relative } from "node:path";
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 import {
   afterDrawn,
   appNode,
@@ -16,18 +15,9 @@ import {
   skipOrRequire,
 } from "./harness.mjs";
 import { decodeRgbaUploads, parseGraphicsStream, shownRect } from "./kitty-model.mjs";
-import { decodePng, encodePng } from "./png.mjs";
 import { renderStyledCells } from "./screen-model.mjs";
 
 export const SHOWCASE_MAIN = join(REPOSITORY_ROOT, "showcase", "dist", "main.js");
-export const GOLDEN_DIRECTORY = join(
-  REPOSITORY_ROOT,
-  "scripts",
-  "check",
-  "qualification",
-  "fixtures",
-  "golden",
-);
 export const skip = skipOrRequire(
   ptyUnavailableReason() ??
     (existsSync(SHOWCASE_MAIN) ? undefined : "build showcase first (npm run build)"),
@@ -151,73 +141,4 @@ export function compose(run, screen, end = run.stepOffsets.at(-1).offset) {
     }
   }
   return { width, height, rgba: canvas, placed };
-}
-
-/**
- * `expected`, `actual` and a dimmed `actual` with every differing pixel in magenta, side by side.
- * Returns the count of differing pixels with the picture.
- */
-function sideBySide(expected, actual) {
-  const { width, height } = actual;
-  const rgba = Buffer.alloc(width * 3 * height * 4, 255);
-  let differing = 0;
-  for (let y = 0; y < height; y += 1) {
-    const from = y * width * 4;
-    const to = from * 3;
-    expected.rgba.copy(rgba, to, from, from + width * 4);
-    actual.rgba.copy(rgba, to + width * 4, from, from + width * 4);
-    for (let x = 0; x < width * 4; x += 4) {
-      const differs = expected.rgba.readUInt32BE(from + x) !== actual.rgba.readUInt32BE(from + x);
-      if (differs) differing += 1;
-      for (let channel = 0; channel < 3; channel += 1) {
-        rgba[to + width * 8 + x + channel] = differs
-          ? [255, 0, 255][channel]
-          : actual.rgba[from + x + channel] >> 2;
-      }
-    }
-  }
-  return { differing, png: encodePng(width * 3, height, rgba) };
-}
-
-/**
- * Compare `image` with the PNG at `golden`. A mismatch names `name`, the count of differing
- * pixels and the golden, and leaves this run's image and a side-by-side picture to open.
- * `SYTUI_QUAL_UPDATE=1` rewrites the golden first.
- */
-export function assertGolden(golden, name, image) {
-  if (process.env.SYTUI_QUAL_UPDATE === "1") {
-    writeFileSync(golden, encodePng(image.width, image.height, image.rgba));
-  }
-  const update = [
-    "  if the change is intended, run from the repository root",
-    `    SYTUI_QUAL_UPDATE=1 node --test ${relative(REPOSITORY_ROOT, process.argv[1] ?? "")}`,
-    "  then look at the PNGs and commit them",
-  ].join("\n");
-  assert.ok(existsSync(golden), `${name}: no golden at ${golden}\n${update}`);
-  const expected = decodePng(readFileSync(golden));
-  if (expected.rgba.equals(image.rgba) && expected.width === image.width) return;
-  const directory = mkdtempSync(join(tmpdir(), "sytui-pixels-"));
-  const actual = join(directory, `${name}.actual.png`);
-  writeFileSync(actual, encodePng(image.width, image.height, image.rgba));
-  const lines = [`  golden: ${golden}`, `  this run: ${actual}`];
-  if (expected.width !== image.width || expected.height !== image.height) {
-    assert.fail(
-      [
-        `${name}: ${String(image.width)}x${String(image.height)} px, the golden is ${String(expected.width)}x${String(expected.height)} px`,
-        ...lines,
-        update,
-      ].join("\n"),
-    );
-  }
-  const compared = sideBySide(expected, image);
-  const diff = join(directory, `${name}.diff.png`);
-  writeFileSync(diff, compared.png);
-  assert.fail(
-    [
-      `${name}: ${String(compared.differing)} of ${String(image.width * image.height)} pixels differ`,
-      ...lines,
-      `  side by side (golden | this run | differing pixels in magenta): ${diff}`,
-      update,
-    ].join("\n"),
-  );
 }

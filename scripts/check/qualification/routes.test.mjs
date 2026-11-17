@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { gzipSync } from "node:zlib";
 import process from "node:process";
 import { after, test } from "node:test";
+import { cardsCellProblems } from "./cards-cells.mjs";
 import { appNode, ptySkip, REPOSITORY_ROOT, SCENARIO_APP } from "./harness.mjs";
 import { replayGraphics } from "./kitty-model.mjs";
 import { renderCells } from "./screen-model.mjs";
@@ -68,10 +69,6 @@ void test(
 const ssh = sshConfiguration();
 const sshSkip = noPty || ssh.skip || false;
 const VIEWPORT = { columns: 100, rows: 30 };
-const GOLDEN = join(
-  REPOSITORY_ROOT,
-  "scripts/check/qualification/fixtures/golden/cards-cell-100x30.txt",
-);
 const RESIZE_AT = 3.5;
 const RESIZED = { columns: 70, rows: 20 };
 const RECEIPTS = join(REPOSITORY_ROOT, "scripts/check/qualification/receipts");
@@ -100,7 +97,7 @@ const cellScreen = (run) => {
   const text = run.transcript.toString("latin1");
   const exit = text.lastIndexOf("\u001b[?1049l");
   const app = Buffer.from(exit < 0 ? text : text.slice(0, exit), "latin1");
-  return `${renderCells(app, VIEWPORT).join("\n")}\n`;
+  return renderCells(app, VIEWPORT);
 };
 const replayOf = (run, viewport = VIEWPORT, transcript = run.transcript) =>
   replayGraphics(transcript, viewport, run.frameBoundaries);
@@ -128,14 +125,14 @@ void test(
 );
 
 void test(
-  "ssh: no graphics reply falls back to cells that match the golden",
+  "ssh: no graphics reply falls back to cells that show the cards",
   { skip: sshSkip },
   () => {
     const run = sshCells();
     const replay = replayOf(run);
     assert.equal(run.exit, 0);
     assert.equal(replay.commands.length, 0, "a non-graphics terminal must receive no APC at all");
-    assert.equal(cellScreen(run), readFileSync(GOLDEN, "utf8"));
+    assert.deepEqual(cardsCellProblems(cellScreen(run), VIEWPORT), []);
   },
 );
 
@@ -237,7 +234,7 @@ void test(
         graphicsRoute: replay.contentUploads >= 1,
         noProtocolViolations: replay.violations.length === 0,
         noLeftoverImagesAfterExit: replay.leftoverImages.length === 0,
-        cellFallbackMatchesGolden: cellScreen(cells) === readFileSync(GOLDEN, "utf8"),
+        cellFallbackShowsCards: cardsCellProblems(cellScreen(cells), VIEWPORT).length === 0,
         resizeLeavesNoImages: replayOf(resized, RESIZED).leftoverImages.length === 0,
       },
       graphics: { uploads: replay.uploads, contentUploads: replay.contentUploads },

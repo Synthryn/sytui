@@ -344,14 +344,6 @@ void test("previously orphaned suites are gated with terminal resource isolation
   }
 });
 
-void test("the page pixel goldens are one gated terminal step", () => {
-  const pages = graphOf(ROOT).tasks.filter((task) =>
-    task.command.includes("showcase-pages.pixels.mjs"),
-  );
-  assert.equal(pages.length, 1);
-  assert.ok(pages[0]?.locks.includes("pty"), "it never overlaps a timing-sensitive terminal suite");
-});
-
 void test("every qualification test file is run by the showcase qualification step", () => {
   const directory = join(ROOT, "scripts", "check", "qualification");
   const gated = graphOf(ROOT)
