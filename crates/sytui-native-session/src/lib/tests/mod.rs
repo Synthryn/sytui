@@ -7,6 +7,7 @@ mod frame_inspection;
 mod hit_paint_order;
 mod input;
 mod input_caret;
+mod input_stream_corpus;
 mod media_payload;
 mod presentation_baseline;
 mod queue;
