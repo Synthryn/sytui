@@ -83,10 +83,10 @@ export default {
     },
     {
       name: "size",
-      type: '"sm" | "lg"',
-      default: '"lg"',
+      type: '"sm" | "md" | "lg"',
+      default: '"md"',
       description:
-        "Inside a field the group draws the field's box: large is three rows tall, small is one row. The input in the group takes the same size.",
+        "Inside a field the group draws the field's box: medium is three rows tall, large five, small one. The input and the buttons in the group take the same size.",
     },
     {
       name: "aria-label",

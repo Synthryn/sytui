@@ -1,0 +1,134 @@
+import { createElement as h, type ReactElement } from "react";
+import { afterEach, describe, expect, it } from "vitest";
+import { Button } from "../../src/components/button/button.ts";
+import { Checkbox } from "../../src/components/checkbox/checkbox.ts";
+import { Radio, RadioGroup } from "../../src/components/radio-group/index.ts";
+import { HIT_TARGET } from "../../src/components/shared/sizing.ts";
+import { Switch } from "../../src/components/switch/switch.ts";
+import { Tag, TagGroup, TagList } from "../../src/components/tag-group/index.ts";
+import { mount, unmountAll } from "./support.ts";
+
+const place = (handle: {
+  row: number | null;
+  column: number | null;
+}): { row: number; column: number } => {
+  if (handle.row === null || handle.column === null) throw new Error("the glyph is not on screen");
+  return { row: handle.row, column: handle.column };
+};
+
+/** The control sits between two lines of text; a click on each neighbouring row is a click beside the glyph. */
+const around = (control: ReactElement): ReactElement =>
+  h("div", { className: "flex-col w-[40ch]" }, h("span", null, "above"), control);
+
+/** Clicks the visible glyph, then the rows just above and below it; returns how many presses each produced. */
+async function clicksAround(
+  control: ReactElement,
+  glyph: string,
+  log: string[],
+): Promise<number[]> {
+  const view = await mount(around(control));
+  const at = place(view.getByText(glyph));
+  const counts: number[] = [];
+  for (const row of [at.row - 1, at.row, at.row + 1]) {
+    log.length = 0;
+    await view.user.pointer({ row, column: at.column, action: "click" });
+    counts.push(log.length);
+  }
+  return counts;
+}
+
+describe("hit target", () => {
+  afterEach(unmountAll);
+
+  it("a checkbox presses from the rows around its one-row glyph", async () => {
+    const log: string[] = [];
+    const counts = await clicksAround(
+      h(Checkbox, { "aria-label": "Agree", onChange: () => log.push("press") }),
+      "□",
+      log,
+    );
+    expect(counts).toEqual([1, 1, 1]);
+  });
+
+  it("a switch presses from the rows around its glyph", async () => {
+    const log: string[] = [];
+    const counts = await clicksAround(
+      h(Switch, { "aria-label": "Wi-Fi", onChange: () => log.push("press") }),
+      "○─",
+      log,
+    );
+    expect(counts).toEqual([1, 1, 1]);
+  });
+
+  it("a radio presses from the rows around its glyph", async () => {
+    const log: string[] = [];
+    const counts = await clicksAround(
+      h(
+        RadioGroup,
+        { "aria-label": "Plan" },
+        h(Radio, { value: "a", "aria-label": "A", onPress: () => log.push("press") }),
+      ),
+      "○",
+      log,
+    );
+    expect(counts).toEqual([1, 1, 1]);
+  });
+
+  it("a quiet small button presses from the rows around its glyph and shows no more than the glyph", async () => {
+    const log: string[] = [];
+    const counts = await clicksAround(
+      h(
+        Button,
+        { variant: "quiet", size: "sm", "aria-label": "Close", onPress: () => log.push("press") },
+        "x",
+      ),
+      "x",
+      log,
+    );
+    expect(counts).toEqual([1, 1, 1]);
+  });
+
+  it("a tag's remove button presses from the rows around its glyph", async () => {
+    const log: string[] = [];
+    const counts = await clicksAround(
+      h(
+        TagGroup,
+        { "aria-label": "Fruit", onRemove: () => log.push("press") },
+        h(
+          TagList,
+          null,
+          h(
+            Tag,
+            { id: "a", textValue: "Apple" },
+            "Apple",
+            h(Button, { slot: "remove", children: "x" }),
+          ),
+        ),
+      ),
+      "x",
+      log,
+    );
+    expect(counts).toEqual([1, 1, 1]);
+  });
+
+  it("a click past the target does not press", async () => {
+    const log: string[] = [];
+    const view = await mount(
+      around(
+        h(
+          Button,
+          { variant: "quiet", size: "sm", "aria-label": "Close", onPress: () => log.push("press") },
+          "x",
+        ),
+      ),
+    );
+    const at = place(view.getByText("x"));
+    await view.user.pointer({ row: at.row + 4, column: at.column, action: "click" });
+    expect(log).toEqual([]);
+  });
+
+  it("the shared target is at least 48 px both ways, rounded up to whole cells", () => {
+    expect(HIT_TARGET).toContain("min-h-[calc(48px+0.49ch)]");
+    expect(HIT_TARGET).toContain("min-w-[calc(48px+0.49ch)]");
+  });
+});

@@ -129,7 +129,7 @@ describe("field size", () => {
     expect(invalid).not.toEqual(border);
     expect([edge(0), edge(2), edge(3), edge(5)]).toEqual([border, border, invalid, invalid]);
     // The ring is at the edges of the group, outside both steppers.
-    expect(view.frame().split("\n")[1]).toMatch(/^│ - {3}7 +\+ │$/u);
+    expect(view.frame().split("\n")[1]).toMatch(/^│ {2}- {4}7 +\+ {2}│$/u);
     await view.user.keyboard("{Tab}");
     const focused = edge(1);
     expect(focused).not.toEqual(border);

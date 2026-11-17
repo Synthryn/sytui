@@ -23,7 +23,7 @@ import { focusedText, names } from "./list-support.ts";
 import { defineLeafCells } from "./matrix.ts";
 import { mount, unmountAll, type Mounted } from "./support.ts";
 
-const SIZE = { columns: 60, rows: 16 };
+const SIZE = { columns: 60, rows: 24 };
 
 const docPath = (file: string): string =>
   new URL(`../../src/components/menu/${file}`, import.meta.url).pathname;

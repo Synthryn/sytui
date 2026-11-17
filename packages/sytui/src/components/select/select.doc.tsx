@@ -182,10 +182,10 @@ export default {
     },
     {
       name: "size",
-      type: '"sm" | "lg"',
-      default: '"lg"',
+      type: '"sm" | "md" | "lg"',
+      default: '"md"',
       description:
-        "The height of the trigger Button, which is styled as a field: large is three rows tall, small is one row. A className on the Button replaces that styling.",
+        "The height of the trigger Button, which is styled as a field: medium is three rows tall, large five, small one. A className on the Button replaces that styling.",
     },
     { name: "isDisabled", type: "boolean", default: "false", description: "Cannot be opened." },
     {

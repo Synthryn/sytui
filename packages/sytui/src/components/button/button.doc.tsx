@@ -73,10 +73,10 @@ export default {
     },
     {
       name: "size",
-      type: '"sm" | "lg"',
-      default: '"lg"',
+      type: '"sm" | "md" | "lg"',
+      default: '"md"',
       description:
-        "Large adds a row above and below the label; small is one row, for a button inside a field, a row or a toolbar.",
+        "Medium adds a row above and below the label (three rows, the height of a field and a select, so they line up in one row); large adds two; small is one row. A quiet small button keeps a 48 px hit target around its glyph.",
     },
     {
       name: "isDisabled",

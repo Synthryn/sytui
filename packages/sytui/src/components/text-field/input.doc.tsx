@@ -75,10 +75,10 @@ export default {
     },
     {
       name: "size",
-      type: '"sm" | "lg"',
-      default: '"lg"',
+      type: '"sm" | "md" | "lg"',
+      default: '"md"',
       description:
-        "Large is three rows tall with the text on the middle row; small is one row, for a field in a table cell or a toolbar.",
+        "Medium is three rows tall with the text on the middle row; large is five; small is one row, for a field in a table cell or a toolbar.",
     },
     {
       name: "isDisabled",

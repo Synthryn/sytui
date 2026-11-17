@@ -1,3 +1,4 @@
+import { useHitTarget } from "../shared/sizing.ts";
 import {
   createContext,
   createElement,
@@ -76,6 +77,7 @@ const BACKWARD_KEYS: ReadonlySet<string> = new Set(["arrowup", "arrowleft", "up"
 
 /** One choice of a `RadioGroup`; Space or a click selects it, the arrow keys move between radios. */
 export function Radio(props: RadioProps): ReactElement {
+  const hit = useHitTarget();
   const [merged, ref] = useContextProps(props, props.ref, RadioContext);
   const state = useContext(RadioGroupStateContext);
   const roving = useContext(RadioRovingContext);
@@ -140,7 +142,7 @@ export function Radio(props: RadioProps): ReactElement {
     role: "radio",
     props: merged,
     values,
-    defaultClassName: RADIO_CLASS_NAME,
+    defaultClassName: `${RADIO_CLASS_NAME} ${hit.glyph}`,
     indicator: createElement(
       "span",
       { key: "indicator", className: tone },

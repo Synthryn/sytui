@@ -15,7 +15,7 @@ export type TextAreaProps = InputProps;
 export const TextAreaContext = createSlotContext<TextAreaProps, DirectHandle>();
 
 /** `Input` at its default size, with the padding of its text and room for four lines. */
-export const TEXT_AREA_CLASS_NAME = `min-w-[12ch] h-[6rem] ${fieldSurface("focused")} ${FIELD_SIZE_CLASS_NAMES.lg}`;
+export const TEXT_AREA_CLASS_NAME = `min-w-[12ch] h-[6rem] ${fieldSurface("focused")} ${FIELD_SIZE_CLASS_NAMES.md}`;
 
 /** A multi-line text input: Enter inserts a newline, Up and Down move the caret between lines. Compose it in a `TextField`. */
 export function TextArea(props: TextAreaProps): ReactElement {

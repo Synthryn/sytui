@@ -305,7 +305,6 @@ function toggleButtonProps(input: ToggleInput): ButtonProps {
     excludeFromTabOrder: true,
     isDisabled: input.isUnavailable,
     "aria-label": comboBoxString(input.locale, "showSuggestions"),
-    size: "sm",
     "aria-haspopup": "listbox",
     "aria-expanded": state.isOpen,
     onPress: () => {

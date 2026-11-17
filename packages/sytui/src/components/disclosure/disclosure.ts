@@ -74,7 +74,6 @@ export function Disclosure(props: DisclosureProps): ReactElement {
     slots: {
       [DEFAULT_SLOT]: {},
       trigger: {
-        size: "sm",
         variant: state.isExpanded ? "primary" : "secondary",
         id: panel.triggerId,
         "aria-expanded": state.isExpanded,

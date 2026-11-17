@@ -1,4 +1,5 @@
 import type { ReactElement } from "react";
+import { HIT_TARGET_HEIGHT } from "../shared/sizing.ts";
 import type { Key } from "react-stately";
 import { defineCollectionItem, itemNode } from "../shared/collections/index.ts";
 import type { StateEvent } from "../shared/events.ts";
@@ -29,8 +30,7 @@ export interface MenuItemProps extends RenderProps<MenuItemRenderProps> {
 }
 
 /** Default utilities (theme tokens only; hover, focus and selection shades come from `data-*`). */
-export const MENU_ITEM_CLASS_NAME =
-  "flex px-2 rounded-lg text-foreground data-[hovered]:bg-muted data-[focus-visible]:underline data-[focus-visible]:bg-muted data-[selected]:bg-accent data-[selected]:text-accent-foreground data-[disabled]:text-muted-foreground";
+export const MENU_ITEM_CLASS_NAME = `flex px-2 ${HIT_TARGET_HEIGHT} rounded-lg text-foreground data-[hovered]:bg-muted data-[focus-visible]:underline data-[focus-visible]:bg-muted data-[selected]:bg-accent data-[selected]:text-accent-foreground data-[disabled]:text-muted-foreground`;
 
 /**
  * One command of a `Menu`. The `Menu` renders it: this element only describes the item (its `id`

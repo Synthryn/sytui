@@ -13,6 +13,7 @@ import tagDoc from "../../src/components/tag-group/tag.doc.tsx";
 import { checkDoc, DOC_TIMEOUT } from "./check-doc.ts";
 import { defineLeafCells } from "./matrix.ts";
 import { cellOf, lineOf } from "./grid-support.ts";
+
 import { unmountAll } from "./support.ts";
 
 const docPath = (name: string): string =>
@@ -185,7 +186,11 @@ describe("TagGroup", () => {
     const log: Key[][] = [];
     const view = await mountList(h(Removable, { initial: ["Apple", "Banana", "Cherry"], log }));
     await view.user.keyboard("{Tab}");
-    await view.user.pointer(cellOf(view, "Banana", "x", true));
+    // The remove button is centred in a two-row target: the press lands on the glyph's column from the tag's text row.
+    const row = lineOf(view, "Banana");
+    const lines = view.frame().split("\n");
+    const glyph = String(lines.at(row + 1)).indexOf("x", String(lines.at(row)).indexOf("Banana"));
+    await view.user.pointer({ row, column: glyph });
     expect(log).toEqual([["banana"]]);
     expect(view.queryByText("Banana", { exact: false })).toBeNull();
     expect(focusedText()).toContain("Cherry");

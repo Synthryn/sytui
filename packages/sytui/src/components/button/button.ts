@@ -4,6 +4,8 @@ import type { DirectHandle } from "../../react/index.ts";
 import type { KeyboardEvent, PressEvent, StateEvent } from "../shared/events.ts";
 import { FormStateContext } from "../form/form-context.ts";
 import { useFocusable } from "../shared/focus.ts";
+import { useFieldSize } from "../shared/field-surface.ts";
+import { CONTROL_PADDING, useHitTarget, type ControlSize } from "../shared/sizing.ts";
 import { useHover } from "../shared/hover.ts";
 import { usePress } from "../shared/press.ts";
 import {
@@ -26,7 +28,7 @@ export interface ButtonRenderProps extends RenderValues {
 export type ButtonVariant = "primary" | "secondary" | "destructive" | "quiet";
 
 /** `"sm"` is one row tall; `"lg"` adds a row above and below its label, like a button on a web page. */
-export type ButtonSize = "sm" | "lg";
+export type ButtonSize = ControlSize;
 
 export interface ButtonProps extends RenderProps<ButtonRenderProps> {
   id?: string;
@@ -83,11 +85,16 @@ export const BUTTON_VARIANT_CLASS_NAMES: Readonly<Record<ButtonVariant, string>>
 
 /** Padding of each size: vertical padding comes in whole rows. */
 export const BUTTON_SIZE_CLASS_NAMES: Readonly<Record<ButtonSize, string>> = Object.freeze({
-  sm: "px-2",
-  lg: "px-4 py-[16px] font-medium",
+  sm: CONTROL_PADDING.sm,
+  md: `${CONTROL_PADDING.md} font-medium`,
+  lg: `${CONTROL_PADDING.lg} font-medium`,
 });
 
-const DEFAULT_BUTTON_SIZE: ButtonSize = "lg";
+const DEFAULT_BUTTON_SIZE: ButtonSize = "md";
+
+/** A quiet small button draws only its glyph, so its box is the 48 px hit target around it. */
+const buttonHitTarget = (variant: ButtonVariant, size: ButtonSize, target: string): string =>
+  variant === "quiet" && size === "sm" ? ` justify-center ${target}` : "";
 
 /** Default utilities of the default (`primary`) variant at the default size. */
 export const BUTTON_CLASS_NAME = `${BUTTON_VARIANT_CLASS_NAMES.primary} ${BUTTON_SIZE_CLASS_NAMES[DEFAULT_BUTTON_SIZE]}`;
@@ -125,10 +132,13 @@ export function Button(props: ButtonProps): ReactElement {
     isDisabled,
     isPending,
   };
+  const size = useFieldSize(merged.size);
+  const hit = useHitTarget();
+  const variant = merged.variant ?? "primary";
   const resolved = useRenderProps({
     ...merged,
     values,
-    defaultClassName: `${BUTTON_VARIANT_CLASS_NAMES[merged.variant ?? "primary"]} ${BUTTON_SIZE_CLASS_NAMES[merged.size ?? DEFAULT_BUTTON_SIZE]}`,
+    defaultClassName: `${BUTTON_VARIANT_CLASS_NAMES[variant]} ${BUTTON_SIZE_CLASS_NAMES[size]}${buttonHitTarget(variant, size, hit.glyph)}`,
   });
   const { children, ...rest } = resolved;
   const labelled = useNoColorBrackets(children);

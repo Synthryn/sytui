@@ -221,7 +221,6 @@ export function NumberField(props: NumberFieldProps): ReactElement {
     can: boolean,
   ): ButtonProps => ({
     ...repeat,
-    size: "sm",
     variant: "secondary",
     "aria-label": label,
     children: glyph,

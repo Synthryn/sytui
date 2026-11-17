@@ -1,3 +1,4 @@
+import { HitTargetContext } from "../shared/sizing.ts";
 import {
   createElement,
   Fragment,
@@ -67,7 +68,7 @@ export interface GridListProps<T = object> extends ListCollectionProps<T>, ListB
 export const GRID_LIST_CLASS_NAME = "flex flex-col";
 
 /** The cell holding a row's content. */
-const GRID_CELL_CLASS_NAME = "flex flex-row gap-1";
+const GRID_CELL_CLASS_NAME = "flex flex-row items-center gap-1";
 
 const gridListString = defineStrings<"select">({
   en: { select: "Select" },
@@ -113,6 +114,7 @@ function GridListRow(props: {
   const { children, ...resolved } = item.resolved;
   const { isDisabled } = item.values;
   const contexts = [
+    provide(HitTargetContext, "width"),
     provide(CheckboxContext, {
       slots: {
         [DEFAULT_SLOT]: {},
