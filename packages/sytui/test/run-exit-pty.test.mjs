@@ -66,10 +66,7 @@ test(
     );
     const summary = JSON.stringify(output.slice(-400));
     assert.ok(output.includes("run-exit-ready"), `the app never rendered: ${summary}`);
-    assert.ok(
-      output.includes("SYTUI_RUN_EXIT:closed"),
-      `run did not settle closed: ${summary}`,
-    );
+    assert.ok(output.includes("SYTUI_RUN_EXIT:closed"), `run did not settle closed: ${summary}`);
     assert.ok(
       output.includes("SYTUI_PTY_TERMIOS_RESTORED:yes"),
       `termios not restored: ${summary}`,
