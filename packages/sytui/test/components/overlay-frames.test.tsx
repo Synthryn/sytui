@@ -20,16 +20,11 @@ const SIZE = { columns: 60, rows: 16 };
 const options = (): ReactElement[] =>
   ["Apple", "Banana"].map((name) => h(ListBoxItem, { id: name.toLowerCase(), key: name }, name));
 
-/**
- * name, the key that opens it, writes to open, and the page. A menu and a select move focus onto
- * their first item after the layout reports the popup, which is a second visible write (the
- * highlight); the other surfaces present everything in one.
- */
-const surfaces: readonly (readonly [string, string, number, ReactElement])[] = [
+/** name, the key that opens it, and the page: each opens and closes in one presented frame. */
+const surfaces: readonly (readonly [string, string, ReactElement])[] = [
   [
     "menu",
     "{Enter}",
-    2,
     h(
       MenuTrigger,
       null,
@@ -40,7 +35,6 @@ const surfaces: readonly (readonly [string, string, number, ReactElement])[] = [
   [
     "select",
     "{Enter}",
-    2,
     h(
       Select,
       null,
@@ -52,7 +46,6 @@ const surfaces: readonly (readonly [string, string, number, ReactElement])[] = [
   [
     "combo box",
     "{ArrowDown}",
-    1,
     h(
       ComboBox,
       null,
@@ -64,7 +57,6 @@ const surfaces: readonly (readonly [string, string, number, ReactElement])[] = [
   [
     "popover",
     "{Enter}",
-    1,
     h(
       DialogTrigger,
       null,
@@ -75,7 +67,6 @@ const surfaces: readonly (readonly [string, string, number, ReactElement])[] = [
   [
     "dialog",
     "{Enter}",
-    1,
     h(
       DialogTrigger,
       null,
@@ -86,7 +77,6 @@ const surfaces: readonly (readonly [string, string, number, ReactElement])[] = [
   [
     "sheet",
     "{Enter}",
-    1,
     h(
       DialogTrigger,
       null,
@@ -114,16 +104,31 @@ describe("overlay presentation", () => {
 
   it.each(surfaces)(
     "%s opens and closes in the expected number of presented frames",
-    async (_name, key, opens, page) => {
+    async (_name, key, page) => {
       const view = await mount(h("view", { className: "flex-col" }, page), {
         ...SIZE,
         painted: true,
       });
       await view.user.keyboard("{Tab}");
-      expect(await frames(view, () => view.user.keyboard(key))).toBe(opens);
+      expect(await frames(view, () => view.user.keyboard(key))).toBe(1);
       expect(await frames(view, () => view.user.keyboard("{Escape}"))).toBe(1);
     },
   );
+
+  it("paints the first menu item focused by the single frame a keyboard open presents", async () => {
+    const view = await mount(
+      h(
+        MenuTrigger,
+        null,
+        h(Button, { id: "trigger" }, "Actions"),
+        h(Popover, null, h(Menu, { "aria-label": "Actions" }, h(MenuItem, { id: "cut" }, "Cut"))),
+      ),
+      { ...SIZE, painted: true },
+    );
+    await view.user.keyboard("{Tab}");
+    expect(await frames(view, () => view.user.keyboard("{Enter}"))).toBe(1);
+    expect(view.cell("Cut").underline).toBe(true);
+  });
 
   it("presents a queued toast in one frame", async () => {
     const queue = new ToastQueue<{ title: string }>();
@@ -143,11 +148,18 @@ describe("overlay presentation", () => {
         }),
       );
     const view = await mount(app(), { ...SIZE, painted: true });
+    let key = "";
     const count = await frames(view, async () => {
-      queue.add({ title: "Saved" });
+      key = queue.add({ title: "Saved" });
       await view.rerender(app());
     });
     expect(count).toBe(1);
+    expect(
+      await frames(view, async () => {
+        queue.close(key);
+        await view.rerender(app());
+      }),
+    ).toBe(1);
   });
 
   it("presents a tooltip in one frame", async () => {
@@ -165,5 +177,6 @@ describe("overlay presentation", () => {
     });
     expect(view.getByText("tip")).toBeDefined();
     expect(count).toBe(1);
+    expect(await frames(view, () => view.user.keyboard("{Escape}"))).toBe(1);
   });
 });

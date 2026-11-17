@@ -57,6 +57,8 @@ export interface DirectFrameSourceOptions {
 
   readonly focusedNode: () => bigint | null;
   readonly defaultFocusTarget: () => bigint | null;
+  /** The node a refused `ref.focus()` waits to focus once publication creates it. */
+  readonly pendingFocus: () => bigint | null;
 
   readonly bind: (host: DirectHostBindings) => void;
   readonly prepare: () => Promise<void>;
@@ -109,6 +111,25 @@ export function createDirectFrameSource(options: DirectFrameSourceOptions): Fram
     publisher.paintFocus(predicted);
     signals.wake = outstanding;
   };
+  /**
+   * A `ref.focus()` on a node this frame creates (a menu's first item) is refused until the frame
+   * lands, and its `onFocus` state would take a second frame. When the staged publication will
+   * hold the node as a live target, deliver the move now: publication applies the request.
+   */
+  const settlePendingFocus = (takeAt: () => DirectCommit | null): void => {
+    const node = options.pendingFocus();
+    if (node === null || publisher.staged === null) return;
+    const live = publisher
+      .peek()
+      .targets.some((t) => t.nodeId === node && t.visible && t.focusable && !t.disabled);
+    if (!live) return;
+    const outstanding = signals.wake;
+    events.focusAhead(node);
+    flushPasses();
+    if (signals.failure !== null) throw signals.failure.error;
+    publisher.restage(takeAt());
+    signals.wake = outstanding;
+  };
   return Object.freeze({
     getSnapshot: (): null => null,
     subscribe: (listener: () => void): (() => void) => {
@@ -133,6 +154,7 @@ export function createDirectFrameSource(options: DirectFrameSourceOptions): Fram
         const takeAt = (): DirectCommit | null => root.take();
         publisher.stage(takeAt());
         settleInitialFocus(takeAt);
+        settlePendingFocus(takeAt);
       } finally {
         signals.framing = false;
         options.profiler?.renderEnd();

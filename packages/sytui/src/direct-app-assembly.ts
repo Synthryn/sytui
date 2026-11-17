@@ -341,6 +341,7 @@ export function createDirectAppAssembly(options: DirectAppAssemblyOptions): Dire
     transactionAllocator,
     focusedNode,
     defaultFocusTarget,
+    pendingFocus: graph.pendingFocusTarget.bind(graph),
     renderRoot,
     bind: hostLink.bind,
     profiler,

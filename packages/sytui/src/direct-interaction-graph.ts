@@ -68,6 +68,8 @@ export interface DirectInteractionGraph
    * a request the node cannot satisfy then is dropped, as is one for a node that unmounted.
    */
   flushFocus(): void;
+  /** The mounted node whose refused focus request `flushFocus` would apply now; null when none is pending or it went stale. */
+  pendingFocusTarget(): bigint | null;
 }
 
 interface Active {
@@ -110,6 +112,12 @@ class Graph implements DirectInteractionGraph {
 
   constructor(options: DirectInteractionGraphOptions) {
     this.#options = options;
+  }
+
+  pendingFocusTarget(): bigint | null {
+    const node = this.#pendingFocus;
+    if (node === null || this.focusedNode() !== this.#pendingFrom) return null;
+    return this.#mounted.has(node) && this.focusedNode() !== node ? node : null;
   }
 
   flushFocus(): void {
