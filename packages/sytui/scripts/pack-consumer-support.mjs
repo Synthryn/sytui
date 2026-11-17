@@ -9,7 +9,7 @@ export function packOfflineExternalPackages(tarballs, entries, additionalNames, 
     entries,
   )) {
     const manifest = JSON.parse(readFileSync(join(directory, "package.json"), "utf8"));
-    const required = { react: "19.3.0", "react-reconciler": "0.34.0", "@types/react": "19.3.0" }[
+    const required = { react: "19.3.1", "react-reconciler": "0.34.0", "@types/react": "19.3.0" }[
       name
     ];
     if (required !== undefined && manifest.version !== required) {

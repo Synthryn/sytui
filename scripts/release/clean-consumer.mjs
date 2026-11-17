@@ -217,7 +217,7 @@ export function checkConsumer(archives) {
           version: "0.0.0",
           private: true,
           type: "module",
-          dependencies: { ...local, react: "19.3.0" },
+          dependencies: { ...local, react: "19.3.1" },
           devDependencies: { "@types/node": "^22", "@types/react": "19.3.0", typescript: "^7.0.2" },
         },
         null,

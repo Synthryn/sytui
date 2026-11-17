@@ -75,7 +75,7 @@ async function run() {
           name: "sytui-packed-native-slice",
           private: true,
           type: "module",
-          dependencies: { sytui: `file:${archive}`, react: "19.3.0" },
+          dependencies: { sytui: `file:${archive}`, react: "19.3.1" },
         },
         null,
         2,

@@ -155,7 +155,7 @@ try {
           name: "sytui-host-runtime-consumer",
           private: true,
           type: "module",
-          dependencies: { ...variant.dependencies, react: "19.3.0" },
+          dependencies: { ...variant.dependencies, react: "19.3.1" },
         },
         null,
         2,

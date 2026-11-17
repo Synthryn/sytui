@@ -366,7 +366,7 @@ function packageManifest(packageName: string): string {
         check: "npm test",
       },
       dependencies: {
-        react: "19.3.0",
+        react: "19.3.1",
         sytui: "0.0.0",
       },
       devDependencies: {

@@ -107,7 +107,7 @@ describe("sytui starter", () => {
       );
 
       const manifest = readRecord(join(first, "package.json"));
-      expect(manifest.dependencies).toEqual({ react: "19.3.0", sytui: "0.0.0" });
+      expect(manifest.dependencies).toEqual({ react: "19.3.1", sytui: "0.0.0" });
       expect(JSON.stringify(manifest.devDependencies)).not.toContain('"@sytui/');
       expect(manifest.scripts).toEqual({
         build: "tsc -p tsconfig.json",
