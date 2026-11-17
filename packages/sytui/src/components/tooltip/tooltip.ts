@@ -73,10 +73,7 @@ function TooltipOverlay(props: TooltipProps & { position: OverlayPosition }): Re
     values,
     defaultClassName: TOOLTIP_CLASS_NAME,
   });
-  const arrow = useMemo(
-    () => ({ placement: position.placement, offset: position.arrowOffset }),
-    [position.placement, position.arrowOffset],
-  );
+  const arrow = useMemo(() => ({ placement: position.placement }), [position.placement]);
   return createElement(
     "overlay",
     toIntrinsicProps(

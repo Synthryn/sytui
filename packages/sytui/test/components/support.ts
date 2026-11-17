@@ -18,6 +18,8 @@ export type Mounted = RenderResult & {
   readonly cell: (label: string) => VirtualCell;
   /** The painted cell at a terminal position; only with `{ painted: true }`. */
   readonly cellAt: (row: number, column: number) => VirtualCell;
+  /** Terminal writes so far, one per presented frame; only with `{ painted: true }`. */
+  readonly writes: () => number;
   /** The terminal cursor, which the focused input puts on its caret; only with `{ painted: true }`. */
   readonly cursor: () => VirtualScreenSnapshot["cursor"];
 };
@@ -36,6 +38,7 @@ export async function mount(
   const apps: SytuiApp<unknown>[] = [];
   let screen: VirtualScreen | null = null;
   let size = "";
+  let written = 0;
   const spy = vi.spyOn(host, "createSourceApp").mockImplementation((appOptions) => {
     const output = appOptions.advanced?.output;
     if (options?.painted === true && output !== undefined) {
@@ -45,6 +48,7 @@ export async function mount(
         if (screen === null || key !== size)
           screen = createVirtualScreen(output.columns ?? 80, output.rows ?? 24);
         size = key;
+        written += 1;
         screen.apply(bytes);
         for (const argument of rest)
           if (typeof argument === "function") Reflect.apply(argument, undefined, []);
@@ -79,6 +83,7 @@ export async function mount(
         if (found === undefined) throw new Error(`no cell at row ${row}, column ${column}`);
         return found;
       },
+      writes: () => written,
       cursor: () => {
         if (screen === null) throw new Error("nothing painted (mount with { painted: true })");
         return screen.snapshot().cursor;

@@ -167,3 +167,44 @@ export function placeOverlay(input: OverlayPlacementInput): OverlayPlacement {
     placement: parsed.align === "center" ? side : `${side} ${parsed.align}`,
   };
 }
+
+/** The side of `trigger` the placed `overlay` lies on, or `fallback` when they overlap. */
+export function placedSide(
+  overlay: PlacementRect,
+  trigger: PlacementRect,
+  fallback: PlacementSide,
+): PlacementSide {
+  if (overlay.row >= trigger.row + trigger.height) return "bottom";
+  if (overlay.row + overlay.height <= trigger.row) return "top";
+  if (overlay.column >= trigger.column + trigger.width) return "right";
+  if (overlay.column + overlay.width <= trigger.column) return "left";
+  return fallback;
+}
+
+/**
+ * The border cell of a placed `overlay` that faces the centre of `trigger`, kept off the corners of
+ * the border where a glyph would replace a corner piece.
+ */
+export function arrowCell(
+  overlay: PlacementRect,
+  trigger: PlacementRect,
+  side: PlacementSide,
+): { readonly column: number; readonly row: number } {
+  const beside = side === "left" || side === "right";
+  const centre = beside
+    ? trigger.row + Math.floor(trigger.height / 2) - overlay.row
+    : trigger.column + Math.floor(trigger.width / 2) - overlay.column;
+  const extent = beside ? overlay.height : overlay.width;
+  const lowest = Math.min(1, extent - 1);
+  const along = Math.max(lowest, Math.min(centre, Math.max(lowest, extent - 2)));
+  if (beside) {
+    return {
+      column: side === "right" ? overlay.column : overlay.column + overlay.width - 1,
+      row: overlay.row + along,
+    };
+  }
+  return {
+    column: overlay.column + along,
+    row: side === "bottom" ? overlay.row : overlay.row + overlay.height - 1,
+  };
+}

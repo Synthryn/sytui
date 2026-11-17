@@ -287,6 +287,11 @@ export interface OverlayProps extends UICommonProps {
   readonly placementRight?: number;
   /** Owner-relative trailing placement in cells. */
   readonly placementBottom?: number;
+  /**
+   * A pointer on the border of the enclosing anchored overlay: the plan puts this overlay on the
+   * border cell facing the anchor's centre.
+   */
+  readonly arrow?: boolean;
 }
 
 export interface CustomSurfaceProps extends UICommonProps {

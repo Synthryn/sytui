@@ -4,7 +4,6 @@ import {
   useContext,
   useMemo,
   useRef,
-  type CSSProperties,
   type ReactElement,
   type Ref,
   type RefObject,
@@ -70,7 +69,6 @@ export const POPOVER_CLASS_NAME =
 /** What an `OverlayArrow` reads from its popover or tooltip. */
 export interface ArrowPlacement {
   placement: PlacementSide;
-  offset: number | null;
 }
 
 export const ArrowContext = createContext<ArrowPlacement | null>(null);
@@ -135,10 +133,7 @@ function PopoverOverlay(props: PopoverOverlayProps): ReactElement {
     values,
     defaultClassName: POPOVER_CLASS_NAME,
   });
-  const arrow = useMemo(
-    () => ({ placement: position.placement, offset: position.arrowOffset }),
-    [position.placement, position.arrowOffset],
-  );
+  const arrow = useMemo(() => ({ placement: position.placement }), [position.placement]);
   return createElement(
     "overlay",
     toIntrinsicProps(
@@ -206,17 +201,10 @@ const POINTERS: Readonly<Record<PlacementSide, string>> = {
   left: "\u25B6",
 };
 
-/** Where the arrow's edge sits relative to the popover's padding box: one cell out, onto the border. */
-const EDGE_OFFSETS: Readonly<Record<PlacementSide, CSSProperties>> = {
-  bottom: { top: "-16px" },
-  top: { bottom: "-16px" },
-  right: { left: "-1ch" },
-  left: { right: "-1ch" },
-};
-
 /**
  * A glyph on the popover's border that points at the trigger. It takes no layout space and assumes
- * the popover has a one-cell border (the default); it appears once the host has placed the popover.
+ * the popover has a one-cell border (the default). The overlay plan places it from the trigger and
+ * the popover's final rectangle, so it appears in the frame that presents the popover.
  */
 export function OverlayArrow(props: OverlayArrowProps): ReactElement | null {
   const arrow = useContext(ArrowContext);
@@ -226,20 +214,11 @@ export function OverlayArrow(props: OverlayArrowProps): ReactElement | null {
     values: { placement },
     defaultChildren: createElement("span", null, POINTERS[placement]),
   });
-  if (arrow === null || arrow.offset === null) return null;
-  // Absolute offsets start inside the border, one cell in from the border box.
-  const along = arrow.offset - 1;
-  const beside = placement === "left" || placement === "right";
-  const style: CSSProperties = {
-    position: "absolute",
-    ...(beside ? { top: `${along * 16}px` } : { left: `${along}ch` }),
-    ...EDGE_OFFSETS[placement],
-    ...resolved.style,
-  };
+  if (arrow === null) return null;
   const { children, ...rest } = resolved;
   return createElement(
-    "div",
-    toIntrinsicProps({ ...rest, style, "aria-hidden": "true", ref: props.ref }),
+    "overlay",
+    toIntrinsicProps({ ...rest, arrow: true, "aria-hidden": "true", ref: props.ref }, ["arrow"]),
     children,
   );
 }

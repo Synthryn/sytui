@@ -1,0 +1,169 @@
+import { createElement as h, type ReactElement } from "react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { Button, Label } from "../../src/components/index.ts";
+import { ComboBox } from "../../src/components/combo-box/index.ts";
+import { Dialog } from "../../src/components/dialog/index.ts";
+import { ListBox, ListBoxItem } from "../../src/components/list-box/index.ts";
+import { Menu, MenuItem, MenuTrigger } from "../../src/components/menu/index.ts";
+import { Modal } from "../../src/components/modal/index.ts";
+import { DialogTrigger, OverlayArrow, Popover } from "../../src/components/popover/index.ts";
+import { Select, SelectValue } from "../../src/components/select/index.ts";
+import { Sheet } from "../../src/components/sheet/index.ts";
+import { Text } from "../../src/components/text/index.ts";
+import { Toast, ToastContent, ToastQueue, ToastRegion } from "../../src/components/toast/index.ts";
+import { Tooltip, TooltipTrigger } from "../../src/components/tooltip/index.ts";
+import { Input } from "../../src/components/text-field/index.ts";
+import { mount, unmountAll, type Mounted } from "./support.ts";
+
+const SIZE = { columns: 60, rows: 16 };
+
+const options = (): ReactElement[] =>
+  ["Apple", "Banana"].map((name) => h(ListBoxItem, { id: name.toLowerCase(), key: name }, name));
+
+/**
+ * name, the key that opens it, writes to open, and the page. A menu and a select move focus onto
+ * their first item after the layout reports the popup, which is a second visible write (the
+ * highlight); the other surfaces present everything in one.
+ */
+const surfaces: readonly (readonly [string, string, number, ReactElement])[] = [
+  [
+    "menu",
+    "{Enter}",
+    2,
+    h(
+      MenuTrigger,
+      null,
+      h(Button, { id: "trigger" }, "Actions"),
+      h(Popover, null, h(Menu, { "aria-label": "Actions" }, h(MenuItem, { id: "cut" }, "Cut"))),
+    ),
+  ],
+  [
+    "select",
+    "{Enter}",
+    2,
+    h(
+      Select,
+      null,
+      h(Label, null, "Fruit"),
+      h(Button, { id: "trigger" }, h(SelectValue), h("text", null, "Pick")),
+      h(Popover, null, h(ListBox, null, ...options())),
+    ),
+  ],
+  [
+    "combo box",
+    "{ArrowDown}",
+    1,
+    h(
+      ComboBox,
+      null,
+      h(Label, null, "Fruit"),
+      h("view", { className: "flex" }, h(Input, { id: "field" }), h(Button, { id: "toggle" }, "v")),
+      h(Popover, null, h(ListBox, null, ...options())),
+    ),
+  ],
+  [
+    "popover",
+    "{Enter}",
+    1,
+    h(
+      DialogTrigger,
+      null,
+      h(Button, { id: "trigger" }, "open"),
+      h(Popover, { placement: "bottom" }, h(OverlayArrow), h("text", null, "body")),
+    ),
+  ],
+  [
+    "dialog",
+    "{Enter}",
+    1,
+    h(
+      DialogTrigger,
+      null,
+      h(Button, { id: "trigger" }, "open"),
+      h(Modal, null, h(Dialog, { "aria-label": "Dialog" }, h("text", null, "body"))),
+    ),
+  ],
+  [
+    "sheet",
+    "{Enter}",
+    1,
+    h(
+      DialogTrigger,
+      null,
+      h(Button, { id: "trigger" }, "open"),
+      h(
+        Sheet,
+        { isDismissable: true },
+        h(Dialog, { "aria-label": "Panel" }, h("text", null, "body")),
+      ),
+    ),
+  ],
+];
+
+async function frames(view: Mounted, act: () => Promise<void>): Promise<number> {
+  const before = view.writes();
+  await act();
+  return view.writes() - before;
+}
+
+describe("overlay presentation", () => {
+  afterEach(async () => {
+    vi.useRealTimers();
+    await unmountAll();
+  });
+
+  it.each(surfaces)(
+    "%s opens and closes in the expected number of presented frames",
+    async (_name, key, opens, page) => {
+      const view = await mount(h("view", { className: "flex-col" }, page), {
+        ...SIZE,
+        painted: true,
+      });
+      await view.user.keyboard("{Tab}");
+      expect(await frames(view, () => view.user.keyboard(key))).toBe(opens);
+      expect(await frames(view, () => view.user.keyboard("{Escape}"))).toBe(1);
+    },
+  );
+
+  it("presents a queued toast in one frame", async () => {
+    const queue = new ToastQueue<{ title: string }>();
+    const app = (): ReactElement =>
+      h(
+        "view",
+        { className: "w-full h-full flex-col" },
+        h("text", null, "page"),
+        h(ToastRegion<{ title: string }>, {
+          queue,
+          children: ({ toast }) =>
+            h(
+              Toast<{ title: string }>,
+              { toast },
+              h(ToastContent, null, h(Text, { slot: "title" }, toast.content.title)),
+            ),
+        }),
+      );
+    const view = await mount(app(), { ...SIZE, painted: true });
+    const count = await frames(view, async () => {
+      queue.add({ title: "Saved" });
+      await view.rerender(app());
+    });
+    expect(count).toBe(1);
+  });
+
+  it("presents a tooltip in one frame", async () => {
+    const element = h(
+      "view",
+      { className: "flex-col" },
+      h(TooltipTrigger, null, h(Button, { id: "a" }, "alpha"), h(Tooltip, null, "tip")),
+    );
+    const view = await mount(element, { ...SIZE, painted: true });
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"], shouldAdvanceTime: true });
+    await view.user.hover(view.getByText("alpha"));
+    const count = await frames(view, async () => {
+      await vi.advanceTimersByTimeAsync(700);
+      await view.rerender(element);
+    });
+    expect(view.getByText("tip")).toBeDefined();
+    expect(count).toBe(1);
+  });
+});

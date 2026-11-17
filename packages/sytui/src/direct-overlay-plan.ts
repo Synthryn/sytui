@@ -7,7 +7,13 @@ import type {
 } from "./jsx/index.ts";
 import type { DirectInstance } from "./react/index.ts";
 import { isFocusable } from "./direct-interaction-props.ts";
-import { placeOverlay, type PlacementRect } from "./overlay-placement.ts";
+import {
+  arrowCell,
+  parsePlacement,
+  placeOverlay,
+  placedSide,
+  type PlacementRect,
+} from "./overlay-placement.ts";
 
 /** The direct React tree's overlays: every emitted `overlay` element and the anchors they name. */
 export interface DirectOverlays {
@@ -336,6 +342,9 @@ function solveOrigin(
   // anchor, an overlay is parked outside the viewport instead of clamped onto the screen.
   const offscreen = { x: columns, y: rows };
   const props = group.root.props;
+  if (props.arrow === true) {
+    return solveArrowOrigin(group.root, { columns, rows }, rectOf, isVisible, overlays);
+  }
   const column = relativeCells(props.placementColumn);
   const row = relativeCells(props.placementRow);
   const right = relativeCells(props.placementRight);
@@ -400,4 +409,44 @@ function solveOrigin(
     containerPadding: cells(props.containerPadding, "containerPadding"),
   });
   return { x, y };
+}
+
+/**
+ * Where an `arrow` overlay goes: the border cell of the nearest enclosing overlay that faces the
+ * centre of that overlay's anchor, on the side the enclosing overlay was placed on.
+ */
+function solveArrowOrigin(
+  root: DirectInstance,
+  viewport: { readonly columns: number; readonly rows: number },
+  rectOf: (node: string) => PlacementRect | undefined,
+  isVisible: (node: string) => boolean,
+  overlays: DirectOverlays,
+): { readonly x: number; readonly y: number } {
+  const offscreen = { x: viewport.columns, y: viewport.rows };
+  let host = nativeParent(root);
+  while (host.kind !== "overlay") {
+    if (host.type === ROOT_TYPE) {
+      throw new Error("native overlay arrow must be inside an anchored overlay");
+    }
+    host = nativeParent(host);
+  }
+  const anchorId = host.props.anchorId;
+  const anchor = typeof anchorId === "string" ? overlays.handles.get(anchorId) : undefined;
+  if (anchor === undefined) {
+    throw new Error("native overlay arrow must be inside an anchored overlay");
+  }
+  const trigger = rectOf(anchor.node.toString(10));
+  if (trigger === undefined) {
+    throw new Error(
+      `native overlay anchor ${JSON.stringify(anchorId)} is missing natural geometry`,
+    );
+  }
+  if (!isVisible(anchor.node.toString(10))) return offscreen;
+  const placement = host.props.placement;
+  const requested = parsePlacement(typeof placement === "string" ? placement : "bottom").side;
+  const placed = rectOf(host.handle.node.toString(10));
+  if (placed === undefined)
+    throw new Error(`native overlay ${host.handle.node} is missing natural geometry`);
+  const cell = arrowCell(placed, trigger, placedSide(placed, trigger, requested));
+  return { x: cell.column, y: cell.row };
 }
