@@ -1,8 +1,13 @@
 import { afterEach, describe, expect, it } from "vitest";
 
 import { createElement } from "react";
-import { createDirectScene } from "./direct-scene.ts";
+import { createDirectScene, withSpareBindings } from "./direct-scene.ts";
 
+import {
+  decodeSliceMutationBatch,
+  encodeSliceMutationBatch,
+  type SliceHandle,
+} from "../../src/jsx/index.ts";
 import { createNativeSession, type NativeSessionHandle } from "../../src/host/index.ts";
 
 const sessions: NativeSessionHandle[] = [];
@@ -11,6 +16,21 @@ const NATIVE_RUNTIME_SUPPORTED = /^2[2-4]\./u.test(process.versions.node);
 function required<Value>(value: Value | undefined | null, label: string): Value {
   if (value === undefined || value === null) throw new Error(`${label} is missing`);
   return value;
+}
+
+/** The direct root leaves callback ownership to the event layer; the native policy reads a token on the node. */
+function withCallbackToken(encoded: Uint8Array, handle: SliceHandle): Uint8Array {
+  const batch = decodeSliceMutationBatch(encoded);
+  const commit = batch.operations.at(-1);
+  if (commit?.kind !== "commit") throw new Error("the batch does not end in a commit");
+  return encodeSliceMutationBatch({
+    ...batch,
+    operations: [
+      ...batch.operations.slice(0, -1),
+      { kind: "callback-token", handle, token: 1n },
+      commit,
+    ],
+  });
 }
 
 describe("Rust-owned pointer capture and selection policy through the native addon", () => {
@@ -25,28 +45,30 @@ describe("Rust-owned pointer capture and selection policy through the native add
       const mutation = scene.render(
         createElement(
           "view",
-          { id: "root", className: "flex flex-col w-8 h-2" },
+          { id: "root", className: "flex flex-col w-16 h-8" },
           createElement(
             "view",
-            { id: "button", className: "w-8 h-1", tabIndex: 0, onClick: () => undefined },
+            { id: "button", className: "w-16 h-4", tabIndex: 0, onClick: () => undefined },
             createElement("text", { id: "label" }, "OK"),
           ),
           createElement("text", { id: "plain" }, "plain"),
         ),
       );
-      const handles = ["root", "button", "label", "plain"].map((identity, index) => {
-        const handle = required(mutation.handles.get(identity), identity);
-        return {
-          publicNode: String(index + 1),
-          nativeNode: handle.node.toString(10),
-          generation: handle.generation.toString(10),
-        };
-      });
+      const handles = withSpareBindings(
+        ["root", "button", "label", "plain"].map((identity, index) => {
+          const handle = required(mutation.handles.get(identity), identity);
+          return {
+            publicNode: String(index + 1),
+            nativeNode: handle.node.toString(10),
+            generation: handle.generation.toString(10),
+          };
+        }),
+      );
       const session = createNativeSession({ headless: true });
       sessions.push(session);
       const acknowledgement = required(session.commitWithContext, "context commit").call(
         session,
-        mutation.encoded,
+        withCallbackToken(mutation.encoded, required(mutation.handles.get("button"), "button")),
         {
           sessionGeneration: "1",
           sceneRevision: "1",

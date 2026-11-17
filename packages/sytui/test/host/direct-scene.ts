@@ -23,3 +23,26 @@ export async function createDirectScene(): Promise<{
     },
   };
 }
+
+interface TargetBinding {
+  readonly publicNode: string;
+  readonly nativeNode: string;
+  readonly generation: string;
+}
+
+/**
+ * The session keeps the native id as the public id of a node no binding names, so a test that picks small
+ * public ids must bind the other native nodes (the root, text children) to ids that cannot collide.
+ */
+export function withSpareBindings(bindings: readonly TargetBinding[]): readonly TargetBinding[] {
+  const taken = new Set(bindings.map((binding) => binding.nativeNode));
+  const spare = bindings
+    .map((binding) => binding.publicNode)
+    .filter((nativeNode) => !taken.has(nativeNode))
+    .map((nativeNode) => ({
+      publicNode: String(1000 + Number(nativeNode)),
+      nativeNode,
+      generation: "1",
+    }));
+  return [...bindings, ...spare];
+}

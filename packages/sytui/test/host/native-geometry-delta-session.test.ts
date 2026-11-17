@@ -17,7 +17,11 @@ function bound<Args extends unknown[], Result>(
 }
 
 const button = (id: number, label: string): ReactElement =>
-  createElement("view", { key: id, id: String(id), tabIndex: 0, className: "w-8 h-2" }, label);
+  createElement(
+    "view",
+    { key: id, id: String(id), tabIndex: 0, className: "w-16 h-8 shrink-0" },
+    label,
+  );
 
 const column = (id: string, className: string, children: readonly ReactElement[]): ReactElement =>
   createElement("view", { id, className: `flex flex-col ${className}` }, ...children);
@@ -32,11 +36,11 @@ const root = (labels: readonly string[]): ReactElement =>
 /** A scroll container inside a scroll container; both hold more rows than they show. */
 const nestedScrollRoot = (labels: readonly string[]): ReactElement =>
   column("root", "", [
-    column("outer", "h-5 overflow-y-scroll", [
+    column("outer", "h-20 overflow-y-scroll", [
       button(1, "above"),
       column(
         "inner",
-        "h-4 overflow-y-scroll",
+        "h-16 overflow-y-scroll",
         labels.map((label, index) => button(index + 10, label)),
       ),
       button(2, "below"),
@@ -102,7 +106,7 @@ describe("native geometry deltas through a real session", () => {
     const commits = [
       ["alpha", "beta", "gamma"],
       ["alpha", "BETA", "gamma"],
-      ["alpha", "BETA", "gamma"],
+      ["ALPHA", "BETA", "gamma"],
       ["alpha", "BETA"],
     ].map((labels) => () => scene.render(root(labels)).encoded);
     for (const { drained, snapshot } of drainedAndSnapshot(commits)) {
