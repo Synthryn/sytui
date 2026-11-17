@@ -7,7 +7,6 @@ members = [
     "crates/sytui-napi",
     "crates/sytui-native-session",
     "crates/sytui-native-test",
-    "crates/sytui-secure-publish",
 ]
 resolver = "3"
 

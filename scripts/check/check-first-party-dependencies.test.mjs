@@ -172,11 +172,11 @@ void test("synthetic disallowed npm and Rust edges fail without creating cycles"
   );
 
   const rust = structuredClone(POLICY.rust);
-  rust["sytui-secure-publish"].push("sytui-protocol");
+  rust["sytui-frontend"].push("sytui-terminal");
   assert.equal(hasCycle(rust), false);
   assert.throws(
     () => assertDependencyEdges("Rust", rust, POLICY.rust),
-    /disallowed edge: sytui-secure-publish -> sytui-protocol/u,
+    /disallowed edge: sytui-frontend -> sytui-terminal/u,
   );
 });
 
