@@ -356,6 +356,12 @@ fn retained_hover_focus_and_raster_damage_cross_the_production_boundaries() {
         native_frame.composite().cursor().map(|cursor| (cursor.column(), cursor.row())),
         Some((1, 0))
     );
+    assert_eq!(native_frame.diff().cursor(), Some((0, 1)));
+    assert!(
+        native_frame.ansi().as_str().contains("\x1b[1;2H\x1b[?25h"),
+        "the hardware cursor is parked on the caret cell: {:?}",
+        native_frame.ansi().as_str()
+    );
     assert!(!native_frame.diff().is_noop());
     assert!(native_frame.diff().operations().iter().all(|operation| match operation {
         sytui_engine::DiffOperation::ReplaceSpan(replacement) => {

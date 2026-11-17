@@ -69,6 +69,20 @@ pub fn encode_frame_diff_with_options(
         if !options.plain_output {
             replacement_context.output.output.push_str(RESET_STYLE);
         }
+        // The terminal cursor is the text caret: park it after every frame because the
+        // patches above leave it wherever the last write ended.
+        if options.capabilities.cursor && !options.plain_output {
+            match diff.cursor() {
+                Some((row, column)) => {
+                    replacement_context.output.output.push_str(&cursor_position(row, column));
+                    replacement_context.output.output.push_str(SHOW_CURSOR);
+                }
+                None if diff.cursor_was_visible() => {
+                    replacement_context.output.output.push_str(HIDE_CURSOR);
+                }
+                None => {}
+            }
+        }
         if options.capabilities.synchronized_output && !options.plain_output {
             replacement_context.output.output.push_str(END_SYNCHRONIZED_OUTPUT);
         }
@@ -234,12 +248,7 @@ fn encode_replacement(
                 context.output.output.push(' ');
             }
         }
-        if patch.cursor {
-            context.output.output.push_str(&cursor_position(row, column));
-            context.output.output.push_str(SHOW_CURSOR);
-            context.output.output.push_str(RESET_STYLE);
-            carry.pen = Some(AnsiStyle::plain());
-        } else if cursor_is_predictable(&patch.text, patch.width) {
+        if cursor_is_predictable(&patch.text, patch.width) {
             // Leave the style active; the next patch continues it, or the frame trailer resets.
             carry.cursor = Some((row, column.saturating_add(patch.width.max(old_width))));
         }
@@ -253,7 +262,6 @@ fn encode_replacement(
         for _ in 0..old_width {
             context.output.output.push(' ');
         }
-        context.output.output.push_str(HIDE_CURSOR);
         carry.cursor = Some((row, column.saturating_add(old_width)));
     }
     Ok(())

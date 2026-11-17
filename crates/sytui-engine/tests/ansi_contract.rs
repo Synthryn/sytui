@@ -206,10 +206,7 @@ fn shifted_wide_composition_ansi_clears_then_redraws() {
 
     let frame = encode_frame_diff(&diff).expect("ANSI");
 
-    assert_eq!(
-        frame.as_str(),
-        "\x1b[?2026h\x1b[1;2H\x1b[0m  \x1b[?25l\x1b[1;1H界\x1b[0m\x1b[?2026l"
-    );
+    assert_eq!(frame.as_str(), "\x1b[?2026h\x1b[1;2H\x1b[0m  \x1b[1;1H界\x1b[0m\x1b[?2026l");
 }
 
 #[test]
@@ -481,4 +478,45 @@ fn carried_cursor_and_style_reproduce_the_screen_exactly() {
         "a frame of runs must be cheaper than a move and a style per cell: {:?}",
         first.as_str()
     );
+}
+
+fn caret(offset: usize) -> TextLayoutOptions {
+    TextLayoutOptions {
+        cursor: Some(TextCursor::new(offset, CursorShape::Bar, true)),
+        ..TextLayoutOptions::default()
+    }
+}
+
+fn encode_between(before: Option<&ScreenBuffer>, after: &ScreenBuffer) -> String {
+    let diff = diff_frames(before, after).expect("diff");
+    encode_frame_diff_with_options(&diff, &AnsiEncodeOptions::default())
+        .expect("ANSI")
+        .as_str()
+        .to_owned()
+}
+
+#[test]
+fn caret_is_parked_after_the_last_patch_of_every_frame() {
+    let before = screen("ab", 4, 1, caret(0));
+    let after = screen("ac", 4, 1, caret(0));
+    let ansi = encode_between(Some(&before), &after);
+    // Only column 1 changed, so the terminal cursor ends there unless it is moved back.
+    assert!(ansi.ends_with("\x1b[0m\x1b[1;1H\x1b[?25h\x1b[?2026l"), "{ansi:?}");
+}
+
+#[test]
+fn caret_that_leaves_the_frame_hides_the_cursor() {
+    let before = screen("ab", 4, 1, caret(0));
+    let after = screen("ab", 4, 1, TextLayoutOptions::default());
+    let ansi = encode_between(Some(&before), &after);
+    assert!(ansi.contains("\x1b[?25l"), "{ansi:?}");
+    assert!(!ansi.contains("\x1b[?25h"), "{ansi:?}");
+}
+
+#[test]
+fn frames_without_a_caret_never_touch_cursor_visibility() {
+    let before = screen("ab", 4, 1, TextLayoutOptions::default());
+    let after = screen("ac", 4, 1, TextLayoutOptions::default());
+    let ansi = encode_between(Some(&before), &after);
+    assert!(!ansi.contains("\x1b[?25"), "{ansi:?}");
 }

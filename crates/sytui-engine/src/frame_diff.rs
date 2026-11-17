@@ -67,11 +67,23 @@ pub struct FrameDiff {
     columns: usize,
     rows: usize,
     operations: Vec<DiffOperation>,
+    cursor: Option<(usize, usize)>,
+    cursor_was_visible: bool,
 }
 
 impl FrameDiff {
     pub(crate) fn no_op(columns: usize, rows: usize) -> Self {
-        Self { columns, rows, operations: Vec::new() }
+        Self { columns, rows, operations: Vec::new(), cursor: None, cursor_was_visible: false }
+    }
+
+    /// Where the terminal cursor belongs once the frame is drawn: the caret cell, if any.
+    pub const fn cursor(&self) -> Option<(usize, usize)> {
+        self.cursor
+    }
+
+    /// Whether the previous frame left the terminal cursor shown.
+    pub const fn cursor_was_visible(&self) -> bool {
+        self.cursor_was_visible
     }
 
     /// Return the target screen dimensions.
@@ -147,6 +159,9 @@ pub fn diff_frames(
     collect_span_starts(next, &mut starts);
 
     let mut shifted_wide_span = false;
+    let mut next_cursor = None;
+    // After a resize the terminal's cursor state is unknown, so a frame without a caret hides it.
+    let mut cursor_was_visible = resized && previous.is_some();
     for (row, column) in starts {
         // Clear an old span before redrawing when its head crosses a continuation.
         let old_role = previous
@@ -161,6 +176,10 @@ pub fn diff_frames(
         );
         let old = previous.filter(|_| !resized).and_then(|screen| span_patch(screen, row, column));
         let new = span_patch(next, row, column);
+        if new.as_ref().is_some_and(|patch| patch.cursor) {
+            next_cursor = Some((row, column));
+        }
+        cursor_was_visible |= old.as_ref().is_some_and(|patch| patch.cursor);
         if old.as_ref() == new.as_ref() {
             continue;
         }
@@ -218,7 +237,7 @@ pub fn diff_frames(
     });
 
     merge_adjacent_style_runs(&mut operations);
-    Ok(FrameDiff { columns, rows, operations })
+    Ok(FrameDiff { columns, rows, operations, cursor: next_cursor, cursor_was_visible })
 }
 
 /// Join style fills that touch on one row with one style; old glyph heads split them
