@@ -31,6 +31,10 @@ export interface NativeLoaderOptions extends NativeSelectionOptions {
   readonly headless?: boolean;
   /** Lone ESC ambiguity window in milliseconds; positive uint32, default 50. */
   readonly standaloneEscapeTimeoutMs?: number;
+  /** `auto`, `cell` or `kitty`; overrides `SYTUI_RENDERER` for this session. */
+  readonly renderer?: string;
+  /** `<level>[,file=<path>]`; overrides `SYTUI_LOG` for this session. */
+  readonly log?: string;
 }
 
 export interface NativeCommitAcknowledgement {

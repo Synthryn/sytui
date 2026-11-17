@@ -169,7 +169,7 @@ function prepareSourceAppInputs<State>(
     theme,
   } = observeRenderFeedback(options);
   const advanced = profileNativeSession(
-    withDefaultNativeSession(options.advanced),
+    withDefaultNativeSession(options.advanced, options.nativeSettings),
     configuredSource.direct.profile,
   );
   const jobControlOptions = resolvePublicTerminalPolicy(

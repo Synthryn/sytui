@@ -39,37 +39,30 @@ export function readEnvironmentValue(key: string): unknown {
   }
 }
 
-interface RunSettings {
-  renderer?: string;
-  log?: string;
-}
+// The log setting each running app's configuration chose, by app id. Logging is process-wide
+// (one native logger, one file per process), so the earliest running app's setting decides,
+// as it does natively; an app leaving removes only its own entry.
+const appLogSettings = new Map<string, string>();
 
-// The settings a run resolved from its config file; they win over the variables for that run.
-const runSettings: RunSettings = {};
-
-/** `SYTUI_RENDERER` (`auto`, `cell` or `kitty`), unless the running app's configuration chose one. */
-export function rendererSetting(): string | undefined {
-  return runSettings.renderer ?? process.env.SYTUI_RENDERER;
-}
-
-/** `SYTUI_LOG` (`<level>[,file=<path>]`), unless the running app's configuration chose one. */
+/** `SYTUI_LOG` (`<level>[,file=<path>]`), unless a running app's configuration chose one. */
 export function logSetting(): string | undefined {
-  return runSettings.log ?? process.env.SYTUI_LOG;
+  return appLogSettings.values().next().value ?? process.env.SYTUI_LOG;
+}
+
+/** Register one app's configured log setting; the returned function removes it. */
+export function publishAppLog(appId: string, log: string): () => void {
+  if (log !== "") appLogSettings.set(appId, log);
+  return () => {
+    appLogSettings.delete(appId);
+  };
+}
+
+/** `SYTUI_RENDERER` (`auto`, `cell` or `kitty`); an app's configuration passes its own choice to its session. */
+export function rendererSetting(): string | undefined {
+  return process.env.SYTUI_RENDERER;
 }
 
 /** `SYTUI_PROFILE`: `1`, `0` or a frame budget in milliseconds. */
 export function profileSetting(): string | undefined {
   return process.env.SYTUI_PROFILE;
-}
-
-/** Apply the renderer and log settings of one run; the returned function restores the previous ones. */
-export function overrideRunSettings(next: RunSettings): () => void {
-  const previous = { ...runSettings };
-  if (next.renderer !== undefined) runSettings.renderer = next.renderer;
-  if (next.log !== undefined) runSettings.log = next.log;
-  return () => {
-    delete runSettings.renderer;
-    delete runSettings.log;
-    Object.assign(runSettings, previous);
-  };
 }

@@ -295,7 +295,6 @@ test("compiled facade entrypoint exposes the application lifecycle", () => {
     "formatKeySequence",
     "formatKeySignature",
     "formatSytuiError",
-    "getResolvedConfig",
     "glyph",
     "isSytuiError",
     "isSytuiFailureDiagnostic",

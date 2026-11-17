@@ -99,6 +99,7 @@ export function publicNativeTerminalOwnership(injection: unknown): NodeTerminalO
  */
 export function withDefaultNativeSession(
   advanced: SytuiAdvancedAppOptions | undefined,
+  settings: { readonly renderer?: string; readonly log?: string } = {},
 ): SytuiAdvancedAppOptions | undefined {
   if (
     advanced?.nativeSession !== undefined ||
@@ -113,7 +114,7 @@ export function withDefaultNativeSession(
   }
   let session: NativeSessionHandle;
   try {
-    session = createNativeSession();
+    session = createNativeSession(settings);
   } catch {
     return advanced;
   }

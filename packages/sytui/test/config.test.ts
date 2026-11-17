@@ -243,6 +243,37 @@ describe("config", () => {
   });
 
   describe("run()", () => {
+    it("runs two apps in one process with their own id, config and log entry", async () => {
+      vi.stubEnv("SYTUI_LOG", "");
+      const root = project({ "package.json": "{}", "main.js": "" });
+      directories.push(root);
+      const logs = [join(root, "a.jsonl"), join(root, "b.jsonl")];
+      const start = (id: string | undefined, frameBudgetMs: number, file: string) => {
+        const { advanced } = appOptions(new TestInput(), new TestOutput());
+        return run(createElement("text", null, "hi"), {
+          ...(id === undefined ? {} : { id }),
+          advanced: advanced ?? {},
+          frameBudgetMs,
+          logging: { level: "trace", file },
+        });
+      };
+      const first = start("first", 5, logs[0] ?? "");
+      const second = start(undefined, 7, logs[1] ?? "");
+      expect(first.id).toBe("first");
+      expect(second.id).not.toBe(first.id);
+      expect(() => start("first", 1, logs[0] ?? "")).toThrow(/already running/u);
+      expect((await first.config).frameBudgetMs).toBe(5);
+      expect((await second.config).frameBudgetMs).toBe(7);
+      expect(logSetting()).toBe(`trace,file=${logs[0]}`);
+      first.exit();
+      console.log("A", await first.waitUntilExit().then(()=>"ok", (e)=>String(e.cause?.cause ?? e.cause ?? e)));
+      console.log("B", await Promise.race([second.waitUntilExit().then(()=>"ok", (e)=>String(e.cause ?? e)), new Promise((r)=>setTimeout(()=>r("pending"),500))]));
+      expect(logSetting()).toBe(`trace,file=${logs[1]}`);
+      second.exit();
+      await second.waitUntilExit();
+      expect(logSetting()).toBe("");
+    });
+
     it("applies the project file and restores SYTUI_LOG afterwards", async () => {
       const log = join(mkdtempSync(join(tmpdir(), "sytui-config-log-")), "events.jsonl");
       directories.push(join(log, ".."));

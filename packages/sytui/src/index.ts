@@ -55,7 +55,7 @@ export {
   type SytuiSourceSchedulerOptions,
 } from "./source-scheduler.ts";
 
-export { run, getResolvedConfig, type RunOptions, type SytuiHandle } from "./react-app.ts";
+export { run, type RunOptions, type SytuiHandle } from "./react-app.ts";
 export {
   useAction,
   useApp,

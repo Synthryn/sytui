@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { createElement, type ReactNode } from "react";
 import type { AppServices, ReactRootCommittedObserver } from "./react/index.ts";
 import { I18nProvider } from "./components/shared/i18n.ts";
@@ -11,15 +12,12 @@ import type { SytuiConfig, SytuiResolvedConfig } from "./config/types.ts";
 import { discoverConfigFile, loadConfigFile } from "./config/load.ts";
 import { configFromEnvironment, localeFromSystem, resolveConfig } from "./config/resolve.ts";
 import { validateConfigArgument } from "./config/validate.ts";
-import {
-  environmentSet,
-  overrideRunSettings,
-  processEnvironment,
-  profileSetting,
-} from "./env/env.ts";
+import { environmentSet, publishAppLog, processEnvironment, profileSetting } from "./env/env.ts";
 
 /** Options for `run`: the application options plus every `SytuiConfig` setting. */
 export interface RunOptions extends SytuiAppOptions, SytuiConfig {
+  /** Identifies this app among those running in the process (logs, tooling). Default: generated. */
+  readonly id?: string;
   /** Observe each committed frame before the host lowers it. */
   readonly onCommitted?: ReactRootCommittedObserver;
   /** The application's own Tailwind `@theme` and `@custom-variant` entries, added to the default theme. */
@@ -34,6 +32,10 @@ export interface SytuiHandle {
   waitUntilExit(): Promise<SytuiRunReceipt>;
   /** Replace the rendered tree. State of components that stay mounted is preserved. */
   rerender(element: ReactNode): void;
+  /** The app id: `RunOptions.id`, or a generated one. Unique among the apps running in this process. */
+  readonly id: string;
+  /** The merged settings of this app; resolves once the project configuration file has loaded. */
+  readonly config: Promise<SytuiResolvedConfig>;
 }
 
 interface MountedRoot {
@@ -86,21 +88,17 @@ function applyConfig(options: RunOptions, config: SytuiResolvedConfig): RunOptio
   };
 }
 
-/** Publish the configured renderer and log setting for the run; the native session receives them as configuration. */
-function publishRunSettings(config: SytuiResolvedConfig): () => void {
+/** The log setting and the renderer choice of one app's configuration; the native session receives them as options. */
+function nativeSettings(config: SytuiResolvedConfig): {
+  readonly renderer?: string;
+  readonly log?: string;
+} {
   const { level, file } = config.logging;
   const log = level === "off" ? "" : `${level}${file === undefined ? "" : `,file=${file}`}`;
-  return overrideRunSettings({
+  return {
     ...(config.renderer === "auto" ? {} : { renderer: config.renderer }),
     ...(log === "" ? {} : { log }),
-  });
-}
-
-let activeConfig: SytuiResolvedConfig | null = null;
-
-/** The settings of the most recent `run()` after merging, for tooling such as the profiler. */
-export function getResolvedConfig(): SytuiResolvedConfig | null {
-  return activeConfig;
+  };
 }
 
 /** Create the root without rendering, so the caller decides when the tree first runs. */
@@ -109,7 +107,15 @@ function createReactRoot(
   app: AppServices | undefined,
   locale: string,
 ): MountedRoot {
-  const { actions, onCommitted, profile, strictUtilities, tailwind, ...hostOptions } = options;
+  const {
+    actions,
+    id: _appId,
+    onCommitted,
+    profile,
+    strictUtilities,
+    tailwind,
+    ...hostOptions
+  } = options;
   const resolvedProfile = resolveProfile(profile, profileSetting());
   const assembly = createDirectAppAssembly({
     ...(actions === undefined ? {} : { actions }),
@@ -133,6 +139,8 @@ function createReactRoot(
   };
 }
 
+const runningIds = new Set<string>();
+
 /**
  * Start one application and own the process boundary: signal handlers,
  * fatal-failure cleanup and terminal restoration, per the default interrupt
@@ -140,6 +148,9 @@ function createReactRoot(
  * `useApp().exit()` from `sytui` or the handle's `exit()`.
  */
 export function run(element: ReactNode, options: RunOptions = {}): SytuiHandle {
+  const id = options.id ?? randomUUID();
+  if (runningIds.has(id)) throw new TypeError(`an application with id "${id}" is already running`);
+  runningIds.add(id);
   let app: SytuiApp<null> | null = null;
   let exitRequested = false;
   const exit = (): void => {
@@ -165,15 +176,23 @@ export function run(element: ReactNode, options: RunOptions = {}): SytuiHandle {
       supports: (feature) => started().capabilities.supports(feature),
     },
   };
+  let publishConfig: (config: SytuiResolvedConfig) => void = () => undefined;
+  let failConfig: (cause: unknown) => void = () => undefined;
+  const configured = new Promise<SytuiResolvedConfig>((resolve, reject) => {
+    publishConfig = resolve;
+    failConfig = reject;
+  });
+  configured.catch(() => undefined);
   let pending = element;
   let mounted: MountedRoot | null = null;
   const start = (file: SytuiConfig | undefined): Promise<SytuiRunReceipt> => {
     const config = mergeConfig(options, file, localeFromSystem(processEnvironment()));
-    const restoreSettings = publishRunSettings(config);
-    activeConfig = config;
+    const settings = nativeSettings(config);
+    const restoreLog = publishAppLog(id, settings.log ?? "");
     mounted = createReactRoot(applyConfig(options, config), services, config.locale);
     const root = mounted;
-    return runSourceApp(root.hostOptions, (running) => {
+    publishConfig(config);
+    return runSourceApp({ ...root.hostOptions, nativeSettings: settings }, (running) => {
       app = running;
       // Render once the app exists: the first effects may already use the hooks.
       root.render(pending);
@@ -182,7 +201,7 @@ export function run(element: ReactNode, options: RunOptions = {}): SytuiHandle {
       root.unmount();
 
       root.finishProfile();
-      restoreSettings();
+      restoreLog();
     });
   };
   // Without a config file the app starts synchronously; with one it starts after the import.
@@ -196,8 +215,16 @@ export function run(element: ReactNode, options: RunOptions = {}): SytuiHandle {
   };
   const exited = file === null ? begin(undefined) : loadConfigFile(file).then(begin);
   // The caller may never await the handle; a rejection stays observable through it.
-  exited.catch(() => undefined);
+  exited.then(
+    () => runningIds.delete(id),
+    (cause: unknown) => {
+      runningIds.delete(id);
+      failConfig(cause);
+    },
+  );
   return Object.freeze({
+    id,
+    config: configured,
     exit,
     waitUntilExit: () => exited,
     rerender: (next: ReactNode) => {

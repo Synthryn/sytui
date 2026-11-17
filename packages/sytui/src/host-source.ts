@@ -96,4 +96,6 @@ export interface FrameSource<State> {
 /** Host options plus the frame producer the internal source host drives. */
 export interface SourceAppOptions<State> extends SytuiAppOptions {
   readonly source: FrameSource<State>;
+  /** The renderer and log settings this app's native session is created with. */
+  readonly nativeSettings?: { readonly renderer?: string; readonly log?: string };
 }

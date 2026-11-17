@@ -370,8 +370,10 @@ Precedence per setting: the `run()` argument, then `SYTUI_LOG`
 `config.profile.budgetMs: expected a positive number`; unknown keys are errors.
 TypeScript config files need a TypeScript-capable runtime (Node 22.18+/24 type
 stripping with erasable syntax, tsx or bun); otherwise the error names the file
-and suggests `sytui.config.mjs`. `getResolvedConfig()` returns the merged settings
-of the latest `run()`.
+and suggests `sytui.config.mjs`. `run()` returns a handle with the app's `id`
+(`RunOptions.id`, or generated; unique among running apps) and `config`, a promise of the merged settings.
+Several apps may run in one process; the log setting is process-wide, and the earliest running app's
+decides.
 
 Log records are JSON lines in a file, never on the terminal. Without `file=` the file is
 `sytui-<pid>.jsonl` in `$XDG_STATE_HOME/sytui`, `~/Library/Logs/sytui` on macOS or `~/.local/state/sytui`.
