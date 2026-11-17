@@ -1,5 +1,4 @@
-//! Paint geometry shared with raster promotion, and the explicit cell
-//! fallback of a validated style.
+//! Paint geometry shared with raster promotion.
 //!
 //! The cell screen itself is lowered from the paint list by the frame
 //! pipeline's cell backend; this module no longer records per-node cell
@@ -7,13 +6,9 @@
 
 mod geometry;
 mod model;
-#[cfg(test)]
-mod validation;
 
 pub(crate) use geometry::{Footprint, axis_aligned, world_footprints};
 pub(crate) use model::CellLoweringError;
-#[cfg(test)]
-pub(crate) use validation::lower_style;
 
 use crate::PaintNodeKind;
 

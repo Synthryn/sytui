@@ -475,7 +475,8 @@ fn reference_scene_builds_one_plan_and_forced_cell_artifacts() {
     let geometry = reference_geometry();
     let image = PaintResourceRef::image(7, 1).expect("image resource");
     let style = reference_style();
-    let fallback = crate::cell_lowering::lower_style(&style).expect("style fallback");
+    let fallback = style.cell_fallback();
+    fallback.validate().expect("style fallback");
     assert_eq!(fallback.layout(), style.layout());
     assert_eq!(fallback.overflow(), crate::LayoutOverflow::Scroll);
     assert_eq!(fallback.paint().background(), PaintColor::rgb(20, 48, 90));

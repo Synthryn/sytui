@@ -349,7 +349,7 @@
                     "{} must affect StyleIR",
                     entry.name()
                 );
-                crate::cell_lowering::lower_style(&style).expect("cell lowering");
+                style.cell_fallback().validate().expect("cell lowering");
             } else if matches!(
                 entry.name(),
                 "background-gradient-direction"
