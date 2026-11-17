@@ -17,9 +17,9 @@ const Demo = () => (
   <Calendar
     aria-label="Appointment"
     defaultValue={new CalendarDate(2026, 6, 10)}
-    className="flex flex-col gap-1"
+    className="flex flex-col gap-1 w-fit"
   >
-    <div className="flex w-[28ch]">
+    <div className="flex">
       <Button slot="previous">{"<"}</Button>
       <div className="flex flex-1 justify-center">
         <Heading className="font-bold" />
@@ -297,9 +297,9 @@ export default {
   <Calendar
     aria-label="Appointment"
     defaultValue={new CalendarDate(2026, 6, 10)}
-    className="flex flex-col gap-1"
+    className="flex flex-col gap-1 w-fit"
   >
-    <div className="flex w-[28ch]">
+    <div className="flex">
       <Button slot="previous">{"<"}</Button>
       <div className="flex flex-1 justify-center">
         <Heading className="font-bold" />

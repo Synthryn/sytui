@@ -152,8 +152,9 @@ describe("Calendar", () => {
   it("lays the month out in seven columns of four cells with the weekday names above", async () => {
     const view = await open();
     const rows = view.frame().split("\n");
-    expect(rows[1]).toMatch(/^\s+S\s+M\s+T\s+W\s+T\s+F\s+S$/u);
-    expect(rows[2]).toMatch(/^\s+31\s+1\s+2\s+3\s+4\s+5\s+6$/u);
+    const text = rows.filter((row) => row.trim() !== "");
+    expect(text[1]).toMatch(/^\s+S\s+M\s+T\s+W\s+T\s+F\s+S$/u);
+    expect(text[2]).toMatch(/^\s+31\s+1\s+2\s+3\s+4\s+5\s+6$/u);
     expect(Math.max(...rows.map((row) => row.length))).toBeLessThanOrEqual(28);
   });
 

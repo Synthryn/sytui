@@ -732,14 +732,14 @@ describe("ColorSwatchPicker", () => {
       rows: 3,
       ...PAINTED,
     });
-    // Three two-cell swatches, each with a cell of focus ring room on both sides.
+    // Swatches three cells wide (an odd width, so the dot has a middle cell), each with a cell of focus ring room on both sides.
     expect(view.cellAt(0, 0).background).toBeNull();
     expect(view.cellAt(0, 1).background).not.toBeNull();
-    expect(view.cellAt(0, 3).background).toBeNull();
-    expect(view.cellAt(0, 5).background).not.toBeNull();
-    expect(view.cellAt(0, 5).background).not.toEqual(view.cellAt(0, 1).background);
-    expect(view.cellAt(0, 5).text.concat(view.cellAt(0, 6).text)).toContain("●");
-    expect(view.cellAt(0, 1).text.concat(view.cellAt(0, 2).text)).not.toContain("●");
+    expect(view.cellAt(0, 4).background).toBeNull();
+    expect(view.cellAt(0, 6).background).not.toBeNull();
+    expect(view.cellAt(0, 6).background).not.toEqual(view.cellAt(0, 1).background);
+    expect(view.cellAt(0, 7).text).toBe("●");
+    expect(view.cellAt(0, 2).text).not.toBe("●");
   });
 
   it("picks by press and reports the swatch's colour", async () => {
@@ -749,8 +749,8 @@ describe("ColorSwatchPicker", () => {
       rows: 3,
     });
     expect(pickedName(view)).toBeUndefined();
-    await view.user.pointer({ column: 9, row: 0, action: "down" });
-    await view.user.pointer({ column: 9, row: 0, action: "up" });
+    await view.user.pointer({ column: 12, row: 0, action: "down" });
+    await view.user.pointer({ column: 12, row: 0, action: "up" });
     expect(changes.map((color) => color.toString("hex").toLowerCase())).toEqual(["#3b82f6"]);
     expect(pickedName(view)).toBe(parseColor("#3b82f6").getColorName("en-US"));
   });
@@ -780,14 +780,14 @@ describe("ColorSwatchPicker", () => {
   });
 
   it("wraps the swatches onto rows in a grid and keeps one row in a stack", async () => {
-    const grid = await mount(palette(), { columns: 9, rows: 6, ...PAINTED });
-    // Two four-cell items fill the first row; the third wraps below.
-    expect(grid.cellAt(0, 5).background).not.toBeNull();
+    const grid = await mount(palette(), { columns: 10, rows: 6, ...PAINTED });
+    // Two five-cell items fill the first row; the third wraps below.
+    expect(grid.cellAt(0, 6).background).not.toBeNull();
     expect(grid.cellAt(1, 1).background).not.toBeNull();
     expect(grid.cellAt(2, 1).background).toBeNull();
     await grid.unmount();
-    const stack = await mount(palette({ layout: "stack" }), { columns: 12, rows: 6, ...PAINTED });
-    expect(stack.cellAt(0, 9).background).not.toBeNull();
+    const stack = await mount(palette({ layout: "stack" }), { columns: 16, rows: 6, ...PAINTED });
+    expect(stack.cellAt(0, 12).background).not.toBeNull();
     expect(stack.cellAt(1, 1).background).toBeNull();
   });
 

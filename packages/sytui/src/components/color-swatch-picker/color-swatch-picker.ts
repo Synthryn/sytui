@@ -153,6 +153,9 @@ export interface ColorSwatchPickerItemProps extends RenderProps<ColorSwatchPicke
 export const COLOR_SWATCH_PICKER_ITEM_CLASS_NAME =
   "flex px-[8px] rounded-lg data-[focus-visible]:bg-ring data-[disabled]:[opacity:0.4]";
 
+/** An odd number of cells wide, so the one-cell dot has a middle cell to sit in. */
+const SWATCH_CLASS_NAME = "w-[3ch] h-[16px] flex items-center justify-center";
+
 /** One choice: an `option` showing its colour, a dot while it is picked and a ring of the focus colour around it while it has keyboard focus. */
 export function ColorSwatchPickerItem(props: ColorSwatchPickerItemProps): ReactElement {
   const picker = useContext(PickerStateContext);
@@ -189,6 +192,7 @@ export function ColorSwatchPickerItem(props: ColorSwatchPickerItemProps): ReactE
   const swatch = createElement(ColorSwatch, {
     slot: null,
     color,
+    className: SWATCH_CLASS_NAME,
     children: isSelected ? "●" : undefined,
   });
   const resolved = useRenderProps({
