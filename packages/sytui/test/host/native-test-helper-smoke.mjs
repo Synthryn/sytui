@@ -4,13 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import {
-  encodeSliceMutationBatch,
-  HostIdentityReconciler,
-  ScrollArea,
-  Text,
-  SLICE_PROTOCOL_REVISION,
-} from "../../dist/jsx/index.js";
+import { encodeSliceMutationBatch, SLICE_PROTOCOL_REVISION } from "../../dist/jsx/index.js";
 import { VirtualizationController } from "../../dist/controllers/index.js";
 
 import { createNativeTestHelper } from "../../dist/host/native-test-helper.js";
@@ -289,7 +283,6 @@ verifyAddonExports();
 
 async function verifyMeasuredScrollProjection() {
   const scrollHelper = await createNativeTestHelper(helperLocation);
-  const reconciler = new HostIdentityReconciler({ session: 1n });
   const controller = new VirtualizationController({
     itemCount: 0,
     viewportSize: 1,
@@ -298,7 +291,7 @@ async function verifyMeasuredScrollProjection() {
     success(await scrollHelper.request("create"), "measured scroll session create");
     success(await scrollHelper.request("evidence.receipt"), "measured scroll readiness");
 
-    const first = await commitScrollFrame(scrollHelper, reconciler, 40, 1, undefined, 5);
+    const first = await commitScrollFrame(scrollHelper, 40, 1, undefined, 5);
     assert(
       first.placement.scrollExtent.height > first.placement.contentRect.height,
       "Rust measured variable-height prose beyond the viewport",
@@ -316,7 +309,7 @@ async function verifyMeasuredScrollProjection() {
     assert(syncScroll(controller, first.applied, first.target).ok, "duplicate commit is accepted");
     assert(controller.snapshot.offset === userOffset, "same commit re-sync preserves user offset");
 
-    const second = await commitScrollFrame(scrollHelper, reconciler, 80, 2, controller);
+    const second = await commitScrollFrame(scrollHelper, 80, 2, controller);
     assert(syncScroll(controller, second.applied, second.target).ok, "controller accepts commit 2");
     const visibleChildAnchor = second.placement.visibleChildAnchor;
     const controllerAnchor = controller.snapshot.visibleChildAnchor;
@@ -377,18 +370,41 @@ async function verifyMeasuredScrollProjection() {
       "noncanonical decimal id fails closed without syncing geometry",
     );
   } finally {
-    reconciler.dispose();
     await scrollHelper.close();
   }
 }
 
-function renderScroll(lineCount, offsetRow) {
-  return ScrollArea({
-    id: 1,
-    ...(offsetRow === undefined ? {} : { offsetRow }),
-    children: Text({ text: scrollText(lineCount) }),
-    style: scrollAreaStyle(),
-  });
+/** Scroll-area root (node 1) holding one prose node (node 2); later frames update in place. */
+function scrollOperations(lineCount, offsetRow, sceneRevision) {
+  const set = (name, value) => ({ kind: "set-style", handle: handle(1), name, value: text(value) });
+  const offset =
+    offsetRow === undefined
+      ? []
+      : [
+          {
+            kind: "set-property",
+            handle: handle(1),
+            name: "offsetRow",
+            value: { kind: "integer", value: BigInt(offsetRow) },
+          },
+        ];
+  const operations =
+    sceneRevision === 1
+      ? [
+          { kind: "create-root", handle: handle(1) },
+          set("width", "cells:4"),
+          set("height", "cells:2"),
+          set("overflow", "scroll"),
+          ...offset,
+          {
+            kind: "create-text",
+            handle: handle(2),
+            parent: handle(1),
+            text: scrollText(lineCount),
+          },
+        ]
+      : [...offset, { kind: "set-text", handle: handle(2), text: scrollText(lineCount) }];
+  return [...operations, { kind: "commit", transaction: BigInt(sceneRevision) }];
 }
 
 /** The controller's measured-commit sync for the ScrollArea whose canonical node id is `ownerNode`. */
@@ -396,43 +412,28 @@ function syncScroll(controller, commit, scrollTarget, ownerNode = "1") {
   return controller.syncMeasuredCommit(commit, scrollTarget, ownerNode);
 }
 
-function scrollAreaStyle() {
-  return {
-    layout: {
-      width: { kind: "cells", value: 4 },
-      height: { kind: "cells", value: 2 },
-    },
-  };
-}
-
 function scrollText(lineCount) {
   return Array.from({ length: lineCount }, (_, index) => `line${String(index % 10)}`).join("\n");
 }
 
-async function commitScrollFrame(
-  scrollHelper,
-  reconciler,
-  lineCount,
-  sceneRevision,
-  controller,
-  offsetRow,
-) {
-  const element = renderScroll(lineCount, controller?.snapshot.offset ?? offsetRow);
-  const result = reconciler.reconcile(element);
-  const rootHandle = result.handles.get("root");
-  if (rootHandle === undefined)
-    throw new Error("native helper smoke: ScrollArea root handle missing");
-  const targetBindings = [...result.handles.values()].map((sliceHandle) => {
-    const node = sliceHandle.node.toString(10);
-    return {
-      publicNode: node,
-      nativeNode: node,
-      generation: sliceHandle.generation.toString(10),
-    };
+async function commitScrollFrame(scrollHelper, lineCount, sceneRevision, controller, offsetRow) {
+  const encodedScroll = encodeSliceMutationBatch({
+    revision: SLICE_PROTOCOL_REVISION,
+    operations: scrollOperations(
+      lineCount,
+      controller?.snapshot.offset ?? offsetRow,
+      sceneRevision,
+    ),
   });
+  const rootHandle = handle(1);
+  const targetBindings = ["1", "2"].map((node) => ({
+    publicNode: node,
+    nativeNode: node,
+    generation: "1",
+  }));
   success(
     await scrollHelper.request("commit", {
-      bytes: [...result.encoded],
+      bytes: [...encodedScroll],
       context: {
         sessionGeneration: "1",
         sceneRevision: String(sceneRevision),
@@ -456,7 +457,7 @@ async function commitScrollFrame(
   }
   const scrollTarget = targetForRoot(applied, rootHandle);
   const placement = placementForTarget(applied, scrollTarget);
-  return { element, applied, target: scrollTarget, placement };
+  return { applied, target: scrollTarget, placement };
 }
 
 function targetForRoot(applied, rootHandle) {
