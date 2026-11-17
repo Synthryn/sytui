@@ -26,7 +26,7 @@ export interface DirectEnvironmentOptions {
 
 /**
  * What the hooks of a direct root read: the render context, the command registry that
- * `useAction` and legacy `onAction` handlers register in, and the app services.
+ * `useAction` and `onAction` handlers register in, and the app services.
  */
 export interface DirectEnvironment {
   readonly store: RenderContextStore;

@@ -40,11 +40,6 @@ export function parseStyleUtilityToken(
   });
 }
 
-/** Compatibility spelling for callers that name the parser after variants. */
-export const parseStyleVariantChain = parseStyleUtilityToken;
-/** Compatibility spelling for callers that parse a class utility directly. */
-export const parseStyleUtility = parseStyleUtilityToken;
-
 /** Split a token for alias expansion before semantic variant admission. */
 export function splitStyleUtilityToken(token: string): SplitStyleUtility {
   validateUtilityToken(token);

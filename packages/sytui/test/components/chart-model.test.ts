@@ -48,7 +48,6 @@ describe("chart series, domain, and scale model", () => {
       x: { kind: "linear", domain: { min: 0, max: 2 } },
       y: { kind: "linear", domain: { min: 10, max: 30 } },
     });
-    expect(model.status).toBe("ready");
     expect(model.truncated).toBe(false);
   });
 
@@ -64,11 +63,9 @@ describe("chart series, domain, and scale model", () => {
     ]);
 
     expect(empty).toMatchObject({
-      status: "empty",
       state: "empty",
       domain: { x: { min: 0, max: 1 }, y: { min: 0, max: 1 } },
     });
-    expect(unusable.status).toBe("empty");
     expect(unusable.state).toBe("invalid");
     expect(unusable.domain).toEqual({ x: { min: 0, max: 1 }, y: { min: 0, max: 1 } });
     expect(unusable.series[0]?.points.map(({ state }) => state)).toEqual(["missing", "missing"]);
@@ -299,7 +296,6 @@ describe("chart series, domain, and scale model", () => {
 
     expect(decimated.series[0]?.points).toHaveLength(4);
     expect(decimated.domain.y).toEqual({ min: -10, max: 100 });
-    expect(decimated.status).toBe("filtered");
     expect(decimated.state).toBe("filtered");
     expect(decimated.truncated).toBe(true);
   });
@@ -326,9 +322,8 @@ describe("chart series, domain, and scale model", () => {
     ]);
     const missing = normalizeChart([{ id: "missing", kind: "line", points: [{ value: null }] }]);
 
-    expect(invalid.status).toBe("invalid");
     expect(invalid.state).toBe("invalid");
-    expect(missing.status).toBe("empty");
+    expect(missing.state).toBe("empty");
   });
 
   it("returns the same identities for repeated decimation", () => {

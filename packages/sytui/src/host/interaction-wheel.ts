@@ -14,7 +14,7 @@ type WheelAxis = "both" | "horizontal" | "vertical";
 export interface WheelBurst {
   readonly events: readonly InputMouseEvent[];
   readonly axis: WheelAxis;
-  /** Aggregate vertical delta; kept alongside the legacy `delta` spelling. */
+  /** Aggregate vertical delta; mirrors `delta`. */
   readonly deltaRow: number;
   readonly delta: number;
   readonly deltaColumn: number;

@@ -55,7 +55,7 @@ export function reusableDirectOverlay(
 }
 
 /**
- * Phase two of the native overlay plan, as the legacy path queues it: once the natural commit
+ * Phase two of the native overlay plan, as the host path queues it: once the natural commit
  * reports its geometry, an empty commit carries the overlays planned from it. Runs once.
  */
 export function directOverlayFollowup(options: {

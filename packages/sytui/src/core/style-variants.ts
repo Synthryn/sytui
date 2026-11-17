@@ -11,10 +11,8 @@ export {
 export {
   MAX_STYLE_ARBITRARY_VARIANT_LENGTH,
   MAX_STYLE_VARIANTS,
-  parseStyleUtility,
   parseStyleUtilityToken,
   parseStyleVariant,
-  parseStyleVariantChain,
   splitStyleUtilityToken,
 } from "./style-variant-parser.ts";
 export {

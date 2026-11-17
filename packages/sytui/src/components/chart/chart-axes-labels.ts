@@ -236,7 +236,6 @@ function legendStatus(
       if (state === "ready" || state === "empty" || state === "invalid" || state === "filtered")
         return state;
     }
-    if (source.status !== "empty") return source.status;
   }
   if (series.some((candidate) => candidate.validPointCount > 0)) return "ready";
   if (series.some((candidate) => candidate.invalidPointCount > 0)) return "invalid";

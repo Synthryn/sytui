@@ -22,7 +22,7 @@ export interface DirectFocusMoveOptions {
  * The focus tree-walkers. Without `root` they act on the application that mounted an element
  * last (an app has exactly one); with one they walk that element's subtree, in tree order.
  * Each returns the element it focused, or null when nothing accepted it (focus does not move).
- * Elements inside a legacy bridge subtree are not walked.
+ * Elements inside a bridge subtree are not walked.
  */
 export interface DirectFocusApi {
   focusNext(root?: DirectHandle, options?: DirectFocusMoveOptions): DirectHandle | null;

@@ -40,17 +40,17 @@ export interface DirectStyleNodes {
 }
 
 /**
- * The two seams `native-facade-input.ts` calls around legacy routing. All four
+ * The two seams `native-facade-input.ts` calls around host routing. All four
  * take the native shape of the event (a decoded semantic event, or a parser
  * record) so the facade needs no normalisation of its own.
  */
 export interface DirectInputHooks {
-  /** Runs raw key handlers before command routing; true when one called `preventDefault()` and legacy routing must skip the event. */
+  /** Runs raw key handlers before command routing; true when one called `preventDefault()` and host routing must skip the event. */
   preRouteEvent(event: SemanticEvent): boolean;
   preRouteRecord(record: NativeInputRecord): boolean;
   /** `preRouteRecord` for a key stroke that `interaction.dispatch*` delivers instead of the terminal. */
   preRouteKey(event: InputKeyEvent): boolean;
-  /** Runs press/hover/focus callbacks from what the legacy route decided; `receipt` is null when the route produced none. */
+  /** Runs press/hover/focus callbacks from what the host route decided; `receipt` is null when the route produced none. */
   postRouteEvent(event: SemanticEvent, receipt: InputInteractionReceipt | null): void;
   postRouteRecord(record: NativeInputRecord, receipt: InputInteractionReceipt | null): void;
   postRouteKey(event: InputKeyEvent, receipt: InputInteractionReceipt | null): void;
@@ -636,7 +636,7 @@ class Events implements DirectInputHooks {
     }
   }
 
-  /** Hover owner and pressed node as the legacy lowering reads them from the pointer receipts. */
+  /** Hover owner and pressed node as the host lowering reads them from the pointer receipts. */
   #trackStyleNodes(input: NativePointer, receipt: InputInteractionReceipt | null): void {
     if (receipt === null) return;
     let hover = this.#styleHover;

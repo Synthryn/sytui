@@ -627,8 +627,6 @@ export type {
   SshDisconnectReason,
   SshDuplexStream,
   SshInputReceipt,
-  SshInputStream,
-  SshOutputStream,
   SshResizeContext,
   SshResizeReceipt,
   SshResizeTransport,

@@ -30,10 +30,6 @@ export interface SshDuplexStream {
   write(bytes: Uint8Array): SshStreamWriteResult | PromiseLike<SshStreamWriteResult>;
 }
 
-/** Compatibility names matching the stdio input/resize vocabulary. */
-export type SshInputStream = SshDuplexStream;
-export type SshOutputStream = SshDuplexStream;
-
 /** Stable route identity supplied to a resize callback. */
 export interface SshRouteIdentity {
   readonly routeId: string;

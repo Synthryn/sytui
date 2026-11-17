@@ -21,10 +21,6 @@ export type {
   SytuiCapabilityEvidence,
   SytuiPointerCapability,
   SytuiCapabilityInspection,
-  SytuiTerminalCapability,
-  SytuiTerminalCapabilityState,
-  SytuiTerminalCapabilitySnapshot,
-  SytuiTerminalCapabilities,
   SytuiClipboard,
   SytuiClipboardWriteReceipt,
 } from "./react/index.ts";

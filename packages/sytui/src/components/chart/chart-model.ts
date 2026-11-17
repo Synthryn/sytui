@@ -140,8 +140,6 @@ export interface ChartModel {
   readonly series: readonly ChartSeries[];
   readonly domain: ChartDomain;
   readonly scales: ChartScales;
-  /** Legacy readiness field; filtered and invalid are now explicit states. */
-  readonly status: ChartDataState;
   readonly state: ChartDataState;
   readonly truncated: boolean;
   readonly droppedSeries: number;
@@ -192,12 +190,10 @@ export function normalizeChart(
   const domain = deriveChartDomain(normalized);
   const droppedSeries = source.length - series.length;
   const state = chartDataState(source, normalized, droppedSeries, droppedPoints);
-  const status = legacyChartStatus(state, normalized);
   return Object.freeze({
     series: Object.freeze(normalized),
     domain,
     scales: createChartScales(domain),
-    status,
     state,
     truncated: droppedSeries > 0 || droppedPoints > 0,
     droppedSeries,
@@ -300,12 +296,10 @@ export function decimateChartModel(
       : dropped + previous.points.length - candidate.points.length;
   }, model.droppedPoints);
   const state = chartDataState(series, series, droppedSeries, droppedPoints);
-  const status = legacyChartStatus(state, series);
   return Object.freeze({
     series: Object.freeze(series),
     domain,
     scales: createChartScales(domain),
-    status,
     state,
     truncated:
       model.truncated || droppedSeries > model.droppedSeries || droppedPoints > model.droppedPoints,
@@ -537,12 +531,6 @@ function chartDataState(
   const invalid = normalized.some((series) => series.invalidPointCount > 0);
   if (invalid && source.length > 0) return "invalid";
   return "empty";
-}
-
-function legacyChartStatus(state: ChartDataState, series: readonly ChartSeries[]): ChartDataState {
-  return state === "invalid" && series.some((candidate) => candidate.missingPointCount > 0)
-    ? "empty"
-    : state;
 }
 
 function normalizeDecimationLimits(

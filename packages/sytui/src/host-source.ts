@@ -57,7 +57,7 @@ export interface DirectFrameHost {
   styleNodes(): DirectStyleNodes;
   /** Replaces the semantic render root: yields each frame's artifacts and mutations. */
   readonly renderRoot: SytuiRenderRoot;
-  /** Raw key, press, hover and focus handlers around the legacy input route. */
+  /** Raw key, press, hover and focus handlers around the host input route. */
   readonly events: DirectInputHooks;
   bind(host: DirectHostBindings): void;
   /** Settles once the application's style compiler exists; `start` and `run` wait for it before the first frame. */

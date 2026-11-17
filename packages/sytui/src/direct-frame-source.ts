@@ -24,7 +24,7 @@ export class DirectFrameSignals {
   readonly listeners = new Set<() => void>();
   framing = false;
   wake = false;
-  /** The next frame throws it, so the run fails like the legacy path. */
+  /** The next frame throws it, so the run fails like the host path. */
   failure: { readonly error: unknown } | null = null;
 
   readonly notify = (): void => {

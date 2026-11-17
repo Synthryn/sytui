@@ -43,12 +43,12 @@ export interface DirectInputOptions {
 
 /**
  * Editing of focused direct `input` elements. Each input gets a text controller
- * (the one legacy input bindings drive); React owns the value, so a changed
+ * (the one input bindings drive); React owns the value, so a changed
  * value goes to `onChange` and the controller is then put back on whatever
  * `value` the re-render settled on.
  */
 export interface DirectInput {
-  /** True when the key edited the focused input and legacy routing must skip it. */
+  /** True when the key edited the focused input and host routing must skip it. */
   key(input: DirectInputKey, insertText: boolean): boolean;
   /** True when the text (or IME composition) event edited the focused input. */
   text(event: InputTextEvent): boolean;

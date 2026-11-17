@@ -6,7 +6,7 @@ type Props = Readonly<Record<string, unknown>>;
 
 const MIN_I64 = -(1n << 63n);
 const MAX_I64 = (1n << 63n) - 1n;
-/** Props that never become native properties; each is handled elsewhere or belongs to the legacy path. */
+/** Props that never become native properties; each is handled elsewhere or belongs to the host path. */
 const NOT_PROPERTIES = new Set([
   "bindings",
   "children",

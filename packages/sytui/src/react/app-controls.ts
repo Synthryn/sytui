@@ -69,12 +69,6 @@ export interface SytuiCapabilityInspection {
   supports(feature: string): boolean;
 }
 
-/** Compatibility aliases for consumers that name the terminal capability domain explicitly. */
-export type SytuiTerminalCapability = SytuiCapabilityRecord;
-export type SytuiTerminalCapabilityState = SytuiCapabilityState;
-export type SytuiTerminalCapabilitySnapshot = SytuiCapabilitySnapshot;
-export type SytuiTerminalCapabilities = SytuiCapabilityInspection;
-
 /**
  * Outcome of one clipboard write. OSC 52 has no reply, so acceptance by the
  * terminal is never confirmed. `osc52-tmux` means the route is tmux and the
