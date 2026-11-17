@@ -1,5 +1,4 @@
 use super::*;
-use crate::{InputEvent, InputReplyKind, ProbeLimits};
 
 fn request() -> ProbeRequest {
     ProbeRequest { query_bytes: 16, deadline_ms: 10, max_retries: 0, image_query_bytes: 0 }

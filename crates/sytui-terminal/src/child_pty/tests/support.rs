@@ -2,17 +2,12 @@ use super::super::shutdown::{
     pending_construction_cleanup_len, prune_pending_construction_cleanup,
 };
 use super::super::*;
-use super::super::{
-    TEST_CONSTRUCTION_SERIAL_HELD, fail_cleanup_task_spawns_after, fail_task_spawns_after,
-};
-use super::CHILD_PTY_POLL_INTERVAL;
 use crate::TerminalSize;
 use std::collections::VecDeque;
 use std::io::{self, Cursor, Read, Write};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::{Arc, Barrier, Mutex, mpsc};
+use std::sync::{Arc, Barrier, mpsc};
 use std::thread;
-use std::time::Duration;
 
 #[derive(Clone)]
 pub(crate) struct FakeProcess {
@@ -155,7 +150,7 @@ impl Write for ScriptedWriter {
         match action {
             ScriptedWrite::Accept(maximum) => {
                 let accepted = buf.len().min(maximum);
-                self.buf
+                self.bytes
                     .lock()
                     .ok()
                     .ok_or_else(|| io::Error::other("scripted writer lock poisoned"))?
@@ -227,7 +222,7 @@ impl Write for RecordingWriter {
             return Err(io::Error::from(io::ErrorKind::WouldBlock));
         }
         let accepted = buf.len().min(self.maximum_write);
-        self.buf
+        self.bytes
             .lock()
             .ok()
             .ok_or_else(|| io::Error::other("recording writer lock poisoned"))?

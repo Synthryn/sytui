@@ -2,7 +2,7 @@ use super::{
     InputEvent, InputReplyKind, KITTY_KEYBOARD_DISABLE, KITTY_KEYBOARD_ENABLE,
     KITTY_KEYBOARD_QUERY, KITTY_KEYBOARD_RESET, KeyboardFlags, KeyboardProbeError,
     KeyboardProbeReply, KeyboardProtocol, KeyboardProtocolVersion, MAX_KEYBOARD_PROBE_REPLY_BYTES,
-    ProbeEventSink, TerminalInputEvent,
+    TerminalInputEvent,
 };
 
 /// Encode an accepted Kitty enhancement flag set as a push sequence.

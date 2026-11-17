@@ -2,8 +2,8 @@ use super::*;
 
 use crate::BindingErrorKind;
 use sytui_protocol::{
-    CURRENT_PROTOCOL_REVISION, MAX_TEXT_BYTES, Mutation, MutationBatch, NodeGeneration, NodeId,
-    PropertyValue, SessionId, TransactionId,
+    CURRENT_PROTOCOL_REVISION, MAX_TEXT_BYTES, NodeGeneration, NodeId, PropertyValue, SessionId,
+    TransactionId,
 };
 
 fn handle(node: u64) -> HostHandle {

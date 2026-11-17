@@ -35,7 +35,6 @@ use crate::BindingError;
 
 mod output;
 use output::*;
-pub(crate) use output::{CommitOutputContext, write_commit_output};
 
 #[expect(
     clippy::too_many_lines,

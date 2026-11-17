@@ -1,9 +1,6 @@
-use std::collections::BTreeMap;
-
 use super::*;
 use crate::{
-    BindingErrorKind, NativeCommitContextDelta, NativeStyleDataState, NativeStyleStateEvidence,
-    NativeTargetBinding,
+    BindingErrorKind, NativeCommitContextDelta, NativeStyleDataState, NativeTargetBinding,
 };
 
 fn context(

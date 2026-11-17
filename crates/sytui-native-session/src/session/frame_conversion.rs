@@ -1,6 +1,5 @@
 //! Compact native frame and render conversions for session completions.
 
-use std::mem::size_of;
 use std::sync::Arc;
 
 use sytui_engine::ScreenBuffer;

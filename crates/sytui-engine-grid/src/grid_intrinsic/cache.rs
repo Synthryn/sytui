@@ -1,7 +1,7 @@
 use super::{
     BTreeMap, GridIntrinsicCacheKey, GridIntrinsicConstraints, GridIntrinsicContribution,
-    GridIntrinsicError, GridIntrinsicItem, GridIntrinsicLimits, GridIntrinsicMeasure,
-    GridIntrinsicMeasurer, validate_constraints, validate_item,
+    GridIntrinsicError, GridIntrinsicItem, GridIntrinsicLimits, GridIntrinsicMeasurer,
+    validate_constraints, validate_item,
 };
 
 /// Counters and current residency for intrinsic measurements.

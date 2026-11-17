@@ -273,7 +273,7 @@ fn native_span(span: CustomSurfaceSpan) -> NativeCustomSurfaceSpan {
 mod tests {
     use super::*;
     use crate::BindingErrorKind;
-    use sytui_engine::{CustomSurfaceRenderOutput, render_custom_surface};
+    use sytui_engine::render_custom_surface;
 
     fn request() -> NativeCustomSurfaceRenderRequest {
         NativeCustomSurfaceRenderRequest {

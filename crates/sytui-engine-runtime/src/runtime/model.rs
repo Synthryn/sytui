@@ -1,7 +1,6 @@
 use std::{
     collections::{BTreeMap, VecDeque},
     fmt,
-    mem::size_of,
     num::NonZeroU64,
 };
 

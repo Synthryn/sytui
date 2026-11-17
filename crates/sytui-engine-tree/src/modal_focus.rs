@@ -5,7 +5,6 @@ use crate::{
     GeometryFailure, GeometryLookup, MAX_FOCUS_DEPTH, geometry_eligible, validate_owners,
     validate_placement, validate_target,
 };
-use std::mem::size_of;
 use sytui_protocol::HostHandle;
 
 mod views;

@@ -8,20 +8,19 @@
 //! projection is allocated, and they yield to mandatory publication.
 
 use sytui_engine::{
-    Engine, ResolvedStyleInspection, StyleAssignmentInspection, StyleClassCapture,
-    StyleMergeInspection, VariantInspectionSnapshot,
+    ResolvedStyleInspection, StyleAssignmentInspection, StyleClassCapture, StyleMergeInspection,
+    VariantInspectionSnapshot,
 };
-use sytui_protocol::{HostHandle, NodeGeneration, NodeId, SessionId};
 
-use super::types::{AppliedCommit, SessionState, parse_binding_id};
+use super::types::parse_binding_id;
 use super::*;
 use crate::{
-    NativeInputTarget, NativeStyleAssignmentEntry, NativeStyleAssignmentInspection,
-    NativeStyleClassInspection, NativeStyleDegradation, NativeStyleInspectionDiagnostic,
-    NativeStyleInspectionQuery, NativeStyleInspectionRead, NativeStyleInspectionWitness,
-    NativeStyleMergeEntry, NativeStyleMergeInspection, NativeStyleProducerIdentity,
-    NativeStyleProgramSource, NativeStylePropertyInspection, NativeStyleScalarSummary,
-    NativeStyleVariantInspection, NativeStyleVariantToken, NativeStyleWinner,
+    NativeStyleAssignmentEntry, NativeStyleAssignmentInspection, NativeStyleClassInspection,
+    NativeStyleDegradation, NativeStyleInspectionDiagnostic, NativeStyleInspectionQuery,
+    NativeStyleInspectionRead, NativeStyleInspectionWitness, NativeStyleMergeEntry,
+    NativeStyleMergeInspection, NativeStyleProducerIdentity, NativeStyleProgramSource,
+    NativeStylePropertyInspection, NativeStyleScalarSummary, NativeStyleVariantInspection,
+    NativeStyleVariantToken, NativeStyleWinner,
 };
 
 /// The publication one record is bound to.

@@ -1,8 +1,8 @@
 use super::*;
 use sytui_native_session::{
     NativeAnsiSpan, NativeFrameCell, NativeGeometryHitRegion, NativeGeometryPlacement,
-    NativeGeometryScroll, NativeGeometrySize, NativeGeometryTarget,
-    NativeGeometryVisibleChildAnchor, NativeGeometryWitness,
+    NativeGeometryScroll, NativeGeometrySize, NativeGeometryVisibleChildAnchor,
+    NativeGeometryWitness,
 };
 use sytui_protocol::{
     BoundedText, HostHandle, MAX_TEXT_BYTES, Mutation, MutationBatch, NodeGeneration, NodeId,

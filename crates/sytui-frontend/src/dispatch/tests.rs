@@ -1,12 +1,11 @@
 use std::{cell::RefCell, rc::Rc};
 
 use sytui_protocol::{
-    BoundedText, CallbackToken, CommandOutcome, EventSequence, HostHandle, KeyPhase, Modifiers,
-    NodeGeneration, NodeId, PointerButton, PointerId, PointerPhase, SemanticEvent, SessionId,
+    BoundedText, KeyPhase, Modifiers, NodeGeneration, NodeId, PointerButton, PointerId,
+    PointerPhase, SessionId,
 };
 
 use super::*;
-use crate::{CallbackLimits, CallbackRegistryError};
 
 fn text(value: &str) -> Result<BoundedText, CallbackRegistryError> {
     BoundedText::try_from_str(value, sytui_protocol::MAX_TEXT_BYTES)

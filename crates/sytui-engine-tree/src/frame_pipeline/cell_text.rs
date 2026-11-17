@@ -7,10 +7,7 @@
 //! the cell backend consumes the paint list plus this table. Colors and glyph
 //! profiles travel on the paint nodes themselves.
 
-use std::{
-    collections::{BTreeMap, BTreeSet},
-    mem::size_of,
-};
+use std::collections::{BTreeMap, BTreeSet};
 
 use sytui_protocol::{NodeId, PropertyValue};
 

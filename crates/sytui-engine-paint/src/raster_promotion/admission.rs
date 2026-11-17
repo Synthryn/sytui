@@ -1,7 +1,5 @@
 //! Bounded input admission and accounting for promotion planning.
 
-use std::mem::size_of;
-
 use super::{
     MAX_RASTER_PROMOTION_BYTES, MAX_RASTER_PROMOTION_COMPARISONS, MAX_RASTER_PROMOTION_CONTEXTS,
     MAX_RASTER_PROMOTION_PIXELS, MAX_RASTER_PROMOTION_TEXT, MAX_RASTER_PROMOTION_TEXT_BYTES,

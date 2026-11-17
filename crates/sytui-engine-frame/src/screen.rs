@@ -8,7 +8,6 @@
 use std::{
     collections::{HashMap, HashSet},
     fmt,
-    mem::size_of,
     ops::{Deref, DerefMut},
     sync::Arc,
 };

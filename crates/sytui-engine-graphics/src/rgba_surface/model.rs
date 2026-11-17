@@ -1,5 +1,3 @@
-use std::convert::TryInto;
-
 use crate::PaintRect;
 pub(super) use crate::{
     MAX_RGBA_SURFACE_DIMENSION, MAX_RGBA_SURFACE_MEMORY_BYTES, MAX_RGBA_SURFACE_PIXELS,

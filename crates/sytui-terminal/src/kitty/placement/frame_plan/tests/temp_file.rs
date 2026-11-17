@@ -1,5 +1,5 @@
 use super::*;
-use crate::{TransferMedia, TransferRoute};
+use crate::TransferMedia;
 
 fn file_evidence() -> CapabilityEvidenceRecord {
     CapabilityEvidenceRecord::new(

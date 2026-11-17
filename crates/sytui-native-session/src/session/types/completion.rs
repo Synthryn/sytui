@@ -1,12 +1,7 @@
 use super::super::input::{native_input_event, native_input_unavailable_event};
 use super::super::*;
 use super::*;
-use std::sync::{
-    Arc, Mutex,
-    mpsc::{Receiver, RecvTimeoutError},
-};
-
-use sytui_terminal::ProbeGeneration;
+use std::sync::mpsc::{Receiver, RecvTimeoutError};
 
 pub(crate) struct PreparedPresentation {
     pub(crate) transaction: u64,

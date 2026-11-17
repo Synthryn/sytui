@@ -6,10 +6,10 @@
 //! The record owns no heap, is charged against the completed-event byte limit,
 //! and yields to mandatory publication like the selected-node record.
 
-use sytui_engine::{Engine, FrameProducerInspection};
+use sytui_engine::FrameProducerInspection;
 
 use super::inspection::{InspectionWitness, applied_witness};
-use super::types::{SessionState, parse_binding_id};
+use super::types::parse_binding_id;
 use super::*;
 use crate::{
     NativeFrameCompactObservation, NativeFrameEncoderObservation, NativeFrameInspectionQuery,

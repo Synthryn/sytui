@@ -261,7 +261,7 @@ impl Drop for TestSocketPath {
 pub(super) fn bind_test_control_socket()
 -> Result<(std::os::unix::net::UnixListener, std::path::PathBuf), std::io::Error> {
     use std::os::unix::net::UnixListener;
-    use std::sync::atomic::{AtomicU64, Ordering};
+    use std::sync::atomic::AtomicU64;
 
     static NEXT_SOCKET: AtomicU64 = AtomicU64::new(1);
     for _ in 0..16 {

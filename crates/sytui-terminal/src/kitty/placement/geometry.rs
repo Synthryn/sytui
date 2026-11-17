@@ -186,8 +186,8 @@ mod tests {
     use crate::kitty_crop::{KittyCropRequest, KittyPixelGeometry, KittyPixelRect, lower_crop};
     use crate::{
         CapabilityConfidence, CapabilityEvidence, CapabilityEvidenceRecord,
-        CapabilityEvidenceSource, CellDimensions, GeometryConfidence, ProbeGeneration,
-        TerminalSize, TransferRoute, TransferRouteEvidence, WindowPixels,
+        CapabilityEvidenceSource, GeometryConfidence, ProbeGeneration, TerminalSize, TransferRoute,
+        TransferRouteEvidence, WindowPixels,
     };
 
     fn capabilities(session: u64, size: TerminalSize) -> TerminalTextGeometryCapabilities {
