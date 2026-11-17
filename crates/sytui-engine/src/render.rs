@@ -195,6 +195,9 @@ pub struct AnsiEncodeOptions {
     pub styles: AnsiStyleTable,
     /// Force a clear/home prefix even when the diff has no resize operation.
     pub full_frame: bool,
+    /// Set the terminal cursor colour (OSC 12) from a styled `caret-color`; only routes that draw
+    /// the caret in the terminal's own colour honour it.
+    pub caret_color: bool,
     /// Maximum encoded bytes admitted for this operation.
     pub maximum_bytes: usize,
 }
@@ -206,6 +209,7 @@ impl Default for AnsiEncodeOptions {
             plain_output: false,
             styles: AnsiStyleTable::default(),
             full_frame: false,
+            caret_color: false,
             maximum_bytes: crate::MAX_TEXT_BUFFER_BYTES,
         }
     }

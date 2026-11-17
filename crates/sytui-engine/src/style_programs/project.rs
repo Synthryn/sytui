@@ -84,12 +84,11 @@ const CORNER_KEYS: [&str; 4] = [
 ];
 const RADIUS_KEYS: [&str; 4] =
     ["radiusTopLeft", "radiusTopRight", "radiusBottomRight", "radiusBottomLeft"];
-const NO_CELL_EFFECT: [&str; 6] = [
+const NO_CELL_EFFECT: [&str; 5] = [
     "line-height",
     "letter-spacing",
     "fill",
     "accent-color",
-    "caret-color",
     // The container marker: the host publishes container evidence for every node, so there
     // is nothing to retain; `@md:` conditions read that evidence.
     "container-type",
@@ -397,8 +396,16 @@ pub(crate) fn project_winners<'a>(
             }
             continue;
         }
+        // The caret is the terminal's own cursor: its colour is retained for the frame encoder,
+        // which sets it on routes that honour it. `auto` and `currentcolor` retain nothing.
+        if key == "caret-color" {
+            if let LoweredValue::Color(Color::Rgba(rgba)) = &declaration.value {
+                out.styles.extend(text(rgba_text(*rgba)).map(|v| (key.to_owned(), v)));
+            }
+            continue;
+        }
         // D-30: these resolve but change nothing on cells (no glyph metrics, no SVG fill, no
-        // widget accent; the caret is the terminal's own cursor).
+        // widget accent).
         if NO_CELL_EFFECT.contains(&key) {
             continue;
         }

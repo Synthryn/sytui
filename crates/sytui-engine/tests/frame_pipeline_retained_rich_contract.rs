@@ -639,3 +639,43 @@ fn kitty_cell_layer_leaves_rounded_corners_to_graphics() {
         "cells fill the card between its corners"
     );
 }
+
+fn styled_caret_engine() -> Engine {
+    let root = handle(1);
+    let input = handle(2);
+    let batch = MutationBatch::new(
+        CURRENT_PROTOCOL_REVISION,
+        vec![
+            Mutation::CreateRoot { handle: root },
+            Mutation::CreateText { handle: input, parent: root, text: text("ab") },
+            property(input, "value", PropertyValue::Text(text("ab"))),
+            property(input, "inputFocused", PropertyValue::Bool(true)),
+            property(input, "inputCursor", PropertyValue::Integer(1)),
+            style(input, "width", PropertyValue::Integer(8)),
+            style(input, "caret-color", PropertyValue::Text(text("truecolor:ff8800"))),
+            Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") },
+        ],
+    )
+    .expect("caret color batch");
+    let mut engine = Engine::new();
+    engine.apply_batch(&batch).expect("caret color applies");
+    engine.layout(LayoutViewport { columns: 20, rows: 4 }).expect("caret color layout");
+    engine
+}
+
+#[test]
+fn styled_caret_color_reaches_the_frame_diff_and_only_kitty_routes_emit_it() {
+    let mut kitty = FramePipelineOptions::new(20);
+    kitty.ansi.caret_color = true;
+    let frame = styled_caret_engine().commit_frame_with_options(kitty).expect("kitty caret frame");
+    assert_eq!(
+        frame.composite().cursor().and_then(|cursor| cursor.color()),
+        Some([0xff, 0x88, 0x00])
+    );
+    assert_eq!(frame.diff().cursor(), Some((0, 1)));
+    assert!(frame.ansi().as_str().contains("\x1b[?25h\x1b]12;#ff8800\x1b\\"), "{:?}", frame.ansi());
+
+    let cell = styled_caret_engine().commit_frame(20).expect("cell caret frame");
+    assert!(cell.ansi().as_str().contains("\x1b[?25h"), "{:?}", cell.ansi());
+    assert!(!cell.ansi().as_str().contains("\x1b]12;"), "{:?}", cell.ansi());
+}

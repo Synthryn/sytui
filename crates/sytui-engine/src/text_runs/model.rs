@@ -281,12 +281,20 @@ pub struct TextCursor {
     pub(super) offset: usize,
     pub(super) shape: CursorShape,
     pub(super) visible: bool,
+    pub(super) color: Option<[u8; 3]>,
 }
 
 impl TextCursor {
     /// Construct a cursor at a source boundary.
     pub const fn new(offset: usize, shape: CursorShape, visible: bool) -> Self {
-        Self { offset, shape, visible }
+        Self { offset, shape, visible, color: None }
+    }
+
+    /// Return this cursor with an RGB colour for the terminal cursor.
+    #[must_use]
+    pub const fn with_color(mut self, color: Option<[u8; 3]>) -> Self {
+        self.color = color;
+        self
     }
 
     /// Return the source offset requested by the host.

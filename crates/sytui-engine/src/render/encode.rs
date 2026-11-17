@@ -76,9 +76,15 @@ pub fn encode_frame_diff_with_options(
                 Some((row, column)) => {
                     replacement_context.output.output.push_str(&cursor_position(row, column));
                     replacement_context.output.output.push_str(SHOW_CURSOR);
+                    if options.caret_color && diff.cursor_color() != diff.previous_cursor_color() {
+                        push_cursor_color(replacement_context.output.output, diff.cursor_color());
+                    }
                 }
                 None if diff.cursor_was_visible() => {
                     replacement_context.output.output.push_str(HIDE_CURSOR);
+                    if options.caret_color && diff.previous_cursor_color().is_some() {
+                        push_cursor_color(replacement_context.output.output, None);
+                    }
                 }
                 None => {}
             }
@@ -524,6 +530,16 @@ fn style_delta(active: AnsiStyle, target: AnsiStyle, depth: AnsiColorDepth) -> S
         }
     }
     if codes.is_empty() { String::new() } else { format!("\x1b[{}m", codes.join(";")) }
+}
+
+/// OSC 12 sets the cursor colour; OSC 112 returns it to the terminal's configured one.
+fn push_cursor_color(output: &mut String, color: Option<[u8; 3]>) {
+    match color {
+        Some([red, green, blue]) => {
+            output.push_str(&format!("\x1b]12;#{red:02x}{green:02x}{blue:02x}\x1b\\"));
+        }
+        None => output.push_str("\x1b]112\x1b\\"),
+    }
 }
 
 fn cursor_position(row: usize, column: usize) -> String {

@@ -69,11 +69,21 @@ pub struct FrameDiff {
     operations: Vec<DiffOperation>,
     cursor: Option<(usize, usize)>,
     cursor_was_visible: bool,
+    cursor_color: Option<[u8; 3]>,
+    previous_cursor_color: Option<[u8; 3]>,
 }
 
 impl FrameDiff {
     pub(crate) fn no_op(columns: usize, rows: usize) -> Self {
-        Self { columns, rows, operations: Vec::new(), cursor: None, cursor_was_visible: false }
+        Self {
+            columns,
+            rows,
+            operations: Vec::new(),
+            cursor: None,
+            cursor_was_visible: false,
+            cursor_color: None,
+            previous_cursor_color: None,
+        }
     }
 
     /// Where the terminal cursor belongs once the frame is drawn: the caret cell, if any.
@@ -84,6 +94,28 @@ impl FrameDiff {
     /// Whether the previous frame left the terminal cursor shown.
     pub const fn cursor_was_visible(&self) -> bool {
         self.cursor_was_visible
+    }
+
+    /// The colour the caret asks the terminal cursor to take (`caret-color`), if any.
+    pub const fn cursor_color(&self) -> Option<[u8; 3]> {
+        self.cursor_color
+    }
+
+    /// The caret colour of the previous frame: the encoder resets or replaces it only when it differs.
+    pub const fn previous_cursor_color(&self) -> Option<[u8; 3]> {
+        self.previous_cursor_color
+    }
+
+    /// Records the caret colours of this frame and the one before it; the diff itself only sees cells.
+    #[must_use]
+    pub const fn with_cursor_colors(
+        mut self,
+        next: Option<[u8; 3]>,
+        previous: Option<[u8; 3]>,
+    ) -> Self {
+        self.cursor_color = next;
+        self.previous_cursor_color = previous;
+        self
     }
 
     /// Return the target screen dimensions.
@@ -237,7 +269,15 @@ pub fn diff_frames(
     });
 
     merge_adjacent_style_runs(&mut operations);
-    Ok(FrameDiff { columns, rows, operations, cursor: next_cursor, cursor_was_visible })
+    Ok(FrameDiff {
+        columns,
+        rows,
+        operations,
+        cursor: next_cursor,
+        cursor_was_visible,
+        cursor_color: None,
+        previous_cursor_color: None,
+    })
 }
 
 /// Join style fills that touch on one row with one style; old glyph heads split them

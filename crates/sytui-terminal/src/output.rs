@@ -9,6 +9,8 @@ const MAX_CSI_BYTES: usize = 16;
 pub(crate) const RESET_STYLE: &[u8] = b"\x1b[0m";
 pub(crate) const END_SYNCHRONIZED_OUTPUT: &[u8] = b"\x1b[?2026l";
 pub(crate) const SHOW_CURSOR: &[u8] = b"\x1b[?25h";
+/// OSC 112: return the terminal's cursor colour to its configured default.
+pub(crate) const RESET_CURSOR_COLOR: &[u8] = b"\x1b]112\x1b\\";
 pub(crate) const STRING_TERMINATOR: &[u8] = b"\x1b\\";
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -75,6 +77,11 @@ pub(crate) struct OutputState {
     control: ControlState,
     synchronized_output: bool,
     cursor_hidden: bool,
+    /// An OSC 12 set the cursor colour and no OSC 112 has reset it.
+    cursor_colored: bool,
+    /// The first bytes of the OSC string being read: enough to tell OSC 12 from OSC 112.
+    osc_head: [u8; 4],
+    osc_len: u8,
     style_dirty: bool,
     cleanup_required: bool,
 }
@@ -133,6 +140,10 @@ impl OutputState {
         self.cursor_hidden
     }
 
+    pub(crate) const fn cursor_colored(self) -> bool {
+        self.cursor_colored
+    }
+
     pub(crate) const fn style_dirty(self) -> bool {
         self.style_dirty
     }
@@ -145,6 +156,7 @@ impl OutputState {
         self.pending_control().is_some()
             || self.synchronized_output
             || self.cursor_hidden
+            || self.cursor_colored
             || self.style_dirty
             || self.cleanup_required
     }
@@ -153,6 +165,7 @@ impl OutputState {
         if self.pending_control().is_none()
             && !self.synchronized_output
             && !self.cursor_hidden
+            && !self.cursor_colored
             && !self.style_dirty
         {
             self.cleanup_required = false;
@@ -170,7 +183,10 @@ impl OutputState {
             ControlState::Escape => {
                 self.control = match byte {
                     b'[' => ControlState::Csi(CsiState::new()),
-                    b']' => ControlState::String { kind: StringKind::Osc, escaped: false },
+                    b']' => {
+                        self.osc_len = 0;
+                        ControlState::String { kind: StringKind::Osc, escaped: false }
+                    }
                     b'P' => ControlState::String { kind: StringKind::Dcs, escaped: false },
                     b'_' => ControlState::String { kind: StringKind::Apc, escaped: false },
                     ESC => ControlState::Escape,
@@ -191,15 +207,30 @@ impl OutputState {
                 }
             }
             ControlState::String { kind, escaped } => {
-                if matches!(byte, CAN | SUB)
-                    || (kind == StringKind::Osc && byte == BEL)
-                    || (escaped && byte == b'\\')
-                {
+                if matches!(byte, CAN | SUB) {
+                    self.control = ControlState::Ground;
+                } else if (kind == StringKind::Osc && byte == BEL) || (escaped && byte == b'\\') {
+                    if kind == StringKind::Osc {
+                        self.finish_osc();
+                    }
                     self.control = ControlState::Ground;
                 } else {
+                    if kind == StringKind::Osc && usize::from(self.osc_len) < self.osc_head.len() {
+                        self.osc_head[usize::from(self.osc_len)] = byte;
+                        self.osc_len += 1;
+                    }
                     self.control = ControlState::String { kind, escaped: byte == ESC };
                 }
             }
+        }
+    }
+
+    fn finish_osc(&mut self) {
+        let head = &self.osc_head[..usize::from(self.osc_len)];
+        if head.starts_with(b"12;") {
+            self.cursor_colored = true;
+        } else if head.starts_with(b"112") {
+            self.cursor_colored = false;
         }
     }
 

@@ -377,6 +377,7 @@ pub struct CursorLocation {
     pub(in crate::text_runs) column: usize,
     pub(in crate::text_runs) shape: CursorShape,
     pub(in crate::text_runs) visible: bool,
+    pub(in crate::text_runs) color: Option<[u8; 3]>,
 }
 
 impl CursorLocation {
@@ -400,8 +401,13 @@ impl CursorLocation {
         self.visible
     }
 
+    /// Return the caret colour (`caret-color`) as RGB, if one was requested.
+    pub const fn color(self) -> Option<[u8; 3]> {
+        self.color
+    }
+
     pub(crate) const fn translated(self, row: usize, column: usize) -> Self {
-        Self { row, column, shape: self.shape, visible: self.visible }
+        Self { row, column, shape: self.shape, visible: self.visible, color: self.color }
     }
 }
 

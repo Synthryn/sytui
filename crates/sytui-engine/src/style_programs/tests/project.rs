@@ -198,6 +198,20 @@ fn values_without_a_retained_field_are_still_reported() {
 }
 
 #[test]
+fn caret_color_retains_an_explicit_colour_and_nothing_for_currentcolor() {
+    let explicit = declaration("caret-color", LoweredValue::Color(rgba(0xff, 0x88, 0x00, 255)));
+    let projection = project_winners([&explicit].into_iter());
+    assert_eq!(text(&projection, "caret-color").as_deref(), Some("truecolor:ff8800"));
+    assert!(projection.unretained.is_empty());
+
+    let current =
+        declaration("caret-color", LoweredValue::Color(Color::CurrentColor { alpha: u8::MAX }));
+    let projection = project_winners([&current].into_iter());
+    assert!(!projection.styles.contains_key("caret-color"));
+    assert!(projection.unretained.is_empty());
+}
+
+#[test]
 fn outlines_retain_style_whole_pixel_width_signed_offset_and_explicit_colour() {
     let winners = [
         declaration("outline-style", LoweredValue::Keyword("dashed")),

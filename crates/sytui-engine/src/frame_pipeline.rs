@@ -426,6 +426,10 @@ pub(crate) fn finish_frame(
         diff_frames(previous_screen, screen)?
     };
     drop(diff_span);
+    let diff = diff.with_cursor_colors(
+        composite.cursor().and_then(|cursor| cursor.color()),
+        previous.and_then(|frame| frame.cursor()).and_then(|cursor| cursor.color()),
+    );
     diagnostics.enter(crate::FramePhase::Output);
     let _ansi_span = crate::perf_spans::Span::start(crate::perf_spans::Stage::Ansi);
     let ansi = if previous.is_none()

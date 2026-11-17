@@ -675,7 +675,7 @@ fn input_layout_options(
     let focused = matches!(node.properties.get("inputFocused"), Some(PropertyValue::Bool(true)));
     let cursor = if focused {
         let offset = input_offset(node, "inputCursor", source_length)?.unwrap_or(source_length);
-        Some(TextCursor::new(offset, crate::CursorShape::Bar, true))
+        Some(TextCursor::new(offset, crate::CursorShape::Bar, true).with_color(caret_color(node)))
     } else {
         None
     };
@@ -685,6 +685,15 @@ fn input_layout_options(
         )));
     }
     Ok(TextLayoutOptions { selection, cursor })
+}
+
+/// The authored `caret-color` as RGB. Only a retained `truecolor:rrggbb[aa]` counts: `auto` and
+/// `currentcolor` retain nothing and leave the terminal's own cursor colour alone.
+fn caret_color(node: &crate::node::RetainedNode) -> Option<[u8; 3]> {
+    let PropertyValue::Text(value) = node.styles.get("caret-color")? else { return None };
+    let hex = value.as_str().strip_prefix("truecolor:")?;
+    let channel = |at: usize| u8::from_str_radix(hex.get(at..at + 2)?, 16).ok();
+    Some([channel(0)?, channel(2)?, channel(4)?])
 }
 
 fn input_viewport(

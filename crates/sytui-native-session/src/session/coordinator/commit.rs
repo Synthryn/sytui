@@ -385,7 +385,7 @@ pub(in crate::session) fn commit_frame_for(
     layout: &LayoutResult,
     rich_budget: &mut dyn sytui_engine::RichStyleBudget,
 ) -> BindingResult<(sytui_engine::CommittedFrame, bool)> {
-    let options = frame_options(terminal, columns, context)?;
+    let mut options = frame_options(terminal, columns, context)?;
     let snapshot_cursor = snapshot_cursor_for_current_route(terminal, context);
     let cursor_requires_physical_proof = requires_physical_cursor_proof(
         options.ansi.capabilities.cursor,
@@ -396,6 +396,8 @@ pub(in crate::session) fn commit_frame_for(
     let pixel_geometry = terminal
         .trusted_graphics_geometry()
         .and_then(|trusted| pixel_geometry_from_trusted(layout, &trusted).ok().flatten());
+    // The cell route keeps the terminal's own cursor colour; only the graphics route sets one.
+    options.ansi.caret_color = pixel_geometry.is_some();
     // Graphics degrade, never crash: a frame whose graphics planning does not fit the
     // resident limit is shed to cells, which need none of that planning storage.
     let frame = match candidate.commit_frame_with_rich_budget(
@@ -407,6 +409,7 @@ pub(in crate::session) fn commit_frame_for(
         Err(error)
             if pixel_geometry.is_some() && error.to_string().contains(RESIDENT_LIMIT_REFUSAL) =>
         {
+            options.ansi.caret_color = false;
             candidate.commit_frame_with_rich_budget(options, None, rich_budget, terminal)
         }
         result => result,

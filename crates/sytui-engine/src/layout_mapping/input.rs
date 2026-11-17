@@ -592,6 +592,7 @@ impl LayoutMapper {
                 | "outline-width"
                 | "outline-offset"
                 | "outline-color"
+                | "caret-color"
                 | "borderWidthsExplicit"
                 | "emphasis"
                 | "foreground"

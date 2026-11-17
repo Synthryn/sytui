@@ -170,6 +170,7 @@ impl InputLayoutState {
             column,
             shape: cursor.shape,
             visible: cursor.visible,
+            color: cursor.color,
         })
     }
 

@@ -277,3 +277,25 @@ fn invalid_write_count_observes_and_cleans_the_offered_control() {
     session.write(b"\x1b[?2026h").expect_err("an invalid accepted count is rejected");
     assert_eq!(session.io().output(), b"\x1b[?2026h\x1b[?2026l");
 }
+
+#[test]
+fn restore_resets_a_cursor_colour_the_frames_set() {
+    let io = FakeTerminalIo::default();
+    let platform = FakeTerminalPlatform::default();
+    let mut session = TerminalSession::open(io, platform).expect("fake platform opens");
+    session.write_frame(b"\x1b[?25h\x1b]12;#ff8800\x1b\\").expect("frame with caret colour");
+    session.restore().expect("cursor colour is released");
+    assert!(session.io().output().ends_with(b"\x1b]112\x1b\\"), "{:?}", session.io().output());
+}
+
+#[test]
+fn restore_leaves_the_cursor_colour_alone_once_a_frame_reset_it() {
+    let io = FakeTerminalIo::default();
+    let platform = FakeTerminalPlatform::default();
+    let mut session = TerminalSession::open(io, platform).expect("fake platform opens");
+    session
+        .write_frame(b"\x1b]12;#ff8800\x07\x1b]112\x07")
+        .expect("frame sets then resets the cursor colour");
+    session.restore().expect("restore");
+    assert!(!session.io().output().ends_with(b"\x1b]112\x1b\\"), "{:?}", session.io().output());
+}

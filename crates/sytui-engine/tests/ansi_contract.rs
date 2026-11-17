@@ -520,3 +520,45 @@ fn frames_without_a_caret_never_touch_cursor_visibility() {
     let ansi = encode_between(Some(&before), &after);
     assert!(!ansi.contains("\x1b[?25"), "{ansi:?}");
 }
+
+fn encode_colored(
+    before: &ScreenBuffer,
+    after: &ScreenBuffer,
+    colors: (Option<[u8; 3]>, Option<[u8; 3]>),
+    caret_color: bool,
+) -> String {
+    let diff =
+        diff_frames(Some(before), after).expect("diff").with_cursor_colors(colors.0, colors.1);
+    let options = AnsiEncodeOptions { caret_color, ..AnsiEncodeOptions::default() };
+    encode_frame_diff_with_options(&diff, &options).expect("ANSI").as_str().to_owned()
+}
+
+#[test]
+fn caret_color_sets_the_cursor_colour_after_the_cursor_is_shown() {
+    let before = screen("ab", 4, 1, caret(0));
+    let after = screen("ac", 4, 1, caret(0));
+    let ansi = encode_colored(&before, &after, (Some([0xff, 0x88, 0x00]), None), true);
+    assert!(ansi.ends_with("\x1b[1;1H\x1b[?25h\x1b]12;#ff8800\x1b\\\x1b[?2026l"), "{ansi:?}");
+}
+
+#[test]
+fn caret_color_is_not_resent_while_unchanged_and_reset_when_dropped() {
+    let before = screen("ab", 4, 1, caret(0));
+    let after = screen("ac", 4, 1, caret(0));
+    let orange = Some([0xff, 0x88, 0x00]);
+    let unchanged = encode_colored(&before, &after, (orange, orange), true);
+    assert!(!unchanged.contains("\x1b]12;"), "{unchanged:?}");
+    let dropped = encode_colored(&before, &after, (None, orange), true);
+    assert!(dropped.contains("\x1b]112\x1b\\"), "{dropped:?}");
+    let hidden = screen("ac", 4, 1, TextLayoutOptions::default());
+    let left = encode_colored(&before, &hidden, (None, orange), true);
+    assert!(left.contains("\x1b[?25l") && left.contains("\x1b]112\x1b\\"), "{left:?}");
+}
+
+#[test]
+fn caret_color_is_ignored_unless_the_route_honours_it() {
+    let before = screen("ab", 4, 1, caret(0));
+    let after = screen("ac", 4, 1, caret(0));
+    let ansi = encode_colored(&before, &after, (Some([1, 2, 3]), None), false);
+    assert!(!ansi.contains("\x1b]12;") && !ansi.contains("\x1b]112"), "{ansi:?}");
+}

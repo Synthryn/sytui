@@ -404,6 +404,7 @@ impl LayoutState {
                             column: self.column,
                             shape: requested.shape,
                             visible: requested.visible,
+                            color: requested.color,
                         });
                     }
                 }
@@ -453,6 +454,7 @@ impl LayoutState {
                         column: self.column,
                         shape: requested.shape,
                         visible: requested.visible,
+                        color: requested.color,
                     });
                 }
             }
@@ -516,6 +518,7 @@ fn cursor_before_atom(
         column,
         shape: requested.shape,
         visible: requested.visible,
+        color: requested.color,
     })
 }
 
@@ -527,7 +530,13 @@ fn cursor_after_atoms(
 ) -> Option<CursorLocation> {
     let requested = cursor?;
     if requested.offset == atoms.last().map_or(0, |atom| atom.source_end) {
-        Some(CursorLocation { row, column, shape: requested.shape, visible: requested.visible })
+        Some(CursorLocation {
+            row,
+            column,
+            shape: requested.shape,
+            visible: requested.visible,
+            color: requested.color,
+        })
     } else {
         None
     }
