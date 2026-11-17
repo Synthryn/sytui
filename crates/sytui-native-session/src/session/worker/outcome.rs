@@ -15,7 +15,8 @@ pub(crate) fn release_reserved_completed_event(
     signal: &Arc<Condvar>,
     resident_bytes: usize,
 ) {
-    if let Ok(mut guard) = state.lock() {
+    {
+        let mut guard = crate::lock::lock(&state);
         if guard.disposed {
             signal.notify_all();
             return;
@@ -71,7 +72,7 @@ pub(crate) fn fail_terminal_control_held(
     resident_bytes: usize,
 ) {
     let ready_edge = {
-        let Ok(mut guard) = state.lock() else { return };
+        let mut guard = crate::lock::lock(&state);
         if guard.disposed {
             finish_terminal_control(&mut guard, resident_bytes);
             guard.in_flight_work = None;
@@ -174,11 +175,14 @@ pub(crate) fn commit_is_stale(
     transaction: u64,
     context: &CommitContext,
 ) -> bool {
-    state.lock().ok().is_some_and(|guard| {
-        guard.last_applied_commit.as_ref().is_some_and(|applied| {
-            commit_is_stale_order(transaction, context, applied.transaction, &applied.context)
-        })
-    })
+    {
+        let guard = crate::lock::lock(&state);
+        {
+            guard.last_applied_commit.as_ref().is_some_and(|applied| {
+                commit_is_stale_order(transaction, context, applied.transaction, &applied.context)
+            })
+        }
+    }
 }
 
 pub(crate) fn commit_is_stale_order(
@@ -321,9 +325,9 @@ pub(crate) fn publish_worker_outcome(
         #[cfg(test)]
         notifier.panic_worker_at(WorkerOperationKind::Commit, WorkerPanicPoint::BeforePublication);
     }
-    let Ok(_dispatch) = notifier.dispatch.lock() else { return };
+    let _dispatch = crate::lock::lock(&notifier.dispatch);
     let ready_edge = {
-        let Ok(mut guard) = state.lock() else { return };
+        let mut guard = crate::lock::lock(&state);
         if guard.disposed {
             signal.notify_all();
             return;
@@ -400,9 +404,9 @@ pub(crate) fn publish_worker_panic(
     notifier: &WakeNotifier,
     error: BindingError,
 ) {
-    let Ok(_dispatch) = notifier.dispatch.lock() else { return };
+    let _dispatch = crate::lock::lock(&notifier.dispatch);
     {
-        let Ok(mut guard) = state.lock() else { return };
+        let mut guard = crate::lock::lock(&state);
         if guard.disposed {
             signal.notify_all();
             return;
@@ -524,9 +528,9 @@ pub(crate) fn publish_input_event(
 ) {
     #[cfg(test)]
     notifier.panic_worker_at(operation, WorkerPanicPoint::BeforePublication);
-    let Ok(_dispatch) = notifier.dispatch.lock() else { return };
+    let _dispatch = crate::lock::lock(&notifier.dispatch);
     let ready_edge = {
-        let Ok(mut guard) = state.lock() else { return };
+        let mut guard = crate::lock::lock(&state);
         if guard.disposed {
             finish_in_flight(&mut guard, false, pending.resident_bytes, false);
             signal.notify_all();
@@ -557,9 +561,9 @@ pub(crate) fn publish_input_error(
 ) {
     #[cfg(test)]
     notifier.panic_worker_at(operation, WorkerPanicPoint::BeforePublication);
-    let Ok(_dispatch) = notifier.dispatch.lock() else { return };
+    let _dispatch = crate::lock::lock(&notifier.dispatch);
     let ready_edge = {
-        let Ok(mut guard) = state.lock() else { return };
+        let mut guard = crate::lock::lock(&state);
         if guard.disposed {
             finish_in_flight(&mut guard, false, resident_bytes, false);
             signal.notify_all();

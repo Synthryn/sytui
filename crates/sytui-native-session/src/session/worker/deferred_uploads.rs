@@ -146,11 +146,15 @@ fn follow_up_frame(
     if runtime.pending_engine.is_some() || runtime.terminal.needs_positioned_repaint() {
         return Step::Retry;
     }
-    let maximum_output = match state.lock() {
-        Ok(guard) if guard.output_desynchronized || guard.disposed => return Step::End,
-        Ok(guard) if !guard.output.is_empty() => return Step::Wait,
-        Ok(guard) => guard.maximum_output,
-        Err(_) => return Step::End,
+    let maximum_output = {
+        let guard = crate::lock::lock(state);
+        if guard.output_desynchronized || guard.disposed {
+            return Step::End;
+        }
+        if !guard.output.is_empty() {
+            return Step::Wait;
+        }
+        guard.maximum_output
     };
     if !terminal_output_fits_session(runtime.terminal.maximum_output().ok(), maximum_output) {
         return Step::End;
@@ -207,8 +211,8 @@ fn follow_up_frame(
         }
     };
 
-    let Ok(_dispatch) = notifier.dispatch.lock() else { return Step::End };
-    let Ok(mut guard) = state.lock() else { return Step::End };
+    let _dispatch = crate::lock::lock(&notifier.dispatch);
+    let mut guard = crate::lock::lock(&state);
     if guard.disposed {
         return Step::End;
     }
@@ -248,8 +252,9 @@ fn fail_closed(
     notifier: &WakeNotifier,
     error: BindingError,
 ) {
-    let Ok(_dispatch) = notifier.dispatch.lock() else { return };
-    if let Ok(mut guard) = state.lock() {
+    let _dispatch = crate::lock::lock(&notifier.dispatch);
+    {
+        let mut guard = crate::lock::lock(&state);
         if !guard.disposed {
             guard.worker_failure.get_or_insert(error);
         }

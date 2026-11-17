@@ -134,13 +134,15 @@ impl NativeTerminalRestorationOwner {
 
     #[cfg(test)]
     pub(crate) fn set_hook(&self, hook: Arc<RestorationHook>) {
-        if let Ok(mut slot) = self.hook.lock() {
+        {
+            let mut slot = crate::lock::lock(&self.hook);
             *slot = Some(hook);
         }
     }
 
     pub(crate) fn record_mouse_mode_restore_status(&self, status: NativeMouseModeRestoreStatus) {
-        if let Ok(mut state) = self.state.lock() {
+        {
+            let mut state = crate::lock::lock(&self.state);
             state.mouse_mode_restore_status = status;
             if status == NativeMouseModeRestoreStatus::ConfirmedRestored {
                 state.mouse_restore_required = false;
@@ -151,7 +153,8 @@ impl NativeTerminalRestorationOwner {
     }
 
     pub(crate) fn begin_mouse_mode_acquire(&self) {
-        if let Ok(mut state) = self.state.lock() {
+        {
+            let mut state = crate::lock::lock(&self.state);
             state.mouse_mode_restore_status = NativeMouseModeRestoreStatus::Unknown;
             state.mouse_restore_required = true;
             state.mouse_recovery_attempted = false;
@@ -160,7 +163,8 @@ impl NativeTerminalRestorationOwner {
     }
 
     pub(crate) fn begin_mouse_mode_release(&self) {
-        if let Ok(mut state) = self.state.lock() {
+        {
+            let mut state = crate::lock::lock(&self.state);
             state.mouse_mode_restore_status = NativeMouseModeRestoreStatus::Unknown;
             state.mouse_restore_required = true;
             state.mouse_disable_confirmed = false;
@@ -168,41 +172,40 @@ impl NativeTerminalRestorationOwner {
     }
 
     pub(crate) fn record_mouse_disable_success(&self) {
-        if let Ok(mut state) = self.state.lock() {
+        {
+            let mut state = crate::lock::lock(&self.state);
             state.mouse_disable_confirmed = true;
         }
     }
 
     pub(crate) fn record_mouse_recovery_attempt(&self) {
-        if let Ok(mut state) = self.state.lock() {
+        {
+            let mut state = crate::lock::lock(&self.state);
             state.mouse_recovery_attempted = true;
         }
     }
 
     pub(crate) fn mouse_mode_restore_status(&self) -> NativeMouseModeRestoreStatus {
-        self.state
-            .lock()
-            .map_or(NativeMouseModeRestoreStatus::Unknown, |state| state.mouse_mode_restore_status)
+        crate::lock::lock(&self.state).mouse_mode_restore_status
     }
 
     pub(crate) fn mouse_restore_failed(&self) -> bool {
-        self.state.lock().map_or(true, |state| {
-            state.mouse_restore_required
-                && state.mouse_recovery_attempted
-                && !state.mouse_disable_confirmed
-                && state.mouse_mode_restore_status == NativeMouseModeRestoreStatus::Unknown
-        })
+        let state = crate::lock::lock(&self.state);
+        state.mouse_restore_required
+            && state.mouse_recovery_attempted
+            && !state.mouse_disable_confirmed
+            && state.mouse_mode_restore_status == NativeMouseModeRestoreStatus::Unknown
     }
 
     pub(crate) fn mouse_restore_unresolved(&self) -> bool {
-        self.state.lock().map_or(true, |state| {
-            state.mouse_restore_required
-                && state.mouse_mode_restore_status == NativeMouseModeRestoreStatus::Unknown
-        })
+        let state = crate::lock::lock(&self.state);
+        state.mouse_restore_required
+            && state.mouse_mode_restore_status == NativeMouseModeRestoreStatus::Unknown
     }
 
     pub(crate) fn confirm_mouse_restore_after_platform_restore(&self) {
-        if let Ok(mut state) = self.state.lock() {
+        {
+            let mut state = crate::lock::lock(&self.state);
             if state.mouse_restore_required && state.mouse_disable_confirmed {
                 state.mouse_mode_restore_status = NativeMouseModeRestoreStatus::ConfirmedRestored;
                 state.mouse_restore_required = false;
@@ -226,7 +229,8 @@ impl NativeTerminalRestorationOwner {
         state.in_progress = true;
         state.result = None;
         #[cfg(test)]
-        if let Ok(hook) = self.hook.lock() {
+        {
+            let hook = crate::lock::lock(&self.hook);
             if let Some(hook) = hook.as_ref() {
                 hook.requested.store(true, Ordering::Release);
             }
@@ -235,7 +239,8 @@ impl NativeTerminalRestorationOwner {
     }
 
     pub(crate) fn cancel_restore(&self, error: BindingError) {
-        if let Ok(mut state) = self.state.lock() {
+        {
+            let mut state = crate::lock::lock(&self.state);
             state.in_progress = false;
             state.result = Some(Err(error));
             self.completion.notify_all();
@@ -244,9 +249,19 @@ impl NativeTerminalRestorationOwner {
 
     pub(crate) fn release_after_worker_quiesced(&self) {
         self.worker_quiesced.store(true, Ordering::Release);
-        if let Ok(mut state) = self.state.try_lock() {
-            self.release_lease_if_ready(&mut state);
-            self.completion.notify_all();
+        // A held lock means restoration is running; it calls `release_lease_if_ready`
+        // itself after setting `restored`, and reads the flag stored above. A poisoned
+        // lock is recovered like every other access.
+        match self.state.try_lock() {
+            Ok(mut state) => {
+                self.release_lease_if_ready(&mut state);
+                self.completion.notify_all();
+            }
+            Err(std::sync::TryLockError::Poisoned(poisoned)) => {
+                self.release_lease_if_ready(&mut poisoned.into_inner());
+                self.completion.notify_all();
+            }
+            Err(std::sync::TryLockError::WouldBlock) => {}
         }
     }
 
@@ -319,7 +334,8 @@ impl NativeTerminalRestorationOwner {
 
     pub(crate) fn restore(&self) -> BindingResult<()> {
         #[cfg(test)]
-        if let Ok(hook) = self.hook.lock() {
+        {
+            let hook = crate::lock::lock(&self.hook);
             if let Some(hook) = hook.as_ref() {
                 hook.wait_if_armed();
             }
@@ -362,7 +378,8 @@ impl NativeTerminalRestorationOwner {
         drop(state);
         if result.is_ok() {
             #[cfg(test)]
-            if let Ok(hook) = self.hook.lock() {
+            {
+                let hook = crate::lock::lock(&self.hook);
                 if let Some(hook) = hook.as_ref() {
                     hook.completed.store(true, std::sync::atomic::Ordering::Release);
                 }

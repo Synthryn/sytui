@@ -427,6 +427,7 @@ fn restore_termios(input: &Stdin, original: &Termios) -> Result<(), Errno> {
 }
 
 fn restore_when_last_handle(state: &Arc<Mutex<PosixState>>, lease: &Arc<TerminalOwnershipLease>) {
+    // A poisoned state cannot be restored from; poisoning the lease makes waiters fail, not hang.
     let Ok(mut state) = state.lock() else {
         lease.poison();
         return;

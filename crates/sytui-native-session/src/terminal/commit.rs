@@ -64,7 +64,8 @@ impl NativeTerminal {
             return None;
         }
         // The checks above pin every input of the lowering other than `graphics` to its identity.
-        if let Ok(lowered) = self.lowered_graphics.lock() {
+        {
+            let lowered = crate::lock::lock(&self.lowered_graphics);
             if let Some((_, plan)) = lowered.as_ref().filter(|(source, _)| source == graphics) {
                 return Some(Arc::clone(plan));
             }
@@ -124,7 +125,8 @@ impl NativeTerminal {
         plan.resources = resident_graphics_resources(graphics, &plan);
         plan.split_oversized_resources();
         let plan = Arc::new(plan);
-        if let Ok(mut lowered) = self.lowered_graphics.lock() {
+        {
+            let mut lowered = crate::lock::lock(&self.lowered_graphics);
             *lowered = Some((graphics.clone(), Arc::clone(&plan)));
         }
         Some(plan)

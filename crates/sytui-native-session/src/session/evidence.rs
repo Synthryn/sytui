@@ -581,7 +581,8 @@ impl NativeSession {
 
     #[cfg(test)]
     pub(crate) fn enqueue_input_error_for_test(&self, error: BindingError) {
-        if let Ok(mut state) = self.state.lock() {
+        {
+            let mut state = crate::lock::lock(&self.state);
             state.completed_input.push_back(CompletedInput::Error(error));
         }
     }

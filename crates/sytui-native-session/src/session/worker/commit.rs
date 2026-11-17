@@ -59,8 +59,10 @@ pub(crate) fn execute_commit(
     let recovery_for = pending.recovery_for;
     let transaction = pending.transaction;
     let pending_resident_bytes = pending.resident_bytes;
-    let receipts_armed = tracing::enabled!(tracing::Level::INFO)
-        || runtime.ready_publication_clock.lock().is_ok_and(|clock| clock.is_some());
+    let receipts_armed = tracing::enabled!(tracing::Level::INFO) || {
+        let clock = crate::lock::lock(&runtime.ready_publication_clock);
+        clock.is_some()
+    };
     if commit_is_stale(state, transaction, &pending.context) {
         publish_worker_outcome(
             state,
@@ -107,17 +109,20 @@ pub(crate) fn execute_commit(
         candidate.reset_frame_baseline();
     }
     apply_inspection_selection(state, &mut candidate);
-    candidate
-        .set_frame_inspection(state.lock().is_ok_and(|guard| guard.frame_inspection.enabled()));
+    candidate.set_frame_inspection({
+        let guard = crate::lock::lock(&state);
+        guard.frame_inspection.enabled()
+    });
     let presented = runtime.pending_engine.is_none();
     // The presented engine's last commit is the one whose geometry a text-only commit can share.
     let prior_geometry = presented
         .then(|| {
-            state.lock().ok().and_then(|guard| {
+            let guard = crate::lock::lock(&state);
+            {
                 guard.last_applied_commit.as_ref().map(|applied| {
                     (Arc::clone(&applied.context), Arc::clone(&applied.applied.geometry))
                 })
-            })
+            }
         })
         .flatten();
     let previous = PreviousReceipt {
@@ -129,7 +134,8 @@ pub(crate) fn execute_commit(
         dispatcher: presented.then_some(&runtime.input_dispatcher),
         geometry: prior_geometry.as_ref().map(|(context, geometry)| (context.as_ref(), geometry)),
     };
-    if let Ok(guard) = state.lock() {
+    {
+        let guard = crate::lock::lock(&state);
         candidate.set_motion_clock(guard.motion_clock.now_micros());
     }
     let applied = apply_pending_commit(
@@ -259,7 +265,7 @@ pub(crate) fn execute_commit(
         trace.enter(FramePhase::Scheduling);
     }
     loop {
-        let Ok(mut guard) = state.lock() else { return };
+        let mut guard = crate::lock::lock(&state);
         if guard.disposed {
             finish_in_flight(&mut guard, true, pending_resident_bytes, false);
             signal.notify_all();
@@ -485,10 +491,7 @@ pub(crate) fn execute_commit(
     let mut output = Some(output);
     loop {
         let output_available = {
-            let Ok(mut guard) = state.lock() else {
-                release_reserved_completed_event(state, signal, reserved_bytes);
-                return;
-            };
+            let mut guard = crate::lock::lock(&state);
             if guard.disposed {
                 finish_in_flight(&mut guard, true, pending_resident_bytes, false);
                 signal.notify_all();
@@ -530,14 +533,8 @@ pub(crate) fn execute_commit(
         // rearming the same completion just before its worker wake.
         #[cfg(test)]
         notifier.panic_worker_at(WorkerOperationKind::Commit, WorkerPanicPoint::BeforePublication);
-        let Ok(_dispatch) = notifier.dispatch.lock() else {
-            release_reserved_completed_event(state, signal, reserved_bytes);
-            return;
-        };
-        let Ok(mut guard) = state.lock() else {
-            release_reserved_completed_event(state, signal, reserved_bytes);
-            return;
-        };
+        let _dispatch = crate::lock::lock(&notifier.dispatch);
+        let mut guard = crate::lock::lock(&state);
         if guard.disposed {
             finish_in_flight(&mut guard, true, pending_resident_bytes, false);
             signal.notify_all();
@@ -693,12 +690,12 @@ pub(crate) fn execute_commit(
             if ready_edge {
                 let _ = notifier.dispatch_worker_held(WorkerOperationKind::Commit);
             }
-            let ready_publication_micros = runtime
-                .ready_publication_clock
-                .lock()
-                .ok()
-                .and_then(|clock| clock.as_ref().map(NativeReadyPublicationClock::now_micros));
-            if let Ok(mut guard) = state.lock() {
+            let ready_publication_micros = {
+                let clock = crate::lock::lock(&runtime.ready_publication_clock);
+                clock.as_ref().map(NativeReadyPublicationClock::now_micros)
+            };
+            {
+                let mut guard = crate::lock::lock(&state);
                 let receipt = NativeWorkerCompletionReceipt::from_nanos(trace.finish());
                 log_frame_commit(transaction, &receipt);
                 if let Some(state) = guard.worker_completion_receipts.get_mut(&transaction) {
@@ -728,7 +725,10 @@ pub(crate) fn execute_commit(
 /// A selection the engine refuses (for example a node that is not committed
 /// yet) leaves capture disabled for this commit; it never fails the commit.
 fn apply_inspection_selection(state: &Arc<Mutex<SessionState>>, candidate: &mut Engine) {
-    let desired = state.lock().ok().and_then(|guard| guard.inspection.native_target());
+    let desired = {
+        let guard = crate::lock::lock(&state);
+        guard.inspection.native_target()
+    };
     if candidate.style_class_capture_target() == desired {
         return;
     }

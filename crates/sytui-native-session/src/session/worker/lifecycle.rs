@@ -83,7 +83,8 @@ impl WorkerHandle {
             );
             match runtime {
                 Ok(mut runtime) => {
-                    if let Ok(mut guard) = worker_state.lock() {
+                    {
+                        let mut guard = crate::lock::lock(&worker_state);
                         guard.terminal_observation = Some(runtime.terminal.observation());
                     }
                     if let Err(error) =
@@ -325,7 +326,8 @@ pub(crate) fn initialize_physical_input_parser(
 }
 
 pub(crate) fn mark_worker_finished(finished: &Arc<(Mutex<bool>, Condvar)>) {
-    if let Ok(mut done) = finished.0.lock() {
+    {
+        let mut done = crate::lock::lock(&finished.0);
         *done = true;
         finished.1.notify_all();
     }
@@ -335,7 +337,8 @@ impl Drop for WorkerHandle {
     fn drop(&mut self) {
         let dispatch_guard =
             self.dispatch.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-        if let Ok(mut state) = self.state.lock() {
+        {
+            let mut state = crate::lock::lock(&self.state);
             state.disposed = true;
             if let Err(error) = state.clear_queued_work() {
                 state.worker_failure.get_or_insert(error);

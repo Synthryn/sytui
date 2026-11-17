@@ -19,6 +19,7 @@ pub mod wrap_window;
 
 #[path = "lib/events.rs"]
 mod events;
+mod lock;
 pub mod logging;
 pub mod messages;
 

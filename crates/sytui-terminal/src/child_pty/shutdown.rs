@@ -310,7 +310,11 @@ impl ChildPty {
                 self.killer = None;
                 self.child_active.store(false, Ordering::Release);
                 if self.exit.is_none() {
-                    if let Ok(mut slot) = self.exit_slot.lock() {
+                    {
+                        let mut slot = self
+                            .exit_slot
+                            .lock()
+                            .unwrap_or_else(std::sync::PoisonError::into_inner);
                         self.exit = slot.take();
                     }
                 }
@@ -405,7 +409,9 @@ impl ChildPty {
             self.killer = None;
         }
         if self.exit.is_none() && self.waiter_task.is_none() {
-            if let Ok(mut slot) = self.exit_slot.lock() {
+            {
+                let mut slot =
+                    self.exit_slot.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
                 self.exit = slot.take();
             }
         }

@@ -46,7 +46,7 @@ pub(crate) fn worker_loop(
     let mut first_probe_deadline = None;
     loop {
         let work = {
-            let Ok(mut guard) = state.lock() else { return };
+            let mut guard = crate::lock::lock(&state);
             loop {
                 if guard.disposed
                     || guard.worker_failure.is_some()
@@ -90,10 +90,7 @@ pub(crate) fn worker_loop(
                             if runtime.terminal.poll_probe_deadlines().is_err() {
                                 runtime.terminal.disable_graphics_probes();
                             }
-                            guard = match state.lock() {
-                                Ok(guard) => guard,
-                                Err(_) => return,
-                            };
+                            guard = crate::lock::lock(state);
                             continue;
                         }
                     }
@@ -160,10 +157,7 @@ pub(crate) fn worker_loop(
                         if deferred_wait == Some(wait) {
                             execute_deferred_uploads(state, signal, notifier, &mut runtime, cancel);
                         }
-                        guard = match state.lock() {
-                            Ok(guard) => guard,
-                            Err(_) => return,
-                        };
+                        guard = crate::lock::lock(state);
                     }
                 } else {
                     guard = match signal.wait(guard) {
@@ -216,7 +210,8 @@ pub(crate) fn worker_loop(
                 #[cfg(test)]
                 notifier.panic_worker_at(operation_kind, WorkerPanicPoint::BeforePublication);
                 if let Err(error) = runtime.terminal.bind_host_route_witness(witness, &generation) {
-                    if let Ok(mut guard) = state.lock() {
+                    {
+                        let mut guard = crate::lock::lock(&state);
                         if let Some(resident_bytes) = route_binding_bytes {
                             finish_host_route_binding(&mut guard, resident_bytes);
                         }
@@ -236,7 +231,8 @@ pub(crate) fn worker_loop(
                 let error = BindingError::internal(
                     "native mouse mode command entered the pixel authority path",
                 );
-                if let Ok(mut guard) = state.lock() {
+                {
+                    let mut guard = crate::lock::lock(&state);
                     finish_terminal_control(&mut guard, resident_bytes);
                     guard.in_flight_work = None;
                     guard.worker_failure = Some(error.clone());
@@ -249,7 +245,8 @@ pub(crate) fn worker_loop(
         if route_binding_bytes.is_some() {
             #[cfg(test)]
             notifier.panic_worker_at(operation_kind, WorkerPanicPoint::AfterPublication);
-            if let Ok(mut guard) = state.lock() {
+            {
+                let mut guard = crate::lock::lock(&state);
                 if let Some(resident_bytes) = route_binding_bytes {
                     finish_host_route_binding(&mut guard, resident_bytes);
                 }

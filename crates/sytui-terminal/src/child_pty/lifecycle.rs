@@ -173,7 +173,10 @@ impl ChildPty {
             let event = loop {
                 match process.try_wait() {
                     Ok(Some(exit)) => {
-                        if let Ok(mut slot) = waiter_exit_slot.lock() {
+                        {
+                            let mut slot = waiter_exit_slot
+                                .lock()
+                                .unwrap_or_else(std::sync::PoisonError::into_inner);
                             *slot = Some(exit);
                         }
                         break ChildPtyEvent::Exited(exit);

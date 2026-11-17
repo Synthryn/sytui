@@ -403,6 +403,7 @@ fn write_control(output: &mut Stdout, bytes: &[u8]) -> Result<(), PlatformError>
 }
 
 fn restore_when_last_handle(state: &Arc<Mutex<WindowsState>>, lease: &Arc<TerminalOwnershipLease>) {
+    // A poisoned state cannot be restored from; poisoning the lease makes waiters fail, not hang.
     let Ok(mut state) = state.lock() else {
         lease.poison();
         return;

@@ -44,7 +44,8 @@ impl InjectedTerminalIo {
 
     #[cfg(test)]
     pub(super) fn set_output_delay_hook(&self, hook: Arc<OutputDelayHook>) {
-        if let Ok(mut buffer) = self.buffer.lock() {
+        {
+            let mut buffer = crate::lock::lock(&self.buffer);
             buffer.output_delay_hook = Some(hook);
         }
     }
@@ -59,7 +60,8 @@ impl InjectedTerminalIo {
 
     #[cfg(test)]
     pub(super) fn queue_write_result(&self, result: Result<usize, TerminalIoError>) {
-        if let Ok(mut buffer) = self.buffer.lock() {
+        {
+            let mut buffer = crate::lock::lock(&self.buffer);
             buffer.write_results.push_back(result);
         }
     }
@@ -250,14 +252,18 @@ impl DirectPhysicalIo {
 
     #[cfg(test)]
     pub(super) fn set_output_delay_hook(&self, hook: Arc<OutputDelayHook>) {
-        if let Ok(mut output_delay_hook) = self.output_delay_hook.lock() {
+        {
+            let mut output_delay_hook = crate::lock::lock(&self.output_delay_hook);
             *output_delay_hook = Some(hook);
         }
     }
 
     #[cfg(test)]
     fn wait_for_output_release(&self, bytes: &[u8]) {
-        let hook = self.output_delay_hook.lock().ok().and_then(|hook| hook.clone());
+        let hook = {
+            let hook = crate::lock::lock(&self.output_delay_hook);
+            hook.clone()
+        };
         if let Some(hook) = hook {
             hook.record(bytes);
             hook.wait_if_armed();
@@ -455,7 +461,8 @@ impl PhysicalSessionPlatform {
     pub(super) fn release(&self) {
         // The worker is quiescent and the restoration owner returned modes to
         // baseline, so the writer no longer needs the lease handle.
-        if let Ok(mut platform) = self.platform.lock() {
+        {
+            let mut platform = crate::lock::lock(&self.platform);
             let _ = platform.take();
         }
     }
@@ -472,14 +479,9 @@ impl PhysicalSessionPlatform {
 
 impl TerminalPlatform for PhysicalSessionPlatform {
     fn capabilities(&self) -> TerminalCapabilities {
-        let mut capabilities = self.platform.lock().map_or_else(
-            |_| TerminalCapabilities::unavailable(),
-            |platform| {
-                platform
-                    .as_ref()
-                    .map_or_else(TerminalCapabilities::unavailable, TerminalPlatform::capabilities)
-            },
-        );
+        let mut capabilities = crate::lock::lock(&self.platform)
+            .as_ref()
+            .map_or_else(TerminalCapabilities::unavailable, TerminalPlatform::capabilities);
         // Environment evidence leaves the alternate screen unknown. A native owner that
         // already writes VT cursor and graphics controls to this terminal owns the screen
         // too, so it takes the alternate screen and restores the primary one on release,
@@ -544,7 +546,8 @@ impl OutputDelayHook {
     }
 
     fn record(&self, bytes: &[u8]) {
-        if let Ok(mut transcript) = self.transcript.lock() {
+        {
+            let mut transcript = crate::lock::lock(&self.transcript);
             transcript.push(bytes.to_vec());
         }
     }
