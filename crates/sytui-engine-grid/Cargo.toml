@@ -13,7 +13,6 @@ default = []
 [dependencies]
 sytui-engine-layout = { workspace = true }
 sytui-engine-style = { workspace = true }
-sytui-protocol = { workspace = true }
 
 [lints]
 workspace = true

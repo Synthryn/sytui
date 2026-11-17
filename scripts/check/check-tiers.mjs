@@ -52,6 +52,8 @@ const OWN_STEPS = {
   medium: [
     step("knip", npm("knip"), "npm run knip"),
     step("lint-tests", npm("lint:tests"), "npm run lint:tests"),
+    step("cargo-deny", npm("check:deny"), "cargo deny --locked check"),
+    step("cargo-machete", npm("check:machete"), "cargo machete"),
     step(
       "native-authoring-data",
       npm("native:authoring-data:check"),
@@ -170,12 +172,6 @@ const OWN_STEPS = {
   ],
 };
 
-/** Work wired into a tier once its prerequisite lands; listed by `--list`, never silently skipped. */
-export const PENDING = Object.freeze([
-  { tier: "medium", id: "cargo-deny", until: "R-29" },
-  { tier: "medium", id: "cargo-machete", until: "R-29" },
-]);
-
 export function tierSteps(tier) {
   const index = TIER_NAMES.indexOf(tier);
   if (index === -1) throw new Error(`unknown tier: ${tier}`);
@@ -239,8 +235,6 @@ if (process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(
       for (const entry of tierSteps(tier)) {
         console.log(`${entry.tier}\t${entry.id}${entry.advisory ? "\t(advisory)" : ""}`);
       }
-      for (const entry of PENDING)
-        console.log(`${entry.tier}\t${entry.id}\tpending until ${entry.until}`);
     } else {
       process.exitCode = runTier(tier, { keepGoing: flags.includes("--keep-going") }).status;
     }

@@ -12,7 +12,6 @@ default = []
 
 [dependencies]
 sytui-engine-core = { workspace = true }
-sytui-engine-css = { workspace = true }
 sytui-engine-layout = { workspace = true }
 sytui-engine-paint = { workspace = true }
 sytui-engine-text = { workspace = true }

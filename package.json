@@ -43,6 +43,8 @@
     "check:serial": "npm run check:dependencies && npm run knip && npm run protocol:check --workspace=sytui && npm run native:authoring-data:check && npm run build && npm run typecheck && npm run lint && npm run lint:tests && npm run check:rust-lines && npm run check:suppressions && npm run check:todo-markers && npm run format:check && npm run tailwind:property-order:check && npm run tailwind:property-order:validate && npm run tailwind:support:check && npm run docs:examples:check && npm run docs:reference:check && npm run spec:hashes && npm run test:prepared && npm run pack",
     "tailwind:property-order:check": "node scripts/build/generate-tailwind-property-order.mjs --check",
     "audit:npm": "npm audit --omit=dev --audit-level=high",
+    "check:deny": "cargo deny --locked check",
+    "check:machete": "cargo machete",
     "audit:cargo": "cargo audit --deny warnings",
     "docs:build": "node scripts/docs/build.mjs",
     "docs:reference:check": "node scripts/docs/reference.mjs --check",

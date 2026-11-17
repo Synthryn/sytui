@@ -3,7 +3,7 @@ import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
-import { PENDING, TIER_NAMES, runTier, tierSteps } from "./check-tiers.mjs";
+import { TIER_NAMES, runTier, tierSteps } from "./check-tiers.mjs";
 
 const ROOT = join(import.meta.dirname, "../..");
 const manifest = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8"));
@@ -62,6 +62,8 @@ void test("CI runs the light tier on every branch and the audits only on master"
 void test("each warn-only check blocks the tier it belongs to", () => {
   assert.equal(tierOf("lint-tests"), "medium");
   assert.equal(tierOf("knip"), "medium");
+  assert.equal(tierOf("cargo-deny"), "medium");
+  assert.equal(tierOf("cargo-machete"), "medium");
   assert.equal(tierOf("perf"), "medium");
   assert.equal(tierOf("audit-npm"), "heavy");
   assert.equal(tierOf("audit-cargo"), "heavy");
@@ -110,18 +112,16 @@ void test("only the named tools are advisory", () => {
   );
 });
 
-void test("--list reports the work that waits for a later task", () => {
+void test("--list names every step and rejects an unknown tier", () => {
   const run = spawnSync(
     process.execPath,
     [join(ROOT, "scripts/check/check-tiers.mjs"), "heavy", "--list"],
     { encoding: "utf8" },
   );
   assert.equal(run.status, 0, run.stderr);
-  for (const { id, until } of PENDING)
-    assert.match(
-      run.stdout,
-      new RegExp(`${id}\\tpending until ${until.replace(/[()]/gu, "\\$&")}`, "u"),
-    );
+  for (const { id } of tierSteps("heavy"))
+    assert.match(run.stdout, new RegExp(`\\t${id}(\\t|$)`, "mu"));
+  assert.doesNotMatch(run.stdout, /pending/u);
   const unknown = spawnSync(
     process.execPath,
     [join(ROOT, "scripts/check/check-tiers.mjs"), "bogus"],
