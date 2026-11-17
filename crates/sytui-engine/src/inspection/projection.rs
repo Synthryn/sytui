@@ -7,7 +7,6 @@
 //! charge `StyleInspectionProjectionPlan::heap_bytes` *before* calling the
 //! builder and drop the result before refunding it.
 
-use super::model::storage;
 use super::snapshots::helpers::{inspect_compiled_value, property_inspection_named};
 use super::{
     CURRENT_STYLE_INSPECTION_REVISION, MAX_STYLE_INSPECTION_DIAGNOSTICS,
@@ -15,6 +14,7 @@ use super::{
     StyleInspectionDiagnostic, StyleInspectionError, StyleProgramSourceInspection,
     StyleProgramSourceKind, StylePropertyInspection, StyleValueInspection, StyleWinnerInspection,
 };
+use crate::style_assignment::storage;
 use crate::{StyleCatalogEntry, StyleProgram, StyleValue};
 
 /// Exact heap a program projection will own, computed without allocating.

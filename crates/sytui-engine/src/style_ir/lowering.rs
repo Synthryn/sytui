@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 use sytui_protocol::PropertyValue;
 
 use crate::StylePropertyId;
-use crate::inspection::{LoweredField, StyleAssignmentCause, StyleAssignmentRecorder};
+use crate::style_assignment::{LoweredField, StyleAssignmentCause, StyleAssignmentRecorder};
 
 /// Who wrote one retained key.
 pub(super) struct Attribution {

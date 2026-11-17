@@ -1,6 +1,6 @@
 use sytui_protocol::{BoundedText, MAX_TEXT_BYTES, PropertyValue};
 
-use crate::inspection::LoweredField;
+use crate::style_assignment::LoweredField;
 use crate::text_runs::TextAlign;
 use crate::{
     LayoutAlign, LayoutAxis, LayoutInsets, LayoutJustify, LayoutLength, LayoutOverflow, PaintColor,
@@ -62,7 +62,7 @@ pub(super) fn apply_style_value_observed(
     catalog: &StyleCatalog,
     property: StylePropertyId,
     value: &StyleValue,
-    mut recorder: Option<&mut crate::inspection::StyleAssignmentRecorder>,
+    mut recorder: Option<&mut crate::style_assignment::StyleAssignmentRecorder>,
 ) -> Result<(), StyleError> {
     let entry = catalog.get(property).ok_or_else(|| {
         StyleError::invalid(format!("style property {property} is not registered"))

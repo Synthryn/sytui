@@ -11,7 +11,7 @@ use crate::{
     StylePropertyId, StyleResolutionContext, StyleResolutionTarget, StyleValue,
 };
 
-use crate::inspection::{LoweredField, StyleAssignmentCause};
+use crate::style_assignment::{LoweredField, StyleAssignmentCause};
 
 use super::{
     validation::{
@@ -381,7 +381,7 @@ impl StyleIR {
     pub(crate) fn try_from_theme_observed(
         catalog: &StyleCatalog,
         computed: &StyleComputedStyle,
-        mut recorder: Option<&mut crate::inspection::StyleAssignmentRecorder>,
+        mut recorder: Option<&mut crate::style_assignment::StyleAssignmentRecorder>,
     ) -> Result<Self, StyleError> {
         let mut style = Self::default();
         for (property, value) in computed.values() {

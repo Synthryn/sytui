@@ -54,6 +54,7 @@ mod runtime;
 mod screen;
 mod scroll_feel;
 mod scroll_thumb;
+mod style_assignment;
 mod style_authoring;
 mod style_authoring_data;
 mod style_cache;

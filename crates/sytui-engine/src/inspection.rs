@@ -17,11 +17,10 @@ pub(in crate::inspection) use crate::{
     StyleCascadeLayer, StyleCascadeProvenance, StyleCatalog, StyleCatalogDependency,
     StyleCatalogEntry, StyleContextGeneration, StyleEnvironment, StylePaintCellOutcome,
     StylePaintRichOutcome, StylePropertyId, StyleRelationshipEvaluation, StyleRelationshipProgram,
-    StyleThemeDiagnosticCode, StyleValue, StyleValueKind, StyleValueOrigin, StyleValueProvenance,
+    StyleThemeDiagnosticCode, StyleValue, StyleValueOrigin, StyleValueProvenance,
     StyleVariantReasonCode, ThemeComputedStyle, TypedComputedStyle,
 };
 
-mod assignment;
 mod merge;
 mod model;
 mod projection;
@@ -29,10 +28,10 @@ mod queries;
 mod snapshots;
 mod validation;
 
-pub(crate) use assignment::{LoweredField, StyleAssignmentRecorder};
-pub use assignment::{
+pub(crate) use crate::style_assignment::StyleAssignmentRecorder;
+pub use crate::style_assignment::{
     MAX_STYLE_ASSIGNMENT_CONTRIBUTORS, MAX_STYLE_ASSIGNMENT_ENTRIES, StyleAssignmentCause,
-    StyleAssignmentEntry, StyleAssignmentInspection,
+    StyleAssignmentEntry, StyleAssignmentInspection, StyleLengthInspection, StyleValueInspection,
 };
 pub use merge::{
     MAX_STYLE_MERGE_NAME_BYTES, StyleMergeEntry, StyleMergeInspection, StyleMergeSource,
@@ -42,10 +41,10 @@ pub use model::{
     MAX_STYLE_INSPECTION_DIAGNOSTICS, MAX_STYLE_INSPECTION_NODES, MAX_STYLE_INSPECTION_PROPERTIES,
     MAX_STYLE_INSPECTION_REGIONS, MAX_STYLE_INSPECTION_VARIANTS, ResolvedStyleInspection,
     StyleDegradationInspection, StyleInspectionDiagnostic, StyleInspectionError,
-    StyleInspectionErrorKind, StyleInspectionSnapshot, StyleLengthInspection,
-    StyleProgramSourceInspection, StyleProgramSourceKind, StylePropertyInspection,
-    StyleValueInspection, StyleVariantInspection, StyleVariantInspectionSnapshot,
-    StyleVariantInspectionSource, StyleWinnerInspection, VariantInspectionSnapshot,
+    StyleInspectionErrorKind, StyleInspectionSnapshot, StyleProgramSourceInspection,
+    StyleProgramSourceKind, StylePropertyInspection, StyleVariantInspection,
+    StyleVariantInspectionSnapshot, StyleVariantInspectionSource, StyleWinnerInspection,
+    VariantInspectionSnapshot,
 };
 pub use projection::StyleInspectionProjectionPlan;
 pub(crate) use projection::{build_canonical_projection, plan_canonical_projection};

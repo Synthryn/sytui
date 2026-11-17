@@ -13,7 +13,7 @@ impl StyleIR {
         computed: impl Fn(StylePropertyId) -> Option<&'value StyleValue>,
         mut properties: impl Clone + Iterator<Item = StylePropertyId>,
         color_depth: crate::StyleColorDepth,
-        recorder: Option<&mut crate::inspection::StyleAssignmentRecorder>,
+        recorder: Option<&mut crate::style_assignment::StyleAssignmentRecorder>,
     ) -> Result<BTreeMap<String, PropertyValue>, StyleError> {
         let mut out = super::super::lowering::Lowering::new(recorder);
         let mut emphasis: Vec<(&'static str, StylePropertyId)> = Vec::new();

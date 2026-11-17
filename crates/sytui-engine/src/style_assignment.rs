@@ -7,8 +7,9 @@
 //! key replaces the earlier entry, so the last writer always wins and an
 //! unknown assignment erases earlier known evidence.
 
-use super::model::storage;
-use super::{BTreeMap, StylePropertyId, StyleValueInspection};
+use std::collections::BTreeMap;
+
+use crate::{StylePropertyId, StyleValueKind};
 
 /// Maximum number of contributor summaries retained per entry.
 pub const MAX_STYLE_ASSIGNMENT_CONTRIBUTORS: usize = 3;
@@ -250,5 +251,128 @@ fn summarize(value: &sytui_protocol::PropertyValue) -> StyleValueInspection {
             stops: gradient.as_ref().map_or(0, |value| value.stops().len()),
         },
         PropertyValue::Shadow(shadow) => StyleValueInspection::Shadow { present: shadow.is_some() },
+    }
+}
+
+/// Bounded summary of a typed style length.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub enum StyleLengthInspection {
+    /// An automatic layout length.
+    Auto,
+    /// A fixed cell length with its scalar value.
+    Fixed(u32),
+    /// A percentage with its bounded basis-point scalar.
+    Percent(u32),
+    /// A flex length with grow and shrink scalars.
+    Flex { grow: u32, shrink: u32 },
+    /// A logical-pixel length with its scalar value.
+    PixelLogical(u32),
+    /// A viewport-relative length; the axis and basis are retained.
+    Viewport { axis: crate::StyleUnitAxis, basis_points: u32 },
+    /// A container-relative length; the axis and basis are retained.
+    Container { axis: crate::StyleUnitAxis, basis_points: u32 },
+    /// A bounded min/max expression, without recursively exposing its values.
+    MinMax,
+}
+
+impl StyleLengthInspection {
+    /// Return the stable length-kind code.
+    pub const fn kind(self) -> &'static str {
+        match self {
+            Self::Auto => "auto",
+            Self::Fixed(_) => "fixed",
+            Self::Percent(_) => "percent",
+            Self::Flex { .. } => "flex",
+            Self::PixelLogical(_) => "pixel-logical",
+            Self::Viewport { .. } => "viewport",
+            Self::Container { .. } => "container",
+            Self::MinMax => "minmax",
+        }
+    }
+}
+
+/// Redacted scalar summary of one static or typed style value.
+///
+/// Text, enum spellings, semantic token names, and opaque bytes are never
+/// retained.  Numeric values remain available as bounded scalar evidence.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub enum StyleValueInspection {
+    /// Boolean scalar.
+    Boolean(bool),
+    /// Signed integer scalar.
+    Integer(i64),
+    /// Fixed-point scalar and scale.
+    FixedPoint { raw: i64, scale: u8 },
+    /// Fraction scalar.
+    Fraction { numerator: i64, denominator: u64 },
+    /// Typed length summary.
+    Length(StyleLengthInspection),
+    /// Color summary retaining alpha only.
+    Color { alpha: u8 },
+    /// Semantic color summary; token names are intentionally absent.
+    SemanticColor { token: bool },
+    /// Gradient summary; zero stops represents explicit absence.
+    Gradient { stops: usize },
+    /// Shadow presence; colors and geometry are omitted.
+    Shadow { present: bool },
+    /// Text summary retaining only its UTF-8 byte length.
+    Text { bytes: usize },
+    /// Opaque-byte summary retaining only its byte length.
+    Bytes { bytes: usize },
+    /// Enum summary; the member spelling is intentionally absent.
+    Enum,
+    /// A late-bound runtime slot with no value payload.
+    Slot { property: StylePropertyId, index: usize, kind: StyleValueKind },
+}
+
+impl StyleValueInspection {
+    /// Return the canonical value kind.
+    pub const fn kind(self) -> StyleValueKind {
+        match self {
+            Self::Boolean(_) => StyleValueKind::Boolean,
+            Self::Integer(_) => StyleValueKind::Integer,
+            Self::FixedPoint { .. } => StyleValueKind::FixedPoint,
+            Self::Fraction { .. } => StyleValueKind::Fraction,
+            Self::Length(_) => StyleValueKind::Length,
+            Self::Color { .. } => StyleValueKind::Color,
+            Self::SemanticColor { .. } => StyleValueKind::SemanticColor,
+            Self::Gradient { .. } => StyleValueKind::Gradient,
+            Self::Shadow { .. } => StyleValueKind::Shadow,
+            Self::Text { .. } => StyleValueKind::Text,
+            Self::Bytes { .. } => StyleValueKind::Bytes,
+            Self::Enum => StyleValueKind::Enum,
+            Self::Slot { kind, .. } => kind,
+        }
+    }
+
+    /// Return the stable value-kind code.
+    pub const fn kind_code(self) -> &'static str {
+        self.kind().as_str()
+    }
+
+    /// Return whether this summary intentionally omits a source value.
+    pub const fn is_redacted(self) -> bool {
+        matches!(
+            self,
+            Self::SemanticColor { token: true }
+                | Self::Gradient { .. }
+                | Self::Shadow { .. }
+                | Self::Text { .. }
+                | Self::Bytes { .. }
+                | Self::Enum
+        )
+    }
+}
+
+/// Checked arithmetic shared by every owned-allocation sizing method.
+pub(crate) mod storage {
+    /// Bytes owned by one `Vec` allocation with `capacity` elements of `T`.
+    pub(crate) const fn vec_bytes<T>(capacity: usize) -> Option<usize> {
+        capacity.checked_mul(core::mem::size_of::<T>())
+    }
+
+    /// Checked addition of two allocation sizes.
+    pub(crate) const fn add(left: usize, right: usize) -> Option<usize> {
+        left.checked_add(right)
     }
 }

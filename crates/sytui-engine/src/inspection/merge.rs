@@ -4,8 +4,8 @@
 //! (inline wins). This records, per retained key, which side the effective
 //! value came from, plus a value-kind code; values themselves are omitted.
 
-use super::model::storage;
 use super::{BTreeMap, MAX_STYLE_INSPECTION_PROPERTIES};
+use crate::style_assignment::storage;
 
 /// Longest retained key retained in merge evidence.
 pub const MAX_STYLE_MERGE_NAME_BYTES: usize = 128;
