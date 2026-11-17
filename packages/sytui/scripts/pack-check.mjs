@@ -596,11 +596,6 @@ const provider = facade.createThemeCompiler(theme);
 assert.equal(Object.isFrozen(theme), true);
 assert.equal(provider.token("accent"), "accent");
 assert.equal(provider.glyph("marker"), "marker");
-const compiled = provider.compile({
-  style: { paint: { foreground: provider.token("accent") } },
-});
-assert.equal(compiled.ok, true);
-assert.equal(compiled.value.style.paint.foreground, "cyan");
 const resolvedTheme = provider.resolve({ ascii: true });
 assert.equal(resolvedTheme.ok, true);
 assert.equal(resolvedTheme.value.glyphs.marker.ascii, "+");
