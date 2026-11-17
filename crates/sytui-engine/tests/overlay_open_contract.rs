@@ -9,8 +9,8 @@ use std::collections::BTreeSet;
 
 use sytui_engine::{
     CommittedFrame, Engine, FramePipelineOptions, LayoutOverlay, LayoutRect, LayoutViewport,
-    PixelDimensions, PixelGeometry, PixelGeometryEvidence, PixelGeometryGeneration,
-    PaintRect, PaintResourceRef, PixelGeometryWitness, RasterPromotionProfile,
+    PaintRect, PaintResourceRef, PixelDimensions, PixelGeometry, PixelGeometryEvidence,
+    PixelGeometryGeneration, PixelGeometryWitness, RasterPromotionProfile,
 };
 use sytui_protocol::{
     BoundedText, CURRENT_PROTOCOL_REVISION, HostHandle, MAX_TEXT_BYTES, Mutation, MutationBatch,
@@ -62,10 +62,8 @@ fn size(node: HostHandle, width: i64, height: i64) -> [Mutation; 2] {
 /// node only paints once an overlay places it.
 fn scene() -> Engine {
     let root = handle(1);
-    let mut m = vec![
-        Mutation::CreateRoot { handle: root },
-        style(root, "background", text("#101018")),
-    ];
+    let mut m =
+        vec![Mutation::CreateRoot { handle: root }, style(root, "background", text("#101018"))];
     m.extend(size(root, i64::from(COLUMNS), i64::from(ROWS)));
     let prose = handle(2);
     m.push(Mutation::CreateView { handle: prose, parent: root });
