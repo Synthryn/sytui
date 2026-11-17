@@ -28,7 +28,8 @@ const COLUMNS = 80;
 const ROWS = 24;
 const VIEWPORT = { columns: COLUMNS, rows: ROWS };
 const ALT_SCREEN_EXIT = "\u001b[?1049l";
-const ANCHORS = ["SyTUI showcase", "Actions", "Selection", "Tab moves between regions"];
+// At 80 columns the sidebar folds behind Menu; the page title is scaled only on the Kitty route.
+const ANCHORS = ["SyTUI showcase", "Menu", "Search components", "^C quit"];
 
 const runs = new Map();
 function showcase(cell) {
@@ -196,7 +197,7 @@ const MEDIA_PAGES = [
     slug: "chart",
     describes: "vector canvas on Kitty graphics terminals.",
     source: "const point = (label",
-    labels: ["Visits", "Sign-ups", "330", "300", "200", "100", "40", ...WEEK],
+    labels: ["Visits", "Sign-ups", "300", "200", "100", ...WEEK],
     pixels(demo) {
       const visits = colourBox(demo, [99, 102, 241]);
       assert.ok(visits !== null, "the Visits line is drawn");
@@ -214,8 +215,8 @@ const MEDIA_PAGES = [
   {
     name: "Image",
     slug: "image",
-    describes: "author text everywhere else.",
-    source: "// A 128x64 PNG",
+    describes: "A PNG or JPEG in a box",
+    source: "// SUNSET_PNG is the base64",
     labels: [],
     fallback: "[a sun setting behind three ridges]",
     pixels({ image, top, bottom }) {
@@ -230,8 +231,8 @@ const MEDIA_PAGES = [
   {
     name: "TerminalSurface",
     slug: "terminal-surface",
-    describes: "native custom surface.",
-    source: "const DIGEST",
+    describes: "Shows a child terminal",
+    source: "// `frame` is a CellFrame",
     labels: [
       "app on main $ npm test",
       "PASS  test/router.test.ts         (12 tests)   184ms",
@@ -311,7 +312,7 @@ for (const page of MEDIA_PAGES) {
         "the demo's text is cell text",
       );
       if (page.fallback !== undefined) {
-        assert.equal(occurrences(demo.screen, page.fallback), 0, "the cell fallback is not shown");
+        assert.equal(occurrences(demo.rows, page.fallback), 0, "the cell fallback is not shown");
       }
       page.pixels({ ...demo, image: compose(demo.run, STANDARD) });
     },
