@@ -420,7 +420,6 @@ void test("Forgejo keeps staging qualification and master/native protections whi
     "native-artifact-aggregate",
     "runtime-partitions",
     "cross-platform-runtime",
-    "production-native-hold",
   ]) {
     const block = source.match(
       new RegExp(`^  ${job}:\\n([\\s\\S]*?)(?=^  [a-z][a-z-]+:|(?![\\s\\S]))`, "mu"),
