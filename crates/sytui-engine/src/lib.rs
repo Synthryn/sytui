@@ -33,6 +33,7 @@ mod modal_focus;
 mod motion;
 mod motion_interpolation;
 mod node;
+mod node_compact;
 mod paint;
 #[cfg(feature = "perf-spans")]
 pub mod perf_spans;

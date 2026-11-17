@@ -169,7 +169,7 @@ pub(crate) fn proportional_display_request(node: &RetainedNode) -> Option<crate:
     if display_size(&node.styles) < 2 || text_policy(&node.styles).ok()?.is_authored() {
         return None;
     }
-    let style = crate::AnsiStyleTable::new().get(crate::render::compact_style_for_node(node));
+    let style = crate::AnsiStyleTable::new().get(crate::node_compact::compact_style_for_node(node));
     let request = crate::retained_render::font_request(node, style.bold, style.italic);
     (request.family != crate::FontFamily::Mono).then_some(request)
 }

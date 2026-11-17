@@ -566,7 +566,7 @@ pub(crate) fn text_run_for_node(
     node: &crate::node::RetainedNode,
     text: &str,
 ) -> Result<TextRun, FramePipelineError> {
-    let style = crate::render::compact_style_for_node(node);
+    let style = crate::node_compact::compact_style_for_node(node);
     let tracked = match node.properties.get(NATIVE_SOURCE_TRACKED) {
         None => true,
         Some(PropertyValue::Bool(value)) => *value,

@@ -26,36 +26,22 @@ const COMPACT_LEGACY_BACKGROUND_MASK: u64 =
 // payload from the legacy ANSI16/ANSI256 code in the low nine bits.
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-enum CompactColor {
+pub(crate) enum CompactColor {
     Default,
     Ansi16(u8),
     Ansi256(u8),
     TrueColor { red: u8, green: u8, blue: u8 },
 }
 
-#[derive(Clone, Copy)]
-struct CompactStyleParts {
-    attributes: u64,
+/// Pack an emphasis list and two compact colors into one compact text style.
+pub(crate) fn compact_style_from_parts(
+    emphasis: Option<&str>,
     foreground: CompactColor,
     background: CompactColor,
-}
-
-/// Encode the bounded paint/emphasis values retained on one host node.
-pub(crate) fn compact_style_for_node(node: &crate::node::RetainedNode) -> TextStyle {
-    let parts = CompactStyleParts {
-        attributes: compact_attributes(node.resolved_emphasis.as_deref()),
-        foreground: filter_compact(
-            compact_foreground_for_node(node).unwrap_or(CompactColor::Default),
-            node,
-        ),
-        background: filter_compact(
-            compact_background_color_for_node(node).unwrap_or(CompactColor::Default),
-            node,
-        ),
-    };
-    let mut id = COMPACT_STYLE_MARKER | parts.attributes;
-    id |= compact_color_field(parts.foreground) << COMPACT_FOREGROUND_SHIFT;
-    id |= compact_color_field(parts.background) << COMPACT_BACKGROUND_SHIFT;
+) -> TextStyle {
+    let mut id = COMPACT_STYLE_MARKER | compact_attributes(emphasis);
+    id |= compact_color_field(foreground) << COMPACT_FOREGROUND_SHIFT;
+    id |= compact_color_field(background) << COMPACT_BACKGROUND_SHIFT;
     if id == COMPACT_STYLE_MARKER { TextStyle::default() } else { TextStyle::new(id) }
 }
 
@@ -219,74 +205,8 @@ fn compact_attributes(emphasis: Option<&str>) -> u64 {
     attributes
 }
 
-/// A compact colour after the node's `filter` chain (the terminal default has no RGB).
-fn filter_compact(color: CompactColor, node: &crate::node::RetainedNode) -> CompactColor {
-    let Some(chain) = node.resolved_filter.as_deref().map(crate::style_css::parse_chain) else {
-        return color;
-    };
-    let (red, green, blue) = match color {
-        CompactColor::Default => return color,
-        CompactColor::TrueColor { red, green, blue } => (red, green, blue),
-        CompactColor::Ansi16(index) | CompactColor::Ansi256(index) => {
-            crate::paint::style_color::ansi256_rgb(index)
-        }
-    };
-    let [red, green, blue, _] = crate::style_css::apply_chain(&chain, [red, green, blue, 255]);
-    CompactColor::TrueColor { red, green, blue }
-}
-
-/// The foreground a text node draws with. A translucent `truecolor:rrggbbaa` composites over
-/// the node's own opaque background; with none, the text style cannot know what lies behind
-/// (the cell compositor owns that), so the color shows as authored.
-fn compact_foreground_for_node(node: &crate::node::RetainedNode) -> Option<CompactColor> {
-    let value = node
-        .resolved_foreground
-        .as_deref()
-        .or_else(|| node.styles.get("foreground").and_then(property_text))?;
-    let Some((red, green, blue, alpha)) = truecolor_rgba(value) else {
-        return compact_color(value);
-    };
-    let backdrop = match compact_background_color_for_node(node) {
-        Some(CompactColor::TrueColor { red, green, blue }) => Some((red, green, blue)),
-        Some(CompactColor::Ansi16(index) | CompactColor::Ansi256(index)) => {
-            Some(crate::paint::style_color::ansi256_rgb(index))
-        }
-        Some(CompactColor::Default) | None => None,
-    };
-    Some(match (alpha, backdrop) {
-        (u8::MAX, _) | (_, None) => CompactColor::TrueColor { red, green, blue },
-        (alpha, Some(under)) => {
-            let mix = |over: u8, under: u8| {
-                let alpha = u16::from(alpha);
-                let value =
-                    (u16::from(over) * alpha + u16::from(under) * (255 - alpha) + 127) / 255;
-                u8::try_from(value).unwrap_or(u8::MAX)
-            };
-            CompactColor::TrueColor {
-                red: mix(red, under.0),
-                green: mix(green, under.1),
-                blue: mix(blue, under.2),
-            }
-        }
-    })
-}
-
-fn compact_background_color_for_node(node: &crate::node::RetainedNode) -> Option<CompactColor> {
-    if matches!(node.styles.get("opacity"), Some(PropertyValue::Integer(value)) if *value != i64::from(u8::MAX))
-    {
-        return None;
-    }
-    let value = node.styles.get("background").and_then(property_text)?;
-    // A translucent fill is composited by the paint pass against what lies behind it; the
-    // text cells keep that composite instead of an opaque stand-in.
-    if truecolor_rgba(value).is_some_and(|(_, _, _, alpha)| alpha != u8::MAX) {
-        return None;
-    }
-    compact_color(value)
-}
-
 /// The channels of a `truecolor:rrggbb` or `truecolor:rrggbbaa` color.
-fn truecolor_rgba(value: &str) -> Option<(u8, u8, u8, u8)> {
+pub(crate) fn truecolor_rgba(value: &str) -> Option<(u8, u8, u8, u8)> {
     let normalized = value.to_ascii_lowercase();
     let hex =
         normalized.strip_prefix("truecolor:").or_else(|| normalized.strip_prefix("truecolor-"))?;
@@ -299,14 +219,14 @@ fn truecolor_rgba(value: &str) -> Option<(u8, u8, u8, u8)> {
     Some((red, green, blue, alpha))
 }
 
-fn property_text(value: &PropertyValue) -> Option<&str> {
+pub(crate) fn property_text(value: &PropertyValue) -> Option<&str> {
     match value {
         PropertyValue::Text(value) => Some(value.as_str()),
         _ => None,
     }
 }
 
-fn compact_color(value: &str) -> Option<CompactColor> {
+pub(crate) fn compact_color(value: &str) -> Option<CompactColor> {
     let normalized = value.to_ascii_lowercase();
     let named = normalized
         .strip_prefix("ansi16:")

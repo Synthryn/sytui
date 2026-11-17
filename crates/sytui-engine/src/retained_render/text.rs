@@ -151,7 +151,7 @@ fn text_paint(state: &EngineState, node: &crate::node::RetainedNode) -> TextPain
         }
         AnsiColor::TrueColor { red, green, blue } => Some((red, green, blue)),
     };
-    let style = table.get(crate::render::compact_style_for_node(node));
+    let style = table.get(crate::node_compact::compact_style_for_node(node));
     let (default_foreground, default_background) = assumed_defaults(state.dark_scheme());
     let (red, green, blue) = rgb(style.foreground).unwrap_or(default_foreground);
     let foreground = [red, green, blue, if style.dim { 153 } else { u8::MAX }];
@@ -166,7 +166,8 @@ fn text_paint(state: &EngineState, node: &crate::node::RetainedNode) -> TextPain
                 break;
             }
             let Some(parent) = current.parent.and_then(|id| state.nodes.get(&id)) else { break };
-            background = rgb(table.get(crate::render::compact_style_for_node(parent)).background);
+            background =
+                rgb(table.get(crate::node_compact::compact_style_for_node(parent)).background);
             current = parent;
         }
         let (red, green, blue) = background.unwrap_or(default_background);
