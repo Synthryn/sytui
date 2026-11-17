@@ -11,7 +11,7 @@ function Stack(): ReactElement {
   return (
     <SharedElementTransition>
       <view className="flex flex-col">
-        <text className="text-muted-foreground">Swap glides the square to the other row.</text>
+        <text className="text-muted-foreground">The square glides to the other row.</text>
         <Button onPress={() => setLow(!low)}>Swap</Button>
         <view className="h-[16px]">{low ? null : dot}</view>
         <view className="h-[16px]">{low ? dot : null}</view>
@@ -52,7 +52,7 @@ export default {
   return (
     <SharedElementTransition>
       <view className="flex flex-col">
-        <text className="text-muted-foreground">Swap glides the square to the other row.</text>
+        <text className="text-muted-foreground">The square glides to the other row.</text>
         <Button onPress={() => setLow(!low)}>Swap</Button>
         <view className="h-[16px]">{low ? null : dot}</view>
         <view className="h-[16px]">{low ? dot : null}</view>
