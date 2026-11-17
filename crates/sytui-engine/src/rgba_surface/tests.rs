@@ -1,5 +1,5 @@
 use super::*;
-use crate::PaintRect;
+use crate::{MAX_RGBA_SURFACE_DIMENSION, PaintRect, RGBA_BYTES_PER_PIXEL};
 
 #[test]
 fn layout_and_new_are_transparent_and_exactly_sized() {

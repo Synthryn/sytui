@@ -47,6 +47,7 @@ mod render;
 mod render_cache;
 mod responsive_variant;
 mod retained_render;
+mod rgba_limits;
 mod rgba_surface;
 pub mod rich_media;
 mod rich_media_diagnostics;
@@ -312,13 +313,15 @@ pub use responsive_variant::{
     compile_responsive_variants,
 };
 pub use retained_render::RasterCacheStats;
+pub use rgba_limits::{
+    MAX_RGBA_SURFACE_DIMENSION, MAX_RGBA_SURFACE_MEMORY_BYTES, MAX_RGBA_SURFACE_PIXELS,
+    RGBA_BYTES_PER_PIXEL,
+};
 pub use rgba_surface::{
-    MAX_RGBA_SURFACE_BYTES, MAX_RGBA_SURFACE_DIMENSION, MAX_RGBA_SURFACE_MEMORY_BYTES,
-    MAX_RGBA_SURFACE_PIXELS, OffscreenRgbaSurface, OffscreenSurface, OffscreenSurfaceError,
-    OffscreenSurfaceView, OffscreenSurfaceViewMut, RGBA_BYTES_PER_PIXEL, RgbaSurface,
-    RgbaSurfaceArithmetic, RgbaSurfaceAxis, RgbaSurfaceError, RgbaSurfaceErrorKind,
-    RgbaSurfaceLayout, RgbaSurfaceLimit, RgbaSurfaceLimits, RgbaSurfaceRect, RgbaSurfaceView,
-    RgbaSurfaceViewMut,
+    MAX_RGBA_SURFACE_BYTES, OffscreenRgbaSurface, OffscreenSurface, OffscreenSurfaceError,
+    OffscreenSurfaceView, OffscreenSurfaceViewMut, RgbaSurface, RgbaSurfaceArithmetic,
+    RgbaSurfaceAxis, RgbaSurfaceError, RgbaSurfaceErrorKind, RgbaSurfaceLayout, RgbaSurfaceLimit,
+    RgbaSurfaceLimits, RgbaSurfaceRect, RgbaSurfaceView, RgbaSurfaceViewMut,
 };
 pub use rich_style_budget::{BTREE_NODE_ALLOCATION_FLOOR, RichStyleBudget};
 pub use runtime::{

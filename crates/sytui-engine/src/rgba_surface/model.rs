@@ -1,18 +1,13 @@
 use std::convert::TryInto;
 
-use crate::{MAX_PAINT_DIMENSION, PaintRect};
+use crate::PaintRect;
+pub(super) use crate::rgba_limits::{
+    MAX_RGBA_SURFACE_DIMENSION, MAX_RGBA_SURFACE_MEMORY_BYTES, MAX_RGBA_SURFACE_PIXELS,
+    RGBA_BYTES_PER_PIXEL,
+};
 
-/// Number of bytes in one unpremultiplied RGBA pixel.
-pub const RGBA_BYTES_PER_PIXEL: usize = 4;
-/// Maximum width or height accepted by the default surface limits.
-pub const MAX_RGBA_SURFACE_DIMENSION: u32 = MAX_PAINT_DIMENSION;
-/// Maximum number of pixels in one surface.
-pub const MAX_RGBA_SURFACE_PIXELS: usize = 16 * 1024 * 1024;
 /// Maximum pixel bytes in one surface.
-pub const MAX_RGBA_SURFACE_BYTES: usize =
-    MAX_RGBA_SURFACE_PIXELS.saturating_mul(RGBA_BYTES_PER_PIXEL);
-/// Maximum resident pixel bytes in one surface allocation.
-pub const MAX_RGBA_SURFACE_MEMORY_BYTES: usize = MAX_RGBA_SURFACE_BYTES;
+pub const MAX_RGBA_SURFACE_BYTES: usize = MAX_RGBA_SURFACE_MEMORY_BYTES;
 
 /// The dimension axis that violated a surface bound.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
