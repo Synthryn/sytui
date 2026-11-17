@@ -140,7 +140,7 @@
       "rules": {
         "vitest/expect-expect": "error",
         "vitest/no-standalone-expect": "error",
-        "max-lines": ["error", { "max": 2300, "skipBlankLines": true, "skipComments": true }]
+        "max-lines": ["error", { "max": 1500, "skipBlankLines": true, "skipComments": true }]
       }
     },
     {
@@ -151,7 +151,7 @@
           "error",
           { "max": 220, "skipBlankLines": true, "skipComments": true }
         ],
-        "complexity": ["error", { "max": 110 }]
+        "complexity": ["error", { "max": 85 }]
       }
     }
   ],

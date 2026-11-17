@@ -579,7 +579,7 @@ function nativeFrameForRootKey(
   return key === "second" ? second : first;
 }
 
-interface NativeOutputHostFixture {
+export interface NativeOutputHostFixture {
   readonly host: NodeTerminalHost;
   readonly receipts: string[];
   readonly writes: number[];

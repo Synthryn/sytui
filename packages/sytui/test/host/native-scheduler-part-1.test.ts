@@ -1,0 +1,685 @@
+import { describe, expect, it } from "vitest";
+import {
+  NativeSliceScheduler,
+  type NativeCommitSubmission,
+  type NativeSemanticEvent,
+  type NativeSessionHandle,
+} from "../../src/host/index.ts";
+import {
+  fakeSession,
+  failingDisposalSession,
+  recoveryFailureSession,
+  type WakeHandlerRef,
+  wrapWakeHandler,
+  invokeWakeHandler,
+  oneResizeBatch,
+  duplicateContext,
+  queuedReconcile,
+  duplicateAdmissionFixture,
+} from "./native-scheduler-support.ts";
+
+describe("native slice scheduler", () => {
+  for (const [label, first, second] of [
+    [
+      "ordinary before full-frame",
+      { bytes: Uint8Array.of(1) },
+      { bytes: Uint8Array.of(2), context: duplicateContext },
+    ],
+    [
+      "full-frame before ordinary",
+      { bytes: Uint8Array.of(1), context: duplicateContext },
+      { bytes: Uint8Array.of(2) },
+    ],
+  ] as const satisfies readonly (readonly [
+    string,
+    NativeCommitSubmission,
+    NativeCommitSubmission,
+  ])[]) {
+    it(`fails closed for a duplicate ${label} admission`, async () => {
+      const fixture = duplicateAdmissionFixture();
+      const admissions: string[] = [];
+      let terminalCallbacks = 0;
+      const scheduler = new NativeSliceScheduler({
+        session: fixture.session,
+        maxDrain: 1,
+        onEvents: () => undefined,
+        onCommitAdmitted: (acknowledgement) => {
+          admissions.push(acknowledgement.transaction);
+        },
+        reconcile: queuedReconcile([first, second]),
+        onTerminalFailure: () => {
+          terminalCallbacks += 1;
+        },
+      });
+
+      await expect(scheduler.wake()).resolves.toMatchObject({ commitDrained: 1 });
+      await expect(scheduler.wake()).rejects.toThrow(
+        "native scheduler admission transaction collision for duplicate",
+      );
+      await expect(scheduler.disposeAsync()).rejects.toThrow(
+        "native scheduler admission transaction collision for duplicate",
+      );
+
+      expect(admissions).toEqual(["duplicate"]);
+      expect(terminalCallbacks).toBe(1);
+      expect(fixture.committed).toEqual([Uint8Array.of(1), Uint8Array.of(2)]);
+      expect(fixture.disposeCalls()).toBe(1);
+    });
+  }
+  it("rejects invalid raw-JS session ownership before installing a wake handler", () => {
+    const fixture = fakeSession([]);
+    let wakeHandlerCalls = 0;
+    const session = {
+      ...fixture.session,
+      setWakeHandler: (): void => {
+        wakeHandlerCalls += 1;
+      },
+    };
+    const rawOptions = {
+      session,
+      sessionOwnership: "not-a-real-owner",
+    };
+
+    const construct = (): void => {
+      Reflect.construct(NativeSliceScheduler, [rawOptions]);
+    };
+    expect(construct).toThrowError(
+      new TypeError('native sessionOwnership must be "app" or "caller"'),
+    );
+    expect(wakeHandlerCalls).toBe(0);
+    expect(fixture.disposed()).toBe(false);
+  });
+
+  it("delivers a burst through one batch callback and one reconciliation", async () => {
+    const fixture = fakeSession([
+      { kind: "commit", transaction: "1", nodeCount: 1 },
+      { kind: "commit", transaction: "2", nodeCount: 2 },
+      { kind: "commit", transaction: "3", nodeCount: 3 },
+    ]);
+    const batches: NativeSemanticEvent[][] = [];
+    const reconciled: NativeSemanticEvent[][] = [];
+    const scheduler = new NativeSliceScheduler({
+      session: fixture.session,
+      maxDrain: 3,
+      onEvents: (events) => {
+        batches.push([...events]);
+      },
+      reconcile: (events) => {
+        reconciled.push([...events]);
+        return null;
+      },
+    });
+
+    const report = await scheduler.wake();
+
+    expect(batches).toHaveLength(1);
+    expect(batches[0]?.map((event) => event.transaction)).toEqual(["1", "2", "3"]);
+    expect(reconciled).toHaveLength(1);
+    expect(reconciled[0]?.map((event) => event.transaction)).toEqual(["1", "2", "3"]);
+    expect(report).toMatchObject({ commitDrained: 3, inputDrained: 0, more: false });
+    scheduler.dispose();
+  });
+
+  it("coalesces reentrant wakes with the active bounded drain", async () => {
+    const fixture = fakeSession([{ kind: "commit", transaction: "1", nodeCount: 1 }]);
+    let nested: Promise<unknown> | undefined;
+    const schedulerRef: { current: NativeSliceScheduler | undefined } = { current: undefined };
+    const scheduler = new NativeSliceScheduler({
+      session: fixture.session,
+      onEvents: () => {
+        nested = schedulerRef.current?.wake();
+      },
+    });
+    schedulerRef.current = scheduler;
+
+    const first = scheduler.wake();
+    await first;
+
+    expect(nested).toBe(first);
+    expect(scheduler.lastError).toBeNull();
+    scheduler.dispose();
+  });
+
+  it("retains a reentrant mutation for the next bounded turn", async () => {
+    const fixture = fakeSession([{ kind: "commit", transaction: "1", nodeCount: 1 }]);
+    const scheduled: Array<() => void> = [];
+    const routed: string[] = [];
+    const reentrantMutations: NativeSemanticEvent[] = [
+      { kind: "commit", transaction: "2", nodeCount: 2 },
+    ];
+    const scheduler = new NativeSliceScheduler({
+      session: fixture.session,
+      maxDrain: 1,
+      scheduleMacrotask: (task) => scheduled.push(task),
+      onEvents: (events) => {
+        routed.push(...events.slice(0, 1).map((event) => event.transaction));
+        reentrantMutations.splice(0, 1).forEach((event) => fixture.enqueue(event));
+      },
+    });
+
+    const first = await scheduler.wake();
+
+    expect(first).toMatchObject({ drained: 1, more: true });
+    expect(routed).toEqual(["1"]);
+    scheduled.shift()?.();
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    expect(routed).toEqual(["1", "2"]);
+    scheduler.dispose();
+  });
+
+  it("alternates commit and input turns so input cannot starve", async () => {
+    const fixture = fakeSession(
+      [
+        { kind: "commit", transaction: "1", nodeCount: 1 },
+        { kind: "commit", transaction: "2", nodeCount: 2 },
+        { kind: "commit", transaction: "3", nodeCount: 3 },
+      ],
+      [oneResizeBatch(7)],
+    );
+    const scheduled: Array<() => void> = [];
+    const order: string[] = [];
+    const scheduler = new NativeSliceScheduler({
+      session: fixture.session,
+      maxDrain: 1,
+      priority: "commit",
+      scheduleMacrotask: (task) => scheduled.push(task),
+      onEvents: (events) => {
+        order.push(...events.slice(0, 1).map((event) => `commit:${event.transaction}`));
+      },
+      onInput: (batch) => {
+        order.push(...batch.events.slice(0, 1).map((event) => `input:${String(event.sequence)}`));
+      },
+    });
+
+    const first = await scheduler.wake();
+    expect(first).toMatchObject({
+      priority: "commit",
+      commitDrained: 1,
+      inputDrained: 0,
+      more: true,
+    });
+    expect(order).toEqual(["commit:1"]);
+    scheduled.shift()?.();
+    await new Promise<void>((resolve) => setImmediate(resolve));
+
+    expect(order).toEqual(["commit:1", "input:7"]);
+    expect(fixture.session.pendingInputEvents()).toBe(0);
+    scheduler.dispose();
+  });
+
+  it("drains one bounded batch, routes events, and submits reconciliation", async () => {
+    const fixture = fakeSession([
+      { kind: "commit", transaction: "1", nodeCount: 1 },
+      { kind: "commit", transaction: "2", nodeCount: 2 },
+    ]);
+    const routed: string[] = [];
+    const scheduler = new NativeSliceScheduler({
+      session: fixture.session,
+      maxDrain: 2,
+      onEvents: (events) => {
+        for (const event of events) {
+          routed.push(event.transaction);
+        }
+      },
+      reconcile: () => new Uint8Array([1, 2]),
+    });
+
+    const report = await scheduler.wake();
+
+    expect(routed).toEqual(["1", "2"]);
+    expect(fixture.committed).toEqual([new Uint8Array([1, 2])]);
+    expect(report).toMatchObject({ drained: 2, more: false, cancelled: false });
+    expect(report.acknowledgement?.accepted).toBe(true);
+  });
+
+  it("serializes slow callbacks and does not poll without a wake", async () => {
+    const fixture = fakeSession([{ kind: "commit", transaction: "1", nodeCount: 1 }]);
+    let release: (() => void) | undefined;
+    const callback = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const scheduler = new NativeSliceScheduler({
+      session: fixture.session,
+      onEvents: async () => callback,
+    });
+
+    const first = scheduler.wake();
+    const second = scheduler.wake();
+    expect(first).toBe(second);
+    expect(fixture.committed).toHaveLength(0);
+    release?.();
+    await first;
+    expect(fixture.committed).toHaveLength(0);
+  });
+
+  it("stays responsive while a native worker render is delayed", async () => {
+    let ready = 0;
+    const wakeHandler: { current: (() => void) | null } = { current: null };
+    let drainCalls = 0;
+    let disposed = false;
+    const session: NativeSessionHandle = {
+      dispose: () => {
+        disposed = true;
+      },
+      close: () => {
+        disposed = true;
+      },
+      isDisposed: () => disposed,
+      commit: () => ({ accepted: true, transaction: "1", queued: 1, woke: true }),
+      drainEvents: () => {
+        drainCalls += 1;
+        ready = 0;
+        return [{ kind: "commit", transaction: "1", nodeCount: 1 }];
+      },
+      pendingEvents: () => 1,
+      pendingReadyEvents: () => ready,
+      feedInput: () => 0,
+      drainInputEvents: () => new Uint8Array(),
+      pendingInputEvents: () => 0,
+      pendingReadyInputEvents: () => 0,
+      resize: () => ({ columns: 80, rows: 24, sequence: "1", woke: false }),
+      drainOutput: () => new Uint8Array(),
+      pendingOutput: () => 0,
+      lastFrameRevision: () => null,
+      diagnostics: () => ({
+        disposed,
+        pendingEvents: 1,
+        pendingInputEvents: 0,
+        pendingOutputBytes: 0,
+        wakeCount: 1,
+        lastFrameRevision: null,
+        frameWarnings: [],
+      }),
+      setWakeHandler: (handler) => {
+        wakeHandler.current = wrapWakeHandler(handler, () => {
+          ready = 1;
+        });
+      },
+      wakeCount: () => 1,
+    };
+    const routed: string[] = [];
+    const scheduler = new NativeSliceScheduler({
+      session,
+      onEvents: (events) => {
+        for (const event of events) {
+          routed.push(event.transaction);
+        }
+      },
+    });
+
+    const delayed = await scheduler.wake();
+    expect(delayed).toMatchObject({ drained: 0, more: false, cancelled: false });
+    expect(drainCalls).toBe(0);
+    expect(routed).toEqual([]);
+
+    invokeWakeHandler(wakeHandler);
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    expect(routed).toEqual(["1"]);
+    scheduler.dispose();
+  });
+
+  it("rejects an idle barrier when delayed worker completion fails", async () => {
+    const failure = new Error("native worker completion failed");
+    let ready = 0;
+    let pending = 1;
+    let disposed = false;
+    const wakeHandler: WakeHandlerRef = { current: null };
+    const session: NativeSessionHandle = {
+      dispose: () => {
+        disposed = true;
+      },
+      close: () => {
+        disposed = true;
+      },
+      isDisposed: () => disposed,
+      commit: () => ({ accepted: true, transaction: "1", queued: 1, woke: true }),
+      drainEvents: () => {
+        pending = 0;
+        ready = 0;
+        throw failure;
+      },
+      pendingEvents: () => pending,
+      pendingReadyEvents: () => ready,
+      feedInput: () => 0,
+      drainInputEvents: () => new Uint8Array(),
+      pendingInputEvents: () => 0,
+      pendingReadyInputEvents: () => 0,
+      resize: () => ({ columns: 80, rows: 24, sequence: "1", woke: false }),
+      drainOutput: () => new Uint8Array(),
+      pendingOutput: () => 0,
+      lastFrameRevision: () => null,
+      diagnostics: () => ({
+        disposed,
+        pendingEvents: pending,
+        pendingInputEvents: 0,
+        pendingOutputBytes: 0,
+        wakeCount: 1,
+        lastFrameRevision: null,
+        frameWarnings: [],
+      }),
+      setWakeHandler: (handler) => {
+        wakeHandler.current = handler;
+      },
+      wakeCount: () => 1,
+    };
+    const scheduler = new NativeSliceScheduler({ session });
+
+    await scheduler.wake();
+    const idle = scheduler.waitForIdle();
+    const concurrent = Array.from({ length: 128 }, () => scheduler.waitForIdle());
+    expect(concurrent.every((waiter) => waiter === idle)).toBe(true);
+    ready = 1;
+    invokeWakeHandler(wakeHandler);
+
+    await Promise.all(
+      [idle, ...concurrent].map(async (waiter) => {
+        await expect(waiter).rejects.toBe(failure);
+      }),
+    );
+    expect(scheduler.lastError).toBe(failure);
+    const future = Array.from({ length: 128 }, () => scheduler.waitForIdle());
+    await Promise.all(
+      future.map(async (waiter) => {
+        await expect(waiter).rejects.toBe(failure);
+      }),
+    );
+    await expect(scheduler.disposeAsync()).rejects.toBe(failure);
+  });
+
+  it("fails closed when recovery-required output has no recovery submission", async () => {
+    const failure = new Error("native output recovery submission missing");
+    const fixture = recoveryFailureSession(failure);
+    const scheduler = new NativeSliceScheduler({
+      session: fixture.session,
+      onCommitFailure: () => undefined,
+    });
+
+    await expect(scheduler.wake()).rejects.toBe(failure);
+    await expect(scheduler.waitForIdle()).rejects.toBe(failure);
+    await expect(scheduler.disposeAsync()).rejects.toBe(failure);
+    expect(fixture.disposed()).toBe(true);
+  });
+
+  it("does not classify an ordinary execution failure as output recovery", async () => {
+    const failure = new Error("native execution failed");
+    const fixture = recoveryFailureSession(failure, false);
+    const recoveryStates: boolean[] = [];
+    const scheduler = new NativeSliceScheduler({
+      session: fixture.session,
+      onCommitFailure: (_transaction, recoveryRequired) => {
+        recoveryStates.push(recoveryRequired === true);
+        return undefined;
+      },
+    });
+
+    await expect(scheduler.wake()).rejects.toBe(failure);
+    expect(recoveryStates).toEqual([false]);
+    expect(fixture.disposed()).toBe(false);
+    await expect(scheduler.disposeAsync()).rejects.toBe(failure);
+    expect(fixture.disposed()).toBe(true);
+  });
+
+  it("links a changed recovery acknowledgement to its failed admission", async () => {
+    const failure = new Error("native output recovery failed");
+    const fixture = recoveryFailureSession(failure);
+    const admissions: Array<readonly [string, string | undefined]> = [];
+    const scheduler = new NativeSliceScheduler({
+      session: fixture.session,
+      onCommitFailure: () => ({ submission: Uint8Array.of(9), recoveryFor: "1" }),
+      onCommitAdmitted: (acknowledgement, _submission, recoveryFor) => {
+        admissions.push([acknowledgement.transaction, recoveryFor]);
+      },
+    });
+
+    await expect(scheduler.wake()).resolves.toMatchObject({ drained: 0 });
+    expect(admissions).toEqual([["2", "1"]]);
+    await scheduler.disposeAsync();
+  });
+
+  it("fails closed when recovery admission is rejected", async () => {
+    const failure = new Error("native output recovery failed");
+    const fixture = recoveryFailureSession(failure);
+    const session: NativeSessionHandle = {
+      ...fixture.session,
+      commit: () => ({ accepted: false, transaction: "2", queued: 0, woke: false }),
+    };
+    const scheduler = new NativeSliceScheduler({
+      session,
+      onCommitFailure: () => ({ submission: Uint8Array.of(9), recoveryFor: "1" }),
+    });
+
+    await expect(scheduler.wake()).rejects.toThrow("session rejected the recovery commit");
+    await expect(scheduler.disposeAsync()).rejects.toThrow("session rejected the recovery commit");
+    expect(fixture.disposed()).toBe(true);
+  });
+
+  it("fails closed when recovery admission publication throws", async () => {
+    const failure = new Error("native output recovery failed");
+    const publicationFailure = new Error("recovery admission publication failed");
+    const fixture = recoveryFailureSession(failure);
+    const scheduler = new NativeSliceScheduler({
+      session: fixture.session,
+      onCommitFailure: () => ({ submission: Uint8Array.of(9), recoveryFor: "1" }),
+      onCommitAdmitted: () => {
+        throw publicationFailure;
+      },
+    });
+
+    await expect(scheduler.wake()).rejects.toBe(publicationFailure);
+    await expect(scheduler.disposeAsync()).rejects.toBe(publicationFailure);
+    expect(fixture.disposed()).toBe(true);
+  });
+
+  it("rejects current and future idle barriers when follow-up scheduling fails", async () => {
+    const failure = new Error("native follow-up scheduling failed");
+    const fixture = fakeSession([
+      { kind: "commit", transaction: "1", nodeCount: 1 },
+      { kind: "commit", transaction: "2", nodeCount: 2 },
+    ]);
+    const scheduler = new NativeSliceScheduler({
+      session: fixture.session,
+      maxDrain: 1,
+      scheduleMacrotask: () => {
+        throw failure;
+      },
+    });
+
+    const first = await scheduler.wake();
+    expect(first.more).toBe(true);
+    const idle = scheduler.waitForIdle();
+    await expect(idle).rejects.toBe(failure);
+    await expect(scheduler.waitForIdle()).rejects.toBe(failure);
+    expect(fixture.session.pendingEvents()).toBe(1);
+    await expect(scheduler.disposeAsync()).rejects.toBe(failure);
+  });
+
+  it("shares one idle barrier promise across concurrent callers", async () => {
+    const fixture = fakeSession([{ kind: "commit", transaction: "1", nodeCount: 1 }]);
+    const scheduler = new NativeSliceScheduler({ session: fixture.session });
+
+    const first = scheduler.waitForIdle();
+    const concurrent = Array.from({ length: 1024 }, () => scheduler.waitForIdle());
+    expect(concurrent.every((waiter) => waiter === first)).toBe(true);
+
+    await scheduler.wake();
+    await Promise.all([first, ...concurrent]);
+    scheduler.dispose();
+  });
+
+  it("settles shared waiters across 300 native generations", async () => {
+    const fixture = fakeSession([]);
+    const routed: string[] = [];
+    const scheduler = new NativeSliceScheduler({
+      session: fixture.session,
+      onEvents: (events) => {
+        for (const event of events) {
+          routed.push(event.transaction);
+        }
+      },
+    });
+
+    for (let generation = 1; generation <= 300; generation += 1) {
+      fixture.enqueue({ kind: "commit", transaction: String(generation), nodeCount: generation });
+      const first = scheduler.waitForIdle();
+      const concurrent = Array.from({ length: 128 }, () => scheduler.waitForIdle());
+      expect(concurrent.every((waiter) => waiter === first)).toBe(true);
+      await Promise.all([first, ...concurrent]);
+    }
+
+    expect(routed).toHaveLength(300);
+    expect(fixture.session.pendingEvents()).toBe(0);
+    scheduler.dispose();
+  });
+
+  it("rejects an idle barrier when disposal fails", async () => {
+    const fixture = fakeSession([{ kind: "commit", transaction: "1", nodeCount: 1 }]);
+    const clearFailure = new Error("wake clear failed while cancelling");
+    const disposeFailure = new Error("session dispose failed while cancelling");
+    const failing = failingDisposalSession(fixture, clearFailure, disposeFailure);
+    const scheduler = new NativeSliceScheduler({ session: failing.session });
+    const idle = scheduler.waitForIdle();
+
+    expect(() => scheduler.dispose()).toThrow(AggregateError);
+    await expect(idle).rejects.toMatchObject({
+      errors: [clearFailure, disposeFailure],
+    });
+  });
+
+  it("schedules another bounded slice when one wake finds more events", async () => {
+    const fixture = fakeSession([
+      { kind: "commit", transaction: "1", nodeCount: 1 },
+      { kind: "commit", transaction: "2", nodeCount: 2 },
+    ]);
+    const resolveByTransaction = new Map<string, () => void>();
+    const secondEventSeen = new Promise<void>((resolve) => {
+      resolveByTransaction.set("2", resolve);
+    });
+    const routed: string[] = [];
+    const scheduler = new NativeSliceScheduler({
+      session: fixture.session,
+      maxDrain: 1,
+      onEvents: (events) => {
+        for (const event of events) {
+          routed.push(event.transaction);
+          resolveByTransaction.get(event.transaction)?.();
+        }
+      },
+    });
+
+    const first = await scheduler.wake();
+
+    expect(first).toMatchObject({ drained: 1, more: true, cancelled: false });
+    await secondEventSeen;
+    expect(routed).toEqual(["1", "2"]);
+    expect(fixture.session.pendingEvents()).toBe(0);
+  });
+
+  it("defers bounded follow-ups to an injected macrotask", async () => {
+    const fixture = fakeSession([
+      { kind: "commit", transaction: "1", nodeCount: 1 },
+      { kind: "commit", transaction: "2", nodeCount: 2 },
+    ]);
+    const scheduled: Array<() => void> = [];
+    const routed: string[] = [];
+    const scheduler = new NativeSliceScheduler({
+      session: fixture.session,
+      maxDrain: 1,
+      scheduleMacrotask: (task) => {
+        scheduled.push(task);
+      },
+      onEvents: (events) => {
+        for (const event of events) {
+          routed.push(event.transaction);
+        }
+      },
+    });
+
+    const first = await scheduler.wake();
+
+    expect(first).toMatchObject({ drained: 1, more: true, cancelled: false });
+    expect(routed).toEqual(["1"]);
+    expect(scheduled).toHaveLength(1);
+
+    scheduled.shift()?.();
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    expect(routed).toEqual(["1", "2"]);
+  });
+
+  it("does not duplicate a queued follow-up when an explicit wake drains first", async () => {
+    const fixture = fakeSession([
+      { kind: "commit", transaction: "1", nodeCount: 1 },
+      { kind: "commit", transaction: "2", nodeCount: 2 },
+    ]);
+    const scheduled: Array<() => void> = [];
+    const routed: string[] = [];
+    const scheduler = new NativeSliceScheduler({
+      session: fixture.session,
+      maxDrain: 1,
+      scheduleMacrotask: (task) => scheduled.push(task),
+      onEvents: (events) => {
+        for (const event of events) {
+          routed.push(event.transaction);
+        }
+      },
+    });
+
+    await expect(scheduler.wake()).resolves.toMatchObject({ more: true });
+    expect(scheduled).toHaveLength(1);
+    await expect(scheduler.wake()).resolves.toMatchObject({ more: false });
+    await scheduler.waitForIdle();
+    expect(routed).toEqual(["1", "2"]);
+
+    scheduled.shift()?.();
+    await Promise.resolve();
+    expect(routed).toEqual(["1", "2"]);
+    scheduler.dispose();
+  });
+
+  it("rearms a wake that lands after an empty report before active retirement", async () => {
+    const fixture = fakeSession([{ kind: "commit", transaction: "1", nodeCount: 1 }]);
+    const lateEvent: NativeSemanticEvent = { kind: "commit", transaction: "2", nodeCount: 2 };
+    const scheduled: Array<() => void> = [];
+    const routed: string[] = [];
+    const pendingReadActions: Array<(() => void) | undefined> = [
+      undefined,
+      () => queueMicrotask(() => fixture.enqueue(lateEvent)),
+    ];
+    const session: NativeSessionHandle = {
+      ...fixture.session,
+      pendingEvents: () => {
+        pendingReadActions.shift()?.();
+        return fixture.session.pendingEvents();
+      },
+    };
+    const scheduler = new NativeSliceScheduler({
+      session,
+      scheduleMacrotask: (task) => scheduled.push(task),
+      onEvents: (events) => {
+        for (const event of events) {
+          routed.push(event.transaction);
+        }
+      },
+    });
+
+    const first = await scheduler.wake();
+
+    expect(first).toMatchObject({ drained: 1, more: false, cancelled: false });
+    expect(scheduled).toHaveLength(1);
+    expect(routed).toEqual(["1"]);
+
+    const idle = scheduler.waitForIdle();
+    let idleSettled = false;
+    void idle.then(() => {
+      idleSettled = true;
+      return undefined;
+    });
+    await Promise.resolve();
+    expect(idleSettled).toBe(false);
+
+    scheduled.shift()?.();
+    await idle;
+    expect(routed).toEqual(["1", "2"]);
+    expect(scheduled).toHaveLength(0);
+    scheduler.dispose();
+  });
+});
