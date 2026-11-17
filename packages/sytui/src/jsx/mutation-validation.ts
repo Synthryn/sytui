@@ -33,7 +33,6 @@ export function validateMutationOperation(operation: SliceMutation): void {
     case "remove":
       validateHandle(operation.parent);
       validateHandle(operation.child);
-      rejectSame(operation.parent, operation.child, operation.kind);
       break;
     case "callback-token":
       validateHandle(operation.handle);
@@ -43,39 +42,27 @@ export function validateMutationOperation(operation: SliceMutation): void {
       validateHandle(operation.parent);
       validateHandle(operation.child);
       validateHandle(operation.before);
-      if (
-        sameHandle(operation.parent, operation.child) ||
-        sameHandle(operation.parent, operation.before) ||
-        sameHandle(operation.child, operation.before)
-      ) {
-        throw new SliceMutationError("invalid-operation", "insert-before handles must be distinct");
-      }
       break;
     case "set-property":
     case "set-style":
       validateHandle(operation.handle);
-      validateName(operation.name);
+      validateText(operation.name);
       validatePropertyValue(operation.value);
       break;
     case "remove-property":
     case "remove-style":
       validateHandle(operation.handle);
-      validateName(operation.name);
+      validateText(operation.name);
       break;
     case "insert-text":
       validateHandle(operation.handle);
       assertU32(operation.offset, "text offset");
-      if (validateText(operation.text).byteLength === 0) {
-        throw new SliceMutationError("invalid-operation", "insert-text must not be empty");
-      }
+      validateText(operation.text);
       break;
     case "delete-text":
       validateHandle(operation.handle);
       assertU32(operation.offset, "text offset");
       assertU32(operation.length, "text length");
-      if (operation.length === 0) {
-        throw new SliceMutationError("invalid-operation", "delete-text length must be non-zero");
-      }
       break;
   }
 }
@@ -154,26 +141,9 @@ function validateHandle(handle: SliceHandle): void {
   assertU64(handle.generation, "generation");
 }
 
-function sameHandle(left: SliceHandle, right: SliceHandle): boolean {
-  return (
-    left.session === right.session &&
-    left.node === right.node &&
-    left.generation === right.generation
-  );
-}
-
-function rejectSame(left: SliceHandle, right: SliceHandle, operation: string): void {
-  if (sameHandle(left, right)) {
-    throw new SliceMutationError("invalid-operation", `${operation} handles must be distinct`);
-  }
-}
-
-function validateName(name: string): void {
-  if (validateText(name).byteLength === 0) {
-    throw new SliceMutationError("invalid-operation", "property and style names must not be empty");
-  }
-}
-
+// Empty names, empty insert text, zero-length deletes and identical handles are rejected by
+// the Rust codec (sytui-protocol `validate_operation`); only range and size checks stay here
+// because DataView writes would otherwise wrap an out-of-range value into a different valid one.
 function validateText(text: string): Uint8Array {
   if (typeof text !== "string") {
     throw new SliceMutationError("invalid-text", "text must be a string");

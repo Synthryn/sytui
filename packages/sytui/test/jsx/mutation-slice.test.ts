@@ -34,6 +34,13 @@ function firstFrame(): SliceMutationBatch {
   };
 }
 
+function reject(operation: SliceMutationBatch["operations"][number]): Uint8Array {
+  return encodeSliceMutationBatch({
+    revision: SLICE_PROTOCOL_REVISION,
+    operations: [operation, { kind: "commit", transaction: 1n }],
+  });
+}
+
 describe("minimal mutation protocol", () => {
   it("round-trips the first and second slice frames", () => {
     const encoded = encodeSliceMutationBatch(firstFrame());
@@ -450,42 +457,18 @@ describe("minimal mutation protocol", () => {
     expect(decodeSliceMutationBatch(encodeSliceMutationBatch(batch))).toEqual(batch);
   });
 
-  it("rejects invalid complete operations before encoding", () => {
-    expect(() =>
-      encodeSliceMutationBatch({
-        revision: SLICE_PROTOCOL_REVISION,
-        operations: [
-          { kind: "append", parent: root, child: root },
-          { kind: "commit", transaction: 1n },
-        ],
-      }),
-    ).toThrow(/invalid-operation/u);
-    expect(() =>
-      encodeSliceMutationBatch({
-        revision: SLICE_PROTOCOL_REVISION,
-        operations: [
-          { kind: "remove", parent: root, child: root },
-          { kind: "commit", transaction: 1n },
-        ],
-      }),
-    ).toThrow(/invalid-operation/u);
-    expect(() =>
-      encodeSliceMutationBatch({
-        revision: SLICE_PROTOCOL_REVISION,
-        operations: [
-          { kind: "set-property", handle: root, name: "", value: { kind: "bool", value: true } },
-          { kind: "commit", transaction: 1n },
-        ],
-      }),
-    ).toThrow(/invalid-operation/u);
-    expect(() =>
-      encodeSliceMutationBatch({
-        revision: SLICE_PROTOCOL_REVISION,
-        operations: [
-          { kind: "delete-text", handle: root, offset: 0, length: 0 },
-          { kind: "commit", transaction: 1n },
-        ],
-      }),
-    ).toThrow(/invalid-operation/u);
+  it("names the out-of-range field instead of wrapping it into the wire", () => {
+    expect(() => reject({ kind: "insert-text", handle: root, offset: 2 ** 32, text: "a" })).toThrow(
+      /invalid-value.*text offset must be a uint32/u,
+    );
+    expect(() => reject({ kind: "delete-text", handle: root, offset: -1, length: 1 })).toThrow(
+      /invalid-value.*text offset must be a uint32/u,
+    );
+    expect(() => reject({ kind: "callback-token", handle: root, token: 1n << 64n })).toThrow(
+      /invalid-identifier.*callback token must be a non-zero uint64/u,
+    );
+    expect(() => reject({ kind: "set-text", handle: root, text: "a".repeat(65_537) })).toThrow(
+      /batch-limit.*text exceeds its byte limit/u,
+    );
   });
 });

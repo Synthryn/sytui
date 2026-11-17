@@ -153,7 +153,7 @@ export {
   type SemanticStateKey,
   type SemanticStateSupport,
 } from "./semantic-roles.ts";
-export { validateContractValue, validateSceneNode } from "./validation.ts";
+export { validateContractValue } from "./validation.ts";
 export type {
   AccessibilityNode,
   AccessibilitySnapshot,
