@@ -230,8 +230,9 @@ class Input implements DirectInput {
       dispatchInputController(controller, { kind: "command", commandId: "input.focus" });
     }
     const current = controlled(instance);
+    // The app replaced the value since the last edit: like a DOM value assignment, the caret moves to the end.
     if (current !== null && current !== controller.snapshot.value) {
-      this.#restore(controller, current, controller.snapshot.cursor);
+      this.#restore(controller, current, current.length);
     }
     const before = controller.snapshot.value;
     const { cursor, selectionStart, selectionEnd } = controller.snapshot;
