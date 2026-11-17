@@ -57,7 +57,7 @@
     "publish:dry-run": "node scripts/release/release-check.mjs --publish-dry-run",
     "qualification": "node --test --test-concurrency=4 qualification/*.test.mjs",
     "qualification:receipt": "node qualification/physical-receipt.mjs",
-    "knip": "knip --production --include files",
+    "knip": "knip --config config/knip.json --production --include files",
     "native:authoring-data:check": "node scripts/spec/generate-native-authoring-data.mjs --check"
   },
   "devDependencies": {

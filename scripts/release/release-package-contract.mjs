@@ -16,7 +16,7 @@ export function supportsCanonicalNodeVersion(version) {
 const REQUIRED_ROOT_RELEASE_SCRIPTS = Object.freeze({
   "check:dependencies":
     "node --test scripts/check/check-first-party-dependencies.test.mjs && node scripts/check/check-first-party-dependencies.mjs",
-  knip: "knip --production --include files",
+  knip: "knip --config config/knip.json --production --include files",
   build: "node scripts/build/build-packages.mjs",
   "build:typescript": "node scripts/build/build-typescript-packages.mjs",
   typecheck: "tsc -p tsconfig.json --noEmit && tsc -p showcase/tsconfig.json --noEmit",
@@ -40,12 +40,14 @@ const REQUIRED_ROOT_RELEASE_SCRIPTS = Object.freeze({
   "lint:tests": "node scripts/check/lint-tests.mjs",
   "check:rust-lines":
     "node --test scripts/check/check-rust-line-cap.test.mjs && node scripts/check/check-rust-line-cap.mjs",
+  "check:suppressions":
+    "node --test scripts/check/check-suppressions.test.mjs && node scripts/check/check-suppressions.mjs",
   "format:check": "oxfmt --check .",
   pack: "npm run pack:check --workspace=sytui --workspace=showcase --if-present",
   "check:rust": "node scripts/check/check-rust.mjs",
   check: "node scripts/check/check-parallel.mjs",
   "check:serial":
-    "npm run check:dependencies && npm run knip && npm run protocol:check --workspace=sytui && npm run native:authoring-data:check && npm run build && npm run typecheck && npm run lint && npm run lint:tests && npm run check:rust-lines && npm run format:check && npm run tailwind:property-order:check && npm run tailwind:property-order:validate && npm run tailwind:support:check && npm run docs:examples:check && npm run spec:hashes && npm run test:prepared && npm run pack",
+    "npm run check:dependencies && npm run knip && npm run protocol:check --workspace=sytui && npm run native:authoring-data:check && npm run build && npm run typecheck && npm run lint && npm run lint:tests && npm run check:rust-lines && npm run check:suppressions && npm run format:check && npm run tailwind:property-order:check && npm run tailwind:property-order:validate && npm run tailwind:support:check && npm run docs:examples:check && npm run spec:hashes && npm run test:prepared && npm run pack",
 });
 const REQUIRED_PACKAGE_RELEASE_SCRIPTS = Object.freeze({
   sytui: Object.freeze({
