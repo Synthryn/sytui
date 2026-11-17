@@ -302,6 +302,14 @@ pub(crate) fn finish_frame(
         diff_frames(previous_screen, screen)?
     };
     drop(diff_span);
+    let caret_of = |frame: &crate::CompositeFrame| {
+        frame
+            .cursor()
+            .filter(|cursor| cursor.visible())
+            .map(|cursor| (cursor.row(), cursor.column()))
+    };
+    let diff = diff
+        .with_caret(caret_of(&composite), previous.is_some_and(|frame| caret_of(frame).is_some()));
     let diff = diff.with_cursor_colors(
         composite.cursor().and_then(|cursor| cursor.color()),
         previous.and_then(|frame| frame.cursor()).and_then(|cursor| cursor.color()),

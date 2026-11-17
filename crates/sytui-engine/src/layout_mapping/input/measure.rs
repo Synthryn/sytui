@@ -146,10 +146,6 @@ impl LayoutMapper {
         })?;
         let size = display_size(&node.styles);
         let width = self.display_width(node, text).unwrap_or_else(|| width.saturating_mul(size));
-        // A content-sized input keeps one cell past its text for a caret at the end of the value.
-        let width = width.saturating_add(u32::from(
-            node.kind == NodeKind::Text && node.properties.contains_key("value"),
-        ));
         Ok(Some(MeasuredIntrinsic {
             size: LayoutSize { width, height: height.saturating_mul(size) },
             // Text is measured in rows of its display size. The baseline is

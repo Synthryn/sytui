@@ -479,29 +479,37 @@ pub fn compose(
                 translated_coordinate(surface_cursor.column(), surface.origin().0),
             ) {
                 let translated_cursor = surface_cursor.translated(row, column);
-                if translated_cursor.visible()
-                    && span_fits_screen(row, column, 1, rows, columns)
-                    && surface.mask().is_none_or(|mask| {
+                // A caret at the end of a line sits one cell past the surface's last cell; it
+                // shows when that last cell does.
+                let past_end = surface_cursor.column() > 0
+                    && surface_cursor.column() == surface.frame().columns();
+                let shown_at = |column: usize| {
+                    let (origin_column, origin_row) = surface.origin();
+                    surface.mask().is_none_or(|mask| {
                         mask.contains_at(
-                            i32::try_from(surface_cursor.column())
+                            i32::try_from(column)
                                 .ok()
-                                .and_then(|column| column.checked_add(surface.origin().0))
+                                .and_then(|column| column.checked_add(origin_column))
                                 .unwrap_or(i32::MAX),
                             i32::try_from(surface_cursor.row())
                                 .ok()
-                                .and_then(|row| row.checked_add(surface.origin().1))
+                                .and_then(|row| row.checked_add(origin_row))
                                 .unwrap_or(i32::MAX),
                         )
-                    })
-                    && surface.visibility().is_none_or(|visibility| {
+                    }) && surface.visibility().is_none_or(|visibility| {
                         surface.mask().is_some()
                             || visibility.contains_cell_at(
                                 surface_cursor.row(),
-                                surface_cursor.column(),
+                                column,
                                 1,
                                 surface.origin(),
                             )
                     })
+                };
+                if translated_cursor.visible()
+                    && span_fits_screen(row, column, 1, rows, columns)
+                    && (shown_at(surface_cursor.column())
+                        || (past_end && shown_at(surface_cursor.column() - 1)))
                 {
                     cursor = Some(translated_cursor);
                 }

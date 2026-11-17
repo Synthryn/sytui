@@ -106,6 +106,15 @@ impl FrameDiff {
         self.previous_cursor_color
     }
 
+    /// Places the caret where the composed frame put it, which also covers a caret past the last
+    /// cell of its text (no cell carries it there); `was_visible` is the previous frame's caret.
+    #[must_use]
+    pub const fn with_caret(mut self, caret: Option<(usize, usize)>, was_visible: bool) -> Self {
+        self.cursor = caret;
+        self.cursor_was_visible |= was_visible;
+        self
+    }
+
     /// Records the caret colours of this frame and the one before it; the diff itself only sees cells.
     #[must_use]
     pub const fn with_cursor_colors(
