@@ -38,7 +38,6 @@ test("native notices retain the pinned Unicode line-break source and license", (
   const notice = readFileSync(NOTICE_PATH, "utf8");
   const unicodeLicense = readFileSync(UNICODE_LICENSE_PATH, "utf8").trimEnd();
   assert.equal(notice, renderNativeNotice(inventory));
-  assert.equal(readFileSync(join(HOST_ROOT, "THIRD-PARTY-NOTICES"), "utf8"), notice);
   assert.match(notice, /## Unicode 17\.0\.0 line-break data/u);
   assert.match(notice, /Copyright © 2025 Unicode®, Inc\./u);
   assert.match(

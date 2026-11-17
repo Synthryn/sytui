@@ -4,7 +4,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { dirname, join, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { stageNativePackages } from "./native-packages.mjs";
+import { stageNativePackages, syncPackageNotices } from "./native-packages.mjs";
 import { capturePreparedInputs, recordPreparedOutputs } from "../check/prepared-output.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
@@ -190,6 +190,8 @@ export function buildPackages({
   if (script === "build" || script === "build:typescript") {
     cleanWorkspaceTypeScriptOutputs(root, packages);
   }
+
+  syncPackageNotices(root);
 
   for (const { npm: planNpm, root: planRoot, directory, name, script: packageScript } of plan) {
     process.stdout.write(`build: ${name}\n`);

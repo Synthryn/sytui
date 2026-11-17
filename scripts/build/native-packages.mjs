@@ -12,6 +12,22 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const ROOT_FILES = Object.freeze(["native-artifacts.json", "LICENSE", "THIRD-PARTY-NOTICES"]);
 
+const NOTICE = "THIRD-PARTY-NOTICES";
+
+/** The repository root notice is canonical; packages that list it receive an untracked copy. */
+export function syncPackageNotices(root = ROOT) {
+  const packagesRoot = join(root, "packages");
+  if (!existsSync(packagesRoot)) return;
+  for (const entry of readdirSync(packagesRoot, { withFileTypes: true })) {
+    const manifestPath = join(packagesRoot, entry.name, "package.json");
+    if (!entry.isDirectory() || !existsSync(manifestPath)) continue;
+    const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
+    if (Array.isArray(manifest.files) && manifest.files.includes(NOTICE)) {
+      copyFileSync(join(root, NOTICE), join(packagesRoot, entry.name, NOTICE));
+    }
+  }
+}
+
 /** Returns the ids of the cells whose package now carries an artifact. */
 export function stageNativePackages(root = ROOT) {
   const hostRoot = join(root, "packages/sytui");
@@ -31,7 +47,9 @@ export function stageNativePackages(root = ROOT) {
       if (entry.name.endsWith(".node") && entry.name !== basename(cell.artifact)) continue;
       copyFileSync(join(hostNative, entry.name), join(destination, entry.name));
     }
-    for (const file of ROOT_FILES) copyFileSync(join(hostRoot, file), join(packageRoot, file));
+    for (const file of ROOT_FILES) {
+      copyFileSync(join(file === NOTICE ? root : hostRoot, file), join(packageRoot, file));
+    }
     staged.push(cell.id);
   }
   process.stdout.write(

@@ -42,7 +42,6 @@ const NATIVE_PROVENANCE_INPUT_PATHS = Object.freeze([
   "packages/sytui/native-artifacts.json",
   "packages/sytui/native-dependency-inventory.json",
   "packages/sytui/native-license-sources.json",
-  "packages/sytui/THIRD-PARTY-NOTICES",
   "packages/sytui/scripts/build-native.mjs",
   "packages/sytui/scripts/native-aggregate.mjs",
   "packages/sytui/scripts/native-provenance.mjs",
@@ -221,7 +220,6 @@ function sourceTreeSha256(root = REPOSITORY_ROOT) {
     SPEC_MANIFEST_PATH,
     INVENTORY_PATH,
     LICENSE_SOURCE_PATH,
-    join(HOST_ROOT, "THIRD-PARTY-NOTICES"),
     join(REPOSITORY_ROOT, "LICENSE"),
     ROOT_NOTICE_PATH,
   ].map((path) => digestRecord(resolve(root, relative(REPOSITORY_ROOT, path)), root));
@@ -715,7 +713,6 @@ export function writeNativeDependencyInventory(inventory = generateNativeDepende
   provenanceFormat.formatGeneratedJson(INVENTORY_PATH);
   const notice = renderNativeNotice(inventory);
   writeFileSync(ROOT_NOTICE_PATH, notice);
-  writeFileSync(join(HOST_ROOT, "THIRD-PARTY-NOTICES"), notice);
   return inventory;
 }
 

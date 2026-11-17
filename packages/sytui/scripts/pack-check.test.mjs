@@ -244,7 +244,7 @@ test("accepts an absolute Bun worker path on every host platform", () => {
 
 test("rejects missing, altered, and omitted package notices", () => {
   const temporaryDirectory = mkdtempSync(join(tmpdir(), "sytui-pack-legal-fixture-"));
-  const sourceNotice = readFileSync(join(SOURCE_PACKAGE_ROOT, "THIRD-PARTY-NOTICES"));
+  const sourceNotice = readFileSync(join(REPOSITORY_ROOT, "THIRD-PARTY-NOTICES"));
   const nativeNotice = readFileSync(join(REPOSITORY_ROOT, "THIRD-PARTY-NOTICES"));
   try {
     const missingDirectory = join(temporaryDirectory, "missing");
@@ -285,7 +285,7 @@ test("rejects missing, altered, and omitted package notices", () => {
 
 test("rejects altered packed source notices", () => {
   const temporaryDirectory = mkdtempSync(join(tmpdir(), "sytui-packed-legal-fixture-"));
-  const sourceNotice = readFileSync(join(SOURCE_PACKAGE_ROOT, "THIRD-PARTY-NOTICES"));
+  const sourceNotice = readFileSync(join(REPOSITORY_ROOT, "THIRD-PARTY-NOTICES"));
   try {
     writePackedSourceFixture(
       temporaryDirectory,
@@ -306,7 +306,7 @@ function assertPackedFixtureRejected(extraFiles, expected) {
   try {
     writePackedSourceFixture(
       temporaryDirectory,
-      readFileSync(join(SOURCE_PACKAGE_ROOT, "THIRD-PARTY-NOTICES")),
+      readFileSync(join(REPOSITORY_ROOT, "THIRD-PARTY-NOTICES")),
     );
     for (const [path, content] of Object.entries(extraFiles)) {
       writeFileSync(join(temporaryDirectory, "package", path), content);

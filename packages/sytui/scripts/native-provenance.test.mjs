@@ -90,7 +90,6 @@ function createCommittedSourceFixture(prefix) {
     "packages/sytui/native-artifacts.json",
     "packages/sytui/native-dependency-inventory.json",
     "packages/sytui/native-license-sources.json",
-    "packages/sytui/THIRD-PARTY-NOTICES",
     "packages/sytui/scripts/build-native.mjs",
     "packages/sytui/scripts/native-provenance.mjs",
     "packages/sytui/scripts/native-provenance-inventory.mjs",

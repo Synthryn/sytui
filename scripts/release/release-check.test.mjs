@@ -194,7 +194,7 @@ void test("rejects altered legal assets and native fallback metadata", () => {
         /differs from canonical attribution/u,
       );
 
-      cpSync(join(ROOT, "packages/sytui/THIRD-PARTY-NOTICES"), noticePath);
+      cpSync(join(ROOT, "THIRD-PARTY-NOTICES"), noticePath);
       const configPath = join(fixture, "packages/sytui/native-artifacts.json");
       const config = JSON.parse(readFileSync(configPath, "utf8"));
       config.install.fallback = true;

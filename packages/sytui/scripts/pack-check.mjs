@@ -33,6 +33,7 @@ import {
   resolveNpmInvocation,
 } from "../../../scripts/release/packaged-closure.mjs";
 import { assertInstalledRuntimeGraph, tarballDigests } from "./pack-registry.mjs";
+import { syncPackageNotices } from "../../../scripts/build/native-packages.mjs";
 import {
   packOfflineExternalPackages,
   printPackedArtifacts,
@@ -423,6 +424,7 @@ function packPackage(
 ) {
   // Pinned third-party packages carry no legal assets or native artifacts of ours.
   if (firstParty) {
+    syncPackageNotices(REPOSITORY_ROOT);
     assertLegalAssets(entry);
     assertNativePackageProvenance(entry.directory, { requireAggregate });
   }
