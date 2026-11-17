@@ -291,10 +291,10 @@ impl TerminalEventAssembler {
         };
         event.column = u16::try_from(u32::from(event.column) / geometry.cell.width)
             .ok()
-            .ok_or_else(|| EventAssemblyError::PixelGeometryUnavailable)?;
+            .ok_or(EventAssemblyError::PixelGeometryUnavailable)?;
         event.row = u16::try_from(u32::from(event.row) / geometry.cell.height)
             .ok()
-            .ok_or_else(|| EventAssemblyError::PixelGeometryUnavailable)?;
+            .ok_or(EventAssemblyError::PixelGeometryUnavailable)?;
         Ok(event)
     }
 }

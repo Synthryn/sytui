@@ -1,4 +1,7 @@
-use super::*;
+use super::{
+    PlatformError, TerminalCapabilities, TerminalIo, TerminalIoError, TerminalPlatform,
+    TerminalSize, VecDeque,
+};
 
 /// Operations that a fake platform can fail on once.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

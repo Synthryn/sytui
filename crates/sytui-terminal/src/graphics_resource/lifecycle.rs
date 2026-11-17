@@ -334,7 +334,7 @@ impl GraphicsResourceLedger {
         owned
             .try_reserve_exact(bytes.len())
             .ok()
-            .ok_or_else(|| GraphicsResourceError::AllocationFailed { bytes: bytes.len() })?;
+            .ok_or(GraphicsResourceError::AllocationFailed { bytes: bytes.len() })?;
         owned.extend_from_slice(bytes);
         Ok(Arc::from(owned.into_boxed_slice()))
     }

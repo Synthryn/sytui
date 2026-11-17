@@ -1,4 +1,4 @@
-use super::*;
+use super::{CapabilityConflicts, CapabilityEvidence, CapabilityState, TerminalColorDepth};
 
 pub(super) fn set_value<T: Copy + Eq>(
     slot: &mut Option<T>,

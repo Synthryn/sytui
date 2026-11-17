@@ -72,7 +72,7 @@ static PROCESS_KITTY_WIRE_IDS: LazyLock<std::sync::Mutex<KittyWireIdNamespace>> 
     LazyLock::new(|| std::sync::Mutex::new(KittyWireIdNamespace::new()));
 
 fn process_kitty_wire_ids() -> std::sync::MutexGuard<'static, KittyWireIdNamespace> {
-    PROCESS_KITTY_WIRE_IDS.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+    PROCESS_KITTY_WIRE_IDS.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
 /// A validated positive Kitty protocol id.

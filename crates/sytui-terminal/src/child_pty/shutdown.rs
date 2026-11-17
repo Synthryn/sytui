@@ -236,7 +236,7 @@ pub(super) fn finish_construction_cleanup(
         remember_construction_cleanup(permit, PendingConstructionCleanup::Task(task));
         return Err(ChildPtyError::Cleanup(operation));
     }
-    task.join().ok().ok_or_else(|| ChildPtyError::Cleanup(operation))
+    task.join().ok().ok_or(ChildPtyError::Cleanup(operation))
 }
 
 fn spawn_process_cleanup_task(

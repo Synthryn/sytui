@@ -1,4 +1,4 @@
-use super::*;
+use super::{TerminalIo, TerminalIoError, TerminalPlatform};
 
 /// Maximum number of scripted actions resident in the fake terminal peer.
 pub const DEFAULT_FAKE_TERMINAL_MAX_SCRIPT_STEPS: usize = 64;

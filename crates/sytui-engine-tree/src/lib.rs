@@ -13,12 +13,6 @@ mod scroll_thumb;
 mod style_programs_tests;
 mod tree;
 
-#[cfg(test)]
-#[expect(
-    clippy::wildcard_imports,
-    reason = "unit tests address the sibling engine surface through crate::"
-)]
-use sytui_engine_core::*;
 use sytui_engine_core::{
     BTREE_NODE_ALLOCATION_FLOOR, DirtyFlags, DirtyState, EngineError, EngineErrorKind,
     EngineResult, GraphicsResourceContentHash, HandleArena, InvalidationRevision,
@@ -140,12 +134,6 @@ use sytui_engine_style_runtime::{
     StyleRelationshipPredicate, activate_prefix, cascade_rank, compile_style_authoring,
     compile_style_relationship_variants, condition_evidence, project_winners,
 };
-#[cfg(test)]
-#[expect(
-    clippy::wildcard_imports,
-    reason = "unit tests address the sibling engine surface through crate::"
-)]
-use sytui_engine_text::*;
 use sytui_engine_text::{
     CellGrid, CellSpan, CursorShape, DecodedImage, FontFamily, FontRequest, FontSystem, GlyphAtlas,
     ImageDecodeError, ImageDecodeLimits, MAX_TEXT_CELLS, MAX_TEXT_ROWS, MAX_UNICODE_INPUT_BYTES,

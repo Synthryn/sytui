@@ -644,7 +644,7 @@ impl ChildVtSurface {
             .frame()
             .copy_region(region.column, region.row, region.width, region.height)
             .ok()
-            .ok_or_else(|| ChildVtSurfaceError::InvalidRegion(region))
+            .ok_or(ChildVtSurfaceError::InvalidRegion(region))
     }
 
     /// Release parser/model content and make this bridge permanently closed.

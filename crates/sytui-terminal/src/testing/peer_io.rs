@@ -1,4 +1,7 @@
-use super::*;
+use super::{
+    FakeTerminalAction, FakeTerminalExchange, FakeTerminalPeer, ScheduledInputKind, TerminalIo,
+    TerminalIoError, action_resident_bytes,
+};
 
 impl TerminalIo for FakeTerminalPeer {
     fn read(&mut self, buffer: &mut [u8]) -> Result<usize, TerminalIoError> {

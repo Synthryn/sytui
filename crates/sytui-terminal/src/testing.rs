@@ -18,7 +18,7 @@ pub use action::{
 };
 pub use fake_io::{FakePlatformOperation, FakeTerminalIo, FakeTerminalPlatform};
 pub use output::FakeTerminalOutputEnvelope;
-use output::*;
+use output::decode_output;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 enum ScheduledInputKind {

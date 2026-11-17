@@ -1,4 +1,9 @@
-use super::*;
+use super::{
+    InputEvent, InputReplyKind, KITTY_KEYBOARD_DISABLE, KITTY_KEYBOARD_ENABLE,
+    KITTY_KEYBOARD_QUERY, KITTY_KEYBOARD_RESET, KeyboardFlags, KeyboardProbeError,
+    KeyboardProbeReply, KeyboardProtocol, KeyboardProtocolVersion, MAX_KEYBOARD_PROBE_REPLY_BYTES,
+    ProbeEventSink, TerminalInputEvent,
+};
 
 /// Encode an accepted Kitty enhancement flag set as a push sequence.
 #[must_use]
@@ -89,7 +94,7 @@ pub fn parse_keyboard_probe_payload(
     if !payload.bytes().all(|byte| byte.is_ascii_digit()) {
         return Err(KeyboardProbeError::MalformedReply);
     }
-    let value = payload.parse::<u16>().ok().ok_or_else(|| KeyboardProbeError::InvalidFlags)?;
+    let value = payload.parse::<u16>().ok().ok_or(KeyboardProbeError::InvalidFlags)?;
     let reported_flags = KeyboardFlags::new(value);
     Ok(KeyboardProbeReply {
         protocol: KeyboardProtocol::Kitty,

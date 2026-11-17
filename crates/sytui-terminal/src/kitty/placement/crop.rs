@@ -62,7 +62,7 @@ impl KittyPixelGeometry {
             self.visible_destination = None;
             return Ok(self);
         }
-        clip.validate().ok().ok_or_else(|| KittyCropError::InvalidRectangle)?;
+        clip.validate().ok().ok_or(KittyCropError::InvalidRectangle)?;
         self.visible_destination =
             self.visible_destination.and_then(|visible| visible.intersect(clip));
         Ok(self)
@@ -75,7 +75,7 @@ impl KittyPixelGeometry {
         visible: Option<ClipRect>,
     ) -> Result<Self, KittyCropError> {
         self.visible_destination = if let Some(rect) = visible {
-            rect.validate().ok().ok_or_else(|| KittyCropError::InvalidRectangle)?;
+            rect.validate().ok().ok_or(KittyCropError::InvalidRectangle)?;
             Some(rect)
         } else {
             None
@@ -399,10 +399,10 @@ fn clamp_source_crop(
         return Ok(None);
     }
     Ok(Some(CropRect::new(
-        u32::try_from(left).ok().ok_or_else(|| KittyCropError::ArithmeticOverflow)?,
-        u32::try_from(top).ok().ok_or_else(|| KittyCropError::ArithmeticOverflow)?,
-        u32::try_from(right - left).ok().ok_or_else(|| KittyCropError::ArithmeticOverflow)?,
-        u32::try_from(bottom - top).ok().ok_or_else(|| KittyCropError::ArithmeticOverflow)?,
+        u32::try_from(left).ok().ok_or(KittyCropError::ArithmeticOverflow)?,
+        u32::try_from(top).ok().ok_or(KittyCropError::ArithmeticOverflow)?,
+        u32::try_from(right - left).ok().ok_or(KittyCropError::ArithmeticOverflow)?,
+        u32::try_from(bottom - top).ok().ok_or(KittyCropError::ArithmeticOverflow)?,
     )))
 }
 
@@ -439,28 +439,28 @@ fn map_visible_to_source(
         return Ok(None);
     }
     Ok(Some(CropRect::new(
-        u32::try_from(left).ok().ok_or_else(|| KittyCropError::ArithmeticOverflow)?,
-        u32::try_from(top).ok().ok_or_else(|| KittyCropError::ArithmeticOverflow)?,
-        u32::try_from(right - left).ok().ok_or_else(|| KittyCropError::ArithmeticOverflow)?,
-        u32::try_from(bottom - top).ok().ok_or_else(|| KittyCropError::ArithmeticOverflow)?,
+        u32::try_from(left).ok().ok_or(KittyCropError::ArithmeticOverflow)?,
+        u32::try_from(top).ok().ok_or(KittyCropError::ArithmeticOverflow)?,
+        u32::try_from(right - left).ok().ok_or(KittyCropError::ArithmeticOverflow)?,
+        u32::try_from(bottom - top).ok().ok_or(KittyCropError::ArithmeticOverflow)?,
     )))
 }
 
 fn scaled_floor(offset: i64, extent: i64, source_extent: u32) -> Result<u64, KittyCropError> {
-    let offset = u128::try_from(offset).ok().ok_or_else(|| KittyCropError::ArithmeticOverflow)?;
-    let extent = u128::try_from(extent).ok().ok_or_else(|| KittyCropError::ArithmeticOverflow)?;
+    let offset = u128::try_from(offset).ok().ok_or(KittyCropError::ArithmeticOverflow)?;
+    let extent = u128::try_from(extent).ok().ok_or(KittyCropError::ArithmeticOverflow)?;
     let numerator =
         offset.checked_mul(u128::from(source_extent)).ok_or(KittyCropError::ArithmeticOverflow)?;
-    u64::try_from(numerator / extent).ok().ok_or_else(|| KittyCropError::ArithmeticOverflow)
+    u64::try_from(numerator / extent).ok().ok_or(KittyCropError::ArithmeticOverflow)
 }
 
 fn scaled_ceil(offset: i64, extent: i64, source_extent: u32) -> Result<u64, KittyCropError> {
-    let offset = u128::try_from(offset).ok().ok_or_else(|| KittyCropError::ArithmeticOverflow)?;
-    let extent = u128::try_from(extent).ok().ok_or_else(|| KittyCropError::ArithmeticOverflow)?;
+    let offset = u128::try_from(offset).ok().ok_or(KittyCropError::ArithmeticOverflow)?;
+    let extent = u128::try_from(extent).ok().ok_or(KittyCropError::ArithmeticOverflow)?;
     let numerator =
         offset.checked_mul(u128::from(source_extent)).ok_or(KittyCropError::ArithmeticOverflow)?;
     let rounded = numerator.checked_add(extent - 1).ok_or(KittyCropError::ArithmeticOverflow)?;
-    u64::try_from(rounded / extent).ok().ok_or_else(|| KittyCropError::ArithmeticOverflow)
+    u64::try_from(rounded / extent).ok().ok_or(KittyCropError::ArithmeticOverflow)
 }
 
 fn floor_div(value: i64, divisor: i64) -> i64 {
@@ -481,10 +481,10 @@ fn cell_footprint(
     let rows = cell_span(top, bottom, cell.height)?;
     let x = i32::try_from(floor_div(left, i64::from(cell.width)))
         .ok()
-        .ok_or_else(|| KittyCropError::ArithmeticOverflow)?;
+        .ok_or(KittyCropError::ArithmeticOverflow)?;
     let y = i32::try_from(floor_div(top, i64::from(cell.height)))
         .ok()
-        .ok_or_else(|| KittyCropError::ArithmeticOverflow)?;
+        .ok_or(KittyCropError::ArithmeticOverflow)?;
     Ok(TerminalPlacementGeometry::new(x, y, columns, rows))
 }
 
@@ -492,7 +492,7 @@ fn cell_span(start: i64, end: i64, cell: u32) -> Result<u32, KittyCropError> {
     let end_cell = ceil_div(end, i64::from(cell))?;
     let start_cell = floor_div(start, i64::from(cell));
     let span = end_cell.checked_sub(start_cell).ok_or(KittyCropError::ArithmeticOverflow)?;
-    u32::try_from(span).ok().ok_or_else(|| KittyCropError::ArithmeticOverflow)
+    u32::try_from(span).ok().ok_or(KittyCropError::ArithmeticOverflow)
 }
 
 #[cfg(test)]

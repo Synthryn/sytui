@@ -1,4 +1,9 @@
-use super::*;
+use super::{
+    Arc, BTreeMap, BTreeSet, GraphicsResourceKey, KittyCropResult, KittyDeletePlan,
+    KittyFrameBridge, KittyFrameEnvelope, KittyFramePlacement, KittyFramePlanError,
+    KittyFramePlanErrorKind, KittyFrameResource, TerminalImageResidency, TerminalPlacementGeometry,
+    TerminalPlacementSpec, resource_identity,
+};
 
 impl KittyFrameBridge {
     pub(in super::super) fn retire_missing_resources(

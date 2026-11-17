@@ -1,4 +1,4 @@
-use super::*;
+use super::{ChildPtyError, HostHandle, TerminalSize, fmt};
 
 /// Errors returned while routing semantic input to a child PTY.
 #[derive(Clone, Debug, Eq, PartialEq)]

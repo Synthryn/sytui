@@ -1,4 +1,4 @@
-use super::*;
+use super::ProbeRequest;
 
 /// Name used by the shared dispatcher for the keyboard capability query.
 pub const KEYBOARD_PROBE_NAME: &str = "input.keyboard";

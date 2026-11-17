@@ -226,7 +226,7 @@ impl PlaceholderRect {
         let origin = |value| {
             u32::try_from(value)
                 .ok()
-                .ok_or_else(|| "Kitty placeholder placement has no absolute terminal origin")
+                .ok_or("Kitty placeholder placement has no absolute terminal origin")
         };
         Ok(Self {
             column: origin(footprint.x)?,

@@ -10,7 +10,7 @@ use crate::{
 };
 
 mod resolution;
-use resolution::*;
+use resolution::{bool_state, color_state, mismatched, resolved, resolved_geometry, set_value};
 
 /// Ledger feature key for the resolved color-depth capability.
 pub const COLOR_DEPTH_FEATURE: &str = "text.color-depth";

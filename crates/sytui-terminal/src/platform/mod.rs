@@ -81,16 +81,15 @@ impl TerminalOwnershipLease {
         {
             return Err(TerminalAdapterError::AlreadyOwned);
         }
-        let epoch = match PROCESS_TERMINAL_OWNERSHIP_EPOCH.fetch_update(
+        let epoch = if let Ok(previous) = PROCESS_TERMINAL_OWNERSHIP_EPOCH.fetch_update(
             Ordering::AcqRel,
             Ordering::Acquire,
             |current| current.checked_add(1),
         ) {
-            Ok(previous) => previous + 1,
-            Err(_) => {
-                PROCESS_TERMINAL_OWNED.store(false, Ordering::Release);
-                return Err(TerminalAdapterError::OwnershipEpochExhausted);
-            }
+            previous + 1
+        } else {
+            PROCESS_TERMINAL_OWNED.store(false, Ordering::Release);
+            return Err(TerminalAdapterError::OwnershipEpochExhausted);
         };
         Ok(Arc::new(Self {
             released: AtomicBool::new(false),

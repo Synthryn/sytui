@@ -418,7 +418,7 @@ impl KittyTransferPayload {
         owned
             .try_reserve_exact(packed_bytes)
             .ok()
-            .ok_or_else(|| KittyPayloadError::AllocationFailed { bytes: packed_bytes })?;
+            .ok_or(KittyPayloadError::AllocationFailed { bytes: packed_bytes })?;
         for row in bytes.chunks_exact(stride) {
             owned.extend_from_slice(&row[..row_bytes]);
         }
@@ -601,7 +601,7 @@ impl KittyTransferPayload {
         let decoded =
             miniz_oxide::inflate::decompress_to_vec_zlib_with_limit(&self.bytes, expected)
                 .ok()
-                .ok_or_else(|| KittyPayloadError::CompressionMalformed)?;
+                .ok_or(KittyPayloadError::CompressionMalformed)?;
         if decoded.len() != expected {
             return Err(KittyPayloadError::CompressionMalformed);
         }
@@ -726,7 +726,7 @@ fn clone_bounded(bytes: &[u8]) -> Result<Vec<u8>, KittyPayloadError> {
     owned
         .try_reserve_exact(bytes.len())
         .ok()
-        .ok_or_else(|| KittyPayloadError::AllocationFailed { bytes: bytes.len() })?;
+        .ok_or(KittyPayloadError::AllocationFailed { bytes: bytes.len() })?;
     owned.extend_from_slice(bytes);
     Ok(owned)
 }
