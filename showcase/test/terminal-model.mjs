@@ -462,7 +462,7 @@ function consumeEscape(text, index) {
     return null;
   }
   if (next === "]") return consumeStringControl(text, index + 1);
-  if (next === "P" || next === "^") return consumeStringControl(text, index + 1);
+  if (next === "P" || next === "^" || next === "_") return consumeStringControl(text, index + 1);
   return Math.min(text.length, index + 1);
 }
 
