@@ -147,7 +147,7 @@ fn text_paint(state: &EngineState, node: &crate::node::RetainedNode) -> TextPain
     let rgb = |color| match color {
         AnsiColor::Default => None,
         AnsiColor::Ansi16(index) | AnsiColor::Ansi256(index) => {
-            Some(crate::paint::style_color::ansi256_rgb(index))
+            Some(crate::style_color::ansi256_rgb(index))
         }
         AnsiColor::TrueColor { red, green, blue } => Some((red, green, blue)),
     };

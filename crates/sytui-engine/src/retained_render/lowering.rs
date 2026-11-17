@@ -1,5 +1,5 @@
 use super::rich_nodes::RichPaintNodes;
-use crate::paint::style_color::resolved_paint_color;
+use crate::style_color::resolved_paint_color;
 use std::collections::BTreeMap;
 
 use sytui_protocol::{PropertyValue, StylePaintColor, StyleShadowValue};
@@ -256,11 +256,10 @@ pub(super) fn build_paint_nodes(
             let display = super::text::has_display_typography(node);
             // An arc of this box or of a rounded ancestor cuts the text box.
             let cut = record.pixel
-                && ((!radii.is_zero()
-                    && !crate::paint::arcs_clear_of(bounds, radii, content_bounds))
-                    || arcs.iter().any(|(clip, radii)| {
-                        !crate::paint::arcs_clear_of(*clip, *radii, content_bounds)
-                    }));
+                && ((!radii.is_zero() && !crate::arcs_clear_of(bounds, radii, content_bounds))
+                    || arcs
+                        .iter()
+                        .any(|(clip, radii)| !crate::arcs_clear_of(*clip, *radii, content_bounds)));
             // Cells sit on the layout box: the text of a box a transform moved is pixels,
             // drawn where the box is.
             let moved = record.pixel && record.transformed;
@@ -526,7 +525,7 @@ fn cuts_as_rect(shape: &ClipShape<'_>, bounds: PaintRect) -> bool {
         crate::PaintClipShape::Rect(_) => true,
         crate::PaintClipShape::RoundedRect { bounds: clip_bounds, radii } => {
             intersect_rect(clip_bounds, bounds)
-                .is_none_or(|kept| crate::paint::arcs_clear_of(clip_bounds, radii, kept))
+                .is_none_or(|kept| crate::arcs_clear_of(clip_bounds, radii, kept))
         }
         crate::PaintClipShape::Empty => false,
     }

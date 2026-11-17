@@ -2,7 +2,7 @@ use super::{
     FillRule, FramePipelineError, Mask, Paint, PathBuilder, RasterCanvas, Rect, Transform, coord,
     multiply, raster_error, sk_color,
 };
-use crate::paint::{Path as VectorPath, PathCap, PathCommand, PathFillRule, PathJoin};
+use crate::{Path as VectorPath, PathCap, PathCommand, PathFillRule, PathJoin};
 
 impl RasterCanvas {
     pub(super) fn draw_path(

@@ -19,7 +19,7 @@ pub(crate) fn collect(state: &EngineState) -> Vec<RichMediaDiagnostic> {
         let mut emit =
             |code, message| diagnostics.push(RichMediaDiagnostic { node: *id, code, message });
         if let Some(value) = node.properties.get(crate::rich_media::CANVAS_PATHS) {
-            let valid = matches!(value, PropertyValue::Bytes(bytes) if crate::paint::canvas_path::decode(bytes.as_bytes(), PaintRect::new(0,0,0,0)).is_ok());
+            let valid = matches!(value, PropertyValue::Bytes(bytes) if crate::canvas_path::decode(bytes.as_bytes(), PaintRect::new(0,0,0,0)).is_ok());
             if !valid {
                 emit(
                     "SYTUI_CANVAS_PATHS_INVALID",
@@ -28,8 +28,7 @@ pub(crate) fn collect(state: &EngineState) -> Vec<RichMediaDiagnostic> {
             }
         }
         if let Some(value) = node.properties.get(crate::rich_media::ICON_NAME) {
-            if !matches!(value, PropertyValue::Text(name) if crate::icons::is_known(name.as_str()))
-            {
+            if !matches!(value, PropertyValue::Text(name) if crate::is_known(name.as_str())) {
                 emit("SYTUI_ICON_UNKNOWN", "Unknown icon name; only its cell label is available");
             }
         }

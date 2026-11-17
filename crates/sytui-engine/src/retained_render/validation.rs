@@ -1,7 +1,7 @@
 use super::model::contains_rect;
 use crate::StyleUnitAxis;
 use crate::layout_mapping::PaintLengths;
-use crate::paint::style_color::{ansi256_rgb, filter_paint_color, filter_style_color};
+use crate::style_color::{ansi256_rgb, filter_paint_color, filter_style_color};
 use crate::style_css::{FilterFn, parse_chain};
 use crate::style_ir::{
     GradientDirection, OpacityIntent, StyleBorder, StyleIR, StyleLayout, StylePaint,

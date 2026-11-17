@@ -42,6 +42,58 @@ pub use sytui_engine_layout::{
     ScrollCommand, ScrollFeel, ScrollFeelConfig, ScrollIntent, ScrollRevealMove, ScrollRowRequest,
     compile_responsive_variants, ease_out_cubic, glide_duration_micros,
 };
+use sytui_engine_paint::*;
+pub use sytui_engine_paint::{
+    BorderEdge, BorderLineStyle, CURRENT_CUSTOM_PAINT_REVISION, CUSTOM_PAINT_CONTRACT_ID,
+    CellSurface, Clip, ClipChain, ClipChainNode, ClipCoordinateSpace, ClipId, ClipShape, ClipSpace,
+    CornerRadii, CustomPaintAuthority, CustomPaintCapability, CustomPaintCellFallback,
+    CustomPaintError, CustomPaintErrorKind, CustomPaintFallback, CustomPaintGeometry,
+    CustomPaintId, CustomPaintNode, CustomPaintPathCommand, CustomPaintPayload,
+    CustomPaintPayloadKind, CustomPaintRegistration, CustomPaintRegistry, CustomPaintSemanticRole,
+    CustomPaintSemantics, CustomPaintUsage, CustomSurfaceCellInput, CustomSurfaceCellOutput,
+    CustomSurfaceError, CustomSurfaceErrorKind, CustomSurfaceLimits, CustomSurfacePoint,
+    CustomSurfaceRect, CustomSurfaceRenderInput, CustomSurfaceRenderOutput, CustomSurfaceRunInput,
+    CustomSurfaceRunOutput, CustomSurfaceSpan, CustomSurfaceStyle, Gradient, GradientShape,
+    GradientStop, Image, MAX_CUSTOM_PAINT_ID_BYTES, MAX_CUSTOM_PAINT_LIST_PATH_COMMANDS,
+    MAX_CUSTOM_PAINT_LIST_PAYLOAD_BYTES, MAX_CUSTOM_PAINT_LIST_SEMANTIC_BYTES,
+    MAX_CUSTOM_PAINT_LIST_TEXT_BYTES, MAX_CUSTOM_PAINT_PATH_COMMANDS,
+    MAX_CUSTOM_PAINT_REGISTRATIONS, MAX_CUSTOM_PAINT_SEMANTIC_BYTES, MAX_CUSTOM_PAINT_TEXT_BYTES,
+    MAX_CUSTOM_SURFACE_CELLS, MAX_CUSTOM_SURFACE_DIMENSION, MAX_CUSTOM_SURFACE_METADATA_BYTES,
+    MAX_CUSTOM_SURFACE_OUTPUT_SPANS, MAX_CUSTOM_SURFACE_RUNS, MAX_CUSTOM_SURFACE_STYLE_ATTRIBUTES,
+    MAX_CUSTOM_SURFACE_TEXT_BYTES, MAX_CUSTOM_SURFACE_TEXT_UNITS, MAX_GRADIENT_POSITION,
+    MAX_PAINT_CLIP_DEPTH, MAX_PAINT_CLIPS, MAX_PAINT_CONTEXTS, MAX_PAINT_DEBUG_BYTES,
+    MAX_PAINT_DEPTH, MAX_PAINT_DIMENSION, MAX_PAINT_GRADIENT_STOPS, MAX_PAINT_NODES,
+    MAX_PAINT_PROMOTION_REASONS, MAX_PAINT_RESOURCES, MAX_PAINT_TEXT_BYTES,
+    MAX_PAINT_TEXT_LIST_BYTES, MAX_PAINT_TEXT_LIST_RANGES, MAX_PAINT_TEXT_METADATA_BYTES,
+    MAX_PAINT_TEXT_RANGES, MAX_PAINT_TRANSFORM_COMPONENT, MAX_PATH_COMMANDS, MAX_PATH_COORDINATE,
+    MAX_RASTER_PROMOTION_BYTES, MAX_RASTER_PROMOTION_COMPARISONS, MAX_RASTER_PROMOTION_CONTEXTS,
+    MAX_RASTER_PROMOTION_PIXELS, MAX_RASTER_PROMOTION_REASONS, MAX_RASTER_PROMOTION_TEXT,
+    MAX_RASTER_PROMOTION_TEXT_BYTES, MAX_RASTER_PROMOTION_WORK, MAX_RGBA_SURFACE_DIMENSION,
+    MAX_RGBA_SURFACE_MEMORY_BYTES, MAX_RGBA_SURFACE_PIXELS, NativeTextAnchor, NativeTextMetadata,
+    NativeTextPolicy, NativeTextPreference, NativeTextSource, NativeTextSourceRange, Opacity,
+    OpacityGroup, PAINT_TRANSFORM_IDENTITY, PATH_UNITS, PaintClip, PaintClipChain,
+    PaintClipChainBuilder, PaintClipChainNode, PaintClipEntry, PaintClipId, PaintClipKind,
+    PaintClipNode, PaintClipShape, PaintClipSpace, PaintColor, PaintContext, PaintContextEntry,
+    PaintContextId, PaintContextItem, PaintCoordinateSpace, PaintError, PaintErrorKind,
+    PaintEventIter, PaintIR, PaintIr, PaintLimits, PaintList, PaintNode, PaintNodeIter,
+    PaintNodeKind, PaintOrder, PaintOrderEntry, PaintOrderError, PaintOrderErrorKind,
+    PaintOrderKey, PaintPoint, PaintPromotionMetadata, PaintPromotionReason, PaintRect,
+    PaintResourceId, PaintResourceKind, PaintResourceRef, PaintResourceTable, PaintShadow,
+    PaintStack, PaintStacking, PaintStackingContext, PaintStackingContextKind, PaintStackingScope,
+    PaintTextRange, PaintTransform, PaintTraversalEvent, PaletteColor, Path, PathCap, PathCommand,
+    PathFill, PathFillRule, PathJoin, PathStroke, PromotionMetadata, PromotionPlan,
+    PromotionPlanner, PromotionProfile, PromotionReason, RGBA_BYTES_PER_PIXEL,
+    RasterPromotionCapability, RasterPromotionContext, RasterPromotionError,
+    RasterPromotionErrorKind, RasterPromotionFallback, RasterPromotionFallbackReason,
+    RasterPromotionLimits, RasterPromotionMetadata, RasterPromotionModalMarker,
+    RasterPromotionPlan, RasterPromotionPlanner, RasterPromotionProfile, RasterPromotionReason,
+    RasterPromotionSearchMatch, RasterPromotionSelection, RasterPromotionSupport,
+    RasterPromotionText, Rect, ResourceRef, RoundedRect, SemanticTextMetadata, Shadow, SourceRange,
+    StackingContextKind, StackingMetadata, StackingScope, TextPromotionMetadata,
+    TextPromotionReason, TextRenderingPolicy, TextSource, TextSourceRange, Transform, canvas_path,
+    plan_raster_promotions, plan_raster_promotions_with_modal_marker,
+    plan_raster_promotions_with_profile, render_custom_surface,
+};
 use sytui_engine_text::*;
 pub use sytui_engine_text::{
     CJK_WIDE_UNICODE_PROFILE, CellGrid, CellRole, CellSpan, CursorLocation, CursorShape,
@@ -63,12 +115,9 @@ pub use sytui_engine_text::{
     unicode_profile, wrap_line_breaks, wrap_row_count, wrap_text, wrap_text_at, wrap_window,
 };
 
-mod cell_lowering;
 mod committed_frame;
 mod compositor;
 mod cross_plane_clip;
-mod custom_paint;
-mod custom_surface;
 mod frame_diff;
 mod frame_pipeline;
 mod frame_trace;
@@ -79,7 +128,6 @@ mod grid_intrinsic;
 mod grid_placement;
 mod headless;
 mod hit_test;
-pub mod icons;
 mod inspection;
 mod layout_mapping;
 mod modal_focus;
@@ -87,14 +135,11 @@ mod motion;
 mod motion_interpolation;
 mod node;
 mod node_compact;
-mod paint;
 mod pixel_geometry;
 mod raster;
-mod raster_promotion;
 mod render;
 mod render_cache;
 mod retained_render;
-mod rgba_limits;
 mod rgba_surface;
 pub mod rich_media;
 mod rich_media_diagnostics;
@@ -142,26 +187,6 @@ pub use cross_plane_clip::{
     ResolvedCrossPlaneClip, RoundedClipMask, RoundedClipVisibility, cross_plane_damage,
     damage_bounds, damage_regions, plan_cross_plane_damage, resolve_clip_chain,
     resolve_clip_chain_with_mask, resolve_cross_plane_clip, resolve_cross_plane_clip_with_mask,
-};
-pub use custom_paint::{
-    CURRENT_CUSTOM_PAINT_REVISION, CUSTOM_PAINT_CONTRACT_ID, CustomPaintAuthority,
-    CustomPaintCapability, CustomPaintCellFallback, CustomPaintError, CustomPaintErrorKind,
-    CustomPaintFallback, CustomPaintGeometry, CustomPaintId, CustomPaintNode,
-    CustomPaintPathCommand, CustomPaintPayload, CustomPaintPayloadKind, CustomPaintRegistration,
-    CustomPaintRegistry, CustomPaintSemanticRole, CustomPaintSemantics, CustomPaintUsage,
-    MAX_CUSTOM_PAINT_ID_BYTES, MAX_CUSTOM_PAINT_LIST_PATH_COMMANDS,
-    MAX_CUSTOM_PAINT_LIST_PAYLOAD_BYTES, MAX_CUSTOM_PAINT_LIST_SEMANTIC_BYTES,
-    MAX_CUSTOM_PAINT_LIST_TEXT_BYTES, MAX_CUSTOM_PAINT_PATH_COMMANDS,
-    MAX_CUSTOM_PAINT_REGISTRATIONS, MAX_CUSTOM_PAINT_SEMANTIC_BYTES, MAX_CUSTOM_PAINT_TEXT_BYTES,
-};
-pub use custom_surface::{
-    CustomSurfaceCellInput, CustomSurfaceCellOutput, CustomSurfaceError, CustomSurfaceErrorKind,
-    CustomSurfaceLimits, CustomSurfacePoint, CustomSurfaceRect, CustomSurfaceRenderInput,
-    CustomSurfaceRenderOutput, CustomSurfaceRunInput, CustomSurfaceRunOutput, CustomSurfaceSpan,
-    CustomSurfaceStyle, MAX_CUSTOM_SURFACE_CELLS, MAX_CUSTOM_SURFACE_DIMENSION,
-    MAX_CUSTOM_SURFACE_METADATA_BYTES, MAX_CUSTOM_SURFACE_OUTPUT_SPANS, MAX_CUSTOM_SURFACE_RUNS,
-    MAX_CUSTOM_SURFACE_STYLE_ATTRIBUTES, MAX_CUSTOM_SURFACE_TEXT_BYTES,
-    MAX_CUSTOM_SURFACE_TEXT_UNITS, render_custom_surface,
 };
 pub use frame_diff::{
     DiffOperation, FrameDiff, FrameDiffError, MAX_FRAME_DIFF_OPERATIONS, SpanPatch,
@@ -250,31 +275,6 @@ pub use motion_interpolation::{
     sample_compiled_transition_value, sample_compiled_values, sample_motion_timing,
 };
 pub use node::{NodeKind, NodeSnapshot, NodeSnapshotRef};
-pub use paint::{
-    BorderEdge, BorderLineStyle, CellSurface, Clip, ClipChain, ClipChainNode, ClipCoordinateSpace,
-    ClipId, ClipShape, ClipSpace, CornerRadii, Gradient, GradientShape, GradientStop, Image,
-    MAX_GRADIENT_POSITION, MAX_PAINT_CLIP_DEPTH, MAX_PAINT_CLIPS, MAX_PAINT_CONTEXTS,
-    MAX_PAINT_DEBUG_BYTES, MAX_PAINT_DEPTH, MAX_PAINT_DIMENSION, MAX_PAINT_GRADIENT_STOPS,
-    MAX_PAINT_NODES, MAX_PAINT_PROMOTION_REASONS, MAX_PAINT_RESOURCES, MAX_PAINT_TEXT_BYTES,
-    MAX_PAINT_TEXT_LIST_BYTES, MAX_PAINT_TEXT_LIST_RANGES, MAX_PAINT_TEXT_METADATA_BYTES,
-    MAX_PAINT_TEXT_RANGES, MAX_PAINT_TRANSFORM_COMPONENT, MAX_PATH_COMMANDS, MAX_PATH_COORDINATE,
-    NativeTextAnchor, NativeTextMetadata, NativeTextPolicy, NativeTextPreference, NativeTextSource,
-    NativeTextSourceRange, Opacity, OpacityGroup, PAINT_TRANSFORM_IDENTITY, PATH_UNITS, PaintClip,
-    PaintClipChain, PaintClipChainBuilder, PaintClipChainNode, PaintClipEntry, PaintClipId,
-    PaintClipKind, PaintClipNode, PaintClipShape, PaintClipSpace, PaintColor, PaintContext,
-    PaintContextEntry, PaintContextId, PaintContextItem, PaintCoordinateSpace, PaintError,
-    PaintErrorKind, PaintEventIter, PaintIR, PaintIr, PaintLimits, PaintList, PaintNode,
-    PaintNodeIter, PaintNodeKind, PaintOrder, PaintOrderEntry, PaintOrderError,
-    PaintOrderErrorKind, PaintOrderKey, PaintPoint, PaintPromotionMetadata, PaintPromotionReason,
-    PaintRect, PaintResourceId, PaintResourceKind, PaintResourceRef, PaintResourceTable,
-    PaintShadow, PaintStack, PaintStacking, PaintStackingContext, PaintStackingContextKind,
-    PaintStackingScope, PaintTextRange, PaintTransform, PaintTraversalEvent, PaletteColor, Path,
-    PathCap, PathCommand, PathFill, PathFillRule, PathJoin, PathStroke, PromotionMetadata,
-    PromotionReason, RasterPromotionMetadata, RasterPromotionReason, Rect, ResourceRef,
-    RoundedRect, SemanticTextMetadata, Shadow, SourceRange, StackingContextKind, StackingMetadata,
-    StackingScope, TextPromotionMetadata, TextPromotionReason, TextRenderingPolicy, TextSource,
-    TextSourceRange, Transform, canvas_path,
-};
 pub use pixel_geometry::{
     MAX_NATIVE_TEXT_ALIGNMENT_EDGES, MAX_PIXEL_GEOMETRY_PLACEMENTS,
     NATIVE_TEXT_ALIGNMENT_TOLERANCE_PIXELS, PixelAlignmentCapture, PixelAlignmentEvidence,
@@ -283,17 +283,6 @@ pub use pixel_geometry::{
     PixelGeometryErrorKind, PixelGeometryEvidence, PixelGeometryEvidenceSource,
     PixelGeometryGeneration, PixelGeometryIdentity, PixelGeometryWitness, PixelPlacement,
     PixelRect, map_layout_to_pixels,
-};
-pub use raster_promotion::{
-    MAX_RASTER_PROMOTION_BYTES, MAX_RASTER_PROMOTION_COMPARISONS, MAX_RASTER_PROMOTION_CONTEXTS,
-    MAX_RASTER_PROMOTION_PIXELS, MAX_RASTER_PROMOTION_REASONS, MAX_RASTER_PROMOTION_TEXT,
-    MAX_RASTER_PROMOTION_TEXT_BYTES, MAX_RASTER_PROMOTION_WORK, PromotionPlan, PromotionPlanner,
-    PromotionProfile, RasterPromotionCapability, RasterPromotionContext, RasterPromotionError,
-    RasterPromotionErrorKind, RasterPromotionFallback, RasterPromotionFallbackReason,
-    RasterPromotionLimits, RasterPromotionModalMarker, RasterPromotionPlan, RasterPromotionPlanner,
-    RasterPromotionProfile, RasterPromotionSearchMatch, RasterPromotionSelection,
-    RasterPromotionSupport, RasterPromotionText, plan_raster_promotions,
-    plan_raster_promotions_with_modal_marker, plan_raster_promotions_with_profile,
 };
 pub use render::{
     AnsiCapabilities, AnsiColor, AnsiColorDepth, AnsiEncodeError, AnsiEncodeOptions, AnsiEncoder,
@@ -305,10 +294,6 @@ pub use render_cache::{
     RenderCacheKey, RenderCacheStats,
 };
 pub use retained_render::RasterCacheStats;
-pub use rgba_limits::{
-    MAX_RGBA_SURFACE_DIMENSION, MAX_RGBA_SURFACE_MEMORY_BYTES, MAX_RGBA_SURFACE_PIXELS,
-    RGBA_BYTES_PER_PIXEL,
-};
 pub use rgba_surface::{
     MAX_RGBA_SURFACE_BYTES, OffscreenRgbaSurface, OffscreenSurface, OffscreenSurfaceError,
     OffscreenSurfaceView, OffscreenSurfaceViewMut, RgbaSurface, RgbaSurfaceArithmetic,

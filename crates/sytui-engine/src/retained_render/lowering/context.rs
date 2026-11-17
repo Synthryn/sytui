@@ -138,7 +138,7 @@ fn rectangular_visible_bounds(
     let mut holding_corners = 0;
     for (clip_bounds, radii) in rounded {
         let mut whole = false;
-        for square in crate::paint::corner_squares(clip_bounds, radii) {
+        for square in crate::corner_squares(clip_bounds, radii) {
             match intersect_rect(square, rest) {
                 None => {}
                 Some(shared) if shared == square => whole = true,

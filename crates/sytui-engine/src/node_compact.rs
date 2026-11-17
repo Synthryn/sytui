@@ -29,7 +29,7 @@ fn filter_compact(color: CompactColor, node: &RetainedNode) -> CompactColor {
         CompactColor::Default => return color,
         CompactColor::TrueColor { red, green, blue } => (red, green, blue),
         CompactColor::Ansi16(index) | CompactColor::Ansi256(index) => {
-            crate::paint::style_color::ansi256_rgb(index)
+            crate::style_color::ansi256_rgb(index)
         }
     };
     let [red, green, blue, _] = crate::style_css::apply_chain(&chain, [red, green, blue, 255]);
@@ -50,7 +50,7 @@ fn compact_foreground_for_node(node: &RetainedNode) -> Option<CompactColor> {
     let backdrop = match compact_background_color_for_node(node) {
         Some(CompactColor::TrueColor { red, green, blue }) => Some((red, green, blue)),
         Some(CompactColor::Ansi16(index) | CompactColor::Ansi256(index)) => {
-            Some(crate::paint::style_color::ansi256_rgb(index))
+            Some(crate::style_color::ansi256_rgb(index))
         }
         Some(CompactColor::Default) | None => None,
     };

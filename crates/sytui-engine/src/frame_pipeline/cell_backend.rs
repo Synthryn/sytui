@@ -628,7 +628,7 @@ impl Lowering<'_> {
         order: u64,
         z_index: i32,
         scope: &mut Scope,
-        custom: &crate::custom_paint::CustomPaintNode,
+        custom: &crate::CustomPaintNode,
     ) -> Result<(), FramePipelineError> {
         let bounds = custom.bounds();
         let scope_clip = custom.clip().map_or(Some(scope.clip), |clip| intersect(scope.clip, clip));

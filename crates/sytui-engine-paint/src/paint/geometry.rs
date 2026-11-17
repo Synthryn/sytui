@@ -148,10 +148,7 @@ pub type PaintStacking = StackingMetadata;
 
 /// The square each rounded corner of `bounds` occupies, with the radius the
 /// rasterizer uses (clamped to half the shorter side).
-pub(crate) fn corner_squares(
-    bounds: PaintRect,
-    radii: CornerRadii,
-) -> impl Iterator<Item = PaintRect> {
+pub fn corner_squares(bounds: PaintRect, radii: CornerRadii) -> impl Iterator<Item = PaintRect> {
     let limit = bounds.width.min(bounds.height).div_ceil(2);
     [
         (radii.top_left, false, false),
@@ -180,7 +177,7 @@ const ARC_UNITS: i64 = 4;
 /// within `bounds`: a rounded clip then cuts `inner` exactly as its bounding
 /// rectangle does. A crossing of up to a quarter pixel counts as inside: no
 /// glyph inks the very corner of its cell.
-pub(crate) fn arcs_clear_of(bounds: PaintRect, radii: CornerRadii, inner: PaintRect) -> bool {
+pub fn arcs_clear_of(bounds: PaintRect, radii: CornerRadii, inner: PaintRect) -> bool {
     let scaled = |origin: i32, extent: u32| {
         let start = ARC_UNITS * i64::from(origin);
         (start, start + ARC_UNITS * i64::from(extent))

@@ -1,4 +1,4 @@
-use crate::paint::style_color::resolved_paint_color;
+use crate::style_color::resolved_paint_color;
 use crate::{
     LayoutInsets, LayoutOverflow, NativeTextPolicy, PaintColor, PaintPoint, StackingMetadata,
 };

@@ -119,7 +119,7 @@ pub(crate) fn lower_color(value: StylePaintColor, depth: StyleColorDepth) -> Sty
             }
             // Palette identities have no alpha channel. Keep fractional alpha in
             // RGBA using the same paint palette that an opaque identity projects to.
-            let projected = crate::paint::style_color::resolved_paint_color(palette);
+            let projected = crate::style_color::resolved_paint_color(palette);
             StylePaintColor::Rgba {
                 red: projected.red,
                 green: projected.green,

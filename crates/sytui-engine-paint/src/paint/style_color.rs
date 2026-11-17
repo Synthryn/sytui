@@ -1,6 +1,6 @@
 use crate::{PaintColor, PaletteColor};
 
-pub(crate) fn resolved_paint_color(value: sytui_protocol::StylePaintColor) -> PaintColor {
+pub fn resolved_paint_color(value: sytui_protocol::StylePaintColor) -> PaintColor {
     match value {
         sytui_protocol::StylePaintColor::TerminalDefault => PaintColor::terminal_default(),
         sytui_protocol::StylePaintColor::Ansi16(index) => {
@@ -17,7 +17,7 @@ pub(crate) fn resolved_paint_color(value: sytui_protocol::StylePaintColor) -> Pa
     }
 }
 
-pub(crate) fn ansi256_rgb(index: u8) -> (u8, u8, u8) {
+pub fn ansi256_rgb(index: u8) -> (u8, u8, u8) {
     const ANSI16: [(u8, u8, u8); 16] = [
         (0, 0, 0),
         (205, 49, 49),
@@ -61,10 +61,7 @@ impl From<PaintColor> for sytui_protocol::StylePaintColor {
 /// A paint colour after a `filter` chain. The terminal default has no RGB and a transparent
 /// colour paints nothing, so both stay as authored; a colour the chain leaves unchanged keeps its
 /// palette identity.
-pub(crate) fn filter_paint_color(
-    color: PaintColor,
-    chain: &[crate::style_css::FilterFn],
-) -> PaintColor {
+pub fn filter_paint_color(color: PaintColor, chain: &[crate::style_css::FilterFn]) -> PaintColor {
     if matches!(color.palette, Some(PaletteColor::Default)) {
         return color;
     }
@@ -77,7 +74,7 @@ pub(crate) fn filter_paint_color(
 }
 
 /// [`filter_paint_color`] for a retained rich-paint colour.
-pub(crate) fn filter_style_color(
+pub fn filter_style_color(
     color: sytui_protocol::StylePaintColor,
     chain: &[crate::style_css::FilterFn],
 ) -> sytui_protocol::StylePaintColor {

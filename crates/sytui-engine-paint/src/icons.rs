@@ -53,7 +53,7 @@ pub fn is_known(name: &str) -> bool {
 }
 
 /// Build one stroked icon in 24-unit grid coordinates (24.8 fixed point).
-pub(crate) fn path(name: &str, bounds: PaintRect, color: PaintColor) -> Option<Path> {
+pub fn path(name: &str, bounds: PaintRect, color: PaintColor) -> Option<Path> {
     let (_, contours) = ICONS.iter().find(|(known, _)| *known == name)?;
     let commands = contours
         .iter()

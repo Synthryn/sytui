@@ -34,7 +34,7 @@ pub type PaintIr = PaintList;
 pub type PaintIR = PaintList;
 
 impl PaintList {
-    pub(crate) fn rich_style_bytes(&self, measure: crate::RichStyleMeasure) -> Option<usize> {
+    pub fn rich_style_bytes(&self, measure: crate::RichStyleMeasure) -> Option<usize> {
         rich_node_storage(&self.nodes, measure)
     }
 

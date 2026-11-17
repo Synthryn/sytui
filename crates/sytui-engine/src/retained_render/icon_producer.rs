@@ -1,5 +1,5 @@
 use super::{canvas_producer::scale_path, model::PlacementPaint, rich_nodes::RichPaintNodes};
-use crate::{FramePipelineError, PaintRect, StackingMetadata, paint::Path};
+use crate::{FramePipelineError, PaintRect, Path, StackingMetadata};
 use sytui_protocol::PropertyValue;
 
 pub(super) fn append(
@@ -25,8 +25,8 @@ pub(super) fn append(
         side,
     );
     let color = record.style.paint().foreground();
-    let mut path = crate::icons::path(name.as_str(), square, color)
-        .unwrap_or_else(|| Path::new(bounds, Vec::new()));
+    let mut path =
+        crate::path(name.as_str(), square, color).unwrap_or_else(|| Path::new(bounds, Vec::new()));
     let scale = |value: i32| {
         let scaled = (i64::from(value) * i64::from(side) + 12) / 24;
         i32::try_from(scaled).unwrap_or(i32::MAX)

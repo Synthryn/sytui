@@ -528,7 +528,7 @@ pub struct Image {
     pub source: Option<PaintRect>,
     /// Bounded semantic summary used when pixels cannot be rendered.
     pub alt: Option<String>,
-    pub(crate) decoded: Option<std::sync::Arc<crate::DecodedImage>>,
+    pub decoded: Option<std::sync::Arc<crate::DecodedImage>>,
     /// Opacity (0 is transparent and 255 is opaque).
     pub opacity: u8,
     /// Metadata for a later stacking resolver.

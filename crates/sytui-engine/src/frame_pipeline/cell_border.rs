@@ -340,7 +340,7 @@ pub(super) fn palette_style(
     let named = palette.filter(|palette| match palette {
         PaletteColor::Default => false,
         PaletteColor::Ansi16(index) | PaletteColor::Ansi256(index) => {
-            crate::paint::style_color::ansi256_rgb(*index) == (color.red, color.green, color.blue)
+            crate::style_color::ansi256_rgb(*index) == (color.red, color.green, color.blue)
         }
     });
     named

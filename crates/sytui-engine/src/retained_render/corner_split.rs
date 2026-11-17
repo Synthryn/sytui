@@ -16,12 +16,12 @@ use super::planning::{align_to_cells, context_is_descendant, graphics_node_bound
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::graphics_frame::CellInterior;
-use crate::paint::{arcs_clear_of, corner_squares};
 use crate::raster::ClipShape;
 use crate::{
     CornerRadii, FramePipelineError, PaintClipShape, PaintContextId, PaintNode, PaintOrder,
     PaintOrderEntry, PaintRect, PaintStackingContextKind, PaintTransform, PixelGeometry,
 };
+use crate::{arcs_clear_of, corner_squares};
 
 /// The boxes of a frame that cells fill, by source order: their corner
 /// blocks in pixels and their cells.

@@ -1,8 +1,5 @@
 use super::{model::PlacementPaint, rich_nodes::RichPaintNodes};
-use crate::{
-    FramePipelineError, StackingMetadata,
-    paint::{Path, PathCommand},
-};
+use crate::{FramePipelineError, Path, PathCommand, StackingMetadata};
 use sytui_protocol::PropertyValue;
 
 pub(super) fn append(
@@ -21,7 +18,7 @@ pub(super) fn append(
     };
     let decoded = match value {
         PropertyValue::Bytes(bytes) => {
-            crate::paint::canvas_path::decode(bytes.as_bytes(), record.content_bounds).ok()
+            crate::canvas_path::decode(bytes.as_bytes(), record.content_bounds).ok()
         }
         _ => None,
     };

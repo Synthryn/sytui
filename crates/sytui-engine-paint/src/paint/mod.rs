@@ -10,7 +10,7 @@ pub mod canvas_path;
 mod commands;
 mod geometry;
 mod path;
-pub(crate) mod style_color;
+pub mod style_color;
 mod surfaces;
 mod text;
 mod types;

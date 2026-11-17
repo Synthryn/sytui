@@ -3,7 +3,7 @@ use crate::{PaintColor, PaintNode, PaintRect};
 #[test]
 fn check_mark_raster_has_ink_only_inside_reserved_box() {
     let bounds = PaintRect::new(4, 4, 24, 24);
-    let path = crate::icons::path("check", bounds, PaintColor::rgb(20, 80, 160)).expect("icon");
+    let path = crate::path("check", bounds, PaintColor::rgb(20, 80, 160)).expect("icon");
     let mut canvas = RasterCanvas::new(PaintRect::new(0, 0, 32, 32)).expect("canvas");
     canvas.draw(&PaintNode::Path(path), None).expect("draw");
     let surface = canvas.into_surface().expect("surface").expect("ink");
@@ -22,14 +22,14 @@ fn check_mark_raster_has_ink_only_inside_reserved_box() {
 }
 #[test]
 fn every_original_icon_is_valid_and_unknown_names_have_no_artwork() {
-    for name in crate::icons::names() {
-        crate::icons::path(name, PaintRect::new(0, 0, 24, 24), PaintColor::rgb(1, 2, 3))
+    for name in crate::names() {
+        crate::path(name, PaintRect::new(0, 0, 24, 24), PaintColor::rgb(1, 2, 3))
             .expect("known")
             .validate()
             .expect("valid");
     }
     assert!(
-        crate::icons::path("not-an-icon", PaintRect::new(0, 0, 24, 24), PaintColor::rgb(1, 2, 3))
+        crate::path("not-an-icon", PaintRect::new(0, 0, 24, 24), PaintColor::rgb(1, 2, 3))
             .is_none()
     );
 }

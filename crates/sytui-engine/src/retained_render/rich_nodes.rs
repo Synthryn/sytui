@@ -35,7 +35,7 @@ impl RichPaintNodes {
     /// as retained, before the node is owned.
     pub(super) fn push_path(
         &mut self,
-        path: crate::paint::Path,
+        path: crate::Path,
         budget: &mut Option<&mut dyn RichStyleBudget>,
     ) -> Result<(), FramePipelineError> {
         let overflow = || {

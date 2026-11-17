@@ -116,7 +116,7 @@ pub(crate) fn fade_compact_style(
     let fade = |color: AnsiColor| match color {
         AnsiColor::Default => CompactColor::Default,
         AnsiColor::Ansi16(index) | AnsiColor::Ansi256(index) => {
-            let (red, green, blue) = crate::paint::style_color::ansi256_rgb(index);
+            let (red, green, blue) = crate::style_color::ansi256_rgb(index);
             faded_color((red, green, blue), backdrop, alpha, depth)
         }
         AnsiColor::TrueColor { red, green, blue } => {
