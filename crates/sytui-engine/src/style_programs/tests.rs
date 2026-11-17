@@ -268,6 +268,16 @@ fn theme_scopes_create_update_attach_and_remove() {
 }
 
 #[test]
+fn forgetting_a_node_drops_its_theme_watches() {
+    let mut store = ProgramStore::default();
+    let read = crate::ThemeRead { scope: crate::ROOT_THEME_SCOPE, name: "--x".to_owned() };
+    store.rewatch(node(7), std::slice::from_ref(&read)).expect("watch");
+    assert_eq!(store.scopes().watched_consumers(), 1);
+    store.forget_node(node(7));
+    assert_eq!(store.scopes().watched_consumers(), 0);
+}
+
+#[test]
 fn deleting_a_node_releases_its_attachment() {
     let mut engine = scene();
     run(&mut engine, vec![register(&[1]), attach(2, &[1], 0)]).expect("attach");

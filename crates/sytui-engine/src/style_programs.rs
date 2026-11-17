@@ -375,6 +375,8 @@ impl ProgramStore {
         }
         self.dirty.remove(&node);
         self.restyle.remove(&node);
+        // `rewatch` registered this node as a theme-variable consumer; a deleted node never will be.
+        self.scopes.unwatch(crate::ThemeConsumer(node.get()));
     }
 
     fn unindex(&mut self, node: NodeId) {

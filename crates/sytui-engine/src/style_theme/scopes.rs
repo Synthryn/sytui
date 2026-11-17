@@ -577,6 +577,12 @@ impl ThemeScopes {
         Ok(resolution)
     }
 
+    /// Consumers with at least one registered read.
+    #[cfg(test)]
+    pub(crate) fn watched_consumers(&self) -> usize {
+        self.by_consumer.len()
+    }
+
     /// Drop every registration of `consumer`.
     pub fn unwatch(&mut self, consumer: ThemeConsumer) {
         for read in self.by_consumer.remove(&consumer).into_iter().flatten() {
