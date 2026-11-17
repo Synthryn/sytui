@@ -308,6 +308,7 @@ const fn keyword_key(key: &str) -> Option<&'static str> {
         b"overflow-x" => "overflow-x",
         b"overflow-y" => "overflow-y",
         b"visibility" => "visibility",
+        b"pointer-events" => "pointer-events",
         // Forms a stacking context for the paint order.
         b"isolation" => "isolation",
         b"white-space" => "white-space",

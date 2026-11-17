@@ -304,6 +304,7 @@ pub(super) fn lower_property(property: &str, tokens: &[Tok]) -> Res<Fields> {
         }
         "overflow-x" => one("overflow-x", LoweredValue::Keyword(overflow_value(tokens)?)),
         "overflow-y" => one("overflow-y", LoweredValue::Keyword(overflow_value(tokens)?)),
+        "pointer-events" => kw("pointer-events", tokens, &[("auto", "auto"), ("none", "none")]),
         "visibility" => kw("visibility", tokens, &[("visible", "visible"), ("hidden", "hidden")]),
         "text-overflow" => {
             kw("text-overflow", tokens, &[("clip", "clip"), ("ellipsis", "ellipsis")])

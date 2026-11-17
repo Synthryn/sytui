@@ -280,3 +280,11 @@ fn font_size_and_family_project_onto_the_display_size_and_the_bundled_face() {
         assert_eq!(text(&projection, "fontFamily").as_deref(), Some(face), "{list}");
     }
 }
+
+#[test]
+fn pointer_events_keywords_are_retained_for_hit_testing() {
+    let winners = [declaration("pointer-events", LoweredValue::Keyword("none"))];
+    let projection = project_winners(winners.iter());
+    assert_eq!(text(&projection, "pointer-events").as_deref(), Some("none"));
+    assert!(projection.unretained.is_empty());
+}

@@ -599,6 +599,7 @@ impl LayoutMapper {
                 | "focusable"
                 | "glyphProfile"
                 | "pointerEvents"
+                | "pointer-events"
                 // Rich paint keys are consumed by the retained graphics
                 // lowerer after layout; they do not affect cell geometry.
                 | "gradient"
