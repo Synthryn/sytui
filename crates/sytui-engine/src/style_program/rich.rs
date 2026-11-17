@@ -3,8 +3,8 @@ use super::{
     StyleProgramWinnerCapture, StylePropertyId, StyleTheme, StyleValueCompilation,
     StyleValueSource, compile_style_program_inner, source_for,
 };
-use crate::rich_style_budget::{RichStyleMeasure, RichStyleScope, release_rich, reserve_rich};
 use crate::style_value_residency::{btree_entry_bytes, is_rich, value_bytes};
+use crate::{RichStyleMeasure, RichStyleScope, release_rich, reserve_rich};
 
 impl StyleProgram {
     pub(crate) fn compile_with_rich_budget(

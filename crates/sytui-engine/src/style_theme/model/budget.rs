@@ -1,5 +1,5 @@
-use crate::rich_style_budget::{RichStyleScope, reserve_rich_vector};
 use crate::{EngineError, RichStyleBudget};
+use crate::{RichStyleScope, reserve_rich_vector};
 use core::convert::Infallible;
 
 pub(super) trait ThemeAccounting {
@@ -81,10 +81,7 @@ pub(super) fn clone_value<B: ThemeAccounting>(
     account: &mut B,
 ) -> Result<crate::StyleValue, B::Error> {
     if B::ACTIVE && (B::UNSCOPED_VALUES || crate::style_value_residency::is_rich(value)) {
-        account.charge(tracked_value_bytes::<B>(
-            value,
-            crate::rich_style_budget::RichStyleMeasure::Clone,
-        ))?;
+        account.charge(tracked_value_bytes::<B>(value, crate::RichStyleMeasure::Clone))?;
     }
     Ok(value.clone())
 }
@@ -95,8 +92,7 @@ pub(super) fn clone_reference<B: ThemeAccounting>(
     account: &mut B,
 ) -> Result<super::StyleTokenReference, B::Error> {
     if B::ACTIVE && rich {
-        account
-            .charge(value.rich_storage_bytes(crate::rich_style_budget::RichStyleMeasure::Clone))?;
+        account.charge(value.rich_storage_bytes(crate::RichStyleMeasure::Clone))?;
     }
     Ok(value.clone())
 }
@@ -147,8 +143,8 @@ pub(super) fn diagnostic_bytes<B: ThemeAccounting>(
     registry: &crate::StyleRegistry,
     values: &Vec<super::StyleThemeDiagnostic>,
 ) -> Option<usize> {
-    use crate::rich_style_budget::{RichStyleMeasure, vector_bytes};
     use crate::style_value_residency::string_bytes;
+    use crate::{RichStyleMeasure, vector_bytes};
     let mut bytes = 0_usize;
     let mut rich = false;
     for value in values.iter().filter(|value| tracked_diagnostic::<B>(registry, value.property)) {
@@ -330,7 +326,7 @@ pub(super) fn release_reference<B: ThemeAccounting>(
     account: &mut B,
 ) -> Result<(), B::Error> {
     let bytes = if B::ACTIVE && rich {
-        reference.rich_storage_bytes(crate::rich_style_budget::RichStyleMeasure::Resident)
+        reference.rich_storage_bytes(crate::RichStyleMeasure::Resident)
     } else {
         Some(0)
     };
@@ -371,7 +367,7 @@ pub(super) fn unknown_property_diagnostic<B: ThemeAccounting>(
 
 pub(super) fn tracked_value_bytes<B: ThemeAccounting>(
     value: &crate::StyleValue,
-    measure: crate::rich_style_budget::RichStyleMeasure,
+    measure: crate::RichStyleMeasure,
 ) -> Option<usize> {
     if B::UNSCOPED_VALUES {
         crate::style_value_residency::owned_value_bytes(value, measure)

@@ -1,4 +1,4 @@
-use crate::rich_style_budget::{BTREE_NODE_ALLOCATION_FLOOR, RichStyleMeasure};
+use crate::{BTREE_NODE_ALLOCATION_FLOOR, RichStyleMeasure};
 use crate::{StylePaintColor, StylePropertyId, StyleSemanticColor, StyleValue};
 use std::collections::BTreeMap;
 

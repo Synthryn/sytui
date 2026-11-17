@@ -1,13 +1,13 @@
 use std::collections::BTreeMap;
 
 use super::{AuthoringError, AuthoringResult, color, fields, theme::Theme};
-use crate::rich_style_budget::{RichStyleMeasure, RichStyleScope};
 use crate::style_value_residency::{btree_entry_bytes, owned_value_bytes};
 use crate::{
     MAX_STYLE_THEME_REFERENCE_DEPTH, RichStyleBudget, STYLE_THEME_DEFAULT_NAMESPACE,
     StyleColorDepth, StyleSemanticColor, StyleTheme, StyleThemeChange, StyleThemeResolver,
     StyleToken, StyleTokenReference, StyleTokenValue, StyleValue,
 };
+use crate::{RichStyleMeasure, RichStyleScope};
 use sytui_protocol::{StyleAuthoringRecord, StylePaintColor as WireColor};
 
 #[derive(Clone, Copy, Eq, PartialEq)]

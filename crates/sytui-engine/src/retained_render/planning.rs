@@ -427,13 +427,8 @@ pub(crate) fn build_retained_paint(
             style.paint().gradient().is_some() || style.paint().shadow().is_some() || extra_shadow;
         if records_rich {
             if let Some(owner) = rich_budget.as_mut() {
-                crate::rich_style_budget::reserve_rich_vector(
-                    &mut records,
-                    1,
-                    &mut records_charge,
-                    *owner,
-                )
-                .map_err(FramePipelineError::Engine)?;
+                crate::reserve_rich_vector(&mut records, 1, &mut records_charge, *owner)
+                    .map_err(FramePipelineError::Engine)?;
             }
         }
         records.push(PlacementPaint {

@@ -208,7 +208,7 @@ fn scalar_names_and_rich_theme_colors_keep_distinct_source_semantics() {
     let theme = super::super::theme::Theme::read(&source).expect("theme");
     let mut quota = Quota { held: 0, limit: 4 * 1024 * 1024 };
     let mut parent = Some(&mut quota as &mut dyn RichStyleBudget);
-    let mut scope = crate::rich_style_budget::RichStyleScope::new(&mut parent);
+    let mut scope = crate::RichStyleScope::new(&mut parent);
     let mut colors = Colors::new(&theme, false, StyleColorDepth::TrueColor);
     for (name, mode, expected) in [
         ("red", Mode::Scalar, StyleValue::SemanticColor(StyleSemanticColor::Ansi16(4))),
@@ -228,7 +228,7 @@ fn scalar_names_and_rich_theme_colors_keep_distinct_source_semantics() {
         assert_eq!(actual, expected);
         let owned = crate::style_value_residency::owned_value_bytes(
             &actual,
-            crate::rich_style_budget::RichStyleMeasure::Resident,
+            crate::RichStyleMeasure::Resident,
         )
         .expect("owned value");
         drop(actual);
@@ -250,7 +250,7 @@ fn scalar_names_and_rich_theme_colors_keep_distinct_source_semantics() {
     assert_eq!(quota.held, 0);
     let mut tiny = Quota { held: 0, limit: 1 };
     let mut parent = Some(&mut tiny as &mut dyn RichStyleBudget);
-    let mut scope = crate::rich_style_budget::RichStyleScope::new(&mut parent);
+    let mut scope = crate::RichStyleScope::new(&mut parent);
     let mut colors = Colors::new(&theme, false, StyleColorDepth::TrueColor);
     assert!(matches!(
         colors.resolve("alias", Mode::Rich, &mut scope),
@@ -323,7 +323,7 @@ fn typed_component_and_inline_patches_share_cascade_and_retained_projection() {
     let catalog = crate::canonical_style_catalog().expect("catalogue");
     let mut quota = Quota { held: 0, limit: 4 * 1024 * 1024 };
     let mut parent = Some(&mut quota as &mut dyn RichStyleBudget);
-    let mut scope = crate::rich_style_budget::RichStyleScope::new(&mut parent);
+    let mut scope = crate::RichStyleScope::new(&mut parent);
     let mut colors = super::super::colors::Colors::new(&theme, false, StyleColorDepth::TrueColor);
     let mut component =
         super::super::layer::Layer::new(catalog, StyleCascadeLayer::ComponentRecipe);
@@ -495,7 +495,7 @@ fn all_matching_recipe_variants_compact_before_component_and_inline_layers() {
         };
         let mut quota = Quota { held: 0, limit: 4 * 1024 * 1024 };
         let mut parent = Some(&mut quota as &mut dyn RichStyleBudget);
-        let mut scope = crate::rich_style_budget::RichStyleScope::new(&mut parent);
+        let mut scope = crate::RichStyleScope::new(&mut parent);
         let conditions =
             super::super::conditions::Conditions::read(node.conditions.take(), &mut scope)
                 .expect("conditions");

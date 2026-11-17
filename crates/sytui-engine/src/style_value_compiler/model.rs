@@ -441,10 +441,7 @@ impl StyleValueCompilation {
 }
 
 impl StyleValueCompilation {
-    pub(crate) fn rich_style_bytes(
-        &self,
-        measure: crate::rich_style_budget::RichStyleMeasure,
-    ) -> Option<usize> {
+    pub(crate) fn rich_style_bytes(&self, measure: crate::RichStyleMeasure) -> Option<usize> {
         let mut rich = false;
         let mut bytes = 0_usize;
         for declaration in &self.declarations {
@@ -458,10 +455,7 @@ impl StyleValueCompilation {
             }
         }
         if rich {
-            bytes = bytes.checked_add(crate::rich_style_budget::vector_bytes(
-                &self.declarations,
-                measure,
-            )?)?;
+            bytes = bytes.checked_add(crate::vector_bytes(&self.declarations, measure)?)?;
         }
         Some(bytes)
     }

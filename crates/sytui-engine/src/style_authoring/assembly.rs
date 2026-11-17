@@ -9,7 +9,7 @@ use super::{
     theme::Theme,
     utility, utility_emit,
 };
-use crate::rich_style_budget::RichStyleScope;
+use crate::RichStyleScope;
 use crate::{StyleCascadeInput, StyleCascadeLayer, StyleCatalog};
 use sytui_protocol::StyleAuthoring;
 

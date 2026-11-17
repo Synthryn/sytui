@@ -32,7 +32,7 @@ impl Engine {
         mut rich_budget: Option<&mut dyn crate::RichStyleBudget>,
     ) -> Result<CommittedFrame, FramePipelineError> {
         let result = if rich_budget.is_some() {
-            let mut scope = crate::rich_style_budget::RichStyleScope::new(&mut rich_budget);
+            let mut scope = crate::RichStyleScope::new(&mut rich_budget);
             let result = self.build_cell_frame(options, &mut Some(&mut scope));
             let retained = match &result {
                 Ok(frame) => retained_paint_bytes(frame)?,
@@ -202,7 +202,7 @@ impl Engine {
         deferral: &dyn crate::GraphicsDeferral,
     ) -> Result<CommittedFrame, FramePipelineError> {
         let result = if rich_budget.is_some() {
-            let mut scope = crate::rich_style_budget::RichStyleScope::new(&mut rich_budget);
+            let mut scope = crate::RichStyleScope::new(&mut rich_budget);
             let result = self.build_graphics_frame(
                 options,
                 geometry,

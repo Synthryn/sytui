@@ -5,7 +5,7 @@
 
 /// Frame stages that are timed independently.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) enum Stage {
+pub enum Stage {
     /// Mapping the retained tree and solving layout.
     Layout,
     /// Building the paint list from retained state and layout.
@@ -48,7 +48,7 @@ mod enabled {
             clippy::disallowed_methods,
             reason = "Stage timing is a diagnostic wall clock that never feeds frame output."
         )]
-        pub(crate) fn start(stage: Stage) -> Self {
+        pub fn start(stage: Stage) -> Self {
             Self { stage, started: Instant::now() }
         }
     }
@@ -77,12 +77,12 @@ pub use enabled::{STAGES, Span, Timings, take};
 /// Zero-cost guard used when stage timing is compiled out.
 #[cfg(not(feature = "perf-spans"))]
 #[derive(Debug)]
-pub(crate) struct Span;
+pub struct Span;
 
 #[cfg(not(feature = "perf-spans"))]
 impl Span {
     #[inline]
-    pub(crate) const fn start(_stage: Stage) -> Self {
+    pub const fn start(_stage: Stage) -> Self {
         Self
     }
 }

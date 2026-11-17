@@ -1,5 +1,17 @@
 //! Framework-neutral retained UI engine entry surface.
 
+#[cfg(feature = "perf-spans")]
+pub use sytui_engine_core::perf_spans;
+#[cfg(not(feature = "perf-spans"))]
+use sytui_engine_core::perf_spans;
+use sytui_engine_core::*;
+pub use sytui_engine_core::{
+    BTREE_NODE_ALLOCATION_FLOOR, DirtyFlags, DirtyKind, DirtyState, EngineError, EngineErrorKind,
+    EngineResult, EngineRevision, GRAPHICS_RESOURCE_DIGEST_BYTES, GraphicsResourceContentHash,
+    HandleArena, InvalidationRevision, InvalidationState, MAX_INVALIDATION_REVISION,
+    NodeInvalidation, RichStyleBudget,
+};
+
 mod cell_lowering;
 mod committed_frame;
 mod compositor;
@@ -9,25 +21,21 @@ mod container_query;
 mod cross_plane_clip;
 mod custom_paint;
 mod custom_surface;
-mod error;
 mod focus;
 mod frame_diff;
 mod frame_pipeline;
 mod frame_trace;
 mod graphics_budget;
-mod graphics_content_hash;
 mod graphics_frame;
 mod grid;
 mod grid_intrinsic;
 mod grid_placement;
-mod handles;
 mod headless;
 mod hit_test;
 pub mod icons;
 mod image_decode;
 mod inspection;
 mod interaction_rect;
-mod invalidation;
 mod layout;
 mod layout_mapping;
 mod line_layout;
@@ -37,10 +45,6 @@ mod motion_interpolation;
 mod node;
 mod node_compact;
 mod paint;
-#[cfg(feature = "perf-spans")]
-pub mod perf_spans;
-#[cfg(not(feature = "perf-spans"))]
-mod perf_spans;
 mod pixel_geometry;
 mod raster;
 mod raster_promotion;
@@ -53,7 +57,6 @@ mod rgba_surface;
 pub mod rich_media;
 mod rich_media_diagnostics;
 pub use rich_media_diagnostics::RichMediaDiagnostic;
-mod rich_style_budget;
 mod runtime;
 mod screen;
 mod scroll_feel;
@@ -133,7 +136,6 @@ pub use custom_surface::{
     MAX_CUSTOM_SURFACE_STYLE_ATTRIBUTES, MAX_CUSTOM_SURFACE_TEXT_BYTES,
     MAX_CUSTOM_SURFACE_TEXT_UNITS, render_custom_surface,
 };
-pub use error::{EngineError, EngineErrorKind};
 pub use focus::{
     FocusCandidate, FocusDirection, FocusGeometry, FocusGeometryError, FocusGeometryErrorKind,
     FocusQuery, FocusScrollAdjustment, FocusScrollDelta, FocusTarget, MAX_FOCUS_DEPTH,
@@ -154,7 +156,6 @@ pub use graphics_budget::{
     MAX_GRAPHICS_IN_FLIGHT_UPLOADS, MAX_GRAPHICS_INFLIGHT_UPLOADS, MAX_GRAPHICS_PIXELS,
     MAX_GRAPHICS_PLACEMENTS, MAX_GRAPHICS_RESOURCES, MAX_GRAPHICS_SURFACES, MAX_GRAPHICS_WIDTH,
 };
-pub use graphics_content_hash::{GRAPHICS_RESOURCE_DIGEST_BYTES, GraphicsResourceContentHash};
 pub use graphics_frame::{
     GraphicsDeferral, GraphicsFrameCrop, GraphicsFramePlacement, GraphicsFramePlan,
     GraphicsFramePlanError, GraphicsFramePlanErrorKind, GraphicsFrameResource,
@@ -183,7 +184,6 @@ pub use grid_placement::{
     MAX_GRID_PLACEMENT_ITEMS, MAX_GRID_PLACEMENT_SPAN, MAX_GRID_PLACEMENT_TRACKS,
     plan_grid_placement, plan_grid_placements,
 };
-pub use handles::HandleArena;
 pub use headless::{HeadlessEngine, HeadlessError, HeadlessFrame};
 pub use hit_test::{
     HitRegion, HitTestIndex, HitTestResult, PointerEvents, ScrollOffset, VisualLayer,
@@ -210,10 +210,6 @@ pub use inspection::{
     inspect_theme_style, inspect_typed_cascade, inspect_typed_style, inspect_variants,
 };
 pub use interaction_rect::{HitRect, InteractionRect, MAX_HIT_REGIONS};
-pub use invalidation::{
-    DirtyFlags, DirtyKind, DirtyState, EngineRevision, InvalidationRevision, InvalidationState,
-    MAX_INVALIDATION_REVISION, NodeInvalidation,
-};
 pub use layout::{
     IntrinsicMeasurementCache, IntrinsicMeasurementLimits, IntrinsicMeasurementStats,
     LayoutAdapter, LayoutAlign, LayoutAspectRatio, LayoutAutoMargin, LayoutAxis, LayoutCache,
@@ -324,7 +320,6 @@ pub use rgba_surface::{
     RgbaSurfaceAxis, RgbaSurfaceError, RgbaSurfaceErrorKind, RgbaSurfaceLayout, RgbaSurfaceLimit,
     RgbaSurfaceLimits, RgbaSurfaceRect, RgbaSurfaceView, RgbaSurfaceViewMut,
 };
-pub use rich_style_budget::{BTREE_NODE_ALLOCATION_FLOOR, RichStyleBudget};
 pub use runtime::{
     DEFAULT_RUNTIME_COLUMNS, DEFAULT_RUNTIME_ROWS, DomainHandle, MAX_RUNTIME_EVENT_MEMORY_BYTES,
     MAX_RUNTIME_OUTPUT_BYTES, Runtime, RuntimeCommitReceipt, RuntimeError, RuntimeErrorKind,
@@ -506,9 +501,6 @@ pub use unicode::{
     UnicodeProfile, UnicodeText, default_unicode_profile, segment_utf8, segment_utf8_at,
     try_segment_utf8, unicode_profile,
 };
-
-/// Result type returned by engine operations.
-pub type EngineResult<T> = Result<T, EngineError>;
 
 pub use modal_focus::{
     ModalCapture, ModalEntry, ModalEscape, ModalFocusPolicy, ModalFocusScene, ModalGraph,

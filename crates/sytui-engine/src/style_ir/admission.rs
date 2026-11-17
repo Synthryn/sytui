@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
 use super::StyleIR;
-use crate::rich_style_budget::RichStyleScope;
+use crate::RichStyleScope;
 use crate::style_value_residency::btree_entry_bytes;
 use crate::{
     EngineError, EngineResult, RichStyleBudget, StyleCascadeLayer, StyleCascadeResult,

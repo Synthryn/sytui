@@ -707,10 +707,7 @@ fn source_for(value: &CompiledStyleValue) -> Option<StyleValueSource> {
 }
 
 impl StyleProgram {
-    pub(crate) fn rich_style_bytes(
-        &self,
-        measure: crate::rich_style_budget::RichStyleMeasure,
-    ) -> Option<usize> {
+    pub(crate) fn rich_style_bytes(&self, measure: crate::RichStyleMeasure) -> Option<usize> {
         let mut bytes = self
             .compilation
             .rich_style_bytes(measure)?

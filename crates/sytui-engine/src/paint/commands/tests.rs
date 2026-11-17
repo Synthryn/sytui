@@ -714,7 +714,7 @@ fn translucent_image_keeps_intrinsic_opacity_without_a_synthetic_group() {
 
 #[test]
 fn rich_residency_counts_nested_backing_capacity_and_clone_storage() {
-    use crate::rich_style_budget::RichStyleMeasure;
+    use crate::RichStyleMeasure;
     let mut stops = Vec::with_capacity(256);
     stops.push(GradientStop::new(0, PaintColor::rgb(1, 2, 3)));
     stops.push(GradientStop::new(10000, PaintColor::rgb(4, 5, 6)));

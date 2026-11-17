@@ -20,13 +20,13 @@ pub trait RichStyleBudget {
 }
 
 #[derive(Clone, Copy)]
-pub(crate) enum RichStyleMeasure {
+pub enum RichStyleMeasure {
     Resident,
     Clone,
 }
 
 impl RichStyleMeasure {
-    pub(crate) const fn count(self, length: usize, capacity: usize) -> usize {
+    pub const fn count(self, length: usize, capacity: usize) -> usize {
         match self {
             Self::Resident => capacity,
             Self::Clone => length,
@@ -34,35 +34,35 @@ impl RichStyleMeasure {
     }
 }
 
-pub(crate) fn vector_bytes<T>(values: &Vec<T>, measure: RichStyleMeasure) -> Option<usize> {
+pub fn vector_bytes<T>(values: &Vec<T>, measure: RichStyleMeasure) -> Option<usize> {
     measure.count(values.len(), values.capacity()).checked_mul(core::mem::size_of::<T>())
 }
 
 /// The enclosing worker owns unwind cleanup. Normal success/error paths finish
 /// after their temporary buffers drop, retaining only the returned owner's charge.
-pub(crate) struct RichStyleScope<'a, 'b> {
+pub struct RichStyleScope<'a, 'b> {
     parent: &'a mut Option<&'b mut dyn RichStyleBudget>,
     held: usize,
 }
 
 impl<'a, 'b> RichStyleScope<'a, 'b> {
-    pub(crate) fn new(parent: &'a mut Option<&'b mut dyn RichStyleBudget>) -> Self {
+    pub fn new(parent: &'a mut Option<&'b mut dyn RichStyleBudget>) -> Self {
         Self { parent, held: 0 }
     }
 
     /// Track an owner's existing reservation without charging it a second time.
-    pub(crate) fn with_existing(
+    pub fn with_existing(
         parent: &'a mut Option<&'b mut dyn RichStyleBudget>,
         owned: usize,
     ) -> Self {
         Self { parent, held: owned }
     }
 
-    pub(crate) const fn checkpoint(&self) -> usize {
+    pub const fn checkpoint(&self) -> usize {
         self.held
     }
 
-    pub(crate) fn settle_since(&mut self, checkpoint: usize, retained: usize) -> EngineResult<()> {
+    pub fn settle_since(&mut self, checkpoint: usize, retained: usize) -> EngineResult<()> {
         let released = self
             .held
             .checked_sub(checkpoint)
@@ -73,7 +73,7 @@ impl<'a, 'b> RichStyleScope<'a, 'b> {
         self.release_after_drop(released)
     }
 
-    pub(crate) fn finish(self, retained: usize) -> EngineResult<()> {
+    pub fn finish(self, retained: usize) -> EngineResult<()> {
         let released = self.held.checked_sub(retained).ok_or_else(|| {
             crate::EngineError::internal("rich conversion storage was not reserved")
         })?;
@@ -110,7 +110,7 @@ impl RichStyleBudget for RichStyleScope<'_, '_> {
 
 /// Charge a vector when it first owns rich data, and cover old/new backing
 /// overlap before growth. Non-rich pixel buffers keep their existing budgets.
-pub(crate) fn reserve_rich_vector<T>(
+pub fn reserve_rich_vector<T>(
     values: &mut Vec<T>,
     additional: usize,
     charged: &mut usize,
@@ -153,7 +153,7 @@ pub(crate) fn reserve_rich_vector<T>(
     Ok(())
 }
 
-pub(crate) fn reserve_rich(
+pub fn reserve_rich(
     budget: &mut Option<&mut dyn RichStyleBudget>,
     bytes: usize,
 ) -> EngineResult<()> {
@@ -165,7 +165,7 @@ pub(crate) fn reserve_rich(
     Ok(())
 }
 
-pub(crate) fn release_rich(
+pub fn release_rich(
     budget: &mut Option<&mut dyn RichStyleBudget>,
     bytes: usize,
 ) -> EngineResult<()> {

@@ -207,11 +207,8 @@ impl StyleUtilityInterner {
 pub type UtilityInterner = StyleUtilityInterner;
 
 impl UtilityTokenProvenance {
-    pub(crate) fn rich_storage_bytes(
-        &self,
-        measure: crate::rich_style_budget::RichStyleMeasure,
-    ) -> Option<usize> {
-        crate::rich_style_budget::vector_bytes(&self.prefixes, measure)
+    pub(crate) fn rich_storage_bytes(&self, measure: crate::RichStyleMeasure) -> Option<usize> {
+        crate::vector_bytes(&self.prefixes, measure)
     }
 }
 

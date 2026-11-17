@@ -4,7 +4,7 @@ use super::{
     theme::{self, Theme},
 };
 use crate::RichStyleBudget;
-use crate::rich_style_budget::{RichStyleScope, reserve_rich_vector};
+use crate::{RichStyleScope, reserve_rich_vector};
 use sytui_protocol::{StyleAuthoringRecord, StyleAuthoringValue};
 
 pub(super) struct Leaf {

@@ -5,7 +5,7 @@ use super::{
     layer::{Layer, enumeration},
     patch::{self, Patch},
 };
-use crate::rich_style_budget::RichStyleScope;
+use crate::RichStyleScope;
 use crate::{
     LayoutLength, PaintColor, PaintPoint, RichStyleBudget, StyleCascadeLayer, StyleGradient,
     StyleGradientStop, StylePaintColor, StyleSemanticColor, StyleShadow, StyleValue,

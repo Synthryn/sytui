@@ -4,7 +4,7 @@ use super::{
     StyleComputedStyle, StyleDeclarations, StyleDependencySet, StyleTheme, StyleThemeResolver,
     StyleTokenReference, StyleValue, StyleValueOrigin, StyleValueProvenance,
 };
-use crate::rich_style_budget::RichStyleMeasure;
+use crate::RichStyleMeasure;
 use crate::style_value_residency::{btree_entry_bytes, is_rich, value_bytes};
 use crate::{StyleInheritance, StyleRegistry, StyleSemanticColor};
 
@@ -24,7 +24,7 @@ impl StyleThemeResolver<'_> {
         budget: &mut dyn crate::RichStyleBudget,
     ) -> crate::EngineResult<StyleComputedStyle> {
         let mut parent = Some(budget);
-        let mut scope = crate::rich_style_budget::RichStyleScope::new(&mut parent);
+        let mut scope = crate::RichStyleScope::new(&mut parent);
         let result = self.resolve_style_inner(local, None, &mut scope);
         let retained = match &result {
             Ok(value) => {

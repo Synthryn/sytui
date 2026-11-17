@@ -9,7 +9,7 @@ use super::{
 };
 use crate::RichStyleBudget;
 use crate::layout_mapping::PROPERTY_OFFSET_ROW;
-use crate::rich_style_budget::{RichStyleMeasure, release_rich};
+use crate::{RichStyleMeasure, release_rich};
 use sytui_protocol::TransactionId;
 
 mod operations;

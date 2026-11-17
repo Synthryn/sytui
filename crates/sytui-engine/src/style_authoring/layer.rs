@@ -1,12 +1,12 @@
 use std::collections::BTreeMap;
 
 use super::{AuthoringError, AuthoringResult};
-use crate::rich_style_budget::{RichStyleMeasure, RichStyleScope};
 use crate::style_value_residency::{btree_entry_bytes, owned_value_bytes};
 use crate::{
     RichStyleBudget, STYLE_CORE_NAMESPACE, StyleCascadeInput, StyleCascadeLayer, StyleCatalog,
     StylePropertyId, StyleValue,
 };
+use crate::{RichStyleMeasure, RichStyleScope};
 
 struct Entry {
     value: StyleValue,

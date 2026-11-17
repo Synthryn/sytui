@@ -1,12 +1,12 @@
 use super::{
     AuthoringError, AuthoringResult, colors::Colors, layer::Layer, utility::Prepared, utility_color,
 };
-use crate::rich_style_budget::{RichStyleMeasure, RichStyleScope};
 use crate::style_value_compiler::compiled_bytes;
 use crate::{
     CompiledStyleDeclaration, CompiledStyleValue, LayoutLength, RichStyleBudget, StyleCatalog,
     StyleValue,
 };
+use crate::{RichStyleMeasure, RichStyleScope};
 
 // The enclosing assembly transaction drops its layers and color caches before
 // settling a failed scope; no partially applied layer is published.

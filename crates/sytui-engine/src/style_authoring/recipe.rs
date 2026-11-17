@@ -9,8 +9,8 @@ use super::{
     predicate,
     theme::Theme,
 };
+use crate::RichStyleScope;
 use crate::StyleCacheContext;
-use crate::rich_style_budget::RichStyleScope;
 use sytui_protocol::StyleAuthoringValue;
 
 pub(super) fn apply(

@@ -6,9 +6,9 @@ use super::{
     utility_source,
     variant_order::{self, Rank},
 };
-use crate::rich_style_budget::{RichStyleScope, reserve_rich_vector};
 use crate::style_value_compiler::compile_single_admitted;
 use crate::{RichStyleBudget, StyleCacheContext, StyleCatalog, StyleValueCompilation};
+use crate::{RichStyleScope, reserve_rich_vector};
 
 pub(super) struct Prepared {
     pub(super) source: String,

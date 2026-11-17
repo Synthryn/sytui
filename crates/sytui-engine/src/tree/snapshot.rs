@@ -34,8 +34,7 @@ fn reserve_paint_cache(
 ) -> Result<(), FramePipelineError> {
     if budget.is_some() {
         let bytes = frame.paint_snapshot().rich_style_bytes().ok_or_else(paint_storage_overflow)?;
-        crate::rich_style_budget::reserve_rich(budget, bytes)
-            .map_err(FramePipelineError::Engine)?;
+        crate::reserve_rich(budget, bytes).map_err(FramePipelineError::Engine)?;
     }
     Ok(())
 }

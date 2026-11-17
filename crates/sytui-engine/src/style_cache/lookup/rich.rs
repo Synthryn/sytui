@@ -2,8 +2,8 @@ use super::{
     CacheEntry, ContextKey, StyleCache, StyleCacheContext, StyleCacheError, StyleProgram,
     StyleTheme, UtilityInternId, style_weight,
 };
-use crate::rich_style_budget::{RichStyleMeasure, RichStyleScope, release_rich, reserve_rich};
 use crate::style_value_residency::btree_entry_bytes;
+use crate::{RichStyleMeasure, RichStyleScope, release_rich, reserve_rich};
 
 #[cfg(test)]
 std::thread_local! {

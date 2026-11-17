@@ -2,12 +2,12 @@ use super::{
     CompiledStyleDeclaration, CompiledStyleValue, StyleValueCompilation, StyleValueCompiler,
     StyleValueSlot, StyleValueSlotExpression,
 };
-use crate::rich_style_budget::{RichStyleMeasure, RichStyleScope};
 use crate::style_value_residency::owned_value_bytes;
 use crate::{
     ByteSpan, EngineError, EngineResult, RichStyleBudget, StyleCatalog, StyleLength,
     StylePropertyId, StyleValueType,
 };
+use crate::{RichStyleMeasure, RichStyleScope};
 
 pub(crate) fn compile_single_admitted(
     catalog: &StyleCatalog,

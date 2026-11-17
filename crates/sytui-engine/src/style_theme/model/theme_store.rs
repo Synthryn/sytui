@@ -352,10 +352,7 @@ impl StyleTheme {
 }
 
 impl StyleTheme {
-    pub(crate) fn rich_style_bytes(
-        &self,
-        measure: crate::rich_style_budget::RichStyleMeasure,
-    ) -> Option<usize> {
+    pub(crate) fn rich_style_bytes(&self, measure: crate::RichStyleMeasure) -> Option<usize> {
         use crate::style_value_residency::{btree_entry_bytes, is_rich, value_bytes};
         let mut bytes = 0_usize;
         for (key, value) in &self.tokens {
@@ -381,8 +378,7 @@ impl StyleTheme {
             }
         }
         if rich_changes {
-            bytes = bytes
-                .checked_add(crate::rich_style_budget::vector_bytes(&self.changes, measure)?)?;
+            bytes = bytes.checked_add(crate::vector_bytes(&self.changes, measure)?)?;
         }
         Some(bytes)
     }

@@ -1,6 +1,6 @@
 use super::model::{CompiledStyleDeclaration, CompiledStyleValue};
-use crate::rich_style_budget::{RichStyleMeasure, release_rich, reserve_rich, reserve_rich_vector};
 use crate::{EngineError, EngineResult, RichStyleBudget, StylePropertyId, UtilityToken};
+use crate::{RichStyleMeasure, release_rich, reserve_rich, reserve_rich_vector};
 
 pub(super) struct DeclarationBuffer {
     pub(super) values: Vec<CompiledStyleDeclaration>,
@@ -133,7 +133,7 @@ impl super::compilation::StyleValueCompiler<'_> {
         budget: &mut dyn RichStyleBudget,
     ) -> Result<super::model::StyleValueCompilation, super::model::StyleValueCompileError> {
         let mut parent = Some(budget);
-        let mut scope = crate::rich_style_budget::RichStyleScope::new(&mut parent);
+        let mut scope = crate::RichStyleScope::new(&mut parent);
         let result = self.compile_list_inner(parsed, active, &mut Some(&mut scope));
         let retained = match &result {
             Ok(value) => value

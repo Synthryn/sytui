@@ -257,7 +257,7 @@ fn retained_rich_capture_reconciles_with_the_rich_budget() {
     let record_bytes = class_of(&engine)
         .expect("capture")
         .captured_program()
-        .rich_style_bytes(crate::rich_style_budget::RichStyleMeasure::Resident)
+        .rich_style_bytes(crate::RichStyleMeasure::Resident)
         .expect("record bytes");
     assert!(record_bytes > 0, "the retained program owns rich storage");
     let with_capture = engine.rich_style_resident_bytes().expect("resident");

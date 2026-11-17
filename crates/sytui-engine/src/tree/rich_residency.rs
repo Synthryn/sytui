@@ -2,9 +2,9 @@ use std::collections::BTreeMap;
 
 use sytui_protocol::{PropertyValue, StyleGradientStop};
 
-use crate::rich_style_budget::{BTREE_NODE_ALLOCATION_FLOOR, RichStyleMeasure};
-use crate::rich_style_budget::{release_rich, reserve_rich};
+use crate::{BTREE_NODE_ALLOCATION_FLOOR, RichStyleMeasure};
 use crate::{EngineError, EngineResult, RichStyleBudget};
+use crate::{release_rich, reserve_rich};
 
 use super::{Engine, EngineState};
 
@@ -28,8 +28,7 @@ impl Engine {
         let mut candidate = self.state.clone();
         let result = if budget.is_some() {
             let owned = candidate.rich_style_bytes(RichStyleMeasure::Resident)?;
-            let mut scope =
-                crate::rich_style_budget::RichStyleScope::with_existing(&mut budget, owned);
+            let mut scope = crate::RichStyleScope::with_existing(&mut budget, owned);
             let result = operation(&mut candidate, &mut Some(&mut scope));
             let retained = candidate.rich_style_bytes(RichStyleMeasure::Resident)?;
             scope.finish(retained)?;
@@ -65,7 +64,7 @@ impl Engine {
     ) -> EngineResult<()> {
         let mut budget = Some(budget);
         let owned = self.rich_style_resident_bytes()?;
-        let mut scope = crate::rich_style_budget::RichStyleScope::with_existing(&mut budget, owned);
+        let mut scope = crate::RichStyleScope::with_existing(&mut budget, owned);
         let result = operation(&mut self.state, &mut Some(&mut scope));
         let retained = self.state.rich_style_bytes(RichStyleMeasure::Resident)?;
         scope.finish(retained)?;

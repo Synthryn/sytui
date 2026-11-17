@@ -120,16 +120,11 @@ impl EngineState {
             let rich = budget.is_some()
                 && super::rich_residency::rich_map_bytes(
                     &styles,
-                    crate::rich_style_budget::RichStyleMeasure::Resident,
+                    crate::RichStyleMeasure::Resident,
                 )? != 0;
             if rich || updates_rich {
                 if let Some(owner) = budget.as_mut() {
-                    crate::rich_style_budget::reserve_rich_vector(
-                        &mut updates,
-                        1,
-                        &mut updates_charge,
-                        *owner,
-                    )?;
+                    crate::reserve_rich_vector(&mut updates, 1, &mut updates_charge, *owner)?;
                 }
                 updates_rich = true;
             }
@@ -144,32 +139,32 @@ impl EngineState {
                 let bytes = if budget.is_some() {
                     super::rich_residency::rich_map_bytes(
                         &styles,
-                        crate::rich_style_budget::RichStyleMeasure::Resident,
+                        crate::RichStyleMeasure::Resident,
                     )?
                 } else {
                     0
                 };
                 drop(styles);
-                crate::rich_style_budget::release_rich(budget, bytes)?;
+                crate::release_rich(budget, bytes)?;
                 continue;
             }
             let previous = if budget.is_some() {
                 super::rich_residency::rich_map_bytes(
                     &node.class_styles,
-                    crate::rich_style_budget::RichStyleMeasure::Resident,
+                    crate::RichStyleMeasure::Resident,
                 )?
             } else {
                 0
             };
             node.class_styles = styles;
-            crate::rich_style_budget::release_rich(budget, previous)?;
+            crate::release_rich(budget, previous)?;
             rebuild_styles(node, budget)?;
             pending_dirty
                 .entry((handle.node(), handle.generation()))
                 .and_modify(|flags| *flags |= STYLE_CLASS_DIRTY_FLAGS)
                 .or_insert(STYLE_CLASS_DIRTY_FLAGS);
         }
-        crate::rich_style_budget::release_rich(budget, updates_charge)?;
+        crate::release_rich(budget, updates_charge)?;
         self.style_context_changed = false;
         self.style_state_changed = false;
         Ok(())

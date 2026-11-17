@@ -4,7 +4,7 @@ use super::{
     StyleThemeDiagnostic, StyleThemeDiagnosticCode, StyleTokenReference, StyleTokenValue,
     StyleValue, StyleValueResolution, StyleValueSource,
 };
-use crate::rich_style_budget::RichStyleMeasure;
+use crate::RichStyleMeasure;
 use crate::style_value_residency::btree_entry_bytes;
 use crate::{StyleRegistry, StyleSemanticColor};
 use std::collections::BTreeSet;
@@ -37,8 +37,7 @@ impl StyleThemeResolver<'_> {
         budget: &mut dyn crate::RichStyleBudget,
     ) -> crate::EngineResult<Option<StyleValue>> {
         let mut parent = Some(budget);
-        let mut account =
-            budget::AuthoringAccounting(crate::rich_style_budget::RichStyleScope::new(&mut parent));
+        let mut account = budget::AuthoringAccounting(crate::RichStyleScope::new(&mut parent));
         let result = {
             let mut dependencies = StyleDependencySet::new();
             let mut diagnostics = Vec::new();

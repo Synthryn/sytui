@@ -5,9 +5,9 @@ use super::{
     StyleCascadeValue, ensure_source_declaration_bound,
     resolution::{CascadeCandidate, CascadeWinner},
 };
-use crate::rich_style_budget::{RichStyleMeasure, RichStyleScope, reserve_rich_vector};
 use crate::style_value_residency::{btree_entry_bytes, owned_value_bytes};
 use crate::{EngineError, EngineResult, RichStyleBudget, StylePropertyId, StyleValue};
+use crate::{RichStyleMeasure, RichStyleScope, reserve_rich_vector};
 
 fn overflow() -> EngineError {
     EngineError::invalid_input("authoring cascade storage overflowed")

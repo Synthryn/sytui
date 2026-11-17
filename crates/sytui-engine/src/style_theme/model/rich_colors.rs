@@ -4,7 +4,7 @@ use super::{
     StyleDependencySet, StylePropertyId, StyleThemeDiagnostic, StyleThemeDiagnosticCode,
     StyleThemeResolver, StyleValue,
 };
-use crate::rich_style_budget::RichStyleMeasure;
+use crate::RichStyleMeasure;
 use crate::{StylePaintColor, StyleSemanticColor};
 
 impl StyleThemeResolver<'_> {

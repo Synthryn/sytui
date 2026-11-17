@@ -286,10 +286,7 @@ impl EngineState {
                 .remove(child)
                 .ok_or_else(|| EngineError::internal("retained subtree node disappeared"))?;
             let bytes = if budget.is_some() {
-                super::rich_residency::rich_node_bytes(
-                    &node,
-                    crate::rich_style_budget::RichStyleMeasure::Resident,
-                )?
+                super::rich_residency::rich_node_bytes(&node, crate::RichStyleMeasure::Resident)?
             } else {
                 0
             };
@@ -310,7 +307,7 @@ impl EngineState {
                 Ok(())
             })();
             drop(node);
-            crate::rich_style_budget::release_rich(budget, bytes)?;
+            crate::release_rich(budget, bytes)?;
             result?;
         }
         Ok(true)

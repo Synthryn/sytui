@@ -632,6 +632,7 @@ dependencies = [
  "png",
  "sha2",
  "skrifa",
+ "sytui-engine-core",
  "sytui-protocol",
  "taffy",
  "tiny-skia",
@@ -639,6 +640,13 @@ dependencies = [
  "unicode-segmentation",
  "unicode-width",
  "zune-jpeg",
+]
+
+[[package]]
+name = "sytui-engine-core"
+version = "0.0.0"
+dependencies = [
+ "sytui-protocol",
 ]
 
 [[package]]

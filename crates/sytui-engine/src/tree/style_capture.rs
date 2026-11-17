@@ -59,10 +59,7 @@ pub(super) struct CapturedClass {
 }
 
 impl StyleCaptureState {
-    pub(crate) fn rich_style_bytes(
-        &self,
-        measure: crate::rich_style_budget::RichStyleMeasure,
-    ) -> Option<usize> {
+    pub(crate) fn rich_style_bytes(&self, measure: crate::RichStyleMeasure) -> Option<usize> {
         self.class.as_ref().map_or(Some(0), |record| record.program.rich_style_bytes(measure))
     }
 }

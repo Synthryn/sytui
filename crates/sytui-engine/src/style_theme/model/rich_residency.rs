@@ -2,8 +2,8 @@ use super::{
     StyleComputedStyle, StyleDependencySet, StylePropertyId, StyleThemeDiagnostic,
     StyleTokenReference, StyleValueProvenance,
 };
-use crate::rich_style_budget::{RichStyleMeasure, vector_bytes};
 use crate::style_value_residency::{btree_entry_bytes, is_rich, property_map_bytes, string_bytes};
+use crate::{RichStyleMeasure, vector_bytes};
 
 impl StyleTokenReference {
     pub(crate) fn rich_storage_bytes(&self, measure: RichStyleMeasure) -> Option<usize> {

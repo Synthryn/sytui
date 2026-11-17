@@ -319,8 +319,7 @@ impl HandleArena {
     }
 
     /// Entries retained across every table; stays bounded for hosts that never reuse ids.
-    #[cfg(test)]
-    pub(crate) fn retained_entries(&self) -> usize {
+    pub fn retained_entries(&self) -> usize {
         self.slots.len() + self.free.len() + self.released.len() + self.retired.len()
     }
 

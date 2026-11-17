@@ -231,7 +231,7 @@ fn post_assembly_transition_output_refusal_retires_borrowed_and_owned_candidates
     let mut probe = PeakQuota { held: 0, peak: 0, limit: 4 * 1024 * 1024 };
     {
         let mut parent = Some(&mut probe as &mut dyn RichStyleBudget);
-        let mut scope = crate::rich_style_budget::RichStyleScope::new(&mut parent);
+        let mut scope = crate::RichStyleScope::new(&mut parent);
         let (input, _) =
             super::super::assembly::assemble(&node, &theme, catalog, context, &mut scope)
                 .expect("complete source assembly");

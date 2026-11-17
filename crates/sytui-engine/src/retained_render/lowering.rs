@@ -141,8 +141,7 @@ pub(super) fn build_paint_nodes(
                     ))
                 },
             )?;
-        crate::rich_style_budget::reserve_rich(rich_budget, bytes)
-            .map_err(FramePipelineError::Engine)?;
+        crate::reserve_rich(rich_budget, bytes).map_err(FramePipelineError::Engine)?;
         let gradient = PaintNode::Gradient(
             crate::Gradient::new(
                 bounds,
@@ -306,8 +305,7 @@ pub(super) fn build_paint_nodes(
             // Single-clip validation's depth scratch dies before the immutable clip is allocated.
             let bytes =
                 core::mem::size_of::<PaintClip>() + core::mem::size_of::<Option<PaintRect>>();
-            crate::rich_style_budget::reserve_rich(rich_budget, bytes)
-                .map_err(FramePipelineError::Engine)?;
+            crate::reserve_rich(rich_budget, bytes).map_err(FramePipelineError::Engine)?;
             core::mem::size_of::<Option<PaintRect>>() + core::mem::size_of::<usize>()
         } else {
             0

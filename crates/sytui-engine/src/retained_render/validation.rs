@@ -589,8 +589,7 @@ fn style_gradient(
                 "rich style conversion size overflowed",
             ))
         })?;
-    crate::rich_style_budget::reserve_rich(rich_budget, bytes)
-        .map_err(FramePipelineError::Engine)?;
+    crate::reserve_rich(rich_budget, bytes).map_err(FramePipelineError::Engine)?;
     if chain.is_empty() {
         return Ok(Some(value.clone()));
     }

@@ -34,10 +34,7 @@ pub type PaintIr = PaintList;
 pub type PaintIR = PaintList;
 
 impl PaintList {
-    pub(crate) fn rich_style_bytes(
-        &self,
-        measure: crate::rich_style_budget::RichStyleMeasure,
-    ) -> Option<usize> {
+    pub(crate) fn rich_style_bytes(&self, measure: crate::RichStyleMeasure) -> Option<usize> {
         rich_node_storage(&self.nodes, measure)
     }
 
@@ -271,11 +268,8 @@ impl<'a> IntoIterator for &'a PaintList {
     }
 }
 
-fn rich_node_storage(
-    nodes: &Vec<PaintNode>,
-    measure: crate::rich_style_budget::RichStyleMeasure,
-) -> Option<usize> {
-    use crate::rich_style_budget::vector_bytes;
+fn rich_node_storage(nodes: &Vec<PaintNode>, measure: crate::RichStyleMeasure) -> Option<usize> {
+    use crate::vector_bytes;
     let mut rich = false;
     let mut total = 0_usize;
     for node in nodes {

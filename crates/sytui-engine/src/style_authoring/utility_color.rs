@@ -2,7 +2,7 @@ use super::{
     AuthoringError, AuthoringResult, color,
     colors::{Colors, Mode, UtilityColor, palette_literal},
 };
-use crate::rich_style_budget::RichStyleScope;
+use crate::RichStyleScope;
 use crate::{PaintColor, StyleValue};
 
 pub(super) enum Plan<'a> {

@@ -1,5 +1,5 @@
-use crate::rich_style_budget::{RichStyleMeasure, reserve_rich_vector, vector_bytes};
 use crate::{EngineError, FramePipelineError, PaintNode, PaintRect, RichStyleBudget};
+use crate::{RichStyleMeasure, reserve_rich_vector, vector_bytes};
 
 pub(super) struct RichPaintNodes {
     pub(super) nodes: Vec<PaintNode>,
@@ -44,8 +44,7 @@ impl RichPaintNodes {
         let bytes = vector_bytes(&path.commands, RichStyleMeasure::Resident)
             .and_then(|bytes| bytes.checked_add(path.alt.as_ref().map_or(0, String::len)))
             .ok_or_else(overflow)?;
-        crate::rich_style_budget::reserve_rich(budget, bytes)
-            .map_err(FramePipelineError::Engine)?;
+        crate::reserve_rich(budget, bytes).map_err(FramePipelineError::Engine)?;
         self.push(PaintNode::Path(path), budget)
     }
 
@@ -147,9 +146,9 @@ pub(super) fn with_rich_scratch<T>(
     bytes: usize,
     operation: impl FnOnce() -> Result<T, FramePipelineError>,
 ) -> Result<T, FramePipelineError> {
-    crate::rich_style_budget::reserve_rich(budget, bytes).map_err(FramePipelineError::Engine)?;
+    crate::reserve_rich(budget, bytes).map_err(FramePipelineError::Engine)?;
     let result = operation();
-    crate::rich_style_budget::release_rich(budget, bytes).map_err(FramePipelineError::Engine)?;
+    crate::release_rich(budget, bytes).map_err(FramePipelineError::Engine)?;
     result
 }
 

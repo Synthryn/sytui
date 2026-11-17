@@ -561,11 +561,11 @@ impl<'catalog> StyleCache<'catalog> {
         if cacheable {
             if let Some(entry) = self.compilations.get(&id) {
                 if budget.is_some() {
-                    crate::rich_style_budget::reserve_rich(
+                    crate::reserve_rich(
                         budget,
                         entry
                             .compilation
-                            .rich_style_bytes(crate::rich_style_budget::RichStyleMeasure::Clone)
+                            .rich_style_bytes(crate::RichStyleMeasure::Clone)
                             .ok_or_else(rich::overflow)?,
                     )
                     .map_err(StyleCacheError::Resource)?;
@@ -636,7 +636,7 @@ impl<'catalog> StyleCache<'catalog> {
         self.retire_changes(before, budget)?;
         if budget.is_some() {
             let bytes = compilation
-                .rich_style_bytes(crate::rich_style_budget::RichStyleMeasure::Clone)
+                .rich_style_bytes(crate::RichStyleMeasure::Clone)
                 .ok_or_else(rich::overflow)?;
             if bytes != 0 {
                 let bytes = bytes
@@ -654,8 +654,7 @@ impl<'catalog> StyleCache<'catalog> {
                         >()?)
                     })
                     .ok_or_else(rich::overflow)?;
-                crate::rich_style_budget::reserve_rich(budget, bytes)
-                    .map_err(StyleCacheError::Resource)?;
+                crate::reserve_rich(budget, bytes).map_err(StyleCacheError::Resource)?;
             }
         }
         let compilation = compilation.clone();
@@ -756,10 +755,7 @@ impl<'catalog> StyleCache<'catalog> {
 }
 
 impl StyleCache<'_> {
-    pub(crate) fn rich_style_bytes(
-        &self,
-        measure: crate::rich_style_budget::RichStyleMeasure,
-    ) -> Option<usize> {
+    pub(crate) fn rich_style_bytes(&self, measure: crate::RichStyleMeasure) -> Option<usize> {
         use crate::style_value_residency::btree_entry_bytes;
         let mut bytes = 0_usize;
         for entry in self.compilations.values() {

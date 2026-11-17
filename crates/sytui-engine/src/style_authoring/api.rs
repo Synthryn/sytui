@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
 use super::{AuthoringError, AuthoringResult, assembly};
-use crate::rich_style_budget::RichStyleScope;
+use crate::RichStyleScope;
 use crate::{EngineError, EngineResult, RichStyleBudget, StyleCacheContext, StyleCascade};
 use sytui_protocol::{PropertyValue, StyleAuthoring};
 

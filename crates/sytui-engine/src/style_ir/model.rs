@@ -469,16 +469,11 @@ impl StyleIR {
 }
 
 impl StyleIR {
-    pub(crate) fn rich_style_bytes(
-        &self,
-        measure: crate::rich_style_budget::RichStyleMeasure,
-    ) -> Option<usize> {
+    pub(crate) fn rich_style_bytes(&self, measure: crate::RichStyleMeasure) -> Option<usize> {
         match self.paint.gradient() {
             Some(value) => match measure {
-                crate::rich_style_budget::RichStyleMeasure::Resident => {
-                    Some(value.owned_capacity_bytes())
-                }
-                crate::rich_style_budget::RichStyleMeasure::Clone => value
+                crate::RichStyleMeasure::Resident => Some(value.owned_capacity_bytes()),
+                crate::RichStyleMeasure::Clone => value
                     .stops()
                     .len()
                     .checked_mul(core::mem::size_of::<sytui_protocol::StyleGradientStop>()),

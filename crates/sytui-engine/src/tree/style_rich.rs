@@ -1,10 +1,10 @@
 use super::rich_residency::{rich_entry_storage, rich_map_bytes};
-use crate::rich_style_budget::{RichStyleMeasure, RichStyleScope, release_rich, reserve_rich};
 use crate::style_ir::StyleIR;
 use crate::{
     EngineError, EngineResult, RichStyleBudget, StyleCacheContext, StyleCatalog, StyleColorDepth,
     StyleDynamicClassCompiler, StyleProgram, StylePropertyId, StyleTheme, StyleValue,
 };
+use crate::{RichStyleMeasure, RichStyleScope, release_rich, reserve_rich};
 use std::collections::{BTreeMap, BTreeSet};
 use sytui_protocol::PropertyValue;
 

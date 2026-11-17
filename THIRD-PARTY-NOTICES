@@ -3,8 +3,8 @@ SyTUI source attribution is provided separately in LICENSE; no upstream project 
 
 # Locked native dependency inventory
 
-- Cargo.lock SHA-256: 30dd4e2261879afb9f4fcfbbe3c2ce4782393eb220c0d48684a850c1ec370ee5
-- Inventory SHA-256: 9faa8bd2420a9a0dae553c044c7c94ddb97998bbabb84f7f7156643bec399e1c
+- Cargo.lock SHA-256: 4f07c8886b09937dd06bbc2c92a2f535fe7a96f9235bd4947924fc2079a78fa4
+- Inventory SHA-256: 3bfce50e28efcdae08e073399b7a520a7aa10b11ff739ace3086e190be164fc3
 
 ## adler2 2.0.1
 

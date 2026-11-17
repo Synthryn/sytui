@@ -121,7 +121,7 @@ impl FramePaintSnapshot {
     }
 
     pub(crate) fn rich_style_bytes(&self) -> Option<usize> {
-        self.paint.rich_style_bytes(crate::rich_style_budget::RichStyleMeasure::Resident)
+        self.paint.rich_style_bytes(crate::RichStyleMeasure::Resident)
     }
 }
 

@@ -25,7 +25,7 @@ fn utility_alias_expansion_preserves_groups_prefixes_and_utf16_names() {
     let node = super::super::node::Node::read(&node_source).expect("node");
     let mut quota = Quota { held: 0, limit: 4 * 1024 * 1024 };
     let mut parent = Some(&mut quota as &mut dyn RichStyleBudget);
-    let mut scope = crate::rich_style_budget::RichStyleScope::new(&mut parent);
+    let mut scope = crate::RichStyleScope::new(&mut parent);
     let leaves = super::super::utility_source::expand(&node, &theme, &mut scope).expect("expanded");
     let expected =
         [("hover:px-2", 0, 0), ("hover:w-4", 0, 1), ("p-1", 0, 2), ("p-3", 1, 3), ("p-5", 1, 4)];
@@ -60,7 +60,7 @@ fn alias_cycles_and_expansion_exhaustion_refund_partial_leaves() {
         let node = super::super::node::Node::read(&source).expect("node");
         let mut quota = Quota { held: 0, limit: 4 * 1024 * 1024 };
         let mut parent = Some(&mut quota as &mut dyn RichStyleBudget);
-        let mut scope = crate::rich_style_budget::RichStyleScope::new(&mut parent);
+        let mut scope = crate::RichStyleScope::new(&mut parent);
         assert!(matches!(
             super::super::utility_source::expand(&node, &theme, &mut scope),
             Err(AuthoringError::Invalid(_))
@@ -77,7 +77,7 @@ fn admitted_utility_compilation_settles_parser_and_slot_owners() {
     let catalog = crate::canonical_style_catalog().expect("catalogue");
     let mut quota = Quota { held: 0, limit: 4 * 1024 * 1024 };
     let mut parent = Some(&mut quota as &mut dyn RichStyleBudget);
-    let mut scope = crate::rich_style_budget::RichStyleScope::new(&mut parent);
+    let mut scope = crate::RichStyleScope::new(&mut parent);
     for (source, prefixes) in [("p-2", 0), ("hover:p-2", 5)] {
         let compiled =
             crate::style_value_compiler::compile_single_admitted(catalog, source, &mut scope)
@@ -121,7 +121,7 @@ fn admitted_utility_compilation_settles_parser_and_slot_owners() {
     assert_eq!(quota.held, 0);
     let mut tiny = Quota { held: 0, limit: 1 };
     let mut parent = Some(&mut tiny as &mut dyn RichStyleBudget);
-    let mut scope = crate::rich_style_budget::RichStyleScope::new(&mut parent);
+    let mut scope = crate::RichStyleScope::new(&mut parent);
     assert!(
         crate::style_value_compiler::compile_single_admitted(catalog, "p-2", &mut scope).is_err()
     );
@@ -152,7 +152,7 @@ fn prepared_utilities_preserve_family_variant_and_group_precedence() {
             .with_local_mouse(mouse);
         let mut quota = Quota { held: 0, limit: 4 * 1024 * 1024 };
         let mut parent = Some(&mut quota as &mut dyn RichStyleBudget);
-        let mut scope = crate::rich_style_budget::RichStyleScope::new(&mut parent);
+        let mut scope = crate::RichStyleScope::new(&mut parent);
         let prepared = super::super::utility::prepare(&node, &theme, catalog, context, &mut scope)
             .expect("prepared utilities");
         assert_eq!(
@@ -180,7 +180,7 @@ fn responsive_utility_precedence_and_inactive_errors_remain_native() {
         StyleCacheContext::new().with_viewport(LayoutViewport { columns: 800, rows: 24 }, 1);
     let mut quota = Quota { held: 0, limit: 4 * 1024 * 1024 };
     let mut parent = Some(&mut quota as &mut dyn RichStyleBudget);
-    let mut scope = crate::rich_style_budget::RichStyleScope::new(&mut parent);
+    let mut scope = crate::RichStyleScope::new(&mut parent);
     let bytes = root_packet(
         1,
         record(vec![("utilities", text("max-sm:p-2 max-lg:p-4 p-1 sm:p-3 md:p-5"))]),
@@ -231,7 +231,7 @@ fn prepared_unit_thresholds_use_numeric_order_and_native_evidence() {
         let node = super::super::node::Node::read(&source).expect("node");
         let mut quota = Quota { held: 0, limit: 4 * 1024 * 1024 };
         let mut parent = Some(&mut quota as &mut dyn RichStyleBudget);
-        let mut scope = crate::rich_style_budget::RichStyleScope::new(&mut parent);
+        let mut scope = crate::RichStyleScope::new(&mut parent);
         let prepared = super::super::utility::prepare(&node, &theme, catalog, context, &mut scope)
             .expect("unit thresholds");
         assert_eq!(
@@ -257,7 +257,7 @@ fn utility_color_names_preserve_namespace_and_alias_precedence() {
     let mut colors = Colors::new(&theme, false, StyleColorDepth::TrueColor);
     let mut quota = Quota { held: 0, limit: 4 * 1024 * 1024 };
     let mut parent = Some(&mut quota as &mut dyn RichStyleBudget);
-    let mut scope = crate::rich_style_budget::RichStyleScope::new(&mut parent);
+    let mut scope = crate::RichStyleScope::new(&mut parent);
     let blue = StyleValue::SemanticColor(StyleSemanticColor::Ansi16(4));
     let red500 = StyleValue::Color(PaintColor::rgb(251, 44, 54));
     for (name, kind, expected) in [
@@ -337,7 +337,7 @@ fn inactive_or_monochrome_utility_colors_still_require_valid_declared_sources() 
     }
     let mut quota = Quota { held: 0, limit: 1 };
     let mut parent = Some(&mut quota as &mut dyn RichStyleBudget);
-    let mut scope = crate::rich_style_budget::RichStyleScope::new(&mut parent);
+    let mut scope = crate::RichStyleScope::new(&mut parent);
     assert!(matches!(
         colors.utility("missing", UtilityColor::Text, &mut scope),
         Err(AuthoringError::Invalid(_))
@@ -382,7 +382,7 @@ fn utility_execution_transfers_values_into_shared_cascade() {
         .with_local_mouse(true);
     let mut quota = Quota { held: 0, limit: 4 * 1024 * 1024 };
     let mut parent = Some(&mut quota as &mut dyn RichStyleBudget);
-    let mut scope = crate::rich_style_budget::RichStyleScope::new(&mut parent);
+    let mut scope = crate::RichStyleScope::new(&mut parent);
     let prepared = super::super::utility::prepare(&node, &theme, catalog, context, &mut scope)
         .expect("prepared");
     let mut colors = Colors::new(&theme, false, StyleColorDepth::TrueColor);
@@ -460,7 +460,7 @@ fn axis_padding_utilities_beat_the_shorthand_in_either_class_order() {
         let node = super::super::node::Node::read(&source).expect("node");
         let mut quota = Quota { held: 0, limit: 4 * 1024 * 1024 };
         let mut parent = Some(&mut quota as &mut dyn RichStyleBudget);
-        let mut scope = crate::rich_style_budget::RichStyleScope::new(&mut parent);
+        let mut scope = crate::RichStyleScope::new(&mut parent);
         let prepared = super::super::utility::prepare(
             &node,
             &theme,
@@ -515,7 +515,7 @@ fn utility_execution_refuses_invalid_inactive_values_and_output_quota_exhaustion
         let node = super::super::node::Node::read(&source).expect("node");
         let mut quota = Quota { held: 0, limit: 4 * 1024 * 1024 };
         let mut parent = Some(&mut quota as &mut dyn RichStyleBudget);
-        let mut scope = crate::rich_style_budget::RichStyleScope::new(&mut parent);
+        let mut scope = crate::RichStyleScope::new(&mut parent);
         let prepared = super::super::utility::prepare(
             &node,
             &theme,

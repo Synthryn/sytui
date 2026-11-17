@@ -9,8 +9,7 @@ use super::{
 };
 use crate::{
     ConditionError, ConditionState, ConditionTarget, ROOT_THEME_SCOPE, RichStyleBudget,
-    StyleRelationshipMutation, ThemeScopeId,
-    rich_style_budget::{RichStyleMeasure, release_rich, reserve_rich},
+    RichStyleMeasure, StyleRelationshipMutation, ThemeScopeId, release_rich, reserve_rich,
     style_css::{
         LoweredDeclaration, LoweredSet,
         contract::{Condition, ProgramRecord, Subject},

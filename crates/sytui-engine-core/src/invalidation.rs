@@ -239,7 +239,7 @@ impl DirtyState {
         self.hit_test_revision
     }
 
-    pub(crate) fn mark(&mut self, flags: DirtyFlags, revision: InvalidationRevision) {
+    pub fn mark(&mut self, flags: DirtyFlags, revision: InvalidationRevision) {
         self.flags |= flags;
         for kind in flags.iter() {
             match kind {
@@ -253,7 +253,7 @@ impl DirtyState {
         }
     }
 
-    pub(crate) fn clear(&mut self, flags: DirtyFlags) {
+    pub fn clear(&mut self, flags: DirtyFlags) {
         self.flags = self.flags.difference(flags);
     }
 }
