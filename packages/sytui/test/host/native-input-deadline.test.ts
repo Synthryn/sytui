@@ -254,7 +254,7 @@ describe("native PTY input deadline", () => {
     refreshNativeInputDeadline(state, ingress, 100);
     expect(state.atMs).toBe(5_100);
     expect(parser.feed("A\u001b", { atMs: 1_000 })).toEqual([
-      { type: "key", key: "up", modifiers: [], routeGeneration: "1" },
+      { type: "key", key: "ArrowUp", modifiers: [], eventType: "press", routeGeneration: "1" },
     ]);
     generation += 1;
     timeoutMs = 50;

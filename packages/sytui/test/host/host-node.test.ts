@@ -110,7 +110,7 @@ describe("SyTUI Node host", () => {
 
     await expect(read).resolves.toMatchObject({
       outcome: "events",
-      events: [{ type: "key", key: "escape", modifiers: [] }],
+      events: [{ type: "key", key: "Escape", modifiers: [] }],
       error: null,
     });
     expect(cancellations).toBe(1);

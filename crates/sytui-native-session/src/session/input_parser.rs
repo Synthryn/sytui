@@ -24,6 +24,8 @@ use super::*;
 pub struct NativeInputParserOptions {
     pub route_generation: Option<String>,
     pub max_input_bytes: Option<u32>,
+    pub max_events_per_feed: Option<u32>,
+    pub max_text_bytes: Option<u32>,
     pub sequence_timeout_ms: Option<u32>,
     pub standalone_escape_timeout_ms: Option<u32>,
 }
@@ -55,9 +57,18 @@ impl NativeInputParser {
     /// Returns an invalid-input error for zero or unsafe limits or a malformed route.
     pub fn new(options: NativeInputParserOptions) -> BindingResult<Self> {
         let mut limits = InputParserLimits::default();
+        let size = |value: u32| {
+            usize::try_from(value)
+                .map_err(|_| BindingError::invalid_input("input parser limit is out of range"))
+        };
         if let Some(bytes) = options.max_input_bytes {
-            limits.max_input_bytes = usize::try_from(bytes)
-                .map_err(|_| BindingError::invalid_input("maxInputBytes is out of range"))?;
+            limits.max_input_bytes = size(bytes)?;
+        }
+        if let Some(events) = options.max_events_per_feed {
+            limits.max_events_per_feed = size(events)?;
+        }
+        if let Some(bytes) = options.max_text_bytes {
+            limits.max_text_bytes = size(bytes)?;
         }
         if let Some(timeout) = options.sequence_timeout_ms {
             limits.sequence_timeout_ms = u64::from(timeout);
@@ -243,6 +254,8 @@ mod tests {
         NativeInputParser::new(NativeInputParserOptions {
             route_generation: Some(route.to_owned()),
             max_input_bytes: None,
+            max_events_per_feed: None,
+            max_text_bytes: None,
             sequence_timeout_ms: None,
             standalone_escape_timeout_ms: None,
         })

@@ -56,7 +56,7 @@ function reader(reads: readonly NodeTerminalHandleReadResult[]): {
 }
 
 describe("SyTUI classic input read boundary", () => {
-  it("returns one receipt for a split Alt+Ctrl classic key", async () => {
+  it("returns one receipt for a split Escape-prefixed control byte", async () => {
     const fixture = reader([
       { outcome: "input", input: Uint8Array.of(0x1b) },
       { outcome: "input", input: Uint8Array.of(0x0e) },
@@ -67,7 +67,15 @@ describe("SyTUI classic input read boundary", () => {
     const receipt: NodeHostReadReceipt = await fixture.host.read();
     expect(receipt).toEqual({
       outcome: "events",
-      events: [{ type: "key", key: "n", modifiers: ["alt", "ctrl"], routeGeneration: "1" }],
+      events: [
+        {
+          type: "control",
+          kind: "c0",
+          command: "escape-0e",
+          recognized: false,
+          routeGeneration: "1",
+        },
+      ],
       error: null,
     });
     await expect(fixture.host.read()).resolves.toMatchObject({

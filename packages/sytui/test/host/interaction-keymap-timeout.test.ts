@@ -167,7 +167,9 @@ describe("SyTUI live composite-key timeout", () => {
     const first = parser.feed(Uint8Array.of(0x18), { atMs: 10 });
     const second = parser.feed(Uint8Array.of(0x6e), { atMs: 11 });
 
-    expect(first).toEqual([{ type: "key", key: "x", modifiers: ["ctrl"], routeGeneration: "0" }]);
+    expect(first).toEqual([
+      { type: "key", key: "x", modifiers: ["ctrl"], eventType: "press", routeGeneration: "0" },
+    ]);
     expect(second).toEqual([{ type: "text", text: "n", routeGeneration: "0" }]);
     expect(host.dispatch(firstEvent(first))).toMatchObject({
       ok: true,

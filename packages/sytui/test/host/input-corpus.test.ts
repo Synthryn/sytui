@@ -71,7 +71,15 @@ const CORPUS: readonly InputCorpusCase[] = [
   {
     name: "split csi modifier key",
     input: bytes(`${ESC}[1;5A`),
-    expected: [{ type: "key", key: "up", modifiers: ["ctrl"], routeGeneration: "0" }],
+    expected: [
+      {
+        type: "key",
+        key: "ArrowUp",
+        modifiers: ["ctrl"],
+        eventType: "press",
+        routeGeneration: "0",
+      },
+    ],
     splitAt: [1, 2, 4, 5],
   },
   {
@@ -91,7 +99,7 @@ const CORPUS: readonly InputCorpusCase[] = [
     input: bytes(`before${ESC}[99;5uafter`),
     expected: [
       text("before"),
-      { type: "key", key: "c", modifiers: ["ctrl"], routeGeneration: "0" },
+      { type: "key", key: "c", modifiers: ["ctrl"], eventType: "press", routeGeneration: "0" },
       text("after"),
     ],
     splitAt: [1, 7, 9, 12],
@@ -123,7 +131,7 @@ const CORPUS: readonly InputCorpusCase[] = [
     input: bytes(`before${ESC}[27;5;99~after`),
     expected: [
       text("before"),
-      { type: "key", key: "c", modifiers: ["ctrl"], routeGeneration: "0" },
+      { type: "key", key: "c", modifiers: ["ctrl"], eventType: "press", routeGeneration: "0" },
       text("after"),
     ],
     splitAt: [1, 7, 10, 14],

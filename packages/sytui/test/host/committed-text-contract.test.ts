@@ -53,6 +53,7 @@ describe("committed text and native IME input", () => {
         type: "key" as const,
         key,
         modifiers: [],
+        eventType: "press" as const,
         text,
         routeGeneration: "0",
       };

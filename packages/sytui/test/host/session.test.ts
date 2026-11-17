@@ -242,7 +242,7 @@ describe("SyTUI terminal session", () => {
     const result = session.feedInput(new TextEncoder().encode("abc"), { atMs: 1 });
     expect(result.acceptedBytes).toBe(2);
     expect(result.remainder).toEqual(Uint8Array.of(99));
-    expect(result.events).toEqual([...result]);
+    expect(result.events).toBe(result);
     await session.close();
   });
 
@@ -270,6 +270,9 @@ describe("SyTUI terminal session", () => {
         text: "再入力",
         composition: "end",
         compositionCursor: 3,
+        preedit: "再入力",
+        selectionStart: 3,
+        selectionEnd: 3,
         routeGeneration: "0",
       },
     ]);
@@ -327,7 +330,8 @@ describe("SyTUI terminal session", () => {
       recoveryState: "none",
     });
 
-    expect(harness.session.signal("window-change", -1)).toMatchObject([
+    harness.session.feedInput("seed", { atMs: 10 });
+    expect(harness.session.signal("window-change", 5)).toMatchObject([
       { type: "error", code: "SYTUI_INPUT_INVALID_TIMESTAMP" },
     ]);
     expect(harness.session.snapshot).toMatchObject({

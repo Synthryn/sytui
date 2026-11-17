@@ -27,6 +27,8 @@ impl NativeInputParser {
         let options = options.unwrap_or(NativeInputParserOptions {
             route_generation: None,
             max_input_bytes: None,
+            max_events_per_feed: None,
+            max_text_bytes: None,
             sequence_timeout_ms: None,
             standalone_escape_timeout_ms: None,
         });

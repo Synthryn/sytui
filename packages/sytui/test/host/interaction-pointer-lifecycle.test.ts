@@ -132,6 +132,14 @@ function asyncCancellationHandler(
   };
 }
 
+const NATIVE_WHEEL_POINTER = {
+  contactCount: 1,
+  contactPolicy: "single-primary",
+  device: "unknown",
+  isPrimary: true,
+  pointerId: 0,
+} as const;
+
 describe("SyTUI pointer lifecycle host bridge", () => {
   it("dispatches drag press, move, release, and cancel commands with bounded metadata", () => {
     const invocations: Parameters<InputInteractionCommandHandler>[0][] = [];
@@ -649,6 +657,7 @@ describe("SyTUI pointer lifecycle host bridge", () => {
     expect(invocations.map((invocation) => invocation.pointer)).toEqual([
       {
         phase: "wheel",
+        ...NATIVE_WHEEL_POINTER,
         column: 3,
         row: 2,
         deltaColumn: 0,
@@ -657,6 +666,7 @@ describe("SyTUI pointer lifecycle host bridge", () => {
       },
       {
         phase: "wheel",
+        ...NATIVE_WHEEL_POINTER,
         column: 3,
         row: 2,
         deltaColumn: 0,
@@ -665,6 +675,7 @@ describe("SyTUI pointer lifecycle host bridge", () => {
       },
       {
         phase: "wheel",
+        ...NATIVE_WHEEL_POINTER,
         column: 3,
         row: 2,
         deltaColumn: -1,
@@ -673,6 +684,7 @@ describe("SyTUI pointer lifecycle host bridge", () => {
       },
       {
         phase: "wheel",
+        ...NATIVE_WHEEL_POINTER,
         column: 3,
         row: 2,
         deltaColumn: 1,

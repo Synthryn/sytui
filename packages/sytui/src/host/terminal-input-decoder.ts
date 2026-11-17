@@ -11,6 +11,27 @@ import { invalidNativeArtifact } from "./native-loader-error.ts";
 import type { NativeInputParserHandle } from "./native-session-types.ts";
 
 const ENCODER = new TextEncoder();
+
+/** An event array that also carries the feed's byte accounting without enumerable extras. */
+class FeedResult extends Array<InputParserEvent> implements InputParserFeedResult {
+  declare readonly events: readonly InputParserEvent[];
+  declare readonly acceptedBytes: number;
+  declare readonly remainder: Uint8Array;
+
+  static get [Symbol.species](): ArrayConstructor {
+    return Array;
+  }
+
+  constructor(events: readonly InputParserEvent[], acceptedBytes: number, remainder: Uint8Array) {
+    super(...events);
+    Object.defineProperties(this, {
+      events: { value: this, enumerable: false },
+      acceptedBytes: { value: acceptedBytes, enumerable: false },
+      remainder: { value: remainder, enumerable: false },
+    });
+    Object.freeze(this);
+  }
+}
 const ARTIFACT = "NativeInputParser";
 
 export interface TerminalInputDecoderOptions {
@@ -39,6 +60,10 @@ export class TerminalInputDecoder {
     this.#native = new NativeInputParser({
       ...(routeGeneration === undefined ? {} : { routeGeneration }),
       ...(limits?.maxInputBytes === undefined ? {} : { maxInputBytes: limits.maxInputBytes }),
+      ...(limits?.maxEventsPerFeed === undefined
+        ? {}
+        : { maxEventsPerFeed: limits.maxEventsPerFeed }),
+      ...(limits?.maxTextBytes === undefined ? {} : { maxTextBytes: limits.maxTextBytes }),
       ...(limits?.sequenceTimeoutMs === undefined
         ? {}
         : { sequenceTimeoutMs: limits.sequenceTimeoutMs }),
@@ -62,13 +87,10 @@ export class TerminalInputDecoder {
   feed(input: Uint8Array | string, options: InputParserFeedOptions = {}): InputParserFeedResult {
     const bytes = typeof input === "string" ? ENCODER.encode(input) : input;
     const batch = this.#native.feed(bytes, this.#time(options.atMs), options.routeGeneration);
-    const events = nativeParserEvents(batch.events, ARTIFACT, invalid);
-    return Object.freeze(
-      Object.assign([...events], {
-        events,
-        acceptedBytes: batch.accepted,
-        remainder: new Uint8Array(batch.remainder),
-      }),
+    return new FeedResult(
+      nativeParserEvents(batch.events, ARTIFACT, invalid),
+      batch.accepted,
+      new Uint8Array(batch.remainder),
     );
   }
 

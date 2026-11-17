@@ -19,6 +19,8 @@ export interface NativeSessionOptions {
 export interface NativeInputParserOptions {
   readonly routeGeneration?: string;
   readonly maxInputBytes?: number;
+  readonly maxEventsPerFeed?: number;
+  readonly maxTextBytes?: number;
   readonly sequenceTimeoutMs?: number;
   readonly standaloneEscapeTimeoutMs?: number;
 }
