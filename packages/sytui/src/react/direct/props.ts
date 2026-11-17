@@ -77,8 +77,26 @@ export function isTextContent(children: unknown): boolean {
  * input (no `value`) shows `typed` once the host edited it, else `defaultValue`.
  */
 export function inputText(props: Props, typed?: string): string {
-  const value = stringOf(props.value ?? typed ?? props.defaultValue);
+  const value = inputValue(props, typed);
   return value.length === 0 ? stringOf(props.placeholder) : value;
+}
+
+/** The UTF-8 length of the first `units` UTF-16 units of `text`, cut at a whole character. */
+export function utf8Offset(text: string, units: number): number {
+  let bytes = 0;
+  for (let at = 0; at < units && at < text.length;) {
+    const point = text.codePointAt(at) ?? 0;
+    const size = point > 0xffff ? 2 : 1;
+    if (at + size > units) break;
+    bytes += point < 0x80 ? 1 : point < 0x800 ? 2 : point < 0x10000 ? 3 : 4;
+    at += size;
+  }
+  return bytes;
+}
+
+/** The text of an `input` the caret offsets index: the value, not the placeholder. */
+export function inputValue(props: Props, typed?: string): string {
+  return stringOf(props.value ?? typed ?? props.defaultValue);
 }
 
 function stringOf(value: unknown): string {
@@ -176,7 +194,7 @@ function scalar(name: string, value: unknown): SlicePropertyValue | null {
   return { kind: "integer", value: integer };
 }
 
-function samePropertyValue(left: SlicePropertyValue, right: SlicePropertyValue): boolean {
+export function samePropertyValue(left: SlicePropertyValue, right: SlicePropertyValue): boolean {
   return left.kind === right.kind && Object.is(left.value, right.value);
 }
 
