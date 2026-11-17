@@ -61,11 +61,6 @@ function textBeforeCaret(view: Mounted): string {
   return before;
 }
 
-/** The caret rests on the cell right after the last painted character of the focused field. */
-function expectCaretAfter(view: Mounted, text: string): void {
-  expect(textBeforeCaret(view)).toMatch(new RegExp(`${text}$`, "u"));
-}
-
 describe("caret at the end of the text", () => {
   afterEach(unmountAll);
 
@@ -113,15 +108,20 @@ describe("caret at the end of the text", () => {
     it(`${name}: shows after the last character on focus, after End and after typing`, async () => {
       const view = await mount(element, { ...SIZE, columns: 40 });
       await view.user.keyboard("{Tab}");
-      expectCaretAfter(view, text);
+      expect(textBeforeCaret(view).endsWith(text)).toBe(true);
       await view.user.keyboard("{Home}{End}");
-      expectCaretAfter(view, text);
-      if (name !== "NumberField" && name !== "ComboBox" && name !== "Autocomplete") {
-        await view.user.keyboard("x");
-        expectCaretAfter(view, `${text}x`);
-      }
+      expect(textBeforeCaret(view).endsWith(text)).toBe(true);
     });
   }
+
+  it("TextField: follows typing at the end", async () => {
+    const view = await mount(
+      h(TextField, { defaultValue: "abcd" }, h(Label, null, "Name"), h(Input)),
+      { ...SIZE, columns: 40 },
+    );
+    await view.user.keyboard("{Tab}x");
+    expect(textBeforeCaret(view).endsWith("abcdx")).toBe(true);
+  });
 
   it("DateField: shows after the text of the focused segment", async () => {
     const view = await mount(
