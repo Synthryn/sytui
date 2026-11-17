@@ -118,7 +118,9 @@ function eventText(event: InputParserEvent): string {
 function requireListener(stream: FakeSshStream): (...arguments_: readonly unknown[]) => void {
   const listener = stream.listeners("data")[0];
   if (typeof listener !== "function") throw new Error("missing stream data listener");
-  return listener;
+  return (...arguments_) => {
+    Reflect.apply(listener, stream, arguments_);
+  };
 }
 
 function resolveResize(resolve: (() => void) | undefined): void {

@@ -1,4 +1,4 @@
-import { createHash, type Hash } from "node:crypto";
+import { createHash, type BinaryLike, type Encoding, type Hash } from "node:crypto";
 import { readFileSync } from "node:fs";
 
 import { Ajv2020 } from "ajv/dist/2020.js";
@@ -42,7 +42,9 @@ interface UnknownObject {
   readonly [key: string]: unknown;
 }
 
-function hasHashUpdate(value: unknown): value is { update: Hash["update"] } {
+type HashUpdate = (data: BinaryLike, inputEncoding?: Encoding) => Hash;
+
+function hasHashUpdate(value: unknown): value is { update: HashUpdate } {
   return (
     typeof value === "object" &&
     value !== null &&
@@ -51,12 +53,12 @@ function hasHashUpdate(value: unknown): value is { update: Hash["update"] } {
   );
 }
 
-function requireHashPrototype(value: unknown): { update: Hash["update"] } {
+function requireHashPrototype(value: unknown): { update: HashUpdate } {
   if (!hasHashUpdate(value)) throw new Error("hash prototype does not expose update");
   return value;
 }
 
-function hashChunkLength(chunk: Parameters<Hash["update"]>[0]): number {
+function hashChunkLength(chunk: BinaryLike): number {
   return typeof chunk === "string" ? chunk.length : chunk.byteLength;
 }
 
@@ -692,9 +694,9 @@ describe("SyTUI canonical boundary values", () => {
     const hashPrototype = requireHashPrototype(prototype);
     const originalUpdate = hashPrototype.update;
     const chunks: number[] = [];
-    hashPrototype.update = function (this: Hash, ...args: Parameters<typeof originalUpdate>) {
+    hashPrototype.update = function (this: Hash, ...args: Parameters<HashUpdate>) {
       chunks.push(hashChunkLength(args[0]));
-      return originalUpdate.apply(this, args);
+      return originalUpdate.call(this, ...args);
     };
     try {
       const escaped = "\u0001".repeat(100_000);

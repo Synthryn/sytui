@@ -1,3 +1,4 @@
+import { TextDecoder, TextEncoder } from "node:util";
 import {
   ACCESSIBILITY_BRIDGE_REVISION,
   decodeAccessibilityBridgeMessage,
