@@ -231,41 +231,35 @@ export type InlineStyleProperty =
 
 /** Scalar registry projection for utility-source authoring. */
 export const INLINE_STYLE_CATALOG: readonly InlineStylePropertyMetadata[] = Object.freeze([
-  ...LENGTH_PROPERTIES.map(
-    (name): InlineStylePropertyMetadata => ({
-      name,
-      valueKind: "length",
-      bounds: lengthBounds(name),
-    }),
-  ),
-  ...INTEGER_PROPERTIES.map(
-    (name): InlineStylePropertyMetadata => ({
-      name,
-      valueKind: "integer",
-      bounds: integerBounds(name),
-    }),
-  ),
-  ...BOOLEAN_PROPERTIES.map(
-    (name): InlineStylePropertyMetadata => ({ name, valueKind: "boolean" }),
-  ),
-  ...TEXT_PROPERTIES.map(
-    (name): InlineStylePropertyMetadata => ({
-      name,
-      valueKind: "text",
-      maxBytes: textMaxBytes(name),
-    }),
-  ),
+  ...LENGTH_PROPERTIES.map((name): InlineStylePropertyMetadata => ({
+    name,
+    valueKind: "length",
+    bounds: lengthBounds(name),
+  })),
+  ...INTEGER_PROPERTIES.map((name): InlineStylePropertyMetadata => ({
+    name,
+    valueKind: "integer",
+    bounds: integerBounds(name),
+  })),
+  ...BOOLEAN_PROPERTIES.map((name): InlineStylePropertyMetadata => ({
+    name,
+    valueKind: "boolean",
+  })),
+  ...TEXT_PROPERTIES.map((name): InlineStylePropertyMetadata => ({
+    name,
+    valueKind: "text",
+    maxBytes: textMaxBytes(name),
+  })),
   ...COLOR_PROPERTIES.map((name): InlineStylePropertyMetadata => ({ name, valueKind: "color" })),
-  ...SEMANTIC_COLOR_PROPERTIES.map(
-    (name): InlineStylePropertyMetadata => ({ name, valueKind: "semantic-color" }),
-  ),
-  ...FIXED_POINT_PROPERTIES.map(
-    (name): InlineStylePropertyMetadata => ({
-      name,
-      valueKind: "fixed-point",
-      bounds: name === "opacity" ? [3, 0, 1_000] : [2, 1, 100_000],
-    }),
-  ),
+  ...SEMANTIC_COLOR_PROPERTIES.map((name): InlineStylePropertyMetadata => ({
+    name,
+    valueKind: "semantic-color",
+  })),
+  ...FIXED_POINT_PROPERTIES.map((name): InlineStylePropertyMetadata => ({
+    name,
+    valueKind: "fixed-point",
+    bounds: name === "opacity" ? [3, 0, 1_000] : [2, 1, 100_000],
+  })),
   ...Object.keys(ENUM_VALUES).map((name): InlineStylePropertyMetadata => {
     if (!isEnumProperty(name)) invalid("a supported canonical inline style property", name);
     return { name, valueKind: "enum", enumValues: ENUM_VALUES[name] };

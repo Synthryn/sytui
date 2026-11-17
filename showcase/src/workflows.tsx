@@ -240,11 +240,8 @@ const header = (name: (typeof COLUMNS)[number], width: number): ReactElement | n
     </Column>
   );
 
-const cell = (
-  person: Person,
-  name: (typeof COLUMNS)[number],
-  width: number,
-): ReactElement | null => (width < COLUMN_FITS[name] ? null : <Cell>{person[name]}</Cell>);
+const cell = (person: Person, name: (typeof COLUMNS)[number], width: number): ReactElement | null =>
+  width < COLUMN_FITS[name] ? null : <Cell>{person[name]}</Cell>;
 
 /** A searchable, sortable, selectable table whose rows open a detail Sheet. */
 export function PeopleTable(): ReactElement {

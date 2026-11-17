@@ -258,9 +258,8 @@ function foreignPublicationFixture() {
 
 describe("production publication root consumer", () => {
   it("waits for native application after a real host acceptance", async () => {
-    const consumer = realConsumer(
-      undefined,
-      (bytes): Promise<NodeHostWriteReceipt> => consumer.host.host.writeNativeOutput(bytes),
+    const consumer = realConsumer(undefined, (bytes): Promise<NodeHostWriteReceipt> =>
+      consumer.host.host.writeNativeOutput(bytes),
     );
     try {
       await consumer.app.start();

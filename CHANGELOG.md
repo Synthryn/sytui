@@ -133,7 +133,7 @@ All notable changes to SyTUI are recorded here. Every package is a private
   and checks budgets.
 - `run(<App />)` from `sytui` is the single application entry point. It owns one
   React root and the process boundary and returns `{ exit, waitUntilExit,
-rerender }`.
+  rerender }`.
 - `useApp`, `useClipboard`, `useCapabilities` and `useAction` in `@sytui/react`.
 - Kit components in `@sytui/react`: `GlyphIcon`, `Chip`, `NavItem`/`NavList`,
   `SearchField`, `ActionBar`, `Steps`, `StatusLine`, `Kbd`, `Stepper`,
