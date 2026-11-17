@@ -52,14 +52,14 @@ skipped with that reason; with `SYTUI_TEST_REQUIRE_PTY=1`, as in CI, it fails wi
 
 ## spec/
 
-| Script                                                                           | Purpose and caller                                                                                 |
-| -------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
-| `spec-hashes.mjs` (+ test)                                                       | Verifies the `spec/` hash ledger; `npm run spec:hashes`                                            |
-| (moved) `check-protocol-spec`, `generate-{contract,wire,style-source}-artifacts` | Live in `packages/sytui/scripts/spec/`; `sytui` `protocol:check`, `*:check`, `*:update` scripts    |
-| `generate-semantic-artifacts.mjs`                                                | Generates semantic-contract artifacts; `sytui` `semantic:*` scripts                                |
-| `generate-native-authoring-data.mjs`                                             | Generates the engine's style authoring data; `npm run native:authoring-data:check`                 |
+| Script                                                                           | Purpose and caller                                                                                      |
+| -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `spec-hashes.mjs` (+ test)                                                       | Verifies the `spec/` hash ledger; `npm run spec:hashes`                                                 |
+| (moved) `check-protocol-spec`, `generate-{contract,wire,style-source}-artifacts` | Live in `packages/sytui/scripts/spec/`; `sytui` `protocol:check`, `*:check`, `*:update` scripts         |
+| `generate-semantic-artifacts.mjs`                                                | Generates semantic-contract artifacts; `sytui` `semantic:*` scripts                                     |
+| `generate-native-authoring-data.mjs`                                             | Generates the engine's style authoring data; `npm run native:authoring-data:check`                      |
 | `generate-linebreak-tables.mjs` (+ test)                                         | Reproduces the Unicode line-break tables in `sytui-engine-text`; test imported by `check-rust.test.mjs` |
-| `generate-tailwind-records.mjs`                                                  | Compiler record fixtures for the contract test                                                     |
+| `generate-tailwind-records.mjs`                                                  | Compiler record fixtures for the contract test                                                          |
 
 ## build/
 
