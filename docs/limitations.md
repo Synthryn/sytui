@@ -1,0 +1,123 @@
+# Limitations
+
+What a terminal can and cannot do for a web-style interface, and why. SyTUI draws on two
+routes: the **Kitty route** (pixels, through the Kitty graphics protocol) and the **cell route**
+(styled text cells, the fallback every terminal supports). Each limitation has a stable id,
+`SYTUI_LIMIT_*`, that this page, the probe notes in [Tailwind support](tailwind-support.md) and
+development-mode warnings share.
+
+Every limitation has one cause:
+
+- **HARD**: the route cannot do it at all, whatever SyTUI builds.
+- **DESIGN**: a deliberate choice, such as snapping lengths to whole cells.
+- **ENGINE**: possible on the Kitty route, not built yet.
+- **UNKNOWN**: not probed or not measured; no claim is made.
+
+A class the engine accepts but cannot honour is dropped from the output; it never raises an error.
+The [Tailwind support](tailwind-support.md) table lists, per utility, whether each route
+measured an effect.
+
+## Hard limits of the cell route
+
+The cell route writes characters, foreground and background colours and text attributes into a
+grid. It has no pixels to blend, blur or place images in.
+
+| Id                                  | Utilities                                                                                    | Why                                                                                         |
+| ----------------------------------- | -------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| `SYTUI_LIMIT_CELL_FILTER`           | `blur-*`, `drop-shadow-*`, `backdrop-blur-*` and other `filter` and `backdrop-filter` values | Filters operate on pixels; a cell has one colour per layer.                                 |
+| `SYTUI_LIMIT_CELL_BLEND`            | `mix-blend-*`, `isolate`                                                                     | Blending needs the pixels underneath; a cell holds only its own colours.                    |
+| `SYTUI_LIMIT_CELL_SHADOW_TEXT`      | `text-shadow-*`                                                                              | A glyph has no second colour layer to hold a shadow.                                        |
+| `SYTUI_LIMIT_CELL_IMAGE_BACKGROUND` | `bg-[url(...)]`, image gradients beyond what cell colours express                            | Images need the graphics protocol. Use the Kitty route or an `Image` with a `cellFallback`. |
+
+## Design choices
+
+| Id                              | Behaviour                                                                                                                                                                                                            | Why                                                                                                                                                           |
+| ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `SYTUI_LIMIT_CELL_QUANTIZATION` | On the cell route every length snaps to whole cells (`1ch` wide, one row high); the Kitty route lays out in the same cells, so both routes have the same layout.                                                     | One layout for both routes; a half-cell has no cell representation.                                                                                           |
+| `SYTUI_LIMIT_CELL_TEXT_STYLE`   | `text-sm`, `text-xl`, `font-mono`, `tracking-*`, `leading-*` and other font-size, family, letter-spacing and line-height utilities are accepted and have no effect on the cell route. The terminal chooses the font. | Text in cells has the terminal's one font and one size. On the Kitty route `font-mono` works.                                                                 |
+| `SYTUI_LIMIT_HIT_TARGET`        | Checkbox, radio, switch, tag, menu item, tree row and quiet `sm` buttons reserve a 48 x 48 CSS px hit target as transparent padding; a filled `sm` button is compact and not expanded.                               | WCAG 2.2 AA asks for 24 x 24, AAA 44 x 44; SyTUI follows the 48 px of Material and Android. Pixel lengths resolve against the measured cell size, rounded up. |
+| `SYTUI_LIMIT_HIT_OVERLAP`       | A hit target cannot overlap its neighbour.                                                                                                                                                                           | The engine clips a child's hit region to its owner's box; a hit slop larger than the layout box needs an engine primitive.                                    |
+
+### Cell size
+
+The pixel route sizes everything from the terminal's reported cell size in pixels, which varies
+by terminal and font: the earlier recorded goldens show 10 x 22 and 17 x 37 pixels. A `px` length
+therefore covers a different number of cells on different terminals (a 48 px target is 2 rows at
+37 px, 3 rows at 16 px). Design with cell counts and `ch` and row units, not pixel counts.
+
+## Engine gaps (possible on the Kitty route, not built)
+
+| Id                                   | Utilities                                                                                     | State                                                                                                                                                                                   |
+| ------------------------------------ | --------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `SYTUI_LIMIT_ENGINE_TRANSFORM`       | `rotate-*`, `skew-*`, `origin-*`, `perspective-*`, `transform-gpu`, `rotate-x-*`              | `translate-*` and `scale-*` work on the Kitty route; the others are rejected. Transforms are not executed on the cell route.                                                            |
+| `SYTUI_LIMIT_ENGINE_EFFECTS`         | `mix-blend-*`, `drop-shadow-*`, `text-shadow-*`, `blur-*`, `backdrop-blur-*`, `bg-[url(...)]` | Rejected on the Kitty route today; they need the pixel compositor.                                                                                                                      |
+| `SYTUI_LIMIT_ENGINE_MOTION_STARTING` | `starting:*`                                                                                  | Rejected on the cell route.                                                                                                                                                             |
+| `SYTUI_LIMIT_ENGINE_TEXT_SIZE`       | Text size utilities on the Kitty route                                                        | Sizes scale from the terminal's cell pixel size; row pitch and the column grid do not change, so a glyph larger than the base size does not fit a row sized for the base.               |
+| `SYTUI_LIMIT_ENGINE_VIRTUAL_ROWS`    | Virtualized lists                                                                             | Rows are a whole number of cells high; content past 32,768 rows is unreachable (logged once as `sytui.virtualizer.row-limit`). The input parser takes about 250 wheel reports per read. |
+
+## Unknown
+
+| Id                                    | Subject                                                                                                                                                                                                    | State                                                                                                                                                                                                                   |
+| ------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `SYTUI_LIMIT_UNKNOWN_COLOR_UTILITIES` | `fill-current`, `accent-*`, `caret-*`                                                                                                                                                                      | The probe does not measure them; they are verified with the components that use them.                                                                                                                                   |
+| `SYTUI_LIMIT_UNKNOWN_KITTY_MOTION`    | `transition-*`, `duration-*`, `animate-*` on the Kitty route                                                                                                                                               | Verified on the cell route only; sampling needs the test session's frozen clock.                                                                                                                                        |
+| `SYTUI_LIMIT_UNKNOWN_CARET_EDGE`      | Caret at the right screen edge                                                                                                                                                                             | A caret at the end of text needs a cell after the last glyph. Content-sized inputs reserve one and the engine parks the caret from the composed frame; text that ends in the last terminal column has no measured test. |
+| `SYTUI_LIMIT_UNKNOWN_FAMILIES`        | `columns-*`, `float-*`, `object-*`, `list-*`, `table-*`, `cursor-*`, `resize`, `appearance`, `placeholder:`, `selection:`, `marker:`, `file:`, `inert`, `nth-*` and other families the probe does not list | Not probed; a class in this list may work or be dropped with a warning.                                                                                                                                                 |
+
+## Platform and protocol
+
+- **Platforms.** Every package is a private `0.0.0` incubation alpha. The registry carries the
+  native addon for linux-x64-gnu only; other platforms build it from a checkout with the pinned
+  Rust toolchain (see [Getting started](getting-started.md)). There is no release-qualified
+  terminal matrix.
+- **Terminal protocol.** The Kitty route needs a terminal that answers the Kitty graphics query.
+  Behind tmux it is off until `SYTUI_RENDERER=kitty` or `SYTUI_GRAPHICS=kitty` says the outer
+  terminal shows graphics (see [Environment variables](reference/environment.md)). Over SSH,
+  inside screen or Zellij, and with `TERM=dumb` the route is chosen from the environment
+  evidence listed there.
+- **Tailwind.** Official Tailwind v4 compiles the classes; the engine accepts what the table
+  marks `works` or `partial`. Utilities the table marks `no effect`, `rejected` or `not probed`
+  are not guaranteed.
+
+## Behaviour notes
+
+Behaviour the components and engine guarantee, or do not.
+
+### Scrolling
+
+- The engine owns scrolling. Rust picks the container and the rows of a wheel
+  report or navigation key, runs glides on its motion clock (which also wakes
+  the frame loop), and glides a focus reveal (Tab to a control below the fold)
+  instead of jumping. The TypeScript host only forwards gestures.
+- A lone mouse-wheel notch moves three rows; a dense stream of wheel reports (a
+  trackpad) moves one row each. PageUp, PageDown, Home and End glide to their
+  row in about a tenth of a second, and any other scroll ends the glide where
+  it stands.
+- `onWheel` on an element claims a wheel report; `event.scroll(handle)` forwards
+  it to a scroller.
+- `onScroll` on a scrolling `div` fires from each accepted commit in which
+  the element's scroll offset changed (a wheel, key or glide step, `scrollTo`, or
+  a focus reveal), with the offset, extent and content box of that commit. The
+  event arrives after the frame is written, so a position readout set from it
+  trails by a frame. Do not drive a scrollbar thumb from it.
+- A `div` with `scrollThumb` inside a track view whose previous sibling is the
+  scroll container is sized and placed by the engine in the same commit that
+  scrolls the container, so the thumb never follows the content by a frame.
+- An anchored or owner-relative overlay in a scrolled container follows the
+  engine's scroll (the overlay plan is made again from the commit that moved it).
+
+### Chart labels
+
+`Chart` with `profile="paint"` or `"auto"` prints text around its plot: a value
+at every y tick, the authored point labels under the plot (one that would touch
+its neighbour is left out) and, with `showLegend`, a row of coloured swatches and
+series labels above it. The engine has no text that only the graphics route
+paints, so the labels are cell text over the plot's margins on both routes and
+the cell plot leaves its own legend out. They need a generated cell plot under
+them: a chart whose fallback is the table (`mode` unset or `"table"`) or an
+authored `cellFallback` stays unlabelled.
+
+### Private incubation
+
+Every package is a private `0.0.0` incubation alpha: no public registry
+publication and no release-qualified terminal matrix.
