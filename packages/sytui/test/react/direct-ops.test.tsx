@@ -329,7 +329,7 @@ describe("direct renderer operation streams", () => {
       h.root.render(createElement("view", null, createElement(type)));
       h.take();
       expect(String(h.errors[0])).toContain(`unsupported React host element ${type}`);
-      expect(String(h.errors[0])).toContain("use <div> for containers and <span> for text");
+      expect(String(h.errors[0])).toContain("write HTML tags such as <div>");
     }
   });
 
