@@ -12,7 +12,7 @@ fn crc32(chunks: &[&[u8]]) -> u32 {
     !crc
 }
 
-fn chunk(png: &mut Vec<u8>, kind: [u8; 4], data: &[u8]) {
+fn chunk(png: &mut Vec<u8>, kind: &[u8; 4], data: &[u8]) {
     png.extend_from_slice(&(data.len() as u32).to_be_bytes());
     png.extend_from_slice(kind);
     png.extend_from_slice(data);
