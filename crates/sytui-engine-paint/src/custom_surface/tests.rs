@@ -1,7 +1,7 @@
 use super::rendering::absolute_coordinate;
 use super::validation::MAX_OWNER_LENGTH;
 use super::*;
-use crate::{CJK_WIDE_UNICODE_PROFILE, DEFAULT_UNICODE_PROFILE};
+use sytui_engine_text::{CJK_WIDE_UNICODE_PROFILE, DEFAULT_UNICODE_PROFILE, segment_utf8};
 
 fn limits() -> CustomSurfaceLimits {
     CustomSurfaceLimits {
@@ -192,7 +192,7 @@ fn native_renderer_rejects_overlap_and_reports_malformed_utf8() {
     assert_eq!(error.kind(), CellSurfaceErrorKind::InvalidBounds);
     assert_eq!(error.protocol_error().code(), "cell_surface.invalid_bounds");
 
-    let malformed = crate::segment_utf8(&[0xc3, 0x28], DEFAULT_UNICODE_PROFILE);
+    let malformed = segment_utf8(&[0xc3, 0x28], DEFAULT_UNICODE_PROFILE);
     assert_eq!(malformed.malformed_count(), 1);
 }
 
