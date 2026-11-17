@@ -4,6 +4,7 @@ import { spawnSync } from "node:child_process";
 import { gzipSync } from "node:zlib";
 import {
   chmodSync,
+  copyFileSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -133,7 +134,26 @@ function runDirectChildTest({
 test("checks the sytui package notice against its canonical file", () => {
   const sourceDirectory = join(import.meta.dirname, "..");
   const manifest = JSON.parse(readFileSync(join(sourceDirectory, "package.json"), "utf8"));
-  assert.doesNotThrow(() => assertLegalAssets({ directory: sourceDirectory, manifest }));
+  const directory = mkdtempSync(join(tmpdir(), "sytui-package-notice-"));
+  try {
+    copyFileSync(join(REPOSITORY_ROOT, "LICENSE"), join(directory, "LICENSE"));
+    assert.throws(
+      () => assertLegalAssets({ directory, manifest }),
+      /sytui is missing THIRD-PARTY-NOTICES/u,
+    );
+    writeFileSync(join(directory, "THIRD-PARTY-NOTICES"), "stale notice\n");
+    assert.throws(
+      () => assertLegalAssets({ directory, manifest }),
+      /THIRD-PARTY-NOTICES differs from canonical attribution/u,
+    );
+    copyFileSync(
+      join(REPOSITORY_ROOT, "THIRD-PARTY-NOTICES"),
+      join(directory, "THIRD-PARTY-NOTICES"),
+    );
+    assert.doesNotThrow(() => assertLegalAssets({ directory, manifest }));
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
 });
 
 test("packed native legal assets include the canonical Unicode data attribution", () => {
