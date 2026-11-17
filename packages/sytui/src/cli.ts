@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 
-import { fireAndReport } from "./promise-observation.ts";
+import { fireAndReport } from "./runtime/promise-observation.ts";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";

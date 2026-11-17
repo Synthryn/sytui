@@ -1,4 +1,4 @@
-import { observeRejection } from "./promise-observation.ts";
+import { observeRejection } from "./runtime/promise-observation.ts";
 import { inspect } from "node:util";
 import { createElement, type ReactNode } from "react";
 import { resolveTheme } from "./core/index.ts";

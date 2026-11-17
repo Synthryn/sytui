@@ -102,11 +102,12 @@
   },
   "areas": {
     "env": [],
+    "runtime": [],
     "spec": [],
     "core": ["spec"],
-    "controllers": ["core"],
+    "controllers": ["core", "runtime"],
     "jsx": ["core", "spec"],
-    "host": ["core", "env", "jsx", "spec"],
-    "react": ["env", "jsx"]
+    "host": ["core", "env", "jsx", "runtime", "spec"],
+    "react": ["env", "jsx", "runtime"]
   }
 }

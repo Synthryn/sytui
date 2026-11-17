@@ -1,4 +1,4 @@
-import { fireAndReport } from "../promise-observation.ts";
+import { fireAndReport } from "../runtime/promise-observation.ts";
 import { waitForScheduledTerminalAppRender } from "./app-render-publication.ts";
 import { assertInteractionQueueWait, isInteractionOperationOwner } from "./interaction-handlers.ts";
 import type { NodeHostCloseReport, NodeHostWriteReceipt } from "./host-node.ts";

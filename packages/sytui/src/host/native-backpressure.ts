@@ -1,4 +1,4 @@
-import { sleep } from "../timers.ts";
+import { sleep } from "../runtime/timers.ts";
 import { isNativeQueueFull } from "./native-messages.ts";
 
 const BACKPRESSURE_WAIT_LIMIT_MS = 10_000;

@@ -1,4 +1,4 @@
-import { startTimer } from "../timers.ts";
+import { startTimer } from "../runtime/timers.ts";
 import type { SemanticEvent, SemanticEventBatch, SemanticEventTarget } from "./event-decoder.ts";
 
 const MAX_CALLBACKS = 4_096;

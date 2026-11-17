@@ -1,4 +1,4 @@
-import { observeRejection } from "../promise-observation.ts";
+import { observeRejection } from "../runtime/promise-observation.ts";
 import {
   APP_ERROR_CAUSES,
   LIFECYCLE_CANCELLATIONS,

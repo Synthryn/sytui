@@ -1,4 +1,4 @@
-import { observeRejection } from "../promise-observation.ts";
+import { observeRejection } from "../runtime/promise-observation.ts";
 import type { TerminalTransaction } from "../spec/index.ts";
 
 import type { SessionOutputReceipt, TerminalSessionSnapshot } from "./session.ts";

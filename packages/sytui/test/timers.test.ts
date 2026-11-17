@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { sleep, startImmediate, startInterval, startTimer } from "../src/timers.ts";
+import { sleep, startImmediate, startInterval, startTimer } from "../src/runtime/timers.ts";
 import { OverlayStore } from "../src/profile/overlay-store.ts";
 
 describe("timer seam", () => {

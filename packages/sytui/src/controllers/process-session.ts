@@ -1,4 +1,4 @@
-import { observeRejection } from "../promise-observation.ts";
+import { observeRejection } from "../runtime/promise-observation.ts";
 import {
   ProcessSessionError,
   type ProcessSessionCommand,

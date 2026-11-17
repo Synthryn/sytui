@@ -1,4 +1,4 @@
-import { startTimer } from "../timers.ts";
+import { startTimer } from "../runtime/timers.ts";
 import {
   ControllerBase,
   describeCause,

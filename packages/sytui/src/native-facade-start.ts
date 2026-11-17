@@ -1,4 +1,4 @@
-import { startTimer, type Timer } from "./timers.ts";
+import { startTimer, type Timer } from "./runtime/timers.ts";
 import { failNativeRenderLayout } from "./host/render-publication-private.ts";
 import { NativeMutationTransactionAllocator } from "./host/native-motion-transaction.ts";
 import { nativeSessionOptionalInputCapabilities } from "./host/native.ts";

@@ -1,4 +1,4 @@
-import { startTimer } from "./timers.ts";
+import { startTimer } from "./runtime/timers.ts";
 import { disposeNativeSessionWithRetry } from "./host/native-session-dispose.ts";
 import { nativeError } from "./native-output-boundary.ts";
 import { nativeFailure } from "./native-safe.ts";

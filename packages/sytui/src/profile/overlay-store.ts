@@ -1,4 +1,4 @@
-import { startInterval, type Timer } from "../timers.ts";
+import { startInterval, type Timer } from "../runtime/timers.ts";
 
 const REFRESH_MS = 250;
 

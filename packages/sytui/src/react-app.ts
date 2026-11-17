@@ -1,4 +1,4 @@
-import { observeRejection } from "./promise-observation.ts";
+import { observeRejection } from "./runtime/promise-observation.ts";
 import { randomUUID } from "node:crypto";
 import { createElement, type ReactNode } from "react";
 import type { AppServices, ReactRootCommittedObserver } from "./react/index.ts";

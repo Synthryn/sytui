@@ -1,4 +1,4 @@
-import { fireAndReport } from "../promise-observation.ts";
+import { fireAndReport } from "../runtime/promise-observation.ts";
 import {
   getRenderPublicationControl,
   registerRenderPublicationControl,

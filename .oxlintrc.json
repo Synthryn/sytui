@@ -57,12 +57,12 @@
     "no-warning-comments": "error",
     "no-restricted-globals": [
       "error",
-      { "name": "setTimeout", "message": "Start timers through src/timers.ts." },
-      { "name": "clearTimeout", "message": "Start timers through src/timers.ts." },
-      { "name": "setInterval", "message": "Start timers through src/timers.ts." },
-      { "name": "clearInterval", "message": "Start timers through src/timers.ts." },
-      { "name": "setImmediate", "message": "Start timers through src/timers.ts." },
-      { "name": "clearImmediate", "message": "Start timers through src/timers.ts." }
+      { "name": "setTimeout", "message": "Start timers through src/runtime/timers.ts." },
+      { "name": "clearTimeout", "message": "Start timers through src/runtime/timers.ts." },
+      { "name": "setInterval", "message": "Start timers through src/runtime/timers.ts." },
+      { "name": "clearInterval", "message": "Start timers through src/runtime/timers.ts." },
+      { "name": "setImmediate", "message": "Start timers through src/runtime/timers.ts." },
+      { "name": "clearImmediate", "message": "Start timers through src/runtime/timers.ts." }
     ],
     "preserve-caught-error": "error",
     "react/rules-of-hooks": "error",
@@ -89,7 +89,7 @@
     },
     {
       "files": [
-        "**/src/timers.ts",
+        "**/src/runtime/timers.ts",
         "**/test/**",
         "**/scripts/**",
         "qualification/**",

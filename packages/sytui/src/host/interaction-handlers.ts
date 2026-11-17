@@ -1,4 +1,4 @@
-import { startTimer, type Timer } from "../timers.ts";
+import { startTimer, type Timer } from "../runtime/timers.ts";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { NativeDispatchAuthorityError } from "./interaction-native-dispatch.ts";
 import type {

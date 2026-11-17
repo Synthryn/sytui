@@ -1,4 +1,4 @@
-import { observeRejection } from "../promise-observation.ts";
+import { observeRejection } from "../runtime/promise-observation.ts";
 import { createSshRemoteSession, type SshRemoteSession } from "./ssh-session.ts";
 import type { SshRemoteSessionOptions, SshRemoteSessionSnapshot } from "./ssh-session-types.ts";
 import {

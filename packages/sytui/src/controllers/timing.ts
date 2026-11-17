@@ -1,4 +1,4 @@
-import { startTimer } from "../timers.ts";
+import { startTimer } from "../runtime/timers.ts";
 
 /** The minimal cancellable timer boundary shared by delayed interactions. */
 export interface InteractionTimer {

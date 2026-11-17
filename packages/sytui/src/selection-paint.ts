@@ -1,4 +1,4 @@
-import { observeRejection } from "./promise-observation.ts";
+import { observeRejection } from "./runtime/promise-observation.ts";
 import { NativeInputIdleError } from "./host/native-input-publication-private.ts";
 import { SelectionPaintCustody, type PaintOwner } from "./native-facade-capabilities.ts";
 import { nativeOutputWatermark } from "./native-facade-output.ts";

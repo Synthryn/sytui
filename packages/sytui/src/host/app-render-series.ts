@@ -1,4 +1,4 @@
-import { startImmediate } from "../timers.ts";
+import { startImmediate } from "../runtime/timers.ts";
 import { isNativeOutputAbortCancellation } from "./native-output.ts";
 
 /**

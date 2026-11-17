@@ -1,4 +1,4 @@
-import { startTimer, type Timer } from "../timers.ts";
+import { startTimer, type Timer } from "../runtime/timers.ts";
 import {
   adapterFailure,
   clipboardFailure,

@@ -1,4 +1,4 @@
-import { observeRejection } from "./promise-observation.ts";
+import { observeRejection } from "./runtime/promise-observation.ts";
 import { setImmediate } from "node:timers/promises";
 import type { ReactNode } from "react";
 

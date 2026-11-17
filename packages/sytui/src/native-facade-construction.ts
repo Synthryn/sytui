@@ -1,4 +1,4 @@
-import { observeRejection } from "./promise-observation.ts";
+import { observeRejection } from "./runtime/promise-observation.ts";
 import { NativeMotionWake } from "./native-motion-wake.ts";
 import { failNativeRenderLayout } from "./host/render-publication-private.ts";
 import { createNativeSession } from "./host/native.ts";

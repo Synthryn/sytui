@@ -1,5 +1,5 @@
-import { startTimer, type Timer } from "./timers.ts";
-import { observeRejection } from "./promise-observation.ts";
+import { startTimer, type Timer } from "./runtime/timers.ts";
+import { observeRejection } from "./runtime/promise-observation.ts";
 import { TerminalAppError } from "./host/app-error.ts";
 import type {
   InputInteractionArtifactSnapshot,

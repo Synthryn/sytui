@@ -1,4 +1,4 @@
-import { startTimer } from "../timers.ts";
+import { startTimer } from "../runtime/timers.ts";
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { readFileSync, statSync } from "node:fs";
 import { join, resolve as resolvePath } from "node:path";

@@ -1,4 +1,4 @@
-import { startTimer } from "../timers.ts";
+import { startTimer } from "../runtime/timers.ts";
 import {
   SLICE_PROTOCOL_REVISION,
   type MutationTransactionAllocator,

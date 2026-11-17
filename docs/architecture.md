@@ -133,15 +133,16 @@ Inside `packages/sytui/src`, each area may import only the areas listed here
 `npm run check:dependencies` fails when this table and the file differ or when
 the sources import against them.
 
-| Area          | May import                   |
-| ------------- | ---------------------------- |
-| `env`         | nothing                      |
-| `spec`        | nothing                      |
-| `core`        | `spec`                       |
-| `controllers` | `core`                       |
-| `jsx`         | `core`, `spec`               |
-| `host`        | `core`, `env`, `jsx`, `spec` |
-| `react`       | `env`, `jsx`                 |
+| Area          | May import                              |
+| ------------- | --------------------------------------- |
+| `env`         | nothing                                 |
+| `runtime`     | nothing                                 |
+| `spec`        | nothing                                 |
+| `core`        | `spec`                                  |
+| `controllers` | `core`, `runtime`                       |
+| `jsx`         | `core`, `spec`                          |
+| `host`        | `core`, `env`, `jsx`, `runtime`, `spec` |
+| `react`       | `env`, `jsx`, `runtime`                 |
 
 ## Where to change what
 

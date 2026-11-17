@@ -1,5 +1,5 @@
-import { startTimer, type Timer } from "./timers.ts";
-import { fireAndReport } from "./promise-observation.ts";
+import { startTimer, type Timer } from "./runtime/timers.ts";
+import { fireAndReport } from "./runtime/promise-observation.ts";
 import { type ChildProcess, spawn } from "node:child_process";
 import { mkdirSync, rmSync, watch, writeFileSync, type FSWatcher } from "node:fs";
 import { createRequire } from "node:module";
