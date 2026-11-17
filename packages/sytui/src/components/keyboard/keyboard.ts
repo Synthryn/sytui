@@ -19,7 +19,8 @@ export interface KeyboardProps extends RenderProps<KeyboardRenderProps> {
 /** Slot context of `Keyboard`: a parent (a menu, a command list) supplies the props of its key legends. */
 export const KeyboardContext = createSlotContext<KeyboardProps, DirectHandle>();
 
-export const KEYBOARD_CLASS_NAME = "bg-muted text-muted-foreground px-1 w-fit";
+export const KEYBOARD_CLASS_NAME =
+  "bg-secondary text-secondary-foreground font-bold rounded-md px-2 w-fit";
 
 /** A key legend (`Ctrl+K`): text styled as a keycap. It publishes nothing to accessibility. */
 export function Keyboard(props: KeyboardProps): ReactElement {

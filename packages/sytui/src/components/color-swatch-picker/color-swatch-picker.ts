@@ -54,7 +54,7 @@ export interface ColorSwatchPickerProps extends RenderProps<ColorSwatchPickerRen
 export const ColorSwatchPickerContext = createSlotContext<ColorSwatchPickerProps, DirectHandle>();
 
 const LAYOUT_CLASS_NAMES = {
-  grid: "flex flex-row flex-wrap gap-1",
+  grid: "flex flex-row flex-wrap",
   stack: "flex flex-row",
 } as const satisfies Record<ColorSwatchPickerLayout, string>;
 
@@ -150,9 +150,10 @@ export interface ColorSwatchPickerItemProps extends RenderProps<ColorSwatchPicke
   ref?: Ref<DirectHandle>;
 }
 
-export const COLOR_SWATCH_PICKER_ITEM_CLASS_NAME = "flex data-[disabled]:[opacity:0.4]";
+export const COLOR_SWATCH_PICKER_ITEM_CLASS_NAME =
+  "flex px-[8px] rounded-lg data-[focus-visible]:bg-ring data-[disabled]:[opacity:0.4]";
 
-/** One choice: an `option` showing its colour, a check while it is picked and a dot while it has keyboard focus. */
+/** One choice: an `option` showing its colour, a dot while it is picked and a ring of the focus colour around it while it has keyboard focus. */
 export function ColorSwatchPickerItem(props: ColorSwatchPickerItemProps): ReactElement {
   const picker = useContext(PickerStateContext);
   if (picker === null)
@@ -188,7 +189,7 @@ export function ColorSwatchPickerItem(props: ColorSwatchPickerItemProps): ReactE
   const swatch = createElement(ColorSwatch, {
     slot: null,
     color,
-    children: isSelected ? "✓" : isFocusVisible ? "•" : undefined,
+    children: isSelected ? "●" : undefined,
   });
   const resolved = useRenderProps({
     ...props,

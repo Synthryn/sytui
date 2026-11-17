@@ -278,6 +278,21 @@ export default {
       name: "data-selection-end",
       description: "On a CalendarCell: the date ends the selected range.",
     },
+    {
+      name: "data-band-start",
+      description:
+        "On a CalendarCell: the first day of a range of several days (its right edge is square).",
+    },
+    {
+      name: "data-band-middle",
+      description:
+        "On a CalendarCell: a day strictly inside the range (square, tinted as one band).",
+    },
+    {
+      name: "data-band-end",
+      description:
+        "On a CalendarCell: the last day of a range of several days (its left edge is square).",
+    },
     { name: "data-today", description: "On a CalendarCell: the date is today." },
     {
       name: "data-outside-month",

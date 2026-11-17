@@ -105,7 +105,7 @@ export default {
     {
       name: "className",
       type: "string | (values) => string",
-      default: '"flex flex-row flex-wrap gap-1"',
+      default: '"flex flex-row flex-wrap"',
       description: "Replaces the default utilities.",
     },
     {
@@ -139,7 +139,7 @@ export default {
     states: ["disabled", "selected"],
     notes: [
       "Each swatch is an option named by its colour, such as `vibrant red`, after its own aria-label when it has one.",
-      "The picked swatch shows a check and a keyboard-focused one shows a dot.",
+      "The picked swatch shows a dot and a keyboard-focused one a ring in the focus colour.",
     ],
   },
   source: `const Demo = () => (

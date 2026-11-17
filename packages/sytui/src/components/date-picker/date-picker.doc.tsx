@@ -130,7 +130,7 @@ export default {
   slug: "date-picker",
   group: "Date and time",
   description:
-    "A date, and optionally a time, typed in segments or chosen from a calendar popover. The button, Alt+ArrowDown and Alt+ArrowUp open it, choosing a date commits it and closes it, and Escape closes it with focus back where it was.",
+    "A date, and optionally a time, typed in segments or picked from a calendar popover. Alt+ArrowDown opens it; Escape closes it.",
   Demo,
   variants: [
     {

@@ -77,8 +77,9 @@ export function DateSegment(props: DateSegmentProps): ReactElement {
   const isDisabled = state.isDisabled;
   const isReadOnly = state.isReadOnly || !segment.isEditable;
   const { type } = segment;
-  // The locale's bidi isolates (around a time) are controls a terminal has no use for.
-  const shownText = segment.text.replaceAll(/[\u2066-\u2069]/gu, "");
+  // The locale's bidi isolates (around a time) are controls a terminal has no use for, and U+202F
+  // (before AM/PM) is missing from terminal fonts (a tofu box), so it is shown as a plain space.
+  const shownText = segment.text.replaceAll(/[\u2066-\u2069]/gu, "").replaceAll("\u202f", " ");
   const editing: SegmentEditing = {
     segment,
     state,

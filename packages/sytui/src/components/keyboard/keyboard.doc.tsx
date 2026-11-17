@@ -22,7 +22,7 @@ export default {
     {
       name: "className",
       type: "string | (values) => string",
-      default: '"bg-muted text-muted-foreground px-1 w-fit"',
+      default: '"bg-secondary text-secondary-foreground font-bold rounded-md px-2 w-fit"',
       description: "Replaces the default utilities.",
     },
     {

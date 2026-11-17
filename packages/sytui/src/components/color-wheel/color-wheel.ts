@@ -9,6 +9,7 @@ import {
 } from "react";
 import type { DirectHandle } from "../../react/index.ts";
 import { useColorWheelState, type ColorWheelState } from "react-stately/useColorWheelState";
+import { Canvas, type CanvasShape } from "../canvas/canvas.ts";
 import { ColorThumbHostContext, type ColorThumbHost } from "../color-thumb/color-thumb.ts";
 import {
   CELL_HEIGHT,
@@ -92,6 +93,29 @@ function ringCells({ columns, rows, outer, inner }: Geometry): (string | null)[]
       return hexOf(parseColor(`hsl(${String(hue)}, 100%, 50%)`));
     }),
   );
+}
+
+/** Wedges of the smooth ring: thin enough that a chord is within a tenth of a pixel of the arc. */
+const WEDGES = 144;
+
+/** The ring as one filled wedge per slice of hue, each overlapping the next so no seam shows. */
+function ringShapes({ columns, rows, outer, inner }: Geometry): CanvasShape[] {
+  const centreX = (columns * CELL_WIDTH) / 2;
+  const centreY = (rows * CELL_HEIGHT) / 2;
+  const point = (radius: number, degrees: number): string => {
+    const radians = (degrees * Math.PI) / 180;
+    return `${(centreX + radius * Math.cos(radians)).toFixed(2)} ${(centreY + radius * Math.sin(radians)).toFixed(2)}`;
+  };
+  const slice = 360 / WEDGES;
+  return Array.from({ length: WEDGES }, (_, index) => {
+    const from = index * slice;
+    const to = from + slice * 1.5;
+    const hue = Math.round(from + slice / 2);
+    return {
+      path: `M ${point(outer, from)} L ${point(outer, to)} L ${point(inner, to)} L ${point(inner, from)} Z`,
+      fill: hexOf(parseColor(`hsl(${String(hue)}, 100%, 50%)`)),
+    };
+  });
 }
 
 /** The keys of the thumb: arrows step, Shift makes an arrow a page, Page, Home and End jump. */
@@ -288,5 +312,26 @@ export function ColorWheelTrack(props: ColorWheelTrackProps): ReactElement {
       ),
     ),
   );
-  return createElement("view", toIntrinsicProps({ ...props, ...resolved }), ...body);
+  const shapes = useMemo(
+    () => ringShapes({ columns, rows, outer, inner }),
+    [columns, rows, outer, inner],
+  );
+  // A graphics terminal draws the smooth ring; the cell route draws the coloured cells.
+  return createElement(
+    "view",
+    toIntrinsicProps({ ...props, ...resolved }),
+    createElement(Canvas, {
+      width: columns,
+      height: rows,
+      alt: "Hue ring",
+      shapes,
+      cellFallback: createElement(
+        "view",
+        {
+          className: `flex-col w-[${String(columns * CELL_WIDTH)}px] h-[${String(rows * CELL_HEIGHT)}px]`,
+        },
+        ...body,
+      ),
+    }),
+  );
 }

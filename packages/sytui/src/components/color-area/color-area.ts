@@ -6,6 +6,7 @@ import {
   atFraction,
   channelStops,
   gradientClass,
+  hexOf,
   percent,
   type Color,
   type ColorChannel,
@@ -21,6 +22,7 @@ import {
   type RenderProps,
   type RenderValues,
 } from "../shared/props-render.ts";
+import { encodePng } from "../shared/png.ts";
 import { createSlotContext, useContextProps } from "../shared/slots.ts";
 import { mergeRefs, useEvent } from "../shared/utils.ts";
 
@@ -66,6 +68,38 @@ export const COLOR_AREA_CLASS_NAME = "relative flex-col w-full max-w-[256px] h-[
 
 /** One gradient per row: the area is as fine as its rows and as its columns' cells. */
 const ROWS = 12;
+
+/** The area's paint: a smooth PNG on a graphics terminal, the stepped rows of cells everywhere else. */
+function useGradientSurface(
+  color: Color,
+  channels: ColorAreaState["channels"],
+  mirrored: boolean,
+  label: string,
+): ReactElement {
+  const { xChannel, yChannel } = channels;
+  // The held channels decide the picture, not the thumb: the PNG is rebuilt only when they change.
+  const held = atFraction(atFraction(color, xChannel, 0.5), yChannel, 0.5);
+  const heldKey = hexOf(held);
+  const picture = useMemo(
+    () => gradientImage(held, channels, mirrored),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [heldKey, xChannel, yChannel, mirrored],
+  );
+  return createElement(
+    "view",
+    {
+      className: "flex-col w-full h-full",
+      "image.source": picture,
+      "image.fit": "fill",
+      "image.alt": label,
+    },
+    createElement(
+      "view",
+      { key: "cell-fallback", cellFallback: true, className: "flex-col w-full h-full" },
+      ...gradientRows(color, channels, mirrored),
+    ),
+  );
+}
 
 /** The keys of the thumb: arrows step, Shift makes an arrow a page, Page, Home and End jump. */
 function areaKeys(
@@ -118,6 +152,44 @@ function gradientRows(
       className: `h-[16px] w-full ${gradientClass(direction, channelStops(rowColor, xChannel))}`,
     });
   });
+}
+
+/** The pixels of the smooth gradient a graphics terminal draws: twice the area's logical size. */
+const IMAGE_WIDTH = 256;
+const IMAGE_HEIGHT = 192;
+
+const rgbOf = (hex: string): [number, number, number] => [
+  Number.parseInt(hex.slice(1, 3), 16),
+  Number.parseInt(hex.slice(3, 5), 16),
+  Number.parseInt(hex.slice(5, 7), 16),
+];
+
+/** The area as one PNG: every pixel row sweeps the x channel at its own y value, blended between stops. */
+function gradientImage(
+  color: Color,
+  { xChannel, yChannel }: ColorAreaState["channels"],
+  mirrored: boolean,
+): Uint8Array {
+  const rgb = new Uint8Array(IMAGE_WIDTH * IMAGE_HEIGHT * 3);
+  for (let row = 0; row < IMAGE_HEIGHT; row += 1) {
+    const stops = channelStops(
+      atFraction(color, yChannel, 1 - row / (IMAGE_HEIGHT - 1)),
+      xChannel,
+    ).map(rgbOf);
+    for (let column = 0; column < IMAGE_WIDTH; column += 1) {
+      const along = (mirrored ? IMAGE_WIDTH - 1 - column : column) / (IMAGE_WIDTH - 1);
+      const at = along * (stops.length - 1);
+      const lower = Math.min(stops.length - 2, Math.floor(at));
+      const mix = at - lower;
+      const from = stops[lower] ?? [0, 0, 0];
+      const to = stops[lower + 1] ?? from;
+      const offset = (row * IMAGE_WIDTH + column) * 3;
+      for (let part = 0; part < 3; part += 1) {
+        rgb[offset + part] = Math.round((from[part] ?? 0) * (1 - mix) + (to[part] ?? 0) * mix);
+      }
+    }
+  }
+  return encodePng(IMAGE_WIDTH, IMAGE_HEIGHT, rgb);
 }
 
 /** The pointer in an area: 0 to 1 along each axis, and the cell it is over. */
@@ -242,7 +314,7 @@ export function ColorArea(props: ColorAreaProps): ReactElement {
     values,
     defaultClassName: COLOR_AREA_CLASS_NAME,
   });
-  const rows = gradientRows(color, state.channels, mirrored);
+  const surface = useGradientSurface(color, state.channels, mirrored, label);
   // Thumbs sit in a box one cell smaller than the area: 100% is the last cell, not past it.
   const thumbsBox = createElement(
     "view",
@@ -270,7 +342,7 @@ export function ColorArea(props: ColorAreaProps): ReactElement {
         onPointerCancel: release,
         ref: rootRef,
       }),
-      ...rows,
+      surface,
       thumbsBox,
     ),
   );
