@@ -1,10 +1,9 @@
-import { useContext, useEffect, useRef, type Ref } from "react";
+import { useContext, useEffect, useRef, type Ref, useEffectEvent } from "react";
 import type { Key } from "react-stately";
 import type { DirectHandle } from "../../../react/index.ts";
 import type { KeyboardEvent, PressEvent } from "../events.ts";
 import { useFocusable } from "../focus.ts";
 import { usePress } from "../press.ts";
-import { useEvent } from "../utils.ts";
 import { hasNonContiguousModifier, hasPrimaryModifier } from "./modifiers.ts";
 import type { CollectionSelectionManager } from "./use-selectable-collection.ts";
 import { VirtualFocusContext, holdSlot, virtualItemId } from "./virtual-focus.ts";
@@ -161,15 +160,14 @@ export function useSelectableItem(props: UseSelectableItemProps): SelectableItem
   });
 
   const handle = focusable.handle;
-  const customFocus = useEvent(props.focus);
-  const hasCustomFocus = props.focus !== undefined;
+  const focusItem = useEffectEvent(() => {
+    if (props.focus !== undefined) props.focus();
+    else if (!focusable.isFocused) handle.current?.focus();
+  });
   useEffect(() => {
     // A pointer press already focused the item natively; a second focus() mid-press drops its release.
     if (!isFocusedKey || !manager.isFocused || shouldUseVirtualFocus || isDisabled) return;
-    if (focusable.isFocused && !hasCustomFocus) return;
-    if (hasCustomFocus) customFocus();
-    else handle.current?.focus();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    focusItem();
   }, [
     isFocusedKey,
     manager.isFocused,

@@ -7,6 +7,7 @@ import {
   useState,
   type ReactElement,
   type ReactNode,
+  useEffectEvent,
 } from "react";
 import { parse } from "postcss";
 
@@ -71,11 +72,11 @@ function ScopeApply({
   variables,
   signature,
 }: ScopeEffectProps): null {
-  useLayoutEffect(() => {
+  const apply = useEffectEvent((): void => {
     host.applyScope({ scopeId, parentScopeId, variables });
-    // `signature` stands for `variables`: equal contents never re-apply.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [host, scopeId, parentScopeId, signature]);
+  });
+  // `signature` stands for `variables`: equal contents never re-apply.
+  useLayoutEffect(() => apply(), [host, scopeId, parentScopeId, signature]);
   return null;
 }
 

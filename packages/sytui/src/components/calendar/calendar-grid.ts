@@ -8,6 +8,7 @@ import {
   type ReactElement,
   type ReactNode,
   type Ref,
+  useEffectEvent,
 } from "react";
 import {
   endOfMonth,
@@ -311,9 +312,11 @@ export function CalendarCell(props: CalendarCellProps): ReactElement {
   });
   // The focused date moved here (a key, a page) while the calendar holds focus: follow it. Only the
   // move triggers this, not the calendar gaining focus, so a press that focuses another cell is left alone.
+  const followFocusedDate = useEffectEvent(() => {
+    if (!isDisabled && state.isFocused) handle.current?.focus();
+  });
   useLayoutEffect(() => {
-    if (isTabStop && !isDisabled && state.isFocused) handle.current?.focus();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    if (isTabStop) followFocusedDate();
   }, [isTabStop]);
   // A calendar in an overlay mounts before the host placed it, which drops the focus above: take it on the first placement.
   const onLayoutChange = useEvent(() => {

@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef, useState, type Ref } from "react";
+import { useLayoutEffect, useMemo, useRef, useState, type Ref, useEffectEvent } from "react";
 import type { DirectHandle } from "../../react/index.ts";
 import type { KeyboardEvent, StateEvent } from "./events.ts";
 import { useKeyboard } from "./keyboard.ts";
@@ -80,11 +80,11 @@ export function useFocusable(props: UseFocusableProps = {}): FocusableProps {
   const { keyboardProps } = useKeyboard(props);
   const external = props.ref;
   const ref = useMemo(() => mergeRefs<DirectHandle>(handle, external), [external]);
-  useLayoutEffect(() => {
+  const focusOnMount = useEffectEvent(() => {
     if (autoFocus && !isDisabled) handle.current?.focus();
-    // Focus on mount only; a later change of the prop does not steal focus.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  });
+  // Focus on mount only; a later change of the prop does not steal focus.
+  useLayoutEffect(() => focusOnMount(), []);
   return {
     focusableProps: {
       focusable: !isDisabled,

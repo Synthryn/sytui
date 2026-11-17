@@ -1,4 +1,4 @@
-import { useContext, useEffect, useMemo, useState } from "react";
+import { useContext, useMemo, useState } from "react";
 import { FormValidationContext } from "react-stately/private/form/useFormValidationState";
 import type { ValidationBehavior } from "./form-context.ts";
 
@@ -79,12 +79,12 @@ export function useFormValidationState(props: UseFormValidationStateProps): Form
   const [shown, setShown] = useState<FormValidation>(VALID);
   const [commitQueued, setCommitQueued] = useState(false);
   const realtime = controlled ?? server ?? client ?? builtinValidation ?? VALID;
-  useEffect(() => {
-    if (!commitQueued) return;
+  // A queued commit shows what this render validates, so a value changed in the same event counts.
+  if (commitQueued) {
     setCommitQueued(false);
     const next = client ?? builtinValidation ?? VALID;
     if (!sameValidation(next, shown)) setShown(next);
-  }, [commitQueued, client, builtinValidation, shown]);
+  }
   const display =
     validationBehavior === "native"
       ? (controlled ?? server ?? shown)

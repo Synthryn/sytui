@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 import { useLocale } from "../i18n.ts";
+import { useContentStable } from "../utils.ts";
 
 /**
  * A `Intl.Collator` for the current locale (`usage: "search"` unless `options` say otherwise),
@@ -7,12 +8,11 @@ import { useLocale } from "../i18n.ts";
  */
 export function useCollator(options: Intl.CollatorOptions = {}): Intl.Collator {
   const { locale } = useLocale();
-  const { usage, sensitivity, ignorePunctuation, numeric, caseFirst } = options;
+  // The collator depends on the option values, not on the object they arrive in.
+  const stable = useContentStable(options);
   return useMemo(
-    () => new Intl.Collator(locale, { usage: "search", sensitivity: "base", ...options }),
-    // The collator depends on the option values, not on the object they arrive in.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [locale, usage, sensitivity, ignorePunctuation, numeric, caseFirst],
+    () => new Intl.Collator(locale, { usage: "search", sensitivity: "base", ...stable }),
+    [locale, stable],
   );
 }
 

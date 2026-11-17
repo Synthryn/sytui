@@ -8,6 +8,7 @@ import {
   type RenderProps,
   type RenderValues,
 } from "../shared/props-render.ts";
+import { useContentStable } from "../shared/utils.ts";
 import { useLocale } from "../shared/i18n.ts";
 import { Provider, provide } from "../shared/slots.ts";
 import { BarContext, BarTrack, type BarValue } from "../shared/bar-track.ts";
@@ -66,13 +67,9 @@ export function Gauge(
   const { formatOptions } = props;
   const inherited = useLocale();
   const locale = props.locale ?? inherited.locale;
-  const options = formatOptions ?? { style: "percent" };
-  const formatter = useMemo(
-    () => new Intl.NumberFormat(locale, options),
-    // `formatOptions` is usually a fresh literal: key it by content.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [locale, JSON.stringify(options)],
-  );
+  // `formatOptions` is usually a fresh literal: key it by content.
+  const options = useContentStable<Intl.NumberFormatOptions>(formatOptions ?? { style: "percent" });
+  const formatter = useMemo(() => new Intl.NumberFormat(locale, options), [locale, options]);
   const formatted =
     percentage === undefined
       ? ""

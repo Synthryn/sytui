@@ -6,6 +6,7 @@ import {
   type ReactElement,
   type ReactNode,
   type Ref,
+  useEffectEvent,
 } from "react";
 import { useTableState } from "react-stately/useTableState";
 import type { Key, SortDescriptor, TableState, TableStateProps } from "react-stately";
@@ -311,7 +312,7 @@ function WindowedTable(props: TableViewProps): ReactElement {
     persistedKeys: [focusRow, manager.firstSelectedKey, collection.getFirstKey()],
   });
   // The header sticks over the top rows of the viewport, so a row is revealed below it.
-  useLayoutEffect(() => {
+  const revealFocusedRow = useEffectEvent(() => {
     const position = focusRow === null ? null : virtual.model.positionOf(focusRow);
     if (position === null) return;
     const header = virtual.views
@@ -322,9 +323,9 @@ function WindowedTable(props: TableViewProps): ReactElement {
     else if (position.y + position.height > row + rows) {
       virtual.scrollToRow(position.y + position.height - rows);
     }
-    // Only a move of the focused row scrolls; scrolling by hand must not snap back.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [focusRow]);
+  });
+  // Only a move of the focused row scrolls; scrolling by hand must not snap back.
+  useLayoutEffect(() => revealFocusedRow(), [focusRow]);
   const { ref } = virtual.scrollProps;
   const merged = useMemo(() => mergeRefs<DirectHandle>(forwardedRef, ref), [forwardedRef, ref]);
   return createElement(TableContent, { ...props, forwardedRef: merged, virtual });

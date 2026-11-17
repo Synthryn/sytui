@@ -10,6 +10,7 @@ import {
   type ReactElement,
   type ReactNode,
   type Ref,
+  useEffectEvent,
 } from "react";
 import { instanceOfHandle, type DirectHandle, type DirectInstance } from "../../react/index.ts";
 import {
@@ -136,11 +137,11 @@ export function useFocusScope(
   // Read during the first render: a child's `autoFocus` runs before this component's layout effect.
   const [restoreTo] = useState(() => (restoreFocus ? getFocused() : null));
   const manager = useFocusManagerRef(root);
-  useLayoutEffect(() => {
+  const focusOnMount = useEffectEvent(() => {
     if (autoFocus) manager.focusFirst();
-    // Mount only: a later change of the prop does not steal focus.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  });
+  // Mount only: a later change of the prop does not steal focus.
+  useLayoutEffect(() => focusOnMount(), []);
   useLayoutEffect(
     () => () => {
       if (restoreTo !== null) restoreTo.focus();

@@ -7,6 +7,7 @@ import {
   type CSSProperties,
   type ReactElement,
   type Ref,
+  useEffectEvent,
 } from "react";
 import type { Key, Node, SortDescriptor } from "react-stately";
 import type { DirectHandle } from "../../react/index.ts";
@@ -261,11 +262,13 @@ function HeaderCell(props: HeaderCellProps): ReactElement {
   const isFocusedKey = manager.focusedKey === node.key;
   const { isFocused } = focusable;
   const { handle } = focusable;
+  // A pointer press already focused the header natively; a second focus() mid-press drops its release.
+  const focusHeader = useEffectEvent(() => {
+    if (!isFocused) handle.current?.focus();
+  });
+  // Focus moves when the key or the table's focus changes, never because the row re-rendered.
   useEffect(() => {
-    // A pointer press already focused the header natively; a second focus() mid-press drops its release.
-    if (isLeaf && isFocusedKey && manager.isFocused && !isFocused) handle.current?.focus();
-    // Focus moves when the key or the table's focus changes, never because the row re-rendered.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    if (isLeaf && isFocusedKey && manager.isFocused) focusHeader();
   }, [isLeaf, isFocusedKey, manager.isFocused]);
   const values: ColumnRenderProps = {
     isHovered,

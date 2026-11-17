@@ -23,7 +23,7 @@ import {
 } from "../shared/props-render.ts";
 import { createSlotContext, provide, Provider, useContextProps } from "../shared/slots.ts";
 import { useLocale } from "../shared/i18n.ts";
-import { mergeRefs, useEvent } from "../shared/utils.ts";
+import { mergeRefs, useEvent, useContentStable } from "../shared/utils.ts";
 import { LabelContext } from "../label/label.ts";
 
 export type SliderOrientation = "horizontal" | "vertical";
@@ -103,13 +103,11 @@ export function Slider(props: SliderProps): ReactElement {
   const { isDisabled = false, orientation = "horizontal" } = merged;
   const inherited = useLocale();
   const locale = merged.locale ?? inherited.locale;
-  const { formatOptions } = merged;
-  const formatKey = JSON.stringify(formatOptions ?? null);
+  // `formatOptions` is compared by content: callers pass a fresh object every render.
+  const formatOptions = useContentStable(merged.formatOptions);
   const numberFormatter = useMemo(
     () => new Intl.NumberFormat(locale, formatOptions),
-    // `formatOptions` is compared by content: callers pass a fresh object every render.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [locale, formatKey],
+    [locale, formatOptions],
   );
   const state = useSliderState({
     ...(merged.value === undefined ? {} : { value: merged.value }),

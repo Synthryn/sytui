@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useRef, type Ref, type RefCallback } from "react";
+import { useCallback, useLayoutEffect, useRef, useState, type Ref, type RefCallback } from "react";
 
 type Handler = (...args: never[]) => unknown;
 
@@ -15,6 +15,19 @@ export function useEvent<Args extends unknown[], Result>(
     latest.current = callback;
   });
   return useCallback((...args: Args) => latest.current?.(...args), []);
+}
+
+/** `value` as first seen under `key`: it keeps its identity until `key` changes. */
+export function useStableBy<Value>(value: Value, key: unknown): Value {
+  const [kept, setKept] = useState({ value, key });
+  if (Object.is(kept.key, key)) return kept.value;
+  setKept({ value, key });
+  return value;
+}
+
+/** `value` keeping its identity while its JSON stays the same: an options literal written inline. */
+export function useContentStable<Value>(value: Value): Value {
+  return useStableBy(value, JSON.stringify(value));
 }
 
 /** Runs every defined function with the same arguments, in order. */

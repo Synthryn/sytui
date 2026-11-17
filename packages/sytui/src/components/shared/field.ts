@@ -97,11 +97,13 @@ export interface FieldResult {
  * the slot is rendered, so a field without a description never references a missing node.
  */
 export function useField(props: UseFieldProps = {}): FieldResult {
-  const ids = {
-    label: useId(),
-    description: useId(),
-    errorMessage: useId(),
-  } satisfies Record<FieldSlot, string>;
+  const label = useId();
+  const description = useId();
+  const errorMessage = useId();
+  const ids = useMemo(
+    () => Object.freeze({ label, description, errorMessage } satisfies Record<FieldSlot, string>),
+    [label, description, errorMessage],
+  );
   const control = useRef<DirectHandle | null>(null);
   const [present, setPresent] = useState<Readonly<Record<FieldSlot, number>>>({
     label: 0,
@@ -113,12 +115,7 @@ export function useField(props: UseFieldProps = {}): FieldResult {
     return () => setPresent((before) => ({ ...before, [slot]: before[slot] - 1 }));
   }, []);
   const focusControl = useCallback(() => control.current?.focus(), []);
-  const context = useMemo(
-    () => ({ ids: Object.freeze(ids), register, focusControl }),
-    // `useId` values are stable for the component's life.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [ids.label, ids.description, ids.errorMessage, register, focusControl],
-  );
+  const context = useMemo(() => ({ ids, register, focusControl }), [ids, register, focusControl]);
   const fieldProps = namingProps(props, present.label > 0 ? ids.label : undefined);
   const labelledby = fieldProps["aria-labelledby"];
   const describedby = [

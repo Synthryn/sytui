@@ -24,7 +24,7 @@ import {
 } from "../shared/props-render.ts";
 import { encodePng } from "../shared/png.ts";
 import { createSlotContext, useContextProps } from "../shared/slots.ts";
-import { mergeRefs, useEvent } from "../shared/utils.ts";
+import { mergeRefs, useEvent, useStableBy } from "../shared/utils.ts";
 
 export interface ColorAreaRenderProps extends RenderValues {
   isHovered: boolean;
@@ -79,11 +79,10 @@ function useGradientSurface(
   const { xChannel, yChannel } = channels;
   // The held channels decide the picture, not the thumb: the PNG is rebuilt only when they change.
   const held = atFraction(atFraction(color, xChannel, 0.5), yChannel, 0.5);
-  const heldKey = hexOf(held);
+  const inputs = useStableBy({ held, channels }, `${hexOf(held)}|${xChannel}|${yChannel}`);
   const picture = useMemo(
-    () => gradientImage(held, channels, mirrored),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [heldKey, xChannel, yChannel, mirrored],
+    () => gradientImage(inputs.held, inputs.channels, mirrored),
+    [inputs, mirrored],
   );
   return createElement(
     "div",
