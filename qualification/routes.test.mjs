@@ -211,8 +211,7 @@ void test(
   () => {
     const remote = probeRemote(ssh);
     const commit = git("rev-parse", "--short=12", "HEAD");
-    const dirty =
-      git("status", "--porcelain", "--", ".", ":!qualification/receipts") !== "";
+    const dirty = git("status", "--porcelain", "--", ".", ":!qualification/receipts") !== "";
     const name = `ssh-${slug(ssh.host)}-${slug(remote.os)}-node${remote.nodeVersion}-${commit}${dirty ? "-dirty" : ""}`;
     const run = sshGraphics();
     const replay = replayOf(run);

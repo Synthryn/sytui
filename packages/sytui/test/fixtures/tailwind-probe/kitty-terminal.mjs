@@ -10,10 +10,7 @@ import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { createProbeResponder } from "../../../../../scripts/bench/pty-latency/probes.mjs";
-import {
-  decodeRgbaUploads,
-  replayGraphics,
-} from "../../../../../qualification/kitty-model.mjs";
+import { decodeRgbaUploads, replayGraphics } from "../../../../../qualification/kitty-model.mjs";
 import { supportsCanonicalNodeVersion } from "../../../../../scripts/release/release-package-contract.mjs";
 import { loadNodePty, ptySupport } from "../../pty/node-pty-test-helper.mjs";
 

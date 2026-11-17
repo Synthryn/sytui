@@ -1219,7 +1219,11 @@ async function main() {
     const closureArchives =
       process.env.SYTUI_TEST_PACKAGED_CLOSURE_DIR === undefined
         ? undefined
-        : readTrustedClosure(process.env.SYTUI_TEST_PACKAGED_CLOSURE_DIR, sourceRevision, environment);
+        : readTrustedClosure(
+            process.env.SYTUI_TEST_PACKAGED_CLOSURE_DIR,
+            sourceRevision,
+            environment,
+          );
 
     const exported = await exportRecordedRevision(sourceRevision, temporaryDirectory, environment);
     await copyWorkspaceDependencies(exported.exportRoot);

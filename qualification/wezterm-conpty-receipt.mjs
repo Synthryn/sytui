@@ -37,10 +37,7 @@ const label = (text) => text.replaceAll(ESC, "ESC");
 
 async function main() {
   const host = plainValue("windows-host", argument("windows-host", "desktop"));
-  const outDir = argument(
-    "out",
-    join(REPOSITORY_ROOT, "qualification", "receipts"),
-  );
+  const outDir = argument("out", join(REPOSITORY_ROOT, "qualification", "receipts"));
   mkdirSync(outDir, { recursive: true });
   const windows = inspectHost(host);
   const work = mkdtempSync(join(tmpdir(), "sytui-conpty-"));
