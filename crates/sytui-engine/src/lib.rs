@@ -294,6 +294,7 @@ pub use sytui_engine_style_runtime::{
     compile_style_program_source_with_extensions, compile_style_program_with_extensions,
     compile_style_program_with_extensions_and_inspection, compile_style_program_with_inspection,
     compile_style_relationship_variant_source, compile_style_relationship_variants,
+    condition_evidence,
 };
 pub use sytui_engine_text::{
     CJK_WIDE_UNICODE_PROFILE, CellGrid, CellRole, CellSpan, CursorLocation, CursorShape,

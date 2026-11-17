@@ -535,7 +535,7 @@ impl StyleConditionEngine {
     }
 }
 
-const STATES: [ConditionState; 12] = [
+const STATES: [ConditionState; 16] = [
     ConditionState::Hover,
     ConditionState::Focus,
     ConditionState::FocusVisible,
@@ -548,4 +548,8 @@ const STATES: [ConditionState; 12] = [
     ConditionState::Visited,
     ConditionState::Required,
     ConditionState::Invalid,
+    ConditionState::Valid,
+    ConditionState::Optional,
+    ConditionState::UserInvalid,
+    ConditionState::UserValid,
 ];

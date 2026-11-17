@@ -278,6 +278,18 @@ const fn condition_state(key: StyleLocalStateKey) -> ConditionState {
     }
 }
 
+/// Form-validity states an `aria-invalid` / `aria-required` entry publishes. The host forwards the
+/// displayed validation result, so the `user-*` states follow the same entry as `invalid`/`valid`.
+fn validity_states(name: &str, value: &str) -> &'static [ConditionState] {
+    match (name, value) {
+        ("invalid", "false") => &[ConditionState::Valid, ConditionState::UserValid],
+        ("invalid", _) => &[ConditionState::Invalid, ConditionState::UserInvalid],
+        ("required", "true") => &[ConditionState::Required],
+        ("required", "false") => &[ConditionState::Optional],
+        _ => &[],
+    }
+}
+
 /// Committed evidence of one node as the condition engine stores it.
 pub fn condition_evidence(
     context: &StyleLocalVariantContext,
@@ -290,9 +302,8 @@ pub fn condition_evidence(
     }
     for (name, value) in context.aria() {
         evidence.set_attribute(ConditionAttributeNamespace::Aria, name, value)?;
-        // `invalid:` is `:invalid`; a form control publishes it as `aria-invalid` other than "false".
-        if name == "invalid" && value != "false" {
-            evidence.set_state(ConditionState::Invalid, true)?;
+        for state in validity_states(name, value) {
+            evidence.set_state(*state, true)?;
         }
     }
     for (name, value) in context.data_states() {

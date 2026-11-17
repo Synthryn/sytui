@@ -6,8 +6,8 @@
 use sytui_engine::{
     ConditionAttributeNamespace as Ns, ConditionDiagnosticCode, ConditionError,
     ConditionNodeEvidence, ConditionState, ConditionTarget, MAX_CONDITION_TREE_DEPTH,
-    RelationshipNode, StyleConditionEngine, StyleRelationshipMutation as M,
-    style_css::contract::Condition,
+    RelationshipNode, StyleConditionEngine, StyleLocalVariantContext,
+    StyleRelationshipMutation as M, condition_evidence, style_css::contract::Condition,
 };
 use sytui_protocol::{NodeGeneration, NodeId};
 
@@ -90,12 +90,48 @@ fn every_published_state_reads_its_own_bit() {
         ("visited", ConditionState::Visited),
         ("required", ConditionState::Required),
         ("invalid", ConditionState::Invalid),
+        ("valid", ConditionState::Valid),
+        ("optional", ConditionState::Optional),
+        ("user-invalid", ConditionState::UserInvalid),
+        ("user-valid", ConditionState::UserValid),
     ];
     for (name, set) in published {
         let mut engine = family();
         engine.set_evidence(node(2), evidence(&[set])).expect("set");
         for (other, _) in published {
             assert_eq!(active(&mut engine, 2, &state(other)), other == name, "{name}/{other}");
+        }
+    }
+}
+
+fn validity(aria: &[(&str, &str)]) -> StyleConditionEngine {
+    let mut context = StyleLocalVariantContext::new();
+    for (name, value) in aria {
+        context.set_aria(*name, *value).expect("aria");
+    }
+    let mut engine = family();
+    engine.set_evidence(node(2), condition_evidence(&context).expect("evidence")).expect("set");
+    engine
+}
+
+#[test]
+fn form_validity_is_published_from_aria_invalid_and_aria_required() {
+    let names = ["invalid", "valid", "required", "optional", "user-invalid", "user-valid"];
+    let cases: [(&[(&str, &str)], &[&str]); 5] = [
+        (&[], &[]),
+        (&[("invalid", "true")], &["invalid", "user-invalid"]),
+        (&[("invalid", "grammar")], &["invalid", "user-invalid"]),
+        (&[("invalid", "false"), ("required", "true")], &["valid", "user-valid", "required"]),
+        (&[("required", "false")], &["optional"]),
+    ];
+    for (aria, expected) in cases {
+        let mut engine = validity(aria);
+        for name in names {
+            assert_eq!(
+                active(&mut engine, 2, &state(name)),
+                expected.contains(&name),
+                "{aria:?} {name}"
+            );
         }
     }
 }

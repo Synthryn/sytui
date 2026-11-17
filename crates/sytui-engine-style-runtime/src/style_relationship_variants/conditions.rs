@@ -64,6 +64,14 @@ pub enum ConditionState {
     Required,
     /// Invalid form field.
     Invalid,
+    /// Form field that passed validation.
+    Valid,
+    /// Form field that does not require a value.
+    Optional,
+    /// Invalid as the user sees it: the host publishes displayed validation, not realtime.
+    UserInvalid,
+    /// Valid as the user sees it.
+    UserValid,
     /// No children (derived from topology).
     Empty,
     /// No preceding sibling (derived).
@@ -92,6 +100,10 @@ impl ConditionState {
             "visited" => Self::Visited,
             "required" => Self::Required,
             "invalid" => Self::Invalid,
+            "valid" => Self::Valid,
+            "optional" => Self::Optional,
+            "user-invalid" => Self::UserInvalid,
+            "user-valid" => Self::UserValid,
             "empty" => Self::Empty,
             "first" => Self::First,
             "last" => Self::Last,
