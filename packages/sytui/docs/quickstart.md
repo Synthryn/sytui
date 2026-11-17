@@ -11,7 +11,7 @@ public npm registry and this is not a production support promise yet.
 
 ## Requirements
 
-- Node.js `>=22.22.1 <23` and npm
+- Node.js `>=22.22.1 <23` and npm (Node 22 reaches end of life in 2027; the supported line will move)
 - A terminal. Kitty graphics terminals (such as Kitty and Ghostty) get the
   graphical route; any other terminal gets the cell route with the same layout.
 
