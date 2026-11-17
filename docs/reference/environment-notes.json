@@ -1,0 +1,148 @@
+{
+  "variables": {
+    "SYTUI_LOG": {
+      "values": "`<level>[,file=<path>]`; level `error` to `trace`, or `off`",
+      "default": "off",
+      "effect": "Writes JSONL diagnostics to the file, by default in the user state directory. The TypeScript side merges it with the app configuration and passes the result to the native session."
+    },
+    "SYTUI_PROFILE": {
+      "values": "`1`, `0`, or a frame budget in milliseconds",
+      "default": "off",
+      "effect": "Turns the developer profiling overlay on."
+    },
+    "SYTUI_RENDERER": {
+      "values": "`auto`, `cell`, `kitty`",
+      "default": "`auto`",
+      "effect": "`cell` forces the cell renderer; `kitty` opts in to Kitty graphics behind tmux. The app configuration passes its own choice to its session."
+    },
+    "SYTUI_LOCALE": {
+      "values": "BCP 47 tag",
+      "default": "derived from `LC_ALL`, `LC_MESSAGES`, `LANG`",
+      "effect": "Locale components format with."
+    },
+    "SYTUI_GRAPHICS": {
+      "values": "`kitty`",
+      "default": "unset",
+      "effect": "Declares that the terminal behind tmux shows Kitty graphics."
+    },
+    "SYTUI_IMAGE_COLOR_SPACE": {
+      "values": "`srgb`, `display-p3`",
+      "default": "Display P3 on Ghostty on macOS, otherwise sRGB",
+      "effect": "Color space of uploaded image samples."
+    },
+    "SYTUI_DEV": {
+      "values": "`1`",
+      "default": "unset",
+      "effect": "Set by `sytui dev` on the app it restarts; apps can read it to know they run under the dev command."
+    },
+    "SYTUI_DEVTOOLS": {
+      "values": "`1`",
+      "default": "unset",
+      "effect": "With `sytui dev`, connects react-devtools-core to the child."
+    },
+    "NO_COLOR": {
+      "values": "any non-empty value",
+      "default": "unset",
+      "effect": "Disables color."
+    },
+    "TERM": {
+      "values": "terminal name",
+      "default": "unset",
+      "effect": "Capability evidence; `TERM=dumb` disables control sequences."
+    },
+    "COLORTERM": {
+      "values": "`truecolor`, `24bit`, ...",
+      "default": "unset",
+      "effect": "Color depth evidence."
+    },
+    "TERM_PROGRAM": {
+      "values": "terminal program name",
+      "default": "unset",
+      "effect": "Terminal identity evidence for capability decisions."
+    },
+    "LC_ALL": {
+      "values": "locale such as `de_DE.UTF-8`",
+      "default": "unset",
+      "effect": "First choice for the locale and the character-set evidence."
+    },
+    "LC_CTYPE": {
+      "values": "locale",
+      "default": "unset",
+      "effect": "Character-set evidence."
+    },
+    "LC_MESSAGES": {
+      "values": "locale",
+      "default": "unset",
+      "effect": "Locale fallback after `LC_ALL`."
+    },
+    "LANG": {
+      "values": "locale",
+      "default": "unset",
+      "effect": "Locale fallback after `LC_ALL` and `LC_MESSAGES`; `C` and `POSIX` mean no locale."
+    },
+    "XDG_STATE_HOME": {
+      "values": "path",
+      "default": "`$HOME/.local/state`",
+      "effect": "Base directory of the default log file."
+    },
+    "HOME": {
+      "values": "path",
+      "default": "unset",
+      "effect": "Fallback for the default log directory."
+    },
+    "SSH_TTY": {
+      "values": "path",
+      "default": "unset",
+      "effect": "Present for an allocated remote terminal: the session is routed as SSH. `SSH_CONNECTION` alone does not count."
+    },
+    "TMUX": {
+      "values": "non-empty",
+      "default": "unset",
+      "effect": "Marks a tmux session; Kitty graphics there need `SYTUI_RENDERER=kitty` or `SYTUI_GRAPHICS=kitty`."
+    },
+    "STY": {
+      "values": "non-empty",
+      "default": "unset",
+      "effect": "Marks a GNU screen session."
+    },
+    "ZELLIJ": {
+      "values": "non-empty",
+      "default": "unset",
+      "effect": "Marks a Zellij session."
+    },
+    "MOSH_CONNECTION": {
+      "values": "non-empty",
+      "default": "unset",
+      "effect": "With `MOSH_IP` and `MOSH_PORT`, marks mosh, which changes how the clipboard is reached inside tmux."
+    },
+    "MOSH_IP": {
+      "values": "non-empty",
+      "default": "unset",
+      "effect": "See `MOSH_CONNECTION`."
+    },
+    "MOSH_PORT": {
+      "values": "non-empty",
+      "default": "unset",
+      "effect": "See `MOSH_CONNECTION`."
+    },
+    "NODE_ENV": {
+      "values": "`production`",
+      "default": "unset",
+      "effect": "Switches development-only warnings off."
+    }
+  },
+  "errorExplanations": {
+    "SYTUI_NATIVE_LOAD_FAILED": {
+      "cause": "The native addon could not be loaded for this platform.",
+      "fix": "Build it from a checkout with `npm run build`, or run on a platform the registry package ships (linux-x64-gnu)."
+    },
+    "SYTUI_STYLE_UNKNOWN_CLASS": {
+      "cause": "A class compiles to nothing in Tailwind.",
+      "fix": "Check the spelling; see the Tailwind support page."
+    },
+    "SYTUI_STYLE_NO_EFFECT": {
+      "cause": "The class is accepted but has no effect on the active route.",
+      "fix": "See the Limitations page for the cause and an alternative."
+    }
+  }
+}
