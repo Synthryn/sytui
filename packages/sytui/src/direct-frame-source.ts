@@ -1,4 +1,7 @@
-import type { NativeMutationTransactionAllocator } from "./host/index.ts";
+import type {
+  InputInteractionArtifactSnapshot,
+  NativeMutationTransactionAllocator,
+} from "./host/index.ts";
 import type { DirectCommit, DirectRoot, NativeStyleProblem } from "./react/index.ts";
 import type { DirectEnvironment } from "./react/direct/environment.ts";
 import type { DirectFramePublisher } from "./direct-frame-publisher.ts";
@@ -77,11 +80,26 @@ export function createDirectFrameSource(options: DirectFrameSourceOptions): Fram
     }
   };
   /** Publication focuses the first focusable control when nothing is focused; the second take joins the first. */
+  let refused: Pick<
+    InputInteractionArtifactSnapshot,
+    "focusOrder" | "focusScopes" | "targets"
+  > | null = null;
   const settleInitialFocus = (takeAt: () => DirectCommit | null): void => {
+    if (options.focusedNode() !== null) refused = null;
     if (options.focusedNode() !== null || publisher.staged === null) return;
     const artifacts = publisher.peek();
+    // A scene the host left unfocused after a publication (its control has no room) stays unfocused:
+    // predicting it again would raise and drop the caret in every frame.
+    if (
+      refused?.targets === artifacts.targets &&
+      refused.focusOrder === artifacts.focusOrder &&
+      refused.focusScopes === artifacts.focusScopes
+    ) {
+      return;
+    }
     const predicted = predictedFocus(artifacts, options.defaultFocusTarget());
     if (predicted === null) return;
+    refused = artifacts;
     const outstanding = signals.wake;
     // `onFocus` state (focus rings, `isFocused` render props) renders into this frame too.
     events.focusAhead(predicted);

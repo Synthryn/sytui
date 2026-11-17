@@ -124,10 +124,16 @@ export function DateSegment(props: DateSegmentProps): ReactElement {
       toIntrinsicProps({ ...resolved, "data-type": type, "aria-hidden": true, ref: props.ref }),
     );
   }
+  // The caret sits after the text of the focused segment, on its own text node.
+  const children =
+    typeof resolved.children === "string" && resolved.children !== ""
+      ? createElement("text", { inputFocused: isFocused && !isDisabled }, resolved.children)
+      : resolved.children;
   return createElement(
     "view",
     toIntrinsicProps({
       ...resolved,
+      children,
       "data-type": type,
       "data-placeholder": segment.isPlaceholder,
       ...hoverProps,
