@@ -210,7 +210,18 @@ fn manifest_has_no_host_or_framework_dependencies() {
     for forbidden in ["unicode-linebreak", "crossterm", "crossbeam"] {
         assert!(dependency(&package, forbidden).is_none(), "forbidden dependency {forbidden}");
     }
-    assert!(package.dependencies.iter().all(|dependency| dependency.kind.is_none()));
+    // The only test-time dependency verifies the downloaded Unicode conformance corpus.
+    let unexpected: Vec<&str> = package
+        .dependencies
+        .iter()
+        .filter(|dependency| match dependency.kind.as_deref() {
+            None => false,
+            Some("dev") => dependency.name != "sha2",
+            Some(_) => true,
+        })
+        .map(|dependency| dependency.name.as_str())
+        .collect();
+    assert!(unexpected.is_empty(), "unexpected non-normal dependencies: {unexpected:?}");
 }
 
 #[test]
