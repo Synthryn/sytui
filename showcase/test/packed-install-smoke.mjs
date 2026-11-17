@@ -406,7 +406,8 @@ async function copyWorkspaceDependencies(exportRoot) {
       entry.name === "sytui" ||
       entry.name === ".cache" ||
       entry.name === ".vite" ||
-      entry.name === ".vite-temp"
+      entry.name === ".vite-temp" ||
+      entry.name === ".vitest-cache"
     ) {
       continue;
     }
