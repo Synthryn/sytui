@@ -26,7 +26,7 @@ import { decodeRgbaUploads, parseGraphicsStream, shownRect } from "./kitty-model
 import { renderCells, renderStyledCells } from "./screen-model.mjs";
 import { compose } from "./showcase-frame.mjs";
 
-const FIXTURE = `${REPOSITORY_ROOT}/scripts/check/qualification/fixtures/transform-app.mjs`;
+const FIXTURE = `${REPOSITORY_ROOT}/qualification/fixtures/transform-app.mjs`;
 const skip = ptySkip();
 const VIEWPORT = { columns: 40, rows: 12 };
 // pty-run answers the cell-size queries with these pixels.
@@ -331,7 +331,7 @@ void test("the cell route keeps the layout box under every transform class", { s
   }
 });
 
-const BUTTON_FIXTURE = `${REPOSITORY_ROOT}/scripts/check/qualification/fixtures/hover-button-app.mjs`;
+const BUTTON_FIXTURE = `${REPOSITORY_ROOT}/qualification/fixtures/hover-button-app.mjs`;
 const SCREEN = { ...VIEWPORT, cell: CELL };
 const BUTTON_CLASSES = "hover:scale-105";
 const LABEL = "Add one";

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Record a named physical-terminal receipt on this Mac.
 //
-//   node scripts/check/qualification/physical-receipt.mjs --terminal kitty|ghostty
+//   node qualification/physical-receipt.mjs --terminal kitty|ghostty
 //        [--out DIR] [--seconds N] [--require-pass]
 //
 // Launches the real terminal app running the scenario fixture under `script`
@@ -154,7 +154,7 @@ async function main() {
   const seconds = Number(argument("seconds", "6"));
   const outDir = argument(
     "out",
-    join(REPOSITORY_ROOT, "scripts", "check", "qualification", "receipts"),
+    join(REPOSITORY_ROOT, "qualification", "receipts"),
   );
   mkdirSync(outDir, { recursive: true });
   const commit = spawnSync("git", ["rev-parse", "--short=12", "HEAD"], {
@@ -164,7 +164,7 @@ async function main() {
   const dirty =
     spawnSync(
       "git",
-      ["status", "--porcelain", "--", ".", ":!scripts/check/qualification/receipts"],
+      ["status", "--porcelain", "--", ".", ":!qualification/receipts"],
       {
         cwd: REPOSITORY_ROOT,
         encoding: "utf8",

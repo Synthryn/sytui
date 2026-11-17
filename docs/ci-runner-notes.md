@@ -29,7 +29,7 @@ branch pushes (the way to try a workflow or runner change without touching `dev`
 tier, stage-receipt, GNU producer and GLIBC contract tests, verifies provenance and
 uploads the addon. `kitty-xvfb` installs Xvfb, software OpenGL and
 ImageMagick with `apt-get` as root, installs a pinned, checksummed Kitty release,
-and runs `scripts/check/qualification/physical-receipt.mjs --terminal kitty --require-pass`
+and runs `qualification/physical-receipt.mjs --terminal kitty --require-pass`
 under `xvfb-run` as `sytui`. The receipt names the Kitty version, host, route and
 commit and is retained as the `sytui-kitty-xvfb-receipt` artifact. Both jobs
 keep the 1536 MiB, three-CPU, 256-PID limits.

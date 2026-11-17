@@ -9,7 +9,7 @@ import { promisify } from "node:util";
 import { SCENARIO_ADVANCES } from "./fixtures/scenario-advances.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-export const REPOSITORY_ROOT = join(HERE, "..", "..", "..");
+export const REPOSITORY_ROOT = join(HERE, "..");
 export const SCENARIO_APP = join(HERE, "fixtures", "scenario-app.mjs");
 const PTY_RUN = join(HERE, "pty-run.py");
 

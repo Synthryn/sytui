@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Record a WezTerm-on-Windows receipt from this Mac.
 //
-//   node scripts/check/qualification/wezterm-windows-receipt.mjs --app-address HOST
+//   node qualification/wezterm-windows-receipt.mjs --app-address HOST
 //        [--windows-host desktop] [--app-user USER] [--seconds N] [--out DIR] [--env KEY=VALUE]...
 //
 // The scenario fixture runs on THIS machine under `script -k` (raw bytes the app
@@ -122,7 +122,7 @@ async function main() {
   const settleSeconds = Number(argument("seconds", "6"));
   const outDir = argument(
     "out",
-    join(REPOSITORY_ROOT, "scripts", "check", "qualification", "receipts"),
+    join(REPOSITORY_ROOT, "qualification", "receipts"),
   );
   mkdirSync(outDir, { recursive: true });
   const node = appNode();
@@ -212,7 +212,7 @@ async function main() {
   const dirty =
     spawnSync(
       "git",
-      ["status", "--porcelain", "--", ".", ":!scripts/check/qualification/receipts"],
+      ["status", "--porcelain", "--", ".", ":!qualification/receipts"],
       {
         cwd: REPOSITORY_ROOT,
         encoding: "utf8",

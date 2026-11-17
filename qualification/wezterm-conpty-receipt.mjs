@@ -2,7 +2,7 @@
 // Record what WezTerm on Windows answers to SyTUI's startup probes when the program
 // runs in a pane through ConPTY (a native Windows app, or Windows OpenSSH inside the pane).
 //
-//   node scripts/check/qualification/wezterm-conpty-receipt.mjs [--windows-host desktop] [--out DIR]
+//   node qualification/wezterm-conpty-receipt.mjs [--windows-host desktop] [--out DIR]
 //
 // A headless `wezterm-mux-server` on a socket in the scratch directory hosts one pane
 // that runs `wezterm-windows/conpty-probe.js` (pure Node: the native addon has no
@@ -39,7 +39,7 @@ async function main() {
   const host = plainValue("windows-host", argument("windows-host", "desktop"));
   const outDir = argument(
     "out",
-    join(REPOSITORY_ROOT, "scripts", "check", "qualification", "receipts"),
+    join(REPOSITORY_ROOT, "qualification", "receipts"),
   );
   mkdirSync(outDir, { recursive: true });
   const windows = inspectHost(host);

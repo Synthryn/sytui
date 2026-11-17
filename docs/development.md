@@ -57,7 +57,7 @@ by role under [`scripts/`](../scripts/README.md):
   `generate-linebreak-tables`, and `release-toolchain` imports
   `release-toolchain-retained`, and `native-provenance`
   imports its drift and inventory suites. `ci-tier` invokes the Python cgroup
-  delegation tests. Qualification selects `scripts/check/qualification/*.test.mjs`;
+  delegation tests. Qualification selects `qualification/*.test.mjs`;
   The delegated runtime step exports the configured Node executable as
   `npm_node_execpath`, which Bun packed checks use to authenticate Node workers.
   Packed AppShell occlusion PTY checks run their `node:test`/`node-pty` harness

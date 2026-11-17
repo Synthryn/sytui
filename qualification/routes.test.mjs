@@ -71,7 +71,7 @@ const sshSkip = noPty || ssh.skip || false;
 const VIEWPORT = { columns: 100, rows: 30 };
 const RESIZE_AT = 3.5;
 const RESIZED = { columns: 70, rows: 20 };
-const RECEIPTS = join(REPOSITORY_ROOT, "scripts/check/qualification/receipts");
+const RECEIPTS = join(REPOSITORY_ROOT, "qualification/receipts");
 
 // Each run takes several seconds over the wire; share one per scenario.
 const sshRuns = new Map();
@@ -212,7 +212,7 @@ void test(
     const remote = probeRemote(ssh);
     const commit = git("rev-parse", "--short=12", "HEAD");
     const dirty =
-      git("status", "--porcelain", "--", ".", ":!scripts/check/qualification/receipts") !== "";
+      git("status", "--porcelain", "--", ".", ":!qualification/receipts") !== "";
     const name = `ssh-${slug(ssh.host)}-${slug(remote.os)}-node${remote.nodeVersion}-${commit}${dirty ? "-dirty" : ""}`;
     const run = sshGraphics();
     const replay = replayOf(run);

@@ -13,7 +13,7 @@ import { createProbeResponder } from "../../../../../scripts/bench/pty-latency/p
 import {
   decodeRgbaUploads,
   replayGraphics,
-} from "../../../../../scripts/check/qualification/kitty-model.mjs";
+} from "../../../../../qualification/kitty-model.mjs";
 import { supportsCanonicalNodeVersion } from "../../../../../scripts/release/release-package-contract.mjs";
 import { loadNodePty, ptySupport } from "../../pty/node-pty-test-helper.mjs";
 

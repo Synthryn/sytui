@@ -55,8 +55,8 @@
     "spec:hashes": "node scripts/spec/spec-hashes.mjs",
     "release:check": "node scripts/release/release-check.mjs",
     "publish:dry-run": "node scripts/release/release-check.mjs --publish-dry-run",
-    "qualification": "node --test --test-concurrency=4 scripts/check/qualification/*.test.mjs",
-    "qualification:receipt": "node scripts/check/qualification/physical-receipt.mjs",
+    "qualification": "node --test --test-concurrency=4 qualification/*.test.mjs",
+    "qualification:receipt": "node qualification/physical-receipt.mjs",
     "knip": "knip --production --include files",
     "native:authoring-data:check": "node scripts/spec/generate-native-authoring-data.mjs --check"
   },

@@ -345,7 +345,7 @@ void test("previously orphaned suites are gated with terminal resource isolation
 });
 
 void test("every qualification test file is run by the showcase qualification step", () => {
-  const directory = join(ROOT, "scripts", "check", "qualification");
+  const directory = join(ROOT, "qualification");
   const gated = graphOf(ROOT)
     .tasks.map((task) => task.command)
     .join("\n");
