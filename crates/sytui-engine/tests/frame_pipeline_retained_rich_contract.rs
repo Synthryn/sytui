@@ -108,7 +108,17 @@ fn focused_input_caret(value: &str, width: Option<i64>) -> Option<(usize, usize)
     engine.apply_batch(&batch).expect("caret batch applies");
     engine.layout(LayoutViewport { columns: 20, rows: 4 }).expect("caret layout");
     let frame = engine.commit_frame(20).expect("caret frame");
-    frame.composite().cursor().map(|cursor| (cursor.row(), cursor.column()))
+    let cell = frame.composite().cursor().map(|cursor| (cursor.row(), cursor.column()));
+    assert_eq!(frame.diff().cursor(), cell, "cell route parks the hardware cursor on the caret");
+    let mut kitty = FramePipelineOptions::new(20);
+    kitty.ansi.caret_color = true;
+    let kitty_frame = engine.commit_frame_with_options(kitty).expect("kitty caret frame");
+    assert_eq!(
+        kitty_frame.composite().cursor().map(|cursor| (cursor.row(), cursor.column())),
+        cell,
+        "kitty route places the same caret"
+    );
+    cell
 }
 
 #[test]
