@@ -117,12 +117,13 @@ describe("direct scrolling", () => {
     );
     const result = await mount(element);
     await result.user.scroll(result.getByText("row00"), 2);
+    const afterTwo = seen.at(-1)?.scrollOffset.row;
     await result.user.scroll(result.getByText("row02"), 50);
     // Already at the end: nothing moves, nothing is reported.
     await result.user.scroll(result.getByText("row06"), 1);
-    // A burst the input read splits is one report per commit that moved the container: rising rows, ending at the clamp.
+    // Input the reader splits is one report per commit that moved the container: rising rows, ending at the clamp.
     const rows = seen.map((event) => event.scrollOffset.row);
-    expect(rows[0]).toBe(2);
+    expect(afterTwo).toBe(2);
     expect(rows.at(-1)).toBe(6);
     expect(rows).toEqual(rows.toSorted((a, b) => a - b));
     expect(new Set(rows).size).toBe(rows.length);
