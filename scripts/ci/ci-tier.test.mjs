@@ -41,7 +41,7 @@ for (const workflow of [".forgejo/workflows/ci.yml"]) {
     assert.doesNotMatch(dev, /\$\{\{/u);
   });
 
-  const tierJob = source.match(/^  tier:\n([\s\S]*?)(?=^  dev-feedback:)/mu)?.[1];
+  const tierJob = source.match(/^  tier:\n([\s\S]*?)(?=^  light:)/mu)?.[1];
   assert.ok(tierJob, `${workflow} must select a tier before feedback`);
   assert.match(
     tierJob,
@@ -125,6 +125,7 @@ const PROOF_JOBS = [
   "Unicode 17 on Node 22.23.2",
   "rust",
   "Rust AddressSanitizer linkable corpus",
+  "perf",
 ];
 
 function proofResponse(url, state) {
@@ -434,12 +435,13 @@ void test("Forgejo confines namespace and cgroup admissions to isolation consume
   assert.ok(jobs.length > 0);
   for (const [, name, job] of jobs) {
     const timeout = Number(job.match(/^    timeout-minutes: (\d+)$/mu)?.[1]);
-    assert.ok(timeout > 0 && timeout <= (name === "check" ? 30 : 20), name);
-    if (name === "check") assert.equal(timeout, 30);
+    const long = name === "check" || name === "perf" || name === "audit";
+    assert.ok(timeout > 0 && timeout <= (long ? 30 : 20), name);
+    if (long) assert.equal(timeout, 30);
     const options = job.match(/^      options: (.+)$/mu)?.[1].split(/\s+/u);
     assert.ok(options, `${name} must declare container limits`);
     const memory =
-      name === "check" || name === "pty"
+      name === "check" || name === "pty" || name === "perf" || name === "audit"
         ? "4096m"
         : name === "rust-sanitizer"
           ? "2816m"

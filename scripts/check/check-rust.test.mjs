@@ -212,6 +212,18 @@ void test("local Rust test threads: absent threads remain absent by default", ()
   }
 });
 
+const verbs = (scope) => {
+  const calls = [];
+  assert.equal(runRustChecks({ scope, spawn: fakeCargo(calls) }), 0);
+  return calls.map(({ args }) => args[0]);
+};
+
+void test("scope selects the static checks or the test checks", () => {
+  assert.deepEqual(verbs("static"), ["fmt", "check", "clippy"]);
+  assert.deepEqual(verbs("tests").slice(0, 2), ["test", "metadata"]);
+  assert.ok(!verbs("tests").includes("clippy"));
+});
+
 void test("stops at the first failed Rust command and preserves its status", () => {
   let calls = 0;
   assert.equal(

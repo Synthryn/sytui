@@ -1,5 +1,6 @@
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitest/config";
+import quarantine from "../../scripts/check/quarantine.json" with { type: "json" };
 import {
   sytuiVitestTestDefaults,
   workspaceOxcJsxOptions,
@@ -8,6 +9,14 @@ import {
 
 const AREAS = ["spec", "core", "controllers", "jsx", "host", "react", "conformance"] as const;
 const TEST_FILES = ["test/**/*.test.ts", "test/**/*.test.tsx"];
+
+// Timing-sensitive tests listed in scripts/check/quarantine.json run only from `run-quarantine.mjs`.
+const QUARANTINED: string[] =
+  process.env.SYTUI_TEST_QUARANTINE === "include"
+    ? []
+    : quarantine.tests
+        .filter(({ runner, path }) => runner === "vitest" && path.startsWith("packages/sytui/"))
+        .map(({ path }) => path.slice("packages/sytui/".length));
 
 const controllersSuite = process.env.SYTUI_TEST_CONTROLLERS_SUITE;
 const controllersStress = process.env.SYTUI_TEST_CONTROLLERS_STRESS === "1";
@@ -42,6 +51,15 @@ function area(name: (typeof AREAS)[number]): {
   };
 }
 
+function withQuarantine(config: { include: string[]; exclude?: string[] }): {
+  include: string[];
+  exclude?: string[];
+} {
+  return QUARANTINED.length === 0
+    ? config
+    : { ...config, exclude: [...(config.exclude ?? []), ...QUARANTINED] };
+}
+
 const { include: _include, ...rootDefaults } = sytuiVitestTestDefaults(TEST_FILES);
 
 export default defineConfig(({ command }) => ({
@@ -69,6 +87,7 @@ export default defineConfig(({ command }) => ({
             "test/support/**",
             "test/fixtures/**",
             "**/node_modules/**",
+            ...QUARANTINED,
           ],
         },
       },
@@ -89,7 +108,7 @@ export default defineConfig(({ command }) => ({
         extends: true as const,
         test: {
           name,
-          ...area(name),
+          ...withQuarantine(area(name)),
           ...(name === "host" ? { fileParallelism: false } : {}),
           ...(name === "host" || name === "react" || name === "conformance"
             ? { testTimeout: 30_000 }

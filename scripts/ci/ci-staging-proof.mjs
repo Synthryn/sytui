@@ -114,6 +114,7 @@ try {
     "Unicode 17 on Node 22.23.2",
     "rust",
     "Rust AddressSanitizer linkable corpus",
+    "perf",
   ];
   const targets = new Set();
   for (const name of names) {

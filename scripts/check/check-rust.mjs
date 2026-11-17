@@ -17,13 +17,16 @@ const RESOURCE_SAFE_ENVIRONMENT = Object.freeze({
 // instead of holding the whole CI job. The binaries are built before the bound starts.
 const TEST_BINARY_TIMEOUT_MS = 15 * 60 * 1_000;
 
+// `static` checks read the sources; `tests` build and run them. The tiers run them separately.
 const CHECKS = Object.freeze([
-  Object.freeze({ args: ["fmt", "--all", "--", "--check"] }),
+  Object.freeze({ scope: "static", args: ["fmt", "--all", "--", "--check"] }),
   Object.freeze({
+    scope: "static",
     args: ["check", "--workspace", "--all-targets", "--all-features", "--locked"],
     rustflags: "-D warnings",
   }),
   Object.freeze({
+    scope: "static",
     args: [
       "clippy",
       "--workspace",
@@ -36,10 +39,14 @@ const CHECKS = Object.freeze([
     ],
   }),
   Object.freeze({
+    scope: "tests",
     args: ["test", "--workspace", "--all-features", "--locked", "--no-run"],
   }),
-  Object.freeze({ bounded: true }),
-  Object.freeze({ args: ["metadata", "--no-deps", "--format-version", "1", "--locked"] }),
+  Object.freeze({ scope: "tests", bounded: true }),
+  Object.freeze({
+    scope: "tests",
+    args: ["metadata", "--no-deps", "--format-version", "1", "--locked"],
+  }),
 ]);
 
 export function runRustChecks({
@@ -47,6 +54,7 @@ export function runRustChecks({
   platform = process.platform,
   environment = process.env,
   spawn = spawnSync,
+  scope = "all",
 } = {}) {
   const cargo = platform === "win32" ? "cargo.exe" : "cargo";
   const resourceEnvironment =
@@ -64,6 +72,7 @@ export function runRustChecks({
       ...options,
     });
   for (const check of CHECKS) {
+    if (scope !== "all" && check.scope !== scope) continue;
     if (check.bounded === true) {
       const status = runBoundedTests(run, cargoEnvironment);
       if (status !== 0) return status;
@@ -139,5 +148,7 @@ function runBoundedTests(run, environment) {
 }
 
 if (process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  process.exitCode = runRustChecks();
+  const [scope = "all"] = process.argv.slice(2).map((flag) => flag.replace(/^--/u, ""));
+  if (!["all", "static", "tests"].includes(scope)) throw new Error(`unknown scope: ${scope}`);
+  process.exitCode = runRustChecks({ scope });
 }

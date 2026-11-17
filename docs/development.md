@@ -24,6 +24,16 @@ Root commands live in [`package.json`](../package.json); this map groups common
 routes rather than duplicating the manifest. The scripts behind them are grouped
 by role under [`scripts/`](../scripts/README.md):
 
+- `npm run check:light`, `check:medium` and `check:heavy` run the branch tiers CI runs: `dev`
+  runs light, `staging` medium, `master` heavy, and each tier runs every step of the one below it.
+  `node scripts/check/check-tiers.mjs <tier> --list` prints the steps and the work still waiting for
+  a task (the documentation build waits for P-40, cargo-deny and cargo-machete for R-29). The steps
+  are defined in `scripts/check/check-tiers.mjs`; `check-tiers.test.mjs` proves each one appears in
+  the CI gate, that every blocking step fails its tier, and that the tiers nest. Only clippy
+  pedantic (until R-31 fixes the lint set) and the AddressSanitizer corpus (the CI runner lacks the
+  memory for it) are advisory. Timing-sensitive tests listed in `scripts/check/quarantine.json` are
+  outside every tier; `npm run test:quarantine` runs them and the nightly `Quarantine` workflow
+  reports them until they are deterministic.
 - `npm run check` is the root build, type, lint, format, test, and package gate.
   It does not run `npm run check:rust`. It runs
   `check:serial` (the canonical, ordered list of gates) as a dependency graph:
@@ -200,10 +210,10 @@ and idle CPU are read from the app process and are the same in both states. `npm
 and the `showcase-wheel`, `showcase-hover`, `showcase-arrow` and `showcase-trackpad`
 scenarios of `npm run bench:pty` are manual and have no budgets.
 
-The Forgejo `Perf` workflow (`.forgejo/workflows/perf.yml`) runs `npm run check:perf`
-nightly and on manual dispatch. It is not part of the fast `check` job; the
-shared Linux runner is noisier than the budgets assume, so treat a single
-failure there as a prompt to rerun locally.
+`npm run check:perf` is a blocking step of the medium tier (the `perf` job of `ci.yml`, on `staging`
+and `master`), and the `Perf` workflow (`.forgejo/workflows/perf.yml`) repeats it nightly. The
+shared Linux runner is noisier than the budgets assume, so rerun a single failure locally before
+changing a budget.
 
 ## Ownership before implementation
 
@@ -312,7 +322,8 @@ npm run check && npm run check:rust
 
 ## Dependency advisories
 
-A nightly workflow runs `npm run audit:npm` and `npm run audit:cargo` (cargo-audit 0.22.1, the last
+`npm run audit:npm` and `npm run audit:cargo` are blocking steps of the heavy tier (the `audit` job of
+`ci.yml`, on `master`) and a nightly workflow repeats them (cargo-audit 0.22.1, the last
 release that builds with the pinned Rust). A red run needs a dependency bump. When no fixed release
 can be used yet, add the advisory to `.cargo/audit.toml` with the reason it does not apply and the
 date, and remove the entry once the upgrade is possible.

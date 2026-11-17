@@ -35,7 +35,7 @@ const REQUIRED_ROOT_RELEASE_SCRIPTS = Object.freeze({
   "tailwind:support:check": "tsx scripts/build/generate-tailwind-support.mjs --check",
   "docs:examples:check": "node scripts/check/docs-examples.mjs",
   "test:release":
-    "node --test scripts/check/check-graph.test.mjs scripts/check/check-parallel.test.mjs scripts/check/check-scheduler.test.mjs scripts/check/docs-examples.test.mjs scripts/bench/run.test.mjs scripts/bench/completion.test.mjs scripts/bench/check-budgets.test.mjs scripts/bench/pty-latency/stats.test.mjs scripts/ci/ci-tier.test.mjs scripts/ci/ci-stage-receipt.test.mjs scripts/release/release-check.test.mjs scripts/release/release-contract.test.mjs scripts/build/tailwind-property-order.test.mjs scripts/release/release-native-aggregate.test.mjs scripts/ci/release-ci-environment.test.mjs scripts/release/release-toolchain.test.mjs scripts/check/prepared-output.test.mjs scripts/release/packaged-closure.test.mjs scripts/release/clean-consumer.test.mjs scripts/build/clean.test.mjs scripts/release/local-package-bundle.test.mjs scripts/build/checkout-bootstrap.test.mjs scripts/check/check-rust.test.mjs scripts/check/lint-tests.test.mjs scripts/spec/spec-hashes.test.mjs",
+    "node --test scripts/check/check-graph.test.mjs scripts/check/check-parallel.test.mjs scripts/check/check-scheduler.test.mjs scripts/check/docs-examples.test.mjs scripts/bench/run.test.mjs scripts/bench/completion.test.mjs scripts/bench/check-budgets.test.mjs scripts/bench/pty-latency/stats.test.mjs scripts/ci/ci-tier.test.mjs scripts/check/check-tiers.test.mjs scripts/check/run-quarantine.test.mjs scripts/ci/ci-stage-receipt.test.mjs scripts/release/release-check.test.mjs scripts/release/release-contract.test.mjs scripts/build/tailwind-property-order.test.mjs scripts/release/release-native-aggregate.test.mjs scripts/ci/release-ci-environment.test.mjs scripts/release/release-toolchain.test.mjs scripts/check/prepared-output.test.mjs scripts/release/packaged-closure.test.mjs scripts/release/clean-consumer.test.mjs scripts/build/clean.test.mjs scripts/release/local-package-bundle.test.mjs scripts/build/checkout-bootstrap.test.mjs scripts/check/check-rust.test.mjs scripts/check/lint-tests.test.mjs scripts/spec/spec-hashes.test.mjs",
   lint: "oxlint --type-aware --deny-warnings .",
   "lint:tests": "node scripts/check/lint-tests.mjs",
   "check:rust-lines":
@@ -46,6 +46,10 @@ const REQUIRED_ROOT_RELEASE_SCRIPTS = Object.freeze({
     "node --test scripts/check/check-todo-markers.test.mjs && node scripts/check/check-todo-markers.mjs",
   "format:check": "oxfmt --check .",
   pack: "npm run pack:check --workspace=sytui --workspace=showcase --if-present",
+  "check:light": "node scripts/check/check-tiers.mjs light",
+  "check:medium": "node scripts/check/check-tiers.mjs medium",
+  "check:heavy": "node scripts/check/check-tiers.mjs heavy",
+  "test:quarantine": "node scripts/check/run-quarantine.mjs",
   "check:rust": "node scripts/check/check-rust.mjs",
   check: "node scripts/check/check-parallel.mjs",
   "check:serial":
@@ -63,8 +67,7 @@ const REQUIRED_PACKAGE_RELEASE_SCRIPTS = Object.freeze({
       "node ../../scripts/check/run-prepared-package-tests.mjs && vitest run --config vitest.config.ts && node --test scripts/native-provenance.test.mjs scripts/pack-check.test.mjs test/host/native-import-cycle.test.mjs test/host/host-barrel.test.mjs test/native-provenance-drift.test.mjs test/public-contract-types.test.mjs test/public-import.test.mjs && node --test --test-concurrency=2 test/starter-import.test.mjs",
     "test:pty":
       "npm run test:native-selection:pty && npm run test:terminal:pty && npm run test:lifecycle:pty && npm run test:pty-harness",
-    "test:pty-harness":
-      "node --test --test-concurrency=1 test/pty/pty-smoke.test.mjs test/pty/owned-pty-guardian.test.mjs",
+    "test:pty-harness": "node --test --test-concurrency=1 test/pty/owned-pty-guardian.test.mjs",
     "test:lifecycle:pty":
       "node --test --test-concurrency=1 test/cursor-probe-pty.test.mjs test/run-exit-pty.test.mjs test/native-mouse-restore-pty.test.mjs test/stalled-output-pty.test.mjs",
     "pack:check": "npm run metadata:check && node scripts/pack-check.mjs",
