@@ -67,7 +67,7 @@ export function assertPackageInventory(
 
 const SYTUI_EXTERNAL_DEPENDENCIES = Object.freeze({
   "@internationalized/date": "3.12.4",
-  postcss: "8.5.32",
+  postcss: "8.5.33",
   "react-reconciler": "0.34.0",
   "react-stately": "3.51.0",
   tailwindcss: "4.3.5",
