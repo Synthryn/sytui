@@ -62,7 +62,7 @@
   "devDependencies": {
     "@types/node": "^26.1.1",
     "esbuild": "0.28.2",
-    "knip": "^6.34.0",
+    "knip": "^6.45.1",
     "oxc-parser": "0.159.0",
     "oxfmt": "0.79.0",
     "oxlint": "^1.73.0",
