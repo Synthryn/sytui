@@ -3,7 +3,6 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import {
   decodeSliceMutationBatch,
-  HostIdentityReconciler,
   type NativeMotionCancelIntent,
   type NativeMotionStartIntent,
   type SlicePropertyValue,
@@ -13,9 +12,7 @@ import {
   createNativeMotionFrameTransaction,
   createNativeMotionStartRequest,
   NativeMutationTransactionAllocator,
-  stageNativeMotionIntents,
   type NativeMotionFrame,
-  type NativeMotionIntentResult,
   type NativeMotionSessionAdapter,
 } from "../../src/host/index.ts";
 
@@ -82,12 +79,6 @@ function transitionFixture(
     status: "enabled" as const,
     diagnostics: [],
   };
-}
-
-function requiredHandle(result: ReturnType<HostIdentityReconciler["reconcile"]>) {
-  const handle = result.handles.get("root");
-  if (handle === undefined) throw new Error("root handle is missing");
-  return handle;
 }
 
 function frame(
@@ -251,15 +242,9 @@ describe("native motion transactions", () => {
     );
   });
 
-  it("shares one monotonic allocator across interleaved JSX and Rust frames", () => {
+  it("shares one monotonic allocator across interleaved ordinary and Rust frames", () => {
     const allocator = new NativeMutationTransactionAllocator();
-    const reconciler = new HostIdentityReconciler({ transactionAllocator: allocator });
-    const normal = reconciler.reconcile({
-      kind: "view",
-      key: null,
-      props: {},
-      children: [],
-    });
+    const normal = allocator.allocate();
     const native = adapter();
     const motion = createNativeMotionFrameTransaction({
       allocator,
@@ -277,19 +262,14 @@ describe("native motion transactions", () => {
           color: { red: 12, green: 34, blue: 171, alpha: 128 },
         },
       ]),
-      handle: requiredHandle(normal),
-      revision: normal.batch.revision,
+      handle: HANDLE,
+      revision: { major: 0, minor: 4 },
     });
-    const next = reconciler.reconcile({
-      kind: "view",
-      key: null,
-      props: { id: "next" },
-      children: [],
-    });
+    const next = allocator.allocate();
 
-    expect(normal.batch.operations.at(-1)).toEqual({ kind: "commit", transaction: 1n });
+    expect(normal).toBe(1n);
     expect(motion.transaction).toBe("2");
-    expect(next.batch.operations.at(-1)).toEqual({ kind: "commit", transaction: 3n });
+    expect(next).toBe(3n);
     expect(decodeSliceMutationBatch(motion.encoded).operations).toEqual([
       {
         kind: "set-style",
@@ -417,36 +397,6 @@ describe("native motion transactions", () => {
 
     expect(motion.accepted()).toMatchObject({ kind: "accepted" });
     expect(native.commits).toEqual([{ transaction: "1", accepted: true, generation: "7" }]);
-  });
-
-  it("keeps staged intents inert until the normal commit is accepted", () => {
-    const allocator = new NativeMutationTransactionAllocator();
-    const reconciled = new HostIdentityReconciler({ transactionAllocator: allocator }).reconcile({
-      kind: "view",
-      key: null,
-      props: {},
-      children: [],
-    });
-    const intent: NativeMotionCancelIntent = {
-      kind: "cancel",
-      identity: "root",
-      handle: HANDLE,
-    };
-    const accepted = vi.fn<(result: NativeMotionIntentResult) => void>();
-    const rejected = vi.fn<(result: NativeMotionIntentResult) => void>();
-    const cancelled = vi.fn<(result: NativeMotionIntentResult) => void>();
-    const staged = stageNativeMotionIntents(
-      { ...reconciled, motionIntents: Object.freeze([intent]) },
-      { accepted, rejected, cancelled },
-    );
-
-    expect(accepted).not.toHaveBeenCalled();
-    expect(rejected).not.toHaveBeenCalled();
-    expect(cancelled).not.toHaveBeenCalled();
-    expect(staged.accepted()).toMatchObject({ kind: "accepted", transaction: "1" });
-    expect(accepted).toHaveBeenCalledOnce();
-    expect(staged.rejected()).toBe(staged.accepted());
-    expect(rejected).not.toHaveBeenCalled();
   });
 
   it("rejects rich motion accessors before cloning and retains plain rich input", () => {

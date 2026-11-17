@@ -12,12 +12,10 @@ import {
   type NativeSessionOwnership,
   type NativeTextSelection,
   type NodeTerminalNativeInputResult,
-  createNativeMotionAuthoring,
   NativeMutationTransactionAllocator,
   nativeSessionOptionalInputCapabilities,
 } from "./host/index.ts";
 import { type StyleEnvironment, type StyleTheme } from "./core/index.ts";
-import { createComponentReconciler } from "./jsx/index.ts";
 import type { FrameSource } from "./host-source.ts";
 import type { NativeRootCommit, NativeRootCommitSource } from "./native-root.ts";
 import type { NativeInputIngressHost } from "./native-facade-options.ts";
@@ -195,7 +193,6 @@ interface NativeFacadeStartContext<State> {
     suppressHostParsedPointers?: boolean,
   ) => void;
   readonly setNativeMouseModeLeaseRelease: (release: (() => Promise<void>) | null) => void;
-  readonly setReconciler: (reconciler: ReturnType<typeof createComponentReconciler>) => void;
   readonly setNativeRouteBridge: (bridge: NativeInteractionRouteBridge | null) => void;
   readonly setNativeReconciler: (
     reconciler: ReturnType<typeof createNativeFacadeReconciler>,
@@ -242,14 +239,6 @@ export async function startNativeFacade<State>(
     // A direct React source already stamped its mutation transactions from this allocator.
     const transactionAllocator =
       context.source.direct.transactionAllocator ?? new NativeMutationTransactionAllocator();
-    const motionAuthoring = context.outputContext.motionAuthoring ?? createNativeMotionAuthoring();
-    const componentReconciler = createComponentReconciler({
-      theme: context.theme,
-      styleEnvironment: context.styleEnvironment,
-      motionAuthoring,
-      transactionAllocator,
-    });
-    context.setReconciler(componentReconciler);
     const routeBridge = createNativeFacadeRouteBridge(
       context.interaction,
       context.routeGeneration,
@@ -260,7 +249,6 @@ export async function startNativeFacade<State>(
       committedRootCommit: context.committedRootCommit,
       committedViewport: context.committedViewport,
       committedViewportEpoch: context.committedViewportEpoch,
-      componentReconciler,
       currentAuthority: context.getNativeCommitAuthority,
       interaction: context.interaction,
       selection: context.selection,
@@ -550,7 +538,6 @@ function createNativeFacadeStartOrchestrator<State>(
     onInput: context.nativeInputCallbacks.routeNativeInput,
     onInputRecords: context.nativeInputCallbacks.routeNativeInputRecords,
     onResizeAcknowledged: createNativeFacadeResizeAcknowledgementHandler(routeBridge),
-    onMotionSettled: (settlement) => reconciler.settleNativeLifecycleMotion(settlement),
     onCommitAdmitted: createNativeFacadeCommitAdmissionHandler({
       abortedRootEpochs: context.abortedRootEpochs,
       abortedRecoveryTransactions: context.abortedRecovery,

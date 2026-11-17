@@ -319,7 +319,6 @@ export class NativeFacadeOperations<State> {
       setNativeMouseModeLeaseRelease: (release) => {
         runtime.nativeMouseModeLeaseRelease = release;
       },
-      setReconciler: (reconciler) => (runtime.reconciler = reconciler),
       setNativeRouteBridge: (bridge) => (runtime.nativeRouteBridge = bridge),
       setNativeReconciler: (reconciler) => (runtime.nativeReconciler = reconciler),
       setOrchestrator: (orchestrator) => (runtime.orchestrator = orchestrator),
@@ -425,15 +424,12 @@ export class NativeFacadeOperations<State> {
               this.#capabilities.setLastNativeCommit(null);
               if (runtime.sessionOwnership === "caller") runtime.session = null;
             },
-            reconciler: runtime.nativeReconciler ?? runtime.reconciler,
+            reconciler: runtime.nativeReconciler,
             orchestrator,
             currentOrchestrator: () => runtime.orchestrator,
             disposeReconciler: (reconciler) => reconciler.dispose(),
             clearReconcilerIfCurrent: (reconciler) => {
               if (runtime.nativeReconciler === reconciler) runtime.nativeReconciler = null;
-              if (runtime.reconciler === reconciler || runtime.nativeReconciler === null) {
-                runtime.reconciler = null;
-              }
             },
             session: runtime.sessionOwnership === "app" ? runtime.session : null,
             disposeSession: disposeNativeFacadeSession,
@@ -494,12 +490,11 @@ export class NativeFacadeOperations<State> {
     if (runtime.detachedDisposeOperation !== null) return runtime.detachedDisposeOperation;
     const orchestrator = runtime.orchestrator;
     const nativeReconciler = runtime.nativeReconciler;
-    const reconciler = runtime.reconciler;
     const session = runtime.session;
     const operation = detachNativeFacadeBridgeResources({
       routeBridge: nativeRouteBridge,
       orchestrator,
-      reconciler: nativeReconciler ?? reconciler,
+      reconciler: nativeReconciler,
       session: runtime.sessionOwnership === "app" ? session : null,
       disposeSource: () => runtime.sourceBoundary.dispose(),
       onError: (error: unknown) => this.recordError(error),
@@ -518,7 +513,6 @@ export class NativeFacadeOperations<State> {
           runtime.disposeResourcesOperation = Promise.resolve();
           if (runtime.orchestrator === orchestrator) runtime.orchestrator = null;
           if (runtime.nativeReconciler === nativeReconciler) runtime.nativeReconciler = null;
-          if (runtime.reconciler === reconciler) runtime.reconciler = null;
           if (runtime.session === session) runtime.session = null;
         } else {
           runtime.disposeOperation = null;
@@ -530,7 +524,6 @@ export class NativeFacadeOperations<State> {
       },
       clearReconcilerIfCurrent: (current) => {
         if (runtime.nativeReconciler === current) runtime.nativeReconciler = null;
-        if (runtime.reconciler === current) runtime.reconciler = null;
       },
       clearSessionIfCurrent: (current) => {
         if (runtime.session === current) {
@@ -546,7 +539,6 @@ export class NativeFacadeOperations<State> {
         this.#acceptedPublicationContext = this.#appliedPublicationContext = null;
         if (runtime.nativeRouteBridge === nativeRouteBridge) runtime.nativeRouteBridge = null;
         if (runtime.nativeReconciler === nativeReconciler) runtime.nativeReconciler = null;
-        if (runtime.reconciler === reconciler) runtime.reconciler = null;
         if (runtime.session === session) runtime.session = null;
         runtime.inputAdmissions.length = runtime.pendingCommitQueue.length = 0;
         clearNativeTracking(

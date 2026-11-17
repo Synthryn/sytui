@@ -7,8 +7,8 @@ import {
   FocusManager,
   HitTester,
 } from "../../src/core/index.ts";
-import { buttonView, stackView } from "./native-scene-fixtures.ts";
-import { HostIdentityReconciler } from "../../src/jsx/index.ts";
+import { createElement } from "react";
+import { createDirectScene } from "./direct-scene.ts";
 import {
   createInputInteractionArtifactSnapshot,
   createNativeSession,
@@ -22,7 +22,7 @@ import {
 const viewport = Object.freeze({ columns: 80, rows: 24 });
 
 function pointerRoot(
-  reconciler: HostIdentityReconciler,
+  scene: Awaited<ReturnType<typeof createDirectScene>>,
   pointerEvents: "auto" | "none",
 ): Readonly<{
   readonly encoded: Uint8Array;
@@ -32,28 +32,25 @@ function pointerRoot(
     readonly generation: string;
   }[];
 }> {
-  const reconciled = reconciler.reconcile(
-    stackView({
-      id: "root",
-      style: { interaction: { pointerEvents } },
-      children: [
-        buttonView({
-          id: 1n,
-          label: "Toggle",
-          commandId: "activate",
-          style: {
-            layout: {
-              width: { kind: "cells", value: 8 },
-              height: { kind: "cells", value: 4 },
-            },
-            interaction: { pointerEvents },
-          },
-        }),
-      ],
-    }),
+  const reconciled = scene.render(
+    createElement(
+      "view",
+      { id: "root", className: "flex flex-col", style: { pointerEvents } },
+      createElement(
+        "view",
+        {
+          id: "button",
+          className: "w-8 h-4",
+          tabIndex: 0,
+          onClick: () => undefined,
+          style: { pointerEvents },
+        },
+        "Toggle",
+      ),
+    ),
   );
   const targetBindings = [
-    ["1", "root/index:0"],
+    ["1", "button"],
     ["2", "root"],
   ].map(([publicNode, hostIdentity]) => {
     const handle = reconciled.handles.get(hostIdentity);
@@ -239,8 +236,8 @@ describe("native pointer hit authority", () => {
 
     const session = createNativeSession({ headless: true });
     try {
-      const reconciler = new HostIdentityReconciler();
-      const first = pointerRoot(reconciler, "auto");
+      const scene = await createDirectScene();
+      const first = pointerRoot(scene, "auto");
       expect(bridge.publish(evidence("1", "1", "1", first.targetBindings))).toEqual({
         ok: true,
         value: true,
@@ -265,7 +262,7 @@ describe("native pointer hit authority", () => {
         value: { pointer: { targetId: 1n }, targetId: 1n },
       });
 
-      const second = pointerRoot(reconciler, "none");
+      const second = pointerRoot(scene, "none");
       const secondTransaction = commitNative(
         session,
         second.encoded,

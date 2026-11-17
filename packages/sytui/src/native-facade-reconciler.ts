@@ -15,11 +15,9 @@ import type {
   NativeOrchestratorReconcileResult,
   NativeOutputProfile,
   NativeTerminalModes,
-  NativeMotionSettlement,
   NativeTextSelection,
 } from "./host/index.ts";
 import {
-  type IncrementalComponentReconciler,
   type NativeOverlayPlan,
   type NativeMotionIntent,
 } from "./jsx/index.ts";
@@ -38,7 +36,6 @@ export interface NativeFacadeReconcilerOptions<State> {
   readonly committedRootCommit: () => NativeRootCommit | null;
   readonly committedViewport: { readonly columns: number; readonly rows: number };
   readonly committedViewportEpoch: () => bigint;
-  readonly componentReconciler: IncrementalComponentReconciler;
   readonly interaction: InputInteractionHost | undefined;
   readonly selection: (() => NativeTextSelection | undefined) | undefined;
   readonly currentAuthority?: () => NativeFacadeCommitAuthority;
@@ -66,7 +63,6 @@ export interface NativeFacadeReconciler extends NativeOrchestratorReconciler {
   readonly discardNativeOverlayFollowups: (rootEpoch: string | bigint) => void;
   readonly forceNativeFullFrame: () => void;
   readonly queueNativeOverlayFollowup: (pending: NativeFacadePendingCommit) => void;
-  readonly settleNativeLifecycleMotion: (settlement: NativeMotionSettlement) => void;
 }
 
 interface NativeOverlayReuse {
@@ -122,7 +118,6 @@ export function createNativeFacadeReconciler<State>(
       overlayFollowups.length = 0;
       fullFramePending = false;
       reusableOverlay = null;
-      options.componentReconciler.dispose();
     },
     discardNativeOverlayFollowups: (rootEpoch: string | bigint) => {
       const value = String(rootEpoch);
@@ -158,16 +153,6 @@ export function createNativeFacadeReconciler<State>(
       overlayFollowups.push(pending);
       options.setNativeRootEpoch(-1n);
       options.requestReconcile?.("native-overlay");
-    },
-    settleNativeLifecycleMotion: (settlement: NativeMotionSettlement) => {
-      if (
-        settlement.lifecycle !== "exit" ||
-        !options.componentReconciler.settleLifecycleMotion(settlement.identity, settlement.handle)
-      ) {
-        return;
-      }
-      options.setNativeRootEpoch(-1n);
-      options.requestReconcile?.("native-lifecycle-motion");
     },
   });
 }

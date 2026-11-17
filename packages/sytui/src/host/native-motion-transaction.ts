@@ -1,6 +1,5 @@
 import {
   encodeSliceMutationBatch,
-  type HostIdentityResult,
   type MutationTransactionAllocator,
   type NativeMotionIntent,
   type NativeMotionStartIntent,
@@ -44,23 +43,6 @@ export class NativeMutationTransactionAllocator implements MutationTransactionAl
   }
 }
 
-export type NativeMotionIntentResult =
-  | NativeMotionIntentSettlement<"accepted">
-  | NativeMotionIntentSettlement<"rejected">
-  | NativeMotionIntentSettlement<"cancelled">;
-
-type NativeMotionIntentSettlement<Kind extends "accepted" | "rejected" | "cancelled"> = Readonly<{
-  readonly kind: Kind;
-  readonly transaction: string;
-  readonly intents: readonly NativeMotionIntent[];
-}>;
-
-export interface NativeMotionIntentHooks {
-  readonly accepted?: (result: NativeMotionIntentResult) => void;
-  readonly rejected?: (result: NativeMotionIntentResult) => void;
-  readonly cancelled?: (result: NativeMotionIntentResult) => void;
-}
-
 /** Build the typed native admission request for one retained start intent. */
 export function createNativeMotionStartRequest(
   intent: NativeMotionStartIntent,
@@ -102,55 +84,6 @@ export function createNativeMotionStartRequest(
     timing: nativeMotionTiming(transition.timing),
     policy: intent.motion.policy,
   });
-}
-
-/** An ordinary JSX commit whose motion intents remain inert until settlement. */
-export interface StagedNativeMotionIntents {
-  readonly transaction: string;
-  readonly batch: SliceMutationBatch;
-  readonly encoded: Uint8Array;
-  readonly intents: readonly NativeMotionIntent[];
-  readonly accepted: () => NativeMotionIntentResult;
-  readonly rejected: () => NativeMotionIntentResult;
-  readonly cancel: () => NativeMotionIntentResult;
-}
-
-/** Attach explicit one-shot settlement hooks to the motion intents of a JSX commit. */
-export function stageNativeMotionIntents(
-  result: HostIdentityResult,
-  hooks: NativeMotionIntentHooks = {},
-): StagedNativeMotionIntents {
-  const transaction = resultTransaction(result);
-  let settled: NativeMotionIntentResult | undefined;
-  const settle = (
-    resolution: NativeMotionIntentResult,
-    hook: ((result: NativeMotionIntentResult) => void) | undefined,
-  ): NativeMotionIntentResult => {
-    if (settled !== undefined) return settled;
-    settled = resolution;
-    hook?.(resolution);
-    return resolution;
-  };
-  return Object.freeze({
-    transaction,
-    batch: result.batch,
-    encoded: result.encoded,
-    intents: result.motionIntents,
-    accepted: (): NativeMotionIntentResult =>
-      settle(intentResult("accepted", transaction, result.motionIntents), hooks.accepted),
-    rejected: (): NativeMotionIntentResult =>
-      settle(intentResult("rejected", transaction, result.motionIntents), hooks.rejected),
-    cancel: (): NativeMotionIntentResult =>
-      settle(intentResult("cancelled", transaction, result.motionIntents), hooks.cancelled),
-  });
-}
-
-function intentResult<Kind extends NativeMotionIntentResult["kind"]>(
-  kind: Kind,
-  transaction: string,
-  intents: readonly NativeMotionIntent[],
-): NativeMotionIntentSettlement<Kind> {
-  return Object.freeze({ kind, transaction, intents });
 }
 
 export type NativeMotionFrameResult =
@@ -254,14 +187,6 @@ function assertMotionFrameOwner(frame: NativeMotionFrame, handle: SliceHandle): 
   ) {
     throw new TypeError("native motion frame identity does not match its host node");
   }
-}
-
-function resultTransaction(result: HostIdentityResult): string {
-  const commit = result.batch.operations.at(-1);
-  if (commit?.kind !== "commit") {
-    throw new TypeError("native JSX result must end with one commit operation");
-  }
-  return commit.transaction.toString(10);
 }
 
 function frameOperations(frame: NativeMotionFrame, handle: SliceHandle): SliceMutation[] {

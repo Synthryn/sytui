@@ -15,7 +15,6 @@ import {
   type NodeTerminalNativeInputResult,
 } from "./host/index.ts";
 import { DEFAULT_THEME, type StyleEnvironment, type StyleTheme } from "./core/index.ts";
-import type { createComponentReconciler } from "./jsx/index.ts";
 import type { FrameSource } from "./host-source.ts";
 import type { NativeRootCommit, NativeRootCommitSource } from "./native-root.ts";
 import type {
@@ -84,7 +83,6 @@ export class NativeFacadeRuntime<State> {
   readonly nativeInputCallbacks: NativeFacadeInputCallbacks;
   readonly sourceBoundary: NativeOrchestratorSource;
   session: NativeSessionHandle | null = null;
-  reconciler: ReturnType<typeof createComponentReconciler> | null = null;
   nativeReconciler: ReturnType<typeof createNativeFacadeReconciler> | null = null;
   orchestrator: NativeOrchestrator | null = null;
   startOperation: Promise<void> | null = null;

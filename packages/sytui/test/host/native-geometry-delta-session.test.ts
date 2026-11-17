@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { buttonView, stackView } from "./native-scene-fixtures.ts";
-import { HostIdentityReconciler, type UIStyle } from "../../src/jsx/index.ts";
+import { createElement, type ReactElement } from "react";
+import { createDirectScene } from "./direct-scene.ts";
 import type { NativeInteractionGeometry } from "../../src/host/native-geometry.ts";
 import { createNativeSession } from "../../src/host/native-loader.ts";
 
@@ -16,54 +16,32 @@ function bound<Args extends unknown[], Result>(
   return (...args) => method.apply(receiver, args);
 }
 
-function button(id: number, label: string) {
-  return buttonView({
-    id: BigInt(id),
-    label,
-    commandId: "activate",
-    style: {
-      layout: {
-        width: { kind: "cells", value: 8 },
-        height: { kind: "cells", value: 2 },
-      },
-    },
-  });
-}
+const button = (id: number, label: string): ReactElement =>
+  createElement("view", { key: id, id: String(id), tabIndex: 0, className: "w-8 h-2" }, label);
 
-function root(reconciler: HostIdentityReconciler, labels: readonly string[]) {
-  const reconciled = reconciler.reconcile(
-    stackView({ id: "root", children: labels.map((label, index) => button(index + 1, label)) }),
+const column = (id: string, className: string, children: readonly ReactElement[]): ReactElement =>
+  createElement("view", { id, className: `flex flex-col ${className}` }, ...children);
+
+const root = (labels: readonly string[]): ReactElement =>
+  column(
+    "root",
+    "",
+    labels.map((label, index) => button(index + 1, label)),
   );
-  return reconciled.encoded;
-}
-
-const scroller = (rows: number): UIStyle => ({
-  layout: { height: { kind: "cells", value: rows }, overflowY: "scroll" },
-});
 
 /** A scroll container inside a scroll container; both hold more rows than they show. */
-function nestedScrollRoot(reconciler: HostIdentityReconciler, labels: readonly string[]) {
-  return reconciler.reconcile(
-    stackView({
-      id: "root",
-      children: [
-        stackView({
-          id: "outer",
-          style: scroller(5),
-          children: [
-            button(1, "above"),
-            stackView({
-              id: "inner",
-              style: scroller(4),
-              children: labels.map((label, index) => button(index + 10, label)),
-            }),
-            button(2, "below"),
-          ],
-        }),
-      ],
-    }),
-  ).encoded;
-}
+const nestedScrollRoot = (labels: readonly string[]): ReactElement =>
+  column("root", "", [
+    column("outer", "h-5 overflow-y-scroll", [
+      button(1, "above"),
+      column(
+        "inner",
+        "h-4 overflow-y-scroll",
+        labels.map((label, index) => button(index + 10, label)),
+      ),
+      button(2, "below"),
+    ]),
+  ]);
 
 /**
  * Commits each scene and returns, per commit, the geometry the event drain hands the host and the
@@ -119,26 +97,26 @@ function coverage(snapshot: NativeInteractionGeometry | undefined) {
 }
 
 describe("native geometry deltas through a real session", () => {
-  it("hands the host the full geometry the session reports after every delta drain", () => {
-    const reconciler = new HostIdentityReconciler();
+  it("hands the host the full geometry the session reports after every delta drain", async () => {
+    const scene = await createDirectScene();
     const commits = [
       ["alpha", "beta", "gamma"],
       ["alpha", "BETA", "gamma"],
       ["alpha", "BETA", "gamma"],
       ["alpha", "BETA"],
-    ].map((labels) => () => root(reconciler, labels));
+    ].map((labels) => () => scene.render(root(labels)).encoded);
     for (const { drained, snapshot } of drainedAndSnapshot(commits)) {
       expect(drained).toStrictEqual(snapshot);
     }
   });
 
-  it("decodes packed nested scroll containers, clipped entries and hit regions to the session's own snapshot", () => {
-    const reconciler = new HostIdentityReconciler();
+  it("decodes packed nested scroll containers, clipped entries and hit regions to the session's own snapshot", async () => {
+    const scene = await createDirectScene();
     const commits = [
       ["one", "two", "three", "four"],
       ["one", "TWO", "three", "four", "five"],
       ["one", "three"],
-    ].map((labels) => () => nestedScrollRoot(reconciler, labels));
+    ].map((labels) => () => scene.render(nestedScrollRoot(labels)).encoded);
     const results = drainedAndSnapshot(commits);
     for (const { drained, snapshot } of results) expect(drained).toStrictEqual(snapshot);
     // The comparison is vacuous unless the scene really scrolls, clips and binds hit regions.

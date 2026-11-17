@@ -1,18 +1,12 @@
 import { afterEach, describe, expect, it } from "vitest";
 
-import { HostIdentityReconciler, Text, View, jsx } from "../../src/jsx/index.ts";
+import { createElement } from "react";
+import { createDirectScene } from "./direct-scene.ts";
 
 import { createNativeSession, type NativeSessionHandle } from "../../src/host/index.ts";
 
 const sessions: NativeSessionHandle[] = [];
 const NATIVE_RUNTIME_SUPPORTED = /^2[2-4]\./u.test(process.versions.node);
-
-const size = (rows: number) => ({
-  layout: {
-    width: { kind: "cells" as const, value: 8 },
-    height: { kind: "cells" as const, value: rows },
-  },
-});
 
 function required<Value>(value: Value | undefined | null, label: string): Value {
   if (value === undefined || value === null) throw new Error(`${label} is missing`);
@@ -26,24 +20,22 @@ describe("Rust-owned pointer capture and selection policy through the native add
 
   it.skipIf(!NATIVE_RUNTIME_SUPPORTED)(
     "blocks selection start inside an actionable and allows it in plain text",
-    () => {
-      const source = View({
-        style: size(2),
-        children: [
-          jsx(View, { style: size(1), children: [jsx(Text, { text: "OK" }, "label")] }, "button"),
-          jsx(Text, { text: "plain" }, "plain"),
-        ],
-      });
-      const reconciler = new HostIdentityReconciler();
-      const button = 7n;
-      const mutation = reconciler.reconcile(source, new Map([["root/key:button", button]]));
-      const handles = [
-        "root",
-        "root/key:button",
-        "root/key:button/key:label",
-        "root/key:plain",
-      ].map((identity, index) => {
-        const handle = required(reconciler.handleFor(identity), identity);
+    async () => {
+      const scene = await createDirectScene();
+      const mutation = scene.render(
+        createElement(
+          "view",
+          { id: "root", className: "flex flex-col w-8 h-2" },
+          createElement(
+            "view",
+            { id: "button", className: "w-8 h-1", tabIndex: 0, onClick: () => undefined },
+            createElement("text", { id: "label" }, "OK"),
+          ),
+          createElement("text", { id: "plain" }, "plain"),
+        ),
+      );
+      const handles = ["root", "button", "label", "plain"].map((identity, index) => {
+        const handle = required(mutation.handles.get(identity), identity);
         return {
           publicNode: String(index + 1),
           nativeNode: handle.node.toString(10),

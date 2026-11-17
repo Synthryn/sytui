@@ -9,7 +9,8 @@ import {
 } from "../src/native-facade-commit.ts";
 import { createNativeFacadeCommitAdmissionHandler } from "../src/native-facade-admission.ts";
 import { nativeEvidence } from "../src/native-input-boundary.ts";
-import { createComponentReconciler } from "../src/jsx/index.ts";
+import { createElement as createReactElement } from "react";
+import { createHarness } from "./react/direct-helpers.ts";
 import { requestTerminalPresentationRender } from "../src/host/render-publication-private.ts";
 import { resource } from "./host/app-fixture.ts";
 import { registerLoadedNativeSession } from "../src/host/native.ts";
@@ -498,6 +499,15 @@ async function rejectedBeforePaintOutput(
   return rejectionOf(result);
 }
 
+/** A real mount commit from the direct root; the fake session only needs well-formed bytes. */
+function mountedBytes(): Uint8Array {
+  const h = createHarness();
+  h.root.render(createReactElement("view", null, createReactElement("text", null, "model")));
+  const commit = h.take();
+  if (commit === null) throw new Error("the render produced no commit");
+  return commit.encoded;
+}
+
 async function paintFailureModel(
   publication?: "reenter" | "unchanged",
   hooks: PaintAdmissionHooks = {},
@@ -529,8 +539,7 @@ async function paintFailureModel(
   };
   const session = new ZeroOutputPaintSession();
   session.nativeFrameFactory = modelSelectionFrame;
-  const component = createComponentReconciler();
-  session.commitWithContext(component.reconcile(element).encoded, context);
+  session.commitWithContext(mountedBytes(), context);
   session.drainEvents(64);
   const baselineApplied = session.lastAppliedCommit();
   if (
@@ -671,7 +680,7 @@ async function paintFailureModel(
       reconcile: () => {
         if (!armed || ticket === null) return null;
         armed = false;
-        const result = component.reconcile(element);
+        const result = { encoded: mountedBytes() };
         const pending: NativeFacadePendingCommit = {
           bytes: result.encoded,
           context: ticket.context,
@@ -684,9 +693,7 @@ async function paintFailureModel(
           motionIntents: [],
         };
       },
-      dispose: () => {
-        component.dispose();
-      },
+      dispose: () => {},
     },
     onCommitAdmitted: (acknowledgement, submission, recoveryFor, kind) => {
       const active = ticket;
@@ -875,7 +882,7 @@ async function paintFailureModel(
     disposalSnapshots,
     admissionFailure: () => admissionFailure,
     changeSource: () => source.setState({ version: 1 }),
-    foreignBytes: () => component.reconcile(element).encoded,
+    foreignBytes: mountedBytes,
     state: () => ({
       ackSettled,
       jobSettled,

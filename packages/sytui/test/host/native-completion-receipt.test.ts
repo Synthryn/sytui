@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { buttonView, stackView } from "./native-scene-fixtures.ts";
-import { HostIdentityReconciler } from "../../src/jsx/index.ts";
+import { createElement } from "react";
+import { createHarness } from "../react/direct-helpers.ts";
 import { loadedNativeSession } from "../../src/host/native-binding.ts";
 import { createNativeSession, type NativeCommitContext } from "../../src/host/index.ts";
 import type { NativeSessionHandle } from "../../src/host/native-public-types.ts";
@@ -78,14 +78,12 @@ describe("native completion receipt adapter", () => {
 });
 
 function commitRoot(): Readonly<{ encoded: Uint8Array; context: NativeCommitContext }> {
-  const reconciled = new HostIdentityReconciler().reconcile(
-    stackView({
-      id: "root",
-      children: [buttonView({ id: 1n, label: "Go", commandId: "go" })],
-    }),
-  );
+  const h = createHarness();
+  h.root.render(createElement("view", null, createElement("view", { id: "go" })));
+  const committed = h.take();
+  if (committed === null) throw new Error("the render produced no commit");
   return {
-    encoded: reconciled.encoded,
+    encoded: committed.encoded,
     context: { sessionGeneration: "1", sceneRevision: "1", rootEpoch: "1", ...viewport },
   };
 }

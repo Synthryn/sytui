@@ -32,8 +32,6 @@ export {
   retainElementUnmount,
 } from "./element-lifecycle.ts";
 export type { UIElementLifecycleMetadata } from "./element-lifecycle.ts";
-export { StyleRetention, StyleRetentionError } from "./style-retention.ts";
-export type { StyleRetentionOptions } from "./style-retention.ts";
 export type {
   CellSurface,
   CellSurfaceBounds,
@@ -148,35 +146,12 @@ export type {
   StyleParameterValue,
   StyleParameterValueForSchema,
 } from "./style-variables.ts";
-export { HostIdentityError, HostIdentityReconciler } from "./host-identity.ts";
 export type {
   MutationTransactionAllocator,
   NativeMotionCancelIntent,
   NativeMotionIntent,
   NativeMotionStartIntent,
 } from "./native-motion-intent.ts";
-export type {
-  HostIdentityErrorCode,
-  HostIdentityErrorEvent,
-  HostIdentityLifecycle,
-  HostIdentityLifecycleEvent,
-  HostIdentityLifecyclePhase,
-  HostIdentityOptions,
-  HostIdentityResult,
-  HostIdentityStats,
-  LifecycleMotionSettlement,
-  NodeAllocator,
-  ResolvedLifecycleMotion,
-  ResolvedLifecycleMotionPhase,
-} from "./host-identity.ts";
-export { createComponentReconciler, IncrementalComponentReconciler } from "./reconciler.ts";
-export type {
-  ComponentErrorBoundary,
-  ComponentErrorContext,
-  ComponentReconciler,
-  ComponentReconcilerOptions,
-  ComponentReconciliationResult,
-} from "./reconciler.ts";
 export { createActionRegistry, MAX_ACTION_LEASES, UIActionRegistry } from "./actions.ts";
 export { cx, MAX_CLASS_NAME_LENGTH, MAX_CLASS_NAME_TOKENS } from "./class-names.ts";
 export type { ClassNameValue } from "./class-names.ts";

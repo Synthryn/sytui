@@ -293,7 +293,6 @@ export {
   createNativeMotionStartRequest,
   createNativeMotionFrameTransaction,
   NativeMutationTransactionAllocator,
-  stageNativeMotionIntents,
 } from "./native-motion-transaction.ts";
 export type {
   NativeMotionCommitAcknowledgement,
@@ -310,9 +309,6 @@ export type {
   NativeMotionFrameResult,
   NativeMotionFrameTransaction,
   NativeMotionFrameTransactionInput,
-  NativeMotionIntentHooks,
-  NativeMotionIntentResult,
-  StagedNativeMotionIntents,
 } from "./native-motion-transaction.ts";
 export { isOwnedNativeLoaderError } from "./native-loader-error.ts";
 export type { NativeMessages } from "./native-messages.ts";
