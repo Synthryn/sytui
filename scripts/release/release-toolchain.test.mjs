@@ -781,9 +781,7 @@ void test("authenticates the preinstalled Linux producer in native-building Forg
       workflow,
     )?.[1];
     assert.ok(block, job);
-    assert.match(block, /authenticateGnuProducerClosure/u, job);
-    assert.match(block, /target: "x86_64-unknown-linux-gnu"/u, job);
-    assert.match(block, /test "\$SYTUI_GNU_TOOLCHAIN_ROOT" = \/opt\/sytui-gnu-toolchain/u, job);
+    assert.match(block, /run: bash scripts\/ci\/ci-authenticate-gnu-producer\.sh/u, job);
     assert.match(block, /rustc --version/u, job);
     assert.match(block, /1\.85\.0/u, job);
   }
@@ -795,9 +793,11 @@ void test("authenticates the preinstalled Linux producer in native-building Forg
   assert.match(jobEnvironment, /    env:\n      NODE_OPTIONS: ""\n      NODE_PATH: ""\n/u);
   assert.doesNotMatch(jobEnvironment, /CARGO_NET_OFFLINE/u);
   assert.equal(nativeArtifactJob.match(/NODE_(?:OPTIONS|PATH):/gu)?.length, 2);
-  assert.match(nativeArtifactJob, /for TOOL in gcc ld ld\.bfd readelf objcopy/u);
-  assert.match(nativeArtifactJob, /PATH="\$SHADOW_DIR:\$PATH" npm/u);
-  assert.match(nativeArtifactJob, /test ! -e "\$SHADOW_DIR\/\$TOOL\.invoked"/u);
+  assert.match(nativeArtifactJob, /run: bash scripts\/ci\/ci-reject-ambient-gnu-tools\.sh/u);
+  const shadow = readFileSync(join(ROOT, "scripts/ci/ci-reject-ambient-gnu-tools.sh"), "utf8");
+  assert.match(shadow, /for TOOL in gcc ld ld\.bfd readelf objcopy/u);
+  assert.match(shadow, /PATH="\$SHADOW_DIR:\$PATH" npm/u);
+  assert.match(shadow, /test ! -e "\$SHADOW_DIR\/\$TOOL\.invoked"/u);
   assert.match(nativeArtifactJob, /node packages\/sytui\/test\/host\/glibc-load-rejection\.mjs/u);
   assert.doesNotMatch(workflow, /--force-non-host/u);
 });

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import test from "node:test";
@@ -43,25 +43,19 @@ for (const workflow of [".forgejo/workflows/ci.yml"]) {
 
   const tierJob = source.match(/^  tier:\n([\s\S]*?)(?=^  dev-feedback:)/mu)?.[1];
   assert.ok(tierJob, `${workflow} must select a tier before feedback`);
-  const shell = tierJob
-    .match(/        run: \|\n((?:          .*\n|\n)+)/u)?.[1]
-    ?.split("\n")
-    .map((line) => line.slice(10))
-    .join("\n");
-  assert.ok(shell, `${workflow} must route using an inline shell step`);
+  assert.match(
+    tierJob,
+    /run: node scripts\/ci\/ci-select-tier\.mjs\n/u,
+    `${workflow} must route with the checked-in script`,
+  );
 
   void test(`${workflow}: actual routing ignores candidate code and PR head`, () => {
     const fixture = mkdtempSync(join(tmpdir(), "sytui-ci-routing-"));
     try {
-      mkdirSync(join(fixture, "scripts"));
-      writeFileSync(
-        join(fixture, "scripts/ci-tier.mjs"),
-        'import { appendFileSync } from "node:fs"; appendFileSync(process.env.GITHUB_OUTPUT, "tier=dev\\n");',
-      );
       const output = join(fixture, "output");
       const run = (context) => {
         writeFileSync(output, "");
-        const result = spawnSync("/bin/bash", ["--noprofile", "--norc", "-c", shell], {
+        const result = spawnSync(process.execPath, [join(ROOT, "scripts/ci/ci-select-tier.mjs")], {
           cwd: fixture,
           encoding: "utf8",
           timeout: 3000,
@@ -113,11 +107,10 @@ for (const workflow of [".forgejo/workflows/ci.yml"]) {
         assert.notEqual(result.status, 0, JSON.stringify(context));
         assert.equal(result.output, "");
       }
-      assert.doesNotMatch(
-        tierJob,
-        /uses:|node scripts\//u,
-        "routing must not check out or execute candidate source",
-      );
+      const checkout = tierJob.match(/uses: .*checkout@[\s\S]*?(?=      - name:)/u)?.[0];
+      assert.ok(checkout?.includes("ref: ${{ github.event.pull_request.base.sha || github.sha }}"));
+      assert.ok(!/head\.(?:sha|ref)/u.test(checkout), "routing scripts come from the trusted ref");
+      assert.equal(tierJob.match(/uses:/gu)?.length, 1);
     } finally {
       rmSync(fixture, { recursive: true, force: true });
     }
@@ -225,8 +218,8 @@ function proofResponse(url, state) {
   return undefined;
 }
 
-async function executeProof(code, environment) {
-  const child = spawn(process.execPath, ["--input-type=module"], {
+async function executeProof(environment) {
+  const child = spawn(process.execPath, [join(ROOT, "scripts/ci/ci-staging-proof.mjs")], {
     env: environment,
     stdio: ["pipe", "pipe", "pipe"],
     timeout: 5000,
@@ -242,16 +235,10 @@ async function executeProof(code, environment) {
     child.once("error", reject);
     child.once("close", (status, signal) => complete({ status, signal, stderr }));
   });
-  child.stdin.end(code);
   return closed;
 }
 
 void test("Forgejo reuses exact pre-merge proof and refuses incomplete execution evidence", async () => {
-  const source = readFileSync(join(ROOT, ".forgejo/workflows/ci.yml"), "utf8");
-  const code = source
-    .match(/node --input-type=module <<'NODE'\n([\s\S]*?)^          NODE$/mu)?.[1]
-    .replace(/^ {10}/gmu, "");
-  assert.ok(code);
   const directory = mkdtempSync(join(tmpdir(), "sytui-ci-proof-"));
   const output = join(directory, "output");
   const state = {
@@ -319,7 +306,7 @@ void test("Forgejo reuses exact pre-merge proof and refuses incomplete execution
       state.prReads = 0;
       state.calls = [];
       writeFileSync(output, "qualification=full\n");
-      const result = await executeProof(code, {
+      const result = await executeProof({
         PATH: process.env.PATH,
         API_URL: `${state.origin}/api/v1`,
         SERVER_URL: scenario === "cross-origin" ? "http://127.0.0.1:1" : state.origin,
@@ -498,23 +485,13 @@ void test("Forgejo confines namespace and cgroup admissions to isolation consume
       );
       assert.equal(exported.status, 0, exported.stderr);
       assert.match(job, /unshare --mount --propagation private \\/u);
-      assert.match(job, /python3 scripts\/ci\/ci-cgroup-delegation\.py bash -euc/u);
       assert.match(
         job,
-        /\$\{\{ matrix.runtime \}\} packages\/sytui\/scripts\/pack-check\.mjs packages\/sytui/u,
+        /ci-cgroup-delegation\.py bash scripts\/ci\/ci-runtime-authority\.sh \\\n +\$\{\{ matrix\.runtime \}\} \$\{\{ needs\.tier\.outputs\.tier \}\}/u,
       );
-      assert.match(
-        job,
-        /if \[\[ "\$\{\{ needs.tier.outputs.tier \}\}" == master \]\]; then\n +\$\{\{ matrix.runtime \}\} packages\/sytui\/scripts\/pack-check\.mjs --aggregate-candidate/u,
-      );
-      const delegation = job.match(
-        /- name: Run packed isolation consumer contracts\n        if: [^\n]+\n        run: \|\n((?:          [^\n]*\n)+)/u,
-      )?.[1];
-      assert.ok(delegation);
-      const shell = delegation
-        .replace(/^          /gmu, "")
-        .replaceAll("${{ matrix.runtime }}", "node");
-      const syntax = spawnSync("bash", ["-n"], { input: shell, encoding: "utf8" });
+      const syntax = spawnSync("bash", ["-n", join(ROOT, "scripts/ci/ci-runtime-authority.sh")], {
+        encoding: "utf8",
+      });
       assert.equal(syntax.status, 0, syntax.stderr);
     }
     if (name === "native-artifact-aggregate") {
@@ -548,7 +525,10 @@ void test("Forgejo partitions every packed workspace without changing the local 
     pty,
     /node scripts\/ci\/ci-stage-receipt\.mjs pty -- node scripts\/ci\/ci-check-unprivileged\.mjs pty\n/u,
   );
-  assert.match(source, /const names = \["check", "pty", /u);
+  assert.match(
+    readFileSync(join(ROOT, "scripts/ci/ci-staging-proof.mjs"), "utf8"),
+    /const names = \[\s*"check",\s*"pty",/u,
+  );
   const manifest = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8"));
   assert.ok(manifest.scripts["check:serial"].endsWith(" && npm run pack"));
   assert.equal(manifest.scripts.check, "node scripts/check/check-parallel.mjs");
@@ -639,6 +619,38 @@ void test("Forgejo partitions every packed workspace without changing the local 
     assert.deepEqual(calls().at(-1), ["run", "build"]);
     const failedPack = run("pack:check");
     assert.equal(failedPack.status, 23, failedPack.stderr);
+  } finally {
+    rmSync(fixture, { recursive: true, force: true });
+  }
+});
+
+void test("runtime authority script picks the pack check by tier", () => {
+  const fixture = mkdtempSync(join(tmpdir(), "sytui-ci-authority-"));
+  try {
+    const output = join(fixture, "calls");
+    for (const tool of ["npm", "stub-runtime"]) {
+      writeFileSync(join(fixture, tool), `#!/bin/sh\necho "${tool} $*" >> "${output}"\n`, {
+        mode: 0o755,
+      });
+    }
+    const run = (tier) => {
+      writeFileSync(output, "");
+      const result = spawnSync(
+        "bash",
+        [join(ROOT, "scripts/ci/ci-runtime-authority.sh"), "stub-runtime", tier],
+        { encoding: "utf8", env: { ...process.env, PATH: `${fixture}:${process.env.PATH}` } },
+      );
+      assert.equal(result.status, 0, result.stderr);
+      return readFileSync(output, "utf8").trim().split("\n");
+    };
+    assert.deepEqual(run("master"), [
+      "npm --prefix packages/sytui run metadata:check",
+      "stub-runtime packages/sytui/scripts/pack-check.mjs --aggregate-candidate",
+    ]);
+    assert.deepEqual(run("staging"), [
+      "npm --prefix packages/sytui run metadata:check",
+      "stub-runtime packages/sytui/scripts/pack-check.mjs packages/sytui",
+    ]);
   } finally {
     rmSync(fixture, { recursive: true, force: true });
   }

@@ -100,9 +100,12 @@ skipped with that reason; with `SYTUI_TEST_REQUIRE_PTY=1`, as in CI, it fails wi
 
 ## ci/
 
-| Script                                                       | Purpose and caller                                                                |
-| ------------------------------------------------------------ | --------------------------------------------------------------------------------- |
-| `ci-check-unprivileged.mjs`                                  | Canonical source gates for the unprivileged `check` job; `ci.yml`                 |
-| `ci-stage-receipt.mjs` (+ test)                              | Wraps a CI stage and records a bounded receipt; `ci.yml`                          |
-| `ci-cgroup-delegation.py` (+ `ci-cgroup-delegation.test.py`) | cgroup delegation wrapper for isolated runtime steps; `ci.yml`                    |
-| `ci-tier.test.mjs`, `release-ci-environment.test.mjs`        | Contract tests for workflow routing and CI environment; `linux-qualification.yml` |
+| Script                                                                                                                        | Purpose and caller                                                                                                  |
+| ----------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `ci-check-unprivileged.mjs`                                                                                                   | Canonical source gates for the unprivileged `check` job; `ci.yml`                                                   |
+| `ci-stage-receipt.mjs` (+ test)                                                                                               | Wraps a CI stage and records a bounded receipt; `ci.yml`                                                            |
+| `ci-cgroup-delegation.py` (+ `ci-cgroup-delegation.test.py`)                                                                  | cgroup delegation wrapper for isolated runtime steps; `ci.yml`                                                      |
+| `ci-select-tier.mjs`, `ci-staging-proof.mjs`                                                                                  | Fixed branch tier and the exact staging proof for master pull requests; `ci.yml` `tier` job                         |
+| `ci-require-runtime-receipts.mjs` (+ test)                                                                                    | Requires every runtime partition receipt; `ci.yml`                                                                  |
+| `ci-authenticate-gnu-producer.sh`, `ci-reject-ambient-gnu-tools.sh`, `ci-verify-native-outputs.sh`, `ci-runtime-authority.sh` | Native-building and isolation steps of `ci.yml`; tested by `release-ci-environment.test.mjs` and `ci-tier.test.mjs` |
+| `ci-tier.test.mjs`, `release-ci-environment.test.mjs`                                                                         | Contract tests for workflow routing and CI environment; `linux-qualification.yml`                                   |

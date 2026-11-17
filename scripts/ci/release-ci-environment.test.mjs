@@ -26,13 +26,11 @@ void test(
     );
     for (const provider of [".forgejo"]) {
       const workflow = readFileSync(join(ROOT, provider, "workflows/ci.yml"), "utf8");
-      const step = workflow.match(
-        /      - name: Verify native artifact outputs\n([\s\S]*?)(?=      - name:)/u,
-      )?.[0];
-      assert.ok(step);
-      const shell = hostedStepShell(step).split(
-        "node packages/sytui/scripts/native-provenance.mjs --verify-cell",
-      )[0];
+      assert.match(workflow, /run: bash scripts\/ci\/ci-verify-native-outputs\.sh\n/u);
+      const shell = readFileSync(
+        join(ROOT, "scripts/ci/ci-verify-native-outputs.sh"),
+        "utf8",
+      ).split("node packages/sytui/scripts/native-provenance.mjs --verify-cell")[0];
       const cells =
         provider === ".forgejo"
           ? config.cells.filter(({ id }) => id === "linux-x64-gnu")
@@ -107,14 +105,8 @@ void test(
       assert.ok(step.includes(declaration), `workflow env must preserve ${declaration}`);
     }
 
-    const runIndex = stepLines.findIndex((line) => line.trim() === "run: |");
-    assert.notEqual(runIndex, -1, "GNU shadow producer workflow step must have a shell body");
-    const shellLines = [];
-    for (const line of stepLines.slice(runIndex + 1)) {
-      if (line.length > 0 && !line.startsWith("          ")) break;
-      shellLines.push(line.length === 0 ? "" : line.slice(10));
-    }
-    const shell = shellLines.join("\n");
+    assert.ok(step.includes("run: bash scripts/ci/ci-reject-ambient-gnu-tools.sh"));
+    const shell = readFileSync(join(ROOT, "scripts/ci/ci-reject-ambient-gnu-tools.sh"), "utf8");
     assert.match(shell, /for TOOL in gcc ld ld\.bfd readelf objcopy;/u);
 
     const fixture = mkdtempSync(join(tmpdir(), "sytui-gnu-shadow-env-"));
@@ -193,18 +185,6 @@ void test(
   },
 );
 
-function hostedStepShell(step) {
-  const lines = step.split(/\r?\n/u);
-  const runIndex = lines.findIndex((line) => line.trim() === "run: |");
-  assert.notEqual(runIndex, -1, "hosted GNU closure step must have a shell body");
-  const shellLines = [];
-  for (const line of lines.slice(runIndex + 1)) {
-    if (line.length > 0 && !line.startsWith("          ")) break;
-    shellLines.push(line.length === 0 ? "" : line.slice(10));
-  }
-  return shellLines.join("\n");
-}
-
 void test("authenticates the preinstalled GNU x64 closure before dependencies in native-building jobs", () => {
   const workflow = readFileSync(join(ROOT, ".forgejo/workflows/ci.yml"), "utf8");
   assert.doesNotMatch(workflow, /\bdocker\b/iu, "hosted jobs must not provision through Docker");
@@ -221,7 +201,20 @@ void test("authenticates the preinstalled GNU x64 closure before dependencies in
     );
     assert.match(
       body,
-      /test "\$SYTUI_GNU_TOOLCHAIN_ROOT" = \/opt\/sytui-gnu-toolchain[\s\S]*authenticateGnuProducerClosure\(\{ target: "x86_64-unknown-linux-gnu" \}\)/u,
+      /- name: Authenticate GNU producer closure\n +shell: bash\n +run: bash scripts\/ci\/ci-authenticate-gnu-producer\.sh\n/u,
     );
   }
+});
+
+void test("the GNU closure script checks the root before authenticating the closure", () => {
+  const script = readFileSync(join(ROOT, "scripts/ci/ci-authenticate-gnu-producer.sh"), "utf8");
+  assert.match(
+    script,
+    /test "\$SYTUI_GNU_TOOLCHAIN_ROOT" = \/opt\/sytui-gnu-toolchain[\s\S]*authenticateGnuProducerClosure\(\{ target: "x86_64-unknown-linux-gnu" \}\)/u,
+  );
+  const failing = spawnSync("bash", [join(ROOT, "scripts/ci/ci-authenticate-gnu-producer.sh")], {
+    encoding: "utf8",
+    env: { ...process.env, SYTUI_GNU_TOOLCHAIN_ROOT: "/elsewhere", SYTUI_GNU_MACHINE: "x" },
+  });
+  assert.notEqual(failing.status, 0, "an unexpected toolchain root must fail before node runs");
 });

@@ -421,9 +421,16 @@ test("requires both runtimes to consume the verified Linux package closure", () 
     "runtime:smoke:${{ matrix.runtime }}",
     "runtime:smoke:packed-slice:${{ matrix.runtime }}",
     "showcase run pack:install:${{ matrix.runtime }}",
-    "${{ matrix.runtime }} packages/sytui/scripts/pack-check.mjs --aggregate-candidate",
   ])
     assert.ok(commands.includes(command), `missing packed consumer: ${command}`);
+  assert.match(
+    commands,
+    /ci-runtime-authority\.sh \\\n\s+\$\{\{ matrix\.runtime \}\} \$\{\{ needs\.tier\.outputs\.tier \}\}/u,
+  );
+  assert.match(
+    readFileSync(join(REPOSITORY_ROOT, "scripts/ci/ci-runtime-authority.sh"), "utf8"),
+    /"\$runtime" packages\/sytui\/scripts\/pack-check\.mjs --aggregate-candidate/u,
+  );
 });
 
 test("keeps native artifact selection and uploads safe across job reruns", () => {
