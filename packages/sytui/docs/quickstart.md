@@ -105,16 +105,16 @@ import { Button, run } from "sytui";
 function App() {
   const [count, setCount] = useState(0);
   return (
-    <view className="flex flex-col gap-1 p-1">
-      <text className="font-bold text-primary">Counter</text>
-      <text>{`count: ${count}`}</text>
+    <div className="flex flex-col gap-1 p-1">
+      <span className="font-bold text-primary">Counter</span>
+      <span>{`count: ${count}`}</span>
       <Button
         className="px-2 bg-muted text-foreground data-[hovered]:bg-border data-[focus-visible]:underline"
         onPress={() => setCount((value) => value + 1)}
       >
         Add one
       </Button>
-    </view>
+    </div>
   );
 }
 

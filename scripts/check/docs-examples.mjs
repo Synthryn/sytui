@@ -65,7 +65,7 @@ export function checkExamples(documents = DOCUMENTS, root = ROOT) {
     // Samples that test an app import it from `./app.tsx`; this stands in for the reader's file.
     writeFileSync(
       join(directory, "app.tsx"),
-      "export function App() {\n  return <text>app</text>;\n}\n",
+      "export function App() {\n  return <span>app</span>;\n}\n",
     );
     writeFileSync(
       join(directory, "tsconfig.json"),

@@ -41,7 +41,7 @@ components or call application callbacks.
 
 ## React reconciler, direct path
 
-The `react/` area is a React reconciler whose host instances (`view`, `text`, ...)
+The `react/` area is a React reconciler whose host instances (`view`, `text`, `input`, lowered from HTML tags)
 map one to one onto engine nodes. A commit becomes a bounded, revisioned
 mutation batch (create, update, remove, attach class programs, register
 programs). The `host/` area sends the batch through the private ABI; the

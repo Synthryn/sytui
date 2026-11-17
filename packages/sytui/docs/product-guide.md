@@ -33,7 +33,7 @@ render props. Compound components compose from their parts, as in React Aria.
 | Color         | `ColorArea`, `ColorField`, `ColorPicker`, `ColorSlider`, `ColorSwatch`, `ColorSwatchPicker`                                                                |
 | Media         | `Image`, `Chart`, `Canvas`, `TerminalSurface`                                                                                                              |
 
-`view` and `text` are the layout and text intrinsics for everything the
+HTML tags (`div`, `span`, `p`, ...) are the intrinsics for everything the
 components do not cover. A disabled, pending or invalid control keeps its
 accessible identity and its visible state; it does not pretend that an action
 succeeded.
@@ -54,13 +54,13 @@ type Status = "loading" | "ready" | "failed";
 function Builds() {
   const [status, setStatus] = useState<Status>("loading");
   return (
-    <view className="flex flex-col gap-1 p-1 w-full h-full">
-      <view className="flex flex-col gap-1 sm:flex-row">
-        <text className="font-bold text-primary">builds</text>
-        <text className="hidden text-muted-foreground sm:block">{`status: ${status}`}</text>
-      </view>
-      {status === "loading" ? <text>loading builds...</text> : null}
-      {status === "failed" ? <text className="text-destructive">could not load builds</text> : null}
+    <div className="flex flex-col gap-1 p-1 w-full h-full">
+      <div className="flex flex-col gap-1 sm:flex-row">
+        <span className="font-bold text-primary">builds</span>
+        <span className="hidden text-muted-foreground sm:block">{`status: ${status}`}</span>
+      </div>
+      {status === "loading" ? <span>loading builds...</span> : null}
+      {status === "failed" ? <span className="text-destructive">could not load builds</span> : null}
       <Table aria-label="recent builds">
         <TableHeader>
           <Column id="job" isRowHeader>
@@ -80,7 +80,7 @@ function Builds() {
       <Button className="px-2 bg-muted text-foreground" onPress={() => setStatus("loading")}>
         retry
       </Button>
-    </view>
+    </div>
   );
 }
 
@@ -129,7 +129,7 @@ function Search() {
         <FieldError />
       </TextField>
       <Button type="submit">search</Button>
-      <text>{`searched: ${submitted}`}</text>
+      <span>{`searched: ${submitted}`}</span>
     </Form>
   );
 }
@@ -217,7 +217,7 @@ await run(
     <Modal>
       <Dialog>
         <Heading slot="title">Delete file</Heading>
-        <text>This cannot be undone.</text>
+        <span>This cannot be undone.</span>
         <Button slot="close">Cancel</Button>
       </Dialog>
     </Modal>
@@ -296,19 +296,15 @@ pointer where pointer input is supported. The
 [closed accessibility schema](../../../spec/sytui/schemas/accessibility.schema.json)
 defines the wire fields and limits.
 
-For an element that has no component, `view` and `text` accept `aria-label`
-and a `role`; the `role` prop is accepted by the host but missing from the
-intrinsic element types, so spread it from a typed constant:
+For an element that has no component, HTML tags accept `aria-label` and a `role`:
 
 ```tsx
 import { run } from "sytui";
 
-const status = { role: "status" };
-
 await run(
-  <view {...status} aria-label="build status" className="text-success">
-    <text>ready</text>
-  </view>,
+  <div role="status" aria-label="build status" className="text-success">
+    <span>ready</span>
+  </div>,
 ).waitUntilExit();
 ```
 
@@ -346,12 +342,12 @@ import { render } from "sytui/testing";
 function Agree() {
   const [agreed, setAgreed] = useState(false);
   return (
-    <view className="flex flex-col">
+    <div className="flex flex-col">
       <Checkbox isSelected={agreed} onChange={setAgreed}>
         agree
       </Checkbox>
-      <text>{agreed ? "agreed" : "not agreed"}</text>
-    </view>
+      <span>{agreed ? "agreed" : "not agreed"}</span>
+    </div>
   );
 }
 

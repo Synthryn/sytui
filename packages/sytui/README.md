@@ -20,11 +20,12 @@ Set the compiler options in the consumer's `tsconfig.json`:
 ```tsx
 import { run } from "sytui";
 
-await run(<text>hello</text>).waitUntilExit();
+await run(<span>hello</span>).waitUntilExit();
 ```
 
-`view` and `text` are the intrinsic layout and text elements; every other
-element is a component exported from `sytui`. Install the matching React 19
+The intrinsic elements are HTML tags (`div`, `span`, `p`, `button`, `input`, ...;
+see [HTML elements](./docs/api.md)); every other element is a component
+exported from `sytui`. Install the matching React 19
 dependencies from the private bundle.
 
 ## Tailwind styling
@@ -42,15 +43,15 @@ import { Button, cx, run } from "sytui";
 
 function Card({ busy }: { readonly busy: boolean }) {
   return (
-    <view className="flex flex-col gap-1 p-2 bg-muted border border-border">
-      <text className="font-bold text-primary">deploy</text>
-      <text className={cx("text-muted-foreground", busy && "underline")}>
+    <div className="flex flex-col gap-1 p-2 bg-muted border border-border">
+      <span className="font-bold text-primary">deploy</span>
+      <span className={cx("text-muted-foreground", busy && "underline")}>
         {busy ? "running" : "idle"}
-      </text>
+      </span>
       <Button className="px-2 bg-primary text-primary-foreground data-[hovered]:underline">
         start
       </Button>
-    </view>
+    </div>
   );
 }
 
@@ -70,7 +71,7 @@ const theme = `${componentThemeCss({ "--color-primary": "#56d6c9" })}
   --color-success: #57d88a;
 }`;
 
-await run(<text className="text-success">ready</text>, { tailwind: { theme } }).waitUntilExit();
+await run(<span className="text-success">ready</span>, { tailwind: { theme } }).waitUntilExit();
 ```
 
 See the [public API guide](./docs/api.md) for the theme contract and the
@@ -151,10 +152,10 @@ import { render } from "sytui/testing";
 function Counter() {
   const [count, setCount] = useState(0);
   return (
-    <view className="flex flex-col">
-      <text>{`count ${count}`}</text>
+    <div className="flex flex-col">
+      <span>{`count ${count}`}</span>
       <Button onPress={() => setCount((value) => value + 1)}>Increment</Button>
-    </view>
+    </div>
   );
 }
 

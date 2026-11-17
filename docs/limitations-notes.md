@@ -15,12 +15,12 @@ component page states yet. The limitations page absorbs this file.
   it stands.
 - `onWheel` on an element claims a wheel report; `event.scroll(handle)` forwards
   it to a scroller.
-- `onScroll` on `view` and `scroll-area` fires from each accepted commit in which
+- `onScroll` on a scrolling `div` fires from each accepted commit in which
   the element's scroll offset changed (a wheel, key or glide step, `scrollTo`, or
   a focus reveal), with the offset, extent and content box of that commit. The
   event arrives after the frame is written, so a position readout set from it
   trails by a frame. Do not drive a scrollbar thumb from it.
-- A `view` with `scrollThumb` inside a track view whose previous sibling is the
+- A `div` with `scrollThumb` inside a track view whose previous sibling is the
   scroll container is sized and placed by the engine in the same commit that
   scrolls the container, so the thumb never follows the content by a frame.
 - An anchored or owner-relative overlay in a scrolled container follows the

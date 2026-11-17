@@ -143,7 +143,7 @@ the view and interaction boundary:
 | Former pattern                      | Mapping                                                                     |
 | ----------------------------------- | --------------------------------------------------------------------------- |
 | Adapter renderer root or provider   | `run(<App />)`                                                              |
-| Framework component import          | A component from `sytui`, or the `view` and `text` intrinsics               |
+| Framework component import          | A component from `sytui`, or the HTML tag intrinsics                        |
 | Hook, ref, signal or reactive store | React `useState` / `useSyncExternalStore` over the existing store           |
 | Component callback or DOM event     | The component's callback prop (`onPress`, `onChange`, `onSelectionChange`)  |
 | Template/CSS class                  | Tailwind utilities in `className`, with theme tokens declared in `@theme`   |
@@ -200,12 +200,12 @@ const store = {
 function Repository() {
   const current = useSyncExternalStore(store.subscribe, store.getSnapshot);
   return (
-    <view className="flex flex-col gap-1 p-1 border border-border">
-      <text>{`${current.dirty ? "* " : "  "}${current.branch}`}</text>
+    <div className="flex flex-col gap-1 p-1 border border-border">
+      <span>{`${current.dirty ? "* " : "  "}${current.branch}`}</span>
       <Button className="px-2 bg-primary text-primary-foreground" onPress={store.save}>
         Save
       </Button>
-    </view>
+    </div>
   );
 }
 
@@ -253,7 +253,7 @@ const sessions = [
 function SessionList() {
   const [opened, setOpened] = useState<string | undefined>(undefined);
   return (
-    <view className="flex flex-col gap-1">
+    <div className="flex flex-col gap-1">
       <ListBox
         aria-label="sessions"
         items={sessions}
@@ -264,8 +264,8 @@ function SessionList() {
           <ListBoxItem className="px-1 data-[focus-visible]:underline">{session.label}</ListBoxItem>
         )}
       </ListBox>
-      <text>{opened === undefined ? "nothing open" : `opened ${opened}`}</text>
-    </view>
+      <span>{opened === undefined ? "nothing open" : `opened ${opened}`}</span>
+    </div>
   );
 }
 
@@ -292,8 +292,8 @@ const processes = [
 
 function Output() {
   return (
-    <view className="flex flex-col gap-1 overflow-y-auto">
-      <text className="font-bold">processes</text>
+    <div className="flex flex-col gap-1 overflow-y-auto">
+      <span className="font-bold">processes</span>
       <Table aria-label="processes" onRowAction={() => undefined}>
         <TableHeader>
           <Column id="name" isRowHeader allowsSorting width={20}>
@@ -312,7 +312,7 @@ function Output() {
           )}
         </TableBody>
       </Table>
-    </view>
+    </div>
   );
 }
 
@@ -347,16 +347,16 @@ const theme = "@theme { --color-brand: #0088ff; }";
 
 function Panel({ active }: { readonly active: boolean }) {
   return (
-    <view
+    <div
       className={cx(
         "flex flex-col gap-1 p-1 border border-border",
         active && "border-brand",
         "sm:flex-row",
       )}
     >
-      <text className="text-brand font-bold">status</text>
+      <span className="text-brand font-bold">status</span>
       <Button className="px-2 bg-muted data-[hovered]:underline">open</Button>
-    </view>
+    </div>
   );
 }
 

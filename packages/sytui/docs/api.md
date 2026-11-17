@@ -20,8 +20,9 @@ the facade. There is no JavaScript renderer fallback.
 
 Set `jsx` to `"react-jsx"` and `jsxImportSource` to `"sytui"` in the consumer
 project's `tsconfig.json`; TypeScript selects the React runtime without
-per-file JSX comments. `view` and `text` are the intrinsic layout and text
-elements; every other element is a component exported from `sytui`.
+per-file JSX comments. The intrinsic elements are HTML tags
+(see [HTML elements](#html-elements)); every other element is a component
+exported from `sytui`.
 
 Do not import any other package for application code; `sytui` is the whole
 application API. There are no `sytui/ui`, `sytui/controllers`,
@@ -54,9 +55,9 @@ components that stay mounted keep their state.
 import { run } from "sytui";
 
 const handle = run(
-  <view className="flex flex-col gap-1 p-1 border border-border">
-    <text className="text-success">ready</text>
-  </view>,
+  <div className="flex flex-col gap-1 p-1 border border-border">
+    <span className="text-success">ready</span>
+  </div>,
 );
 
 const receipt = await handle.waitUntilExit();
@@ -70,6 +71,57 @@ the terminal stream owns the viewport, so resize the stream or use
 `user.resize`. Use one lifecycle owner: do not run a SyTUI
 app inside another component that also owns raw mode, process signals,
 terminal restoration or stdin parsing.
+
+## HTML elements
+
+The primitives are HTML tags, so a page reads like the markup you already know.
+There is no DOM, CSSOM or browser layout: a tag is a lookup into a table of
+host elements and default classes, and `className` utilities (Tailwind) decide
+the rest.
+
+| Tags                                                                                                                                                                   | Behaviour                                                                                         |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| `div`, `section`, `header`, `footer`, `nav`, `main`, `article`, `aside`, `form`, `fieldset`, `ul`, `ol`, `details`, `dialog`, `table`, `thead`, `tbody`, `tfoot`, `tr` | Blocks: lay out with flex, grid or block utilities. `tr` is a row, `th` and `td` share the row.   |
+| `p`, `h1` to `h6`, `a`, `button`, `label`, `legend`, `summary`, `li`, `option`, `th`, `td`, `strong`, `em`, `b`, `i`, `u`, `s`, `small`, `mark`, `code`, `pre`, `kbd`  | Flow: children (text and inline tags) run left to right and wrap. Headings are bold.              |
+| `span`, `img`, `progress`, `meter`                                                                                                                                     | Text leaves: they hold text only (`img` shows its `alt`, `progress` and `meter` draw a text bar). |
+| `input`, `textarea`                                                                                                                                                    | The text input; `textarea` is multiline.                                                          |
+| `hr`, `br`                                                                                                                                                             | A rule and a line break.                                                                          |
+
+Strings go directly inside any container: `<div>Hello</div>`.
+
+Props: `className`, `id`, `style`, `hidden`, `disabled`, `tabIndex`, `role`,
+`aria-*`, `data-*`, `title`, `href`, `src`, `alt`, `type`, `name`, `value`,
+`defaultValue`, `checked`, `placeholder`. Events: `onClick`, `onKeyDown`,
+`onKeyUp`, `onFocus`, `onBlur`, `onChange`, `onInput`, `onSubmit`,
+`onMouseEnter`, `onMouseLeave` and `onScroll`.
+
+A plain `<button>` takes focus and presses on Enter, Space and click; `<a href>`
+is a focusable link (`onClick` runs; SyTUI does not open the address); `<input>`
+is the host input.
+
+Differences from the DOM, because a terminal has no pointer precision or
+document:
+
+- `onClick` is a press, like `onPress` on components: its event has `type`,
+  `pointerType` (`"mouse"` or `"keyboard"`) and `target`, not a DOM `MouseEvent`.
+  `onMouseEnter` and `onMouseLeave` are hover start and end.
+- `onChange` and `onInput` receive the new text as a string, not an event.
+  `onSubmit` runs when Enter is pressed inside the form and receives
+  `{ type: "submit", target }`.
+- Key events carry `key`, `text`, `modifiers` and `repeat`; call `preventDefault`
+  as in the DOM.
+- `ul`, `ol` and `li` draw no bullets or numbers, `select` and `option` do not
+  keep a selection, `details` does not collapse and `label` does not move
+  focus. Use `Select`, `Disclosure` and the field components for those
+  behaviours; the tags are the primitives.
+- `dialog` is hidden unless `open`; use `Dialog` and `Modal` for a real dialog.
+- `input` has no `type` variants (checkbox, password); use `Checkbox` and
+  `TextField`.
+
+These elements need a browser engine and throw an error that names the tag and
+the component to use: `script`, `style`, `iframe`, `video`, `audio`, `canvas`
+(use `Canvas`), `svg`, `object` and `embed`. Components remain the way to get
+behaviour: `Button`, `Menu`, `Dialog` and the rest are built from these tags.
 
 ## Components
 
@@ -117,7 +169,7 @@ if (!keymap.ok) throw new Error(keymap.error.code);
 
 function App() {
   useAction("palette.open", () => undefined);
-  return <text>press g g</text>;
+  return <span>press g g</span>;
 }
 
 await run(<App />, { keymap: keymap.value }).waitUntilExit();
@@ -139,7 +191,7 @@ const onCommand = (invocation: SytuiCommandInvocation): void => {
   }
 };
 
-await run(<text>ready</text>, { interactionOptions: { onCommand } }).waitUntilExit();
+await run(<span>ready</span>, { interactionOptions: { onCommand } }).waitUntilExit();
 ```
 
 Use observers only for cross-cutting logging or an embedding that owns the
@@ -236,7 +288,7 @@ const store = {
 function Status() {
   const message = useSyncExternalStore(store.subscribe, store.getSnapshot);
   const { viewport } = useRenderContext();
-  return <text>{`${message} (${viewport.columns} columns)`}</text>;
+  return <span>{`${message} (${viewport.columns} columns)`}</span>;
 }
 
 await run(<Status />).waitUntilExit();
@@ -262,7 +314,7 @@ an explicit failure; it is never silently treated as success.
 
 ## Styling with Tailwind classes
 
-`className` takes Tailwind v4 utilities on `view`, `text` and every component.
+`className` takes Tailwind v4 utilities on every HTML tag and every component.
 The official Tailwind compiler turns the classes into small style programs that
 the Rust engine evaluates, so variants resolve in the engine, not in
 JavaScript: state (`hover:`, `focus-visible:`, `data-[selected]:`), color scheme
@@ -276,15 +328,15 @@ import { Button, cx, run } from "sytui";
 
 function Card({ busy }: { readonly busy: boolean }) {
   return (
-    <view className="flex flex-col gap-1 p-2 bg-muted border border-border sm:flex-row">
-      <text className="font-bold text-primary">deploy</text>
-      <text className={cx("text-muted-foreground", busy && "underline")}>
+    <div className="flex flex-col gap-1 p-2 bg-muted border border-border sm:flex-row">
+      <span className="font-bold text-primary">deploy</span>
+      <span className={cx("text-muted-foreground", busy && "underline")}>
         {busy ? "running" : "idle"}
-      </text>
+      </span>
       <Button className="px-2 bg-primary text-primary-foreground data-[hovered]:underline">
         start
       </Button>
-    </view>
+    </div>
   );
 }
 
@@ -315,7 +367,7 @@ const theme = `${componentThemeCss({ "--color-primary": "#56d6c9" })}
   --color-success: #57d88a;
 }`;
 
-await run(<text className="text-success">ready</text>, { tailwind: { theme } }).waitUntilExit();
+await run(<span className="text-success">ready</span>, { tailwind: { theme } }).waitUntilExit();
 ```
 
 ### Scoped themes
@@ -329,7 +381,7 @@ import { ThemeProvider, run } from "sytui";
 
 await run(
   <ThemeProvider theme={{ "--color-brand": "#0088ff" }} mode="dark">
-    <text className="text-brand dark:underline">Content</text>
+    <span className="text-brand dark:underline">Content</span>
   </ThemeProvider>,
   { tailwind: { theme: "@theme { --color-brand: #ffffff; }" } },
 ).waitUntilExit();
@@ -401,7 +453,7 @@ likely to meet:
 
 | What                          | Bound                 |
 | ----------------------------- | --------------------- |
-| Text of one `text` element    | 65,536 bytes of UTF-8 |
+| Text of one `span` element    | 65,536 bytes of UTF-8 |
 | All text painted in one frame | 262,144 bytes         |
 | Width or height of one box    | 32,768 cells          |
 | Text held by one `Input`      | 16,384 bytes of UTF-8 |
@@ -429,7 +481,7 @@ import { render } from "sytui/testing";
 
 const view = await render(
   <Switch>
-    <text>notifications</text>
+    <span>notifications</span>
   </Switch>,
   { columns: 30, rows: 4 },
 );
