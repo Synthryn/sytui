@@ -132,8 +132,14 @@ impl LayoutMapper {
             let is_input = node.kind == NodeKind::Text
                 && (matches!(node.properties.get("value"), Some(PropertyValue::Text(_)))
                     || matches!(node.properties.get("inputFocused"), Some(PropertyValue::Bool(_))));
+            // A focused empty input keeps one cell for its caret.
+            let focused =
+                matches!(node.properties.get("inputFocused"), Some(PropertyValue::Bool(true)));
             return Ok(Some(MeasuredIntrinsic {
-                size: LayoutSize { width: 0, height: u32::from(is_input) },
+                size: LayoutSize {
+                    width: u32::from(is_input && focused),
+                    height: u32::from(is_input),
+                },
                 baseline: is_input.then_some(1),
             }));
         }
