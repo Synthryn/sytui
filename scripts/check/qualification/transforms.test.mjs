@@ -3,7 +3,7 @@
 // screen (red cell backgrounds plus the red pixels of the placements on screen). A transform
 // transition (D-36) is measured the same way, frame by frame, between its rest and end boxes.
 // The cell route keeps the layout box: its screen is identical with and without the class.
-// The Counter of the getting-started guide, its Button given `hover:scale-105`, is measured from
+// The Counter of the quickstart guide, its Button given `hover:scale-105`, is measured from
 // the whole composed screen before, during and after a hover, label included.
 //
 // `animate-spin` is measured from the screen captures of a real run: the spin keyframes rotate the

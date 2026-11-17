@@ -52,8 +52,10 @@ part of the qualification suite. `showcase-pages.pixels.mjs` does the same for e
 theme, 150x45, goldens in `fixtures/golden/pages/`). Both are part of the gate through the showcase
 `pty` script; the page suite is one step that opens up to four showcases at a time and is
 `npm --prefix showcase run pixels:pages` on its own (after
-`npm run build && npm --prefix showcase run build`). See "Pixel goldens" in
-[`CONTRIBUTING.md`](../CONTRIBUTING.md) for what a mismatch prints and how to update a golden.
+`npm run build && npm --prefix showcase run build`). A mismatch names the page, the count of differing
+pixels and the PNGs this run composed. After an intended visual change rewrite the goldens with
+`SYTUI_QUAL_UPDATE=1 node --test scripts/check/qualification/showcase-pages.pixels.mjs` (and
+`showcase-pixels.test.mjs`), look at the PNGs and commit them.
 
 A suite that cannot run here (no Node 22, no `python3` with `pty`/`termios`, no built showcase) is
 skipped with that reason; with `SYTUI_REQUIRE_PTY=1`, as in CI, it fails with it instead.
@@ -71,14 +73,14 @@ skipped with that reason; with `SYTUI_REQUIRE_PTY=1`, as in CI, it fails with it
 
 ## build/
 
-| Script                            | Purpose and caller                                                                    |
-| --------------------------------- | ------------------------------------------------------------------------------------- |
-| `build-packages.mjs` (+ test)     | Builds native + TypeScript packages in order; `npm run build`                         |
-| `build-typescript-packages.mjs`   | TypeScript-only package build; `npm run build:typescript`                             |
-| `cargo-dev.mjs`                   | Cargo with dev-only environment overrides; `check-rust.mjs`                           |
-| `clean.mjs` (+ test)              | Removes generated outputs; `npm run clean`                                            |
-| `windows-producer.mjs`            | Windows MSVC producer snapshot used by `packages/sytui/scripts/build-native.mjs`      |
-| `checkout-bootstrap.mjs` (+ test) | Creates a consumer app from this checkout; `npm run bootstrap` (getting-started docs) |
+| Script                            | Purpose and caller                                                               |
+| --------------------------------- | -------------------------------------------------------------------------------- |
+| `build-packages.mjs` (+ test)     | Builds native + TypeScript packages in order; `npm run build`                    |
+| `build-typescript-packages.mjs`   | TypeScript-only package build; `npm run build:typescript`                        |
+| `cargo-dev.mjs`                   | Cargo with dev-only environment overrides; `check-rust.mjs`                      |
+| `clean.mjs` (+ test)              | Removes generated outputs; `npm run clean`                                       |
+| `windows-producer.mjs`            | Windows MSVC producer snapshot used by `packages/sytui/scripts/build-native.mjs` |
+| `checkout-bootstrap.mjs` (+ test) | Creates a consumer app from this checkout; `npm run bootstrap` (quickstart docs) |
 
 ## release/
 

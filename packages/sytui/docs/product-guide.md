@@ -30,7 +30,7 @@ render props. Compound components compose from their parts, as in React Aria.
 | Layout        | `Dialog`, `DialogTrigger`, `Modal`, `ModalOverlay`, `Popover`, `Sheet`, `Tooltip`, `TooltipTrigger`, `Disclosure`, `DisclosureGroup`, `Group`, `Separator` |
 | Status        | `Meter`, `ProgressBar`, `Toast`, `ToastRegion`                                                                                                             |
 | Date and time | `Calendar`, `RangeCalendar`, `DateField`, `TimeField`, `DatePicker`, `DateRangePicker`                                                                     |
-| Color         | `ColorArea`, `ColorField`, `ColorPicker`, `ColorSlider`, `ColorSwatch`, `ColorSwatchPicker`, `ColorWheel`                                                  |
+| Color         | `ColorArea`, `ColorField`, `ColorPicker`, `ColorSlider`, `ColorSwatch`, `ColorSwatchPicker`                                                                |
 | Media         | `Image`, `Chart`, `Canvas`, `TerminalSurface`                                                                                                              |
 
 `view` and `text` are the layout and text intrinsics for everything the

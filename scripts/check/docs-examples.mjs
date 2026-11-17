@@ -10,7 +10,6 @@ const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const SKIP_MARKER = "<!-- docs-example: skip -->";
 
 export const DOCUMENTS = Object.freeze([
-  "docs/getting-started.md",
   "packages/sytui/README.md",
   "packages/sytui/docs/api.md",
   "packages/sytui/docs/migration-guide.md",

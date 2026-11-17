@@ -92,8 +92,8 @@ disables playback. In tests the clock only moves through
 ## Accessibility contract
 
 `sytui-protocol` is the authority for the closed `accessibility` contract
-(revision 0.8): roles, names, states and disclosure. `src/spec/` generates the
-TypeScript, Python and Go projections; frontends author values from that
+(revision 0.8): roles, names, states and disclosure. `src/spec/generated` holds the
+TypeScript projection; frontends author values from that
 vocabulary and never invent roles. The native session publishes an
 `AccessibilitySnapshot` and a textual view of the frame, which `sytui/testing`
 queries (`getByRole`, `getByText`). This describes framework metadata; it does
@@ -105,6 +105,22 @@ The `host/` area is the only writer to the terminal. A commit carries a
 witness; the engine's frame is queued as framed output, written with stall
 handling, and acknowledged. The terminal crate enables mouse, paste and keyboard modes and restores them on
 exit, signal or fatal error.
+
+## Area layer rules
+
+Inside `packages/sytui/src`, each area may import only the areas listed here
+(and itself). `scripts/check/dependency-edges.json` holds the same rules, and
+`npm run check:dependencies` fails when this table and the file differ or when
+the sources import against them.
+
+| Area          | May import            |
+| ------------- | --------------------- |
+| `spec`        | nothing               |
+| `core`        | `spec`                |
+| `controllers` | `core`                |
+| `jsx`         | `core`, `spec`        |
+| `host`        | `core`, `jsx`, `spec` |
+| `react`       | `jsx`                 |
 
 ## Where to change what
 
@@ -129,4 +145,4 @@ crosses a layer; do not add a TypeScript renderer or a second terminal writer.
 
 `npm run check` is the JavaScript gate (build, types, lint, format, tests,
 pack); `npm run check:rust` is the Rust gate. See
-[CONTRIBUTING.md](../CONTRIBUTING.md) for focused commands.
+[development.md](development.md) for focused commands.

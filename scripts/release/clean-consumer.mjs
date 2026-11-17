@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // C9 clean-consumer check. Installs the packed `sytui` (plus the platform native package) into an
-// empty temp project, writes the getting-started Counter app, runs it under a PTY (presses Enter,
+// empty temp project, writes the quickstart Counter app, runs it under a PTY (presses Enter,
 // asserts the count changes and the terminal is restored) and runs its `sytui/testing` tests.
 // The doc samples are extracted from the docs at run time, so the check fails when they rot.
 //
@@ -59,11 +59,11 @@ export function extractFence(markdown, heading, language) {
   return match[1];
 }
 
-/** The getting-started app as an importable `App` module, minus its `run` entry line. */
+/** The quickstart app as an importable `App` module, minus its `run` entry line. */
 export function appModule(main) {
   const entry = /^await run\(<App \/>\)\.waitUntilExit\(\);\n?/mu;
   if (!entry.test(main) || !main.includes("function App()")) {
-    throw new Error("getting-started sample no longer defines App and awaits run(<App />)");
+    throw new Error("quickstart sample no longer defines App and awaits run(<App />)");
   }
   return main.replace(entry, "").replace("function App()", "export function App()");
 }
@@ -196,7 +196,7 @@ export function checkConsumer(archives) {
         `${natives.map(({ name }) => name).join(", ") || "none packed"}`,
     );
   }
-  const gettingStarted = readFileSync(join(ROOT, "docs/getting-started.md"), "utf8");
+  const gettingStarted = readFileSync(join(ROOT, "packages/sytui/docs/quickstart.md"), "utf8");
   const main = extractFence(gettingStarted, "## A first app\n", "tsx");
   const readmeTest = extractFence(
     readFileSync(join(ROOT, "packages/sytui/README.md"), "utf8"),

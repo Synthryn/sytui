@@ -217,7 +217,7 @@ install command uses `npm pack` archives from this checkout with
 hooks.
 
 SyTUI alpha builds are on the private Forgejo registry (see
-[`docs/getting-started.md`](../../docs/getting-started.md): `.npmrc` scope line and
+[`docs/quickstart.md`](./docs/quickstart.md): `.npmrc` scope line and
 `npm i sytui`);
 source stays private at `0.0.0`. From this checkout, build and verify
 the public facade with:

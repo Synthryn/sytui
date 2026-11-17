@@ -38,7 +38,9 @@ is semver-stable or ready for an unpinned public install.
 - **Runtime shape:** the TypeScript package targets Node; `sytui` also
   supports Bun `>=1.3 <2` through the same packaged Rust Node-API artifact.
   Rendering requires that matching native artifact. Consumers do not need a
-  Rust compiler, Go, Wasm, or a native accessibility library.
+  Rust compiler on Linux x64 glibc, where the registry packages carry the addon;
+  other platforms build the addon from a checkout with the pinned Rust
+  toolchain. No consumer needs Go, Wasm, or a native accessibility library.
 - **Authoring:** one persistent React root through the hooks of `sytui`, with
   `jsxImportSource: "sytui"` and the React peers declared in `package.json`. The root runs on the native
   host and requires no DOM or browser.

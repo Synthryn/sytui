@@ -251,6 +251,37 @@ function cargoMetadata(root, spawn) {
   }
 }
 
+/** The area table of `docs/architecture.md` as `{ area: [allowed areas] }`. */
+export function documentedAreaRules(markdown) {
+  const start = markdown.indexOf("## Area layer rules");
+  if (start === -1) throw new Error("docs/architecture.md has no 'Area layer rules' section");
+  const rest = markdown.slice(start + 1);
+  const end = rest.indexOf("\n## ");
+  const rules = {};
+  for (const line of rest.slice(0, end === -1 ? undefined : end).split("\n")) {
+    const row = /^\|\s*`(\w+)`\s*\|(.*)\|\s*$/u.exec(line);
+    if (row === null) continue;
+    rules[row[1]] = [...row[2].matchAll(/`(\w+)`/gu)].map((match) => match[1]);
+  }
+  return rules;
+}
+
+const canonicalRules = (rules) =>
+  JSON.stringify(
+    Object.keys(rules)
+      .toSorted()
+      .map((area) => [area, rules[area].toSorted()]),
+  );
+
+export function assertDocumentedAreaRules(documented, policy) {
+  if (canonicalRules(documented) !== canonicalRules(policy)) {
+    throw new Error(
+      "docs/architecture.md area layer rules differ from scripts/check/dependency-edges.json:\n" +
+        `  documented: ${canonicalRules(documented)}\n  policy:     ${canonicalRules(policy)}`,
+    );
+  }
+}
+
 export function checkDependencyEdges({ root = ROOT, spawn = spawnSync } = {}) {
   const policy = readJson(
     resolve(root, "scripts/check/dependency-edges.json"),
@@ -261,6 +292,10 @@ export function checkDependencyEdges({ root = ROOT, spawn = spawnSync } = {}) {
   assertDependencyEdges(
     "area",
     areaDependencyGraph(Object.keys(policy.areas), resolve(root, "packages/sytui/src")),
+    policy.areas,
+  );
+  assertDocumentedAreaRules(
+    documentedAreaRules(readFileSync(resolve(root, "docs/architecture.md"), "utf8")),
     policy.areas,
   );
   console.log(

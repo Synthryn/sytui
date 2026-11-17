@@ -1,231 +1,255 @@
 # SyTUI quickstart
 
-SyTUI is a private incubation package for building terminal interfaces with
-TypeScript and JSX. Alpha builds are on the private Forgejo npm registry only
-(install steps are in the repository's `docs/getting-started.md`); nothing is on
-the public npm registry, and this is not a production support promise yet. Use
-the local packed workflow below instead of asking npm to resolve `sytui@0.0.0`
-from the public registry.
+SyTUI makes terminal applications look and behave like modern web applications:
+you write React components styled with Tailwind classes, and a Rust engine
+renders them, preferring Kitty graphics and falling back to terminal cells.
 
-SyTUI requires Node `>=22.22.1 <23`. TypeScript and the Node host are the public
-application path, while the host-native Rust renderer is the required runtime
-engine. Native contributors should use the pinned toolchain and locked
-workspace gate described below.
+The showcase is the component documentation (see
+[Run the showcase](#run-the-showcase)). This page covers install, a first app,
+and tests. Every package is a private `0.0.0` incubation alpha; nothing is on the
+public npm registry and this is not a production support promise yet.
 
-## Native development
+## Requirements
 
-From the repository root, run the native workspace checks with Cargo's normal
-registry resolution:
+- Node.js `>=22.22.1 <23` and npm
+- A terminal. Kitty graphics terminals (such as Kitty and Ghostty) get the
+  graphical route; any other terminal gets the cell route with the same layout.
 
-```sh
-npm run check:rust
+### tmux
+
+Behind tmux SyTUI stays on the cell route, because tmux re-renders the screen and does not
+forward Kitty graphics by default. To opt in, when the outer terminal supports Kitty graphics
+(Kitty, Ghostty, WezTerm), enable passthrough in `~/.tmux.conf` and declare the route:
+
+```tmux
+set -g allow-passthrough on
+set -as terminal-features ",xterm-kitty:RGB:usstyle"
 ```
 
-The command uses `Cargo.lock` with `--locked`, so checks stay on the reviewed
-dependency versions while Cargo downloads missing crates from its configured
-registry. A checked-in dependency source tree is not required.
+The `usstyle` feature matters: the placeholder cells carry the placement in their underline
+colour, and tmux drops that colour without it, which leaves black cells where images belong.
+Replace `xterm-kitty` with the outer terminal's `TERM` if it differs.
 
-## Build from a checkout
+<!-- docs-example: skip -->
 
-Set `SYTUI_ROOT` to the root of this checkout. The build uses the repository's
-existing development dependencies; it does not download or publish SyTUI
-packages.
-
-```sh
-set -eu
-export SYTUI_ROOT=/absolute/path/to/sytui
-npm --prefix "$SYTUI_ROOT" run build
+```ts
+run(<App />, { renderer: "kitty" }); // or SYTUI_GRAPHICS=kitty / SYTUI_RENDERER=kitty
 ```
 
-Generate a starter in a new directory. The command is available from the
-freshly built facade package and never overwrites a non-empty directory.
-Generation writes beside the destination first and publishes it only after
-all files succeed; a failed run leaves an existing destination unchanged.
+The opt-in skips the capability probes (tmux forwards passthrough one way, so no reply can
+come back) and draws images with Kitty Unicode placeholders wrapped in tmux passthrough. If the
+outer terminal does not support Kitty graphics, leave it off. Mosh and Zellij always use cells.
 
-```sh
-export APP_ROOT="$(mktemp -d)/hello-sytui"
-node "$SYTUI_ROOT/packages/sytui/dist/cli.js" starter "$APP_ROOT"
+## Install
+
+Alpha builds are on the private Forgejo npm registry of the `Synthryn`
+organisation (`https://git.jarodschupp.com/api/packages/Synthryn/npm/`). Create an
+access token with `read:package` and add to the project's `.npmrc`:
+
+```ini
+@sytui:registry=https://git.jarodschupp.com/api/packages/Synthryn/npm/
+//git.jarodschupp.com/api/packages/Synthryn/npm/:_authToken=${FORGEJO_NPM_TOKEN}
 ```
 
-The generated app contains `src/app.tsx`, `src/main.tsx`, a `sytui.config.ts`, a strict
-`tsconfig.json`, and a `run` entrypoint. `app.tsx` is one React component: an
-inline `componentThemeCss` theme (passed to `run` as `tailwind.theme`),
-overview/activity `Tabs`, a `TextField` with a `TextArea`, `Button`s, and
-responsive split cards laid out with Tailwind classes (`sm:flex-row`,
-`sm:hidden`). Application sources import only `react` and `sytui`. The
-generated test uses `render` and `user` from `sytui/testing`, queries roles and
-names, drives keyboard and pointer routes at 120x24, 80x24, 40x18, and 20x18,
-and covers the empty-task error without hard-coding scene coordinates.
-Because SyTUI is private, install the local package archives in an offline
-consumer rather than running a normal registry install:
+The `@sytui` line routes the native platform packages (`@sytui/native-<cell>`). The
+main package is the unscoped `sytui`, which npm cannot route per name, and the
+registry does not proxy npmjs, so fetch the tarball from the registry and install it
+as a file; its other dependencies and `react` still come from npmjs:
 
 ```sh
-export PACK_DIR="$(mktemp -d)"
-npm --prefix "$SYTUI_ROOT/packages/sytui" run build --silent
-(cd "$SYTUI_ROOT/packages/sytui" && npm pack \
-  --ignore-scripts --pack-destination "$PACK_DIR" --silent
-)
-npm --prefix "$APP_ROOT" install --offline --ignore-scripts \
-  --no-audit --no-fund --package-lock=false --no-save \
-  "$PACK_DIR"/sytui-*.tgz
-npm --prefix "$APP_ROOT" run check
-npm --prefix "$APP_ROOT" start
+export FORGEJO_NPM_TOKEN=...   # never commit it
+npm i react
+npm i "./$(npm pack sytui@alpha --registry=https://git.jarodschupp.com/api/packages/Synthryn/npm/ --silent)"
 ```
 
-The installed facade executable is `sytui`. Use it when creating another
-starter from the local installation:
+The registry packages carry the native addon for Linux x64 glibc only, so on that
+platform you need no Rust compiler. On any other platform (for example macOS
+arm64) the addon has to be built from a checkout, which needs the Rust toolchain
+pinned in `rust-toolchain.toml`:
 
 ```sh
-npm --prefix "$APP_ROOT" exec -- sytui starter "$APP_ROOT/another-app"
+npm ci
+npm run bootstrap -- ./hello-sytui
 ```
 
-The install command only uses the archives just created. The generated app's
-TypeScript development dependencies must already be available in the checkout
-or in the local npm cache; no network access is needed or attempted. Remove
-`$PACK_DIR` and the temporary app when finished.
+The bootstrap builds the checkout, packs the local packages, creates a starter
+app in the new directory, and installs the archives offline. Use
+`npm run bootstrap -- ./my-terminal-app` for another destination. It refuses to
+overwrite a non-empty directory. The starter has a theme, tabs, a text field,
+responsive split cards and a `sytui/testing` test; its sources import only
+`react` and `sytui`. To generate one from an installed package, run
+`npx sytui starter ./another-app`.
 
-## Five minutes to a useful screen
+## A first app
 
-The smallest useful app keeps state in ordinary React while `run` owns
-rendering, focus, and terminal cleanup. Set `jsx: "react-jsx"` and
-`jsxImportSource: "sytui"` in the consumer's `tsconfig.json`. `view` and `text`
-are the layout and text elements; `className` takes Tailwind utilities.
+Set the JSX runtime in `tsconfig.json`:
+
+```json
+{
+  "compilerOptions": {
+    "jsx": "react-jsx",
+    "jsxImportSource": "sytui",
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "strict": true
+  }
+}
+```
+
+`src/main.tsx`:
 
 ```tsx
 import { useState } from "react";
 import { Button, run } from "sytui";
 
-function Dashboard() {
-  const [runs, setRuns] = useState(0);
-  const status = runs === 0 ? "ready" : "completed";
+function App() {
+  const [count, setCount] = useState(0);
   return (
     <view className="flex flex-col gap-1 p-1">
-      <text className="font-bold text-primary">sytui dashboard</text>
-      <view className="flex flex-col gap-1 p-1 border border-border">
-        <text>{`runs: ${runs}`}</text>
-        <Button
-          className="px-2 bg-primary text-primary-foreground"
-          onPress={() => setRuns((current) => current + 1)}
-        >
-          run build
-        </Button>
-      </view>
-      <text className="text-success">{`status: ${status}`}</text>
+      <text className="font-bold text-primary">Counter</text>
+      <text>{`count: ${count}`}</text>
+      <Button
+        className="px-2 bg-muted text-foreground data-[hovered]:bg-border data-[focus-visible]:underline"
+        onPress={() => setCount((value) => value + 1)}
+      >
+        Add one
+      </Button>
     </view>
   );
 }
 
-await run(<Dashboard />).waitUntilExit();
+await run(<App />).waitUntilExit();
 ```
 
-`run` owns the process boundary. The generated starter is the next step up: it
-adds a theme, tabs, a text field, responsive split cards, resize coverage,
-keyboard/pointer parity, Escape cancellation, an actionable empty-state error,
-and a deterministic `sytui/testing` test.
+`run` starts the app, owns the terminal (raw mode, signals, restore on exit),
+and returns a handle. Leave with `handle.exit()` or `useApp().exit()` from
+`sytui`. Ctrl+C follows the default interrupt policy.
 
-## Smallest app
+## Styling
 
-```tsx
-import { run } from "sytui";
+`className` takes Tailwind v4 utilities. The official Tailwind compiler turns
+the classes into small style programs that the Rust engine evaluates, so
+variants (`hover:`, `focus-visible:`, `data-[state]:`, `dark:`, `motion-reduce:`,
+breakpoints measured in cells) resolve in the engine, not in JavaScript.
+Classes with no terminal meaning are dropped with a diagnostic;
+`strictUtilities: true` turns them into errors. Add your own `@theme` entries
+and `@custom-variant` rules with the `tailwind` option of `run`. `ThemeProvider`
+switches theme variables (the showcase uses `bg-background`, `text-primary` and
+other semantic tokens for dark and light).
 
-await run(<text>hello from SyTUI</text>).waitUntilExit();
+As in a browser, `flex-col` and `gap-*` only act on a flex or grid container: write
+`flex flex-col gap-1`. With `SYTUI_LOG=warn` a class that does nothing is logged as
+`SYTUI_STYLE_NO_EFFECT`.
+
+Terminal emphasis has two SyTUI utilities Tailwind lacks: `inverse` swaps foreground and
+background (reverse video; the Kitty route fills the text's cells) and `dim` fades the text. They
+combine (`inverse dim`), inherit like `font-bold` and `italic`, and take variants such as
+`data-[selected]:inverse`.
+
+In development (`NODE_ENV` is not `production`) a class Tailwind compiles to nothing, other than
+the `group` and `peer` markers, is logged once per element and token as `SYTUI_STYLE_UNKNOWN_CLASS`
+(visible with `SYTUI_LOG=warn`), naming the token and the element. Production neither warns nor
+throws for it.
+
+[Tailwind support](../../../docs/tailwind-support.md) lists, utility by utility and for each route (cells
+and Kitty pixels), what works, what has no effect and what is rejected.
+
+## Components
+
+`sytui` exports React Aria-shaped components: Button, ToggleButton, TextField,
+Select, ComboBox, Menu, Dialog, Popover, Tabs, Table, Tree, Calendar,
+DatePicker and more. They are unstyled; style every part with `className`, with
+state exposed as `data-*` attributes and render props. Every component is
+documented on its showcase page with props, keyboard map, accessibility notes
+and a demo.
+
+## Develop with `sytui dev`
+
+```sh
+npx sytui dev src/main.tsx [--watch ../shared] [-- <app arguments>]
 ```
 
-`run` installs the default interrupt handling: `SIGINT` and `SIGTERM` handlers,
-terminal restoration and cleanup on a signal or fatal failure, and re-raising a
-terminating signal after cleanup. Interrupt options, when needed, are nested
-under `advanced.interrupts`. A component leaves the application with
-`useApp().exit()` from `sytui`; the handle returned by `run` offers the
-same `exit()` from outside the tree:
+`sytui dev` runs the entry under Node with `--enable-source-maps`, watches the
+entry's directory (plus any `--watch` path) and restarts the app on every
+change. The old process gets `SIGTERM`, so `run()` restores the terminal before
+the new one starts. Ctrl+C ends the session; so does the app exiting cleanly.
+A crash or a failed build keeps the watcher alive until the next edit.
 
-```tsx
-import { Button, run, useApp } from "sytui";
+`.ts`, `.tsx` and `.jsx` entries are bundled with `esbuild` (automatic JSX,
+`sytui` as the import source, packages external, linked source maps) into
+`.sytui-dev/` beside the entry, so stack traces point at your source lines.
+`esbuild` is resolved from your project and is not a dependency of `sytui`;
+install it (`npm i -D esbuild`) to use TypeScript or JSX entries. Plain `.js` and
+`.mjs` entries run as they are.
 
-function Quit() {
-  const app = useApp();
-  return <Button onPress={() => app.exit()}>quit</Button>;
-}
+`SYTUI_DEVTOOLS=1 npx sytui dev src/main.tsx` connects the app to a running
+React DevTools standalone UI when `react-devtools-core` is installed
+(`npm i -D react-devtools-core`); without it a notice is printed and the app
+starts normally. The app sees `SYTUI_DEV=1`.
 
-await run(<Quit />).waitUntilExit();
+## Run the showcase
+
+The showcase is a SyTUI app that documents every component with live demos and
+copyable source. From a checkout:
+
+```sh
+npm ci
+npm run build
+npm run showcase
 ```
 
-Handle input with component callbacks such as `onPress` and `onChange`. Do not
-add a second terminal renderer or terminal lifecycle around the app.
+In the app, the filter field has focus at start: type a name (or its CamelCase
+initials, `tg` for ToggleButtonGroup) and press Enter. `npm run showcase:fresh`
+rebuilds everything first.
 
-## Test it
+To open a page directly, name it, with a theme and a route if you like:
 
-`sytui/testing` mounts the same tree on a real native session behind scripted
-terminal streams. Queries read the accessible role and name; `user` drives
-keyboard, pointer, resize and time.
+```sh
+npm run showcase -- DatePicker --light --cell
+```
+
+## Run in production
+
+Run released apps with `NODE_ENV=production` so React uses its production
+build and skips development-only checks. The benchmark
+harness (`npm run bench:pty`, `npm run check:perf`) already does.
+
+## Test your app
+
+`sytui/testing` mounts your tree on a real native session behind scripted
+terminal streams. Queries read the accessible role and name; a user object
+drives keyboard, pointer, resize and time.
 
 ```tsx
 import assert from "node:assert/strict";
-import { useState } from "react";
-import { Button } from "sytui";
+import test from "node:test";
 import { render } from "sytui/testing";
+import { App } from "./app.tsx";
 
-function Counter() {
-  const [count, setCount] = useState(0);
-  return (
-    <view className="flex flex-col">
-      <text>{`count: ${count}`}</text>
-      <Button onPress={() => setCount((value) => value + 1)}>increment</Button>
-    </view>
-  );
-}
-
-const view = await render(<Counter />, { columns: 40, rows: 10 });
-try {
-  await view.user.press(view.getByRole("button", { name: "increment" }));
-  assert.match(view.frame(), /count: 1/u);
-} finally {
-  await view.unmount();
-}
+test("counts presses", async () => {
+  const view = await render(<App />, { columns: 40, rows: 10 });
+  try {
+    await view.user.press(view.getByRole("button", { name: "Add one" }));
+    assert.match(view.frame(), /count: 1/u);
+    await view.user.keyboard("{Enter}");
+    assert.match(view.frame(), /count: 2/u);
+    await view.user.resize(20, 10);
+  } finally {
+    await view.unmount();
+  }
+});
 ```
 
-## Style a screen with utilities
-
-`className` takes Tailwind v4 utilities. The official Tailwind compiler turns
-the classes into style programs that the Rust engine evaluates, so variants
-(`hover:`, `focus-visible:`, `data-[state]:`, `dark:`, `motion-reduce:`, and
-breakpoints measured in cells) resolve in the engine. A class with no terminal
-meaning is dropped with a diagnostic; `strictUtilities: true` turns it into an
-error.
-
-```tsx
-import { cx } from "sytui";
-
-export function StatusPanel({ connected }: { readonly connected: boolean }) {
-  return (
-    <view className="flex flex-col gap-1 p-2 bg-muted border border-border">
-      <text className="font-bold text-primary">status</text>
-      <view className="flex flex-row gap-1">
-        <text className={cx("text-muted-foreground", connected && "text-success")}>
-          {connected ? "connected" : "offline"}
-        </text>
-      </view>
-    </view>
-  );
-}
-```
-
-Common utilities are `flex`, `flex-col`, `flex-row`, `flex-1`, `gap-N`, `p-N`,
-`px-N`, `py-N`, `w-N`, `h-N`, `w-full`, `h-full`, `min-h-0`, `overflow-y-auto`,
-`border`, `border-TOKEN`, `bg-TOKEN`, `text-TOKEN`, `font-bold`, `underline`,
-`hidden`, `block`, and breakpoint prefixes such as `sm:`. Colors come from the
-theme: add your own `@theme` entries with the `tailwind` option of `run`, or
-switch them at runtime with `ThemeProvider`.
+Motion runs on the native clock, which only moves when you call
+`user.advanceTime(ms)`, so transition and animation tests are deterministic.
 
 ## Next steps
 
-- Migrating an existing app? Follow the [migration guide](./migration-guide.md)
-  for first-party TSX mappings, runtime cells, and unsupported-cell remedies.
-- Read [the public API guide](./api.md) for lifecycle, source, and component
-  usage.
-- Read the package [support matrix](../STABILITY.md) before relying on a
-  terminal route or sharing the package outside the checkout.
-- Keep the generated starter private; it is an extraction aid, not an install
-  script or release artifact.
+- Migrating an existing app? Follow the [migration guide](./migration-guide.md).
+- Read [the public API guide](./api.md) for lifecycle, source, and component usage.
+- Read the package [support matrix](../STABILITY.md) before relying on a terminal route.
+- To change SyTUI itself, see [development](../../../docs/development.md) and
+  [architecture](../../../docs/architecture.md).
 
 ## Packaging layout
 

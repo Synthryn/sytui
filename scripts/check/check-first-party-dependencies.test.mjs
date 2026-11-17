@@ -10,6 +10,8 @@ import { runFixtureGit, writeMinimalReleaseFixture } from "../release/release-ch
 import {
   areaDependencyGraph,
   assertDependencyEdges,
+  assertDocumentedAreaRules,
+  documentedAreaRules,
   npmDependencyGraph,
   readNpmWorkspaceManifests,
   rustDependencyGraph,
@@ -193,6 +195,8 @@ void test(
         join(scripts, "check-first-party-dependencies.test.mjs"),
         'import test from "node:test";\nvoid test("fixture harness", () => {});\n',
       );
+      mkdirSync(join(root, "docs"), { recursive: true });
+      writeFileSync(join(root, "docs/architecture.md"), "## Area layer rules\n");
       writeFileSync(
         join(scripts, "dependency-edges.json"),
         `${JSON.stringify(
@@ -273,3 +277,14 @@ void test(
     }
   },
 );
+
+void test("docs/architecture.md documents exactly the area layer rules of the policy", () => {
+  const markdown = readFileSync(resolve(ROOT, "docs/architecture.md"), "utf8");
+  assertDocumentedAreaRules(documentedAreaRules(markdown), POLICY.areas);
+  const drifted = markdown.replace("| `react`       | `jsx`  ", "| `react`       | `core`, `jsx`");
+  assert.notEqual(drifted, markdown);
+  assert.throws(
+    () => assertDocumentedAreaRules(documentedAreaRules(drifted), POLICY.areas),
+    /differ from scripts\/check\/dependency-edges\.json/u,
+  );
+});
