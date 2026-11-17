@@ -113,6 +113,9 @@ export function planDirectOverlays(
       row: placement.rect.row + origin.y - own.rect.row,
     };
   };
+  /** Whether a node is inside its scroll containers' clip; overlays leave with a clipped owner or anchor. */
+  const isVisible = (node: string): boolean =>
+    groupOfNode.has(node) || placements.get(node)?.visible !== false;
   const originOf = (group: Group): { readonly x: number; readonly y: number } => {
     const known = origins.get(group);
     if (known !== undefined) return known;
@@ -120,7 +123,15 @@ export function planDirectOverlays(
       throw new Error("native overlay origin dependencies contain a cycle");
     }
     resolving.add(group);
-    const origin = solveOrigin(group, naturalOf(group.root).rect, columns, rows, rectOf, overlays);
+    const origin = solveOrigin(
+      group,
+      naturalOf(group.root).rect,
+      columns,
+      rows,
+      rectOf,
+      isVisible,
+      overlays,
+    );
     resolving.delete(group);
     origins.set(group, origin);
     return origin;
@@ -318,8 +329,12 @@ function solveOrigin(
   columns: number,
   rows: number,
   rectOf: (node: string) => PlacementRect | undefined,
+  isVisible: (node: string) => boolean,
   overlays: DirectOverlays,
 ): { readonly x: number; readonly y: number } {
+  // Like an absolutely positioned child of a scroll container: scrolled out with its owner or
+  // anchor, an overlay is parked outside the viewport instead of clamped onto the screen.
+  const offscreen = { x: columns, y: rows };
   const props = group.root.props;
   const column = relativeCells(props.placementColumn);
   const row = relativeCells(props.placementRow);
@@ -345,6 +360,7 @@ function solveOrigin(
     if (rect === undefined) {
       throw new Error("native overlay relative placement requires retained owner geometry");
     }
+    if (owner.type !== ROOT_TYPE && !isVisible(owner.handle.node.toString(10))) return offscreen;
     return {
       x: clamp(trailingOrigin(rect.column, rect.width, width, column, right), width, columns),
       y: clamp(trailingOrigin(rect.row, rect.height, height, row, bottom), height, rows),
@@ -364,6 +380,7 @@ function solveOrigin(
       `native overlay anchor ${JSON.stringify(anchorId)} is missing natural geometry`,
     );
   }
+  if (!isVisible(anchor.node.toString(10))) return offscreen;
   const placement = props.placement;
   const shouldFlip = props.shouldFlip;
   if (placement !== undefined && typeof placement !== "string") {

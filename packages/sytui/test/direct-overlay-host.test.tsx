@@ -161,6 +161,60 @@ describe("direct overlay host", () => {
     expect(refs.overlay?.getRect()).not.toBeNull();
   });
 
+  it("hides an owner-relative overlay whose owner scrolled out of its container", async () => {
+    mounted = await render(
+      h(
+        "view",
+        { className: "h-[80px] overflow-y-auto flex-col" },
+        h(
+          "view",
+          { key: "demo", className: "flex-col" },
+          h("text", null, "demo"),
+          h(
+            "overlay",
+            { layer: "system", placementRight: 0, placementBottom: 0 },
+            h("text", null, "toast"),
+          ),
+        ),
+        ...Array.from({ length: 20 }, (_, index) =>
+          h("text", { key: `t${index}` }, `tail${index}`),
+        ),
+      ),
+      SIZE,
+    );
+    const view = mounted;
+    expect(view.frame()).toContain("toast");
+    await view.user.scroll(view.getByText("demo"), 5);
+    expect(view.frame()).not.toContain("toast");
+  });
+
+  it("hides an anchored overlay whose anchor scrolled out of its container", async () => {
+    mounted = await render(
+      h(
+        "view",
+        { className: "h-[80px] overflow-y-auto flex-col" },
+        h(
+          "view",
+          { key: "trigger", id: "trigger", className: "w-[32px] h-[16px]" },
+          h("text", null, "open"),
+        ),
+        h(
+          "overlay",
+          { key: "pop", layer: "popover", anchorId: "trigger" },
+          h("text", null, "popover"),
+        ),
+        ...Array.from({ length: 20 }, (_, index) =>
+          h("text", { key: `t${index}` }, `tail${index}`),
+        ),
+      ),
+      SIZE,
+    );
+    const view = mounted;
+    expect(view.frame()).toContain("popover");
+    await view.user.scroll(view.getByText("open"), 5);
+    expect(view.frame()).not.toContain("popover");
+  });
+
   it("follows the anchor when it moves", async () => {
     const refs: Refs = {};
     mounted = await render(anchored(refs, { gap: 1 }), SIZE);

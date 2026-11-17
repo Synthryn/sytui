@@ -8,12 +8,20 @@ import { DisclosurePanel } from "./disclosure-panel.ts";
 const Demo = () => (
   <DisclosureGroup defaultExpandedKeys={["shipping"]}>
     <Disclosure id="shipping">
-      <Button slot="trigger">Shipping</Button>
-      <DisclosurePanel>Ships in two days</DisclosurePanel>
+      {({ isExpanded }) => (
+        <>
+          <Button slot="trigger">{isExpanded ? "▾" : "▸"} Shipping</Button>
+          <DisclosurePanel>Ships in two days</DisclosurePanel>
+        </>
+      )}
     </Disclosure>
     <Disclosure id="returns">
-      <Button slot="trigger">Returns</Button>
-      <DisclosurePanel>Free within 30 days</DisclosurePanel>
+      {({ isExpanded }) => (
+        <>
+          <Button slot="trigger">{isExpanded ? "▾" : "▸"} Returns</Button>
+          <DisclosurePanel>Free within 30 days</DisclosurePanel>
+        </>
+      )}
     </Disclosure>
   </DisclosureGroup>
 );
@@ -23,12 +31,20 @@ const Demo = () => (
 const SeveralOpenAtOnceDisabled = () => (
   <DisclosureGroup allowsMultipleExpanded isDisabled defaultExpandedKeys={["a", "b"]}>
     <Disclosure id="a">
-      <Button slot="trigger">First</Button>
-      <DisclosurePanel>One</DisclosurePanel>
+      {({ isExpanded }) => (
+        <>
+          <Button slot="trigger">{isExpanded ? "▾" : "▸"} First</Button>
+          <DisclosurePanel>One</DisclosurePanel>
+        </>
+      )}
     </Disclosure>
     <Disclosure id="b">
-      <Button slot="trigger">Second</Button>
-      <DisclosurePanel>Two</DisclosurePanel>
+      {({ isExpanded }) => (
+        <>
+          <Button slot="trigger">{isExpanded ? "▾" : "▸"} Second</Button>
+          <DisclosurePanel>Two</DisclosurePanel>
+        </>
+      )}
     </Disclosure>
   </DisclosureGroup>
 );
@@ -48,12 +64,20 @@ export default {
       source: `const SeveralOpenAtOnceDisabled = () => (
   <DisclosureGroup allowsMultipleExpanded isDisabled defaultExpandedKeys={["a", "b"]}>
     <Disclosure id="a">
-      <Button slot="trigger">First</Button>
-      <DisclosurePanel>One</DisclosurePanel>
+      {({ isExpanded }) => (
+        <>
+          <Button slot="trigger">{isExpanded ? "▾" : "▸"} First</Button>
+          <DisclosurePanel>One</DisclosurePanel>
+        </>
+      )}
     </Disclosure>
     <Disclosure id="b">
-      <Button slot="trigger">Second</Button>
-      <DisclosurePanel>Two</DisclosurePanel>
+      {({ isExpanded }) => (
+        <>
+          <Button slot="trigger">{isExpanded ? "▾" : "▸"} Second</Button>
+          <DisclosurePanel>Two</DisclosurePanel>
+        </>
+      )}
     </Disclosure>
   </DisclosureGroup>
 );`,
@@ -120,12 +144,20 @@ export default {
   source: `const Demo = () => (
   <DisclosureGroup defaultExpandedKeys={["shipping"]}>
     <Disclosure id="shipping">
-      <Button slot="trigger">Shipping</Button>
-      <DisclosurePanel>Ships in two days</DisclosurePanel>
+      {({ isExpanded }) => (
+        <>
+          <Button slot="trigger">{isExpanded ? "▾" : "▸"} Shipping</Button>
+          <DisclosurePanel>Ships in two days</DisclosurePanel>
+        </>
+      )}
     </Disclosure>
     <Disclosure id="returns">
-      <Button slot="trigger">Returns</Button>
-      <DisclosurePanel>Free within 30 days</DisclosurePanel>
+      {({ isExpanded }) => (
+        <>
+          <Button slot="trigger">{isExpanded ? "▾" : "▸"} Returns</Button>
+          <DisclosurePanel>Free within 30 days</DisclosurePanel>
+        </>
+      )}
     </Disclosure>
   </DisclosureGroup>
 );`,

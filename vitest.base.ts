@@ -8,6 +8,10 @@ export {
   SYTUI_VITEST_MAX_WORKERS,
   SYTUI_VITEST_MAX_WORKERS_ENV,
 } from "./scripts/check/vitest-worker-budget.mjs";
+// Forked test workers take their ICU default locale from the environment at start. Dependencies
+// such as the date validation messages format in that locale, so pin it for every run.
+process.env["LC_ALL"] = "en_US.UTF-8";
+
 export function sytuiVitestTestDefaults(include = ["test/**/*.test.ts", "test/**/*.test.tsx"]): {
   include: string[];
   maxWorkers: number;

@@ -313,6 +313,8 @@ rerender }`.
 
 ### Fixed
 
+- An owner-relative overlay (a `ToastRegion`) or an anchored one (a popover, a tooltip) whose owner or anchor has scrolled out of its scroll container leaves with it, instead of sticking to the first row of the screen. Disclosure triggers show a chevron, and the Separator, SharedElementTransition, Dialog, Modal, ModalOverlay and Sheet examples read as real ones.
+
 - Mounting and unmounting pages no longer grows native memory without bound: the engine's handle arena kept a slot for every node id ever released, and every mutation batch cloned that whole table. Only the 256 most recently released slots are kept exactly; older ones fold into id ranges that still refuse a stale generation.
 - An `aria-hidden` element no longer contributes to an accessible name from content, and it and its subtree are absent from the accessibility tree. Without colour, a `Button` is named `Count 1` again, not `[ Count 1 ]`.
 - A windowed `ListBox`, `Tree` or `Table` with its own `className` (`h-full w-full`) no longer goes blank when the focus moves past the first screen: the author's class replaced the default `overflow-y-auto`, so the list never scrolled while the Virtualizer mounted rows around the offset it asked for. A windowed host now always scrolls vertically unless the class sets an overflow itself.

@@ -13,7 +13,7 @@ const Demo = () => (
 
 // #region variant: Vertical
 const VerticalExample = () => (
-  <view className="flex-row gap-1 h-3">
+  <view className="flex flex-row items-center gap-2 h-8">
     <text>Left</text>
     <Separator orientation="vertical" />
     <text>Right</text>
@@ -32,7 +32,7 @@ export default {
       title: "Vertical",
       Demo: VerticalExample,
       source: `const VerticalExample = () => (
-  <view className="flex-row gap-1 h-3">
+  <view className="flex flex-row items-center gap-2 h-8">
     <text>Left</text>
     <Separator orientation="vertical" />
     <text>Right</text>

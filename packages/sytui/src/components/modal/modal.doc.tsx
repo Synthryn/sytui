@@ -8,11 +8,11 @@ import { Modal } from "./modal.ts";
 // #region demo
 const Demo = () => (
   <DialogTrigger>
-    <Button>Remove</Button>
+    <Button>Invite</Button>
     <Modal isDismissable>
       <Dialog>
-        <Heading slot="title">Delete file</Heading>
-        <text>This cannot be undone.</text>
+        <Heading slot="title">Invite teammate</Heading>
+        <text>They get an email with a link to join.</text>
         <Button slot="close">Cancel</Button>
       </Dialog>
     </Modal>
@@ -95,11 +95,11 @@ export default {
   },
   source: `const Demo = () => (
   <DialogTrigger>
-    <Button>Remove</Button>
+    <Button>Invite</Button>
     <Modal isDismissable>
       <Dialog>
-        <Heading slot="title">Delete file</Heading>
-        <text>This cannot be undone.</text>
+        <Heading slot="title">Invite teammate</Heading>
+        <text>They get an email with a link to join.</text>
         <Button slot="close">Cancel</Button>
       </Dialog>
     </Modal>

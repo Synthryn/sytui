@@ -83,6 +83,8 @@ function fixture(claimed: boolean, commitLandsMidRun = false) {
   const events = createDirectEvents({
     graph,
     batch: (run) => root.flushSync(run),
+    // These cases are about which report reaches which container, not the feel: one row per report.
+    scrollFeel: { notchRows: 1, animate: false },
     scrollTo: (instance, row) => {
       scrolled.push(`${String(instance.props["id"])}:${String(row)}`);
     },

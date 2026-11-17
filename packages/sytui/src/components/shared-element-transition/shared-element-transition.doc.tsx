@@ -10,10 +10,15 @@ function Stack(): ReactElement {
   const dot = <SharedElement name="dot" duration={400} className="w-[16px] h-[16px] bg-primary" />;
   return (
     <SharedElementTransition>
-      <view className="flex flex-col">
-        <Button onPress={() => setLow(!low)}>Swap</Button>
-        <view className="h-[16px]">{low ? null : dot}</view>
-        <view className="h-[16px]">{low ? dot : null}</view>
+      <view className="flex flex-col gap-1">
+        <text className="text-muted-foreground">Swap glides the square between the two slots.</text>
+        <view className="flex flex-row gap-2">
+          <Button onPress={() => setLow(!low)}>Swap</Button>
+          <view className="flex flex-col justify-between h-[48px]">
+            <view className="h-[16px]">{low ? null : dot}</view>
+            <view className="h-[16px]">{low ? dot : null}</view>
+          </view>
+        </view>
       </view>
     </SharedElementTransition>
   );
@@ -50,10 +55,15 @@ export default {
   const dot = <SharedElement name="dot" duration={400} className="w-[16px] h-[16px] bg-primary" />;
   return (
     <SharedElementTransition>
-      <view className="flex flex-col">
-        <Button onPress={() => setLow(!low)}>Swap</Button>
-        <view className="h-[16px]">{low ? null : dot}</view>
-        <view className="h-[16px]">{low ? dot : null}</view>
+      <view className="flex flex-col gap-1">
+        <text className="text-muted-foreground">Swap glides the square between the two slots.</text>
+        <view className="flex flex-row gap-2">
+          <Button onPress={() => setLow(!low)}>Swap</Button>
+          <view className="flex flex-col justify-between h-[48px]">
+            <view className="h-[16px]">{low ? null : dot}</view>
+            <view className="h-[16px]">{low ? dot : null}</view>
+          </view>
+        </view>
       </view>
     </SharedElementTransition>
   );

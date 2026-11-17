@@ -8,12 +8,12 @@ import { Dialog } from "./dialog.ts";
 // #region demo
 const Demo = () => (
   <DialogTrigger>
-    <Button>Remove</Button>
+    <Button>Discard</Button>
     <Modal>
       <Dialog>
-        <Heading slot="title">Delete file</Heading>
-        <text>This cannot be undone.</text>
-        <Button slot="close">Cancel</Button>
+        <Heading slot="title">Discard draft</Heading>
+        <text>Unsaved changes will be lost.</text>
+        <Button slot="close">Keep editing</Button>
       </Dialog>
     </Modal>
   </DialogTrigger>
@@ -72,12 +72,12 @@ export default {
   },
   source: `const Demo = () => (
   <DialogTrigger>
-    <Button>Remove</Button>
+    <Button>Discard</Button>
     <Modal>
       <Dialog>
-        <Heading slot="title">Delete file</Heading>
-        <text>This cannot be undone.</text>
-        <Button slot="close">Cancel</Button>
+        <Heading slot="title">Discard draft</Heading>
+        <text>Unsaved changes will be lost.</text>
+        <Button slot="close">Keep editing</Button>
       </Dialog>
     </Modal>
   </DialogTrigger>

@@ -377,7 +377,8 @@ function semanticParents(
 }
 
 type NativeOverlayOrigin = Readonly<{ readonly x: number; readonly y: number }>;
-type OverlayOriginPlacement = Pick<NativeOverlayGeometryPlacement, "rect">;
+type OverlayOriginPlacement = Pick<NativeOverlayGeometryPlacement, "rect"> &
+  Partial<Pick<NativeOverlayGeometryPlacement, "visible">>;
 type OverlayPlacementLookup = (entry: NativeOverlayEntry) => OverlayOriginPlacement | undefined;
 
 function resolveNativeOverlayOrigins(
@@ -493,6 +494,8 @@ function overlayOrigin(
   columns: number,
   rows: number,
 ): Readonly<{ readonly x: number; readonly y: number }> {
+  // An anchor scrolled out of its container takes its popover with it.
+  if (anchor?.visible === false) return Object.freeze({ x: columns, y: rows });
   const x = anchor?.rect.column ?? 0;
   const below = anchor === undefined ? 0 : anchor.rect.row + anchor.rect.height + OVERLAY_GAP;
   const above = anchor === undefined ? 0 : anchor.rect.row - height - OVERLAY_GAP;
@@ -549,6 +552,9 @@ function relativeOverlayOrigin(
   if (placement === undefined) {
     throw new Error("native overlay relative placement requires retained owner geometry");
   }
+  // Like an absolutely positioned child of a scroll container: an owner scrolled out of view
+  // takes its overlay with it, so park the overlay outside the viewport instead of clamping it in.
+  if (placement.visible === false) return Object.freeze({ x: columns, y: rows });
   return Object.freeze({
     x: clampOverlayCoordinate(
       trailingOverlayOrigin(placement.rect.column, placement.rect.width, width, column, right),

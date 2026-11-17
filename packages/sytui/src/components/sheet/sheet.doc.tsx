@@ -11,9 +11,9 @@ const Demo = () => (
     <Button>Settings</Button>
     <Sheet side="right" isDismissable>
       <Dialog>
-        <Heading slot="title">Delete file</Heading>
-        <text>This cannot be undone.</text>
-        <Button slot="close">Cancel</Button>
+        <Heading slot="title">Display settings</Heading>
+        <text>Choose a density and a color theme.</text>
+        <Button slot="close">Done</Button>
       </Dialog>
     </Sheet>
   </DialogTrigger>
@@ -95,9 +95,9 @@ export default {
     <Button>Settings</Button>
     <Sheet side="right" isDismissable>
       <Dialog>
-        <Heading slot="title">Delete file</Heading>
-        <text>This cannot be undone.</text>
-        <Button slot="close">Cancel</Button>
+        <Heading slot="title">Display settings</Heading>
+        <text>Choose a density and a color theme.</text>
+        <Button slot="close">Done</Button>
       </Dialog>
     </Sheet>
   </DialogTrigger>

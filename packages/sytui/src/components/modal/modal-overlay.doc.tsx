@@ -9,13 +9,13 @@ import { ModalOverlay } from "./modal-overlay.ts";
 // #region demo
 const Demo = () => (
   <DialogTrigger>
-    <Button>Remove</Button>
+    <Button>Sign out</Button>
     <ModalOverlay isDismissable>
       <Modal>
         <Dialog>
-          <Heading slot="title">Delete file</Heading>
-          <text>This cannot be undone.</text>
-          <Button slot="close">Cancel</Button>
+          <Heading slot="title">Sign out of this device</Heading>
+          <text>You will need your password to sign in again.</text>
+          <Button slot="close">Stay signed in</Button>
         </Dialog>
       </Modal>
     </ModalOverlay>
@@ -95,13 +95,13 @@ export default {
   },
   source: `const Demo = () => (
   <DialogTrigger>
-    <Button>Remove</Button>
+    <Button>Sign out</Button>
     <ModalOverlay isDismissable>
       <Modal>
         <Dialog>
-          <Heading slot="title">Delete file</Heading>
-          <text>This cannot be undone.</text>
-          <Button slot="close">Cancel</Button>
+          <Heading slot="title">Sign out of this device</Heading>
+          <text>You will need your password to sign in again.</text>
+          <Button slot="close">Stay signed in</Button>
         </Dialog>
       </Modal>
     </ModalOverlay>

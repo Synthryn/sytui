@@ -6,8 +6,12 @@ import { DisclosurePanel } from "./disclosure-panel.ts";
 // #region demo
 const Demo = () => (
   <Disclosure defaultExpanded>
-    <Button slot="trigger">Details</Button>
-    <DisclosurePanel>Built on Tuesday, 4 files changed</DisclosurePanel>
+    {({ isExpanded }) => (
+      <>
+        <Button slot="trigger">{isExpanded ? "▾" : "▸"} Details</Button>
+        <DisclosurePanel>Built on Tuesday, 4 files changed</DisclosurePanel>
+      </>
+    )}
   </Disclosure>
 );
 // #endregion
@@ -15,8 +19,12 @@ const Demo = () => (
 // #region variant: Collapsed
 const CollapsedExample = () => (
   <Disclosure>
-    <Button slot="trigger">More</Button>
-    <DisclosurePanel>Hidden until opened</DisclosurePanel>
+    {({ isExpanded }) => (
+      <>
+        <Button slot="trigger">{isExpanded ? "▾" : "▸"} More</Button>
+        <DisclosurePanel>Hidden until opened</DisclosurePanel>
+      </>
+    )}
   </Disclosure>
 );
 // #endregion
@@ -24,8 +32,12 @@ const CollapsedExample = () => (
 // #region variant: Disabled
 const DisabledExample = () => (
   <Disclosure isDisabled>
-    <Button slot="trigger">Locked</Button>
-    <DisclosurePanel>Not reachable</DisclosurePanel>
+    {({ isExpanded }) => (
+      <>
+        <Button slot="trigger">{isExpanded ? "▾" : "▸"} Locked</Button>
+        <DisclosurePanel>Not reachable</DisclosurePanel>
+      </>
+    )}
   </Disclosure>
 );
 // #endregion
@@ -43,8 +55,12 @@ export default {
       Demo: CollapsedExample,
       source: `const CollapsedExample = () => (
   <Disclosure>
-    <Button slot="trigger">More</Button>
-    <DisclosurePanel>Hidden until opened</DisclosurePanel>
+    {({ isExpanded }) => (
+      <>
+        <Button slot="trigger">{isExpanded ? "▾" : "▸"} More</Button>
+        <DisclosurePanel>Hidden until opened</DisclosurePanel>
+      </>
+    )}
   </Disclosure>
 );`,
     },
@@ -53,8 +69,12 @@ export default {
       Demo: DisabledExample,
       source: `const DisabledExample = () => (
   <Disclosure isDisabled>
-    <Button slot="trigger">Locked</Button>
-    <DisclosurePanel>Not reachable</DisclosurePanel>
+    {({ isExpanded }) => (
+      <>
+        <Button slot="trigger">{isExpanded ? "▾" : "▸"} Locked</Button>
+        <DisclosurePanel>Not reachable</DisclosurePanel>
+      </>
+    )}
   </Disclosure>
 );`,
     },
@@ -122,8 +142,12 @@ export default {
   },
   source: `const Demo = () => (
   <Disclosure defaultExpanded>
-    <Button slot="trigger">Details</Button>
-    <DisclosurePanel>Built on Tuesday, 4 files changed</DisclosurePanel>
+    {({ isExpanded }) => (
+      <>
+        <Button slot="trigger">{isExpanded ? "▾" : "▸"} Details</Button>
+        <DisclosurePanel>Built on Tuesday, 4 files changed</DisclosurePanel>
+      </>
+    )}
   </Disclosure>
 );`,
 } satisfies ComponentDoc;
