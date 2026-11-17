@@ -98,7 +98,8 @@ export interface TableProps
 /** Slot context of `Table`: a parent supplies the props of its table. */
 export const TableContext = createSlotContext<TableProps, DirectHandle>();
 
-export const TABLE_CLASS_NAME = "flex flex-col text-foreground";
+export const TABLE_CLASS_NAME =
+  "flex flex-col text-foreground rounded-lg border border-border overflow-hidden";
 
 type TableChildren = NonNullable<TableStateProps<object>["children"]>;
 

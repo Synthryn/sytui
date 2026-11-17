@@ -1,3 +1,4 @@
+import { FIELD_STACK } from "../shared/spacing.ts";
 import { createContext, createElement, type ReactElement, type Ref } from "react";
 import type { Key } from "react-stately";
 import type { DirectHandle } from "../../react/index.ts";
@@ -36,7 +37,7 @@ export interface TagGroupValue {
 
 export const TagGroupContext = createContext<TagGroupValue | null>(null);
 
-export const TAG_GROUP_CLASS_NAME = "flex flex-col gap-1";
+export const TAG_GROUP_CLASS_NAME = FIELD_STACK;
 
 /**
  * A labelled group of tags: a `Label`, a `TagList` of `Tag`s and an optional description `Text`.

@@ -1,3 +1,4 @@
+import { FIELD_STACK } from "../shared/spacing.ts";
 import { createElement, useState, type ReactElement, type Ref } from "react";
 import type { DirectHandle } from "../../react/index.ts";
 import { useNumberFieldState } from "react-stately/useNumberFieldState";
@@ -64,7 +65,7 @@ export interface NumberFieldProps extends RenderProps<NumberFieldRenderProps> {
 
 export const NumberFieldContext = createSlotContext<NumberFieldProps, DirectHandle>();
 
-export const NUMBER_FIELD_CLASS_NAME = "flex flex-col gap-1 w-full";
+export const NUMBER_FIELD_CLASS_NAME = `${FIELD_STACK} w-full`;
 
 /** PageUp and PageDown move ten steps. */
 const PAGE_STEPS = 10;

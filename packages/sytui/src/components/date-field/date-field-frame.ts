@@ -1,3 +1,4 @@
+import { FIELD_STACK } from "../shared/spacing.ts";
 import {
   createElement,
   useContext,
@@ -52,7 +53,7 @@ export function useValidationBehavior(prop: ValidationBehavior | undefined): Val
   return prop ?? form?.validationBehavior ?? "native";
 }
 
-export const DATE_FIELD_CLASS_NAME = "flex flex-col gap-1";
+export const DATE_FIELD_CLASS_NAME = FIELD_STACK;
 
 export interface DateFieldFrameInput {
   props: DateFieldFrameProps;

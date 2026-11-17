@@ -1,3 +1,4 @@
+import { FIELD_STACK, POPUP_OFFSET } from "../shared/spacing.ts";
 import {
   createElement,
   useContext,
@@ -109,7 +110,7 @@ export interface SelectProps {
 /** Slot context of `Select`. */
 export const SelectContext = createSlotContext<SelectProps, DirectHandle>();
 
-export const SELECT_CLASS_NAME = "flex-col";
+export const SELECT_CLASS_NAME = FIELD_STACK;
 
 /** The trigger is a field surface: the value on the left, whatever follows it (an arrow) at the right edge. */
 const SELECT_TRIGGER = `flex flex-row items-center gap-2 min-w-[12ch] ${fieldSurface("focus-visible")}`;
@@ -313,6 +314,7 @@ export function Select(props: SelectProps): ReactElement {
     triggerRef,
     trigger: "Select",
     placement: "bottom start",
+    offset: POPUP_OFFSET,
     // The list is at least as wide as the trigger.
     style: ({ defaultStyle }) => {
       const width = triggerRef.current?.getRect()?.width;

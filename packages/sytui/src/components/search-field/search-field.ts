@@ -1,3 +1,4 @@
+import { FIELD_STACK } from "../shared/spacing.ts";
 import type { ReactElement } from "react";
 import type { DirectHandle } from "../../react/index.ts";
 import { ButtonContext } from "../button/button.ts";
@@ -30,7 +31,7 @@ export interface SearchFieldProps extends TextFieldBaseProps, RenderProps<Search
 
 export const SearchFieldContext = createSlotContext<SearchFieldProps, DirectHandle>();
 
-export const SEARCH_FIELD_CLASS_NAME = "flex flex-col gap-1";
+export const SEARCH_FIELD_CLASS_NAME = FIELD_STACK;
 
 /**
  * A text field for queries: Escape clears a non-empty value (an empty one lets Escape travel on),

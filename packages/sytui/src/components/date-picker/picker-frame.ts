@@ -1,3 +1,4 @@
+import { FIELD_STACK } from "../shared/spacing.ts";
 import {
   createElement,
   useContext,
@@ -108,7 +109,7 @@ const pickerString = defineStrings<"calendar">({
   he: { calendar: "לוח שנה" },
 });
 
-export const PICKER_CLASS_NAME = "flex-col";
+export const PICKER_CLASS_NAME = FIELD_STACK;
 
 /** A date or time segment: the stops of Left and Right inside a picker. */
 const isSegment = (handle: DirectHandle): boolean =>

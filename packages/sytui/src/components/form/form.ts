@@ -1,3 +1,4 @@
+import { FORM_STACK } from "../shared/spacing.ts";
 import { createElement, useMemo, useRef, type ReactElement, type Ref } from "react";
 import { FormValidationContext } from "react-stately/private/form/useFormValidationState";
 import type { DirectHandle } from "../../react/index.ts";
@@ -55,7 +56,7 @@ export interface FormProps extends RenderProps<FormRenderProps> {
 
 export const FormContext = createSlotContext<FormProps, DirectHandle>();
 
-export const FORM_CLASS_NAME = "flex-col";
+export const FORM_CLASS_NAME = FORM_STACK;
 
 /**
  * Groups fields. Enter in a `TextField` or `SearchField` submits it; `FormStateContext` lets any

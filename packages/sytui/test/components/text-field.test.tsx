@@ -1,3 +1,4 @@
+import { FIELD_STACK } from "../../src/components/shared/spacing.ts";
 import { createElement as h, useState, type ReactElement } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import { FieldError, Label, Text } from "../../src/components/index.ts";
@@ -233,7 +234,7 @@ describe("TextField", () => {
       }),
     );
     expect(view.getByText("empty:true")).toBeDefined();
-    expect(seen[0]).toMatchObject({ isEmpty: true, defaultClassName: "flex flex-col gap-1" });
+    expect(seen[0]).toMatchObject({ isEmpty: true, defaultClassName: FIELD_STACK });
   });
 
   it("lets TextFieldContext and InputContext supply props and a slot opts out", async () => {

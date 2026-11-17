@@ -1,0 +1,181 @@
+import { createElement as h, type ReactElement } from "react";
+import { afterEach, describe, expect, it } from "vitest";
+import { Button, Label, Text } from "../../src/components/index.ts";
+import { Autocomplete } from "../../src/components/autocomplete/index.ts";
+import { ComboBox } from "../../src/components/combo-box/index.ts";
+import { Form } from "../../src/components/form/index.ts";
+import { GridList, GridListItem } from "../../src/components/grid-list/index.ts";
+import { ListBox, ListBoxItem } from "../../src/components/list-box/index.ts";
+import { Menu, MenuItem } from "../../src/components/menu/index.ts";
+import { Popover } from "../../src/components/popover/index.ts";
+import { SearchField } from "../../src/components/search-field/index.ts";
+import { FIELD_STACK, FORM_STACK, POPUP_OFFSET } from "../../src/components/shared/spacing.ts";
+import {
+  Cell,
+  Column,
+  Row,
+  Table,
+  TableBody,
+  TableHeader,
+} from "../../src/components/table/index.ts";
+import { Input, TextField } from "../../src/components/text-field/index.ts";
+import { boxOf, insideAndItems } from "./layout-support.ts";
+import { mount, unmountAll } from "./support.ts";
+
+const column = (...children: ReactElement[]): ReactElement =>
+  h("div", { className: "flex-col w-[30ch]" }, ...children);
+
+describe("containers own the edge", () => {
+  afterEach(unmountAll);
+
+  it("a list box item is as wide as the list box", async () => {
+    await mount(
+      column(
+        h(
+          ListBox,
+          { "aria-label": "L" },
+          h(ListBoxItem, { id: "a" }, "Apple"),
+          h(ListBoxItem, { id: "b" }, "Banana"),
+        ),
+      ),
+    );
+    const { inside, items } = insideAndItems("listbox", "option");
+    expect(items).toEqual([inside, inside]);
+  });
+
+  it("a menu item is as wide as the menu", async () => {
+    await mount(
+      column(
+        h(
+          Menu,
+          { "aria-label": "M" },
+          h(MenuItem, { id: "a" }, "Rename"),
+          h(MenuItem, { id: "b" }, "Delete"),
+        ),
+      ),
+    );
+    const { inside, items } = insideAndItems("menu", "menuitem");
+    expect(items).toEqual([inside, inside]);
+  });
+
+  it("the header and rows of a table span the inside of its border", async () => {
+    await mount(
+      column(
+        h(
+          Table,
+          { "aria-label": "T" },
+          h(
+            TableHeader,
+            null,
+            h(Column, { id: "n", isRowHeader: true }, "Name"),
+            h(Column, { id: "a" }, "Age"),
+          ),
+          h(
+            TableBody,
+            null,
+            h(Row, { id: "1" }, h(Cell, null, "Ann"), h(Cell, null, "31")),
+            h(Row, { id: "2" }, h(Cell, null, "Bob"), h(Cell, null, "42")),
+          ),
+        ),
+      ),
+    );
+    const { inside, items } = insideAndItems("grid", "row", 1);
+    expect(items).toEqual([inside, inside, inside]);
+  });
+
+  it("a grid list row spans the inside of the list's border", async () => {
+    await mount(
+      column(
+        h(
+          GridList,
+          { "aria-label": "G" },
+          h(GridListItem, { id: "a" }, "Alpha"),
+          h(GridListItem, { id: "b" }, "Beta"),
+        ),
+      ),
+    );
+    const { inside, items } = insideAndItems("grid", "row", 1);
+    expect(items).toEqual([inside, inside]);
+  });
+});
+
+describe("spacing scale", () => {
+  afterEach(unmountAll);
+
+  it("names the gaps in pixels, tighter inside a field than between fields", () => {
+    expect(FIELD_STACK).toContain("gap-[8px]");
+    expect(FORM_STACK).toContain("gap-[16px]");
+    expect(POPUP_OFFSET).toBe(1);
+  });
+
+  it("a field keeps one gap between its label, control and description", async () => {
+    const view = await mount(
+      column(
+        h(
+          TextField,
+          null,
+          h(Label, null, "Email"),
+          h(Input, { defaultValue: "ann" }),
+          h(Text, { slot: "description" }, "We never share it"),
+        ),
+      ),
+    );
+    // Rows: label 0, gap 1, three-row box 2-4, gap 5, description 6.
+    expect(view.getByText("Email").row).toBe(0);
+    expect(view.getByText("We never share it").row).toBe(6);
+  });
+
+  it("a form separates fields from each other and from its button", async () => {
+    const view = await mount(
+      column(
+        h(
+          Form,
+          null,
+          h(TextField, null, h(Label, null, "Email"), h(Input, { defaultValue: "ann" })),
+          h(TextField, null, h(Label, null, "Password"), h(Input, { defaultValue: "pw" })),
+          h(Button, null, "Sign in"),
+        ),
+      ),
+    );
+    // Each field is a label, a gap and a three-row box (5 rows); one row between children.
+    expect(view.getByText("Email").row).toBe(0);
+    expect(view.getByText("Password").row).toBe(6);
+    expect(boxOf("button").row).toBe(12);
+  });
+
+  it("an autocomplete leaves a row between its input and its list", async () => {
+    const view = await mount(
+      column(
+        h(
+          Autocomplete,
+          null,
+          h(SearchField, { "aria-label": "Find" }, h(Input, { defaultValue: "q" })),
+          h(ListBox, { "aria-label": "Results" }, h(ListBoxItem, { id: "a" }, "Apple")),
+        ),
+      ),
+    );
+    // Search box rows 0-2, a gap row, the list at row 4 (the item text is on its first row).
+    expect(view.getByText("Apple").row).toBe(4);
+  });
+
+  it("a combo box popup starts a row below the field", async () => {
+    const view = await mount(
+      h(
+        "div",
+        { className: "flex-col w-[40ch]" },
+        h(
+          ComboBox,
+          null,
+          h(Label, null, "Fruit"),
+          h("div", { className: "flex", role: "group" }, h(Input, { className: "w-20" })),
+          h(Popover, null, h(ListBox, null, h(ListBoxItem, { id: "apple" }, "Apple"))),
+        ),
+      ),
+      { columns: 60, rows: 20 },
+    );
+    await view.user.type("a");
+    const group = boxOf("group");
+    // The popover's one-cell border sits above the list.
+    expect(boxOf("listbox").row - 1).toBe(group.row + group.height + POPUP_OFFSET);
+  });
+});

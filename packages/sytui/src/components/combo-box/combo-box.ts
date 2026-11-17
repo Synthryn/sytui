@@ -1,3 +1,4 @@
+import { FIELD_STACK, POPUP_OFFSET } from "../shared/spacing.ts";
 import {
   createElement,
   useContext,
@@ -130,7 +131,7 @@ export interface ComboBoxProps {
 /** Slot context of `ComboBox`. */
 export const ComboBoxContext = createSlotContext<ComboBoxProps, DirectHandle>();
 
-export const COMBO_BOX_CLASS_NAME = "flex flex-col gap-1";
+export const COMBO_BOX_CLASS_NAME = FIELD_STACK;
 
 const comboBoxString = defineStrings<"showSuggestions">({
   en: { showSuggestions: "Show suggestions" },
@@ -339,6 +340,7 @@ function usePopup(
       triggerRef: anchor,
       trigger: "ComboBox",
       placement: "bottom start",
+      offset: POPUP_OFFSET,
       // The input keeps focus; a press outside moves it, which closes the popup.
       isNonModal: true,
       // The list is at least as wide as the box it hangs under.

@@ -317,15 +317,15 @@ describe("Table", () => {
       const headers = rects("columnheader");
       const cells = rects("gridcell");
       // A fixed column is exactly its width. The shares split what is left after the cells' padding, as flexbox does.
-      expect(headers.map((rect) => rect.width)).toEqual([6, 19, 11]);
-      expect(headers.map((rect) => rect.column)).toEqual([0, 6, 25]);
+      expect(headers.map((rect) => rect.width)).toEqual([6, 18, 10]);
+      expect(headers.map((rect) => rect.column)).toEqual([1, 7, 25]);
       for (const row of [0, 1]) {
         expect(cells.slice(row * 3, row * 3 + 3).map((rect) => [rect.column, rect.width])).toEqual(
           headers.map((rect) => [rect.column, rect.width]),
         );
       }
-      expect(headers.every((rect) => rect.row === 0)).toBe(true);
-      expect(cells.map((rect) => rect.row)).toEqual([1, 1, 1, 2, 2, 2]);
+      expect(headers.every((rect) => rect.row === 1)).toBe(true);
+      expect(cells.map((rect) => rect.row)).toEqual([2, 2, 2, 3, 3, 3]);
     });
 
     it("respects percentages, minWidth and maxWidth", async () => {
@@ -348,22 +348,22 @@ describe("Table", () => {
         ),
         { columns: 40, rows: 4 },
       );
-      expect(rects("columnheader").map((rect) => rect.width)).toEqual([10, 8, 22]);
+      expect(rects("columnheader").map((rect) => rect.width)).toEqual([10, 8, 20]);
     });
 
     it("a selection column takes its own width ahead of the others", async () => {
       await mount(sized({ selectionMode: "multiple" }), { columns: 36, rows: 6 });
       const [first, ...rest] = rects("columnheader");
       const headers = rects("columnheader");
-      expect([first?.column, first?.width]).toEqual([0, 7]);
+      expect([first?.column, first?.width]).toEqual([1, 7]);
       expect(rest[0]?.width).toBe(6);
       // The columns tile the row: each starts where the one before ends, up to the table's width.
       expect(headers.map((rect) => rect.column)).toEqual(
-        headers.map((_, index) =>
-          headers.slice(0, index).reduce((sum, rect) => sum + rect.width, 0),
+        headers.map(
+          (_, index) => 1 + headers.slice(0, index).reduce((sum, rect) => sum + rect.width, 0),
         ),
       );
-      expect(headers.reduce((sum, rect) => sum + rect.width, 0)).toBe(36);
+      expect(headers.reduce((sum, rect) => sum + rect.width, 0)).toBe(34);
       const firstRow = rects("gridcell").slice(0, headers.length);
       expect(firstRow.map((rect) => [rect.column, rect.width])).toEqual(
         headers.map((rect) => [rect.column, rect.width]),
@@ -417,8 +417,8 @@ describe("Table in a Virtualizer", () => {
     const began = performance.now();
     const view = await mount(windowed({ selectionMode: "none" }), { columns: 30, rows: 10 });
     expect(performance.now() - began).toBeLessThan(3_000);
-    expect(lines(view)[0]).toContain("Name");
-    expect(lines(view)[1]).toContain("r0");
+    expect(lines(view)[1]).toContain("Name");
+    expect(lines(view)[2]).toContain("r0");
     expect(mountedRows(view)).toBeLessThanOrEqual(WINDOW);
     // The host focuses the first tab stop, the first row; Right enters its cells.
     expect(focusedText()).toBe("r0R0");
@@ -426,16 +426,16 @@ describe("Table in a Virtualizer", () => {
     expect(focusedText()).toBe("r0");
     for (let step = 1; step <= 25; step += 1) await view.user.keyboard("{ArrowDown}");
     expect(focusedText()).toBe("r25");
-    expect(lines(view).some((line) => line.startsWith("r25"))).toBe(true);
+    expect(lines(view).some((line) => line.replace("│", "").trim().startsWith("r25"))).toBe(true);
     expect(mountedRows(view)).toBeLessThanOrEqual(WINDOW);
     expect(await focusAfter(view, "{Control>}{End}{/Control}")).toBe("R9999");
-    expect(lines(view).at(-1)).toContain("R9999");
+    expect(lines(view).at(-2)).toContain("R9999");
     // Scrolled to the end, the header still sits on the first line of the table.
-    expect(lines(view)[0]).toContain("Name");
-    expect(rects("columnheader").every((rect) => rect.row === 0)).toBe(true);
-    expect(await focusAfter(view, "{PageUp}")).toBe("R9990");
+    expect(lines(view)[1]).toContain("Name");
+    expect(rects("columnheader").every((rect) => rect.row === 1)).toBe(true);
+    expect(await focusAfter(view, "{PageUp}")).toBe("R9992");
     expect(await focusAfter(view, "{Control>}{Home}{/Control}")).toBe("r0");
-    expect(lines(view)[1]).toContain("r0");
+    expect(lines(view)[2]).toContain("r0");
     expect(mountedRows(view)).toBeLessThanOrEqual(WINDOW);
   });
 

@@ -1,3 +1,4 @@
+import { FORM_STACK } from "../../src/components/shared/spacing.ts";
 import { createElement as h, useContext, type ReactElement } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import { Button, FieldError, Label, Text } from "../../src/components/index.ts";
@@ -335,7 +336,7 @@ describe("Form", () => {
     );
     expect(view.getByRole("form", { name: "From context" })).toBeDefined();
     expect(view.getByText("built")).toBeDefined();
-    expect(seen[0]).toMatchObject({ defaultClassName: "flex-col" });
+    expect(seen[0]).toMatchObject({ defaultClassName: FORM_STACK });
   });
 
   it("survives 100 field mount/unmount cycles and 200 rapid keys", async () => {

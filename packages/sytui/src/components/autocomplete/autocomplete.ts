@@ -9,6 +9,7 @@ import {
   createVirtualFocus,
   useFilter,
 } from "../shared/collections/index.ts";
+import { FORM_STACK } from "../shared/spacing.ts";
 import type { KeyboardEvent } from "../shared/events.ts";
 import { Provider, provide } from "../shared/slots.ts";
 
@@ -82,6 +83,6 @@ export function Autocomplete(props: AutocompleteProps): ReactElement {
       provide(VirtualFocusContext, virtual),
       provide(CollectionFilterContext, matches),
     ],
-    children: props.children,
+    children: createElement("div", { className: FORM_STACK }, props.children),
   });
 }

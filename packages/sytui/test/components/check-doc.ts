@@ -86,15 +86,20 @@ function soleButton(view: Mounted): ReturnType<Mounted["queryByRole"]> {
   }
 }
 
+/** The element holding `text`; null when none does or several do (a query for one throws on several). */
+function textOnce(view: Mounted, text: string): ReturnType<Mounted["queryByText"]> {
+  try {
+    return view.queryByText(text, { exact: false });
+  } catch {
+    return null;
+  }
+}
+
 /** The first control of a row of several; null when its text is short enough to match elsewhere too. */
 function firstInRow(view: Mounted, line: string): ReturnType<Mounted["queryByText"]> {
   const [head, ...rest] = line.split(/\s{2,}/u);
   if (head === undefined || rest.length === 0) return null;
-  try {
-    return view.queryByText(head, { exact: false });
-  } catch {
-    return null;
-  }
+  return textOnce(view, head);
 }
 
 /** Reaches the states a static render does not show: focus (Tab), hover, a held pointer press over the first text, its release (a trigger opens its overlay) and the first button pressed. */
@@ -110,12 +115,9 @@ async function interact(view: Mounted, into: Set<string>, hoverDelay: number): P
     .frame()
     .split("\n")
     .map((line) => line.replaceAll("│", " ").trim())
-    .find((line) => line !== "");
+    .find((line) => line !== "" && !/^[╭╮╰╯─\s]+$/u.test(line));
   // Controls laid out in a row share a line: then the text of the first one is the target.
-  const target =
-    first === undefined
-      ? null
-      : (view.queryByText(first, { exact: false }) ?? firstInRow(view, first));
+  const target = first === undefined ? null : (textOnce(view, first) ?? firstInRow(view, first));
   if (target === null) return;
   await view.user.hover(target);
   if (hoverDelay > 0) await new Promise((resolve) => setTimeout(resolve, hoverDelay));

@@ -1,3 +1,4 @@
+import { FIELD_STACK } from "../shared/spacing.ts";
 import { createElement, useState, type ReactElement, type Ref } from "react";
 import type { DirectHandle } from "../../react/index.ts";
 import { useColorChannelFieldState, useColorFieldState } from "react-stately/useColorFieldState";
@@ -69,7 +70,7 @@ export interface ColorFieldProps extends RenderProps<ColorFieldRenderProps> {
 
 export const ColorFieldContext = createSlotContext<ColorFieldProps, DirectHandle>();
 
-export const COLOR_FIELD_CLASS_NAME = "flex-col w-full";
+export const COLOR_FIELD_CLASS_NAME = `${FIELD_STACK} w-full`;
 
 /** The Stately options both modes share; unset props stay absent. */
 function sharedOptions(merged: ColorFieldProps): {
