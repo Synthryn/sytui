@@ -52,7 +52,7 @@ export interface TagListProps<T = object> extends CollectionSourceProps<T> {
 }
 
 /** The tags wrap onto further lines; right-to-left mirrors each line. */
-export const TAG_LIST_CLASS_NAME = "flex flex-row flex-wrap gap-1";
+const TAG_LIST_CLASS_NAME = "flex flex-row flex-wrap gap-1";
 
 /** The cell holding a tag's content. */
 const TAG_CELL_CLASS_NAME = "flex flex-row gap-1";

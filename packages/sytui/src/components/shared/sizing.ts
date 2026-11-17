@@ -38,7 +38,7 @@ export const CONTROL_PADDING: Readonly<Record<ControlSize, string>> = Object.fre
 });
 
 /** The width half of {@link HIT_TARGET}: the target of a row in a windowed collection, whose rows keep the one-row height the virtualizer lays out. */
-export const HIT_TARGET_WIDTH = "items-center min-w-[calc(48px+0.49ch)]";
+const HIT_TARGET_WIDTH = "items-center min-w-[calc(48px+0.49ch)]";
 
 /**
  * How far a control's hit target reaches. `"full"` is 48 by 48 px; `"width"` is 48 px wide and as

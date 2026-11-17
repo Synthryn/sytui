@@ -26,7 +26,7 @@ import {
 export const SYTUI_NATIVE_SLICE_CONTRACT_ID = NATIVE_WIRE_CONTRACT_ID;
 export const SYTUI_NATIVE_SLICE_REVISION = NATIVE_WIRE_REVISION;
 export const SYTUI_NATIVE_SLICE_SPEC_REVISION = NATIVE_WIRE_SPEC_REVISION;
-export type NativeSliceRevision =
+type NativeSliceRevision =
   | "0.1"
   | "0.2"
   | "0.3"
@@ -47,23 +47,15 @@ export type NativeSliceRevision =
   | "0.18"
   | "0.19"
   | "0.20";
-export type NativeSliceSpecRevision =
-  | "0.8"
-  | "0.9"
-  | "0.10"
-  | "0.11"
-  | "0.12"
-  | "0.13"
-  | "0.14"
-  | "0.15";
+type NativeSliceSpecRevision = "0.8" | "0.9" | "0.10" | "0.11" | "0.12" | "0.13" | "0.14" | "0.15";
 export const SYTUI_NATIVE_SLICE_PROTOCOL_REVISION = NATIVE_WIRE_PROTOCOL_REVISION;
 
-export interface NativeSliceProtocolRevision extends Readonly<Record<string, JsonValue>> {
+interface NativeSliceProtocolRevision extends Readonly<Record<string, JsonValue>> {
   readonly major: 0;
   readonly minor: 1 | 2 | 3 | 4 | 5 | 6 | 7;
 }
 
-export interface NativeSliceMutationTags extends Readonly<Record<string, JsonValue>> {
+interface NativeSliceMutationTags extends Readonly<Record<string, JsonValue>> {
   readonly createRoot: 1;
   readonly createView: 2;
   readonly createText: 3;
@@ -92,7 +84,7 @@ export interface NativeSliceMutationTags extends Readonly<Record<string, JsonVal
   readonly removeThemeScope: 26;
 }
 
-export interface NativeSliceEventTags extends Readonly<Record<string, JsonValue>> {
+interface NativeSliceEventTags extends Readonly<Record<string, JsonValue>> {
   readonly key: 1;
   readonly pointer: 2;
   readonly resize: 3;
@@ -102,7 +94,7 @@ export interface NativeSliceEventTags extends Readonly<Record<string, JsonValue>
   readonly lifecycle: 7;
 }
 
-export interface NativeSliceLimits extends Readonly<Record<string, JsonValue>> {
+interface NativeSliceLimits extends Readonly<Record<string, JsonValue>> {
   readonly maxBatchBytes: 3_145_728;
   readonly maxRecords: 4_096;
   readonly maxTextBytes: 65_536;
@@ -113,7 +105,7 @@ export interface NativeSliceLimits extends Readonly<Record<string, JsonValue>> {
   readonly maxPendingCommits: 256;
 }
 
-export interface NativeSliceVector extends Readonly<Record<string, JsonValue>> {
+interface NativeSliceVector extends Readonly<Record<string, JsonValue>> {
   readonly id:
     | "mutation-commit"
     | "event-resize"
@@ -163,7 +155,7 @@ export interface NativeSliceManifest extends Readonly<Record<string, JsonValue>>
   readonly manifestDigest: string;
 }
 
-export interface NativeSliceRevisionLedgerEntry {
+interface NativeSliceRevisionLedgerEntry {
   readonly contractId: typeof SYTUI_NATIVE_SLICE_CONTRACT_ID;
   readonly revision: NativeSliceRevision;
   readonly specRevision: NativeSliceSpecRevision;

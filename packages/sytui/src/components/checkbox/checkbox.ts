@@ -60,7 +60,7 @@ export const CheckboxContext = createSlotContext<CheckboxProps, DirectHandle>();
 export const CheckboxGroupStateContext = createContext<CheckboxGroupState | null>(null);
 
 /** Default utilities (theme tokens only). */
-export const CHECKBOX_CLASS_NAME =
+const CHECKBOX_CLASS_NAME =
   "flex flex-row gap-1 text-foreground data-[focus-visible]:underline data-[invalid]:text-destructive data-[disabled]:text-muted-foreground";
 
 /** A box that is on, off or mixed; Space toggles it, a click toggles it. Inside a `CheckboxGroup` its `value` joins the group's. */

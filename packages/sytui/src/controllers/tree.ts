@@ -30,8 +30,6 @@ import {
   type TreeMutation,
 } from "./tree-model.ts";
 
-export { MAX_TREE_DEPTH, MAX_TREE_READ_ROWS } from "./tree-model.ts";
-
 export type TreeLoadState = "ready" | "unloaded" | "loading" | "error";
 
 export type TreeItemState =

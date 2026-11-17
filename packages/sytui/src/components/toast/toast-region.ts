@@ -57,7 +57,7 @@ export interface ToastRegionProps<Content> extends Omit<
 export const ToastRegionContext = createSlotContext<ToastRegionProps<never>, DirectHandle>();
 
 /** Bottom-right of the container it is rendered in, one cell in; the toasts stack upwards. */
-export const TOAST_REGION_CLASS_NAME = "flex flex-col";
+const TOAST_REGION_CLASS_NAME = "flex flex-col";
 
 const regionString = defineStrings<"label">({
   en: { label: "Notifications" },

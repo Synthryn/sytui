@@ -12,7 +12,7 @@ import { textControllerInput } from "./input-binding-composition.ts";
 import type { SytuiInputKeyEvent, SytuiInputModifier } from "./public-types.ts";
 
 /** A key as the router decoded it; `insertText` says whether `text` is the characters to insert. */
-export interface DirectInputKey {
+interface DirectInputKey {
   readonly key: string;
   readonly text: string | null;
   readonly modifiers: readonly string[];
@@ -20,7 +20,7 @@ export interface DirectInputKey {
 }
 
 /** Caret and selection of a focused input, in the units of the native `input*` properties. */
-export interface DirectInputState {
+interface DirectInputState {
   readonly focused: boolean;
   readonly cursor: number;
   readonly selectionStart: number;

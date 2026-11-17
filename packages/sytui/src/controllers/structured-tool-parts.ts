@@ -68,7 +68,7 @@ export interface StructuredToolPartPatch {
 
 export type StructuredToolPartActionKind = "retry" | "cancel" | "expand" | "collapse";
 
-export type StructuredToolPartCommandId =
+type StructuredToolPartCommandId =
   | "tool-part.retry"
   | "tool-part.cancel"
   | "tool-part.expand"
@@ -115,11 +115,11 @@ export interface StructuredToolPartSnapshot extends ControllerSnapshot {
   readonly expandedCount: number;
 }
 
-export const MAX_STRUCTURED_TOOL_PARTS = 65_536;
-export const MAX_STRUCTURED_TOOL_PART_BYTES = 16 * 1024 * 1024;
-export const MAX_STRUCTURED_TOOL_PART_ID_LENGTH = 256;
-export const MAX_STRUCTURED_TOOL_PART_ATTEMPT_TOKEN_LENGTH = 64;
-export const MAX_STRUCTURED_TOOL_PART_TEXT_LENGTH = 1_000_000;
+const MAX_STRUCTURED_TOOL_PARTS = 65_536;
+const MAX_STRUCTURED_TOOL_PART_BYTES = 16 * 1024 * 1024;
+const MAX_STRUCTURED_TOOL_PART_ID_LENGTH = 256;
+const MAX_STRUCTURED_TOOL_PART_ATTEMPT_TOKEN_LENGTH = 64;
+const MAX_STRUCTURED_TOOL_PART_TEXT_LENGTH = 1_000_000;
 export const MAX_STRUCTURED_TOOL_PART_EXPANDED = 1_024;
 
 const PART_NORMALIZATION_LIMITS: StructuredToolPartNormalizationLimits = Object.freeze({
@@ -134,9 +134,7 @@ const INITIAL_ATTEMPT_TOKEN = "initial";
  * Turn an existing agent stream row into one structured part without changing
  * the AgentStreamEntry contract. IDs are derived only from the row's stable ID.
  */
-export function structuredToolPartFromAgentStreamEntry(
-  entry: AgentStreamEntry,
-): StructuredToolPart {
+function structuredToolPartFromAgentStreamEntry(entry: AgentStreamEntry): StructuredToolPart {
   const title = entry.title ?? (entry.tool === undefined ? entry.kind : undefined);
   const common = {
     id: entry.id,

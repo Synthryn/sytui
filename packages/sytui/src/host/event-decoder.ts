@@ -808,9 +808,6 @@ export function decodeSemanticEventBatch(
   return Object.freeze({ revision, events: Object.freeze(events) });
 }
 
-/** Alias retained for callers that refer to the protocol type as EventBatch. */
-export const decodeEventBatch = decodeSemanticEventBatch;
 export type DecodedSemanticEvent = SemanticEvent;
 export type EventBatch = SemanticEventBatch;
 export type EventKind = SemanticEvent["kind"];
-export const SemanticEventDecodeError = SemanticEventDecoderError;

@@ -62,12 +62,12 @@ interface UnknownObject {
   readonly [key: string]: unknown;
 }
 
-export interface PackageAxis {
+interface PackageAxis {
   readonly packageId: string;
   readonly version: string;
 }
 
-export type CapabilityUnknownReason = "not-reported" | "stale-route-generation";
+type CapabilityUnknownReason = "not-reported" | "stale-route-generation";
 
 export type CapabilityEvidence =
   | Readonly<{

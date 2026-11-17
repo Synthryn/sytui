@@ -28,7 +28,7 @@ import {
 import { createSlotContext, useContextProps } from "../shared/slots.ts";
 import { mergeRefs } from "../shared/utils.ts";
 
-export type ColorSwatchPickerLayout = "grid" | "stack";
+type ColorSwatchPickerLayout = "grid" | "stack";
 
 export interface ColorSwatchPickerRenderProps extends RenderValues {
   layout: ColorSwatchPickerLayout;
@@ -150,7 +150,7 @@ export interface ColorSwatchPickerItemProps extends RenderProps<ColorSwatchPicke
   ref?: Ref<DirectHandle>;
 }
 
-export const COLOR_SWATCH_PICKER_ITEM_CLASS_NAME =
+const COLOR_SWATCH_PICKER_ITEM_CLASS_NAME =
   "flex px-[8px] rounded-lg data-[focus-visible]:bg-ring data-[disabled]:[opacity:0.4]";
 
 /** An odd number of cells wide, so the one-cell dot has a middle cell to sit in. */

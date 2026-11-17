@@ -113,7 +113,7 @@ function hoverChain(
   return chain;
 }
 
-export function directStyleStates(
+function directStyleStates(
   bindings: readonly {
     readonly publicNode: string;
     readonly nativeNode: string;

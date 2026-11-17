@@ -19,7 +19,7 @@ const LAYOUT_PROPS: readonly string[] = ["onLayoutChange", "onScroll"];
 const KEY_PROPS: readonly string[] = ["onKeyDown", "onKeyDownCapture", "onKeyUp", "onKeyUpCapture"];
 
 /** The prop names one propagating event reads: `capture` on the way down, `bubble` on the way up. */
-export interface PropagationNames {
+interface PropagationNames {
   readonly capture: string;
   readonly bubble: string;
 }

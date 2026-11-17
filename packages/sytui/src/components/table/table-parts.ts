@@ -223,7 +223,7 @@ export const TableRow = memo(function TableRow(props: RowViewProps): ReactElemen
   );
 });
 
-export interface HeaderCellProps {
+interface HeaderCellProps {
   node: Node<unknown>;
   manager: CollectionSelectionManager;
   isTabStop: boolean;

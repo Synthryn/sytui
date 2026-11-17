@@ -207,10 +207,6 @@ export function createSshSessionServer(options: SshSessionServerOptions = {}): S
   return new SshSessionServer(options);
 }
 
-export const createRemoteTerminalSessionServer = createSshSessionServer;
-export const SshRemoteSessionServer = SshSessionServer;
-export type SshRemoteSessionServer = SshSessionServer;
-
 function validateChannel(channel: SshAcceptedChannel): void {
   channelStream(channel);
   if (channel === null || typeof channel !== "object" || channel.route === undefined) {

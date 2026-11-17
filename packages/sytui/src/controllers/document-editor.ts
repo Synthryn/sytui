@@ -43,9 +43,9 @@ import {
   type DocumentLineMapSegment,
 } from "./document-editor-lines.ts";
 
-export const MAX_DOCUMENT_EDITS = 4_096;
-export const MAX_DOCUMENT_INSERT_LENGTH = MAX_DOCUMENT_WINDOW_LENGTH;
-export const MAX_DOCUMENT_INSERTED_BYTES = 16 * MAX_DOCUMENT_WINDOW_LENGTH;
+const MAX_DOCUMENT_EDITS = 4_096;
+const MAX_DOCUMENT_INSERT_LENGTH = MAX_DOCUMENT_WINDOW_LENGTH;
+const MAX_DOCUMENT_INSERTED_BYTES = 16 * MAX_DOCUMENT_WINDOW_LENGTH;
 
 export interface DocumentEdit {
   readonly range: DocumentRange;
@@ -67,8 +67,6 @@ export interface DocumentEditorControllerOptions {
   readonly maxEdits?: number;
   readonly maxInsertedBytes?: number;
 }
-
-export type DocumentEditorOptions = DocumentEditorControllerOptions;
 
 export interface DocumentEditorSnapshot {
   readonly kind: "document-editor";

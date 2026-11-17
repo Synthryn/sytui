@@ -18,7 +18,6 @@ import {
   styleFailure,
   isSupportedTerminalColor,
   parseTerminalColor,
-  terminalColorAlpha,
   type Ansi16ColorName,
   type ParsedTerminalColor,
   validateColorReference,
@@ -28,8 +27,6 @@ import {
   validateThemeTokenName,
   validateTheme,
 } from "./style-validation.ts";
-
-const MAX_ALIAS_DEPTH = 32;
 
 export const DEFAULT_THEME: StyleTheme & {
   readonly tokens: Readonly<
@@ -234,7 +231,7 @@ export function resolveStyleEnvironment(
  * actually emit. The identifier-safe `ansi256:<index>` and
  * `truecolor:<rrggbb>` forms keep the immutable CellFrame contract JSON-only.
  */
-export function lowerTerminalColor(
+function lowerTerminalColor(
   value: string,
   colorDepth: ColorDepth,
   cache?: StyleColorLoweringCache,
@@ -254,23 +251,6 @@ export function lowerTerminalColor(
   const lowered = serializeTerminalColor(lowerParsedColor(parsed, colorDepth));
   cache?.values.set(cacheKey, lowered);
   return lowered;
-}
-
-/**
- * Lower a rich paint color: like {@link lowerTerminalColor}, but a translucent
- * truecolor literal keeps its alpha byte when the result is still truecolor.
- */
-export function lowerRichTerminalColor(value: string, colorDepth: ColorDepth): string {
-  const lowered = lowerTerminalColor(value, colorDepth);
-  return withRichAlpha(value, lowered);
-}
-
-/** Re-attach a source literal's alpha to an already lowered truecolor result. */
-export function withRichAlpha(source: string, lowered: string): string {
-  const alpha = terminalColorAlpha(source);
-  return alpha === null || !lowered.startsWith("truecolor:")
-    ? lowered
-    : `${lowered}${alpha.toString(16).padStart(2, "0")}`;
 }
 
 function lowerParsedColor(
@@ -429,57 +409,6 @@ export function resolveThemeColor(
     "a bounded theme token alias graph",
     value,
     "shorten the theme token alias chain and retry",
-  );
-}
-
-export function resolveColorName(
-  value: string,
-  theme: ResolvedTheme,
-  allowLiteral = false,
-): string {
-  if (value === "default") return value;
-  if (!Object.hasOwn(theme.tokens, value) && !Object.hasOwn(theme.tokenAliases, value)) {
-    if (isSupportedTerminalColor(value)) return value;
-    if (allowLiteral) {
-      validateIdentifier(value, "theme color value");
-      return value;
-    }
-    invalid("a declared theme color token", value);
-  }
-  const aliases = theme.tokenAliases;
-  let current = value;
-  const visited = new Set<string>();
-  for (let depth = 0; depth < MAX_ALIAS_DEPTH; depth += 1) {
-    if (visited.has(current)) {
-      throw new StyleInputError(
-        "SYTUI_BOUNDARY_CYCLE",
-        "an acyclic theme token alias graph",
-        current,
-        "remove the token alias cycle and retry",
-      );
-    }
-    visited.add(current);
-    const alias = Object.hasOwn(aliases, current) ? aliases[current] : undefined;
-    if (alias === undefined) {
-      const resolved = Object.hasOwn(theme.tokens, current) ? theme.tokens[current] : undefined;
-      if (resolved === undefined) {
-        if (allowLiteral) {
-          validateIdentifier(current, "theme color value");
-          return current;
-        }
-        invalid("a declared theme color token", current);
-      }
-      validateIdentifier(resolved, "theme color value");
-      return resolved;
-    }
-    validateIdentifier(alias, "theme token alias");
-    current = alias;
-  }
-  throw new StyleInputError(
-    "SYTUI_BOUNDARY_CYCLE",
-    "a bounded theme token alias graph",
-    value,
-    "shorten the token alias chain and retry",
   );
 }
 

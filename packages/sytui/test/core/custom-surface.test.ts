@@ -14,7 +14,7 @@ import {
 import {
   admitCustomSurfaceSnapshot,
   admitNativeCustomSurfaceSnapshot,
-} from "../../src/core/custom-surface-admission.ts";
+} from "../support/custom-surface-admission.ts";
 import {
   registerCustomSurfaceNativeReceipt,
   registerCustomSurfaceNativeSession,

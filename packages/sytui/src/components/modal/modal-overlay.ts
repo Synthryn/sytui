@@ -54,7 +54,7 @@ export interface ModalOverlayProps
 export const ModalContext = createSlotContext<ModalOverlayProps, DirectHandle>();
 
 /** The overlay root is the viewport; it centres its content on both axes. */
-export const MODAL_OVERLAY_CLASS_NAME = "w-full h-full flex flex-col items-center justify-center";
+const MODAL_OVERLAY_CLASS_NAME = "w-full h-full flex flex-col items-center justify-center";
 
 /**
  * The surface of the `ModalOverlay` above, for the `Modal` (or `Sheet` panel) that fills it: null

@@ -104,7 +104,7 @@ export interface TreeProps<T = object> extends ListCollectionProps<T>, ListBehav
 /** Slot context of `Tree`: a parent supplies the props of its tree. */
 export const TreeContext = createSlotContext<TreeProps<never>, DirectHandle>();
 
-export const TREE_CLASS_NAME = "flex flex-col";
+const TREE_CLASS_NAME = "flex flex-col";
 
 /** Cells a nested row is indented by, per level. */
 const INDENT_CELLS = 2;

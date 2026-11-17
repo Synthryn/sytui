@@ -56,7 +56,7 @@ export interface FormProps extends RenderProps<FormRenderProps> {
 
 export const FormContext = createSlotContext<FormProps, DirectHandle>();
 
-export const FORM_CLASS_NAME = FORM_STACK;
+const FORM_CLASS_NAME = FORM_STACK;
 
 /**
  * Groups fields. Enter in a `TextField` or `SearchField` submits it; `FormStateContext` lets any

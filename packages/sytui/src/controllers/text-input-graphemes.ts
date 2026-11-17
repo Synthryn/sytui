@@ -40,19 +40,6 @@ export function graphemeSegments(value: string): readonly GraphemeSegment[] {
   );
 }
 
-/** Keep bounded metadata on a complete runtime grapheme boundary. */
-export function boundedGraphemePrefix(value: string, maximum: number): string {
-  if (!Number.isSafeInteger(maximum) || maximum <= 0 || value.length === 0) return "";
-  if (value.length <= maximum) return value;
-  const segments = runtimeGraphemeSegments(value);
-  let end = 0;
-  for (const segment of segments) {
-    if (segment.end > maximum) break;
-    end = segment.end;
-  }
-  return value.slice(0, end);
-}
-
 /** Segment once when callers need both edit boundaries and terminal-cell widths. */
 export function graphemeMetrics(
   value: string,

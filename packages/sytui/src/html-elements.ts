@@ -9,7 +9,7 @@ import type {
 import type { DirectHandle, DirectScrollEvent } from "./react/direct/public-instance.ts";
 
 /** What `onSubmit` receives: Enter pressed anywhere inside the form. */
-export interface HtmlSubmitEvent {
+interface HtmlSubmitEvent {
   readonly type: "submit";
   readonly target: DirectHandle;
 }
@@ -18,7 +18,7 @@ export interface HtmlSubmitEvent {
  * Props every HTML tag accepts. Events follow the DOM names; payloads are the terminal's own
  * (press, key, focus and scroll events), not DOM `Event` objects.
  */
-export interface HtmlProps extends Omit<UICommonProps, "children" | "style">, UIResponsiveProps {
+interface HtmlProps extends Omit<UICommonProps, "children" | "style">, UIResponsiveProps {
   readonly children?: ReactNode;
   readonly key?: Key;
   readonly ref?: Ref<DirectHandle>;
@@ -69,7 +69,7 @@ export interface HtmlProps extends Omit<UICommonProps, "children" | "style">, UI
   readonly onScroll?: (event: DirectScrollEvent) => void;
 }
 
-export type HtmlTag =
+type HtmlTag =
   | "div"
   | "span"
   | "p"

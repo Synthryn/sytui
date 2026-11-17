@@ -149,7 +149,3 @@ export class SshRemoteSession {
 export function createSshRemoteSession(options: SshRemoteSessionOptions): SshRemoteSession {
   return new SshRemoteSession(options);
 }
-
-export const createRemoteTerminalSession = createSshRemoteSession;
-export const RemoteTerminalSession = SshRemoteSession;
-export type RemoteTerminalSession = SshRemoteSession;

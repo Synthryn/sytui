@@ -40,7 +40,7 @@ export interface DateSegmentProps extends RenderProps<DateSegmentRenderProps> {
   ref?: Ref<DirectHandle>;
 }
 
-export const DATE_SEGMENT_CLASS_NAME =
+const DATE_SEGMENT_CLASS_NAME =
   "text-foreground data-[placeholder]:text-muted-foreground data-[focused]:bg-ring data-[focused]:text-primary-foreground data-[invalid]:text-destructive data-[disabled]:text-muted-foreground";
 
 /** What a screen reader says for the segment: the month by name, the hour as a time, "Empty" while unfilled. */

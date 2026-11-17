@@ -13,7 +13,7 @@ import type {
 } from "./chart-axes.ts";
 
 export const MAX_CHART_AXIS_LABEL_LENGTH = 128;
-export const MAX_CHART_LEGEND_ENTRIES = 32;
+const MAX_CHART_LEGEND_ENTRIES = 32;
 
 export function labelsForTicks(
   values: readonly number[],

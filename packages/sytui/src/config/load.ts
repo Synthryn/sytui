@@ -6,7 +6,7 @@ import type { SytuiConfig } from "./types.ts";
 import { validateConfig } from "./validate.ts";
 
 /** Config file names in priority order; the first that exists wins. */
-export const CONFIG_FILE_NAMES = [
+const CONFIG_FILE_NAMES = [
   "sytui.config.ts",
   "sytui.config.mts",
   "sytui.config.js",

@@ -9,9 +9,9 @@ import {
 import type { TranscriptEntry, TranscriptKey } from "./transcript.ts";
 
 /** Maximum UTF-16 units accepted in a literal transcript search query. */
-export const MAX_TRANSCRIPT_SEARCH_QUERY_LENGTH = 4_096;
+const MAX_TRANSCRIPT_SEARCH_QUERY_LENGTH = 4_096;
 /** Maximum UTF-8 bytes accepted in a literal transcript search query. */
-export const MAX_TRANSCRIPT_SEARCH_QUERY_BYTES = 16 * 1024;
+const MAX_TRANSCRIPT_SEARCH_QUERY_BYTES = 16 * 1024;
 /** Maximum matches retained by one search result. */
 export const MAX_TRANSCRIPT_SEARCH_MATCHES = 4_096;
 /** Maximum transcript content bytes scanned by one search result. */
@@ -19,7 +19,7 @@ export const MAX_TRANSCRIPT_SEARCH_SCAN_BYTES = 8 * 1024 * 1024;
 /** Maximum rows projected into a history window. */
 export const MAX_TRANSCRIPT_SEARCH_WINDOW = 1_024;
 
-export type TranscriptSearchLimitReason = "matches" | "scan-bytes" | "matches-and-scan-bytes";
+type TranscriptSearchLimitReason = "matches" | "scan-bytes" | "matches-and-scan-bytes";
 
 /** A literal match whose entry identity remains stable across row updates. */
 export interface TranscriptSearchMatch {

@@ -7,7 +7,6 @@ import {
   MAX_CHART_POINTS,
   MAX_CHART_POINTS_PER_SERIES,
   MAX_CHART_SERIES,
-  createChartModel,
   createChartScales,
   decimateChartPoints,
   decimateChartPointsDetailed,
@@ -52,7 +51,7 @@ describe("chart series, domain, and scale model", () => {
   });
 
   it("keeps empty and entirely unusable charts explicit", () => {
-    const empty = createChartModel({ series: [] });
+    const empty = normalizeChart({ series: [] });
     const unusable = normalizeChart([
       { id: "missing", kind: "line", points: [{ value: null }, {}] },
       {

@@ -17,7 +17,7 @@ export interface DisclosurePanelProps extends RenderProps<DisclosurePanelRenderP
   ref?: Ref<DirectHandle>;
 }
 
-export const DISCLOSURE_PANEL_CLASS_NAME = "flex flex-col";
+const DISCLOSURE_PANEL_CLASS_NAME = "flex flex-col";
 
 /** The content a `Disclosure` shows while expanded; collapsed, it is not mounted. */
 export function DisclosurePanel(props: DisclosurePanelProps): ReactElement | null {

@@ -384,8 +384,6 @@ function nextEnabledIndex(
   return enabled[Math.min(Math.max(candidate, 0), enabled.length - 1)];
 }
 
-export class ListController extends SelectionController {}
-
 /** Selection state with bounded printable-key navigation for menu surfaces. */
 export const MenuController = createMenuControllerClass(SelectionController);
 export type { MenuControllerOptions, MenuSnapshot } from "./menu-controller.ts";

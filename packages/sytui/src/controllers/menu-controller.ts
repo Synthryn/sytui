@@ -26,10 +26,10 @@ import {
   type InteractionTimer,
 } from "./timing.ts";
 
-export const MAX_MENU_SUBMENU_DELAY_MS = 60_000;
-export const DEFAULT_MENU_SUBMENU_DELAY_MS = 150;
+const MAX_MENU_SUBMENU_DELAY_MS = 60_000;
+const DEFAULT_MENU_SUBMENU_DELAY_MS = 150;
 
-export type MenuSchedulerTimer = InteractionTimer;
+type MenuSchedulerTimer = InteractionTimer;
 export type MenuScheduler = InteractionScheduler;
 
 const defaultMenuScheduler: MenuScheduler = defaultInteractionScheduler;

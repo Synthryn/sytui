@@ -46,7 +46,7 @@ export interface DisclosurePanelValue {
 
 export const DisclosurePanelContext = createContext<DisclosurePanelValue | null>(null);
 
-export const DISCLOSURE_CLASS_NAME = "flex flex-col gap-1";
+const DISCLOSURE_CLASS_NAME = "flex flex-col gap-1";
 
 /**
  * A heading with content that expands and collapses: a `Button slot="trigger"` toggles the

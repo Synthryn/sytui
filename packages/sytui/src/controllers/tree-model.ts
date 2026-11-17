@@ -7,7 +7,6 @@ export {
   firstChildIndex,
   firstEnabled,
   lastEnabled,
-  MAX_TREE_READ_ROWS,
   readTreeRows,
   sameSnapshotContent,
   typeaheadIndex,
@@ -16,7 +15,6 @@ export {
 
 export {
   describeTreeCause,
-  MAX_TREE_DEPTH,
   selectedIdsFromItems,
   updateExpanded,
   updateTreeItem,

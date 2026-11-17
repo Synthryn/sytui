@@ -25,7 +25,7 @@ export interface ButtonRenderProps extends RenderValues {
   isPending: boolean;
 }
 
-export type ButtonVariant = "primary" | "secondary" | "destructive" | "quiet";
+type ButtonVariant = "primary" | "secondary" | "destructive" | "quiet";
 
 /** `"sm"` is one row tall; `"lg"` adds a row above and below its label, like a button on a web page. */
 export type ButtonSize = ControlSize;
@@ -76,7 +76,7 @@ const BUTTON_BASE =
   "flex w-fit shrink-0 rounded-lg data-[focus-visible]:ring-2 data-[focus-visible]:ring-ring data-[disabled]:bg-muted data-[disabled]:text-muted-foreground data-[pending]:bg-muted data-[pending]:text-muted-foreground";
 
 /** Default utilities of each variant (theme tokens only; the pressed and hovered shades come from `data-*`, never `active:`). */
-export const BUTTON_VARIANT_CLASS_NAMES: Readonly<Record<ButtonVariant, string>> = Object.freeze({
+const BUTTON_VARIANT_CLASS_NAMES: Readonly<Record<ButtonVariant, string>> = Object.freeze({
   primary: `${BUTTON_BASE} bg-primary text-primary-foreground data-[hovered]:bg-primary/85 data-[pressed]:bg-primary/70`,
   secondary: `${BUTTON_BASE} bg-secondary text-secondary-foreground data-[hovered]:bg-secondary/80 data-[pressed]:bg-secondary/60`,
   destructive: `${BUTTON_BASE} bg-destructive text-destructive-foreground data-[hovered]:bg-destructive/85 data-[pressed]:bg-destructive/70`,
@@ -84,20 +84,17 @@ export const BUTTON_VARIANT_CLASS_NAMES: Readonly<Record<ButtonVariant, string>>
 });
 
 /** Padding of each size: vertical padding comes in whole rows. */
-export const BUTTON_SIZE_CLASS_NAMES: Readonly<Record<ButtonSize, string>> = Object.freeze({
+const BUTTON_SIZE_CLASS_NAMES: Readonly<Record<ButtonSize, string>> = Object.freeze({
   sm: CONTROL_PADDING.sm,
   md: `${CONTROL_PADDING.md} font-medium`,
   lg: `${CONTROL_PADDING.lg} font-medium`,
 });
-
-const DEFAULT_BUTTON_SIZE: ButtonSize = "md";
 
 /** A quiet small button draws only its glyph, so its box is the 48 px hit target around it. */
 const buttonHitTarget = (variant: ButtonVariant, size: ButtonSize, target: string): string =>
   variant === "quiet" && size === "sm" ? ` justify-center ${target}` : "";
 
 /** Default utilities of the default (`primary`) variant at the default size. */
-export const BUTTON_CLASS_NAME = `${BUTTON_VARIANT_CLASS_NAMES.primary} ${BUTTON_SIZE_CLASS_NAMES[DEFAULT_BUTTON_SIZE]}`;
 
 /** A pressable control: Enter, Space and a mouse click press it. */
 export function Button(props: ButtonProps): ReactElement {

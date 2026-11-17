@@ -5,22 +5,22 @@
 export const MAX_CHART_SERIES = 32;
 export const MAX_CHART_POINTS_PER_SERIES = 4_096;
 export const MAX_CHART_POINTS = 16_384;
-export const MAX_CHART_TOTAL_POINTS = MAX_CHART_POINTS;
+
 /** Hard cap used by the optional chart decimator before it reads point data. */
 export const MAX_CHART_DECIMATION_INPUT_POINTS = MAX_CHART_POINTS_PER_SERIES;
 /** Hard cap used by the optional chart decimator for one rendered series. */
 export const MAX_CHART_DECIMATION_OUTPUT_POINTS = MAX_CHART_POINTS_PER_SERIES;
 /** Default compact output budget; callers may request a smaller bounded target. */
 export const DEFAULT_CHART_DECIMATION_OUTPUT_POINTS = 512;
-export const MAX_CHART_ID_LENGTH = 256;
-export const MAX_CHART_LABEL_LENGTH = 256;
+const MAX_CHART_ID_LENGTH = 256;
+const MAX_CHART_LABEL_LENGTH = 256;
 
 export type ChartSeriesKind = "line" | "bar" | "area";
-export type ChartSeriesType = ChartSeriesKind;
+
 export type ChartIdentity = string | number | bigint;
-export type ChartPointValue = number | null | undefined;
-export type ChartPointState = "valid" | "missing" | "invalid";
-export type ChartPointInvalidReason = "x-non-finite" | "value-non-finite";
+type ChartPointValue = number | null | undefined;
+type ChartPointState = "valid" | "missing" | "invalid";
+type ChartPointInvalidReason = "x-non-finite" | "value-non-finite";
 
 /** A point input accepts either the chart-native `value` name or a `y` alias. */
 export interface ChartPointInput {
@@ -34,7 +34,7 @@ export interface ChartPointInput {
   readonly y?: ChartPointValue;
 }
 
-export interface ChartSeriesInputBase {
+interface ChartSeriesInputBase {
   readonly id: ChartIdentity;
   readonly label?: string;
   readonly points: readonly ChartPointInput[];
@@ -154,7 +154,7 @@ export const DEFAULT_CHART_LIMITS: Required<ChartModelLimits> = Object.freeze({
   maxLabelLength: MAX_CHART_LABEL_LENGTH,
 });
 
-export const DEFAULT_CHART_DECIMATION_LIMITS: Required<ChartDecimationLimits> = Object.freeze({
+const DEFAULT_CHART_DECIMATION_LIMITS: Required<ChartDecimationLimits> = Object.freeze({
   maxInputPoints: MAX_CHART_DECIMATION_INPUT_POINTS,
   maxOutputPoints: DEFAULT_CHART_DECIMATION_OUTPUT_POINTS,
 });
@@ -202,7 +202,6 @@ export function normalizeChart(
 }
 
 /** Alias that reads naturally at call sites constructing a chart snapshot. */
-export const createChartModel = normalizeChart;
 
 /**
  * Reduce an already-normalized series without inventing points. The first and
@@ -254,7 +253,7 @@ export function decimateChartPointsDetailed(
 }
 
 /** Decimate one series while retaining its semantic counts and issue marker. */
-export function decimateChartSeries(
+function decimateChartSeries(
   series: ChartSeries,
   requestedLimits: ChartDecimationLimits | number = {},
 ): ChartSeries {

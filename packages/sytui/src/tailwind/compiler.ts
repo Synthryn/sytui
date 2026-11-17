@@ -17,7 +17,7 @@ import {
 } from "./contract.ts";
 import { unescapeIdent, type Specificity } from "./selector.ts";
 
-export type TailwindRecord = ProgramRecord;
+type TailwindRecord = ProgramRecord;
 
 export interface TailwindCompilerOptions {
   /** Extra CSS appended after the packaged `theme.css`, e.g. `@theme { --color-brand: #09f; }`. */
@@ -30,12 +30,12 @@ export interface TailwindCompilerOptions {
   readonly maxStrings?: number;
 }
 
-export interface UnsupportedCandidate {
+interface UnsupportedCandidate {
   readonly candidate: string;
   readonly reason: string;
 }
 
-export interface TailwindCompileResult {
+interface TailwindCompileResult {
   /** Records of every known, representable candidate, in first-appearance order. */
   readonly records: readonly TailwindRecord[];
   /** Candidates the official compiler emitted no CSS for. */
@@ -46,7 +46,7 @@ export interface TailwindCompileResult {
   readonly generation: number;
 }
 
-export interface TailwindCompilerStats {
+interface TailwindCompilerStats {
   readonly candidates: number;
   readonly strings: number;
   readonly generation: number;

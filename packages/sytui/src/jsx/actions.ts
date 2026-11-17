@@ -589,11 +589,6 @@ interface KeyboardSignature {
   readonly signature: string;
 }
 
-/** Parse one authored keyboard route with optional textual modifiers. */
-export function parseKeyboardRouteKey(value: string): KeyStroke | null {
-  return parseKeyString(value);
-}
-
 function keyboardInputSignature(
   input: Extract<UIActionInput, { readonly kind: "keyboard" }>,
 ): KeyboardSignature | null {

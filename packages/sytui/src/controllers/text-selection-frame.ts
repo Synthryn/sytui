@@ -10,7 +10,7 @@ export interface TextSelectionFrame {
   readonly cells?: readonly TextSelectionCell[];
 }
 
-export interface TextSelectionSpan {
+interface TextSelectionSpan {
   readonly id?: string;
   readonly row: number;
   readonly column: number;
@@ -23,7 +23,7 @@ export interface TextSelectionSpan {
   readonly rendererSelected?: boolean;
 }
 
-export interface TextSelectionCell {
+interface TextSelectionCell {
   readonly kind: "empty" | "head" | "continuation";
   readonly spanId: string | null;
   readonly headOffset: number | null;

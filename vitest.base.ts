@@ -1,13 +1,6 @@
 import { fileURLToPath } from "node:url";
 import type { OxcOptions } from "vite";
-import { defineConfig } from "vitest/config";
 import { configuredWorkerBudget } from "./scripts/check/vitest-worker-budget.mjs";
-
-export {
-  SYTUI_VITEST_DEFAULT_WORKERS,
-  SYTUI_VITEST_MAX_WORKERS,
-  SYTUI_VITEST_MAX_WORKERS_ENV,
-} from "./scripts/check/vitest-worker-budget.mjs";
 // Forked test workers take their ICU default locale from the environment at start. Dependencies
 // such as the date validation messages format in that locale, so pin it for every run.
 process.env["LC_ALL"] = "en_US.UTF-8";
@@ -52,18 +45,3 @@ export function workspaceOxcJsxOptions(
     },
   };
 }
-
-export default defineConfig(({ command }) => ({
-  oxc: workspaceOxcJsxOptions(command),
-  test: {
-    environment: "node",
-    testTimeout: 30_000,
-    hookTimeout: 30_000,
-    restoreMocks: true,
-    unstubEnvs: true,
-    unstubGlobals: true,
-  },
-  resolve: {
-    alias: workspaceSourceAliases(),
-  },
-}));

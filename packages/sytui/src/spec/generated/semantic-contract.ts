@@ -51,7 +51,7 @@ export const SEMANTIC_ROLE_VALUES = Object.freeze([
   "navigation",
 ] as const);
 export type SemanticRole = (typeof SEMANTIC_ROLE_VALUES)[number];
-export type SemanticStateKey =
+type SemanticStateKey =
   | "activeDescendant"
   | "checked"
   | "current"
@@ -69,7 +69,7 @@ export type SemanticStateKey =
   | "selected"
   | "setSize"
   | "sort";
-export type SemanticStateSupport = "optional" | "required" | "unsupported";
+type SemanticStateSupport = "optional" | "required" | "unsupported";
 export interface SemanticRoleSemantics {
   readonly role: SemanticRole;
   readonly primaryState: SemanticStateKey | null;

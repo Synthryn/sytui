@@ -83,7 +83,7 @@ export interface ItemNodeProps {
 }
 
 /** RAC: `textValue`, else string children, else `aria-label`, else empty. */
-export function textValueOf(props: ItemNodeProps): string {
+function textValueOf(props: ItemNodeProps): string {
   if (props.textValue !== undefined && props.textValue !== "") return props.textValue;
   if (typeof props.children === "string" && props.children !== "") return props.children;
   return props["aria-label"] ?? "";

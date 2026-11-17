@@ -77,7 +77,7 @@ export interface ChartProps extends Omit<RenderProps<ChartRenderProps>, "childre
   ref?: Ref<DirectHandle>;
 }
 
-export const CHART_CLASS_NAME = "flex-col overflow-hidden";
+const CHART_CLASS_NAME = "flex-col overflow-hidden";
 const DEFAULT_WIDTH = 40;
 const DEFAULT_PLOT_HEIGHT = 8;
 const NARROW_COLUMNS = 40;

@@ -34,11 +34,7 @@ import {
 } from "./text-selection-snapshot.ts";
 import type { ControllerError, ControllerResult } from "./shared.ts";
 
-export type {
-  TextSelectionCell,
-  TextSelectionFrame,
-  TextSelectionSpan,
-} from "./text-selection-frame.ts";
+export type { TextSelectionFrame } from "./text-selection-frame.ts";
 export type {
   TextSelectionControllerOptions,
   TextSelectionDispatch,
@@ -169,6 +165,3 @@ export class TextSelectionController {
     return selectAllTextSelection(this.#state);
   }
 }
-
-export type RendererTextSelectionController = TextSelectionController;
-export type RendererSelectionController = TextSelectionController;

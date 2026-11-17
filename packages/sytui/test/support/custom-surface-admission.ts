@@ -6,9 +6,9 @@ import type {
   CustomSurfaceRenderedRun,
   CustomSurfaceResolvedStyle,
   CustomSurfaceSnapshot,
-} from "./custom-surface.ts";
-import { customSurfaceFallbackText } from "./custom-surface-fallback.ts";
-import { invalid, limit, unsafe } from "./custom-surface-errors.ts";
+} from "../../src/core/custom-surface.ts";
+import { customSurfaceFallbackText } from "../../src/core/custom-surface-fallback.ts";
+import { invalid, limit, unsafe } from "../../src/core/custom-surface-errors.ts";
 import {
   consumeCustomSurfaceNativeReceipt,
   customSurfaceDescriptorData,
@@ -16,14 +16,14 @@ import {
   isIssuedCustomSurfaceNativeCapability,
   isRegisteredCustomSurfaceNativeSession,
   type CustomSurfaceNativeSessionCapability,
-} from "./custom-surface-authority.ts";
-import { validateColorReference } from "./style-validation.ts";
-import type { StyleAttribute } from "./style-types.ts";
+} from "../../src/core/custom-surface-authority.ts";
+import { validateColorReference } from "../../src/core/style-validation.ts";
+import type { StyleAttribute } from "../../src/core/style-types.ts";
 import {
   DEFAULT_UNICODE_PROFILE,
   isUnicodeProfileId,
   type UnicodeProfileId,
-} from "./unicode-profile.ts";
+} from "../../src/core/unicode-profile.ts";
 
 const MAX_DIMENSION = 32_768;
 const MAX_ALT_LENGTH = 16_384;

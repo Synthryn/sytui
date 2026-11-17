@@ -4,7 +4,7 @@ import { SytuiAppError } from "./errors.ts";
 const MISSING_THEME_TOKEN_ERRORS = new WeakMap<object, SytuiAppError>();
 
 /** Names come exclusively from the fixed default vocabulary, never theme values. */
-export function createMissingThemeTokensError(names: readonly string[]): SytuiAppError {
+function createMissingThemeTokensError(names: readonly string[]): SytuiAppError {
   const error = Object.freeze(
     new SytuiAppError({
       code: "SYTUI_APP_RENDER_FAILURE",

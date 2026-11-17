@@ -1,5 +1,5 @@
 export type InputModifier = "shift" | "alt" | "ctrl" | "meta" | "super" | "hyper";
-export type InputKeyEventType = "press" | "repeat" | "release";
+type InputKeyEventType = "press" | "repeat" | "release";
 export type InputStringKind = "osc" | "dcs" | "apc";
 /** Native IME phases carried without guessing terminal key sequences. */
 export type InputCompositionPhase = "start" | "update" | "end" | "cancel";

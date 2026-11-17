@@ -4,7 +4,7 @@ export {
   type DropIndicatorProps,
   type DropIndicatorRenderProps,
 } from "./drop-indicator.ts";
-export { useCollectionDnd, type CollectionDnd, type DndAdapter } from "./collection-dnd.ts";
+export { useCollectionDnd, type CollectionDnd } from "./collection-dnd.ts";
 export { dragNodes } from "./drag-nodes.ts";
 export type {
   DragAndDropHooks,

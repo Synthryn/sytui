@@ -51,7 +51,6 @@ const REMOVED_EXPORTS = Object.freeze([
 ] as const);
 const NATIVE_SURFACE_MODULES = Object.freeze([
   "custom-surface.ts",
-  "custom-surface-admission.ts",
   "custom-surface-native.ts",
 ] as const);
 

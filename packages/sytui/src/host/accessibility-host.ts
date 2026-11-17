@@ -378,8 +378,6 @@ export function createOptionalAccessibilityHost(
   }
 }
 
-export const createAccessibilityNativeHost = createOptionalAccessibilityHost;
-
 const MAX_PENDING_SENDS = 64;
 const MAX_PENDING_ACTIONS = 64;
 

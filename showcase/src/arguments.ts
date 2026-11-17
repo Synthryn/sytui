@@ -7,7 +7,7 @@ export interface StartRequest {
   readonly renderer?: "kitty" | "cell";
 }
 
-export const USAGE = "usage: sytui-showcase [page] [--light | --dark] [--cell | --kitty]";
+const USAGE = "usage: sytui-showcase [page] [--light | --dark] [--cell | --kitty]";
 
 /** A name without case or separators, so `DatePicker`, `datepicker` and `date-picker` agree. */
 const plain = (name: string): string => name.toLowerCase().replaceAll(/[^a-z0-9]/gu, "");

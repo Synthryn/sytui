@@ -244,7 +244,7 @@ export interface Sizing {
 }
 
 /** Width of a selection column in cells: the check glyph and one cell of padding. */
-export const SELECTION_COLUMN_CELLS = 4;
+const SELECTION_COLUMN_CELLS = 4;
 
 const FILL: Sizing = { cells: 0, percent: 0, fr: 1, minWidth: undefined, maxWidth: undefined };
 

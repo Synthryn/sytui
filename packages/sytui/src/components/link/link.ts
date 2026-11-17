@@ -51,7 +51,7 @@ export interface LinkProps extends RenderProps<LinkRenderProps> {
 export const LinkContext = createSlotContext<LinkProps, DirectHandle>();
 
 /** Default utilities (theme tokens only). */
-export const LINK_CLASS_NAME =
+const LINK_CLASS_NAME =
   "text-ring underline data-[hovered]:text-ring/80 data-[pressed]:text-ring/60 data-[focus-visible]:bg-muted data-[current]:font-bold data-[disabled]:text-muted-foreground";
 
 /** A pressable `link`: Enter or a click presses it, Space does not. */

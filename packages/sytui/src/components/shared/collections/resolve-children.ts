@@ -8,7 +8,7 @@ const HOOKS = "H";
 const INTERNALS = "__CLIENT_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE";
 
 /** Whether `type` carries the static `getCollectionNode` the collection builder calls. */
-export function hasCollectionNode(type: unknown): boolean {
+function hasCollectionNode(type: unknown): boolean {
   return (
     (typeof type === "function" || (typeof type === "object" && type !== null)) &&
     "getCollectionNode" in type &&

@@ -3,11 +3,11 @@ import type { ClassContext, ClassFlush, ClassPolicy, ClassProblem } from "./cont
 import { isProduction } from "../../env/env.ts";
 
 /** Event name logged once per (token, component) for a candidate the direct path cannot apply. */
-export const UNSUPPORTED_CLASS_EVENT = "sytui.style.unsupported";
+const UNSUPPORTED_CLASS_EVENT = "sytui.style.unsupported";
 
 /** Stable codes of the D-10 diagnostics. */
-export const UNKNOWN_CLASS_CODE = "SYTUI_STYLE_UNKNOWN_CLASS";
-export const UNREPRESENTABLE_CLASS_CODE = "SYTUI_STYLE_UNSUPPORTED_CLASS";
+const UNKNOWN_CLASS_CODE = "SYTUI_STYLE_UNKNOWN_CLASS";
+const UNREPRESENTABLE_CLASS_CODE = "SYTUI_STYLE_UNSUPPORTED_CLASS";
 
 const UNKNOWN_REASON = "the official Tailwind compiler emits no CSS for it in this theme";
 const UNKNOWN_REMEDY =
@@ -19,7 +19,7 @@ const UNSUPPORTED_REMEDY =
 const MARKER = /^(?:group|peer)(?:\/.+)?$/u;
 
 /** The slice of the official compiler the policy needs; `sytui`'s `TailwindCompiler` satisfies it. */
-export interface ProgramCompileResult<Program extends ProgramIdentity> {
+interface ProgramCompileResult<Program extends ProgramIdentity> {
   readonly records: readonly Program[];
   readonly unknown: readonly string[];
   readonly unsupported: readonly {

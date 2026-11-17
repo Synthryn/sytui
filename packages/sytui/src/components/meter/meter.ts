@@ -29,7 +29,7 @@ export interface MeterProps extends RenderProps<MeterRenderProps> {
   ref?: Ref<DirectHandle>;
 }
 
-export const METER_CLASS_NAME = GAUGE_CLASS_NAME;
+const METER_CLASS_NAME = GAUGE_CLASS_NAME;
 
 /** A quantity within a known range (disk use, battery): a `meter` with a cell-accurate track and its value text. */
 export function Meter(props: MeterProps): ReactElement {

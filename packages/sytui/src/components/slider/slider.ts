@@ -59,23 +59,23 @@ export interface SliderProps extends RenderProps<SliderRenderProps> {
 
 export const SliderContext = createSlotContext<SliderProps, DirectHandle>();
 
-export const SLIDER_CLASS_NAME = "flex-col w-full";
+const SLIDER_CLASS_NAME = "flex-col w-full";
 /** A vertical slider centres its track in the width it is given. */
 const SLIDER_VERTICAL_CLASS_NAME = "flex flex-col w-full items-center";
 /** A horizontal track: the full width, one row. */
-export const SLIDER_TRACK_CLASS_NAME = "w-full h-[16px] bg-muted";
+const SLIDER_TRACK_CLASS_NAME = "w-full h-[16px] bg-muted";
 /** A vertical track: two columns, eight rows; `border` keeps the unfilled part visible on a card in both themes. */
-export const SLIDER_VERTICAL_TRACK_CLASS_NAME = "w-[16px] h-[128px] bg-border";
-export const SLIDER_THUMB_CLASS_NAME =
+const SLIDER_VERTICAL_TRACK_CLASS_NAME = "w-[16px] h-[128px] bg-border";
+const SLIDER_THUMB_CLASS_NAME =
   "text-foreground data-[hovered]:text-primary data-[focus-visible]:text-ring data-[dragging]:text-primary data-[disabled]:text-muted-foreground";
-export const SLIDER_OUTPUT_CLASS_NAME = "text-foreground";
+const SLIDER_OUTPUT_CLASS_NAME = "text-foreground";
 
 /** The glyph a thumb draws on a horizontal track: one full cell. */
 const THUMB_GLYPH = "█";
 /** The thumb of a vertical track, which is two cells wide. */
 const VERTICAL_THUMB_GLYPH = "██";
 
-export interface SliderParts {
+interface SliderParts {
   state: SliderState;
   isDisabled: boolean;
   orientation: SliderOrientation;

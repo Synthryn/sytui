@@ -1,7 +1,5 @@
-import type { SliceHandle } from "../jsx/index.ts";
-
 /** Official CSS records; values remain CSS, never terminal-resolved values. */
-export const RECORD_REVISION = "0.4";
+
 export const RECORD_LIMITS = {
   packetBytes: 262144,
   textBytes: 8192,
@@ -13,7 +11,7 @@ export const RECORD_LIMITS = {
   programs: 256,
 } as const;
 /** Media features the native condition engine evaluates (terminal evidence, not browser media). */
-export const MEDIA_FEATURES = [
+const MEDIA_FEATURES = [
   "min-columns",
   "max-columns",
   "prefers-reduced-motion",
@@ -52,10 +50,10 @@ export const STATES = [
   "even",
 ] as const;
 /** group/peer match a marked ancestor/preceding sibling; the others match any such relative. */
-export const RELATIONS = ["group", "peer", "ancestor", "child", "descendant"] as const;
-export type Relation = (typeof RELATIONS)[number];
-export const SUBJECTS = ["self", "child", "descendant"] as const;
-export type Subject = (typeof SUBJECTS)[number];
+const RELATIONS = ["group", "peer", "ancestor", "child", "descendant"] as const;
+type Relation = (typeof RELATIONS)[number];
+const SUBJECTS = ["self", "child", "descendant"] as const;
+type Subject = (typeof SUBJECTS)[number];
 export type Condition =
   | { kind: "and" | "or"; children: readonly Condition[] }
   | { kind: "not"; inner: Condition }
@@ -75,7 +73,7 @@ export type Condition =
     }
   | { kind: "container"; name: string; minColumns: number; maxColumns: number }
   | { kind: "supports"; query: string };
-export interface Declaration {
+interface Declaration {
   readonly property: string;
   readonly value: string;
   readonly important: boolean;
@@ -98,16 +96,6 @@ export interface ProgramRecord {
   readonly customPropertyDefaults: readonly { name: string; value: string; inherits: boolean }[];
   readonly source: { compiler: "tailwindcss@4.3.5"; stylesheet: string; selector: string };
 }
-/** Contract operations, carried in one ordered SYC1 commit at cutover. */
-export type ProgramMutation =
-  | { kind: "register-programs"; programs: readonly ProgramRecord[] }
-  | {
-      kind: "attach-programs";
-      handle: SliceHandle;
-      programIds: readonly number[];
-      themeScopeId: number;
-    }
-  | { kind: "retire-programs"; programIds: readonly number[] };
 
 export type RecordContractCode =
   | "tailwind_record.limit"

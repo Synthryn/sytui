@@ -178,10 +178,6 @@ export function retireTerminalPresentationLease(lease: InputInteractionPublicati
   PRESENTATION_LEASES.delete(lease);
 }
 
-export function isTerminalPresentationAttempt(attempt: RenderPublicationAttempt): boolean {
-  return PRESENTATION_ATTEMPTS.has(attempt);
-}
-
 export async function waitForTerminalPresentations(app: object): Promise<void> {
   const pending = PRESENTATION_PENDING.get(app);
   if (pending === undefined) throw new Error("terminal presentation owner is unavailable");
@@ -225,7 +221,7 @@ export function recordTerminalSelectionInput(
   decisions.set(event, decisions.has(event) ? null : current);
 }
 
-export function consumeTerminalSelectionInputs(
+function consumeTerminalSelectionInputs(
   app: object,
   receipts: readonly InputInteractionReceipt[],
 ): boolean {
@@ -299,7 +295,7 @@ export function prepareNativePresentationBridge(
   return prepare(request);
 }
 
-export function samePresentationArtifacts(
+function samePresentationArtifacts(
   left: InputInteractionArtifactSnapshot,
   right: InputInteractionArtifactSnapshot,
 ): boolean {

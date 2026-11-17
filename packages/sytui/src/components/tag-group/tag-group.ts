@@ -37,7 +37,7 @@ export interface TagGroupValue {
 
 export const TagGroupContext = createContext<TagGroupValue | null>(null);
 
-export const TAG_GROUP_CLASS_NAME = FIELD_STACK;
+const TAG_GROUP_CLASS_NAME = FIELD_STACK;
 
 /**
  * A labelled group of tags: a `Label`, a `TagList` of `Tag`s and an optional description `Text`.

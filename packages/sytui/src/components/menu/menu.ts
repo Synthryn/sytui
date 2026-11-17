@@ -70,8 +70,7 @@ export interface MenuProps<T = object> extends ListCollectionProps<T>, ListBehav
 export const MenuContext = createSlotContext<MenuProps<never>, DirectHandle>();
 
 /** A surface of its own: a menu is a card of commands, also outside a popover. */
-export const MENU_CLASS_NAME =
-  "flex flex-col min-w-[20ch] rounded-lg bg-card py-[16px] overflow-hidden";
+const MENU_CLASS_NAME = "flex flex-col min-w-[20ch] rounded-lg bg-card py-[16px] overflow-hidden";
 
 /** Whether `target` sits inside an overlay that is itself inside `root` (a submenu owns its own keys). */
 function inNestedOverlay(root: DirectHandle | null, target: DirectHandle): boolean {

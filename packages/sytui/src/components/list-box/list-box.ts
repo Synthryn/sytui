@@ -91,7 +91,7 @@ export const ListBoxContext = createSlotContext<ListBoxProps<never>, DirectHandl
 /** The list state a `ListBox` renders instead of building its own (a select owns the state of its list). */
 export const ListStateContext = createContext<ListState<unknown> | null>(null);
 
-export const LIST_BOX_CLASS_NAME = {
+const LIST_BOX_CLASS_NAME = {
   vertical: "flex flex-col min-w-[20ch] rounded-lg bg-card overflow-hidden",
   horizontal: "flex flex-row gap-1",
 };

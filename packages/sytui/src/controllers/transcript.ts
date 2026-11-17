@@ -15,16 +15,16 @@ import {
 export type TranscriptKey = string | number | bigint;
 
 /** The small set of roles that a coding-agent transcript needs to style. */
-export type TranscriptRole = "assistant" | "error" | "system" | "tool" | "user";
+type TranscriptRole = "assistant" | "error" | "system" | "tool" | "user";
 
 /** How an entry's content is interpreted by the public transcript component. */
-export type TranscriptEntryKind = "code" | "diff" | "markdown" | "plain";
+type TranscriptEntryKind = "code" | "diff" | "markdown" | "plain";
 
-export const MAX_TRANSCRIPT_ENTRIES = 65_536;
-export const MAX_TRANSCRIPT_ENTRY_ID_LENGTH = 256;
-export const MAX_TRANSCRIPT_ENTRY_LABEL_LENGTH = 4_096;
-export const MAX_TRANSCRIPT_ENTRY_CONTENT_LENGTH = 1_000_000;
-export const MAX_TRANSCRIPT_MATERIALIZED = 1_024;
+const MAX_TRANSCRIPT_ENTRIES = 65_536;
+const MAX_TRANSCRIPT_ENTRY_ID_LENGTH = 256;
+const MAX_TRANSCRIPT_ENTRY_LABEL_LENGTH = 4_096;
+const MAX_TRANSCRIPT_ENTRY_CONTENT_LENGTH = 1_000_000;
+const MAX_TRANSCRIPT_MATERIALIZED = 1_024;
 /** Maximum aggregate UTF-8 payload retained by one transcript controller. */
 export const MAX_TRANSCRIPT_BYTES = 16 * 1024 * 1024;
 

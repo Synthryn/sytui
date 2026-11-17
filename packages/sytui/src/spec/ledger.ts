@@ -1,4 +1,4 @@
-export interface RevisionLedgerEntry {
+interface RevisionLedgerEntry {
   readonly contractId: "sytui.core";
   readonly revision:
     | "0.1"

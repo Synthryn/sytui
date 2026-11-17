@@ -15,7 +15,7 @@ import {
   treeLoadState,
 } from "./tree-state.ts";
 
-export const MAX_TREE_READ_ROWS = 256;
+const MAX_TREE_READ_ROWS = 256;
 
 export function createSnapshot(
   items: readonly TreeControllerItem[],

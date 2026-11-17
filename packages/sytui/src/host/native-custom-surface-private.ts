@@ -61,7 +61,7 @@ export interface NativeCustomSurfaceRenderRequest {
 }
 
 /** Opaque session-local operation used to consume a native receipt exactly once. */
-export type NativeCustomSurfaceReceiptOperation = object;
+type NativeCustomSurfaceReceiptOperation = object;
 
 export type NativeCustomSurfaceRequest =
   | NativeCustomSurfaceRenderRequest
@@ -117,16 +117,6 @@ export function nativeCustomSurfaceSession(
 ): NativeCustomSurfaceSessionAdapter | undefined {
   if (!isObjectLike(session)) return undefined;
   return NATIVE_CUSTOM_SURFACE_SESSION_ADAPTERS.get(session);
-}
-
-/** Create an operation that can only be recognized through this module's map. */
-export function createNativeCustomSurfaceReceiptOperation(
-  receipt: unknown,
-  request: NativeCustomSurfaceRenderRequest,
-): NativeCustomSurfaceReceiptOperation {
-  const operation = Object.freeze({});
-  NATIVE_CUSTOM_SURFACE_RECEIPT_OPERATIONS.set(operation, { receipt, request });
-  return operation;
 }
 
 /** Resolve an internal receipt operation without trusting public fields. */

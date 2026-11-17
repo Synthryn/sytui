@@ -248,7 +248,7 @@ export function useFocusRequest(): (nodeId: bigint | string) => void {
 }
 
 /** What the host will lower for one frame. */
-export interface ReactCommittedFrame {
+interface ReactCommittedFrame {
   readonly viewport: RenderContext["viewport"];
   /** Canonical decimal node ids of the committed tree. */
   readonly nodeIds: ReadonlySet<string>;

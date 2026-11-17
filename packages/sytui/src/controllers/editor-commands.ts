@@ -21,7 +21,7 @@ export interface EditorCommandDefinition {
   readonly description?: string;
 }
 
-export interface EditorCommandContext {
+interface EditorCommandContext {
   readonly commandId: string;
   readonly controller: TextInputController;
   readonly snapshot: TextInputSnapshot;

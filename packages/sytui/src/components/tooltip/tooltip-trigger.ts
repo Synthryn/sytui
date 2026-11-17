@@ -29,7 +29,7 @@ import { TooltipTriggerStateContext } from "./tooltip-state.ts";
 
 /** Terminal pacing: a tooltip appears after half a second of hover and goes at once. */
 export const DEFAULT_TOOLTIP_DELAY = 500;
-export const DEFAULT_TOOLTIP_CLOSE_DELAY = 0;
+const DEFAULT_TOOLTIP_CLOSE_DELAY = 0;
 
 export interface TooltipTriggerComponentProps extends Omit<TooltipTriggerProps, "delay"> {
   /** Milliseconds of hover before the tooltip shows. Default 500. Focus shows it at once. */

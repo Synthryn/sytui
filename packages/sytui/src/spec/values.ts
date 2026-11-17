@@ -1,24 +1,18 @@
 import type { SemanticRole } from "./semantic-roles.ts";
 
 export type Uint64String = string;
-export type Sha256Digest = string;
-
-export type ActionId = bigint;
-export type Generation = bigint;
-export type NodeId = bigint;
-export type Revision = bigint;
-export type SurfaceId = bigint;
+type Sha256Digest = string;
 
 export type OverflowValue = "clip" | "hidden" | "scroll" | "visible";
 
-export interface ContractIdentity {
+interface ContractIdentity {
   readonly contractId: "sytui.core";
   readonly revision: "0.15";
 }
 
-export type SurfaceKind = "fixed" | "fullscreen" | "inline" | "virtual";
+type SurfaceKind = "fixed" | "fullscreen" | "inline" | "virtual";
 
-export interface SceneSurface {
+interface SceneSurface {
   readonly id: Uint64String;
   readonly kind: SurfaceKind;
   readonly columns: number;
@@ -26,12 +20,12 @@ export interface SceneSurface {
   readonly ownership: "entire-viewport" | "owned-region";
 }
 
-export interface SurfaceRoot {
+interface SurfaceRoot {
   readonly surfaceId: Uint64String;
   readonly nodeId: Uint64String;
 }
 
-export type PrimitiveKind =
+type PrimitiveKind =
   | "CustomSurface"
   | "Input"
   | "Overlay"
@@ -47,7 +41,7 @@ export type LengthValue =
   | Readonly<{ readonly kind: "fraction"; readonly weight: number }>;
 
 /** A bounded renderer-neutral point used by rich style paint effects. */
-export interface StylePoint {
+interface StylePoint {
   readonly x: number;
   readonly y: number;
 }
@@ -96,12 +90,12 @@ export interface StyleShadow {
 }
 
 /** Explicit cell-safe approximation for a rich gradient. */
-export type StyleGradientCellFallback =
+type StyleGradientCellFallback =
   | Readonly<{ readonly kind: "none" }>
   | Readonly<{ readonly kind: "solid"; readonly color: string }>;
 
 /** Explicit cell-safe approximation for a rich shadow. */
-export type StyleShadowCellFallback =
+type StyleShadowCellFallback =
   | Readonly<{ readonly kind: "none" }>
   | Readonly<{
       readonly kind: "hard";
@@ -110,7 +104,7 @@ export type StyleShadowCellFallback =
     }>;
 
 /** Explicit cell-safe approximation for style opacity. */
-export type StyleOpacityCellFallback =
+type StyleOpacityCellFallback =
   | Readonly<{ readonly kind: "opaque" }>
   | Readonly<{ readonly kind: "preblend"; readonly value: number }>;
 
@@ -132,7 +126,7 @@ export interface StylePaintCellFallback {
   readonly opacity: StyleOpacityCellFallback;
 }
 
-export interface LayoutStyle {
+interface LayoutStyle {
   readonly direction: "column" | "row";
   readonly width: LengthValue;
   readonly height: LengthValue;
@@ -150,13 +144,13 @@ export interface PaintStyle {
   readonly emphasis: readonly ("bold" | "dim" | "inverse" | "italic" | "underline")[];
 }
 
-export interface InteractionStyle {
+interface InteractionStyle {
   readonly disabled: boolean;
   readonly focusable: boolean;
   readonly pointerEvents: "auto" | "none";
 }
 
-export interface DeclaredStyle {
+interface DeclaredStyle {
   readonly layout: LayoutStyle;
   readonly paint: PaintStyle;
   readonly interaction: InteractionStyle;
@@ -199,7 +193,7 @@ export interface SemanticState {
   readonly selected: boolean;
 }
 
-export interface SemanticInput {
+interface SemanticInput {
   /** Role-specific state support and live defaults are exported by semanticRoleSemantics. */
   readonly role: SemanticRole;
   readonly name: string;
@@ -211,11 +205,11 @@ export interface SemanticInput {
   readonly sensitive: boolean;
 }
 
-export interface KeyboardRoute {
+interface KeyboardRoute {
   readonly keys: readonly string[];
 }
 
-export interface PointerRoute {
+interface PointerRoute {
   readonly gesture: "activate" | "context" | "drag" | "scroll";
   readonly button: "auxiliary" | "primary" | "secondary" | null;
 }
@@ -229,7 +223,7 @@ export interface ActionBinding {
   readonly pointerRoutes: readonly PointerRoute[];
 }
 
-export type PrimitiveProps =
+type PrimitiveProps =
   | Readonly<{ readonly kind: "custom-surface"; readonly protocol: string; readonly alt: string }>
   | Readonly<{
       readonly kind: "input";
@@ -256,7 +250,7 @@ export type PrimitiveProps =
     }>
   | Readonly<{ readonly kind: "view"; readonly label: string | null }>;
 
-export interface SceneNode {
+interface SceneNode {
   readonly id: Uint64String;
   readonly kind: PrimitiveKind;
   readonly children: readonly Uint64String[];
@@ -279,91 +273,19 @@ export interface SceneSnapshot {
   readonly nodes: readonly SceneNode[];
 }
 
-export interface SceneSnapshotValue {
-  readonly spec: ContractIdentity;
-  readonly sessionGeneration: Generation;
-  readonly baseRevision: Revision | null;
-  readonly revision: Revision;
-  readonly surfaces: readonly Readonly<Omit<SceneSurface, "id"> & { readonly id: SurfaceId }>[];
-  readonly roots: readonly Readonly<{ readonly surfaceId: SurfaceId; readonly nodeId: NodeId }>[];
-  readonly nodes: readonly Readonly<
-    Omit<SceneNode, "children" | "id" | "portalTarget"> & {
-      readonly children: readonly NodeId[];
-      readonly id: NodeId;
-      readonly portalTarget: SurfaceId | null;
-    }
-  >[];
-}
-
-export interface SemanticNodeProjection {
-  readonly id: Uint64String;
-  readonly parentId: Uint64String | null;
-  readonly semantics: SemanticInput;
-  readonly actionIds: readonly Uint64String[];
-}
-
-export type SemanticEvent =
-  | Readonly<{
-      readonly kind: "keyboard";
-      readonly sequence: Uint64String;
-      readonly targetId: Uint64String;
-      readonly key: string;
-      readonly modifiers: readonly ("alt" | "control" | "hyper" | "meta" | "shift" | "super")[];
-    }>
-  | Readonly<{
-      readonly kind: "pointer";
-      readonly sequence: Uint64String;
-      readonly targetId: Uint64String;
-      readonly gesture: "activate" | "context" | "drag" | "scroll";
-      readonly column: number;
-      readonly row: number;
-    }>
-  | Readonly<{
-      readonly kind: "action";
-      readonly sequence: Uint64String;
-      readonly targetId: Uint64String;
-      readonly actionId: Uint64String;
-      readonly commandId: string;
-      readonly inputRoute: "keyboard" | "pointer" | "programmatic";
-      readonly outcome: "cancelled" | "completed" | "failed" | "rejected";
-    }>
-  | Readonly<{
-      readonly kind: "lifecycle";
-      readonly sequence: Uint64String;
-      readonly state: "active" | "closed" | "closing" | "desynchronized" | "opening" | "recovering";
-      readonly outcome: "completed" | "failed" | "pending";
-    }>
-  | Readonly<{
-      readonly kind: "capability";
-      readonly sequence: Uint64String;
-      readonly feature: string;
-      readonly state: "disabled" | "observed" | "unknown" | "unsupported";
-      readonly routeGeneration: Uint64String;
-    }>;
-
-export interface SemanticSnapshot {
-  readonly spec: Readonly<{ readonly contractId: "events"; readonly revision: "0.9" }>;
-  readonly sessionGeneration: Uint64String;
-  readonly revision: Uint64String;
-  readonly focusedNodeId: Uint64String | null;
-  readonly selectedNodeIds: readonly Uint64String[];
-  readonly nodes: readonly SemanticNodeProjection[];
-  readonly trace: readonly SemanticEvent[];
-}
-
-export interface CellStyleRecord {
+interface CellStyleRecord {
   readonly id: Uint64String;
   readonly foreground: string;
   readonly background: string;
   readonly attributes: readonly ("bold" | "dim" | "inverse" | "italic" | "underline")[];
 }
 
-export interface CellLinkRecord {
+interface CellLinkRecord {
   readonly id: Uint64String;
   readonly uri: string;
 }
 
-export interface OwnerSpan {
+interface OwnerSpan {
   readonly id: Uint64String;
   readonly row: number;
   readonly startColumn: number;
@@ -377,7 +299,7 @@ export interface OwnerSpan {
   readonly sourceEnd: number | null;
 }
 
-export type FrameCell =
+type FrameCell =
   | Readonly<{
       readonly kind: "empty";
       readonly styleId: Uint64String;
@@ -458,7 +380,7 @@ export interface ResourceProfile {
   readonly restartsPerMinute: number;
 }
 
-export interface ModeLease {
+interface ModeLease {
   readonly mode: "alternate-screen" | "bracketed-paste" | "cursor" | "focus" | "mouse" | "raw";
   readonly count: number;
   readonly priorState: "disabled" | "enabled" | "unknown";
@@ -466,7 +388,7 @@ export interface ModeLease {
   readonly state: "acquired" | "released" | "restoring";
 }
 
-export type TerminalOperation =
+type TerminalOperation =
   | Readonly<{ readonly kind: "cursor"; readonly column: number; readonly row: number }>
   | Readonly<{ readonly kind: "style"; readonly styleId: Uint64String }>
   | Readonly<{ readonly kind: "text"; readonly text: string }>
@@ -551,90 +473,6 @@ export interface BridgeAction {
   readonly value: string | null;
 }
 
-export interface CapabilityRequest {
-  readonly capability: string;
-  readonly required: boolean;
-  readonly scope: string;
-}
-
-export interface ExtensionManifest {
-  readonly manifestRevision: "0.1";
-  readonly packageId: string;
-  readonly artifactVersion: string;
-  readonly artifactDigest: Sha256Digest;
-  readonly contractId: "sytui.core";
-  readonly contractRevision: "0.15";
-  readonly semanticHash: Sha256Digest;
-  readonly contributionId: string;
-  readonly displayName: string;
-  readonly extensionClass: "backend" | "component" | "declarative" | "library";
-  readonly capabilityRequests: readonly CapabilityRequest[];
-  readonly resourceProfile: ResourceProfile;
-  readonly stateSchemaRevision: Uint64String;
-  readonly platforms: readonly string[];
-  readonly licenseExpression: string;
-  readonly publisher: Readonly<{ readonly name: string; readonly source: string }>;
-  readonly provenanceDigest: Sha256Digest | null;
-}
-
-export interface FailureRecord {
-  readonly code: string;
-  readonly class:
-    | "cancelled"
-    | "contract-mismatch"
-    | "host-failure"
-    | "internal-invariant"
-    | "invalid-input"
-    | "resource-limit"
-    | "security-refusal"
-    | "stale-generation"
-    | "terminal-desynchronized"
-    | "unavailable-capability";
-  readonly operation: string;
-  readonly severity: "error" | "fatal" | "warning";
-  readonly retryability: "after-correction" | "bounded" | "never";
-  readonly remedy: string;
-  readonly terminalOutcome:
-    | "cancelled"
-    | "completed"
-    | "desynchronized"
-    | "failed"
-    | "rejected"
-    | "unavailable";
-  readonly contractId: string | null;
-  readonly contractRevision: string | null;
-  readonly instanceId: Uint64String | null;
-  readonly generation: Uint64String | null;
-  readonly correlationId: Uint64String | null;
-  readonly traceId: Uint64String | null;
-  readonly committedRevision: Uint64String | null;
-  readonly cause: Readonly<{
-    readonly kind: "error" | "unknown";
-    readonly name: "Error" | "unknown";
-    readonly messageLength: number | null;
-    readonly redacted: true;
-  }> | null;
-  readonly redacted: true;
-}
-
-export type TaskOutcome =
-  | Readonly<{
-      readonly kind: "completed";
-      readonly taskId: Uint64String;
-      readonly resultId: string;
-    }>
-  | Readonly<{ readonly kind: "cancelled"; readonly taskId: Uint64String; readonly reason: string }>
-  | Readonly<{
-      readonly kind: "unavailable";
-      readonly taskId: Uint64String;
-      readonly capability: string;
-    }>
-  | Readonly<{
-      readonly kind: "failed";
-      readonly taskId: Uint64String;
-      readonly failure: FailureRecord;
-    }>;
-
 export interface Scenario {
   readonly spec: Readonly<{ readonly contractId: "scenarios"; readonly revision: "0.6" }>;
   readonly scenarioId: string;
@@ -693,89 +531,3 @@ export type ScenarioEvent =
       readonly virtualTimeMicros: Uint64String;
       readonly reason: "cancelled" | "failure" | "normal";
     }>;
-
-export interface TraceRecord {
-  readonly spec: Readonly<{ readonly contractId: "traces"; readonly revision: "0.6" }>;
-  readonly traceSchema: "0.1";
-  readonly contractHash: Sha256Digest;
-  readonly buildHash: Sha256Digest;
-  readonly sessionId: Uint64String;
-  readonly runId: Uint64String;
-  readonly sequence: Uint64String;
-  readonly monotonicMicros: Uint64String;
-  readonly semanticRevision: Uint64String;
-  readonly frameId: Uint64String | null;
-  readonly routeGeneration: Uint64String;
-  readonly boundary: string;
-  readonly direction: "in" | "internal" | "out";
-  readonly eventKind: string;
-  readonly phase: string;
-  readonly result: string;
-  readonly errorCode: string | null;
-  readonly viewport: Readonly<{ readonly columns: number; readonly rows: number }>;
-  readonly capabilityProfileHash: Sha256Digest;
-  readonly unicodeProfileHash: Sha256Digest;
-  readonly themeHash: Sha256Digest;
-  readonly queueDepth: number;
-  readonly bytesAttempted: number;
-  readonly bytesAccepted: number;
-  readonly droppedTraceRecords: number;
-}
-
-export interface TraceGap {
-  readonly spec: Readonly<{ readonly contractId: "traces"; readonly revision: "0.6" }>;
-  readonly traceSchema: "0.1";
-  readonly sessionId: Uint64String;
-  readonly runId: Uint64String;
-  readonly fromSequence: Uint64String;
-  readonly toSequence: Uint64String;
-  readonly droppedRecords: number;
-  readonly reason: "buffer-overflow" | "disabled" | "sampling";
-}
-
-export interface BenchmarkEnvironment {
-  readonly environmentId: string;
-  readonly os: string;
-  readonly architecture: string;
-  readonly cpu: string;
-  readonly memoryBytes: number;
-  readonly runtime: string;
-  readonly compiler: string;
-  readonly powerPolicy: string;
-  readonly routeHash: Sha256Digest;
-  readonly artifactHash: Sha256Digest;
-  readonly clock: string;
-}
-
-export interface BenchmarkResult {
-  readonly benchmarkRevision: "0.1";
-  readonly workloadId:
-    | "W00"
-    | "W01"
-    | "W02"
-    | "W03"
-    | "W04"
-    | "W05"
-    | "W06"
-    | "W07"
-    | "W08"
-    | "W09"
-    | "W10"
-    | "W11";
-  readonly environmentId: string;
-  readonly artifactHash: Sha256Digest;
-  readonly correctnessHash: Sha256Digest;
-  readonly status: "available" | "failed" | "unavailable";
-  readonly samples: number;
-  readonly p50Micros: number;
-  readonly p95Micros: number;
-  readonly p99Micros: number;
-  readonly maxMicros: number;
-  readonly cpuMicros: number;
-  readonly allocations: number;
-  readonly rssBytes: number;
-  readonly queuePeak: number;
-  readonly bytes: number;
-  readonly writeCalls: number;
-  readonly changedCells: number;
-}

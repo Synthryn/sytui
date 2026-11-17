@@ -69,7 +69,7 @@ export interface RadioRoving {
 export const RadioRovingContext = createContext<RadioRoving | null>(null);
 
 /** Default utilities (theme tokens only). */
-export const RADIO_CLASS_NAME =
+const RADIO_CLASS_NAME =
   "relative flex flex-row gap-1 text-foreground data-[focus-visible]:underline data-[invalid]:text-destructive data-[disabled]:text-muted-foreground";
 
 const FORWARD_KEYS: ReadonlySet<string> = new Set(["arrowdown", "arrowright", "down", "right"]);

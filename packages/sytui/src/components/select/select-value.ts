@@ -29,7 +29,7 @@ export interface SelectValueProps extends RenderProps<SelectValueRenderProps> {
 /** Slot context of `SelectValue`: a `Select` provides its `id` (the trigger's name includes it) and placeholder. */
 export const SelectValueContext = createSlotContext<SelectValueProps, DirectHandle>();
 
-export const SELECT_VALUE_CLASS_NAME = "flex flex-1 data-[empty]:text-muted-foreground";
+const SELECT_VALUE_CLASS_NAME = "flex flex-1 data-[empty]:text-muted-foreground";
 
 /**
  * The selected item of the enclosing `Select`, or its placeholder: put it in the trigger

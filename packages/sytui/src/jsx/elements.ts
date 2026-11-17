@@ -37,21 +37,6 @@ const componentIdentities = new WeakMap<UIElement, UIComponentIdentity>();
 const normalizedElementProps = new WeakSet<object>();
 const hostBoundaries = new WeakSet<UIElement>();
 
-/** Only the native normalizer may admit opaque resource references without copying. */
-export function hasNormalizedElementProps(element: UIElement): boolean {
-  return normalizedElementProps.has(element.props);
-}
-
-/** Keep host callback ownership when native components clone or resolve their children. */
-export function retainElementHostBoundary(element: UIElement): UIElement {
-  hostBoundaries.add(element);
-  return element;
-}
-
-export function isElementHostBoundary(element: UIElement): boolean {
-  return hostBoundaries.has(element);
-}
-
 /** Returns the TS-only component identity associated with a produced element. */
 export function componentIdentityFor(element: UIElement): UIComponentIdentity | null {
   return componentIdentities.get(element) ?? null;
@@ -638,15 +623,6 @@ function keyFromFactoryProps(value: unknown): UIKey | null | undefined {
     return value;
   }
   throw new UIInputError("key must be a string, number, bigint, or null");
-}
-
-/** Evaluate a component while retaining its TypeScript-only identity marker. */
-export function renderComponent(
-  component: UIComponentIdentity,
-  props: Readonly<object> = {},
-  key?: UIKey | null,
-): UIElement {
-  return renderJSX(component, props, key);
 }
 
 function isComponent(type: UIElementType): type is (props: RawProps) => UIElement {

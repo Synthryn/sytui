@@ -49,7 +49,7 @@ export interface TooltipProps extends RenderProps<TooltipRenderProps>, OverlayTr
 /** Slot context of `Tooltip`: `TooltipTrigger` provides `id` and `triggerRef`. */
 export const TooltipContext = createSlotContext<TooltipProps, DirectHandle>();
 
-export const TOOLTIP_CLASS_NAME = "flex px-1 rounded-lg bg-muted text-foreground";
+const TOOLTIP_CLASS_NAME = "flex px-1 rounded-lg bg-muted text-foreground";
 
 const HOST_PROPS = [
   "layer",

@@ -16,11 +16,7 @@ export type NativeArtifactLoadFailure = {
 
 export class NativeArtifactLoadError extends Error {}
 
-export function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
-  return value !== null && typeof value === "object" && !Array.isArray(value);
-}
-
-export function errorCode(cause: unknown): unknown {
+function errorCode(cause: unknown): unknown {
   return cause !== null && typeof cause === "object" ? Reflect.get(cause, "code") : undefined;
 }
 

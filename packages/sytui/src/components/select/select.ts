@@ -110,7 +110,7 @@ export interface SelectProps {
 /** Slot context of `Select`. */
 export const SelectContext = createSlotContext<SelectProps, DirectHandle>();
 
-export const SELECT_CLASS_NAME = FIELD_STACK;
+const SELECT_CLASS_NAME = FIELD_STACK;
 
 /** The trigger is a field surface: the value on the left, whatever follows it (an arrow) at the right edge. */
 const SELECT_TRIGGER = `flex flex-row items-center gap-2 min-w-[12ch] ${fieldSurface("focus-visible")}`;

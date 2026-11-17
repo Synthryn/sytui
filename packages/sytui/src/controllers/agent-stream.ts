@@ -50,20 +50,13 @@ import {
 export type {
   AgentStreamControllerOptions,
   AgentStreamEntry,
-  AgentStreamEntryKind,
-  AgentStreamEntryStatus,
   AgentStreamPatch,
   AgentStreamSnapshot,
   AgentStreamTextDeltaReceipt,
   AgentStreamUpdate,
   AgentStreamWindow,
 } from "./agent-stream-types.ts";
-export {
-  MAX_AGENT_STREAM_BYTES,
-  MAX_AGENT_STREAM_ENTRIES,
-  MAX_AGENT_STREAM_ID_LENGTH,
-  MAX_AGENT_STREAM_TEXT_LENGTH,
-} from "./agent-stream-types.ts";
+export { MAX_AGENT_STREAM_TEXT_LENGTH } from "./agent-stream-types.ts";
 export { MAX_TEXT_DELTA_BYTES, type AgentStreamTextDelta } from "./agent-stream-text.ts";
 
 /** Keyed, bounded stream state for assistant/tool/reasoning transcripts. */

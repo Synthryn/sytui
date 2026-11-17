@@ -367,8 +367,6 @@ function closeLineTransport(
   return state.closePromise;
 }
 
-export const createAccessibilityLineTransport = createLineAccessibilityTransport;
-
 /** Bind a line transport to the validated bridge and action sink. */
 export function createOptionalLineAccessibilityHost(
   options: Omit<AccessibilityNativeHostOptions, "transport"> &
@@ -425,8 +423,6 @@ export function createLineAccessibilityHost(
   if (result.outcome === "available") return result.host;
   throw result.error;
 }
-
-export const createAccessibilityLineHost = createLineAccessibilityHost;
 
 function normalizeLineTransportOptions(options: AccessibilityLineTransportOptions): Readonly<{
   readonly writeLine: (line: string) => void | Promise<void>;

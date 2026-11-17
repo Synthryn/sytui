@@ -2,7 +2,7 @@ import type { NativeCommitContext, NativeStyleStateEvidence } from "./native-con
 import type { NativeTargetBinding } from "./native-public-types.ts";
 
 /** The `delta` argument of the native commit call: native merges the carried entries into its base. */
-export interface NativeCommitContextDeltaWire {
+interface NativeCommitContextDeltaWire {
   readonly serial: string;
   readonly baseSerial?: string;
   readonly removedTargetBindings?: readonly string[];

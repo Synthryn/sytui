@@ -54,9 +54,9 @@ import {
   type TextInputWordPolicy,
 } from "./text-input-navigation.ts";
 
-export const MAX_DOCUMENT_INPUT_HISTORY = 256;
-export const MAX_DOCUMENT_INPUT_VALUE_LENGTH = 65_536;
-export const MAX_DOCUMENT_INPUT_VIEWPORT_DIMENSION = 65_536;
+const MAX_DOCUMENT_INPUT_HISTORY = 256;
+const MAX_DOCUMENT_INPUT_VALUE_LENGTH = 65_536;
+const MAX_DOCUMENT_INPUT_VIEWPORT_DIMENSION = 65_536;
 
 export type {
   DocumentEditorInputClipboardWriter,

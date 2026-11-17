@@ -11,7 +11,7 @@ import {
 } from "./slice-io.ts";
 
 /** Mirrors `RECORD_LIMITS` and the native theme scope store bounds. */
-export const PROGRAM_LIMITS = Object.freeze({
+const PROGRAM_LIMITS = Object.freeze({
   programs: 256,
   packetBytes: 262_144,
   variables: 512,

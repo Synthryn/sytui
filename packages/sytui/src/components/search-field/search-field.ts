@@ -31,7 +31,7 @@ export interface SearchFieldProps extends TextFieldBaseProps, RenderProps<Search
 
 export const SearchFieldContext = createSlotContext<SearchFieldProps, DirectHandle>();
 
-export const SEARCH_FIELD_CLASS_NAME = FIELD_STACK;
+const SEARCH_FIELD_CLASS_NAME = FIELD_STACK;
 
 /**
  * A text field for queries: Escape clears a non-empty value (an empty one lets Escape travel on),

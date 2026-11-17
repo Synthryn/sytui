@@ -15,20 +15,9 @@ interface InputRemainderSequence {
 
 export type InputRemainder = Uint8Array | InputStringRemainder | InputRemainderSequence;
 
-export const INPUT_REMAINDER = Symbol("sytui.input-remainder");
-
 export function toInputRemainder(input: Uint8Array | string): InputRemainder {
   if (input instanceof Uint8Array) return input;
   return stringRemainder(input, 0, new Uint8Array());
-}
-
-export function prependInputBytes(prefix: Uint8Array, suffix: InputRemainder): InputRemainder {
-  if (prefix.byteLength === 0) return suffix;
-  const ownedPrefix = ownByteView(prefix);
-  if (isInputRemainderEmpty(suffix)) return ownedPrefix;
-  const parts: InputRemainder[] = [ownedPrefix];
-  appendRemainderParts(parts, suffix);
-  return Object.freeze({ kind: "sequence" as const, parts: Object.freeze(parts) });
 }
 
 export function isInputRemainderEmpty(input: InputRemainder): boolean {
@@ -146,11 +135,6 @@ function remainderFromParts(parts: readonly InputRemainder[]): InputRemainder {
     if (only !== undefined) return only;
   }
   return Object.freeze({ kind: "sequence" as const, parts: Object.freeze([...parts]) });
-}
-
-function ownByteView(input: Uint8Array): Uint8Array {
-  if (input.byteOffset === 0 && input.byteLength === input.buffer.byteLength) return input;
-  return input.slice();
 }
 
 function boundedRemainderByteLength(input: InputRemainder, maxBytes: number): number {

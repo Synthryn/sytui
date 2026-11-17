@@ -23,8 +23,8 @@ export type ClipboardResult<Value> =
   | Readonly<{ readonly ok: true; readonly value: Value }>
   | Readonly<{ readonly ok: false; readonly error: ClipboardError }>;
 
-export type ClipboardPermission = "allow" | "deny";
-export type ClipboardPrivacy = "public" | "private";
+type ClipboardPermission = "allow" | "deny";
+type ClipboardPrivacy = "public" | "private";
 
 /** Route identity carried into host adapters so stale terminal owners fail closed. */
 export interface ClipboardRoute {
@@ -75,7 +75,7 @@ export type ClipboardTextWriter = (
   context: ClipboardOperationContext,
 ) => boolean | void | PromiseLike<boolean | void>;
 
-export interface ClipboardTextAdapter {
+interface ClipboardTextAdapter {
   /** Read text from the host-owned clipboard. */
   readonly readText?: ClipboardTextReader;
   /** Write text to the host-owned clipboard. `false` rejects the write. */

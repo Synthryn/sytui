@@ -6,7 +6,7 @@ import { hasPrimaryModifier } from "./modifiers.ts";
 import type { KeyboardDelegate } from "./keyboard-delegate.ts";
 
 /** How long a pause ends the typed prefix. */
-export const TYPE_SELECT_TIMEOUT_MS = 1000;
+const TYPE_SELECT_TIMEOUT_MS = 1000;
 
 export interface UseTypeSelectProps {
   keyboardDelegate: KeyboardDelegate;

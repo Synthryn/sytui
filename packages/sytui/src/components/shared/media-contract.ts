@@ -9,11 +9,11 @@ const MAX_MEDIA_ENCODED_LENGTH = Math.ceil((MAX_MEDIA_PAYLOAD_BYTES * 4) / 3) + 
 const MEDIA_MIME_TYPES = Object.freeze(["image/jpeg", "image/png"] as const);
 
 /** Maximum decoded pixel count a host decoder may be asked to materialize. */
-export const MAX_MEDIA_DECODE_PIXELS = 4 * 1024 * 1024;
+const MAX_MEDIA_DECODE_PIXELS = 4 * 1024 * 1024;
 /** Maximum intrinsic width or height retained in a media resource descriptor. */
-export const MAX_MEDIA_RESOURCE_DIMENSION = 4_096;
+const MAX_MEDIA_RESOURCE_DIMENSION = 4_096;
 /** Maximum intrinsic pixel area retained in a media resource descriptor. */
-export const MAX_MEDIA_RESOURCE_PIXELS = MAX_MEDIA_DECODE_PIXELS;
+const MAX_MEDIA_RESOURCE_PIXELS = MAX_MEDIA_DECODE_PIXELS;
 /** Maximum UTF-16 code units retained for media alternative text. */
 export const MAX_MEDIA_ALT_LENGTH = 16_384;
 /** Maximum terminal-cell bound for one media surface edge. */
@@ -21,7 +21,7 @@ export const MAX_MEDIA_DIMENSION = 512;
 /** Maximum terminal-cell area for one media surface. */
 export const MAX_MEDIA_SURFACE_CELLS = 512 * 512;
 
-export type MediaMimeType = (typeof MEDIA_MIME_TYPES)[number];
+type MediaMimeType = (typeof MEDIA_MIME_TYPES)[number];
 
 /** A bounded, transport-neutral image payload. It is never an ANSI string. */
 export interface MediaSource {
@@ -34,7 +34,7 @@ export interface MediaSource {
   readonly height?: number;
 }
 
-export class MediaInputError extends Error {
+class MediaInputError extends Error {
   readonly code:
     | "invalid-media-bounds"
     | "invalid-media-capabilities"

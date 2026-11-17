@@ -18,7 +18,7 @@ export interface DropIndicatorProps extends RenderProps<DropIndicatorRenderProps
   target: DropTarget;
 }
 
-export const DROP_INDICATOR_CLASS_NAME = {
+const DROP_INDICATOR_CLASS_NAME = {
   vertical: "h-[16px] bg-primary",
   horizontal: "w-[8px] h-full bg-primary",
 };

@@ -100,7 +100,7 @@ function lineBreakLength(value: string, index: number): number {
 }
 
 /** Segment a value once so repeated word motions do not re-scan its prefix. */
-export function wordSegments(value: string): readonly TextWordSegment[] {
+function wordSegments(value: string): readonly TextWordSegment[] {
   return Object.freeze(
     [...wordSegmenter.segment(value)].map((segment) =>
       Object.freeze({

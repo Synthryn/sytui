@@ -17,7 +17,7 @@ import {
 
 export const SYTUI_CORE_CONTRACT_ID = NATIVE_WIRE_CORE_CONTRACT_ID;
 export const SYTUI_CORE_REVISION = NATIVE_WIRE_CORE_REVISION;
-export const EVENTS_REVISION = "0.9";
+const EVENTS_REVISION = "0.9";
 export const ACCESSIBILITY_REVISION = "0.8";
 export const SUPPORTED_SYTUI_CORE_REVISIONS = Object.freeze([SYTUI_CORE_REVISION] as const);
 export const CONTRACT_IDS = Object.freeze([
@@ -31,14 +31,14 @@ export const CONTRACT_IDS = Object.freeze([
 ] as const);
 
 export type ContractId = (typeof CONTRACT_IDS)[number];
-export type SytuiCoreRevision = (typeof SUPPORTED_SYTUI_CORE_REVISIONS)[number];
+type SytuiCoreRevision = (typeof SUPPORTED_SYTUI_CORE_REVISIONS)[number];
 
 export interface FeatureRevision {
   readonly featureId: string;
   readonly revision: string;
 }
 
-export interface ContractRevisionRecord {
+interface ContractRevisionRecord {
   readonly contractId: ContractId;
   readonly revision: string;
   readonly semanticHash: string;
@@ -60,7 +60,7 @@ export interface RevisionIdentityRecord {
   readonly revision: string;
 }
 
-export interface SchemaHashes {
+interface SchemaHashes {
   readonly "sytui.core": string;
   readonly events: string;
   readonly CellFrame: string;
@@ -71,13 +71,13 @@ export interface SchemaHashes {
 }
 
 /** Digests for the checked-in fixture artifacts that exercise this contract. */
-export interface ContractArtifactDigests {
+interface ContractArtifactDigests {
   readonly canonicalValues: string;
   readonly compatibilityMatrix: string;
   readonly invalidFixtures: string;
 }
 
-export interface CompatibilityAxisPolicy {
+interface CompatibilityAxisPolicy {
   readonly adapter: "exact-v0";
   readonly capability: "observed-route-evidence";
   readonly feature: "required-refuses-optional-degrades";

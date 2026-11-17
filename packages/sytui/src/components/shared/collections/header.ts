@@ -19,7 +19,7 @@ export interface HeaderProps extends RenderProps<HeaderRenderProps> {
 /** Slot context of `Header`: a section supplies the `id` its group is labelled by. */
 export const HeaderContext = createSlotContext<HeaderProps, DirectHandle>();
 
-export const HEADER_CLASS_NAME = "text-muted-foreground font-bold";
+const HEADER_CLASS_NAME = "text-muted-foreground font-bold";
 
 function HeaderComponent(props: HeaderProps): ReactElement {
   const [merged, ref] = useContextProps(props, props.ref, HeaderContext);

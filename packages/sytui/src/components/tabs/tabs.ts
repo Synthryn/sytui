@@ -45,7 +45,7 @@ export interface TabsValue {
 
 export const TabsContext = createContext<TabsValue | null>(null);
 
-export const TABS_CLASS_NAMES = {
+const TABS_CLASS_NAMES = {
   horizontal: "flex flex-col gap-1",
   vertical: "flex flex-row gap-1",
 } as const;

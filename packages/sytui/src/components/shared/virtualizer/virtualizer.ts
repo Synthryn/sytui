@@ -79,7 +79,7 @@ export interface VirtualCollectionOptions<T> {
   persistedKeys?: Iterable<Key | null | undefined>;
 }
 
-export interface VirtualScrollProps {
+interface VirtualScrollProps {
   /** Pass as `ref` of the scroll container (`overflow-y-auto`) the rows are children of. */
   readonly ref: (handle: DirectHandle | null) => void;
   /** Pass as `onLayoutChange` of the same element: the viewport and offset reach React here. */

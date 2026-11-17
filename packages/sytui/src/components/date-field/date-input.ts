@@ -62,7 +62,6 @@ const dateInputSurface = (size: FieldSize): string =>
   `flex flex-row ${fieldSurface("focus-within", size)} ${FIELD_SIZE_CLASS_NAMES[size]}`;
 
 /** Default utilities at the default size (theme tokens only). */
-export const DATE_INPUT_CLASS_NAME = dateInputSurface("lg");
 
 const defaultSegment = (segment: DateSegmentData): ReactNode =>
   createElement(DateSegment, { segment });

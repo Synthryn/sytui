@@ -4,7 +4,4 @@ export {
   type SelectionIndicatorProps,
   type SelectionIndicatorRenderProps,
 } from "./selection-indicator.ts";
-export {
-  SelectionIndicatorContext,
-  type SelectionIndicatorValue,
-} from "../shared/selection-scope.ts";
+export { SelectionIndicatorContext } from "../shared/selection-scope.ts";

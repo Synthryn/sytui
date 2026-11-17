@@ -131,7 +131,7 @@ export interface ComboBoxProps {
 /** Slot context of `ComboBox`. */
 export const ComboBoxContext = createSlotContext<ComboBoxProps, DirectHandle>();
 
-export const COMBO_BOX_CLASS_NAME = FIELD_STACK;
+const COMBO_BOX_CLASS_NAME = FIELD_STACK;
 
 const comboBoxString = defineStrings<"showSuggestions">({
   en: { showSuggestions: "Show suggestions" },

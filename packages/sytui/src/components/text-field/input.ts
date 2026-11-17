@@ -84,7 +84,6 @@ const inputSurface = (size: FieldSize): string =>
 const GROUPED_INPUT = "flex-1 min-w-[8ch] text-foreground data-[disabled]:text-muted-foreground";
 
 /** Default utilities at the default size (theme tokens only). */
-export const INPUT_CLASS_NAME = inputSurface("lg");
 
 /** The host `input` props that are not `aria-*`/handlers (`toIntrinsicProps` allow-list extras). */
 const INPUT_EXTRA = ["value", "defaultValue", "placeholder", "multiline", "readOnly"] as const;

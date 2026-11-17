@@ -41,7 +41,7 @@ export interface ColorThumbProps extends RenderProps<ColorThumbRenderProps> {
 }
 
 /** The thumb cell is painted in the colour it picks, so it only needs a weight when it is held. */
-export const COLOR_THUMB_CLASS_NAME = "data-[dragging]:font-bold data-[focus-visible]:font-bold";
+const COLOR_THUMB_CLASS_NAME = "data-[dragging]:font-bold data-[focus-visible]:font-bold";
 
 /** What a `ColorArea` tells its `ColorThumb`: where it sits, how it is named and what its keys do. */
 export interface ColorThumbHost {

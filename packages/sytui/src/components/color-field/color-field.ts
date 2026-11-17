@@ -70,7 +70,7 @@ export interface ColorFieldProps extends RenderProps<ColorFieldRenderProps> {
 
 export const ColorFieldContext = createSlotContext<ColorFieldProps, DirectHandle>();
 
-export const COLOR_FIELD_CLASS_NAME = `${FIELD_STACK} w-full`;
+const COLOR_FIELD_CLASS_NAME = `${FIELD_STACK} w-full`;
 
 /** The Stately options both modes share; unset props stay absent. */
 function sharedOptions(merged: ColorFieldProps): {

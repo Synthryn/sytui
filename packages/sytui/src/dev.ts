@@ -7,7 +7,7 @@ import { basename, dirname, extname, join, resolve as resolvePath } from "node:p
 import { pathToFileURL } from "node:url";
 import { processEnvironment } from "./env/env.ts";
 
-export const DEV_USAGE =
+const DEV_USAGE =
   "usage: sytui dev <entry> [--watch <path>]... [-- <app arguments>]\n" +
   "       SYTUI_DEVTOOLS=1 connects react-devtools-core when it is installed";
 

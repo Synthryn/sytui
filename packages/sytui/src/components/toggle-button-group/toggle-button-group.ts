@@ -41,7 +41,7 @@ export const ToggleButtonGroupContext = createSlotContext<ToggleButtonGroupProps
 /** The selection state the `ToggleButton`s of a group read; `null` outside a group. */
 export const ToggleGroupStateContext = createContext<ToggleGroupState | null>(null);
 
-export const TOGGLE_BUTTON_GROUP_CLASS_NAMES = {
+const TOGGLE_BUTTON_GROUP_CLASS_NAMES = {
   horizontal: "flex flex-row gap-1",
   vertical: "flex flex-col gap-1",
 } as const;

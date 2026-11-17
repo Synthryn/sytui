@@ -2,7 +2,7 @@
 export const ROOT_THEME_SCOPE_ID = 0;
 
 /** Bounds mirrored from the native theme scope store. */
-export const THEME_SCOPE_LIMITS = {
+const THEME_SCOPE_LIMITS = {
   variables: 512,
   nameBytes: 128,
   valueBytes: 8192,

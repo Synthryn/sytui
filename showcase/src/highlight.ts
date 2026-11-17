@@ -31,7 +31,7 @@ const PATTERN =
   /(\/\/.*$)|("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|`(?:[^`\\]|\\.)*`)|(>[^<>{}]+(?=<))|(\b\d+(?:\.\d+)?\b)|(\b[A-Z][A-Za-z0-9]*\b)|(\b[a-z][A-Za-z0-9]*\b)/gu;
 
 /** Splits one line of TypeScript or TSX into runs for display; it colours, it does not parse. */
-export function highlightLine(line: string): readonly CodeToken[] {
+function highlightLine(line: string): readonly CodeToken[] {
   const tokens: CodeToken[] = [];
   let last = 0;
   for (const match of line.matchAll(PATTERN)) {

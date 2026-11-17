@@ -7,7 +7,7 @@
  * keys and presses over a `ListKeyboardDelegate`; `useTypeSelect`, `useFilter` and
  * `useCollator` are the locale-aware text matching.
  */
-export { Header, HeaderContext, HEADER_CLASS_NAME } from "./header.ts";
+export { Header, HeaderContext } from "./header.ts";
 export type { HeaderProps, HeaderRenderProps } from "./header.ts";
 export {
   Collection,
@@ -17,46 +17,31 @@ export {
   flattenChildren,
   itemNode,
   sectionNode,
-  textValueOf,
 } from "./item.ts";
 export type {
   CollectionContext,
   CollectionNodeStatic,
   CollectionProps,
-  DynamicChildrenProps,
   ItemNodeProps,
   PartialNode,
   SectionNodeProps,
 } from "./item.ts";
-export { resolveCollectionChildren, hasCollectionNode } from "./resolve-children.ts";
+export { resolveCollectionChildren } from "./resolve-children.ts";
 export { useCollectionSource } from "./source.ts";
-export type { CollectionSource, CollectionSourceProps } from "./source.ts";
+export type { CollectionSourceProps } from "./source.ts";
 export { ListKeyboardDelegate } from "./keyboard-delegate.ts";
-export type {
-  ItemLayout,
-  KeyboardDelegate,
-  ListKeyboardDelegateOptions,
-  Rect,
-} from "./keyboard-delegate.ts";
+export type { ItemLayout, KeyboardDelegate, Rect } from "./keyboard-delegate.ts";
 export { itemLayoutOf } from "./item-layout.ts";
-export { TYPE_SELECT_TIMEOUT_MS, useTypeSelect } from "./use-type-select.ts";
-export type { TypeSelectResult, UseTypeSelectProps } from "./use-type-select.ts";
+export { useTypeSelect } from "./use-type-select.ts";
 export { useSelectableCollection } from "./use-selectable-collection.ts";
 export type {
   CollectionSelectionManager,
   SelectableCollectionResult,
-  UseSelectableCollectionProps,
 } from "./use-selectable-collection.ts";
 export { selectItem, useSelectableItem } from "./use-selectable-item.ts";
-export type {
-  SelectableItemResult,
-  SelectGesture,
-  UseSelectableItemProps,
-} from "./use-selectable-item.ts";
 export { useCollator, useFilter } from "./use-filter.ts";
 export type { Filter } from "./use-filter.ts";
 export { assertUniqueKeys } from "./unique-keys.ts";
 export { CollectionFilterContext, filterNodes } from "./filter.ts";
-export type { ItemFilter } from "./filter.ts";
 export { VirtualFocusContext, createVirtualFocus, virtualItemId } from "./virtual-focus.ts";
 export type { VirtualFocus } from "./virtual-focus.ts";

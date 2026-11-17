@@ -104,9 +104,3 @@ export class ClipboardCapability {
     return writeClipboardText(this.#state, text, options);
   }
 }
-
-export function createClipboardCapability(
-  options: ClipboardCapabilityOptions = {},
-): ClipboardCapability {
-  return new ClipboardCapability(options);
-}

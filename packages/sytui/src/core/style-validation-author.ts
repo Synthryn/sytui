@@ -36,7 +36,7 @@ export function validatePlainVariantRecord(value: object, label: string): void {
   if (prototype !== Object.prototype && prototype !== null) invalid(`a plain ${label}`, "invalid");
 }
 
-export function validateAuthorStyle(style: AuthorStyle, label: string): void {
+function validateAuthorStyle(style: AuthorStyle, label: string): void {
   if (style === null || typeof style !== "object" || Array.isArray(style)) {
     invalid("an author style object", label);
   }

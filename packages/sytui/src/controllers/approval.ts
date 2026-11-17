@@ -10,7 +10,6 @@ import {
   type ControllerSnapshot,
 } from "./shared.ts";
 import {
-  canonicalActionId,
   isBoundedToken as isBoundedApprovalToken,
   isPlainRecord as isRecord,
   mintInstanceToken,
@@ -32,11 +31,11 @@ export interface ApprovalRequest {
   readonly instanceToken?: string;
 }
 
-export interface ApprovalRequestSnapshot extends ApprovalRequest {
+interface ApprovalRequestSnapshot extends ApprovalRequest {
   readonly instanceToken: string;
 }
 
-export interface ApprovalRecord extends ApprovalRequestSnapshot {
+interface ApprovalRecord extends ApprovalRequestSnapshot {
   readonly decision: ApprovalDecision;
   readonly revision: bigint;
 }
@@ -58,41 +57,10 @@ export interface ApprovalQueueSnapshot extends ControllerSnapshot {
   readonly maxHistory: number;
 }
 
-interface ApprovalAction {
-  readonly id: string;
-  readonly instanceToken: string;
-  readonly decision: ApprovalDecision;
-}
-
-export function approvalActionId(
-  request: ApprovalRequestSnapshot,
-  decision: ApprovalDecision,
-): string {
-  return `approval:${request.id}:${decision}:${request.instanceToken}`;
-}
-
-export function approvalActionForId(
-  snapshot: ApprovalQueueSnapshot,
-  actionId: string,
-): ApprovalAction | undefined {
-  for (const request of snapshot.pending) {
-    for (const decision of ["approved", "rejected", "deferred"] as const) {
-      const rawActionId = `approval:${request.id}:${decision}:${request.instanceToken}`;
-      if (
-        actionId === rawActionId ||
-        canonicalActionId(actionId) === canonicalActionId(approvalActionId(request, decision))
-      ) {
-        return Object.freeze({ id: request.id, instanceToken: request.instanceToken, decision });
-      }
-    }
-  }
-  return undefined;
-}
-
-export const MAX_APPROVAL_PENDING = 256;
-export const MAX_APPROVAL_HISTORY = 4_096;
-export const MAX_APPROVAL_TEXT_LENGTH = 8_192;
-export const MAX_APPROVAL_ID_LENGTH = 256;
+const MAX_APPROVAL_PENDING = 256;
+const MAX_APPROVAL_HISTORY = 4_096;
+const MAX_APPROVAL_TEXT_LENGTH = 8_192;
+const MAX_APPROVAL_ID_LENGTH = 256;
 
 const APPROVAL_VALIDATION = Object.freeze({
   id: MAX_APPROVAL_ID_LENGTH,

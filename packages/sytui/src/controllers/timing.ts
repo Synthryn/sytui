@@ -18,7 +18,7 @@ export const defaultInteractionScheduler: InteractionScheduler = Object.freeze({
 });
 
 /** Routes that affect the cadence of decorative interaction work. */
-export type InteractionRoute =
+type InteractionRoute =
   | "local"
   | "remote"
   | "direct"

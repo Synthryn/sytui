@@ -63,8 +63,7 @@ export interface PopoverProps extends RenderProps<PopoverRenderProps> {
 /** Slot context of `Popover`: `DialogTrigger` provides `triggerRef` and `trigger`. */
 export const PopoverContext = createSlotContext<PopoverProps, DirectHandle>();
 
-export const POPOVER_CLASS_NAME =
-  "flex flex-col border border-border rounded-lg bg-card text-foreground";
+const POPOVER_CLASS_NAME = "flex flex-col border border-border rounded-lg bg-card text-foreground";
 
 /** What an `OverlayArrow` reads from its popover or tooltip. */
 export interface ArrowPlacement {

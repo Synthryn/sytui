@@ -9,7 +9,7 @@ const COLOR_DEPTHS = ["monochrome", "ansi16", "ansi256", "truecolor"] as const;
 const MOUSE_POLICIES = ["auto", "capture", "passthrough"] as const;
 const MAX_TEXT = 4096;
 
-export const CONFIG_KEYS = [
+const CONFIG_KEYS = [
   "theme",
   "logging",
   "profile",

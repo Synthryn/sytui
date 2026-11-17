@@ -31,7 +31,7 @@ export interface ProgressBarProps extends RenderProps<ProgressBarRenderProps> {
   ref?: Ref<DirectHandle>;
 }
 
-export const PROGRESS_BAR_CLASS_NAME = GAUGE_CLASS_NAME;
+const PROGRESS_BAR_CLASS_NAME = GAUGE_CLASS_NAME;
 
 /** Progress of a task: a `progressbar` with a cell-accurate track and its value text. */
 export function ProgressBar(props: ProgressBarProps): ReactElement {

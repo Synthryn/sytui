@@ -12,12 +12,12 @@ import {
 } from "./shared.ts";
 import { isWellFormedUtf16 } from "./text-input-commands.ts";
 
-export const MAX_PROMPT_HISTORY_ENTRIES = 256;
-export const MAX_PROMPT_HISTORY_STASHES = 64;
-export const MAX_PROMPT_HISTORY_VALUE_LENGTH = 16_384;
-export const MAX_PROMPT_HISTORY_BYTES = 4 * 1024 * 1024;
+const MAX_PROMPT_HISTORY_ENTRIES = 256;
+const MAX_PROMPT_HISTORY_STASHES = 64;
+const MAX_PROMPT_HISTORY_VALUE_LENGTH = 16_384;
+const MAX_PROMPT_HISTORY_BYTES = 4 * 1024 * 1024;
 
-export interface PromptHistoryEntry {
+interface PromptHistoryEntry {
   readonly id: string;
   readonly value: string;
 }

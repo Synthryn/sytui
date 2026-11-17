@@ -65,7 +65,7 @@ export interface GridListProps<T = object> extends ListCollectionProps<T>, ListB
   ref?: Ref<DirectHandle>;
 }
 
-export const GRID_LIST_CLASS_NAME = "flex flex-col rounded-lg border border-border overflow-hidden";
+const GRID_LIST_CLASS_NAME = "flex flex-col rounded-lg border border-border overflow-hidden";
 
 /** The cell holding a row's content. */
 const GRID_CELL_CLASS_NAME = "flex flex-row items-center gap-1";

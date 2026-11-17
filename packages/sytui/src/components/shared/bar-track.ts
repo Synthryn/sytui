@@ -55,8 +55,8 @@ export interface BarTrackProps {
   fillClassName?: string;
 }
 
-export const BAR_TRACK_CLASS_NAME = "bg-muted";
-export const BAR_FILL_CLASS_NAME = "text-primary bg-muted";
+const BAR_TRACK_CLASS_NAME = "bg-muted";
+const BAR_FILL_CLASS_NAME = "text-primary bg-muted";
 const ASCII_REST_CLASS_NAME = "text-muted-foreground";
 
 /**

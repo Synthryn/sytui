@@ -70,7 +70,7 @@ interface Validity {
 }
 
 /** What the frame reads of `useDatePickerState` and `useDateRangePickerState`. */
-export interface PickerState extends OverlayTriggerState {
+interface PickerState extends OverlayTriggerState {
   readonly isInvalid: boolean;
   readonly displayValidation: Validity;
   readonly realtimeValidation: Validity;
@@ -79,7 +79,7 @@ export interface PickerState extends OverlayTriggerState {
 }
 
 /** One value a picker submits to its `Form`: a range submits two. */
-export interface PickerFormEntry {
+interface PickerFormEntry {
   readonly name: string | undefined;
   readonly value: string;
 }
@@ -109,7 +109,7 @@ const pickerString = defineStrings<"calendar">({
   he: { calendar: "לוח שנה" },
 });
 
-export const PICKER_CLASS_NAME = FIELD_STACK;
+const PICKER_CLASS_NAME = FIELD_STACK;
 
 /** A date or time segment: the stops of Left and Right inside a picker. */
 const isSegment = (handle: DirectHandle): boolean =>

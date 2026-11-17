@@ -1,26 +1,5 @@
 import type { QuestionAnswer, QuestionRequestSnapshot } from "./question-snapshot.ts";
 
-export function questionCustomActionId(
-  request: QuestionRequestSnapshot,
-  questionIndex: number,
-): string {
-  return `question:${request.id}:custom:${request.instanceToken}:${String(questionIndex)}`;
-}
-
-export function questionCustomInputActionId(
-  request: QuestionRequestSnapshot,
-  questionIndex: number,
-): string {
-  return `question:${request.id}:custom-input:${request.instanceToken}:${String(questionIndex)}`;
-}
-
-export function questionCustomInputCancelActionId(
-  request: QuestionRequestSnapshot,
-  questionIndex: number,
-): string {
-  return `question:${request.id}:custom-input-cancel:${request.instanceToken}:${String(questionIndex)}`;
-}
-
 export function customInputKey(id: string, instanceToken: string, questionIndex: number): string {
   return `${id}\u0000${instanceToken}\u0000${String(questionIndex)}`;
 }

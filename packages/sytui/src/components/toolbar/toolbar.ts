@@ -30,7 +30,7 @@ export interface ToolbarProps extends RenderProps<ToolbarRenderProps> {
 
 export const ToolbarContext = createSlotContext<ToolbarProps, DirectHandle>();
 
-export const TOOLBAR_CLASS_NAMES = {
+const TOOLBAR_CLASS_NAMES = {
   horizontal: "flex flex-row gap-1",
   vertical: "flex flex-col gap-1",
 } as const;

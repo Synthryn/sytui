@@ -4,7 +4,6 @@ export {
   OverlayArrow,
   Popover,
   PopoverContext,
-  POPOVER_CLASS_NAME,
   type OverlayArrowProps,
   type OverlayArrowRenderProps,
   type PopoverProps,

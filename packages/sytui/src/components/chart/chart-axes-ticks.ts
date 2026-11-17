@@ -10,9 +10,9 @@ import {
 import type { ChartAxis, ChartTick, ChartTickOptions } from "./chart-axes.ts";
 
 /** Keep chart geometry inside the same bounded cell contract as the renderer. */
-export const MAX_CHART_GEOMETRY_DIMENSION = 32_768;
-export const MAX_CHART_AXIS_TICKS = 32;
-export const DEFAULT_CHART_AXIS_TICKS = 5;
+const MAX_CHART_GEOMETRY_DIMENSION = 32_768;
+const MAX_CHART_AXIS_TICKS = 32;
+const DEFAULT_CHART_AXIS_TICKS = 5;
 export const DEFAULT_CHART_WIDTH = 80;
 export const DEFAULT_CHART_HEIGHT = 24;
 

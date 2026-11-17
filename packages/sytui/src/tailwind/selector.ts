@@ -25,7 +25,7 @@ const SELECTOR_PSEUDOS: Record<string, true> = {
 const STOP = " \t\n\r\f.#[:>+~,)(*&|";
 const HEX = /^[0-9a-fA-F]$/u;
 
-export class SelectorSyntaxError extends Error {}
+class SelectorSyntaxError extends Error {}
 
 /** Resolves CSS escapes of an identifier body. */
 export function unescapeIdent(text: string): string {

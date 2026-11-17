@@ -35,7 +35,7 @@ export interface SharedElementProps extends RenderProps<SharedElementRenderProps
   ref?: Ref<DirectHandle>;
 }
 
-export const DEFAULT_SHARED_ELEMENT_DURATION = 200;
+const DEFAULT_SHARED_ELEMENT_DURATION = 200;
 
 /** Translate and scale: what a move animates. */
 const MOVED = "translate, scale";

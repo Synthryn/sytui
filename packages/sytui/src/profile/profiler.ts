@@ -56,7 +56,7 @@ const round = (value: number): number => Math.round(value * 1000) / 1000;
 const micros = (value: number): number => round(value / 1000);
 
 /** The `p`-th percentile (0..1) of already sorted values; 0 when there are none. */
-export function percentile(sorted: readonly number[], p: number): number {
+function percentile(sorted: readonly number[], p: number): number {
   if (sorted.length === 0) return 0;
   return sorted[Math.min(sorted.length - 1, Math.ceil(p * sorted.length) - 1)] ?? 0;
 }

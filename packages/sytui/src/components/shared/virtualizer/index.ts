@@ -26,7 +26,6 @@ export type {
   VirtualCollection,
   VirtualCollectionOptions,
   VirtualRowsProps,
-  VirtualScrollProps,
   VirtualizerLayoutClass,
   VirtualizerProps,
 } from "./virtualizer.ts";

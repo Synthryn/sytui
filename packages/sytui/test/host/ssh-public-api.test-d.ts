@@ -1,14 +1,14 @@
 import { expectTypeOf, test } from "vitest";
 import {
-  RemoteTerminalSession,
-  createRemoteTerminalSession,
-  type RemoteTerminalSession as RemoteTerminalSessionInstance,
+  SshRemoteSession,
+  createSshRemoteSession,
+  type SshRemoteSession as SshRemoteSessionInstance,
 } from "../../src/host/index.ts";
 
-declare const session: RemoteTerminalSessionInstance;
-const factory: typeof createRemoteTerminalSession = createRemoteTerminalSession;
-const instance: RemoteTerminalSessionInstance = session;
-const constructor: typeof RemoteTerminalSession = RemoteTerminalSession;
+declare const session: SshRemoteSessionInstance;
+const factory: typeof createSshRemoteSession = createSshRemoteSession;
+const instance: SshRemoteSessionInstance = session;
+const constructor: typeof SshRemoteSession = SshRemoteSession;
 
 void constructor;
 void factory;

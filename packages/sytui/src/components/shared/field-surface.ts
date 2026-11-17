@@ -22,7 +22,7 @@ export function useFieldSize(own: FieldSize | undefined): FieldSize {
  * (still legible: `muted-foreground` on `muted`); invalid outlines in the error colour. The required
  * marker is on the field's label, not the box.
  */
-export const FIELD_STATE_CLASS_NAMES =
+const FIELD_STATE_CLASS_NAMES =
   "data-[readonly]:bg-background data-[disabled]:ring-muted data-[disabled]:text-muted-foreground data-[invalid]:ring-destructive";
 
 /**

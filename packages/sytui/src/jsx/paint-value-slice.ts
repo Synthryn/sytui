@@ -1,6 +1,6 @@
 import { SliceMutationError } from "./mutation-slice-error.ts";
 
-export type SlicePaintColor =
+type SlicePaintColor =
   | Readonly<{ kind: "default" }>
   | Readonly<{ kind: "ansi16" | "ansi256"; index: number }>
   | Readonly<{ kind: "rgba"; red: number; green: number; blue: number; alpha: number }>;
@@ -240,45 +240,4 @@ export function readPaintValue(
           color: readColor(),
         };
   return { value: { kind: "shadow", value }, offset };
-}
-
-function sameColor(first: SlicePaintColor, second: SlicePaintColor): boolean {
-  if (first.kind !== second.kind) return false;
-  switch (first.kind) {
-    case "default":
-      return true;
-    case "ansi16":
-    case "ansi256":
-      return second.kind === first.kind && first.index === second.index;
-    case "rgba":
-      return (
-        second.kind === "rgba" &&
-        first.red === second.red &&
-        first.green === second.green &&
-        first.blue === second.blue &&
-        first.alpha === second.alpha
-      );
-  }
-}
-
-export function sameGradient(first: SliceGradient | null, second: SliceGradient | null): boolean {
-  if (first === null || second === null) return first === second;
-  if (first.stops.length !== second.stops.length) return false;
-  return first.stops.every((stop, index) => {
-    const other = second.stops[index];
-    return (
-      other !== undefined && stop.position === other.position && sameColor(stop.color, other.color)
-    );
-  });
-}
-
-export function sameShadow(first: SliceShadow | null, second: SliceShadow | null): boolean {
-  if (first === null || second === null) return first === second;
-  return (
-    first.offset.x === second.offset.x &&
-    first.offset.y === second.offset.y &&
-    first.blurRadius === second.blurRadius &&
-    first.spread === second.spread &&
-    sameColor(first.color, second.color)
-  );
 }

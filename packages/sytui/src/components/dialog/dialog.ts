@@ -55,7 +55,7 @@ export interface DialogProps extends RenderProps<DialogRenderProps> {
 /** Slot context of `Dialog`: a trigger can supply its props. */
 export const DialogContext = createSlotContext<DialogProps, DirectHandle>();
 
-export const DIALOG_CLASS_NAME = "flex flex-col px-2";
+const DIALOG_CLASS_NAME = "flex flex-col px-2";
 
 /**
  * The content of a modal or popover: a `dialog` named by its `Heading slot="title"` (or

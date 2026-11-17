@@ -67,7 +67,7 @@ export interface ChartRect {
   readonly height: number;
 }
 
-export interface ChartMargins {
+interface ChartMargins {
   readonly left: number;
   readonly right: number;
   readonly top: number;
@@ -144,23 +144,9 @@ export interface ChartLegend {
 
 export type ChartLegendStatus = "ready" | "empty" | "invalid" | "filtered";
 
-export {
-  DEFAULT_CHART_AXIS_TICKS,
-  DEFAULT_CHART_HEIGHT,
-  DEFAULT_CHART_WIDTH,
-  MAX_CHART_AXIS_TICKS,
-  MAX_CHART_GEOMETRY_DIMENSION,
-  createChartAxis,
-  createChartTicks,
-} from "./chart-axes-ticks.ts";
+export { DEFAULT_CHART_HEIGHT, DEFAULT_CHART_WIDTH, createChartTicks } from "./chart-axes-ticks.ts";
 
-export {
-  MAX_CHART_AXIS_LABEL_LENGTH,
-  MAX_CHART_LEGEND_ENTRIES,
-  createChartLegend,
-  formatChartValue,
-  updateChartLegend,
-} from "./chart-axes-labels.ts";
+export { createChartLegend, formatChartValue, updateChartLegend } from "./chart-axes-labels.ts";
 
 export {
   createChartAxes,

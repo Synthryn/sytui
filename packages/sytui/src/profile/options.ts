@@ -14,8 +14,8 @@ export interface ResolvedProfile {
   readonly file: string | undefined;
 }
 
-export const DEFAULT_BUDGET_MS = 16;
-export const DEFAULT_OVERLAY_KEY = "f12";
+const DEFAULT_BUDGET_MS = 16;
+const DEFAULT_OVERLAY_KEY = "f12";
 
 const MODIFIER_NAMES: Readonly<Record<string, "ctrl" | "shift" | "alt" | "meta">> = {
   ctrl: "ctrl",

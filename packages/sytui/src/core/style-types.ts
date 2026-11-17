@@ -7,7 +7,7 @@ export const STYLE_CORNERS = ["topLeft", "topRight", "bottomRight", "bottomLeft"
 
 export type StyleGlyphProfile = "unicode" | "ascii";
 
-export type StyleCornerRadii = Readonly<{
+type StyleCornerRadii = Readonly<{
   topLeft?: number;
   topRight?: number;
   bottomRight?: number;

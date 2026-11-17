@@ -64,7 +64,7 @@ export const ColorAreaContext = createSlotContext<ColorAreaProps, DirectHandle>(
 export const ColorAreaStateContext = createContext<ColorAreaState | null>(null);
 
 /** Up to thirty-two cells wide (less where the parent is narrower) and twelve tall. */
-export const COLOR_AREA_CLASS_NAME = "relative flex-col w-full max-w-[256px] h-[192px]";
+const COLOR_AREA_CLASS_NAME = "relative flex-col w-full max-w-[256px] h-[192px]";
 
 /** One gradient per row: the area is as fine as its rows and as its columns' cells. */
 const ROWS = 12;

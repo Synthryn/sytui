@@ -16,7 +16,7 @@ export interface NativeSessionOptions {
   readonly log?: string;
 }
 
-export interface NativeInputParserOptions {
+interface NativeInputParserOptions {
   readonly routeGeneration?: string;
   readonly maxInputBytes?: number;
   readonly maxEventsPerFeed?: number;

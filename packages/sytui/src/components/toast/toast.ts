@@ -34,7 +34,7 @@ export interface ToastProps<Content> extends RenderProps<ToastRenderProps<Conten
 /** Slot context of `Toast`. */
 export const ToastContext = createSlotContext<ToastProps<never>, DirectHandle>();
 
-export const TOAST_CLASS_NAME =
+const TOAST_CLASS_NAME =
   "flex flex-row items-center gap-2 px-2 min-w-[32ch] border border-border rounded-lg bg-card text-foreground";
 
 /**
@@ -95,7 +95,7 @@ export interface ToastContentProps extends RenderProps<RenderValues> {
   ref?: Ref<DirectHandle>;
 }
 
-export const TOAST_CONTENT_CLASS_NAME = "flex flex-col flex-1";
+const TOAST_CONTENT_CLASS_NAME = "flex flex-col flex-1";
 
 /** The text column of a `Toast`: holds the title and description, beside the close button. */
 export function ToastContent(props: ToastContentProps): ReactElement {

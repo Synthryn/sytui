@@ -24,7 +24,7 @@ export interface ImageCrop {
   readonly height: number;
 }
 
-export function normalizeImageFit(value: unknown): ImageFit | undefined {
+function normalizeImageFit(value: unknown): ImageFit | undefined {
   return value === "contain" ||
     value === "cover" ||
     value === "fill" ||
@@ -34,7 +34,7 @@ export function normalizeImageFit(value: unknown): ImageFit | undefined {
     : undefined;
 }
 
-export function normalizeImageCrop(value: unknown, source?: MediaSource): ImageCrop | undefined {
+function normalizeImageCrop(value: unknown, source?: MediaSource): ImageCrop | undefined {
   if (typeof value !== "object" || value === null) return undefined;
   const x: unknown = Reflect.get(value, "x");
   const y: unknown = Reflect.get(value, "y");
@@ -95,7 +95,7 @@ export interface ImageProps extends Omit<RenderProps<ImageRenderProps>, "childre
   ref?: Ref<DirectHandle>;
 }
 
-export const IMAGE_CLASS_NAME = "overflow-hidden";
+const IMAGE_CLASS_NAME = "overflow-hidden";
 
 const RAW_PROPS = ["image.source", "image.alt", "image.fit", "image.crop"] as const;
 

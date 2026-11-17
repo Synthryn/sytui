@@ -25,7 +25,6 @@ const DEFAULT_ROWS = 24;
 export type {
   TerminalSurfaceControllerOptions,
   TerminalSurfaceFrame,
-  TerminalSurfacePoint,
   TerminalSurfaceSelection,
   TerminalSurfaceSize,
   TerminalSurfaceSnapshot,
@@ -338,7 +337,7 @@ export class TerminalSurfaceController {
   }
 }
 
-export function normalizeState(value: TerminalSurfaceState): TerminalSurfaceState {
+function normalizeState(value: TerminalSurfaceState): TerminalSurfaceState {
   if (!["loading", "running", "exited", "failed", "unsupported", "closed"].includes(value)) {
     throw new TypeError("terminal surface state is unsupported");
   }
@@ -349,7 +348,7 @@ function isInteractiveState(state: TerminalSurfaceState): boolean {
   return state === "running" || state === "exited";
 }
 
-export function normalizeScrollback(lines: readonly string[] | undefined): readonly string[] {
+function normalizeScrollback(lines: readonly string[] | undefined): readonly string[] {
   if (lines === undefined) return Object.freeze([]);
   if (lines.length > MAX_TERMINAL_SURFACE_SCROLLBACK_ROWS) {
     throw new RangeError("terminal surface scrollback exceeds its bounded row limit");
@@ -359,7 +358,7 @@ export function normalizeScrollback(lines: readonly string[] | undefined): reado
   return Object.freeze(normalized);
 }
 
-export function normalizeFrame(frame: TerminalSurfaceFrame | null): TerminalSurfaceFrame | null {
+function normalizeFrame(frame: TerminalSurfaceFrame | null): TerminalSurfaceFrame | null {
   if (frame === null) return null;
   const result = validateContractValue("CellFrame", frame);
   if (!result.ok) throw new TypeError(`terminal surface frame is invalid: ${result.error.code}`);
@@ -386,7 +385,7 @@ function freezeFrame(frame: TerminalSurfaceFrame): TerminalSurfaceFrame {
   return Object.freeze(frame);
 }
 
-export function normalizeSelection(
+function normalizeSelection(
   selection: TerminalSurfaceSelection | null | undefined,
   frame: TerminalSurfaceFrame | null,
   scrollback: readonly string[],
@@ -401,48 +400,13 @@ export function normalizeSelection(
   });
 }
 
-export function resolveSelection(
-  selection: TerminalSurfaceSelection | SelectionControllerLike | null | undefined,
-  frame: TerminalSurfaceFrame | null,
-  scrollback: readonly string[],
-): TerminalSurfaceSelection | null {
-  if (selection === null || selection === undefined) return null;
-  if (isSelectionController(selection)) {
-    const selected: number[] = [];
-    for (const id of selection.snapshot.selectedIds) {
-      const row = Number.parseInt(id.replace(/^row-/u, ""), 10);
-      if (Number.isSafeInteger(row) && row >= 0) selected.push(row);
-    }
-    if (selected.length === 0) return null;
-    const first = Math.min(...selected);
-    const last = Math.max(...selected);
-    return normalizeSelection(
-      {
-        anchor: { column: 0, row: first },
-        extent: { column: MAX_TERMINAL_SURFACE_COLUMNS - 1, row: last },
-      },
-      frame,
-      scrollback,
-    );
-  }
-  return normalizeSelection(selection, frame, scrollback);
-}
-
-export interface SelectionControllerLike {
-  readonly snapshot: { readonly selectedIds: readonly string[] };
-}
-
-export function isSelectionController(value: unknown): value is SelectionControllerLike {
-  return value !== null && typeof value === "object" && "snapshot" in value;
-}
-
-export function boundedChildDimension(value: number, maximum: number): number {
+function boundedChildDimension(value: number, maximum: number): number {
   if (!Number.isSafeInteger(value))
     throw new RangeError("terminal surface dimensions must be safe integers");
   return Math.min(maximum, Math.max(1, value));
 }
 
-export function boundedOffset(value: number, maximum: number): number {
+function boundedOffset(value: number, maximum: number): number {
   if (!Number.isSafeInteger(value)) return 0;
   return Math.min(maximum, Math.max(0, value));
 }

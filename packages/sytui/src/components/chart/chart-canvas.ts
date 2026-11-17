@@ -90,7 +90,7 @@ export interface ChartCanvas {
   readonly labels: readonly ChartCanvasLabel[];
 }
 
-export interface PixelPoint {
+interface PixelPoint {
   readonly x: number;
   readonly y: number;
 }
@@ -329,7 +329,7 @@ function seriesShapes(
  * Missing samples break the line; an isolated sample becomes a dot-length
  * segment so it stays drawable.
  */
-export function polylineCommands(points: readonly (PixelPoint | null)[]): CanvasCommand[] {
+function polylineCommands(points: readonly (PixelPoint | null)[]): CanvasCommand[] {
   const commands: CanvasCommand[] = [];
   let run: PixelPoint[] = [];
   const flush = (): void => {

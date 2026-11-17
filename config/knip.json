@@ -2,20 +2,44 @@
   "$schema": "https://unpkg.com/knip@6/schema.json",
   "workspaces": {
     ".": {
-      "project": ["**/*.{ts,tsx}", "!{packages,showcase}/**"]
+      "project": ["**/*.{ts,tsx}", "!{packages,showcase}/**"],
+      "ignore": ["spec/tailwind-compat-tailwind-utilities.ts"],
+      "ignoreDependencies": ["react"],
+      "ignoreBinaries": [
+        "rustc",
+        "rustfmt",
+        "expect",
+        "script",
+        "mkfifo",
+        "xwininfo",
+        "import",
+        "screencapture",
+        "top",
+        "zensical"
+      ]
     },
     "packages/sytui": {
       "entry": [
         "src/{index,starter,testing,jsx-runtime,jsx-dev-runtime,docs-internal,cli}.ts!",
         "src/host-internal.ts!",
+        "src/spec/native-ledger.ts!",
         "src/host/native-test-helper.ts!",
         "src/core/style-variant-tables.ts!",
         "src/core/tailwind-colors.ts!"
       ],
-      "project": ["src/**/*.{ts,tsx}!"]
+      "project": ["src/**/*.{ts,tsx}!"],
+      "ignoreDependencies": ["@sytui-test/native-jsx"]
     },
     "showcase": {
       "project": ["**/*.{ts,tsx}"]
     }
+  },
+  "ignoreIssues": {
+    "packages/sytui/src/core/style-registry.ts": ["duplicates"],
+    "packages/sytui/src/source-scheduler.ts": ["duplicates"],
+    "packages/sytui/src/starter.ts": ["duplicates"],
+    "packages/sytui/src/components/chart/chart-model.ts": ["duplicates"],
+    "packages/sytui/src/host/native-geometry.ts": ["duplicates"],
+    "packages/sytui/src/host/native-recovery-snapshot.ts": ["duplicates"]
   }
 }

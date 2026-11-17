@@ -678,7 +678,7 @@ function validateLifecycleTargets(
   return success(true);
 }
 
-export function isCanonicalUint64(value: string): boolean {
+function isCanonicalUint64(value: string): boolean {
   return /^(?:0|[1-9][0-9]*)$/u.test(value) && BigInt(value) <= 18_446_744_073_709_551_615n;
 }
 

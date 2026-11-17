@@ -1,7 +1,7 @@
 import { describeCause } from "./app-support.ts";
 
 export const APP_ERROR_CAUSES = new WeakMap<TerminalAppError, unknown>();
-export const OWNED_TERMINAL_APP_ERRORS = new WeakSet<object>();
+const OWNED_TERMINAL_APP_ERRORS = new WeakSet<object>();
 export const LIFECYCLE_CANCELLATIONS = new WeakSet<TerminalAppError>();
 export const REQUESTED_CLOSE_CANCELLATIONS = new WeakSet<TerminalAppError>();
 

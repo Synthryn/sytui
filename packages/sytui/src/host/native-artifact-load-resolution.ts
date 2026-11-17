@@ -22,11 +22,3 @@ export function nativeBindingRequestPath(
     throw failure("SYTUI_NATIVE_ARTIFACT_INVALID", "artifactPath must be a string or file URL");
   return isAbsolute(artifactPath) ? artifactPath : resolve(packageRoot, artifactPath);
 }
-
-export function descriptorLoadPath(
-  platform: NodeJS.Platform,
-  fileDescriptor: number,
-): string | null {
-  if (platform === "linux") return `/proc/self/fd/${fileDescriptor}`;
-  return null;
-}

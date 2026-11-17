@@ -38,9 +38,9 @@ export interface BreadcrumbsProps<T = object> extends CollectionSourceProps<T> {
 }
 
 /** A trail of steps, wrapping onto further lines; right-to-left mirrors each line. */
-export const BREADCRUMBS_CLASS_NAME = "flex flex-row flex-wrap gap-1";
+const BREADCRUMBS_CLASS_NAME = "flex flex-row flex-wrap gap-1";
 
-export const BREADCRUMB_SEPARATOR_CLASS_NAME = "text-muted-foreground";
+const BREADCRUMB_SEPARATOR_CLASS_NAME = "text-muted-foreground";
 
 function BreadcrumbItem(props: {
   node: Node<unknown>;

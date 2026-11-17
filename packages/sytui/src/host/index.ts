@@ -380,7 +380,6 @@ export type {
   NativeSealedExecutable,
 } from "./native.ts";
 export {
-  decodeEventBatch,
   decodeSemanticEventBatch,
   EVENT_HEADER_BYTES,
   EVENT_MAGIC,
@@ -398,7 +397,6 @@ export {
   MAX_POINTER_COORDINATE,
   MAX_POINTER_DELTA,
   MAX_VIEWPORT_DIMENSION,
-  SemanticEventDecodeError,
   SemanticEventDecoderError,
 } from "./event-decoder.ts";
 export type {
@@ -508,11 +506,7 @@ export type {
 } from "./platform-adapter.ts";
 export { AccessibilityNativeHostError } from "./accessibility-host-error.ts";
 export type { AccessibilityNativeHostErrorCode } from "./accessibility-host-error.ts";
-export {
-  AccessibilityNativeHost,
-  createAccessibilityNativeHost,
-  createOptionalAccessibilityHost,
-} from "./accessibility-host.ts";
+export { AccessibilityNativeHost, createOptionalAccessibilityHost } from "./accessibility-host.ts";
 export type {
   AccessibilityHostAvailable,
   AccessibilityHostUnavailable,
@@ -527,8 +521,6 @@ export {
   ACCESSIBILITY_LINE_PROTOCOL,
   ACCESSIBILITY_LINE_PROTOCOL_REVISION,
   DEFAULT_ACCESSIBILITY_LINE_TRANSPORT_LIMITS,
-  createAccessibilityLineHost,
-  createAccessibilityLineTransport,
   createLineAccessibilityHost,
   createLineAccessibilityTransport,
   createOptionalLineAccessibilityHost,
@@ -574,13 +566,7 @@ export type {
   TerminalScreenGeometry,
   TerminalScreenOptions,
 } from "./screen.ts";
-export {
-  createRemoteTerminalSession,
-  createSshRemoteSession,
-  RemoteTerminalSession,
-  SshRemoteSession,
-  SshRemoteSessionError,
-} from "./ssh-session.ts";
+export { createSshRemoteSession, SshRemoteSession, SshRemoteSessionError } from "./ssh-session.ts";
 export type {
   SshRemoteSessionClock,
   SshRemoteSessionCapabilities,
@@ -622,9 +608,7 @@ export type {
   SshStreamWriteResult,
 } from "./ssh-transport.ts";
 export {
-  createRemoteTerminalSessionServer,
   createSshSessionServer,
-  SshRemoteSessionServer,
   SshSessionServer,
   SshSessionServerError,
   SSH_SESSION_SERVER_PROTOCOL,

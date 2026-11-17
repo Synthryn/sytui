@@ -12,12 +12,12 @@ import {
 } from "./shared.ts";
 import { isWellFormedUtf16 } from "./text-input-commands.ts";
 
-export const MAX_PROMPT_COMPLETION_CANDIDATES = 512;
-export const MAX_PROMPT_COMPLETION_QUERY_LENGTH = 4_096;
-export const MAX_PROMPT_COMPLETION_ID_LENGTH = 256;
-export const MAX_PROMPT_COMPLETION_LABEL_LENGTH = 4_096;
-export const MAX_PROMPT_COMPLETION_DETAIL_LENGTH = 4_096;
-export const MAX_PROMPT_COMPLETION_INSERT_LENGTH = 16_384;
+const MAX_PROMPT_COMPLETION_CANDIDATES = 512;
+const MAX_PROMPT_COMPLETION_QUERY_LENGTH = 4_096;
+const MAX_PROMPT_COMPLETION_ID_LENGTH = 256;
+const MAX_PROMPT_COMPLETION_LABEL_LENGTH = 4_096;
+const MAX_PROMPT_COMPLETION_DETAIL_LENGTH = 4_096;
+const MAX_PROMPT_COMPLETION_INSERT_LENGTH = 16_384;
 
 export interface PromptCompletionItem {
   readonly id: string;
@@ -27,7 +27,7 @@ export interface PromptCompletionItem {
   readonly disabled?: boolean;
 }
 
-export interface PromptCompletionProviderRequest {
+interface PromptCompletionProviderRequest {
   readonly query: string;
   readonly signal: AbortSignal;
   readonly generation: bigint;

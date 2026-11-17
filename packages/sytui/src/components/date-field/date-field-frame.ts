@@ -53,7 +53,7 @@ export function useValidationBehavior(prop: ValidationBehavior | undefined): Val
   return prop ?? form?.validationBehavior ?? "native";
 }
 
-export const DATE_FIELD_CLASS_NAME = FIELD_STACK;
+const DATE_FIELD_CLASS_NAME = FIELD_STACK;
 
 export interface DateFieldFrameInput {
   props: DateFieldFrameProps;

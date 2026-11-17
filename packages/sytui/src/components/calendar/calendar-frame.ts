@@ -35,7 +35,7 @@ export interface CalendarFrameProps extends RenderProps<CalendarRenderProps> {
   "aria-describedby"?: string | undefined;
 }
 
-export const CALENDAR_CLASS_NAME = "flex-col w-fit";
+const CALENDAR_CLASS_NAME = "flex-col w-fit";
 
 /** The names of the paging buttons; months and dates follow the locale through `Intl`. */
 const calendarString = defineStrings<"previous" | "next">({

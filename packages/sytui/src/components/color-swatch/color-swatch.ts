@@ -31,7 +31,7 @@ export interface ColorSwatchProps extends RenderProps<ColorSwatchRenderProps> {
 export const ColorSwatchContext = createSlotContext<ColorSwatchProps, DirectHandle>();
 
 /** Two cells wide and one tall: square on a terminal's cell shape. */
-export const COLOR_SWATCH_CLASS_NAME = "w-[16px] h-[16px] flex items-center justify-center";
+const COLOR_SWATCH_CLASS_NAME = "w-[16px] h-[16px] flex items-center justify-center";
 
 /** A block of one colour. It is an `img` named by the colour, so a screen reader hears `"vibrant red"`. */
 export function ColorSwatch(props: ColorSwatchProps): ReactElement {

@@ -1,7 +1,1 @@
-export {
-  Dialog,
-  DialogContext,
-  DIALOG_CLASS_NAME,
-  type DialogProps,
-  type DialogRenderProps,
-} from "./dialog.ts";
+export { Dialog, DialogContext, type DialogProps, type DialogRenderProps } from "./dialog.ts";

@@ -7,7 +7,7 @@ import {
   type LengthValue,
 } from "../spec/index.ts";
 
-import type { StyleAttribute, StyleCapabilities } from "./style-types.ts";
+import type { StyleAttribute } from "./style-types.ts";
 import {
   ANSI16_COLOR_NAME_SET,
   type ANSI16_COLOR_NAMES,
@@ -44,14 +44,6 @@ export function validateAttributes(attributes: readonly StyleAttribute[], label:
     if (!STYLE_ATTRIBUTES.includes(attribute)) invalid("a known style attribute", attribute);
     if (unique.has(attribute)) invalid("unique style attributes", attribute);
     unique.add(attribute);
-  }
-}
-
-export function validateCapabilities(capabilities: StyleCapabilities): void {
-  validateColorDepth(capabilities.colorDepth);
-  if (typeof capabilities.mouse !== "boolean") invalid("a boolean mouse capability", "invalid");
-  if (typeof capabilities.reducedMotion !== "boolean") {
-    invalid("a boolean reduced-motion capability", "invalid");
   }
 }
 
@@ -95,14 +87,6 @@ export function validateLength(value: LengthValue, label: string): void {
 export function validateFlexBasis(value: LengthValue, label: string): void {
   if (value.kind === "fraction") invalid("a flex basis without a fraction token", label);
   validateLength(value, label);
-}
-
-export function cloneLength(value: LengthValue): LengthValue {
-  if (value.kind === "auto") return Object.freeze({ kind: "auto" });
-  if (value.kind === "cells") return Object.freeze({ kind: "cells", value: value.value });
-  if (value.kind === "percent")
-    return Object.freeze({ kind: "percent", basisPoints: value.basisPoints });
-  return Object.freeze({ kind: "fraction", weight: value.weight });
 }
 
 export function validateUtilityToken(token: string): void {
@@ -199,12 +183,6 @@ function parseHexColor(hex: string): ParsedTerminalColor | null {
   });
 }
 
-/** Return the straight alpha of a translucent truecolor literal, if any. */
-export function terminalColorAlpha(value: string): number | null {
-  const parsed = parseTerminalColor(value);
-  return parsed?.kind === "truecolor" && parsed.alpha !== undefined ? parsed.alpha : null;
-}
-
 function isAnsi16ColorName(value: string): value is Ansi16ColorName {
   return ANSI16_COLOR_NAME_SET.has(value);
 }
@@ -258,7 +236,7 @@ export class StyleInputError extends Error {
 }
 
 /** Return the canonical ContractError code for one style boundary failure. */
-export function canonicalStyleFailureCode(error: StyleInputError): ContractErrorCode {
+function canonicalStyleFailureCode(error: StyleInputError): ContractErrorCode {
   if (error.code === "SYTUI_BOUNDARY_CYCLE") return "SYTUI_STYLE_CYCLE";
   if (error.code === "SYTUI_BOUNDARY_LIMIT_EXCEEDED") return "SYTUI_STYLE_LIMIT_EXCEEDED";
   if (error.code === "SYTUI_REQUIRED_FEATURE_UNAVAILABLE") {
@@ -300,24 +278,6 @@ export function limit(label: string, received: number): never {
     `${label} within the SyTUI style limit`,
     `${label}=${String(received)}`,
     "reduce the style input or configured cache limit and retry",
-  );
-}
-
-export function unavailable(feature: string): never {
-  throw new StyleInputError(
-    "SYTUI_REQUIRED_FEATURE_UNAVAILABLE",
-    feature,
-    "unsupported",
-    "remove the required capability variant or select a supported terminal profile",
-  );
-}
-
-export function unsupportedProperty(property: string, received: string): never {
-  throw new StyleInputError(
-    "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-    `a terminal-supported ${property} utility`,
-    received,
-    "replace the unsupported property with a terminal-supported utility and retry",
   );
 }
 

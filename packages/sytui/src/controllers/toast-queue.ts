@@ -14,15 +14,15 @@ import {
 } from "./shared.ts";
 
 /** Semantic tones understood by the framework's transient feedback surfaces. */
-export type ToastQueueTone = "danger" | "info" | "success" | "warning";
+type ToastQueueTone = "danger" | "info" | "success" | "warning";
 
 export const MAX_TOAST_QUEUE_ITEMS = 64;
-export const DEFAULT_TOAST_QUEUE_ITEMS = 5;
-export const MAX_TOAST_QUEUE_ID_LENGTH = 256;
-export const MAX_TOAST_QUEUE_TITLE_LENGTH = 4_096;
-export const MAX_TOAST_QUEUE_MESSAGE_LENGTH = 65_536;
-export const MAX_TOAST_QUEUE_DESCRIPTION_LENGTH = 65_536;
-export const MAX_TOAST_QUEUE_TIMEOUT_MS = 86_400_000;
+const DEFAULT_TOAST_QUEUE_ITEMS = 5;
+const MAX_TOAST_QUEUE_ID_LENGTH = 256;
+const MAX_TOAST_QUEUE_TITLE_LENGTH = 4_096;
+const MAX_TOAST_QUEUE_MESSAGE_LENGTH = 65_536;
+const MAX_TOAST_QUEUE_DESCRIPTION_LENGTH = 65_536;
+const MAX_TOAST_QUEUE_TIMEOUT_MS = 86_400_000;
 
 /** A cancellable timer supplied by a host or deterministic test scheduler. */
 export interface ToastQueueTimer {

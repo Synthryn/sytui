@@ -24,19 +24,6 @@ import {
   adaptStepReceipt,
   adaptWriteReceipt,
 } from "./receipt-boundary.ts";
-export {
-  createSytuiFailureDiagnostic,
-  isSytuiFailureDiagnostic,
-  MAX_LOCAL_FAILURE_DIAGNOSTIC_BYTES,
-  MAX_LOCAL_FAILURE_DIAGNOSTIC_DEPTH,
-  MAX_LOCAL_FAILURE_DIAGNOSTIC_TEXT_BYTES,
-} from "./error-diagnostics.ts";
-export type {
-  SytuiFailureDiagnostic,
-  SytuiFailureDiagnosticCategory,
-  SytuiFailureDiagnosticOptions,
-  SytuiFailureDiagnosticStage,
-} from "./error-diagnostics.ts";
 
 const PUBLIC_FAILURE_CODE = "SYTUI_APP_FAILURE";
 const PUBLIC_FAILURE_REMEDY = "review the application error and try again";

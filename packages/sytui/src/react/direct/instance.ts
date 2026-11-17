@@ -2,7 +2,7 @@ import { ReactHostError } from "../host-props.ts";
 import type { DirectInstance, DirectKind, NodeAllocator } from "./contract.ts";
 
 /** The transparent host element a `ThemeProvider` renders: it names a theme scope and has no native node. */
-export const SCOPE_TYPE = "theme-scope";
+const SCOPE_TYPE = "theme-scope";
 
 /** Host types the direct path renders itself. */
 const NATIVE_KINDS: ReadonlyMap<string, DirectKind> = new Map<string, DirectKind>([

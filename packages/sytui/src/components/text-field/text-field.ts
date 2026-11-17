@@ -69,7 +69,7 @@ export interface TextFieldProps extends TextFieldBaseProps, RenderProps<TextFiel
 
 export const TextFieldContext = createSlotContext<TextFieldProps, DirectHandle>();
 
-export const TEXT_FIELD_CLASS_NAME = FIELD_STACK;
+const TEXT_FIELD_CLASS_NAME = FIELD_STACK;
 
 /** What a field passes its input(s): value, naming, focus and validation state. */
 export function fieldInputProps(

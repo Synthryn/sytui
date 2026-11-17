@@ -1,7 +1,1 @@
-export {
-  Sheet,
-  SHEET_CLASS_NAME,
-  type SheetProps,
-  type SheetRenderProps,
-  type SheetSide,
-} from "./sheet.ts";
+export { Sheet, type SheetProps, type SheetRenderProps, type SheetSide } from "./sheet.ts";

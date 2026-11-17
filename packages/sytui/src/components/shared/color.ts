@@ -101,8 +101,6 @@ export const THUMB_GLYPH = "◆";
 export const THUMB_FOCUS_GLYPH = "◈";
 
 /** Cells are 8 px wide and 16 px tall; sizes in `px` utilities and `style` count that way. */
-export const CELL_WIDTH = 8;
-export const CELL_HEIGHT = 16;
 
 /**
  * `props` for a component whose render props lack the colour: the function forms of `className`,

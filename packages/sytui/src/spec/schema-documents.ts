@@ -9,15 +9,7 @@ import { TRACES_SCHEMA } from "./schema-traces.ts";
 import type { JsonSchemaDocument, JsonSchemaNode } from "./schema-types.ts";
 
 export type { JsonSchemaDocument, JsonSchemaNode } from "./schema-types.ts";
-export {
-  ACCESSIBILITY_SCHEMA,
-  CELL_FRAME_SCHEMA,
-  CORE_SCHEMA,
-  EVENTS_SCHEMA,
-  SCENARIOS_SCHEMA,
-  TERMINAL_TRANSACTION_SCHEMA,
-  TRACES_SCHEMA,
-};
+export { SCENARIOS_SCHEMA };
 
 export type ContractSchemaId =
   | "AccessibilitySnapshot"

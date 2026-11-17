@@ -13,7 +13,7 @@ export type { CanvasShape };
 
 export const MAX_CANVAS_CELLS = 512;
 export const MAX_CANVAS_ALT_LENGTH = 4096;
-export const CANVAS_CLASS_NAME = "overflow-hidden";
+const CANVAS_CLASS_NAME = "overflow-hidden";
 
 export interface CanvasProps extends Omit<RenderProps<RenderValues>, "children"> {
   id?: string;

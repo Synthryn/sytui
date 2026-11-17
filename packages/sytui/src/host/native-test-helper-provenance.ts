@@ -124,7 +124,7 @@ export function validateHandshake(
   }
 }
 
-export function expectedCargoArgs(
+function expectedCargoArgs(
   target: string | undefined,
   profile: "debug" | "release",
 ): readonly string[] {
@@ -139,7 +139,7 @@ export function expectedCargoArgs(
   ];
 }
 
-export function isProtocolRevision(value: unknown): boolean {
+function isProtocolRevision(value: unknown): boolean {
   return (
     isRecord(value) &&
     value.major === HELPER_PROTOCOL_REVISION.major &&

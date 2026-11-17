@@ -41,7 +41,7 @@ export interface TabListProps<T = object> extends CollectionSourceProps<T> {
   ref?: Ref<DirectHandle>;
 }
 
-export const TAB_LIST_CLASS_NAMES = {
+const TAB_LIST_CLASS_NAMES = {
   horizontal: "flex flex-row gap-1",
   vertical: "flex flex-col",
 } as const;

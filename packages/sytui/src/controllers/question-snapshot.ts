@@ -8,7 +8,7 @@ export interface QuestionOption {
 }
 
 /** One prompt in a question request. */
-export interface QuestionPrompt {
+interface QuestionPrompt {
   readonly question: string;
   readonly header?: string;
   readonly options: readonly QuestionOption[];
@@ -56,9 +56,6 @@ export interface QuestionDraft {
   readonly answers: readonly QuestionAnswer[];
 }
 
-/** Backwards-friendly name for consumers that call resolved entries records. */
-export type QuestionRecord = QuestionHistoryEntry;
-
 export interface QuestionQueueOptions {
   readonly pending?: readonly QuestionRequest[];
   readonly history?: readonly QuestionHistoryEntry[];
@@ -87,7 +84,7 @@ export interface QuestionAction {
   readonly optionIndex?: number;
 }
 
-export type QuestionCommandId =
+type QuestionCommandId =
   | "question.select"
   | "question.reply"
   | "question.cancel"

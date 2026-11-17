@@ -132,7 +132,7 @@ export function useSelectionControl(input: UseSelectionControlInput): SelectionC
 }
 
 /** The props of the root element a selection control renders. */
-export interface SelectionRootProps<Values extends RenderValues> extends RenderProps<Values> {
+interface SelectionRootProps<Values extends RenderValues> extends RenderProps<Values> {
   id?: string | undefined;
   "aria-label"?: string | undefined;
   "aria-labelledby"?: string | undefined;

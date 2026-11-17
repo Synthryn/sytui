@@ -25,7 +25,7 @@ import {
 export { MAX_TERMINAL_SURFACE_COLUMNS, MAX_TERMINAL_SURFACE_ROWS };
 export type { CellSurface, CellSurfaceFrame, TerminalSurfaceState };
 
-export const TERMINAL_SURFACE_CLASS_NAME = "flex-col overflow-hidden";
+const TERMINAL_SURFACE_CLASS_NAME = "flex-col overflow-hidden";
 
 export interface TerminalSurfaceRenderProps extends RenderValues {
   /** The surface shows no frame: loading, failed, closed or unsupported. */

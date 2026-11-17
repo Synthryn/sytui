@@ -49,7 +49,7 @@ export interface NativeTestWorkerCompletionPhases {
   readonly dominantMicros: number;
 }
 
-export interface NativeTestReadinessCounters {
+interface NativeTestReadinessCounters {
   readonly readinessReadCount: number;
   readonly firstReadyEdgeCount: number;
   readonly workerReadyPublicationCount: number;
