@@ -139,6 +139,8 @@ mod model;
 mod mutation;
 mod native_text_cache;
 mod programs;
+#[cfg(test)]
+mod retention_tests;
 mod rich_residency;
 mod snapshot;
 #[cfg(test)]

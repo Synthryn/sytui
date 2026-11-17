@@ -7,17 +7,31 @@ use sytui_protocol::{HostHandle, NodeGeneration, NodeId, SessionId};
 
 use crate::{EngineError, EngineResult};
 
+/// Released slots kept exactly (with their generation); older ones are folded into `retired`.
+const MAX_RELEASED_SLOTS: usize = 256;
+/// Folded id ranges kept; past this the oldest range absorbs its successor, gaps included.
+const MAX_RETIRED_RANGES: usize = 1024;
+
 /// A session-owned arena for opaque host-node handles.
 ///
 /// Node identifiers may be reused after release, but their generation always
 /// advances. A handle from an earlier generation therefore cannot address a
 /// later occupant of the same slot.
+///
+/// Hosts that mint a fresh node id per mount never reuse one, so released slots are not kept
+/// forever: past [`MAX_RELEASED_SLOTS`] the oldest fold into `retired` id ranges that remember
+/// only the highest released generation.
 #[derive(Clone, Debug)]
 pub struct HandleArena {
     session: SessionId,
     next_node: u64,
     slots: BTreeMap<NodeId, HandleSlot>,
     free: BTreeSet<NodeId>,
+    /// Release sequence to node, oldest first; one entry per `Released` slot.
+    released: BTreeMap<u64, NodeId>,
+    release_sequence: u64,
+    /// Folded ranges: start id to (end id, highest generation released inside).
+    retired: BTreeMap<u64, (u64, u64)>,
     disposed: bool,
 }
 
@@ -37,6 +51,9 @@ impl HandleArena {
             next_node: next_node.get(),
             slots: BTreeMap::new(),
             free: BTreeSet::new(),
+            released: BTreeMap::new(),
+            release_sequence: 0,
+            retired: BTreeMap::new(),
             disposed: false,
         }
     }
@@ -88,6 +105,7 @@ impl HandleArena {
                 .ok_or_else(|| EngineError::internal("handle arena free slot disappeared"))?;
             let generation = next_generation(slot.generation)?;
             self.free.remove(&node);
+            self.released.remove(&slot.released_at);
             slot.generation = generation;
             slot.state = state;
             return Ok(HostHandle::new(self.session, node, generation));
@@ -129,8 +147,7 @@ impl HandleArena {
             slot.state = SlotState::Retired;
             return Ok(());
         }
-        slot.state = SlotState::Released;
-        self.free.insert(handle.node());
+        self.mark_released(handle.node());
         Ok(())
     }
 
@@ -149,6 +166,14 @@ impl HandleArena {
         self.check_session(handle.session())?;
         match self.slots.get_mut(&handle.node()) {
             None => {
+                if self
+                    .retired_generation(handle.node())
+                    .is_some_and(|floor| handle.generation().get() <= floor)
+                {
+                    return Err(EngineError::invalid_state(
+                        "node handle generation cannot be reused",
+                    ));
+                }
                 self.slots.insert(handle.node(), HandleSlot::new(handle.generation()));
                 if handle.node().get() >= self.next_node && handle.node().get() < u64::MAX {
                     self.next_node = handle.node().get() + 1;
@@ -185,6 +210,7 @@ impl HandleArena {
                 slot.generation = expected;
                 slot.state = SlotState::Live;
                 self.free.remove(&handle.node());
+                self.released.remove(&slot.released_at);
                 Ok(())
             }
         }
@@ -233,9 +259,69 @@ impl HandleArena {
             slot.state = SlotState::Retired;
             return Err(EngineError::invalid_state("node handle generation overflow"));
         }
-        slot.state = SlotState::Released;
-        self.free.insert(handle.node());
+        self.mark_released(handle.node());
         Ok(())
+    }
+
+    /// Marks a slot released, then folds the oldest released slots past the retention bound.
+    fn mark_released(&mut self, node: NodeId) {
+        self.release_sequence += 1;
+        if let Some(slot) = self.slots.get_mut(&node) {
+            slot.state = SlotState::Released;
+            slot.released_at = self.release_sequence;
+        }
+        self.free.insert(node);
+        self.released.insert(self.release_sequence, node);
+        while self.released.len() > MAX_RELEASED_SLOTS {
+            let Some((_, oldest)) = self.released.pop_first() else { break };
+            self.free.remove(&oldest);
+            if let Some(slot) = self.slots.remove(&oldest) {
+                self.retire(oldest.get(), slot.generation.get());
+            }
+        }
+    }
+
+    /// Folds one dropped id into the retired ranges, merging adjacent ones.
+    fn retire(&mut self, id: u64, generation: u64) {
+        let (mut start, mut end, mut floor) = (id, id, generation);
+        if let Some((&before, &(before_end, before_floor))) = self.retired.range(..=id).next_back()
+        {
+            if before_end >= id {
+                if let Some((_, range_floor)) = self.retired.get_mut(&before) {
+                    *range_floor = (*range_floor).max(generation);
+                }
+                return;
+            }
+            if before_end.checked_add(1) == Some(id) {
+                (start, floor) = (before, floor.max(before_floor));
+                self.retired.remove(&before);
+            }
+        }
+        if let Some((after_end, after_floor)) =
+            id.checked_add(1).and_then(|next| self.retired.remove(&next))
+        {
+            (end, floor) = (after_end, floor.max(after_floor));
+        }
+        self.retired.insert(start, (end, floor));
+        while self.retired.len() > MAX_RETIRED_RANGES {
+            let (Some((first, (_, first_floor))), Some((_, (next_end, next_floor)))) =
+                (self.retired.pop_first(), self.retired.pop_first())
+            else {
+                break;
+            };
+            self.retired.insert(first, (next_end, first_floor.max(next_floor)));
+        }
+    }
+
+    fn retired_generation(&self, node: NodeId) -> Option<u64> {
+        let (_, &(end, floor)) = self.retired.range(..=node.get()).next_back()?;
+        (end >= node.get()).then_some(floor)
+    }
+
+    /// Entries retained across every table; stays bounded for hosts that never reuse ids.
+    #[cfg(test)]
+    pub(crate) fn retained_entries(&self) -> usize {
+        self.slots.len() + self.free.len() + self.released.len() + self.retired.len()
     }
 
     /// Disposes the arena and invalidates every outstanding handle.
@@ -250,6 +336,8 @@ impl HandleArena {
         self.disposed = true;
         self.slots.clear();
         self.free.clear();
+        self.released.clear();
+        self.retired.clear();
         Ok(())
     }
 
@@ -282,6 +370,8 @@ enum SlotState {
 struct HandleSlot {
     generation: NodeGeneration,
     state: SlotState,
+    /// Release sequence while `Released`; keys this slot in `HandleArena::released`.
+    released_at: u64,
 }
 
 impl HandleSlot {
@@ -290,7 +380,7 @@ impl HandleSlot {
     }
 
     const fn with_state(generation: NodeGeneration, state: SlotState) -> Self {
-        Self { generation, state }
+        Self { generation, state, released_at: 0 }
     }
 }
 
@@ -335,6 +425,38 @@ mod tests {
         let stale = arena.validate(first).expect_err("old generation must be stale");
         assert_eq!(stale.kind(), EngineErrorKind::InvalidState);
         assert!(stale.message().contains("stale"));
+    }
+
+    #[test]
+    fn fragmented_release_keeps_retired_ranges_bounded() {
+        let mut arena = HandleArena::new(session_id(1));
+        // Odd ids stay live, so no two released ids are ever adjacent.
+        for node in (1..=20_000).step_by(2) {
+            arena.register(handle(1, node, 1)).expect("live");
+            arena.register(handle(1, node + 1, 1)).expect("churned");
+            arena.release(handle(1, node + 1, 1)).expect("release");
+        }
+        assert!(arena.retained_entries() <= 10_000 + super::MAX_RELEASED_SLOTS * 3 + 1_025);
+        assert!(arena.register(handle(1, 2, 1)).is_err());
+    }
+
+    #[test]
+    fn fresh_id_churn_keeps_arena_bounded_and_stale_ids_unregistrable() {
+        let mut arena = HandleArena::new(session_id(1));
+        for node in 1..=5_000 {
+            let live = handle(1, node, 1);
+            arena.register(live).expect("fresh id registers");
+            arena.release(live).expect("release");
+        }
+        assert!(arena.retained_entries() <= super::MAX_RELEASED_SLOTS * 3 + 1);
+        let old = arena.register(handle(1, 10, 1)).expect_err("folded id keeps its generation");
+        assert!(old.message().contains("cannot be reused"));
+        arena.register(handle(1, 10, 2)).expect("a later generation of a folded id registers");
+        let recent = handle(1, 5_000, 1);
+        arena
+            .register(handle(1, 5_000, 2))
+            .expect("recent released id keeps exact next generation");
+        assert!(arena.validate(recent).is_err());
     }
 
     #[test]
