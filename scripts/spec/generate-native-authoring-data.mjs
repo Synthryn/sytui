@@ -38,7 +38,7 @@ function numericTable(name, values) {
         throw new Error(`invalid authoring rank or breakpoint: ${key}`);
       return `    (${JSON.stringify(key)}, ${String(value).replace(/\B(?=(?:\d{3})+$)/gu, "_")}),`;
     });
-  const declaration = `pub(super) const ${name}: &[(&str, u32)] =`;
+  const declaration = `pub const ${name}: &[(&str, u32)] =`;
   const compact = `&[${rows.map((row) => row.trim().slice(0, -1)).join(", ")}];`;
   if (declaration.length + compact.length + 1 <= 100) return `${declaration} ${compact}\n`;
   if (compact.length + 4 <= 100) return `${declaration}\n    ${compact}\n`;
@@ -46,14 +46,14 @@ function numericTable(name, values) {
 }
 const generated =
   `// Generated from the first-party color and variant authoring data.\n` +
-  `pub(super) const PALETTE: &[(&str, &str)] = &[\n${palette.join("\n")}\n];\n\n` +
+  `pub const PALETTE: &[(&str, &str)] = &[\n${palette.join("\n")}\n];\n\n` +
   numericTable("VARIANT_ORDER", TAILWIND_VARIANT_CASCADE_ORDER) +
   "\n" +
   numericTable("VIEWPORT_BREAKPOINTS", DEFAULT_STYLE_BREAKPOINTS) +
   "\n" +
   numericTable("CONTAINER_BREAKPOINTS", DEFAULT_STYLE_CONTAINER_BREAKPOINTS) +
   "\n" +
-  `pub(super) const CSS_COLOR_NAMES: &[&str] = &[\n${[...CSS_COLOR_NAMES]
+  `pub const CSS_COLOR_NAMES: &[&str] = &[\n${[...CSS_COLOR_NAMES]
     .toSorted()
     .map((name) => `    ${JSON.stringify(name)},`)
     .join("\n")}\n];\n`;
