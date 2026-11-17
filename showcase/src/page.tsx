@@ -50,17 +50,20 @@ const column = (cells: number): { width: string } => ({ width: `${String(cells)}
 /** A heading with room above; the page's sections carry a rule, sub-examples only a lighter heading. */
 export function Section({
   title,
+  label = title,
   level = 2,
   children,
 }: {
   title: string;
+  /** The region's accessible name, when it must differ from the heading (a part's "Props"). */
+  label?: string;
   level?: 2 | 3;
   children: ReactNode;
 }): ReactElement {
   return (
     <view
       className={`flex flex-col ${level === 2 ? "mt-2" : "mt-1"}`}
-      aria-label={title}
+      aria-label={label}
       {...ROLE.region}
     >
       <Heading
@@ -230,19 +233,17 @@ function Example({
   Demo,
   source,
   title,
+  label = title === undefined ? "Example" : `${title} example`,
   clipboard,
 }: {
   Demo: () => ReactElement;
   source: string | undefined;
   title?: string;
+  label?: string;
   clipboard?: Clipboard;
 }): ReactElement {
   return (
-    <view
-      className={FRAME}
-      aria-label={title === undefined ? "Example" : `${title} example`}
-      {...ROLE.region}
-    >
+    <view className={FRAME} aria-label={label} {...ROLE.region}>
       <Stage>
         <Demo />
       </Stage>
@@ -255,21 +256,33 @@ function Example({
 
 function Variants({
   doc,
+  nested,
   clipboard,
 }: {
   doc: ComponentDoc;
+  nested: boolean;
   clipboard?: Clipboard;
 }): ReactElement | null {
   const variants = doc.variants ?? [];
   if (variants.length === 0) return null;
   return (
-    <Section title="Examples">
+    <Section
+      title="Examples"
+      label={nested ? `${doc.name} examples` : "Examples"}
+      level={nested ? 3 : 2}
+    >
       {variants.map(({ title, Demo, source }) => (
-        <Section key={`${doc.slug}:${title}`} title={title} level={3}>
+        <Section
+          key={`${doc.slug}:${title}`}
+          title={title}
+          label={`${doc.name} ${title}`}
+          level={3}
+        >
           <Example
             Demo={Demo}
             source={source}
             title={title}
+            label={`${doc.name} ${title} example`}
             {...(clipboard ? { clipboard } : {})}
           />
         </Section>
@@ -435,7 +448,64 @@ function Accessibility({ a11y }: { a11y: ComponentDoc["a11y"] }): ReactElement {
   );
 }
 
-/** The documentation page of one component. */
+/**
+ * The reference sections of one doc. A part's sit one heading level down and carry its name in
+ * their region labels, so a page that documents several parts has no two regions of one name.
+ */
+function Reference({ doc, nested }: { doc: ComponentDoc; nested: boolean }): ReactElement {
+  const level = nested ? 3 : 2;
+  const label = (title: string): string => (nested ? `${doc.name} ${title.toLowerCase()}` : title);
+  return (
+    <>
+      {doc.props.length === 0 ? null : (
+        <Section title="Props" label={label("Props")} level={level}>
+          <DocTable rows={doc.props} />
+        </Section>
+      )}
+      {doc.renderProps.length === 0 ? null : (
+        <Section title="Render props" label={label("Render props")} level={level}>
+          <DocTable rows={doc.renderProps} />
+        </Section>
+      )}
+      {doc.dataAttributes.length === 0 ? null : (
+        <Section title="Data attributes" label={label("Data attributes")} level={level}>
+          <DocTable rows={doc.dataAttributes} />
+        </Section>
+      )}
+      {doc.keys.length === 0 ? null : (
+        <Section title="Keyboard" label={label("Keyboard")} level={level}>
+          <Keys keys={doc.keys} />
+        </Section>
+      )}
+      <Section title="Accessibility" label={label("Accessibility")} level={level}>
+        <Accessibility a11y={doc.a11y} />
+      </Section>
+    </>
+  );
+}
+
+/** The first sentence of a description. */
+const lead = (text: string): string => text.split(/(?<=[.!?])\s/u)[0] ?? text;
+
+/** A sub-component documented on its parent's page: its own description, example and reference. */
+function Part({ doc, clipboard }: { doc: ComponentDoc; clipboard?: Clipboard }): ReactElement {
+  return (
+    <Section title={doc.name}>
+      <Rich text={doc.description} />
+      <Example
+        key={doc.slug}
+        Demo={doc.Demo}
+        source={doc.source}
+        label={`${doc.name} example`}
+        {...(clipboard ? { clipboard } : {})}
+      />
+      <Variants doc={doc} nested {...(clipboard ? { clipboard } : {})} />
+      <Reference doc={doc} nested />
+    </Section>
+  );
+}
+
+/** The documentation page of one component and the parts it owns. */
 export function DocPage({
   doc,
   clipboard,
@@ -450,6 +520,7 @@ export function DocPage({
   const measured = useContext(PanelWidth);
   const columns = useRenderContext().viewport.columns;
   const width = Math.min(112, measured ?? columns);
+  const parts = doc.parts ?? [];
   return (
     <WidthContext.Provider value={width}>
       <view
@@ -471,30 +542,21 @@ export function DocPage({
           source={doc.source}
           {...(clipboard ? { clipboard } : {})}
         />
-        <Variants doc={doc} {...(clipboard ? { clipboard } : {})} />
-        {doc.props.length === 0 ? null : (
-          <Section title="Props">
-            <DocTable rows={doc.props} />
+        {parts.length === 0 ? null : (
+          <Section title="Anatomy">
+            <DocTable
+              rows={[doc, ...parts].map((entry) => ({
+                name: entry.name,
+                description: lead(entry.description),
+              }))}
+            />
           </Section>
         )}
-        {doc.renderProps.length === 0 ? null : (
-          <Section title="Render props">
-            <DocTable rows={doc.renderProps} />
-          </Section>
-        )}
-        {doc.dataAttributes.length === 0 ? null : (
-          <Section title="Data attributes">
-            <DocTable rows={doc.dataAttributes} />
-          </Section>
-        )}
-        {doc.keys.length === 0 ? null : (
-          <Section title="Keyboard">
-            <Keys keys={doc.keys} />
-          </Section>
-        )}
-        <Section title="Accessibility">
-          <Accessibility a11y={doc.a11y} />
-        </Section>
+        <Variants doc={doc} nested={false} {...(clipboard ? { clipboard } : {})} />
+        <Reference doc={doc} nested={false} />
+        {parts.map((part) => (
+          <Part key={part.slug} doc={part} {...(clipboard ? { clipboard } : {})} />
+        ))}
       </view>
     </WidthContext.Provider>
   );

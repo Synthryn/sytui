@@ -1,9 +1,29 @@
 import type { ComponentDoc } from "../shared/doc.ts";
+import { Button } from "../button/button.ts";
+import { Popover } from "../popover/popover.ts";
 import { Menu } from "./menu.ts";
 import { MenuItem } from "./menu-item.ts";
+import { MenuTrigger } from "./menu-trigger.ts";
 
 // #region demo
 const Demo = () => (
+  <MenuTrigger>
+    <Button>Edit</Button>
+    <Popover>
+      <Menu aria-label="Edit">
+        <MenuItem id="cut">Cut</MenuItem>
+        <MenuItem id="copy">Copy</MenuItem>
+        <MenuItem id="paste" isDisabled>
+          Paste
+        </MenuItem>
+      </Menu>
+    </Popover>
+  </MenuTrigger>
+);
+// #endregion
+
+// #region variant: Selection
+const Selection = () => (
   <Menu aria-label="Edit" selectionMode="single" defaultSelectedKeys={["copy"]}>
     <MenuItem id="cut">Cut</MenuItem>
     <MenuItem id="copy">Copy</MenuItem>
@@ -30,6 +50,19 @@ export default {
     "A list of commands that runs an item's action or selects it, then closes. Put it in a Popover under a MenuTrigger; it is one Tab stop and the arrow keys and typing move focus.",
   Demo,
   variants: [
+    {
+      title: "Selection",
+      Demo: Selection,
+      source: `const Selection = () => (
+  <Menu aria-label="Edit" selectionMode="single" defaultSelectedKeys={["copy"]}>
+    <MenuItem id="cut">Cut</MenuItem>
+    <MenuItem id="copy">Copy</MenuItem>
+    <MenuItem id="paste" isDisabled>
+      Paste
+    </MenuItem>
+  </Menu>
+);`,
+    },
     {
       title: "Empty",
       Demo: Empty,
@@ -158,12 +191,17 @@ export default {
     ],
   },
   source: `const Demo = () => (
-  <Menu aria-label="Edit" selectionMode="single" defaultSelectedKeys={["copy"]}>
-    <MenuItem id="cut">Cut</MenuItem>
-    <MenuItem id="copy">Copy</MenuItem>
-    <MenuItem id="paste" isDisabled>
-      Paste
-    </MenuItem>
-  </Menu>
+  <MenuTrigger>
+    <Button>Edit</Button>
+    <Popover>
+      <Menu aria-label="Edit">
+        <MenuItem id="cut">Cut</MenuItem>
+        <MenuItem id="copy">Copy</MenuItem>
+        <MenuItem id="paste" isDisabled>
+          Paste
+        </MenuItem>
+      </Menu>
+    </Popover>
+  </MenuTrigger>
 );`,
 } satisfies ComponentDoc;

@@ -1,6 +1,7 @@
-/** What the filter reads of a page: its name. */
+/** What the filter reads of a page: its name, and the names of the parts it documents. */
 export interface Named {
   readonly name: string;
+  readonly parts?: readonly Named[] | undefined;
 }
 
 /** Whether `query` is a subsequence of `text`. */
@@ -16,9 +17,9 @@ function subsequence(query: string, text: string): boolean {
  * last letter (`bs` finds Breadcrumbs), the start of any word, any part of the name or the last
  * letters of its words (`gt` finds TagList), then its letters in order.
  */
-function rank(doc: Named, query: string): number | null {
-  const name = doc.name.toLowerCase();
-  const words = (doc.name.match(/[A-Z][a-z0-9]*|[a-z0-9]+/gu) ?? [doc.name]).map((word) =>
+function rankName(docName: string, query: string): number | null {
+  const name = docName.toLowerCase();
+  const words = (docName.match(/[A-Z][a-z0-9]*|[a-z0-9]+/gu) ?? [docName]).map((word) =>
     word.toLowerCase(),
   );
   const initials = words.map((word) => word[0]).join("");
@@ -38,6 +39,21 @@ function rank(doc: Named, query: string): number | null {
   if (words.some((word) => word.startsWith(query))) return 2;
   if (name.includes(query) || (query.length > 1 && query === finals)) return 3;
   return subsequence(query, name) ? 4 : null;
+}
+
+/** Added to the rank of a match on a part's name, so a page that is named by the query comes first. */
+const PART_PENALTY = 5;
+
+/** The best rank of the page's own name or of the name of one of its parts (`menuitem` finds Menu). */
+function rank(doc: Named, query: string): number | null {
+  const ranks = [
+    rankName(doc.name, query),
+    ...(doc.parts ?? []).map((part) => {
+      const at = rankName(part.name, query);
+      return at === null ? null : at + PART_PENALTY;
+    }),
+  ].filter((at) => at !== null);
+  return ranks.length === 0 ? null : Math.min(...ranks);
 }
 
 /** Whether `doc` is a part of another component (TableBody of Table, not Tabs of Tab), which ranks behind it. */

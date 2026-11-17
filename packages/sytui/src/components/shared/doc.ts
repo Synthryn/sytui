@@ -45,6 +45,11 @@ export interface ComponentDoc {
   a11y: { role: string; name: string; states: string[]; notes: string[] };
   /** Copyable code: the `#region demo` text of the doc module. */
   source: string;
+  /**
+   * Sub-components documented as sections of this page instead of pages of their own (`MenuItem`
+   * under `Menu`). Only the registry sets it; a part has no parts.
+   */
+  parts?: readonly ComponentDoc[];
 }
 
 /** The marker lines `source` is cut between. */

@@ -1,7 +1,9 @@
+import { readdirSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 import { render, type RenderResult } from "sytui/testing";
 import { componentThemeCss } from "sytui";
-import { COMPONENT_DOCS, GROUP_ORDER } from "sytui/_internal/docs";
+import { ALL_COMPONENT_DOCS, COMPONENT_DOCS, GROUP_ORDER } from "sytui/_internal/docs";
 import { ENTRIES, Showcase, filterDocs, type Entry } from "../src/index.tsx";
 
 const SIZES = [40, 80, 150] as const;
@@ -67,7 +69,45 @@ describe("filter", () => {
   });
 });
 
+describe("page grouping", () => {
+  it("documents every doc module as a section of exactly one page", () => {
+    const root = fileURLToPath(new URL("../../packages/sytui/src/components", import.meta.url));
+    const modules = readdirSync(root, { recursive: true, encoding: "utf8" }).filter((file) =>
+      file.endsWith(".doc.tsx"),
+    );
+    expect(ALL_COMPONENT_DOCS).toHaveLength(modules.length);
+    const slugs = ALL_COMPONENT_DOCS.map((doc) => doc.slug);
+    expect(new Set(slugs).size).toBe(slugs.length);
+    for (const family of COMPONENT_DOCS) {
+      for (const part of family.parts ?? []) expect(part.parts, part.name).toBeUndefined();
+    }
+  });
+
+  it("searches the parts of a page by name", () => {
+    expect(filterDocs(ENTRIES, "MenuItem")[0]?.slug).toBe("menu");
+    expect(filterDocs(ENTRIES, "TableBody")[0]?.slug).toBe("table");
+  });
+
+  it("leads the Menu page with a trigger that opens the menu", async () => {
+    const view = await mount(110, 60, "menu");
+    const items = (): number => view.frame().split("Cut").length - 1;
+    const before = items();
+    await view.user.press(view.getByRole("button", { name: "Edit" }));
+    // The Selection example below and the code of both draw "Cut" already; the open menu adds one.
+    expect(items()).toBe(before + 1);
+  });
+});
+
 describe("sidebar", () => {
+  it("lists one entry per page and none for the parts it owns", async () => {
+    const view = await mount(100, 90);
+    for (const family of COMPONENT_DOCS) {
+      expect(view.queryByRole("link", { name: family.name }), family.name).not.toBeNull();
+      for (const part of family.parts ?? [])
+        expect(view.queryByRole("link", { name: part.name }), part.name).toBeNull();
+    }
+  });
+
   it("lists every component under its group", async () => {
     const view = await mount(100, 90);
     for (const group of GROUP_ORDER) {
@@ -230,6 +270,14 @@ describe("every documentation page", () => {
             `${doc.name} ${section}`,
           ).toBe(shown);
         expect(view.frame().includes(doc.description.slice(0, 20)), doc.name).toBe(true);
+        // Each part is a section of its page, with its own example.
+        for (const part of doc.parts ?? []) {
+          expect(view.queryByRole("region", { name: part.name }), part.name).not.toBeNull();
+          expect(
+            view.queryByRole("region", { name: `${part.name} example` }),
+            part.name,
+          ).not.toBeNull();
+        }
       }
     });
   }
