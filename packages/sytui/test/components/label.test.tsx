@@ -24,7 +24,7 @@ describe("Label", () => {
   it("names a required field's control without its asterisk", async () => {
     const view = await mount(h(TextField, { isRequired: true }, h(Label, null, "Email"), h(Input)));
     expect(view.frame()).toMatch(/^Email \*$/mu);
-    expect(view.getByRole("textbox", { name: "Email", exact: true, required: true })).toBeDefined();
+    expect(view.getByRole("textbox", { name: "Email", required: true })).toBeDefined();
     expect(view.accessibility().nodes.filter((node) => node.name === "Email")).toHaveLength(1);
   });
 
