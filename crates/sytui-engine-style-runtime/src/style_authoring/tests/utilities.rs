@@ -487,6 +487,52 @@ fn axis_padding_utilities_beat_the_shorthand_in_either_class_order() {
 }
 
 #[test]
+fn pointer_events_utilities_reach_the_cascade() {
+    use super::super::{colors::Colors, layer::Layer};
+    use crate::{
+        RichStyleBudget, StyleCacheContext, StyleCascade, StyleCascadeInput, StyleCascadeLayer,
+        StyleColorDepth,
+    };
+    let theme_bytes = theme_packet(vec![]);
+    let theme_source = decode_style_authoring(&theme_bytes).expect("theme packet");
+    let theme = super::super::theme::Theme::read(&theme_source).expect("theme");
+    let catalog = crate::canonical_style_catalog().expect("catalogue");
+    let id =
+        catalog.get_by_name(crate::STYLE_CORE_NAMESPACE, "pointer-events").expect("property").id();
+    let mut resolved = Vec::new();
+    for classes in
+        ["pointer-events-none", "pointer-events-auto", "pointer-events-none pointer-events-auto"]
+    {
+        let bytes = root_packet(1, record(vec![("classUtilities", text(classes))]));
+        let source = decode_style_authoring(&bytes).expect("node packet");
+        let node = super::super::node::Node::read(&source).expect("node");
+        let mut quota = Quota { held: 0, limit: 4 * 1024 * 1024 };
+        let mut parent = Some(&mut quota as &mut dyn RichStyleBudget);
+        let mut scope = crate::RichStyleScope::new(&mut parent);
+        let prepared = super::super::utility::prepare(
+            &node,
+            &theme,
+            catalog,
+            StyleCacheContext::new(),
+            &mut scope,
+        )
+        .expect("prepared");
+        let mut colors = Colors::new(&theme, false, StyleColorDepth::TrueColor);
+        let mut layer = Layer::new(catalog, StyleCascadeLayer::Class);
+        super::super::utility_emit::apply(prepared, catalog, &mut colors, &mut layer, &mut scope)
+            .expect("executed");
+        let mut input = StyleCascadeInput::new();
+        layer.append_to(&mut input, &mut scope).expect("class layer");
+        let computed = StyleCascade::new(catalog)
+            .resolve_with_budget(&input, &[], &mut scope)
+            .expect("cascade");
+        resolved.push(format!("{:?}", computed.value(id).expect(classes)));
+    }
+    assert_ne!(resolved[0], resolved[1]);
+    assert_eq!(resolved[1], resolved[2]);
+}
+
+#[test]
 fn utility_execution_refuses_invalid_inactive_values_and_output_quota_exhaustion() {
     use super::super::{colors::Colors, layer::Layer};
     use crate::{RichStyleBudget, StyleCacheContext, StyleCascadeLayer, StyleColorDepth};
@@ -496,7 +542,6 @@ fn utility_execution_refuses_invalid_inactive_values_and_output_quota_exhaustion
     let catalog = crate::canonical_style_catalog().expect("catalogue");
     for utilities in [
         "p-2 hover:fg-missing",
-        "hover:pointer-events-none",
         "hover:w-(--gap)",
         "hover:bg-red-500/50",
         "hover:text-[brand]",

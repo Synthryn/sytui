@@ -35,15 +35,14 @@ function pointerRoot(
   const reconciled = scene.render(
     createElement(
       "view",
-      { id: "root", className: "flex flex-col", style: { pointerEvents } },
+      { id: "root", className: `flex flex-col pointer-events-${pointerEvents}` },
       createElement(
         "view",
         {
           id: "button",
-          className: "w-8 h-4",
+          className: `w-8 h-4 pointer-events-${pointerEvents}`,
           tabIndex: 0,
           onClick: () => undefined,
-          style: { pointerEvents },
         },
         "Toggle",
       ),

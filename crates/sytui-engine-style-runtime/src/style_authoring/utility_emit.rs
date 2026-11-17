@@ -70,9 +70,6 @@ pub(super) fn apply(
 }
 
 fn validate_body(body: &str) -> AuthoringResult<()> {
-    if matches!(body, "pointer-events-auto" | "pointer-events-none") {
-        return Err(AuthoringError::Unsupported("pointer-events utility spelling"));
-    }
     if body.starts_with("opacity-") && body.ends_with('%') {
         return Err(AuthoringError::invalid("opacity utility percentage"));
     }
