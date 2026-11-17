@@ -5,6 +5,7 @@ import {
   type AccessibilityProjectionInput,
 } from "../../src/core/index.ts";
 import {
+  ACCESSIBILITY_REVISION,
   parseJsonStrict,
   type BridgeAction,
   type JsonObject,
@@ -55,7 +56,7 @@ const input: AccessibilityProjectionInput = {
   ],
 };
 
-function peerHello(contracts: readonly string[] = ["0.4"]): string {
+function peerHello(contracts: readonly string[] = [ACCESSIBILITY_REVISION]): string {
   return JSON.stringify({
     protocol: ACCESSIBILITY_LINE_PROTOCOL,
     protocolRevision: ACCESSIBILITY_LINE_PROTOCOL_REVISION,
@@ -98,7 +99,6 @@ describe("line accessibility host adapter", () => {
       createOptionalLineAccessibilityHost({
         sessionGeneration: 11n,
         line: {
-          accessibilityContractRevision: "0.4",
           writeLine: (line) => {
             lines.push(line);
           },
@@ -110,9 +110,9 @@ describe("line accessibility host adapter", () => {
     );
 
     await host.transport.announce();
-    expect(await host.receiveLine(peerHello(["0.4"]))).toMatchObject({
+    expect(await host.receiveLine(peerHello())).toMatchObject({
       ok: true,
-      value: { kind: "hello-accepted", accessibilityContractRevision: "0.4" },
+      value: { kind: "hello-accepted", accessibilityContractRevision: ACCESSIBILITY_REVISION },
     });
     expect(await host.host.publish(input)).toMatchObject({ ok: true });
 
@@ -121,7 +121,7 @@ describe("line accessibility host adapter", () => {
       kind: "snapshot",
       protocol: ACCESSIBILITY_LINE_PROTOCOL,
       snapshot: {
-        spec: { revision: "0.4" },
+        spec: { revision: ACCESSIBILITY_REVISION },
         focusedNodeId: "2",
         nodes: [
           { id: "1", value: "draft value" },
@@ -136,7 +136,7 @@ describe("line accessibility host adapter", () => {
     const projectionEpoch = requiredString(snapshot, "projectionEpoch");
     const projectionIdentity = requiredString(snapshot, "projectionIdentity");
     const action = {
-      spec: { contractId: "accessibility", revision: "0.4" },
+      spec: { contractId: "accessibility", revision: ACCESSIBILITY_REVISION },
       sessionGeneration: "11",
       revision: "3",
       nodeId: "1",
@@ -155,7 +155,7 @@ describe("line accessibility host adapter", () => {
       }),
     );
     expect(result).toMatchObject({ ok: true, value: { kind: "action-accepted" } });
-    expect(actions).toEqual([{ ...action, spec: { ...action.spec, revision: "0.8" } }]);
+    expect(actions).toEqual([action]);
     await host.close();
   });
 
@@ -173,7 +173,7 @@ describe("line accessibility host adapter", () => {
     });
     expect(transport.receiveLine(peerHello(["0.2"]))).toMatchObject({
       ok: false,
-      error: { code: "SYTUI_ACCESSIBILITY_HOST_CONTRACT_UNSUPPORTED" },
+      error: { code: "SYTUI_ACCESSIBILITY_HOST_PROTOCOL_MALFORMED" },
     });
     expect(transport.negotiation).toBe("rejected");
     await transport.close?.();
@@ -187,7 +187,7 @@ describe("line accessibility host adapter", () => {
         protocolRevision: ACCESSIBILITY_LINE_PROTOCOL_REVISION,
         kind: "hello",
         bridgeRevisions: ["0.2"],
-        accessibilityContractRevisions: ["0.5"],
+        accessibilityContractRevisions: [ACCESSIBILITY_REVISION],
       }),
     );
 
@@ -195,60 +195,15 @@ describe("line accessibility host adapter", () => {
       ok: false,
       error: {
         code: "SYTUI_ACCESSIBILITY_HOST_CONTRACT_UNSUPPORTED",
-        remedy:
-          "advertise bridge 0.1 and accessibility contract 0.8, 0.7, 0.6, 0.5, 0.4, 0.3, or 0.2, or remove unsupported semantic roles",
+        remedy: `advertise bridge ${ACCESSIBILITY_BRIDGE_REVISION} and accessibility contract ${ACCESSIBILITY_REVISION}`,
       },
     });
     expect(transport.negotiation).toBe("rejected");
     await transport.close?.();
   });
 
-  it("labels compatible legacy output and refuses a newer role before writing", async () => {
-    const lines: string[] = [];
-    const host = requireHost(
-      createOptionalLineAccessibilityHost({
-        sessionGeneration: 11n,
-        line: {
-          accessibilityContractRevision: "0.3",
-          writeLine: (line) => {
-            lines.push(line);
-          },
-        },
-      }),
-    );
-
-    await host.transport.announce();
-    expect(await host.receiveLine(peerHello(["0.3"]))).toMatchObject({ ok: true });
-    expect(await host.host.publish(input)).toMatchObject({ ok: true });
-    expect(parseLine(lines, 1)).toMatchObject({ snapshot: { spec: { revision: "0.3" } } });
-
-    const radio = await host.host.publish({
-      ...input,
-      revision: 4n,
-      focusedNodeId: null,
-      nodes: [
-        {
-          id: 1n,
-          parentId: null,
-          role: "radio",
-          name: "automatic",
-          state,
-        },
-      ],
-    });
-    expect(radio).toMatchObject({
-      ok: false,
-      error: { code: "SYTUI_ACCESSIBILITY_HOST_CONTRACT_UNSUPPORTED" },
-    });
-    expect(lines).toHaveLength(2);
-    await host.close();
-  });
-
   it("retains partial UTF-8 lines only until a bounded terminator arrives", async () => {
-    const transport = createLineAccessibilityTransport({
-      accessibilityContractRevision: "0.4",
-      writeLine: () => undefined,
-    });
+    const transport = createLineAccessibilityTransport({ writeLine: () => undefined });
     const hello = peerHello();
     expect(await transport.feed(hello.slice(0, 12))).toHaveLength(0);
     expect(await transport.feed(`${hello.slice(12)}\n`)).toMatchObject([

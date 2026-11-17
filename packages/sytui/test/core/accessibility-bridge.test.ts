@@ -309,209 +309,28 @@ describe("AccessibilityBridge", () => {
     });
   });
 
-  it("upgrades role-compatible legacy accessibility messages on the current bridge", () => {
-    const legacyAction = {
-      ...action(),
-      spec: { contractId: "accessibility", revision: "0.2" },
-    };
-    const decodedAction = decodeAccessibilityBridgeMessage(actionMessage(legacyAction));
-    expect(decodedAction).toMatchObject({
-      ok: true,
-      value: { action: { spec: { contractId: "accessibility", revision: "0.8" } } },
-    });
-
-    const previousCurrentAction = {
-      ...action(),
-      spec: { contractId: "accessibility", revision: "0.4" },
-    };
-    expect(parseAccessibilityBridgeAction(previousCurrentAction)).toMatchObject({
-      ok: true,
-      value: { spec: { contractId: "accessibility", revision: "0.8" } },
-    });
-
-    const bridge = new AccessibilityBridge(7n);
-    const published = requireValue(bridge.publish(projection()));
-    const legacySnapshot = {
-      ...published.snapshot,
-      spec: { contractId: "accessibility", revision: "0.2" },
-    };
-    const decodedSnapshot = decodeAccessibilityBridgeMessage({
-      bridgeRevision: ACCESSIBILITY_BRIDGE_REVISION,
-      kind: "snapshot",
-      projectionEpoch: published.projectionEpoch,
-      projectionIdentity: published.projectionIdentity,
-      snapshot: legacySnapshot,
-    });
-    expect(decodedSnapshot).toMatchObject({
-      ok: true,
-      value: { snapshot: { spec: { contractId: "accessibility", revision: "0.8" } } },
-    });
-
-    const previousCurrentSnapshot = {
-      ...published.snapshot,
-      spec: { contractId: "accessibility", revision: "0.4" },
-    };
-    const decodedPreviousCurrentSnapshot = decodeAccessibilityBridgeMessage({
-      bridgeRevision: ACCESSIBILITY_BRIDGE_REVISION,
-      kind: "snapshot",
-      projectionEpoch: published.projectionEpoch,
-      projectionIdentity: published.projectionIdentity,
-      snapshot: previousCurrentSnapshot,
-    });
-    expect(decodedPreviousCurrentSnapshot).toMatchObject({
-      ok: true,
-      value: { snapshot: { spec: { contractId: "accessibility", revision: "0.8" } } },
-    });
-
-    const legacyCheckboxSnapshotV02 = {
-      ...legacySnapshot,
-      nodes: legacySnapshot.nodes.map((node) => ({ ...node, role: "checkbox" })),
-    };
-    const rejectedCheckbox = decodeAccessibilityBridgeMessage({
-      bridgeRevision: ACCESSIBILITY_BRIDGE_REVISION,
-      kind: "snapshot",
-      projectionEpoch: published.projectionEpoch,
-      projectionIdentity: published.projectionIdentity,
-      snapshot: legacyCheckboxSnapshotV02,
-    });
-    expect(rejectedCheckbox).toMatchObject({
-      ok: false,
-      error: { code: "SYTUI_BOUNDARY_MALFORMED_VALUE" },
-    });
-
-    const legacyCheckboxSnapshotV03 = {
-      ...published.snapshot,
-      spec: { contractId: "accessibility", revision: "0.3" },
-      nodes: published.snapshot.nodes.map((node) => ({ ...node, role: "checkbox" })),
-    };
-    const decodedCheckbox = decodeAccessibilityBridgeMessage({
-      bridgeRevision: ACCESSIBILITY_BRIDGE_REVISION,
-      kind: "snapshot",
-      projectionEpoch: published.projectionEpoch,
-      projectionIdentity: published.projectionIdentity,
-      snapshot: legacyCheckboxSnapshotV03,
-    });
-    expect(decodedCheckbox).toMatchObject({
-      ok: true,
-      value: { snapshot: { spec: { contractId: "accessibility", revision: "0.8" } } },
-    });
-
-    const expandedRoles = [
-      "alert",
-      "cell",
-      "columnheader",
-      "combobox",
-      "form",
-      "listbox",
-      "option",
-      "radio",
-      "row",
-      "separator",
-      "switch",
-      "toolbar",
-    ] as const;
-    for (const role of expandedRoles) {
-      const legacyRoleSnapshot = {
-        ...legacyCheckboxSnapshotV03,
-        nodes: legacyCheckboxSnapshotV03.nodes.map((node) => ({ ...node, role })),
-      };
-      const rejectedRole = decodeAccessibilityBridgeMessage({
-        bridgeRevision: ACCESSIBILITY_BRIDGE_REVISION,
-        kind: "snapshot",
-        projectionEpoch: published.projectionEpoch,
-        projectionIdentity: published.projectionIdentity,
-        snapshot: legacyRoleSnapshot,
-      });
-      expect(rejectedRole).toMatchObject({
-        ok: false,
-        error: { code: "SYTUI_BOUNDARY_MALFORMED_VALUE" },
-      });
-    }
-  });
-
-  it.each(["0.4", "0.5"])(
-    "preserves the closed role vocabulary of accessibility %s",
+  it.each(["0.2", "0.3", "0.4", "0.5", "0.6", "0.7"])(
+    "rejects accessibility contract revision %s instead of upgrading it",
     (revision) => {
       const bridge = new AccessibilityBridge(7n);
       const published = requireValue(bridge.publish(projection()));
-      const decode = (role: string) =>
+      const spec = { contractId: "accessibility", revision };
+
+      expect(parseAccessibilityBridgeAction({ ...action(), spec })).toMatchObject({
+        ok: false,
+        error: { code: "SYTUI_SCHEMA_VALIDATION_FAILED" },
+      });
+      expect(
         decodeAccessibilityBridgeMessage({
           bridgeRevision: ACCESSIBILITY_BRIDGE_REVISION,
           kind: "snapshot",
           projectionEpoch: published.projectionEpoch,
           projectionIdentity: published.projectionIdentity,
-          snapshot: {
-            ...published.snapshot,
-            spec: { contractId: "accessibility", revision },
-            nodes: published.snapshot.nodes.map((node) => ({ ...node, role })),
-          },
-        });
-      expect(decode("button")).toMatchObject({ ok: true });
-      for (const role of [
-        "slider",
-        "spinbutton",
-        "group",
-        "radiogroup",
-        "tooltip",
-        "meter",
-        "searchbox",
-        "gridcell",
-      ]) {
-        expect(decode(role)).toMatchObject({
-          ok: false,
-          error: { code: "SYTUI_BOUNDARY_MALFORMED_VALUE" },
-        });
-      }
+          snapshot: { ...published.snapshot, spec },
+        }),
+      ).toMatchObject({ ok: false, error: { code: "SYTUI_SCHEMA_VALIDATION_FAILED" } });
     },
   );
-
-  it("accepts accessibility 0.7 messages with the 0.7 state and refuses the 0.8 roles and state", () => {
-    const bridge = new AccessibilityBridge(7n);
-    const published = requireValue(bridge.publish(projection()));
-    const decode = (role: string, extra: object, revision = "0.7") =>
-      decodeAccessibilityBridgeMessage({
-        bridgeRevision: ACCESSIBILITY_BRIDGE_REVISION,
-        kind: "snapshot",
-        projectionEpoch: published.projectionEpoch,
-        projectionIdentity: published.projectionIdentity,
-        snapshot: {
-          ...published.snapshot,
-          spec: { contractId: "accessibility", revision },
-          nodes: published.snapshot.nodes.map((node) => ({
-            ...node,
-            role,
-            state: { ...node.state, ...extra },
-          })),
-        },
-      });
-    expect(decode("button", { checked: "mixed", pressed: true, invalid: true })).toMatchObject({
-      ok: true,
-      value: { snapshot: { spec: { contractId: "accessibility", revision: "0.8" } } },
-    });
-    expect(decode("button", { pressed: true }, "0.6")).toMatchObject({ ok: false });
-    for (const role of ["menuitemcheckbox", "menuitemradio", "alertdialog", "navigation"]) {
-      expect(decode(role, {})).toMatchObject({
-        ok: false,
-        error: { code: "SYTUI_BOUNDARY_MALFORMED_VALUE" },
-      });
-    }
-    for (const extra of [
-      { activeDescendant: "1" },
-      { current: "page" },
-      { level: 1 },
-      { modal: true },
-      { multiselectable: true },
-      { orientation: "vertical" },
-      { posInSet: 1 },
-      { setSize: 2 },
-      { sort: "ascending" },
-    ]) {
-      expect(decode("button", extra)).toMatchObject({
-        ok: false,
-        error: { code: "SYTUI_BOUNDARY_MALFORMED_VALUE" },
-      });
-    }
-  });
 
   it("rejects an incompatible bridge revision even when its embedded snapshot is current", () => {
     const bridge = new AccessibilityBridge(7n);

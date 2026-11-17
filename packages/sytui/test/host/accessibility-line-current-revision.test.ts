@@ -46,26 +46,11 @@ describe("line accessibility current contract revision", () => {
     await transport.close?.();
   });
 
-  it("negotiates an explicitly selected legacy 0.5 peer", async () => {
-    const transport = createLineAccessibilityTransport({
-      accessibilityContractRevision: "0.5",
-      writeLine: () => undefined,
-    });
-    expect(
-      transport.receiveLine(peerHello([ACCESSIBILITY_BRIDGE_REVISION], ["0.5"])),
-    ).toMatchObject({
-      ok: true,
-      value: { kind: "hello" },
-    });
-    expect(transport.negotiation).toBe("accepted");
-    await transport.close?.();
-  });
-
-  it("keeps unknown peer revisions malformed", async () => {
+  it.each(["0.5", "0.9"])("keeps peer revision %s malformed", async (revision) => {
     const transport = createLineAccessibilityTransport({ writeLine: () => undefined });
 
     expect(
-      transport.receiveLine(peerHello([ACCESSIBILITY_BRIDGE_REVISION], ["0.9"])),
+      transport.receiveLine(peerHello([ACCESSIBILITY_BRIDGE_REVISION], [revision])),
     ).toMatchObject({
       ok: false,
       error: { code: "SYTUI_ACCESSIBILITY_HOST_PROTOCOL_MALFORMED" },

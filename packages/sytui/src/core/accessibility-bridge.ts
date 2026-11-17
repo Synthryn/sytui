@@ -1,4 +1,5 @@
 import {
+  ACCESSIBILITY_REVISION as ACCESSIBILITY_CONTRACT_REVISION,
   contractErrorContext,
   contractFailure,
   contractSuccess,
@@ -16,11 +17,6 @@ import {
 } from "../spec/index.ts";
 
 import { createAccessibilitySnapshot, type AccessibilityProjectionInput } from "./accessibility.ts";
-import {
-  ACCESSIBILITY_CONTRACT_REVISION,
-  unsupportedAccessibilityRevision,
-  upgradeAccessibilityContractRevision,
-} from "./accessibility-revision-upgrade.ts";
 
 const UINT64_MAX = 18_446_744_073_709_551_615n;
 
@@ -283,11 +279,7 @@ export function parseAccessibilityBridgeAction(message: unknown): ContractResult
   const parsed =
     typeof message === "string" ? parseJsonStrict(message) : normalizeJsonValue(message);
   if (!parsed.ok) return failureFromError(parsed.error);
-  const compatible = upgradeAccessibilityContractRevision(parsed.value, "BridgeAction");
-  if (compatible === null) {
-    return unsupportedAccessibilityRevision(parsed.value) ?? malformedAction();
-  }
-  const validated = validateContractValue("BridgeAction", compatible);
+  const validated = validateContractValue("BridgeAction", parsed.value);
   if (!validated.ok) return failureFromError(validated.error);
   const action = bridgeActionValue(validated.value);
   return action === null ? malformedAction() : contractSuccess(action);
@@ -367,14 +359,7 @@ export function decodeAccessibilityBridgeMessage(
     ) {
       return malformedMessage();
     }
-    const compatible = upgradeAccessibilityContractRevision(
-      value.snapshot,
-      "AccessibilitySnapshot",
-    );
-    if (compatible === null) {
-      return unsupportedAccessibilityRevision(value.snapshot) ?? malformedMessage();
-    }
-    const snapshot = validateContractValue("AccessibilitySnapshot", compatible);
+    const snapshot = validateContractValue("AccessibilitySnapshot", value.snapshot);
     if (!snapshot.ok) return failureFromError(snapshot.error);
     if (!isAccessibilitySnapshot(snapshot.value)) return malformedMessage();
     return contractSuccess(

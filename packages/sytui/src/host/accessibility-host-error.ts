@@ -27,9 +27,9 @@ const ACCESSIBILITY_HOST_ERROR_SUMMARIES = Object.freeze({
     remedy: "create a fresh optional accessibility host",
   }),
   SYTUI_ACCESSIBILITY_HOST_CONTRACT_UNSUPPORTED: Object.freeze({
-    expected: "the current bridge revision and a representable accessibility projection",
-    received: "optional accessibility host revision or projection vocabulary is incompatible",
-    remedy: `advertise bridge ${ACCESSIBILITY_BRIDGE_REVISION} and accessibility contract ${ACCESSIBILITY_REVISION}, 0.7, 0.6, 0.5, 0.4, 0.3, or 0.2, or remove unsupported semantic roles`,
+    expected: "the current bridge revision and accessibility contract revision",
+    received: "optional accessibility host revision is incompatible",
+    remedy: `advertise bridge ${ACCESSIBILITY_BRIDGE_REVISION} and accessibility contract ${ACCESSIBILITY_REVISION}`,
   }),
   SYTUI_ACCESSIBILITY_HOST_LINE_LIMIT: Object.freeze({
     expected: "a bounded UTF-8 accessibility protocol line",
