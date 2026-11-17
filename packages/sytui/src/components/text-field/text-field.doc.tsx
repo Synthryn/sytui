@@ -48,6 +48,33 @@ const ReadOnly = () => (
 );
 // #endregion
 
+// #region variant: States
+const StatesExample = () => (
+  <div className="flex flex-col gap-4">
+    <TextField defaultValue="kitty">
+      <Label>Default</Label>
+      <Input />
+    </TextField>
+    <TextField defaultValue="kitty" isReadOnly>
+      <Label>Read-only</Label>
+      <Input />
+    </TextField>
+    <TextField defaultValue="kitty" isDisabled>
+      <Label>Disabled</Label>
+      <Input />
+    </TextField>
+    <TextField defaultValue="kitty" isRequired>
+      <Label>Required</Label>
+      <Input />
+    </TextField>
+    <TextField defaultValue="kitty" isInvalid>
+      <Label>Invalid</Label>
+      <Input />
+    </TextField>
+  </div>
+);
+// #endregion
+
 export default {
   name: "TextField",
   slug: "text-field",
@@ -56,6 +83,34 @@ export default {
     "A labelled single-line text entry that composes Label, Input, a description and FieldError. Enter submits the enclosing Form.",
   Demo,
   variants: [
+    {
+      title: "States",
+      Demo: StatesExample,
+      source: `const StatesExample = () => (
+  <div className="flex flex-col gap-4">
+    <TextField defaultValue="kitty">
+      <Label>Default</Label>
+      <Input />
+    </TextField>
+    <TextField defaultValue="kitty" isReadOnly>
+      <Label>Read-only</Label>
+      <Input />
+    </TextField>
+    <TextField defaultValue="kitty" isDisabled>
+      <Label>Disabled</Label>
+      <Input />
+    </TextField>
+    <TextField defaultValue="kitty" isRequired>
+      <Label>Required</Label>
+      <Input />
+    </TextField>
+    <TextField defaultValue="kitty" isInvalid>
+      <Label>Invalid</Label>
+      <Input />
+    </TextField>
+  </div>
+);`,
+    },
     {
       title: "Invalid and required",
       Demo: InvalidAndRequired,

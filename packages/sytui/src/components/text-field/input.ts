@@ -26,6 +26,8 @@ export interface InputRenderProps extends RenderValues {
   isFocusVisible: boolean;
   isDisabled: boolean;
   isInvalid: boolean;
+  isReadOnly: boolean;
+  isRequired: boolean;
 }
 
 /** Caret and selection of an input, in UTF-16 offsets. */
@@ -126,7 +128,15 @@ export function useInputElement(
     ...(props.onKeyDown === undefined ? {} : { onKeyDown: props.onKeyDown }),
     ...(props.onKeyUp === undefined ? {} : { onKeyUp: props.onKeyUp }),
   });
-  const values: InputRenderProps = { isHovered, isFocused, isFocusVisible, isDisabled, isInvalid };
+  const values: InputRenderProps = {
+    isHovered,
+    isFocused,
+    isFocusVisible,
+    isDisabled,
+    isInvalid,
+    isReadOnly,
+    isRequired,
+  };
   const resolved = useRenderProps({
     ...props,
     values,

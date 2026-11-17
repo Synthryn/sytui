@@ -22,12 +22,16 @@ export interface GroupRenderProps extends RenderValues {
   isFocusWithin: boolean;
   isDisabled: boolean;
   isInvalid: boolean;
+  isReadOnly: boolean;
+  isRequired: boolean;
 }
 
 export interface GroupProps extends RenderProps<GroupRenderProps> {
   id?: string;
   isDisabled?: boolean;
   isInvalid?: boolean;
+  isReadOnly?: boolean;
+  isRequired?: boolean;
   /** The height of the field surface the group draws inside a field; its input takes it. */
   size?: FieldSize;
   /** A group publishes to accessibility only with a name. */
@@ -68,6 +72,8 @@ export function Group(props: GroupProps): ReactElement {
     isFocusWithin: within && !isDisabled,
     isDisabled,
     isInvalid,
+    isReadOnly: merged.isReadOnly === true,
+    isRequired: merged.isRequired === true,
   };
   const resolved = useRenderProps({
     ...merged,

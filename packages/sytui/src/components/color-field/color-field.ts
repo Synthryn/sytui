@@ -242,7 +242,7 @@ function ColorFieldFrame(options: {
     { value: context },
     createElement(Provider, {
       values: [
-        provide(LabelContext, labelProps),
+        provide(LabelContext, { ...labelProps, isRequired }),
         provide(TextContext, {
           slots: {
             [DEFAULT_SLOT]: {},

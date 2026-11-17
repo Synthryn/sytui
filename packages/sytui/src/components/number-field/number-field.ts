@@ -233,7 +233,7 @@ export function NumberField(props: NumberFieldProps): ReactElement {
     { value: context },
     createElement(Provider, {
       values: [
-        provide(LabelContext, labelProps),
+        provide(LabelContext, { ...labelProps, isRequired }),
         provide(TextContext, {
           slots: {
             [DEFAULT_SLOT]: {},
@@ -245,7 +245,7 @@ export function NumberField(props: NumberFieldProps): ReactElement {
           isInvalid,
           validationErrors: validation.validationErrors,
         }),
-        provide(GroupContext, { isDisabled, isInvalid }),
+        provide(GroupContext, { isDisabled, isInvalid, isReadOnly, isRequired }),
         provide(InputContext, input),
         provide(ButtonContext, {
           slots: {

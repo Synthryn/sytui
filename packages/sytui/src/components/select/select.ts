@@ -349,7 +349,7 @@ export function Select(props: SelectProps): ReactElement {
     { value: field.context },
     createElement(Provider, {
       values: [
-        provide(LabelContext, field.labelProps),
+        provide(LabelContext, { ...field.labelProps, isRequired: merged.isRequired === true }),
         provide(TextContext, {
           slots: {
             [DEFAULT_SLOT]: {},

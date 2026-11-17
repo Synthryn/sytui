@@ -243,6 +243,8 @@ export function PickerFrame(input: PickerFrameInput): ReactElement {
     id: groupId,
     isDisabled,
     isInvalid,
+    isReadOnly,
+    isRequired,
     ref: groupRef,
     ...(ariaLabel === undefined ? {} : { "aria-label": ariaLabel }),
     ...(labelledby === undefined ? {} : { "aria-labelledby": labelledby }),
@@ -272,6 +274,7 @@ export function PickerFrame(input: PickerFrameInput): ReactElement {
         values: [
           provide(LabelContext, {
             id: field.labelProps.id,
+            isRequired,
             onPointerDown: () => void segments.focusFirst(),
           }),
           provide(TextContext, {

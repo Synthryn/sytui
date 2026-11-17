@@ -14,6 +14,8 @@ export interface UseFieldGroupInput {
   "aria-describedby"?: string | undefined;
   isDisabled: boolean;
   isInvalid: boolean;
+  /** The group's label ends in the required marker. */
+  isRequired?: boolean | undefined;
   ref: Ref<DirectHandle> | undefined;
 }
 
@@ -60,7 +62,11 @@ export function useFieldGroup(input: UseFieldGroupInput): FieldGroup {
     },
     provided: [
       provide(FieldContext, field.context),
-      provide(LabelContext, { id: field.labelProps.id, onPointerDown: focusControl }),
+      provide(LabelContext, {
+        id: field.labelProps.id,
+        isRequired: input.isRequired === true,
+        onPointerDown: focusControl,
+      }),
       provide(TextContext, {
         slots: {
           // A bare `<Text>` in the group is allowed and unnamed.

@@ -427,6 +427,8 @@ export function ComboBox(props: ComboBoxProps): ReactElement {
   const { popoverProps, groupProps } = usePopup(inputRef, {
     isDisabled: merged.isDisabled === true,
     isInvalid: validation.displayValidation.isInvalid,
+    isReadOnly: merged.isReadOnly === true,
+    isRequired: merged.isRequired === true,
   });
   const listBoxProps: ListBoxProps<never> = {
     id: listId,
@@ -454,7 +456,7 @@ export function ComboBox(props: ComboBoxProps): ReactElement {
     { value: field.context },
     createElement(Provider, {
       values: [
-        provide(LabelContext, field.labelProps),
+        provide(LabelContext, { ...field.labelProps, isRequired: merged.isRequired === true }),
         provide(TextContext, {
           slots: {
             [DEFAULT_SLOT]: {},

@@ -67,7 +67,12 @@ export function SearchField(props: SearchFieldProps): ReactElement {
     field,
     defaultClassName: SEARCH_FIELD_CLASS_NAME,
     contexts: [
-      provide(GroupContext, { isDisabled: merged.isDisabled === true, isInvalid: state.isInvalid }),
+      provide(GroupContext, {
+        isDisabled: merged.isDisabled === true,
+        isInvalid: state.isInvalid,
+        isReadOnly: merged.isReadOnly === true,
+        isRequired: merged.isRequired === true,
+      }),
       provide(InputContext, { ...input, role: "searchbox", onKeyDown }),
       provide(ButtonContext, {
         size: "sm",

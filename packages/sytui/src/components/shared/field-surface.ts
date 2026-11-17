@@ -16,6 +16,16 @@ export function useFieldSize(own: FieldSize | undefined): FieldSize {
 }
 
 /**
+ * How a field shows its state, through the `data-*` attributes React Aria publishes. Default is a
+ * filled box with a visible outline; read-only drops the fill and keeps the outline and full-contrast
+ * text (readable, nothing to type into); disabled keeps the fill, loses the outline and dims the text
+ * (still legible: `muted-foreground` on `muted`); invalid outlines in the error colour. The required
+ * marker is on the field's label, not the box.
+ */
+export const FIELD_STATE_CLASS_NAMES =
+  "data-[readonly]:bg-background data-[disabled]:ring-muted data-[disabled]:text-muted-foreground data-[invalid]:ring-destructive";
+
+/**
  * The rounded box of a text-entry or picker control (theme tokens only); `ring` names the state that
  * shows the focus ring. A one-row box has a tighter radius, or its ring would round into a pill that
  * cuts into the text.
@@ -24,7 +34,7 @@ export function fieldSurface(
   ring: "focused" | "focus-within" | "focus-visible",
   size: FieldSize = "md",
 ): string {
-  return `${size === "sm" ? "rounded" : "rounded-lg"} bg-muted text-foreground ring-1 ring-border data-[invalid]:ring-destructive data-[${ring}]:ring-2 data-[${ring}]:ring-ring data-[disabled]:text-muted-foreground`;
+  return `${size === "sm" ? "rounded" : "rounded-lg"} bg-muted text-foreground ring-1 ring-border ${FIELD_STATE_CLASS_NAMES} data-[${ring}]:ring-2 data-[${ring}]:ring-ring`;
 }
 
 /** Padding of a surface that holds its text itself: vertical padding comes in whole rows. */

@@ -58,6 +58,53 @@ const SmallExample = () => (
 );
 // #endregion
 
+// #region variant: States
+const StatesExample = () => (
+  <div className="flex flex-col gap-4">
+    <NumberField defaultValue={3}>
+      <Label>Default</Label>
+      <Group>
+        <Button slot="decrement" />
+        <Input />
+        <Button slot="increment" />
+      </Group>
+    </NumberField>
+    <NumberField defaultValue={3} isReadOnly>
+      <Label>Read-only</Label>
+      <Group>
+        <Button slot="decrement" />
+        <Input />
+        <Button slot="increment" />
+      </Group>
+    </NumberField>
+    <NumberField defaultValue={3} isDisabled>
+      <Label>Disabled</Label>
+      <Group>
+        <Button slot="decrement" />
+        <Input />
+        <Button slot="increment" />
+      </Group>
+    </NumberField>
+    <NumberField defaultValue={3} isRequired>
+      <Label>Required</Label>
+      <Group>
+        <Button slot="decrement" />
+        <Input />
+        <Button slot="increment" />
+      </Group>
+    </NumberField>
+    <NumberField defaultValue={3} isInvalid>
+      <Label>Invalid</Label>
+      <Group>
+        <Button slot="decrement" />
+        <Input />
+        <Button slot="increment" />
+      </Group>
+    </NumberField>
+  </div>
+);
+// #endregion
+
 export default {
   name: "NumberField",
   slug: "number-field",
@@ -66,6 +113,54 @@ export default {
     "A text field for a number, parsed and formatted by locale, with step buttons and arrow-key stepping. The text commits on blur or Enter.",
   Demo,
   variants: [
+    {
+      title: "States",
+      Demo: StatesExample,
+      source: `const StatesExample = () => (
+  <div className="flex flex-col gap-4">
+    <NumberField defaultValue={3}>
+      <Label>Default</Label>
+      <Group>
+        <Button slot="decrement" />
+        <Input />
+        <Button slot="increment" />
+      </Group>
+    </NumberField>
+    <NumberField defaultValue={3} isReadOnly>
+      <Label>Read-only</Label>
+      <Group>
+        <Button slot="decrement" />
+        <Input />
+        <Button slot="increment" />
+      </Group>
+    </NumberField>
+    <NumberField defaultValue={3} isDisabled>
+      <Label>Disabled</Label>
+      <Group>
+        <Button slot="decrement" />
+        <Input />
+        <Button slot="increment" />
+      </Group>
+    </NumberField>
+    <NumberField defaultValue={3} isRequired>
+      <Label>Required</Label>
+      <Group>
+        <Button slot="decrement" />
+        <Input />
+        <Button slot="increment" />
+      </Group>
+    </NumberField>
+    <NumberField defaultValue={3} isInvalid>
+      <Label>Invalid</Label>
+      <Group>
+        <Button slot="decrement" />
+        <Input />
+        <Button slot="increment" />
+      </Group>
+    </NumberField>
+  </div>
+);`,
+    },
     {
       title: "Disabled and invalid",
       Demo: DisabledAndInvalid,

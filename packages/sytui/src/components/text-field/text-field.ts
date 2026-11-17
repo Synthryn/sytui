@@ -140,7 +140,7 @@ export function useFieldRoot(options: {
     { value: field.context },
     createElement(Provider, {
       values: [
-        provide(LabelContext, field.labelProps),
+        provide(LabelContext, { ...field.labelProps, isRequired: props.isRequired === true }),
         provide(TextContext, {
           slots: {
             [DEFAULT_SLOT]: {},
