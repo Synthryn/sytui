@@ -315,22 +315,21 @@ pub enum SessionError {
 }
 
 impl fmt::Display for OpenError {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Size(error) => write!(formatter, "terminal size query failed: {error:?}"),
+            Self::Size(error) => write!(f, "terminal size query failed: {error:?}"),
             Self::InvalidSize(size) => {
-                write!(formatter, "terminal size is invalid: {}x{}", size.columns, size.rows)
+                write!(f, "terminal size is invalid: {}x{}", size.columns, size.rows)
             }
-            Self::RawMode { error, raw_mode_restore } => write!(
-                formatter,
-                "raw mode setup failed: {error:?}; raw restore: {raw_mode_restore:?}"
-            ),
+            Self::RawMode { error, raw_mode_restore } => {
+                write!(f, "raw mode setup failed: {error:?}; raw restore: {raw_mode_restore:?}")
+            }
             Self::AlternateScreen { error, alternate_screen_restore, raw_mode_restore } => write!(
-                formatter,
+                f,
                 "alternate screen setup failed: {error:?}; alternate restore: {alternate_screen_restore:?}; raw restore: {raw_mode_restore:?}"
             ),
             Self::ProbeCoordination(error) => {
-                write!(formatter, "probe coordinator setup failed: {error}")
+                write!(f, "probe coordinator setup failed: {error}")
             }
         }
     }
@@ -339,9 +338,9 @@ impl fmt::Display for OpenError {
 impl std::error::Error for OpenError {}
 
 impl fmt::Display for RestoreError {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(
-            formatter,
+            f,
             "terminal restore failed: alternate={:?}, raw={:?}, output={:?}",
             self.alternate_screen, self.raw_mode, self.output
         )
@@ -361,37 +360,35 @@ pub(super) fn restore_error_to_session_error(error: RestoreError) -> SessionErro
 }
 
 impl fmt::Display for SessionError {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::InvalidState { operation, state } => {
-                write!(formatter, "{operation:?} is invalid in {state:?}")
+                write!(f, "{operation:?} is invalid in {state:?}")
             }
-            Self::Io(error) => write!(formatter, "terminal IO failed: {error:?}"),
-            Self::Platform(error) => write!(formatter, "terminal platform failed: {error:?}"),
+            Self::Io(error) => write!(f, "terminal IO failed: {error:?}"),
+            Self::Platform(error) => write!(f, "terminal platform failed: {error:?}"),
             Self::InvalidSize(size) => {
-                write!(formatter, "terminal size is invalid: {size:?}")
+                write!(f, "terminal size is invalid: {size:?}")
             }
-            Self::Input(error) => write!(formatter, "terminal key failed: {error}"),
+            Self::Input(error) => write!(f, "terminal key failed: {error}"),
             Self::WriteLimitExceeded { bytes, writes } => {
-                write!(
-                    formatter,
-                    "terminal write budget exhausted after {bytes} bytes and {writes} writes"
-                )
+                write!(f, "terminal write budget exhausted after {bytes} bytes and {writes} writes")
             }
-            Self::WriteCancelled => formatter.write_str("terminal write cancelled"),
-            Self::Probe(error) => write!(formatter, "terminal capability probe rejected: {error}"),
+            Self::WriteCancelled => f.write_str("terminal write cancelled"),
+            Self::Probe(error) => write!(f, "terminal capability probe rejected: {error}"),
             Self::ProbeCoordination(error) => {
-                write!(formatter, "terminal capability probe coordination failed: {error}")
+                write!(f, "terminal capability probe coordination failed: {error}")
             }
-            Self::InputQueueFull => formatter.write_str("terminal input queue is full"),
+            Self::InputQueueFull => f.write_str("terminal input queue is full"),
             Self::InputRecordTooLarge { bytes, maximum } => {
-                write!(formatter, "terminal input record is too large: {bytes} > {maximum}")
+                write!(f, "terminal input record is too large: {bytes} > {maximum}")
             }
             Self::InputQueueBytesFull { bytes, maximum } => {
-                write!(formatter, "terminal input queue bytes are full: {bytes} > {maximum}")
+                write!(f, "terminal input queue bytes are full: {bytes} > {maximum}")
             }
-            Self::OutputFenced => formatter
-                .write_str("terminal output is fenced after an interrupted graphics transfer"),
+            Self::OutputFenced => {
+                f.write_str("terminal output is fenced after an interrupted graphics transfer")
+            }
         }
     }
 }

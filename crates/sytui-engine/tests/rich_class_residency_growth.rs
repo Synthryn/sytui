@@ -19,9 +19,9 @@ struct Ledger {
 }
 
 impl RichStyleBudget for Ledger {
-    fn reserve(&mut self, bytes: usize) -> EngineResult<()> {
+    fn reserve(&mut self, additional: usize) -> EngineResult<()> {
         self.held =
-            self.held.checked_add(bytes).ok_or_else(|| EngineError::internal("overflow"))?;
+            self.held.checked_add(additional).ok_or_else(|| EngineError::internal("overflow"))?;
         Ok(())
     }
 

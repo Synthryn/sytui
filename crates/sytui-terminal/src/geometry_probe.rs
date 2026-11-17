@@ -111,8 +111,8 @@ pub enum GeometryReportError {
 }
 
 impl fmt::Display for GeometryReportError {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str(match self {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
             Self::Empty => "geometry report is empty",
             Self::TooLong => "geometry report exceeds its bounded size",
             Self::WrongKind => "geometry report marker does not match the query",
@@ -135,13 +135,13 @@ pub enum GeometryProbeError {
 }
 
 impl fmt::Display for GeometryProbeError {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::InvalidSize(size) => {
-                write!(formatter, "geometry probe requires a positive terminal size: {size:?}")
+                write!(f, "geometry probe requires a positive terminal size: {size:?}")
             }
             Self::Coordination(error) => {
-                write!(formatter, "geometry probe coordination failed: {error}")
+                write!(f, "geometry probe coordination failed: {error}")
             }
         }
     }

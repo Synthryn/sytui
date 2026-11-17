@@ -24,24 +24,24 @@ pub enum KittyProbeError {
 }
 
 impl fmt::Display for KittyProbeError {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::InvalidId => formatter.write_str("Kitty graphics id is invalid"),
-            Self::IdExhausted => formatter.write_str("Kitty graphics id namespace is exhausted"),
+            Self::InvalidId => f.write_str("Kitty graphics id is invalid"),
+            Self::IdExhausted => f.write_str("Kitty graphics id namespace is exhausted"),
             Self::QueryTooLarge { bytes } => {
-                write!(formatter, "Kitty graphics query is too large: {bytes} bytes")
+                write!(f, "Kitty graphics query is too large: {bytes} bytes")
             }
             Self::UnsupportedEncoding { encoding } => {
-                write!(formatter, "Kitty graphics probe encoding is unsupported: {encoding:?}")
+                write!(f, "Kitty graphics probe encoding is unsupported: {encoding:?}")
             }
-            Self::AlreadyPending => formatter.write_str("Kitty graphics probe is already pending"),
-            Self::NotPrepared => formatter.write_str("Kitty graphics probe is not prepared"),
-            Self::InvalidStart => formatter.write_str("Kitty graphics probe start is invalid"),
-            Self::MalformedReply => formatter.write_str("Kitty graphics reply is malformed"),
+            Self::AlreadyPending => f.write_str("Kitty graphics probe is already pending"),
+            Self::NotPrepared => f.write_str("Kitty graphics probe is not prepared"),
+            Self::InvalidStart => f.write_str("Kitty graphics probe start is invalid"),
+            Self::MalformedReply => f.write_str("Kitty graphics reply is malformed"),
             Self::MalformedDeviceAttributes => {
-                formatter.write_str("primary device-attributes reply is malformed")
+                f.write_str("primary device-attributes reply is malformed")
             }
-            Self::Coordination(error) => error.fmt(formatter),
+            Self::Coordination(error) => error.fmt(f),
         }
     }
 }

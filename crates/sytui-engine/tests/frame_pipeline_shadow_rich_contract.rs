@@ -495,11 +495,11 @@ struct TightRichBudget {
 }
 
 impl sytui_engine::RichStyleBudget for TightRichBudget {
-    fn reserve(&mut self, bytes: usize) -> sytui_engine::EngineResult<()> {
-        if bytes > self.limit - self.used {
+    fn reserve(&mut self, additional: usize) -> sytui_engine::EngineResult<()> {
+        if additional > self.limit - self.used {
             return Err(sytui_engine::EngineError::invalid_input("rich scratch limit"));
         }
-        self.used += bytes;
+        self.used += additional;
         Ok(())
     }
     fn release_after_drop(&mut self, bytes: usize) -> sytui_engine::EngineResult<()> {

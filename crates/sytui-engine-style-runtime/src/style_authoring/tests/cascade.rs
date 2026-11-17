@@ -22,10 +22,10 @@ pub(super) struct Quota {
     pub(super) limit: usize,
 }
 impl crate::RichStyleBudget for Quota {
-    fn reserve(&mut self, bytes: usize) -> crate::EngineResult<()> {
+    fn reserve(&mut self, additional: usize) -> crate::EngineResult<()> {
         let next = self
             .held
-            .checked_add(bytes)
+            .checked_add(additional)
             .ok_or_else(|| crate::EngineError::invalid_input("quota overflow"))?;
         if next > self.limit {
             return Err(crate::EngineError::invalid_input("quota"));

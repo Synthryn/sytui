@@ -270,10 +270,10 @@ pub enum CompositionCapabilityError {
 }
 
 impl fmt::Display for CompositionCapabilityError {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::StaleEvidence { expected, actual } => write!(
-                formatter,
+                f,
                 "composition capability evidence is stale: expected generation {expected}, got {actual}"
             ),
         }

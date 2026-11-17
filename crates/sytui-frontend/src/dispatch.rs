@@ -154,8 +154,8 @@ pub struct SemanticDispatcher {
 }
 
 impl fmt::Debug for SemanticDispatcher {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.debug_struct("SemanticDispatcher").field("callbacks", &self.callbacks).finish()
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("SemanticDispatcher").field("callbacks", &self.callbacks).finish()
     }
 }
 

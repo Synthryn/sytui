@@ -117,12 +117,12 @@ pub enum CursorProbeError {
 }
 
 impl fmt::Display for CursorProbeError {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::ViewportTooSmall(size) => {
-                write!(formatter, "viewport {}x{} is too small", size.columns, size.rows)
+                write!(f, "viewport {}x{} is too small", size.columns, size.rows)
             }
-            Self::Coordination(error) => write!(formatter, "{error}"),
+            Self::Coordination(error) => write!(f, "{error}"),
         }
     }
 }

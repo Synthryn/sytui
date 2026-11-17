@@ -233,63 +233,54 @@ impl GraphicsResourceError {
 }
 
 impl fmt::Display for GraphicsResourceError {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::InvalidLimit { limit } => {
-                write!(formatter, "invalid graphics resource {limit:?} limit")
+                write!(f, "invalid graphics resource {limit:?} limit")
             }
-            Self::InvalidGeneration => {
-                formatter.write_str("graphics resource generation must be non-zero")
-            }
+            Self::InvalidGeneration => f.write_str("graphics resource generation must be non-zero"),
             Self::UnknownFormat { format } => {
-                write!(formatter, "graphics format {format:?} is unknown")
+                write!(f, "graphics format {format:?} is unknown")
             }
             Self::InvalidDimensions { width, height } => {
-                write!(formatter, "graphics resource dimensions {width}x{height} must be non-zero")
+                write!(f, "graphics resource dimensions {width}x{height} must be non-zero")
             }
             Self::DimensionLimitExceeded { limit, actual, maximum } => {
-                write!(formatter, "graphics resource {limit:?} {actual} exceeds maximum {maximum}")
+                write!(f, "graphics resource {limit:?} {actual} exceeds maximum {maximum}")
             }
             Self::PixelLimitExceeded { actual, maximum } => {
-                write!(formatter, "graphics resource pixel area {actual} exceeds maximum {maximum}")
+                write!(f, "graphics resource pixel area {actual} exceeds maximum {maximum}")
             }
             Self::RawByteLengthMismatch { expected, actual } => {
-                write!(
-                    formatter,
-                    "graphics resource raw byte length {actual} does not match {expected}"
-                )
+                write!(f, "graphics resource raw byte length {actual} does not match {expected}")
             }
             Self::PayloadByteLimitExceeded { actual, maximum } => {
-                write!(formatter, "graphics resource bytes {actual} exceed maximum {maximum}")
+                write!(f, "graphics resource bytes {actual} exceed maximum {maximum}")
             }
             Self::ResourceLimitExceeded { actual, maximum } => {
-                write!(formatter, "graphics resource count {actual} exceeds maximum {maximum}")
+                write!(f, "graphics resource count {actual} exceeds maximum {maximum}")
             }
             Self::MemoryLimitExceeded { actual, maximum } => {
-                write!(formatter, "graphics resource memory {actual} exceeds maximum {maximum}")
+                write!(f, "graphics resource memory {actual} exceeds maximum {maximum}")
             }
             Self::ArithmeticOverflow { operation } => {
-                write!(formatter, "graphics resource {operation:?} arithmetic overflowed")
+                write!(f, "graphics resource {operation:?} arithmetic overflowed")
             }
             Self::AllocationFailed { bytes } => {
-                write!(formatter, "graphics resource allocation of {bytes} bytes failed")
+                write!(f, "graphics resource allocation of {bytes} bytes failed")
             }
-            Self::Missing { id } => write!(formatter, "graphics resource {id:?} is missing"),
+            Self::Missing { id } => write!(f, "graphics resource {id:?} is missing"),
             Self::StaleGeneration { id, expected, actual } => write!(
-                formatter,
+                f,
                 "graphics resource {id:?} generation {actual} is stale; expected {expected}"
             ),
             Self::IdentityCollision { id } => {
-                write!(formatter, "graphics resource identity {id:?} collides with retained data")
+                write!(f, "graphics resource identity {id:?} collides with retained data")
             }
-            Self::ContentHashCollision => {
-                formatter.write_str("graphics resource content hash collides")
-            }
-            Self::GenerationExhausted => {
-                formatter.write_str("graphics resource generation is exhausted")
-            }
+            Self::ContentHashCollision => f.write_str("graphics resource content hash collides"),
+            Self::GenerationExhausted => f.write_str("graphics resource generation is exhausted"),
             Self::ReferenceCountOverflow { id } => {
-                write!(formatter, "graphics resource {id:?} reference count overflowed")
+                write!(f, "graphics resource {id:?} reference count overflowed")
             }
         }
     }

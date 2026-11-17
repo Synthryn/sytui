@@ -57,17 +57,17 @@ pub(crate) fn empty_runs(cells: &[NativeFrameCell]) -> napi::Result<Vec<NativeFr
 
 #[expect(unsafe_code, reason = "`ToNapiValue` is an unsafe Node-API trait.")]
 impl ToNapiValue for NativeFrameSnapshot {
-    unsafe fn to_napi_value(env: sys::napi_env, value: Self) -> napi::Result<sys::napi_value> {
+    unsafe fn to_napi_value(env: sys::napi_env, val: Self) -> napi::Result<sys::napi_value> {
         let mut object = Object::new(&Env::from_raw(env))?;
-        object.set("frameHash", value.frame_hash)?;
-        object.set("unicodeProfile", value.unicode_profile)?;
-        object.set("columns", value.columns)?;
-        object.set("rows", value.rows)?;
-        object.set("cursor", value.cursor)?;
+        object.set("frameHash", val.frame_hash)?;
+        object.set("unicodeProfile", val.unicode_profile)?;
+        object.set("columns", val.columns)?;
+        object.set("rows", val.rows)?;
+        object.set("cursor", val.cursor)?;
         // A header-only frame has no cells; the host reads the tables through `frame_snapshot`.
-        if !value.cells.is_empty() {
-            object.set("spans", value.spans)?;
-            object.set("emptyRuns", empty_runs(&value.cells)?)?;
+        if !val.cells.is_empty() {
+            object.set("spans", val.spans)?;
+            object.set("emptyRuns", empty_runs(&val.cells)?)?;
         }
         // SAFETY: `env` is the live environment this trait method was called with and `object` was created in it.
         unsafe { Object::to_napi_value(env, object) }

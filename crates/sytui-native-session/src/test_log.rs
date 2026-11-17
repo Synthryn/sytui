@@ -5,9 +5,9 @@ use std::sync::{Arc, Mutex};
 struct Captured(Arc<Mutex<Vec<u8>>>);
 
 impl Write for Captured {
-    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
-        self.0.lock().ok().ok_or(std::io::ErrorKind::Other)?.extend_from_slice(bytes);
-        Ok(bytes.len())
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        self.0.lock().ok().ok_or(std::io::ErrorKind::Other)?.extend_from_slice(buf);
+        Ok(buf.len())
     }
 
     fn flush(&mut self) -> std::io::Result<()> {

@@ -222,21 +222,21 @@ impl PhysicalTerminalIo {
 }
 
 impl TerminalIo for PhysicalTerminalIo {
-    fn read(&mut self, bytes: &mut [u8]) -> Result<usize, TerminalIoError> {
+    fn read(&mut self, buffer: &mut [u8]) -> Result<usize, TerminalIoError> {
         let mut state = self.state.lock().ok().ok_or(TerminalIoError::Failed)?;
         if state.closed {
             return Err(TerminalIoError::Closed);
         }
         if !state.injected_input.is_empty() {
-            let count = bytes.len().min(state.injected_input.len());
-            for slot in bytes.iter_mut().take(count) {
+            let count = buffer.len().min(state.injected_input.len());
+            for slot in buffer.iter_mut().take(count) {
                 if let Some(value) = state.injected_input.pop_front() {
                     *slot = value;
                 }
             }
             return Ok(count);
         }
-        let count = state.input.read(bytes).map_err(|error| map_io_error(&error))?;
+        let count = state.input.read(buffer).map_err(|error| map_io_error(&error))?;
         if count == 0 { Err(TerminalIoError::Closed) } else { Ok(count) }
     }
 

@@ -41,11 +41,11 @@ pub enum KittyTempFileError {
 }
 
 impl fmt::Display for KittyTempFileError {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Empty => formatter.write_str("temporary-file payload must not be empty"),
-            Self::NonUtf8Path => formatter.write_str("temporary-file path is not valid UTF-8"),
-            Self::Io { stage, kind } => write!(formatter, "temporary file {stage} failed: {kind}"),
+            Self::Empty => f.write_str("temporary-file payload must not be empty"),
+            Self::NonUtf8Path => f.write_str("temporary-file path is not valid UTF-8"),
+            Self::Io { stage, kind } => write!(f, "temporary file {stage} failed: {kind}"),
         }
     }
 }

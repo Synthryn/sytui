@@ -43,8 +43,8 @@ pub enum DeadlineError {
 }
 
 impl fmt::Display for DeadlineError {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str(match self {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
             Self::QueueFull => "deadline queue is full",
             Self::Overflow => "deadline tick overflowed",
             Self::UnknownToken => "deadline token is not resident",

@@ -45,32 +45,29 @@ pub enum KittyFramingError {
 }
 
 impl fmt::Display for KittyFramingError {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::InvalidLimits { limits } => write!(
-                formatter,
+                f,
                 "Kitty transfer limits are invalid: chunk={}, payload={}",
                 limits.max_chunk_bytes, limits.max_payload_bytes
             ),
-            Self::EmptyPayload => formatter.write_str("Kitty transfer payload must not be empty"),
+            Self::EmptyPayload => f.write_str("Kitty transfer payload must not be empty"),
             Self::PayloadTooLarge { bytes, maximum } => {
-                write!(formatter, "Kitty transfer payload is too large: {bytes} > {maximum}")
+                write!(f, "Kitty transfer payload is too large: {bytes} > {maximum}")
             }
-            Self::ChunkLimitTooSmall { maximum } => write!(
-                formatter,
-                "Kitty transfer chunk limit cannot hold one base64 quartet: {maximum}"
-            ),
-            Self::ArithmeticOverflow => {
-                formatter.write_str("Kitty transfer framing size overflowed")
+            Self::ChunkLimitTooSmall { maximum } => {
+                write!(f, "Kitty transfer chunk limit cannot hold one base64 quartet: {maximum}")
             }
+            Self::ArithmeticOverflow => f.write_str("Kitty transfer framing size overflowed"),
             Self::AllocationFailed { bytes } => {
-                write!(formatter, "Kitty transfer allocation of {bytes} bytes failed")
+                write!(f, "Kitty transfer allocation of {bytes} bytes failed")
             }
             Self::TempFileSizeMismatch { expected, actual } => {
-                write!(formatter, "Kitty temporary file holds {actual} bytes, expected {expected}")
+                write!(f, "Kitty temporary file holds {actual} bytes, expected {expected}")
             }
-            Self::Command(error) => error.fmt(formatter),
-            Self::Session(error) => error.fmt(formatter),
+            Self::Command(error) => error.fmt(f),
+            Self::Session(error) => error.fmt(f),
         }
     }
 }

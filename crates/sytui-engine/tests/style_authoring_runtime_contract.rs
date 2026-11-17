@@ -21,9 +21,9 @@ impl Budget {
 }
 
 impl RichStyleBudget for Budget {
-    fn reserve(&mut self, bytes: usize) -> EngineResult<()> {
+    fn reserve(&mut self, additional: usize) -> EngineResult<()> {
         let next =
-            self.held.checked_add(bytes).ok_or_else(|| EngineError::invalid_input("quota"))?;
+            self.held.checked_add(additional).ok_or_else(|| EngineError::invalid_input("quota"))?;
         if next > self.limit {
             return Err(EngineError::invalid_state("quota"));
         }

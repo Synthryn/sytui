@@ -156,9 +156,8 @@ pub struct Ui<'runtime> {
 }
 
 impl fmt::Debug for Ui<'_> {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter
-            .debug_struct("Ui")
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Ui")
             .field("session", &self.session)
             .field("session_id", &self.session_id)
             .field("next_transaction", &self.next_transaction)
@@ -287,9 +286,8 @@ pub struct UiTransaction<'ui, 'runtime> {
 }
 
 impl fmt::Debug for UiTransaction<'_, '_> {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter
-            .debug_struct("UiTransaction")
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("UiTransaction")
             .field("transaction", &self.transaction)
             .field("operations", &self.operations.len())
             .field("pending", &self.pending.len())

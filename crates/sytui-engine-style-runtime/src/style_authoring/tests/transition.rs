@@ -186,10 +186,10 @@ struct PeakQuota {
 }
 
 impl RichStyleBudget for PeakQuota {
-    fn reserve(&mut self, bytes: usize) -> crate::EngineResult<()> {
+    fn reserve(&mut self, additional: usize) -> crate::EngineResult<()> {
         let next = self
             .held
-            .checked_add(bytes)
+            .checked_add(additional)
             .filter(|next| *next <= self.limit)
             .ok_or_else(|| crate::EngineError::invalid_state("test resident quota"))?;
         self.held = next;

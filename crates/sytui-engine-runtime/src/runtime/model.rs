@@ -123,30 +123,30 @@ impl RuntimeError {
 }
 
 impl fmt::Display for RuntimeError {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::InvalidDomain(_) => formatter.write_str("runtime domain handle is stale"),
-            Self::InvalidSession(_) => formatter.write_str("runtime session handle is stale"),
+            Self::InvalidDomain(_) => f.write_str("runtime domain handle is stale"),
+            Self::InvalidSession(_) => f.write_str("runtime session handle is stale"),
             Self::ForeignSession { expected, actual } => write!(
-                formatter,
+                f,
                 "mutation handle belongs to session {}, expected session {}",
                 actual.get(),
                 expected.get()
             ),
             Self::IdentifierExhausted(kind) => {
-                write!(formatter, "runtime {kind:?} identifier space is exhausted")
+                write!(f, "runtime {kind:?} identifier space is exhausted")
             }
-            Self::Protocol(error) => error.fmt(formatter),
-            Self::Engine(error) => error.fmt(formatter),
-            Self::Frame(error) => error.fmt(formatter),
-            Self::Layout(error) => error.fmt(formatter),
+            Self::Protocol(error) => error.fmt(f),
+            Self::Engine(error) => error.fmt(f),
+            Self::Frame(error) => error.fmt(f),
+            Self::Layout(error) => error.fmt(f),
             Self::EventQueueFull { maximum } => {
-                write!(formatter, "runtime event queue is full at {maximum} records")
+                write!(f, "runtime event queue is full at {maximum} records")
             }
             Self::OutputQueueFull { actual, maximum } => {
-                write!(formatter, "runtime output queue exceeds {maximum} bytes (got {actual})")
+                write!(f, "runtime output queue exceeds {maximum} bytes (got {actual})")
             }
-            Self::InvalidInput(message) => formatter.write_str(message),
+            Self::InvalidInput(message) => f.write_str(message),
         }
     }
 }

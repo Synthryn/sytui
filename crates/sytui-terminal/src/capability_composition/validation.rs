@@ -123,9 +123,9 @@ pub enum CompositionError {
 }
 
 impl fmt::Display for CompositionError {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::InvalidId => formatter.write_str("graphics resource identifier must be non-zero"),
+            Self::InvalidId => f.write_str("graphics resource identifier must be non-zero"),
         }
     }
 }

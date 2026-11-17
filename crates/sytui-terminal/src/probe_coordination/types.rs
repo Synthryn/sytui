@@ -222,21 +222,21 @@ pub enum ProbeCoordinationError {
 }
 
 impl fmt::Display for ProbeCoordinationError {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Limits(error) => error.fmt(formatter),
-            Self::InvalidGeneration => formatter.write_str("probe generation is invalid"),
-            Self::InvalidMatcher => formatter.write_str("probe reply matcher is invalid"),
-            Self::InvalidProbeName => formatter.write_str("probe name is invalid"),
-            Self::DuplicateMatcher => formatter.write_str("probe reply matcher is already active"),
-            Self::InvalidTimestamp => formatter.write_str("probe timestamp moved backwards"),
-            Self::UnknownProbe => formatter.write_str("probe token is not active"),
-            Self::Closed => formatter.write_str("probe coordinator is closed"),
+            Self::Limits(error) => error.fmt(f),
+            Self::InvalidGeneration => f.write_str("probe generation is invalid"),
+            Self::InvalidMatcher => f.write_str("probe reply matcher is invalid"),
+            Self::InvalidProbeName => f.write_str("probe name is invalid"),
+            Self::DuplicateMatcher => f.write_str("probe reply matcher is already active"),
+            Self::InvalidTimestamp => f.write_str("probe timestamp moved backwards"),
+            Self::UnknownProbe => f.write_str("probe token is not active"),
+            Self::Closed => f.write_str("probe coordinator is closed"),
             Self::InvalidWriteAcknowledgement => {
-                formatter.write_str("probe write acknowledgement is invalid")
+                f.write_str("probe write acknowledgement is invalid")
             }
-            Self::InvalidOwnership => formatter.write_str("probe owner is invalid"),
-            Self::InvalidSize(size) => write!(formatter, "probe resize size is invalid: {size:?}"),
+            Self::InvalidOwnership => f.write_str("probe owner is invalid"),
+            Self::InvalidSize(size) => write!(f, "probe resize size is invalid: {size:?}"),
         }
     }
 }

@@ -40,54 +40,54 @@ pub enum KittyCommandError {
 }
 
 impl fmt::Display for KittyCommandError {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::TooManyFields { fields, maximum } => {
-                write!(formatter, "Kitty command has too many fields: {fields} > {maximum}")
+                write!(f, "Kitty command has too many fields: {fields} > {maximum}")
             }
             Self::FieldTooLarge { key, bytes, maximum } => {
-                write!(formatter, "Kitty field {key:?} is too large: {bytes} > {maximum}")
+                write!(f, "Kitty field {key:?} is too large: {bytes} > {maximum}")
             }
             Self::ControlTooLarge { bytes, maximum } => {
-                write!(formatter, "Kitty control data is too large: {bytes} > {maximum}")
+                write!(f, "Kitty control data is too large: {bytes} > {maximum}")
             }
             Self::EnvelopeTooLarge { bytes, maximum } => {
-                write!(formatter, "Kitty APC envelope is too large: {bytes} > {maximum}")
+                write!(f, "Kitty APC envelope is too large: {bytes} > {maximum}")
             }
             Self::PayloadTooLarge { bytes, maximum } => {
-                write!(formatter, "Kitty payload is too large: {bytes} > {maximum}")
+                write!(f, "Kitty payload is too large: {bytes} > {maximum}")
             }
-            Self::InvalidField { key } => write!(formatter, "Kitty field {key:?} is invalid"),
-            Self::DuplicateField { key } => write!(formatter, "Kitty field {key:?} is duplicated"),
+            Self::InvalidField { key } => write!(f, "Kitty field {key:?} is invalid"),
+            Self::DuplicateField { key } => write!(f, "Kitty field {key:?} is duplicated"),
             Self::IntegerOverflow { key, value } => {
-                write!(formatter, "Kitty field {key:?} integer is too large: {value}")
+                write!(f, "Kitty field {key:?} integer is too large: {value}")
             }
             Self::ZeroInteger { key } => {
-                write!(formatter, "Kitty field {key:?} integer must be positive")
+                write!(f, "Kitty field {key:?} integer must be positive")
             }
             Self::SignedIntegerOverflow { key, value } => {
-                write!(formatter, "Kitty field {key:?} signed integer is out of range: {value}")
+                write!(f, "Kitty field {key:?} signed integer is out of range: {value}")
             }
-            Self::InvalidId => formatter.write_str("Kitty image or placement id is invalid"),
+            Self::InvalidId => f.write_str("Kitty image or placement id is invalid"),
             Self::ConflictingIds => {
-                formatter.write_str("Kitty command cannot contain both image id and image number")
+                f.write_str("Kitty command cannot contain both image id and image number")
             }
             Self::InvalidPayloadByte { index, byte } => {
-                write!(formatter, "Kitty payload byte {index} is not printable ASCII: {byte}")
+                write!(f, "Kitty payload byte {index} is not printable ASCII: {byte}")
             }
             Self::PayloadNotAllowed { action } => {
-                write!(formatter, "Kitty action {} does not accept a payload", action.as_str())
+                write!(f, "Kitty action {} does not accept a payload", action.as_str())
             }
             Self::CompressionUnsupported => {
-                formatter.write_str("Kitty command compression is handled by the transfer layer")
+                f.write_str("Kitty command compression is handled by the transfer layer")
             }
             Self::UnsupportedEncoding { encoding } => {
-                write!(formatter, "graphics encoding {encoding:?} is not supported by KGP")
+                write!(f, "graphics encoding {encoding:?} is not supported by KGP")
             }
             Self::InvalidCompression => {
-                formatter.write_str("Kitty command compression mode is invalid")
+                f.write_str("Kitty command compression mode is invalid")
             }
-            Self::PayloadDeclaration(error) => error.fmt(formatter),
+            Self::PayloadDeclaration(error) => error.fmt(f),
         }
     }
 }

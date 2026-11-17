@@ -213,18 +213,16 @@ impl KittyCropError {
 }
 
 impl fmt::Display for KittyCropError {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::InvalidRectangle => formatter.write_str("Kitty crop rectangle is invalid"),
-            Self::InvalidMetrics => formatter.write_str("Kitty pixel geometry metrics are invalid"),
-            Self::ArithmeticOverflow => {
-                formatter.write_str("Kitty crop geometry arithmetic overflowed")
-            }
+            Self::InvalidRectangle => f.write_str("Kitty crop rectangle is invalid"),
+            Self::InvalidMetrics => f.write_str("Kitty pixel geometry metrics are invalid"),
+            Self::ArithmeticOverflow => f.write_str("Kitty crop geometry arithmetic overflowed"),
             Self::StaleGeometry { placement, geometry } => write!(
-                formatter,
+                f,
                 "Kitty placement generation {placement} does not match geometry generation {geometry}"
             ),
-            Self::Command(error) => write!(formatter, "Kitty crop command is invalid: {error}"),
+            Self::Command(error) => write!(f, "Kitty crop command is invalid: {error}"),
         }
     }
 }

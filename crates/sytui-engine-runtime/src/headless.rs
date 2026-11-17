@@ -26,12 +26,12 @@ pub enum HeadlessError {
 }
 
 impl fmt::Display for HeadlessError {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Protocol(error) => error.fmt(formatter),
-            Self::Engine(error) => error.fmt(formatter),
-            Self::Layout(error) => error.fmt(formatter),
-            Self::Frame(error) => error.fmt(formatter),
+            Self::Protocol(error) => error.fmt(f),
+            Self::Engine(error) => error.fmt(f),
+            Self::Layout(error) => error.fmt(f),
+            Self::Frame(error) => error.fmt(f),
         }
     }
 }

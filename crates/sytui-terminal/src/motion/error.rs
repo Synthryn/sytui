@@ -30,18 +30,18 @@ pub enum MotionOwnerError {
 }
 
 impl fmt::Display for MotionOwnerError {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Closed => formatter.write_str("native motion owner is closed"),
-            Self::Duplicate => formatter.write_str("motion identity is already active"),
-            Self::Capacity => formatter.write_str("motion owner capacity is exhausted"),
-            Self::InvalidRequest => formatter.write_str("motion request is invalid"),
-            Self::StaleHandle => formatter.write_str("motion handle is stale"),
-            Self::StaleFrame => formatter.write_str("motion frame is stale"),
-            Self::GenerationOverflow => formatter.write_str("motion generation overflowed"),
-            Self::SessionEpochOverflow => formatter.write_str("motion session epoch overflowed"),
-            Self::Deadline(error) => error.fmt(formatter),
-            Self::Sampling(error) => error.fmt(formatter),
+            Self::Closed => f.write_str("native motion owner is closed"),
+            Self::Duplicate => f.write_str("motion identity is already active"),
+            Self::Capacity => f.write_str("motion owner capacity is exhausted"),
+            Self::InvalidRequest => f.write_str("motion request is invalid"),
+            Self::StaleHandle => f.write_str("motion handle is stale"),
+            Self::StaleFrame => f.write_str("motion frame is stale"),
+            Self::GenerationOverflow => f.write_str("motion generation overflowed"),
+            Self::SessionEpochOverflow => f.write_str("motion session epoch overflowed"),
+            Self::Deadline(error) => error.fmt(f),
+            Self::Sampling(error) => error.fmt(f),
         }
     }
 }

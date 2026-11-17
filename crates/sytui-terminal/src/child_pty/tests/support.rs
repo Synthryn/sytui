@@ -144,22 +144,22 @@ impl ScriptedWriter {
 }
 
 impl Write for ScriptedWriter {
-    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
         let action = self
             .actions
             .lock()
             .ok()
             .ok_or_else(|| io::Error::other("scripted writer lock poisoned"))?
             .pop_front()
-            .unwrap_or(ScriptedWrite::Accept(bytes.len()));
+            .unwrap_or(ScriptedWrite::Accept(buf.len()));
         match action {
             ScriptedWrite::Accept(maximum) => {
-                let accepted = bytes.len().min(maximum);
-                self.bytes
+                let accepted = buf.len().min(maximum);
+                self.buf
                     .lock()
                     .ok()
                     .ok_or_else(|| io::Error::other("scripted writer lock poisoned"))?
-                    .extend_from_slice(&bytes[..accepted]);
+                    .extend_from_slice(&buf[..accepted]);
                 Ok(accepted)
             }
             ScriptedWrite::Error(kind) => Err(io::Error::from(kind)),
@@ -222,16 +222,16 @@ impl RecordingWriter {
 }
 
 impl Write for RecordingWriter {
-    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
         if self.blocked.as_ref().is_some_and(|blocked| blocked.load(Ordering::Acquire)) {
             return Err(io::Error::from(io::ErrorKind::WouldBlock));
         }
-        let accepted = bytes.len().min(self.maximum_write);
-        self.bytes
+        let accepted = buf.len().min(self.maximum_write);
+        self.buf
             .lock()
             .ok()
             .ok_or_else(|| io::Error::other("recording writer lock poisoned"))?
-            .extend_from_slice(&bytes[..accepted]);
+            .extend_from_slice(&buf[..accepted]);
         Ok(accepted)
     }
 

@@ -68,8 +68,8 @@ pub enum ProbeLimitKind {
 }
 
 impl fmt::Display for ProbeLimitKind {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str(match self {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
             Self::OutstandingProbes => "outstanding probes",
             Self::QueryBytes => "probe query bytes",
             Self::ReplyBytes => "probe reply bytes",
@@ -126,22 +126,22 @@ pub enum ProbeLimitError {
 }
 
 impl fmt::Display for ProbeLimitError {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::InvalidConfiguration { kind, value, maximum } => {
-                write!(formatter, "invalid {kind} limit {value}; maximum is {maximum}")
+                write!(f, "invalid {kind} limit {value}; maximum is {maximum}")
             }
             Self::Exceeded { kind, actual, maximum } => {
-                write!(formatter, "{kind} limit exceeded: {actual} > {maximum}")
+                write!(f, "{kind} limit exceeded: {actual} > {maximum}")
             }
-            Self::Outstanding => formatter.write_str("outstanding probe limit reached"),
-            Self::StartupExhausted => formatter.write_str("startup probe budget exhausted"),
-            Self::TimeOverflow => formatter.write_str("probe deadline overflowed"),
-            Self::InvalidTimestamp => formatter.write_str("probe timestamp moved backwards"),
-            Self::DeadlineExpired => formatter.write_str("probe deadline expired"),
-            Self::RetryExhausted => formatter.write_str("probe retry limit reached"),
-            Self::UnknownProbe => formatter.write_str("probe token is not active"),
-            Self::Closed => formatter.write_str("probe coordinator is closed"),
+            Self::Outstanding => f.write_str("outstanding probe limit reached"),
+            Self::StartupExhausted => f.write_str("startup probe budget exhausted"),
+            Self::TimeOverflow => f.write_str("probe deadline overflowed"),
+            Self::InvalidTimestamp => f.write_str("probe timestamp moved backwards"),
+            Self::DeadlineExpired => f.write_str("probe deadline expired"),
+            Self::RetryExhausted => f.write_str("probe retry limit reached"),
+            Self::UnknownProbe => f.write_str("probe token is not active"),
+            Self::Closed => f.write_str("probe coordinator is closed"),
         }
     }
 }

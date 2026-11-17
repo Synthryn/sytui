@@ -176,44 +176,41 @@ impl CallbackRegistryError {
 }
 
 impl fmt::Display for CallbackRegistryError {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Closed => formatter.write_str("callback registry is closed"),
-            Self::Reentrant => formatter.write_str("callback dispatch is already active"),
+            Self::Closed => f.write_str("callback registry is closed"),
+            Self::Reentrant => f.write_str("callback dispatch is already active"),
             Self::DuplicateToken(token) => {
-                write!(formatter, "callback token {} is already registered", token.get())
+                write!(f, "callback token {} is already registered", token.get())
             }
             Self::StaleToken(token) => {
-                write!(formatter, "callback token {} is stale or unknown", token.get())
+                write!(f, "callback token {} is stale or unknown", token.get())
             }
             Self::ForeignSession { expected, actual } => write!(
-                formatter,
+                f,
                 "callback target belongs to session {}, expected session {}",
                 actual.get(),
                 expected.get()
             ),
-            Self::ForeignTarget { expected, actual } => write!(
-                formatter,
-                "callback target {expected} does not match event target {actual:?}"
-            ),
-            Self::CallbackPanicked => formatter.write_str("semantic callback panicked"),
+            Self::ForeignTarget { expected, actual } => {
+                write!(f, "callback target {expected} does not match event target {actual:?}")
+            }
+            Self::CallbackPanicked => f.write_str("semantic callback panicked"),
             Self::TargetAlreadyRegistered(target) => {
-                write!(formatter, "callback target {target} is already registered")
+                write!(f, "callback target {target} is already registered")
             }
             Self::CallbackLimitExceeded { maximum } => {
-                write!(formatter, "callback registry limit {maximum} was exceeded")
+                write!(f, "callback registry limit {maximum} was exceeded")
             }
             Self::PendingLimitExceeded { maximum } => {
-                write!(formatter, "pending callback limit {maximum} was exceeded")
+                write!(f, "pending callback limit {maximum} was exceeded")
             }
-            Self::TokenExhausted => formatter.write_str("callback token space is exhausted"),
-            Self::RegistrationExhausted => {
-                formatter.write_str("callback registration space is exhausted")
-            }
+            Self::TokenExhausted => f.write_str("callback token space is exhausted"),
+            Self::RegistrationExhausted => f.write_str("callback registration space is exhausted"),
             Self::InvalidLimit { name, value, maximum } => {
-                write!(formatter, "{name} value {value} must be between 1 and {maximum}")
+                write!(f, "{name} value {value} must be between 1 and {maximum}")
             }
-            Self::InvalidInput(message) => formatter.write_str(message),
+            Self::InvalidInput(message) => f.write_str(message),
         }
     }
 }

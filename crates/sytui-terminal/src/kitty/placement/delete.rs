@@ -108,35 +108,29 @@ impl KittyDeleteError {
 }
 
 impl fmt::Display for KittyDeleteError {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::MissingField { target, field } => {
-                write!(
-                    formatter,
-                    "Kitty delete selector {target:?} requires {:?}",
-                    field.key() as char
-                )
+                write!(f, "Kitty delete selector {target:?} requires {:?}", field.key() as char)
             }
             Self::UnexpectedField { target, field } => write!(
-                formatter,
+                f,
                 "Kitty delete selector {target:?} does not accept {:?}",
                 field.key() as char
             ),
             Self::PlanLimitExceeded { steps, maximum } => {
-                write!(formatter, "Kitty delete plan has too many steps: {steps} > {maximum}")
+                write!(f, "Kitty delete plan has too many steps: {steps} > {maximum}")
             }
-            Self::StaleSession { expected, actual } => write!(
-                formatter,
-                "Kitty delete session generation {actual} is stale; expected {expected}"
-            ),
-            Self::StaleReplacement { current, replacement } => write!(
-                formatter,
-                "Kitty replacement generation {replacement} is not newer than {current}"
-            ),
-            Self::Command(error) => error.fmt(formatter),
-            Self::Placement(error) => error.fmt(formatter),
-            Self::Residency(error) => error.fmt(formatter),
-            Self::Session(error) => error.fmt(formatter),
+            Self::StaleSession { expected, actual } => {
+                write!(f, "Kitty delete session generation {actual} is stale; expected {expected}")
+            }
+            Self::StaleReplacement { current, replacement } => {
+                write!(f, "Kitty replacement generation {replacement} is not newer than {current}")
+            }
+            Self::Command(error) => error.fmt(f),
+            Self::Placement(error) => error.fmt(f),
+            Self::Residency(error) => error.fmt(f),
+            Self::Session(error) => error.fmt(f),
         }
     }
 }

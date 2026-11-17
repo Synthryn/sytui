@@ -31,27 +31,23 @@ impl UiError {
 }
 
 impl fmt::Display for UiError {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Runtime(error) => error.fmt(formatter),
-            Self::Protocol(error) => error.fmt(formatter),
-            Self::Engine(error) => error.fmt(formatter),
+            Self::Runtime(error) => error.fmt(f),
+            Self::Protocol(error) => error.fmt(f),
+            Self::Engine(error) => error.fmt(f),
             Self::ForeignHandle { expected, actual } => write!(
-                formatter,
+                f,
                 "view belongs to session {}, expected session {}",
                 actual.get(),
                 expected.get()
             ),
             Self::StaleHandle(view) => {
-                write!(formatter, "view handle {} is stale or unknown", view.handle)
+                write!(f, "view handle {} is stale or unknown", view.handle)
             }
-            Self::TransactionExhausted => {
-                formatter.write_str("transaction identifier space is exhausted")
-            }
-            Self::NodeExhausted => {
-                formatter.write_str("retained node identifier space is exhausted")
-            }
-            Self::InvalidInput(message) => formatter.write_str(message),
+            Self::TransactionExhausted => f.write_str("transaction identifier space is exhausted"),
+            Self::NodeExhausted => f.write_str("retained node identifier space is exhausted"),
+            Self::InvalidInput(message) => f.write_str(message),
         }
     }
 }

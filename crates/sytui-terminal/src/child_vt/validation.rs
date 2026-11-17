@@ -23,8 +23,8 @@ pub enum ChildVtLimit {
 }
 
 impl fmt::Display for ChildVtLimit {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str(match self {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
             Self::InputBytes => "child VT input bytes",
             Self::Operations => "child VT operations",
             Self::EscapeBytes => "child VT escape bytes",
@@ -43,8 +43,8 @@ pub enum ChildVtError {
 }
 
 impl fmt::Display for ChildVtError {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str("child VT parser limits are invalid")
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("child VT parser limits are invalid")
     }
 }
 

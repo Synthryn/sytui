@@ -9,9 +9,8 @@ pub struct CallbackReservation {
 }
 
 impl fmt::Debug for CallbackReservation {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter
-            .debug_struct("CallbackReservation")
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("CallbackReservation")
             .field("token", &self.token)
             .field("replaces_token", &self.replaces_token)
             .finish_non_exhaustive()
@@ -97,9 +96,8 @@ pub struct CallbackHandle {
 }
 
 impl fmt::Debug for CallbackHandle {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter
-            .debug_struct("CallbackHandle")
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("CallbackHandle")
             .field("token", &self.token)
             .field("target", &self.target)
             .finish_non_exhaustive()

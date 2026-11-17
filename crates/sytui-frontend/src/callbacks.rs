@@ -98,10 +98,9 @@ pub struct CallbackRegistry {
 }
 
 impl fmt::Debug for CallbackRegistry {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let state = self.state.borrow();
-        formatter
-            .debug_struct("CallbackRegistry")
+        f.debug_struct("CallbackRegistry")
             .field("callbacks", &state.entries.len())
             .field("pending", &state.queue.len())
             .field("closed", &state.closed)

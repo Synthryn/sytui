@@ -223,8 +223,9 @@ struct Budget {
 }
 
 impl RichStyleBudget for Budget {
-    fn reserve(&mut self, bytes: usize) -> EngineResult<()> {
-        self.held = self.held.checked_add(bytes).ok_or_else(|| EngineError::invalid_input("q"))?;
+    fn reserve(&mut self, additional: usize) -> EngineResult<()> {
+        self.held =
+            self.held.checked_add(additional).ok_or_else(|| EngineError::invalid_input("q"))?;
         Ok(())
     }
     fn release_after_drop(&mut self, bytes: usize) -> EngineResult<()> {

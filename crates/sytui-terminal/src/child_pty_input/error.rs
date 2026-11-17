@@ -60,81 +60,71 @@ pub enum ChildPtyInputError {
 }
 
 impl fmt::Display for ChildPtyInputError {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Child(error) => error.fmt(formatter),
-            Self::Unmounted => formatter.write_str("child PTY input route is unmounted"),
-            Self::Unfocused => formatter.write_str("child PTY input route is not focused"),
+            Self::Child(error) => error.fmt(f),
+            Self::Unmounted => f.write_str("child PTY input route is unmounted"),
+            Self::Unfocused => f.write_str("child PTY input route is not focused"),
             Self::StaleSession { expected, actual } => {
-                write!(formatter, "stale child PTY input session {actual}; expected {expected}")
+                write!(f, "stale child PTY input session {actual}; expected {expected}")
             }
             Self::StaleRoute { expected, actual } => {
-                write!(formatter, "stale child PTY input route {actual}; expected {expected}")
+                write!(f, "stale child PTY input route {actual}; expected {expected}")
             }
             Self::StaleResize { expected, actual } => {
-                write!(formatter, "stale child PTY resize {actual}; latest is {expected}")
+                write!(f, "stale child PTY resize {actual}; latest is {expected}")
             }
             Self::ResizeConflict { generation, expected, actual } => write!(
-                formatter,
+                f,
                 "child PTY resize generation {generation} conflicts: {}x{} vs {}x{}",
                 actual.columns, actual.rows, expected.columns, expected.rows
             ),
             Self::MissingResizeGeneration => {
-                formatter.write_str("child PTY resize record is missing its generation")
+                f.write_str("child PTY resize record is missing its generation")
             }
             Self::ResizeGenerationExhausted => {
-                formatter.write_str("child PTY resize generation is exhausted")
+                f.write_str("child PTY resize generation is exhausted")
             }
             Self::InputLimit { actual, maximum } => {
-                write!(formatter, "child PTY input exceeded {maximum} bytes (got {actual})")
+                write!(f, "child PTY input exceeded {maximum} bytes (got {actual})")
             }
-            Self::InvalidPointer => {
-                formatter.write_str("child PTY pointer identity must be non-zero")
-            }
+            Self::InvalidPointer => f.write_str("child PTY pointer identity must be non-zero"),
             Self::TargetMismatch { expected, actual } => {
-                write!(formatter, "child PTY input target {actual:?} does not match {expected:?}")
+                write!(f, "child PTY input target {actual:?} does not match {expected:?}")
             }
-            Self::ChildNotRunning => formatter.write_str("child PTY owner is not running"),
-            Self::ChildNotMounted => formatter.write_str("child PTY owner is not mounted"),
+            Self::ChildNotRunning => f.write_str("child PTY owner is not running"),
+            Self::ChildNotMounted => f.write_str("child PTY owner is not mounted"),
             Self::ChildIdentityMismatch { expected, actual } => {
-                write!(formatter, "child PTY owner {actual} does not match {expected}")
+                write!(f, "child PTY owner {actual} does not match {expected}")
             }
-            Self::PasteUnavailable => {
-                formatter.write_str("child PTY has not enabled bracketed paste")
-            }
-            Self::PasteDelimiter => {
-                formatter.write_str("child PTY paste contains its end delimiter")
-            }
+            Self::PasteUnavailable => f.write_str("child PTY has not enabled bracketed paste"),
+            Self::PasteDelimiter => f.write_str("child PTY paste contains its end delimiter"),
             Self::AssociatedTextMismatch => {
-                formatter.write_str("child PTY key text does not agree with its provenance")
+                f.write_str("child PTY key text does not agree with its provenance")
             }
             Self::PointerNotCaptured => {
-                formatter.write_str("child PTY pointer event is outside the active capture")
+                f.write_str("child PTY pointer event is outside the active capture")
             }
             Self::CaptureLimit { actual, maximum } => {
-                write!(formatter, "child PTY captures exceed {maximum} entries (got {actual})")
+                write!(f, "child PTY captures exceed {maximum} entries (got {actual})")
             }
             Self::MouseUnavailable => {
-                formatter.write_str("child PTY has not enabled a compatible mouse mode")
+                f.write_str("child PTY has not enabled a compatible mouse mode")
             }
             Self::UnsupportedMouseCoordinates => {
-                formatter.write_str("pixel mouse coordinates are not admitted by child PTY input")
+                f.write_str("pixel mouse coordinates are not admitted by child PTY input")
             }
             Self::MouseCoordinateLimit => {
-                formatter.write_str("mouse coordinates exceed the selected child PTY encoding")
+                f.write_str("mouse coordinates exceed the selected child PTY encoding")
             }
             Self::UnsupportedMouseEncoding => {
-                formatter.write_str("child PTY requested an unsupported mouse encoding")
+                f.write_str("child PTY requested an unsupported mouse encoding")
             }
             Self::UnsupportedEvent(kind) => {
-                write!(formatter, "child PTY input does not accept {kind} records")
+                write!(f, "child PTY input does not accept {kind} records")
             }
-            Self::UnsupportedKey => {
-                formatter.write_str("child PTY key has no admitted VT encoding")
-            }
-            Self::UnprovenControl => {
-                formatter.write_str("child PTY text contains an unproven control")
-            }
+            Self::UnsupportedKey => f.write_str("child PTY key has no admitted VT encoding"),
+            Self::UnprovenControl => f.write_str("child PTY text contains an unproven control"),
         }
     }
 }

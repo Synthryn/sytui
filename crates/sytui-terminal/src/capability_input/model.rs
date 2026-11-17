@@ -56,11 +56,11 @@ pub enum InputCapabilityError {
 }
 
 impl fmt::Display for InputCapabilityError {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::StaleGeneration { expected, actual } => {
                 write!(
-                    formatter,
+                    f,
                     "input capability evidence generation {actual} is stale; expected {expected}"
                 )
             }

@@ -111,39 +111,35 @@ pub enum ChildVtModelError {
 }
 
 impl fmt::Display for ChildVtModelError {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::InvalidConfiguration => formatter.write_str("child VT model limits are invalid"),
+            Self::InvalidConfiguration => f.write_str("child VT model limits are invalid"),
             Self::InvalidDimensions { columns, rows } => {
-                write!(formatter, "invalid child VT dimensions {columns}x{rows}")
+                write!(f, "invalid child VT dimensions {columns}x{rows}")
             }
             Self::CellLimitExceeded { actual, maximum } => {
-                write!(formatter, "child VT cells exceed {maximum} (got {actual})")
+                write!(f, "child VT cells exceed {maximum} (got {actual})")
             }
             Self::ByteLimitExceeded { actual, maximum } => {
-                write!(formatter, "child VT bytes exceed {maximum} (got {actual})")
+                write!(f, "child VT bytes exceed {maximum} (got {actual})")
             }
             Self::TextLimitExceeded { actual, maximum } => {
-                write!(formatter, "child VT text exceeds {maximum} bytes (got {actual})")
+                write!(f, "child VT text exceeds {maximum} bytes (got {actual})")
             }
             Self::StyleLimitExceeded { actual, maximum } => {
-                write!(formatter, "child VT styles exceed {maximum} (got {actual})")
+                write!(f, "child VT styles exceed {maximum} (got {actual})")
             }
             Self::StyleParametersExceeded { actual, maximum } => {
-                write!(formatter, "child VT style has {actual} parameters (maximum {maximum})")
+                write!(f, "child VT style has {actual} parameters (maximum {maximum})")
             }
             Self::OperationLimitExceeded { actual, maximum } => {
-                write!(formatter, "child VT operations exceed {maximum} (got {actual})")
+                write!(f, "child VT operations exceed {maximum} (got {actual})")
             }
             Self::UnsupportedMode { private, mode } => {
-                write!(
-                    formatter,
-                    "unsupported child VT mode {}{mode}",
-                    if *private { "?" } else { "" }
-                )
+                write!(f, "unsupported child VT mode {}{mode}", if *private { "?" } else { "" })
             }
             Self::ModeLimitExceeded { actual, maximum } => {
-                write!(formatter, "child VT modes exceed {maximum} (got {actual})")
+                write!(f, "child VT modes exceed {maximum} (got {actual})")
             }
         }
     }

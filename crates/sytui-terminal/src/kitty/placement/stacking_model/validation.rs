@@ -14,17 +14,19 @@ pub enum KittyCellBackgroundProfileError {
 }
 
 impl fmt::Display for KittyCellBackgroundProfileError {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::InvalidContext => formatter.write_str("Kitty cell-background context is invalid"),
+            Self::InvalidContext => f.write_str("Kitty cell-background context is invalid"),
             Self::StaleEvidence { expected, actual } => write!(
-                formatter,
+                f,
                 "Kitty cell-background evidence is stale: expected generation {expected}, got {actual}"
             ),
-            Self::ContextMismatch => formatter
-                .write_str("Kitty cell-background evidence does not match the active context"),
-            Self::UntrustedEvidence => formatter
-                .write_str("Kitty cell-background evidence requires a validated probe or capture"),
+            Self::ContextMismatch => {
+                f.write_str("Kitty cell-background evidence does not match the active context")
+            }
+            Self::UntrustedEvidence => {
+                f.write_str("Kitty cell-background evidence requires a validated probe or capture")
+            }
         }
     }
 }
@@ -81,23 +83,23 @@ impl KittyStackingError {
 }
 
 impl fmt::Display for KittyStackingError {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::EntryLimitExceeded { actual, maximum } => {
-                write!(formatter, "Kitty stacking entries {actual} exceed maximum {maximum}")
+                write!(f, "Kitty stacking entries {actual} exceed maximum {maximum}")
             }
             Self::DuplicateIdentity { identity } => {
-                write!(formatter, "Kitty stacking identity {identity} is repeated")
+                write!(f, "Kitty stacking identity {identity} is repeated")
             }
             Self::DuplicateSourceOrder { source_order } => {
-                write!(formatter, "Kitty stacking source order {source_order} is repeated")
+                write!(f, "Kitty stacking source order {source_order} is repeated")
             }
             Self::ComparisonLimitExceeded { comparisons, maximum } => write!(
-                formatter,
+                f,
                 "Kitty stacking promotion comparisons {comparisons} exceed maximum {maximum}"
             ),
             Self::PromotionReferenceLimitExceeded { references, maximum } => write!(
-                formatter,
+                f,
                 "Kitty stacking promotion references {references} exceed maximum {maximum}"
             ),
         }

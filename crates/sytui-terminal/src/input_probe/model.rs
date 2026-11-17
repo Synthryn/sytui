@@ -53,12 +53,12 @@ pub enum InputProbeError {
 }
 
 impl fmt::Display for InputProbeError {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::InvalidLimits => formatter.write_str("input probe limits are invalid"),
-            Self::InvalidGeneration => formatter.write_str("input probe generation is invalid"),
+            Self::InvalidLimits => f.write_str("input probe limits are invalid"),
+            Self::InvalidGeneration => f.write_str("input probe generation is invalid"),
             Self::Coordination(error) => {
-                write!(formatter, "input probe coordination failed: {error}")
+                write!(f, "input probe coordination failed: {error}")
             }
         }
     }

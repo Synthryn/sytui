@@ -427,35 +427,33 @@ impl TerminalPlacementError {
 }
 
 impl fmt::Display for TerminalPlacementError {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::InvalidLimit { limit } => {
-                write!(formatter, "invalid terminal placement {limit:?} limit")
+                write!(f, "invalid terminal placement {limit:?} limit")
             }
-            Self::IdExhausted => {
-                formatter.write_str("terminal placement id namespace is exhausted")
-            }
+            Self::IdExhausted => f.write_str("terminal placement id namespace is exhausted"),
             Self::PlacementLimitExceeded { actual, maximum } => {
-                write!(formatter, "terminal placements {actual} exceed maximum {maximum}")
+                write!(f, "terminal placements {actual} exceed maximum {maximum}")
             }
             Self::Missing { placement_id } => {
-                write!(formatter, "terminal placement {placement_id:?} is missing")
+                write!(f, "terminal placement {placement_id:?} is missing")
             }
             Self::StaleSession { expected, actual } => write!(
-                formatter,
+                f,
                 "terminal placement session generation {actual} is stale; expected {expected}"
             ),
             Self::IdentityCollision { placement_id } => {
-                write!(formatter, "terminal placement {placement_id:?} collides")
+                write!(f, "terminal placement {placement_id:?} collides")
             }
-            Self::ImageResidency(error) => error.fmt(formatter),
+            Self::ImageResidency(error) => error.fmt(f),
             Self::ImageLost { image_id } => {
-                write!(formatter, "terminal image {image_id:?} is lost")
+                write!(f, "terminal image {image_id:?} is lost")
             }
-            Self::InvalidGeometry => formatter.write_str("terminal placement geometry is empty"),
-            Self::InvalidCrop => formatter.write_str("terminal placement crop is invalid"),
+            Self::InvalidGeometry => f.write_str("terminal placement geometry is empty"),
+            Self::InvalidCrop => f.write_str("terminal placement crop is invalid"),
             Self::SessionGenerationRollback { current, requested } => write!(
-                formatter,
+                f,
                 "terminal placement reset generation {requested} must be greater than current {current}"
             ),
         }

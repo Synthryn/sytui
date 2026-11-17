@@ -152,55 +152,50 @@ impl KittyPayloadError {
 }
 
 impl fmt::Display for KittyPayloadError {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::UnsupportedFormat { format } => {
-                write!(formatter, "Kitty direct payload format {format:?} is unsupported")
+                write!(f, "Kitty direct payload format {format:?} is unsupported")
             }
             Self::ZeroDimension { axis } => {
-                write!(formatter, "Kitty payload {axis:?} must be non-zero")
+                write!(f, "Kitty payload {axis:?} must be non-zero")
             }
-            Self::DimensionLimitExceeded { axis, actual, maximum } => write!(
-                formatter,
-                "Kitty payload {axis:?} exceeds dimension limit: {actual} > {maximum}"
-            ),
+            Self::DimensionLimitExceeded { axis, actual, maximum } => {
+                write!(f, "Kitty payload {axis:?} exceeds dimension limit: {actual} > {maximum}")
+            }
             Self::PixelLimitExceeded { actual, maximum } => {
-                write!(formatter, "Kitty payload pixel limit exceeded: {actual} > {maximum}")
+                write!(f, "Kitty payload pixel limit exceeded: {actual} > {maximum}")
             }
             Self::StrideTooSmall { required, actual } => {
-                write!(formatter, "Kitty payload stride is too small: {actual} < {required}")
+                write!(f, "Kitty payload stride is too small: {actual} < {required}")
             }
             Self::StrideLimitExceeded { actual, maximum } => {
-                write!(formatter, "Kitty payload stride limit exceeded: {actual} > {maximum}")
+                write!(f, "Kitty payload stride limit exceeded: {actual} > {maximum}")
             }
             Self::ArithmeticOverflow { operation } => {
-                write!(formatter, "Kitty payload {operation:?} arithmetic overflowed")
+                write!(f, "Kitty payload {operation:?} arithmetic overflowed")
             }
             Self::PayloadLengthMismatch { expected, actual } => write!(
-                formatter,
+                f,
                 "Kitty payload length does not match dimensions: expected {expected}, got {actual}"
             ),
-            Self::EmptyPayload => formatter.write_str("Kitty payload must not be empty"),
+            Self::EmptyPayload => f.write_str("Kitty payload must not be empty"),
             Self::PayloadLimitExceeded { actual, maximum } => {
-                write!(formatter, "Kitty payload limit exceeded: {actual} > {maximum}")
+                write!(f, "Kitty payload limit exceeded: {actual} > {maximum}")
             }
             Self::AllocationFailed { bytes } => {
-                write!(formatter, "Kitty payload allocation of {bytes} bytes failed")
+                write!(f, "Kitty payload allocation of {bytes} bytes failed")
             }
             Self::EncodingUnavailable { format } => {
-                write!(formatter, "Kitty payload format capability is unavailable: {format:?}")
+                write!(f, "Kitty payload format capability is unavailable: {format:?}")
             }
-            Self::InvalidCompression { format, compression } => write!(
-                formatter,
-                "Kitty payload compression {compression:?} is invalid for {format:?}"
-            ),
+            Self::InvalidCompression { format, compression } => {
+                write!(f, "Kitty payload compression {compression:?} is invalid for {format:?}")
+            }
             Self::CompressionUnavailable { compression } => {
-                write!(
-                    formatter,
-                    "Kitty payload compression capability is unavailable: {compression:?}"
-                )
+                write!(f, "Kitty payload compression capability is unavailable: {compression:?}")
             }
-            Self::CompressionMalformed => formatter.write_str("Kitty zlib payload is malformed"),
+            Self::CompressionMalformed => f.write_str("Kitty zlib payload is malformed"),
         }
     }
 }

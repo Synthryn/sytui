@@ -310,16 +310,16 @@ impl<W> CappedWriter<W> {
 }
 
 impl<W: Write> Write for CappedWriter<W> {
-    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
-        let next = self.written.checked_add(bytes.len()).ok_or_else(|| {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        let next = self.written.checked_add(buf.len()).ok_or_else(|| {
             io::Error::new(io::ErrorKind::InvalidData, "JSON byte count overflowed")
         })?;
         if next > self.maximum {
             return Err(io::Error::new(io::ErrorKind::InvalidData, "JSON exceeds its byte limit"));
         }
-        self.inner.write_all(bytes)?;
+        self.inner.write_all(buf)?;
         self.written = next;
-        Ok(bytes.len())
+        Ok(buf.len())
     }
 
     fn flush(&mut self) -> io::Result<()> {

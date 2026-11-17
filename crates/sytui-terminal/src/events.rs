@@ -27,13 +27,13 @@ pub enum EventAssemblyError {
 }
 
 impl fmt::Display for EventAssemblyError {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Record(error) => error.fmt(formatter),
-            Self::Protocol(error) => error.fmt(formatter),
-            Self::SequenceExhausted => formatter.write_str("terminal event sequence exhausted"),
+            Self::Record(error) => error.fmt(f),
+            Self::Protocol(error) => error.fmt(f),
+            Self::SequenceExhausted => f.write_str("terminal event sequence exhausted"),
             Self::PixelGeometryUnavailable => {
-                formatter.write_str("pixel mouse event has no current cell geometry")
+                f.write_str("pixel mouse event has no current cell geometry")
             }
         }
     }

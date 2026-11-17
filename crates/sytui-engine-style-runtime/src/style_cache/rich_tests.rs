@@ -12,10 +12,10 @@ struct Quota {
     limit: usize,
 }
 impl RichStyleBudget for Quota {
-    fn reserve(&mut self, bytes: usize) -> EngineResult<()> {
+    fn reserve(&mut self, additional: usize) -> EngineResult<()> {
         let next = self
             .held
-            .checked_add(bytes)
+            .checked_add(additional)
             .ok_or_else(|| EngineError::invalid_input("quota overflow"))?;
         if next > self.limit {
             return Err(EngineError::invalid_input("rich cache quota"));

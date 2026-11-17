@@ -4,8 +4,8 @@ use super::model::{InputEvent, Key, KeyParseError};
 use super::parsing::InputParser;
 
 impl fmt::Display for KeyParseError {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str(match self {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
             Self::Empty => "terminal key input is empty",
             Self::TooLong => "terminal key input exceeds the bounded record size",
             Self::InvalidUtf8 => "terminal key input is not valid UTF-8",

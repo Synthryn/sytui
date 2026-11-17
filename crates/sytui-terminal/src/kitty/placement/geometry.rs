@@ -50,13 +50,12 @@ impl KittyGeometryError {
 }
 
 impl fmt::Display for KittyGeometryError {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::StalePair { expected, actual } => write!(
-                formatter,
-                "Kitty geometry generation {actual} is stale; expected {expected}"
-            ),
-            Self::InvalidGeometry => formatter.write_str("Kitty placement geometry is invalid"),
+            Self::StalePair { expected, actual } => {
+                write!(f, "Kitty geometry generation {actual} is stale; expected {expected}")
+            }
+            Self::InvalidGeometry => f.write_str("Kitty placement geometry is invalid"),
         }
     }
 }

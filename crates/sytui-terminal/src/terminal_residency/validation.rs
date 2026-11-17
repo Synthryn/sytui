@@ -224,44 +224,44 @@ impl TerminalImageResidencyError {
 }
 
 impl fmt::Display for TerminalImageResidencyError {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::InvalidLimit { limit } => {
-                write!(formatter, "invalid terminal image residency {limit:?} limit")
+                write!(f, "invalid terminal image residency {limit:?} limit")
             }
-            Self::IdExhausted => formatter.write_str("terminal image id namespace is exhausted"),
+            Self::IdExhausted => f.write_str("terminal image id namespace is exhausted"),
             Self::ResidencyLimitExceeded { actual, maximum } => {
-                write!(formatter, "terminal image residencies {actual} exceed maximum {maximum}")
+                write!(f, "terminal image residencies {actual} exceed maximum {maximum}")
             }
             Self::Missing { key } => {
-                write!(formatter, "terminal image residency {key:?} is missing")
+                write!(f, "terminal image residency {key:?} is missing")
             }
             Self::MissingId { image_id } => {
-                write!(formatter, "terminal image id {image_id:?} is missing")
+                write!(f, "terminal image id {image_id:?} is missing")
             }
             Self::StaleGeneration { id, expected, actual } => write!(
-                formatter,
+                f,
                 "terminal image resource {id:?} generation {actual} is stale; expected {expected}"
             ),
             Self::StaleSession { expected, actual } => write!(
-                formatter,
+                f,
                 "terminal image session generation {actual} is stale; expected {expected}"
             ),
             Self::SessionGenerationRollback { current, requested } => write!(
-                formatter,
+                f,
                 "terminal image reset generation {requested} must be greater than current {current}"
             ),
             Self::IdentityCollision { id } => {
-                write!(formatter, "terminal image identity for resource {id:?} collides")
+                write!(f, "terminal image identity for resource {id:?} collides")
             }
             Self::IdCollision { image_id } => {
-                write!(formatter, "terminal image id {image_id:?} collides")
+                write!(f, "terminal image id {image_id:?} collides")
             }
             Self::InvalidTransition { from, to } => {
-                write!(formatter, "terminal image residency cannot transition {from} -> {to}")
+                write!(f, "terminal image residency cannot transition {from} -> {to}")
             }
             Self::UnsupportedFormat { encoding } => {
-                write!(formatter, "graphics encoding {encoding:?} has no Kitty format")
+                write!(f, "graphics encoding {encoding:?} has no Kitty format")
             }
         }
     }

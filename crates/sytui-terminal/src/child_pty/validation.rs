@@ -282,52 +282,43 @@ pub enum ChildPtyError {
 }
 
 impl fmt::Display for ChildPtyError {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::UnsupportedPlatform { platform, capability } => {
-                write!(
-                    formatter,
-                    "child PTY is unsupported on {platform}: {capability} unavailable"
-                )
+                write!(f, "child PTY is unsupported on {platform}: {capability} unavailable")
             }
-            Self::InvalidCommand => formatter.write_str("child PTY command is invalid"),
+            Self::InvalidCommand => f.write_str("child PTY command is invalid"),
             Self::InvalidDimensions(size) => {
-                write!(formatter, "invalid child PTY dimensions {}x{}", size.columns, size.rows)
+                write!(f, "invalid child PTY dimensions {}x{}", size.columns, size.rows)
             }
-            Self::InvalidConfiguration => formatter.write_str("child PTY configuration is invalid"),
+            Self::InvalidConfiguration => f.write_str("child PTY configuration is invalid"),
             Self::ParserConfiguration(_) => {
-                formatter.write_str("child PTY parser configuration is invalid")
+                f.write_str("child PTY parser configuration is invalid")
             }
-            Self::ModelConfiguration(_) => {
-                formatter.write_str("child PTY model configuration is invalid")
+            Self::ModelConfiguration(_) => f.write_str("child PTY model configuration is invalid"),
+            Self::Spawn(kind) => write!(f, "child PTY spawn failed: {kind:?}"),
+            Self::Read(kind) => write!(f, "child PTY read failed: {kind:?}"),
+            Self::Process(kind) => write!(f, "child PTY process wait failed: {kind:?}"),
+            Self::Kill(kind) => write!(f, "child PTY termination failed: {kind:?}"),
+            Self::ProcessExit(exit) => {
+                write!(f, "child PTY exited with code {:?} signal {:?}", exit.code, exit.signal)
             }
-            Self::Spawn(kind) => write!(formatter, "child PTY spawn failed: {kind:?}"),
-            Self::Read(kind) => write!(formatter, "child PTY read failed: {kind:?}"),
-            Self::Process(kind) => write!(formatter, "child PTY process wait failed: {kind:?}"),
-            Self::Kill(kind) => write!(formatter, "child PTY termination failed: {kind:?}"),
-            Self::ProcessExit(exit) => write!(
-                formatter,
-                "child PTY exited with code {:?} signal {:?}",
-                exit.code, exit.signal
-            ),
             Self::OutputLimit { actual, maximum } => {
-                write!(formatter, "child PTY output exceeded {maximum} bytes (got {actual})")
+                write!(f, "child PTY output exceeded {maximum} bytes (got {actual})")
             }
             Self::InputLimit { actual, maximum } => {
-                write!(formatter, "child PTY input exceeded {maximum} bytes (got {actual})")
+                write!(f, "child PTY input exceeded {maximum} bytes (got {actual})")
             }
             Self::InputBackpressure { pending } => {
-                write!(formatter, "child PTY input has {pending} bytes pending")
+                write!(f, "child PTY input has {pending} bytes pending")
             }
-            Self::InputPoisoned => formatter.write_str("child PTY input is poisoned"),
-            Self::Write(kind) => write!(formatter, "child PTY input write failed: {kind:?}"),
-            Self::Resize(kind) => write!(formatter, "child PTY resize failed: {kind:?}"),
-            Self::Model(error) => write!(formatter, "child PTY model rejected output: {error}"),
-            Self::Cleanup(operation) => write!(formatter, "child PTY cleanup failed: {operation}"),
-            Self::EventChannelClosed => {
-                formatter.write_str("child PTY task channel closed unexpectedly")
-            }
-            Self::Closed => formatter.write_str("child PTY is closed"),
+            Self::InputPoisoned => f.write_str("child PTY input is poisoned"),
+            Self::Write(kind) => write!(f, "child PTY input write failed: {kind:?}"),
+            Self::Resize(kind) => write!(f, "child PTY resize failed: {kind:?}"),
+            Self::Model(error) => write!(f, "child PTY model rejected output: {error}"),
+            Self::Cleanup(operation) => write!(f, "child PTY cleanup failed: {operation}"),
+            Self::EventChannelClosed => f.write_str("child PTY task channel closed unexpectedly"),
+            Self::Closed => f.write_str("child PTY is closed"),
         }
     }
 }

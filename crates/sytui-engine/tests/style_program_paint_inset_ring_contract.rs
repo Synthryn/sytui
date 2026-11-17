@@ -274,8 +274,8 @@ struct Quota {
 }
 
 impl sytui_engine::RichStyleBudget for Quota {
-    fn reserve(&mut self, bytes: usize) -> sytui_engine::EngineResult<()> {
-        self.held += bytes;
+    fn reserve(&mut self, additional: usize) -> sytui_engine::EngineResult<()> {
+        self.held += additional;
         Ok(())
     }
     fn release_after_drop(&mut self, bytes: usize) -> sytui_engine::EngineResult<()> {

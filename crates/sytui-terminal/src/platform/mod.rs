@@ -49,8 +49,8 @@ pub enum TerminalRoute {
 }
 
 impl fmt::Display for TerminalRoute {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str(match self {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
             Self::Posix => "posix",
             Self::Windows => "windows",
             Self::Unsupported => "unsupported",
@@ -165,22 +165,22 @@ pub enum TerminalAdapterError {
 }
 
 impl fmt::Display for TerminalAdapterError {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::NotTerminal => formatter.write_str(
+            Self::NotTerminal => f.write_str(
                 "native terminal requires interactive standard input and output; provide an explicit injected terminal for headless use",
             ),
-            Self::AlreadyOwned => formatter.write_str(
+            Self::AlreadyOwned => f.write_str(
                 "native terminal is already owned by another session; close it before opening another",
             ),
             Self::OwnershipEpochExhausted => {
-                formatter.write_str("native terminal ownership epoch namespace is exhausted")
+                f.write_str("native terminal ownership epoch namespace is exhausted")
             }
-            Self::UnsupportedPlatform => formatter.write_str("native terminal is unsupported on this platform"),
-            Self::CapabilityProbe => formatter.write_str("native terminal capability probe failed"),
-            Self::SizeUnavailable => formatter.write_str("native terminal size is unavailable"),
-            Self::Io { operation, kind } => write!(formatter, "native terminal {operation} failed: {kind:?}"),
-            Self::UnsupportedMode => formatter.write_str("native terminal mode is unsupported"),
+            Self::UnsupportedPlatform => f.write_str("native terminal is unsupported on this platform"),
+            Self::CapabilityProbe => f.write_str("native terminal capability probe failed"),
+            Self::SizeUnavailable => f.write_str("native terminal size is unavailable"),
+            Self::Io { operation, kind } => write!(f, "native terminal {operation} failed: {kind:?}"),
+            Self::UnsupportedMode => f.write_str("native terminal mode is unsupported"),
         }
     }
 }

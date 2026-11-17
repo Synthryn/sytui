@@ -138,8 +138,8 @@ pub enum RecordParseError {
 }
 
 impl fmt::Display for RecordParseError {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str(match self {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
             Self::Empty => "terminal record is empty",
             Self::TooLong => "terminal record exceeds the bounded input size",
             Self::Unsupported => "terminal record sequence is unsupported",

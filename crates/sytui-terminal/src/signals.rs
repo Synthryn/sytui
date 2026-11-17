@@ -80,8 +80,8 @@ pub enum SignalError {
 }
 
 impl fmt::Display for SignalError {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str(match self {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
             Self::Closed => "terminal signal owner is closed",
             Self::NotSuspended => "terminal continuation has no suspended owner",
         })

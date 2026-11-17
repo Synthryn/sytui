@@ -567,40 +567,40 @@ pub enum GraphicsPayloadError {
 }
 
 impl fmt::Display for GraphicsPayloadError {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::UnknownEncoding => formatter.write_str("graphics encoding is unknown"),
-            Self::UnknownCompression => formatter.write_str("graphics compression is unknown"),
+            Self::UnknownEncoding => f.write_str("graphics encoding is unknown"),
+            Self::UnknownCompression => f.write_str("graphics compression is unknown"),
             Self::InvalidCompressionCombination { .. } => {
-                formatter.write_str("graphics encoding/compression combination is invalid")
+                f.write_str("graphics encoding/compression combination is invalid")
             }
-            Self::ZeroDimension { axis } => write!(formatter, "graphics {axis:?} must be non-zero"),
+            Self::ZeroDimension { axis } => write!(f, "graphics {axis:?} must be non-zero"),
             Self::DimensionLimitExceeded { axis, actual, maximum } => {
-                write!(formatter, "graphics {axis:?} exceeds dimension limit: {actual} > {maximum}")
+                write!(f, "graphics {axis:?} exceeds dimension limit: {actual} > {maximum}")
             }
             Self::PixelLimitExceeded { actual, maximum } => {
-                write!(formatter, "graphics pixel limit exceeded: {actual} > {maximum}")
+                write!(f, "graphics pixel limit exceeded: {actual} > {maximum}")
             }
-            Self::EmptyPayload => formatter.write_str("graphics payload must not be empty"),
+            Self::EmptyPayload => f.write_str("graphics payload must not be empty"),
             Self::PayloadLimitExceeded { actual, maximum } => {
-                write!(formatter, "graphics payload limit exceeded: {actual} > {maximum}")
+                write!(f, "graphics payload limit exceeded: {actual} > {maximum}")
             }
             Self::RawPayloadMismatch { expected, actual } => write!(
-                formatter,
+                f,
                 "raw graphics payload does not match dimensions: expected {expected}, got {actual}"
             ),
             Self::CompressionNotBeneficial { uncompressed, compressed } => write!(
-                formatter,
+                f,
                 "compressed graphics payload is not beneficial: {compressed} >= {uncompressed}"
             ),
             Self::DecodedPayloadLimitExceeded { actual, maximum } => {
-                write!(formatter, "decoded graphics payload limit exceeded: {actual} > {maximum}")
+                write!(f, "decoded graphics payload limit exceeded: {actual} > {maximum}")
             }
             Self::EncodingUnavailable { .. } => {
-                formatter.write_str("graphics encoding capability is unavailable")
+                f.write_str("graphics encoding capability is unavailable")
             }
             Self::CompressionUnavailable { .. } => {
-                formatter.write_str("graphics compression capability is unavailable")
+                f.write_str("graphics compression capability is unavailable")
             }
         }
     }
@@ -625,12 +625,12 @@ pub enum GraphicsCapabilityError {
 }
 
 impl fmt::Display for GraphicsCapabilityError {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::UnknownEncoding => formatter.write_str("graphics encoding is unknown"),
-            Self::UnknownCompression => formatter.write_str("graphics compression is unknown"),
+            Self::UnknownEncoding => f.write_str("graphics encoding is unknown"),
+            Self::UnknownCompression => f.write_str("graphics compression is unknown"),
             Self::StaleEvidence { expected, actual } => write!(
-                formatter,
+                f,
                 "graphics capability evidence is stale: expected generation {expected}, got {actual}"
             ),
         }

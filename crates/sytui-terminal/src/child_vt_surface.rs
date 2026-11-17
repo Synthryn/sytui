@@ -100,14 +100,14 @@ impl ChildVtSurfaceErrorKind {
 }
 
 impl fmt::Display for ChildVtSurfaceErrorKind {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str(self.code())
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.code())
     }
 }
 
 impl fmt::Display for ChildVtSurfaceOperation {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str(match self {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
             Self::Feed => "feed",
             Self::Finish => "finish",
             Self::Resize => "resize",
@@ -373,30 +373,26 @@ impl ChildVtSurfaceError {
 }
 
 impl fmt::Display for ChildVtSurfaceError {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::InvalidConfiguration => {
-                formatter.write_str("child VT surface limits are invalid")
-            }
-            Self::Parser(error) => error.fmt(formatter),
-            Self::Model(error) => error.fmt(formatter),
+            Self::InvalidConfiguration => f.write_str("child VT surface limits are invalid"),
+            Self::Parser(error) => error.fmt(f),
+            Self::Model(error) => error.fmt(f),
             Self::InvalidState { operation, state } => {
-                write!(formatter, "child VT surface {operation} is invalid in {state:?}")
+                write!(f, "child VT surface {operation} is invalid in {state:?}")
             }
             Self::InputLimitExceeded { actual, maximum } => {
-                write!(formatter, "child VT input exceeds {maximum} bytes (got {actual})")
+                write!(f, "child VT input exceeds {maximum} bytes (got {actual})")
             }
             Self::InvalidRegion(region) => write!(
-                formatter,
+                f,
                 "invalid child VT region at ({},{}) with {}x{} bounds",
                 region.column, region.row, region.width, region.height
             ),
             Self::RegionLimitExceeded { actual, maximum } => {
-                write!(formatter, "child VT region exceeds {maximum} cells (got {actual})")
+                write!(f, "child VT region exceeds {maximum} cells (got {actual})")
             }
-            Self::ArithmeticOverflow => {
-                formatter.write_str("child VT surface arithmetic overflowed")
-            }
+            Self::ArithmeticOverflow => f.write_str("child VT surface arithmetic overflowed"),
         }
     }
 }

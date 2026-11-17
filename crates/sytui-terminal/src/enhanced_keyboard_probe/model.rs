@@ -460,25 +460,21 @@ pub enum KeyboardProbeError {
 }
 
 impl fmt::Display for KeyboardProbeError {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Coordination(error) => error.fmt(formatter),
-            Self::AlreadyPending => formatter.write_str("keyboard probe is already pending"),
-            Self::NotPrepared => formatter.write_str("keyboard probe is not prepared"),
-            Self::InvalidStart => formatter.write_str("keyboard probe start is invalid"),
-            Self::NotSupported => formatter.write_str("Kitty keyboard protocol is not supported"),
-            Self::AlreadyNegotiated => {
-                formatter.write_str("keyboard probe mode is already negotiated")
-            }
+            Self::Coordination(error) => error.fmt(f),
+            Self::AlreadyPending => f.write_str("keyboard probe is already pending"),
+            Self::NotPrepared => f.write_str("keyboard probe is not prepared"),
+            Self::InvalidStart => f.write_str("keyboard probe start is invalid"),
+            Self::NotSupported => f.write_str("Kitty keyboard protocol is not supported"),
+            Self::AlreadyNegotiated => f.write_str("keyboard probe mode is already negotiated"),
             Self::CleanupPending => {
-                formatter.write_str("keyboard probe cleanup is awaiting output acknowledgement")
+                f.write_str("keyboard probe cleanup is awaiting output acknowledgement")
             }
-            Self::NoFlags => {
-                formatter.write_str("keyboard probe has no supported flags to negotiate")
-            }
-            Self::MalformedReply => formatter.write_str("keyboard probe reply is malformed"),
-            Self::ReplyTooLong => formatter.write_str("keyboard probe reply is too long"),
-            Self::InvalidFlags => formatter.write_str("keyboard probe flags are invalid"),
+            Self::NoFlags => f.write_str("keyboard probe has no supported flags to negotiate"),
+            Self::MalformedReply => f.write_str("keyboard probe reply is malformed"),
+            Self::ReplyTooLong => f.write_str("keyboard probe reply is too long"),
+            Self::InvalidFlags => f.write_str("keyboard probe flags are invalid"),
         }
     }
 }
