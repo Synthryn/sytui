@@ -92,9 +92,9 @@ function runtimeCommand() {
 }
 
 async function installClosure(temporaryDirectory) {
-  const closureDirectory = process.env.SYTUI_PACKAGED_CLOSURE_DIR;
+  const closureDirectory = process.env.SYTUI_TEST_PACKAGED_CLOSURE_DIR;
   if (closureDirectory === undefined) {
-    throw new Error("SYTUI_PACKAGED_CLOSURE_DIR is required for packed ConPTY smoke");
+    throw new Error("SYTUI_TEST_PACKAGED_CLOSURE_DIR is required for packed ConPTY smoke");
   }
   const archives = packagedClosureArchives(closureDirectory, packageNames);
   const dependencies = Object.fromEntries(

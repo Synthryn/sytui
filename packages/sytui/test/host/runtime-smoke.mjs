@@ -120,9 +120,9 @@ try {
   const packsDirectory = join(temporaryDirectory, "packs");
   mkdirSync(packsDirectory);
   const closure =
-    process.env.SYTUI_PACKAGED_CLOSURE_DIR === undefined
+    process.env.SYTUI_TEST_PACKAGED_CLOSURE_DIR === undefined
       ? undefined
-      : packagedClosureArchives(process.env.SYTUI_PACKAGED_CLOSURE_DIR, ["sytui"]);
+      : packagedClosureArchives(process.env.SYTUI_TEST_PACKAGED_CLOSURE_DIR, ["sytui"]);
   const sytuiTarball = closure?.get("sytui") ?? packageTarball(PACKAGE_ROOT, packsDirectory);
   const native = stagedNativePackage();
   const variants = [{ label: "own", dependencies: { sytui: `file:${sytuiTarball}` } }];

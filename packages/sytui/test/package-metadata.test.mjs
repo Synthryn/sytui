@@ -412,7 +412,7 @@ test("requires both runtimes to consume the verified Linux package closure", () 
   const runtime = workflowSection(workflow, "runtime-partitions", "cross-platform-runtime");
   assert.match(runtime, /cell: \[linux-x64-gnu\]/u);
   assert.match(runtime, /runtime: \[node, bun\]/u);
-  assert.match(runtime, /SYTUI_PACKAGED_CLOSURE_DIR: dist\/packaged-closure/u);
+  assert.match(runtime, /SYTUI_TEST_PACKAGED_CLOSURE_DIR: dist\/packaged-closure/u);
   assert.match(runtime, /SYTUI_NATIVE_EXPECTED_CELL: \$\{\{ matrix\.cell \}\}/u);
   assert.match(runtime, /needs: \[tier, native-artifact-aggregate\]/u);
   const commands = workflowRunCommands(runtime).join("\n");

@@ -55,9 +55,9 @@ function runtimeCommand() {
 }
 
 function packedArchive() {
-  const closureDirectory = process.env.SYTUI_PACKAGED_CLOSURE_DIR;
+  const closureDirectory = process.env.SYTUI_TEST_PACKAGED_CLOSURE_DIR;
   if (closureDirectory === undefined) {
-    throw new Error("SYTUI_PACKAGED_CLOSURE_DIR is required for packed native slice smoke");
+    throw new Error("SYTUI_TEST_PACKAGED_CLOSURE_DIR is required for packed native slice smoke");
   }
   const archive = packagedClosureArchives(closureDirectory, ["sytui"]).get("sytui");
   if (archive === undefined) throw new Error("missing packed archive for sytui");

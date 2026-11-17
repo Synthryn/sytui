@@ -774,7 +774,7 @@ export function runPackCheck(packageDirectory, { requireAggregate = false } = {}
   });
   const tarballs = new Map();
   const packedManifests = new Map();
-  const packagedClosureDirectory = process.env.SYTUI_PACKAGED_CLOSURE_DIR;
+  const packagedClosureDirectory = process.env.SYTUI_TEST_PACKAGED_CLOSURE_DIR;
   const closureTarballs =
     packagedClosureDirectory === undefined
       ? undefined

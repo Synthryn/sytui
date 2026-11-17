@@ -75,9 +75,9 @@ async function main() {
     const archives = new Map();
     const manifests = new Map();
     const closureArchives =
-      process.env.SYTUI_PACKAGED_CLOSURE_DIR === undefined
+      process.env.SYTUI_TEST_PACKAGED_CLOSURE_DIR === undefined
         ? undefined
-        : packagedClosureArchives(process.env.SYTUI_PACKAGED_CLOSURE_DIR);
+        : packagedClosureArchives(process.env.SYTUI_TEST_PACKAGED_CLOSURE_DIR);
     for (const directory of packageDirectories) {
       const packageFile = JSON.parse(
         await readFile(join(repositoryDirectory, directory, "package.json"), "utf8"),

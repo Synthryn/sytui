@@ -255,7 +255,7 @@ export function checkConsumer(archives) {
     });
     succeeded = true;
   } finally {
-    if (succeeded || process.env.SYTUI_KEEP_CONSUMER === undefined) {
+    if (succeeded || process.env.SYTUI_QUAL_KEEP_CONSUMER === undefined) {
       rmSync(project, { recursive: true, force: true });
     } else {
       process.stdout.write(`clean-consumer: kept ${project}\n`);
