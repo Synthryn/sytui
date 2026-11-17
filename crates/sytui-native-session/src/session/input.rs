@@ -6,10 +6,12 @@ mod names;
 mod observation;
 pub(crate) use names::{
     composition_phase_name, control_kind_name, error_class_name, error_code_name, key_name,
-    key_phase_name, modifier_names, reply_kind_name, signal_name,
+    key_phase_name, modifier_names, parse_composition_cursor, parse_composition_phase,
+    parse_signal, reply_kind_name, signal_name,
 };
 pub(crate) use observation::{
-    native_hit_test_receipt, native_input_event, native_input_unavailable_event,
+    blank_native_input_event, native_hit_test_receipt, native_input_event,
+    native_input_unavailable_event, populate_native_input_event,
 };
 
 impl NativeSession {
@@ -312,19 +314,7 @@ impl NativeSession {
 
     pub fn signal_handle(&self, signal: &str) -> BindingResult<InputFeedAck> {
         self.ensure_input_admission_available()?;
-        let signal = match signal {
-            "interrupt" => TerminalSignal::Interrupt,
-            "terminate" => TerminalSignal::Terminate,
-            "quit" => TerminalSignal::Quit,
-            "hangup" => TerminalSignal::Hangup,
-            "suspend" => TerminalSignal::Suspend,
-            "window-change" => TerminalSignal::WindowChange,
-            _ => {
-                return Err(BindingError::invalid_input(
-                    "native input signal is not a supported normalized signal",
-                ));
-            }
-        };
+        let signal = parse_signal(signal)?;
         self.admit_parser_operation_with(
             matches!(
                 signal,
@@ -344,20 +334,8 @@ impl NativeSession {
         cursor: u32,
     ) -> BindingResult<InputFeedAck> {
         self.ensure_input_admission_available()?;
-        let phase = match phase {
-            "start" => CompositionPhase::Start,
-            "update" => CompositionPhase::Update,
-            "end" => CompositionPhase::End,
-            "cancel" => CompositionPhase::Cancel,
-            _ => {
-                return Err(BindingError::invalid_input(
-                    "native composition phase is not supported",
-                ));
-            }
-        };
-        let cursor = usize::try_from(cursor).map_err(|_| {
-            BindingError::invalid_input("native composition cursor is out of range")
-        })?;
+        let phase = parse_composition_phase(phase)?;
+        let cursor = parse_composition_cursor(cursor)?;
         self.admit_parser_operation(move |parser, timestamp| {
             parser.composition(phase, &preedit, cursor, timestamp)
         })

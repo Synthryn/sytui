@@ -116,3 +116,32 @@ pub(crate) fn error_class_name(class: InputErrorClass) -> String {
         InputErrorClass::StaleGeneration => String::from("stale-generation"),
     }
 }
+
+pub(crate) fn parse_signal(signal: &str) -> BindingResult<TerminalSignal> {
+    match signal {
+        "interrupt" => Ok(TerminalSignal::Interrupt),
+        "terminate" => Ok(TerminalSignal::Terminate),
+        "quit" => Ok(TerminalSignal::Quit),
+        "hangup" => Ok(TerminalSignal::Hangup),
+        "suspend" => Ok(TerminalSignal::Suspend),
+        "window-change" => Ok(TerminalSignal::WindowChange),
+        _ => Err(BindingError::invalid_input(
+            "native input signal is not a supported normalized signal",
+        )),
+    }
+}
+
+pub(crate) fn parse_composition_phase(phase: &str) -> BindingResult<CompositionPhase> {
+    match phase {
+        "start" => Ok(CompositionPhase::Start),
+        "update" => Ok(CompositionPhase::Update),
+        "end" => Ok(CompositionPhase::End),
+        "cancel" => Ok(CompositionPhase::Cancel),
+        _ => Err(BindingError::invalid_input("native composition phase is not supported")),
+    }
+}
+
+pub(crate) fn parse_composition_cursor(cursor: u32) -> BindingResult<usize> {
+    usize::try_from(cursor)
+        .map_err(|_| BindingError::invalid_input("native composition cursor is out of range"))
+}

@@ -123,10 +123,6 @@ pub(crate) fn empty_native_input_event(pending: &PendingInput) -> BindingResult<
         })
         .transpose()?;
     Ok(NativeInputEvent {
-        sequence: pending.sequence.to_string(),
-        route_generation: pending.record.route_generation.clone(),
-        input_offset: pending.input_offset.map(|offset| offset.to_string()),
-        kind: String::new(),
         target: pending.target.as_ref().map(|target| NativeInputTarget {
             session: target.session.to_string(),
             node: target.node.to_string(),
@@ -141,6 +137,29 @@ pub(crate) fn empty_native_input_event(pending: &PendingInput) -> BindingResult<
             Some(ProtocolSemanticEvent::Pointer { pointer, .. }) => Some(pointer.get().to_string()),
             _ => None,
         },
+        ..blank_native_input_event(
+            pending.sequence,
+            &pending.record.route_generation,
+            pending.input_offset,
+        )
+    })
+}
+
+/// An event carrying only its ordering and provenance; kind fields are filled by the caller.
+pub(crate) fn blank_native_input_event(
+    sequence: u64,
+    route_generation: &str,
+    input_offset: Option<u64>,
+) -> NativeInputEvent {
+    NativeInputEvent {
+        sequence: sequence.to_string(),
+        route_generation: route_generation.to_owned(),
+        input_offset: input_offset.map(|offset| offset.to_string()),
+        kind: String::new(),
+        target: None,
+        hit_test_present: false,
+        hit_test: None,
+        pointer_id: None,
         key: None,
         modifiers: None,
         event_type: None,
@@ -172,7 +191,7 @@ pub(crate) fn empty_native_input_event(pending: &PendingInput) -> BindingResult<
         expected: None,
         received: None,
         remedy: None,
-    })
+    }
 }
 
 pub(crate) fn populate_native_input_event(

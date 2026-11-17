@@ -7,12 +7,14 @@ mod frame_conversion;
 mod frame_inspection;
 mod input;
 mod input_caret;
+mod input_parser;
 mod inspection;
 mod output;
 mod semantic_observables;
 mod types;
 mod worker;
 
+pub use input_parser::{NativeInputParser, NativeInputParserBatch, NativeInputParserOptions};
 #[cfg(any(feature = "standalone", test))]
 pub(super) use types::CompletedCommit;
 pub(crate) use types::NativeTerminalControl;

@@ -21,23 +21,24 @@ pub use core::{
     NativeGeometryHitRegion, NativeGeometryMask, NativeGeometryPlacement, NativeGeometryRect,
     NativeGeometryScroll, NativeGeometrySize, NativeGeometryTarget, NativeGeometryWitness,
     NativeHitTestReceipt, NativeInputAdmission, NativeInputDeadline, NativeInputDrain,
-    NativeInputEvent, NativeInputFeedAck, NativeInputObservation, NativeInputTarget,
-    NativeInteractionGeometry, NativeMotionAnimation, NativeMotionColor,
-    NativeMotionCommitAcknowledgement, NativeMotionCubicBezier, NativeMotionDiagnostic,
-    NativeMotionFrame, NativeMotionKeyframe, NativeMotionKeyframes, NativeMotionLength,
-    NativeMotionProperty, NativeMotionSemanticColor, NativeMotionStart, NativeMotionStartRequest,
-    NativeMotionSteps, NativeMotionTimeline, NativeMotionTiming, NativeMotionTransition,
-    NativeMotionTransitionTrack, NativeMotionValue, NativeOutputChunk, NativeOutputProfile,
-    NativeOverlay, NativeResizeAck, NativeSceneNodeSnapshot, NativeSceneSnapshot,
-    NativeScrollCommand, NativeScrollFeel, NativeScrollInput, NativeSemanticLiveUpdate,
-    NativeSemanticNodeSnapshot, NativeSemanticSnapshot, NativeSemanticStateSnapshot,
-    NativeSemanticTextProjection, NativeSemanticTextRange, NativeSessionOptions, NativeStyleColor,
-    NativeStyleContainer, NativeStyleDataState, NativeStyleDiagnostic, NativeStyleExtensionRange,
-    NativeStyleInitialValue, NativeStyleLengthValue, NativeStyleProperty,
-    NativeStylePropertyReference, NativeStyleRegistryProvenance, NativeStyleRegistrySnapshot,
-    NativeStyleSemanticColor, NativeStyleStateEvidence, NativeStyleUtility, NativeStyleValueType,
-    NativeStyleVariant, NativeStyleVariantSource, NativeTargetBinding, NativeTerminalModes,
-    NativeTerminalObservation, NativeTextSelection, NativeTextSelectionPoint,
+    NativeInputEvent, NativeInputFeedAck, NativeInputObservation, NativeInputParserBatch,
+    NativeInputParserOptions, NativeInputTarget, NativeInteractionGeometry, NativeMotionAnimation,
+    NativeMotionColor, NativeMotionCommitAcknowledgement, NativeMotionCubicBezier,
+    NativeMotionDiagnostic, NativeMotionFrame, NativeMotionKeyframe, NativeMotionKeyframes,
+    NativeMotionLength, NativeMotionProperty, NativeMotionSemanticColor, NativeMotionStart,
+    NativeMotionStartRequest, NativeMotionSteps, NativeMotionTimeline, NativeMotionTiming,
+    NativeMotionTransition, NativeMotionTransitionTrack, NativeMotionValue, NativeOutputChunk,
+    NativeOutputProfile, NativeOverlay, NativeResizeAck, NativeSceneNodeSnapshot,
+    NativeSceneSnapshot, NativeScrollCommand, NativeScrollFeel, NativeScrollInput,
+    NativeSemanticLiveUpdate, NativeSemanticNodeSnapshot, NativeSemanticSnapshot,
+    NativeSemanticStateSnapshot, NativeSemanticTextProjection, NativeSemanticTextRange,
+    NativeSessionOptions, NativeStyleColor, NativeStyleContainer, NativeStyleDataState,
+    NativeStyleDiagnostic, NativeStyleExtensionRange, NativeStyleInitialValue,
+    NativeStyleLengthValue, NativeStyleProperty, NativeStylePropertyReference,
+    NativeStyleRegistryProvenance, NativeStyleRegistrySnapshot, NativeStyleSemanticColor,
+    NativeStyleStateEvidence, NativeStyleUtility, NativeStyleValueType, NativeStyleVariant,
+    NativeStyleVariantSource, NativeTargetBinding, NativeTerminalModes, NativeTerminalObservation,
+    NativeTextSelection, NativeTextSelectionPoint,
 };
 pub use core::{NativeFrameInspectionQuery, NativeFrameInspectionRead};
 pub use core::{NativeInputCaretCandidate, NativeInputCaretQuery};
@@ -155,7 +156,9 @@ pub fn create_sealed_executable(bytes: Buffer) -> napi::Result<NativeSealedExecu
     core::sealed_executable::create_sealed_executable(bytes)
 }
 
+mod input_parser;
 mod session;
+pub use input_parser::NativeInputParser;
 pub use session::{
     NativeHostRouteWitness, NativeMouseModeRestoreStatus, NativeSession, NativeTerminalControlTask,
     NativeVectorGraphicsEvidence,
