@@ -40,12 +40,18 @@ type DirectHostConfig = ReactReconciler.HostConfig<
   never,
   never,
   never,
+  never,
   ReactPrimitiveHandle,
   DirectHostContext,
   never,
   ReturnType<typeof setTimeout>,
   null,
-  null
+  null,
+  null,
+  null,
+  never,
+  never,
+  never
 > & {
   readonly rendererPackageName: string;
   readonly rendererVersion: string;
@@ -196,6 +202,7 @@ function createHostConfig(
     ...createDirectHostMethods(sink),
     rendererPackageName: "sytui",
     rendererVersion: "0.0.0",
+    extraDevToolsConfig: null,
     supportsMutation: true,
     supportsPersistence: false,
     supportsHydration: false,
@@ -235,7 +242,7 @@ function createHostConfig(
     suspendOnActiveViewTransition: noop,
     getSuspendedCommitReason: () => null,
     preloadInstance: () => false,
-    startSuspendingCommit: noop,
+    startSuspendingCommit: () => null,
     suspendInstance: noop,
     waitForCommitToBeReady: () => null,
     bindToConsole: () => noop,
@@ -318,6 +325,7 @@ export function createDirectRoot(options: DirectRootOptions): DirectRoot {
     onHandledError,
     onHandledError,
     noop,
+    null,
   );
   if (!isOpaqueRoot(candidate)) throw new ReactHostError("react host root is unavailable");
   const root = candidate;
