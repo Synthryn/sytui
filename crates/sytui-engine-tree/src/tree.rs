@@ -123,7 +123,7 @@ pub struct EngineState {
 
 impl EngineState {
     /// Borrow one retained node for mutation, un-sharing it from any clone first.
-    pub(crate) fn node_mut(&mut self, id: NodeId) -> Option<&mut RetainedNode> {
+    pub(crate) fn node_mut(&mut self, id: &NodeId) -> Option<&mut RetainedNode> {
         self.nodes.get_mut(id).map(std::sync::Arc::make_mut)
     }
 }
