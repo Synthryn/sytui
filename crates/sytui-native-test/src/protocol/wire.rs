@@ -334,7 +334,8 @@ pub(crate) fn serialized_len_capped(
 ) -> Result<usize, RequestError> {
     let mut writer = CappedWriter::new(io::sink(), maximum);
     serde_json::to_writer(&mut writer, value)
-        .map_err(|_| RequestError::state(format!("{label} exceeds its byte limit")))?;
+        .ok()
+        .ok_or_else(|| RequestError::state(format!("{label} exceeds its byte limit")))?;
     Ok(writer.written)
 }
 
@@ -345,7 +346,8 @@ pub(crate) fn serialize_json_capped(
 ) -> Result<Vec<u8>, RequestError> {
     let mut writer = CappedWriter::new(Vec::new(), maximum);
     serde_json::to_writer(&mut writer, value)
-        .map_err(|_| RequestError::state(format!("{label} exceeds its byte limit")))?;
+        .ok()
+        .ok_or_else(|| RequestError::state(format!("{label} exceeds its byte limit")))?;
     Ok(writer.into_inner())
 }
 

@@ -546,9 +546,9 @@ pub(super) fn scan_text(
         }
         .into());
     }
-    let length = usize::try_from(length).map_err(|_| CodecError::LengthOverflow)?;
+    let length = usize::try_from(length).ok().ok_or_else(|| CodecError::LengthOverflow)?;
     let text_bytes = take(bytes, cursor, length)?;
-    core::str::from_utf8(text_bytes).map_err(|_| crate::ValueError::InvalidUtf8)?;
+    core::str::from_utf8(text_bytes).ok().ok_or_else(|| crate::ValueError::InvalidUtf8)?;
     Ok(length)
 }
 
@@ -594,7 +594,7 @@ fn scan_property_value(
                 }
                 .into());
             }
-            let length = usize::try_from(length).map_err(|_| CodecError::LengthOverflow)?;
+            let length = usize::try_from(length).ok().ok_or_else(|| CodecError::LengthOverflow)?;
             take(bytes, cursor, length)?;
             Ok((0, length, 0, 0))
         }
@@ -755,8 +755,11 @@ pub(super) fn read_text(
         }
         .into());
     }
-    let text_bytes =
-        take(bytes, cursor, usize::try_from(length).map_err(|_| CodecError::LengthOverflow)?)?;
+    let text_bytes = take(
+        bytes,
+        cursor,
+        usize::try_from(length).ok().ok_or_else(|| CodecError::LengthOverflow)?,
+    )?;
     BoundedText::try_from_bytes(text_bytes, maximum)
 }
 

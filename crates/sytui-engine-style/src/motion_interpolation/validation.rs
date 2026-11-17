@@ -43,19 +43,23 @@ pub(super) fn validate_transformed_bounds(
         (bounds.x, bounds.y),
         (
             i32::try_from(right)
-                .map_err(|_| MotionInterpolationError::bounds("damage x exceeded bounds"))?,
+                .ok()
+                .ok_or_else(|| MotionInterpolationError::bounds("damage x exceeded bounds"))?,
             bounds.y,
         ),
         (
             bounds.x,
             i32::try_from(bottom)
-                .map_err(|_| MotionInterpolationError::bounds("damage y exceeded bounds"))?,
+                .ok()
+                .ok_or_else(|| MotionInterpolationError::bounds("damage y exceeded bounds"))?,
         ),
         (
             i32::try_from(right)
-                .map_err(|_| MotionInterpolationError::bounds("damage x exceeded bounds"))?,
+                .ok()
+                .ok_or_else(|| MotionInterpolationError::bounds("damage x exceeded bounds"))?,
             i32::try_from(bottom)
-                .map_err(|_| MotionInterpolationError::bounds("damage y exceeded bounds"))?,
+                .ok()
+                .ok_or_else(|| MotionInterpolationError::bounds("damage y exceeded bounds"))?,
         ),
     ];
     let mut transformed = points.into_iter().map(|(x, y)| {
@@ -77,10 +81,10 @@ pub(super) fn validate_transformed_bounds(
         max_x = max_x.max(point.x);
         max_y = max_y.max(point.y);
     }
-    let width = u32::try_from(i64::from(max_x) - i64::from(min_x)).map_err(|_| {
+    let width = u32::try_from(i64::from(max_x) - i64::from(min_x)).ok().ok_or_else(|| {
         MotionInterpolationError::bounds("transformed damage width exceeded bounds")
     })?;
-    let height = u32::try_from(i64::from(max_y) - i64::from(min_y)).map_err(|_| {
+    let height = u32::try_from(i64::from(max_y) - i64::from(min_y)).ok().ok_or_else(|| {
         MotionInterpolationError::bounds("transformed damage height exceeded bounds")
     })?;
     PaintRect::try_new(min_x, min_y, width, height)

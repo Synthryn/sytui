@@ -19,7 +19,7 @@ pub(super) fn encode(
         return Ok(());
     };
     let source = source.as_bytes();
-    let length = u32::try_from(source.len()).map_err(|_| CodecError::LengthOverflow)?;
+    let length = u32::try_from(source.len()).ok().ok_or_else(|| CodecError::LengthOverflow)?;
     bytes.push(1);
     bytes.extend_from_slice(&length.to_le_bytes());
     bytes.extend_from_slice(source);

@@ -145,7 +145,8 @@ impl ChildPtyProcess for PosixChildProcess {
         let mut state = self
             .state
             .lock()
-            .map_err(|_| io::Error::other("child PTY process state lock poisoned"))?;
+            .ok()
+            .ok_or_else(|| io::Error::other("child PTY process state lock poisoned"))?;
         if state.reaped {
             return Err(io::Error::from(io::ErrorKind::NotFound));
         }
@@ -210,13 +211,14 @@ impl ChildPtyKiller for PosixChildKiller {
         let mut state = self
             .state
             .lock()
-            .map_err(|_| io::Error::other("child PTY process state lock poisoned"))?;
+            .ok()
+            .ok_or_else(|| io::Error::other("child PTY process state lock poisoned"))?;
         if state.reaped {
             return Err(io::Error::from(io::ErrorKind::NotFound));
         }
         match rustix::process::kill_process_group(state.pid, rustix::process::Signal::KILL) {
             Ok(()) => Ok(()),
-            Err(group_error) => state.child.kill().map_err(|_| io::Error::from(group_error)),
+            Err(group_error) => state.child.kill().ok().ok_or_else(|| io::Error::from(group_error)),
         }
     }
 }

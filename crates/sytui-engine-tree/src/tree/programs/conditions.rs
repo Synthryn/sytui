@@ -53,7 +53,7 @@ impl EngineState {
     ) -> EngineResult<()> {
         let mut next = BTreeMap::new();
         for (id, (_, context)) in &self.style_state_evidence {
-            let node = NodeId::new(*id).map_err(|_| {
+            let node = NodeId::new(*id).ok().ok_or_else(|| {
                 EngineError::invalid_input("style state evidence node ID is invalid")
             })?;
             next.insert(node, condition_evidence(context).map_err(condition_error)?);

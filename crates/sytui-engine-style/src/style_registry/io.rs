@@ -101,13 +101,15 @@ impl<'a> Reader<'a> {
 
     pub(super) fn string(&mut self, maximum: usize) -> Result<String, StyleRegistryError> {
         let length = usize::try_from(self.u32()?)
-            .map_err(|_| invalid_encoding("string length cannot be represented"))?;
+            .ok()
+            .ok_or_else(|| invalid_encoding("string length cannot be represented"))?;
         if length > maximum {
             return Err(limit_error("style registry string exceeds its limit"));
         }
         str::from_utf8(self.take(length)?)
             .map(str::to_owned)
-            .map_err(|_| invalid_encoding("style registry string is not UTF-8"))
+            .ok()
+            .ok_or_else(|| invalid_encoding("style registry string is not UTF-8"))
     }
 
     pub(super) const fn position(&self) -> usize {

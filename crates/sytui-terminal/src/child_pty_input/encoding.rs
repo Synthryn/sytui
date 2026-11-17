@@ -306,15 +306,20 @@ fn encode_x10_mouse(event: &MouseEvent, maximum: usize) -> Result<Vec<u8>, Child
     let Some(code) = code.checked_add(32) else {
         return Err(ChildPtyInputError::MouseCoordinateLimit);
     };
-    let code = u8::try_from(code).map_err(|_| ChildPtyInputError::MouseCoordinateLimit)?;
+    let code = u8::try_from(code).ok().ok_or_else(|| ChildPtyInputError::MouseCoordinateLimit)?;
     let mut encoded = Vec::with_capacity(6);
     encoded.extend_from_slice(b"\x1b[M");
     encoded.push(code);
     encoded.push(
-        u8::try_from(event.column + 33).map_err(|_| ChildPtyInputError::MouseCoordinateLimit)?,
+        u8::try_from(event.column + 33)
+            .ok()
+            .ok_or_else(|| ChildPtyInputError::MouseCoordinateLimit)?,
     );
-    encoded
-        .push(u8::try_from(event.row + 33).map_err(|_| ChildPtyInputError::MouseCoordinateLimit)?);
+    encoded.push(
+        u8::try_from(event.row + 33)
+            .ok()
+            .ok_or_else(|| ChildPtyInputError::MouseCoordinateLimit)?,
+    );
     bounded(encoded, maximum)
 }
 

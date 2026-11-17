@@ -176,12 +176,14 @@ fn read_color<'a>(reader: &mut Reader<'a>) -> Result<BorrowedColor<'a>, StyleReg
         0 => StylePaintColor::Semantic(StyleSemanticColor::TerminalDefault),
         1 => {
             let length = usize::try_from(reader.u32()?)
-                .map_err(|_| limit_error("rich token length overflowed"))?;
+                .ok()
+                .ok_or_else(|| limit_error("rich token length overflowed"))?;
             if length > MAX_STYLE_PROPERTY_NAME_BYTES {
                 return Err(limit_error("rich token exceeds its byte bound"));
             }
             let token = std::str::from_utf8(reader.take(length)?)
-                .map_err(|_| invalid_encoding("rich token is not UTF-8"))?;
+                .ok()
+                .ok_or_else(|| invalid_encoding("rich token is not UTF-8"))?;
             validate_token_name(token)?;
             return Ok(BorrowedColor::Token(token));
         }

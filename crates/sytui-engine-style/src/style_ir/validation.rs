@@ -480,7 +480,7 @@ pub(super) fn align_text(value: LayoutAlign) -> &'static str {
 
 pub(super) fn integer_u32_value(value: &StyleValue, name: &str) -> Result<u32, StyleError> {
     match value {
-        StyleValue::Integer(value) => u32::try_from(*value).map_err(|_| {
+        StyleValue::Integer(value) => u32::try_from(*value).ok().ok_or_else(|| {
             StyleError::invalid(format!("style {name} expects a non-negative integer"))
         }),
         _ => Err(StyleError::invalid(format!("style {name} expects an integer value"))),
@@ -489,7 +489,7 @@ pub(super) fn integer_u32_value(value: &StyleValue, name: &str) -> Result<u32, S
 
 pub(super) fn integer_i32_value(value: &StyleValue, name: &str) -> Result<i32, StyleError> {
     match value {
-        StyleValue::Integer(value) => i32::try_from(*value).map_err(|_| {
+        StyleValue::Integer(value) => i32::try_from(*value).ok().ok_or_else(|| {
             StyleError::invalid(format!("style {name} exceeds the signed integer bound"))
         }),
         _ => Err(StyleError::invalid(format!("style {name} expects an integer value"))),
@@ -504,7 +504,8 @@ pub(super) fn opacity_value(value: &StyleValue, name: &str) -> Result<OpacityInt
         return Err(StyleError::invalid(format!("style {name} is outside 0..=1000")));
     }
     let alpha = u8::try_from((raw.saturating_mul(255) + 500) / 1_000)
-        .map_err(|_| StyleError::invalid(format!("style {name} exceeds the alpha bound")))?;
+        .ok()
+        .ok_or_else(|| StyleError::invalid(format!("style {name} exceeds the alpha bound")))?;
     Ok(OpacityIntent::alpha(alpha))
 }
 

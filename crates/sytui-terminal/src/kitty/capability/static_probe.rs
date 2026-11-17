@@ -241,7 +241,7 @@ impl KittyStaticProbe {
     }
 
     fn stage_commands(&self, stage: KittyStaticStage) -> Result<Vec<u8>, KittyProbeError> {
-        let encode = |command: KittyCommand| command.encode().map_err(|_| KittyProbeError::InvalidId);
+        let encode = |command: KittyCommand| command.encode().ok().ok_or_else(|| KittyProbeError::InvalidId);
         let image = KittyField::ImageId(self.image);
         let stay = KittyField::CursorMovement(KittyCursorMovement::Stay);
         let placement = KittyField::PlacementId(KittyQueryId::new(stage.placement())?);
@@ -272,7 +272,7 @@ impl KittyStaticProbe {
                         .with_field(KittyField::ZIndex(-1))
                         .with_field(stay.clone())
                         .with_payload(KITTY_STATIC_PROBE_PAYLOAD)
-                        .map_err(|_| KittyProbeError::InvalidId)?,
+                        .ok().ok_or_else(|| KittyProbeError::InvalidId)?,
                 )?;
                 bytes.extend(encode(
                     put()
@@ -305,7 +305,7 @@ impl KittyStaticProbe {
                         .with_field(KittyField::Height(1))
                         .with_field(image)
                         .with_payload(&name)
-                        .map_err(|_| KittyProbeError::InvalidId)?,
+                        .ok().ok_or_else(|| KittyProbeError::InvalidId)?,
                 )
             }
         }

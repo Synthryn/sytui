@@ -70,7 +70,7 @@ impl LayoutMapper {
         self.limits.validate().map_err(|error| {
             LayoutMappingError::invalid(format!("invalid layout limits: {error}"))
         })?;
-        let synthetic_id = NodeId::new(SYNTHETIC_LAYOUT_ROOT_ID).map_err(|_| {
+        let synthetic_id = NodeId::new(SYNTHETIC_LAYOUT_ROOT_ID).ok().ok_or_else(|| {
             LayoutMappingError::invalid("synthetic layout root identity is invalid")
         })?;
         if state.nodes.contains_key(&synthetic_id) {
@@ -539,7 +539,7 @@ impl LayoutMapper {
                     let PropertyValue::Integer(order) = value else {
                         return Err(LayoutMappingError::invalid("style \"order\" expects an integer"));
                     };
-                    node.order = i32::try_from(*order).map_err(|_| {
+                    node.order = i32::try_from(*order).ok().ok_or_else(|| {
                         LayoutMappingError::limit("style \"order\" is outside the 32-bit range")
                     })?;
                 }

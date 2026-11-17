@@ -148,7 +148,8 @@ impl Write for ScriptedWriter {
         let action = self
             .actions
             .lock()
-            .map_err(|_| io::Error::other("scripted writer lock poisoned"))?
+            .ok()
+            .ok_or_else(|| io::Error::other("scripted writer lock poisoned"))?
             .pop_front()
             .unwrap_or(ScriptedWrite::Accept(bytes.len()));
         match action {
@@ -156,7 +157,8 @@ impl Write for ScriptedWriter {
                 let accepted = bytes.len().min(maximum);
                 self.bytes
                     .lock()
-                    .map_err(|_| io::Error::other("scripted writer lock poisoned"))?
+                    .ok()
+                    .ok_or_else(|| io::Error::other("scripted writer lock poisoned"))?
                     .extend_from_slice(&bytes[..accepted]);
                 Ok(accepted)
             }
@@ -227,7 +229,8 @@ impl Write for RecordingWriter {
         let accepted = bytes.len().min(self.maximum_write);
         self.bytes
             .lock()
-            .map_err(|_| io::Error::other("recording writer lock poisoned"))?
+            .ok()
+            .ok_or_else(|| io::Error::other("recording writer lock poisoned"))?
             .extend_from_slice(&bytes[..accepted]);
         Ok(accepted)
     }

@@ -197,14 +197,15 @@ impl WorkerHandle {
         self.cancel.store(true, Ordering::Release);
         self.signal.notify_all();
         let deadline = shutdown_deadline();
-        let mut finished = self.finished.0.lock().map_err(|_| {
+        let mut finished = self.finished.0.lock().ok().ok_or_else(|| {
             BindingError::internal("native session worker completion lock is poisoned")
         })?;
         while !*finished {
             let join_finished = self
                 .join
                 .lock()
-                .map_err(|_| BindingError::internal("native session worker lock is poisoned"))?
+                .ok()
+                .ok_or_else(|| BindingError::internal("native session worker lock is poisoned"))?
                 .as_ref()
                 .is_none_or(std::thread::JoinHandle::is_finished);
             if join_finished {
@@ -216,7 +217,7 @@ impl WorkerHandle {
                 return Err(BindingError::internal(INCOMPLETE_DISPOSAL));
             }
             let (next_finished, wait_result) =
-                self.finished.1.wait_timeout(finished, remaining).map_err(|_| {
+                self.finished.1.wait_timeout(finished, remaining).ok().ok_or_else(|| {
                     BindingError::internal("native session worker completion lock is poisoned")
                 })?;
             finished = next_finished;
@@ -228,20 +229,22 @@ impl WorkerHandle {
         let join = self
             .join
             .lock()
-            .map_err(|_| BindingError::internal("native session worker lock is poisoned"))?
+            .ok()
+            .ok_or_else(|| BindingError::internal("native session worker lock is poisoned"))?
             .take();
         let Some(join) = join else { return Ok(()) };
         if join.thread().id() == std::thread::current().id() {
             return Err(BindingError::internal("native session worker cannot join itself"));
         }
-        join.join().map_err(|_| BindingError::internal(WORKER_PANIC_MESSAGE))
+        join.join().ok().ok_or_else(|| BindingError::internal(WORKER_PANIC_MESSAGE))
     }
 
     pub(crate) fn try_join_finished(&self) -> BindingResult<bool> {
         let mut join_slot = self
             .join
             .lock()
-            .map_err(|_| BindingError::internal("native session worker lock is poisoned"))?;
+            .ok()
+            .ok_or_else(|| BindingError::internal("native session worker lock is poisoned"))?;
         let Some(join) = join_slot.as_ref() else { return Ok(true) };
         if !join.is_finished() {
             return Ok(false);
@@ -253,7 +256,7 @@ impl WorkerHandle {
             .take()
             .ok_or_else(|| BindingError::internal("native session worker handle changed"))?;
         drop(join_slot);
-        join.join().map_err(|_| BindingError::internal(WORKER_PANIC_MESSAGE))?;
+        join.join().ok().ok_or_else(|| BindingError::internal(WORKER_PANIC_MESSAGE))?;
         Ok(true)
     }
 }
@@ -334,10 +337,12 @@ pub(crate) fn initialize_physical_input_parser(
         })?;
     let mut guard = state
         .lock()
-        .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+        .ok()
+        .ok_or_else(|| BindingError::internal("native session state lock is poisoned"))?;
     parser
         .set_standalone_escape_timeout_ms(guard.input_parser.limits().standalone_escape_timeout_ms)
-        .map_err(|_| BindingError::internal("native input timeout configuration is invalid"))?;
+        .ok()
+        .ok_or_else(|| BindingError::internal("native input timeout configuration is invalid"))?;
     guard.input_parser = parser;
     Ok(())
 }

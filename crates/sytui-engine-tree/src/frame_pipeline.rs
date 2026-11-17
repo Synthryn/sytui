@@ -53,7 +53,7 @@ pub(crate) fn build_composite(
             "a frame requires a current layout for its columns; solve the viewport first",
         ))
     })?;
-    let rows = usize::try_from(layout.viewport.rows).map_err(|_| {
+    let rows = usize::try_from(layout.viewport.rows).ok().ok_or_else(|| {
         FramePipelineError::Engine(EngineError::invalid_input(
             "layout viewport rows cannot be represented by the frame pipeline",
         ))

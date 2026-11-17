@@ -75,7 +75,7 @@ impl NativeSession {
         self.inner
             .pending_motion_handle()
             .and_then(|count| {
-                u32::try_from(count).map_err(|_| {
+                u32::try_from(count).ok().ok_or_else(|| {
                     BindingError::internal("native motion owner length exceeds Node-API range")
                 })
             })

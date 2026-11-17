@@ -154,14 +154,16 @@ impl CommitContext {
     ) -> BindingResult<(Self, ContextBase)> {
         let delta = context.delta;
         let parse = |value: String, label: &str| {
-            value.parse::<u64>().map_err(|_| {
+            value.parse::<u64>().ok().ok_or_else(|| {
                 BindingError::invalid_input(format!("{label} must be an unsigned 64-bit integer"))
             })
         };
-        let columns = u16::try_from(context.columns)
-            .map_err(|_| BindingError::invalid_input("commit context columns are out of range"))?;
+        let columns = u16::try_from(context.columns).ok().ok_or_else(|| {
+            BindingError::invalid_input("commit context columns are out of range")
+        })?;
         let rows = u16::try_from(context.rows)
-            .map_err(|_| BindingError::invalid_input("commit context rows are out of range"))?;
+            .ok()
+            .ok_or_else(|| BindingError::invalid_input("commit context rows are out of range"))?;
         if columns == 0 || rows == 0 {
             return Err(BindingError::invalid_input("commit context dimensions must be non-zero"));
         }

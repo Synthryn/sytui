@@ -110,9 +110,11 @@ fn offset_batch(
     let mut operations = Vec::with_capacity(edits.len() * 2 + 1);
     for edit in edits {
         let node = NodeId::new(edit.container)
-            .map_err(|_| BindingError::internal("scroll container identity is invalid"))?;
+            .ok()
+            .ok_or_else(|| BindingError::internal("scroll container identity is invalid"))?;
         let generation = NodeGeneration::new(edit.generation)
-            .map_err(|_| BindingError::internal("scroll container generation is invalid"))?;
+            .ok()
+            .ok_or_else(|| BindingError::internal("scroll container generation is invalid"))?;
         let handle = HostHandle::new(session, node, generation);
         if let Some(rows) = edit.rows {
             operations.push(set_offset(handle, OFFSET_ROW, rows)?);
@@ -122,7 +124,8 @@ fn offset_batch(
         }
     }
     let transaction = TransactionId::new(transaction)
-        .map_err(|_| BindingError::internal("committed transaction identity is invalid"))?;
+        .ok()
+        .ok_or_else(|| BindingError::internal("committed transaction identity is invalid"))?;
     operations.push(Mutation::Commit { transaction });
     MutationBatch::new(CURRENT_PROTOCOL_REVISION, operations).map_err(|error| {
         BindingError::internal(format!("native scroll offset batch is invalid: {error}"))
@@ -160,15 +163,18 @@ fn thumb_batch(
     let mut operations = Vec::with_capacity(edits.len() * 2 + 1);
     for edit in edits {
         let node = NodeId::new(edit.node)
-            .map_err(|_| BindingError::internal("scroll thumb identity is invalid"))?;
+            .ok()
+            .ok_or_else(|| BindingError::internal("scroll thumb identity is invalid"))?;
         let generation = NodeGeneration::new(edit.generation)
-            .map_err(|_| BindingError::internal("scroll thumb generation is invalid"))?;
+            .ok()
+            .ok_or_else(|| BindingError::internal("scroll thumb generation is invalid"))?;
         let handle = HostHandle::new(session, node, generation);
         operations.push(set_offset(handle, "thumbTop", edit.top)?);
         operations.push(set_offset(handle, "thumbSize", edit.size)?);
     }
     let transaction = TransactionId::new(transaction)
-        .map_err(|_| BindingError::internal("committed transaction identity is invalid"))?;
+        .ok()
+        .ok_or_else(|| BindingError::internal("committed transaction identity is invalid"))?;
     operations.push(Mutation::Commit { transaction });
     MutationBatch::new(CURRENT_PROTOCOL_REVISION, operations).map_err(|error| {
         BindingError::internal(format!("native scroll thumb batch is invalid: {error}"))

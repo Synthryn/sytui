@@ -575,7 +575,7 @@ fn native_text_source(
     text: &str,
 ) -> Result<NativeTextSource, FramePipelineError> {
     let run = crate::frame_pipeline::text_run_for_node(node, text)?;
-    let semantic = std::str::from_utf8(run.source_bytes()).map_err(|_| {
+    let semantic = std::str::from_utf8(run.source_bytes()).ok().ok_or_else(|| {
         FramePipelineError::Engine(EngineError::invalid_input(
             "native source text is not valid UTF-8",
         ))

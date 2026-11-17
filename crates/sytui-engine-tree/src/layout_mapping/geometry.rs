@@ -118,7 +118,7 @@ fn declared_dimension(
                     .checked_add(1)
                     .ok_or_else(|| LayoutMappingError::limit("declared percentage overflows"))?
             };
-            Ok(Some(u32::try_from(rounded).map_err(|_| {
+            Ok(Some(u32::try_from(rounded).ok().ok_or_else(|| {
                 LayoutMappingError::limit("declared percentage exceeds layout bounds")
             })?))
         }
@@ -166,11 +166,9 @@ fn containing_dimension(
                     .checked_add(1)
                     .ok_or_else(|| LayoutMappingError::limit("containing percentage overflows"))?
             };
-            Ok(Some(ContainingDimension::BorderBox(
-                u32::try_from(rounded).map_err(|_| {
-                    LayoutMappingError::limit("containing percentage exceeds bounds")
-                })?,
-            )))
+            Ok(Some(ContainingDimension::BorderBox(u32::try_from(rounded).ok().ok_or_else(
+                || LayoutMappingError::limit("containing percentage exceeds bounds"),
+            )?)))
         }
         LayoutLength::Auto => Ok(intrinsic.map(ContainingDimension::ContentBox)),
         // Flex allocation depends on sibling tracks, gaps, and shrinkage; the

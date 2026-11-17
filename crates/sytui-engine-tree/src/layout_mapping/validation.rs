@@ -186,7 +186,7 @@ impl LayoutMapper {
             .ok_or_else(|| {
                 LayoutMappingError::invalid(format!("style {key:?} expects a non-negative length"))
             })?;
-        let cells = u32::try_from(cells).map_err(|_| {
+        let cells = u32::try_from(cells).ok().ok_or_else(|| {
             LayoutMappingError::invalid(format!("style {key:?} expects a non-negative length"))
         })?;
         self.bound_dimension(cells, key)
@@ -252,7 +252,7 @@ impl LayoutMapper {
         match self.signed_cells(value, key, context, axis, containing_available)? {
             None => Ok(MarginSide::Auto),
             Some(cells) => {
-                let cells = i32::try_from(cells).map_err(|_| {
+                let cells = i32::try_from(cells).ok().ok_or_else(|| {
                     LayoutMappingError::limit(format!("style {key:?} margin is out of range"))
                 })?;
                 self.bound_dimension(cells.unsigned_abs(), key)?;
@@ -271,7 +271,7 @@ impl LayoutMapper {
     ) -> Result<LayoutInset, LayoutMappingError> {
         match value {
             PropertyValue::Integer(value) if *value < 0 => {
-                let cells = i32::try_from(*value).map_err(|_| {
+                let cells = i32::try_from(*value).ok().ok_or_else(|| {
                     LayoutMappingError::limit(format!("style {key:?} offset is out of range"))
                 })?;
                 self.bound_dimension(cells.unsigned_abs(), key)?;
@@ -296,7 +296,7 @@ impl LayoutMapper {
                             self.bound_dimension(u32::try_from(cells).unwrap_or(u32::MAX), key)?,
                         )),
                         Resolved::Cells(cells) => {
-                            let cells = i32::try_from(cells).map_err(|_| {
+                            let cells = i32::try_from(cells).ok().ok_or_else(|| {
                                 LayoutMappingError::limit(format!(
                                     "style {key:?} offset is out of range"
                                 ))
@@ -358,7 +358,7 @@ impl LayoutMapper {
                 )));
             }
         };
-        let value = u32::try_from(*value).map_err(|_| {
+        let value = u32::try_from(*value).ok().ok_or_else(|| {
             LayoutMappingError::invalid(format!(
                 "style {key:?} expects a non-negative 32-bit integer"
             ))
@@ -428,7 +428,7 @@ impl LayoutMapper {
     }
 
     pub(super) fn integer(&self, value: i64, key: &str) -> Result<u32, LayoutMappingError> {
-        let value = u32::try_from(value).map_err(|_| {
+        let value = u32::try_from(value).ok().ok_or_else(|| {
             LayoutMappingError::invalid(format!(
                 "style {key:?} expects a non-negative 32-bit integer"
             ))
@@ -443,7 +443,7 @@ impl LayoutMapper {
     }
 
     pub(super) fn token_integer(value: &str, key: &str) -> Result<u32, LayoutMappingError> {
-        let value = value.parse::<u32>().map_err(|_| {
+        let value = value.parse::<u32>().ok().ok_or_else(|| {
             LayoutMappingError::invalid(format!("style {key:?} token must contain an integer"))
         })?;
         Ok(value)
@@ -508,7 +508,7 @@ fn parse_retained_style_length_at_depth(
     let (kind, encoded) = value.split_once(':').ok_or_else(|| {
         LayoutMappingError::invalid(format!("style {key:?} has an invalid typed length token"))
     })?;
-    let number = encoded.parse::<u32>().map_err(|_| {
+    let number = encoded.parse::<u32>().ok().ok_or_else(|| {
         LayoutMappingError::invalid(format!("style {key:?} typed length must contain an integer"))
     })?;
     let length = match kind {

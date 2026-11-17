@@ -48,12 +48,14 @@ pub(super) fn transform_paint_rect(
         i32::try_from(i64::from(bounds.x).checked_add(i64::from(bounds.width)).ok_or_else(
             || CrossPlaneClipError::overflow("cross-plane rounded bounds overflowed"),
         )?)
-        .map_err(|_| CrossPlaneClipError::overflow("cross-plane rounded bounds overflowed"))?;
+        .ok()
+        .ok_or_else(|| CrossPlaneClipError::overflow("cross-plane rounded bounds overflowed"))?;
     let bottom =
         i32::try_from(i64::from(bounds.y).checked_add(i64::from(bounds.height)).ok_or_else(
             || CrossPlaneClipError::overflow("cross-plane rounded bounds overflowed"),
         )?)
-        .map_err(|_| CrossPlaneClipError::overflow("cross-plane rounded bounds overflowed"))?;
+        .ok()
+        .ok_or_else(|| CrossPlaneClipError::overflow("cross-plane rounded bounds overflowed"))?;
     let mut corners = [
         transform.apply(PaintPoint::new(bounds.x, bounds.y)),
         transform.apply(PaintPoint::new(right, bounds.y)),
@@ -184,13 +186,17 @@ pub(super) fn paint_from_edges(
     }
     let rect = PaintRect::new(
         i32::try_from(left)
-            .map_err(|_| CrossPlaneClipError::overflow(format!("{label} x overflowed")))?,
+            .ok()
+            .ok_or_else(|| CrossPlaneClipError::overflow(format!("{label} x overflowed")))?,
         i32::try_from(top)
-            .map_err(|_| CrossPlaneClipError::overflow(format!("{label} y overflowed")))?,
+            .ok()
+            .ok_or_else(|| CrossPlaneClipError::overflow(format!("{label} y overflowed")))?,
         u32::try_from(right - left)
-            .map_err(|_| CrossPlaneClipError::overflow(format!("{label} width overflowed")))?,
+            .ok()
+            .ok_or_else(|| CrossPlaneClipError::overflow(format!("{label} width overflowed")))?,
         u32::try_from(bottom - top)
-            .map_err(|_| CrossPlaneClipError::overflow(format!("{label} height overflowed")))?,
+            .ok()
+            .ok_or_else(|| CrossPlaneClipError::overflow(format!("{label} height overflowed")))?,
     );
     rect.validate().map_err(|error| CrossPlaneClipError::from_paint(&error))?;
     Ok(rect)
@@ -230,13 +236,16 @@ pub(super) fn paint_rect_from_interaction(
 ) -> Result<PaintRect, CrossPlaneClipError> {
     if rect.width == 0 || rect.height == 0 {
         let x = i32::try_from(rect.column)
-            .map_err(|_| CrossPlaneClipError::overflow("interaction rectangle x overflowed"))?;
+            .ok()
+            .ok_or_else(|| CrossPlaneClipError::overflow("interaction rectangle x overflowed"))?;
         let y = i32::try_from(rect.row)
-            .map_err(|_| CrossPlaneClipError::overflow("interaction rectangle y overflowed"))?;
+            .ok()
+            .ok_or_else(|| CrossPlaneClipError::overflow("interaction rectangle y overflowed"))?;
         return Ok(PaintRect::new(x, y, rect.width, rect.height));
     }
     let edges = edges_interaction(rect)
-        .map_err(|_| CrossPlaneClipError::overflow("interaction rectangle edge overflowed"))?
+        .ok()
+        .ok_or_else(|| CrossPlaneClipError::overflow("interaction rectangle edge overflowed"))?
         .ok_or_else(|| CrossPlaneClipError::overflow("interaction rectangle edge overflowed"))?;
     paint_from_edges(edges.0, edges.1, edges.2, edges.3, "interaction rectangle")
 }
@@ -271,7 +280,7 @@ pub(super) fn union_paint(
 ) -> Result<PaintRect, CrossPlaneClipError> {
     let left = ClipRect::new(left.x, left.y, left.width, left.height);
     let right = ClipRect::new(right.x, right.y, right.width, right.height);
-    let union = left.union(right).map_err(|_| {
+    let union = left.union(right).ok().ok_or_else(|| {
         CrossPlaneClipError::overflow("cross-plane damage union is not representable")
     })?;
     paint_from_edges(
@@ -310,7 +319,8 @@ pub(super) fn scaled_floor(
         .checked_mul(i128::from(source_extent))
         .ok_or_else(|| CrossPlaneClipError::overflow("cross-plane source crop scale overflowed"))?;
     i64::try_from(numerator / i128::from(extent))
-        .map_err(|_| CrossPlaneClipError::overflow("cross-plane source crop scale overflowed"))
+        .ok()
+        .ok_or_else(|| CrossPlaneClipError::overflow("cross-plane source crop scale overflowed"))
 }
 
 pub(super) fn scaled_ceil(
@@ -329,7 +339,8 @@ pub(super) fn scaled_ceil(
     let remainder = numerator % extent;
     let rounded = if remainder == 0 { quotient } else { quotient + 1 };
     i64::try_from(rounded)
-        .map_err(|_| CrossPlaneClipError::overflow("cross-plane source crop scale overflowed"))
+        .ok()
+        .ok_or_else(|| CrossPlaneClipError::overflow("cross-plane source crop scale overflowed"))
 }
 
 pub(super) fn fingerprint_rect(hash: &mut u64, rect: PaintRect) {

@@ -175,7 +175,8 @@ pub(crate) fn execute_commit(
     };
     let candidate_charge = match state
         .lock()
-        .map_err(|_| BindingError::internal("native session state lock is poisoned"))
+        .ok()
+        .ok_or_else(|| BindingError::internal("native session state lock is poisoned"))
         .and_then(|guard| rich_budget.prepare_candidate(&guard, &candidate))
     {
         Ok(charge) => charge,

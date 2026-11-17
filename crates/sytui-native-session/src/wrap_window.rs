@@ -133,11 +133,12 @@ fn resolve_profile(id: Option<&str>) -> BindingResult<UnicodeProfile> {
 
 fn to_usize(value: u32, label: &str) -> BindingResult<usize> {
     usize::try_from(value)
-        .map_err(|_| BindingError::invalid_input(format!("{label} is out of range")))
+        .ok()
+        .ok_or_else(|| BindingError::invalid_input(format!("{label} is out of range")))
 }
 
 fn to_u32(value: usize, label: &str) -> BindingResult<u32> {
-    u32::try_from(value).map_err(|_| BindingError::internal(format!("{label} exceeds u32")))
+    u32::try_from(value).ok().ok_or_else(|| BindingError::internal(format!("{label} exceeds u32")))
 }
 
 #[cfg(test)]

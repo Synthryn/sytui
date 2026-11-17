@@ -138,7 +138,8 @@ pub(crate) fn assemble_kitty_geometry(
     };
     assemble_kitty_placement(placement, result, fields)
         .map(Some)
-        .map_err(|_| KittyGeometryError::InvalidGeometry)
+        .ok()
+        .ok_or_else(|| KittyGeometryError::InvalidGeometry)
 }
 
 /// Compatibility spelling matching the crop lowerer's verb.
@@ -174,8 +175,8 @@ fn checked_offset(origin: i32, cell_extent: u32) -> Result<u32, KittyGeometryErr
     }
     let cell_extent = i64::from(cell_extent);
     let offset = i64::from(origin).rem_euclid(cell_extent);
-    let offset = u32::try_from(offset).map_err(|_| KittyGeometryError::InvalidGeometry)?;
-    (offset < u32::try_from(cell_extent).map_err(|_| KittyGeometryError::InvalidGeometry)?)
+    let offset = u32::try_from(offset).ok().ok_or_else(|| KittyGeometryError::InvalidGeometry)?;
+    (offset < u32::try_from(cell_extent).ok().ok_or_else(|| KittyGeometryError::InvalidGeometry)?)
         .then_some(offset)
         .ok_or(KittyGeometryError::InvalidGeometry)
 }

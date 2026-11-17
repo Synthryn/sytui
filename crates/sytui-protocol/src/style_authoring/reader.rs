@@ -37,13 +37,14 @@ impl<'a> Reader<'a> {
         self.take(1)?.first().copied().ok_or_else(|| self.error(Kind::Truncated))
     }
     pub(super) fn u16(&mut self) -> Result<u16> {
-        let bytes = self.take(2)?.try_into().map_err(|_| self.error(Kind::Truncated))?;
+        let bytes = self.take(2)?.try_into().ok().ok_or_else(|| self.error(Kind::Truncated))?;
         Ok(u16::from_le_bytes(bytes))
     }
     fn count(&mut self, maximum: usize) -> Result<usize> {
-        let bytes = self.take(4)?.try_into().map_err(|_| self.error(Kind::Truncated))?;
-        let value =
-            usize::try_from(u32::from_le_bytes(bytes)).map_err(|_| self.error(Kind::Limit))?;
+        let bytes = self.take(4)?.try_into().ok().ok_or_else(|| self.error(Kind::Truncated))?;
+        let value = usize::try_from(u32::from_le_bytes(bytes))
+            .ok()
+            .ok_or_else(|| self.error(Kind::Limit))?;
         if value > maximum {
             return Err(self.error(Kind::Limit));
         }
@@ -51,7 +52,7 @@ impl<'a> Reader<'a> {
     }
     fn text(&mut self, maximum: usize) -> Result<&'a str> {
         let bytes = self.count(maximum)?;
-        core::str::from_utf8(self.take(bytes)?).map_err(|_| self.error(Kind::Utf8))
+        core::str::from_utf8(self.take(bytes)?).ok().ok_or_else(|| self.error(Kind::Utf8))
     }
     fn list(&mut self) -> Result<(Self, usize)> {
         let bytes = self.count(LIMIT_PACKET_BYTES)?;
@@ -74,7 +75,8 @@ impl<'a> Reader<'a> {
             VALUE_FALSE => StyleAuthoringValue::Boolean(false),
             VALUE_TRUE => StyleAuthoringValue::Boolean(true),
             VALUE_NUMBER => {
-                let bytes = self.take(8)?.try_into().map_err(|_| self.error(Kind::Truncated))?;
+                let bytes =
+                    self.take(8)?.try_into().ok().ok_or_else(|| self.error(Kind::Truncated))?;
                 let value = f64::from_le_bytes(bytes);
                 if !value.is_finite() || (value == 0.0 && value.is_sign_negative()) {
                     return Err(self.error(Kind::Value));

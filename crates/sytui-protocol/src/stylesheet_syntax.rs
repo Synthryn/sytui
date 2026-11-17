@@ -254,7 +254,7 @@ pub fn decode_stylesheet_syntax(packet: &[u8]) -> Result<StylesheetSyntax<'_>> {
     let nodes = reader.nodes()?;
     reader.finish()?;
     let mut stats = StylesheetSyntaxStats::default();
-    let end = u32::try_from(source.len()).map_err(|_| reader.error(Kind::Limit))?;
+    let end = u32::try_from(source.len()).ok().ok_or_else(|| reader.error(Kind::Limit))?;
     validation::nodes(nodes.clone(), SyntaxSpan { start: 0, end }, 0, &mut stats)?;
     Ok(StylesheetSyntax { source, nodes, stats })
 }

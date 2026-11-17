@@ -200,7 +200,8 @@ impl PhysicalTerminalIo {
     /// Returns [`TerminalAdapterError::NotTerminal`] when this adapter has
     /// already been closed.
     pub fn push_input(&self, bytes: &[u8]) -> Result<(), TerminalAdapterError> {
-        let mut state = self.state.lock().map_err(|_| TerminalAdapterError::CapabilityProbe)?;
+        let mut state =
+            self.state.lock().ok().ok_or_else(|| TerminalAdapterError::CapabilityProbe)?;
         if state.closed {
             return Err(TerminalAdapterError::NotTerminal);
         }
@@ -215,7 +216,8 @@ impl PhysicalTerminalIo {
     /// Returns [`TerminalAdapterError::CapabilityProbe`] when adapter state
     /// cannot be locked.
     pub fn close(&self) -> Result<(), TerminalAdapterError> {
-        let mut state = self.state.lock().map_err(|_| TerminalAdapterError::CapabilityProbe)?;
+        let mut state =
+            self.state.lock().ok().ok_or_else(|| TerminalAdapterError::CapabilityProbe)?;
         state.closed = true;
         Ok(())
     }
@@ -223,7 +225,7 @@ impl PhysicalTerminalIo {
 
 impl TerminalIo for PhysicalTerminalIo {
     fn read(&mut self, bytes: &mut [u8]) -> Result<usize, TerminalIoError> {
-        let mut state = self.state.lock().map_err(|_| TerminalIoError::Failed)?;
+        let mut state = self.state.lock().ok().ok_or_else(|| TerminalIoError::Failed)?;
         if state.closed {
             return Err(TerminalIoError::Closed);
         }
@@ -241,7 +243,7 @@ impl TerminalIo for PhysicalTerminalIo {
     }
 
     fn write(&mut self, bytes: &[u8]) -> Result<usize, TerminalIoError> {
-        let mut state = self.state.lock().map_err(|_| TerminalIoError::Failed)?;
+        let mut state = self.state.lock().ok().ok_or_else(|| TerminalIoError::Failed)?;
         if state.closed {
             return Err(TerminalIoError::Closed);
         }
@@ -249,7 +251,7 @@ impl TerminalIo for PhysicalTerminalIo {
     }
 
     fn flush(&mut self) -> Result<(), TerminalIoError> {
-        let mut state = self.state.lock().map_err(|_| TerminalIoError::Failed)?;
+        let mut state = self.state.lock().ok().ok_or_else(|| TerminalIoError::Failed)?;
         if state.closed {
             return Err(TerminalIoError::Closed);
         }
@@ -265,15 +267,15 @@ impl TerminalPlatform for PhysicalTerminalPlatform {
     }
 
     fn size(&self) -> Result<TerminalSize, PlatformError> {
-        let state = self.state.lock().map_err(|_| PlatformError::Failed)?;
+        let state = self.state.lock().ok().ok_or_else(|| PlatformError::Failed)?;
         if state.closed {
             return Err(PlatformError::Failed);
         }
-        query_size(&state.input, &state.output).map_err(|_| PlatformError::Failed)
+        query_size(&state.input, &state.output).ok().ok_or_else(|| PlatformError::Failed)
     }
 
     fn enable_raw_mode(&mut self) -> Result<(), PlatformError> {
-        let mut state = self.state.lock().map_err(|_| PlatformError::Failed)?;
+        let mut state = self.state.lock().ok().ok_or_else(|| PlatformError::Failed)?;
         if state.closed {
             return Err(PlatformError::Failed);
         }
@@ -282,7 +284,9 @@ impl TerminalPlatform for PhysicalTerminalPlatform {
         }
         let mut raw = state.original_termios.clone();
         raw.make_raw();
-        tcsetattr(&state.input, OptionalActions::Drain, &raw).map_err(|_| PlatformError::Failed)?;
+        tcsetattr(&state.input, OptionalActions::Drain, &raw)
+            .ok()
+            .ok_or_else(|| PlatformError::Failed)?;
         state.raw_mode = true;
         let mut flags = state.original_flags;
         flags.insert(OFlags::NONBLOCK);
@@ -296,19 +300,22 @@ impl TerminalPlatform for PhysicalTerminalPlatform {
     }
 
     fn disable_raw_mode(&mut self) -> Result<(), PlatformError> {
-        let mut state = self.state.lock().map_err(|_| PlatformError::Failed)?;
+        let mut state = self.state.lock().ok().ok_or_else(|| PlatformError::Failed)?;
         if !state.raw_mode {
             return Ok(());
         }
         restore_termios(&state.input, &state.original_termios)
-            .map_err(|_| PlatformError::Failed)?;
-        fcntl_setfl(&state.input, state.original_flags).map_err(|_| PlatformError::Failed)?;
+            .ok()
+            .ok_or_else(|| PlatformError::Failed)?;
+        fcntl_setfl(&state.input, state.original_flags)
+            .ok()
+            .ok_or_else(|| PlatformError::Failed)?;
         state.raw_mode = false;
         Ok(())
     }
 
     fn enter_alternate_screen(&mut self) -> Result<(), PlatformError> {
-        let mut state = self.state.lock().map_err(|_| PlatformError::Failed)?;
+        let mut state = self.state.lock().ok().ok_or_else(|| PlatformError::Failed)?;
         if state.closed {
             return Err(PlatformError::Failed);
         }
@@ -321,7 +328,7 @@ impl TerminalPlatform for PhysicalTerminalPlatform {
     }
 
     fn leave_alternate_screen(&mut self) -> Result<(), PlatformError> {
-        let mut state = self.state.lock().map_err(|_| PlatformError::Failed)?;
+        let mut state = self.state.lock().ok().ok_or_else(|| PlatformError::Failed)?;
         if !state.alternate_screen {
             return Ok(());
         }
@@ -361,13 +368,13 @@ fn query_size(input: &Stdin, output: &Stdout) -> Result<TerminalSize, TerminalAd
 /// completes within [`CONTROL_WRITE_DEADLINE`] or fails, so restoration can
 /// still reach termios when the terminal no longer drains.
 fn write_control(output: &mut Stdout, bytes: &[u8]) -> Result<(), PlatformError> {
-    let original = fcntl_getfl(&*output).map_err(|_| PlatformError::Failed)?;
+    let original = fcntl_getfl(&*output).ok().ok_or_else(|| PlatformError::Failed)?;
     let mut nonblocking = original;
     nonblocking.insert(OFlags::NONBLOCK);
-    fcntl_setfl(&*output, nonblocking).map_err(|_| PlatformError::Failed)?;
+    fcntl_setfl(&*output, nonblocking).ok().ok_or_else(|| PlatformError::Failed)?;
     let result = write_all_before(&*output, bytes, Instant::now() + CONTROL_WRITE_DEADLINE);
     let restored = fcntl_setfl(&*output, original);
-    result.and(restored.map_err(|_| PlatformError::Failed))
+    result.and(restored.ok().ok_or_else(|| PlatformError::Failed))
 }
 
 fn write_all_before(

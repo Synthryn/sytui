@@ -120,7 +120,8 @@ fn compile_inner(
     budget: &mut RichStyleScope<'_, '_>,
 ) -> AuthoringResult<StyleAuthoringCompilation> {
     let catalog = crate::canonical_style_catalog()
-        .map_err(|_| EngineError::internal("canonical authoring catalog is invalid"))?;
+        .ok()
+        .ok_or_else(|| EngineError::internal("canonical authoring catalog is invalid"))?;
     let (input, legacy_grow) = assembly::assemble(node, theme, catalog, context, budget)?;
     if input.declarations().is_empty() && context.transition.is_empty() {
         return Ok(StyleAuthoringCompilation { styles: BTreeMap::new(), reservation_bytes: 0 });

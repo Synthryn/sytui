@@ -218,20 +218,24 @@ fn parse_timing(object: &Object<'_>) -> BindingResult<MotionTiming> {
 }
 
 fn parse_easing(value: &Unknown<'_>) -> BindingResult<MotionEasing> {
-    match value.get_type().map_err(|_| motion_invalid("motion easing"))? {
+    match value.get_type().ok().ok_or_else(|| motion_invalid("motion easing"))? {
         ValueType::String => {
             let easing = value
                 .coerce_to_string()
-                .map_err(|_| motion_invalid("motion easing"))?
+                .ok()
+                .ok_or_else(|| motion_invalid("motion easing"))?
                 .into_utf8()
-                .map_err(|_| motion_invalid("motion easing"))?
+                .ok()
+                .ok_or_else(|| motion_invalid("motion easing"))?
                 .as_str()
-                .map_err(|_| motion_invalid("motion easing"))?
+                .ok()
+                .ok_or_else(|| motion_invalid("motion easing"))?
                 .to_owned();
             MotionEasing::from_str(&easing).map_err(motion_binding_error)
         }
         ValueType::Object => {
-            let object = value.coerce_to_object().map_err(|_| motion_invalid("motion easing"))?;
+            let object =
+                value.coerce_to_object().ok().ok_or_else(|| motion_invalid("motion easing"))?;
             let kind = string_value(&object, &["kind"], 24, "motion easing kind")?;
             match kind.as_str() {
                 "cubic-bezier" => MotionEasing::cubic_bezier(
@@ -254,7 +258,7 @@ fn parse_easing(value: &Unknown<'_>) -> BindingResult<MotionEasing> {
 }
 
 fn parse_repeat(value: &Unknown<'_>) -> BindingResult<MotionRepeat> {
-    match value.get_type().map_err(|_| motion_invalid("motion repeat"))? {
+    match value.get_type().ok().ok_or_else(|| motion_invalid("motion repeat"))? {
         ValueType::String => {
             let value = value_string(value, "motion repeat")?;
             if value == "infinite" {
@@ -283,13 +287,14 @@ fn parse_property_array_item(
 ) -> BindingResult<MotionPropertyRef> {
     let value = array
         .get::<Unknown>(index)
-        .map_err(|_| motion_invalid(label))?
+        .ok()
+        .ok_or_else(|| motion_invalid(label))?
         .ok_or_else(|| motion_invalid(label))?;
     parse_property_value(&value)
 }
 
 fn parse_property_value(value: &Unknown<'_>) -> BindingResult<MotionPropertyRef> {
-    match value.get_type().map_err(|_| motion_invalid("motion property"))? {
+    match value.get_type().ok().ok_or_else(|| motion_invalid("motion property"))? {
         ValueType::String => {
             let name = value_string(value, "motion property")?;
             if name.len() > sytui_engine::MAX_MOTION_NAME_BYTES {
@@ -302,7 +307,8 @@ fn parse_property_value(value: &Unknown<'_>) -> BindingResult<MotionPropertyRef>
                 .map_err(|error| motion_invalid(error.to_string()))?,
         )),
         ValueType::Object => {
-            let object = value.coerce_to_object().map_err(|_| motion_invalid("motion property"))?;
+            let object =
+                value.coerce_to_object().ok().ok_or_else(|| motion_invalid("motion property"))?;
             if let Some(name) =
                 optional_string(&object, &["name"], sytui_engine::MAX_MOTION_NAME_BYTES)?
             {

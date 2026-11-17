@@ -80,7 +80,7 @@ impl StyleParameterId {
             self.program.get(),
             self.slot.owner(),
             self.slot.generation(),
-            u32::try_from(self.slot.get()).map_err(|_| {
+            u32::try_from(self.slot.get()).ok().ok_or_else(|| {
                 StyleParameterError::new(
                     StyleParameterErrorKind::InvalidValue,
                     "style slot index exceeds the protocol representation",

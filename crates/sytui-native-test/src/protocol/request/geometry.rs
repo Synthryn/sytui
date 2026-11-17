@@ -121,14 +121,16 @@ pub(crate) fn parse_hit_test_mask(
                     .and_then(Value::as_i64)
                     .ok_or_else(|| RequestError::invalid("mask column is invalid"))?,
             )
-            .map_err(|_| RequestError::invalid("mask column is out of range"))?,
+            .ok()
+            .ok_or_else(|| RequestError::invalid("mask column is out of range"))?,
             row: i32::try_from(
                 bounds
                     .get("row")
                     .and_then(Value::as_i64)
                     .ok_or_else(|| RequestError::invalid("mask row is invalid"))?,
             )
-            .map_err(|_| RequestError::invalid("mask row is out of range"))?,
+            .ok()
+            .ok_or_else(|| RequestError::invalid("mask row is out of range"))?,
             width: u32_field(bounds, "width")?,
             height: u32_field(bounds, "height")?,
         },

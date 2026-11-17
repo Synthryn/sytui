@@ -188,7 +188,10 @@ impl NativeTerminal {
         self.graphics_route = NativeGraphicsRoute::Direct;
         let generation =
             sytui_terminal::ProbeGeneration::new(session_generation, route_generation.to_owned())
-                .map_err(|_| BindingError::invalid_input("test graphics generation is invalid"))?;
+                .ok()
+                .ok_or_else(|| {
+                    BindingError::invalid_input("test graphics generation is invalid")
+                })?;
         let at_ms = self.runtime_kitty_clock.now_ms();
         match &mut self.backend {
             NativeTerminalBackend::Physical { session, .. } => {
@@ -246,7 +249,8 @@ impl NativeTerminal {
     pub(crate) fn enable_trusted_graphics_for_worker(&mut self) -> BindingResult<()> {
         self.test_graphics = true;
         let generation = sytui_terminal::ProbeGeneration::new(7, "kitty")
-            .map_err(|_| BindingError::invalid_input("test graphics generation is invalid"))?;
+            .ok()
+            .ok_or_else(|| BindingError::invalid_input("test graphics generation is invalid"))?;
         let at_ms = self.runtime_kitty_clock.now_ms();
         match &mut self.backend {
             NativeTerminalBackend::Physical { session, .. } => {

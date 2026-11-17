@@ -58,14 +58,16 @@ pub(crate) fn readiness_receipt_cursor(value: Option<&Value>) -> Result<usize, R
     let number = match value {
         Value::String(value) => value
             .parse::<u64>()
-            .map_err(|_| RequestError::invalid("readiness receipt cursor must be a uint64"))?,
+            .ok()
+            .ok_or_else(|| RequestError::invalid("readiness receipt cursor must be a uint64"))?,
         Value::Number(value) => value
             .as_u64()
             .ok_or_else(|| RequestError::invalid("readiness receipt cursor must be a uint64"))?,
         _ => return Err(RequestError::invalid("readiness receipt cursor must be a uint64")),
     };
     usize::try_from(number)
-        .map_err(|_| RequestError::invalid("readiness receipt cursor exceeds the host bound"))
+        .ok()
+        .ok_or_else(|| RequestError::invalid("readiness receipt cursor exceeds the host bound"))
 }
 
 pub(crate) fn parse_readiness_ack(

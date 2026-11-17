@@ -191,7 +191,7 @@ impl TerminalPlacementLedger {
         if self.id_exhausted {
             return Err(TerminalPlacementError::IdExhausted);
         }
-        let id = KittyPlacementId::new(self.next_id).map_err(|_| {
+        let id = KittyPlacementId::new(self.next_id).ok().ok_or_else(|| {
             self.id_exhausted = true;
             TerminalPlacementError::IdExhausted
         })?;

@@ -4,11 +4,13 @@ use super::*;
 impl NativeSession {
     pub fn drain_output_handle(&self, maximum: u32) -> BindingResult<Vec<u8>> {
         let maximum = usize::try_from(maximum)
-            .map_err(|_| BindingError::invalid_input("output drain count is out of range"))?;
+            .ok()
+            .ok_or_else(|| BindingError::invalid_input("output drain count is out of range"))?;
         let mut state = self
             .state
             .lock()
-            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+            .ok()
+            .ok_or_else(|| BindingError::internal("native session state lock is poisoned"))?;
         if state.disposed {
             return Err(BindingError::invalid_state("native session is already disposed"));
         }
@@ -42,7 +44,8 @@ impl NativeSession {
         let state = self
             .state
             .lock()
-            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+            .ok()
+            .ok_or_else(|| BindingError::internal("native session state lock is poisoned"))?;
         if state.disposed {
             return Err(BindingError::invalid_state("native session is already disposed"));
         }
@@ -57,11 +60,13 @@ impl NativeSession {
     /// Clones the next bounded output bytes across retained records without consuming them.
     pub fn preview_output_handle(&self, maximum: u32) -> BindingResult<Vec<u8>> {
         let maximum = usize::try_from(maximum)
-            .map_err(|_| BindingError::invalid_input("output preview count is out of range"))?;
+            .ok()
+            .ok_or_else(|| BindingError::invalid_input("output preview count is out of range"))?;
         let state = self
             .state
             .lock()
-            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+            .ok()
+            .ok_or_else(|| BindingError::internal("native session state lock is poisoned"))?;
         if state.disposed {
             return Err(BindingError::invalid_state("native session is already disposed"));
         }
@@ -93,11 +98,13 @@ impl NativeSession {
         maximum: u32,
     ) -> BindingResult<Vec<NativeOutputChunkData>> {
         let maximum = usize::try_from(maximum)
-            .map_err(|_| BindingError::invalid_input("output preview count is out of range"))?;
+            .ok()
+            .ok_or_else(|| BindingError::invalid_input("output preview count is out of range"))?;
         let state = self
             .state
             .lock()
-            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+            .ok()
+            .ok_or_else(|| BindingError::internal("native session state lock is poisoned"))?;
         if state.disposed {
             return Err(BindingError::invalid_state("native session is already disposed"));
         }
@@ -123,10 +130,10 @@ impl NativeSession {
                 transaction: record.transaction.to_string(),
                 frame: record.frame.clone(),
                 root_epoch: record.root_epoch.to_string(),
-                offset: u32::try_from(record.offset).map_err(|_| {
+                offset: u32::try_from(record.offset).ok().ok_or_else(|| {
                     BindingError::internal("native output offset exceeds Node-API range")
                 })?,
-                total: u32::try_from(record.bytes.len()).map_err(|_| {
+                total: u32::try_from(record.bytes.len()).ok().ok_or_else(|| {
                     BindingError::internal("native output size exceeds Node-API range")
                 })?,
             });
@@ -139,11 +146,13 @@ impl NativeSession {
         maximum: u32,
     ) -> BindingResult<Option<NativeOutputChunkData>> {
         let maximum = usize::try_from(maximum)
-            .map_err(|_| BindingError::invalid_input("output drain count is out of range"))?;
+            .ok()
+            .ok_or_else(|| BindingError::invalid_input("output drain count is out of range"))?;
         let mut state = self
             .state
             .lock()
-            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+            .ok()
+            .ok_or_else(|| BindingError::internal("native session state lock is poisoned"))?;
         if state.disposed {
             return Err(BindingError::invalid_state("native session is already disposed"));
         }
@@ -167,11 +176,12 @@ impl NativeSession {
             transaction: record.transaction.to_string(),
             frame: record.frame.clone(),
             root_epoch: record.root_epoch.to_string(),
-            offset: u32::try_from(record.offset).map_err(|_| {
+            offset: u32::try_from(record.offset).ok().ok_or_else(|| {
                 BindingError::internal("native output offset exceeds Node-API range")
             })?,
-            total: u32::try_from(record.bytes.len())
-                .map_err(|_| BindingError::internal("native output size exceeds Node-API range"))?,
+            total: u32::try_from(record.bytes.len()).ok().ok_or_else(|| {
+                BindingError::internal("native output size exceeds Node-API range")
+            })?,
         };
         record.offset += count;
         if record.offset == record.bytes.len() {
@@ -186,7 +196,8 @@ impl NativeSession {
         let state = self
             .state
             .lock()
-            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+            .ok()
+            .ok_or_else(|| BindingError::internal("native session state lock is poisoned"))?;
         if state.disposed {
             return Err(BindingError::invalid_state("native session is already disposed"));
         }

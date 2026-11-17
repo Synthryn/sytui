@@ -144,10 +144,10 @@ impl LayoutMapper {
             }));
         }
         let (width, height) = text_cells(text)?;
-        let width = u32::try_from(width).map_err(|_| {
+        let width = u32::try_from(width).ok().ok_or_else(|| {
             LayoutMappingError::limit("text measurement width exceeds native bounds")
         })?;
-        let height = u32::try_from(height).map_err(|_| {
+        let height = u32::try_from(height).ok().ok_or_else(|| {
             LayoutMappingError::limit("text measurement height exceeds native bounds")
         })?;
         let size = display_size(&node.styles);

@@ -33,15 +33,15 @@ pub(super) fn required<'a>(fields: &'a BTreeMap<&str, &str>, key: &str) -> Resul
 }
 
 pub(super) fn parse_u16(fields: &BTreeMap<&str, &str>, key: &str) -> Result<u16, String> {
-    required(fields, key)?.parse().map_err(|_| format!("capture field {key:?} is not u16"))
+    required(fields, key)?.parse().ok().ok_or_else(|| format!("capture field {key:?} is not u16"))
 }
 
 pub(super) fn parse_u32(fields: &BTreeMap<&str, &str>, key: &str) -> Result<u32, String> {
-    required(fields, key)?.parse().map_err(|_| format!("capture field {key:?} is not u32"))
+    required(fields, key)?.parse().ok().ok_or_else(|| format!("capture field {key:?} is not u32"))
 }
 
 pub(super) fn parse_u64(fields: &BTreeMap<&str, &str>, key: &str) -> Result<u64, String> {
-    required(fields, key)?.parse().map_err(|_| format!("capture field {key:?} is not u64"))
+    required(fields, key)?.parse().ok().ok_or_else(|| format!("capture field {key:?} is not u64"))
 }
 
 pub(super) fn parse_hex(value: &str) -> Result<Vec<u8>, String> {
@@ -52,7 +52,8 @@ pub(super) fn parse_hex(value: &str) -> Result<Vec<u8>, String> {
         .step_by(2)
         .map(|index| {
             u8::from_str_radix(&value[index..index + 2], 16)
-                .map_err(|_| format!("hex value {value:?} has invalid byte"))
+                .ok()
+                .ok_or_else(|| format!("hex value {value:?} has invalid byte"))
         })
         .collect()
 }

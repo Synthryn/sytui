@@ -84,7 +84,8 @@ impl IntoPropertyValue for u64 {
     fn into_property_value(self) -> Result<PropertyValue, UiError> {
         i64::try_from(self)
             .map(PropertyValue::Integer)
-            .map_err(|_| UiError::InvalidInput("integer value exceeds the protocol i64 range"))
+            .ok()
+            .ok_or_else(|| UiError::InvalidInput("integer value exceeds the protocol i64 range"))
     }
 }
 

@@ -81,7 +81,8 @@ pub(super) fn resolve_basis(
                 .ok_or_else(|| StyleUnitError::overflow("resolved cell length overflowed"))?;
             let value = round_half_even(numerator, u128::from(PERCENT_BASIS_POINTS_PER_HUNDRED))?;
             let value = u32::try_from(value)
-                .map_err(|_| StyleUnitError::overflow("resolved cell length exceeds u32"))?;
+                .ok()
+                .ok_or_else(|| StyleUnitError::overflow("resolved cell length exceeds u32"))?;
             Ok(ResolvedStyleLength::Cells(value))
         }
         StyleResolutionTarget::Native => {
@@ -94,7 +95,8 @@ pub(super) fn resolve_basis(
                 .ok_or_else(|| StyleUnitError::overflow("resolved pixel length overflowed"))?;
             let pixels = round_half_even(pixels, u128::from(PERCENT_BASIS_POINTS_PER_HUNDRED))?;
             let pixels = u32::try_from(pixels)
-                .map_err(|_| StyleUnitError::overflow("resolved pixel length exceeds u32"))?;
+                .ok()
+                .ok_or_else(|| StyleUnitError::overflow("resolved pixel length exceeds u32"))?;
             Ok(ResolvedStyleLength::Pixels(pixels))
         }
     }
@@ -116,7 +118,8 @@ pub(super) fn resolve_cells(
                 .checked_mul(u128::from(axis.pixel_metric(metrics)))
                 .ok_or_else(|| StyleUnitError::overflow("resolved pixel length overflowed"))?;
             let pixels = u32::try_from(pixels)
-                .map_err(|_| StyleUnitError::overflow("resolved pixel length exceeds u32"))?;
+                .ok()
+                .ok_or_else(|| StyleUnitError::overflow("resolved pixel length exceeds u32"))?;
             Ok(ResolvedStyleLength::Pixels(pixels))
         }
     }
@@ -136,7 +139,8 @@ pub(super) fn resolve_pixel_logical(
                 .map_or_else(|| axis.fallback_pixel_metric(), |metrics| axis.pixel_metric(metrics));
             let cells = quantize_logical_pixels(i64::from(pixels), metric);
             let cells = u32::try_from(cells)
-                .map_err(|_| StyleUnitError::overflow("resolved cell length exceeds u32"))?;
+                .ok()
+                .ok_or_else(|| StyleUnitError::overflow("resolved cell length exceeds u32"))?;
             Ok(ResolvedStyleLength::Cells(cells))
         }
     }

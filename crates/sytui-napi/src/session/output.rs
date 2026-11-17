@@ -54,7 +54,7 @@ impl NativeSession {
         self.inner
             .pending_output_handle()
             .and_then(|count| {
-                u32::try_from(count).map_err(|_| {
+                u32::try_from(count).ok().ok_or_else(|| {
                     BindingError::internal("terminal output queue length exceeds Node-API range")
                 })
             })

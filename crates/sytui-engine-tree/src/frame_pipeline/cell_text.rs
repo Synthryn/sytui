@@ -147,7 +147,7 @@ pub(crate) fn text_frame_for_node(
     if placement.content_rect.width == 0 || placement.content_rect.height == 0 {
         return Ok(None);
     }
-    let width = usize::try_from(placement.content_rect.width).map_err(|_| {
+    let width = usize::try_from(placement.content_rect.width).ok().ok_or_else(|| {
         FramePipelineError::Engine(EngineError::invalid_input(
             "layout placement width cannot be represented by the frame pipeline",
         ))
@@ -158,7 +158,7 @@ pub(crate) fn text_frame_for_node(
     let alignment = text_alignment(node)?;
     let layout_options = input_layout_options(node, text, buffer.source_length())?;
     let frame = if let Some((top_line, left_column, wrap)) = input_viewport(node)? {
-        let height = usize::try_from(placement.content_rect.height).map_err(|_| {
+        let height = usize::try_from(placement.content_rect.height).ok().ok_or_else(|| {
             FramePipelineError::Engine(EngineError::invalid_input(
                 "input placement height cannot be represented by the frame pipeline",
             ))
@@ -191,7 +191,7 @@ fn painted_flow_text(
     {
         return Ok(None);
     }
-    let policy = crate::layout_mapping::text_policy(&node.styles).map_err(|_| {
+    let policy = crate::layout_mapping::text_policy(&node.styles).ok().ok_or_else(|| {
         FramePipelineError::Engine(EngineError::invalid_input("text flow style is invalid"))
     })?;
     let ascii = matches!(
@@ -306,7 +306,7 @@ fn plan_overlay_paint(
         if text.is_empty() {
             continue;
         }
-        let width = usize::try_from(placement.content_rect.width).map_err(|_| {
+        let width = usize::try_from(placement.content_rect.width).ok().ok_or_else(|| {
             FramePipelineError::Engine(EngineError::invalid_input(
                 "overlay paint width cannot be represented by the frame pipeline",
             ))
@@ -475,7 +475,7 @@ fn retained_paint_source<'state>(
             "layout overlay is missing its retained paint source",
         ))
     })?;
-    let node_id = NodeId::new(source_id).map_err(|_| {
+    let node_id = NodeId::new(source_id).ok().ok_or_else(|| {
         FramePipelineError::Engine(EngineError::internal(
             "layout placement contains an invalid retained paint source identity",
         ))
@@ -496,7 +496,7 @@ fn overlay_paint_key(
     placement: &crate::LayoutPlacement,
     profile: UnicodeProfile,
 ) -> Result<OverlayPaintKey, FramePipelineError> {
-    let width = usize::try_from(placement.content_rect.width).map_err(|_| {
+    let width = usize::try_from(placement.content_rect.width).ok().ok_or_else(|| {
         FramePipelineError::Engine(EngineError::invalid_input(
             "overlay paint width cannot be represented by the frame pipeline",
         ))
@@ -525,7 +525,7 @@ fn materialization_rows(
             "overlay paint row bounds overflowed",
         ))
     })?;
-    let rows = usize::try_from(rows).map_err(|_| {
+    let rows = usize::try_from(rows).ok().ok_or_else(|| {
         FramePipelineError::Engine(EngineError::invalid_input(
             "overlay paint row bounds are invalid",
         ))
@@ -654,7 +654,7 @@ fn parse_source_offset(value: Option<&str>) -> Result<usize, FramePipelineError>
     if value.is_empty() || !value.bytes().all(|byte| byte.is_ascii_digit()) {
         return Err(invalid_source_map_error());
     }
-    value.parse::<usize>().map_err(|_| invalid_source_map_error())
+    value.parse::<usize>().ok().ok_or_else(|| invalid_source_map_error())
 }
 
 fn invalid_source_map_error() -> FramePipelineError {
@@ -734,7 +734,7 @@ fn input_offset(
             "{name} must be a non-negative integer"
         ))));
     };
-    let value = usize::try_from(*value).map_err(|_| {
+    let value = usize::try_from(*value).ok().ok_or_else(|| {
         FramePipelineError::Engine(EngineError::invalid_input(format!(
             "{name} must be a non-negative integer"
         )))

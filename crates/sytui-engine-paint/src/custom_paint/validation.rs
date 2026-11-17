@@ -320,7 +320,7 @@ impl CustomPaintRegistration {
     /// Returns an error when the revision is incompatible or the fallback
     /// policy is missing or malformed.
     pub fn validate(&self) -> Result<(), CustomPaintError> {
-        CURRENT_CUSTOM_PAINT_REVISION.require_compatible(self.revision).map_err(|_| {
+        CURRENT_CUSTOM_PAINT_REVISION.require_compatible(self.revision).ok().ok_or_else(|| {
             CustomPaintError::new(
                 CustomPaintErrorKind::IncompatibleRevision,
                 format!(

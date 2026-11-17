@@ -284,7 +284,7 @@ impl BorderBox {
         profile: UnicodeProfile,
     ) -> Result<PaintSurface, FramePipelineError> {
         let run = TextRun::new(text, style)?;
-        let width = usize::try_from(edge.width).map_err(|_| {
+        let width = usize::try_from(edge.width).ok().ok_or_else(|| {
             FramePipelineError::Engine(EngineError::invalid_input(
                 "cell border width cannot be represented by the frame pipeline",
             ))

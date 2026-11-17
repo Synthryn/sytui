@@ -204,7 +204,7 @@ pub(super) fn validate_grid_track(value: &str, depth: usize) -> Result<usize, St
                 return Ok(1);
             }
             "repeat" if arguments.len() == 2 => {
-                let count = arguments[0].parse::<usize>().map_err(|_| {
+                let count = arguments[0].parse::<usize>().ok().ok_or_else(|| {
                     StyleRegistryError::new_for_catalog(
                         "grid repeat count must be a positive decimal integer",
                     )
@@ -244,7 +244,7 @@ pub(super) fn validate_grid_number(value: &str, suffix: &str) -> Result<(), Styl
                 "grid track values must use unsigned decimal numbers",
             ));
         }
-        value.parse::<u32>().map_err(|_| {
+        value.parse::<u32>().ok().ok_or_else(|| {
             StyleRegistryError::new_for_catalog("grid track number is outside its numeric limit")
         })?
     };
@@ -270,7 +270,7 @@ pub(super) fn percent_to_basis_points(value: &str) -> Result<u32, StyleRegistryE
             "grid percentage must use unsigned decimal numbers",
         ));
     }
-    let whole = whole.parse::<u32>().map_err(|_| {
+    let whole = whole.parse::<u32>().ok().ok_or_else(|| {
         StyleRegistryError::new_for_catalog("grid percentage is outside its numeric limit")
     })?;
     let whole = whole.checked_mul(100).ok_or_else(|| {
@@ -280,7 +280,7 @@ pub(super) fn percent_to_basis_points(value: &str) -> Result<u32, StyleRegistryE
         None => 0,
         Some(value) if value.len() <= 2 && value.bytes().all(|byte| byte.is_ascii_digit()) => {
             let fractional_digits = value.len();
-            let value = value.parse::<u32>().map_err(|_| {
+            let value = value.parse::<u32>().ok().ok_or_else(|| {
                 StyleRegistryError::new_for_catalog("grid percentage is outside its numeric limit")
             })?;
             value * if fractional_digits == 1 { 10 } else { 1 }

@@ -259,8 +259,10 @@ pub(super) fn aspect_ratio(
     }
     let invalid = || LayoutMappingError::invalid(format!("unsupported aspect-ratio {text:?}"));
     let (width, height) = text.split_once('/').ok_or_else(invalid)?;
-    let (width, height): (u64, u64) =
-        (width.parse().map_err(|_| invalid())?, height.parse().map_err(|_| invalid())?);
+    let (width, height): (u64, u64) = (
+        width.parse().ok().ok_or_else(|| invalid())?,
+        height.parse().ok().ok_or_else(|| invalid())?,
+    );
     let metric = |axis: StyleUnitAxis| {
         u64::from(
             context
@@ -365,7 +367,7 @@ pub(super) fn parse_tracks(
     for word in top_level_words(text) {
         if let Some(inner) = word.strip_prefix("repeat(").and_then(|rest| rest.strip_suffix(')')) {
             let (count, list) = inner.split_once(',').ok_or_else(invalid)?;
-            let count: usize = count.trim().parse().map_err(|_| invalid())?;
+            let count: usize = count.trim().parse().ok().ok_or_else(|| invalid())?;
             let mut group = Vec::new();
             for part in top_level_words(list.trim()) {
                 group.push(one_track(part, basis).ok_or_else(invalid)?);
@@ -392,9 +394,9 @@ pub(super) fn parse_line(text: &str) -> Result<LayoutGridLine, LayoutMappingErro
         return Ok(LayoutGridLine::Auto);
     }
     if let Some(span) = text.strip_prefix("span ") {
-        return span.trim().parse().map(LayoutGridLine::Span).map_err(|_| invalid());
+        return span.trim().parse().map(LayoutGridLine::Span).ok().ok_or_else(|| invalid());
     }
-    text.parse().map(LayoutGridLine::Line).map_err(|_| invalid())
+    text.parse().map(LayoutGridLine::Line).ok().ok_or_else(|| invalid())
 }
 
 pub(super) fn parse_flow(text: &str) -> Result<LayoutGridFlow, LayoutMappingError> {

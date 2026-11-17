@@ -143,5 +143,6 @@ pub(crate) fn parse_composition_phase(phase: &str) -> BindingResult<CompositionP
 
 pub(crate) fn parse_composition_cursor(cursor: u32) -> BindingResult<usize> {
     usize::try_from(cursor)
-        .map_err(|_| BindingError::invalid_input("native composition cursor is out of range"))
+        .ok()
+        .ok_or_else(|| BindingError::invalid_input("native composition cursor is out of range"))
 }

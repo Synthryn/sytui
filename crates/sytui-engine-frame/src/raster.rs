@@ -327,8 +327,8 @@ impl RasterCanvas {
     fn local(&self, rect: PaintRect) -> Result<(f32, f32, f32, f32), FramePipelineError> {
         let x = i64::from(rect.x) - i64::from(self.bounds.x);
         let y = i64::from(rect.y) - i64::from(self.bounds.y);
-        let x = i32::try_from(x).map_err(|_| raster_error("raster geometry overflowed"))?;
-        let y = i32::try_from(y).map_err(|_| raster_error("raster geometry overflowed"))?;
+        let x = i32::try_from(x).ok().ok_or_else(|| raster_error("raster geometry overflowed"))?;
+        let y = i32::try_from(y).ok().ok_or_else(|| raster_error("raster geometry overflowed"))?;
         Ok((coord(x), coord(y), coord(rect.width), coord(rect.height)))
     }
 
@@ -362,10 +362,10 @@ pub fn shadow_effect_bounds(
     let height = i64::from(bounds.height) + 2 * expansion;
     let overflow = || raster_error("shadow geometry arithmetic overflowed");
     Ok(PaintRect::new(
-        i32::try_from(left).map_err(|_| overflow())?,
-        i32::try_from(top).map_err(|_| overflow())?,
-        u32::try_from(width).map_err(|_| overflow())?,
-        u32::try_from(height).map_err(|_| overflow())?,
+        i32::try_from(left).ok().ok_or_else(|| overflow())?,
+        i32::try_from(top).ok().ok_or_else(|| overflow())?,
+        u32::try_from(width).ok().ok_or_else(|| overflow())?,
+        u32::try_from(height).ok().ok_or_else(|| overflow())?,
     ))
 }
 

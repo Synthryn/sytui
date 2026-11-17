@@ -19,12 +19,14 @@ pub(crate) fn parse_color(value: &str) -> Result<PaintColor, String> {
                 }
                 let index = payload
                     .parse::<u16>()
-                    .map_err(|_| "ansi256 color index is invalid".to_owned())?;
+                    .ok()
+                    .ok_or_else(|| "ansi256 color index is invalid".to_owned())?;
                 if index > 255 {
                     return Err("ansi256 color index is outside 0..=255".to_owned());
                 }
                 let index = u8::try_from(index)
-                    .map_err(|_| "ansi256 color index is outside 0..=255".to_owned())?;
+                    .ok()
+                    .ok_or_else(|| "ansi256 color index is outside 0..=255".to_owned())?;
                 return Ok(xterm_color(index));
             }
             if payload.len() != 6 {
@@ -120,23 +122,27 @@ fn parse_color_channel(value: &str) -> Result<u8, String> {
             .and_then(|value| value.checked_add(50))
             .ok_or_else(|| "color percentage overflows".to_owned())?
             / 100;
-        return u8::try_from(scaled).map_err(|_| "color percentage is outside 0..=100".to_owned());
+        return u8::try_from(scaled)
+            .ok()
+            .ok_or_else(|| "color percentage is outside 0..=100".to_owned());
     }
     let value = parse_integer(value)?;
-    u8::try_from(value).map_err(|_| "color channel is outside 0..=255".to_owned())
+    u8::try_from(value).ok().ok_or_else(|| "color channel is outside 0..=255".to_owned())
 }
 
 fn parse_alpha(value: &str) -> Result<u8, String> {
     if let Some(value) = value.strip_suffix('%') {
         let percent = parse_decimal(value, 0)?;
-        let percent =
-            u8::try_from(percent).map_err(|_| "alpha percentage is outside 0..=100".to_owned())?;
+        let percent = u8::try_from(percent)
+            .ok()
+            .ok_or_else(|| "alpha percentage is outside 0..=100".to_owned())?;
         let scaled = (u16::from(percent) * 255 + 50) / 100;
-        return u8::try_from(scaled).map_err(|_| "alpha percentage overflows".to_owned());
+        return u8::try_from(scaled).ok().ok_or_else(|| "alpha percentage overflows".to_owned());
     }
     if value.contains('.') {
         let scaled = parse_scaled(value, 3)
-            .map_err(|_| "alpha decimal must be between 0 and 1".to_owned())?;
+            .ok()
+            .ok_or_else(|| "alpha decimal must be between 0 and 1".to_owned())?;
         if !(0..=1_000).contains(&scaled) {
             return Err("alpha decimal must be between 0 and 1".to_owned());
         }
@@ -147,10 +153,11 @@ fn parse_alpha(value: &str) -> Result<u8, String> {
                 .ok_or_else(|| "alpha decimal overflows".to_owned())?
                 / 1_000,
         )
-        .map_err(|_| "alpha decimal must be between 0 and 1".to_owned());
+        .ok()
+        .ok_or_else(|| "alpha decimal must be between 0 and 1".to_owned());
     }
     let value = parse_integer(value)?;
-    u8::try_from(value).map_err(|_| "alpha is outside 0..=255".to_owned())
+    u8::try_from(value).ok().ok_or_else(|| "alpha is outside 0..=255".to_owned())
 }
 
 fn hex_digit(value: u8) -> Option<u8> {

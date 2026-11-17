@@ -69,7 +69,7 @@ pub fn parse_device_attributes(
         if !field.bytes().all(|byte| byte.is_ascii_digit()) {
             return Err(KittyProbeError::MalformedDeviceAttributes);
         }
-        let value = field.parse::<u32>().map_err(|_| KittyProbeError::MalformedDeviceAttributes)?;
+        let value = field.parse::<u32>().ok().ok_or_else(|| KittyProbeError::MalformedDeviceAttributes)?;
         parameters.push(value);
     }
     Ok(KittyDeviceAttributes { parameters })
@@ -86,7 +86,7 @@ fn parse_command_id(command: &str) -> Result<KittyQueryId, KittyProbeError> {
     if value.is_empty() || !value.bytes().all(|byte| byte.is_ascii_digit()) {
         return Err(KittyProbeError::MalformedReply);
     }
-    let value = value.parse::<u32>().map_err(|_| KittyProbeError::InvalidId)?;
+    let value = value.parse::<u32>().ok().ok_or_else(|| KittyProbeError::InvalidId)?;
     KittyQueryId::new(value)
 }
 

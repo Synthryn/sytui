@@ -512,7 +512,7 @@ fn physical_mouse_mode_write_failure_fails_closed_and_disposes()
             return Err(format!("{error}; child stderr: {stderr_text}").into());
         }
     };
-    stderr_reader.join().map_err(|_| "PTY stderr reader panicked")?;
+    stderr_reader.join().ok().ok_or_else(|| "PTY stderr reader panicked")?;
     for line in stderr_receiver.try_iter() {
         stderr_text.push_str(&line);
     }

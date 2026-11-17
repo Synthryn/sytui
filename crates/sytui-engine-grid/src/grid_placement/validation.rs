@@ -171,14 +171,16 @@ impl GridNamedAreas {
                     }
                 }
             }
-            let row_start = u32::try_from(row_min + 1)
-                .map_err(|_| GridPlacementError::overflow("grid named-area row line overflowed"))?;
-            let row_end = u32::try_from(row_max + 2)
-                .map_err(|_| GridPlacementError::overflow("grid named-area row line overflowed"))?;
-            let column_start = u32::try_from(column_min + 1).map_err(|_| {
+            let row_start = u32::try_from(row_min + 1).ok().ok_or_else(|| {
+                GridPlacementError::overflow("grid named-area row line overflowed")
+            })?;
+            let row_end = u32::try_from(row_max + 2).ok().ok_or_else(|| {
+                GridPlacementError::overflow("grid named-area row line overflowed")
+            })?;
+            let column_start = u32::try_from(column_min + 1).ok().ok_or_else(|| {
                 GridPlacementError::overflow("grid named-area column line overflowed")
             })?;
-            let column_end = u32::try_from(column_max + 2).map_err(|_| {
+            let column_end = u32::try_from(column_max + 2).ok().ok_or_else(|| {
                 GridPlacementError::overflow("grid named-area column line overflowed")
             })?;
             areas.insert(
@@ -343,21 +345,27 @@ pub(super) fn resolve_item(
         })?;
         let row = AxisSpec::definite(
             usize::try_from(area.row_start - 1)
-                .map_err(|_| GridPlacementError::overflow("grid named-area row overflowed"))?,
+                .ok()
+                .ok_or_else(|| GridPlacementError::overflow("grid named-area row overflowed"))?,
             usize::try_from(area.row_end - 1)
-                .map_err(|_| GridPlacementError::overflow("grid named-area row overflowed"))?,
+                .ok()
+                .ok_or_else(|| GridPlacementError::overflow("grid named-area row overflowed"))?,
             usize::try_from(area.row_span())
-                .map_err(|_| GridPlacementError::overflow("grid named-area span overflowed"))?,
+                .ok()
+                .ok_or_else(|| GridPlacementError::overflow("grid named-area span overflowed"))?,
             true,
             true,
         );
         let column = AxisSpec::definite(
             usize::try_from(area.column_start - 1)
-                .map_err(|_| GridPlacementError::overflow("grid named-area column overflowed"))?,
+                .ok()
+                .ok_or_else(|| GridPlacementError::overflow("grid named-area column overflowed"))?,
             usize::try_from(area.column_end - 1)
-                .map_err(|_| GridPlacementError::overflow("grid named-area column overflowed"))?,
+                .ok()
+                .ok_or_else(|| GridPlacementError::overflow("grid named-area column overflowed"))?,
             usize::try_from(area.column_span())
-                .map_err(|_| GridPlacementError::overflow("grid named-area span overflowed"))?,
+                .ok()
+                .ok_or_else(|| GridPlacementError::overflow("grid named-area span overflowed"))?,
             true,
             true,
         );
@@ -385,7 +393,8 @@ pub(super) fn resolve_axis(
             return Err(GridPlacementError::invalid("grid placement spans must be positive"));
         }
         let span = usize::try_from(span)
-            .map_err(|_| GridPlacementError::overflow("grid placement span overflowed"))?;
+            .ok()
+            .ok_or_else(|| GridPlacementError::overflow("grid placement span overflowed"))?;
         if span > MAX_GRID_PLACEMENT_SPAN {
             return Err(GridPlacementError::limit(format!(
                 "grid placement span exceeds maximum {MAX_GRID_PLACEMENT_SPAN}"
@@ -401,7 +410,8 @@ pub(super) fn resolve_axis(
             return Err(GridPlacementError::invalid("grid placement lines are 1-based"));
         }
         let line = usize::try_from(line)
-            .map_err(|_| GridPlacementError::overflow("grid placement line overflowed"))?;
+            .ok()
+            .ok_or_else(|| GridPlacementError::overflow("grid placement line overflowed"))?;
         if line > track_count.saturating_add(1) {
             return Err(GridPlacementError::invalid(format!(
                 "grid placement {axis} line is outside resolved tracks"

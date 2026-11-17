@@ -248,7 +248,8 @@ fn placements_by_native(
                 .native_node
                 .parse::<u64>()
                 .map(|native_node| (native_node, placement))
-                .map_err(|_| {
+                .ok()
+                .ok_or_else(|| {
                     BindingError::internal("native geometry node is not an unsigned 64-bit integer")
                 })
         })
@@ -273,7 +274,7 @@ fn live_target_bindings<'a>(
             ));
         }
         let Some(placement) = placements_by_native.get(&binding.native_node) else { continue };
-        let generation = placement.generation.parse::<u64>().map_err(|_| {
+        let generation = placement.generation.parse::<u64>().ok().ok_or_else(|| {
             BindingError::internal("native geometry generation is not an unsigned 64-bit integer")
         })?;
         if generation == binding.generation {
@@ -291,7 +292,7 @@ fn bound_placements(
     source
         .iter()
         .map(|placement| {
-            let native_node = placement.native_node.parse::<u64>().map_err(|_| {
+            let native_node = placement.native_node.parse::<u64>().ok().ok_or_else(|| {
                 BindingError::internal("native geometry node is not an unsigned 64-bit integer")
             })?;
             let binding = by_native.get(&native_node).copied();
@@ -480,7 +481,7 @@ fn native_geometry_placement(
         visible: placement.visible,
         is_overlay: placement.is_overlay,
         z_index: placement.z_index,
-        source_order: u32::try_from(placement.source_order).map_err(|_| {
+        source_order: u32::try_from(placement.source_order).ok().ok_or_else(|| {
             BindingError::internal("native layout source order exceeds Node-API range")
         })?,
         backdrop: backdrop_ids.contains(&placement.id),

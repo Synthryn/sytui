@@ -354,7 +354,7 @@ impl StyleValueCompiler<'_> {
         }
         let expression = dynamic_expression(raw, entry.value_type())
             .map_err(|(kind, detail)| compile_error(kind, source, Some(entry.id()), raw, detail))?;
-        let index = u32::try_from(self.slots.len()).map_err(|_| {
+        let index = u32::try_from(self.slots.len()).ok().ok_or_else(|| {
             compile_error(
                 StyleValueCompileErrorKind::LimitExceeded,
                 source,
@@ -594,7 +594,7 @@ pub(super) fn parse_integer(value: &str) -> Result<i64, String> {
     {
         return Err("value must be a signed decimal integer".to_owned());
     }
-    value.parse::<i64>().map_err(|_| "integer is outside the signed range".to_owned())
+    value.parse::<i64>().ok().ok_or_else(|| "integer is outside the signed range".to_owned())
 }
 
 fn parse_fraction(value: &str) -> Result<(i64, u64), String> {
@@ -604,7 +604,8 @@ fn parse_fraction(value: &str) -> Result<(i64, u64), String> {
     let numerator = parse_integer(numerator)?;
     let denominator = denominator
         .parse::<u64>()
-        .map_err(|_| "fraction denominator must be a positive integer".to_owned())?;
+        .ok()
+        .ok_or_else(|| "fraction denominator must be a positive integer".to_owned())?;
     if denominator == 0 {
         return Err("fraction denominator must be positive".to_owned());
     }
@@ -626,20 +627,26 @@ pub(super) fn parse_scaled(value: &str, scale: u8) -> Result<i64, String> {
     let whole = if whole.is_empty() {
         0_i128
     } else {
-        whole.parse::<i128>().map_err(|_| "fixed-point value is too large".to_owned())?
+        whole.parse::<i128>().ok().ok_or_else(|| "fixed-point value is too large".to_owned())?
     };
     let fraction_value = if fraction.is_empty() {
         0_i128
     } else {
-        fraction.parse::<i128>().map_err(|_| "fixed-point fraction is too large".to_owned())?
+        fraction
+            .parse::<i128>()
+            .ok()
+            .ok_or_else(|| "fixed-point fraction is too large".to_owned())?
     };
     let factor = 10_i128
-        .checked_pow(u32::try_from(scale).map_err(|_| "fixed-point scale is too large".to_owned())?)
+        .checked_pow(
+            u32::try_from(scale).ok().ok_or_else(|| "fixed-point scale is too large".to_owned())?,
+        )
         .ok_or_else(|| "fixed-point scale is too large".to_owned())?;
     let padding = 10_i128
         .checked_pow(
             u32::try_from(scale - fraction.len())
-                .map_err(|_| "fixed-point scale is too large".to_owned())?,
+                .ok()
+                .ok_or_else(|| "fixed-point scale is too large".to_owned())?,
         )
         .ok_or_else(|| "fixed-point scale is too large".to_owned())?;
     let raw = whole
@@ -647,7 +654,9 @@ pub(super) fn parse_scaled(value: &str, scale: u8) -> Result<i64, String> {
         .and_then(|value| value.checked_add(fraction_value.checked_mul(padding)?))
         .and_then(|value| value.checked_mul(sign))
         .ok_or_else(|| "fixed-point value overflows".to_owned())?;
-    i64::try_from(raw).map_err(|_| "fixed-point value is outside the signed range".to_owned())
+    i64::try_from(raw)
+        .ok()
+        .ok_or_else(|| "fixed-point value is outside the signed range".to_owned())
 }
 
 fn parse_opacity(value: &str, scale: u8) -> Result<i64, String> {
@@ -687,12 +696,12 @@ pub(super) fn parse_decimal(value: &str, fraction_digits: u8) -> Result<i64, Str
     let whole = if whole.is_empty() {
         0_i128
     } else {
-        whole.parse::<i128>().map_err(|_| "decimal value is too large".to_owned())?
+        whole.parse::<i128>().ok().ok_or_else(|| "decimal value is too large".to_owned())?
     };
     let fraction_value = if fraction.is_empty() {
         0_i128
     } else {
-        fraction.parse::<i128>().map_err(|_| "decimal fraction is too large".to_owned())?
+        fraction.parse::<i128>().ok().ok_or_else(|| "decimal fraction is too large".to_owned())?
     };
     let factor = 10_i128
         .checked_pow(u32::from(fraction_digits))
@@ -700,7 +709,8 @@ pub(super) fn parse_decimal(value: &str, fraction_digits: u8) -> Result<i64, Str
     let padding = 10_i128
         .checked_pow(
             u32::try_from(usize::from(fraction_digits) - fraction.len())
-                .map_err(|_| "decimal scale is too large".to_owned())?,
+                .ok()
+                .ok_or_else(|| "decimal scale is too large".to_owned())?,
         )
         .ok_or_else(|| "decimal scale is too large".to_owned())?;
     let value = whole
@@ -708,7 +718,7 @@ pub(super) fn parse_decimal(value: &str, fraction_digits: u8) -> Result<i64, Str
         .and_then(|value| value.checked_add(fraction_value.checked_mul(padding)?))
         .and_then(|value| value.checked_mul(sign))
         .ok_or_else(|| "decimal value overflows".to_owned())?;
-    i64::try_from(value).map_err(|_| "decimal value is outside the signed range".to_owned())
+    i64::try_from(value).ok().ok_or_else(|| "decimal value is outside the signed range".to_owned())
 }
 
 fn is_identifier(value: &str) -> bool {

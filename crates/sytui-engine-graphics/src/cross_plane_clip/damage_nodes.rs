@@ -193,37 +193,43 @@ pub(super) fn compose_damage_transforms(
             multiply(parent.m21, child.m12),
             Ok(0),
         ])?)
-        .map_err(|_| CrossPlaneClipError::overflow("custom paint transform m11 overflowed"))?,
+        .ok()
+        .ok_or_else(|| CrossPlaneClipError::overflow("custom paint transform m11 overflowed"))?,
         i32::try_from(add([
             multiply(parent.m12, child.m11),
             multiply(parent.m22, child.m12),
             Ok(0),
         ])?)
-        .map_err(|_| CrossPlaneClipError::overflow("custom paint transform m12 overflowed"))?,
+        .ok()
+        .ok_or_else(|| CrossPlaneClipError::overflow("custom paint transform m12 overflowed"))?,
         i32::try_from(add([
             multiply(parent.m11, child.m21),
             multiply(parent.m21, child.m22),
             Ok(0),
         ])?)
-        .map_err(|_| CrossPlaneClipError::overflow("custom paint transform m21 overflowed"))?,
+        .ok()
+        .ok_or_else(|| CrossPlaneClipError::overflow("custom paint transform m21 overflowed"))?,
         i32::try_from(add([
             multiply(parent.m12, child.m21),
             multiply(parent.m22, child.m22),
             Ok(0),
         ])?)
-        .map_err(|_| CrossPlaneClipError::overflow("custom paint transform m22 overflowed"))?,
+        .ok()
+        .ok_or_else(|| CrossPlaneClipError::overflow("custom paint transform m22 overflowed"))?,
         i32::try_from(add([
             multiply(parent.m11, child.tx),
             multiply(parent.m21, child.ty),
             Ok(i64::from(parent.tx)),
         ])?)
-        .map_err(|_| CrossPlaneClipError::overflow("custom paint transform tx overflowed"))?,
+        .ok()
+        .ok_or_else(|| CrossPlaneClipError::overflow("custom paint transform tx overflowed"))?,
         i32::try_from(add([
             multiply(parent.m12, child.tx),
             multiply(parent.m22, child.ty),
             Ok(i64::from(parent.ty)),
         ])?)
-        .map_err(|_| CrossPlaneClipError::overflow("custom paint transform ty overflowed"))?,
+        .ok()
+        .ok_or_else(|| CrossPlaneClipError::overflow("custom paint transform ty overflowed"))?,
     );
     Ok(result)
 }

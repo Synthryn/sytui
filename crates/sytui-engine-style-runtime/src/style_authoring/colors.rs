@@ -261,7 +261,8 @@ impl<'a> Colors<'a> {
                 let value = match definition.value {
                     DefinitionValue::Reference(name) => StyleTokenValue::Reference(
                         StyleTokenReference::named(name.to_owned())
-                            .map_err(|_| AuthoringError::invalid("theme reference"))?,
+                            .ok()
+                            .ok_or_else(|| AuthoringError::invalid("theme reference"))?,
                     ),
                     DefinitionValue::Text(value) => {
                         StyleTokenValue::Literal(StyleValue::Text(value.to_owned()))
@@ -269,13 +270,19 @@ impl<'a> Colors<'a> {
                     DefinitionValue::Color(value) => StyleTokenValue::Literal(style_value(value)),
                 };
                 let token = StyleToken::named(definition.name.to_owned(), value)
-                    .map_err(|_| AuthoringError::invalid("theme token"))?;
-                theme.insert_token(token).map_err(|_| AuthoringError::invalid("theme token"))?;
+                    .ok()
+                    .ok_or_else(|| AuthoringError::invalid("theme token"))?;
+                theme
+                    .insert_token(token)
+                    .ok()
+                    .ok_or_else(|| AuthoringError::invalid("theme token"))?;
             }
             let reference = StyleTokenReference::named(name.to_owned())
-                .map_err(|_| AuthoringError::invalid("theme reference"))?;
+                .ok()
+                .ok_or_else(|| AuthoringError::invalid("theme reference"))?;
             let registry = crate::canonical_style_registry()
-                .map_err(|_| AuthoringError::invalid("canonical registry"))?;
+                .ok()
+                .ok_or_else(|| AuthoringError::invalid("canonical registry"))?;
             let resolved = StyleThemeResolver::new(registry, &theme)
                 .resolve_authoring_token_with_budget(&reference, mode == Mode::Rich, budget)?
                 .ok_or(AuthoringError::invalid("theme color reference"))?;

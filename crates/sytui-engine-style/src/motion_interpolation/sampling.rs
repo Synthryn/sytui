@@ -126,7 +126,8 @@ fn sample_running_timeline(
             .ok_or_else(|| MotionInterpolationError::arithmetic("motion progress overflowed"))?
             / duration,
     )
-    .map_err(|_| MotionInterpolationError::arithmetic("motion progress was not representable"))?;
+    .ok()
+    .ok_or_else(|| MotionInterpolationError::arithmetic("motion progress was not representable"))?;
     let progress = direction_progress(timing.direction(), iteration, raw);
     Ok(MotionTimingSample {
         phase: MotionTimelinePhase::Active,
@@ -378,7 +379,7 @@ fn sample_property(
             ));
         }
         let local = u32::from(progress - left_offset) * u32::from(MOTION_PROGRESS_MAX) / span;
-        let local = u16::try_from(local).map_err(|_| {
+        let local = u16::try_from(local).ok().ok_or_else(|| {
             MotionInterpolationError::arithmetic("keyframe segment progress was not representable")
         })?;
         return sample_compiled_values(left, right, local);

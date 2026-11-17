@@ -47,19 +47,22 @@ impl<'a> Reader<'a> {
         let bytes = self
             .take(2)?
             .try_into()
-            .map_err(|_| self.error(StylesheetSyntaxErrorKind::Truncated))?;
+            .ok()
+            .ok_or_else(|| self.error(StylesheetSyntaxErrorKind::Truncated))?;
         Ok(u16::from_le_bytes(bytes))
     }
     fn u32(&mut self) -> Result<u32> {
         let bytes = self
             .take(4)?
             .try_into()
-            .map_err(|_| self.error(StylesheetSyntaxErrorKind::Truncated))?;
+            .ok()
+            .ok_or_else(|| self.error(StylesheetSyntaxErrorKind::Truncated))?;
         Ok(u32::from_le_bytes(bytes))
     }
     fn count(&mut self, limit: usize) -> Result<usize> {
         let value = usize::try_from(self.u32()?)
-            .map_err(|_| self.error(StylesheetSyntaxErrorKind::Limit))?;
+            .ok()
+            .ok_or_else(|| self.error(StylesheetSyntaxErrorKind::Limit))?;
         if value > limit {
             return Err(self.error(StylesheetSyntaxErrorKind::Limit));
         }
@@ -68,7 +71,8 @@ impl<'a> Reader<'a> {
     pub(super) fn text(&mut self, limit: usize) -> Result<&'a str> {
         let size = self.count(limit)?;
         core::str::from_utf8(self.take(size)?)
-            .map_err(|_| self.error(StylesheetSyntaxErrorKind::Utf8))
+            .ok()
+            .ok_or_else(|| self.error(StylesheetSyntaxErrorKind::Utf8))
     }
     fn boolean(&mut self) -> Result<bool> {
         match self.byte()? {
@@ -79,10 +83,12 @@ impl<'a> Reader<'a> {
     }
     fn span(&mut self) -> Result<SyntaxSpan> {
         let span = SyntaxSpan { start: self.u32()?, end: self.u32()? };
-        let start =
-            usize::try_from(span.start).map_err(|_| self.error(StylesheetSyntaxErrorKind::Span))?;
-        let end =
-            usize::try_from(span.end).map_err(|_| self.error(StylesheetSyntaxErrorKind::Span))?;
+        let start = usize::try_from(span.start)
+            .ok()
+            .ok_or_else(|| self.error(StylesheetSyntaxErrorKind::Span))?;
+        let end = usize::try_from(span.end)
+            .ok()
+            .ok_or_else(|| self.error(StylesheetSyntaxErrorKind::Span))?;
         if start > end || !self.source.is_char_boundary(start) || !self.source.is_char_boundary(end)
         {
             return Err(self.error(StylesheetSyntaxErrorKind::Span));

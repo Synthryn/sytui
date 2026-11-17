@@ -121,7 +121,7 @@ pub(super) fn validate_text(text: &str, allow_empty: bool) -> Result<(), Protoco
 }
 
 pub(super) fn validate_rect(rect: ClipRect) -> Result<(), ProtocolError> {
-    rect.validate().map_err(|_| {
+    rect.validate().ok().ok_or_else(|| {
         ProtocolError::from(CodecError::InvalidOperation { tag: MUTATION_TAG_SET_CUSTOM_PAINT })
     })?;
     validate_coordinate(i64::from(rect.x))?;

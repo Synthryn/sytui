@@ -99,7 +99,7 @@ impl StyleCascadeProvenance {
         if order == 0 || order > MAX_STYLE_CASCADE_DECLARATIONS {
             return Err(StyleCascadeError::limit("style declaration order exceeds its bound"));
         }
-        let order = u16::try_from(order).map_err(|_| {
+        let order = u16::try_from(order).ok().ok_or_else(|| {
             StyleCascadeError::limit("style declaration order cannot be represented")
         })?;
         Ok(Self { layer, order, transition: false })

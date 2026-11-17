@@ -285,13 +285,13 @@ pub(super) fn validate_rect(
             "clip dimensions exceed the native bound",
         ));
     }
-    let clip_width = i32::try_from(rect.width).map_err(|_| {
+    let clip_width = i32::try_from(rect.width).ok().ok_or_else(|| {
         CustomSurfaceError::structured(
             CellSurfaceErrorKind::ArithmeticOverflow,
             "clip width exceeds coordinate range",
         )
     })?;
-    let clip_height = i32::try_from(rect.height).map_err(|_| {
+    let clip_height = i32::try_from(rect.height).ok().ok_or_else(|| {
         CustomSurfaceError::structured(
             CellSurfaceErrorKind::ArithmeticOverflow,
             "clip height exceeds coordinate range",
@@ -309,13 +309,13 @@ pub(super) fn validate_rect(
             "clip row overflowed",
         )
     })?;
-    let columns = i32::try_from(columns).map_err(|_| {
+    let columns = i32::try_from(columns).ok().ok_or_else(|| {
         CustomSurfaceError::structured(
             CellSurfaceErrorKind::ArithmeticOverflow,
             "viewport columns exceed coordinate range",
         )
     })?;
-    let rows = i32::try_from(rows).map_err(|_| {
+    let rows = i32::try_from(rows).ok().ok_or_else(|| {
         CustomSurfaceError::structured(
             CellSurfaceErrorKind::ArithmeticOverflow,
             "viewport rows exceed coordinate range",

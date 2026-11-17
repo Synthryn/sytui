@@ -33,7 +33,7 @@ impl TerminalIo for PhysicalRecordingIo {
         if let Ok(mut output) = self.output.lock() {
             output.extend_from_slice(&bytes[..written]);
         }
-        let mut link_stats = self.stats.lock().map_err(|_| TerminalIoError::Failed)?;
+        let mut link_stats = self.stats.lock().ok().ok_or_else(|| TerminalIoError::Failed)?;
         link_stats.bytes = link_stats.bytes.saturating_add(written);
         link_stats.writes = link_stats.writes.saturating_add(1);
         link_stats.virtual_delay_ms =

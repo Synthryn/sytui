@@ -228,7 +228,8 @@ pub(super) fn read_value(
         }
         StyleValueType::Bytes { max_bytes } => {
             let length = usize::try_from(reader.u32()?)
-                .map_err(|_| invalid_encoding("byte length cannot be represented"))?;
+                .ok()
+                .ok_or_else(|| invalid_encoding("byte length cannot be represented"))?;
             if length > usize::try_from(*max_bytes).unwrap_or(usize::MAX) {
                 return Err(schema_mismatch("initial bytes exceed schema bounds"));
             }

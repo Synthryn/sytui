@@ -146,7 +146,7 @@ impl StyleUtilityInterner {
             ));
         }
         let parsed = Arc::new(tokenize_utility_list(source)?);
-        let index = u32::try_from(self.values.len()).map_err(|_| {
+        let index = u32::try_from(self.values.len()).ok().ok_or_else(|| {
             UtilityParseError::new(
                 UtilityParseErrorKind::InternerFull,
                 ByteSpan::from_ordered(0, source.len().min(MAX_CLASS_NAME_LENGTH)),

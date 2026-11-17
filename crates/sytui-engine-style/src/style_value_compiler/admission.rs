@@ -24,7 +24,8 @@ pub fn compile_single_admitted(
     budget.reserve(single_compilation_bound(catalog, source.len()).ok_or_else(overflow)?)?;
     let result = (|| {
         let parsed = crate::tokenize_utility_list(source)
-            .map_err(|_| EngineError::invalid_input("invalid expanded utility syntax"))?;
+            .ok()
+            .ok_or_else(|| EngineError::invalid_input("invalid expanded utility syntax"))?;
         if parsed.len() != 1 {
             return Err(EngineError::invalid_input("expanded utility must be one token"));
         }

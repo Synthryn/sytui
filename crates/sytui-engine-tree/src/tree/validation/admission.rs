@@ -54,7 +54,7 @@ impl EngineState {
                     "overlay owner cannot be the synthetic layout root",
                 ));
             }
-            let owner_id = NodeId::new(overlay.owner_id).map_err(|_| {
+            let owner_id = NodeId::new(overlay.owner_id).ok().ok_or_else(|| {
                 LayoutError::mapped(
                     crate::LayoutErrorKind::InvalidInput,
                     format!("overlay owner {} is not a valid retained node", overlay.owner_id),

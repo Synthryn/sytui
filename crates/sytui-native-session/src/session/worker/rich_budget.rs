@@ -78,7 +78,8 @@ impl RichStyleBudget for RichExecutionBudget {
         let mut state = self
             .state
             .lock()
-            .map_err(|_| EngineError::internal("native session state lock is poisoned"))?;
+            .ok()
+            .ok_or_else(|| EngineError::internal("native session state lock is poisoned"))?;
         if state.disposed {
             return Err(EngineError::invalid_state("native session is already disposed"));
         }
@@ -95,7 +96,8 @@ impl RichStyleBudget for RichExecutionBudget {
         let mut state = self
             .state
             .lock()
-            .map_err(|_| EngineError::internal("native session state lock is poisoned"))?;
+            .ok()
+            .ok_or_else(|| EngineError::internal("native session state lock is poisoned"))?;
         state.release_rich_execution(bytes).map_err(|error| engine_error(&error))?;
         self.execution = execution;
         Ok(())

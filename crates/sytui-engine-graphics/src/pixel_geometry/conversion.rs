@@ -149,13 +149,15 @@ fn project_rect(
             .checked_sub(i64::from(x))
             .ok_or_else(|| PixelGeometryError::overflow("projected width overflowed"))?,
     )
-    .map_err(|_| PixelGeometryError::overflow("projected width exceeds device bounds"))?;
+    .ok()
+    .ok_or_else(|| PixelGeometryError::overflow("projected width exceeds device bounds"))?;
     let height = u32::try_from(
         i64::from(bottom)
             .checked_sub(i64::from(y))
             .ok_or_else(|| PixelGeometryError::overflow("projected height overflowed"))?,
     )
-    .map_err(|_| PixelGeometryError::overflow("projected height exceeds device bounds"))?;
+    .ok()
+    .ok_or_else(|| PixelGeometryError::overflow("projected height exceeds device bounds"))?;
     Ok(PixelRect { x, y, width, height })
 }
 
@@ -166,7 +168,7 @@ fn snap_edge(edge: i64, pixels_per_cell: u32, axis: &str) -> Result<i32, PixelGe
     let scaled = i128::from(edge)
         .checked_mul(i128::from(pixels_per_cell))
         .ok_or_else(|| PixelGeometryError::overflow(format!("projected {axis} overflowed")))?;
-    i32::try_from(scaled).map_err(|_| {
+    i32::try_from(scaled).ok().ok_or_else(|| {
         PixelGeometryError::overflow(format!("projected {axis} exceeds device bounds"))
     })
 }

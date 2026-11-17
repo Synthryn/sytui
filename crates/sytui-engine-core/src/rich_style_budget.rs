@@ -149,7 +149,8 @@ pub fn reserve_rich_vector<T>(
         budget.reserve(next)?;
         values
             .try_reserve_exact(capacity - values.len())
-            .map_err(|_| crate::EngineError::invalid_state("rich vector allocation failed"))?;
+            .ok()
+            .ok_or_else(|| crate::EngineError::invalid_state("rich vector allocation failed"))?;
         budget.release_after_drop(previous)?;
         *charged = next;
     }

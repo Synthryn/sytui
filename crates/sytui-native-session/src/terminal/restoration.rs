@@ -215,10 +215,9 @@ impl NativeTerminalRestorationOwner {
     }
 
     pub(crate) fn begin_restore(&self) -> BindingResult<bool> {
-        let mut state = self
-            .state
-            .lock()
-            .map_err(|_| BindingError::internal("native terminal restoration lock is poisoned"))?;
+        let mut state = self.state.lock().ok().ok_or_else(|| {
+            BindingError::internal("native terminal restoration lock is poisoned")
+        })?;
         if state.restored {
             self.release_lease_if_ready(&mut state);
             return Ok(false);
@@ -276,10 +275,9 @@ impl NativeTerminalRestorationOwner {
 
     pub(crate) fn wait_for_restore(&self, timeout: Duration) -> BindingResult<()> {
         let deadline = restoration_deadline(timeout);
-        let mut state = self
-            .state
-            .lock()
-            .map_err(|_| BindingError::internal("native terminal restoration lock is poisoned"))?;
+        let mut state = self.state.lock().ok().ok_or_else(|| {
+            BindingError::internal("native terminal restoration lock is poisoned")
+        })?;
         loop {
             self.release_lease_if_ready(&mut state);
             if state.restored && state.lease_released {
@@ -300,7 +298,7 @@ impl NativeTerminalRestorationOwner {
                         ));
                     }
                     let (next_state, wait_result) =
-                        self.completion.wait_timeout(state, remaining).map_err(|_| {
+                        self.completion.wait_timeout(state, remaining).ok().ok_or_else(|| {
                             BindingError::internal("native terminal restoration lock is poisoned")
                         })?;
                     state = next_state;
@@ -320,7 +318,7 @@ impl NativeTerminalRestorationOwner {
                 ));
             }
             let (next_state, wait_result) =
-                self.completion.wait_timeout(state, remaining).map_err(|_| {
+                self.completion.wait_timeout(state, remaining).ok().ok_or_else(|| {
                     BindingError::internal("native terminal restoration lock is poisoned")
                 })?;
             state = next_state;
@@ -342,7 +340,7 @@ impl NativeTerminalRestorationOwner {
         }
 
         let mut backend = {
-            let mut state = self.state.lock().map_err(|_| {
+            let mut state = self.state.lock().ok().ok_or_else(|| {
                 BindingError::internal("native terminal restoration lock is poisoned")
             })?;
             if state.restored {
@@ -362,10 +360,9 @@ impl NativeTerminalRestorationOwner {
             NativeTerminalRestorationBackend::Injected(platform) => restore_platform(platform),
             NativeTerminalRestorationBackend::Noop => Ok(()),
         };
-        let mut state = self
-            .state
-            .lock()
-            .map_err(|_| BindingError::internal("native terminal restoration lock is poisoned"))?;
+        let mut state = self.state.lock().ok().ok_or_else(|| {
+            BindingError::internal("native terminal restoration lock is poisoned")
+        })?;
         if result.is_ok() {
             state.restored = true;
             self.release_lease_if_ready(&mut state);

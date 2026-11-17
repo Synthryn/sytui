@@ -124,7 +124,8 @@ impl NativeSession {
         let mut state = self
             .state
             .lock()
-            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+            .ok()
+            .ok_or_else(|| BindingError::internal("native session state lock is poisoned"))?;
         // Only a commit reads this choice. Input, a resize or a terminal reply that reached the
         // session first leaves it open; refusing on those failed startup whenever the terminal
         // answered before the host had chosen.
@@ -147,7 +148,8 @@ impl NativeSession {
         let mut state = self
             .state
             .lock()
-            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+            .ok()
+            .ok_or_else(|| BindingError::internal("native session state lock is poisoned"))?;
         if state.disposed {
             return Err(BindingError::invalid_state("native session is already disposed"));
         }
@@ -173,10 +175,10 @@ impl NativeSession {
 
     pub fn commit_handle(&self, bytes: &[u8]) -> BindingResult<CommitAck> {
         let viewport = {
-            let state = self
-                .state
-                .lock()
-                .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+            let state =
+                self.state.lock().ok().ok_or_else(|| {
+                    BindingError::internal("native session state lock is poisoned")
+                })?;
             if state.disposed {
                 return Err(BindingError::invalid_state("native session is already disposed"));
             }
@@ -236,10 +238,9 @@ impl NativeSession {
         if scans.iter().any(|scan| scan.transaction().get() != transaction) {
             return Err(BindingError::invalid_input("commit batch transactions differ"));
         }
-        let mut base = self
-            .context_base
-            .lock()
-            .map_err(|_| BindingError::internal("native session context base lock is poisoned"))?;
+        let mut base = self.context_base.lock().ok().ok_or_else(|| {
+            BindingError::internal("native session context base lock is poisoned")
+        })?;
         let (context, next_base) = CommitContext::from_context(context, &base)?;
         let mut rich_resident_bytes = 0_usize;
         let mut legacy_bytes = 0_usize;
@@ -282,15 +283,14 @@ impl NativeSession {
         context: CommitContext,
         decode: impl FnOnce() -> BindingResult<MutationBatch>,
     ) -> BindingResult<CommitAck> {
-        let _dispatch = self
-            .wake_dispatch
-            .lock()
-            .map_err(|_| BindingError::internal("native session wake dispatch lock is poisoned"))?;
+        let _dispatch = self.wake_dispatch.lock().ok().ok_or_else(|| {
+            BindingError::internal("native session wake dispatch lock is poisoned")
+        })?;
         let (queued, should_wake) = {
-            let mut state = self
-                .state
-                .lock()
-                .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+            let mut state =
+                self.state.lock().ok().ok_or_else(|| {
+                    BindingError::internal("native session state lock is poisoned")
+                })?;
             if state.disposed {
                 return Err(BindingError::invalid_state("native session is already disposed"));
             }
@@ -373,10 +373,10 @@ impl NativeSession {
         input: CustomSurfaceRenderInput,
     ) -> BindingResult<CustomSurfaceRenderOutput> {
         {
-            let state = self
-                .state
-                .lock()
-                .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+            let state =
+                self.state.lock().ok().ok_or_else(|| {
+                    BindingError::internal("native session state lock is poisoned")
+                })?;
             if state.disposed {
                 return Err(BindingError::invalid_state("native session is already disposed"));
             }
@@ -403,7 +403,8 @@ impl NativeSession {
         let mut state = self
             .state
             .lock()
-            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+            .ok()
+            .ok_or_else(|| BindingError::internal("native session state lock is poisoned"))?;
         state.host_geometry = None;
         Ok(())
     }
@@ -416,7 +417,8 @@ impl NativeSession {
         let state = self
             .state
             .lock()
-            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+            .ok()
+            .ok_or_else(|| BindingError::internal("native session state lock is poisoned"))?;
         if state.disposed {
             return Err(BindingError::invalid_state("native session is already disposed"));
         }
@@ -431,11 +433,13 @@ impl NativeSession {
 
     fn drain_events_with(&self, maximum: u32, delta: bool) -> BindingResult<Vec<NativeEvent>> {
         let maximum = usize::try_from(maximum)
-            .map_err(|_| BindingError::invalid_input("event drain count is out of range"))?;
+            .ok()
+            .ok_or_else(|| BindingError::invalid_input("event drain count is out of range"))?;
         let mut state = self
             .state
             .lock()
-            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+            .ok()
+            .ok_or_else(|| BindingError::internal("native session state lock is poisoned"))?;
         if state.disposed {
             return Err(BindingError::invalid_state("native session is already disposed"));
         }
@@ -502,11 +506,13 @@ impl NativeSession {
     /// Clones the next bounded commit-event drain without consuming it.
     pub fn preview_events_handle(&self, maximum: u32) -> BindingResult<Vec<NativeEvent>> {
         let maximum = usize::try_from(maximum)
-            .map_err(|_| BindingError::invalid_input("event preview count is out of range"))?;
+            .ok()
+            .ok_or_else(|| BindingError::invalid_input("event preview count is out of range"))?;
         let state = self
             .state
             .lock()
-            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+            .ok()
+            .ok_or_else(|| BindingError::internal("native session state lock is poisoned"))?;
         if state.disposed {
             return Err(BindingError::invalid_state("native session is already disposed"));
         }
@@ -534,7 +540,8 @@ impl NativeSession {
         let mut state = self
             .state
             .lock()
-            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+            .ok()
+            .ok_or_else(|| BindingError::internal("native session state lock is poisoned"))?;
         if state.disposed {
             return Err(BindingError::invalid_state("native session is already disposed"));
         }
@@ -550,7 +557,8 @@ impl NativeSession {
         let state = self
             .state
             .lock()
-            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+            .ok()
+            .ok_or_else(|| BindingError::internal("native session state lock is poisoned"))?;
         if state.disposed {
             return Err(BindingError::invalid_state("native session is already disposed"));
         }
@@ -564,7 +572,8 @@ impl NativeSession {
         let state = self
             .state
             .lock()
-            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+            .ok()
+            .ok_or_else(|| BindingError::internal("native session state lock is poisoned"))?;
         if state.disposed {
             return Err(BindingError::invalid_state("native session is already disposed"));
         }

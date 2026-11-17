@@ -61,7 +61,8 @@ impl Engine {
             ))
         })?;
         crate::validate_unicode_profile(options.profile)
-            .map_err(|_| FramePipelineError::Text(crate::TextRunError::InvalidProfile))?;
+            .ok()
+            .ok_or_else(|| FramePipelineError::Text(crate::TextRunError::InvalidProfile))?;
         let key = RenderCacheKey::new(self.state.revision, options.columns, options.profile)
             .with_color_depth(options.ansi.capabilities.color_depth);
         self.diagnostics.enter(crate::FramePhase::Style);
@@ -245,7 +246,8 @@ impl Engine {
             )))
         })?;
         crate::validate_unicode_profile(options.profile)
-            .map_err(|_| FramePipelineError::Text(crate::TextRunError::InvalidProfile))?;
+            .ok()
+            .ok_or_else(|| FramePipelineError::Text(crate::TextRunError::InvalidProfile))?;
         self.diagnostics.enter(crate::FramePhase::Style);
         let paint = crate::retained_render::build_retained_paint(
             &self.state,

@@ -10,25 +10,31 @@ use crate::{CallbackLimits, CallbackRegistryError};
 
 fn text(value: &str) -> Result<BoundedText, CallbackRegistryError> {
     BoundedText::try_from_str(value, sytui_protocol::MAX_TEXT_BYTES)
-        .map_err(|_| CallbackRegistryError::InvalidInput("test text is out of bounds"))
+        .ok()
+        .ok_or_else(|| CallbackRegistryError::InvalidInput("test text is out of bounds"))
 }
 
 fn token(value: u64) -> Result<CallbackToken, CallbackRegistryError> {
     CallbackToken::new(value)
-        .map_err(|_| CallbackRegistryError::InvalidInput("test token must be non-zero"))
+        .ok()
+        .ok_or_else(|| CallbackRegistryError::InvalidInput("test token must be non-zero"))
 }
 
 fn sequence(value: u64) -> Result<EventSequence, CallbackRegistryError> {
     EventSequence::new(value)
-        .map_err(|_| CallbackRegistryError::InvalidInput("test sequence must be non-zero"))
+        .ok()
+        .ok_or_else(|| CallbackRegistryError::InvalidInput("test sequence must be non-zero"))
 }
 
 fn target(session: u64, node: u64) -> Result<HostHandle, CallbackRegistryError> {
     Ok(HostHandle::new(
-        SessionId::new(session).map_err(|_| CallbackRegistryError::InvalidInput("test session"))?,
-        NodeId::new(node).map_err(|_| CallbackRegistryError::InvalidInput("test node"))?,
+        SessionId::new(session)
+            .ok()
+            .ok_or_else(|| CallbackRegistryError::InvalidInput("test session"))?,
+        NodeId::new(node).ok().ok_or_else(|| CallbackRegistryError::InvalidInput("test node"))?,
         NodeGeneration::new(1)
-            .map_err(|_| CallbackRegistryError::InvalidInput("test generation"))?,
+            .ok()
+            .ok_or_else(|| CallbackRegistryError::InvalidInput("test generation"))?,
     ))
 }
 
@@ -53,7 +59,8 @@ fn pointer(seq: u64, target: HostHandle) -> Result<SemanticEvent, CallbackRegist
         sequence: sequence(seq)?,
         target: Some(target),
         pointer: PointerId::new(2)
-            .map_err(|_| CallbackRegistryError::InvalidInput("test pointer"))?,
+            .ok()
+            .ok_or_else(|| CallbackRegistryError::InvalidInput("test pointer"))?,
         phase: PointerPhase::Release,
         button: PointerButton::Primary,
         column: 1,
@@ -105,7 +112,8 @@ fn pointer_and_focus_target_bindings_route_in_order() -> Result<(), CallbackRegi
         sequence: sequence(2)?,
         target: Some(target),
         pointer: PointerId::new(2)
-            .map_err(|_| CallbackRegistryError::InvalidInput("test pointer"))?,
+            .ok()
+            .ok_or_else(|| CallbackRegistryError::InvalidInput("test pointer"))?,
         phase: PointerPhase::Release,
         button: PointerButton::Primary,
         column: 1,
@@ -434,7 +442,8 @@ fn staged_replacement_preserves_same_target_binding() -> Result<(), CallbackRegi
         sequence: sequence(1)?,
         target: Some(target),
         pointer: PointerId::new(3)
-            .map_err(|_| CallbackRegistryError::InvalidInput("test pointer"))?,
+            .ok()
+            .ok_or_else(|| CallbackRegistryError::InvalidInput("test pointer"))?,
         phase: PointerPhase::Release,
         button: PointerButton::Primary,
         column: 1,
@@ -477,8 +486,9 @@ fn per_dispatch_bound_cannot_exceed_pending_bound() {
 #[test]
 fn stale_and_foreign_token_targets_fail_before_callback_invocation()
 -> Result<(), CallbackRegistryError> {
-    let session =
-        SessionId::new(10).map_err(|_| CallbackRegistryError::InvalidInput("test session"))?;
+    let session = SessionId::new(10)
+        .ok()
+        .ok_or_else(|| CallbackRegistryError::InvalidInput("test session"))?;
     let dispatcher = SemanticDispatcher::for_session(session);
     let callback_token = token(10)?;
     let _handle = dispatcher.register_with_token(callback_token, |_| {})?;

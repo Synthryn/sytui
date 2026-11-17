@@ -180,10 +180,10 @@ impl PlacementState {
             ));
         }
         Ok(LayoutRect {
-            x: i32::try_from(first_column.start).map_err(|_| {
+            x: i32::try_from(first_column.start).ok().ok_or_else(|| {
                 GridPlacementError::overflow("grid placement x coordinate overflowed")
             })?,
-            y: i32::try_from(first_row.start).map_err(|_| {
+            y: i32::try_from(first_row.start).ok().ok_or_else(|| {
                 GridPlacementError::overflow("grid placement y coordinate overflowed")
             })?,
             width,

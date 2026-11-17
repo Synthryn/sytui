@@ -129,16 +129,17 @@ pub(crate) fn build_program_projection(
     let capture = require_capture(catalog, program)?;
     let (items, truncated) = walk(catalog, program);
     let mut properties = Vec::new();
-    properties
-        .try_reserve_exact(plan.properties)
-        .map_err(|_| StyleInspectionError::limit("style inspection property allocation failed"))?;
+    properties.try_reserve_exact(plan.properties).ok().ok_or_else(|| {
+        StyleInspectionError::limit("style inspection property allocation failed")
+    })?;
     for (entry, value) in items {
         if properties.len() >= plan.properties {
             return Err(StyleInspectionError::limit("style inspection plan is stale"));
         }
         let mut name = String::new();
-        name.try_reserve_exact(entry.name().len())
-            .map_err(|_| StyleInspectionError::limit("style inspection name allocation failed"))?;
+        name.try_reserve_exact(entry.name().len()).ok().ok_or_else(|| {
+            StyleInspectionError::limit("style inspection name allocation failed")
+        })?;
         name.push_str(entry.name());
         let id = entry.id();
         let mut property = property_inspection_named(
@@ -151,7 +152,7 @@ pub(crate) fn build_program_projection(
         properties.push(property);
     }
     let mut diagnostics = Vec::new();
-    diagnostics.try_reserve_exact(plan.diagnostics).map_err(|_| {
+    diagnostics.try_reserve_exact(plan.diagnostics).ok().ok_or_else(|| {
         StyleInspectionError::limit("style inspection diagnostic allocation failed")
     })?;
     diagnostics.extend(program.computed().diagnostics().iter().take(plan.diagnostics).map(
@@ -245,7 +246,8 @@ fn annotate_winner(
 
 fn canonical() -> Result<&'static StyleCatalog, StyleInspectionError> {
     crate::canonical_style_catalog()
-        .map_err(|_| StyleInspectionError::invalid("canonical style catalog is unavailable"))
+        .ok()
+        .ok_or_else(|| StyleInspectionError::invalid("canonical style catalog is unavailable"))
 }
 
 /// Plan a program projection against the canonical catalog.

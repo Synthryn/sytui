@@ -195,7 +195,8 @@ pub(crate) fn drain_events_into_capture(
     preflight_capture_update(server, &values, &[], &[], &[])?;
     let preview_witnesses = event_witnesses(&preview);
     let count = u32::try_from(preview.len())
-        .map_err(|_| RequestError::internal("event preview count exceeds uint32"))?;
+        .ok()
+        .ok_or_else(|| RequestError::internal("event preview count exceeds uint32"))?;
     let publication_micros =
         ReadinessProbe::publication_timestamps(server.session_ref()?, &preview)?;
     let worker_completions = ReadinessProbe::completion_receipts(server.session_ref()?, &preview)?;

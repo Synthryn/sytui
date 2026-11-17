@@ -156,7 +156,7 @@ pub(super) fn validate_plan(plan: &KittyFramePlan) -> Result<(), KittyFramePlanE
                 "Kitty frame placement identities must be non-zero and unique",
             ));
         }
-        placement.destination.validate().map_err(|_| {
+        placement.destination.validate().ok().ok_or_else(|| {
             KittyFramePlanError::new(
                 KittyFramePlanErrorKind::Geometry,
                 "Kitty frame destination is empty",
@@ -370,7 +370,7 @@ fn validate_visible_destination(
     let Some(visible) = placement.visible_destination else {
         return Ok(());
     };
-    visible.validate().map_err(|_| {
+    visible.validate().ok().ok_or_else(|| {
         KittyFramePlanError::new(
             KittyFramePlanErrorKind::Geometry,
             "Kitty frame visible destination is empty",

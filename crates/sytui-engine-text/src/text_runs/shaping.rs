@@ -33,7 +33,8 @@ impl TextRunBuffer {
     /// Returns an error when the profile, runs, or retained text bounds are invalid.
     pub fn new(runs: &[TextRun], profile: UnicodeProfile) -> Result<Self, TextRunError> {
         crate::unicode::validate_unicode_profile(profile)
-            .map_err(|_| TextRunError::InvalidProfile)?;
+            .ok()
+            .ok_or_else(|| TextRunError::InvalidProfile)?;
         if runs.len() > MAX_TEXT_RUNS {
             return Err(TextRunError::RunLimitExceeded {
                 actual: runs.len(),

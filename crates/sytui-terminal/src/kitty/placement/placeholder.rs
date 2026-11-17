@@ -225,7 +225,8 @@ impl PlaceholderRect {
     pub(crate) fn of(footprint: crate::TerminalPlacementGeometry) -> Result<Self, &'static str> {
         let origin = |value| {
             u32::try_from(value)
-                .map_err(|_| "Kitty placeholder placement has no absolute terminal origin")
+                .ok()
+                .ok_or_else(|| "Kitty placeholder placement has no absolute terminal origin")
         };
         Ok(Self {
             column: origin(footprint.x)?,

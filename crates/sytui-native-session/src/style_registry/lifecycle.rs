@@ -33,7 +33,7 @@ impl NativeStyleRegistry {
     /// style registry.
     pub fn register(&self, registration: Object<'_>) -> napi::Result<NativeStyleRegistrySnapshot> {
         let parsed = parse_registration(&registration)?;
-        let mut guard = self.state.lock().map_err(|_| {
+        let mut guard = self.state.lock().ok().ok_or_else(|| {
             napi::Error::from(BindingError::internal("style registry lock is poisoned"))
         })?;
         let candidate = append_registration(guard.as_ref(), parsed)?;

@@ -38,7 +38,8 @@ impl MutationBatch {
         let (text_bytes, media_bytes) = payload_bytes(&self.operations, limits)?;
         let encoded_size = encoded_size(&self.operations)?;
         limits.validate_batch(encoded_size, self.operations.len(), 1, text_bytes, media_bytes)?;
-        let count = u16::try_from(self.operations.len()).map_err(|_| CodecError::LengthOverflow)?;
+        let count =
+            u16::try_from(self.operations.len()).ok().ok_or_else(|| CodecError::LengthOverflow)?;
         let mut bytes = Vec::with_capacity(encoded_size);
         bytes.extend_from_slice(&MUTATION_MAGIC);
         put_u16(&mut bytes, self.revision.major());
@@ -343,7 +344,8 @@ fn put_property_value(bytes: &mut Vec<u8>, value: &PropertyValue) -> Result<(), 
         }
         PropertyValue::Bytes(value) => {
             bytes.push(3);
-            let length = u32::try_from(value.len()).map_err(|_| CodecError::LengthOverflow)?;
+            let length =
+                u32::try_from(value.len()).ok().ok_or_else(|| CodecError::LengthOverflow)?;
             put_u32(bytes, length);
             bytes.extend_from_slice(value.as_bytes());
         }
@@ -421,7 +423,8 @@ fn put_style_parameter_value(
             put_text(bytes, value)?;
         }
         StyleParameterValue::Bytes(value) => {
-            let length = u32::try_from(value.len()).map_err(|_| CodecError::LengthOverflow)?;
+            let length =
+                u32::try_from(value.len()).ok().ok_or_else(|| CodecError::LengthOverflow)?;
             put_u32(bytes, length);
             bytes.extend_from_slice(value.as_bytes());
         }
@@ -437,7 +440,7 @@ pub(super) fn put_handle(bytes: &mut Vec<u8>, handle: HostHandle) {
 
 fn put_text(bytes: &mut Vec<u8>, text: &BoundedText) -> Result<(), ProtocolError> {
     let text_bytes = text.as_bytes();
-    let length = u32::try_from(text_bytes.len()).map_err(|_| CodecError::LengthOverflow)?;
+    let length = u32::try_from(text_bytes.len()).ok().ok_or_else(|| CodecError::LengthOverflow)?;
     put_u32(bytes, length);
     bytes.extend_from_slice(text_bytes);
     Ok(())

@@ -155,11 +155,12 @@ impl PaintTransform {
             .ok_or_else(|| {
                 PaintError::overflow("paint transform vertical coordinate overflowed")
             })?;
-        let x = i32::try_from(x).map_err(|_| {
+        let x = i32::try_from(x).ok().ok_or_else(|| {
             PaintError::overflow("paint transform horizontal coordinate overflowed")
         })?;
-        let y = i32::try_from(y)
-            .map_err(|_| PaintError::overflow("paint transform vertical coordinate overflowed"))?;
+        let y = i32::try_from(y).ok().ok_or_else(|| {
+            PaintError::overflow("paint transform vertical coordinate overflowed")
+        })?;
         Ok(PaintPoint::new(x, y))
     }
 }

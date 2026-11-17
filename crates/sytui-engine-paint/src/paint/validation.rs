@@ -641,13 +641,17 @@ fn rect_from_edges(
         return Err(PaintError::geometry(format!("{label} is empty")));
     }
     let x = i32::try_from(left)
-        .map_err(|_| PaintError::overflow(format!("{label} horizontal origin overflowed")))?;
+        .ok()
+        .ok_or_else(|| PaintError::overflow(format!("{label} horizontal origin overflowed")))?;
     let y = i32::try_from(top)
-        .map_err(|_| PaintError::overflow(format!("{label} vertical origin overflowed")))?;
+        .ok()
+        .ok_or_else(|| PaintError::overflow(format!("{label} vertical origin overflowed")))?;
     let width = u32::try_from(right - left)
-        .map_err(|_| PaintError::overflow(format!("{label} width overflowed")))?;
+        .ok()
+        .ok_or_else(|| PaintError::overflow(format!("{label} width overflowed")))?;
     let height = u32::try_from(bottom - top)
-        .map_err(|_| PaintError::overflow(format!("{label} height overflowed")))?;
+        .ok()
+        .ok_or_else(|| PaintError::overflow(format!("{label} height overflowed")))?;
     let rect = PaintRect::new(x, y, width, height);
     validate_rect(rect, dimension, label)?;
     Ok(rect)

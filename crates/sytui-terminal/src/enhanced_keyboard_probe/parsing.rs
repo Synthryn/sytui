@@ -89,7 +89,7 @@ pub fn parse_keyboard_probe_payload(
     if !payload.bytes().all(|byte| byte.is_ascii_digit()) {
         return Err(KeyboardProbeError::MalformedReply);
     }
-    let value = payload.parse::<u16>().map_err(|_| KeyboardProbeError::InvalidFlags)?;
+    let value = payload.parse::<u16>().ok().ok_or_else(|| KeyboardProbeError::InvalidFlags)?;
     let reported_flags = KeyboardFlags::new(value);
     Ok(KeyboardProbeReply {
         protocol: KeyboardProtocol::Kitty,

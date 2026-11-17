@@ -208,7 +208,7 @@ pub(super) fn computed_style(
     let opacity = match node.styles.get(STYLE_OPACITY) {
         None => OpacityIntent::default(),
         Some(PropertyValue::Integer(value)) => {
-            let value = u8::try_from(*value).map_err(|_| {
+            let value = u8::try_from(*value).ok().ok_or_else(|| {
                 FramePipelineError::Engine(EngineError::invalid_input(
                     "style opacity must be an integer from 0 through 255",
                 ))
@@ -350,7 +350,8 @@ fn style_length(
         None => Ok(LayoutLength::auto()),
         Some(PropertyValue::Integer(value)) => u32::try_from(*value)
             .map(LayoutLength::fixed)
-            .map_err(|_| invalid_style(key, "a non-negative integer or a length token")),
+            .ok()
+            .ok_or_else(|| invalid_style(key, "a non-negative integer or a length token")),
         Some(property @ PropertyValue::Text(text)) => {
             let value = text.as_str();
             if value == "auto" {
@@ -362,8 +363,10 @@ fn style_length(
             else {
                 return lengths.length(property, key, axis).map_err(length_error);
             };
-            let value =
-                raw.parse::<u32>().map_err(|_| invalid_style(key, "auto or kind:value length"))?;
+            let value = raw
+                .parse::<u32>()
+                .ok()
+                .ok_or_else(|| invalid_style(key, "auto or kind:value length"))?;
             match kind {
                 "cells" => Ok(LayoutLength::fixed(value)),
                 "percent" => Ok(LayoutLength::percent(value)),
@@ -379,7 +382,7 @@ fn style_u32(node: &crate::node::RetainedNode, key: &str) -> Result<u32, FramePi
     match node.styles.get(key) {
         None => Ok(0),
         Some(PropertyValue::Integer(value)) => {
-            u32::try_from(*value).map_err(|_| invalid_style(key, "a non-negative integer"))
+            u32::try_from(*value).ok().ok_or_else(|| invalid_style(key, "a non-negative integer"))
         }
         Some(_) => Err(invalid_style(key, "a non-negative integer")),
     }
@@ -405,9 +408,9 @@ fn style_padding_edge(
         .or_else(|| node.styles.get(STYLE_PADDING));
     match value {
         None => Ok(0),
-        Some(PropertyValue::Integer(value)) => {
-            u32::try_from(*value).map_err(|_| invalid_style(class_key, "a non-negative integer"))
-        }
+        Some(PropertyValue::Integer(value)) => u32::try_from(*value)
+            .ok()
+            .ok_or_else(|| invalid_style(class_key, "a non-negative integer")),
         Some(property @ PropertyValue::Text(_)) => {
             lengths.cells(property, class_key, axis).map_err(length_error)
         }
@@ -480,9 +483,9 @@ fn style_border_edge(
     match value {
         None if node.styles.contains_key("border") => Ok(implicit_width),
         None => Ok(0),
-        Some(PropertyValue::Integer(value)) => {
-            u32::try_from(*value).map_err(|_| invalid_style(class_key, "a non-negative integer"))
-        }
+        Some(PropertyValue::Integer(value)) => u32::try_from(*value)
+            .ok()
+            .ok_or_else(|| invalid_style(class_key, "a non-negative integer")),
         Some(property @ PropertyValue::Text(_)) => {
             lengths.border_width(property, class_key, axis).map_err(length_error)
         }
@@ -598,10 +601,12 @@ fn style_gradient(
             StyleGradientStop::new(stop.position(), filter_style_color(stop.color(), chain))
         })
         .collect::<Result<Vec<_>, _>>()
-        .map_err(|_| invalid_style(STYLE_GRADIENT, "a typed gradient"))?;
+        .ok()
+        .ok_or_else(|| invalid_style(STYLE_GRADIENT, "a typed gradient"))?;
     StyleGradientValue::new(stops)
         .map(Some)
-        .map_err(|_| invalid_style(STYLE_GRADIENT, "a typed gradient"))
+        .ok()
+        .ok_or_else(|| invalid_style(STYLE_GRADIENT, "a typed gradient"))
 }
 
 fn style_shadow(
@@ -624,7 +629,8 @@ fn style_shadow(
         filter_style_color(value.color(), chain),
     )
     .map(Some)
-    .map_err(|_| invalid_style(STYLE_SHADOW, "a typed shadow"))
+    .ok()
+    .ok_or_else(|| invalid_style(STYLE_SHADOW, "a typed shadow"))
 }
 
 /// The shadow layers after the first (which the style IR holds), top layer first, with the
@@ -718,12 +724,12 @@ pub(super) fn end_point(
     axis: &str,
     label: &str,
 ) -> Result<PaintPoint, FramePipelineError> {
-    let width = i32::try_from(bounds.width).map_err(|_| {
+    let width = i32::try_from(bounds.width).ok().ok_or_else(|| {
         FramePipelineError::Engine(EngineError::invalid_input(format!(
             "{label} {axis} width exceeds the admitted coordinate range"
         )))
     })?;
-    let height = i32::try_from(bounds.height).map_err(|_| {
+    let height = i32::try_from(bounds.height).ok().ok_or_else(|| {
         FramePipelineError::Engine(EngineError::invalid_input(format!(
             "{label} {axis} height exceeds the admitted coordinate range"
         )))

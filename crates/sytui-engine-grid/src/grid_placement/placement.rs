@@ -133,13 +133,17 @@ impl GridPlacementPlanner {
             boxes.push(GridPlacementBox {
                 id: item.id,
                 row_start: u32::try_from(position.row_start)
-                    .map_err(|_| GridPlacementError::overflow("grid row index overflowed"))?,
+                    .ok()
+                    .ok_or_else(|| GridPlacementError::overflow("grid row index overflowed"))?,
                 row_end: u32::try_from(position.row_end)
-                    .map_err(|_| GridPlacementError::overflow("grid row index overflowed"))?,
+                    .ok()
+                    .ok_or_else(|| GridPlacementError::overflow("grid row index overflowed"))?,
                 column_start: u32::try_from(position.column_start)
-                    .map_err(|_| GridPlacementError::overflow("grid column index overflowed"))?,
+                    .ok()
+                    .ok_or_else(|| GridPlacementError::overflow("grid column index overflowed"))?,
                 column_end: u32::try_from(position.column_end)
-                    .map_err(|_| GridPlacementError::overflow("grid column index overflowed"))?,
+                    .ok()
+                    .ok_or_else(|| GridPlacementError::overflow("grid column index overflowed"))?,
                 rect,
             });
         }

@@ -214,7 +214,8 @@ impl NativeSession {
         let mut state = self
             .state
             .lock()
-            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+            .ok()
+            .ok_or_else(|| BindingError::internal("native session state lock is poisoned"))?;
         if state.disposed {
             return Err(BindingError::invalid_state("native session is already disposed"));
         }
@@ -244,7 +245,8 @@ impl NativeSession {
         let state = self
             .state
             .lock()
-            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+            .ok()
+            .ok_or_else(|| BindingError::internal("native session state lock is poisoned"))?;
         Ok(state.read_frame_inspection(query))
     }
 }

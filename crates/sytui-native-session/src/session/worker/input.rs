@@ -262,9 +262,11 @@ pub(crate) fn bound_target_handle(
         )));
     }
     let node = NodeId::new(binding.public_node)
-        .map_err(|_| BindingError::invalid_input("public pointer target node is invalid"))?;
-    let generation = NodeGeneration::new(binding.generation)
-        .map_err(|_| BindingError::invalid_input("public pointer target generation is invalid"))?;
+        .ok()
+        .ok_or_else(|| BindingError::invalid_input("public pointer target node is invalid"))?;
+    let generation = NodeGeneration::new(binding.generation).ok().ok_or_else(|| {
+        BindingError::invalid_input("public pointer target generation is invalid")
+    })?;
     Ok(HostHandle::new(target.session(), node, generation))
 }
 

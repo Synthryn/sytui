@@ -39,22 +39,24 @@ pub(crate) fn native_hit_test_receipt(
         pointer_id: witness.pointer_id.to_string(),
         target: native_input_target(target),
         owner: native_input_target(owner),
-        column: u32::try_from(result.column())
-            .map_err(|_| BindingError::internal("native hit-test column exceeds Node-API range"))?,
+        column: u32::try_from(result.column()).ok().ok_or_else(|| {
+            BindingError::internal("native hit-test column exceeds Node-API range")
+        })?,
         row: u32::try_from(result.row())
-            .map_err(|_| BindingError::internal("native hit-test row exceeds Node-API range"))?,
+            .ok()
+            .ok_or_else(|| BindingError::internal("native hit-test row exceeds Node-API range"))?,
         visible_rect: crate::NativeGeometryRect {
-            column: i32::try_from(visible_rect.column).map_err(|_| {
+            column: i32::try_from(visible_rect.column).ok().ok_or_else(|| {
                 BindingError::internal("native hit-test visible column exceeds Node-API range")
             })?,
-            row: i32::try_from(visible_rect.row).map_err(|_| {
+            row: i32::try_from(visible_rect.row).ok().ok_or_else(|| {
                 BindingError::internal("native hit-test visible row exceeds Node-API range")
             })?,
             width: visible_rect.width,
             height: visible_rect.height,
         },
         layer: native_visual_layer(result.layer()),
-        paint_order: u32::try_from(result.paint_order()).map_err(|_| {
+        paint_order: u32::try_from(result.paint_order()).ok().ok_or_else(|| {
             BindingError::internal("native hit-test paint order exceeds Node-API range")
         })?,
         captured: result.captured(),
@@ -278,7 +280,7 @@ pub(crate) fn populate_native_input_event(
             native.kind = String::from("composition");
             native.composition = Some(composition_phase_name(*phase));
             native.preedit = Some(preedit.clone());
-            native.composition_cursor = Some(u32::try_from(*cursor).map_err(|_| {
+            native.composition_cursor = Some(u32::try_from(*cursor).ok().ok_or_else(|| {
                 BindingError::internal("native composition cursor exceeds Node-API range")
             })?);
         }

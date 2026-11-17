@@ -6,7 +6,7 @@ struct Captured(Arc<Mutex<Vec<u8>>>);
 
 impl Write for Captured {
     fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
-        self.0.lock().map_err(|_| std::io::ErrorKind::Other)?.extend_from_slice(bytes);
+        self.0.lock().ok().ok_or_else(|| std::io::ErrorKind::Other)?.extend_from_slice(bytes);
         Ok(bytes.len())
     }
 
@@ -35,6 +35,6 @@ pub(crate) fn records_at(
         .with_writer(move || writer.clone())
         .finish();
     tracing::subscriber::with_default(subscriber, emit);
-    let bytes = captured.0.lock().map_err(|_| std::io::ErrorKind::Other)?.clone();
+    let bytes = captured.0.lock().ok().ok_or_else(|| std::io::ErrorKind::Other)?.clone();
     Ok(String::from_utf8_lossy(&bytes).lines().map(str::to_owned).collect())
 }

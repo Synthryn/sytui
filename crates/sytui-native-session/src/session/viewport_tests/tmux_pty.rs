@@ -94,8 +94,8 @@ pub(super) fn run_tmux_opt_in_child() -> Result<CursorChallengeRun, Box<dyn std:
         reason = "the receiver may already be gone; its side owns the outcome"
     )]
     let _ = sender.send(());
-    let stderr = stderr_reader.join().map_err(|_| "PTY stderr reader panicked")?;
-    let master = drain.join().map_err(|_| "PTY drain panicked")??;
+    let stderr = stderr_reader.join().ok().ok_or_else(|| "PTY stderr reader panicked")?;
+    let master = drain.join().ok().ok_or_else(|| "PTY drain panicked")??;
     assert!(status.success(), "PTY child {status:?} failed: {stderr}");
     Ok(CursorChallengeRun { master, stderr })
 }

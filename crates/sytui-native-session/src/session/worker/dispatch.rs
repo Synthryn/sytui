@@ -50,10 +50,10 @@ impl WakeNotifier {
             }
         }
         let wake_handler = {
-            let handler = self
-                .handler
-                .lock()
-                .map_err(|_| BindingError::internal("native session wake lock is poisoned"))?;
+            let handler =
+                self.handler.lock().ok().ok_or_else(|| {
+                    BindingError::internal("native session wake lock is poisoned")
+                })?;
             handler.as_ref().cloned()
         };
         if let Some(wake_handler) = wake_handler {

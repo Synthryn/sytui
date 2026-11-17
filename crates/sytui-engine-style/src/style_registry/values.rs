@@ -158,8 +158,9 @@ impl StyleValueType {
     ///
     /// Returns an error when `max_bytes` is zero or exceeds the registry limit.
     pub fn text(max_bytes: usize) -> Result<Self, StyleRegistryError> {
-        let max_bytes =
-            u32::try_from(max_bytes).map_err(|_| limit_error("text schema bound is too large"))?;
+        let max_bytes = u32::try_from(max_bytes)
+            .ok()
+            .ok_or_else(|| limit_error("text schema bound is too large"))?;
         if max_bytes == 0
             || usize::try_from(max_bytes).unwrap_or(usize::MAX) > MAX_STYLE_INITIAL_VALUE_BYTES
         {
@@ -174,8 +175,9 @@ impl StyleValueType {
     ///
     /// Returns an error when `max_bytes` is zero or exceeds the registry limit.
     pub fn bytes(max_bytes: usize) -> Result<Self, StyleRegistryError> {
-        let max_bytes =
-            u32::try_from(max_bytes).map_err(|_| limit_error("bytes schema bound is too large"))?;
+        let max_bytes = u32::try_from(max_bytes)
+            .ok()
+            .ok_or_else(|| limit_error("bytes schema bound is too large"))?;
         if max_bytes == 0
             || usize::try_from(max_bytes).unwrap_or(usize::MAX) > MAX_STYLE_INITIAL_BYTES
         {

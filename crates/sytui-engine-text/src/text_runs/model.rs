@@ -209,7 +209,7 @@ impl TextRun {
             }
             TextRunSource::Mapped { text, .. } => {
                 let source =
-                    std::str::from_utf8(text).map_err(|_| TextRunError::InvalidSourceMap)?;
+                    std::str::from_utf8(text).ok().ok_or_else(|| TextRunError::InvalidSourceMap)?;
                 Ok(source.encode_utf16().count())
             }
         }

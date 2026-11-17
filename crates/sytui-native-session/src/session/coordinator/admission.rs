@@ -59,15 +59,14 @@ impl NativeSession {
         requested_generation: Option<ProbeGeneration>,
     ) -> BindingResult<NativeTerminalControlCompletion> {
         let (completion_sender, completion_receiver) = std::sync::mpsc::sync_channel(1);
-        let _dispatch = self
-            .wake_dispatch
-            .lock()
-            .map_err(|_| BindingError::internal("native session wake dispatch lock is poisoned"))?;
+        let _dispatch = self.wake_dispatch.lock().ok().ok_or_else(|| {
+            BindingError::internal("native session wake dispatch lock is poisoned")
+        })?;
         {
-            let mut state = self
-                .state
-                .lock()
-                .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+            let mut state =
+                self.state.lock().ok().ok_or_else(|| {
+                    BindingError::internal("native session state lock is poisoned")
+                })?;
             if state.disposed {
                 return Err(BindingError::invalid_state("native session is already disposed"));
             }
@@ -88,7 +87,8 @@ impl NativeSession {
                 state.input_parser.session_generation(),
                 state.input_parser.route_generation().to_owned(),
             )
-            .map_err(|_| {
+            .ok()
+            .ok_or_else(|| {
                 BindingError::invalid_state("native mouse mode command generation is invalid")
             })?;
             if requested_generation
@@ -142,15 +142,14 @@ impl NativeSession {
         text: &str,
     ) -> BindingResult<NativeTerminalControlCompletion> {
         let (completion_sender, completion_receiver) = std::sync::mpsc::sync_channel(1);
-        let _dispatch = self
-            .wake_dispatch
-            .lock()
-            .map_err(|_| BindingError::internal("native session wake dispatch lock is poisoned"))?;
+        let _dispatch = self.wake_dispatch.lock().ok().ok_or_else(|| {
+            BindingError::internal("native session wake dispatch lock is poisoned")
+        })?;
         {
-            let mut state = self
-                .state
-                .lock()
-                .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+            let mut state =
+                self.state.lock().ok().ok_or_else(|| {
+                    BindingError::internal("native session state lock is poisoned")
+                })?;
             if state.disposed {
                 return Err(BindingError::invalid_state("native session is already disposed"));
             }
@@ -165,14 +164,16 @@ impl NativeSession {
                 ));
             }
             // The worker wraps the sequence for the terminal's route (tmux).
-            let payload = sytui_terminal::encode_osc52_clipboard_write(text).map_err(|_| {
-                BindingError::invalid_input("native clipboard text exceeds the write bound")
-            })?;
+            let payload =
+                sytui_terminal::encode_osc52_clipboard_write(text).ok().ok_or_else(|| {
+                    BindingError::invalid_input("native clipboard text exceeds the write bound")
+                })?;
             let generation = ProbeGeneration::new(
                 state.input_parser.session_generation(),
                 state.input_parser.route_generation().to_owned(),
             )
-            .map_err(|_| {
+            .ok()
+            .ok_or_else(|| {
                 BindingError::invalid_state("native clipboard write generation is invalid")
             })?;
             if state.pending_work_len() >= state.event_limit {
@@ -211,15 +212,14 @@ impl NativeSession {
         if let Some(witness) = witness.as_ref() {
             validate_host_route_witness(witness)?;
         }
-        let _dispatch = self
-            .wake_dispatch
-            .lock()
-            .map_err(|_| BindingError::internal("native session wake dispatch lock is poisoned"))?;
+        let _dispatch = self.wake_dispatch.lock().ok().ok_or_else(|| {
+            BindingError::internal("native session wake dispatch lock is poisoned")
+        })?;
         let should_wake = {
-            let mut state = self
-                .state
-                .lock()
-                .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+            let mut state =
+                self.state.lock().ok().ok_or_else(|| {
+                    BindingError::internal("native session state lock is poisoned")
+                })?;
             if state.disposed {
                 return Err(BindingError::invalid_state("native session is already disposed"));
             }
@@ -236,18 +236,21 @@ impl NativeSession {
                 format!("native-graphics-{}", state.next_native_route_generation);
             let generation =
                 ProbeGeneration::new(state.input_parser.session_generation(), route_generation)
-                    .map_err(|_| {
+                    .ok()
+                    .ok_or_else(|| {
                         BindingError::invalid_state("native graphics probe generation is invalid")
                     })?;
             let mut parser = InputParser::with_generation(generation.session(), generation.route())
-                .map_err(|_| {
+                .ok()
+                .ok_or_else(|| {
                     BindingError::invalid_state("native input route generation is invalid")
                 })?;
             parser
                 .set_standalone_escape_timeout_ms(
                     state.input_parser.limits().standalone_escape_timeout_ms,
                 )
-                .map_err(|_| {
+                .ok()
+                .ok_or_else(|| {
                     BindingError::internal("native input timeout configuration is invalid")
                 })?;
             parser.set_mouse_encoding(state.input_parser.mouse_encoding());
@@ -282,7 +285,8 @@ impl NativeSession {
         let state = self
             .state
             .lock()
-            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+            .ok()
+            .ok_or_else(|| BindingError::internal("native session state lock is poisoned"))?;
         if state.disposed {
             return Err(BindingError::invalid_state("native session is already disposed"));
         }
@@ -295,7 +299,8 @@ impl NativeSession {
     pub fn test_advance_motion_clock_handle(&self, millis: u32) -> BindingResult<()> {
         self.state
             .lock()
-            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?
+            .ok()
+            .ok_or_else(|| BindingError::internal("native session state lock is poisoned"))?
             .motion_clock
             .advance(u64::from(millis) * 1_000);
         Ok(())
@@ -305,7 +310,8 @@ impl NativeSession {
         let state = self
             .state
             .lock()
-            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+            .ok()
+            .ok_or_else(|| BindingError::internal("native session state lock is poisoned"))?;
         Ok(state.disposed && self.wake_cleanup_complete.load(Ordering::Acquire))
     }
 
@@ -313,7 +319,8 @@ impl NativeSession {
         let state = self
             .state
             .lock()
-            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+            .ok()
+            .ok_or_else(|| BindingError::internal("native session state lock is poisoned"))?;
         if state.disposed {
             return Err(BindingError::invalid_state("native session is already disposed"));
         }
@@ -326,7 +333,8 @@ impl NativeSession {
         let state = self
             .state
             .lock()
-            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+            .ok()
+            .ok_or_else(|| BindingError::internal("native session state lock is poisoned"))?;
         if state.disposed {
             return Err(BindingError::invalid_state("native session is already disposed"));
         }
@@ -340,7 +348,8 @@ impl NativeSession {
         let mut owner = self
             .motion_owner
             .lock()
-            .map_err(|_| BindingError::internal("native motion owner lock is poisoned"))?;
+            .ok()
+            .ok_or_else(|| BindingError::internal("native motion owner lock is poisoned"))?;
         if owner.is_none() {
             *owner = Some(
                 MotionOwner::new(
@@ -391,7 +400,7 @@ impl NativeSession {
     #[cfg(feature = "napi")]
     pub fn poll_motion_handle(&self, maximum: u32) -> BindingResult<Vec<NativeMotionFrame>> {
         self.ensure_motion_available_handle()?;
-        let maximum = usize::try_from(maximum).map_err(|_| {
+        let maximum = usize::try_from(maximum).ok().ok_or_else(|| {
             BindingError::invalid_input("native motion drain count is out of range")
         })?;
         if maximum == 0 {

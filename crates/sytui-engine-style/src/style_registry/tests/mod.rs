@@ -128,9 +128,11 @@ impl<'a> JsonParser<'a> {
                                 .ok_or_else(|| "truncated JSON unicode escape".to_owned())?;
                             self.cursor += 4;
                             let text = str::from_utf8(digits)
-                                .map_err(|_| "invalid JSON unicode escape".to_owned())?;
+                                .ok()
+                                .ok_or_else(|| "invalid JSON unicode escape".to_owned())?;
                             let code = u32::from_str_radix(text, 16)
-                                .map_err(|_| "invalid JSON unicode escape".to_owned())?;
+                                .ok()
+                                .ok_or_else(|| "invalid JSON unicode escape".to_owned())?;
                             let character = char::from_u32(code)
                                 .ok_or_else(|| "invalid JSON unicode scalar".to_owned())?;
                             output.push(character);
@@ -156,7 +158,8 @@ impl<'a> JsonParser<'a> {
                         bytes.extend_from_slice(rest);
                         output.push_str(
                             str::from_utf8(&bytes)
-                                .map_err(|_| "invalid UTF-8 in JSON string".to_owned())?,
+                                .ok()
+                                .ok_or_else(|| "invalid UTF-8 in JSON string".to_owned())?,
                         );
                     } else {
                         let character = char::from_u32(u32::from(byte))
@@ -208,7 +211,8 @@ impl<'a> JsonParser<'a> {
             }
         }
         Ok(str::from_utf8(&self.input[start..self.cursor])
-            .map_err(|_| "invalid JSON number".to_owned())?
+            .ok()
+            .ok_or_else(|| "invalid JSON number".to_owned())?
             .to_owned())
     }
 

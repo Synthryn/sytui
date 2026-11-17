@@ -216,7 +216,8 @@ impl KittyTransferFrame {
         let mut bytes = Vec::new();
         bytes
             .try_reserve_exact(capacity)
-            .map_err(|_| KittyFramingError::AllocationFailed { bytes: capacity })?;
+            .ok()
+            .ok_or_else(|| KittyFramingError::AllocationFailed { bytes: capacity })?;
         bytes.extend_from_slice(&first[..marker_at]);
         bytes.extend_from_slice(insertion.as_bytes());
         bytes.extend_from_slice(&first[marker_at..]);
@@ -267,17 +268,20 @@ impl KittyTransferFrame {
         let mut output = Vec::new();
         output
             .try_reserve_exact(capacity)
-            .map_err(|_| KittyFramingError::AllocationFailed { bytes: capacity })?;
+            .ok()
+            .ok_or_else(|| KittyFramingError::AllocationFailed { bytes: capacity })?;
         let mut serialized_chunks = Vec::new();
         serialized_chunks
             .try_reserve_exact(chunks.len())
-            .map_err(|_| KittyFramingError::AllocationFailed { bytes: chunks.len() })?;
+            .ok()
+            .ok_or_else(|| KittyFramingError::AllocationFailed { bytes: chunks.len() })?;
         for (index, range) in chunks.iter().enumerate() {
             let mut encoded = Vec::new();
             let encoded_len = base64_len(range.len())?;
             encoded
                 .try_reserve_exact(encoded_len)
-                .map_err(|_| KittyFramingError::AllocationFailed { bytes: encoded_len })?;
+                .ok()
+                .ok_or_else(|| KittyFramingError::AllocationFailed { bytes: encoded_len })?;
             encode_base64(&payload.bytes()[range.clone()], &mut encoded);
 
             let start = output.len();
@@ -312,7 +316,8 @@ impl KittyTransferFrame {
         height: u32,
     ) -> Result<Self, KittyFramingError> {
         let expected = usize::try_from(u64::from(width) * u64::from(height) * 4)
-            .map_err(|_| KittyFramingError::ArithmeticOverflow)?;
+            .ok()
+            .ok_or_else(|| KittyFramingError::ArithmeticOverflow)?;
         if width == 0 || height == 0 || object.len() != expected {
             return Err(KittyFramingError::TempFileSizeMismatch { expected, actual: object.len() });
         }
@@ -491,7 +496,8 @@ fn chunk_ranges(
     let mut ranges = Vec::new();
     ranges
         .try_reserve_exact(chunk_count)
-        .map_err(|_| KittyFramingError::AllocationFailed { bytes: chunk_count })?;
+        .ok()
+        .ok_or_else(|| KittyFramingError::AllocationFailed { bytes: chunk_count })?;
     let mut offset = 0usize;
     while offset < payload_len {
         let remaining = payload_len - offset;

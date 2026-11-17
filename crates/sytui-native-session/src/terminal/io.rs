@@ -51,10 +51,10 @@ impl InjectedTerminalIo {
     }
 
     pub(super) fn maximum_output(&self) -> BindingResult<usize> {
-        let buffer = self
-            .buffer
-            .lock()
-            .map_err(|_| BindingError::internal("injected terminal buffer lock is poisoned"))?;
+        let buffer =
+            self.buffer.lock().ok().ok_or_else(|| {
+                BindingError::internal("injected terminal buffer lock is poisoned")
+            })?;
         Ok(buffer.maximum_output)
     }
 
@@ -67,10 +67,10 @@ impl InjectedTerminalIo {
     }
 
     pub(super) fn take_output(&self, maximum: usize) -> BindingResult<Vec<u8>> {
-        let mut buffer = self
-            .buffer
-            .lock()
-            .map_err(|_| BindingError::internal("injected terminal buffer lock is poisoned"))?;
+        let mut buffer =
+            self.buffer.lock().ok().ok_or_else(|| {
+                BindingError::internal("injected terminal buffer lock is poisoned")
+            })?;
         if buffer.closed {
             return Err(BindingError::invalid_state("injected native terminal is closed"));
         }
@@ -79,10 +79,10 @@ impl InjectedTerminalIo {
     }
 
     pub(super) fn close(&self) -> BindingResult<()> {
-        let mut buffer = self
-            .buffer
-            .lock()
-            .map_err(|_| BindingError::internal("injected terminal buffer lock is poisoned"))?;
+        let mut buffer =
+            self.buffer.lock().ok().ok_or_else(|| {
+                BindingError::internal("injected terminal buffer lock is poisoned")
+            })?;
         buffer.closed = true;
         buffer.input.clear();
         Ok(())
@@ -91,7 +91,7 @@ impl InjectedTerminalIo {
 
 impl TerminalIo for InjectedTerminalIo {
     fn read(&mut self, bytes: &mut [u8]) -> Result<usize, TerminalIoError> {
-        let mut buffer = self.buffer.lock().map_err(|_| TerminalIoError::Failed)?;
+        let mut buffer = self.buffer.lock().ok().ok_or_else(|| TerminalIoError::Failed)?;
         if buffer.closed {
             return Err(TerminalIoError::Closed);
         }
@@ -108,7 +108,7 @@ impl TerminalIo for InjectedTerminalIo {
     }
 
     fn write(&mut self, bytes: &[u8]) -> Result<usize, TerminalIoError> {
-        let mut buffer = self.buffer.lock().map_err(|_| TerminalIoError::Failed)?;
+        let mut buffer = self.buffer.lock().ok().ok_or_else(|| TerminalIoError::Failed)?;
         if buffer.closed {
             return Err(TerminalIoError::Closed);
         }
@@ -138,7 +138,7 @@ impl TerminalIo for InjectedTerminalIo {
     }
 
     fn flush(&mut self) -> Result<(), TerminalIoError> {
-        let buffer = self.buffer.lock().map_err(|_| TerminalIoError::Failed)?;
+        let buffer = self.buffer.lock().ok().ok_or_else(|| TerminalIoError::Failed)?;
         if buffer.closed { Err(TerminalIoError::Closed) } else { Ok(()) }
     }
 }
@@ -170,19 +170,19 @@ impl InjectedTerminalPlatform {
     }
 
     pub(super) fn set_size(&self, size: TerminalSize) -> BindingResult<()> {
-        let mut state = self
-            .state
-            .lock()
-            .map_err(|_| BindingError::internal("injected terminal platform lock is poisoned"))?;
+        let mut state =
+            self.state.lock().ok().ok_or_else(|| {
+                BindingError::internal("injected terminal platform lock is poisoned")
+            })?;
         state.size = size;
         Ok(())
     }
 
     pub(super) fn close(&self) -> BindingResult<()> {
-        let mut state = self
-            .state
-            .lock()
-            .map_err(|_| BindingError::internal("injected terminal platform lock is poisoned"))?;
+        let mut state =
+            self.state.lock().ok().ok_or_else(|| {
+                BindingError::internal("injected terminal platform lock is poisoned")
+            })?;
         state.closed = true;
         Ok(())
     }
@@ -196,7 +196,7 @@ impl TerminalPlatform for InjectedTerminalPlatform {
     }
 
     fn size(&self) -> Result<TerminalSize, PlatformError> {
-        let state = self.state.lock().map_err(|_| PlatformError::Failed)?;
+        let state = self.state.lock().ok().ok_or_else(|| PlatformError::Failed)?;
         if state.closed { Err(PlatformError::Failed) } else { Ok(state.size) }
     }
 
@@ -471,7 +471,7 @@ impl PhysicalSessionPlatform {
         &self,
         operation: impl FnOnce(&mut PhysicalTerminalPlatform) -> Result<T, PlatformError>,
     ) -> Result<T, PlatformError> {
-        let mut platform = self.platform.lock().map_err(|_| PlatformError::Failed)?;
+        let mut platform = self.platform.lock().ok().ok_or_else(|| PlatformError::Failed)?;
         let platform = platform.as_mut().ok_or(PlatformError::Unsupported)?;
         operation(platform)
     }

@@ -117,14 +117,16 @@ impl HandleArena {
         }
 
         let node = NodeId::new(self.next_node)
-            .map_err(|_| EngineError::invalid_state("node handle identifier overflow"))?;
+            .ok()
+            .ok_or_else(|| EngineError::invalid_state("node handle identifier overflow"))?;
         if self.next_node == u64::MAX {
             self.next_node = 0;
         } else {
             self.next_node += 1;
         }
         let generation = NodeGeneration::new(1)
-            .map_err(|_| EngineError::internal("initial node generation is invalid"))?;
+            .ok()
+            .ok_or_else(|| EngineError::internal("initial node generation is invalid"))?;
         self.slots.insert(node, HandleSlot::with_state(generation, state));
         Ok(HostHandle::new(self.session, node, generation))
     }
@@ -395,7 +397,8 @@ fn next_generation(generation: NodeGeneration) -> EngineResult<NodeGeneration> {
         .checked_add(1)
         .ok_or_else(|| EngineError::invalid_state("node handle generation overflow"))?;
     NodeGeneration::new(next)
-        .map_err(|_| EngineError::invalid_state("node handle generation overflow"))
+        .ok()
+        .ok_or_else(|| EngineError::invalid_state("node handle generation overflow"))
 }
 
 #[cfg(test)]

@@ -61,7 +61,7 @@ pub(in crate::session) fn native_hit_region(
         .map(|scope| native_geometry_handle(scope, "native modal scope"))
         .transpose()?;
     if let Some(mask) = region.rounded_mask.as_ref() {
-        let shape_generation = mask.shape_generation.parse::<u64>().map_err(|_| {
+        let shape_generation = mask.shape_generation.parse::<u64>().ok().ok_or_else(|| {
             BindingError::invalid_input("native rounded hit mask shape generation is invalid")
         })?;
         if shape_generation == 0 {
@@ -82,8 +82,9 @@ pub(in crate::session) fn native_hit_region(
                 "native rounded hit mask bounds do not match its clip bounds",
             ));
         }
-        let depth = usize::try_from(mask.depth)
-            .map_err(|_| BindingError::invalid_input("native rounded hit mask depth is invalid"))?;
+        let depth = usize::try_from(mask.depth).ok().ok_or_else(|| {
+            BindingError::invalid_input("native rounded hit mask depth is invalid")
+        })?;
         hit.rounded_mask = Some(
             CrossPlaneClipMask::from_binary_data(bounds, depth, shape_generation, &mask.data)
                 .map_err(|error| {
@@ -131,18 +132,20 @@ pub(in crate::session) fn topmost_modal_scope(
     let session = engine
         .session()
         .ok_or_else(|| BindingError::invalid_state("native modal scope has no session"))?;
-    let node = scope.native_node.parse::<u64>().map_err(|_| {
+    let node = scope.native_node.parse::<u64>().ok().ok_or_else(|| {
         BindingError::invalid_input("native modal scope node is not an unsigned 64-bit integer")
     })?;
     let node = NodeId::new(node)
-        .map_err(|_| BindingError::invalid_input("native modal scope node is invalid"))?;
-    let generation = scope.generation.parse::<u64>().map_err(|_| {
+        .ok()
+        .ok_or_else(|| BindingError::invalid_input("native modal scope node is invalid"))?;
+    let generation = scope.generation.parse::<u64>().ok().ok_or_else(|| {
         BindingError::invalid_input(
             "native modal scope generation is not an unsigned 64-bit integer",
         )
     })?;
     let generation = NodeGeneration::new(generation)
-        .map_err(|_| BindingError::invalid_input("native modal scope generation is invalid"))?;
+        .ok()
+        .ok_or_else(|| BindingError::invalid_input("native modal scope generation is invalid"))?;
     Ok(Some(HostHandle::new(session, node, generation)))
 }
 
@@ -150,18 +153,21 @@ pub(in crate::session) fn native_geometry_handle(
     target: &NativeGeometryTarget,
     label: &str,
 ) -> BindingResult<HostHandle> {
-    let node = target.native_node.parse::<u64>().map_err(|_| {
+    let node = target.native_node.parse::<u64>().ok().ok_or_else(|| {
         BindingError::internal(format!("{label} native node is not an unsigned 64-bit integer"))
     })?;
-    let generation = target.generation.parse::<u64>().map_err(|_| {
+    let generation = target.generation.parse::<u64>().ok().ok_or_else(|| {
         BindingError::internal(format!("{label} generation is not an unsigned 64-bit integer"))
     })?;
     let session = SessionId::new(1)
-        .map_err(|_| BindingError::internal("native hit session generation is invalid"))?;
+        .ok()
+        .ok_or_else(|| BindingError::internal("native hit session generation is invalid"))?;
     let node = NodeId::new(node)
-        .map_err(|_| BindingError::internal(format!("{label} native node is invalid")))?;
+        .ok()
+        .ok_or_else(|| BindingError::internal(format!("{label} native node is invalid")))?;
     let generation = NodeGeneration::new(generation)
-        .map_err(|_| BindingError::internal(format!("{label} generation is invalid")))?;
+        .ok()
+        .ok_or_else(|| BindingError::internal(format!("{label} generation is invalid")))?;
     Ok(HostHandle::new(session, node, generation))
 }
 
@@ -212,7 +218,7 @@ pub(in crate::session) fn native_rounded_mask(
     mask: &NativeGeometryMask,
     clip_rect: Option<&crate::NativeGeometryRect>,
 ) -> BindingResult<CrossPlaneClipMask> {
-    let shape_generation = mask.shape_generation.parse::<u64>().map_err(|_| {
+    let shape_generation = mask.shape_generation.parse::<u64>().ok().ok_or_else(|| {
         BindingError::invalid_input("native rounded hit mask shape generation is invalid")
     })?;
     if shape_generation == 0 {
@@ -239,7 +245,8 @@ pub(in crate::session) fn native_rounded_mask(
     let bounds =
         PaintRect::new(mask.bounds.column, mask.bounds.row, mask.bounds.width, mask.bounds.height);
     let depth = usize::try_from(mask.depth)
-        .map_err(|_| BindingError::invalid_input("native rounded hit mask depth is invalid"))?;
+        .ok()
+        .ok_or_else(|| BindingError::invalid_input("native rounded hit mask depth is invalid"))?;
     CrossPlaneClipMask::from_binary_data(bounds, depth, shape_generation, &mask.data).map_err(
         |error| {
             BindingError::invalid_input(format!("native rounded hit mask was rejected: {error}"))

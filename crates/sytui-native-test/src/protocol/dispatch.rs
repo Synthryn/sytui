@@ -335,7 +335,8 @@ pub(crate) fn output(server: &mut Server, request: &Request) -> Result<Value, Re
             let maximum =
                 drain_limit(request.value.get("maximum").or_else(|| request.value.get("max")))?;
             let requested = usize::try_from(maximum)
-                .map_err(|_| RequestError::invalid("output drain limit exceeds usize"))?;
+                .ok()
+                .ok_or_else(|| RequestError::invalid("output drain limit exceeds usize"))?;
             if requested == 0 {
                 return Ok(Value::Null);
             }

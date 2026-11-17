@@ -51,7 +51,8 @@ impl<'a> Layer<'a> {
             self.catalog.get(property).ok_or(AuthoringError::invalid("canonical property"))?;
         entry
             .validate_authorable_value(&value)
-            .map_err(|_| AuthoringError::invalid("canonical property value"))?;
+            .ok()
+            .ok_or_else(|| AuthoringError::invalid("canonical property value"))?;
         let order = self.next_order;
         self.next_order = order.checked_add(1).ok_or_else(overflow)?;
         if !self.values.contains_key(&property) {

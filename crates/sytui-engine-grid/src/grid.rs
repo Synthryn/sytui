@@ -452,7 +452,7 @@ impl GridPlanner {
 
         let gap_count = expanded.len().saturating_sub(1);
         let gap_total = gap
-            .checked_mul(u32::try_from(gap_count).map_err(|_| {
+            .checked_mul(u32::try_from(gap_count).ok().ok_or_else(|| {
                 GridError::overflow("grid gap count does not fit in a bounded integer")
             })?)
             .ok_or_else(|| GridError::overflow("grid gap arithmetic overflowed"))?;
@@ -475,11 +475,14 @@ impl GridPlanner {
                 .ok_or_else(|| GridError::overflow("grid track edge order overflowed"))?;
             boxes.push(GridTrackBox {
                 start: u32::try_from(start)
-                    .map_err(|_| GridError::overflow("grid track start exceeds u32"))?,
+                    .ok()
+                    .ok_or_else(|| GridError::overflow("grid track start exceeds u32"))?,
                 end: u32::try_from(end)
-                    .map_err(|_| GridError::overflow("grid track end exceeds u32"))?,
+                    .ok()
+                    .ok_or_else(|| GridError::overflow("grid track end exceeds u32"))?,
                 size: u32::try_from(size)
-                    .map_err(|_| GridError::overflow("grid track size exceeds u32"))?,
+                    .ok()
+                    .ok_or_else(|| GridError::overflow("grid track size exceeds u32"))?,
             });
             cursor = cursor.add(track.size)?;
             if index + 1 < resolved.len() {
@@ -488,7 +491,8 @@ impl GridPlanner {
         }
         Ok(GridPlan {
             available: u32::try_from(available.numerator)
-                .map_err(|_| GridError::overflow("grid available size exceeds u32"))?,
+                .ok()
+                .ok_or_else(|| GridError::overflow("grid available size exceeds u32"))?,
             gap,
             tracks: boxes,
         })

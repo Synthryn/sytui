@@ -207,8 +207,10 @@ pub(crate) fn output_chunk_metadata(record: &OutputRecord) -> BindingResult<Nati
         frame: record.frame.clone(),
         root_epoch: record.root_epoch.to_string(),
         offset: u32::try_from(record.offset)
-            .map_err(|_| BindingError::internal("native output offset exceeds Node-API range"))?,
+            .ok()
+            .ok_or_else(|| BindingError::internal("native output offset exceeds Node-API range"))?,
         total: u32::try_from(record.bytes.len())
-            .map_err(|_| BindingError::internal("native output size exceeds Node-API range"))?,
+            .ok()
+            .ok_or_else(|| BindingError::internal("native output size exceeds Node-API range"))?,
     })
 }

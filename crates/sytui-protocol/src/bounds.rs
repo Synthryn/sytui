@@ -102,8 +102,8 @@ impl ClipRect {
     /// Returns [`ClipRectError::Empty`] for an empty input or
     /// [`ClipRectError::Unrepresentable`] when the union exceeds this type.
     pub fn union(self, other: Self) -> Result<Self, ClipRectError> {
-        self.validate().map_err(|_| ClipRectError::Empty)?;
-        other.validate().map_err(|_| ClipRectError::Empty)?;
+        self.validate().ok().ok_or_else(|| ClipRectError::Empty)?;
+        other.validate().ok().ok_or_else(|| ClipRectError::Empty)?;
         let left = i64::from(self.x).min(i64::from(other.x));
         let top = i64::from(self.y).min(i64::from(other.y));
         let right = self
@@ -114,11 +114,13 @@ impl ClipRect {
             .bottom()
             .ok_or(ClipRectError::Unrepresentable)?
             .max(other.bottom().ok_or(ClipRectError::Unrepresentable)?);
-        let width = u32::try_from(right - left).map_err(|_| ClipRectError::Unrepresentable)?;
-        let height = u32::try_from(bottom - top).map_err(|_| ClipRectError::Unrepresentable)?;
+        let width =
+            u32::try_from(right - left).ok().ok_or_else(|| ClipRectError::Unrepresentable)?;
+        let height =
+            u32::try_from(bottom - top).ok().ok_or_else(|| ClipRectError::Unrepresentable)?;
         Ok(Self::new(
-            i32::try_from(left).map_err(|_| ClipRectError::Unrepresentable)?,
-            i32::try_from(top).map_err(|_| ClipRectError::Unrepresentable)?,
+            i32::try_from(left).ok().ok_or_else(|| ClipRectError::Unrepresentable)?,
+            i32::try_from(top).ok().ok_or_else(|| ClipRectError::Unrepresentable)?,
             width,
             height,
         ))
@@ -446,7 +448,7 @@ impl BoundedText {
     /// Returns an error when `bytes` exceeds `maximum` or is not valid UTF-8.
     pub fn try_from_bytes(bytes: &[u8], maximum: u32) -> Result<Self, crate::ProtocolError> {
         check(LimitKind::TextBytes, bytes.len(), u64::from(maximum))?;
-        let text = core::str::from_utf8(bytes).map_err(|_| ValueError::InvalidUtf8)?;
+        let text = core::str::from_utf8(bytes).ok().ok_or_else(|| ValueError::InvalidUtf8)?;
         Ok(Self { inner: String::from(text) })
     }
 

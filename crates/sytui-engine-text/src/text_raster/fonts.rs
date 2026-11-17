@@ -203,7 +203,8 @@ impl FontSystem {
         let before = self.db.len();
         self.db
             .load_font_file(path)
-            .map_err(|_| FontError::Unreadable(path.display().to_string()))?;
+            .ok()
+            .ok_or_else(|| FontError::Unreadable(path.display().to_string()))?;
         if self.db.len() == before {
             return Err(FontError::Unreadable(path.display().to_string()));
         }

@@ -486,7 +486,7 @@ impl PixelGeometry {
             PixelEdgeSide::Top => Ok(rect.y),
             PixelEdgeSide::Right => rect
                 .x
-                .checked_add(i32::try_from(rect.width).map_err(|_| {
+                .checked_add(i32::try_from(rect.width).ok().ok_or_else(|| {
                     PixelGeometryError::alignment("pixel alignment edge exceeds device bounds")
                 })?)
                 .ok_or_else(|| {
@@ -494,7 +494,7 @@ impl PixelGeometry {
                 }),
             PixelEdgeSide::Bottom => rect
                 .y
-                .checked_add(i32::try_from(rect.height).map_err(|_| {
+                .checked_add(i32::try_from(rect.height).ok().ok_or_else(|| {
                     PixelGeometryError::alignment("pixel alignment edge exceeds device bounds")
                 })?)
                 .ok_or_else(|| {

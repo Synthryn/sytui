@@ -337,7 +337,7 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
         fingerprint_option_u32(&mut hash, node.baseline);
         fingerprint_u64(
             &mut hash,
-            u64::try_from(node.children.len()).map_err(|_| LayoutError::overflow())?,
+            u64::try_from(node.children.len()).ok().ok_or_else(|| LayoutError::overflow())?,
         );
         for child in &node.children {
             let child_fingerprint = self

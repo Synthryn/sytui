@@ -333,7 +333,8 @@ impl GraphicsResourceLedger {
         let mut owned = Vec::new();
         owned
             .try_reserve_exact(bytes.len())
-            .map_err(|_| GraphicsResourceError::AllocationFailed { bytes: bytes.len() })?;
+            .ok()
+            .ok_or_else(|| GraphicsResourceError::AllocationFailed { bytes: bytes.len() })?;
         owned.extend_from_slice(bytes);
         Ok(Arc::from(owned.into_boxed_slice()))
     }

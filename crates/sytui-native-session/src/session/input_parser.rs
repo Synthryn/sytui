@@ -46,7 +46,8 @@ pub struct NativeInputParser {
 
 fn timestamp(at_ms: i64) -> BindingResult<u64> {
     u64::try_from(at_ms)
-        .map_err(|_| BindingError::invalid_input("native input timestamp must not be negative"))
+        .ok()
+        .ok_or_else(|| BindingError::invalid_input("native input timestamp must not be negative"))
 }
 
 impl NativeInputParser {
@@ -59,7 +60,8 @@ impl NativeInputParser {
         let mut limits = InputParserLimits::default();
         let size = |value: u32| {
             usize::try_from(value)
-                .map_err(|_| BindingError::invalid_input("input parser limit is out of range"))
+                .ok()
+                .ok_or_else(|| BindingError::invalid_input("input parser limit is out of range"))
         };
         if let Some(bytes) = options.max_input_bytes {
             limits.max_input_bytes = size(bytes)?;
@@ -77,7 +79,8 @@ impl NativeInputParser {
             limits.standalone_escape_timeout_ms = u64::from(timeout);
         }
         let mut parser = InputParser::with_limits(limits)
-            .map_err(|_| BindingError::invalid_input("native input parser limits are invalid"))?;
+            .ok()
+            .ok_or_else(|| BindingError::invalid_input("native input parser limits are invalid"))?;
         if let Some(route) = options.route_generation {
             if !parser.begin_route(&route, 0).is_empty() {
                 return Err(BindingError::invalid_input("native input route is invalid"));
@@ -108,7 +111,8 @@ impl NativeInputParser {
             .pending_deadline_at_ms()
             .map(|deadline| {
                 i64::try_from(deadline)
-                    .map_err(|_| BindingError::internal("native input deadline exceeds range"))
+                    .ok()
+                    .ok_or_else(|| BindingError::internal("native input deadline exceeds range"))
             })
             .transpose()
     }
@@ -130,7 +134,8 @@ impl NativeInputParser {
         let (result, offsets) =
             self.parser.feed_with_generation_and_offsets(bytes, at_ms, generation, &route);
         let accepted = u32::try_from(result.accepted_bytes)
-            .map_err(|_| BindingError::internal("native input byte count exceeds range"))?;
+            .ok()
+            .ok_or_else(|| BindingError::internal("native input byte count exceeds range"))?;
         Ok(NativeInputParserBatch {
             events: self.records(&result.events, &offsets)?,
             accepted,

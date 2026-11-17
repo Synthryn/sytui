@@ -280,16 +280,20 @@ pub(crate) fn native_ansi_span(
 ) -> BindingResult<NativeAnsiSpan> {
     Ok(NativeAnsiSpan {
         row: u32::try_from(span.row())
-            .map_err(|_| BindingError::internal("native ANSI span row exceeds Node-API range"))?,
-        column: u32::try_from(span.column()).map_err(|_| {
+            .ok()
+            .ok_or_else(|| BindingError::internal("native ANSI span row exceeds Node-API range"))?,
+        column: u32::try_from(span.column()).ok().ok_or_else(|| {
             BindingError::internal("native ANSI span column exceeds Node-API range")
         })?,
-        width: u32::try_from(span.width())
-            .map_err(|_| BindingError::internal("native ANSI span width exceeds Node-API range"))?,
-        start: u32::try_from(span.byte_start())
-            .map_err(|_| BindingError::internal("native ANSI span start exceeds Node-API range"))?,
+        width: u32::try_from(span.width()).ok().ok_or_else(|| {
+            BindingError::internal("native ANSI span width exceeds Node-API range")
+        })?,
+        start: u32::try_from(span.byte_start()).ok().ok_or_else(|| {
+            BindingError::internal("native ANSI span start exceeds Node-API range")
+        })?,
         end: u32::try_from(span.byte_end())
-            .map_err(|_| BindingError::internal("native ANSI span end exceeds Node-API range"))?,
+            .ok()
+            .ok_or_else(|| BindingError::internal("native ANSI span end exceeds Node-API range"))?,
     })
 }
 
@@ -303,7 +307,8 @@ pub(crate) fn parse_binding_id(value: &str, label: &str, allow_zero: bool) -> Bi
     }
     let parsed = value
         .parse::<u64>()
-        .map_err(|_| BindingError::invalid_input(format!("{label} is out of range")))?;
+        .ok()
+        .ok_or_else(|| BindingError::invalid_input(format!("{label} is out of range")))?;
     if !allow_zero && parsed == 0 {
         return Err(BindingError::invalid_input(format!("{label} must be non-zero")));
     }
@@ -349,7 +354,7 @@ fn parse_scroll_command(
         "home" => ScrollIntent::Edge { end: false },
         "end" => ScrollIntent::Edge { end: true },
         "to" => ScrollIntent::To {
-            row: u32::try_from(amount).map_err(|_| {
+            row: u32::try_from(amount).ok().ok_or_else(|| {
                 BindingError::invalid_input("commit context scroll target row must not be negative")
             })?,
             smooth: command.smooth.unwrap_or(false),

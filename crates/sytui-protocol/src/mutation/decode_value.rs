@@ -132,7 +132,7 @@ pub(super) fn read_property_value(
             let payload = take(
                 bytes,
                 cursor,
-                usize::try_from(length).map_err(|_| CodecError::LengthOverflow)?,
+                usize::try_from(length).ok().ok_or_else(|| CodecError::LengthOverflow)?,
             )?;
             Ok(PropertyValue::Bytes(BoundedBytes::try_from_slice(payload, maximum_media_bytes)?))
         }

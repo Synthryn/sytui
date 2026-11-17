@@ -107,9 +107,11 @@ pub(super) fn transform_rect_edges(
 ) -> Result<(i64, i64, i64, i64), PaintError> {
     let (_left, _top, right, bottom) = rect_edges(bounds);
     let right = i32::try_from(right)
-        .map_err(|_| PaintError::overflow(format!("{label} horizontal edge overflowed")))?;
+        .ok()
+        .ok_or_else(|| PaintError::overflow(format!("{label} horizontal edge overflowed")))?;
     let bottom = i32::try_from(bottom)
-        .map_err(|_| PaintError::overflow(format!("{label} vertical edge overflowed")))?;
+        .ok()
+        .ok_or_else(|| PaintError::overflow(format!("{label} vertical edge overflowed")))?;
     let corners = [
         PaintPoint::new(bounds.x, bounds.y),
         PaintPoint::new(right, bounds.y),

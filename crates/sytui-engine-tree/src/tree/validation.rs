@@ -422,7 +422,8 @@ pub(super) fn retained_style_length(
 ) -> EngineResult<sytui_protocol::BoundedText> {
     let value = retained_style_length_string(value)?;
     sytui_protocol::BoundedText::try_from_str(&value, sytui_protocol::MAX_TEXT_BYTES)
-        .map_err(|_| EngineError::invalid_input("style length exceeds its text limit"))
+        .ok()
+        .ok_or_else(|| EngineError::invalid_input("style length exceeds its text limit"))
 }
 
 pub(super) fn retained_style_length_string(value: &crate::StyleLength) -> EngineResult<String> {

@@ -326,10 +326,10 @@ impl FocusGeometry {
             let next_rows =
                 checked_offset(current.scroll_offset.rows, delta.rows)?.min(u64::from(max_rows));
             let requested_offset = LayoutScroll {
-                columns: u32::try_from(next_columns).map_err(|_| {
+                columns: u32::try_from(next_columns).ok().ok_or_else(|| {
                     FocusGeometryError::overflow("focus horizontal scroll offset overflows")
                 })?,
-                rows: u32::try_from(next_rows).map_err(|_| {
+                rows: u32::try_from(next_rows).ok().ok_or_else(|| {
                     FocusGeometryError::overflow("focus vertical scroll offset overflows")
                 })?,
             };
@@ -450,13 +450,17 @@ fn intersect_rect(
     }
     Ok(Some(LayoutRect {
         x: i32::try_from(x)
-            .map_err(|_| FocusGeometryError::overflow("focus viewport x exceeds range"))?,
+            .ok()
+            .ok_or_else(|| FocusGeometryError::overflow("focus viewport x exceeds range"))?,
         y: i32::try_from(y)
-            .map_err(|_| FocusGeometryError::overflow("focus viewport y exceeds range"))?,
+            .ok()
+            .ok_or_else(|| FocusGeometryError::overflow("focus viewport y exceeds range"))?,
         width: u32::try_from(end_x - x)
-            .map_err(|_| FocusGeometryError::overflow("focus viewport width exceeds range"))?,
+            .ok()
+            .ok_or_else(|| FocusGeometryError::overflow("focus viewport width exceeds range"))?,
         height: u32::try_from(end_y - y)
-            .map_err(|_| FocusGeometryError::overflow("focus viewport height exceeds range"))?,
+            .ok()
+            .ok_or_else(|| FocusGeometryError::overflow("focus viewport height exceeds range"))?,
     }))
 }
 
@@ -490,7 +494,8 @@ fn score(
     };
     Ok(Some((
         u64::try_from(primary)
-            .map_err(|_| FocusGeometryError::overflow("focus primary distance overflows"))?,
+            .ok()
+            .ok_or_else(|| FocusGeometryError::overflow("focus primary distance overflows"))?,
         secondary,
     )))
 }
@@ -521,7 +526,8 @@ fn axis_gap(
         0
     };
     u64::try_from(gap)
-        .map_err(|_| FocusGeometryError::overflow("focus secondary distance overflows"))
+        .ok()
+        .ok_or_else(|| FocusGeometryError::overflow("focus secondary distance overflows"))
 }
 
 fn reveal_delta(
@@ -563,7 +569,9 @@ fn checked_offset(current: u32, delta: i64) -> Result<u64, FocusGeometryError> {
         .checked_add(delta)
         .ok_or_else(|| FocusGeometryError::overflow("focus scroll offset overflows"))?
         .max(0);
-    u64::try_from(value).map_err(|_| FocusGeometryError::overflow("focus scroll offset overflows"))
+    u64::try_from(value)
+        .ok()
+        .ok_or_else(|| FocusGeometryError::overflow("focus scroll offset overflows"))
 }
 
 fn translate(rect: LayoutRect, delta: FocusScrollDelta) -> Result<LayoutRect, FocusGeometryError> {
@@ -574,10 +582,12 @@ fn translate(rect: LayoutRect, delta: FocusScrollDelta) -> Result<LayoutRect, Fo
         .checked_sub(delta.rows)
         .ok_or_else(|| FocusGeometryError::overflow("focus target translation overflows"))?;
     Ok(LayoutRect {
-        x: i32::try_from(x)
-            .map_err(|_| FocusGeometryError::overflow("focus target translation exceeds range"))?,
-        y: i32::try_from(y)
-            .map_err(|_| FocusGeometryError::overflow("focus target translation exceeds range"))?,
+        x: i32::try_from(x).ok().ok_or_else(|| {
+            FocusGeometryError::overflow("focus target translation exceeds range")
+        })?,
+        y: i32::try_from(y).ok().ok_or_else(|| {
+            FocusGeometryError::overflow("focus target translation exceeds range")
+        })?,
         width: rect.width,
         height: rect.height,
     })

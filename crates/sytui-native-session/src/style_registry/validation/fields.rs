@@ -10,16 +10,19 @@ pub(in crate::style_registry) fn number_value(
     label: &str,
 ) -> BindingResult<u32> {
     let value = required_raw_property(object, keys, label)?;
-    if value.get_type().map_err(|_| raw_error(label))? != ValueType::Number {
+    if value.get_type().ok().ok_or_else(|| raw_error(label))? != ValueType::Number {
         return Err(raw_error(label));
     }
     let key = present_key(object, keys)?.ok_or_else(|| raw_error(label))?;
-    let value =
-        object.get::<f64>(key).map_err(|_| raw_error(label))?.ok_or_else(|| raw_error(label))?;
+    let value = object
+        .get::<f64>(key)
+        .ok()
+        .ok_or_else(|| raw_error(label))?
+        .ok_or_else(|| raw_error(label))?;
     if !value.is_finite() || value.fract() != 0.0 || value < 0.0 || value > f64::from(u32::MAX) {
         return Err(raw_error(label));
     }
-    value.to_string().parse::<u32>().map_err(|_| raw_error(label))
+    value.to_string().parse::<u32>().ok().ok_or_else(|| raw_error(label))
 }
 
 pub(in crate::style_registry) fn optional_number(
@@ -27,18 +30,19 @@ pub(in crate::style_registry) fn optional_number(
     keys: &[&str],
 ) -> BindingResult<Option<u32>> {
     let Some(value) = optional_raw(object, keys)? else { return Ok(None) };
-    if value.get_type().map_err(|_| raw_error("style number"))? != ValueType::Number {
+    if value.get_type().ok().ok_or_else(|| raw_error("style number"))? != ValueType::Number {
         return Err(raw_error("style number"));
     }
     let key = present_key(object, keys)?.ok_or_else(|| raw_error("style number"))?;
     let value = object
         .get::<f64>(key)
-        .map_err(|_| raw_error("style number"))?
+        .ok()
+        .ok_or_else(|| raw_error("style number"))?
         .ok_or_else(|| raw_error("style number"))?;
     if !value.is_finite() || value.fract() != 0.0 || value < 0.0 || value > f64::from(u32::MAX) {
         return Err(raw_error("style number"));
     }
-    value.to_string().parse::<u32>().map(Some).map_err(|_| raw_error("style number"))
+    value.to_string().parse::<u32>().map(Some).ok().ok_or_else(|| raw_error("style number"))
 }
 
 pub(in crate::style_registry) fn required_bool(
@@ -46,18 +50,20 @@ pub(in crate::style_registry) fn required_bool(
     keys: &[&str],
 ) -> BindingResult<bool> {
     let value = required_raw_property(object, keys, "style boolean value")?;
-    if value.get_type().map_err(|_| raw_error("style boolean value"))? != ValueType::Boolean {
+    if value.get_type().ok().ok_or_else(|| raw_error("style boolean value"))? != ValueType::Boolean
+    {
         return Err(raw_error("style boolean value"));
     }
     let key = present_key(object, keys)?.ok_or_else(|| raw_error("style boolean value"))?;
     object
         .get::<bool>(key)
-        .map_err(|_| raw_error("style boolean value"))?
+        .ok()
+        .ok_or_else(|| raw_error("style boolean value"))?
         .ok_or_else(|| raw_error("style boolean value"))
 }
 
 pub(super) fn channel(value: u32, label: &str) -> BindingResult<u8> {
-    u8::try_from(value).map_err(|_| {
+    u8::try_from(value).ok().ok_or_else(|| {
         BindingError::invalid_input(format!("style color {label} channel is out of range"))
     })
 }
@@ -76,7 +82,7 @@ pub(in crate::style_registry) fn signed_decimal(value: &str, label: &str) -> Bin
             "{label} must be a canonical decimal string"
         )));
     }
-    let parsed = value.parse::<i64>().map_err(|_| {
+    let parsed = value.parse::<i64>().ok().ok_or_else(|| {
         BindingError::invalid_input(format!("{label} is outside the signed 64-bit range"))
     })?;
     if parsed.to_string() != value {
@@ -97,7 +103,7 @@ pub(in crate::style_registry) fn unsigned_decimal(value: &str, label: &str) -> B
             "{label} must be a canonical decimal string"
         )));
     }
-    let parsed = value.parse::<u64>().map_err(|_| {
+    let parsed = value.parse::<u64>().ok().ok_or_else(|| {
         BindingError::invalid_input(format!("{label} is outside the unsigned 64-bit range"))
     })?;
     if parsed.to_string() != value {
@@ -112,7 +118,7 @@ pub(in crate::style_registry) fn ensure_record(
     object: &Object<'_>,
     label: &str,
 ) -> BindingResult<()> {
-    if object.is_array().map_err(|_| raw_error(label))? {
+    if object.is_array().ok().ok_or_else(|| raw_error(label))? {
         Err(BindingError::invalid_input(format!("{label} must be a plain object")))
     } else {
         Ok(())
@@ -124,10 +130,10 @@ pub(in crate::style_registry) fn present_key<'a>(
     keys: &'a [&'a str],
 ) -> BindingResult<Option<&'a str>> {
     for key in keys {
-        let Some(value) = object.get::<Unknown>(key).map_err(|_| raw_error(key))? else {
+        let Some(value) = object.get::<Unknown>(key).ok().ok_or_else(|| raw_error(key))? else {
             continue;
         };
-        return match value.get_type().map_err(|_| raw_error(key))? {
+        return match value.get_type().ok().ok_or_else(|| raw_error(key))? {
             ValueType::Null | ValueType::Undefined => Ok(None),
             _ => Ok(Some(key)),
         };
@@ -140,7 +146,7 @@ pub(in crate::style_registry) fn optional_raw<'env>(
     keys: &[&str],
 ) -> BindingResult<Option<Unknown<'env>>> {
     let Some(key) = present_key(object, keys)? else { return Ok(None) };
-    object.get::<Unknown>(key).map_err(|_| raw_error(key))
+    object.get::<Unknown>(key).ok().ok_or_else(|| raw_error(key))
 }
 
 pub(in crate::style_registry) fn required_raw_property<'env>(
@@ -158,13 +164,19 @@ pub(in crate::style_registry) fn optional_string(
     maximum: usize,
 ) -> BindingResult<Option<String>> {
     let Some(key) = present_key(object, keys)? else { return Ok(None) };
-    let value =
-        object.get::<Unknown>(key).map_err(|_| raw_error(key))?.ok_or_else(|| raw_error(key))?;
-    if value.get_type().map_err(|_| raw_error(keys[0]))? != ValueType::String {
+    let value = object
+        .get::<Unknown>(key)
+        .ok()
+        .ok_or_else(|| raw_error(key))?
+        .ok_or_else(|| raw_error(key))?;
+    if value.get_type().ok().ok_or_else(|| raw_error(keys[0]))? != ValueType::String {
         return Err(raw_error(keys[0]));
     }
-    let text =
-        object.get::<String>(key).map_err(|_| raw_error(key))?.ok_or_else(|| raw_error(key))?;
+    let text = object
+        .get::<String>(key)
+        .ok()
+        .ok_or_else(|| raw_error(key))?
+        .ok_or_else(|| raw_error(key))?;
     if text.len() > maximum {
         return Err(BindingError::invalid_input(format!("{key} exceeds its byte limit")));
     }
@@ -186,14 +198,23 @@ pub(in crate::style_registry) fn optional_object<'env>(
     keys: &[&str],
 ) -> BindingResult<Option<Object<'env>>> {
     let Some(key) = present_key(object, keys)? else { return Ok(None) };
-    let value =
-        object.get::<Unknown>(key).map_err(|_| raw_error(key))?.ok_or_else(|| raw_error(key))?;
-    if value.get_type().map_err(|_| raw_error(keys[0]))? != ValueType::Object
-        || value.is_array().map_err(|_| raw_error(keys[0]))?
+    let value = object
+        .get::<Unknown>(key)
+        .ok()
+        .ok_or_else(|| raw_error(key))?
+        .ok_or_else(|| raw_error(key))?;
+    if value.get_type().ok().ok_or_else(|| raw_error(keys[0]))? != ValueType::Object
+        || value.is_array().ok().ok_or_else(|| raw_error(keys[0]))?
     {
         return Err(raw_error(keys[0]));
     }
-    Ok(Some(object.get::<Object>(key).map_err(|_| raw_error(key))?.ok_or_else(|| raw_error(key))?))
+    Ok(Some(
+        object
+            .get::<Object>(key)
+            .ok()
+            .ok_or_else(|| raw_error(key))?
+            .ok_or_else(|| raw_error(key))?,
+    ))
 }
 
 pub(in crate::style_registry) fn required_object<'env>(
@@ -210,12 +231,21 @@ pub(in crate::style_registry) fn optional_array<'env>(
     keys: &[&str],
 ) -> BindingResult<Option<Array<'env>>> {
     let Some(key) = present_key(object, keys)? else { return Ok(None) };
-    let value =
-        object.get::<Unknown>(key).map_err(|_| raw_error(key))?.ok_or_else(|| raw_error(key))?;
-    if !value.is_array().map_err(|_| raw_error(keys[0]))? {
+    let value = object
+        .get::<Unknown>(key)
+        .ok()
+        .ok_or_else(|| raw_error(key))?
+        .ok_or_else(|| raw_error(key))?;
+    if !value.is_array().ok().ok_or_else(|| raw_error(keys[0]))? {
         return Err(raw_error(keys[0]));
     }
-    Ok(Some(object.get::<Array>(key).map_err(|_| raw_error(key))?.ok_or_else(|| raw_error(key))?))
+    Ok(Some(
+        object
+            .get::<Array>(key)
+            .ok()
+            .ok_or_else(|| raw_error(key))?
+            .ok_or_else(|| raw_error(key))?,
+    ))
 }
 
 pub(in crate::style_registry) fn array_object<'env>(
@@ -225,14 +255,15 @@ pub(in crate::style_registry) fn array_object<'env>(
 ) -> BindingResult<Object<'env>> {
     let value = array
         .get::<Unknown>(index)
-        .map_err(|_| raw_error(label))?
+        .ok()
+        .ok_or_else(|| raw_error(label))?
         .ok_or_else(|| raw_error(label))?;
-    if value.get_type().map_err(|_| raw_error(label))? != ValueType::Object
-        || value.is_array().map_err(|_| raw_error(label))?
+    if value.get_type().ok().ok_or_else(|| raw_error(label))? != ValueType::Object
+        || value.is_array().ok().ok_or_else(|| raw_error(label))?
     {
         return Err(raw_error(label));
     }
-    array.get::<Object>(index).map_err(|_| raw_error(label))?.ok_or_else(|| raw_error(label))
+    array.get::<Object>(index).ok().ok_or_else(|| raw_error(label))?.ok_or_else(|| raw_error(label))
 }
 
 pub(in crate::style_registry) fn optional_strings(
@@ -247,15 +278,17 @@ pub(in crate::style_registry) fn optional_strings(
         .map(|index| {
             let value = array
                 .get::<Unknown>(index)
-                .map_err(|_| raw_error(keys[0]))?
+                .ok()
+                .ok_or_else(|| raw_error(keys[0]))?
                 .ok_or_else(|| raw_error(keys[0]))?;
-            if value.get_type().map_err(|_| raw_error(keys[0]))? != ValueType::String {
+            if value.get_type().ok().ok_or_else(|| raw_error(keys[0]))? != ValueType::String {
                 return Err(raw_error(keys[0]));
             }
             let key = keys[0];
             let text = array
                 .get::<String>(index)
-                .map_err(|_| raw_error(key))?
+                .ok()
+                .ok_or_else(|| raw_error(key))?
                 .ok_or_else(|| raw_error(key))?;
             if text.len() > text_maximum {
                 return Err(BindingError::invalid_input(format!("{key} exceeds its byte limit")));

@@ -29,14 +29,15 @@ impl NativeSession {
         let mut state = self
             .state
             .lock()
-            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+            .ok()
+            .ok_or_else(|| BindingError::internal("native session state lock is poisoned"))?;
         if state.disposed {
             return Err(BindingError::invalid_state("native session is already disposed"));
         }
         state.ensure_worker_available()?;
         state.worker_completion_probe_enabled = true;
         drop(state);
-        let mut clock = self.ready_publication_clock.lock().map_err(|_| {
+        let mut clock = self.ready_publication_clock.lock().ok().ok_or_else(|| {
             BindingError::internal("native readiness publication clock lock is poisoned")
         })?;
         if clock.is_none() {
@@ -58,7 +59,8 @@ impl NativeSession {
         let state = self
             .state
             .lock()
-            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+            .ok()
+            .ok_or_else(|| BindingError::internal("native session state lock is poisoned"))?;
         if state.disposed {
             return Err(BindingError::invalid_state("native session is already disposed"));
         }
@@ -93,13 +95,14 @@ impl NativeSession {
         let state = self
             .state
             .lock()
-            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+            .ok()
+            .ok_or_else(|| BindingError::internal("native session state lock is poisoned"))?;
         if state.disposed {
             return Err(BindingError::invalid_state("native session is already disposed"));
         }
         state.ensure_worker_available()?;
         drop(state);
-        let mut clock = self.ready_publication_clock.lock().map_err(|_| {
+        let mut clock = self.ready_publication_clock.lock().ok().ok_or_else(|| {
             BindingError::internal("native completion receipt clock lock is poisoned")
         })?;
         if clock.is_none() {
@@ -124,13 +127,14 @@ impl NativeSession {
         &self,
         transaction: &str,
     ) -> BindingResult<Option<NativeWorkerCompletionReceipt>> {
-        let transaction = transaction
-            .parse::<u64>()
-            .map_err(|_| BindingError::invalid_input("native completion transaction is invalid"))?;
+        let transaction = transaction.parse::<u64>().ok().ok_or_else(|| {
+            BindingError::invalid_input("native completion transaction is invalid")
+        })?;
         let armed = self
             .ready_publication_clock
             .lock()
-            .map_err(|_| {
+            .ok()
+            .ok_or_else(|| {
                 BindingError::internal("native completion receipt clock lock is poisoned")
             })?
             .is_some();
@@ -141,7 +145,8 @@ impl NativeSession {
         let mut state = self
             .state
             .lock()
-            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+            .ok()
+            .ok_or_else(|| BindingError::internal("native session state lock is poisoned"))?;
         loop {
             if state.disposed {
                 return Err(BindingError::invalid_state("native session is already disposed"));
@@ -161,7 +166,8 @@ impl NativeSession {
                 .worker
                 .signal
                 .wait_timeout(state, remaining)
-                .map_err(|_| BindingError::internal("native session state lock is poisoned"))?
+                .ok()
+                .ok_or_else(|| BindingError::internal("native session state lock is poisoned"))?
                 .0;
         }
     }
@@ -176,13 +182,14 @@ impl NativeSession {
         let state = self
             .state
             .lock()
-            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+            .ok()
+            .ok_or_else(|| BindingError::internal("native session state lock is poisoned"))?;
         if state.disposed {
             return Err(BindingError::invalid_state("native session is already disposed"));
         }
-        let transaction = transaction
-            .parse::<u64>()
-            .map_err(|_| BindingError::invalid_input("native completion transaction is invalid"))?;
+        let transaction = transaction.parse::<u64>().ok().ok_or_else(|| {
+            BindingError::invalid_input("native completion transaction is invalid")
+        })?;
         Ok(state
             .worker_completion_receipts
             .get(&transaction)
@@ -204,13 +211,13 @@ impl NativeSession {
 
     fn dispose_once(&self) -> BindingResult<()> {
         {
-            let _dispatch = self.wake_dispatch.lock().map_err(|_| {
+            let _dispatch = self.wake_dispatch.lock().ok().ok_or_else(|| {
                 BindingError::internal("native session wake dispatch lock is poisoned")
             })?;
-            let mut state = self
-                .state
-                .lock()
-                .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+            let mut state =
+                self.state.lock().ok().ok_or_else(|| {
+                    BindingError::internal("native session state lock is poisoned")
+                })?;
             if !state.disposed {
                 state.dispose()?;
             }
@@ -218,10 +225,10 @@ impl NativeSession {
         };
         #[cfg(feature = "napi")]
         {
-            let mut owner = self
-                .motion_owner
-                .lock()
-                .map_err(|_| BindingError::internal("native motion owner lock is poisoned"))?;
+            let mut owner =
+                self.motion_owner.lock().ok().ok_or_else(|| {
+                    BindingError::internal("native motion owner lock is poisoned")
+                })?;
             if let Some(owner) = owner.as_mut() {
                 owner.close();
             }
@@ -235,17 +242,17 @@ impl NativeSession {
         self.worker.restoration_owner.wait_for_restore(worker_shutdown_timeout())?;
 
         let wake_handler = {
-            let mut handler_slot = self
-                .wake_handler
-                .lock()
-                .map_err(|_| BindingError::internal("native session wake lock is poisoned"))?;
+            let mut handler_slot =
+                self.wake_handler.lock().ok().ok_or_else(|| {
+                    BindingError::internal("native session wake lock is poisoned")
+                })?;
             handler_slot.take()
         };
         if let Some(wake_handler) = wake_handler {
             match release_wake_handler(wake_handler) {
                 Ok(()) => {}
                 Err(WakeHandlerReleaseError::StillReferenced { error, handler }) => {
-                    let mut handler_slot = self.wake_handler.lock().map_err(|_| {
+                    let mut handler_slot = self.wake_handler.lock().ok().ok_or_else(|| {
                         BindingError::internal("native session wake lock is poisoned")
                     })?;
                     *handler_slot = Some(handler);

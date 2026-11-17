@@ -39,7 +39,8 @@ pub(crate) fn empty_runs(cells: &[NativeFrameCell]) -> napi::Result<Vec<NativeFr
             ));
         }
         let index = u32::try_from(index)
-            .map_err(|_| napi::Error::from_reason("native frame cell index exceeds u32"))?;
+            .ok()
+            .ok_or_else(|| napi::Error::from_reason("native frame cell index exceeds u32"))?;
         match runs.last_mut() {
             Some(run) if run.start + run.count == index && run.style_id == cell.style_id => {
                 run.count += 1;

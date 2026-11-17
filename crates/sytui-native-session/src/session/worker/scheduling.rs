@@ -372,7 +372,8 @@ fn validate_terminal_control_generation(
     let generation = command.generation();
     let guard = state
         .lock()
-        .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+        .ok()
+        .ok_or_else(|| BindingError::internal("native session state lock is poisoned"))?;
     if guard.disposed {
         return Err(BindingError::invalid_state("native session is already disposed"));
     }

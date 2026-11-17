@@ -686,7 +686,7 @@ fn kind_from_name(name: &str) -> Option<GeometryProbeKind> {
 }
 
 fn parse_dimension(value: &str) -> Result<u32, GeometryReportError> {
-    let parsed = value.parse::<u32>().map_err(|_| GeometryReportError::InvalidDimension)?;
+    let parsed = value.parse::<u32>().ok().ok_or_else(|| GeometryReportError::InvalidDimension)?;
     if parsed == 0 { Err(GeometryReportError::ZeroDimension) } else { Ok(parsed) }
 }
 

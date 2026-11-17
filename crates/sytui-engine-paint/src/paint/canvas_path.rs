@@ -121,7 +121,10 @@ pub fn encode(paths: &[Path]) -> Result<Vec<u8>, PaintError> {
     }
     let mut out = vec![1];
     out.extend_from_slice(
-        &u16::try_from(paths.len()).map_err(|_| PaintError::limit("shape count"))?.to_le_bytes(),
+        &u16::try_from(paths.len())
+            .ok()
+            .ok_or_else(|| PaintError::limit("shape count"))?
+            .to_le_bytes(),
     );
     for path in paths {
         path.validate()?;
@@ -150,7 +153,8 @@ pub fn encode(paths: &[Path]) -> Result<Vec<u8>, PaintError> {
         }
         out.extend_from_slice(
             &u16::try_from(path.commands.len())
-                .map_err(|_| PaintError::limit("command count"))?
+                .ok()
+                .ok_or_else(|| PaintError::limit("command count"))?
                 .to_le_bytes(),
         );
         for command in &path.commands {
@@ -181,7 +185,8 @@ struct Reader<'a>(&'a [u8]);
 impl Reader<'_> {
     fn take<const N: usize>(&mut self) -> Result<[u8; N], PaintError> {
         let bytes = self.0.get(..N).ok_or_else(|| PaintError::invalid("truncated canvas path"))?;
-        let value = bytes.try_into().map_err(|_| PaintError::invalid("truncated canvas path"))?;
+        let value =
+            bytes.try_into().ok().ok_or_else(|| PaintError::invalid("truncated canvas path"))?;
         self.0 = &self.0[N..];
         Ok(value)
     }

@@ -268,7 +268,7 @@ fn put_u32(bytes: &mut Vec<u8>, value: u32) {
 }
 
 fn put_len(bytes: &mut Vec<u8>, length: usize) -> Result<(), ProtocolError> {
-    put_u32(bytes, u32::try_from(length).map_err(|_| CodecError::LengthOverflow)?);
+    put_u32(bytes, u32::try_from(length).ok().ok_or_else(|| CodecError::LengthOverflow)?);
     Ok(())
 }
 

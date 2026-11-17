@@ -264,7 +264,8 @@ impl RgbaSurface {
         let layout = RgbaSurfaceLayout::with_limits(width, height, limits)?;
         let mut data = Vec::new();
         data.try_reserve_exact(layout.bytes)
-            .map_err(|_| RgbaSurfaceError::AllocationFailed { bytes: layout.bytes })?;
+            .ok()
+            .ok_or_else(|| RgbaSurfaceError::AllocationFailed { bytes: layout.bytes })?;
         data.resize(layout.bytes, 0);
         Ok(Self { layout, data, origin_x: 0, origin_y: 0 })
     }

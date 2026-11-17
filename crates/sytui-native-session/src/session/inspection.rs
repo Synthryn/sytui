@@ -161,11 +161,14 @@ impl InspectionState {
 fn native_handle(session: u64, node: u64, generation: u64) -> BindingResult<HostHandle> {
     Ok(HostHandle::new(
         SessionId::new(session)
-            .map_err(|_| BindingError::invalid_input("style inspection session is invalid"))?,
+            .ok()
+            .ok_or_else(|| BindingError::invalid_input("style inspection session is invalid"))?,
         NodeId::new(node)
-            .map_err(|_| BindingError::invalid_input("style inspection node is invalid"))?,
+            .ok()
+            .ok_or_else(|| BindingError::invalid_input("style inspection node is invalid"))?,
         NodeGeneration::new(generation)
-            .map_err(|_| BindingError::invalid_input("style inspection generation is invalid"))?,
+            .ok()
+            .ok_or_else(|| BindingError::invalid_input("style inspection generation is invalid"))?,
     ))
 }
 
@@ -472,7 +475,8 @@ impl SessionState {
         let Some(selection) = self.inspection.selection else {
             return Err(ReadRefusal::Unselected);
         };
-        let requested = parse_target(&query.target).map_err(|_| ReadRefusal::UnknownTarget)?;
+        let requested =
+            parse_target(&query.target).ok().ok_or_else(|| ReadRefusal::UnknownTarget)?;
         let (session, node, generation) = selection.public;
         if requested.0 != session {
             return Err(ReadRefusal::ForeignTarget);
@@ -691,7 +695,8 @@ impl NativeSession {
         let mut state = self
             .state
             .lock()
-            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+            .ok()
+            .ok_or_else(|| BindingError::internal("native session state lock is poisoned"))?;
         if state.disposed {
             return Err(BindingError::invalid_state("native session is already disposed"));
         }
@@ -749,7 +754,8 @@ impl NativeSession {
         let state = self
             .state
             .lock()
-            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+            .ok()
+            .ok_or_else(|| BindingError::internal("native session state lock is poisoned"))?;
         Ok(state.read_style_inspection(query))
     }
 }

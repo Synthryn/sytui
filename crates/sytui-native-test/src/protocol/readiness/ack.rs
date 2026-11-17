@@ -134,13 +134,12 @@ pub(crate) fn readiness_receipt_page(
             "readiness receipt cursor is outside the receipt stream",
         ));
     }
-    let end =
-        cursor
-            .checked_add(usize::try_from(maximum).map_err(|_| {
-                RequestError::internal("readiness receipt page maximum exceeds usize")
-            })?)
-            .unwrap_or(total)
-            .min(total);
+    let end = cursor
+        .checked_add(usize::try_from(maximum).ok().ok_or_else(|| {
+            RequestError::internal("readiness receipt page maximum exceeds usize")
+        })?)
+        .unwrap_or(total)
+        .min(total);
     let receipts =
         probe.receipts[cursor..end].iter().map(readiness_receipt_json).collect::<Vec<_>>();
     let all_receipts = probe.receipts.iter().map(readiness_receipt_json).collect::<Vec<_>>();
@@ -301,12 +300,12 @@ pub(crate) fn snapshot_readiness_ack_evidence(
         Vec::new()
     } else {
         let session = server.session_ref()?;
-        let events = session
-            .preview_events_handle(
-                u32::try_from(pending_events)
-                    .map_err(|_| RequestError::internal("readiness event count exceeds uint32"))?,
-            )
-            .map_err(map_binding)?;
+        let events =
+            session
+                .preview_events_handle(u32::try_from(pending_events).ok().ok_or_else(|| {
+                    RequestError::internal("readiness event count exceeds uint32")
+                })?)
+                .map_err(map_binding)?;
         validate_readiness_event_mapping(&candidate, &events)?;
         let publication_micros = ReadinessProbe::publication_timestamps(session, &events)?;
         let worker_completions = ReadinessProbe::completion_receipts(session, &events)?;
@@ -318,7 +317,8 @@ pub(crate) fn snapshot_readiness_ack_evidence(
         .session_ref()?
         .preview_output_records_with_provenance_handle(
             u32::try_from(MAX_CAPTURE_BYTES)
-                .map_err(|_| RequestError::internal("readiness output size exceeds uint32"))?,
+                .ok()
+                .ok_or_else(|| RequestError::internal("readiness output size exceeds uint32"))?,
         )
         .map_err(map_binding)?
         .into_iter()
@@ -352,7 +352,8 @@ pub(crate) fn apply_readiness_ack_progress(
     while progress.next_event_batch < progress.event_batches.len() {
         let witnesses = &progress.event_batches[progress.next_event_batch];
         let count = u32::try_from(witnesses.len())
-            .map_err(|_| RequestError::internal("readiness event count exceeds uint32"))?;
+            .ok()
+            .ok_or_else(|| RequestError::internal("readiness event count exceeds uint32"))?;
         let preview = server.session_ref()?.preview_events_handle(count).map_err(map_binding)?;
         if !event_witnesses_match(&preview, witnesses) {
             return Err(RequestError::internal(
@@ -384,7 +385,8 @@ pub(crate) fn apply_readiness_ack_progress(
     while progress.next_output_record < progress.output_records.len() {
         let expected = &progress.output_records[progress.next_output_record];
         let maximum = u32::try_from(expected.bytes.len())
-            .map_err(|_| RequestError::internal("readiness output size exceeds uint32"))?;
+            .ok()
+            .ok_or_else(|| RequestError::internal("readiness output size exceeds uint32"))?;
         let actual = server
             .session_ref()?
             .drain_output_with_provenance_handle(maximum)
@@ -420,18 +422,18 @@ pub(crate) fn acknowledge_readiness(
         }
         if pending_events > 0 {
             let maximum = u32::try_from(pending_events.min(MAX_DRAIN as usize))
-                .map_err(|_| RequestError::internal("readiness drain size exceeds uint32"))?;
+                .ok()
+                .ok_or_else(|| RequestError::internal("readiness drain size exceeds uint32"))?;
             let session = server.session_ref()?;
             let preview = session.preview_events_handle(maximum).map_err(map_binding)?;
             let preview_witnesses = event_witnesses(&preview);
             let publication_micros = ReadinessProbe::publication_timestamps(session, &preview)?;
             let worker_completions = ReadinessProbe::completion_receipts(session, &preview)?;
-            let events =
-                session
-                    .drain_events_handle(u32::try_from(preview.len()).map_err(|_| {
-                        RequestError::internal("readiness event count exceeds uint32")
-                    })?)
-                    .map_err(map_binding)?;
+            let events = session
+                .drain_events_handle(u32::try_from(preview.len()).ok().ok_or_else(|| {
+                    RequestError::internal("readiness event count exceeds uint32")
+                })?)
+                .map_err(map_binding)?;
             if !event_witnesses_match(&events, &preview_witnesses) {
                 return Err(RequestError::internal(
                     "event queue changed between readiness preview and drain",
@@ -446,7 +448,8 @@ pub(crate) fn acknowledge_readiness(
         }
         if pending_output > 0 {
             let maximum = u32::try_from(pending_output.min(MAX_CAPTURE_BYTES))
-                .map_err(|_| RequestError::internal("readiness output size exceeds uint32"))?;
+                .ok()
+                .ok_or_else(|| RequestError::internal("readiness output size exceeds uint32"))?;
             let output = server.session_ref()?.drain_output_handle(maximum).map_err(map_binding)?;
             if output.is_empty() {
                 return Err(RequestError::internal(

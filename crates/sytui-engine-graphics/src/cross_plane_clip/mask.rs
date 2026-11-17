@@ -55,7 +55,7 @@ impl CrossPlaneClipMask {
     ) -> Result<Self, CrossPlaneClipError> {
         let pixels = mask_pixel_count(bounds)?;
         let mut data = Vec::new();
-        data.try_reserve_exact(pixels).map_err(|_| {
+        data.try_reserve_exact(pixels).ok().ok_or_else(|| {
             CrossPlaneClipError::new(
                 CrossPlaneClipErrorKind::LimitExceeded,
                 format!("cross-plane rounded clip mask allocation exceeds {MAX_CROSS_PLANE_MASK_BYTES} bytes"),
@@ -216,27 +216,29 @@ impl CrossPlaneClipMask {
             }
             return Ok(());
         }
-        let width = usize::try_from(self.width()).map_err(|_| {
+        let width = usize::try_from(self.width()).ok().ok_or_else(|| {
             CrossPlaneClipError::overflow("cross-plane mask width cannot be indexed")
         })?;
         let left =
             usize::try_from(i64::from(target.x).checked_sub(i64::from(self.bounds.x)).ok_or_else(
                 || CrossPlaneClipError::overflow("cross-plane mask horizontal offset overflowed"),
             )?)
-            .map_err(|_| {
+            .ok()
+            .ok_or_else(|| {
                 CrossPlaneClipError::overflow("cross-plane mask horizontal offset overflowed")
             })?;
         let top =
             usize::try_from(i64::from(target.y).checked_sub(i64::from(self.bounds.y)).ok_or_else(
                 || CrossPlaneClipError::overflow("cross-plane mask vertical offset overflowed"),
             )?)
-            .map_err(|_| {
+            .ok()
+            .ok_or_else(|| {
                 CrossPlaneClipError::overflow("cross-plane mask vertical offset overflowed")
             })?;
         let surface_origin = surface.origin();
         for y in 0..target.height {
             let mask_y = top
-                .checked_add(usize::try_from(y).map_err(|_| {
+                .checked_add(usize::try_from(y).ok().ok_or_else(|| {
                     CrossPlaneClipError::overflow("cross-plane mask vertical index overflowed")
                 })?)
                 .ok_or_else(|| {
@@ -252,12 +254,13 @@ impl CrossPlaneClipMask {
                         )
                     })?,
             )
-            .map_err(|_| {
+            .ok()
+            .ok_or_else(|| {
                 CrossPlaneClipError::overflow("cross-plane surface vertical index overflowed")
             })?;
             for x in 0..target.width {
                 let mask_x = left
-                    .checked_add(usize::try_from(x).map_err(|_| {
+                    .checked_add(usize::try_from(x).ok().ok_or_else(|| {
                         CrossPlaneClipError::overflow(
                             "cross-plane mask horizontal index overflowed",
                         )
@@ -286,7 +289,8 @@ impl CrossPlaneClipMask {
                             )
                         })?,
                 )
-                .map_err(|_| {
+                .ok()
+                .ok_or_else(|| {
                     CrossPlaneClipError::overflow("cross-plane surface horizontal index overflowed")
                 })?;
                 let destination = surface.pixel_mut(surface_x, surface_y).ok_or_else(|| {

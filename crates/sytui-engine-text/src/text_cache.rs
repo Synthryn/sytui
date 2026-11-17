@@ -201,7 +201,8 @@ impl TextCache {
         profile: UnicodeProfile,
     ) -> Result<TextRunBuffer, TextCacheError> {
         crate::unicode::validate_unicode_profile(profile)
-            .map_err(|_| TextCacheError::Runs(TextRunError::InvalidProfile))?;
+            .ok()
+            .ok_or_else(|| TextCacheError::Runs(TextRunError::InvalidProfile))?;
         validate_runs(runs)?;
         let payload = run_payload(runs);
         let key = CacheKey::payload(CacheKind::Runs, payload, profile);
