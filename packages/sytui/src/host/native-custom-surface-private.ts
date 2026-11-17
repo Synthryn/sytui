@@ -72,14 +72,12 @@ export interface NativeCustomSurfaceSessionAdapter {
   readonly render: (request: NativeCustomSurfaceRequest) => unknown;
 }
 
-const SAFE_OBJECT_FREEZE = Object.freeze;
-const SAFE_WEAK_MAP = WeakMap;
-const NATIVE_CUSTOM_SURFACE_REQUEST_DESCRIPTORS = new SAFE_WEAK_MAP<object, object>();
-const NATIVE_CUSTOM_SURFACE_SESSION_ADAPTERS = new SAFE_WEAK_MAP<
+const NATIVE_CUSTOM_SURFACE_REQUEST_DESCRIPTORS = new WeakMap<object, object>();
+const NATIVE_CUSTOM_SURFACE_SESSION_ADAPTERS = new WeakMap<
   object,
   NativeCustomSurfaceSessionAdapter
 >();
-const NATIVE_CUSTOM_SURFACE_RECEIPT_OPERATIONS = new SAFE_WEAK_MAP<
+const NATIVE_CUSTOM_SURFACE_RECEIPT_OPERATIONS = new WeakMap<
   object,
   Readonly<{ readonly receipt: unknown; readonly request: NativeCustomSurfaceRenderRequest }>
 >();
@@ -126,7 +124,7 @@ export function createNativeCustomSurfaceReceiptOperation(
   receipt: unknown,
   request: NativeCustomSurfaceRenderRequest,
 ): NativeCustomSurfaceReceiptOperation {
-  const operation = SAFE_OBJECT_FREEZE({});
+  const operation = Object.freeze({});
   NATIVE_CUSTOM_SURFACE_RECEIPT_OPERATIONS.set(operation, { receipt, request });
   return operation;
 }

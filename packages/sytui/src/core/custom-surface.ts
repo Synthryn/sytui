@@ -7,14 +7,6 @@ import { normalizeCustomSurfaceContent } from "./custom-surface-native.ts";
 import type { StyleAttribute } from "./style.ts";
 import { DEFAULT_UNICODE_PROFILE, type UnicodeProfileId } from "./unicode-profile.ts";
 
-const SAFE_OBJECT_FREEZE = Object.freeze;
-const SAFE_OBJECT_GET_OWN_PROPERTY_DESCRIPTOR = Object.getOwnPropertyDescriptor;
-const SAFE_OBJECT_GET_OWN_PROPERTY_DESCRIPTORS = Object.getOwnPropertyDescriptors;
-const SAFE_OBJECT_PROTOTYPE = Object.prototype;
-const SAFE_NUMBER_IS_SAFE_INTEGER = Number.isSafeInteger;
-const SAFE_REFLECT_GET_PROTOTYPE_OF = Reflect.getPrototypeOf;
-const SAFE_REFLECT_OWN_KEYS = Reflect.ownKeys;
-
 const MAX_ALT_LENGTH = 16_384;
 const MAX_DEFAULT_RUNS = 4_096;
 const MAX_DEFAULT_CELLS = 65_536;
@@ -26,7 +18,7 @@ const I32_MAX = 2_147_483_647;
 const U32_MAX = 4_294_967_295;
 const IDENTIFIER_PATTERN = /^[A-Za-z0-9@][A-Za-z0-9@._:+/-]{0,127}$/u;
 
-export const CUSTOM_SURFACE_DEFAULT_LIMITS = SAFE_OBJECT_FREEZE({
+export const CUSTOM_SURFACE_DEFAULT_LIMITS = Object.freeze({
   maxCells: MAX_DEFAULT_CELLS,
   maxOutputSpans: MAX_DEFAULT_OUTPUT_SPANS,
   maxRuns: MAX_DEFAULT_RUNS,
@@ -250,12 +242,12 @@ export function createCustomSurface<Slot>(
         }
         try {
           const normalizedOptions = normalizeRenderOptions(renderOptions);
-          const context = SAFE_OBJECT_FREEZE({
+          const context = Object.freeze({
             clip: normalizedOptions.clip,
             fallbackText,
             origin: normalizedOptions.origin,
             profile: normalizedOptions.profile,
-            viewport: SAFE_OBJECT_FREEZE({
+            viewport: Object.freeze({
               columns: normalizedOptions.columns,
               rows: normalizedOptions.rows,
             }),
@@ -283,7 +275,7 @@ export function createCustomSurface<Slot>(
           callbackInvoked = capturedOptions.onDispose !== undefined;
           capturedOptions.onDispose?.();
           disposalResult = customSurfaceSuccess(
-            SAFE_OBJECT_FREEZE({ disposed: true, callbackInvoked }) as CustomSurfaceDisposalReceipt,
+            Object.freeze({ disposed: true, callbackInvoked }) as CustomSurfaceDisposalReceipt,
           );
         } catch (cause: unknown) {
           disposalResult = customSurfaceFailure(cause);
@@ -291,7 +283,7 @@ export function createCustomSurface<Slot>(
         return disposalResult;
       },
     };
-    return customSurfaceSuccess(SAFE_OBJECT_FREEZE(surface));
+    return customSurfaceSuccess(Object.freeze(surface));
   } catch (cause: unknown) {
     return customSurfaceFailure(cause);
   }
@@ -320,7 +312,7 @@ function captureOptions<Slot>(
     invalid("a custom surface disposal callback", "non-function");
   }
   const limits = normalizeLimits(optionalCapturedValue(descriptors, "limits"));
-  return SAFE_OBJECT_FREEZE({
+  return Object.freeze({
     alt,
     limits,
     onDispose: onDisposeValue,
@@ -334,14 +326,14 @@ function captureDataDescriptors(value: unknown, label: string): DataDescriptorRe
     invalid(`a plain object for ${label}`, value === null ? "null" : typeof value);
   }
 
-  const prototype = SAFE_REFLECT_GET_PROTOTYPE_OF(value);
-  if (prototype !== SAFE_OBJECT_PROTOTYPE && prototype !== null) {
+  const prototype = Reflect.getPrototypeOf(value);
+  if (prototype !== Object.prototype && prototype !== null) {
     invalid(`a plain object for ${label}`, "non-plain object");
   }
 
-  const descriptors = SAFE_OBJECT_GET_OWN_PROPERTY_DESCRIPTORS(value);
-  for (const key of SAFE_REFLECT_OWN_KEYS(descriptors)) {
-    const descriptor = SAFE_OBJECT_GET_OWN_PROPERTY_DESCRIPTOR(descriptors, key);
+  const descriptors = Object.getOwnPropertyDescriptors(value);
+  for (const key of Reflect.ownKeys(descriptors)) {
+    const descriptor = Object.getOwnPropertyDescriptor(descriptors, key);
     if (!isDataPropertyDescriptor(descriptor)) {
       invalid(`data properties for ${label}`, "accessor");
     }
@@ -378,7 +370,7 @@ function requiredCapturedValue(
 }
 
 function optionalCapturedValue(descriptors: DataDescriptorRecord, key: string): unknown {
-  const descriptor = SAFE_OBJECT_GET_OWN_PROPERTY_DESCRIPTOR(descriptors, key);
+  const descriptor = Object.getOwnPropertyDescriptor(descriptors, key);
   if (!isDataPropertyDescriptor(descriptor)) return undefined;
   const sourceDescriptor = descriptor.value;
   return isDataPropertyDescriptor(sourceDescriptor) ? sourceDescriptor.value : undefined;
@@ -404,12 +396,12 @@ function normalizeLimits(input: unknown): Readonly<Required<CustomSurfaceLimits>
     "maxTextUnits",
   ] as const) {
     const value = limits[label];
-    if (!SAFE_NUMBER_IS_SAFE_INTEGER(value) || value < 0 || value > U32_MAX) {
+    if (!Number.isSafeInteger(value) || value < 0 || value > U32_MAX) {
       unsafe(label, value);
     }
     limits[label] = Math.min(value, CUSTOM_SURFACE_DEFAULT_LIMITS[label]);
   }
-  return SAFE_OBJECT_FREEZE(limits);
+  return Object.freeze(limits);
 }
 
 function capturedLimit(
@@ -424,7 +416,7 @@ function capturedLimit(
 }
 
 function customSurfaceSuccess<Value>(value: Value): ContractResult<Value> {
-  return SAFE_OBJECT_FREEZE({ ok: true, value });
+  return Object.freeze({ ok: true, value });
 }
 
 function isDataPropertyDescriptor(value: unknown): value is DataPropertyDescriptor {
@@ -462,7 +454,7 @@ function normalizeRenderOptions(options: CustomSurfaceRenderOptions): Normalized
     width: options.columns,
     height: options.rows,
   });
-  return SAFE_OBJECT_FREEZE({
+  return Object.freeze({
     clip: intersected,
     columns: options.columns,
     origin,
@@ -487,12 +479,12 @@ function normalizeRenderDescriptor(
   limits: Required<CustomSurfaceLimits>,
 ): CustomSurfaceRenderDescriptor {
   const normalizedContent = normalizeCustomSurfaceContent(content, limits);
-  const descriptor: CustomSurfaceRenderDescriptor = SAFE_OBJECT_FREEZE({
+  const descriptor: CustomSurfaceRenderDescriptor = Object.freeze({
     alt,
     content: normalizedContent,
     context,
     kind: "custom-surface-render",
-    limits: SAFE_OBJECT_FREEZE(limits),
+    limits: Object.freeze(limits),
     protocol,
   });
   registerCustomSurfaceDescriptor(descriptor, {
@@ -518,12 +510,12 @@ function validateIdentifier(value: string, label: string): void {
 }
 
 function validateDimension(value: number, label: string): void {
-  if (!SAFE_NUMBER_IS_SAFE_INTEGER(value) || value < 0) unsafe(label, value);
+  if (!Number.isSafeInteger(value) || value < 0) unsafe(label, value);
   if (value > U32_MAX) unsafe(label, value);
 }
 
 function validateCoordinate(value: number, label: string): void {
-  if (!SAFE_NUMBER_IS_SAFE_INTEGER(value)) unsafe(label, value);
+  if (!Number.isSafeInteger(value)) unsafe(label, value);
   if (value < I32_MIN || value > I32_MAX) unsafe(label, value);
 }
 
@@ -531,20 +523,19 @@ function normalizePoint(value: CustomSurfacePoint, label: string): CustomSurface
   if (value === null || typeof value !== "object") invalid(`a ${label} point`, "non-object");
   validateCoordinate(value.column, `${label} column`);
   validateCoordinate(value.row, `${label} row`);
-  return SAFE_OBJECT_FREEZE({ column: value.column, row: value.row });
+  return Object.freeze({ column: value.column, row: value.row });
 }
 
 function normalizeRect(value: CustomSurfaceRect, label: string): CustomSurfaceRect {
   if (value === null || typeof value !== "object") invalid(`a ${label} rectangle`, "non-object");
   validateCoordinate(value.column, `${label} column`);
   validateCoordinate(value.row, `${label} row`);
-  if (!SAFE_NUMBER_IS_SAFE_INTEGER(value.width) || value.width < 0)
-    unsafe(`${label} width`, value.width);
-  if (!SAFE_NUMBER_IS_SAFE_INTEGER(value.height) || value.height < 0)
+  if (!Number.isSafeInteger(value.width) || value.width < 0) unsafe(`${label} width`, value.width);
+  if (!Number.isSafeInteger(value.height) || value.height < 0)
     unsafe(`${label} height`, value.height);
   if (value.width > U32_MAX) unsafe(`${label} width`, value.width);
   if (value.height > U32_MAX) unsafe(`${label} height`, value.height);
-  return SAFE_OBJECT_FREEZE({
+  return Object.freeze({
     column: value.column,
     height: value.height,
     row: value.row,
@@ -559,7 +550,7 @@ function intersectRect(left: CustomSurfaceRect, right: CustomSurfaceRect): Custo
   const endRow = Math.min(left.row + left.height, right.row + right.height);
   const width = Math.max(0, endColumn - startColumn);
   const height = Math.max(0, endRow - startRow);
-  return SAFE_OBJECT_FREEZE({
+  return Object.freeze({
     column: width === 0 ? Math.min(startColumn, right.column + right.width) : startColumn,
     height,
     row: height === 0 ? Math.min(startRow, right.row + right.height) : startRow,
@@ -586,10 +577,10 @@ function fallbackSnapshot(
     const normalized: NormalizedRenderOptions = isNormalizedRenderOptions(options)
       ? options
       : normalizeRenderOptions(options);
-    const snapshot = SAFE_OBJECT_FREEZE({
+    const snapshot = Object.freeze({
       accessibleText: customSurfaceFallbackText(protocol, alt),
       alt,
-      cells: SAFE_OBJECT_FREEZE([]),
+      cells: Object.freeze([]),
       clipped: false,
       clip: normalized.clip,
       columns: normalized.columns,
@@ -601,7 +592,7 @@ function fallbackSnapshot(
       profile: normalized.profile,
       protocol,
       rows: normalized.rows,
-      runs: SAFE_OBJECT_FREEZE([]),
+      runs: Object.freeze([]),
       status: "fallback",
     });
     return customSurfaceSuccess(snapshot);

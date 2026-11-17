@@ -92,6 +92,7 @@ export function withInstanceToken(
   });
 }
 
+// Process-wide uniqueness counter for generated token namespaces; carries no app state.
 let tokenNamespaceSequence = 0n;
 
 export function defaultTokenNamespace(): string {

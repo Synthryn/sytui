@@ -243,34 +243,41 @@ describe("config", () => {
   });
 
   describe("run()", () => {
-    it("runs two apps in one process with their own id, config and log entry", async () => {
+    it("runs two apps in one process without cross-talk", async () => {
       vi.stubEnv("SYTUI_LOG", "");
       const root = project({ "package.json": "{}", "main.js": "" });
       directories.push(root);
-      const logs = [join(root, "a.jsonl"), join(root, "b.jsonl")];
-      const start = (id: string | undefined, frameBudgetMs: number, file: string) => {
-        const { advanced } = appOptions(new TestInput(), new TestOutput());
-        return run(createElement("text", null, "hi"), {
+      const start = (id: string | undefined, text: string, frameBudgetMs: number) => {
+        const output = new TestOutput();
+        const { advanced } = appOptions(new TestInput(), output);
+        const handle = run(createElement("text", null, text), {
           ...(id === undefined ? {} : { id }),
           advanced: advanced ?? {},
           frameBudgetMs,
-          logging: { level: "trace", file },
+          logging: { level: "trace", file: join(root, `${text}.jsonl`) },
         });
+        return { handle, output };
       };
-      const first = start("first", 5, logs[0] ?? "");
-      const second = start(undefined, 7, logs[1] ?? "");
-      expect(first.id).toBe("first");
-      expect(second.id).not.toBe(first.id);
-      expect(() => start("first", 1, logs[0] ?? "")).toThrow(/already running/u);
-      expect((await first.config).frameBudgetMs).toBe(5);
-      expect((await second.config).frameBudgetMs).toBe(7);
-      expect(logSetting()).toBe(`trace,file=${logs[0]}`);
-      first.exit();
-      console.log("A", await first.waitUntilExit().then(()=>"ok", (e)=>String(e.cause?.cause ?? e.cause ?? e)));
-      console.log("B", await Promise.race([second.waitUntilExit().then(()=>"ok", (e)=>String(e.cause ?? e)), new Promise((r)=>setTimeout(()=>r("pending"),500))]));
-      expect(logSetting()).toBe(`trace,file=${logs[1]}`);
-      second.exit();
-      await second.waitUntilExit();
+      const first = start("first", "alpha", 5);
+      const second = start(undefined, "beta", 7);
+      expect(first.handle.id).toBe("first");
+      expect(second.handle.id).not.toBe("first");
+      expect(() => start("first", "gamma", 1)).toThrow(/already running/u);
+      expect((await first.handle.config).frameBudgetMs).toBe(5);
+      expect((await second.handle.config).frameBudgetMs).toBe(7);
+      const printed = (output: TestOutput) => Buffer.from(output.bytes).toString("utf8");
+      await vi.waitFor(() => {
+        expect(printed(first.output)).toContain("alpha");
+        expect(printed(second.output)).toContain("beta");
+      });
+      expect(printed(first.output)).not.toContain("beta");
+      expect(printed(second.output)).not.toContain("alpha");
+      expect(logSetting()).toBe(`trace,file=${join(root, "alpha.jsonl")}`);
+      first.handle.exit();
+      await first.handle.waitUntilExit();
+      expect(logSetting()).toBe(`trace,file=${join(root, "beta.jsonl")}`);
+      second.handle.exit();
+      await second.handle.waitUntilExit();
       expect(logSetting()).toBe("");
     });
 

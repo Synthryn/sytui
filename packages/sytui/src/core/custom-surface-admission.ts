@@ -25,19 +25,6 @@ import {
   type UnicodeProfileId,
 } from "./unicode-profile.ts";
 
-const SAFE_ARRAY_IS_ARRAY = Array.isArray;
-const SAFE_ARRAY_TO_SORTED: {
-  <Value>(this: readonly Value[], compare: (left: Value, right: Value) => number): Value[];
-} = Array.prototype.toSorted;
-const SAFE_MAP = Map;
-const SAFE_NUMBER_IS_SAFE_INTEGER = Number.isSafeInteger;
-const SAFE_OBJECT_FREEZE = Object.freeze;
-const SAFE_OBJECT_GET_OWN_PROPERTY_DESCRIPTOR = Object.getOwnPropertyDescriptor;
-const SAFE_OBJECT_PROTOTYPE = Object.prototype;
-const SAFE_REFLECT_GET_PROTOTYPE_OF = Reflect.getPrototypeOf;
-const SAFE_TEXT_ENCODER = TextEncoder;
-const SAFE_WEAK_SET = WeakSet;
-
 const MAX_DIMENSION = 32_768;
 const MAX_ALT_LENGTH = 16_384;
 const MAX_OWNER_LENGTH = 128;
@@ -49,7 +36,7 @@ const MAX_TEXT_BYTES = 4_194_304;
 const IDENTIFIER_PATTERN = /^[A-Za-z0-9@][A-Za-z0-9@._:+/-]{0,127}$/u;
 const STYLE_ATTRIBUTES = ["bold", "dim", "inverse", "italic", "underline"] as const;
 const STYLE_ATTRIBUTE_SET = new Set<string>(STYLE_ATTRIBUTES);
-const TEXT_ENCODER = new SAFE_TEXT_ENCODER();
+const TEXT_ENCODER = new TextEncoder();
 interface SnapshotRecord {
   readonly [key: string]: unknown;
 }
@@ -90,7 +77,7 @@ interface AdmissionState {
   textUnits: number;
 }
 
-const USED_NATIVE_CAPABILITIES = new SAFE_WEAK_SET<object>();
+const USED_NATIVE_CAPABILITIES = new WeakSet<object>();
 
 function isObjectLike(value: unknown): value is object {
   return value !== null && (typeof value === "object" || typeof value === "function");
@@ -159,7 +146,7 @@ export function admitCustomSurfaceSnapshot(
   }
 
   const state: AdmissionState = {
-    occupied: new SAFE_MAP<number, SnapshotInterval[]>(),
+    occupied: new Map<number, SnapshotInterval[]>(),
     outputSpans: 0,
     textBytes: 0,
     textUnits: 0,
@@ -192,10 +179,10 @@ export function admitCustomSurfaceSnapshot(
     invalid("accessible text matching custom surface content", accessibleText);
   }
   validateSnapshotStatus(metadata, cells, runs);
-  const admitted: CustomSurfaceSnapshot = SAFE_OBJECT_FREEZE({
+  const admitted: CustomSurfaceSnapshot = Object.freeze({
     accessibleText,
     alt: metadata.alt,
-    cells: SAFE_OBJECT_FREEZE(cells),
+    cells: Object.freeze(cells),
     clipped: metadata.clipped,
     clip: metadata.clip,
     columns: metadata.columns,
@@ -207,7 +194,7 @@ export function admitCustomSurfaceSnapshot(
     profile: metadata.profile,
     protocol: metadata.protocol,
     rows: metadata.rows,
-    runs: SAFE_OBJECT_FREEZE(runs),
+    runs: Object.freeze(runs),
     status: metadata.status,
   });
   return admitted;
@@ -259,7 +246,7 @@ function readSnapshotMetadata(
     "malformedTextClusters",
     "custom surface malformed text count",
   );
-  if (!SAFE_NUMBER_IS_SAFE_INTEGER(malformedTextClusters) || malformedTextClusters < 0) {
+  if (!Number.isSafeInteger(malformedTextClusters) || malformedTextClusters < 0) {
     unsafe("custom surface malformed text count", malformedTextClusters);
   }
   if (malformedTextClusters > MAX_TEXT_UNITS) {
@@ -379,12 +366,12 @@ function readNativeEvidence(
     MAX_OUTPUT_SPANS,
   );
   const spans = rawSpans.map((entry, index) => normalizeNativeSpan(entry, index));
-  return SAFE_OBJECT_FREEZE({
+  return Object.freeze({
     columns,
     frameHash,
     profile,
     rows,
-    spans: SAFE_OBJECT_FREEZE(spans),
+    spans: Object.freeze(spans),
   });
 }
 
@@ -415,7 +402,7 @@ function normalizeNativeSpan(value: unknown, index: number): CustomSurfaceNative
   validateCoordinate(row, `native custom surface span ${index} row`);
   validateNativeWidth(width, `native custom surface span ${index} width`, MAX_DIMENSION);
   if (text.length === 0) invalid("non-empty native custom surface span text", "empty");
-  return SAFE_OBJECT_FREEZE({ column, row, text, width });
+  return Object.freeze({ column, row, text, width });
 }
 
 function validateSnapshotStatus(
@@ -445,15 +432,14 @@ function snapshotRecordValue(value: unknown, label: string): SnapshotRecord {
 }
 
 function isSnapshotRecord(value: unknown): value is SnapshotRecord {
-  if (value === null || typeof value !== "object" || SAFE_ARRAY_IS_ARRAY(value)) return false;
+  if (value === null || typeof value !== "object" || Array.isArray(value)) return false;
   return (
-    SAFE_REFLECT_GET_PROTOTYPE_OF(value) === SAFE_OBJECT_PROTOTYPE ||
-    SAFE_REFLECT_GET_PROTOTYPE_OF(value) === null
+    Reflect.getPrototypeOf(value) === Object.prototype || Reflect.getPrototypeOf(value) === null
   );
 }
 
 function snapshotProperty(record: SnapshotRecord, key: string): unknown {
-  const descriptor = SAFE_OBJECT_GET_OWN_PROPERTY_DESCRIPTOR(record, key);
+  const descriptor = Object.getOwnPropertyDescriptor(record, key);
   if (descriptor === undefined) return undefined;
   if (!("value" in descriptor)) invalid(`a data property for custom surface ${key}`, "accessor");
   return descriptor.value;
@@ -482,7 +468,7 @@ function normalizeSnapshotPoint(
   const row = requiredSnapshotNumber(point, "row", `${label} row`);
   validateCoordinate(column, `${label} column`);
   validateCoordinate(row, `${label} row`);
-  return SAFE_OBJECT_FREEZE({ column, row });
+  return Object.freeze({ column, row });
 }
 
 function normalizeSnapshotRect(value: unknown, label: string): CustomSurfaceRect {
@@ -493,18 +479,18 @@ function normalizeSnapshotRect(value: unknown, label: string): CustomSurfaceRect
   const height = requiredSnapshotNumber(rect, "height", `${label} height`);
   validateCoordinate(column, `${label} column`);
   validateCoordinate(row, `${label} row`);
-  if (!SAFE_NUMBER_IS_SAFE_INTEGER(width) || width < 0) unsafe(`${label} width`, width);
-  if (!SAFE_NUMBER_IS_SAFE_INTEGER(height) || height < 0) unsafe(`${label} height`, height);
+  if (!Number.isSafeInteger(width) || width < 0) unsafe(`${label} width`, width);
+  if (!Number.isSafeInteger(height) || height < 0) unsafe(`${label} height`, height);
   if (width > MAX_DIMENSION) limit(`${label} width`, width);
   if (height > MAX_DIMENSION) limit(`${label} height`, height);
-  return SAFE_OBJECT_FREEZE({ column, height, row, width });
+  return Object.freeze({ column, height, row, width });
 }
 
 function readSnapshotArray(value: unknown, label: string, maximum: number): readonly unknown[] {
-  if (!SAFE_ARRAY_IS_ARRAY(value)) {
+  if (!Array.isArray(value)) {
     invalid(`an array for ${label}`, value === null ? "null" : typeof value);
   }
-  const descriptor = SAFE_OBJECT_GET_OWN_PROPERTY_DESCRIPTOR(value, "length");
+  const descriptor = Object.getOwnPropertyDescriptor(value, "length");
   if (
     descriptor === undefined ||
     !("value" in descriptor) ||
@@ -512,13 +498,13 @@ function readSnapshotArray(value: unknown, label: string, maximum: number): read
   ) {
     invalid(`a data length for ${label}`, "accessor");
   }
-  if (!SAFE_NUMBER_IS_SAFE_INTEGER(descriptor.value) || descriptor.value < 0) {
+  if (!Number.isSafeInteger(descriptor.value) || descriptor.value < 0) {
     unsafe(`${label} length`, descriptor.value);
   }
   if (descriptor.value > maximum) limit(label, descriptor.value);
   const entries: unknown[] = [];
   for (let index = 0; index < descriptor.value; index += 1) {
-    const entry = SAFE_OBJECT_GET_OWN_PROPERTY_DESCRIPTOR(value, String(index));
+    const entry = Object.getOwnPropertyDescriptor(value, String(index));
     if (entry === undefined || !("value" in entry)) {
       invalid(`dense ${label}`, `missing or accessor entry ${index}`);
     }
@@ -547,7 +533,7 @@ function admitSnapshotCell(
   reserve(state, row, column, width);
   pushOutput(state, output.length + 1);
   output.push(
-    SAFE_OBJECT_FREEZE({
+    Object.freeze({
       column,
       hitOwner: normalizeHitOwner(snapshotProperty(cell, "hitOwner")),
       row,
@@ -579,7 +565,7 @@ function admitSnapshotRun(
   reserve(state, row, column, width);
   pushOutput(state, output.length + 1);
   output.push(
-    SAFE_OBJECT_FREEZE({
+    Object.freeze({
       column,
       hitOwner: normalizeHitOwner(snapshotProperty(run, "hitOwner")),
       row,
@@ -592,7 +578,7 @@ function admitSnapshotRun(
 }
 
 function validateNativeWidth(value: number, label: string, maximum: number): void {
-  if (!SAFE_NUMBER_IS_SAFE_INTEGER(value) || value < 1 || value > maximum) unsafe(label, value);
+  if (!Number.isSafeInteger(value) || value < 1 || value > maximum) unsafe(label, value);
 }
 
 function addTextBudget(state: AdmissionState, text: string): void {
@@ -615,8 +601,8 @@ function validateTextBudget(text: string, label: string): void {
 
 function normalizeSnapshotStyle(value: unknown): CustomSurfaceResolvedStyle {
   if (value === undefined) {
-    return SAFE_OBJECT_FREEZE({
-      attributes: SAFE_OBJECT_FREEZE([]),
+    return Object.freeze({
+      attributes: Object.freeze([]),
       background: "default",
       foreground: "default",
     });
@@ -643,8 +629,8 @@ function normalizeSnapshotStyle(value: unknown): CustomSurfaceResolvedStyle {
     }
     throw cause;
   }
-  return SAFE_OBJECT_FREEZE({
-    attributes: SAFE_OBJECT_FREEZE(attributes),
+  return Object.freeze({
+    attributes: Object.freeze(attributes),
     background: normalizedBackground,
     foreground: normalizedForeground,
   });
@@ -652,8 +638,8 @@ function normalizeSnapshotStyle(value: unknown): CustomSurfaceResolvedStyle {
 
 function normalizeSnapshotAttributes(value: unknown): StyleAttribute[] {
   if (value === undefined) return [];
-  if (!SAFE_ARRAY_IS_ARRAY(value)) invalid("a style attribute array", typeof value);
-  const descriptor = SAFE_OBJECT_GET_OWN_PROPERTY_DESCRIPTOR(value, "length");
+  if (!Array.isArray(value)) invalid("a style attribute array", typeof value);
+  const descriptor = Object.getOwnPropertyDescriptor(value, "length");
   if (
     descriptor === undefined ||
     !("value" in descriptor) ||
@@ -661,13 +647,13 @@ function normalizeSnapshotAttributes(value: unknown): StyleAttribute[] {
   ) {
     invalid("a data style attribute length", "accessor");
   }
-  if (!SAFE_NUMBER_IS_SAFE_INTEGER(descriptor.value) || descriptor.value < 0) {
+  if (!Number.isSafeInteger(descriptor.value) || descriptor.value < 0) {
     unsafe("style attributes length", descriptor.value);
   }
   if (descriptor.value > MAX_STYLE_ATTRIBUTES) limit("style attributes", descriptor.value);
   const attributes: StyleAttribute[] = [];
   for (let index = 0; index < descriptor.value; index += 1) {
-    const attributeDescriptor = SAFE_OBJECT_GET_OWN_PROPERTY_DESCRIPTOR(value, String(index));
+    const attributeDescriptor = Object.getOwnPropertyDescriptor(value, String(index));
     const attribute =
       typeof attributeDescriptor?.value === "string" ? attributeDescriptor.value : undefined;
     if (
@@ -705,12 +691,12 @@ function validateIdentifier(value: string, label: string): void {
 }
 
 function validateDimension(value: number, label: string, maximum: number): void {
-  if (!SAFE_NUMBER_IS_SAFE_INTEGER(value) || value < 0) unsafe(label, value);
+  if (!Number.isSafeInteger(value) || value < 0) unsafe(label, value);
   if (value > MAX_DIMENSION || value > maximum) limit(label, value);
 }
 
 function validateCoordinate(value: number, label: string): void {
-  if (!SAFE_NUMBER_IS_SAFE_INTEGER(value)) unsafe(label, value);
+  if (!Number.isSafeInteger(value)) unsafe(label, value);
   if (Math.abs(value) > MAX_DIMENSION) limit(label, value);
 }
 
@@ -797,17 +783,9 @@ function accessibleTextForSnapshot(
   runs: readonly CustomSurfaceRenderedRun[],
   fallbackText: string,
 ): string {
-  const entries = safeToSorted(
-    [...cells, ...runs],
+  const entries = [...cells, ...runs].toSorted(
     (left, right) => left.row - right.row || left.column - right.column,
   );
   const text = entries.map((entry) => entry.text).join("");
   return text.length > 0 ? text : fallbackText;
-}
-
-function safeToSorted<Value>(
-  values: readonly Value[],
-  compare: (left: Value, right: Value) => number,
-): Value[] {
-  return SAFE_ARRAY_TO_SORTED.call<readonly Value[], [typeof compare], Value[]>(values, compare);
 }

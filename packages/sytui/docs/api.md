@@ -474,6 +474,15 @@ smallest surface that meets the application need. Do not import host route,
 parser, writer or session constructors into an app: those lower-level modules
 remain implementation details until a future public contract says otherwise.
 
+Hosting remote users: an application can host SyTUI sessions for remote users over an SSH server
+library it supplies (`createSshSessionServer`, `createSshRemoteSession`). It bridges a caller-owned
+duplex channel to a session and is not an SSH client: authentication, process launch, channel
+ownership and PTY creation stay with the application. A SyTUI app run inside a user's own SSH
+session needs none of this.
+
+Custom surfaces are first-party code: the application supplies the render function and runs it in its
+own process, so SyTUI validates what it returns (bounds, cell counts, text) but does not sandbox it.
+
 `SytuiResourceProfile` contains the terminal budgets enforced by this facade:
 `outputBytes`, `terminalOperations` and `writeBoundaries`. Runtime, extension
 and persistence budgets are owned by their respective host boundaries and are

@@ -5,10 +5,6 @@ import type {
 } from "./custom-surface.ts";
 import { invalid } from "./custom-surface-errors.ts";
 
-const SAFE_OBJECT_FREEZE = Object.freeze;
-const SAFE_WEAK_MAP = WeakMap;
-const SAFE_WEAK_SET = WeakSet;
-
 export interface CustomSurfaceDescriptorData {
   readonly alt: string;
   readonly content: CustomSurfaceSemanticContent;
@@ -27,10 +23,10 @@ export interface CustomSurfaceNativeReceiptRecord {
   readonly token: object;
 }
 
-const CUSTOM_SURFACE_DESCRIPTORS = new SAFE_WEAK_MAP<object, CustomSurfaceDescriptorData>();
-const NATIVE_SESSION_CAPABILITIES = new SAFE_WEAK_SET<object>();
-const NATIVE_SURFACE_RECEIPTS = new SAFE_WEAK_MAP<object, CustomSurfaceNativeReceiptRecord>();
-const ISSUED_NATIVE_CAPABILITIES = new SAFE_WEAK_SET<object>();
+const CUSTOM_SURFACE_DESCRIPTORS = new WeakMap<object, CustomSurfaceDescriptorData>();
+const NATIVE_SESSION_CAPABILITIES = new WeakSet<object>();
+const NATIVE_SURFACE_RECEIPTS = new WeakMap<object, CustomSurfaceNativeReceiptRecord>();
+const ISSUED_NATIVE_CAPABILITIES = new WeakSet<object>();
 
 /** Retain normalized descriptor data without attaching authority to the descriptor. */
 export function registerCustomSurfaceDescriptor(
@@ -40,7 +36,7 @@ export function registerCustomSurfaceDescriptor(
   if (CUSTOM_SURFACE_DESCRIPTORS.has(descriptor)) {
     invalid("an unregistered custom surface render descriptor", "already registered");
   }
-  CUSTOM_SURFACE_DESCRIPTORS.set(descriptor, SAFE_OBJECT_FREEZE(data));
+  CUSTOM_SURFACE_DESCRIPTORS.set(descriptor, Object.freeze(data));
 }
 
 /** Read normalized descriptor data for the private native adapter. */
@@ -89,8 +85,8 @@ export function registerCustomSurfaceNativeReceipt(
   if (NATIVE_SURFACE_RECEIPTS.has(receipt)) {
     invalid("a single-use native custom surface receipt", "already registered");
   }
-  const token = SAFE_OBJECT_FREEZE({});
-  const capability = SAFE_OBJECT_FREEZE((candidate: object): boolean => candidate === token);
+  const token = Object.freeze({});
+  const capability = Object.freeze((candidate: object): boolean => candidate === token);
   ISSUED_NATIVE_CAPABILITIES.add(capability);
   NATIVE_SURFACE_RECEIPTS.set(receipt, {
     capability,

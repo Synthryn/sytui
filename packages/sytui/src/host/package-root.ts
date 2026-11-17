@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
+// The package location is a fact of the installed files, the same for every app.
 let cachedRoot: string | undefined;
 
 function isSytuiManifest(path: string): boolean {

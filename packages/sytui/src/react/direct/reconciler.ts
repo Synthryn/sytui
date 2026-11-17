@@ -169,6 +169,7 @@ const INACTIVE_GATE: ReactHostFrameGate = Object.freeze({
 });
 /** Bound on settle passes, so a component that always re-renders cannot hang a frame. */
 const MAX_SETTLE_PASSES = 32;
+// React reconciler host protocol: the priority is read and written synchronously inside one render, never across roots.
 let currentUpdatePriority = DefaultEventPriority;
 const hostTransitionContext = createContext<null>(
   null,

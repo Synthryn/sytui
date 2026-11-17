@@ -5,6 +5,7 @@ import {
   type TailwindCompilerOptions,
 } from "./compiler.ts";
 
+// The default theme compiler is immutable and the same for every app.
 let defaultCompiler: Promise<TailwindCompiler> | undefined;
 
 /**

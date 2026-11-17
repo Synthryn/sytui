@@ -141,6 +141,7 @@ const PUBLIC_TYPES: Readonly<Record<string, true>> = {
 const focusTargets = new WeakMap<DirectInstance, DirectFocusTarget>();
 const handles = new WeakMap<DirectInstance, DirectHandle>();
 const instances = new WeakMap<DirectHandle, DirectInstance>();
+// shortcut: the fallback for focus walkers called without an instance is the latest host in the process, so two apps sharing a process share it; upgrade when walkers take an app handle.
 let latestHost: WeakRef<DirectFocusHost> | undefined;
 
 /** Routes `focus()`/`blur()` of the instance's public handle. Weakly held; dies with the instance. */

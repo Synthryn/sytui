@@ -8,6 +8,7 @@ import { cloneNativeSnapshot, sameNativeData } from "./host/native-input-publica
 import type { DirectStyleEvidence } from "./react/index.ts";
 import type { DirectStyleNodes } from "./direct-events.ts";
 
+// One-entry memo keyed by the identity of its inputs, so it is correct for every app sharing it.
 let predictedMemo: {
   readonly artifacts: Pick<
     InputInteractionArtifactSnapshot,

@@ -365,6 +365,7 @@ export class ApprovalQueueController extends ControllerBase<ApprovalQueueSnapsho
   }
 }
 
+// Process-wide uniqueness counter for generated token namespaces; carries no app state.
 let tokenNamespaceSequence = 0n;
 
 function defaultTokenNamespace(): string {
