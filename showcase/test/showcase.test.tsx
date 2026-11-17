@@ -90,10 +90,9 @@ describe("page grouping", () => {
 
   it("leads the Menu page with a trigger that opens the menu", async () => {
     const view = await mount(110, 60, "menu");
-    const before = view.frame();
+    expect(view.queryByRole("menuitem", { name: "Cut" })).toBeNull();
     await view.user.press(view.getByRole("button", { name: "Edit" }));
-    // The open menu covers part of the page, so the frame changes; counting its items would also count the examples below.
-    expect(view.frame()).not.toBe(before);
+    expect(view.queryByRole("menuitem", { name: "Cut" })).not.toBeNull();
   });
 });
 
