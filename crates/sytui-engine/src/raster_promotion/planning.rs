@@ -532,7 +532,7 @@ impl<'a> PlannerAnalysis<'a> {
             if matches!(candidate.node, PaintNode::Image(_)) && cell_background.is_supported() {
                 continue;
             }
-            if self.paints_cells(candidate) {
+            if self.paints_cells(candidate, entry.node) {
                 continue;
             }
             let before = match index.cmp(&text_index) {
@@ -559,14 +559,30 @@ impl<'a> PlannerAnalysis<'a> {
     /// Whether `candidate` is an opaque plain fill outside every opacity group.
     /// Cells paint it, and cells order themselves against cell text: only a
     /// graphic on the pixel plane can end up on the wrong side of the text.
-    fn paints_cells(&self, candidate: &PaintOrderEntry<'a>) -> bool {
-        let PaintNode::Rect(rect) = candidate.node else { return false };
-        if rect.fill.alpha != u8::MAX {
+    /// An opaque unstroked rounded fill whose arcs stay clear of the text box
+    /// is the same fill for that text: cells paint all of it but the corners.
+    fn paints_cells(&self, candidate: &PaintOrderEntry<'a>, text: &PaintNode) -> bool {
+        let rounded = match candidate.node {
+            PaintNode::Rect(rect) => rect.fill.alpha == u8::MAX,
+            PaintNode::RoundedRect(rect) => {
+                let PaintNode::NativeTextAnchor(anchor) = text else { return false };
+                rect.fill.alpha == u8::MAX
+                    && rect.stroke == 0
+                    && crate::paint::arcs_clear_of(rect.bounds, rect.radii, anchor.bounds)
+            }
+            _ => return false,
+        };
+        if !rounded {
             return false;
         }
         let mut context = Some(candidate.context);
         while let Some(id) = context {
-            if self.facts.get(id.get()).is_some_and(|facts| facts.has(FACT_OPACITY)) {
+            let moved = self.facts.get(id.get()).is_some_and(|facts| {
+                facts.has(FACT_OPACITY)
+                    || (matches!(candidate.node, PaintNode::RoundedRect(_))
+                        && facts.has(FACT_TRANSFORM))
+            });
+            if moved {
                 return false;
             }
             context = self.order.context(id).and_then(crate::PaintStackingContext::parent);
