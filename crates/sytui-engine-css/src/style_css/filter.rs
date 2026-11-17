@@ -16,7 +16,7 @@ use super::{
 };
 
 /// Upper bound on the functions of one retained chain (a node's own plus its ancestors').
-pub(crate) const MAX_FILTER_FUNCTIONS: usize = 32;
+pub const MAX_FILTER_FUNCTIONS: usize = 32;
 
 /// One colour filter function with its computed amount.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -56,7 +56,7 @@ impl FilterList {
 }
 
 /// Canonical retained text of a function chain.
-pub(crate) fn chain_text(functions: &[FilterFn]) -> String {
+pub fn chain_text(functions: &[FilterFn]) -> String {
     let mut out = String::new();
     for function in functions {
         if !out.is_empty() {
@@ -78,7 +78,7 @@ pub(crate) fn chain_text(functions: &[FilterFn]) -> String {
 }
 
 /// Parse the retained text of a chain; unknown or malformed entries are skipped.
-pub(crate) fn parse_chain(text: &str) -> Vec<FilterFn> {
+pub fn parse_chain(text: &str) -> Vec<FilterFn> {
     text.split(')')
         .filter_map(|part| {
             let (name, amount) = part.trim().split_once('(')?;
@@ -228,7 +228,7 @@ fn apply_rgb(function: FilterFn, rgb: [f64; 3]) -> [f64; 3] {
     clippy::cast_sign_loss,
     reason = "every channel is clamped to 0..=1 before scaling to a byte"
 )]
-pub(crate) fn apply_chain(functions: &[FilterFn], [r, g, b, a]: [u8; 4]) -> [u8; 4] {
+pub fn apply_chain(functions: &[FilterFn], [r, g, b, a]: [u8; 4]) -> [u8; 4] {
     if a == 0 || functions.is_empty() {
         return [r, g, b, a];
     }

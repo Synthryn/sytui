@@ -6,7 +6,8 @@
   },
   "rust": {
     "sytui-engine-core": ["sytui-protocol"],
-    "sytui-engine": ["sytui-engine-core", "sytui-protocol"],
+    "sytui-engine-css": ["sytui-protocol"],
+    "sytui-engine": ["sytui-engine-core", "sytui-engine-css", "sytui-protocol"],
     "sytui-frontend": ["sytui-engine", "sytui-protocol"],
     "sytui-napi": ["sytui-native-session"],
     "sytui-native-session": ["sytui-engine", "sytui-frontend", "sytui-protocol", "sytui-terminal"],

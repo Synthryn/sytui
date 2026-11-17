@@ -18,7 +18,7 @@ mod transform;
 mod value;
 
 pub use filter::{FilterFn, FilterList};
-pub(crate) use filter::{MAX_FILTER_FUNCTIONS, apply_chain, chain_text, parse_chain};
+pub use filter::{MAX_FILTER_FUNCTIONS, apply_chain, chain_text, parse_chain};
 pub use lower::{declared_custom_properties, lower_programs};
 pub use supports::supports_query;
 pub use value::{

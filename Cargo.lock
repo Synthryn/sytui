@@ -633,6 +633,7 @@ dependencies = [
  "sha2",
  "skrifa",
  "sytui-engine-core",
+ "sytui-engine-css",
  "sytui-protocol",
  "taffy",
  "tiny-skia",
@@ -644,6 +645,13 @@ dependencies = [
 
 [[package]]
 name = "sytui-engine-core"
+version = "0.0.0"
+dependencies = [
+ "sytui-protocol",
+]
+
+[[package]]
+name = "sytui-engine-css"
 version = "0.0.0"
 dependencies = [
  "sytui-protocol",

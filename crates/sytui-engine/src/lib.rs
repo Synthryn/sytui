@@ -67,7 +67,7 @@ mod style_authoring_data;
 mod style_cache;
 mod style_cascade;
 mod style_catalog;
-pub mod style_css;
+pub use sytui_engine_css::style_css;
 mod style_dynamic;
 mod style_environment;
 mod style_extensions;
