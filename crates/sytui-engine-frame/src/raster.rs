@@ -33,6 +33,7 @@ mod path_tests;
 pub(crate) const MAX_RASTER_SHADOW_BLUR_RADIUS: u32 = 64;
 
 /// One premultiplied raster target positioned in absolute device pixels.
+#[derive(Debug)]
 pub struct RasterCanvas {
     pixmap: Pixmap,
     bounds: PaintRect,
@@ -424,7 +425,7 @@ pub fn clip_mask<'a>(
 }
 
 /// One clip contributing to a raster coverage mask.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 pub enum RasterClipShape<'a> {
     Rect(PaintRect),
     Paint(&'a PaintClip),

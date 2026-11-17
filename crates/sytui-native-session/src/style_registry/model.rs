@@ -169,6 +169,10 @@ pub struct NativeStyleRegistryProvenance {
 
 /// Immutable inspection/admission result for a declarative style registry.
 #[cfg_attr(feature = "napi", napi(object))]
+#[expect(
+    missing_debug_implementations,
+    reason = "a field holds a trait object or foreign handle without Debug"
+)]
 pub struct NativeStyleRegistrySnapshot {
     pub registry_contract_id: String,
     pub extension_contract_id: String,

@@ -11,7 +11,7 @@ use super::solver::LayoutTree;
 use super::types::{NodeBox, SolveWork};
 
 /// The previous mapping of a retained tree and the nodes that changed since it was made.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 pub struct MappingBase<'a> {
     pub root: &'a LayoutNode,
     pub dirty: &'a [u64],

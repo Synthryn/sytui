@@ -32,6 +32,7 @@ pub(super) fn next_style_value_compiler_id() -> u64 {
 }
 
 /// Stateful compiler retaining bounded slot indices across utility tokens.
+#[derive(Debug)]
 pub struct StyleValueCompiler<'a> {
     pub(super) catalog: &'a StyleCatalog,
     pub(super) extensions: Option<&'a StyleExtensionRegistry>,

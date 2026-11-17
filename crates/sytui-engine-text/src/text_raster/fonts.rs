@@ -102,6 +102,10 @@ pub(super) struct FaceKey {
 }
 
 /// One face at one weight, ready for shaping and outline drawing.
+#[expect(
+    missing_debug_implementations,
+    reason = "a field holds a trait object or foreign handle without Debug"
+)]
 pub struct LoadedFace {
     pub(super) key: FaceKey,
     pub(super) font: Font,
@@ -145,6 +149,10 @@ struct BundledFamilies {
 }
 
 /// Font database with bundled faces, user paths and optional system fonts.
+#[expect(
+    missing_debug_implementations,
+    reason = "a field holds a trait object or foreign handle without Debug"
+)]
 pub struct FontSystem {
     db: Database,
     bundled: BundledFamilies,

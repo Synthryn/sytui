@@ -9,6 +9,7 @@ pub(crate) struct PreparedPresentation {
 }
 
 /// Completion of a Rust-owned prepared frame presentation or discard.
+#[derive(Debug)]
 pub struct NativePresentationCompletion {
     pub(crate) receiver: Receiver<BindingResult<()>>,
 }
@@ -69,6 +70,10 @@ impl NativeMouseModeLeaseCommand {
 ///
 /// Waiting completes only after the terminal worker writes and flushes the
 /// command, or returns an error when the command cannot complete.
+#[expect(
+    missing_debug_implementations,
+    reason = "a field holds a trait object or foreign handle without Debug"
+)]
 pub struct NativeTerminalControlCompletion {
     receiver: Receiver<BindingResult<()>>,
     state: Arc<Mutex<SessionState>>,

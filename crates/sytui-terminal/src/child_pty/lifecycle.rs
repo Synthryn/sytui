@@ -43,6 +43,10 @@ pub(super) enum ChildPtyEvent {
     clippy::struct_excessive_bools,
     reason = "The owner tracks independent lifecycle, reader, child, and input state."
 )]
+#[expect(
+    missing_debug_implementations,
+    reason = "a field holds a trait object or foreign handle without Debug"
+)]
 pub struct ChildPty {
     pub(super) identity: u64,
     pub(super) options: ChildPtyOptions,

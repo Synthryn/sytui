@@ -7,6 +7,7 @@ use super::{NativeInputEvent, NativeInputParserBatch, NativeInputParserOptions, 
 
 /// Parses terminal bytes supplied by the host into semantic input records.
 #[napi]
+#[derive(Debug)]
 pub struct NativeInputParser {
     inner: core::NativeInputParser,
 }

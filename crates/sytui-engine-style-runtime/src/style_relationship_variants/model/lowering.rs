@@ -572,6 +572,7 @@ impl StyleRelationshipIndex {
 }
 
 /// Compiler facade matching the other style-variant boundaries.
+#[derive(Debug)]
 pub struct StyleRelationshipVariantCompiler<'a> {
     catalog: &'a StyleCatalog,
 }

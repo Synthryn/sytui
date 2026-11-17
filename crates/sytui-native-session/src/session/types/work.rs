@@ -191,6 +191,7 @@ pub(crate) struct OutputRecord {
     pub(crate) offset: usize,
 }
 
+#[derive(Debug)]
 pub struct NativeOutputChunkData {
     pub bytes: Vec<u8>,
     pub transaction: String,

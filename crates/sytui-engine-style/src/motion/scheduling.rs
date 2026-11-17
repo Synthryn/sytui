@@ -13,6 +13,7 @@ use super::validation::{
 };
 
 /// Typed transition/keyframe compiler over the canonical style catalog.
+#[derive(Debug)]
 pub struct MotionCompiler<'a> {
     pub(super) catalog: &'a StyleCatalog,
     pub(super) limits: MotionLimits,

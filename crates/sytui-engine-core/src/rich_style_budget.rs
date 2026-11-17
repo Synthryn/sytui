@@ -19,7 +19,7 @@ pub trait RichStyleBudget {
     fn release_after_drop(&mut self, bytes: usize) -> EngineResult<()>;
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 pub enum RichStyleMeasure {
     Resident,
     Clone,
@@ -42,6 +42,10 @@ pub fn vector_bytes<T>(values: &Vec<T>, measure: RichStyleMeasure) -> Option<usi
 
 /// The enclosing worker owns unwind cleanup. Normal success/error paths finish
 /// after their temporary buffers drop, retaining only the returned owner's charge.
+#[expect(
+    missing_debug_implementations,
+    reason = "a field holds a trait object or foreign handle without Debug"
+)]
 pub struct RichStyleScope<'a, 'b> {
     parent: &'a mut Option<&'b mut dyn RichStyleBudget>,
     held: usize,

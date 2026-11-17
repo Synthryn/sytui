@@ -127,6 +127,7 @@ pub struct ModalEscape {
 }
 
 /// Synchronous pure-engine operation, independent of transport.
+#[derive(Debug)]
 pub enum ModalOperation {
     /// Replace the complete graph.
     Replace(ModalGraph),
@@ -146,6 +147,7 @@ pub enum ModalReturn {
 }
 
 /// Borrowed native authority; admission occurs within the aggregate policy preflight.
+#[derive(Debug)]
 pub struct ModalFocusScene<'a> {
     placements: &'a [LayoutPlacement],
     targets: &'a [FocusTarget],

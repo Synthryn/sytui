@@ -82,6 +82,10 @@ pub struct NativeAppliedCommit {
 
 /// A bounded byte range from one commit-framed native output record.
 #[cfg_attr(feature = "napi", napi(object))]
+#[expect(
+    missing_debug_implementations,
+    reason = "a field holds a trait object or foreign handle without Debug"
+)]
 pub struct NativeOutputChunk {
     pub bytes: Buffer,
     pub transaction: String,
@@ -181,6 +185,10 @@ pub struct NativeInputDeadline {
 }
 
 #[cfg_attr(feature = "napi", napi(object))]
+#[expect(
+    missing_debug_implementations,
+    reason = "a field holds a trait object or foreign handle without Debug"
+)]
 pub struct NativeInputDrain {
     pub bytes: Buffer,
     pub admissions: Vec<NativeInputAdmission>,

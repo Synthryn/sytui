@@ -32,6 +32,10 @@ impl ChildPtyReaderControl for NoopReaderControl {
 }
 
 /// A child PTY reader with an explicit cancellation/wakeup contract.
+#[expect(
+    missing_debug_implementations,
+    reason = "a field holds a trait object or foreign handle without Debug"
+)]
 pub struct ChildPtyReader {
     reader: Box<dyn Read + Send>,
     control: Arc<dyn ChildPtyReaderControl>,
@@ -73,6 +77,10 @@ impl Read for ChildPtyReader {
 }
 
 /// A reader/writer/process bundle supplied by a PTY backend.
+#[expect(
+    missing_debug_implementations,
+    reason = "a field holds a trait object or foreign handle without Debug"
+)]
 pub struct ChildPtyParts {
     /// Reader carrying the required interruption contract.
     pub reader: ChildPtyReader,

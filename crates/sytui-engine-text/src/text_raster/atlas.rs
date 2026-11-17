@@ -51,6 +51,10 @@ struct Entry {
 
 /// Bounded cache of glyph coverage bitmaps keyed by
 /// `(face, glyph, logical size, device scale, subpixel phase)`.
+#[expect(
+    missing_debug_implementations,
+    reason = "a field holds a trait object or foreign handle without Debug"
+)]
 pub struct GlyphAtlas {
     entries: HashMap<GlyphKey, Entry>,
     bytes: usize,

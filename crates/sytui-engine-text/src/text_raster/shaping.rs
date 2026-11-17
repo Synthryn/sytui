@@ -106,6 +106,10 @@ pub struct SearchMatch {
 }
 
 /// Shaped single-line text with source maps.
+#[expect(
+    missing_debug_implementations,
+    reason = "a field holds a trait object or foreign handle without Debug"
+)]
 pub struct ShapedText {
     source: String,
     size: f32,

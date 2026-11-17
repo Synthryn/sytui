@@ -155,6 +155,10 @@ use sytui_terminal::{MotionHandle, MotionOwner};
 ///
 /// The state is intentionally private. JavaScript receives only the handle's
 /// methods and cannot inspect or retain native implementation state.
+#[expect(
+    missing_debug_implementations,
+    reason = "a field holds a trait object or foreign handle without Debug"
+)]
 pub struct NativeSession {
     pub(super) state: Arc<Mutex<SessionState>>,
     dispose_gate: DisposalGate,

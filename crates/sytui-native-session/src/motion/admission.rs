@@ -21,6 +21,7 @@ use super::validation::{
 };
 
 /// A clock-free, canonical motion authoring handle.
+#[derive(Debug)]
 pub struct NativeMotionAuthoring;
 
 impl NativeMotionAuthoring {

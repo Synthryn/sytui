@@ -88,6 +88,7 @@ pub struct ProgramMotion {
 
 /// What an animated node shows right now: a replacement per remembered key (`None` removes it)
 /// and the spin glyph.
+#[derive(Debug)]
 pub struct Shown {
     pub styles: Vec<(&'static str, Option<PropertyValue>)>,
     pub glyph: Option<char>,

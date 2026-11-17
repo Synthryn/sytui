@@ -75,6 +75,7 @@ pub fn wrap_row_count(request: NativeWrapRowCountRequest) -> napi::Result<u32> {
 
 /// Refusal and disposal messages the host classifies by text, owned by the Rust core.
 #[napi(object)]
+#[derive(Debug)]
 pub struct NativeMessages {
     /// Drainable admission refusal; hosts retry it.
     pub queue_full: String,
@@ -96,6 +97,7 @@ pub fn native_messages() -> NativeMessages {
 }
 
 #[napi]
+#[derive(Debug)]
 pub struct NativeMotionAuthoring {
     inner: core::NativeMotionAuthoring,
 }
@@ -119,6 +121,10 @@ impl NativeMotionAuthoring {
 }
 
 #[napi]
+#[expect(
+    missing_debug_implementations,
+    reason = "a field holds a trait object or foreign handle without Debug"
+)]
 pub struct NativeStyleRegistry {
     inner: core::NativeStyleRegistry,
 }

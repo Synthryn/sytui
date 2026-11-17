@@ -390,6 +390,7 @@ pub type StyleDeclaration = StyleCascadeDeclaration;
 pub type StyleProvenance = StyleCascadeProvenance;
 
 /// Compact resolver over the canonical style catalog.
+#[derive(Debug)]
 pub struct StyleCascade<'a> {
     catalog: &'a StyleCatalog,
 }

@@ -396,6 +396,7 @@ impl fmt::Display for SessionError {
 impl std::error::Error for SessionError {}
 
 /// A terminal session with all platform and byte IO dependencies injected.
+#[derive(Debug)]
 pub struct TerminalSession<IO: TerminalIo, PLATFORM: TerminalPlatform> {
     pub(super) io: IO,
     pub(super) platform: PLATFORM,

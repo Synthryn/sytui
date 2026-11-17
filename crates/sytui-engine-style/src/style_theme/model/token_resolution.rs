@@ -10,6 +10,7 @@ use crate::{StyleRegistry, StyleSemanticColor};
 use std::collections::BTreeSet;
 
 /// Resolves late-bound values against one canonical registry and theme.
+#[derive(Debug)]
 pub struct StyleThemeResolver<'a> {
     pub(super) registry: &'a StyleRegistry,
     pub(super) theme: &'a StyleTheme,

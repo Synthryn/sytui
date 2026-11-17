@@ -9,6 +9,10 @@ use super::model::{NativeStyleRegistrySnapshot, ParsedRegistration, RegistryStat
 use crate::{BindingError, BindingResult};
 
 /// Host-owned, Rust-validated declarative style registry.
+#[expect(
+    missing_debug_implementations,
+    reason = "a field holds a trait object or foreign handle without Debug"
+)]
 pub struct NativeStyleRegistry {
     state: Mutex<Option<RegistryState>>,
 }

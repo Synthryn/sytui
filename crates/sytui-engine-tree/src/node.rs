@@ -106,7 +106,7 @@ impl NodeSnapshot {
 }
 
 /// Borrowed read-only view of one node in a retained scene traversal.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 pub struct NodeSnapshotRef<'a> {
     handle: HostHandle,
     kind: NodeKind,

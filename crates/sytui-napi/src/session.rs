@@ -23,11 +23,19 @@ mod output;
 pub use evidence::*;
 
 #[napi]
+#[expect(
+    missing_debug_implementations,
+    reason = "a field holds a trait object or foreign handle without Debug"
+)]
 pub struct NativeSession {
     pub(super) inner: CoreNativeSession,
 }
 
 #[doc(hidden)]
+#[expect(
+    missing_debug_implementations,
+    reason = "a field holds a trait object or foreign handle without Debug"
+)]
 pub struct NativeTerminalControlTask {
     completion: core::BindingResult<core::NativeTerminalControlCompletion>,
 }
@@ -71,6 +79,7 @@ impl Task for NativeTerminalControlTask {
 }
 
 #[doc(hidden)]
+#[derive(Debug)]
 pub struct NativePresentationTask {
     completion: core::BindingResult<core::NativePresentationCompletion>,
 }

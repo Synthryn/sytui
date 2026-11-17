@@ -21,6 +21,7 @@ use super::*;
 
 /// Parser construction options; absent limits keep the native defaults.
 #[cfg_attr(feature = "napi", napi(object))]
+#[derive(Debug)]
 pub struct NativeInputParserOptions {
     pub route_generation: Option<String>,
     pub max_input_bytes: Option<u32>,
@@ -32,6 +33,10 @@ pub struct NativeInputParserOptions {
 
 /// Events from one parser operation plus the bytes the feed did not admit.
 #[cfg_attr(feature = "napi", napi(object))]
+#[expect(
+    missing_debug_implementations,
+    reason = "a field holds a trait object or foreign handle without Debug"
+)]
 pub struct NativeInputParserBatch {
     pub events: Vec<NativeInputEvent>,
     pub accepted: u32,
@@ -39,6 +44,7 @@ pub struct NativeInputParserBatch {
 }
 
 /// Stateful input parser that is independent of any native session.
+#[derive(Debug)]
 pub struct NativeInputParser {
     parser: InputParser,
     sequence: u64,
