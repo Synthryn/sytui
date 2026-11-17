@@ -1,4 +1,4 @@
-// Minimal cell screen for cell-route goldens: absolute cursor addressing,
+// Minimal cell screen for cell-route assertions: absolute cursor addressing,
 // printable text, erase-display, the 24-bit background of each cell, and the
 // conceal attribute (SGR 8). Other colors, modes, OSC and APC are parsed and
 // discarded. Enough for hosts that address every cell with CUP.

@@ -1,5 +1,5 @@
-// A minimal PNG codec for the qualification goldens: 8-bit RGBA, one IDAT, filter 0 on every
-// scanline. It reads only what it writes; a golden edited by another tool is rejected.
+// A minimal PNG codec for the qualification frames: 8-bit RGBA, one IDAT, filter 0 on every
+// scanline. It reads only what it writes; a file edited by another tool is rejected.
 import { crc32, deflateSync, inflateSync } from "node:zlib";
 
 const SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
