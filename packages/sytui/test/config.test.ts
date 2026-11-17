@@ -39,6 +39,19 @@ function runProject(files: Record<string, string>, options: object = {}) {
   return { root, handle, input };
 }
 
+const printed = (output: TestOutput) => Buffer.from(output.bytes).toString("utf8");
+
+function startApp(root: string, id: string, text: string, frameBudgetMs: number) {
+  const output = new TestOutput();
+  const handle = run(createElement("text", null, text), {
+    id,
+    advanced: appOptions(new TestInput(), output).advanced ?? {},
+    frameBudgetMs,
+    logging: { level: "trace", file: join(root, `${text}.jsonl`) },
+  });
+  return { handle, output };
+}
+
 describe("config", () => {
   afterEach(cleanup);
 
@@ -243,29 +256,24 @@ describe("config", () => {
   });
 
   describe("run()", () => {
+    it("generates an app id when none is given", async () => {
+      const { handle } = runProject({});
+      expect(handle.id).toMatch(/^[0-9a-f-]{36}$/u);
+      handle.exit();
+      await handle.waitUntilExit().catch(() => undefined);
+    });
+
     it("runs two apps in one process without cross-talk", async () => {
       vi.stubEnv("SYTUI_LOG", "");
       const root = project({ "package.json": "{}", "main.js": "" });
       directories.push(root);
-      const start = (id: string | undefined, text: string, frameBudgetMs: number) => {
-        const output = new TestOutput();
-        const { advanced } = appOptions(new TestInput(), output);
-        const handle = run(createElement("text", null, text), {
-          ...(id === undefined ? {} : { id }),
-          advanced: advanced ?? {},
-          frameBudgetMs,
-          logging: { level: "trace", file: join(root, `${text}.jsonl`) },
-        });
-        return { handle, output };
-      };
-      const first = start("first", "alpha", 5);
-      const second = start(undefined, "beta", 7);
+      const first = startApp(root, "first", "alpha", 5);
+      const second = startApp(root, "second", "beta", 7);
       expect(first.handle.id).toBe("first");
-      expect(second.handle.id).not.toBe("first");
-      expect(() => start("first", "gamma", 1)).toThrow(/already running/u);
+      expect(second.handle.id).toBe("second");
+      expect(() => startApp(root, "first", "gamma", 1)).toThrow(/already running/u);
       expect((await first.handle.config).frameBudgetMs).toBe(5);
       expect((await second.handle.config).frameBudgetMs).toBe(7);
-      const printed = (output: TestOutput) => Buffer.from(output.bytes).toString("utf8");
       await vi.waitFor(() => {
         expect(printed(first.output)).toContain("alpha");
         expect(printed(second.output)).toContain("beta");

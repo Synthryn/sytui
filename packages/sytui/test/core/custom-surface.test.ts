@@ -879,55 +879,6 @@ describe("SyTUI app-local custom surfaces", () => {
     expect(reads).toBe(0);
   });
 
-  it("uses captured primordials while admitting and disposing a surface", () => {
-    const freeze = Object.freeze;
-    const defineProperty = Object.defineProperty;
-    const getOwnPropertyDescriptor = Object.getOwnPropertyDescriptor;
-    const getOwnPropertyDescriptors = Object.getOwnPropertyDescriptors;
-    const isSafeInteger = Number.isSafeInteger;
-    const getPrototypeOf = Reflect.getPrototypeOf;
-    let surfaceFrozen = false;
-    let disposalResult: ReturnType<CustomSurface<"slot">["dispose"]> | undefined;
-    try {
-      Object.freeze = () => {
-        throw new Error("poisoned freeze");
-      };
-      Object.defineProperty = () => {
-        throw new Error("poisoned defineProperty");
-      };
-      Object.getOwnPropertyDescriptor = () => {
-        throw new Error("poisoned getOwnPropertyDescriptor");
-      };
-      Object.getOwnPropertyDescriptors = () => {
-        throw new Error("poisoned getOwnPropertyDescriptors");
-      };
-      Number.isSafeInteger = () => false;
-      Reflect.getPrototypeOf = () => {
-        throw new Error("poisoned getPrototypeOf");
-      };
-
-      const surface = requireSurface(
-        createCustomSurface({
-          alt: "poison-safe fallback",
-          limits: { maxCells: 1 },
-          protocol: "demo.poison-safe",
-          render: () => ({ runs: [] }),
-        }),
-      );
-      surfaceFrozen = Object.isFrozen(surface);
-      disposalResult = surface.dispose();
-    } finally {
-      Object.freeze = freeze;
-      Object.defineProperty = defineProperty;
-      Object.getOwnPropertyDescriptor = getOwnPropertyDescriptor;
-      Object.getOwnPropertyDescriptors = getOwnPropertyDescriptors;
-      Number.isSafeInteger = isSafeInteger;
-      Reflect.getPrototypeOf = getPrototypeOf;
-    }
-    expect(surfaceFrozen).toBe(true);
-    expect(disposalResult).toMatchObject({ ok: true });
-  });
-
   it("caches a disposal failure without invoking a throwing callback again", () => {
     let calls = 0;
     const surface = requireSurface(

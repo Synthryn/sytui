@@ -176,13 +176,8 @@ export function run(element: ReactNode, options: RunOptions = {}): SytuiHandle {
       supports: (feature) => started().capabilities.supports(feature),
     },
   };
-  let publishConfig: (config: SytuiResolvedConfig) => void = () => undefined;
-  let failConfig: (cause: unknown) => void = () => undefined;
-  const configured = new Promise<SytuiResolvedConfig>((resolve, reject) => {
-    publishConfig = resolve;
-    failConfig = reject;
-  });
-  configured.catch(() => undefined);
+  const configured = Promise.withResolvers<SytuiResolvedConfig>();
+  configured.promise.catch(() => undefined);
   let pending = element;
   let mounted: MountedRoot | null = null;
   const start = (file: SytuiConfig | undefined): Promise<SytuiRunReceipt> => {
@@ -191,7 +186,7 @@ export function run(element: ReactNode, options: RunOptions = {}): SytuiHandle {
     const restoreLog = publishAppLog(id, settings.log ?? "");
     mounted = createReactRoot(applyConfig(options, config), services, config.locale);
     const root = mounted;
-    publishConfig(config);
+    configured.resolve(config);
     return runSourceApp({ ...root.hostOptions, nativeSettings: settings }, (running) => {
       app = running;
       // Render once the app exists: the first effects may already use the hooks.
@@ -215,16 +210,10 @@ export function run(element: ReactNode, options: RunOptions = {}): SytuiHandle {
   };
   const exited = file === null ? begin(undefined) : loadConfigFile(file).then(begin);
   // The caller may never await the handle; a rejection stays observable through it.
-  exited.then(
-    () => runningIds.delete(id),
-    (cause: unknown) => {
-      runningIds.delete(id);
-      failConfig(cause);
-    },
-  );
+  exited.finally(() => runningIds.delete(id)).catch((cause: unknown) => configured.reject(cause));
   return Object.freeze({
     id,
-    config: configured,
+    config: configured.promise,
     exit,
     waitUntilExit: () => exited,
     rerender: (next: ReactNode) => {
