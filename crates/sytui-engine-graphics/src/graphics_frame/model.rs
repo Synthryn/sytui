@@ -212,7 +212,7 @@ pub struct GraphicsFramePlanError {
 }
 
 impl GraphicsFramePlanError {
-    pub(crate) fn invalid(message: impl Into<String>) -> Self {
+    pub fn invalid(message: impl Into<String>) -> Self {
         Self {
             kind: GraphicsFramePlanErrorKind::InvalidInput,
             message: message.into(),
@@ -221,7 +221,7 @@ impl GraphicsFramePlanError {
         }
     }
 
-    pub(crate) fn limit(message: impl Into<String>) -> Self {
+    pub fn limit(message: impl Into<String>) -> Self {
         Self {
             kind: GraphicsFramePlanErrorKind::LimitExceeded,
             message: message.into(),
@@ -248,7 +248,7 @@ impl GraphicsFramePlanError {
         }
     }
 
-    pub(crate) fn budget(error: GraphicsBudgetError) -> Self {
+    pub fn budget(error: GraphicsBudgetError) -> Self {
         let kind = match error.kind() {
             crate::GraphicsBudgetErrorKind::InvalidLimit
             | crate::GraphicsBudgetErrorKind::InvalidDimensions => {
@@ -272,7 +272,7 @@ impl GraphicsFramePlanError {
         Self { kind, message: error.to_string(), budget: error.limit(), budget_error: Some(error) }
     }
 
-    pub(crate) fn promotion(error: &crate::RasterPromotionError) -> Self {
+    pub fn promotion(error: &crate::RasterPromotionError) -> Self {
         match error.kind() {
             crate::RasterPromotionErrorKind::LimitExceeded => Self::limit(error.message()),
             crate::RasterPromotionErrorKind::InvalidInput
@@ -305,7 +305,7 @@ impl GraphicsFramePlanError {
         self.budget_error
     }
 
-    pub(crate) const fn is_cell_safe_limit(&self) -> bool {
+    pub const fn is_cell_safe_limit(&self) -> bool {
         matches!(self.kind, GraphicsFramePlanErrorKind::LimitExceeded)
     }
 }
@@ -339,9 +339,9 @@ impl From<PaintError> for GraphicsFramePlanError {
 /// A rounded box the cell layer fills, in cells: its bounds and the blocks
 /// its corner images cover.
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub(crate) struct CellInterior {
-    pub(crate) bounds: PaintRect,
-    pub(crate) corners: Vec<PaintRect>,
+pub struct CellInterior {
+    pub bounds: PaintRect,
+    pub corners: Vec<PaintRect>,
 }
 
 /// Bounded renderer-neutral graphics work for one committed frame.
@@ -490,27 +490,19 @@ impl GraphicsFramePlan {
         map.get(&order).is_some_and(|(source_order, _)| deferred.contains(source_order))
     }
 
-    pub(crate) fn raster_coverage_deferred(&self, order: u64, deferred: &BTreeSet<usize>) -> bool {
+    pub fn raster_coverage_deferred(&self, order: u64, deferred: &BTreeSet<usize>) -> bool {
         Self::covered_by(&self.raster_coverage, order, deferred)
     }
 
-    pub(crate) fn text_raster_coverage_deferred(
-        &self,
-        order: u64,
-        deferred: &BTreeSet<usize>,
-    ) -> bool {
+    pub fn text_raster_coverage_deferred(&self, order: u64, deferred: &BTreeSet<usize>) -> bool {
         Self::covered_by(&self.text_raster_coverage, order, deferred)
     }
 
-    pub(crate) fn opacity_raster_coverage_deferred(
-        &self,
-        order: u64,
-        deferred: &BTreeSet<usize>,
-    ) -> bool {
+    pub fn opacity_raster_coverage_deferred(&self, order: u64, deferred: &BTreeSet<usize>) -> bool {
         Self::covered_by(&self.opacity_raster_coverage, order, deferred)
     }
 
-    pub(crate) fn record_opacity_raster_coverage(
+    pub fn record_opacity_raster_coverage(
         &mut self,
         opacity_order: u64,
         placement_source_order: usize,
@@ -518,17 +510,13 @@ impl GraphicsFramePlan {
         self.opacity_raster_coverage.insert(opacity_order, (placement_source_order, self.revision));
     }
 
-    pub(crate) fn record_text_raster_coverage(
-        &mut self,
-        text_order: u64,
-        placement_source_order: usize,
-    ) {
+    pub fn record_text_raster_coverage(&mut self, text_order: u64, placement_source_order: usize) {
         self.text_raster_coverage.insert(text_order, (placement_source_order, self.revision));
     }
 
     /// Whether the text anchor with this placement order is drawn into a
     /// visible raster placement of this revision, so cells must not draw it.
-    pub(crate) fn has_text_raster_coverage(&self, text_order: u64) -> bool {
+    pub fn has_text_raster_coverage(&self, text_order: u64) -> bool {
         self.text_raster_coverage.get(&text_order).is_some_and(|(source_order, revision)| {
             *revision == self.revision
                 && self.placements.iter().any(|placement| {
@@ -537,7 +525,7 @@ impl GraphicsFramePlan {
         })
     }
 
-    pub(crate) fn has_opacity_raster_coverage(&self, opacity_order: u64) -> bool {
+    pub fn has_opacity_raster_coverage(&self, opacity_order: u64) -> bool {
         self.opacity_raster_coverage.get(&opacity_order).is_some_and(|(source_order, revision)| {
             *revision == self.revision
                 && self.placements.iter().any(|placement| {
@@ -546,19 +534,19 @@ impl GraphicsFramePlan {
         })
     }
 
-    pub(crate) fn record_raster_coverage(&mut self, order: u64, source_order: usize) {
+    pub fn record_raster_coverage(&mut self, order: u64, source_order: usize) {
         self.raster_coverage.insert(order, (source_order, self.revision));
     }
 
-    pub(crate) fn record_cell_interior(&mut self, order: u64, interior: CellInterior) {
+    pub fn record_cell_interior(&mut self, order: u64, interior: CellInterior) {
         self.cell_interiors.insert(order, interior);
     }
 
-    pub(crate) const fn cell_interiors(&self) -> &BTreeMap<u64, CellInterior> {
+    pub const fn cell_interiors(&self) -> &BTreeMap<u64, CellInterior> {
         &self.cell_interiors
     }
 
-    pub(crate) fn has_raster_coverage(&self, order: u64) -> bool {
+    pub fn has_raster_coverage(&self, order: u64) -> bool {
         self.raster_coverage.get(&order).is_some_and(|(source_order, revision)| {
             *revision == self.revision
                 && self.placements.iter().any(|placement| {

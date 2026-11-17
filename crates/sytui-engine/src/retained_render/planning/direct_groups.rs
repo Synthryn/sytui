@@ -1,8 +1,7 @@
 use super::*;
 
 /// Direct raster groups, and the boxes (by placement order) whose insides cells fill.
-pub(super) type DirectGroups<'a> =
-    (Vec<DirectRasterGroup<'a>>, Vec<(u64, crate::graphics_frame::CellInterior)>);
+pub(super) type DirectGroups<'a> = (Vec<DirectRasterGroup<'a>>, Vec<(u64, crate::CellInterior)>);
 
 /// What the entries of one group share: the owner context, its z-index and order hint, and
 /// the placement order of a moved flat box.

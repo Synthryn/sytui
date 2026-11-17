@@ -1,12 +1,5 @@
-use super::*;
 use crate::style_ir::{OpacityIntent, StyleBorder, StyleIR, StyleLayout, StylePaint};
-use crate::{
-    CellSurface, GraphicsBudget, GraphicsBudgetLimit, LayoutResult, LayoutViewport,
-    NativeTextSource, PaintClip, PaintClipChain, PaintColor, PaintIR, PaintNode, PaintNodeKind,
-    PaintRect, PaintResourceRef, PaintTransform, PaintTraversalEvent, PixelDimensions,
-    PixelGeometry, PixelGeometryConfidence, PixelGeometryEvidence, PixelGeometryEvidenceSource,
-    PixelGeometryGeneration, PixelGeometryWitness, RasterPromotionProfile, RgbaSurface,
-};
+use crate::*;
 
 fn resource() -> GraphicsFrameResource {
     GraphicsFrameResource::new(PaintResourceRef::image(1, 1).expect("resource"), 2, 2, [255; 16])

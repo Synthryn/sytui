@@ -11,6 +11,37 @@ pub use sytui_engine_core::{
     HandleArena, InvalidationRevision, InvalidationState, MAX_INVALIDATION_REVISION,
     NodeInvalidation, RichStyleBudget,
 };
+use sytui_engine_graphics::*;
+pub use sytui_engine_graphics::{
+    CrossPlaneClipChain, CrossPlaneClipError, CrossPlaneClipErrorKind, CrossPlaneClipMask,
+    CrossPlaneClipResult, CrossPlaneClipVisibility, CrossPlaneDamage, CrossPlaneDamageKind,
+    CrossPlaneDamagePlan, CrossPlaneDamagePlanner, CrossPlaneLogicalVisibility,
+    CrossPlaneVisibility, CrossPlaneVisibilityBinding, GraphicsBudget, GraphicsBudgetArithmetic,
+    GraphicsBudgetError, GraphicsBudgetErrorKind, GraphicsBudgetLimit, GraphicsDeferral,
+    GraphicsFrameCrop, GraphicsFrameLimits, GraphicsFramePlacement, GraphicsFramePlan,
+    GraphicsFramePlanError, GraphicsFramePlanErrorKind, GraphicsFrameResource,
+    MAX_CROSS_PLANE_CLIPS, MAX_CROSS_PLANE_DAMAGE_NODES, MAX_CROSS_PLANE_DAMAGE_REGIONS,
+    MAX_CROSS_PLANE_MASK_BYTES, MAX_CROSS_PLANE_MASK_DEPTH, MAX_CROSS_PLANE_MASK_PIXELS,
+    MAX_CROSS_PLANE_MASK_WORK_PIXELS, MAX_GRAPHICS_DAMAGE_REGIONS, MAX_GRAPHICS_DECODED_BYTES,
+    MAX_GRAPHICS_ENCODED_BYTES, MAX_GRAPHICS_FRAME_BYTES, MAX_GRAPHICS_FRAME_DAMAGE_REGIONS,
+    MAX_GRAPHICS_FRAME_PLACEMENTS, MAX_GRAPHICS_FRAME_RESOURCES, MAX_GRAPHICS_FRAME_SURFACES,
+    MAX_GRAPHICS_HEIGHT, MAX_GRAPHICS_IN_FLIGHT_UPLOADS, MAX_GRAPHICS_INFLIGHT_UPLOADS,
+    MAX_GRAPHICS_PIXELS, MAX_GRAPHICS_PLACEMENTS, MAX_GRAPHICS_RESOURCES, MAX_GRAPHICS_SURFACES,
+    MAX_GRAPHICS_WIDTH, MAX_NATIVE_TEXT_ALIGNMENT_EDGES, MAX_PIXEL_GEOMETRY_PLACEMENTS,
+    MAX_RGBA_SURFACE_BYTES, NATIVE_TEXT_ALIGNMENT_TOLERANCE_PIXELS, NoGraphicsDeferral,
+    OffscreenRgbaSurface, OffscreenSurface, OffscreenSurfaceError, OffscreenSurfaceView,
+    OffscreenSurfaceViewMut, PixelAlignmentCapture, PixelAlignmentEvidence, PixelBounds,
+    PixelCaptureEdge, PixelCaptureProvenance, PixelClipVisibility, PixelEdgeBox, PixelEdgeSide,
+    PixelEdgeTarget, PixelGeometry, PixelGeometryConfidence, PixelGeometryError,
+    PixelGeometryErrorKind, PixelGeometryEvidence, PixelGeometryEvidenceSource,
+    PixelGeometryGeneration, PixelGeometryIdentity, PixelGeometryWitness, PixelPlacement,
+    PixelRect, ResolvedCrossPlaneClip, RgbaSurface, RgbaSurfaceArithmetic, RgbaSurfaceAxis,
+    RgbaSurfaceError, RgbaSurfaceErrorKind, RgbaSurfaceLayout, RgbaSurfaceLimit, RgbaSurfaceLimits,
+    RgbaSurfaceRect, RgbaSurfaceView, RgbaSurfaceViewMut, RoundedClipMask, RoundedClipVisibility,
+    cross_plane_damage, damage_bounds, damage_regions, map_layout_to_pixels,
+    plan_cross_plane_damage, resolve_clip_chain, resolve_clip_chain_with_mask,
+    resolve_cross_plane_clip, resolve_cross_plane_clip_with_mask,
+};
 use sytui_engine_layout::*;
 pub use sytui_engine_layout::{
     ContainerIdentity, ContainerQuery, ContainerQueryAxis, ContainerQueryContainer,
@@ -117,12 +148,9 @@ pub use sytui_engine_text::{
 
 mod committed_frame;
 mod compositor;
-mod cross_plane_clip;
 mod frame_diff;
 mod frame_pipeline;
 mod frame_trace;
-mod graphics_budget;
-mod graphics_frame;
 mod grid;
 mod grid_intrinsic;
 mod grid_placement;
@@ -135,12 +163,10 @@ mod motion;
 mod motion_interpolation;
 mod node;
 mod node_compact;
-mod pixel_geometry;
 mod raster;
 mod render;
 mod render_cache;
 mod retained_render;
-mod rgba_surface;
 pub mod rich_media;
 mod rich_media_diagnostics;
 pub use rich_media_diagnostics::RichMediaDiagnostic;
@@ -177,17 +203,6 @@ pub use compositor::{
     CompositeClip, CompositeFrame, CompositorError, MAX_COMPOSITE_BACKGROUND_OVERDRAW,
     PaintSurface, compose,
 };
-pub use cross_plane_clip::{
-    CrossPlaneClipChain, CrossPlaneClipError, CrossPlaneClipErrorKind, CrossPlaneClipMask,
-    CrossPlaneClipResult, CrossPlaneClipVisibility, CrossPlaneDamage, CrossPlaneDamageKind,
-    CrossPlaneDamagePlan, CrossPlaneDamagePlanner, CrossPlaneLogicalVisibility,
-    CrossPlaneVisibility, CrossPlaneVisibilityBinding, MAX_CROSS_PLANE_CLIPS,
-    MAX_CROSS_PLANE_DAMAGE_NODES, MAX_CROSS_PLANE_DAMAGE_REGIONS, MAX_CROSS_PLANE_MASK_BYTES,
-    MAX_CROSS_PLANE_MASK_DEPTH, MAX_CROSS_PLANE_MASK_PIXELS, MAX_CROSS_PLANE_MASK_WORK_PIXELS,
-    ResolvedCrossPlaneClip, RoundedClipMask, RoundedClipVisibility, cross_plane_damage,
-    damage_bounds, damage_regions, plan_cross_plane_damage, resolve_clip_chain,
-    resolve_clip_chain_with_mask, resolve_cross_plane_clip, resolve_cross_plane_clip_with_mask,
-};
 pub use frame_diff::{
     DiffOperation, FrameDiff, FrameDiffError, MAX_FRAME_DIFF_OPERATIONS, SpanPatch,
     SpanReplacement, StyleSpanReplacement, diff_frames,
@@ -195,19 +210,6 @@ pub use frame_diff::{
 pub use frame_trace::{
     FRAME_PHASE_COUNT, FrameCompactObservation, FrameEncoderObservation, FrameLayoutObservation,
     FramePhase, FramePhaseNanos, FramePhaseTrace, FrameProducerInspection,
-};
-pub use graphics_budget::{
-    GraphicsBudget, GraphicsBudgetArithmetic, GraphicsBudgetError, GraphicsBudgetErrorKind,
-    GraphicsBudgetLimit, GraphicsFrameLimits, MAX_GRAPHICS_DAMAGE_REGIONS,
-    MAX_GRAPHICS_DECODED_BYTES, MAX_GRAPHICS_ENCODED_BYTES, MAX_GRAPHICS_HEIGHT,
-    MAX_GRAPHICS_IN_FLIGHT_UPLOADS, MAX_GRAPHICS_INFLIGHT_UPLOADS, MAX_GRAPHICS_PIXELS,
-    MAX_GRAPHICS_PLACEMENTS, MAX_GRAPHICS_RESOURCES, MAX_GRAPHICS_SURFACES, MAX_GRAPHICS_WIDTH,
-};
-pub use graphics_frame::{
-    GraphicsDeferral, GraphicsFrameCrop, GraphicsFramePlacement, GraphicsFramePlan,
-    GraphicsFramePlanError, GraphicsFramePlanErrorKind, GraphicsFrameResource,
-    MAX_GRAPHICS_FRAME_BYTES, MAX_GRAPHICS_FRAME_DAMAGE_REGIONS, MAX_GRAPHICS_FRAME_PLACEMENTS,
-    MAX_GRAPHICS_FRAME_RESOURCES, MAX_GRAPHICS_FRAME_SURFACES, NoGraphicsDeferral,
 };
 pub use grid::{
     GridBox, GridError, GridErrorKind, GridLimits, GridPlan, GridPlanner, GridTrack, GridTrackBox,
@@ -275,15 +277,6 @@ pub use motion_interpolation::{
     sample_compiled_transition_value, sample_compiled_values, sample_motion_timing,
 };
 pub use node::{NodeKind, NodeSnapshot, NodeSnapshotRef};
-pub use pixel_geometry::{
-    MAX_NATIVE_TEXT_ALIGNMENT_EDGES, MAX_PIXEL_GEOMETRY_PLACEMENTS,
-    NATIVE_TEXT_ALIGNMENT_TOLERANCE_PIXELS, PixelAlignmentCapture, PixelAlignmentEvidence,
-    PixelBounds, PixelCaptureEdge, PixelCaptureProvenance, PixelClipVisibility, PixelEdgeBox,
-    PixelEdgeSide, PixelEdgeTarget, PixelGeometry, PixelGeometryConfidence, PixelGeometryError,
-    PixelGeometryErrorKind, PixelGeometryEvidence, PixelGeometryEvidenceSource,
-    PixelGeometryGeneration, PixelGeometryIdentity, PixelGeometryWitness, PixelPlacement,
-    PixelRect, map_layout_to_pixels,
-};
 pub use render::{
     AnsiCapabilities, AnsiColor, AnsiColorDepth, AnsiEncodeError, AnsiEncodeOptions, AnsiEncoder,
     AnsiFrame, AnsiFrameSpan, AnsiStyle, AnsiStyleTable, CellBackground, cell_background,
@@ -294,12 +287,6 @@ pub use render_cache::{
     RenderCacheKey, RenderCacheStats,
 };
 pub use retained_render::RasterCacheStats;
-pub use rgba_surface::{
-    MAX_RGBA_SURFACE_BYTES, OffscreenRgbaSurface, OffscreenSurface, OffscreenSurfaceError,
-    OffscreenSurfaceView, OffscreenSurfaceViewMut, RgbaSurface, RgbaSurfaceArithmetic,
-    RgbaSurfaceAxis, RgbaSurfaceError, RgbaSurfaceErrorKind, RgbaSurfaceLayout, RgbaSurfaceLimit,
-    RgbaSurfaceLimits, RgbaSurfaceRect, RgbaSurfaceView, RgbaSurfaceViewMut,
-};
 pub use runtime::{
     DEFAULT_RUNTIME_COLUMNS, DEFAULT_RUNTIME_ROWS, DomainHandle, MAX_RUNTIME_EVENT_MEMORY_BYTES,
     MAX_RUNTIME_OUTPUT_BYTES, Runtime, RuntimeCommitReceipt, RuntimeError, RuntimeErrorKind,
@@ -457,5 +444,7 @@ pub use modal_focus::{
     ModalWorkspace,
 };
 
+#[cfg(test)]
+mod graphics_frame_reference_tests;
 #[cfg(test)]
 mod tests;

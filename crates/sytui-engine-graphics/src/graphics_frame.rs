@@ -7,11 +7,9 @@
 mod encoding;
 mod model;
 mod planning;
-#[cfg(test)]
-mod tests;
 mod validation;
 
-pub(crate) use model::CellInterior;
+pub use model::CellInterior;
 pub use model::{
     GraphicsDeferral, GraphicsFrameCrop, GraphicsFramePlacement, GraphicsFramePlan,
     GraphicsFramePlanError, GraphicsFramePlanErrorKind, GraphicsFrameResource,

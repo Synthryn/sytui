@@ -624,13 +624,11 @@ fn visible_rect(region: &HitRegion) -> EngineResult<InteractionRect> {
         region.rect
     };
     let clipped = match region.clip_rect {
-        Some(clip) => crate::cross_plane_clip::intersect_interaction_rects(translated, clip)?,
+        Some(clip) => crate::intersect_interaction_rects(translated, clip)?,
         None => translated,
     };
     match region.owner_span {
-        Some(owner_span) => {
-            crate::cross_plane_clip::intersect_interaction_rects(clipped, owner_span)
-        }
+        Some(owner_span) => crate::intersect_interaction_rects(clipped, owner_span),
         None => Ok(clipped),
     }
 }

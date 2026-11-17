@@ -50,7 +50,7 @@ impl GraphicsFramePlan {
         }
     }
 
-    pub(crate) fn cell_fallback_with_budget(
+    pub fn cell_fallback_with_budget(
         revision: u64,
         geometry: Option<&PixelGeometry>,
         error: GraphicsFramePlanError,
@@ -251,7 +251,7 @@ impl GraphicsFramePlan {
 
     /// Attach a paint snapshot together with the promotion analysis the caller
     /// already derived from it, so the analysis runs once per frame.
-    pub(crate) fn with_shared_paint_promotion(
+    pub fn with_shared_paint_promotion(
         mut self,
         paint: std::sync::Arc<PaintIR>,
         profile: crate::RasterPromotionProfile,

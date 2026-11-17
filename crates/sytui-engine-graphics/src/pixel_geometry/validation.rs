@@ -282,7 +282,7 @@ impl PixelGeometryError {
         Self { kind: PixelGeometryErrorKind::InvalidWitness, message: message.into() }
     }
 
-    pub(super) fn invalid(message: impl Into<String>) -> Self {
+    pub fn invalid(message: impl Into<String>) -> Self {
         Self { kind: PixelGeometryErrorKind::InvalidLayout, message: message.into() }
     }
 
@@ -290,7 +290,7 @@ impl PixelGeometryError {
         Self { kind: PixelGeometryErrorKind::ArithmeticOverflow, message: message.into() }
     }
 
-    pub(super) fn limit(message: impl Into<String>) -> Self {
+    pub fn limit(message: impl Into<String>) -> Self {
         Self { kind: PixelGeometryErrorKind::LimitExceeded, message: message.into() }
     }
 

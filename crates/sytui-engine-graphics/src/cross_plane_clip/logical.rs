@@ -65,7 +65,7 @@ pub struct CrossPlaneLogicalVisibility {
 }
 
 impl CrossPlaneLogicalVisibility {
-    pub(crate) const fn from_resolved_bound(
+    pub const fn from_resolved_bound(
         source: LayoutRect,
         clip: Option<LayoutRect>,
         visible: Option<LayoutRect>,
@@ -161,7 +161,7 @@ impl CrossPlaneLogicalVisibility {
         !self.requires_mask
     }
 
-    pub(crate) fn is_valid(self) -> bool {
+    pub fn is_valid(self) -> bool {
         let valid = |rect: LayoutRect| {
             if rect.width == 0 || rect.height == 0 {
                 return false;

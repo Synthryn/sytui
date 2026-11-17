@@ -10,7 +10,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::graphics_frame::CellInterior;
+use crate::CellInterior;
 
 use super::{
     FramePipelineError, FrameWarning,

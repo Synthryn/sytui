@@ -157,11 +157,11 @@ pub(crate) fn resolve_rect_visibility_with_metadata(
     })
 }
 
-pub(crate) fn intersect_layout_rects(left: LayoutRect, right: LayoutRect) -> Option<LayoutRect> {
+pub fn intersect_layout_rects(left: LayoutRect, right: LayoutRect) -> Option<LayoutRect> {
     intersect_edges(edges_layout(left)?, edges_layout(right)?).and_then(layout_from_edges)
 }
 
-pub(crate) fn intersect_interaction_rects(
+pub fn intersect_interaction_rects(
     left: InteractionRect,
     right: InteractionRect,
 ) -> crate::EngineResult<InteractionRect> {
@@ -200,7 +200,7 @@ pub(crate) fn intersect_interaction_rects(
     ))
 }
 
-pub(crate) fn cell_span_fits(
+pub fn cell_span_fits(
     visible: Option<PaintRect>,
     row: usize,
     column: usize,

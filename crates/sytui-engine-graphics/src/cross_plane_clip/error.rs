@@ -64,7 +64,7 @@ impl CrossPlaneClipError {
         Self::new(kind, error.message())
     }
 
-    pub(super) fn invalid(message: impl Into<String>) -> Self {
+    pub fn invalid(message: impl Into<String>) -> Self {
         Self::new(CrossPlaneClipErrorKind::InvalidInput, message)
     }
 

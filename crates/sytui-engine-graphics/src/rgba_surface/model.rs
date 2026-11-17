@@ -270,7 +270,7 @@ impl RgbaSurface {
     }
 
     /// Allocate a surface whose pixels represent an absolute paint origin.
-    pub(crate) fn with_origin<W, H>(
+    pub fn with_origin<W, H>(
         width: W,
         height: H,
         origin_x: i32,

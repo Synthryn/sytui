@@ -55,10 +55,10 @@ pub use visibility::{CrossPlaneClipVisibility, RoundedClipMask, RoundedClipVisib
 
 // These helpers are part of the existing crate-internal lowering seam. Keep
 // their paths stable while their implementations live in focused modules.
-pub(crate) use api::{
-    cell_span_fits, intersect_interaction_rects, intersect_layout_rects, intersect_paint_rects,
-    resolve_rect_visibility_with_metadata,
-};
+pub use api::cell_span_fits;
+pub use api::intersect_interaction_rects;
+pub use api::intersect_layout_rects;
+pub(crate) use api::{intersect_paint_rects, resolve_rect_visibility_with_metadata};
 
 // Tests exercise this snapshot directly; it remains private to the engine.
 #[cfg(test)]

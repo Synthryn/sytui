@@ -33,7 +33,7 @@ impl CompositeClip {
     }
 
     fn contains_span(self, row: usize, column: usize, width: usize) -> bool {
-        crate::cross_plane_clip::cell_span_fits(
+        crate::cell_span_fits(
             Some(crate::PaintRect::new(self.x, self.y, self.width, self.height)),
             row,
             column,
@@ -600,7 +600,7 @@ fn clipped_background_bounds(
         width: u32::try_from(columns).ok()?,
         height: u32::try_from(rows).ok()?,
     };
-    let mut bounds = crate::cross_plane_clip::intersect_layout_rects(background.bounds, viewport)?;
+    let mut bounds = crate::intersect_layout_rects(background.bounds, viewport)?;
     let clip = background.clip.or_else(|| {
         surface
             .mask()
@@ -620,7 +620,7 @@ fn clipped_background_bounds(
             .or_else(|| surface.clip())
     });
     if let Some(clip) = clip {
-        bounds = crate::cross_plane_clip::intersect_layout_rects(
+        bounds = crate::intersect_layout_rects(
             bounds,
             LayoutRect { x: clip.x, y: clip.y, width: clip.width, height: clip.height },
         )?;

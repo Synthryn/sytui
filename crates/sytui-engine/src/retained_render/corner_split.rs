@@ -15,7 +15,7 @@ use super::model::{DirectRasterGroup, intersect_rect, paint_rect, union_rect};
 use super::planning::{align_to_cells, context_is_descendant, graphics_node_bounds};
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::graphics_frame::CellInterior;
+use crate::CellInterior;
 use crate::raster::ClipShape;
 use crate::{
     CornerRadii, FramePipelineError, PaintClipShape, PaintContextId, PaintNode, PaintOrder,

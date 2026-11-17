@@ -178,7 +178,7 @@ impl GraphicsFrameResource {
     /// A surface of one uniform colour (a translucent scrim) is retained as a
     /// 1x1 resource: the terminal scales it over the placement's destination,
     /// so a full-screen dim uploads 4 bytes instead of the whole screen.
-    pub(crate) fn from_surface_owned_with_budget(
+    pub fn from_surface_owned_with_budget(
         resource: PaintResourceRef,
         surface: RgbaSurface,
         budget: GraphicsBudget,

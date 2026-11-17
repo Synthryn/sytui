@@ -634,6 +634,7 @@ dependencies = [
  "skrifa",
  "sytui-engine-core",
  "sytui-engine-css",
+ "sytui-engine-graphics",
  "sytui-engine-layout",
  "sytui-engine-paint",
  "sytui-engine-text",
@@ -657,6 +658,17 @@ dependencies = [
 name = "sytui-engine-css"
 version = "0.0.0"
 dependencies = [
+ "sytui-protocol",
+]
+
+[[package]]
+name = "sytui-engine-graphics"
+version = "0.0.0"
+dependencies = [
+ "sytui-engine-core",
+ "sytui-engine-layout",
+ "sytui-engine-paint",
+ "sytui-engine-text",
  "sytui-protocol",
 ]
 
