@@ -42,44 +42,28 @@ export function normalizeLimits(
 
 export function isProcessChild(value: unknown): value is ProcessSessionChild {
   if (value === null || typeof value !== "object") return false;
-  const candidate = value as {
-    readonly on?: unknown;
-    readonly removeListener?: unknown;
-    readonly kill?: unknown;
-    readonly stdin?: unknown;
-    readonly stdout?: unknown;
-    readonly stderr?: unknown;
-  };
   return (
-    typeof candidate.on === "function" &&
-    typeof candidate.removeListener === "function" &&
-    typeof candidate.kill === "function" &&
-    isReadable(candidate.stdout) &&
-    isReadable(candidate.stderr) &&
-    isWritable(candidate.stdin)
+    hasMethods(value, ["on", "removeListener", "kill"]) &&
+    isReadable(Reflect.get(value, "stdout")) &&
+    isReadable(Reflect.get(value, "stderr")) &&
+    isWritable(Reflect.get(value, "stdin"))
   );
+}
+
+function hasMethods(value: object, names: readonly string[]): boolean {
+  return names.every((name) => typeof Reflect.get(value, name) === "function");
 }
 
 function isReadable(value: unknown): value is ProcessSessionReadable | null | undefined {
   if (value === null || value === undefined) return true;
   if (typeof value !== "object") return false;
-  const candidate = value as { readonly on?: unknown; readonly removeListener?: unknown };
-  return typeof candidate.on === "function" && typeof candidate.removeListener === "function";
+  return hasMethods(value, ["on", "removeListener"]);
 }
 
 function isWritable(value: unknown): value is ProcessSessionWritable | null | undefined {
   if (value === null || value === undefined) return true;
   if (typeof value !== "object") return false;
-  const candidate = value as {
-    readonly on?: unknown;
-    readonly removeListener?: unknown;
-    readonly write?: unknown;
-  };
-  return (
-    typeof candidate.on === "function" &&
-    typeof candidate.removeListener === "function" &&
-    typeof candidate.write === "function"
-  );
+  return hasMethods(value, ["on", "removeListener", "write"]);
 }
 
 function positiveLimit(value: number, label: string, maximum: number): void {

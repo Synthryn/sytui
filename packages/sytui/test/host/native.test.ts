@@ -19,7 +19,6 @@ import {
   nativeSessionOptionalInputCapabilities,
   registerLoadedNativeSession,
   type NativeArtifactIdentity,
-  type NativeBinding,
   type NativeSessionHandle,
 } from "../../src/host/native.ts";
 import {
@@ -599,6 +598,15 @@ function firstRecord(value: Record<string, unknown>, field: string): Record<stri
   return first;
 }
 
+/** An object that inherits from `prototype` (default `witness`) and is typed as `witness`: it models a forged receiver. */
+function forgeFrom<T extends object>(witness: T, prototype: object | null = witness): T {
+  const forged: unknown = Object.create(prototype);
+  const hasPrototype = (value: unknown): value is T =>
+    typeof value === "object" && value !== null && Reflect.getPrototypeOf(value) === prototype;
+  if (!hasPrototype(forged)) throw new Error("Object.create did not use the requested prototype");
+  return forged;
+}
+
 function lastRecord(value: Record<string, unknown>, field: string): Record<string, unknown> {
   const last = recordArrayField(value, field).at(-1);
   if (last === undefined) throw new Error(`fixture field ${field} is empty`);
@@ -1128,28 +1136,18 @@ describe("host native loader", () => {
         expect(descriptor?.writable, method).toBe(false);
       }
 
-      // Object.create has an untyped return in the Node lib, so this models a forged binding.
-      // oxlint-disable-next-line typescript/no-unsafe-type-assertion
-      const forgedBinding = Object.create(binding) as NativeBinding;
+      const forgedBinding = forgeFrom(binding);
       expect(() => forgedBinding.create()).toThrowError(/invalid receiver/u);
       expect(() => binding.create.call(forgedBinding)).toThrowError(/invalid receiver/u);
 
-      // Object.create has an untyped return in the Node lib, so this models a forged session.
-      // oxlint-disable-next-line typescript/no-unsafe-type-assertion
-      const forgedCreated = Object.create(created) as ReturnType<typeof createNativeSession>;
+      const forgedCreated = forgeFrom(created);
       expect(() => forgedCreated.isDisposed()).toThrowError(/invalid receiver/u);
       expect(() => created.isDisposed.call(forgedCreated)).toThrowError(/invalid receiver/u);
       expect(() => created.isDisposed.apply(forgedCreated, [])).toThrowError(/invalid receiver/u);
 
-      // oxlint-disable-next-line typescript/no-unsafe-type-assertion
-      const forgedConstructed = Object.create(constructed) as ReturnType<
-        typeof createNativeSession
-      >;
+      const forgedConstructed = forgeFrom(constructed);
       expect(() => forgedConstructed.isDisposed()).toThrowError(/private member|invalid receiver/u);
-      // oxlint-disable-next-line typescript/no-unsafe-type-assertion
-      const derivedConstructed = Object.create(Reflect.getPrototypeOf(constructed)) as ReturnType<
-        typeof createNativeSession
-      >;
+      const derivedConstructed = forgeFrom(constructed, Reflect.getPrototypeOf(constructed));
       expect(() => derivedConstructed.isDisposed()).toThrowError(
         /private member|invalid receiver/u,
       );

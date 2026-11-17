@@ -516,7 +516,7 @@ export function isCellRangeOperation(
   value: ControllerInput | CellRangeOperation,
 ): value is CellRangeOperation {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
-  const kind = (value as { readonly kind?: unknown }).kind;
+  const kind: unknown = Reflect.get(value, "kind");
   return (
     kind === "move" ||
     kind === "select" ||

@@ -30,12 +30,10 @@ export function isAgentStreamEntryArray(value: unknown): value is readonly Agent
 
 export function isAgentStreamUpdate(value: unknown): value is AgentStreamUpdate {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
-  const candidate = value as { readonly id?: unknown; readonly patch?: unknown };
+  const id: unknown = Reflect.get(value, "id");
+  const patch: unknown = Reflect.get(value, "patch");
   return (
-    typeof candidate.id === "string" &&
-    typeof candidate.patch === "object" &&
-    candidate.patch !== null &&
-    !Array.isArray(candidate.patch)
+    typeof id === "string" && typeof patch === "object" && patch !== null && !Array.isArray(patch)
   );
 }
 

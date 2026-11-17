@@ -336,7 +336,7 @@ describe("collections: delegate, selectItem and useFilter", () => {
 
   it("selectItem honours modifiers", () => {
     const calls: string[] = [];
-    const manager = {
+    const manager: Parameters<typeof selectItem>[0] = {
       selectionMode: "multiple",
       selectionBehavior: "replace",
       toggleSelection: () => calls.push("toggle"),
@@ -344,12 +344,10 @@ describe("collections: delegate, selectItem and useFilter", () => {
       replaceSelection: () => calls.push("replace"),
       select: () => calls.push("select"),
     };
-    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- a stub with the methods selectItem calls
-    const stub = manager as unknown as Parameters<typeof selectItem>[0];
-    selectItem(stub, "k", { pointerType: "mouse" });
-    selectItem(stub, "k", { pointerType: "mouse", modifiers: ["shift"] });
-    selectItem(stub, "k", { pointerType: "mouse", modifiers: ["ctrl"] });
-    selectItem(stub, "k", { pointerType: "keyboard", modifiers: ["ctrl"] });
+    selectItem(manager, "k", { pointerType: "mouse" });
+    selectItem(manager, "k", { pointerType: "mouse", modifiers: ["shift"] });
+    selectItem(manager, "k", { pointerType: "mouse", modifiers: ["ctrl"] });
+    selectItem(manager, "k", { pointerType: "keyboard", modifiers: ["ctrl"] });
     expect(calls).toEqual(["replace", "extend", "toggle", "toggle"]);
   });
 

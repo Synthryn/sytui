@@ -22,7 +22,15 @@ export interface SelectGesture {
  * Ctrl or Alt with a key press toggles in any mode.
  */
 export function selectItem(
-  manager: CollectionSelectionManager,
+  manager: Pick<
+    CollectionSelectionManager,
+    | "selectionMode"
+    | "selectionBehavior"
+    | "select"
+    | "toggleSelection"
+    | "extendSelection"
+    | "replaceSelection"
+  >,
   key: Key,
   gesture: SelectGesture,
 ): void {

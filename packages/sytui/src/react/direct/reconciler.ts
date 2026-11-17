@@ -174,9 +174,7 @@ const INACTIVE_GATE: ReactHostFrameGate = Object.freeze({
 const MAX_SETTLE_PASSES = 32;
 // React reconciler host protocol: the priority is read and written synchronously inside one render, never across roots.
 let currentUpdatePriority = DefaultEventPriority;
-const hostTransitionContext = createContext<null>(
-  null,
-) as unknown as DirectHostConfig["HostTransitionContext"];
+const hostTransitionContext = createContext<null>(null);
 
 function isOpaqueRoot(value: unknown): value is OpaqueRoot {
   return typeof value === "object" && value !== null && "current" in value;

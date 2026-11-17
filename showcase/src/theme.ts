@@ -30,4 +30,6 @@ export const THEMES: Readonly<Record<ThemeMode, TokenSet>> = {
   },
 };
 
-export const TOKEN_NAMES = Object.keys(DEFAULT_COMPONENT_THEME) as readonly TokenName[];
+export const TOKEN_NAMES = Object.keys(DEFAULT_COMPONENT_THEME).filter((name): name is TokenName =>
+  Object.hasOwn(THEMES.light, name),
+);

@@ -6,7 +6,6 @@ import {
   memo,
   useMemo,
   useRef,
-  type Context,
   type ReactElement,
   type ReactNode,
   type Ref,
@@ -50,7 +49,6 @@ import {
   provide,
   Provider,
   useContextProps,
-  type ContextValue,
 } from "../shared/slots.ts";
 import { defineStrings } from "../shared/strings.ts";
 import { mergeRefs, useEvent } from "../shared/utils.ts";
@@ -480,8 +478,6 @@ function OwnedTree<T>(props: {
  * right-to-left locales). Space or a press selects per `selectionMode`.
  */
 export function Tree<T = object>(props: TreeProps<T>): ReactElement {
-  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the context carries the props of a tree of any item type
-  const context = TreeContext as unknown as Context<ContextValue<TreeProps<T>, DirectHandle>>;
-  const [merged, ref] = useContextProps(props, props.ref, context);
+  const [merged, ref] = useContextProps(props, props.ref, TreeContext);
   return createElement(OwnedTree<T>, { props: merged, forwardedRef: ref });
 }

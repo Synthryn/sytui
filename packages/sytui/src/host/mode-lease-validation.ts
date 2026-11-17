@@ -49,7 +49,7 @@ function pendingModeOperationError(): ModeLeaseError {
 export function isPromiseLike(value: unknown): value is PromiseLike<unknown> {
   if (typeof value !== "object" || value === null) return false;
   try {
-    const then = (value as { readonly then?: unknown }).then;
+    const then: unknown = Reflect.get(value, "then");
     return typeof then === "function";
   } catch {
     return false;

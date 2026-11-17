@@ -157,11 +157,12 @@ export function registerBuildPackageTests() {
     try {
       const before = snapshot(root);
       let executions = 0;
+      const asynchronousAdmission = /** @type {unknown} */ (Promise.resolve(true));
       assert.throws(
         () =>
           buildPackages({
             root,
-            admit: () => /** @type {never} */ (Promise.resolve(true)),
+            admit: () => asynchronousAdmission,
             execute() {
               executions += 1;
             },

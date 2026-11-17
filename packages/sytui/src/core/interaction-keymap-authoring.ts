@@ -155,7 +155,7 @@ export function compileKeymap(
     ids.add(spec.id);
     const rawKeys = typeof spec.keys === "string" ? [spec.keys] : spec.keys;
     if (rawKeys.length === 0) return invalidKeymap("at least one key route", spec.id);
-    const keyboardRoutes = [] as { readonly sequence: readonly KeyStroke[] }[];
+    const keyboardRoutes: { readonly sequence: readonly KeyStroke[] }[] = [];
     for (const rawKey of rawKeys) {
       const parsed = parseKeySequence(rawKey);
       if (!parsed.ok) return parsed;

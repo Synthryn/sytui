@@ -505,14 +505,15 @@ function isAbortSignal(value: unknown): value is AbortSignal {
 function isRouteIdentity(value: unknown): value is RouteClipboardIdentity {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
   try {
-    const route = value as { readonly routeId?: unknown; readonly routeGeneration?: unknown };
+    const routeId: unknown = Reflect.get(value, "routeId");
+    const routeGeneration: unknown = Reflect.get(value, "routeGeneration");
     return (
-      typeof route.routeId === "string" &&
-      /^[A-Za-z0-9][A-Za-z0-9._:+/-]{0,127}$/u.test(route.routeId) &&
-      typeof route.routeGeneration === "string" &&
-      /^(?:0|[1-9][0-9]*)$/u.test(route.routeGeneration) &&
-      route.routeGeneration.length <= 20 &&
-      BigInt(route.routeGeneration) <= UINT64_MAX
+      typeof routeId === "string" &&
+      /^[A-Za-z0-9][A-Za-z0-9._:+/-]{0,127}$/u.test(routeId) &&
+      typeof routeGeneration === "string" &&
+      /^(?:0|[1-9][0-9]*)$/u.test(routeGeneration) &&
+      routeGeneration.length <= 20 &&
+      BigInt(routeGeneration) <= UINT64_MAX
     );
   } catch {
     return false;

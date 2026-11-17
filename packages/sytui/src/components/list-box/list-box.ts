@@ -7,7 +7,6 @@ import {
   useContext,
   useId,
   useMemo,
-  type Context,
   type ReactElement,
   type ReactNode,
   type Ref,
@@ -44,7 +43,6 @@ import {
   provide,
   Provider,
   useContextProps,
-  type ContextValue,
 } from "../shared/slots.ts";
 import { mergeRefs, useEvent } from "../shared/utils.ts";
 import {
@@ -348,13 +346,11 @@ function OwnedListBox<T>(props: {
  * focus; Space or a press selects per `selectionMode` and `selectionBehavior`.
  */
 export function ListBox<T = object>(props: ListBoxProps<T>): ReactElement {
-  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the context carries the props of a list of any item type
-  const context = ListBoxContext as unknown as Context<ContextValue<ListBoxProps<T>, DirectHandle>>;
-  const [merged, ref] = useContextProps(props, props.ref, context);
+  const [merged, ref] = useContextProps(props, props.ref, ListBoxContext);
   const external = useContext(ListStateContext);
   if (external !== null) {
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the provider's list holds the items of this list
-    const state = external as unknown as ListState<T>;
+    const state = external as ListState<T>;
     return createElement(ListBoxView<T>, { props: merged, state, forwardedRef: ref });
   }
   return createElement(OwnedListBox<T>, { props: merged, forwardedRef: ref });

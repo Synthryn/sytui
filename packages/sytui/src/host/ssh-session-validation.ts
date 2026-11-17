@@ -251,7 +251,7 @@ export function isPromiseLike(value: unknown): value is PromiseLike<SshStreamWri
   return (
     value !== null &&
     (typeof value === "object" || typeof value === "function") &&
-    typeof (value as { readonly then?: unknown }).then === "function"
+    typeof Reflect.get(value, "then") === "function"
   );
 }
 
