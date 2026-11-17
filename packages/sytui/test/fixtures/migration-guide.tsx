@@ -43,10 +43,10 @@ const store = {
 export function Repository(): ReactElement {
   const current = useSyncExternalStore(store.subscribe, store.getSnapshot);
   return (
-    <view aria-label="repository" className="flex-col">
-      <text>{`${current.dirty ? "* " : "  "}${current.branch}`}</text>
+    <div aria-label="repository" className="flex-col">
+      <span>{`${current.dirty ? "* " : "  "}${current.branch}`}</span>
       <Button onPress={saveRepository}>Save</Button>
-    </view>
+    </div>
   );
 }
 
@@ -108,14 +108,14 @@ const processes = [
 export function Output(): ReactElement {
   const [direction, setDirection] = useState<"ascending" | "descending">("descending");
   return (
-    <view aria-label="output" className={cx("flex-col gap-1", "overflow-y-auto")}>
-      <view aria-label="result" className="flex-col">
-        <text className="font-bold">Result</text>
-        <text>The answer is arriving one chunk at a time.</text>
-      </view>
-      <view aria-label="activity" className="flex-col">
-        <text>running tests</text>
-      </view>
+    <div aria-label="output" className={cx("flex-col gap-1", "overflow-y-auto")}>
+      <div aria-label="result" className="flex-col">
+        <span className="font-bold">Result</span>
+        <span>The answer is arriving one chunk at a time.</span>
+      </div>
+      <div aria-label="activity" className="flex-col">
+        <span>running tests</span>
+      </div>
       <Table
         aria-label="processes"
         sortDescriptor={{ column: "cpu", direction }}
@@ -138,12 +138,12 @@ export function Output(): ReactElement {
           ))}
         </TableBody>
       </Table>
-    </view>
+    </div>
   );
 }
 
 export const changes = (
-  <view
+  <div
     aria-label="changes"
     className={cx(
       "flex-col gap-1",
@@ -152,10 +152,10 @@ export const changes = (
       "focus-within:border-primary",
     )}
   >
-    <text className="text-muted-foreground">unstaged files</text>
-    <text className="text-success font-bold">3 added</text>
-    <text className="text-destructive">1 deleted</text>
-  </view>
+    <span className="text-muted-foreground">unstaged files</span>
+    <span className="text-success font-bold">3 added</span>
+    <span className="text-destructive">1 deleted</span>
+  </div>
 );
 
 export async function testSessionList(): Promise<void> {

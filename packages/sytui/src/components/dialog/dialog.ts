@@ -82,7 +82,7 @@ export function Dialog(props: DialogProps): ReactElement {
     defaultClassName: DIALOG_CLASS_NAME,
   });
   return createElement(
-    "view",
+    "div",
     toIntrinsicProps({
       id: merged.id,
       "aria-label": merged["aria-label"],

@@ -51,7 +51,7 @@ export function Canvas(props: CanvasProps): ReactElement {
     defaultClassName: CANVAS_CLASS_NAME,
   });
   return createElement(
-    "view",
+    "div",
     {
       ...toIntrinsicProps(
         {

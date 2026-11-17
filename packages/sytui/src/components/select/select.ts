@@ -367,7 +367,7 @@ export function Select(props: SelectProps): ReactElement {
         provide(ListStateContext, state),
         provide(ListBoxContext, listBoxProps),
       ],
-      children: createElement("view", toIntrinsicProps({ id: merged.id, ...resolved, ref })),
+      children: createElement("div", toIntrinsicProps({ id: merged.id, ...resolved, ref })),
     }),
   );
 }

@@ -114,7 +114,7 @@ function Sidebar(props: {
     }
   };
   const link = (doc: Entry, mark: boolean): ReactElement => (
-    <view
+    <div
       key={doc.slug}
       {...(doc.slug === props.slug ? { ref: current, onLayoutChange: bringIntoView } : {})}
       className="flex flex-col"
@@ -133,12 +133,12 @@ function Sidebar(props: {
       >
         {`${mark ? "› " : ""}${doc.name}`}
       </Link>
-    </view>
+    </div>
   );
   const top = props.docs[0];
   const pad = props.cramped ? "" : "px-3";
   return (
-    <view className={`${props.className} flex flex-row min-h-0`}>
+    <div className={`${props.className} flex flex-row min-h-0`}>
       <ScrollPanel handle={list} contentKey="sidebar">
         <Toolbar
           orientation="vertical"
@@ -147,7 +147,7 @@ function Sidebar(props: {
         >
           {props.filtering ? (
             props.docs.length === 0 ? (
-              <text className={`text-muted-foreground ${pad}`}>No component matches.</text>
+              <span className={`text-muted-foreground ${pad}`}>No component matches.</span>
             ) : (
               <>
                 <Heading level={2} className={`text-muted-foreground ${pad}`}>
@@ -160,18 +160,18 @@ function Sidebar(props: {
             GROUPS.map((group) => {
               const members = props.docs.filter((doc) => doc.group === group);
               return members.length === 0 ? null : (
-                <view key={group} className="flex flex-col mb-1">
+                <div key={group} className="flex flex-col mb-1">
                   <Heading level={2} className={`text-muted-foreground ${pad}`}>
                     {group}
                   </Heading>
                   {members.map((doc) => link(doc, false))}
-                </view>
+                </div>
               );
             })
           )}
         </Toolbar>
       </ScrollPanel>
-    </view>
+    </div>
   );
 }
 
@@ -192,14 +192,14 @@ function Search(props: {
       onSubmit={props.submit}
       className="flex flex-col flex-1 min-w-0 items-center"
     >
-      <view className="flex flex-row gap-1 w-full max-w-[44ch] bg-card rounded-full px-3">
+      <div className="flex flex-row gap-1 w-full max-w-[44ch] bg-card rounded-full px-3">
         <Label className="text-muted-foreground">{ICON.search}</Label>
         <Input
           placeholder={props.short ? "Search" : "Search components"}
           onKeyDown={props.pageKey}
           className="flex-1 min-w-0 text-foreground"
         />
-      </view>
+      </div>
     </SearchField>
   );
 }
@@ -270,16 +270,16 @@ export function Showcase(props: ShowcaseProps = {}): ReactElement {
   );
   return (
     <ThemeProvider theme={tokens[mode]} mode={mode}>
-      <view className="flex flex-col h-full w-full bg-background text-foreground">
-        <view className={`flex ${narrow ? "flex-col" : "flex-row items-center"} gap-x-2 px-2 mb-1`}>
-          <view
+      <div className="flex flex-col h-full w-full bg-background text-foreground">
+        <div className={`flex ${narrow ? "flex-col" : "flex-row items-center"} gap-x-2 px-2 mb-1`}>
+          <div
             className={`flex flex-row items-center gap-2 ${cramped ? "" : "px-3"} ${narrow ? "" : NAV_WIDTH}`}
           >
             <Heading level={1} className="text-foreground font-bold">
               {cramped ? "SyTUI" : "SyTUI showcase"}
             </Heading>
             {narrow ? toolbar : null}
-          </view>
+          </div>
           <Search
             query={query}
             change={setQuery}
@@ -291,13 +291,13 @@ export function Showcase(props: ShowcaseProps = {}): ReactElement {
             short={columns < 32}
           />
           {narrow ? null : toolbar}
-        </view>
+        </div>
         {tiny && showNav && !filtering ? (
           <Toolbar aria-label="Appearance" className="flex flex-row flex-wrap gap-x-1 px-2 mb-1">
             {pills}
           </Toolbar>
         ) : null}
-        <view className="flex flex-row flex-1 min-h-0">
+        <div className="flex flex-row flex-1 min-h-0">
           {showNav ? (
             <Sidebar
               docs={matches}
@@ -310,7 +310,7 @@ export function Showcase(props: ShowcaseProps = {}): ReactElement {
             />
           ) : null}
           {showPage ? (
-            <view className="flex flex-col flex-1 min-w-0 bg-card rounded-xl px-4 py-1 mr-2">
+            <div className="flex flex-col flex-1 min-w-0 bg-card rounded-xl px-4 py-1 mr-2">
               <ScrollPanel
                 className="items-center"
                 contentKey={doc?.slug}
@@ -326,11 +326,11 @@ export function Showcase(props: ShowcaseProps = {}): ReactElement {
                   cells={props.renderer === "cell"}
                 />
               </ScrollPanel>
-            </view>
+            </div>
           ) : null}
-        </view>
+        </div>
         <Legend columns={columns} />
-      </view>
+      </div>
     </ThemeProvider>
   );
 }
@@ -373,9 +373,9 @@ function ThemeSwitch(props: { mode: ThemeMode; setMode: (mode: ThemeMode) => voi
 /** The footer legend, in the fullest wording that fits one line. */
 function Legend(props: { columns: number }): ReactElement {
   return (
-    <text className="whitespace-normal text-muted-foreground px-4">
+    <span className="whitespace-normal text-muted-foreground px-4">
       {LEGENDS.find((text) => text.length <= props.columns - 4) ?? LEGENDS.at(-1)}
-    </text>
+    </span>
   );
 }
 
@@ -439,19 +439,19 @@ function RendererSwitch(props: {
 function AppPageView(props: AppPageProps & { page: AppPage }): ReactElement {
   const { page, ...rest } = props;
   return (
-    <view
+    <div
       className="flex flex-col gap-1 w-full max-w-[112ch]"
       {...ROLE.document}
       aria-label={page.name}
     >
-      <view className="flex flex-col">
+      <div className="flex flex-col">
         <Heading level={1} className="text-foreground font-bold text-3xl">
           {page.name}
         </Heading>
         <Text className="whitespace-normal text-muted-foreground">{page.description}</Text>
-      </view>
+      </div>
       <page.Page {...rest} />
-    </view>
+    </div>
   );
 }
 

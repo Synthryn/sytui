@@ -9,7 +9,7 @@ const Demo = () => (
     <Button>Details</Button>
     <Popover placement="bottom start">
       <OverlayArrow />
-      <text className="px-1">Opens beside its trigger</text>
+      <span className="px-1">Opens beside its trigger</span>
     </Popover>
   </DialogTrigger>
 );
@@ -20,7 +20,7 @@ const Beside = () => (
   <DialogTrigger>
     <Button variant="secondary">Open to the side</Button>
     <Popover placement="end" offset={1} trigger="Open to the side">
-      <text className="px-1">Placed to the right of the button</text>
+      <span className="px-1">Placed to the right of the button</span>
     </Popover>
   </DialogTrigger>
 );
@@ -41,7 +41,7 @@ export default {
   <DialogTrigger>
     <Button variant="secondary">Open to the side</Button>
     <Popover placement="end" offset={1} trigger="Open to the side">
-      <text className="px-1">Placed to the right of the button</text>
+      <span className="px-1">Placed to the right of the button</span>
     </Popover>
   </DialogTrigger>
 );`,
@@ -158,7 +158,7 @@ export default {
     <Button>Details</Button>
     <Popover placement="bottom start">
       <OverlayArrow />
-      <text className="px-1">Opens beside its trigger</text>
+      <span className="px-1">Opens beside its trigger</span>
     </Popover>
   </DialogTrigger>
 );`,

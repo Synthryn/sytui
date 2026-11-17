@@ -8,13 +8,13 @@ import { createElement, type ReactElement, type ReactNode } from "react";
  */
 export function cellFallback(content: ReactNode): ReactElement {
   return createElement(
-    "view",
+    "div",
     {
       key: "cell-fallback",
       cellFallback: true,
       className: "flex flex-col items-center justify-center text-center",
     },
-    typeof content === "string" ? createElement("text", null, content) : content,
+    typeof content === "string" ? createElement("span", null, content) : content,
   );
 }
 

@@ -86,7 +86,7 @@ function useGradientSurface(
     [heldKey, xChannel, yChannel, mirrored],
   );
   return createElement(
-    "view",
+    "div",
     {
       className: "flex-col w-full h-full",
       "image.source": picture,
@@ -94,7 +94,7 @@ function useGradientSurface(
       "image.alt": label,
     },
     createElement(
-      "view",
+      "div",
       { key: "cell-fallback", cellFallback: true, className: "flex-col w-full h-full" },
       ...gradientRows(color, channels, mirrored),
     ),
@@ -147,7 +147,7 @@ function gradientRows(
   const direction = mirrored ? "to_left" : "to_right";
   return Array.from({ length: ROWS }, (_, row) => {
     const rowColor = atFraction(color, yChannel, 1 - row / (ROWS - 1));
-    return createElement("view", {
+    return createElement("div", {
       key: row,
       className: `h-[16px] w-full ${gradientClass(direction, channelStops(rowColor, xChannel))}`,
     });
@@ -317,7 +317,7 @@ export function ColorArea(props: ColorAreaProps): ReactElement {
   const surface = useGradientSurface(color, state.channels, mirrored, label);
   // Thumbs sit in a box one cell smaller than the area: 100% is the last cell, not past it.
   const thumbsBox = createElement(
-    "view",
+    "div",
     {
       className: mirrored
         ? "absolute top-0 left-[8px] right-0 bottom-[16px]"
@@ -329,7 +329,7 @@ export function ColorArea(props: ColorAreaProps): ReactElement {
     ColorAreaStateContext.Provider,
     { value: state },
     createElement(
-      "view",
+      "div",
       toIntrinsicProps({
         ...merged,
         ...resolved,

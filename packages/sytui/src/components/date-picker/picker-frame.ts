@@ -291,7 +291,7 @@ export function PickerFrame(input: PickerFrameInput): ReactElement {
           ...provided,
         ],
         children: createElement(
-          "view",
+          "div",
           toIntrinsicProps({
             ...(props.id === undefined ? {} : { id: props.id }),
             ...resolved,

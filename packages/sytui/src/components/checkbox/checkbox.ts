@@ -124,7 +124,7 @@ export function Checkbox(props: CheckboxProps): ReactElement {
     props: merged,
     values,
     defaultClassName: CHECKBOX_CLASS_NAME,
-    indicator: createElement("text", { key: "indicator", className: tone }, glyph),
+    indicator: createElement("span", { key: "indicator", className: tone }, glyph),
     control,
     state: {
       // The host publishes a boolean `checked`; "mixed" is kept for the React tree and style evidence.

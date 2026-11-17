@@ -3,11 +3,11 @@ import { DropIndicator } from "./drop-indicator.ts";
 
 // #region demo
 const Demo = () => (
-  <view className="flex flex-col">
-    <text>Apple</text>
+  <div className="flex flex-col">
+    <span>Apple</span>
     <DropIndicator target={{ type: "item", key: "banana", dropPosition: "before" }} />
-    <text>Banana</text>
-  </view>
+    <span>Banana</span>
+  </div>
 );
 // #endregion
 
@@ -17,7 +17,7 @@ const CustomContent = () => (
     target={{ type: "item", key: "banana", dropPosition: "after" }}
     className="text-primary"
   >
-    <text>──── drop here ────</text>
+    <span>──── drop here ────</span>
   </DropIndicator>
 );
 // #endregion
@@ -38,7 +38,7 @@ export default {
     target={{ type: "item", key: "banana", dropPosition: "after" }}
     className="text-primary"
   >
-    <text>──── drop here ────</text>
+    <span>──── drop here ────</span>
   </DropIndicator>
 );`,
     },
@@ -81,10 +81,10 @@ export default {
     ],
   },
   source: `const Demo = () => (
-  <view className="flex flex-col">
-    <text>Apple</text>
+  <div className="flex flex-col">
+    <span>Apple</span>
     <DropIndicator target={{ type: "item", key: "banana", dropPosition: "before" }} />
-    <text>Banana</text>
-  </view>
+    <span>Banana</span>
+  </div>
 );`,
 } satisfies ComponentDoc;

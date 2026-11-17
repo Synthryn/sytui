@@ -5,12 +5,12 @@ import { render } from "sytui/testing";
 
 export function StatusPanel() {
   return (
-    <view aria-label="status" className="flex-col gap-1 p-1 bg-muted border border-border">
-      <text className="text-primary font-bold">ready</text>
-      <view className="flex-row gap-1">
-        <text className="text-muted-foreground">connected</text>
-      </view>
-    </view>
+    <div aria-label="status" className="flex-col gap-1 p-1 bg-muted border border-border">
+      <span className="text-primary font-bold">ready</span>
+      <div className="flex-row gap-1">
+        <span className="text-muted-foreground">connected</span>
+      </div>
+    </div>
   );
 }
 
@@ -18,9 +18,9 @@ function BuildDashboard({ onRun }: { readonly onRun: () => void }) {
   const [runs, setRuns] = useState(0);
   const [status, setStatus] = useState("ready");
   return (
-    <view aria-label="build dashboard" className="flex-col">
-      <text>{`runs: ${runs}`}</text>
-      <text>{`status: ${status}`}</text>
+    <div aria-label="build dashboard" className="flex-col">
+      <span>{`runs: ${runs}`}</span>
+      <span>{`status: ${status}`}</span>
       <Button
         onPress={() => {
           setRuns((current) => current + 1);
@@ -30,7 +30,7 @@ function BuildDashboard({ onRun }: { readonly onRun: () => void }) {
       >
         Run build
       </Button>
-    </view>
+    </div>
   );
 }
 

@@ -81,7 +81,7 @@ export function Tabs(props: TabsProps): ReactElement {
     createElement(
       TabsContext.Provider,
       { value },
-      createElement("view", toIntrinsicProps({ ...resolved, id: props.id, ref: props.ref })),
+      createElement("div", toIntrinsicProps({ ...resolved, id: props.id, ref: props.ref })),
     ),
   );
 }

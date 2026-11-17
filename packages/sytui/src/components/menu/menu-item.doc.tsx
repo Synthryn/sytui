@@ -17,13 +17,13 @@ const Demo = () => (
 
 // #region variant: Reached by Tab from another control
 const ReachedByTabFromAnotherControl = () => (
-  <view className="flex flex-col gap-1">
+  <div className="flex flex-col gap-1">
     <Button>Before</Button>
     <Menu aria-label="Steps">
       <MenuItem id="one">One</MenuItem>
       <MenuItem id="two">Two</MenuItem>
     </Menu>
-  </view>
+  </div>
 );
 // #endregion
 
@@ -39,13 +39,13 @@ export default {
       title: "Reached by Tab from another control",
       Demo: ReachedByTabFromAnotherControl,
       source: `const ReachedByTabFromAnotherControl = () => (
-  <view className="flex flex-col gap-1">
+  <div className="flex flex-col gap-1">
     <Button>Before</Button>
     <Menu aria-label="Steps">
       <MenuItem id="one">One</MenuItem>
       <MenuItem id="two">Two</MenuItem>
     </Menu>
-  </view>
+  </div>
 );`,
     },
   ],

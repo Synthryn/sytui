@@ -17,13 +17,13 @@ const actions: readonly Action[] = [
 ];
 
 const MappedActions = () => (
-  <view aria-label="actions" className="flex-col gap-1">
+  <div aria-label="actions" className="flex-col gap-1">
     {actions.map(({ id, label, run }) => (
       <Button key={id} id={id} onPress={run}>
         {label}
       </Button>
     ))}
-  </view>
+  </div>
 );
 void MappedActions;
 
@@ -67,13 +67,13 @@ interface ArrowInputProps {
 }
 
 export const ArrowInput = ({ value }: ArrowInputProps): ReactElement => (
-  <view className={cx("flex-col", "gap-1", "bg-surface")}>
-    <text>Arrow input</text>
+  <div className={cx("flex-col", "gap-1", "bg-surface")}>
+    <span>Arrow input</span>
     <TextField aria-label="Arrow input" value={value}>
       <Input placeholder="Use the arrow keys" />
     </TextField>
-  </view>
+  </div>
 );
 
-const ArbitraryPanel = () => <view className={dynamicClassName} />;
+const ArbitraryPanel = () => <div className={dynamicClassName} />;
 void ArbitraryPanel;

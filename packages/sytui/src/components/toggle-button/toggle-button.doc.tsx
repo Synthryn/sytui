@@ -3,10 +3,10 @@ import { ToggleButton } from "./toggle-button.ts";
 
 // #region demo
 const Demo = () => (
-  <view className="flex flex-col gap-1">
+  <div className="flex flex-col gap-1">
     <ToggleButton defaultSelected>Bold</ToggleButton>
     <ToggleButton>Italic</ToggleButton>
-  </view>
+  </div>
 );
 // #endregion
 
@@ -182,9 +182,9 @@ export default {
     ],
   },
   source: `const Demo = () => (
-  <view className="flex flex-col gap-1">
+  <div className="flex flex-col gap-1">
     <ToggleButton defaultSelected>Bold</ToggleButton>
     <ToggleButton>Italic</ToggleButton>
-  </view>
+  </div>
 );`,
 } satisfies ComponentDoc;

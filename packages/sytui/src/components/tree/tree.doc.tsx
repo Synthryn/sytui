@@ -14,9 +14,9 @@ const row = (label: string) => (values: TreeItemRenderProps) => (
         {values.isExpanded ? "▾" : "▸"}
       </Button>
     ) : (
-      <text> </text>
+      <span> </span>
     )}
-    <text>{label}</text>
+    <span>{label}</span>
   </>
 );
 
@@ -64,9 +64,9 @@ const outlineLabel =
           {isExpanded ? "▾" : "▸"}
         </Button>
       ) : (
-        <text> </text>
+        <span> </span>
       )}
-      <text>{name}</text>
+      <span>{name}</span>
     </>
   );
 function Outline(): ReactElement {
@@ -122,9 +122,9 @@ const outlineLabel =
           {isExpanded ? "▾" : "▸"}
         </Button>
       ) : (
-        <text> </text>
+        <span> </span>
       )}
-      <text>{name}</text>
+      <span>{name}</span>
     </>
   );
 function Outline(): ReactElement {
@@ -348,9 +348,9 @@ const DynamicItemsAndControlledExpansion = () => <Outline />;`,
         {values.isExpanded ? "▾" : "▸"}
       </Button>
     ) : (
-      <text> </text>
+      <span> </span>
     )}
-    <text>{label}</text>
+    <span>{label}</span>
   </>
 );
 

@@ -15,7 +15,7 @@ const Demo = () => (
     <Label>Fruit</Label>
     <Button>
       <SelectValue />
-      <text>▼</text>
+      <span>▼</span>
     </Button>
     <Text slot="description">Pick one</Text>
     <FieldError />
@@ -36,7 +36,7 @@ const Invalid = () => (
     <Label>Fruit</Label>
     <Button>
       <SelectValue />
-      <text>▼</text>
+      <span>▼</span>
     </Button>
     <FieldError>Choose a fruit</FieldError>
     <Popover>
@@ -55,7 +55,7 @@ const Disabled = () => (
     <Label>Fruit</Label>
     <Button>
       <SelectValue />
-      <text>▼</text>
+      <span>▼</span>
     </Button>
     <Popover>
       <ListBox>
@@ -72,7 +72,7 @@ const Small = () => (
   <Select aria-label="Fruit" size="sm">
     <Button>
       <SelectValue />
-      <text>▼</text>
+      <span>▼</span>
     </Button>
     <Popover>
       <ListBox>
@@ -100,7 +100,7 @@ export default {
     <Label>Fruit</Label>
     <Button>
       <SelectValue />
-      <text>▼</text>
+      <span>▼</span>
     </Button>
     <FieldError>Choose a fruit</FieldError>
     <Popover>
@@ -120,7 +120,7 @@ export default {
     <Label>Fruit</Label>
     <Button>
       <SelectValue />
-      <text>▼</text>
+      <span>▼</span>
     </Button>
     <Popover>
       <ListBox>
@@ -138,7 +138,7 @@ export default {
   <Select aria-label="Fruit" size="sm">
     <Button>
       <SelectValue />
-      <text>▼</text>
+      <span>▼</span>
     </Button>
     <Popover>
       <ListBox>
@@ -297,7 +297,7 @@ export default {
     <Label>Fruit</Label>
     <Button>
       <SelectValue />
-      <text>▼</text>
+      <span>▼</span>
     </Button>
     <Text slot="description">Pick one</Text>
     <FieldError />

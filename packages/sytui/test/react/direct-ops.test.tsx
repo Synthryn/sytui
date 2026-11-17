@@ -3,43 +3,43 @@ import { describe, expect, it, vi } from "vitest";
 import type { DirectInstance, InteractionGraph } from "../../src/react/index.ts";
 import { createHarness, decode, MirrorTree, scriptedPolicy } from "./direct-helpers.ts";
 
-const labelled = (label: string): ReactElement => <view>{label}</view>;
+const labelled = (label: string): ReactElement => <div>{label}</div>;
 const leafSetter: { current: (value: string) => void } = { current: () => undefined };
 const subtree = (show: boolean): ReactElement => (
-  <view>
+  <div>
     {show ? (
-      <view id={9}>
-        <text>x</text>
-        <text>y</text>
-      </view>
+      <div id={9}>
+        <span>x</span>
+        <span>y</span>
+      </div>
     ) : null}
-  </view>
+  </div>
 );
 
 const activityTree = (mode: "visible" | "hidden"): ReactElement => (
-  <view>
-    <text key="a">a</text>
+  <div>
+    <span key="a">a</span>
     <Activity mode={mode}>
-      <text key="b">b</text>
+      <span key="b">b</span>
     </Activity>
-    <text key="z">z</text>
-  </view>
+    <span key="z">z</span>
+  </div>
 );
 
 function keyed(keys: readonly string[]): ReactElement {
   return (
-    <view>
+    <div>
       {keys.map((key) => (
-        <text key={key}>{key}</text>
+        <span key={key}>{key}</span>
       ))}
-    </view>
+    </div>
   );
 }
 
 function Leaf(): ReactElement {
   const [value, setValue] = useState("a");
   leafSetter.current = setValue;
-  return <text className="same">{value}</text>;
+  return <span className="same">{value}</span>;
 }
 
 describe("direct renderer operation streams", () => {
@@ -47,11 +47,11 @@ describe("direct renderer operation streams", () => {
     const { policy, primed } = scriptedPolicy();
     const h = createHarness({ classPolicy: policy });
     h.root.render(
-      <view className="p-1">
-        <text className="font-bold">a</text>
-        <text className="font-bold">b</text>
-        <text className="p-2">c</text>
-      </view>,
+      <div className="p-1">
+        <span className="font-bold">a</span>
+        <span className="font-bold">b</span>
+        <span className="p-2">c</span>
+      </div>,
     );
     h.take();
     expect(primed).toEqual([["font-bold", "p-2", "p-1"]]);
@@ -61,13 +61,13 @@ describe("direct renderer operation streams", () => {
     const { policy } = scriptedPolicy();
     const h = createHarness({ classPolicy: policy });
     h.root.render(
-      <view className="p-1">
-        <text className="font-bold" selectable>
+      <div className="p-1">
+        <span className="font-bold" selectable>
           hello
-        </text>
-        <scroll-area id={7} offsetRow={3} />
+        </span>
+        {createElement("scroll-area", { id: 7, offsetRow: 3 })}
         <input value="" placeholder="name" semantics={{ role: "textbox", name: "Name" }} />
-      </view>,
+      </div>,
     );
     const commit = h.take();
     expect(h.lines(commit)).toEqual([
@@ -96,23 +96,23 @@ describe("direct renderer operation streams", () => {
 
   it("emits nothing when React commits nothing", () => {
     const h = createHarness();
-    h.root.render(<view />);
+    h.root.render(<div />);
     expect(h.take()).not.toBeNull();
-    h.root.render(<view />);
+    h.root.render(<div />);
     expect(h.take()).toBeNull();
   });
 
   it("turns children-as-text into text nodes: arrays join, raw children of a view are text instances", () => {
     const h = createHarness();
     h.root.render(
-      <view>
-        <text>
+      <div>
+        <span>
           {"a"}
           {1}
           {false}
-        </text>
+        </span>
         raw
-      </view>,
+      </div>,
     );
     expect(h.lines(h.take())).toEqual([
       "create-root n1",
@@ -126,9 +126,9 @@ describe("direct renderer operation streams", () => {
   it("updates a leaf with exactly one set-text and one commit", () => {
     const h = createHarness();
     h.root.render(
-      <view>
+      <div>
         <Leaf />
-      </view>,
+      </div>,
     );
     h.take();
     h.root.flushSync(() => leafSetter.current("b"));
@@ -150,7 +150,7 @@ describe("direct renderer operation streams", () => {
     const { policy, compiled, released, retired } = scriptedPolicy();
     const h = createHarness({ classPolicy: policy });
     const render = (className: string | undefined): void =>
-      h.root.render(<view className={className} />);
+      h.root.render(<div className={className} />);
     render("p-1 bogus");
     expect(h.lines(h.take())).toEqual([
       "register p-1",
@@ -172,7 +172,7 @@ describe("direct renderer operation streams", () => {
 
   it("attaches no programs without a class policy", () => {
     const h = createHarness();
-    h.root.render(<view className="anything goes" />);
+    h.root.render(<div className="anything goes" />);
     expect(h.lines(h.take())).toEqual(["create-root n1", "create-view n2 in n1", "commit 1"]);
   });
 
@@ -180,7 +180,7 @@ describe("direct renderer operation streams", () => {
     const { policy } = scriptedPolicy();
     const h = createHarness({ classPolicy: policy });
     h.root.setThemeScope(4, 0, { "--brand": "red" });
-    h.root.render(<view className="p-1" />);
+    h.root.render(<div className="p-1" />);
     expect(h.lines(h.take())).toEqual([
       "register p-1",
       "scope 4 in 0 {--brand=red}",
@@ -262,9 +262,9 @@ describe("direct renderer operation streams", () => {
 
   it("re-keys the id map when the id prop changes", () => {
     const h = createHarness();
-    h.root.render(<view id="a" />);
+    h.root.render(<div id="a" />);
     h.take();
-    h.root.render(<view id="b" />);
+    h.root.render(<div id="b" />);
     const commit = h.take();
     expect([...(commit?.handles.keys() ?? [])]).toEqual(["b"]);
     expect(commit?.interaction).toEqual({ mounted: 0, unmounted: 0, moved: 0, updated: 1 });
@@ -281,9 +281,9 @@ describe("direct renderer operation streams", () => {
     const h = createHarness({ interactionGraph: graph });
     const render = (label: string, className: string): void =>
       h.root.render(
-        <view label={label} className={className}>
-          <text>x</text>
-        </view>,
+        <div label={label} className={className}>
+          <span>x</span>
+        </div>,
       );
     render("a", "c1");
     h.take();
@@ -329,7 +329,7 @@ describe("direct renderer operation streams", () => {
       h.root.render(createElement("view", null, createElement(type)));
       h.take();
       expect(String(h.errors[0])).toContain(`unsupported React host element ${type}`);
-      expect(String(h.errors[0])).toContain("use <view> for containers and <text> for text");
+      expect(String(h.errors[0])).toContain("use <div> for containers and <span> for text");
     }
   });
 
@@ -357,10 +357,10 @@ describe("direct renderer operation streams", () => {
     const h = createHarness({ classPolicy: scriptedPolicy().policy });
     const render = (): void =>
       h.root.render(
-        <view>
-          <view style={{ width: 3 }} />
-          <view style={{ width: 4 }} />
-        </view>,
+        <div>
+          <div style={{ width: 3 }} />
+          <div style={{ width: 4 }} />
+        </div>,
       );
     render();
     const ops = h.lines(h.take());
@@ -373,17 +373,17 @@ describe("direct renderer limits and errors", () => {
   it("rejects elements inside text, depth beyond the limit and too many properties", () => {
     const h = createHarness();
     h.root.render(
-      <text>
-        <text>nested</text>
+      <span>
+        <span>nested</span>
         {"x"}
-      </text>,
+      </span>,
     );
     h.take();
     expect(String(h.errors[0])).toContain("text elements cannot contain elements");
 
     const deep = createHarness();
-    let tree: ReactElement = <text>leaf</text>;
-    for (let level = 0; level < 40; level += 1) tree = <view>{tree}</view>;
+    let tree: ReactElement = <span>leaf</span>;
+    for (let level = 0; level < 40; level += 1) tree = <div>{tree}</div>;
     deep.root.render(tree);
     deep.take();
     expect(String(deep.errors[0])).toContain("depth");
@@ -391,7 +391,7 @@ describe("direct renderer limits and errors", () => {
     const wide = createHarness();
     const props: Record<string, number> = {};
     for (let index = 0; index < 300; index += 1) props[`p${String(index)}`] = index;
-    wide.root.render(<view {...props} />);
+    wide.root.render(<div {...props} />);
     wide.take();
     expect(String(wide.errors[0])).toContain("property count");
   });
@@ -407,9 +407,9 @@ describe("direct renderer limits and errors", () => {
     const h = createHarness();
     h.root.render(
       <StrictMode>
-        <view>
-          <text>a</text>
-        </view>
+        <div>
+          <span>a</span>
+        </div>
       </StrictMode>,
     );
     expect(h.lines(h.take())).toEqual([
@@ -424,16 +424,16 @@ describe("direct renderer limits and errors", () => {
     const h = createHarness();
     const listener = vi.fn<() => void>();
     const off = h.root.subscribe(listener);
-    h.root.render(<view />);
+    h.root.render(<div />);
     expect(listener).toHaveBeenCalledTimes(1);
     off();
-    h.root.render(<view label="x" />);
+    h.root.render(<div label="x" />);
     expect(listener).toHaveBeenCalledTimes(1);
   });
 
   it("disposes with a delete-root commit after pending operations", () => {
     const h = createHarness();
-    h.root.render(<view />);
+    h.root.render(<div />);
     const commit = h.root.dispose();
     expect(h.lines(commit)).toEqual([
       "create-root n1",

@@ -126,7 +126,7 @@ function TableCell(props: CellViewProps): ReactElement {
     }),
   ];
   return createElement(
-    "view",
+    "div",
     toIntrinsicProps({
       ...item.itemProps,
       ...data,
@@ -193,7 +193,7 @@ export const TableRow = memo(function TableRow(props: RowViewProps): ReactElemen
   });
   const { children: _children, className, style, ...data } = item.resolved;
   return createElement(
-    "view",
+    "div",
     toIntrinsicProps({
       ...item.hostProps,
       ...data,
@@ -287,10 +287,10 @@ function HeaderCell(props: HeaderCellProps): ReactElement {
     typeof columnProps.children !== "function" &&
     typeof children === "string"
       ? createElement(
-          "view",
+          "div",
           { className: "flex flex-row gap-1" },
-          createElement("text", null, children),
-          createElement("text", { "aria-hidden": true }, direction === "ascending" ? "▲" : "▼"),
+          createElement("span", null, children),
+          createElement("span", { "aria-hidden": true }, direction === "ascending" ? "▲" : "▼"),
         )
       : children;
   const contexts = [
@@ -308,7 +308,7 @@ function HeaderCell(props: HeaderCellProps): ReactElement {
     }),
   ];
   return createElement(
-    "view",
+    "div",
     toIntrinsicProps({
       ...(isLeaf ? { ...focusable.focusableProps, ...pressProps, ...hoverProps } : {}),
       ...data,
@@ -341,7 +341,7 @@ export function HeaderRow(props: HeaderRowProps): ReactElement {
   const { direction } = useLocale();
   const { node, height, top, tabStopKey, ...rest } = props;
   return createElement(
-    "view",
+    "div",
     toIntrinsicProps({
       role: "row",
       className: mirrorRow(TABLE_HEADER_CLASS_NAME, direction),

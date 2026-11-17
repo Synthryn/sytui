@@ -131,7 +131,7 @@ export function useFieldRoot(options: {
     defaultClassName: options.defaultClassName,
   });
   const root = createElement(
-    "view",
+    "div",
     toIntrinsicProps({ id: props.id, ...resolved, ref: options.ref }),
   );
   return createElement(

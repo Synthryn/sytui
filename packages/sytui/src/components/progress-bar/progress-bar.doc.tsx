@@ -15,13 +15,13 @@ const IndeterminateExample = () => <ProgressBar aria-label="Loading" isIndetermi
 const CustomValueAndLabel = () => (
   <ProgressBar value={3} maxValue={4} valueLabel="3 of 4">
     {({ valueText }) => (
-      <view className="flex flex-col">
+      <div className="flex flex-col">
         <Label>Steps</Label>
-        <view className="flex-row gap-1">
+        <div className="flex-row gap-1">
           <BarTrack />
-          <text>{valueText}</text>
-        </view>
-      </view>
+          <span>{valueText}</span>
+        </div>
+      </div>
     )}
   </ProgressBar>
 );
@@ -52,13 +52,13 @@ export default {
       source: `const CustomValueAndLabel = () => (
   <ProgressBar value={3} maxValue={4} valueLabel="3 of 4">
     {({ valueText }) => (
-      <view className="flex flex-col">
+      <div className="flex flex-col">
         <Label>Steps</Label>
-        <view className="flex-row gap-1">
+        <div className="flex-row gap-1">
           <BarTrack />
-          <text>{valueText}</text>
-        </view>
-      </view>
+          <span>{valueText}</span>
+        </div>
+      </div>
     )}
   </ProgressBar>
 );`,

@@ -12,7 +12,7 @@ const Demo = () => (
     <Modal>
       <Dialog>
         <Heading slot="title">Delete file</Heading>
-        <text>This cannot be undone.</text>
+        <span>This cannot be undone.</span>
         <Button slot="close">Cancel</Button>
       </Dialog>
     </Modal>
@@ -55,7 +55,7 @@ export default {
     <Modal>
       <Dialog>
         <Heading slot="title">Delete file</Heading>
-        <text>This cannot be undone.</text>
+        <span>This cannot be undone.</span>
         <Button slot="close">Cancel</Button>
       </Dialog>
     </Modal>

@@ -126,7 +126,7 @@ const TokenField = (): ReactElement => {
     setText("");
   };
   return (
-    <view className="flex flex-col">
+    <div className="flex flex-col">
       <TagGroup
         aria-label="Chosen fruit"
         onRemove={(keys: Set<Key>) =>
@@ -160,7 +160,7 @@ const TokenField = (): ReactElement => {
           </ListBox>
         </Popover>
       </ComboBox>
-    </view>
+    </div>
   );
 };
 
@@ -270,7 +270,7 @@ const TokenField = (): ReactElement => {
     setText("");
   };
   return (
-    <view className="flex flex-col">
+    <div className="flex flex-col">
       <TagGroup
         aria-label="Chosen fruit"
         onRemove={(keys: Set<Key>) =>
@@ -304,7 +304,7 @@ const TokenField = (): ReactElement => {
           </ListBox>
         </Popover>
       </ComboBox>
-    </view>
+    </div>
   );
 };
 

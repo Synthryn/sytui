@@ -96,7 +96,7 @@ export function Disclosure(props: DisclosureProps): ReactElement {
     DisclosurePanelContext.Provider,
     { value: panel },
     createElement(
-      "view",
+      "div",
       toIntrinsicProps({
         ...resolved,
         ...(state.isExpanded ? { "data-expanded": "true" } : {}),

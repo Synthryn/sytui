@@ -139,7 +139,7 @@ function ModalOverlayInner(props: OverlayInnerProps): ReactElement {
       HOST_PROPS,
     ),
     // Passive: the host requires the backdrop to be non-focusable. Presses on it dismiss through `useOverlay`.
-    createElement("view", { stacking: "backdrop", className: "absolute inset-0" }),
+    createElement("div", { stacking: "backdrop", className: "absolute inset-0" }),
     createElement(
       Provider,
       {

@@ -46,7 +46,7 @@ export function DropIndicator(props: DropIndicatorProps): ReactElement | null {
   });
   if (!isDropTarget) return null;
   return createElement(
-    "view",
+    "div",
     toIntrinsicProps({
       ...resolved,
       "aria-label": dnd?.describe(props.target),

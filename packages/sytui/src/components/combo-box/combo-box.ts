@@ -475,7 +475,7 @@ export function ComboBox(props: ComboBoxProps): ReactElement {
         provide(ListStateContext, state),
         provide(ListBoxContext, listBoxProps),
       ],
-      children: createElement("view", toIntrinsicProps({ id: merged.id, ...resolved, ref })),
+      children: createElement("div", toIntrinsicProps({ id: merged.id, ...resolved, ref })),
     }),
   );
 }

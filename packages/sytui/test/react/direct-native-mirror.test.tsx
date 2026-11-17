@@ -15,13 +15,13 @@ interface Row {
 
 function list(rows: readonly Row[], className?: string): ReactElement {
   return (
-    <view className={className}>
+    <div className={className}>
       {rows.map((row) => (
-        <text key={row.id} id={row.id}>
+        <span key={row.id} id={row.id}>
           {row.text}
-        </text>
+        </span>
       ))}
-    </view>
+    </div>
   );
 }
 
@@ -189,19 +189,19 @@ it("mounts the same native frame incrementally as in one commit", async () => {
 });
 
 const tree = (mode: "visible" | "hidden"): ReactElement => (
-  <view>
-    <text key="a" id={1}>
+  <div>
+    <span key="a" id={1}>
       a
-    </text>
+    </span>
     <Activity mode={mode}>
-      <text key="b" id={2}>
+      <span key="b" id={2}>
         b
-      </text>
+      </span>
     </Activity>
-    <text key="c" id={3}>
+    <span key="c" id={3}>
       c
-    </text>
-  </view>
+    </span>
+  </div>
 );
 
 it("hides and restores Activity content natively without recreating nodes", async () => {

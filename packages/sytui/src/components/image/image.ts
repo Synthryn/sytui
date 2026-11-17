@@ -164,7 +164,7 @@ export function Image(props: ImageProps): ReactElement {
     defaultClassName: IMAGE_CLASS_NAME,
   });
   return createElement(
-    "view",
+    "div",
     {
       ...toIntrinsicProps(
         {

@@ -54,13 +54,13 @@ function Section(props: {
   children: ReactElement | readonly ReactElement[];
 }): ReactElement {
   return (
-    <view className="flex flex-col bg-background rounded-xl px-3 py-1">
+    <div className="flex flex-col bg-background rounded-xl px-3 py-1">
       <Heading level={2} className="text-foreground font-bold">
         {props.title}
       </Heading>
-      <text className={PROSE}>{props.description}</text>
-      <view className="flex flex-col gap-1 mt-1">{props.children}</view>
-    </view>
+      <span className={PROSE}>{props.description}</span>
+      <div className="flex flex-col gap-1 mt-1">{props.children}</div>
+    </div>
   );
 }
 
@@ -98,10 +98,10 @@ const SETTING =
 /** A setting: its control row, then what it does. */
 function settingRow(description: string, control: ReactElement): ReactElement {
   return (
-    <view key={description} className="flex flex-col">
+    <div key={description} className="flex flex-col">
       {control}
-      <text className={PROSE}>{description}</text>
-    </view>
+      <span className={PROSE}>{description}</span>
+    </div>
   );
 }
 
@@ -120,7 +120,7 @@ export function SettingsForm(): ReactElement {
   const [digest, setDigest] = useState(false);
   const [saved, setSaved] = useState("Nothing saved yet");
   return (
-    <view className="flex flex-col gap-1 w-full max-w-[112ch]">
+    <div className="flex flex-col gap-1 w-full max-w-[112ch]">
       <Form
         aria-label="Account settings"
         className="flex flex-col gap-1"
@@ -132,7 +132,7 @@ export function SettingsForm(): ReactElement {
         onReset={() => setSaved("Reset to the defaults")}
       >
         <Section title="Profile" description="How you appear to the people you work with.">
-          <view className="flex flex-row flex-wrap gap-x-3 gap-y-1">
+          <div className="flex flex-row flex-wrap gap-x-3 gap-y-1">
             {textField({
               name: "name",
               label: "Name",
@@ -148,7 +148,7 @@ export function SettingsForm(): ReactElement {
               placeholder: "ada@example.com",
               validate: email,
             })}
-          </view>
+          </div>
           {textField({
             name: "site",
             label: "Website",
@@ -170,16 +170,16 @@ export function SettingsForm(): ReactElement {
             </Switch>,
           )}
         </Section>
-        <view className="flex flex-row justify-end gap-2 px-3">
+        <div className="flex flex-row justify-end gap-2 px-3">
           <Button type="reset" variant="secondary">
             Reset
           </Button>
           <Button type="submit">Save</Button>
-        </view>
+        </div>
       </Form>
-      <text {...ROLE.status} className={`${PROSE} px-3`}>
+      <span {...ROLE.status} className={`${PROSE} px-3`}>
         {`${saved}. News ${news ? "on" : "off"}, digest ${digest ? "on" : "off"}.`}
-      </text>
+      </span>
       <ToastRegion<Note> queue={queue}>
         {({ toast }) => (
           <Toast<Note> toast={toast}>
@@ -191,7 +191,7 @@ export function SettingsForm(): ReactElement {
           </Toast>
         )}
       </ToastRegion>
-    </view>
+    </div>
   );
 }
 
@@ -260,17 +260,17 @@ export function PeopleTable(): ReactElement {
   );
   const active = PEOPLE.find((person) => person.id === activeId) ?? PEOPLE[0];
   return (
-    <view className="flex flex-col gap-1">
+    <div className="flex flex-col gap-1">
       <SearchField
         aria-label="Search people"
         value={query}
         onChange={setQuery}
         className="flex flex-col"
       >
-        <view className="flex flex-row gap-1">
+        <div className="flex flex-row gap-1">
           <Label>Search</Label>
           <Input size="sm" placeholder="name, role or team" style={{ flexGrow: 1 }} />
-        </view>
+        </div>
       </SearchField>
       <Table
         aria-label="People"
@@ -303,10 +303,10 @@ export function PeopleTable(): ReactElement {
           ))}
         </TableBody>
       </Table>
-      <view className="flex flex-row gap-2 items-center">
-        <text {...ROLE.status} className={PROSE}>
+      <div className="flex flex-row gap-2 items-center">
+        <span {...ROLE.status} className={PROSE}>
           {`${String(rows.length)} of ${String(PEOPLE.length)} shown, ${String(selected.length)} selected`}
-        </text>
+        </span>
         <Button
           variant="secondary"
           isDisabled={selected.length === 0}
@@ -323,21 +323,21 @@ export function PeopleTable(): ReactElement {
               <Heading slot="title" level={2} className="font-bold text-ring">
                 {active?.name ?? ""}
               </Heading>
-              <text className="text-foreground">{`Role: ${active?.role ?? ""}`}</text>
-              <text className="text-foreground">{`Team: ${active?.team ?? ""}`}</text>
-              <text className="text-foreground">{`Status: ${active?.status ?? ""}`}</text>
+              <span className="text-foreground">{`Role: ${active?.role ?? ""}`}</span>
+              <span className="text-foreground">{`Team: ${active?.team ?? ""}`}</span>
+              <span className="text-foreground">{`Status: ${active?.status ?? ""}`}</span>
               <Button slot="close">Close</Button>
             </Dialog>
           </Sheet>
         </DialogTrigger>
-      </view>
-    </view>
+      </div>
+    </div>
   );
 }
 
 const FILES: Readonly<Record<string, string>> = {
   "src/main.ts": 'import { run } from "sytui";\nimport { App } from "./app.tsx";\n\nrun(<App />);',
-  "src/app.tsx": "export function App() {\n  return <text>Hello</text>;\n}",
+  "src/app.tsx": "export function App() {\n  return <span>Hello</span>;\n}",
   "docs/README.md": "# Project\n\nA SyTUI app.",
   "package.json": '{\n  "name": "demo",\n  "type": "module"\n}',
 };
@@ -350,9 +350,9 @@ const row = (label: string) => (values: TreeItemRenderProps) => [
       {values.isExpanded ? "▾" : "▸"}
     </Button>
   ) : (
-    <text key="chevron"> </text>
+    <span key="chevron"> </span>
   ),
-  <text key="label">{label}</text>,
+  <span key="label">{label}</span>,
 ];
 
 function file(path: string): ReactElement {
@@ -400,7 +400,7 @@ export function EditorLayout(): ReactElement {
   };
   const wide = pageWidth(useRenderContext().viewport.columns) >= 56;
   return (
-    <view className="flex flex-col gap-1">
+    <div className="flex flex-col gap-1">
       <MenuTrigger>
         <Button variant="secondary" className="self-start">
           File
@@ -413,7 +413,7 @@ export function EditorLayout(): ReactElement {
           </Menu>
         </Popover>
       </MenuTrigger>
-      <view className={`flex ${wide ? "flex-row gap-2" : "flex-col gap-1"}`}>
+      <div className={`flex ${wide ? "flex-row gap-2" : "flex-col gap-1"}`}>
         <Tree
           aria-label="Files"
           defaultExpandedKeys={["src"]}
@@ -424,9 +424,9 @@ export function EditorLayout(): ReactElement {
           {folder("docs", ["docs/README.md"])}
           {file("package.json")}
         </Tree>
-        <view className="flex flex-col flex-1 min-w-0">
+        <div className="flex flex-col flex-1 min-w-0">
           {openFiles.length === 0 ? (
-            <text className={PROSE}>Open a file from the tree.</text>
+            <span className={PROSE}>Open a file from the tree.</span>
           ) : (
             <Tabs selectedKey={active} onSelectionChange={(key) => setActive(String(key))}>
               <TabList aria-label="Open files">
@@ -438,18 +438,18 @@ export function EditorLayout(): ReactElement {
               </TabList>
               {openFiles.map((path) => (
                 <TabPanel key={path} id={path}>
-                  <view className="flex flex-col bg-background rounded-lg px-2 py-1 min-h-[8rem]">
-                    <text className="whitespace-pre text-foreground">{FILES[path] ?? ""}</text>
-                  </view>
+                  <div className="flex flex-col bg-background rounded-lg px-2 py-1 min-h-[8rem]">
+                    <span className="whitespace-pre text-foreground">{FILES[path] ?? ""}</span>
+                  </div>
                 </TabPanel>
               ))}
             </Tabs>
           )}
-        </view>
-      </view>
-      <text {...ROLE.status} className={PROSE}>
+        </div>
+      </div>
+      <span {...ROLE.status} className={PROSE}>
         {status}
-      </text>
-    </view>
+      </span>
+    </div>
   );
 }

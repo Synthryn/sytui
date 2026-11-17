@@ -106,7 +106,7 @@ export function DateFieldFrame(input: DateFieldFrameInput): ReactElement {
       ...provided,
     ],
     children: createElement(
-      "view",
+      "div",
       toIntrinsicProps({
         ...(props.id === undefined ? {} : { id: props.id }),
         ...group.hostProps,

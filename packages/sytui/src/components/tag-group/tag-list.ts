@@ -104,7 +104,7 @@ function TagRow(props: {
     },
   });
   return createElement(
-    "view",
+    "div",
     toIntrinsicProps({
       ...item.hostProps,
       "aria-label": tagProps["aria-label"],
@@ -121,7 +121,7 @@ function TagRow(props: {
       ref: item.ref,
     }),
     createElement(
-      "view",
+      "div",
       { role: "gridcell", className: mirrorRow(TAG_CELL_CLASS_NAME, direction) },
       createElement(Provider, { values: [buttons] }, content(children)),
     ),
@@ -203,14 +203,14 @@ function TagListView<T>(props: {
   if (isEmpty && merged.renderEmptyState !== undefined) {
     tags.push(
       createElement(
-        "view",
+        "div",
         { key: "empty", role: "row" },
-        createElement("view", { role: "gridcell" }, content(merged.renderEmptyState(values))),
+        createElement("div", { role: "gridcell" }, content(merged.renderEmptyState(values))),
       ),
     );
   }
   return createElement(
-    "view",
+    "div",
     toIntrinsicProps({
       ...group.naming,
       "aria-multiselectable": settings.selectionMode === "multiple" ? true : undefined,

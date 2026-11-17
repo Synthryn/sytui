@@ -80,7 +80,7 @@ export function ToggleButtonGroup(props: ToggleButtonGroupProps): ReactElement {
       ToggleGroupStateContext.Provider,
       { value: state },
       createElement(
-        "view",
+        "div",
         toIntrinsicProps({
           id: merged.id,
           "aria-label": merged["aria-label"],

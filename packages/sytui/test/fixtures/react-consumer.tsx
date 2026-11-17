@@ -22,8 +22,8 @@ let calls = 0;
 function Counter(): ReactElement {
   const [count, setCount] = useState(0);
   return (
-    <view className="flex-col">
-      <text>Installed React SDK</text>
+    <div className="flex-col">
+      <span>Installed React SDK</span>
       <Button
         aria-label="increment"
         onPress={() => {
@@ -33,7 +33,7 @@ function Counter(): ReactElement {
       >
         {String(count)}
       </Button>
-    </view>
+    </div>
   );
 }
 
@@ -67,7 +67,7 @@ try {
     throw new Error("React state update did not reach the native frame");
 
   await view.rerender(
-    <view className="flex-col">
+    <div className="flex-col">
       <ListBox aria-label="rows">
         <ListBoxItem id="packed">Packed virtual row</ListBoxItem>
       </ListBox>
@@ -83,7 +83,7 @@ try {
           </Row>
         </TableBody>
       </Table>
-    </view>,
+    </div>,
   );
   const collections = view.frame();
   if (!collections.includes("Packed virtual row") || !collections.includes("Packed grid cell")) {

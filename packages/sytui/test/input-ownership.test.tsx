@@ -85,7 +85,7 @@ describe("public stdin ownership", () => {
       },
       source: createTestFrameSource({
         initialState: null,
-        render: () => <text text="borrowed" />,
+        render: () => <span>borrowed</span>,
       }),
     });
 

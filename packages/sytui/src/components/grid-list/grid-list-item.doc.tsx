@@ -10,7 +10,7 @@ const Demo = () => (
       Write
     </GridListItem>
     <GridListItem id="review" textValue="Review">
-      <text>Review</text>
+      <span>Review</span>
       <Button aria-label="Edit Review" variant="secondary">
         Edit
       </Button>
@@ -24,13 +24,13 @@ const Demo = () => (
 
 // #region variant: Reached by Tab from another control
 const ReachedByTabFromAnotherControl = () => (
-  <view className="flex flex-col gap-1">
+  <div className="flex flex-col gap-1">
     <Button>Before</Button>
     <GridList aria-label="Steps">
       <GridListItem id="one">One</GridListItem>
       <GridListItem id="two">Two</GridListItem>
     </GridList>
-  </view>
+  </div>
 );
 // #endregion
 
@@ -46,13 +46,13 @@ export default {
       title: "Reached by Tab from another control",
       Demo: ReachedByTabFromAnotherControl,
       source: `const ReachedByTabFromAnotherControl = () => (
-  <view className="flex flex-col gap-1">
+  <div className="flex flex-col gap-1">
     <Button>Before</Button>
     <GridList aria-label="Steps">
       <GridListItem id="one">One</GridListItem>
       <GridListItem id="two">Two</GridListItem>
     </GridList>
-  </view>
+  </div>
 );`,
     },
   ],
@@ -155,7 +155,7 @@ export default {
       Write
     </GridListItem>
     <GridListItem id="review" textValue="Review">
-      <text>Review</text>
+      <span>Review</span>
       <Button aria-label="Edit Review" variant="secondary">
         Edit
       </Button>

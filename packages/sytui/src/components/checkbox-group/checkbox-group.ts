@@ -76,7 +76,7 @@ export function CheckboxGroup(props: CheckboxGroupProps): ReactElement {
     Provider,
     { values: [...group.provided, provide(CheckboxGroupStateContext, state)] },
     createElement(
-      "view",
+      "div",
       toIntrinsicProps({
         id: merged.id,
         role: "group",

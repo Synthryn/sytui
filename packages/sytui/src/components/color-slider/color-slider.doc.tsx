@@ -11,10 +11,10 @@ const Demo = () => (
     defaultValue="hsl(210, 100%, 50%)"
     className="flex flex-col w-full gap-1"
   >
-    <view className="flex justify-between">
+    <div className="flex justify-between">
       <Label>Hue</Label>
       <SliderOutput />
-    </view>
+    </div>
     <SliderTrack>
       <ColorThumb />
     </SliderTrack>
@@ -246,10 +246,10 @@ export default {
     defaultValue="hsl(210, 100%, 50%)"
     className="flex flex-col w-full gap-1"
   >
-    <view className="flex justify-between">
+    <div className="flex justify-between">
       <Label>Hue</Label>
       <SliderOutput />
-    </view>
+    </div>
     <SliderTrack>
       <ColorThumb />
     </SliderTrack>

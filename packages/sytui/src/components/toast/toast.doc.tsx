@@ -20,14 +20,14 @@ const Item = ({ toast }: { toast: QueuedToast<{ title: string; body: string }> }
 );
 
 const Demo = () => (
-  <view className="flex flex-row items-start w-full min-w-[48ch] h-[64px]">
+  <div className="flex flex-row items-start w-full min-w-[48ch] h-[64px]">
     <Button
       onPress={() => void queue.add({ title: "Changes saved", body: "Your profile was updated." })}
     >
       Save
     </Button>
     <ToastRegion<{ title: string; body: string }> queue={queue}>{Item}</ToastRegion>
-  </view>
+  </div>
 );
 // #endregion
 
@@ -78,13 +78,13 @@ const Item = ({ toast }: { toast: QueuedToast<{ title: string; body: string }> }
 );
 
 const Demo = () => (
-  <view className="flex flex-row items-start w-full min-w-[48ch] h-[64px]">
+  <div className="flex flex-row items-start w-full min-w-[48ch] h-[64px]">
     <Button
       onPress={() => void queue.add({ title: "Changes saved", body: "Your profile was updated." })}
     >
       Save
     </Button>
     <ToastRegion<{ title: string; body: string }> queue={queue}>{Item}</ToastRegion>
-  </view>
+  </div>
 );`,
 } satisfies ComponentDoc;

@@ -5,10 +5,10 @@ import { Slider, SliderOutput, SliderThumb, SliderTrack } from "./slider.ts";
 // #region demo
 const Demo = () => (
   <Slider defaultValue={40} minValue={0} maxValue={100} className="flex flex-col w-full gap-1">
-    <view className="flex justify-between">
+    <div className="flex justify-between">
       <Label>Volume</Label>
       <SliderOutput />
-    </view>
+    </div>
     <SliderTrack>
       <SliderThumb />
     </SliderTrack>
@@ -186,10 +186,10 @@ export default {
   },
   source: `const Demo = () => (
   <Slider defaultValue={40} minValue={0} maxValue={100} className="flex flex-col w-full gap-1">
-    <view className="flex justify-between">
+    <div className="flex justify-between">
       <Label>Volume</Label>
       <SliderOutput />
-    </view>
+    </div>
     <SliderTrack>
       <SliderThumb />
     </SliderTrack>

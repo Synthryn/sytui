@@ -10,12 +10,12 @@ function Stack(): ReactElement {
   const dot = <SharedElement name="dot" duration={400} className="w-[16px] h-[16px] bg-primary" />;
   return (
     <SharedElementTransition>
-      <view className="flex flex-col">
-        <text className="text-muted-foreground">The square glides to the other row.</text>
+      <div className="flex flex-col">
+        <span className="text-muted-foreground">The square glides to the other row.</span>
         <Button onPress={() => setLow(!low)}>Swap</Button>
-        <view className="h-[16px]">{low ? null : dot}</view>
-        <view className="h-[16px]">{low ? dot : null}</view>
-      </view>
+        <div className="h-[16px]">{low ? null : dot}</div>
+        <div className="h-[16px]">{low ? dot : null}</div>
+      </div>
     </SharedElementTransition>
   );
 }
@@ -51,12 +51,12 @@ export default {
   const dot = <SharedElement name="dot" duration={400} className="w-[16px] h-[16px] bg-primary" />;
   return (
     <SharedElementTransition>
-      <view className="flex flex-col">
-        <text className="text-muted-foreground">The square glides to the other row.</text>
+      <div className="flex flex-col">
+        <span className="text-muted-foreground">The square glides to the other row.</span>
         <Button onPress={() => setLow(!low)}>Swap</Button>
-        <view className="h-[16px]">{low ? null : dot}</view>
-        <view className="h-[16px]">{low ? dot : null}</view>
-      </view>
+        <div className="h-[16px]">{low ? null : dot}</div>
+        <div className="h-[16px]">{low ? dot : null}</div>
+      </div>
     </SharedElementTransition>
   );
 }

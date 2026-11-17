@@ -66,7 +66,7 @@ function BreadcrumbItem(props: {
     onPress: () => props.onAction?.(node.key),
   });
   return createElement(
-    "view",
+    "div",
     toIntrinsicProps({
       ...resolved,
       ...(isCurrent ? { "data-current": "true" } : {}),
@@ -103,7 +103,7 @@ function BreadcrumbsView<T>(props: BreadcrumbsProps<T>): ReactElement {
     if (!isCurrent) {
       steps.push(
         createElement(
-          "view",
+          "div",
           { key: `${String(node.key)}:separator`, className: BREADCRUMB_SEPARATOR_CLASS_NAME },
           content(separator),
         ),
@@ -111,7 +111,7 @@ function BreadcrumbsView<T>(props: BreadcrumbsProps<T>): ReactElement {
     }
   });
   return createElement(
-    "view",
+    "div",
     toIntrinsicProps({
       id: props.id,
       "aria-label": props["aria-label"],

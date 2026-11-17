@@ -83,16 +83,16 @@ export function BarTrack(props: BarTrackProps): ReactElement {
   const trackClass = props.className ?? BAR_TRACK_CLASS_NAME;
   const restClass = ascii ? ASCII_REST_CLASS_NAME : trackClass;
   const parts = [
-    createElement("text", { key: "lead", className: restClass }, lead),
+    createElement("span", { key: "lead", className: restClass }, lead),
     createElement(
-      "text",
+      "span",
       { key: "fill", className: props.fillClassName ?? BAR_FILL_CLASS_NAME },
       filled,
     ),
-    createElement("text", { key: "rest", className: restClass }, rest),
+    createElement("span", { key: "rest", className: restClass }, rest),
   ];
   return createElement(
-    "view",
+    "div",
     { ...(props.id === undefined ? {} : { id: props.id }), className: "flex flex-row" },
     ...(rtl ? parts.toReversed() : parts),
   );

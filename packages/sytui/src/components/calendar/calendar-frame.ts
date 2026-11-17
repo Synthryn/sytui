@@ -126,7 +126,7 @@ export function CalendarFrame<State extends AnyCalendarState>(
           }),
         ],
         children: createElement(
-          "view",
+          "div",
           toIntrinsicProps({
             ...(props.id === undefined ? {} : { id: props.id }),
             ...naming,

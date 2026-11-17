@@ -221,7 +221,7 @@ export function scrollable<P extends { className?: string | undefined }>(resolve
  * shrinks under the viewport would anchor it and clamp the offset it holds. A resized spacer is a new node and anchors nothing.
  */
 export function spacer(key: string, rows: number): ReactElement {
-  return createElement("view", {
+  return createElement("div", {
     key: `${key}:${rows}`,
     style: { height: `${rows}ch`, flexShrink: 0 },
   });

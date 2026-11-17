@@ -143,7 +143,7 @@ function DateInputRow(props: DateInputRowProps): ReactElement {
     DateInputFocusContext.Provider,
     { value: focus },
     createElement(
-      "view",
+      "div",
       toIntrinsicProps({
         ...resolved,
         ...naming,

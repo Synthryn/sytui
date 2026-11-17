@@ -3,21 +3,21 @@ import { Separator } from "./separator.ts";
 
 // #region demo
 const Demo = () => (
-  <view className="flex flex-col gap-1">
-    <text>Above</text>
+  <div className="flex flex-col gap-1">
+    <span>Above</span>
     <Separator aria-label="Section break" />
-    <text>Below</text>
-  </view>
+    <span>Below</span>
+  </div>
 );
 // #endregion
 
 // #region variant: Vertical
 const VerticalExample = () => (
-  <view className="flex flex-row items-center gap-2 h-8">
-    <text>Left</text>
+  <div className="flex flex-row items-center gap-2 h-8">
+    <span>Left</span>
     <Separator orientation="vertical" />
-    <text>Right</text>
-  </view>
+    <span>Right</span>
+  </div>
 );
 // #endregion
 
@@ -32,11 +32,11 @@ export default {
       title: "Vertical",
       Demo: VerticalExample,
       source: `const VerticalExample = () => (
-  <view className="flex flex-row items-center gap-2 h-8">
-    <text>Left</text>
+  <div className="flex flex-row items-center gap-2 h-8">
+    <span>Left</span>
     <Separator orientation="vertical" />
-    <text>Right</text>
-  </view>
+    <span>Right</span>
+  </div>
 );`,
     },
   ],
@@ -87,10 +87,10 @@ export default {
     notes: ["An unnamed separator is decorative and publishes nothing to the accessibility tree."],
   },
   source: `const Demo = () => (
-  <view className="flex flex-col gap-1">
-    <text>Above</text>
+  <div className="flex flex-col gap-1">
+    <span>Above</span>
     <Separator aria-label="Section break" />
-    <text>Below</text>
-  </view>
+    <span>Below</span>
+  </div>
 );`,
 } satisfies ComponentDoc;

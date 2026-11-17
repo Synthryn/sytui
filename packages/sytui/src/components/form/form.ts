@@ -113,7 +113,7 @@ export function Form(props: FormProps): ReactElement {
       FormValidationContext.Provider,
       { value: validationErrors ?? NO_ERRORS },
       createElement(
-        "view",
+        "div",
         toIntrinsicProps({
           id: merged.id,
           "aria-label": merged["aria-label"],

@@ -135,18 +135,18 @@ function barRows(
 /** Cell text over the plot's margins: columns in cells (`px` is square, a cell rarely 8 px wide). */
 function chartLabels(labels: readonly ChartCanvasLabel[]): ReactElement {
   return createElement(
-    "view",
+    "div",
     { "aria-hidden": true, className: "absolute inset-0" },
     labels.map((label, index) =>
       createElement(
-        "view",
+        "div",
         {
           key: index,
           className: "absolute",
           style: { left: cells(label.column), top: `${String(label.row * 16)}px` },
         },
         createElement(
-          "text",
+          "span",
           label.color === undefined
             ? { className: "text-muted-foreground" }
             : { style: { color: label.color } },
@@ -182,7 +182,7 @@ function paintedPlot(
     showLegend: props.showLegend,
   });
   return createElement(
-    "view",
+    "div",
     { className: "relative", style: { width: cells(width), height: cells(height) } },
     createElement(Canvas, {
       alt: box.label,
@@ -248,9 +248,9 @@ export function Chart(props: ChartProps): ReactElement {
   const fallback =
     props.cellFallback ??
     createElement(
-      "view",
+      "div",
       { className: "flex-col" },
-      ...rows.map((row, index) => createElement("text", { key: index }, row)),
+      ...rows.map((row, index) => createElement("span", { key: index }, row)),
     );
   const painted =
     paint && plot !== undefined && model.series.some((series) => series.validPointCount > 0);
@@ -273,7 +273,7 @@ export function Chart(props: ChartProps): ReactElement {
     defaultClassName: CHART_CLASS_NAME,
   });
   return createElement(
-    "view",
+    "div",
     {
       ...toIntrinsicProps({
         ...props,
@@ -288,6 +288,6 @@ export function Chart(props: ChartProps): ReactElement {
     painted
       ? paintedPlot(model, props, { label, width, height, marginTop }, fallback)
       : (props.cellFallback ??
-          rows.map((row, index) => createElement("text", { key: index }, row))),
+          rows.map((row, index) => createElement("span", { key: index }, row))),
   );
 }

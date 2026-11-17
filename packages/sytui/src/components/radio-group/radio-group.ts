@@ -108,7 +108,7 @@ export function RadioGroup(props: RadioGroupProps): ReactElement {
         ],
       },
       createElement(
-        "view",
+        "div",
         toIntrinsicProps({
           id: merged.id,
           role: "radiogroup",

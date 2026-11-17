@@ -88,7 +88,7 @@ export function Switch(props: SwitchProps): ReactElement {
     values,
     defaultClassName: SWITCH_CLASS_NAME,
     indicator: createElement(
-      "text",
+      "span",
       { key: "indicator", className: tone },
       isSelected ? glyphs.switchOn : glyphs.switchOff,
     ),

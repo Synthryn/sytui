@@ -134,7 +134,7 @@ function GridListRow(props: {
     }),
   ];
   return createElement(
-    "view",
+    "div",
     toIntrinsicProps({
       ...item.hostProps,
       "aria-label": itemProps["aria-label"],
@@ -148,7 +148,7 @@ function GridListRow(props: {
       ref: item.ref,
     }),
     createElement(
-      "view",
+      "div",
       { role: "gridcell", className: mirrorRow(GRID_CELL_CLASS_NAME, direction) },
       createElement(Provider, { values: contexts }, content(children)),
     ),
@@ -234,14 +234,14 @@ function GridListView<T>(props: { props: GridListProps<T>; state: ListState<T> }
   if (isEmpty && merged.renderEmptyState !== undefined) {
     rows.push(
       createElement(
-        "view",
+        "div",
         { key: "empty", role: "row" },
-        createElement("view", { role: "gridcell" }, content(merged.renderEmptyState(values))),
+        createElement("div", { role: "gridcell" }, content(merged.renderEmptyState(values))),
       ),
     );
   }
   return createElement(
-    "view",
+    "div",
     toIntrinsicProps({
       id: merged.id,
       "aria-label": merged["aria-label"],

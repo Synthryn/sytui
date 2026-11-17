@@ -256,7 +256,7 @@ export function NumberField(props: NumberFieldProps): ReactElement {
         }),
       ],
       children: createElement(
-        "view",
+        "div",
         toIntrinsicProps({
           ...merged,
           ...resolved,

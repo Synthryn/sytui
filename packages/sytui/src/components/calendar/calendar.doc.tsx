@@ -19,13 +19,13 @@ const Demo = () => (
     defaultValue={new CalendarDate(2026, 6, 10)}
     className="flex flex-col gap-1"
   >
-    <view className="flex w-[28ch]">
+    <div className="flex w-[28ch]">
       <Button slot="previous">{"<"}</Button>
-      <view className="flex flex-1 justify-center">
+      <div className="flex flex-1 justify-center">
         <Heading className="font-bold" />
-      </view>
+      </div>
       <Button slot="next">{">"}</Button>
-    </view>
+    </div>
     <CalendarGrid>
       <CalendarGridHeader>
         {(day: string) => <CalendarHeaderCell>{day}</CalendarHeaderCell>}
@@ -299,13 +299,13 @@ export default {
     defaultValue={new CalendarDate(2026, 6, 10)}
     className="flex flex-col gap-1"
   >
-    <view className="flex w-[28ch]">
+    <div className="flex w-[28ch]">
       <Button slot="previous">{"<"}</Button>
-      <view className="flex flex-1 justify-center">
+      <div className="flex flex-1 justify-center">
         <Heading className="font-bold" />
-      </view>
+      </div>
       <Button slot="next">{">"}</Button>
-    </view>
+    </div>
     <CalendarGrid>
       <CalendarGridHeader>
         {(day: string) => <CalendarHeaderCell>{day}</CalendarHeaderCell>}

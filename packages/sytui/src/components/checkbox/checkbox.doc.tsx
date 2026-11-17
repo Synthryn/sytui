@@ -3,10 +3,10 @@ import { Checkbox } from "./checkbox.ts";
 
 // #region demo
 const Demo = () => (
-  <view className="flex flex-col">
+  <div className="flex flex-col">
     <Checkbox defaultSelected>Subscribe to updates</Checkbox>
     <Checkbox>Accept the terms</Checkbox>
-  </view>
+  </div>
 );
 // #endregion
 
@@ -16,21 +16,21 @@ const Indeterminate = () => <Checkbox isIndeterminate>Select all</Checkbox>;
 
 // #region variant: Disabled and invalid
 const DisabledAndInvalid = () => (
-  <view className="flex flex-col">
+  <div className="flex flex-col">
     <Checkbox isDisabled>Unavailable</Checkbox>
     <Checkbox isInvalid>Required consent</Checkbox>
-  </view>
+  </div>
 );
 // #endregion
 
 // #region variant: Read only and required
 const ReadOnlyAndRequired = () => (
-  <view className="flex flex-col">
+  <div className="flex flex-col">
     <Checkbox isReadOnly defaultSelected>
       Locked
     </Checkbox>
     <Checkbox isRequired>Agree</Checkbox>
-  </view>
+  </div>
 );
 // #endregion
 
@@ -59,22 +59,22 @@ export default {
       title: "Disabled and invalid",
       Demo: DisabledAndInvalid,
       source: `const DisabledAndInvalid = () => (
-  <view className="flex flex-col">
+  <div className="flex flex-col">
     <Checkbox isDisabled>Unavailable</Checkbox>
     <Checkbox isInvalid>Required consent</Checkbox>
-  </view>
+  </div>
 );`,
     },
     {
       title: "Read only and required",
       Demo: ReadOnlyAndRequired,
       source: `const ReadOnlyAndRequired = () => (
-  <view className="flex flex-col">
+  <div className="flex flex-col">
     <Checkbox isReadOnly defaultSelected>
       Locked
     </Checkbox>
     <Checkbox isRequired>Agree</Checkbox>
-  </view>
+  </div>
 );`,
     },
     {
@@ -243,9 +243,9 @@ export default {
     ],
   },
   source: `const Demo = () => (
-  <view className="flex flex-col">
+  <div className="flex flex-col">
     <Checkbox defaultSelected>Subscribe to updates</Checkbox>
     <Checkbox>Accept the terms</Checkbox>
-  </view>
+  </div>
 );`,
 } satisfies ComponentDoc;

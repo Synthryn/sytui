@@ -75,7 +75,7 @@ export function Group(props: GroupProps): ReactElement {
     defaultClassName: isSurface ? fieldGroupClassName(size) : GROUP_CLASS_NAME,
   });
   const group = createElement(
-    "view",
+    "div",
     toIntrinsicProps({
       ...merged,
       ...resolved,

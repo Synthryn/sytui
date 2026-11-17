@@ -142,7 +142,7 @@ export function Radio(props: RadioProps): ReactElement {
     values,
     defaultClassName: RADIO_CLASS_NAME,
     indicator: createElement(
-      "text",
+      "span",
       { key: "indicator", className: tone },
       isSelected ? glyphs.radioOn : glyphs.radioOff,
     ),

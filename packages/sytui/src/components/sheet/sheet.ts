@@ -68,7 +68,7 @@ function SheetPanel(props: SheetProps): ReactElement {
     defaultClassName: `${SHEET_CLASS_NAME} ${SIZE_CLASS_NAMES[side]}`,
   });
   return createElement(
-    "view",
+    "div",
     toIntrinsicProps({
       id: props.id,
       ...resolved,

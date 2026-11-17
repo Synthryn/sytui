@@ -3,10 +3,10 @@ import { Link } from "./link.ts";
 
 // #region demo
 const Demo = () => (
-  <view className="flex flex-col gap-1">
+  <div className="flex flex-col gap-1">
     <Link onPress={() => undefined}>Documentation</Link>
     <Link aria-current="page">Home</Link>
-  </view>
+  </div>
 );
 // #endregion
 
@@ -156,9 +156,9 @@ export default {
     ],
   },
   source: `const Demo = () => (
-  <view className="flex flex-col gap-1">
+  <div className="flex flex-col gap-1">
     <Link onPress={() => undefined}>Documentation</Link>
     <Link aria-current="page">Home</Link>
-  </view>
+  </div>
 );`,
 } satisfies ComponentDoc;

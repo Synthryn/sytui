@@ -12,7 +12,7 @@ const Demo = () => (
     <Sheet side="right" isDismissable>
       <Dialog>
         <Heading slot="title">Display settings</Heading>
-        <text>Choose a density and a color theme.</text>
+        <span>Choose a density and a color theme.</span>
         <Button slot="close">Done</Button>
       </Dialog>
     </Sheet>
@@ -96,7 +96,7 @@ export default {
     <Sheet side="right" isDismissable>
       <Dialog>
         <Heading slot="title">Display settings</Heading>
-        <text>Choose a density and a color theme.</text>
+        <span>Choose a density and a color theme.</span>
         <Button slot="close">Done</Button>
       </Dialog>
     </Sheet>

@@ -12,7 +12,7 @@ import { ColorPicker } from "./color-picker.ts";
 // #region demo
 const Demo = () => (
   <ColorPicker defaultValue="hsl(210, 80%, 50%)">
-    <view className="flex flex-col gap-1 w-full">
+    <div className="flex flex-col gap-1 w-full">
       <ColorSwatch />
       <ColorSlider channel="hue">
         <SliderTrack>
@@ -23,7 +23,7 @@ const Demo = () => (
         <Label>Hex</Label>
         <Input />
       </ColorField>
-    </view>
+    </div>
   </ColorPicker>
 );
 // #endregion
@@ -32,10 +32,10 @@ const Demo = () => (
 const RenderFunction = () => (
   <ColorPicker defaultValue="#3b82f6">
     {({ color }: { color: Color }) => (
-      <view className="flex flex-col gap-1">
+      <div className="flex flex-col gap-1">
         <ColorSwatch />
-        <text>{color.toString("hex")}</text>
-      </view>
+        <span>{color.toString("hex")}</span>
+      </div>
     )}
   </ColorPicker>
 );
@@ -55,10 +55,10 @@ export default {
       source: `const RenderFunction = () => (
   <ColorPicker defaultValue="#3b82f6">
     {({ color }: { color: Color }) => (
-      <view className="flex flex-col gap-1">
+      <div className="flex flex-col gap-1">
         <ColorSwatch />
-        <text>{color.toString("hex")}</text>
-      </view>
+        <span>{color.toString("hex")}</span>
+      </div>
     )}
   </ColorPicker>
 );`,
@@ -98,7 +98,7 @@ export default {
   },
   source: `const Demo = () => (
   <ColorPicker defaultValue="hsl(210, 80%, 50%)">
-    <view className="flex flex-col gap-1 w-full">
+    <div className="flex flex-col gap-1 w-full">
       <ColorSwatch />
       <ColorSlider channel="hue">
         <SliderTrack>
@@ -109,7 +109,7 @@ export default {
         <Label>Hex</Label>
         <Input />
       </ColorField>
-    </view>
+    </div>
   </ColorPicker>
 );`,
 } satisfies ComponentDoc;

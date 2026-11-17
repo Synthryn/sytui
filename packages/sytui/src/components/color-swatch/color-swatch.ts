@@ -47,7 +47,7 @@ export function ColorSwatch(props: ColorSwatchProps): ReactElement {
   });
   const own = merged["aria-label"];
   return createElement(
-    "view",
+    "div",
     toIntrinsicProps({
       ...merged,
       ...resolved,

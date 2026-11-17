@@ -9,14 +9,14 @@ const Demo = () => (
   <GridList aria-label="Files" selectionMode="multiple" defaultSelectedKeys={["notes"]}>
     <GridListItem id="notes" textValue="Notes">
       <Checkbox slot="selection" />
-      <text>Notes</text>
+      <span>Notes</span>
       <Button aria-label="Share Notes" variant="secondary">
         Share
       </Button>
     </GridListItem>
     <GridListItem id="plan" textValue="Plan">
       <Checkbox slot="selection" />
-      <text>Plan</text>
+      <span>Plan</span>
       <Button aria-label="Share Plan" variant="secondary">
         Share
       </Button>
@@ -229,14 +229,14 @@ export default {
   <GridList aria-label="Files" selectionMode="multiple" defaultSelectedKeys={["notes"]}>
     <GridListItem id="notes" textValue="Notes">
       <Checkbox slot="selection" />
-      <text>Notes</text>
+      <span>Notes</span>
       <Button aria-label="Share Notes" variant="secondary">
         Share
       </Button>
     </GridListItem>
     <GridListItem id="plan" textValue="Plan">
       <Checkbox slot="selection" />
-      <text>Plan</text>
+      <span>Plan</span>
       <Button aria-label="Share Plan" variant="secondary">
         Share
       </Button>

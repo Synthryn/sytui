@@ -82,7 +82,7 @@ function TabRow(props: {
   });
   const { children, ...resolved } = item.resolved;
   return createElement(
-    "view",
+    "div",
     toIntrinsicProps({
       ...item.hostProps,
       "aria-label": tabProps["aria-label"],
@@ -150,7 +150,7 @@ function TabListView<T extends object>(props: {
     );
   }
   return createElement(
-    "view",
+    "div",
     toIntrinsicProps({
       "aria-label": merged["aria-label"],
       "aria-labelledby": merged["aria-labelledby"],

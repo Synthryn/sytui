@@ -36,7 +36,7 @@ export function Label(props: LabelProps): ReactElement {
   const resolved = useRenderProps({ ...merged, values: {}, defaultClassName: LABEL_CLASS_NAME });
   const onPointerDown = merged.onPointerDown ?? field?.focusControl;
   return createElement(
-    "text",
+    "span",
     toIntrinsicProps({
       ...merged,
       ...resolved,

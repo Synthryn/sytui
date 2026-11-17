@@ -133,7 +133,7 @@ export function Button(props: ButtonProps): ReactElement {
   const { children, ...rest } = resolved;
   const labelled = useNoColorBrackets(children);
   return createElement(
-    "view",
+    "div",
     toIntrinsicProps({
       id: merged.id,
       "aria-label": merged["aria-label"],

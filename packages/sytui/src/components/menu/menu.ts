@@ -190,7 +190,7 @@ function MenuItemView(props: OptionProps & { submenu?: SubmenuLink }): ReactElem
   }
   const { children, ...rest } = resolved;
   return createElement(
-    "view",
+    "div",
     toIntrinsicProps({
       ...host,
       ...(submenu === undefined ? {} : { id: submenu.id }),
@@ -271,7 +271,7 @@ function MenuSectionView(props: { node: Node<unknown>; children?: ReactNode }): 
   });
   const { children: _children, ...rest } = resolved;
   return createElement(
-    "view",
+    "div",
     toIntrinsicProps({
       ...rest,
       "aria-label": sectionProps["aria-label"],
@@ -353,11 +353,11 @@ function OwnedMenu<T>(props: {
     nodes.push(createElement(MenuSectionView, { key: node.key, node }, ...children.map(option)));
   }
   if (isEmpty && merged.renderEmptyState !== undefined) {
-    nodes.push(createElement("view", { key: "empty" }, content(merged.renderEmptyState(values))));
+    nodes.push(createElement("div", { key: "empty" }, content(merged.renderEmptyState(values))));
   }
   const { children: _children, ...rest } = resolved;
   return createElement(
-    "view",
+    "div",
     toIntrinsicProps({
       id: merged.id,
       "aria-label": merged["aria-label"],

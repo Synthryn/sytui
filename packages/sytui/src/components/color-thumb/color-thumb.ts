@@ -117,7 +117,7 @@ function HostColorThumb(options: { props: ColorThumbProps; host: ColorThumbHost 
     defaultChildren: isFocusVisible ? THUMB_FOCUS_GLYPH : THUMB_GLYPH,
   });
   return createElement(
-    "view",
+    "div",
     toIntrinsicProps({
       ...(props["aria-label"] === undefined ? {} : { "aria-label": props["aria-label"] }),
       ...host.aria,

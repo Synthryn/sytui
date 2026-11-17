@@ -14,7 +14,7 @@ const Demo = () => (
       <Modal>
         <Dialog>
           <Heading slot="title">Sign out of this device</Heading>
-          <text>You will need your password to sign in again.</text>
+          <span>You will need your password to sign in again.</span>
           <Button slot="close">Stay signed in</Button>
         </Dialog>
       </Modal>
@@ -100,7 +100,7 @@ export default {
       <Modal>
         <Dialog>
           <Heading slot="title">Sign out of this device</Heading>
-          <text>You will need your password to sign in again.</text>
+          <span>You will need your password to sign in again.</span>
           <Button slot="close">Stay signed in</Button>
         </Dialog>
       </Modal>

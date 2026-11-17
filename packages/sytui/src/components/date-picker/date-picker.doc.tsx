@@ -32,11 +32,11 @@ const Demo = () => (
     <Popover>
       <Dialog>
         <Calendar>
-          <view className="flex gap-4">
+          <div className="flex gap-4">
             <Button slot="previous">{"<"}</Button>
             <Heading />
             <Button slot="next">{">"}</Button>
-          </view>
+          </div>
           <CalendarGrid>
             <CalendarGridHeader>
               {(day: string) => <CalendarHeaderCell>{day}</CalendarHeaderCell>}
@@ -346,11 +346,11 @@ export default {
     <Popover>
       <Dialog>
         <Calendar>
-          <view className="flex gap-4">
+          <div className="flex gap-4">
             <Button slot="previous">{"<"}</Button>
             <Heading />
             <Button slot="next">{">"}</Button>
-          </view>
+          </div>
           <CalendarGrid>
             <CalendarGridHeader>
               {(day: string) => <CalendarHeaderCell>{day}</CalendarHeaderCell>}

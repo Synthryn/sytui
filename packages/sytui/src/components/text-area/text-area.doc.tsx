@@ -14,14 +14,14 @@ const Demo = () => (
 
 // #region variant: Two fields
 const TwoFields = () => (
-  <view className="flex flex-col gap-1">
+  <div className="flex flex-col gap-1">
     <TextField aria-label="First" defaultValue="first">
       <TextArea />
     </TextField>
     <TextField aria-label="Second" defaultValue="second">
       <TextArea />
     </TextField>
-  </view>
+  </div>
 );
 // #endregion
 
@@ -55,14 +55,14 @@ export default {
       title: "Two fields",
       Demo: TwoFields,
       source: `const TwoFields = () => (
-  <view className="flex flex-col gap-1">
+  <div className="flex flex-col gap-1">
     <TextField aria-label="First" defaultValue="first">
       <TextArea />
     </TextField>
     <TextField aria-label="Second" defaultValue="second">
       <TextArea />
     </TextField>
-  </view>
+  </div>
 );`,
     },
     {

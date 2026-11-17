@@ -124,7 +124,7 @@ export function SharedElement(props: SharedElementProps): ReactElement {
     ...(defaultStyle === undefined ? {} : { defaultStyle }),
   });
   return createElement(
-    "view",
+    "div",
     toIntrinsicProps({
       id: props.id,
       "aria-hidden": true,

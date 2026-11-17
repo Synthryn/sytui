@@ -133,7 +133,7 @@ const ListBoxOption = memo(function ListBoxOption(props: {
   });
   const { children, style, ...resolved } = item.resolved;
   return createElement(
-    "view",
+    "div",
     toIntrinsicProps({
       ...item.hostProps,
       "aria-label": itemProps["aria-label"],
@@ -180,7 +180,7 @@ function ListBoxSectionView(props: {
   });
   const { children: _children, style, ...rest } = resolved;
   return createElement(
-    "view",
+    "div",
     toIntrinsicProps({
       ...rest,
       style: props.height === null ? style : { ...style, ...cellHeight(props.height) },
@@ -292,10 +292,10 @@ function ListBoxBody<T>(
     }
   }
   if (isEmpty && merged.renderEmptyState !== undefined) {
-    nodes.push(createElement("view", { key: "empty" }, content(merged.renderEmptyState(values))));
+    nodes.push(createElement("div", { key: "empty" }, content(merged.renderEmptyState(values))));
   }
   return createElement(
-    "view",
+    "div",
     toIntrinsicProps({
       id: merged.id,
       "aria-label": merged["aria-label"],

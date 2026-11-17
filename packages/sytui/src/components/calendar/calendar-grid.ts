@@ -124,7 +124,7 @@ export function CalendarGrid(props: CalendarGridProps): ReactElement {
     GridPartsContext.Provider,
     { value: grid },
     createElement(
-      "view",
+      "div",
       toIntrinsicProps({
         ...resolved,
         ...(props.id === undefined ? {} : { id: props.id }),
@@ -172,7 +172,7 @@ export function CalendarGridHeader(props: CalendarGridHeaderProps): ReactElement
     createElement(HeaderNameContext.Provider, { key: index, value: name }, props.children?.(text)),
   );
   return createElement(
-    "view",
+    "div",
     toIntrinsicProps({ ...resolved, children: cells, role: "row", ref: props.ref }),
   );
 }
@@ -190,7 +190,7 @@ export function CalendarHeaderCell(props: CalendarHeaderCellProps): ReactElement
     defaultClassName: CALENDAR_HEADER_CELL_CLASS_NAME,
   });
   return createElement(
-    "view",
+    "div",
     toIntrinsicProps({
       ...resolved,
       role: "columnheader",
@@ -218,18 +218,18 @@ export function CalendarGridBody(props: CalendarGridBodyProps): ReactElement {
   });
   const weeks = Array.from({ length: state.getWeeksInMonth(startDate) }, (_, weekIndex) =>
     createElement(
-      "view",
+      "div",
       { key: weekIndex, role: "row", className: "flex" },
       state
         .getDatesInWeek(weekIndex, startDate)
         .map((date, index) =>
           date === null
-            ? createElement("view", { key: index, className: BLANK_CELL_CLASS_NAME })
+            ? createElement("div", { key: index, className: BLANK_CELL_CLASS_NAME })
             : createElement(Fragment, { key: index }, props.children?.(date)),
         ),
     ),
   );
-  return createElement("view", toIntrinsicProps({ ...resolved, children: weeks, ref: props.ref }));
+  return createElement("div", toIntrinsicProps({ ...resolved, children: weeks, ref: props.ref }));
 }
 
 export interface CalendarCellRenderProps extends RenderValues {
@@ -347,7 +347,7 @@ export function CalendarCell(props: CalendarCellProps): ReactElement {
   });
   const name = describeDate(date, locale, timeZone);
   return createElement(
-    "view",
+    "div",
     toIntrinsicProps({
       ...resolved,
       "data-today": flag(isToday),

@@ -54,9 +54,5 @@ export function SelectValue(props: SelectValueProps): ReactElement {
     defaultChildren: item === null ? merged.placeholder : rendered,
   });
   const { children, ...rest } = resolved;
-  return createElement(
-    "view",
-    toIntrinsicProps({ id: merged.id, ...rest, ref }),
-    content(children),
-  );
+  return createElement("div", toIntrinsicProps({ id: merged.id, ...rest, ref }), content(children));
 }

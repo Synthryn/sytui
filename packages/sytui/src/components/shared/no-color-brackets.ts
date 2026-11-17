@@ -10,9 +10,9 @@ export function useNoColorBrackets(children: ReactNode): ReactNode {
     ? createElement(
         Fragment,
         null,
-        createElement("text", { "aria-hidden": true }, "[ "),
+        createElement("span", { "aria-hidden": true }, "[ "),
         children,
-        createElement("text", { "aria-hidden": true }, " ]"),
+        createElement("span", { "aria-hidden": true }, " ]"),
       )
     : children;
 }

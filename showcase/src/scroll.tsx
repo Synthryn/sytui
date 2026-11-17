@@ -36,7 +36,7 @@ function Track(props: {
 }): ReactElement {
   const { onPointerDown, onPointerMove, onPointerEnd, onWheel } = props.pointer;
   return (
-    <view
+    <div
       className="flex flex-col w-2 shrink-0 items-end"
       aria-hidden
       {...{
@@ -49,11 +49,11 @@ function Track(props: {
       }}
     >
       {/* The engine sizes and places the thumb from the scroll state of the view before the track. */}
-      <view
+      <div
         className={`${props.dragging ? "bg-foreground" : "bg-muted-foreground"} rounded-full w-1`}
         {...{ ref: props.thumb, scrollThumb: true }}
       />
-    </view>
+    </div>
   );
 }
 
@@ -149,20 +149,20 @@ export function ScrollPanel(props: {
     setDragging(false);
   };
   return (
-    <view className="flex flex-row flex-1 min-h-0">
-      <view
+    <div className="flex flex-row flex-1 min-h-0">
+      <div
         key={epoch}
         className={`flex flex-col flex-1 min-w-0 min-h-0 overflow-y-auto ${props.className ?? ""}`}
         {...{ ref: attach, onLayoutChange: measure }}
       >
         <PanelWidth.Provider value={width}>{props.children}</PanelWidth.Provider>
-      </view>
+      </div>
       <Track
         track={track}
         thumb={thumb}
         dragging={dragging}
         pointer={{ onPointerDown, onPointerMove, onPointerEnd, onWheel }}
       />
-    </view>
+    </div>
   );
 }

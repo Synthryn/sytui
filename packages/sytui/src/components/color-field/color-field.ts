@@ -256,7 +256,7 @@ function ColorFieldFrame(options: {
         provide(InputContext, input),
       ],
       children: createElement(
-        "view",
+        "div",
         toIntrinsicProps({
           ...merged,
           ...resolved,

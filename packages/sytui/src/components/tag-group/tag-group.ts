@@ -64,7 +64,7 @@ export function TagGroup(props: TagGroupProps): ReactElement {
     createElement(Provider, {
       values: group.provided,
       children: createElement(
-        "view",
+        "div",
         toIntrinsicProps({ id: props.id, ...rest, onFocusWithin, onBlurWithin, ref }),
         children,
       ),

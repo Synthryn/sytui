@@ -183,7 +183,7 @@ export function SliderFrame(options: {
       createElement(Provider, {
         values: [provide(LabelContext, labelProps)],
         children: createElement(
-          "view",
+          "div",
           toIntrinsicProps({ ...merged, ...naming, ...resolved, role: "group", ref: frameRef }),
         ),
       }),
@@ -215,7 +215,7 @@ export function SliderOutput(props: SliderOutputProps): ReactElement {
     defaultClassName: SLIDER_OUTPUT_CLASS_NAME,
     defaultChildren: valueText,
   });
-  return createElement("text", toIntrinsicProps({ ...props, ...resolved }));
+  return createElement("span", toIntrinsicProps({ ...props, ...resolved }));
 }
 
 export interface SliderTrackRenderProps extends RenderValues {
@@ -307,7 +307,7 @@ export function SliderTrack(props: SliderTrackProps): ReactElement {
   const start = percents.length > 1 ? Math.min(...percents) : 0;
   const end = Math.max(...percents);
   const span = percent(end - start);
-  const fill = createElement("view", {
+  const fill = createElement("div", {
     className: horizontal
       ? "absolute top-0 h-full bg-primary"
       : "absolute left-0 w-full bg-primary",
@@ -317,7 +317,7 @@ export function SliderTrack(props: SliderTrackProps): ReactElement {
   });
   // Thumbs sit in a box one cell shorter than the track: 100% is the last cell, not past it.
   const thumbsBox = createElement(
-    "view",
+    "div",
     {
       className: horizontal
         ? mirrored
@@ -328,7 +328,7 @@ export function SliderTrack(props: SliderTrackProps): ReactElement {
     resolved.children,
   );
   return createElement(
-    "view",
+    "div",
     toIntrinsicProps({
       ...props,
       ...resolved,
@@ -458,7 +458,7 @@ export function SliderThumb(props: SliderThumbProps): ReactElement {
         }
       : { "aria-label": own };
   return createElement(
-    "view",
+    "div",
     toIntrinsicProps({
       ...naming,
       ...(fieldProps["aria-describedby"] === undefined

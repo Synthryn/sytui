@@ -120,7 +120,7 @@ function frameRows(frame: CellSurfaceFrame, from: number, to: number, key: strin
   for (let row = from; row < Math.min(to, frame.rows); row += 1) {
     rows.push(
       createElement(
-        "view",
+        "div",
         {
           key: `${key}${String(row)}`,
           className: "flex flex-row",
@@ -128,7 +128,7 @@ function frameRows(frame: CellSurfaceFrame, from: number, to: number, key: strin
         },
         rowSegments(frame, row, spans).map((segment, index) =>
           createElement(
-            "text",
+            "span",
             { key: index, style: styleOf(styles.get(segment.styleId)) },
             segment.text,
           ),
@@ -141,9 +141,9 @@ function frameRows(frame: CellSurfaceFrame, from: number, to: number, key: strin
 
 function textRow(text: string, key: string): ReactElement {
   return createElement(
-    "view",
+    "div",
     { key, className: "flex-row", style: { height: cells(1) } },
-    createElement("text", null, text),
+    createElement("span", null, text),
   );
 }
 

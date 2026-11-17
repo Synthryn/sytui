@@ -99,7 +99,7 @@ export function Gauge(
       indeterminate
         ? null
         : createElement(
-            "text",
+            "span",
             { key: "value", className: "text-foreground" },
             props.valueLabel ?? formatted,
           ),
@@ -113,7 +113,7 @@ export function Gauge(
       provide(BarContext, bar),
     ],
     children: createElement(
-      "view",
+      "div",
       toIntrinsicProps({
         ...props,
         ...resolved,

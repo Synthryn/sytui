@@ -78,9 +78,9 @@ describe("direct inline styles", () => {
     const native = createNativeTestHarness({ viewport: { columns: 20, rows: 4 } });
     const render = async (style?: { paddingLeft: number; backgroundColor: string }) => {
       h.root.render(
-        <view className="bg-blue-500" style={style}>
-          <text id="label">inline</text>
-        </view>,
+        <div className="bg-blue-500" style={style}>
+          <span id="label">inline</span>
+        </div>,
       );
       const commit = required(h.take());
       expect(

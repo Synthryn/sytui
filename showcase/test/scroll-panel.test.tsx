@@ -5,28 +5,28 @@ import { ScrollPanel } from "../src/scroll.tsx";
 
 const mountLong = (): Promise<RenderResult> =>
   render(
-    <view className="flex flex-col h-full w-full">
+    <div className="flex flex-col h-full w-full">
       <ScrollPanel contentKey="long">
         {Array.from({ length: 200 }, (_, row) => (
-          <text key={row}>{`row ${String(row)}`}</text>
+          <span key={row}>{`row ${String(row)}`}</span>
         ))}
       </ScrollPanel>
-    </view>,
+    </div>,
     { columns: 40, rows: 20 },
   );
 describe("scroll panel", () => {
   it("draws the thumb in the commit that shows the content, so no commit follows the layout", async () => {
     let commits = 0;
     const panel = (key: string, rows: number): ReactElement => (
-      <view className="flex flex-col h-full w-full">
+      <div className="flex flex-col h-full w-full">
         <Profiler id="panel" onRender={() => (commits += 1)}>
           <ScrollPanel contentKey={key}>
             {Array.from({ length: rows }, (_, row) => (
-              <text key={row}>{`${key} ${String(row)}`}</text>
+              <span key={row}>{`${key} ${String(row)}`}</span>
             ))}
           </ScrollPanel>
         </Profiler>
-      </view>
+      </div>
     );
     const view = await render(panel("long", 200), { columns: 40, rows: 20 });
     try {
@@ -48,15 +48,15 @@ describe("scroll panel", () => {
   it("starts at the top with the thumb on it when the content or the visit changes", async () => {
     let commits = 0;
     const panel = (key: string, visit: number): ReactElement => (
-      <view className="flex flex-col h-full w-full">
+      <div className="flex flex-col h-full w-full">
         <Profiler id="panel" onRender={() => (commits += 1)}>
           <ScrollPanel contentKey={key} visit={visit}>
             {Array.from({ length: 200 }, (_, row) => (
-              <text key={row}>{`${key} ${String(row)}`}</text>
+              <span key={row}>{`${key} ${String(row)}`}</span>
             ))}
           </ScrollPanel>
         </Profiler>
-      </view>
+      </div>
     );
     const view = await render(panel("A", 0), { columns: 40, rows: 20 });
     const top = (): string | undefined => view.frame().split("\n")[0];
@@ -85,15 +85,15 @@ describe("scroll panel", () => {
   it("renders nothing for a wheel notch: the engine moves the thumb with the content", async () => {
     let commits = 0;
     const view = await render(
-      <view className="flex flex-col h-full w-full">
+      <div className="flex flex-col h-full w-full">
         <Profiler id="panel" onRender={() => (commits += 1)}>
           <ScrollPanel contentKey="long">
             {Array.from({ length: 200 }, (_, row) => (
-              <text key={row}>{`row ${String(row)}`}</text>
+              <span key={row}>{`row ${String(row)}`}</span>
             ))}
           </ScrollPanel>
         </Profiler>
-      </view>,
+      </div>,
       { columns: 40, rows: 20 },
     );
     try {

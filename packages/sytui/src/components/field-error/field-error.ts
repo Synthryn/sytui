@@ -44,7 +44,7 @@ export function FieldError(props: FieldErrorProps): ReactElement | null {
   });
   if (!values.isInvalid) return null;
   return createElement(
-    "text",
+    "span",
     toIntrinsicProps({
       ...props,
       ...resolved,

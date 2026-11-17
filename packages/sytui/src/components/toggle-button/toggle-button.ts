@@ -113,7 +113,7 @@ export function ToggleButton(props: ToggleButtonProps): ReactElement {
   const { children, ...rest } = resolved;
   const labelled = useNoColorBrackets(children);
   return createElement(
-    "view",
+    "div",
     toIntrinsicProps({
       id: merged.id,
       "aria-label": merged["aria-label"],

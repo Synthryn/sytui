@@ -3,11 +3,11 @@ import { ColorSwatch } from "./color-swatch.ts";
 
 // #region demo
 const Demo = () => (
-  <view className="flex flex-row gap-1">
+  <div className="flex flex-row gap-1">
     <ColorSwatch color="#e5484d" />
     <ColorSwatch color="hsl(142, 71%, 45%)" />
     <ColorSwatch color="rgb(59, 130, 246)" />
-  </view>
+  </div>
 );
 // #endregion
 
@@ -97,10 +97,10 @@ export default {
     notes: ['aria-roledescription is "color swatch".'],
   },
   source: `const Demo = () => (
-  <view className="flex flex-row gap-1">
+  <div className="flex flex-row gap-1">
     <ColorSwatch color="#e5484d" />
     <ColorSwatch color="hsl(142, 71%, 45%)" />
     <ColorSwatch color="rgb(59, 130, 246)" />
-  </view>
+  </div>
 );`,
 } satisfies ComponentDoc;

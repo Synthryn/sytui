@@ -3,21 +3,21 @@ import { Switch } from "./switch.ts";
 
 // #region demo
 const Demo = () => (
-  <view className="flex flex-col">
+  <div className="flex flex-col">
     <Switch defaultSelected>Notifications</Switch>
     <Switch>Airplane mode</Switch>
-  </view>
+  </div>
 );
 // #endregion
 
 // #region variant: Disabled
 const Disabled = () => (
-  <view className="flex flex-col">
+  <div className="flex flex-col">
     <Switch isDisabled>Locked off</Switch>
     <Switch isDisabled defaultSelected>
       Locked on
     </Switch>
-  </view>
+  </div>
 );
 // #endregion
 
@@ -44,12 +44,12 @@ export default {
       title: "Disabled",
       Demo: Disabled,
       source: `const Disabled = () => (
-  <view className="flex flex-col">
+  <div className="flex flex-col">
     <Switch isDisabled>Locked off</Switch>
     <Switch isDisabled defaultSelected>
       Locked on
     </Switch>
-  </view>
+  </div>
 );`,
     },
     {
@@ -189,9 +189,9 @@ export default {
     ],
   },
   source: `const Demo = () => (
-  <view className="flex flex-col">
+  <div className="flex flex-col">
     <Switch defaultSelected>Notifications</Switch>
     <Switch>Airplane mode</Switch>
-  </view>
+  </div>
 );`,
 } satisfies ComponentDoc;

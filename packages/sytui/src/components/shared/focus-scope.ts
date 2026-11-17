@@ -188,7 +188,7 @@ export function FocusScope(props: FocusScopeProps): ReactElement {
     FocusManagerContext.Provider,
     { value: manager },
     createElement(
-      "view",
+      "div",
       {
         ref,
         ...(props.className === undefined ? {} : { className: props.className }),

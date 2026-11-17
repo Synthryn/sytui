@@ -24,7 +24,7 @@ export const HEADER_CLASS_NAME = "text-muted-foreground font-bold";
 function HeaderComponent(props: HeaderProps): ReactElement {
   const [merged, ref] = useContextProps(props, props.ref, HeaderContext);
   const resolved = useRenderProps({ ...merged, values: {}, defaultClassName: HEADER_CLASS_NAME });
-  return createElement("text", toIntrinsicProps({ ...merged, ...resolved, ref }));
+  return createElement("span", toIntrinsicProps({ ...merged, ...resolved, ref }));
 }
 
 /**

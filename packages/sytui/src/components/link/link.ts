@@ -84,7 +84,7 @@ export function Link(props: LinkProps): ReactElement {
   };
   const resolved = useRenderProps({ ...merged, values, defaultClassName: LINK_CLASS_NAME });
   return createElement(
-    "view",
+    "div",
     toIntrinsicProps({
       id: merged.id,
       "aria-current": current,

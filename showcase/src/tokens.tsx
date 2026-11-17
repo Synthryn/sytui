@@ -35,27 +35,23 @@ function Editor(props: {
       value={props.value}
       onChange={(color) => props.onChange(color.toString("hex").toLowerCase())}
     >
-      <view
-        className="flex flex-col gap-1 flex-1 min-w-0"
-        aria-label={props.token}
-        {...ROLE.region}
-      >
-        <view className="flex flex-row gap-1 items-center">
+      <div className="flex flex-col gap-1 flex-1 min-w-0" aria-label={props.token} {...ROLE.region}>
+        <div className="flex flex-row gap-1 items-center">
           <ColorSwatch className="w-6 h-1">{" ".repeat(6)}</ColorSwatch>
-          <text className="font-bold text-foreground">{props.token}</text>
-        </view>
+          <span className="font-bold text-foreground">{props.token}</span>
+        </div>
         <ColorField className="flex flex-col" aria-label="Hex value">
-          <view className="flex flex-row gap-1">
+          <div className="flex flex-row gap-1">
             <Label>Hex</Label>
             <Input size="sm" style={{ flexGrow: 1 }} />
-          </view>
+          </div>
         </ColorField>
         <ColorSwatchPicker aria-label="Presets">
           {PRESETS.map((color) => (
             <ColorSwatchPickerItem key={color} color={color} />
           ))}
         </ColorSwatchPicker>
-      </view>
+      </div>
     </ColorPicker>
   );
 }
@@ -80,15 +76,15 @@ function Export(props: { block: string; clipboard?: Clipboard | undefined }): Re
   };
   return (
     <Section title="Tailwind v4 export">
-      <view className="flex flex-row gap-2 mb-1">
+      <div className="flex flex-row gap-2 mb-1">
         <Button onPress={copy}>Copy @theme</Button>
-        <text {...ROLE.status} className="text-muted-foreground">
+        <span {...ROLE.status} className="text-muted-foreground">
           {status}
-        </text>
-      </view>
-      <view className="flex flex-col bg-background rounded-lg px-2">
-        <text className="whitespace-pre text-foreground">{props.block}</text>
-      </view>
+        </span>
+      </div>
+      <div className="flex flex-col bg-background rounded-lg px-2">
+        <span className="whitespace-pre text-foreground">{props.block}</span>
+      </div>
     </Section>
   );
 }
@@ -99,11 +95,11 @@ export function TokenEditor(props: AppPageProps): ReactElement {
   const { tokens, mode, clipboard } = props;
   const wide = pageWidth(useRenderContext().viewport.columns) >= 56;
   return (
-    <view className="flex flex-col gap-1">
-      <text className="whitespace-pre-wrap text-muted-foreground">
+    <div className="flex flex-col gap-1">
+      <span className="whitespace-pre-wrap text-muted-foreground">
         {`Pick a token and change its colour: every component re-themes at once. Editing the ${mode} theme. Radius and spacing tokens do not apply: the terminal draws on a cell grid.`}
-      </text>
-      <view className={`flex ${wide ? "flex-row gap-2" : "flex-col gap-1"}`}>
+      </span>
+      <div className={`flex ${wide ? "flex-row gap-2" : "flex-col gap-1"}`}>
         <ListBox
           aria-label="Tokens"
           selectionMode="single"
@@ -117,12 +113,12 @@ export function TokenEditor(props: AppPageProps): ReactElement {
         >
           {TOKEN_NAMES.map((name) => (
             <ListBoxItem key={name} id={name} textValue={label(name)}>
-              <view className="flex flex-row gap-1 items-center">
+              <div className="flex flex-row gap-1 items-center">
                 <ColorSwatch color={tokens[name]} className="w-3 h-1">
                   {"  "}
                 </ColorSwatch>
-                <text>{label(name)}</text>
-              </view>
+                <span>{label(name)}</span>
+              </div>
             </ListBoxItem>
           ))}
         </ListBox>
@@ -131,13 +127,13 @@ export function TokenEditor(props: AppPageProps): ReactElement {
           value={tokens[token]}
           onChange={(value) => props.setToken(token, value)}
         />
-      </view>
-      <view className="flex flex-row gap-2">
+      </div>
+      <div className="flex flex-row gap-2">
         <Button onPress={() => props.resetTokens()} variant="secondary">
           {`Reset ${mode} tokens`}
         </Button>
-      </view>
+      </div>
       <Export block={themeBlock(tokens)} clipboard={clipboard} />
-    </view>
+    </div>
   );
 }

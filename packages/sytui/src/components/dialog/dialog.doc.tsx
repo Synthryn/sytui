@@ -12,7 +12,7 @@ const Demo = () => (
     <Modal>
       <Dialog>
         <Heading slot="title">Discard draft</Heading>
-        <text>Unsaved changes will be lost.</text>
+        <span>Unsaved changes will be lost.</span>
         <Button slot="close">Keep editing</Button>
       </Dialog>
     </Modal>
@@ -76,7 +76,7 @@ export default {
     <Modal>
       <Dialog>
         <Heading slot="title">Discard draft</Heading>
-        <text>Unsaved changes will be lost.</text>
+        <span>Unsaved changes will be lost.</span>
         <Button slot="close">Keep editing</Button>
       </Dialog>
     </Modal>

@@ -105,37 +105,37 @@ export function StarterApp(): ReactElement {
       ? "Activity shows the latest task updates."
       : "Overview keeps the workspace ready for your next task.";
   return (
-    <view
+    <div
       aria-label="starter workspace"
       className="flex flex-col gap-1 w-full h-full bg-background text-foreground"
     >
-      <view
+      <div
         {...ROLE.navigation}
         aria-label="starter navigation"
         className="flex flex-row gap-1 px-1 bg-muted"
       >
-        <text className="text-primary font-bold sm:hidden">sytui</text>
-        <text className="hidden text-primary font-bold sm:block">sytui / starter</text>
-        <text className="text-muted-foreground sm:hidden">workspace</text>
-        <text className="hidden text-muted-foreground sm:block">workspace {">"} inbox</text>
-      </view>
-      <view className="flex flex-col flex-1 min-h-0 gap-1 overflow-y-auto px-1">
+        <span className="text-primary font-bold sm:hidden">sytui</span>
+        <span className="hidden text-primary font-bold sm:block">sytui / starter</span>
+        <span className="text-muted-foreground sm:hidden">workspace</span>
+        <span className="hidden text-muted-foreground sm:block">workspace {">"} inbox</span>
+      </div>
+      <div className="flex flex-col flex-1 min-h-0 gap-1 overflow-y-auto px-1">
         <Tabs selectedKey={state.activeTab} onSelectionChange={select}>
           <TabList aria-label="workspace views" className="flex flex-row gap-1">
             <Tab id={OVERVIEW_TAB_ID}>overview</Tab>
             <Tab id={ACTIVITY_TAB_ID}>activity</Tab>
           </TabList>
           <TabPanel id={OVERVIEW_TAB_ID}>
-            <text>{activePanel}</text>
+            <span>{activePanel}</span>
           </TabPanel>
           <TabPanel id={ACTIVITY_TAB_ID}>
-            <text>{activePanel}</text>
+            <span>{activePanel}</span>
           </TabPanel>
         </Tabs>
-        <text className="text-muted-foreground sm:hidden">left/right tabs</text>
-        <text className="hidden text-muted-foreground sm:block">left/right tabs · esc cancel</text>
-        <view {...ROLE.region} aria-label="task composer" className={CARD}>
-          <text className="text-primary font-bold">new task</text>
+        <span className="text-muted-foreground sm:hidden">left/right tabs</span>
+        <span className="hidden text-muted-foreground sm:block">left/right tabs · esc cancel</span>
+        <div {...ROLE.region} aria-label="task composer" className={CARD}>
+          <span className="text-primary font-bold">new task</span>
           <TextField
             aria-label="task name input"
             value={draft}
@@ -150,63 +150,63 @@ export function StarterApp(): ReactElement {
               }}
             />
           </TextField>
-          <view className="flex flex-row gap-1">
+          <div className="flex flex-row gap-1">
             <Button className="px-2 bg-primary text-primary-foreground" onPress={submit}>
               add task
             </Button>
             <Button className="px-2 bg-muted text-foreground border border-border" onPress={cancel}>
               cancel
             </Button>
-          </view>
+          </div>
           {state.statusKind === "error" ? (
-            <text {...ROLE.status} aria-label="task name error" className="text-destructive">
+            <span {...ROLE.status} aria-label="task name error" className="text-destructive">
               {state.status}
-            </text>
+            </span>
           ) : null}
-          <text className="text-muted-foreground">
+          <span className="text-muted-foreground">
             {state.tasks.length === 0
               ? draft === ""
                 ? "no tasks yet"
                 : "draft: " + draft
               : "tasks: " + state.tasks.join(", ")}
-          </text>
-        </view>
-        <view
+          </span>
+        </div>
+        <div
           {...ROLE.region}
           aria-label="dashboard cards"
           className="flex flex-col gap-1 sm:flex-row"
         >
-          <view {...ROLE.region} aria-label="overview card" className={CARD + " sm:flex-1"}>
-            <text className="text-foreground font-bold">overview</text>
-            <text className="text-muted-foreground">{activePanel}</text>
-            <text className="text-success">
+          <div {...ROLE.region} aria-label="overview card" className={CARD + " sm:flex-1"}>
+            <span className="text-foreground font-bold">overview</span>
+            <span className="text-muted-foreground">{activePanel}</span>
+            <span className="text-success">
               {String(state.tasks.length) +
                 " task" +
                 (state.tasks.length === 1 ? "" : "s") +
                 " tracked"}
-            </text>
-          </view>
-          <view {...ROLE.region} aria-label="activity card" className={CARD + " sm:flex-1"}>
-            <text className="text-foreground font-bold">activity</text>
-            <text className="text-muted-foreground">
+            </span>
+          </div>
+          <div {...ROLE.region} aria-label="activity card" className={CARD + " sm:flex-1"}>
+            <span className="text-foreground font-bold">activity</span>
+            <span className="text-muted-foreground">
               {state.tasks.length === 0 ? "No activity yet." : "added " + state.tasks.at(-1)}
-            </text>
-            <text className="text-muted-foreground">{"view: " + state.activeTab}</text>
-          </view>
-        </view>
-      </view>
-      <view
+            </span>
+            <span className="text-muted-foreground">{"view: " + state.activeTab}</span>
+          </div>
+        </div>
+      </div>
+      <div
         {...ROLE.status}
         aria-label="starter status"
         className="flex flex-col px-1 bg-muted sm:flex-row sm:gap-2"
       >
-        <text className={STATUS_TONE[state.statusKind] + " sm:hidden"}>{state.status}</text>
-        <text className={STATUS_TONE[state.statusKind] + " hidden sm:block"}>
+        <span className={STATUS_TONE[state.statusKind] + " sm:hidden"}>{state.status}</span>
+        <span className={STATUS_TONE[state.statusKind] + " hidden sm:block"}>
           {"status: " + state.status}
-        </text>
-        <text className="text-muted-foreground">{"tasks: " + String(state.tasks.length)}</text>
-      </view>
-    </view>
+        </span>
+        <span className="text-muted-foreground">{"tasks: " + String(state.tasks.length)}</span>
+      </div>
+    </div>
   );
 }
 `;

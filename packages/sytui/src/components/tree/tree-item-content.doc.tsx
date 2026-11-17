@@ -15,9 +15,9 @@ const content =
           {isExpanded ? "▾" : "▸"}
         </Button>
       ) : (
-        <text> </text>
+        <span> </span>
       )}
-      <text>{`${name} (level ${String(level)})`}</text>
+      <span>{`${name} (level ${String(level)})`}</span>
     </>
   );
 
@@ -88,9 +88,9 @@ const content =
           {isExpanded ? "▾" : "▸"}
         </Button>
       ) : (
-        <text> </text>
+        <span> </span>
       )}
-      <text>{\`\${name} (level \${String(level)})\`}</text>
+      <span>{\`\${name} (level \${String(level)})\`}</span>
     </>
   );
 

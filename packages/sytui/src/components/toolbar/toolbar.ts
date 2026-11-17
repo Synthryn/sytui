@@ -94,7 +94,7 @@ export function Toolbar(props: ToolbarProps): ReactElement {
     defaultClassName: mirrorRow(TOOLBAR_CLASS_NAMES[orientation], direction),
   });
   return createElement(
-    "view",
+    "div",
     toIntrinsicProps({
       id: merged.id,
       "aria-label": merged["aria-label"],

@@ -17,9 +17,9 @@ export function dragNodes(dnd: CollectionDnd): ReactNode[] {
   if (text !== "") {
     nodes.push(
       createElement(
-        "view",
+        "div",
         { key: "drag-status", className: "absolute w-0 h-0 overflow-hidden" },
-        createElement("text", { role: "status", "aria-live": "assertive" }, text),
+        createElement("span", { role: "status", "aria-live": "assertive" }, text),
       ),
     );
   }
@@ -29,9 +29,9 @@ export function dragNodes(dnd: CollectionDnd): ReactNode[] {
     const preview =
       dnd.options.renderDragPreview?.(dnd.previewItems) ??
       createElement(
-        "view",
+        "div",
         { className: "px-1 bg-muted text-foreground" },
-        createElement("text", null, dnd.previewLabel),
+        createElement("span", null, dnd.previewLabel),
       );
     nodes.push(
       createElement(

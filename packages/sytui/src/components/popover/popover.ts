@@ -224,7 +224,7 @@ export function OverlayArrow(props: OverlayArrowProps): ReactElement | null {
   const resolved = useRenderProps({
     ...props,
     values: { placement },
-    defaultChildren: createElement("text", null, POINTERS[placement]),
+    defaultChildren: createElement("span", null, POINTERS[placement]),
   });
   if (arrow === null || arrow.offset === null) return null;
   // Absolute offsets start inside the border, one cell in from the border box.
@@ -238,7 +238,7 @@ export function OverlayArrow(props: OverlayArrowProps): ReactElement | null {
   };
   const { children, ...rest } = resolved;
   return createElement(
-    "view",
+    "div",
     toIntrinsicProps({ ...rest, style, "aria-hidden": "true", ref: props.ref }),
     children,
   );

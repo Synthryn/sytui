@@ -35,7 +35,7 @@ export function TabPanel(props: TabPanelProps): ReactElement | null {
   });
   if (selectedKey === null || (props.id !== undefined && props.id !== selectedKey)) return null;
   return createElement(
-    "view",
+    "div",
     toIntrinsicProps({
       ...rest,
       id: tabs.idOf("panel", selectedKey),

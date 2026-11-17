@@ -117,7 +117,7 @@ export function ColorSwatchPicker(props: ColorSwatchPickerProps): ReactElement {
     PickerStateContext.Provider,
     { value: state },
     createElement(
-      "view",
+      "div",
       toIntrinsicProps({
         ...merged,
         ...resolved,
@@ -200,7 +200,7 @@ export function ColorSwatchPickerItem(props: ColorSwatchPickerItemProps): ReactE
   const own = props["aria-label"];
   const name = color.getColorName(locale);
   return createElement(
-    "view",
+    "div",
     toIntrinsicProps({
       ...props,
       ...resolved,

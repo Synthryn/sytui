@@ -55,7 +55,7 @@ export function Toast<Content>(props: ToastProps<Content>): ReactElement {
     defaultClassName: TOAST_CLASS_NAME,
   });
   return createElement(
-    "view",
+    "div",
     toIntrinsicProps({
       id: merged.id,
       "aria-label": merged["aria-label"],
@@ -105,5 +105,5 @@ export function ToastContent(props: ToastContentProps): ReactElement {
     defaultClassName: TOAST_CONTENT_CLASS_NAME,
   });
   const { children, ...rest } = resolved;
-  return createElement("view", toIntrinsicProps({ ...rest, ref: props.ref }), children);
+  return createElement("div", toIntrinsicProps({ ...rest, ref: props.ref }), children);
 }

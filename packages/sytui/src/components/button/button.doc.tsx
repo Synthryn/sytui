@@ -3,32 +3,32 @@ import { Button } from "./button.ts";
 
 // #region demo
 const Demo = () => (
-  <view className="flex flex-row flex-wrap gap-2">
+  <div className="flex flex-row flex-wrap gap-2">
     <Button onPress={() => undefined}>Save</Button>
     <Button variant="secondary">Cancel</Button>
     <Button variant="destructive">Delete</Button>
     <Button variant="quiet">Skip</Button>
-  </view>
+  </div>
 );
 // #endregion
 
 // #region variant: Disabled and pending
 const DisabledAndPending = () => (
-  <view className="flex flex-row flex-wrap gap-2">
+  <div className="flex flex-row flex-wrap gap-2">
     <Button isDisabled>Disabled</Button>
     <Button isPending>Saving</Button>
-  </view>
+  </div>
 );
 // #endregion
 
 // #region variant: Small
 const Small = () => (
-  <view className="flex flex-row flex-wrap gap-2">
+  <div className="flex flex-row flex-wrap gap-2">
     <Button size="sm">Save</Button>
     <Button size="sm" variant="secondary">
       Cancel
     </Button>
-  </view>
+  </div>
 );
 // #endregion
 
@@ -44,22 +44,22 @@ export default {
       title: "Disabled and pending",
       Demo: DisabledAndPending,
       source: `const DisabledAndPending = () => (
-  <view className="flex flex-row flex-wrap gap-2">
+  <div className="flex flex-row flex-wrap gap-2">
     <Button isDisabled>Disabled</Button>
     <Button isPending>Saving</Button>
-  </view>
+  </div>
 );`,
     },
     {
       title: "Small",
       Demo: Small,
       source: `const Small = () => (
-  <view className="flex flex-row flex-wrap gap-2">
+  <div className="flex flex-row flex-wrap gap-2">
     <Button size="sm">Save</Button>
     <Button size="sm" variant="secondary">
       Cancel
     </Button>
-  </view>
+  </div>
 );`,
     },
   ],
@@ -217,11 +217,11 @@ export default {
     ],
   },
   source: `const Demo = () => (
-  <view className="flex flex-row flex-wrap gap-2">
+  <div className="flex flex-row flex-wrap gap-2">
     <Button onPress={() => undefined}>Save</Button>
     <Button variant="secondary">Cancel</Button>
     <Button variant="destructive">Delete</Button>
     <Button variant="quiet">Skip</Button>
-  </view>
+  </div>
 );`,
 } satisfies ComponentDoc;

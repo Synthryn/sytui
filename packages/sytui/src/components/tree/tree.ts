@@ -207,7 +207,7 @@ const TreeRow = memo(function TreeRow(props: {
     }),
   ];
   return createElement(
-    "view",
+    "div",
     toIntrinsicProps({
       ...item.hostProps,
       "aria-label": itemProps["aria-label"],
@@ -230,7 +230,7 @@ const TreeRow = memo(function TreeRow(props: {
       ref: item.ref,
     }),
     level > 1
-      ? createElement("view", {
+      ? createElement("div", {
           key: "indent",
           style: { width: `${(level - 1) * INDENT_CELLS}ch`, flexShrink: 0 },
         })
@@ -394,10 +394,10 @@ function TreeBody<T>(props: TreeViewProps<T> & { virtual?: VirtualCollection<T> 
           }),
         ];
   if (isEmpty && merged.renderEmptyState !== undefined) {
-    nodes.push(createElement("view", { key: "empty" }, content(merged.renderEmptyState(values))));
+    nodes.push(createElement("div", { key: "empty" }, content(merged.renderEmptyState(values))));
   }
   return createElement(
-    "view",
+    "div",
     toIntrinsicProps({
       id: merged.id,
       "aria-label": merged["aria-label"],

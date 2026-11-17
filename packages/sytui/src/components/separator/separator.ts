@@ -39,7 +39,7 @@ export function Separator(props: SeparatorProps): ReactElement {
     defaultClassName: SEPARATOR_CLASS_NAMES[orientation],
   });
   return createElement(
-    "view",
+    "div",
     toIntrinsicProps({
       ...merged,
       ...resolved,

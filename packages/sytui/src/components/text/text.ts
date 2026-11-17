@@ -41,5 +41,5 @@ export function Text(props: TextProps): ReactElement {
     values: {},
     defaultClassName: (slot === null ? undefined : SLOT_CLASS_NAMES[slot]) ?? TEXT_CLASS_NAME,
   });
-  return createElement("text", toIntrinsicProps({ ...merged, ...resolved, ref }, ["selectable"]));
+  return createElement("span", toIntrinsicProps({ ...merged, ...resolved, ref }, ["selectable"]));
 }

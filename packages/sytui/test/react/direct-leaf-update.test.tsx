@@ -9,9 +9,9 @@ const Row = memo(function Row({ index }: { readonly index: number }): ReactEleme
   const [label, setLabel] = useState(`row ${String(index)}`);
   setters.set(index, setLabel);
   return (
-    <view className="flex">
-      <text className="font-bold">{label}</text>
-    </view>
+    <div className="flex">
+      <span className="font-bold">{label}</span>
+    </div>
   );
 });
 
@@ -19,11 +19,11 @@ it("updates one leaf of a 2,000-node tree with one set-text and one commit", () 
   const { compiled, policy: classPolicy } = scriptedPolicy();
   const h = createHarness({ classPolicy });
   h.root.render(
-    <view>
+    <div>
       {Array.from({ length: ROWS }, (_, index) => (
         <Row key={index} index={index} />
       ))}
-    </view>,
+    </div>,
   );
   const mount = h.take();
   // 1 root + 1 container + ROWS rows (view + text) = 2,002 native nodes.

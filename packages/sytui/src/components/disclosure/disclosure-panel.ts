@@ -30,7 +30,7 @@ export function DisclosurePanel(props: DisclosurePanelProps): ReactElement | nul
   });
   if (!disclosure.isExpanded) return null;
   return createElement(
-    "view",
+    "div",
     toIntrinsicProps({
       ...resolved,
       id: disclosure.panelId,

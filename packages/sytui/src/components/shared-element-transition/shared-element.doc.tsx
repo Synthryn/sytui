@@ -10,13 +10,13 @@ function Mover(): ReactElement {
   const box = <SharedElement name="box" className="w-[16px] h-[16px] bg-primary" />;
   return (
     <SharedElementTransition>
-      <view className="flex flex-col gap-1">
+      <div className="flex flex-col gap-1">
         <Button onPress={() => setRight(!right)}>Move</Button>
-        <view className="flex flex-row">
-          <view className="w-[160px]">{right ? null : box}</view>
-          <view className="w-[160px]">{right ? box : null}</view>
-        </view>
-      </view>
+        <div className="flex flex-row">
+          <div className="w-[160px]">{right ? null : box}</div>
+          <div className="w-[160px]">{right ? box : null}</div>
+        </div>
+      </div>
     </SharedElementTransition>
   );
 }
@@ -85,13 +85,13 @@ export default {
   const box = <SharedElement name="box" className="w-[16px] h-[16px] bg-primary" />;
   return (
     <SharedElementTransition>
-      <view className="flex flex-col gap-1">
+      <div className="flex flex-col gap-1">
         <Button onPress={() => setRight(!right)}>Move</Button>
-        <view className="flex flex-row">
-          <view className="w-[160px]">{right ? null : box}</view>
-          <view className="w-[160px]">{right ? box : null}</view>
-        </view>
-      </view>
+        <div className="flex flex-row">
+          <div className="w-[160px]">{right ? null : box}</div>
+          <div className="w-[160px]">{right ? box : null}</div>
+        </div>
+      </div>
     </SharedElementTransition>
   );
 }

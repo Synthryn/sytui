@@ -12,7 +12,7 @@ const Demo = () => (
     <Modal isDismissable>
       <Dialog>
         <Heading slot="title">Invite teammate</Heading>
-        <text>They get an email with a link to join.</text>
+        <span>They get an email with a link to join.</span>
         <Button slot="close">Cancel</Button>
       </Dialog>
     </Modal>
@@ -99,7 +99,7 @@ export default {
     <Modal isDismissable>
       <Dialog>
         <Heading slot="title">Invite teammate</Heading>
-        <text>They get an email with a link to join.</text>
+        <span>They get an email with a link to join.</span>
         <Button slot="close">Cancel</Button>
       </Dialog>
     </Modal>

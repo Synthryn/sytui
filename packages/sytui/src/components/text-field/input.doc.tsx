@@ -7,10 +7,10 @@ const Demo = () => <Input aria-label="Search" placeholder="Type here" />;
 
 // #region variant: Two inputs
 const TwoInputs = () => (
-  <view className="flex flex-col gap-1">
+  <div className="flex flex-col gap-1">
     <Input aria-label="First" defaultValue="first" />
     <Input aria-label="Second" defaultValue="second" />
-  </view>
+  </div>
 );
 // #endregion
 
@@ -38,10 +38,10 @@ export default {
       title: "Two inputs",
       Demo: TwoInputs,
       source: `const TwoInputs = () => (
-  <view className="flex flex-col gap-1">
+  <div className="flex flex-col gap-1">
     <Input aria-label="First" defaultValue="first" />
     <Input aria-label="Second" defaultValue="second" />
-  </view>
+  </div>
 );`,
     },
     {

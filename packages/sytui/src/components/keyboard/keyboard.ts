@@ -26,5 +26,5 @@ export const KEYBOARD_CLASS_NAME =
 export function Keyboard(props: KeyboardProps): ReactElement {
   const [merged, ref] = useContextProps(props, props.ref, KeyboardContext);
   const resolved = useRenderProps({ ...merged, values: {}, defaultClassName: KEYBOARD_CLASS_NAME });
-  return createElement("text", toIntrinsicProps({ ...merged, ...resolved, ref }));
+  return createElement("span", toIntrinsicProps({ ...merged, ...resolved, ref }));
 }

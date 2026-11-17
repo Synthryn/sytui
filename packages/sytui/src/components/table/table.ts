@@ -272,10 +272,10 @@ function TableContent(
           }),
         ];
   if (isEmpty && body.renderEmptyState !== undefined) {
-    nodes.push(createElement("view", { key: "empty" }, content(body.renderEmptyState(values))));
+    nodes.push(createElement("div", { key: "empty" }, content(body.renderEmptyState(values))));
   }
   return createElement(
-    "view",
+    "div",
     toIntrinsicProps({
       id: merged.id,
       "aria-label": merged["aria-label"],

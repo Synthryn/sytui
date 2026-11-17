@@ -38,7 +38,7 @@ function ModalSurface(props: ModalProps): ReactElement {
     defaultClassName: MODAL_CLASS_NAME,
   });
   return createElement(
-    "view",
+    "div",
     toIntrinsicProps({ ...resolved, ref: mergeRefs(surface ?? undefined, props.ref) }),
     createElement(Provider, { values: [provide(ModalSurfaceContext, null)] }, children),
   );

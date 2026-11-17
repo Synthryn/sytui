@@ -374,7 +374,7 @@ export function useWindowedList<Item>(
 /** Text content as a `text` element; elements and fragments pass through. */
 export function content(children: ReactNode): ReactNode {
   return typeof children === "string" || typeof children === "number"
-    ? createElement("text", null, String(children))
+    ? createElement("span", null, String(children))
     : children;
 }
 

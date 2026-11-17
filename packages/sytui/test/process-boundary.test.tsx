@@ -152,7 +152,7 @@ function options(
       },
       output,
     },
-    source: staticSource(<text>signal boundary</text>),
+    source: staticSource(<span>signal boundary</span>),
   };
 }
 

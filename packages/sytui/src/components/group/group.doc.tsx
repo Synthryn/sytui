@@ -17,22 +17,22 @@ const Demo = () => (
 
 // #region variant: Disabled and invalid
 const DisabledAndInvalid = () => (
-  <view className="flex flex-col gap-1">
+  <div className="flex flex-col gap-1">
     <Group
       aria-label="Address"
       isDisabled
       className="flex gap-1 px-2 rounded-lg bg-muted text-muted-foreground"
     >
-      <text>Disabled: Street, 12 Elm</text>
+      <span>Disabled: Street, 12 Elm</span>
     </Group>
     <Group
       aria-label="Postcode"
       isInvalid
       className="flex gap-1 px-2 rounded-lg bg-muted data-[invalid]:bg-destructive data-[invalid]:text-destructive-foreground"
     >
-      <text>Invalid: 9021</text>
+      <span>Invalid: 9021</span>
     </Group>
-  </view>
+  </div>
 );
 // #endregion
 
@@ -48,22 +48,22 @@ export default {
       title: "Disabled and invalid",
       Demo: DisabledAndInvalid,
       source: `const DisabledAndInvalid = () => (
-  <view className="flex flex-col gap-1">
+  <div className="flex flex-col gap-1">
     <Group
       aria-label="Address"
       isDisabled
       className="flex gap-1 px-2 rounded-lg bg-muted text-muted-foreground"
     >
-      <text>Disabled: Street, 12 Elm</text>
+      <span>Disabled: Street, 12 Elm</span>
     </Group>
     <Group
       aria-label="Postcode"
       isInvalid
       className="flex gap-1 px-2 rounded-lg bg-muted data-[invalid]:bg-destructive data-[invalid]:text-destructive-foreground"
     >
-      <text>Invalid: 9021</text>
+      <span>Invalid: 9021</span>
     </Group>
-  </view>
+  </div>
 );`,
     },
   ],

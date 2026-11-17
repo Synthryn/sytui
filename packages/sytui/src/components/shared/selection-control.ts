@@ -155,9 +155,9 @@ export interface UseSelectionRootInput<Values extends RenderValues> {
 
 function labelContent(children: ReactNode, id: string): ReactElement {
   if (typeof children === "string" || typeof children === "number") {
-    return createElement("text", { key: "label", id }, String(children));
+    return createElement("span", { key: "label", id }, String(children));
   }
-  return createElement("view", { key: "label", id }, children);
+  return createElement("div", { key: "label", id }, children);
 }
 
 /**
@@ -190,7 +190,7 @@ export function useSelectionRoot<Values extends RenderValues>(
     defaultChildren: input.indicator,
   });
   return createElement(
-    "view",
+    "div",
     toIntrinsicProps({
       id: props.id,
       role: input.role,

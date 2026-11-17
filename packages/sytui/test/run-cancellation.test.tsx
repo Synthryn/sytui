@@ -243,7 +243,7 @@ describe("sytui run lifecycle cancellation", () => {
           keyCalls += 1;
         },
       },
-      source: staticSource(<text>ready</text>),
+      source: staticSource(<span>ready</span>),
     });
 
     await waitForInputListener(input, running);
@@ -280,7 +280,7 @@ describe("sytui run lifecycle cancellation", () => {
           return never;
         },
       },
-      source: staticSource(<text>ready</text>),
+      source: staticSource(<span>ready</span>),
     });
 
     await waitForInputListener(input, running);
@@ -312,7 +312,7 @@ describe("sytui run lifecycle cancellation", () => {
         interrupts: { process: processHooks },
         output: new TestOutput(),
       },
-      source: staticSource(<text>ready</text>),
+      source: staticSource(<span>ready</span>),
     });
 
     const starting = app.start();
@@ -362,7 +362,7 @@ describe("sytui run lifecycle cancellation", () => {
           return true;
         },
       },
-      source: staticSource(<text>ready</text>),
+      source: staticSource(<span>ready</span>),
     });
     selfApp = app;
 

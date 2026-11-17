@@ -29,7 +29,7 @@ export function Heading(props: HeadingProps): ReactElement {
   const { level = 3 } = merged;
   const resolved = useRenderProps({ ...merged, values: {}, defaultClassName: HEADING_CLASS_NAME });
   return createElement(
-    "text",
+    "span",
     toIntrinsicProps({ ...merged, ...resolved, role: "heading", "aria-level": level, ref }),
   );
 }

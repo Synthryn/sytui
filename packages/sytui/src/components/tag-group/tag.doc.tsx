@@ -30,7 +30,7 @@ const Demo = () => (
 
 // #region variant: Reached by Tab from another control
 const ReachedByTabFromAnotherControl = () => (
-  <view className="flex flex-col gap-1">
+  <div className="flex flex-col gap-1">
     <Button>Before</Button>
     <TagGroup aria-label="Steps">
       <TagList>
@@ -38,7 +38,7 @@ const ReachedByTabFromAnotherControl = () => (
         <Tag id="two">Two</Tag>
       </TagList>
     </TagGroup>
-  </view>
+  </div>
 );
 // #endregion
 
@@ -54,7 +54,7 @@ export default {
       title: "Reached by Tab from another control",
       Demo: ReachedByTabFromAnotherControl,
       source: `const ReachedByTabFromAnotherControl = () => (
-  <view className="flex flex-col gap-1">
+  <div className="flex flex-col gap-1">
     <Button>Before</Button>
     <TagGroup aria-label="Steps">
       <TagList>
@@ -62,7 +62,7 @@ export default {
         <Tag id="two">Two</Tag>
       </TagList>
     </TagGroup>
-  </view>
+  </div>
 );`,
     },
   ],

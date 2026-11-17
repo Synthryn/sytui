@@ -28,7 +28,7 @@ const Demo = () => (
     <Label>Stay</Label>
     <Group>
       <DateInput slot="start" />
-      <text>–</text>
+      <span>–</span>
       <DateInput slot="end" />
       <Button>▼</Button>
     </Group>
@@ -37,11 +37,11 @@ const Demo = () => (
     <Popover>
       <Dialog>
         <RangeCalendar>
-          <view className="flex gap-4">
+          <div className="flex gap-4">
             <Button slot="previous">{"<"}</Button>
             <Heading />
             <Button slot="next">{">"}</Button>
-          </view>
+          </div>
           <CalendarGrid>
             <CalendarGridHeader>
               {(day: string) => <CalendarHeaderCell>{day}</CalendarHeaderCell>}
@@ -67,7 +67,7 @@ const InvalidAndDisabled = () => (
   >
     <Group>
       <DateInput slot="start" />
-      <text>–</text>
+      <span>–</span>
       <DateInput slot="end" />
       <Button>▼</Button>
     </Group>
@@ -97,7 +97,7 @@ const ReadOnlyAndRequired = () => (
   >
     <Group>
       <DateInput slot="start" />
-      <text>–</text>
+      <span>–</span>
       <DateInput slot="end" />
       <Button>▼</Button>
     </Group>
@@ -137,7 +137,7 @@ export default {
   >
     <Group>
       <DateInput slot="start" />
-      <text>–</text>
+      <span>–</span>
       <DateInput slot="end" />
       <Button>▼</Button>
     </Group>
@@ -168,7 +168,7 @@ export default {
   >
     <Group>
       <DateInput slot="start" />
-      <text>–</text>
+      <span>–</span>
       <DateInput slot="end" />
       <Button>▼</Button>
     </Group>
@@ -316,7 +316,7 @@ export default {
     <Label>Stay</Label>
     <Group>
       <DateInput slot="start" />
-      <text>–</text>
+      <span>–</span>
       <DateInput slot="end" />
       <Button>▼</Button>
     </Group>
@@ -325,11 +325,11 @@ export default {
     <Popover>
       <Dialog>
         <RangeCalendar>
-          <view className="flex gap-4">
+          <div className="flex gap-4">
             <Button slot="previous">{"<"}</Button>
             <Heading />
             <Button slot="next">{">"}</Button>
-          </view>
+          </div>
           <CalendarGrid>
             <CalendarGridHeader>
               {(day: string) => <CalendarHeaderCell>{day}</CalendarHeaderCell>}

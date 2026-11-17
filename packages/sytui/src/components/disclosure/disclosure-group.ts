@@ -46,10 +46,6 @@ export function DisclosureGroup(props: DisclosureGroupProps): ReactElement {
   return createElement(
     DisclosureGroupStateContext.Provider,
     { value: state },
-    createElement(
-      "view",
-      toIntrinsicProps({ ...resolved, id: props.id, ref: props.ref }),
-      children,
-    ),
+    createElement("div", toIntrinsicProps({ ...resolved, id: props.id, ref: props.ref }), children),
   );
 }

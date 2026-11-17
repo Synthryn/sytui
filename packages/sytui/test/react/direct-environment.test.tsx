@@ -24,18 +24,18 @@ function mount() {
 
 function Row({ id, onOpen }: { readonly id: number; readonly onOpen: () => void }): ReactElement {
   useAction(`row.${String(id)}.open`, onOpen);
-  return <text>{`open ${String(id)}`}</text>;
+  return <span>{`open ${String(id)}`}</span>;
 }
 
 it("useAction answers from the commit that mounts the component and refuses after it unmounts", async () => {
   const { environment, harness, render } = mount();
   const opened = vi.fn<(id: number) => void>();
   const rows = (ids: readonly number[]): ReactElement => (
-    <view>
+    <div>
       {ids.map((id) => (
         <Row key={id} id={id} onOpen={() => opened(id)} />
       ))}
-    </view>
+    </div>
   );
   try {
     render(rows([1, 2]));
@@ -64,7 +64,7 @@ it("useAction runs the latest handler without re-registering when it changes", a
       seen.push(`count ${String(count)}`);
       setCount(count + 1);
     });
-    return <text>{`count ${String(count)}`}</text>;
+    return <span>{`count ${String(count)}`}</span>;
   }
   try {
     render(<Counter />);
@@ -95,7 +95,7 @@ it("useFocusRequest forwards to the host and refuses when the host does not acce
   function Probe(): ReactElement {
     request = useFocusRequest();
     useRenderContext();
-    return <text>probe</text>;
+    return <span>probe</span>;
   }
   try {
     render(<Probe />);

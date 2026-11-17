@@ -120,7 +120,7 @@ export function DateSegment(props: DateSegmentProps): ReactElement {
   const valueText = spokenValue(segment, state.dateValue, locale, state.dateFormatter);
   if (!segment.isEditable) {
     return createElement(
-      "view",
+      "div",
       toIntrinsicProps({ ...resolved, "data-type": type, "aria-hidden": true, ref: props.ref }),
     );
   }
@@ -130,7 +130,7 @@ export function DateSegment(props: DateSegmentProps): ReactElement {
       ? createElement("text", { inputFocused: isFocused && !isDisabled }, resolved.children)
       : resolved.children;
   return createElement(
-    "view",
+    "div",
     toIntrinsicProps({
       ...resolved,
       children,
