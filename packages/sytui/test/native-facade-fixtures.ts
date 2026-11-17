@@ -3,7 +3,7 @@ import {
   CapabilityLedger,
   decodeSemanticEventBatch,
   InputInteractionHost,
-  InputParser,
+  TerminalInputDecoder,
   ModeLeaseManager,
   NodeTerminalHost,
   PLAIN_ADAPTER,
@@ -621,7 +621,7 @@ function createNativeOutputHost(): NativeOutputHostFixture {
       return { status: "accepted", acceptedBytes: bytes.byteLength - offset };
     },
   };
-  const parser = new InputParser({ routeGeneration: route.routeGeneration });
+  const parser = new TerminalInputDecoder({ routeGeneration: route.routeGeneration });
   const session = new TerminalSession({
     parser,
     writer: new SerializedWriter(sink),

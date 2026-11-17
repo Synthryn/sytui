@@ -1,5 +1,4 @@
 import type {
-  InputCompositionOptions,
   InputParserEvent,
   InputParserFeedOptions,
   InputParserFeedResult,
@@ -46,7 +45,7 @@ export function eof(runtime: SessionRuntime, atMs?: number): readonly InputParse
 export function compositionEnd(
   runtime: SessionRuntime,
   text: string,
-  cursorOrOptions?: number | Readonly<InputCompositionOptions>,
+  cursor?: number,
   atMs?: number,
 ): readonly InputParserEvent[] {
   assertInteractive(runtime);
@@ -56,18 +55,16 @@ export function compositionEnd(
       "SYTUI_SESSION_INVALID_STATE",
       "a parser with native IME composition support",
       "configured parser does not expose compositionEnd",
-      "configure InputParser or forward the composition payload through the parser adapter",
+      "configure a parser that supports composition",
     );
   }
-  return typeof cursorOrOptions === "number"
-    ? parser.compositionEnd(text, cursorOrOptions, atMs)
-    : parser.compositionEnd(text, cursorOrOptions, atMs);
+  return parser.compositionEnd(text, cursor, atMs);
 }
 
 export function compositionStart(
   runtime: SessionRuntime,
   preedit = "",
-  cursorOrOptions: number | Readonly<InputCompositionOptions> = {},
+  cursor?: number,
   atMs?: number,
 ): readonly InputParserEvent[] {
   assertInteractive(runtime);
@@ -77,18 +74,16 @@ export function compositionStart(
       "SYTUI_SESSION_INVALID_STATE",
       "a parser with native IME composition support",
       "configured parser does not expose compositionStart",
-      "configure InputParser or forward the composition payload through the parser adapter",
+      "configure a parser that supports composition",
     );
   }
-  return typeof cursorOrOptions === "number"
-    ? parser.compositionStart(preedit, cursorOrOptions, atMs)
-    : parser.compositionStart(preedit, cursorOrOptions, atMs);
+  return parser.compositionStart(preedit, cursor, atMs);
 }
 
 export function compositionUpdate(
   runtime: SessionRuntime,
   preedit: string,
-  cursorOrOptions: number | Readonly<InputCompositionOptions> = {},
+  cursor?: number,
   atMs?: number,
 ): readonly InputParserEvent[] {
   assertInteractive(runtime);
@@ -98,12 +93,10 @@ export function compositionUpdate(
       "SYTUI_SESSION_INVALID_STATE",
       "a parser with native IME composition support",
       "configured parser does not expose compositionUpdate",
-      "configure InputParser or forward the composition payload through the parser adapter",
+      "configure a parser that supports composition",
     );
   }
-  return typeof cursorOrOptions === "number"
-    ? parser.compositionUpdate(preedit, cursorOrOptions, atMs)
-    : parser.compositionUpdate(preedit, cursorOrOptions, atMs);
+  return parser.compositionUpdate(preedit, cursor, atMs);
 }
 
 export function compositionCancel(
@@ -117,7 +110,7 @@ export function compositionCancel(
       "SYTUI_SESSION_INVALID_STATE",
       "a parser with native IME composition support",
       "configured parser does not expose compositionCancel",
-      "configure InputParser or forward the composition payload through the parser adapter",
+      "configure a parser that supports composition",
     );
   }
   return parser.compositionCancel(atMs);

@@ -11,7 +11,7 @@ import {
 } from "../../src/host/native-input-deadline.ts";
 import {
   CapabilityLedger,
-  InputParser,
+  TerminalInputDecoder,
   NodeTerminalHost,
   PLAIN_ADAPTER,
   ProbeBroker,
@@ -111,7 +111,7 @@ function publicHost(
     querySink: { send: () => undefined },
   });
   const session = new TerminalSession({
-    parser: new InputParser({
+    parser: new TerminalInputDecoder({
       limits: { sequenceTimeoutMs: 10, standaloneEscapeTimeoutMs: 10 },
       routeGeneration: "1",
     }),
@@ -152,7 +152,7 @@ function deadlineReader(
 } {
   const continuation = deferred<NodeTerminalHandleReadResult>();
   const session = new TerminalSession({
-    parser: new InputParser({
+    parser: new TerminalInputDecoder({
       limits: { sequenceTimeoutMs: 10, standaloneEscapeTimeoutMs: 10 },
       routeGeneration: "1",
     }),
@@ -199,7 +199,7 @@ function pendingEscapeReader(
 } {
   const continuation = deferred<NodeTerminalHandleReadResult>();
   const session = new TerminalSession({
-    parser: new InputParser({ routeGeneration: "1" }),
+    parser: new TerminalInputDecoder({ routeGeneration: "1" }),
     routeGeneration: "1",
     writer: new SerializedWriter(sink()),
   });
@@ -236,7 +236,7 @@ function pendingEscapeReader(
 
 describe("native PTY input deadline", () => {
   it("keeps a fresh Escape window after completing a pending record", () => {
-    const parser = new InputParser({ routeGeneration: "1" });
+    const parser = new TerminalInputDecoder({ routeGeneration: "1" });
     const state: NativeInputDeadlineState = { generation: null, atMs: null };
     let generation = 0;
     let timeoutMs = 5_000;
@@ -347,7 +347,7 @@ describe("native PTY input deadline", () => {
     const scheduled: number[] = [];
     let now = 1;
     const session = new TerminalSession({
-      parser: new InputParser({
+      parser: new TerminalInputDecoder({
         limits: { sequenceTimeoutMs: 10, standaloneEscapeTimeoutMs: 10 },
         routeGeneration: "1",
       }),
@@ -499,7 +499,7 @@ describe("native PTY input deadline", () => {
 
   it("does not advance an Escape across an empty timely input chunk", async () => {
     const session = new TerminalSession({
-      parser: new InputParser({
+      parser: new TerminalInputDecoder({
         limits: { sequenceTimeoutMs: 10, standaloneEscapeTimeoutMs: 10 },
         routeGeneration: "1",
       }),
@@ -558,7 +558,7 @@ describe("native PTY input deadline", () => {
     const continuation = deferred<NodeTerminalHandleReadResult>();
     let now = 1;
     const session = new TerminalSession({
-      parser: new InputParser({
+      parser: new TerminalInputDecoder({
         limits: { sequenceTimeoutMs: 10, standaloneEscapeTimeoutMs: 10 },
         routeGeneration: "1",
       }),
@@ -710,7 +710,7 @@ describe("native PTY input deadline", () => {
       continuation.promise,
     ];
     const session = new TerminalSession({
-      parser: new InputParser({
+      parser: new TerminalInputDecoder({
         limits: { sequenceTimeoutMs: 10, standaloneEscapeTimeoutMs: 10 },
         routeGeneration: "1",
       }),
@@ -783,7 +783,7 @@ describe("native PTY input deadline", () => {
     ];
     const expirations = [deadline.promise, NEVER];
     const session = new TerminalSession({
-      parser: new InputParser({
+      parser: new TerminalInputDecoder({
         limits: { sequenceTimeoutMs: 10, standaloneEscapeTimeoutMs: 10 },
         routeGeneration: "1",
       }),

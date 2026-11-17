@@ -1,4 +1,4 @@
-export { InputParser } from "./input-parser.ts";
+export { TerminalInputDecoder } from "./terminal-input-decoder.ts";
 export { predictedInitialFocus } from "./initial-focus.ts";
 export {
   DEFAULT_INPUT_PARSER_LIMITS,
@@ -7,7 +7,6 @@ export {
   MAX_INPUT_POINTER_ID,
 } from "./input-parser-types.ts";
 export type {
-  InputCompositionOptions,
   InputCompositionPhase,
   InputControlEvent,
   InputEofEvent,

@@ -1,5 +1,4 @@
 import type {
-  InputCompositionOptions,
   InputParserEvent,
   InputParserFeedOptions,
   InputParserFeedResult,
@@ -96,46 +95,16 @@ export class TerminalSession {
     return dispatch.eof(this.#runtime, atMs);
   }
 
-  compositionEnd(text: string, cursor?: number, atMs?: number): readonly InputParserEvent[];
-  compositionEnd(
-    text: string,
-    options?: Readonly<InputCompositionOptions>,
-    atMs?: number,
-  ): readonly InputParserEvent[];
-  compositionEnd(
-    text: string,
-    cursorOrOptions?: number | Readonly<InputCompositionOptions>,
-    atMs?: number,
-  ): readonly InputParserEvent[] {
-    return dispatch.compositionEnd(this.#runtime, text, cursorOrOptions, atMs);
+  compositionEnd(text: string, cursor?: number, atMs?: number): readonly InputParserEvent[] {
+    return dispatch.compositionEnd(this.#runtime, text, cursor, atMs);
   }
 
-  compositionStart(preedit?: string, cursor?: number, atMs?: number): readonly InputParserEvent[];
-  compositionStart(
-    preedit?: string,
-    options?: Readonly<InputCompositionOptions>,
-    atMs?: number,
-  ): readonly InputParserEvent[];
-  compositionStart(
-    preedit = "",
-    cursorOrOptions: number | Readonly<InputCompositionOptions> = {},
-    atMs?: number,
-  ): readonly InputParserEvent[] {
-    return dispatch.compositionStart(this.#runtime, preedit, cursorOrOptions, atMs);
+  compositionStart(preedit?: string, cursor?: number, atMs?: number): readonly InputParserEvent[] {
+    return dispatch.compositionStart(this.#runtime, preedit, cursor, atMs);
   }
 
-  compositionUpdate(preedit: string, cursor?: number, atMs?: number): readonly InputParserEvent[];
-  compositionUpdate(
-    preedit: string,
-    options?: Readonly<InputCompositionOptions>,
-    atMs?: number,
-  ): readonly InputParserEvent[];
-  compositionUpdate(
-    preedit: string,
-    cursorOrOptions: number | Readonly<InputCompositionOptions> = {},
-    atMs?: number,
-  ): readonly InputParserEvent[] {
-    return dispatch.compositionUpdate(this.#runtime, preedit, cursorOrOptions, atMs);
+  compositionUpdate(preedit: string, cursor?: number, atMs?: number): readonly InputParserEvent[] {
+    return dispatch.compositionUpdate(this.#runtime, preedit, cursor, atMs);
   }
 
   compositionCancel(atMs?: number): readonly InputParserEvent[] {

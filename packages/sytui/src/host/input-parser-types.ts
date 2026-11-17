@@ -267,12 +267,8 @@ export interface InputParserFeedResult extends ReadonlyArray<InputParserEvent> {
   readonly events: readonly InputParserEvent[];
   /** Number of bytes consumed from the supplied input. */
   readonly acceptedBytes: number;
-  /** Writer-style spelling of `acceptedBytes`. */
-  readonly acceptedByteOffset: number;
   /** Bytes not consumed by this call, in their original order. */
   readonly remainder: Uint8Array;
-  /** Lossless bounded continuation after `remainder`, or `null` when complete. */
-  readonly remainderContinuation: InputParserRemainderContinuation | null;
 }
 
 export interface InputParserSnapshot {

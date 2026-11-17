@@ -16,6 +16,32 @@ export interface NativeSessionOptions {
   readonly log?: string;
 }
 
+export interface NativeInputParserOptions {
+  readonly routeGeneration?: string;
+  readonly maxInputBytes?: number;
+  readonly sequenceTimeoutMs?: number;
+  readonly standaloneEscapeTimeoutMs?: number;
+}
+
+/** The caller-fed parser class exported by the loaded artifact; results are raw native records. */
+export interface NativeInputParserHandle {
+  readonly maxInputBytes: number;
+  readonly sequenceTimeoutMs: number;
+  pendingDeadlineAtMs(): number | null | undefined;
+  feed(
+    bytes: Uint8Array,
+    atMs: number,
+    routeGeneration?: string,
+  ): { readonly events: unknown; readonly accepted: number; readonly remainder: Uint8Array };
+  advance(atMs: number): unknown;
+  eof(atMs: number): unknown;
+  resize(columns: number, rows: number, atMs: number): unknown;
+  signal(signal: string, atMs: number): unknown;
+  composition(phase: string, preedit: string, cursor: number, atMs: number): unknown;
+  beginRoute(routeGeneration: string, atMs: number): unknown;
+  reset(): void;
+}
+
 export interface NativeSealedExecutable {
   readonly fd: number;
   readonly size: number;
@@ -32,6 +58,7 @@ export interface NativeBindingCandidate extends Readonly<Record<string, unknown>
   readonly create: (...args: readonly unknown[]) => unknown;
   readonly create_sealed_executable?: (...args: readonly unknown[]) => unknown;
   readonly createSealedExecutable?: (...args: readonly unknown[]) => unknown;
+  readonly NativeInputParser?: new (options?: NativeInputParserOptions) => NativeInputParserHandle;
   readonly NativeStyleRegistry?: new () => unknown;
   readonly StyleRegistry?: new () => unknown;
   readonly NativeMotionAuthoring?: new () => unknown;
@@ -150,6 +177,7 @@ export interface NativeBinding {
   readonly NativeSession: new () => NativeSessionHandle;
   readonly create: (options?: NativeSessionOptions) => NativeSessionHandle;
   readonly createSealedExecutable?: (bytes: Uint8Array) => NativeSealedExecutable;
+  readonly NativeInputParser?: new (options?: NativeInputParserOptions) => NativeInputParserHandle;
   readonly NativeStyleRegistry?: new () => NativeStyleRegistryHandle;
   readonly NativeMotionAuthoring?: new () => NativeMotionAuthoringHandle;
   /** Rust-canonical text wrapping, absent when the artifact predates it. */

@@ -515,6 +515,19 @@ function nativeInputRecord(
   return record;
 }
 
+/** Decodes the records a native parser operation returned into host input events. */
+export function nativeParserEvents(
+  raw: unknown,
+  artifactPath: string,
+  invalid: NativeInputInvalid,
+): readonly InputParserEvent[] {
+  if (!Array.isArray(raw))
+    throw invalid("the artifact returned non-array parser events", artifactPath);
+  return Object.freeze(
+    raw.map((record: unknown) => nativeInputRecord(record, artifactPath, invalid).event),
+  );
+}
+
 function parserTextEvent(
   raw: Readonly<Record<string, unknown>>,
   routeGeneration: string,

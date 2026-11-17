@@ -6,7 +6,7 @@ import {
 } from "../../src/spec/index.ts";
 import {
   CapabilityLedger,
-  InputParser,
+  TerminalInputDecoder,
   ModeLeaseError,
   ModeLeaseManager,
   NodeTerminalHost,
@@ -21,7 +21,6 @@ import {
   type InputParserEvent,
   type InputParserFeedOptions,
   type InputParserFeedResult,
-  type InputParserRemainderContinuation,
   type ModeController,
   type NodeHostTeardownScheduler,
   type NodeTerminalHandle,
@@ -130,32 +129,23 @@ export class OrderedProbeBroker extends ProbeBroker {
 export class StalledFeedResult extends Array<InputParserEvent> implements InputParserFeedResult {
   declare readonly events: readonly InputParserEvent[];
   declare readonly acceptedBytes: number;
-  declare readonly acceptedByteOffset: number;
   declare readonly remainder: Uint8Array;
-  declare readonly remainderContinuation: InputParserFeedResult["remainderContinuation"];
 
   static get [Symbol.species](): ArrayConstructor {
     return Array;
   }
 
-  constructor(
-    events: readonly InputParserEvent[],
-    acceptedBytes: number,
-    remainder: Uint8Array,
-    remainderContinuation: InputParserFeedResult["remainderContinuation"] = null,
-  ) {
+  constructor(events: readonly InputParserEvent[], acceptedBytes: number, remainder: Uint8Array) {
     super(...events);
     Object.defineProperties(this, {
       events: { value: this, enumerable: false },
       acceptedBytes: { value: acceptedBytes, enumerable: false },
-      acceptedByteOffset: { value: acceptedBytes, enumerable: false },
       remainder: { value: remainder, enumerable: false },
-      remainderContinuation: { value: remainderContinuation, enumerable: false },
     });
   }
 }
 
-export class StalledInputParser extends InputParser {
+export class StalledInputParser extends TerminalInputDecoder {
   override feed(
     input: Uint8Array | string,
     _options?: InputParserFeedOptions,
@@ -165,7 +155,7 @@ export class StalledInputParser extends InputParser {
   }
 }
 
-export class CountingInputParser extends InputParser {
+export class CountingInputParser extends TerminalInputDecoder {
   feedCalls = 0;
 
   override feed(
@@ -174,35 +164,6 @@ export class CountingInputParser extends InputParser {
   ): InputParserFeedResult {
     this.feedCalls += 1;
     return super.feed(input, options);
-  }
-}
-
-export class PublicContinuationInputParser extends InputParser {
-  #firstFeed = true;
-
-  constructor() {
-    super({ limits: { maxInputBytes: 3 }, routeGeneration: "1" });
-  }
-
-  override feed(
-    input: Uint8Array | string,
-    options?: InputParserFeedOptions,
-  ): InputParserFeedResult {
-    if (!this.#firstFeed) return super.feed(input, options);
-    this.#firstFeed = false;
-    const continuation: InputParserRemainderContinuation = Object.freeze({
-      next: () =>
-        Object.freeze({
-          bytes: Uint8Array.of(0x63),
-          continuation: null,
-        }),
-    });
-    return new StalledFeedResult(
-      [{ type: "text", text: "a", routeGeneration: "1" }],
-      1,
-      Uint8Array.of(0x62),
-      continuation,
-    );
   }
 }
 
@@ -444,7 +405,7 @@ export function createHarness(options: HarnessOptions = {}): HostHarness {
   };
   const parser =
     options.parser ??
-    new InputParser({
+    new TerminalInputDecoder({
       limits:
         options.sequenceTimeoutMs === undefined &&
         options.maxEventsPerFeed === undefined &&

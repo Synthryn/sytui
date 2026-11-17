@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { InputParser, type InputParserEvent } from "../../src/host/index.ts";
+import { TerminalInputDecoder, type InputParserEvent } from "../../src/host/index.ts";
 
 const ESC = String.fromCharCode(0x1b);
 const textEncoder = new TextEncoder();
@@ -31,7 +31,7 @@ function bytes(value: string): Uint8Array {
 }
 
 function parseChunks(input: Uint8Array, splitAt: readonly number[]): readonly InputParserEvent[] {
-  const parser = new InputParser();
+  const parser = new TerminalInputDecoder();
   const events: InputParserEvent[] = [];
   const boundaries = [...splitAt, input.byteLength];
   let start = 0;
@@ -43,7 +43,7 @@ function parseChunks(input: Uint8Array, splitAt: readonly number[]): readonly In
 }
 
 function parseOneByteAtATime(input: Uint8Array): readonly InputParserEvent[] {
-  const parser = new InputParser();
+  const parser = new TerminalInputDecoder();
   const events: InputParserEvent[] = [];
   for (let index = 0; index < input.byteLength; index += 1) {
     events.push(...parser.feed(input.slice(index, index + 1), { atMs: index + 1 }));

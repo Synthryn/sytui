@@ -1,5 +1,4 @@
 import type {
-  InputCompositionOptions,
   InputParserEvent,
   InputParserFeedOptions,
   InputParserFeedResult,
@@ -40,23 +39,8 @@ export interface SessionParser {
   readonly pendingDeadlineAtMs?: number | null;
   advance?(atMs: number): readonly InputParserEvent[];
   compositionStart?(preedit?: string, cursor?: number, atMs?: number): readonly InputParserEvent[];
-  compositionStart?(
-    preedit?: string,
-    options?: Readonly<InputCompositionOptions>,
-    atMs?: number,
-  ): readonly InputParserEvent[];
   compositionUpdate?(preedit: string, cursor?: number, atMs?: number): readonly InputParserEvent[];
-  compositionUpdate?(
-    preedit: string,
-    options?: Readonly<InputCompositionOptions>,
-    atMs?: number,
-  ): readonly InputParserEvent[];
   compositionEnd?(text: string, cursor?: number, atMs?: number): readonly InputParserEvent[];
-  compositionEnd?(
-    text: string,
-    options?: Readonly<InputCompositionOptions>,
-    atMs?: number,
-  ): readonly InputParserEvent[];
   compositionCancel?(atMs?: number): readonly InputParserEvent[];
   feed(input: Uint8Array | string, options?: InputParserFeedOptions): InputParserFeedResult;
   eof(atMs?: number): readonly InputParserEvent[];

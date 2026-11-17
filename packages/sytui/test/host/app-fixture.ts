@@ -12,7 +12,7 @@ import {
   CapabilityLedger,
   createTerminalApp,
   InputInteractionHost,
-  InputParser,
+  TerminalInputDecoder,
   ModeLeaseManager,
   NodeTerminalHost,
   POSIX_TTY_ADAPTER,
@@ -120,7 +120,7 @@ export function fixture(options: FixtureOptions = {}): AppFixture {
     route: terminalRoute.routeId,
     routeGeneration: terminalRoute.routeGeneration,
   });
-  const parser = new InputParser({ routeGeneration: terminalRoute.routeGeneration });
+  const parser = new TerminalInputDecoder({ routeGeneration: terminalRoute.routeGeneration });
   const reads: FixtureRead[] = [
     ...(options.reads ?? [
       {

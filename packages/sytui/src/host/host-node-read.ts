@@ -10,10 +10,7 @@ import {
   type NodeTerminalNativeInputResult,
   type NodeTerminalHostState,
 } from "./host-node-contracts.ts";
-import type {
-  InputParserFeedResult,
-  InputParserRemainderContinuation,
-} from "./input-parser-types.ts";
+import type { InputParserFeedResult } from "./input-parser-types.ts";
 import {
   requireHandleReadResult,
   requireTeardownTimer,
@@ -38,8 +35,6 @@ import {
 } from "./native-input-deadline.ts";
 import {
   eventsReceipt,
-  hasFeedRemainder,
-  isRemainderContinuation,
   mergeNativeInputResults,
   nativeEventsReceipt,
 } from "./host-node-read-receipts.ts";
@@ -53,8 +48,6 @@ type ReadRace =
       readonly kind: "read";
       readonly result: ObservedOperation<NodeTerminalHandleReadResult>;
     }>;
-
-type PendingInput = InputRemainder | InputParserRemainderContinuation;
 
 interface PendingHandleRead {
   readonly operation: Promise<ObservedOperation<NodeTerminalHandleReadResult>>;
@@ -95,7 +88,7 @@ export class NodeHostReader {
   #activeHandleRead: Promise<ObservedOperation<NodeTerminalHandleReadResult>> | null = null;
   #eofReceipt: NodeHostReadReceipt | null = null;
   #pendingHandleRead: PendingHandleRead | null = null;
-  #pendingInput: PendingInput[] = [];
+  #pendingInput: InputRemainder[] = [];
   #parserDrainPending = false;
   #nativeInputIngress: NodeTerminalNativeInputIngress | null = null;
   #nativeInputIngressEpoch = 0;
@@ -608,7 +601,7 @@ export class NodeHostReader {
       }
       this.recordFeedRemainder(feed);
       if (feed.length > 0) return eventsReceipt(feed.events);
-      if (feed.acceptedByteOffset === 0 && hasFeedRemainder(feed)) {
+      if (feed.acceptedBytes === 0 && feed.remainder.byteLength > 0) {
         return eventsReceipt([]);
       }
     }
@@ -617,13 +610,6 @@ export class NodeHostReader {
   private takeInputChunk(): Uint8Array | null {
     const first = this.#pendingInput[0];
     if (first === undefined) return null;
-    if (isRemainderContinuation(first)) {
-      this.#pendingInput.shift();
-      const chunk = first.next();
-      if (chunk.bytes.byteLength === 0) return null;
-      if (chunk.continuation !== null) this.#pendingInput.unshift(chunk.continuation);
-      return chunk.bytes;
-    }
     const taken = takeInputBytes(first, this.#session.inputChunkBytes);
     const chunk = taken.bytes;
     if (isInputRemainderEmpty(taken.remainder)) {
@@ -638,9 +624,6 @@ export class NodeHostReader {
     this.#parserDrainPending = feed.some(
       (event) => event.type === "error" && event.code === "SYTUI_INPUT_LIMIT_EXCEEDED",
     );
-    if (feed.remainderContinuation !== null) {
-      this.#pendingInput.unshift(feed.remainderContinuation);
-    }
     const remainder = toInputRemainder(feed.remainder);
     if (!isInputRemainderEmpty(remainder)) this.#pendingInput.unshift(remainder);
   }

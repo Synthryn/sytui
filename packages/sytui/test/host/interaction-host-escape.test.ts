@@ -9,7 +9,7 @@ import {
 } from "../../src/core/index.ts";
 import {
   InputInteractionHost,
-  InputParser,
+  TerminalInputDecoder,
   type InputInteractionKeyHandler,
   type InputParserEvent,
 } from "../../src/host/index.ts";
@@ -17,7 +17,7 @@ import {
 const escape = String.fromCharCode(0x1b);
 
 function parse(input: string): readonly InputParserEvent[] {
-  return new InputParser().feed(input, { atMs: 1 });
+  return new TerminalInputDecoder().feed(input, { atMs: 1 });
 }
 
 function firstEvent(events: readonly InputParserEvent[]): InputParserEvent {
@@ -141,7 +141,7 @@ describe("SyTUI input interaction host Escape routing", () => {
       },
     });
 
-    const parser = new InputParser({
+    const parser = new TerminalInputDecoder({
       limits: { sequenceTimeoutMs: 10, standaloneEscapeTimeoutMs: 10 },
     });
     expect(parser.feed(escape, { atMs: 1 })).toEqual([]);

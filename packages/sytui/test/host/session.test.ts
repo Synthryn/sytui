@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  InputParser,
+  TerminalInputDecoder,
   ModeLeaseManager,
   SerializedWriter,
   TerminalSession,
@@ -78,7 +78,7 @@ function createSession(
     },
   };
   const session = new TerminalSession({
-    parser: new InputParser(),
+    parser: new TerminalInputDecoder(),
     writer: new SerializedWriter(sink),
     modes: new ModeLeaseManager(controller),
     surfaceId: "app",
@@ -128,7 +128,7 @@ describe("SyTUI terminal session", () => {
   it("tracks split-footer geometry separately from the terminal size", async () => {
     const harness = createSession([], ["cursor"]);
     const session = new TerminalSession({
-      parser: new InputParser(),
+      parser: new TerminalInputDecoder(),
       writer: harness.session.writer,
       modes: harness.session.modes,
       screenMode: "split-footer",
@@ -156,7 +156,7 @@ describe("SyTUI terminal session", () => {
   it("retains the normalized footer request when the current terminal caps it", () => {
     const harness = createSession([], []);
     const session = new TerminalSession({
-      parser: new InputParser(),
+      parser: new TerminalInputDecoder(),
       writer: harness.session.writer,
       modes: harness.session.modes,
       screenMode: "split-footer",
@@ -174,7 +174,7 @@ describe("SyTUI terminal session", () => {
     expect(
       () =>
         new TerminalSession({
-          parser: new InputParser(),
+          parser: new TerminalInputDecoder(),
           writer: new SerializedWriter({
             write(bytes, offset) {
               return { status: "accepted" as const, acceptedBytes: bytes.byteLength - offset };
@@ -192,7 +192,7 @@ describe("SyTUI terminal session", () => {
       set: () => undefined,
     });
     const session = new TerminalSession({
-      parser: new InputParser(),
+      parser: new TerminalInputDecoder(),
       writer: new SerializedWriter({
         write(bytes, offset) {
           return { status: "accepted" as const, acceptedBytes: bytes.byteLength - offset };
@@ -230,7 +230,7 @@ describe("SyTUI terminal session", () => {
 
   it("returns bounded parser remainder metadata through the session", async () => {
     const session = new TerminalSession({
-      parser: new InputParser({ limits: { maxInputBytes: 2 } }),
+      parser: new TerminalInputDecoder({ limits: { maxInputBytes: 2 } }),
       writer: new SerializedWriter({
         write(bytes, offset) {
           return { status: "accepted" as const, acceptedBytes: bytes.byteLength - offset };
@@ -240,9 +240,9 @@ describe("SyTUI terminal session", () => {
     await session.open();
 
     const result = session.feedInput(new TextEncoder().encode("abc"), { atMs: 1 });
-    expect(result.acceptedByteOffset).toBe(2);
+    expect(result.acceptedBytes).toBe(2);
     expect(result.remainder).toEqual(Uint8Array.of(99));
-    expect(result.events).toBe(result);
+    expect(result.events).toEqual([...result]);
     await session.close();
   });
 
@@ -281,21 +281,13 @@ describe("SyTUI terminal session", () => {
     const harness = createSession();
     await harness.session.open();
 
-    expect(
-      harness.session.compositionStart(
-        "かな",
-        { cursor: 2, selectionStart: 1, selectionEnd: 2 },
-        1,
-      ),
-    ).toMatchObject([
+    expect(harness.session.compositionStart("かな", 2, 1)).toMatchObject([
       {
         type: "text",
         text: "かな",
         composition: "start",
         preedit: "かな",
         compositionCursor: 2,
-        selectionStart: 1,
-        selectionEnd: 2,
       },
     ]);
     expect(harness.session.compositionUpdate("漢字", 2, 2)).toMatchObject([
@@ -355,7 +347,7 @@ describe("SyTUI terminal session", () => {
       },
     });
     const session = new TerminalSession({
-      parser: new InputParser(),
+      parser: new TerminalInputDecoder(),
       writer: new SerializedWriter({
         write(bytes, offset) {
           return { status: "accepted" as const, acceptedBytes: bytes.byteLength - offset };
@@ -398,7 +390,7 @@ describe("SyTUI terminal session", () => {
       },
     });
     const session = new TerminalSession({
-      parser: new InputParser(),
+      parser: new TerminalInputDecoder(),
       writer: new SerializedWriter({
         write(bytes, offset) {
           return { status: "accepted" as const, acceptedBytes: bytes.byteLength - offset };
@@ -441,7 +433,7 @@ describe("SyTUI terminal session", () => {
   it("keeps suspension state when an in-flight send resolves late", async () => {
     const pending = deferred<WriterWriteResult>();
     const session = new TerminalSession({
-      parser: new InputParser(),
+      parser: new TerminalInputDecoder(),
       writer: new SerializedWriter({
         write() {
           return pending.promise;
@@ -476,7 +468,7 @@ describe("SyTUI terminal session", () => {
   it("fails closed when an in-flight write rejects during suspend", async () => {
     const pending = deferred<WriterWriteResult>();
     const session = new TerminalSession({
-      parser: new InputParser(),
+      parser: new TerminalInputDecoder(),
       writer: new SerializedWriter({
         write() {
           return pending.promise;
@@ -520,7 +512,7 @@ describe("SyTUI terminal session", () => {
   it("settles queued sends when an active write rejects during suspend", async () => {
     const pending = deferred<WriterWriteResult>();
     const session = new TerminalSession({
-      parser: new InputParser(),
+      parser: new TerminalInputDecoder(),
       writer: new SerializedWriter({
         write() {
           return pending.promise;

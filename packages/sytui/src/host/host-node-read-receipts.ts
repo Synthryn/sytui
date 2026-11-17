@@ -1,9 +1,4 @@
-import type {
-  InputParserEvent,
-  InputParserFeedResult,
-  InputParserRemainderContinuation,
-} from "./input-parser-types.ts";
-import type { InputRemainder } from "./input-parser-utils.ts";
+import type { InputParserEvent } from "./input-parser-types.ts";
 import type { NodeHostReadReceipt, NodeTerminalNativeInputResult } from "./host-node-contracts.ts";
 
 export function eventsReceipt(events: readonly InputParserEvent[]): NodeHostReadReceipt {
@@ -29,14 +24,4 @@ export function nativeEventsReceipt(result: NodeTerminalNativeInputResult): Node
     nativeRouted: true as const,
     routedReceipts: Object.freeze([...result.receipts]),
   });
-}
-
-export function isRemainderContinuation(
-  value: InputRemainder | InputParserRemainderContinuation,
-): value is InputParserRemainderContinuation {
-  return typeof value === "object" && value !== null && "next" in value;
-}
-
-export function hasFeedRemainder(feed: InputParserFeedResult): boolean {
-  return feed.remainder.byteLength > 0 || feed.remainderContinuation !== null;
 }

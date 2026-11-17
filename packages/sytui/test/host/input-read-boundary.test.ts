@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { NodeHostReader } from "../../src/host/host-node-read.ts";
 import {
-  InputParser,
+  TerminalInputDecoder,
   SerializedWriter,
   TerminalSession,
   type NodeHostReadReceipt,
@@ -18,7 +18,7 @@ function reader(reads: readonly NodeTerminalHandleReadResult[]): {
   readonly host: NodeHostReader;
   readonly session: TerminalSession;
 } {
-  const parser = new InputParser({ routeGeneration: "1" });
+  const parser = new TerminalInputDecoder({ routeGeneration: "1" });
   const sink: WriterSink = {
     write(bytes, offset) {
       return { status: "accepted", acceptedBytes: bytes.byteLength - offset };

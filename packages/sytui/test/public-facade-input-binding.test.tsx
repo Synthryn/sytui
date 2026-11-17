@@ -1,7 +1,7 @@
 import { createElement, type ReactNode } from "react";
 import { describe, expect, it } from "vitest";
 import { TextInputController } from "../src/controllers/index.ts";
-import { InputParser, type InputInteractionReceipt } from "../src/host/index.ts";
+import { TerminalInputDecoder, type InputInteractionReceipt } from "../src/host/index.ts";
 import { Button } from "../src/index.ts";
 import {
   appOptions,
@@ -235,7 +235,7 @@ describe("public facade explicit input bindings", () => {
 
     await app.start();
 
-    const parser = new InputParser({ routeGeneration: "1" });
+    const parser = new TerminalInputDecoder({ routeGeneration: "1" });
     const parseKey = (sequence: string, atMs: number): InputInteractionReceipt["event"] => {
       return required(parser.feed(sequence, { atMs })[0]);
     };

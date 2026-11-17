@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { InputParser, type NativeSessionHandle } from "../src/host/index.ts";
+import { TerminalInputDecoder, type NativeSessionHandle } from "../src/host/index.ts";
 import { registerLoadedNativeSession } from "../src/host/native.ts";
 import {
   createHostInputAdmission,
@@ -51,12 +51,18 @@ describe("public image capability", () => {
       route: firstRoute,
     };
     const filter = createHostInputAdmission(() => admission);
-    const staleEvents = new InputParser({ routeGeneration: "1" }).feed("\u001b[<0;1;1M\u001b[A", {
-      atMs: 1,
-    });
-    const currentEvents = new InputParser({ routeGeneration: "2" }).feed("\u001b[<0;1;1M\u001b[A", {
-      atMs: 1,
-    });
+    const staleEvents = new TerminalInputDecoder({ routeGeneration: "1" }).feed(
+      "\u001b[<0;1;1M\u001b[A",
+      {
+        atMs: 1,
+      },
+    );
+    const currentEvents = new TerminalInputDecoder({ routeGeneration: "2" }).feed(
+      "\u001b[<0;1;1M\u001b[A",
+      {
+        atMs: 1,
+      },
+    );
 
     expect(filter(staleEvents, nextRoute)).toMatchObject([{ type: "key" }]);
     expect(filter(currentEvents, nextRoute)).toMatchObject([{ type: "key" }]);
@@ -234,7 +240,7 @@ describe("public image capability", () => {
     const starting = app.start();
     await acquisitionStarted.promise;
     expect(leaseRequests).toEqual([{ operation: "acquire" }]);
-    const pointer = new InputParser({ routeGeneration: "1" }).feed("\u001b[<0;1;1M", {
+    const pointer = new TerminalInputDecoder({ routeGeneration: "1" }).feed("\u001b[<0;1;1M", {
       atMs: 1,
     });
     await expect(app.interaction.dispatchBatchAsync(pointer)).resolves.toMatchObject([
@@ -266,7 +272,7 @@ describe("public image capability", () => {
     cleanups.push(() => app.close().then(() => undefined));
 
     await app.start();
-    const pointer = new InputParser({ routeGeneration: "1" }).feed("\u001b[<0;1;1M", {
+    const pointer = new TerminalInputDecoder({ routeGeneration: "1" }).feed("\u001b[<0;1;1M", {
       atMs: 1,
     });
     await expect(app.interaction.dispatchBatchAsync(pointer)).resolves.toMatchObject([
@@ -316,7 +322,7 @@ describe("public image capability", () => {
     await app.start();
     expect(app.styleEnvironment.mouse).toBe(false);
     expect(leaseRequests).toEqual([]);
-    const pointer = new InputParser({ routeGeneration: "1" }).feed("\u001b[<0;1;1M", {
+    const pointer = new TerminalInputDecoder({ routeGeneration: "1" }).feed("\u001b[<0;1;1M", {
       atMs: 1,
     });
     await expect(app.interaction.dispatchBatchAsync(pointer)).resolves.toMatchObject([

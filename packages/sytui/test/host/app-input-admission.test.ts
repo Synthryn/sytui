@@ -4,7 +4,7 @@ import {
   CapabilityLedger,
   createFacadeInteractionHost,
   createTerminalApp,
-  InputParser,
+  TerminalInputDecoder,
   ModeLeaseManager,
   NodeTerminalHost,
   normalizeTerminalResourceProfile,
@@ -58,7 +58,7 @@ describe("terminal app host input admission", () => {
     const session = new TerminalSession({
       initialModes: [],
       modes: new ModeLeaseManager(modeController),
-      parser: new InputParser({ routeGeneration: terminalRoute.routeGeneration }),
+      parser: new TerminalInputDecoder({ routeGeneration: terminalRoute.routeGeneration }),
       routeGeneration: terminalRoute.routeGeneration,
       surfaceId: "app-input-admission-test",
       writer,

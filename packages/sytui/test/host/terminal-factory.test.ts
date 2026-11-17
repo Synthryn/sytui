@@ -22,7 +22,7 @@ import {
   createFacadeInteractionHost,
   createNodeTerminalApp,
   InputInteractionHost,
-  InputParser,
+  TerminalInputDecoder,
   ModeLeaseManager,
   NativeLoaderError,
   NodeTerminalHost,
@@ -105,7 +105,7 @@ function advancedInputs(): Readonly<{
   });
   const writer = new SerializedWriter(emptySink());
   const session = new TerminalSession({
-    parser: new InputParser({ routeGeneration: terminalRoute.routeGeneration }),
+    parser: new TerminalInputDecoder({ routeGeneration: terminalRoute.routeGeneration }),
     writer,
     modes: new ModeLeaseManager(),
     routeGeneration: terminalRoute.routeGeneration,

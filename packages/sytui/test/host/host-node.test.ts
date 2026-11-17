@@ -6,7 +6,6 @@ import {
   required,
   StalledInputParser,
   CountingInputParser,
-  PublicContinuationInputParser,
   deferred,
   queuedHandleReads,
   queuedHandleReadFactories,
@@ -24,7 +23,7 @@ import {
 } from "./host-node-harness.ts";
 import { type TerminalTransaction } from "../../src/spec/index.ts";
 import {
-  InputParser,
+  TerminalInputDecoder,
   ModeLeaseError,
   type NodeTerminalHost,
   NodeTerminalHostError,
@@ -83,7 +82,7 @@ describe("SyTUI Node host", () => {
     const scheduled: number[] = [];
     const handleRead = oneInputThen(followup.promise);
     const harness = createHarness({
-      parser: new InputParser({
+      parser: new TerminalInputDecoder({
         limits: { standaloneEscapeTimeoutMs: 10 },
         routeGeneration: route().routeGeneration,
       }),
@@ -476,39 +475,6 @@ describe("SyTUI Node host", () => {
       error: null,
     });
     expect(harness.calls.filter((call) => call === "handle:read")).toHaveLength(1);
-    await harness.host.close();
-  });
-
-  it("drains a public parser remainder continuation without dropping its tail", async () => {
-    const harness = createHarness({
-      parser: new PublicContinuationInputParser(),
-      reads: [{ outcome: "input", input: "abc" }, { outcome: "eof" }],
-    });
-    await harness.host.open();
-
-    await expect(harness.host.read()).resolves.toMatchObject({
-      outcome: "events",
-      events: [{ type: "text", text: "a" }],
-    });
-    const second = await harness.host.read();
-    expect(second).toEqual({
-      outcome: "events",
-      events: [{ type: "text", text: "b", routeGeneration: "1" }],
-      error: null,
-    });
-    const third = await harness.host.read();
-    expect(third).toEqual({
-      outcome: "events",
-      events: [{ type: "text", text: "c", routeGeneration: "1" }],
-      error: null,
-    });
-    expect(harness.calls.filter((call) => call === "handle:read")).toHaveLength(1);
-    const eof = await harness.host.read();
-    expect(eof).toEqual({
-      outcome: "eof",
-      events: [{ type: "eof", routeGeneration: "1" }],
-      error: null,
-    });
     await harness.host.close();
   });
 

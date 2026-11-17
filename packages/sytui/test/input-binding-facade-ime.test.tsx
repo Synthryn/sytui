@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { TextInputController } from "../src/controllers/index.ts";
-import { InputParser, type InputModifier } from "../src/host/index.ts";
+import {
+  TerminalInputDecoder,
+  type InputModifier,
+  type InputParserEvent,
+} from "../src/host/index.ts";
 import { createElement } from "react";
 
 import { type SytuiTextInputController } from "../src/index.ts";
@@ -72,7 +76,7 @@ describe("public input facade editor routes", () => {
     expect(controller.snapshot.focused).toBe(true);
     const running = app.run();
     await waitForInput(input);
-    const parser = new InputParser({ routeGeneration: "1" });
+    const parser = new TerminalInputDecoder({ routeGeneration: "1" });
     const event = required(parser.compositionEnd("日本", 2, 1)[0]);
     expect(event).toMatchObject({
       type: "text",
@@ -101,10 +105,17 @@ describe("public input facade editor routes", () => {
     });
 
     await app.start();
-    const parser = new InputParser({ routeGeneration: "1" });
-    const started = required(
-      parser.compositionStart("かな", { cursor: 2, selectionStart: 1, selectionEnd: 2 }, 1)[0],
-    );
+    const parser = new TerminalInputDecoder({ routeGeneration: "1" });
+    const started: InputParserEvent = {
+      type: "text",
+      text: "かな",
+      composition: "start",
+      preedit: "かな",
+      compositionCursor: 2,
+      selectionStart: 1,
+      selectionEnd: 2,
+      routeGeneration: "1",
+    };
     expect(app.interaction.dispatch(started)).toMatchObject({
       ok: true,
       value: { route: "text", handled: true },
@@ -116,9 +127,16 @@ describe("public input facade editor routes", () => {
       selectionEnd: 2,
     });
 
-    const updated = required(
-      parser.compositionUpdate("漢字", { cursor: 2, selectionStart: 0, selectionEnd: 1 }, 2)[0],
-    );
+    const updated: InputParserEvent = {
+      type: "text",
+      text: "漢字",
+      composition: "update",
+      preedit: "漢字",
+      compositionCursor: 2,
+      selectionStart: 0,
+      selectionEnd: 1,
+      routeGeneration: "1",
+    };
     await expect(app.interaction.dispatchAsync(updated)).resolves.toMatchObject({
       ok: true,
       value: { route: "text", handled: true },
@@ -164,7 +182,7 @@ describe("public input facade editor routes", () => {
     }
     expect(controller.snapshot.selectedText).toBe("bc");
 
-    const parser = new InputParser({ routeGeneration: "1" });
+    const parser = new TerminalInputDecoder({ routeGeneration: "1" });
     const composition = required(parser.compositionEnd("日", 1, 2)[0]);
     await expect(app.interaction.dispatchAsync(composition)).resolves.toMatchObject({
       ok: true,
@@ -302,7 +320,9 @@ describe("public input facade editor routes", () => {
     });
     expect(controller.snapshot.selectedText).toBe("b");
     const paste = required(
-      new InputParser({ routeGeneration: "1" }).feed("\x1b[200~Z\x1b[201~", { atMs: 1 })[0],
+      new TerminalInputDecoder({ routeGeneration: "1" }).feed("\x1b[200~Z\x1b[201~", {
+        atMs: 1,
+      })[0],
     );
     await app.interaction.dispatchAsync(paste);
     await app.whenIdle();

@@ -12,8 +12,8 @@ import {
   type NodeTerminalHandle,
   type NodeTerminalHostOptions,
 } from "./host-node.ts";
-import { InputParser } from "./input-parser.ts";
 import type { InputParserLimits } from "./input-parser-types.ts";
+import { TerminalInputDecoder } from "./terminal-input-decoder.ts";
 import type { TerminalMode } from "./mode-lease.ts";
 import {
   PLAIN_ADAPTER,
@@ -340,8 +340,8 @@ export function assembleNodeTerminalApp<State, Root>(
 function createAssemblyParser(
   routeGeneration: string,
   limits: Readonly<Partial<InputParserLimits>> | undefined,
-): InputParser {
-  return new InputParser({
+): TerminalInputDecoder {
+  return new TerminalInputDecoder({
     routeGeneration,
     ...(limits === undefined ? {} : { limits }),
   });

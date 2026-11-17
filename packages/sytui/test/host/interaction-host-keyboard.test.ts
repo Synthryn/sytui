@@ -9,7 +9,7 @@ import {
 } from "../../src/core/index.ts";
 import {
   InputInteractionHost,
-  InputParser,
+  TerminalInputDecoder,
   type InputInteractionAsyncCommandHandler,
   type InputInteractionCommandHandler,
   type InputParserEvent,
@@ -18,7 +18,7 @@ import {
 const escape = String.fromCharCode(0x1b);
 
 function parse(input: string): readonly InputParserEvent[] {
-  return new InputParser().feed(input, { atMs: 1 });
+  return new TerminalInputDecoder().feed(input, { atMs: 1 });
 }
 
 function firstEvent(events: readonly InputParserEvent[]): InputParserEvent {

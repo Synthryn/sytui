@@ -11,7 +11,7 @@ import {
 } from "../../src/core/index.ts";
 import {
   InputInteractionHost,
-  InputParser,
+  TerminalInputDecoder,
   type InputInteractionAsyncCommandHandler,
   type InputInteractionCommandHandler,
   type InputInteractionHandlerResult,
@@ -400,7 +400,7 @@ function nestedModalMouseFixture() {
 }
 
 function parse(input: string): readonly InputParserEvent[] {
-  return new InputParser().feed(input, { atMs: 1 });
+  return new TerminalInputDecoder().feed(input, { atMs: 1 });
 }
 
 function firstEvent(events: readonly InputParserEvent[]): InputParserEvent {
@@ -2102,7 +2102,7 @@ describe("SyTUI input interaction host", () => {
         text.push(value);
       },
     });
-    const parser = new InputParser();
+    const parser = new TerminalInputDecoder();
     const textEvent = firstEvent(parser.feed("hello", { atMs: 1 }));
     expect(host.dispatch(textEvent)).toMatchObject({
       ok: true,

@@ -70,8 +70,8 @@ export function feedSshInput(
       atMs: options.atMs,
       routeGeneration: context.route.routeGeneration,
     });
-    acceptedBytes += result.acceptedByteOffset;
-    context.inputBytes += result.acceptedByteOffset;
+    acceptedBytes += result.acceptedBytes;
+    context.inputBytes += result.acceptedBytes;
     events.push(...result.events);
     try {
       emitSshEvents(context, result.events, lifecycleToken);
@@ -83,7 +83,7 @@ export function feedSshInput(
       context.quarantinedBytes += bytes.byteLength - acceptedBytes;
       break;
     }
-    if (result.acceptedByteOffset === 0) break;
+    if (result.acceptedBytes === 0) break;
   }
   return Object.freeze({
     acceptedBytes,

@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { CommandRegistry, EventDispatcher, FocusManager, HitTester } from "../../src/core/index.ts";
 import {
   InputInteractionHost,
-  InputParser,
+  TerminalInputDecoder,
   type InputInteractionCommandHandler,
   type InputMouseEvent,
 } from "../../src/host/index.ts";
@@ -106,7 +106,7 @@ function nestedFixture(canScrollChild: () => boolean) {
 
 describe("wheel target conformance", () => {
   it("keeps SGR and legacy X10 wheel directions aligned", () => {
-    const parser = new InputParser();
+    const parser = new TerminalInputDecoder();
     const sgr = parser.feed("\x1b[<64;2;2M\x1b[<65;2;2M", { atMs: 1 });
     expect(sgr).toMatchObject([
       { type: "mouse", action: "wheel", button: "none", delta: -1 },

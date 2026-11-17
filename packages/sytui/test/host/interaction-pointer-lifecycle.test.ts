@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { CommandRegistry, EventDispatcher, FocusManager, HitTester } from "../../src/core/index.ts";
 import {
   InputInteractionHost,
-  InputParser,
+  TerminalInputDecoder,
   type InputInteractionAsyncCommandHandler,
   type InputMouseEvent,
   type InputInteractionCommandHandler,
@@ -203,23 +203,27 @@ describe("SyTUI pointer lifecycle host bridge", () => {
 
   it("preserves native touch identity and cancels the matching contact", () => {
     const invocations: Parameters<InputInteractionCommandHandler>[0][] = [];
-    const parser = new InputParser();
     const host = fixture((invocation) => {
       invocations.push(invocation);
     });
 
-    const press = parser.pointer({
-      action: "press",
-      atMs: 1,
-      button: "primary",
-      column: 3,
-      contactCount: 1,
-      contactPolicy: "single-primary",
-      device: "touch",
-      isPrimary: true,
-      pointerId: 9,
-      row: 1,
-    });
+    const press: InputParserEvent[] = [
+      {
+        type: "mouse",
+        action: "press",
+        button: "primary",
+        column: 3,
+        contactCount: 1,
+        contactPolicy: "single-primary",
+        delta: 0,
+        device: "touch",
+        isPrimary: true,
+        modifiers: [],
+        pointerId: 9,
+        row: 1,
+        routeGeneration: "0",
+      },
+    ];
     expect(press).toHaveLength(1);
     expect(host.dispatch(firstEvent(press))).toMatchObject({
       ok: true,
@@ -235,14 +239,20 @@ describe("SyTUI pointer lifecycle host bridge", () => {
         },
       },
     });
-    const cancel = parser.pointer({
-      action: "cancel",
-      atMs: 2,
-      column: 3,
-      device: "touch",
-      pointerId: 9,
-      row: 1,
-    });
+    const cancel: InputParserEvent[] = [
+      {
+        type: "mouse",
+        action: "cancel",
+        button: "none",
+        column: 3,
+        delta: 0,
+        device: "touch",
+        modifiers: [],
+        pointerId: 9,
+        row: 1,
+        routeGeneration: "0",
+      },
+    ];
     expect(cancel).toHaveLength(1);
     expect(host.dispatch(firstEvent(cancel))).toMatchObject({
       ok: true,
@@ -631,7 +641,7 @@ describe("SyTUI pointer lifecycle host bridge", () => {
     const host = fixture((invocation) => {
       invocations.push(invocation);
     });
-    const parser = new InputParser();
+    const parser = new TerminalInputDecoder();
     const events = parser.feed("\x1b[<64;4;3M\x1b[<65;4;3M\x1b[<66;4;3M\x1b[<67;4;3M", { atMs: 1 });
 
     expect(events).toHaveLength(4);
@@ -685,7 +695,7 @@ describe("SyTUI pointer lifecycle host bridge", () => {
   });
 
   it("keeps opposite diagonal wheel directions in separate bursts", () => {
-    const parser = new InputParser();
+    const parser = new TerminalInputDecoder();
     const sameDirection = [
       {
         type: "mouse" as const,

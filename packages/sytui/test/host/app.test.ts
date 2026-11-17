@@ -9,7 +9,7 @@ import {
   createTerminalAppFacade,
   createTerminalApp,
   type InputInteractionHost,
-  InputParser,
+  TerminalInputDecoder,
   type TerminalAppFacade,
   type InputInteractionArtifactPreparation,
   type InputInteractionArtifactSnapshot,
@@ -1832,7 +1832,7 @@ describe("SyTUI terminal app runner", () => {
       ok: true,
       value: { handled: true, command: { commandId: "child.activate" }, targetId: 3n },
     });
-    const pointerEvents = new InputParser({ routeGeneration: "1" }).feed(
+    const pointerEvents = new TerminalInputDecoder({ routeGeneration: "1" }).feed(
       `${String.fromCharCode(0x1b)}[<0;9;2M${String.fromCharCode(0x1b)}[<0;9;2m`,
       { atMs: 1 },
     );

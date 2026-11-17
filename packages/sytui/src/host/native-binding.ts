@@ -395,6 +395,9 @@ export function asNativeBinding(
   const createdBinding: NativeBinding = {
     messages,
     NativeSession: loadedNativeSession(nativeSessionConstructor, artifactPath, artifactIdentity),
+    ...(typeof candidate.NativeInputParser === "function"
+      ? { NativeInputParser: candidate.NativeInputParser }
+      : {}),
     ...loadedNativeStyleRegistryBinding(
       candidate.NativeStyleRegistry ?? candidate.StyleRegistry,
       artifactPath,

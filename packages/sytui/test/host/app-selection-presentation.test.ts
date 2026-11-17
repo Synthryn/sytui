@@ -13,7 +13,7 @@ import type { NativeRootCommit } from "../../src/native-root.ts";
 import { FramedFakeNativeSession, directSource, element } from "../native-facade-fixtures.ts";
 import { FocusManager, type InteractionResult } from "../../src/core/index.ts";
 import {
-  InputParser,
+  TerminalInputDecoder,
   ModeLeaseManager,
   SerializedWriter,
   TerminalSession,
@@ -62,7 +62,7 @@ import { acceptedPlatformRoute, resource, fixture } from "./app-fixture.ts";
 function sessionFixture(): Readonly<{ session: TerminalSession; writes: number[] }> {
   const writes: number[] = [];
   const session = new TerminalSession({
-    parser: new InputParser({ routeGeneration: "1" }),
+    parser: new TerminalInputDecoder({ routeGeneration: "1" }),
     writer: new SerializedWriter({
       write: (bytes, offset) => {
         writes.push(...bytes.subarray(offset));
@@ -552,7 +552,7 @@ function queuedHostFixture(): Readonly<{
     release = Promise.withResolvers<void>();
   const writes: number[] = [];
   const session = new TerminalSession({
-    parser: new InputParser({ routeGeneration: "1" }),
+    parser: new TerminalInputDecoder({ routeGeneration: "1" }),
     writer: new SerializedWriter({
       write: async (bytes, offset) => {
         if (bytes[0] === 88) {

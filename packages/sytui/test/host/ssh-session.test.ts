@@ -7,7 +7,7 @@ import {
   CapabilityLedger,
   createSshRemoteSession,
   ensureSshResourceLease,
-  InputParser,
+  TerminalInputDecoder,
   ModeLeaseManager,
   type ModeController,
   type SshDuplexStream,
@@ -185,7 +185,7 @@ describe("caller-owned SSH remote sessions", () => {
         route: sessionRoute.routeId,
         routeGeneration: sessionRoute.routeGeneration,
       });
-      const parser = new InputParser({ routeGeneration: sessionRoute.routeGeneration });
+      const parser = new TerminalInputDecoder({ routeGeneration: sessionRoute.routeGeneration });
       stream.onRegister = () => {
         void session?.close();
       };
@@ -288,7 +288,7 @@ describe("caller-owned SSH remote sessions", () => {
       routeGeneration: "1",
     });
     const modes = new ModeLeaseManager();
-    const parser = new InputParser({ routeGeneration: "1" });
+    const parser = new TerminalInputDecoder({ routeGeneration: "1" });
     const leases = [
       ensureSshResourceLease(stream),
       ensureSshResourceLease(capabilities),
@@ -343,7 +343,7 @@ describe("caller-owned SSH remote sessions", () => {
   });
 
   it("does not share a parser between live sessions", async () => {
-    const parser = new InputParser({ routeGeneration: "1" });
+    const parser = new TerminalInputDecoder({ routeGeneration: "1" });
     const first = createSshRemoteSession({
       route: route("ssh-parser-a", "1"),
       stream: new FakeSshStream(),

@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-import { InputParser, type InputParserEvent, type InputTextEvent } from "../../src/host/index.ts";
+import {
+  TerminalInputDecoder,
+  type InputParserEvent,
+  type InputTextEvent,
+} from "../../src/host/index.ts";
 
 const ESC = String.fromCharCode(0x1b);
 const encoder = new TextEncoder();
@@ -10,7 +14,7 @@ function textEvents(events: readonly InputParserEvent[]): readonly InputTextEven
 }
 
 function feedOneByteAtATime(input: Uint8Array): readonly InputParserEvent[] {
-  const parser = new InputParser();
+  const parser = new TerminalInputDecoder();
   const events: InputParserEvent[] = [];
   for (let index = 0; index < input.byteLength; index += 1) {
     events.push(...parser.feed(input.slice(index, index + 1), { atMs: index + 1 }));
@@ -21,7 +25,7 @@ function feedOneByteAtATime(input: Uint8Array): readonly InputParserEvent[] {
 describe("committed text and native IME input", () => {
   it("keeps legacy UTF-8 commits intact for dead keys, combining marks, and full-width CJK", () => {
     for (const text of ["é", "e\u0301", "界Ａ"]) {
-      const events = new InputParser().feed(encoder.encode(text), { atMs: 1 });
+      const events = new TerminalInputDecoder().feed(encoder.encode(text), { atMs: 1 });
       expect(events).toEqual([{ type: "text", text, routeGeneration: "0" }]);
     }
 
@@ -53,13 +57,13 @@ describe("committed text and native IME input", () => {
         routeGeneration: "0",
       };
 
-      expect(new InputParser().feed(input, { atMs: 1 })).toEqual([expected]);
+      expect(new TerminalInputDecoder().feed(input, { atMs: 1 })).toEqual([expected]);
       expect(feedOneByteAtATime(input)).toEqual([expected]);
     }
   });
 
   it("enforces terminal-owned preedit byte limits without poisoning the next phase", () => {
-    const parser = new InputParser({ limits: { maxTextBytes: 4 } });
+    const parser = new TerminalInputDecoder({ limits: { maxTextBytes: 4 } });
 
     expect(parser.compositionStart("界界", 2, 1)).toMatchObject([
       { type: "error", code: "SYTUI_INPUT_LIMIT_EXCEEDED" },

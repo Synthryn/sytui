@@ -13,7 +13,7 @@ import {
 } from "../../src/core/index.ts";
 import {
   InputInteractionHost,
-  InputParser,
+  TerminalInputDecoder,
   type InputInteractionHostOptions,
   type InputParserEvent,
 } from "../../src/host/index.ts";
@@ -140,7 +140,7 @@ describe("SyTUI live composite-key timeout", () => {
 
   it("dispatches adjacent classic printable strokes as a chord", () => {
     const host = chordHost(() => 10, 25);
-    const events = new InputParser().feed("gg", { atMs: 10 });
+    const events = new TerminalInputDecoder().feed("gg", { atMs: 10 });
 
     expect(events).toEqual([{ type: "text", text: "gg", routeGeneration: "0" }]);
     expect(host.dispatch(firstEvent(events))).toMatchObject({
@@ -151,7 +151,7 @@ describe("SyTUI live composite-key timeout", () => {
 
   it("dispatches adjacent classic printable strokes through async routing", async () => {
     const host = chordHost(() => 10, 25);
-    const event = firstEvent(new InputParser().feed("gg", { atMs: 10 }));
+    const event = firstEvent(new TerminalInputDecoder().feed("gg", { atMs: 10 }));
 
     await expect(host.dispatchAsync(event)).resolves.toMatchObject({
       ok: true,
@@ -163,7 +163,7 @@ describe("SyTUI live composite-key timeout", () => {
     const host = chordHost(() => 10, 25, {
       route: [{ key: "x", modifiers: ["control"] }, { key: "n" }],
     });
-    const parser = new InputParser();
+    const parser = new TerminalInputDecoder();
     const first = parser.feed(Uint8Array.of(0x18), { atMs: 10 });
     const second = parser.feed(Uint8Array.of(0x6e), { atMs: 11 });
 
@@ -204,7 +204,9 @@ describe("SyTUI live composite-key timeout", () => {
       },
     });
 
-    expect(host.dispatch(firstEvent(new InputParser().feed("gg", { atMs: 10 })))).toMatchObject({
+    expect(
+      host.dispatch(firstEvent(new TerminalInputDecoder().feed("gg", { atMs: 10 }))),
+    ).toMatchObject({
       ok: true,
       value: { route: "text", handled: true },
     });
@@ -228,7 +230,9 @@ describe("SyTUI live composite-key timeout", () => {
       },
     });
 
-    expect(host.dispatch(firstEvent(new InputParser().feed("gg", { atMs: 10 })))).toMatchObject({
+    expect(
+      host.dispatch(firstEvent(new TerminalInputDecoder().feed("gg", { atMs: 10 }))),
+    ).toMatchObject({
       ok: true,
       value: { route: "ignored", handled: false },
     });
@@ -254,7 +258,7 @@ describe("SyTUI live composite-key timeout", () => {
     });
 
     await expect(
-      host.dispatchAsync(firstEvent(new InputParser().feed("gg", { atMs: 10 }))),
+      host.dispatchAsync(firstEvent(new TerminalInputDecoder().feed("gg", { atMs: 10 }))),
     ).resolves.toMatchObject({
       ok: true,
       value: { route: "ignored", handled: false },
@@ -275,7 +279,9 @@ describe("SyTUI live composite-key timeout", () => {
       },
     });
 
-    expect(host.dispatch(firstEvent(new InputParser().feed("gg", { atMs: 10 })))).toMatchObject({
+    expect(
+      host.dispatch(firstEvent(new TerminalInputDecoder().feed("gg", { atMs: 10 }))),
+    ).toMatchObject({
       ok: true,
       value: { route: "ignored", handled: false },
     });
@@ -296,7 +302,7 @@ describe("SyTUI live composite-key timeout", () => {
     });
 
     await expect(
-      host.dispatchAsync(firstEvent(new InputParser().feed("gg", { atMs: 10 }))),
+      host.dispatchAsync(firstEvent(new TerminalInputDecoder().feed("gg", { atMs: 10 }))),
     ).resolves.toMatchObject({
       ok: true,
       value: { route: "ignored", handled: false },

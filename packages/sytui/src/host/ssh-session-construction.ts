@@ -1,8 +1,8 @@
 import type { RouteEvidence } from "../spec/index.ts";
 
 import { CapabilityLedger } from "./capability.ts";
-import { InputParser } from "./input-parser.ts";
 import type { InputParserEvent } from "./input-parser-types.ts";
+import { TerminalInputDecoder } from "./terminal-input-decoder.ts";
 import { ModeLeaseManager, NOOP_MODE_CONTROLLER } from "./mode-lease.ts";
 import { DEFAULT_TERMINAL_DIMENSIONS, type TerminalDimensions } from "./platform-adapter.ts";
 import { TerminalSession, type SessionParser } from "./session.ts";
@@ -117,7 +117,7 @@ export function createSshRemoteSessionContext(
   const modes =
     options.modes ?? new ModeLeaseManager(options.modeController ?? NOOP_MODE_CONTROLLER);
   const parser: SessionParser =
-    options.parser ?? new InputParser({ routeGeneration: route.routeGeneration });
+    options.parser ?? new TerminalInputDecoder({ routeGeneration: route.routeGeneration });
   const onEvent = options.onEvent;
   const onDisconnect = options.onDisconnect;
   const owner = Object.freeze({});

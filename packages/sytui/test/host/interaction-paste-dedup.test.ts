@@ -9,7 +9,7 @@ import {
 } from "../../src/core/index.ts";
 import {
   InputInteractionHost,
-  InputParser,
+  TerminalInputDecoder,
   type InputInteractionArtifactSnapshot,
   type InputInteractionKeyHandler,
   type InputInteractionPasteHandler,
@@ -104,7 +104,7 @@ function host(options: {
 }
 
 function firstParsed(input: string): InputParserEvent {
-  return required(new InputParser().feed(input, { atMs: 1 })[0]);
+  return required(new TerminalInputDecoder().feed(input, { atMs: 1 })[0]);
 }
 
 describe("input paste and associated text routing", () => {
@@ -171,7 +171,7 @@ describe("input paste and associated text routing", () => {
         return true;
       },
     });
-    const events = new InputParser().feed(`legacy${escape}[97;1;101:769u`, { atMs: 1 });
+    const events = new TerminalInputDecoder().feed(`legacy${escape}[97;1;101:769u`, { atMs: 1 });
 
     expect(events.map((event) => event.type)).toEqual(["text", "key"]);
     for (const event of events) {
