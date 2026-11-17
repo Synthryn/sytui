@@ -115,6 +115,10 @@ impl Default for NativeSession {
     clippy::needless_pass_by_value,
     reason = "Node-API methods own generated Buffer arguments at the host boundary."
 )]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "The Node-API positional commit signature carries the bounded context and target map."
+)]
 impl NativeSession {
     /// Creates an empty native session handle.
     #[napi(constructor)]
@@ -217,10 +221,6 @@ impl NativeSession {
     ///
     /// Returns a binding error when the batch or scene witness is malformed,
     /// the queue is full, or the session is closed.
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "The Node-API positional signature carries the bounded context and target map."
-    )]
     #[napi]
     pub fn commit_with_context(
         &self,

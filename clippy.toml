@@ -5,6 +5,10 @@ allow-unwrap-in-tests = true
 allow-panic-in-tests = true
 allow-print-in-tests = true
 
+# png 0.18 requires miniz_oxide 0.8 directly while flate2 1.1 resolves 0.9; the
+# duplicate disappears when png moves to 0.9 (upstream dependency, not ours).
+allowed-duplicate-crates = ["miniz_oxide"]
+
 # Keep project identity and protocol terminology intact in documentation.
 doc-valid-idents = [
   "SyTUI",
