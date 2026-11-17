@@ -250,8 +250,7 @@ impl<'runtime> Ui<'runtime> {
     pub fn transaction(&mut self) -> Result<UiTransaction<'_, 'runtime>, UiError> {
         self.runtime.session_id(self.session)?;
         let value = self.next_transaction;
-        let transaction =
-            TransactionId::new(value).ok().ok_or_else(|| UiError::TransactionExhausted)?;
+        let transaction = TransactionId::new(value).ok().ok_or(UiError::TransactionExhausted)?;
         self.next_transaction = value.checked_add(1).unwrap_or(0);
         Ok(UiTransaction {
             ui: self,

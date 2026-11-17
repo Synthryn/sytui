@@ -217,21 +217,18 @@ fn keyed_delta<'a, T: PartialEq, K: Eq + Hash + Ord>(
     let mut appended = false;
     for item in current {
         let item_key = key(item)?;
-        match previous.get(&item_key) {
-            Some((position, old)) => {
-                // Survivors keep their baseline order and precede every new key.
-                if appended || last_survivor.is_some_and(|last| last >= *position) {
-                    return None;
-                }
-                last_survivor = Some(*position);
-                if *old != item {
-                    changed.push(item);
-                }
+        if let Some((position, old)) = previous.get(&item_key) {
+            // Survivors keep their baseline order and precede every new key.
+            if appended || last_survivor.is_some_and(|last| last >= *position) {
+                return None;
             }
-            None => {
-                appended = true;
+            last_survivor = Some(*position);
+            if *old != item {
                 changed.push(item);
             }
+        } else {
+            appended = true;
+            changed.push(item);
         }
         if !kept.insert(item_key) {
             return None;

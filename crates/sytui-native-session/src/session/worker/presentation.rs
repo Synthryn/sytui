@@ -23,8 +23,8 @@ pub(super) fn publish_prepared_presentation(
     event_bytes: usize,
     applied_bytes: usize,
 ) -> Result<bool, ()> {
-    let dispatch = notifier.dispatch.lock().ok().ok_or_else(|| ())?;
-    let mut guard = state.lock().ok().ok_or_else(|| ())?;
+    let dispatch = notifier.dispatch.lock().ok().ok_or(())?;
+    let mut guard = state.lock().ok().ok_or(())?;
     if !guard.deferred_presentation {
         return Ok(false);
     }
@@ -73,7 +73,7 @@ pub(super) fn await_presentation_decision(
     pending_bytes: usize,
     applied_bytes: usize,
 ) -> Result<PresentationDecision, ()> {
-    let mut guard = state.lock().ok().ok_or_else(|| ())?;
+    let mut guard = state.lock().ok().ok_or(())?;
     loop {
         if guard.disposed {
             return Err(());
@@ -97,6 +97,6 @@ pub(super) fn await_presentation_decision(
             }
             return Ok(PresentationDecision { discard, completion });
         }
-        guard = signal.wait(guard).ok().ok_or_else(|| ())?;
+        guard = signal.wait(guard).ok().ok_or(())?;
     }
 }

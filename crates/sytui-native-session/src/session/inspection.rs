@@ -222,7 +222,7 @@ impl SessionState {
         let mut used = core::mem::size_of::<InspectionRecord>();
         let class_producer = capture.class();
         let class_id = class_producer.as_ref().map(|class| ProducerIdentity {
-            transaction: class.transaction().map_or(0, |value| value.get()),
+            transaction: class.transaction().map_or(0, sytui_protocol::TransactionId::get),
             revision: class.revision(),
             program: class.program().get(),
         });
@@ -475,8 +475,7 @@ impl SessionState {
         let Some(selection) = self.inspection.selection else {
             return Err(ReadRefusal::Unselected);
         };
-        let requested =
-            parse_target(&query.target).ok().ok_or_else(|| ReadRefusal::UnknownTarget)?;
+        let requested = parse_target(&query.target).ok().ok_or(ReadRefusal::UnknownTarget)?;
         let (session, node, generation) = selection.public;
         if requested.0 != session {
             return Err(ReadRefusal::ForeignTarget);
@@ -581,7 +580,7 @@ fn class_wire(
             .iter()
             .map(|diagnostic| NativeStyleInspectionDiagnostic {
                 code: String::from(diagnostic.code().as_str()),
-                property: diagnostic.property().map(|property| property.get()),
+                property: diagnostic.property().map(sytui_engine::StylePropertyId::get),
             })
             .collect(),
         truncated: class.truncated(),
@@ -636,7 +635,10 @@ fn assignment_wire(set: &StyleAssignmentInspection) -> NativeStyleAssignmentInsp
                 cause: String::from(entry.cause().as_str()),
                 known: entry.is_known(),
                 value: scalar_wire(entry.value()),
-                contributors: entry.contributors().map(|property| property.get()).collect(),
+                contributors: entry
+                    .contributors()
+                    .map(sytui_engine::StylePropertyId::get)
+                    .collect(),
                 contributor_count: count(entry.contributor_count()),
             })
             .collect(),

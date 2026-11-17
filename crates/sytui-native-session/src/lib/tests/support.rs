@@ -63,7 +63,7 @@ pub(super) fn batch(transaction: u64) -> Vec<u8> {
 
 /// Wall-clock bound for the worker to publish an observable state under load.
 ///
-/// Instrumented builds (AddressSanitizer) run the worker several times slower
+/// Instrumented builds (`AddressSanitizer`) run the worker several times slower
 /// than a yield-count budget assumes, so settlement is bounded by time instead.
 const WORKER_SETTLE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
 

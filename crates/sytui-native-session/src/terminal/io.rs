@@ -91,7 +91,7 @@ impl InjectedTerminalIo {
 
 impl TerminalIo for InjectedTerminalIo {
     fn read(&mut self, bytes: &mut [u8]) -> Result<usize, TerminalIoError> {
-        let mut buffer = self.buffer.lock().ok().ok_or_else(|| TerminalIoError::Failed)?;
+        let mut buffer = self.buffer.lock().ok().ok_or(TerminalIoError::Failed)?;
         if buffer.closed {
             return Err(TerminalIoError::Closed);
         }
@@ -108,7 +108,7 @@ impl TerminalIo for InjectedTerminalIo {
     }
 
     fn write(&mut self, bytes: &[u8]) -> Result<usize, TerminalIoError> {
-        let mut buffer = self.buffer.lock().ok().ok_or_else(|| TerminalIoError::Failed)?;
+        let mut buffer = self.buffer.lock().ok().ok_or(TerminalIoError::Failed)?;
         if buffer.closed {
             return Err(TerminalIoError::Closed);
         }
@@ -138,7 +138,7 @@ impl TerminalIo for InjectedTerminalIo {
     }
 
     fn flush(&mut self) -> Result<(), TerminalIoError> {
-        let buffer = self.buffer.lock().ok().ok_or_else(|| TerminalIoError::Failed)?;
+        let buffer = self.buffer.lock().ok().ok_or(TerminalIoError::Failed)?;
         if buffer.closed { Err(TerminalIoError::Closed) } else { Ok(()) }
     }
 }
@@ -196,7 +196,7 @@ impl TerminalPlatform for InjectedTerminalPlatform {
     }
 
     fn size(&self) -> Result<TerminalSize, PlatformError> {
-        let state = self.state.lock().ok().ok_or_else(|| PlatformError::Failed)?;
+        let state = self.state.lock().ok().ok_or(PlatformError::Failed)?;
         if state.closed { Err(PlatformError::Failed) } else { Ok(state.size) }
     }
 
@@ -471,7 +471,7 @@ impl PhysicalSessionPlatform {
         &self,
         operation: impl FnOnce(&mut PhysicalTerminalPlatform) -> Result<T, PlatformError>,
     ) -> Result<T, PlatformError> {
-        let mut platform = self.platform.lock().ok().ok_or_else(|| PlatformError::Failed)?;
+        let mut platform = self.platform.lock().ok().ok_or(PlatformError::Failed)?;
         let platform = platform.as_mut().ok_or(PlatformError::Unsupported)?;
         operation(platform)
     }

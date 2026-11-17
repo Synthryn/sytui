@@ -151,7 +151,8 @@ mod tests {
         let mut deadline = None;
         assert!(first_commit_waits_for_graphics(&terminal, &mut deadline, start));
         assert_eq!(deadline, Some(start + FIRST_COMMIT_GRAPHICS_HOLD));
-        let before = start + FIRST_COMMIT_GRAPHICS_HOLD - Duration::from_millis(1);
+        let before =
+            start + FIRST_COMMIT_GRAPHICS_HOLD.checked_sub(Duration::from_millis(1)).unwrap();
         assert!(first_commit_waits_for_graphics(&terminal, &mut deadline, before));
         let at = start + FIRST_COMMIT_GRAPHICS_HOLD;
         assert!(!first_commit_waits_for_graphics(&terminal, &mut deadline, at));
