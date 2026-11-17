@@ -1,6 +1,7 @@
 use sytui_protocol::{BoundedText, MAX_TEXT_BYTES, PropertyValue};
 
 use crate::inspection::LoweredField;
+use crate::text_runs::TextAlign;
 use crate::{
     LayoutAlign, LayoutAxis, LayoutInsets, LayoutJustify, LayoutLength, LayoutOverflow, PaintColor,
     StackingMetadata, StyleCatalog, StyleLength, StylePropertyId, StyleSemanticColor, StyleValue,
@@ -9,7 +10,7 @@ use crate::{
 use super::{
     model::{
         MAX_STYLE_DIMENSION, MAX_STYLE_FLEX_WEIGHT, MAX_STYLE_PERCENT_BASIS_POINTS,
-        MAX_STYLE_Z_INDEX, StyleError, StyleIR, TextAlign,
+        MAX_STYLE_Z_INDEX, StyleError, StyleIR,
     },
     values::{OpacityIntent, StyleBorder},
 };

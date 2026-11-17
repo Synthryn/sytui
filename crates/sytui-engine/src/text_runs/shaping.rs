@@ -2,7 +2,8 @@ mod input;
 
 use std::sync::Arc;
 
-use crate::{UnicodeClusterKind, UnicodeProfile, style_ir::TextAlign};
+use super::TextAlign;
+use crate::{UnicodeClusterKind, UnicodeProfile};
 
 use super::{
     MAX_TEXT_BUFFER_BYTES, MAX_TEXT_CELLS, MAX_TEXT_ROWS, MAX_TEXT_RUNS,

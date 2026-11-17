@@ -2,6 +2,8 @@ use std::{collections::BTreeMap, fmt};
 
 use sytui_protocol::PropertyValue;
 
+use crate::text_runs::TextAlign;
+
 use crate::{
     LayoutAlign, LayoutAxis, LayoutInsets, LayoutJustify, LayoutLength, LayoutOverflow,
     MAX_PAINT_DIMENSION, NativeTextPolicy, ResolvedStyleLength, StackingMetadata,
@@ -87,25 +89,6 @@ pub(crate) struct StyleLayout {
     pub(super) padding: LayoutInsets,
     pub(super) justify: LayoutJustify,
     pub(super) align: LayoutAlign,
-}
-
-/// Inline text alignment retained by the terminal text lowerer.
-#[derive(Clone, Copy, Debug, Default, Eq, Ord, PartialEq, PartialOrd, Hash)]
-pub(crate) enum TextAlign {
-    #[default]
-    Start,
-    Center,
-    End,
-}
-
-impl TextAlign {
-    pub(super) const fn text(self) -> &'static str {
-        match self {
-            Self::Start => "start",
-            Self::Center => "center",
-            Self::End => "end",
-        }
-    }
 }
 
 /// Resolved length values at the layout or native-paint boundary.

@@ -15,6 +15,7 @@ pub const MAX_TEXT_CELLS: usize = 1_000_000;
 /// Maximum number of rows in one materialized frame.
 pub const MAX_TEXT_ROWS: usize = MAX_TEXT_CELLS;
 
+mod align;
 mod measurement;
 mod model;
 mod segmentation;
@@ -23,6 +24,7 @@ mod shaping;
 mod tests;
 mod validation;
 
+pub(crate) use align::TextAlign;
 pub(crate) use model::SourceMapRange;
 pub use model::{
     CellGrid, CellRole, CellSpan, CursorLocation, CursorShape, GlyphId, TextCell, TextCursor,

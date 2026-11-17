@@ -19,7 +19,7 @@ use crate::text_runs::SourceMapRange;
 use crate::{
     EngineError, EngineState, LayoutRect, LayoutResult, NodeKind, PaintSurface, TextCell,
     TextCursor, TextFrame, TextLayoutOptions, TextRun, TextRunBuffer, TextRunError, TextSelection,
-    TextStyle, UnicodeProfile, style_ir::TextAlign,
+    TextStyle, UnicodeProfile, text_runs::TextAlign,
 };
 
 const NATIVE_SOURCE_TEXT: &str = "nativeSourceText";

@@ -6,8 +6,10 @@ use crate::{
     StylePropertyId,
 };
 
+use crate::text_runs::TextAlign;
+
 use super::{
-    model::{StyleIR, StyleLayout, TextAlign},
+    model::{StyleIR, StyleLayout},
     values::{OpacityIntent, StylePaint},
 };
 

@@ -21,7 +21,6 @@ mod tests;
 pub(crate) use model::{
     MAX_STYLE_DIMENSION, MAX_STYLE_FLEX_WEIGHT, MAX_STYLE_PERCENT_BASIS_POINTS, MAX_STYLE_RADIUS,
     MAX_STYLE_Z_INDEX, StyleError, StyleErrorKind, StyleIR, StyleLayout, StyleLayoutResolution,
-    TextAlign,
 };
 #[expect(unused_imports, reason = "preserve the crate-private StyleIR exports")]
 pub(crate) use values::{
