@@ -8,7 +8,7 @@ import {
   HitTester,
 } from "../../src/core/index.ts";
 import { createElement } from "react";
-import { createDirectScene } from "./direct-scene.ts";
+import { createDirectScene, withSpareBindings } from "./direct-scene.ts";
 import {
   createInputInteractionArtifactSnapshot,
   createNativeSession,
@@ -36,16 +36,12 @@ function pointerRoot(
     createElement(
       "view",
       { id: "root", className: `flex flex-col pointer-events-${pointerEvents}` },
-      createElement(
-        "view",
-        {
-          id: "button",
-          className: `w-8 h-4 pointer-events-${pointerEvents}`,
-          tabIndex: 0,
-          onClick: () => undefined,
-        },
-        "Toggle",
-      ),
+      createElement("view", {
+        id: "button",
+        className: `w-8 h-4 pointer-events-${pointerEvents}`,
+        tabIndex: 0,
+        onClick: () => undefined,
+      }),
     ),
   );
   const targetBindings = [
@@ -60,7 +56,10 @@ function pointerRoot(
       generation: handle.generation.toString(),
     };
   });
-  return Object.freeze({ encoded: reconciled.encoded, targetBindings });
+  return Object.freeze({
+    encoded: reconciled.encoded,
+    targetBindings: withSpareBindings(targetBindings),
+  });
 }
 
 function interactionArtifacts(sceneRevision: string) {
@@ -98,7 +97,8 @@ function interactionArtifacts(sceneRevision: string) {
     ],
     parents: [
       { childId: 1n, parentId: 2n },
-      { childId: 2n, parentId: null },
+      { childId: 2n, parentId: 1001n },
+      { childId: 1001n, parentId: null },
     ],
     sceneRevision,
     sessionGeneration: "1",
@@ -114,11 +114,20 @@ function interactionArtifacts(sceneRevision: string) {
       },
       {
         nodeId: 2n,
-        parentId: null,
+        parentId: 1001n,
         layer: "content",
         visible: true,
         pointerEvents: "auto",
         focusable: true,
+        disabled: false,
+      },
+      {
+        nodeId: 1001n,
+        parentId: null,
+        layer: "content",
+        visible: true,
+        pointerEvents: "auto",
+        focusable: false,
         disabled: false,
       },
     ],
@@ -287,8 +296,8 @@ describe("native pointer hit authority", () => {
         value: {
           command: null,
           handled: false,
-          pointer: { cancelled: true, targetId: null },
-          targetId: null,
+          pointer: { cancelled: true, targetId: 1001n },
+          targetId: 1001n,
         },
       });
       expect(commandsSeen).toEqual([]);

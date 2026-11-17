@@ -498,10 +498,11 @@ async function rejectedBeforePaintOutput(
   return rejectionOf(result);
 }
 
-/** A real mount commit from the direct root; the fake session only needs well-formed bytes. */
-function mountedBytes(): Uint8Array {
-  const h = createHarness();
-  h.root.render(createReactElement("view", null, createReactElement("text", null, "model")));
+/** A real direct-root commit; each call changes the text so it carries the next transaction. */
+function mountedBytes(h: ReturnType<typeof createHarness>, version: number): Uint8Array {
+  h.root.render(
+    createReactElement("view", null, createReactElement("text", null, `model${version}`)),
+  );
   const commit = h.take();
   if (commit === null) throw new Error("the render produced no commit");
   return commit.encoded;
@@ -537,8 +538,11 @@ async function paintFailureModel(
     targetBindings: [],
   };
   const session = new ZeroOutputPaintSession();
+  const modelRoot = createHarness();
+  let mounts = 0;
+  const nextMount = (): Uint8Array => mountedBytes(modelRoot, (mounts += 1));
   session.nativeFrameFactory = modelSelectionFrame;
-  session.commitWithContext(mountedBytes(), context);
+  session.commitWithContext(nextMount(), context);
   session.drainEvents(64);
   const baselineApplied = session.lastAppliedCommit();
   if (
@@ -679,7 +683,7 @@ async function paintFailureModel(
       reconcile: () => {
         if (!armed || ticket === null) return null;
         armed = false;
-        const result = { encoded: mountedBytes() };
+        const result = { encoded: nextMount() };
         const pending: NativeFacadePendingCommit = {
           bytes: result.encoded,
           context: ticket.context,
@@ -881,7 +885,7 @@ async function paintFailureModel(
     disposalSnapshots,
     admissionFailure: () => admissionFailure,
     changeSource: () => source.setState({ version: 1 }),
-    foreignBytes: mountedBytes,
+    foreignBytes: nextMount,
     state: () => ({
       ackSettled,
       jobSettled,
