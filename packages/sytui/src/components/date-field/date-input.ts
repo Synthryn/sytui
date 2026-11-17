@@ -58,10 +58,11 @@ export interface DateInputProps extends Omit<RenderProps<DateInputRenderProps>, 
 
 export const DateInputContext = createSlotContext<DateInputProps, DirectHandle>();
 
-const DATE_INPUT_SURFACE = `flex flex-row ${fieldSurface("focus-within")}`;
+const dateInputSurface = (size: FieldSize): string =>
+  `flex flex-row ${fieldSurface("focus-within", size)} ${FIELD_SIZE_CLASS_NAMES[size]}`;
 
 /** Default utilities at the default size (theme tokens only). */
-export const DATE_INPUT_CLASS_NAME = `${DATE_INPUT_SURFACE} ${FIELD_SIZE_CLASS_NAMES.lg}`;
+export const DATE_INPUT_CLASS_NAME = dateInputSurface("lg");
 
 const defaultSegment = (segment: DateSegmentData): ReactNode =>
   createElement(DateSegment, { segment });
@@ -132,7 +133,7 @@ function DateInputRow(props: DateInputRowProps): ReactElement {
   // Inside a `Group` that draws the surface: only the segments. The start of a range stays as wide as its text, so the end fills the box.
   const defaultClassName = useContext(FieldGroupContext)
     ? `flex flex-row ${merged.slot === "start" ? "" : "flex-1 "}${GROUPED_SIZE_CLASS_NAMES[size]}`
-    : `${DATE_INPUT_SURFACE} ${FIELD_SIZE_CLASS_NAMES[size]}`;
+    : dateInputSurface(size);
   const resolved = useRenderProps({
     ...styling,
     values,

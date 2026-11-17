@@ -230,7 +230,7 @@ describe("TextField", () => {
       }),
     );
     expect(view.getByText("empty:true")).toBeDefined();
-    expect(seen[0]).toMatchObject({ isEmpty: true, defaultClassName: "flex-col" });
+    expect(seen[0]).toMatchObject({ isEmpty: true, defaultClassName: "flex flex-col gap-1" });
   });
 
   it("lets TextFieldContext and InputContext supply props and a slot opts out", async () => {

@@ -75,13 +75,14 @@ export interface InputProps extends RenderProps<InputRenderProps> {
 /** Slot context of `Input`: a field provides the value, `onChange` and the aria wiring. */
 export const InputContext = createSlotContext<InputProps, DirectHandle>();
 
-const INPUT_SURFACE = `min-w-[12ch] ${fieldSurface("focused")}`;
+const inputSurface = (size: FieldSize): string =>
+  `min-w-[12ch] ${fieldSurface("focused", size)} ${FIELD_SIZE_CLASS_NAMES[size]}`;
 
 /** Inside a `Group` that draws the surface: only the text, as wide as the group leaves. */
 const GROUPED_INPUT = "flex-1 min-w-[8ch] text-foreground data-[disabled]:text-muted-foreground";
 
 /** Default utilities at the default size (theme tokens only). */
-export const INPUT_CLASS_NAME = `${INPUT_SURFACE} ${FIELD_SIZE_CLASS_NAMES.lg}`;
+export const INPUT_CLASS_NAME = inputSurface("lg");
 
 /** The host `input` props that are not `aria-*`/handlers (`toIntrinsicProps` allow-list extras). */
 const INPUT_EXTRA = ["value", "defaultValue", "placeholder", "multiline", "readOnly"] as const;
@@ -163,6 +164,6 @@ export function Input(props: InputProps): ReactElement {
   const size = useFieldSize(merged.size);
   const defaultClassName = useContext(FieldGroupContext)
     ? `${GROUPED_INPUT} ${GROUPED_SIZE_CLASS_NAMES[size]}`
-    : `${INPUT_SURFACE} ${FIELD_SIZE_CLASS_NAMES[size]}`;
+    : inputSurface(size);
   return useInputElement(merged, ref, { multiline: false, defaultClassName });
 }

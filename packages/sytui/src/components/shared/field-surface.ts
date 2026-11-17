@@ -14,9 +14,16 @@ export function useFieldSize(own: FieldSize | undefined): FieldSize {
   return own ?? inherited ?? "lg";
 }
 
-/** The rounded box of a text-entry or picker control (theme tokens only); `ring` names the state that shows the focus ring. */
-export function fieldSurface(ring: "focused" | "focus-within" | "focus-visible"): string {
-  return `rounded-lg bg-muted text-foreground ring-1 ring-border data-[invalid]:ring-destructive data-[${ring}]:ring-2 data-[${ring}]:ring-ring data-[disabled]:text-muted-foreground`;
+/**
+ * The rounded box of a text-entry or picker control (theme tokens only); `ring` names the state that
+ * shows the focus ring. A one-row box has a tighter radius, or its ring would round into a pill that
+ * cuts into the text.
+ */
+export function fieldSurface(
+  ring: "focused" | "focus-within" | "focus-visible",
+  size: FieldSize = "lg",
+): string {
+  return `${size === "sm" ? "rounded" : "rounded-lg"} bg-muted text-foreground ring-1 ring-border data-[invalid]:ring-destructive data-[${ring}]:ring-2 data-[${ring}]:ring-ring data-[disabled]:text-muted-foreground`;
 }
 
 /** Padding of a surface that holds its text itself: vertical padding comes in whole rows. */

@@ -64,7 +64,7 @@ export interface NumberFieldProps extends RenderProps<NumberFieldRenderProps> {
 
 export const NumberFieldContext = createSlotContext<NumberFieldProps, DirectHandle>();
 
-export const NUMBER_FIELD_CLASS_NAME = "flex-col w-full";
+export const NUMBER_FIELD_CLASS_NAME = "flex flex-col gap-1 w-full";
 
 /** PageUp and PageDown move ten steps. */
 const PAGE_STEPS = 10;

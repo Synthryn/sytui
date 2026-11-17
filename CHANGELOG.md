@@ -146,6 +146,7 @@ rerender }`.
 
 ### Changed
 
+- Form fields read like web fields: a `Label` sits a gap above the field in `TextField`, `SearchField`, `NumberField`, `ComboBox` and `DateField`; `TextArea` has the padding and surface of a large `Input`; a small `Input`, `NumberField` group or `DateInput` is a one-row box with a tighter corner radius instead of a pill; a vertical `Slider` is a centred two-column track whose unfilled part uses the border colour (3:1 on a card in both themes); the focused row of a `ListBox` (and so of a `ComboBox` popup) has a background as well as an underline.
 - `Button` draws its label in brackets, `[ Save ]`, when colour is off (`NO_COLOR`), so it keeps a visible shape; the button grows by the two brackets and their spaces.
 - `ToggleButton` draws its label in brackets, `[ Bold ]`, when colour is off too; the selected state keeps its inverse.
 - Opening a page in the showcase, including the one already shown, starts it at the top.

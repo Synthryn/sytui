@@ -43,7 +43,8 @@ export const GroupContext = createSlotContext<GroupProps, DirectHandle>();
 export const GROUP_CLASS_NAME = "flex";
 
 /** Inside a field the group is the rounded box: the input and the buttons sit in it, centred on the text row. */
-const FIELD_GROUP_CLASS_NAME = `flex flex-row items-center gap-1 px-2 ${fieldSurface("focus-within")}`;
+const fieldGroupClassName = (size: FieldSize): string =>
+  `flex flex-row items-center gap-1 px-2 ${fieldSurface("focus-within", size)}`;
 
 /**
  * Lays out related controls as one `group`; tracks hover and focus-within for its styling.
@@ -71,7 +72,7 @@ export function Group(props: GroupProps): ReactElement {
   const resolved = useRenderProps({
     ...merged,
     values,
-    defaultClassName: isSurface ? FIELD_GROUP_CLASS_NAME : GROUP_CLASS_NAME,
+    defaultClassName: isSurface ? fieldGroupClassName(size) : GROUP_CLASS_NAME,
   });
   const group = createElement(
     "view",

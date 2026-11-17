@@ -1,5 +1,6 @@
 import type { ReactElement } from "react";
 import type { DirectHandle } from "../../react/index.ts";
+import { FIELD_SIZE_CLASS_NAMES, fieldSurface } from "../shared/field-surface.ts";
 import { createSlotContext, useContextProps } from "../shared/slots.ts";
 import { useInputElement, type InputProps } from "../text-field/input.ts";
 
@@ -13,9 +14,8 @@ export type TextAreaProps = InputProps;
 /** Slot context of `TextArea`; `TextField` provides the same wiring as for `Input`, minus Enter-submits. */
 export const TextAreaContext = createSlotContext<TextAreaProps, DirectHandle>();
 
-/** `Input` plus room for several lines. */
-export const TEXT_AREA_CLASS_NAME =
-  "rounded-lg bg-muted text-foreground px-2 ring-1 ring-border h-[5rem] data-[invalid]:ring-destructive data-[focused]:ring-2 data-[focused]:ring-ring data-[disabled]:text-muted-foreground";
+/** `Input` at its default size, with the padding of its text and room for four lines. */
+export const TEXT_AREA_CLASS_NAME = `min-w-[12ch] h-[6rem] ${fieldSurface("focused")} ${FIELD_SIZE_CLASS_NAMES.lg}`;
 
 /** A multi-line text input: Enter inserts a newline, Up and Down move the caret between lines. Compose it in a `TextField`. */
 export function TextArea(props: TextAreaProps): ReactElement {
