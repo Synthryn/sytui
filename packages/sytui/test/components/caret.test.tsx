@@ -1,10 +1,17 @@
 import { createElement as h } from "react";
 import { afterEach, describe, expect, it } from "vitest";
-import { Label } from "../../src/components/index.ts";
+import { Button, Label, Text } from "../../src/components/index.ts";
+import { Autocomplete } from "../../src/components/autocomplete/index.ts";
+import { ComboBox } from "../../src/components/combo-box/index.ts";
+import { DateField, DateInput, DateSegment } from "../../src/components/date-field/index.ts";
+import { Group } from "../../src/components/group/group.ts";
+import { ListBox, ListBoxItem } from "../../src/components/list-box/index.ts";
+import { NumberField } from "../../src/components/number-field/index.ts";
+import { Popover } from "../../src/components/popover/index.ts";
 import { Input, TextField } from "../../src/components/text-field/index.ts";
 import { SearchField } from "../../src/components/search-field/index.ts";
 import { TextArea } from "../../src/components/text-area/index.ts";
-import { mount, unmountAll } from "./support.ts";
+import { mount, unmountAll, type Mounted } from "./support.ts";
 
 const SIZE = { painted: true, columns: 30, rows: 8 } as const;
 
@@ -38,5 +45,95 @@ describe("caret in text inputs", () => {
   it("TextArea: shows at the start of a line", async () => {
     const field = h(TextField, { defaultValue: "ab\ncd" }, h(Label, null, "Notes"), h(TextArea));
     expect(await caretAfter(field, ["{Home}"])).toMatchObject({ column: 2, visible: true });
+  });
+});
+
+const fruit = (): ReturnType<typeof h>[] =>
+  ["Apple", "Banana"].map((name) => h(ListBoxItem, { id: name, key: name }, name));
+
+/** The painted row up to, not including, the caret cell; the caret must be shown. */
+function textBeforeCaret(view: Mounted): string {
+  const cursor = view.cursor();
+  expect(cursor.visible).toBe(true);
+  let before = "";
+  for (let column = 0; column < cursor.column; column += 1)
+    before += view.cellAt(cursor.row, column).text;
+  return before;
+}
+
+/** The caret rests on the cell right after the last painted character of the focused field. */
+function expectCaretAfter(view: Mounted, text: string): void {
+  expect(textBeforeCaret(view)).toMatch(new RegExp(`${text}$`, "u"));
+}
+
+describe("caret at the end of the text", () => {
+  afterEach(unmountAll);
+
+  const fields: [string, ReturnType<typeof h>, string][] = [
+    ["TextField", h(TextField, { defaultValue: "abcd" }, h(Label, null, "Name"), h(Input)), "abcd"],
+    [
+      "SearchField",
+      h(SearchField, { defaultValue: "abcd" }, h(Label, null, "Find"), h(Input)),
+      "abcd",
+    ],
+    [
+      "TextArea",
+      h(TextField, { defaultValue: "ab\ncd" }, h(Label, null, "Notes"), h(TextArea)),
+      "cd",
+    ],
+    [
+      "NumberField",
+      h(NumberField, { defaultValue: 42, "aria-label": "Amount" }, h(Group, null, h(Input))),
+      "42",
+    ],
+    [
+      "ComboBox",
+      h(
+        ComboBox,
+        { defaultInputValue: "abcd" },
+        h(Label, null, "Fruit"),
+        h(Group, null, h(Input), h(Button, null, "v")),
+        h(Popover, null, h(ListBox, null, ...fruit())),
+      ),
+      "abcd",
+    ],
+    [
+      "Autocomplete",
+      h(
+        Autocomplete,
+        { defaultInputValue: "abcd" },
+        h(TextField, null, h(Label, null, "Fruit"), h(Input)),
+        h(ListBox, { "aria-label": "Fruit" }, ...fruit()),
+      ),
+      "abcd",
+    ],
+  ];
+
+  for (const [name, element, text] of fields) {
+    it(`${name}: shows after the last character on focus, after End and after typing`, async () => {
+      const view = await mount(element, { ...SIZE, columns: 40 });
+      await view.user.keyboard("{Tab}");
+      expectCaretAfter(view, text);
+      await view.user.keyboard("{Home}{End}");
+      expectCaretAfter(view, text);
+      if (name !== "NumberField" && name !== "ComboBox" && name !== "Autocomplete") {
+        await view.user.keyboard("x");
+        expectCaretAfter(view, `${text}x`);
+      }
+    });
+  }
+
+  it("DateField: shows after the text of the focused segment", async () => {
+    const view = await mount(
+      h(
+        DateField,
+        { "aria-label": "Date" },
+        h(DateInput, { children: (segment) => h(DateSegment, { segment }) }),
+        h(Text, { slot: "description" }, ""),
+      ),
+      { ...SIZE, columns: 40 },
+    );
+    await view.user.keyboard("{Tab}");
+    expect(textBeforeCaret(view)).toMatch(/\S$/u);
   });
 });
