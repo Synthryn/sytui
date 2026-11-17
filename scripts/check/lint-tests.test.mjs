@@ -334,7 +334,7 @@ void test("reports parse errors instead of findings", () => {
   assert.equal(result.parseErrors.length, 1);
 });
 
-void test("CLI exits zero with advisory findings, including built-in oxlint rules", () => {
+void test("CLI exits non-zero on findings, including built-in oxlint rules", () => {
   withTemporaryDirectory((directory) => {
     writeFixture(
       directory,
@@ -352,7 +352,7 @@ test("sample", () => {
     );
     writeFixture(directory, "pkg/src/compute.mjs", "export const compute = () => 1;\n");
     const result = runCli([directory]);
-    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.status, 1, result.stderr);
     assert.equal(result.stderr, "");
     const lines = result.stdout.trim().split("\n");
     assert.equal(lines.length, 3);
@@ -363,8 +363,21 @@ test("sample", () => {
     );
     assert.equal(
       lines[2],
-      "lint:tests: 2 advisory finding(s) in 1 of 1 file(s) (constant-assertion 1, no-self-compare 1); advisory only",
+      "lint:tests: 2 finding(s) in 1 of 1 file(s) (constant-assertion 1, no-self-compare 1)",
     );
+  });
+});
+
+void test("CLI exits zero when no test has findings", () => {
+  withTemporaryDirectory((directory) => {
+    writeFixture(
+      directory,
+      "pkg/test/clean.test.mjs",
+      'import assert from "node:assert/strict";\nimport { test } from "node:test";\ntest("clean", () => {\n  assert.equal(compute(), 1);\n});\n',
+    );
+    const result = runCli([directory]);
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stdout, /lint:tests: 0 finding\(s\)/u);
   });
 });
 
@@ -400,9 +413,9 @@ void test("directory selection excludes worktree metadata and nested repositorie
     symlinkSync(directory, linkedDirectory, "dir");
     try {
       const result = runCli([linkedDirectory]);
-      assert.equal(result.status, 0, result.stderr);
+      assert.equal(result.status, 1, result.stderr);
       assert.doesNotMatch(result.stdout, /\.worktrees|vendor\/nested|ignored\.test/u);
-      assert.match(result.stdout, /1 advisory finding\(s\) in 1 of 1 file\(s\)/u);
+      assert.match(result.stdout, /1 finding\(s\) in 1 of 1 file\(s\)/u);
     } finally {
       rmSync(linkedDirectory, { force: true });
     }
@@ -423,7 +436,7 @@ void test("CLI truncates default findings and --all prints every finding", () =>
     );
 
     const truncated = runCli([], directory);
-    assert.equal(truncated.status, 0, truncated.stderr);
+    assert.equal(truncated.status, 1, truncated.stderr);
     assert.equal(
       truncated.stdout.split("\n").filter((line) => line.includes(": constant-assertion:")).length,
       20,
@@ -432,7 +445,7 @@ void test("CLI truncates default findings and --all prints every finding", () =>
     assert.match(truncated.stdout, /lint:tests: top files: test\/many\.test\.mjs 25/u);
 
     const all = runCli(["--all"], directory);
-    assert.equal(all.status, 0, all.stderr);
+    assert.equal(all.status, 1, all.stderr);
     assert.equal(
       all.stdout.split("\n").filter((line) => line.includes(": constant-assertion:")).length,
       25,

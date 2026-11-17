@@ -77,11 +77,11 @@ by role under [`scripts/`](../scripts/README.md):
   and `npm run knip`, which fails on source files unreachable from the
   package's public entry points.
   `npm run format` writes files; use `format:check` to validate only.
-- `npm run lint:tests` is the advisory test-quality lint, also run by
+- `npm run lint:tests` is the test-quality lint, also run by
   `npm run check`. It reports constant or self-comparison assertions,
   assertions over implementation source text, and per-item loop or `every`
-  assertions that pass on an empty collection. Findings never change the exit
-  status; unparsable targets and lint configuration failures do. Pass paths
+  assertions that pass on an empty collection. Any finding, unparsable target,
+  or lint configuration failure exits non-zero. Pass paths
   (`npm run lint:tests -- packages/sytui/test`) or `--all` to list every
   finding. Allow a reviewed finding with
   `// lint-tests-allow <rule>: <reason>`; rules, exemptions, and known

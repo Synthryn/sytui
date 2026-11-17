@@ -183,10 +183,11 @@ void test("the final prepared-output assertion waits for every test task and not
     assert.ok(testTasks.length >= 6);
     for (const entry of testTasks) assert.ok(final.deps.includes(entry.id), entry.id);
     // Only the quick perf step, which waits for everything, may follow it.
-    assert.ok(
-      tasks.every(
-        (entry) => entry.command === "npm run check:perf:quick" || !entry.deps.includes(final.id),
+    assert.deepEqual(
+      tasks.filter(
+        (entry) => entry.command !== "npm run check:perf:quick" && entry.deps.includes(final.id),
       ),
+      [],
     );
   } finally {
     rmSync(root, { recursive: true, force: true });

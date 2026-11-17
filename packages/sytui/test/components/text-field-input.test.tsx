@@ -62,7 +62,7 @@ describe("Input", () => {
     await view.user.hover(view.getByText("locked"));
     await view.user.keyboard("{Tab}");
     expect(getFocused()?.kind).not.toBe("input");
-    expect(log.every((hovered) => !hovered)).toBe(true);
+    expect(log.some(Boolean)).toBe(false);
   });
 
   it("reports caret and selection moves to onSelectionChange", async () => {

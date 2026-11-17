@@ -1,10 +1,9 @@
 #!/usr/bin/env node
 
-// Advisory test-quality lint: `npm run lint:tests [-- --all] [paths...]`.
+// Test-quality lint: `npm run lint:tests [-- --all] [paths...]`.
 //
-// Findings are advice and never change the exit status. Tool failures do:
-// unreadable or unparsable targets, a missing or invalid oxlint config, an
-// oxlint crash, or an empty selection exit 1.
+// Any finding exits 1, as do tool failures: unreadable or unparsable targets,
+// a missing or invalid oxlint config, an oxlint crash, or an empty selection.
 //
 // Rules:
 // - eslint(no-self-compare): built-in oxlint rule for `a === a` style
@@ -280,9 +279,9 @@ function formatReport({ files, findings }, { limit }) {
     .join(", ");
   const fileCount = new Set(findings.map((finding) => finding.file)).size;
   lines.push(
-    `lint:tests: ${findings.length} advisory finding(s) in ${fileCount} of ${files.length} file(s)${
+    `lint:tests: ${findings.length} finding(s) in ${fileCount} of ${files.length} file(s)${
       rules.length > 0 ? ` (${rules})` : ""
-    }; advisory only`,
+    }`,
   );
   if (limit !== null && findings.length > limit) {
     const top = countBy(findings, (finding) => displayPath(finding.file))
@@ -306,6 +305,7 @@ if (invokedPath === import.meta.url) {
     });
     const limit = options.all || options.paths.length > 0 ? null : DEFAULT_LIMIT;
     process.stdout.write(formatReport(result, { limit }));
+    if (result.findings.length > 0) process.exitCode = 1;
   } catch (error) {
     process.stderr.write(
       `lint:tests: error: ${error instanceof Error ? error.message : String(error)}\n`,

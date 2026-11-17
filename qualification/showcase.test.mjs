@@ -298,6 +298,7 @@ for (const page of MEDIA_PAGES) {
     { skip },
     () => {
       const demo = mediaPage(page, false);
+      assert.ok(page.labels.length > 0);
       for (const label of page.labels) {
         assert.equal(
           occurrences(demo.rows, label),

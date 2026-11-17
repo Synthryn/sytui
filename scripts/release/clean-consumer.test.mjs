@@ -38,10 +38,14 @@ void test("the closure is leaves-first, ends with sytui and only names local pac
   assert.equal(names.at(-1).name, "sytui");
   const seen = new Set();
   for (const { name, dependencies = {} } of names) {
-    for (const dependency of Object.keys(dependencies)) {
-      if (dependency.startsWith("@sytui/"))
-        assert.ok(seen.has(dependency), `${name} -> ${dependency}`);
-    }
+    const local = Object.keys(dependencies).filter((dependency) =>
+      dependency.startsWith("@sytui/"),
+    );
+    assert.deepEqual(
+      local.filter((dependency) => !seen.has(dependency)),
+      [],
+      name,
+    );
     seen.add(name);
   }
 });

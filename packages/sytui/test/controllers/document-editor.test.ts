@@ -460,6 +460,7 @@ describe("DocumentEditorController", () => {
         }
         offsets.add(from + Math.floor(cluster.length / 2));
         offsets.add(to - 1);
+        expect(offsets.size).toBeGreaterThan(0);
         for (const offset of offsets) {
           const controller = new DocumentEditorController({
             length: text.length,

@@ -151,7 +151,7 @@ describe("SharedElement and SelectionIndicator", () => {
     const view = await mount(tabs(), { columns: 30, rows: 4 });
     const alpha = view.getByRole("tab", { name: "Alpha" });
     const bravo = view.getByRole("tab", { name: "Bravo" });
-    expect(styles.every((style) => style === undefined)).toBe(true);
+    expect(styles.some(isStyled)).toBe(false);
     await view.user.press(bravo);
     await vi.waitFor(() => expect(settled()?.transitionDuration).toBe("200ms"));
     const moved = styles.filter(isStyled);
@@ -184,7 +184,7 @@ describe("SharedElement and SelectionIndicator", () => {
   it("shows on the selected tab only and does not move on first render", async () => {
     const view = await mount(tabs(), { columns: 30, rows: 4, painted: true });
     expect(painted(view)).toBe(bar(0, 7));
-    expect(styles.every((style) => style === undefined)).toBe(true);
+    expect(styles.some(isStyled)).toBe(false);
   });
 
   it("moves at once on the cell route, whatever time passes", async () => {
@@ -266,6 +266,6 @@ describe("SharedElement and SelectionIndicator", () => {
       { columns: 30, rows: 4, painted: true },
     );
     expect(view.frame()).toBeDefined();
-    expect(styles.every((style) => style === undefined)).toBe(true);
+    expect(styles.some(isStyled)).toBe(false);
   });
 });

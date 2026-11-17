@@ -2,7 +2,7 @@ import nodeAssert from "node:assert";
 import { posix, resolve } from "node:path";
 import { parseSync, visitorKeys } from "oxc-parser";
 
-// Syntax-tree rules for the advisory `npm run lint:tests` lane. Every rule is
+// Syntax-tree rules for the `npm run lint:tests` lane. Every rule is
 // deliberately conservative: it reports only shapes it can prove from one file,
 // and stays silent when a value, path, or collection cannot be resolved.
 

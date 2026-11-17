@@ -192,6 +192,7 @@ function proofResponse(url, state) {
       target_url: `/${repository}/actions/runs/9/jobs/${index}`,
     }));
     if (scenario === "missing-job") statuses.pop();
+    if (scenario === "missing-pty-job") statuses.splice(PROOF_JOBS.indexOf("pty"), 1);
     if (scenario === "skipped-job") statuses[2].description = "Has been skipped";
     if (scenario === "failed-job") statuses[0].status = "failure";
     if (scenario === "user-status") statuses[0].creator = { login: "user" };
@@ -290,6 +291,7 @@ void test("Forgejo reuses exact pre-merge proof and refuses incomplete execution
       "manual-run",
       "workflow-change",
       "missing-job",
+      "missing-pty-job",
       "skipped-job",
       "failed-job",
       "user-status",
@@ -524,10 +526,6 @@ void test("Forgejo partitions every packed workspace without changing the local 
   assert.match(
     pty,
     /node scripts\/ci\/ci-stage-receipt\.mjs pty -- node scripts\/ci\/ci-check-unprivileged\.mjs pty\n/u,
-  );
-  assert.match(
-    readFileSync(join(ROOT, "scripts/ci/ci-staging-proof.mjs"), "utf8"),
-    /const names = \[\s*"check",\s*"pty",/u,
   );
   const manifest = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8"));
   assert.ok(manifest.scripts["check:serial"].endsWith(" && npm run pack"));

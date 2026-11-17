@@ -201,15 +201,24 @@ export function buildPackages({
   process.stdout.write("build: all packages complete\n");
 }
 
+/** Fingerprints inputs before the build and records outputs after it, so edits during a build fail. */
+export function buildAndRecordPackages({
+  root = ROOT,
+  execute = runPackageBuild,
+  stage = stageNativePackages,
+} = {}) {
+  const preparedInputs = capturePreparedInputs(root);
+  buildPackages({ root, execute });
+  stage(root);
+  recordPreparedOutputs(root, preparedInputs);
+}
+
 const invokedPath =
   process.argv[1] === undefined ? undefined : pathToFileURL(resolve(process.argv[1])).href;
 if (invokedPath === import.meta.url) {
   try {
     if (process.argv.length > 2) throw new Error("package build script does not accept options");
-    const preparedInputs = capturePreparedInputs(ROOT);
-    buildPackages();
-    stageNativePackages();
-    recordPreparedOutputs(ROOT, preparedInputs);
+    buildAndRecordPackages();
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     process.stderr.write(`build: ${message}\n`);

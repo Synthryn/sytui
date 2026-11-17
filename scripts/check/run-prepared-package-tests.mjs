@@ -19,10 +19,11 @@ function runNpm(args, cwd, env = process.env) {
   if (result.status !== 0) process.exit(result.status ?? 1);
 }
 
-function runRootTests(script = "test") {
-  assertPreparedOutputs(ROOT);
-  runNpm(["run", script], ROOT, { ...process.env, [PREPARED_OUTPUTS_ENV]: "1" });
-  assertPreparedOutputs(ROOT);
+/** Verifies prepared outputs before and after the root test script runs. */
+export function runRootTests(script = "test", { root = ROOT, run = runNpm } = {}) {
+  assertPreparedOutputs(root);
+  run(["run", script], root, { ...process.env, [PREPARED_OUTPUTS_ENV]: "1" });
+  assertPreparedOutputs(root);
 }
 
 function preparePackageTest() {

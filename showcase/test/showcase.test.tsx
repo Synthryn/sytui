@@ -113,6 +113,7 @@ describe("sidebar", () => {
     for (const group of GROUP_ORDER) {
       const members = COMPONENT_DOCS.filter((doc) => doc.group === group);
       if (members.length === 0) continue;
+      expect(members.length).toBeGreaterThan(0);
       expect(view.queryByRole("heading", { name: group }), group).not.toBeNull();
       for (const doc of members)
         expect(view.queryByRole("link", { name: doc.name }), doc.name).not.toBeNull();

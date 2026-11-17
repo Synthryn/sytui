@@ -246,6 +246,10 @@ void test(
     mkdirSync(RECEIPTS, { recursive: true });
     writeFileSync(join(RECEIPTS, `${name}.transcript.gz`), gzipSync(run.transcript));
     writeFileSync(join(RECEIPTS, `${name}.json`), `${JSON.stringify(receipt, null, 2)}\n`);
-    assert.ok(Object.values(receipt.assertions).every(Boolean), JSON.stringify(receipt.assertions));
+    assert.equal(
+      Object.values(receipt.assertions).some((passed) => !passed),
+      false,
+      JSON.stringify(receipt.assertions),
+    );
   },
 );

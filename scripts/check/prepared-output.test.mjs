@@ -23,6 +23,8 @@ import {
   capturePreparedInputs,
   recordPreparedOutputs,
 } from "./prepared-output.mjs";
+import { buildAndRecordPackages } from "../build/build-packages.mjs";
+import { runRootTests } from "./run-prepared-package-tests.mjs";
 import { registerBuildPackageTests } from "../build/build-packages.test.mjs";
 
 registerBuildPackageTests();
@@ -491,47 +493,66 @@ void test("prepared outputs cannot certify source changes made during the build"
   }
 });
 
-void test("starter import root tests verify prepared outputs before skipping package builds", () => {
-  const source = readFileSync(
-    join(REPOSITORY_ROOT, "packages/sytui/test/starter-import.test.mjs"),
-    "utf8",
-  );
-  const preparedBranch = source.indexOf('if (process.env[PREPARED_OUTPUTS_ENV] === "1")');
-  const verification = source.indexOf("assertPreparedOutputs(repositoryRoot)", preparedBranch);
-  const buildLoop = source.indexOf(
-    "for (const packageDirectory of localRuntimePackages)",
-    preparedBranch,
-  );
-  assert.notEqual(preparedBranch, -1);
-  assert.ok(verification > preparedBranch && verification < buildLoop);
-  assert.ok(buildLoop > preparedBranch);
-  const buildFunctionEnd = source.indexOf("\n}\n\nfunction createFreshBuildPromise", buildLoop);
-  assert.ok(buildFunctionEnd > buildLoop);
-  const buildCommands = source.slice(buildLoop, buildFunctionEnd);
-  assert.equal((buildCommands.match(/"run",/gu) ?? []).length, 1);
-  assert.equal((buildCommands.match(/"build",/gu) ?? []).length, 1);
-});
+function emitFixtureOutputs(root, { name }) {
+  if (name === "demo")
+    write(root, "packages/demo/dist/view.js", 'export const View = () => jsx("div");\n');
+  if (name === "sytui") write(root, "packages/sytui/dist/index.js", "export {};\n");
+}
 
-void test("root builds fingerprint inputs before building and record outputs afterward", () => {
-  const source = readFileSync(join(REPOSITORY_ROOT, "scripts/build/build-packages.mjs"), "utf8");
-  const capture = source.indexOf("const preparedInputs = capturePreparedInputs(ROOT)");
-  const packages = source.indexOf("buildPackages();", capture);
-  const record = source.indexOf("recordPreparedOutputs(ROOT, preparedInputs)", packages);
-  assert.ok(capture >= 0 && capture < packages);
-  assert.ok(packages < record);
+void test("root builds reject inputs edited while packages build", () => {
+  const root = fixture();
+  try {
+    assert.throws(
+      () =>
+        buildAndRecordPackages({
+          root,
+          execute: () =>
+            write(root, "packages/demo/src/view.tsx", "export const View = () => null;\n"),
+          stage: () => {},
+        }),
+      /prepared build inputs or toolchain changed during build/u,
+    );
+    assert.throws(() => assertPreparedOutputs(root), /prepared output marker is missing/u);
+    buildAndRecordPackages({
+      root,
+      execute: (plan) => emitFixtureOutputs(root, plan),
+      stage: () => {},
+    });
+    assertPreparedOutputs(root);
+  } finally {
+    rmSync(root, { force: true, recursive: true });
+  }
 });
 
 void test("root prepared tests verify package identity before and after the assertions", () => {
-  const source = readFileSync(
-    join(REPOSITORY_ROOT, "scripts/check/run-prepared-package-tests.mjs"),
-    "utf8",
-  );
-  const rootRunner = source.indexOf("function runRootTests(");
-  const beforeTests = source.indexOf("assertPreparedOutputs(ROOT)", rootRunner);
-  const tests = source.indexOf('runNpm(["run", script]', beforeTests);
-  const afterTests = source.indexOf("assertPreparedOutputs(ROOT)", tests);
-  assert.ok(rootRunner >= 0 && rootRunner < beforeTests);
-  assert.ok(beforeTests < tests && tests < afterTests);
+  const root = fixture();
+  try {
+    let runs = 0;
+    assert.throws(
+      () => runRootTests("test", { root, run: () => (runs += 1) }),
+      /prepared output marker is missing/u,
+    );
+    assert.equal(runs, 0);
+
+    buildAndRecordPackages({
+      root,
+      execute: (plan) => emitFixtureOutputs(root, plan),
+      stage: () => {},
+    });
+    runRootTests("test", { root, run: () => (runs += 1) });
+    assert.equal(runs, 1);
+
+    assert.throws(
+      () =>
+        runRootTests("test", {
+          root,
+          run: () => write(root, "packages/demo/dist/view.js", "tampered\n"),
+        }),
+      /prepared/u,
+    );
+  } finally {
+    rmSync(root, { force: true, recursive: true });
+  }
 });
 
 void test("standalone package tests keep running their package build", () => {

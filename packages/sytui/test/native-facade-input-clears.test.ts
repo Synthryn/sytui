@@ -157,6 +157,7 @@ describe("native facade input overlay clearing", () => {
       await bridge.whenIdle();
 
       // The edit changes the tree, so the direct path re-issues the overlay plan after it.
+      expect(session.contexts.length).toBeGreaterThan(0);
       for (const context of session.contexts) expect(context.fullFrame).not.toBe(true);
       const planned = session.contexts.filter((context) => context.overlays !== undefined);
       expect(planned.length).toBeGreaterThanOrEqual(2);

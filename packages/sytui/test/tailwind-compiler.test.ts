@@ -61,6 +61,7 @@ describe("official fixtures via the shipped compiler", () => {
     const result = tw.compileClasses(
       "flex hover:bg-red-500 group-hover/x:flex md:flex @md:flex dark:p-1 supports-[display:grid]:grid",
     );
+    expect(result.records.length).toBeGreaterThan(0);
     for (const record of result.records) {
       const bytes = encodeProgramRecord(record);
       expect(decodeProgramRecord(bytes)).toEqual(validateProgramRecord(record));
