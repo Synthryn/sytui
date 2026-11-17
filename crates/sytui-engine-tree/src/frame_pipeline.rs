@@ -42,7 +42,7 @@ pub(crate) fn build_composite(
     cell_paint: &crate::PaintIR,
     sidecar: Option<CellSidecar>,
 ) -> Result<CompositeFrame, FramePipelineError> {
-    let _span = crate::perf_spans::Span::start(crate::perf_spans::Stage::CellBackend);
+    let _span = crate::Span::start(crate::Stage::CellBackend);
     if options.columns == 0 {
         return Err(FramePipelineError::Engine(EngineError::invalid_input(
             "frame columns must be greater than zero",

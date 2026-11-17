@@ -16,12 +16,12 @@ pub(super) use admission::{parse_local_data_prefix, protocol_error, style_progra
 impl Engine {
     /// Reserve one generation-checked handle for an owner-thread mutation
     /// transaction.
-    pub(crate) fn reserve_host_handle(&mut self, session: SessionId) -> EngineResult<HostHandle> {
+    pub fn reserve_host_handle(&mut self, session: SessionId) -> EngineResult<HostHandle> {
         self.state.reserve_host_handle(session)
     }
 
     /// Abandon handles reserved by an owner-thread transaction.
-    pub(crate) fn abandon_host_handles(
+    pub fn abandon_host_handles(
         &mut self,
         session: SessionId,
         handles: &[HostHandle],

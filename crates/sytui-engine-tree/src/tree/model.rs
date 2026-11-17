@@ -218,8 +218,7 @@ impl Engine {
         self.state.revision
     }
 
-    #[cfg(test)]
-    pub(crate) fn set_revision_for_test(&mut self, revision: InvalidationRevision) {
+    pub fn set_revision_for_test(&mut self, revision: InvalidationRevision) {
         self.state.revision = revision;
     }
 }
@@ -332,7 +331,7 @@ impl EngineState {
             .register(handle)
     }
 
-    pub(super) fn reserve_host_handle(&mut self, session: SessionId) -> EngineResult<HostHandle> {
+    pub fn reserve_host_handle(&mut self, session: SessionId) -> EngineResult<HostHandle> {
         self.check_or_set_session(session)?;
         self.handles
             .as_mut()
@@ -340,7 +339,7 @@ impl EngineState {
             .reserve()
     }
 
-    pub(super) fn abandon_host_handles(
+    pub fn abandon_host_handles(
         &mut self,
         session: SessionId,
         handles: &[HostHandle],

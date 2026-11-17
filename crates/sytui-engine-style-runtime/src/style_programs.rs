@@ -397,9 +397,6 @@ pub use eval::ProgramEval;
 pub use eval::cascade_rank;
 pub use eval::condition_evidence;
 pub use eval::{ProgramEnvironment, ProgramStyleStats, StyleDiagnostic};
-pub use motion::ProgramMotion;
+pub(crate) use motion::ProgramMotion;
 pub use project::SHADOW_KEYS;
-pub use project::project_winners;
-
-#[cfg(any())]
-mod tests;
+pub use project::{Projection, project_winners};

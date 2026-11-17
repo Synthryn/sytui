@@ -23,7 +23,6 @@ impl Engine {
         let previous_bytes = if budget.is_some() { self.rich_style_resident_bytes()? } else { 0 };
         let clone_bytes = if budget.is_some() { self.rich_style_clone_reservation()? } else { 0 };
         reserve_rich(&mut budget, clone_bytes)?;
-        #[cfg(test)]
         super::record_engine_state_clone_for_test();
         let mut candidate = self.state.clone();
         let result = if budget.is_some() {

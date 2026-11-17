@@ -8,16 +8,14 @@ use super::{
     mutation::rebuild_styles, rich_residency::rich_map_bytes,
 };
 use crate::{
-    ConditionError, ConditionState, ConditionTarget, ROOT_THEME_SCOPE, RichStyleBudget,
-    RichStyleMeasure, StyleRelationshipMutation, ThemeScopeId, release_rich, reserve_rich,
+    ConditionError, ConditionState, ConditionTarget, FLEX_ONLY_PROPERTIES, InheritedPrograms,
+    OwnedProgramRecord, ROOT_THEME_SCOPE, RichStyleBudget, RichStyleMeasure,
+    StyleRelationshipMutation, ThemeScopeId, cascade_rank, condition_evidence, project_winners,
+    release_rich, reserve_rich,
     style_css::{
         LoweredDeclaration, LoweredSet,
         contract::{Condition, ProgramRecord, Subject},
         declared_custom_properties, lower_programs,
-    },
-    style_programs::{
-        FLEX_ONLY_PROPERTIES, InheritedPrograms, OwnedProgramRecord, cascade_rank,
-        condition_evidence, project_winners,
     },
 };
 

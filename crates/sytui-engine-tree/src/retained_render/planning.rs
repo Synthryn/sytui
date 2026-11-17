@@ -48,7 +48,7 @@ pub(crate) fn derive_graphics_plan_with_budget(
     budgets: (GraphicsBudget, &mut Option<&mut dyn crate::RichStyleBudget>),
     resources: &mut RasterResources<'_, '_>,
 ) -> Result<GraphicsFramePlan, FramePipelineError> {
-    let _span = crate::perf_spans::Span::start(crate::perf_spans::Stage::GraphicsPlan);
+    let _span = crate::Span::start(crate::Stage::GraphicsPlan);
     let (budget, rich_budget) = budgets;
     budget.validate().map_err(|error| {
         FramePipelineError::Graphics(crate::GraphicsFramePlanError::budget(error))
@@ -312,7 +312,7 @@ pub(crate) fn build_retained_paint(
     geometry: Option<&PixelGeometry>,
     rich_budget: &mut Option<&mut dyn crate::RichStyleBudget>,
 ) -> Result<crate::FramePaintSnapshot, FramePipelineError> {
-    let _span = crate::perf_spans::Span::start(crate::perf_spans::Stage::PaintBuild);
+    let _span = crate::Span::start(crate::Stage::PaintBuild);
     let mut records = Vec::new();
     let mut records_rich = false;
     let mut records_charge = 0;

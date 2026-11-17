@@ -70,7 +70,7 @@ impl Engine {
                 return Ok(result);
             }
         }
-        let _span = crate::perf_spans::Span::start(crate::perf_spans::Stage::Layout);
+        let _span = crate::Span::start(crate::Stage::Layout);
         let (root, mapped_nodes) = LayoutMapper::new(limits)
             .with_pixel_metrics(self.state.cell_pixel_metrics)
             .with_display_fonts(self.text_fonts.clone(), self.state.cell_pixel_metrics)

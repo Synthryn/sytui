@@ -319,41 +319,28 @@ pub use sytui_engine_text::{
     segment_utf8, segment_utf8_at, truncate_text, truncate_to_cells, try_segment_utf8,
     unicode_profile, wrap_line_breaks, wrap_row_count, wrap_text, wrap_text_at, wrap_window,
 };
+use sytui_engine_tree::*;
+pub use sytui_engine_tree::{
+    Engine, FrameBaseline, ModalCapture, ModalEntry, ModalEscape, ModalFocusPolicy,
+    ModalFocusScene, ModalGraph, ModalInvoker, ModalOperation, ModalPolicyError, ModalProvenance,
+    ModalReturn, ModalScope, ModalWorkspace, NodeKind, NodeSnapshot, NodeSnapshotRef,
+    RasterCacheStats, RichMediaDiagnostic, ScrollThumbEdit, StyleClassCapture, StyleClassProducer,
+    StyleMergeProducer,
+};
 
-mod frame_pipeline;
 mod headless;
-mod layout_mapping;
-mod modal_focus;
-mod node;
-mod node_compact;
-mod retained_render;
-pub mod rich_media;
-mod rich_media_diagnostics;
-pub use rich_media_diagnostics::RichMediaDiagnostic;
 mod runtime;
-mod scroll_thumb;
 pub use sytui_engine_css::style_css;
-mod tree;
+pub use sytui_engine_tree::rich_media;
 
 pub use headless::{HeadlessEngine, HeadlessError, HeadlessFrame};
-pub use node::{NodeKind, NodeSnapshot, NodeSnapshotRef};
-pub use retained_render::RasterCacheStats;
 pub use runtime::{
     DEFAULT_RUNTIME_COLUMNS, DEFAULT_RUNTIME_ROWS, DomainHandle, MAX_RUNTIME_EVENT_MEMORY_BYTES,
     MAX_RUNTIME_OUTPUT_BYTES, Runtime, RuntimeCommitReceipt, RuntimeError, RuntimeErrorKind,
     RuntimeEvent, RuntimeFrame, RuntimeId, RuntimeIdentifierKind, RuntimeOutputChunk,
     RuntimeResult, RuntimeSessionOptions, SessionHandle,
 };
-pub use scroll_thumb::ScrollThumbEdit;
 pub use sytui_protocol::{ClipRect, ClipRectError};
-pub(crate) use tree::EngineState;
-pub use tree::{Engine, FrameBaseline, StyleClassCapture, StyleClassProducer, StyleMergeProducer};
-
-pub use modal_focus::{
-    ModalCapture, ModalEntry, ModalEscape, ModalFocusPolicy, ModalFocusScene, ModalGraph,
-    ModalInvoker, ModalOperation, ModalPolicyError, ModalProvenance, ModalReturn, ModalScope,
-    ModalWorkspace,
-};
 
 #[cfg(test)]
 mod graphics_frame_reference_tests;

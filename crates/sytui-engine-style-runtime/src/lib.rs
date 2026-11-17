@@ -7,7 +7,7 @@ mod style_parameters;
 mod style_program;
 #[cfg(test)]
 mod style_program_source_tests;
-pub mod style_programs;
+mod style_programs;
 mod style_relationship_variants;
 mod style_responsive_threshold;
 
@@ -62,4 +62,8 @@ pub use style_relationship_variants::{
 pub use style_authoring::{StyleAuthoringNode, StyleAuthoringState, StyleAuthoringTheme};
 pub use style_cache::{activate_prefix, captured_compile_count_for_test};
 pub use style_program::{MAX_STYLE_PROGRAMS, StyleProgramWinnerCapture};
+pub use style_programs::{
+    FLEX_ONLY_PROPERTIES, InheritedPrograms, Projection, cascade_rank, condition_evidence,
+    project_winners,
+};
 pub use style_programs::{ProgramEval, SHADOW_KEYS};

@@ -7,8 +7,8 @@ use sytui_protocol::{
     NodeId, SessionId, TransactionId,
 };
 
-use super::{MAX_PROGRAM_STORE_BYTES, MAX_REGISTERED_PROGRAMS, ProgramStore};
 use crate::{Engine, EngineErrorKind};
+use sytui_engine_style_runtime::{MAX_PROGRAM_STORE_BYTES, MAX_REGISTERED_PROGRAMS, ProgramStore};
 
 fn handle(id: u64) -> HostHandle {
     HostHandle::new(

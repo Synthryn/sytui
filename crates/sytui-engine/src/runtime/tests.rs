@@ -154,11 +154,11 @@ fn semantic_and_external_frames_share_one_transaction_authority() {
     let mut runtime = Runtime::new();
     let domain = runtime.create_domain().expect("domain");
     let session = runtime.create_session(domain).expect("session");
-    let clones_before_mutation = crate::tree::engine_state_clone_count_for_test();
+    let clones_before_mutation = crate::engine_state_clone_count_for_test();
     runtime
         .submit_batch(session, &batch(session.session_id(), 1, "semantic"))
         .expect("semantic transaction");
-    assert_eq!(crate::tree::engine_state_clone_count_for_test(), clones_before_mutation + 2);
+    assert_eq!(crate::engine_state_clone_count_for_test(), clones_before_mutation + 2);
     runtime
         .submit_cell_frame(
             session,
@@ -188,11 +188,11 @@ fn semantic_and_external_frames_share_one_transaction_authority() {
         RuntimeError::InvalidInput("commit transaction must increase")
     );
     let output_bytes_before_noop = runtime.pending_output(session).expect("pending output");
-    let clones_before_noop = crate::tree::engine_state_clone_count_for_test();
+    let clones_before_noop = crate::engine_state_clone_count_for_test();
     let receipt = runtime
         .submit_batch(session, &commit_only(3))
         .expect("semantic transaction after external frame");
-    assert_eq!(crate::tree::engine_state_clone_count_for_test(), clones_before_noop);
+    assert_eq!(crate::engine_state_clone_count_for_test(), clones_before_noop);
     assert_eq!(receipt.transaction, TransactionId::new(3).expect("transaction"));
     assert_eq!(receipt.queued, 3);
     assert!(!receipt.woke);

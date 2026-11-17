@@ -1,11 +1,11 @@
 //! Projection of cascade winners onto the retained paint keys.
 use sytui_protocol::PropertyValue;
 
+use crate::project_winners;
 use crate::style_css::{
     Color, Gradient, GradientKind, GradientStop, InterpolationSpace, Length, LengthExpr, LengthSum,
     LinearDirection, LoweredDeclaration, LoweredValue, RadialShape, Rgba, Shadow,
 };
-use crate::style_programs::project_winners;
 
 fn declaration(key: &'static str, value: LoweredValue) -> LoweredDeclaration {
     LoweredDeclaration {
@@ -32,7 +32,7 @@ fn rgba(r: u8, g: u8, b: u8, a: u8) -> Color {
     Color::Rgba(Rgba { r, g, b, a })
 }
 
-fn text(projection: &crate::style_programs::project::Projection, key: &str) -> Option<String> {
+fn text(projection: &crate::Projection, key: &str) -> Option<String> {
     match projection.styles.get(key)? {
         PropertyValue::Text(value) => Some(value.as_str().to_owned()),
         other => panic!("{key} is not text: {other:?}"),
@@ -252,20 +252,11 @@ fn inline_origin_precedes_selector_specificity_but_not_importance() {
     let mut inline = declaration("opacity", LoweredValue::Number(0.75));
     inline.inline = true;
     inline.specificity = [0; 3];
-    assert!(
-        crate::style_programs::cascade_rank(&inline, 0)
-            > crate::style_programs::cascade_rank(&class, 1)
-    );
+    assert!(crate::cascade_rank(&inline, 0) > crate::cascade_rank(&class, 1));
     class.important = true;
-    assert!(
-        crate::style_programs::cascade_rank(&class, 0)
-            > crate::style_programs::cascade_rank(&inline, 1)
-    );
+    assert!(crate::cascade_rank(&class, 0) > crate::cascade_rank(&inline, 1));
     inline.important = true;
-    assert!(
-        crate::style_programs::cascade_rank(&inline, 0)
-            > crate::style_programs::cascade_rank(&class, 1)
-    );
+    assert!(crate::cascade_rank(&inline, 0) > crate::cascade_rank(&class, 1));
 }
 
 #[test]

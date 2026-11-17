@@ -19,7 +19,7 @@ impl Engine {
     ///
     /// The runtime calls this only after validating the complete batch and all
     /// transaction and queue bounds.
-    pub(crate) fn apply_commit_only(&mut self, transaction: TransactionId) {
+    pub fn apply_commit_only(&mut self, transaction: TransactionId) {
         self.state.last_transaction = Some(transaction);
     }
 

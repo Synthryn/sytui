@@ -57,6 +57,19 @@
       "sytui-engine-text",
       "sytui-protocol"
     ],
+    "sytui-engine-tree": [
+      "sytui-engine-core",
+      "sytui-engine-css",
+      "sytui-engine-frame",
+      "sytui-engine-graphics",
+      "sytui-engine-inspection",
+      "sytui-engine-layout",
+      "sytui-engine-paint",
+      "sytui-engine-style",
+      "sytui-engine-style-runtime",
+      "sytui-engine-text",
+      "sytui-protocol"
+    ],
     "sytui-engine": [
       "sytui-engine-core",
       "sytui-engine-css",
@@ -69,6 +82,7 @@
       "sytui-engine-style",
       "sytui-engine-style-runtime",
       "sytui-engine-text",
+      "sytui-engine-tree",
       "sytui-protocol"
     ],
     "sytui-frontend": ["sytui-engine", "sytui-protocol"],
