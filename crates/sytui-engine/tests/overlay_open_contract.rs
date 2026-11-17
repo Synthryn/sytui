@@ -178,8 +178,12 @@ fn uploads<'a>(
     previous: &CommittedFrame,
     next: &'a CommittedFrame,
 ) -> Vec<&'a sytui_engine::GraphicsFrameResource> {
-    let held: BTreeSet<_> =
-        previous.graphics().resources().iter().map(|resource| resource.resource()).collect();
+    let held: BTreeSet<_> = previous
+        .graphics()
+        .resources()
+        .iter()
+        .map(sytui_engine::GraphicsFrameResource::resource)
+        .collect();
     next.graphics()
         .resources()
         .iter()
