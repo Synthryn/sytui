@@ -10,7 +10,7 @@ pub(crate) use input::{
     PROPERTY_OFFSET_ROW, display_size, proportional_display_request, text_cells, text_policy,
 };
 pub(crate) use model::{
-    LayoutMapper, LayoutMappingError, LayoutMappingErrorKind, MappingBase, SYNTHETIC_LAYOUT_ROOT_ID,
+    LayoutMapper, LayoutMappingError, LayoutMappingErrorKind, SYNTHETIC_LAYOUT_ROOT_ID,
 };
 pub(crate) use validation::PaintLengths;
 

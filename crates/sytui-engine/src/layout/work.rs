@@ -9,7 +9,13 @@ use super::model::{
 use super::overlay::{matches_presentation, presentation_result};
 use super::solver::LayoutTree;
 use super::types::{NodeBox, SolveWork};
-use crate::layout_mapping::MappingBase;
+
+/// The previous mapping of a retained tree and the nodes that changed since it was made.
+#[derive(Clone, Copy)]
+pub(crate) struct MappingBase<'a> {
+    pub(crate) root: &'a LayoutNode,
+    pub(crate) dirty: &'a [u64],
+}
 
 /// Cumulative work counters for native layout solves.
 ///

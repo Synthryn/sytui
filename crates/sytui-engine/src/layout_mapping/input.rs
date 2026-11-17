@@ -19,15 +19,14 @@ use crate::{StyleResolutionContext, StyleUnitAxis};
 
 use super::geometry::{declared_content_size, node_containing_size, uniform_insets};
 use super::lowered::{self, Basis};
-use super::model::{
-    LayoutMapper, MappingBase, MappingContext, MappingReuse, MeasuredIntrinsic, PriorMapping,
-};
+use super::model::{LayoutMapper, MappingContext, MappingReuse, MeasuredIntrinsic, PriorMapping};
 use super::validation::{
     MarginSide, parse_align, parse_align_content, parse_align_self, parse_bool, parse_direction,
     parse_flex_direction, parse_flex_wrap, parse_justify, parse_overflow, parse_position,
     parse_text_align,
 };
 use super::{LayoutMappingError, SYNTHETIC_LAYOUT_ROOT_ID};
+use crate::layout::MappingBase;
 
 mod keys;
 mod measure;

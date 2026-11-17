@@ -119,13 +119,6 @@ impl LayoutMapper {
     }
 }
 
-/// The previous mapping of a retained tree and the nodes that changed since it was made.
-#[derive(Clone, Copy)]
-pub(crate) struct MappingBase<'a> {
-    pub(crate) root: &'a LayoutNode,
-    pub(crate) dirty: &'a [u64],
-}
-
 /// Which retained nodes must be lowered again: the changed ones and, because their children
 /// differ, every ancestor of a changed one.
 pub(super) struct MappingReuse {

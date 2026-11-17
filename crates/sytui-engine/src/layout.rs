@@ -47,6 +47,7 @@ pub use style::{
     LayoutTextWrap, LayoutWhiteSpace, LayoutWordBreak,
 };
 pub(crate) use text_flow::paint_text;
+pub(crate) use work::MappingBase;
 pub use work::{LayoutCache, LayoutWorkStats};
 
 pub(crate) use model::{MAX_LAYOUT_NODE_CAPACITY, MAX_LAYOUT_TOTAL_NODES};
