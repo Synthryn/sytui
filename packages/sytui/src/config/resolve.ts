@@ -66,16 +66,16 @@ export function configFromEnvironment(env: Environment): SytuiConfig {
   if (tag !== undefined && tag !== "") {
     try {
       layer.locale = Intl.getCanonicalLocales(tag)[0];
-    } catch {
-      throw configError("SYTUI_LOCALE", 'expected a BCP 47 language tag such as "de-DE"');
+    } catch (cause: unknown) {
+      throw configError("SYTUI_LOCALE", 'expected a BCP 47 language tag such as "de-DE"', cause);
     }
   }
   if (env.SYTUI_RENDERER !== undefined && env.SYTUI_RENDERER !== "")
     layer.renderer = env.SYTUI_RENDERER;
   try {
     return validateConfig(layer, "SYTUI_*");
-  } catch {
-    throw configError("SYTUI_RENDERER", 'expected one of "auto", "kitty", "cell"');
+  } catch (cause: unknown) {
+    throw configError("SYTUI_RENDERER", 'expected one of "auto", "kitty", "cell"', cause);
   }
 }
 

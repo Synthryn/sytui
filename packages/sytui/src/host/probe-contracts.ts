@@ -1,3 +1,4 @@
+import { startTimer, type Timer } from "../timers.ts";
 import {
   isContractIdentifier,
   redactedCauseMetadata,
@@ -275,14 +276,14 @@ export function deferredOperation<Value>(): DeferredOperation<Value> {
 
 export const defaultLifecycleScheduler: ProbeLifecycleScheduler = Object.freeze({
   schedule(timeoutMs: number): ProbeLifecycleTimer {
-    let timer: ReturnType<typeof setTimeout> | null = null;
+    let timer: Timer | null = null;
     const expired = new Promise<void>((resolve) => {
-      timer = setTimeout(resolve, timeoutMs);
+      timer = startTimer(resolve, timeoutMs);
     });
     return Object.freeze({
       expired,
       cancel() {
-        if (timer !== null) clearTimeout(timer);
+        timer?.cancel();
         timer = null;
       },
     });

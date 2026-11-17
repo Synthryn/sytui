@@ -1,3 +1,5 @@
+import { startTimer, type Timer } from "./timers.ts";
+import { fireAndReport } from "./promise-observation.ts";
 import { type ChildProcess, spawn } from "node:child_process";
 import { mkdirSync, rmSync, watch, writeFileSync, type FSWatcher } from "node:fs";
 import { createRequire } from "node:module";
@@ -191,7 +193,7 @@ class DevRunner {
   #child: ChildProcess | null = null;
   #stopping = false;
   #queue: Promise<void> = Promise.resolve();
-  #timer: NodeJS.Timeout | undefined;
+  #timer: Timer | undefined;
 
   constructor(options: SytuiDevOptions) {
     this.#options = options;
@@ -226,7 +228,7 @@ class DevRunner {
     this.#stopping = true;
     process.off("SIGINT", this.#onSignal);
     process.off("SIGTERM", this.#onSignal);
-    clearTimeout(this.#timer);
+    this.#timer?.cancel();
     for (const watcher of this.#watchers) watcher.close();
     await this.#queue;
     await this.#kill();
@@ -238,16 +240,19 @@ class DevRunner {
   };
 
   #shutdown(code: number): void {
-    void (async () => {
-      await this.stop();
-      this.finish(code);
-    })();
+    fireAndReport(
+      this.stop().then(() => this.finish(code)),
+      (cause) => {
+        this.#log(`sytui dev: shutdown failed: ${String(cause)}`);
+        this.finish(1);
+      },
+    );
   }
 
   #onChange(name: string | Buffer | null): void {
     if (name !== null && IGNORED.test(name.toString())) return;
-    clearTimeout(this.#timer);
-    this.#timer = setTimeout(() => this.#restart(), this.#options.debounceMs ?? 50);
+    this.#timer?.cancel();
+    this.#timer = startTimer(() => this.#restart(), this.#options.debounceMs ?? 50);
   }
 
   #restart(): void {
@@ -268,9 +273,9 @@ class DevRunner {
     this.#child = null;
     if (current === null || current.exitCode !== null || current.signalCode !== null) return;
     await new Promise<void>((resolve) => {
-      const force = setTimeout(() => current.kill("SIGKILL"), KILL_GRACE_MS);
+      const force = startTimer(() => current.kill("SIGKILL"), KILL_GRACE_MS);
       current.once("exit", () => {
-        clearTimeout(force);
+        force.cancel();
         resolve();
       });
       // SIGTERM lets the app restore the terminal before it exits.

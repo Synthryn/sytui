@@ -22,6 +22,8 @@ export interface SytuiSourceSchedulerOptions {
   readonly defer?: "microtask" | "sync";
   /** Bound the number of retained changes in one commit. */
   readonly maxChanges?: number;
+  /** Receive a listener failure from a deferred flush; without it the failure is rethrown uncaught. */
+  readonly onDeferredError?: (cause: unknown) => void;
 }
 
 /** Short internal spelling for source transaction consumers. */
@@ -40,6 +42,7 @@ export const createSourceTransactionScheduler = createSourceScheduler;
 
 class SourceSchedulerRuntime implements SytuiSourceScheduler {
   readonly #defer: "microtask" | "sync";
+  readonly #onDeferredError: (cause: unknown) => void;
   readonly #maxChanges: number;
   readonly #listeners = new Set<(commit: SytuiSourceCommit) => void>();
   readonly #transactions: SchedulerTransaction[] = [];
@@ -54,6 +57,11 @@ class SourceSchedulerRuntime implements SytuiSourceScheduler {
 
   constructor(options: SytuiSourceSchedulerOptions) {
     this.#defer = options.defer ?? "sync";
+    this.#onDeferredError =
+      options.onDeferredError ??
+      ((cause: unknown): void => {
+        throw cause;
+      });
     this.#maxChanges = boundedLimit(options.maxChanges ?? MAX_CHANGES_PER_COMMIT);
   }
 
@@ -238,8 +246,9 @@ class SourceSchedulerRuntime implements SytuiSourceScheduler {
       }
       try {
         this.flush();
-      } catch {
-        // Deferred listeners cannot throw into the originating mutation.
+      } catch (cause: unknown) {
+        // The originating mutation already returned, so the failure goes to the reporter.
+        this.#onDeferredError(cause);
       }
     });
   }

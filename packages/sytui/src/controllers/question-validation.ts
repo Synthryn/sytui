@@ -59,8 +59,8 @@ export function normalizeHistory(history: readonly QuestionHistoryEntry[]): Ques
         resolution: entry.resolution,
         revision: entry.revision,
       });
-    } catch {
-      throw new ControllerInputError("question history contains an invalid record");
+    } catch (cause: unknown) {
+      throw new ControllerInputError("question history contains an invalid record", { cause });
     }
   });
 }

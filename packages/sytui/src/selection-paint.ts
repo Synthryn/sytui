@@ -1,3 +1,4 @@
+import { observeRejection } from "./promise-observation.ts";
 import { NativeInputIdleError } from "./host/native-input-publication-private.ts";
 import { SelectionPaintCustody, type PaintOwner } from "./native-facade-capabilities.ts";
 import { nativeOutputWatermark } from "./native-facade-output.ts";
@@ -129,7 +130,7 @@ export class NativeSelectionPaintTicket {
     this.#expectedRoute = expectedRoute;
     this.#nativeSession = nativeSession;
     this.#retireNative = retireNative;
-    void this.#job.promise.catch(() => undefined);
+    observeRejection(this.#job.promise);
   }
 
   get completion(): Promise<void> {

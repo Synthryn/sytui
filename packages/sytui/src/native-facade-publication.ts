@@ -365,8 +365,10 @@ function shouldDeferNativePublication(
   if (currentArtifacts === undefined || currentArtifacts === null) return true;
   try {
     return BigInt(currentArtifacts.sceneRevision) < BigInt(pendingArtifacts.sceneRevision);
-  } catch {
-    throw new Error("native interaction artifacts have a non-numeric scene revision");
+  } catch (cause: unknown) {
+    throw new Error("native interaction artifacts have a non-numeric scene revision", {
+      cause,
+    });
   }
 }
 
@@ -478,8 +480,10 @@ function publishNativeEvidence(
       if (BigInt(artifacts.sceneRevision) < BigInt(options.evidence.commit.sceneRevision)) {
         return "deferred";
       }
-    } catch {
-      throw new Error("native interaction artifacts have a non-numeric scene revision");
+    } catch (cause: unknown) {
+      throw new Error("native interaction artifacts have a non-numeric scene revision", {
+        cause,
+      });
     }
   }
   const origin = ROOT_ORIGINS.get(options.evidence);
@@ -529,8 +533,10 @@ function isNativeEvidenceCurrent(
   if (artifacts.sessionGeneration !== commit.sessionGeneration) return false;
   try {
     return BigInt(artifacts.sceneRevision) <= BigInt(commit.sceneRevision);
-  } catch {
-    throw new Error("native interaction artifacts have a non-numeric scene revision");
+  } catch (cause: unknown) {
+    throw new Error("native interaction artifacts have a non-numeric scene revision", {
+      cause,
+    });
   }
 }
 

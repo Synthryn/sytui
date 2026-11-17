@@ -1,3 +1,5 @@
+import { startInterval, type Timer } from "../timers.ts";
+
 const REFRESH_MS = 250;
 
 /**
@@ -9,7 +11,7 @@ export class OverlayStore {
   readonly #describe: () => string;
   readonly #listeners = new Set<() => void>();
   #label: string | null = null;
-  #timer: ReturnType<typeof setInterval> | null = null;
+  #timer: Timer | null = null;
 
   constructor(describe: () => string) {
     this.#describe = describe;
@@ -29,16 +31,19 @@ export class OverlayStore {
       this.#publish(null);
       return;
     }
-    this.#timer = setInterval(() => {
-      const next = this.#describe();
-      if (next !== this.#label) this.#publish(next);
-    }, REFRESH_MS);
-    this.#timer.unref();
+    this.#timer = startInterval(
+      () => {
+        const next = this.#describe();
+        if (next !== this.#label) this.#publish(next);
+      },
+      REFRESH_MS,
+      { unref: true },
+    );
     this.#publish(this.#describe());
   }
 
   dispose(): void {
-    clearInterval(this.#timer ?? undefined);
+    this.#timer?.cancel();
     this.#timer = null;
   }
 

@@ -726,14 +726,15 @@ export class NodeHostReader {
       clearNativeInputDeadline(this.#nativeDeadline);
       return;
     }
-    void this.whenNativeInputSettled().then(() => {
+    const release = (): void => {
       if (this.#nativeInputIngress === ingress && this.#nativeInputIngressToken === token) {
         this.#nativeInputIngress = null;
         this.#nativeInputIngressToken = null;
         clearNativeInputDeadline(this.#nativeDeadline);
       }
-      return undefined;
-    });
+    };
+    // A failed admission is reported by its own read; the ingress is released either way.
+    void this.whenNativeInputSettled().then(release, release);
   }
 
   private canContinueNativeInput(

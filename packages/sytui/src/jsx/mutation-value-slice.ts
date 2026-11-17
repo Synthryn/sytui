@@ -189,8 +189,8 @@ function readText(
       ),
       offset: payloadOffset + length,
     };
-  } catch {
-    throw new SliceMutationError("invalid-text", "text is not valid UTF-8");
+  } catch (cause: unknown) {
+    throw new SliceMutationError("invalid-text", "text is not valid UTF-8", { cause });
   }
 }
 

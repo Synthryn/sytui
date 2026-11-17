@@ -28,6 +28,7 @@ export function clipboardOperationOptions(
   try {
     defaults = clipboard.options;
   } catch {
+    // A throwing options getter is the malformed capability; its error is the hostile object's.
     throw malformedClipboardCapabilityFailure();
   }
   if (defaults !== undefined && defaults !== null && !isObjectLike(defaults)) {

@@ -1,3 +1,4 @@
+import { startTimer } from "../timers.ts";
 import {
   ControllerBase,
   describeCause,
@@ -35,8 +36,7 @@ export interface ToastQueueScheduler {
 
 const defaultScheduler: ToastQueueScheduler = Object.freeze({
   schedule(callback: () => void, delayMs: number): ToastQueueTimer {
-    const handle = setTimeout(callback, delayMs);
-    return { cancel: () => clearTimeout(handle) };
+    return startTimer(callback, delayMs);
   },
 });
 

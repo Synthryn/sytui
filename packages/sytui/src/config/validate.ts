@@ -24,11 +24,12 @@ export const CONFIG_KEYS = [
 type Record_ = Readonly<Record<string, unknown>>;
 
 /** A validation failure naming the offending key path, e.g. `config.profile.budgetMs: expected a positive number`. */
-export function configError(path: string, expected: string): SytuiAppError {
+export function configError(path: string, expected: string, cause?: unknown): SytuiAppError {
   return new SytuiAppError({
     code: "SYTUI_CONFIG_INVALID",
     message: `${path}: ${expected}`,
     remedy: "correct this setting in sytui.config.* or in the options passed to run()",
+    cause,
   });
 }
 
@@ -76,8 +77,8 @@ function locale(value: unknown, path: string): string {
   const source = text(value, path);
   try {
     return Intl.getCanonicalLocales(source)[0] ?? source;
-  } catch {
-    throw configError(path, 'expected a BCP 47 language tag such as "en-US" or "de-DE"');
+  } catch (cause: unknown) {
+    throw configError(path, 'expected a BCP 47 language tag such as "en-US" or "de-DE"', cause);
   }
 }
 
@@ -85,8 +86,8 @@ function keyChord(value: unknown, path: string): string {
   const source = text(value, path);
   try {
     parseKeyChord(source);
-  } catch {
-    throw configError(path, 'expected a valid key chord such as "f12" or "ctrl+shift+p"');
+  } catch (cause: unknown) {
+    throw configError(path, 'expected a valid key chord such as "f12" or "ctrl+shift+p"', cause);
   }
   return source;
 }

@@ -1,3 +1,4 @@
+import { startTimer } from "../timers.ts";
 import {
   ProcessSessionError,
   type ProcessSessionChild,
@@ -130,13 +131,13 @@ export function processSessionError(
   code: ProcessSessionErrorCode,
   operation: string,
   message: string,
+  cause?: unknown,
 ): ProcessSessionError {
-  return new ProcessSessionError(code, operation, message);
+  return new ProcessSessionError(code, operation, message, { cause });
 }
 
 const defaultScheduler: ProcessSessionScheduler = Object.freeze({
   schedule(callback: () => void, delayMs: number): ProcessSessionTimer {
-    const handle = setTimeout(callback, delayMs);
-    return { cancel: (): void => clearTimeout(handle) };
+    return startTimer(callback, delayMs);
   },
 });

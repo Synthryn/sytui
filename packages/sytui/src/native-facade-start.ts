@@ -1,3 +1,4 @@
+import { startTimer, type Timer } from "./timers.ts";
 import { failNativeRenderLayout } from "./host/render-publication-private.ts";
 import { NativeMutationTransactionAllocator } from "./host/native-motion-transaction.ts";
 import { nativeSessionOptionalInputCapabilities } from "./host/native.ts";
@@ -451,14 +452,14 @@ function awaitNativeMouseModeRelease(
 ): Promise<void> {
   return new Promise<void>((resolve, reject) => {
     let settled = false;
-    let timer: ReturnType<typeof setTimeout>;
+    let timer: Timer;
     const finish = (settle: () => void): void => {
       if (settled) return;
       settled = true;
-      clearTimeout(timer);
+      timer.cancel();
       settle();
     };
-    timer = setTimeout(() => {
+    timer = startTimer(() => {
       if (nativeMouseModeRestoreConfirmed(session)) {
         confirmRestoration();
         finish(resolve);

@@ -1,4 +1,5 @@
 import { createContext, type ReactNode } from "react";
+import { startTimer, type Timer } from "../../timers.ts";
 import { createRequire } from "node:module";
 import type ReactReconciler from "react-reconciler";
 import type { SliceHandle } from "../../jsx/index.ts";
@@ -45,7 +46,7 @@ type DirectHostConfig = ReactReconciler.HostConfig<
   ReactPrimitiveHandle,
   DirectHostContext,
   never,
-  ReturnType<typeof setTimeout>,
+  Timer,
   null,
   null,
   null,
@@ -274,8 +275,8 @@ function createHostConfig(
       name: typeof name === "string" ? name : "",
       paired: false,
     }),
-    scheduleTimeout: (fn, delay) => setTimeout(fn, delay),
-    cancelTimeout: (id) => clearTimeout(id),
+    scheduleTimeout: (fn, delay) => startTimer(fn, delay ?? 0),
+    cancelTimeout: (timer) => timer.cancel(),
     scheduleMicrotask(fn) {
       if (!gate.active()) {
         queueMicrotask(fn);

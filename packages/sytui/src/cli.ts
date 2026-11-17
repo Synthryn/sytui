@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 
+import { fireAndReport } from "./promise-observation.ts";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -79,10 +80,16 @@ function run(arguments_: readonly string[]): void {
   if (command === "dev") {
     try {
       const session = runDev(parseDevArguments(rest));
-      void session.done.then((code) => {
-        process.exitCode = code;
-        return code;
-      });
+      fireAndReport(
+        session.done.then((code) => {
+          process.exitCode = code;
+          return code;
+        }),
+        (cause) => {
+          process.stderr.write(`sytui dev: ${String(cause)}\n`);
+          process.exitCode = 1;
+        },
+      );
     } catch (cause: unknown) {
       process.stderr.write(
         `sytui dev: ${cause instanceof SytuiDevError ? cause.message : String(cause)}\n`,

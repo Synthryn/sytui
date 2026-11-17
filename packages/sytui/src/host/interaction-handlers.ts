@@ -1,3 +1,4 @@
+import { startTimer, type Timer } from "../timers.ts";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { NativeDispatchAuthorityError } from "./interaction-native-dispatch.ts";
 import type {
@@ -361,11 +362,11 @@ export function rejectInteractionOnAbort<Value>(
 ): Promise<Value> {
   return new Promise<Value>((resolve, reject) => {
     let settled = false;
-    let cancellationTimer: ReturnType<typeof setTimeout> | undefined;
+    let cancellationTimer: Timer | undefined;
 
     const cleanup = (): void => {
       signal.removeEventListener("abort", abort);
-      if (cancellationTimer !== undefined) clearTimeout(cancellationTimer);
+      cancellationTimer?.cancel();
     };
     const settle = (
       result: Readonly<
@@ -381,7 +382,7 @@ export function rejectInteractionOnAbort<Value>(
     };
     const abort = (): void => {
       signal.removeEventListener("abort", abort);
-      cancellationTimer = setTimeout(() => {
+      cancellationTimer = startTimer(() => {
         try {
           settle({ kind: "reject", value: onAbort() });
         } catch (cause: unknown) {

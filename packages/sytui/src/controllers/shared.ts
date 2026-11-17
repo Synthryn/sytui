@@ -128,8 +128,8 @@ export interface Controller<State extends ControllerSnapshot> {
 export class ControllerInputError extends Error {
   readonly code = "controller-invalid-input" as const;
 
-  constructor(message: string) {
-    super(message);
+  constructor(message: string, options?: ErrorOptions) {
+    super(message, options);
     this.name = "ControllerInputError";
   }
 }

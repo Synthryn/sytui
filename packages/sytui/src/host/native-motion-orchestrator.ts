@@ -1,3 +1,4 @@
+import { startTimer } from "../timers.ts";
 import {
   SLICE_PROTOCOL_REVISION,
   type MutationTransactionAllocator,
@@ -94,8 +95,8 @@ export class NativeMotionOrchestrator {
     this.#scheduleWake =
       options.scheduleWake ??
       ((delayMs, task) => {
-        const timer = setTimeout(task, delayMs);
-        return () => clearTimeout(timer);
+        const timer = startTimer(task, delayMs);
+        return () => timer.cancel();
       });
     this.#isClosed = options.isClosed;
     this.#commit = options.commit;

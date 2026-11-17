@@ -50,8 +50,8 @@ export function isNativeFacadeCommitCurrent(
   if (artifacts.sessionGeneration !== context.sessionGeneration) return false;
   try {
     return BigInt(artifacts.sceneRevision) <= BigInt(context.sceneRevision);
-  } catch {
-    throw new Error("native applied commit has a non-numeric scene revision");
+  } catch (cause: unknown) {
+    throw new Error("native applied commit has a non-numeric scene revision", { cause });
   }
 }
 
@@ -122,8 +122,8 @@ function isNativeAppliedCommitCurrent(
   if (artifacts.sessionGeneration !== applied.sessionGeneration) return false;
   try {
     return BigInt(artifacts.sceneRevision) <= BigInt(applied.sceneRevision);
-  } catch {
-    throw new Error("native applied commit has a non-numeric scene revision");
+  } catch (cause: unknown) {
+    throw new Error("native applied commit has a non-numeric scene revision", { cause });
   }
 }
 

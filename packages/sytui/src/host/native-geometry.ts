@@ -161,6 +161,7 @@ function nativeGeometryArray(
   try {
     lengthDescriptor = Object.getOwnPropertyDescriptor(value, "length");
   } catch {
+    // The artifact failure names the unreadable member; the hostile object's own error adds nothing.
     throw fail(`the artifact returned ${label} with an unreadable length`, artifactPath);
   }
   const lengthValue: unknown = lengthDescriptor?.value;
@@ -178,6 +179,7 @@ function nativeGeometryArray(
   try {
     keys = Reflect.ownKeys(value);
   } catch {
+    // The artifact failure names the unreadable member; the hostile object's own error adds nothing.
     throw fail(`the artifact returned ${label} with unreadable metadata`, artifactPath);
   }
   if (keys.length !== lengthValue + 1) {
@@ -190,6 +192,7 @@ function nativeGeometryArray(
     try {
       descriptor = Object.getOwnPropertyDescriptor(value, String(index));
     } catch {
+      // The artifact failure names the unreadable member; the hostile object's own error adds nothing.
       throw fail(`the artifact returned ${label} with unreadable entries`, artifactPath);
     }
     if (descriptor === undefined || !("value" in descriptor) || !descriptor.enumerable) {

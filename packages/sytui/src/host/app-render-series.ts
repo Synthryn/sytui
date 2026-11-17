@@ -1,3 +1,4 @@
+import { startImmediate } from "../timers.ts";
 import { isNativeOutputAbortCancellation } from "./native-output.ts";
 
 /**
@@ -81,6 +82,6 @@ export async function runRenderSeries<Output>(series: RenderSeries<Output>): Pro
   ) {
     output = await series.render();
   }
-  if (series.retire()) setImmediate(series.resume);
+  if (series.retire()) startImmediate(series.resume);
   return output;
 }

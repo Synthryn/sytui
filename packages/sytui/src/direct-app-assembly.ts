@@ -1,3 +1,4 @@
+import { observeRejection } from "./promise-observation.ts";
 import { inspect } from "node:util";
 import { createElement, type ReactNode } from "react";
 import { resolveTheme } from "./core/index.ts";
@@ -200,7 +201,7 @@ function createCompilerSlot(tailwind: TailwindCompilerOptions | undefined) {
               : await createTailwindCompiler(withComponentTheme(tailwind));
         })();
         // The failure surfaces where `start` awaits it, not as an unhandled rejection.
-        building.catch(() => undefined);
+        observeRejection(building);
       }
       return building;
     },

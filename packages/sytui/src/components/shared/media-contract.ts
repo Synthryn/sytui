@@ -47,9 +47,15 @@ export class MediaInputError extends Error {
   readonly received: string;
   readonly remedy: string;
 
-  constructor(code: MediaInputError["code"], expected: string, received: string, remedy: string) {
+  constructor(
+    code: MediaInputError["code"],
+    expected: string,
+    received: string,
+    remedy: string,
+    options?: ErrorOptions,
+  ) {
     const safeReceived = safeDiagnostic(received);
-    super(`media ${code}: ${safeReceived}`);
+    super(`media ${code}: ${safeReceived}`, options);
     this.name = "MediaInputError";
     this.code = code;
     this.expected = expected;
@@ -69,12 +75,13 @@ export function createMediaSource(input: MediaSource): MediaSource {
     data = input?.data;
     width = input?.width;
     height = input?.height;
-  } catch {
+  } catch (cause: unknown) {
     throw new MediaInputError(
       "invalid-media-payload",
       "readable media source metadata",
       "hostile media source metadata",
       "provide a plain bounded media source",
+      { cause },
     );
   }
   if (!isMediaMimeType(mimeType)) {

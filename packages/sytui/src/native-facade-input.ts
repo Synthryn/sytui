@@ -1,3 +1,4 @@
+import { observeRejection } from "./promise-observation.ts";
 import type {
   InputInteractionReceipt,
   InputEvent,
@@ -464,7 +465,7 @@ export function admitNativeInput(
     };
     state.setPending(pending);
   });
-  void result.catch(() => undefined);
+  observeRejection(result);
   let eventCount: number;
   let admissionId: string | null = null;
   try {

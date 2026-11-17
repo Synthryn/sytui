@@ -430,8 +430,8 @@ function normalizeHistory(history: readonly ApprovalRecord[]): ApprovalRecord[] 
         decision: record.decision,
         revision: record.revision,
       });
-    } catch {
-      throw new ControllerInputError("approval history contains an invalid record");
+    } catch (cause: unknown) {
+      throw new ControllerInputError("approval history contains an invalid record", { cause });
     }
   });
 }

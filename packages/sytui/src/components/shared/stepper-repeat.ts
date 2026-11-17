@@ -1,3 +1,4 @@
+import { startTimer, type Timer } from "../../timers.ts";
 import { useEffect, useRef } from "react";
 import type { PressEvent } from "./events.ts";
 import { useEvent } from "./utils.ts";
@@ -26,14 +27,14 @@ export interface StepperRepeat {
  * never repeats; the keyboard's own key repeat does that.
  */
 export function useStepperRepeat(props: UseStepperRepeatProps): StepperRepeat {
-  const timer = useRef<NodeJS.Timeout | null>(null);
+  const timer = useRef<Timer | null>(null);
   const stop = useEvent((): void => {
-    clearTimeout(timer.current ?? undefined);
+    timer.current?.cancel();
     timer.current = null;
   });
   const step = useEvent(props.step);
   const repeat = useEvent((delay: number): void => {
-    timer.current = setTimeout(() => {
+    timer.current = startTimer(() => {
       step();
       repeat(REPEAT_INTERVAL_MS);
     }, delay);

@@ -1,3 +1,4 @@
+import { fireAndReport } from "../promise-observation.ts";
 import {
   getRenderPublicationControl,
   registerRenderPublicationControl,
@@ -407,7 +408,9 @@ export class InputInteractionHost {
     bindInteractionCallbackSignal(this.#lifecycle, this.#dispatchAbort.signal);
     const relayAbort = (): void => {
       if (!this.#dispatchAbort.signal.aborted) this.#dispatchAbort.abort();
-      void this.cancelPendingDispatches();
+      fireAndReport(this.cancelPendingDispatches(), (cause) =>
+        retainInteractionWorkFailure(this.#dispatchAbort.signal, cause),
+      );
     };
     const relayOptions = { once: true, signal: this.#dispatchAbort.signal };
     if (inheritedLifecycle?.signal.aborted === true) relayAbort();

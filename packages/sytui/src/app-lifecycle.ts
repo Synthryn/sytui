@@ -1,3 +1,5 @@
+import { startTimer, type Timer } from "./timers.ts";
+import { observeRejection } from "./promise-observation.ts";
 import { TerminalAppError } from "./host/app-error.ts";
 import type {
   InputInteractionArtifactSnapshot,
@@ -115,7 +117,7 @@ export function createSytuiInteractionLifecycle(
     if (activeCallbacks === 0) return Promise.resolve();
     return new Promise<void>((resolve) => {
       releaseJoin = resolve;
-      setTimeout(() => resolve(), joinTimeoutMs);
+      startTimer(() => resolve(), joinTimeoutMs);
     });
   };
 
@@ -201,7 +203,7 @@ function createDeferredInteractionDispatch<Value>(): DeferredInteractionDispatch
   // The queue owns cancellation admission. Mark its internal rejection as
   // observed before returning so a close racing the caller's await cannot
   // surface an unhandled rejection while preserving the caller's promise.
-  void promise.then(undefined, () => undefined);
+  observeRejection(promise);
   return Object.freeze({ promise, resolve: resolveOperation, reject: rejectOperation });
 }
 
@@ -318,7 +320,7 @@ function createInterruptCloser(close: () => Promise<unknown> | undefined): () =>
     const operation = close();
     if (operation === undefined) return;
     closeOperation = operation;
-    void operation.catch(() => undefined);
+    observeRejection(operation);
   };
 }
 
@@ -372,21 +374,24 @@ export function installInterruptHandlers<State>(
   const installed: Array<readonly [SytuiProcessSignal, () => void]> = [];
   let removed = false;
   let pendingSignal: SytuiProcessSignal | null = null;
-  let watchdog: ReturnType<typeof setTimeout> | null = null;
+  let watchdog: Timer | null = null;
   const armWatchdog = (signal: SytuiProcessSignal): void => {
     if (!SHUTDOWN_WATCHDOG_SIGNALS.has(signal)) return;
     pendingSignal = escalateProcessSignal(pendingSignal, signal);
-    watchdog ??= setTimeout((): void => {
-      // Cleanup did not finish: stop waiting and let the signal end the process.
-      const strongest = pendingSignal ?? signal;
-      removed = true;
-      try {
-        removeInterruptHandlers(processHooks, installed);
-      } finally {
-        processHooks.raise(strongest);
-      }
-    }, SHUTDOWN_WATCHDOG_MS);
-    watchdog.unref();
+    watchdog ??= startTimer(
+      (): void => {
+        // Cleanup did not finish: stop waiting and let the signal end the process.
+        const strongest = pendingSignal ?? signal;
+        removed = true;
+        try {
+          removeInterruptHandlers(processHooks, installed);
+        } finally {
+          processHooks.raise(strongest);
+        }
+      },
+      SHUTDOWN_WATCHDOG_MS,
+      { unref: true },
+    );
   };
   const listeners: readonly (readonly [SytuiProcessSignal, () => void])[] = signals.map(
     (signal): readonly [SytuiProcessSignal, () => void] => [
@@ -413,7 +418,7 @@ export function installInterruptHandlers<State>(
     throw failure;
   }
   return (): void => {
-    if (watchdog !== null) clearTimeout(watchdog);
+    watchdog?.cancel();
     watchdog = null;
     if (removed) return;
     removeInterruptHandlers(processHooks, installed);

@@ -1,3 +1,4 @@
+import { startTimer } from "../timers.ts";
 import type { SemanticEvent, SemanticEventBatch, SemanticEventTarget } from "./event-decoder.ts";
 
 const MAX_CALLBACKS = 4_096;
@@ -61,7 +62,7 @@ interface CallbackWork {
 }
 
 const DEFAULT_MACROTASK_SCHEDULER: NativeCallbackMacrotaskScheduler = (task) => {
-  setTimeout(task, 0);
+  startTimer(task, 0);
 };
 
 function bounded(

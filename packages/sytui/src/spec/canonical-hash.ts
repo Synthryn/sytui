@@ -551,8 +551,8 @@ function writeCanonicalString(
 function assertCanonicalHashUnicode(value: string): void {
   try {
     assertValidUnicode(value);
-  } catch {
-    throw canonicalHashValidationError("JSON string contains an unpaired surrogate");
+  } catch (cause: unknown) {
+    throw canonicalHashValidationError("JSON string contains an unpaired surrogate", cause);
   }
 }
 
@@ -569,8 +569,8 @@ function assertValidUnicode(value: string): void {
   }
 }
 
-function canonicalHashValidationError(message: string): TypeError {
-  return new TypeError(message);
+function canonicalHashValidationError(message: string, cause?: unknown): TypeError {
+  return new TypeError(message, { cause });
 }
 
 function compareUtf16(left: string, right: string): number {

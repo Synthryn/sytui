@@ -1,3 +1,4 @@
+import { startTimer } from "../timers.ts";
 import type {
   NativeCommitAcknowledgement,
   NativeCommitSubmission,
@@ -101,7 +102,7 @@ export interface NativeSliceDrainReport {
 const DEFAULT_MAX_DRAIN = 32;
 
 export const DEFAULT_MACROTASK_SCHEDULER: NativeSliceMacrotaskScheduler = (task) => {
-  setTimeout(task, 0);
+  startTimer(task, 0);
 };
 
 export function resolveNativeSessionOwnership(value: unknown): NativeSessionOwnership {

@@ -1,3 +1,4 @@
+import { observeRejection } from "./promise-observation.ts";
 import { NativeMotionWake } from "./native-motion-wake.ts";
 import { failNativeRenderLayout } from "./host/render-publication-private.ts";
 import { createNativeSession } from "./host/native.ts";
@@ -232,7 +233,7 @@ export class NativeFacadeRuntime<State> {
     this.failureSignal = new Promise<never>((_resolve, reject) => {
       this.rejectFailure = reject;
     });
-    void this.failureSignal.catch(() => undefined);
+    observeRejection(this.failureSignal);
     const sourceBoundary = createNativeFacadeSourceBoundary({
       source: this.source,
     });

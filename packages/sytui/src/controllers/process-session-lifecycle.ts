@@ -60,11 +60,12 @@ export async function launchProcessSession(
     const candidate: unknown = runtime.spawn(command);
     if (!isProcessChild(candidate)) throw new Error("invalid process boundary");
     child = candidate;
-  } catch {
+  } catch (cause: unknown) {
     const error = processSessionError(
       "spawn-failure",
       "process-session.start",
       "the caller-owned process spawner failed",
+      cause,
     );
     runtime.error = failureRecord(error);
     runtime.state = "failed";
@@ -76,11 +77,12 @@ export async function launchProcessSession(
   runtime.readersActive = true;
   try {
     attachChild(runtime, child, token);
-  } catch {
+  } catch (cause: unknown) {
     const error = processSessionError(
       "spawn-failure",
       "process-session.start",
       "the spawned process boundary is malformed",
+      cause,
     );
     requestFailure(runtime, error, "process-session.start");
     await stopCurrent(runtime, "failed");

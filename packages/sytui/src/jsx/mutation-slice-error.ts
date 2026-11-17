@@ -13,8 +13,8 @@ export type SliceMutationErrorCode =
 export class SliceMutationError extends Error {
   readonly code: SliceMutationErrorCode;
 
-  constructor(code: SliceMutationErrorCode, message: string) {
-    super(`${code}: ${message}`);
+  constructor(code: SliceMutationErrorCode, message: string, options?: ErrorOptions) {
+    super(`${code}: ${message}`, options);
     this.name = "SliceMutationError";
     this.code = code;
   }

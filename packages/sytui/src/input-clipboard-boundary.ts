@@ -101,6 +101,7 @@ export async function invokeClipboardRead(
   try {
     result = await method.call(capability.owner, options);
   } catch {
+    // Clipboard capability errors can carry clipboard contents, so they never reach the public error.
     throw clipboardInputFailure(
       "a non-throwing clipboard read capability",
       "clipboard read capability threw",
@@ -122,6 +123,7 @@ export async function invokeClipboardWrite(
   try {
     result = await method.call(capability.owner, text, options);
   } catch {
+    // Clipboard capability errors can carry clipboard contents, so they never reach the public error.
     throw clipboardInputFailure(
       "a non-throwing clipboard write capability",
       "clipboard write capability threw",

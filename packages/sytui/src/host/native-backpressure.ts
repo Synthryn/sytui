@@ -1,3 +1,4 @@
+import { sleep } from "../timers.ts";
 import { isNativeQueueFull } from "./native-messages.ts";
 
 const BACKPRESSURE_WAIT_LIMIT_MS = 10_000;
@@ -42,7 +43,7 @@ export function nativeBackpressureWait(): {
     wait: () => {
       const current = delay;
       delay = Math.min(delay * 2, BACKPRESSURE_MAX_DELAY_MS);
-      return new Promise<void>((resolve) => setTimeout(resolve, current));
+      return sleep(current);
     },
   };
 }

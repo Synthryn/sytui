@@ -161,11 +161,12 @@ export function writeProcessSession(
   let accepted: boolean;
   try {
     accepted = stdin.write(bytes);
-  } catch {
+  } catch (cause: unknown) {
     const error = processSessionError(
       "process-failure",
       "process-session.write",
       "child stdin rejected input",
+      cause,
     );
     requestFailure(runtime, error, "process-session.write");
     throw error;

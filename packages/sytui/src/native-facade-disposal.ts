@@ -1,3 +1,4 @@
+import { startTimer } from "./timers.ts";
 import { disposeNativeSessionWithRetry } from "./host/native-session-dispose.ts";
 import { nativeError } from "./native-output-boundary.ts";
 import { nativeFailure } from "./native-safe.ts";
@@ -141,10 +142,10 @@ const DEFAULT_ROUTE_SCHEDULER: NativeFacadeRouteScheduler = Object.freeze({
     const expired = new Promise<void>((resolve) => {
       resolveExpired = resolve;
     });
-    const timer = setTimeout(() => resolveExpired?.(), timeoutMs);
+    const timer = startTimer(() => resolveExpired?.(), timeoutMs);
     return Object.freeze({
       expired,
-      cancel: () => clearTimeout(timer),
+      cancel: () => timer.cancel(),
     });
   },
 });

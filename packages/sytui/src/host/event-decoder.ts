@@ -147,6 +147,7 @@ export interface SemanticEventDecoderErrorContext {
   readonly tag?: number;
   readonly actual?: number;
   readonly maximum?: number;
+  readonly cause?: unknown;
 }
 
 export class SemanticEventDecoderError extends Error {
@@ -163,7 +164,10 @@ export class SemanticEventDecoderError extends Error {
     message: string,
     context: SemanticEventDecoderErrorContext = {},
   ) {
-    super(`${code}: ${message}`);
+    super(
+      `${code}: ${message}`,
+      context.cause === undefined ? undefined : { cause: context.cause },
+    );
     this.name = "SemanticEventDecoderError";
     this.code = code;
     this.offset = context.offset ?? null;
@@ -582,10 +586,11 @@ function text(
   if (required && length === 0) throw invalidValue("text must not be empty", cursor.offset, tag);
   try {
     return TEXT_DECODER.decode(payload);
-  } catch {
+  } catch (cause: unknown) {
     throw new SemanticEventDecoderError("SYTUI_EVENT_INVALID_UTF8", "text is not valid UTF-8", {
       offset: cursor.offset - length,
       tag,
+      cause,
     });
   }
 }

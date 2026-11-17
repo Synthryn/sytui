@@ -55,6 +55,16 @@
     "typescript/restrict-plus-operands": "error",
     "typescript/restrict-template-expressions": "error",
     "no-warning-comments": "error",
+    "no-restricted-globals": [
+      "error",
+      { "name": "setTimeout", "message": "Start timers through src/timers.ts." },
+      { "name": "clearTimeout", "message": "Start timers through src/timers.ts." },
+      { "name": "setInterval", "message": "Start timers through src/timers.ts." },
+      { "name": "clearInterval", "message": "Start timers through src/timers.ts." },
+      { "name": "setImmediate", "message": "Start timers through src/timers.ts." },
+      { "name": "clearImmediate", "message": "Start timers through src/timers.ts." }
+    ],
+    "preserve-caught-error": "error",
     "react/rules-of-hooks": "error",
     "react/exhaustive-deps": "error",
     "react/exhaustive-effect-dependencies": "off",
@@ -76,6 +86,17 @@
     {
       "files": ["**/src/**/interaction-handlers.ts"],
       "rules": { "unicorn/no-thenable": "off" }
+    },
+    {
+      "files": [
+        "**/src/timers.ts",
+        "**/test/**",
+        "**/scripts/**",
+        "qualification/**",
+        "**/showcase/**",
+        "**/private-showcase/**"
+      ],
+      "rules": { "no-restricted-globals": "off" }
     },
     {
       "files": ["scripts/**"],

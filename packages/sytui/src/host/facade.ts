@@ -1,3 +1,4 @@
+import { fireAndReport } from "../promise-observation.ts";
 import { waitForScheduledTerminalAppRender } from "./app-render-publication.ts";
 import { assertInteractionQueueWait, isInteractionOperationOwner } from "./interaction-handlers.ts";
 import type { NodeHostCloseReport, NodeHostWriteReceipt } from "./host-node.ts";
@@ -338,7 +339,7 @@ export class TerminalAppFacade<State, Root> {
     }
     if (state !== "active") return this.failWithCleanup(this.#app.requestRender());
     if (inRenderHandler) {
-      void this.#app.requestRender({ settleDuringInput: "acknowledge" });
+      this.requestAcknowledgedRender();
       return Promise.resolve(null);
     }
     const operation = this.scheduleRender();
@@ -387,11 +388,8 @@ export class TerminalAppFacade<State, Root> {
     if (this.#disposed) return;
     this.#pending = true;
     if (this.#app.snapshot.state !== "active") return;
-    if (isInteractionOperationOwner(this.#app)) {
-      void this.#app.requestRender({ settleDuringInput: "acknowledge" });
-      return;
-    }
-    this.scheduleAutomatically();
+    if (isInteractionOperationOwner(this.#app)) this.requestAcknowledgedRender();
+    else this.scheduleAutomatically();
   }
 
   private scheduleRender(): Promise<NodeHostWriteReceipt | null> {
@@ -424,6 +422,12 @@ export class TerminalAppFacade<State, Root> {
     void this.failWithCleanup(this.scheduleRender()).catch((cause: unknown) => {
       this.recordBackgroundFailure(cause);
     });
+  }
+
+  private requestAcknowledgedRender(): void {
+    fireAndReport(this.#app.requestRender({ settleDuringInput: "acknowledge" }), (cause) =>
+      this.recordBackgroundFailure(cause),
+    );
   }
 
   private recordBackgroundFailure(cause: unknown): void {

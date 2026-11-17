@@ -333,6 +333,7 @@ function hitTestTarget(
     try {
       return BigInt(candidate);
     } catch {
+      // BigInt's SyntaxError only restates the invalid digits the artifact error already reports.
       throw invalid(`the artifact returned an invalid native hit ${label} ${field}`, artifactPath);
     }
   };
@@ -357,6 +358,7 @@ export function canonicalUint64(
   try {
     parsed = BigInt(value);
   } catch {
+    // BigInt's SyntaxError only restates the invalid digits the artifact error already reports.
     throw invalid(invalidValue, artifactPath);
   }
   if (parsed > (1n << 64n) - 1n) throw invalid(outOfRange, artifactPath);

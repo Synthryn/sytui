@@ -1,3 +1,4 @@
+import { startTimer, type Timer } from "../timers.ts";
 import { CommandRegistry, EventDispatcher, FocusManager, HitTester } from "../core/index.ts";
 import type { RouteEvidence } from "../spec/index.ts";
 
@@ -729,19 +730,19 @@ export function defaultTeardownScheduler(): NodeHostTeardownScheduler {
         resolveExpired = resolve;
       });
       const deadline = performance.now() + timeoutMs;
-      let timer: NodeJS.Timeout | undefined;
+      let timer: Timer | undefined;
       const wait = (): void => {
         const remaining = deadline - performance.now();
         if (remaining <= 0) {
           resolveExpired?.();
         } else {
-          timer = setTimeout(wait, Math.min(0x7fffffff, Math.ceil(remaining)));
+          timer = startTimer(wait, Math.min(0x7fffffff, Math.ceil(remaining)));
         }
       };
       wait();
       return Object.freeze({
         expired,
-        cancel: () => clearTimeout(timer),
+        cancel: () => timer?.cancel(),
       });
     },
   };

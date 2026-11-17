@@ -1,3 +1,4 @@
+import { observeRejection } from "../promise-observation.ts";
 import type { TerminalTransaction } from "../spec/index.ts";
 
 import type { SessionOutputReceipt, TerminalSessionSnapshot } from "./session.ts";
@@ -82,7 +83,7 @@ export class NativeOutputBarrierQueue {
     if (this.#owned.size + this.#barriers.length >= MAX_NATIVE_OUTPUT_BARRIERS)
       throw new Error("native owned output barrier queue is full");
     const waiter = createNativeOutputWaiter();
-    void waiter.promise.catch(() => undefined);
+    observeRejection(waiter.promise);
     let expected: NativeOutputWatermark | null = null;
     let active = true;
     const assert = (input: NativeOutputWatermarkInput): void => {

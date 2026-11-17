@@ -1,3 +1,4 @@
+import { startTimer, type Timer } from "./timers.ts";
 import { SytuiAppError, type SytuiError } from "./errors.ts";
 import {
   adapterFailure,
@@ -105,8 +106,8 @@ function scheduleEditorTimeout(
   controller: AbortController,
   abortReason: { value: EditorAbortReason | null },
   timeoutMs: number,
-): ReturnType<typeof setTimeout> {
-  return setTimeout(() => {
+): Timer {
+  return startTimer(() => {
     abortReason.value ??= "timeout";
     controller.abort();
   }, timeoutMs);
@@ -196,7 +197,11 @@ export function createSytuiExternalEditorAdapter(
         completion: completionPromise,
       };
       active = current;
-      void completionPromise.then(() => release(current));
+      // The raced await below reports a rejection; the lock is released either way.
+      void completionPromise.then(
+        () => release(current),
+        () => release(current),
+      );
       try {
         const result = await raceWithAbort(completionPromise, controller.signal);
         if (result === "aborted") {
@@ -231,7 +236,7 @@ export function createSytuiExternalEditorAdapter(
           );
         }
       } finally {
-        clearTimeout(timeoutHandle);
+        timeoutHandle.cancel();
         for (const detach of detachSignals) detach();
       }
     },

@@ -1,3 +1,4 @@
+import { observeRejection } from "./promise-observation.ts";
 import { randomUUID } from "node:crypto";
 import { createElement, type ReactNode } from "react";
 import type { AppServices, ReactRootCommittedObserver } from "./react/index.ts";
@@ -156,7 +157,7 @@ export function run(element: ReactNode, options: RunOptions = {}): SytuiHandle {
   const exit = (): void => {
     exitRequested = true;
     // A failed close surfaces through the run that `waitUntilExit` returns.
-    void app?.close().catch(() => undefined);
+    if (app !== null) observeRejection(app.close());
   };
   const started = (): SytuiApp<null> => {
     if (app === null) throw new TypeError("the application has not started");
@@ -177,7 +178,7 @@ export function run(element: ReactNode, options: RunOptions = {}): SytuiHandle {
     },
   };
   const configured = Promise.withResolvers<SytuiResolvedConfig>();
-  configured.promise.catch(() => undefined);
+  observeRejection(configured.promise);
   let pending = element;
   let mounted: MountedRoot | null = null;
   const start = (file: SytuiConfig | undefined): Promise<SytuiRunReceipt> => {

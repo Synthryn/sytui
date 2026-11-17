@@ -1,3 +1,4 @@
+import { observeRejection } from "../promise-observation.ts";
 import {
   APP_ERROR_CAUSES,
   LIFECYCLE_CANCELLATIONS,
@@ -318,7 +319,7 @@ export class TerminalApp {
     if (this.#inputDispatching || routing) {
       const deferred = this.#deferredInputRender.defer();
       if (routing || options?.settleDuringInput === "acknowledge") {
-        void deferred.catch(() => undefined);
+        observeRejection(deferred);
         return Promise.resolve(null);
       }
       return deferred;
@@ -354,7 +355,7 @@ export class TerminalApp {
     );
     this.#requestRenderOperation = tracked;
     if (acknowledge) {
-      void tracked.catch(() => undefined);
+      observeRejection(tracked);
       return Promise.resolve(null);
     }
     return tracked;
@@ -646,7 +647,7 @@ export class TerminalApp {
   private resumeRenderSeries(): void {
     if (this.#state !== "active") return;
     this.#requestRenderRerun = false;
-    this.requestRender({ settleDuringInput: "acknowledge" }).catch(() => undefined);
+    observeRejection(this.requestRender({ settleDuringInput: "acknowledge" }));
   }
 
   /** Serialize frame composition, publication and writes; an aborted root is rebuilt by its caller, not recorded as a failure. */

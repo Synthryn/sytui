@@ -1,3 +1,4 @@
+import { startTimer } from "../../timers.ts";
 import {
   createElement,
   useContext,
@@ -105,8 +106,8 @@ export function SharedElement(props: SharedElementProps): ReactElement {
   // The offset commit is the one that has to reach the engine before the last one is made.
   useEffect(() => {
     if (phase !== "offset") return undefined;
-    const timer = setTimeout(() => setPhase("settle"), 0);
-    return () => clearTimeout(timer);
+    const timer = startTimer(() => setPhase("settle"), 0);
+    return () => timer.cancel();
   }, [phase]);
   const defaultStyle: CSSProperties | undefined =
     phase === "hidden"

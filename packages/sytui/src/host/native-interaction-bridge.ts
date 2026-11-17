@@ -1,3 +1,5 @@
+import { startTimer, type Timer } from "../timers.ts";
+import { observeRejection } from "../promise-observation.ts";
 import {
   registerNativeRootProjectionBridge,
   publishNativeRootProjection,
@@ -445,8 +447,8 @@ export class NativeInteractionRouteBridge {
     // native scheduler separately. Keep rejections observed for both paths;
     // callers can use whenClosed for the bounded teardown report and
     // whenSettled to join callbacks before releasing interaction resources.
-    void this.#closeOperation.catch(() => undefined);
-    void settledOperation.catch(() => undefined);
+    observeRejection(this.#closeOperation);
+    observeRejection(settledOperation);
   }
 
   /** Wait for the bounded teardown report, which may reject at its deadline. */
@@ -640,10 +642,10 @@ export class NativeInteractionRouteBridge {
   async #awaitTeardownPolicy<Value>(operation: Promise<Value>): Promise<Value> {
     return new Promise((resolve, reject) => {
       let settled = false;
-      let timer: ReturnType<typeof setTimeout> | undefined;
+      let timer: Timer | undefined;
       const cleanup = (): void => {
         this.#closeController.signal.removeEventListener("abort", onAbort);
-        if (timer !== undefined) clearTimeout(timer);
+        timer?.cancel();
       };
       const settle = (callback: () => void): void => {
         if (settled) return;
@@ -653,7 +655,7 @@ export class NativeInteractionRouteBridge {
       };
       const onAbort = (): void => {
         if (timer !== undefined) return;
-        timer = setTimeout(
+        timer = startTimer(
           () => settle(() => reject(teardownTimeoutError(this.#teardownTimeoutMs))),
           this.#teardownTimeoutMs,
         );

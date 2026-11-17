@@ -117,8 +117,13 @@ export class ProcessSessionError extends Error {
   readonly code: ProcessSessionErrorCode;
   readonly operation: string;
 
-  constructor(code: ProcessSessionErrorCode, operation: string, message: string) {
-    super(`${code}: ${message}`);
+  constructor(
+    code: ProcessSessionErrorCode,
+    operation: string,
+    message: string,
+    options?: ErrorOptions,
+  ) {
+    super(`${code}: ${message}`, options);
     this.name = "ProcessSessionError";
     this.code = code;
     this.operation = operation;

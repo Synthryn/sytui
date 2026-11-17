@@ -1,3 +1,4 @@
+import { observeRejection } from "../promise-observation.ts";
 import {
   ProcessSessionError,
   type ProcessSessionCommand,
@@ -84,7 +85,8 @@ export class ProcessSession {
       const onAbort = (): void => {
         this.#runtime.aborted = true;
         if (this.#runtime.state === "starting" || this.#runtime.state === "running") {
-          void this.cancel();
+          // Cancellation failures are recorded in the session snapshot by the stop path.
+          observeRejection(this.cancel());
         }
       };
       abortSignal.addEventListener("abort", onAbort, { once: true });

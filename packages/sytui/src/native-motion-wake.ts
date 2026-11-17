@@ -1,3 +1,4 @@
+import { startTimer, type Timer } from "./timers.ts";
 import type { NativeAppliedCommit } from "./host/index.ts";
 
 /**
@@ -13,7 +14,7 @@ import type { NativeAppliedCommit } from "./host/index.ts";
 export class NativeMotionWake {
   readonly #live: () => boolean;
   readonly #wake: () => void;
-  #timer: ReturnType<typeof setTimeout> | null = null;
+  #timer: Timer | null = null;
   /** Intended time (ms) of the last wake that fired; consumed by the next schedule. */
   #anchor: number | null = null;
 
@@ -23,7 +24,7 @@ export class NativeMotionWake {
   }
 
   schedule(commit: NativeAppliedCommit | null): void {
-    if (this.#timer !== null) clearTimeout(this.#timer);
+    this.#timer?.cancel();
     this.#timer = null;
     const anchor = this.#anchor;
     this.#anchor = null;
@@ -35,11 +36,14 @@ export class NativeMotionWake {
     const base = anchor !== null && now - anchor < 2 * interval ? anchor : now;
     const due = Math.max(now, base + interval);
     const millis = Math.min(2_147_483_647, Math.max(1, Math.ceil(due - now)));
-    this.#timer = setTimeout(() => {
-      this.#timer = null;
-      this.#anchor = due;
-      if (this.#live()) this.#wake();
-    }, millis);
-    this.#timer.unref();
+    this.#timer = startTimer(
+      () => {
+        this.#timer = null;
+        this.#anchor = due;
+        if (this.#live()) this.#wake();
+      },
+      millis,
+      { unref: true },
+    );
   }
 }

@@ -1,3 +1,4 @@
+import { observeRejection } from "./promise-observation.ts";
 import { setImmediate } from "node:timers/promises";
 import type { ReactNode } from "react";
 
@@ -142,7 +143,7 @@ export async function render(
   let closing: Promise<void> | null = null;
   // `start()` alone only primes a few input reads; the run loop keeps reading for the whole session.
   const running = app.run();
-  running.catch(() => undefined);
+  observeRejection(running);
   const unmount = (): Promise<void> => {
     closing ??= (async () => {
       assembly.unmount();

@@ -50,8 +50,8 @@ export function readText(
       value: textDecoder.decode(new Uint8Array(view.buffer, view.byteOffset + textOffset, length)),
       offset: textOffset + length,
     };
-  } catch {
-    throw new SliceMutationError("invalid-text", "text is not valid UTF-8");
+  } catch (cause: unknown) {
+    throw new SliceMutationError("invalid-text", "text is not valid UTF-8", { cause });
   }
 }
 

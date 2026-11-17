@@ -1,3 +1,4 @@
+import { startTimer, type Timer } from "../timers.ts";
 import {
   adapterFailure,
   clipboardFailure,
@@ -299,7 +300,7 @@ function createCancellation<Value>(
   controller: AbortController,
   state: ClipboardOperationState,
 ): ClipboardCancellation<Value> {
-  let timeoutHandle: ReturnType<typeof setTimeout> | undefined;
+  let timeoutHandle: Timer | undefined;
   let removeAbortListener: (() => void) | undefined;
   const promise = new Promise<ClipboardResult<Value>>((resolve) => {
     const cancel = (): void => {
@@ -320,7 +321,7 @@ function createCancellation<Value>(
       signal.addEventListener("abort", cancel, { once: true });
       removeAbortListener = () => signal.removeEventListener("abort", cancel);
     }
-    timeoutHandle = setTimeout(() => {
+    timeoutHandle = startTimer(() => {
       if (state.settled) return;
       state.settled = true;
       controller.abort();
@@ -338,7 +339,7 @@ function createCancellation<Value>(
   return {
     promise,
     cleanup: () => {
-      if (timeoutHandle !== undefined) clearTimeout(timeoutHandle);
+      timeoutHandle?.cancel();
       removeAbortListener?.();
     },
   };

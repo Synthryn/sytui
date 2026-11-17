@@ -1,3 +1,4 @@
+import { observeRejection } from "../promise-observation.ts";
 import { createSshRemoteSession, type SshRemoteSession } from "./ssh-session.ts";
 import type { SshRemoteSessionOptions, SshRemoteSessionSnapshot } from "./ssh-session-types.ts";
 import {
@@ -165,7 +166,8 @@ export class SshSessionServer {
       onDisconnect: (event: Parameters<NonNullable<typeof onDisconnect>>[0]) => {
         if (session !== null) this.remove(session, channelId);
         try {
-          void Promise.resolve(onDisconnect?.(event)).catch(() => undefined);
+          // The session is already closing; no caller is left to receive a callback failure.
+          observeRejection(Promise.resolve(onDisconnect?.(event)));
         } catch {
           // The session close contract is detached from caller callbacks.
         }

@@ -79,6 +79,24 @@ describe("source transaction scheduler", () => {
     scheduler.dispose();
   });
 
+  it("reports a failing deferred listener to onDeferredError", async () => {
+    const failures: unknown[] = [];
+    const scheduler = createSourceScheduler({
+      defer: "microtask",
+      onDeferredError: (cause) => failures.push(cause),
+    });
+    scheduler.subscribe(() => {
+      throw new Error("listener failed");
+    });
+
+    scheduler.invalidate("source");
+    await scheduler.whenIdle();
+
+    expect(failures).toHaveLength(1);
+    expect(failures[0]).toBeInstanceOf(AggregateError);
+    scheduler.dispose();
+  });
+
   it("batches stream and callback state changes through one scheduler", async () => {
     const stream = new AgentStreamController({
       entries: [

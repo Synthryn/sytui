@@ -1,3 +1,4 @@
+import { startTimer } from "../timers.ts";
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { readFileSync, statSync } from "node:fs";
 import { join, resolve as resolvePath } from "node:path";
@@ -243,13 +244,16 @@ class HelperTransport {
     this.#child.stdin.end();
     if (this.#child.exitCode !== null) return;
     await new Promise<void>((resolve, reject) => {
-      const timer = setTimeout(() => {
-        this.#child.kill();
-        reject(new NativeTestHelperError("helper did not exit after stdin closed"));
-      }, 5_000);
-      timer.unref();
+      const timer = startTimer(
+        () => {
+          this.#child.kill();
+          reject(new NativeTestHelperError("helper did not exit after stdin closed"));
+        },
+        5_000,
+        { unref: true },
+      );
       this.#child.once("exit", (code, signal) => {
-        clearTimeout(timer);
+        timer.cancel();
         if (code === 0) resolve();
         else {
           reject(
@@ -260,7 +264,7 @@ class HelperTransport {
         }
       });
       this.#child.once("error", (cause) => {
-        clearTimeout(timer);
+        timer.cancel();
         reject(
           new NativeTestHelperError(
             `helper process failed (${cause instanceof Error ? cause.message : "unknown error"})`,

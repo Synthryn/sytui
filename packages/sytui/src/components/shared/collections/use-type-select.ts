@@ -1,3 +1,4 @@
+import { startTimer, type Timer } from "../../../timers.ts";
 import { useEffect, useRef } from "react";
 import type { Key } from "react-stately";
 import type { KeyboardEvent } from "../events.ts";
@@ -39,13 +40,13 @@ function characterOf(event: KeyboardEvent): string | null {
  */
 export function useTypeSelect(props: UseTypeSelectProps): TypeSelectResult {
   const { keyboardDelegate, selectionManager, onTypeSelect } = props;
-  const search = useRef<{ text: string; timer: NodeJS.Timeout | undefined }>({
+  const search = useRef<{ text: string; timer: Timer | undefined }>({
     text: "",
     timer: undefined,
   });
   useEffect(
     () => () => {
-      clearTimeout(search.current.timer);
+      search.current.timer?.cancel();
     },
     [],
   );
@@ -72,8 +73,8 @@ export function useTypeSelect(props: UseTypeSelectProps): TypeSelectResult {
       selectionManager.setFocusedKey(key);
       onTypeSelect?.(key);
     }
-    clearTimeout(state.timer);
-    state.timer = setTimeout(() => {
+    state.timer?.cancel();
+    state.timer = startTimer(() => {
       state.text = "";
     }, TYPE_SELECT_TIMEOUT_MS);
     return true;

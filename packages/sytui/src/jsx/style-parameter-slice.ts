@@ -536,8 +536,10 @@ function readStyleParameterText(
     value = textDecoder.decode(
       new Uint8Array(view.buffer, view.byteOffset + payloadOffset, length),
     );
-  } catch {
-    throw new SliceMutationError("invalid-text", "style parameter text is not valid UTF-8");
+  } catch (cause: unknown) {
+    throw new SliceMutationError("invalid-text", "style parameter text is not valid UTF-8", {
+      cause,
+    });
   }
   return { value, offset: payloadOffset + length };
 }
