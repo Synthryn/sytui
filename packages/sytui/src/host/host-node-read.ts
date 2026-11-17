@@ -10,7 +10,7 @@ import {
   type NodeTerminalNativeInputResult,
   type NodeTerminalHostState,
 } from "./host-node-contracts.ts";
-import type { InputParserFeedResult } from "./input-parser-types.ts";
+import type { InputFeedResult } from "./input-types.ts";
 import {
   requireHandleReadResult,
   requireTeardownTimer,
@@ -22,7 +22,7 @@ import {
   takeInputBytes,
   toInputRemainder,
   type InputRemainder,
-} from "./input-parser-utils.ts";
+} from "./input-remainder.ts";
 import type { TerminalSession } from "./session.ts";
 import { observeOperation, teardownIssue, type ObservedOperation } from "./host-node-teardown.ts";
 import {
@@ -592,7 +592,7 @@ export class NodeHostReader {
         return null;
       }
       consumedInput = true;
-      let feed: InputParserFeedResult;
+      let feed: InputFeedResult;
       try {
         feed = this.#session.feedInput(chunk, { atMs: timestamp });
       } catch (cause: unknown) {
@@ -620,7 +620,7 @@ export class NodeHostReader {
     return chunk.byteLength > 0 ? chunk : null;
   }
 
-  private recordFeedRemainder(feed: InputParserFeedResult): void {
+  private recordFeedRemainder(feed: InputFeedResult): void {
     this.#parserDrainPending = feed.some(
       (event) => event.type === "error" && event.code === "SYTUI_INPUT_LIMIT_EXCEEDED",
     );

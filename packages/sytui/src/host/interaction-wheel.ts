@@ -1,4 +1,4 @@
-import type { InputMouseEvent, InputParserEvent } from "./input-parser-types.ts";
+import type { InputMouseEvent, InputEvent } from "./input-types.ts";
 import type { InteractionResult } from "../core/index.ts";
 
 const MAX_COALESCED_WHEEL_EVENTS = 64;
@@ -45,7 +45,7 @@ export function pointerTargetEnabled(
 }
 
 export function createWheelBurst(
-  events: readonly InputParserEvent[],
+  events: readonly InputEvent[],
   start: number,
   authorize: (event: InputMouseEvent) => WheelAuthorization | null,
 ): WheelBurst | null {

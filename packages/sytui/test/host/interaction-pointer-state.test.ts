@@ -15,7 +15,7 @@ import {
   nextActivePointerState,
   type ActivePointerState,
 } from "../../src/host/interaction-pointer-state.ts";
-import type { InputMouseEvent } from "../../src/host/input-parser-types.ts";
+import type { InputMouseEvent } from "../../src/host/input-types.ts";
 
 function target(
   nodeId: bigint,

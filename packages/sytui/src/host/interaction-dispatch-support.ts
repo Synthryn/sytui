@@ -17,7 +17,7 @@ import {
   type PointerGesture,
   type PointerOutcome,
 } from "../core/index.ts";
-import type { InputParserEvent } from "./input-parser-types.ts";
+import type { InputEvent } from "./input-types.ts";
 import type {
   InputInteractionReceipt,
   InputInteractionRoute,
@@ -32,7 +32,7 @@ interface InteractionReceiptState {
 }
 
 type InteractionReceiptArguments = [
-  event: InputParserEvent,
+  event: InputEvent,
   route: InputInteractionRoute,
   handled: boolean,
   targetId: bigint | null,

@@ -1,5 +1,5 @@
 import type { CapabilityObservation, CapabilityObservationReceipt } from "./capability.ts";
-import type { InputParserEvent } from "./input-parser-types.ts";
+import type { InputEvent } from "./input-types.ts";
 import { rejectInteractionOnAbort } from "./interaction-handlers.ts";
 import type { TerminalDimensions } from "./platform-adapter.ts";
 import type { SessionOutputReceipt } from "./session.ts";
@@ -54,7 +54,7 @@ export function feedSshInput(
       routeGeneration: context.route.routeGeneration,
     });
   }
-  const events: InputParserEvent[] = [];
+  const events: InputEvent[] = [];
   let acceptedBytes = 0;
   const lifecycleToken = context.bindingToken;
   while (acceptedBytes < bytes.byteLength) {
@@ -194,7 +194,7 @@ export function releaseSshStreamDrain(context: SshRemoteSessionContext, cause?: 
 
 export function emitSshEvents(
   context: SshRemoteSessionContext,
-  events: readonly InputParserEvent[],
+  events: readonly InputEvent[],
   lifecycleToken = context.bindingToken,
 ): void {
   if (events.length === 0) return;

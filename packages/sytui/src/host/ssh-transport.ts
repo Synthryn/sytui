@@ -1,6 +1,6 @@
 import type { RouteEvidence } from "../spec/index.ts";
 
-import type { InputParserEvent } from "./input-parser-types.ts";
+import type { InputEvent } from "./input-types.ts";
 
 /** Revisioned label for the caller-owned remote terminal boundary. */
 export const SSH_TRANSPORT_PROTOCOL = "sytui.ssh" as const;
@@ -54,7 +54,7 @@ export type SshDisconnectReason = "close" | "end" | "error" | "explicit";
 /** Result of feeding bytes into one route-scoped remote session. */
 export interface SshInputReceipt {
   readonly acceptedBytes: number;
-  readonly events: readonly InputParserEvent[];
+  readonly events: readonly InputEvent[];
   readonly outcome: "accepted" | "quarantined";
   readonly reason: "closed" | "inactive" | "stale-generation" | null;
   readonly routeGeneration: string;
@@ -63,7 +63,7 @@ export interface SshInputReceipt {
 /** Result of forwarding a viewport change to the caller-owned remote PTY. */
 export interface SshResizeReceipt {
   readonly columns: number;
-  readonly events: readonly InputParserEvent[];
+  readonly events: readonly InputEvent[];
   readonly outcome: "forwarded" | "local-only" | "quarantined";
   readonly reason: "closed" | "inactive" | "resize-unavailable" | "stale-generation" | null;
   readonly routeGeneration: string;

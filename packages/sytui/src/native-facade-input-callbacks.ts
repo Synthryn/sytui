@@ -1,7 +1,7 @@
 import type { DirectInputHooks } from "./direct-events.ts";
 import {
   type InputCompositionPhase,
-  type InputParserSignal,
+  type InputSignal,
   type NativeCommitEvidence,
   type NativeInputAdmission,
   type NativeInputDeadline,
@@ -60,7 +60,7 @@ export interface NativeFacadeInputCallbacks {
   ) => void | Promise<NodeTerminalNativeInputResult>;
   readonly eofNativeInput: () => void | Promise<NodeTerminalNativeInputResult>;
   readonly signalNativeInput: (
-    signal: InputParserSignal,
+    signal: InputSignal,
   ) => void | Promise<NodeTerminalNativeInputResult>;
   readonly compositionNativeInput: (
     phase: InputCompositionPhase,

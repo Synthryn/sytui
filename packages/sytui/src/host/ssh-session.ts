@@ -1,7 +1,7 @@
 import type { RouteEvidence } from "../spec/index.ts";
 
 import type { CapabilityObservation, CapabilityObservationReceipt } from "./capability.ts";
-import type { InputParserEvent } from "./input-parser-types.ts";
+import type { InputEvent } from "./input-types.ts";
 import type { ModeLeaseManager } from "./mode-lease.ts";
 import type { SessionOutputReceipt, TerminalSession } from "./session.ts";
 import {
@@ -90,7 +90,7 @@ export class SshRemoteSession {
     return this.#context.session.modes;
   }
 
-  subscribe(listener: (event: InputParserEvent) => void): () => void {
+  subscribe(listener: (event: InputEvent) => void): () => void {
     return subscribeToSshSession(this.#context, listener);
   }
 

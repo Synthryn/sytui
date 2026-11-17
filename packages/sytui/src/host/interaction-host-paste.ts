@@ -4,7 +4,7 @@ import type {
   InputInteractionPasteHandler,
   InputInteractionReceipt,
 } from "./interaction-host.ts";
-import type { InputPasteEvent } from "./input-parser-types.ts";
+import type { InputPasteEvent } from "./input-types.ts";
 import type { InputInteractionLifecycle } from "./interaction-handlers.ts";
 import {
   dispatchPaste as dispatchPasteInput,

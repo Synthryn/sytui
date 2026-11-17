@@ -3,7 +3,7 @@ import {
   type InputInteractionArtifactSnapshot,
   type InputInteractionHost,
   type InputInteractionLifecycle,
-  type InputParserEvent as InternalInputParserEvent,
+  type InputEvent as InternalInputEvent,
   type NodeHostCloseReport,
   type NodeHostReadReceipt,
   type NodeHostWriteReceipt,
@@ -322,7 +322,7 @@ function createInterruptCloser(close: () => Promise<unknown> | undefined): () =>
   };
 }
 
-function interruptSignal(events: readonly InternalInputParserEvent[]): SytuiRunSignal | null {
+function interruptSignal(events: readonly InternalInputEvent[]): SytuiRunSignal | null {
   for (const event of events) {
     if (event.type === "key" && isCtrlCInterruptKey(event)) {
       return "interrupt";
@@ -488,7 +488,7 @@ export function createSytuiInteractionSurface(
       ? (maybeLifecycle ?? createSytuiInteractionLifecycle())
       : (onInterruptOrLifecycle ?? maybeLifecycle ?? createSytuiInteractionLifecycle());
   const enqueue = createInteractionDispatchQueue(lifecycle);
-  const notifyInterrupt = (events: readonly InternalInputParserEvent[]): void => {
+  const notifyInterrupt = (events: readonly InternalInputEvent[]): void => {
     const signal = interruptSignal(events);
     if (signal === null) return;
     // Programmatic key dispatch is an input-routing probe, not the terminal
@@ -498,7 +498,7 @@ export function createSytuiInteractionSurface(
     onInterrupt?.(signal);
   };
   const routeKey = (
-    event: InternalInputParserEvent,
+    event: InternalInputEvent,
     dispatch: () => ReturnType<InputInteractionHost["dispatch"]>,
   ): ReturnType<InputInteractionHost["dispatch"]> => {
     if (directKeys === undefined || event.type !== "key") return dispatch();
@@ -507,7 +507,7 @@ export function createSytuiInteractionSurface(
       : afterKey(directKeys, event, dispatch());
   };
   const routeKeyAsync = async (
-    event: InternalInputParserEvent,
+    event: InternalInputEvent,
     dispatch: () => ReturnType<InputInteractionHost["dispatchAsync"]>,
   ): ReturnType<InputInteractionHost["dispatchAsync"]> => {
     if (directKeys === undefined || event.type !== "key") return dispatch();
@@ -522,7 +522,7 @@ export function createSytuiInteractionSurface(
     get snapshot(): InputInteractionHost["snapshot"] {
       return host.snapshot;
     },
-    dispatch: (event: InternalInputParserEvent): SytuiInteractionDispatchResult => {
+    dispatch: (event: InternalInputEvent): SytuiInteractionDispatchResult => {
       if (event.type === "resize") return RESIZE_DISPATCH_REJECTED_RESULT;
       if (lifecycle.isClosing()) return LIFECYCLE_CLOSED_RESULT;
       if (!enqueue.tryBeginSynchronous()) {
@@ -539,7 +539,7 @@ export function createSytuiInteractionSurface(
         enqueue.endSynchronous();
       }
     },
-    dispatchAsync: (event: InternalInputParserEvent): Promise<SytuiInteractionDispatchResult> => {
+    dispatchAsync: (event: InternalInputEvent): Promise<SytuiInteractionDispatchResult> => {
       // Signals close the run immediately: a callback that is itself occupying
       // the dispatch queue must not wait behind its own slot to request close.
       notifyInterrupt([event]);
@@ -547,7 +547,7 @@ export function createSytuiInteractionSurface(
       return enqueue.enqueue(() => routeKeyAsync(event, () => host.dispatchAsync(event)));
     },
     dispatchBatchAsync: (
-      events: readonly InternalInputParserEvent[],
+      events: readonly InternalInputEvent[],
     ): Promise<readonly SytuiInteractionDispatchResult[]> => {
       notifyInterrupt(events);
       return enqueue.enqueue(async () => {

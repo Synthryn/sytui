@@ -1,11 +1,5 @@
 export { TerminalInputDecoder } from "./terminal-input-decoder.ts";
 export { predictedInitialFocus } from "./initial-focus.ts";
-export {
-  DEFAULT_INPUT_PARSER_LIMITS,
-  InputParserConfigurationError,
-  MAX_INPUT_POINTER_CONTACTS,
-  MAX_INPUT_POINTER_ID,
-} from "./input-parser-types.ts";
 export type {
   InputCompositionPhase,
   InputControlEvent,
@@ -18,26 +12,20 @@ export type {
   InputMouseEvent,
   InputPointerContactPolicy,
   InputPointerDevice,
-  InputPointerSample,
-  InputParserErrorCode,
-  InputParserErrorEvent,
-  InputParserEvent,
-  InputParserFeedResult,
-  InputParserFeedOptions,
-  InputParserLimits,
-  InputParserOptions,
-  InputParserRemainderChunk,
-  InputParserRemainderContinuation,
-  InputParserSignal,
-  InputParserSnapshot,
-  InputParserState,
-  InputParserStringKind,
+  InputErrorCode,
+  InputErrorEvent,
+  InputEvent,
+  InputFeedResult,
+  InputFeedOptions,
+  InputLimits,
+  InputSignal,
+  InputStringKind,
   InputSignalEvent,
   InputPasteEvent,
   InputReplyEvent,
   InputResizeEvent,
   InputTextEvent,
-} from "./input-parser-types.ts";
+} from "./input-types.ts";
 export { ModeLeaseError, ModeLeaseManager, NOOP_MODE_CONTROLLER } from "./mode-lease.ts";
 export type {
   ModeController,

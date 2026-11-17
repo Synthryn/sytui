@@ -1,7 +1,7 @@
 import type { RouteEvidence } from "../spec/index.ts";
 
 import { CapabilityLedger } from "./capability.ts";
-import type { InputParserEvent } from "./input-parser-types.ts";
+import type { InputEvent } from "./input-types.ts";
 import { TerminalInputDecoder } from "./terminal-input-decoder.ts";
 import { ModeLeaseManager, NOOP_MODE_CONTROLLER } from "./mode-lease.ts";
 import { DEFAULT_TERMINAL_DIMENSIONS, type TerminalDimensions } from "./platform-adapter.ts";
@@ -63,10 +63,10 @@ export interface SshRemoteSessionContext {
   readonly modesLease: SshResourceLease;
   readonly resize: SshResizeTransport | undefined;
   readonly clock: SshRemoteSessionClock;
-  readonly onEvent: ((event: InputParserEvent) => void) | undefined;
+  readonly onEvent: ((event: InputEvent) => void) | undefined;
   readonly onDisconnect: ((event: SshDisconnectEvent) => void | PromiseLike<void>) | undefined;
   readonly environment: SshSessionEnvironment;
-  readonly subscribers: Set<(event: InputParserEvent) => void>;
+  readonly subscribers: Set<(event: InputEvent) => void>;
   readonly resizeAbortControllers: Set<AbortController>;
   readonly writeAbortController: AbortController;
   readonly streamDrainWaiters: Set<StreamDrainWaiter>;
@@ -171,7 +171,7 @@ export function createSshRemoteSessionContext(
     onEvent,
     onDisconnect,
     environment,
-    subscribers: new Set<(event: InputParserEvent) => void>(),
+    subscribers: new Set<(event: InputEvent) => void>(),
     resizeAbortControllers: new Set<AbortController>(),
     writeAbortController: new AbortController(),
     streamDrainWaiters: new Set<StreamDrainWaiter>(),

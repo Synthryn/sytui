@@ -14,12 +14,12 @@ import {
   type InputInteractionKeyHandler,
   type InputInteractionPasteHandler,
   type InputInteractionTextHandler,
-  type InputParserEvent,
+  type InputEvent,
 } from "../../src/host/index.ts";
 
 const escape = String.fromCharCode(0x1b);
 
-function required(value: InputParserEvent | undefined): InputParserEvent {
+function required(value: InputEvent | undefined): InputEvent {
   if (value === undefined) throw new Error("parser did not emit an event");
   return value;
 }
@@ -103,7 +103,7 @@ function host(options: {
   return interaction;
 }
 
-function firstParsed(input: string): InputParserEvent {
+function firstParsed(input: string): InputEvent {
   return required(new TerminalInputDecoder().feed(input, { atMs: 1 })[0]);
 }
 

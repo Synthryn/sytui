@@ -7,7 +7,7 @@ import {
 } from "../../src/host/app-render-publication.ts";
 import { CapabilityLedger } from "../../src/host/capability.ts";
 import type { NodeHostWriteReceipt } from "../../src/host/host-node.ts";
-import type { InputMouseEvent } from "../../src/host/input-parser-types.ts";
+import type { InputMouseEvent } from "../../src/host/input-types.ts";
 import {
   InputInteractionHost,
   type InputInteractionArtifactSnapshot,

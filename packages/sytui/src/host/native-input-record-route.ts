@@ -1,7 +1,7 @@
 import { attachNativeDispatchGuard } from "./interaction-native-dispatch.ts";
 import type { InteractionError, InteractionResult } from "../core/index.ts";
 import type { InputInteractionHost, InputInteractionReceipt } from "./interaction-host.ts";
-import type { InputMouseEvent, InputParserEvent } from "./input-parser-types.ts";
+import type { InputMouseEvent, InputEvent } from "./input-types.ts";
 import type { NativeInputRecord } from "./native.ts";
 import type { SemanticEventTarget } from "./event-decoder.ts";
 import {
@@ -72,10 +72,7 @@ function parsePositiveUint64(value: string, label: string): bigint {
   return parsed;
 }
 
-function nativeInputRecordEvent(
-  record: NativeInputRecord,
-  routeGeneration: string,
-): InputParserEvent {
+function nativeInputRecordEvent(record: NativeInputRecord, routeGeneration: string): InputEvent {
   if (record.routeGeneration === routeGeneration) return record.event;
   return Object.freeze({ ...record.event, routeGeneration });
 }
@@ -174,7 +171,7 @@ function validateHitTestFence(
   context: NativeInputRecordRouteContext,
   evidence: NativeIdentityIndex,
   record: NativeInputRecord,
-  event: Extract<InputParserEvent, { readonly type: "mouse" }>,
+  event: Extract<InputEvent, { readonly type: "mouse" }>,
   receipt: NativeHitTestReceipt,
   admission: NativeInputAdmission | undefined,
   admitsEarlierCommit: (commit: NativeCommitKey) => boolean = () => false,
@@ -290,7 +287,7 @@ function validatedHitTestReceipt(
   artifacts: NonNullable<InputInteractionHost["artifacts"]>,
   evidence: NativeIdentityIndex,
   record: NativeInputRecord,
-  event: InputParserEvent,
+  event: InputEvent,
   receipt: NativeHitTestReceipt | null | undefined,
   admission: NativeInputAdmission | undefined,
   target: SemanticEventTarget | null,
@@ -421,7 +418,7 @@ function prepareNativeInputRecordAuthority(
   record: NativeInputRecord,
   admission?: NativeInputAdmission,
 ): InteractionResult<{
-  readonly event: InputParserEvent;
+  readonly event: InputEvent;
   readonly target: SemanticEventTarget | null;
 }> {
   if (context.closed)
@@ -492,7 +489,7 @@ function prepareNativeInputRecord(
   record: NativeInputRecord,
   admission?: NativeInputAdmission,
 ): InteractionResult<{
-  readonly event: InputParserEvent;
+  readonly event: InputEvent;
   readonly target: SemanticEventTarget | null;
   readonly sequence: bigint;
 }> {
@@ -628,7 +625,7 @@ interface WheelRecordRoute {
 function prepareWheelRecordBurst(
   context: NativeInputRecordRouteContext,
   records: readonly NativeInputRecord[],
-  events: readonly InputParserEvent[],
+  events: readonly InputEvent[],
   admissions: readonly NativeInputAdmission[],
   start: number,
 ): { readonly burst: WheelBurst; readonly routes: readonly WheelRecordRoute[] } | null {

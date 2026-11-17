@@ -11,16 +11,16 @@ import {
   InputInteractionHost,
   TerminalInputDecoder,
   type InputInteractionKeyHandler,
-  type InputParserEvent,
+  type InputEvent,
 } from "../../src/host/index.ts";
 
 const escape = String.fromCharCode(0x1b);
 
-function parse(input: string): readonly InputParserEvent[] {
+function parse(input: string): readonly InputEvent[] {
   return new TerminalInputDecoder().feed(input, { atMs: 1 });
 }
 
-function firstEvent(events: readonly InputParserEvent[]): InputParserEvent {
+function firstEvent(events: readonly InputEvent[]): InputEvent {
   const event = events.at(0);
   if (event === undefined) throw new Error("input fixture did not produce an event");
   return event;

@@ -5,7 +5,7 @@ import {
   type InputKeyEvent,
   type InputInteractionHostOptions,
   type InputInteractionReceipt,
-  type InputParserEvent,
+  type InputEvent,
   type TerminalAppInputAdmissionPolicy,
   type TerminalAppInputRouteIdentity,
   type TerminalDimensions,
@@ -234,7 +234,7 @@ function gatePointerInput(interaction: InputInteractionHost, admitted: () => boo
 }
 
 function preservePointerResultOrder(
-  events: readonly InputParserEvent[],
+  events: readonly InputEvent[],
   dispatched: readonly InteractionDispatchResult[],
   interaction: InputInteractionHost,
 ): readonly InteractionDispatchResult[] {
@@ -254,7 +254,7 @@ function preservePointerResultOrder(
 
 function ignoredPointerResult(
   interaction: InputInteractionHost,
-  event: InputParserEvent,
+  event: InputEvent,
 ): InteractionDispatchResult {
   const snapshot = interaction.snapshot;
   const value: InputInteractionReceipt = Object.freeze({

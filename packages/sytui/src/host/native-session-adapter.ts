@@ -1,4 +1,4 @@
-import type { InputCompositionPhase, InputParserSignal } from "./input-parser-types.ts";
+import type { InputCompositionPhase, InputSignal } from "./input-types.ts";
 import { nativeTerminalControlPromise } from "./native-terminal-control.ts";
 import { nativeCommitAcknowledgement } from "./native-commit.ts";
 import type {
@@ -316,7 +316,7 @@ function nativeOptionalInputMethods(
       : {}),
     ...(isFunction(signal)
       ? {
-          signal: guardedNativeMethod<[InputParserSignal], NativeInputFeedAcknowledgement>(
+          signal: guardedNativeMethod<[InputSignal], NativeInputFeedAcknowledgement>(
             receiverGuard,
             (signalName) =>
               nativeInputFeedAcknowledgement(

@@ -1,7 +1,7 @@
-import type { InputParserEvent } from "./input-parser-types.ts";
+import type { InputEvent } from "./input-types.ts";
 import type { NodeHostReadReceipt, NodeTerminalNativeInputResult } from "./host-node-contracts.ts";
 
-export function eventsReceipt(events: readonly InputParserEvent[]): NodeHostReadReceipt {
+export function eventsReceipt(events: readonly InputEvent[]): NodeHostReadReceipt {
   return Object.freeze({ outcome: "events" as const, events, error: null });
 }
 

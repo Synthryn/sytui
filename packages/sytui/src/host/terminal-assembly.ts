@@ -12,7 +12,7 @@ import {
   type NodeTerminalHandle,
   type NodeTerminalHostOptions,
 } from "./host-node.ts";
-import type { InputParserLimits } from "./input-parser-types.ts";
+import type { InputLimits } from "./input-types.ts";
 import { TerminalInputDecoder } from "./terminal-input-decoder.ts";
 import type { TerminalMode } from "./mode-lease.ts";
 import {
@@ -171,7 +171,7 @@ export interface NodeTerminalAppFactoryOptions<State, Root> extends Omit<
   /** @deprecated use `advanced` for low-level assembly overrides. */
   readonly parser?: SessionParser;
   /** Bounded parser controls used to align transport deadlines with keymaps. */
-  readonly parserLimits?: Readonly<Partial<InputParserLimits>>;
+  readonly parserLimits?: Readonly<Partial<InputLimits>>;
   /** @deprecated use `advanced` for low-level assembly overrides. */
   readonly platformSelection?: PlatformProfileSelection;
   readonly profile?: PlatformEncoderProfile;
@@ -339,7 +339,7 @@ export function assembleNodeTerminalApp<State, Root>(
 
 function createAssemblyParser(
   routeGeneration: string,
-  limits: Readonly<Partial<InputParserLimits>> | undefined,
+  limits: Readonly<Partial<InputLimits>> | undefined,
 ): TerminalInputDecoder {
   return new TerminalInputDecoder({
     routeGeneration,

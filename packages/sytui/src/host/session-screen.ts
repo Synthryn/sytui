@@ -1,4 +1,4 @@
-import type { InputParserEvent } from "./input-parser-types.ts";
+import type { InputEvent } from "./input-types.ts";
 import type { TerminalMode } from "./mode-lease.ts";
 import type { TerminalDimensions } from "./platform-adapter.ts";
 import {
@@ -78,10 +78,10 @@ export function assertInitialScreenMode(
 }
 
 function mapScreenResizeEvents(
-  events: readonly InputParserEvent[],
+  events: readonly InputEvent[],
   screen: ScreenMode,
   geometry: TerminalScreenGeometry,
-): readonly InputParserEvent[] {
+): readonly InputEvent[] {
   if (screen !== "split-footer" || !events.some((event) => event.type === "resize")) return events;
   return events.map((event) =>
     event.type === "resize"
@@ -92,9 +92,9 @@ function mapScreenResizeEvents(
 
 export function resizeSessionScreen(
   screen: SessionScreenState,
-  events: readonly InputParserEvent[],
+  events: readonly InputEvent[],
   dimensions: TerminalDimensions,
-): readonly InputParserEvent[] {
+): readonly InputEvent[] {
   if (!events.some((event) => event.type === "resize")) return events;
   screen.geometry = screenGeometry(screen.options, dimensions);
   return mapScreenResizeEvents(events, screen.options.screenMode, screen.geometry);

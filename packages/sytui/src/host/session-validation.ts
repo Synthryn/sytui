@@ -1,4 +1,4 @@
-import type { InputParserEvent } from "./index.ts";
+import type { InputEvent } from "./index.ts";
 import { ModeLeaseError } from "./mode-lease.ts";
 import { WriterError } from "./writer.ts";
 import { isNativeUint8Array, nativeFailureMessage } from "./native-safe.ts";
@@ -93,10 +93,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
 }
 
-export function hasEvent(
-  events: readonly InputParserEvent[],
-  type: InputParserEvent["type"],
-): boolean {
+export function hasEvent(events: readonly InputEvent[], type: InputEvent["type"]): boolean {
   return events.some((event) => event.type === type);
 }
 

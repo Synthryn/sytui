@@ -1,34 +1,10 @@
-export type InputParserState =
-  | "ground"
-  | "escape"
-  | "csi"
-  | "x10-mouse"
-  | "ss3"
-  | "osc"
-  | "dcs"
-  | "apc"
-  | "string-escape"
-  | "discard"
-  | "discard-escape"
-  | "paste"
-  | "paste-discard";
-
 export type InputModifier = "shift" | "alt" | "ctrl" | "meta" | "super" | "hyper";
 export type InputKeyEventType = "press" | "repeat" | "release";
-export type InputParserStringKind = "osc" | "dcs" | "apc";
+export type InputStringKind = "osc" | "dcs" | "apc";
 /** Native IME phases carried without guessing terminal key sequences. */
 export type InputCompositionPhase = "start" | "update" | "end" | "cancel";
 
-/** Bounded caret and marked-selection metadata for one IME preedit. */
-export interface InputCompositionOptions {
-  /** UTF-16 caret offset within `preedit`. */
-  readonly cursor?: number;
-  /** UTF-16 start of the selected range within `preedit`. */
-  readonly selectionStart?: number;
-  /** UTF-16 end of the selected range within `preedit`. */
-  readonly selectionEnd?: number;
-}
-export type InputParserSignal =
+export type InputSignal =
   | "interrupt"
   | "terminate"
   | "quit"
@@ -36,7 +12,7 @@ export type InputParserSignal =
   | "suspend"
   | "window-change";
 
-export type InputParserErrorCode =
+export type InputErrorCode =
   | "SYTUI_INPUT_INVALID_TIMESTAMP"
   | "SYTUI_INPUT_MALFORMED_UTF8"
   | "SYTUI_INPUT_MALFORMED_CONTROL"
@@ -45,61 +21,19 @@ export type InputParserErrorCode =
   | "SYTUI_INPUT_ROUTE_TAIL_QUARANTINED"
   | "SYTUI_INPUT_TRUNCATED";
 
-export interface InputParserLimits {
+/** Native parser limits a host may tighten; unset values keep the Rust defaults. */
+export interface InputLimits {
   readonly maxInputBytes: number;
   readonly maxEventsPerFeed: number;
-  readonly maxSequenceBytes: number;
-  readonly maxCsiBytes: number;
-  readonly maxOscBytes: number;
-  readonly maxDcsBytes: number;
-  readonly maxApcBytes: number;
-  readonly maxPasteBytes: number;
   readonly maxTextBytes: number;
-  readonly maxUtf8Bytes: number;
   readonly sequenceTimeoutMs: number;
   /** Lone ESC ambiguity window; independent of sequenceTimeoutMs. Default: 50ms. */
   readonly standaloneEscapeTimeoutMs: number;
 }
 
-export const DEFAULT_INPUT_PARSER_LIMITS: Readonly<InputParserLimits> = Object.freeze({
-  maxInputBytes: 65_536,
-  maxEventsPerFeed: 512,
-  maxSequenceBytes: 8_192,
-  maxCsiBytes: 512,
-  maxOscBytes: 4_096,
-  maxDcsBytes: 4_096,
-  maxApcBytes: 4_096,
-  maxPasteBytes: 1_048_576,
-  maxTextBytes: 65_536,
-  maxUtf8Bytes: 4,
-  sequenceTimeoutMs: 5_000,
-  standaloneEscapeTimeoutMs: 50,
-});
-
-export interface InputParserOptions {
-  readonly limits?: Readonly<Partial<InputParserLimits>>;
-  readonly routeGeneration?: string;
-}
-
-export interface InputParserFeedOptions {
+export interface InputFeedOptions {
   readonly atMs?: number;
   readonly routeGeneration?: string;
-}
-
-/** One bounded byte chunk from a parser feed remainder. */
-export interface InputParserRemainderChunk {
-  /** At most the parser's configured `maxInputBytes`. */
-  readonly bytes: Uint8Array;
-  /** Lazily exposes the next bounded chunk, or `null` at end of input. */
-  readonly continuation: InputParserRemainderContinuation | null;
-}
-
-/**
- * Lossless continuation for a feed remainder that exceeds one bounded chunk.
- * Calling `next` never materializes the rest of the source at once.
- */
-export interface InputParserRemainderContinuation {
-  readonly next: () => InputParserRemainderChunk;
 }
 
 interface InputEventBase {
@@ -151,28 +85,6 @@ export type InputMouseButton = "none" | "primary" | "middle" | "secondary";
 export type InputMouseAction = "cancel" | "press" | "release" | "move" | "wheel";
 export type InputPointerDevice = "mouse" | "pen" | "touch" | "trackpad" | "unknown";
 export type InputPointerContactPolicy = "multi-contact" | "single-primary";
-export const MAX_INPUT_POINTER_ID = 0x7fffffff;
-export const MAX_INPUT_POINTER_CONTACTS = 16;
-
-/** Bounded native pointer sample accepted by an input host bridge. */
-export interface InputPointerSample {
-  readonly action: InputMouseAction;
-  readonly button?: InputMouseButton;
-  readonly column: number;
-  readonly row: number;
-  readonly deltaColumn?: number;
-  readonly deltaRow?: number;
-  readonly delta?: number;
-  readonly modifiers?: readonly InputModifier[];
-  readonly device?: InputPointerDevice;
-  readonly pointerId?: number;
-  readonly isPrimary?: boolean;
-  readonly contactCount?: number;
-  readonly contactPolicy?: InputPointerContactPolicy;
-  readonly atMs?: number;
-  readonly routeGeneration?: string;
-}
-
 export interface InputMouseEvent extends InputEventBase {
   readonly type: "mouse";
   readonly action: InputMouseAction;
@@ -202,14 +114,14 @@ export interface InputFocusEvent extends InputEventBase {
 
 export interface InputReplyEvent extends InputEventBase {
   readonly type: "reply";
-  readonly kind: InputParserStringKind | "csi" | "ss3";
+  readonly kind: InputStringKind | "csi" | "ss3";
   readonly command: string;
   readonly payload: string;
 }
 
 export interface InputControlEvent extends InputEventBase {
   readonly type: "control";
-  readonly kind: "csi" | "ss3" | InputParserStringKind | "c0";
+  readonly kind: "csi" | "ss3" | InputStringKind | "c0";
   readonly command: string;
   readonly recognized: boolean;
 }
@@ -222,16 +134,16 @@ export interface InputResizeEvent extends InputEventBase {
 
 export interface InputSignalEvent extends InputEventBase {
   readonly type: "signal";
-  readonly signal: InputParserSignal;
+  readonly signal: InputSignal;
 }
 
 export interface InputEofEvent extends InputEventBase {
   readonly type: "eof";
 }
 
-export interface InputParserErrorEvent extends InputEventBase {
+export interface InputErrorEvent extends InputEventBase {
   readonly type: "error";
-  readonly code: InputParserErrorCode;
+  readonly code: InputErrorCode;
   readonly class: "invalid-input" | "resource-limit" | "stale-generation";
   readonly terminalOutcome: "rejected" | "unavailable";
   readonly retryability: "after-correction" | "never";
@@ -240,7 +152,7 @@ export interface InputParserErrorEvent extends InputEventBase {
   readonly remedy: string;
 }
 
-export type InputParserEvent =
+export type InputEvent =
   | InputKeyEvent
   | InputTextEvent
   | InputPasteEvent
@@ -251,7 +163,7 @@ export type InputParserEvent =
   | InputResizeEvent
   | InputSignalEvent
   | InputEofEvent
-  | InputParserErrorEvent;
+  | InputErrorEvent;
 
 /**
  * Events emitted by one parser feed, with explicit byte-accounting metadata.
@@ -262,28 +174,11 @@ export type InputParserEvent =
  * `remainderContinuation` exposes them one bounded chunk at a time; callers
  * can feed each chunk in order without materializing an unbounded tail.
  */
-export interface InputParserFeedResult extends ReadonlyArray<InputParserEvent> {
+export interface InputFeedResult extends ReadonlyArray<InputEvent> {
   /** Alias for the array value, useful when a feed is passed as a receipt. */
-  readonly events: readonly InputParserEvent[];
+  readonly events: readonly InputEvent[];
   /** Number of bytes consumed from the supplied input. */
   readonly acceptedBytes: number;
   /** Bytes not consumed by this call, in their original order. */
   readonly remainder: Uint8Array;
-}
-
-export interface InputParserSnapshot {
-  readonly state: InputParserState;
-  readonly routeGeneration: string;
-  readonly sequenceBytes: number;
-  readonly stringBytes: number;
-  readonly pasteBytes: number;
-  readonly utf8Bytes: number;
-  readonly bufferedTextBytes: number;
-  readonly quarantinedBytes: number;
-}
-export class InputParserConfigurationError extends Error {
-  constructor(message: string) {
-    super(message);
-    this.name = "InputParserConfigurationError";
-  }
 }

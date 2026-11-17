@@ -4,8 +4,8 @@ import {
   NEVER,
   ESC,
   required,
-  StalledInputParser,
-  CountingInputParser,
+  StalledInputDecoder,
+  CountingInputDecoder,
   deferred,
   queuedHandleReads,
   queuedHandleReadFactories,
@@ -464,7 +464,7 @@ describe("SyTUI Node host", () => {
 
   it("stops when a parser returns an unchanged remainder without events", async () => {
     const harness = createHarness({
-      parser: new StalledInputParser(),
+      parser: new StalledInputDecoder(),
       reads: [{ outcome: "input", input: "a" }],
     });
     await harness.host.open();
@@ -570,7 +570,7 @@ describe("SyTUI Node host", () => {
   it("fences a delayed handle read and rejects new reads during explicit close", async () => {
     const delayedRead = deferred<NodeTerminalHandleReadResult>();
     let handleReads = 0;
-    const parser = new CountingInputParser();
+    const parser = new CountingInputDecoder();
     const harness = createHarness({
       parser,
       handleRead: () => {
@@ -874,7 +874,7 @@ describe("SyTUI Node host", () => {
   it("does not fall back to the TypeScript parser when native input closes mid-read", async () => {
     const delayedRead = deferred<NodeTerminalHandleReadResult>();
     const nativeFeed = deferred<void>();
-    const parser = new CountingInputParser();
+    const parser = new CountingInputDecoder();
     const harness = createHarness({
       parser,
       handleRead: () => delayedRead.promise,
@@ -928,7 +928,7 @@ describe("SyTUI Node host", () => {
     let cancellations = 0;
     let expirationIndex: 0 | 1 = 0;
     const timerExpirations: readonly [Promise<void>, Promise<void>] = [expiration.promise, NEVER];
-    const parser = new CountingInputParser();
+    const parser = new CountingInputDecoder();
     const harness = createHarness({
       parser,
       reads: [{ outcome: "input", input: "late" }],
@@ -1026,7 +1026,7 @@ describe("SyTUI Node host", () => {
 
   it("fences a delayed physical read after native ingress detaches", async () => {
     const delayedRead = deferred<NodeTerminalHandleReadResult>();
-    const parser = new CountingInputParser();
+    const parser = new CountingInputDecoder();
     const harness = createHarness({
       parser,
       handleRead: () => delayedRead.promise,

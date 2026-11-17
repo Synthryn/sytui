@@ -1,5 +1,5 @@
 import type { HitTestResult, InteractionInput, InteractionResult } from "../core/index.ts";
-import type { InputMouseEvent } from "./input-parser-types.ts";
+import type { InputMouseEvent } from "./input-types.ts";
 
 export interface ValidatedNativeHitTest {
   readonly targetId: bigint;

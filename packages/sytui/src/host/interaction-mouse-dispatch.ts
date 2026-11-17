@@ -4,7 +4,7 @@ import {
   type PointerOutcome,
   type PointerRouter,
 } from "../core/index.ts";
-import type { InputMouseEvent } from "./input-parser-types.ts";
+import type { InputMouseEvent } from "./input-types.ts";
 import { normalizedPointerCommandGesture } from "./interaction-event-normalization.ts";
 import {
   handlerError,

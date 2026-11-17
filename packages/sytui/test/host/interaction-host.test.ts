@@ -18,7 +18,7 @@ import {
   type InputInteractionArtifactSnapshot,
   type InputInteractionArtifactPreparation,
   type InputMouseEvent,
-  type InputParserEvent,
+  type InputEvent,
 } from "../../src/host/index.ts";
 import {
   isPointerTargetAllowed,
@@ -399,17 +399,17 @@ function nestedModalMouseFixture() {
   return { focus, host, invocations, listenerCounts };
 }
 
-function parse(input: string): readonly InputParserEvent[] {
+function parse(input: string): readonly InputEvent[] {
   return new TerminalInputDecoder().feed(input, { atMs: 1 });
 }
 
-function firstEvent(events: readonly InputParserEvent[]): InputParserEvent {
+function firstEvent(events: readonly InputEvent[]): InputEvent {
   const event = events.at(0);
   if (event === undefined) throw new Error("input fixture did not produce an event");
   return event;
 }
 
-function mouseClick(button: "primary" | "secondary", column: number): readonly InputParserEvent[] {
+function mouseClick(button: "primary" | "secondary", column: number): readonly InputEvent[] {
   const code = button === "primary" ? 0 : 2;
   return parse(`${escape}[<${code};${column};1M${escape}[<${code};${column};1m`);
 }
@@ -461,8 +461,8 @@ function accessibilityFixture() {
 }
 
 function textInputHostFixture(
-  onKey: (event: Extract<InputParserEvent, { type: "key" }>) => InputInteractionHandlerResult,
-  onText: (event: Extract<InputParserEvent, { type: "text" }>) => InputInteractionHandlerResult,
+  onKey: (event: Extract<InputEvent, { type: "key" }>) => InputInteractionHandlerResult,
+  onText: (event: Extract<InputEvent, { type: "text" }>) => InputInteractionHandlerResult,
   asynchronous: boolean,
 ) {
   const commands = new CommandRegistry();
@@ -1325,7 +1325,7 @@ describe("SyTUI input interaction host", () => {
       dispatcher.addListener(2n, "target", (event) => recordWheelTrace(trace, event)),
     ).toMatchObject({ ok: true });
 
-    const events: readonly InputParserEvent[] = [
+    const events: readonly InputEvent[] = [
       mouseWheel(1),
       mouseWheel(1),
       mouseWheel(1),

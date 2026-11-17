@@ -1,6 +1,6 @@
 import type { InteractionError, InteractionResult } from "../core/index.ts";
 import type { InputInteractionLifecycle } from "./interaction-handlers.ts";
-import type { InputParserEvent } from "./input-parser-types.ts";
+import type { InputEvent } from "./input-types.ts";
 
 // Native authority can change while another interaction owns the async queue.
 const guards = new WeakMap<object, () => InteractionResult<boolean>>();
@@ -69,7 +69,7 @@ export function createNativeDispatchScope(
 }
 
 export function attachNativeDispatchGuard(
-  event: InputParserEvent,
+  event: InputEvent,
   guard: () => InteractionResult<boolean>,
   prepare?: NativeDispatchPreparation,
 ): void {
@@ -79,13 +79,13 @@ export function attachNativeDispatchGuard(
 }
 
 export function nativeDispatchGuard(
-  event: InputParserEvent,
+  event: InputEvent,
 ): (() => InteractionResult<boolean>) | undefined {
   return guards.get(event);
 }
 
 export function nativeDispatchPreparation(
-  event: InputParserEvent,
+  event: InputEvent,
 ): NativeDispatchPreparation | undefined {
   return preparations.get(event);
 }

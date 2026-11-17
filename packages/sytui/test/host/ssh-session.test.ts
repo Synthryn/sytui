@@ -19,7 +19,7 @@ import {
   type SshStreamEvent,
   type SshStreamListener,
   type SshStreamWriteResult,
-  type InputParserEvent,
+  type InputEvent,
   type TerminalMode,
 } from "../../src/host/index.ts";
 
@@ -111,7 +111,7 @@ function firstWrite(stream: FakeSshStream): Uint8Array {
   return stream.writes[0] ?? new Uint8Array();
 }
 
-function eventText(event: InputParserEvent): string {
+function eventText(event: InputEvent): string {
   return event.type === "text" ? event.text : event.type;
 }
 

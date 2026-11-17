@@ -1,4 +1,4 @@
-import type { InputCompositionPhase, InputParserSignal } from "./input-parser-types.ts";
+import type { InputCompositionPhase, InputSignal } from "./input-types.ts";
 import type { NativeCommitContext } from "./native-context.ts";
 import type { NativeSessionHandle } from "./native-public-types.ts";
 
@@ -140,7 +140,7 @@ export function installNativeLoadedSessionMethods(
   }
   if (handle.signal !== undefined) {
     defineProperty(target, "signal", {
-      value: function (this: unknown, signal: InputParserSignal) {
+      value: function (this: unknown, signal: InputSignal) {
         receiverGuard(this);
         return handle.signal?.(signal);
       },

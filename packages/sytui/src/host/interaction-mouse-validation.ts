@@ -1,5 +1,5 @@
 import type { HitTestResult, InteractionError } from "../core/index.ts";
-import type { InputMouseEvent } from "./input-parser-types.ts";
+import type { InputMouseEvent } from "./input-types.ts";
 import {
   ACTIVE_POINTER_ERROR,
   hasActivePointerForRoute,

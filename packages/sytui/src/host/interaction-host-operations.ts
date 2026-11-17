@@ -44,7 +44,7 @@ import {
 import type { InputInteractionPublicationState } from "./interaction-publication-state.ts";
 import type { ActivePointerState } from "./interaction-pointer-state.ts";
 import type { NativeDispatchScope } from "./interaction-native-dispatch.ts";
-import type { InputMouseEvent } from "./input-parser-types.ts";
+import type { InputMouseEvent } from "./input-types.ts";
 import { isPointerTargetAllowed } from "./interaction-pointer-authorization.ts";
 import {
   authorizedWheel,

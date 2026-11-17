@@ -1,10 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { CommandRegistry, EventDispatcher, FocusManager, HitTester } from "../../src/core/index.ts";
-import { InputInteractionHost, type InputParserEvent } from "../../src/host/index.ts";
+import { InputInteractionHost, type InputEvent } from "../../src/host/index.ts";
 import { adaptInteractionSnapshot } from "../../src/receipt-boundary.ts";
 
-const ENTER: InputParserEvent = {
+const ENTER: InputEvent = {
   type: "key",
   key: "Enter",
   shiftedKey: "Enter",

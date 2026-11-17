@@ -5,7 +5,7 @@ import type {
   PointerEventMetadata,
   PointerOutcome,
 } from "../core/index.ts";
-import type { InputMouseEvent } from "./input-parser-types.ts";
+import type { InputMouseEvent } from "./input-types.ts";
 import { invokeCommandAsync, invokeCommandSync } from "./interaction-handlers.ts";
 import { failure, success, dispatchPointerCommand } from "./interaction-dispatch-support.ts";
 import {

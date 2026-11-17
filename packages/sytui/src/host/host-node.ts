@@ -12,7 +12,7 @@ import type {
   NodeTerminalNativeInputIngress,
 } from "./host-node-contracts.ts";
 import { NodeTerminalHostLifecycle } from "./host-node-lifecycle.ts";
-import type { InputParserEvent } from "./index.ts";
+import type { InputEvent } from "./index.ts";
 import type { NativeOutputCorrelation, NativeOutputWatermarkInput } from "./native-output.ts";
 
 export type {
@@ -132,7 +132,7 @@ export class NodeTerminalHost {
   rejectNativeOutputAuthority = (cause: unknown): void =>
     this.#capabilities.rejectNativeOutputAuthority(cause);
 
-  resize(columns: number, rows: number): readonly InputParserEvent[] {
+  resize(columns: number, rows: number): readonly InputEvent[] {
     return this.#capabilities.resize(columns, rows);
   }
 

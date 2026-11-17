@@ -1,4 +1,4 @@
-import type { InputParserEvent } from "./input-parser-types.ts";
+import type { InputEvent } from "./input-types.ts";
 import { emitSshEvents, feedSshInput, releaseSshStreamDrain } from "./ssh-session-io.ts";
 import {
   snapshotSshRemoteSession,
@@ -19,7 +19,7 @@ import {
 
 export function subscribeToSshSession(
   context: SshRemoteSessionContext,
-  listener: (event: InputParserEvent) => void,
+  listener: (event: InputEvent) => void,
 ): () => void {
   if (typeof listener !== "function") {
     throw createSshRemoteSessionError(

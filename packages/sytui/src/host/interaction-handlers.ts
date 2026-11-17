@@ -1,7 +1,7 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { NativeDispatchAuthorityError } from "./interaction-native-dispatch.ts";
 import type {
-  InputParserEvent,
+  InputEvent,
   InputFocusEvent,
   InputResizeEvent,
   InputKeyEvent,
@@ -9,7 +9,7 @@ import type {
   InputMouseEvent,
   InputPasteEvent,
   InputSignalEvent,
-} from "./input-parser-types.ts";
+} from "./input-types.ts";
 import type {
   CompositeKeyInspection,
   KeyboardOutcome,
@@ -631,7 +631,7 @@ export interface InputInteractionHostSnapshot {
 
 export interface InputInteractionReceipt {
   readonly command: CommandInvocation | null;
-  readonly event: InputParserEvent;
+  readonly event: InputEvent;
   readonly handled: boolean;
   readonly keyboard: KeyboardOutcome | null;
   readonly pointer: PointerOutcome | null;

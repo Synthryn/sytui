@@ -1,9 +1,9 @@
 import type {
-  InputParserEvent,
-  InputParserFeedOptions,
-  InputParserFeedResult,
-  InputParserLimits,
-  InputParserSignal,
+  InputEvent,
+  InputFeedOptions,
+  InputFeedResult,
+  InputLimits,
+  InputSignal,
 } from "./index.ts";
 import type {
   ModeLeaseRequest,
@@ -63,7 +63,7 @@ export class TerminalSession {
     return this.#runtime.pendingInputDeadlineAtMs;
   }
 
-  get limits(): Readonly<Partial<Pick<InputParserLimits, "maxInputBytes" | "sequenceTimeoutMs">>> {
+  get limits(): Readonly<Partial<Pick<InputLimits, "maxInputBytes" | "sequenceTimeoutMs">>> {
     return this.#runtime.limits;
   }
 
@@ -76,7 +76,7 @@ export class TerminalSession {
     return this.#runtime.inputChunkBytes;
   }
 
-  advanceInput(atMs: number): readonly InputParserEvent[] {
+  advanceInput(atMs: number): readonly InputEvent[] {
     return dispatch.advanceInput(this.#runtime, atMs);
   }
 
@@ -84,45 +84,42 @@ export class TerminalSession {
     return lifecycle.open(this.#runtime);
   }
 
-  feedInput(
-    input: Uint8Array | string,
-    options: InputParserFeedOptions = {},
-  ): InputParserFeedResult {
+  feedInput(input: Uint8Array | string, options: InputFeedOptions = {}): InputFeedResult {
     return dispatch.feedInput(this.#runtime, input, options);
   }
 
-  eof(atMs?: number): readonly InputParserEvent[] {
+  eof(atMs?: number): readonly InputEvent[] {
     return dispatch.eof(this.#runtime, atMs);
   }
 
-  compositionEnd(text: string, cursor?: number, atMs?: number): readonly InputParserEvent[] {
+  compositionEnd(text: string, cursor?: number, atMs?: number): readonly InputEvent[] {
     return dispatch.compositionEnd(this.#runtime, text, cursor, atMs);
   }
 
-  compositionStart(preedit?: string, cursor?: number, atMs?: number): readonly InputParserEvent[] {
+  compositionStart(preedit?: string, cursor?: number, atMs?: number): readonly InputEvent[] {
     return dispatch.compositionStart(this.#runtime, preedit, cursor, atMs);
   }
 
-  compositionUpdate(preedit: string, cursor?: number, atMs?: number): readonly InputParserEvent[] {
+  compositionUpdate(preedit: string, cursor?: number, atMs?: number): readonly InputEvent[] {
     return dispatch.compositionUpdate(this.#runtime, preedit, cursor, atMs);
   }
 
-  compositionCancel(atMs?: number): readonly InputParserEvent[] {
+  compositionCancel(atMs?: number): readonly InputEvent[] {
     return dispatch.compositionCancel(this.#runtime, atMs);
   }
 
-  resize(columns: number, rows: number, atMs?: number): readonly InputParserEvent[] {
+  resize(columns: number, rows: number, atMs?: number): readonly InputEvent[] {
     return dispatch.resize(this.#runtime, columns, rows, atMs);
   }
 
-  signal(signal: InputParserSignal, atMs?: number): readonly InputParserEvent[] {
+  signal(signal: InputSignal, atMs?: number): readonly InputEvent[] {
     return dispatch.signal(this.#runtime, signal, atMs);
   }
 
   beginRoute(
     routeGeneration: string,
     options: Readonly<{ readonly atMs?: number }> = {},
-  ): readonly InputParserEvent[] {
+  ): readonly InputEvent[] {
     return dispatch.beginRoute(this.#runtime, routeGeneration, options);
   }
 

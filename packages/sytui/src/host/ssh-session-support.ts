@@ -5,7 +5,7 @@ import type {
   CapabilityObservationReceipt,
   CapabilityLedgerSnapshot,
 } from "./capability.ts";
-import type { InputParserEvent } from "./input-parser-types.ts";
+import type { InputEvent } from "./input-types.ts";
 import type { TerminalDimensions } from "./platform-adapter.ts";
 import type { SshRemoteSessionCapabilities } from "./ssh-session-types.ts";
 import { claimSshResourceLease, type SshResourceLease } from "./ssh-resource-lease.ts";
@@ -90,7 +90,7 @@ export function reportsStreamBackpressure(
 
 export function resizeReceipt(
   dimensions: TerminalDimensions,
-  events: readonly InputParserEvent[],
+  events: readonly InputEvent[],
   outcome: SshResizeReceipt["outcome"],
   reason: SshResizeReceipt["reason"],
   routeGeneration: string,

@@ -2,20 +2,20 @@ import { describe, expect, it } from "vitest";
 
 import {
   TerminalInputDecoder,
-  type InputParserEvent,
+  type InputEvent,
   type InputTextEvent,
 } from "../../src/host/index.ts";
 
 const ESC = String.fromCharCode(0x1b);
 const encoder = new TextEncoder();
 
-function textEvents(events: readonly InputParserEvent[]): readonly InputTextEvent[] {
+function textEvents(events: readonly InputEvent[]): readonly InputTextEvent[] {
   return events.filter((event): event is InputTextEvent => event.type === "text");
 }
 
-function feedOneByteAtATime(input: Uint8Array): readonly InputParserEvent[] {
+function feedOneByteAtATime(input: Uint8Array): readonly InputEvent[] {
   const parser = new TerminalInputDecoder();
-  const events: InputParserEvent[] = [];
+  const events: InputEvent[] = [];
   for (let index = 0; index < input.byteLength; index += 1) {
     events.push(...parser.feed(input.slice(index, index + 1), { atMs: index + 1 }));
   }

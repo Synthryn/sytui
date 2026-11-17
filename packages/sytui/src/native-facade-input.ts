@@ -1,6 +1,6 @@
 import type {
   InputInteractionReceipt,
-  InputParserEvent,
+  InputEvent,
   NativeInputAdmission,
   NativeInputFeedAcknowledgement,
   NativeInputRecord,
@@ -30,7 +30,7 @@ export interface PendingNativeInput {
   /** Native admission identifier is returned atomically with the count. */
   admissionId: string | null;
   readonly admissionContext: NativeInputAdmissionContext | null;
-  readonly events: InputParserEvent[];
+  readonly events: InputEvent[];
   readonly receipts: InputInteractionReceipt[];
   readonly resolve: (result: NodeTerminalNativeInputResult) => void;
   readonly reject: (error: unknown) => void;
@@ -44,7 +44,7 @@ export interface PendingNativeInput {
 
 export interface PendingNativeInputEntry {
   readonly sourceIndex: number;
-  readonly event: InputParserEvent | null;
+  readonly event: InputEvent | null;
   readonly admissionId: string | null;
   readonly contextMatch: boolean;
   receipt: InputInteractionReceipt | null;
@@ -614,7 +614,7 @@ function pendingEntryBelongsToRead(
   return entry.admissionId === pending.admissionId;
 }
 
-function nativeReadEvent(event: SemanticEvent, routeGeneration: string): InputParserEvent | null {
+function nativeReadEvent(event: SemanticEvent, routeGeneration: string): InputEvent | null {
   switch (event.kind) {
     case "key": {
       const key = nativeKeyParts(event);

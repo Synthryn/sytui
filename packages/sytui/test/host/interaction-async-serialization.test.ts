@@ -15,11 +15,7 @@ import {
   InputInteractionHost,
   type InputInteractionAsyncTextHandler,
 } from "../../src/host/interaction-host.ts";
-import type {
-  InputMouseEvent,
-  InputParserEvent,
-  InputTextEvent,
-} from "../../src/host/input-parser-types.ts";
+import type { InputMouseEvent, InputEvent, InputTextEvent } from "../../src/host/input-types.ts";
 
 interface Deferred<Value> {
   readonly promise: Promise<Value>;
@@ -62,7 +58,7 @@ function pointerPress(routeGeneration = "0"): InputMouseEvent {
   };
 }
 
-function control(routeGeneration: string): InputParserEvent {
+function control(routeGeneration: string): InputEvent {
   return {
     type: "control",
     kind: "c0",

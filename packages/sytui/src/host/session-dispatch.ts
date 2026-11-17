@@ -1,9 +1,4 @@
-import type {
-  InputParserEvent,
-  InputParserFeedOptions,
-  InputParserFeedResult,
-  InputParserSignal,
-} from "./index.ts";
+import type { InputEvent, InputFeedOptions, InputFeedResult, InputSignal } from "./index.ts";
 import type { WriterSnapshot } from "./writer.ts";
 import {
   createSessionOutputReceipt,
@@ -22,7 +17,7 @@ import {
 } from "./session-validation.ts";
 import * as sessionScreen from "./session-screen.ts";
 
-export function advanceInput(runtime: SessionRuntime, atMs: number): readonly InputParserEvent[] {
+export function advanceInput(runtime: SessionRuntime, atMs: number): readonly InputEvent[] {
   assertInteractive(runtime);
   return runtime.parser.advance?.(atMs) ?? [];
 }
@@ -30,14 +25,14 @@ export function advanceInput(runtime: SessionRuntime, atMs: number): readonly In
 export function feedInput(
   runtime: SessionRuntime,
   input: Uint8Array | string,
-  options: InputParserFeedOptions = {},
-): InputParserFeedResult {
+  options: InputFeedOptions = {},
+): InputFeedResult {
   assertInteractive(runtime);
   if (options.routeGeneration !== undefined) assertRoute(runtime, options.routeGeneration);
   return runtime.parser.feed(input, { ...options, routeGeneration: runtime.routeGeneration.value });
 }
 
-export function eof(runtime: SessionRuntime, atMs?: number): readonly InputParserEvent[] {
+export function eof(runtime: SessionRuntime, atMs?: number): readonly InputEvent[] {
   assertInteractive(runtime);
   return runtime.parser.eof(atMs);
 }
@@ -47,7 +42,7 @@ export function compositionEnd(
   text: string,
   cursor?: number,
   atMs?: number,
-): readonly InputParserEvent[] {
+): readonly InputEvent[] {
   assertInteractive(runtime);
   const parser = runtime.parser;
   if (parser.compositionEnd === undefined) {
@@ -66,7 +61,7 @@ export function compositionStart(
   preedit = "",
   cursor?: number,
   atMs?: number,
-): readonly InputParserEvent[] {
+): readonly InputEvent[] {
   assertInteractive(runtime);
   const parser = runtime.parser;
   if (parser.compositionStart === undefined) {
@@ -85,7 +80,7 @@ export function compositionUpdate(
   preedit: string,
   cursor?: number,
   atMs?: number,
-): readonly InputParserEvent[] {
+): readonly InputEvent[] {
   assertInteractive(runtime);
   const parser = runtime.parser;
   if (parser.compositionUpdate === undefined) {
@@ -99,10 +94,7 @@ export function compositionUpdate(
   return parser.compositionUpdate(preedit, cursor, atMs);
 }
 
-export function compositionCancel(
-  runtime: SessionRuntime,
-  atMs?: number,
-): readonly InputParserEvent[] {
+export function compositionCancel(runtime: SessionRuntime, atMs?: number): readonly InputEvent[] {
   assertInteractive(runtime);
   const parser = runtime.parser;
   if (parser.compositionCancel === undefined) {
@@ -121,7 +113,7 @@ export function resize(
   columns: number,
   rows: number,
   atMs?: number,
-): readonly InputParserEvent[] {
+): readonly InputEvent[] {
   assertInteractive(runtime);
   const events = runtime.parser.resize(columns, rows, atMs);
   if (hasEvent(events, "resize")) runtime.invalidateBaseline();
@@ -130,9 +122,9 @@ export function resize(
 
 export function signal(
   runtime: SessionRuntime,
-  signalValue: InputParserSignal,
+  signalValue: InputSignal,
   atMs?: number,
-): readonly InputParserEvent[] {
+): readonly InputEvent[] {
   assertInteractive(runtime);
   const events = runtime.parser.signal(signalValue, atMs);
   if (signalValue === "window-change" && hasEvent(events, "signal")) {
@@ -145,7 +137,7 @@ export function beginRoute(
   runtime: SessionRuntime,
   routeGeneration: string,
   options: Readonly<{ readonly atMs?: number }> = {},
-): readonly InputParserEvent[] {
+): readonly InputEvent[] {
   assertInteractive(runtime);
   const nextGeneration = validateRouteGeneration(routeGeneration);
   const events = runtime.parser.beginRoute(nextGeneration, options);

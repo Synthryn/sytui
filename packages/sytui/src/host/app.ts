@@ -32,7 +32,7 @@ import type {
 import { getRenderPublicationControl } from "./render-publication-control.ts";
 import { type InputInteractionHost, type InputInteractionReceipt } from "./interaction-host.ts";
 import type { CellFrame, ResourceProfile, TerminalTransaction } from "../spec/index.ts";
-import type { InputParserEvent } from "./index.ts";
+import type { InputEvent } from "./index.ts";
 import {
   ReentrantQueueWaitError,
   getInteractionHandlerCause,
@@ -74,9 +74,9 @@ export interface TerminalAppInputRouteIdentity {
 }
 
 export type TerminalAppInputAdmissionPolicy = (
-  events: readonly InputParserEvent[],
+  events: readonly InputEvent[],
   route: TerminalAppInputRouteIdentity,
-) => readonly InputParserEvent[];
+) => readonly InputEvent[];
 
 export interface TerminalAppRequestRenderOptions {
   /**
@@ -658,7 +658,7 @@ export class TerminalApp {
   }
 
   private async routeInput(
-    events: readonly InputParserEvent[],
+    events: readonly InputEvent[],
     lifecycleGeneration: number,
   ): Promise<readonly InputInteractionReceipt[]> {
     const results = await rejectInteractionOnAbort(

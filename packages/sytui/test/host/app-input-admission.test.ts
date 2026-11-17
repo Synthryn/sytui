@@ -17,7 +17,7 @@ import {
   type NodeTerminalHandle,
   type PosixTtyRouteConfiguration,
   type TerminalAppInputRouteIdentity,
-  type InputParserEvent,
+  type InputEvent,
   type TerminalAppInputAdmissionPolicy,
 } from "../../src/host/index.ts";
 import { frame } from "./frame-fixture.ts";
@@ -138,9 +138,9 @@ function routeConfiguration(routeEvidence: RouteEvidence): PosixTtyRouteConfigur
 }
 
 function removeUnacknowledgedNativePointers(
-  events: readonly InputParserEvent[],
+  events: readonly InputEvent[],
   currentRoute: TerminalAppInputRouteIdentity,
-): readonly InputParserEvent[] {
+): readonly InputEvent[] {
   const admission: Readonly<{
     readonly owner: "host" | "native";
     readonly lease: "acknowledged" | "not-required" | "unacknowledged";

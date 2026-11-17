@@ -1,5 +1,5 @@
 import type { InteractionError } from "../core/index.ts";
-import type { InputMouseEvent } from "./input-parser-types.ts";
+import type { InputMouseEvent } from "./input-types.ts";
 
 export const MULTI_CONTACT_POINTER_ERROR: InteractionError = Object.freeze({
   code: "interaction-pointer-invalid",

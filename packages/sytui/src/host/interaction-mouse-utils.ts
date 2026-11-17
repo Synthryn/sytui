@@ -4,7 +4,7 @@ import {
   type PointerButton,
   type PointerEventMetadata,
 } from "../core/index.ts";
-import type { InputMouseEvent } from "./input-parser-types.ts";
+import type { InputMouseEvent } from "./input-types.ts";
 import { invokeInputAsync, invokeInputSync } from "./interaction-handlers.ts";
 import {
   createCommandContext,

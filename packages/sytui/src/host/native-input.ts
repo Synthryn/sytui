@@ -11,12 +11,12 @@ import type {
   InputKeyEvent,
   InputModifier,
   InputMouseEvent,
-  InputParserErrorEvent,
-  InputParserEvent,
+  InputErrorEvent,
+  InputEvent,
   InputReplyEvent,
   InputResizeEvent,
   InputTextEvent,
-} from "./input-parser-types.ts";
+} from "./input-types.ts";
 import { isNativeUint8Array } from "./native-safe.ts";
 import { attachNativeRecordHitTest, nativeInputOffset } from "./native-input-private.ts";
 
@@ -475,7 +475,7 @@ export function nativeHitTestReceipt(
   });
 }
 
-function nativeInputRecord(
+export function nativeInputRecord(
   raw: unknown,
   artifactPath: string,
   invalid: NativeInputInvalid,
@@ -513,19 +513,6 @@ function nativeInputRecord(
   });
   if (hitTest !== undefined) attachNativeRecordHitTest(record, hitTest);
   return record;
-}
-
-/** Decodes the records a native parser operation returned into host input events. */
-export function nativeParserEvents(
-  raw: unknown,
-  artifactPath: string,
-  invalid: NativeInputInvalid,
-): readonly InputParserEvent[] {
-  if (!Array.isArray(raw))
-    throw invalid("the artifact returned non-array parser events", artifactPath);
-  return Object.freeze(
-    raw.map((record: unknown) => nativeInputRecord(record, artifactPath, invalid).event),
-  );
 }
 
 function parserTextEvent(
@@ -696,7 +683,7 @@ function parserSignalEvent(
   routeGeneration: string,
   artifactPath: string,
   invalid: NativeInputInvalid,
-): InputParserEvent {
+): InputEvent {
   return Object.freeze({
     type: "signal",
     signal: enumValue(
@@ -749,7 +736,7 @@ function parserErrorEvent(
   routeGeneration: string,
   artifactPath: string,
   invalid: NativeInputInvalid,
-): InputParserErrorEvent {
+): InputErrorEvent {
   const expected = stringArray(raw.expected, "expected", artifactPath, invalid);
   const received = stringArray(raw.received, "received", artifactPath, invalid);
   return Object.freeze({
@@ -806,7 +793,7 @@ function parserEvent(
   routeGeneration: string,
   artifactPath: string,
   invalid: NativeInputInvalid,
-): InputParserEvent {
+): InputEvent {
   switch (kind) {
     case "text":
       return parserTextEvent(raw, routeGeneration, artifactPath, invalid);

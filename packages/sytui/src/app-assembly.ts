@@ -5,7 +5,7 @@ import {
   DEFAULT_TERMINAL_DIMENSIONS,
   parseTerminalDimensions,
   readStreamDimensions,
-  type InputParserLimits,
+  type InputLimits,
   type InputInteractionHostOptions,
   type InputInteractionArtifactSnapshot,
   type NativeAppliedCommit,
@@ -330,7 +330,7 @@ export interface PublicAppAssemblyRequest<State> {
   readonly onAcceptedAppliedCommit?: (commit: NativeAppliedCommit | null) => void;
   readonly onAcceptedMotionCommit?: (commit: NativeAppliedCommit) => void;
   readonly onRead: ((receipt: NodeHostReadReceipt) => void) | undefined;
-  readonly parserLimits: Readonly<Partial<InputParserLimits>> | undefined;
+  readonly parserLimits: Readonly<Partial<InputLimits>> | undefined;
   readonly renderRoot: SytuiRenderRoot;
   readonly source: FrameSource<State>;
   readonly styleEnvironment: PublicTypes.StyleEnvironment | undefined;
@@ -499,7 +499,7 @@ interface PublicNodeAssemblyRequest<State> {
   readonly screenMode?: SytuiAdvancedAppOptions["screenMode"];
   readonly footerHeight?: SytuiAdvancedAppOptions["footerHeight"];
   readonly externalOutputMode?: SytuiAdvancedAppOptions["externalOutputMode"];
-  readonly parserLimits: Readonly<Partial<InputParserLimits>> | undefined;
+  readonly parserLimits: Readonly<Partial<InputLimits>> | undefined;
   readonly rawMode?: boolean;
   readonly renderRoot: SytuiRenderRoot;
   readonly resourceProfile: ReturnType<typeof normalizeTerminalResourceProfile>;

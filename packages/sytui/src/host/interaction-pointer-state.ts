@@ -8,11 +8,7 @@ import {
   type PointerOutcome,
   type PointerRouter,
 } from "../core/index.ts";
-import type {
-  InputMouseEvent,
-  InputMouseButton,
-  InputPointerDevice,
-} from "./input-parser-types.ts";
+import type { InputMouseEvent, InputMouseButton, InputPointerDevice } from "./input-types.ts";
 
 export interface ActivePointerState {
   readonly routeGeneration: string;

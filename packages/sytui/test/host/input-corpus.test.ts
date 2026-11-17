@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { TerminalInputDecoder, type InputParserEvent } from "../../src/host/index.ts";
+import { TerminalInputDecoder, type InputEvent } from "../../src/host/index.ts";
 
 const ESC = String.fromCharCode(0x1b);
 const textEncoder = new TextEncoder();
@@ -8,15 +8,15 @@ const textEncoder = new TextEncoder();
 interface InputCorpusCase {
   readonly name: string;
   readonly input: Uint8Array;
-  readonly expected: readonly InputParserEvent[];
+  readonly expected: readonly InputEvent[];
   readonly splitAt: readonly number[];
 }
 
-function text(textValue: string): InputParserEvent {
+function text(textValue: string): InputEvent {
   return { type: "text", text: textValue, routeGeneration: "0" };
 }
 
-function control(command: string): InputParserEvent {
+function control(command: string): InputEvent {
   return {
     type: "control",
     kind: "csi",
@@ -30,9 +30,9 @@ function bytes(value: string): Uint8Array {
   return textEncoder.encode(value);
 }
 
-function parseChunks(input: Uint8Array, splitAt: readonly number[]): readonly InputParserEvent[] {
+function parseChunks(input: Uint8Array, splitAt: readonly number[]): readonly InputEvent[] {
   const parser = new TerminalInputDecoder();
-  const events: InputParserEvent[] = [];
+  const events: InputEvent[] = [];
   const boundaries = [...splitAt, input.byteLength];
   let start = 0;
   for (const end of boundaries) {
@@ -42,17 +42,17 @@ function parseChunks(input: Uint8Array, splitAt: readonly number[]): readonly In
   return events;
 }
 
-function parseOneByteAtATime(input: Uint8Array): readonly InputParserEvent[] {
+function parseOneByteAtATime(input: Uint8Array): readonly InputEvent[] {
   const parser = new TerminalInputDecoder();
-  const events: InputParserEvent[] = [];
+  const events: InputEvent[] = [];
   for (let index = 0; index < input.byteLength; index += 1) {
     events.push(...parser.feed(input.slice(index, index + 1), { atMs: index + 1 }));
   }
   return events;
 }
 
-function coalesceText(events: readonly InputParserEvent[]): readonly InputParserEvent[] {
-  const result: InputParserEvent[] = [];
+function coalesceText(events: readonly InputEvent[]): readonly InputEvent[] {
+  const result: InputEvent[] = [];
   for (const event of events) {
     const previous = result[result.length - 1];
     if (event.type === "text" && previous?.type === "text") {

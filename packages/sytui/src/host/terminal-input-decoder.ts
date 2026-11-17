@@ -1,11 +1,11 @@
 import type {
-  InputParserEvent,
-  InputParserFeedOptions,
-  InputParserFeedResult,
-  InputParserLimits,
-  InputParserSignal,
-} from "./input-parser-types.ts";
-import { nativeParserEvents } from "./native-input.ts";
+  InputEvent,
+  InputFeedOptions,
+  InputFeedResult,
+  InputLimits,
+  InputSignal,
+} from "./input-types.ts";
+import { nativeInputRecord } from "./native-input.ts";
 import { loadNativeBinding } from "./native-loader.ts";
 import { invalidNativeArtifact } from "./native-loader-error.ts";
 import type { NativeInputParserHandle } from "./native-session-types.ts";
@@ -13,8 +13,8 @@ import type { NativeInputParserHandle } from "./native-session-types.ts";
 const ENCODER = new TextEncoder();
 
 /** An event array that also carries the feed's byte accounting without enumerable extras. */
-class FeedResult extends Array<InputParserEvent> implements InputParserFeedResult {
-  declare readonly events: readonly InputParserEvent[];
+class FeedResult extends Array<InputEvent> implements InputFeedResult {
+  declare readonly events: readonly InputEvent[];
   declare readonly acceptedBytes: number;
   declare readonly remainder: Uint8Array;
 
@@ -22,7 +22,7 @@ class FeedResult extends Array<InputParserEvent> implements InputParserFeedResul
     return Array;
   }
 
-  constructor(events: readonly InputParserEvent[], acceptedBytes: number, remainder: Uint8Array) {
+  constructor(events: readonly InputEvent[], acceptedBytes: number, remainder: Uint8Array) {
     super(...events);
     Object.defineProperties(this, {
       events: { value: this, enumerable: false },
@@ -35,12 +35,19 @@ class FeedResult extends Array<InputParserEvent> implements InputParserFeedResul
 const ARTIFACT = "NativeInputParser";
 
 export interface TerminalInputDecoderOptions {
-  readonly limits?: Readonly<Partial<InputParserLimits>>;
+  readonly limits?: Readonly<Partial<InputLimits>>;
   readonly routeGeneration?: string;
 }
 
 function invalid(message: string): Error {
   return invalidNativeArtifact(message, ARTIFACT);
+}
+
+function nativeParserEvents(raw: unknown): readonly InputEvent[] {
+  if (!Array.isArray(raw)) throw invalid("the artifact returned non-array parser events");
+  return Object.freeze(
+    raw.map((record: unknown) => nativeInputRecord(record, ARTIFACT, invalid).event),
+  );
 }
 
 /**
@@ -73,7 +80,7 @@ export class TerminalInputDecoder {
     });
   }
 
-  get limits(): Readonly<Pick<InputParserLimits, "maxInputBytes" | "sequenceTimeoutMs">> {
+  get limits(): Readonly<Pick<InputLimits, "maxInputBytes" | "sequenceTimeoutMs">> {
     return Object.freeze({
       maxInputBytes: this.#native.maxInputBytes,
       sequenceTimeoutMs: this.#native.sequenceTimeoutMs,
@@ -84,52 +91,52 @@ export class TerminalInputDecoder {
     return this.#native.pendingDeadlineAtMs() ?? null;
   }
 
-  feed(input: Uint8Array | string, options: InputParserFeedOptions = {}): InputParserFeedResult {
+  feed(input: Uint8Array | string, options: InputFeedOptions = {}): InputFeedResult {
     const bytes = typeof input === "string" ? ENCODER.encode(input) : input;
     const batch = this.#native.feed(bytes, this.#time(options.atMs), options.routeGeneration);
     return new FeedResult(
-      nativeParserEvents(batch.events, ARTIFACT, invalid),
+      nativeParserEvents(batch.events),
       batch.accepted,
       new Uint8Array(batch.remainder),
     );
   }
 
-  advance(atMs: number): readonly InputParserEvent[] {
+  advance(atMs: number): readonly InputEvent[] {
     return this.#events(this.#native.advance(this.#time(atMs)));
   }
 
-  eof(atMs?: number): readonly InputParserEvent[] {
+  eof(atMs?: number): readonly InputEvent[] {
     return this.#events(this.#native.eof(this.#time(atMs)));
   }
 
-  resize(columns: number, rows: number, atMs?: number): readonly InputParserEvent[] {
+  resize(columns: number, rows: number, atMs?: number): readonly InputEvent[] {
     return this.#events(this.#native.resize(columns, rows, this.#time(atMs)));
   }
 
-  signal(signal: InputParserSignal, atMs?: number): readonly InputParserEvent[] {
+  signal(signal: InputSignal, atMs?: number): readonly InputEvent[] {
     return this.#events(this.#native.signal(signal, this.#time(atMs)));
   }
 
-  compositionStart(preedit = "", cursor = 0, atMs?: number): readonly InputParserEvent[] {
+  compositionStart(preedit = "", cursor = 0, atMs?: number): readonly InputEvent[] {
     return this.#composition("start", preedit, cursor, atMs);
   }
 
-  compositionUpdate(preedit: string, cursor = 0, atMs?: number): readonly InputParserEvent[] {
+  compositionUpdate(preedit: string, cursor = 0, atMs?: number): readonly InputEvent[] {
     return this.#composition("update", preedit, cursor, atMs);
   }
 
-  compositionEnd(text: string, cursor = text.length, atMs?: number): readonly InputParserEvent[] {
+  compositionEnd(text: string, cursor = text.length, atMs?: number): readonly InputEvent[] {
     return this.#composition("end", text, cursor, atMs);
   }
 
-  compositionCancel(atMs?: number): readonly InputParserEvent[] {
+  compositionCancel(atMs?: number): readonly InputEvent[] {
     return this.#composition("cancel", "", 0, atMs);
   }
 
   beginRoute(
     routeGeneration: string,
     options: Readonly<{ readonly atMs?: number }> = {},
-  ): readonly InputParserEvent[] {
+  ): readonly InputEvent[] {
     return this.#events(this.#native.beginRoute(routeGeneration, this.#time(options.atMs)));
   }
 
@@ -142,12 +149,12 @@ export class TerminalInputDecoder {
     preedit: string,
     cursor: number,
     atMs: number | undefined,
-  ): readonly InputParserEvent[] {
+  ): readonly InputEvent[] {
     return this.#events(this.#native.composition(phase, preedit, cursor, this.#time(atMs)));
   }
 
-  #events(raw: unknown): readonly InputParserEvent[] {
-    return nativeParserEvents(raw, ARTIFACT, invalid);
+  #events(raw: unknown): readonly InputEvent[] {
+    return nativeParserEvents(raw);
   }
 
   /** Timestamps default to the last one seen; a backwards value is the native parser's to reject. */

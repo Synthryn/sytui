@@ -22,7 +22,7 @@ import {
   type PointerEventMetadata,
   type PointerOutcome,
 } from "../core/index.ts";
-import type { InputParserEvent } from "./index.ts";
+import type { InputEvent } from "./index.ts";
 import {
   type InputInteractionArtifactPreparation,
   type InputInteractionArtifactSnapshot,
@@ -688,7 +688,7 @@ export class InputInteractionHost {
     return this.admissionFailure() ?? this.#operations.commitArtifacts(preparation);
   }
 
-  dispatch(event: InputParserEvent): InteractionResult<InputInteractionReceipt> {
+  dispatch(event: InputEvent): InteractionResult<InputInteractionReceipt> {
     return this.synchronously(() => dispatchHostEvent(this.dispatchContext(), event));
   }
 
@@ -707,9 +707,7 @@ export class InputInteractionHost {
     }
   }
 
-  async dispatchAsync(
-    event: InputParserEvent,
-  ): Promise<InteractionResult<InputInteractionReceipt>> {
+  async dispatchAsync(event: InputEvent): Promise<InteractionResult<InputInteractionReceipt>> {
     assertInteractionQueueWait(this.#dispatchAbort.signal, "dispatchAsync");
     const finalization = getRenderPublicationControl(this).finalization();
     if (finalization !== null) await finalization;
@@ -740,7 +738,7 @@ export class InputInteractionHost {
   }
 
   dispatchBatch(
-    events: readonly InputParserEvent[],
+    events: readonly InputEvent[],
   ): readonly InteractionResult<InputInteractionReceipt>[] {
     const denied = this.admissionFailure();
     if (denied !== null) return Object.freeze(events.map(() => denied));
@@ -756,7 +754,7 @@ export class InputInteractionHost {
   }
 
   async dispatchBatchAsync(
-    events: readonly InputParserEvent[],
+    events: readonly InputEvent[],
   ): Promise<readonly InteractionResult<InputInteractionReceipt>[]> {
     assertInteractionQueueWait(this.#dispatchAbort.signal, "dispatchBatchAsync");
     const finalization = getRenderPublicationControl(this).finalization();
@@ -787,7 +785,7 @@ export class InputInteractionHost {
     return operation;
   }
 
-  private ignoredReceipt(event: InputParserEvent): InteractionResult<InputInteractionReceipt> {
+  private ignoredReceipt(event: InputEvent): InteractionResult<InputInteractionReceipt> {
     return ignoredInteractionReceipt(event, this.#receipt);
   }
 

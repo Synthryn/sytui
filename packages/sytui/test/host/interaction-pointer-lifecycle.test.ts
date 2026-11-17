@@ -7,7 +7,7 @@ import {
   type InputInteractionAsyncCommandHandler,
   type InputMouseEvent,
   type InputInteractionCommandHandler,
-  type InputParserEvent,
+  type InputEvent,
 } from "../../src/host/index.ts";
 import { createWheelBurst } from "../../src/host/interaction-wheel.ts";
 
@@ -215,7 +215,7 @@ describe("SyTUI pointer lifecycle host bridge", () => {
       invocations.push(invocation);
     });
 
-    const press: InputParserEvent[] = [
+    const press: InputEvent[] = [
       {
         type: "mouse",
         action: "press",
@@ -247,7 +247,7 @@ describe("SyTUI pointer lifecycle host bridge", () => {
         },
       },
     });
-    const cancel: InputParserEvent[] = [
+    const cancel: InputEvent[] = [
       {
         type: "mouse",
         action: "cancel",
@@ -372,7 +372,7 @@ describe("SyTUI pointer lifecycle host bridge", () => {
   });
 
   it("awaits one async drag cancellation on focus loss, route change, and suspend", async () => {
-    const cancellationEvents: readonly InputParserEvent[] = [
+    const cancellationEvents: readonly InputEvent[] = [
       { type: "focus", focused: false, routeGeneration: "0" },
       { type: "control", kind: "c0", command: "x", recognized: false, routeGeneration: "next" },
       { type: "signal", signal: "suspend", routeGeneration: "0" },

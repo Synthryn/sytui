@@ -4,10 +4,10 @@ import type {
   InputControlEvent,
   InputKeyEvent,
   InputMouseEvent,
-  InputParserEvent,
+  InputEvent,
   InputReplyEvent,
   InputResizeEvent,
-} from "./input-parser-types.ts";
+} from "./input-types.ts";
 import type { SemanticEvent, SemanticEventTarget } from "./event-decoder.ts";
 
 const MAX_NATIVE_POINTER_ID = 0x7fffffff;
@@ -99,7 +99,7 @@ function nativeMouseEvent(
 function nativeFocusEvent(
   event: Extract<SemanticEvent, { readonly kind: "focus" }>,
   routeGeneration: string,
-): InputParserEvent {
+): InputEvent {
   return Object.freeze({ type: "focus", focused: event.focused, routeGeneration });
 }
 
@@ -115,7 +115,7 @@ function nativeResizeEvent(
   });
 }
 
-export function nativeInputEvent(event: SemanticEvent, routeGeneration: string): InputParserEvent {
+export function nativeInputEvent(event: SemanticEvent, routeGeneration: string): InputEvent {
   switch (event.kind) {
     case "key":
       return nativeKeyEvent(event, routeGeneration);

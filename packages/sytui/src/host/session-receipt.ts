@@ -1,9 +1,9 @@
 import type {
-  InputParserEvent,
-  InputParserFeedOptions,
-  InputParserFeedResult,
-  InputParserLimits,
-  InputParserSignal,
+  InputEvent,
+  InputFeedOptions,
+  InputFeedResult,
+  InputLimits,
+  InputSignal,
 } from "./index.ts";
 import {
   ModeLeaseManager,
@@ -35,21 +35,21 @@ export type TerminalSessionState =
 export type SessionRecoveryState = "full-frame-required" | "none";
 
 export interface SessionParser {
-  readonly limits?: Readonly<Pick<InputParserLimits, "maxInputBytes" | "sequenceTimeoutMs">>;
+  readonly limits?: Readonly<Pick<InputLimits, "maxInputBytes" | "sequenceTimeoutMs">>;
   readonly pendingDeadlineAtMs?: number | null;
-  advance?(atMs: number): readonly InputParserEvent[];
-  compositionStart?(preedit?: string, cursor?: number, atMs?: number): readonly InputParserEvent[];
-  compositionUpdate?(preedit: string, cursor?: number, atMs?: number): readonly InputParserEvent[];
-  compositionEnd?(text: string, cursor?: number, atMs?: number): readonly InputParserEvent[];
-  compositionCancel?(atMs?: number): readonly InputParserEvent[];
-  feed(input: Uint8Array | string, options?: InputParserFeedOptions): InputParserFeedResult;
-  eof(atMs?: number): readonly InputParserEvent[];
-  resize(columns: number, rows: number, atMs?: number): readonly InputParserEvent[];
-  signal(signal: InputParserSignal, atMs?: number): readonly InputParserEvent[];
+  advance?(atMs: number): readonly InputEvent[];
+  compositionStart?(preedit?: string, cursor?: number, atMs?: number): readonly InputEvent[];
+  compositionUpdate?(preedit: string, cursor?: number, atMs?: number): readonly InputEvent[];
+  compositionEnd?(text: string, cursor?: number, atMs?: number): readonly InputEvent[];
+  compositionCancel?(atMs?: number): readonly InputEvent[];
+  feed(input: Uint8Array | string, options?: InputFeedOptions): InputFeedResult;
+  eof(atMs?: number): readonly InputEvent[];
+  resize(columns: number, rows: number, atMs?: number): readonly InputEvent[];
+  signal(signal: InputSignal, atMs?: number): readonly InputEvent[];
   beginRoute(
     routeGeneration: string,
     options?: Readonly<{ readonly atMs?: number }>,
-  ): readonly InputParserEvent[];
+  ): readonly InputEvent[];
   reset(): void;
 }
 
@@ -151,7 +151,7 @@ export class SessionRuntime {
     return this.parser.pendingDeadlineAtMs ?? null;
   }
 
-  get limits(): Readonly<Partial<Pick<InputParserLimits, "maxInputBytes" | "sequenceTimeoutMs">>> {
+  get limits(): Readonly<Partial<Pick<InputLimits, "maxInputBytes" | "sequenceTimeoutMs">>> {
     return this.parser.limits ?? {};
   }
 

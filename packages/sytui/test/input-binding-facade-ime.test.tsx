@@ -1,10 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { TextInputController } from "../src/controllers/index.ts";
-import {
-  TerminalInputDecoder,
-  type InputModifier,
-  type InputParserEvent,
-} from "../src/host/index.ts";
+import { TerminalInputDecoder, type InputModifier, type InputEvent } from "../src/host/index.ts";
 import { createElement } from "react";
 
 import { type SytuiTextInputController } from "../src/index.ts";
@@ -106,7 +102,7 @@ describe("public input facade editor routes", () => {
 
     await app.start();
     const parser = new TerminalInputDecoder({ routeGeneration: "1" });
-    const started: InputParserEvent = {
+    const started: InputEvent = {
       type: "text",
       text: "かな",
       composition: "start",
@@ -127,7 +123,7 @@ describe("public input facade editor routes", () => {
       selectionEnd: 2,
     });
 
-    const updated: InputParserEvent = {
+    const updated: InputEvent = {
       type: "text",
       text: "漢字",
       composition: "update",

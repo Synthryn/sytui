@@ -7,7 +7,7 @@ import type {
   CapabilityObservation,
   CapabilityObservationReceipt,
 } from "./capability.ts";
-import type { InputParserEvent as ParserEvent } from "./input-parser-types.ts";
+import type { InputEvent as ParserEvent } from "./input-types.ts";
 import type {
   ModeController,
   ModeLeaseManager,

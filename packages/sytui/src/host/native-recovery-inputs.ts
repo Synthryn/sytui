@@ -312,7 +312,7 @@ function isNativeInputRecord(value: unknown): value is NativeInputRecord {
     isRecord(value) &&
     isNonEmptyString(value.sequence) &&
     isNonEmptyString(value.routeGeneration) &&
-    isInputParserEvent(value.event) &&
+    isInputEvent(value.event) &&
     (value.target === null ||
       (isRecord(value.target) &&
         isNonEmptyString(value.target.session) &&
@@ -336,7 +336,7 @@ function isNativeInputAdmission(value: unknown): value is NativeInputAdmission {
   );
 }
 
-function isInputParserEvent(value: unknown): boolean {
+function isInputEvent(value: unknown): boolean {
   if (!isRecord(value) || typeof value.type !== "string") return false;
   return isNonEmptyString(value.routeGeneration);
 }

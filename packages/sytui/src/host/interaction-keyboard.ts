@@ -7,7 +7,7 @@ import {
   type PointerOutcome,
 } from "../core/index.ts";
 import type { InputInteractionReceipt, InputInteractionRoute } from "./interaction-host.ts";
-import type { InputParserEvent } from "./input-parser-types.ts";
+import type { InputEvent } from "./input-types.ts";
 import type { InputKeyEvent, InputPasteEvent, InputTextEvent } from "./index.ts";
 import { createCommandContext } from "./interaction-dispatch-support.ts";
 import {
@@ -50,7 +50,7 @@ type PasteReceipt<Value> = (
   keyboard: null,
 ) => InteractionResult<Value>;
 type InteractionReceipt<Value> = (
-  event: InputParserEvent,
+  event: InputEvent,
   route: InputInteractionRoute,
   handled: boolean,
   targetId: bigint | null,

@@ -1,5 +1,5 @@
 import type { CapabilityLedger, CapabilityLedgerSnapshot } from "./capability.ts";
-import type { InputCompositionPhase, InputParserEvent, InputParserSignal } from "./index.ts";
+import type { InputCompositionPhase, InputEvent, InputSignal } from "./index.ts";
 import type { InputInteractionReceipt } from "./interaction-host.ts";
 import type {
   PlatformAdapter,
@@ -92,9 +92,7 @@ export interface NodeTerminalNativeInputIngress {
   /** Admit physical EOF through the same native parser owner. */
   readonly eof?: () => void | Promise<NodeTerminalNativeInputResult | void>;
   /** Admit a normalized process signal through the native parser owner. */
-  readonly signal?: (
-    signal: InputParserSignal,
-  ) => void | Promise<NodeTerminalNativeInputResult | void>;
+  readonly signal?: (signal: InputSignal) => void | Promise<NodeTerminalNativeInputResult | void>;
   /** Admit a host-native IME composition phase through the native parser owner. */
   readonly composition?: (
     phase: InputCompositionPhase,
@@ -112,7 +110,7 @@ export interface NativeInputDeadline {
 
 /** Events already routed by the native bridge for one physical read. */
 export interface NodeTerminalNativeInputResult {
-  readonly events: readonly InputParserEvent[];
+  readonly events: readonly InputEvent[];
   readonly receipts: readonly InputInteractionReceipt[];
 }
 
@@ -234,7 +232,7 @@ export interface NodeTerminalHostSnapshot {
 
 export interface NodeHostReadReceipt {
   readonly error: NodeTerminalHostError | null;
-  readonly events: readonly InputParserEvent[];
+  readonly events: readonly InputEvent[];
   /** Internal marker for events routed before the host returned the receipt. */
   readonly nativeRouted?: true;
   /** Interaction receipts produced while routing native events. */

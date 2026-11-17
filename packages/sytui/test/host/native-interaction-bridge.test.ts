@@ -23,7 +23,7 @@ import {
   NativeInteractionRouteBridge,
   type InputInteractionArtifactSnapshot,
   type InputInteractionReceipt,
-  type InputParserEvent,
+  type InputEvent,
   type NativeInputAdmission,
   type NativeInputRecord,
   type SemanticEventBatch,
@@ -170,7 +170,7 @@ function queuedNativeRouteFixture(kind: "records" | "semantic", change: "superse
   };
 }
 
-function text(value: string): InputParserEvent {
+function text(value: string): InputEvent {
   return { type: "text", text: value, routeGeneration: "native-source" };
 }
 
@@ -211,11 +211,11 @@ function focusedArtifacts(
   };
 }
 
-function enter(): InputParserEvent {
+function enter(): InputEvent {
   return { type: "key", key: "Enter", modifiers: [], routeGeneration: "native-source" };
 }
 
-function arrow(): InputParserEvent {
+function arrow(): InputEvent {
   return { type: "key", key: "ArrowRight", modifiers: [], routeGeneration: "native-source" };
 }
 
@@ -300,7 +300,7 @@ describe("native interaction route bridge", () => {
   it("routes every lossless native parser record through typed receipts", async () => {
     const { bridge } = bridgeFixture();
     expect(bridge.publish(evidence())).toEqual({ ok: true, value: true });
-    const events: InputParserEvent[] = [
+    const events: InputEvent[] = [
       { type: "text", text: "typed", routeGeneration: "native-source" },
       {
         type: "key",
@@ -523,7 +523,7 @@ describe("native interaction route bridge", () => {
       routeGeneration: "native-1",
     });
     expect(nativeBridge.publish(evidence())).toEqual({ ok: true, value: true });
-    const event: InputParserEvent = {
+    const event: InputEvent = {
       type: "mouse",
       action: "press",
       button: "primary",
@@ -540,7 +540,7 @@ describe("native interaction route bridge", () => {
     );
     expect(result).toMatchObject({ ok: true, value: { targetId: 2n } });
     expect(spy).not.toHaveBeenCalled();
-    const wheelEvent: InputParserEvent = {
+    const wheelEvent: InputEvent = {
       type: "mouse",
       action: "wheel",
       button: "none",
@@ -628,7 +628,7 @@ describe("native interaction route bridge", () => {
       [admitted(4, "9")],
     );
     expect(unknown).toMatchObject({ ok: false });
-    const press: InputParserEvent = {
+    const press: InputEvent = {
       type: "mouse",
       action: "press",
       button: "primary",
@@ -657,7 +657,7 @@ describe("native interaction route bridge", () => {
     });
     expect(host.replaceArtifacts(artifacts())).toEqual({ ok: true, value: true });
     const bridge = new NativeInteractionRouteBridge({ interaction: host, sessionGeneration: 1n });
-    const press: InputParserEvent = {
+    const press: InputEvent = {
       type: "mouse",
       action: "press",
       button: "primary",

@@ -5,7 +5,7 @@ import type {
   KeyboardOutcome,
   PointerOutcome,
 } from "../core/index.ts";
-import type { InputParserEvent } from "./index.ts";
+import type { InputEvent } from "./index.ts";
 import type { InputInteractionReceipt, InputInteractionRoute } from "./interaction-host.ts";
 
 export const SYNCHRONOUS_DISPATCH_BUSY_ERROR: InteractionError = Object.freeze({
@@ -29,9 +29,9 @@ export const CLOSED_DISPATCH_ERROR: InteractionError = Object.freeze({
 });
 
 export function ignoredInteractionReceipt(
-  event: InputParserEvent,
+  event: InputEvent,
   receipt: (
-    event: InputParserEvent,
+    event: InputEvent,
     route: InputInteractionRoute,
     handled: boolean,
     targetId: bigint | null,

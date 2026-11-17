@@ -3,7 +3,7 @@ import type {
   InputInteractionArtifactSnapshot,
   NativeInteractionEvidence,
   SemanticEvent,
-  InputParserEvent,
+  InputEvent,
   NativeInputRecord,
   NativeHitTestReceipt,
   NativeInputAdmission,
@@ -153,7 +153,7 @@ export function pointerEvent(
 
 export function nativeInputRecord(
   sequence: number,
-  event: InputParserEvent,
+  event: InputEvent,
   hitTest?: NativeHitTestReceipt | null,
 ): NativeInputRecord {
   const record = {

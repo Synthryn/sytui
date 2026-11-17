@@ -16,7 +16,7 @@ import type {
   InputInteractionRoute,
   InputKeyEvent,
   InputMouseEvent,
-  InputParserEvent,
+  InputEvent,
 } from "./index.ts";
 import type {
   InputInteractionAsyncPasteHandler,
@@ -56,7 +56,7 @@ import { ignoredInteractionReceipt } from "./interaction-host-validation.ts";
 import type { ValidatedNativeHitTest } from "./interaction-native-hit-test.ts";
 
 type Receipt = (
-  event: InputParserEvent,
+  event: InputEvent,
   route: InputInteractionRoute,
   handled: boolean,
   targetId: bigint | null,
@@ -135,7 +135,7 @@ export interface InteractionHostDispatchContext {
 
 export function dispatchHostEvent(
   context: InteractionHostDispatchContext,
-  event: InputParserEvent,
+  event: InputEvent,
 ): InteractionResult<InputInteractionReceipt> {
   const previousFocus = context.focus.state.focusedNodeId;
   const previousHover = hoverOwnerFor(context.pointer);
@@ -199,7 +199,7 @@ export function dispatchHostEvent(
 
 function currentDispatch(
   context: InteractionHostDispatchContext,
-  event: InputParserEvent,
+  event: InputEvent,
   generation: number,
 ): InteractionResult<InputInteractionReceipt> | null {
   const native = context.nativeScope?.validate();
@@ -211,7 +211,7 @@ function currentDispatch(
 
 export async function dispatchHostEventAsync(
   context: InteractionHostDispatchContext,
-  event: InputParserEvent,
+  event: InputEvent,
   dispatchGeneration: number,
 ): Promise<InteractionResult<InputInteractionReceipt>> {
   const previousNativeHitTest = context.nativeHitTest.get();
@@ -312,7 +312,7 @@ export async function dispatchHostEventAsync(
 
 export function dispatchHostBatch(
   context: InteractionHostDispatchContext,
-  events: readonly InputParserEvent[],
+  events: readonly InputEvent[],
 ): readonly InteractionResult<InputInteractionReceipt>[] {
   const results: InteractionResult<InputInteractionReceipt>[] = [];
   let index = 0;
@@ -351,7 +351,7 @@ export function dispatchHostBatch(
 
 export async function dispatchHostBatchAsync(
   context: InteractionHostDispatchContext,
-  events: readonly InputParserEvent[],
+  events: readonly InputEvent[],
   queueGeneration: number,
   dispatchGeneration: number,
 ): Promise<readonly InteractionResult<InputInteractionReceipt>[]> {

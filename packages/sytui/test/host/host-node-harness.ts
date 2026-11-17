@@ -18,9 +18,9 @@ import {
   TerminalSession,
   TerminalSessionError,
   type ActiveProbeSnapshot,
-  type InputParserEvent,
-  type InputParserFeedOptions,
-  type InputParserFeedResult,
+  type InputEvent,
+  type InputFeedOptions,
+  type InputFeedResult,
   type ModeController,
   type NodeHostTeardownScheduler,
   type NodeTerminalHandle,
@@ -126,8 +126,8 @@ export class OrderedProbeBroker extends ProbeBroker {
   }
 }
 
-export class StalledFeedResult extends Array<InputParserEvent> implements InputParserFeedResult {
-  declare readonly events: readonly InputParserEvent[];
+export class StalledFeedResult extends Array<InputEvent> implements InputFeedResult {
+  declare readonly events: readonly InputEvent[];
   declare readonly acceptedBytes: number;
   declare readonly remainder: Uint8Array;
 
@@ -135,7 +135,7 @@ export class StalledFeedResult extends Array<InputParserEvent> implements InputP
     return Array;
   }
 
-  constructor(events: readonly InputParserEvent[], acceptedBytes: number, remainder: Uint8Array) {
+  constructor(events: readonly InputEvent[], acceptedBytes: number, remainder: Uint8Array) {
     super(...events);
     Object.defineProperties(this, {
       events: { value: this, enumerable: false },
@@ -145,23 +145,17 @@ export class StalledFeedResult extends Array<InputParserEvent> implements InputP
   }
 }
 
-export class StalledInputParser extends TerminalInputDecoder {
-  override feed(
-    input: Uint8Array | string,
-    _options?: InputParserFeedOptions,
-  ): InputParserFeedResult {
+export class StalledInputDecoder extends TerminalInputDecoder {
+  override feed(input: Uint8Array | string, _options?: InputFeedOptions): InputFeedResult {
     const remainder = input instanceof Uint8Array ? input : new TextEncoder().encode(input);
     return new StalledFeedResult([], 0, remainder);
   }
 }
 
-export class CountingInputParser extends TerminalInputDecoder {
+export class CountingInputDecoder extends TerminalInputDecoder {
   feedCalls = 0;
 
-  override feed(
-    input: Uint8Array | string,
-    options?: InputParserFeedOptions,
-  ): InputParserFeedResult {
+  override feed(input: Uint8Array | string, options?: InputFeedOptions): InputFeedResult {
     this.feedCalls += 1;
     return super.feed(input, options);
   }

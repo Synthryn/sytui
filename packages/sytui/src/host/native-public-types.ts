@@ -1,10 +1,6 @@
 import type { AccessibilitySnapshot } from "../spec/index.ts";
 
-import type {
-  InputCompositionPhase,
-  InputParserEvent,
-  InputParserSignal,
-} from "./input-parser-types.ts";
+import type { InputCompositionPhase, InputEvent, InputSignal } from "./input-types.ts";
 import type { NativeArtifactIdentity } from "./native-artifact-identity.ts";
 import type { NativeSelectionOptions } from "./native-artifact.ts";
 import type { NativeCommitContext } from "./native-context.ts";
@@ -359,7 +355,7 @@ export interface NativeInputRecord {
   readonly routeGeneration: string;
   /** Native parser sequence-start byte offset; null when the event has no stream offset. */
   readonly inputOffset?: string | null;
-  readonly event: InputParserEvent;
+  readonly event: InputEvent;
   readonly target: NativeInputTarget | null;
 }
 
@@ -536,7 +532,7 @@ export interface NativeSessionHandle {
   /** Admit a native EOF record without handing bytes to a second parser. */
   readonly eof?: () => NativeInputFeedAcknowledgement;
   /** Admit a normalized native process signal. */
-  readonly signal?: (signal: InputParserSignal) => NativeInputFeedAcknowledgement;
+  readonly signal?: (signal: InputSignal) => NativeInputFeedAcknowledgement;
   /** Admit a native IME composition phase. */
   readonly composition?: (
     phase: InputCompositionPhase,

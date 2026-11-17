@@ -14,7 +14,7 @@ import {
   NativeInteractionRouteBridge,
   type InputInteractionHostOptions,
   type InputInteractionArtifactSnapshot,
-  type InputParserEvent,
+  type InputEvent,
   type InputInteractionReceipt,
   type SemanticEventBatch,
 } from "../../src/host/index.ts";
@@ -250,7 +250,7 @@ function completionInput(
   fixture: ReturnType<typeof authorityFixture>,
   type: "text" | "composition",
 ) {
-  const event: InputParserEvent =
+  const event: InputEvent =
     type === "text"
       ? { type: "text", text: "ab", routeGeneration: "native-1" }
       : {
@@ -542,7 +542,7 @@ describe("native interaction execution authority", () => {
 
   it("captures preparation ownership separately for queued admissions sharing an event", async () => {
     const fixture = authorityFixture();
-    const event: InputParserEvent = { type: "focus", focused: true, routeGeneration: "native-1" };
+    const event: InputEvent = { type: "focus", focused: true, routeGeneration: "native-1" };
     attachNativeDispatchGuard(
       event,
       () => ({ ok: true, value: true }),
@@ -1197,7 +1197,7 @@ describe("captured continuation effect authority", () => {
 describe("callback-producing resolution scope", () => {
   it("retains the supplied continuation result on host cancellation, including lifecycle failure", async () => {
     const fixture = authorityFixture({}, { ...artifacts(), bindings: [] });
-    const event: InputParserEvent = {
+    const event: InputEvent = {
       type: "mouse",
       action: "move",
       button: "primary",

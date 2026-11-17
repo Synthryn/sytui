@@ -31,7 +31,7 @@ import {
   type InputInteractionArtifactSnapshot,
   type InputInteractionCommandHandler,
 } from "../../src/host/interaction-host.ts";
-import type { InputMouseEvent } from "../../src/host/input-parser-types.ts";
+import type { InputMouseEvent } from "../../src/host/input-types.ts";
 
 const target = (nodeId: bigint, overrides: Partial<InteractionTarget> = {}): InteractionTarget => ({
   nodeId,

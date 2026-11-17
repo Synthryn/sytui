@@ -12,7 +12,7 @@ import {
   type NodeHostWriteReceipt,
   type NodeTerminalNativeInputIngress,
 } from "./host-node-contracts.ts";
-import type { InputParserEvent } from "./input-parser-types.ts";
+import type { InputEvent } from "./input-types.ts";
 import {
   normalizeNativeOutputWatermark,
   type NativeOutputCorrelation,
@@ -247,7 +247,7 @@ export class NodeTerminalHostCapabilities {
     this.#runtime.nativeOutputBarriers.rejectAll(cause);
   }
 
-  resize(columns: number, rows: number): readonly InputParserEvent[] {
+  resize(columns: number, rows: number): readonly InputEvent[] {
     const runtime = this.#runtime;
     assertActiveHost(runtime.state);
     if (runtime.reader.nativeInputIngress !== null) {

@@ -10,15 +10,13 @@ import type { InputArrivalRange, NodeTerminalHandleReadResult } from "./host-nod
 import { resolveStdioProcessSignals } from "./stdio-signals.ts";
 import { fromTerminalMode, toTerminalMode, type StdioTerminalMode } from "./stdio-mode.ts";
 import {
+  inputRemainderByteLength,
+  inputRemainderByteLengthWithOverflow,
   isInputRemainderEmpty,
   takeInputBytes,
   toInputRemainder,
   type InputRemainder,
-} from "./input-parser-utils.ts";
-import {
-  inputRemainderByteLength,
-  inputRemainderByteLengthWithOverflow,
-} from "./input-parser-remainder.ts";
+} from "./input-remainder.ts";
 import type { ModeLeaseError, ModeRestoreReport } from "./mode-lease.ts";
 
 const MAX_INPUT_CHUNK_BYTES = 65_536;
@@ -234,7 +232,7 @@ export function describeModeReport(prefix: string, report: ModeRestoreReport): s
   return details.length > 0 ? `${prefix}: ${details}` : prefix;
 }
 
-export type { InputRemainder } from "./input-parser-utils.ts";
+export type { InputRemainder } from "./input-remainder.ts";
 export {
   fromTerminalMode,
   inputRemainderByteLengthWithOverflow,

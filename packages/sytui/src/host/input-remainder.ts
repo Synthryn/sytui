@@ -1,8 +1,3 @@
-import type {
-  InputParserRemainderChunk,
-  InputParserRemainderContinuation,
-} from "./input-parser-types.ts";
-
 const MAX_REMAINDER_BYTES = 4_194_304;
 const TEXT_ENCODER = new TextEncoder();
 
@@ -122,43 +117,6 @@ export function takeInputBytes(
     bytes: output,
     remainder: remainderFromParts(remainderParts),
   });
-}
-
-function createInputRemainderChunk(
-  input: InputRemainder,
-  maxBytes: number,
-): InputParserRemainderChunk {
-  const taken = takeInputBytes(input, maxBytes);
-  return Object.freeze({
-    bytes: taken.bytes,
-    continuation: createInputRemainderContinuation(taken.remainder, maxBytes),
-  });
-}
-
-function createInputRemainderContinuation(
-  input: InputRemainder,
-  maxBytes: number,
-): InputParserRemainderContinuation | null {
-  validateMaxBytes(maxBytes);
-  if (isInputRemainderEmpty(input)) return null;
-  let cached: InputParserRemainderChunk | undefined;
-  return Object.freeze({
-    next: (): InputParserRemainderChunk => {
-      cached ??= createInputRemainderChunk(input, maxBytes);
-      return cached;
-    },
-  });
-}
-
-export function exposeInputRemainder(
-  input: InputRemainder,
-  maxBytes: number,
-): Readonly<{
-  readonly remainder: Uint8Array;
-  readonly continuation: InputParserRemainderContinuation | null;
-}> {
-  const chunk = createInputRemainderChunk(input, maxBytes);
-  return Object.freeze({ remainder: chunk.bytes, continuation: chunk.continuation });
 }
 
 function stringRemainder(

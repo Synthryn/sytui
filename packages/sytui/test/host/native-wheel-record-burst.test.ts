@@ -5,7 +5,7 @@ import {
   InputInteractionHost,
   NativeInteractionRouteBridge,
   type InputMouseEvent,
-  type InputParserEvent,
+  type InputEvent,
   type NativeInputRecord,
 } from "../../src/host/index.ts";
 import { routeNativeInputRecords } from "../../src/native-facade-input.ts";
@@ -60,7 +60,7 @@ function fixture(onMouse?: (event: InputMouseEvent) => void) {
 type Wheel = Readonly<{ delta?: -1 | 0 | 1; deltaColumn?: -1 | 0 | 1; column?: number }>;
 
 function wheel(sequence: number, { delta = 1, deltaColumn, column = 2 }: Wheel = {}) {
-  const event: InputParserEvent = {
+  const event: InputEvent = {
     type: "mouse",
     action: "wheel",
     button: "none",

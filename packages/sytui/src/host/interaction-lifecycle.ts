@@ -12,7 +12,7 @@ import type {
 import type {
   InputFocusEvent,
   InputKeyEvent,
-  InputParserEvent,
+  InputEvent,
   InputResizeEvent,
   InputSignalEvent,
   InputTextEvent,
@@ -53,7 +53,7 @@ import type {
 import { isFocusedTextInput, normalizedInputKey } from "./interaction-event-normalization.ts";
 
 type Receipt = (
-  event: InputParserEvent,
+  event: InputEvent,
   route: InputInteractionRoute,
   handled: boolean,
   targetId: bigint | null,

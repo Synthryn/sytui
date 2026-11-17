@@ -15,10 +15,10 @@ import {
   InputInteractionHost,
   TerminalInputDecoder,
   type InputInteractionHostOptions,
-  type InputParserEvent,
+  type InputEvent,
 } from "../../src/host/index.ts";
 
-function compositeKeyEvent(key: string): InputParserEvent {
+function compositeKeyEvent(key: string): InputEvent {
   return {
     type: "key",
     key,
@@ -30,7 +30,7 @@ function compositeKeyEvent(key: string): InputParserEvent {
   };
 }
 
-function firstEvent(events: readonly InputParserEvent[]): InputParserEvent {
+function firstEvent(events: readonly InputEvent[]): InputEvent {
   const event = events[0];
   if (event === undefined) throw new Error("classic chord fixture did not produce an event");
   return event;

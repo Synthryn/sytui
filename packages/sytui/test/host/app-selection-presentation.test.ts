@@ -31,7 +31,7 @@ import {
   type InputInteractionPublicationLease,
   type InputInteractionHostOptions,
   type InputInteractionReceipt,
-  type InputParserEvent,
+  type InputEvent,
 } from "../../src/host/index.ts";
 import {
   observeNativeRootProjection,
@@ -710,7 +710,7 @@ describe("actual private host write-tail admission", () => {
   });
 });
 
-function selectedReceipt(event: InputParserEvent): InputInteractionReceipt {
+function selectedReceipt(event: InputEvent): InputInteractionReceipt {
   return {
     event,
     command: null,
@@ -729,7 +729,7 @@ const currentSelectionOwner = (): boolean => true;
 describe("selection input occurrence coverage", () => {
   it("keeps native receipt-array forwarding but refuses replayed or reconstructed events", () => {
     const app = {};
-    const event: InputParserEvent = {
+    const event: InputEvent = {
       type: "key",
       key: "ArrowLeft",
       modifiers: [],
@@ -741,14 +741,14 @@ describe("selection input occurrence coverage", () => {
     expect(shouldRenderTerminalInput(app, [receipt], false)).toBe(true);
     recordTerminalSelectionInput(app, event, currentSelectionOwner);
     expect(shouldRenderTerminalInput(app, [receipt], false)).toBe(true);
-    const original: InputParserEvent = { ...event };
+    const original: InputEvent = { ...event };
     recordTerminalSelectionInput(app, original, currentSelectionOwner);
     expect(shouldRenderTerminalInput(app, [selectedReceipt({ ...original })], false)).toBe(true);
   });
 
   it("does not suppress mixed batches, changed source custody or deferred renders", () => {
     const app = {};
-    const event: InputParserEvent = {
+    const event: InputEvent = {
       type: "key",
       key: "ArrowLeft",
       modifiers: [],
@@ -762,10 +762,10 @@ describe("selection input occurrence coverage", () => {
         false,
       ),
     ).toBe(true);
-    const next: InputParserEvent = { ...event };
+    const next: InputEvent = { ...event };
     recordTerminalSelectionInput(app, next, () => false);
     expect(shouldRenderTerminalInput(app, [selectedReceipt(next)], false)).toBe(true);
-    const deferred: InputParserEvent = { ...event };
+    const deferred: InputEvent = { ...event };
     recordTerminalSelectionInput(app, deferred, currentSelectionOwner);
     expect(shouldRenderTerminalInput(app, [selectedReceipt(deferred)], true)).toBe(true);
   });
@@ -1068,7 +1068,7 @@ async function projectedSelectionFixture(
       coordinator.acceptedRoot();
     };
     const covered = (): boolean => {
-      const event: InputParserEvent = {
+      const event: InputEvent = {
         type: "key",
         key: "ArrowLeft",
         modifiers: [],

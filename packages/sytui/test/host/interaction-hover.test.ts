@@ -16,7 +16,7 @@ import {
   handlerError,
 } from "../../src/host/interaction-handlers.ts";
 import type { HoverMotionQueue } from "../../src/host/interaction-mouse-model.ts";
-import type { InputMouseEvent } from "../../src/host/input-parser-types.ts";
+import type { InputMouseEvent } from "../../src/host/input-types.ts";
 
 function mouse(action: InputMouseEvent["action"], column: number, row: number): InputMouseEvent {
   return Object.freeze({

@@ -4,7 +4,7 @@ import type {
   InputTextEvent,
   NativeAppliedCommit,
   NativeScrollInput,
-  InputParserEvent,
+  InputEvent,
   NativeInputRecord,
   SemanticEvent,
 } from "./host/index.ts";
@@ -231,7 +231,7 @@ function keyOf(event: SemanticEvent): NativeKey | null {
   };
 }
 
-function keyOfRecord(event: InputParserEvent): NativeKey | null {
+function keyOfRecord(event: InputEvent): NativeKey | null {
   // A plain terminal sends the space bar as text; the host replays it as a key stroke and routes the press.
   if (event.type === "text") {
     return { key: event.text, text: event.text, modifiers: [], phase: "press" };
