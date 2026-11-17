@@ -59,6 +59,7 @@ const GENERATED_OUTPUT_PATHS = Object.freeze([
   "packages/*/dist/",
   "packages/*/coverage/",
   "packages/sytui/.native-cells/",
+  "packages/sytui/LICENSE",
   "packages/sytui/THIRD-PARTY-NOTICES",
   "showcase/node_modules/",
   "showcase/dist/",

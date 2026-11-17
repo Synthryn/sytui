@@ -14,7 +14,7 @@ const ROOT_FILES = Object.freeze(["native-artifacts.json", "LICENSE", "THIRD-PAR
 
 const NOTICE = "THIRD-PARTY-NOTICES";
 
-/** The repository root notice is canonical; packages that list it receive an untracked copy. */
+/** The repository root legal files are canonical; packages that list them receive an untracked copy. */
 export function syncPackageNotices(root = ROOT) {
   const packagesRoot = join(root, "packages");
   if (!existsSync(packagesRoot)) return;
@@ -22,8 +22,10 @@ export function syncPackageNotices(root = ROOT) {
     const manifestPath = join(packagesRoot, entry.name, "package.json");
     if (!entry.isDirectory() || !existsSync(manifestPath)) continue;
     const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
-    if (Array.isArray(manifest.files) && manifest.files.includes(NOTICE)) {
-      copyFileSync(join(root, NOTICE), join(packagesRoot, entry.name, NOTICE));
+    for (const file of ["LICENSE", NOTICE]) {
+      if (Array.isArray(manifest.files) && manifest.files.includes(file)) {
+        copyFileSync(join(root, file), join(packagesRoot, entry.name, file));
+      }
     }
   }
 }

@@ -4,3 +4,13 @@
 *.node binary
 *.wasm binary
 *.svg text eol=lf
+
+# Generated outputs kept in git because consumers read them without a build step
+# and a currency check fails when they drift.
+THIRD-PARTY-NOTICES linguist-generated
+packages/sytui/native-dependency-inventory.json linguist-generated
+spec/artifact-hashes.json linguist-generated
+spec/sytui/canonical-values.json linguist-generated
+spec/sytui/closed-schema-report.json linguist-generated
+spec/sytui/invalid-fixtures.md linguist-generated
+spec/sytui/schemas/*.schema.json linguist-generated

@@ -1,0 +1,42 @@
+{
+  "name": "ssh-rack-Debian_GNU_Linux_13_trixie_-node22.22.1-4f6b7f83624d",
+  "route": "ssh-forced-pty",
+  "host": "rack",
+  "remoteOs": "Debian GNU/Linux 13 (trixie)",
+  "remoteMachine": "Linux x86_64",
+  "remoteNode": "22.22.1",
+  "sshClient": "OpenSSH_10.0p2, LibreSSL 3.3.6",
+  "commit": "4f6b7f83624d",
+  "packageBuildCommit": "02088420",
+  "dirtyTree": false,
+  "grid": {
+    "columns": 100,
+    "rows": 30
+  },
+  "assertions": {
+    "graphicsRoute": true,
+    "noProtocolViolations": true,
+    "noLeftoverImagesAfterExit": true,
+    "cellFallbackMatchesGolden": true,
+    "resizeLeavesNoImages": true
+  },
+  "graphics": {
+    "uploads": 3,
+    "contentUploads": 2
+  },
+  "frameBytes": {
+    "frames": 7,
+    "frameSizes": [18, 3584, 5, 216, 3986, 10326, 198],
+    "totalBytes": 18333,
+    "graphicsPayloadBytes": 5932,
+    "zlibContentUploads": 2,
+    "contentUploads": 2,
+    "largestFrame": 10326,
+    "medianFrame": 216,
+    "p90Frame": 10326
+  },
+  "cellRouteBytes": 3648,
+  "transcriptBytes": 18333,
+  "transcriptSha256": "ab19bc635dc699d755304b5a63ac671f2a09e588b5da92364707bf963a403bcb",
+  "recordedAt": "2026-11-04T15:30:32.292Z"
+}

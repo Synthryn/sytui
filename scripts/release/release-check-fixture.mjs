@@ -203,7 +203,7 @@ export function writeMinimalReleaseFixture({ availableNativeCellIds } = {}) {
     const target = join(fixture, "packages", entry.directoryName);
     mkdirSync(target, { recursive: true });
     writeFileSync(join(target, "package.json"), `${JSON.stringify(entry.manifest)}\n`);
-    cpSync(join(ROOT, `packages/${entry.directoryName}/LICENSE`), join(target, "LICENSE"));
+    cpSync(join(ROOT, "LICENSE"), join(target, "LICENSE"));
     cpSync(join(ROOT, "THIRD-PARTY-NOTICES"), join(target, "THIRD-PARTY-NOTICES"));
   }
   mkdirSync(join(fixture, "showcase"), { recursive: true });

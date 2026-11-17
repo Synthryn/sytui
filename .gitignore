@@ -23,6 +23,7 @@ skills-lock.json
 PLAN.md
 __pycache__/
 
-# Generated from the root THIRD-PARTY-NOTICES at build and pack time.
+# Copied from the root LICENSE and THIRD-PARTY-NOTICES at build and pack time.
+packages/sytui/LICENSE
 packages/sytui/THIRD-PARTY-NOTICES
 /undefined
