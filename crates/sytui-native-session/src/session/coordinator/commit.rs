@@ -16,6 +16,7 @@ use super::output::{
     pixel_geometry_from_trusted, snapshot_cursor_for_current_route,
 };
 use super::reveal::{reveal_focused_node, solve_layout};
+use super::scroll;
 use super::validation::{native_hit_regions, topmost_modal_scope};
 
 pub(in crate::session) fn commit_transaction(batch: &MutationBatch) -> BindingResult<u64> {
@@ -260,20 +261,29 @@ pub(in crate::session) fn apply_pending_commit(
             remedy: diagnostic.remedy,
         })
         .collect();
+    if let Some(feel) = pending.context.scroll.feel {
+        candidate.scroll_feel().configure(feel);
+    }
     let solves_before = candidate.layout_work_stats();
     let mut layout = solve_layout(candidate, pending.viewport, &pending.context)?;
     let solves_after = candidate.layout_work_stats();
     // A patchable batch leaves structure and callbacks alone; only a text rewrite also leaves
-    // paint order and hit regions alone, so only it can share the previous geometry.
+    // paint order and hit regions alone, so only it can share the previous geometry. A gesture or
+    // a glide in flight moves containers the text solve did not, so it never shares.
     let patchable = patchable_batch(&pending.batch);
     let solved_nothing = solves_after.solves > solves_before.solves
         && solves_after.solves - solves_before.solves
             == solves_after.no_op_solves - solves_before.no_op_solves;
-    let reused_geometry = if patchable == Some(PatchableBatch::Text) && solved_nothing {
-        previous.reusable_geometry(&pending.context).map(std::sync::Arc::clone)
-    } else {
-        None
-    };
+    let scroll_idle =
+        pending.context.scroll.commands.is_empty() && !candidate.scroll_feel_is_active();
+    layout = scroll::run_gestures(candidate, pending, transaction, layout, rich_budget)?;
+    layout = scroll::step_glides(candidate, pending, transaction, layout, rich_budget)?;
+    let reused_geometry =
+        if patchable == Some(PatchableBatch::Text) && solved_nothing && scroll_idle {
+            previous.reusable_geometry(&pending.context).map(std::sync::Arc::clone)
+        } else {
+            None
+        };
     let geometry = if let Some(shared) = reused_geometry.as_ref() {
         // The retained hit map and modal scope of the cloned engine are still current. This
         // entry-less header carries the witness; the worker swaps in the shared snapshot.
@@ -282,6 +292,7 @@ pub(in crate::session) fn apply_pending_commit(
         if pending.context.reveal_focus {
             layout = reveal_focused_node(candidate, pending, transaction, layout, rich_budget)?;
         }
+        layout = scroll::link_thumbs(candidate, pending, transaction, layout, rich_budget)?;
         let scroll_anchors = candidate.visible_scroll_anchors(&layout).ok_or_else(|| {
             BindingError::internal("native layout anchors do not match the committed geometry")
         })?;

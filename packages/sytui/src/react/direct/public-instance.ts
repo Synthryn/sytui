@@ -42,6 +42,18 @@ export interface DirectScrollEvent {
   readonly target: DirectHandle;
 }
 
+/**
+ * What `onWheel` receives: a wheel report over the element. The element claims the report, so it
+ * scrolls nothing unless the handler forwards it. `deltaRow` is the report's rows (negative is up).
+ */
+export interface DirectWheelEvent {
+  readonly type: "wheel";
+  readonly deltaRow: number;
+  readonly target: DirectHandle;
+  /** Scrolls `scroller` (or the container above it) as the wheel would have scrolled it, with the same acceleration. */
+  scroll(scroller: DirectHandle): void;
+}
+
 /** How `DirectHandle.scrollTo` gets there. */
 export interface DirectScrollToOptions {
   readonly smooth?: boolean;

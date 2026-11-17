@@ -40,6 +40,7 @@ pub(crate) const PROPERTY_OFFSET_ROW: &str = "offsetRow";
 const PROPERTY_OVERLAY: &str = "overlay";
 const PROPERTY_SCROLLBAR_WIDTH: &str = "scrollbarWidth";
 const PROPERTY_FOLLOW_END: &str = "followEnd";
+use crate::scroll_thumb::{PROPERTY_THUMB_SIZE, PROPERTY_THUMB_TOP};
 
 const MEASURE_WIDTH: [&str; 2] = ["measureWidth", "intrinsicWidth"];
 const MEASURE_HEIGHT: [&str; 2] = ["measureHeight", "intrinsicHeight"];
@@ -331,6 +332,13 @@ impl LayoutMapper {
             PROPERTY_SCROLLBAR_WIDTH,
             node.scrollbar_width,
         )?;
+        // The engine places a scrollbar thumb from its container's scroll state (`scroll_thumb`).
+        if retained.properties.contains_key(PROPERTY_THUMB_SIZE) {
+            let size = self.property_dimension(&retained.properties, PROPERTY_THUMB_SIZE, 0)?;
+            let top = self.property_dimension(&retained.properties, PROPERTY_THUMB_TOP, 0)?;
+            node.height = LayoutLength::Fixed(size);
+            node.margin.top = i32::try_from(top).unwrap_or(i32::MAX);
+        }
         Self::map_baseline(retained, &mut node, measured)?;
         Ok(node)
     }

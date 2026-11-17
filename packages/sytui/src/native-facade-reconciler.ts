@@ -217,6 +217,8 @@ function reconcileDirectFrame<State>(
   const changed = !frame.submitted && frame.changed;
   const bytes = frame.submitted ? host.emptyCommit() : frame.encoded;
   frame.submitted = true;
+  const scroll = host.events.takeScroll();
+  const scrolling = scroll !== undefined && scroll.commands.length > 0;
   const cache = directContextCaches.get(host) ?? new DirectContextCache();
   directContextCaches.set(host, cache);
   const targetBindings = cache.bindings(artifacts, (node) => host.generationOf(node));
@@ -243,13 +245,15 @@ function reconcileDirectFrame<State>(
         (node) => host.generationOf(node),
         host.defaultFocusTarget(),
       ),
+      scroll,
     ),
     fullFrame,
   );
   const overlays = host.overlays();
   const key = directOverlayKey(viewport);
   const reused =
-    fullFrame || changed || overlays.length === 0
+    // A scroll in this commit or the last moves anchors: the plan reads their applied rects.
+    fullFrame || changed || scrolling || host.events.scrollMoved() || overlays.length === 0
       ? null
       : reusableDirectOverlay(getReusableOverlay(), overlays, key);
   if (reused === null) setReusableOverlay(null);

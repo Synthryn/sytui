@@ -111,6 +111,9 @@ pub(crate) struct EngineState {
     style_programs: BTreeMap<StyleProgramId, StyleProgram>,
     programs: crate::style_programs::ProgramStore,
     program_eval: crate::style_programs::ProgramEval,
+    scroll_feel: crate::ScrollFeel,
+    /// Nodes that ever carried `scrollThumb`; entries of deleted or changed nodes are skipped.
+    scroll_thumbs: BTreeSet<NodeId>,
     style_compiler: Option<StyleDynamicClassCompiler<'static>>,
     style_cache_context: StyleCacheContext,
     style_state_evidence: BTreeMap<u64, (u64, StyleLocalVariantContext)>,

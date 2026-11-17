@@ -14,6 +14,7 @@ import type {
   NativeTerminalModes,
   NativeTextSelection,
   NativeTargetBinding,
+  NativeScrollInput,
   NativeStyleStateEvidence,
 } from "./host/index.ts";
 import type { NativeRootCommit } from "./native-root.ts";
@@ -223,6 +224,7 @@ export function nativeCommitContext(
   unicodeProfile?: UnicodeProfileId,
   revealFocus = false,
   styleStates?: readonly NativeStyleStateEvidence[],
+  scroll?: NativeScrollInput,
 ): NativeCommitContext {
   const fallbackRootEpoch = String(preparedRoot?.epoch ?? rootEpoch);
   const focusStates =
@@ -265,5 +267,6 @@ export function nativeCommitContext(
     ...(styleEnvironment.mouse === undefined ? {} : { hoverCapable: styleEnvironment.mouse }),
     ...(modes === undefined ? {} : { modes }),
     ...(revealFocus ? { revealFocus } : {}),
+    ...(scroll === undefined ? {} : { scroll }),
   });
 }

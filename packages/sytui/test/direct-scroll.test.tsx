@@ -100,9 +100,9 @@ describe("direct scrolling", () => {
     expect(shown(result)).toEqual(["row02", "row03", "row04", "row05"]);
   });
 
-  it("onScroll reports each gesture's row, clamped, before the frame that shows it", async () => {
+  it("onScroll reports each accepted commit that moved the container, with its clamped row", async () => {
     const seen: DirectScrollEvent[] = [];
-    // The last accepted frame at the time of each report, still the row before the gesture.
+    // What the target reads at the time of each report: the commit that moved it.
     const accepted: (DirectScrollInfo | null)[] = [];
     const element = createElement(
       "view",
@@ -120,16 +120,20 @@ describe("direct scrolling", () => {
     await result.user.scroll(result.getByText("row02"), 50);
     // Already at the end: nothing moves, nothing is reported.
     await result.user.scroll(result.getByText("row06"), 1);
-    // One report per notch the container took, ending at the clamped last row.
-    expect(seen.map((event) => event.scrollOffset.row)).toEqual([1, 2, 3, 4, 5, 6]);
-    expect(seen.map((event) => event.scrollExtent.height)).toEqual([10, 10, 10, 10, 10, 10]);
-    expect(seen.map((event) => event.contentRect.height)).toEqual([4, 4, 4, 4, 4, 4]);
-    // The report of the first notch comes before any frame shows it.
-    expect(accepted).toHaveLength(6);
-    expect(accepted).toContainEqual({
-      offset: { row: 0, column: 0 },
-      extent: { width: 30, height: 10 },
-    });
+    // A burst the input read splits is one report per commit that moved the container: rising rows, ending at the clamp.
+    const rows = seen.map((event) => event.scrollOffset.row);
+    expect(rows[0]).toBe(2);
+    expect(rows.at(-1)).toBe(6);
+    expect(rows).toEqual(rows.toSorted((a, b) => a - b));
+    expect(new Set(rows).size).toBe(rows.length);
+    for (const event of seen) {
+      expect(event.scrollExtent.height).toBe(10);
+      expect(event.contentRect.height).toBe(4);
+    }
+    // The report comes with the frame that shows the row.
+    expect(accepted).toEqual(
+      rows.map((row) => ({ offset: { row, column: 0 }, extent: { width: 30, height: 10 } })),
+    );
   });
 
   it("scrolls with the keyboard from a focused control inside the container", async () => {

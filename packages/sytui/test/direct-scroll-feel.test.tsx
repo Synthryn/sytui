@@ -1,5 +1,5 @@
 /** @jsxImportSource sytui */
-import { createElement, type ReactElement } from "react";
+import { createElement, useState, type ReactElement } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import type { DirectHandle } from "../src/react/index.ts";
 import type { ScrollFeel } from "../src/direct-scroll.ts";
@@ -7,32 +7,18 @@ import { render, type RenderResult, type TestHandle } from "../src/testing.ts";
 
 interface ManualClock {
   feel: ScrollFeel;
+  /** Moves the gesture timestamps only; the engine's own motion clock moves with `user.advanceTime`. */
   advance: (ms: number) => void;
-  waiting: () => number;
 }
 
-/** A hand-driven clock: `advance` runs every timer that falls due, in order. */
+/** The host stamps each gesture with this clock; Rust reads the gaps between stamps. */
 function manualClock(): ManualClock {
   let now = 0;
-  const queue: { at: number; tick: () => void }[] = [];
   return {
-    feel: {
-      now: () => now,
-      after: (tick, ms) => void queue.push({ at: now + ms, tick }),
-    },
+    feel: { now: () => now },
     advance: (ms) => {
-      const end = now + ms;
-      for (;;) {
-        queue.sort((a, b) => a.at - b.at);
-        const next = queue[0];
-        if (next === undefined || next.at > end) break;
-        queue.shift();
-        now = next.at;
-        next.tick();
-      }
-      now = end;
+      now += ms;
     },
-    waiting: () => queue.length,
   };
 }
 
@@ -93,7 +79,7 @@ async function glide(result: RenderResult, clock: ManualClock, ms: number): Prom
   const tops: number[] = [];
   for (let at = 0; at < ms; at += 16) {
     clock.advance(16);
-    await result.user.advanceTime(0);
+    await result.user.advanceTime(16);
     tops.push(topLine(result));
   }
   return tops;
@@ -161,7 +147,6 @@ describe("gliding jumps", () => {
     // Eased: the steps shrink toward the end.
     const [firstStep, lastStep] = firstAndLastStep(tops.slice(0, frames));
     expect(firstStep).toBeGreaterThanOrEqual(lastStep);
-    expect(clock.waiting()).toBe(0);
   });
 
   it("adds a second page to the glide in flight and glides Home and End across the whole list", async () => {
@@ -187,7 +172,7 @@ describe("gliding jumps", () => {
     await result.user.keyboard("{Tab}");
     await result.user.keyboard("{PageDown}");
     clock.advance(32);
-    await result.user.advanceTime(0);
+    await result.user.advanceTime(32);
     const standing = topLine(result);
     expect(standing).toBeLessThan(9);
     await result.user.scroll(overPointer(result), 1);
@@ -202,7 +187,6 @@ describe("gliding jumps", () => {
     await result.user.keyboard("{Tab}");
     await result.user.keyboard("{ArrowDown}");
     expect(topLine(result)).toBe(1);
-    expect(clock.waiting()).toBe(0);
   });
 
   it("jumps at once, with no timer, under reduced motion", async () => {
@@ -213,7 +197,6 @@ describe("gliding jumps", () => {
     expect(topLine(result)).toBe(9);
     await result.user.keyboard("{End}");
     expect(topLine(result)).toBe(50);
-    expect(clock.waiting()).toBe(0);
   });
 
   it("glides for a smooth scrollTo and jumps for a plain one, which also ends a glide", async () => {
@@ -232,5 +215,83 @@ describe("gliding jumps", () => {
     await result.user.advanceTime(0);
     expect(topLine(result)).toBe(40);
     expect((await glide(result, clock, 200)).at(-1)).toBe(40);
+  });
+});
+
+/** A button that rewrites itself on focus, like the library's, so a focus move commits. */
+function Stop({ id }: { id: string }): ReactElement {
+  const [on, setOn] = useState(false);
+  return createElement(
+    "view",
+    {
+      id,
+      role: "button",
+      focusable: true,
+      onFocus: () => setOn(true),
+      onBlur: () => setOn(false),
+    },
+    createElement("text", null, on ? `${id}*` : id),
+  );
+}
+
+const farRow = (result: RenderResult): number =>
+  result
+    .frame()
+    .split("\n")
+    .findIndex((line) => line.startsWith("far"));
+
+describe("gliding focus reveal", () => {
+  afterEach(unmountList);
+
+  /** Button "near" is the first line and starts focused, button "far" is line 40. */
+  async function mountFocusList(
+    feel: ScrollFeel,
+    options: { reducedMotion?: boolean } = {},
+  ): Promise<RenderResult> {
+    mounted = await render(
+      createElement(
+        "view",
+        { className: "h-[160px] overflow-y-auto" },
+        createElement(Stop, { key: "n", id: "near" }),
+        lines(39),
+        createElement(Stop, { key: "f", id: "far" }),
+        lines(20),
+      ),
+      {
+        columns: 30,
+        rows: VIEW_ROWS,
+        scrollFeel: feel,
+        ...(options.reducedMotion === true ? { styleEnvironment: { reducedMotion: true } } : {}),
+      },
+    );
+    return mounted;
+  }
+
+  it("glides to a focused control, never showing it at its final place before the end", async () => {
+    const clock = manualClock();
+    const result = await mountFocusList(clock.feel);
+    await result.user.keyboard("{Tab}");
+    const rows = [farRow(result)];
+    const tops = [topLine(result)];
+    for (let at = 0; at < 160; at += 16) {
+      clock.advance(16);
+      await result.user.advanceTime(16);
+      rows.push(farRow(result));
+      tops.push(topLine(result));
+    }
+    // It is a glide: the view passes through places between the start and the end.
+    expect(new Set(tops).size).toBeGreaterThan(3);
+    expect(rows[0]).toBe(-1);
+    const shown = rows.filter((row) => row >= 0);
+    // The reveal stops with the target on the last row, so it appears only where it ends up.
+    expect(new Set(shown)).toEqual(new Set([VIEW_ROWS - 1]));
+    expect(rows.at(-1)).toBe(VIEW_ROWS - 1);
+  });
+
+  it("reveals at once under reduced motion", async () => {
+    const clock = manualClock();
+    const result = await mountFocusList(clock.feel, { reducedMotion: true });
+    await result.user.keyboard("{Tab}");
+    expect(farRow(result)).toBe(VIEW_ROWS - 1);
   });
 });

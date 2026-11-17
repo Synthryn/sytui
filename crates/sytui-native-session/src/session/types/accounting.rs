@@ -82,6 +82,7 @@ pub(crate) fn commit_context_allocated_bytes(context: &CommitContext) -> Binding
     add_optional_string_capacity(&mut total, context.frame.as_ref())?;
     add_capacity::<TargetBinding>(&mut total, context.target_bindings.capacity())?;
     add_capacity::<LayoutOverlay>(&mut total, context.overlays.capacity())?;
+    add_capacity::<sytui_engine::ScrollCommand>(&mut total, context.scroll.commands.capacity())?;
     add_btree_set_resident_bytes(&mut total, &context.overlay_backdrops)?;
     if let Some(profile) = context.profile.as_ref() {
         add_optional_string_capacity(&mut total, profile.name.as_ref())?;

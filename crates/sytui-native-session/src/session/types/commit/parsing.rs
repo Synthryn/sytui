@@ -1,4 +1,5 @@
 use super::*;
+use crate::{NativeScrollCommand, NativeScrollInput};
 
 pub(crate) fn parse_color_depth(value: &str) -> BindingResult<AnsiColorDepth> {
     match value {
@@ -307,4 +308,74 @@ pub(crate) fn parse_binding_id(value: &str, label: &str, allow_zero: bool) -> Bi
         return Err(BindingError::invalid_input(format!("{label} must be non-zero")));
     }
     Ok(parsed)
+}
+
+pub(crate) fn parse_scroll(input: Option<NativeScrollInput>) -> BindingResult<ParsedScroll> {
+    let Some(input) = input else { return Ok(ParsedScroll::default()) };
+    if input.commands.len() > sytui_engine::MAX_SCROLL_COMMANDS {
+        return Err(BindingError::invalid_input(
+            "commit context scroll commands exceed the bounded command limit",
+        ));
+    }
+    let feel = input
+        .feel
+        .map(|feel| {
+            let defaults = sytui_engine::ScrollFeelConfig::default();
+            if feel.notch_rows == Some(0) {
+                return Err(BindingError::invalid_input(
+                    "commit context scroll notch rows must be at least one",
+                ));
+            }
+            Ok(sytui_engine::ScrollFeelConfig {
+                notch_rows: feel.notch_rows.unwrap_or(defaults.notch_rows),
+                animate: feel.animate.unwrap_or(defaults.animate),
+            })
+        })
+        .transpose()?;
+    let commands =
+        input.commands.iter().map(parse_scroll_command).collect::<BindingResult<Vec<_>>>()?;
+    Ok(ParsedScroll { feel, commands })
+}
+
+fn parse_scroll_command(
+    command: &NativeScrollCommand,
+) -> BindingResult<sytui_engine::ScrollCommand> {
+    use sytui_engine::ScrollIntent;
+    let amount = command.amount.unwrap_or(0);
+    let intent = match command.kind.as_str() {
+        "wheel" => ScrollIntent::Wheel(amount),
+        "line" => ScrollIntent::Line(amount),
+        "page" => ScrollIntent::Page(amount),
+        "home" => ScrollIntent::Edge { end: false },
+        "end" => ScrollIntent::Edge { end: true },
+        "to" => ScrollIntent::To {
+            row: u32::try_from(amount).map_err(|_| {
+                BindingError::invalid_input("commit context scroll target row must not be negative")
+            })?,
+            smooth: command.smooth.unwrap_or(false),
+        },
+        _ => {
+            return Err(BindingError::invalid_input(
+                "commit context scroll command kind must be wheel, line, page, home, end, or to",
+            ));
+        }
+    };
+    let at_micros = std::time::Duration::try_from_secs_f64(command.at_millis / 1_000.0)
+        .ok()
+        .and_then(|elapsed| u64::try_from(elapsed.as_micros()).ok())
+        .ok_or_else(|| {
+            BindingError::invalid_input(
+                "commit context scroll time must be a finite, positive time",
+            )
+        })?;
+    Ok(sytui_engine::ScrollCommand {
+        node: parse_binding_id(&command.node, "scroll command node", false)?,
+        intent,
+        at_micros,
+        scope: command
+            .scope
+            .as_deref()
+            .map(|scope| parse_binding_id(scope, "scroll command scope", false))
+            .transpose()?,
+    })
 }

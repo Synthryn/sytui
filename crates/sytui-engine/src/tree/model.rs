@@ -96,11 +96,69 @@ impl Engine {
         self.state.program_eval.motion.now_micros = now_micros;
     }
 
-    /// Microseconds until the next frame a transition or animation needs; `None` when nothing
-    /// plays, so the host schedules no work.
+    /// Microseconds until the next frame a transition, animation or scroll glide needs; `None`
+    /// when nothing plays, so the host schedules no work.
     #[must_use]
     pub fn motion_wake_delay_micros(&self) -> Option<u64> {
-        self.state.program_eval.motion.wake_delay()
+        let scroll = self.state.scroll_feel.wake_delay_micros();
+        match (self.state.program_eval.motion.wake_delay(), scroll) {
+            (Some(style), Some(scroll)) => Some(style.min(scroll)),
+            (style, scroll) => style.or(scroll),
+        }
+    }
+
+    /// The scroll feel of this engine: wheel policy, glides and the recent container.
+    pub fn scroll_feel(&mut self) -> &mut crate::ScrollFeel {
+        &mut self.state.scroll_feel
+    }
+
+    /// The rows to write on each scrollbar thumb so it matches the solved scroll state of its
+    /// container; empty when no thumb exists or every one is already right.
+    #[must_use]
+    pub fn scroll_thumb_edits(&self, layout: &crate::LayoutResult) -> Vec<crate::ScrollThumbEdit> {
+        crate::scroll_thumb::thumb_edits(
+            &self.state.nodes,
+            &self.state.scroll_thumbs,
+            &layout.placements,
+        )
+    }
+
+    /// Whether a scroll glide is still moving something, so the next commit must solve.
+    #[must_use]
+    pub fn scroll_feel_is_active(&self) -> bool {
+        self.state.scroll_feel.is_active()
+    }
+
+    /// Runs `commands` over the solved `layout` and returns the rows to set at once, at the
+    /// motion clock's reading.
+    pub fn run_scroll_commands(
+        &mut self,
+        commands: &[crate::ScrollCommand],
+        layout: &crate::LayoutResult,
+        reduced_motion: bool,
+    ) -> Vec<crate::ScrollRowRequest> {
+        let now = self.state.program_eval.motion.now_micros;
+        self.state.scroll_feel.run(commands, &layout.placements, reduced_motion, now)
+    }
+
+    /// Turns a focus reveal already applied into glides; false when it stays as made.
+    pub fn glide_scroll_reveal(
+        &mut self,
+        moves: &[crate::ScrollRevealMove],
+        reduced_motion: bool,
+    ) -> bool {
+        let now = self.state.program_eval.motion.now_micros;
+        self.state.scroll_feel.glide_reveal(moves, reduced_motion, now)
+    }
+
+    /// One step of every scroll glide over the solved `layout` at the motion clock's reading.
+    pub fn step_scroll_glides(
+        &mut self,
+        layout: &crate::LayoutResult,
+        reduced_motion: bool,
+    ) -> Vec<crate::ScrollRowRequest> {
+        let now = self.state.program_eval.motion.now_micros;
+        self.state.scroll_feel.step(&layout.placements, reduced_motion, now)
     }
 
     /// Publish a measured container's content-box columns; conditions see it at the next batch.
@@ -197,6 +255,8 @@ impl EngineState {
             style_programs: BTreeMap::new(),
             programs: crate::style_programs::ProgramStore::default(),
             program_eval: crate::style_programs::ProgramEval::default(),
+            scroll_feel: crate::ScrollFeel::default(),
+            scroll_thumbs: std::collections::BTreeSet::new(),
             style_compiler: crate::canonical_style_catalog()
                 .ok()
                 .map(StyleDynamicClassCompiler::new),

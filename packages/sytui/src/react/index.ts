@@ -40,6 +40,7 @@ export type {
   DirectLayoutEvent,
   DirectRect,
   DirectScrollEvent,
+  DirectWheelEvent,
   DirectScrollToOptions,
   DirectScrollInfo,
 } from "./direct/public-instance.ts";

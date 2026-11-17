@@ -366,6 +366,7 @@ pub(super) fn full_frame_context(
         recovery_of_transaction: Some(String::from("2")),
         selection: None,
         reveal_focus: None,
+        scroll: None,
         dark: None,
         hover_capable: None,
         delta: None,

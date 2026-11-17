@@ -3,20 +3,24 @@ import type {
   InputKeyEvent,
   InputTextEvent,
   NativeAppliedCommit,
+  NativeScrollInput,
   InputParserEvent,
   NativeInputRecord,
   SemanticEvent,
 } from "./host/index.ts";
-import { publicInstanceOf, type DirectHandle, type DirectInstance } from "./react/index.ts";
+import {
+  instanceOfHandle,
+  publicInstanceOf,
+  type DirectHandle,
+  type DirectInstance,
+  type DirectRect,
+  type DirectScrollInfo,
+  type DirectWheelEvent,
+} from "./react/index.ts";
 import type { DirectInteractionGraph, PropagatingEvent } from "./direct-interaction-graph.ts";
 import { tabStep } from "./direct-focus.ts";
 import { createDirectInput, type DirectInput } from "./direct-input.ts";
-import {
-  createDirectScroll,
-  keyStep,
-  type DirectScroll,
-  type ScrollFeel,
-} from "./direct-scroll.ts";
+import { createDirectScroll, type DirectScroll, type ScrollFeel } from "./direct-scroll.ts";
 import {
   hasHandler,
   isDisabled,
@@ -58,8 +62,12 @@ export interface DirectInputHooks {
   focusAhead(node: bigint): void;
   /** The hover owner and pressed node as the pointer routes last left them. */
   styleNodes(): DirectStyleNodes;
-  /** Hands over the geometry of an accepted commit: the extents and offsets wheel and key scrolling work from. */
+  /** Hands over the geometry of an accepted commit: the extents and offsets `onScroll` and `onLayoutChange` read. */
   acceptCommit(commit: NativeAppliedCommit | null): void;
+  /** The scroll gestures queued since the last commit, to ride its context; Rust does the scrolling. */
+  takeScroll(): NativeScrollInput | undefined;
+  /** Whether the last accepted commit moved a scroll offset. */
+  scrollMoved(): boolean;
 }
 
 export interface DirectEventsOptions {
@@ -74,8 +82,8 @@ export interface DirectEventsOptions {
   readonly onStyleNodes?: () => void;
   /** Moves a scroll container to an absolute row and asks for the frame that shows it; without it nothing scrolls. */
   readonly scrollTo?: (instance: DirectInstance, row: number) => void;
-  /** Whether the user asked for reduced motion; scrolling then never glides. */
-  readonly reducedMotion?: () => boolean;
+  /** Asks for a frame, so queued scroll gestures reach Rust. */
+  readonly requestFrame?: () => void;
   /** The clock and constants of wheel acceleration and gliding; the defaults suit a terminal. */
   readonly scrollFeel?: ScrollFeel;
 }
@@ -284,6 +292,8 @@ class Events implements DirectInputHooks {
   readonly #scroll: DirectScroll;
   /** What each `onLayoutChange` watcher last saw, as a comparable string. */
   readonly #seenLayouts = new Map<bigint, string>();
+  /** The offset each `onScroll` watcher last saw. */
+  readonly #seenOffsets = new Map<bigint, string>();
   /** The last routed wheel report, while a command claimed it. */
   #claimedWheel: NativePointer | null = null;
   #keyboardFocus = false;
@@ -302,32 +312,15 @@ class Events implements DirectInputHooks {
     });
     this.#scroll = createDirectScroll({
       graph: options.graph,
-      ...(options.scrollTo === undefined ? {} : { scrollTo: options.scrollTo }),
-      ...(options.reducedMotion === undefined ? {} : { reducedMotion: options.reducedMotion }),
+      ...(options.requestFrame === undefined ? {} : { requestFrame: options.requestFrame }),
       ...(options.scrollFeel === undefined ? {} : { feel: options.scrollFeel }),
-      onScroll: (instance, row, placement) => {
-        const handler = propFunction(instance, "onScroll");
-        if (handler === null || isDisabled(instance)) return;
-        const { column, row: top, width, height } = placement.contentRect;
-        const event = Object.freeze({
-          type: "scroll",
-          scrollOffset: { row, column: placement.scrollOffset.columns },
-          scrollExtent: {
-            width: placement.scrollExtent.width,
-            height: placement.scrollExtent.height,
-          },
-          contentRect: { column, row: top, width, height },
-          target: publicInstanceOf(instance),
-        });
-        this.#batch(() => handler(event));
-      },
     });
     options.graph.bindGeometry((node) => this.#scroll.rect(node));
     options.graph.bindScroll(
       (node) => this.#scroll.scrollInfo(node),
       (instance, row, smooth) => {
         if (smooth && this.#scroll.scrollContainer(instance.handle.node, row, true)) return;
-        this.#scroll.stop(instance.handle.node);
+        this.#scroll.cancel(instance.handle.node);
         options.scrollTo?.(instance, row);
       },
     );
@@ -342,8 +335,10 @@ class Events implements DirectInputHooks {
   /** Once per accepted commit, `onLayoutChange` on each watcher whose placement or scroll state differs from what it last saw. */
   #fireLayoutChanges(): void {
     const watchers = this.#graph.layoutWatchers();
-    for (const node of this.#seenLayouts.keys()) {
-      if (!watchers.has(node)) this.#seenLayouts.delete(node);
+    for (const seen of [this.#seenLayouts, this.#seenOffsets]) {
+      for (const node of seen.keys()) {
+        if (!watchers.has(node)) seen.delete(node);
+      }
     }
     for (const [node, instance] of watchers) {
       const rect = this.#scroll.rect(node);
@@ -351,24 +346,59 @@ class Events implements DirectInputHooks {
       const scroll = this.#scroll.scrollInfo(node);
       if (rect === null || contentRect === null || scroll === null) {
         this.#seenLayouts.delete(node);
+        this.#seenOffsets.delete(node);
         continue;
       }
       const { offset, extent } = scroll;
       const seen = JSON.stringify([rect, contentRect, offset, extent]);
-      if (this.#seenLayouts.get(node) === seen) continue;
-      this.#seenLayouts.set(node, seen);
-      const handler = propFunction(instance, "onLayoutChange");
-      if (handler === null || isDisabled(instance)) continue;
-      const event = Object.freeze({
-        type: "layoutchange",
-        rect,
-        contentRect,
-        scrollOffset: offset,
-        scrollExtent: extent,
-        target: publicInstanceOf(instance),
-      });
-      this.#batch(() => handler(event));
+      if (this.#seenLayouts.get(node) !== seen) {
+        this.#seenLayouts.set(node, seen);
+        const handler = propFunction(instance, "onLayoutChange");
+        if (handler !== null && !isDisabled(instance)) {
+          const event = Object.freeze({
+            type: "layoutchange",
+            rect,
+            contentRect,
+            scrollOffset: offset,
+            scrollExtent: extent,
+            target: publicInstanceOf(instance),
+          });
+          this.#batch(() => handler(event));
+        }
+      }
+      this.#fireScroll(node, instance, scroll, contentRect);
     }
+  }
+
+  /** `onScroll` when Rust moved the element since the last accepted commit; the first sight only records the offset. */
+  #fireScroll(
+    node: bigint,
+    instance: DirectInstance,
+    { offset, extent }: DirectScrollInfo,
+    contentRect: DirectRect,
+  ): void {
+    const moved = `${offset.row},${offset.column}`;
+    const before = this.#seenOffsets.get(node);
+    this.#seenOffsets.set(node, moved);
+    if (before === undefined || before === moved) return;
+    const handler = propFunction(instance, "onScroll");
+    if (handler === null || isDisabled(instance)) return;
+    const event = Object.freeze({
+      type: "scroll",
+      scrollOffset: offset,
+      scrollExtent: extent,
+      contentRect,
+      target: publicInstanceOf(instance),
+    });
+    this.#batch(() => handler(event));
+  }
+
+  takeScroll(): NativeScrollInput | undefined {
+    return this.#scroll.take();
+  }
+
+  scrollMoved(): boolean {
+    return this.#scroll.moved();
   }
 
   preRouteEvent(event: SemanticEvent): boolean {
@@ -580,8 +610,7 @@ class Events implements DirectInputHooks {
     if (input.phase === "release" || input.modifiers.length > 0 || target.kind === "input") {
       return false;
     }
-    const jump = keyStep(input.key);
-    return jump !== null && this.#scroll.scroll(target.handle.node, jump.step, jump.smooth);
+    return this.#scroll.key(target.handle.node, input.key);
   }
 
   /** The nearest element at or above the native target that has a press callback. */
@@ -651,6 +680,21 @@ class Events implements DirectInputHooks {
       input.deltaRow === 0 ||
       (claimed !== null && claimed.column === input.column && claimed.row === input.row)
     ) {
+      return;
+    }
+    const receiver = this.#pointerReceiver(input.target, ["onWheel"]);
+    const handler = receiver === null ? null : propFunction(receiver, "onWheel");
+    if (receiver !== null && handler !== null) {
+      const event: DirectWheelEvent = Object.freeze({
+        type: "wheel",
+        deltaRow: input.deltaRow,
+        target: publicInstanceOf(receiver),
+        scroll: (scroller: DirectHandle): void => {
+          const instance = instanceOfHandle(scroller);
+          if (instance !== undefined) this.#scroll.wheel(instance.handle.node, input.deltaRow);
+        },
+      });
+      if (!isDisabled(receiver)) this.#batch(() => handler(event));
       return;
     }
     this.#scroll.wheel(input.target, input.deltaRow);

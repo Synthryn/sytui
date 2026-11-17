@@ -15,7 +15,7 @@ import { hasHandler, isDisabled, propFunction } from "./direct-interaction-props
 import { topModal } from "./direct-focus.ts";
 import { buildSnapshot, instanceTarget, type SnapshotMemo } from "./direct-interaction-snapshot.ts";
 
-const LAYOUT_PROP = "onLayoutChange";
+const LAYOUT_PROPS: readonly string[] = ["onLayoutChange", "onScroll"];
 const KEY_PROPS: readonly string[] = ["onKeyDown", "onKeyDownCapture", "onKeyUp", "onKeyUpCapture"];
 
 /** The prop names one propagating event reads: `capture` on the way down, `bubble` on the way up. */
@@ -56,7 +56,7 @@ export interface DirectInteractionGraph
   observeKey(event: DirectKeyObservation): void;
   /** Hands one pointer report to the global observers, in subscription order. */
   observePointer(event: DirectPointerObservation): void;
-  /** The mounted elements with an `onLayoutChange` handler, by native node. */
+  /** The mounted elements with an `onLayoutChange` or `onScroll` handler, by native node. */
   layoutWatchers(): ReadonlyMap<bigint, DirectInstance>;
   /** The modal overlay on top in the live tree, ahead of the commit that publishes it; undefined when none is open. */
   topModal(): DirectInstance | undefined;
@@ -308,7 +308,7 @@ class Graph implements DirectInteractionGraph {
 
   #syncLayoutWatcher(instance: DirectInstance): void {
     const node = instance.handle.node;
-    if (hasHandler(instance, [LAYOUT_PROP])) this.#layoutWatchers.set(node, instance);
+    if (hasHandler(instance, LAYOUT_PROPS)) this.#layoutWatchers.set(node, instance);
     else this.#layoutWatchers.delete(node);
   }
 

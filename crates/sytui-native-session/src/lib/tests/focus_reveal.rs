@@ -130,6 +130,7 @@ fn context(focused: Option<u64>, reveal_focus: Option<bool>) -> crate::NativeCom
         full_frame: None,
         recovery_of_transaction: None,
         reveal_focus,
+        scroll: None,
         dark: None,
         hover_capable: None,
         delta: None,
@@ -170,6 +171,15 @@ fn on_screen(applied: &crate::NativeAppliedCommit, node: u64) -> bool {
         .is_some()
 }
 
+/// The reveal lands in the commit, as a host that turned animation off asks.
+fn immediate(mut context: crate::NativeCommitContext) -> crate::NativeCommitContext {
+    context.scroll = Some(crate::NativeScrollInput {
+        feel: Some(crate::NativeScrollFeel { notch_rows: None, animate: Some(false) }),
+        commands: Vec::new(),
+    });
+    context
+}
+
 #[test]
 fn focus_without_a_reveal_request_leaves_the_scroll_owner_alone() {
     let session = NativeSession::with_event_limit(4);
@@ -184,7 +194,7 @@ fn focus_without_a_reveal_request_leaves_the_scroll_owner_alone() {
 fn revealed_focus_scrolls_its_owner_just_enough_and_the_offset_persists() {
     let session = NativeSession::with_event_limit(4);
     commit(&session, &single_owner_scene(), context(None, None));
-    let revealed = commit(&session, &touch(2), context(Some(12), Some(true)));
+    let revealed = commit(&session, &touch(2), immediate(context(Some(12), Some(true))));
     // Ten rows in a three-row viewport: the last row is visible at offset 7.
     assert_eq!(offset_rows(&revealed, 2), 7);
     assert!(on_screen(&revealed, 12));
@@ -198,7 +208,7 @@ fn revealed_focus_scrolls_its_owner_just_enough_and_the_offset_persists() {
 fn revealed_focus_moves_every_nested_owner() {
     let session = NativeSession::with_event_limit(4);
     commit(&session, &nested_owner_scene(), context(None, None));
-    let revealed = commit(&session, &touch(2), context(Some(12), Some(true)));
+    let revealed = commit(&session, &touch(2), immediate(context(Some(12), Some(true))));
     // The inner area shows its last two of six rows; the outer area then
     // scrolls the inner area's bottom edge into its three-row viewport.
     assert_eq!(offset_rows(&revealed, 6), 4);
@@ -214,5 +224,130 @@ fn revealing_an_already_visible_target_does_not_move_the_owner() {
     let applied = commit(&session, &touch(2), context(Some(4), Some(true)));
     assert_eq!(offset_rows(&applied, 2), 0);
     assert!(on_screen(&applied, 4));
+    session.dispose_handle().assert_value("dispose");
+}
+
+fn scrolling(
+    mut context: crate::NativeCommitContext,
+    commands: Vec<crate::NativeScrollCommand>,
+) -> crate::NativeCommitContext {
+    let feel = context.scroll.take().and_then(|input| input.feel);
+    context.scroll = Some(crate::NativeScrollInput { feel, commands });
+    context
+}
+
+fn wheel(node: u64, delta: i32, at_millis: f64) -> crate::NativeScrollCommand {
+    crate::NativeScrollCommand {
+        kind: String::from("wheel"),
+        node: node.to_string(),
+        amount: Some(delta),
+        smooth: None,
+        at_millis,
+        scope: None,
+    }
+}
+
+#[test]
+fn a_wheel_burst_moves_a_notch_then_one_row_a_report_and_stops_at_the_end() {
+    let session = NativeSession::with_event_limit(4);
+    commit(&session, &single_owner_scene(), context(None, None));
+    session.test_advance_motion_clock_handle(0).assert_value("freeze");
+    let burst = vec![wheel(5, 1, 0.0), wheel(5, 1, 10.0), wheel(5, 1, 20.0)];
+    let applied = commit(&session, &touch(2), scrolling(context(None, None), burst));
+    // A notch of three rows, then the dense reports a row each.
+    assert_eq!(offset_rows(&applied, 2), 5);
+    let far = vec![wheel(5, 1, 500.0), wheel(5, 1, 510.0), wheel(5, 1, 520.0)];
+    let applied = commit(&session, &touch(3), scrolling(context(None, None), far));
+    assert_eq!(offset_rows(&applied, 2), 7);
+    assert!(applied.motion_wake_delay_micros.is_none());
+    session.dispose_handle().assert_value("dispose");
+}
+
+#[test]
+fn a_revealed_focus_glides_to_its_target_on_the_motion_clock() {
+    let session = NativeSession::with_event_limit(4);
+    commit(&session, &single_owner_scene(), context(None, None));
+    session.test_advance_motion_clock_handle(0).assert_value("freeze");
+    let first = commit(&session, &touch(2), context(Some(12), Some(true)));
+    let started = offset_rows(&first, 2);
+    assert!((1..7).contains(&started), "the first frame is a step, not the end: {started}");
+    assert!(first.motion_wake_delay_micros.is_some());
+    session.test_advance_motion_clock_handle(300).assert_value("advance");
+    let settled = commit(&session, &touch(3), context(Some(12), None));
+    assert_eq!(offset_rows(&settled, 2), 7);
+    assert!(settled.motion_wake_delay_micros.is_none());
+    session.dispose_handle().assert_value("dispose");
+}
+
+#[test]
+fn reduced_motion_reveals_at_once() {
+    let session = NativeSession::with_event_limit(4);
+    commit(&session, &single_owner_scene(), context(None, None));
+    session.test_advance_motion_clock_handle(0).assert_value("freeze");
+    let mut reduced = context(Some(12), Some(true));
+    reduced.reduced_motion = Some(true);
+    let applied = commit(&session, &touch(2), reduced);
+    assert_eq!(offset_rows(&applied, 2), 7);
+    assert!(applied.motion_wake_delay_micros.is_none());
+    session.dispose_handle().assert_value("dispose");
+}
+
+/// A 8x3 scroll area (2) of ten one-row children, then a 2x3 track (13) whose thumb (14) the
+/// engine places from the area's scroll state.
+fn thumb_scene() -> Vec<u8> {
+    let mut operations = vec![
+        Mutation::CreateRoot { handle: handle(1) },
+        Mutation::CreateView { handle: handle(2), parent: handle(1) },
+        style(1, "direction", PropertyValue::Text(text("row"))),
+        column(2),
+        scroll(2),
+    ];
+    operations.extend(size(1, 10, 6));
+    operations.extend(size(2, 8, 3));
+    for row in 3..=12 {
+        operations.push(Mutation::CreateView { handle: handle(row), parent: handle(2) });
+        operations.extend(size(row, 8, 1));
+    }
+    operations.push(Mutation::CreateView { handle: handle(13), parent: handle(1) });
+    operations.push(column(13));
+    operations.extend(size(13, 2, 3));
+    operations.push(Mutation::CreateView { handle: handle(14), parent: handle(13) });
+    operations.push(style(14, "width", PropertyValue::Integer(1)));
+    operations.push(Mutation::SetProperty {
+        handle: handle(14),
+        name: text("scrollThumb"),
+        value: PropertyValue::Bool(true),
+    });
+    wire(1, operations)
+}
+
+fn thumb(applied: &crate::NativeAppliedCommit) -> (i32, u32) {
+    let rect = applied
+        .geometry
+        .placements
+        .iter()
+        .find(|placement| placement.node == "14")
+        .assert_value("thumb placement")
+        .rect
+        .clone();
+    (rect.row, rect.height)
+}
+
+#[test]
+fn the_thumb_moves_in_the_commit_that_scrolls_its_container() {
+    let session = NativeSession::with_event_limit(4);
+    let first = commit(&session, &thumb_scene(), context(None, None));
+    // Ten rows in a three-row view: a one-row thumb at the top of its three-row track.
+    assert_eq!(thumb(&first), (0, 1));
+    session.test_advance_motion_clock_handle(0).assert_value("freeze");
+    let notch = vec![wheel(5, 1, 0.0)];
+    let moved = commit(&session, &touch(2), scrolling(immediate(context(None, None)), notch));
+    // The notch is three rows: round(3 * 2 / 7) = 1.
+    assert_eq!(offset_rows(&moved, 2), 3);
+    assert_eq!(thumb(&moved), (1, 1));
+    let end = vec![wheel(5, 100, 500.0)];
+    let ended = commit(&session, &touch(3), scrolling(immediate(context(None, None)), end));
+    assert_eq!(offset_rows(&ended, 2), 7);
+    assert_eq!(thumb(&ended), (2, 1));
     session.dispose_handle().assert_value("dispose");
 }

@@ -25,6 +25,8 @@ import {
 } from "../src/host/native-input-private.ts";
 
 const REPORTS = 3;
+/** One queued wheel gesture per report, aimed at the node under the pointer. */
+const WHEEL_INNER = Array.from({ length: 5 }, () => "wheel:2:1");
 
 /**
  * The real direct event hooks on the real native record route: an `inner` view inside an `outer`
@@ -36,8 +38,6 @@ const REPORTS = 3;
 function fixture(claimed: boolean, commitLandsMidRun = false) {
   /** The wheel rows each command invocation received. */
   const commandRows: number[] = [];
-  /** Every scroll the direct hooks asked for, as `id:row`. */
-  const scrolled: string[] = [];
   /** Reports the host's mouse handler received. */
   let handled = 0;
   const landCommit = (): void => {
@@ -83,11 +83,6 @@ function fixture(claimed: boolean, commitLandsMidRun = false) {
   const events = createDirectEvents({
     graph,
     batch: (run) => root.flushSync(run),
-    // These cases are about which report reaches which container, not the feel: one row per report.
-    scrollFeel: { notchRows: 1, animate: false },
-    scrollTo: (instance, row) => {
-      scrolled.push(`${String(instance.props["id"])}:${String(row)}`);
-    },
   });
   root.render(h("view", { id: "outer" }, h("view", { id: "inner" })));
   const handles = defined(root.take() ?? undefined, "the first commit").handles;
@@ -197,50 +192,55 @@ function fixture(claimed: boolean, commitLandsMidRun = false) {
       records.map((record) => nativeInputAdmission(Number(record.sequence))),
     );
   };
-  return { commandRows, handled: () => handled, scrolled, wheelOverInner };
+  /** The wheel gestures queued for Rust, as `node:rows`; Rust picks the container and the notch. */
+  const queued = (): string[] =>
+    (events.takeScroll()?.commands ?? []).map(
+      (command) => `${command.kind}:${command.node}:${String(command.amount)}`,
+    );
+  return { commandRows, handled: () => handled, queued, wheelOverInner };
 }
 
 describe("a queued wheel run through the direct event hooks", () => {
   it("scrolls only the component whose command claimed it, not the container around it", async () => {
-    const { commandRows, scrolled, wheelOverInner } = fixture(true);
+    const { commandRows, queued, wheelOverInner } = fixture(true);
     await wheelOverInner();
     expect(commandRows).toEqual([REPORTS]);
-    expect(scrolled).toEqual([]);
+    expect(queued()).toEqual([]);
   });
 
-  it("scrolls the container once per report when nothing claims it", async () => {
-    const { commandRows, scrolled, wheelOverInner } = fixture(false);
+  it("queues one wheel gesture per report for the container when nothing claims it", async () => {
+    const { commandRows, queued, wheelOverInner } = fixture(false);
     await wheelOverInner();
     expect(commandRows).toEqual([]);
-    expect(scrolled).toEqual(["outer:1", "outer:2", "outer:3"]);
+    expect(queued()).toEqual(WHEEL_INNER.slice(0, 3));
   });
 
-  it("hands the handler no report after a commit landed mid-run, and still scrolls the container once per report", async () => {
-    const { handled, scrolled, wheelOverInner } = fixture(false, true);
+  it("hands the handler no report after a commit landed mid-run, and still queues one wheel gesture per report for the container", async () => {
+    const { handled, queued, wheelOverInner } = fixture(false, true);
     await wheelOverInner(5);
     expect(handled()).toBe(2);
     // A refused report still belongs to the container under the pointer: a list that remounts
     // its rows as it scrolls must not lose it.
-    expect(scrolled).toEqual(["outer:1", "outer:2", "outer:3", "outer:4", "outer:5"]);
+    expect(queued()).toEqual(WHEEL_INNER.slice(0, 5));
   });
 
   it("keeps the container still when a commit landed inside the command that claimed the run", async () => {
-    const { commandRows, scrolled, wheelOverInner } = fixture(true, true);
+    const { commandRows, queued, wheelOverInner } = fixture(true, true);
     await wheelOverInner(5);
     expect(commandRows).toEqual([5]);
-    expect(scrolled).toEqual([]);
+    expect(queued()).toEqual([]);
   });
 
   it("keeps the container still for a report refused inside a claimed run", async () => {
-    const { commandRows, scrolled, wheelOverInner } = fixture(true);
+    const { commandRows, queued, wheelOverInner } = fixture(true);
     await wheelOverInner(5, 2);
     expect(commandRows).toEqual([2, 2]);
-    expect(scrolled).toEqual([]);
+    expect(queued()).toEqual([]);
   });
 
   it("scrolls the container for a refused report when the run around it is unclaimed", async () => {
-    const { scrolled, wheelOverInner } = fixture(false);
+    const { queued, wheelOverInner } = fixture(false);
     await wheelOverInner(5, 2);
-    expect(scrolled).toEqual(["outer:1", "outer:2", "outer:3", "outer:4", "outer:5"]);
+    expect(queued()).toEqual(WHEEL_INNER.slice(0, 5));
   });
 });

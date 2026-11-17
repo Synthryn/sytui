@@ -230,6 +230,7 @@ fn capability_context(
         full_frame: None,
         recovery_of_transaction: None,
         reveal_focus: None,
+        scroll: None,
         dark: None,
         hover_capable: None,
         selection: None,

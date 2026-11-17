@@ -87,6 +87,7 @@ const CONTEXT_OPTIONAL_KEYS = [
   "fullFrame",
   "recoveryOfTransaction",
   "revealFocus",
+  "scroll",
   "dark",
   "hoverCapable",
 ] as const;
@@ -696,10 +697,21 @@ function isValidContextOptionalFields(value: object): boolean {
       unicodeProfile === "sytui-unicode-17-cjk-wide-v1") &&
     (capabilitySnapshot === undefined || isPlainRecord(capabilitySnapshot)) &&
     isValidContextStateFields(styleStates, selection) &&
+    isValidScrollInput(optionalDataProperty(value, "scroll")) &&
     (modes === undefined || isPlainRecord(modes)) &&
     (fullFrame === undefined || typeof fullFrame === "boolean") &&
     (recoveryOfTransaction === undefined ||
       (isNonEmptyString(recoveryOfTransaction) && fullFrame === true))
+  );
+}
+
+function isValidScrollInput(value: unknown): boolean {
+  if (value === undefined) return true;
+  if (!isPlainRecord(value)) return false;
+  const feel = optionalDataProperty(value, "feel");
+  return (
+    (feel === undefined || isPlainRecord(feel)) &&
+    isBoundedArray(optionalDataProperty(value, "commands"))
   );
 }
 

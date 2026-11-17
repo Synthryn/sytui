@@ -6,8 +6,8 @@ use sytui_terminal::CapabilityEvidence;
 mod parsing;
 pub(crate) use parsing::{
     capability_observed_value, capability_value, native_ansi_span, parse_binding_id,
-    parse_capability_snapshot, parse_color_depth, parse_output_profile, parse_style_states,
-    parse_terminal_modes, parse_text_selection, parse_unicode_profile,
+    parse_capability_snapshot, parse_color_depth, parse_output_profile, parse_scroll,
+    parse_style_states, parse_terminal_modes, parse_text_selection, parse_unicode_profile,
 };
 
 #[derive(Debug, Clone, Copy)]
@@ -40,6 +40,7 @@ pub struct CommitContext {
     pub(crate) full_frame: bool,
     pub(crate) recovery_of_transaction: Option<u64>,
     pub(crate) reveal_focus: bool,
+    pub(crate) scroll: ParsedScroll,
     pub(crate) dark: Option<bool>,
     pub(crate) hover_capable: Option<bool>,
     pub(crate) selection: Option<ScreenSelection>,
@@ -72,6 +73,13 @@ pub(crate) struct ParsedCapabilitySnapshot {
 pub(crate) struct ParsedTerminalModes {
     pub(crate) cursor: bool,
     pub(crate) mouse: bool,
+}
+
+/// The gestures a commit carries and the feel to run them with.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct ParsedScroll {
+    pub(crate) feel: Option<sytui_engine::ScrollFeelConfig>,
+    pub(crate) commands: Vec<sytui_engine::ScrollCommand>,
 }
 
 /// Dimensions captured when a commit is admitted. The native layout and
@@ -112,6 +120,7 @@ impl Default for CommitContext {
             full_frame: false,
             recovery_of_transaction: None,
             reveal_focus: false,
+            scroll: ParsedScroll::default(),
             dark: None,
             hover_capable: None,
             selection: None,
@@ -128,6 +137,7 @@ impl CommitContext {
         self.target_bindings.shrink_to_fit();
         self.overlays.shrink_to_fit();
         self.style_states.shrink_to_fit();
+        self.scroll.commands.shrink_to_fit();
     }
 
     pub(crate) const fn viewport(&self) -> ViewportSnapshot {
@@ -314,6 +324,7 @@ impl CommitContext {
         let modes = context.modes.as_ref().map(parse_terminal_modes);
         let full_frame = context.full_frame.unwrap_or(false);
         let reveal_focus = context.reveal_focus.unwrap_or(false);
+        let scroll = parse_scroll(context.scroll)?;
         let recovery_of_transaction = context
             .recovery_of_transaction
             .map(|value| parse(value, "commit recovery transaction"))
@@ -352,6 +363,7 @@ impl CommitContext {
             full_frame,
             recovery_of_transaction,
             reveal_focus,
+            scroll,
             dark: context.dark,
             hover_capable: context.hover_capable,
             selection,

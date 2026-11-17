@@ -231,7 +231,7 @@ function assemblyEvents(
   root: ReturnType<typeof createDirectRoot>,
   requestFrame: () => void,
   profiler: FrameProfiler | undefined,
-  { graph, isInputBound, style }: EventsHost,
+  { graph, isInputBound }: EventsHost,
   scrollFeel: ScrollFeel | undefined,
 ): DirectInputHooks {
   const events = createDirectEvents({
@@ -244,7 +244,7 @@ function assemblyEvents(
       root.scrollTo(instance, row);
       requestFrame();
     },
-    reducedMotion: () => style().styleEnvironment?.reducedMotion === true,
+    requestFrame,
     ...(scrollFeel === undefined ? {} : { scrollFeel }),
   });
   return profiler === undefined ? events : profileEvents(events, profiler);

@@ -15,7 +15,7 @@ const mountLong = (): Promise<RenderResult> =>
     { columns: 40, rows: 20 },
   );
 describe("scroll panel", () => {
-  it("draws the thumb of content it measured before in the commit that shows the content", async () => {
+  it("draws the thumb in the commit that shows the content, so no commit follows the layout", async () => {
     let commits = 0;
     const panel = (key: string, rows: number): ReactElement => (
       <view className="flex flex-col h-full w-full">
@@ -32,8 +32,8 @@ describe("scroll panel", () => {
     try {
       commits = 0;
       await view.rerender(panel("short", 50));
-      // A thumb of another size: the content commit, then the one that follows the layout.
-      expect(commits).toBe(2);
+      // A thumb of another size: the engine sizes it in the frame of the content commit.
+      expect(commits).toBe(1);
       commits = 0;
       await view.rerender(panel("long", 200));
       expect(commits).toBe(1);
@@ -68,7 +68,6 @@ describe("scroll panel", () => {
       await view.user.scroll(view.getByText("B 0"), 30);
       expect(top()).not.toBe("B 0");
       commits = 0;
-      // A was measured before: its thumb is drawn in this commit, so none follows the layout.
       await view.rerender(panel("A", 0));
       expect(top()).toBe("A 0");
       expect(commits).toBe(1);
@@ -83,7 +82,7 @@ describe("scroll panel", () => {
     }
   });
 
-  it("renders once per step of the thumb, not once per wheel notch", async () => {
+  it("renders nothing for a wheel notch: the engine moves the thumb with the content", async () => {
     let commits = 0;
     const view = await render(
       <view className="flex flex-col h-full w-full">
@@ -102,8 +101,7 @@ describe("scroll panel", () => {
         commits = 0;
         await view.user.scroll(view.getByText(`row ${String(notch)}`), 10);
         expect(view.frame().split("\n")[0]).toBe(`row ${String(notch + 10)}`);
-        // Ten notches move the thumb one row: one commit, from the notch's own report.
-        expect(commits).toBe(1);
+        expect(commits).toBe(0);
       }
     } finally {
       await view.unmount();

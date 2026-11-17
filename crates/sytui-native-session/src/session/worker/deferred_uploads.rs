@@ -55,6 +55,7 @@ impl DeferredUploads {
             context.full_frame = false;
             context.recovery_of_transaction = None;
             context.reveal_focus = false;
+            context.scroll.commands.clear();
             Self {
                 context,
                 viewport: pending.viewport,

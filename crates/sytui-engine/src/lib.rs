@@ -50,6 +50,8 @@ pub use rich_media_diagnostics::RichMediaDiagnostic;
 mod rich_style_budget;
 mod runtime;
 mod screen;
+mod scroll_feel;
+mod scroll_thumb;
 mod style_authoring;
 mod style_authoring_data;
 mod style_cache;
@@ -325,6 +327,12 @@ pub use screen::{
     MAX_SCREEN_GLYPHS, MAX_SCREEN_MEMORY_BYTES, MAX_SCREEN_ROWS, Screen, ScreenBuffer,
     ScreenBufferError, ScreenCell, ScreenGlyph, ScreenPoint, ScreenSelection,
 };
+pub use scroll_feel::{
+    DEFAULT_NOTCH_ROWS, GLIDE_FRAME_MICROS, MAX_SCROLL_COMMANDS, MIN_GLIDE_ROWS, NOTCH_GAP_MICROS,
+    ScrollCommand, ScrollFeel, ScrollFeelConfig, ScrollIntent, ScrollRevealMove, ScrollRowRequest,
+    ease_out_cubic, glide_duration_micros,
+};
+pub use scroll_thumb::ScrollThumbEdit;
 pub use style_authoring::{
     StyleAuthoringCompilation, StyleAuthoringContext, compile_style_authoring,
 };

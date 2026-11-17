@@ -229,6 +229,7 @@ fn public_context_cannot_enable_untrusted_terminal_graphics_output() {
                 full_frame: None,
                 recovery_of_transaction: None,
                 reveal_focus: None,
+                scroll: None,
                 dark: None,
                 hover_capable: None,
                 selection: None,

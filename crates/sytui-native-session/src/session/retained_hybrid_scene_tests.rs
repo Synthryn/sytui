@@ -239,6 +239,7 @@ fn context(
         full_frame: Some(full_frame),
         recovery_of_transaction: recovery_of_transaction.map(|value| value.to_string()),
         reveal_focus: None,
+        scroll: None,
         dark: None,
         hover_capable: None,
         selection: None,

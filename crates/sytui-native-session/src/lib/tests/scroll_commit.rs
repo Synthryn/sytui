@@ -133,6 +133,7 @@ fn context(opened: Option<u64>) -> crate::NativeCommitContext {
         full_frame: None,
         recovery_of_transaction: None,
         reveal_focus: None,
+        scroll: None,
         dark: None,
         hover_capable: None,
         delta: None,

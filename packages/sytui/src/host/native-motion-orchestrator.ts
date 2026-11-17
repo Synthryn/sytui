@@ -434,9 +434,10 @@ function sameHandle(first: SliceHandle, second: SliceHandle): boolean {
 }
 
 function motionCommitContext(context: NativeCommitContext): NativeCommitContext {
-  const { fullFrame, recoveryOfTransaction, revealFocus, ...sceneContext } = context;
+  const { fullFrame, recoveryOfTransaction, revealFocus, scroll, ...sceneContext } = context;
   void fullFrame;
   void recoveryOfTransaction;
   void revealFocus;
+  void scroll;
   return sceneContext;
 }

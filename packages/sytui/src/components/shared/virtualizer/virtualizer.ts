@@ -215,9 +215,16 @@ export function scrollable<P extends { className?: string | undefined }>(resolve
   return { ...resolved, className: `${className ?? ""} overflow-y-auto`.trim() };
 }
 
-/** An in-flow gap of exactly `rows` cells; `ch` is one cell at every cell size, `px`/`em` are not. */
+/**
+ * An in-flow gap of exactly `rows` cells; `ch` is one cell at every cell size, `px`/`em` are not.
+ * The size is part of the key: the engine scrolls before React moves the window, so a spacer that
+ * shrinks under the viewport would anchor it and clamp the offset it holds. A resized spacer is a new node and anchors nothing.
+ */
 export function spacer(key: string, rows: number): ReactElement {
-  return createElement("view", { key, style: { height: `${rows}ch`, flexShrink: 0 } });
+  return createElement("view", {
+    key: `${key}:${rows}`,
+    style: { height: `${rows}ch`, flexShrink: 0 },
+  });
 }
 
 /** A style that makes an element exactly `rows` cells high inside a windowed list. */

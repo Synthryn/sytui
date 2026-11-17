@@ -54,6 +54,7 @@ pub(crate) fn parse_context(value: &Value) -> Result<NativeCommitContext, Reques
             "recovery_of_transaction",
         )?,
         reveal_focus: optional_bool_alias(object, "revealFocus", "reveal_focus")?,
+        scroll: None,
         dark: optional_bool_alias(object, "dark", "dark")?,
         hover_capable: optional_bool_alias(object, "hoverCapable", "hover_capable")?,
         delta: None,

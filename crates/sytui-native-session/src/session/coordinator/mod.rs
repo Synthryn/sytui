@@ -3,6 +3,7 @@ mod commit;
 mod orchestration;
 mod output;
 mod reveal;
+mod scroll;
 mod state;
 mod validation;
 

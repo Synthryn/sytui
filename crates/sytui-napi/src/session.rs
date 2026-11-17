@@ -10,9 +10,9 @@ use super::{
     NativeEvent, NativeHitTestReceipt, NativeInputAdmission, NativeInputDeadline, NativeInputDrain,
     NativeInputEvent, NativeInputFeedAck, NativeInputTarget, NativeMotionCommitAcknowledgement,
     NativeMotionFrame, NativeMotionStart, NativeMotionStartRequest, NativeOutputChunk,
-    NativeOutputProfile, NativeOverlay, NativeResizeAck, NativeStyleStateEvidence,
-    NativeTargetBinding, NativeTerminalModes, NativeTerminalObservation, NativeTextSelection, core,
-    native_input_deadline, native_output_chunk,
+    NativeOutputProfile, NativeOverlay, NativeResizeAck, NativeScrollInput,
+    NativeStyleStateEvidence, NativeTargetBinding, NativeTerminalModes, NativeTerminalObservation,
+    NativeTextSelection, core, native_input_deadline, native_output_chunk,
 };
 
 mod evidence;
@@ -239,6 +239,7 @@ impl NativeSession {
         full_frame: Option<bool>,
         recovery_of_transaction: Option<String>,
         reveal_focus: Option<bool>,
+        scroll: Option<NativeScrollInput>,
         dark: Option<bool>,
         hover_capable: Option<bool>,
         delta: Option<NativeCommitContextDelta>,
@@ -267,6 +268,7 @@ impl NativeSession {
                     full_frame,
                     recovery_of_transaction,
                     reveal_focus,
+                    scroll,
                     dark,
                     hover_capable,
                     delta,

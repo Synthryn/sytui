@@ -121,6 +121,8 @@ function stubHooks(): DirectInputHooks {
     syncFocus: () => undefined,
     cancelPointers: () => undefined,
     focusAhead: () => undefined,
+    takeScroll: () => undefined,
+    scrollMoved: () => false,
     styleNodes: () => ({ hovered: null, active: null }),
   };
 }

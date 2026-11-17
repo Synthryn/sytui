@@ -38,7 +38,34 @@ export interface NativeStyleDataState {
   readonly value: string;
 }
 
-/** Derive generation-scoped native focus evidence from the committed target. */
+/** The tunable constants of scroll feel; absent fields keep the engine's own. */
+export interface NativeScrollFeel {
+  /** Rows of a lone wheel notch; 1 turns acceleration off. */
+  readonly notchRows?: number;
+  /** Whether page, end, scrollbar and focus jumps glide. */
+  readonly animate?: boolean;
+}
+
+/** One gesture, in the order it happened. */
+export interface NativeScrollCommand {
+  readonly kind: "wheel" | "line" | "page" | "home" | "end" | "to";
+  /** Native node under the pointer or holding focus; `to` names the container itself. */
+  readonly node: string;
+  /** Rows of a `wheel` or `line`, pages of a `page`, the row of a `to`. */
+  readonly amount?: number;
+  /** Whether a `to` glides. */
+  readonly smooth?: boolean;
+  /** Milliseconds on the host's monotonic clock when the gesture was seen. */
+  readonly atMillis: number;
+  /** Native node whose subtree the gesture may not leave, such as an open modal. */
+  readonly scope?: string;
+}
+
+export interface NativeScrollInput {
+  readonly feel?: NativeScrollFeel;
+  readonly commands: readonly NativeScrollCommand[];
+}
+
 /** Public scene metadata carried with an admitted native mutation. */
 export interface NativeCommitContext {
   readonly sessionGeneration: string;
@@ -70,4 +97,9 @@ export interface NativeCommitContext {
    * offscreen element. Layout and the owner offsets stay Rust-owned.
    */
   readonly revealFocus?: boolean;
+  /**
+   * Gestures to scroll by and the feel to scroll with. Rust picks the container and the rows,
+   * glides them on its motion clock and reveals focus the same way; the host only forwards.
+   */
+  readonly scroll?: NativeScrollInput;
 }

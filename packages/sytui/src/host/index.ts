@@ -290,7 +290,13 @@ export type { NativeRenderBackend, NativeTerminalObservation } from "./native.ts
 export { loadNativeTextWrap } from "./native-text-wrap-loader.ts";
 export { disposeNativeSessionWithRetry } from "./native-session-dispose.ts";
 export { createLinuxSealedExecutable } from "./sealed-executable.ts";
-export type { NativeStyleDataState, NativeStyleStateEvidence } from "./native-context.ts";
+export type {
+  NativeScrollCommand,
+  NativeScrollFeel,
+  NativeScrollInput,
+  NativeStyleDataState,
+  NativeStyleStateEvidence,
+} from "./native-context.ts";
 export type { NativeSessionOwnership } from "./native-session-types.ts";
 export { createNativeStyleRegistry, nativeStyleRegistry } from "./style-registry.ts";
 export type { NativeStyleRegistryOptions } from "./style-registry.ts";

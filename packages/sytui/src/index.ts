@@ -68,6 +68,7 @@ export type { AppControls, AppServices } from "./react/root-context.ts";
 export type {
   DirectHandle,
   DirectScrollEvent,
+  DirectWheelEvent,
   DirectScrollToOptions,
 } from "./react/direct/public-instance.ts";
 export { defineConfig } from "./config/index.ts";

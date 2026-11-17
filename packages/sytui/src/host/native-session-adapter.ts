@@ -241,6 +241,7 @@ function nativeOptionalContextCommit(
               snapshot.fullFrame,
               snapshot.recoveryOfTransaction,
               snapshot.revealFocus,
+              snapshot.scroll,
               snapshot.dark,
               snapshot.hoverCapable,
               transport.delta,

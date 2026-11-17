@@ -96,6 +96,8 @@ pub struct NativeCommitContext {
     /// Scroll the node holding focus evidence in this commit into view through
     /// its scroll owners before assembling the frame.
     pub reveal_focus: Option<bool>,
+    /// Gestures to scroll by and the feel to scroll with; the engine decides rows in this commit.
+    pub scroll: Option<NativeScrollInput>,
     /// Host-committed `prefers-color-scheme: dark` evidence for program conditions.
     pub dark: Option<bool>,
     /// Host-committed `hover: hover` evidence for program conditions.
@@ -123,6 +125,44 @@ pub struct NativeCommitContextDelta {
     pub removed_target_bindings: Option<Vec<String>>,
     /// Node ids of style states that left the base.
     pub removed_style_states: Option<Vec<String>>,
+}
+
+/// Scroll gestures and feel selected by the owning host for one native frame.
+#[derive(Debug, Clone)]
+#[cfg_attr(feature = "napi", napi(object))]
+pub struct NativeScrollInput {
+    /// Tunable constants; absent keeps the last ones the engine was given.
+    pub feel: Option<NativeScrollFeel>,
+    /// Gestures in the order they happened.
+    pub commands: Vec<NativeScrollCommand>,
+}
+
+/// The tunable constants of scroll feel.
+#[derive(Debug, Clone)]
+#[cfg_attr(feature = "napi", napi(object))]
+pub struct NativeScrollFeel {
+    /// Rows of a lone wheel notch; 1 turns acceleration off.
+    pub notch_rows: Option<u32>,
+    /// Whether page, end, scrollbar and focus jumps glide.
+    pub animate: Option<bool>,
+}
+
+/// One gesture of the host: a wheel report, a key or a scroll request.
+#[derive(Debug, Clone)]
+#[cfg_attr(feature = "napi", napi(object))]
+pub struct NativeScrollCommand {
+    /// `wheel`, `line`, `page`, `home`, `end` or `to`.
+    pub kind: String,
+    /// Native node under the pointer or holding focus; `to` names the container itself.
+    pub node: String,
+    /// Rows of a `wheel` or `line`, pages of a `page`, the row of a `to`.
+    pub amount: Option<i32>,
+    /// Whether a `to` glides.
+    pub smooth: Option<bool>,
+    /// Milliseconds on the host's monotonic clock when the report was seen.
+    pub at_millis: f64,
+    /// Native node whose subtree the gesture may not leave, such as an open modal.
+    pub scope: Option<String>,
 }
 
 /// Binds a public scene target to the opaque native retained-node handle used

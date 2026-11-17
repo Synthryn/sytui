@@ -243,6 +243,11 @@ impl EngineState {
                     }
                     _ => {}
                 }
+                if let Mutation::SetProperty { handle, name, .. } = operation {
+                    if name.as_str() == crate::scroll_thumb::PROPERTY_SCROLL_THUMB {
+                        self.scroll_thumbs.insert(handle.node());
+                    }
+                }
             }
             if let Some(intent) = scroll_intent {
                 self.pending_scroll_intents.insert(intent);

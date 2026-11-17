@@ -2,7 +2,7 @@
 
 use sytui_engine::{
     Engine, FocusGeometry, FocusScrollAdjustment, LayoutNode, LayoutResult, LayoutViewport,
-    MAX_FOCUS_DEPTH, RichStyleBudget, StyleLocalStateKey,
+    MAX_FOCUS_DEPTH, RichStyleBudget, ScrollRevealMove, StyleLocalStateKey,
 };
 use sytui_protocol::{
     BoundedText, CURRENT_PROTOCOL_REVISION, HostHandle, MAX_TEXT_BYTES, Mutation, MutationBatch,
@@ -14,8 +14,8 @@ use super::super::{
     BindingError, BindingResult, CommitContext, PendingCommit, collect_scene_handles,
 };
 
-const OFFSET_COLUMN: &str = "offsetColumn";
-const OFFSET_ROW: &str = "offsetRow";
+pub(super) const OFFSET_COLUMN: &str = "offsetColumn";
+pub(super) const OFFSET_ROW: &str = "offsetRow";
 
 /// Solve layout for the pending commit's viewport and overlays.
 pub(in crate::session) fn solve_layout(
@@ -50,10 +50,11 @@ pub(super) fn reveal_focused_node(
     let Some(target) = focused_node(&pending.context) else {
         return Ok(layout);
     };
+    let mut moved: Vec<ScrollRevealMove> = Vec::new();
     for _ in 0..MAX_FOCUS_DEPTH {
         let Ok(mut adjustments) = FocusGeometry::scroll_into_view(&layout.placements, target)
         else {
-            return Ok(layout);
+            break;
         };
         if let Some(inside) = overlay_scope(candidate, pending.viewport, target) {
             adjustments.retain(|adjustment| inside.contains(&adjustment.container_id));
@@ -61,13 +62,36 @@ pub(super) fn reveal_focused_node(
         if adjustments.is_empty() {
             break;
         }
+        for adjustment in &adjustments {
+            record_move(&mut moved, adjustment);
+        }
         let batch = reveal_batch(candidate, &layout, &adjustments, transaction)?;
         candidate.apply_batch_in_place_with_rich_budget(&batch, rich_budget).map_err(|error| {
             BindingError::invalid_input(format!("native focus reveal was rejected: {error}"))
         })?;
         layout = solve_layout(candidate, pending.viewport, &pending.context)?;
     }
+    // The engine turns the reveal it just made into glides from where the containers stood; the
+    // first step takes them back from the end of the reveal.
+    if !moved.is_empty()
+        && candidate.glide_scroll_reveal(&moved, pending.context.reduced_motion == Some(true))
+    {
+        layout = super::scroll::step_glides(candidate, pending, transaction, layout, rich_budget)?;
+    }
     Ok(layout)
+}
+
+/// Keeps the row a container first stood on and the last one the reveal sent it to.
+fn record_move(moved: &mut Vec<ScrollRevealMove>, adjustment: &FocusScrollAdjustment) {
+    let to = adjustment.requested_offset.rows;
+    match moved.iter_mut().find(|movement| movement.container == adjustment.container_id) {
+        Some(movement) => movement.to = to,
+        None => moved.push(ScrollRevealMove {
+            container: adjustment.container_id,
+            from: adjustment.current_offset.rows,
+            to,
+        }),
+    }
 }
 
 /// The nodes from the root of the overlay that holds `target` down to it, or
@@ -152,7 +176,7 @@ fn owner_handle(
         .ok_or_else(|| BindingError::internal("focus scroll owner is not a live retained node"))
 }
 
-fn set_offset(handle: HostHandle, name: &str, offset: u32) -> BindingResult<Mutation> {
+pub(super) fn set_offset(handle: HostHandle, name: &str, offset: u32) -> BindingResult<Mutation> {
     let name = BoundedText::try_from_str(name, MAX_TEXT_BYTES)
         .map_err(|_| BindingError::internal("scroll offset property name is invalid"))?;
     Ok(Mutation::SetProperty { handle, name, value: PropertyValue::Integer(i64::from(offset)) })
