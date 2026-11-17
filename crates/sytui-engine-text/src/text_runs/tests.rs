@@ -407,3 +407,34 @@ fn an_atom_wider_than_the_box_wraps_as_one_cell_and_respects_the_row_limit() {
         }
     }
 }
+
+fn caret_at_end(value: &str, columns: usize, rows: usize, wrap: bool) -> Vec<(usize, usize)> {
+    let buffer = TextRunBuffer::new(&[run(value, 1)], default_unicode_profile()).expect("buffer");
+    let options = TextLayoutOptions {
+        cursor: Some(TextCursor::new(value.len(), CursorShape::Bar, true)),
+        ..TextLayoutOptions::default()
+    };
+    let flat = buffer.layout(columns, options).expect("flat layout");
+    let viewport = buffer
+        .layout_with_input_viewport(columns, rows, 0, 0, wrap, options)
+        .expect("viewport layout");
+    [flat, viewport]
+        .iter()
+        .filter_map(|frame| frame.cursor().map(|cursor| (cursor.row(), cursor.column())))
+        .collect()
+}
+
+#[test]
+fn caret_at_the_end_of_the_text_is_placed_after_the_last_cell() {
+    for wrap in [false, true] {
+        assert_eq!(caret_at_end("", 8, 1, wrap), [(0, 0), (0, 0)], "empty, wrap {wrap}");
+        assert_eq!(caret_at_end("abcd", 8, 1, wrap), [(0, 4), (0, 4)], "ascii, wrap {wrap}");
+        assert_eq!(caret_at_end("a\u{4e2d}", 8, 1, wrap), [(0, 3), (0, 3)], "wide, wrap {wrap}");
+        assert_eq!(caret_at_end("ab\ncd", 8, 2, wrap), [(1, 2), (1, 2)], "last line, wrap {wrap}");
+        assert_eq!(
+            caret_at_end("ab\n", 8, 2, wrap),
+            [(1, 0), (1, 0)],
+            "trailing break, wrap {wrap}"
+        );
+    }
+}

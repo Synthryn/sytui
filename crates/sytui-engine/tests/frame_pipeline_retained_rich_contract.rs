@@ -85,6 +85,41 @@ fn focused_empty_input_materializes_a_caret_at_content_origin() {
     assert!(cursor.visible());
 }
 
+fn focused_input_caret(value: &str, width: Option<i64>) -> Option<(usize, usize)> {
+    let root = handle(1);
+    let input = handle(2);
+    let mut mutations = vec![
+        Mutation::CreateRoot { handle: root },
+        Mutation::CreateText { handle: input, parent: root, text: text(value) },
+        property(input, "value", PropertyValue::Text(text(value))),
+        property(input, "inputFocused", PropertyValue::Bool(true)),
+        property(
+            input,
+            "inputCursor",
+            PropertyValue::Integer(i64::try_from(value.len()).expect("len")),
+        ),
+    ];
+    if let Some(width) = width {
+        mutations.push(style(input, "width", PropertyValue::Integer(width)));
+    }
+    mutations.push(Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") });
+    let batch = MutationBatch::new(CURRENT_PROTOCOL_REVISION, mutations).expect("caret batch");
+    let mut engine = Engine::new();
+    engine.apply_batch(&batch).expect("caret batch applies");
+    engine.layout(LayoutViewport { columns: 20, rows: 4 }).expect("caret layout");
+    let frame = engine.commit_frame(20).expect("caret frame");
+    frame.composite().cursor().map(|cursor| (cursor.row(), cursor.column()))
+}
+
+#[test]
+fn caret_at_the_end_of_the_text_is_placed_in_sized_and_content_sized_inputs() {
+    assert_eq!(focused_input_caret("abcd", Some(8)), Some((0, 4)));
+    assert_eq!(focused_input_caret("a\u{4e2d}", Some(8)), Some((0, 3)));
+    assert_eq!(focused_input_caret("abcd", None), Some((0, 4)), "content-sized input");
+    assert_eq!(focused_input_caret("ab\ncd", None), Some((1, 2)), "multiline last line");
+    assert_eq!(focused_input_caret("", None), Some((0, 0)), "empty value");
+}
+
 #[test]
 fn blurred_empty_input_has_no_caret_and_nonempty_input_keeps_one_row() {
     let root = handle(1);
