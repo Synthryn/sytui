@@ -232,7 +232,7 @@ pub fn inspect_environment_variants(
 /// `active[i]` is whether token `i` survived the lowering's own relationship,
 /// local-data and environment predicates. Prefix text is mapped to canonical
 /// codes and never copied.
-pub(crate) fn inspect_token_variants(
+pub fn inspect_token_variants(
     classes: &crate::ParsedUtilityList,
     active: &[bool],
 ) -> VariantInspectionSnapshot {

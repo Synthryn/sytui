@@ -635,6 +635,7 @@ dependencies = [
  "sytui-engine-core",
  "sytui-engine-css",
  "sytui-engine-graphics",
+ "sytui-engine-inspection",
  "sytui-engine-layout",
  "sytui-engine-paint",
  "sytui-engine-style",
@@ -671,6 +672,18 @@ dependencies = [
  "sytui-engine-layout",
  "sytui-engine-paint",
  "sytui-engine-text",
+ "sytui-protocol",
+]
+
+[[package]]
+name = "sytui-engine-inspection"
+version = "0.0.0"
+dependencies = [
+ "sytui-engine-graphics",
+ "sytui-engine-layout",
+ "sytui-engine-paint",
+ "sytui-engine-style",
+ "sytui-engine-style-runtime",
  "sytui-protocol",
 ]
 

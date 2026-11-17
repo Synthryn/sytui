@@ -353,7 +353,7 @@ pub(super) fn style_program_values_inner(
     program: &StyleProgram,
     color_depth: crate::StyleColorDepth,
     budget: &mut Option<&mut dyn crate::RichStyleBudget>,
-    mut recorder: Option<&mut crate::inspection::StyleAssignmentRecorder>,
+    mut recorder: Option<&mut crate::StyleAssignmentRecorder>,
 ) -> EngineResult<BTreeMap<String, PropertyValue>> {
     let mut properties = BTreeSet::new();
     for declaration in program.declarations() {

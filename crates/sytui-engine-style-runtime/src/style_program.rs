@@ -175,10 +175,7 @@ impl StyleProgram {
     /// ordinary class ordering intact: a later static value or slot suppresses
     /// an earlier contextual value instead of allowing it to leak through as
     /// a fallback.
-    pub(crate) fn contextual_length(
-        &self,
-        property: StylePropertyId,
-    ) -> Option<&crate::StyleLength> {
+    pub fn contextual_length(&self, property: StylePropertyId) -> Option<&crate::StyleLength> {
         if let Some(capture) = &self.winner_capture {
             return capture
                 .contextual_length
@@ -731,6 +728,3 @@ impl StyleProgram {
         Some(bytes)
     }
 }
-
-#[cfg(any())]
-mod tests;

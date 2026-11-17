@@ -69,7 +69,7 @@ pub struct StyleMergeInspection {
 }
 
 impl StyleMergeInspection {
-    pub(crate) fn from_maps(
+    pub fn from_maps(
         class: &BTreeMap<String, sytui_protocol::PropertyValue>,
         inline: &BTreeMap<String, sytui_protocol::PropertyValue>,
     ) -> Self {

@@ -42,6 +42,25 @@ pub use sytui_engine_graphics::{
     plan_cross_plane_damage, resolve_clip_chain, resolve_clip_chain_with_mask,
     resolve_cross_plane_clip, resolve_cross_plane_clip_with_mask,
 };
+use sytui_engine_inspection::*;
+pub use sytui_engine_inspection::{
+    CURRENT_STYLE_INSPECTION_REVISION, DamageInspection, GraphicsInspectionSnapshot,
+    MAX_STYLE_INSPECTION_CONTEXTS, MAX_STYLE_INSPECTION_DIAGNOSTICS, MAX_STYLE_INSPECTION_NODES,
+    MAX_STYLE_INSPECTION_PROPERTIES, MAX_STYLE_INSPECTION_REGIONS, MAX_STYLE_INSPECTION_VARIANTS,
+    MAX_STYLE_MERGE_NAME_BYTES, PaintContextInspection, PaintIRInspectionSnapshot,
+    PaintInspectionSnapshot, PaintNodeInspection, PaintPromotionFallbackInspection,
+    PaintPromotionInspection, PaintResourceInspection, PaintTextSourceCategory,
+    ResolvedStyleInspection, StyleDegradationInspection, StyleInspectionDiagnostic,
+    StyleInspectionError, StyleInspectionErrorKind, StyleInspectionProjectionPlan,
+    StyleInspectionSnapshot, StyleMergeEntry, StyleMergeInspection, StyleMergeSource,
+    StyleProgramSourceInspection, StyleProgramSourceKind, StylePropertyInspection,
+    StyleVariantInspection, StyleVariantInspectionSnapshot, StyleVariantInspectionSource,
+    StyleWinnerInspection, VariantInspectionSnapshot, inspect_environment_variants,
+    inspect_graphics_frame, inspect_paint, inspect_paint_ir, inspect_paint_ir_with_graphics,
+    inspect_relationship_variants, inspect_resolved_style, inspect_responsive_variants,
+    inspect_style, inspect_style_cascade, inspect_style_program, inspect_theme_style,
+    inspect_typed_cascade, inspect_typed_style, inspect_variants,
+};
 use sytui_engine_layout::*;
 pub use sytui_engine_layout::{
     ContainerIdentity, ContainerQuery, ContainerQueryAxis, ContainerQueryContainer,
@@ -276,7 +295,6 @@ mod grid_intrinsic;
 mod grid_placement;
 mod headless;
 mod hit_test;
-mod inspection;
 mod layout_mapping;
 mod modal_focus;
 mod node;
@@ -332,24 +350,6 @@ pub use grid_placement::{
 pub use headless::{HeadlessEngine, HeadlessError, HeadlessFrame};
 pub use hit_test::{
     HitRegion, HitTestIndex, HitTestResult, PointerEvents, ScrollOffset, VisualLayer,
-};
-pub use inspection::{
-    CURRENT_STYLE_INSPECTION_REVISION, DamageInspection, GraphicsInspectionSnapshot,
-    MAX_STYLE_INSPECTION_CONTEXTS, MAX_STYLE_INSPECTION_DIAGNOSTICS, MAX_STYLE_INSPECTION_NODES,
-    MAX_STYLE_INSPECTION_PROPERTIES, MAX_STYLE_INSPECTION_REGIONS, MAX_STYLE_INSPECTION_VARIANTS,
-    MAX_STYLE_MERGE_NAME_BYTES, PaintContextInspection, PaintIRInspectionSnapshot,
-    PaintInspectionSnapshot, PaintNodeInspection, PaintPromotionFallbackInspection,
-    PaintPromotionInspection, PaintResourceInspection, PaintTextSourceCategory,
-    ResolvedStyleInspection, StyleDegradationInspection, StyleInspectionDiagnostic,
-    StyleInspectionError, StyleInspectionErrorKind, StyleInspectionProjectionPlan,
-    StyleInspectionSnapshot, StyleMergeEntry, StyleMergeInspection, StyleMergeSource,
-    StyleProgramSourceInspection, StyleProgramSourceKind, StylePropertyInspection,
-    StyleVariantInspection, StyleVariantInspectionSnapshot, StyleVariantInspectionSource,
-    StyleWinnerInspection, VariantInspectionSnapshot, inspect_environment_variants,
-    inspect_graphics_frame, inspect_paint, inspect_paint_ir, inspect_paint_ir_with_graphics,
-    inspect_relationship_variants, inspect_resolved_style, inspect_responsive_variants,
-    inspect_style, inspect_style_cascade, inspect_style_program, inspect_theme_style,
-    inspect_typed_cascade, inspect_typed_style, inspect_variants,
 };
 pub use node::{NodeKind, NodeSnapshot, NodeSnapshotRef};
 pub use render::{

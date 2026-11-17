@@ -67,7 +67,7 @@ pub(super) fn compile_values_captured(
     } else {
         0
     };
-    let mut recorder = crate::inspection::StyleAssignmentRecorder::default();
+    let mut recorder = crate::StyleAssignmentRecorder::default();
     match project_values(
         compiler.catalog(),
         &program,
@@ -89,7 +89,7 @@ pub(super) fn project_values(
     program: &StyleProgram,
     depth: StyleColorDepth,
     budget: &mut Option<&mut dyn RichStyleBudget>,
-    recorder: Option<&mut crate::inspection::StyleAssignmentRecorder>,
+    recorder: Option<&mut crate::StyleAssignmentRecorder>,
 ) -> EngineResult<BTreeMap<String, PropertyValue>> {
     if budget.is_none() {
         return super::validation::style_program_values_inner(

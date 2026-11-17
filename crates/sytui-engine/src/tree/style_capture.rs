@@ -16,14 +16,12 @@ use sytui_protocol::{HostHandle, NodeId, TransactionId};
 
 use super::validation::parse_local_data_prefix;
 use super::{Engine, EngineError, EngineResult, EngineState};
-use crate::inspection::{
-    StyleInspectionProjectionPlan, build_canonical_projection, plan_canonical_projection,
-};
 use crate::{
     InvalidationRevision, ResolvedStyleInspection, StyleAssignmentInspection, StyleCacheContext,
     StyleInspectionError, StyleMergeInspection, StyleProgram, StyleProgramId,
     VariantInspectionSnapshot,
 };
+use crate::{StyleInspectionProjectionPlan, build_canonical_projection, plan_canonical_projection};
 
 /// Selected node plus the records its latest lowerings produced.
 #[derive(Clone, Debug)]
@@ -329,6 +327,6 @@ impl EngineState {
                 });
             active.push(related && data && environment);
         }
-        Ok(crate::inspection::inspect_token_variants(&classes, &active))
+        Ok(crate::inspect_token_variants(&classes, &active))
     }
 }

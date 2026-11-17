@@ -35,8 +35,7 @@ impl StyleInspectionProjectionPlan {
     }
 
     /// A plan that under-promises, for refusal tests.
-    #[cfg(test)]
-    pub(crate) const fn reduced_for_test(self, properties: usize, heap_bytes: usize) -> Self {
+    pub const fn reduced_for_test(self, properties: usize, heap_bytes: usize) -> Self {
         Self { properties, heap_bytes, ..self }
     }
 
@@ -253,7 +252,7 @@ fn canonical() -> Result<&'static StyleCatalog, StyleInspectionError> {
 /// # Errors
 ///
 /// See [`plan_program_projection`].
-pub(crate) fn plan_canonical_projection(
+pub fn plan_canonical_projection(
     program: &StyleProgram,
 ) -> Result<StyleInspectionProjectionPlan, StyleInspectionError> {
     plan_program_projection(canonical()?, program)
@@ -264,7 +263,7 @@ pub(crate) fn plan_canonical_projection(
 /// # Errors
 ///
 /// See [`build_program_projection`].
-pub(crate) fn build_canonical_projection(
+pub fn build_canonical_projection(
     program: &StyleProgram,
     plan: StyleInspectionProjectionPlan,
 ) -> Result<ResolvedStyleInspection, StyleInspectionError> {

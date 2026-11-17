@@ -28,7 +28,6 @@ mod queries;
 mod snapshots;
 mod validation;
 
-pub(crate) use crate::StyleAssignmentRecorder;
 use crate::{StyleLengthInspection, StyleValueInspection};
 pub use merge::{
     MAX_STYLE_MERGE_NAME_BYTES, StyleMergeEntry, StyleMergeInspection, StyleMergeSource,
@@ -44,8 +43,9 @@ pub use model::{
     VariantInspectionSnapshot,
 };
 pub use projection::StyleInspectionProjectionPlan;
-pub(crate) use projection::{build_canonical_projection, plan_canonical_projection};
-pub(crate) use queries::inspect_token_variants;
+pub use projection::build_canonical_projection;
+pub use projection::plan_canonical_projection;
+pub use queries::inspect_token_variants;
 pub use queries::{
     inspect_environment_variants, inspect_graphics_frame, inspect_paint, inspect_paint_ir,
     inspect_paint_ir_with_graphics, inspect_relationship_variants, inspect_resolved_style,
