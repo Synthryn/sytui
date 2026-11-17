@@ -9,9 +9,9 @@ import {
   derive,
   generate,
   assertTailwindPropertyOrderContract,
-  renderRuntime,
+  renderNativeOrder,
   runtimeEntries,
-  RUNTIME_ORDER_PATH,
+  NATIVE_ORDER_PATH,
   ROOT,
   SOURCE,
   validate,
@@ -50,9 +50,9 @@ void test("the committed artifact is bound to the pinned v4.3 utility source", (
     false,
   );
   assert.equal(
-    readFileSync(join(ROOT, RUNTIME_ORDER_PATH), "utf8"),
-    renderRuntime(artifact),
-    "runtime order table must be regenerated with the spec artifact",
+    readFileSync(join(ROOT, NATIVE_ORDER_PATH), "utf8"),
+    renderNativeOrder(artifact),
+    "native order table must be regenerated with the spec artifact",
   );
   assert.deepEqual(artifact.aliases, {
     fg: "text",
