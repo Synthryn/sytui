@@ -40,7 +40,7 @@ use preflight::*;
     reason = "Retained graphics admission keeps style, paint, raster, and placement order atomic."
 )]
 pub(crate) fn derive_graphics_plan_with_budget(
-    snapshot: &crate::frame_pipeline::FramePaintSnapshot,
+    snapshot: &crate::committed_frame::FramePaintSnapshot,
     geometry: &PixelGeometry,
     previous: Option<&GraphicsFramePlan>,
     profile: RasterPromotionProfile,
@@ -311,7 +311,7 @@ pub(crate) fn build_retained_paint(
     layout: &LayoutResult,
     geometry: Option<&PixelGeometry>,
     rich_budget: &mut Option<&mut dyn crate::RichStyleBudget>,
-) -> Result<crate::frame_pipeline::FramePaintSnapshot, FramePipelineError> {
+) -> Result<crate::committed_frame::FramePaintSnapshot, FramePipelineError> {
     let _span = crate::perf_spans::Span::start(crate::perf_spans::Stage::PaintBuild);
     let mut records = Vec::new();
     let mut records_rich = false;
@@ -519,7 +519,7 @@ pub(crate) fn build_retained_paint(
         crate::PaintIR::from_nodes(paint_nodes.nodes)
             .map_err(|error| FramePipelineError::Graphics(error.into()))
     })?;
-    Ok(crate::frame_pipeline::FramePaintSnapshot::new(
+    Ok(crate::committed_frame::FramePaintSnapshot::new(
         paint,
         scratch,
         geometry.map(PixelGeometry::identity),

@@ -1,6 +1,7 @@
 //! Framework-neutral retained UI engine entry surface.
 
 mod cell_lowering;
+mod committed_frame;
 mod compositor;
 #[cfg(test)]
 mod config;
@@ -85,6 +86,7 @@ mod text_runs;
 mod tree;
 mod unicode;
 
+pub use committed_frame::{CommittedFrame, FramePipelineError, FramePipelineOptions, FrameWarning};
 pub use compositor::{
     CompositeClip, CompositeFrame, CompositorError, MAX_COMPOSITE_BACKGROUND_OVERDRAW,
     PaintSurface, compose,
@@ -139,7 +141,6 @@ pub use frame_diff::{
     DiffOperation, FrameDiff, FrameDiffError, MAX_FRAME_DIFF_OPERATIONS, SpanPatch,
     SpanReplacement, StyleSpanReplacement, diff_frames,
 };
-pub use frame_pipeline::{CommittedFrame, FramePipelineError, FramePipelineOptions, FrameWarning};
 pub use frame_trace::{
     FRAME_PHASE_COUNT, FrameCompactObservation, FrameEncoderObservation, FrameLayoutObservation,
     FramePhase, FramePhaseNanos, FramePhaseTrace, FrameProducerInspection,

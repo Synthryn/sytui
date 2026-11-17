@@ -1,0 +1,331 @@
+//! The committed-frame vocabulary and the cell frame's diff and ANSI output stage.
+
+use std::fmt;
+
+use crate::{
+    AnsiEncodeError, AnsiEncodeOptions, AnsiFrame, CompositeFrame, CompositorError, EngineError,
+    FrameDiff, FrameDiffError, GraphicsFramePlan, GraphicsFramePlanError, ScreenBuffer,
+    ScreenSelection, TextRunError, UnicodeProfile, diff_frames,
+};
+
+/// A non-fatal notice that a frame rendered a styling choice approximately.
+///
+/// The frame still commits; the notice says what was approximated and why.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct FrameWarning {
+    code: &'static str,
+    source_order: u64,
+    message: &'static str,
+}
+
+impl FrameWarning {
+    pub(crate) const fn new(code: &'static str, source_order: u64, message: &'static str) -> Self {
+        Self { code, source_order, message }
+    }
+
+    /// Return the stable machine-readable diagnostic code.
+    #[must_use]
+    pub const fn code(&self) -> &'static str {
+        self.code
+    }
+
+    /// Return the paint source order the warning concerns.
+    #[must_use]
+    pub const fn source_order(&self) -> u64 {
+        self.source_order
+    }
+
+    /// Return the human-readable explanation, including the remedy.
+    #[must_use]
+    pub const fn message(&self) -> &'static str {
+        self.message
+    }
+}
+
+/// Inputs selected for one coherent retained frame build.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct FramePipelineOptions {
+    /// Target terminal width in cells.
+    pub columns: u16,
+    /// Unicode profile used by text materialization.
+    pub profile: UnicodeProfile,
+    /// ANSI capabilities and output budget.
+    pub ansi: AnsiEncodeOptions,
+    /// Optional renderer-wide cell selection applied after composition.
+    pub selection: Option<ScreenSelection>,
+}
+
+impl FramePipelineOptions {
+    /// Construct options using the default Unicode and ANSI profiles.
+    #[must_use]
+    pub fn new(columns: u16) -> Self {
+        Self {
+            columns,
+            profile: crate::default_unicode_profile(),
+            ansi: AnsiEncodeOptions::default(),
+            selection: None,
+        }
+    }
+
+    /// Replace the Unicode profile used by this build.
+    #[must_use]
+    pub const fn with_profile(mut self, profile: UnicodeProfile) -> Self {
+        self.profile = profile;
+        self
+    }
+
+    /// Replace ANSI encoding options.
+    #[must_use]
+    pub fn with_ansi(mut self, ansi: AnsiEncodeOptions) -> Self {
+        self.ansi = ansi;
+        self
+    }
+
+    /// Replace the renderer-wide selection applied to the composed screen.
+    #[must_use]
+    pub const fn with_selection(mut self, selection: Option<ScreenSelection>) -> Self {
+        self.selection = selection;
+        self
+    }
+}
+
+/// All products of one accepted retained revision.
+///
+/// Paint is retained even when graphics are unavailable or exceed their budget.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct FramePaintSnapshot {
+    pub(crate) paint: std::sync::Arc<crate::PaintIR>,
+    pub(crate) validation_scratch: usize,
+    geometry: Option<crate::PixelGeometryIdentity>,
+}
+
+impl FramePaintSnapshot {
+    pub(crate) fn new(
+        paint: crate::PaintIR,
+        validation_scratch: usize,
+        geometry: Option<crate::PixelGeometryIdentity>,
+    ) -> Self {
+        Self { paint: std::sync::Arc::new(paint), validation_scratch, geometry }
+    }
+
+    /// Return the immutable post-layout paint list.
+    #[must_use]
+    pub fn paint(&self) -> &crate::PaintIR {
+        &self.paint
+    }
+
+    /// Pixel witness for device-coordinate paint; absent for cell-coordinate paint.
+    #[must_use]
+    pub const fn geometry(&self) -> Option<&crate::PixelGeometryIdentity> {
+        self.geometry.as_ref()
+    }
+
+    pub(crate) fn rich_style_bytes(&self) -> Option<usize> {
+        self.paint.rich_style_bytes(crate::rich_style_budget::RichStyleMeasure::Resident)
+    }
+}
+
+/// All products of one accepted retained revision.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct CommittedFrame {
+    revision: u64,
+    composite: CompositeFrame,
+    diff: FrameDiff,
+    ansi: AnsiFrame,
+    graphics: GraphicsFramePlan,
+    paint_snapshot: FramePaintSnapshot,
+}
+
+impl CommittedFrame {
+    /// Return this frame's paint, including on cell-only and graphics-fallback routes.
+    #[must_use]
+    pub const fn paint_snapshot(&self) -> &FramePaintSnapshot {
+        &self.paint_snapshot
+    }
+
+    /// Return the retained revision represented by this frame.
+    #[must_use]
+    pub const fn revision(&self) -> u64 {
+        self.revision
+    }
+
+    /// Return the non-fatal warnings raised while composing this frame.
+    #[must_use]
+    pub fn warnings(&self) -> &[FrameWarning] {
+        self.composite.warnings()
+    }
+
+    /// Return the composed cell frame.
+    #[must_use]
+    pub const fn composite(&self) -> &CompositeFrame {
+        &self.composite
+    }
+
+    /// Return the screen diff from the previous committed frame.
+    #[must_use]
+    pub const fn diff(&self) -> &FrameDiff {
+        &self.diff
+    }
+
+    /// Return encoded terminal bytes for this frame outcome.
+    #[must_use]
+    pub const fn ansi(&self) -> &AnsiFrame {
+        &self.ansi
+    }
+
+    /// Return renderer-neutral graphics work retained for this frame.
+    #[must_use]
+    pub const fn graphics(&self) -> &GraphicsFramePlan {
+        &self.graphics
+    }
+
+    /// Compatibility spelling for the renderer-neutral graphics artifact.
+    #[must_use]
+    pub const fn graphics_plan(&self) -> &GraphicsFramePlan {
+        self.graphics()
+    }
+
+    /// Attach a validated graphics plan without changing the cell artifact.
+    #[must_use]
+    pub(crate) fn with_graphics(mut self, graphics: GraphicsFramePlan) -> Self {
+        self.graphics = graphics;
+        self
+    }
+
+    /// Return the composed screen.
+    #[must_use]
+    pub const fn screen(&self) -> &ScreenBuffer {
+        self.composite.screen()
+    }
+
+    /// Return whether this revision produced no terminal operations.
+    #[must_use]
+    pub fn is_noop(&self) -> bool {
+        self.diff.is_noop()
+    }
+}
+
+/// Errors returned before a committed frame outcome can be published.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum FramePipelineError {
+    /// The retained tree could not be traversed consistently.
+    Engine(EngineError),
+    /// Text materialization rejected the bounded input.
+    Text(TextRunError),
+    /// Surface composition rejected a frame or clip.
+    Composition(CompositorError),
+    /// Screen diffing rejected a bounded operation.
+    Diff(FrameDiffError),
+    /// ANSI encoding rejected capabilities or output size.
+    Ansi(AnsiEncodeError),
+    /// Renderer-neutral graphics planning rejected a bounded frame artifact.
+    Graphics(GraphicsFramePlanError),
+}
+
+impl fmt::Display for FramePipelineError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Engine(error) => error.fmt(formatter),
+            Self::Text(error) => error.fmt(formatter),
+            Self::Composition(error) => error.fmt(formatter),
+            Self::Diff(error) => error.fmt(formatter),
+            Self::Ansi(error) => error.fmt(formatter),
+            Self::Graphics(error) => error.fmt(formatter),
+        }
+    }
+}
+
+impl std::error::Error for FramePipelineError {}
+
+impl From<EngineError> for FramePipelineError {
+    fn from(error: EngineError) -> Self {
+        Self::Engine(error)
+    }
+}
+
+impl From<TextRunError> for FramePipelineError {
+    fn from(error: TextRunError) -> Self {
+        Self::Text(error)
+    }
+}
+
+impl From<CompositorError> for FramePipelineError {
+    fn from(error: CompositorError) -> Self {
+        Self::Composition(error)
+    }
+}
+
+impl From<FrameDiffError> for FramePipelineError {
+    fn from(error: FrameDiffError) -> Self {
+        Self::Diff(error)
+    }
+}
+
+impl From<AnsiEncodeError> for FramePipelineError {
+    fn from(error: AnsiEncodeError) -> Self {
+        Self::Ansi(error)
+    }
+}
+
+impl From<GraphicsFramePlanError> for FramePipelineError {
+    fn from(error: GraphicsFramePlanError) -> Self {
+        Self::Graphics(error)
+    }
+}
+
+pub(crate) fn finish_frame(
+    previous: Option<&crate::CompositeFrame>,
+    revision: u64,
+    mut composite: CompositeFrame,
+    options: &FramePipelineOptions,
+    paint_snapshot: FramePaintSnapshot,
+    diagnostics: &mut crate::frame_trace::FrameDiagnostics,
+) -> Result<CommittedFrame, FramePipelineError> {
+    diagnostics.enter(crate::FramePhase::Damage);
+    if options.selection.is_some() {
+        composite.apply_selection(options.selection);
+    }
+    let previous_screen = previous.map(crate::CompositeFrame::screen);
+    let screen = composite.screen();
+    // Control-free output cannot seek back to a changed cell. Rebuild the
+    // complete screen for plain or cursor-less routes so the stream remains a
+    // usable snapshot instead of a sparse patch.
+    let diff_span = crate::perf_spans::Span::start(crate::perf_spans::Stage::Diff);
+    let diff = if options.ansi.full_frame
+        || options.ansi.plain_output
+        || !options.ansi.capabilities.cursor
+    {
+        diff_frames(None, screen)?
+    } else if previous.is_some_and(|frame| frame.shares_screen_with(&composite)) {
+        crate::FrameDiff::no_op(screen.columns(), screen.rows())
+    } else {
+        diff_frames(previous_screen, screen)?
+    };
+    drop(diff_span);
+    let diff = diff.with_cursor_colors(
+        composite.cursor().and_then(|cursor| cursor.color()),
+        previous.and_then(|frame| frame.cursor()).and_then(|cursor| cursor.color()),
+    );
+    diagnostics.enter(crate::FramePhase::Output);
+    let _ansi_span = crate::perf_spans::Span::start(crate::perf_spans::Stage::Ansi);
+    let ansi = if previous.is_none()
+        && !diff.is_noop()
+        && !options.ansi.full_frame
+        && !options.ansi.plain_output
+        && options.ansi.capabilities.cursor
+    {
+        let mut ansi_options = options.ansi.clone();
+        ansi_options.full_frame = true;
+        crate::encode_frame_diff_with_options(&diff, &ansi_options)?
+    } else {
+        crate::encode_frame_diff_with_options(&diff, &options.ansi)?
+    };
+    Ok(CommittedFrame {
+        revision,
+        composite,
+        diff,
+        ansi,
+        graphics: GraphicsFramePlan::empty().with_revision(revision),
+        paint_snapshot,
+    })
+}
