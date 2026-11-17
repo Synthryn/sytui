@@ -5,7 +5,7 @@ import {
   type TerminalPresentation,
 } from "./render-publication-private.ts";
 import type { InteractionError } from "../core/index.ts";
-import type { TerminalAppErrorCode } from "./app.ts";
+import type { TerminalAppErrorCode } from "./app-error.ts";
 import {
   describeCause,
   isTerminalAppNativeOnlyRenderOutput,

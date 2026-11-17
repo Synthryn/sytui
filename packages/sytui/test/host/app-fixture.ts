@@ -26,6 +26,8 @@ import {
   type PosixTtyRouteConfiguration,
   type WriterSink,
   type InputKeyEvent,
+  type TerminalAppRenderContext,
+  type TerminalAppRenderResult,
 } from "../../src/host/index.ts";
 import { frame } from "./frame-fixture.ts";
 const HASH = "a".repeat(64);
@@ -412,4 +414,16 @@ export async function settlementTailCallbackRepaint(): Promise<{
       if (!failed) throw cause;
     });
   }
+}
+
+export function signalSecondWrite(writeNumber: number, signal: () => void): void {
+  if (writeNumber === 2) signal();
+}
+
+export function failRefreshRender(
+  _root: string,
+  context: TerminalAppRenderContext,
+): TerminalAppRenderResult {
+  if (context.reason === "refresh") throw new Error("refresh render failed");
+  return frame("1", "1   ");
 }

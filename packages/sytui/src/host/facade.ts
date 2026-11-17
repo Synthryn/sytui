@@ -25,8 +25,6 @@ import { configuredViewportMatchesTerminal } from "./terminal-dimensions-trust.t
 import { loadNativeTextWrap } from "./native-text-wrap-loader.ts";
 import {
   createTerminalApp,
-  isLifecycleCancellation,
-  TerminalAppError,
   type TerminalApp,
   type TerminalAppRenderContext,
   type TerminalAppRenderResult,
@@ -34,6 +32,7 @@ import {
   type TerminalAppSnapshot,
   type TerminalAppOptions,
 } from "./app.ts";
+import { isLifecycleCancellation, TerminalAppError } from "./app-error.ts";
 import { InputInteractionHost, type InputInteractionHostOptions } from "./interaction-host.ts";
 import type { ExternalOutputMode, ScreenMode } from "./screen.ts";
 

@@ -223,9 +223,10 @@ export type {
   NativeInteractionRouteBridgeOptions,
   NativeInteractionTarget,
 } from "./native-interaction-bridge.ts";
-export { isOwnedTerminalAppError, TerminalApp, TerminalAppError } from "./app.ts";
+export { isOwnedTerminalAppError, TerminalAppError } from "./app-error.ts";
+export type { TerminalAppErrorCode } from "./app-error.ts";
+export { TerminalApp } from "./app.ts";
 export type {
-  TerminalAppErrorCode,
   TerminalAppNativeOnlyRenderOutput,
   TerminalAppOptions,
   TerminalAppRenderOutput,

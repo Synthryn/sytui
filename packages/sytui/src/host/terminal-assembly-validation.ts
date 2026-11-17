@@ -1,6 +1,6 @@
 import { validateContractValue } from "../spec/index.ts";
 
-import { TerminalAppError } from "./app.ts";
+import { TerminalAppError } from "./app-error.ts";
 import { CapabilityLedger } from "./capability.ts";
 import { InputInteractionHost } from "./interaction-host.ts";
 import { ModeLeaseManager } from "./mode-lease.ts";
