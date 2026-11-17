@@ -380,7 +380,7 @@ void test("Forgejo keeps staging qualification and master/native protections whi
       );
     }
   }
-  for (const job of ["check", "pty", "unicode-contract", "rust", "rust-sanitizer"]) {
+  for (const job of ["check", "pty", "unicode-contract", "docs", "rust", "rust-sanitizer"]) {
     const block = source.match(
       new RegExp(`^  ${job}:\\n([\\s\\S]*?)(?=^  [a-z][a-z-]+:|(?![\\s\\S]))`, "mu"),
     )?.[1];

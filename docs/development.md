@@ -27,13 +27,19 @@ by role under [`scripts/`](../scripts/README.md):
 - `npm run check:light`, `check:medium` and `check:heavy` run the branch tiers CI runs: `dev`
   runs light, `staging` medium, `master` heavy, and each tier runs every step of the one below it.
   `node scripts/check/check-tiers.mjs <tier> --list` prints the steps and the work still waiting for
-  a task (the documentation build waits for P-40, cargo-deny and cargo-machete for R-29). The steps
+  a task (cargo-deny and cargo-machete wait for R-29). The steps
   are defined in `scripts/check/check-tiers.mjs`; `check-tiers.test.mjs` proves each one appears in
   the CI gate, that every blocking step fails its tier, and that the tiers nest. Only clippy
   pedantic (until R-31 fixes the lint set) and the AddressSanitizer corpus (the CI runner lacks the
   memory for it) are advisory. Timing-sensitive tests listed in `scripts/check/quarantine.json` are
   outside every tier; `npm run test:quarantine` runs them and the nightly `Quarantine` workflow
   reports them until they are deterministic.
+- `npm run docs:build` stages `docs/` and `packages/sytui/docs/` into `dist/docs-site`, checks every
+  relative link and heading anchor, and runs `zensical build --strict` (install Zensical with
+  `uv tool install zensical`). `npm run docs:reference:check` verifies that the environment-variable
+  and error-code references match the source (`npm run docs:reference:write` regenerates
+  `docs/reference/error-codes.json`; add a description to `docs/reference/environment-notes.json`
+  for a new variable). `zensical.toml` holds the navigation.
 - `npm run check` is the root build, type, lint, format, test, and package gate.
   It does not run `npm run check:rust`. It runs
   `check:serial` (the canonical, ordered list of gates) as a dependency graph:

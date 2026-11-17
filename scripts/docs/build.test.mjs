@@ -1,0 +1,53 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { brokenLinks, rewriteLinks, siteMap, slug } from "./build.mjs";
+import { scanEnvironment, scanErrorCodes } from "./reference.mjs";
+
+const map = siteMap(["architecture.md", "development.md"]);
+
+void test("links between sources become site-relative; links out of the site become text", () => {
+  const text =
+    "[a](../../../docs/development.md#set-up) [p](../package.json) [x](https://x.dev)\n```\n[k](../k.md)\n```";
+  assert.equal(
+    rewriteLinks(text, "packages/sytui/docs/quickstart.md", map),
+    "[a](development.md#set-up) p [x](https://x.dev)\n```\n[k](../k.md)\n```",
+  );
+  assert.equal(
+    rewriteLinks("[g](./quickstart.md)", "packages/sytui/docs/api.md", map),
+    "[g](../getting-started.md)",
+  );
+});
+
+void test("brokenLinks reports a missing page and a missing heading", () => {
+  const pages = {
+    "a.md": "# A\n[ok](b.md#hello-world) [no](c.md) [bad](b.md#nope) [self](#a)",
+    "b.md": "## Hello `World`",
+  };
+  assert.deepEqual(brokenLinks(pages), [
+    "a.md: c.md names no page",
+    "a.md: b.md#nope names no heading",
+  ]);
+  assert.equal(slug("Hello `World`!"), "hello-world");
+});
+
+void test("the scans find reads and codes", () => {
+  const files = {
+    "src/a.ts":
+      'env.SYTUI_LOG; environmentSet("TMUX"); const c = "SYTUI_X_FAILED"; // received: "it broke badly"',
+    "src/b.rs": 'std::env::var("HOME")',
+  };
+  const found = scanEnvironment(Object.keys(files), (path) => files[path]);
+  assert.deepEqual([...found.keys()].toSorted(), ["HOME", "SYTUI_LOG", "TMUX"]);
+  assert.deepEqual(
+    scanErrorCodes(new Set(["SYTUI_LOG"]), ["src/a.ts"], (path) => files[path]),
+    [
+      {
+        code: "SYTUI_X_FAILED",
+        area: "X",
+        file: "src/a.ts",
+        message: "it broke badly",
+        remedy: "",
+      },
+    ],
+  );
+});

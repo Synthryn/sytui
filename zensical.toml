@@ -1,0 +1,28 @@
+# Built by `npm run docs:build`, which stages docs/ and packages/sytui/docs/ into dist/docs-site/docs.
+[project]
+site_name = "SyTUI"
+site_description = "Web-style terminal applications with React, Tailwind and a Rust engine."
+docs_dir = "dist/docs-site/docs"
+site_dir = "dist/docs-site/site"
+nav = [
+  { "Home" = "index.md" },
+  { "Getting started" = "getting-started.md" },
+  { "Guides" = [
+    { "Product guide" = "guides/product-guide.md" },
+    { "API" = "guides/api.md" },
+    { "Migration guide" = "guides/migration-guide.md" },
+  ] },
+  { "Tailwind support" = "tailwind-support.md" },
+  { "Limitations" = "limitations.md" },
+  { "Reference" = [
+    { "Environment variables" = "reference/environment.md" },
+    { "Error codes" = "reference/error-codes.md" },
+  ] },
+  { "Development" = [
+    { "Development" = "development.md" },
+    { "Architecture" = "architecture.md" },
+    { "Release" = "release.md" },
+    { "CI runner notes" = "ci-runner-notes.md" },
+    { "Native contract notes" = "native-contract-notes.md" },
+  ] },
+]

@@ -1,0 +1,23 @@
+# SyTUI
+
+SyTUI makes terminal applications look, feel, and behave like modern web applications without
+Chromium, webviews, or browser engines.
+
+You write React components styled with Tailwind classes. A Rust engine renders them, preferring
+Kitty graphics (pixels) and falling back to terminal cells with the same layout.
+
+## What works, what cannot
+
+Most of Tailwind v4 works on both routes. A terminal cannot blur, blend or place arbitrary
+images in a cell, and some utilities are accepted without effect. [Limitations](limitations.md)
+says exactly which and why; [Tailwind support](tailwind-support.md) lists every probed utility
+per route.
+
+## Where to go
+
+- [Getting started](getting-started.md): install, a first app, tests.
+- Guides: [product guide](guides/product-guide.md), [API](guides/api.md),
+  [migration guide](guides/migration-guide.md).
+- Reference: [environment variables](reference/environment.md), [error codes](reference/error-codes.md).
+- The showcase is the live component documentation: from a checkout, `npm run showcase`.
+- [Development](development.md), [architecture](architecture.md), [release](release.md).

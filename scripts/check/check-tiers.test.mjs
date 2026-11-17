@@ -122,7 +122,6 @@ void test("--list reports the work that waits for a later task", () => {
       run.stdout,
       new RegExp(`${id}\\tpending until ${until.replace(/[()]/gu, "\\$&")}`, "u"),
     );
-  assert.match(run.stdout, /docs-build\tpending until P-40/u);
   const unknown = spawnSync(
     process.execPath,
     [join(ROOT, "scripts/check/check-tiers.mjs"), "bogus"],

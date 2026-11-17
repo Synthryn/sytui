@@ -69,6 +69,7 @@ const OWN_STEPS = {
     ),
     step("tailwind-support", npm("tailwind:support:check"), "npm run tailwind:support:check"),
     step("docs-examples", npm("docs:examples:check"), "npm run docs:examples:check"),
+    step("docs-reference", npm("docs:reference:check"), "npm run docs:reference:check"),
     step("spec-hashes", npm("spec:hashes"), "npm run spec:hashes"),
     step("build", npm("build"), "npm run build"),
     step(
@@ -163,6 +164,7 @@ const OWN_STEPS = {
         },
       },
     ),
+    step("docs-build", npm("docs:build"), "npm run docs:build"),
     step("audit-npm", npm("audit:npm"), "npm run audit:npm"),
     step("audit-cargo", npm("audit:cargo"), "npm run audit:cargo"),
   ],
@@ -170,7 +172,6 @@ const OWN_STEPS = {
 
 /** Work wired into a tier once its prerequisite lands; listed by `--list`, never silently skipped. */
 export const PENDING = Object.freeze([
-  { tier: "heavy", id: "docs-build", until: "P-40 (documentation build and link check)" },
   { tier: "medium", id: "cargo-deny", until: "R-29" },
   { tier: "medium", id: "cargo-machete", until: "R-29" },
 ]);
