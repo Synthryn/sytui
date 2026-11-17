@@ -127,7 +127,7 @@ impl StyleThemeResolver<'_> {
             )?,
             StyleValueSource::Literal(StyleValue::SemanticColor(StyleSemanticColor::Token(
                 name,
-            ))) if name != crate::retained_render::CSS_INHERIT_BACKGROUND => {
+            ))) if name != crate::style_catalog::CSS_INHERIT_BACKGROUND => {
                 let rich = budget::rich_property(self.registry, property);
                 let Some(reference) = budget::named_reference(name, rich, account)? else {
                     budget::invalid_token_diagnostic(

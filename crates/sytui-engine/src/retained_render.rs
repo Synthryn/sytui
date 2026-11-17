@@ -45,4 +45,3 @@ pub use raster_cache::RasterCacheStats;
 pub(crate) use rasterize::RasterResources;
 pub(crate) use stacking::box_levels;
 pub(crate) use text::{TextFonts, TextRaster, font_request};
-pub(crate) use validation::CSS_INHERIT_BACKGROUND;

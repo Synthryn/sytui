@@ -24,6 +24,7 @@ mod canonical;
 mod catalog;
 mod catalog_validation;
 mod constants;
+pub(crate) use constants::CSS_INHERIT_BACKGROUND;
 mod contracts;
 mod entry;
 mod metadata;

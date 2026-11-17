@@ -192,7 +192,7 @@ impl StyleValueCompiler<'_> {
                 {
                     // CSS `inherit` resolves against the parent at paint time, not a theme token.
                     StyleValue::SemanticColor(StyleSemanticColor::Token(
-                        crate::retained_render::CSS_INHERIT_BACKGROUND.to_owned(),
+                        crate::style_catalog::CSS_INHERIT_BACKGROUND.to_owned(),
                     ))
                 } else if let Some(identity) = crate::style_registry::terminal_color_identity(value)
                 {

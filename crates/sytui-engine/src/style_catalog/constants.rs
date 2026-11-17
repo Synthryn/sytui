@@ -1,5 +1,10 @@
 use super::Revision;
 
+/// Retained `background` literal for CSS `background-color: inherit`: the parent's
+/// computed background. It is distinct from the legacy `inherit` marker, which only
+/// preserves a nonopaque underlay and is left unchanged.
+pub(crate) const CSS_INHERIT_BACKGROUND: &str = "css-inherit";
+
 /// The catalog contract revision. This is independent from the registry wire
 /// revision so catalog metadata can evolve without changing value encoding.
 pub const CURRENT_STYLE_CATALOG_REVISION: Revision = Revision::new(0, 20);

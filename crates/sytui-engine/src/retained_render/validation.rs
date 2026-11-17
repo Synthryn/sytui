@@ -13,12 +13,9 @@ use crate::{
     StackingMetadata,
 };
 use sytui_protocol::PropertyValue;
-use sytui_protocol::{StyleGradientStop, StyleGradientValue, StyleShadowValue};
 
-/// Retained `background` literal for CSS `background-color: inherit`: the parent's
-/// computed background. It is distinct from the legacy `inherit` marker, which only
-/// preserves a nonopaque underlay and is left unchanged.
-pub(crate) const CSS_INHERIT_BACKGROUND: &str = "css-inherit";
+use crate::style_catalog::CSS_INHERIT_BACKGROUND;
+use sytui_protocol::{StyleGradientStop, StyleGradientValue, StyleShadowValue};
 
 pub(super) const STYLE_DIRECTION: &str = "direction";
 pub(super) const STYLE_WIDTH: &str = "width";
