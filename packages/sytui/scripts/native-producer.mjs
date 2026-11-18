@@ -494,7 +494,7 @@ function symbolToolArguments(tool, cell, artifactPath) {
   return ["--defined-only", artifactPath];
 }
 
-function symbolCheck(
+function producerSymbolCheck(
   artifactPath,
   cell,
   windowsProducer,
@@ -569,6 +569,28 @@ function symbolCheck(
       `${crate} does not export ${nativeSymbol} for ${cell.id}`,
     );
   }
+  return undefined;
+}
+
+function symbolCheck(
+  artifactPath,
+  cell,
+  windowsProducer,
+  gnuProducer,
+  darwinProducer,
+  nativeSymbol,
+  crate,
+) {
+  const produced = producerSymbolCheck(
+    artifactPath,
+    cell,
+    windowsProducer,
+    gnuProducer,
+    darwinProducer,
+    nativeSymbol,
+    crate,
+  );
+  if (produced !== undefined) return produced;
   const tools =
     cell.os === "win32"
       ? ["dumpbin", "llvm-nm", "nm"]

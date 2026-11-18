@@ -21,12 +21,12 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import test from "node:test";
 import { pathToFileURL } from "node:url";
+import { assertNativeArtifactHasNoProducerPaths } from "../../packages/sytui/scripts/build-native.mjs";
 import {
-  assertNativeArtifactHasNoProducerPaths,
   assertNativeProducerRuntime,
   assertHermeticBuildEnvironment,
   buildEnvironment,
-} from "../../packages/sytui/scripts/build-native.mjs";
+} from "../../packages/sytui/scripts/build-native-environment.mjs";
 import { cargoTargetLinkerEnvironment } from "../../packages/sytui/scripts/build-native-config.mjs";
 import {
   authenticateDarwinProducer,

@@ -29,143 +29,14 @@ import {
   assertDigestRecord,
   cellIdentity,
   assertPackagedSchema,
+  assertPackagedConfig,
+  assertPackedManifest,
+  assertPackedChecksums,
+  assertPackedCellRecords,
 } from "./pack-native-extraction-support.mjs";
 const TAR_COMMAND = process.platform === "win32" ? "tar.exe" : "tar";
 const REPOSITORY_ROOT = resolve(import.meta.dirname, "../../..");
 const MAX_TAR_DIAGNOSTIC_BYTES = 64 * 1024;
-function assertPackagedConfig(config, schema) {
-  const verified = assertExactKeys(
-    config,
-    [
-      "schemaVersion",
-      "packageName",
-      "crate",
-      "artifactExtension",
-      "runtimeAbi",
-      "artifactDirectory",
-      "compatibilityArtifact",
-      "install",
-      "noticeFiles",
-      "requiredReleaseCells",
-      "cells",
-    ],
-    "native artifact config",
-  );
-  if (
-    verified.schemaVersion !== "0.2" ||
-    verified.packageName !== schema.packageName ||
-    verified.crate !== schema.crate ||
-    verified.runtimeAbi !== schema.runtimeAbi ||
-    verified.artifactExtension !== ".node" ||
-    verified.artifactDirectory !== "dist/native" ||
-    typeof verified.compatibilityArtifact !== "string" ||
-    verified.compatibilityArtifact.length === 0 ||
-    canonicalJson(verified.install) !== canonicalJson(schema.install) ||
-    canonicalJson(verified.noticeFiles) !== canonicalJson(schema.paths.provenanceNoticeFiles) ||
-    !Array.isArray(verified.cells) ||
-    verified.cells.length === 0
-  ) {
-    throw new Error("packed native provenance config identity is invalid");
-  }
-  const cellIds = new Set();
-  const artifactPaths = new Set();
-  const attestationPaths = new Set();
-  for (const value of verified.cells) {
-    const fields = [
-      "id",
-      "os",
-      "arch",
-      "libc",
-      "platformAbi",
-      "abi",
-      "target",
-      "artifact",
-      "attestation",
-    ];
-    if (value?.libc === "gnu") fields.push("libcFamily");
-    const cell = assertExactKeys(value, fields, "native artifact cell");
-    const artifactSegments =
-      typeof cell.artifact === "string"
-        ? cell.artifact.slice(verified.artifactDirectory.length + 1).split("/")
-        : [];
-    const attestationSegments =
-      typeof cell.attestation === "string"
-        ? cell.attestation.slice(verified.artifactDirectory.length + 1).split("/")
-        : [];
-    if (
-      typeof cell.id !== "string" ||
-      cell.id.length === 0 ||
-      cellIds.has(cell.id) ||
-      typeof cell.os !== "string" ||
-      typeof cell.arch !== "string" ||
-      (cell.libc !== null && cell.libc !== "gnu" && cell.libc !== "musl") ||
-      typeof cell.platformAbi !== "string" ||
-      cell.abi !== schema.runtimeAbi ||
-      typeof cell.target !== "string" ||
-      typeof cell.artifact !== "string" ||
-      typeof cell.attestation !== "string" ||
-      artifactPaths.has(cell.artifact) ||
-      !cell.artifact.startsWith(`${verified.artifactDirectory}/`) ||
-      !cell.artifact.endsWith(verified.artifactExtension) ||
-      cell.artifact.includes("\\") ||
-      artifactSegments.some((segment) => segment === "" || segment === "." || segment === "..") ||
-      !cell.attestation.startsWith(`${verified.artifactDirectory}/`) ||
-      !cell.attestation.endsWith(`${verified.artifactExtension}.provenance.json`) ||
-      cell.attestation.includes("\\") ||
-      attestationPaths.has(cell.attestation) ||
-      attestationSegments.some((segment) => segment === "" || segment === "." || segment === "..")
-    ) {
-      throw new Error("packed native provenance config cells are malformed or duplicated");
-    }
-    if (cell.libc === "gnu" && cell.libcFamily !== "glibc") {
-      throw new Error("packed native provenance GNU cell libc identity is invalid");
-    }
-    cellIds.add(cell.id);
-    artifactPaths.add(cell.artifact);
-    attestationPaths.add(cell.attestation);
-  }
-  if (!artifactPaths.has(verified.compatibilityArtifact)) {
-    throw new Error("packed native provenance compatibility artifact is not declared");
-  }
-  const producerTargets = Object.keys(schema.producerToolchains);
-  if (
-    canonicalJson(producerTargets) !== canonicalJson(verified.cells.map(({ target }) => target))
-  ) {
-    throw new Error("packed native provenance producer toolchain targets are stale");
-  }
-  for (const target of producerTargets) {
-    const toolchain = assertExactKeys(
-      schema.producerToolchains[target],
-      schema.fields.producerToolchain,
-      `producer toolchain ${target}`,
-    );
-    if (
-      toolchain.target !== target ||
-      typeof toolchain.host !== "string" ||
-      toolchain.host.length === 0 ||
-      typeof toolchain.channel !== "string" ||
-      toolchain.sysroot !== `${toolchain.channel}-${toolchain.host}` ||
-      !SHA256_PATTERN.test(toolchain.cargoSha256 ?? "") ||
-      !SHA256_PATTERN.test(toolchain.rustcSha256 ?? "") ||
-      !SHA256_PATTERN.test(toolchain.toolchainTreeSha256 ?? "") ||
-      !SHA256_PATTERN.test(toolchain.targetRustStdTreeSha256 ?? "")
-    ) {
-      throw new Error(`packed native provenance producer toolchain ${target} is invalid`);
-    }
-  }
-  const required = verified.requiredReleaseCells;
-  if (
-    !Array.isArray(required) ||
-    required.length === 0 ||
-    required.length > cellIds.size ||
-    new Set(required).size !== required.length ||
-    required.some((id) => typeof id !== "string" || !cellIds.has(id))
-  ) {
-    throw new Error("packed native required release cells are missing, unknown or duplicated");
-  }
-  return verified;
-}
-
 const digestRecord = (path, root) => {
   const bytes = readFileSync(path);
   return {
@@ -309,6 +180,62 @@ function verifyPackagedFile(record, path, label, schema, expectedPath) {
   return value;
 }
 
+function assertPackedCellRecordBindings(attestation, cell, manifest, checksums) {
+  const manifestRecords = Array.isArray(manifest.artifacts)
+    ? manifest.artifacts.filter((record) => record?.cell === cell.id)
+    : [];
+  const checksumRecords = Array.isArray(checksums.cells)
+    ? checksums.cells.filter((record) => record?.cell === cell.id)
+    : [];
+  if (
+    manifestRecords.length !== 1 ||
+    checksumRecords.length !== 1 ||
+    !isRecord(manifestRecords[0]) ||
+    !isRecord(checksumRecords[0])
+  ) {
+    throw new Error(`packed native provenance cell ${cell.id} records are incomplete`);
+  }
+  const manifestRecord = assertExactKeys(
+    manifestRecords[0],
+    ["cell", "target", "artifact", "attestation", "sha256", "bytes", "available"],
+    `cell ${cell.id} manifest record`,
+  );
+  const checksumRecord = assertExactKeys(
+    checksumRecords[0],
+    ["cell", "target", "artifact", "attestation", "sha256", "bytes", "available"],
+    `cell ${cell.id} checksum record`,
+  );
+  for (const record of [manifestRecord, checksumRecord]) {
+    if (
+      record.target !== cell.target ||
+      record.artifact !== cell.artifact ||
+      record.attestation !== cell.attestation ||
+      record.available !== true ||
+      record.sha256 !== attestation.sha256 ||
+      record.bytes !== attestation.size
+    ) {
+      throw new Error(`packed native provenance cell ${cell.id} records are stale`);
+    }
+  }
+  const artifactChecksums = Array.isArray(checksums.artifacts)
+    ? checksums.artifacts.filter((record) => record?.path === cell.artifact)
+    : [];
+  if (artifactChecksums.length !== 1) {
+    throw new Error(`packed native provenance cell ${cell.id} artifact checksum is incomplete`);
+  }
+  const artifactChecksum = assertExactKeys(
+    artifactChecksums[0],
+    ["path", "sha256", "bytes"],
+    `cell ${cell.id} artifact checksum`,
+  );
+  if (
+    artifactChecksum.sha256 !== attestation.sha256 ||
+    artifactChecksum.bytes !== attestation.size
+  ) {
+    throw new Error(`packed native provenance cell ${cell.id} artifact checksum is stale`);
+  }
+}
+
 function verifyPackedAttestation(
   attestation,
   artifactPath,
@@ -371,59 +298,7 @@ function verifyPackedAttestation(
   if (attestation.noticeSha256 !== sha256(readFileSync(noticePath))) {
     throw new Error(`packed native provenance notice digest is stale for ${cell.id}`);
   }
-  const manifestRecords = Array.isArray(manifest.artifacts)
-    ? manifest.artifacts.filter((record) => record?.cell === cell.id)
-    : [];
-  const checksumRecords = Array.isArray(checksums.cells)
-    ? checksums.cells.filter((record) => record?.cell === cell.id)
-    : [];
-  if (
-    manifestRecords.length !== 1 ||
-    checksumRecords.length !== 1 ||
-    !isRecord(manifestRecords[0]) ||
-    !isRecord(checksumRecords[0])
-  ) {
-    throw new Error(`packed native provenance cell ${cell.id} records are incomplete`);
-  }
-  const manifestRecord = assertExactKeys(
-    manifestRecords[0],
-    ["cell", "target", "artifact", "attestation", "sha256", "bytes", "available"],
-    `cell ${cell.id} manifest record`,
-  );
-  const checksumRecord = assertExactKeys(
-    checksumRecords[0],
-    ["cell", "target", "artifact", "attestation", "sha256", "bytes", "available"],
-    `cell ${cell.id} checksum record`,
-  );
-  for (const record of [manifestRecord, checksumRecord]) {
-    if (
-      record.target !== cell.target ||
-      record.artifact !== cell.artifact ||
-      record.attestation !== cell.attestation ||
-      record.available !== true ||
-      record.sha256 !== attestation.sha256 ||
-      record.bytes !== attestation.size
-    ) {
-      throw new Error(`packed native provenance cell ${cell.id} records are stale`);
-    }
-  }
-  const artifactChecksums = Array.isArray(checksums.artifacts)
-    ? checksums.artifacts.filter((record) => record?.path === cell.artifact)
-    : [];
-  if (artifactChecksums.length !== 1) {
-    throw new Error(`packed native provenance cell ${cell.id} artifact checksum is incomplete`);
-  }
-  const artifactChecksum = assertExactKeys(
-    artifactChecksums[0],
-    ["path", "sha256", "bytes"],
-    `cell ${cell.id} artifact checksum`,
-  );
-  if (
-    artifactChecksum.sha256 !== attestation.sha256 ||
-    artifactChecksum.bytes !== attestation.size
-  ) {
-    throw new Error(`packed native provenance cell ${cell.id} artifact checksum is stale`);
-  }
+  assertPackedCellRecordBindings(attestation, cell, manifest, checksums);
   for (const record of attestation.noticeFiles) {
     const path = record.path === "LICENSE" ? licensePath : noticePath;
     verifyPackagedFile(record, path, `cell ${cell.id} notice`, schema, record.path);
@@ -493,220 +368,6 @@ function packedArchiveEntries(tarball, environment) {
     archiveEntries.add(entry);
   });
   return archiveEntries;
-}
-
-function assertPackedManifest(manifest, config, schema) {
-  const fields = [
-    "schemaVersion",
-    "packageName",
-    "crate",
-    "runtimeAbi",
-    "artifactDirectory",
-    "compatibilityArtifact",
-    "install",
-    "cells",
-    "artifacts",
-    "built",
-  ];
-  if (Object.hasOwn(manifest, "aggregate")) fields.push("aggregate");
-  const verified = assertExactKeys(manifest, fields, "native artifact manifest");
-  if (
-    verified.schemaVersion !== config.schemaVersion ||
-    verified.packageName !== config.packageName ||
-    verified.crate !== config.crate ||
-    verified.runtimeAbi !== config.runtimeAbi ||
-    verified.artifactDirectory !== config.artifactDirectory ||
-    verified.compatibilityArtifact !== config.compatibilityArtifact ||
-    canonicalJson(verified.install) !== canonicalJson(config.install) ||
-    canonicalJson(verified.cells) !== canonicalJson(config.cells) ||
-    (verified.aggregate !== undefined && typeof verified.aggregate !== "boolean")
-  ) {
-    throw new Error("packed native provenance manifest identity is stale");
-  }
-  const built = assertExactKeys(
-    verified.built,
-    [
-      "cell",
-      "target",
-      "profile",
-      "artifact",
-      "compatibilityArtifact",
-      "symbol",
-      "reproducibility",
-      "load",
-    ],
-    "native artifact manifest build record",
-  );
-  if (
-    typeof built.cell !== "string" ||
-    typeof built.target !== "string" ||
-    typeof built.profile !== "string" ||
-    !schema.build.profiles.includes(built.profile)
-  ) {
-    throw new Error("packed native provenance manifest build identity is invalid");
-  }
-  const builtCell = config.cells.find((cell) => cell.id === built.cell);
-  if (
-    builtCell === undefined ||
-    built.target !== builtCell.target ||
-    built.artifact?.path !== builtCell.artifact
-  ) {
-    throw new Error("packed native provenance manifest build cell is stale");
-  }
-  assertDigestRecord(
-    built.artifact,
-    "native artifact manifest artifact",
-    schema,
-    builtCell.artifact,
-  );
-  if (built.compatibilityArtifact !== null) {
-    assertDigestRecord(
-      built.compatibilityArtifact,
-      "native artifact manifest compatibility artifact",
-      schema,
-      config.compatibilityArtifact,
-    );
-  }
-  const symbol = assertExactKeys(
-    built.symbol,
-    schema.fields.provenanceSymbol,
-    "native artifact manifest symbol",
-  );
-  if (
-    symbol.symbol !== schema.nativeSymbol ||
-    typeof symbol.tool !== "string" ||
-    symbol.tool === ""
-  ) {
-    throw new Error("packed native provenance manifest symbol is invalid");
-  }
-  const reproducibility = assertExactKeys(
-    built.reproducibility,
-    schema.fields.provenanceRebuild,
-    "native artifact manifest reproducibility",
-  );
-  if (
-    typeof reproducibility.checked !== "boolean" ||
-    (reproducibility.checked
-      ? !SHA256_PATTERN.test(reproducibility.sha256)
-      : reproducibility.sha256 !== null)
-  ) {
-    throw new Error("packed native provenance manifest reproducibility is invalid");
-  }
-  const load = assertExactKeys(
-    built.load,
-    schema.fields.provenanceLoad,
-    "native artifact manifest load",
-  );
-  if (
-    typeof load.performed !== "boolean" ||
-    typeof load.reason !== "string" ||
-    load.reason.length === 0
-  ) {
-    throw new Error("packed native provenance manifest load is invalid");
-  }
-  return verified;
-}
-
-function assertPackedChecksums(checksums, config) {
-  const verified = assertExactKeys(
-    checksums,
-    ["schemaVersion", "algorithm", "artifacts", "cells"],
-    "native artifact checksums",
-  );
-  if (
-    verified.schemaVersion !== config.schemaVersion ||
-    verified.algorithm !== "sha256" ||
-    !Array.isArray(verified.artifacts)
-  ) {
-    throw new Error("packed native provenance checksum identity is stale");
-  }
-  return verified;
-}
-
-function assertPackedCellRecords(config, manifest, checksums) {
-  if (!Array.isArray(manifest.artifacts)) {
-    throw new Error("packed native provenance has incomplete artifact records");
-  }
-  const records = new Map();
-  for (const record of manifest.artifacts) {
-    const verified = assertExactKeys(
-      record,
-      ["cell", "target", "artifact", "attestation", "sha256", "bytes", "available"],
-      "native artifact manifest cell record",
-    );
-    if (
-      typeof verified.cell !== "string" ||
-      records.has(verified.cell) ||
-      typeof verified.target !== "string" ||
-      typeof verified.artifact !== "string" ||
-      typeof verified.attestation !== "string" ||
-      typeof verified.available !== "boolean" ||
-      (verified.available
-        ? !SHA256_PATTERN.test(verified.sha256) ||
-          !Number.isSafeInteger(verified.bytes) ||
-          verified.bytes < 1
-        : verified.sha256 !== null || verified.bytes !== null)
-    ) {
-      throw new Error("packed native provenance has duplicate or malformed cell records");
-    }
-    records.set(verified.cell, verified);
-  }
-  if (records.size !== config.cells.length) {
-    throw new Error("packed native provenance does not describe every declared cell");
-  }
-  if (!Array.isArray(checksums.cells)) {
-    throw new Error("packed native provenance checksum cell records are incomplete");
-  }
-  const checksumCells = new Set();
-  for (const record of checksums.cells) {
-    const verified = assertExactKeys(
-      record,
-      ["cell", "target", "artifact", "attestation", "sha256", "bytes", "available"],
-      "native artifact checksum cell record",
-    );
-    if (
-      typeof verified.cell !== "string" ||
-      checksumCells.has(verified.cell) ||
-      typeof verified.target !== "string" ||
-      typeof verified.artifact !== "string" ||
-      typeof verified.attestation !== "string" ||
-      typeof verified.available !== "boolean" ||
-      (verified.available
-        ? !SHA256_PATTERN.test(verified.sha256) ||
-          !Number.isSafeInteger(verified.bytes) ||
-          verified.bytes < 1
-        : verified.sha256 !== null || verified.bytes !== null)
-    ) {
-      throw new Error("packed native provenance checksum cell records are malformed");
-    }
-    checksumCells.add(verified.cell);
-  }
-  if (
-    checksums.cells.length !== config.cells.length ||
-    checksumCells.size !== config.cells.length
-  ) {
-    throw new Error("packed native provenance checksum cells are incomplete");
-  }
-  for (const cell of config.cells) {
-    const manifestRecord = records.get(cell.id);
-    const checksumRecord = checksums.cells.find((record) => record.cell === cell.id);
-    if (
-      manifestRecord === undefined ||
-      checksumRecord === undefined ||
-      manifestRecord.target !== cell.target ||
-      manifestRecord.artifact !== cell.artifact ||
-      manifestRecord.attestation !== cell.attestation ||
-      checksumRecord.target !== cell.target ||
-      checksumRecord.artifact !== cell.artifact ||
-      checksumRecord.attestation !== cell.attestation ||
-      checksumRecord.available !== manifestRecord.available ||
-      checksumRecord.sha256 !== manifestRecord.sha256 ||
-      checksumRecord.bytes !== manifestRecord.bytes
-    ) {
-      throw new Error(`packed native provenance cell ${cell.id} records are stale`);
-    }
-  }
-  return records;
 }
 
 function verifyPackedNativeCells({

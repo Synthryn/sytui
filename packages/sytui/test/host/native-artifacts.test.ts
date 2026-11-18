@@ -10,6 +10,7 @@ import { packageRoot as PACKAGE_ROOT } from "../support/paths.ts";
 const CONFIG_PATH = join(PACKAGE_ROOT, "native-artifacts.json");
 const PROVENANCE_SCHEMA_PATH = join(PACKAGE_ROOT, "native-provenance-schema.json");
 const BUILD_SCRIPT = join(PACKAGE_ROOT, "scripts", "build-native.mjs");
+const BUILD_ENVIRONMENT_SCRIPT = join(PACKAGE_ROOT, "scripts", "build-native-environment.mjs");
 const NATIVE_PRODUCER_SCRIPT = join(PACKAGE_ROOT, "scripts", "native-producer.mjs");
 
 interface NativeArtifactCell {
@@ -281,7 +282,7 @@ describe("native artifact release matrix", () => {
       [
         "--input-type=module",
         "--eval",
-        `import { buildEnvironment } from ${JSON.stringify(pathToFileURL(BUILD_SCRIPT).href)};
+        `import { buildEnvironment } from ${JSON.stringify(pathToFileURL(BUILD_ENVIRONMENT_SCRIPT).href)};
 import { nativeCargoBuildArguments } from ${JSON.stringify(pathToFileURL(NATIVE_PRODUCER_SCRIPT).href)};
 const environment = buildEnvironment(
   "/tmp/sytui-native-target",
@@ -308,7 +309,8 @@ process.stdout.write(JSON.stringify({
       args: ["build", "--locked", "--package", "sytui-napi", "--target", "aarch64-apple-darwin"],
       cargoNetOffline: "false",
     });
-    const buildScript = readFileSync(BUILD_SCRIPT, "utf8");
+    const buildScript =
+      readFileSync(BUILD_SCRIPT, "utf8") + readFileSync(BUILD_ENVIRONMENT_SCRIPT, "utf8");
     // lint-tests-allow source-spelling-assertion: release boundary forbids Cargo offline switches before Cargo is spawned.
     expect(buildScript).not.toContain("--offline");
     // lint-tests-allow source-spelling-assertion: release boundary forbids source replacement switches before Cargo is spawned.
@@ -410,7 +412,7 @@ process.stdout.write(JSON.stringify({
       [
         "--input-type=module",
         "--eval",
-        `import { buildEnvironment } from ${JSON.stringify(pathToFileURL(BUILD_SCRIPT).href)};
+        `import { buildEnvironment } from ${JSON.stringify(pathToFileURL(BUILD_ENVIRONMENT_SCRIPT).href)};
 const terminalEnvironment = ${JSON.stringify(terminalEnvironment)};
 const environment = buildEnvironment(
   "/tmp/sytui-native-target",

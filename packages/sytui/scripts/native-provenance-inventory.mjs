@@ -558,6 +558,53 @@ function assertDigestRecord(record, label) {
   return record;
 }
 
+function assertInventoryPackage(entry) {
+  assertActivatedFeatures(entry.features, entry.name);
+  if (
+    typeof entry?.name !== "string" ||
+    typeof entry.version !== "string" ||
+    entry.source !== CRATES_IO_SOURCE ||
+    typeof entry.checksum !== "string" ||
+    typeof entry.license !== "string" ||
+    !Array.isArray(entry.authors) ||
+    entry.authors.some((author) => typeof author !== "string") ||
+    !Array.isArray(entry.licenseFiles) ||
+    entry.licenseFiles.length === 0 ||
+    !Array.isArray(entry.copyrightFiles)
+  ) {
+    throw new Error("native provenance dependency inventory has malformed package metadata");
+  }
+  assertSha256(entry.checksum, `${entry.name} registry checksum`);
+  const declared = expressionLicenseIds(entry.license);
+  const represented = new Set();
+  for (const file of entry.licenseFiles) {
+    assertFileRecord(file, `${entry.name}/${file?.path ?? "license"}`);
+    if (!Array.isArray(file.licenseIds) || file.licenseIds.length === 0) {
+      throw new Error(`native provenance license identity is missing for ${entry.name}`);
+    }
+    for (const id of file.licenseIds) {
+      if (!SPDX_IDS.includes(id))
+        throw new Error(`native provenance license identity is invalid for ${entry.name}`);
+      represented.add(id);
+    }
+  }
+  for (const id of declared) {
+    if (!represented.has(id)) {
+      throw new Error(`native provenance license text is missing for ${entry.name}: ${id}`);
+    }
+  }
+  for (const id of represented) {
+    if (!declared.includes(id)) {
+      throw new Error(
+        `native provenance license identity is unrepresented for ${entry.name}: ${id}`,
+      );
+    }
+  }
+  for (const file of entry.copyrightFiles) {
+    assertFileRecord(file, `${entry.name}/${file?.path ?? "copyright"}`);
+  }
+}
+
 function assertInventoryShape(inventory) {
   if (
     inventory?.schemaVersion !== "0.3" ||
@@ -578,52 +625,7 @@ function assertInventoryShape(inventory) {
   ) {
     throw new Error("native provenance dependency inventory is incomplete");
   }
-  for (const entry of inventory.packages) {
-    assertActivatedFeatures(entry.features, entry.name);
-    if (
-      typeof entry?.name !== "string" ||
-      typeof entry.version !== "string" ||
-      entry.source !== CRATES_IO_SOURCE ||
-      typeof entry.checksum !== "string" ||
-      typeof entry.license !== "string" ||
-      !Array.isArray(entry.authors) ||
-      entry.authors.some((author) => typeof author !== "string") ||
-      !Array.isArray(entry.licenseFiles) ||
-      entry.licenseFiles.length === 0 ||
-      !Array.isArray(entry.copyrightFiles)
-    ) {
-      throw new Error("native provenance dependency inventory has malformed package metadata");
-    }
-    assertSha256(entry.checksum, `${entry.name} registry checksum`);
-    const declared = expressionLicenseIds(entry.license);
-    const represented = new Set();
-    for (const file of entry.licenseFiles) {
-      assertFileRecord(file, `${entry.name}/${file?.path ?? "license"}`);
-      if (!Array.isArray(file.licenseIds) || file.licenseIds.length === 0) {
-        throw new Error(`native provenance license identity is missing for ${entry.name}`);
-      }
-      for (const id of file.licenseIds) {
-        if (!SPDX_IDS.includes(id))
-          throw new Error(`native provenance license identity is invalid for ${entry.name}`);
-        represented.add(id);
-      }
-    }
-    for (const id of declared) {
-      if (!represented.has(id)) {
-        throw new Error(`native provenance license text is missing for ${entry.name}: ${id}`);
-      }
-    }
-    for (const id of represented) {
-      if (!declared.includes(id)) {
-        throw new Error(
-          `native provenance license identity is unrepresented for ${entry.name}: ${id}`,
-        );
-      }
-    }
-    for (const file of entry.copyrightFiles) {
-      assertFileRecord(file, `${entry.name}/${file?.path ?? "copyright"}`);
-    }
-  }
+  for (const entry of inventory.packages) assertInventoryPackage(entry);
 }
 
 export function assertNativeDependencyInventory(options = {}) {

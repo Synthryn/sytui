@@ -7,8 +7,6 @@ import { tmpdir } from "node:os";
 import test from "node:test";
 import provenanceSchema from "../native-provenance-schema.json" with { type: "json" };
 import {
-  assertCargoConfigurationIsHermetic,
-  assertHermeticBuildEnvironment,
   assertAggregateInputFileSet,
   copyAggregateArtifact,
   cleanSingleCellNativeOutputs,
@@ -16,6 +14,10 @@ import {
   verifyArtifactChecksumSidecar,
   verifyCompatibilityAttestation,
 } from "./build-native.mjs";
+import {
+  assertCargoConfigurationIsHermetic,
+  assertHermeticBuildEnvironment,
+} from "./build-native-environment.mjs";
 import { deterministicLinkerFlags } from "./build-native-config.mjs";
 import {
   assertNativeAggregateRecords,

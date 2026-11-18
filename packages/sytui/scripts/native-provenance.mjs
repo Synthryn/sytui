@@ -45,12 +45,16 @@ const NATIVE_PROVENANCE_INPUT_PATHS = Object.freeze([
   "packages/sytui/native-license-sources.json",
   "packages/sytui/scripts/build-native.mjs",
   "packages/sytui/scripts/build-native-config.mjs",
+  "packages/sytui/scripts/build-native-environment.mjs",
   "packages/sytui/scripts/native-aggregate.mjs",
+  "packages/sytui/scripts/native-aggregate-inputs.mjs",
   "packages/sytui/scripts/native-provenance.mjs",
   "packages/sytui/scripts/native-provenance-inventory.mjs",
   "scripts/release/owned-temporary-directory.mjs",
   "scripts/lib/canonical-json.mjs",
   "packages/sytui/scripts/native-provenance-schema.mjs",
+  "packages/sytui/scripts/native-provenance-schema-cell.mjs",
+  "packages/sytui/scripts/native-provenance-schema-aggregate.mjs",
   "packages/sytui/scripts/native-provenance-build-inputs.mjs",
   "packages/sytui/scripts/native-provenance-format.mjs",
   "spec/sytui/native-slice-manifest.json",
@@ -611,6 +615,29 @@ function configCellForTarget(target, root = REPOSITORY_ROOT) {
   return cell;
 }
 
+function assertAttestationBindings(attestation, expected) {
+  if (attestation.sourceRevision !== expected.expectedSourceRevision)
+    throw new Error("native provenance artifact source revision is stale");
+  if (attestation.sourceTreeSha256 !== expected.expectedSourceTreeSha256)
+    throw new Error("native provenance artifact source tree is stale");
+  if (canonicalJson(attestation.target) !== canonicalJson(expected.expectedTarget))
+    throw new Error("native provenance artifact target is stale");
+  if (canonicalJson(attestation.cell) !== canonicalJson(cellIdentity(expected.expectedCell)))
+    throw new Error("native provenance artifact cell is stale");
+  if (attestation.dependencyInventorySha256 !== expected.inventory.inventorySha256)
+    throw new Error("native provenance artifact inventory binding is stale");
+  if (attestation.noticeSha256 !== sha256(readFileSync(expected.noticePath)))
+    throw new Error("native provenance artifact notice binding is stale");
+}
+
+function selectProvenanceCell(provenance, verifiedProvenance, attestation) {
+  if (verifiedProvenance.aggregate !== true) return provenance;
+  const records = verifiedProvenance.cells.filter((record) => record?.cell === attestation.cell.id);
+  if (records.length !== 1)
+    throw new Error("native provenance build metadata does not describe the attested cell");
+  return records[0];
+}
+
 export function assertNativeArtifactAttestation({
   artifactPath = join(HOST_ROOT, ARTIFACT_RELATIVE_PATH),
   artifactRelativePath,
@@ -645,18 +672,14 @@ export function assertNativeArtifactAttestation({
   ) {
     throw new Error("native provenance artifact bytes do not match attestation");
   }
-  if (attestation.sourceRevision !== expectedSourceRevision)
-    throw new Error("native provenance artifact source revision is stale");
-  if (attestation.sourceTreeSha256 !== expectedSourceTreeSha256)
-    throw new Error("native provenance artifact source tree is stale");
-  if (canonicalJson(attestation.target) !== canonicalJson(expectedTarget))
-    throw new Error("native provenance artifact target is stale");
-  if (canonicalJson(attestation.cell) !== canonicalJson(cellIdentity(expectedCell)))
-    throw new Error("native provenance artifact cell is stale");
-  if (attestation.dependencyInventorySha256 !== inventory.inventorySha256)
-    throw new Error("native provenance artifact inventory binding is stale");
-  if (attestation.noticeSha256 !== sha256(readFileSync(noticePath)))
-    throw new Error("native provenance artifact notice binding is stale");
+  assertAttestationBindings(attestation, {
+    expectedSourceRevision,
+    expectedSourceTreeSha256,
+    expectedTarget,
+    expectedCell,
+    inventory,
+    noticePath,
+  });
   if (!Array.isArray(attestation.noticeFiles) || attestation.noticeFiles.length === 0)
     throw new Error("native provenance artifact notices are incomplete");
   for (const record of attestation.noticeFiles)
@@ -678,17 +701,8 @@ export function assertNativeArtifactAttestation({
   const provenance = readMetadata(provenancePath, "native build provenance");
   const noticeBinding = canonicalNoticeBinding(noticeRoot ?? buildInputRoot, buildInputRoot);
   const verifiedProvenance = assertNativeBuildProvenanceDocument(provenance, { noticeBinding });
+  const provenanceCell = selectProvenanceCell(provenance, verifiedProvenance, attestation);
   const aggregate = verifiedProvenance.aggregate === true;
-  const aggregateCellRecords = aggregate
-    ? verifiedProvenance.cells.filter((record) => record?.cell === attestation.cell.id)
-    : [];
-  const provenanceCell = aggregate
-    ? aggregateCellRecords.length === 1
-      ? aggregateCellRecords[0]
-      : undefined
-    : provenance;
-  if (provenanceCell === undefined)
-    throw new Error("native provenance build metadata does not describe the attested cell");
   assertNativeBuildProvenanceCell({
     provenance: provenanceCell,
     attestation,
