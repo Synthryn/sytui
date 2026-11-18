@@ -10,7 +10,7 @@ type RequiredEnum = <Value extends string | number | null>(
   label: string,
 ) => Value;
 
-export interface ReceiptMouseAdapters {
+export interface MouseFieldAdapters {
   readonly adaptInputModifiers: (
     value: unknown,
     label: string,
@@ -25,7 +25,7 @@ export interface ReceiptMouseAdapters {
 export function adaptInputMouseEvent(
   event: Record<string, unknown>,
   routeGeneration: string,
-  adapters: ReceiptMouseAdapters,
+  adapters: MouseFieldAdapters,
 ): SytuiInputMouseEvent {
   const action = adapters.requiredEnum(
     adapters.requiredField(event, "action"),

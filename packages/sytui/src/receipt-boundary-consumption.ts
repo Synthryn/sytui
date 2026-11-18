@@ -1,8 +1,8 @@
 import { unreachable } from "./runtime/unreachable.ts";
 import type { SytuiApp, SytuiInteractionReceipt, SytuiStepReceipt } from "./index.ts";
-import { adaptInputTextCompositionFields } from "./receipt-composition-boundary.ts";
-import { adaptKeyboardUnhandledReason } from "./receipt-keyboard-boundary.ts";
-import { adaptInputMouseEvent, type ReceiptMouseAdapters } from "./receipt-pointer-boundary.ts";
+import { adaptInputTextCompositionFields } from "./input-composition-fields.ts";
+import { adaptKeyboardUnhandledReason } from "./keyboard-unhandled-reason.ts";
+import { adaptInputMouseEvent, type MouseFieldAdapters } from "./input-mouse-fields.ts";
 import { adaptCommandInvocation, requiredReceiptString } from "./receipt-boundary-identity.ts";
 import { adaptErrorTextArray, canonicalErrorRemedy } from "./receipt-boundary-errors.ts";
 import {
@@ -28,7 +28,7 @@ type PublicKeyboardOutcome = NonNullable<SytuiInteractionReceipt["keyboard"]>;
 type PublicPointerOutcome = NonNullable<SytuiInteractionReceipt["pointer"]>;
 type PublicInteractionSnapshot = SytuiApp<never>["interaction"]["snapshot"];
 
-const RECEIPT_MOUSE_ADAPTERS: ReceiptMouseAdapters = {
+const MOUSE_FIELD_ADAPTERS: MouseFieldAdapters = {
   adaptInputModifiers,
   optionalField,
   pointerCoordinate,
@@ -154,7 +154,7 @@ export function adaptInputEvent(value: unknown): PublicInputEvent {
         text: requiredString(requiredField(event, "text"), "paste text"),
       });
     case "mouse":
-      return adaptInputMouseEvent(event, routeGeneration, RECEIPT_MOUSE_ADAPTERS);
+      return adaptInputMouseEvent(event, routeGeneration, MOUSE_FIELD_ADAPTERS);
     case "focus":
       return Object.freeze({
         routeGeneration,
