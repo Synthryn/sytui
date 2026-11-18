@@ -1,4 +1,4 @@
-/// Output categories retained by [`FakeTerminalPeer::output_envelopes`].
+/// Output categories retained by `FakeTerminalPeer::output_envelopes`.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum FakeTerminalOutputEnvelope {
     /// Printable cell bytes in the ground state.

@@ -7,7 +7,7 @@ use super::{
 /// One declaration carrying a typed value that may remain late-bound.
 ///
 /// This is the shared cascade input for compiled utility values. Static
-/// [`StyleValue`] declarations use [`StyleCascadeInput`] and are adapted to
+/// `StyleValue` declarations use `StyleCascadeInput` and are adapted to
 /// this representation by the canonical resolver.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct StyleCascadeTypedDeclaration {

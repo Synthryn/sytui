@@ -121,7 +121,7 @@ pub struct ProbeStart {
     pub query: Vec<u8>,
 }
 
-/// A probe lifecycle observation emitted by [`AsyncProbeCoordinator`].
+/// A probe lifecycle observation emitted by `AsyncProbeCoordinator`.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum ProbeEvent {
     /// A reply was accepted and the probe is complete.

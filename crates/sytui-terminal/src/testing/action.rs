@@ -159,6 +159,6 @@ pub struct FakeTerminalExchange {
     pub error: Option<TerminalIoError>,
     /// Number of input records scheduled by the action.
     pub scheduled: usize,
-    /// Number of those input records delivered by [`FakeTerminalPeer::poll_events`].
+    /// Number of those input records delivered by `FakeTerminalPeer::poll_events`.
     pub delivered: usize,
 }

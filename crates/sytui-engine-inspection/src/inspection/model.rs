@@ -151,7 +151,7 @@ impl StyleProgramSourceInspection {
 
     /// Return the zero-based source-ordered declaration index.
     ///
-    /// The index is bounded by [`crate::MAX_STYLE_PROGRAM_DECLARATIONS`].
+    /// The index is bounded by `crate::MAX_STYLE_PROGRAM_DECLARATIONS`.
     #[must_use]
     pub const fn declaration_index(self) -> usize {
         self.declaration_index

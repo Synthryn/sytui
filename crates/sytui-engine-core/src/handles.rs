@@ -19,7 +19,7 @@ const MAX_RETIRED_RANGES: usize = 1024;
 /// later occupant of the same slot.
 ///
 /// Hosts that mint a fresh node id per mount never reuse one, so released slots are not kept
-/// forever: past [`MAX_RELEASED_SLOTS`] the oldest fold into `retired` id ranges that remember
+/// forever: past `MAX_RELEASED_SLOTS` the oldest fold into `retired` id ranges that remember
 /// only the highest released generation.
 #[derive(Clone, Debug)]
 pub struct HandleArena {

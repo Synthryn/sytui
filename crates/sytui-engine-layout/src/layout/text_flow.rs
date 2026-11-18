@@ -196,7 +196,7 @@ fn ellipsize(line: &str, columns: usize, marker: &str, force: bool) -> String {
 ///
 /// It is `flow_lines` clipped to `columns`, with
 /// `truncate` and `line-clamp` ellipses. Joined by `\n`, every row fits, and the
-/// row count equals the height [`measure`] reports.
+/// row count equals the height `measure` reports.
 #[must_use]
 pub fn paint_text(text: &str, policy: &LayoutTextPolicy, columns: usize, ascii: bool) -> String {
     let marker = if ascii { "..." } else { "…" };

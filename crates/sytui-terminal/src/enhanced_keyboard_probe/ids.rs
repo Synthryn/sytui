@@ -10,7 +10,7 @@ pub const KITTY_KEYBOARD_QUERY: &[u8] = b"\x1b[?u";
 pub const ENHANCED_KEYBOARD_QUERY: &[u8] = KITTY_KEYBOARD_QUERY;
 /// Compatibility spelling for the fixed keyboard probe query.
 pub const KITTY_KEYBOARD_PROBE_QUERY: &[u8] = KITTY_KEYBOARD_QUERY;
-/// Restore the keyboard mode pushed by [`encode_keyboard_flags`].
+/// Restore the keyboard mode pushed by `encode_keyboard_flags`.
 pub const KITTY_KEYBOARD_POP: &[u8] = b"\x1b[<u";
 /// Cancel a partially written Kitty control sequence without touching the
 /// mode stack owned by the caller.

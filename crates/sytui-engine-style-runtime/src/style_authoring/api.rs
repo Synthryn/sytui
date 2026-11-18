@@ -30,7 +30,7 @@ impl<'a> StyleAuthoringContext<'a> {
     /// storage before supplying values. This compiler admits output storage and
     /// requires canonical, authorable properties with a retained representation;
     /// catalogue support alone does not imply that a property can be projected.
-    /// At most [`crate::MAX_MOTION_PROPERTIES`] distinct samples are accepted.
+    /// At most `crate::MAX_MOTION_PROPERTIES` distinct samples are accepted.
     /// An empty slice withdraws the effect without changing the original source.
     #[must_use]
     pub const fn with_transition(mut self, values: &'a [crate::MotionSampledValue]) -> Self {

@@ -78,7 +78,7 @@ impl Default for CallbackLimits {
     }
 }
 
-/// A callback key accepted by [`CallbackRegistry::register`].
+/// A callback key accepted by `CallbackRegistry::register`.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[non_exhaustive]
 pub enum CallbackRegistration {

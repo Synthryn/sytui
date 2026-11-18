@@ -78,7 +78,7 @@ impl Engine {
     ///
     /// Context-dependent class prefixes without an owning runtime boundary
     /// remain rejected or inactive; responsive and container variants belong
-    /// to [`crate::ResponsiveVariantProgram`].
+    /// to `crate::ResponsiveVariantProgram`.
     pub fn set_style_cache_context(&mut self, context: StyleCacheContext) {
         self.state.style_context_changed |= self.state.style_cache_context != context;
         self.state.style_cache_context = context;

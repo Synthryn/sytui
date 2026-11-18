@@ -89,7 +89,7 @@ impl From<NativeHostRouteWitness> for core::NativeHostRouteWitness {
 
 /// Positive native graphics evidence for the exact bound host route.
 ///
-/// `None` from [`NativeSession::native_vector_graphics_evidence`] means
+/// `None` from `NativeSession::native_vector_graphics_evidence` means
 /// unknown, not an explicit negative proof.
 #[derive(Clone, Debug, Eq, PartialEq)]
 #[napi(object)]

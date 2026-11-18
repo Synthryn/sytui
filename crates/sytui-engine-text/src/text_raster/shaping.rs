@@ -28,7 +28,7 @@ pub struct FontFeature {
 pub enum ShapeError {
     /// Font resolution failed.
     Font(FontError),
-    /// Source exceeds [`MAX_SHAPED_BYTES`].
+    /// Source exceeds `MAX_SHAPED_BYTES`.
     TooLong(usize),
     /// Size is not a finite positive number.
     InvalidSize,

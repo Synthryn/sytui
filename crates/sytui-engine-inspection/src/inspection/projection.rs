@@ -254,7 +254,7 @@ fn canonical() -> Result<&'static StyleCatalog, StyleInspectionError> {
 ///
 /// # Errors
 ///
-/// See [`plan_program_projection`].
+/// See `plan_program_projection`.
 pub fn plan_canonical_projection(
     program: &StyleProgram,
 ) -> Result<StyleInspectionProjectionPlan, StyleInspectionError> {
@@ -265,7 +265,7 @@ pub fn plan_canonical_projection(
 ///
 /// # Errors
 ///
-/// See [`build_program_projection`].
+/// See `build_program_projection`.
 pub fn build_canonical_projection(
     program: &StyleProgram,
     plan: StyleInspectionProjectionPlan,

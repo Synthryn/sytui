@@ -75,7 +75,7 @@ impl KittyFrameBridge {
     /// Source orders of visible placements whose image this frame will not
     /// show because the budget defers its upload.
     ///
-    /// The answer is what [`Self::admit_frame_resources`] would decide for
+    /// The answer is what `Self::admit_frame_resources` would decide for
     /// `plan` now; asking records nothing, so a cell layer can be composed to
     /// cover the deferred surfaces before the frame is prepared.
     #[must_use]
