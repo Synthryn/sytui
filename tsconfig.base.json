@@ -6,6 +6,7 @@
     "strict": true,
     "erasableSyntaxOnly": true,
     "esModuleInterop": true,
+    // No DOM lib is loaded; checking third-party .d.ts files yields 10 errors we cannot fix.
     "skipLibCheck": true,
     "forceConsistentCasingInFileNames": true,
     "declaration": true,
