@@ -91,7 +91,10 @@ function Rich({ text, className = PROSE }: { text: string; className?: string })
         <div key={index} className="flex flex-row">
           {word.split(/(`[^`]*`)/u).map((part, at) =>
             part === "" ? null : part.length > 1 && part.startsWith("`") && part.endsWith("`") ? (
-              <span key={at} className="whitespace-pre bg-muted text-foreground rounded-md px-1">
+              <span
+                key={at}
+                className="whitespace-pre bg-secondary text-secondary-foreground rounded-md px-1"
+              >
                 {part.slice(1, -1)}
               </span>
             ) : (
@@ -550,7 +553,7 @@ export function DocPage({
           <Heading level={1} className={`text-foreground font-bold ${cells ? "" : "text-3xl"}`}>
             {doc.name}
           </Heading>
-          <div className="flex flex-col max-w-[96ch]">
+          <div className="flex flex-col max-w-[96ch] pr-2">
             <Rich text={doc.description} />
           </div>
         </div>

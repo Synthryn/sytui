@@ -8,7 +8,7 @@ function Stack(): ReactElement {
   const dot = <SharedElement name="dot" duration={400} className="w-[16px] h-[16px] bg-primary" />;
   return (
     <SharedElementTransition>
-      <div className="flex flex-col">
+      <div className="flex flex-col gap-1">
         <span className="text-muted-foreground">The square glides to the other row.</span>
         <Button onPress={() => setLow(!low)}>Swap</Button>
         <div className="h-[16px]">{low ? null : dot}</div>
@@ -49,7 +49,7 @@ export default {
   const dot = <SharedElement name="dot" duration={400} className="w-[16px] h-[16px] bg-primary" />;
   return (
     <SharedElementTransition>
-      <div className="flex flex-col">
+      <div className="flex flex-col gap-1">
         <span className="text-muted-foreground">The square glides to the other row.</span>
         <Button onPress={() => setLow(!low)}>Swap</Button>
         <div className="h-[16px]">{low ? null : dot}</div>

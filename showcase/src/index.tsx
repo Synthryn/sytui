@@ -468,7 +468,7 @@ function AppPageView(props: AppPageProps & { page: AppPage }): ReactElement {
   const { page, ...rest } = props;
   return (
     <div
-      className="flex flex-col gap-1 w-full max-w-[112ch]"
+      className="flex flex-col gap-1 w-full max-w-[112ch] pr-2"
       {...ROLE.document}
       aria-label={page.name}
     >
