@@ -11,11 +11,8 @@ import {
   sourceTreeSha256,
 } from "../../packages/sytui/scripts/native-provenance.mjs";
 import { assertNativeAggregateCandidate } from "./release-check.mjs";
-import {
-  runFixtureGit,
-  writeAggregateCandidate,
-  writeMinimalReleaseFixture,
-} from "./release-check-fixture.mjs";
+import { runFixtureGit, writeMinimalReleaseFixture } from "./release-check-fixture.mjs";
+import { writeAggregateCandidate } from "./release-check-fixture-aggregate.mjs";
 
 const ROOT = resolve(import.meta.dirname, "../..");
 

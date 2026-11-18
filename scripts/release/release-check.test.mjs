@@ -26,10 +26,10 @@ import {
 } from "./release-check.mjs";
 import {
   refreshCargoLock,
-  writeAggregateCandidate,
   writeMinimalReleaseFixture,
   writeTrustedRustupFixture,
 } from "./release-check-fixture.mjs";
+import { writeAggregateCandidate } from "./release-check-fixture-aggregate.mjs";
 import { assertRustLegalAssets } from "./release-rust-legal.mjs";
 import {
   ROOT,
