@@ -155,9 +155,8 @@ fn verify_linux_tty_proxies(tty_name: &std::ffi::CStr) -> Result<(), String> {
     if name.as_bytes() != b"/dev/tty" {
         return Err(format!("expected /dev/tty proxy, got {name:?}"));
     }
-    let error = match super::open_nonblocking_tty_output(&proxy) {
-        Ok(_) => return Err("controlling-terminal proxy was accepted".to_owned()),
-        Err(error) => error,
+    let Err(error) = super::open_nonblocking_tty_output(&proxy) else {
+        return Err("controlling-terminal proxy was accepted".to_owned());
     };
     if error.kind() != std::io::ErrorKind::Unsupported
         || error.to_string() != "physical stdout resolved to the controlling-terminal proxy"

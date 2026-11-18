@@ -166,6 +166,11 @@ impl Default for NativeStyleRegistry {
     }
 }
 
+/// Copy an executable image into a sealed Linux memfd and return its descriptor.
+///
+/// # Errors
+///
+/// Returns a binding error when the image cannot be copied, hashed or sealed.
 #[cfg(target_os = "linux")]
 #[napi]
 pub fn create_sealed_executable(bytes: Buffer) -> napi::Result<NativeSealedExecutable> {

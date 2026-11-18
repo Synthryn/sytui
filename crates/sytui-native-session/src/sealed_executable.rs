@@ -23,7 +23,9 @@ const REQUIRED_SEALS: SealFlags =
 pub struct NativeSealedExecutable {
     /// The descriptor remains open for the caller to transfer to a child.
     pub fd: i64,
+    /// Length of the sealed image in bytes.
     pub size: u32,
+    /// Lowercase hex SHA-256 of the sealed image.
     pub sha256: String,
     /// The kernel seals observed after the operation completed.
     pub seals: u32,
@@ -33,10 +35,17 @@ pub struct NativeSealedExecutable {
 ///
 /// The descriptor is intentionally transferred to JavaScript after all writes,
 /// hashing, and seal verification have completed. The caller owns closing it.
+///
+/// # Errors
+///
+/// Returns an error when the image exceeds the Node-API size range, or when
+/// creating, writing, hashing or sealing the memfd fails.
 pub fn create_sealed_executable(bytes: Buffer) -> napi::Result<NativeSealedExecutable> {
     let bytes: Vec<u8> = bytes.into();
-    let size = u32::try_from(bytes.len()).map_err(|_| {
-        BindingError::invalid_input("sealed executable exceeds Node-API size range")
+    let size = u32::try_from(bytes.len()).map_err(|error| {
+        BindingError::invalid_input(format!(
+            "sealed executable exceeds Node-API size range: {error}"
+        ))
     })?;
     let policy = memfd_noexec_policy().map_err(|error| {
         BindingError::internal(format!("sealed executable policy read failed: {error}"))
