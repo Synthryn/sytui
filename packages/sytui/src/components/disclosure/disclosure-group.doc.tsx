@@ -74,7 +74,9 @@ export default {
     <Disclosure id="a">
       {({ isExpanded }) => (
         <>
-          <Button slot="trigger"><span className="text-xl">{isExpanded ? "▾" : "▸"}</span> First</Button>
+          <Button slot="trigger">
+            <span className="text-xl">{isExpanded ? "▾" : "▸"}</span> First
+          </Button>
           <DisclosurePanel>One</DisclosurePanel>
         </>
       )}
@@ -82,7 +84,9 @@ export default {
     <Disclosure id="b">
       {({ isExpanded }) => (
         <>
-          <Button slot="trigger"><span className="text-xl">{isExpanded ? "▾" : "▸"}</span> Second</Button>
+          <Button slot="trigger">
+            <span className="text-xl">{isExpanded ? "▾" : "▸"}</span> Second
+          </Button>
           <DisclosurePanel>Two</DisclosurePanel>
         </>
       )}
@@ -154,7 +158,9 @@ export default {
     <Disclosure id="shipping">
       {({ isExpanded }) => (
         <>
-          <Button slot="trigger"><span className="text-xl">{isExpanded ? "▾" : "▸"}</span> Shipping</Button>
+          <Button slot="trigger">
+            <span className="text-xl">{isExpanded ? "▾" : "▸"}</span> Shipping
+          </Button>
           <DisclosurePanel>Ships in two days</DisclosurePanel>
         </>
       )}
@@ -162,7 +168,9 @@ export default {
     <Disclosure id="returns">
       {({ isExpanded }) => (
         <>
-          <Button slot="trigger"><span className="text-xl">{isExpanded ? "▾" : "▸"}</span> Returns</Button>
+          <Button slot="trigger">
+            <span className="text-xl">{isExpanded ? "▾" : "▸"}</span> Returns
+          </Button>
           <DisclosurePanel>Free within 30 days</DisclosurePanel>
         </>
       )}
