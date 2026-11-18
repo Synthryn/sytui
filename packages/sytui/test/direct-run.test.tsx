@@ -151,9 +151,10 @@ describe("direct run", () => {
       await waitForInput(input);
       expect(screen(output)).toContain("intrinsic row");
       expect(screen(output)).toContain("Save it");
+      await app.whenIdle();
       input.emit("data", "\r");
-      await settle();
-      expect(actions).toEqual(["save"]);
+      // Input reaches the handler through the native read loop: wait for it instead of counting turns.
+      await vi.waitFor(() => expect(actions).toEqual(["save"]));
     } finally {
       await app.close();
     }
