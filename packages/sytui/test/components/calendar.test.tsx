@@ -25,7 +25,6 @@ import { I18nProvider } from "../../src/components/shared/i18n.ts";
 import doc from "../../../../showcase/src/docs/calendar/calendar.doc.tsx";
 import { defineLeafCells } from "./matrix.ts";
 import { mount, unmountAll, type Mounted } from "./support.ts";
-import { omitUndefined } from "../../src/runtime/optional.ts";
 
 /** The focused cell shows in brackets: `isFocused` is the host's focus, so this reads real focus. */
 const marked: CalendarCellProps["children"] = ({ isFocused, formattedDate }) =>
@@ -440,14 +439,12 @@ describe("Calendar", () => {
     const todays: number[] = [];
     const outside: string[] = [];
     const view = await mount(
-      calendar(
-        omitUndefined({ defaultValue: undefined }),
-        grid(
-          {},
-          {
-            children: tally(todays, outside),
-          },
-        ),
+      // No `defaultValue`: the calendar opens on the current month, which is where today is.
+      h(
+        Calendar<DateValue>,
+        { "aria-label": "Date" },
+        header(),
+        grid({}, { children: tally(todays, outside) }),
       ),
     );
     expect(todays.length).toBeGreaterThan(0);
