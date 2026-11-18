@@ -1,7 +1,5 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import process from "node:process";
 import test from "node:test";
@@ -9,6 +7,10 @@ import { fileURLToPath } from "node:url";
 
 import { ptySupport } from "./pty/node-pty-test-helper.mjs";
 import { supportsCanonicalNodeVersion } from "../../../scripts/release/release-package-contract.mjs";
+import {
+  createOwnedDirectory,
+  removeOwnedDirectory,
+} from "../../../scripts/release/owned-temporary-directory.mjs";
 
 const ROWS = 14;
 const TIMEOUT_MS = 20_000;
@@ -195,8 +197,8 @@ test(
 
 async function startChild(t, mode, columns) {
   assert.ok(nodePty, "node-pty is required");
-  const directory = await mkdtemp(join(tmpdir(), "sytui-mouse-restore-"));
-  t.after(() => rm(directory, { force: true, recursive: true }));
+  const directory = createOwnedDirectory("sytui-mouse-restore-");
+  t.after(() => removeOwnedDirectory(directory));
   const sidecar = join(directory, "sidecar.jsonl");
   const { NO_COLOR: _noColor, TMUX: _tmux, SSH_CONNECTION: _ssh, ...inherited } = process.env;
   const command = [

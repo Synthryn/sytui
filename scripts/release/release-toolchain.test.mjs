@@ -26,8 +26,8 @@ import {
   assertNativeProducerRuntime,
   assertHermeticBuildEnvironment,
   buildEnvironment,
-  cargoTargetLinkerEnvironment,
 } from "../../packages/sytui/scripts/build-native.mjs";
+import { cargoTargetLinkerEnvironment } from "../../packages/sytui/scripts/build-native-config.mjs";
 import {
   authenticateDarwinProducer,
   authenticateGnuProducerClosure,

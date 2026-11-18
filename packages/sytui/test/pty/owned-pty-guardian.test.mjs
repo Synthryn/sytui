@@ -5,6 +5,10 @@ import process from "node:process";
 import { test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
+import {
+  createOwnedDirectory,
+  removeOwnedDirectory,
+} from "../../../../scripts/release/owned-temporary-directory.mjs";
 import { loadGuardedNodePty } from "./node-pty-test-helper.mjs";
 import { isAlive, procStatState } from "./process-liveness.mjs";
 import { POSIX_PLATFORMS } from "./python-owner.mjs";
@@ -136,18 +140,25 @@ void test("killing the test process leaves no orphan app or guardian", { skip },
     });
     setInterval(() => {}, 1000);
   `;
-  const victim = spawn(process.execPath, ["--input-type=module", "-e", victimSource], {
-    stdio: ["ignore", "pipe", "inherit"],
-  });
-  let report = "";
-  victim.stdout.on("data", (chunk) => (report += chunk));
-  const found = await until(
-    () => /APP:(\d+) CHILD:(\d+).*GUARDIAN:(\d+)/u.exec(report),
-    "victim report",
-  );
-  const [app, child, guardian] = [found[1], found[2], found[3]].map(Number);
-  victim.kill("SIGKILL");
-  await until(() => !alive(app) && !alive(child) && !alive(guardian), "orphan cleanup");
+  // A SIGKILLed victim cannot remove its temporary directories; they live under this one.
+  const victimTemporary = createOwnedDirectory("sytui-guardian-victim-");
+  try {
+    const victim = spawn(process.execPath, ["--input-type=module", "-e", victimSource], {
+      env: { ...process.env, TMPDIR: victimTemporary },
+      stdio: ["ignore", "pipe", "inherit"],
+    });
+    let report = "";
+    victim.stdout.on("data", (chunk) => (report += chunk));
+    const found = await until(
+      () => /APP:(\d+) CHILD:(\d+).*GUARDIAN:(\d+)/u.exec(report),
+      "victim report",
+    );
+    const [app, child, guardian] = [found[1], found[2], found[3]].map(Number);
+    victim.kill("SIGKILL");
+    await until(() => !alive(app) && !alive(child) && !alive(guardian), "orphan cleanup");
+  } finally {
+    removeOwnedDirectory(victimTemporary);
+  }
 });
 
 void test("a zombie is dead, a running process alive, a vanished /proc entry dead", () => {

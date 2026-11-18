@@ -580,6 +580,16 @@ function cleanFailedAggregate(outputDirectory, cells, compatibilityAttestation, 
   }
 }
 
+function prepareEmptyOutputDirectory(outputDirectory, fail) {
+  if (existsSync(outputDirectory) && readdirSync(outputDirectory).length > 0) {
+    fail(
+      "SYTUI_NATIVE_AGGREGATE_OUTPUT_NOT_EMPTY",
+      `refusing to merge into a non-empty output directory: ${outputDirectory}`,
+    );
+  }
+  mkdirSync(outputDirectory, { recursive: true });
+}
+
 function writeNativeAggregate(inputRoot, context, recordHelpers, pathHelpers) {
   const {
     config: CONFIG,
@@ -608,13 +618,7 @@ function writeNativeAggregate(inputRoot, context, recordHelpers, pathHelpers) {
   const inputDirectories = aggregateInputDirectories(resolve(inputRoot));
   const includedCells = cells.filter((cell) => inputDirectories.has(cell.id));
   const outputDirectory = join(PACKAGE_ROOT, CONFIG.artifactDirectory);
-  if (existsSync(outputDirectory) && readdirSync(outputDirectory).length > 0) {
-    fail(
-      "SYTUI_NATIVE_AGGREGATE_OUTPUT_NOT_EMPTY",
-      `refusing to merge into a non-empty output directory: ${outputDirectory}`,
-    );
-  }
-  mkdirSync(outputDirectory, { recursive: true });
+  prepareEmptyOutputDirectory(outputDirectory, fail);
   const { inputAttestations, inputProvenance } = collectAggregateInputs(
     context,
     inputDirectories,

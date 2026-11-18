@@ -1,9 +1,12 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { COLUMNS, KITTY_ENV, kittyTerminal, launch, ROWS, skip, wait } from "./pty-app.mjs";
+import {
+  createOwnedDirectory,
+  removeOwnedDirectory,
+} from "../../scripts/release/owned-temporary-directory.mjs";
 
 // A report that decodes to Ctrl-C (code 3 or `c` with Control) is a legitimate quit, so it is
 // turned into another key.
@@ -100,7 +103,7 @@ for (const seed of [2, 3, 5]) {
     `survives hostile terminal input on the kitty route (seed ${String(seed)})`,
     { timeout: 90_000, skip },
     async () => {
-      const directory = mkdtempSync(join(tmpdir(), "sytui-hostile-"));
+      const directory = createOwnedDirectory("sytui-hostile-");
       const logFile = join(directory, "app.jsonl");
       try {
         const app = launch({ ...KITTY_ENV, SYTUI_LOG: `info,file=${logFile}` }, kittyTerminal());
@@ -108,7 +111,7 @@ for (const seed of [2, 3, 5]) {
         app.terminal.onExit((event) => {
           ended.event = event;
         });
-        await wait(2500);
+        await app.settled();
         const input = hostileInput(seed, app.terminal);
         for (let step = 0; step < 300 && ended.event === null; step += 1) {
           const data = input.next();
@@ -130,7 +133,7 @@ for (const seed of [2, 3, 5]) {
         await wait(300);
         assert.equal((await app.quit()).exitCode, 0);
       } finally {
-        rmSync(directory, { recursive: true, force: true });
+        removeOwnedDirectory(directory);
       }
     },
   );
@@ -145,7 +148,7 @@ void test(
     app.terminal.onExit((event) => {
       ended.event = event;
     });
-    await wait(2500);
+    await app.settled();
     // Typed into the sidebar filter: a digit, a combining accent and an emoji variation selector.
     // The engine lays that out in one cell; the runtime's own rules call it two.
     app.terminal.write("6\u0301\ufe0f");

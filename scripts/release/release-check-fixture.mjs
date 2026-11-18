@@ -13,7 +13,12 @@ import {
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { createOwnedDirectory } from "./owned-temporary-directory.mjs";
 import nativeProvenanceSchema from "../../packages/sytui/native-provenance-schema.json" with { type: "json" };
-
+import {
+  fixtureDigestBytes,
+  fixtureFileRecord,
+  writeFixtureSourceFile,
+  fixtureSourceManifest,
+} from "./release-check-fixture-digests.mjs";
 const ROOT = resolve(import.meta.dirname, "../..");
 
 function compareOrdinal(left, right) {
@@ -380,69 +385,6 @@ process.stdout.write(args[0] === "--print" && args[1] === "sysroot" ? resolve(im
     target,
     toolchainDirectory,
     components: { cargoFmt, cargoClippy, clippyDriver, rustcDriver, rustdoc, rustfmt, sysroot },
-  };
-}
-
-function fixtureDigestBytes(path, bytes) {
-  return {
-    path,
-    sha256: createHash("sha256").update(bytes).digest("hex"),
-    bytes: bytes.byteLength,
-  };
-}
-
-function fixtureFileRecord(fixture, path) {
-  return fixtureDigestBytes(path, readFileSync(join(fixture, path)));
-}
-
-function writeFixtureSourceFile(directory, path, bytes) {
-  const target = join(directory, path);
-  mkdirSync(join(target, ".."), { recursive: true });
-  writeFileSync(target, bytes);
-}
-
-function fixtureSourceManifest(config, cell, artifact, symbol, load, reproducibility) {
-  return {
-    schemaVersion: config.schemaVersion,
-    packageName: config.packageName,
-    crate: config.crate,
-    runtimeAbi: config.runtimeAbi,
-    artifactDirectory: config.artifactDirectory,
-    compatibilityArtifact: config.compatibilityArtifact,
-    install: config.install,
-    cells: config.cells,
-    artifacts: config.cells.map((candidate) =>
-      candidate.id === cell.id
-        ? {
-            cell: candidate.id,
-            target: candidate.target,
-            artifact: candidate.artifact,
-            attestation: candidate.attestation,
-            sha256: artifact.sha256,
-            bytes: artifact.bytes,
-            available: true,
-          }
-        : {
-            cell: candidate.id,
-            target: candidate.target,
-            artifact: candidate.artifact,
-            attestation: candidate.attestation,
-            sha256: null,
-            bytes: null,
-            available: false,
-          },
-    ),
-    aggregate: false,
-    built: {
-      cell: cell.id,
-      target: cell.target,
-      profile: "release",
-      artifact,
-      compatibilityArtifact: cell.artifact === config.compatibilityArtifact ? artifact : null,
-      symbol,
-      reproducibility: reproducibility.rebuild,
-      load,
-    },
   };
 }
 

@@ -368,18 +368,18 @@
       "rules": {
         "vitest/expect-expect": "error",
         "vitest/no-standalone-expect": "error",
-        "max-lines": ["error", { "max": 1500, "skipBlankLines": true, "skipComments": true }]
+        "max-lines": ["error", { "max": 1000, "skipBlankLines": true, "skipComments": true }]
       }
     },
     {
       "files": ["**/scripts/**/*.mjs", "**/scripts/**/*.ts"],
       "rules": {
-        "max-lines": ["error", { "max": 1200, "skipBlankLines": true, "skipComments": true }],
+        "max-lines": ["error", { "max": 1000, "skipBlankLines": true, "skipComments": true }],
         "max-lines-per-function": [
           "error",
-          { "max": 220, "skipBlankLines": true, "skipComments": true }
+          { "max": 200, "skipBlankLines": true, "skipComments": true }
         ],
-        "complexity": ["error", { "max": 85 }]
+        "complexity": ["error", { "max": 65 }]
       }
     }
   ],

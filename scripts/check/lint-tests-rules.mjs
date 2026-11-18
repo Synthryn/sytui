@@ -1,158 +1,39 @@
 import nodeAssert from "node:assert";
 import { posix, resolve } from "node:path";
 import { parseSync, visitorKeys } from "oxc-parser";
-
-// Syntax-tree rules for the `npm run lint:tests` lane. Every rule is
-// deliberately conservative: it reports only shapes it can prove from one file,
-// and stays silent when a value, path, or collection cannot be resolved.
-
-const RULE_IDS = new Set([
-  "constant-assertion",
-  "no-self-compare",
-  "source-spelling-assertion",
-  "vacuous-collection-assertion",
-  "weak-presence-assertion",
-]);
-
-const ASSERTION_HELPER_PATTERN = /^(?:expect|assert)[A-Z0-9_]/u;
-
-const ALLOW_COMMENT = /^\s*lint-tests-allow(?<scope>-file)?\s+(?<rule>[^:\s]+)(?<rest>.*)$/u;
-const ALLOW_REASON = /^\s*:\s*\S/u;
-const ASSERT_MODULES = new Set(["node:assert", "node:assert/strict", "assert", "assert/strict"]);
-const TEST_MODULES = new Set(["vitest", "node:test", "@jest/globals"]);
-const FS_MODULES = new Set(["node:fs", "fs", "node:fs/promises", "fs/promises"]);
-const READ_FUNCTIONS = new Set(["readFileSync", "readFile"]);
-const WRAPPERS = new Set([
-  "ChainExpression",
-  "ParenthesizedExpression",
-  "TSAsExpression",
-  "TSNonNullExpression",
-  "TSSatisfiesExpression",
-  "TSTypeAssertion",
-]);
-const FUNCTIONS = new Set(["ArrowFunctionExpression", "FunctionDeclaration", "FunctionExpression"]);
-const SCOPES = new Set([
-  "BlockStatement",
-  "ForInStatement",
-  "ForOfStatement",
-  "ForStatement",
-  "Program",
-  "StaticBlock",
-  ...FUNCTIONS,
-]);
-const EXPECT_MODIFIERS = new Set(["not", "resolves", "rejects"]);
-const THROWING_QUERY = /^(?:get|getAll|find|findAll)By[A-Z]/u;
-const ITERATION_CALLBACKS = new Set(["forEach", "map", "flatMap", "every", "some", "filter"]);
-
-const UNKNOWN = Symbol("unknown");
-const NON_EMPTY = Symbol("non-empty");
-
-// Implementation sources: script/runtime languages read as text. Declaration
-// files are public type surface, not implementation spelling.
-const IMPLEMENTATION_SOURCE = /\.(?:[cm]?[jt]sx?|rs|py|go)$/u;
-const DECLARATION_SOURCE = /\.d\.[cm]?ts$/u;
-const TEST_SOURCE = /\.(?:test|spec)(?:-d)?\.[^./]+$/u;
-// Generated output, compiler/serializer artifacts, canonical spec manifests,
-// fixtures, and test helpers are contracts whose exact text is under test.
-const EXEMPT_SOURCE_SEGMENT =
-  /(?:^|\/)(?:dist|spec|fixtures|__fixtures__|generated|vendor|test|tests|__tests__)(?:\/|$)/u;
-const GENERATED_SOURCE_NAME = /(?:^|[./-])generated(?:[./-]|$)/u;
-
-const TEXT_DERIVATIONS = new Set([
-  "at",
-  "normalize",
-  "replace",
-  "replaceAll",
-  "slice",
-  "substring",
-  "toLowerCase",
-  "toString",
-  "toUpperCase",
-  "trim",
-  "trimEnd",
-  "trimStart",
-]);
-const TEXT_PROBES = new Set([
-  "endsWith",
-  "includes",
-  "indexOf",
-  "lastIndexOf",
-  "match",
-  "matchAll",
-  "search",
-  "startsWith",
-]);
-const PATTERN_PROBES = new Set(["exec", "test"]);
-const TEXT_MATCHERS = new Set(["toContain", "toMatch"]);
-const TEXT_ASSERTIONS = new Set(["match", "doesNotMatch"]);
-
-const SELF_MATCHERS = new Set(["toBe", "toEqual", "toStrictEqual", "toMatchObject"]);
-const SELF_ASSERTIONS = new Set([
-  "deepEqual",
-  "deepStrictEqual",
-  "equal",
-  "partialDeepStrictEqual",
-  "strictEqual",
-]);
-const CONSTANT_ASSERTIONS = new Set([
-  ...SELF_ASSERTIONS,
-  "doesNotMatch",
-  "match",
-  "notDeepEqual",
-  "notDeepStrictEqual",
-  "notEqual",
-  "notStrictEqual",
-  "ok",
-]);
-const WEAK_MATCHERS = new Set([
-  "toBeDefined",
-  "toBeFalsy",
-  "toBeInstanceOf",
-  "toBeNull",
-  "toBeTruthy",
-  "toBeTypeOf",
-  "toBeUndefined",
-]);
-
-function isNode(value) {
-  return typeof value === "object" && value !== null && typeof value.type === "string";
-}
-
-function unwrap(node) {
-  let current = node;
-  while (isNode(current) && WRAPPERS.has(current.type)) current = current.expression;
-  return current;
-}
-
-function unwrapAwait(node) {
-  let current = unwrap(node);
-  while (isNode(current) && current.type === "AwaitExpression") current = unwrap(current.argument);
-  return current;
-}
-
-function propertyName(member) {
-  if (member.type !== "MemberExpression") return null;
-  if (!member.computed && member.property.type === "Identifier") return member.property.name;
-  if (member.computed && member.property.type === "Literal") {
-    const { value } = member.property;
-    return typeof value === "string" || typeof value === "number" ? String(value) : null;
-  }
-  return null;
-}
-
-// Dotted path for side-effect-free references such as `a`, `this.a`, `a.b[0]`.
-function referencePath(node) {
-  const current = unwrap(node);
-  if (!isNode(current)) return null;
-  if (current.type === "Identifier") return current.name;
-  if (current.type === "ThisExpression") return "this";
-  if (current.type !== "MemberExpression") return null;
-  const name = propertyName(current);
-  if (name === null) return null;
-  const object = referencePath(current.object);
-  return object === null ? null : `${object}.${name}`;
-}
-
+import {
+  RULE_IDS,
+  ASSERTION_HELPER_PATTERN,
+  ALLOW_COMMENT,
+  ALLOW_REASON,
+  ASSERT_MODULES,
+  TEST_MODULES,
+  FS_MODULES,
+  READ_FUNCTIONS,
+  FUNCTIONS,
+  SCOPES,
+  EXPECT_MODIFIERS,
+  THROWING_QUERY,
+  ITERATION_CALLBACKS,
+  UNKNOWN,
+  NON_EMPTY,
+  IMPLEMENTATION_SOURCE,
+  DECLARATION_SOURCE,
+  TEST_SOURCE,
+  EXEMPT_SOURCE_SEGMENT,
+  GENERATED_SOURCE_NAME,
+  TEXT_DERIVATIONS,
+  TEXT_PROBES,
+  PATTERN_PROBES,
+  TEXT_MATCHERS,
+  TEXT_ASSERTIONS,
+  SELF_MATCHERS,
+  SELF_ASSERTIONS,
+  CONSTANT_ASSERTIONS,
+  WEAK_MATCHERS,
+  isNode,
+} from "./lint-tests-vocabulary.mjs";
+import { unwrap, unwrapAwait, propertyName, referencePath } from "./lint-tests-ast.mjs";
 function indexProgram(program) {
   const parents = new Map();
   const nodes = [];

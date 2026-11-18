@@ -1,8 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync, writeFileSync } from "node:fs";
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import process from "node:process";
 import test from "node:test";
@@ -10,6 +8,10 @@ import test from "node:test";
 import { createTerminalModel } from "../../../showcase/test/terminal-model.mjs";
 import { loadGuardedNodePty as loadNodePty } from "./pty/node-pty-test-helper.mjs";
 import { supportsCanonicalNodeVersion } from "../../../scripts/release/release-package-contract.mjs";
+import {
+  createOwnedDirectory,
+  removeOwnedDirectory,
+} from "../../../scripts/release/owned-temporary-directory.mjs";
 
 const COLUMNS = 80;
 const ROWS = 8;
@@ -37,8 +39,8 @@ const failureTestOptions = Object.freeze({
 });
 
 test("proves published native frame to physical PTY selection and copy", testOptions, async (t) => {
-  const evidenceDirectory = await mkdtemp(join(tmpdir(), "sytui-native-selection-"));
-  t.after(() => rm(evidenceDirectory, { force: true, recursive: true }));
+  const evidenceDirectory = createOwnedDirectory("sytui-native-selection-");
+  t.after(() => removeOwnedDirectory(evidenceDirectory));
   const host = await import("../dist/host/index.js");
   const artifactPath = host.resolveNativeArtifactPath();
   assert.equal(existsSync(artifactPath), true, `native artifact is missing: ${artifactPath}`);

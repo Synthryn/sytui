@@ -24,12 +24,12 @@ void test(
   async () => {
     const app = launch(KITTY_ENV, kittyTerminal());
     try {
-      await wait(3000);
+      await app.settled();
       const shown = new Set(placements(app.output, "p"));
       assert.ok(shown.size >= 10, `only ${String(shown.size)} images on the first screen`);
       const before = app.output.length;
       app.terminal.write("\u001b[<65;50;20M");
-      await wait(900);
+      await app.settled(before);
       const step = app.output.slice(before);
       const placed = placements(step, "p");
       const deleted = new Set(placements(step, "d"));
@@ -77,7 +77,7 @@ void test(
       }
     };
     try {
-      await wait(3000);
+      await app.settled();
       const page = () => app.model.snapshot().map((line) => line.slice(42, 166));
       const top = page().join("\n");
       let left = false;
@@ -88,14 +88,14 @@ void test(
         else if (left) returned += 1;
       };
       await fling(wheel(65, 40), watch);
-      await wait(600);
+      await app.settled();
       assert.ok(left, "the page never scrolled");
       assert.equal(returned, 0, "the page showed its top again during a downward fling");
       // A page switch in flight, then a long fling up with stray reverse reports.
       app.terminal.write("\u001b[<0;8;12M\u001b[<0;8;12m");
       await fling(wheel(65, 1000), () => {});
       await fling(wheel(64, 17), () => {});
-      await wait(600);
+      await app.settled();
       assert.ok(app.screen().includes("SyTUI showcase"), "the showcase is gone");
       assert.equal((await app.quit()).exitCode, 0);
     } finally {

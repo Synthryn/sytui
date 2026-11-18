@@ -107,7 +107,7 @@ void test(
     app.terminal.onExit((event) => {
       ended.event = event;
     });
-    await wait(3000);
+    await app.settled();
     // Left down, right down, right up, left up on the button: the second press arrives while
     // the first contact is still down and is dropped.
     app.terminal.write(

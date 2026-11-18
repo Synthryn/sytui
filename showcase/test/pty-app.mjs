@@ -41,6 +41,21 @@ export function launch(env = {}, responder = null, size = { columns: COLUMNS, ro
     }
     throw new Error(`never showed ${text}: ${screen()}`);
   };
+  /** Output beyond `since` bytes has stopped for `quietMs`: a wait on what the screen model cannot read (Kitty images). */
+  const settled = async (since = 0, quietMs = 400, timeoutMs = 20_000) => {
+    const started = performance.now();
+    let length = -1;
+    let changed = started;
+    while (performance.now() - started < timeoutMs) {
+      const now = performance.now();
+      if (session.output.length !== length) {
+        length = session.output.length;
+        changed = now;
+      } else if (length > since && now - changed >= quietMs) return;
+      await wait(50);
+    }
+    throw new Error(`output never settled: ${session.output.slice(-400)}`);
+  };
   const keys = async (sequence) => {
     for (const key of sequence) {
       terminal.write(key);
@@ -59,7 +74,7 @@ export function launch(env = {}, responder = null, size = { columns: COLUMNS, ro
   const scrollAndClick = async (text) => {
     terminal.write("\u001b[<65;60;15M".repeat(300));
     await until(text);
-    await wait(1500);
+    await settled();
     const rows = model.snapshot();
     const row = rows.findIndex((line) => line.includes(text));
     const column = rows[row].indexOf(text) + 1;
@@ -76,6 +91,7 @@ export function launch(env = {}, responder = null, size = { columns: COLUMNS, ro
     },
     screen,
     until,
+    settled,
     keys,
     click,
     scrollAndClick,
