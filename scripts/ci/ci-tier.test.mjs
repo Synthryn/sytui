@@ -449,6 +449,7 @@ void test("Forgejo confines namespace and cgroup admissions to isolation consume
     const options = job.match(/^      options: (.+)$/mu)?.[1].split(/\s+/u);
     assert.ok(options, `${name} must declare container limits`);
     const memory =
+      name === "light" ||
       name === "check" ||
       name === "pty" ||
       name === "perf" ||
