@@ -4,6 +4,7 @@ import { createElement, useState, type ReactElement, type Ref } from "react";
 import type { DirectHandle } from "../../react/index.ts";
 import { useColorChannelFieldState, useColorFieldState } from "react-stately/useColorFieldState";
 import { FieldErrorContext } from "../field-error/field-error.ts";
+import { GroupContext } from "../group/group.ts";
 import { LabelContext } from "../label/label.ts";
 import { handleKey } from "../number-field/number-field.ts";
 import {
@@ -283,6 +284,7 @@ function ColorFieldFrame(options: {
           isInvalid: mode.isInvalid,
           validationErrors: mode.validationErrors,
         }),
+        provide(GroupContext, { isDisabled, isInvalid: mode.isInvalid, isReadOnly, isRequired }),
         provide(InputContext, input),
       ],
       children: createElement(

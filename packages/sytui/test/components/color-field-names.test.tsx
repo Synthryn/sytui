@@ -4,6 +4,7 @@ import { ColorField } from "../../src/components/color-field/index.ts";
 import doc from "../../../../showcase/src/docs/color-field/color-field.doc.tsx";
 import type { Color } from "../../src/components/shared/color.ts";
 import { Input } from "../../src/components/text-field/index.ts";
+import { boxOf } from "./layout-support.ts";
 import { mount, unmountAll } from "./support.ts";
 
 const hexText = (color: Color | null): string => (color === null ? "" : color.toString("hex"));
@@ -71,5 +72,20 @@ describe("ColorField names", () => {
     await view.user.keyboard(`{Tab}${clear}blue{Enter}`);
     expect(textbox(view)?.value).toBe("#0000FF");
     expect(swatches()[0]?.name).toContain("blue");
+  });
+});
+
+describe("ColorField swatch", () => {
+  afterEach(unmountAll);
+
+  it("sits inside the field box, centred on its row", async () => {
+    await mount(h(doc.Demo), { columns: 60, rows: 16, painted: true });
+    const group = boxOf("group");
+    const swatch = boxOf("img");
+    expect(swatch.column).toBeGreaterThan(group.column);
+    expect(swatch.column + swatch.width).toBeLessThan(group.column + group.width);
+    expect(swatch.row).toBeGreaterThanOrEqual(group.row);
+    expect(swatch.row + swatch.height).toBeLessThanOrEqual(group.row + group.height);
+    expect(swatch.row - group.row).toBe(group.row + group.height - (swatch.row + swatch.height));
   });
 });
