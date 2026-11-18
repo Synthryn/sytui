@@ -477,7 +477,7 @@ function ensureMarkerDirectory(root) {
 function assertSameInputs(expected, current, phase) {
   if (JSON.stringify(expected) !== JSON.stringify(current)) {
     throw new Error(
-      `prepared build inputs or toolchain changed during ${phase}; rerun pnpm run build`,
+      `prepared build inputs or toolchain changed during ${phase} (${changedKeys(expected, current)}); rerun pnpm run build`,
     );
   }
 }
