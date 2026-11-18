@@ -375,7 +375,7 @@ fn style_length(
             if value == "auto" {
                 return Ok(LayoutLength::auto());
             }
-            // Anything but the legacy tokens is a lowered length or a contextual token, which
+            // Anything but the keyword tokens is a lowered length or a contextual token, which
             // layout resolves; paint asks the same resolver.
             let Some((kind @ ("cells" | "percent" | "fraction"), raw)) = value.split_once(':')
             else {

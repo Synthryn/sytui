@@ -122,7 +122,7 @@ fn compile_inner(
 ) -> AuthoringResult<StyleAuthoringCompilation> {
     let catalog = crate::canonical_style_catalog()
         .map_err(|_| EngineError::internal("canonical authoring catalog is invalid"))?;
-    let (input, legacy_grow) = assembly::assemble(node, theme, catalog, context, budget)?;
+    let (input, grow_utility) = assembly::assemble(node, theme, catalog, context, budget)?;
     if input.declarations().is_empty() && context.transition.is_empty() {
         return Ok(StyleAuthoringCompilation { styles: BTreeMap::new(), reservation_bytes: 0 });
     }
@@ -137,7 +137,7 @@ fn compile_inner(
         catalog,
         &cascade,
         context.native.rich_color_depth(),
-        legacy_grow,
+        grow_utility,
         budget,
     )?;
     let cascade_bytes = cascade

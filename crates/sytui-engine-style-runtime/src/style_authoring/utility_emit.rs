@@ -19,7 +19,7 @@ pub(super) fn apply(
 ) -> AuthoringResult<bool> {
     let prepared_bytes =
         prepared.capacity().checked_mul(core::mem::size_of::<Prepared>()).ok_or_else(overflow)?;
-    let mut legacy_grow = false;
+    let mut grow_utility = false;
     for prepared in prepared {
         let Prepared { source, compilation, active, .. } = prepared;
         let provenance = compilation
@@ -40,8 +40,8 @@ pub(super) fn apply(
         validate_body(body)?;
         if active {
             match body {
-                "grow" => legacy_grow = true,
-                "grow-0" => legacy_grow = false,
+                "grow" => grow_utility = true,
+                "grow-0" => grow_utility = false,
                 _ => {}
             }
         }
@@ -66,7 +66,7 @@ pub(super) fn apply(
         budget.release_after_drop(source_bytes)?;
     }
     budget.release_after_drop(prepared_bytes)?;
-    Ok(legacy_grow)
+    Ok(grow_utility)
 }
 
 fn validate_body(body: &str) -> AuthoringResult<()> {

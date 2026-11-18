@@ -9,15 +9,15 @@ use crate::error::{BindingError, BindingResult};
 use super::super::{NativeFrameCell, NativeFrameCursor, NativeFrameSnapshot, NativeFrameSpan};
 
 const COMPACT_STYLE_MARKER: u64 = 1_u64 << 63;
-const COMPACT_LEGACY_COLOR_MASK: u64 = 0x1ff;
+const COMPACT_INDEXED_COLOR_MASK: u64 = 0x1ff;
 const COMPACT_COLOR_FIELD_MASK: u64 = 0x1ff_ffff;
 const COMPACT_TRUECOLOR_TAG: u64 = 1_u64 << 24;
 const COMPACT_FOREGROUND_SHIFT: u32 = 8;
 const COMPACT_BACKGROUND_SHIFT: u32 = 33;
 const COMPACT_BACKGROUND_MASK: u64 = COMPACT_COLOR_FIELD_MASK << COMPACT_BACKGROUND_SHIFT;
-const COMPACT_LEGACY_BACKGROUND_SHIFT: u32 = 17;
-const COMPACT_LEGACY_BACKGROUND_MASK: u64 =
-    COMPACT_LEGACY_COLOR_MASK << COMPACT_LEGACY_BACKGROUND_SHIFT;
+const COMPACT_INDEXED_BACKGROUND_SHIFT: u32 = 17;
+const COMPACT_INDEXED_BACKGROUND_MASK: u64 =
+    COMPACT_INDEXED_COLOR_MASK << COMPACT_INDEXED_BACKGROUND_SHIFT;
 const SELECTION_BACKGROUND_CODE: u64 = 5;
 
 impl NativeFrameSnapshot {
@@ -239,16 +239,16 @@ fn native_frame_style_id(cell: sytui_engine::ScreenCell) -> String {
             | (style & 0x1f | (style & (COMPACT_COLOR_FIELD_MASK << COMPACT_FOREGROUND_SHIFT)))
             | (SELECTION_BACKGROUND_CODE << COMPACT_BACKGROUND_SHIFT)
     } else {
-        let legacy = style & COMPACT_LEGACY_BACKGROUND_MASK != 0;
-        if legacy {
+        let indexed = style & COMPACT_INDEXED_BACKGROUND_MASK != 0;
+        if indexed {
             COMPACT_STYLE_MARKER
                 | (style & 0x1f)
-                | (style & (COMPACT_LEGACY_COLOR_MASK << COMPACT_FOREGROUND_SHIFT))
-                | (SELECTION_BACKGROUND_CODE << COMPACT_LEGACY_BACKGROUND_SHIFT)
+                | (style & (COMPACT_INDEXED_COLOR_MASK << COMPACT_FOREGROUND_SHIFT))
+                | (SELECTION_BACKGROUND_CODE << COMPACT_INDEXED_BACKGROUND_SHIFT)
         } else {
             COMPACT_STYLE_MARKER
                 | (style & 0x1f)
-                | (style & (COMPACT_LEGACY_COLOR_MASK << COMPACT_FOREGROUND_SHIFT))
+                | (style & (COMPACT_INDEXED_COLOR_MASK << COMPACT_FOREGROUND_SHIFT))
                 | (SELECTION_BACKGROUND_CODE << COMPACT_BACKGROUND_SHIFT)
         }
     };

@@ -21,14 +21,14 @@ pub fn project_authoring_cascade(
     catalog: &StyleCatalog,
     cascade: &ComputedStyle,
     depth: StyleColorDepth,
-    legacy_grow: bool,
+    grow_utility: bool,
     budget: &mut RichStyleScope<'_, '_>,
 ) -> EngineResult<(BTreeMap<String, PropertyValue>, usize)> {
     if cascade.values().values().all(|value| value.provenance().is_default()) {
         return Ok((BTreeMap::new(), 0));
     }
     let checkpoint = budget.checkpoint();
-    let result = project_inner(catalog, cascade, depth, legacy_grow, budget);
+    let result = project_inner(catalog, cascade, depth, grow_utility, budget);
     let retained = result.as_ref().map_or(0, |(_, bytes)| *bytes);
     budget.settle_since(checkpoint, retained)?;
     result
@@ -38,7 +38,7 @@ fn project_inner(
     catalog: &StyleCatalog,
     cascade: &ComputedStyle,
     depth: StyleColorDepth,
-    legacy_grow: bool,
+    grow_utility: bool,
     budget: &mut RichStyleScope<'_, '_>,
 ) -> EngineResult<(BTreeMap<String, PropertyValue>, usize)> {
     let mut gradient_bytes = 0_usize;
@@ -70,7 +70,7 @@ fn project_inner(
     let grow = catalog
         .get_by_name(crate::STYLE_CORE_NAMESPACE, "flex-grow")
         .filter(|entry| {
-            legacy_grow && matches!(cascade.value(entry.id()), Some(StyleValue::Integer(1)))
+            grow_utility && matches!(cascade.value(entry.id()), Some(StyleValue::Integer(1)))
         })
         .filter(|entry| {
             cascade

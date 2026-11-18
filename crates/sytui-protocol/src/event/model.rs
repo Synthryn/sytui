@@ -214,8 +214,8 @@ impl Modifiers {
     pub const SUPER: u16 = 1 << 4;
     /// The Kitty hyper modifier.
     pub const HYPER: u16 = 1 << 5;
-    const LEGACY_KNOWN: u16 = Self::SHIFT | Self::ALT | Self::CONTROL | Self::META;
-    const KNOWN: u16 = Self::LEGACY_KNOWN | Self::SUPER | Self::HYPER;
+    const XTERM_KNOWN: u16 = Self::SHIFT | Self::ALT | Self::CONTROL | Self::META;
+    const KNOWN: u16 = Self::XTERM_KNOWN | Self::SUPER | Self::HYPER;
 
     /// Return a set with no modifier held.
     #[must_use]
@@ -244,7 +244,7 @@ impl Modifiers {
             if revision.major() == CURRENT_PROTOCOL_REVISION.major() && revision.minor() >= 5 {
                 Self::KNOWN
             } else {
-                Self::LEGACY_KNOWN
+                Self::XTERM_KNOWN
             };
         if bits & !known != 0 {
             return Err(ValueError::OutOfRange {

@@ -201,7 +201,7 @@ fn growth_and_ascii_policy_preserve_final_authoring_semantics() {
         assert_eq!(value.as_str(), "ascii");
         assert!(
             !output.styles().contains_key("flex-grow"),
-            "legacy grow does not also apply CSS parent-axis growth"
+            "the grow utility does not also apply CSS parent-axis growth"
         );
         let (styles, bytes) = output.into_parts();
         drop(styles);

@@ -303,7 +303,7 @@ impl EngineState {
             return Err(super::super::authoring::mixed_mode());
         }
         if self.programs.has_programs(id) {
-            // Official programs own this node's class styles; the legacy bridge keeps its own.
+            // Official programs own this node's class styles; the class bridge keeps its own.
             return if source.is_empty() {
                 Ok(false)
             } else {

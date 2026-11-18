@@ -308,7 +308,7 @@ fn set_style_classes_is_refused_on_program_nodes_and_a_noop_when_empty() {
     assert!(run(&mut engine, vec![classes("p-2")]).is_err());
     run(&mut engine, vec![classes("")]).expect("empty classes are a no-op");
     assert_eq!(style(&engine, 2, "display").as_deref(), Some("flex"));
-    // The reverse order is refused too: legacy-authored nodes cannot take programs.
+    // The reverse order is refused too: class-authored nodes cannot take programs.
     run(
         &mut engine,
         vec![Mutation::SetStyleClasses {
@@ -316,7 +316,7 @@ fn set_style_classes_is_refused_on_program_nodes_and_a_noop_when_empty() {
             source: sytui_protocol::BoundedText::try_from_str("p-2", 4096).expect("text"),
         }],
     )
-    .expect("legacy classes on an unattached node");
+    .expect("plain classes on an unattached node");
     assert!(run(&mut engine, vec![attach(3, &[FLEX], 0)]).is_err());
 }
 

@@ -10,7 +10,7 @@ use super::{
 /// the retained native path self-contained when a host sends ordinary named
 /// paint values without separately constructing an ANSI style table.
 pub const COMPACT_STYLE_MARKER: u64 = 1_u64 << 63;
-const COMPACT_LEGACY_COLOR_MASK: u64 = 0x1ff;
+const COMPACT_INDEXED_COLOR_MASK: u64 = 0x1ff;
 const COMPACT_COLOR_FIELD_MASK: u64 = 0x1ff_ffff;
 const COMPACT_TRUECOLOR_TAG: u64 = 1_u64 << 24;
 const COMPACT_FOREGROUND_SHIFT: u32 = 8;
@@ -22,12 +22,12 @@ const COMPACT_STRIKETHROUGH: u64 = 1 << 6;
 const COMPACT_CONCEAL: u64 = 1 << 5;
 const COMPACT_BACKGROUND_SHIFT: u32 = 33;
 const COMPACT_BACKGROUND_MASK: u64 = COMPACT_COLOR_FIELD_MASK << COMPACT_BACKGROUND_SHIFT;
-const COMPACT_LEGACY_BACKGROUND_SHIFT: u32 = 17;
-const COMPACT_LEGACY_BACKGROUND_MASK: u64 =
-    COMPACT_LEGACY_COLOR_MASK << COMPACT_LEGACY_BACKGROUND_SHIFT;
+const COMPACT_INDEXED_BACKGROUND_SHIFT: u32 = 17;
+const COMPACT_INDEXED_BACKGROUND_MASK: u64 =
+    COMPACT_INDEXED_COLOR_MASK << COMPACT_INDEXED_BACKGROUND_SHIFT;
 
 // Each compact color field is 25 bits: one tag bit distinguishes a full RGB
-// payload from the legacy ANSI16/ANSI256 code in the low nine bits.
+// payload from the indexed ANSI16/ANSI256 code in the low nine bits.
 
 /// Terminal color packed into a compact cell representation.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -235,8 +235,8 @@ pub(crate) fn inherit_compact_background(style: TextStyle, underlay: TextStyle) 
         id &= !COMPACT_BACKGROUND_MASK;
         id |= compact_color_field(background) << COMPACT_BACKGROUND_SHIFT;
     } else {
-        id &= !COMPACT_LEGACY_BACKGROUND_MASK;
-        id |= compact_color_field(background) << COMPACT_LEGACY_BACKGROUND_SHIFT;
+        id &= !COMPACT_INDEXED_BACKGROUND_MASK;
+        id |= compact_color_field(background) << COMPACT_INDEXED_BACKGROUND_SHIFT;
     }
     TextStyle::new(id)
 }
@@ -343,7 +343,7 @@ fn compact_color_field(color: CompactColor) -> u64 {
     }
 }
 
-fn legacy_color(code: u16) -> CompactColor {
+fn indexed_color(code: u16) -> CompactColor {
     match code {
         1..=16 => CompactColor::Ansi16(u8::try_from(code - 1).unwrap_or(0)),
         17..=272 => CompactColor::Ansi256(u8::try_from(code - 17).unwrap_or(u8::MAX)),
@@ -370,7 +370,7 @@ fn compact_color_from_field(field: u64) -> CompactColor {
             blue: u8::try_from(field & 0xff).unwrap_or(0),
         };
     }
-    legacy_color(u16::try_from(field & COMPACT_LEGACY_COLOR_MASK).unwrap_or(0))
+    indexed_color(u16::try_from(field & COMPACT_INDEXED_COLOR_MASK).unwrap_or(0))
 }
 
 /// The background a cell style paints, for output that must repeat it outside the cell stream.
@@ -406,7 +406,7 @@ fn compact_background(id: u64) -> Option<(CompactColor, bool)> {
     let field = if new_layout {
         (id >> COMPACT_BACKGROUND_SHIFT) & COMPACT_COLOR_FIELD_MASK
     } else {
-        (id >> COMPACT_LEGACY_BACKGROUND_SHIFT) & COMPACT_LEGACY_COLOR_MASK
+        (id >> COMPACT_INDEXED_BACKGROUND_SHIFT) & COMPACT_INDEXED_COLOR_MASK
     };
     let background = compact_color_from_field(field);
     (!background.is_default()).then_some((background, new_layout))
@@ -457,7 +457,7 @@ pub(super) fn compact_style(id: u64) -> Option<AnsiStyle> {
         compact_color_from_field((id >> COMPACT_BACKGROUND_SHIFT) & COMPACT_COLOR_FIELD_MASK)
     } else {
         compact_color_from_field(
-            (id >> COMPACT_LEGACY_BACKGROUND_SHIFT) & COMPACT_LEGACY_COLOR_MASK,
+            (id >> COMPACT_INDEXED_BACKGROUND_SHIFT) & COMPACT_INDEXED_COLOR_MASK,
         )
     };
     Some(AnsiStyle {

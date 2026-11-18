@@ -268,7 +268,7 @@ fn lower_flex_item(style: &mut Style, node: &LayoutNode, parent: ParentContext) 
         LayoutAxis::Row => node.width,
         LayoutAxis::Column => node.height,
     };
-    let (legacy_grow, legacy_shrink) = match main_length {
+    let (flex_length_grow, flex_length_shrink) = match main_length {
         LayoutLength::Flex { grow, shrink } => (grow, shrink),
         _ => (0, 0),
     };
@@ -280,11 +280,11 @@ fn lower_flex_item(style: &mut Style, node: &LayoutNode, parent: ParentContext) 
     } else {
         dimension(node.flex_basis)
     };
-    let grow = if node.flex_grow == 0 { legacy_grow } else { node.flex_grow };
+    let grow = if node.flex_grow == 0 { flex_length_grow } else { node.flex_grow };
     let mut shrink = if matches!(main_length, LayoutLength::Flex { .. })
         && node.flex_shrink == super::model::DEFAULT_FLEX_SHRINK
     {
-        legacy_shrink
+        flex_length_shrink
     } else {
         node.flex_shrink
     };

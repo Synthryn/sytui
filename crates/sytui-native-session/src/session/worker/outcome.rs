@@ -201,7 +201,7 @@ pub(crate) fn commit_is_stale_order(
     if context.session_generation != applied_context.session_generation {
         return context.session_generation < applied_context.session_generation;
     }
-    // Legacy `commit` admissions carry zero scene and root witnesses. Keep
+    // Uncontextual `commit` admissions carry zero scene and root witnesses. Keep
     // those ordered by their transaction while retaining full witness order
     // for contextual admissions.
     if context.scene_revision == 0 && context.root_epoch == 0

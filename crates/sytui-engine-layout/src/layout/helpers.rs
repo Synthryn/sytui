@@ -253,12 +253,12 @@ pub(crate) fn overflow_axes(node: &LayoutNode) -> (LayoutOverflow, LayoutOverflo
 
 pub(crate) fn scroll_axes(node: &LayoutNode) -> LayoutScrollAxes {
     let (horizontal, vertical) = overflow_axes(node);
-    let legacy_clip = node.overflow == LayoutOverflow::Clip
+    let shorthand_clip = node.overflow == LayoutOverflow::Clip
         && node.overflow_x.is_none()
         && node.overflow_y.is_none();
     LayoutScrollAxes {
-        columns: horizontal.contains() || (legacy_clip && horizontal == LayoutOverflow::Clip),
-        rows: vertical.contains() || (legacy_clip && vertical == LayoutOverflow::Clip),
+        columns: horizontal.contains() || (shorthand_clip && horizontal == LayoutOverflow::Clip),
+        rows: vertical.contains() || (shorthand_clip && vertical == LayoutOverflow::Clip),
     }
 }
 
