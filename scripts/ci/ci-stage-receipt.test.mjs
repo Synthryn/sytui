@@ -58,7 +58,7 @@ void test("stage start is durable before execution and completion preserves the 
 void test("zero exit records successful completion without retaining subprocess output", () => {
   fixture((dependencies) => {
     assert.equal(
-      runStageReceipt(["runtime-host", "--", "npm", "run", "smoke"], {
+      runStageReceipt(["runtime-host", "--", "pnpm", "run", "smoke"], {
         ...dependencies,
         spawn: () => ({ status: 0, signal: null, stdout: "private output" }),
       }),

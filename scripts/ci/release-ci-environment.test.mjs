@@ -115,16 +115,16 @@ void test(
       const captureDir = join(fixture, "capture");
       mkdirSync(fakeBin);
       mkdirSync(captureDir);
-      const npmStub = [
+      const pnpmStub = [
         "#!/bin/sh",
         "set -eu",
         `printf '%s\\n' "\${CARGO_INCREMENTAL-<unset>}" "\${CARGO_TERM_COLOR-<unset>}" "\${CARGO_UNRELATED_KEEP-<unset>}" "\${CARGO_BUILD_TARGET-<unset>}" "\${CARGO_TARGET_DIR-<unset>}" "\${SOURCE_DATE_EPOCH-<unset>}" "\${SYTUI_NATIVE_CELL-<unset>}" "\${SYTUI_NATIVE_VERIFY_REPRODUCIBLE-<unset>}" "\${SYTUI_GNU_TOOLCHAIN_ROOT-<unset>}" "$PATH" > "$CAPTURE_DIR/environment"`,
         `printf '%s\\n' "$@" > "$CAPTURE_DIR/arguments"`,
         'if [ -n "${MARKER_TOOL-}" ]; then : > "$RUNNER_TEMP/sytui-gnu-shadow/$MARKER_TOOL.invoked"; fi',
       ].join("\n");
-      const npmPath = join(fakeBin, "npm");
-      writeFileSync(npmPath, `${npmStub}\n`);
-      chmodSync(npmPath, 0o755);
+      const pnpmPath = join(fakeBin, "pnpm");
+      writeFileSync(pnpmPath, `${pnpmStub}\n`);
+      chmodSync(pnpmPath, 0o755);
 
       const runProducer = (markerTool) =>
         spawnSync("/bin/bash", ["--noprofile", "--norc", "-eo", "pipefail", "-c", shell], {
@@ -169,7 +169,7 @@ void test(
       );
       assert.deepEqual(
         readFileSync(join(captureDir, "arguments"), "utf8").trimEnd().split(/\r?\n/u),
-        ["--prefix", "packages/sytui", "run", "build:native"],
+        ["--dir", "packages/sytui", "run", "build:native"],
       );
 
       const markerResult = runProducer("gcc");

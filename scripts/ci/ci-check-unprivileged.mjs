@@ -8,9 +8,9 @@ const part = process.argv[2] ?? "check";
 if (part !== "check" && part !== "pty") throw new Error("unknown CI check part");
 const root = resolve(import.meta.dirname, "../..");
 const { scripts } = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
-const packedGate = " && npm run pack";
+const packedGate = " && pnpm run pack";
 if (!scripts["check:serial"].endsWith(packedGate)) {
-  throw new Error("CI requires the canonical check gate to end with npm run pack");
+  throw new Error("CI requires the canonical check gate to end with pnpm run pack");
 }
 function run(command, args) {
   const result = spawnSync(command, args, { cwd: root, stdio: "inherit" });
@@ -18,25 +18,25 @@ function run(command, args) {
   if (result.status !== 0) process.exit(result.status ?? 1);
 }
 if (part === "pty") {
-  run("npm", ["run", "build"]);
-  run("npm", ["run", "test:prepared:pty"]);
+  run("pnpm", ["run", "build"]);
+  run("pnpm", ["run", "test:prepared:pty"]);
   process.exit(0);
 }
 const serial = scripts["check:serial"].slice(0, -packedGate.length);
-const preparedTests = "npm run test:prepared";
+const preparedTests = "pnpm run test:prepared";
 if (!serial.endsWith(` && ${preparedTests}`)) {
   throw new Error("CI requires the canonical check gate to end with prepared tests and pack");
 }
-run("bash", ["-euc", `${serial.slice(0, -preparedTests.length)}npm run test:prepared:unit`]);
+run("bash", ["-euc", `${serial.slice(0, -preparedTests.length)}pnpm run test:prepared:unit`]);
 // These contracts run once per runtime with memory delegation on homelab-isolation.
 // The Alpha pack list (root `pack` script) already omits the Beta-deferred extension packages.
 const isolationConsumers = new Set(["sytui"]);
-const selected = [...scripts.pack.matchAll(/--workspace=(\S+)/gu)]
+const selected = [...scripts.pack.matchAll(/--filter=(\S+)/gu)]
   .map((match) => match[1])
   .filter((name) => !isolationConsumers.has(name));
 const result = spawnSync(
-  "npm",
-  ["run", "pack:check", "--if-present", ...selected.map((workspace) => `--workspace=${workspace}`)],
+  "pnpm",
+  [...selected.map((workspace) => `--filter=${workspace}`), "run", "--if-present", "pack:check"],
   { cwd: root, stdio: "inherit" },
 );
 if (result.error !== undefined) throw result.error;

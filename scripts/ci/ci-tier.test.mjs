@@ -542,15 +542,15 @@ void test("Forgejo partitions every packed workspace without changing the local 
     /node scripts\/ci\/ci-stage-receipt\.mjs pty -- node scripts\/ci\/ci-check-unprivileged\.mjs pty\n/u,
   );
   const manifest = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8"));
-  assert.ok(manifest.scripts["check:serial"].endsWith(" && npm run pack"));
+  assert.ok(manifest.scripts["check:serial"].endsWith(" && pnpm run pack"));
   assert.equal(manifest.scripts.check, "node scripts/check/check-parallel.mjs");
 
   const fixture = mkdtempSync(join(tmpdir(), "sytui-ci-pack-"));
   try {
     const output = join(fixture, "arguments.json");
     writeFileSync(
-      join(fixture, "npm"),
-      `#!${process.execPath}\nimport { appendFileSync } from "node:fs";\nconst args = process.argv.slice(2);\nappendFileSync(${JSON.stringify(output)}, JSON.stringify(args) + "\\n");\nif (args[1] === process.env.SYTUI_TEST_FAIL_COMMAND) process.exit(23);\n`,
+      join(fixture, "pnpm"),
+      `#!${process.execPath}\nimport { appendFileSync } from "node:fs";\nconst args = process.argv.slice(2);\nappendFileSync(${JSON.stringify(output)}, JSON.stringify(args) + "\\n");\nif (args.includes(process.env.SYTUI_TEST_FAIL_COMMAND)) process.exit(23);\n`,
       { mode: 0o755 },
     );
     const run = (failCommand = "", ...part) => {
@@ -595,18 +595,18 @@ void test("Forgejo partitions every packed workspace without changing the local 
       manifest.scripts["test:prepared:pty"],
       "node scripts/check/run-prepared-package-tests.mjs --root=test:ci-pty",
     );
-    // The two halves together are the per-package `npm test`.
+    // The two halves together are the per-package `pnpm test`.
     for (const workspace of ["packages/sytui", "showcase"]) {
       const { scripts } = JSON.parse(readFileSync(join(ROOT, workspace, "package.json"), "utf8"));
-      assert.match(scripts.test, /npm run test:unit && npm run test:pty$/u, workspace);
+      assert.match(scripts.test, /pnpm run test:unit && pnpm run test:pty$/u, workspace);
     }
     assert.match(
       manifest.scripts["test:ci-unit"],
-      /^npm run test:release && .*test:unit --workspace=sytui --workspace=showcase/u,
+      /^pnpm run test:release && .*--filter=sytui --filter=sytui-showcase run --if-present test:unit$/u,
     );
     assert.match(
       manifest.scripts["test:ci-pty"],
-      /test:pty --workspace=sytui --workspace=showcase/u,
+      /--filter=sytui --filter=sytui-showcase run --if-present test:pty$/u,
     );
     run("", "pty");
     assert.deepEqual(calls(), [
@@ -617,10 +617,10 @@ void test("Forgejo partitions every packed workspace without changing the local 
     assert.notEqual(run("", "bogus").status, 0);
     run();
     const args = commands.at(-1);
-    assert.deepEqual(args.slice(0, 3), ["run", "pack:check", "--if-present"]);
-    const selected = args.slice(3).map((arg) => arg.replace(/^--workspace=/u, ""));
+    assert.deepEqual(args.slice(-3), ["run", "--if-present", "pack:check"]);
+    const selected = args.slice(0, -3).map((arg) => arg.replace(/^--filter=/u, ""));
     // The Alpha pack list omits the Beta-deferred extension packages; only `sytui` is delegated.
-    const packed = [...manifest.scripts.pack.matchAll(/--workspace=(\S+)/gu)].map((m) => m[1]);
+    const packed = [...manifest.scripts.pack.matchAll(/--filter=(\S+)/gu)].map((m) => m[1]);
     assert.ok(packed.includes("sytui"));
     assert.deepEqual(
       selected.toSorted(byName),
@@ -640,7 +640,7 @@ void test("runtime authority script picks the pack check by tier", () => {
   const fixture = mkdtempSync(join(tmpdir(), "sytui-ci-authority-"));
   try {
     const output = join(fixture, "calls");
-    for (const tool of ["npm", "stub-runtime"]) {
+    for (const tool of ["pnpm", "stub-runtime"]) {
       writeFileSync(join(fixture, tool), `#!/bin/sh\necho "${tool} $*" >> "${output}"\n`, {
         mode: 0o755,
       });
@@ -656,11 +656,11 @@ void test("runtime authority script picks the pack check by tier", () => {
       return readFileSync(output, "utf8").trim().split("\n");
     };
     assert.deepEqual(run("master"), [
-      "npm --prefix packages/sytui run metadata:check",
+      "pnpm --dir packages/sytui run metadata:check",
       "stub-runtime packages/sytui/scripts/pack-check.mjs --aggregate-candidate",
     ]);
     assert.deepEqual(run("staging"), [
-      "npm --prefix packages/sytui run metadata:check",
+      "pnpm --dir packages/sytui run metadata:check",
       "stub-runtime packages/sytui/scripts/pack-check.mjs packages/sytui",
     ]);
   } finally {

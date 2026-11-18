@@ -8,7 +8,7 @@ for TOOL in gcc ld ld.bfd readelf objcopy; do
   printf "#!/bin/sh\n: > \"\$0.invoked\"\nexit 97\n" > "$SHADOW_DIR/$TOOL"
   chmod 755 "$SHADOW_DIR/$TOOL"
 done
-PATH="$SHADOW_DIR:$PATH" npm --prefix packages/sytui run build:native
+PATH="$SHADOW_DIR:$PATH" pnpm --dir packages/sytui run build:native
 for TOOL in gcc ld ld.bfd readelf objcopy; do
   test ! -e "$SHADOW_DIR/$TOOL.invoked"
 done
