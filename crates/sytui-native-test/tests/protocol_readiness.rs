@@ -6,30 +6,96 @@ use protocol_common::*;
 use serde_json::{Value, json};
 use std::io;
 
+/// Submit the commit of `transaction` at scene revision `transaction` and require acceptance.
+fn submit_commit(helper: &mut Helper, transaction: u64, bytes: &[u8]) -> TestResult {
+    let response = helper.request(
+        &format!("commit-{transaction}"),
+        "commit.submit",
+        json!({
+            "bytes": bytes,
+            "context": {
+                "sessionGeneration": "1",
+                "sceneRevision": transaction.to_string(),
+                "rootEpoch": "1",
+                "columns": 80,
+                "rows": 24,
+            },
+        }),
+    )?;
+    assert_eq!(response["ok"], true);
+    Ok(())
+}
+
+/// Commit 3 is pending behind commit 2; an injected acknowledgement failure is retried exactly.
+fn retry_after_injected_failure(helper: &mut Helper) -> TestResult {
+    submit_commit(helper, 3, &commit_batch(3)?)?;
+    let mut pending = None;
+    for attempt in 0..256 {
+        let response = helper.request(
+            &format!("pending-{attempt}"),
+            "evidence.receipt",
+            json!({ "maximum": 2, "cursor": "0" }),
+        )?;
+        if response["result"]["receipts"].as_array().is_some_and(|receipts| {
+            receipts.len() == 2
+                && receipts.iter().all(|receipt| receipt["workerPhases"].is_object())
+        }) {
+            pending = Some(helper.request(
+                "pending-prefix",
+                "evidence.receipt",
+                json!({ "maximum": 1, "cursor": "0" }),
+            )?);
+            break;
+        }
+        std::thread::yield_now();
+    }
+    let pending = pending.ok_or_else(|| io::Error::other("readiness did not finalize commit 3"))?;
+    assert_eq!(pending["result"]["page"]["total"], 2);
+    let page_hash = pending["result"]["page"]["pageHash"].clone();
+    let stream_hash = pending["result"]["page"]["streamHash"].clone();
+    let injected = helper.request(
+        "inject",
+        "evidence.receipt",
+        json!({
+            "acknowledge": {
+                "cursor": "1",
+                "pageHash": page_hash,
+                "streamHash": stream_hash,
+                "failAfterBatches": 1,
+            },
+        }),
+    )?;
+    assert_eq!(injected["ok"], false);
+    assert_eq!(
+        injected["error"]["message"],
+        "injected readiness acknowledgement failure; retry the same acknowledgement"
+    );
+    let retry = helper.request(
+        "retry",
+        "evidence.receipt",
+        json!({
+            "acknowledge": {
+                "cursor": "1",
+                "pageHash": pending["result"]["page"]["pageHash"],
+                "streamHash": pending["result"]["page"]["streamHash"],
+            },
+        }),
+    )?;
+    assert_eq!(retry["ok"], true);
+    assert_eq!(retry["result"]["acknowledged"], true);
+    let retry_drained = helper.request("retry-drained", "status", json!({}))?;
+    assert_eq!(retry_drained["result"]["pendingEvents"], 0);
+    assert_eq!(retry_drained["result"]["pendingOutputBytes"], 0);
+    Ok(())
+}
+
 #[test]
 fn readiness_ack_retires_exact_prefix_and_retries_after_injected_failure() -> TestResult {
     let (mut helper, _) = Helper::spawn()?;
     assert_eq!(helper.request("create", "create", json!({}))?["ok"], true);
     assert_eq!(helper.request("probe", "evidence.receipt", json!({}))?["ok"], true);
-    for transaction in 1..=2 {
-        assert_eq!(
-            helper.request(
-                &format!("commit-{transaction}"),
-                "commit.submit",
-                json!({
-                    "bytes": if transaction == 1 { interactive_batch()? } else { commit_batch(2)? },
-                    "context": {
-                        "sessionGeneration": "1",
-                        "sceneRevision": transaction.to_string(),
-                        "rootEpoch": "1",
-                        "columns": 80,
-                        "rows": 24,
-                    },
-                }),
-            )?["ok"],
-            true
-        );
-    }
+    submit_commit(&mut helper, 1, &interactive_batch()?)?;
+    submit_commit(&mut helper, 2, &commit_batch(2)?)?;
     let mut page = None;
     for attempt in 0..256 {
         let response = helper.request(
@@ -93,81 +159,7 @@ fn readiness_ack_retires_exact_prefix_and_retries_after_injected_failure() -> Te
         helper.request("preserved", "evidence.receipt", json!({ "maximum": 2, "cursor": "0" }))?;
     assert_eq!(preserved["result"]["page"]["total"], 1);
 
-    assert_eq!(
-        helper.request(
-            "commit-3",
-            "commit.submit",
-            json!({
-                "bytes": commit_batch(3)?,
-                "context": {
-                    "sessionGeneration": "1",
-                    "sceneRevision": "3",
-                    "rootEpoch": "1",
-                    "columns": 80,
-                    "rows": 24,
-                },
-            }),
-        )?["ok"],
-        true
-    );
-    let mut pending = None;
-    for attempt in 0..256 {
-        let response = helper.request(
-            &format!("pending-{attempt}"),
-            "evidence.receipt",
-            json!({ "maximum": 2, "cursor": "0" }),
-        )?;
-        if response["result"]["receipts"].as_array().is_some_and(|receipts| {
-            receipts.len() == 2
-                && receipts.iter().all(|receipt| receipt["workerPhases"].is_object())
-        }) {
-            pending = Some(helper.request(
-                "pending-prefix",
-                "evidence.receipt",
-                json!({ "maximum": 1, "cursor": "0" }),
-            )?);
-            break;
-        }
-        std::thread::yield_now();
-    }
-    let pending = pending.ok_or_else(|| io::Error::other("readiness did not finalize commit 3"))?;
-    assert_eq!(pending["result"]["page"]["total"], 2);
-    let page_hash = pending["result"]["page"]["pageHash"].clone();
-    let stream_hash = pending["result"]["page"]["streamHash"].clone();
-    let injected = helper.request(
-        "inject",
-        "evidence.receipt",
-        json!({
-            "acknowledge": {
-                "cursor": "1",
-                "pageHash": page_hash,
-                "streamHash": stream_hash,
-                "failAfterBatches": 1,
-            },
-        }),
-    )?;
-    assert_eq!(injected["ok"], false);
-    assert_eq!(
-        injected["error"]["message"],
-        "injected readiness acknowledgement failure; retry the same acknowledgement"
-    );
-    let retry = helper.request(
-        "retry",
-        "evidence.receipt",
-        json!({
-            "acknowledge": {
-                "cursor": "1",
-                "pageHash": pending["result"]["page"]["pageHash"],
-                "streamHash": pending["result"]["page"]["streamHash"],
-            },
-        }),
-    )?;
-    assert_eq!(retry["ok"], true);
-    assert_eq!(retry["result"]["acknowledged"], true);
-    let retry_drained = helper.request("retry-drained", "status", json!({}))?;
-    assert_eq!(retry_drained["result"]["pendingEvents"], 0);
-    assert_eq!(retry_drained["result"]["pendingOutputBytes"], 0);
-    Ok(())
+    retry_after_injected_failure(&mut helper)
 }
 
 #[test]

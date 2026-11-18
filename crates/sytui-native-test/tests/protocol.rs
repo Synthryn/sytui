@@ -264,6 +264,53 @@ fn handshake_attests_source_compiler_and_open_executable() -> TestResult {
     Ok(())
 }
 
+/// The worker phase durations add up to the total, and the dominant one is the largest.
+fn assert_worker_phases(receipt: &Value) -> TestResult {
+    let phases = &receipt["workerPhases"];
+    let phase_names = [
+        "applyMicros",
+        "styleMicros",
+        "layoutMicros",
+        "compositionMicros",
+        "damageMicros",
+        "outputMicros",
+        "receiptMicros",
+        "schedulingMicros",
+    ];
+    let durations = phase_names
+        .iter()
+        .map(|name| phases[*name].as_u64().ok_or_else(|| io::Error::other("worker phase duration")))
+        .collect::<Result<Vec<_>, _>>()?;
+    assert_eq!(phases["totalMicros"].as_u64(), Some(durations.iter().sum()));
+    assert!(phases["dominantSubphase"].as_str().is_some());
+    assert_eq!(phases["dominantMicros"].as_u64(), durations.iter().copied().max());
+    Ok(())
+}
+
+/// Two one-receipt pages share a stream hash and chain through their cursors.
+fn assert_receipt_pages(helper: &mut Helper) -> TestResult {
+    let first_page = helper.request(
+        "receipt-page-0",
+        "evidence.receipt",
+        json!({ "maximum": 1, "cursor": "0" }),
+    )?;
+    let second_page = helper.request(
+        "receipt-page-1",
+        "evidence.receipt",
+        json!({ "maximum": 1, "cursor": "1" }),
+    )?;
+    assert_eq!(first_page["result"]["page"]["count"], 1);
+    assert_eq!(first_page["result"]["page"]["hasMore"], true);
+    assert_eq!(first_page["result"]["page"]["nextCursor"], "1");
+    assert_eq!(second_page["result"]["page"]["count"], 1);
+    assert_eq!(second_page["result"]["page"]["hasMore"], false);
+    assert_eq!(
+        first_page["result"]["page"]["streamHash"],
+        second_page["result"]["page"]["streamHash"]
+    );
+    Ok(())
+}
+
 #[test]
 fn readiness_receipt_attests_polling_publication_and_drain_counts() -> TestResult {
     let (mut helper, handshake) = Helper::spawn()?;
@@ -310,27 +357,7 @@ fn readiness_receipt_attests_polling_publication_and_drain_counts() -> TestResul
     let worker_micros = before["workerReadyPublicationMicros"].as_u64().expect("worker latency");
     let observation_micros = before["firstReadyEdgeMicros"].as_u64().expect("observation latency");
     assert!(worker_micros <= observation_micros);
-    let phases = &before["workerPhases"];
-    let phase_names = [
-        "applyMicros",
-        "styleMicros",
-        "layoutMicros",
-        "compositionMicros",
-        "damageMicros",
-        "outputMicros",
-        "receiptMicros",
-        "schedulingMicros",
-    ];
-    let phase_total = phase_names
-        .iter()
-        .map(|name| phases[*name].as_u64().expect("worker phase duration"))
-        .sum::<u64>();
-    assert_eq!(phases["totalMicros"].as_u64(), Some(phase_total));
-    assert!(phases["dominantSubphase"].as_str().is_some());
-    assert_eq!(
-        phases["dominantMicros"].as_u64(),
-        phase_names.iter().map(|name| phases[*name].as_u64().expect("worker phase duration")).max()
-    );
+    assert_worker_phases(&before)?;
 
     let events = helper.request("events", "evidence.events", json!({ "maximum": 1 }))?;
     assert_eq!(events["ok"], true);
@@ -369,25 +396,7 @@ fn readiness_receipt_attests_polling_publication_and_drain_counts() -> TestResul
         }
         std::thread::yield_now();
     }
-    let first_page = helper.request(
-        "receipt-page-0",
-        "evidence.receipt",
-        json!({ "maximum": 1, "cursor": "0" }),
-    )?;
-    let second_page = helper.request(
-        "receipt-page-1",
-        "evidence.receipt",
-        json!({ "maximum": 1, "cursor": "1" }),
-    )?;
-    assert_eq!(first_page["result"]["page"]["count"], 1);
-    assert_eq!(first_page["result"]["page"]["hasMore"], true);
-    assert_eq!(first_page["result"]["page"]["nextCursor"], "1");
-    assert_eq!(second_page["result"]["page"]["count"], 1);
-    assert_eq!(second_page["result"]["page"]["hasMore"], false);
-    assert_eq!(
-        first_page["result"]["page"]["streamHash"],
-        second_page["result"]["page"]["streamHash"]
-    );
+    assert_receipt_pages(&mut helper)?;
     Ok(())
 }
 
