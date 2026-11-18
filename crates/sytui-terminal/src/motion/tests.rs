@@ -156,16 +156,3 @@ fn reduced_and_disabled_motion_do_not_arm_wakes() {
         .expect("reduced commit");
     assert!(owner.is_empty());
 }
-
-#[test]
-fn endless_steps_timeline_sleeps_until_the_next_jump() -> Result<(), Box<dyn std::error::Error>> {
-    let steps = MotionTiming::new(1000)
-        .with_easing(MotionEasing::steps(4, false)?)
-        .with_repeat(MotionRepeat::Infinite);
-    // 100 ms into a 250 ms step: 150 ms remain.
-    assert_eq!(next_delay_micros(steps, 0, 100_000)?, 150_000);
-    // A smooth endless timeline keeps the frame interval.
-    let smooth = MotionTiming::new(1000).with_repeat(MotionRepeat::Infinite);
-    assert_eq!(next_delay_micros(smooth, 0, 100_000)?, 16_000);
-    Ok(())
-}

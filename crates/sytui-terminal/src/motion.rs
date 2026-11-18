@@ -7,7 +7,7 @@
 use std::collections::BTreeMap;
 
 use sytui_engine::{
-    CompiledMotionProperty, DirtyFlags, MotionEasing, MotionPolicy, MotionSampleKind, MotionSampledValue,
+    CompiledMotionProperty, DirtyFlags, MotionPolicy, MotionSampleKind, MotionSampledValue,
     MotionTiming, MotionTimingSample, StyleValue, sample_compiled_transition_value,
     sample_motion_timing,
 };
@@ -705,26 +705,6 @@ fn elapsed_millis(started_at_micros: u64, now_micros: u64) -> u64 {
         .unwrap_or(u64::MAX)
 }
 
-/// Time to the next jump of an endlessly repeating `steps()` timeline: between jumps nothing
-/// changes, so waking every frame interval only re-renders the same picture.
-fn next_step_boundary_micros(
-    timing: MotionTiming,
-    started_at_micros: u64,
-    now_micros: u64,
-) -> Option<u64> {
-    let MotionEasing::Steps { count, .. } = timing.easing() else {
-        return None;
-    };
-    let step_micros = u64::from(timing.duration_ms()).checked_mul(MICROS_PER_MILLISECOND)? / u64::from(count);
-    if step_micros == 0 {
-        return None;
-    }
-    let active = now_micros
-        .saturating_sub(started_at_micros)
-        .saturating_sub(u64::from(timing.delay_ms()).checked_mul(MICROS_PER_MILLISECOND)?);
-    Some(step_micros - active % step_micros)
-}
-
 fn next_delay_micros(
     timing: MotionTiming,
     started_at_micros: u64,
@@ -740,9 +720,6 @@ fn next_delay_micros(
     }
     let interval = MOTION_FRAME_INTERVAL_MS;
     let Some(repeat) = timing.repeat().count_value().map(u64::from) else {
-        if let Some(wait) = next_step_boundary_micros(timing, started_at_micros, now_micros) {
-            return Ok(wait);
-        }
         return interval
             .checked_mul(MICROS_PER_MILLISECOND)
             .ok_or(MotionOwnerError::Deadline(DeadlineError::Overflow));
