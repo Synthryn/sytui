@@ -34,7 +34,7 @@ const shown = (view: Mounted): string =>
   view
     .frame()
     .split("\n")
-    .map((line) => line.replaceAll("│", " ").trim().replaceAll("\u202f", " "))
+    .map((line) => line.replaceAll(/[\u2500-\u257f]/gu, " ").trim().replaceAll("\u202f", " "))
     .find((line) => line !== "") ?? "";
 
 const spoken = (view: Mounted): Record<string, string | null> =>

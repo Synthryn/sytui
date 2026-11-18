@@ -29,7 +29,7 @@ const ROWS = 24;
 const VIEWPORT = { columns: COLUMNS, rows: ROWS };
 const ALT_SCREEN_EXIT = "\u001b[?1049l";
 // At 80 columns the sidebar folds behind Menu; the page title is scaled only on the Kitty route.
-const ANCHORS = ["SyTUI", "Menu", "Search components", "^C quit"];
+const ANCHORS = ["SyTUI", "Menu", "Search", "^C quit"];
 
 const runs = new Map();
 function showcase(cell) {

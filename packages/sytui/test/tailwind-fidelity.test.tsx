@@ -128,12 +128,12 @@ describe("cell route fidelity of the twenty most used classes", () => {
     expect(await lines(bordered("rounded-full"))).toEqual(ROUNDED);
   });
 
-  it("draws a ring as one cell on its sides", async () => {
+  it("draws a ring as one cell on the edges of a box three rows tall", async () => {
     expect(await lines(box("m-2 ring-2 ring-blue-500 w-[48px] h-[48px]"))).toEqual([
       "",
-      " ab   │",
+      " ab───┐",
       " │    │",
-      " │    │",
+      " └────┘",
     ]);
   });
 
