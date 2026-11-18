@@ -232,18 +232,34 @@ void test("a modal over many rounded cards renders without failure", { skip }, (
   assert.ok(!text(run).includes("SYTUI_APP_FAILURE"));
 });
 
+const wide = (size) => Number(size.split("x")[0]) >= 1500;
+
 // Opening the dialog used to re-rasterize the whole screen as full-width image
-// strips (five 1500x154 uploads, 4 092 000 bytes in one frame). Card text now
-// stays in its own card surface, so no upload spans the screen and a frame
-// uploads about as much as the initial render plus the dialog card.
+// strips of card content (five 1500x154 uploads, 4 092 000 bytes in one frame). Card text now
+// stays in its own card surface, so the only screen-wide upload is the modal scrim: one flat
+// colour kept at the size it covers (a scaled-up image blurs at its edges), uploaded once and
+// split across frames by the upload budget. Every full-width upload must be that flat colour,
+// and the frames without it upload about as much as the initial render plus the dialog card.
 void test("a modal over many rounded cards uploads no full-width strips", { skip }, () => {
-  const replay = analyze(scenario("busy", { cols: 150, rows: 45 }), { columns: 150, rows: 45 });
+  const run = scenario("busy", { cols: 150, rows: 45 });
+  const replay = analyze(run, { columns: 150, rows: 45 });
   const sizes = replay.frames.flatMap((frame) => frame.uploadSizes);
   assert.ok(sizes.length > 0, "the cards reach the terminal as images");
-  const widest = Math.max(...sizes.map((size) => Number(size.split("x")[0])));
-  assert.ok(widest < 1500, `no upload spans the 150-column screen (widest ${widest}px)`);
-  const peak = Math.max(...replay.frames.map((frame) => frame.uploadBytes));
-  assert.ok(peak < 2_000_000, `a frame uploads under 2 MB (peak ${peak} bytes)`);
+  const flat = [...decodeRgbaUploads(run.transcript).values()].filter(({ width }) => width >= 1500);
+  assert.equal(flat.length, sizes.filter(wide).length, "each full-width upload is decoded");
+  for (const { width, height, rgba } of flat) {
+    const uniform = rgba.every((byte, index) => byte === rgba[index % 4]);
+    assert.ok(uniform, `a ${width}x${height} full-width upload is a flat scrim, not card paint`);
+  }
+  const scrimHeight = flat.reduce((total, { height }) => total + height, 0);
+  assert.ok(scrimHeight <= 45 * 22, `the scrim is uploaded once (${scrimHeight}px of strips)`);
+  const cardBytes = (frame) =>
+    frame.uploadBytes -
+    frame.uploadSizes
+      .filter(wide)
+      .reduce((total, size) => total + size.split("x").reduce((a, b) => a * Number(b), 4), 0);
+  const peak = Math.max(...replay.frames.map(cardBytes));
+  assert.ok(peak < 2_000_000, `a frame uploads under 2 MB beside the scrim (peak ${peak} bytes)`);
 });
 
 void test("rapid streaming updates keep image traffic bounded", { skip }, () => {

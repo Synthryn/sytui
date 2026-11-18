@@ -428,3 +428,22 @@ fn a_scrim_dims_page_text_and_leaves_the_cell_backgrounds_to_its_image() {
         "the glyph is dimmed by the scrim's alpha"
     );
 }
+
+/// With no image to draw the scrim the cells dim the page themselves: glyphs stay, and both the
+/// glyph colour and the cell background are blended toward the scrim colour.
+#[test]
+fn a_scrim_on_the_cell_route_dims_page_glyphs_and_backgrounds() {
+    let mut engine = page_under_scrim();
+    engine
+        .layout_with_overlays(
+            LayoutViewport { columns: u32::from(COLUMNS), rows: u32::from(ROWS) },
+            scrim_overlay(),
+        )
+        .expect("layout");
+    let open = engine.commit_frame(COLUMNS).expect("cell frame");
+    assert_eq!(open.graphics().placements(), []);
+    assert_eq!(open.screen().text_at(4, 20), Some("X"), "the page text stays in the cells");
+    let style = AnsiStyleTable::new().get(open.screen().cell(4, 20).expect("cell").style());
+    assert_eq!(style.foreground, AnsiColor::TrueColor { red: 100, green: 50, blue: 30 });
+    assert_eq!(style.background, AnsiColor::TrueColor { red: 16, green: 32, blue: 48 });
+}
