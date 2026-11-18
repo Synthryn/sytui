@@ -4,15 +4,7 @@ use crate::NativeGeometryWitness;
 use sytui_terminal::CapabilityEvidence;
 
 mod parsing;
-#[expect(
-    redundant_imports,
-    reason = "the glob import above resolves these through this very re-export"
-)]
-pub(crate) use parsing::{
-    capability_observed_value, capability_value, native_ansi_span, parse_binding_id,
-    parse_capability_snapshot, parse_color_depth, parse_output_profile, parse_scroll,
-    parse_style_states, parse_terminal_modes, parse_text_selection, parse_unicode_profile,
-};
+pub(crate) use parsing::*;
 
 #[derive(Debug, Clone, Copy)]
 pub struct InputDeadlineMetadata {
