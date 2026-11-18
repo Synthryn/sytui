@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { render, type RenderResult } from "sytui/testing";
 import { componentThemeCss } from "sytui";
 import { APP_PAGES, Showcase, THEMES, type ShowcaseProps } from "../src/index.tsx";
@@ -205,7 +205,7 @@ describe("directory", () => {
     expect(view.queryByRole("dialog", { name: "Person details" })).not.toBeNull();
     expect(view.queryByText("Role: Admiral", { exact: false })).not.toBeNull();
     await view.user.keyboard("{Escape}");
-    expect(view.queryByRole("dialog")).toBeNull();
+    await vi.waitFor(() => expect(view.queryByRole("dialog")).toBeNull());
   });
 });
 
