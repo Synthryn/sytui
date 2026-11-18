@@ -240,7 +240,7 @@ impl KittyStaticProbe {
         Ok(Some(prepared))
     }
 
-    #[expect(clippy::map_err_ignore, reason = "the discarded source adds nothing to the returned error")]
+    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     fn stage_commands(&self, stage: KittyStaticStage) -> Result<Vec<u8>, KittyProbeError> {
         let encode = |command: KittyCommand| command.encode().map_err(|_| KittyProbeError::InvalidId);
         let image = KittyField::ImageId(self.image);

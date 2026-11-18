@@ -629,10 +629,7 @@ fn rect_edges(rect: PaintRect) -> (i64, i64, i64, i64) {
     )
 }
 
-#[expect(
-    clippy::map_err_ignore,
-    reason = "the discarded source adds nothing to the returned error"
-)]
+#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 fn rect_from_edges(
     left: i64,
     top: i64,

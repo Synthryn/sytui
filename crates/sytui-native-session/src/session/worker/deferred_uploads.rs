@@ -133,10 +133,7 @@ pub(crate) fn execute_deferred_uploads(
     runtime.deferred_uploads = deferred.next(step);
 }
 
-#[expect(
-    clippy::map_err_ignore,
-    reason = "the discarded source adds nothing to the returned error"
-)]
+#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 fn follow_up_frame(
     state: &Arc<Mutex<SessionState>>,
     signal: &Arc<Condvar>,

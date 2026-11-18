@@ -48,10 +48,7 @@ pub fn ease_motion_progress(
     }
 }
 
-#[expect(
-    clippy::map_err_ignore,
-    reason = "the discarded source adds nothing to the returned error"
-)]
+#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 fn step_progress(progress: u16, count: u16, start: bool) -> Result<u16, MotionInterpolationError> {
     validate_progress(progress)?;
     if count == 0 {
@@ -95,10 +92,7 @@ fn step_progress(progress: u16, count: u16, start: bool) -> Result<u16, MotionIn
     })
 }
 
-#[expect(
-    clippy::map_err_ignore,
-    reason = "the discarded source adds nothing to the returned error"
-)]
+#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 fn cubic_bezier_progress(
     progress: u16,
     x1: i128,
@@ -219,10 +213,7 @@ pub fn interpolate_style_value(
     }
 }
 
-#[expect(
-    clippy::map_err_ignore,
-    reason = "the discarded source adds nothing to the returned error"
-)]
+#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 fn interpolate_signed(from: i64, to: i64, progress: u16) -> Result<i64, MotionInterpolationError> {
     let delta = i128::from(to)
         .checked_sub(i128::from(from))
@@ -241,10 +232,7 @@ fn interpolate_signed(from: i64, to: i64, progress: u16) -> Result<i64, MotionIn
     })
 }
 
-#[expect(
-    clippy::map_err_ignore,
-    reason = "the discarded source adds nothing to the returned error"
-)]
+#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 fn interpolate_fraction(
     from_numerator: i64,
     from_denominator: u64,
@@ -287,10 +275,7 @@ fn interpolate_fraction(
     })
 }
 
-#[expect(
-    clippy::map_err_ignore,
-    reason = "the discarded source adds nothing to the returned error"
-)]
+#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 fn reduce_fraction(
     numerator: i64,
     denominator: u64,
@@ -306,10 +291,7 @@ fn reduce_fraction(
     Ok((i128::from(numerator) / divisor, i128::from(denominator) / divisor))
 }
 
-#[expect(
-    clippy::map_err_ignore,
-    reason = "the discarded source adds nothing to the returned error"
-)]
+#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 fn interpolate_length(
     from: LayoutLength,
     to: LayoutLength,
@@ -360,10 +342,7 @@ fn interpolate_length(
     Ok(StyleValue::Length(value))
 }
 
-#[expect(
-    clippy::map_err_ignore,
-    reason = "the discarded source adds nothing to the returned error"
-)]
+#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 fn interpolate_unsigned(
     from: u64,
     to: u64,
@@ -400,10 +379,7 @@ fn interpolate_color(
     ))
 }
 
-#[expect(
-    clippy::map_err_ignore,
-    reason = "the discarded source adds nothing to the returned error"
-)]
+#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 fn interpolate_channel(from: u8, to: u8, progress: u16) -> Result<u8, MotionInterpolationError> {
     let value = interpolate_signed(i64::from(from), i64::from(to), progress)?;
     u8::try_from(value)
@@ -456,10 +432,7 @@ pub fn interpolate_paint_transform_with_bounds(
     Ok(result)
 }
 
-#[expect(
-    clippy::map_err_ignore,
-    reason = "the discarded source adds nothing to the returned error"
-)]
+#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 fn interpolate_signed_i32(
     from: i32,
     to: i32,

@@ -262,10 +262,7 @@ fn allocate_identifier(next: &mut u64, kind: RuntimeIdentifierKind) -> RuntimeRe
     Ok(id)
 }
 
-#[expect(
-    clippy::map_err_ignore,
-    reason = "the discarded source adds nothing to the returned error"
-)]
+#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 fn next_runtime_id() -> RuntimeResult<RuntimeId> {
     let value = NEXT_RUNTIME_ID
         .fetch_update(Ordering::AcqRel, Ordering::Acquire, |value| value.checked_add(1))
@@ -275,10 +272,7 @@ fn next_runtime_id() -> RuntimeResult<RuntimeId> {
     Ok(RuntimeId(id))
 }
 
-#[expect(
-    clippy::map_err_ignore,
-    reason = "the discarded source adds nothing to the returned error"
-)]
+#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 fn next_session_id() -> RuntimeResult<SessionId> {
     let value = NEXT_SESSION_ID
         .fetch_update(Ordering::AcqRel, Ordering::Acquire, |value| value.checked_add(1))

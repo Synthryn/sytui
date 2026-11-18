@@ -66,10 +66,7 @@ pub(super) fn resolve_relative(
     resolve_basis(unit_axis, basis_points, basis, context, target)
 }
 
-#[expect(
-    clippy::map_err_ignore,
-    reason = "the discarded source adds nothing to the returned error"
-)]
+#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 pub(super) fn resolve_basis(
     basis_axis: StyleUnitAxis,
     basis_points: u32,
@@ -104,10 +101,7 @@ pub(super) fn resolve_basis(
     }
 }
 
-#[expect(
-    clippy::map_err_ignore,
-    reason = "the discarded source adds nothing to the returned error"
-)]
+#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 pub(super) fn resolve_cells(
     cells: u32,
     context: &StyleResolutionContext,
@@ -130,10 +124,7 @@ pub(super) fn resolve_cells(
     }
 }
 
-#[expect(
-    clippy::map_err_ignore,
-    reason = "the discarded source adds nothing to the returned error"
-)]
+#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 pub(super) fn resolve_pixel_logical(
     pixels: u32,
     context: &StyleResolutionContext,

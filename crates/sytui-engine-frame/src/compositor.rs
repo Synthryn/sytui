@@ -60,6 +60,10 @@ struct SurfaceBackground {
 /// One retained paint surface. Portals and overlays use the same surface
 /// contract, with their visual layer and paint order determining precedence.
 #[derive(Clone, Debug, Eq, PartialEq)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "the flags vary independently; an enum would add states that cannot occur"
+)]
 pub struct PaintSurface {
     frame: TextFrame,
     clip: Option<CompositeClip>,

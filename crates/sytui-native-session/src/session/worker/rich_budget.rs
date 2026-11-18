@@ -70,10 +70,7 @@ pub(super) struct RichCandidateCharge {
 }
 
 impl RichStyleBudget for RichExecutionBudget {
-    #[expect(
-        clippy::map_err_ignore,
-        reason = "the discarded source adds nothing to the returned error"
-    )]
+    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     fn reserve(&mut self, additional: usize) -> EngineResult<()> {
         let execution = self
             .execution
@@ -92,10 +89,7 @@ impl RichStyleBudget for RichExecutionBudget {
         Ok(())
     }
 
-    #[expect(
-        clippy::map_err_ignore,
-        reason = "the discarded source adds nothing to the returned error"
-    )]
+    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     fn release_after_drop(&mut self, bytes: usize) -> EngineResult<()> {
         let execution = self.execution.checked_sub(bytes).ok_or_else(|| {
             EngineError::internal("native rich execution reservation underflowed")

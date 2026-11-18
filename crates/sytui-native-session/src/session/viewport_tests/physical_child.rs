@@ -32,10 +32,7 @@ fn physical_mouse_mode_write_failure_child() {
     clippy::disallowed_methods,
     reason = "The PTY child observes its real stdio and bounds cross-process test waits."
 )]
-#[expect(
-    clippy::map_err_ignore,
-    reason = "the discarded source adds nothing to the returned error"
-)]
+#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 fn run_physical_mouse_mode_write_failure_child() -> Result<(), String> {
     use std::io::{Read, Write};
     use std::os::unix::net::UnixStream;

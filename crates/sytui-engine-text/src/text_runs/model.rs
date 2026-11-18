@@ -208,10 +208,7 @@ impl TextRun {
         }
     }
 
-    #[expect(
-        clippy::map_err_ignore,
-        reason = "the discarded source adds nothing to the returned error"
-    )]
+    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub(super) fn source_utf16_length(&self) -> Result<usize, TextRunError> {
         match &self.source {
             TextRunSource::SelfText { .. } => {

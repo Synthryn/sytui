@@ -101,10 +101,7 @@ impl HandleArena {
         self.allocate_with_state(SlotState::Reserved)
     }
 
-    #[expect(
-        clippy::map_err_ignore,
-        reason = "the discarded source adds nothing to the returned error"
-    )]
+    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     fn allocate_with_state(&mut self, state: SlotState) -> EngineResult<HostHandle> {
         self.ensure_open()?;
         if let Some(&node) = self.free.first() {
@@ -393,10 +390,7 @@ impl HandleSlot {
     }
 }
 
-#[expect(
-    clippy::map_err_ignore,
-    reason = "the discarded source adds nothing to the returned error"
-)]
+#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 fn next_generation(generation: NodeGeneration) -> EngineResult<NodeGeneration> {
     let next = generation
         .get()

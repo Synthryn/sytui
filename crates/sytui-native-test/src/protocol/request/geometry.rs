@@ -105,10 +105,7 @@ pub(crate) fn parse_target(value: &Value) -> Result<NativeGeometryTarget, Reques
     })
 }
 
-#[expect(
-    clippy::map_err_ignore,
-    reason = "the discarded source adds nothing to the returned error"
-)]
+#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 pub(crate) fn parse_hit_test_mask(
     object: &Map<String, Value>,
 ) -> Result<NativeHitTestMask, RequestError> {

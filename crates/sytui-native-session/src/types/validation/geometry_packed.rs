@@ -120,10 +120,7 @@ fn pack_placement(words: &mut Vec<u32>, placement: &NativeGeometryPlacement) -> 
     Ok(())
 }
 
-#[expect(
-    clippy::map_err_ignore,
-    reason = "the discarded source adds nothing to the returned error"
-)]
+#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 fn pack_hit_region(
     words: &mut Vec<u32>,
     masks: &mut Vec<u8>,

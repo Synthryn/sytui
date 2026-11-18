@@ -250,10 +250,7 @@ pub(super) fn cells_of(resolved: Resolved, basis: &Basis) -> Option<i64> {
 /// Decode the lowered `aspect-ratio` (`auto` or reduced `width/height` thousandths of a pixel
 /// ratio) into cell space: a pixel ratio `w / h` on cells of `cw x ch` pixels spans
 /// `w * ch / (h * cw)` cells wide per cell high.
-#[expect(
-    clippy::map_err_ignore,
-    reason = "the discarded source adds nothing to the returned error"
-)]
+#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 pub(super) fn aspect_ratio(
     text: &str,
     context: &StyleResolutionContext,
@@ -356,10 +353,7 @@ fn top_level_words(text: &str) -> Vec<&str> {
 }
 
 /// Decode a lowered track list (`none`, space-separated tracks, `repeat(n, ...)`) to expanded tracks.
-#[expect(
-    clippy::map_err_ignore,
-    reason = "the discarded source adds nothing to the returned error"
-)]
+#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 pub(super) fn parse_tracks(
     text: &str,
     basis: &Basis,
@@ -394,10 +388,7 @@ pub(super) fn parse_tracks(
     Ok(tracks)
 }
 
-#[expect(
-    clippy::map_err_ignore,
-    reason = "the discarded source adds nothing to the returned error"
-)]
+#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 pub(super) fn parse_line(text: &str) -> Result<LayoutGridLine, LayoutMappingError> {
     let invalid = || LayoutMappingError::invalid(format!("unsupported grid placement {text:?}"));
     if text == "auto" {

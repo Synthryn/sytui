@@ -201,10 +201,7 @@ pub struct NativeOutputChunkData {
     pub total: u32,
 }
 
-#[expect(
-    clippy::map_err_ignore,
-    reason = "the discarded source adds nothing to the returned error"
-)]
+#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 pub(crate) fn output_chunk_metadata(record: &OutputRecord) -> BindingResult<NativeOutputChunkData> {
     Ok(NativeOutputChunkData {
         bytes: record.bytes[record.offset..].to_vec(),

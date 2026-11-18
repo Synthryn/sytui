@@ -139,10 +139,7 @@ impl ScriptedWriter {
 }
 
 impl Write for ScriptedWriter {
-    #[expect(
-        clippy::map_err_ignore,
-        reason = "the discarded source adds nothing to the returned error"
-    )]
+    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
         let action = self
             .actions
@@ -219,10 +216,7 @@ impl RecordingWriter {
 }
 
 impl Write for RecordingWriter {
-    #[expect(
-        clippy::map_err_ignore,
-        reason = "the discarded source adds nothing to the returned error"
-    )]
+    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
         if self.blocked.as_ref().is_some_and(|blocked| blocked.load(Ordering::Acquire)) {
             return Err(io::Error::from(io::ErrorKind::WouldBlock));

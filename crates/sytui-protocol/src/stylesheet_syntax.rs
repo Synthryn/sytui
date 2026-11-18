@@ -233,10 +233,7 @@ syntax_list!(SyntaxTokens, SyntaxToken, token);
 ///
 /// # Errors
 /// Refuses malformed, incompatible or over-limit envelopes without retaining source text.
-#[expect(
-    clippy::map_err_ignore,
-    reason = "the discarded source adds nothing to the returned error"
-)]
+#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 pub fn decode_stylesheet_syntax(packet: &[u8]) -> Result<StylesheetSyntax<'_>> {
     use StylesheetSyntaxErrorKind as Kind;
     use generated::{DIGEST, LIMIT_PACKET_BYTES, LIMIT_SOURCE_BYTES, MAGIC, MAJOR, MINOR};

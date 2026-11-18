@@ -50,10 +50,7 @@ impl InjectedTerminalIo {
         }
     }
 
-    #[expect(
-        clippy::map_err_ignore,
-        reason = "the discarded source adds nothing to the returned error"
-    )]
+    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub(super) fn maximum_output(&self) -> BindingResult<usize> {
         let buffer = self
             .buffer
@@ -70,10 +67,7 @@ impl InjectedTerminalIo {
         }
     }
 
-    #[expect(
-        clippy::map_err_ignore,
-        reason = "the discarded source adds nothing to the returned error"
-    )]
+    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub(super) fn take_output(&self, maximum: usize) -> BindingResult<Vec<u8>> {
         let mut buffer = self
             .buffer
@@ -86,10 +80,7 @@ impl InjectedTerminalIo {
         Ok(buffer.output.drain(..count).collect())
     }
 
-    #[expect(
-        clippy::map_err_ignore,
-        reason = "the discarded source adds nothing to the returned error"
-    )]
+    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub(super) fn close(&self) -> BindingResult<()> {
         let mut buffer = self
             .buffer
@@ -102,10 +93,7 @@ impl InjectedTerminalIo {
 }
 
 impl TerminalIo for InjectedTerminalIo {
-    #[expect(
-        clippy::map_err_ignore,
-        reason = "the discarded source adds nothing to the returned error"
-    )]
+    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     fn read(&mut self, bytes: &mut [u8]) -> Result<usize, TerminalIoError> {
         let mut buffer = self.buffer.lock().map_err(|_| TerminalIoError::Failed)?;
         if buffer.closed {
@@ -123,10 +111,7 @@ impl TerminalIo for InjectedTerminalIo {
         Ok(count)
     }
 
-    #[expect(
-        clippy::map_err_ignore,
-        reason = "the discarded source adds nothing to the returned error"
-    )]
+    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     fn write(&mut self, bytes: &[u8]) -> Result<usize, TerminalIoError> {
         let mut buffer = self.buffer.lock().map_err(|_| TerminalIoError::Failed)?;
         if buffer.closed {
@@ -157,10 +142,7 @@ impl TerminalIo for InjectedTerminalIo {
         Ok(bytes.len())
     }
 
-    #[expect(
-        clippy::map_err_ignore,
-        reason = "the discarded source adds nothing to the returned error"
-    )]
+    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     fn flush(&mut self) -> Result<(), TerminalIoError> {
         let buffer = self.buffer.lock().map_err(|_| TerminalIoError::Failed)?;
         if buffer.closed { Err(TerminalIoError::Closed) } else { Ok(()) }
@@ -193,10 +175,7 @@ impl InjectedTerminalPlatform {
         }
     }
 
-    #[expect(
-        clippy::map_err_ignore,
-        reason = "the discarded source adds nothing to the returned error"
-    )]
+    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub(super) fn set_size(&self, size: TerminalSize) -> BindingResult<()> {
         let mut state = self
             .state
@@ -206,10 +185,7 @@ impl InjectedTerminalPlatform {
         Ok(())
     }
 
-    #[expect(
-        clippy::map_err_ignore,
-        reason = "the discarded source adds nothing to the returned error"
-    )]
+    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub(super) fn close(&self) -> BindingResult<()> {
         let mut state = self
             .state
@@ -227,10 +203,7 @@ impl TerminalPlatform for InjectedTerminalPlatform {
             .map_or_else(|_| TerminalCapabilities::unavailable(), |state| state.capabilities)
     }
 
-    #[expect(
-        clippy::map_err_ignore,
-        reason = "the discarded source adds nothing to the returned error"
-    )]
+    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     fn size(&self) -> Result<TerminalSize, PlatformError> {
         let state = self.state.lock().map_err(|_| PlatformError::Failed)?;
         if state.closed { Err(PlatformError::Failed) } else { Ok(state.size) }
@@ -503,10 +476,7 @@ impl PhysicalSessionPlatform {
         }
     }
 
-    #[expect(
-        clippy::map_err_ignore,
-        reason = "the discarded source adds nothing to the returned error"
-    )]
+    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub(super) fn with_platform<T>(
         &self,
         operation: impl FnOnce(&mut PhysicalTerminalPlatform) -> Result<T, PlatformError>,

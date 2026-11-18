@@ -141,10 +141,7 @@ fn check_limit(resource: &'static str, actual: u64, maximum: u64) -> Result<(), 
     Ok(())
 }
 
-#[expect(
-    clippy::map_err_ignore,
-    reason = "the discarded source adds nothing to the returned error"
-)]
+#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 fn pixel_bytes(
     width: u32,
     height: u32,
@@ -162,10 +159,7 @@ fn pixel_bytes(
     usize::try_from(bytes).map_err(|_| ImageDecodeError::AllocationFailed)
 }
 
-#[expect(
-    clippy::map_err_ignore,
-    reason = "the discarded source adds nothing to the returned error"
-)]
+#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 fn buffer(size: usize) -> Result<Vec<u8>, ImageDecodeError> {
     let mut bytes = Vec::new();
     bytes.try_reserve_exact(size).map_err(|_| ImageDecodeError::AllocationFailed)?;

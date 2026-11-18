@@ -192,10 +192,7 @@ impl TextCache {
     /// # Errors
     ///
     /// Returns an error when the runs or Unicode profile exceed configured bounds.
-    #[expect(
-        clippy::map_err_ignore,
-        reason = "the discarded source adds nothing to the returned error"
-    )]
+    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub fn runs(
         &mut self,
         runs: &[TextRun],

@@ -171,10 +171,7 @@ impl BorrowedColor<'_> {
     }
 }
 
-#[expect(
-    clippy::map_err_ignore,
-    reason = "the discarded source adds nothing to the returned error"
-)]
+#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 fn read_color<'a>(reader: &mut Reader<'a>) -> Result<BorrowedColor<'a>, StyleRegistryError> {
     let color = match reader.u8()? {
         0 => StylePaintColor::Semantic(StyleSemanticColor::TerminalDefault),

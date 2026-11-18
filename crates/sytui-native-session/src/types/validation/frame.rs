@@ -38,10 +38,7 @@ impl NativeFrameSnapshot {
         Ok(Self { spans, cells, ..header })
     }
 
-    #[expect(
-        clippy::map_err_ignore,
-        reason = "the discarded source adds nothing to the returned error"
-    )]
+    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     fn header(
         screen: &ScreenBuffer,
         cursor: Option<CursorLocation>,
@@ -146,10 +143,7 @@ fn native_frame_head_cell(
     })
 }
 
-#[expect(
-    clippy::map_err_ignore,
-    reason = "the discarded source adds nothing to the returned error"
-)]
+#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 fn native_frame_span(
     screen: &ScreenBuffer,
     row: usize,
@@ -202,10 +196,7 @@ fn native_frame_span(
     })
 }
 
-#[expect(
-    clippy::map_err_ignore,
-    reason = "the discarded source adds nothing to the returned error"
-)]
+#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 fn native_frame_continuation_cell(
     screen: &ScreenBuffer,
     row: usize,
@@ -262,10 +253,7 @@ fn native_frame_style_id(cell: sytui_engine::ScreenCell) -> String {
     selected.to_string()
 }
 
-#[expect(
-    clippy::map_err_ignore,
-    reason = "the discarded source adds nothing to the returned error"
-)]
+#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 fn native_frame_cursor(cursor: CursorLocation) -> BindingResult<NativeFrameCursor> {
     Ok(NativeFrameCursor {
         column: u32::try_from(cursor.column())

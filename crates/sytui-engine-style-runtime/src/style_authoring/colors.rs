@@ -213,10 +213,7 @@ impl<'a> Colors<'a> {
         Err(AuthoringError::invalid("utility color alias depth"))
     }
 
-    #[expect(
-        clippy::map_err_ignore,
-        reason = "the discarded source adds nothing to the returned error"
-    )]
+    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     fn resolve_uncached(
         &self,
         name: &str,
@@ -510,7 +507,7 @@ pub(super) fn palette_literal(name: &str) -> AuthoringResult<Option<&'static str
 
 fn opaque_percentage(value: &str) -> bool {
     if let Some(value) = value.strip_suffix('%') {
-        return value.parse::<f64>().is_ok_and(|value| value == 100.0);
+        return value.parse::<f64>().is_ok_and(|value| (value - 100.0).abs() < f64::EPSILON);
     }
     for (prefix, radix) in [("0x", 16), ("0X", 16), ("0o", 8), ("0O", 8), ("0b", 2), ("0B", 2)] {
         if let Some(digits) = value.strip_prefix(prefix) {
@@ -519,5 +516,5 @@ fn opaque_percentage(value: &str) -> bool {
                 && u32::from_str_radix(digits, radix) == Ok(100);
         }
     }
-    value.parse::<f64>().is_ok_and(|value| value == 100.0)
+    value.parse::<f64>().is_ok_and(|value| (value - 100.0).abs() < f64::EPSILON)
 }

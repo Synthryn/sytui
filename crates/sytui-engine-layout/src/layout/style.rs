@@ -48,6 +48,10 @@ pub struct LayoutMargin {
 
 /// Per-side `margin: auto` flags. An auto side overrides the fixed value.
 #[derive(Clone, Copy, Debug, Default, Eq, Ord, PartialEq, PartialOrd, Hash)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "the flags vary independently; an enum would add states that cannot occur"
+)]
 pub struct LayoutAutoMargin {
     /// Top margin is `auto`.
     pub top: bool,

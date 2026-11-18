@@ -115,10 +115,7 @@ pub fn decode(bytes: &[u8], bounds: PaintRect) -> Result<Vec<Path>, PaintError> 
 ///
 /// # Errors
 /// Rejects invalid geometry and payloads exceeding shape, command or byte bounds.
-#[expect(
-    clippy::map_err_ignore,
-    reason = "the discarded source adds nothing to the returned error"
-)]
+#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 pub fn encode(paths: &[Path]) -> Result<Vec<u8>, PaintError> {
     if paths.len() > MAX_CANVAS_SHAPES {
         return Err(PaintError::limit("too many canvas shapes"));
@@ -183,10 +180,7 @@ fn color(out: &mut Vec<u8>, color: PaintColor) {
 }
 struct Reader<'a>(&'a [u8]);
 impl Reader<'_> {
-    #[expect(
-        clippy::map_err_ignore,
-        reason = "the discarded source adds nothing to the returned error"
-    )]
+    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     fn take<const N: usize>(&mut self) -> Result<[u8; N], PaintError> {
         let bytes = self.0.get(..N).ok_or_else(|| PaintError::invalid("truncated canvas path"))?;
         let value = bytes.try_into().map_err(|_| PaintError::invalid("truncated canvas path"))?;

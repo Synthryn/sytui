@@ -52,10 +52,7 @@ impl EngineState {
     }
 
     /// Commit the node evidence differences to the condition engine.
-    #[expect(
-        clippy::map_err_ignore,
-        reason = "the discarded source adds nothing to the returned error"
-    )]
+    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub(super) fn feed_condition_evidence(
         &mut self,
         dirty: &mut BTreeSet<ConditionTarget>,

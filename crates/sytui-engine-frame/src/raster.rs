@@ -340,10 +340,7 @@ impl RasterCanvas {
         Ok(())
     }
 
-    #[expect(
-        clippy::map_err_ignore,
-        reason = "the discarded source adds nothing to the returned error"
-    )]
+    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     fn local(&self, rect: PaintRect) -> Result<(f32, f32, f32, f32), FramePipelineError> {
         let x = i64::from(rect.x) - i64::from(self.bounds.x);
         let y = i64::from(rect.y) - i64::from(self.bounds.y);
@@ -365,10 +362,7 @@ impl RasterCanvas {
 /// # Errors
 ///
 /// Returns [`FramePipelineError`] when the input or the current state is rejected.
-#[expect(
-    clippy::map_err_ignore,
-    reason = "the discarded source adds nothing to the returned error"
-)]
+#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 pub fn shadow_effect_bounds(
     bounds: PaintRect,
     offset: PaintPoint,

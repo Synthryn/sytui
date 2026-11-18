@@ -278,10 +278,7 @@ fn mouse_mode_terminal_errors_reach_the_completion() {
     clippy::disallowed_methods,
     reason = "The PTY subprocess test needs bounded wall-clock deadlines for real OS IO."
 )]
-#[expect(
-    clippy::map_err_ignore,
-    reason = "the discarded source adds nothing to the returned error"
-)]
+#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 fn physical_mouse_mode_write_failure_fails_closed_and_disposes()
 -> Result<(), Box<dyn std::error::Error>> {
     use rustix::fs::{Mode, OFlags, fcntl_getfl, fcntl_setfl, open};

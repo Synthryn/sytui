@@ -211,10 +211,7 @@ impl NativeSession {
     ///
     /// Returns `InvalidState` for a stale receipt or disposed session and `InvalidInput` for an
     /// altered or malformed receipt.
-    #[expect(
-        clippy::map_err_ignore,
-        reason = "the discarded source adds nothing to the returned error"
-    )]
+    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub fn input_caret_at_handle(
         &self,
         query: &NativeInputCaretQuery,

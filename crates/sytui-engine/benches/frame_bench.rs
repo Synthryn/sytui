@@ -233,8 +233,8 @@ struct Stats {
 fn stats(mut values: Vec<f64>) -> Stats {
     values.sort_by(f64::total_cmp);
     let at = |fraction: f64| {
-        let index =
-            ((f64::saturating_from(values.len()) * fraction).ceil() as usize).saturating_sub(1);
+        let index = usize::saturating_from((f64::saturating_from(values.len()) * fraction).ceil())
+            .saturating_sub(1);
         values.get(index).copied().unwrap_or(0.0)
     };
     Stats { median: at(0.5), p95: at(0.95), max: values.last().copied().unwrap_or(0.0) }

@@ -625,7 +625,7 @@ pub(super) fn property_size(property: Option<&StyleExtensionProperty>) -> usize 
 pub(super) fn source_size(source: &StyleVariantSource) -> usize {
     match source {
         StyleVariantSource::Catalog(prefix) => 1 + string_size(prefix),
-        StyleVariantSource::Context { property: _, value } => 1 + 4 + style_value_size(value),
+        StyleVariantSource::Context { value, .. } => 1 + 4 + style_value_size(value),
         StyleVariantSource::Capability(_) => 1 + 1,
         StyleVariantSource::Selector(selector) => 1 + string_size(selector),
     }

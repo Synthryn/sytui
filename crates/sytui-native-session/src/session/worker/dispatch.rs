@@ -39,10 +39,7 @@ impl WakeNotifier {
         self.dispatch_held_for(Some(operation))
     }
 
-    #[expect(
-        clippy::map_err_ignore,
-        reason = "the discarded source adds nothing to the returned error"
-    )]
+    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     fn dispatch_held_for(&self, operation: Option<WorkerOperationKind>) -> BindingResult<()> {
         #[cfg(not(test))]
         let _ = operation;

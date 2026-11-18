@@ -213,6 +213,10 @@ pub use restoration::NativeMouseModeRestoreStatus;
 pub(super) use restoration::NativeTerminalRestorationOwner;
 
 /// Concrete terminal owner used by one native session.
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "the flags vary independently; an enum would add states that cannot occur"
+)]
 pub(super) struct NativeTerminal {
     backend: NativeTerminalBackend,
     graphics_route: NativeGraphicsRoute,

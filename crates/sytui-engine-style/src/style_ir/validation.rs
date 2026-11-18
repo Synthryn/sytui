@@ -474,10 +474,7 @@ pub(super) fn align_text(value: LayoutAlign) -> &'static str {
     }
 }
 
-#[expect(
-    clippy::map_err_ignore,
-    reason = "the discarded source adds nothing to the returned error"
-)]
+#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 pub(super) fn integer_u32_value(value: &StyleValue, name: &str) -> Result<u32, StyleError> {
     match value {
         StyleValue::Integer(value) => u32::try_from(*value).map_err(|_| {
@@ -487,10 +484,7 @@ pub(super) fn integer_u32_value(value: &StyleValue, name: &str) -> Result<u32, S
     }
 }
 
-#[expect(
-    clippy::map_err_ignore,
-    reason = "the discarded source adds nothing to the returned error"
-)]
+#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 pub(super) fn integer_i32_value(value: &StyleValue, name: &str) -> Result<i32, StyleError> {
     match value {
         StyleValue::Integer(value) => i32::try_from(*value).map_err(|_| {
@@ -500,10 +494,7 @@ pub(super) fn integer_i32_value(value: &StyleValue, name: &str) -> Result<i32, S
     }
 }
 
-#[expect(
-    clippy::map_err_ignore,
-    reason = "the discarded source adds nothing to the returned error"
-)]
+#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 pub(super) fn opacity_value(value: &StyleValue, name: &str) -> Result<OpacityIntent, StyleError> {
     let StyleValue::FixedPoint { raw, scale: 3 } = value else {
         return Err(StyleError::invalid(format!("style {name} expects a scale-three opacity")));

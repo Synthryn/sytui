@@ -40,10 +40,7 @@ pub(super) fn transformed_rounded_shape(
     }))
 }
 
-#[expect(
-    clippy::map_err_ignore,
-    reason = "the discarded source adds nothing to the returned error"
-)]
+#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 pub(super) fn transform_paint_rect(
     bounds: PaintRect,
     transform: PaintTransform,
@@ -176,10 +173,7 @@ pub(super) fn intersect_edges(left: Edges, right: Edges) -> Option<Edges> {
     (output.0 < output.2 && output.1 < output.3).then_some(output)
 }
 
-#[expect(
-    clippy::map_err_ignore,
-    reason = "the discarded source adds nothing to the returned error"
-)]
+#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 pub(super) fn paint_from_edges(
     left: i64,
     top: i64,
@@ -233,10 +227,7 @@ pub(super) fn paint_rect_from_layout(rect: LayoutRect) -> Result<PaintRect, Cros
     Ok(result)
 }
 
-#[expect(
-    clippy::map_err_ignore,
-    reason = "the discarded source adds nothing to the returned error"
-)]
+#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 pub(super) fn paint_rect_from_interaction(
     rect: InteractionRect,
 ) -> Result<PaintRect, CrossPlaneClipError> {
@@ -277,10 +268,7 @@ pub(super) fn intersect_paint(
     .map(Some)
 }
 
-#[expect(
-    clippy::map_err_ignore,
-    reason = "the discarded source adds nothing to the returned error"
-)]
+#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 pub(super) fn union_paint(
     left: PaintRect,
     right: PaintRect,
@@ -314,10 +302,7 @@ pub(super) fn damage_from_visible(
     }
 }
 
-#[expect(
-    clippy::map_err_ignore,
-    reason = "the discarded source adds nothing to the returned error"
-)]
+#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 pub(super) fn scaled_floor(
     offset: i64,
     extent: i64,
@@ -333,10 +318,7 @@ pub(super) fn scaled_floor(
         .map_err(|_| CrossPlaneClipError::overflow("cross-plane source crop scale overflowed"))
 }
 
-#[expect(
-    clippy::map_err_ignore,
-    reason = "the discarded source adds nothing to the returned error"
-)]
+#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 pub(super) fn scaled_ceil(
     offset: i64,
     extent: i64,

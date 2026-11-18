@@ -60,10 +60,7 @@ impl LayoutMapper {
     /// `base` is the previous mapping of this tree at the same viewport; `dirty` lists the nodes
     /// whose retained inputs changed since then. The result equals a full mapping. The returned
     /// count covers only freshly lowered nodes.
-    #[expect(
-        clippy::map_err_ignore,
-        reason = "the discarded source adds nothing to the returned error"
-    )]
+    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub(crate) fn map_state_with_count(
         &self,
         state: &EngineState,
@@ -366,10 +363,7 @@ impl LayoutMapper {
         clippy::too_many_lines,
         reason = "The retained style vocabulary stays in one deterministic lowering match."
     )]
-    #[expect(
-        clippy::map_err_ignore,
-        reason = "the discarded source adds nothing to the returned error"
-    )]
+    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     fn map_styles_for_parent_with_context(
         &self,
         styles: &BTreeMap<String, PropertyValue>,

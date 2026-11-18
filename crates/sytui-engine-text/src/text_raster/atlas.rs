@@ -144,11 +144,20 @@ impl PathSink for Sink {
         let (x, y) = self.p(x, y);
         self.0.line_to(x, y);
     }
+    #[expect(
+        clippy::similar_names,
+        reason = "path control points and color channels use the conventional parallel short names"
+    )]
     fn quad_to(&mut self, cx0: f32, cy0: f32, x: f32, y: f32) {
         let (a, b) = self.p(cx0, cy0);
         let (x, y) = self.p(x, y);
         self.0.quad_to(a, b, x, y);
     }
+    #[expect(
+        clippy::many_single_char_names,
+        clippy::similar_names,
+        reason = "path control points and color channels use the conventional parallel short names"
+    )]
     fn curve_to(&mut self, cx0: f32, cy0: f32, cx1: f32, cy1: f32, x: f32, y: f32) {
         let (a, b) = self.p(cx0, cy0);
         let (c, d) = self.p(cx1, cy1);
@@ -291,6 +300,10 @@ fn div255(v: u32) -> u32 {
     (v + 127) / 255
 }
 
+#[expect(
+    clippy::many_single_char_names,
+    reason = "path control points and color channels use the conventional parallel short names"
+)]
 fn blend(dst: &mut [u8], width: u32, at: (i32, i32), glyph: &GlyphBitmap, color: [u8; 4]) {
     let [r, g, b, a] = color.map(u32::from);
     for row in 0..glyph.height as usize {

@@ -63,6 +63,7 @@ impl AsRef<ProbeEvent> for ProbeEvent {
 
 /// Passive token-tracking adapter for one KGP query.
 #[derive(Debug)]
+#[expect(clippy::struct_excessive_bools, reason = "the flags vary independently; an enum would add states that cannot occur")]
 pub struct KittyGraphicsProbe {
     route: TransferRouteEvidence,
     id: KittyQueryId,

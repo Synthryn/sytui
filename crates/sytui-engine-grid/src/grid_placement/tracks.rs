@@ -152,10 +152,7 @@ impl PlacementState {
         Ok(())
     }
 
-    #[expect(
-        clippy::map_err_ignore,
-        reason = "the discarded source adds nothing to the returned error"
-    )]
+    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub(super) fn rect(&self, position: Position) -> Result<LayoutRect, GridPlacementError> {
         let first_column = self.columns.get(position.column_start).ok_or_else(|| {
             GridPlacementError::invalid("grid placement column range is outside tracks")

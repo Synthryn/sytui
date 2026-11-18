@@ -27,10 +27,7 @@ impl TerminalIo for PhysicalRecordingIo {
         self.inner.read(buffer)
     }
 
-    #[expect(
-        clippy::map_err_ignore,
-        reason = "the discarded source adds nothing to the returned error"
-    )]
+    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     fn write(&mut self, bytes: &[u8]) -> Result<usize, TerminalIoError> {
         let input = &bytes[..bytes.len().min(self.profile.bytes_per_write)];
         let written = self.inner.write(input)?;

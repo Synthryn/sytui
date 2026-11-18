@@ -107,10 +107,7 @@ impl From<PaintError> for CrossPlaneClipError {
     }
 }
 
-#[expect(
-    clippy::map_err_ignore,
-    reason = "the discarded source adds nothing to the returned error"
-)]
+#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 pub(super) fn next_shape_generation() -> Result<u64, CrossPlaneClipError> {
     NEXT_CROSS_PLANE_SHAPE_GENERATION
         .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |current| current.checked_add(1))

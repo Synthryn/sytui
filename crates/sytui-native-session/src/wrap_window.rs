@@ -131,19 +131,13 @@ fn resolve_profile(id: Option<&str>) -> BindingResult<UnicodeProfile> {
     }
 }
 
-#[expect(
-    clippy::map_err_ignore,
-    reason = "the discarded source adds nothing to the returned error"
-)]
+#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 fn to_usize(value: u32, label: &str) -> BindingResult<usize> {
     usize::try_from(value)
         .map_err(|_| BindingError::invalid_input(format!("{label} is out of range")))
 }
 
-#[expect(
-    clippy::map_err_ignore,
-    reason = "the discarded source adds nothing to the returned error"
-)]
+#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 fn to_u32(value: usize, label: &str) -> BindingResult<u32> {
     u32::try_from(value).map_err(|_| BindingError::internal(format!("{label} exceeds u32")))
 }

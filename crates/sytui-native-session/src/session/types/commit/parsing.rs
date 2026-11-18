@@ -275,10 +275,7 @@ pub(super) fn capability_evidence(
     names.iter().find_map(|name| snapshot.and_then(|value| value.features.get(*name)).copied())
 }
 
-#[expect(
-    clippy::map_err_ignore,
-    reason = "the discarded source adds nothing to the returned error"
-)]
+#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 pub(crate) fn native_ansi_span(
     span: &sytui_engine::AnsiFrameSpan,
 ) -> BindingResult<NativeAnsiSpan> {
@@ -341,10 +338,7 @@ pub(crate) fn parse_scroll(input: Option<NativeScrollInput>) -> BindingResult<Pa
     Ok(ParsedScroll { feel, commands })
 }
 
-#[expect(
-    clippy::map_err_ignore,
-    reason = "the discarded source adds nothing to the returned error"
-)]
+#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 fn parse_scroll_command(
     command: &NativeScrollCommand,
 ) -> BindingResult<sytui_engine::ScrollCommand> {

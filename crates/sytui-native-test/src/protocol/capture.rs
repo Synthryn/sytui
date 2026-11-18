@@ -128,10 +128,7 @@ pub(crate) fn capture_pointer(
     Ok(result)
 }
 
-#[expect(
-    clippy::map_err_ignore,
-    reason = "the discarded source adds nothing to the returned error"
-)]
+#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 pub(crate) fn flush(server: &mut Server, response_id: &str) -> Result<(), RequestError> {
     for _ in 0..256 {
         let pending = diagnostics_counts(server.session_ref()?)?;
@@ -277,10 +274,7 @@ pub(crate) fn retain_flushed_capture(
     Ok(())
 }
 
-#[expect(
-    clippy::map_err_ignore,
-    reason = "the discarded source adds nothing to the returned error"
-)]
+#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 pub(crate) fn drain_output_exact(server: &Server, length: usize) -> Result<Vec<u8>, RequestError> {
     let mut output = Vec::with_capacity(length);
     while output.len() < length {
@@ -385,10 +379,7 @@ pub(crate) fn append_output(server: &mut Server, bytes: &[u8]) -> Result<(), Req
     Ok(())
 }
 
-#[expect(
-    clippy::map_err_ignore,
-    reason = "the discarded source adds nothing to the returned error"
-)]
+#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 pub(crate) fn drain_input_into_capture(
     server: &mut Server,
     maximum: u32,

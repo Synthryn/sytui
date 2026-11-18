@@ -337,10 +337,7 @@ impl StyleValueCompiler<'_> {
         }
     }
 
-    #[expect(
-        clippy::map_err_ignore,
-        reason = "the discarded source adds nothing to the returned error"
-    )]
+    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     fn parse_slot(
         &mut self,
         entry: &StyleCatalogEntry,
@@ -590,10 +587,7 @@ fn parse_decimal_number(value: &str, label: &str) -> Result<i64, String> {
     parse_integer(value)
 }
 
-#[expect(
-    clippy::map_err_ignore,
-    reason = "the discarded source adds nothing to the returned error"
-)]
+#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 pub(super) fn parse_integer(value: &str) -> Result<i64, String> {
     if value.is_empty()
         || !value.bytes().enumerate().all(|(index, byte)| {
@@ -605,10 +599,7 @@ pub(super) fn parse_integer(value: &str) -> Result<i64, String> {
     value.parse::<i64>().map_err(|_| "integer is outside the signed range".to_owned())
 }
 
-#[expect(
-    clippy::map_err_ignore,
-    reason = "the discarded source adds nothing to the returned error"
-)]
+#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 fn parse_fraction(value: &str) -> Result<(i64, u64), String> {
     let (numerator, denominator) = value
         .split_once('/')
@@ -623,10 +614,7 @@ fn parse_fraction(value: &str) -> Result<(i64, u64), String> {
     Ok((numerator, denominator))
 }
 
-#[expect(
-    clippy::map_err_ignore,
-    reason = "the discarded source adds nothing to the returned error"
-)]
+#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 pub(super) fn parse_scaled(value: &str, scale: u8) -> Result<i64, String> {
     let scale = usize::from(scale);
     let sign = if value.starts_with('-') { -1_i128 } else { 1_i128 };
@@ -689,10 +677,7 @@ fn parse_opacity(value: &str, scale: u8) -> Result<i64, String> {
     parse_scaled(value, scale)
 }
 
-#[expect(
-    clippy::map_err_ignore,
-    reason = "the discarded source adds nothing to the returned error"
-)]
+#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 pub(super) fn parse_decimal(value: &str, fraction_digits: u8) -> Result<i64, String> {
     let sign = if value.starts_with('-') { -1_i128 } else { 1_i128 };
     let value = value.strip_prefix('-').or_else(|| value.strip_prefix('+')).unwrap_or(value);

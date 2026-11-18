@@ -570,10 +570,7 @@ fn text_for_node(node: &crate::node::RetainedNode) -> Option<&str> {
     }
 }
 
-#[expect(
-    clippy::map_err_ignore,
-    reason = "the discarded source adds nothing to the returned error"
-)]
+#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 fn native_text_source(
     node: &crate::node::RetainedNode,
     text: &str,

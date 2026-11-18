@@ -35,10 +35,7 @@ pub(crate) enum CellLayer<'paint> {
 }
 
 /// Lower a cell-coordinate paint list to the composed cell screen.
-#[expect(
-    clippy::map_err_ignore,
-    reason = "the discarded source adds nothing to the returned error"
-)]
+#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 pub(crate) fn build_composite(
     state: &EngineState,
     options: &FramePipelineOptions,

@@ -114,10 +114,7 @@ impl GridNamedAreas {
     ///
     /// Returns an error for an empty/ragged matrix, invalid names, a
     /// non-rectangular name, or a bounded dimension/count violation.
-    #[expect(
-        clippy::map_err_ignore,
-        reason = "the discarded source adds nothing to the returned error"
-    )]
+    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub fn new<R, I, S>(rows: R) -> Result<Self, GridPlacementError>
     where
         R: IntoIterator<Item = I>,
@@ -326,10 +323,7 @@ pub(super) fn validate_item(
     Ok(())
 }
 
-#[expect(
-    clippy::map_err_ignore,
-    reason = "the discarded source adds nothing to the returned error"
-)]
+#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 pub(super) fn resolve_item(
     item: &GridPlacementItem,
     named_areas: Option<&GridNamedAreas>,
@@ -379,10 +373,7 @@ pub(super) fn resolve_item(
     })
 }
 
-#[expect(
-    clippy::map_err_ignore,
-    reason = "the discarded source adds nothing to the returned error"
-)]
+#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 pub(super) fn resolve_axis(
     start: GridPlacementLine,
     end: GridPlacementLine,

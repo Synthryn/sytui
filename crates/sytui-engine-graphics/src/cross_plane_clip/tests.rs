@@ -4,7 +4,7 @@ use crate::{
     CustomPaintGeometry, CustomPaintPayload, CustomPaintPayloadKind, CustomPaintRegistration,
     CustomPaintRegistry, CustomPaintSemanticRole, CustomPaintSemantics, LayoutScroll, LayoutSize,
     PaintClip, PaintColor, PaintResourceRef, StackingMetadata, TextRun, TextRunBuffer, TextStyle,
-    UnicodeProfile, default_unicode_profile,
+    default_unicode_profile,
 };
 
 fn rect(x: i32, y: i32, width: u32, height: u32) -> PaintRect {
@@ -13,7 +13,7 @@ fn rect(x: i32, y: i32, width: u32, height: u32) -> PaintRect {
 
 fn text_span() -> CellSpan {
     let run = TextRun::new("界", TextStyle::new(1)).expect("bounded text");
-    let profile: UnicodeProfile = default_unicode_profile();
+    let profile = default_unicode_profile();
     let buffer = TextRunBuffer::new(&[run], profile).expect("text buffer");
     let frame = buffer.layout(4, crate::TextLayoutOptions::default()).expect("text frame");
     assert!(matches!(frame.cells()[0].role(), CellRole::Head));

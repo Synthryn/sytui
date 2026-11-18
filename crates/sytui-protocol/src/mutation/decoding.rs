@@ -532,10 +532,7 @@ fn scan_handle(bytes: &[u8], cursor: &mut usize) -> Result<(), ProtocolError> {
     read_handle(bytes, cursor).map(|_| ())
 }
 
-#[expect(
-    clippy::map_err_ignore,
-    reason = "the discarded source adds nothing to the returned error"
-)]
+#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 pub(super) fn scan_text(
     bytes: &[u8],
     cursor: &mut usize,
@@ -569,10 +566,7 @@ fn scan_nonempty_text(
     Ok(length)
 }
 
-#[expect(
-    clippy::map_err_ignore,
-    reason = "the discarded source adds nothing to the returned error"
-)]
+#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 fn scan_property_value(
     bytes: &[u8],
     cursor: &mut usize,
@@ -749,10 +743,7 @@ pub(super) fn read_handle(bytes: &[u8], cursor: &mut usize) -> Result<HostHandle
     Ok(HostHandle::new(session, node, generation))
 }
 
-#[expect(
-    clippy::map_err_ignore,
-    reason = "the discarded source adds nothing to the returned error"
-)]
+#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 pub(super) fn read_text(
     bytes: &[u8],
     cursor: &mut usize,

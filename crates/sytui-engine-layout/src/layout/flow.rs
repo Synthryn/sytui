@@ -135,10 +135,7 @@ impl SolveContext<'_, '_> {
         }
     }
 
-    #[expect(
-        clippy::map_err_ignore,
-        reason = "the discarded source adds nothing to the returned error"
-    )]
+    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub(crate) fn place_fallback_root(
         &mut self,
         child: &LayoutNode,
@@ -161,10 +158,7 @@ impl SolveContext<'_, '_> {
         )
     }
 
-    #[expect(
-        clippy::map_err_ignore,
-        reason = "the discarded source adds nothing to the returned error"
-    )]
+    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     fn scroll_geometry(
         &self,
         node: &LayoutNode,

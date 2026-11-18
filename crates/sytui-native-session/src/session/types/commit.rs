@@ -148,10 +148,7 @@ impl CommitContext {
         clippy::too_many_lines,
         reason = "Commit context validation keeps all bounded witness fields together."
     )]
-    #[expect(
-        clippy::map_err_ignore,
-        reason = "the discarded source adds nothing to the returned error"
-    )]
+    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub(crate) fn from_context(
         context: NativeCommitContext,
         base: &ContextBase,
@@ -197,11 +194,10 @@ impl CommitContext {
             .map(|delta| parse_binding_id(&delta.serial, "commit context delta serial", false))
             .transpose()?;
         let removed = |names: Option<&Vec<String>>, label: &str, allow_zero: bool| {
-            names
-                .map(|names| {
-                    names.iter().map(|id| parse_binding_id(id, label, allow_zero)).collect()
-                })
-                .unwrap_or_else(|| Ok(Vec::new()))
+            names.map_or_else(
+                || Ok(Vec::new()),
+                |names| names.iter().map(|id| parse_binding_id(id, label, allow_zero)).collect(),
+            )
         };
         let removed_targets: Vec<u64> = removed(
             delta.as_ref().and_then(|delta| delta.removed_target_bindings.as_ref()),

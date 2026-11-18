@@ -610,10 +610,7 @@ impl ChildVtSurface {
     ///
     /// Returns an error when the bridge is closed, the region is outside the
     /// frame, or its cell count exceeds the configured copy bound.
-    #[expect(
-        clippy::map_err_ignore,
-        reason = "the discarded source adds nothing to the returned error"
-    )]
+    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub fn copy_region(
         &self,
         region: ChildVtSurfaceRect,

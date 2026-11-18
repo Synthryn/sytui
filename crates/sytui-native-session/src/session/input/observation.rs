@@ -21,10 +21,7 @@ pub(crate) fn native_hit_test_witness(pending: &PendingInput) -> NativeHitTestWi
     }
 }
 
-#[expect(
-    clippy::map_err_ignore,
-    reason = "the discarded source adds nothing to the returned error"
-)]
+#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 pub(crate) fn native_hit_test_receipt(
     result: &HitTestResult,
     target_bindings: &[TargetBinding],
@@ -198,10 +195,7 @@ pub(crate) fn blank_native_input_event(
     }
 }
 
-#[expect(
-    clippy::map_err_ignore,
-    reason = "the discarded source adds nothing to the returned error"
-)]
+#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 pub(crate) fn populate_native_input_event(
     native: &mut NativeInputEvent,
     event: &InputEvent,

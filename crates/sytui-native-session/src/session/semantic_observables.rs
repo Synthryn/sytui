@@ -611,10 +611,7 @@ pub(super) fn native_input_dispatch(
     Ok(Some(dispatch))
 }
 
-#[expect(
-    clippy::map_err_ignore,
-    reason = "the discarded source adds nothing to the returned error"
-)]
+#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 fn reserve_owner_event_sequence(state: &Arc<Mutex<SessionState>>) -> BindingResult<EventSequence> {
     let mut state = state
         .lock()

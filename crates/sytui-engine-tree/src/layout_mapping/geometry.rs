@@ -95,10 +95,7 @@ fn containing_content_dimension(dimension: ContainingDimension, inset: u32) -> u
     }
 }
 
-#[expect(
-    clippy::map_err_ignore,
-    reason = "the discarded source adds nothing to the returned error"
-)]
+#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 fn declared_dimension(
     length: LayoutLength,
     containing: Option<u32>,
@@ -146,10 +143,7 @@ fn declared_scrollbar_rows(node: &LayoutNode) -> u32 {
     }
 }
 
-#[expect(
-    clippy::map_err_ignore,
-    reason = "the discarded source adds nothing to the returned error"
-)]
+#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 fn containing_dimension(
     length: LayoutLength,
     fallback: Option<u32>,

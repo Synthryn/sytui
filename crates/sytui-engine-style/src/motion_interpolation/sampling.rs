@@ -108,10 +108,7 @@ pub fn sample_motion_timing(
     sample_running_timeline(timing, active_ms, Some(duration), paused)
 }
 
-#[expect(
-    clippy::map_err_ignore,
-    reason = "the discarded source adds nothing to the returned error"
-)]
+#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 fn sample_running_timeline(
     timing: MotionTiming,
     active_ms: u64,
@@ -301,10 +298,7 @@ pub fn sample_compiled_keyframes(
     Ok(Some(sample))
 }
 
-#[expect(
-    clippy::map_err_ignore,
-    reason = "the discarded source adds nothing to the returned error"
-)]
+#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 fn sample_property(
     property: &CompiledMotionProperty,
     values: &[(u16, &CompiledMotionValue)],

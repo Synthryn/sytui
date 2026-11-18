@@ -254,10 +254,7 @@ fn paint_color(value: StyleValue) -> AuthoringResult<StylePaintColor> {
     }
 }
 
-#[expect(
-    clippy::map_err_ignore,
-    reason = "the discarded source adds nothing to the returned error"
-)]
+#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 fn gradient(
     value: StyleAuthoringValue<'_>,
     colors: &mut Colors<'_>,
@@ -297,10 +294,7 @@ fn gradient(
     )))
 }
 
-#[expect(
-    clippy::map_err_ignore,
-    reason = "the discarded source adds nothing to the returned error"
-)]
+#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 fn shadow(
     value: StyleAuthoringValue<'_>,
     colors: &mut Colors<'_>,

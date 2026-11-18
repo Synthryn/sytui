@@ -70,10 +70,7 @@ pub(super) fn motion_property_ref(
     Ok(MotionPropertyRef::Name(value.name.clone()))
 }
 
-#[expect(
-    clippy::map_err_ignore,
-    reason = "the discarded source adds nothing to the returned error"
-)]
+#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 pub(super) fn parse_native_timing(value: &NativeMotionTiming) -> BindingResult<MotionTiming> {
     let easing = match value.easing.as_str() {
         "linear" => MotionEasing::Linear,
@@ -126,10 +123,7 @@ pub(super) fn parse_native_timing(value: &NativeMotionTiming) -> BindingResult<M
         .with_play_state(play_state))
 }
 
-#[expect(
-    clippy::map_err_ignore,
-    reason = "the discarded source adds nothing to the returned error"
-)]
+#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 pub(super) fn style_value_from_native(value: &NativeMotionValue) -> BindingResult<StyleValue> {
     match value.kind.as_str() {
         "boolean" => value
@@ -252,10 +246,7 @@ fn parse_unsigned_decimal(value: Option<&str>, label: &str) -> BindingResult<u64
         .map_err(|cause| motion_invalid(format!("{label} is out of range")).with_source(&cause))
 }
 
-#[expect(
-    clippy::map_err_ignore,
-    reason = "the discarded source adds nothing to the returned error"
-)]
+#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 fn channel_u8(value: u32, label: &str) -> BindingResult<u8> {
     u8::try_from(value).map_err(|_| motion_invalid(format!("native motion {label} exceeds 255")))
 }
@@ -308,10 +299,7 @@ pub(super) fn number_u32_from_object(
     Ok(u32::saturating_from(value))
 }
 
-#[expect(
-    clippy::map_err_ignore,
-    reason = "the discarded source adds nothing to the returned error"
-)]
+#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 pub(super) fn number_u16(object: &Object<'_>, keys: &[&str], label: &str) -> BindingResult<u16> {
     u16::try_from(number_u32_from_object(object, keys, label)?).map_err(|_| motion_invalid(label))
 }

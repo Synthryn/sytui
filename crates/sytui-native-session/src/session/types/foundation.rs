@@ -245,10 +245,7 @@ impl DisposalGate {
     ///
     /// The guard serializes the operation with the transition from `Open` to `Closing`.
     #[cfg(feature = "napi")]
-    #[expect(
-        clippy::map_err_ignore,
-        reason = "the discarded source adds nothing to the returned error"
-    )]
+    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub(crate) fn lock_open(&self) -> BindingResult<std::sync::MutexGuard<'_, DisposalState>> {
         let state = self
             .state
@@ -260,10 +257,7 @@ impl DisposalGate {
         Ok(state)
     }
 
-    #[expect(
-        clippy::map_err_ignore,
-        reason = "the discarded source adds nothing to the returned error"
-    )]
+    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub(crate) fn run<F>(&self, cleanup: F) -> BindingResult<()>
     where
         F: FnOnce() -> BindingResult<()>,

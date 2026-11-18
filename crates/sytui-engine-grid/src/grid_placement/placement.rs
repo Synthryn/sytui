@@ -48,10 +48,7 @@ impl GridPlacementPlanner {
     /// Returns an error for invalid lines/spans, duplicate identities,
     /// collisions, unknown or malformed areas, out-of-range definite lines,
     /// or bounded implicit-track/coordinate failures.
-    #[expect(
-        clippy::map_err_ignore,
-        reason = "the discarded source adds nothing to the returned error"
-    )]
+    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub fn plan<'a, A>(
         &self,
         rows: &GridPlan,

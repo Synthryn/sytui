@@ -82,10 +82,7 @@ pub fn parse_keyboard_reply(
 /// non-decimal, [`KeyboardProbeError::ReplyTooLong`] when it exceeds the
 /// bounded reply size, or [`KeyboardProbeError::InvalidFlags`] when it does
 /// not fit the wire flag representation.
-#[expect(
-    clippy::map_err_ignore,
-    reason = "the discarded source adds nothing to the returned error"
-)]
+#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 pub fn parse_keyboard_probe_payload(
     payload: &str,
 ) -> Result<KeyboardProbeReply, KeyboardProbeError> {

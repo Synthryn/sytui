@@ -298,10 +298,7 @@ fn encode_sgr_mouse(event: &MouseEvent, maximum: usize) -> Result<Vec<u8>, Child
     bounded(encoded.into_bytes(), maximum)
 }
 
-#[expect(
-    clippy::map_err_ignore,
-    reason = "the discarded source adds nothing to the returned error"
-)]
+#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 fn encode_x10_mouse(event: &MouseEvent, maximum: usize) -> Result<Vec<u8>, ChildPtyInputError> {
     if event.column > 222 || event.row > 222 {
         return Err(ChildPtyInputError::MouseCoordinateLimit);

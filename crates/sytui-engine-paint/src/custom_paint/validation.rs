@@ -319,10 +319,7 @@ impl CustomPaintRegistration {
     ///
     /// Returns an error when the revision is incompatible or the fallback
     /// policy is missing or malformed.
-    #[expect(
-        clippy::map_err_ignore,
-        reason = "the discarded source adds nothing to the returned error"
-    )]
+    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub fn validate(&self) -> Result<(), CustomPaintError> {
         CURRENT_CUSTOM_PAINT_REVISION.require_compatible(self.revision).map_err(|_| {
             CustomPaintError::new(

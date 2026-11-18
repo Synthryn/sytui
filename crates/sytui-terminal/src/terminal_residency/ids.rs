@@ -84,10 +84,7 @@ impl TerminalImageResidencyKey {
 }
 
 impl TerminalImageResidencyLedger {
-    #[expect(
-        clippy::map_err_ignore,
-        reason = "the discarded source adds nothing to the returned error"
-    )]
+    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub(super) fn allocate_id(&mut self) -> Result<KittyImageId, TerminalImageResidencyError> {
         loop {
             if self.id_exhausted {

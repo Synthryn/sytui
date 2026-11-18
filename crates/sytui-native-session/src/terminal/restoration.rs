@@ -26,6 +26,10 @@ pub enum NativeMouseModeRestoreStatus {
     Unknown,
 }
 
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "the flags vary independently; an enum would add states that cannot occur"
+)]
 struct NativeTerminalRestorationState {
     backend: NativeTerminalRestorationBackend,
     session_platform: Option<PhysicalSessionPlatform>,
@@ -214,10 +218,7 @@ impl NativeTerminalRestorationOwner {
         }
     }
 
-    #[expect(
-        clippy::map_err_ignore,
-        reason = "the discarded source adds nothing to the returned error"
-    )]
+    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub(crate) fn begin_restore(&self) -> BindingResult<bool> {
         let mut state = self
             .state
@@ -278,10 +279,7 @@ impl NativeTerminalRestorationOwner {
         }
     }
 
-    #[expect(
-        clippy::map_err_ignore,
-        reason = "the discarded source adds nothing to the returned error"
-    )]
+    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub(crate) fn wait_for_restore(&self, timeout: Duration) -> BindingResult<()> {
         let deadline = restoration_deadline(timeout);
         let mut state = self
@@ -340,10 +338,7 @@ impl NativeTerminalRestorationOwner {
         }
     }
 
-    #[expect(
-        clippy::map_err_ignore,
-        reason = "the discarded source adds nothing to the returned error"
-    )]
+    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub(crate) fn restore(&self) -> BindingResult<()> {
         #[cfg(test)]
         {

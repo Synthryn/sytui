@@ -443,10 +443,7 @@ impl<'a> Reader<'a> {
         ]))
     }
 
-    #[expect(
-        clippy::map_err_ignore,
-        reason = "the discarded source adds nothing to the returned error"
-    )]
+    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub(super) fn string(&mut self, maximum: usize) -> Result<String, StyleExtensionError> {
         let length = usize::try_from(self.u32()?).map_err(|_| {
             StyleExtensionError::invalid(
@@ -481,10 +478,7 @@ impl<'a> Reader<'a> {
         }
     }
 
-    #[expect(
-        clippy::map_err_ignore,
-        reason = "the discarded source adds nothing to the returned error"
-    )]
+    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub(super) fn count(&mut self, maximum: usize) -> Result<usize, StyleExtensionError> {
         let raw = self.u32()?;
         let value = usize::try_from(raw).map_err(|_| {

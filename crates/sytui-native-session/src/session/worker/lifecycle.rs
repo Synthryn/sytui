@@ -193,10 +193,7 @@ impl WorkerHandle {
     }
 
     /// Request worker cancellation and wait for terminal IO to quiesce.
-    #[expect(
-        clippy::map_err_ignore,
-        reason = "the discarded source adds nothing to the returned error"
-    )]
+    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub(crate) fn stop_and_join(&self) -> BindingResult<()> {
         self.cancel.store(true, Ordering::Release);
         self.signal.notify_all();
@@ -241,10 +238,7 @@ impl WorkerHandle {
         join.join().map_err(|_| BindingError::internal(WORKER_PANIC_MESSAGE))
     }
 
-    #[expect(
-        clippy::map_err_ignore,
-        reason = "the discarded source adds nothing to the returned error"
-    )]
+    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub(crate) fn try_join_finished(&self) -> BindingResult<bool> {
         let mut join_slot = self
             .join
@@ -329,10 +323,7 @@ fn supervise_worker_loop(
     }
 }
 
-#[expect(
-    clippy::map_err_ignore,
-    reason = "the discarded source adds nothing to the returned error"
-)]
+#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 pub(crate) fn initialize_physical_input_parser(
     state: &Arc<Mutex<SessionState>>,
     terminal: &NativeTerminal,

@@ -278,10 +278,7 @@ pub(crate) fn validate_readiness_event_mapping(
     Ok(())
 }
 
-#[expect(
-    clippy::map_err_ignore,
-    reason = "the discarded source adds nothing to the returned error"
-)]
+#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 pub(crate) fn validate_readiness_output_plan(
     probe: &ReadinessProbe,
     records: &[ReadinessOutputWitness],

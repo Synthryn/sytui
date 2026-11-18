@@ -327,10 +327,7 @@ impl<W: Write> Write for CappedWriter<W> {
     }
 }
 
-#[expect(
-    clippy::map_err_ignore,
-    reason = "the discarded source adds nothing to the returned error"
-)]
+#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 pub(crate) fn serialized_len_capped(
     value: &impl Serialize,
     maximum: usize,
@@ -342,10 +339,7 @@ pub(crate) fn serialized_len_capped(
     Ok(writer.written)
 }
 
-#[expect(
-    clippy::map_err_ignore,
-    reason = "the discarded source adds nothing to the returned error"
-)]
+#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 pub(crate) fn serialize_json_capped(
     value: &impl Serialize,
     maximum: usize,

@@ -165,10 +165,7 @@ pub(super) fn split_grid_tracks(value: &str) -> Result<Vec<&str>, StyleRegistryE
     Ok(tracks)
 }
 
-#[expect(
-    clippy::map_err_ignore,
-    reason = "the discarded source adds nothing to the returned error"
-)]
+#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 pub(super) fn validate_grid_track(value: &str, depth: usize) -> Result<usize, StyleRegistryError> {
     if depth > MAX_GRID_NESTING {
         return Err(StyleRegistryError::new_for_catalog(
@@ -239,10 +236,7 @@ pub(super) fn count_grid_tracks(
     })
 }
 
-#[expect(
-    clippy::map_err_ignore,
-    reason = "the discarded source adds nothing to the returned error"
-)]
+#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 pub(super) fn validate_grid_number(value: &str, suffix: &str) -> Result<(), StyleRegistryError> {
     let value = if suffix == "%" {
         percent_to_basis_points(value)?
@@ -270,10 +264,7 @@ pub(super) fn validate_grid_number(value: &str, suffix: &str) -> Result<(), Styl
     Ok(())
 }
 
-#[expect(
-    clippy::map_err_ignore,
-    reason = "the discarded source adds nothing to the returned error"
-)]
+#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 pub(super) fn percent_to_basis_points(value: &str) -> Result<u32, StyleRegistryError> {
     let (whole, fraction) =
         value.split_once('.').map_or((value, None), |(whole, fraction)| (whole, Some(fraction)));

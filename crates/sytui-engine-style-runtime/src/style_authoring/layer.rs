@@ -41,10 +41,7 @@ impl<'a> Layer<'a> {
         self.set_property(property, value, budget)
     }
 
-    #[expect(
-        clippy::map_err_ignore,
-        reason = "the discarded source adds nothing to the returned error"
-    )]
+    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub(super) fn set_property(
         &mut self,
         property: StylePropertyId,

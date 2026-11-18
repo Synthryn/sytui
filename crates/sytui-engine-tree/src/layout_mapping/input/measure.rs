@@ -126,10 +126,7 @@ impl LayoutMapper {
         Ok(tracks)
     }
 
-    #[expect(
-        clippy::map_err_ignore,
-        reason = "the discarded source adds nothing to the returned error"
-    )]
+    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     fn text_measurement(
         &self,
         node: &RetainedNode,

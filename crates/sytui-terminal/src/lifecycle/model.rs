@@ -397,6 +397,10 @@ impl std::error::Error for SessionError {}
 
 /// A terminal session with all platform and byte IO dependencies injected.
 #[derive(Debug)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "the flags vary independently; an enum would add states that cannot occur"
+)]
 pub struct TerminalSession<IO: TerminalIo, PLATFORM: TerminalPlatform> {
     pub(super) io: IO,
     pub(super) platform: PLATFORM,

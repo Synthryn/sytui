@@ -101,10 +101,7 @@ impl ClipRect {
     ///
     /// Returns [`ClipRectError::Empty`] for an empty input or
     /// [`ClipRectError::Unrepresentable`] when the union exceeds this type.
-    #[expect(
-        clippy::map_err_ignore,
-        reason = "the discarded source adds nothing to the returned error"
-    )]
+    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub fn union(self, other: Self) -> Result<Self, ClipRectError> {
         self.validate().map_err(|_| ClipRectError::Empty)?;
         other.validate().map_err(|_| ClipRectError::Empty)?;
@@ -448,10 +445,7 @@ impl BoundedText {
     /// # Errors
     ///
     /// Returns an error when `bytes` exceeds `maximum` or is not valid UTF-8.
-    #[expect(
-        clippy::map_err_ignore,
-        reason = "the discarded source adds nothing to the returned error"
-    )]
+    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub fn try_from_bytes(bytes: &[u8], maximum: u32) -> Result<Self, crate::ProtocolError> {
         check(LimitKind::TextBytes, bytes.len(), u64::from(maximum))?;
         let text = core::str::from_utf8(bytes).map_err(|_| ValueError::InvalidUtf8)?;

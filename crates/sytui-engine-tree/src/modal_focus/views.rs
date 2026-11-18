@@ -4,10 +4,7 @@ use super::{
     valid_id, validate_owners, validate_placement, validate_target,
 };
 
-#[expect(
-    clippy::map_err_ignore,
-    reason = "the discarded source adds nothing to the returned error"
-)]
+#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 fn ordinals(buffer: &mut Vec<u32>, len: usize) -> Result<(), ModalPolicyError> {
     // Capacity and counts are checked before any workspace population.
     buffer.clear();

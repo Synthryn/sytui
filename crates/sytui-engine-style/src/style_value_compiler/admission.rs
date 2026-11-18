@@ -12,10 +12,7 @@ use crate::{RichStyleMeasure, RichStyleScope};
 /// # Errors
 ///
 /// Returns an `EngineError` when an argument is invalid or an admission budget is exceeded.
-#[expect(
-    clippy::map_err_ignore,
-    reason = "the discarded source adds nothing to the returned error"
-)]
+#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 pub fn compile_single_admitted(
     catalog: &StyleCatalog,
     source: &str,

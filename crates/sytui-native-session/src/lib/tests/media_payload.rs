@@ -1,4 +1,5 @@
 use super::{prelude::*, support::*};
+use sytui_engine::SaturatingFrom;
 use sytui_protocol::{BoundedBytes, Limits, MAX_MEDIA_BYTES};
 
 fn crc32(chunks: &[&[u8]]) -> u32 {
@@ -13,7 +14,7 @@ fn crc32(chunks: &[&[u8]]) -> u32 {
 }
 
 fn chunk(png: &mut Vec<u8>, kind: &[u8; 4], data: &[u8]) {
-    png.extend_from_slice(&(data.len() as u32).to_be_bytes());
+    png.extend_from_slice(&u32::saturating_from(data.len()).to_be_bytes());
     png.extend_from_slice(kind);
     png.extend_from_slice(data);
     png.extend_from_slice(&crc32(&[kind, data]).to_be_bytes());
@@ -43,8 +44,8 @@ fn noise_png(width: u32, height: u32) -> Vec<u8> {
     let blocks = raw.chunks(65_535).collect::<Vec<_>>();
     for (index, block) in blocks.iter().enumerate() {
         zlib.push(u8::from(index + 1 == blocks.len()));
-        zlib.extend_from_slice(&(block.len() as u16).to_le_bytes());
-        zlib.extend_from_slice(&(!(block.len() as u16)).to_le_bytes());
+        zlib.extend_from_slice(&u16::saturating_from(block.len()).to_le_bytes());
+        zlib.extend_from_slice(&(!u16::saturating_from(block.len())).to_le_bytes());
         zlib.extend_from_slice(block);
     }
     zlib.extend_from_slice(&((high << 16) | low).to_be_bytes());

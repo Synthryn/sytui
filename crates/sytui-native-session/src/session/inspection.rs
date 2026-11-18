@@ -462,10 +462,7 @@ impl SessionState {
         }
     }
 
-    #[expect(
-        clippy::map_err_ignore,
-        reason = "the discarded source adds nothing to the returned error"
-    )]
+    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     fn style_inspection_refusal(
         &self,
         query: &NativeStyleInspectionQuery,
@@ -693,10 +690,7 @@ impl NativeSession {
     ///
     /// Returns `InvalidInput` for malformed or unbound targets and
     /// `InvalidState` after disposal.
-    #[expect(
-        clippy::map_err_ignore,
-        reason = "the discarded source adds nothing to the returned error"
-    )]
+    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub fn select_style_inspection_handle(
         &self,
         target: Option<&NativeInputTarget>,
@@ -751,10 +745,7 @@ impl NativeSession {
     ///
     /// Returns `InvalidInput` for malformed identifiers and `Internal` when
     /// the state lock is poisoned.
-    #[expect(
-        clippy::map_err_ignore,
-        reason = "the discarded source adds nothing to the returned error"
-    )]
+    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub fn read_style_inspection_handle(
         &self,
         query: &NativeStyleInspectionQuery,

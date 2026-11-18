@@ -73,10 +73,7 @@ impl NativeState {
         Ok(())
     }
 
-    #[expect(
-        clippy::map_err_ignore,
-        reason = "the discarded source adds nothing to the returned error"
-    )]
+    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     fn reserve(&mut self, row: i32, column: i32, width: u32) -> Result<(), CustomSurfaceError> {
         let width = i32::try_from(width).map_err(|_| {
             CustomSurfaceError::structured(
@@ -242,10 +239,7 @@ fn visible(clip: CustomSurfaceRect, column: i32, row: i32, width: u32) -> bool {
         && column >= clip.column
         && clip_end_column.is_some_and(|end| end_column <= end)
 }
-#[expect(
-    clippy::map_err_ignore,
-    reason = "the discarded source adds nothing to the returned error"
-)]
+#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 fn render_cell(
     cell: &CustomSurfaceCellInput,
     input: &CustomSurfaceRenderInput,
@@ -317,10 +311,7 @@ fn render_cell(
     Ok(())
 }
 
-#[expect(
-    clippy::map_err_ignore,
-    reason = "the discarded source adds nothing to the returned error"
-)]
+#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 fn render_run(
     run: &CustomSurfaceRunInput,
     input: &CustomSurfaceRenderInput,

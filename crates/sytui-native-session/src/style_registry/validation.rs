@@ -86,10 +86,7 @@ pub(super) fn extension_error(error: &StyleExtensionError) -> napi::Error {
     )))
 }
 
-#[expect(
-    clippy::map_err_ignore,
-    reason = "the discarded source adds nothing to the returned error"
-)]
+#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 pub(super) fn parse_value_type(object: &Object<'_>) -> BindingResult<StyleValueType> {
     ensure_record(object, "style value type")?;
     let kind =
@@ -196,10 +193,7 @@ pub(super) fn parse_value_type(object: &Object<'_>) -> BindingResult<StyleValueT
     }
 }
 
-#[expect(
-    clippy::map_err_ignore,
-    reason = "the discarded source adds nothing to the returned error"
-)]
+#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 pub(crate) fn parse_style_value(object: &Object<'_>) -> BindingResult<StyleValue> {
     ensure_record(object, "style initial value")?;
     let kind =

@@ -17,10 +17,7 @@ pub(in crate::session) fn native_hit_regions(
         .collect::<BindingResult<Vec<_>>>()
 }
 
-#[expect(
-    clippy::map_err_ignore,
-    reason = "the discarded source adds nothing to the returned error"
-)]
+#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 pub(in crate::session) fn native_hit_region(
     engine: &Engine,
     region: &NativeGeometryHitRegion,
@@ -226,10 +223,7 @@ pub(in crate::session) fn ensure_hit_witness(
     Ok(())
 }
 
-#[expect(
-    clippy::map_err_ignore,
-    reason = "the discarded source adds nothing to the returned error"
-)]
+#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 pub(in crate::session) fn native_rounded_mask(
     mask: &NativeGeometryMask,
     clip_rect: Option<&crate::NativeGeometryRect>,

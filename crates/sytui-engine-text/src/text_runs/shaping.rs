@@ -31,10 +31,7 @@ impl TextRunBuffer {
     /// # Errors
     ///
     /// Returns an error when the profile, runs, or retained text bounds are invalid.
-    #[expect(
-        clippy::map_err_ignore,
-        reason = "the discarded source adds nothing to the returned error"
-    )]
+    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub fn new(runs: &[TextRun], profile: UnicodeProfile) -> Result<Self, TextRunError> {
         crate::unicode::validate_unicode_profile(profile)
             .map_err(|_| TextRunError::InvalidProfile)?;

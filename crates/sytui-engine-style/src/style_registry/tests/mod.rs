@@ -95,10 +95,7 @@ impl<'a> JsonParser<'a> {
         }
     }
 
-    #[expect(
-        clippy::map_err_ignore,
-        reason = "the discarded source adds nothing to the returned error"
-    )]
+    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     fn string(&mut self) -> Result<String, String> {
         if self.input.get(self.cursor) != Some(&b'"') {
             return Err("JSON string is missing its opening quote".to_owned());
@@ -174,10 +171,7 @@ impl<'a> JsonParser<'a> {
         Err("unterminated JSON string".to_owned())
     }
 
-    #[expect(
-        clippy::map_err_ignore,
-        reason = "the discarded source adds nothing to the returned error"
-    )]
+    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     fn number(&mut self) -> Result<String, String> {
         let start = self.cursor;
         if self.input.get(self.cursor) == Some(&b'-') {

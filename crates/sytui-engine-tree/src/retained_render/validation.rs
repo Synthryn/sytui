@@ -128,10 +128,7 @@ pub(super) fn inherited_background(
     PaintColor::default()
 }
 
-#[expect(
-    clippy::map_err_ignore,
-    reason = "the discarded source adds nothing to the returned error"
-)]
+#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 pub(super) fn computed_style(
     node: &crate::node::RetainedNode,
     placement: &crate::LayoutPlacement,
@@ -344,10 +341,7 @@ fn style_axis(
     }
 }
 
-#[expect(
-    clippy::map_err_ignore,
-    reason = "the discarded source adds nothing to the returned error"
-)]
+#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 fn style_length(
     node: &crate::node::RetainedNode,
     lengths: &PaintLengths,
@@ -383,10 +377,7 @@ fn style_length(
     }
 }
 
-#[expect(
-    clippy::map_err_ignore,
-    reason = "the discarded source adds nothing to the returned error"
-)]
+#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 fn style_u32(node: &crate::node::RetainedNode, key: &str) -> Result<u32, FramePipelineError> {
     match node.styles.get(key) {
         None => Ok(0),
@@ -397,10 +388,7 @@ fn style_u32(node: &crate::node::RetainedNode, key: &str) -> Result<u32, FramePi
     }
 }
 
-#[expect(
-    clippy::map_err_ignore,
-    reason = "the discarded source adds nothing to the returned error"
-)]
+#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 fn style_padding_edge(
     node: &crate::node::RetainedNode,
     lengths: &PaintLengths,
@@ -471,10 +459,7 @@ pub(crate) fn style_border_widths(
     })
 }
 
-#[expect(
-    clippy::map_err_ignore,
-    reason = "the discarded source adds nothing to the returned error"
-)]
+#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 fn style_border_edge(
     node: &crate::node::RetainedNode,
     lengths: &PaintLengths,
@@ -588,10 +573,7 @@ fn parse_hex_color(value: &str) -> Option<PaintColor> {
     ))
 }
 
-#[expect(
-    clippy::map_err_ignore,
-    reason = "the discarded source adds nothing to the returned error"
-)]
+#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 fn style_gradient(
     node: &crate::node::RetainedNode,
     rich_budget: &mut Option<&mut dyn crate::RichStyleBudget>,
@@ -628,10 +610,7 @@ fn style_gradient(
         .map_err(|_| invalid_style(STYLE_GRADIENT, "a typed gradient"))
 }
 
-#[expect(
-    clippy::map_err_ignore,
-    reason = "the discarded source adds nothing to the returned error"
-)]
+#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 fn style_shadow(
     node: &crate::node::RetainedNode,
     chain: &[FilterFn],
@@ -741,10 +720,7 @@ fn snap_zero(value: f64) -> f64 {
     if value.abs() < 1e-9 { 0.0 } else { value }
 }
 
-#[expect(
-    clippy::map_err_ignore,
-    reason = "the discarded source adds nothing to the returned error"
-)]
+#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 pub(super) fn end_point(
     bounds: PaintRect,
     axis: &str,

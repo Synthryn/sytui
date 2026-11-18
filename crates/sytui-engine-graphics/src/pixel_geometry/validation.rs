@@ -450,10 +450,7 @@ impl PixelGeometry {
         }
     }
 
-    #[expect(
-        clippy::map_err_ignore,
-        reason = "the discarded source adds nothing to the returned error"
-    )]
+    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     fn capture_edge_coordinate(&self, target: PixelEdgeTarget) -> Result<i32, PixelGeometryError> {
         let (rect, side) = match target {
             PixelEdgeTarget::Viewport { side } => (self.bounds.device, side),

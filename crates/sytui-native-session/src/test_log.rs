@@ -5,10 +5,7 @@ use std::sync::{Arc, Mutex};
 struct Captured(Arc<Mutex<Vec<u8>>>);
 
 impl Write for Captured {
-    #[expect(
-        clippy::map_err_ignore,
-        reason = "the discarded source adds nothing to the returned error"
-    )]
+    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
         self.0.lock().map_err(|_| std::io::ErrorKind::Other)?.extend_from_slice(buf);
         Ok(buf.len())
@@ -25,10 +22,7 @@ pub(crate) fn records(emit: impl FnOnce()) -> std::io::Result<Vec<String>> {
 }
 
 /// Run `emit` and return the JSON log lines it wrote at `level` and above.
-#[expect(
-    clippy::map_err_ignore,
-    reason = "the discarded source adds nothing to the returned error"
-)]
+#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 pub(crate) fn records_at(
     level: tracing::Level,
     emit: impl FnOnce(),

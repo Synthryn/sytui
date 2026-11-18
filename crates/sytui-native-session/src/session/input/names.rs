@@ -141,10 +141,7 @@ pub(crate) fn parse_composition_phase(phase: &str) -> BindingResult<CompositionP
     }
 }
 
-#[expect(
-    clippy::map_err_ignore,
-    reason = "the discarded source adds nothing to the returned error"
-)]
+#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 pub(crate) fn parse_composition_cursor(cursor: u32) -> BindingResult<usize> {
     usize::try_from(cursor)
         .map_err(|_| BindingError::invalid_input("native composition cursor is out of range"))

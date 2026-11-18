@@ -172,10 +172,7 @@ pub(super) fn write_value(
     Ok(())
 }
 
-#[expect(
-    clippy::map_err_ignore,
-    reason = "the discarded source adds nothing to the returned error"
-)]
+#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 pub(super) fn read_value(
     reader: &mut Reader<'_>,
     value_type: &StyleValueType,

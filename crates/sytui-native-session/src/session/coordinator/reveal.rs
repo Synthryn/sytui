@@ -1,8 +1,8 @@
 //! Reveal the focused node through its scroll owners during a commit.
 
 use sytui_engine::{
-    Engine, FocusGeometry, FocusScrollAdjustment, LayoutNode, LayoutResult, LayoutViewport,
-    MAX_FOCUS_DEPTH, RichStyleBudget, ScrollRevealMove, StyleLocalStateKey,
+    Engine, FocusGeometry, FocusScrollAdjustment, LayoutNode, LayoutResult, MAX_FOCUS_DEPTH,
+    RichStyleBudget, ScrollRevealMove, StyleLocalStateKey,
 };
 use sytui_protocol::{
     BoundedText, CURRENT_PROTOCOL_REVISION, HostHandle, MAX_TEXT_BYTES, Mutation, MutationBatch,
@@ -23,7 +23,7 @@ pub(in crate::session) fn solve_layout(
     viewport: ViewportSnapshot,
     context: &CommitContext,
 ) -> BindingResult<LayoutResult> {
-    let viewport: LayoutViewport = viewport.layout();
+    let viewport = viewport.layout();
     if context.overlays.is_empty() {
         engine.layout(viewport)
     } else {
@@ -177,10 +177,7 @@ fn owner_handle(
         .ok_or_else(|| BindingError::internal("focus scroll owner is not a live retained node"))
 }
 
-#[expect(
-    clippy::map_err_ignore,
-    reason = "the discarded source adds nothing to the returned error"
-)]
+#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 pub(super) fn set_offset(handle: HostHandle, name: &str, offset: u32) -> BindingResult<Mutation> {
     let name = BoundedText::try_from_str(name, MAX_TEXT_BYTES)
         .map_err(|_| BindingError::internal("scroll offset property name is invalid"))?;

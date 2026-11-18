@@ -22,10 +22,7 @@ pub(super) struct NativeFrameEmptyRun {
 /// Group the empty cells of `cells` into style runs.
 ///
 /// A flagged empty cell cannot be rebuilt from a run, so it is an error.
-#[expect(
-    clippy::map_err_ignore,
-    reason = "the discarded source adds nothing to the returned error"
-)]
+#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 pub(crate) fn empty_runs(cells: &[NativeFrameCell]) -> napi::Result<Vec<NativeFrameEmptyRun>> {
     let mut runs: Vec<NativeFrameEmptyRun> = Vec::new();
     for (index, cell) in cells.iter().enumerate() {

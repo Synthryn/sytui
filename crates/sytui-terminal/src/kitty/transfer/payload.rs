@@ -358,10 +358,7 @@ impl KittyTransferPayload {
     ///
     /// Returns [`KittyPayloadError`] when the format, dimensions, stride, or
     /// source bytes are outside the bounded direct-payload contract.
-    #[expect(
-        clippy::map_err_ignore,
-        reason = "the discarded source adds nothing to the returned error"
-    )]
+    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     fn raw(
         format: KittyFormat,
         width: u32,
@@ -588,10 +585,7 @@ impl KittyTransferPayload {
     ///
     /// Returns [`KittyPayloadError::CompressionMalformed`] for invalid zlib
     /// bytes or a decoded length that does not match the original payload.
-    #[expect(
-        clippy::map_err_ignore,
-        reason = "the discarded source adds nothing to the returned error"
-    )]
+    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub fn decompress(&self) -> Result<Vec<u8>, KittyPayloadError> {
         if self.metadata.payload_bytes != self.bytes.len() {
             return Err(KittyPayloadError::CompressionMalformed);
@@ -721,10 +715,7 @@ fn expected_raw_bytes(metadata: KittyPayloadMetadata) -> Result<usize, KittyPayl
     Ok(expected)
 }
 
-#[expect(
-    clippy::map_err_ignore,
-    reason = "the discarded source adds nothing to the returned error"
-)]
+#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 fn clone_bounded(bytes: &[u8]) -> Result<Vec<u8>, KittyPayloadError> {
     validate_opaque_len(bytes.len())?;
     let mut owned = Vec::new();

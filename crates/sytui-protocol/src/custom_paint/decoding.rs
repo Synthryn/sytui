@@ -315,10 +315,7 @@ fn scan_text(bytes: &[u8], cursor: &mut usize, maximum: u32) -> Result<usize, Pr
     Ok(text.len())
 }
 
-#[expect(
-    clippy::map_err_ignore,
-    reason = "the discarded source adds nothing to the returned error"
-)]
+#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 fn read_borrowed_text<'a>(
     bytes: &'a [u8],
     cursor: &mut usize,

@@ -70,6 +70,10 @@ pub enum PointerEvents {
 
 /// One retained region admitted to the native hit map.
 #[derive(Clone, Debug, Eq, PartialEq)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "the flags vary independently; an enum would add states that cannot occur"
+)]
 pub struct HitRegion {
     /// The generation-checked node that receives the event.
     pub target: HostHandle,

@@ -53,10 +53,7 @@ impl NativeSession {
         )
     }
 
-    #[expect(
-        clippy::map_err_ignore,
-        reason = "the discarded source adds nothing to the returned error"
-    )]
+    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     fn submit_mouse_mode_lease_operation_handle(
         &self,
         enabled: bool,
@@ -142,10 +139,7 @@ impl NativeSession {
     /// Returns an error when the text is too large, the session or worker is
     /// unavailable, the terminal is not physical, output recovery is pending, or
     /// the work queue is full.
-    #[expect(
-        clippy::map_err_ignore,
-        reason = "the discarded source adds nothing to the returned error"
-    )]
+    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub fn write_clipboard_text_handle(
         &self,
         text: &str,
@@ -215,10 +209,7 @@ impl NativeSession {
     ///
     /// Returns a binding error when the witness is malformed, the session or
     /// worker is unavailable, output recovery is pending, or the work queue is full.
-    #[expect(
-        clippy::map_err_ignore,
-        reason = "the discarded source adds nothing to the returned error"
-    )]
+    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub fn bind_host_route_witness_handle(
         &self,
         witness: Option<NativeHostRouteWitness>,
@@ -296,10 +287,7 @@ impl NativeSession {
         Ok(true)
     }
 
-    #[expect(
-        clippy::map_err_ignore,
-        reason = "the discarded source adds nothing to the returned error"
-    )]
+    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub(in crate::session) fn ensure_input_admission_available(&self) -> BindingResult<()> {
         let state = self
             .state
@@ -318,10 +306,7 @@ impl NativeSession {
     /// # Errors
     ///
     /// Returns a `BindingError` when the session is disposed, its state is unavailable, or an argument is rejected.
-    #[expect(
-        clippy::map_err_ignore,
-        reason = "the discarded source adds nothing to the returned error"
-    )]
+    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub fn test_advance_motion_clock_handle(&self, millis: u32) -> BindingResult<()> {
         self.state
             .lock()
@@ -334,10 +319,7 @@ impl NativeSession {
     /// # Errors
     ///
     /// Returns a `BindingError` when the session is disposed, its state is unavailable, or an argument is rejected.
-    #[expect(
-        clippy::map_err_ignore,
-        reason = "the discarded source adds nothing to the returned error"
-    )]
+    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub fn is_disposed_handle(&self) -> BindingResult<bool> {
         let state = self
             .state
@@ -349,10 +331,7 @@ impl NativeSession {
     /// # Errors
     ///
     /// Returns a `BindingError` when the session is disposed, its state is unavailable, or an argument is rejected.
-    #[expect(
-        clippy::map_err_ignore,
-        reason = "the discarded source adds nothing to the returned error"
-    )]
+    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub fn ensure_custom_paint_available_handle(&self) -> BindingResult<()> {
         let state = self
             .state
@@ -366,10 +345,7 @@ impl NativeSession {
     }
 
     #[cfg(feature = "napi")]
-    #[expect(
-        clippy::map_err_ignore,
-        reason = "the discarded source adds nothing to the returned error"
-    )]
+    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     fn ensure_motion_available_handle(&self) -> BindingResult<()> {
         let state = self
             .state
@@ -382,10 +358,7 @@ impl NativeSession {
     }
 
     #[cfg(feature = "napi")]
-    #[expect(
-        clippy::map_err_ignore,
-        reason = "the discarded source adds nothing to the returned error"
-    )]
+    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     fn motion_owner_handle(
         &self,
     ) -> BindingResult<std::sync::MutexGuard<'_, Option<MotionOwner<NativeMotionClock>>>> {
@@ -447,10 +420,7 @@ impl NativeSession {
     ///
     /// Returns a `BindingError` when the session is disposed, its state is unavailable, or an argument is rejected.
     #[cfg(feature = "napi")]
-    #[expect(
-        clippy::map_err_ignore,
-        reason = "the discarded source adds nothing to the returned error"
-    )]
+    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub fn poll_motion_handle(&self, maximum: u32) -> BindingResult<Vec<NativeMotionFrame>> {
         self.ensure_motion_available_handle()?;
         let maximum = usize::try_from(maximum).map_err(|_| {

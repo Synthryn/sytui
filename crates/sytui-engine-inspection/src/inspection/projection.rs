@@ -121,10 +121,7 @@ pub(crate) fn plan_program_projection(
 /// Returns a limit error when an allocation fails or the plan no longer
 /// describes the program, and an invalid-input error for a foreign or
 /// uncaptured program. Nothing is retained on failure.
-#[expect(
-    clippy::map_err_ignore,
-    reason = "the discarded source adds nothing to the returned error"
-)]
+#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 pub(crate) fn build_program_projection(
     catalog: &StyleCatalog,
     program: &StyleProgram,
@@ -247,10 +244,7 @@ fn annotate_winner(
         });
 }
 
-#[expect(
-    clippy::map_err_ignore,
-    reason = "the discarded source adds nothing to the returned error"
-)]
+#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 fn canonical() -> Result<&'static StyleCatalog, StyleInspectionError> {
     crate::canonical_style_catalog()
         .map_err(|_| StyleInspectionError::invalid("canonical style catalog is unavailable"))

@@ -283,10 +283,7 @@ impl FocusGeometry {
     /// # Errors
     ///
     /// Returns an error when `target_id` is not present or the geometry is invalid.
-    #[expect(
-        clippy::map_err_ignore,
-        reason = "the discarded source adds nothing to the returned error"
-    )]
+    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub fn scroll_into_view(
         placements: &[LayoutPlacement],
         target_id: u64,
@@ -429,10 +426,7 @@ fn effective_viewport(
         .map(|viewport| viewport.filter(|rect| rect.width > 0 && rect.height > 0))
 }
 
-#[expect(
-    clippy::map_err_ignore,
-    reason = "the discarded source adds nothing to the returned error"
-)]
+#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 fn intersect_rect(
     left: LayoutRect,
     right: LayoutRect,
@@ -468,10 +462,7 @@ fn intersect_rect(
     }))
 }
 
-#[expect(
-    clippy::map_err_ignore,
-    reason = "the discarded source adds nothing to the returned error"
-)]
+#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 fn score(
     source: LayoutRect,
     candidate: LayoutRect,
@@ -513,10 +504,7 @@ fn center(origin: i32, extent: u32) -> Result<i64, FocusGeometryError> {
         .ok_or_else(|| FocusGeometryError::overflow("focus rectangle center overflows"))
 }
 
-#[expect(
-    clippy::map_err_ignore,
-    reason = "the discarded source adds nothing to the returned error"
-)]
+#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 fn axis_gap(
     first_origin: i32,
     first_extent: u32,
@@ -574,10 +562,7 @@ fn reveal_delta(
     })
 }
 
-#[expect(
-    clippy::map_err_ignore,
-    reason = "the discarded source adds nothing to the returned error"
-)]
+#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 fn checked_offset(current: u32, delta: i64) -> Result<u64, FocusGeometryError> {
     let value = i64::from(current)
         .checked_add(delta)
@@ -586,10 +571,7 @@ fn checked_offset(current: u32, delta: i64) -> Result<u64, FocusGeometryError> {
     u64::try_from(value).map_err(|_| FocusGeometryError::overflow("focus scroll offset overflows"))
 }
 
-#[expect(
-    clippy::map_err_ignore,
-    reason = "the discarded source adds nothing to the returned error"
-)]
+#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 fn translate(rect: LayoutRect, delta: FocusScrollDelta) -> Result<LayoutRect, FocusGeometryError> {
     let x = i64::from(rect.x)
         .checked_sub(delta.columns)

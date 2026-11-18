@@ -48,10 +48,7 @@ impl CrossPlaneClipMask {
         Ok(mask)
     }
 
-    #[expect(
-        clippy::map_err_ignore,
-        reason = "the discarded source adds nothing to the returned error"
-    )]
+    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub(super) fn new(
         bounds: PaintRect,
         depth: usize,
@@ -201,10 +198,7 @@ impl CrossPlaneClipMask {
     /// # Errors
     ///
     /// Returns an error when target geometry cannot be intersected safely.
-    #[expect(
-        clippy::map_err_ignore,
-        reason = "the discarded source adds nothing to the returned error"
-    )]
+    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub fn apply_to(&self, surface: &mut crate::RgbaSurface) -> Result<(), CrossPlaneClipError> {
         let target =
             crate::cross_plane_clip::intersect_paint_rects(self.bounds, surface.absolute_bounds())?;

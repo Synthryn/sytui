@@ -72,10 +72,7 @@ impl From<KittyFramingError> for KittyFramePlanError {
     }
 }
 
-#[expect(
-    clippy::map_err_ignore,
-    reason = "the discarded source adds nothing to the returned error"
-)]
+#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 pub(super) fn validate_plan(plan: &KittyFramePlan) -> Result<(), KittyFramePlanError> {
     if plan.geometry.session_generation == 0
         || plan.geometry.route_generation.is_empty()
@@ -363,10 +360,7 @@ pub(super) fn resource_identity(resource: GraphicsResourceKey) -> (u64, u64) {
     (resource.id().get(), resource.generation())
 }
 
-#[expect(
-    clippy::map_err_ignore,
-    reason = "the discarded source adds nothing to the returned error"
-)]
+#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 fn validate_visible_destination(
     plan: &KittyFramePlan,
     placement: &KittyFramePlacement,

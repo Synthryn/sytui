@@ -32,34 +32,22 @@ pub(super) fn required<'a>(fields: &'a BTreeMap<&str, &str>, key: &str) -> Resul
     fields.get(key).copied().ok_or_else(|| format!("capture field {key:?} is missing"))
 }
 
-#[expect(
-    clippy::map_err_ignore,
-    reason = "the discarded source adds nothing to the returned error"
-)]
+#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 pub(super) fn parse_u16(fields: &BTreeMap<&str, &str>, key: &str) -> Result<u16, String> {
     required(fields, key)?.parse().map_err(|_| format!("capture field {key:?} is not u16"))
 }
 
-#[expect(
-    clippy::map_err_ignore,
-    reason = "the discarded source adds nothing to the returned error"
-)]
+#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 pub(super) fn parse_u32(fields: &BTreeMap<&str, &str>, key: &str) -> Result<u32, String> {
     required(fields, key)?.parse().map_err(|_| format!("capture field {key:?} is not u32"))
 }
 
-#[expect(
-    clippy::map_err_ignore,
-    reason = "the discarded source adds nothing to the returned error"
-)]
+#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 pub(super) fn parse_u64(fields: &BTreeMap<&str, &str>, key: &str) -> Result<u64, String> {
     required(fields, key)?.parse().map_err(|_| format!("capture field {key:?} is not u64"))
 }
 
-#[expect(
-    clippy::map_err_ignore,
-    reason = "the discarded source adds nothing to the returned error"
-)]
+#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 pub(super) fn parse_hex(value: &str) -> Result<Vec<u8>, String> {
     if value.len() % 2 != 0 {
         return Err(format!("hex value {value:?} has odd length"));

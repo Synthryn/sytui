@@ -222,10 +222,7 @@ pub(super) fn require_style_authoring_revision(
     Ok(())
 }
 
-#[expect(
-    clippy::map_err_ignore,
-    reason = "the discarded source adds nothing to the returned error"
-)]
+#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 pub(super) fn usize_from_u32(value: u32) -> Result<usize, ProtocolError> {
     usize::try_from(value).map_err(|_| CodecError::LengthOverflow.into())
 }

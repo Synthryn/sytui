@@ -220,10 +220,7 @@ impl StyleLength {
     /// # Errors
     ///
     /// Returns [`StyleUnitErrorKind::InvalidValue`] for negative values.
-    #[expect(
-        clippy::map_err_ignore,
-        reason = "the discarded source adds nothing to the returned error"
-    )]
+    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub fn try_cells(value: i64) -> Result<Self, StyleUnitError> {
         let value = u32::try_from(value)
             .map_err(|_| StyleUnitError::invalid("cell length must be non-negative"))?;
@@ -241,10 +238,7 @@ impl StyleLength {
     ///
     /// Returns [`StyleUnitErrorKind::InvalidValue`] for negative values and
     /// [`StyleUnitErrorKind::LimitExceeded`] above the canonical bound.
-    #[expect(
-        clippy::map_err_ignore,
-        reason = "the discarded source adds nothing to the returned error"
-    )]
+    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub fn try_percent(value: i64) -> Result<Self, StyleUnitError> {
         let value = u32::try_from(value)
             .map_err(|_| StyleUnitError::invalid("percentage must be non-negative"))?;
@@ -261,10 +255,7 @@ impl StyleLength {
     /// # Errors
     ///
     /// Returns an error for negative or oversized values.
-    #[expect(
-        clippy::map_err_ignore,
-        reason = "the discarded source adds nothing to the returned error"
-    )]
+    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub fn try_pixel_logical(value: i64) -> Result<Self, StyleUnitError> {
         let value = u32::try_from(value)
             .map_err(|_| StyleUnitError::invalid("logical pixels must be non-negative"))?;
@@ -282,10 +273,7 @@ impl StyleLength {
     /// # Errors
     ///
     /// Returns an error for zero, negative, or oversized weights.
-    #[expect(
-        clippy::map_err_ignore,
-        reason = "the discarded source adds nothing to the returned error"
-    )]
+    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub fn try_fraction(value: i64) -> Result<Self, StyleUnitError> {
         let value = u32::try_from(value)
             .map_err(|_| StyleUnitError::invalid("fraction weight must be positive"))?;
@@ -305,10 +293,7 @@ impl StyleLength {
     /// # Errors
     ///
     /// Returns an error for negative or oversized percentages.
-    #[expect(
-        clippy::map_err_ignore,
-        reason = "the discarded source adds nothing to the returned error"
-    )]
+    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub fn try_viewport(axis: StyleUnitAxis, basis_points: i64) -> Result<Self, StyleUnitError> {
         let basis_points = u32::try_from(basis_points)
             .map_err(|_| StyleUnitError::invalid("viewport percentage must be non-negative"))?;
@@ -325,10 +310,7 @@ impl StyleLength {
     /// # Errors
     ///
     /// Returns an error for negative or oversized percentages.
-    #[expect(
-        clippy::map_err_ignore,
-        reason = "the discarded source adds nothing to the returned error"
-    )]
+    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub fn try_container(axis: StyleUnitAxis, basis_points: i64) -> Result<Self, StyleUnitError> {
         let basis_points = u32::try_from(basis_points)
             .map_err(|_| StyleUnitError::invalid("container percentage must be non-negative"))?;

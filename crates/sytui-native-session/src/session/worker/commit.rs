@@ -40,10 +40,7 @@ use output::*;
     clippy::too_many_lines,
     reason = "Commit execution keeps candidate rendering and bounded output publication atomic."
 )]
-#[expect(
-    clippy::map_err_ignore,
-    reason = "the discarded source adds nothing to the returned error"
-)]
+#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 pub(crate) fn execute_commit(
     state: &Arc<Mutex<SessionState>>,
     signal: &Arc<Condvar>,

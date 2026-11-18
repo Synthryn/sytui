@@ -57,10 +57,7 @@ impl KittyPixelGeometry {
     ///
     /// A zero-area clip clears visibility; otherwise the clip is intersected
     /// with the already retained destination visibility.
-    #[expect(
-        clippy::map_err_ignore,
-        reason = "the discarded source adds nothing to the returned error"
-    )]
+    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub(crate) fn with_clip(mut self, clip: KittyPixelRect) -> Result<Self, KittyCropError> {
         if !clip.is_non_empty() {
             self.visible_destination = None;
@@ -74,10 +71,7 @@ impl KittyPixelGeometry {
 
     /// Attach visibility resolved by the engine without importing the engine
     /// crate into the terminal crate.
-    #[expect(
-        clippy::map_err_ignore,
-        reason = "the discarded source adds nothing to the returned error"
-    )]
+    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub(crate) fn with_resolved_visibility(
         mut self,
         visible: Option<ClipRect>,
@@ -380,10 +374,7 @@ fn edges(rect: KittyPixelRect) -> Result<(i64, i64, i64, i64), KittyCropError> {
     Ok((x, y, right, bottom))
 }
 
-#[expect(
-    clippy::map_err_ignore,
-    reason = "the discarded source adds nothing to the returned error"
-)]
+#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 fn clamp_source_crop(
     resource: crate::GraphicsDimensions,
     crop: Option<CropRect>,
@@ -416,10 +407,7 @@ fn clamp_source_crop(
     )))
 }
 
-#[expect(
-    clippy::map_err_ignore,
-    reason = "the discarded source adds nothing to the returned error"
-)]
+#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 fn map_visible_to_source(
     source: CropRect,
     destination: KittyPixelRect,
@@ -460,10 +448,7 @@ fn map_visible_to_source(
     )))
 }
 
-#[expect(
-    clippy::map_err_ignore,
-    reason = "the discarded source adds nothing to the returned error"
-)]
+#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 fn scaled_floor(offset: i64, extent: i64, source_extent: u32) -> Result<u64, KittyCropError> {
     let offset = u128::try_from(offset).map_err(|_| KittyCropError::ArithmeticOverflow)?;
     let extent = u128::try_from(extent).map_err(|_| KittyCropError::ArithmeticOverflow)?;
@@ -472,10 +457,7 @@ fn scaled_floor(offset: i64, extent: i64, source_extent: u32) -> Result<u64, Kit
     u64::try_from(numerator / extent).map_err(|_| KittyCropError::ArithmeticOverflow)
 }
 
-#[expect(
-    clippy::map_err_ignore,
-    reason = "the discarded source adds nothing to the returned error"
-)]
+#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 fn scaled_ceil(offset: i64, extent: i64, source_extent: u32) -> Result<u64, KittyCropError> {
     let offset = u128::try_from(offset).map_err(|_| KittyCropError::ArithmeticOverflow)?;
     let extent = u128::try_from(extent).map_err(|_| KittyCropError::ArithmeticOverflow)?;
@@ -494,10 +476,7 @@ fn ceil_div(value: i64, divisor: i64) -> Result<i64, KittyCropError> {
     Ok(-negated.div_euclid(divisor))
 }
 
-#[expect(
-    clippy::map_err_ignore,
-    reason = "the discarded source adds nothing to the returned error"
-)]
+#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 fn cell_footprint(
     visible: KittyPixelRect,
     cell: CellDimensions,
@@ -512,10 +491,7 @@ fn cell_footprint(
     Ok(TerminalPlacementGeometry::new(x, y, columns, rows))
 }
 
-#[expect(
-    clippy::map_err_ignore,
-    reason = "the discarded source adds nothing to the returned error"
-)]
+#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 fn cell_span(start: i64, end: i64, cell: u32) -> Result<u32, KittyCropError> {
     let end_cell = ceil_div(end, i64::from(cell))?;
     let start_cell = floor_div(start, i64::from(cell));

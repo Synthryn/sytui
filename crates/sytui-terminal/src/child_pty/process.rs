@@ -139,10 +139,7 @@ pub(super) struct PosixChildState {
 
 #[cfg(unix)]
 impl ChildPtyProcess for PosixChildProcess {
-    #[expect(
-        clippy::map_err_ignore,
-        reason = "the discarded source adds nothing to the returned error"
-    )]
+    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     fn try_wait(&mut self) -> io::Result<Option<ChildPtyExit>> {
         use std::os::unix::process::ExitStatusExt;
 
@@ -210,10 +207,7 @@ struct PosixChildKiller {
 
 #[cfg(unix)]
 impl ChildPtyKiller for PosixChildKiller {
-    #[expect(
-        clippy::map_err_ignore,
-        reason = "the discarded source adds nothing to the returned error"
-    )]
+    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     fn kill(&self) -> io::Result<()> {
         let mut state = self
             .state

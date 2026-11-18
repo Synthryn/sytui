@@ -194,9 +194,17 @@ impl PathSink for Outline {
     fn line_to(&mut self, x: f32, y: f32) {
         self.0.line_to(x, y);
     }
+    #[expect(
+        clippy::similar_names,
+        reason = "path control points and color channels use the conventional parallel short names"
+    )]
     fn quad_to(&mut self, cx0: f32, cy0: f32, x: f32, y: f32) {
         self.0.quad_to(cx0, cy0, x, y);
     }
+    #[expect(
+        clippy::similar_names,
+        reason = "path control points and color channels use the conventional parallel short names"
+    )]
     fn curve_to(&mut self, cx0: f32, cy0: f32, cx1: f32, cy1: f32, x: f32, y: f32) {
         self.0.cubic_to(cx0, cy0, cx1, cy1, x, y);
     }

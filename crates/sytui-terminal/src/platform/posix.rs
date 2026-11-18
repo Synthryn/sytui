@@ -199,10 +199,7 @@ impl PhysicalTerminalIo {
     ///
     /// Returns [`TerminalAdapterError::NotTerminal`] when this adapter has
     /// already been closed.
-    #[expect(
-        clippy::map_err_ignore,
-        reason = "the discarded source adds nothing to the returned error"
-    )]
+    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub fn push_input(&self, bytes: &[u8]) -> Result<(), TerminalAdapterError> {
         let mut state = self.state.lock().map_err(|_| TerminalAdapterError::CapabilityProbe)?;
         if state.closed {
@@ -218,10 +215,7 @@ impl PhysicalTerminalIo {
     ///
     /// Returns [`TerminalAdapterError::CapabilityProbe`] when adapter state
     /// cannot be locked.
-    #[expect(
-        clippy::map_err_ignore,
-        reason = "the discarded source adds nothing to the returned error"
-    )]
+    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub fn close(&self) -> Result<(), TerminalAdapterError> {
         let mut state = self.state.lock().map_err(|_| TerminalAdapterError::CapabilityProbe)?;
         state.closed = true;
@@ -230,10 +224,7 @@ impl PhysicalTerminalIo {
 }
 
 impl TerminalIo for PhysicalTerminalIo {
-    #[expect(
-        clippy::map_err_ignore,
-        reason = "the discarded source adds nothing to the returned error"
-    )]
+    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     fn read(&mut self, buffer: &mut [u8]) -> Result<usize, TerminalIoError> {
         let mut state = self.state.lock().map_err(|_| TerminalIoError::Failed)?;
         if state.closed {
@@ -252,10 +243,7 @@ impl TerminalIo for PhysicalTerminalIo {
         if count == 0 { Err(TerminalIoError::Closed) } else { Ok(count) }
     }
 
-    #[expect(
-        clippy::map_err_ignore,
-        reason = "the discarded source adds nothing to the returned error"
-    )]
+    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     fn write(&mut self, bytes: &[u8]) -> Result<usize, TerminalIoError> {
         let mut state = self.state.lock().map_err(|_| TerminalIoError::Failed)?;
         if state.closed {
@@ -264,10 +252,7 @@ impl TerminalIo for PhysicalTerminalIo {
         state.output.write(bytes).map_err(|error| map_io_error(&error))
     }
 
-    #[expect(
-        clippy::map_err_ignore,
-        reason = "the discarded source adds nothing to the returned error"
-    )]
+    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     fn flush(&mut self) -> Result<(), TerminalIoError> {
         let mut state = self.state.lock().map_err(|_| TerminalIoError::Failed)?;
         if state.closed {
@@ -284,10 +269,7 @@ impl TerminalPlatform for PhysicalTerminalPlatform {
             .map_or_else(|_| TerminalCapabilities::unavailable(), |state| state.capabilities)
     }
 
-    #[expect(
-        clippy::map_err_ignore,
-        reason = "the discarded source adds nothing to the returned error"
-    )]
+    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     fn size(&self) -> Result<TerminalSize, PlatformError> {
         let state = self.state.lock().map_err(|_| PlatformError::Failed)?;
         if state.closed {
@@ -296,10 +278,7 @@ impl TerminalPlatform for PhysicalTerminalPlatform {
         query_size(&state.input, &state.output).map_err(|_| PlatformError::Failed)
     }
 
-    #[expect(
-        clippy::map_err_ignore,
-        reason = "the discarded source adds nothing to the returned error"
-    )]
+    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     fn enable_raw_mode(&mut self) -> Result<(), PlatformError> {
         let mut state = self.state.lock().map_err(|_| PlatformError::Failed)?;
         if state.closed {
@@ -323,10 +302,7 @@ impl TerminalPlatform for PhysicalTerminalPlatform {
         Ok(())
     }
 
-    #[expect(
-        clippy::map_err_ignore,
-        reason = "the discarded source adds nothing to the returned error"
-    )]
+    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     fn disable_raw_mode(&mut self) -> Result<(), PlatformError> {
         let mut state = self.state.lock().map_err(|_| PlatformError::Failed)?;
         if !state.raw_mode {
@@ -339,10 +315,7 @@ impl TerminalPlatform for PhysicalTerminalPlatform {
         Ok(())
     }
 
-    #[expect(
-        clippy::map_err_ignore,
-        reason = "the discarded source adds nothing to the returned error"
-    )]
+    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     fn enter_alternate_screen(&mut self) -> Result<(), PlatformError> {
         let mut state = self.state.lock().map_err(|_| PlatformError::Failed)?;
         if state.closed {
@@ -356,10 +329,7 @@ impl TerminalPlatform for PhysicalTerminalPlatform {
         Ok(())
     }
 
-    #[expect(
-        clippy::map_err_ignore,
-        reason = "the discarded source adds nothing to the returned error"
-    )]
+    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     fn leave_alternate_screen(&mut self) -> Result<(), PlatformError> {
         let mut state = self.state.lock().map_err(|_| PlatformError::Failed)?;
         if !state.alternate_screen {
@@ -400,10 +370,7 @@ fn query_size(input: &Stdin, output: &Stdout) -> Result<TerminalSize, TerminalAd
 /// The descriptor is made nonblocking for the write and the sequence either
 /// completes within [`CONTROL_WRITE_DEADLINE`] or fails, so restoration can
 /// still reach termios when the terminal no longer drains.
-#[expect(
-    clippy::map_err_ignore,
-    reason = "the discarded source adds nothing to the returned error"
-)]
+#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 fn write_control(output: &mut Stdout, bytes: &[u8]) -> Result<(), PlatformError> {
     let original = fcntl_getfl(&*output).map_err(|_| PlatformError::Failed)?;
     let mut nonblocking = original;

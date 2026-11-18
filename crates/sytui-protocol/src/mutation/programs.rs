@@ -267,10 +267,7 @@ fn put_u32(bytes: &mut Vec<u8>, value: u32) {
     bytes.extend_from_slice(&value.to_le_bytes());
 }
 
-#[expect(
-    clippy::map_err_ignore,
-    reason = "the discarded source adds nothing to the returned error"
-)]
+#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 fn put_len(bytes: &mut Vec<u8>, length: usize) -> Result<(), ProtocolError> {
     put_u32(bytes, u32::try_from(length).map_err(|_| CodecError::LengthOverflow)?);
     Ok(())

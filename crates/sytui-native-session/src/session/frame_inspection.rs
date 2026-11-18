@@ -210,10 +210,7 @@ impl NativeSession {
     ///
     /// Returns `InvalidState` after disposal and `Internal` when the state
     /// lock is poisoned.
-    #[expect(
-        clippy::map_err_ignore,
-        reason = "the discarded source adds nothing to the returned error"
-    )]
+    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub fn enable_frame_inspection_handle(&self, enabled: bool) -> BindingResult<()> {
         let mut state = self
             .state
@@ -237,10 +234,7 @@ impl NativeSession {
     ///
     /// Returns `InvalidInput` for malformed identifiers and `Internal` when
     /// the state lock is poisoned.
-    #[expect(
-        clippy::map_err_ignore,
-        reason = "the discarded source adds nothing to the returned error"
-    )]
+    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub fn read_frame_inspection_handle(
         &self,
         query: &NativeFrameInspectionQuery,

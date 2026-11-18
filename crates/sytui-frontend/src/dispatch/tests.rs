@@ -7,37 +7,25 @@ use sytui_protocol::{
 
 use super::*;
 
-#[expect(
-    clippy::map_err_ignore,
-    reason = "the discarded source adds nothing to the returned error"
-)]
+#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 fn text(value: &str) -> Result<BoundedText, CallbackRegistryError> {
     BoundedText::try_from_str(value, sytui_protocol::MAX_TEXT_BYTES)
         .map_err(|_| CallbackRegistryError::InvalidInput("test text is out of bounds"))
 }
 
-#[expect(
-    clippy::map_err_ignore,
-    reason = "the discarded source adds nothing to the returned error"
-)]
+#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 fn token(value: u64) -> Result<CallbackToken, CallbackRegistryError> {
     CallbackToken::new(value)
         .map_err(|_| CallbackRegistryError::InvalidInput("test token must be non-zero"))
 }
 
-#[expect(
-    clippy::map_err_ignore,
-    reason = "the discarded source adds nothing to the returned error"
-)]
+#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 fn sequence(value: u64) -> Result<EventSequence, CallbackRegistryError> {
     EventSequence::new(value)
         .map_err(|_| CallbackRegistryError::InvalidInput("test sequence must be non-zero"))
 }
 
-#[expect(
-    clippy::map_err_ignore,
-    reason = "the discarded source adds nothing to the returned error"
-)]
+#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 fn target(session: u64, node: u64) -> Result<HostHandle, CallbackRegistryError> {
     Ok(HostHandle::new(
         SessionId::new(session).map_err(|_| CallbackRegistryError::InvalidInput("test session"))?,
@@ -63,10 +51,7 @@ fn key(
     })
 }
 
-#[expect(
-    clippy::map_err_ignore,
-    reason = "the discarded source adds nothing to the returned error"
-)]
+#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 fn pointer(seq: u64, target: HostHandle) -> Result<SemanticEvent, CallbackRegistryError> {
     Ok(SemanticEvent::Pointer {
         sequence: sequence(seq)?,
@@ -110,10 +95,7 @@ fn key_and_command_tokens_share_one_owner_callback() -> Result<(), CallbackRegis
 }
 
 #[test]
-#[expect(
-    clippy::map_err_ignore,
-    reason = "the discarded source adds nothing to the returned error"
-)]
+#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 fn pointer_and_focus_target_bindings_route_in_order() -> Result<(), CallbackRegistryError> {
     let dispatcher = SemanticDispatcher::new();
     let calls = Rc::new(RefCell::new(Vec::new()));
@@ -435,10 +417,7 @@ fn in_flight_self_removal_before_panic_keeps_target_state_consistent()
 }
 
 #[test]
-#[expect(
-    clippy::map_err_ignore,
-    reason = "the discarded source adds nothing to the returned error"
-)]
+#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 fn staged_replacement_preserves_same_target_binding() -> Result<(), CallbackRegistryError> {
     let dispatcher = SemanticDispatcher::new();
     let target = target(1, 26)?;
@@ -502,10 +481,7 @@ fn per_dispatch_bound_cannot_exceed_pending_bound() {
 }
 
 #[test]
-#[expect(
-    clippy::map_err_ignore,
-    reason = "the discarded source adds nothing to the returned error"
-)]
+#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 fn stale_and_foreign_token_targets_fail_before_callback_invocation()
 -> Result<(), CallbackRegistryError> {
     let session =

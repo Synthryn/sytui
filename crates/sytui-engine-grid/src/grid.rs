@@ -398,10 +398,7 @@ impl GridPlanner {
     ///
     /// Returns an error before sizing work for malformed tracks, unsupported
     /// context-dependent units, bounds, or checked arithmetic failures.
-    #[expect(
-        clippy::map_err_ignore,
-        reason = "the discarded source adds nothing to the returned error"
-    )]
+    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub fn plan(
         &self,
         tracks: &[GridTrack],

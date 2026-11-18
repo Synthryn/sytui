@@ -166,7 +166,7 @@ fn is_known_key(key: u8) -> bool {
     )
 }
 
-#[expect(clippy::map_err_ignore, reason = "the discarded source adds nothing to the returned error")]
+#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 fn validate_custom(key: u8, value: &[u8]) -> Result<(), KittyCommandError> {
     // Format and compression are typed fields.  Keeping their custom spellings
     // out prevents typed/custom mixtures from bypassing cross-field checks; the
@@ -221,7 +221,7 @@ fn validate_custom(key: u8, value: &[u8]) -> Result<(), KittyCommandError> {
     }
 }
 
-#[expect(clippy::map_err_ignore, reason = "the discarded source adds nothing to the returned error")]
+#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 fn validate_custom_id(key: u8, text: &str) -> Result<(), KittyCommandError> {
     let value = text.parse::<u64>().map_err(|_| KittyCommandError::InvalidField { key })?;
     if value == 0 {
