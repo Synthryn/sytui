@@ -536,6 +536,30 @@ fn sized(label: &str, cells: i64, px: Option<i64>, pixel_route: bool) -> Engine 
 }
 
 #[test]
+fn a_text_shadow_is_a_pixel_copy_under_the_glyphs_offset_down() {
+    let red = sytui_protocol::StylePaintColor::Rgba { red: 255, green: 0, blue: 0, alpha: 255 };
+    let shadow = sytui_protocol::StyleShadowValue::new(0, 4, 0, 0, red).expect("shadow");
+    let shadowed = [white(), ("textShadow", PropertyValue::Shadow(Some(shadow)))];
+
+    let mut plain = card(&[white()]);
+    assert!(frame(&mut plain).graphics().placements().is_empty(), "no shadow: cell text");
+
+    let mut engine = card(&shadowed);
+    let frame = frame(&mut engine);
+    let surface = text_surface(&frame);
+    let lowest = |wanted: fn([u8; 4]) -> bool| {
+        (0..surface.height())
+            .flat_map(|y| (0..surface.width()).map(move |x| (x, y)))
+            .filter(|&(x, y)| wanted(pixel(surface, x, y)))
+            .map(|(_, y)| y)
+            .max()
+    };
+    let glyph = lowest(|p| p[3] > 200 && p[1] > 200 && p[2] > 200).expect("white glyph pixels");
+    let copy = lowest(|p| p[3] > 200 && p[0] > 200 && p[1] < 60 && p[2] < 60);
+    assert!(copy.expect("red shadow pixels") > glyph, "the shadow sits below the glyphs");
+}
+
+#[test]
 fn on_the_cell_route_no_text_size_changes_the_layout() {
     for (class, cells, px) in SIZES {
         let mut engine = sized("Hello", cells, px, false);

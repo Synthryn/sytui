@@ -128,6 +128,8 @@ struct TextPaint {
     request: FontRequest,
     /// Display size in whole cell multiples.
     size: u32,
+    /// `text-shadow`: logical-pixel offset and color of one hard-edged copy under the glyphs.
+    shadow: Option<(i32, i32, [u8; 4])>,
 }
 
 /// The terminal's default foreground and background as pixels draw them.
@@ -187,7 +189,23 @@ fn text_paint(state: &EngineState, node: &crate::node::RetainedNode) -> TextPain
         approximate: style.reverse || style.foreground == AnsiColor::Default,
         request,
         size,
+        shadow: text_shadow(node, color),
     }
+}
+
+/// The node's glyph shadow. Blur is not applied: the copy is crisp. A shadow color the pixels
+/// cannot name (the terminal default) is the glyph color at half strength.
+fn text_shadow(node: &crate::node::RetainedNode, glyph: [u8; 4]) -> Option<(i32, i32, [u8; 4])> {
+    let Some(PropertyValue::Shadow(Some(value))) = node.styles.get("textShadow") else {
+        return None;
+    };
+    let color = match value.color() {
+        sytui_protocol::StylePaintColor::Rgba { red, green, blue, alpha } => {
+            [red, green, blue, alpha]
+        }
+        _ => [glyph[0], glyph[1], glyph[2], 128],
+    };
+    Some((value.offset_x(), value.offset_y(), color))
 }
 
 /// The face a node's text is drawn in: its authored family and weight, else a
@@ -230,7 +248,8 @@ pub(super) fn has_display_typography(node: &crate::node::RetainedNode) -> bool {
         node.styles.get("fontFamily"),
         Some(PropertyValue::Text(name)) if name.as_str() != "sans"
     );
-    weight || family || display_size(&node.styles) > 1 || glyph_scale(&node.styles) != 1.0
+    let shadow = matches!(node.styles.get("textShadow"), Some(PropertyValue::Shadow(Some(_))));
+    weight || family || shadow || display_size(&node.styles) > 1 || glyph_scale(&node.styles) != 1.0
 }
 
 /// Whether terminal cells could not show this text exactly, so a surface that
@@ -513,10 +532,26 @@ impl<'a> TextRaster<'a> {
                     - (shaped.ascent() + shaped.descent()) * device_scale)
                     / 2.0
                 + shaped.ascent() * device_scale;
+            let x = i32::try_from(left + inset).unwrap_or(i32::MAX);
+            let y = i32::saturating_from(baseline.round());
+            let offset = |logical: i32| {
+                i32::saturating_from((f32::saturating_from(logical) * device_scale).round())
+            };
+            let shadow = paint.shadow.and_then(|(dx, dy, color)| {
+                rasterize(atlas, &shaped, color, device_scale).map(|layer| (dx, dy, layer))
+            });
+            if let Some((dx, dy, layer)) = shadow {
+                canvas.draw_text(
+                    &layer,
+                    x.saturating_add(offset(dx)).saturating_add(layer.origin_x),
+                    y.saturating_add(offset(dy)).saturating_add(layer.origin_y),
+                    mask,
+                );
+            }
             canvas.draw_text(
                 &image,
-                i32::try_from(left + inset).unwrap_or(i32::MAX).saturating_add(image.origin_x),
-                (i32::saturating_from(baseline.round())).saturating_add(image.origin_y),
+                x.saturating_add(image.origin_x),
+                y.saturating_add(image.origin_y),
                 mask,
             );
         }

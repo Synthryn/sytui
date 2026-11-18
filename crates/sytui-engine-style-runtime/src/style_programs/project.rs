@@ -275,6 +275,21 @@ fn retained_shadow(shadow: &Shadow) -> Option<(StyleShadowValue, bool)> {
     Some((value, shadow.inset))
 }
 
+/// Appends `drop-shadow()` layers after the `box-shadow` layers: both are one blurred, offset
+/// copy under the box, so a drop shadow takes the next free layer. A layer past the last slot
+/// is not retained.
+fn append_drop_shadows(out: &mut Projection, drop_shadows: &[&Shadow]) {
+    let free: Vec<_> = SHADOW_KEYS
+        .iter()
+        .filter(|(key, _)| !matches!(out.styles.get(*key), Some(PropertyValue::Shadow(Some(_)))))
+        .collect();
+    for (shadow, (key, inset_key)) in drop_shadows.iter().zip(free) {
+        let Some((value, inset)) = retained_shadow(shadow) else { continue };
+        out.styles.insert((*key).to_owned(), PropertyValue::Shadow(Some(value)));
+        out.styles.insert((*inset_key).to_owned(), PropertyValue::Bool(inset));
+    }
+}
+
 /// Retained key of a lowered key whose value is retained as lowered length text.
 const fn length_key(key: &str) -> Option<&'static str> {
     Some(match key.as_bytes() {
@@ -340,6 +355,7 @@ const fn keyword_key(key: &str) -> Option<&'static str> {
 /// Project winners (one declaration per lowered key) onto retained keys.
 pub fn project_winners<'a>(winners: impl Iterator<Item = &'a LoweredDeclaration>) -> Projection {
     let mut out = Projection::default();
+    let mut drop_shadows: Vec<&Shadow> = Vec::new();
     let mut emphasis = [false; 6];
     let mut has_emphasis = false;
     let mut corners = [None::<i64>; 4];
@@ -532,9 +548,24 @@ pub fn project_winners<'a>(winners: impl Iterator<Item = &'a LoweredDeclaration>
                 None => None,
             },
             LoweredValue::Filter(list) => {
+                drop_shadows.extend(&list.drop_shadows);
                 if !list.functions.is_empty() {
                     out.styles.extend(text(list.to_text()).map(|v| ("filter".to_owned(), v)));
                 }
+                continue;
+            }
+            // A glyph shadow keeps its first drawable layer; the pixel route draws it, cells do not.
+            LoweredValue::Shadows(shadows) if key == "text-shadow" => {
+                let layer = shadows.iter().filter(|shadow| !shadow.inset).find_map(retained_shadow);
+                let value = layer.map(|(value, _)| value);
+                if value.is_none() && !shadows.is_empty() {
+                    out.unretained.push((
+                        declaration.program_id,
+                        key,
+                        format!("{:?}", declaration.value),
+                    ));
+                }
+                out.styles.insert("textShadow".to_owned(), PropertyValue::Shadow(value));
                 continue;
             }
             LoweredValue::Shadows(shadows) if shadows.is_empty() => {
@@ -576,6 +607,7 @@ pub fn project_winners<'a>(winners: impl Iterator<Item = &'a LoweredDeclaration>
             )),
         }
     }
+    append_drop_shadows(&mut out, &drop_shadows);
     if corners.iter().all(|corner| corner.is_some() && *corner == corners[0]) {
         out.styles.extend(corners[0].map(|px| ("radius".to_owned(), PropertyValue::Integer(px))));
     } else {

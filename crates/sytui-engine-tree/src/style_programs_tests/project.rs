@@ -3,8 +3,9 @@ use sytui_protocol::PropertyValue;
 
 use crate::project_winners;
 use crate::style_css::{
-    Color, Gradient, GradientKind, GradientStop, InterpolationSpace, Length, LengthExpr, LengthSum,
-    LinearDirection, LoweredDeclaration, LoweredValue, RadialShape, Rgba, Shadow,
+    Color, FilterList, Gradient, GradientKind, GradientStop, InterpolationSpace, Length,
+    LengthExpr, LengthSum, LinearDirection, LoweredDeclaration, LoweredValue, RadialShape, Rgba,
+    Shadow,
 };
 
 fn declaration(key: &'static str, value: LoweredValue) -> LoweredDeclaration {
@@ -183,6 +184,52 @@ fn shadows_project_the_first_layer_and_none_clears_it() {
     let none = declaration("box-shadow", LoweredValue::Shadows(Vec::new()));
     let projection = project_winners([&none].into_iter());
     assert_eq!(projection.styles.get("shadow"), Some(&PropertyValue::Shadow(None)));
+}
+
+#[test]
+fn drop_shadows_take_the_layers_after_the_box_shadows() {
+    let layer =
+        |y, blur| Shadow { inset: false, x: 0.0, y, blur, spread: 0.0, color: rgba(0, 0, 0, 31) };
+    let drop = declaration(
+        "filter",
+        LoweredValue::Filter(FilterList {
+            drop_shadows: vec![layer(3.0, 3.0)],
+            ..Default::default()
+        }),
+    );
+    let alone = project_winners([&drop].into_iter());
+    let Some(PropertyValue::Shadow(Some(shadow))) = alone.styles.get("shadow") else {
+        panic!("a drop shadow alone fills the first layer: {:?}", alone.styles);
+    };
+    assert_eq!((shadow.offset_y(), shadow.blur_radius()), (3, 3));
+    assert!(!alone.styles.contains_key("filter"), "no colour function: no retained filter");
+
+    let md = declaration("box-shadow", LoweredValue::Shadows(vec![layer(4.0, 6.0)]));
+    let both = project_winners([&drop, &md].into_iter());
+    let layers: Vec<_> = ["shadow", "shadow-layer-1"]
+        .map(|key| match both.styles.get(key) {
+            Some(PropertyValue::Shadow(Some(shadow))) => shadow.offset_y(),
+            other => panic!("{key}: {other:?}"),
+        })
+        .into();
+    assert_eq!(layers, [4, 3], "the box shadow keeps its layer, the drop shadow follows");
+}
+
+#[test]
+fn text_shadow_retains_its_first_layer_and_none_clears_it() {
+    let layer =
+        |y| Shadow { inset: false, x: 1.0, y, blur: 2.0, spread: 0.0, color: rgba(0, 0, 0, 38) };
+    let sm = declaration("text-shadow", LoweredValue::Shadows(vec![layer(1.0), layer(2.0)]));
+    let projection = project_winners([&sm].into_iter());
+    let Some(PropertyValue::Shadow(Some(shadow))) = projection.styles.get("textShadow") else {
+        panic!("typed text shadow: {:?}", projection.styles);
+    };
+    assert_eq!((shadow.offset_x(), shadow.offset_y()), (1, 1));
+    assert!(!projection.styles.contains_key("shadow"), "a glyph shadow is not a box shadow");
+
+    let none = declaration("text-shadow", LoweredValue::Shadows(Vec::new()));
+    let projection = project_winners([&none].into_iter());
+    assert_eq!(projection.styles.get("textShadow"), Some(&PropertyValue::Shadow(None)));
 }
 
 #[test]

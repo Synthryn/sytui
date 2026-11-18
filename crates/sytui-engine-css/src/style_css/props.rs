@@ -183,7 +183,7 @@ const TEXT_WRAP: &[(&str, &str)] =
 
 /// Lower one declaration. `Ok(vec![])` is returned only for a consumed property with nothing to
 /// retain: the documented `-webkit-box-orient: vertical` companion and the neutral values of
-/// the route-limited effects (`mix-blend-mode: normal`, `text-shadow: none`, ...).
+/// the route-limited effects (`mix-blend-mode: normal`, ...).
 #[expect(clippy::too_many_lines, reason = "one flat property table")]
 pub(super) fn lower_property(property: &str, tokens: &[Tok]) -> Res<Fields> {
     if let Some((family, targets)) = box_property(property) {
@@ -444,10 +444,7 @@ pub(super) fn lower_property(property: &str, tokens: &[Tok]) -> Res<Fields> {
             matches!(tokens, [Tok::Ident(word)] if word == "normal"),
             "mix-blend-mode needs per-pixel blending of the element with its backdrop",
         ),
-        "text-shadow" => route_limited(
-            is_none(tokens),
-            "text-shadow needs sub-cell glyph offsets; cells draw glyphs on the grid",
-        ),
+        "text-shadow" => one("text-shadow", LoweredValue::Shadows(parse_shadows(tokens)?)),
         other => fail(
             Reason::UnsupportedProperty,
             format!("property `{other}` is outside the C3.1 lowering set"),

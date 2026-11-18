@@ -2,17 +2,19 @@
 //!
 //! A `filter` applies to the element and everything it paints, so the colour functions lower to a
 //! per-subtree colour transform applied to foreground, background, border, gradient and shadow
-//! colours. `blur()` and `drop-shadow()` need sub-cell pixels the cell route does not have; they are
-//! recorded in [`FilterList::limited`] and reported as `SYTUI_STYLE_ROUTE_LIMITED`.
+//! colours. `blur()` needs sub-cell pixels the cell route does not have; it is recorded in
+//! [`FilterList::limited`] and reported as `SYTUI_STYLE_ROUTE_LIMITED`. `drop-shadow()` is
+//! lowered to box-shadow layers (see [`FilterList::drop_shadows`]).
 //!
 //! The matrices and transfer functions are the ones of
 //! <https://www.w3.org/TR/filter-effects-1/#filter-functions>; every function works on
 //! non-premultiplied sRGB channels in `0..=1` and clamps its result.
 use super::{
     color::angle_degrees,
+    paint::parse_shadows,
     props::number,
     tokens::Tok,
-    value::{Res, invalid},
+    value::{Res, Shadow, invalid},
 };
 
 /// Upper bound on the functions of one retained chain (a node's own plus its ancestors').
@@ -44,7 +46,10 @@ pub enum FilterFn {
 pub struct FilterList {
     /// Colour functions, applied first to last.
     pub functions: Vec<FilterFn>,
-    /// Names of the functions without a cell form (`blur`, `drop-shadow`).
+    /// The `drop-shadow()` layers, first to last. They are drawn as box shadows: the engine
+    /// has no alpha silhouette to cast from, so the shadow follows the element's box.
+    pub drop_shadows: Vec<Shadow>,
+    /// Names of the functions without a cell form (`blur`).
     pub limited: Vec<&'static str>,
 }
 
@@ -146,7 +151,11 @@ pub(super) fn parse_filter(tokens: &[Tok]) -> Res<FilterList> {
                 continue;
             }
             "drop-shadow" => {
-                list.limited.push("drop-shadow");
+                let shadows = parse_shadows(args)?;
+                if shadows.iter().any(|shadow| shadow.inset || shadow.spread != 0.0) {
+                    return invalid("drop-shadow() takes no `inset` and no spread radius");
+                }
+                list.drop_shadows.extend(shadows);
                 continue;
             }
             other => return invalid(format!("`{other}()` is not a filter function")),
@@ -287,6 +296,12 @@ mod tests {
         let list = parse_filter(&tokenize("blur(8px) grayscale(1)").expect("t")).expect("f");
         assert_eq!(list.limited, ["blur"]);
         assert_eq!(list.functions, [FilterFn::Grayscale(1.0)]);
+        let shadowed =
+            parse_filter(&tokenize("drop-shadow(0 3px 3px rgb(0 0 0 / .12))").expect("t"))
+                .expect("f");
+        assert!(shadowed.limited.is_empty());
+        assert_eq!([shadowed.drop_shadows[0].y, shadowed.drop_shadows[0].blur], [3.0, 3.0]);
+        parse_filter(&tokenize("drop-shadow(0 3px 3px 2px red)").expect("t")).unwrap_err();
         assert!(parse_filter(&tokenize("none").expect("t")).expect("f").functions.is_empty());
         parse_filter(&tokenize("brightness(-1)").expect("t")).unwrap_err();
     }

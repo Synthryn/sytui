@@ -620,18 +620,27 @@ fn filters_lower_colour_functions_and_report_route_limited_effects() -> TestResu
     );
     assert_eq!(set.diagnostics.len(), 1);
     assert_eq!(set.diagnostics[0].reason.code(), "SYTUI_STYLE_ROUTE_LIMITED");
-    for (property, css) in [
-        ("backdrop-filter", "blur(12px)"),
-        ("mix-blend-mode", "multiply"),
-        ("text-shadow", "0 1px 0 red"),
-    ] {
+    // `drop-shadow()` is drawn (as a box shadow layer), so it is not route-limited.
+    let set = lower(&[("filter", "drop-shadow(0 3px 3px rgb(0 0 0 / .12))")]);
+    assert!(set.diagnostics.is_empty());
+    assert!(
+        matches!(value(&set, "filter")?, LoweredValue::Filter(list) if list.drop_shadows.len() == 1)
+    );
+    for (property, css) in [("backdrop-filter", "blur(12px)"), ("mix-blend-mode", "multiply")] {
         let set = lower(&[(property, css)]);
         assert!(set.declarations.is_empty(), "{property}");
         assert_eq!(set.diagnostics[0].reason, Reason::RouteLimited, "{property}");
     }
-    for (property, css) in [("mix-blend-mode", "normal"), ("text-shadow", "none")] {
-        let set = lower(&[(property, css)]);
-        assert!(set.declarations.is_empty() && set.diagnostics.is_empty(), "{property}");
+    let set = lower(&[("mix-blend-mode", "normal")]);
+    assert!(set.declarations.is_empty() && set.diagnostics.is_empty());
+    // `text-shadow` is drawn on the pixel route: it lowers to shadow layers, `none` to none.
+    for (css, layers) in [("0 1px 1px red", 1), ("none", 0)] {
+        let set = lower(&[("text-shadow", css)]);
+        assert!(set.diagnostics.is_empty(), "{css}");
+        assert!(
+            matches!(value(&set, "text-shadow")?, LoweredValue::Shadows(list) if list.len() == layers),
+            "{css}"
+        );
     }
     assert!(lower(&[("isolation", "isolate")]).diagnostics.is_empty());
     Ok(())

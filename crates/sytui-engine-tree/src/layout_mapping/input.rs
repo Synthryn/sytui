@@ -636,6 +636,7 @@ impl LayoutMapper {
                 | "fontFamily"
                 | "fontSize"
                 | "fontPx"
+                | "textShadow"
                 | "textPolicy" => {}
                 _ => {
                     return Err(LayoutMappingError::invalid(format!(
