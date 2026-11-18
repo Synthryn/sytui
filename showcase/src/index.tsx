@@ -268,7 +268,7 @@ export function Showcase(props: ShowcaseProps = {}): ReactElement {
   return (
     <ThemeProvider theme={tokens[mode]} mode={THEME_INFO[mode].scheme}>
       <div className="flex flex-col h-full w-full bg-background text-foreground">
-        <div className="flex flex-row items-center gap-2 px-2 mb-1">
+        <div className="flex flex-row items-center gap-2 px-3 pt-1 mb-1">
           {narrow ? (
             <Button
               size="sm"
@@ -276,13 +276,11 @@ export function Showcase(props: ShowcaseProps = {}): ReactElement {
               aria-label="Menu"
               onPress={() => setMenuOpen(!menuOpen)}
             >
-              {`${ICON.menu} Menu`}
+              {cramped ? ICON.menu : `${ICON.menu} Menu`}
             </Button>
           ) : null}
           {tiny ? null : (
-            <div
-              className={`flex flex-row items-center ${cramped ? "" : "px-3"} ${narrow ? "" : NAV_WIDTH}`}
-            >
+            <div className={`flex flex-row items-center ${narrow ? "" : `px-3 ${NAV_WIDTH}`}`}>
               <Heading level={1} className="text-foreground font-bold">
                 {narrow || cramped ? "SyTUI" : "SyTUI showcase"}
               </Heading>
@@ -296,7 +294,7 @@ export function Showcase(props: ShowcaseProps = {}): ReactElement {
               if (first !== undefined) open(first);
             }}
             pageKey={pageKey}
-            short={columns < 32}
+            short={narrow}
           />
           {tiny ? null : (
             <Toolbar aria-label="Appearance" className="flex flex-row gap-1">
