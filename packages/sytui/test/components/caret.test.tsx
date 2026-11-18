@@ -180,3 +180,30 @@ describe("caret follows selection and focus", () => {
     expect(view.cursor()).toMatchObject({ row: first.row + 1, column: 3, visible: true });
   });
 });
+
+describe("caret at the right screen edge", () => {
+  afterEach(unmountAll);
+
+  it("TextField: text that fills the row keeps the caret on the screen, after the last character", async () => {
+    const view = await mount(
+      h(TextField, { defaultValue: "abcdefgh" }, h(Label, null, "Name"), h(Input)),
+      { ...SIZE, columns: 12 },
+    );
+    await view.user.keyboard("{Tab}");
+    const cursor = view.cursor();
+    expect(cursor.visible).toBe(true);
+    expect(cursor.column).toBeLessThan(12);
+    expect(textBeforeCaret(view).endsWith("abcdefgh")).toBe(true);
+  });
+
+  it("TextArea: a line that fills the row keeps the caret on the screen", async () => {
+    const view = await mount(
+      h(TextField, { defaultValue: "abcdefgh" }, h(Label, null, "Notes"), h(TextArea)),
+      { ...SIZE, columns: 12 },
+    );
+    await view.user.keyboard("{Tab}{End}");
+    const cursor = view.cursor();
+    expect(cursor.visible).toBe(true);
+    expect(cursor.column).toBeLessThan(12);
+  });
+});
