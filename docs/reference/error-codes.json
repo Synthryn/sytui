@@ -1235,8 +1235,8 @@
     "code": "SYTUI_SCHEMA_VALIDATION_FAILED",
     "area": "SCHEMA",
     "file": "packages/sytui/src/core/accessibility-bridge.ts",
-    "message": ",       operation: ",
-    "remedy": "send a bounded versioned accessibility bridge message"
+    "message": ",     operation: ",
+    "remedy": "refresh the projection before sending the native action"
   },
   {
     "code": "SYTUI_SESSION_CLOSED",
