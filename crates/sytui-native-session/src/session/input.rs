@@ -1,3 +1,4 @@
+use super::input_coalesce::coalesce_pointer_motion;
 use super::types::*;
 use super::worker::*;
 use super::*;
@@ -110,6 +111,7 @@ impl NativeSession {
                 }
                 unread = &unread[parsed.accepted_bytes..];
             }
+            coalesce_pointer_motion(&mut parsed_events, &mut offsets);
             let events = assemble_input(parsed_events, offsets, &mut assembler)?;
             let terminal_input_invalidates_graphics = !events.is_empty();
             let next_deadline_generation =

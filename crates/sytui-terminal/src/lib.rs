@@ -273,9 +273,10 @@ pub use lifecycle::{
     SessionError, TerminalSession, WritePolicy, WriteReceipt,
 };
 pub use motion::{
-    DEFAULT_MOTION_DEADLINE_ENTRIES, MAX_MOTION_TRANSITION_PROPERTIES, MOTION_FRAME_INTERVAL_MS,
-    MotionCommitResult, MotionFrame, MotionHandle, MotionOwner, MotionOwnerError, MotionStart,
-    MotionStartRequest, MotionTransitionValue,
+    DEFAULT_MOTION_DEADLINE_ENTRIES, HIGH_LATENCY_MOTION_FRAME_INTERVAL_MS,
+    MAX_MOTION_TRANSITION_PROPERTIES, MOTION_FRAME_INTERVAL_MS, MotionCommitResult, MotionFrame,
+    MotionHandle, MotionOwner, MotionOwnerError, MotionStart, MotionStartRequest,
+    MotionTransitionValue,
 };
 pub use platform::{
     PhysicalTerminal, PhysicalTerminalIo, PhysicalTerminalPlatform, TerminalAdapterError,

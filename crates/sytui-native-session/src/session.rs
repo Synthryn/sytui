@@ -7,6 +7,7 @@ mod frame_conversion;
 mod frame_inspection;
 mod input;
 mod input_caret;
+mod input_coalesce;
 mod input_parser;
 mod inspection;
 mod output;

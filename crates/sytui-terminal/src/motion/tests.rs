@@ -48,6 +48,23 @@ fn request(policy: MotionPolicy) -> MotionStartRequest {
 }
 
 #[test]
+fn a_high_latency_route_paces_frames_at_its_own_interval() {
+    let mut owner = MotionOwner::new(FakeClock::new(0), 4, 1)
+        .expect("owner")
+        .with_frame_interval_ms(HIGH_LATENCY_MOTION_FRAME_INTERVAL_MS);
+    let start = owner.start(request(MotionPolicy::Full)).expect("start").expect("active");
+    let initial = owner
+        .commit_frame(start.handle(), start.frame().sequence(), 1, true)
+        .expect("initial commit");
+    assert_eq!(initial.next_wake_micros(), Some(HIGH_LATENCY_MOTION_FRAME_INTERVAL_MS * 1_000));
+    // A 100 ms transition at 50 ms steps is a start, a midpoint and the final frame.
+    owner.deadlines.clock().advance_millis(HIGH_LATENCY_MOTION_FRAME_INTERVAL_MS);
+    let midpoint = owner.poll().expect("midpoint");
+    assert_eq!(midpoint.len(), 1);
+    assert!(!midpoint[0].is_final());
+}
+
+#[test]
 fn initial_commit_acceptance_arms_monotonic_frames_until_final() {
     let clock = FakeClock::new(0);
     let mut owner = MotionOwner::new(clock, 4, 1).expect("owner");

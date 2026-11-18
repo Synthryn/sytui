@@ -139,3 +139,44 @@ describe("caret at the end of the text", () => {
     expect(textBeforeCaret(view)).toMatch(/\S$/u);
   });
 });
+
+describe("caret follows selection and focus", () => {
+  afterEach(unmountAll);
+
+  it("TextField: extending the selection moves the caret to the selection's moving end", async () => {
+    const field = h(TextField, { defaultValue: "abcd" }, h(Label, null, "Name"), h(Input));
+    expect(
+      await caretAfter(field, ["{Home}", "{Shift>}{ArrowRight}{ArrowRight}{/Shift}"]),
+    ).toMatchObject({
+      column: 4,
+      visible: true,
+    });
+  });
+
+  it("TextField: the caret is gone once focus leaves the field", async () => {
+    const view = await mount(
+      h(
+        "div",
+        null,
+        h(TextField, { defaultValue: "abcd" }, h(Label, null, "Name"), h(Input)),
+        h(Button, null, "Next"),
+      ),
+      { ...SIZE, columns: 40 },
+    );
+    await view.user.keyboard("{Tab}");
+    expect(view.cursor().visible).toBe(true);
+    await view.user.keyboard("{Tab}");
+    expect(view.cursor().visible).toBe(false);
+  });
+
+  it("TextArea: the caret follows Enter onto the next line", async () => {
+    const view = await mount(
+      h(TextField, { defaultValue: "ab" }, h(Label, null, "Notes"), h(TextArea)),
+      { ...SIZE, columns: 40 },
+    );
+    await view.user.keyboard("{Tab}");
+    const first = view.cursor();
+    await view.user.keyboard("{Enter}c");
+    expect(view.cursor()).toMatchObject({ row: first.row + 1, column: 3, visible: true });
+  });
+});

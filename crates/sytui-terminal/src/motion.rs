@@ -20,6 +20,9 @@ pub const MAX_MOTION_TRANSITION_PROPERTIES: usize = sytui_engine::MAX_MOTION_PRO
 pub const DEFAULT_MOTION_DEADLINE_ENTRIES: usize = 64;
 /// Target cadence for non-terminal transition samples.
 pub const MOTION_FRAME_INTERVAL_MS: u64 = 16;
+/// Pause between animation frames on a high-latency route (SSH, Mosh): every frame crosses the
+/// link, so fewer, larger steps keep the picture current instead of queueing behind the wire.
+pub const HIGH_LATENCY_MOTION_FRAME_INTERVAL_MS: u64 = 50;
 const MICROS_PER_MILLISECOND: u64 = 1_000;
 
 /// Opaque identity for one retained transition issue.
@@ -293,6 +296,7 @@ pub struct MotionOwner<C> {
     next_generation: u64,
     next_sequence: u64,
     session_epoch: u64,
+    frame_interval_ms: u64,
     closed: bool,
 }
 
@@ -318,8 +322,16 @@ impl<C: MonotonicClock> MotionOwner<C> {
             next_generation: 1,
             next_sequence: 1,
             session_epoch,
+            frame_interval_ms: MOTION_FRAME_INTERVAL_MS,
             closed: false,
         })
+    }
+
+    /// Pace animation frames at `interval_ms` instead of the default display-frame cadence.
+    #[must_use]
+    pub const fn with_frame_interval_ms(mut self, interval_ms: u64) -> Self {
+        self.frame_interval_ms = interval_ms;
+        self
     }
 
     /// Return the number of retained transitions, including pending commits.
@@ -570,7 +582,7 @@ impl<C: MonotonicClock> MotionOwner<C> {
             });
         }
         let now = self.now_micros();
-        let delay = next_delay_micros(timing, started_at_micros, now)?;
+        let delay = next_delay_micros(timing, started_at_micros, now, self.frame_interval_ms)?;
         let token = self.deadlines.schedule(delay, DeadlineKind::Animation)?;
         let Some(timeline) = self.timelines.get_mut(&handle.id) else {
             self.deadlines.cancel(token);
@@ -709,6 +721,7 @@ fn next_delay_micros(
     timing: MotionTiming,
     started_at_micros: u64,
     now_micros: u64,
+    interval: u64,
 ) -> Result<u64, MotionOwnerError> {
     let elapsed_ms = elapsed_millis(started_at_micros, now_micros);
     let delay = u64::from(timing.delay_ms());
@@ -718,7 +731,6 @@ fn next_delay_micros(
             .checked_mul(MICROS_PER_MILLISECOND)
             .ok_or(MotionOwnerError::Deadline(DeadlineError::Overflow));
     }
-    let interval = MOTION_FRAME_INTERVAL_MS;
     let Some(repeat) = timing.repeat().count_value().map(u64::from) else {
         return interval
             .checked_mul(MICROS_PER_MILLISECOND)

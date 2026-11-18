@@ -373,7 +373,14 @@ impl NativeSession {
                     sytui_terminal::DEFAULT_MOTION_DEADLINE_ENTRIES,
                     1,
                 )
-                .map_err(motion_owner_error)?,
+                .map_err(motion_owner_error)?
+                .with_frame_interval_ms(
+                    if crate::terminal::is_high_latency_route(crate::config::is_present) {
+                        sytui_terminal::HIGH_LATENCY_MOTION_FRAME_INTERVAL_MS
+                    } else {
+                        sytui_terminal::MOTION_FRAME_INTERVAL_MS
+                    },
+                ),
             );
         }
         Ok(owner)

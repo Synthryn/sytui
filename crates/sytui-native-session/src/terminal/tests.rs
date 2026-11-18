@@ -1,6 +1,7 @@
 mod bench;
 mod color_space;
 mod graphics;
+mod high_latency;
 mod incremental;
 mod output;
 mod placeholder_tint;
