@@ -94,6 +94,7 @@
   "shadow-blue-500/50": "works",
   "inset-shadow-sm": "works",
   "opacity-50": "works",
+  "drop-shadow-md": "works",
   "bg-linear-to-r": "works",
   "from-blue-500": "works",
   "via-purple-500": "works",

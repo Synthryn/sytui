@@ -57,8 +57,8 @@
   "line-clamp-2": "works",
   "visible": "works",
   "invisible": "works",
-  "text-sm": "no effect",
-  "text-xl": "no effect",
+  "text-sm": "works",
+  "text-xl": "works",
   "font-bold": "works",
   "font-mono": "works",
   "italic": "works",
@@ -101,8 +101,8 @@
   "inset-shadow-sm": "works",
   "opacity-50": "works",
   "mix-blend-multiply": "rejected",
-  "drop-shadow-md": "rejected",
-  "text-shadow-sm": "rejected",
+  "drop-shadow-md": "works",
+  "text-shadow-sm": "works",
   "bg-linear-to-r": "works",
   "from-blue-500": "works",
   "via-purple-500": "works",
@@ -163,5 +163,5 @@
   "p-4!": "works",
   "-translate-x-2": "works",
   "*:p-2": "works",
-  "**:text-sm": "no effect"
+  "**:text-sm": "partial"
 }

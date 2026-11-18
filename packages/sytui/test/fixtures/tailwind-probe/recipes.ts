@@ -127,7 +127,7 @@ function legacyProbe(row: Row, name: string): { probe: string; first: boolean; c
           ? "paint"
           : "geometry";
   let probe = PROBE;
-  const first = /^(?:flex-1|grow|basis-|self-|order-|col-span-)/u.test(name);
+  const first = /^(?:flex-1|grow|basis-|self-|order-|col-span-|text-shadow)/u.test(name);
   if (/^w-|^max-w-|^min-w-/u.test(name)) probe = probe.replace("w-[160px]", "");
   // CSS ignores aspect-ratio when both width and height are definite.
   if (/^h-|^size-|^aspect-/u.test(name)) probe = probe.replace("h-[128px]", "");

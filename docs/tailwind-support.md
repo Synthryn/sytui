@@ -23,8 +23,8 @@ the pixels of the placed images. Rows marked `works` are held by a regression te
 The probe detects a change, not its fidelity: it cannot tell an exact rendering from an
 approximated one (rounded corners drawn with cell glyphs count as `works`).
 
-- Cell route: 150 works, 3 partial, 14 no effect, 1 rejected, 17 not probed, 2 n/a.
-- Kitty route: 142 works, 4 partial, 7 no effect, 12 rejected, 20 not probed, 2 n/a.
+- Cell route: 151 works, 3 partial, 13 no effect, 1 rejected, 17 not probed, 2 n/a.
+- Kitty route: 146 works, 5 partial, 4 no effect, 10 rejected, 20 not probed, 2 n/a.
 
 ## Spacing
 
@@ -118,8 +118,8 @@ approximated one (rounded corners drawn with cell glyphs count as `works`).
 
 | Utility | Cell route | Kitty route | Note |
 | --- | --- | --- | --- |
-| `text-sm` | no effect | no effect | Cell: font-size is accepted without effect on the cell route. |
-| `text-xl` | no effect | no effect | Cell: font-size is accepted without effect on the cell route. |
+| `text-sm` | no effect | works | Cell: font-size is accepted without effect on the cell route. |
+| `text-xl` | no effect | works | Cell: font-size is accepted without effect on the cell route. |
 | `font-bold` | works | works |  |
 | `font-mono` | no effect | works | Cell: font-family is accepted without effect on the cell route. |
 | `italic` | works | works |  |
@@ -180,8 +180,8 @@ approximated one (rounded corners drawn with cell glyphs count as `works`).
 | `inset-shadow-sm` | works | works |  |
 | `opacity-50` | works | works |  |
 | `mix-blend-multiply` | no effect | rejected | Cell: mix-blend-mode has no cell representation. |
-| `drop-shadow-md` | no effect | rejected | Cell: filter: drop-shadow() has no cell representation. |
-| `text-shadow-sm` | no effect | rejected | Cell: text-shadow has no cell representation. |
+| `drop-shadow-md` | works | works |  |
+| `text-shadow-sm` | no effect | works | Cell: text-shadow has no cell representation. |
 
 ## Gradients
 
@@ -311,4 +311,4 @@ approximated one (rounded corners drawn with cell glyphs count as `works`).
 | `p-4!` | works | works |  |
 | `-translate-x-2` | not probed | works | Cell: Transforms are not executed on this route yet. |
 | `*:p-2` | works | works |  |
-| `**:text-sm` | no effect | no effect | Cell: font-size is accepted without effect on the cell route. |
+| `**:text-sm` | no effect | partial | Cell: font-size is accepted without effect on the cell route. |
