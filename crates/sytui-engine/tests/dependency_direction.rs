@@ -239,19 +239,20 @@ fn manifests_have_no_host_or_framework_dependencies() {
                 "{name}: forbidden dependency {forbidden}"
             );
         }
-        // The text crate's test-time dependency verifies the downloaded Unicode conformance
-        // corpus; the facade's decodes images in its integration tests.
-        let allowed = match name {
-            "sytui-engine-text" => "sha2",
-            "sytui-engine" => "png",
-            _ => "",
+        // The text crate's test-time dependencies verify the downloaded Unicode conformance
+        // corpus and drive its property tests; the facade's decodes images in its integration
+        // tests.
+        let allowed: &[&str] = match name {
+            "sytui-engine-text" => &["sha2", "proptest"],
+            "sytui-engine" => &["png"],
+            _ => &[],
         };
         let unexpected: Vec<&str> = package
             .dependencies
             .iter()
             .filter(|dependency| match dependency.kind.as_deref() {
                 None => false,
-                Some("dev") => dependency.name != allowed,
+                Some("dev") => !allowed.contains(&dependency.name.as_str()),
                 Some(_) => true,
             })
             .map(|dependency| dependency.name.as_str())
