@@ -175,9 +175,9 @@ impl GraphicsFrameResource {
 
     /// Consume one bounded engine surface under explicit graphics bounds.
     ///
-    /// A surface of one uniform colour (a translucent scrim) is retained as a
-    /// 1x1 resource: the terminal scales it over the placement's destination,
-    /// so a full-screen dim uploads 4 bytes instead of the whole screen.
+    /// The surface keeps its own size even when it is one uniform colour: a terminal
+    /// that scales a small image up over its destination blurs it toward transparent
+    /// edges, so a flat fill (a scrim, a focused row) is never shrunk to a 1x1 resource.
     ///
     /// # Errors
     ///
@@ -188,8 +188,7 @@ impl GraphicsFrameResource {
         budget: GraphicsBudget,
     ) -> Result<Self, GraphicsFramePlanError> {
         budget.validate().map_err(GraphicsFramePlanError::budget)?;
-        let mut width = surface.width();
-        let mut height = surface.height();
+        let (width, height) = (surface.width(), surface.height());
         let byte_len = surface.data().len();
         let pixels =
             budget.check_dimensions(width, height).map_err(GraphicsFramePlanError::budget)?;
@@ -207,18 +206,7 @@ impl GraphicsFrameResource {
                 "graphics frame resources require an image paint reference",
             ));
         }
-        let mut rgba = surface.into_data();
-        let uniform = rgba.len() > crate::RGBA_BYTES_PER_PIXEL
-            && rgba
-                .as_chunks::<{ crate::RGBA_BYTES_PER_PIXEL }>()
-                .0
-                .iter()
-                .all(|pixel| pixel == &rgba[..crate::RGBA_BYTES_PER_PIXEL]);
-        if uniform {
-            rgba.truncate(crate::RGBA_BYTES_PER_PIXEL);
-            width = 1;
-            height = 1;
-        }
+        let rgba = surface.into_data();
         Ok(Self { resource, width, height, rgba: Arc::from(rgba) })
     }
 
@@ -272,5 +260,26 @@ impl GraphicsFramePlan {
     /// is exceeded.
     pub fn preflight_in_flight_uploads(&self, count: usize) -> Result<(), GraphicsFramePlanError> {
         self.budget.check_in_flight_uploads(count).map_err(GraphicsFramePlanError::budget)
+    }
+}
+
+#[cfg(test)]
+#[expect(clippy::expect_used, reason = "Test fixtures fail immediately on setup errors.")]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_uniform_surface_keeps_its_size() {
+        // A terminal blurs a small image scaled up over its box, so a flat fill is never a 1x1 resource.
+        let mut surface = RgbaSurface::new(160_u32, 16_u32).expect("surface");
+        surface.fill([52, 52, 58, 255]);
+        let resource = GraphicsFrameResource::from_surface_owned_with_budget(
+            PaintResourceRef::image(1, 1).expect("image resource"),
+            surface,
+            GraphicsBudget::default_budget(),
+        )
+        .expect("resource");
+        assert_eq!((resource.width(), resource.height()), (160, 16));
+        assert_eq!(resource.byte_len(), 160 * 16 * 4);
     }
 }

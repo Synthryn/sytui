@@ -203,10 +203,10 @@ fn opening_a_dialog_uploads_only_the_dialog_and_scrim() {
     let closed = frame(&mut engine, Vec::new());
     let open = frame(&mut engine, overlays());
     let (count, bytes) = uploads(&closed, &open);
-    let scrim = surface_bytes(&open, 1, 1);
+    let scrim = surface_bytes(&open, 480, 192);
     let dialog = surface_bytes(&open, 240, 96);
-    assert_eq!(scrim, 4, "the uniform scrim is one 1x1 resource the terminal scales");
-    assert_eq!(surface_bytes(&open, 480, 192), 0, "no full-screen scrim pixels are retained");
+    assert_eq!(surface_bytes(&open, 1, 1), 0, "no flat fill is shrunk to a 1x1 resource");
+    assert_eq!(scrim, 480 * 192 * 4, "the scrim keeps the size it covers, so it is never scaled");
     assert_eq!(dialog, 240 * 96 * 4, "the dialog is one card surface");
     assert_eq!((count, bytes), (2, scrim + dialog));
     for resource in closed.graphics().resources() {

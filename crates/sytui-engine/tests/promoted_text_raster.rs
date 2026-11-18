@@ -111,10 +111,6 @@ fn frame(engine: &mut Engine) -> CommittedFrame {
 
 /// The straight-alpha RGBA of the surface pixel at card-relative (`x`, `y`).
 fn pixel(resource: &GraphicsFrameResource, x: u32, y: u32) -> [u8; 4] {
-    // A uniform surface is retained as one pixel the terminal scales.
-    if resource.rgba().len() == 4 {
-        return resource.rgba().try_into().expect("uniform pixel");
-    }
     let offset = ((y * resource.width() + x) * 4) as usize;
     resource.rgba()[offset..offset + 4].try_into().expect("pixel")
 }

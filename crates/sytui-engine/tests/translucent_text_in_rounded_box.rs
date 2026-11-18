@@ -155,12 +155,8 @@ fn alphas_over(frame: &CommittedFrame, row: usize, column: usize) -> Vec<u8> {
                 {
                     continue;
                 }
-                // A uniform surface is retained as one pixel the terminal scales.
-                let offset = if resource.rgba().len() == 4 {
-                    0
-                } else {
-                    usize::try_from((y * i64::from(resource.width()) + x) * 4).expect("offset")
-                };
+                let offset =
+                    usize::try_from((y * i64::from(resource.width()) + x) * 4).expect("offset");
                 alphas.push(resource.rgba()[offset + 3]);
             }
         }

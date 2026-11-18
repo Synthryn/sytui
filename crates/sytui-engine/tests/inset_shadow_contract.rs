@@ -104,9 +104,6 @@ fn render(offset_x: i32, spread: u32, alpha: u8, blur_radius: u32) -> (u32, Vec<
 
 fn pixel(surface: &(u32, Vec<u8>), x: u32, y: u32) -> [u8; 4] {
     let (width, rgba) = surface;
-    if rgba.len() == 4 {
-        return rgba[..].try_into().expect("uniform pixel");
-    }
     let index = usize::try_from((y * width + x) * 4).expect("index");
     rgba[index..index + 4].try_into().expect("pixel")
 }

@@ -177,12 +177,7 @@ fn image_pixels(frame: &CommittedFrame, x: u32, y: u32) -> Vec<[u8; 4]> {
             .iter()
             .find(|resource| resource.resource() == placement.resource())
             .expect("placement resource");
-        // A uniform surface is retained as one pixel the terminal scales.
-        let offset = if resource.rgba().len() == 4 {
-            0
-        } else {
-            usize::try_from((y * i64::from(resource.width()) + x) * 4).expect("offset")
-        };
+        let offset = usize::try_from((y * i64::from(resource.width()) + x) * 4).expect("offset");
         let pixel = &resource.rgba()[offset..offset + 4];
         pixels.push([pixel[0], pixel[1], pixel[2], pixel[3]]);
     }
