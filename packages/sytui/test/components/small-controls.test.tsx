@@ -189,6 +189,28 @@ describe("Tag chip, keycap, toggle, breadcrumbs", () => {
     expect(view.cell("Ada").background).not.toEqual(button.cell("Ada").background);
   });
 
+  it("a removable tag shows its remove control on the chip, on the same row as its text", async () => {
+    const view = await mount(
+      h(
+        TagGroup,
+        { "aria-label": "t", onRemove: () => undefined },
+        h(TagList, null, h(Tag, { id: "a" }, "Ada", h(Button, { slot: "remove" }, "×"))),
+      ),
+      OPTIONS,
+    );
+    const text = view.getByText("Ada");
+    const remove = view.getByText("×");
+    expect(remove.row).toBe(text.row);
+    const line = String(
+      view
+        .frame()
+        .split("\n")
+        .find((row) => row.includes("Ada")),
+    );
+    expect(line.indexOf("×")).toBeGreaterThan(line.indexOf("Ada"));
+    expect(view.cell("×").background).toEqual(view.cell("Ada").background);
+  });
+
   it("a keycap sits in a muted box and takes only its label width", async () => {
     const view = await mount(h(Keyboard, null, "Ctrl K"), OPTIONS);
     expect(view.cell("Ctrl K").background).not.toBeNull();

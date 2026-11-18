@@ -152,7 +152,12 @@ const ListBoxOption = memo(function ListBoxOption(props: {
               provide(ButtonContext, {
                 slots: {
                   [DEFAULT_SLOT]: {},
-                  drag: { ...dnd.dragButtonProps(node.key), size: "sm", excludeFromTabOrder: true },
+                  drag: {
+                    ...dnd.dragButtonProps(node.key),
+                    variant: "quiet",
+                    size: "sm",
+                    excludeFromTabOrder: true,
+                  },
                 },
               }),
             ],

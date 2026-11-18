@@ -30,6 +30,8 @@ import {
   names,
   selectedNames,
 } from "./list-support.ts";
+import { componentThemeCss } from "../../src/components/shared/tokens.ts";
+import { boxOf } from "./layout-support.ts";
 import { mount, unmountAll, type Mounted } from "./support.ts";
 import { omitUndefined } from "../../src/runtime/optional.ts";
 
@@ -41,11 +43,7 @@ const content =
   (label: string) =>
   (values: TreeItemRenderProps): ReactElement[] => [
     values.hasChildItems
-      ? h(
-          Button,
-          { key: "chevron", slot: "chevron", className: "flex" },
-          values.isExpanded ? "-" : "+",
-        )
+      ? h(Button, { key: "chevron", slot: "chevron" }, values.isExpanded ? "-" : "+")
       : h("text", { key: "chevron" }, " "),
     h("text", { key: "label" }, label),
   ];
@@ -275,6 +273,19 @@ describe("Tree", () => {
     expect(labels(view)).toEqual(["Docs", "Notes", "Readme"]);
     expect(log).toEqual([]);
     expect(names(view, "button").includes("Collapse")).toBe(true);
+  });
+
+  it("a click in the columns beside the chevron glyph, inside its target, expands the row", async () => {
+    const view = await mountList(
+      tree({ defaultExpandedKeys: [] }, [item("docs", "Docs", item("notes", "Notes"))]),
+      { painted: true, tailwind: { theme: componentThemeCss() } },
+    );
+    const box = boxOf("button");
+    expect(box.width).toBeGreaterThan(1);
+    // The row keeps its one-row height: only the width is widened.
+    expect(box.height).toBe(1);
+    await view.user.pointer({ row: box.row, column: box.column + box.width - 1 });
+    expect(labels(view)).toEqual(["Docs", "Notes"]);
   });
 
   it("single selection replaces and a disabled row cannot be focused or selected", async () => {

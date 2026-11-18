@@ -98,15 +98,13 @@ export const BUTTON_VARIANT_CLASS_NAMES: Readonly<Record<ButtonVariant, string>>
 /** Padding of each size: vertical padding comes in whole rows. */
 export const BUTTON_SIZE_CLASS_NAMES: Readonly<Record<ButtonSize, string>> = Object.freeze({
   sm: CONTROL_PADDING.sm,
-  md: `${CONTROL_PADDING.md} font-medium`,
-  lg: `${CONTROL_PADDING.lg} font-medium`,
+  md: CONTROL_PADDING.md,
+  lg: CONTROL_PADDING.lg,
 });
 
 /** A quiet small button draws only its glyph, so its box is the 48 px hit target around it. */
 const buttonHitTarget = (variant: ButtonVariant, size: ButtonSize, target: string): string =>
   variant === "quiet" && size === "sm" ? ` justify-center ${target}` : "";
-
-/** Default utilities of the default (`primary`) variant at the default size. */
 
 /** A pressable control: Enter, Space and a mouse click press it. */
 export function Button(props: ButtonProps): ReactElement {

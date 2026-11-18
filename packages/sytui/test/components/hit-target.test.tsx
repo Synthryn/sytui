@@ -7,6 +7,9 @@ import { HIT_TARGET } from "../../src/components/shared/sizing.ts";
 import { Switch } from "../../src/components/switch/switch.ts";
 import { Tag, TagGroup, TagList } from "../../src/components/tag-group/index.ts";
 import { componentThemeCss } from "../../src/components/shared/tokens.ts";
+import { Disclosure } from "../../src/components/disclosure/disclosure.ts";
+import { DisclosurePanel } from "../../src/components/disclosure/disclosure-panel.ts";
+import { boxOf } from "./layout-support.ts";
 import { mount, unmountAll, type Mounted } from "./support.ts";
 
 /** The first cell of the control's drawn indicator: its first row with a fill. */
@@ -121,6 +124,53 @@ describe("hit target", () => {
       log,
     );
     expect(counts).toEqual([1, 1, 1]);
+  });
+
+  it("a quiet small button presses from the columns beside its glyph, inside its target box", async () => {
+    const log: string[] = [];
+    const view = await mount(
+      around(
+        h(
+          Button,
+          { variant: "quiet", size: "sm", "aria-label": "Close", onPress: () => log.push("press") },
+          "x",
+        ),
+      ),
+      { painted: true, tailwind: { theme: componentThemeCss() } },
+    );
+    const glyph = place(view.getByText("x"));
+    const box = boxOf("button");
+    expect(box.width).toBeGreaterThan(1);
+    expect(box.height).toBeGreaterThan(1);
+    for (const column of [box.column, box.column + box.width - 1]) {
+      log.length = 0;
+      await view.user.pointer({ row: glyph.row, column, action: "click" });
+      expect(log, `click at column ${column}`).toEqual(["press"]);
+    }
+    log.length = 0;
+    await view.user.pointer({ row: glyph.row, column: box.column + box.width, action: "click" });
+    expect(log).toEqual([]);
+  });
+
+  it("a disclosure trigger presses from every row of its medium box", async () => {
+    const view = await mount(
+      around(
+        h(
+          Disclosure,
+          null,
+          h(Button, { slot: "trigger" }, "Details"),
+          h(DisclosurePanel, null, "Body"),
+        ),
+      ),
+      { painted: true, tailwind: { theme: componentThemeCss() } },
+    );
+    const box = boxOf("button");
+    expect(box.height).toBeGreaterThanOrEqual(3);
+    for (const row of [box.row, box.row + box.height - 1]) {
+      await view.user.pointer({ row, column: box.column, action: "click" });
+      expect(view.frame().includes("Body"), `click at row ${row}`).toBe(true);
+      await view.user.pointer({ row: box.row, column: box.column, action: "click" });
+    }
   });
 
   it("a click past the target does not press", async () => {

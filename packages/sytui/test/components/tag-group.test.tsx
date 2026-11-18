@@ -186,10 +186,10 @@ describe("TagGroup", () => {
     const log: Key[][] = [];
     const view = await mountList(h(Removable, { initial: ["Apple", "Banana", "Cherry"], log }));
     await view.user.keyboard("{Tab}");
-    // The remove button is centred in a two-row target: the press lands on the glyph's column from the tag's text row.
+    // The tag's text and the remove glyph share the centred row of the chip.
     const row = lineOf(view, "Banana");
-    const lines = view.frame().split("\n");
-    const glyph = String(lines.at(row + 1)).indexOf("x", String(lines.at(row)).indexOf("Banana"));
+    const line = String(view.frame().split("\n").at(row));
+    const glyph = line.indexOf("x", line.indexOf("Banana"));
     await view.user.pointer({ row, column: glyph });
     expect(log).toEqual([["banana"]]);
     expect(view.queryByText("Banana", { exact: false })).toBeNull();

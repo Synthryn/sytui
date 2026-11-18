@@ -132,7 +132,12 @@ function GridListRow(props: {
     provide(ButtonContext, {
       slots: {
         [DEFAULT_SLOT]: { size: "sm", excludeFromTabOrder: true },
-        drag: { ...dnd.dragButtonProps(node.key), size: "sm", excludeFromTabOrder: true },
+        drag: {
+          ...dnd.dragButtonProps(node.key),
+          variant: "quiet",
+          size: "sm",
+          excludeFromTabOrder: true,
+        },
       },
     }),
   ];
