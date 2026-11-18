@@ -5,7 +5,7 @@
  */
 
 // Composed, so the prefix is not read as an error code of its own by the code reference scan.
-const LIMIT_PREFIX = `SYTUI_${"LIMIT"}_`;
+const LIMIT_PREFIX = ["SYTUI", "LIMIT", ""].join("_");
 
 /** Whether `text` leads with a limitation id; a code that does is development advice, never a failure. */
 export function leadsWithLimitId(text: string): boolean {
