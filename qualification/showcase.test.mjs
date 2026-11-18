@@ -9,7 +9,7 @@
 // route shows the pixels and not the cell fallback, the cell route the fallback and no graphics,
 // and every label of the demo is cell text exactly once on either route.
 //
-// Requires `npm run build` (the example's dist) and the native host build.
+// Requires `pnpm run build` (the example's dist) and the native host build.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {

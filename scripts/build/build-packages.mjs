@@ -42,8 +42,8 @@ function readPackages(root) {
   return packages;
 }
 
-function runPackageBuild({ npm, root, directory, script }) {
-  const result = spawnSync(npm, ["--prefix", directory, "run", script], {
+function runPackageBuild({ pnpm, root, directory, script }) {
+  const result = spawnSync(pnpm, ["--dir", directory, "run", script], {
     cwd: root,
     stdio: "inherit",
     shell: process.platform === "win32",
@@ -158,7 +158,7 @@ export function buildPackages({
     throw new Error("package build script is missing");
   }
   const packages = readPackages(root);
-  const npm = process.platform === "win32" ? "npm.cmd" : "npm";
+  const pnpm = process.platform === "win32" ? "pnpm.cmd" : "pnpm";
   const plan = Object.freeze(
     [...packages.values()].map((packageInfo) => {
       const { name } = packageInfo;
@@ -168,7 +168,7 @@ export function buildPackages({
         throw new Error(`package ${name} has an invalid script ${packageScript}`);
       }
       return Object.freeze({
-        npm,
+        pnpm,
         root,
         directory: packageInfo.directory,
         name,
@@ -193,9 +193,9 @@ export function buildPackages({
 
   syncPackageNotices(root);
 
-  for (const { npm: planNpm, root: planRoot, directory, name, script: packageScript } of plan) {
+  for (const { pnpm: planPnpm, root: planRoot, directory, name, script: packageScript } of plan) {
     process.stdout.write(`build: ${name}\n`);
-    execute({ npm: planNpm, root: planRoot, directory, name, script: packageScript });
+    execute({ pnpm: planPnpm, root: planRoot, directory, name, script: packageScript });
   }
 
   process.stdout.write("build: all packages complete\n");

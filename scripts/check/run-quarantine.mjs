@@ -28,7 +28,7 @@ export function quarantineCommands(tests) {
         runner === "vitest"
           ? {
               cwd: pkg,
-              argv: ["npx", "vitest", "run", "--config", "vitest.config.ts", ...files],
+              argv: ["pnpm", "exec", "vitest", "run", "--config", "vitest.config.ts", ...files],
               env: { SYTUI_TEST_QUARANTINE: "include" },
             }
           : { cwd: pkg, argv: ["node", "--test", "--test-concurrency=1", ...files], env: {} },

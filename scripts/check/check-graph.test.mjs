@@ -15,20 +15,20 @@ function writeManifest(root, rel, manifest) {
 
 function fixture(overrides = {}) {
   const root = mkdtempSync(join(tmpdir(), "sytui-check-graph-"));
+  writeFileSync(join(root, "pnpm-workspace.yaml"), "packages:\n  - packages/*\n  - showcase\n");
   writeManifest(root, ".", {
-    workspaces: ["packages/*", "showcase"],
     scripts: {
       "check:serial":
-        "npm run static && npm run build && npm run typecheck && npm run test:prepared && npm run check:docs && npm run pack",
+        "pnpm run static && pnpm run build && pnpm run typecheck && pnpm run test:prepared && pnpm run check:docs && pnpm run pack",
       static: "node scripts/static.mjs --check && node --test scripts/static.test.mjs",
       typecheck: "tsc -p tsconfig.json --noEmit",
       build: "node scripts/build/build-packages.mjs",
       "build:typescript": "node scripts/build/build-typescript-packages.mjs",
       "test:prepared": "node scripts/check/run-prepared-package-tests.mjs --root",
-      test: "npm run test:release && npm run test --workspaces --if-present",
+      test: "pnpm run test:release && pnpm -r run --if-present test",
       "test:release": "node --test scripts/a.test.mjs scripts/b.test.mjs",
       "check:docs": "node scripts/check/docs-examples.mjs",
-      pack: "npm run pack:check --workspaces --if-present",
+      pack: "pnpm -r run --if-present pack:check",
       ...overrides,
     },
   });
@@ -36,7 +36,7 @@ function fixture(overrides = {}) {
     name: "sytui",
     scripts: {
       "build:native": "node scripts/build-native.mjs --cargo-jobs 1",
-      test: "node ../../scripts/check/run-prepared-package-tests.mjs && vitest run --config vitest.config.ts && npm run test:pty",
+      test: "node ../../scripts/check/run-prepared-package-tests.mjs && vitest run --config vitest.config.ts && pnpm run test:pty",
       "test:pty": "node --test --test-concurrency=1 test/one-pty.test.mjs test/two-pty.test.mjs",
       "pack:check": "node ../sytui/scripts/pack-check.mjs",
     },
@@ -45,8 +45,8 @@ function fixture(overrides = {}) {
     name: "sytui-showcase",
     scripts: {
       build: "tsc -p tsconfig.build.json",
-      test: "npm run build && vitest run --config vitest.config.ts && node --test test/pty.test.mjs",
-      "pack:check": "npm run build && node ../../scripts/release/pack-check-showcase.mjs",
+      test: "pnpm run build && vitest run --config vitest.config.ts && node --test test/pty.test.mjs",
+      "pack:check": "pnpm run build && node ../../scripts/release/pack-check-showcase.mjs",
     },
   });
   return root;
@@ -74,7 +74,7 @@ void test("static checks have no deps, post-build gates wait for TypeScript, tes
     const { named } = graphOf(root);
     assert.deepEqual(named("scripts/static.mjs --check").deps, []);
     assert.deepEqual(named("static.test.mjs").deps, []);
-    const typescript = named("npm run build:typescript");
+    const typescript = named("pnpm run build:typescript");
     assert.deepEqual(
       new Set(typescript.deps),
       new Set([named("scripts/static.mjs --check").id, named("static.test.mjs").id]),
@@ -185,7 +185,7 @@ void test("the final prepared-output assertion waits for every test task and not
     // Only the quick perf step, which waits for everything, may follow it.
     assert.deepEqual(
       tasks.filter(
-        (entry) => entry.command !== "npm run check:perf:quick" && entry.deps.includes(final.id),
+        (entry) => entry.command !== "pnpm run check:perf:quick" && entry.deps.includes(final.id),
       ),
       [],
     );
@@ -233,9 +233,9 @@ void test("a changed native build script or gate shape is rejected instead of si
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
-  const noBuild = fixture({ "check:serial": "npm run static && npm run test:prepared" });
+  const noBuild = fixture({ "check:serial": "pnpm run static && pnpm run test:prepared" });
   try {
-    assert.throws(() => graphOf(noBuild), /before `npm run test:prepared`/u);
+    assert.throws(() => graphOf(noBuild), /before `pnpm run test:prepared`/u);
   } finally {
     rmSync(noBuild, { recursive: true, force: true });
   }
@@ -244,12 +244,12 @@ void test("a changed native build script or gate shape is rejected instead of si
 void test("the quick perf step waits for every other task so it measures an idle machine", () => {
   const root = fixture({
     "check:serial":
-      "npm run static && npm run build && npm run typecheck && npm run test:prepared && npm run pack",
+      "pnpm run static && pnpm run build && pnpm run typecheck && pnpm run test:prepared && pnpm run pack",
     "check:perf:quick": "node scripts/bench/check-budgets.mjs --quick --warm",
   });
   try {
     const { tasks, named } = graphOf(root);
-    const perf = named("npm run check:perf:quick");
+    const perf = named("pnpm run check:perf:quick");
     assert.deepEqual(
       new Set(perf.deps),
       new Set(tasks.filter((entry) => entry.id !== perf.id).map((entry) => entry.id)),

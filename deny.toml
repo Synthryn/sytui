@@ -1,4 +1,4 @@
-# Dependency policy for `cargo deny --locked check` (npm run check:deny).
+# Dependency policy for `cargo deny --locked check` (pnpm run check:deny).
 # The license allow-list covers the expressions in THIRD-PARTY-NOTICES.
 
 [graph]

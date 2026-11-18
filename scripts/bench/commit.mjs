@@ -10,7 +10,7 @@
 //               more word into the last entry, and every 10th appends a new entry
 // Reports wall ms per commit (median and mean), process CPU ms per commit (all threads, so the
 // Rust workers count and other load on the machine does not). Run it with one
-// fixed machine load, one scenario at a time; needs `npm run build` and the native host build.
+// fixed machine load, one scenario at a time; needs `pnpm run build` and the native host build.
 import { writeFileSync } from "node:fs";
 import { performance } from "node:perf_hooks";
 import { fileURLToPath } from "node:url";

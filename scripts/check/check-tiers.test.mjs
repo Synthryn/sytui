@@ -52,11 +52,11 @@ void test("every step is part of the CI gate it claims", () => {
 void test("CI runs the light tier on every branch and the audits only on master", () => {
   const light = job("light");
   assert.ok(light);
-  assert.match(light, /run: \|\n(?: +.*\n)*? +npm run check:light\n/u);
+  assert.match(light, /run: \|\n(?: +.*\n)*? +pnpm run check:light\n/u);
   assert.doesNotMatch(light, /^    if:/mu, "the light tier is never skipped");
   assert.match(job("audit"), /^    if: needs\.tier\.outputs\.tier == 'master'$/mu);
   assert.match(job("perf"), /^    if: needs\.tier\.outputs\.tier != 'dev' && /mu);
-  assert.match(job("perf"), /run: npm run check:perf\n/u);
+  assert.match(job("perf"), /run: pnpm run check:perf\n/u);
 });
 
 void test("each warn-only check blocks the tier it belongs to", () => {

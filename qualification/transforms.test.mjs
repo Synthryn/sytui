@@ -9,7 +9,7 @@
 // `animate-spin` is measured from the screen captures of a real run: the spin keyframes rotate the
 // glyph of the text node, and the Kitty route must keep redrawing it (successive captures differ).
 //
-// Requires `npm run build` (the sytui dist the fixture imports) and the native host build.
+// Requires `pnpm run build` (the sytui dist the fixture imports) and the native host build.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {

@@ -94,10 +94,10 @@ export function registerBuildPackageTests() {
         root,
         script: "build:typescript",
         admit(plan) {
-          const npm = process.platform === "win32" ? "npm.cmd" : "npm";
+          const pnpm = process.platform === "win32" ? "pnpm.cmd" : "pnpm";
           assert.deepEqual(plan, [
             {
-              npm,
+              pnpm,
               root,
               directory: join(root, "packages/sytui"),
               name: "sytui",

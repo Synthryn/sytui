@@ -5,6 +5,7 @@ import { spawnSync } from "node:child_process";
 import { dirname, resolve, sep } from "node:path";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
+import { readWorkspacePatterns } from "./workspace-patterns.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const NPM_SECTIONS = [
@@ -26,25 +27,20 @@ function readJson(path, description) {
 }
 
 export function readNpmWorkspaceManifests(root = ROOT) {
-  const rootManifest = readJson(resolve(root, "package.json"), "root package.json");
-  const workspaces = Array.isArray(rootManifest.workspaces)
-    ? rootManifest.workspaces
-    : rootManifest.workspaces?.packages;
-  if (!Array.isArray(workspaces)) throw new Error("root package.json must declare workspaces");
+  const workspaces = readWorkspacePatterns(root);
 
   const directories = new Set([resolve(root)]);
   for (const workspace of workspaces) {
-    if (typeof workspace !== "string") throw new Error("npm workspace entries must be strings");
     if (workspace.endsWith("/*")) {
       const parent = resolve(root, workspace.slice(0, -2));
       if (!existsSync(parent))
-        throw new Error(`npm workspace directory does not exist: ${workspace}`);
+        throw new Error(`pnpm workspace directory does not exist: ${workspace}`);
       for (const entry of readdirSync(parent, { withFileTypes: true })) {
         if (entry.isDirectory()) directories.add(resolve(parent, entry.name));
       }
     } else {
       if (workspace.includes("*"))
-        throw new Error(`unsupported npm workspace pattern: ${workspace}`);
+        throw new Error(`unsupported pnpm workspace pattern: ${workspace}`);
       directories.add(resolve(root, workspace));
     }
   }
@@ -59,7 +55,7 @@ export function readNpmWorkspaceManifests(root = ROOT) {
       throw new Error("every root/workspace package.json must have a package name");
     }
     if (names.has(manifest.name))
-      throw new Error(`duplicate npm workspace package name: ${manifest.name}`);
+      throw new Error(`duplicate pnpm workspace package name: ${manifest.name}`);
     names.add(manifest.name);
   }
   return manifests;

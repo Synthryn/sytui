@@ -4,7 +4,7 @@
     ".": {
       "project": ["**/*.{ts,tsx}", "!{packages,showcase}/**"],
       "ignore": ["spec/tailwind-compat-tailwind-utilities.ts"],
-      "ignoreDependencies": ["react"],
+      "ignoreDependencies": ["oxc-parser"],
       "ignoreBinaries": [
         "rustc",
         "rustfmt",

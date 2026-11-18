@@ -10,7 +10,7 @@
 // the indicator's 200 ms in large frames), so the indicator is only required to pass through one
 // position between its ends.
 //
-// Requires `npm run build` (the showcase dist) and the native host build.
+// Requires `pnpm run build` (the showcase dist) and the native host build.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { renderStyledCells } from "./screen-model.mjs";

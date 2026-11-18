@@ -6,7 +6,7 @@
 // backgrounds stay undimmed under it (it dims them once), and the page text stays in the cells
 // with its colour dimmed by the scrim's alpha, as glyphs sit above every image.
 //
-// Requires `npm run build` (the showcase's dist) and the native host build.
+// Requires `pnpm run build` (the showcase's dist) and the native host build.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { afterDrawn, appNode, CELLS_PAINTED, runInPty, SETTLED_QUIET_SECONDS } from "./harness.mjs";

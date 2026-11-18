@@ -2,7 +2,7 @@
  * How the showcase answers trackpad scrolling in a real PTY: per-frame scroll offsets, bytes and
  * image commands of single steps, 4 ms bursts, and macOS-like momentum that runs past a limit.
  *
- * usage (after `npm run build && npm --prefix showcase run build`):
+ * usage (after `pnpm run build && pnpm --dir showcase run build`):
  *   node scripts/bench/pty-latency/trackpad.mjs [--page table] [--bursts 5] [--verbose]
  *
  * A frame is one synchronized update (`CSI ? 2026 h` .. `CSI ? 2026 l`). The offset of a frame is

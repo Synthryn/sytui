@@ -17,7 +17,8 @@ const NAV_END = "  # components:end";
 
 /** Loads `COMPONENT_DOCS` and `GROUP_ORDER` by bundling the showcase registry from source; `sytui` resolves to the workspace source. */
 export async function loadRegistry() {
-  const outfile = join(ROOT, "dist/docs-site/registry.mjs");
+  // Written beside sytui so the externalized imports resolve through its pnpm node_modules.
+  const outfile = join(ROOT, "packages/sytui/node_modules/.cache/docs-registry.mjs");
   const source = (name) => join(ROOT, "packages/sytui/src", name);
   await build({
     absWorkingDir: ROOT,
@@ -91,7 +92,7 @@ function sections(doc, level) {
 export function renderPage(doc) {
   const parts = doc.parts ?? [];
   let out = `# ${doc.name}\n\n<!-- Generated from ${doc.slug}.doc.tsx by scripts/docs/components.mjs. Do not edit by hand. -->\n\n`;
-  out += `Group: ${doc.group}. To see it live, run \`npm run showcase\` and open **${doc.name}**.\n\n`;
+  out += `Group: ${doc.group}. To see it live, run \`pnpm run showcase\` and open **${doc.name}**.\n\n`;
   out += sections(doc, 2);
   if (parts.length > 0) {
     out += `## Anatomy\n\n${parts.map((p) => `- ${code(p.name)}: ${p.description}`).join("\n")}\n\n`;
@@ -104,7 +105,7 @@ function renderIndex(docs, groups) {
   let out =
     "# Components\n\nOne page per component: description, example source, props and accessibility. ";
   out +=
-    "Pages are generated from the component doc modules; the showcase (`npm run showcase`) shows each component live.\n\n";
+    "Pages are generated from the component doc modules; the showcase (`pnpm run showcase`) shows each component live.\n\n";
   for (const group of groups) {
     const members = docs.filter((doc) => doc.group === group);
     if (members.length === 0) continue;
@@ -157,7 +158,7 @@ async function main(mode) {
   if (mode === "--write") {
     writeFileSync(join(ROOT, NAV_PATH), nav);
   } else if (readFileSync(join(ROOT, NAV_PATH), "utf8") !== nav) {
-    console.error(`${NAV_PATH} is out of date; run \`npm run docs:components:write\``);
+    console.error(`${NAV_PATH} is out of date; run \`pnpm run docs:components:write\``);
     process.exit(1);
   }
 }

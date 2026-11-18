@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 
-// The three gate tiers: `npm run check:light` (dev), `check:medium` (staging), `check:heavy`
+// The three gate tiers: `pnpm run check:light` (dev), `check:medium` (staging), `check:heavy`
 // (master). Each tier runs its own steps after every step of the tier below, so a person can run
 // exactly what CI runs for a branch. Steps stop at the first failure unless `--keep-going`.
 //
@@ -16,7 +16,7 @@ import { fileURLToPath } from "node:url";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 
-const npm = (...args) => ["npm", "run", ...args];
+const pnpm = (...args) => ["pnpm", "run", ...args];
 const step = (id, argv, covers, extra = {}) => ({ id, argv, covers, ...extra });
 
 export const TIER_NAMES = Object.freeze(["light", "medium", "heavy"]);
@@ -27,71 +27,82 @@ const OWN_STEPS = {
     step(
       "tier-contract",
       ["node", "--test", "scripts/ci/ci-tier.test.mjs", "scripts/check/check-tiers.test.mjs"],
-      "npm run check:light",
+      "pnpm run check:light",
     ),
-    step("dependencies", npm("check:dependencies"), "npm run check:dependencies"),
-    step("artifacts", npm("artifacts:check", "--workspace=sytui"), "npm run protocol:check"),
-    step("wire", npm("wire:check", "--workspace=sytui"), "npm run protocol:check"),
-    step("semantic", npm("semantic:check", "--workspace=sytui"), "npm run protocol:check"),
+    step("dependencies", pnpm("check:dependencies"), "pnpm run check:dependencies"),
+    step(
+      "artifacts",
+      ["pnpm", "--filter=sytui", "run", "artifacts:check"],
+      "pnpm --filter=sytui run protocol:check",
+    ),
+    step(
+      "wire",
+      ["pnpm", "--filter=sytui", "run", "wire:check"],
+      "pnpm --filter=sytui run protocol:check",
+    ),
+    step(
+      "semantic",
+      ["pnpm", "--filter=sytui", "run", "semantic:check"],
+      "pnpm --filter=sytui run protocol:check",
+    ),
     // The tests and fixtures typecheck against the built package output.
-    step("build-typescript", npm("build:typescript"), "npm run build:typescript"),
-    step("typecheck", npm("typecheck"), "npm run typecheck"),
+    step("build-typescript", pnpm("build:typescript"), "pnpm run build:typescript"),
+    step("typecheck", pnpm("typecheck"), "pnpm run typecheck"),
     step(
       "rust-static",
       ["node", "scripts/check/check-rust.mjs", "--static"],
       "ci-stage-receipt.mjs rust",
     ),
-    step("lint", npm("lint"), "npm run lint"),
-    step("format", npm("format:check"), "npm run format:check"),
-    step("rust-lines", npm("check:rust-lines"), "npm run check:rust-lines"),
-    step("suppressions", npm("check:suppressions"), "npm run check:suppressions"),
-    step("todo-markers", npm("check:todo-markers"), "npm run check:todo-markers"),
-    step("comments", npm("check:comments"), "npm run check:comments"),
-    step("rust-docs", npm("check:rust-docs"), "npm run check:rust-docs"),
-    step("unit-fast", npm("test:release"), "npm run check:light"),
+    step("lint", pnpm("lint"), "pnpm run lint"),
+    step("format", pnpm("format:check"), "pnpm run format:check"),
+    step("rust-lines", pnpm("check:rust-lines"), "pnpm run check:rust-lines"),
+    step("suppressions", pnpm("check:suppressions"), "pnpm run check:suppressions"),
+    step("todo-markers", pnpm("check:todo-markers"), "pnpm run check:todo-markers"),
+    step("comments", pnpm("check:comments"), "pnpm run check:comments"),
+    step("rust-docs", pnpm("check:rust-docs"), "pnpm run check:rust-docs"),
+    step("unit-fast", pnpm("test:release"), "pnpm run check:light"),
   ],
   // staging: everything that needs a build, the full unit suites and the pseudo-terminal suites.
   medium: [
-    step("knip", npm("knip"), "npm run knip"),
-    step("lint-tests", npm("lint:tests"), "npm run lint:tests"),
-    step("cargo-deny", npm("check:deny"), "cargo deny --locked check"),
-    step("cargo-machete", npm("check:machete"), "cargo machete"),
+    step("knip", pnpm("knip"), "pnpm run knip"),
+    step("lint-tests", pnpm("lint:tests"), "pnpm run lint:tests"),
+    step("cargo-deny", pnpm("check:deny"), "cargo deny --locked check"),
+    step("cargo-machete", pnpm("check:machete"), "cargo machete"),
     step(
       "native-authoring-data",
-      npm("native:authoring-data:check"),
-      "npm run native:authoring-data:check",
+      pnpm("native:authoring-data:check"),
+      "pnpm run native:authoring-data:check",
     ),
     step(
       "tailwind-order",
-      npm("tailwind:property-order:check"),
-      "npm run tailwind:property-order:check",
+      pnpm("tailwind:property-order:check"),
+      "pnpm run tailwind:property-order:check",
     ),
     step(
       "tailwind-order-validate",
-      npm("tailwind:property-order:validate"),
-      "npm run tailwind:property-order:validate",
+      pnpm("tailwind:property-order:validate"),
+      "pnpm run tailwind:property-order:validate",
     ),
-    step("tailwind-support", npm("tailwind:support:check"), "npm run tailwind:support:check"),
-    step("docs-examples", npm("docs:examples:check"), "npm run docs:examples:check"),
-    step("docs-reference", npm("docs:reference:check"), "npm run docs:reference:check"),
-    step("docs-components", npm("docs:components:check"), "npm run docs:components:check"),
-    step("spec-hashes", npm("spec:hashes"), "npm run spec:hashes"),
-    step("build", npm("build"), "npm run build"),
+    step("tailwind-support", pnpm("tailwind:support:check"), "pnpm run tailwind:support:check"),
+    step("docs-examples", pnpm("docs:examples:check"), "pnpm run docs:examples:check"),
+    step("docs-reference", pnpm("docs:reference:check"), "pnpm run docs:reference:check"),
+    step("docs-components", pnpm("docs:components:check"), "pnpm run docs:components:check"),
+    step("spec-hashes", pnpm("spec:hashes"), "pnpm run spec:hashes"),
+    step("build", pnpm("build"), "pnpm run build"),
     step(
       "rust-tests",
       ["node", "scripts/check/check-rust.mjs", "--tests"],
       "ci-stage-receipt.mjs rust",
     ),
-    step("unit-tests", npm("test:prepared:unit"), "npm run test:prepared"),
-    step("pack", npm("pack"), "npm run pack"),
-    step("pty", npm("test:prepared:pty"), "ci-check-unprivileged.mjs pty"),
+    step("unit-tests", pnpm("test:prepared:unit"), "pnpm run test:prepared"),
+    step("pack", pnpm("pack"), "pnpm run pack"),
+    step("pty", pnpm("test:prepared:pty"), "ci-check-unprivileged.mjs pty"),
     step(
       "unicode-contract",
       [
-        "npm",
+        "pnpm",
+        "--filter=sytui",
         "exec",
-        "--workspace=sytui",
-        "--",
         "vitest",
         "run",
         "--config",
@@ -102,32 +113,28 @@ const OWN_STEPS = {
       ],
       "unicode-grapheme-contract",
     ),
-    step("perf", npm("check:perf"), "npm run check:perf"),
+    step("perf", pnpm("check:perf"), "pnpm run check:perf"),
   ],
   // master: reproducible native artifacts, both runtimes, sanitizer and dependency audits.
   heavy: [
-    step("native-artifact", npm("build"), "SYTUI_NATIVE_VERIFY_REPRODUCIBLE", {
+    step("native-artifact", pnpm("build"), "SYTUI_NATIVE_VERIFY_REPRODUCIBLE", {
       env: { SYTUI_NATIVE_VERIFY_REPRODUCIBLE: "1", SOURCE_DATE_EPOCH: "0" },
     }),
-    step(
-      "package-closure",
-      npm("pack:closure", "--", "dist/packaged-closure"),
-      "npm run pack:closure",
-    ),
+    step("package-closure", pnpm("pack:closure", "dist/packaged-closure"), "pnpm run pack:closure"),
     ...["node", "bun"].flatMap((runtime) => [
       step(
         `runtime-host-${runtime}`,
-        ["npm", "--prefix", "packages/sytui", "run", `runtime:smoke:${runtime}`],
+        ["pnpm", "--dir", "packages/sytui", "run", `runtime:smoke:${runtime}`],
         "runtime:smoke:${{ matrix.runtime }}",
       ),
       step(
         `runtime-slice-${runtime}`,
-        ["npm", "--prefix", "packages/sytui", "run", `runtime:smoke:packed-slice:${runtime}`],
+        ["pnpm", "--dir", "packages/sytui", "run", `runtime:smoke:packed-slice:${runtime}`],
         "runtime:smoke:packed-slice:${{ matrix.runtime }}",
       ),
       step(
         `runtime-showcase-${runtime}`,
-        ["npm", "--prefix", "showcase", "run", `pack:install:${runtime}`],
+        ["pnpm", "--dir", "showcase", "run", `pack:install:${runtime}`],
         "pack:install:${{ matrix.runtime }}",
       ),
     ]),
@@ -165,9 +172,9 @@ const OWN_STEPS = {
         },
       },
     ),
-    step("docs-build", npm("docs:build"), "npm run docs:build"),
-    step("audit-npm", npm("audit:npm"), "npm run audit:npm"),
-    step("audit-cargo", npm("audit:cargo"), "npm run audit:cargo"),
+    step("docs-build", pnpm("docs:build"), "pnpm run docs:build"),
+    step("audit-npm", pnpm("audit:npm"), "pnpm run audit:npm"),
+    step("audit-cargo", pnpm("audit:cargo"), "pnpm run audit:cargo"),
   ],
 };
 

@@ -20,7 +20,7 @@ import { renderStyledCells } from "./screen-model.mjs";
 export const SHOWCASE_MAIN = join(REPOSITORY_ROOT, "showcase", "dist", "main.js");
 export const skip = skipOrRequire(
   ptyUnavailableReason() ??
-    (existsSync(SHOWCASE_MAIN) ? undefined : "build showcase first (npm run build)"),
+    (existsSync(SHOWCASE_MAIN) ? undefined : "build showcase first (pnpm run build)"),
 );
 
 /** The usual harness size. */

@@ -58,7 +58,7 @@ export function checkErrorCodes(notes, codes = loadErrorCodes()) {
   const problems = [];
   const fresh = scanErrorCodes(new Set(Object.keys(notes.variables)));
   if (`${JSON.stringify(fresh, null, 2)}\n` !== `${JSON.stringify(codes, null, 2)}\n`)
-    problems.push(`${ERROR_CODES_PATH} is out of date; run npm run docs:reference:write`);
+    problems.push(`${ERROR_CODES_PATH} is out of date; run pnpm run docs:reference:write`);
   const known = new Set(fresh.map((entry) => entry.code));
   const limitations = readFileSync(join(ROOT, LIMITATIONS_PATH), "utf8");
   for (const entry of fresh) {

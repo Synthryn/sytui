@@ -56,7 +56,7 @@
     "./package.json": "./package.json"
   },
   "scripts": {
-    "build": "npm run build:typescript && npm run build:native",
+    "build": "pnpm run build:typescript && pnpm run build:native",
     "build:typescript": "tsc -p tsconfig.build.json && node scripts/bundle-package.mjs",
     "build:native": "node scripts/build-native.mjs --cargo-jobs 1",
     "build:native-test": "node scripts/build-native-test.mjs",
@@ -72,8 +72,8 @@
     "test:terminal:pty": "node --test --test-concurrency=1 test/kitty-graphics-pty.test.mjs test/clipboard-pty.test.mjs test/selection-pty.test.mjs test/streaming-input-pty.test.mjs",
     "test:lifecycle:pty": "node --test --test-concurrency=1 test/cursor-probe-pty.test.mjs test/run-exit-pty.test.mjs test/native-mouse-restore-pty.test.mjs test/stalled-output-pty.test.mjs",
     "metadata:check": "node --test test/package-metadata.test.mjs",
-    "pack:check": "npm run metadata:check && node scripts/pack-check.mjs",
-    "runtime:smoke": "npm run runtime:smoke:node",
+    "pack:check": "pnpm run metadata:check && node scripts/pack-check.mjs",
+    "runtime:smoke": "pnpm run runtime:smoke:node",
     "runtime:smoke:node": "node test/host/runtime-smoke.mjs",
     "runtime:smoke:bun": "bun test/host/runtime-smoke.mjs",
     "runtime:smoke:slice:node": "node test/host/native-slice-smoke.mjs",
@@ -82,7 +82,7 @@
     "runtime:smoke:packed-slice:bun": "bun test/host/packed-native-slice-smoke.mjs bun",
     "test:native-helper:node": "node test/host/native-test-helper-smoke.mjs",
     "test:native-helper:bun": "bun test/host/native-test-helper-smoke.mjs",
-    "protocol:check": "npm run artifacts:check && npm run wire:check && npm run style-source:check && npm run semantic:check && tsx scripts/spec/check-protocol-spec.mjs",
+    "protocol:check": "pnpm run artifacts:check && pnpm run wire:check && pnpm run style-source:check && pnpm run semantic:check && tsx scripts/spec/check-protocol-spec.mjs",
     "artifacts:check": "tsx scripts/spec/generate-contract-artifacts.mjs --check",
     "artifacts:update": "tsx scripts/spec/generate-contract-artifacts.mjs --write",
     "wire:check": "tsx scripts/spec/generate-wire-artifacts.mjs --check",
@@ -91,9 +91,9 @@
     "style-source:update": "tsx scripts/spec/generate-style-source-artifacts.mjs --write",
     "semantic:check": "node ../../scripts/spec/generate-semantic-artifacts.mjs --check",
     "semantic:update": "node ../../scripts/spec/generate-semantic-artifacts.mjs --write",
-    "test": "npm run test:unit && npm run test:pty",
+    "test": "pnpm run test:unit && pnpm run test:pty",
     "test:unit": "node ../../scripts/check/run-prepared-package-tests.mjs && vitest run --config vitest.config.ts && node --test scripts/native-provenance.test.mjs scripts/native-provenance-git-trust.test.mjs scripts/native-provenance-attestation.test.mjs scripts/pack-check.test.mjs test/host/native-import-cycle.test.mjs test/host/host-barrel.test.mjs test/native-provenance-drift.test.mjs test/public-contract-types.test.mjs test/public-import.test.mjs && node --test --test-concurrency=2 test/starter-import.test.mjs",
-    "test:pty": "npm run test:native-selection:pty && npm run test:terminal:pty && npm run test:lifecycle:pty && npm run test:pty-harness"
+    "test:pty": "pnpm run test:native-selection:pty && pnpm run test:terminal:pty && pnpm run test:lifecycle:pty && pnpm run test:pty-harness"
   },
   "dependencies": {
     "@internationalized/date": "3.12.4",
@@ -107,7 +107,9 @@
     "@types/react": "19.3.0",
     "@types/react-reconciler": "0.34.1",
     "ajv": "8.20.0",
+    "esbuild": "0.28.2",
     "node-pty": "^1.1.0",
+    "oxc-parser": "0.159.0",
     "oxfmt": "0.79.0",
     "oxlint": "^1.94.0",
     "react": "19.3.1",

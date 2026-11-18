@@ -34,6 +34,7 @@ const PACKAGE_TEST_RUNNER = fileURLToPath(
   new URL("./run-prepared-package-tests.mjs", import.meta.url),
 );
 const repositoryRequire = createRequire(join(REPOSITORY_ROOT, "package.json"));
+const typescriptRequire = createRequire(repositoryRequire.resolve("typescript/package.json"));
 const COMPILER_PACKAGE = `@typescript/typescript-${process.platform}-${process.arch}`;
 
 function write(root, path, contents) {
@@ -57,7 +58,8 @@ function fixture(parent = tmpdir()) {
   for (const [path, contents] of [
     [".gitignore", "packages/demo/src/debug/probe.ts\n"],
     ["package.json", "{}\n"],
-    ["package-lock.json", "{}\n"],
+    ["pnpm-lock.yaml", "lockfileVersion: '9.0'\n"],
+    ["pnpm-workspace.yaml", "packages:\n  - packages/*\n"],
     ["Cargo.toml", "[workspace]\n"],
     ["Cargo.lock", "version = 4\n"],
     ["release-toolchain.json", "{}\n"],
@@ -86,7 +88,7 @@ function fixture(parent = tmpdir()) {
     ["packages/demo/dist/view.js", 'export const View = () => jsx("div");\n'],
     [
       "packages/sytui/package.json",
-      '{"name":"sytui","scripts":{"build":"npm run build:typescript && npm run build:native","build:typescript":"tsc -p tsconfig.build.json"},"native":{"artifact":"dist/native/sytui-napi.node"}}\n',
+      '{"name":"sytui","scripts":{"build":"pnpm run build:typescript && pnpm run build:native","build:typescript":"tsc -p tsconfig.build.json"},"native":{"artifact":"dist/native/sytui-napi.node"}}\n',
     ],
     [
       "packages/sytui/tsconfig.build.json",
@@ -106,11 +108,11 @@ function fixture(parent = tmpdir()) {
   ]) {
     write(root, path, contents);
   }
-  for (const name of ["typescript", COMPILER_PACKAGE]) {
-    copyFixtureDependency(
-      dirname(repositoryRequire.resolve(`${name}/package.json`)),
-      join(root, "node_modules", name),
-    );
+  for (const [name, manifest] of [
+    ["typescript", repositoryRequire.resolve("typescript/package.json")],
+    [COMPILER_PACKAGE, typescriptRequire.resolve(`${COMPILER_PACKAGE}/package.json`)],
+  ]) {
+    copyFixtureDependency(dirname(manifest), join(root, "node_modules", name));
   }
   write(root, "node_modules/typescript/lib/tsc.js", "compiler\n");
   const ignoredSource = spawnSync(
@@ -220,29 +222,20 @@ void test("prepared outputs select the built platform artifact and reject paths 
   }
 });
 
-void test("prepared outputs ignore npm workspace invocation flags but bind npm files", () => {
+void test("prepared outputs bind the pnpm executable", () => {
   const root = fixture();
   const previousExec = process.env.npm_execpath;
-  const previousAgent = process.env.npm_config_user_agent;
-  const npmPath = join(root, "node_modules/npm/bin/npm-cli.js");
+  const pnpmPath = join(root, "pnpm-bin");
   try {
-    write(root, "node_modules/npm/package.json", '{"name":"npm","version":"10.9.8"}\n');
-    write(root, "node_modules/npm/bin/npm-cli.js", "export {};\n");
-    process.env.npm_execpath = npmPath;
-    process.env.npm_config_user_agent = "npm/10.9.8 workspaces/false";
+    write(root, "pnpm-bin", "one\n");
+    process.env.npm_execpath = pnpmPath;
     recordPreparedOutputs(root, capturePreparedInputs(root));
-    process.env.npm_config_user_agent = "npm/10.9.8 workspaces/true";
     assert.doesNotThrow(() => assertPreparedOutputs(root));
-    writeFileSync(npmPath, "export const changed = true;\n");
-    assert.throws(() => assertPreparedOutputs(root), /prepared package outputs are stale/u);
-    writeFileSync(npmPath, "export {};\n");
-    write(root, "node_modules/npm/package.json", '{"name":"npm","version":"10.9.9"}\n');
+    writeFileSync(pnpmPath, "two\n");
     assert.throws(() => assertPreparedOutputs(root), /prepared package outputs are stale/u);
   } finally {
     if (previousExec === undefined) delete process.env.npm_execpath;
     else process.env.npm_execpath = previousExec;
-    if (previousAgent === undefined) delete process.env.npm_config_user_agent;
-    else process.env.npm_config_user_agent = previousAgent;
     rmSync(root, { force: true, recursive: true });
   }
 });
@@ -438,8 +431,7 @@ void test("prepared outputs bind compiler-included ignored basenames on change, 
 
 void test("workspace toolchain identity resolves the TypeScript platform executable and declarations", () => {
   const state = capturePreparedInputs(REPOSITORY_ROOT);
-  const require = createRequire(join(REPOSITORY_ROOT, "package.json"));
-  const compilerManifest = require.resolve(
+  const compilerManifest = typescriptRequire.resolve(
     `@typescript/typescript-${process.platform}-${process.arch}/package.json`,
   );
   const compilerPath = realpathSync(

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * `npm run check:perf`: PTY scenarios and the frame bench against the plan's performance budgets
+ * `pnpm run check:perf`: PTY scenarios and the frame bench against the plan's performance budgets
  * (`scripts/bench/budgets.json`) and the committed frame-bench baseline (`scripts/bench/baseline.json`).
  *
  *   node scripts/bench/check-budgets.mjs [--runs N] [--build] [--only SCENARIO] [--skip-frame-bench] [--write-baseline] [--quick] [--warm]
@@ -27,7 +27,7 @@ import { compare } from "./run.mjs";
 const ROOT = resolve(fileURLToPath(new URL("../..", import.meta.url)));
 const BUDGETS = join(ROOT, "scripts/bench/budgets.json");
 const BASELINE = join(ROOT, "scripts/bench/baseline.json");
-// `npm run build` covers packages/* only; the showcase app has its own build.
+// `pnpm run build` covers packages/* only; the showcase app has its own build.
 const PACKAGE_OUTPUT = "packages/sytui/dist/index.bundle.js";
 const SHOWCASE_OUTPUT = "showcase/dist/main.js";
 const SOURCE_ROOTS = ["packages", "crates", "showcase/src"];
@@ -270,9 +270,9 @@ async function main() {
   });
   const config = parseBudgets(readFileSync(BUDGETS, "utf8"));
   const runs = values.runs === undefined ? config.runs : Number(values.runs);
-  if (values.build || isStale(PACKAGE_OUTPUT)) run("npm", ["run", "build"], { stdio: "inherit" });
+  if (values.build || isStale(PACKAGE_OUTPUT)) run("pnpm", ["run", "build"], { stdio: "inherit" });
   if (values.build || isStale(SHOWCASE_OUTPUT))
-    run("npm", ["run", "build", "-w", "showcase"], { stdio: "inherit" });
+    run("pnpm", ["--filter=sytui-showcase", "run", "build"], { stdio: "inherit" });
   if (values["write-baseline"]) {
     const baseline = medianFrameBench(config.frameBench, runs);
     writeFileSync(BASELINE, `${JSON.stringify(baseline, null, 2)}\n`);

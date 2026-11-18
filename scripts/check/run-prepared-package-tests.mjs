@@ -8,8 +8,8 @@ import { assertPreparedOutputs, PREPARED_OUTPUTS_ENV } from "./prepared-output.m
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 
-function runNpm(args, cwd, env = process.env) {
-  const result = spawnSync(process.platform === "win32" ? "npm.cmd" : "npm", args, {
+function runPnpm(args, cwd, env = process.env) {
+  const result = spawnSync(process.platform === "win32" ? "pnpm.cmd" : "pnpm", args, {
     cwd,
     env,
     shell: process.platform === "win32",
@@ -20,7 +20,7 @@ function runNpm(args, cwd, env = process.env) {
 }
 
 /** Verifies prepared outputs before and after the root test script runs. */
-export function runRootTests(script = "test", { root = ROOT, run = runNpm } = {}) {
+export function runRootTests(script = "test", { root = ROOT, run = runPnpm } = {}) {
   assertPreparedOutputs(root);
   run(["run", script], root, { ...process.env, [PREPARED_OUTPUTS_ENV]: "1" });
   assertPreparedOutputs(root);
@@ -41,7 +41,7 @@ function preparePackageTest() {
   if (typeof manifest.scripts?.build !== "string") {
     throw new Error(`package test build is missing for ${String(manifest.name)}`);
   }
-  runNpm(["run", "build"], packageDirectory);
+  runPnpm(["run", "build"], packageDirectory);
 }
 
 const invokedPath =

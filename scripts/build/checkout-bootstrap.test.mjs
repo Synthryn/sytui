@@ -120,8 +120,8 @@ void test("documents the bootstrap command instead of the manual archive loop", 
     join(import.meta.dirname, "../../packages/sytui/docs/quickstart.md"),
     "utf8",
   );
-  assert.match(document, /npm run bootstrap -- \.\/hello-sytui/u);
-  assert.match(document, /npm run bootstrap -- \.\/my-terminal-app/u);
+  assert.match(document, /pnpm run bootstrap \.\/hello-sytui/u);
+  assert.match(document, /pnpm run bootstrap \.\/my-terminal-app/u);
   assert.doesNotMatch(document, /for package in/u);
   assert.doesNotMatch(document, /npm --prefix "\$APP_ROOT" install --offline/u);
 });

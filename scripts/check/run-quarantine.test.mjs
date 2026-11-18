@@ -31,7 +31,7 @@ void test("quarantine commands run each file with the runner that owns it", () =
   assert.deepEqual(commands, [
     {
       cwd: "packages/sytui",
-      argv: ["npx", "vitest", "run", "--config", "vitest.config.ts", "test/a.test.tsx"],
+      argv: ["pnpm", "exec", "vitest", "run", "--config", "vitest.config.ts", "test/a.test.tsx"],
       env: { SYTUI_TEST_QUARANTINE: "include" },
     },
     {

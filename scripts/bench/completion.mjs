@@ -18,7 +18,7 @@
 // never derived from JavaScript clocks. The wait share minus the Rust receipt
 // total is reported as an unmeasured residual (thread wake and handoff).
 //
-// Needs built packages (`npm run build:typescript`) for the mutation encoder and
+// Needs built packages (`pnpm run build:typescript`) for the mutation encoder and
 // either `--artifact` or a release build of sytui-napi under CARGO_TARGET_DIR.
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";

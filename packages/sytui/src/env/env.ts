@@ -1,6 +1,6 @@
 /**
  * The only module of the package that reads `process.env`. Every variable the runtime honours is
- * listed here; `docs/reference/environment-notes.json` documents the user-facing ones and `npm run docs:reference:check` fails when a read variable has no entry.
+ * listed here; `docs/reference/environment-notes.json` documents the user-facing ones and `pnpm run docs:reference:check` fails when a read variable has no entry.
  */
 
 /** A snapshot-shaped view of an environment, as a config layer or a child process receives it. */

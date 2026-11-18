@@ -14,7 +14,8 @@ import {
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const PACKAGE_DIRECTORY = "sytui";
 const DEFAULT_APP_DIRECTORY = "hello-sytui";
-const HELP = `Usage: npm run bootstrap -- [directory]
+const PNPM = process.platform === "win32" ? "pnpm.cmd" : "pnpm";
+const HELP = `Usage: pnpm run bootstrap [directory]
 
 Build and install the private SyTUI package closure into a fresh local app.
 The default directory is ./hello-sytui. The package install is always offline.
@@ -31,7 +32,7 @@ function assertSupportedNode(version) {
 function requireDirectory(path, label) {
   if (existsSync(path) && statSync(path).isDirectory()) return;
   throw new Error(
-    `checkout bootstrap prerequisite is missing: ${label} (${path}). Run npm ci first.`,
+    `checkout bootstrap prerequisite is missing: ${label} (${path}). Run pnpm install first.`,
   );
 }
 
@@ -48,12 +49,16 @@ function assertPrerequisites(root) {
     throw new Error(`checkout bootstrap package manifest is missing: ${manifest}`);
 }
 
-function runCommand(command, args, { cwd, environment = process.env, label }) {
+function runCommand(
+  command,
+  args,
+  { cwd, environment = { ...process.env, COREPACK_ENABLE_STRICT: "0" }, label },
+) {
   const result = spawnSync(command, args, {
     cwd,
     env: environment,
     encoding: "utf8",
-    shell: false,
+    shell: command === "pnpm.cmd",
     stdio: "inherit",
     windowsHide: true,
   });
@@ -116,18 +121,14 @@ export function runCheckoutBootstrap({
   const packDirectory = join(temporaryDirectory, "packages");
   mkdirSync(packDirectory, { recursive: true });
   try {
-    execute(npm.command, [...npm.args, "run", "build"], {
+    execute(PNPM, ["run", "build"], {
       cwd: root,
       label: "building the checkout",
     });
-    execute(
-      npm.command,
-      [...npm.args, "--prefix", join(root, "packages", "sytui"), "run", "pack:check"],
-      {
-        cwd: root,
-        label: "checking the packed facade",
-      },
-    );
+    execute(PNPM, ["--dir", join(root, "packages", "sytui"), "run", "pack:check"], {
+      cwd: root,
+      label: "checking the packed facade",
+    });
     execute(node, [join(root, "packages", "sytui", "dist", "cli.js"), "starter", appRoot], {
       cwd: root,
       label: "creating the starter app",

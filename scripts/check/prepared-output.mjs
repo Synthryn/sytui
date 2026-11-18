@@ -20,8 +20,9 @@ const INPUT_ROOTS = Object.freeze(["crates", "packages", "scripts", "spec"]);
 const ROOT_INPUTS = Object.freeze([
   "Cargo.lock",
   "Cargo.toml",
-  "package-lock.json",
   "package.json",
+  "pnpm-lock.yaml",
+  "pnpm-workspace.yaml",
   "release-toolchain.json",
   "rust-toolchain.toml",
   "tsconfig.base.json",
@@ -216,7 +217,7 @@ function compilerInputs(root, compilerPath) {
   for (const directory of directories) {
     const manifest = JSON.parse(readFileSync(join(directory, "package.json"), "utf8"));
     const script =
-      manifest.scripts?.build === "npm run build:typescript && npm run build:native"
+      manifest.scripts?.build === "pnpm run build:typescript && pnpm run build:native"
         ? manifest.scripts["build:typescript"]
         : manifest.scripts?.build;
     const match =
@@ -342,20 +343,24 @@ function toolchain(root) {
   const require = createRequire(join(root, "package.json"));
   const typescriptRoot = packageRoot(require, "typescript");
   const typescriptManifest = JSON.parse(readFileSync(join(typescriptRoot, "package.json"), "utf8"));
+  // pnpm exposes transitive packages only to their dependents, so resolve each from its parent.
   const compilerRoot = packageRoot(
-    require,
+    createRequire(join(typescriptRoot, "package.json")),
     `@typescript/typescript-${process.platform}-${process.arch}`,
   );
   const compilerPath = join(compilerRoot, "lib", process.platform === "win32" ? "tsc.exe" : "tsc");
   const nodeTypesRoot = packageRoot(require, "@types/node");
+  const nodeTypesRequire = createRequire(join(nodeTypesRoot, "package.json"));
+  const reactTypesRoot = packageRoot(
+    createRequire(join(root, "packages", "sytui", "package.json")),
+    "@types/react",
+  );
   const declarations = [
     ["@types", dirname(nodeTypesRoot)],
-    ["csstype", packageRoot(require, "csstype")],
-    ["undici-types", packageRoot(require, "undici-types")],
+    ["csstype", packageRoot(createRequire(join(reactTypesRoot, "package.json")), "csstype")],
+    ["undici-types", packageRoot(nodeTypesRequire, "undici-types")],
   ].toSorted(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0));
-  const npm = process.env.npm_execpath;
-  const npmManifest =
-    npm === undefined ? null : join(dirname(dirname(realpathSync(npm))), "package.json");
+  const pnpm = process.env.npm_execpath;
   const nodePath = realpathSync(process.execPath);
   return {
     arch: process.arch,
@@ -373,9 +378,8 @@ function toolchain(root) {
     nodeExec: nodePath,
     nodeSha256: digestFile(nodePath, "Node toolchain"),
     nodeVersions: process.versions,
-    npm: npmManifest === null ? null : digestFile(npmManifest, "npm package"),
-    npmExec: npm === undefined ? null : realpathSync(npm),
-    npmExecSha256: npm === undefined ? null : digestFile(realpathSync(npm), "npm toolchain"),
+    pnpmExec: pnpm === undefined ? null : realpathSync(pnpm),
+    pnpmExecSha256: pnpm === undefined ? null : digestFile(realpathSync(pnpm), "pnpm toolchain"),
     platform: process.platform,
     typescriptRoot,
     typescriptSha256: treeDigest(root, typescriptRoot, "TypeScript package"),
@@ -473,7 +477,7 @@ function ensureMarkerDirectory(root) {
 function assertSameInputs(expected, current, phase) {
   if (JSON.stringify(expected) !== JSON.stringify(current)) {
     throw new Error(
-      `prepared build inputs or toolchain changed during ${phase}; rerun npm run build`,
+      `prepared build inputs or toolchain changed during ${phase}; rerun pnpm run build`,
     );
   }
 }
@@ -526,17 +530,17 @@ export function assertPreparedOutputs(root = ROOT) {
     recorded = JSON.parse(readFileSync(path, "utf8"));
   } catch (error) {
     if (error?.code === "ENOENT") {
-      throw new Error("prepared output marker is missing; run npm run build", { cause: error });
+      throw new Error("prepared output marker is missing; run pnpm run build", { cause: error });
     }
     if (error instanceof SyntaxError) {
-      throw new Error("prepared output marker is malformed; run npm run build", { cause: error });
+      throw new Error("prepared output marker is malformed; run pnpm run build", { cause: error });
     }
     throw error;
   }
   const identity = toolchain(root);
   if (JSON.stringify(recorded?.toolchain) !== JSON.stringify(identity)) {
     throw new Error(
-      `prepared package outputs are stale (toolchain: ${changedKeys(recorded?.toolchain, identity)}); run npm run build`,
+      `prepared package outputs are stale (toolchain: ${changedKeys(recorded?.toolchain, identity)}); run pnpm run build`,
     );
   }
   const beforeOutputHash = inputState(root, identity);
@@ -545,7 +549,7 @@ export function assertPreparedOutputs(root = ROOT) {
   const current = { ...beforeOutputHash, outputsSha256 };
   if (JSON.stringify(recorded) !== JSON.stringify(current)) {
     throw new Error(
-      `prepared package outputs are stale (${changedKeys(recorded, current)}); run npm run build`,
+      `prepared package outputs are stale (${changedKeys(recorded, current)}); run pnpm run build`,
     );
   }
   return recorded;

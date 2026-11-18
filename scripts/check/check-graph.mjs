@@ -1,19 +1,20 @@
 import { globSync, readFileSync } from "node:fs";
 import { delimiter, dirname, join } from "node:path";
 import { PREPARED_OUTPUTS_ENV } from "./prepared-output.mjs";
+import { readWorkspacePatterns } from "./workspace-patterns.mjs";
 
 // Builds the parallel check graph from the canonical serial gate
 // (`check:serial` in package.json), so both runners enforce the same commands.
 //
 // Rules the expansion relies on:
 // - `a && b` chains are split into independent tasks. The only ordering
-//   barrier inside a chain is `npm run build` (example packages compile into
+//   barrier inside a chain is `pnpm run build` (example packages compile into
 //   dist before their tests and pack checks read it).
-// - `npm run <script>` (optionally `--workspace=<name>` or
-//   `--workspaces --if-present`) is expanded recursively.
+// - `pnpm run <script>` (optionally `--filter=<name>` or `-r --if-present`)
+//   is expanded recursively.
 // - `node --test a b c` becomes one task per file; `--test-concurrency=1`
 //   keeps those files mutually exclusive through a shared lock.
-// - The root `npm run build` is replaced by build:typescript and
+// - The root `pnpm run build` is replaced by build:typescript and
 //   build:native running concurrently, then prepared-output recording.
 
 export const NATIVE_CARGO_JOBS_MAX = 4;
@@ -41,9 +42,8 @@ export function splitChain(script) {
 }
 
 function discoverWorkspaces(root) {
-  const manifest = readJson(join(root, "package.json"));
   const directories = globSync(
-    manifest.workspaces.map((workspace) => `${workspace}/package.json`),
+    readWorkspacePatterns(root).map((workspace) => `${workspace}/package.json`),
     { cwd: root },
   )
     .map((path) => dirname(path))
@@ -111,7 +111,7 @@ class Graph {
     ];
     const taskEnv = {
       ...env,
-      // `npm run` points this at the invoking package; pack checks resolve their target from it.
+      // `pnpm run` points this at the invoking package; pack checks resolve their target from it.
       npm_package_json: join(location.dir, "package.json"),
       PATH: [...binPath, this.options.env.PATH ?? ""].join(delimiter),
     };
@@ -151,39 +151,39 @@ class Graph {
         deps: [...options.deps, ...barrier],
       });
       ids.push(...produced);
-      if (segment === "npm run build") barrier = [...barrier, ...produced];
+      if (segment === "pnpm run build") barrier = [...barrier, ...produced];
     }
     return ids;
   }
 
   expandCommand(location, command, options) {
-    const selectedRun = /^npm run (\S+) ((?:--workspace=\S+ )+)--if-present$/u.exec(command);
+    const selectedRun = /^pnpm ((?:--filter=\S+ )+)run --if-present (\S+)$/u.exec(command);
     if (selectedRun !== null) {
-      return selectedRun[2]
+      return selectedRun[1]
         .trim()
         .split(/\s+/u)
         .flatMap((flag) => {
-          const name = flag.slice("--workspace=".length);
+          const name = flag.slice("--filter=".length);
           const workspace = this.workspaces.find(
             (entry) => entry.manifest.name === name || entry.rel === name,
           );
           if (workspace === undefined) throw new Error(`check graph: unknown workspace ${name}`);
-          return typeof workspace.manifest.scripts?.[selectedRun[1]] === "string"
-            ? this.expandScript(workspace, selectedRun[1], options)
+          return typeof workspace.manifest.scripts?.[selectedRun[2]] === "string"
+            ? this.expandScript(workspace, selectedRun[2], options)
             : [];
         });
     }
-    const workspaceRun = /^npm run (\S+) --workspace=(\S+)$/u.exec(command);
+    const workspaceRun = /^pnpm --filter=(\S+) run (\S+)$/u.exec(command);
     if (workspaceRun !== null) {
-      return this.expandScript(this.workspaceNamed(workspaceRun[2]), workspaceRun[1], options);
+      return this.expandScript(this.workspaceNamed(workspaceRun[1]), workspaceRun[2], options);
     }
-    const allRun = /^npm run (\S+) --workspaces --if-present$/u.exec(command);
+    const allRun = /^pnpm -r run --if-present (\S+)$/u.exec(command);
     if (allRun !== null) {
       return this.workspaces
         .filter((workspace) => typeof workspace.manifest.scripts?.[allRun[1]] === "string")
         .flatMap((workspace) => this.expandScript(workspace, allRun[1], options));
     }
-    const plainRun = /^npm run (\S+)$/u.exec(command);
+    const plainRun = /^pnpm run (\S+)$/u.exec(command);
     if (plainRun !== null) return this.expandScript(location, plainRun[1], options);
     if (PREPARED_RUNNER.test(command)) return [];
     const nodeTest = NODE_TEST.exec(command);
@@ -224,11 +224,11 @@ export function buildCheckGraph({ root, env = process.env, cpus }) {
       : Math.max(1, Math.min(4, cpus));
   const graph = new Graph(root, { env, vitestWorkers, nativeJobs, cpus });
   const chain = splitChain(graph.rootLocation.manifest.scripts["check:serial"] ?? "");
-  const buildAt = chain.indexOf("npm run build");
-  const testAt = chain.indexOf("npm run test:prepared");
+  const buildAt = chain.indexOf("pnpm run build");
+  const testAt = chain.indexOf("pnpm run test:prepared");
   if (buildAt < 0 || testAt <= buildAt) {
     throw new Error(
-      "check graph: check:serial must run `npm run build` before `npm run test:prepared`",
+      "check graph: check:serial must run `pnpm run build` before `pnpm run test:prepared`",
     );
   }
   if (
@@ -247,7 +247,7 @@ export function buildCheckGraph({ root, env = process.env, cpus }) {
     .flatMap((segment) => graph.expandCommand(rootLocation, segment, { ...plain, deps: [] }));
 
   const capture = graph.leaf(rootLocation, stateCommand("capture"), { ...plain, deps: [] });
-  const typescript = graph.leaf(rootLocation, "npm run build:typescript", {
+  const typescript = graph.leaf(rootLocation, "pnpm run build:typescript", {
     ...plain,
     deps: preBuild,
   });
@@ -293,7 +293,10 @@ export function buildCheckGraph({ root, env = process.env, cpus }) {
   }
   // Latency budgets are only meaningful on an otherwise idle machine: run last, alone. The
   // serial gate (CI) leaves them out; the nightly perf workflow measures them on its own runner.
-  graph.leaf(rootLocation, "npm run check:perf:quick", { ...plain, deps: [...graph.tasks.keys()] });
+  graph.leaf(rootLocation, "pnpm run check:perf:quick", {
+    ...plain,
+    deps: [...graph.tasks.keys()],
+  });
   return [...graph.tasks.values()];
 }
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 
-// Test-quality lint: `npm run lint:tests [-- --all] [paths...]`.
+// Test-quality lint: `pnpm run lint:tests [--all] [paths...]`.
 //
 // Any finding exits 1, as do tool failures: unreadable or unparsable targets,
 // a missing or invalid oxlint config, an oxlint crash, or an empty selection.

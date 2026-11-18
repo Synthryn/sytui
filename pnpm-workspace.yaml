@@ -1,0 +1,8 @@
+packages:
+  - packages/*
+  - showcase
+allowBuilds:
+  esbuild: true
+  node-pty: true
+workspaceConcurrency: 1
+linkWorkspacePackages: true

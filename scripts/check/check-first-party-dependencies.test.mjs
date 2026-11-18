@@ -7,7 +7,11 @@ import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 import { runReleaseCheck } from "../release/release-check.mjs";
 import { assertCleanReleaseSource } from "../release/release-check-git.mjs";
-import { runFixtureGit, writeMinimalReleaseFixture } from "../release/release-check-fixture.mjs";
+import {
+  editFixtureLockfile,
+  runFixtureGit,
+  writeMinimalReleaseFixture,
+} from "../release/release-check-fixture.mjs";
 import {
   areaDependencyGraph,
   assertDependencyEdges,
@@ -45,7 +49,7 @@ void test("root and workspace npm manifests match the canonical first-party poli
   const rootManifest = manifests.find(({ name }) => name === "sytui-workspace");
   assert.ok(rootManifest);
   assert.ok(manifests.some(({ name }) => name === "sytui"));
-  assert.match(rootManifest.scripts["check:serial"], /npm run check:dependencies/u);
+  assert.match(rootManifest.scripts["check:serial"], /pnpm run check:dependencies/u);
   assert.match(rootManifest.scripts["check:dependencies"], /check-first-party-dependencies/u);
   assertDependencyEdges("npm", npmDependencyGraph(manifests), POLICY.npm);
 });
@@ -157,11 +161,11 @@ void test("Cargo metadata paths identify only direct workspace crate dependencie
 
 void test("synthetic disallowed npm and Rust edges fail without creating cycles", () => {
   const npm = structuredClone(POLICY.npm);
-  npm["sytui-showcase"].push("sytui-workspace");
+  npm["sytui-showcase"].push("sytui-extra");
   assert.equal(hasCycle(npm), false);
   assert.throws(
     () => assertDependencyEdges("npm", npm, POLICY.npm),
-    /disallowed edge: sytui-showcase -> sytui-workspace/u,
+    /disallowed edge: sytui-showcase -> sytui-extra/u,
   );
 
   const areas = structuredClone(POLICY.areas);
@@ -194,6 +198,10 @@ void test(
       cpSync(
         join(ROOT, "scripts/check/check-first-party-dependencies.mjs"),
         join(scripts, "check-first-party-dependencies.mjs"),
+      );
+      cpSync(
+        join(ROOT, "scripts/check/workspace-patterns.mjs"),
+        join(scripts, "workspace-patterns.mjs"),
       );
       writeFileSync(
         join(scripts, "check-first-party-dependencies.test.mjs"),
@@ -228,19 +236,20 @@ void test(
       };
       commitFixture("dependency gate fixture");
 
-      // `node --test` does not set npm_execpath; fall back to the npm bundled with this Node.
-      const npmCliPath =
-        process.env.npm_execpath ??
-        join(dirname(process.execPath), "../lib/node_modules/npm/bin/npm-cli.js");
       const executeDependencyGate = (command, args, commandRoot, label, environment) => {
         labels.push(label);
         if (label !== "check:dependencies") return;
-        assert.equal(command, "npm");
+        assert.equal(command, "pnpm");
         assert.deepEqual(args, ["run", "check:dependencies"]);
-        const result = spawnSync(process.execPath, [npmCliPath, ...args], {
+        // The unit test runs the script body itself so it needs no package manager.
+        const script = JSON.parse(readFileSync(join(commandRoot, "package.json"), "utf8")).scripts[
+          args[1]
+        ];
+        const result = spawnSync(script, {
           cwd: commandRoot,
           env: environment,
           encoding: "utf8",
+          shell: true,
           stdio: ["ignore", "pipe", "pipe"],
         });
         if (result.error !== undefined) throw result.error;
@@ -261,12 +270,14 @@ void test(
 
       const manifestPath = join(root, "packages/sytui/package.json");
       const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
-      manifest.dependencies["sytui-showcase"] = "0.0.0";
+      manifest.dependencies["sytui-showcase"] = "0.1.0";
       writeFileSync(manifestPath, `${JSON.stringify(manifest)}\n`);
-      const lockfilePath = join(root, "package-lock.json");
-      const lockfile = JSON.parse(readFileSync(lockfilePath, "utf8"));
-      lockfile.packages["packages/sytui"].dependencies["sytui-showcase"] = "0.0.0";
-      writeFileSync(lockfilePath, `${JSON.stringify(lockfile)}\n`);
+      editFixtureLockfile(root, (lockfile) => {
+        lockfile.importers["packages/sytui"].dependencies["sytui-showcase"] = {
+          specifier: "0.1.0",
+          version: "link:../../showcase",
+        };
+      });
       commitFixture("forbidden first-party dependency edge");
       assert.notEqual(assertCleanReleaseSource(root).revision, cleanRevision);
 

@@ -5,7 +5,7 @@
 // Each entry of `SYTUI_QUAL_SEARCH_DELAYS` (comma-separated seconds; list more for a manual stress
 // run) is one run. With a delay, the first reply after each pause arrives as ESC and the rest that
 // much later.
-// Requires `npm run build && npm --prefix showcase run build`.
+// Requires `pnpm run build && pnpm --dir showcase run build`.
 import assert from "node:assert/strict";
 import process from "node:process";
 import { test } from "node:test";

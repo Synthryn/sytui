@@ -3,19 +3,15 @@
   "version": "0.0.0",
   "private": true,
   "license": "MIT",
-  "workspaces": [
-    "packages/*",
-    "showcase"
-  ],
   "type": "module",
   "scripts": {
     "build": "node scripts/build/build-packages.mjs",
-    "showcase": "npm run build -w showcase && node showcase/dist/main.js",
-    "showcase:fresh": "npm run build && npm run showcase",
+    "showcase": "pnpm --filter=sytui-showcase run build && node showcase/dist/main.js",
+    "showcase:fresh": "pnpm run build && pnpm run showcase",
     "build:typescript": "node scripts/build/build-typescript-packages.mjs",
-    "test": "npm run test:release && npm run test --workspace=sytui --workspace=showcase --if-present",
-    "test:ci-unit": "npm run test:release && npm run build --workspace=showcase && npm run test:unit --workspace=sytui --workspace=showcase --if-present",
-    "test:ci-pty": "npm run build --workspace=showcase && npm run test:pty --workspace=sytui --workspace=showcase --if-present",
+    "test": "pnpm run test:release && pnpm --filter=sytui --filter=sytui-showcase run --if-present test",
+    "test:ci-unit": "pnpm run test:release && pnpm --filter=sytui-showcase run build && pnpm --filter=sytui --filter=sytui-showcase run --if-present test:unit",
+    "test:ci-pty": "pnpm --filter=sytui-showcase run build && pnpm --filter=sytui --filter=sytui-showcase run --if-present test:pty",
     "test:prepared": "node scripts/check/run-prepared-package-tests.mjs --root",
     "test:prepared:unit": "node scripts/check/run-prepared-package-tests.mjs --root=test:ci-unit",
     "test:prepared:pty": "node scripts/check/run-prepared-package-tests.mjs --root=test:ci-pty",
@@ -41,9 +37,9 @@
     "bench:pty": "node scripts/bench/pty-latency/run.mjs",
     "bench:completion": "node scripts/bench/completion.mjs",
     "check": "node scripts/check/check-parallel.mjs",
-    "check:serial": "npm run check:dependencies && npm run knip && npm run protocol:check --workspace=sytui && npm run native:authoring-data:check && npm run build && npm run typecheck && npm run lint && npm run lint:tests && npm run check:rust-lines && npm run check:suppressions && npm run check:todo-markers && npm run check:comments && npm run check:rust-docs && npm run format:check && npm run tailwind:property-order:check && npm run tailwind:property-order:validate && npm run tailwind:support:check && npm run docs:examples:check && npm run docs:reference:check && npm run docs:components:check && npm run spec:hashes && npm run test:prepared && npm run pack",
+    "check:serial": "pnpm run check:dependencies && pnpm run knip && pnpm --filter=sytui run protocol:check && pnpm run native:authoring-data:check && pnpm run build && pnpm run typecheck && pnpm run lint && pnpm run lint:tests && pnpm run check:rust-lines && pnpm run check:suppressions && pnpm run check:todo-markers && pnpm run check:comments && pnpm run check:rust-docs && pnpm run format:check && pnpm run tailwind:property-order:check && pnpm run tailwind:property-order:validate && pnpm run tailwind:support:check && pnpm run docs:examples:check && pnpm run docs:reference:check && pnpm run docs:components:check && pnpm run spec:hashes && pnpm run test:prepared && pnpm run pack",
     "tailwind:property-order:check": "node scripts/build/generate-tailwind-property-order.mjs --check",
-    "audit:npm": "npm audit --omit=dev --audit-level=high",
+    "audit:npm": "pnpm audit --prod --audit-level=high",
     "check:deny": "cargo deny --locked check",
     "check:machete": "cargo machete",
     "audit:cargo": "cargo audit --deny warnings",
@@ -60,7 +56,7 @@
     "bundle:local": "node scripts/release/local-package-bundle.mjs",
     "check:clean-consumer": "node scripts/release/clean-consumer.mjs",
     "check:clean-consumer:linux": "node scripts/release/clean-consumer.mjs linux",
-    "pack": "npm run pack:check --workspace=sytui --workspace=showcase --if-present",
+    "pack": "pnpm --filter=sytui --filter=sytui-showcase run --if-present pack:check",
     "pack:closure": "node scripts/release/packaged-closure.mjs",
     "test:release": "node --test scripts/check/check-graph.test.mjs scripts/check/check-parallel.test.mjs scripts/check/check-scheduler.test.mjs scripts/check/docs-examples.test.mjs scripts/docs/build.test.mjs scripts/docs/components.test.mjs scripts/bench/run.test.mjs scripts/bench/completion.test.mjs scripts/bench/check-budgets.test.mjs scripts/bench/pty-latency/stats.test.mjs scripts/ci/ci-tier.test.mjs scripts/check/check-tiers.test.mjs scripts/check/run-quarantine.test.mjs scripts/ci/ci-stage-receipt.test.mjs scripts/release/release-check.test.mjs scripts/release/release-check-source.test.mjs scripts/release/release-contract.test.mjs scripts/build/tailwind-property-order.test.mjs scripts/build/generate-tailwind-support.test.mjs scripts/release/release-native-aggregate.test.mjs scripts/ci/release-ci-environment.test.mjs scripts/release/release-toolchain.test.mjs scripts/check/prepared-output.test.mjs scripts/release/packaged-closure.test.mjs scripts/release/clean-consumer.test.mjs scripts/build/clean.test.mjs scripts/release/local-package-bundle.test.mjs scripts/build/checkout-bootstrap.test.mjs scripts/check/check-rust.test.mjs scripts/check/lint-tests.test.mjs scripts/spec/spec-hashes.test.mjs scripts/lib/canonical-json.test.mjs",
     "spec:hashes": "node scripts/spec/spec-hashes.mjs",
@@ -73,17 +69,24 @@
   },
   "devDependencies": {
     "@types/node": "^22.20.5",
+    "@types/react": "19.3.0",
     "esbuild": "0.28.2",
     "knip": "^6.45.1",
     "oxc-parser": "0.159.0",
     "oxfmt": "0.79.0",
     "oxlint": "^1.94.0",
     "oxlint-tsgolint": "7.0.2007",
+    "react": "19.3.1",
+    "sytui": "0.0.0",
+    "sytui-showcase": "0.1.0",
     "tsx": "^4.20.6",
     "typescript": "^7.0.2",
-    "vitest": "^5.1.0"
+    "vite": "^8.3.8",
+    "vitest": "^5.1.0",
+    "yaml": "2.9.1"
   },
   "engines": {
     "node": ">=22.22.1 <23"
-  }
+  },
+  "packageManager": "pnpm@12.21.0+sha512.66fd8278ee28935ce951792d34367ff3af5c432a2756445823029533835b8da529bbe0be5130afd56ed0713fb8789e47bad82d93bd5ae2fe54b15562d6276ef0"
 }
