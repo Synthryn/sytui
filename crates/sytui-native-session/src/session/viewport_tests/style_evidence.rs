@@ -499,6 +499,43 @@ pub(super) fn node_local_data_state_admission_is_bounded_and_unique() {
     assert_eq!(error.kind(), BindingErrorKind::InvalidInput);
 }
 
+/// A truecolor mouse-mode commit context whose node 2 is hovered or not and carries a `state` value.
+fn relationship_context(transaction: u64, hover: bool, state: &str) -> crate::NativeCommitContext {
+    let mut context = context(transaction);
+    context.color_depth = Some(String::from("truecolor"));
+    context.modes = Some(NativeTerminalModes {
+        alternate_screen: false,
+        bracketed_paste: false,
+        cursor: false,
+        mouse: true,
+    });
+    context.style_states = Some(vec![
+        NativeStyleStateEvidence {
+            node: String::from("2"),
+            generation: String::from("1"),
+            hover: Some(hover),
+            focus: None,
+            focus_visible: None,
+            focus_within: None,
+            active: None,
+            selected: None,
+            disabled: None,
+            checked: None,
+            expanded: None,
+            aria: None,
+            groups: None,
+            peers: None,
+            container: None,
+            data_states: Some(vec![NativeStyleDataState {
+                key: String::from("state"),
+                value: String::from(state),
+            }]),
+        },
+        style_state(3, 1, Some(hover)),
+    ]);
+    context
+}
+
 #[test]
 pub(super) fn node_local_relationship_state_is_evaluated_for_multiple_nodes() {
     let session = NativeSession::with_event_limit_and_mode(2, NativeTerminalMode::Headless);
@@ -524,38 +561,7 @@ pub(super) fn node_local_relationship_state_is_evaluated_for_multiple_nodes() {
     .expect("relationship batch")
     .encode()
     .expect("encoded relationship batch");
-    let mut initial_context = context(1);
-    initial_context.color_depth = Some(String::from("truecolor"));
-    initial_context.modes = Some(NativeTerminalModes {
-        alternate_screen: false,
-        bracketed_paste: false,
-        cursor: false,
-        mouse: true,
-    });
-    initial_context.style_states = Some(vec![
-        NativeStyleStateEvidence {
-            node: String::from("2"),
-            generation: String::from("1"),
-            hover: Some(true),
-            focus: None,
-            focus_visible: None,
-            focus_within: None,
-            active: None,
-            selected: None,
-            disabled: None,
-            checked: None,
-            expanded: None,
-            aria: None,
-            groups: None,
-            peers: None,
-            container: None,
-            data_states: Some(vec![NativeStyleDataState {
-                key: String::from("state"),
-                value: String::from("open"),
-            }]),
-        },
-        style_state(3, 1, Some(true)),
-    ]);
+    let initial_context = relationship_context(1, true, "open");
     session
         .commit_with_context_handle(&batch, initial_context)
         .expect("relationship commit accepted");
@@ -566,38 +572,7 @@ pub(super) fn node_local_relationship_state_is_evaluated_for_multiple_nodes() {
     assert!(output.contains("48;2;0;0;128"));
     assert!(output.contains("38;2;0;0;128"));
 
-    let mut cleared = context(2);
-    cleared.color_depth = Some(String::from("truecolor"));
-    cleared.modes = Some(NativeTerminalModes {
-        alternate_screen: false,
-        bracketed_paste: false,
-        cursor: false,
-        mouse: true,
-    });
-    cleared.style_states = Some(vec![
-        NativeStyleStateEvidence {
-            node: String::from("2"),
-            generation: String::from("1"),
-            hover: Some(false),
-            focus: None,
-            focus_visible: None,
-            focus_within: None,
-            active: None,
-            selected: None,
-            disabled: None,
-            checked: None,
-            expanded: None,
-            aria: None,
-            groups: None,
-            peers: None,
-            container: None,
-            data_states: Some(vec![NativeStyleDataState {
-                key: String::from("state"),
-                value: String::from("closed"),
-            }]),
-        },
-        style_state(3, 1, Some(false)),
-    ]);
+    let cleared = relationship_context(2, false, "closed");
     session
         .commit_with_context_handle(&empty_commit_batch(2), cleared)
         .expect("relationship false commit accepted");
