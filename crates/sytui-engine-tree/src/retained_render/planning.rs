@@ -320,6 +320,29 @@ struct RecordContext<'a> {
     content_sizes: BTreeMap<u64, crate::LayoutSize>,
 }
 
+/// The length resolver of one placement. Containing boxes resolve percentages as layout does: the
+/// owner's content box, or the viewport for roots and overlays.
+fn placement_lengths(
+    context: &RecordContext<'_>,
+    placement: &crate::LayoutPlacement,
+) -> PaintLengths {
+    let RecordContext { state, layout, geometry, content_sizes, .. } = context;
+    let containing = placement
+        .owner_id
+        .filter(|_| !placement.is_overlay)
+        .and_then(|owner| content_sizes.get(&owner).copied())
+        .unwrap_or(crate::LayoutSize {
+            width: layout.viewport.columns,
+            height: layout.viewport.rows,
+        });
+    PaintLengths::new(
+        LayoutMapper::new(state.layout_limits()).with_pixel_metrics(state.cell_pixel_metrics),
+        layout.viewport,
+        Some(containing),
+        geometry.is_some(),
+    )
+}
+
 /// The paint record of one placement, and whether it needs rich-style accounting; `None` when the
 /// placement paints nothing.
 fn placement_record(
@@ -327,7 +350,7 @@ fn placement_record(
     placement: &crate::LayoutPlacement,
     rich_budget: &mut Option<&mut dyn crate::RichStyleBudget>,
 ) -> Result<Option<(PlacementPaint, bool)>, FramePipelineError> {
-    let RecordContext { state, layout, geometry, fallbacks, content_sizes } = context;
+    let RecordContext { state, geometry, fallbacks, .. } = context;
     let geometry = *geometry;
     let pixel_placement = match geometry {
         Some(geometry) => {
@@ -383,22 +406,7 @@ fn placement_record(
     } else {
         crate::PaintColor::default()
     };
-    // Containing boxes resolve percentages as layout does: the owner's content box, or the
-    // viewport for roots and overlays.
-    let containing = placement
-        .owner_id
-        .filter(|_| !placement.is_overlay)
-        .and_then(|owner| content_sizes.get(&owner).copied())
-        .unwrap_or(crate::LayoutSize {
-            width: layout.viewport.columns,
-            height: layout.viewport.rows,
-        });
-    let lengths = PaintLengths::new(
-        LayoutMapper::new(state.layout_limits()).with_pixel_metrics(state.cell_pixel_metrics),
-        layout.viewport,
-        Some(containing),
-        geometry.is_some(),
-    );
+    let lengths = placement_lengths(context, placement);
     let style = computed_style(
         node,
         placement,

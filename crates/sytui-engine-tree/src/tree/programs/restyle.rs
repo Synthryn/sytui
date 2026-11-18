@@ -88,6 +88,134 @@ impl EngineState {
         Ok((applied, inherited_active))
     }
 
+    /// Re-evaluate the `inherited` programs of `node_id`, releasing the filters of the ones that
+    /// went away. Returns whether each is active here and whether the applied set changed.
+    fn refresh_inherited(
+        &mut self,
+        node_id: NodeId,
+        handle: sytui_protocol::HostHandle,
+        dark: Option<bool>,
+        force: bool,
+        dirty: &BTreeSet<ConditionTarget>,
+        inherited: &[(NodeId, ProgramRecord<'_>)],
+    ) -> EngineResult<(Vec<bool>, bool)> {
+        let relation = RelationshipNode::new(handle.node(), handle.generation());
+        let before = self.program_eval.inherited.remove(&node_id).unwrap_or_default();
+        let filtered: BTreeSet<u32> =
+            inherited.iter().map(|(_, record)| record.program_id).collect();
+        for gone in before.filtered.difference(&filtered) {
+            let target = ConditionTarget { node: relation, program_id: *gone, filter: true };
+            self.program_eval.conditions.release(target);
+            self.program_eval.outcomes.remove(&target);
+        }
+        let (applied, inherited_active) =
+            self.evaluate_inherited(inherited, relation, handle, dark, force, dirty)?;
+        let changed = before.applied != applied;
+        if !filtered.is_empty() || !applied.is_empty() {
+            self.program_eval.inherited.insert(node_id, InheritedPrograms { filtered, applied });
+        }
+        Ok((inherited_active, changed))
+    }
+
+    /// Evaluate the node's own programs. Returns whether each is active and whether any outcome
+    /// differs from the cached one.
+    fn evaluate_own(
+        &mut self,
+        handle: sytui_protocol::HostHandle,
+        relation: RelationshipNode,
+        parsed: &[ProgramRecord<'_>],
+        force: bool,
+        dirty: &BTreeSet<ConditionTarget>,
+        dark: Option<bool>,
+    ) -> EngineResult<(Vec<bool>, bool)> {
+        let mut changed = false;
+        let mut active = Vec::with_capacity(parsed.len());
+        for record in parsed {
+            let target =
+                ConditionTarget { node: relation, program_id: record.program_id, filter: false };
+            let cached = self.program_eval.outcomes.get(&target).copied();
+            let on = if force || cached.is_none() || dirty.contains(&target) {
+                let on = self.evaluate_program(handle, record, dark)?;
+                changed |= cached != Some(on);
+                on
+            } else {
+                cached.unwrap_or(false)
+            };
+            active.push(on);
+        }
+        Ok((active, changed))
+    }
+
+    /// Record the custom properties the node's active programs declare; whether they changed.
+    fn store_custom_properties(&mut self, node_id: NodeId, members: &[&ProgramRecord<'_>]) -> bool {
+        let own_properties = declared_custom_properties(members);
+        if own_properties.is_empty() {
+            self.program_eval.custom_properties.remove(&node_id).is_some()
+        } else {
+            self.program_eval.custom_properties.insert(node_id, own_properties.clone())
+                != Some(own_properties)
+        }
+    }
+
+    /// Report lowering diagnostics and values that could not be retained.
+    fn report_findings(
+        &mut self,
+        handle: sytui_protocol::HostHandle,
+        parsed: &[ProgramRecord<'_>],
+        inherited: &[(NodeId, ProgramRecord<'_>)],
+        set: &LoweredSet,
+        unretained: Vec<(u32, &'static str, String)>,
+    ) {
+        for diagnostic in &set.diagnostics {
+            self.program_eval.report_lowering(
+                handle,
+                candidate_of(parsed, inherited, diagnostic.program_id),
+                diagnostic.clone(),
+            );
+        }
+        for (program_id, key, value) in unretained {
+            self.program_eval.report_unretained(
+                handle,
+                candidate_of(parsed, inherited, program_id),
+                program_id,
+                key,
+                value,
+            );
+        }
+    }
+
+    /// A flex-only property on a block container does nothing, which reads as a broken layout.
+    /// A node whose display is declared anywhere, even under an inactive variant, is left alone.
+    fn report_flex_only<R>(
+        &mut self,
+        handle: sytui_protocol::HostHandle,
+        parsed: &[ProgramRecord<'_>],
+        inherited: &[(NodeId, ProgramRecord<'_>)],
+        styles: &BTreeMap<String, sytui_protocol::PropertyValue>,
+        winners: &BTreeMap<&'static str, (R, &LoweredDeclaration)>,
+    ) {
+        let display_authored = parsed
+            .iter()
+            .chain(inherited.iter().map(|(_, record)| record))
+            .any(|record| record.declarations.iter().any(|d| d.property == "display"));
+        let block = matches!(
+            styles.get("display"),
+            Some(sytui_protocol::PropertyValue::Text(display)) if display.as_str() == "block"
+        );
+        if block && !display_authored {
+            for key in FLEX_ONLY_PROPERTIES {
+                if let Some((_, declaration)) = winners.get(key) {
+                    self.program_eval.report_no_effect(
+                        handle,
+                        candidate_of(parsed, inherited, declaration.program_id),
+                        declaration.program_id,
+                        key,
+                    );
+                }
+            }
+        }
+    }
+
     /// Recompute one node's retained styles from its attached programs.
     ///
     /// Without `force`, only programs in `dirty` are re-evaluated and nothing is recomputed
@@ -126,20 +254,9 @@ impl EngineState {
             _ => None,
         });
         let reads = RefCell::new(mode.map_or_else(Vec::new, |resolution| resolution.reads));
-        let mut active = Vec::with_capacity(parsed.len());
-        for record in &parsed {
-            let target =
-                ConditionTarget { node: relation, program_id: record.program_id, filter: false };
-            let cached = self.program_eval.outcomes.get(&target).copied();
-            let on = if force || cached.is_none() || dirty.contains(&target) {
-                let on = self.evaluate_program(handle, record, dark)?;
-                changed |= cached != Some(on);
-                on
-            } else {
-                cached.unwrap_or(false)
-            };
-            active.push(on);
-        }
+        let (active, own_changed) =
+            self.evaluate_own(handle, relation, &parsed, force, dirty, dark)?;
+        changed |= own_changed;
         if !ids.is_empty() {
             self.program_eval.evaluated.insert(node_id, ids);
         }
@@ -155,20 +272,9 @@ impl EngineState {
                 program.record().map_err(|error| EngineError::invalid_state(error.code()))?,
             ));
         }
-        let before = self.program_eval.inherited.remove(&node_id).unwrap_or_default();
-        let filtered: BTreeSet<u32> =
-            inherited.iter().map(|(_, record)| record.program_id).collect();
-        for gone in before.filtered.difference(&filtered) {
-            let target = ConditionTarget { node: relation, program_id: *gone, filter: true };
-            self.program_eval.conditions.release(target);
-            self.program_eval.outcomes.remove(&target);
-        }
-        let (applied, inherited_active) =
-            self.evaluate_inherited(&inherited, relation, handle, dark, force, dirty)?;
-        changed |= before.applied != applied;
-        if !filtered.is_empty() || !applied.is_empty() {
-            self.program_eval.inherited.insert(node_id, InheritedPrograms { filtered, applied });
-        }
+        let (inherited_active, inherited_changed) =
+            self.refresh_inherited(node_id, handle, dark, force, dirty, &inherited)?;
+        changed |= inherited_changed;
         if !changed {
             return Ok(false);
         }
@@ -178,20 +284,9 @@ impl EngineState {
         // One variable environment per node: Tailwind composes `--tw-*` across candidates.
         let members: Vec<&ProgramRecord<'_>> =
             groups.iter().flat_map(|(_, members)| members.iter().copied()).collect();
-        let own_properties = declared_custom_properties(&members);
-        let custom_changed = if own_properties.is_empty() {
-            self.program_eval.custom_properties.remove(&node_id).is_some()
-        } else {
-            self.program_eval.custom_properties.insert(node_id, own_properties.clone())
-                != Some(own_properties)
-        };
+        let custom_changed = self.store_custom_properties(node_id, &members);
         // `@property` registrations with `inherits: false` never take an ancestor's value.
-        let isolated: BTreeSet<&str> = members
-            .iter()
-            .flat_map(|record| record.custom_property_defaults.iter())
-            .filter(|default| !default.inherits)
-            .map(|default| default.name)
-            .collect();
+        let isolated = isolated_properties(&members);
         let set: LoweredSet = {
             let scopes = self.programs.scopes();
             // Precedence: the node's own declarations (the evaluator's environment), the
@@ -225,58 +320,37 @@ impl EngineState {
             }
         }
         let projection = project_winners(winners.values().map(|(_, declaration)| *declaration));
-        let candidate_of = |program_id: u32| {
-            parsed
-                .iter()
-                .chain(inherited.iter().map(|(_, record)| record))
-                .find(|record| record.program_id == program_id)
-                .map_or("", |record| record.candidate)
-        };
-        for diagnostic in &set.diagnostics {
-            self.program_eval.report_lowering(
-                handle,
-                candidate_of(diagnostic.program_id),
-                diagnostic.clone(),
-            );
-        }
-        for (program_id, key, value) in projection.unretained {
-            self.program_eval.report_unretained(
-                handle,
-                candidate_of(program_id),
-                program_id,
-                key,
-                value,
-            );
-        }
+        self.report_findings(handle, &parsed, &inherited, &set, projection.unretained);
 
         let mut styles = projection.styles;
         self.apply_css_initial_flow(node_id, &mut styles);
-        // A flex-only property on a block container does nothing, which reads as a broken layout.
-        // A node whose display is declared anywhere, even under an inactive variant, is left alone.
-        let display_authored = parsed
-            .iter()
-            .chain(inherited.iter().map(|(_, record)| record))
-            .any(|record| record.declarations.iter().any(|d| d.property == "display"));
-        let block = matches!(
-            styles.get("display"),
-            Some(sytui_protocol::PropertyValue::Text(display)) if display.as_str() == "block"
-        );
-        if block && !display_authored {
-            for key in FLEX_ONLY_PROPERTIES {
-                if let Some((_, declaration)) = winners.get(key) {
-                    self.program_eval.report_no_effect(
-                        handle,
-                        candidate_of(declaration.program_id),
-                        declaration.program_id,
-                        key,
-                    );
-                }
-            }
-        }
+        self.report_flex_only(handle, &parsed, &inherited, &styles, &winners);
+        self.commit_projected_styles(
+            node_id,
+            handle,
+            styles,
+            &projection.motion,
+            pending_dirty,
+            budget,
+        )?;
+        Ok(custom_changed)
+    }
+
+    /// Install the projected styles on the node, charging rich values to the budget, and mark the
+    /// node dirty when they differ from the ones it shows.
+    fn commit_projected_styles(
+        &mut self,
+        node_id: NodeId,
+        handle: sytui_protocol::HostHandle,
+        mut styles: BTreeMap<String, sytui_protocol::PropertyValue>,
+        motion: &[(&'static str, crate::style_css::LoweredValue)],
+        pending_dirty: &mut BTreeMap<(NodeId, NodeGeneration), DirtyFlags>,
+        budget: &mut Option<&mut dyn RichStyleBudget>,
+    ) -> EngineResult<()> {
         let reduced = self.program_eval.environment.reduced_motion == Some(true);
         let no_styles = BTreeMap::new();
         let shown = self.nodes.get(&node_id).map_or(&no_styles, |node| &node.class_styles);
-        self.program_eval.motion.restyle(node_id, &projection.motion, reduced, &mut styles, shown);
+        self.program_eval.motion.restyle(node_id, motion, reduced, &mut styles, shown);
         if styles.is_empty() && !self.programs.has_programs(node_id) {
             self.program_eval.projected.remove(&node_id);
         } else {
@@ -292,7 +366,7 @@ impl EngineState {
         if node.class_styles == styles {
             drop(styles);
             release_rich(budget, charge)?;
-            return Ok(custom_changed);
+            return Ok(());
         }
         let previous = if budget.is_some() {
             rich_map_bytes(&node.class_styles, RichStyleMeasure::Resident)?
@@ -306,7 +380,7 @@ impl EngineState {
             .invalidate_identity(crate::layout_mapping::SYNTHETIC_LAYOUT_ROOT_ID);
         self.invalidate_intrinsic_node_and_ancestors(node_id);
         self.collect_dirty(handle, STYLE_CLASS_DIRTY_FLAGS, pending_dirty);
-        Ok(custom_changed)
+        Ok(())
     }
 }
 
@@ -334,4 +408,27 @@ fn group_active_records<'a, 'r>(
         }
     }
     groups
+}
+
+/// The candidate class of the program with `program_id`, own or inherited.
+fn candidate_of<'r>(
+    parsed: &[ProgramRecord<'r>],
+    inherited: &[(NodeId, ProgramRecord<'r>)],
+    program_id: u32,
+) -> &'r str {
+    parsed
+        .iter()
+        .chain(inherited.iter().map(|(_, record)| record))
+        .find(|record| record.program_id == program_id)
+        .map_or("", |record| record.candidate)
+}
+
+/// Custom properties registered with `inherits: false`, which never take an ancestor's value.
+fn isolated_properties<'r>(members: &[&ProgramRecord<'r>]) -> BTreeSet<&'r str> {
+    members
+        .iter()
+        .flat_map(|record| record.custom_property_defaults.iter())
+        .filter(|default| !default.inherits)
+        .map(|default| default.name)
+        .collect()
 }
