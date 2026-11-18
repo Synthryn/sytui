@@ -160,6 +160,7 @@ impl Session {
     /// Apply an optional batch, solve layout and commit one frame.
     fn frame(&mut self, batch: Option<&MutationBatch>) -> Sample {
         let mut sample = Sample::default();
+        #[expect(clippy::let_underscore_must_use, reason = "the call is made for its side effect")]
         let _ = perf_spans::take();
         let allocated_before = allocated();
         let started = Instant::now();
@@ -259,23 +260,34 @@ impl Report {
             format!("{{\"median\":{:.0},\"p95\":{:.0},\"max\":{:.0}}}", s.median, s.p95, s.max)
         };
         let mut out = format!("{{\"name\":\"{}\",\"frames\":{},", self.name, self.samples.len());
-        let _ = write!(out, "\"totalUs\":{},", micros(&Sample::total_ns));
-        let _ = write!(out, "\"applyUs\":{},", micros(&|s| s.apply_ns));
-        let _ = write!(out, "\"layoutUs\":{},", micros(&|s| s.layout_ns));
-        let _ = write!(out, "\"commitUs\":{},", micros(&|s| s.commit_ns));
+        write!(out, "\"totalUs\":{},", micros(&Sample::total_ns))
+            .expect("writing to a String cannot fail");
+        write!(out, "\"applyUs\":{},", micros(&|s| s.apply_ns))
+            .expect("writing to a String cannot fail");
+        write!(out, "\"layoutUs\":{},", micros(&|s| s.layout_ns))
+            .expect("writing to a String cannot fail");
+        write!(out, "\"commitUs\":{},", micros(&|s| s.commit_ns))
+            .expect("writing to a String cannot fail");
         out.push_str("\"stagesUs\":{");
         for (index, name) in STAGE_NAMES.iter().enumerate() {
             if index > 0 {
                 out.push(',');
             }
-            let _ = write!(out, "\"{name}\":{}", micros(&|s| s.stages[index]));
+            write!(out, "\"{name}\":{}", micros(&|s| s.stages[index]))
+                .expect("writing to a String cannot fail");
         }
-        let _ = write!(out, "}},\"bytes\":{},", bytes(&|s| s.bytes));
-        let _ = write!(out, "\"graphicsResourceBytes\":{},", bytes(&|s| s.resource_bytes));
-        let _ = write!(out, "\"graphicsResources\":{},", bytes(&|s| s.resources));
-        let _ = write!(out, "\"graphicsDamageRects\":{},", bytes(&|s| s.damage));
-        let _ = write!(out, "\"layoutAllocBytes\":{},", bytes(&|s| s.layout_alloc_bytes));
-        let _ = write!(out, "\"frameAllocBytes\":{}}}", bytes(&|s| s.frame_alloc_bytes));
+        write!(out, "}},\"bytes\":{},", bytes(&|s| s.bytes))
+            .expect("writing to a String cannot fail");
+        write!(out, "\"graphicsResourceBytes\":{},", bytes(&|s| s.resource_bytes))
+            .expect("writing to a String cannot fail");
+        write!(out, "\"graphicsResources\":{},", bytes(&|s| s.resources))
+            .expect("writing to a String cannot fail");
+        write!(out, "\"graphicsDamageRects\":{},", bytes(&|s| s.damage))
+            .expect("writing to a String cannot fail");
+        write!(out, "\"layoutAllocBytes\":{},", bytes(&|s| s.layout_alloc_bytes))
+            .expect("writing to a String cannot fail");
+        write!(out, "\"frameAllocBytes\":{}}}", bytes(&|s| s.frame_alloc_bytes))
+            .expect("writing to a String cannot fail");
         out
     }
 
@@ -336,15 +348,12 @@ fn measure(
         for _ in 0..copies {
             drop(std::hint::black_box(session.engine.clone()));
         }
-        let _ = writeln!(
-            std::io::stdout(),
-            "  engine clone+drop: {}us",
-            nanos(started) / 1_000 / copies
-        );
+        writeln!(std::io::stdout(), "  engine clone+drop: {}us", nanos(started) / 1_000 / copies)
+            .expect("stdout is writable");
         let mut slowest: Vec<(usize, &Sample)> = samples.iter().enumerate().collect();
         slowest.sort_by_key(|(_, sample)| std::cmp::Reverse(sample.total_ns()));
         for (index, sample) in slowest.iter().take(4) {
-            let _ = writeln!(
+            writeln!(
                 std::io::stdout(),
                 "  slow frame {index}: {}us apply {} layout {} commit {} stages {:?} bytes {} solved {} intrinsic-misses {}",
                 sample.total_ns() / 1_000,
@@ -355,7 +364,7 @@ fn measure(
                 sample.bytes,
                 sample.solved_nodes,
                 sample.intrinsic_misses
-            );
+            ).expect("stdout is writable");
         }
         let head: String = session
             .last_ansi
@@ -364,19 +373,24 @@ fn measure(
             .flat_map(|b| std::ascii::escape_default(*b))
             .map(char::from)
             .collect();
+        #[expect(
+            clippy::let_underscore_must_use,
+            reason = "the test asserts the resulting state, not the call result"
+        )]
         let _ =
             writeln!(std::io::stdout(), "  last ansi ({} bytes): {head}", session.last_ansi.len());
-        let _ = writeln!(
+        writeln!(
             std::io::stdout(),
             "{name}/{}: layout {:?} intrinsic {:?} render-cache {:?}",
             session.route.name(),
             session.engine.layout_work_stats(),
             session.engine.intrinsic_measurement_stats(),
             session.engine.render_cache_stats()
-        );
+        )
+        .expect("stdout is writable");
     }
     if std::env::args().any(|arg| arg == "--show") && session.route == Route::Cell {
-        let _ = writeln!(std::io::stdout(), "{}", session.screen_text());
+        writeln!(std::io::stdout(), "{}", session.screen_text()).expect("stdout is writable");
     }
     Report { name: format!("{name}/{}", session.route.name()), samples }
 }
@@ -507,11 +521,12 @@ fn main() {
         }
     }
     let mut stdout = std::io::stdout().lock();
-    let _ = writeln!(
+    writeln!(
         stdout,
         "{:<26} {:>6} {:>9} {:>9} {:>9} | stage medians (us) | ANSI bytes median / p95",
         "scenario/route", "frames", "med us", "p95 us", "max us"
-    );
+    )
+    .expect("stdout is writable");
     let mut reports = Vec::new();
     for (name, run) in SCENARIOS {
         if only.as_deref().is_some_and(|filter| !name.contains(filter)) {
@@ -519,7 +534,7 @@ fn main() {
         }
         for route in [Route::Cell, Route::Kitty] {
             let report = run(route, frames);
-            let _ = writeln!(stdout, "{}", report.row());
+            writeln!(stdout, "{}", report.row()).expect("stdout is writable");
             reports.push(report);
         }
     }

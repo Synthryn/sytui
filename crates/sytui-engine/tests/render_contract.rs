@@ -150,7 +150,8 @@ fn committed_text_escapes_bidi_controls_and_preserves_rtl_text() {
     let text = format!("עברית{}عربي", controls.iter().collect::<String>());
     let mut escaped = String::from("עברית");
     for control in controls {
-        let _ = write!(&mut escaped, "\\u{{{:X}}}", u32::from(control));
+        write!(&mut escaped, "\\u{{{:X}}}", u32::from(control))
+            .expect("writing to a String cannot fail");
     }
     escaped.push_str("عربي");
 

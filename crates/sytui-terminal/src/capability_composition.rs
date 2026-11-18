@@ -36,6 +36,10 @@ mod tests {
     #[test]
     fn projection_reuses_shared_evidence_without_inference() {
         let mut ledger = CapabilityLedger::new(3);
+        #[expect(
+            clippy::let_underscore_must_use,
+            reason = "the test asserts the resulting state, not the call result"
+        )]
         let _ = ledger.observe(
             COMPOSITION_STATIC_MEDIA,
             CapabilityEvidence::Supported,

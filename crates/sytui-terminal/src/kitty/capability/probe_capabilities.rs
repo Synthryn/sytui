@@ -77,6 +77,7 @@ impl KittyProbeCapabilities {
             session_generation,
             1,
         );
+        #[expect(clippy::let_underscore_must_use, reason = "the test asserts the resulting state, not the call result")]
         let _ = capabilities.encoding.merge_encoding(GraphicsEncoding::RawRgba, record);
         capabilities.transfer = TransferCapabilities::from_observations(
             TransferRouteEvidence::new(

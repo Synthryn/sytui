@@ -701,6 +701,10 @@ mod tests {
     #[test]
     fn equal_strength_conflicts_resolve_to_unknown() {
         let mut ledger = CapabilityLedger::new(1);
+        #[expect(
+            clippy::let_underscore_must_use,
+            reason = "the test asserts the resulting state, not the call result"
+        )]
         let _ = ledger.observe(
             "cursor",
             CapabilityEvidence::Supported,

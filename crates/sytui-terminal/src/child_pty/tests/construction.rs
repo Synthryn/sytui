@@ -200,6 +200,10 @@ fn concurrent_construction_does_not_wait_on_a_slow_spawner() {
             &first_spawner,
         )
         .and_then(|mut child| child.wait().map(|_| ()));
+        #[expect(
+            clippy::let_underscore_must_use,
+            reason = "the peer may already have exited; the outcome is asserted elsewhere"
+        )]
         let _ = first_sender.send(result);
     });
     entered.wait();
@@ -214,6 +218,10 @@ fn concurrent_construction_does_not_wait_on_a_slow_spawner() {
         let result =
             ChildPty::spawn_with(ChildPtyOptions::new("fake", TerminalSize::new(12, 3)), &spawner)
                 .and_then(|mut child| child.wait().map(|_| ()));
+        #[expect(
+            clippy::let_underscore_must_use,
+            reason = "the peer may already have exited; the outcome is asserted elsewhere"
+        )]
         let _ = second_sender.send(result);
     });
     let second_result = second_receiver

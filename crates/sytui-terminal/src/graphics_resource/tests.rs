@@ -96,6 +96,10 @@ fn a_digest_computed_ahead_admits_the_resource_a_plain_admission_does() {
 #[should_panic(expected = "a digest computed ahead is not the digest of the admitted bytes")]
 fn inserting_under_the_digest_of_other_bytes_is_caught() {
     let other = GraphicsContentHash::new(ABCD_DIGEST);
+    #[expect(
+        clippy::let_underscore_must_use,
+        reason = "the test asserts the resulting state, not the call result"
+    )]
     let _ = GraphicsResourceLedger::new().insert_hashed(rgba(1, &[5, 6, 7, 8]), Some(other));
 }
 
@@ -104,8 +108,16 @@ fn inserting_under_the_digest_of_other_bytes_is_caught() {
 #[should_panic(expected = "a digest computed ahead is not the digest of the admitted bytes")]
 fn replacing_under_the_digest_of_other_bytes_is_caught() {
     let mut ledger = GraphicsResourceLedger::new();
+    #[expect(
+        clippy::let_underscore_must_use,
+        reason = "the test asserts the resulting state, not the call result"
+    )]
     let _ = ledger.insert(rgba(1, &[5, 6, 7, 8]));
     let stale = GraphicsContentHash::from_bytes(&[5, 6, 7, 8]);
+    #[expect(
+        clippy::let_underscore_must_use,
+        reason = "the test asserts the resulting state, not the call result"
+    )]
     let _ = ledger.replace_hashed(rgba(1, &[9, 9, 9, 9]), Some(stale));
 }
 

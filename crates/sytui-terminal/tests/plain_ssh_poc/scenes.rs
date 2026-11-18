@@ -239,6 +239,10 @@ impl PtyResizeGuard {
 impl Drop for PtyResizeGuard {
     fn drop(&mut self) {
         if self.active {
+            #[expect(
+                clippy::let_underscore_must_use,
+                reason = "the call is made for its side effect"
+            )]
             let _ = resize_pty(self.original);
         }
     }

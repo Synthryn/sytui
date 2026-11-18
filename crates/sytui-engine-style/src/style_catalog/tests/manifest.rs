@@ -386,7 +386,7 @@ fn regenerate_catalog_artifacts() {
     let binary = catalog.canonical_bytes().expect("binary");
     let hex = |bytes: &[u8]| {
         bytes.iter().fold(String::with_capacity(bytes.len() * 2), |mut output, byte| {
-            let _ = write!(output, "{byte:02x}");
+            write!(output, "{byte:02x}").expect("writing to a String cannot fail");
             output
         })
     };

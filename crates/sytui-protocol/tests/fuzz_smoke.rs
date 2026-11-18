@@ -57,9 +57,17 @@ fn mutation_and_event_corpus_is_fail_closed_without_panics() {
     let event = event_seed();
 
     assert_no_panic(|| {
+        #[expect(
+            clippy::let_underscore_must_use,
+            reason = "the fuzz smoke accepts any outcome except a panic"
+        )]
         let _ = MutationBatch::decode(&mutation);
     });
     assert_no_panic(|| {
+        #[expect(
+            clippy::let_underscore_must_use,
+            reason = "the fuzz smoke accepts any outcome except a panic"
+        )]
         let _ = EventBatch::decode(&event);
     });
 
@@ -70,9 +78,17 @@ fn mutation_and_event_corpus_is_fail_closed_without_panics() {
         let mutation_bytes = generated_bytes(0x51_59_54_4d ^ round, mutation_length);
         let event_bytes = generated_bytes(0x51_59_54_45 ^ round, event_length);
         assert_no_panic(|| {
+            #[expect(
+                clippy::let_underscore_must_use,
+                reason = "the fuzz smoke accepts any outcome except a panic"
+            )]
             let _ = MutationBatch::decode(&mutation_bytes);
         });
         assert_no_panic(|| {
+            #[expect(
+                clippy::let_underscore_must_use,
+                reason = "the fuzz smoke accepts any outcome except a panic"
+            )]
             let _ = EventBatch::decode(&event_bytes);
         });
 
@@ -81,6 +97,10 @@ fn mutation_and_event_corpus_is_fail_closed_without_panics() {
         let round_byte = u8::try_from(round).unwrap_or(u8::MAX);
         mutated_mutation[mutation_index] ^= round_byte.wrapping_add(1);
         assert_no_panic(|| {
+            #[expect(
+                clippy::let_underscore_must_use,
+                reason = "the fuzz smoke accepts any outcome except a panic"
+            )]
             let _ = MutationBatch::decode(&mutated_mutation);
         });
 
@@ -88,6 +108,10 @@ fn mutation_and_event_corpus_is_fail_closed_without_panics() {
         let event_index = (round_index * 11) % mutated_event.len();
         mutated_event[event_index] ^= round_byte.wrapping_mul(3).wrapping_add(1);
         assert_no_panic(|| {
+            #[expect(
+                clippy::let_underscore_must_use,
+                reason = "the fuzz smoke accepts any outcome except a panic"
+            )]
             let _ = EventBatch::decode(&mutated_event);
         });
     }

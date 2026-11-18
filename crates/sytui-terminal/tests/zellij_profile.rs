@@ -354,6 +354,10 @@ impl Capture {
 
     fn observed_encoding(&self) -> GraphicsCapabilityProfile {
         let mut encoding = GraphicsCapabilityProfile::unknown(self.generation);
+        #[expect(
+            clippy::let_underscore_must_use,
+            reason = "the test asserts the resulting state, not the call result"
+        )]
         let _ = encoding.observe_encoding(
             GraphicsEncoding::RawRgb,
             self.query_state().evidence(),
@@ -399,6 +403,10 @@ impl Capture {
         let mut route = TerminalRouteCapabilities::unavailable_for(generation);
         let state = self.route_state();
         for capability in ["raw-mode", "alternate-screen", "cursor", "unicode", "keyboard"] {
+            #[expect(
+                clippy::let_underscore_must_use,
+                reason = "the test asserts the resulting state, not the call result"
+            )]
             let _ = route.terminal.observe(
                 capability,
                 state.evidence(),

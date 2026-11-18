@@ -592,7 +592,7 @@ fn profile_downgrade_cleans_admitted_graphics_before_cell_fallback() {
 fn hex(bytes: &[u8]) -> String {
     let mut result = String::with_capacity(bytes.len() * 2);
     for byte in bytes {
-        let _ = write!(result, "{byte:02x}");
+        write!(result, "{byte:02x}").expect("writing to a String cannot fail");
     }
     result
 }

@@ -322,6 +322,10 @@ impl ChildPtySpawner for ReentrantSpawner {
             )
             .and_then(|mut child| child.wait().map(|_| ()));
             nested_done.store(true, Ordering::Release);
+            #[expect(
+                clippy::let_underscore_must_use,
+                reason = "the peer may already have exited; the outcome is asserted elsewhere"
+            )]
             let _ = sender.send(result);
         });
         match receiver.recv_timeout(Duration::from_millis(500)) {
@@ -413,12 +417,20 @@ pub(crate) fn spawn_with_injected_task_failures(
         fail_task_spawns_after(failures);
         fail_cleanup_task_spawns_after(cleanup_failures);
         let result = ChildPty::spawn_with(options, &spawner).map(|_| ());
+        #[expect(
+            clippy::let_underscore_must_use,
+            reason = "the peer may already have exited; the outcome is asserted elsewhere"
+        )]
         let _ = sender.send(result);
     });
     let result = receiver.recv_timeout(Duration::from_secs(5));
     if result.is_err() {
         process.release.store(true, Ordering::Release);
     }
+    #[expect(
+        clippy::let_underscore_must_use,
+        reason = "the peer may already have exited; the outcome is asserted elsewhere"
+    )]
     let _ = task.join();
     match result {
         Ok(Ok(())) => panic!("injected task spawn must fail"),
@@ -433,6 +445,10 @@ pub(crate) fn bounded_cleanup<T: Send + 'static>(
 ) -> T {
     let (sender, receiver) = mpsc::channel();
     let task = thread::spawn(move || {
+        #[expect(
+            clippy::let_underscore_must_use,
+            reason = "the peer may already have exited; the outcome is asserted elsewhere"
+        )]
         let _ = sender.send(operation());
     });
     match receiver.recv_timeout(Duration::from_secs(1)) {
@@ -442,6 +458,10 @@ pub(crate) fn bounded_cleanup<T: Send + 'static>(
         }
         Err(error) => {
             release.wait();
+            #[expect(
+                clippy::let_underscore_must_use,
+                reason = "the peer may already have exited; the outcome is asserted elsewhere"
+            )]
             let _ = task.join();
             panic!("child cleanup did not complete within its bound: {error}");
         }

@@ -207,6 +207,10 @@ impl RioProfileFixture {
     fn encoding(&self) -> GraphicsCapabilityProfile {
         let mut encoding = GraphicsCapabilityProfile::unknown(self.generation);
         for format in [GraphicsEncoding::RawRgb, GraphicsEncoding::RawRgba] {
+            #[expect(
+                clippy::let_underscore_must_use,
+                reason = "the test asserts the resulting state, not the call result"
+            )]
             let _ = encoding.merge_encoding(format, self.evidence(RioFeature::DirectTransfer));
         }
         encoding

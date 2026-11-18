@@ -794,7 +794,7 @@
             state[7] = state[7].wrapping_add(h);
         }
         state.iter().fold(String::with_capacity(64), |mut output, word| {
-            let _ = write!(output, "{word:08x}");
+            write!(output, "{word:08x}").expect("writing to a String cannot fail");
             output
         })
     }

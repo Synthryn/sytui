@@ -525,7 +525,7 @@ fn sha256_hex(value: &[u8]) -> String {
         state[7] = state[7].wrapping_add(h);
     }
     state.iter().fold(String::with_capacity(64), |mut output, word| {
-        let _ = write!(output, "{word:08x}");
+        write!(output, "{word:08x}").expect("writing to a String cannot fail");
         output
     })
 }
@@ -550,7 +550,7 @@ fn core_entry(
 
 fn hex(bytes: &[u8]) -> String {
     bytes.iter().fold(String::with_capacity(bytes.len() * 2), |mut output, byte| {
-        let _ = write!(output, "{byte:02x}");
+        write!(output, "{byte:02x}").expect("writing to a String cannot fail");
         output
     })
 }

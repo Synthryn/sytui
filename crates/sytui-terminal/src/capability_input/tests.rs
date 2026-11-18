@@ -152,12 +152,14 @@ mod tests {
     #[test]
     fn ledger_projection_keeps_features_independent() {
         let mut ledger = CapabilityLedger::new(3);
+        #[expect(clippy::let_underscore_must_use, reason = "the test asserts the resulting state, not the call result")]
         let _ = ledger.observe(
             INPUT_KEYBOARD_KITTY,
             CapabilityEvidence::Supported,
             CapabilityEvidenceSource::ProbeReply,
             CapabilityConfidence::Observed,
         );
+        #[expect(clippy::let_underscore_must_use, reason = "the test asserts the resulting state, not the call result")]
         let _ = ledger.observe(
             INPUT_MOUSE_PIXEL,
             CapabilityEvidence::Supported,

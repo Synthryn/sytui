@@ -38,6 +38,10 @@ fn typed_color_depth_fails_closed_when_terminal_ledger_advances_generation() {
     let mut capabilities =
         TerminalRouteCapabilities::from_terminal_for(1, TerminalCapabilities::supported());
     capabilities.terminal.begin_session(2);
+    #[expect(
+        clippy::let_underscore_must_use,
+        reason = "the test asserts the resulting state, not the call result"
+    )]
     let _ = capabilities.terminal.observe(
         "color",
         CapabilityEvidence::Supported,

@@ -52,6 +52,10 @@ fn deterministic_operation_sequences_preserve_engine_safety() {
             let mut engine = Engine::new();
             for (index, candidate) in batches.iter().enumerate() {
                 if sequence & (1 << index) != 0 {
+                    #[expect(
+                        clippy::let_underscore_must_use,
+                        reason = "the fuzz smoke accepts any outcome except a panic"
+                    )]
                     let _ = engine.apply_batch(candidate);
                 }
             }

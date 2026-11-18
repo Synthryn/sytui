@@ -223,7 +223,15 @@ fn terminfo_timeout_hands_delayed_child_to_background_reaper() {
         |_| Ok(None),
         || {
             prepare_terminfo_reaper_with(move || {
+                #[expect(
+                    clippy::let_underscore_must_use,
+                    reason = "the peer may already have exited; the outcome is asserted elsewhere"
+                )]
                 let _ = received_sender.send(());
+                #[expect(
+                    clippy::let_underscore_must_use,
+                    reason = "the peer may already have exited; the outcome is asserted elsewhere"
+                )]
                 let _ = release_receiver.recv();
             })
         },

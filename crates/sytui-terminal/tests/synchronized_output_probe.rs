@@ -221,12 +221,20 @@ fn keyboard_and_mouse_route_evidence_is_independent() {
         probe.apply_event(event);
     }
     let mut route = TerminalRouteCapabilities::supported_for(0);
+    #[expect(
+        clippy::let_underscore_must_use,
+        reason = "the test asserts the resulting state, not the call result"
+    )]
     let _ = route.terminal.observe(
         "keyboard",
         CapabilityEvidence::Unsupported,
         sytui_terminal::CapabilityEvidenceSource::Configuration,
         sytui_terminal::CapabilityConfidence::Confirmed,
     );
+    #[expect(
+        clippy::let_underscore_must_use,
+        reason = "the test asserts the resulting state, not the call result"
+    )]
     let _ = route.terminal.observe(
         "mouse",
         CapabilityEvidence::Unsupported,

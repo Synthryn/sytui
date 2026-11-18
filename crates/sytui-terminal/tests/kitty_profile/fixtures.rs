@@ -234,6 +234,10 @@ pub(super) fn observed_encoding(capture: &KittyCaptureArtifact) -> GraphicsCapab
     ] {
         let state = capture.state(feature);
         if !matches!(state, FixtureState::Unknown) {
+            #[expect(
+                clippy::let_underscore_must_use,
+                reason = "the test asserts the resulting state, not the call result"
+            )]
             let _ = profile.observe_encoding(
                 encoding,
                 state_record(state, generation, CapabilityEvidenceSource::ProbeReply).state,
@@ -243,6 +247,10 @@ pub(super) fn observed_encoding(capture: &KittyCaptureArtifact) -> GraphicsCapab
         }
     }
     if !matches!(capture.state(KittyFeature::Zlib), FixtureState::Unknown) {
+        #[expect(
+            clippy::let_underscore_must_use,
+            reason = "the test asserts the resulting state, not the call result"
+        )]
         let _ = profile.observe_compression(
             GraphicsCompression::Zlib,
             state_record(

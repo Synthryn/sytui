@@ -135,6 +135,10 @@ fn bounded_random_sizes_preserve_all_residency_invariants() {
     for _ in 0..256 {
         state = state.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
         let bytes = usize::try_from(state).unwrap_or(usize::MAX);
+        #[expect(
+            clippy::let_underscore_must_use,
+            reason = "the test asserts the resulting state, not the call result"
+        )]
         let _ = coordinator.admit_reply(token, bytes, bytes, 1);
         assert!(
             coordinator.startup().reply_bytes() <= ProbeLimits::DEFAULT.max_startup_reply_bytes

@@ -392,6 +392,10 @@ fn a_screen_sized_surface_is_split_into_bands_the_terminal_accepts() {
     let mut text = TerminalTextGeometryCapabilities::new(7);
     text.observe_cell_dimensions(crate::CellDimensions::new(8, 16));
     text.observe_window_pixels(crate::WindowPixels::new(1200, 880));
+    #[expect(
+        clippy::let_underscore_must_use,
+        reason = "the test asserts the resulting state, not the call result"
+    )]
     let _ = text.reconcile_with_size(crate::TerminalSize::new(150, 55));
     // 1200x880 RGBA is 4_224_000 bytes, over the 4 MiB single-image bound.
     let mut plan = screen_plan(1200, 880);

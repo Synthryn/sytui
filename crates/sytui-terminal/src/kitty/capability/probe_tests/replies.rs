@@ -239,6 +239,10 @@ pub(super) fn passive_dispatch_applies_success_error_da_and_duplicate_without_dr
     assert_eq!(first_start.id, 31);
     peer.write(&first_start.query).expect("first query");
     for record in peer.poll_events() {
+        #[expect(
+            clippy::let_underscore_must_use,
+            reason = "the test asserts the resulting state, not the call result"
+        )]
         let _ = first.observe_record(&record);
         let events = coordinator.receive(record, 0).expect("dispatch first reply");
         first.apply_events(&events);
@@ -252,6 +256,10 @@ pub(super) fn passive_dispatch_applies_success_error_da_and_duplicate_without_dr
     let second_start = dispatch(&mut second, &mut coordinator, generation, 1);
     peer.write(&second_start.query).expect("second query");
     for record in peer.poll_events() {
+        #[expect(
+            clippy::let_underscore_must_use,
+            reason = "the test asserts the resulting state, not the call result"
+        )]
         let _ = second.observe_record(&record);
         let events = coordinator.receive(record, 1).expect("dispatch second reply");
         second.apply_events(&events);

@@ -127,7 +127,8 @@ fn bidi_controls_are_escaped_without_changing_rtl_letters() {
     let value = segment_utf8(source.as_bytes(), default_unicode_profile());
     let mut expected = String::from("א");
     for control in controls {
-        let _ = write!(&mut expected, "\\u{{{:X}}}", u32::from(control));
+        write!(&mut expected, "\\u{{{:X}}}", u32::from(control))
+            .expect("writing to a String cannot fail");
     }
     expected.push('م');
 
