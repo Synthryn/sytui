@@ -335,6 +335,9 @@ impl EngineState {
             .register(handle)
     }
 
+    /// # Errors
+    ///
+    /// Returns an `EngineError` when an argument is invalid or an admission budget is exceeded.
     pub fn reserve_host_handle(&mut self, session: SessionId) -> EngineResult<HostHandle> {
         self.check_or_set_session(session)?;
         self.handles
@@ -343,6 +346,9 @@ impl EngineState {
             .reserve()
     }
 
+    /// # Errors
+    ///
+    /// Returns an `EngineError` when an argument is invalid or an admission budget is exceeded.
     pub fn abandon_host_handles(
         &mut self,
         session: SessionId,

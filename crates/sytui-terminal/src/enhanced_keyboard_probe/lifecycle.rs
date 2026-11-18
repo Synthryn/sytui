@@ -343,11 +343,19 @@ impl EnhancedKeyboardProbe {
 
     /// Prepare a temporary known-reset mode (`CSI > 0 u`) and confirmation
     /// query. The mode is still restored with a stack pop after completion.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`KeyboardProbeError`] when the input or the current state is rejected.
     pub fn prepare_disable(&mut self) -> Result<KeyboardProbeRequest, KeyboardProbeError> {
         self.prepare_mode(KeyboardFlags::empty(), true)
     }
 
     /// Prepare the exact known-reset activation bytes for this probe.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`KeyboardProbeError`] when the input or the current state is rejected.
     pub fn disable(&mut self) -> Result<Vec<u8>, KeyboardProbeError> {
         Ok(self.prepare_disable()?.query)
     }

@@ -34,6 +34,10 @@ where
     ///
     /// Main-screen and split-footer sessions keep the primary screen and do
     /// not acquire alternate-screen ownership.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`OpenError`] when the input or the current state is rejected.
     pub fn open_with_screen_mode(
         io: IO,
         platform: PLATFORM,
@@ -48,6 +52,10 @@ where
     }
 
     /// Opens a session with explicit screen ownership and footer height.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`OpenError`] when the input or the current state is rejected.
     pub fn open_with_screen_mode_and_footer_height(
         io: IO,
         platform: PLATFORM,
@@ -84,6 +92,10 @@ where
     }
 
     /// Opens a session with explicit probe and screen policies.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`OpenError`] when the input or the current state is rejected.
     pub fn open_with_probe_limits_and_screen_mode(
         io: IO,
         mut platform: PLATFORM,
@@ -178,6 +190,10 @@ where
     }
 
     /// Opens a headless session with explicit screen ownership metadata.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`OpenError`] when the input or the current state is rejected.
     pub fn open_headless_with_screen_mode(
         io: IO,
         platform: PLATFORM,
@@ -193,6 +209,10 @@ where
 
     /// Opens a headless session with explicit screen ownership metadata and
     /// footer height.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`OpenError`] when the input or the current state is rejected.
     pub fn open_headless_with_screen_mode_and_footer_height(
         io: IO,
         platform: PLATFORM,
@@ -228,6 +248,10 @@ where
     }
 
     /// Opens a headless session with explicit probe and screen policies.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`OpenError`] when the input or the current state is rejected.
     pub fn open_headless_with_probe_limits_and_screen_mode(
         io: IO,
         platform: PLATFORM,

@@ -272,6 +272,10 @@ impl RgbaSurface {
     }
 
     /// Allocate a surface whose pixels represent an absolute paint origin.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`RgbaSurfaceError`] when the input or the current state is rejected.
     pub fn with_origin<W, H>(
         width: W,
         height: H,

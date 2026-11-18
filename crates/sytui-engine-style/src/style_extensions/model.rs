@@ -274,6 +274,9 @@ impl StyleUtilityDefinition {
         &self.values
     }
 
+    /// # Errors
+    ///
+    /// Returns [`StyleExtensionError`] when the input or the current state is rejected.
     pub fn validate(&self) -> Result<(), StyleExtensionError> {
         validate_name(&self.name, StyleExtensionErrorKind::InvalidUtility)?;
         if self.property.is_none() && self.expansion.is_none() {
@@ -514,6 +517,9 @@ impl StyleVariantDefinition {
         &self.source
     }
 
+    /// # Errors
+    ///
+    /// Returns [`StyleExtensionError`] when the input or the current state is rejected.
     pub fn validate(&self) -> Result<(), StyleExtensionError> {
         validate_name(&self.name, StyleExtensionErrorKind::InvalidVariant)?;
         match &self.source {

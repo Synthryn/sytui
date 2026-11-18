@@ -16,11 +16,19 @@ pub(super) use admission::{parse_local_data_prefix, protocol_error, style_progra
 impl Engine {
     /// Reserve one generation-checked handle for an owner-thread mutation
     /// transaction.
+    ///
+    /// # Errors
+    ///
+    /// Returns an `EngineError` when an argument is invalid or an admission budget is exceeded.
     pub fn reserve_host_handle(&mut self, session: SessionId) -> EngineResult<HostHandle> {
         self.state.reserve_host_handle(session)
     }
 
     /// Abandon handles reserved by an owner-thread transaction.
+    ///
+    /// # Errors
+    ///
+    /// Returns an `EngineError` when an argument is invalid or an admission budget is exceeded.
     pub fn abandon_host_handles(
         &mut self,
         session: SessionId,

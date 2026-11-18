@@ -291,6 +291,10 @@ fn validity_states(name: &str, value: &str) -> &'static [ConditionState] {
 }
 
 /// Committed evidence of one node as the condition engine stores it.
+///
+/// # Errors
+///
+/// Returns [`ConditionError`] when the input or the current state is rejected.
 pub fn condition_evidence(
     context: &StyleLocalVariantContext,
 ) -> Result<ConditionNodeEvidence, ConditionError> {

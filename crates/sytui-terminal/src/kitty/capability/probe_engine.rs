@@ -120,6 +120,10 @@ impl KittyGraphicsProbe {
     }
 
     /// Construct a raw-RGBA probe for a native physical graphics route.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`KittyProbeError`] when the input or the current state is rejected.
     pub fn raw_rgba(route: TransferRouteEvidence) -> Result<Self, KittyProbeError> {
         Self::with_encoding(route, GraphicsEncoding::RawRgba)
     }
@@ -162,6 +166,10 @@ impl KittyGraphicsProbe {
     /// The caller owns the id allocator used to choose `id`; this adapter
     /// retains the following ids only for reprobes that stay inside the same
     /// adapter instance.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`KittyProbeError`] when the input or the current state is rejected.
     pub fn with_id_and_encoding(
         route: TransferRouteEvidence,
         id: u32,
@@ -195,6 +203,10 @@ impl KittyGraphicsProbe {
     /// can outlive the Rust object that submitted them. The first id is
     /// reserved immediately; later generations and retries reserve another
     /// id from the same process-wide namespace.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`KittyProbeError`] when the input or the current state is rejected.
     pub fn with_process_unique_id_and_encoding(
         route: TransferRouteEvidence,
         encoding: GraphicsEncoding,

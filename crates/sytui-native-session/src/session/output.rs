@@ -2,6 +2,9 @@ use super::types::*;
 use super::*;
 
 impl NativeSession {
+    /// # Errors
+    ///
+    /// Returns a `BindingError` when the session is disposed, its state is unavailable, or an argument is rejected.
     #[expect(
         clippy::map_err_ignore,
         reason = "the discarded source adds nothing to the returned error"
@@ -40,6 +43,9 @@ impl NativeSession {
         Ok(output)
     }
 
+    /// # Errors
+    ///
+    /// Returns a `BindingError` when the session is disposed, its state is unavailable, or an argument is rejected.
     #[expect(
         clippy::map_err_ignore,
         reason = "the discarded source adds nothing to the returned error"
@@ -63,6 +69,10 @@ impl NativeSession {
     }
 
     /// Clones the next bounded output bytes across retained records without consuming them.
+    ///
+    /// # Errors
+    ///
+    /// Returns a `BindingError` when the session is disposed, its state is unavailable, or an argument is rejected.
     #[expect(
         clippy::map_err_ignore,
         reason = "the discarded source adds nothing to the returned error"
@@ -99,6 +109,10 @@ impl NativeSession {
     /// This is only used by the standalone native-test protocol to preflight a
     /// complete bounded acknowledgement plan. Production bindings retain the
     /// single-record peek/drain surface.
+    ///
+    /// # Errors
+    ///
+    /// Returns a `BindingError` when the session is disposed, its state is unavailable, or an argument is rejected.
     #[cfg(feature = "standalone")]
     #[expect(
         clippy::map_err_ignore,
@@ -150,6 +164,9 @@ impl NativeSession {
         Ok(records)
     }
 
+    /// # Errors
+    ///
+    /// Returns a `BindingError` when the session is disposed, its state is unavailable, or an argument is rejected.
     #[expect(
         clippy::map_err_ignore,
         reason = "the discarded source adds nothing to the returned error"
@@ -202,6 +219,9 @@ impl NativeSession {
         Ok(Some(chunk))
     }
 
+    /// # Errors
+    ///
+    /// Returns a `BindingError` when the session is disposed, its state is unavailable, or an argument is rejected.
     #[expect(
         clippy::map_err_ignore,
         reason = "the discarded source adds nothing to the returned error"

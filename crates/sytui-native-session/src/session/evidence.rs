@@ -24,6 +24,9 @@ impl NativeSession {
         Ok(native_vector_graphics_evidence_snapshot(&state))
     }
 
+    /// # Errors
+    ///
+    /// Returns a `BindingError` when the session is disposed, its state is unavailable, or an argument is rejected.
     #[expect(
         clippy::map_err_ignore,
         reason = "the discarded source adds nothing to the returned error"
@@ -40,6 +43,10 @@ impl NativeSession {
     }
 
     /// Return the non-fatal warnings of the most recently assembled frame.
+    ///
+    /// # Errors
+    ///
+    /// Returns a `BindingError` when the session is disposed, its state is unavailable, or an argument is rejected.
     #[expect(
         clippy::map_err_ignore,
         reason = "the discarded source adds nothing to the returned error"
@@ -55,6 +62,9 @@ impl NativeSession {
         Ok(state.last_frame_warnings.clone())
     }
 
+    /// # Errors
+    ///
+    /// Returns a `BindingError` when the session is disposed, its state is unavailable, or an argument is rejected.
     #[expect(
         clippy::map_err_ignore,
         reason = "the discarded source adds nothing to the returned error"
@@ -71,6 +81,10 @@ impl NativeSession {
     }
 
     /// Return the transaction of the retained applied commit without marshalling its frame.
+    ///
+    /// # Errors
+    ///
+    /// Returns a `BindingError` when the session is disposed, its state is unavailable, or an argument is rejected.
     #[expect(
         clippy::map_err_ignore,
         reason = "the discarded source adds nothing to the returned error"
@@ -87,6 +101,10 @@ impl NativeSession {
     }
 
     /// Return a counter that changes whenever the applied commit witness changes.
+    ///
+    /// # Errors
+    ///
+    /// Returns a `BindingError` when the session is disposed, its state is unavailable, or an argument is rejected.
     #[expect(
         clippy::map_err_ignore,
         reason = "the discarded source adds nothing to the returned error"
@@ -102,6 +120,9 @@ impl NativeSession {
         Ok(state.last_applied_commit_epoch)
     }
 
+    /// # Errors
+    ///
+    /// Returns a `BindingError` when the session is disposed, its state is unavailable, or an argument is rejected.
     #[expect(
         clippy::map_err_ignore,
         reason = "the discarded source adds nothing to the returned error"
@@ -118,6 +139,10 @@ impl NativeSession {
     }
 
     /// Resolves one cell through the Rust-owned retained hit-test index.
+    ///
+    /// # Errors
+    ///
+    /// Returns a `BindingError` when the session is disposed, its state is unavailable, or an argument is rejected.
     #[expect(
         clippy::map_err_ignore,
         reason = "the discarded source adds nothing to the returned error"
@@ -163,6 +188,10 @@ impl NativeSession {
     }
 
     /// Replaces generation-bound rounded masks on the latest applied hit map.
+    ///
+    /// # Errors
+    ///
+    /// Returns a `BindingError` when the session is disposed, its state is unavailable, or an argument is rejected.
     #[expect(
         clippy::too_many_lines,
         reason = "Mask replacement keeps witness, resident-byte, and hit-map updates atomic."
@@ -300,6 +329,10 @@ impl NativeSession {
     }
 
     /// Captures a pointer against the current generation-bound hit map.
+    ///
+    /// # Errors
+    ///
+    /// Returns a `BindingError` when the session is disposed, its state is unavailable, or an argument is rejected.
     #[expect(
         clippy::map_err_ignore,
         reason = "the discarded source adds nothing to the returned error"
@@ -357,6 +390,10 @@ impl NativeSession {
     }
 
     /// Releases a pointer capture only when its current witness still matches.
+    ///
+    /// # Errors
+    ///
+    /// Returns a `BindingError` when the session is disposed, its state is unavailable, or an argument is rejected.
     #[expect(
         clippy::map_err_ignore,
         reason = "the discarded source adds nothing to the returned error"
@@ -418,6 +455,10 @@ impl NativeSession {
     }
 
     /// Releases all pointer captures owned by one current generation-bound target.
+    ///
+    /// # Errors
+    ///
+    /// Returns a `BindingError` when the session is disposed, its state is unavailable, or an argument is rejected.
     #[expect(
         clippy::map_err_ignore,
         reason = "the discarded source adds nothing to the returned error"
@@ -445,6 +486,10 @@ impl NativeSession {
     }
 
     /// Returns the latest Rust-owned retained-tree and interaction snapshot.
+    ///
+    /// # Errors
+    ///
+    /// Returns a `BindingError` when the session is disposed, its state is unavailable, or an argument is rejected.
     #[expect(
         clippy::map_err_ignore,
         reason = "the discarded source adds nothing to the returned error"
@@ -469,6 +514,9 @@ impl NativeSession {
         self.wake_count.load(Ordering::Acquire)
     }
 
+    /// # Errors
+    ///
+    /// Returns a `BindingError` when the session is disposed, its state is unavailable, or an argument is rejected.
     #[expect(
         clippy::map_err_ignore,
         reason = "the discarded source adds nothing to the returned error"
@@ -484,6 +532,9 @@ impl NativeSession {
         Ok(state.pending_commit_len())
     }
 
+    /// # Errors
+    ///
+    /// Returns a `BindingError` when the session is disposed, its state is unavailable, or an argument is rejected.
     #[expect(
         clippy::map_err_ignore,
         reason = "the discarded source adds nothing to the returned error"
@@ -502,6 +553,10 @@ impl NativeSession {
     /// Wait for one exact commit completion without spinning on the state
     /// mutex. This is used only by the synchronous component-test compatibility
     /// boundary; production hosts use the wake-driven asynchronous scheduler.
+    ///
+    /// # Errors
+    ///
+    /// Returns a `BindingError` when the session is disposed, its state is unavailable, or an argument is rejected.
     pub fn wait_for_commit_handle(&self, transaction: &str) -> BindingResult<bool> {
         self.wait_for_commit_until(transaction, COMPLETION_WAIT_TIMEOUT)
     }
@@ -558,6 +613,9 @@ impl NativeSession {
         }
     }
 
+    /// # Errors
+    ///
+    /// Returns a `BindingError` when the session is disposed, its state is unavailable, or an argument is rejected.
     #[expect(
         clippy::map_err_ignore,
         reason = "the discarded source adds nothing to the returned error"
@@ -626,6 +684,9 @@ impl NativeSession {
         Ok(())
     }
 
+    /// # Errors
+    ///
+    /// Returns a Node-API error when the handler cannot be installed on the session.
     #[cfg(feature = "napi")]
     pub fn set_wake_handler_handle(
         &self,

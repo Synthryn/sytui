@@ -96,6 +96,9 @@ impl<'catalog> StyleDynamicClassCompiler<'catalog> {
         self.cache.program(source, theme, context)
     }
 
+    /// # Errors
+    ///
+    /// Returns [`StyleCacheError`] when the input or the current state is rejected.
     pub fn compile_with_rich_budget(
         &mut self,
         source: &str,
@@ -107,6 +110,10 @@ impl<'catalog> StyleDynamicClassCompiler<'catalog> {
     }
 
     /// Compile with winner capture, bypassing the program cache entirely.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`StyleCacheError`] when the input or the current state is rejected.
     pub fn compile_captured(
         &mut self,
         source: &str,
@@ -116,6 +123,9 @@ impl<'catalog> StyleDynamicClassCompiler<'catalog> {
         self.cache.captured_program(source, theme, context)
     }
 
+    /// # Errors
+    ///
+    /// Returns [`StyleCacheError`] when the input or the current state is rejected.
     pub fn compile_captured_with_rich_budget(
         &mut self,
         source: &str,

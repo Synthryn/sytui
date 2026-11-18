@@ -459,6 +459,10 @@ impl StyleConditionEngine {
     }
 
     /// Scope-local color scheme; scope invalidation is owned by the program store.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ConditionError`] when the input or the current state is rejected.
     pub fn evaluate_with_dark(
         &mut self,
         target: ConditionTarget,

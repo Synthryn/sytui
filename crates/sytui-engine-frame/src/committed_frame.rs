@@ -276,6 +276,9 @@ impl From<GraphicsFramePlanError> for FramePipelineError {
     }
 }
 
+/// # Errors
+///
+/// Returns [`FramePipelineError`] when the input or the current state is rejected.
 pub fn finish_frame(
     previous: Option<&crate::CompositeFrame>,
     revision: u64,

@@ -179,6 +179,10 @@ impl<'a> StyleValueCompiler<'a> {
     /// Every token is still validated before it is omitted. This keeps the
     /// generic class boundary transactional while preserving source spans for
     /// declarations that are actually activated.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`StyleValueCompileError`] when the input or the current state is rejected.
     pub fn compile_list_with_activation(
         &mut self,
         parsed: &ParsedUtilityList,

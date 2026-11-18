@@ -22,6 +22,10 @@ impl NativeSession {
 
     /// Arm the standalone helper's worker-publication clock and return the
     /// shared same-domain clock used for admission and observation intervals.
+    ///
+    /// # Errors
+    ///
+    /// Returns a `BindingError` when the session is disposed, its state is unavailable, or an argument is rejected.
     #[cfg(feature = "standalone")]
     #[expect(
         clippy::map_err_ignore,
@@ -54,6 +58,10 @@ impl NativeSession {
 
     /// Return a completed commit's worker publication timestamp without
     /// draining the event. This is a standalone-helper-only observation seam.
+    ///
+    /// # Errors
+    ///
+    /// Returns a `BindingError` when the session is disposed, its state is unavailable, or an argument is rejected.
     #[cfg(feature = "standalone")]
     #[expect(
         clippy::map_err_ignore,
@@ -185,6 +193,10 @@ impl NativeSession {
 
     /// Return the fixed worker-phase receipt for a completed standalone
     /// commit without draining its event.
+    ///
+    /// # Errors
+    ///
+    /// Returns a `BindingError` when the session is disposed, its state is unavailable, or an argument is rejected.
     #[cfg(feature = "standalone")]
     #[expect(
         clippy::map_err_ignore,
@@ -220,6 +232,9 @@ impl NativeSession {
         self.worker.restoration_owner.mouse_mode_restore_status()
     }
 
+    /// # Errors
+    ///
+    /// Returns a `BindingError` when the session is disposed, its state is unavailable, or an argument is rejected.
     pub fn dispose_handle(&self) -> BindingResult<()> {
         self.dispose_gate.run(|| self.dispose_once())
     }

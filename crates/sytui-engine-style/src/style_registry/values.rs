@@ -265,6 +265,9 @@ impl StyleValueType {
         value.validate_against(self)
     }
 
+    /// # Errors
+    ///
+    /// Returns [`StyleRegistryError`] when the input or the current state is rejected.
     pub fn validate(&self) -> Result<(), StyleRegistryError> {
         match self {
             Self::Boolean | Self::Color | Self::SemanticColor | Self::Gradient | Self::Shadow => {

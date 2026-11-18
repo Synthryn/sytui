@@ -166,6 +166,10 @@ impl TextRunBuffer {
     }
 
     /// Materialize runs with bounded inline text alignment.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`TextRunError`] when the input or the current state is rejected.
     pub fn layout_with_alignment(
         &self,
         columns: usize,
@@ -180,6 +184,10 @@ impl TextRunBuffer {
     /// The host supplies the first visual line and grapheme column. Wrapped
     /// input rows are sliced from the ordinary cell layout, so selection and
     /// cursor source mapping remain native and grapheme-safe.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`TextRunError`] when the input or the current state is rejected.
     pub fn layout_with_input_viewport(
         &self,
         columns: usize,
@@ -266,6 +274,10 @@ impl TextRunBuffer {
     /// The native compositor clips positioned surfaces after materialization.
     /// Limiting rows here prevents an overflowing source from allocating its
     /// entire wrapped height when only a small overlay window can be visible.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`TextRunError`] when the input or the current state is rejected.
     pub fn layout_with_row_limit(
         &self,
         columns: usize,
@@ -279,6 +291,10 @@ impl TextRunBuffer {
     }
 
     /// Materialize aligned runs while retaining only a bounded row prefix.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`TextRunError`] when the input or the current state is rejected.
     pub fn layout_with_row_limit_and_alignment(
         &self,
         columns: usize,

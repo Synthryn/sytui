@@ -98,6 +98,9 @@ fn is_supported_profile(profile: UnicodeProfile) -> bool {
         && (profile == DEFAULT_UNICODE_PROFILE || profile == CJK_WIDE_UNICODE_PROFILE)
 }
 
+/// # Errors
+///
+/// Returns [`UnicodeInputError`] when the input or the current state is rejected.
 pub fn validate_unicode_profile(profile: UnicodeProfile) -> Result<(), UnicodeInputError> {
     if is_supported_profile(profile) { Ok(()) } else { Err(UnicodeInputError::invalid_profile()) }
 }

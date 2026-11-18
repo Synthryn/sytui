@@ -18,6 +18,9 @@ impl StyleThemeResolver<'_> {
         unaccounted(self.resolve_style_inner(local, parent, &mut Unaccounted))
     }
 
+    /// # Errors
+    ///
+    /// Returns an `EngineError` when an argument is invalid or an admission budget is exceeded.
     pub fn resolve_style_with_rich_budget(
         &self,
         local: &StyleDeclarations,

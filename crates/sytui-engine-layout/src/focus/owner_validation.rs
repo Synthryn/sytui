@@ -3,6 +3,9 @@ use super::{
     LayoutRect, MAX_FOCUS_DEPTH, MAX_FOCUS_TARGETS, visible_rect,
 };
 
+/// # Errors
+///
+/// Returns [`GeometryFailure`] when the input or the current state is rejected.
 pub fn validate_owners(
     placements: &[LayoutPlacement],
     index: &impl GeometryLookup,
@@ -38,6 +41,9 @@ pub fn validate_owners(
     Ok(())
 }
 
+/// # Errors
+///
+/// Returns [`GeometryFailure`] when the input or the current state is rejected.
 pub fn validate_target(
     target: &FocusTarget,
     index: &impl GeometryLookup,
@@ -84,6 +90,9 @@ pub(super) fn effectively_inert(
     Ok(false)
 }
 
+/// # Errors
+///
+/// Returns [`GeometryFailure`] when the input or the current state is rejected.
 pub fn geometry_eligible(index: &impl GeometryLookup, id: u64) -> Result<bool, GeometryFailure> {
     let target = index
         .lookup_target(id)
@@ -201,6 +210,9 @@ impl GeometryLookup for GeometryIndex<'_, '_> {
     }
 }
 
+/// # Errors
+///
+/// Returns [`GeometryFailure`] when the input or the current state is rejected.
 pub fn validate_placement(placement: &LayoutPlacement) -> Result<(), GeometryFailure> {
     validate_rect(placement.rect)?;
     validate_rect(placement.content_rect)?;

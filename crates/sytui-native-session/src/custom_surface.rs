@@ -134,6 +134,9 @@ pub struct NativeCustomSurfaceRenderOutput {
 }
 
 impl NativeCustomSurfaceRenderRequest {
+    /// # Errors
+    ///
+    /// Returns a `BindingError` when the session is disposed, its state is unavailable, or an argument is rejected.
     pub fn into_engine(self) -> BindingResult<CustomSurfaceRenderInput> {
         Ok(CustomSurfaceRenderInput {
             columns: self.columns,
@@ -179,6 +182,9 @@ fn native_limit(value: u32, label: &str) -> BindingResult<usize> {
     })
 }
 
+/// # Errors
+///
+/// Returns a `BindingError` when the session is disposed, its state is unavailable, or an argument is rejected.
 #[expect(
     clippy::map_err_ignore,
     reason = "the discarded source adds nothing to the returned error"

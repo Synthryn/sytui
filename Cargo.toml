@@ -121,10 +121,7 @@ single_match_else = "deny"
 unchecked_duration_subtraction = "deny"
 uninlined_format_args = "deny"
 unreadable_literal = "deny"
-
-# Documenting every `Result` function with an `# Errors` section adds restated
-# prose: the crates are workspace-private and each error type documents its variants.
-missing_errors_doc = "allow"
+missing_errors_doc = "deny"
 
 # Hard project rules (stricter than Microsoft; kept).
 await_holding_lock = "deny"

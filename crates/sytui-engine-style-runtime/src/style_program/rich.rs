@@ -7,6 +7,9 @@ use crate::{RichStyleMeasure, RichStyleScope, release_rich, reserve_rich};
 use crate::{btree_entry_bytes, is_rich, value_bytes};
 
 impl StyleProgram {
+    /// # Errors
+    ///
+    /// Returns [`StyleProgramError`] when the input or the current state is rejected.
     pub fn compile_with_rich_budget(
         catalog: &StyleCatalog,
         theme: &StyleTheme,

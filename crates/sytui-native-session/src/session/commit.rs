@@ -120,6 +120,10 @@ impl SessionState {
 
 impl NativeSession {
     /// Require a decision after layout and before physical terminal output.
+    ///
+    /// # Errors
+    ///
+    /// Returns a `BindingError` when the session is disposed, its state is unavailable, or an argument is rejected.
     #[expect(
         clippy::map_err_ignore,
         reason = "the discarded source adds nothing to the returned error"
@@ -142,6 +146,10 @@ impl NativeSession {
     }
 
     /// Decide whether one exact prepared transaction may write terminal bytes.
+    ///
+    /// # Errors
+    ///
+    /// Returns a `BindingError` when the session is disposed, its state is unavailable, or an argument is rejected.
     #[expect(
         clippy::map_err_ignore,
         reason = "the discarded source adds nothing to the returned error"
@@ -179,6 +187,9 @@ impl NativeSession {
         Ok(NativePresentationCompletion { receiver })
     }
 
+    /// # Errors
+    ///
+    /// Returns a `BindingError` when the session is disposed, its state is unavailable, or an argument is rejected.
     #[expect(
         clippy::map_err_ignore,
         reason = "the discarded source adds nothing to the returned error"
@@ -226,6 +237,9 @@ impl NativeSession {
         )
     }
 
+    /// # Errors
+    ///
+    /// Returns a `BindingError` when the session is disposed, its state is unavailable, or an argument is rejected.
     #[expect(
         clippy::map_err_ignore,
         reason = "the discarded source adds nothing to the returned error"
@@ -387,6 +401,9 @@ impl NativeSession {
         })
     }
 
+    /// # Errors
+    ///
+    /// Returns a `BindingError` when the session is disposed, its state is unavailable, or an argument is rejected.
     #[cfg(feature = "napi")]
     #[expect(
         clippy::map_err_ignore,
@@ -410,6 +427,9 @@ impl NativeSession {
             .map_err(|error| BindingError::cell_surface(error.kind(), error.message()))
     }
 
+    /// # Errors
+    ///
+    /// Returns a `BindingError` when the session is disposed, its state is unavailable, or an argument is rejected.
     pub fn drain_events_handle(&self, maximum: u32) -> BindingResult<Vec<NativeEvent>> {
         self.drain_events_with(maximum, false)
     }
@@ -418,11 +438,19 @@ impl NativeSession {
     /// only the geometry that changed since the previous drained witness. The
     /// host must apply every drained event in order, or call
     /// [`Self::reset_host_geometry_handle`] after dropping one.
+    ///
+    /// # Errors
+    ///
+    /// Returns a `BindingError` when the session is disposed, its state is unavailable, or an argument is rejected.
     pub fn drain_events_delta_handle(&self, maximum: u32) -> BindingResult<Vec<NativeEvent>> {
         self.drain_events_with(maximum, true)
     }
 
     /// Forgets the geometry delivered to the host so the next delta drain is a full snapshot.
+    ///
+    /// # Errors
+    ///
+    /// Returns a `BindingError` when the session is disposed, its state is unavailable, or an argument is rejected.
     #[expect(
         clippy::map_err_ignore,
         reason = "the discarded source adds nothing to the returned error"
@@ -437,6 +465,10 @@ impl NativeSession {
     }
 
     /// The full frame whose header a delta drain delivered, if it is still retained.
+    ///
+    /// # Errors
+    ///
+    /// Returns a `BindingError` when the session is disposed, its state is unavailable, or an argument is rejected.
     #[expect(
         clippy::map_err_ignore,
         reason = "the discarded source adds nothing to the returned error"
@@ -536,6 +568,10 @@ impl NativeSession {
     }
 
     /// Clones the next bounded commit-event drain without consuming it.
+    ///
+    /// # Errors
+    ///
+    /// Returns a `BindingError` when the session is disposed, its state is unavailable, or an argument is rejected.
     #[expect(
         clippy::map_err_ignore,
         reason = "the discarded source adds nothing to the returned error"
@@ -570,6 +606,10 @@ impl NativeSession {
     /// commit failure, if the failure came from an admitted mutation batch.
     /// The value is consumed so a later drain error cannot be mistaken for the
     /// same failed admission.
+    ///
+    /// # Errors
+    ///
+    /// Returns a `BindingError` when the session is disposed, its state is unavailable, or an argument is rejected.
     #[expect(
         clippy::map_err_ignore,
         reason = "the discarded source adds nothing to the returned error"
@@ -590,6 +630,10 @@ impl NativeSession {
     /// Returns whether the most recently drained commit failure needs a full
     /// frame before native output can resume. The witness is consumed by
     /// `failed_commit_transaction_handle` after the host reads this flag.
+    ///
+    /// # Errors
+    ///
+    /// Returns a `BindingError` when the session is disposed, its state is unavailable, or an argument is rejected.
     #[expect(
         clippy::map_err_ignore,
         reason = "the discarded source adds nothing to the returned error"
@@ -608,6 +652,10 @@ impl NativeSession {
     /// Returns the transaction whose output requires a full-frame recovery,
     /// without consuming the failure witness. Hosts use this live barrier
     /// witness to queue work admitted between native failure and its wake.
+    ///
+    /// # Errors
+    ///
+    /// Returns a `BindingError` when the session is disposed, its state is unavailable, or an argument is rejected.
     #[expect(
         clippy::map_err_ignore,
         reason = "the discarded source adds nothing to the returned error"

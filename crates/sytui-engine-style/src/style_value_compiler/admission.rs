@@ -9,6 +9,9 @@ use crate::{
 };
 use crate::{RichStyleMeasure, RichStyleScope};
 
+/// # Errors
+///
+/// Returns an `EngineError` when an argument is invalid or an admission budget is exceeded.
 #[expect(
     clippy::map_err_ignore,
     reason = "the discarded source adds nothing to the returned error"
@@ -97,6 +100,9 @@ fn single_compilation_bound(catalog: &StyleCatalog, source: usize) -> Option<usi
 }
 
 impl StyleValueCompilation {
+    /// # Errors
+    ///
+    /// Returns an `EngineError` when an argument is invalid or an admission budget is exceeded.
     pub fn into_declarations_admitted(
         self,
         budget: &mut dyn RichStyleBudget,
@@ -141,6 +147,9 @@ impl StyleValueCompilation {
     }
 }
 impl CompiledStyleDeclaration {
+    /// # Errors
+    ///
+    /// Returns an `EngineError` when an argument is invalid or an admission budget is exceeded.
     pub fn into_value_admitted(
         self,
         budget: &mut dyn RichStyleBudget,

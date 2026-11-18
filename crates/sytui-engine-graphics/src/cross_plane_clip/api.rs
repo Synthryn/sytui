@@ -161,6 +161,9 @@ pub fn intersect_layout_rects(left: LayoutRect, right: LayoutRect) -> Option<Lay
     intersect_edges(edges_layout(left)?, edges_layout(right)?).and_then(layout_from_edges)
 }
 
+/// # Errors
+///
+/// Returns an `EngineError` when an argument is invalid or an admission budget is exceeded.
 pub fn intersect_interaction_rects(
     left: InteractionRect,
     right: InteractionRect,

@@ -314,6 +314,10 @@ impl NativeSession {
 
     /// Test-only: freeze the engine motion clock and move it forward, so transitions and
     /// animations advance only when a test says so.
+    ///
+    /// # Errors
+    ///
+    /// Returns a `BindingError` when the session is disposed, its state is unavailable, or an argument is rejected.
     #[expect(
         clippy::map_err_ignore,
         reason = "the discarded source adds nothing to the returned error"
@@ -327,6 +331,9 @@ impl NativeSession {
         Ok(())
     }
 
+    /// # Errors
+    ///
+    /// Returns a `BindingError` when the session is disposed, its state is unavailable, or an argument is rejected.
     #[expect(
         clippy::map_err_ignore,
         reason = "the discarded source adds nothing to the returned error"
@@ -339,6 +346,9 @@ impl NativeSession {
         Ok(state.disposed && self.wake_cleanup_complete.load(Ordering::Acquire))
     }
 
+    /// # Errors
+    ///
+    /// Returns a `BindingError` when the session is disposed, its state is unavailable, or an argument is rejected.
     #[expect(
         clippy::map_err_ignore,
         reason = "the discarded source adds nothing to the returned error"
@@ -396,6 +406,9 @@ impl NativeSession {
         Ok(owner)
     }
 
+    /// # Errors
+    ///
+    /// Returns a `BindingError` when the session is disposed, its state is unavailable, or an argument is rejected.
     #[cfg(feature = "napi")]
     pub fn start_motion_handle(
         &self,
@@ -430,6 +443,9 @@ impl NativeSession {
             .and_then(|start| start.as_ref().map(project_motion_start).transpose())
     }
 
+    /// # Errors
+    ///
+    /// Returns a `BindingError` when the session is disposed, its state is unavailable, or an argument is rejected.
     #[cfg(feature = "napi")]
     #[expect(
         clippy::map_err_ignore,
@@ -452,6 +468,9 @@ impl NativeSession {
         frames.into_iter().map(|frame| project_motion_frame(&frame)).collect()
     }
 
+    /// # Errors
+    ///
+    /// Returns a `BindingError` when the session is disposed, its state is unavailable, or an argument is rejected.
     #[cfg(feature = "napi")]
     pub fn next_motion_wake_handle(&self) -> BindingResult<Option<String>> {
         self.ensure_motion_available_handle()?;
@@ -463,6 +482,9 @@ impl NativeSession {
             .map(|value| value.to_string()))
     }
 
+    /// # Errors
+    ///
+    /// Returns a `BindingError` when the session is disposed, its state is unavailable, or an argument is rejected.
     #[cfg(feature = "napi")]
     pub fn motion_wake_delay_micros_handle(&self) -> BindingResult<Option<String>> {
         self.ensure_motion_available_handle()?;
@@ -475,6 +497,9 @@ impl NativeSession {
             .map(|deadline| deadline.saturating_sub(owner.now_micros()).to_string()))
     }
 
+    /// # Errors
+    ///
+    /// Returns a `BindingError` when the session is disposed, its state is unavailable, or an argument is rejected.
     #[cfg(feature = "napi")]
     pub fn pending_motion_handle(&self) -> BindingResult<usize> {
         self.ensure_motion_available_handle()?;
@@ -485,6 +510,9 @@ impl NativeSession {
             .len())
     }
 
+    /// # Errors
+    ///
+    /// Returns a `BindingError` when the session is disposed, its state is unavailable, or an argument is rejected.
     #[cfg(feature = "napi")]
     pub fn commit_motion_frame_handle(
         &self,
@@ -511,6 +539,9 @@ impl NativeSession {
             .map_err(motion_owner_error)
     }
 
+    /// # Errors
+    ///
+    /// Returns a `BindingError` when the session is disposed, its state is unavailable, or an argument is rejected.
     #[cfg(feature = "napi")]
     pub fn cancel_motion_handle(&self, identity: &str, generation: &str) -> BindingResult<bool> {
         self.ensure_motion_available_handle()?;

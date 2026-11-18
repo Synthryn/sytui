@@ -40,6 +40,9 @@ pub struct RasterCanvas {
 }
 
 impl RasterCanvas {
+    /// # Errors
+    ///
+    /// Returns [`FramePipelineError`] when the input or the current state is rejected.
     pub fn new(bounds: PaintRect) -> Result<Self, FramePipelineError> {
         let pixmap = Pixmap::new(bounds.width, bounds.height)
             .ok_or_else(|| raster_error("raster canvas dimensions are empty or too large"))?;
@@ -47,6 +50,10 @@ impl RasterCanvas {
     }
 
     /// Paint one primitive node; non-primitive nodes paint nothing.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`FramePipelineError`] when the input or the current state is rejected.
     pub fn draw(
         &mut self,
         node: &PaintNode,
@@ -115,6 +122,10 @@ impl RasterCanvas {
     }
 
     /// Make every pixel inside `bounds` transparent.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`FramePipelineError`] when the input or the current state is rejected.
     pub fn clear(&mut self, bounds: PaintRect) -> Result<(), FramePipelineError> {
         let local = self.local(bounds)?;
         let paint = Paint { blend_mode: BlendMode::Clear, anti_alias: false, ..Paint::default() };
@@ -140,6 +151,10 @@ impl RasterCanvas {
     }
 
     /// Convert to straight-alpha RGBA, or `None` when nothing is visible.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`FramePipelineError`] when the input or the current state is rejected.
     pub fn into_surface(self) -> Result<Option<RgbaSurface>, FramePipelineError> {
         if self.pixmap.data().chunks_exact(4).all(|pixel| pixel[3] == 0) {
             return Ok(None);
@@ -346,6 +361,10 @@ impl RasterCanvas {
 }
 
 /// Device-pixel bounds touched by a shadow after offset, spread and blur.
+///
+/// # Errors
+///
+/// Returns [`FramePipelineError`] when the input or the current state is rejected.
 #[expect(
     clippy::map_err_ignore,
     reason = "the discarded source adds nothing to the returned error"
@@ -382,6 +401,10 @@ pub fn shadow_effect_bounds(
 ///
 /// Every entry intersects. Returns `Ok(None)` for an empty clip list and an
 /// error for shapes this painter cannot represent exactly.
+///
+/// # Errors
+///
+/// Returns [`FramePipelineError`] when the input or the current state is rejected.
 pub fn clip_mask<'a>(
     bounds: PaintRect,
     clips: impl IntoIterator<Item = RasterClipShape<'a>>,

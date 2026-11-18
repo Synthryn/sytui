@@ -251,6 +251,10 @@ impl GraphicsFramePlan {
 
     /// Attach a paint snapshot together with the promotion analysis the caller
     /// already derived from it, so the analysis runs once per frame.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`GraphicsFramePlanError`] when the input or the current state is rejected.
     pub fn with_shared_paint_promotion(
         mut self,
         paint: std::sync::Arc<PaintIR>,

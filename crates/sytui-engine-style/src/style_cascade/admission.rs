@@ -16,6 +16,9 @@ fn overflow() -> EngineError {
 impl StyleCascadeInput {
     // The caller admits each value before transferring it and uses this path for
     // every insertion, so the existing vector backing is already charged.
+    /// # Errors
+    ///
+    /// Returns an `EngineError` when an argument is invalid or an admission budget is exceeded.
     pub fn push_with_budget(
         &mut self,
         layer: StyleCascadeLayer,
@@ -66,6 +69,9 @@ impl ComputedStyle {
 }
 
 impl StyleCascade<'_> {
+    /// # Errors
+    ///
+    /// Returns an `EngineError` when an argument is invalid or an admission budget is exceeded.
     pub fn resolve_with_budget(
         &self,
         input: &StyleCascadeInput,

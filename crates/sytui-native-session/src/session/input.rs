@@ -40,12 +40,20 @@ impl NativeSession {
     /// Admit bounded terminal bytes and turn complete records into protocol
     /// events. Parsing is performed against cloned parser/assembler state so a
     /// rejected queue admission does not consume an event sequence.
+    ///
+    /// # Errors
+    ///
+    /// Returns a `BindingError` when the session is disposed, its state is unavailable, or an argument is rejected.
     pub fn feed_input_handle(&self, bytes: &[u8]) -> BindingResult<u32> {
         self.feed_input_with_admission_handle(bytes).map(|acknowledgement| acknowledgement.count)
     }
 
     /// Admits terminal bytes and returns the native id assigned to the
     /// resulting event group in the same critical section as its count.
+    ///
+    /// # Errors
+    ///
+    /// Returns a `BindingError` when the session is disposed, its state is unavailable, or an argument is rejected.
     #[expect(
         clippy::too_many_lines,
         reason = "Input admission keeps parser cloning, byte accounting, and authority invalidation atomic."
@@ -177,6 +185,9 @@ impl NativeSession {
         })
     }
 
+    /// # Errors
+    ///
+    /// Returns a `BindingError` when the session is disposed, its state is unavailable, or an argument is rejected.
     #[expect(
         clippy::map_err_ignore,
         reason = "the discarded source adds nothing to the returned error"
@@ -202,6 +213,9 @@ impl NativeSession {
         })
     }
 
+    /// # Errors
+    ///
+    /// Returns a `BindingError` when the session is disposed, its state is unavailable, or an argument is rejected.
     pub fn advance_input_handle(&self, generation: &str) -> BindingResult<InputFeedAck> {
         let expected = parse_binding_id(generation, "input deadline generation", true)?;
         self.admit_parser_operation_for_generation(Some(expected), false, |parser, timestamp| {
@@ -210,6 +224,9 @@ impl NativeSession {
         })
     }
 
+    /// # Errors
+    ///
+    /// Returns a `BindingError` when the session is disposed, its state is unavailable, or an argument is rejected.
     #[expect(
         clippy::too_many_lines,
         reason = "Resize admission keeps parser cloning, byte accounting, and viewport publication atomic."
@@ -326,10 +343,16 @@ impl NativeSession {
         })
     }
 
+    /// # Errors
+    ///
+    /// Returns a `BindingError` when the session is disposed, its state is unavailable, or an argument is rejected.
     pub fn eof_handle(&self) -> BindingResult<InputFeedAck> {
         self.admit_parser_operation(InputParser::eof)
     }
 
+    /// # Errors
+    ///
+    /// Returns a `BindingError` when the session is disposed, its state is unavailable, or an argument is rejected.
     pub fn signal_handle(&self, signal: &str) -> BindingResult<InputFeedAck> {
         self.ensure_input_admission_available()?;
         let signal = parse_signal(signal)?;
@@ -345,6 +368,9 @@ impl NativeSession {
         )
     }
 
+    /// # Errors
+    ///
+    /// Returns a `BindingError` when the session is disposed, its state is unavailable, or an argument is rejected.
     pub fn composition_handle(
         &self,
         phase: &str,
@@ -493,6 +519,9 @@ impl NativeSession {
         })
     }
 
+    /// # Errors
+    ///
+    /// Returns a `BindingError` when the session is disposed, its state is unavailable, or an argument is rejected.
     #[expect(
         clippy::map_err_ignore,
         reason = "the discarded source adds nothing to the returned error"
@@ -525,6 +554,9 @@ impl NativeSession {
         Ok(self.drain_input_events_with_provenance_handle(requested)?.bytes)
     }
 
+    /// # Errors
+    ///
+    /// Returns a `BindingError` when the session is disposed, its state is unavailable, or an argument is rejected.
     #[expect(
         clippy::map_err_ignore,
         reason = "the discarded source adds nothing to the returned error"
@@ -571,6 +603,10 @@ impl NativeSession {
     }
 
     /// Clones the next bounded provenance drain without consuming it.
+    ///
+    /// # Errors
+    ///
+    /// Returns a `BindingError` when the session is disposed, its state is unavailable, or an argument is rejected.
     #[expect(
         clippy::map_err_ignore,
         reason = "the discarded source adds nothing to the returned error"
@@ -591,6 +627,9 @@ impl NativeSession {
         input_drain_snapshot(&state, maximum)
     }
 
+    /// # Errors
+    ///
+    /// Returns a `BindingError` when the session is disposed, its state is unavailable, or an argument is rejected.
     #[expect(
         clippy::map_err_ignore,
         reason = "the discarded source adds nothing to the returned error"

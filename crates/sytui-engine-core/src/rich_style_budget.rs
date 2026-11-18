@@ -69,6 +69,9 @@ impl<'a, 'b> RichStyleScope<'a, 'b> {
         self.held
     }
 
+    /// # Errors
+    ///
+    /// Returns an `EngineError` when an argument is invalid or an admission budget is exceeded.
     pub fn settle_since(&mut self, checkpoint: usize, retained: usize) -> EngineResult<()> {
         let released = self
             .held
@@ -80,6 +83,9 @@ impl<'a, 'b> RichStyleScope<'a, 'b> {
         self.release_after_drop(released)
     }
 
+    /// # Errors
+    ///
+    /// Returns an `EngineError` when an argument is invalid or an admission budget is exceeded.
     pub fn finish(self, retained: usize) -> EngineResult<()> {
         let released = self.held.checked_sub(retained).ok_or_else(|| {
             crate::EngineError::internal("rich conversion storage was not reserved")
@@ -117,6 +123,10 @@ impl RichStyleBudget for RichStyleScope<'_, '_> {
 
 /// Charge a vector when it first owns rich data, and cover old/new backing
 /// overlap before growth. Non-rich pixel buffers keep their existing budgets.
+///
+/// # Errors
+///
+/// Returns an `EngineError` when an argument is invalid or an admission budget is exceeded.
 #[expect(
     clippy::map_err_ignore,
     reason = "the discarded source adds nothing to the returned error"
@@ -164,6 +174,9 @@ pub fn reserve_rich_vector<T>(
     Ok(())
 }
 
+/// # Errors
+///
+/// Returns an `EngineError` when an argument is invalid or an admission budget is exceeded.
 pub fn reserve_rich(
     budget: &mut Option<&mut dyn RichStyleBudget>,
     bytes: usize,
@@ -176,6 +189,9 @@ pub fn reserve_rich(
     Ok(())
 }
 
+/// # Errors
+///
+/// Returns an `EngineError` when an argument is invalid or an admission budget is exceeded.
 pub fn release_rich(
     budget: &mut Option<&mut dyn RichStyleBudget>,
     bytes: usize,

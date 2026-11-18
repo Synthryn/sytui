@@ -54,6 +54,10 @@ impl KeyboardCapabilities {
     }
 
     /// Returns a copy with super-modifier evidence replaced.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`InputCapabilityError`] when the input or the current state is rejected.
     pub const fn with_super_evidence(
         mut self,
         record: CapabilityEvidenceRecord,
@@ -70,6 +74,10 @@ impl KeyboardCapabilities {
     }
 
     /// Returns a copy with hyper-modifier evidence replaced.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`InputCapabilityError`] when the input or the current state is rejected.
     pub const fn with_hyper_evidence(
         mut self,
         record: CapabilityEvidenceRecord,
@@ -107,6 +115,10 @@ impl KeyboardCapabilities {
     }
 
     /// Returns a copy with base-layout key-code evidence replaced.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`InputCapabilityError`] when the input or the current state is rejected.
     pub const fn with_base_layout_key_evidence(
         mut self,
         record: CapabilityEvidenceRecord,

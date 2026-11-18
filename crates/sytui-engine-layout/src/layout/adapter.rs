@@ -221,6 +221,9 @@ impl LayoutAdapter {
         )
     }
 
+    /// # Errors
+    ///
+    /// Returns [`LayoutError`] when the input or the current state is rejected.
     pub fn solve_incremental_with_cache_and_intents(
         &self,
         request: Cow<'_, LayoutRequest>,

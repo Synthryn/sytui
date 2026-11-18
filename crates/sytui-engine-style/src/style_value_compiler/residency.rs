@@ -126,6 +126,9 @@ pub(super) fn budget_error(
 }
 
 impl super::compilation::StyleValueCompiler<'_> {
+    /// # Errors
+    ///
+    /// Returns [`StyleValueCompileError`] when the input or the current state is rejected.
     pub fn compile_list_with_rich_budget(
         &mut self,
         parsed: &crate::ParsedUtilityList,

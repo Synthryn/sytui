@@ -460,6 +460,10 @@ impl StyleIR {
     /// This is the one bridge used by retained consumers. Callers must first
     /// reject declarations outside the executable retained-style subset; this method
     /// never silently drops a selected property.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`StyleError`] when the input or the current state is rejected.
     pub fn retained_styles<'value>(
         &self,
         catalog: &StyleCatalog,

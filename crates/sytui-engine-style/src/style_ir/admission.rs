@@ -14,6 +14,9 @@ use sytui_protocol::PropertyValue;
 const DIAGNOSTIC_SCRATCH: usize = 4 * (crate::MAX_STYLE_PROPERTY_NAME_BYTES + 128 + 3 * 20);
 const MIN_TEXT_BOUND: usize = "bold dim inverse italic underline".len();
 
+/// # Errors
+///
+/// Returns an `EngineError` when an argument is invalid or an admission budget is exceeded.
 pub fn project_authoring_cascade(
     catalog: &StyleCatalog,
     cascade: &StyleCascadeResult,

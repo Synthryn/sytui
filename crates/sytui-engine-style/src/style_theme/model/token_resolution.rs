@@ -32,6 +32,9 @@ impl<'a> StyleThemeResolver<'a> {
 }
 
 impl StyleThemeResolver<'_> {
+    /// # Errors
+    ///
+    /// Returns an `EngineError` when an argument is invalid or an admission budget is exceeded.
     pub fn resolve_authoring_token_with_budget(
         &self,
         reference: &StyleTokenReference,

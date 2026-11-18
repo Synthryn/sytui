@@ -10,6 +10,10 @@ use super::{
 impl StyleIR {
     /// Lower like [`Self::retained_styles`] while an optional recorder observes
     /// every actual insertion into the retained map.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`StyleError`] when the input or the current state is rejected.
     #[expect(
         clippy::too_many_lines,
         reason = "The canonical retained-style mapping keeps all accepted property spellings together."

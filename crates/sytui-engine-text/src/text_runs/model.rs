@@ -78,6 +78,9 @@ impl TextRun {
         })
     }
 
+    /// # Errors
+    ///
+    /// Returns [`TextRunError`] when the input or the current state is rejected.
     pub fn new_untracked<T: AsRef<[u8]>>(text: T, style: TextStyle) -> Result<Self, TextRunError> {
         let text = text.as_ref();
         if text.len() > crate::MAX_UNICODE_INPUT_BYTES {
@@ -95,6 +98,9 @@ impl TextRun {
         })
     }
 
+    /// # Errors
+    ///
+    /// Returns [`TextRunError`] when the input or the current state is rejected.
     pub fn new_with_source_map<T: AsRef<[u8]>, S: AsRef<[u8]>>(
         text: T,
         source: S,

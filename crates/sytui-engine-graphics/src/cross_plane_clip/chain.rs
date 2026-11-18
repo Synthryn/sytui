@@ -108,6 +108,10 @@ impl CrossPlaneClipChain {
     ///
     /// This crate-visible extension is used by lowering contexts that combine
     /// rounded scopes before resolving one exact output token.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`CrossPlaneClipError`] when the input or the current state is rejected.
     pub fn with_paint_clip(&self, clip: crate::PaintClip) -> Result<Self, CrossPlaneClipError> {
         Self::from_paint_chain(self.chain.with_clip(clip)?)
     }
@@ -413,6 +417,10 @@ impl CrossPlaneClipChain {
     /// Layout results assign `source_order` while appending placements.  The
     /// frame path can therefore validate that ordering once and resolve each
     /// entry without rescanning the layout or recomputing its hash.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`CrossPlaneClipError`] when the input or the current state is rejected.
     pub fn resolve_placements(
         &self,
         layout: &LayoutResult,
