@@ -34,7 +34,7 @@ per-concern packages are directories under `packages/sytui/src/` and are not
 published. Dependencies between those areas and between first-party crates are
 allowlisted in
 [`scripts/check/dependency-edges.json`](../scripts/check/dependency-edges.json) and enforced
-by `npm run check:dependencies`.
+by `pnpm run check:dependencies`.
 
 The engine is split along its dependency direction into sibling crates under
 `crates/`; `sytui-engine` only re-exports their public surface, so consumers keep
@@ -130,7 +130,7 @@ exit, signal or fatal error.
 
 Inside `packages/sytui/src`, each area may import only the areas listed here
 (and itself). `scripts/check/dependency-edges.json` holds the same rules, and
-`npm run check:dependencies` fails when this table and the file differ or when
+`pnpm run check:dependencies` fails when this table and the file differ or when
 the sources import against them.
 
 | Area          | May import                              |
@@ -169,6 +169,6 @@ crosses a layer; do not add a TypeScript renderer or a second terminal writer.
 
 ## Validation
 
-`npm run check` is the JavaScript gate (build, types, lint, format, tests,
-pack); `npm run check:rust` is the Rust gate. See
+`pnpm run check` is the JavaScript gate (build, types, lint, format, tests,
+pack); `pnpm run check:rust` is the Rust gate. See
 [development.md](development.md) for focused commands.

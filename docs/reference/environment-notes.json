@@ -134,7 +134,7 @@
   "errorExplanations": {
     "SYTUI_NATIVE_LOAD_FAILED": {
       "cause": "The native addon could not be loaded for this platform.",
-      "fix": "Build it from a checkout with `npm run build`, or run on a platform the registry package ships (linux-x64-gnu)."
+      "fix": "Build it from a checkout with `pnpm run build`, or run on a platform the registry package ships (linux-x64-gnu)."
     },
     "SYTUI_STYLE_UNKNOWN_CLASS": {
       "cause": "A class compiles to nothing in Tailwind.",
@@ -190,7 +190,7 @@
     },
     "SYTUI_APP_ARTIFACT_FAILURE": {
       "cause": "The app could not read or write a build artifact it needs (for example the native addon).",
-      "fix": "Rebuild with `npm run build` and check file permissions."
+      "fix": "Rebuild with `pnpm run build` and check file permissions."
     },
     "SYTUI_APP_ENCODE_FAILURE": {
       "cause": "The app could not encode a frame into terminal output.",
@@ -634,7 +634,7 @@
     },
     "SYTUI_NATIVE_ARTIFACT_INTEGRITY_FAILED": {
       "cause": "The native addon file does not match its recorded checksum.",
-      "fix": "Reinstall the package or rebuild with `npm run build`."
+      "fix": "Reinstall the package or rebuild with `pnpm run build`."
     },
     "SYTUI_NATIVE_ARTIFACT_INVALID": {
       "cause": "The native addon, or one of its handles, has an unexpected shape.",
@@ -642,7 +642,7 @@
     },
     "SYTUI_NATIVE_ARTIFACT_MISSING": {
       "cause": "The native addon file was not found.",
-      "fix": "Build it with `npm run build`, or install a platform package that ships it."
+      "fix": "Build it with `pnpm run build`, or install a platform package that ships it."
     },
     "SYTUI_NATIVE_CURSOR_CAPABILITY_REQUIRED": {
       "cause": "Physical terminal output needs cursor controls and the cursor capability is off or not bound to this route.",
@@ -666,7 +666,7 @@
     },
     "SYTUI_NATIVE_PLATFORM_UNSUPPORTED": {
       "cause": "No native addon is shipped for this OS, CPU or libc.",
-      "fix": "Build from a checkout with `npm run build`, or use a supported platform."
+      "fix": "Build from a checkout with `pnpm run build`, or use a supported platform."
     },
     "SYTUI_NATIVE_STYLE_INSPECTION_INPUT": {
       "cause": "The style inspection request is malformed.",

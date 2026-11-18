@@ -22,7 +22,7 @@ decision: more runners later). The GitHub copy of the repository has no workflow
 | `win32-x64`             | No                                                | No                                                   | None for the addon (see the WezTerm row below)                    | The app has not run on Windows; WezTerm on Windows was only the terminal for an app on a Mac.   |
 | `win32-arm64`           | No                                                | No                                                   | None                                                              | Manifest only. WSL2 is the intended Windows development route, not a Windows integration claim. |
 
-"Built" for a platform that CI does not build means someone ran `npm run build` there; nothing
+"Built" for a platform that CI does not build means someone ran `pnpm run build` there; nothing
 keeps it working. A platform with no row of evidence may work or may not.
 
 ## Terminals and routes

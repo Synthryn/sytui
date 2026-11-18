@@ -115,11 +115,11 @@ mouse, bracketed paste, hyperlinks, graphics, or emulator-specific controls.
 The packed checks are the reproducible installation proof:
 
 ```sh
-npm ci
-npm run build
-npm --prefix packages/sytui run pack:check
-npm --prefix packages/sytui run runtime:smoke:node
-npm --prefix packages/sytui run runtime:smoke:bun
+pnpm install --frozen-lockfile
+pnpm run build
+pnpm --dir packages/sytui run pack:check
+pnpm --dir packages/sytui run runtime:smoke:node
+pnpm --dir packages/sytui run runtime:smoke:bun
 ```
 
 The last command requires Bun `1.3.14`. A PTY check is additional terminal

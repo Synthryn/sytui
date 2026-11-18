@@ -56,12 +56,15 @@ access token with `read:package` and add to the project's `.npmrc`:
 The `@sytui` line routes the native platform packages (`@sytui/native-<cell>`). The
 main package is the unscoped `sytui`, which npm cannot route per name, and the
 registry does not proxy npmjs, so fetch the tarball from the registry and install it
-as a file; its other dependencies and `react` still come from npmjs:
+as a file; its other dependencies and `react` still come from npmjs. npm, pnpm and Bun
+all read the `.npmrc` above; `npm pack` only downloads the tarball, so use it with any manager:
 
 ```sh
 export FORGEJO_NPM_TOKEN=...   # never commit it
-npm i react
-npm i "./$(npm pack sytui@alpha --registry=https://git.jarodschupp.com/api/packages/Synthryn/npm/ --silent)"
+TARBALL="./$(npm pack sytui@alpha --registry=https://git.jarodschupp.com/api/packages/Synthryn/npm/ --silent)"
+npm i react "$TARBALL"          # npm
+pnpm add react "$TARBALL"       # pnpm
+bun add react "$TARBALL"        # Bun
 ```
 
 The registry packages carry the native addon for Linux x64 glibc only, so on that
@@ -70,17 +73,17 @@ arm64) the addon has to be built from a checkout, which needs the Rust toolchain
 pinned in `rust-toolchain.toml`:
 
 ```sh
-npm ci
-npm run bootstrap -- ./hello-sytui
+pnpm install --frozen-lockfile
+pnpm run bootstrap ./hello-sytui
 ```
 
 The bootstrap builds the checkout, packs the local packages, creates a starter
 app in the new directory, and installs the archives offline. Use
-`npm run bootstrap -- ./my-terminal-app` for another destination. It refuses to
+`pnpm run bootstrap ./my-terminal-app` for another destination. It refuses to
 overwrite a non-empty directory. The starter has a theme, tabs, a text field,
 responsive split cards and a `sytui/testing` test; its sources import only
 `react` and `sytui`. To generate one from an installed package, run
-`npx sytui starter ./another-app`.
+`npx sytui starter ./another-app` (`pnpm exec sytui` and `bunx sytui` work the same).
 
 ## A first app
 
@@ -197,26 +200,26 @@ The showcase is a SyTUI app that documents every component with live demos and
 copyable source. From a checkout:
 
 ```sh
-npm ci
-npm run build
-npm run showcase
+pnpm install --frozen-lockfile
+pnpm run build
+pnpm run showcase
 ```
 
 In the app, the filter field has focus at start: type a name (or its CamelCase
-initials, `tg` for ToggleButtonGroup) and press Enter. `npm run showcase:fresh`
+initials, `tg` for ToggleButtonGroup) and press Enter. `pnpm run showcase:fresh`
 rebuilds everything first.
 
 To open a page directly, name it, with a theme and a route if you like:
 
 ```sh
-npm run showcase -- DatePicker --light --cell
+pnpm run showcase DatePicker --light --cell
 ```
 
 ## Run in production
 
 Run released apps with `NODE_ENV=production` so React uses its production
 build and skips development-only checks. The benchmark
-harness (`npm run bench:pty`, `npm run check:perf`) already does.
+harness (`pnpm run bench:pty`, `pnpm run check:perf`) already does.
 
 ## Test your app
 

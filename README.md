@@ -10,9 +10,9 @@ The showcase is the documentation: a SyTUI app with a page, live demos, props,
 keyboard map and accessibility notes for every component. From a checkout:
 
 ```sh
-npm ci
-npm run build
-npm run showcase
+pnpm install --frozen-lockfile
+pnpm run build
+pnpm run showcase
 ```
 
 Start with [the quickstart](packages/sytui/docs/quickstart.md), see
@@ -20,20 +20,20 @@ Start with [the quickstart](packages/sytui/docs/quickstart.md), see
 
 ## Development
 
-Node.js `>=22.22.1 <23`, npm 10, and the Rust toolchain pinned in
-`rust-toolchain.toml`. Details, gates and performance budgets are in
+Node.js `>=22.22.1 <23`, pnpm 12 (pinned by `packageManager`; run
+`corepack enable` once), and the Rust toolchain pinned in `rust-toolchain.toml`. Details, gates and performance budgets are in
 [docs/development.md](docs/development.md).
 
 ```sh
-npm ci
-npm run build             # native addon and TypeScript packages
-npm run check             # build, types, lint, format, tests, pack
-npm run check:rust        # Rust format, check, clippy, tests, locked metadata
-npm run check:perf        # performance budgets
-npm run typecheck && npm run lint && npm run format:check
-npm run check:dependencies
-npm run knip
-npm run test
-npm run pack
-npm run clean
+pnpm install --frozen-lockfile
+pnpm run build             # native addon and TypeScript packages
+pnpm run check             # build, types, lint, format, tests, pack
+pnpm run check:rust        # Rust format, check, clippy, tests, locked metadata
+pnpm run check:perf        # performance budgets
+pnpm run typecheck && pnpm run lint && pnpm run format:check
+pnpm run check:dependencies
+pnpm run knip
+pnpm run test
+pnpm run pack
+pnpm run clean
 ```

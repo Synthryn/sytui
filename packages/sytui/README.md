@@ -85,7 +85,7 @@ existing styles.
 `Tree`, `Calendar`, `DatePicker`, `Image`, `Chart` and more. They are unstyled;
 style every part with `className`, with state exposed as `data-*` attributes
 and render props. The [product guide](./docs/product-guide.md) lists them by
-group; the showcase (`npm run showcase`) documents each with props, keyboard map
+group; the showcase (`pnpm run showcase`) documents each with props, keyboard map
 and accessibility notes.
 
 ## Lifecycle
@@ -133,7 +133,7 @@ application secrets, open application paths, use the network, or install signal
 handlers for them. Invalid or stale data fails closed. See the [adapter
 contracts](./docs/api.md#application-takeover-adapters) for the handoff rules.
 
-`npm run pack:check` builds the local runtime closure, installs its tarballs in
+`pnpm run pack:check` builds the local runtime closure, installs its tarballs in
 a fresh offline consumer, and verifies that the public imports resolve from
 that consumer instead of workspace links or repository `dist`. The package
 test command runs the compiled import check after the source suite.
@@ -224,8 +224,8 @@ source stays private at `0.0.0`. From this checkout, build and verify
 the public facade with:
 
 ```sh
-npm --prefix packages/sytui run build
-npm --prefix packages/sytui run pack:check
+pnpm --dir packages/sytui run build
+pnpm --dir packages/sytui run pack:check
 ```
 
 The packed-consumer check is the install proof; do not depend on workspace

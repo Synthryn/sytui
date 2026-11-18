@@ -186,8 +186,8 @@ host's Bun engine range remains `>=1.3 <2` before considering promotion.
 There is no registry install yet. From the current checkout:
 
 ```sh
-npm --prefix packages/sytui run build
-npm --prefix packages/sytui run pack:check
+pnpm --dir packages/sytui run build
+pnpm --dir packages/sytui run pack:check
 ```
 
 The second command is the clean-install proof for the facade and its local

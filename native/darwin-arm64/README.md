@@ -2,4 +2,4 @@
 
 Prebuilt SyTUI Node-API artifact for `darwin-arm64` (`aarch64-apple-darwin`). It is an optional dependency of `sytui`, resolved by the host native loader; do not import it directly.
 
-The artifact, its attestation and build provenance are staged by `npm run build:native` in `sytui`.
+The artifact, its attestation and build provenance are staged by `pnpm run build:native` in `sytui`.

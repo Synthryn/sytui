@@ -22,6 +22,6 @@ The showcase is the component documentation. It was rebuilt in place (same packa
 Pages come from `COMPONENT_DOCS` (`src/docs/docs-registry.ts`): the doc modules live in the showcase and use only the public `sytui` API.
 
 ```sh
-npm --prefix showcase run run
-npm --prefix showcase run test
+pnpm --dir showcase run run
+pnpm --dir showcase run test
 ```

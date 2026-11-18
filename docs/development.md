@@ -4,19 +4,20 @@ SyTUI changes should be focused, type-safe, and covered by deterministic tests.
 
 ## Set up a checkout
 
-Use Node.js `>=22.22.1 <23` (Node 22) and npm 10 from the active `PATH`:
+Use Node.js `>=22.22.1 <23` (Node 22) and pnpm 12 from the active `PATH`. The root
+`package.json` pins pnpm in `packageManager`, so `corepack enable` is enough:
 
 ```sh
 command -v node
 node --version
-command -v npm
-npm --version
-npm ci
-npm run check
+corepack enable
+pnpm --version
+pnpm install --frozen-lockfile
+pnpm run check
 ```
 
 During iteration, run the narrowest package or showcase check that exercises
-the change, then run `npm run check` before opening a change for review.
+the change, then run `pnpm run check` before opening a change for review.
 
 ## Find the right root command
 
@@ -24,7 +25,7 @@ Root commands live in [`package.json`](../package.json); this map groups common
 routes rather than duplicating the manifest. The scripts behind them are grouped
 by role under [`scripts/`](../scripts/README.md):
 
-- `npm run check:light`, `check:medium` and `check:heavy` run the branch tiers CI runs: `dev`
+- `pnpm run check:light`, `check:medium` and `check:heavy` run the branch tiers CI runs: `dev`
   runs light, `staging` medium, `master` heavy, and each tier runs every step of the one below it.
   `node scripts/check/check-tiers.mjs <tier> --list` prints the steps and the work still waiting for
   a task. The steps
@@ -32,24 +33,24 @@ by role under [`scripts/`](../scripts/README.md):
   the CI gate, that every blocking step fails its tier, and that the tiers nest. Clippy runs the
   workspace lint set, pedantic included, with warnings denied. Only the AddressSanitizer corpus (the
   CI runner lacks the memory for it) is advisory. Timing-sensitive tests listed in `scripts/check/quarantine.json` are
-  outside every tier; `npm run test:quarantine` runs them and the nightly `Quarantine` workflow
+  outside every tier; `pnpm run test:quarantine` runs them and the nightly `Quarantine` workflow
   reports them until they are deterministic.
-- `npm run docs:build` stages `docs/` and `packages/sytui/docs/` into `dist/docs-site`, checks every
+- `pnpm run docs:build` stages `docs/` and `packages/sytui/docs/` into `dist/docs-site`, checks every
   relative link and heading anchor, and runs `zensical build --strict` (install Zensical with
-  `uv tool install zensical`). `npm run docs:reference:check` verifies that the environment-variable
-  and error-code references match the source (`npm run docs:reference:write` regenerates
+  `uv tool install zensical`). `pnpm run docs:reference:check` verifies that the environment-variable
+  and error-code references match the source (`pnpm run docs:reference:write` regenerates
   `docs/reference/error-codes.json`; add a description to `docs/reference/environment-notes.json`
   for a new variable). `zensical.toml` holds the navigation.
-- `npm run check` is the root build, type, lint, format, test, and package gate.
-  It does not run `npm run check:rust`. It runs
+- `pnpm run check` is the root build, type, lint, format, test, and package gate.
+  It does not run `pnpm run check:rust`. It runs
   `check:serial` (the canonical, ordered list of gates) as a dependency graph:
   the native and TypeScript builds overlap, then independent gates, test files,
   and pack checks run concurrently within CPU and memory budgets
   (`--jobs N` defaults to three quarters of the cores; `--memory-mb N`, `SYTUI_CHECK_JOBS`, `SYTUI_CHECK_MEMORY_MB`) and
-  a per-step timing table is printed. `npm run check -- --keep-going` reports
+  a per-step timing table is printed. `pnpm run check --keep-going` reports
   every failure instead of stopping at the first, `--only REGEX` runs matching
   steps plus what they need, `--skip REGEX` treats matching steps as done, and
-  `--list` prints the plan. `npm run check:serial` runs the same gates strictly
+  `--list` prints the plan. `pnpm run check:serial` runs the same gates strictly
   one after another.
 - Forgejo's ordinary `check` job runs the canonical source gates and every
   unprivileged workspace's packed contract through `ci-check-unprivileged.mjs`.
@@ -88,39 +89,39 @@ by role under [`scripts/`](../scripts/README.md):
   plain-ustar text reader rather than decompressing an archive for every source
   file; unsupported headers retain the per-member tar fallback.
 
-- Focused gates include `npm run typecheck`, `npm run lint`,
-  `npm run format:check`, `npm run check:dependencies`,
-  and `npm run knip`, which fails on source files unreachable from the
+- Focused gates include `pnpm run typecheck`, `pnpm run lint`,
+  `pnpm run format:check`, `pnpm run check:dependencies`,
+  and `pnpm run knip`, which fails on source files unreachable from the
   package's public entry points.
-  `npm run format` writes files; use `format:check` to validate only.
-- `npm run lint:tests` is the test-quality lint, also run by
-  `npm run check`. It reports constant or self-comparison assertions,
+  `pnpm run format` writes files; use `format:check` to validate only.
+- `pnpm run lint:tests` is the test-quality lint, also run by
+  `pnpm run check`. It reports constant or self-comparison assertions,
   assertions over implementation source text, presence-only matchers
   (`toBeDefined`, `toBeTruthy`, a null check on a throwing `getBy*` query), and per-item loop or `every`
   assertions that pass on an empty collection. Any finding, unparsable target,
   or lint configuration failure exits non-zero. Pass paths
-  (`npm run lint:tests -- packages/sytui/test`) or `--all` to list every
+  (`pnpm run lint:tests packages/sytui/test`) or `--all` to list every
   finding. Allow a reviewed finding with
   `// lint-tests-allow <rule>: <reason>`; rules, exemptions, and known
   false-positive limits are documented in `scripts/check/lint-tests.mjs`.
-- `npm run test` runs root and workspace tests; `npm run pack` runs package
+- `pnpm run test` runs root and workspace tests; `pnpm run pack` runs package
   checks. Use the workspace commands below for focused package validation.
-- Build routes are `npm run build`, `npm run build:typescript`, and
-  `npm run build:styles`; `npm run clean` removes generated build output.
+- Build routes are `pnpm run build`, `pnpm run build:typescript`, and
+  `pnpm run build:styles`; `pnpm run clean` removes generated build output.
   The native build keeps a read-only, content-authenticated snapshot of the
   pinned Rust toolchain at a path derived from its identity
   (`sytui-producer-toolchains-<uid>` under the system temporary directory), so
   Cargo reuses dependency builds between runs. Every build re-authenticates it
   and fails closed on a modified, symlinked or foreign entry; delete it only
   while no build is running.
-- Specialized consumer and release routes include `npm run bundle:local`,
-  `npm run release:check`,
-  and `npm run publish:dry-run`. Check the root manifest
+- Specialized consumer and release routes include `pnpm run bundle:local`,
+  `pnpm run release:check`,
+  and `pnpm run publish:dry-run`. Check the root manifest
   for the exact inputs and effects before using one.
 
 ## Performance budgets
 
-`npm run check:perf` (`scripts/bench/check-budgets.mjs`) enforces the Alpha performance
+`pnpm run check:perf` (`scripts/bench/check-budgets.mjs`) enforces the Alpha performance
 budgets. It builds when outputs are missing, runs the PTY scenarios
 `leaf-2000-direct`, `showcase-page`, `showcase-tab` and `counter` (the bundled
 `sytui` entry) three times each, takes the median of every metric, and runs the
@@ -212,7 +213,7 @@ quiet macOS machine; run the check with nothing else building. After an
 intentional frame-bench change, refresh the baseline on a quiet machine with
 `node scripts/bench/check-budgets.mjs --write-baseline` and commit it with the numbers.
 
-`npm run check:perf:quick` is the short tier and the last step of `npm run check`: the
+`pnpm run check:perf:quick` is the short tier and the last step of `pnpm run check`: the
 showcase, 2,000-leaf and counter scenarios plus the three interaction scenarios (`select-spam`,
 `colorarea-drag`, `shared-element-swap`), median of three runs each, without the frame
 bench. The check graph starts it only after every other step has finished, so it measures an
@@ -225,11 +226,11 @@ locked or background-priority session the same key can cost several times what i
 on awake cores, so compare runs taken in the same machine state. `--warm` (on
 `check-budgets.mjs` and `bench:pty`) keeps the cores awake with spinning helper processes
 for the length of each scenario and prints the state above the table; memory, cold start
-and idle CPU are read from the app process and are the same in both states. `npm run bench:trackpad`
+and idle CPU are read from the app process and are the same in both states. `pnpm run bench:trackpad`
 and the `showcase-wheel`, `showcase-hover`, `showcase-arrow` and `showcase-trackpad`
-scenarios of `npm run bench:pty` are manual and have no budgets.
+scenarios of `pnpm run bench:pty` are manual and have no budgets.
 
-`npm run check:perf` is a blocking step of the medium tier (the `perf` job of `ci.yml`, on `staging`
+`pnpm run check:perf` is a blocking step of the medium tier (the `perf` job of `ci.yml`, on `staging`
 and `master`), and the `Perf` workflow (`.forgejo/workflows/perf.yml`) repeats it nightly. The
 shared Linux runner is noisier than the budgets assume, so rerun a single failure locally before
 changing a budget.
@@ -261,9 +262,9 @@ host adapts process streams and writes physical output.
 Use the package-local scripts for focused validation:
 
 ```sh
-npm --workspace=sytui run test
-npm --workspace=sytui run pack:check
-npm --workspace=sytui run runtime:smoke:node
+pnpm --filter=sytui run test
+pnpm --filter=sytui run pack:check
+pnpm --filter=sytui run runtime:smoke:node
 ```
 
 For Rust or native-host changes, Cargo uses the pinned toolchain from
@@ -272,7 +273,7 @@ configured registry. Keep `Cargo.lock` unchanged unless the dependency change
 requires an intentional update, and use `--locked` for validation:
 
 ```sh
-npm run check:rust
+pnpm run check:rust
 ```
 
 This command runs the workspace format, check, Clippy, tests, and locked
@@ -291,7 +292,7 @@ kernel buffering can make room for the next small write without a master read.
 The complete gate is the final authority:
 
 ```sh
-npm run check
+pnpm run check
 ```
 
 ## Showcase and authoring
@@ -307,8 +308,8 @@ public package closure into a caller-owned temporary directory:
 
 ```sh
 BUNDLE_DIR="$(mktemp -d)/sytui-packages"
-npm run build
-npm run bundle:local -- "$BUNDLE_DIR"
+pnpm run build
+pnpm run bundle:local "$BUNDLE_DIR"
 ```
 
 The bundle command only packs already-built outputs, runs an offline Node 22
@@ -339,7 +340,7 @@ publish from a task worktree.
 The required TypeScript/package and Rust gates are:
 
 ```sh
-npm run check && npm run check:rust
+pnpm run check && pnpm run check:rust
 ```
 
 ## Engine crates
@@ -367,7 +368,7 @@ that ends there is typing once the time bound passes, and a terminal reply is wr
 
 ## Dependency advisories
 
-`npm run audit:npm` and `npm run audit:cargo` are blocking steps of the heavy tier (the `audit` job of
+`pnpm run audit:npm` and `pnpm run audit:cargo` are blocking steps of the heavy tier (the `audit` job of
 `ci.yml`, on `master`) and a nightly workflow repeats them (cargo-audit 0.23.0). A red run needs a dependency bump. When no fixed
 release can be used yet, add the advisory to `.cargo/audit.toml` with the reason it does not apply and the
 date, and remove the entry once the upgrade is possible.

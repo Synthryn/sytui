@@ -7,7 +7,7 @@ and the [stability matrix](../STABILITY.md) defines the current incubation
 boundary. Set the project's JSX options once as shown in the
 [facade README](../README.md); these examples need no per-file runtime comments.
 
-The showcase (`npm run showcase` from a checkout) is the per-component
+The showcase (`pnpm run showcase` from a checkout) is the per-component
 reference: every component has a page with live demos, props, keyboard map and
 accessibility notes.
 

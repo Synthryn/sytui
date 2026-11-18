@@ -22,7 +22,7 @@ The toolchain is pinned in `rust-toolchain.toml` and `release-toolchain.json`.
 ## Build and verify a native binary
 
 ```sh
-npm run build
+pnpm run build
 node packages/sytui/scripts/native-provenance.mjs --verify-cell linux-x64-gnu
 ```
 
@@ -37,12 +37,16 @@ publish happens for a `v*` tag, or a manual dispatch from `staging` with
 `SYTUI_PUBLISH_APPROVED=true`. Every other run is `npm publish --dry-run`.
 The registry token is the repository secret `SYTUI_FORGEJO_NPM_TOKEN`.
 
-Locally, `npm run publish:dry-run` runs the release checks plus a dry-run publish
-against a built aggregate native candidate. `npm run release:check` is the same
+The repository tooling uses pnpm, but release packing and publishing stay on `npm pack` and
+`npm publish`: npm ships with Node, the tarballs are what consumers install with any manager, and
+the attested tarball hashes are produced and verified by one tool.
+
+Locally, `pnpm run publish:dry-run` runs the release checks plus a dry-run publish
+against a built aggregate native candidate. `pnpm run release:check` is the same
 without the dry run. Both refuse a git config with credential helpers.
 
-To prove the packed `sytui` works outside the repository, `npm run check:clean-consumer` packs the
+To prove the packed `sytui` works outside the repository, `pnpm run check:clean-consumer` packs the
 checkout, installs it into an empty project, runs the quickstart Counter app under a PTY and runs
-its `sytui/testing` tests; `npm run check:clean-consumer:linux` does the same in a Linux
+its `sytui/testing` tests; `pnpm run check:clean-consumer:linux` does the same in a Linux
 container on a non-Linux host. It is a human-run check: `alpha-publish.yml` verifies its staged
 tarballs with `forgejo-npm-stage.mjs --verify` instead.

@@ -133,7 +133,7 @@ theme tokens below, which are always declared, so a component is styled with no
 configuration; a string `className` replaces the defaults of that part. State
 is exposed as `data-*` attributes and render props, and input arrives through
 callbacks such as `onPress`, `onChange` and `onSelectionChange`. Every component has a showcase page with its props,
-keyboard map, accessibility notes and a demo (`npm run showcase`).
+keyboard map, accessibility notes and a demo (`pnpm run showcase`).
 
 Components that need a name for assistive technology take `aria-label` or a
 `Label` child; tests query by that role and name.

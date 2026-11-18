@@ -53,8 +53,8 @@ The writer reuses the manifest conformance serializers; historical manifests sta
 
 Regenerate native authoring palette, variant-order and breakpoint data with
 `node scripts/spec/generate-native-authoring-data.mjs --write` after changing their
-first-party source tables. `npm run native:authoring-data:check`, also included in
-`npm run check`, verifies byte freshness without network access.
+first-party source tables. `pnpm run native:authoring-data:check`, also included in
+`pnpm run check`, verifies byte freshness without network access.
 
 Responsive utility thresholds accept `px`, `rem` and `em` under the existing
 logical-viewport convention (`rem` and `em` use 16 units). Fractional bounds
@@ -81,9 +81,9 @@ for `sytui_protocol::decode_stylesheet_syntax`. The decoder validates the whole
 envelope before exposing borrowed nodes/tokens; it allocates no owned AST.
 The independent `spec/sytui/stylesheet-syntax.json` revision does not enable a
 session mutation or stylesheet rendering. Native matching, value admission and
-resident accounting remain separate requirements. Run `npm run style-source:check -w sytui`
+resident accounting remain separate requirements. Run `pnpm --filter=sytui` run style-source:check
 (also included in `protocol:check`) for generated freshness and
-`npm run style-source:update -w sytui` after an intentional versioned manifest change.
+`pnpm --filter=sytui` run style-source:update after an intentional versioned manifest change.
 
 The standalone `style-authoring` packet carries original node channels and
 theme data, including ordered recipe variants, without evaluating them. Its
