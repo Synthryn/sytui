@@ -24,12 +24,12 @@ const options = (): ReactElement[] =>
   ["Apple", "Banana"].map((name) => h(ListBoxItem, { id: name.toLowerCase(), key: name }, name));
 
 /**
- * name, the key that opens it, and the page. Each opens in one presented frame and closes in one,
- * except a sheet: it stays up through its exit transition with the page showing, dimmed, under
+ * Each surface: its name, the key that opens it, the page, and the frames its close presents.
+ * Each opens in one presented frame and closes in one, except a sheet: it stays up through its exit transition with the page showing, dimmed, under
  * its scrim. Focus returns to the trigger the moment it is dismissed, so its focus ring is one
  * visible frame and the scrim leaving is the next.
  */
-const surfaces: readonly (readonly [string, string, ReactElement])[] = [
+const surfaces: readonly (readonly [string, string, ReactElement, number])[] = [
   [
     "menu",
     "{Enter}",
@@ -39,6 +39,7 @@ const surfaces: readonly (readonly [string, string, ReactElement])[] = [
       h(Button, { id: "trigger" }, "Actions"),
       h(Popover, null, h(Menu, { "aria-label": "Actions" }, h(MenuItem, { id: "cut" }, "Cut"))),
     ),
+    1,
   ],
   [
     "select",
@@ -50,6 +51,7 @@ const surfaces: readonly (readonly [string, string, ReactElement])[] = [
       h(Button, { id: "trigger" }, h(SelectValue), h("text", null, "Pick")),
       h(Popover, null, h(ListBox, null, ...options())),
     ),
+    1,
   ],
   [
     "combo box",
@@ -61,6 +63,7 @@ const surfaces: readonly (readonly [string, string, ReactElement])[] = [
       h("view", { className: "flex" }, h(Input, { id: "field" }), h(Button, { id: "toggle" }, "v")),
       h(Popover, null, h(ListBox, null, ...options())),
     ),
+    1,
   ],
   [
     "popover",
@@ -71,6 +74,7 @@ const surfaces: readonly (readonly [string, string, ReactElement])[] = [
       h(Button, { id: "trigger" }, "open"),
       h(Popover, { placement: "bottom" }, h(OverlayArrow), h("text", null, "body")),
     ),
+    1,
   ],
   [
     "dialog",
@@ -81,6 +85,7 @@ const surfaces: readonly (readonly [string, string, ReactElement])[] = [
       h(Button, { id: "trigger" }, "open"),
       h(Modal, null, h(Dialog, { "aria-label": "Dialog" }, h("text", null, "body"))),
     ),
+    1,
   ],
   [
     "sheet",
@@ -95,6 +100,7 @@ const surfaces: readonly (readonly [string, string, ReactElement])[] = [
         h(Dialog, { "aria-label": "Panel" }, h("text", null, "body")),
       ),
     ),
+    2,
   ],
 ];
 
@@ -112,7 +118,7 @@ describe("overlay presentation", () => {
 
   it.each(surfaces)(
     "%s opens and closes in the expected number of presented frames",
-    async (name, key, page) => {
+    async (_name, key, page, closeFrames) => {
       const view = await mount(h("view", { className: "flex-col" }, page), {
         ...SIZE,
         painted: true,
@@ -123,7 +129,7 @@ describe("overlay presentation", () => {
         await view.user.keyboard("{Escape}");
         await new Promise((resolve) => setTimeout(resolve, SHEET_EXIT_MS * 2));
       });
-      expect(closed).toBe(name === "sheet" ? 2 : 1);
+      expect(closed).toBe(closeFrames);
     },
   );
 
