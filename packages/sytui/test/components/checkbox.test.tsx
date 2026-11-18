@@ -36,7 +36,7 @@ describe("Checkbox", () => {
 
   it("publishes a checkbox named by its label text, never by the glyph", async () => {
     const view = await mount(h(Checkbox, null, "Accept"));
-    expect(view.getByRole("checkbox", { name: "Accept" })).toBeDefined();
+    view.getByRole("checkbox", { name: "Accept" });
     expect(checkbox(view, "Accept")?.state).toMatchObject({ checked: false, disabled: false });
   });
 
@@ -49,11 +49,9 @@ describe("Checkbox", () => {
       readOnly: true,
       required: true,
     });
-    expect(
-      view.getByRole("checkbox", { name: "All", checked: "mixed", required: true }),
-    ).toBeDefined();
+    view.getByRole("checkbox", { name: "All", checked: "mixed", required: true });
     expect(() => view.getByRole("checkbox", { name: "All", checked: true })).toThrow(/not found/u);
-    expect(view.getByRole("checkbox", { name: "All", invalid: false })).toBeDefined();
+    view.getByRole("checkbox", { name: "All", invalid: false });
   });
 
   it("toggles on Space and on click, and Enter does nothing", async () => {
@@ -198,16 +196,22 @@ describe("Checkbox", () => {
         children: (values) => h("text", null, `state-${values.isSelected}`),
       }),
     );
-    expect(at(view, "state-true")).toBeDefined();
-    expect(view.getByRole("checkbox", { name: "Custom" })).toBeDefined();
+    at(view, "state-true");
+    expect(view.getByRole("checkbox", { name: "Custom" })).toMatchObject({
+      role: "checkbox",
+      name: "Custom",
+    });
     await view.user.press(at(view, "state-true"));
-    expect(at(view, "state-false")).toBeDefined();
+    at(view, "state-false");
   });
 
   it("keeps its label next to an explicit aria-label", async () => {
     const view = await mount(h(Checkbox, { "aria-label": "Named" }, "Visible"));
-    expect(at(view, "Visible")).toBeDefined();
-    expect(view.getByRole("checkbox", { name: "Named" })).toBeDefined();
+    at(view, "Visible");
+    expect(view.getByRole("checkbox", { name: "Named" })).toMatchObject({
+      role: "checkbox",
+      name: "Named",
+    });
   });
 
   it("ends 200 rapid Space presses on the right state without leaking focus", async () => {
@@ -226,6 +230,6 @@ describe("Checkbox", () => {
       await view.rerender(h("view", null, alternate[index % 2]));
     }
     await view.rerender(h("view", null, h(Controlled)));
-    expect(checkbox(view, "Cycle")).toBeDefined();
+    expect(checkbox(view, "Cycle")).toMatchObject({ name: "Cycle", state: { checked: false } });
   });
 });

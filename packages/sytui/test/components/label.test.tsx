@@ -17,14 +17,14 @@ describe("Label", () => {
 
   it("is plain text: no accessibility node of its own", async () => {
     const view = await mount(h(Label, null, "Email"));
-    expect(view.getByText("Email")).toBeDefined();
+    view.getByText("Email");
     expect(view.accessibility().nodes.some((node) => node.name === "Email")).toBe(false);
   });
 
   it("names a required field's control without its asterisk", async () => {
     const view = await mount(h(TextField, { isRequired: true }, h(Label, null, "Email"), h(Input)));
     expect(view.frame()).toMatch(/^Email \*$/mu);
-    expect(view.getByRole("textbox", { name: "Email", required: true })).toBeDefined();
+    view.getByRole("textbox", { name: "Email", required: true });
     expect(view.accessibility().nodes.filter((node) => node.name === "Email")).toHaveLength(1);
   });
 
@@ -39,7 +39,7 @@ describe("Label", () => {
         children: () => "From function",
       }),
     );
-    expect(view.getByText("From function")).toBeDefined();
+    view.getByText("From function");
     expect(seen.length).toBeGreaterThan(0);
   });
 });

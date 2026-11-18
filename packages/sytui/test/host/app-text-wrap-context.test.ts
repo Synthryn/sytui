@@ -28,7 +28,6 @@ describe("terminal app facade text wrap context", () => {
     await facade.run();
 
     const provider = seen[0];
-    expect(provider).toBeDefined();
     // The provider is the real native wrap: "ab cd" at 3 columns is two word-first rows.
     const window = provider?.window({ text: "ab cd", columns: 3, firstRow: 0, rowLimit: 4 });
     expect(window?.rows.map((row) => row.text)).toEqual(["ab ", "cd"]);

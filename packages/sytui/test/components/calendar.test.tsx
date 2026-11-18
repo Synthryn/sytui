@@ -134,12 +134,12 @@ describe("Calendar", () => {
 
   it("is a named group with a heading, buttons and a grid of named gridcells", async () => {
     const view = await open();
-    expect(view.getByRole("group", { name: "Date" })).toBeDefined();
-    expect(view.getByRole("heading", { name: "June 2026" })).toBeDefined();
-    expect(view.getByRole("button", { name: "Previous" })).toBeDefined();
-    expect(view.getByRole("button", { name: "Next" })).toBeDefined();
-    expect(view.getByRole("grid", { name: "Date, June 2026" })).toBeDefined();
-    expect(view.getByRole("columnheader", { name: "Sunday" })).toBeDefined();
+    view.getByRole("group", { name: "Date" });
+    view.getByRole("heading", { name: "June 2026" });
+    view.getByRole("button", { name: "Previous" });
+    view.getByRole("button", { name: "Next" });
+    view.getByRole("grid", { name: "Date, June 2026" });
+    view.getByRole("columnheader", { name: "Sunday" });
     const nodes = view.accessibility().nodes;
     expect(nodes.filter((node) => node.role === "row")).toHaveLength(6);
     expect(nodes.filter((node) => node.role === "gridcell")).toHaveLength(35);
@@ -201,18 +201,18 @@ describe("Calendar", () => {
     const view = await open();
     await intoGrid(view);
     await view.user.keyboard("{PageDown}");
-    expect(view.getByRole("heading", { name: "July 2026" })).toBeDefined();
+    view.getByRole("heading", { name: "July 2026" });
     expect(focusedDay(view)).toBe("10");
     await view.user.keyboard("{PageUp}");
     await view.user.keyboard("{PageUp}");
-    expect(view.getByRole("heading", { name: "May 2026" })).toBeDefined();
+    view.getByRole("heading", { name: "May 2026" });
   });
 
   it("pages years with Shift+PageDown", async () => {
     const view = await open();
     await intoGrid(view);
     await view.user.keyboard("{Shift>}{PageDown}{/Shift}");
-    expect(view.getByRole("heading", { name: "June 2027" })).toBeDefined();
+    view.getByRole("heading", { name: "June 2027" });
     expect(focusedDay(view)).toBe("10");
   });
 
@@ -220,7 +220,7 @@ describe("Calendar", () => {
     const view = await open({ defaultValue: new CalendarDate(2026, 6, 30) });
     await intoGrid(view);
     await view.user.keyboard("{ArrowRight}");
-    expect(view.getByRole("heading", { name: "July 2026" })).toBeDefined();
+    view.getByRole("heading", { name: "July 2026" });
     expect(focusedDay(view)).toBe("1");
   });
 
@@ -253,12 +253,12 @@ describe("Calendar", () => {
   it("pages with the buttons and leaves the focus on the button", async () => {
     const view = await open();
     await view.user.press(view.getByText(">"));
-    expect(view.getByRole("heading", { name: "July 2026" })).toBeDefined();
-    expect(view.getByRole("grid", { name: "Date, July 2026" })).toBeDefined();
+    view.getByRole("heading", { name: "July 2026" });
+    view.getByRole("grid", { name: "Date, July 2026" });
     expect(focusedDay(view)).toBeNull();
     await view.user.press(view.getByText("<"));
     await view.user.press(view.getByText("<"));
-    expect(view.getByRole("heading", { name: "May 2026" })).toBeDefined();
+    view.getByRole("heading", { name: "May 2026" });
   });
 
   it("disables a button when no date in that direction can be selected", async () => {
@@ -266,8 +266,14 @@ describe("Calendar", () => {
       minValue: new CalendarDate(2026, 6, 1),
       maxValue: new CalendarDate(2026, 6, 30),
     });
-    expect(view.getByRole("button", { name: "Previous", disabled: true })).toBeDefined();
-    expect(view.getByRole("button", { name: "Next", disabled: true })).toBeDefined();
+    expect(view.getByRole("button", { name: "Previous", disabled: true })).toMatchObject({
+      role: "button",
+      name: "Previous",
+    });
+    expect(view.getByRole("button", { name: "Next", disabled: true })).toMatchObject({
+      role: "button",
+      name: "Next",
+    });
   });
 
   it("refuses dates outside minValue and maxValue", async () => {
@@ -277,12 +283,8 @@ describe("Calendar", () => {
       maxValue: new CalendarDate(2026, 6, 20),
       onChange: (value) => changes.push(value),
     });
-    expect(
-      view.getByRole("gridcell", { name: "Monday, June 8, 2026", disabled: true }),
-    ).toBeDefined();
-    expect(
-      view.getByRole("gridcell", { name: "Tuesday, June 9, 2026", disabled: false }),
-    ).toBeDefined();
+    view.getByRole("gridcell", { name: "Monday, June 8, 2026", disabled: true });
+    view.getByRole("gridcell", { name: "Tuesday, June 9, 2026", disabled: false });
     await view.user.press(day(view, "8"));
     await view.user.press(day(view, "22"));
     expect(changes).toEqual([]);
@@ -297,9 +299,7 @@ describe("Calendar", () => {
       isDateUnavailable: (date) => [0, 6].includes(getDayOfWeek(date, "en-US")),
       onChange: (value) => changes.push(value),
     });
-    expect(
-      view.getByRole("gridcell", { name: "Saturday, June 13, 2026", disabled: true }),
-    ).toBeDefined();
+    view.getByRole("gridcell", { name: "Saturday, June 13, 2026", disabled: true });
     await intoGrid(view);
     await view.user.keyboard("{ArrowDown}{ArrowRight}{ArrowRight}{ArrowRight}");
     expect(focusedDay(view)).toBe("20");
@@ -316,10 +316,13 @@ describe("Calendar", () => {
       defaultValue: new CalendarDate(2026, 6, 13),
       isDateUnavailable: (date) => date.day === 13,
     });
-    expect(view.getByRole("group", { name: "Date", invalid: false })).toBeDefined();
+    expect(view.getByRole("group", { name: "Date", invalid: false })).toMatchObject({
+      role: "group",
+      name: "Date",
+    });
     expect(
       view.getByRole("gridcell", { name: "Saturday, June 13, 2026", invalid: true }),
-    ).toBeDefined();
+    ).toMatchObject({ role: "gridcell", name: "Saturday, June 13, 2026" });
   });
 
   it("keeps the number of an invalid selection readable on its fill", async () => {
@@ -344,7 +347,7 @@ describe("Calendar", () => {
     expect(focusedDay(view)).toBeNull();
     await view.user.press(day(view, "15"));
     expect(changes).toEqual([]);
-    expect(view.getByRole("button", { name: "Next", disabled: true })).toBeDefined();
+    view.getByRole("button", { name: "Next", disabled: true });
   });
 
   it("shows but does not change the selection while read only", async () => {
@@ -355,7 +358,7 @@ describe("Calendar", () => {
     expect(focusedDay(view)).toBe("11");
     await view.user.press(day(view, "15"));
     expect(changes).toEqual([]);
-    expect(view.getByRole("grid", { name: "Date, June 2026", readOnly: true })).toBeDefined();
+    view.getByRole("grid", { name: "Date, June 2026", readOnly: true });
   });
 
   it("is controlled by value and by focusedValue", async () => {
@@ -387,17 +390,27 @@ describe("Calendar", () => {
       ),
       { columns: 60, rows: 24 },
     );
-    expect(view.getByRole("heading", { name: /^June\s.\sJuly 2026$/u })).toBeDefined();
-    expect(view.getByRole("grid", { name: "Date, June 2026" })).toBeDefined();
-    expect(view.getByRole("grid", { name: "Date, July 2026" })).toBeDefined();
+    expect(view.getByRole("heading", { name: /^June\s.\sJuly 2026$/u })).toMatchObject({
+      role: "heading",
+    });
+    expect(view.getByRole("grid", { name: "Date, June 2026" })).toMatchObject({
+      role: "grid",
+      name: "Date, June 2026",
+    });
+    expect(view.getByRole("grid", { name: "Date, July 2026" })).toMatchObject({
+      role: "grid",
+      name: "Date, July 2026",
+    });
     await view.user.press(view.getByText(">"));
-    expect(view.getByRole("heading", { name: /^August\s.\sSeptember 2026$/u })).toBeDefined();
+    expect(view.getByRole("heading", { name: /^August\s.\sSeptember 2026$/u })).toMatchObject({
+      role: "heading",
+    });
   });
 
   it("names the weekdays and starts the week on firstDayOfWeek", async () => {
     const view = await mount(calendar({ firstDayOfWeek: "mon" }, grid({ weekdayStyle: "short" })));
     expect(view.frame().split("\n")[1]).toMatch(/^\s+Mon\s+Tue\s+Wed\s+Thu\s+Fri\s+Sat\s+Sun$/u);
-    expect(view.getByRole("columnheader", { name: "Monday" })).toBeDefined();
+    view.getByRole("columnheader", { name: "Monday" });
     await intoGrid(view);
     await view.user.keyboard("{Home}");
     expect(focusedDay(view)).toBe("8");
@@ -446,7 +459,7 @@ describe("Calendar", () => {
     await intoGrid(view);
     await view.user.keyboard("{ArrowRight}".repeat(200));
     // 200 days after June 10, 2026 is December 27, 2026.
-    expect(view.getByRole("heading", { name: "December 2026" })).toBeDefined();
+    view.getByRole("heading", { name: "December 2026" });
     expect(focusedDay(view)).toBe("27");
   });
 
@@ -479,12 +492,12 @@ describe("Calendar", () => {
         columns: 40,
         rows: 14,
       });
-      expect(view.getByRole("heading", { name: "Juni 2026" })).toBeDefined();
-      expect(view.getByRole("button", { name: "Zurück" })).toBeDefined();
-      expect(view.getByRole("button", { name: "Weiter" })).toBeDefined();
-      expect(view.getByRole("grid", { name: "Date, Juni 2026" })).toBeDefined();
-      expect(view.getByRole("columnheader", { name: "Montag" })).toBeDefined();
-      expect(view.getByRole("gridcell", { name: "Mittwoch, 10. Juni 2026" })).toBeDefined();
+      view.getByRole("heading", { name: "Juni 2026" });
+      view.getByRole("button", { name: "Zurück" });
+      view.getByRole("button", { name: "Weiter" });
+      view.getByRole("grid", { name: "Date, Juni 2026" });
+      view.getByRole("columnheader", { name: "Montag" });
+      view.getByRole("gridcell", { name: "Mittwoch, 10. Juni 2026" });
       expect(view.frame().split("\n")[1]).toMatch(/^\s+Mo\.?\s+Di\.?\s+Mi\.?/u);
       await intoGrid(view);
       await view.user.keyboard("{Home}");
@@ -493,11 +506,26 @@ describe("Calendar", () => {
 
     it("ja-JP: Japanese month heading and weekday names, Sunday first", async () => {
       const view = await mount(inLocale("ja-JP", calendar()), { columns: 40, rows: 14 });
-      expect(view.getByRole("heading", { name: "2026年6月" })).toBeDefined();
-      expect(view.getByRole("button", { name: "前へ" })).toBeDefined();
-      expect(view.getByRole("button", { name: "次へ" })).toBeDefined();
-      expect(view.getByRole("columnheader", { name: "日曜日" })).toBeDefined();
-      expect(view.getByRole("gridcell", { name: "2026年6月10日水曜日" })).toBeDefined();
+      expect(view.getByRole("heading", { name: "2026年6月" })).toMatchObject({
+        role: "heading",
+        name: "2026年6月",
+      });
+      expect(view.getByRole("button", { name: "前へ" })).toMatchObject({
+        role: "button",
+        name: "前へ",
+      });
+      expect(view.getByRole("button", { name: "次へ" })).toMatchObject({
+        role: "button",
+        name: "次へ",
+      });
+      expect(view.getByRole("columnheader", { name: "日曜日" })).toMatchObject({
+        role: "columnheader",
+        name: "日曜日",
+      });
+      expect(view.getByRole("gridcell", { name: "2026年6月10日水曜日" })).toMatchObject({
+        role: "gridcell",
+        name: "2026年6月10日水曜日",
+      });
     });
 
     it("ja-JP with the Japanese calendar: heading and keys use the era calendar", async () => {
@@ -505,17 +533,17 @@ describe("Calendar", () => {
         columns: 40,
         rows: 14,
       });
-      expect(view.getByRole("heading", { name: "令和8年6月" })).toBeDefined();
+      view.getByRole("heading", { name: "令和8年6月" });
       await intoGrid(view);
       await view.user.keyboard("{PageDown}");
-      expect(view.getByRole("heading", { name: "令和8年7月" })).toBeDefined();
+      view.getByRole("heading", { name: "令和8年7月" });
       expect(focusedDay(view)).toBe("10");
     });
 
     it("he-IL (right to left): ArrowLeft moves to the next day", async () => {
       const view = await mount(inLocale("he-IL", calendar()), { columns: 40, rows: 14 });
-      expect(view.getByRole("button", { name: "הקודם" })).toBeDefined();
-      expect(view.getByRole("button", { name: "הבא" })).toBeDefined();
+      view.getByRole("button", { name: "הקודם" });
+      view.getByRole("button", { name: "הבא" });
       await intoGrid(view);
       expect(focusedDay(view)).toBe("10");
       await view.user.keyboard("{ArrowLeft}");
@@ -527,8 +555,14 @@ describe("Calendar", () => {
 
   it("names the paging buttons in English for a locale without a translation", async () => {
     const view = await mount(inLocale("fr-FR", calendar()), { columns: 40, rows: 14 });
-    expect(view.getByRole("button", { name: "Previous" })).toBeDefined();
-    expect(view.getByRole("button", { name: "Next" })).toBeDefined();
+    expect(view.getByRole("button", { name: "Previous" })).toMatchObject({
+      role: "button",
+      name: "Previous",
+    });
+    expect(view.getByRole("button", { name: "Next" })).toMatchObject({
+      role: "button",
+      name: "Next",
+    });
   });
 
   it("links a description to the calendar", async () => {

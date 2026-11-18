@@ -116,7 +116,7 @@ describe("Select", () => {
 
   it("shows the selected item and marks it in the list", async () => {
     const view = await mount(page({ defaultSelectedKey: "banana" }), SIZE);
-    expect(nodeOf(view, "combobox", "Banana Fruit")).toBeDefined();
+    expect(nodeOf(view, "combobox", "Banana Fruit")).toMatchObject({ role: "combobox" });
     await pressKeys(view, "{Tab}");
     await pressKeys(view, "{Enter}");
     expect(selectedNames(view, "option")).toEqual(["Banana"]);
@@ -143,24 +143,24 @@ describe("Select", () => {
     await pressKeys(view, "{ArrowDown}");
     expect(focusedText()).toBe("Date");
     await pressKeys(view, "{Enter}");
-    expect(view.getByText("key:date")).toBeDefined();
+    view.getByText("key:date");
     expect(names(view, "listbox")).toEqual([]);
     expect(getFocused()?.id).toBe("trigger");
-    expect(nodeOf(view, "combobox", "Date Fruit")).toBeDefined();
+    expect(nodeOf(view, "combobox", "Date Fruit")).toMatchObject({ role: "combobox" });
   });
 
   it("chooses with a press", async () => {
     const view = await mount(h(Controlled), SIZE);
     await view.user.press(view.getByText("Banana"));
     await view.user.press(view.getByRole("option", { name: "Elderberry" }));
-    expect(view.getByText("key:elderberry")).toBeDefined();
+    view.getByText("key:elderberry");
     expect(names(view, "listbox")).toEqual([]);
   });
 
   it("Escape closes without changing the choice", async () => {
     const view = await mount(h(Controlled), SIZE);
     await pressKeys(view, "{Enter}", "{ArrowDown}", "{Escape}");
-    expect(view.getByText("key:banana")).toBeDefined();
+    view.getByText("key:banana");
     expect(getFocused()?.id).toBe("trigger");
   });
 
@@ -183,7 +183,7 @@ describe("Select", () => {
   it("typing on the closed trigger selects the matching option", async () => {
     const view = await mount(h(Controlled), SIZE);
     await view.user.keyboard("d");
-    expect(view.getByText("key:date")).toBeDefined();
+    view.getByText("key:date");
     expect(names(view, "listbox")).toEqual([]);
     expect(getFocused()?.id).toBe("trigger");
   });
@@ -206,7 +206,7 @@ describe("Select", () => {
 
   it("localizes the placeholder and mirrors nothing else", async () => {
     const view = await mount(h(I18nProvider, { locale: "de" }, page()), SIZE);
-    expect(view.getByText("Element auswählen")).toBeDefined();
+    expect(view.getByText("Element auswählen")).toMatchObject({ text: "Element auswählen" });
   });
 
   describe("forms", () => {
@@ -222,7 +222,7 @@ describe("Select", () => {
       const view = await mount(form(submitted, { isRequired: true }), SIZE);
       await view.user.press(view.getByText("Go"));
       expect(submitted).toEqual([]);
-      expect(view.getByText("Please select an item in the list.")).toBeDefined();
+      view.getByText("Please select an item in the list.");
       await pressKeys(view, "{Enter}");
       await pressKeys(view, "{Enter}");
       expect(view.queryByText("Please select an item in the list.")).toBeNull();
@@ -241,7 +241,7 @@ describe("Select", () => {
       );
       await view.user.press(view.getByText("Go"));
       expect(submitted).toEqual([]);
-      expect(view.getByText("No apples")).toBeDefined();
+      view.getByText("No apples");
     });
   });
 

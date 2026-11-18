@@ -464,7 +464,7 @@ describe("public native session injection", () => {
     });
 
     expect(factory).not.toHaveBeenCalled();
-    await expect(app.start()).rejects.toBeDefined();
+    await expect(app.start()).rejects.toThrow("native startup failed");
     expect(factory).toHaveBeenCalledOnce();
   });
 

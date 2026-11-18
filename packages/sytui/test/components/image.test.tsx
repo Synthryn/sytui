@@ -51,7 +51,7 @@ describe("Image", () => {
 
   it("publishes a named region and shows loading and error text without pixels", async () => {
     const view = await mount(h(Image, { alt: "Avatar", bounds, source, loading: true }));
-    expect(view.getByRole("region", { name: "Avatar" })).toBeDefined();
+    view.getByRole("region", { name: "Avatar" });
     expect(view.frame()).toContain("loading: Avatar");
     expect(withProp("image.alt").props["image.source"]).toBeUndefined();
     expect(mountedInstances().some((instance) => instance.props["data-pending"] === "true")).toBe(

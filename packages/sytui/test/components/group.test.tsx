@@ -24,15 +24,15 @@ describe("Group", () => {
 
   it("publishes a named group and parents its members under it", async () => {
     const view = await mount(h(Group, { "aria-label": "Formatting" }, ...buttons()));
-    expect(view.getByRole("group", { name: "Formatting" })).toBeDefined();
+    view.getByRole("group", { name: "Formatting" });
     const nodes = view.accessibility().nodes;
     const group = nodes.find((node) => node.role === "group");
-    expect(group).toBeDefined();
+    expect(group).toMatchObject({ name: "Formatting" });
   });
 
   it("is named by aria-label, else by its text, and an empty unnamed group publishes nothing", async () => {
     const byText = await mount(h(Group, null, h("text", null, "Members")));
-    expect(byText.getByRole("group", { name: "Members" })).toBeDefined();
+    byText.getByRole("group", { name: "Members" });
     const empty = await mount(h(Group));
     expect(empty.queryByRole("group")).toBeNull();
   });

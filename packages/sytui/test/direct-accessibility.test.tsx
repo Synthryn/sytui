@@ -22,7 +22,10 @@ describe("direct accessibility publication (H4)", () => {
         h("text", null, "x"),
       ),
     );
-    expect(getByRole("group", { name: "Two words" })).toBeDefined();
+    expect(getByRole("group", { name: "Two words" })).toMatchObject({
+      role: "group",
+      name: "Two words",
+    });
   });
 
   it("names an input from aria-labelledby, before its placeholder", async () => {
@@ -34,7 +37,10 @@ describe("direct accessibility publication (H4)", () => {
         h("input", { "aria-labelledby": "email-label", placeholder: "you@host" }),
       ),
     );
-    expect(getByRole("textbox", { name: "Email" })).toBeDefined();
+    expect(getByRole("textbox", { name: "Email" })).toMatchObject({
+      role: "textbox",
+      name: "Email",
+    });
   });
 
   it("joins several referenced labels and prefers them over aria-label", async () => {
@@ -47,14 +53,20 @@ describe("direct accessibility publication (H4)", () => {
         h("input", { "aria-labelledby": "a b", "aria-label": "ignored" }),
       ),
     );
-    expect(getByRole("textbox", { name: "First name" })).toBeDefined();
+    expect(getByRole("textbox", { name: "First name" })).toMatchObject({
+      role: "textbox",
+      name: "First name",
+    });
   });
 
   it("ignores ids that resolve to nothing and falls back to aria-label", async () => {
     const { getByRole } = await mount(
       h("input", { "aria-labelledby": "missing", "aria-label": "Fallback" }),
     );
-    expect(getByRole("textbox", { name: "Fallback" })).toBeDefined();
+    expect(getByRole("textbox", { name: "Fallback" })).toMatchObject({
+      role: "textbox",
+      name: "Fallback",
+    });
   });
 
   it("publishes aria-describedby as the description and links published nodes", async () => {

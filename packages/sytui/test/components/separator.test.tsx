@@ -30,7 +30,7 @@ describe("Separator", () => {
     const unnamed = await mount(rule());
     expect(unnamed.queryByRole("separator")).toBeNull();
     const named = await mount(rule({ "aria-label": "Section" }));
-    expect(named.getByRole("separator", { name: "Section" })).toBeDefined();
+    named.getByRole("separator", { name: "Section" });
   });
 
   it("draws a horizontal rule by default", async () => {

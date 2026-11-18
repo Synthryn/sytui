@@ -95,7 +95,8 @@ by role under [`scripts/`](../scripts/README.md):
   `npm run format` writes files; use `format:check` to validate only.
 - `npm run lint:tests` is the test-quality lint, also run by
   `npm run check`. It reports constant or self-comparison assertions,
-  assertions over implementation source text, and per-item loop or `every`
+  assertions over implementation source text, presence-only matchers
+  (`toBeDefined`, `toBeTruthy`, a null check on a throwing `getBy*` query), and per-item loop or `every`
   assertions that pass on an empty collection. Any finding, unparsable target,
   or lint configuration failure exits non-zero. Pass paths
   (`npm run lint:tests -- packages/sytui/test`) or `--all` to list every

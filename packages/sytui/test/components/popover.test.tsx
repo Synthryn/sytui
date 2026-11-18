@@ -178,7 +178,7 @@ describe("Popover", () => {
     const view = await mount(page({ refs, gap: 1 }), SIZE);
     expect(view.queryByText("inside")).toBeNull();
     await open(view);
-    expect(view.getByText("inside")).toBeDefined();
+    view.getByText("inside");
     const trigger = rect(refs, "trigger");
     expect(rect(refs, "popover").row).toBe(bottomOf(trigger));
     expect(placementOf(refs)).toBe("bottom");
@@ -258,7 +258,7 @@ describe("Popover", () => {
       const refs: Refs = {};
       const view = await mount(page({ refs }), SIZE);
       await view.user.keyboard("{Enter}");
-      expect(view.getByText("inside")).toBeDefined();
+      view.getByText("inside");
       expect(getFocused()?.id).toBe("inside");
       await view.user.keyboard("{Escape}");
       expect(view.queryByText("inside")).toBeNull();
@@ -269,7 +269,7 @@ describe("Popover", () => {
       const refs: Refs = {};
       const view = await mount(page({ refs, popover: { isNonModal: true } }), SIZE);
       await view.user.keyboard("{Enter}");
-      expect(view.getByText("inside")).toBeDefined();
+      view.getByText("inside");
       expect(getFocused()?.id).toBe("trigger");
       await view.user.keyboard("{Escape}");
       expect(view.queryByText("inside")).toBeNull();
@@ -279,7 +279,7 @@ describe("Popover", () => {
       const refs: Refs = {};
       const view = await mount(page({ refs, popover: { isKeyboardDismissDisabled: true } }), SIZE);
       await view.user.keyboard("{Enter}{Escape}");
-      expect(view.getByText("inside")).toBeDefined();
+      expect(view.getByText("inside")).toMatchObject({ text: "inside" });
     });
 
     it("an outside press closes it and never reaches the element underneath", async () => {
@@ -299,7 +299,7 @@ describe("Popover", () => {
       const view = await mount(page({ refs }), SIZE);
       await open(view);
       await view.user.press(view.getByText("inside"));
-      expect(view.getByText("inside")).toBeDefined();
+      expect(view.getByText("inside")).toMatchObject({ text: "inside" });
     });
 
     it("a press on the trigger counts as outside: it closes and stays closed", async () => {
@@ -318,7 +318,7 @@ describe("Popover", () => {
       await open(view);
       await view.user.press(view.getByText("beside"));
       expect(log).toEqual(["beside"]);
-      expect(view.getByText("inside")).toBeDefined();
+      view.getByText("inside");
     });
 
     it("restores focus after rapid open and close", async () => {
@@ -382,10 +382,10 @@ describe("Popover", () => {
       const view = await mount(h(Controlled, { isOpen: false }), SIZE);
       expect(view.queryByText("inside")).toBeNull();
       await view.rerender(h(Controlled, { isOpen: true }));
-      expect(view.getByText("inside")).toBeDefined();
+      view.getByText("inside");
       await view.user.keyboard("{Escape}");
       expect(changes).toEqual([false]);
-      expect(view.getByText("inside")).toBeDefined();
+      view.getByText("inside");
     });
   });
 
@@ -395,11 +395,11 @@ describe("Popover", () => {
       const view = await mount(nested(refs, []), SIZE);
       await open(view);
       await view.user.press(view.getByText("more"));
-      expect(view.getByText("deep")).toBeDefined();
+      view.getByText("deep");
       expect(getFocused()?.id).toBe("deep");
       await view.user.keyboard("{Escape}");
       expect(view.queryByText("deep")).toBeNull();
-      expect(view.getByText("outer body")).toBeDefined();
+      view.getByText("outer body");
       expect(getFocused()?.id).toBe("inner-trigger");
       await view.user.keyboard("{Escape}");
       expect(view.queryByText("outer body")).toBeNull();
@@ -414,7 +414,7 @@ describe("Popover", () => {
       await view.user.press(view.getByText("more"));
       await view.user.press(view.getByText("beside"));
       expect(view.queryByText("deep")).toBeNull();
-      expect(view.getByText("outer body")).toBeDefined();
+      view.getByText("outer body");
       await view.user.press(view.getByText("beside"));
       expect(view.queryByText("outer body")).toBeNull();
       expect(log).toEqual([]);
@@ -428,7 +428,7 @@ describe("Popover", () => {
       // The inner popover is opaque and covers the end of the outer text: press the part still showing.
       await pressShown(view, "outer");
       expect(view.queryByText("deep")).toBeNull();
-      expect(view.getByText("outer body")).toBeDefined();
+      view.getByText("outer body");
     });
   });
 

@@ -87,7 +87,7 @@ describe("TimeField", () => {
 
   it("is a named group of hour, minute and AM/PM spinbuttons", async () => {
     const view = await open({ defaultValue: afternoon });
-    expect(view.getByRole("group", { name: "Time" })).toBeDefined();
+    view.getByRole("group", { name: "Time" });
     expect(shown(view)).toBe("[2]:30 PM");
     expect(spoken(view)).toEqual({ Hour: "2 PM", Minute: "30", "AM/PM": "PM" });
   });

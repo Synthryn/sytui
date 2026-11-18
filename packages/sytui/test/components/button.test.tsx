@@ -46,7 +46,7 @@ describe("Button", () => {
     const view = await mount(
       h(Button, { onPress: (event) => presses.push(event.pointerType) }, "Save"),
     );
-    expect(view.getByRole("button", { name: "Save" })).toBeDefined();
+    view.getByRole("button", { name: "Save" });
     await view.user.keyboard("{Enter} ");
     expect(presses).toEqual(["keyboard", "keyboard"]);
   });
@@ -88,10 +88,10 @@ describe("Button", () => {
     expect(log).toEqual(["start", "change:true", "end", "change:false", "press"]);
     log.length = 0;
     await view.user.pointer({ target: view.getByText("up"), action: "down" });
-    expect(view.getByText("down")).toBeDefined();
+    view.getByText("down");
     await view.user.pointer({ target: view.getByText("away"), action: "up" });
     expect(log).toEqual(["start", "change:true", "end", "change:false"]);
-    expect(view.getByText("up")).toBeDefined();
+    view.getByText("up");
   });
 
   it("reports hover to className and the callbacks", async () => {
@@ -122,11 +122,11 @@ describe("Button", () => {
     );
     expect(getFocused()?.id).toBe("lead");
     await view.user.keyboard("{Tab}");
-    expect(view.getByText("focused-visible")).toBeDefined();
+    view.getByText("focused-visible");
     await view.user.keyboard("{Tab}");
-    expect(view.getByText("idle")).toBeDefined();
+    view.getByText("idle");
     await view.user.press(view.getByText("idle"));
-    expect(view.getByText("focused")).toBeDefined();
+    view.getByText("focused");
     expect(view.queryByText("focused-visible")).toBeNull();
   });
 
@@ -215,14 +215,14 @@ describe("Button", () => {
     expect(getFocused()?.id).toBe("tail");
     expect(log.filter((entry) => !entry.startsWith("class:"))).toEqual([]);
     expect(log.at(-1)).toBe("class:true");
-    expect(view.getByRole("button", { name: "Off" })).toBeDefined();
+    view.getByRole("button", { name: "Off" });
   });
 
   it("pending: stays focusable, ignores presses, reports isPending", async () => {
     const log: string[] = [];
     const view = await mount(h(Saving, { log }));
     await view.user.keyboard("{Enter}");
-    expect(view.getByText("Saving", { exact: false })).toBeDefined();
+    view.getByText("Saving", { exact: false });
     await view.user.keyboard("{Enter}");
     await view.user.press(view.getByText("Saving", { exact: false }));
     expect(log).toEqual(["press"]);
@@ -239,7 +239,7 @@ describe("Button", () => {
           h("text", null, `has-default:${String(values.defaultChildren === undefined)}`),
       }),
     );
-    expect(view.getByText("has-default:true")).toBeDefined();
+    view.getByText("has-default:true");
     expect(seen[0]).toContain("bg-primary");
     expect(seen).toContain(false);
   });
@@ -261,7 +261,7 @@ describe("Button", () => {
     );
     await view.user.keyboard("{Enter}");
     expect(log).toEqual(["close"]);
-    expect(view.getByRole("button", { name: "Close" })).toBeDefined();
+    view.getByRole("button", { name: "Close" });
   });
 
   it("survives 200 rapid presses", async () => {

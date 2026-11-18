@@ -91,8 +91,8 @@ describe("Disclosure", () => {
     const view = await mountList(one());
     expect(await focusAfter(view, "{Tab}")).toBe("Details");
     await view.user.keyboard("{Enter}");
-    expect(view.getByText("Body text")).toBeDefined();
-    expect(view.getByRole("group", { name: "Details" })).toBeDefined();
+    view.getByText("Body text");
+    view.getByRole("group", { name: "Details" });
     expect(view.accessibility().nodes.find((node) => node.role === "button")?.state?.expanded).toBe(
       true,
     );
@@ -116,12 +116,12 @@ describe("Disclosure", () => {
   it("is controlled by isExpanded", async () => {
     const view = await mountList(h(ControlledExpanded));
     await view.user.press(view.getByText("Details"));
-    expect(view.getByText("Body text")).toBeDefined();
+    expect(view.getByText("Body text")).toMatchObject({ text: "Body text" });
   });
 
   it("opens by default with defaultExpanded", async () => {
     const view = await mountList(one({ defaultExpanded: true }));
-    expect(view.getByText("Body text")).toBeDefined();
+    expect(view.getByText("Body text")).toMatchObject({ text: "Body text" });
   });
 
   it("a disabled disclosure keeps its trigger off the Tab walk and ignores a press", async () => {

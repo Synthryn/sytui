@@ -29,7 +29,7 @@ describe("TextArea", () => {
 
   it("publishes a multi-line textbox named by its Label", async () => {
     const view = await mount(area({ defaultValue: "a\nb" }));
-    expect(view.getByRole("textbox", { name: "Notes" })).toBeDefined();
+    view.getByRole("textbox", { name: "Notes" });
     expect(inputProps()).toMatchObject({ multiline: true, value: "a\nb" });
   });
 
@@ -119,7 +119,7 @@ describe("TextArea", () => {
         h(TextArea, { onChange: (value: string) => changes.push(value) }),
       ),
     );
-    expect(view.getByRole("textbox", { name: "Ctx" })).toBeDefined();
+    view.getByRole("textbox", { name: "Ctx" });
     await view.user.type("a");
     await view.user.keyboard("{Enter}");
     await view.user.type("b");

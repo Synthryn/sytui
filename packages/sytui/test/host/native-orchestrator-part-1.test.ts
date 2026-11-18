@@ -228,7 +228,6 @@ describe("native orchestrator", () => {
 
     await orchestrator.flush();
 
-    expect(handoff).toBeDefined();
     expect(Object.isFrozen(handoff)).toBe(true);
     expect(handoff?.motionIntents).not.toBe(producerIntents);
     expect(Object.isFrozen(handoff?.motionIntents)).toBe(true);

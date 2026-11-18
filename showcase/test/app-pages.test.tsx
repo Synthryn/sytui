@@ -129,7 +129,7 @@ describe("renderer switch", () => {
       renderer: "kitty",
       onRendererChange: (next, state) => asked.push({ next, slug: state.slug, mode: state.mode }),
     });
-    expect(view.getByRole("button", { name: "kitty", selected: true })).toBeDefined();
+    view.getByRole("button", { name: "kitty", selected: true });
     await chooseTheme(view, "Light");
     await view.user.press(view.getByRole("button", { name: "cell" }));
     expect(asked).toEqual([{ next: "cell", slug: "directory", mode: "light" }]);
@@ -141,7 +141,7 @@ describe("renderer switch", () => {
       initialMode: "light",
       onRendererChange: () => undefined,
     });
-    expect(view.getByRole("button", { name: "cell", selected: true })).toBeDefined();
+    view.getByRole("button", { name: "cell", selected: true });
     expect(view.frame()).toContain("Light");
     expect(view.queryByRole("document", { name: "Editor layout" })).not.toBeNull();
   });
@@ -165,7 +165,7 @@ describe("settings form", () => {
     expect(
       view.queryByText("Saved Ada Lovelace <ada@example.com>", { exact: false }),
     ).not.toBeNull();
-    expect(view.getByRole("alert", { name: "Settings saved" })).toBeDefined();
+    view.getByRole("alert", { name: "Settings saved" });
   });
 
   it("reports the switch and the checkbox and resets", async () => {
@@ -212,9 +212,9 @@ describe("directory", () => {
 describe("editor layout", () => {
   it("opens files from the tree into tabs and runs the File menu", async () => {
     const view = await mount("editor-layout", 150, 40);
-    expect(view.getByRole("tab", { name: "main.ts", selected: true })).toBeDefined();
+    view.getByRole("tab", { name: "main.ts", selected: true });
     await view.user.press(view.getByRole("treeitem", { name: "app.tsx" }));
-    expect(view.getByRole("tab", { name: "app.tsx", selected: true })).toBeDefined();
+    view.getByRole("tab", { name: "app.tsx", selected: true });
     expect(view.frame()).toContain("export function App() {");
     expect(view.queryByText("Opened src/app.tsx")).not.toBeNull();
     await view.user.press(view.getByRole("button", { name: "File" }));
@@ -223,7 +223,7 @@ describe("editor layout", () => {
     await view.user.press(view.getByRole("button", { name: "File" }));
     await view.user.press(view.getByRole("menuitem", { name: "Close tab" }));
     expect(view.queryByRole("tab", { name: "app.tsx" })).toBeNull();
-    expect(view.getByRole("tab", { name: "main.ts", selected: true })).toBeDefined();
+    view.getByRole("tab", { name: "main.ts", selected: true });
     await view.user.press(view.getByRole("button", { name: "File" }));
     await view.user.press(view.getByRole("menuitem", { name: "Close all" }));
     expect(view.queryByText("Open a file from the tree.")).not.toBeNull();
@@ -232,10 +232,19 @@ describe("editor layout", () => {
   it("switches tabs and keeps every open file", async () => {
     const view = await mount("editor-layout", 80, 40);
     await view.user.press(view.getByRole("treeitem", { name: "package.json" }));
-    expect(view.getByRole("tab", { name: "package.json", selected: true })).toBeDefined();
+    expect(view.getByRole("tab", { name: "package.json", selected: true })).toMatchObject({
+      role: "tab",
+      name: "package.json",
+    });
     await view.user.press(view.getByRole("tab", { name: "main.ts" }));
-    expect(view.getByRole("tab", { name: "main.ts", selected: true })).toBeDefined();
-    expect(view.getByRole("tab", { name: "package.json", selected: false })).toBeDefined();
+    expect(view.getByRole("tab", { name: "main.ts", selected: true })).toMatchObject({
+      role: "tab",
+      name: "main.ts",
+    });
+    expect(view.getByRole("tab", { name: "package.json", selected: false })).toMatchObject({
+      role: "tab",
+      name: "package.json",
+    });
   });
 });
 

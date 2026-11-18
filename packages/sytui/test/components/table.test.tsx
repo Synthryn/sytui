@@ -134,7 +134,7 @@ describe("Table", () => {
 
   it("publishes a grid of rows, column headers and gridcells", async () => {
     const view = await mountList(table());
-    expect(view.getByRole("grid", { name: "People" })).toBeDefined();
+    view.getByRole("grid", { name: "People" });
     expect(nodes(view, "columnheader").map((node) => node.name)).toEqual(["Name", "Age"]);
     expect(nodes(view, "row")).toHaveLength(4);
     expect(nodes(view, "gridcell")).toHaveLength(6);
@@ -191,7 +191,7 @@ describe("Table", () => {
       );
       const sorts = () => nodes(view, "columnheader").map((node) => node.state.sort);
       expect(sorts()).toEqual(["ascending", undefined]);
-      expect(view.getByRole("columnheader", { name: "Name", sort: "ascending" })).toBeDefined();
+      view.getByRole("columnheader", { name: "Name", sort: "ascending" });
       expect(view.queryByRole("columnheader", { name: "Age", sort: "ascending" })).toBeNull();
       await view.user.keyboard("{Tab}{ArrowRight}{ArrowUp}");
       expect(focusedText()).toBe("Name▲");
@@ -308,7 +308,7 @@ describe("Table", () => {
         h(TableBody, { renderEmptyState: () => "Nothing here", children: [] }),
       ),
     );
-    expect(view.getByText("Nothing here")).toBeDefined();
+    view.getByText("Nothing here");
     expect(nodes(view, "gridcell")).toHaveLength(0);
   });
 

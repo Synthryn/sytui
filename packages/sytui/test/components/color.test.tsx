@@ -636,7 +636,7 @@ describe("ColorField", () => {
   it("is invalid for text that is not a colour once it commits, and by validate", async () => {
     const view = await mount(field({ validate: tooBright }), { columns: 40, rows: 4 });
     await view.user.keyboard(`{Tab}${clear}#fff{Enter}`);
-    expect(view.getByRole("textbox", { invalid: true })).toBeDefined();
+    expect(view.queryByRole("textbox", { invalid: true })).not.toBeNull();
   });
 
   it("is controlled: the value prop is what shows", async () => {
@@ -863,7 +863,7 @@ describe("ColorPicker", () => {
     });
     const hex = parseColor("hsl(210, 100%, 50%)").toString("hex").toUpperCase();
     expect(input(view).value).toBe(hex);
-    expect(node(view, "group").name).toBeDefined();
+    expect(node(view, "group").name).toEqual(expect.any(String));
     const before = view.cell("S").background;
     // The host focuses the first focusable element on mount: the slider's thumb.
     await view.user.keyboard("{Shift>}{ArrowRight}{/Shift}");

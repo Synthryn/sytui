@@ -19,13 +19,13 @@ describe("Keyboard", () => {
 
   it("publishes nothing to accessibility", async () => {
     const view = await mount(h(Keyboard, null, "Ctrl+K"));
-    expect(view.getByText("Ctrl+K")).toBeDefined();
+    view.getByText("Ctrl+K");
     expect(view.accessibility().nodes.some((node) => node.name === "Ctrl+K")).toBe(false);
   });
 
   it("takes className and children as functions of the render values", async () => {
     const view = await mount(h(Keyboard, { className: () => "px-2", children: () => "Esc" }));
-    expect(view.getByText("Esc")).toBeDefined();
+    expect(view.getByText("Esc")).toMatchObject({ text: "Esc" });
   });
 
   it("reads its props from KeyboardContext", async () => {
@@ -36,6 +36,6 @@ describe("Keyboard", () => {
         h(Keyboard, { slot: "hint" }),
       ),
     );
-    expect(view.getByText("Esc")).toBeDefined();
+    expect(view.getByText("Esc")).toMatchObject({ text: "Esc" });
   });
 });

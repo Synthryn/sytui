@@ -64,7 +64,7 @@ describe("NumberField", () => {
         h(Text, { slot: "description" }, "In euros"),
       ),
     );
-    expect(view.getByRole("spinbutton", { name: "Price" })).toBeDefined();
+    view.getByRole("spinbutton", { name: "Price" });
     expect(spin(view)).toMatchObject({ value: "1,234.5", description: "In euros" });
   });
 

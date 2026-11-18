@@ -176,7 +176,7 @@ describe("overlay presentation", () => {
       await vi.advanceTimersByTimeAsync(700);
       await view.rerender(element);
     });
-    expect(view.getByText("tip")).toBeDefined();
+    view.getByText("tip");
     expect(count).toBe(1);
     expect(await frames(view, () => view.user.keyboard("{Escape}"))).toBe(1);
   });

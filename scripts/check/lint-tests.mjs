@@ -27,6 +27,11 @@
 //   module-level or imported SCREAMING_CASE table. Express empty-set invariants
 //   as `expect(xs.some(bad)).toBe(false)`.
 //
+// - weak-presence-assertion: `toBeDefined()`, `toBeTruthy()`,
+//   `not.toBeUndefined()`, and `not.toBeNull()` on a `get*`/`find*` query
+//   (which already throws when nothing matches). Assert the value or structure.
+//   `not.toBeNull()` on other nullable values is not reported.
+//
 // Assertions count from Vitest `expect`, node:assert (default, namespace,
 // `strict`, named imports, `t.assert`), Vitest `assert`, and helpers whose names
 // match `expect*`/`assert*` followed by an uppercase letter, digit, or `_`.

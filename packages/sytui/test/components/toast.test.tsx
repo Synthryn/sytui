@@ -137,7 +137,7 @@ describe("Toast", () => {
     queue.add({ title: "Saved" }, { timeout: 1000 });
     await view.rerender(app(queue));
     await tick(view, queue, 800);
-    expect(view.getByText("Saved", { exact: false })).toBeDefined();
+    view.getByText("Saved", { exact: false });
     await tick(view, queue, 400);
     expect(view.queryByText("Saved", { exact: false })).toBeNull();
   });
@@ -150,7 +150,7 @@ describe("Toast", () => {
     await view.rerender(app(queue));
     await view.user.hover(view.getByText("Saved", { exact: false }));
     await tick(view, queue, 5000);
-    expect(view.getByText("Saved", { exact: false })).toBeDefined();
+    view.getByText("Saved", { exact: false });
     await view.user.pointer({ column: 0, row: 0, action: "move" });
     await tick(view, queue, 1100);
     expect(view.queryByText("Saved", { exact: false })).toBeNull();
@@ -176,10 +176,10 @@ describe("Toast", () => {
     const second = queue.add({ title: "Second" });
     await view.rerender(app(queue));
     expect(view.queryByText("First", { exact: false })).toBeNull();
-    expect(view.getByText("Second", { exact: false })).toBeDefined();
+    view.getByText("Second", { exact: false });
     queue.close(second);
     await tick(view, queue, 0);
-    expect(view.getByText("First", { exact: false })).toBeDefined();
+    view.getByText("First", { exact: false });
   });
 
   it("moves focus into the region on F6 and back out on the next F6", async () => {

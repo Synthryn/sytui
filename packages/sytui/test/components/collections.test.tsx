@@ -52,8 +52,14 @@ describe("collections: builder", () => {
 
   it("renders static items as options with names", async () => {
     const view = await mount(h(HarnessListBox, { "aria-label": "Fruit" }, ...staticItems()));
-    expect(view.getByRole("listbox", { name: "Fruit" })).toBeDefined();
-    expect(view.getByRole("option", { name: "Banana" })).toBeDefined();
+    expect(view.getByRole("listbox", { name: "Fruit" })).toMatchObject({
+      role: "listbox",
+      name: "Fruit",
+    });
+    expect(view.getByRole("option", { name: "Banana" })).toMatchObject({
+      role: "option",
+      name: "Banana",
+    });
   });
 
   it("builds dynamic items from objects and keeps cached nodes for the same objects", async () => {
@@ -68,7 +74,7 @@ describe("collections: builder", () => {
     expect(first).toBe(4);
     await view.rerender(h(HarnessListBox, { items: [...items], children: render }));
     expect(calls).toBe(first);
-    expect(view.getByRole("option", { name: "Cherry" })).toBeDefined();
+    view.getByRole("option", { name: "Cherry" });
   });
 
   it("dependencies invalidate the cached nodes", async () => {
@@ -87,7 +93,7 @@ describe("collections: builder", () => {
     expect(calls).toBe(1);
     await view.rerender(h(HarnessListBox, { items, dependencies: ["y"], children: make("y") }));
     expect(calls).toBe(2);
-    expect(view.getByText("Ay")).toBeDefined();
+    view.getByText("Ay");
   });
 
   it("sections: Header becomes the section's rendered content and navigation crosses sections", async () => {
@@ -112,7 +118,7 @@ describe("collections: builder", () => {
         ),
       ),
     );
-    expect(view.getByRole("group", { name: "Second" })).toBeDefined();
+    view.getByRole("group", { name: "Second" });
     expect(await focusAfter(view, "{Tab}")).toBe("opt-a");
     expect(await focusAfter(view, "{ArrowDown}")).toBe("opt-b");
     expect(await focusAfter(view, "{ArrowDown}")).toBe("opt-c");
@@ -121,7 +127,7 @@ describe("collections: builder", () => {
 
   it("expands pure wrapper item types and reports hook wrappers actionably", async () => {
     const view = await mount(h(HarnessListBox, null, h(Pure, { id: "p", key: "p" }, "Pure")));
-    expect(view.getByRole("option", { name: "Pure" })).toBeDefined();
+    view.getByRole("option", { name: "Pure" });
 
     const spy = vi.spyOn(console, "error").mockImplementation(() => undefined);
     let message = "";
@@ -138,7 +144,7 @@ describe("collections: builder", () => {
     spy.mockRestore();
     expect(message).toMatch(/<Hooked> cannot be resolved as a collection item type/u);
     expect(message).toMatch(/cannot use hooks/u);
-    expect(probe.getByText("count 7")).toBeDefined();
+    probe.getByText("count 7");
   });
 
   it("asCollectionItem lets a hook wrapper be an item type", async () => {
@@ -147,7 +153,10 @@ describe("collections: builder", () => {
       return h(HarnessItem, props);
     }, HarnessItem);
     const view = await mount(h(HarnessListBox, null, h(Wrapped, { id: "w", key: "w" }, "Wrapped")));
-    expect(view.getByRole("option", { name: "Wrapped" })).toBeDefined();
+    expect(view.getByRole("option", { name: "Wrapped" })).toMatchObject({
+      role: "option",
+      name: "Wrapped",
+    });
   });
 
   it("rejects duplicate keys", async () => {
@@ -233,7 +242,7 @@ describe("collections: keyboard, typeahead and selection", () => {
       h(HarnessListBox, { onSelectionChange: (keys) => single.push(keys) }, ...staticItems()),
     );
     await view.user.press(view.getByRole("option", { name: "Cherry" }));
-    expect(view.getByRole("option", { name: "Cherry", selected: true })).toBeDefined();
+    view.getByRole("option", { name: "Cherry", selected: true });
     await view.unmount();
 
     const multi: Selection[] = [];
@@ -245,8 +254,8 @@ describe("collections: keyboard, typeahead and selection", () => {
       ),
     );
     await toggled.user.keyboard("{Tab}{Space}{ArrowDown}{Space}");
-    expect(toggled.getByRole("option", { selected: true, name: "Apple" })).toBeDefined();
-    expect(toggled.getByRole("option", { selected: true, name: "Banana" })).toBeDefined();
+    toggled.getByRole("option", { selected: true, name: "Apple" });
+    toggled.getByRole("option", { selected: true, name: "Banana" });
     await toggled.user.keyboard("{Escape}");
     expect(keysOf(multi.at(-1))).toEqual([]);
     await toggled.user.keyboard("{Ctrl+a}");
@@ -261,10 +270,10 @@ describe("collections: keyboard, typeahead and selection", () => {
       ),
     );
     await replace.user.keyboard("{Tab}{ArrowDown}");
-    expect(replace.getByRole("option", { selected: true, name: "Banana" })).toBeDefined();
+    replace.getByRole("option", { selected: true, name: "Banana" });
     await replace.user.keyboard("{Shift+ArrowDown}");
-    expect(replace.getByRole("option", { selected: true, name: "Cherry" })).toBeDefined();
-    expect(replace.getByRole("option", { selected: true, name: "Banana" })).toBeDefined();
+    replace.getByRole("option", { selected: true, name: "Cherry" });
+    replace.getByRole("option", { selected: true, name: "Banana" });
   });
 
   it("disallowEmptySelection keeps the last selection; selectionMode none selects nothing; Enter runs onAction", async () => {
@@ -288,7 +297,7 @@ describe("collections: keyboard, typeahead and selection", () => {
       ),
     );
     await kept.user.keyboard("{Tab}{Space}");
-    expect(kept.getByRole("option", { name: "Apple", selected: true })).toBeDefined();
+    kept.getByRole("option", { name: "Apple", selected: true });
   });
 
   it("moves focus on when the focused item disappears", async () => {

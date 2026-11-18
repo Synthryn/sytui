@@ -50,7 +50,7 @@ describe("SearchField", () => {
 
   it("publishes a searchbox named by its Label, with its value", async () => {
     const view = await mount(search({ defaultValue: "kitty" }));
-    expect(view.getByRole("searchbox", { name: "Search" })).toBeDefined();
+    view.getByRole("searchbox", { name: "Search" });
     expect(view.accessibility().nodes.find((node) => node.role === "searchbox")?.value).toBe(
       "kitty",
     );
@@ -116,13 +116,13 @@ describe("SearchField", () => {
         onChange: (v) => cleared.push(v),
       }),
     );
-    expect(view.getByRole("button", { name: "Clear search" })).toBeDefined();
+    view.getByRole("button", { name: "Clear search" });
     await view.user.press(view.getByText("✕"));
     expect(cleared).toEqual(["", "c"]);
     expect(view.queryByRole("button")).toBeNull();
     expect(getFocused()?.kind).toBe("input");
     await view.user.type("a");
-    expect(view.getByRole("button", { name: "Clear search" })).toBeDefined();
+    view.getByRole("button", { name: "Clear search" });
   });
 
   it("keeps the clear button out of the Tab order and names it with aria-label", async () => {
@@ -134,7 +134,7 @@ describe("SearchField", () => {
         h(Button, { "aria-label": "Reset", children: "✕" }),
       ),
     );
-    expect(view.getByRole("button", { name: "Reset" })).toBeDefined();
+    view.getByRole("button", { name: "Reset" });
     await view.user.keyboard("{Tab}");
     expect(getFocused()?.kind).toBe("input");
   });
@@ -185,7 +185,7 @@ describe("SearchField", () => {
       }),
     );
     expect(seen[0]).toMatchObject({ isEmpty: true, isDisabled: false, isInvalid: false });
-    expect(view.getByRole("searchbox", { name: "S" })).toBeDefined();
+    view.getByRole("searchbox", { name: "S" });
   });
 
   it("takes props from SearchFieldContext and publishes invalid", async () => {
@@ -196,7 +196,7 @@ describe("SearchField", () => {
         h(SearchField, null, h(Input)),
       ),
     );
-    expect(view.getByRole("searchbox", { name: "Ctx" })).toBeDefined();
+    view.getByRole("searchbox", { name: "Ctx" });
     expect(inputProps()).toMatchObject({ "aria-invalid": true, "aria-required": true });
   });
 

@@ -63,8 +63,7 @@ describe("filter", () => {
   it("reaches every component with at most two letters and Enter", () => {
     for (const doc of ENTRIES) {
       const query = twoLetterQuery(doc);
-      expect(query, `${doc.name} has no two-letter query`).toBeDefined();
-      expect(query?.length).toBeLessThanOrEqual(2);
+      expect(query?.length, `${doc.name} has no two-letter query`).toBeLessThanOrEqual(2);
     }
   });
 });
@@ -303,7 +302,7 @@ describe("popups", () => {
     const lead = "A labelled choice of one option";
     expect(view.frame()).toContain(lead);
     await view.user.press(view.getByText("Select an item"));
-    expect(view.getByRole("option", { name: "Banana" })).toBeDefined();
+    view.getByRole("option", { name: "Banana" });
     // The top of the page and the trigger are where they were: only the list is new.
     expect(view.frame()).toContain(lead);
     expect(view.frame()).toContain("Select an item");

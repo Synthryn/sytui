@@ -86,7 +86,7 @@ describe("TagGroup", () => {
         h(Text, { slot: "description" }, "Pick some"),
       ),
     );
-    expect(view.getByRole("grid", { name: "Fruit" })).toBeDefined();
+    view.getByRole("grid", { name: "Fruit" });
     expect(view.accessibility().nodes.filter((node) => node.role === "row")).toHaveLength(5);
   });
 
@@ -212,7 +212,7 @@ describe("TagGroup", () => {
         h(TagList, { renderEmptyState: () => "No tags", children: [] }),
       ),
     );
-    expect(view.getByText("No tags")).toBeDefined();
+    expect(view.getByText("No tags")).toMatchObject({ text: "No tags" });
   });
 
   it("needs a TagGroup", async () => {

@@ -474,7 +474,6 @@ describe("SyTUI closed JSON Schema contract", () => {
 
   it("admits explicit pointer-only bindings while requiring the route field", () => {
     const pointerOnly = vectors.cases.filter((fixture) => fixture.id === "scene-pointer-only")[0];
-    expect(pointerOnly?.value).toBeDefined();
     expect(validateContractValue("SceneSnapshot", pointerOnly?.value).ok).toBe(true);
     const omittedRoutes = requireInvalidValueVector("keyboard-routes-omitted");
     expect(requireFailure(validateContractValue("SceneSnapshot", omittedRoutes.value))).toBe(
@@ -484,7 +483,6 @@ describe("SyTUI closed JSON Schema contract", () => {
 
   it("admits explicit pointer-inert bindings while requiring the route field", () => {
     const keyboardOnly = vectors.cases.filter((fixture) => fixture.id === "scene-keyboard-only")[0];
-    expect(keyboardOnly?.value).toBeDefined();
     expect(validateContractValue("SceneSnapshot", keyboardOnly?.value).ok).toBe(true);
     const omittedRoutes = requireInvalidValueVector("pointer-routes-omitted");
     expect(requireFailure(validateContractValue("SceneSnapshot", omittedRoutes.value))).toBe(

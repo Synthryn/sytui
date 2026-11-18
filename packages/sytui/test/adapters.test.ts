@@ -109,7 +109,7 @@ describe("public takeover adapters", () => {
       { requestId: "request-1", filePath: "/tmp/draft.md", content: "draft", mode: "save" },
       { signal: controller.signal },
     );
-    await vi.waitFor(() => expect(contextSignal).toBeDefined());
+    await vi.waitFor(() => expect(contextSignal).toBeInstanceOf(AbortSignal));
     expect(
       failureCode(
         await adapter.handoff({
@@ -194,7 +194,7 @@ describe("public takeover adapters", () => {
       content: "draft",
       mode: "save",
     });
-    await vi.waitFor(() => expect(contextSignal).toBeDefined());
+    await vi.waitFor(() => expect(contextSignal).toBeInstanceOf(AbortSignal));
     adapter.dispose();
     expect(contextSignal?.aborted).toBe(true);
     gate.resolve();

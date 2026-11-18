@@ -66,7 +66,7 @@ describe("ToggleButton", () => {
     await view.user.keyboard(" ");
     await view.user.press(view.getByText("Bold"));
     expect(changes).toEqual([true, false, true]);
-    expect(view.getByRole("button", { name: "Bold" })).toBeDefined();
+    view.getByRole("button", { name: "Bold" });
   });
 
   it("draws its label in brackets without colour, and keeps the selected state visible", async () => {
@@ -91,9 +91,9 @@ describe("ToggleButton", () => {
     const changes: boolean[] = [];
     const view = await mount(h(Controlled, { changes }));
     await view.user.keyboard("{Enter}");
-    expect(view.getByText("off")).toBeDefined();
+    view.getByText("off");
     await view.user.keyboard("{Enter}");
-    expect(view.getByText("on")).toBeDefined();
+    view.getByText("on");
     expect(changes).toEqual([true, true]);
   });
 
@@ -102,12 +102,14 @@ describe("ToggleButton", () => {
       h("view", { className: "flex-col" }, stop("lead"), h(ToggleButton, { children: flags })),
     );
     await view.user.keyboard("{Tab}");
-    expect(view.getByText("focused+focusvisible")).toBeDefined();
+    expect(view.getByText("focused+focusvisible")).toMatchObject({ text: "focused+focusvisible" });
     await view.user.keyboard("{Tab}");
     await view.user.hover(view.getByText("idle"));
-    expect(view.getByText("hovered")).toBeDefined();
+    expect(view.getByText("hovered")).toMatchObject({ text: "hovered" });
     await view.user.pointer({ target: view.getByText("hovered"), action: "down" });
-    expect(view.getByText("hovered+pressed+focused")).toBeDefined();
+    expect(view.getByText("hovered+pressed+focused")).toMatchObject({
+      text: "hovered+pressed+focused",
+    });
     await view.user.pointer({ target: view.getByText("hovered+pressed+focused"), action: "up" });
   });
 

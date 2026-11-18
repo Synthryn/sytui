@@ -289,7 +289,7 @@ describe("production publication root consumer", () => {
       expect(consumer.session.resizes).toContainEqual([20, 24]);
       const hostId = consumer.writes.mock.calls.at(-1)?.[0].transactionId;
       const native = consumer.applied.find((commit) => commit.frame === "2");
-      expect(native).toBeDefined();
+      expect(native).toMatchObject({ frame: "2" });
       expect(native?.transaction).not.toBe(hostId);
       expect(consumer.app.snapshot).toMatchObject({ frameId: "2", framesWritten: 2 });
       expect(receipt?.session).toMatchObject({
@@ -533,7 +533,6 @@ describe("production publication root consumer", () => {
       expect(resize).not.toHaveBeenCalledWith(20, 24);
       release?.();
       await expect(start).resolves.toBeUndefined();
-      expect(disposal).toBeDefined();
       await expect(disposal).resolves.toBeUndefined();
       expect(consumer.session.resizes).not.toContainEqual([20, 24]);
       expect(consumer.applied.some((commit) => commit.frame === "2")).toBe(false);

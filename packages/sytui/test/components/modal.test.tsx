@@ -144,7 +144,7 @@ describe("Modal and Dialog", () => {
       const view = await mount(page({ refs }), SIZE);
       expect(view.queryByText("Title")).toBeNull();
       await open(view);
-      expect(view.getByText("Title")).toBeDefined();
+      view.getByText("Title");
       const dialog = rect(refs, "dialog");
       const column = dialog.column + dialog.width / 2;
       const row = dialog.row + dialog.height / 2;
@@ -183,7 +183,7 @@ describe("Modal and Dialog", () => {
     it("publishes an alert dialog as alertdialog and a modal dialog as modal", async () => {
       const view = await mount(page({ dialog: { role: "alertdialog" } }), SIZE);
       await open(view);
-      expect(view.getByRole("alertdialog", { modal: true })).toBeDefined();
+      expect(view.getByRole("alertdialog", { modal: true })).toMatchObject({ role: "alertdialog" });
     });
 
     it("reports the open state on the trigger", async () => {
@@ -201,7 +201,7 @@ describe("Modal and Dialog", () => {
       await view.user.keyboard("{Tab}");
       expect(focusedId()).toBe("open");
       await view.user.keyboard("{Enter}");
-      expect(view.getByText("Title")).toBeDefined();
+      view.getByText("Title");
       expect(focusedId()).toBe("inner");
       await view.user.keyboard("{Escape}");
       expect(view.queryByText("Title")).toBeNull();
@@ -212,7 +212,7 @@ describe("Modal and Dialog", () => {
       const view = await mount(page({ modal: { isKeyboardDismissDisabled: true } }), SIZE);
       await open(view);
       await view.user.keyboard("{Escape}");
-      expect(view.getByText("Title")).toBeDefined();
+      expect(view.getByText("Title")).toMatchObject({ text: "Title" });
     });
 
     it("closes through the close slot button", async () => {
@@ -228,7 +228,7 @@ describe("Modal and Dialog", () => {
       const view = await mount(page({ log }), SIZE);
       await open(view);
       await view.user.pointer({ column: 39, row: 13 });
-      expect(view.getByText("Title")).toBeDefined();
+      view.getByText("Title");
       expect(log).toEqual([]);
     });
 
@@ -248,7 +248,7 @@ describe("Modal and Dialog", () => {
       const view = await mount(page({ modal: { isDismissable: true } }), SIZE);
       await open(view);
       await view.user.press(view.getByText("Title"));
-      expect(view.getByText("Title")).toBeDefined();
+      expect(view.getByText("Title")).toMatchObject({ text: "Title" });
     });
 
     it("follows a controlled isOpen and reports onOpenChange", async () => {
@@ -262,7 +262,7 @@ describe("Modal and Dialog", () => {
       const view = await mount(controlled(true), SIZE);
       await view.user.keyboard("{Escape}");
       expect(changes).toEqual([false]);
-      expect(view.getByText("Close")).toBeDefined();
+      view.getByText("Close");
       await view.rerender(controlled(false));
       expect(view.queryByText("Close")).toBeNull();
     });
@@ -272,7 +272,7 @@ describe("Modal and Dialog", () => {
         h(Modal, { defaultOpen: true }, h(Dialog, null, h(Button, { slot: "close" }, "Close"))),
         SIZE,
       );
-      expect(view.getByText("Close")).toBeDefined();
+      view.getByText("Close");
       await view.user.keyboard("{Escape}");
       expect(view.queryByText("Close")).toBeNull();
     });
@@ -358,7 +358,7 @@ describe("Modal and Dialog", () => {
       expect(focusedId()).toBe("i1");
       await view.user.keyboard("{Escape}");
       expect(view.queryByText("i1")).toBeNull();
-      expect(view.getByText("o1")).toBeDefined();
+      view.getByText("o1");
       expect(focusedId()).toBe("inner-open");
       await view.user.keyboard("{Escape}");
       expect(view.queryByText("o1")).toBeNull();
@@ -384,7 +384,7 @@ describe("Modal and Dialog", () => {
       await view.user.press(view.getByText("inner"));
       await view.user.pointer({ column: 39, row: 13 });
       expect(view.queryByText("i1")).toBeNull();
-      expect(view.getByText("o1")).toBeDefined();
+      view.getByText("o1");
     });
 
     it("closing the parent first removes the child and leaves focus on a live element", async () => {
@@ -404,7 +404,7 @@ describe("Modal and Dialog", () => {
       expect(focusedId()).toBe("pop");
       await view.user.keyboard("{Escape}");
       expect(view.queryByText("popbody")).toBeNull();
-      expect(view.getByText("more")).toBeDefined();
+      view.getByText("more");
       expect(focusedId()).toBe("more");
       await view.user.keyboard("{Escape}");
       expect(view.queryByText("more")).toBeNull();
@@ -417,7 +417,7 @@ describe("Modal and Dialog", () => {
       await view.user.press(view.getByText("more"));
       await view.user.pointer({ column: 39, row: 13 });
       expect(view.queryByText("popbody")).toBeNull();
-      expect(view.getByText("more")).toBeDefined();
+      view.getByText("more");
     });
   });
 });

@@ -76,11 +76,11 @@ describe("Tabs", () => {
 
   it("publishes a tablist, tabs with the selected one, and the panel named by its tab", async () => {
     const view = await mountList(tabsOf());
-    expect(view.getByRole("tablist", { name: "Letters" })).toBeDefined();
-    expect(view.getByRole("tablist", { name: "Letters", orientation: "horizontal" })).toBeDefined();
+    view.getByRole("tablist", { name: "Letters" });
+    view.getByRole("tablist", { name: "Letters", orientation: "horizontal" });
     expect(view.accessibility().nodes.filter((node) => node.role === "tab")).toHaveLength(3);
     expect(selectedNames(view, "tab")).toEqual(["Alpha"]);
-    expect(view.getByRole("tabpanel", { name: "Alpha" })).toBeDefined();
+    view.getByRole("tabpanel", { name: "Alpha" });
     expect(shown(view)).toEqual(["a"]);
   });
 
@@ -148,7 +148,7 @@ describe("Tabs", () => {
 
   it("walks a vertical list with Up and Down and stacks the tabs beside the panel", async () => {
     const view = await mountList(tabsOf({ orientation: "vertical" }));
-    expect(view.getByRole("tablist", { orientation: "vertical" })).toBeDefined();
+    view.getByRole("tablist", { orientation: "vertical" });
     expect(await focusAfter(view, "{Tab}")).toBe("Alpha");
     expect(await focusAfter(view, "{ArrowDown}")).toBe("Beta");
     expect(await focusAfter(view, "{ArrowRight}")).toBe("Beta");
@@ -222,7 +222,7 @@ describe("Tabs", () => {
     await view.rerender(h("view", { className: "flex-col" }, render(["a", "c"])));
     expect(view.accessibility().nodes.filter((node) => node.role === "tab")).toHaveLength(2);
     expect(selectedNames(view, "tab")).toHaveLength(1);
-    expect(view.getByText("Body")).toBeDefined();
+    view.getByText("Body");
   });
 
   it("shows a panel without an id for whichever tab is selected", async () => {
@@ -239,9 +239,12 @@ describe("Tabs", () => {
         h(TabPanel, null, h("text", null, "Only panel")),
       ),
     );
-    expect(view.getByText("Only panel")).toBeDefined();
+    expect(view.getByText("Only panel")).toMatchObject({ text: "Only panel" });
     await view.user.keyboard("{Tab}{ArrowRight}");
-    expect(view.getByRole("tabpanel", { name: "Beta" })).toBeDefined();
+    expect(view.getByRole("tabpanel", { name: "Beta" })).toMatchObject({
+      role: "tabpanel",
+      name: "Beta",
+    });
   });
 
   it("throws outside Tabs", async () => {

@@ -52,7 +52,7 @@ describe("Tooltip", () => {
     await tick(view, element, 400);
     expect(view.queryByText("tip-a")).toBeNull();
     await tick(view, element, 250);
-    expect(view.getByText("tip-a")).toBeDefined();
+    view.getByText("tip-a");
     await view.user.pointer({ ...away, action: "move" });
     await tick(view, element, 50);
     expect(view.queryByText("tip-a")).toBeNull();
@@ -64,10 +64,10 @@ describe("Tooltip", () => {
     vi.useFakeTimers(FAKE);
     await view.user.hover(view.getByText("alpha"));
     await tick(view, element, 150);
-    expect(view.getByText("tip-a")).toBeDefined();
+    view.getByText("tip-a");
     await view.user.pointer({ ...away, action: "move" });
     await tick(view, element, 100);
-    expect(view.getByText("tip-a")).toBeDefined();
+    view.getByText("tip-a");
     await tick(view, element, 400);
     expect(view.queryByText("tip-a")).toBeNull();
   });
@@ -79,16 +79,16 @@ describe("Tooltip", () => {
     expect(view.queryByText("tip-a")).toBeNull();
     await view.user.keyboard("{Tab}");
     expect(getFocused()?.id).toBe("b");
-    expect(view.getByText("tip-b")).toBeDefined();
+    view.getByText("tip-b");
     await view.user.keyboard("{Shift+Tab}");
     expect(view.queryByText("tip-b")).toBeNull();
-    expect(view.getByText("tip-a")).toBeDefined();
+    view.getByText("tip-a");
   });
 
   it("hides on Escape", async () => {
     const view = await mount(page(), SIZE);
     await view.user.keyboard("{Tab}");
-    expect(view.getByText("tip-b")).toBeDefined();
+    view.getByText("tip-b");
     await view.user.keyboard("{Escape}");
     expect(view.queryByText("tip-b")).toBeNull();
   });
@@ -123,7 +123,7 @@ describe("Tooltip", () => {
     await tick(view, element, 600);
     await view.user.hover(view.getByText("beta"));
     await tick(view, element, 50);
-    expect(view.getByText("tip-b")).toBeDefined();
+    view.getByText("tip-b");
     expect(view.queryByText("tip-a")).toBeNull();
   });
 

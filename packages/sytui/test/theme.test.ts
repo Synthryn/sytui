@@ -115,7 +115,7 @@ describe("public theme authoring", () => {
     expect(resolvedTheme.ascii).toBe(true);
     expect(resolvedTheme.tokens.accent).toBe("cyan");
     expect(resolvedTheme.tokenAliases.brand).toBe("accent");
-    expect(resolvedTheme.recipes.card).toBeDefined();
+    expect(resolvedTheme.recipes).toHaveProperty("card");
     expect(resolvedTheme.glyphs.marker).toEqual({ unicode: "◆", ascii: "+" });
   });
 });

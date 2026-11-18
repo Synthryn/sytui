@@ -244,7 +244,7 @@ describe("right-to-left", () => {
     );
     await view.user.keyboard("{Tab}{ArrowLeft}");
     expect(getFocused()?.id).toBe("b");
-    expect(view.getByRole("radio", { name: "b" })).toBeDefined();
+    view.getByRole("radio", { name: "b" });
     await view.user.keyboard("{ArrowRight}{ArrowRight}");
     expect(getFocused()?.id).toBe("c");
   });

@@ -46,7 +46,7 @@ describe("CheckboxGroup", () => {
 
   it("publishes a group named by its Label and parents its checkboxes under it", async () => {
     const view = await mount(h(CheckboxGroup, null, h(Label, null, "Letters"), ...boxes()));
-    expect(view.getByRole("group", { name: "Letters" })).toBeDefined();
+    view.getByRole("group", { name: "Letters" });
     const nodes = view.accessibility().nodes;
     const group = nodes.find((node) => node.role === "group");
     const members = nodes.filter((node) => node.role === "checkbox");
@@ -58,7 +58,7 @@ describe("CheckboxGroup", () => {
     const view = await mount(
       h(CheckboxGroup, { "aria-label": "Letters" }, h(Text, null, "Plain note")),
     );
-    expect(view.getByText("Plain note")).toBeDefined();
+    expect(view.getByText("Plain note")).toMatchObject({ text: "Plain note" });
   });
 
   it("names the group by aria-label and describes it by its description Text", async () => {
@@ -198,7 +198,7 @@ describe("CheckboxGroup", () => {
     );
     expect(log).toContain("true");
     expect(log).toContain("box:true");
-    expect(view.getByText("Pick one")).toBeDefined();
+    view.getByText("Pick one");
   });
 
   it("a checkbox without a value throws inside a group", async () => {
@@ -238,7 +238,7 @@ describe("CheckboxGroup", () => {
         children: (values) => h("text", null, `required-${values.isRequired}`),
       }),
     );
-    expect(view.getByText("required-true")).toBeDefined();
+    expect(view.getByText("required-true")).toMatchObject({ text: "required-true" });
   });
 
   it("ends rapid toggling on the right values", async () => {
@@ -256,7 +256,10 @@ describe("CheckboxGroup", () => {
       await view.rerender(h("view", null, alternate[index % 2]));
     }
     await view.rerender(h("view", null, h(Controlled)));
-    expect(view.getByRole("group", { name: "Cycle" })).toBeDefined();
+    expect(view.getByRole("group", { name: "Cycle" })).toMatchObject({
+      role: "group",
+      name: "Cycle",
+    });
   });
 
   it("is as wide as its widest item, so a separator inside it does not span the screen", async () => {

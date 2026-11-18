@@ -175,9 +175,9 @@ describe("usePress", () => {
     );
     const target = getByText("a-up");
     await user.pointer({ target, action: "down" });
-    expect(getByText("a-down")).toBeDefined();
+    getByText("a-down");
     await user.pointer({ target, action: "up" });
-    expect(getByText("a-up")).toBeDefined();
+    getByText("a-up");
     expect(log).toEqual(["a:start", "a:change:true", "a:end", "a:change:false", "a:press:mouse"]);
   });
 
@@ -195,7 +195,7 @@ describe("usePress", () => {
     await user.pointer({ target: getByText("b-up"), action: "up" });
     expect(log).toContain("a:end");
     expect(log.some((entry) => entry.includes(":press:"))).toBe(false);
-    expect(getByText("a-up")).toBeDefined();
+    getByText("a-up");
   });
 
   it("presses with Enter as a keyboard press with no pressed render", async () => {
@@ -228,7 +228,7 @@ describe("usePress", () => {
     const { user, getByText } = await mount(h(RapidPress, { onPress: () => (presses += 1) }));
     for (let count = 0; count < 200; count += 1) await user.keyboard("{Enter}");
     expect(presses).toBe(200);
-    expect(getByText("up")).toBeDefined();
+    getByText("up");
   });
 
   it("clears pressed state when the element unmounts mid-press", async () => {
@@ -238,12 +238,12 @@ describe("usePress", () => {
       h(Removable, { log, onRemove: (remove) => removers.push(remove) }),
     );
     await user.pointer({ target: getByText("a-up"), action: "down" });
-    expect(getByText("a-down")).toBeDefined();
+    getByText("a-down");
     removers.at(-1)?.();
     await user.pointer({ column: 70, row: 20, action: "up" });
     expect(queryByText("a-down")).toBeNull();
     expect(queryByText("a-up")).toBeNull();
-    expect(getByText("tail")).toBeDefined();
+    getByText("tail");
   });
 
   it("ends a mouse press when the element is disabled mid-press, with no onPress on release", async () => {
@@ -254,7 +254,7 @@ describe("usePress", () => {
     );
     const target = getByText("a-up");
     await user.pointer({ target, action: "down" });
-    expect(getByText("a-down")).toBeDefined();
+    getByText("a-down");
     disablers.at(-1)?.();
     await user.advanceTime(0);
     expect(queryByText("a-down")).toBeNull();
@@ -305,9 +305,9 @@ describe("useHover", () => {
     const log: string[] = [];
     const { user, getByText } = await mount(h(Hoverable, { log }));
     await user.hover(getByText("cold"));
-    expect(getByText("hot")).toBeDefined();
+    getByText("hot");
     await user.hover(getByText("elsewhere"));
-    expect(getByText("cold")).toBeDefined();
+    getByText("cold");
     expect(log).toEqual(["start", "change:true", "end", "change:false"]);
   });
 
@@ -315,7 +315,7 @@ describe("useHover", () => {
     const log: string[] = [];
     const { user, getByText } = await mount(h(Hoverable, { log, isDisabled: true }));
     await user.hover(getByText("cold"));
-    expect(getByText("cold")).toBeDefined();
+    getByText("cold");
     expect(log).toEqual([]);
   });
 });
@@ -334,11 +334,11 @@ describe("useFocusable", () => {
       ),
     );
     await user.keyboard("{Tab}");
-    expect(getByText("a-focused-visible")).toBeDefined();
+    getByText("a-focused-visible");
     expect(log).toEqual(["a:focus", "a:change:true"]);
     await user.keyboard("{Tab}");
     expect(log.slice(2)).toEqual(["a:blur", "a:change:false"]);
-    expect(getByText("a-idle")).toBeDefined();
+    getByText("a-idle");
   });
 
   it("is focused without a visible ring after a pointer press", async () => {
@@ -346,7 +346,7 @@ describe("useFocusable", () => {
       h("view", { className: "flex-col" }, h(Focusable, { id: "lead" }), h(Focusable, { id: "a" })),
     );
     await user.press(getByText("a-idle"));
-    expect(getByText("a-focused")).toBeDefined();
+    getByText("a-focused");
     expect(queryByText("a-focused-visible")).toBeNull();
   });
 
@@ -359,8 +359,8 @@ describe("useFocusable", () => {
         h(Focusable, { id: "b", autoFocus: true }),
       ),
     );
-    expect(getByText("b-focused")).toBeDefined();
-    expect(getByText("a-idle")).toBeDefined();
+    getByText("b-focused");
+    getByText("a-idle");
     expect(getFocused()?.id).toBe("b");
   });
 
@@ -375,8 +375,8 @@ describe("useFocusable", () => {
       ),
     );
     await user.keyboard("{Tab}");
-    expect(getByText("c-focused-visible")).toBeDefined();
-    expect(getByText("b-idle")).toBeDefined();
+    expect(getByText("c-focused-visible")).toMatchObject({ text: "c-focused-visible" });
+    expect(getByText("b-idle")).toMatchObject({ text: "b-idle" });
   });
 
   it("skips a disabled element in the Tab walk", async () => {
@@ -390,7 +390,7 @@ describe("useFocusable", () => {
       ),
     );
     await user.keyboard("{Tab}");
-    expect(getByText("b-focused-visible")).toBeDefined();
+    expect(getByText("b-focused-visible")).toMatchObject({ text: "b-focused-visible" });
   });
 });
 

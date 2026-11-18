@@ -97,9 +97,7 @@ describe("Autocomplete", () => {
       expect(inputProps()["aria-autocomplete"]).toBe("list");
       await pressKeys(view, "{ArrowDown}");
       expect(activeKey()).toBe("cut");
-      expect(
-        view.getByRole("searchbox", { name: "Commands", activeDescendant: "Cut" }),
-      ).toBeDefined();
+      view.getByRole("searchbox", { name: "Commands", activeDescendant: "Cut" });
       await pressKeys(view, "{ArrowDown}");
       expect(activeKey()).toBe("copy");
       await pressKeys(view, "{ArrowUp}", "{ArrowUp}");
@@ -124,11 +122,11 @@ describe("Autocomplete", () => {
     it("Home, End and Left drop the focused item; typing drops it too", async () => {
       const view = await mount(commands({ defaultInputValue: "c" }), SIZE);
       await pressKeys(view, "{ArrowDown}");
-      expect(active()).toBeDefined();
+      expect(active()).toEqual(expect.any(String));
       await pressKeys(view, "{End}");
       expect(active()).toBeUndefined();
       await pressKeys(view, "{ArrowDown}");
-      expect(active()).toBeDefined();
+      expect(active()).toEqual(expect.any(String));
       await view.user.type("o");
       expect(active()).toBeUndefined();
     });

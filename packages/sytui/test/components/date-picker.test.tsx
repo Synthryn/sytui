@@ -59,7 +59,7 @@ describe("DatePicker", () => {
     const view = await mount(picker({ defaultValue: june10 }), SIZE);
     expect(firstLine(view)).toBe("[6]/10/2026");
     await view.user.keyboard("{Alt+ArrowDown}");
-    expect(view.getByRole("dialog")).toBeDefined();
+    view.getByRole("dialog");
     expect(focusedDay(view)).toBe("10");
     await view.user.keyboard("{Escape}");
     expect(view.queryByRole("dialog")).toBeNull();
@@ -105,9 +105,15 @@ describe("DatePicker", () => {
       ),
       SIZE,
     );
-    expect(view.getByRole("button", { name: "Calendar Date" })).toBeDefined();
+    expect(view.getByRole("button", { name: "Calendar Date" })).toMatchObject({
+      role: "button",
+      name: "Calendar Date",
+    });
     await view.user.keyboard("{Alt+ArrowDown}");
-    expect(view.getByRole("dialog", { name: "Calendar Date" })).toBeDefined();
+    expect(view.getByRole("dialog", { name: "Calendar Date" })).toMatchObject({
+      role: "dialog",
+      name: "Calendar Date",
+    });
   });
 
   it("orders segments by locale", async () => {
@@ -138,7 +144,7 @@ describe("DatePicker behaviour", () => {
       // Focus the button first: the bracket marking the focused segment would shift it under the pointer.
       await view.user.keyboard("{Tab}{Tab}{Tab}");
       await view.user.press(view.getByRole("button", { name: "Calendar Date" }));
-      expect(view.getByRole("dialog")).toBeDefined();
+      view.getByRole("dialog");
       await pressText(view, "15");
       expect(seen).toEqual(["2026-06-15"]);
       expect(view.queryByRole("dialog")).toBeNull();
@@ -149,7 +155,7 @@ describe("DatePicker behaviour", () => {
       const view = await mount(picker({ defaultValue: june10 }), SIZE);
       await view.user.keyboard("{Tab}{Tab}{Tab}");
       await view.user.press(view.getByRole("button", { name: "Calendar Date" }));
-      expect(view.getByRole("dialog")).toBeDefined();
+      view.getByRole("dialog");
       await view.user.keyboard("{Escape}");
       expect(view.queryByRole("dialog")).toBeNull();
       expect(focusedRole()).toBe("button");
@@ -165,7 +171,7 @@ describe("DatePicker behaviour", () => {
       await pressText(view, ">");
       expect(view.frame()).toContain("July 2026");
       expect(seen).toEqual([]);
-      expect(view.getByRole("dialog")).toBeDefined();
+      view.getByRole("dialog");
     });
 
     it("does not choose an unavailable day", async () => {
@@ -181,7 +187,7 @@ describe("DatePicker behaviour", () => {
       await view.user.keyboard("{Alt+ArrowDown}");
       await pressText(view, "15");
       expect(seen).toEqual([]);
-      expect(view.getByRole("dialog")).toBeDefined();
+      view.getByRole("dialog");
     });
 
     it("presses the Label to focus the first segment", async () => {
@@ -206,9 +212,9 @@ describe("DatePicker behaviour", () => {
     it("he-IL: segments run right to left and the dialog is named in Hebrew", async () => {
       const view = await mount(inLocale("he-IL", picker({ defaultValue: june10 })), SIZE);
       expect(firstLine(view)).toContain("2026.6.");
-      expect(view.getByRole("button", { name: "לוח שנה Date" })).toBeDefined();
+      view.getByRole("button", { name: "לוח שנה Date" });
       await view.user.keyboard("{Alt+ArrowDown}");
-      expect(view.getByRole("dialog", { name: "לוח שנה Date" })).toBeDefined();
+      view.getByRole("dialog", { name: "לוח שנה Date" });
       expect(focusedDay(view)).toBe("10");
       await view.user.keyboard("{ArrowLeft}{Enter}");
       expect(firstLine(view)).toBe("2026.6.[11]");
@@ -419,7 +425,7 @@ describe("DatePicker behaviour", () => {
         picker({ defaultValue: june10, isOpen: true, onOpenChange: (open) => asked.push(open) }),
         SIZE,
       );
-      expect(view.getByRole("dialog")).toBeDefined();
+      view.getByRole("dialog");
       await view.user.keyboard("{Escape}");
       expect(asked).toEqual([false]);
     });
@@ -446,7 +452,7 @@ describe("DatePicker behaviour", () => {
       const view = await mount(picker({ defaultValue: june10, shouldCloseOnSelect: false }), SIZE);
       await view.user.keyboard("{Alt+ArrowDown}");
       await view.user.keyboard("{ArrowRight}{Enter}");
-      expect(view.getByRole("dialog")).toBeDefined();
+      view.getByRole("dialog");
       expect(firstLine(view)).toContain("6/11/2026");
     });
   });

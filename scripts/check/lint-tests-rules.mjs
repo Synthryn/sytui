@@ -11,6 +11,7 @@ const RULE_IDS = new Set([
   "no-self-compare",
   "source-spelling-assertion",
   "vacuous-collection-assertion",
+  "weak-presence-assertion",
 ]);
 
 const ASSERTION_HELPER_PATTERN = /^(?:expect|assert)[A-Z0-9_]/u;
@@ -40,6 +41,7 @@ const SCOPES = new Set([
   ...FUNCTIONS,
 ]);
 const EXPECT_MODIFIERS = new Set(["not", "resolves", "rejects"]);
+const THROWING_QUERY = /^(?:get|getAll|find|findAll)By[A-Z]/u;
 const ITERATION_CALLBACKS = new Set(["forEach", "map", "flatMap", "every", "some", "filter"]);
 
 const UNKNOWN = Symbol("unknown");
@@ -561,6 +563,36 @@ function constantAssertionMessage(assertion) {
   return assertMethodPasses(method, strict, values) === true
     ? `\`assert.${method}\` on constants always passes`
     : null;
+}
+
+// `getBy*`/`findBy*` already throw when nothing matches, so a presence
+// matcher on their result adds nothing; `toBeDefined`/`toBeTruthy` on any value
+// pass for `0`-like surprises and wrong shapes. Assert the value instead.
+function weakPresenceMessage({ matcher, negated, actual }) {
+  if (!negated && (matcher === "toBeDefined" || matcher === "toBeTruthy"))
+    return `\`${matcher}\` accepts any value`;
+  if (negated && matcher === "toBeUndefined") return "`not.toBeUndefined` accepts any value";
+  if (!negated || matcher !== "toBeNull" || !isNode(actual)) return null;
+  const query = unwrapAwait(actual);
+  if (query.type !== "CallExpression") return null;
+  const callee = unwrap(query.callee);
+  const name = callee.type === "Identifier" ? callee.name : propertyName(callee);
+  return THROWING_QUERY.test(name ?? "")
+    ? "a `get*`/`find*` query already throws when it finds nothing"
+    : null;
+}
+
+function weakPresenceRule(calls, report) {
+  for (const { node, assertion } of calls) {
+    if (assertion.kind !== "expect") continue;
+    const message = weakPresenceMessage(assertion);
+    if (message !== null)
+      report(
+        "weak-presence-assertion",
+        node,
+        `${message}; assert the expected value or structure instead`,
+      );
+  }
 }
 
 function constantAssertionRule(calls, report) {
@@ -1149,6 +1181,7 @@ export function lintTestSource(filename, source, { root = process.cwd() } = {}) 
     diagnostics.push({ rule, line, column, message });
   };
   constantAssertionRule(calls, report);
+  weakPresenceRule(calls, report);
   sourceSpellingRule(context, calls, report);
   vacuousCollectionRule(context, calls, report);
   diagnostics.sort((left, right) => left.line - right.line || left.column - right.column);

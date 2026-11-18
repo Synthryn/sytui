@@ -220,7 +220,7 @@ describe("theme variable normalization", () => {
       Array.from({ length: 513 }, (_, index) => [`--v${index}`, "x"]),
     );
     expect(() => normalizeThemeVariables(many)).toThrow(RangeError);
-    expect(normalizeThemeVariables({ [`--${"x".repeat(126)}`]: "v" })).toBeDefined();
+    expect(Object.keys(normalizeThemeVariables({ [`--${"x".repeat(126)}`]: "v" }))).toHaveLength(1);
   });
 
   it("fails a provider that has no host", () => {

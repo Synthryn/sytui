@@ -123,14 +123,14 @@ describe("Tree", () => {
     "documents TreeItem and TreeItemContent",
     async () => {
       expect((await checkDoc(itemDoc, docPath("tree-item"))).size).toBeGreaterThan(0);
-      expect(await checkDoc(contentDoc, docPath("tree-item-content"))).toBeDefined();
+      await checkDoc(contentDoc, docPath("tree-item-content"));
     },
     DOC_TIMEOUT,
   );
 
   it("publishes a named tree of flat treeitems with level, position, size and expansion", async () => {
     const view = await mountList(tree({ defaultExpandedKeys: ["docs", "plan"] }));
-    expect(view.getByRole("tree", { name: "Files" })).toBeDefined();
+    view.getByRole("tree", { name: "Files" });
     expect(labels(view)).toEqual(["Docs", "Notes", "Plan", "Draft", "Media", "Readme"]);
     const rows = rowProps();
     const facts = (label: string): unknown[] => {
@@ -149,12 +149,8 @@ describe("Tree", () => {
     expect(facts("Media")).toEqual(["1", "2", "3", false]);
     expect(facts("Readme")).toEqual(["1", "3", "3", undefined]);
     expect(rows.get("Plan")?.["data-level"]).toBe("2");
-    expect(
-      view.getByRole("treeitem", { name: "Draft", level: 3, posInSet: 1, setSize: 1 }),
-    ).toBeDefined();
-    expect(
-      view.getByRole("treeitem", { name: /Media$/u, level: 1, posInSet: 2, setSize: 3 }),
-    ).toBeDefined();
+    view.getByRole("treeitem", { name: "Draft", level: 3, posInSet: 1, setSize: 1 });
+    view.getByRole("treeitem", { name: /Media$/u, level: 1, posInSet: 2, setSize: 3 });
     expect(view.queryByRole("treeitem", { name: /Media$/u, level: 2 })).toBeNull();
     expect(view.queryByRole("tree", { name: "Files", multiselectable: true })).toBeNull();
   });
@@ -251,7 +247,7 @@ describe("Tree", () => {
         onSelectionChange: (keys: Selection) => log.push(new Set(keys)),
       }),
     );
-    expect(view.getByRole("tree", { name: "Files", multiselectable: true })).toBeDefined();
+    view.getByRole("tree", { name: "Files", multiselectable: true });
     await view.user.press(view.getByText("Notes"));
     expect(selected(view)).toEqual(["Notes"]);
     await view.user.keyboard("{ArrowDown} ");

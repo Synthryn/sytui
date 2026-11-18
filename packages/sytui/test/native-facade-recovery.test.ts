@@ -26,7 +26,7 @@ type NativeFacadeRecovery = NonNullable<ReturnType<typeof handleNativeFacadeComm
 function assertRecovery(
   recovery: ReturnType<typeof handleNativeFacadeCommitFailure>,
 ): asserts recovery is NativeFacadeRecovery {
-  expect(recovery).toBeDefined();
+  if (recovery === undefined) throw new Error("expected a recovery plan");
 }
 
 function pendingCommit(transaction: bigint): NativeFacadePendingCommit {

@@ -23,7 +23,7 @@ describe("retained element lifecycle metadata", () => {
     copyElementLifecycleMetadata(source, clone);
 
     expect(source.props).not.toHaveProperty("onFocus");
-    expect(elementLifecycleMetadataFor(clone)).toBeDefined();
+    expect(typeof elementLifecycleMetadataFor(clone)?.onFocus).toBe("function");
     elementLifecycleMetadataFor(clone)?.onFocus?.();
     expect(onFocus).toHaveBeenCalledTimes(1);
   });
@@ -33,7 +33,7 @@ describe("retained element lifecycle metadata", () => {
     const source = retainElementLifecycle(View({ id: 8n }), { dispose });
     const clone = cloneElement(source);
     copyElementLifecycleMetadata(source, clone);
-    expect(elementLifecycleMetadataFor(clone)).toBeDefined();
+    expect(typeof elementLifecycleMetadataFor(clone)?.dispose).toBe("function");
 
     const cleanup = elementLifecycleMetadataFor(source)?.dispose;
     cleanup?.();

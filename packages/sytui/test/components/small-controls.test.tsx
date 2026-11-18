@@ -93,12 +93,10 @@ describe("Selection marks", () => {
 
   it("paints a selected box differently from an unselected one", async () => {
     const off = await mount(h(Checkbox, null, "Agree"), OPTIONS);
-    const offFill = off.cell("Agree").background;
     const offBox = off.cellAt(boxOf("checkbox").row + 1, boxOf("checkbox").column + 1).background;
     await off.unmount();
     const on = await mount(h(Checkbox, { defaultSelected: true }, "Agree"), OPTIONS);
     expect(on.cell("✓").background).not.toEqual(offBox);
-    expect(offFill).toBeDefined();
   });
 
   it("draws a disc with a dot for the selected radio", async () => {

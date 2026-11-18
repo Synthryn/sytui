@@ -17,7 +17,7 @@ describe("Text", () => {
 
   it("is plain text with no accessibility node", async () => {
     const view = await mount(h(Text, null, "Hello"));
-    expect(view.getByText("Hello")).toBeDefined();
+    view.getByText("Hello");
     expect(view.accessibility().nodes.some((node) => node.name === "Hello")).toBe(false);
   });
 
@@ -37,8 +37,8 @@ describe("Text", () => {
         h(Text, { className: "text-primary" }, "Replaced"),
       ),
     );
-    expect(view.getByText("Computed")).toBeDefined();
-    expect(view.getByText("Replaced")).toBeDefined();
+    view.getByText("Computed");
+    view.getByText("Replaced");
     expect(seen.length).toBeGreaterThan(0);
   });
 
@@ -50,7 +50,7 @@ describe("Text", () => {
         h(Text, { slot: "hint" }),
       ),
     );
-    expect(view.getByText("From slot")).toBeDefined();
+    expect(view.getByText("From slot")).toMatchObject({ text: "From slot" });
   });
 });
 
@@ -59,7 +59,7 @@ describe("Text in a field", () => {
     const view = await mount(
       h(TextField, null, h(Label, null, "Name"), h(Input), h(Text, null, "Plain note")),
     );
-    expect(view.getByText("Plain note")).toBeDefined();
+    expect(view.getByText("Plain note")).toMatchObject({ text: "Plain note" });
   });
 });
 

@@ -270,7 +270,7 @@ describe("Menu", () => {
       const rows = view.frame().split("\n");
       expect(rows.filter((row) => row.includes("\u203a"))).toHaveLength(1);
       expect(rows.find((row) => row.includes("Share"))).toContain("\u203a");
-      expect(nodeOf(view, "menuitem", "Share")).toBeDefined();
+      expect(nodeOf(view, "menuitem", "Share")).toMatchObject({ role: "menuitem", name: "Share" });
     });
 
     it("Enter and a press open the submenu without acting", async () => {
@@ -338,11 +338,11 @@ describe("Menu", () => {
     it("a single-selection menu selects the item and closes", async () => {
       const view = await mount(h(Selecting), SIZE);
       await view.user.press(view.getByText("View"));
-      expect(view.getByRole("menuitemradio", { name: "List", checked: true })).toBeDefined();
-      expect(view.getByRole("menuitemradio", { name: "Grid", checked: false })).toBeDefined();
+      view.getByRole("menuitemradio", { name: "List", checked: true });
+      view.getByRole("menuitemradio", { name: "Grid", checked: false });
       expect(names(view, "menuitem")).toEqual([]);
       await view.user.press(view.getByText("Grid"));
-      expect(view.getByText("picked:grid")).toBeDefined();
+      view.getByText("picked:grid");
       expect(names(view, "menu")).toEqual([]);
     });
 
@@ -370,9 +370,9 @@ describe("Menu", () => {
       await view.user.press(view.getByText("Alpha"));
       await view.user.press(view.getByText("Beta"));
       expect(names(view, "menu")).toEqual(["Show"]);
-      expect(view.getByRole("menuitemcheckbox", { name: "Alpha", checked: true })).toBeDefined();
-      expect(view.getByRole("menuitemcheckbox", { name: "Beta", checked: true })).toBeDefined();
-      expect(view.getByRole("menuitemcheckbox", { name: "Gamma", checked: false })).toBeDefined();
+      view.getByRole("menuitemcheckbox", { name: "Alpha", checked: true });
+      view.getByRole("menuitemcheckbox", { name: "Beta", checked: true });
+      view.getByRole("menuitemcheckbox", { name: "Gamma", checked: false });
       await view.user.press(view.getByText("Gamma"));
       expect(names(view, "menu")).toEqual([]);
     });

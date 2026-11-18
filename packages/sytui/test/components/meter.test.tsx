@@ -23,7 +23,7 @@ describe("Meter", () => {
 
   it("publishes role, name and the value text", async () => {
     const view = await mount(h(Meter, { "aria-label": "Disk", value: 72, locale: "en-US" }));
-    expect(view.getByRole("meter", { name: "Disk" })).toBeDefined();
+    view.getByRole("meter", { name: "Disk" });
     expect(node(view)?.value).toBe("72%");
   });
 
@@ -53,7 +53,7 @@ describe("Meter", () => {
         children: h(Label, null, "Steps"),
       }),
     );
-    expect(view.getByRole("meter", { name: "Steps" })).toBeDefined();
+    view.getByRole("meter", { name: "Steps" });
     expect(node(view)?.value).toBe("3 of 4");
   });
 

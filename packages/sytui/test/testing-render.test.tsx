@@ -63,7 +63,7 @@ describe("sytui/testing render", () => {
     const { user, getByRole, getByText, frame } = await mount(createElement(Counter));
     expect(frame()).toContain("count 0");
     await user.press(getByRole("button", { name: "Increment" }));
-    expect(getByText("count 1")).toBeDefined();
+    getByText("count 1");
     await user.keyboard("{Tab}{Enter}");
     expect(frame()).toContain("count 2");
   });
@@ -122,13 +122,13 @@ describe("sytui/testing render", () => {
     const { user, getByText } = await mount(createElement(Field));
     await user.keyboard("{Tab}");
     await user.type("hi");
-    expect(getByText("echo:hi")).toBeDefined();
+    expect(getByText("echo:hi")).toMatchObject({ text: "echo:hi" });
   });
 
   it("types into a target it presses first", async () => {
     const { user, getByText } = await mount(createElement(Field));
     await user.type(getByText("type"), "hi");
-    expect(getByText("echo:hi")).toBeDefined();
+    expect(getByText("echo:hi")).toMatchObject({ text: "echo:hi" });
   });
 
   it("rejects a call that is neither (text) nor (target, text)", async () => {
@@ -140,14 +140,14 @@ describe("sytui/testing render", () => {
       "user.type: expected (text) or (target, text)",
     );
     await expect(untrustedType(getByText("type"))).rejects.toThrow(TypeError);
-    expect(getByText("echo:")).toBeDefined();
+    getByText("echo:");
   });
 
   it("finds text after a rerender", async () => {
     const { rerender, queryByText, getByText } = await mount(createElement("text", null, "before"));
     expect(queryByText("after")).toBeNull();
     await rerender(createElement("text", null, "after"));
-    expect(getByText("after")).toBeDefined();
+    getByText("after");
     expect(queryByText("before")).toBeNull();
   });
 
@@ -181,6 +181,6 @@ describe("sytui/testing render", () => {
     );
     // The frame draws the box; the phrase is the label alone.
     expect(frame()).toContain("│Save│");
-    expect(getByText("Save")).toBeDefined();
+    getByText("Save");
   });
 });

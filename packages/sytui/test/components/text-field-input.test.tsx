@@ -26,8 +26,8 @@ describe("Input", () => {
     );
     await view.user.type("hi");
     expect(changes).toEqual(["h", "hi"]);
-    expect(view.getByRole("textbox", { name: "Solo" })).toBeDefined();
-    expect(view.getByText("hi")).toBeDefined();
+    view.getByRole("textbox", { name: "Solo" });
+    view.getByText("hi");
   });
 
   it("reports hover to className and clears it", async () => {

@@ -71,7 +71,6 @@ describe("native facade disposal", () => {
     await Promise.resolve();
     expect(timers.map(({ timeoutMs }) => timeoutMs)).toEqual([7, 7]);
     const settlementTimer = timers.at(1);
-    expect(settlementTimer).toBeDefined();
     settlementTimer?.expire();
 
     await expect(closing).resolves.toBe(false);

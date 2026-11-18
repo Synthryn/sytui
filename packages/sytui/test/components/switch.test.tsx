@@ -36,7 +36,7 @@ describe("Switch", () => {
 
   it("publishes a switch named by its label, never by the glyph", async () => {
     const view = await mount(h(Switch, null, "Wi-Fi"));
-    expect(view.getByRole("switch", { name: "Wi-Fi" })).toBeDefined();
+    view.getByRole("switch", { name: "Wi-Fi" });
     expect(node(view, "Wi-Fi")?.state).toMatchObject({ checked: false, disabled: false });
   });
 
@@ -136,10 +136,13 @@ describe("Switch", () => {
         children: (values) => h("text", null, `state-${values.isSelected}`),
       }),
     );
-    expect(at(view, "state-false")).toBeDefined();
-    expect(view.getByRole("switch", { name: "Custom" })).toBeDefined();
+    expect(at(view, "state-false").text).toContain("state-false");
+    expect(view.getByRole("switch", { name: "Custom" })).toMatchObject({
+      role: "switch",
+      name: "Custom",
+    });
     await view.user.press(at(view, "state-false"));
-    expect(at(view, "state-true")).toBeDefined();
+    at(view, "state-true");
   });
 
   it("ends 200 rapid Space presses on the right state", async () => {
@@ -158,6 +161,6 @@ describe("Switch", () => {
       await view.rerender(h("view", null, alternate[index % 2]));
     }
     await view.rerender(h("view", null, h(Controlled)));
-    expect(node(view, "Cycle")).toBeDefined();
+    expect(node(view, "Cycle")).toMatchObject({ role: "switch", name: "Cycle" });
   });
 });

@@ -64,7 +64,7 @@ describe("useField", () => {
 
   it("names the control from its Label and describes it from the description slot", async () => {
     const view = await mount(h(DemoField));
-    expect(view.getByRole("textbox", { name: "Email" })).toBeDefined();
+    view.getByRole("textbox", { name: "Email" });
     const nodes = view.accessibility().nodes;
     const input = nodes.find((node) => node.role === "textbox");
     expect(input?.description).toBe("We never share it");
@@ -82,7 +82,10 @@ describe("useField", () => {
 
   it("prefers the rendered Label over aria-label for the name", async () => {
     const view = await mount(h(DemoField, { "aria-label": "Ignored" }));
-    expect(view.getByRole("textbox", { name: "Email" })).toBeDefined();
+    expect(view.getByRole("textbox", { name: "Email" })).toMatchObject({
+      role: "textbox",
+      name: "Email",
+    });
   });
 
   it("describes the control by the error while the field is invalid, as a polite status", async () => {
@@ -165,8 +168,8 @@ describe("slot contexts", () => {
         ),
       ),
     );
-    expect(view.getByText("from-a")).toBeDefined();
-    expect(view.getByText("own")).toBeDefined();
+    expect(view.getByText("from-a")).toMatchObject({ text: "from-a" });
+    expect(view.getByText("own")).toMatchObject({ text: "own" });
   });
 
   it("throws for an unknown slot and lists the valid names", async () => {
@@ -185,8 +188,8 @@ describe("slot contexts", () => {
         h("view", { className: "flex-col" }, h(Box, null), h(Box, { slot: null })),
       ),
     );
-    expect(view.getByText("plain")).toBeDefined();
-    expect(view.getByText("none")).toBeDefined();
+    expect(view.getByText("plain")).toMatchObject({ text: "plain" });
+    expect(view.getByText("none")).toMatchObject({ text: "none" });
   });
 
   it("useSlottedContext reads a slot directly", async () => {

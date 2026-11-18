@@ -72,8 +72,8 @@ describe("Breadcrumbs", () => {
 
   it("publishes a navigation of items with links; the last is current and disabled", async () => {
     const view = await mountList(trail());
-    expect(view.getByRole("navigation", { name: "Location" })).toBeDefined();
-    expect(view.getByRole("link", { name: "Tabs", current: "page" })).toBeDefined();
+    view.getByRole("navigation", { name: "Location" });
+    view.getByRole("link", { name: "Tabs", current: "page" });
     expect(view.queryByRole("link", { name: "Docs", current: true })).toBeNull();
     const nodes = view.accessibility().nodes;
     expect(nodes.filter((node) => node.role === "listitem").map((node) => node.name)).toEqual([

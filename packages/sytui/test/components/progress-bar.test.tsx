@@ -53,9 +53,9 @@ describe("ProgressBar", () => {
     const view = await mount(
       h(ProgressBar, { "aria-label": "Upload", value: 42, locale: "en-US" }),
     );
-    expect(view.getByRole("progressbar", { name: "Upload" })).toBeDefined();
+    view.getByRole("progressbar", { name: "Upload" });
     expect(node(view)?.value).toBe("42%");
-    expect(view.getByText("42%", { exact: false })).toBeDefined();
+    view.getByText("42%", { exact: false });
   });
 
   it("formats with Intl options and a string valueLabel wins for the accessible text", async () => {
@@ -73,7 +73,7 @@ describe("ProgressBar", () => {
       h(ProgressBar, { "aria-label": "Steps", value: 3, maxValue: 4, valueLabel: "3 of 4" }),
     );
     expect(node(labelled)?.value).toBe("3 of 4");
-    expect(labelled.getByText("3 of 4", { exact: false })).toBeDefined();
+    labelled.getByText("3 of 4", { exact: false });
   });
 
   it("clamps the value into the range", async () => {
@@ -95,7 +95,7 @@ describe("ProgressBar", () => {
         },
       }),
     );
-    expect(view.getByRole("progressbar", { name: "Loading" })).toBeDefined();
+    view.getByRole("progressbar", { name: "Loading" });
     expect(seen.at(-1)).toEqual([25, "25%", false]);
   });
 
@@ -108,7 +108,7 @@ describe("ProgressBar", () => {
         className: ({ percentage, valueText }) => (seen.push([percentage, valueText]), "flex"),
       }),
     );
-    expect(view.getByRole("progressbar", { name: "Wait" })).toBeDefined();
+    view.getByRole("progressbar", { name: "Wait" });
     expect(node(view)?.value).toBeFalsy();
     expect(seen.at(-1)).toEqual([undefined, ""]);
   });

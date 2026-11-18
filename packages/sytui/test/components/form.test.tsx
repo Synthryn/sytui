@@ -75,7 +75,7 @@ describe("Form", () => {
 
   it("publishes a named form that parents its fields", async () => {
     const view = await mount(form({ "aria-label": "Sign in" }, labelled("User")));
-    expect(view.getByRole("form", { name: "Sign in" })).toBeDefined();
+    view.getByRole("form", { name: "Sign in" });
     const nodes = view.accessibility().nodes;
     const formNode = nodes.find((node) => node.role === "form");
     expect(nodes.find((node) => node.role === "textbox")?.parentId).toBe(formNode?.id);
@@ -154,8 +154,8 @@ describe("Form", () => {
         ],
       },
     ]);
-    expect(view.getByRole("status", { name: "Please fill out this field." })).toBeDefined();
-    expect(view.getByRole("status", { name: "Nope" })).toBeDefined();
+    view.getByRole("status", { name: "Please fill out this field." });
+    view.getByRole("status", { name: "Nope" });
     expect(getFocused()?.kind).toBe("input");
     expect(inputProps(1)["aria-invalid"]).toBe(true);
     await view.user.type("filled");
@@ -172,7 +172,7 @@ describe("Form", () => {
     );
     await view.user.keyboard("{Tab}{Enter}");
     expect(submitted).toEqual([]);
-    expect(view.getByRole("status")).toBeDefined();
+    view.getByRole("status");
     await view.user.type("kit");
     await view.user.keyboard("{Enter}");
     expect(submitted).toEqual([{ name: "kit" }]);
@@ -188,7 +188,7 @@ describe("Form", () => {
       ),
     );
     await view.user.type("a");
-    expect(view.getByRole("status", { name: "Needs an @" })).toBeDefined();
+    view.getByRole("status", { name: "Needs an @" });
     await view.user.keyboard("{Enter}");
     expect(submitted).toEqual([{ mail: "a" }]);
   });
@@ -212,7 +212,7 @@ describe("Form", () => {
         labelled("User", { defaultValue: "kitty" }),
       ),
     );
-    expect(view.getByRole("status", { name: "Name taken" })).toBeDefined();
+    view.getByRole("status", { name: "Name taken" });
     await view.user.keyboard("{Tab}");
     await view.user.type("2");
     await view.user.keyboard("{Enter}");
@@ -247,7 +247,7 @@ describe("Form", () => {
       ),
     );
     await view.user.press(view.getByText("Submit"));
-    expect(view.getByRole("status", { name: "Please fill out this field." })).toBeDefined();
+    view.getByRole("status", { name: "Please fill out this field." });
     await view.user.type("ab");
     // Keyboard: the error line disappears on blur, which would move a pointer target mid-click.
     await tabTo(view, "do-reset");
@@ -262,9 +262,9 @@ describe("Form", () => {
       h(Form, { "aria-label": "F" }, labelled("Name", { isRequired: true }), h(Controls)),
     );
     await view.user.press(view.getByText("Submit"));
-    expect(view.getByRole("status")).toBeDefined();
+    view.getByRole("status");
     await tabTo(view, "do-reset");
-    expect(view.getByRole("status")).toBeDefined();
+    view.getByRole("status");
     await view.user.keyboard("{Enter}");
     expect(view.queryByRole("status")).toBeNull();
     expect(inputProps().value).toBe("");
@@ -337,8 +337,8 @@ describe("Form", () => {
         }),
       ),
     );
-    expect(view.getByRole("form", { name: "From context" })).toBeDefined();
-    expect(view.getByText("built")).toBeDefined();
+    view.getByRole("form", { name: "From context" });
+    view.getByText("built");
     expect(seen[0]).toMatchObject({ defaultClassName: FORM_STACK });
   });
 

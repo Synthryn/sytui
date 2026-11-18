@@ -279,7 +279,6 @@ describe("SyTUI Node host", () => {
     });
     const read = harness.host.read();
     for (let index = 0; index < 8; index += 1) await Promise.resolve();
-    expect(close).toBeDefined();
 
     expiration.resolve(undefined);
     const closeReport = await required(close);

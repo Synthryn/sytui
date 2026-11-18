@@ -150,15 +150,15 @@ describe("ComboBox", () => {
     await pressKeys(view, "{ArrowDown}");
     expect(names(view, "option")).toEqual([...FRUIT]);
     expect(activeKey()).toBe("apple");
-    expect(view.getByRole("combobox", { name: "Fruit", activeDescendant: "Apple" })).toBeDefined();
+    view.getByRole("combobox", { name: "Fruit", activeDescendant: "Apple" });
     await pressKeys(view, "{ArrowDown}");
     expect(activeKey()).toBe("banana");
-    expect(view.getByRole("combobox", { name: "Fruit", activeDescendant: "Banana" })).toBeDefined();
+    view.getByRole("combobox", { name: "Fruit", activeDescendant: "Banana" });
     expect(view.queryByRole("combobox", { name: "Fruit", activeDescendant: "Apple" })).toBeNull();
     await pressKeys(view, "{ArrowUp}");
     expect(activeKey()).toBe("apple");
     expect(getFocused()).toBe(input);
-    expect(inputProps()["aria-controls"]).toBeDefined();
+    expect(inputProps()["aria-controls"]).toEqual(expect.any(String));
     await pressKeys(view, "{End}");
     expect(active()).toBeUndefined();
   });
@@ -285,7 +285,7 @@ describe("ComboBox", () => {
       const view = await mount(page(), SIZE);
       await pressKeys(view, "{Tab}");
       expect(getFocused()?.id).toBe("beside");
-      expect(view.getByRole("button", { name: "Show suggestions" })).toBeDefined();
+      view.getByRole("button", { name: "Show suggestions" });
     });
   });
 
@@ -301,7 +301,7 @@ describe("ComboBox", () => {
   it("is controlled by items, inputValue and selectedKey", async () => {
     const view = await mount(h(Controlled), SIZE);
     await pressKeys(view, "{ArrowDown}", "{Enter}");
-    expect(view.getByText("key:apple")).toBeDefined();
+    view.getByText("key:apple");
     expect(text()).toBe("Apple");
   });
 
@@ -314,7 +314,10 @@ describe("ComboBox", () => {
 
   it("localizes the toggle button", async () => {
     const view = await mount(h(I18nProvider, { locale: "de" }, page()), SIZE);
-    expect(view.getByRole("button", { name: "Vorschläge anzeigen" })).toBeDefined();
+    expect(view.getByRole("button", { name: "Vorschläge anzeigen" })).toMatchObject({
+      role: "button",
+      name: "Vorschläge anzeigen",
+    });
   });
 
   it("works right-to-left", async () => {
@@ -393,7 +396,7 @@ describe("ComboBox", () => {
       const view = await mount(form(submitted, { isRequired: true }), SIZE);
       await view.user.press(view.getByText("Go"));
       expect(submitted).toEqual([]);
-      expect(view.getByText("Please fill out this field.")).toBeDefined();
+      view.getByText("Please fill out this field.");
       await pressKeys(view, "{ArrowDown}", "{Enter}");
       expect(view.queryByText("Please fill out this field.")).toBeNull();
       await view.user.press(view.getByText("Go"));
@@ -411,7 +414,7 @@ describe("ComboBox", () => {
       );
       await view.user.press(view.getByText("Go"));
       expect(submitted).toEqual([]);
-      expect(view.getByText("No apples")).toBeDefined();
+      view.getByText("No apples");
     });
 
     it("Enter in an open popup chooses without submitting", async () => {

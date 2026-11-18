@@ -67,12 +67,12 @@ describe("GridList", () => {
     const multiple = await mountList(
       h(GridList, { "aria-label": "Fruit", selectionMode: "multiple" }, ...rows()),
     );
-    expect(multiple.getByRole("grid", { name: "Fruit", multiselectable: true })).toBeDefined();
+    multiple.getByRole("grid", { name: "Fruit", multiselectable: true });
   });
 
   it("publishes grid, rows and gridcells", async () => {
     const view = await mountList(h(GridList, { "aria-label": "Fruit" }, ...rows()));
-    expect(view.getByRole("grid", { name: "Fruit" })).toBeDefined();
+    view.getByRole("grid", { name: "Fruit" });
     expect(view.accessibility().nodes.filter((node) => node.role === "row")).toHaveLength(5);
     expect(view.accessibility().nodes.filter((node) => node.role === "gridcell")).toHaveLength(5);
   });
@@ -214,6 +214,6 @@ describe("GridList", () => {
         children: [],
       }),
     );
-    expect(view.getByText("Nothing here")).toBeDefined();
+    expect(view.getByText("Nothing here")).toMatchObject({ text: "Nothing here" });
   });
 });

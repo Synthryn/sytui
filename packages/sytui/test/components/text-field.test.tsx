@@ -47,7 +47,7 @@ describe("TextField", () => {
     const view = await mount(
       field({ defaultValue: "hello" }, h(Text, { slot: "description" }, "Your full name")),
     );
-    expect(view.getByRole("textbox", { name: "Name" })).toBeDefined();
+    view.getByRole("textbox", { name: "Name" });
     const node = view.accessibility().nodes.find((entry) => entry.role === "textbox");
     expect(node).toMatchObject({ name: "Name", description: "Your full name", value: "hello" });
   });
@@ -56,9 +56,15 @@ describe("TextField", () => {
     const named = await mount(
       h(TextField, { "aria-label": "Query" }, h(Input, { placeholder: "ignored" })),
     );
-    expect(named.getByRole("textbox", { name: "Query" })).toBeDefined();
+    expect(named.getByRole("textbox", { name: "Query" })).toMatchObject({
+      role: "textbox",
+      name: "Query",
+    });
     const placeholder = await mount(h(TextField, null, h(Input, { placeholder: "Search" })));
-    expect(placeholder.getByRole("textbox", { name: "Search" })).toBeDefined();
+    expect(placeholder.getByRole("textbox", { name: "Search" })).toMatchObject({
+      role: "textbox",
+      name: "Search",
+    });
   });
 
   it("edits uncontrolled text from defaultValue and reports each change", async () => {
@@ -107,7 +113,7 @@ describe("TextField", () => {
     // A full field takes nothing more, and a selection can still be replaced.
     await view.user.type("y");
     expect(inputProps().value).toBe("x".repeat(DIRECT_INPUT_MAX_BYTES));
-    expect(view.getByText("Name")).toBeDefined();
+    view.getByText("Name");
   }, 20_000);
 
   it("counts what an input holds in bytes, so wide text fills it sooner", async () => {
@@ -183,14 +189,10 @@ describe("TextField", () => {
 
   it("publishes invalid, read-only and required state on the textbox through the contract", async () => {
     const view = await mount(field({ isRequired: true, isInvalid: true, isReadOnly: true }));
-    expect(
-      view.getByRole("textbox", { invalid: true, readOnly: true, required: true }),
-    ).toBeDefined();
+    view.getByRole("textbox", { invalid: true, readOnly: true, required: true });
     await view.unmount();
     const plain = await mount(field());
-    expect(
-      plain.getByRole("textbox", { invalid: false, readOnly: false, required: false }),
-    ).toBeDefined();
+    plain.getByRole("textbox", { invalid: false, readOnly: false, required: false });
     expect(() => plain.getByRole("textbox", { required: true })).toThrow(/not found/u);
     await plain.unmount();
   });
@@ -235,7 +237,7 @@ describe("TextField", () => {
         children: ({ isEmpty }) => h("text", null, `empty:${String(isEmpty)}`),
       }),
     );
-    expect(view.getByText("empty:true")).toBeDefined();
+    view.getByText("empty:true");
     expect(seen[0]).toMatchObject({ isEmpty: true, defaultClassName: FIELD_STACK });
   });
 
@@ -247,7 +249,7 @@ describe("TextField", () => {
         h(TextField, null, h(Input)),
       ),
     );
-    expect(view.getByRole("textbox", { name: "Context" })).toBeDefined();
+    view.getByRole("textbox", { name: "Context" });
     expect(inputProps().value).toBe("from context");
     const input = await mount(
       h(
@@ -272,7 +274,7 @@ describe("TextField", () => {
       await view.user.type("abc");
       expect(view.queryByRole("status")).toBeNull();
       await view.user.keyboard("{Tab}");
-      expect(view.getByRole("status", { name: "Needs an @" })).toBeDefined();
+      view.getByRole("status", { name: "Needs an @" });
       const input = view.accessibility().nodes.find((n) => n.role === "textbox");
       expect(input?.description).toBe("Needs an @");
       expect(inputProps()["aria-invalid"]).toBe(true);
@@ -283,7 +285,7 @@ describe("TextField", () => {
       await view.user.keyboard("{Tab}");
       await view.user.type("abc");
       await view.user.keyboard("{Enter}");
-      expect(view.getByRole("status", { name: "Needs an @" })).toBeDefined();
+      view.getByRole("status", { name: "Needs an @" });
       await view.user.type("@");
       await view.user.keyboard("{Enter}");
       expect(view.queryByRole("status")).toBeNull();
@@ -293,7 +295,7 @@ describe("TextField", () => {
       const view = await mount(withError({ validate: needsAt, validationBehavior: "aria" }));
       await view.user.keyboard("{Tab}");
       await view.user.type("a");
-      expect(view.getByRole("status", { name: "Needs an @" })).toBeDefined();
+      view.getByRole("status", { name: "Needs an @" });
       await view.user.type("@");
       expect(view.queryByRole("status")).toBeNull();
     });
@@ -305,7 +307,7 @@ describe("TextField", () => {
       const many = await mount(
         withError({ validate: () => ["Too short", "No digit"], validationBehavior: "aria" }),
       );
-      expect(many.getByRole("status", { name: "Too short No digit" })).toBeDefined();
+      many.getByRole("status", { name: "Too short No digit" });
     });
 
     it("does not report an error for a required empty field until a form submits it", async () => {

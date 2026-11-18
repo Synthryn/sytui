@@ -272,7 +272,7 @@ describe("public async input clipboard bridge", () => {
     const onKeyAsync = requireAsyncKey(options);
     const paste = onKeyAsync(key("v", ["ctrl"]));
     await Promise.resolve();
-    expect(signal).toBeDefined();
+    expect(signal).toBeInstanceOf(AbortSignal);
     expect(controller.setValue("changed")).toMatchObject({ ok: true });
     pending.resolve("late paste");
     expect(await paste).toBe(true);
@@ -293,7 +293,7 @@ describe("public async input clipboard bridge", () => {
     const onKeyAsync = requireAsyncKey(options);
     const paste = onKeyAsync(key("v", ["ctrl"]));
     await Promise.resolve();
-    expect(signal).toBeDefined();
+    expect(signal).toBeInstanceOf(AbortSignal);
     expect(await onKeyAsync(key("a", [], "2"))).toBe(true);
     expect(signal?.aborted).toBe(true);
     first.resolve("stale");

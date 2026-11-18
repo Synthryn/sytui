@@ -73,7 +73,6 @@ function sessionWithMotion(): NativeSessionHandle {
 describe("native motion session adapter", () => {
   it("forwards native samples and settles the exact owning frame", () => {
     const adapter = nativeMotionSession(sessionWithMotion());
-    expect(adapter).toBeDefined();
     const started = adapter?.start({
       identity: "2",
       tracks: [],

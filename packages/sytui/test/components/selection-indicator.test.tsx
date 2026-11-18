@@ -119,23 +119,29 @@ describe("SharedElement and SelectionIndicator", () => {
     "documents the three components",
     async () => {
       expect(
-        await checkDoc(
-          selectionIndicatorDoc,
-          docPath("selection-indicator", "selection-indicator.doc.tsx"),
-        ),
-      ).toBeDefined();
+        (
+          await checkDoc(
+            selectionIndicatorDoc,
+            docPath("selection-indicator", "selection-indicator.doc.tsx"),
+          )
+        ).size,
+      ).toBeGreaterThan(0);
       expect(
-        await checkDoc(
-          sharedElementDoc,
-          docPath("shared-element-transition", "shared-element.doc.tsx"),
-        ),
-      ).toBeDefined();
+        (
+          await checkDoc(
+            sharedElementDoc,
+            docPath("shared-element-transition", "shared-element.doc.tsx"),
+          )
+        ).size,
+      ).toBeGreaterThan(0);
       expect(
-        await checkDoc(
-          transitionDoc,
-          docPath("shared-element-transition", "shared-element-transition.doc.tsx"),
-        ),
-      ).toBeDefined();
+        (
+          await checkDoc(
+            transitionDoc,
+            docPath("shared-element-transition", "shared-element-transition.doc.tsx"),
+          )
+        ).size,
+      ).toBeGreaterThan(0);
     },
     DOC_TIMEOUT,
   );
@@ -265,7 +271,7 @@ describe("SharedElement and SelectionIndicator", () => {
       }),
       { columns: 30, rows: 4, painted: true },
     );
-    expect(view.frame()).toBeDefined();
+    expect(view.cellAt(0, 0).background).not.toBeNull();
     expect(styles.some(isStyled)).toBe(false);
   });
 });

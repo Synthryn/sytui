@@ -92,7 +92,7 @@ describe("ListBox", () => {
     "documents ListBoxItem and ListBoxSection",
     async () => {
       expect((await checkDoc(itemDoc, docPath("list-box-item"))).size).toBeGreaterThan(0);
-      expect(await checkDoc(sectionDoc, docPath("list-box-section"))).toBeDefined();
+      await checkDoc(sectionDoc, docPath("list-box-section"));
     },
     DOC_TIMEOUT,
   );
@@ -105,12 +105,12 @@ describe("ListBox", () => {
     const multiple = await mountList(
       h(ListBox, { "aria-label": "Fruit", selectionMode: "multiple" }, ...items()),
     );
-    expect(multiple.getByRole("listbox", { name: "Fruit", multiselectable: true })).toBeDefined();
+    multiple.getByRole("listbox", { name: "Fruit", multiselectable: true });
   });
 
   it("publishes a named listbox of options without the legacy bridge", async () => {
     const view = await mountList(h(ListBox, { "aria-label": "Fruit" }, ...items()));
-    expect(view.getByRole("listbox", { name: "Fruit" })).toBeDefined();
+    view.getByRole("listbox", { name: "Fruit" });
     expect(names(view, "option")).toEqual([...FRUIT]);
   });
 
@@ -351,8 +351,8 @@ describe("ListBox", () => {
         ),
       ),
     );
-    expect(view.getByRole("group", { name: "First" })).toBeDefined();
-    expect(view.getByRole("group", { name: "Second" })).toBeDefined();
+    view.getByRole("group", { name: "First" });
+    view.getByRole("group", { name: "Second" });
     expect(await focusAfter(view, "{Tab}")).toBe("Alpha");
     expect(await focusAfter(view, "{ArrowDown}")).toBe("Beta");
     expect(await focusAfter(view, "{ArrowDown}{ArrowDown}")).toBe("Gamma");
@@ -367,7 +367,7 @@ describe("ListBox", () => {
         children: [],
       }),
     );
-    expect(view.getByText("Nothing here")).toBeDefined();
+    view.getByText("Nothing here");
     const filled = await mountList(
       h(
         ListBox,

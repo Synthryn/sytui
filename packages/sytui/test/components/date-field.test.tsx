@@ -140,7 +140,7 @@ describe("DateField", () => {
 
   it("is a named group of spinbuttons in the order of the locale", async () => {
     const view = await open({ defaultValue: june10 });
-    expect(view.getByRole("group", { name: "Date" })).toBeDefined();
+    view.getByRole("group", { name: "Date" });
     expect(shown(view)).toBe("[6]/10/2026");
     expect(spoken(view)).toEqual({ Month: "6 – June", Day: "10", Year: "2026" });
   });

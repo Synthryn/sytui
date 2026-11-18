@@ -243,7 +243,7 @@ describe("field size", () => {
     const view = await mount(column(h("text", null, "above"), select()));
     // The trigger is rows 1 to 3 with its value on row 2.
     await view.user.pointer({ row: 3, column: 24, action: "click" });
-    expect(view.getByText("Apple")).toBeDefined();
+    expect(view.getByText("Apple").text).toContain("Apple");
   });
 
   it("a small Select is one row, and a className on its Button replaces the field styling", async () => {

@@ -50,7 +50,7 @@ describe("ToggleButtonGroup", () => {
 
   it("publishes a named group that parents its buttons", async () => {
     const view = await mount(h(ToggleButtonGroup, { "aria-label": "Style" }, ...buttons()));
-    expect(view.getByRole("group", { name: "Style" })).toBeDefined();
+    view.getByRole("group", { name: "Style" });
     const nodes = view.accessibility().nodes;
     const group = nodes.find((node) => node.role === "group");
     expect(nodes.filter((node) => node.parentId === group?.id)).toHaveLength(3);

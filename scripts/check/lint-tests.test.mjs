@@ -144,6 +144,44 @@ it("reads contracts", () => {
 `);
 });
 
+void test("weak-presence-assertion reports presence-only matchers and redundant null checks on throwing queries", () => {
+  assertFixture(`import { expect, it } from "vitest";
+it("weak", async () => {
+  expect(view.getByRole("button", { name: "Next" })).toBeDefined(); // flag:weak-presence-assertion
+  expect(await view.findByText("done")).not.toBeNull(); // flag:weak-presence-assertion
+  expect(getByText("a")).toBeTruthy(); // flag:weak-presence-assertion
+  expect(items.find((item) => item.id === 1)).toBeDefined(); // flag:weak-presence-assertion
+  expect(result.value).not.toBeUndefined(); // flag:weak-presence-assertion
+  expect( // flag:weak-presence-assertion
+    compute(),
+  ).toBeDefined();
+});
+`);
+});
+
+void test("weak-presence-assertion leaves value assertions and nullable-value checks alone", () => {
+  assertClean(`import { expect, it } from "vitest";
+it("strong", () => {
+  expect(view.getByRole("button", { name: "Next" })).toMatchObject({ role: "button" });
+  expect(view.queryByText("done")).not.toBeNull();
+  expect(cell.background).not.toBeNull();
+  expect(items.find((item) => item.id === 1)).toEqual({ id: 1 });
+  expect(value).toBeUndefined();
+  expect(value).toBeNull();
+  expect(view.getByText("a")).toBeNull();
+});
+`);
+});
+
+void test("weak-presence-assertion honors an allow comment with a reason", () => {
+  assertClean(`import { expect, it } from "vitest";
+it("guard", () => {
+  // lint-tests-allow weak-presence-assertion: narrowing guard before optional chaining
+  expect(compute()).toBeDefined();
+});
+`);
+});
+
 void test("allow comments suppress reviewed findings only with a known rule and reason", () => {
   assertFixture(`import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
@@ -187,20 +225,20 @@ describe("collections", () => {
       assert.equal(rows[index].kind, "row");
     }
     for (const entry of Object.values(report.entries)) expectBoundedEntry(entry); // flag:vacuous-collection-assertion
-    expect(report.entries).toBeDefined();
+    expect(report.entries).toBeInstanceOf(Object);
     assert.ok(rows);
     const sessions = [];
     if (ready) sessions.push(open());
     for (const session of sessions) expect(session.closed).toBe(false); // flag:vacuous-collection-assertion
     const labels = wide ? ["a"] : load();
-    for (const label of labels) expect(label).toBeTruthy(); // flag:vacuous-collection-assertion
+    for (const label of labels) expect(label).toBeInstanceOf(Object); // flag:vacuous-collection-assertion
   });
   for (const name of names()) {
-    it(name, () => expect(name).toBeTruthy());
+    it(name, () => expect(name).toBeInstanceOf(Object));
   }
 });
 function expectAll(items) {
-  for (const item of items) expect(item).toBeTruthy();
+  for (const item of items) expect(item).toBeInstanceOf(Object);
 }
 `);
 });
@@ -246,7 +284,7 @@ it("member guard through owner", () => {
 it("literal and static tables", () => {
   for (const value of [1, 2, 3]) expect(value).toBeGreaterThan(0);
   for (const testCase of CASES) expect(testCase.input).toBeGreaterThan(0);
-  for (const name of PRESET_NAMES) expect(name).toBeTruthy();
+  for (const name of PRESET_NAMES) expect(name).toBeInstanceOf(Object);
   const waiters = Array.from({ length: 8 }, () => waitForIdle());
   expect(waiters.every((waiter) => waiter === idle)).toBe(true);
 });
@@ -282,7 +320,7 @@ test("node:test helper guard", () => {
 it.each([1, 2])("each %i", (value) => {
   const items = expand(value);
   expect(items).toHaveLength(value);
-  for (const item of items) expect(item).toBeTruthy();
+  for (const item of items) expect(item).toBeInstanceOf(Object);
 });
 `);
 });

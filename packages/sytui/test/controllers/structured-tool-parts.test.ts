@@ -68,7 +68,6 @@ describe("StructuredToolPartController", () => {
     ).toMatchObject({ ok: true });
     expect(controller.append(output("output-1"))).toMatchObject({ ok: true });
     const inputPart = controller.partById("input-1");
-    expect(inputPart).toBeDefined();
     expect(structuredToolPartActions(defined(inputPart))).toMatchObject([
       { kind: "cancel", commandId: "tool-part.cancel", partId: "input-1", enabled: true },
     ]);

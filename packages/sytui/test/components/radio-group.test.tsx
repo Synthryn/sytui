@@ -63,12 +63,12 @@ describe("RadioGroup", () => {
 
   it("publishes a radiogroup named by its Label with its radios under it", async () => {
     const view = await mount(h(RadioGroup, null, h(Label, null, "Letters"), ...choices()));
-    expect(view.getByRole("radiogroup", { name: "Letters" })).toBeDefined();
+    view.getByRole("radiogroup", { name: "Letters" });
     const nodes = view.accessibility().nodes;
     const group = nodes.find((node) => node.role === "radiogroup");
     expect(radios(view)).toHaveLength(3);
     expect(radios(view).every((node) => node.parentId === group?.id)).toBe(true);
-    expect(view.getByRole("radio", { name: "Alpha" })).toBeDefined();
+    view.getByRole("radio", { name: "Alpha" });
   });
 
   it("selects on click and reports the value", async () => {
@@ -217,7 +217,7 @@ describe("RadioGroup", () => {
       ),
     );
     expect(log.at(-1)).toBe("horizontal");
-    expect(view.getByRole("radiogroup", { name: "Size", orientation: "horizontal" })).toBeDefined();
+    view.getByRole("radiogroup", { name: "Size", orientation: "horizontal" });
     expect(view.frame()).toMatch(/Alpha.*Beta/u);
   });
 
@@ -294,7 +294,7 @@ describe("RadioGroup", () => {
     );
     expect(log).toContain("true/true");
     expect(log).toContain("radio:true/true");
-    expect(view.getByText("Choose one")).toBeDefined();
+    view.getByText("Choose one");
     const group = view.accessibility().nodes.find((node) => node.role === "radiogroup");
     expect(group?.state).toMatchObject({ invalid: true, required: true });
   });
@@ -303,7 +303,7 @@ describe("RadioGroup", () => {
     const view = await mount(
       h(RadioGroup, { "aria-label": "Letters" }, h(Text, null, "Plain note"), ...choices()),
     );
-    expect(view.getByText("Plain note")).toBeDefined();
+    expect(view.getByText("Plain note")).toMatchObject({ text: "Plain note" });
   });
 
   it("a Radio outside a RadioGroup throws", async () => {
@@ -336,7 +336,7 @@ describe("RadioGroup", () => {
         children: (values) => h("text", null, `vertical-${values.orientation === "vertical"}`),
       }),
     );
-    expect(view.getByText("vertical-true")).toBeDefined();
+    expect(view.getByText("vertical-true")).toMatchObject({ text: "vertical-true" });
   });
 
   it("ends 100 rapid arrow presses on the right radio", async () => {
@@ -357,7 +357,10 @@ describe("RadioGroup", () => {
       await view.rerender(h("view", null, alternate[index % 2]));
     }
     await view.rerender(h("view", null, h(Controlled)));
-    expect(view.getByRole("radiogroup", { name: "Cycle" })).toBeDefined();
+    expect(view.getByRole("radiogroup", { name: "Cycle" })).toMatchObject({
+      role: "radiogroup",
+      name: "Cycle",
+    });
   });
 });
 
@@ -430,8 +433,11 @@ describe("Radio", () => {
         }),
       ),
     );
-    expect(view.getByRole("radio", { name: "Custom" })).toBeDefined();
+    expect(view.getByRole("radio", { name: "Custom" })).toMatchObject({
+      role: "radio",
+      name: "Custom",
+    });
     await view.user.press(at(view, "state-false"));
-    expect(at(view, "state-true")).toBeDefined();
+    at(view, "state-true");
   });
 });

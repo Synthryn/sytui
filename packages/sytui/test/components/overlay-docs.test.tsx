@@ -44,8 +44,7 @@ describe("dialog footer", () => {
   it("closes with a one-row button that does not stretch", async () => {
     const view = await mount(h(dialogDoc.Demo), { columns: 60, rows: 16 });
     await view.user.press(view.getByText("Discard"));
-    const button = view.getByRole("button", { name: "Keep editing" });
-    expect(button).toBeDefined();
+    view.getByRole("button", { name: "Keep editing" });
     expect(boxOf("button").height).toBeLessThanOrEqual(3);
   });
 });

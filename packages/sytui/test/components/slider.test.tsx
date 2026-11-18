@@ -103,8 +103,8 @@ describe("Slider", () => {
         h(SliderTrack, null, h(SliderThumb)),
       ),
     );
-    expect(view.getByRole("slider", { name: "Opacity" })).toBeDefined();
-    expect(view.getByRole("group", { name: "Opacity" })).toBeDefined();
+    view.getByRole("slider", { name: "Opacity" });
+    view.getByRole("group", { name: "Opacity" });
     expect(value(view)).toBe("25%");
     expect(view.queryByText("25%")).not.toBeNull();
   });
@@ -126,7 +126,7 @@ describe("Slider", () => {
       onChangeEnd: (next) => ends.push(next),
     });
     await view.user.keyboard("{Tab}");
-    expect(getFocused()?.id).toBeDefined();
+    expect(getFocused()).not.toBeNull();
     await view.user.keyboard("{ArrowRight}");
     expect(value(view)).toBe("55");
     await view.user.keyboard("{ArrowLeft}{ArrowLeft}");
@@ -171,8 +171,8 @@ describe("Slider", () => {
 
   it("a vertical slider runs bottom-up: ArrowUp raises and a press low on the track is low", async () => {
     const { view, rect } = await open({ defaultValue: 50, orientation: "vertical" });
-    expect(view.getByRole("slider", { name: "Volume", orientation: "vertical" })).toBeDefined();
-    expect(view.getByRole("group", { name: "Volume" })).toBeDefined();
+    view.getByRole("slider", { name: "Volume", orientation: "vertical" });
+    view.getByRole("group", { name: "Volume" });
     await view.user.keyboard("{Tab}{ArrowUp}");
     expect(value(view)).toBe("51");
     const { column, row, height } = rect();
@@ -298,8 +298,8 @@ describe("Slider", () => {
       ),
       { columns: 101, rows: 6 },
     );
-    expect(view.getByRole("slider", { name: "Minimum" })).toBeDefined();
-    expect(view.getByRole("slider", { name: "Maximum" })).toBeDefined();
+    view.getByRole("slider", { name: "Minimum" });
+    view.getByRole("slider", { name: "Maximum" });
     expect(thumbNodes(view).map((node) => node.value)).toEqual(["20", "80"]);
     const rect = placed(track);
     await view.user.pointer({ column: 70, row: rect.row, action: "down" });

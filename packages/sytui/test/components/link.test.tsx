@@ -34,7 +34,7 @@ describe("Link", () => {
     const view = await mount(
       h(Link, { onPress: (event) => presses.push(event.pointerType) }, "Docs"),
     );
-    expect(view.getByRole("link", { name: "Docs" })).toBeDefined();
+    view.getByRole("link", { name: "Docs" });
     await view.user.keyboard("{Enter}");
     await view.user.keyboard(" ");
     await view.user.keyboard("{Space}");
@@ -75,10 +75,10 @@ describe("Link", () => {
       h("view", { className: "flex-col" }, stop("lead"), h(Link, { children: ringText })),
     );
     await view.user.keyboard("{Tab}");
-    expect(view.getByText("focused-visible")).toBeDefined();
+    view.getByText("focused-visible");
     await view.user.keyboard("{Tab}");
     await view.user.press(view.getByText("idle"));
-    expect(view.getByText("focused")).toBeDefined();
+    view.getByText("focused");
     expect(view.queryByText("focused-visible")).toBeNull();
   });
 

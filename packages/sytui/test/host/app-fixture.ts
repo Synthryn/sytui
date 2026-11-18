@@ -358,7 +358,7 @@ export async function settlementTailCallbackRepaint(): Promise<{
     const refresh = app.requestRender();
     series = parents.get(refresh);
     pending.push(Promise.allSettled([refresh]));
-    expect(series).toBeDefined();
+    expect(series).toBeInstanceOf(Promise);
     await awaitWithTimeout(firstWriteStarted.promise, release);
     const dispatch = state.interaction.dispatchAsync({
       type: "key",

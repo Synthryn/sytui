@@ -18,14 +18,20 @@ describe("Heading", () => {
 
   it("publishes the heading role named by its text", async () => {
     const view = await mount(h(Heading, { level: 1 }, "Settings"));
-    expect(view.getByRole("heading", { name: "Settings" })).toBeDefined();
+    expect(view.getByRole("heading", { name: "Settings" })).toMatchObject({
+      role: "heading",
+      name: "Settings",
+    });
   });
 
   it("takes className and children as functions of the render values", async () => {
     const view = await mount(
       h(Heading, { className: () => "text-primary", children: () => "Computed" }),
     );
-    expect(view.getByRole("heading", { name: "Computed" })).toBeDefined();
+    expect(view.getByRole("heading", { name: "Computed" })).toMatchObject({
+      role: "heading",
+      name: "Computed",
+    });
   });
 
   it("merges props from HeadingContext, the component's own props winning", async () => {
@@ -37,8 +43,14 @@ describe("Heading", () => {
         h(Heading, null, "Own"),
       ),
     );
-    expect(view.getByRole("heading", { name: "From context" })).toBeDefined();
-    expect(view.getByRole("heading", { name: "Own" })).toBeDefined();
+    expect(view.getByRole("heading", { name: "From context" })).toMatchObject({
+      role: "heading",
+      name: "From context",
+    });
+    expect(view.getByRole("heading", { name: "Own" })).toMatchObject({
+      role: "heading",
+      name: "Own",
+    });
   });
 });
 
@@ -51,7 +63,7 @@ describe("Heading slots", () => {
         h(Heading, { slot: "title" }),
       ),
     );
-    expect(view.getByRole("heading", { name: "Slotted" })).toBeDefined();
+    view.getByRole("heading", { name: "Slotted" });
     await expect(
       mount(h(HeadingContext.Provider, { value: { slots: { title: {} } } }, h(Heading, null, "x"))),
     ).rejects.toThrow(/Invalid slot/u);

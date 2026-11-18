@@ -141,7 +141,7 @@ describe("DateRangePicker behaviour", () => {
       await view.user.keyboard("{Alt+ArrowDown}");
       await pressText(view, "16");
       expect(seen).toEqual([]);
-      expect(view.getByRole("dialog")).toBeDefined();
+      view.getByRole("dialog");
       await pressText(view, "19");
       expect(seen).toEqual(["2026-06-16..2026-06-19"]);
       expect(view.queryByRole("dialog")).toBeNull();
@@ -408,7 +408,7 @@ describe("DateRangePicker behaviour", () => {
         }),
         SIZE,
       );
-      expect(view.getByRole("dialog")).toBeDefined();
+      view.getByRole("dialog");
       await view.user.keyboard("{Escape}");
       expect(asked).toEqual([false]);
     });
@@ -435,7 +435,7 @@ describe("DateRangePicker behaviour", () => {
       await view.user.keyboard("{Tab}{Tab}{Tab}");
       expect(firstLine(view)).toMatch(/\s+(-\s+)?\[6\]\/12\/2026$/u);
       await view.user.keyboard("{Alt+ArrowDown}");
-      expect(view.getByRole("dialog")).toBeDefined();
+      view.getByRole("dialog");
       await view.user.keyboard("{Escape}");
       expect(view.queryByRole("dialog")).toBeNull();
       expect(firstLine(view)).toMatch(/\s+(-\s+)?\[6\]\/12\/2026$/u);
@@ -474,7 +474,7 @@ describe("DateRangePicker behaviour", () => {
         SIZE,
       );
       await view.user.keyboard("{Alt+ArrowDown}");
-      expect(view.getByRole("dialog", { name: "לוח שנה Stay" })).toBeDefined();
+      view.getByRole("dialog", { name: "לוח שנה Stay" });
       await view.user.keyboard("{Enter}");
       await view.user.keyboard("{ArrowLeft}{ArrowLeft}{Enter}");
       expect(seen).toEqual(["2026-06-10..2026-06-12"]);

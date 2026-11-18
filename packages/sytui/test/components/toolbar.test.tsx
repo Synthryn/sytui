@@ -37,8 +37,8 @@ describe("Toolbar", () => {
 
   it("publishes a named toolbar that parents its controls", async () => {
     const view = await mount(h(Toolbar, { "aria-label": "Tools" }, ...buttons()));
-    expect(view.getByRole("toolbar", { name: "Tools" })).toBeDefined();
-    expect(view.getByRole("toolbar", { name: "Tools", orientation: "horizontal" })).toBeDefined();
+    view.getByRole("toolbar", { name: "Tools" });
+    view.getByRole("toolbar", { name: "Tools", orientation: "horizontal" });
     const nodes = view.accessibility().nodes;
     const toolbar = nodes.find((node) => node.role === "toolbar");
     expect(nodes.filter((node) => node.parentId === toolbar?.id)).toHaveLength(3);
@@ -58,7 +58,7 @@ describe("Toolbar", () => {
     const view = await mount(
       page(h(Toolbar, { "aria-label": "T", orientation: "vertical" }, ...buttons())),
     );
-    expect(view.getByRole("toolbar", { name: "T", orientation: "vertical" })).toBeDefined();
+    view.getByRole("toolbar", { name: "T", orientation: "vertical" });
     expect(await focusAfter(view, "{Tab}")).toBe("a");
     expect(await focusAfter(view, "{ArrowDown}")).toBe("b");
     expect(await focusAfter(view, "{ArrowRight}")).toBe("b");
@@ -144,7 +144,7 @@ describe("Toolbar", () => {
       ),
     );
     expect(seen.at(-1)).toBe("vertical");
-    expect(view.getByRole("toolbar", { name: "From context" })).toBeDefined();
+    view.getByRole("toolbar", { name: "From context" });
   });
 
   it("survives 200 rapid arrow keys with the right final focus", async () => {

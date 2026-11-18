@@ -40,7 +40,7 @@ it("useAction answers from the commit that mounts the component and refuses afte
   try {
     render(rows([1, 2]));
     const first = environment.actionRegistry.getHandler("row.1.open");
-    expect(first).toBeDefined();
+    expect(first).toBeInstanceOf(Function);
     await first?.(context("row.1.open"));
     render(rows([2]));
     // A frame that still showed row 1 can route to it: the owner is gone, so it is refused.
@@ -82,7 +82,7 @@ it("useAction runs the latest handler without re-registering when it changes", a
 it("useAction is retired with the environment", () => {
   const { environment, harness, render } = mount();
   render(<Row id={1} onOpen={() => undefined} />);
-  expect(environment.actionRegistry.getHandler("row.1.open")).toBeDefined();
+  expect(environment.actionRegistry.getHandler("row.1.open")).toBeInstanceOf(Function);
   harness.root.unmount();
   environment.dispose();
   expect(environment.actionRegistry.getHandler("row.1.open")).toBeUndefined();
