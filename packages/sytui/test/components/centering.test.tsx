@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { Button, ToggleButton } from "../../src/components/index.ts";
 import calendarDoc from "../../../../showcase/src/docs/calendar/calendar.doc.tsx";
 import { Checkbox } from "../../src/components/checkbox/checkbox.ts";
+import rangeCalendarDoc from "../../../../showcase/src/docs/range-calendar/range-calendar.doc.tsx";
 import swatchDoc from "../../../../showcase/src/docs/color-swatch-picker/color-swatch-picker.doc.tsx";
 import datePickerDoc from "../../../../showcase/src/docs/date-picker/date-picker.doc.tsx";
 import { ListBox, ListBoxItem } from "../../src/components/list-box/index.ts";
@@ -89,11 +90,21 @@ describe("centred content", () => {
     expect(Math.abs(heading.column + heading.width / 2 - gridMiddle)).toBeLessThanOrEqual(1);
   });
 
-  it("a calendar day cell is as square as a 1 to 2 cell allows, so a selection is a circle", async () => {
+  it("a calendar day is one row: a lone selected day is a disc of two cells, the others span four", async () => {
     await mount(h(calendarDoc.Demo));
-    expect(boxes("gridcell").map((cell) => cell.width / cell.height)).toEqual(
-      boxes("gridcell").map(() => 2),
-    );
+    const cells = boxes("gridcell");
+    expect(new Set(cells.map((cell) => cell.height))).toEqual(new Set([1]));
+    expect(cells.filter((cell) => cell.width === 2)).toHaveLength(1);
+    expect(cells.filter((cell) => cell.width === 4)).toHaveLength(cells.length - 1);
+  });
+
+  it("a range's band is one row on the row of its day numbers, so both share a centre line", async () => {
+    const view = await mount(h(rangeCalendarDoc.Demo));
+    const band = must(boxes("gridcell")[8], "June 8");
+    const numbers = find(view, "8");
+    expect(band.height).toBe(1);
+    expect(numbers.row).toBe(band.row);
+    expect(find(view, "12").row).toBe(band.row);
   });
 
   it("a calendar day is centred in its cell", async () => {
