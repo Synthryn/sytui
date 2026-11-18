@@ -132,7 +132,7 @@ function Sidebar(props: {
       className="flex flex-col"
     >
       <Link
-        aria-current={doc.slug === props.slug ? "page" : undefined}
+        {...(doc.slug === props.slug ? { "aria-current": "page" } : {})}
         onPress={() => props.open(doc)}
         onKeyDown={props.pageKey}
         className={({ isCurrent, isHovered, isFocusVisible }) =>
@@ -418,7 +418,13 @@ function PageBody(props: {
   const { doc, mode } = props;
   if (doc === undefined) return null;
   if (!("Page" in doc)) {
-    return <DocPage doc={doc} clipboard={props.clipboard} cells={props.cells} />;
+    return (
+      <DocPage
+        doc={doc}
+        cells={props.cells}
+        {...(props.clipboard === undefined ? {} : { clipboard: props.clipboard })}
+      />
+    );
   }
   return (
     <AppPageView

@@ -14,6 +14,7 @@ import {
   type InputInteractionCommandHandler,
   type InputEvent,
 } from "../../src/host/index.ts";
+import { omitUndefined } from "../../src/runtime/optional.ts";
 
 const escape = String.fromCharCode(0x1b);
 
@@ -96,14 +97,16 @@ function keyboardHostFixture(
       seen.push(event.kind);
     }),
   ).toMatchObject({ ok: true });
-  const host = new InputInteractionHost({
-    commands,
-    dispatcher,
-    focus,
-    hitTester,
-    onCommand: overrides.onCommand,
-    onCommandAsync: overrides.onCommandAsync,
-  });
+  const host = new InputInteractionHost(
+    omitUndefined({
+      commands,
+      dispatcher,
+      focus,
+      hitTester,
+      onCommand: overrides.onCommand,
+      onCommandAsync: overrides.onCommandAsync,
+    }),
+  );
   return { commands, focus, host, seen };
 }
 

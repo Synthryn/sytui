@@ -12,7 +12,7 @@ export interface InputInteractionRegistries {
   readonly focus: FocusManager;
   readonly hitTester: HitTester;
   /** The application's preferred focus target, read at each publication. */
-  readonly defaultFocusTarget?: (() => bigint | null) | undefined;
+  readonly defaultFocusTarget?: () => bigint | null;
 }
 
 /**

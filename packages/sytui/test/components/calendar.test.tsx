@@ -25,6 +25,7 @@ import { I18nProvider } from "../../src/components/shared/i18n.ts";
 import doc from "../../../../showcase/src/docs/calendar/calendar.doc.tsx";
 import { defineLeafCells } from "./matrix.ts";
 import { mount, unmountAll, type Mounted } from "./support.ts";
+import { omitUndefined } from "../../src/runtime/optional.ts";
 
 /** The focused cell shows in brackets: `isFocused` is the host's focus, so this reads real focus. */
 const marked: CalendarCellProps["children"] = ({ isFocused, formattedDate }) =>
@@ -440,7 +441,7 @@ describe("Calendar", () => {
     const outside: string[] = [];
     const view = await mount(
       calendar(
-        { defaultValue: undefined },
+        omitUndefined({ defaultValue: undefined }),
         grid(
           {},
           {

@@ -276,18 +276,20 @@ export function assembleNodeTerminalApp<State, Root>(
   seedExplicitCapabilities(capabilities, route, selection, environment, terminalOwnership);
   const parser = createAssemblyParser(route.routeGeneration, options.parserLimits);
   const writer = new SerializedWriter(stdio.sink);
-  const session = new TerminalSession(omitUndefined({
-    externalOutputMode: screen.externalOutputMode,
-    footerHeight: screen.footerHeight,
-    initialModes: defaultInitialModes(selection, rawMode, hostModes),
-    modes: stdio.modes,
-    parser,
-    routeGeneration: route.routeGeneration,
-    screenMode: screen.screenMode,
-    surfaceId: options.surfaceId ?? "sytui-node-terminal",
-    terminalDimensions: dimensions,
-    writer,
-  }));
+  const session = new TerminalSession(
+    omitUndefined({
+      externalOutputMode: screen.externalOutputMode,
+      footerHeight: screen.footerHeight,
+      initialModes: defaultInitialModes(selection, rawMode, hostModes),
+      modes: stdio.modes,
+      parser,
+      routeGeneration: route.routeGeneration,
+      screenMode: screen.screenMode,
+      surfaceId: options.surfaceId ?? "sytui-node-terminal",
+      terminalDimensions: dimensions,
+      writer,
+    }),
+  );
   sessionRef.current = session;
   const probes = createProbeBroker(capabilities);
   const host = createHost({
@@ -315,18 +317,20 @@ export function assembleNodeTerminalApp<State, Root>(
     explicitDimensions === null
       ? () => refreshStandardViewport(stdio.handle, interaction, route.routeGeneration)
       : undefined;
-  const app = createTerminalApp(omitUndefined({
-    ...(beforeInitialRender === undefined ? {} : { beforeInitialRender }),
-    environment,
-    host,
-    interaction,
-    profile: resolveProfile(options.profile, selection),
-    renderRoot: options.renderRoot,
-    resourceProfile: options.resourceProfile,
-    session,
-    source: options.source,
-    styleEnvironment: options.styleEnvironment,
-  }));
+  const app = createTerminalApp(
+    omitUndefined({
+      ...(beforeInitialRender === undefined ? {} : { beforeInitialRender }),
+      environment,
+      host,
+      interaction,
+      profile: resolveProfile(options.profile, selection),
+      renderRoot: options.renderRoot,
+      resourceProfile: options.resourceProfile,
+      session,
+      source: options.source,
+      styleEnvironment: options.styleEnvironment,
+    }),
+  );
   return Object.freeze({
     adapter,
     app,
@@ -374,17 +378,19 @@ function assembleAdvancedTerminalApp<State, Root>(
     session: advanced.session,
     teardown: advanced.teardown,
   });
-  const app = createTerminalApp(omitUndefined({
-    environment,
-    host,
-    interaction,
-    profile: advanced.profile,
-    renderRoot: options.renderRoot,
-    resourceProfile: options.resourceProfile,
-    session: advanced.session,
-    source: options.source,
-    styleEnvironment: options.styleEnvironment,
-  }));
+  const app = createTerminalApp(
+    omitUndefined({
+      environment,
+      host,
+      interaction,
+      profile: advanced.profile,
+      renderRoot: options.renderRoot,
+      resourceProfile: options.resourceProfile,
+      session: advanced.session,
+      source: options.source,
+      styleEnvironment: options.styleEnvironment,
+    }),
+  );
   return Object.freeze({
     adapter: advanced.adapter,
     app,
@@ -506,45 +512,47 @@ function createStandardTerminalBoundary<State, Root>(
   const jobControl =
     !nativeOwnership && options.jobControl === true && selection.kind === "posix-tty";
   const sessionRef = { current: null as TerminalSession | null };
-  const stdio = createStdioTerminal(omitUndefined({
-    dimensions,
-    input,
-    ...(options.inputOwnership === undefined ? {} : { inputOwnership: options.inputOwnership }),
-    inputIsTTY: environment.inputIsTTY,
-    modes: hostModes,
-    output,
-    outputIsTTY: environment.outputIsTTY,
-    screenMode: options.screenMode,
-    footerHeight: options.footerHeight,
-    externalOutputMode: options.externalOutputMode,
-    rawMode,
-    ...(resizeSource === undefined ? {} : { resizeSource }),
-    surfaceId: options.surfaceId ?? "sytui-node-terminal",
-    ...(options.signalSource === undefined ? {} : { signalSource: options.signalSource }),
-    ...(options.jobControlSource === undefined
-      ? {}
-      : { jobControlSource: options.jobControlSource }),
-    ...(jobControl
-      ? {
-          jobControl: true,
-          jobControlResume: () => {
-            const current = requireJobControlSession(sessionRef.current);
-            const report = current.resumeSync();
-            const error = report.errors[0];
-            if (error !== undefined) throw error;
-            options.jobControlResume?.();
-          },
-          jobControlStop: () => {
-            const current = requireJobControlSession(sessionRef.current);
-            const report = current.suspendSync();
-            const error = report.errors[0];
-            if (error !== undefined) throw error;
-            options.jobControlSuspended?.();
-            options.jobControlStop?.();
-          },
-        }
-      : {}),
-  }));
+  const stdio = createStdioTerminal(
+    omitUndefined({
+      dimensions,
+      input,
+      ...(options.inputOwnership === undefined ? {} : { inputOwnership: options.inputOwnership }),
+      inputIsTTY: environment.inputIsTTY,
+      modes: hostModes,
+      output,
+      outputIsTTY: environment.outputIsTTY,
+      screenMode: options.screenMode,
+      footerHeight: options.footerHeight,
+      externalOutputMode: options.externalOutputMode,
+      rawMode,
+      ...(resizeSource === undefined ? {} : { resizeSource }),
+      surfaceId: options.surfaceId ?? "sytui-node-terminal",
+      ...(options.signalSource === undefined ? {} : { signalSource: options.signalSource }),
+      ...(options.jobControlSource === undefined
+        ? {}
+        : { jobControlSource: options.jobControlSource }),
+      ...(jobControl
+        ? {
+            jobControl: true,
+            jobControlResume: () => {
+              const current = requireJobControlSession(sessionRef.current);
+              const report = current.resumeSync();
+              const error = report.errors[0];
+              if (error !== undefined) throw error;
+              options.jobControlResume?.();
+            },
+            jobControlStop: () => {
+              const current = requireJobControlSession(sessionRef.current);
+              const report = current.suspendSync();
+              const error = report.errors[0];
+              if (error !== undefined) throw error;
+              options.jobControlSuspended?.();
+              options.jobControlStop?.();
+            },
+          }
+        : {}),
+    }),
+  );
   return Object.freeze({
     hostModes,
     rawMode,

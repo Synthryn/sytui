@@ -213,25 +213,27 @@ export class NativeFacadeRuntime<State> {
       disposing: () => this.disposing,
       directEvents: this.source.direct.events,
     });
-    this.resizeNativeInput = createNativeFacadeResizeHandler(omitUndefinedFor({
-      committedViewport: this.committedViewport,
-      disposed: () => this.disposed,
-      disposing: () => this.disposing,
-      directEvents: this.source.direct.events,
-      interaction: this.interaction,
-      notifySourceCommit: (source) => this.notifySourceCommit?.(source),
-      routeGeneration: this.routeGeneration,
-      renderDimensions: options.renderDimensions,
-      session: () => this.session,
-      setCommittedViewportEpoch: (epoch) => {
-        this.committedViewportEpoch = epoch;
-      },
-      setViewportEpoch: (epoch) => {
-        this.viewportEpoch = epoch;
-      },
-      viewport: this.viewport,
-      viewportEpoch: () => this.viewportEpoch,
-    }));
+    this.resizeNativeInput = createNativeFacadeResizeHandler(
+      omitUndefinedFor({
+        committedViewport: this.committedViewport,
+        disposed: () => this.disposed,
+        disposing: () => this.disposing,
+        directEvents: this.source.direct.events,
+        interaction: this.interaction,
+        notifySourceCommit: (source) => this.notifySourceCommit?.(source),
+        routeGeneration: this.routeGeneration,
+        renderDimensions: options.renderDimensions,
+        session: () => this.session,
+        setCommittedViewportEpoch: (epoch) => {
+          this.committedViewportEpoch = epoch;
+        },
+        setViewportEpoch: (epoch) => {
+          this.viewportEpoch = epoch;
+        },
+        viewport: this.viewport,
+        viewportEpoch: () => this.viewportEpoch,
+      }),
+    );
     this.failureSignal = new Promise<never>((_resolve, reject) => {
       this.rejectFailure = reject;
     });

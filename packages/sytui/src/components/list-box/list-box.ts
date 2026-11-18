@@ -206,17 +206,20 @@ function ListBoxBody<T>(
   const { props: merged, state, virtual } = props;
   const { direction } = useLocale();
   const orientation = merged.orientation ?? "vertical";
-  const behavior = useListBehavior(state, omitUndefined({
-    orientation,
-    autoFocus: merged.autoFocus,
-    shouldFocusWrap: merged.shouldFocusWrap,
-    escapeKeyBehavior: merged.escapeKeyBehavior,
-    disallowTypeAhead: merged.disallowTypeAhead,
-    disallowSelectAll: merged.disallowSelectAll,
-    disabledBehavior: merged.disabledBehavior,
-    ref: props.forwardedRef,
-    itemLayout: virtual?.itemLayout,
-  }));
+  const behavior = useListBehavior(
+    state,
+    omitUndefined({
+      orientation,
+      autoFocus: merged.autoFocus,
+      shouldFocusWrap: merged.shouldFocusWrap,
+      escapeKeyBehavior: merged.escapeKeyBehavior,
+      disallowTypeAhead: merged.disallowTypeAhead,
+      disallowSelectAll: merged.disallowSelectAll,
+      disabledBehavior: merged.disabledBehavior,
+      ref: props.forwardedRef,
+      itemLayout: virtual?.itemLayout,
+    }),
+  );
   const manager = useLiveManager(state.selectionManager);
   const dnd = useListDnd(state, behavior, {
     hooks: merged.dragAndDropHooks,

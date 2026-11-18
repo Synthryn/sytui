@@ -16,6 +16,7 @@ import {
   type NativeInputAdmission,
   type NativeInputRecord,
 } from "../../src/host/index.ts";
+import { omitUndefined } from "../../src/runtime/optional.ts";
 
 const viewport = Object.freeze({ columns: 80, rows: 24 });
 
@@ -162,13 +163,13 @@ function commitContext(
   rootEpoch: string,
   targetBindings: NativeCommitContext["targetBindings"],
 ): NativeCommitContext {
-  return {
+  return omitUndefined({
     sessionGeneration: "1",
     sceneRevision,
     rootEpoch,
     ...viewport,
     targetBindings,
-  };
+  });
 }
 
 function waitForCommit(session: ReturnType<typeof createNativeSession>, transaction: string): void {

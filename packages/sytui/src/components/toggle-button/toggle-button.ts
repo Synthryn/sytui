@@ -65,11 +65,13 @@ const TOGGLE_BUTTON_CLASS_NAME = `relative flex w-fit shrink-0 rounded-lg ${CONT
 export function ToggleButton(props: ToggleButtonProps): ReactElement {
   const [merged, ref] = useContextProps(props, props.ref, ToggleButtonContext);
   const group = useContext(ToggleGroupStateContext);
-  const own = useToggleState(omitUndefined({
-    isSelected: merged.isSelected,
-    defaultSelected: merged.defaultSelected,
-    onChange: merged.onChange,
-  }));
+  const own = useToggleState(
+    omitUndefined({
+      isSelected: merged.isSelected,
+      defaultSelected: merged.defaultSelected,
+      onChange: merged.onChange,
+    }),
+  );
   if (group !== null && merged.id === undefined) {
     throw new Error("A ToggleButton inside a ToggleButtonGroup needs an `id`.");
   }

@@ -7,6 +7,7 @@ import { run } from "../src/index.ts";
 import { createHostedApp } from "../src/react-app.ts";
 import { appOptions, TestInput, TestOutput } from "./public-facade-fixtures.ts";
 import type { SytuiTheme } from "../src/public-types-style.ts";
+import { omitUndefined } from "../src/runtime/optional.ts";
 
 const Throws = (): never => {
   throw new Error("secret-token missing required semantic tokens: canvas");
@@ -24,12 +25,13 @@ async function reactFailure(
   theme: StyleTheme,
   element: Parameters<typeof createHostedApp>[0]["element"] = createElement("text", null, "ready"),
 ): Promise<unknown> {
-  const options = {
+  const options = omitUndefined({
     advanced: appOptions(new TestInput(), new TestOutput()).advanced,
     theme: runtimeTheme(theme),
-  };
+  });
   let failure: unknown = null;
-  const app = operation === "start" ? createHostedApp({ ...options, element }) : null;
+  const app =
+    operation === "start" ? createHostedApp(omitUndefined({ ...options, element })) : null;
   try {
     if (app === null) await run(element, options).waitUntilExit();
     else await app.start();

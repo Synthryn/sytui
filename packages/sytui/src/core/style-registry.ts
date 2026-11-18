@@ -226,8 +226,8 @@ export interface StyleExtensionRange {
 export type StylePropertyReference =
   | number
   | string
-  | Readonly<{ readonly id: number; readonly name?: never }>
-  | Readonly<{ readonly id?: never; readonly name: string }>;
+  | Readonly<{ readonly id: number; readonly name?: undefined }>
+  | Readonly<{ readonly id?: undefined; readonly name: string }>;
 
 /** One utility name/pattern admitted by the native extension registry. */
 interface StyleUtilityRegistration {
@@ -292,8 +292,8 @@ export interface StylePropertyMetadata {
 
 /** Normalized property metadata retains the same one-defined-identity shape. */
 export type StylePropertyReferenceMetadata =
-  | Readonly<{ readonly id: number; readonly name?: never }>
-  | Readonly<{ readonly id?: never; readonly name: string }>;
+  | Readonly<{ readonly id: number; readonly name?: undefined }>
+  | Readonly<{ readonly id?: undefined; readonly name: string }>;
 
 export interface StyleUtilityMetadata {
   readonly name: string;

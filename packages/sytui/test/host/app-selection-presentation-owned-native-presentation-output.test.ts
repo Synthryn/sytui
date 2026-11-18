@@ -249,7 +249,7 @@ describe("same-owner native authority presentation", () => {
     const candidate = modalEvidence("2");
     const changed = {
       ...candidate,
-      hitRegions: candidate.hitRegions?.map((region) => ({
+      hitRegions: (candidate.hitRegions ?? []).map((region) => ({
         ...region,
         rect: { ...region.rect, column: region.rect.column + 1 },
       })),

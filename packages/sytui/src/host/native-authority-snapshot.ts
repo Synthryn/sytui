@@ -472,49 +472,51 @@ function events(
           : stringArray(entry.modifiers, "native event modifiers", artifactPath, invalidArtifact);
       const targetGeneration = optional("target_generation") ?? optional("targetGeneration");
       const callbackToken = optional("callback_token") ?? optional("callbackToken");
-      return Object.freeze(omitUndefined({
-        callbackToken,
-        kind: requiredString(entry.kind, "native event kind", artifactPath, invalidArtifact),
-        key: optional("key"),
-        modifiers,
-        sequence: requiredString(
-          entry.sequence,
-          "native event sequence",
-          artifactPath,
-          invalidArtifact,
-        ),
-        targetId: optional("target_id") || optional("targetId") || undefined,
-        actionId: optional("action_id") || optional("actionId") || undefined,
-        commandId: optional("command_id") || optional("commandId") || undefined,
-        inputRoute: optional("input_route") || optional("inputRoute") || undefined,
-        outcome: optional("outcome") || undefined,
-        registration: optional("registration"),
-        targetGeneration,
-        sessionGeneration: requiredString(
-          entry.session_generation ?? entry.sessionGeneration,
-          "native event session generation",
-          artifactPath,
-          invalidArtifact,
-        ),
-        sceneRevision: requiredString(
-          entry.scene_revision ?? entry.sceneRevision,
-          "native event scene revision",
-          artifactPath,
-          invalidArtifact,
-        ),
-        rootEpoch: requiredString(
-          entry.root_epoch ?? entry.rootEpoch,
-          "native event root epoch",
-          artifactPath,
-          invalidArtifact,
-        ),
-        routeGeneration: requiredString(
-          entry.route_generation ?? entry.routeGeneration,
-          "native event route generation",
-          artifactPath,
-          invalidArtifact,
-        ),
-      }));
+      return Object.freeze(
+        omitUndefined({
+          callbackToken,
+          kind: requiredString(entry.kind, "native event kind", artifactPath, invalidArtifact),
+          key: optional("key"),
+          modifiers,
+          sequence: requiredString(
+            entry.sequence,
+            "native event sequence",
+            artifactPath,
+            invalidArtifact,
+          ),
+          targetId: optional("target_id") || optional("targetId") || undefined,
+          actionId: optional("action_id") || optional("actionId") || undefined,
+          commandId: optional("command_id") || optional("commandId") || undefined,
+          inputRoute: optional("input_route") || optional("inputRoute") || undefined,
+          outcome: optional("outcome") || undefined,
+          registration: optional("registration"),
+          targetGeneration,
+          sessionGeneration: requiredString(
+            entry.session_generation ?? entry.sessionGeneration,
+            "native event session generation",
+            artifactPath,
+            invalidArtifact,
+          ),
+          sceneRevision: requiredString(
+            entry.scene_revision ?? entry.sceneRevision,
+            "native event scene revision",
+            artifactPath,
+            invalidArtifact,
+          ),
+          rootEpoch: requiredString(
+            entry.root_epoch ?? entry.rootEpoch,
+            "native event root epoch",
+            artifactPath,
+            invalidArtifact,
+          ),
+          routeGeneration: requiredString(
+            entry.route_generation ?? entry.routeGeneration,
+            "native event route generation",
+            artifactPath,
+            invalidArtifact,
+          ),
+        }),
+      );
     }),
   );
 }

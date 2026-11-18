@@ -11,6 +11,7 @@ import {
   type InputInteractionKeyHandler,
   type InputEvent,
 } from "../../src/host/index.ts";
+import { omitUndefined } from "../../src/runtime/optional.ts";
 
 const escape = String.fromCharCode(0x1b);
 
@@ -43,7 +44,9 @@ function keyHostFixture(onKey?: InputInteractionKeyHandler) {
     ).toMatchObject({ ok: true });
   }
   expect(focus.registerScope({ id: "main", nodeIds: [2n, 3n] })).toMatchObject({ ok: true });
-  const host = new InputInteractionHost({ commands, dispatcher, focus, hitTester, onKey });
+  const host = new InputInteractionHost(
+    omitUndefined({ commands, dispatcher, focus, hitTester, onKey }),
+  );
   return { focus, host };
 }
 

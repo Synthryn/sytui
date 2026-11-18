@@ -128,7 +128,9 @@ export interface TerminalAppHostEnvironment {
  */
 export function createFacadeInteractionHost(
   /** `undefined` clears an inherited callback. */
-  options: { [K in keyof InputInteractionHostOptions]?: InputInteractionHostOptions[K] | undefined } = {},
+  options: {
+    [K in keyof InputInteractionHostOptions]?: InputInteractionHostOptions[K] | undefined;
+  } = {},
   viewport: Readonly<{ readonly columns: number; readonly rows: number }> = {
     columns: 80,
     rows: 24,

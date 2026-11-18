@@ -28,6 +28,7 @@ import {
   type TerminalAppRenderResult,
 } from "../../src/host/index.ts";
 import { frame } from "./frame-fixture.ts";
+import { omitUndefined } from "../../src/runtime/optional.ts";
 const HASH = "a".repeat(64);
 const NEVER = new Promise<void>(() => undefined);
 type FixtureRead =
@@ -237,15 +238,17 @@ export function fixture(options: FixtureOptions = {}): AppFixture {
       },
     ]).ok,
   ).toBe(true);
-  const interaction = new InputInteractionHost({
-    commands,
-    dispatcher,
-    focus,
-    hitTester,
-    onCommand: options.onCommand,
-    onCommandAsync: options.onCommandAsync,
-    onKey: options.onKey,
-  });
+  const interaction = new InputInteractionHost(
+    omitUndefined({
+      commands,
+      dispatcher,
+      focus,
+      hitTester,
+      onCommand: options.onCommand,
+      onCommandAsync: options.onCommandAsync,
+      onKey: options.onKey,
+    }),
+  );
   const frames: string[] = [];
   const app = createTerminalApp({
     ...(options.beforeHostClose === undefined ? {} : { beforeHostClose: options.beforeHostClose }),

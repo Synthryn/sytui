@@ -16,6 +16,7 @@ import {
   type UIChild,
   type UIElement,
 } from "../../src/jsx/index.ts";
+import { omitUndefined } from "../../src/runtime/optional.ts";
 
 type ProbeProps = Readonly<{ readonly label?: string; readonly children?: UIChild }>;
 
@@ -30,7 +31,7 @@ function createKeyProbe(): Readonly<{
   const received: { current: ProbeProps | null } = { current: null };
   const component = (props: ProbeProps): UIElement => {
     received.current = props;
-    return View({ label: "probe", children: props.children });
+    return View(omitUndefined({ label: "probe", children: props.children }));
   };
   return { component, received };
 }

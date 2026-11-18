@@ -17,6 +17,7 @@ import {
   type SectionNodeProps,
 } from "../../src/components/shared/collections/index.ts";
 import { toIntrinsicProps } from "../../src/components/shared/props-render.ts";
+import { omitUndefined } from "../../src/runtime/optional.ts";
 
 export { Collection, Header };
 
@@ -102,25 +103,27 @@ function HarnessOption(props: {
 /** A minimal listbox over the F1 pieces: builder, keyboard delegate, selection manager, typeahead. */
 export function HarnessListBox(props: HarnessListBoxProps): ReactElement {
   const source = useCollectionSource<HarnessData>(props);
-  const state = useListState<HarnessData>({
-    ...source,
-    selectionMode: props.selectionMode ?? "single",
-    ...(props.selectionBehavior === undefined
-      ? {}
-      : { selectionBehavior: props.selectionBehavior }),
-    ...(props.selectedKeys === undefined ? {} : { selectedKeys: props.selectedKeys }),
-    ...(props.defaultSelectedKeys === undefined
-      ? {}
-      : { defaultSelectedKeys: props.defaultSelectedKeys }),
-    ...(props.onSelectionChange === undefined
-      ? {}
-      : { onSelectionChange: props.onSelectionChange }),
-    ...(props.disabledKeys === undefined ? {} : { disabledKeys: props.disabledKeys }),
-    ...(props.disabledBehavior === undefined ? {} : { disabledBehavior: props.disabledBehavior }),
-    ...(props.disallowEmptySelection === undefined
-      ? {}
-      : { disallowEmptySelection: props.disallowEmptySelection }),
-  });
+  const state = useListState<HarnessData>(
+    omitUndefined({
+      ...source,
+      selectionMode: props.selectionMode ?? "single",
+      ...(props.selectionBehavior === undefined
+        ? {}
+        : { selectionBehavior: props.selectionBehavior }),
+      ...(props.selectedKeys === undefined ? {} : { selectedKeys: props.selectedKeys }),
+      ...(props.defaultSelectedKeys === undefined
+        ? {}
+        : { defaultSelectedKeys: props.defaultSelectedKeys }),
+      ...(props.onSelectionChange === undefined
+        ? {}
+        : { onSelectionChange: props.onSelectionChange }),
+      ...(props.disabledKeys === undefined ? {} : { disabledKeys: props.disabledKeys }),
+      ...(props.disabledBehavior === undefined ? {} : { disabledBehavior: props.disabledBehavior }),
+      ...(props.disallowEmptySelection === undefined
+        ? {}
+        : { disallowEmptySelection: props.disallowEmptySelection }),
+    }),
+  );
   useMemo(() => assertUniqueKeys(state.collection), [state.collection]);
   const { direction } = useLocale();
   const collator = useCollator();

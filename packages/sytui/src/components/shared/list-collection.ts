@@ -86,18 +86,20 @@ export function useListCollectionState<Item>(props: ListCollectionProps<Item>): 
         : (nodes: Iterable<Node<Item>>): Iterable<Node<Item>> => filterNodes(nodes, matches),
     [matches],
   );
-  const state = useListState<Item>(omitUndefined({
-    ...source,
-    filter,
-    selectionMode: props.selectionMode ?? "none",
-    selectionBehavior: props.selectionBehavior,
-    selectedKeys: props.selectedKeys,
-    defaultSelectedKeys: props.defaultSelectedKeys,
-    onSelectionChange: props.onSelectionChange,
-    disabledKeys: props.disabledKeys,
-    disabledBehavior: props.disabledBehavior,
-    disallowEmptySelection: props.disallowEmptySelection,
-  }));
+  const state = useListState<Item>(
+    omitUndefined({
+      ...source,
+      filter,
+      selectionMode: props.selectionMode ?? "none",
+      selectionBehavior: props.selectionBehavior,
+      selectedKeys: props.selectedKeys,
+      defaultSelectedKeys: props.defaultSelectedKeys,
+      onSelectionChange: props.onSelectionChange,
+      disabledKeys: props.disabledKeys,
+      disabledBehavior: props.disabledBehavior,
+      disallowEmptySelection: props.disallowEmptySelection,
+    }),
+  );
   useMemo(() => assertUniqueKeys(state.collection), [state.collection]);
   return state;
 }
@@ -272,12 +274,14 @@ export function useListItem(input: ListItemInput): ListItem {
     focus: input.focus,
     ref: input.ref,
   });
-  const { hoverProps, isHovered } = useHover(omitUndefined({
-    isDisabled: selectable.isDisabled,
-    onHoverStart: props.onHoverStart,
-    onHoverEnd: props.onHoverEnd,
-    onHoverChange: props.onHoverChange,
-  }));
+  const { hoverProps, isHovered } = useHover(
+    omitUndefined({
+      isDisabled: selectable.isDisabled,
+      onHoverStart: props.onHoverStart,
+      onHoverEnd: props.onHoverEnd,
+      onHoverChange: props.onHoverChange,
+    }),
+  );
   const values: ListItemRenderValues = {
     isHovered,
     isDragging: input.dnd?.isDragging ?? false,

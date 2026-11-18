@@ -180,16 +180,19 @@ function TableContent(
 ): ReactElement {
   const { props: merged, state, virtual } = props;
   const { collection } = state;
-  const behavior = useTableBehavior(state, omitUndefined({
-    autoFocus: merged.autoFocus,
-    shouldFocusWrap: merged.shouldFocusWrap,
-    escapeKeyBehavior: merged.escapeKeyBehavior,
-    disallowTypeAhead: merged.disallowTypeAhead,
-    disallowSelectAll: merged.disallowSelectAll,
-    disabledBehavior: merged.disabledBehavior ?? "selection",
-    ref: props.forwardedRef,
-    itemLayout: virtual?.itemLayout,
-  }));
+  const behavior = useTableBehavior(
+    state,
+    omitUndefined({
+      autoFocus: merged.autoFocus,
+      shouldFocusWrap: merged.shouldFocusWrap,
+      escapeKeyBehavior: merged.escapeKeyBehavior,
+      disallowTypeAhead: merged.disallowTypeAhead,
+      disallowSelectAll: merged.disallowSelectAll,
+      disabledBehavior: merged.disabledBehavior ?? "selection",
+      ref: props.forwardedRef,
+      itemLayout: virtual?.itemLayout,
+    }),
+  );
   const manager = useLiveManager(state.selectionManager);
   const onAction = useEvent(merged.onRowAction);
   const dnd = useTableDnd(state, behavior, merged);
@@ -348,20 +351,22 @@ function OwnedTable(props: {
   });
   const children = useMemo(() => tableChildren(source.children), [source.children]);
   const selectionMode = merged.selectionMode ?? "none";
-  const state = useTableState<object>(omitUndefined({
-    children,
-    selectionMode,
-    selectionBehavior: merged.selectionBehavior,
-    selectedKeys: merged.selectedKeys,
-    defaultSelectedKeys: merged.defaultSelectedKeys,
-    onSelectionChange: merged.onSelectionChange,
-    disabledKeys: merged.disabledKeys,
-    disabledBehavior: merged.disabledBehavior,
-    disallowEmptySelection: merged.disallowEmptySelection,
-    showSelectionCheckboxes: selectionMode !== "none" && merged.selectionBehavior !== "replace",
-    sortDescriptor: merged.sortDescriptor,
-    onSortChange: merged.onSortChange,
-  }));
+  const state = useTableState<object>(
+    omitUndefined({
+      children,
+      selectionMode,
+      selectionBehavior: merged.selectionBehavior,
+      selectedKeys: merged.selectedKeys,
+      defaultSelectedKeys: merged.defaultSelectedKeys,
+      onSelectionChange: merged.onSelectionChange,
+      disabledKeys: merged.disabledKeys,
+      disabledBehavior: merged.disabledBehavior,
+      disallowEmptySelection: merged.disallowEmptySelection,
+      showSelectionCheckboxes: selectionMode !== "none" && merged.selectionBehavior !== "replace",
+      sortDescriptor: merged.sortDescriptor,
+      onSortChange: merged.onSortChange,
+    }),
+  );
   useMemo(() => assertUniqueKeys(state.collection), [state.collection]);
   return createElement(TableView, { props: merged, state, forwardedRef: props.forwardedRef });
 }

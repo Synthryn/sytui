@@ -1,3 +1,4 @@
+import { omitUndefinedFor } from "../../src/runtime/optional.ts";
 import { describe, expect, it } from "vitest";
 import { defineTheme } from "../../src/core/style-dx.ts";
 
@@ -30,11 +31,13 @@ const literalTheme = defineTheme({
 
 type ThemedTextProps = UIPropsForTheme<TextProps, typeof literalTheme>;
 type ThemedText = UIComponentForTheme<typeof Text, typeof literalTheme>;
-const themedText: ThemedText = (props: ThemedTextProps) =>
-  Text({
-    ...props,
-    className: props.className === undefined ? undefined : cx(props.className),
-  });
+const themedText: ThemedText = (props) =>
+  Text(
+    omitUndefinedFor<TextProps>({
+      ...props,
+      className: props.className === undefined ? undefined : cx(props.className),
+    }),
+  );
 
 function composePossiblyWhitespace(first: " " | "row"): ComposedClassName | undefined {
   return cx(first);

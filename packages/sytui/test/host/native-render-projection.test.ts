@@ -31,6 +31,7 @@ import {
 import { nativeEvidence } from "../../src/native-input-boundary.ts";
 import { render, type RenderResult } from "../../src/testing.ts";
 import { artifacts, evidence, identity, target } from "./native-interaction-fixtures.ts";
+import { omitUndefined } from "../../src/runtime/optional.ts";
 
 /** Whether each successful artifact replacement handed `host` the snapshot it had committed. */
 function watchReplacements(host: InputInteractionHost): boolean[] {
@@ -236,12 +237,15 @@ describe("publishing evidence its render already projected", () => {
 
   it("projects evidence whose native arrays are not the ones the frame projected", async () => {
     const { host, bridge, published } = await renderedFrame();
-    const moved = evidence().hitRegions?.map((region) => ({
+    const moved = (evidence().hitRegions ?? []).map((region) => ({
       ...region,
       rect: { ...region.rect, row: region.rect.row + 4 },
     }));
 
-    expect(bridge.publish({ ...published, hitRegions: moved })).toEqual({ ok: true, value: true });
+    expect(bridge.publish(omitUndefined({ ...published, hitRegions: moved }))).toEqual({
+      ok: true,
+      value: true,
+    });
 
     expect(host.artifacts?.hitRegions.map((region) => region.rect.row)).toEqual([5, 5]);
   });
@@ -373,12 +377,13 @@ function regeometry(
 
 const projectedParts = (
   snapshot: InputInteractionArtifactSnapshot | null,
-): Partial<InputInteractionArtifactSnapshot> => ({
-  targets: snapshot?.targets,
-  focusOrder: snapshot?.focusOrder,
-  hitRegions: snapshot?.hitRegions,
-  focusScopes: snapshot?.focusScopes,
-});
+): Partial<InputInteractionArtifactSnapshot> =>
+  omitUndefined({
+    targets: snapshot?.targets,
+    focusOrder: snapshot?.focusOrder,
+    hitRegions: snapshot?.hitRegions,
+    focusScopes: snapshot?.focusScopes,
+  });
 
 const ACCEPTED = { ok: true, value: true };
 
@@ -459,10 +464,10 @@ describe("evidence built again from the arrays its render projected", () => {
 
     expect(bridge.publish(restamped(staged))).toEqual(ACCEPTED);
     expect(host.artifacts?.hitRegions).toBe(committed.hitRegions);
-    const measuring = {
+    const measuring = omitUndefined({
       ...restamped(staged, { transaction: "2" }),
       hitRegions: evidence().hitRegions,
-    };
+    });
     expect(bridge.publish(measuring)).toEqual(ACCEPTED);
 
     expect(republished).toEqual([true, false]);

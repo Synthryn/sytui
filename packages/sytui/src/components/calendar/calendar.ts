@@ -41,28 +41,30 @@ export const CalendarStateContext = createContext<CalendarState | null>(null);
 export function Calendar<T extends DateValue = DateValue>(props: CalendarProps<T>): ReactElement {
   const [merged, ref] = useContextProps(props, props.ref, CalendarContext);
   const { locale, direction } = useLocale();
-  const state = useCalendarState<T>(omitUndefined({
-    value: merged.value,
-    defaultValue: merged.defaultValue,
-    onChange: merged.onChange,
-    minValue: merged.minValue,
-    maxValue: merged.maxValue,
-    isDisabled: merged.isDisabled,
-    isReadOnly: merged.isReadOnly,
-    autoFocus: merged.autoFocus,
-    focusedValue: merged.focusedValue,
-    defaultFocusedValue: merged.defaultFocusedValue,
-    onFocusChange: merged.onFocusChange,
-    isInvalid: merged.isInvalid,
-    isDateUnavailable: merged.isDateUnavailable,
-    visibleDuration: merged.visibleDuration,
-    pageBehavior: merged.pageBehavior,
-    firstDayOfWeek: merged.firstDayOfWeek,
-    selectionAlignment: merged.selectionAlignment,
-    weeksInMonth: merged.weeksInMonth,
-    locale,
-    createCalendar,
-  }));
+  const state = useCalendarState<T>(
+    omitUndefined({
+      value: merged.value,
+      defaultValue: merged.defaultValue,
+      onChange: merged.onChange,
+      minValue: merged.minValue,
+      maxValue: merged.maxValue,
+      isDisabled: merged.isDisabled,
+      isReadOnly: merged.isReadOnly,
+      autoFocus: merged.autoFocus,
+      focusedValue: merged.focusedValue,
+      defaultFocusedValue: merged.defaultFocusedValue,
+      onFocusChange: merged.onFocusChange,
+      isInvalid: merged.isInvalid,
+      isDateUnavailable: merged.isDateUnavailable,
+      visibleDuration: merged.visibleDuration,
+      pageBehavior: merged.pageBehavior,
+      firstDayOfWeek: merged.firstDayOfWeek,
+      selectionAlignment: merged.selectionAlignment,
+      weeksInMonth: merged.weeksInMonth,
+      locale,
+      createCalendar,
+    }),
+  );
   return createElement(CalendarFrame<CalendarState>, {
     props: merged,
     frameRef: ref,

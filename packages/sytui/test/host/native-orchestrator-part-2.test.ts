@@ -1,3 +1,4 @@
+import { omitUndefinedFor } from "../../src/runtime/optional.ts";
 import { encodedKey, FakeSource, fakeSession, target } from "./native-orchestrator-fixtures.ts";
 import { describe, expect, it, vi } from "vitest";
 
@@ -333,7 +334,10 @@ describe("native orchestrator", () => {
     const source = new FakeSource();
     const fixture = fakeSession();
     const terminalFailures: unknown[] = [];
-    const session: NativeSessionHandle = { ...fixture.session, commitWithContext: undefined };
+    const session = omitUndefinedFor<NativeSessionHandle>({
+      ...fixture.session,
+      commitWithContext: undefined,
+    });
     const orchestrator = createNativeOrchestrator({
       source,
       session,

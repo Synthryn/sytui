@@ -54,5 +54,9 @@ export function Modal(props: ModalProps): ReactElement {
   const content = createElement(ModalSurface, omitUndefined({ ...merged, ref }));
   if (inside) return content;
   const { isOpen, defaultOpen, onOpenChange, isDismissable, isKeyboardDismissDisabled } = merged;
-  return createElement(ModalOverlay, omitUndefined({ isOpen, defaultOpen, onOpenChange, isDismissable, isKeyboardDismissDisabled }), content);
+  return createElement(
+    ModalOverlay,
+    omitUndefined({ isOpen, defaultOpen, onOpenChange, isDismissable, isKeyboardDismissDisabled }),
+    content,
+  );
 }

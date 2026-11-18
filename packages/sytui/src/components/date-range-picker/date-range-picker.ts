@@ -141,7 +141,8 @@ export function DateRangePicker<T extends DateValue = DateValue>(
   const rangeCalendar: RangeCalendarProps<DateValue> = omitUndefined({
     autoFocus: true,
     value: chosen,
-    onChange: (range: Parameters<DateRangePickerState["setDateRange"]>[0]) => state.setDateRange(range),
+    onChange: (range: Parameters<DateRangePickerState["setDateRange"]>[0]) =>
+      state.setDateRange(range),
     minValue: merged.minValue,
     maxValue: merged.maxValue,
     isDisabled,

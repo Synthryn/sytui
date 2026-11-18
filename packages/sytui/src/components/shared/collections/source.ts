@@ -16,8 +16,8 @@ export interface CollectionSourceProps<Item> {
 
 /** What the react-stately state hooks (`useListState`, `useTreeState`, ...) take as `children` and `items`. */
 export interface CollectionSource<Item> {
-  children: ListProps<Item>["children"];
-  items?: Iterable<Item> | undefined;
+  children: NonNullable<ListProps<Item>["children"]>;
+  items?: Iterable<Item>;
 }
 
 const NONE: readonly unknown[] = [];
@@ -57,6 +57,9 @@ export function useCollectionSource<Item>(
         ? wrapRenderer(children, invalidation)
         : resolveCollectionChildren(children, invalidation);
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the resolved tree holds only collection elements; stately's `ItemElement` type cannot express that
-    return { children: resolved as ListProps<Item>["children"], items };
+    return {
+      children: resolved as NonNullable<ListProps<Item>["children"]>,
+      ...(items === undefined ? {} : { items }),
+    };
   }, [children, items, deps]);
 }

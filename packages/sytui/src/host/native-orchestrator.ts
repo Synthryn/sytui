@@ -134,21 +134,23 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
       options.transactionAllocator ?? new NativeMutationTransactionAllocator();
     this.#reconcileContext = Object.freeze({ transactionAllocator: this.#transactionAllocator });
     this.#onMotionIntents = options.onMotionIntents;
-    this.#motion = new NativeMotionOrchestrator(omitUndefinedFor({
-      session: options.session,
-      allocator: this.#transactionAllocator,
-      maxDrain: options.maxDrain,
-      scheduleWake: options.scheduleMotionWake,
-      isClosed: () => this.#closed,
-      commit: (submission) => commitNativeSubmission(this.#session, submission),
-      getCommitContext: () => this.#commitContext,
-      recordAdmission: (acknowledgement, reason, submission, kind) =>
-        this.#recordCommitAdmission(acknowledgement, reason, submission, undefined, kind),
-      assertCapacity: () => this.#admission.assertCapacity(),
-      onError: (error) => this.#recordError(error),
-      onFatal: (error) => this.#scheduleFatalDisposal(error),
-      onSettled: options.onMotionSettled,
-    }));
+    this.#motion = new NativeMotionOrchestrator(
+      omitUndefinedFor({
+        session: options.session,
+        allocator: this.#transactionAllocator,
+        maxDrain: options.maxDrain,
+        scheduleWake: options.scheduleMotionWake,
+        isClosed: () => this.#closed,
+        commit: (submission) => commitNativeSubmission(this.#session, submission),
+        getCommitContext: () => this.#commitContext,
+        recordAdmission: (acknowledgement, reason, submission, kind) =>
+          this.#recordCommitAdmission(acknowledgement, reason, submission, undefined, kind),
+        assertCapacity: () => this.#admission.assertCapacity(),
+        onError: (error) => this.#recordError(error),
+        onFatal: (error) => this.#scheduleFatalDisposal(error),
+        onSettled: options.onMotionSettled,
+      }),
+    );
     this.#renderFeedback = new NativeRenderFeedbackDetector(options.onRenderFeedbackLoop);
     this.#callbackRegistry = options.callbackRegistry;
     this.#onInput = options.onInput;

@@ -170,5 +170,7 @@ export function ModalOverlay(props: ModalOverlayProps): ReactElement | null {
   const localState = useOverlayTriggerState(merged);
   const own = merged.isOpen !== undefined || merged.defaultOpen !== undefined;
   const state = own || contextState === null ? localState : contextState;
-  return state.isOpen ? createElement(ModalOverlayInner, omitUndefined({ ...merged, state, ref })) : null;
+  return state.isOpen
+    ? createElement(ModalOverlayInner, omitUndefined({ ...merged, state, ref }))
+    : null;
 }

@@ -40,6 +40,7 @@ import {
 } from "../../src/host/index.ts";
 import { createNativeFrameTransaction } from "../../src/host/native-frame-transaction.ts";
 import { frame } from "./host-frame-fixture.ts";
+import { omitUndefined } from "../../src/runtime/optional.ts";
 
 export const HASH = "a".repeat(64);
 export const NEVER = new Promise<void>(() => undefined);
@@ -399,25 +400,27 @@ export function createHarness(options: HarnessOptions = {}): HostHarness {
   };
   const parser =
     options.parser ??
-    new TerminalInputDecoder({
-      limits:
-        options.sequenceTimeoutMs === undefined &&
-        options.maxEventsPerFeed === undefined &&
-        options.maxInputBytes === undefined
-          ? undefined
-          : {
-              ...(options.sequenceTimeoutMs === undefined
-                ? {}
-                : { sequenceTimeoutMs: options.sequenceTimeoutMs }),
-              ...(options.maxEventsPerFeed === undefined
-                ? {}
-                : { maxEventsPerFeed: options.maxEventsPerFeed }),
-              ...(options.maxInputBytes === undefined
-                ? {}
-                : { maxInputBytes: options.maxInputBytes }),
-            },
-      routeGeneration: sessionRouteGeneration,
-    });
+    new TerminalInputDecoder(
+      omitUndefined({
+        limits:
+          options.sequenceTimeoutMs === undefined &&
+          options.maxEventsPerFeed === undefined &&
+          options.maxInputBytes === undefined
+            ? undefined
+            : {
+                ...(options.sequenceTimeoutMs === undefined
+                  ? {}
+                  : { sequenceTimeoutMs: options.sequenceTimeoutMs }),
+                ...(options.maxEventsPerFeed === undefined
+                  ? {}
+                  : { maxEventsPerFeed: options.maxEventsPerFeed }),
+                ...(options.maxInputBytes === undefined
+                  ? {}
+                  : { maxInputBytes: options.maxInputBytes }),
+              },
+        routeGeneration: sessionRouteGeneration,
+      }),
+    );
   const session = new OrderedTerminalSession(
     {
       parser,

@@ -38,12 +38,17 @@ export function Button(props: ButtonProps): UIElement {
     ...rest,
     label,
     className: rest.className ?? "focus:inverse",
-    children,
+    ...(children === undefined ? {} : { children }),
     style: {
       ...rest.style,
       interaction: { ...rest.style?.interaction, disabled, focusable: true },
     },
-    semantics: { ...rest.semantics, role: "button", label, ...(disabled ? { disabled } : {}) },
+    semantics: {
+      ...rest.semantics,
+      role: "button",
+      ...(label === undefined ? {} : { label }),
+      ...(disabled ? { disabled } : {}),
+    },
     bindings: rest.bindings ?? [binding],
   });
 }

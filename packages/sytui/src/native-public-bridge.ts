@@ -337,82 +337,84 @@ function createPublicNativeBridge<State>(
   let closed = false;
   const updateStyleEnvironment = (session: NativeSessionHandle): void =>
     updatePublicNativeStyleEnvironment(session, assembled, nativeBridge);
-  nativeBridge = createNativeFacadeBridge(omitUndefinedFor({
-    source,
-    viewport: dimensions,
-    rootCommitSource: trackedRoot,
-    interaction: assembled.interaction,
-    routeGeneration: assembled.session.snapshot.routeGeneration,
-    sessionFactory: nativeSession.sessionFactory,
-    sessionOwnership: nativeSession.sessionOwnership,
-    nativeOutputOwnership: nativeSession.terminalOwnership,
-    onAcceptedAppliedCommit,
-    onAcceptedMotionCommit,
-    onSessionLease: (session) => {
-      if (nativeSession.terminalOwnership === "native") {
-        nativeVectorGraphicsEvidence.bindSession(session);
-        const refresh = (): void => {
-          if (!closed) updateStyleEnvironment(session);
-        };
-        if (assembled.selection.route === "ssh") assembled.app.setBeforeRender(refresh);
-        else assembled.app.setBeforeFirstRender(refresh);
-      }
-      nativeSession.markHandedOff?.(session);
-    },
-    onSessionLeaseFailure: () => {
-      closed = true;
-      nativeVectorGraphicsEvidence.bindSession(null);
-      nativeSession.disposeIfUnstarted?.();
-    },
-    profile: nativeOutputProfile(nativeSession.observation, assembled.selection.profile),
-    capabilitySnapshot: () =>
-      currentNativeCapabilitySnapshot(assembled, nativeVectorGraphicsEvidence.syncRoute),
-    modes: assembled.selection.modes satisfies NativeTerminalModes,
-    ...publicSelectionOptions(textSelection, source),
-    consumeInterrupts,
-    inputIngressHost: assembled.host,
-    selectionPaintHost: {
-      app: assembled.app.app,
-      host: assembled.host,
+  nativeBridge = createNativeFacadeBridge(
+    omitUndefinedFor({
+      source,
+      viewport: dimensions,
+      rootCommitSource: trackedRoot,
       interaction: assembled.interaction,
-    },
-    setNativePointerInputAdmission: (admitted, suppressHostParsedPointers = false) =>
-      setNativePointerAdmissionForCurrentRoute(
-        assembled,
-        nativeSession.terminalOwnership,
-        updateNativePointerInputAdmission,
-        admitted,
-        suppressHostParsedPointers,
-      ),
-    suppressNativeResize,
-    renderDimensions: () => {
-      const renderedDimensions = sessionRenderDimensions(assembled.session.snapshot);
-      return renderedDimensions ?? assembled.interaction.snapshot.viewport ?? dimensions;
-    },
-    ...(theme === undefined ? {} : { theme }),
-    ...(styleEnvironment === undefined ? {} : { styleEnvironment }),
-    nativeOutputAuthority: true,
-    ...(nativeSession.terminalOwnership === "host"
-      ? {
-          onOutput: (bytes: Uint8Array, watermark) =>
-            nativeBridge?.writeSelectionPaint(bytes, watermark) ??
-            assembled.host.writeNativeOutput(bytes, watermark),
+      routeGeneration: assembled.session.snapshot.routeGeneration,
+      sessionFactory: nativeSession.sessionFactory,
+      sessionOwnership: nativeSession.sessionOwnership,
+      nativeOutputOwnership: nativeSession.terminalOwnership,
+      onAcceptedAppliedCommit,
+      onAcceptedMotionCommit,
+      onSessionLease: (session) => {
+        if (nativeSession.terminalOwnership === "native") {
+          nativeVectorGraphicsEvidence.bindSession(session);
+          const refresh = (): void => {
+            if (!closed) updateStyleEnvironment(session);
+          };
+          if (assembled.selection.route === "ssh") assembled.app.setBeforeRender(refresh);
+          else assembled.app.setBeforeFirstRender(refresh);
         }
-      : {}),
-    onNativeRootPrepared: assembled.host.stageNativeOutputCorrelation,
-    onNativeRootAborted: assembled.host.cancelNativeOutputCorrelation,
-    onNativeOutputReady: () => assembled.host.markNativeOutputReady(),
-    onNativeOutputCorrelation: assembled.host.bindNativeOutputCorrelation,
-    onNativeOutputComplete: (watermark) => {
-      if (nativeBridge?.completeSelectionPaint(watermark) !== true)
-        assembled.host.acknowledgeNativeOutput(watermark);
-    },
-    onError: (error) => {
-      closed = true;
-      nativeVectorGraphicsEvidence.bindSession(null);
-      assembled.host.rejectNativeOutputAuthority(error);
-    },
-  }));
+        nativeSession.markHandedOff?.(session);
+      },
+      onSessionLeaseFailure: () => {
+        closed = true;
+        nativeVectorGraphicsEvidence.bindSession(null);
+        nativeSession.disposeIfUnstarted?.();
+      },
+      profile: nativeOutputProfile(nativeSession.observation, assembled.selection.profile),
+      capabilitySnapshot: () =>
+        currentNativeCapabilitySnapshot(assembled, nativeVectorGraphicsEvidence.syncRoute),
+      modes: assembled.selection.modes satisfies NativeTerminalModes,
+      ...publicSelectionOptions(textSelection, source),
+      consumeInterrupts,
+      inputIngressHost: assembled.host,
+      selectionPaintHost: {
+        app: assembled.app.app,
+        host: assembled.host,
+        interaction: assembled.interaction,
+      },
+      setNativePointerInputAdmission: (admitted, suppressHostParsedPointers = false) =>
+        setNativePointerAdmissionForCurrentRoute(
+          assembled,
+          nativeSession.terminalOwnership,
+          updateNativePointerInputAdmission,
+          admitted,
+          suppressHostParsedPointers,
+        ),
+      suppressNativeResize,
+      renderDimensions: () => {
+        const renderedDimensions = sessionRenderDimensions(assembled.session.snapshot);
+        return renderedDimensions ?? assembled.interaction.snapshot.viewport ?? dimensions;
+      },
+      ...(theme === undefined ? {} : { theme }),
+      ...(styleEnvironment === undefined ? {} : { styleEnvironment }),
+      nativeOutputAuthority: true,
+      ...(nativeSession.terminalOwnership === "host"
+        ? {
+            onOutput: (bytes: Uint8Array, watermark) =>
+              nativeBridge?.writeSelectionPaint(bytes, watermark) ??
+              assembled.host.writeNativeOutput(bytes, watermark),
+          }
+        : {}),
+      onNativeRootPrepared: assembled.host.stageNativeOutputCorrelation,
+      onNativeRootAborted: assembled.host.cancelNativeOutputCorrelation,
+      onNativeOutputReady: () => assembled.host.markNativeOutputReady(),
+      onNativeOutputCorrelation: assembled.host.bindNativeOutputCorrelation,
+      onNativeOutputComplete: (watermark) => {
+        if (nativeBridge?.completeSelectionPaint(watermark) !== true)
+          assembled.host.acknowledgeNativeOutput(watermark);
+      },
+      onError: (error) => {
+        closed = true;
+        nativeVectorGraphicsEvidence.bindSession(null);
+        assembled.host.rejectNativeOutputAuthority(error);
+      },
+    }),
+  );
   const bridge = nativeBridge;
   if (bridge === null) throw new Error("native facade bridge was not created");
   assembled.host.enableNativeOutputAuthority();

@@ -15,7 +15,7 @@ interface Row {
 
 function list(rows: readonly Row[], className?: string): ReactElement {
   return (
-    <div className={className}>
+    <div {...(className === undefined ? {} : { className })}>
       {rows.map((row) => (
         <span key={row.id} id={row.id}>
           {row.text}

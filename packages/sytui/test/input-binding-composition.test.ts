@@ -15,6 +15,7 @@ import type {
   SytuiInputSignalEvent,
   SytuiInputTextEvent,
 } from "../src/public-types.ts";
+import { omitUndefined } from "../src/runtime/optional.ts";
 
 function publicController(controller: TextInputController): SytuiTextInputController {
   return {
@@ -33,12 +34,12 @@ function compositionEvent(
   composition: SytuiInputTextEvent["composition"],
   routeGeneration: string,
 ): SytuiInputTextEvent {
-  return {
+  return omitUndefined({
     type: "text",
     text: composition === "cancel" ? "" : "かな",
     composition,
     routeGeneration,
-  };
+  });
 }
 
 describe("public composition binding ownership", () => {

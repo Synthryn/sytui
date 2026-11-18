@@ -79,7 +79,9 @@ export function readEditorHandoffOptions(
       value.timeoutMs === undefined ? defaultTimeoutMs : value.timeoutMs,
     );
     if (!timeout.ok) return timeout;
-    return success(Object.freeze({ ...(signal === undefined ? {} : { signal }), timeoutMs: timeout.value }));
+    return success(
+      Object.freeze({ ...(signal === undefined ? {} : { signal }), timeoutMs: timeout.value }),
+    );
   } catch {
     return malformed("editor handoff options");
   }

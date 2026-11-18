@@ -367,30 +367,32 @@ export function assemblePublicApp<State>(request: PublicAppAssemblyRequest<State
   let forceNativeFullFrameAfterNextRoot: (() => void) | null = null;
   let refreshAfterNativeRead: (() => void) | null = null;
   try {
-    const assembled = assembleConfiguredPublicNodeApp(omitUndefinedFor<ConfiguredPublicNodeAssemblyRequest<State>>({
-      advanced,
-      dimensions: request.configuredDimensions,
-      terminalDimensions: request.configuredDimensions,
-      interaction: request.interaction,
-      beforeSourceCleanup: request.interactionLifecycle.close,
-      jobControlResume: () => {
-        forceNativeFullFrameAfterNextRoot?.();
-        callbacks[1]();
-      },
-      jobControlOptions: request.jobControlOptions,
-      jobControlSuspended: () => callbacks[0](),
-      onRead: (receipt) => {
-        request.onRead?.(receipt);
-        refreshAfterNativeRead?.();
-      },
-      parserLimits: request.parserLimits,
-      renderRoot: request.renderRoot,
-      resourceProfile: normalizeTerminalResourceProfile(
-        request.advanced?.resourceProfile ?? DEFAULT_RESOURCE_PROFILE,
-      ),
-      source: request.source,
-      styleEnvironment: request.styleEnvironment,
-    }));
+    const assembled = assembleConfiguredPublicNodeApp(
+      omitUndefinedFor<ConfiguredPublicNodeAssemblyRequest<State>>({
+        advanced,
+        dimensions: request.configuredDimensions,
+        terminalDimensions: request.configuredDimensions,
+        interaction: request.interaction,
+        beforeSourceCleanup: request.interactionLifecycle.close,
+        jobControlResume: () => {
+          forceNativeFullFrameAfterNextRoot?.();
+          callbacks[1]();
+        },
+        jobControlOptions: request.jobControlOptions,
+        jobControlSuspended: () => callbacks[0](),
+        onRead: (receipt) => {
+          request.onRead?.(receipt);
+          refreshAfterNativeRead?.();
+        },
+        parserLimits: request.parserLimits,
+        renderRoot: request.renderRoot,
+        resourceProfile: normalizeTerminalResourceProfile(
+          request.advanced?.resourceProfile ?? DEFAULT_RESOURCE_PROFILE,
+        ),
+        source: request.source,
+        styleEnvironment: request.styleEnvironment,
+      }),
+    );
     assembled.app.app.setInputAdmissionPolicy(request.admitHostInputEvents);
     request.onAssembled(assembled);
     callbacks = bindJobControlCallbacks(assembled.app);
@@ -410,23 +412,25 @@ export function assemblePublicApp<State>(request: PublicAppAssemblyRequest<State
     );
     request.onInteractionApp(interactionApp);
     if (hasDeferredAdmissionFailure) throw deferredAdmissionFailure;
-    const nativeApp = attachPublicNativeApp(omitUndefinedFor<PublicNativeAppOptions<State>>({
-      assembled,
-      consumeInterrupts: request.advanced?.interrupts?.enabled !== false,
-      dimensions: request.dimensions,
-      interaction: interactionApp,
-      nativeSession,
-      styleEnvironment: assembled.app.styleEnvironment,
-      source: request.source,
-      suppressNativeResize: request.suppressNativeResize,
-      setNativePointerInputAdmission: request.setNativePointerInputAdmission,
-      theme: request.canonicalRenderOptions.theme,
-      trackedRoot: request.trackedRoot,
-      textSelection: request.textSelection,
-      nativeVectorGraphicsEvidence,
-      onAcceptedAppliedCommit: request.onAcceptedAppliedCommit,
-      onAcceptedMotionCommit: request.onAcceptedMotionCommit,
-    }));
+    const nativeApp = attachPublicNativeApp(
+      omitUndefinedFor<PublicNativeAppOptions<State>>({
+        assembled,
+        consumeInterrupts: request.advanced?.interrupts?.enabled !== false,
+        dimensions: request.dimensions,
+        interaction: interactionApp,
+        nativeSession,
+        styleEnvironment: assembled.app.styleEnvironment,
+        source: request.source,
+        suppressNativeResize: request.suppressNativeResize,
+        setNativePointerInputAdmission: request.setNativePointerInputAdmission,
+        theme: request.canonicalRenderOptions.theme,
+        trackedRoot: request.trackedRoot,
+        textSelection: request.textSelection,
+        nativeVectorGraphicsEvidence,
+        onAcceptedAppliedCommit: request.onAcceptedAppliedCommit,
+        onAcceptedMotionCommit: request.onAcceptedMotionCommit,
+      }),
+    );
     const selectionPaint = SELECTION_RELAYS.get(request.interaction);
     if (selectionPaint === undefined)
       throw new Error("application selection binding is unavailable");
@@ -471,16 +475,18 @@ function assembleConfiguredPublicNodeApp<State>(
   request: ConfiguredPublicNodeAssemblyRequest<State>,
 ): NodeTerminalApp<State, PublicTypes.UIElement> {
   const { advanced, jobControlOptions } = request;
-  return assemblePublicNodeApp(omitUndefinedFor<PublicNodeAssemblyRequest<State>>({
-    ...request,
-    ...advanced,
-    onRead: request.onRead,
-    jobControl: jobControlOptions.enabled,
-    jobControlSource: jobControlOptions.source,
-    jobControlStop: jobControlOptions.stop,
-    resourceProfile: request.resourceProfile,
-    terminalOwnership: jobControlOptions.terminalOwnership,
-  }));
+  return assemblePublicNodeApp(
+    omitUndefinedFor<PublicNodeAssemblyRequest<State>>({
+      ...request,
+      ...advanced,
+      onRead: request.onRead,
+      jobControl: jobControlOptions.enabled,
+      jobControlSource: jobControlOptions.source,
+      jobControlStop: jobControlOptions.stop,
+      resourceProfile: request.resourceProfile,
+      terminalOwnership: jobControlOptions.terminalOwnership,
+    }),
+  );
 }
 
 interface PublicNodeAssemblyRequest<State> {

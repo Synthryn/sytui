@@ -67,10 +67,13 @@ export function feedSshInput(
       acceptedBytes,
       acceptedBytes + Math.min(context.session.inputChunkBytes, MAX_SSH_INPUT_BYTES),
     );
-    const result = context.session.feedInput(chunk, omitUndefined({
-      atMs: options.atMs,
-      routeGeneration: context.route.routeGeneration,
-    }));
+    const result = context.session.feedInput(
+      chunk,
+      omitUndefined({
+        atMs: options.atMs,
+        routeGeneration: context.route.routeGeneration,
+      }),
+    );
     acceptedBytes += result.acceptedBytes;
     context.inputBytes += result.acceptedBytes;
     events.push(...result.events);

@@ -19,6 +19,7 @@ import {
   dispatchPointerCommand,
   hasPointerCommandRoute,
 } from "../../src/host/interaction-dispatch-support.ts";
+import { omitUndefined } from "../../src/runtime/optional.ts";
 
 function mouse(action: InputMouseEvent["action"], column: number, row = 1): InputMouseEvent {
   return Object.freeze({
@@ -98,18 +99,20 @@ function parentOwnerFixture(
   const invocations: CommandInvocation[] = [];
   return {
     commands,
-    host: new InputInteractionHost({
-      commands,
-      dispatcher,
-      focus,
-      hitTester,
-      onCommand:
-        onCommand ??
-        ((invocation) => {
-          invocations.push(invocation);
-        }),
-      onCommandAsync,
-    }),
+    host: new InputInteractionHost(
+      omitUndefined({
+        commands,
+        dispatcher,
+        focus,
+        hitTester,
+        onCommand:
+          onCommand ??
+          ((invocation) => {
+            invocations.push(invocation);
+          }),
+        onCommandAsync,
+      }),
+    ),
     invocations,
   };
 }

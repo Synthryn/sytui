@@ -39,6 +39,7 @@ import {
 } from "./native-facade-fixtures.ts";
 
 import { createTestFrameSource } from "./support/host-source.ts";
+import { omitUndefinedFor } from "../src/runtime/optional.ts";
 
 export function applicationSelection<State>(app: SytuiApp<State>): TextSelectionController {
   const selection = app.textSelection;
@@ -535,30 +536,32 @@ export async function paintFailureModel(
     onCommitAcknowledged: async (acknowledgement, _reason, applied, kind, submission) => {
       trace.push("ack-entered");
       try {
-        await handleNativeFacadeCommitAcknowledged({
-          acknowledgement,
-          applied,
-          kind,
-          submission,
-          abortedRootEpochs: runtime.abortedRootEpochs,
-          pendingCommits: runtime.pendingCommits,
-          output: runtime.output,
-          onNativeOutputCorrelation: undefined,
-          disposed: () => runtime.disposed,
-          failure: () => runtime.failure,
-          currentArtifacts: () => interaction.artifacts,
-          deferPublicationUntilCommit: false,
-          interaction,
-          onPublished: (commit) => {
-            published += 1;
-            if (publication !== undefined) capabilities.setLastNativeCommit(commit);
-          },
-          pendingPublications: runtime.pendingNativePublications,
-          routeBridge,
-          nativeRecoveryTransactions: runtime.nativeRecovery,
-          recoverableOutputFailure: () => null,
-          clearRecoverableOutputFailure: () => undefined,
-        });
+        await handleNativeFacadeCommitAcknowledged(
+          omitUndefinedFor<Parameters<typeof handleNativeFacadeCommitAcknowledged>[0]>({
+            acknowledgement,
+            applied,
+            kind,
+            submission,
+            abortedRootEpochs: runtime.abortedRootEpochs,
+            pendingCommits: runtime.pendingCommits,
+            output: runtime.output,
+            onNativeOutputCorrelation: undefined,
+            disposed: () => runtime.disposed,
+            failure: () => runtime.failure,
+            currentArtifacts: () => interaction.artifacts,
+            deferPublicationUntilCommit: false,
+            interaction,
+            onPublished: (commit) => {
+              published += 1;
+              if (publication !== undefined) capabilities.setLastNativeCommit(commit);
+            },
+            pendingPublications: runtime.pendingNativePublications,
+            routeBridge,
+            nativeRecoveryTransactions: runtime.nativeRecovery,
+            recoverableOutputFailure: () => null,
+            clearRecoverableOutputFailure: () => undefined,
+          }),
+        );
       } finally {
         ackSettled = true;
         trace.push("ack-unwound");

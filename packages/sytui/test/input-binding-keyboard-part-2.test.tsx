@@ -20,6 +20,7 @@ import {
   requireSytuiError,
   requireInputHandlers,
 } from "./input-binding-keyboard-support.tsx";
+import { omitUndefined } from "../src/runtime/optional.ts";
 
 describe("public input keyboard bridge", () => {
   it("absorbs bounded IME commits that exceed the controller text limit", () => {
@@ -194,18 +195,20 @@ describe("public input keyboard bridge", () => {
     );
     const onCommandAsync = requireActionCommandHandler(options);
 
-    await onCommandAsync({
-      actionId: "7",
-      arguments: {},
-      button: undefined,
-      commandId: "probe",
-      gesture: undefined,
-      inputRoute: "keyboard",
-      key: "k",
-      modifiers: ["control"],
-      sequence: [{ key: "k", modifiers: ["control"] }],
-      targetId: 1n,
-    });
+    await onCommandAsync(
+      omitUndefined({
+        actionId: "7",
+        arguments: {},
+        button: undefined,
+        commandId: "probe",
+        gesture: undefined,
+        inputRoute: "keyboard",
+        key: "k",
+        modifiers: ["control"],
+        sequence: [{ key: "k", modifiers: ["control"] }],
+        targetId: 1n,
+      }),
+    );
     await onCommandAsync({
       actionId: "8",
       arguments: {},
@@ -438,9 +441,7 @@ describe("public input keyboard bridge", () => {
     const invocation = {
       actionId: "9",
       arguments: {},
-      button: undefined,
       commandId: "document.save",
-      gesture: undefined,
       inputRoute: "keyboard" as const,
       key: "s",
       modifiers: ["control"] as const,
@@ -512,16 +513,18 @@ describe("public input keyboard bridge", () => {
       () => null,
     );
     await expect(
-      requireActionCommandHandler(options)({
-        actionId: "10",
-        arguments: {},
-        button: undefined,
-        commandId: "input.focus",
-        gesture: undefined,
-        inputRoute: "pointer" as const,
-        modifiers: [],
-        targetId: 1n,
-      }),
+      requireActionCommandHandler(options)(
+        omitUndefined({
+          actionId: "10",
+          arguments: {},
+          button: undefined,
+          commandId: "input.focus",
+          gesture: undefined,
+          inputRoute: "pointer" as const,
+          modifiers: [],
+          targetId: 1n,
+        }),
+      ),
     ).resolves.toBeUndefined();
   });
 });

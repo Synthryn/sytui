@@ -242,7 +242,11 @@ function Example({
         <Demo />
       </Stage>
       {source === undefined ? null : (
-        <CodeBlock source={source} title={title} {...(clipboard ? { clipboard } : {})} />
+        <CodeBlock
+          source={source}
+          {...(title === undefined ? {} : { title })}
+          {...(clipboard ? { clipboard } : {})}
+        />
       )}
     </div>
   );

@@ -8,6 +8,7 @@ import {
   type StdioInputStream,
   type StdioOutputStream,
 } from "../../src/host/index.ts";
+import { omitUndefined } from "../../src/runtime/optional.ts";
 
 class TestInput extends EventEmitter implements StdioInputStream {
   readonly columns = 20;
@@ -45,7 +46,7 @@ function app(
 ) {
   return createNodeTerminalApp({
     terminalOwnership,
-    environment: {
+    environment: omitUndefined({
       capabilities,
       inputIsTTY: true,
       noColor: false,
@@ -54,7 +55,7 @@ function app(
       rawModeAvailable: true,
       route: "direct",
       term: "xterm-256color",
-    },
+    }),
     input: new TestInput(),
     output: new TestOutput(),
     remote: false,

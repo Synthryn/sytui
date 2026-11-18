@@ -78,7 +78,7 @@ const radio = (value: string): ReactElement =>
     Radio,
     { value, glyphs: "ascii", className: "relative flex flex-row gap-1", key: value },
     h("text", null, value),
-    h(SelectionIndicator, { className: watched.className }),
+    h(SelectionIndicator, watched.className === undefined ? {} : { className: watched.className }),
   );
 
 const button = (id: string): ReactElement =>
@@ -86,7 +86,7 @@ const button = (id: string): ReactElement =>
     ToggleButton,
     { id, className: "relative flex px-2", key: id },
     h("text", null, id),
-    h(SelectionIndicator, { className: watched.className }),
+    h(SelectionIndicator, watched.className === undefined ? {} : { className: watched.className }),
   );
 
 describe("SharedElement and SelectionIndicator", () => {
@@ -267,7 +267,7 @@ describe("SharedElement and SelectionIndicator", () => {
       h(SharedElement, {
         name: "alone",
         className: "w-[16px] h-[16px] bg-red-500",
-        style: watched.style,
+        ...(watched.style === undefined ? {} : { style: watched.style }),
       }),
       { columns: 30, rows: 4, painted: true },
     );

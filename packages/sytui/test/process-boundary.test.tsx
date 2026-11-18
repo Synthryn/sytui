@@ -17,6 +17,7 @@ import {
 import type { StdioInputStream, StdioOutputStream } from "../src/host/index.ts";
 import { runSourceApp } from "../src/host-app.ts";
 import { staticSource } from "./support/host-source.ts";
+import { omitUndefined } from "../src/runtime/optional.ts";
 
 class TestInput extends EventEmitter implements StdioInputStream {
   readonly columns = 40;
@@ -146,10 +147,10 @@ function options(
         term: "xterm-256color",
       },
       input,
-      interrupts: {
+      interrupts: omitUndefined({
         jobControlSource,
         process,
-      },
+      }),
       output,
     },
     source: staticSource(<span>signal boundary</span>),

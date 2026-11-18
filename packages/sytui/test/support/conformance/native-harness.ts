@@ -18,6 +18,7 @@ import {
 import { serializeCanonicalJson, sha256Text, type JsonValue } from "../../../src/spec/index.ts";
 
 import { VirtualClock } from "./scenario.ts";
+import { omitUndefined } from "../../../src/runtime/optional.ts";
 
 export const NATIVE_TEST_HARNESS_REVISION = "0.1" as const;
 export const NATIVE_TEST_CAPTURE_SCHEMA = "sytui.native-test-capture:0.1" as const;
@@ -450,7 +451,9 @@ class NativeTestHarnessImpl implements NativeTestHarness {
       "maxCaptureBytes",
     );
     const viewport = checkedViewport(options.viewport);
-    const session = createNativeSession({ artifactPath: options.artifactPath, headless: true });
+    const session = createNativeSession(
+      omitUndefined({ artifactPath: options.artifactPath, headless: true }),
+    );
     this.session = session;
     try {
       this.terminal = new NativeTestTerminalImpl(session, this.clock, viewport, (bytes, kind) =>

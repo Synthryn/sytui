@@ -175,7 +175,9 @@ export function loadedNativeSession(
     declare readonly pendingEvents: NativeSessionHandle["pendingEvents"];
     declare readonly pendingReadyEvents: NonNullable<NativeSessionHandle["pendingReadyEvents"]>;
     declare readonly feedInput: NativeSessionHandle["feedInput"];
-    declare readonly pendingInputDeadline?: NonNullable<NativeSessionHandle["pendingInputDeadline"]>;
+    declare readonly pendingInputDeadline?: NonNullable<
+      NativeSessionHandle["pendingInputDeadline"]
+    >;
     declare readonly advanceInput?: NonNullable<NativeSessionHandle["advanceInput"]>;
     declare readonly drainInputEvents: NativeSessionHandle["drainInputEvents"];
     declare readonly pendingInputEvents: NativeSessionHandle["pendingInputEvents"];
@@ -187,18 +189,30 @@ export function loadedNativeSession(
     declare readonly pendingOutput: NativeSessionHandle["pendingOutput"];
     declare readonly lastFrameRevision: NativeSessionHandle["lastFrameRevision"];
     declare readonly terminalObservation?: NonNullable<NativeSessionHandle["terminalObservation"]>;
-    declare readonly bindHostRouteWitness?: NonNullable<NativeSessionHandle["bindHostRouteWitness"]>;
-    declare readonly nativeVectorGraphicsEvidence?: NonNullable<NativeSessionHandle["nativeVectorGraphicsEvidence"]>;
+    declare readonly bindHostRouteWitness?: NonNullable<
+      NativeSessionHandle["bindHostRouteWitness"]
+    >;
+    declare readonly nativeVectorGraphicsEvidence?: NonNullable<
+      NativeSessionHandle["nativeVectorGraphicsEvidence"]
+    >;
     declare readonly inputCaretAt?: NonNullable<NativeSessionHandle["inputCaretAt"]>;
-    declare readonly selectStyleInspection?: NonNullable<NativeSessionHandle["selectStyleInspection"]>;
+    declare readonly selectStyleInspection?: NonNullable<
+      NativeSessionHandle["selectStyleInspection"]
+    >;
     declare readonly readStyleInspection?: NonNullable<NativeSessionHandle["readStyleInspection"]>;
-    declare readonly enableFrameInspection?: NonNullable<NativeSessionHandle["enableFrameInspection"]>;
+    declare readonly enableFrameInspection?: NonNullable<
+      NativeSessionHandle["enableFrameInspection"]
+    >;
     declare readonly readFrameInspection?: NonNullable<NativeSessionHandle["readFrameInspection"]>;
     declare readonly setMouseModeLease?: NonNullable<NativeSessionHandle["setMouseModeLease"]>;
     declare readonly writeClipboardText?: NonNullable<NativeSessionHandle["writeClipboardText"]>;
-    declare readonly mouseModeRestoreStatus?: NonNullable<NativeSessionHandle["mouseModeRestoreStatus"]>;
+    declare readonly mouseModeRestoreStatus?: NonNullable<
+      NativeSessionHandle["mouseModeRestoreStatus"]
+    >;
     declare readonly lastFrameWarnings?: NonNullable<NativeSessionHandle["lastFrameWarnings"]>;
-    declare readonly enableCompletionReceipts?: NonNullable<NativeSessionHandle["enableCompletionReceipts"]>;
+    declare readonly enableCompletionReceipts?: NonNullable<
+      NativeSessionHandle["enableCompletionReceipts"]
+    >;
     declare readonly completionReceipt?: NonNullable<NativeSessionHandle["completionReceipt"]>;
     declare readonly diagnostics: NativeSessionHandle["diagnostics"];
     declare readonly setWakeHandler: NativeSessionHandle["setWakeHandler"];

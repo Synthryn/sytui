@@ -1,3 +1,4 @@
+import { omitUndefined } from "../../src/runtime/optional.ts";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
@@ -178,7 +179,7 @@ describe("native readiness receipt pagination", () => {
   });
 
   it("rejects a finalized stream that omits worker phases", async () => {
-    const omitted = { ...receipt("1"), workerPhases: undefined };
+    const omitted = omitUndefined({ ...receipt("1"), workerPhases: undefined });
     const page = response([omitted], "0", 1, [omitted]);
     const request = () => Promise.resolve(page);
     await expect(

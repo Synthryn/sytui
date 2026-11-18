@@ -14,6 +14,7 @@ import type { StdioInputStream, StdioOutputStream } from "../src/host/index.ts";
 import { createSourceApp, runSourceApp } from "../src/host-app.ts";
 import { createTestFrameSource } from "./support/host-source.ts";
 import type { SourceAppOptions } from "../src/host-source.ts";
+import { omitUndefined } from "../src/runtime/optional.ts";
 
 type TestProcessSignal = SytuiProcessSignal | "SIGCONT" | "SIGTSTP";
 
@@ -96,7 +97,7 @@ function appOptions(
   interrupts: SytuiAdvancedAppOptions["interrupts"],
 ): SourceAppOptions<null> {
   return {
-    advanced: {
+    advanced: omitUndefined({
       environment: {
         inputIsTTY: true,
         outputIsTTY: true,
@@ -107,7 +108,7 @@ function appOptions(
       input,
       interrupts,
       output,
-    },
+    }),
     source: createTestFrameSource({
       initialState: null,
       render: () => createElement("text", null, "job-control"),

@@ -192,12 +192,14 @@ function ChannelField(options: {
 }): ReactElement {
   const { merged, frameRef, locale, channel } = options;
   const { isDisabled = false, isReadOnly = false } = merged;
-  const state = useColorChannelFieldState(omitUndefined({
-    ...sharedOptions(merged),
-    channel,
-    colorSpace: merged.colorSpace ?? spaceOf(channel),
-    locale,
-  }));
+  const state = useColorChannelFieldState(
+    omitUndefined({
+      ...sharedOptions(merged),
+      channel,
+      colorSpace: merged.colorSpace ?? spaceOf(channel),
+      locale,
+    }),
+  );
   const validation = state.displayValidation;
   // The number field's step: a percentage channel counts in hundredths.
   const range = state.colorValue.getChannelRange(channel);

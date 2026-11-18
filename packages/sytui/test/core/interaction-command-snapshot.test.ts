@@ -153,15 +153,15 @@ describe("CommandRegistry definition snapshots", () => {
       source: "application",
       get keyboardRoutes() {
         keyboardRouteReads += 1;
-        return keyboardRoutesByRead.shift();
+        return keyboardRoutesByRead.shift() ?? keyboardRouteB;
       },
       get pointerRoutes() {
         pointerRouteReads += 1;
-        return pointerRoutesByRead.shift();
+        return pointerRoutesByRead.shift() ?? pointerRouteB;
       },
       get argumentSchema() {
         schemaReads += 1;
-        return schemasByRead.shift();
+        return schemasByRead.shift() ?? schemaB;
       },
     } satisfies CommandDefinition;
     const registry = new CommandRegistry();

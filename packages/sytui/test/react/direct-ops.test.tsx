@@ -150,7 +150,7 @@ describe("direct renderer operation streams", () => {
     const { policy, compiled, released, retired } = scriptedPolicy();
     const h = createHarness({ classPolicy: policy });
     const render = (className: string | undefined): void =>
-      h.root.render(<div className={className} />);
+      h.root.render(<div {...(className === undefined ? {} : { className })} />);
     render("p-1 bogus");
     expect(h.lines(h.take())).toEqual([
       "register p-1",

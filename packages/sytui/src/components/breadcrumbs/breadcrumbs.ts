@@ -61,11 +61,14 @@ function BreadcrumbItem(props: {
     defaultClassName: mirrorRow(BREADCRUMB_CLASS_NAME, direction),
   });
   // The current step is where the user is: its link is marked and cannot be pressed.
-  const link = provide(LinkContext, omitUndefined({
-    "aria-current": isCurrent ? "page" : undefined,
-    isDisabled: isDisabled || isCurrent,
-    onPress: () => props.onAction?.(node.key),
-  }));
+  const link = provide(
+    LinkContext,
+    omitUndefined({
+      "aria-current": isCurrent ? "page" : undefined,
+      isDisabled: isDisabled || isCurrent,
+      onPress: () => props.onAction?.(node.key),
+    }),
+  );
   return createElement(
     "div",
     toIntrinsicProps({

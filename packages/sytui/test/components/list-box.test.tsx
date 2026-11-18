@@ -28,6 +28,7 @@ import {
 import { Virtualizer } from "../../src/components/shared/virtualizer/index.ts";
 import { OVERSCAN_PAGES } from "../../src/components/shared/virtualizer/layouts.ts";
 import { mount, unmountAll, type Mounted } from "./support.ts";
+import { omitUndefined } from "../../src/runtime/optional.ts";
 
 const items = (): ReactElement[] =>
   FRUIT.map((name) => h(ListBoxItem, { id: name.toLowerCase(), key: name }, name));
@@ -51,7 +52,7 @@ const docPath = (name: string): string =>
 
 function Host(): ReactElement {
   const source = useCollectionSource<object>({ children: items() });
-  const state = useListState<object>({ ...source, selectionMode: "single" });
+  const state = useListState<object>(omitUndefined({ ...source, selectionMode: "single" }));
   return h(ListStateContext.Provider, { value: state }, h(ListBox, { "aria-label": "Ext" }));
 }
 

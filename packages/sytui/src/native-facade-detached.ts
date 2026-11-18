@@ -52,38 +52,40 @@ export function detachNativeFacadeBridgeResources(
   options: NativeFacadeDetachedBridgeOptions,
 ): Promise<void> {
   const { orchestrator, reconciler, session } = options;
-  return detachNativeFacadeResourcesWithStatus(omitUndefined({
-    routeBridge: options.routeBridge,
-    ...(orchestrator === null
-      ? {}
-      : {
-          disposeOrchestrator: async () => {
-            await orchestrator.disposeAsync();
-            options.clearOrchestratorIfCurrent(orchestrator);
-          },
-        }),
-    disposeSource: options.disposeSource,
-    disposeReconciler: () => {
-      reconciler?.dispose();
-      if (reconciler !== null) options.clearReconcilerIfCurrent(reconciler);
-    },
-    disposeSession: () => {
-      let reportedFailure = false;
-      const disposed = disposeNativeFacadeSession(session, (error: unknown) => {
-        reportedFailure = true;
-        options.onError(error);
-      });
-      if (disposed && !reportedFailure && session !== null) {
-        options.clearSessionIfCurrent(session);
-      }
-      return disposed && !reportedFailure;
-    },
-    onError: options.onError,
-    onFailure: options.onFailure,
-    onRouteSettled: options.onRouteSettled,
-    onStatus: options.onStatus,
-    release: options.release,
-  }));
+  return detachNativeFacadeResourcesWithStatus(
+    omitUndefined({
+      routeBridge: options.routeBridge,
+      ...(orchestrator === null
+        ? {}
+        : {
+            disposeOrchestrator: async () => {
+              await orchestrator.disposeAsync();
+              options.clearOrchestratorIfCurrent(orchestrator);
+            },
+          }),
+      disposeSource: options.disposeSource,
+      disposeReconciler: () => {
+        reconciler?.dispose();
+        if (reconciler !== null) options.clearReconcilerIfCurrent(reconciler);
+      },
+      disposeSession: () => {
+        let reportedFailure = false;
+        const disposed = disposeNativeFacadeSession(session, (error: unknown) => {
+          reportedFailure = true;
+          options.onError(error);
+        });
+        if (disposed && !reportedFailure && session !== null) {
+          options.clearSessionIfCurrent(session);
+        }
+        return disposed && !reportedFailure;
+      },
+      onError: options.onError,
+      onFailure: options.onFailure,
+      onRouteSettled: options.onRouteSettled,
+      onStatus: options.onStatus,
+      release: options.release,
+    }),
+  );
 }
 
 function detachNativeFacadeResourcesWithStatus(

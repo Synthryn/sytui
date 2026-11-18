@@ -415,19 +415,21 @@ export class ProbeBroker {
 
     let accepted: boolean;
     try {
-      const observation = this.#ledger.observe(omitUndefined({
-        feature: active.definition.feature,
-        state: resolution.state,
-        route: active.context.route,
-        routeGeneration: active.context.routeGeneration,
-        epoch: active.context.epoch,
-        source: "probe-reply",
-        observedAt: `${atMs}`,
-        recognition: resolution.recognition ?? "confirmed",
-        modeState: resolution.modeState,
-        immediatePeer: resolution.immediatePeer,
-        presentationObservation: resolution.presentationObservation,
-      }));
+      const observation = this.#ledger.observe(
+        omitUndefined({
+          feature: active.definition.feature,
+          state: resolution.state,
+          route: active.context.route,
+          routeGeneration: active.context.routeGeneration,
+          epoch: active.context.epoch,
+          source: "probe-reply",
+          observedAt: `${atMs}`,
+          recognition: resolution.recognition ?? "confirmed",
+          modeState: resolution.modeState,
+          immediatePeer: resolution.immediatePeer,
+          presentationObservation: resolution.presentationObservation,
+        }),
+      );
       accepted = observation.outcome === "accepted";
     } catch (cause: unknown) {
       if (cause instanceof ProbeBrokerError) throw cause;

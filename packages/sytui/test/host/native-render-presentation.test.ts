@@ -34,6 +34,7 @@ import {
 import { normalizeTerminalResourceProfile } from "../../src/host/resource-profile.ts";
 import type { TerminalTransaction } from "../../src/spec/index.ts";
 import { artifacts, evidence, identity } from "./native-interaction-fixtures.ts";
+import { omitUndefined } from "../../src/runtime/optional.ts";
 
 interface Cell {
   readonly column: number;
@@ -351,11 +352,12 @@ const abortBeforeDelivery: Discard = async (scene, source) => {
 };
 
 /** Native evidence of the fixture scene once its first target is gone. */
-const secondOnly = (): NativeInteractionEvidence => ({
-  ...evidence(),
-  targets: [identity(2n)],
-  hitRegions: evidence().hitRegions?.slice(1),
-});
+const secondOnly = (): NativeInteractionEvidence =>
+  omitUndefined({
+    ...evidence(),
+    targets: [identity(2n)],
+    hitRegions: evidence().hitRegions?.slice(1),
+  });
 
 /** The fixture evidence acknowledged under another commit stamp. */
 function stamped(

@@ -16,6 +16,7 @@ import {
 } from "../../src/core/style-registry.ts";
 import type { ContractResult } from "../../src/spec/index.ts";
 import { normalizeSnapshot } from "../../src/core/style-registry-normalize.ts";
+import { omitUndefined } from "../../src/runtime/optional.ts";
 
 const catalog: unknown = JSON.parse(
   readFileSync(
@@ -61,8 +62,8 @@ const validNestedUtilityReferences: StyleRegistryRegistrationInput = {
   ],
 };
 const validPropertyMetadata: readonly StylePropertyReferenceMetadata[] = [
-  { id: 1, name: undefined },
-  { id: undefined, name: "opacity" },
+  omitUndefined({ id: 1, name: undefined }),
+  omitUndefined({ id: undefined, name: "opacity" }),
 ];
 void validPropertyReferences;
 void validNestedUtilityReferences;

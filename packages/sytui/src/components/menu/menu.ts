@@ -136,17 +136,19 @@ function MenuItemView(props: OptionProps & { submenu?: SubmenuLink }): ReactElem
       : undefined,
     ref: props.itemRef,
   });
-  const { hoverProps, isHovered } = useHover(omitUndefined({
-    isDisabled: selectable.isDisabled,
-    onHoverStart: (event: StateEvent) => {
-      // Hovering an item focuses it, as moving the arrow keys does.
-      manager.setFocused(true);
-      manager.setFocusedKey(node.key);
-      itemProps.onHoverStart?.(event);
-    },
-    onHoverEnd: itemProps.onHoverEnd,
-    onHoverChange: itemProps.onHoverChange,
-  }));
+  const { hoverProps, isHovered } = useHover(
+    omitUndefined({
+      isDisabled: selectable.isDisabled,
+      onHoverStart: (event: StateEvent) => {
+        // Hovering an item focuses it, as moving the arrow keys does.
+        manager.setFocused(true);
+        manager.setFocusedKey(node.key);
+        itemProps.onHoverStart?.(event);
+      },
+      onHoverEnd: itemProps.onHoverEnd,
+      onHoverChange: itemProps.onHoverChange,
+    }),
+  );
   const isOpen = submenu?.state.isOpen ?? false;
   const values: MenuItemRenderProps = {
     isHovered,
@@ -305,15 +307,18 @@ function OwnedMenu<T>(props: {
   const { direction } = useLocale();
   const submenu = useContext(SubmenuStateContext);
   const merged = props.props;
-  const behavior = useListBehavior(state, omitUndefined({
-    autoFocus: merged.autoFocus,
-    shouldFocusWrap: merged.shouldFocusWrap ?? true,
-    escapeKeyBehavior: merged.escapeKeyBehavior ?? "none",
-    disallowTypeAhead: merged.disallowTypeAhead,
-    disallowSelectAll: merged.disallowSelectAll,
-    disabledBehavior: merged.disabledBehavior,
-    ref: props.forwardedRef,
-  }));
+  const behavior = useListBehavior(
+    state,
+    omitUndefined({
+      autoFocus: merged.autoFocus,
+      shouldFocusWrap: merged.shouldFocusWrap ?? true,
+      escapeKeyBehavior: merged.escapeKeyBehavior ?? "none",
+      disallowTypeAhead: merged.disallowTypeAhead,
+      disallowSelectAll: merged.disallowSelectAll,
+      disabledBehavior: merged.disabledBehavior,
+      ref: props.forwardedRef,
+    }),
+  );
   const isEmpty = state.collection.size === 0;
   const values: MenuRenderProps = {
     isEmpty,

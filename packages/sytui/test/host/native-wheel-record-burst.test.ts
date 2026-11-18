@@ -23,6 +23,7 @@ import {
   nativeInputAdmission,
   nativeInputRecord,
 } from "./native-interaction-fixtures.ts";
+import { omitUndefined } from "../../src/runtime/optional.ts";
 
 function defined<Value>(value: Value | undefined): Value {
   if (value === undefined) throw new Error("fixture value is missing");
@@ -33,16 +34,18 @@ function fixture(onMouse?: (event: InputMouseEvent) => void) {
   const dispatcher = new EventDispatcher();
   /** One entry per dispatch that reached the target or the key handler, in order. */
   const trace: string[] = [];
-  const host = new InputInteractionHost({
-    commands: new CommandRegistry(),
-    dispatcher,
-    focus: new FocusManager(),
-    hitTester: new HitTester(),
-    onKey: () => {
-      trace.push("key");
-    },
-    onMouse,
-  });
+  const host = new InputInteractionHost(
+    omitUndefined({
+      commands: new CommandRegistry(),
+      dispatcher,
+      focus: new FocusManager(),
+      hitTester: new HitTester(),
+      onKey: () => {
+        trace.push("key");
+      },
+      onMouse,
+    }),
+  );
   expect(host.replaceArtifacts(artifacts())).toEqual({ ok: true, value: true });
   const bridge = new NativeInteractionRouteBridge({
     interaction: host,

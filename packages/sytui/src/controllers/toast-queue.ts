@@ -431,7 +431,9 @@ function toastQueueCommand(input: ControllerInput): ControllerResult<ToastQueueC
             id: input.text ?? input.itemId,
           }),
         );
-      return success(omitUndefined({ kind: "dismiss", commandId: input.commandId, index: input.index }));
+      return success(
+        omitUndefined({ kind: "dismiss", commandId: input.commandId, index: input.index }),
+      );
     }
     if (input.commandId === "toast-queue.dismiss-oldest") {
       return success({ kind: "dismiss", commandId: input.commandId });

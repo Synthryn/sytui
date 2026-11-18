@@ -137,16 +137,18 @@ export function createSshRemoteSessionContext(
     claims.push(modesLease);
     parserLease = claimLease(parser, owner, "SYTUI_SSH_PARSER_IN_USE");
     claims.push(parserLease);
-    session = new TerminalSession(omitUndefined({
-      initialModes: options.initialModes,
-      modes,
-      parser,
-      routeGeneration: route.routeGeneration,
-      surfaceId: options.surfaceId ?? `sytui-ssh-${route.routeId}`,
-      surfaceKind: options.surfaceKind,
-      terminalDimensions: dimensions,
-      writer: new SerializedWriter(sink),
-    }));
+    session = new TerminalSession(
+      omitUndefined({
+        initialModes: options.initialModes,
+        modes,
+        parser,
+        routeGeneration: route.routeGeneration,
+        surfaceId: options.surfaceId ?? `sytui-ssh-${route.routeId}`,
+        surfaceKind: options.surfaceKind,
+        terminalDimensions: dimensions,
+        writer: new SerializedWriter(sink),
+      }),
+    );
   } catch (cause: unknown) {
     for (let index = claims.length - 1; index >= 0; index -= 1) {
       claims[index]?.release(owner);

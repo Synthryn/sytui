@@ -79,31 +79,34 @@ export function fieldInputProps(
   field: ReturnType<typeof useField>,
 ): InputProps {
   const { ref, ...naming } = field.fieldProps;
-  return omitUndefined({ ...naming, ...(props["aria-activedescendant"] === undefined
-    ? {}
-    : { "aria-activedescendant": props["aria-activedescendant"] }),
-  ...(props["aria-autocomplete"] === undefined
-    ? {}
-    : { "aria-autocomplete": props["aria-autocomplete"] }),
-  ref,
-  value: state.value,
-  onChange: state.onChange,
-  isDisabled: props.isDisabled === true,
-  isReadOnly: props.isReadOnly === true,
-  isRequired: props.isRequired === true,
-  isInvalid: state.isInvalid,
-  ...(props.autoFocus === undefined ? {} : { autoFocus: props.autoFocus }),
-  ...(props.excludeFromTabOrder === undefined
-    ? {}
-    : { excludeFromTabOrder: props.excludeFromTabOrder }),
-  ...(props.onFocus === undefined ? {} : { onFocus: props.onFocus }),
-  onBlur: (event: StateEvent) => {
-    state.onBlur(event);
-    props.onBlur?.(event);
-  },
-  ...(props.onFocusChange === undefined ? {} : { onFocusChange: props.onFocusChange }),
-  ...(props.onKeyUp === undefined ? {} : { onKeyUp: props.onKeyUp }),
-  ...(props.onKeyDown === undefined ? {} : { onKeyDown: props.onKeyDown }), });
+  return omitUndefined({
+    ...naming,
+    ...(props["aria-activedescendant"] === undefined
+      ? {}
+      : { "aria-activedescendant": props["aria-activedescendant"] }),
+    ...(props["aria-autocomplete"] === undefined
+      ? {}
+      : { "aria-autocomplete": props["aria-autocomplete"] }),
+    ref,
+    value: state.value,
+    onChange: state.onChange,
+    isDisabled: props.isDisabled === true,
+    isReadOnly: props.isReadOnly === true,
+    isRequired: props.isRequired === true,
+    isInvalid: state.isInvalid,
+    ...(props.autoFocus === undefined ? {} : { autoFocus: props.autoFocus }),
+    ...(props.excludeFromTabOrder === undefined
+      ? {}
+      : { excludeFromTabOrder: props.excludeFromTabOrder }),
+    ...(props.onFocus === undefined ? {} : { onFocus: props.onFocus }),
+    onBlur: (event: StateEvent) => {
+      state.onBlur(event);
+      props.onBlur?.(event);
+    },
+    ...(props.onFocusChange === undefined ? {} : { onFocusChange: props.onFocusChange }),
+    ...(props.onKeyUp === undefined ? {} : { onKeyUp: props.onKeyUp }),
+    ...(props.onKeyDown === undefined ? {} : { onKeyDown: props.onKeyDown }),
+  });
 }
 
 /** The root element and contexts every field shares; `children` is what `renderProps` resolved. */

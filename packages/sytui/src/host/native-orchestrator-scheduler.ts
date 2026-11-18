@@ -63,43 +63,45 @@ export function createNativeOrchestratorSchedulers(
     scheduleFatalDisposal: factory.scheduleFatalDisposal,
     recordError: factory.recordError,
   } satisfies NativeOrchestratorAdmissionOptions<NativeOrchestratorReconcileReason>);
-  const slice = new NativeSliceScheduler(omitUndefinedFor({
-    session: options.session,
-    sessionOwnership: factory.sessionOwnership,
-    maxDrain: options.maxDrain,
-    signal: options.signal,
-    scheduleMacrotask: options.scheduleMacrotask,
-    callbackRegistry: undefined,
-    priority: options.priority,
-    onEvents: async (events) => {
-      if (factory.isClosed()) return;
-      for (const event of events) {
-        factory.motion.settleCommit(event.transaction);
-        if (event.styleDiagnostics !== undefined) {
-          options.onStyleDiagnostics?.(event.styleDiagnostics);
+  const slice = new NativeSliceScheduler(
+    omitUndefinedFor({
+      session: options.session,
+      sessionOwnership: factory.sessionOwnership,
+      maxDrain: options.maxDrain,
+      signal: options.signal,
+      scheduleMacrotask: options.scheduleMacrotask,
+      callbackRegistry: undefined,
+      priority: options.priority,
+      onEvents: async (events) => {
+        if (factory.isClosed()) return;
+        for (const event of events) {
+          factory.motion.settleCommit(event.transaction);
+          if (event.styleDiagnostics !== undefined) {
+            options.onStyleDiagnostics?.(event.styleDiagnostics);
+          }
         }
-      }
-      await admission.onAppliedEvents(events);
-    },
-    onInput:
-      options.onInput === undefined && options.callbackRegistry === undefined
-        ? undefined
-        : factory.routeInput,
-    onInputRecords: options.onInputRecords === undefined ? undefined : factory.routeInputRecords,
-    onCommitAdmitted: (acknowledgement, submission, recoveryFor) =>
-      admission.recordCommitAdmission(
-        acknowledgement,
-        factory.latestReason(),
-        submission,
-        recoveryFor,
-      ),
-    onCommitFailure: (transaction, recoveryRequired, error) =>
-      admission.handleCommitFailure(transaction, recoveryRequired, error),
-    onTerminalFailure: factory.scheduleFatalDisposal,
-    onOutputPending: options.onOutputPending,
-    beforeSessionDispose: factory.beforeSessionDispose,
-    onError: (error) => factory.recordError(error),
-    onDrainError: (error) => factory.recordError(error),
-  }));
+        await admission.onAppliedEvents(events);
+      },
+      onInput:
+        options.onInput === undefined && options.callbackRegistry === undefined
+          ? undefined
+          : factory.routeInput,
+      onInputRecords: options.onInputRecords === undefined ? undefined : factory.routeInputRecords,
+      onCommitAdmitted: (acknowledgement, submission, recoveryFor) =>
+        admission.recordCommitAdmission(
+          acknowledgement,
+          factory.latestReason(),
+          submission,
+          recoveryFor,
+        ),
+      onCommitFailure: (transaction, recoveryRequired, error) =>
+        admission.handleCommitFailure(transaction, recoveryRequired, error),
+      onTerminalFailure: factory.scheduleFatalDisposal,
+      onOutputPending: options.onOutputPending,
+      beforeSessionDispose: factory.beforeSessionDispose,
+      onError: (error) => factory.recordError(error),
+      onDrainError: (error) => factory.recordError(error),
+    }),
+  );
   return { admission, slice };
 }

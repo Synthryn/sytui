@@ -299,7 +299,7 @@ describe("native public facade bridge", () => {
     };
     const applied: NativeAppliedCommit = {
       ...witness,
-      frame: context.frame,
+      ...(context.frame === undefined ? {} : { frame: context.frame }),
       geometry: {
         geometryHash: "geometry-1",
         placements: [],
@@ -395,7 +395,7 @@ describe("native public facade bridge", () => {
     };
     const applied: NativeAppliedCommit = {
       ...witness,
-      frame: context.frame,
+      ...(context.frame === undefined ? {} : { frame: context.frame }),
       geometry: {
         geometryHash: "geometry-1",
         placements: [],
@@ -488,7 +488,7 @@ describe("native public facade bridge", () => {
     };
     const applied: NativeAppliedCommit = {
       ...witness,
-      frame: context.frame,
+      ...(context.frame === undefined ? {} : { frame: context.frame }),
       geometry: { geometryHash: "geometry-1", placements: [], witness },
     };
     const pending = Object.freeze({ bytes: Uint8Array.of(1), context });

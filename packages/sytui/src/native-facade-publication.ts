@@ -131,14 +131,16 @@ export function publishAcknowledgedNativeCommit(options: {
     queuePendingNativePublication(options, evidence, witness.rootEpoch);
     return;
   }
-  const publication = publishNativeEvidence(omitUndefinedFor({
-    evidence,
-    interaction: options.interaction,
-    onPublished: options.onPublished,
-    pendingPublications: options.pendingPublications,
-    routeBridge: options.routeBridge,
-    currentAuthority: options.currentAuthority,
-  }));
+  const publication = publishNativeEvidence(
+    omitUndefinedFor({
+      evidence,
+      interaction: options.interaction,
+      onPublished: options.onPublished,
+      pendingPublications: options.pendingPublications,
+      routeBridge: options.routeBridge,
+      currentAuthority: options.currentAuthority,
+    }),
+  );
   if (publication !== "busy" && publication !== "deferred") return;
   queuePendingNativePublication(options, evidence, witness.rootEpoch);
   if (publication === "busy") retryAfterRenderFinalization(options, witness.rootEpoch);
@@ -256,14 +258,16 @@ export function publishAcknowledgedNativeMotionCommit(options: {
     );
     return;
   }
-  const publication = publishNativeEvidence(omitUndefinedFor({
-    evidence,
-    interaction: options.interaction,
-    onPublished: options.onPublished,
-    pendingPublications: options.pendingPublications,
-    routeBridge: options.routeBridge,
-    currentAuthority: options.currentAuthority,
-  }));
+  const publication = publishNativeEvidence(
+    omitUndefinedFor({
+      evidence,
+      interaction: options.interaction,
+      onPublished: options.onPublished,
+      pendingPublications: options.pendingPublications,
+      routeBridge: options.routeBridge,
+      currentAuthority: options.currentAuthority,
+    }),
+  );
   if (publication === "busy" || publication === "deferred") {
     queuePendingNativePublication(
       { pendingPublications: options.pendingPublications },
@@ -414,7 +418,9 @@ export function flushPendingNativePublications(
       index += 1;
       continue;
     }
-    const publication = publishNativeEvidence(omitUndefinedFor({ ...options, evidence: pending.evidence }));
+    const publication = publishNativeEvidence(
+      omitUndefinedFor({ ...options, evidence: pending.evidence }),
+    );
     if (publication === "busy" || publication === "deferred") {
       if (publication === "busy") retryAfterRenderFinalization(options, rootEpoch);
       index += 1;

@@ -284,8 +284,8 @@ export class ThrowingTTYInput extends EventEmitter implements StdioInputStream {
 
 export class FactoryOutput extends EventEmitter implements StdioOutputStream {
   isTTY = true;
-  columns: number | undefined = 80;
-  rows: number | undefined = 24;
+  columns?: number = 80;
+  rows?: number = 24;
   readonly bytes: number[] = [];
 
   write(bytes: Uint8Array, callback?: (error?: Error) => void): boolean {

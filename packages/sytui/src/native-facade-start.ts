@@ -601,41 +601,43 @@ function createNativeFacadeStartOrchestrator<State>(
     onCommitAcknowledged: (acknowledgement, _reason, applied, kind, submission) => {
       context.output.prepare(acknowledgement.transaction);
       const acknowledgedScene = context.pendingCommits.get(acknowledgement.transaction);
-      return handleNativeFacadeCommitAcknowledged(omitUndefinedFor({
-        acknowledgement,
-        applied,
-        kind,
-        submission,
-        abortedRootEpochs: context.abortedRootEpochs,
-        pendingCommits: context.pendingCommits,
-        committedScene,
-        output: context.output,
-        onNativeOutputCorrelation: context.onNativeOutputCorrelation,
-        onAcceptedAppliedCommit: (commit) => {
-          committedScene = acknowledgedScene;
-          context.onAcceptedAppliedCommit?.(commit);
-        },
-        onAcceptedMotionCommit: (commit) => context.onAcceptedMotionCommit?.(commit),
-        onNativeRootAborted: context.onNativeRootAborted,
-        cancelledCorrelations: context.cancelledCorrelations,
-        disposed: context.isDisposed,
-        failure: context.getFailure,
-        currentArtifacts: () => context.interaction?.artifacts,
-        currentAuthority: context.getNativeCommitAuthority,
-        pendingCommitQueue: context.pendingCommitQueue,
-        deferPublicationUntilCommit: context.preparedRootCommit() !== null,
-        interaction: context.interaction,
-        onNativeOverlaySuperseded: () => context.getNativeReconciler()?.forceNativeFullFrame(),
-        onPublished: context.setLastNativeCommit,
-        reportFailure: context.recordError,
-        onNativeOverlayFollowup: (pending) =>
-          context.getNativeReconciler()?.queueNativeOverlayFollowup(pending),
-        pendingPublications: context.pendingNativePublications,
-        routeBridge: context.getNativeRouteBridge(),
-        nativeRecoveryTransactions: context.nativeRecovery,
-        recoverableOutputFailure: context.recoverableOutputFailure,
-        clearRecoverableOutputFailure: context.clearRecoverableOutputFailure,
-      }));
+      return handleNativeFacadeCommitAcknowledged(
+        omitUndefinedFor({
+          acknowledgement,
+          applied,
+          kind,
+          submission,
+          abortedRootEpochs: context.abortedRootEpochs,
+          pendingCommits: context.pendingCommits,
+          committedScene,
+          output: context.output,
+          onNativeOutputCorrelation: context.onNativeOutputCorrelation,
+          onAcceptedAppliedCommit: (commit) => {
+            committedScene = acknowledgedScene;
+            context.onAcceptedAppliedCommit?.(commit);
+          },
+          onAcceptedMotionCommit: (commit) => context.onAcceptedMotionCommit?.(commit),
+          onNativeRootAborted: context.onNativeRootAborted,
+          cancelledCorrelations: context.cancelledCorrelations,
+          disposed: context.isDisposed,
+          failure: context.getFailure,
+          currentArtifacts: () => context.interaction?.artifacts,
+          currentAuthority: context.getNativeCommitAuthority,
+          pendingCommitQueue: context.pendingCommitQueue,
+          deferPublicationUntilCommit: context.preparedRootCommit() !== null,
+          interaction: context.interaction,
+          onNativeOverlaySuperseded: () => context.getNativeReconciler()?.forceNativeFullFrame(),
+          onPublished: context.setLastNativeCommit,
+          reportFailure: context.recordError,
+          onNativeOverlayFollowup: (pending) =>
+            context.getNativeReconciler()?.queueNativeOverlayFollowup(pending),
+          pendingPublications: context.pendingNativePublications,
+          routeBridge: context.getNativeRouteBridge(),
+          nativeRecoveryTransactions: context.nativeRecovery,
+          recoverableOutputFailure: context.recoverableOutputFailure,
+          clearRecoverableOutputFailure: context.clearRecoverableOutputFailure,
+        }),
+      );
     },
     beforeSessionDispose: () => context.output.queueAndSettle(),
     reconciler,

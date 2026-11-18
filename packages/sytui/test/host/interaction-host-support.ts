@@ -10,6 +10,7 @@ import { HitTester } from "../../src/core/interaction-pointer.ts";
 import { type CommandInvocation } from "../../src/core/interaction-shared.ts";
 import {
   InputInteractionHost,
+  type InputInteractionHostOptions,
   TerminalInputDecoder,
   type InputInteractionAsyncCommandHandler,
   type InputInteractionCommandHandler,
@@ -18,6 +19,7 @@ import {
   type InputMouseEvent,
   type InputEvent,
 } from "../../src/host/index.ts";
+import { omitUndefinedFor } from "../../src/runtime/optional.ts";
 
 export const escape = String.fromCharCode(0x1b);
 
@@ -96,28 +98,31 @@ export function hostFixture(
   expect(dispatcher.addListener(2n, "target", (event) => seen.push(event.kind))).toMatchObject({
     ok: true,
   });
-  const host = new InputInteractionHost({
-    commands,
-    dispatcher,
-    focus,
-    hitTester,
-    onCommand: overrides.onCommand,
-    onCommandAsync: overrides.onCommandAsync,
-    onMouse: overrides.onMouse,
-    onMouseAsync: overrides.onMouseAsync,
-    onPointerContinuation: overrides.onPointerContinuation,
-    onPaste:
-      overrides.onPaste === undefined ? undefined : (event) => overrides.onPaste?.(event.text),
-    onPasteAsync:
-      overrides.onPasteAsync === undefined
-        ? undefined
-        : (event) => overrides.onPasteAsync?.(event.text),
-    onText: overrides.onText === undefined ? undefined : (event) => overrides.onText?.(event.text),
-    onTextAsync:
-      overrides.onTextAsync === undefined
-        ? undefined
-        : (event) => overrides.onTextAsync?.(event.text),
-  });
+  const host = new InputInteractionHost(
+    omitUndefinedFor<InputInteractionHostOptions>({
+      commands,
+      dispatcher,
+      focus,
+      hitTester,
+      onCommand: overrides.onCommand,
+      onCommandAsync: overrides.onCommandAsync,
+      onMouse: overrides.onMouse,
+      onMouseAsync: overrides.onMouseAsync,
+      onPointerContinuation: overrides.onPointerContinuation,
+      onPaste:
+        overrides.onPaste === undefined ? undefined : (event) => overrides.onPaste?.(event.text),
+      onPasteAsync:
+        overrides.onPasteAsync === undefined
+          ? undefined
+          : (event) => overrides.onPasteAsync?.(event.text),
+      onText:
+        overrides.onText === undefined ? undefined : (event) => overrides.onText?.(event.text),
+      onTextAsync:
+        overrides.onTextAsync === undefined
+          ? undefined
+          : (event) => overrides.onTextAsync?.(event.text),
+    }),
+  );
   return { commands, dispatcher, focus, host, seen };
 }
 
@@ -245,26 +250,28 @@ export function modalMouseFixture(
     ).toMatchObject({ ok: true });
   }
   const invocations: CommandInvocation[] = [];
-  const host = new InputInteractionHost({
-    commands,
-    dispatcher,
-    focus,
-    hitTester,
-    onCommand:
-      overrides.onCommand ??
-      (overrides.onCommandAsync === undefined
-        ? (invocation) => {
-            invocations.push(invocation);
-          }
-        : undefined),
-    onCommandAsync:
-      overrides.onCommandAsync === undefined
-        ? undefined
-        : async (invocation) => {
-            invocations.push(invocation);
-            await overrides.onCommandAsync?.(invocation);
-          },
-  });
+  const host = new InputInteractionHost(
+    omitUndefinedFor<InputInteractionHostOptions>({
+      commands,
+      dispatcher,
+      focus,
+      hitTester,
+      onCommand:
+        overrides.onCommand ??
+        (overrides.onCommandAsync === undefined
+          ? (invocation) => {
+              invocations.push(invocation);
+            }
+          : undefined),
+      onCommandAsync:
+        overrides.onCommandAsync === undefined
+          ? undefined
+          : async (invocation) => {
+              invocations.push(invocation);
+              await overrides.onCommandAsync?.(invocation);
+            },
+    }),
+  );
   return { focus, gestures, host, invocations };
 }
 
@@ -506,16 +513,18 @@ export function textInputHostFixture(
     sessionGeneration: 1n,
   });
   if (!accessibility.ok) throw new Error(accessibility.error.code);
-  const host = new InputInteractionHost({
-    commands,
-    dispatcher,
-    focus,
-    hitTester,
-    onKey: asynchronous ? undefined : onKey,
-    onKeyAsync: asynchronous ? (event) => Promise.resolve(onKey(event)) : undefined,
-    onText: asynchronous ? undefined : onText,
-    onTextAsync: asynchronous ? (event) => Promise.resolve(onText(event)) : undefined,
-  });
+  const host = new InputInteractionHost(
+    omitUndefinedFor<InputInteractionHostOptions>({
+      commands,
+      dispatcher,
+      focus,
+      hitTester,
+      onKey: asynchronous ? undefined : onKey,
+      onKeyAsync: asynchronous ? (event) => Promise.resolve(onKey(event)) : undefined,
+      onText: asynchronous ? undefined : onText,
+      onTextAsync: asynchronous ? (event) => Promise.resolve(onText(event)) : undefined,
+    }),
+  );
   expect(
     host.replaceArtifacts({
       accessibility: accessibility.value,

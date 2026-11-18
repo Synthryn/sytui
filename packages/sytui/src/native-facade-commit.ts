@@ -672,25 +672,27 @@ function publishNativeCommitEvidence(
   }
   const retained = options.pendingCommits.get(options.acknowledgement.transaction);
   if (retained !== pending) return;
-  publishAcknowledgedNativeCommit(omitUndefinedFor({
-    acknowledgement: options.acknowledgement,
-    applied,
-    currentArtifacts: authority.artifacts,
-    currentAuthority: options.currentAuthority,
-    deferPublicationUntilCommit: options.deferPublicationUntilCommit,
-    interaction: options.interaction,
-    onNativeOverlayFollowup: options.onNativeOverlayFollowup,
-    onPublished: options.onPublished,
-    reportFailure: options.reportFailure,
-    pendingCommits: options.pendingCommits,
-    pendingPublications: options.pendingPublications,
-    routeBridge: options.routeBridge,
-    skipNativeOverlayFollowup: pending?.nativeOverlayFollowup !== undefined,
-    onAcceptedAppliedCommit: (witness) => {
-      if (retained !== undefined && retained === pending) delivery.publish(retained, witness);
-      else options.onAcceptedAppliedCommit?.(witness);
-    },
-  }));
+  publishAcknowledgedNativeCommit(
+    omitUndefinedFor({
+      acknowledgement: options.acknowledgement,
+      applied,
+      currentArtifacts: authority.artifacts,
+      currentAuthority: options.currentAuthority,
+      deferPublicationUntilCommit: options.deferPublicationUntilCommit,
+      interaction: options.interaction,
+      onNativeOverlayFollowup: options.onNativeOverlayFollowup,
+      onPublished: options.onPublished,
+      reportFailure: options.reportFailure,
+      pendingCommits: options.pendingCommits,
+      pendingPublications: options.pendingPublications,
+      routeBridge: options.routeBridge,
+      skipNativeOverlayFollowup: pending?.nativeOverlayFollowup !== undefined,
+      onAcceptedAppliedCommit: (witness) => {
+        if (retained !== undefined && retained === pending) delivery.publish(retained, witness);
+        else options.onAcceptedAppliedCommit?.(witness);
+      },
+    }),
+  );
   cleanup();
   if (options.recoverableOutputFailure() !== null) options.clearRecoverableOutputFailure();
 }
@@ -716,22 +718,24 @@ function publishNativeMotionEvidence(
       ? authority.artifacts
       : undefined);
   if (artifacts === undefined || artifacts === null) return;
-  publishAcknowledgedNativeMotionCommit(omitUndefinedFor({
-    acknowledgement: options.acknowledgement,
-    applied: options.applied,
-    context,
-    artifacts,
-    nativeOverlayPlan: matchingPending?.nativeOverlayPlan ?? committedScene?.nativeOverlayPlan,
-    currentArtifacts: authority.artifacts,
-    semanticCommitPending: matchingPending !== undefined,
-    deferPublicationUntilCommit: options.deferPublicationUntilCommit,
-    currentAuthority: options.currentAuthority,
-    interaction: options.interaction,
-    onPublished: options.onPublished,
-    reportFailure: options.reportFailure,
-    pendingPublications: options.pendingPublications,
-    routeBridge: options.routeBridge,
-  }));
+  publishAcknowledgedNativeMotionCommit(
+    omitUndefinedFor({
+      acknowledgement: options.acknowledgement,
+      applied: options.applied,
+      context,
+      artifacts,
+      nativeOverlayPlan: matchingPending?.nativeOverlayPlan ?? committedScene?.nativeOverlayPlan,
+      currentArtifacts: authority.artifacts,
+      semanticCommitPending: matchingPending !== undefined,
+      deferPublicationUntilCommit: options.deferPublicationUntilCommit,
+      currentAuthority: options.currentAuthority,
+      interaction: options.interaction,
+      onPublished: options.onPublished,
+      reportFailure: options.reportFailure,
+      pendingPublications: options.pendingPublications,
+      routeBridge: options.routeBridge,
+    }),
+  );
 }
 
 function findPendingMotionScene(

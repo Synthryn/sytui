@@ -13,6 +13,7 @@ import {
   type InputEvent,
 } from "../../src/host/index.ts";
 import { createWheelBurst } from "../../src/host/interaction-wheel.ts";
+import { omitUndefined } from "../../src/runtime/optional.ts";
 
 function mouse(
   action: InputMouseEvent["action"],
@@ -107,14 +108,16 @@ function fixture(
       pointerRoutes: [{ gesture: "scroll", button: null }],
     }),
   ).toMatchObject({ ok: true });
-  return new InputInteractionHost({
-    commands,
-    dispatcher,
-    focus,
-    hitTester,
-    onCommand,
-    onCommandAsync,
-  });
+  return new InputInteractionHost(
+    omitUndefined({
+      commands,
+      dispatcher,
+      focus,
+      hitTester,
+      onCommand,
+      onCommandAsync,
+    }),
+  );
 }
 
 function firstEvent<Value>(values: readonly Value[]): Value {

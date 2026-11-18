@@ -9,6 +9,7 @@ import type {
   NativeTargetBinding,
 } from "../src/host/index.ts";
 import { nativeEvidence } from "../src/native-input-boundary.ts";
+import { omitUndefined } from "../src/runtime/optional.ts";
 
 function artifactTarget(nodeId: bigint): InputInteractionArtifactSnapshot["targets"][number] {
   return {
@@ -170,7 +171,7 @@ describe("native input evidence", () => {
         viewport: { columns: 80, rows: 24 },
       },
       artifacts(),
-      {
+      omitUndefined({
         ...source,
         hitRegions: undefined,
         placements: [
@@ -182,7 +183,7 @@ describe("native input evidence", () => {
           },
           source.placements[1],
         ],
-      },
+      }),
     );
 
     expect(evidence.hitRegions?.[0]).toMatchObject({
@@ -210,11 +211,11 @@ describe("native input evidence", () => {
           { ...region, targetId: 22n, ownerId: 22n, paintOrder: 0 },
         ]),
       },
-      {
+      omitUndefined({
         ...geometry(),
         hitRegions: undefined,
         placements: [geometryPlacement("11", "3", 4), geometryPlacement("22", "7", 4)],
-      },
+      }),
     );
 
     expect(evidence.hitRegions?.map((entry) => [entry.target.node, entry.paintOrder])).toEqual([

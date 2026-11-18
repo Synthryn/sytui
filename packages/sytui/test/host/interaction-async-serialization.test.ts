@@ -14,6 +14,7 @@ import {
   type InputInteractionAsyncTextHandler,
 } from "../../src/host/interaction-host.ts";
 import type { InputMouseEvent, InputEvent, InputTextEvent } from "../../src/host/input-types.ts";
+import { omitUndefined } from "../../src/runtime/optional.ts";
 
 interface Deferred<Value> {
   readonly promise: Promise<Value>;
@@ -104,14 +105,16 @@ function fixture(
   ).toMatchObject({ ok: true });
   return {
     focus,
-    host: new InputInteractionHost({
-      commands,
-      dispatcher,
-      focus,
-      hitTester,
-      onTextAsync,
-      lifecycle,
-    }),
+    host: new InputInteractionHost(
+      omitUndefined({
+        commands,
+        dispatcher,
+        focus,
+        hitTester,
+        onTextAsync,
+        lifecycle,
+      }),
+    ),
   };
 }
 

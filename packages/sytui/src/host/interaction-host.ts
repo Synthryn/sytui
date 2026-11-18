@@ -432,7 +432,9 @@ export class InputInteractionHost {
       dispatcher: this.#dispatcher,
       focus: this.#focus,
       hitTester: this.#hitTester,
-      defaultFocusTarget: options.defaultFocusTarget,
+      ...(options.defaultFocusTarget === undefined
+        ? {}
+        : { defaultFocusTarget: options.defaultFocusTarget }),
     };
     this.#publication = new InputInteractionPublicationState(registries, artifactLimits);
     this.#operations = new InputInteractionHostOperations({

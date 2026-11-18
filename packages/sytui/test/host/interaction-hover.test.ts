@@ -20,6 +20,7 @@ import {
 } from "../../src/host/interaction-handlers.ts";
 import type { HoverMotionQueue } from "../../src/host/interaction-mouse-model.ts";
 import type { InputMouseEvent } from "../../src/host/input-types.ts";
+import { omitUndefinedFor } from "../../src/runtime/optional.ts";
 
 function mouse(action: InputMouseEvent["action"], column: number, row: number): InputMouseEvent {
   return Object.freeze({
@@ -114,19 +115,21 @@ function createHost(
       pointerRoutes: [{ gesture: "drag", button: "primary" }],
     }),
   ).toMatchObject({ ok: true });
-  return new InputInteractionHost({
-    commands,
-    dispatcher,
-    focus,
-    hitTester,
-    onCommand: (invocation) => {
-      onCommand(invocation.commandId);
-    },
-    onTextAsync: handlers.onTextAsync,
-    onMouse: handlers.onMouse,
-    onMouseAsync: handlers.onMouseAsync,
-    lifecycle: handlers.lifecycle,
-  });
+  return new InputInteractionHost(
+    omitUndefinedFor<InputInteractionHostOptions>({
+      commands,
+      dispatcher,
+      focus,
+      hitTester,
+      onCommand: (invocation) => {
+        onCommand(invocation.commandId);
+      },
+      onTextAsync: handlers.onTextAsync,
+      onMouse: handlers.onMouse,
+      onMouseAsync: handlers.onMouseAsync,
+      lifecycle: handlers.lifecycle,
+    }),
+  );
 }
 
 const HOVER_FAILURE = new Error("late hover failed");

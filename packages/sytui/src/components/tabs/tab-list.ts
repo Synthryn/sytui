@@ -122,11 +122,14 @@ function TabListView<T extends object>(props: {
   const { selectedKey } = state;
   // The panels show the selected tab: the list says which it is, defaults included.
   useLayoutEffect(() => publish(selectedKey), [publish, selectedKey]);
-  const behavior = useListBehavior(state, omitUndefined({
-    orientation,
-    shouldFocusWrap: true,
-    ref: merged.ref,
-  }));
+  const behavior = useListBehavior(
+    state,
+    omitUndefined({
+      orientation,
+      shouldFocusWrap: true,
+      ref: merged.ref,
+    }),
+  );
   const values: TabListRenderProps = { orientation };
   const resolved = useRenderProps({
     className: merged.className,

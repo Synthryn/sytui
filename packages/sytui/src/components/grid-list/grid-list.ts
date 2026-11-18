@@ -162,15 +162,18 @@ function GridListView<T>(props: { props: GridListProps<T>; state: ListState<T> }
   const { props: merged, state } = props;
   const { direction } = useLocale();
   const manager = state.selectionManager;
-  const behavior = useListBehavior(state, omitUndefined({
-    autoFocus: merged.autoFocus,
-    shouldFocusWrap: merged.shouldFocusWrap,
-    escapeKeyBehavior: merged.escapeKeyBehavior,
-    disallowTypeAhead: merged.disallowTypeAhead,
-    disallowSelectAll: merged.disallowSelectAll,
-    disabledBehavior: merged.disabledBehavior,
-    ref: merged.ref,
-  }));
+  const behavior = useListBehavior(
+    state,
+    omitUndefined({
+      autoFocus: merged.autoFocus,
+      shouldFocusWrap: merged.shouldFocusWrap,
+      escapeKeyBehavior: merged.escapeKeyBehavior,
+      disallowTypeAhead: merged.disallowTypeAhead,
+      disallowSelectAll: merged.disallowSelectAll,
+      disabledBehavior: merged.disabledBehavior,
+      ref: merged.ref,
+    }),
+  );
   const isEmpty = state.collection.size === 0;
   const dnd = useListDnd(state, behavior, {
     hooks: merged.dragAndDropHooks,

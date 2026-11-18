@@ -12,10 +12,13 @@ import {
   type UseRenderPropsInput,
 } from "../../src/components/shared/index.ts";
 import { mount, unmountAll } from "./support.ts";
+import { omitUndefined } from "../../src/runtime/optional.ts";
 
 describe("dataAttrs", () => {
   it('emits "true" for a set flag and nothing for an unset one', () => {
-    expect(dataAttrs({ isHovered: true, isPressed: false, isFocused: undefined })).toEqual({
+    expect(
+      dataAttrs(omitUndefined({ isHovered: true, isPressed: false, isFocused: undefined })),
+    ).toEqual({
       "data-hovered": "true",
     });
   });

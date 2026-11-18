@@ -107,12 +107,14 @@ export class OutlineController extends ControllerBase<OutlineSnapshot> {
         isValidDropTarget(normalized, this.#capturedPointer.itemId)
           ? this.#capturedPointer
           : null;
-      const tree = new TreeController(omitUndefinedFor<TreeControllerOptions>({
-        items: normalized,
-        activeId: this.snapshot.activeId ?? undefined,
-        selectedIds,
-        selectionMode: this.snapshot.selectionMode,
-      }));
+      const tree = new TreeController(
+        omitUndefinedFor<TreeControllerOptions>({
+          items: normalized,
+          activeId: this.snapshot.activeId ?? undefined,
+          selectedIds,
+          selectionMode: this.snapshot.selectionMode,
+        }),
+      );
       const next = toOutlineSnapshot(
         tree.snapshot,
         retainEditing(this.snapshot.editing, normalized),
@@ -646,12 +648,14 @@ export class OutlineController extends ControllerBase<OutlineSnapshot> {
   }
 
   private treeProjection(): TreeController {
-    return new TreeController(omitUndefinedFor<TreeControllerOptions>({
-      items: this.snapshot.items,
-      activeId: this.snapshot.activeId ?? undefined,
-      selectedIds: this.snapshot.selectedIds,
-      selectionMode: this.snapshot.selectionMode,
-    }));
+    return new TreeController(
+      omitUndefinedFor<TreeControllerOptions>({
+        items: this.snapshot.items,
+        activeId: this.snapshot.activeId ?? undefined,
+        selectedIds: this.snapshot.selectedIds,
+        selectionMode: this.snapshot.selectionMode,
+      }),
+    );
   }
 
   private commitTreeSnapshot(
@@ -770,12 +774,14 @@ export class OutlineController extends ControllerBase<OutlineSnapshot> {
     try {
       const normalized = validateTreeItems(items);
       const before = historyState(this.snapshot);
-      const tree = new TreeController(omitUndefinedFor<TreeControllerOptions>({
-        items: normalized,
-        activeId: this.snapshot.activeId ?? undefined,
-        selectedIds: retainSelectedIds(normalized, this.snapshot.selectedIds),
-        selectionMode: this.snapshot.selectionMode,
-      }));
+      const tree = new TreeController(
+        omitUndefinedFor<TreeControllerOptions>({
+          items: normalized,
+          activeId: this.snapshot.activeId ?? undefined,
+          selectedIds: retainSelectedIds(normalized, this.snapshot.selectedIds),
+          selectionMode: this.snapshot.selectionMode,
+        }),
+      );
       const next = toOutlineSnapshot(
         tree.snapshot,
         null,
@@ -811,12 +817,14 @@ export class OutlineController extends ControllerBase<OutlineSnapshot> {
     canUndo: boolean,
     canRedo: boolean,
   ): ControllerResult<OutlineSnapshot> {
-    const tree = new TreeController(omitUndefinedFor<TreeControllerOptions>({
-      items: state.items,
-      activeId: state.activeId ?? undefined,
-      selectedIds: state.selectedIds,
-      selectionMode: this.snapshot.selectionMode,
-    }));
+    const tree = new TreeController(
+      omitUndefinedFor<TreeControllerOptions>({
+        items: state.items,
+        activeId: state.activeId ?? undefined,
+        selectedIds: state.selectedIds,
+        selectionMode: this.snapshot.selectionMode,
+      }),
+    );
     return this.commit(
       toOutlineSnapshot(
         tree.snapshot,

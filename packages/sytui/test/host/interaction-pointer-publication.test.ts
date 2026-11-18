@@ -28,6 +28,7 @@ import {
   type InputInteractionCommandHandler,
 } from "../../src/host/interaction-host.ts";
 import type { InputMouseEvent } from "../../src/host/input-types.ts";
+import { omitUndefined } from "../../src/runtime/optional.ts";
 
 const target = (nodeId: bigint, overrides: Partial<InteractionTarget> = {}): InteractionTarget => ({
   nodeId,
@@ -151,13 +152,15 @@ function publicationFixture(
     ConstructorParameters<typeof InputInteractionHost>[0]["onCommandAsync"]
   >,
 ) {
-  const host = new InputInteractionHost({
-    commands: new CommandRegistry(),
-    dispatcher: new EventDispatcher(),
-    focus: new FocusManager(),
-    hitTester: new HitTester(),
-    onCommandAsync,
-  });
+  const host = new InputInteractionHost(
+    omitUndefined({
+      commands: new CommandRegistry(),
+      dispatcher: new EventDispatcher(),
+      focus: new FocusManager(),
+      hitTester: new HitTester(),
+      onCommandAsync,
+    }),
+  );
   const written: string[] = [],
     recorded: string[] = [],
     cleanup: unknown[] = [];

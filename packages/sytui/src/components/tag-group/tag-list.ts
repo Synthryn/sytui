@@ -139,16 +139,19 @@ function TagListView<T>(props: {
   const { direction } = useLocale();
   const manager = state.selectionManager;
   const settings = group.props;
-  const behavior = useListBehavior(state, omitUndefined({
-    orientation: "both",
-    layout: "grid",
-    autoFocus: settings.autoFocus,
-    shouldFocusWrap: settings.shouldFocusWrap,
-    escapeKeyBehavior: settings.escapeKeyBehavior,
-    disallowTypeAhead: settings.disallowTypeAhead,
-    disallowSelectAll: settings.disallowSelectAll,
-    disabledBehavior: settings.disabledBehavior,
-  }));
+  const behavior = useListBehavior(
+    state,
+    omitUndefined({
+      orientation: "both",
+      layout: "grid",
+      autoFocus: settings.autoFocus,
+      shouldFocusWrap: settings.shouldFocusWrap,
+      escapeKeyBehavior: settings.escapeKeyBehavior,
+      disallowTypeAhead: settings.disallowTypeAhead,
+      disallowSelectAll: settings.disallowSelectAll,
+      disabledBehavior: settings.disabledBehavior,
+    }),
+  );
   const isEmpty = state.collection.size === 0;
   const values: TagListRenderProps = {
     isEmpty,

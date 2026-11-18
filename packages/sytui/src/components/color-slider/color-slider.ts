@@ -71,19 +71,21 @@ export function ColorSlider(props: ColorSliderProps): ReactElement {
   const given = merged.value ?? merged.defaultValue;
   const colorSpace =
     merged.colorSpace ?? (given === undefined ? undefined : spaceFor(toColor(given), channel));
-  const state = useColorSliderState(omitUndefined({
-    channel,
-    locale,
-    ...(merged.value === undefined ? {} : { value: merged.value }),
-    ...(merged.defaultValue === undefined && fallback === undefined
-      ? {}
-      : { defaultValue: merged.defaultValue ?? fallback }),
-    ...(colorSpace === undefined ? {} : { colorSpace }),
-    onChange: (next: Color) => merged.onChange?.(next),
-    onChangeEnd: (next: Color) => merged.onChangeEnd?.(next),
-    isDisabled,
-    orientation,
-  }));
+  const state = useColorSliderState(
+    omitUndefined({
+      channel,
+      locale,
+      ...(merged.value === undefined ? {} : { value: merged.value }),
+      ...(merged.defaultValue === undefined && fallback === undefined
+        ? {}
+        : { defaultValue: merged.defaultValue ?? fallback }),
+      ...(colorSpace === undefined ? {} : { colorSpace }),
+      onChange: (next: Color) => merged.onChange?.(next),
+      onChangeEnd: (next: Color) => merged.onChangeEnd?.(next),
+      isDisabled,
+      orientation,
+    }),
+  );
   const horizontal = orientation === "horizontal";
   const direction = horizontal
     ? inherited.direction === "rtl"

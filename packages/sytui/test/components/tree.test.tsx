@@ -31,6 +31,7 @@ import {
   selectedNames,
 } from "./list-support.ts";
 import { mount, unmountAll, type Mounted } from "./support.ts";
+import { omitUndefined } from "../../src/runtime/optional.ts";
 
 const docPath = (name: string): string =>
   new URL(`../../../../showcase/src/docs/tree/${name}.doc.tsx`, import.meta.url).pathname;
@@ -397,10 +398,12 @@ describe("Tree at scale", () => {
             }),
           ),
       });
-      const state = useTreeState({
-        ...source,
-        defaultExpandedKeys: forest(10, 0).map((entry) => entry.id),
-      });
+      const state = useTreeState(
+        omitUndefined({
+          ...source,
+          defaultExpandedKeys: forest(10, 0).map((entry) => entry.id),
+        }),
+      );
       const delegate = new ListKeyboardDelegate({ collection: state.collection });
       const began = performance.now();
       let key = delegate.getFirstKey();

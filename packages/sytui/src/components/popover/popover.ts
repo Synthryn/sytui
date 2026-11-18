@@ -182,7 +182,9 @@ export function Popover(props: PopoverProps): ReactElement | null {
   const localState = useOverlayTriggerState(merged);
   const own = merged.isOpen !== undefined || merged.defaultOpen !== undefined;
   const state = own || contextState === null ? localState : contextState;
-  return state.isOpen ? createElement(PopoverInner, omitUndefined({ ...merged, state, ref })) : null;
+  return state.isOpen
+    ? createElement(PopoverInner, omitUndefined({ ...merged, state, ref }))
+    : null;
 }
 
 export interface OverlayArrowRenderProps extends RenderValues {

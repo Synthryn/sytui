@@ -23,6 +23,7 @@ import {
   type NativeFacadePendingPublication,
 } from "../src/native-facade-commit.ts";
 import { nativeInputEvidence, nativeInteractionArtifacts } from "./native-facade-fixtures.ts";
+import { omitUndefined, omitUndefinedFor } from "../src/runtime/optional.ts";
 
 function appliedMotionCommit(
   transaction: string,
@@ -60,7 +61,7 @@ function appliedMotionCommit(
       },
     ],
   };
-  return {
+  return omitUndefined({
     transaction,
     sessionGeneration: context.sessionGeneration,
     sceneRevision: context.sceneRevision,
@@ -69,7 +70,7 @@ function appliedMotionCommit(
     rows: context.rows,
     frame: context.frame,
     geometry,
-  };
+  });
 }
 
 function firstMotionPlacement(applied: NativeAppliedCommit) {
@@ -140,36 +141,38 @@ async function acknowledgeFacadeCommit(options: {
     columns: options.context.columns,
     rows: options.context.rows,
   });
-  await handleNativeFacadeCommitAcknowledged({
-    acknowledgement: options.acknowledgement,
-    applied: options.applied,
-    kind: options.kind,
-    submission: { bytes: Uint8Array.of(1), context: options.context },
-    abortedRootEpochs: new Set(),
-    pendingCommits: options.pendingCommits ?? new Map<string, NativeFacadePendingCommit>(),
-    committedScene: options.committedScene,
-    output: {
-      removeRootEpoch: () => undefined,
-      queue: () => Promise.resolve({ watermarkSettled: true }),
-      settle: () => undefined,
-      remember: () => undefined,
-    },
-    onNativeOutputCorrelation: undefined,
-    onAcceptedAppliedCommit: options.onAcceptedAppliedCommit,
-    onAcceptedMotionCommit: options.onAcceptedMotionCommit,
-    disposed: () => options.disposed === true,
-    failure: () => null,
-    currentArtifacts,
-    currentAuthority,
-    deferPublicationUntilCommit: false,
-    interaction: options.interaction,
-    onPublished: () => undefined,
-    pendingPublications,
-    routeBridge: options.routeBridge,
-    nativeRecoveryTransactions: new Set(),
-    recoverableOutputFailure: () => null,
-    clearRecoverableOutputFailure: () => undefined,
-  });
+  await handleNativeFacadeCommitAcknowledged(
+    omitUndefinedFor<Parameters<typeof handleNativeFacadeCommitAcknowledged>[0]>({
+      acknowledgement: options.acknowledgement,
+      applied: options.applied,
+      kind: options.kind,
+      submission: { bytes: Uint8Array.of(1), context: options.context },
+      abortedRootEpochs: new Set(),
+      pendingCommits: options.pendingCommits ?? new Map<string, NativeFacadePendingCommit>(),
+      committedScene: options.committedScene,
+      output: {
+        removeRootEpoch: () => undefined,
+        queue: () => Promise.resolve({ watermarkSettled: true }),
+        settle: () => undefined,
+        remember: () => undefined,
+      },
+      onNativeOutputCorrelation: undefined,
+      onAcceptedAppliedCommit: options.onAcceptedAppliedCommit,
+      onAcceptedMotionCommit: options.onAcceptedMotionCommit,
+      disposed: () => options.disposed === true,
+      failure: () => null,
+      currentArtifacts,
+      currentAuthority,
+      deferPublicationUntilCommit: false,
+      interaction: options.interaction,
+      onPublished: () => undefined,
+      pendingPublications,
+      routeBridge: options.routeBridge,
+      nativeRecoveryTransactions: new Set(),
+      recoverableOutputFailure: () => null,
+      clearRecoverableOutputFailure: () => undefined,
+    }),
+  );
 }
 
 function eventBatch(...events: SemanticEventBatch["events"]): SemanticEventBatch {

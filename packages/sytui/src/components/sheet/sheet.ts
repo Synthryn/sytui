@@ -122,5 +122,17 @@ function SheetPanel(props: SheetProps): ReactElement {
  */
 export function Sheet(props: SheetProps): ReactElement | null {
   const { isOpen, defaultOpen, onOpenChange, isDismissable, isKeyboardDismissDisabled } = props;
-  return createElement(ModalOverlay, omitUndefined({ isOpen, defaultOpen, onOpenChange, isDismissable, isKeyboardDismissDisabled, invokerId: props.invokerId, className: OVERLAY_CLASS_NAMES[props.side ?? "right"] }), createElement(SheetPanel, props));
+  return createElement(
+    ModalOverlay,
+    omitUndefined({
+      isOpen,
+      defaultOpen,
+      onOpenChange,
+      isDismissable,
+      isKeyboardDismissDisabled,
+      invokerId: props.invokerId,
+      className: OVERLAY_CLASS_NAMES[props.side ?? "right"],
+    }),
+    createElement(SheetPanel, props),
+  );
 }

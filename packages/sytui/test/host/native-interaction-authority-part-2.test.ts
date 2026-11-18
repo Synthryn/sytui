@@ -26,6 +26,7 @@ import {
   hostDenied,
   dispatchPredicateInput,
 } from "./native-interaction-authority-support.ts";
+import { omitUndefinedFor } from "../../src/runtime/optional.ts";
 
 describe("native interaction execution authority", () => {
   it("fences dispatch-triggered element hooks after an awaited pointer callback", async () => {
@@ -187,12 +188,12 @@ describe("native interaction execution authority", () => {
       const commands: Parameters<NonNullable<InputInteractionHostOptions["onCommand"]>>[0][] = [];
       const current = artifacts();
       const fixture = authorityFixture(
-        {
+        omitUndefinedFor<Partial<InputInteractionHostOptions>>({
           onCommandAsync: undefined,
           onCommand: (invocation) => {
             commands.push(invocation);
           },
-        },
+        }),
         {
           ...current,
           bindings: [
@@ -264,12 +265,12 @@ describe("native interaction execution authority", () => {
       const commands: Parameters<NonNullable<InputInteractionHostOptions["onCommand"]>>[0][] = [];
       const current = artifacts();
       const fixture = authorityFixture(
-        {
+        omitUndefinedFor<Partial<InputInteractionHostOptions>>({
           onCommandAsync: undefined,
           onCommand: (invocation) => {
             commands.push(invocation);
           },
-        },
+        }),
         {
           ...current,
           bindings: [

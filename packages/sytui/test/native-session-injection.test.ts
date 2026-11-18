@@ -8,6 +8,7 @@ import { FramedFakeNativeSession } from "./native-facade-fixtures.ts";
 import { appOptions, TestInput, TestOutput } from "./public-facade-fixtures.ts";
 import { createSourceApp } from "../src/host-app.ts";
 import { staticSource } from "./support/host-source.ts";
+import { omitUndefined } from "../src/runtime/optional.ts";
 
 function physicalNativeSession(
   columns = 20,
@@ -432,7 +433,7 @@ describe("public native session injection", () => {
       ...appOptions(input, output, {
         nativeSession: factory,
         remote: false,
-        environment: {
+        environment: omitUndefined({
           inputIsTTY: true,
           noColor,
           outputIsTTY: true,
@@ -440,7 +441,7 @@ describe("public native session injection", () => {
           rawModeAvailable: true,
           route,
           term: "xterm-256color",
-        },
+        }),
       }),
     });
 

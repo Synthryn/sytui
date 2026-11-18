@@ -18,6 +18,7 @@ import {
   waitForFrames,
   waitForInput,
 } from "./public-facade-fixtures.ts";
+import { omitUndefined } from "../src/runtime/optional.ts";
 
 const directories: string[] = [];
 
@@ -142,7 +143,7 @@ async function run(
 ): Promise<TestOutput> {
   const input = new TestInput();
   const output = new TestOutput();
-  const app = createHostedApp({ ...appOptions(input, output), element, profile });
+  const app = createHostedApp(omitUndefined({ ...appOptions(input, output), element, profile }));
   try {
     await app.start();
     await waitForInput(input);

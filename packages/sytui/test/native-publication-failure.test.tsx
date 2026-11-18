@@ -6,6 +6,7 @@ import { FramedFakeNativeSession, withTimeout } from "./native-facade-fixtures.t
 import { appOptions, TestInput, TestOutput } from "./public-facade-fixtures.ts";
 import { createSourceApp } from "../src/host-app.ts";
 import { createHostedApp } from "../src/react-app.ts";
+import { omitUndefined } from "../src/runtime/optional.ts";
 
 function failCommit(session: FramedFakeNativeSession): void {
   session.throwOnCommit = true;
@@ -76,17 +77,19 @@ describe("facade callback close ownership", () => {
     let called = false;
     const input = new TestInput();
     const output = new TestOutput();
-    app = createHostedApp({
-      advanced: appOptions(input, output).advanced,
-      actions: {
-        close: async () => {
-          called = true;
-          waitFailure = await closeFromCallback(app, wait);
+    app = createHostedApp(
+      omitUndefined({
+        advanced: appOptions(input, output).advanced,
+        actions: {
+          close: async () => {
+            called = true;
+            waitFailure = await closeFromCallback(app, wait);
+          },
         },
-      },
-      keymap: [{ id: "close", title: "close", source: "application", keys: "F2" }],
-      element: createElement("text", null, "ready"),
-    });
+        keymap: [{ id: "close", title: "close", source: "application", keys: "F2" }],
+        element: createElement("text", null, "ready"),
+      }),
+    );
     try {
       await app.start();
       // The callback starts the close, so the dispatch that ran it settles into a closed lifecycle.

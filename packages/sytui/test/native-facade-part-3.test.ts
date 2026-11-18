@@ -41,6 +41,7 @@ import {
 } from "./native-facade-fixtures.ts";
 import type { FrameSource } from "../src/host-source.ts";
 import { requireAggregateError } from "./native-facade-support.ts";
+import { omitUndefined } from "../src/runtime/optional.ts";
 
 describe("native public facade bridge", () => {
   it("consumes alternate-layout Ctrl-C records before the key handler", async () => {
@@ -66,7 +67,7 @@ describe("native public facade bridge", () => {
     expect(routeBridge.publish(nativeInputEvidence())).toEqual({ ok: true, value: true });
     const records = [
       nativeInputKeyRecord("1"),
-      nativeInputKeyRecord("2", { key: "C", baseLayoutKey: undefined }),
+      nativeInputKeyRecord("2", omitUndefined({ key: "C", baseLayoutKey: undefined })),
       nativeInputKeyRecord("3", { key: "Control-c", modifiers: [] }),
       nativeInputKeyRecord("4", { modifiers: [] }),
       nativeInputKeyRecord("5", { eventType: "release" }),

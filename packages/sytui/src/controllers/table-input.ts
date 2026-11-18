@@ -556,22 +556,24 @@ function selectionCommand(
   ) {
     return undefined;
   }
-  return success(omitUndefined({
-    kind: "select",
-    target: tableTargetForCommand(input, snapshot),
-    targetType:
-      input.commandId === "table.select-row"
-        ? "row"
-        : input.commandId === "table.select-column"
-          ? "column"
-          : input.commandId === "table.select-cell"
-            ? "cell"
-            : undefined,
-    toggle:
-      input.commandId === "table.toggle" || input.commandId === "table.toggle-select" || toggle,
-    extend: shift,
-    commandId: input.commandId,
-  }));
+  return success(
+    omitUndefined({
+      kind: "select",
+      target: tableTargetForCommand(input, snapshot),
+      targetType:
+        input.commandId === "table.select-row"
+          ? "row"
+          : input.commandId === "table.select-column"
+            ? "column"
+            : input.commandId === "table.select-cell"
+              ? "cell"
+              : undefined,
+      toggle:
+        input.commandId === "table.toggle" || input.commandId === "table.toggle-select" || toggle,
+      extend: shift,
+      commandId: input.commandId,
+    }),
+  );
 }
 
 function moveCommand(
