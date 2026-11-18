@@ -15,13 +15,15 @@ export interface MarkState {
 
 /** Fill of an off box or disc and of an off track. */
 function surface({ isSelected, isDisabled, isInvalid }: MarkState): string {
-  if (isDisabled) return "bg-muted text-muted-foreground";
+  if (isDisabled) return "bg-muted text-muted-foreground ring-1 ring-border";
   if (isInvalid) {
     return isSelected
       ? "bg-destructive text-destructive-foreground"
-      : "bg-destructive/30 text-destructive";
+      : "bg-destructive/30 text-destructive ring-1 ring-destructive";
   }
-  return isSelected ? "bg-primary text-primary-foreground" : "bg-muted text-foreground";
+  return isSelected
+    ? "bg-primary text-primary-foreground"
+    : "bg-muted text-foreground ring-1 ring-border";
 }
 
 const SHAPE = "flex shrink-0 w-[2ch] justify-center";

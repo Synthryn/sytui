@@ -258,3 +258,25 @@ describe("Tag chip, keycap, toggle, breadcrumbs", () => {
     expect(view.cell("Italic").background).toEqual(idle);
   });
 });
+
+describe("Selection marks off state", () => {
+  afterEach(unmountAll);
+
+  it("outlines an unselected checkbox and radio in the border colour", async () => {
+    const checkbox = await mount(h(Checkbox, null, "Agree"), OPTIONS);
+    const box = boxOf("checkbox");
+    const edge = checkbox.cellAt(box.row + 1, box.column);
+    expect(edge.text).toBe("│");
+    expect(edge.foreground).not.toBeNull();
+    expect(edge.foreground).not.toEqual(edge.background);
+    await checkbox.unmount();
+    const radio = await mount(
+      h(RadioGroup, { "aria-label": "p" }, h(Radio, { value: "a" }, "A")),
+      OPTIONS,
+    );
+    const disc = boxOf("radio");
+    const side = radio.cellAt(disc.row + 1, disc.column);
+    expect(side.text).toBe("│");
+    expect(side.foreground).toEqual(edge.foreground);
+  });
+});
