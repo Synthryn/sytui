@@ -3,6 +3,7 @@
 mod frame_inspection;
 #[cfg(feature = "napi")]
 mod frame_napi;
+mod geometry_model;
 #[cfg(feature = "napi")]
 mod geometry_napi;
 mod inspection;
@@ -16,6 +17,20 @@ pub use frame_inspection::{
     NativeFrameInspectionRead, NativeFrameInspectionWitness, NativeFrameLayoutObservation,
     NativeFrameProducerInspection,
 };
+pub use geometry_model::NativeGeometryHitRegion;
+pub use geometry_model::NativeGeometryMask;
+pub use geometry_model::NativeGeometryPacked;
+pub use geometry_model::NativeGeometryPlacement;
+pub use geometry_model::NativeGeometryRect;
+pub use geometry_model::NativeGeometryScroll;
+pub use geometry_model::NativeGeometrySize;
+pub use geometry_model::NativeGeometryTarget;
+pub use geometry_model::NativeGeometryVisibleChildAnchor;
+pub use geometry_model::NativeGeometryWitness;
+pub use geometry_model::NativeHitTestCaptureRequest;
+pub use geometry_model::NativeHitTestMask;
+pub use geometry_model::NativeHitTestReleaseRequest;
+pub use geometry_model::NativeInteractionGeometry;
 pub use inspection::{
     NativeStyleAssignmentEntry, NativeStyleAssignmentInspection, NativeStyleClassInspection,
     NativeStyleDegradation, NativeStyleInspectionDiagnostic, NativeStyleInspectionQuery,
@@ -34,24 +49,10 @@ pub use model::NativeFrameCell;
 pub use model::NativeFrameCursor;
 pub use model::NativeFrameSnapshot;
 pub use model::NativeFrameSpan;
-pub use model::NativeGeometryHitRegion;
-pub use model::NativeGeometryMask;
-pub use model::NativeGeometryPacked;
-pub use model::NativeGeometryPlacement;
-pub use model::NativeGeometryRect;
-pub use model::NativeGeometryScroll;
-pub use model::NativeGeometrySize;
-pub use model::NativeGeometryTarget;
-pub use model::NativeGeometryVisibleChildAnchor;
-pub use model::NativeGeometryWitness;
-pub use model::NativeHitTestCaptureRequest;
-pub use model::NativeHitTestMask;
-pub use model::NativeHitTestReleaseRequest;
 pub use model::NativeInputCaretCandidate;
 pub use model::NativeInputCaretQuery;
 pub use model::NativeInputObservation;
 pub use model::NativeInputTarget;
-pub use model::NativeInteractionGeometry;
 pub use model::NativeSceneNodeSnapshot;
 pub use model::NativeSceneSnapshot;
 pub use model::NativeSemanticLiveUpdate;
