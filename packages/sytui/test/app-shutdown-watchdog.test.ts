@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { installInterruptHandlers, SHUTDOWN_WATCHDOG_MS } from "../src/app-lifecycle.ts";
+import { installInterruptHandlers, SHUTDOWN_WATCHDOG_MS } from "../src/app-process-boundary.ts";
 import type { SytuiOwnedProcessHooks, SytuiProcessSignal } from "../src/index.ts";
 
 interface Boundary {

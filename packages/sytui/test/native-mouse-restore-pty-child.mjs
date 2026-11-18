@@ -4,7 +4,7 @@ import process from "node:process";
 import { CapabilityLedger, createNativeSession } from "../dist/host/index.js";
 import { createHostedApp } from "../dist/host-internal.js";
 import { createElement as h, useState } from "react";
-import { installInterruptHandlers } from "../dist/app-lifecycle.js";
+import { installInterruptHandlers } from "../dist/app-process-boundary.js";
 
 // Native-owned mouse reporting under four lifecycles. Markers travel in the
 // terminal stream so the parent can order them against the DEC mouse modes;

@@ -34,7 +34,8 @@ import {
   type PublicLifecycleAssemblyLeak,
   type PublicRenderAssemblyLeak,
 } from "./public-facade-fixtures.ts";
-import { createSourceApp, runSourceApp } from "../src/host-app.ts";
+import { createSourceApp } from "../src/host-app.ts";
+import { runSourceApp } from "../src/host-run.ts";
 import { createHostedApp } from "../src/react-app.ts";
 
 import type { SourceAppOptions } from "../src/host-source.ts";

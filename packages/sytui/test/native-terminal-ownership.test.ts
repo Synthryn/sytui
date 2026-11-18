@@ -9,7 +9,8 @@ import {
   TestProcessHooks,
   waitForInput,
 } from "./public-facade-fixtures.ts";
-import { createSourceApp, runSourceApp } from "../src/host-app.ts";
+import { createSourceApp } from "../src/host-app.ts";
+import { runSourceApp } from "../src/host-run.ts";
 
 describe("native terminal ownership", () => {
   it("leaves borrowed native mode restoration to the caller", async () => {

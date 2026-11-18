@@ -7,7 +7,8 @@ import {
   type SytuiProcessHooks,
   type SytuiProcessSignal,
 } from "../src/index.ts";
-import { createSourceApp, runSourceApp } from "../src/host-app.ts";
+import { createSourceApp } from "../src/host-app.ts";
+import { runSourceApp } from "../src/host-run.ts";
 import { staticSource } from "./support/host-source.ts";
 
 class TestInput extends EventEmitter {
@@ -328,7 +329,6 @@ describe("sytui run lifecycle cancellation", () => {
     const input = new TestInput();
     const processHooks = new TestProcessHooks();
     const handlerStarted = Promise.withResolvers<void>();
-    // eslint-disable-next-line prefer-const -- assigned after createSourceApp returns
     let selfApp: ReturnType<typeof createSourceApp> | undefined;
     const app = createSourceApp({
       advanced: {

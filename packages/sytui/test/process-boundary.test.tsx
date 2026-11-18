@@ -15,7 +15,7 @@ import {
   type SytuiProcessSignal,
 } from "../src/index.ts";
 import type { StdioInputStream, StdioOutputStream } from "../src/host/index.ts";
-import { runSourceApp } from "../src/host-app.ts";
+import { runSourceApp } from "../src/host-run.ts";
 import { staticSource } from "./support/host-source.ts";
 import { omitUndefined } from "../src/runtime/optional.ts";
 
