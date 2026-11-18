@@ -1382,7 +1382,7 @@ async function main() {
         throw new Error("packed consumer filter did not find Slider");
       }
       const view = await render(createElement(Showcase, { initialSlug: "button" }), {
-        columns: 80,
+        columns: 100,
         rows: 32,
         tailwind: { theme: componentThemeCss() },
       });
