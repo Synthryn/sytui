@@ -72,23 +72,35 @@ impl KittyFrameBridge {
         admitted
     }
 
-    /// Source orders of visible placements whose image this frame will not
-    /// show because the budget defers its upload.
+    /// Visible placements whose image this frame will not show because the
+    /// budget defers its upload.
     ///
     /// The answer is what `Self::admit_frame_resources` would decide for
     /// `plan` now; asking records nothing, so a cell layer can be composed to
     /// cover the deferred surfaces before the frame is prepared.
+    fn deferred_placements<'a>(
+        &self,
+        plan: &'a KittyFramePlan,
+    ) -> impl Iterator<Item = &'a KittyFramePlacement> {
+        let admitted = self.select_frame_resources(plan);
+        plan.placements.iter().filter(|placement| placement.visible_destination.is_some()).filter(
+            move |placement| {
+                !admitted.contains(&(placement.resource_id, placement.resource_generation))
+            },
+        )
+    }
+
+    /// Source orders of the placements [`Self::deferred_placements`] names.
     #[must_use]
     pub fn deferred_source_orders(&self, plan: &KittyFramePlan) -> BTreeSet<u64> {
-        let admitted = self.select_frame_resources(plan);
-        plan.placements
-            .iter()
-            .filter(|placement| placement.visible_destination.is_some())
-            .filter(|placement| {
-                !admitted.contains(&(placement.resource_id, placement.resource_generation))
-            })
-            .map(KittyFramePlacement::engine_source_order)
-            .collect()
+        self.deferred_placements(plan).map(KittyFramePlacement::engine_source_order).collect()
+    }
+
+    /// How many placements the budget defers. A surface split into bands is one source order
+    /// but several placements, so this is the measure of upload progress.
+    #[must_use]
+    pub fn deferred_placement_count(&self, plan: &KittyFramePlan) -> usize {
+        self.deferred_placements(plan).count()
     }
 }
 

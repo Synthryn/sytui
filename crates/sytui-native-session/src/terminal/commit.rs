@@ -26,13 +26,18 @@ impl sytui_engine::GraphicsDeferral for NativeTerminal {
     }
 }
 impl NativeTerminal {
-    /// Visible surfaces of `graphics` the per-frame upload budget defers if the
-    /// plan is composed now: the surfaces a frame would paint with cells.
+    /// Visible placements of `graphics` the per-frame upload budget defers if the plan is
+    /// composed now: the surfaces a frame would paint with cells. The bands of one surface
+    /// count apiece, so the count falls as they land.
     pub(crate) fn deferred_upload_count(
         &self,
         graphics: &sytui_engine::GraphicsFramePlan,
     ) -> usize {
-        sytui_engine::GraphicsDeferral::deferred_source_orders(self, graphics).len()
+        if graphics.is_cell_only_fallback() {
+            return 0;
+        }
+        self.lower_committed_graphics(graphics)
+            .map_or(0, |lowered| self.graphics.deferred_placement_count(&lowered))
     }
 }
 

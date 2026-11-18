@@ -427,6 +427,7 @@ fn a_screen_sized_surface_is_split_into_bands_the_terminal_accepts() {
     // The whole image cannot upload in one frame, but the bands that fit do.
     let bridge = KittyFrameBridge::new();
     assert_eq!(bridge.deferred_source_orders(&plan), BTreeSet::from([0]));
+    assert_eq!(bridge.deferred_placement_count(&plan), 1, "one band does not fit");
     let (_, frame) =
         bridge.prepare(b"cells", &plan, Some(&text), Some(&graphics)).expect("banded frame");
     assert!(frame.has_graphics());
