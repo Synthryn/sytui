@@ -5,10 +5,10 @@ use super::validation::same_generation;
 use super::{
     CapabilityEvidenceRecord, EnhancedKeyboardProbe, InputEvent, InputReplyKind,
     KEYBOARD_PROBE_NAME, KEYBOARD_PROBE_REQUEST, KITTY_KEYBOARD_QUERY, KeyboardFlags,
-    KeyboardModeRestoration, KeyboardProbeCapabilities, KeyboardProbeError, KeyboardProbeEvent,
-    KeyboardProbeRequest, KeyboardProbeStart, KeyboardProbeStatus, ProbeCoordinationError,
-    ProbeEvent, ProbeEventSink, ProbeGeneration, ProbeMatcher, ProbeSpec, ProbeStart,
-    ProbeSubmission, ProbeToken, TerminalInputEvent, VecDeque, encode_keyboard_flags,
+    KeyboardModeRestoration, KeyboardProbeCapabilities, KeyboardProbeError, KeyboardProbeRequest,
+    KeyboardProbeStart, KeyboardProbeStatus, ProbeCoordinationError, ProbeEvent, ProbeEventSink,
+    ProbeGeneration, ProbeMatcher, ProbeSpec, ProbeStart, ProbeSubmission, ProbeToken,
+    TerminalInputEvent, VecDeque, encode_keyboard_flags,
 };
 
 impl Default for EnhancedKeyboardProbe {
@@ -453,7 +453,7 @@ impl EnhancedKeyboardProbe {
         dispatcher: &mut crate::ProbeDispatcher,
         records: impl IntoIterator<Item = TerminalInputEvent>,
         at_ms: u64,
-    ) -> Result<Vec<KeyboardProbeEvent>, KeyboardProbeError> {
+    ) -> Result<Vec<ProbeEvent>, KeyboardProbeError> {
         let mut sinks: [&mut dyn ProbeEventSink; 1] = [self];
         dispatcher.poll(records, at_ms, &mut sinks).map_err(Into::into)
     }

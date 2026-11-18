@@ -55,7 +55,7 @@ pub use render_cache::{
     RenderCacheKey, RenderCacheStats,
 };
 pub use screen::{
-    Cell, MAX_SCREEN_CELLS, MAX_SCREEN_COLUMNS, MAX_SCREEN_GLYPH_BYTES, MAX_SCREEN_GLYPHS,
+    MAX_SCREEN_CELLS, MAX_SCREEN_COLUMNS, MAX_SCREEN_GLYPH_BYTES, MAX_SCREEN_GLYPHS,
     MAX_SCREEN_MEMORY_BYTES, MAX_SCREEN_ROWS, ScreenBuffer, ScreenBufferError, ScreenCell,
     ScreenGlyph, ScreenPoint, ScreenSelection,
 };

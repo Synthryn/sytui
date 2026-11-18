@@ -703,9 +703,6 @@ impl ScreenBuffer {
     }
 }
 
-/// A cell alias matching the renderer terminology.
-pub type Cell = ScreenCell;
-
 fn checked_dimensions(columns: usize, rows: usize) -> Result<usize, ScreenBufferError> {
     if columns == 0 || rows == 0 || columns > MAX_SCREEN_COLUMNS || rows > MAX_SCREEN_ROWS {
         return Err(ScreenBufferError::InvalidDimensions { columns, rows });

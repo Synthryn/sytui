@@ -4,8 +4,7 @@ use super::{
     CapabilityConfidence, CapabilityEvidence, CapabilityEvidenceRecord, CapabilityEvidenceSource,
     InputCapabilities, KEYBOARD_PROBE_NAME, KeyEvent, KeyPhase, KeyPhaseCapabilities,
     KeyboardCapabilities, KeyboardFlags, KeyboardProtocol, KeyboardProtocolVersion,
-    ProbeCoordinationError, ProbeEvent, ProbeGeneration, ProbeSpec, ProbeStart, ProbeToken,
-    VecDeque, fmt,
+    ProbeCoordinationError, ProbeGeneration, ProbeSpec, ProbeStart, ProbeToken, VecDeque, fmt,
 };
 
 /// A parsed Kitty keyboard capability reply.
@@ -360,9 +359,6 @@ impl KeyboardProbeStatus {
         }
     }
 }
-
-/// A keyboard probe lifecycle event uses the shared coordinator event shape.
-pub type KeyboardProbeEvent = ProbeEvent;
 
 /// A prepared keyboard query submitted to the shared dispatcher.
 #[derive(Clone, Debug, Eq, PartialEq)]

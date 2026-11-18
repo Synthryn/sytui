@@ -15,10 +15,10 @@ pub(in crate::inspection) use crate::{
     LayoutLength, PaintIR, PaintNode, PaintNodeKind, PaintOrder, PaintRect, PaintResourceKind,
     PaintResourceRef, RasterPromotionFallback, RasterPromotionPlan, StyleCapabilityRequirement,
     StyleCascadeLayer, StyleCascadeProvenance, StyleCatalog, StyleCatalogDependency,
-    StyleCatalogEntry, StyleContextGeneration, StyleEnvironment, StylePaintCellOutcome,
-    StylePaintRichOutcome, StylePropertyId, StyleRelationshipEvaluation, StyleRelationshipProgram,
-    StyleThemeDiagnosticCode, StyleValue, StyleValueOrigin, StyleValueProvenance,
-    StyleVariantReasonCode, ThemeComputedStyle, TypedComputedStyle,
+    StyleCatalogEntry, StyleComputedStyle, StyleContextGeneration, StyleEnvironment,
+    StylePaintCellOutcome, StylePaintRichOutcome, StylePropertyId, StyleRelationshipEvaluation,
+    StyleRelationshipProgram, StyleThemeDiagnosticCode, StyleValue, StyleValueOrigin,
+    StyleValueProvenance, StyleVariantReasonCode, TypedComputedStyle,
 };
 
 mod merge;

@@ -9,9 +9,6 @@ use crate::{
     LayoutViewport,
 };
 
-/// A frame produced by [`HeadlessEngine`].
-pub type HeadlessFrame = CommittedFrame;
-
 /// Errors returned at the headless protocol/engine boundary.
 #[derive(Clone, Debug, Eq, PartialEq)]
 #[non_exhaustive]
@@ -120,7 +117,7 @@ impl HeadlessEngine {
     /// # Errors
     ///
     /// Returns an error when the retained state cannot be laid out or produce a frame.
-    pub fn frame(&mut self) -> Result<HeadlessFrame, HeadlessError> {
+    pub fn frame(&mut self) -> Result<CommittedFrame, HeadlessError> {
         let viewport =
             LayoutViewport { columns: u32::from(self.options.columns), rows: u32::from(self.rows) };
         self.engine.layout(viewport).map_err(HeadlessError::Layout)?;

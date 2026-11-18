@@ -14,11 +14,11 @@ use super::{
     MAX_STYLE_INSPECTION_DIAGNOSTICS, MAX_STYLE_INSPECTION_NODES, MAX_STYLE_INSPECTION_PROPERTIES,
     MAX_STYLE_INSPECTION_REGIONS, MAX_STYLE_INSPECTION_VARIANTS, PaintIR, PaintInspectionSnapshot,
     PaintNodeInspection, PaintResourceInspection, ResolvedStyleInspection,
-    StyleCapabilityRequirement, StyleCatalog, StyleCatalogDependency, StyleContextGeneration,
-    StyleEnvironment, StyleInspectionDiagnostic, StyleInspectionError, StyleRelationshipEvaluation,
-    StyleRelationshipProgram, StyleVariantInspection, StyleVariantInspectionSource,
-    StyleVariantReasonCode, StyleWinnerInspection, ThemeComputedStyle, TypedComputedStyle,
-    VariantInspectionSnapshot,
+    StyleCapabilityRequirement, StyleCatalog, StyleCatalogDependency, StyleComputedStyle,
+    StyleContextGeneration, StyleEnvironment, StyleInspectionDiagnostic, StyleInspectionError,
+    StyleRelationshipEvaluation, StyleRelationshipProgram, StyleVariantInspection,
+    StyleVariantInspectionSource, StyleVariantReasonCode, StyleWinnerInspection,
+    TypedComputedStyle, VariantInspectionSnapshot,
 };
 
 /// Inspect a canonical cascade result without exposing raw value payloads.
@@ -94,7 +94,7 @@ pub fn inspect_typed_style(
 #[must_use]
 pub fn inspect_theme_style(
     catalog: &StyleCatalog,
-    style: &ThemeComputedStyle,
+    style: &StyleComputedStyle,
 ) -> ResolvedStyleInspection {
     let mut properties = Vec::new();
     let mut truncated = false;

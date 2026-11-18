@@ -11,7 +11,7 @@ use sytui_engine_tree::Engine;
 #[cfg(test)]
 use sytui_engine_tree::*;
 
-pub use headless::{HeadlessEngine, HeadlessError, HeadlessFrame};
+pub use headless::{HeadlessEngine, HeadlessError};
 pub use runtime::{
     DEFAULT_RUNTIME_COLUMNS, DEFAULT_RUNTIME_ROWS, DomainHandle, MAX_RUNTIME_EVENT_MEMORY_BYTES,
     MAX_RUNTIME_OUTPUT_BYTES, Runtime, RuntimeCommitReceipt, RuntimeError, RuntimeErrorKind,

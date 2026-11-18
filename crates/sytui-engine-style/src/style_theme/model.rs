@@ -706,18 +706,3 @@ impl fmt::Display for StyleThemeError {
 }
 
 impl std::error::Error for StyleThemeError {}
-
-/// Alias for [`StyleToken`] in the neutral theme vocabulary.
-pub type ThemeToken = StyleToken;
-/// Alias for [`StyleTokenReference`] in the neutral theme vocabulary.
-pub type ThemeTokenReference = StyleTokenReference;
-/// Alias for [`StyleTokenValue`] in the neutral theme vocabulary.
-pub type ThemeTokenValue = StyleTokenValue;
-/// Alias for [`StyleValueSource`] in the neutral variable vocabulary.
-pub type StyleVariable = StyleValueSource;
-/// Alias for [`StyleTokenReference`] in the neutral variable vocabulary.
-pub type StyleVariableReference = StyleTokenReference;
-/// Alias for [`StyleThemeResolver`] in the neutral theme vocabulary.
-pub type StyleResolver<'a> = StyleThemeResolver<'a>;
-/// Alias for [`StyleComputedStyle`] in the neutral theme vocabulary.
-pub type ComputedStyle = StyleComputedStyle;

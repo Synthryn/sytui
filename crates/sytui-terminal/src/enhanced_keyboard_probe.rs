@@ -54,7 +54,6 @@ pub use model::{
     
     KeyboardProbeStatus,
     
-    KeyboardProbeEvent,
     KeyboardProbeRequest,
     
     KeyboardProbeStart,
