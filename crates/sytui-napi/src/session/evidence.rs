@@ -1,4 +1,4 @@
-use super::*;
+use super::{core, napi};
 
 /// Host-selected route identity bound to one native graphics probe.
 #[derive(Clone, Debug, Eq, PartialEq)]

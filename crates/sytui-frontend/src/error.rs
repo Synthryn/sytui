@@ -1,4 +1,4 @@
-use super::*;
+use super::{EngineError, ProtocolError, RuntimeError, SessionId, ValueError, ViewId, fmt};
 
 /// Errors returned by the authoring facade.
 #[derive(Clone, Debug, Eq, PartialEq)]

@@ -1,4 +1,4 @@
-use super::*;
+use super::{BindingError, Buffer, NativeOutputChunk, NativeSession, napi, native_output_chunk};
 
 #[napi]
 impl NativeSession {
