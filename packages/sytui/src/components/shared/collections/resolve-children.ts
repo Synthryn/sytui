@@ -76,7 +76,11 @@ export function childrenOf(element: ReactElement): unknown {
 function resolveElement(element: ReactElement, invalidation: Invalidation | undefined): ReactNode {
   const { type } = element;
   if (type === Fragment) {
-    return cloneElement(element, undefined, resolveNode(childrenOf(element), invalidation));
+    return cloneElement(
+      element,
+      undefined,
+      resolveCollectionChildren(childrenOf(element), invalidation),
+    );
   }
   if (typeof type === "string" || hasCollectionNode(type)) {
     return invalidation === undefined ? element : stampElement(element, invalidation);
@@ -99,15 +103,7 @@ function resolveElement(element: ReactElement, invalidation: Invalidation | unde
     isValidElement(rendered) && rendered.key === null && element.key !== null
       ? cloneElement(rendered, { key: element.key })
       : rendered;
-  return resolveNode(keyed, invalidation);
-}
-
-function resolveNode(node: unknown, invalidation: Invalidation | undefined): ReactNode {
-  if (node === null || node === undefined || typeof node === "boolean") return null;
-  if (Array.isArray(node)) return node.map((child: unknown) => resolveNode(child, invalidation));
-  if (isValidElement(node)) return resolveElement(node, invalidation);
-  if (typeof node === "string" || typeof node === "number" || typeof node === "bigint") return node;
-  return null;
+  return resolveCollectionChildren(keyed, invalidation);
 }
 
 /**
@@ -118,11 +114,13 @@ function resolveNode(node: unknown, invalidation: Invalidation | undefined): Rea
  * actionable error naming it. Elements of host types are left for the builder to reject.
  * With `invalidation` every collection element in the result is stamped with it.
  */
-export function resolveCollectionChildren(
-  children: ReactNode,
-  invalidation?: Invalidation,
-): ReactNode {
-  return resolveNode(children, invalidation);
+export function resolveCollectionChildren(node: unknown, invalidation?: Invalidation): ReactNode {
+  if (node === null || node === undefined || typeof node === "boolean") return null;
+  if (Array.isArray(node))
+    return node.map((child: unknown) => resolveCollectionChildren(child, invalidation));
+  if (isValidElement(node)) return resolveElement(node, invalidation);
+  if (typeof node === "string" || typeof node === "number" || typeof node === "bigint") return node;
+  return null;
 }
 
 /**
@@ -134,7 +132,7 @@ export function wrapRenderer<Item>(
   invalidation: Invalidation | undefined,
 ): (item: Item) => ReactElement | null {
   return (item) => {
-    const element = resolveNode(render(item), invalidation);
+    const element = resolveCollectionChildren(render(item), invalidation);
     return isValidElement(element) ? element : null;
   };
 }

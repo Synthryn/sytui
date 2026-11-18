@@ -25,6 +25,7 @@ import {
   moveVerticallyVisual,
   TextInputNavigationCache,
   visualLineIndexAt,
+  visualLineRanges,
   type TextInputWordPolicy,
 } from "./text-input-navigation.ts";
 import {
@@ -50,7 +51,7 @@ import {
   type TextInputViewport,
   type TextInputViewportSize,
 } from "./text-input-viewport.ts";
-import { textInputCaretFor, textInputVisualLines } from "./text-input-layout.ts";
+import { textInputCaretFor } from "./text-input-layout.ts";
 import { sameTextInputState } from "./text-input-state.ts";
 import {
   initialTextInputViewport,
@@ -65,7 +66,6 @@ import {
 } from "./text-input-history.ts";
 import { TextInputMetricsCache, type UnicodeProfileId } from "./text-input-metrics.ts";
 import {
-  ceilingGraphemeBoundary,
   cursorBoundary,
   floorGraphemeBoundary,
   nextBoundary,
@@ -547,7 +547,7 @@ export class TextInputController extends ControllerBase<TextInputSnapshot> {
         lines[
           this.#wrap
             ? visualLineIndexAt(
-                textInputVisualLines(
+                visualLineRanges(
                   value,
                   this.#metrics.get(value).boundaries,
                   this.#metrics.get(value).widths,
@@ -571,7 +571,7 @@ export class TextInputController extends ControllerBase<TextInputSnapshot> {
       const lines = this.layoutLines(value);
       const vertical = this.#wrap
         ? moveVerticallyVisual(
-            textInputVisualLines(
+            visualLineRanges(
               value,
               this.#metrics.get(value).boundaries,
               this.#metrics.get(value).widths,
@@ -620,7 +620,7 @@ export class TextInputController extends ControllerBase<TextInputSnapshot> {
     end =
       kind === "delete-line-forward"
         ? floorGraphemeBoundary(boundaries, end)
-        : ceilingGraphemeBoundary(boundaries, end);
+        : cursorBoundary(boundaries, end);
     if (start === end) return success(this.snapshot);
     return this.deleteRange(start, end);
   }
@@ -771,7 +771,7 @@ export class TextInputController extends ControllerBase<TextInputSnapshot> {
       this.#wrap,
       this.#viewport.width,
       this.#wrap
-        ? textInputVisualLines(value, metrics.boundaries, metrics.widths, this.#viewport.width)
+        ? visualLineRanges(value, metrics.boundaries, metrics.widths, this.#viewport.width)
         : undefined,
     );
     if (revealCaret) {
@@ -813,7 +813,7 @@ export class TextInputController extends ControllerBase<TextInputSnapshot> {
 
   private layoutLines = (value: string, metrics = this.#metrics.get(value)) =>
     this.#wrap
-      ? textInputVisualLines(value, metrics.boundaries, metrics.widths, this.#viewport.width)
+      ? visualLineRanges(value, metrics.boundaries, metrics.widths, this.#viewport.width)
       : this.#navigation.lines(value);
 
   private viewportContext() {

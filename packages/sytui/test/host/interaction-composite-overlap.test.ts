@@ -5,7 +5,7 @@ import { EventDispatcher } from "../../src/core/interaction-events.ts";
 import { FocusManager } from "../../src/core/interaction-focus.ts";
 import { HitTester } from "../../src/core/interaction-pointer.ts";
 import { InputInteractionHost, type InputEvent } from "../../src/host/index.ts";
-import { adaptInteractionSnapshot } from "../../src/receipt-boundary.ts";
+import { adaptInteractionSnapshot } from "../../src/receipt-boundary-issuance.ts";
 
 const ENTER: InputEvent = {
   type: "key",

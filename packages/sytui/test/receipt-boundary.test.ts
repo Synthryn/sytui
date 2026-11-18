@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
   adaptInteractionDispatchResult,
-  adaptPublicArray,
   adaptRunReceipt,
   adaptStepReceipt,
-} from "../src/receipt-boundary.ts";
+} from "../src/receipt-boundary-issuance.ts";
+import { adaptPublicArray } from "../src/receipt-boundary-validation.ts";
 import type { SytuiInteractionDispatchResult } from "../src/index.ts";
 import type { SytuiInputErrorEvent } from "../src/public-types.ts";
 

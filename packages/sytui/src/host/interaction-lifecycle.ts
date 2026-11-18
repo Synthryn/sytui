@@ -206,7 +206,7 @@ function rejectStaleComposition(
     return success(false);
   }
   if (sameCompositionOwner(owner, context, event)) return success(true);
-  const cancelled = cancelComposition(context);
+  const cancelled = cancelInteractionComposition(context);
   if (!cancelled.ok) return cancelled;
   return success(false);
 }
@@ -225,12 +225,15 @@ async function rejectStaleCompositionAsync(
     return success(false);
   }
   if (sameCompositionOwner(owner, context, event)) return success(true);
-  const cancelled = await cancelCompositionAsync(context);
+  const cancelled = await cancelInteractionCompositionAsync(context);
   if (!cancelled.ok) return cancelled;
   return success(false);
 }
 
-function cancelComposition(context: LifecycleContext): InteractionResult<boolean> {
+/** Cancel composition before another host-owned focus transition. */
+export function cancelInteractionComposition(
+  context: LifecycleContext,
+): InteractionResult<boolean> {
   const owner = currentCompositionOwner(context);
   if (owner === null) return success(true);
   try {
@@ -248,14 +251,8 @@ function cancelComposition(context: LifecycleContext): InteractionResult<boolean
   return success(true);
 }
 
-/** Cancel composition before another host-owned focus transition. */
-export function cancelInteractionComposition(
-  context: LifecycleContext,
-): InteractionResult<boolean> {
-  return cancelComposition(context);
-}
-
-async function cancelCompositionAsync(
+/** Await composition cancellation before an asynchronous focus transition. */
+export async function cancelInteractionCompositionAsync(
   context: LifecycleContext,
 ): Promise<InteractionResult<boolean>> {
   const owner = currentCompositionOwner(context);
@@ -279,13 +276,6 @@ async function cancelCompositionAsync(
   return success(true);
 }
 
-/** Await composition cancellation before an asynchronous focus transition. */
-export function cancelInteractionCompositionAsync(
-  context: LifecycleContext,
-): Promise<InteractionResult<boolean>> {
-  return cancelCompositionAsync(context);
-}
-
 export function synchronizeInteractionRoute(
   context: LifecycleContext,
   routeGeneration: string,
@@ -296,7 +286,7 @@ export function synchronizeInteractionRoute(
     return success(true);
   }
   if (previous === routeGeneration) return success(true);
-  const composition = cancelComposition(context);
+  const composition = cancelInteractionComposition(context);
   if (!composition.ok) return composition;
   const cancelled = context.cancelPointer();
   if (!cancelled.ok) return cancelled;
@@ -314,7 +304,7 @@ export async function synchronizeInteractionRouteAsync(
     return success(true);
   }
   if (previous === routeGeneration) return success(true);
-  const composition = await cancelCompositionAsync(context);
+  const composition = await cancelInteractionCompositionAsync(context);
   if (!composition.ok) return composition;
   const current = assertCurrent(context);
   if (!current.ok) return current;
@@ -331,7 +321,7 @@ export function dispatchInteractionFocus(
   event: InputFocusEvent,
 ): InteractionResult<InputInteractionReceipt> {
   if (!event.focused) {
-    const composition = cancelComposition(context);
+    const composition = cancelInteractionComposition(context);
     if (!composition.ok) return failure(composition.error);
     const cancelled = context.cancelPointer();
     if (!cancelled.ok) return failure(cancelled.error);
@@ -350,7 +340,7 @@ export async function dispatchInteractionFocusAsync(
   event: InputFocusEvent,
 ): Promise<InteractionResult<InputInteractionReceipt>> {
   if (!event.focused) {
-    const composition = await cancelCompositionAsync(context);
+    const composition = await cancelInteractionCompositionAsync(context);
     if (!composition.ok) return failure(composition.error);
     const cancelled = await context.cancelPointerAsync();
     if (!cancelled.ok) return failure(cancelled.error);
@@ -379,7 +369,7 @@ export function dispatchInteractionSignal(
   event: InputSignalEvent,
 ): InteractionResult<InputInteractionReceipt> {
   if (event.signal === "suspend") {
-    const composition = cancelComposition(context);
+    const composition = cancelInteractionComposition(context);
     if (!composition.ok) return failure(composition.error);
   }
   try {
@@ -395,7 +385,7 @@ export async function dispatchInteractionSignalAsync(
   event: InputSignalEvent,
 ): Promise<InteractionResult<InputInteractionReceipt>> {
   if (event.signal === "suspend") {
-    const composition = await cancelCompositionAsync(context);
+    const composition = await cancelInteractionCompositionAsync(context);
     if (!composition.ok) return failure(composition.error);
     const current = assertCurrent(context);
     if (!current.ok) return current;
@@ -563,7 +553,7 @@ export function dispatchInteractionKey(
     }
     const focusDirection = focusDirectionForKey(normalized.value.key, normalized.value.modifiers);
     if (focusDirection !== null) {
-      const composition = cancelComposition(context);
+      const composition = cancelInteractionComposition(context);
       if (!composition.ok) return failure(composition.error);
       const moved = context.focus.move(focusDirection);
       if (!moved.ok) return failure(moved.error);
@@ -632,7 +622,7 @@ export async function dispatchInteractionKeyAsync(
     if (!handler.ok) return handler;
   } else {
     if (normalized.value.key === "escape" && normalized.value.modifiers?.length === 0) {
-      const composition = await cancelCompositionAsync(context);
+      const composition = await cancelInteractionCompositionAsync(context);
       if (!composition.ok) return failure(composition.error);
       const current = assertCurrent(context);
       if (!current.ok) return current;
@@ -651,7 +641,7 @@ export async function dispatchInteractionKeyAsync(
     }
     const focusDirection = focusDirectionForKey(normalized.value.key, normalized.value.modifiers);
     if (focusDirection !== null) {
-      const composition = await cancelCompositionAsync(context);
+      const composition = await cancelInteractionCompositionAsync(context);
       if (!composition.ok) return failure(composition.error);
       const current = assertCurrent(context);
       if (!current.ok) return current;

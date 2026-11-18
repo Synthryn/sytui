@@ -10,11 +10,11 @@ import {
   adaptInteractionDispatchResult,
   adaptInteractionFocusResult,
   adaptInteractionSnapshot,
-  adaptPublicArray,
   adaptRunReceipt,
   adaptStepReceipt,
   adaptWriteReceipt,
-} from "./receipt-boundary.ts";
+} from "./receipt-boundary-issuance.ts";
+import { adaptPublicArray } from "./receipt-boundary-validation.ts";
 
 const SOURCE_CLEANUP_FAILURE_MESSAGES = new Set<string>([
   "SyTUI input attachment cleanup failed",

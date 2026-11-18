@@ -247,20 +247,6 @@ export class DocumentEditorController {
     return this.readText(range, expected);
   }
 
-  rangeWindow(
-    range: DocumentRange,
-    expected?: DocumentExpectation,
-  ): DocumentResult<DocumentRangeWindow> {
-    return this.readRange(range, expected);
-  }
-
-  getRangeWindow(
-    range: DocumentRange,
-    expected?: DocumentExpectation,
-  ): DocumentResult<DocumentRangeWindow> {
-    return this.readRange(range, expected);
-  }
-
   lineWindow(
     range: DocumentLineRange,
     expected?: DocumentExpectation,
@@ -306,13 +292,6 @@ export class DocumentEditorController {
       );
     }
     return this.readEditedLineWindow(checked.value);
-  }
-
-  getLineWindow(
-    range: DocumentLineRange,
-    expected?: DocumentExpectation,
-  ): DocumentResult<DocumentLineWindow> {
-    return this.lineWindow(range, expected);
   }
 
   readLineWindow(

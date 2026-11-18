@@ -5,7 +5,11 @@ import { CapabilityLedger } from "./capability.ts";
 import type { InputEvent } from "./input-types.ts";
 import { TerminalInputDecoder } from "./terminal-input-decoder.ts";
 import { ModeLeaseManager, NOOP_MODE_CONTROLLER } from "./mode-lease.ts";
-import { DEFAULT_TERMINAL_DIMENSIONS, type TerminalDimensions } from "./platform-adapter.ts";
+import {
+  DEFAULT_TERMINAL_DIMENSIONS,
+  parseTerminalDimensions,
+  type TerminalDimensions,
+} from "./platform-adapter.ts";
 import { TerminalSession, type SessionParser } from "./session.ts";
 import type {
   SshRemoteSessionCapabilities,
@@ -27,7 +31,6 @@ import type {
 import { ScopedSshCapabilities, claimLease } from "./ssh-session-support.ts";
 import {
   normalizeSshEnvironment,
-  parseDimensions,
   SshRemoteSessionError,
   validateCapabilities,
   validateResizeTransport,
@@ -101,7 +104,7 @@ export function createSshRemoteSessionContext(
   const resize = validateResizeTransport(options.resize);
   const environment = normalizeSshEnvironment(options.environment ?? options.env);
   const clock = options.clock ?? { now: () => performance.now() };
-  const dimensions = parseDimensions(options.dimensions) ?? DEFAULT_TERMINAL_DIMENSIONS;
+  const dimensions = parseTerminalDimensions(options.dimensions) ?? DEFAULT_TERMINAL_DIMENSIONS;
   const capabilities =
     options.capabilities ??
     new CapabilityLedger({

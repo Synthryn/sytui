@@ -2,7 +2,7 @@ import { omitUndefined } from "../runtime/optional.ts";
 import type { CapabilityObservation, CapabilityObservationReceipt } from "./capability.ts";
 import type { InputEvent } from "./input-types.ts";
 import { rejectInteractionOnAbort } from "./interaction-handlers.ts";
-import type { TerminalDimensions } from "./platform-adapter.ts";
+import { parseTerminalDimensions, type TerminalDimensions } from "./platform-adapter.ts";
 import type { SessionOutputReceipt } from "./session.ts";
 import type { SshRemoteSessionContext } from "./ssh-session-construction.ts";
 import type { SshRemoteSessionFeedOptions, SshRemoteSessionOutput } from "./ssh-session-types.ts";
@@ -14,7 +14,6 @@ import {
   isPromiseLike,
   MAX_SSH_INPUT_BYTES,
   normalizeStreamWrite,
-  parseDimensions,
 } from "./ssh-session-validation.ts";
 import type { WriterSnapshot, WriterWriteResult } from "./writer.ts";
 
@@ -220,7 +219,7 @@ export function emitSshEvents(
 }
 
 function parseResizeDimensions(columns: number, rows: number): TerminalDimensions | null {
-  return parseDimensions({ columns, rows });
+  return parseTerminalDimensions({ columns, rows });
 }
 
 function resizeSshSessionExclusive(

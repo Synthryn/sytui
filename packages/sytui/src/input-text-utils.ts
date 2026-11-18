@@ -18,4 +18,3 @@ export function supportedControllerInputModifiers(
   if (supported.length !== modifiers.length) return null;
   return supported.map((modifier) => (modifier === "ctrl" ? "control" : modifier));
 }
-

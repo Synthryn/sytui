@@ -221,10 +221,6 @@ export function floorGraphemeBoundary(boundaries: readonly number[], cursor: num
   return ceiling === cursor ? cursor : previousBoundary(boundaries, ceiling);
 }
 
-export function ceilingGraphemeBoundary(boundaries: readonly number[], cursor: number): number {
-  return cursorBoundary(boundaries, cursor);
-}
-
 function lowerBound(boundaries: readonly number[], value: number): number {
   let start = 0;
   let end = boundaries.length;

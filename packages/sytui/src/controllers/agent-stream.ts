@@ -358,16 +358,6 @@ export class AgentStreamController extends ControllerBase<AgentStreamSnapshot> {
     }
   }
 
-  /** Alias for callers that name the append operation as a delta. */
-  appendDelta(id: string, text: string): ControllerResult<AgentStreamTextDeltaReceipt> {
-    return this.appendText(id, text);
-  }
-
-  /** Alias for callers that name the replacement operation as a delta. */
-  replaceDelta(id: string, text: string): ControllerResult<AgentStreamTextDeltaReceipt> {
-    return this.replaceText(id, text);
-  }
-
   private updateEntries(
     operation: string,
     updates: readonly AgentStreamUpdate[],

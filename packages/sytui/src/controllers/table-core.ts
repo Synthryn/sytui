@@ -396,10 +396,6 @@ export class TableControllerCore extends SelectionController {
     return this.scrollToVisible(cell);
   }
 
-  scrollToCell(cell: TableCellAddress): ControllerResult<TableSnapshot> {
-    return this.scrollToVisible(cell);
-  }
-
   protected override commit(next: SelectionSnapshot): ControllerResult<SelectionSnapshot> {
     const current = tableSnapshotOrUndefined(super.snapshot);
     if (current === undefined) return super.commit(next);

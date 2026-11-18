@@ -20,15 +20,6 @@ export function textInputLayoutLines(
   return wrap ? visualLineRanges(value, boundaries, widths, width) : navigation.lines(value);
 }
 
-export function textInputVisualLines(
-  value: string,
-  boundaries: readonly number[],
-  widths: readonly number[],
-  width: number,
-): readonly TextVisualLineRange[] {
-  return visualLineRanges(value, boundaries, widths, width);
-}
-
 /** Derive a logical or visual caret from the shared grapheme metrics. */
 export function textInputCaretFor(
   value: string,

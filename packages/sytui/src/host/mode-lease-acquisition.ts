@@ -30,14 +30,6 @@ export function acquire(
   return enqueue(owner, () => acquireExclusive(owner, mode, request));
 }
 
-export function acquireSync(
-  owner: ModeLeaseOwnership,
-  mode: TerminalMode,
-  request: ModeLeaseRequest,
-): ModeLeaseToken {
-  return acquireExclusiveSync(owner, mode, request);
-}
-
 async function acquireExclusive(
   owner: ModeLeaseOwnership,
   mode: TerminalMode,
@@ -119,7 +111,7 @@ async function acquireExclusive(
   });
 }
 
-function acquireExclusiveSync(
+export function acquireSync(
   owner: ModeLeaseOwnership,
   mode: TerminalMode,
   request: ModeLeaseRequest,

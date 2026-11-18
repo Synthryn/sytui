@@ -263,14 +263,6 @@ export class DocumentSource {
     );
   }
 
-  window(range: DocumentRange): DocumentResult<DocumentRangeWindow> {
-    return this.rangeWindow(range);
-  }
-
-  getRangeWindow(range: DocumentRange): DocumentResult<DocumentRangeWindow> {
-    return this.rangeWindow(range);
-  }
-
   lineWindow(range: DocumentLineRange): DocumentResult<DocumentLineWindow>;
   lineWindow(start: number, end: number): DocumentResult<DocumentLineWindow>;
   lineWindow(
@@ -327,10 +319,6 @@ export class DocumentSource {
       );
     }
     return this.lineWindow({ start, end: start + count });
-  }
-
-  getLineWindow(range: DocumentLineRange): DocumentResult<DocumentLineWindow> {
-    return this.lineWindow(range);
   }
 
   countNewlines(range: DocumentRange): DocumentResult<number> {

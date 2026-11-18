@@ -182,10 +182,6 @@ export function validateCapabilities(capabilities: CapabilityLedger, route: Rout
   }
 }
 
-export function parseDimensions(value: unknown): TerminalDimensions | null {
-  return parseTerminalDimensions(value);
-}
-
 export function normalizeSshEnvironment(
   value: unknown,
   allowlist: readonly string[] = SSH_SESSION_ENVIRONMENT_ALLOWLIST,

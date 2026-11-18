@@ -446,4 +446,3 @@ function isPrintableText(value: string): boolean {
   }
   return value.length === 1 || hasNonAscii;
 }
-
