@@ -220,6 +220,7 @@ export default {
     name: "aria-label",
     states: ["disabled", "selected", "multiselectable"],
     notes: [
+      'With `dragAndDropHooks`, a drop position is marked by a `DropIndicator`, documented on the List Box page: a thin line between rows and a "Drop here" label for a drop on the collection.',
       "Rows are `row` elements holding one `gridcell`; `aria-multiselectable` is set in multiple mode and published as `multiselectable`.",
       "Roving focus: one row is the Tab stop. Buttons and the selection checkbox inside rows are off the Tab walk and reached with Left and Right.",
       'A `Checkbox slot="selection"` in a row selects that row and is named "Select" plus the row\'s text.',

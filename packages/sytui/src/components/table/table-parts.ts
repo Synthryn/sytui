@@ -25,7 +25,12 @@ import { toIntrinsicProps, useRenderProps } from "../shared/props-render.ts";
 import { DEFAULT_SLOT, provide, Provider } from "../shared/slots.ts";
 import { defineStrings } from "../shared/strings.ts";
 import { cellHeight } from "../shared/virtualizer/index.ts";
-import { CELL_CLASS_NAME, type CellProps, type CellRenderProps } from "./cell.ts";
+import {
+  CELL_CLASS_NAME,
+  SELECTION_CELL_CLASS_NAME,
+  type CellProps,
+  type CellRenderProps,
+} from "./cell.ts";
 import { COLUMN_CLASS_NAME, type ColumnProps, type ColumnRenderProps } from "./column.ts";
 import { ROW_CLASS_NAME, type RowProps } from "./row.ts";
 import { TABLE_HEADER_CLASS_NAME } from "./table-header.ts";
@@ -101,7 +106,7 @@ function TableCell(props: CellViewProps): ReactElement {
     className: cellProps.className,
     style: cellProps.style,
     values,
-    defaultClassName: selection ? "pl-1" : CELL_CLASS_NAME,
+    defaultClassName: selection ? SELECTION_CELL_CLASS_NAME : CELL_CLASS_NAME,
   });
   const inner = useRenderProps({ children: cellProps.children, values });
   const { className, style, children: _children, ...data } = resolved;
@@ -119,9 +124,10 @@ function TableCell(props: CellViewProps): ReactElement {
         },
       },
     }),
+    // A button in a cell is as tall as the cell's text (one row); the cell centres it.
     provide(ButtonContext, {
       slots: {
-        [DEFAULT_SLOT]: {},
+        [DEFAULT_SLOT]: { size: "sm" },
         ...(props.drag === undefined
           ? {}
           : { drag: { ...props.drag, size: "sm", excludeFromTabOrder: true } }),

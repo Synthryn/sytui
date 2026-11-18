@@ -19,7 +19,7 @@ import {
   TableHeader,
 } from "../../src/components/table/index.ts";
 import { Input, TextField } from "../../src/components/text-field/index.ts";
-import { boxOf, insideAndItems } from "./layout-support.ts";
+import { boxes, boxOf, insideAndItems } from "./layout-support.ts";
 import { mount, unmountAll } from "./support.ts";
 
 const column = (...children: ReactElement[]): ReactElement =>
@@ -177,5 +177,39 @@ describe("spacing scale", () => {
     const group = boxOf("group");
     // The popover's one-cell border sits above the list.
     expect(boxOf("listbox").row - 1).toBe(group.row + group.height + POPUP_OFFSET);
+  });
+
+  it("a table row's text, button and checkbox are one row tall on the same row", async () => {
+    const view = await mount(
+      column(
+        h(
+          Table,
+          { "aria-label": "Files", selectionMode: "multiple" },
+          h(
+            TableHeader,
+            null,
+            h(Column, { id: "name", isRowHeader: true }, "Name"),
+            h(Column, { id: "actions", width: 12 }, "Actions"),
+          ),
+          h(
+            TableBody,
+            null,
+            h(
+              Row,
+              { id: "notes" },
+              h(Cell, null, "Notes"),
+              h(Cell, null, h(Button, { variant: "secondary" }, "Share")),
+            ),
+          ),
+        ),
+      ),
+    );
+    const [row] = boxes("row").slice(1);
+    const [button] = boxes("button");
+    expect(row?.height).toBe(1);
+    expect(button).toMatchObject({ row: row?.row, height: 1 });
+    expect(view.getByText("Notes").row).toBe(row?.row);
+    const [checkbox] = boxes("checkbox").slice(1);
+    expect(checkbox?.row).toBe(row?.row);
   });
 });

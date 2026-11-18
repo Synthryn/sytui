@@ -335,6 +335,7 @@ const DynamicItemsAndControlledExpansion = () => <Outline />;`,
     name: "aria-label",
     states: ["disabled", "expanded", "selected", "multiselectable"],
     notes: [
+      'With `dragAndDropHooks`, a drop position is marked by a `DropIndicator`, documented on the List Box page: a thin line between rows and a "Drop here" label for a drop on the collection.',
       "Rows are flat `treeitem` elements, not nested groups; each carries `aria-level`, `aria-posinset`, `aria-setsize` and, when it has children, `aria-expanded`. The accessibility snapshot publishes them as `level`, `posInSet` and `setSize`; the tree itself is `multiselectable` in multiple mode.",
       "Roving focus: one row is the Tab stop, the focused one else the first selected else the first.",
       'A `Button slot="chevron"` inside a row expands and collapses it and is named Expand or Collapse; it is off the Tab walk.',

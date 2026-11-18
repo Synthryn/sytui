@@ -23,6 +23,7 @@ export function dragNodes(dnd: CollectionDnd): ReactNode[] {
       ),
     );
   }
+  nodes.push(dnd.rootIndicator());
   const point = dnd.previewPoint;
   const rect = dnd.adapter.root()?.getRect() ?? null;
   if (point !== null && rect !== null) {

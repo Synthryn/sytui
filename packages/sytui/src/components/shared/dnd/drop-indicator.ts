@@ -18,15 +18,18 @@ export interface DropIndicatorProps extends RenderProps<DropIndicatorRenderProps
   target: DropTarget;
 }
 
+// A border is a pixel-thin line on the pixel route and one box-drawing row or column on cells.
 const DROP_INDICATOR_CLASS_NAME = {
-  vertical: "h-[16px] bg-primary",
-  horizontal: "w-[8px] h-full bg-primary",
+  vertical: "h-0 border-t-2 border-primary",
+  horizontal: "w-0 h-full border-l-2 border-primary",
+  root: "px-2 text-primary",
 };
 
 /**
- * The mark of a drop position between two items. Inside a collection it shows only while the drag
- * would drop at `target` (the collection renders it where it should be); outside one it always
- * shows, to preview its styling.
+ * The mark of a drop position: a thin line between two items, or for the `root` target (the
+ * collection itself) a "Drop here" label that `children` replace. Inside a collection it shows only
+ * while the drag would drop at `target` (the collection renders it where it should be); outside one
+ * it always shows, to preview its styling.
  */
 export function DropIndicator(props: DropIndicatorProps): ReactElement | null {
   const dnd = useContext(CollectionDndContext);
@@ -42,7 +45,14 @@ export function DropIndicator(props: DropIndicatorProps): ReactElement | null {
   const { children, ...resolved } = useRenderProps({
     ...props,
     values: { isDropTarget },
-    defaultClassName: DROP_INDICATOR_CLASS_NAME[dnd?.adapter.orientation ?? "vertical"],
+    defaultChildren:
+      props.target.type === "root"
+        ? createElement("span", null, dnd?.dropHereLabel() ?? "Drop here")
+        : undefined,
+    defaultClassName:
+      DROP_INDICATOR_CLASS_NAME[
+        props.target.type === "root" ? "root" : (dnd?.adapter.orientation ?? "vertical")
+      ],
   });
   if (!isDropTarget) return null;
   return createElement(

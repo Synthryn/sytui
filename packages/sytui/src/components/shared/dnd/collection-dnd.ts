@@ -22,7 +22,16 @@ import type {
 } from "./types.ts";
 
 const dndString = defineStrings<
-  "start" | "startKeyboard" | "before" | "after" | "on" | "root" | "dropped" | "cancelled" | "items"
+  | "start"
+  | "startKeyboard"
+  | "before"
+  | "after"
+  | "on"
+  | "root"
+  | "dropHere"
+  | "dropped"
+  | "cancelled"
+  | "items"
 >({
   en: {
     start: "Started dragging {item}.",
@@ -32,6 +41,7 @@ const dndString = defineStrings<
     after: "Insert after {item}",
     on: "Drop on {item}",
     root: "Drop on {item}",
+    dropHere: "Drop here",
     dropped: "Dropped {item}.",
     cancelled: "Drag cancelled.",
     items: "{count} items",
@@ -44,6 +54,7 @@ const dndString = defineStrings<
     after: "Nach {item} einfügen",
     on: "Auf {item} ablegen",
     root: "Auf {item} ablegen",
+    dropHere: "Hier ablegen",
     dropped: "{item} abgelegt.",
     cancelled: "Ziehen abgebrochen.",
     items: "{count} Elemente",
@@ -56,6 +67,7 @@ const dndString = defineStrings<
     after: "{item}の後に挿入",
     on: "{item}にドロップ",
     root: "{item}にドロップ",
+    dropHere: "ここにドロップ",
     dropped: "{item}をドロップしました。",
     cancelled: "ドラッグを取り消しました。",
     items: "{count}件",
@@ -68,6 +80,7 @@ const dndString = defineStrings<
     after: "הוספה אחרי {item}",
     on: "הצבה על {item}",
     root: "הצבה על {item}",
+    dropHere: "שחרר כאן",
     dropped: "{item} הוצב.",
     cancelled: "הגרירה בוטלה.",
     items: "{count} פריטים",
@@ -278,6 +291,22 @@ export class CollectionDnd {
       CollectionDndContext.Provider,
       { key: `drop-${position}-${String(key)}`, value: this },
       custom ?? createElement(DropIndicator, { target }),
+    );
+  }
+
+  /** The default text of the root drop indicator. */
+  dropHereLabel(): string {
+    return dndString(this.adapter.locale, "dropHere");
+  }
+
+  /** The drop indicator of the collection itself, shown while the drag would drop on it. */
+  rootIndicator(): ReactNode {
+    if (this.target?.type !== "root") return null;
+    const target = this.target;
+    return createElement(
+      CollectionDndContext.Provider,
+      { key: "drop-root", value: this },
+      this.options.renderDropIndicator?.(target) ?? createElement(DropIndicator, { target }),
     );
   }
 

@@ -333,6 +333,7 @@ const SortableWithARowAction = () => <SortableFiles />;`,
     name: "aria-label",
     states: ["disabled", "selected", "sort", "multiselectable"],
     notes: [
+      'With `dragAndDropHooks`, a drop position is marked by a `DropIndicator`, documented on the List Box page: a thin line between rows and a "Drop here" label for a drop on the collection.',
       "Rows are `row` elements with `columnheader` and `gridcell` children; a sortable header publishes `aria-sort`, and `aria-multiselectable` is set in multiple mode and published as `multiselectable`.",
       "Roving focus: one row or cell is the Tab stop. Buttons inside cells are off the Tab walk and reached with the arrow keys.",
       "Unsupported in Alpha: column resizing (no `ResizableTableContainer` or `ColumnResizer`), `onCellAction` (actions belong to rows: `onRowAction`), and tree-grid child rows (a `Row` cannot nest rows).",

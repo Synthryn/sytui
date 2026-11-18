@@ -11,6 +11,10 @@ const Demo = () => (
 );
 // #endregion
 
+// #region variant: Drop zone
+const DropZone = () => <DropIndicator target={{ type: "root" }} />;
+// #endregion
+
 // #region variant: Custom content
 const CustomContent = () => (
   <DropIndicator
@@ -27,9 +31,14 @@ export default {
   slug: "drop-indicator",
   group: "Selection",
   description:
-    "The mark of a drop position between two items, rendered by a collection that takes drops. Use it from `renderDropIndicator` to restyle the default.",
+    'The mark of a drop position, rendered by a collection that takes drops: a thin line between two items, or a "Drop here" label for a drop on the collection itself. Use it from `renderDropIndicator` to restyle the default.',
   Demo,
   variants: [
+    {
+      title: "Drop zone",
+      Demo: DropZone,
+      source: `const DropZone = () => <DropIndicator target={{ type: "root" }} />;`,
+    },
     {
       title: "Custom content",
       Demo: CustomContent,
@@ -53,8 +62,10 @@ export default {
     {
       name: "className",
       type: "string | (values) => string",
-      default: '"h-[16px] bg-primary" | "w-[8px] h-full bg-primary"',
-      description: "Replaces the default utilities (a row between rows, a column between columns).",
+      default:
+        '"h-0 border-t-2 border-primary" | "w-0 h-full border-l-2 border-primary" | "px-2 text-primary"',
+      description:
+        "Replaces the default utilities (a line between rows, between columns, or the drop-zone label).",
     },
     {
       name: "style",
@@ -64,7 +75,7 @@ export default {
     {
       name: "children",
       type: "ReactNode | (values) => ReactNode",
-      description: "Content of the indicator.",
+      description: 'Content of the indicator; the drop-zone default is "Drop here".',
     },
   ],
   renderProps: [

@@ -117,6 +117,16 @@ function Pair(props: { log: PairLog }): ReactElement {
   );
 }
 
+function Zone(): ReactElement {
+  const { dragAndDropHooks } = useDragAndDrop({
+    getItems: (keys) => dataOf(keys, entries(["Folder"])),
+    onRootDrop: () => undefined,
+    renderDropIndicator: (target) =>
+      h(DropIndicator, { target }, h("text", null, "Release to move")),
+  });
+  return listBox({ "aria-label": "Files", items: entries(["Folder"]), dragAndDropHooks });
+}
+
 describe("drag and drop", () => {
   afterEach(unmountAll);
 
@@ -146,6 +156,11 @@ describe("drag and drop", () => {
     expect(view.accessibility().nodes.map((node) => node.name)).toContain("Insert before Date");
     expect(view.frame().split("Apple").length - 1).toBe(2);
     expect(spoken(view)).toBe("Started dragging Apple.");
+    // The insertion mark is one thin line between Cherry and Date, not a block with a label.
+    const lines = view.frame().split("\n");
+    const mark = lines.findIndex((line) => /^─+$/.test(line.trim()));
+    expect(lines[mark - 1]).toContain("Cherry");
+    expect(lines[mark + 1]).toContain("Da"); // the drag preview overlays the rest of the row
     await view.user.pointer({ column: 2, row: 3, action: "up" });
     expect(names(view, "option")).toEqual(["Banana", "Cherry", "Apple", "Date", "Elderberry"]);
     expect(log.ends).toEqual([true]);
@@ -315,6 +330,14 @@ describe("drag and drop", () => {
     expect(view.frame()).not.toContain("HERE");
   });
 
+  it("a custom drop indicator replaces the default drop zone label", async () => {
+    const view = await mount(h(Zone), { columns: 30, rows: 8 });
+    await view.user.keyboard(FOCUS_FIRST);
+    await view.user.keyboard("{Enter}");
+    expect(view.frame()).toContain("Release to move");
+    expect(view.frame()).not.toContain("Drop here");
+  });
+
   it("drops on an item and on the collection", async () => {
     const seen: string[] = [];
     function Targets(): ReactElement {
@@ -334,6 +357,7 @@ describe("drag and drop", () => {
     expect(spoken(view)).toContain("Started dragging Folder.");
     await view.user.keyboard("{ArrowDown}");
     expect(spoken(view)).toBe("Drop on Files");
+    expect(view.frame()).toContain("Drop here");
     await view.user.keyboard("{Enter}");
     expect(seen).toEqual(["root true"]);
   });
