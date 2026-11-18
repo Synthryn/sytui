@@ -206,7 +206,7 @@ export function SettingsForm(props: AppPageProps): ReactElement {
           })}
           <TextField name="bio" defaultValue="Wrote the first program." className="flex flex-col">
             <Label className="text-foreground font-bold">Bio</Label>
-            <TextArea className="min-h-[3rem]" />
+            <TextArea />
             <Text slot="description" className={PROSE}>
               A line or two about you.
             </Text>

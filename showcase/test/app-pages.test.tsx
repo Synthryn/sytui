@@ -168,6 +168,14 @@ describe("settings form", () => {
     view.getByRole("alert", { name: "Settings saved" });
   });
 
+  it("draws the Bio text area as a field: its text is inset from the label", async () => {
+    const view = await mount("settings-form", 150, 140);
+    const lines = view.frame().split("\n");
+    const label = lines.find((line) => line.includes("Bio")) ?? "";
+    const text = lines.find((line) => line.includes("Wrote the first program.")) ?? "";
+    expect(text.indexOf("Wrote")).toBeGreaterThan(label.indexOf("Bio"));
+  });
+
   it("reports the switch and the checkbox and resets", async () => {
     const view = await mount("settings-form", 150, 140);
     await view.user.press(view.getByRole("switch", { name: "Product news" }));
