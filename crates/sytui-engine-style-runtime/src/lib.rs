@@ -99,7 +99,7 @@ pub use style_authoring::{StyleAuthoringNode, StyleAuthoringState, StyleAuthorin
 pub use style_cache::{activate_prefix, captured_compile_count_for_test};
 pub use style_program::{MAX_STYLE_PROGRAMS, StyleProgramWinnerCapture};
 pub use style_programs::{
-    FLEX_ONLY_PROPERTIES, InheritedPrograms, Projection, cascade_rank, condition_evidence,
+    FLEX_ONLY_PROPERTIES, InheritedPrograms, Limit, Projection, cascade_rank, condition_evidence,
     project_winners,
 };
 pub use style_programs::{ProgramEval, SHADOW_KEYS};

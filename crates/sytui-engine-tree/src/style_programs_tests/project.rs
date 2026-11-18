@@ -346,3 +346,37 @@ fn pointer_events_keywords_are_retained_for_hit_testing() {
     assert_eq!(text(&projection, "pointer-events").as_deref(), Some("none"));
     assert!(projection.unretained.is_empty());
 }
+
+/// The limitation ids a projection raises for declarations the page lists.
+fn limit_ids(declarations: &[LoweredDeclaration]) -> Vec<&'static str> {
+    project_winners(declarations.iter()).limits.iter().map(|(_, _, limit)| limit.id).collect()
+}
+
+#[test]
+fn declarations_a_limitation_keeps_from_acting_raise_its_id() {
+    let layer =
+        Shadow { inset: false, x: 1.0, y: 1.0, blur: 2.0, spread: 0.0, color: rgba(0, 0, 0, 38) };
+    assert_eq!(
+        limit_ids(&[declaration("text-shadow", LoweredValue::Shadows(vec![layer]))]),
+        ["SYTUI_LIMIT_CELL_SHADOW_TEXT"]
+    );
+    assert!(limit_ids(&[declaration("text-shadow", LoweredValue::Shadows(Vec::new()))]).is_empty());
+    assert_eq!(
+        limit_ids(&[declaration("letter-spacing", px(1.0))]),
+        ["SYTUI_LIMIT_CELL_TEXT_STYLE"]
+    );
+    assert_eq!(
+        limit_ids(&[declaration("accent-color", px(1.0))]),
+        ["SYTUI_LIMIT_UNKNOWN_COLOR_UTILITIES"]
+    );
+    let viewport = LoweredValue::Length(Length::Expr(LengthExpr::Sum(LengthSum {
+        vw: 5.0,
+        ..LengthSum::default()
+    })));
+    // A font size that needs the viewport is a limitation, not an unretained key.
+    let projection = project_winners([declaration("font-size", viewport)].iter());
+    assert!(projection.unretained.is_empty());
+    assert_eq!(projection.limits[0].2.id, "SYTUI_LIMIT_ENGINE_FONT_SIZE_UNIT");
+    // A size the engine resolves raises nothing.
+    assert!(limit_ids(&[declaration("font-size", px(24.0))]).is_empty());
+}

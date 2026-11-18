@@ -167,6 +167,7 @@ impl EngineState {
         parsed: &[ProgramRecord<'_>],
         inherited: &[(NodeId, ProgramRecord<'_>)],
         set: &LoweredSet,
+        limits: &[(u32, &'static str, &'static sytui_engine_style_runtime::Limit)],
         unretained: Vec<(u32, &'static str, String)>,
     ) {
         for diagnostic in &set.diagnostics {
@@ -175,6 +176,17 @@ impl EngineState {
                 candidate_of(parsed, inherited, diagnostic.program_id),
                 diagnostic.clone(),
             );
+        }
+        for (program_id, key, limit) in limits {
+            let candidate = candidate_of(parsed, inherited, *program_id);
+            // `leading-*` is the line-height limit; the line height a `text-*` size sets with its
+            // font size is not the user's to remove.
+            if *key == "line-height"
+                && !candidate.rsplit(':').next().is_some_and(|name| name.starts_with("leading-"))
+            {
+                continue;
+            }
+            self.program_eval.report_limit(handle, candidate, *program_id, key, limit);
         }
         for (program_id, key, value) in unretained {
             self.program_eval.report_unretained(
@@ -323,7 +335,14 @@ impl EngineState {
             }
         }
         let projection = project_winners(winners.values().map(|(_, declaration)| *declaration));
-        self.report_findings(handle, &parsed, &inherited, &set, projection.unretained);
+        self.report_findings(
+            handle,
+            &parsed,
+            &inherited,
+            &set,
+            &projection.limits,
+            projection.unretained,
+        );
 
         let mut styles = projection.styles;
         self.apply_css_initial_flow(node_id, &mut styles);

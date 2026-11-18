@@ -4,11 +4,12 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use sytui_protocol::{HostHandle, NodeId};
 
+use super::limits::Limit;
 use crate::{
     ConditionAttributeNamespace, ConditionDiagnostic, ConditionDiagnosticCode, ConditionError,
     ConditionNodeEvidence, ConditionState, ConditionTarget, StyleConditionEngine,
     StyleLocalStateKey, StyleLocalVariantContext, ThemeScopeId,
-    style_css::{Diagnostic, LoweredDeclaration},
+    style_css::{Diagnostic, LoweredDeclaration, Reason},
 };
 
 /// Root-level evidence the host publishes for program conditions; `None` is unknown.
@@ -61,6 +62,7 @@ const REMEDY_NOT_RETAINED: &str =
 
 /// Advisory: the declaration is valid CSS that cannot change this node.
 pub(crate) const CODE_NO_EFFECT: &str = "SYTUI_STYLE_NO_EFFECT";
+const REMEDY_LIMIT: &str = "see docs/limitations.md for what to use instead";
 const REMEDY_NO_EFFECT: &str = "add `flex` (or `grid`) to the same element";
 /// Properties that only a flex or grid container reads.
 pub const FLEX_ONLY_PROPERTIES: [&str; 4] =
@@ -171,6 +173,20 @@ impl ProgramEval {
     }
 
     pub fn report_lowering(&mut self, handle: HostHandle, candidate: &str, diagnostic: Diagnostic) {
+        // A refused property the limitations page lists reports under that page's id.
+        let known = matches!(diagnostic.reason, Reason::UnsupportedProperty | Reason::RouteLimited)
+            .then(|| super::limits::for_property(&diagnostic.property))
+            .flatten();
+        if let Some(limit) = known {
+            self.report_limit(
+                handle,
+                candidate,
+                diagnostic.program_id,
+                &diagnostic.property,
+                limit,
+            );
+            return;
+        }
         self.report(StyleDiagnostic {
             handle,
             program_id: diagnostic.program_id,
@@ -180,6 +196,29 @@ impl ProgramEval {
             code: diagnostic.reason.code(),
             reason: diagnostic.detail,
             remedy: diagnostic.remedy.to_owned(),
+        });
+    }
+
+    /// A declaration a documented limitation (`docs/limitations.md`) keeps from changing the
+    /// output on some route. A dropped one reports under the code of its kind (so strict mode
+    /// refuses it); a kept one is advice under the limitation's own id.
+    pub fn report_limit(
+        &mut self,
+        handle: HostHandle,
+        candidate: &str,
+        program_id: u32,
+        property: &str,
+        limit: &Limit,
+    ) {
+        self.report(StyleDiagnostic {
+            handle,
+            program_id,
+            candidate: candidate.to_owned(),
+            property: property.to_owned(),
+            value: String::new(),
+            code: if limit.dropped { CODE_NOT_RETAINED } else { limit.id },
+            reason: limit.describe(),
+            remedy: REMEDY_LIMIT.to_owned(),
         });
     }
 

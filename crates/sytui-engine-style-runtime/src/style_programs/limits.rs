@@ -1,0 +1,182 @@
+//! The `SYTUI_LIMIT_*` limitations of `docs/limitations.md` that a style declaration can raise.
+//!
+//! A limitation has one stable id, one cause (HARD, DESIGN or ENGINE; see the page) and one
+//! sentence. The id is the diagnostic code, so a development-mode warning, the page and the
+//! probe row all name the same thing. A declaration that cannot change the output on a route is
+//! reported through here instead of being dropped silently.
+
+/// One limitation a declaration can run into.
+#[derive(Debug, Eq, PartialEq)]
+pub struct Limit {
+    /// The stable id, also the diagnostic code.
+    pub id: &'static str,
+    /// HARD, DESIGN or ENGINE.
+    pub cause: &'static str,
+    /// What does not happen, and where.
+    pub note: &'static str,
+    /// The declaration is dropped, so strict mode refuses it; otherwise it is kept and only
+    /// advised about.
+    pub dropped: bool,
+}
+
+impl Limit {
+    /// The reason text of a diagnostic: the id, the cause and the sentence.
+    pub(crate) fn describe(&self) -> String {
+        format!("{} ({}): {}", self.id, self.cause, self.note)
+    }
+}
+
+const fn limit(id: &'static str, cause: &'static str, note: &'static str) -> Limit {
+    Limit { id, cause, note, dropped: false }
+}
+
+const fn dropped(limit: Limit) -> Limit {
+    Limit { dropped: true, ..limit }
+}
+
+pub(crate) const FONT_SIZE_UNIT: Limit = dropped(limit(
+    "SYTUI_LIMIT_ENGINE_FONT_SIZE_UNIT",
+    "ENGINE",
+    "a font size in %, vw or vh needs the parent size or the viewport when the style is read, so it is dropped",
+));
+pub(crate) const SHADOW_DROP: Limit = limit(
+    "SYTUI_LIMIT_DESIGN_SHADOW_DROP",
+    "DESIGN",
+    "drop-shadow follows the element's box, not the shape of what it paints",
+);
+pub(crate) const SHADOW_TEXT: Limit = limit(
+    "SYTUI_LIMIT_CELL_SHADOW_TEXT",
+    "HARD",
+    "a glyph has no second colour layer on the cell route; the Kitty route draws the first layer only",
+);
+pub(crate) const TEXT_METRICS: Limit = limit(
+    "SYTUI_LIMIT_CELL_TEXT_STYLE",
+    "DESIGN",
+    "line height and letter spacing are fixed by the terminal's cell grid and change nothing",
+);
+pub(crate) const COLOR_UTILITY: Limit = limit(
+    "SYTUI_LIMIT_UNKNOWN_COLOR_UTILITIES",
+    "UNKNOWN",
+    "fill and accent colours only reach components that read them; on a plain element they change nothing",
+);
+const FILTER: Limit = dropped(limit(
+    "SYTUI_LIMIT_CELL_FILTER",
+    "HARD",
+    "filters work on pixels; a cell holds one colour per layer",
+));
+const BLEND: Limit = dropped(limit(
+    "SYTUI_LIMIT_CELL_BLEND",
+    "HARD",
+    "blending needs the pixels underneath; a cell holds only its own colours",
+));
+const TRANSFORM: Limit = dropped(limit(
+    "SYTUI_LIMIT_ENGINE_TRANSFORM",
+    "ENGINE",
+    "only translate and scale are executed, on the Kitty route; other transforms are not built",
+));
+const WEB_LAYOUT: Limit = dropped(limit(
+    "SYTUI_LIMIT_ENGINE_WEB_LAYOUT",
+    "ENGINE",
+    "a browser layout or scroll feature the engine does not build; the declaration is dropped",
+));
+const WEB_HINT: Limit = limit(
+    "SYTUI_LIMIT_DESIGN_WEB_HINT",
+    "DESIGN",
+    "a hint for a browser engine or its form-control chrome; SyTUI components own that behaviour",
+);
+const CURSOR: Limit = dropped(limit(
+    "SYTUI_LIMIT_ENGINE_POINTER_SHAPE",
+    "ENGINE",
+    "the mouse pointer shape is not set by the engine",
+));
+const DECORATION: Limit = dropped(limit(
+    "SYTUI_LIMIT_ENGINE_TEXT_DECORATION",
+    "ENGINE",
+    "underline colour and thickness are not drawn; the line follows the text colour at one cell weight",
+));
+
+/// The limitation a property the lowering refuses belongs to, if the page lists one.
+#[must_use]
+pub(crate) fn for_property(property: &str) -> Option<&'static Limit> {
+    Some(match property {
+        "filter" | "backdrop-filter" | "-webkit-backdrop-filter" => &FILTER,
+        "mix-blend-mode" | "isolation" => &BLEND,
+        "transform" | "rotate" | "transform-origin" | "perspective" => &TRANSFORM,
+        "cursor" => &CURSOR,
+        "text-decoration-thickness" | "text-decoration-color" | "text-underline-offset" => {
+            &DECORATION
+        }
+        "columns"
+        | "column-count"
+        | "column-width"
+        | "float"
+        | "clear"
+        | "object-fit"
+        | "object-position"
+        | "list-style-type"
+        | "list-style-position"
+        | "list-style-image"
+        | "table-layout"
+        | "border-collapse"
+        | "clip-path"
+        | "scroll-snap-type"
+        | "scroll-snap-align"
+        | "scroll-snap-stop"
+        | "overscroll-behavior"
+        | "scroll-behavior"
+        | "-webkit-hyphens"
+        | "hyphens" => &WEB_LAYOUT,
+        "will-change"
+        | "touch-action"
+        | "appearance"
+        | "resize"
+        | "-webkit-user-select"
+        | "user-select" => &WEB_HINT,
+        _ => return None,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const ALL: [&Limit; 12] = [
+        &FONT_SIZE_UNIT,
+        &SHADOW_DROP,
+        &SHADOW_TEXT,
+        &TEXT_METRICS,
+        &COLOR_UTILITY,
+        &FILTER,
+        &BLEND,
+        &TRANSFORM,
+        &WEB_LAYOUT,
+        &WEB_HINT,
+        &CURSOR,
+        &DECORATION,
+    ];
+
+    #[test]
+    fn every_id_is_unique_and_names_its_cause() {
+        for (index, one) in ALL.iter().enumerate() {
+            assert!(one.id.starts_with("SYTUI_LIMIT_"), "{}", one.id);
+            assert!(["HARD", "DESIGN", "ENGINE", "UNKNOWN"].contains(&one.cause), "{}", one.id);
+            assert!(ALL[index + 1..].iter().all(|other| other.id != one.id), "{}", one.id);
+        }
+    }
+
+    #[test]
+    fn a_refused_property_maps_to_its_limitation() {
+        assert_eq!(for_property("filter"), Some(&FILTER));
+        assert_eq!(for_property("float"), Some(&WEB_LAYOUT));
+        assert_eq!(for_property("color"), None);
+    }
+
+    /// Every id the engine can raise is on the limitations page.
+    #[test]
+    fn every_id_is_listed_on_the_limitations_page() {
+        let page = include_str!("../../../../docs/limitations.md");
+        for one in ALL {
+            assert!(page.contains(&format!("`{}`", one.id)), "{} is not on the page", one.id);
+        }
+    }
+}

@@ -10,6 +10,7 @@ use sytui_protocol::{
     StyleShadowValue,
 };
 
+use super::limits::{self, Limit};
 use crate::MAX_STYLE_RADIUS;
 use crate::style_css::{
     Color, Gradient, GradientKind, Length, LengthExpr, LinearDirection, LoweredDeclaration,
@@ -23,6 +24,9 @@ const MAX_RETAINED_TEXT_BYTES: u32 = 4096;
 pub struct Projection {
     pub styles: BTreeMap<String, PropertyValue>,
     pub unretained: Vec<(u32, &'static str, String)>,
+    /// Declarations that are kept but cannot change the output as written, or were dropped for a
+    /// documented limitation: `(program, property, limit)`.
+    pub limits: Vec<(u32, &'static str, &'static Limit)>,
     /// Transition and animation declarations; the motion evaluator owns them.
     pub motion: Vec<(&'static str, LoweredValue)>,
 }
@@ -403,6 +407,13 @@ impl<'a> Projector<'a> {
             Retention::Pair(Some((retained_key, value))) => {
                 self.out.styles.insert(retained_key.to_owned(), value);
             }
+            Retention::Pair(None) if declaration.key == "font-size" => {
+                self.out.limits.push((
+                    declaration.program_id,
+                    declaration.key,
+                    &limits::FONT_SIZE_UNIT,
+                ));
+            }
             Retention::Pair(None) => self.unretained(declaration),
         }
     }
@@ -461,7 +472,18 @@ impl<'a> Projector<'a> {
         }
         // D-30: these resolve but change nothing on cells (no glyph metrics, no SVG fill, no
         // widget accent).
-        NO_CELL_EFFECT.contains(&key)
+        if !NO_CELL_EFFECT.contains(&key) {
+            return false;
+        }
+        let limit = match key {
+            "line-height" | "letter-spacing" => Some(&limits::TEXT_METRICS),
+            "fill" | "accent-color" => Some(&limits::COLOR_UTILITY),
+            _ => None,
+        };
+        if let Some(limit) = limit {
+            self.out.limits.push((declaration.program_id, key, limit));
+        }
+        true
     }
 
     fn add_border_style(&mut self, slot: usize, declaration: &LoweredDeclaration) {
@@ -614,6 +636,13 @@ impl<'a> Projector<'a> {
                 None => Retention::Pair(None),
             },
             LoweredValue::Filter(list) => {
+                if !list.drop_shadows.is_empty() {
+                    out.limits.push((
+                        declaration.program_id,
+                        declaration.key,
+                        &limits::SHADOW_DROP,
+                    ));
+                }
                 self.drop_shadows.extend(&list.drop_shadows);
                 if !list.functions.is_empty() {
                     out.styles.extend(text(list.to_text()).map(|v| ("filter".to_owned(), v)));
@@ -622,6 +651,13 @@ impl<'a> Projector<'a> {
             }
             // A glyph shadow keeps its first drawable layer; the pixel route draws it, cells do not.
             LoweredValue::Shadows(shadows) if declaration.key == "text-shadow" => {
+                if !shadows.is_empty() {
+                    out.limits.push((
+                        declaration.program_id,
+                        declaration.key,
+                        &limits::SHADOW_TEXT,
+                    ));
+                }
                 let layer = shadows.iter().filter(|shadow| !shadow.inset).find_map(retained_shadow);
                 let value = layer.map(|(value, _)| value);
                 out.styles.insert("textShadow".to_owned(), PropertyValue::Shadow(value));

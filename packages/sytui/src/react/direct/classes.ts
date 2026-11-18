@@ -1,6 +1,7 @@
 import type { SliceMutation } from "../../jsx/index.ts";
 import type { ClassContext, ClassFlush, ClassPolicy, ClassProblem } from "./contract.ts";
 import { isProduction } from "../../env/env.ts";
+import { LIMIT_CODE_PREFIX, limitReason } from "./class-limits.ts";
 
 /** Event name logged once per (token, component) for a candidate the direct path cannot apply. */
 const UNSUPPORTED_CLASS_EVENT = "sytui.style.unsupported";
@@ -130,11 +131,17 @@ function createReporter(
   return (problem, context) => {
     const { token, code, reason, remedy } = problem;
     // Advisory codes describe valid CSS that does nothing here: worth a warning, never a failure.
-    if (strict && code !== NO_EFFECT_CLASS_CODE) {
+    const advice = code.startsWith(LIMIT_CODE_PREFIX);
+    if (strict && code !== NO_EFFECT_CLASS_CODE && !advice) {
       throw new UnsupportedClassError(code, token, context.component, reason, remedy);
     }
-    // An unknown-class warning is a development aid; strict mode still fails in production.
-    if (code === UNKNOWN_CLASS_CODE && isProduction()) return;
+    // Unknown-class and limitation warnings (their reason leads with the `SYTUI_LIMIT_*` id) are
+    // development aids; strict mode still fails in production.
+    if (
+      (code === UNKNOWN_CLASS_CODE || advice || reason.startsWith(LIMIT_CODE_PREFIX)) &&
+      isProduction()
+    )
+      return;
     const key = `${context.component}\0${token}`;
     if (warned.has(key)) return;
     warned.add(key);
@@ -160,7 +167,7 @@ function classProblems(result: ProgramCompileResult<ProgramIdentity>): ClassProb
     ...result.unsupported.map(({ candidate, reason }) => ({
       token: candidate,
       code: UNREPRESENTABLE_CLASS_CODE,
-      reason,
+      reason: limitReason(reason),
       remedy: UNSUPPORTED_REMEDY,
     })),
   ];
