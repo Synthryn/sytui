@@ -10,12 +10,12 @@ import { TableHeader } from "../../src/components/table/table-header.ts";
 import { I18nProvider } from "../../src/components/shared/i18n.ts";
 import { Virtualizer } from "../../src/components/shared/virtualizer/index.ts";
 import { OVERSCAN_PAGES } from "../../src/components/shared/virtualizer/layouts.ts";
-import cellDoc from "../../src/components/table/cell.doc.tsx";
-import columnDoc from "../../src/components/table/column.doc.tsx";
-import rowDoc from "../../src/components/table/row.doc.tsx";
-import tableBodyDoc from "../../src/components/table/table-body.doc.tsx";
-import tableDoc from "../../src/components/table/table.doc.tsx";
-import tableHeaderDoc from "../../src/components/table/table-header.doc.tsx";
+import cellDoc from "../../../../showcase/src/docs/table/cell.doc.tsx";
+import columnDoc from "../../../../showcase/src/docs/table/column.doc.tsx";
+import rowDoc from "../../../../showcase/src/docs/table/row.doc.tsx";
+import tableBodyDoc from "../../../../showcase/src/docs/table/table-body.doc.tsx";
+import tableDoc from "../../../../showcase/src/docs/table/table.doc.tsx";
+import tableHeaderDoc from "../../../../showcase/src/docs/table/table-header.doc.tsx";
 import { checkDoc, DOC_TIMEOUT } from "./check-doc.ts";
 import { latestFocusHost, publicInstanceOf, type DirectInstance } from "../../src/react/index.ts";
 import { keysOf } from "./grid-support.ts";
@@ -23,7 +23,7 @@ import { focusAfter, focusedText, mountList } from "./list-support.ts";
 import { mount, unmountAll, type Mounted } from "./support.ts";
 
 const docPath = (name: string): string =>
-  new URL(`../../src/components/table/${name}.doc.tsx`, import.meta.url).pathname;
+  new URL(`../../../../showcase/src/docs/table/${name}.doc.tsx`, import.meta.url).pathname;
 
 const PEOPLE = [
   { id: "ann", name: "Ann", age: "31" },

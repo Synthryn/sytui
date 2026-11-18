@@ -6,7 +6,7 @@ import {
   type ToggleButtonRenderProps,
 } from "../../src/components/toggle-button/index.ts";
 import { Provider, provide } from "../../src/components/shared/index.ts";
-import doc from "../../src/components/toggle-button/toggle-button.doc.tsx";
+import doc from "../../../../showcase/src/docs/toggle-button/toggle-button.doc.tsx";
 import { getFocused } from "../../src/direct-focus.ts";
 import { defineLeafCells } from "./matrix.ts";
 import { mount, unmountAll } from "./support.ts";
@@ -46,8 +46,10 @@ describe("ToggleButton", () => {
   afterEach(unmountAll);
   defineLeafCells({
     doc,
-    docFile: new URL("../../src/components/toggle-button/toggle-button.doc.tsx", import.meta.url)
-      .pathname,
+    docFile: new URL(
+      "../../../../showcase/src/docs/toggle-button/toggle-button.doc.tsx",
+      import.meta.url,
+    ).pathname,
     element: h(ToggleButton, { defaultSelected: true }, "Bold"),
     text: "Bold",
     token: "primary",

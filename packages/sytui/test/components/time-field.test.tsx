@@ -8,7 +8,7 @@ import { Button } from "../../src/components/button/button.ts";
 import { FieldError } from "../../src/components/field-error/field-error.ts";
 import { Form } from "../../src/components/form/form.ts";
 import { I18nProvider } from "../../src/components/shared/i18n.ts";
-import doc from "../../src/components/time-field/time-field.doc.tsx";
+import doc from "../../../../showcase/src/docs/time-field/time-field.doc.tsx";
 import { defineLeafCells } from "./matrix.ts";
 import { mount, unmountAll, type Mounted } from "./support.ts";
 
@@ -70,7 +70,7 @@ describe("TimeField", () => {
 
   defineLeafCells({
     doc,
-    docFile: new URL("../../src/components/time-field/time-field.doc.tsx", import.meta.url)
+    docFile: new URL("../../../../showcase/src/docs/time-field/time-field.doc.tsx", import.meta.url)
       .pathname,
     element: h(
       TimeField<TimeValue>,

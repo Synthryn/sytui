@@ -1,3 +1,4 @@
+import type { ComponentDoc } from "./docs/shared/doc.ts";
 import {
   createContext,
   useContext,
@@ -7,14 +8,7 @@ import {
   type ReactElement,
   type ReactNode,
 } from "react";
-import {
-  Button,
-  Heading,
-  Keyboard,
-  useRenderContext,
-  type ComponentDoc,
-  type SytuiClipboard,
-} from "sytui";
+import { Button, Heading, Keyboard, useRenderContext, type SytuiClipboard } from "sytui";
 import { wrapCode, type CodeToken } from "./highlight.ts";
 import { ICON } from "./icons.ts";
 import { PanelWidth } from "./scroll.tsx";

@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { COLUMNS, KITTY_ENV, kittyTerminal, launch, ROWS, skip, wait } from "./pty-app.mjs";
 
-const { COMPONENT_DOCS } = await import("sytui/_internal/docs");
+const { COMPONENT_DOCS } = await import("sytui-showcase");
 const { componentThemeCss } = await import("sytui");
 
 const count = (text, part) => text.split(part).length - 1;

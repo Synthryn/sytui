@@ -9,9 +9,9 @@ import {
 } from "../../src/components/list-box/index.ts";
 import { I18nProvider } from "../../src/components/shared/i18n.ts";
 import { Header, useCollectionSource } from "../../src/components/shared/collections/index.ts";
-import doc from "../../src/components/list-box/list-box.doc.tsx";
-import itemDoc from "../../src/components/list-box/list-box-item.doc.tsx";
-import sectionDoc from "../../src/components/list-box/list-box-section.doc.tsx";
+import doc from "../../../../showcase/src/docs/list-box/list-box.doc.tsx";
+import itemDoc from "../../../../showcase/src/docs/list-box/list-box-item.doc.tsx";
+import sectionDoc from "../../../../showcase/src/docs/list-box/list-box-section.doc.tsx";
 import { checkDoc, DOC_TIMEOUT } from "./check-doc.ts";
 import { defineLeafCells } from "./matrix.ts";
 import {
@@ -47,7 +47,7 @@ const emptyState = ({ isEmpty }: { isEmpty: boolean }): string | null =>
   isEmpty ? "Nothing here" : null;
 
 const docPath = (name: string): string =>
-  new URL(`../../src/components/list-box/${name}.doc.tsx`, import.meta.url).pathname;
+  new URL(`../../../../showcase/src/docs/list-box/${name}.doc.tsx`, import.meta.url).pathname;
 
 function Host(): ReactElement {
   const source = useCollectionSource<object>({ children: items() });

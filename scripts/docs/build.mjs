@@ -5,7 +5,7 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, posix } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { readGeneratedPages } from "./components.mjs";
+import { componentPages } from "./components.mjs";
 import { environmentTable, loadNotes, renderEnvironment, renderErrorCodes } from "./reference.mjs";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
@@ -101,21 +101,21 @@ function listDocs() {
   return readdirSync(join(ROOT, "docs")).filter((name) => name.endsWith(".md"));
 }
 
-function stagePages() {
+async function stagePages() {
   const map = siteMap(listDocs());
   const pages = {};
   for (const [source, site] of map)
     pages[site] = rewriteLinks(readFileSync(join(ROOT, source), "utf8"), source, map);
   const notes = loadNotes();
   const codes = JSON.parse(readFileSync(join(ROOT, "docs/reference/error-codes.json"), "utf8"));
-  Object.assign(pages, readGeneratedPages());
+  Object.assign(pages, await componentPages());
   pages["reference/environment.md"] = renderEnvironment(environmentTable(notes));
   pages["reference/error-codes.md"] = renderErrorCodes(codes, notes.errorExplanations);
   return pages;
 }
 
-function main() {
-  const pages = stagePages();
+async function main() {
+  const pages = await stagePages();
   const problems = brokenLinks(pages);
   if (problems.length > 0) {
     console.error(`broken documentation links:\n${problems.join("\n")}`);
@@ -140,4 +140,4 @@ function main() {
   process.exit(build.status ?? 1);
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) main();
+if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) await main();

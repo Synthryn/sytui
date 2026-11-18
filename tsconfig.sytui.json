@@ -9,7 +9,6 @@
     "paths": {
       "sytui": ["./packages/sytui/src/index.ts"],
       "sytui/_internal/host": ["./packages/sytui/src/host-internal.ts"],
-      "sytui/_internal/docs": ["./packages/sytui/src/docs-internal.ts"],
       "sytui/jsx-runtime": ["./packages/sytui/src/jsx-runtime.ts"],
       "@sytui-test/native-jsx/jsx-runtime": [
         "./packages/sytui/test/support/native-jsx/jsx-runtime.ts"

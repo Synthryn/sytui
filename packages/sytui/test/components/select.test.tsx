@@ -7,8 +7,8 @@ import { Popover } from "../../src/components/popover/index.ts";
 import { Select, SelectValue } from "../../src/components/select/index.ts";
 import { I18nProvider } from "../../src/components/shared/i18n.ts";
 import { getFocused } from "../../src/direct-focus.ts";
-import doc from "../../src/components/select/select.doc.tsx";
-import valueDoc from "../../src/components/select/select-value.doc.tsx";
+import doc from "../../../../showcase/src/docs/select/select.doc.tsx";
+import valueDoc from "../../../../showcase/src/docs/select/select-value.doc.tsx";
 import { checkDoc, DOC_TIMEOUT } from "./check-doc.ts";
 import { focusedText, FRUIT, names, selectedNames } from "./list-support.ts";
 import { defineLeafCells } from "./matrix.ts";
@@ -17,7 +17,7 @@ import { mount, unmountAll, type Mounted } from "./support.ts";
 const SIZE = { columns: 60, rows: 16 };
 
 const docPath = (name: string): string =>
-  new URL(`../../src/components/select/${name}.doc.tsx`, import.meta.url).pathname;
+  new URL(`../../../../showcase/src/docs/select/${name}.doc.tsx`, import.meta.url).pathname;
 
 type SelectProps = Parameters<typeof Select>[0];
 

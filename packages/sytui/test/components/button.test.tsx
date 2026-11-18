@@ -2,7 +2,7 @@ import { createElement as h, useState, type ReactElement } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import { Button, ButtonContext } from "../../src/components/button/index.ts";
 import { Provider, provide } from "../../src/components/shared/index.ts";
-import doc from "../../src/components/button/button.doc.tsx";
+import doc from "../../../../showcase/src/docs/button/button.doc.tsx";
 import { getFocused } from "../../src/direct-focus.ts";
 import { defineLeafCells } from "./matrix.ts";
 import { mount, unmountAll } from "./support.ts";
@@ -32,7 +32,8 @@ describe("Button", () => {
   afterEach(unmountAll);
   defineLeafCells({
     doc,
-    docFile: new URL("../../src/components/button/button.doc.tsx", import.meta.url).pathname,
+    docFile: new URL("../../../../showcase/src/docs/button/button.doc.tsx", import.meta.url)
+      .pathname,
     element: h(Button, null, "Save"),
     text: "Save",
     token: "primary",

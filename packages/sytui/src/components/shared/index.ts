@@ -87,4 +87,3 @@ export {
   componentThemeCss,
   type ComponentToken,
 } from "./tokens.ts";
-export { DEMO_REGION, type ComponentDoc, type ComponentGroup } from "./doc.ts";

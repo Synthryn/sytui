@@ -19,7 +19,7 @@ The showcase is the component documentation. It was rebuilt in place (same packa
 - Renderer switch (`kitty` / `cell`): the route is fixed when the terminal session starts, so the switch
   restarts the app on the other route (`SYTUI_RENDERER=cell`) with the same page, mode and tokens.
 
-Pages come from `COMPONENT_DOCS` (`sytui/_internal/docs`, an internal entry, not public API).
+Pages come from `COMPONENT_DOCS` (`src/docs/docs-registry.ts`): the doc modules live in the showcase and use only the public `sytui` API.
 
 ```sh
 npm --prefix showcase run run

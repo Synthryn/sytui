@@ -10,7 +10,7 @@ import {
   type DragAndDropOptions,
   type DropTarget,
 } from "../../src/components/shared/dnd/index.ts";
-import dropIndicatorDoc from "../../src/components/shared/dnd/drop-indicator.doc.tsx";
+import dropIndicatorDoc from "../../../../showcase/src/docs/shared/dnd/drop-indicator.doc.tsx";
 import { checkDoc, DOC_TIMEOUT } from "./check-doc.ts";
 import { FRUIT, names } from "./list-support.ts";
 import { mount, unmountAll, type Mounted } from "./support.ts";
@@ -137,8 +137,10 @@ describe("drag and drop", () => {
         (
           await checkDoc(
             dropIndicatorDoc,
-            new URL("../../src/components/shared/dnd/drop-indicator.doc.tsx", import.meta.url)
-              .pathname,
+            new URL(
+              "../../../../showcase/src/docs/shared/dnd/drop-indicator.doc.tsx",
+              import.meta.url,
+            ).pathname,
           )
         ).has("data-drop-target"),
       ).toBe(true);

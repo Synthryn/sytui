@@ -13,10 +13,6 @@ export default defineConfig({
   resolve: {
     alias: [
       {
-        find: /^sytui\/_internal\/docs$/u,
-        replacement: builtOutput("../packages/sytui/dist/docs-internal.bundle.js"),
-      },
-      {
         find: /^sytui\/testing$/u,
         replacement: builtOutput("../packages/sytui/dist/testing.bundle.js"),
       },

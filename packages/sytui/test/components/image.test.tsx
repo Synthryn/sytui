@@ -1,7 +1,7 @@
 import { createElement as h } from "react";
 import { describe, expect, it } from "vitest";
 import { Image } from "../../src/components/index.ts";
-import doc from "../../src/components/image/image.doc.tsx";
+import doc from "../../../../showcase/src/docs/image/image.doc.tsx";
 import { defineLeafCells } from "./matrix.ts";
 import { PNG, bytesProp, mountedInstances, textInBox, withProp } from "./media-support.ts";
 import type { DirectHandle } from "../../src/react/index.ts";
@@ -13,7 +13,7 @@ const bounds = { columns: 16, rows: 3 };
 describe("Image", () => {
   defineLeafCells({
     doc,
-    docFile: new URL("../../src/components/image/image.doc.tsx", import.meta.url).pathname,
+    docFile: new URL("../../../../showcase/src/docs/image/image.doc.tsx", import.meta.url).pathname,
     element: h(Image, { alt: "Swatch", bounds, source, cellFallback: "FALLIMG" }),
     text: "FALLIMG",
     token: null,

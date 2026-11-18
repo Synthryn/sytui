@@ -1,7 +1,7 @@
 import { createElement as h } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import { Input } from "../../src/components/text-field/index.ts";
-import doc from "../../src/components/text-field/input.doc.tsx";
+import doc from "../../../../showcase/src/docs/text-field/input.doc.tsx";
 import { getFocused } from "../../src/direct-focus.ts";
 import { defineLeafCells } from "./matrix.ts";
 import { inputProps } from "./text-field-support.ts";
@@ -10,7 +10,8 @@ import { mount, unmountAll } from "./support.ts";
 describe("Input", () => {
   defineLeafCells({
     doc,
-    docFile: new URL("../../src/components/text-field/input.doc.tsx", import.meta.url).pathname,
+    docFile: new URL("../../../../showcase/src/docs/text-field/input.doc.tsx", import.meta.url)
+      .pathname,
     element: h(Input, { "aria-label": "Name", defaultValue: "Hello" }),
     text: "Hello",
     token: "foreground",

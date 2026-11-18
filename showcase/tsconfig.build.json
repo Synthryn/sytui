@@ -9,7 +9,6 @@
     "rootDir": "./src",
     "paths": {
       "sytui": ["../packages/sytui/dist/index.d.ts"],
-      "sytui/_internal/docs": ["../packages/sytui/dist/docs-internal.d.ts"],
       "sytui/testing": ["../packages/sytui/dist/testing.d.ts"]
     }
   },

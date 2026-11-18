@@ -1,14 +1,14 @@
 import { afterEach, describe, expect, it } from "vitest";
-import dialogDoc from "../../src/components/dialog/dialog.doc.tsx";
-import modalDoc from "../../src/components/modal/modal.doc.tsx";
-import modalOverlayDoc from "../../src/components/modal/modal-overlay.doc.tsx";
-import dialogTriggerDoc from "../../src/components/popover/dialog-trigger.doc.tsx";
-import sheetDoc from "../../src/components/sheet/sheet.doc.tsx";
-import toastDoc from "../../src/components/toast/toast.doc.tsx";
-import toastRegionDoc from "../../src/components/toast/toast-region.doc.tsx";
-import tooltipDoc from "../../src/components/tooltip/tooltip.doc.tsx";
-import tooltipTriggerDoc from "../../src/components/tooltip/tooltip-trigger.doc.tsx";
-import type { ComponentDoc } from "../../src/components/shared/doc.ts";
+import dialogDoc from "../../../../showcase/src/docs/dialog/dialog.doc.tsx";
+import modalDoc from "../../../../showcase/src/docs/modal/modal.doc.tsx";
+import modalOverlayDoc from "../../../../showcase/src/docs/modal/modal-overlay.doc.tsx";
+import dialogTriggerDoc from "../../../../showcase/src/docs/popover/dialog-trigger.doc.tsx";
+import sheetDoc from "../../../../showcase/src/docs/sheet/sheet.doc.tsx";
+import toastDoc from "../../../../showcase/src/docs/toast/toast.doc.tsx";
+import toastRegionDoc from "../../../../showcase/src/docs/toast/toast-region.doc.tsx";
+import tooltipDoc from "../../../../showcase/src/docs/tooltip/tooltip.doc.tsx";
+import tooltipTriggerDoc from "../../../../showcase/src/docs/tooltip/tooltip-trigger.doc.tsx";
+import type { ComponentDoc } from "../../../../showcase/src/docs/shared/doc.ts";
 import { checkDoc, DOC_TIMEOUT } from "./check-doc.ts";
 import { unmountAll } from "./support.ts";
 
@@ -29,7 +29,7 @@ describe("overlay doc modules", () => {
   it.each(CASES)(
     "%s matches its files",
     async (doc, path) => {
-      const file = new URL(`../../src/components/${path}`, import.meta.url).pathname;
+      const file = new URL(`../../../../showcase/src/docs/${path}`, import.meta.url).pathname;
       await checkDoc(doc, file);
       expect(doc.name).not.toBe("");
     },

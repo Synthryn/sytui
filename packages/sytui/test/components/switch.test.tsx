@@ -1,7 +1,7 @@
 import { createElement as h, useState } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import { Switch } from "../../src/components/switch/index.ts";
-import doc from "../../src/components/switch/switch.doc.tsx";
+import doc from "../../../../showcase/src/docs/switch/switch.doc.tsx";
 import { getFocused } from "../../src/direct-focus.ts";
 import { defineLeafCells } from "./matrix.ts";
 import { mount, unmountAll, type Mounted } from "./support.ts";
@@ -19,7 +19,8 @@ function Controlled() {
 describe("Switch", () => {
   defineLeafCells({
     doc,
-    docFile: new URL("../../src/components/switch/switch.doc.tsx", import.meta.url).pathname,
+    docFile: new URL("../../../../showcase/src/docs/switch/switch.doc.tsx", import.meta.url)
+      .pathname,
     element: h(
       Switch,
       { className: (values) => `${values.defaultClassName} text-primary` },

@@ -3,7 +3,7 @@ import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 import { render, type RenderResult } from "sytui/testing";
 import { componentThemeCss } from "sytui";
-import { ALL_COMPONENT_DOCS, COMPONENT_DOCS, GROUP_ORDER } from "sytui/_internal/docs";
+import { ALL_COMPONENT_DOCS, COMPONENT_DOCS, GROUP_ORDER } from "../src/docs/docs-registry.ts";
 import { ENTRIES, Showcase, filterDocs, type Entry } from "../src/index.tsx";
 
 const SIZES = [40, 80, 150] as const;
@@ -71,7 +71,7 @@ describe("filter", () => {
 
 describe("page grouping", () => {
   it("documents every doc module as a section of exactly one page", () => {
-    const root = fileURLToPath(new URL("../../packages/sytui/src/components", import.meta.url));
+    const root = fileURLToPath(new URL("../src/docs", import.meta.url));
     const modules = readdirSync(root, { recursive: true, encoding: "utf8" }).filter((file) =>
       file.endsWith(".doc.tsx"),
     );
@@ -285,8 +285,8 @@ describe("every documentation page", () => {
 
 describe("popups", () => {
   it("opens a Select beside its trigger without scrolling the page under it", async () => {
-    // Twenty rows show only the first example, so its trigger is the one match.
-    const view = await mount(110, 20, "select");
+    // A short viewport shows only the first example, so its trigger is the one match.
+    const view = await mount(110, 26, "select");
     const lead = "A labelled choice of one option";
     expect(view.frame()).toContain(lead);
     await view.user.press(view.getByText("Select an item"));

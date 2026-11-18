@@ -5,7 +5,7 @@ import type { CellSurfaceFrame } from "../../src/core/index.ts";
 import type { VirtualCell } from "../host/virtual-screen.ts";
 import { validateContractValue } from "../../src/spec/index.ts";
 import { TerminalSurface } from "../../src/components/index.ts";
-import doc from "../../src/components/terminal-surface/terminal-surface.doc.tsx";
+import doc from "../../../../showcase/src/docs/terminal-surface/terminal-surface.doc.tsx";
 import { defineLeafCells } from "./matrix.ts";
 import { mountedInstances, spokenValue } from "./media-support.ts";
 import { mount } from "./support.ts";
@@ -84,7 +84,7 @@ describe("TerminalSurface", () => {
   defineLeafCells({
     doc,
     docFile: new URL(
-      "../../src/components/terminal-surface/terminal-surface.doc.tsx",
+      "../../../../showcase/src/docs/terminal-surface/terminal-surface.doc.tsx",
       import.meta.url,
     ).pathname,
     element: h(TerminalSurface, { frame: frame(["$ ls"]), label: "shell" }),

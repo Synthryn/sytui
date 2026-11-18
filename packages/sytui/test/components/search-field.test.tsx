@@ -4,7 +4,7 @@ import { Button, Label } from "../../src/components/index.ts";
 import { SearchField, SearchFieldContext } from "../../src/components/search-field/index.ts";
 import { Form } from "../../src/components/form/index.ts";
 import { Input } from "../../src/components/text-field/index.ts";
-import doc from "../../src/components/search-field/search-field.doc.tsx";
+import doc from "../../../../showcase/src/docs/search-field/search-field.doc.tsx";
 import { getFocused } from "../../src/direct-focus.ts";
 import { defineLeafCells } from "./matrix.ts";
 import { inputProps } from "./text-field-support.ts";
@@ -36,8 +36,10 @@ const escape = async (view: Awaited<ReturnType<typeof mount>>): Promise<void> =>
 describe("SearchField", () => {
   defineLeafCells({
     doc,
-    docFile: new URL("../../src/components/search-field/search-field.doc.tsx", import.meta.url)
-      .pathname,
+    docFile: new URL(
+      "../../../../showcase/src/docs/search-field/search-field.doc.tsx",
+      import.meta.url,
+    ).pathname,
     element: search({ defaultValue: "kitty" }),
     text: "Search",
     token: "foreground",

@@ -1,7 +1,7 @@
 import { createElement as h } from "react";
 import { describe, expect, it } from "vitest";
 import { Group } from "../../src/components/index.ts";
-import doc from "../../src/components/group/group.doc.tsx";
+import doc from "../../../../showcase/src/docs/group/group.doc.tsx";
 import { getFocused } from "../../src/direct-focus.ts";
 import { defineLeafCells } from "./matrix.ts";
 import { mount } from "./support.ts";
@@ -14,7 +14,7 @@ const buttons = () => [
 describe("Group", () => {
   defineLeafCells({
     doc,
-    docFile: new URL("../../src/components/group/group.doc.tsx", import.meta.url).pathname,
+    docFile: new URL("../../../../showcase/src/docs/group/group.doc.tsx", import.meta.url).pathname,
     element: h(Group, { "aria-label": "G", className: "bg-muted" }, h("text", null, "member")),
     text: "member",
     token: "muted",

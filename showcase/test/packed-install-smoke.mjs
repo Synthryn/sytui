@@ -1364,10 +1364,9 @@ async function main() {
 
     const probe = `
       import { createElement } from "react";
-      import { Showcase, filterDocs } from "sytui-showcase";
+      import { COMPONENT_DOCS, Showcase, filterDocs } from "sytui-showcase";
       import { Button, componentThemeCss, run, useRenderContext } from "sytui";
       import { render } from "sytui/testing";
-      import { COMPONENT_DOCS } from "sytui/_internal/docs";
 
       for (const value of [Showcase, filterDocs, Button, render, run, useRenderContext]) {
         if (typeof value !== "function") throw new Error("packed public export is not callable");

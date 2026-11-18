@@ -1,14 +1,14 @@
 import { createElement as h } from "react";
 import { describe, expect, it } from "vitest";
 import { Input, Label, Text, TextContext, TextField } from "../../src/components/index.ts";
-import doc from "../../src/components/text/text.doc.tsx";
+import doc from "../../../../showcase/src/docs/text/text.doc.tsx";
 import { defineLeafCells } from "./matrix.ts";
 import { mount } from "./support.ts";
 
 describe("Text", () => {
   defineLeafCells({
     doc,
-    docFile: new URL("../../src/components/text/text.doc.tsx", import.meta.url).pathname,
+    docFile: new URL("../../../../showcase/src/docs/text/text.doc.tsx", import.meta.url).pathname,
     element: h(Text, null, "Body"),
     text: "Body",
     token: "foreground",
@@ -66,7 +66,7 @@ describe("Text in a field", () => {
 describe("Text slot description", () => {
   defineLeafCells({
     doc,
-    docFile: new URL("../../src/components/text/text.doc.tsx", import.meta.url).pathname,
+    docFile: new URL("../../../../showcase/src/docs/text/text.doc.tsx", import.meta.url).pathname,
     element: h(Text, { slot: "description" }, "Hint"),
     text: "Hint",
     token: "muted-foreground",

@@ -1,7 +1,7 @@
 import { createElement as h } from "react";
 import { describe, expect, it } from "vitest";
 import { Canvas } from "../../src/components/index.ts";
-import doc from "../../src/components/canvas/canvas.doc.tsx";
+import doc from "../../../../showcase/src/docs/canvas/canvas.doc.tsx";
 import { defineLeafCells } from "./matrix.ts";
 import { textInBox, withProp } from "./media-support.ts";
 import type { DirectHandle } from "../../src/react/index.ts";
@@ -12,7 +12,8 @@ const shapes = [{ path: "M 4 4 L 124 4 L 124 40 L 4 40 Z", fill: "#00ff00" }];
 describe("Canvas", () => {
   defineLeafCells({
     doc,
-    docFile: new URL("../../src/components/canvas/canvas.doc.tsx", import.meta.url).pathname,
+    docFile: new URL("../../../../showcase/src/docs/canvas/canvas.doc.tsx", import.meta.url)
+      .pathname,
     element: h(Canvas, { width: 16, height: 3, alt: "Box", shapes, cellFallback: "FALLCANVAS" }),
     text: "FALLCANVAS",
     token: null,

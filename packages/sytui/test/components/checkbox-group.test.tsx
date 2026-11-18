@@ -2,7 +2,7 @@ import { createElement as h, useState } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import { Checkbox } from "../../src/components/checkbox/index.ts";
 import { CheckboxGroup } from "../../src/components/checkbox-group/index.ts";
-import doc from "../../src/components/checkbox-group/checkbox-group.doc.tsx";
+import doc from "../../../../showcase/src/docs/checkbox-group/checkbox-group.doc.tsx";
 import { FieldError } from "../../src/components/field-error/index.ts";
 import { Label } from "../../src/components/label/index.ts";
 import { Separator } from "../../src/components/separator/index.ts";
@@ -31,8 +31,10 @@ function Controlled() {
 describe("CheckboxGroup", () => {
   defineLeafCells({
     doc,
-    docFile: new URL("../../src/components/checkbox-group/checkbox-group.doc.tsx", import.meta.url)
-      .pathname,
+    docFile: new URL(
+      "../../../../showcase/src/docs/checkbox-group/checkbox-group.doc.tsx",
+      import.meta.url,
+    ).pathname,
     element: h(CheckboxGroup, { "aria-label": "Letters" }, h(Checkbox, { value: "a" }, "Alpha")),
     text: "Alpha",
     themeLabel: "Alpha",

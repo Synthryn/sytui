@@ -2,7 +2,7 @@ import { createElement as h, type ReactElement } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import { Link, LinkContext } from "../../src/components/link/index.ts";
 import { Provider, provide, type KeyboardEvent } from "../../src/components/shared/index.ts";
-import doc from "../../src/components/link/link.doc.tsx";
+import doc from "../../../../showcase/src/docs/link/link.doc.tsx";
 import { getFocused } from "../../src/direct-focus.ts";
 import { defineLeafCells } from "./matrix.ts";
 import { mount, unmountAll } from "./support.ts";
@@ -22,7 +22,7 @@ describe("Link", () => {
   afterEach(unmountAll);
   defineLeafCells({
     doc,
-    docFile: new URL("../../src/components/link/link.doc.tsx", import.meta.url).pathname,
+    docFile: new URL("../../../../showcase/src/docs/link/link.doc.tsx", import.meta.url).pathname,
     element: h(Link, null, "Docs"),
     text: "Docs",
     token: "ring",

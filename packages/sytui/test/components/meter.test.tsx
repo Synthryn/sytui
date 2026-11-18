@@ -2,7 +2,7 @@ import { createElement as h } from "react";
 import { describe, expect, it } from "vitest";
 import { Label } from "../../src/components/index.ts";
 import { Meter } from "../../src/components/meter/index.ts";
-import doc from "../../src/components/meter/meter.doc.tsx";
+import doc from "../../../../showcase/src/docs/meter/meter.doc.tsx";
 import { defineLeafCells } from "./matrix.ts";
 import { mount } from "./support.ts";
 
@@ -12,7 +12,7 @@ const node = (view: Awaited<ReturnType<typeof mount>>) =>
 describe("Meter", () => {
   defineLeafCells({
     doc,
-    docFile: new URL("../../src/components/meter/meter.doc.tsx", import.meta.url).pathname,
+    docFile: new URL("../../../../showcase/src/docs/meter/meter.doc.tsx", import.meta.url).pathname,
     // Stacked so the value text is a run of its own (a row's equally styled cells form one run).
     element: h(Meter, { "aria-label": "M", value: 50, locale: "en-US", className: "flex-col" }),
     text: "50%",

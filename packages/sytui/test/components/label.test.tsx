@@ -1,14 +1,14 @@
 import { createElement as h } from "react";
 import { describe, expect, it } from "vitest";
 import { Input, Label, TextField } from "../../src/components/index.ts";
-import doc from "../../src/components/label/label.doc.tsx";
+import doc from "../../../../showcase/src/docs/label/label.doc.tsx";
 import { defineLeafCells } from "./matrix.ts";
 import { mount } from "./support.ts";
 
 describe("Label", () => {
   defineLeafCells({
     doc,
-    docFile: new URL("../../src/components/label/label.doc.tsx", import.meta.url).pathname,
+    docFile: new URL("../../../../showcase/src/docs/label/label.doc.tsx", import.meta.url).pathname,
     element: h(Label, null, "Name"),
     text: "Name",
     token: "foreground",

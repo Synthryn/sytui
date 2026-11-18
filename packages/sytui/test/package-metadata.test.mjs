@@ -297,7 +297,6 @@ test("keeps the facade export map on its canonical public roots", () => {
     "./testing",
     "./jsx-runtime",
     "./jsx-dev-runtime",
-    "./_internal/docs",
     "./package.json",
   ]);
   assert.deepEqual(facade.exports["."], {
@@ -316,11 +315,7 @@ test("keeps the facade export map on its canonical public roots", () => {
     types: "./dist/jsx-dev-runtime.d.ts",
     import: "./dist/jsx-dev-runtime.bundle.js",
   });
-  // Showcase only (every component's doc module); not an application entry point.
-  assert.deepEqual(facade.exports["./_internal/docs"], {
-    types: "./dist/docs-internal.d.ts",
-    import: "./dist/docs-internal.bundle.js",
-  });
+  assert.equal(facade.exports["./_internal/docs"], undefined);
 });
 
 test("documents the current incubation-alpha contract", () => {

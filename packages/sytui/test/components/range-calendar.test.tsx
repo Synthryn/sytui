@@ -15,7 +15,7 @@ import {
   RangeCalendar,
   type RangeCalendarProps,
 } from "../../src/components/range-calendar/index.ts";
-import doc from "../../src/components/range-calendar/range-calendar.doc.tsx";
+import doc from "../../../../showcase/src/docs/range-calendar/range-calendar.doc.tsx";
 import { I18nProvider } from "../../src/components/shared/i18n.ts";
 import { defineLeafCells } from "./matrix.ts";
 import { mount, unmountAll, type Mounted } from "./support.ts";
@@ -81,8 +81,10 @@ describe("RangeCalendar", () => {
 
   defineLeafCells({
     doc,
-    docFile: new URL("../../src/components/range-calendar/range-calendar.doc.tsx", import.meta.url)
-      .pathname,
+    docFile: new URL(
+      "../../../../showcase/src/docs/range-calendar/range-calendar.doc.tsx",
+      import.meta.url,
+    ).pathname,
     element: calendar(),
     text: "June 2026",
     token: "foreground",

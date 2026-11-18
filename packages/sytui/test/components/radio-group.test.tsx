@@ -1,8 +1,8 @@
 import { createElement as h, useState } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import { Radio, RadioGroup } from "../../src/components/radio-group/index.ts";
-import radioDoc from "../../src/components/radio-group/radio.doc.tsx";
-import groupDoc from "../../src/components/radio-group/radio-group.doc.tsx";
+import radioDoc from "../../../../showcase/src/docs/radio-group/radio.doc.tsx";
+import groupDoc from "../../../../showcase/src/docs/radio-group/radio-group.doc.tsx";
 import { FieldError } from "../../src/components/field-error/index.ts";
 import { Text } from "../../src/components/text/index.ts";
 import { Label } from "../../src/components/label/index.ts";
@@ -39,10 +39,14 @@ function Controlled() {
   return h(RadioGroup, { "aria-label": "Cycle", value, onChange: setValue }, ...choices());
 }
 
-const groupFile = new URL("../../src/components/radio-group/radio-group.doc.tsx", import.meta.url)
-  .pathname;
-const radioFile = new URL("../../src/components/radio-group/radio.doc.tsx", import.meta.url)
-  .pathname;
+const groupFile = new URL(
+  "../../../../showcase/src/docs/radio-group/radio-group.doc.tsx",
+  import.meta.url,
+).pathname;
+const radioFile = new URL(
+  "../../../../showcase/src/docs/radio-group/radio.doc.tsx",
+  import.meta.url,
+).pathname;
 
 describe("RadioGroup", () => {
   defineLeafCells({

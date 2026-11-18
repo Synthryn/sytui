@@ -1,7 +1,7 @@
 import { createElement as h, type ReactElement } from "react";
 import { describe, expect, it } from "vitest";
 import { FieldError, FieldErrorContext } from "../../src/components/index.ts";
-import doc from "../../src/components/field-error/field-error.doc.tsx";
+import doc from "../../../../showcase/src/docs/field-error/field-error.doc.tsx";
 import { defineLeafCells } from "./matrix.ts";
 import { mount } from "./support.ts";
 
@@ -20,8 +20,10 @@ const withError = (value: Validation, error: ReactElement = h(FieldError)): Reac
 describe("FieldError", () => {
   defineLeafCells({
     doc,
-    docFile: new URL("../../src/components/field-error/field-error.doc.tsx", import.meta.url)
-      .pathname,
+    docFile: new URL(
+      "../../../../showcase/src/docs/field-error/field-error.doc.tsx",
+      import.meta.url,
+    ).pathname,
     element: withError(invalid("Bad value")),
     text: "Bad value",
     token: "destructive",

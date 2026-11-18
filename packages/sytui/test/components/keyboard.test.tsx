@@ -1,14 +1,15 @@
 import { createElement as h } from "react";
 import { describe, expect, it } from "vitest";
 import { Keyboard, KeyboardContext } from "../../src/components/index.ts";
-import doc from "../../src/components/keyboard/keyboard.doc.tsx";
+import doc from "../../../../showcase/src/docs/keyboard/keyboard.doc.tsx";
 import { defineLeafCells } from "./matrix.ts";
 import { mount } from "./support.ts";
 
 describe("Keyboard", () => {
   defineLeafCells({
     doc,
-    docFile: new URL("../../src/components/keyboard/keyboard.doc.tsx", import.meta.url).pathname,
+    docFile: new URL("../../../../showcase/src/docs/keyboard/keyboard.doc.tsx", import.meta.url)
+      .pathname,
     element: h(Keyboard, null, "K"),
     text: "K",
     token: "muted",

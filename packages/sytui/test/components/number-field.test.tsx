@@ -7,7 +7,7 @@ import { Text } from "../../src/components/text/text.ts";
 import { Button } from "../../src/components/button/button.ts";
 import { Input } from "../../src/components/text-field/input.ts";
 import { NumberField, type NumberFieldProps } from "../../src/components/number-field/index.ts";
-import doc from "../../src/components/number-field/number-field.doc.tsx";
+import doc from "../../../../showcase/src/docs/number-field/number-field.doc.tsx";
 import { getFocused } from "../../src/direct-focus.ts";
 import { defineLeafCells } from "./matrix.ts";
 import { mount, unmountAll, type Mounted } from "./support.ts";
@@ -44,8 +44,10 @@ describe("NumberField", () => {
 
   defineLeafCells({
     doc,
-    docFile: new URL("../../src/components/number-field/number-field.doc.tsx", import.meta.url)
-      .pathname,
+    docFile: new URL(
+      "../../../../showcase/src/docs/number-field/number-field.doc.tsx",
+      import.meta.url,
+    ).pathname,
     element: field({ defaultValue: 42 }),
     text: "42",
     token: "foreground",

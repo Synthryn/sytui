@@ -1,5 +1,6 @@
+import type { ComponentDoc } from "./docs/shared/doc.ts";
 import { useEffect, useRef, useState, type ReactElement, type RefObject } from "react";
-import { COMPONENT_DOCS, GROUP_ORDER } from "sytui/_internal/docs";
+import { COMPONENT_DOCS, GROUP_ORDER } from "./docs/docs-registry.ts";
 import {
   Button,
   Heading,
@@ -15,7 +16,6 @@ import {
   Toolbar,
   componentThemeCss,
   run,
-  type ComponentDoc,
   type DirectHandle,
   useApp,
   useClipboard,
@@ -30,6 +30,7 @@ import { APP_PAGES } from "./pages.tsx";
 import { THEMES, type ThemeMode, type TokenSet } from "./theme.ts";
 import { ICON } from "./icons.ts";
 
+export { COMPONENT_DOCS } from "./docs/docs-registry.ts";
 export { filterDocs } from "./filter.ts";
 export { APP_PAGES } from "./pages.tsx";
 export { THEMES, type ThemeMode, type TokenName, type TokenSet } from "./theme.ts";

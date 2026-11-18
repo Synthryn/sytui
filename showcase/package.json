@@ -39,7 +39,9 @@
     "check": "npm run test && npm run lint && npm run format:check && npm run pack && npm run pack:install"
   },
   "dependencies": {
+    "@internationalized/date": "3.12.4",
     "react": "19.3.1",
+    "react-stately": "3.51.0",
     "sytui": "0.0.0"
   },
   "devDependencies": {

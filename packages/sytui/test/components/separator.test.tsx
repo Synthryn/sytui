@@ -1,7 +1,7 @@
 import { createElement as h } from "react";
 import { describe, expect, it } from "vitest";
 import { Separator } from "../../src/components/index.ts";
-import doc from "../../src/components/separator/separator.doc.tsx";
+import doc from "../../../../showcase/src/docs/separator/separator.doc.tsx";
 import { defineLeafCells } from "./matrix.ts";
 import { mount } from "./support.ts";
 
@@ -18,7 +18,8 @@ const rule = (props: Record<string, unknown> = {}) =>
 describe("Separator", () => {
   defineLeafCells({
     doc,
-    docFile: new URL("../../src/components/separator/separator.doc.tsx", import.meta.url).pathname,
+    docFile: new URL("../../../../showcase/src/docs/separator/separator.doc.tsx", import.meta.url)
+      .pathname,
     element: h("view", { className: "flex-col w-full" }, h("text", null, "kept"), h(Separator)),
     text: "kept",
     token: "border",

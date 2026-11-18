@@ -10,7 +10,7 @@ import {
 } from "../../src/components/popover/index.ts";
 import { I18nProvider } from "../../src/components/shared/i18n.ts";
 import { resolvePlacement } from "../../src/components/shared/overlay/index.ts";
-import doc from "../../src/components/popover/popover.doc.tsx";
+import doc from "../../../../showcase/src/docs/popover/popover.doc.tsx";
 import { getFocused } from "../../src/direct-focus.ts";
 import { defineLeafCells } from "./matrix.ts";
 import { mount, unmountAll, type Mounted } from "./support.ts";
@@ -154,7 +154,8 @@ describe("Popover", () => {
 
   defineLeafCells({
     doc,
-    docFile: new URL("../../src/components/popover/popover.doc.tsx", import.meta.url).pathname,
+    docFile: new URL("../../../../showcase/src/docs/popover/popover.doc.tsx", import.meta.url)
+      .pathname,
     element: h(
       DialogTrigger,
       { defaultOpen: true },

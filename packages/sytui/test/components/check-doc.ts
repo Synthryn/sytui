@@ -7,7 +7,7 @@ import {
   DEMO_REGION,
   type ComponentDoc,
   variantRegionStart,
-} from "../../src/components/shared/doc.ts";
+} from "../../../../showcase/src/docs/shared/doc.ts";
 import { DEFAULT_TOOLTIP_DELAY } from "../../src/components/tooltip/tooltip-trigger.ts";
 import { mount, type Mounted } from "./support.ts";
 
@@ -154,7 +154,12 @@ export async function checkDoc(doc: ComponentDoc, file: string): Promise<Readonl
       );
     }
   }
-  const declared = declaredProps(file.replace(/\.doc\.tsx$/u, ".ts"), doc.name);
+  const declared = declaredProps(
+    file
+      .replace("/showcase/src/docs/", "/packages/sytui/src/components/")
+      .replace(/\.doc\.tsx$/u, ".ts"),
+    doc.name,
+  );
   for (const prop of doc.props) {
     expect(prop.description.trim(), prop.name).not.toBe("");
     expect(declared.has(prop.name), `prop ${prop.name} is declared`).toBe(true);

@@ -3,17 +3,17 @@ import type { Key } from "react-stately";
 import { afterEach, describe, expect, it } from "vitest";
 import { I18nProvider } from "../../src/components/shared/i18n.ts";
 import { Tab, TabList, TabPanel, Tabs } from "../../src/components/tabs/index.ts";
-import doc from "../../src/components/tabs/tabs.doc.tsx";
-import listDoc from "../../src/components/tabs/tab-list.doc.tsx";
-import tabDoc from "../../src/components/tabs/tab.doc.tsx";
-import panelDoc from "../../src/components/tabs/tab-panel.doc.tsx";
+import doc from "../../../../showcase/src/docs/tabs/tabs.doc.tsx";
+import listDoc from "../../../../showcase/src/docs/tabs/tab-list.doc.tsx";
+import tabDoc from "../../../../showcase/src/docs/tabs/tab.doc.tsx";
+import panelDoc from "../../../../showcase/src/docs/tabs/tab-panel.doc.tsx";
 import { checkDoc, DOC_TIMEOUT } from "./check-doc.ts";
 import { focusAfter, mountList, selectedNames } from "./list-support.ts";
 import { defineLeafCells } from "./matrix.ts";
 import { unmountAll, type Mounted } from "./support.ts";
 
 const docPath = (name: string): string =>
-  new URL(`../../src/components/tabs/${name}.doc.tsx`, import.meta.url).pathname;
+  new URL(`../../../../showcase/src/docs/tabs/${name}.doc.tsx`, import.meta.url).pathname;
 
 const panels = (): ReactElement[] =>
   ["a", "b", "c"].map((id) => h(TabPanel, { id, key: id }, h("text", null, `Panel ${id}`)));
