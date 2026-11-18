@@ -389,7 +389,7 @@ fn prefilter(mut source: Pixmap, target_w: f32, target_h: f32) -> Pixmap {
                         u32::from(data[((2 * y + dy) * w as usize + 2 * x + dx) * 4 + channel])
                     };
                     let sum = at(0, 0) + at(1, 0) + at(0, 1) + at(1, 1);
-                    out[(y * nw as usize + x) * 4 + channel] = u8::saturating_from(((sum + 2) / 4));
+                    out[(y * nw as usize + x) * 4 + channel] = u8::saturating_from((sum + 2) / 4);
                 }
             }
         }
@@ -404,7 +404,7 @@ fn decode_png(data: &[u8]) -> Option<Pixmap> {
     for pixel in rgba.chunks_exact_mut(4) {
         let alpha = u32::from(pixel[3]);
         for channel in &mut pixel[..3] {
-            *channel = u8::saturating_from(((u32::from(*channel) * alpha + 127) / 255));
+            *channel = u8::saturating_from((u32::from(*channel) * alpha + 127) / 255);
         }
     }
     Pixmap::from_vec(rgba, tiny_skia::IntSize::from_wh(image.width, image.height)?)

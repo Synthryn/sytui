@@ -72,7 +72,7 @@ mod tests {
     #[test]
     fn a_stream_compressed_in_strides_is_the_bytes_of_one_compressed_whole() {
         let gradient: Vec<u8> = (0..5 * INTERRUPT_STRIDE_BYTES + 7)
-            .map(|index| u8::saturating_from((index / 97)))
+            .map(|index| u8::saturating_from(index / 97))
             .collect();
         for bytes in [
             Vec::new(),

@@ -364,7 +364,7 @@ fn composed(frame: &CommittedFrame, cell: (u32, u32)) -> (usize, Vec<[u8; 4]>) {
                     continue;
                 }
                 let source = |at: i32, origin: i32, shown: u32, stored: u32| {
-                    usize::saturating_from((at - origin)) * stored as usize / shown as usize
+                    usize::saturating_from(at - origin) * stored as usize / shown as usize
                 };
                 let from = source(y, destination.y, destination.height, resource.height())
                     * resource.width() as usize

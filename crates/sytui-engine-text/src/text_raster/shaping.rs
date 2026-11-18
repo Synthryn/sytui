@@ -381,10 +381,8 @@ impl ShapedText {
             let n = f32::saturating_from(graphemes.len().max(1));
             let width = cluster.x1 - cluster.x0;
             for (i, (offset, grapheme)) in graphemes.iter().enumerate() {
-                let (a, b) = (
-                    width * f32::saturating_from(i) / n,
-                    width * f32::saturating_from((i + 1)) / n,
-                );
+                let (a, b) =
+                    (width * f32::saturating_from(i) / n, width * f32::saturating_from(i + 1) / n);
                 let (lo, hi) = if cluster.rtl {
                     (cluster.x1 - b, cluster.x1 - a)
                 } else {

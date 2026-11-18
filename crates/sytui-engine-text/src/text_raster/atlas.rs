@@ -253,7 +253,7 @@ pub fn rasterize(
         // Nudge by 1/1024 px so float error at a phase edge (7.9999 vs 8.0) never picks the previous phase.
         let x = glyph.x * scale + 1.0 / 1024.0;
         let ix = x.floor();
-        let phase = (u8::saturating_from(((x - ix) * f32::from(PHASES)))).min(PHASES - 1);
+        let phase = (u8::saturating_from((x - ix) * f32::from(PHASES))).min(PHASES - 1);
         let key = GlyphKey {
             face: face.key,
             glyph: glyph.glyph,

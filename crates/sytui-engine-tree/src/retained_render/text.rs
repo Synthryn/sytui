@@ -86,7 +86,7 @@ impl TextFonts {
         // The shaped advance is a float; a hair of slack keeps an exact
         // multiple of a cell from rounding up a whole extra cell.
         Ok(u32::saturating_from(
-            ((device / f32::saturating_from(cell.width()) - 1e-3).ceil().max(1.0)),
+            (device / f32::saturating_from(cell.width()) - 1e-3).ceil().max(1.0),
         ))
     }
 }
@@ -475,7 +475,7 @@ impl<'a> TextRaster<'a> {
             if proportional {
                 // Its box is its shaped width, not a cell per character.
                 room = f32::saturating_from(
-                    (i64::from(anchor.bounds.x) + i64::from(anchor.bounds.width) - left),
+                    i64::from(anchor.bounds.x) + i64::from(anchor.bounds.width) - left,
                 );
             }
             if wide > room && room > 0.0 {

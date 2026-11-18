@@ -239,12 +239,7 @@ fn preparation_bench() {
     let card = |len: usize| {
         (0..len / 4)
             .flat_map(|pixel| {
-                [
-                    u8::saturating_from((pixel / 640)),
-                    58,
-                    u8::saturating_from((pixel % 640 / 3)),
-                    255,
-                ]
+                [u8::saturating_from(pixel / 640), 58, u8::saturating_from(pixel % 640 / 3), 255]
             })
             .collect()
     };

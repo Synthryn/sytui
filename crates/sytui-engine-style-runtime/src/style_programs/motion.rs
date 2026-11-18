@@ -106,7 +106,6 @@ fn easing(text: &str) -> Option<MotionEasing> {
     if let Some(args) = text.strip_prefix("steps(").and_then(|rest| rest.strip_suffix(')')) {
         let (count, position) = args.split_once(',')?;
         let count: f64 = count.parse().ok()?;
-        #[expect(clippy::cast_possible_truncation, reason = "bounded by the contract below")]
         return MotionEasing::steps(
             u16::saturating_from(count.clamp(1.0, 4096.0)),
             position == "start",
