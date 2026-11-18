@@ -1,6 +1,6 @@
 use super::{
-    CapturedState, MAX_CAPTURE_BYTES, MAX_RESPONSE_PAYLOAD_BYTES, NativeEvent, ReadinessProbe,
-    Request, RequestError, Serialize, Server, TargetKey, Value, base64_encoded_len,
+    CapturedState, InputDrain, MAX_CAPTURE_BYTES, MAX_RESPONSE_PAYLOAD_BYTES, NativeEvent,
+    ReadinessProbe, Request, RequestError, Serialize, Server, TargetKey, Value, base64_encoded_len,
     diagnostics_counts, encode_base64, event_values, event_witnesses, event_witnesses_match,
     input_drain_json, json, map_binding, parse_hit_test_capture_request, preflight_response,
     require_current_scope, same_input_drain, serialize_json_capped, serialized_len_capped, sha256,
@@ -128,6 +128,42 @@ pub(crate) fn capture_pointer(
     Ok(result)
 }
 
+/// The pending output bytes, without draining them.
+#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
+fn preview_output(server: &Server, pending: usize) -> Result<Vec<u8>, RequestError> {
+    if pending == 0 {
+        return Ok(Vec::new());
+    }
+    let output = server
+        .session_ref()?
+        .preview_output_handle(
+            u32::try_from(MAX_CAPTURE_BYTES)
+                .map_err(|_| RequestError::internal("capture byte limit exceeds uint32"))?,
+        )
+        .map_err(map_binding)?;
+    if output.len() != pending {
+        return Err(RequestError::state("capture output exceeds its byte limit"));
+    }
+    Ok(output)
+}
+
+/// Drain the previewed input events and verify the queue did not change in between.
+#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
+fn drain_input_checked(server: &Server, preview: &InputDrain) -> Result<(), RequestError> {
+    let count = u32::try_from(preview.events.len())
+        .map_err(|_| RequestError::internal("input preview count exceeds uint32"))?;
+    let drained = server
+        .session_ref()?
+        .drain_input_events_with_provenance_handle(count)
+        .map_err(map_binding)?;
+    if !same_input_drain(preview, &drained) {
+        return Err(RequestError::internal(
+            "input queue changed between preview and destructive drain",
+        ));
+    }
+    Ok(())
+}
+
 #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 pub(crate) fn flush(server: &mut Server, response_id: &str) -> Result<(), RequestError> {
     for _ in 0..256 {
@@ -157,21 +193,7 @@ pub(crate) fn flush(server: &mut Server, response_id: &str) -> Result<(), Reques
         } else {
             (Vec::new(), Vec::new())
         };
-        let output_preview = if pending.2 == 0 {
-            Vec::new()
-        } else {
-            let output = server
-                .session_ref()?
-                .preview_output_handle(
-                    u32::try_from(MAX_CAPTURE_BYTES)
-                        .map_err(|_| RequestError::internal("capture byte limit exceeds uint32"))?,
-                )
-                .map_err(map_binding)?;
-            if output.len() != pending.2 {
-                return Err(RequestError::state("capture output exceeds its byte limit"));
-            }
-            output
-        };
+        let output_preview = preview_output(server, pending.2)?;
         let candidate = preflight_capture_update(
             server,
             &event_values,
@@ -217,17 +239,7 @@ pub(crate) fn flush(server: &mut Server, response_id: &str) -> Result<(), Reques
             &worker_completions,
         );
         if let Some(preview) = input_preview.as_ref().filter(|preview| !preview.events.is_empty()) {
-            let count = u32::try_from(preview.events.len())
-                .map_err(|_| RequestError::internal("input preview count exceeds uint32"))?;
-            let drained = server
-                .session_ref()?
-                .drain_input_events_with_provenance_handle(count)
-                .map_err(map_binding)?;
-            if !same_input_drain(preview, &drained) {
-                return Err(RequestError::internal(
-                    "input queue changed between preview and destructive drain",
-                ));
-            }
+            drain_input_checked(server, preview)?;
         }
         let output = drain_output_exact(server, output_preview.len())?;
         if output != output_preview {
