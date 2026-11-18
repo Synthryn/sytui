@@ -27,11 +27,11 @@ by role under [`scripts/`](../scripts/README.md):
 - `npm run check:light`, `check:medium` and `check:heavy` run the branch tiers CI runs: `dev`
   runs light, `staging` medium, `master` heavy, and each tier runs every step of the one below it.
   `node scripts/check/check-tiers.mjs <tier> --list` prints the steps and the work still waiting for
-  a task (cargo-deny and cargo-machete wait for R-29). The steps
+  a task. The steps
   are defined in `scripts/check/check-tiers.mjs`; `check-tiers.test.mjs` proves each one appears in
-  the CI gate, that every blocking step fails its tier, and that the tiers nest. Only clippy
-  pedantic (until R-31 fixes the lint set) and the AddressSanitizer corpus (the CI runner lacks the
-  memory for it) are advisory. Timing-sensitive tests listed in `scripts/check/quarantine.json` are
+  the CI gate, that every blocking step fails its tier, and that the tiers nest. Clippy runs the
+  workspace lint set, pedantic included, with warnings denied. Only the AddressSanitizer corpus (the
+  CI runner lacks the memory for it) is advisory. Timing-sensitive tests listed in `scripts/check/quarantine.json` are
   outside every tier; `npm run test:quarantine` runs them and the nightly `Quarantine` workflow
   reports them until they are deterministic.
 - `npm run docs:build` stages `docs/` and `packages/sytui/docs/` into `dist/docs-site`, checks every

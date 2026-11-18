@@ -34,7 +34,6 @@
     "check:heavy": "node scripts/check/check-tiers.mjs heavy",
     "test:quarantine": "node scripts/check/run-quarantine.mjs",
     "check:rust": "node scripts/check/check-rust.mjs",
-    "check:rust:pedantic": "cargo clippy --workspace --all-targets --all-features --locked -- -W clippy::pedantic",
     "check:perf": "node scripts/bench/check-budgets.mjs --warm",
     "check:perf:quick": "node scripts/bench/check-budgets.mjs --quick --warm",
     "bench:trackpad": "node scripts/bench/pty-latency/trackpad.mjs",

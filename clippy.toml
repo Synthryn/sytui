@@ -7,7 +7,9 @@ allow-print-in-tests = true
 
 # png 0.18 requires miniz_oxide 0.8 directly while flate2 1.1 resolves 0.9; the
 # duplicate disappears when png moves to 0.9 (upstream dependency, not ours).
-allowed-duplicate-crates = ["miniz_oxide"]
+# bytemuck_derive builds on syn 3 while napi-derive is still on syn 2; both are
+# proc-macro build dependencies, so neither copy reaches the shipped addon.
+allowed-duplicate-crates = ["miniz_oxide", "syn"]
 
 # Functions stay within 100 lines (`too_many_lines` is denied in the workspace lints); split
 # a long one into named steps instead of raising the limit.

@@ -61,7 +61,7 @@ void test("runs the locked Rust gate without shell quoting on Windows and POSIX"
             "--locked",
             "--",
             "-D",
-            "clippy::all",
+            "warnings",
           ],
         ],
         [command, ["test", "--workspace", "--all-features", "--locked", "--no-run"]],

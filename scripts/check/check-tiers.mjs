@@ -102,10 +102,6 @@ const OWN_STEPS = {
       "unicode-grapheme-contract",
     ),
     step("perf", npm("check:perf"), "npm run check:perf"),
-    // Clippy pedantic is reported until R-31 settles the lint set; then it joins `rust-static`.
-    step("rust-pedantic", npm("check:rust:pedantic"), "ci-stage-receipt.mjs rust", {
-      advisory: true,
-    }),
   ],
   // master: reproducible native artifacts, both runtimes, sanitizer and dependency audits.
   heavy: [

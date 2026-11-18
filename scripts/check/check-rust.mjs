@@ -35,7 +35,7 @@ const CHECKS = Object.freeze([
       "--locked",
       "--",
       "-D",
-      "clippy::all",
+      "warnings",
     ],
   }),
   Object.freeze({

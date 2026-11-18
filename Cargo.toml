@@ -65,8 +65,8 @@ unused_lifetimes = "deny"
 broken_intra_doc_links = "deny"
 
 [workspace.lints.clippy]
-# Microsoft groups (nursery stays off). Warn level keeps the findings visible
-# while CI denies `clippy::all` separately; the final deny wiring is P-30.
+# Microsoft groups (nursery stays off). `check:rust` runs clippy with `-D warnings`, so every
+# warn-level lint here blocks.
 cargo = { level = "warn", priority = -1 }
 complexity = { level = "warn", priority = -1 }
 correctness = { level = "warn", priority = -1 }

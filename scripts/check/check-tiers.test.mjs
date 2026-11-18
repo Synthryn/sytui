@@ -109,7 +109,7 @@ void test("only the named tools are advisory", () => {
     tierSteps("heavy")
       .filter((entry) => entry.advisory === true)
       .map(({ id }) => id),
-    ["rust-pedantic", "rust-sanitizer"],
+    ["rust-sanitizer"],
   );
 });
 
