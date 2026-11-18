@@ -617,19 +617,42 @@ fn production_native_session_derives_one_hybrid_scene_end_to_end() {
     assert_eq!(dismissed_plan.resources().len(), 2);
     assert_eq!(dismissed_plan.damage(), &[sytui_engine::PaintRect::new(0, 0, 80, 80)]);
     let deletes = [b"\x1b_Ga=d,i=2,p=2,d=i\x1b\\".to_vec(), b"\x1b_Ga=d,i=2,d=I\x1b\\".to_vec()];
-    let placements = [
-        b"\x1b[1;1H\x1b_Ga=p,i=3,p=3,x=0,y=0,w=80,h=48,c=10,r=3,C=1,z=-2\x1b\\".to_vec(),
-        b"\x1b[3;1H\x1b_Ga=p,i=4,p=4,x=0,y=0,w=80,h=48,c=10,r=3,C=1,z=-1\x1b\\".to_vec(),
-    ];
-    // Old image out first, both uploads next (in either order), placements last.
-    let uploads = dismissed_graphics.len() - placements.len();
-    assert_eq!(dismissed_graphics[..deletes.len()], deletes);
-    assert_eq!(dismissed_graphics[uploads..], placements);
-    let mut sent = dismissed_graphics[deletes.len()..uploads].to_vec();
-    let mut expected_uploads = expected_transfer_chunks(&dismissed_plan, &[3, 4]);
+    // Placement ids follow screen order (panel 3 at the top, modal 4 two rows lower). Image ids
+    // 3 and 4 go to the two resources in an order the uploads decide; each placement must name
+    // the image that holds its own resource.
+    let mut placed: Vec<_> =
+        dismissed_plan.placements().iter().filter(|p| p.is_visible()).collect();
+    placed.sort_by_key(|placement| placement.destination().y);
+    let resource_index = |placement: &sytui_engine::GraphicsFramePlacement| {
+        dismissed_plan
+            .resources()
+            .iter()
+            .position(|resource| resource.resource() == placement.resource())
+            .expect("placed resource")
+    };
+    let deleted = deletes.len();
+    let uploaded = dismissed_graphics.len() - 2;
+    assert_eq!(dismissed_graphics[..deleted], deletes);
+    let mut sent = dismissed_graphics[deleted..uploaded].to_vec();
     sent.sort();
-    expected_uploads.sort();
-    assert_eq!(sent, expected_uploads);
+    let image_ids = [[3, 4], [4, 3]]
+        .into_iter()
+        .find(|ids| {
+            let mut expected = expected_transfer_chunks(&dismissed_plan, ids);
+            expected.sort();
+            expected == sent
+        })
+        .expect("uploads carry the plan's two resources as images 3 and 4");
+    let [panel, modal] =
+        [placed[0], placed[1]].map(|placement| image_ids[resource_index(placement)]);
+    let placements = [
+        format!("\x1b[1;1H\x1b_Ga=p,i={panel},p=3,x=0,y=0,w=80,h=48,c=10,r=3,C=1,z=-2\x1b\\")
+            .into_bytes(),
+        format!("\x1b[3;1H\x1b_Ga=p,i={modal},p=4,x=0,y=0,w=80,h=48,c=10,r=3,C=1,z=-1\x1b\\")
+            .into_bytes(),
+    ];
+    // Old image out first, both uploads next, placements last.
+    assert_eq!(dismissed_graphics[uploaded..], placements);
     assert_eq!(pointer_target(&session, 1, 1), "4");
 
     session.resize_handle(REFLOW_COLUMNS, REFLOW_ROWS).expect("reflow resize");
@@ -651,9 +674,11 @@ fn production_native_session_derives_one_hybrid_scene_end_to_end() {
     // The root canvas paints the whole 12x6-cell viewport, so the surface is the viewport
     // size (96x96 px) rather than the root box plus the modal's shadow.
     assert_eq!(reflow_plan.damage(), &[sytui_engine::PaintRect::new(0, 0, 96, 96)]);
+    // Each image is deleted with the placement that showed it, in image-id order.
+    let placement_of = |image: u32| if image == panel { 3 } else { 4 };
     let mut expected_reflow = vec![
-        b"\x1b_Ga=d,i=3,p=3,d=i\x1b\\".to_vec(),
-        b"\x1b_Ga=d,i=4,p=4,d=i\x1b\\".to_vec(),
+        format!("\x1b_Ga=d,i=3,p={},d=i\x1b\\", placement_of(3)).into_bytes(),
+        format!("\x1b_Ga=d,i=4,p={},d=i\x1b\\", placement_of(4)).into_bytes(),
         b"\x1b_Ga=d,i=3,d=I\x1b\\".to_vec(),
         b"\x1b_Ga=d,i=4,d=I\x1b\\".to_vec(),
     ];
