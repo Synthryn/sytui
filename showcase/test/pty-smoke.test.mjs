@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { COLUMNS, KITTY_ENV, kittyTerminal, launch, ROWS, skip, wait } from "./pty-app.mjs";
 
-const { COMPONENT_DOCS } = await import("sytui-showcase");
+const { COMPONENT_DOCS, THEMES } = await import("sytui-showcase");
 const { componentThemeCss } = await import("sytui");
 
 const count = (text, part) => text.split(part).length - 1;
@@ -136,8 +136,8 @@ void test(
     await app.scrollAndClick("Copy @theme");
     await app.until("Copied the @theme block");
     assert.ok(
-      app.output.includes(osc52(componentThemeCss())),
-      "Copy @theme emits the default theme block",
+      app.output.includes(osc52(componentThemeCss(THEMES.dark))),
+      "Copy @theme emits the dark theme block",
     );
     assert.equal((await app.quit()).exitCode, 0);
   },

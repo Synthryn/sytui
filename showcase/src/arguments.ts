@@ -1,4 +1,4 @@
-import type { ThemeMode } from "./theme.ts";
+import { THEME_IDS, type ThemeMode } from "./theme.ts";
 
 /** What the command line asks the showcase to open with. */
 export interface StartRequest {
@@ -7,13 +7,13 @@ export interface StartRequest {
   readonly renderer?: "kitty" | "cell";
 }
 
-const USAGE = "usage: sytui-showcase [page] [--light | --dark] [--cell | --kitty]";
+const USAGE = `usage: sytui-showcase [page] [--theme=<id> | --light | --dark] [--cell | --kitty]\nthemes: ${THEME_IDS.join(", ")}`;
 
 /** A name without case or separators, so `DatePicker`, `datepicker` and `date-picker` agree. */
 const plain = (name: string): string => name.toLowerCase().replaceAll(/[^a-z0-9]/gu, "");
 
 /**
- * Read `[page] [--light | --dark] [--cell | --kitty]`. The page is a component name in any
+ * Read `[page] [--theme=<id> | --light | --dark] [--cell | --kitty]`. The page is a component name in any
  * spelling of case and hyphens ("button", "DatePicker", "date-picker"). Returns the message to print when the line is not
  * understood.
  */
@@ -27,6 +27,10 @@ export function parseArguments(
   for (const argument of argv) {
     if (argument === "--light" || argument === "--dark") {
       initialMode = argument === "--light" ? "light" : "dark";
+    } else if (argument.startsWith("--theme=")) {
+      const id = THEME_IDS.find((candidate) => candidate === argument.slice("--theme=".length));
+      if (id === undefined) return { error: `unknown theme ${argument.slice(8)}\n${USAGE}` };
+      initialMode = id;
     } else if (argument === "--cell" || argument === "--kitty") {
       renderer = argument === "--cell" ? "cell" : "kitty";
     } else if (argument.startsWith("-")) {

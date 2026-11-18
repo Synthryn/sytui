@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { render, type RenderResult } from "sytui/testing";
 import { componentThemeCss } from "sytui";
 import { ALL_COMPONENT_DOCS, COMPONENT_DOCS, GROUP_ORDER } from "../src/docs/docs-registry.ts";
-import { ENTRIES, Showcase, filterDocs, type Entry } from "../src/index.tsx";
+import { ENTRIES, Showcase, THEME_IDS, THEME_INFO, filterDocs, type Entry } from "../src/index.tsx";
 
 const SIZES = [40, 80, 150] as const;
 const LETTERS = Array.from({ length: 26 }, (_, index) => String.fromCodePoint(97 + index));
@@ -166,12 +166,25 @@ describe("filter field", () => {
 });
 
 describe("appearance", () => {
-  it("switches between dark and light", async () => {
-    const view = await mount(80);
-    expect(view.getByRole("button", { name: "dark", selected: true })).toBeDefined();
-    await view.user.press(view.getByRole("button", { name: "light" }));
-    expect(view.getByRole("button", { name: "light", selected: true })).toBeDefined();
-    expect(view.getByRole("button", { name: "dark", selected: false })).toBeDefined();
+  it("offers every theme in a dropdown and applies the chosen one", async () => {
+    const view = await mount(100, 60, "heading");
+    expect(view.queryByRole("combobox", { name: "Theme" })).not.toBeNull();
+    expect(view.frame()).toContain("Dark");
+    await view.user.press(view.getByRole("combobox", { name: "Theme" }));
+    for (const id of THEME_IDS)
+      expect(view.queryByRole("option", { name: THEME_INFO[id].name }), id).not.toBeNull();
+    await view.user.press(view.getByRole("option", { name: "Nord" }));
+    expect(view.frame()).toContain("Nord");
+    expect(view.queryByRole("option", { name: "Nord" })).toBeNull();
+  });
+
+  it("opens the theme dropdown and picks a theme from the keyboard", async () => {
+    const view = await mount(100, 60, "heading");
+    await view.user.keyboard("{Tab}{Enter}");
+    expect(view.queryByRole("option", { name: "Gruvbox" })).not.toBeNull();
+    await view.user.keyboard("{ArrowDown}{Enter}");
+    expect(view.queryByRole("option", { name: "Gruvbox" })).toBeNull();
+    expect(view.frame()).toContain("Light");
   });
 });
 
@@ -209,11 +222,11 @@ describe("narrow terminals", () => {
   it("collapses at 80 columns, keeps the switches in the bar and moves them into the menu below 64", async () => {
     const wide = await mount(80, 40);
     expect(wide.queryByRole("link", { name: "Link" })).toBeNull();
-    expect(wide.queryByRole("button", { name: "light" })).not.toBeNull();
+    expect(wide.queryByRole("combobox", { name: "Theme" })).not.toBeNull();
     const tiny = await mount(40, 40);
-    expect(tiny.queryByRole("button", { name: "light" })).toBeNull();
+    expect(tiny.queryByRole("combobox", { name: "Theme" })).toBeNull();
     await tiny.user.press(tiny.getByRole("button", { name: "Menu" }));
-    expect(tiny.queryByRole("button", { name: "light" })).not.toBeNull();
+    expect(tiny.queryByRole("combobox", { name: "Theme" })).not.toBeNull();
   });
 
   it("scrolls the page with PageDown from the filter field", async () => {

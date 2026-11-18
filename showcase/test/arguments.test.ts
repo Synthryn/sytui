@@ -26,6 +26,11 @@ describe("showcase command line", () => {
     });
   });
 
+  it("opens with a named theme and refuses an unknown one", () => {
+    expect(parseArguments(["--theme=nord"], SLUGS)).toEqual({ initialMode: "nord" });
+    expect(errorOf(["--theme=neon"])).toContain("unknown theme neon");
+  });
+
   it("refuses a page that does not exist, a second page and an unknown option", () => {
     expect(errorOf(["buton"])).toContain("no page named buton");
     expect(errorOf(["button", "theme"])).toContain("only one page");

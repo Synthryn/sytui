@@ -16,6 +16,12 @@ afterEach(async () => {
 });
 
 const written: string[] = [];
+
+/** Open the theme dropdown in the header and pick `name`. */
+async function chooseTheme(view: RenderResult, name: string): Promise<void> {
+  await view.user.press(view.getByRole("combobox", { name: "Theme" }));
+  await view.user.press(view.getByRole("option", { name }));
+}
 const clipboard = {
   write: (text: string) => {
     written.push(text);
@@ -96,13 +102,13 @@ describe("token editor", () => {
     await view.user.press(view.getByRole("option", { name: "background" }));
     await view.user.press(view.getByRole("textbox", { name: "Hex" }));
     await view.user.keyboard(`${CLEAR}#112233{Enter}`);
-    await view.user.press(view.getByRole("button", { name: "light" }));
+    await chooseTheme(view, "Light");
     expect(
       view.queryByText(`--color-background: ${THEMES.light["--color-background"]};`, {
         exact: false,
       }),
     ).not.toBeNull();
-    await view.user.press(view.getByRole("button", { name: "dark" }));
+    await chooseTheme(view, "Dark");
     expect(view.queryByText("--color-background: #112233;", { exact: false })).not.toBeNull();
   });
 
@@ -124,7 +130,7 @@ describe("renderer switch", () => {
       onRendererChange: (next, state) => asked.push({ next, slug: state.slug, mode: state.mode }),
     });
     expect(view.getByRole("button", { name: "kitty", selected: true })).toBeDefined();
-    await view.user.press(view.getByRole("button", { name: "light" }));
+    await chooseTheme(view, "Light");
     await view.user.press(view.getByRole("button", { name: "cell" }));
     expect(asked).toEqual([{ next: "cell", slug: "directory", mode: "light" }]);
   });
@@ -136,14 +142,14 @@ describe("renderer switch", () => {
       onRendererChange: () => undefined,
     });
     expect(view.getByRole("button", { name: "cell", selected: true })).toBeDefined();
-    expect(view.getByRole("button", { name: "light", selected: true })).toBeDefined();
+    expect(view.frame()).toContain("Light");
     expect(view.queryByRole("document", { name: "Editor layout" })).not.toBeNull();
   });
 });
 
 describe("settings form", () => {
   it("blocks an invalid submit, then saves and announces a Toast", async () => {
-    const view = await mount("settings-form");
+    const view = await mount("settings-form", 150, 140);
     await view.user.press(view.getByRole("button", { name: "Save" }));
     expect(view.queryByText(/^Saved /u)).toBeNull();
     expect(view.queryByRole("alert")).toBeNull();
@@ -163,7 +169,7 @@ describe("settings form", () => {
   });
 
   it("reports the switch and the checkbox and resets", async () => {
-    const view = await mount("settings-form");
+    const view = await mount("settings-form", 150, 140);
     await view.user.press(view.getByRole("switch", { name: "Product news" }));
     await view.user.press(view.getByRole("switch", { name: "Weekly digest" }));
     expect(view.queryByText("News off, digest on.", { exact: false })).not.toBeNull();
@@ -181,7 +187,7 @@ describe("directory", () => {
     await view.user.press(view.getByRole("columnheader", { name: "Name" }));
     expect(view.queryByRole("columnheader", { name: "Name", sort: "descending" })).not.toBeNull();
     expect(before(view, "Margaret Hamilton", "Ada Lovelace")).toBe(true);
-    await view.user.press(view.getByRole("columnheader", { name: "Team" }));
+    await view.user.press(view.getByRole("columnheader", { name: /^Team/u }));
     expect(before(view, "Grace Hopper", "Ada Lovelace")).toBe(true);
     await view.user.press(view.getByRole("checkbox", { name: /Ada Lovelace/u }));
     expect(view.queryByText("1 selected", { exact: false })).not.toBeNull();
@@ -209,7 +215,7 @@ describe("editor layout", () => {
     expect(view.getByRole("tab", { name: "main.ts", selected: true })).toBeDefined();
     await view.user.press(view.getByRole("treeitem", { name: "app.tsx" }));
     expect(view.getByRole("tab", { name: "app.tsx", selected: true })).toBeDefined();
-    expect(view.queryByText("export function App()", { exact: false })).not.toBeNull();
+    expect(view.frame()).toContain("export function App() {");
     expect(view.queryByText("Opened src/app.tsx")).not.toBeNull();
     await view.user.press(view.getByRole("button", { name: "File" }));
     await view.user.press(view.getByRole("menuitem", { name: "Save" }));
@@ -231,4 +237,39 @@ describe("editor layout", () => {
     expect(view.getByRole("tab", { name: "main.ts", selected: true })).toBeDefined();
     expect(view.getByRole("tab", { name: "package.json", selected: false })).toBeDefined();
   });
+});
+
+describe("theme and layout", () => {
+  it("shows the tokens of the theme picked in the dropdown", async () => {
+    const view = await mount("token-editor");
+    await chooseTheme(view, "Dracula");
+    expect(
+      view.queryByText(`--color-background: ${THEMES.dracula["--color-background"]};`, {
+        exact: false,
+      }),
+    ).not.toBeNull();
+  });
+
+  it("changes the theme from the settings page", async () => {
+    const view = await mount("settings-form", 150, 140);
+    await view.user.press(view.getByRole("combobox", { name: /Colour theme/u }));
+    await view.user.press(view.getByRole("option", { name: "Gruvbox" }));
+    expect(view.frame()).toContain("Gruvbox");
+  });
+
+  it("offers a team filter beside the directory search", async () => {
+    const view = await mount("directory", 150, 60);
+    expect(view.queryByRole("combobox", { name: /^Team/u })).not.toBeNull();
+  });
+
+  for (const [columns, rows] of [
+    [80, 24],
+    [200, 50],
+  ] as const) {
+    it(`fits the editor window in ${String(columns)}x${String(rows)}`, async () => {
+      const view = await mount("editor-layout", columns, rows);
+      expect(view.frame()).toContain("UTF-8");
+      expect(view.frame()).toContain("quit");
+    });
+  }
 });

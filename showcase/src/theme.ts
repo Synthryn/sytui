@@ -1,33 +1,184 @@
 import { DEFAULT_COMPONENT_THEME } from "sytui";
 
-export type ThemeMode = "dark" | "light";
-
 /** A `--color-*` token name of the default component theme. */
 export type TokenName = keyof typeof DEFAULT_COMPONENT_THEME;
 
 /** One value per token. */
 export type TokenSet = Readonly<Record<TokenName, string>>;
 
-/** The component tokens of each mode; `ThemeProvider` swaps them at runtime. */
-export const THEMES: Readonly<Record<ThemeMode, TokenSet>> = {
-  dark: DEFAULT_COMPONENT_THEME,
-  light: {
-    "--color-background": "#e4e4ea",
-    "--color-foreground": "#18181b",
-    "--color-card": "#ffffff",
-    "--color-primary": "#4338ca",
-    "--color-primary-foreground": "#ffffff",
-    "--color-accent": "#c7d0ff",
-    "--color-accent-foreground": "#18181b",
-    "--color-secondary": "#c4c4ce",
-    "--color-secondary-foreground": "#18181b",
-    "--color-muted": "#d0d0da",
-    "--color-muted-foreground": "#4f4f5a",
-    "--color-border": "#85858f",
-    "--color-ring": "#4338ca",
-    "--color-destructive": "#b91c1c",
-    "--color-destructive-foreground": "#ffffff",
+/** Every theme id, in dropdown order. */
+export const THEME_IDS = [
+  "dark",
+  "light",
+  "nord",
+  "dracula",
+  "gruvbox",
+  "solarized-light",
+  "high-contrast",
+] as const;
+
+/** The id of a showcase theme; `ThemeProvider` swaps its tokens at runtime. */
+export type ThemeMode = (typeof THEME_IDS)[number];
+
+/** One theme: its name in the dropdown, the colour scheme `dark:` utilities follow, and its tokens. */
+export interface ThemeInfo {
+  readonly name: string;
+  readonly scheme: "dark" | "light";
+  readonly tokens: TokenSet;
+}
+
+/**
+ * Page and card differ in every theme (the page recedes, the card is raised), like the pages
+ * and cards of a documentation site, and every text pair meets WCAG AA (test/themes.test.ts).
+ */
+export const THEME_INFO: Readonly<Record<ThemeMode, ThemeInfo>> = {
+  dark: {
+    name: "Dark",
+    scheme: "dark",
+    tokens: {
+      ...DEFAULT_COMPONENT_THEME,
+      "--color-background": "#0f0f13",
+      "--color-card": "#1b1b22",
+      "--color-muted": "#26262d",
+    },
   },
+  light: {
+    name: "Light",
+    scheme: "light",
+    tokens: {
+      "--color-background": "#e4e4ea",
+      "--color-foreground": "#18181b",
+      "--color-card": "#ffffff",
+      "--color-primary": "#4338ca",
+      "--color-primary-foreground": "#ffffff",
+      "--color-accent": "#c7d0ff",
+      "--color-accent-foreground": "#18181b",
+      "--color-secondary": "#c4c4ce",
+      "--color-secondary-foreground": "#18181b",
+      "--color-muted": "#d0d0da",
+      "--color-muted-foreground": "#4f4f5a",
+      "--color-border": "#85858f",
+      "--color-ring": "#4338ca",
+      "--color-destructive": "#b91c1c",
+      "--color-destructive-foreground": "#ffffff",
+    },
+  },
+  nord: {
+    name: "Nord",
+    scheme: "dark",
+    tokens: {
+      "--color-background": "#2e3440",
+      "--color-foreground": "#eceff4",
+      "--color-card": "#3b4252",
+      "--color-primary": "#88c0d0",
+      "--color-primary-foreground": "#2e3440",
+      "--color-accent": "#4c566a",
+      "--color-accent-foreground": "#eceff4",
+      "--color-secondary": "#4c566a",
+      "--color-secondary-foreground": "#eceff4",
+      "--color-muted": "#434c5e",
+      "--color-muted-foreground": "#d8dee9",
+      "--color-border": "#81a1c1",
+      "--color-ring": "#88c0d0",
+      "--color-destructive": "#ff9aa3",
+      "--color-destructive-foreground": "#2e3440",
+    },
+  },
+  dracula: {
+    name: "Dracula",
+    scheme: "dark",
+    tokens: {
+      "--color-background": "#21222c",
+      "--color-foreground": "#f8f8f2",
+      "--color-card": "#2f3140",
+      "--color-primary": "#bd93f9",
+      "--color-primary-foreground": "#21222c",
+      "--color-accent": "#44475a",
+      "--color-accent-foreground": "#f8f8f2",
+      "--color-secondary": "#44475a",
+      "--color-secondary-foreground": "#f8f8f2",
+      "--color-muted": "#383a4a",
+      "--color-muted-foreground": "#c5c9dc",
+      "--color-border": "#6272a4",
+      "--color-ring": "#8be9fd",
+      "--color-destructive": "#ff7b7b",
+      "--color-destructive-foreground": "#21222c",
+    },
+  },
+  gruvbox: {
+    name: "Gruvbox",
+    scheme: "dark",
+    tokens: {
+      "--color-background": "#1d2021",
+      "--color-foreground": "#ebdbb2",
+      "--color-card": "#32302f",
+      "--color-primary": "#d79921",
+      "--color-primary-foreground": "#1d2021",
+      "--color-accent": "#504945",
+      "--color-accent-foreground": "#ebdbb2",
+      "--color-secondary": "#504945",
+      "--color-secondary-foreground": "#ebdbb2",
+      "--color-muted": "#3c3836",
+      "--color-muted-foreground": "#c0b496",
+      "--color-border": "#928374",
+      "--color-ring": "#fabd2f",
+      "--color-destructive": "#fb6a55",
+      "--color-destructive-foreground": "#1d2021",
+    },
+  },
+  "solarized-light": {
+    name: "Solarized Light",
+    scheme: "light",
+    tokens: {
+      "--color-background": "#eee8d5",
+      "--color-foreground": "#073642",
+      "--color-card": "#fdf6e3",
+      "--color-primary": "#1f6aa5",
+      "--color-primary-foreground": "#fdf6e3",
+      "--color-accent": "#cfe3ee",
+      "--color-accent-foreground": "#073642",
+      "--color-secondary": "#d8d1bb",
+      "--color-secondary-foreground": "#073642",
+      "--color-muted": "#e3dcc6",
+      "--color-muted-foreground": "#4a5f66",
+      "--color-border": "#93a1a1",
+      "--color-ring": "#1f6aa5",
+      "--color-destructive": "#b3261e",
+      "--color-destructive-foreground": "#fdf6e3",
+    },
+  },
+  "high-contrast": {
+    name: "High contrast",
+    scheme: "dark",
+    tokens: {
+      "--color-background": "#000000",
+      "--color-foreground": "#ffffff",
+      "--color-card": "#1a1a1a",
+      "--color-primary": "#ffff00",
+      "--color-primary-foreground": "#000000",
+      "--color-accent": "#0000cc",
+      "--color-accent-foreground": "#ffffff",
+      "--color-secondary": "#ffffff",
+      "--color-secondary-foreground": "#000000",
+      "--color-muted": "#262626",
+      "--color-muted-foreground": "#ffffff",
+      "--color-border": "#ffffff",
+      "--color-ring": "#ffff00",
+      "--color-destructive": "#ff7b7b",
+      "--color-destructive-foreground": "#000000",
+    },
+  },
+};
+
+/** The tokens of each theme. */
+export const THEMES: Readonly<Record<ThemeMode, TokenSet>> = {
+  dark: THEME_INFO.dark.tokens,
+  light: THEME_INFO.light.tokens,
+  nord: THEME_INFO.nord.tokens,
+  dracula: THEME_INFO.dracula.tokens,
+  gruvbox: THEME_INFO.gruvbox.tokens,
+  "solarized-light": THEME_INFO["solarized-light"].tokens,
+  "high-contrast": THEME_INFO["high-contrast"].tokens,
 };
 
 export const TOKEN_NAMES = Object.keys(DEFAULT_COMPONENT_THEME).filter((name): name is TokenName =>

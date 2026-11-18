@@ -109,7 +109,7 @@ function Rich({ text, className = PROSE }: { text: string; className?: string })
 /** A raised frame around an example or a block of code. */
 const FRAME = "flex flex-col bg-background rounded-xl px-3 py-1";
 
-const CODE_COLOR: Readonly<Record<CodeToken["kind"], string>> = {
+export const CODE_COLOR: Readonly<Record<CodeToken["kind"], string>> = {
   plain: "text-foreground",
   keyword: "text-pink-800 dark:text-pink-300",
   string: "text-emerald-800 dark:text-emerald-300",

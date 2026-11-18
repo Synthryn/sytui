@@ -7,9 +7,14 @@ import {
   Input,
   Label,
   Link,
+  ListBox,
+  ListBoxItem,
+  Popover,
   type LinkProps,
   Text,
   SearchField,
+  Select,
+  SelectValue,
   ThemeProvider,
   ToggleButton,
   ToggleButtonGroup,
@@ -27,13 +32,20 @@ import { filterDocs } from "./filter.ts";
 import { DocPage, ROLE } from "./page.tsx";
 import { ScrollPanel } from "./scroll.tsx";
 import { APP_PAGES } from "./pages.tsx";
-import { THEMES, type ThemeMode, type TokenSet } from "./theme.ts";
+import { THEME_IDS, THEME_INFO, THEMES, type ThemeMode, type TokenSet } from "./theme.ts";
 import { ICON } from "./icons.ts";
 
 export { COMPONENT_DOCS } from "./docs/docs-registry.ts";
 export { filterDocs } from "./filter.ts";
 export { APP_PAGES } from "./pages.tsx";
-export { THEMES, type ThemeMode, type TokenName, type TokenSet } from "./theme.ts";
+export {
+  THEME_IDS,
+  THEME_INFO,
+  THEMES,
+  type ThemeMode,
+  type TokenName,
+  type TokenSet,
+} from "./theme.ts";
 
 /** A sidebar entry: a component's documentation or an app page. */
 export type Entry = ComponentDoc | AppPage;
@@ -61,7 +73,6 @@ const TINY_BELOW = 64;
 const CRAMPED_BELOW = 26;
 /** Wide enough for the longest component name with room on both sides. */
 const NAV_WIDTH = "w-[28ch] shrink-0";
-const MODES: readonly ThemeMode[] = ["dark", "light"];
 
 export interface ShowcaseProps {
   /** Where "Copy source" writes; without one it reports that copying needs a terminal. */
@@ -251,36 +262,32 @@ export function Showcase(props: ShowcaseProps = {}): ReactElement {
           }
         />
       )}
-      <ThemeSwitch mode={mode} setMode={setMode} />
+      <ThemeSelect mode={mode} setMode={setMode} />
     </>
   );
-  const toolbar = (
-    <Toolbar aria-label="Appearance" className="flex flex-row gap-1 ml-auto">
-      {narrow ? (
-        <Button
-          size="sm"
-          variant="secondary"
-          aria-label="Menu"
-          onPress={() => setMenuOpen(!menuOpen)}
-        >
-          {`${ICON.menu} Menu`}
-        </Button>
-      ) : null}
-      {tiny ? null : pills}
-    </Toolbar>
-  );
   return (
-    <ThemeProvider theme={tokens[mode]} mode={mode}>
+    <ThemeProvider theme={tokens[mode]} mode={THEME_INFO[mode].scheme}>
       <div className="flex flex-col h-full w-full bg-background text-foreground">
-        <div className={`flex ${narrow ? "flex-col" : "flex-row items-center"} gap-x-2 px-2 mb-1`}>
-          <div
-            className={`flex flex-row items-center gap-2 ${cramped ? "" : "px-3"} ${narrow ? "" : NAV_WIDTH}`}
-          >
-            <Heading level={1} className="text-foreground font-bold">
-              {cramped ? "SyTUI" : "SyTUI showcase"}
-            </Heading>
-            {narrow ? toolbar : null}
-          </div>
+        <div className="flex flex-row items-center gap-2 px-2 mb-1">
+          {narrow ? (
+            <Button
+              size="sm"
+              variant="secondary"
+              aria-label="Menu"
+              onPress={() => setMenuOpen(!menuOpen)}
+            >
+              {`${ICON.menu} Menu`}
+            </Button>
+          ) : null}
+          {tiny ? null : (
+            <div
+              className={`flex flex-row items-center ${cramped ? "" : "px-3"} ${narrow ? "" : NAV_WIDTH}`}
+            >
+              <Heading level={1} className="text-foreground font-bold">
+                {narrow || cramped ? "SyTUI" : "SyTUI showcase"}
+              </Heading>
+            </div>
+          )}
           <Search
             query={query}
             change={setQuery}
@@ -291,7 +298,11 @@ export function Showcase(props: ShowcaseProps = {}): ReactElement {
             pageKey={pageKey}
             short={columns < 32}
           />
-          {narrow ? null : toolbar}
+          {tiny ? null : (
+            <Toolbar aria-label="Appearance" className="flex flex-row gap-1">
+              {pills}
+            </Toolbar>
+          )}
         </div>
         {tiny && showNav && !filtering ? (
           <Toolbar aria-label="Appearance" className="flex flex-row flex-wrap gap-x-1 px-2 mb-1">
@@ -311,7 +322,7 @@ export function Showcase(props: ShowcaseProps = {}): ReactElement {
             />
           ) : null}
           {showPage ? (
-            <div className="flex flex-col flex-1 min-w-0 bg-card rounded-xl px-4 py-1 mr-2">
+            <div className="flex flex-col flex-1 min-w-0 bg-card rounded-xl border border-border px-4 py-1 mr-2">
               <ScrollPanel
                 className="items-center"
                 contentKey={doc?.slug}
@@ -321,6 +332,7 @@ export function Showcase(props: ShowcaseProps = {}): ReactElement {
                 <PageBody
                   doc={doc}
                   mode={mode}
+                  setMode={setMode}
                   tokens={tokens}
                   setTokens={setTokens}
                   clipboard={props.clipboard}
@@ -351,23 +363,32 @@ function pageKeyFor(page: RefObject<DirectHandle | null>): PageKey {
   };
 }
 
-function ThemeSwitch(props: { mode: ThemeMode; setMode: (mode: ThemeMode) => void }): ReactElement {
+/** The theme dropdown: a Select whose popover lists every theme by name. */
+function ThemeSelect(props: { mode: ThemeMode; setMode: (mode: ThemeMode) => void }): ReactElement {
   return (
-    <ToggleButtonGroup
+    <Select
       aria-label="Theme"
-      disallowEmptySelection
-      selectedKeys={[props.mode]}
-      onSelectionChange={(keys) => {
-        const next = MODES.find((candidate) => keys.has(candidate));
+      selectedKey={props.mode}
+      onSelectionChange={(key) => {
+        const next = THEME_IDS.find((candidate) => candidate === key);
         if (next !== undefined) props.setMode(next);
       }}
+      className="flex flex-col"
     >
-      {MODES.map((candidate) => (
-        <ToggleButton key={candidate} id={candidate}>
-          {candidate}
-        </ToggleButton>
-      ))}
-    </ToggleButtonGroup>
+      <Button size="sm" variant="secondary">
+        <SelectValue />
+        <span>▾</span>
+      </Button>
+      <Popover>
+        <ListBox aria-label="Themes">
+          {THEME_IDS.map((id) => (
+            <ListBoxItem key={id} id={id} textValue={THEME_INFO[id].name}>
+              {THEME_INFO[id].name}
+            </ListBoxItem>
+          ))}
+        </ListBox>
+      </Popover>
+    </Select>
   );
 }
 
@@ -384,6 +405,7 @@ function Legend(props: { columns: number }): ReactElement {
 function PageBody(props: {
   doc: Entry | undefined;
   mode: ThemeMode;
+  setMode: (mode: ThemeMode) => void;
   tokens: Readonly<Record<ThemeMode, TokenSet>>;
   setTokens: (
     update: (
@@ -403,6 +425,7 @@ function PageBody(props: {
       key={doc.slug}
       page={doc}
       mode={mode}
+      setMode={props.setMode}
       tokens={props.tokens[mode]}
       setToken={(name, value) =>
         props.setTokens((current) => ({ ...current, [mode]: { ...current[mode], [name]: value } }))
@@ -446,7 +469,7 @@ function AppPageView(props: AppPageProps & { page: AppPage }): ReactElement {
       aria-label={page.name}
     >
       <div className="flex flex-col">
-        <Heading level={1} className="text-foreground font-bold text-3xl">
+        <Heading level={1} className="text-foreground font-bold">
           {page.name}
         </Heading>
         <Text className="whitespace-normal text-muted-foreground">{page.description}</Text>

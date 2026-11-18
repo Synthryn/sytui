@@ -1,6 +1,8 @@
 import type { AppPage } from "./app-page.ts";
 import { TokenEditor } from "./tokens.tsx";
-import { EditorLayout, PeopleTable, SettingsForm } from "./workflows.tsx";
+import { PeopleTable } from "./directory.tsx";
+import { EditorLayout } from "./editor.tsx";
+import { SettingsForm } from "./settings.tsx";
 
 /** The pages beside the component docs: a theme tool and three app screens built from SyTUI components. */
 export const APP_PAGES: readonly AppPage[] = [
@@ -17,7 +19,7 @@ export const APP_PAGES: readonly AppPage[] = [
     slug: "settings-form",
     group: "Workflows",
     description:
-      "An account form with required and checked fields, a submit that validates, and a Toast on success.",
+      "A sectioned account form: profile fields, a theme Select, switches and a radio group, a submit that validates and a Toast on success.",
     Page: SettingsForm,
   },
   {
@@ -25,14 +27,15 @@ export const APP_PAGES: readonly AppPage[] = [
     slug: "directory",
     group: "Workflows",
     description:
-      "A table with search, sortable columns and multiple selection; a row opens its details in a Sheet.",
+      "A table with search, a team Select, sortable columns and multiple selection; a row opens its details in a Sheet.",
     Page: PeopleTable,
   },
   {
     name: "Editor layout",
     slug: "editor-layout",
     group: "Workflows",
-    description: "A file tree beside tabbed buffers, with a File menu and a status line.",
+    description:
+      "An editor window sized to the terminal: file tree, tabbed code panes with line numbers, a File menu and a status bar.",
     Page: EditorLayout,
   },
 ];

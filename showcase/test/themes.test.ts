@@ -1,0 +1,65 @@
+import { describe, expect, it } from "vitest";
+import { THEME_IDS, THEME_INFO, THEMES, type TokenName } from "../src/theme.ts";
+import { themeBlock } from "../src/tokens.tsx";
+
+const channel = (hex: string, at: number): number => {
+  const value = Number.parseInt(hex.slice(at, at + 2), 16) / 255;
+  return value <= 0.03928 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+};
+
+/** WCAG 2.x relative luminance of `#rrggbb`. */
+const luminance = (hex: string): number =>
+  0.2126 * channel(hex, 1) + 0.7152 * channel(hex, 3) + 0.0722 * channel(hex, 5);
+
+/** WCAG 2.x contrast ratio of two `#rrggbb` colours. */
+function contrast(first: string, second: string): number {
+  const [light, dark] = [luminance(first), luminance(second)].toSorted((a, b) => b - a);
+  return ((light ?? 0) + 0.05) / ((dark ?? 0) + 0.05);
+}
+
+/** Text on the surface it is drawn on: the body copy, secondary copy, and the text of each filled token. */
+const TEXT_ON: readonly (readonly [TokenName, TokenName])[] = [
+  ["--color-foreground", "--color-background"],
+  ["--color-foreground", "--color-card"],
+  ["--color-foreground", "--color-muted"],
+  ["--color-muted-foreground", "--color-background"],
+  ["--color-muted-foreground", "--color-card"],
+  ["--color-muted-foreground", "--color-muted"],
+  ["--color-primary-foreground", "--color-primary"],
+  ["--color-accent-foreground", "--color-accent"],
+  ["--color-secondary-foreground", "--color-secondary"],
+  ["--color-destructive-foreground", "--color-destructive"],
+  ["--color-destructive", "--color-card"],
+  ["--color-destructive", "--color-background"],
+  ["--color-ring", "--color-card"],
+];
+
+describe("themes", () => {
+  it("offers at least six themes with a dark and a light scheme", () => {
+    expect(THEME_IDS.length).toBeGreaterThanOrEqual(6);
+    const schemes = new Set(THEME_IDS.map((id) => THEME_INFO[id].scheme));
+    expect(schemes).toEqual(new Set(["dark", "light"]));
+    expect(new Set(THEME_IDS.map((id) => THEME_INFO[id].name)).size).toBe(THEME_IDS.length);
+  });
+
+  describe.each(THEME_IDS)("%s", (id) => {
+    const tokens = THEMES[id];
+
+    it.each(TEXT_ON)("%s on %s meets WCAG AA (4.5:1)", (text, surface) => {
+      expect(contrast(tokens[text], tokens[surface])).toBeGreaterThanOrEqual(4.5);
+    });
+
+    it("draws the page and the card in different colours", () => {
+      expect(tokens["--color-card"]).not.toBe(tokens["--color-background"]);
+    });
+
+    it("round-trips through the Tailwind v4 @theme block", () => {
+      const parsed = Object.fromEntries(
+        [...themeBlock(tokens).matchAll(/^ {2}(--color-[a-z-]+): (#[0-9a-f]{6});$/gmu)].map(
+          (match) => [match[1], match[2]],
+        ),
+      );
+      expect(parsed).toEqual(tokens);
+    });
+  });
+});
