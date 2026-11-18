@@ -34,12 +34,12 @@ export function nativeOptionalAppliedCommit(
   return {
     lastAppliedCommit(this: unknown): NativeAppliedCommit | null {
       receiverGuard(this);
-      const epochFn = session.last_applied_commit_epoch ?? session.lastAppliedCommitEpoch;
+      const epochFn = session.lastAppliedCommitEpoch;
       // The witness carries the whole frame; re-marshalling it per call dominated keystroke time.
       const epoch = isFunction(epochFn) ? nativeCellOpacityCall(() => epochFn.call(session)) : null;
       const hit = appliedWitnessCache.get(session);
       if (epoch !== null && hit !== undefined && hit.epoch === epoch) return hit.value;
-      const txFn = session.last_applied_commit_transaction ?? session.lastAppliedCommitTransaction;
+      const txFn = session.lastAppliedCommitTransaction;
       const drained = drainedWitnesses.get(session);
       const transaction =
         drained !== undefined && isFunction(txFn)

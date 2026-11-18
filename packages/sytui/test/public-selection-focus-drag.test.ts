@@ -90,8 +90,8 @@ describe("public selection frame delivery during a drag", () => {
     const controller = new TextSelectionController();
     const deliver = frameCallback(controller, { current: "state-1" });
     const header = {
-      frame_hash: "9",
-      unicode_profile: "sytui-unicode-17-narrow-v1",
+      frameHash: "9",
+      unicodeProfile: "sytui-unicode-17-narrow-v1",
       columns: 3,
       rows: 1,
       cursor: null,

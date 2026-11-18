@@ -29,7 +29,7 @@ export function nativeOptionalWaitForCommit(
   invalidArtifact: NativeArtifactFailure,
   receiverGuard: NativeSessionReceiverGuard,
 ): Pick<NativeSessionHandle, "waitForCommit"> {
-  const waitForCommit = value.wait_for_commit ?? value.waitForCommit;
+  const waitForCommit = value.waitForCommit;
   if (typeof waitForCommit !== "function") return {};
   return {
     waitForCommit(this: unknown, transaction: string): boolean {
@@ -52,8 +52,8 @@ export function nativeOptionalPresentation(
   invalidArtifact: NativeArtifactFailure,
   receiverGuard: NativeSessionReceiverGuard,
 ): Pick<NativeSessionHandle, "deferPresentation" | "presentCommit"> {
-  const defer = value.defer_presentation ?? value.deferPresentation;
-  const present = value.present_commit ?? value.presentCommit;
+  const defer = value.deferPresentation;
+  const present = value.presentCommit;
   if (typeof defer !== "function" || typeof present !== "function") return {};
   return {
     deferPresentation(this: unknown): void {

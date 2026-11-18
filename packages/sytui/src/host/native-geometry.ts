@@ -282,7 +282,7 @@ function nativeGeometryTarget(
     false,
   );
   const nativeNode = nativeUint64(
-    value.native_node ?? value.nativeNode ?? value.node,
+    value.nativeNode ?? value.node,
     `${label}.nativeNode`,
     artifactPath,
     fail,
@@ -304,20 +304,20 @@ function nativeGeometryWitness(
     fail,
   );
   const sessionGeneration = nativeUint64(
-    value.session_generation ?? value.sessionGeneration,
+    value.sessionGeneration,
     "native geometry witness session generation",
     artifactPath,
     fail,
     false,
   );
   const sceneRevision = nativeUint64(
-    value.scene_revision ?? value.sceneRevision,
+    value.sceneRevision,
     "native geometry witness scene revision",
     artifactPath,
     fail,
   );
   const rootEpoch = nativeUint64(
-    value.root_epoch ?? value.rootEpoch,
+    value.rootEpoch,
     "native geometry witness root epoch",
     artifactPath,
     fail,
@@ -349,9 +349,9 @@ function nativeGeometryHitRegion(
       artifactPath,
     );
   }
-  const clipValue = value.clip_rect ?? value.clipRect;
-  const ownerSpanValue = value.owner_span ?? value.ownerSpan;
-  const scrollValue = value.scroll_offset ?? value.scrollOffset;
+  const clipValue = value.clipRect;
+  const ownerSpanValue = value.ownerSpan;
+  const scrollValue = value.scrollOffset;
   if (scrollValue === undefined || typeof value.visible !== "boolean") {
     throw fail(`native hit region ${index} has malformed metadata`, artifactPath);
   }
@@ -360,9 +360,9 @@ function nativeGeometryHitRegion(
   }
   const columns = scrollValue.columns ?? scrollValue.column;
   const rows = scrollValue.rows ?? scrollValue.row;
-  const paintOrder = value.paint_order ?? value.paintOrder;
+  const paintOrder = value.paintOrder;
   const backdrop = value.backdrop;
-  const modalScopeValue = value.modal_scope === undefined ? value.modalScope : value.modal_scope;
+  const modalScopeValue = value.modalScope;
   if (
     !isUint32(columns) ||
     !isUint32(rows) ||
@@ -439,9 +439,9 @@ function nativeGeometryHitMetadata(
   readonly disabled: boolean;
   readonly roundedMask: NativeGeometryMask | null;
 }> {
-  const pointerEventsValue = value.pointer_events ?? value.pointerEvents;
+  const pointerEventsValue = value.pointerEvents;
   const disabledValue = value.disabled;
-  const roundedMaskValue = value.rounded_mask ?? value.roundedMask;
+  const roundedMaskValue = value.roundedMask;
   if (
     pointerEventsValue !== undefined &&
     pointerEventsValue !== "auto" &&
@@ -491,7 +491,7 @@ function nativeGeometryMask(
   if (!isUint32(depth))
     throw fail(`native hit region ${index} rounded mask depth is invalid`, artifactPath);
   const shapeGeneration = nativeUint64(
-    value.shape_generation ?? value.shapeGeneration,
+    value.shapeGeneration,
     `native hit region ${index} rounded mask shape generation`,
     artifactPath,
     fail,
@@ -544,14 +544,14 @@ function nativeGeometryPlacementFields(
   index: number,
   fail: NativeGeometryFailure,
 ): NativeGeometryPlacementFields {
-  const contentRect = value.content_rect ?? value.contentRect;
-  const clippedValue = value.clipped_rect ?? value.clippedRect;
-  const scrollExtent = value.scroll_extent ?? value.scrollExtent;
-  const scrollOffset = value.scroll_offset ?? value.scrollOffset;
+  const contentRect = value.contentRect;
+  const clippedValue = value.clippedRect;
+  const scrollExtent = value.scrollExtent;
+  const scrollOffset = value.scrollOffset;
   const visible = value.visible;
-  const isOverlay = value.is_overlay ?? value.isOverlay;
-  const zIndex = value.z_index ?? value.zIndex;
-  const sourceOrder = value.source_order ?? value.sourceOrder;
+  const isOverlay = value.isOverlay;
+  const zIndex = value.zIndex;
+  const sourceOrder = value.sourceOrder;
   const backdrop = value.backdrop;
   const extentWidth = isRecord(scrollExtent) ? scrollExtent.width : undefined;
   const extentHeight = isRecord(scrollExtent) ? scrollExtent.height : undefined;
@@ -621,7 +621,7 @@ function nativeGeometryPlacement(
     false,
   );
   const nativeNode = nativeUint64(
-    value.native_node ?? value.nativeNode ?? value.node,
+    value.nativeNode ?? value.node,
     `geometry placement ${index} native node`,
     artifactPath,
     fail,
@@ -634,12 +634,12 @@ function nativeGeometryPlacement(
     fail,
     false,
   );
-  const ownerValue = value.owner ?? value.owner_id ?? null;
+  const ownerValue = value.owner ?? null;
   const owner =
     ownerValue === null
       ? null
       : nativeUint64(ownerValue, `geometry placement ${index} owner`, artifactPath, fail, false);
-  const nativeOwnerValue = value.native_owner ?? value.nativeOwner ?? ownerValue;
+  const nativeOwnerValue = value.nativeOwner ?? ownerValue;
   const nativeOwner =
     nativeOwnerValue === null
       ? null
@@ -651,7 +651,7 @@ function nativeGeometryPlacement(
           false,
         );
   const fields = nativeGeometryPlacementFields(value, artifactPath, index, fail);
-  const modalScopeValue = value.modal_scope === undefined ? value.modalScope : value.modal_scope;
+  const modalScopeValue = value.modalScope;
   const visibleChildAnchor = parseNativeGeometryVisibleChildAnchor(
     value,
     artifactPath,
@@ -721,14 +721,14 @@ export function nativeGeometryEnvelope(
   artifactPath: string,
   fail: NativeGeometryFailure,
 ): NativeGeometryEnvelope {
-  const hash = value.geometry_hash ?? value.geometryHash;
+  const hash = value.geometryHash;
   const geometryHash = nativeUint64(hash, "native geometry hash", artifactPath, fail);
   const witnessValue = value.witness;
   const witness =
     witnessValue === undefined
       ? undefined
       : nativeGeometryWitness(witnessValue, artifactPath, fail);
-  const activeConditionsValue = value.active_conditions ?? value.activeConditions;
+  const activeConditionsValue = value.activeConditions;
   const activeConditionValues =
     activeConditionsValue === undefined
       ? undefined
@@ -806,7 +806,7 @@ export function parseNativeGeometry(
   }
   const placements = nativeGeometryPlacements(value.placements, artifactPath, fail);
   const envelope = nativeGeometryEnvelope(value, artifactPath, fail);
-  const hitRegionsValue = value.hit_regions ?? value.hitRegions;
+  const hitRegionsValue = value.hitRegions;
   const hitRegions =
     hitRegionsValue === undefined
       ? undefined

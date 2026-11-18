@@ -9,20 +9,20 @@ const invalidArtifact = (message: string, artifactPath: string): Error =>
 function snapshot(value: string | null = null, specRevision = "0.8") {
   return {
     scene: {
-      root_id: "1",
+      rootId: "1",
       nodes: [
         { id: "1", kind: "view", children: ["2"] },
         { id: "2", kind: "text", children: [], text: "secret" },
       ],
     },
     style: { classes: [] },
-    focus: { focused_node_id: null, order: [], scope: "root" },
-    semantic_snapshot: {
-      spec_contract_id: "accessibility",
-      spec_revision: specRevision,
-      session_generation: "1",
+    focus: { focusedNodeId: null, order: [], scope: "root" },
+    semanticSnapshot: {
+      specContractId: "accessibility",
+      specRevision: specRevision,
+      sessionGeneration: "1",
       revision: "1",
-      focused_node_id: null,
+      focusedNodeId: null,
       nodes: [
         {
           actions: [],
@@ -30,18 +30,18 @@ function snapshot(value: string | null = null, specRevision = "0.8") {
           description: null,
           id: "2",
           name: "textbox",
-          parent_id: null,
+          parentId: null,
           redacted: true,
           relationships: [],
           role: "textbox",
           state: { checked: null, disabled: false, expanded: null, selected: false },
-          text_range: null,
+          textRange: null,
           value,
         },
       ],
-      textual_projection: [{ node_id: "2", order: 0, text: "" }],
-      live_updates: [],
-      full_resync: true,
+      textualProjection: [{ nodeId: "2", order: 0, text: "" }],
+      liveUpdates: [],
+      fullResync: true,
     },
     input: null,
     events: [],

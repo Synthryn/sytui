@@ -29,8 +29,8 @@ export function nativeOptionalStyleInspectionMethods(
   receiverGuard: NativeSessionReceiverGuard,
   invalidArtifact: NativeArtifactFailure,
 ): Pick<NativeSessionHandle, "selectStyleInspection" | "readStyleInspection"> {
-  const select = value.select_style_inspection ?? value.selectStyleInspection;
-  const read = value.read_style_inspection ?? value.readStyleInspection;
+  const select = value.selectStyleInspection;
+  const read = value.readStyleInspection;
   return {
     ...(isMethod(select)
       ? {

@@ -12,7 +12,7 @@ const WIDE = 2 ** 40 + 5;
 const target = (native: number): Record<string, unknown> => ({
   node: String(1000 + native),
   generation: "2",
-  native_node: String(native),
+  nativeNode: String(native),
 });
 
 /** A scroll container inside a scroll container, both scrolled, with a clipped leaf and an overlay. */
@@ -20,64 +20,64 @@ const placements = [
   {
     ...target(10),
     owner: null,
-    native_owner: null,
+    nativeOwner: null,
     rect: { column: 0, row: 0, width: 40, height: 10 },
-    content_rect: { column: 0, row: 0, width: 40, height: 10 },
-    clipped_rect: null,
-    scroll_extent: { width: 40, height: 30 },
-    scroll_offset: { columns: 0, rows: 5 },
+    contentRect: { column: 0, row: 0, width: 40, height: 10 },
+    clippedRect: null,
+    scrollExtent: { width: 40, height: 30 },
+    scrollOffset: { columns: 0, rows: 5 },
     visible: true,
-    is_overlay: false,
-    z_index: 0,
-    source_order: 0,
-    visible_child_anchor: { child: target(11), intra_child_row: 5, viewport_row: 0 },
+    isOverlay: false,
+    zIndex: 0,
+    sourceOrder: 0,
+    visibleChildAnchor: { child: target(11), intraChildRow: 5, viewportRow: 0 },
   },
   {
     ...target(11),
     owner: "1010",
-    native_owner: "10",
+    nativeOwner: "10",
     rect: { column: 0, row: -5, width: 40, height: 12 },
-    content_rect: { column: 0, row: -5, width: 40, height: 12 },
-    clipped_rect: { column: 0, row: 0, width: 40, height: 7 },
-    scroll_extent: { width: 40, height: 20 },
-    scroll_offset: { columns: 2, rows: 3 },
+    contentRect: { column: 0, row: -5, width: 40, height: 12 },
+    clippedRect: { column: 0, row: 0, width: 40, height: 7 },
+    scrollExtent: { width: 40, height: 20 },
+    scrollOffset: { columns: 2, rows: 3 },
     visible: true,
-    is_overlay: false,
-    z_index: 0,
-    source_order: 1,
-    visible_child_anchor: { child: target(12), intra_child_row: 1, viewport_row: 2 },
+    isOverlay: false,
+    zIndex: 0,
+    sourceOrder: 1,
+    visibleChildAnchor: { child: target(12), intraChildRow: 1, viewportRow: 2 },
   },
   {
     ...target(12),
     owner: "1011",
-    native_owner: "11",
+    nativeOwner: "11",
     rect: { column: -2, row: -4, width: 10, height: 6 },
-    content_rect: { column: -1, row: -3, width: 8, height: 4 },
-    clipped_rect: { column: 0, row: 0, width: 8, height: 2 },
-    scroll_extent: { width: 0, height: 0 },
-    scroll_offset: { columns: 0, rows: 0 },
+    contentRect: { column: -1, row: -3, width: 8, height: 4 },
+    clippedRect: { column: 0, row: 0, width: 8, height: 2 },
+    scrollExtent: { width: 0, height: 0 },
+    scrollOffset: { columns: 0, rows: 0 },
     visible: true,
-    is_overlay: false,
-    z_index: 0,
-    source_order: 2,
+    isOverlay: false,
+    zIndex: 0,
+    sourceOrder: 2,
   },
   {
     node: String(WIDE),
     generation: String(WIDE + 1),
-    native_node: String(WIDE + 2),
+    nativeNode: String(WIDE + 2),
     owner: null,
-    native_owner: null,
+    nativeOwner: null,
     rect: { column: 4, row: 4, width: 2, height: 2 },
-    content_rect: { column: 4, row: 4, width: 2, height: 2 },
-    clipped_rect: null,
-    scroll_extent: { width: 2, height: 2 },
-    scroll_offset: { columns: 0, rows: 0 },
+    contentRect: { column: 4, row: 4, width: 2, height: 2 },
+    clippedRect: null,
+    scrollExtent: { width: 2, height: 2 },
+    scrollOffset: { columns: 0, rows: 0 },
     visible: false,
-    is_overlay: true,
-    z_index: -1,
-    source_order: 4_000_000_000,
+    isOverlay: true,
+    zIndex: -1,
+    sourceOrder: 4_000_000_000,
     backdrop: true,
-    modal_scope: target(10),
+    modalScope: target(10),
   },
 ];
 
@@ -86,30 +86,30 @@ const hitRegions = [
     target: target(12),
     owner: target(11),
     rect: { column: -2, row: -4, width: 10, height: 6 },
-    clip_rect: { column: 0, row: 0, width: 8, height: 2 },
-    owner_span: { column: -2, row: -5, width: 40, height: 12 },
-    scroll_offset: { columns: 2, rows: 3 },
+    clipRect: { column: 0, row: 0, width: 8, height: 2 },
+    ownerSpan: { column: -2, row: -5, width: 40, height: 12 },
+    scrollOffset: { columns: 2, rows: 3 },
     visible: true,
-    paint_order: 7,
+    paintOrder: 7,
     backdrop: false,
   },
   {
-    target: { node: String(WIDE), generation: String(WIDE + 1), native_node: String(WIDE + 2) },
+    target: { node: String(WIDE), generation: String(WIDE + 1), nativeNode: String(WIDE + 2) },
     owner: target(10),
     rect: { column: 4, row: 4, width: 2, height: 2 },
-    clip_rect: { column: 4, row: 4, width: 2, height: 2 },
-    owner_span: null,
-    scroll_offset: { columns: 0, rows: 0 },
+    clipRect: { column: 4, row: 4, width: 2, height: 2 },
+    ownerSpan: null,
+    scrollOffset: { columns: 0, rows: 0 },
     visible: false,
-    paint_order: 9,
+    paintOrder: 9,
     backdrop: true,
-    modal_scope: target(10),
-    pointer_events: "none",
+    modalScope: target(10),
+    pointerEvents: "none",
     disabled: true,
-    rounded_mask: {
+    roundedMask: {
       bounds: { column: 4, row: 4, width: 2, height: 2 },
       depth: 3,
-      shape_generation: String(WIDE),
+      shapeGeneration: String(WIDE),
       data: Uint8Array.of(1, 0, 0, 1),
     },
   },
@@ -117,39 +117,39 @@ const hitRegions = [
     target: target(10),
     owner: target(10),
     rect: { column: 0, row: 0, width: 40, height: 10 },
-    clip_rect: null,
-    owner_span: null,
-    scroll_offset: { columns: 0, rows: 5 },
+    clipRect: null,
+    ownerSpan: null,
+    scrollOffset: { columns: 0, rows: 5 },
     visible: true,
-    paint_order: 1,
+    paintOrder: 1,
     backdrop: false,
-    rounded_mask: {
+    roundedMask: {
       bounds: { column: 5, row: 5, width: 1, height: 3 },
       depth: 1,
-      shape_generation: "6",
+      shapeGeneration: "6",
       data: Uint8Array.of(1, 1, 0),
     },
   },
 ];
 
 const header = {
-  geometry_hash: "77",
+  geometryHash: "77",
   witness: {
     transaction: "4",
-    session_generation: "1",
-    scene_revision: "4",
-    root_epoch: "4",
+    sessionGeneration: "1",
+    sceneRevision: "4",
+    rootEpoch: "4",
     columns: 80,
     rows: 24,
   },
-  active_conditions: ["md"],
+  activeConditions: ["md"],
 };
 
 const packed = (): PackedGeometryWire => packGeometry({ delta: false, placements, hitRegions });
 
 function decode(wire: Record<string, unknown>) {
   return new NativeGeometryAssembler().apply(
-    { ...header, placements: [], hit_regions: [], packed: wire },
+    { ...header, placements: [], hitRegions: [], packed: wire },
     "fixture",
     fail,
   );
@@ -159,7 +159,7 @@ describe("packed native geometry", () => {
   it("decodes nested scroll containers, clipped placements and every optional hit-region field to what the object parser reads", () => {
     const decoded = decode({ ...packed() });
     expect(decoded).toStrictEqual(
-      parseNativeGeometry({ ...header, placements, hit_regions: hitRegions }, "fixture", fail),
+      parseNativeGeometry({ ...header, placements, hitRegions: hitRegions }, "fixture", fail),
     );
     // Values the record layout must carry exactly: wide identities, signed cells, absent keys.
     const overlay = decoded?.placements[3];
@@ -250,51 +250,51 @@ describe("packed native geometry", () => {
 
   it("round-trips identities above 2^53 and at the u64 maximum", () => {
     const maximum = "18446744073709551615";
-    const wide = { node: "9007199254740993", generation: maximum, native_node: maximum };
+    const wide = { node: "9007199254740993", generation: maximum, nativeNode: maximum };
     const owner = {
       node: maximum,
       generation: "9007199254740993",
-      native_node: "9007199254740993",
+      nativeNode: "9007199254740993",
     };
     const rect = { column: 0, row: 0, width: 2, height: 2 };
     const entry = (
       identity: typeof wide,
-      owners: { owner: string | null; native_owner: string | null },
+      owners: { owner: string | null; nativeOwner: string | null },
     ) => ({
       ...identity,
       ...owners,
       rect,
-      content_rect: rect,
-      clipped_rect: null,
-      scroll_extent: { width: 2, height: 2 },
-      scroll_offset: { columns: 0, rows: 0 },
+      contentRect: rect,
+      clippedRect: null,
+      scrollExtent: { width: 2, height: 2 },
+      scrollOffset: { columns: 0, rows: 0 },
       visible: true,
-      is_overlay: false,
-      z_index: 0,
-      source_order: 0,
-      modal_scope: owner,
+      isOverlay: false,
+      zIndex: 0,
+      sourceOrder: 0,
+      modalScope: owner,
     });
     const wideGeometry = {
       placements: [
-        entry(owner, { owner: null, native_owner: null }),
-        entry(wide, { owner: owner.node, native_owner: owner.native_node }),
+        entry(owner, { owner: null, nativeOwner: null }),
+        entry(wide, { owner: owner.node, nativeOwner: owner.nativeNode }),
       ],
       hitRegions: [
         {
           target: wide,
           owner,
           rect,
-          clip_rect: rect,
-          owner_span: null,
-          scroll_offset: { columns: 0, rows: 0 },
+          clipRect: rect,
+          ownerSpan: null,
+          scrollOffset: { columns: 0, rows: 0 },
           visible: true,
-          paint_order: 0,
+          paintOrder: 0,
           backdrop: false,
-          modal_scope: owner,
-          rounded_mask: {
+          modalScope: owner,
+          roundedMask: {
             bounds: rect,
             depth: 1,
-            shape_generation: maximum,
+            shapeGeneration: maximum,
             data: Uint8Array.of(1, 0, 0, 1),
           },
         },
@@ -303,7 +303,7 @@ describe("packed native geometry", () => {
     const decoded = decode({ ...packGeometry({ delta: false, ...wideGeometry }) });
     expect(decoded).toStrictEqual(
       parseNativeGeometry(
-        { ...header, placements: wideGeometry.placements, hit_regions: wideGeometry.hitRegions },
+        { ...header, placements: wideGeometry.placements, hitRegions: wideGeometry.hitRegions },
         "fixture",
         fail,
       ),

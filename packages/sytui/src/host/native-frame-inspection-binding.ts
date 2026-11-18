@@ -29,8 +29,8 @@ export function nativeOptionalFrameInspectionMethods(
   receiverGuard: NativeSessionReceiverGuard,
   invalidArtifact: NativeArtifactFailure,
 ): Pick<NativeSessionHandle, "enableFrameInspection" | "readFrameInspection"> {
-  const enable = value.enable_frame_inspection ?? value.enableFrameInspection;
-  const read = value.read_frame_inspection ?? value.readFrameInspection;
+  const enable = value.enableFrameInspection;
+  const read = value.readFrameInspection;
   return {
     ...(isMethod(enable)
       ? {

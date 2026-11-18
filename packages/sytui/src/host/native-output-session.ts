@@ -21,7 +21,7 @@ function nativeOutputChunk(
   const bytes = nativeBytes(value.bytes, artifactPath, invalidArtifact);
   const transaction = value.transaction;
   const frame = value.frame;
-  const rootEpoch = value.root_epoch ?? value.rootEpoch;
+  const rootEpoch = value.rootEpoch;
   const offset = value.offset;
   const total = value.total;
   if (
@@ -50,8 +50,8 @@ export function nativeOptionalOutputMethods(
   invalidArtifact: NativeArtifactError,
   receiverGuard: NativeSessionReceiverGuard,
 ): NativeOutputMethods {
-  const peek = value.peek_output_with_provenance ?? value.peekOutputWithProvenance;
-  const drain = value.drain_output_with_provenance ?? value.drainOutputWithProvenance;
+  const peek = value.peekOutputWithProvenance;
+  const drain = value.drainOutputWithProvenance;
   return {
     ...(isFunction(peek)
       ? {

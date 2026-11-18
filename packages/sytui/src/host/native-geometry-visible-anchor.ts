@@ -19,10 +19,7 @@ export function parseNativeGeometryVisibleChildAnchor(
   fail: NativeGeometryFailure,
   parseTarget: NativeGeometryTargetParser,
 ): NativeGeometryVisibleChildAnchor | null | undefined {
-  const value =
-    placement.visible_child_anchor === undefined
-      ? placement.visibleChildAnchor
-      : placement.visible_child_anchor;
+  const value = placement.visibleChildAnchor;
   if (value === undefined || value === null) return value;
   if (!isRecord(value)) {
     throw fail(
@@ -30,8 +27,8 @@ export function parseNativeGeometryVisibleChildAnchor(
       artifactPath,
     );
   }
-  const intraChildRow = value.intra_child_row ?? value.intraChildRow;
-  const viewportRow = value.viewport_row ?? value.viewportRow;
+  const intraChildRow = value.intraChildRow;
+  const viewportRow = value.viewportRow;
   if (!isUint32(intraChildRow) || !isUint32(viewportRow)) {
     throw fail(
       `native geometry placement ${index} visible child anchor has invalid row offsets`,

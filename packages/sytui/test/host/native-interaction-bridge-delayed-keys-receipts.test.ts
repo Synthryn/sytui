@@ -168,17 +168,17 @@ describe("native interaction route bridge", () => {
         events: [
           {
             sequence: "1",
-            route_generation: "native-source",
+            routeGeneration: "native-source",
             kind: "key",
-            input_offset: "18446744073709551615",
+            inputOffset: "18446744073709551615",
             key: "ArrowUp",
             modifiers: [],
           },
           {
             sequence: "2",
-            route_generation: "native-source",
+            routeGeneration: "native-source",
             kind: "focus",
-            input_offset: "0",
+            inputOffset: "0",
             focused: true,
           },
         ],
@@ -204,8 +204,8 @@ describe("native interaction route bridge", () => {
       ["2", "2"],
     ]);
 
-    for (const input_offset of ["01", "18446744073709551616", 1])
-      expect(() => parseRecord({ input_offset })).toThrow("invalid native parser input offset");
+    for (const inputOffset of ["01", "18446744073709551616", 1])
+      expect(() => parseRecord({ inputOffset })).toThrow("invalid native parser input offset");
     expect(() => parseRecord({})).toThrow("without input offset");
   });
 
@@ -220,13 +220,13 @@ describe("native interaction route bridge", () => {
         events: [
           {
             sequence: "1",
-            route_generation: "native-source",
+            routeGeneration: "native-source",
             kind: "mouse",
-            input_offset: "0",
+            inputOffset: "0",
             target: releaseHit.target,
             hitTestPresent: true,
-            hit_test: releaseHit,
-            pointer_id: "1",
+            hitTest: releaseHit,
+            pointerId: "1",
             action: "press",
             button: "primary",
             column: 12,
@@ -236,12 +236,12 @@ describe("native interaction route bridge", () => {
           },
           {
             sequence: "2",
-            route_generation: "native-source",
+            routeGeneration: "native-source",
             kind: "mouse",
-            input_offset: "9",
+            inputOffset: "9",
             target: null,
             hitTestPresent: true,
-            pointer_id: "1",
+            pointerId: "1",
             action: "release",
             button: "primary",
             column: 12,

@@ -104,7 +104,7 @@ describe("native motion session adapter", () => {
     expect(adapter?.cancel("2", "1")).toBe(true);
   });
 
-  it("binds the snake-case native artifact methods to the loaded session", () => {
+  it("binds the native artifact methods to the loaded session", () => {
     const raw = {
       dispose: () => undefined,
       isDisposed: () => false,
@@ -120,18 +120,18 @@ describe("native motion session adapter", () => {
       lastFrameRevision: () => null,
       setWakeHandler: () => undefined,
       wakeCount: () => 0,
-      start_motion: () => ({
+      startMotion: () => ({
         identity: "2",
         generation: "1",
         frame: frame(),
         active: false,
-        next_wake_micros: null,
+        nextWakeMicros: null,
       }),
-      poll_motion: () => [frame()],
-      next_motion_wake: () => "16000",
-      motion_wake_delay_micros: () => "4000",
-      pending_motion: () => 1,
-      commit_motion_frame: (
+      pollMotion: () => [frame()],
+      nextMotionWake: () => "16000",
+      motionWakeDelayMicros: () => "4000",
+      pendingMotion: () => 1,
+      commitMotionFrame: (
         identity: string,
         generation: string,
         sequence: string,
@@ -142,12 +142,12 @@ describe("native motion session adapter", () => {
         active: accepted,
         cancelled: !accepted,
         transaction,
-        next_wake_micros: null,
+        nextWakeMicros: null,
         identity,
         generation,
         sequence,
       }),
-      cancel_motion: () => true,
+      cancelMotion: () => true,
     };
     const session = nativeSessionHandle(raw, "native-motion-session-test");
     const adapter = nativeMotionSession(session);

@@ -1,7 +1,6 @@
 import type { NativeCustomSurfaceRenderRequest } from "./native-custom-surface-private.ts";
 import {
   nativeArray,
-  nativeDataAlias,
   nativeDataProperty,
   nativeRecord,
   type NativeCustomSurfaceRecord,
@@ -37,19 +36,14 @@ export function nativeCustomSurfaceOutputValue(
   const clipped = nativeDataProperty(value, "clipped", artifactPath, (message, _path) =>
     invalidArtifact(message),
   );
-  const malformedTextClusters = nativeDataAlias(
+  const malformedTextClusters = nativeDataProperty(
     value,
     "malformedTextClusters",
-    "malformed_text_clusters",
     artifactPath,
     (message, _path) => invalidArtifact(message),
   );
-  const frameHash = nativeDataAlias(
-    value,
-    "frameHash",
-    "frame_hash",
-    artifactPath,
-    (message, _path) => invalidArtifact(message),
+  const frameHash = nativeDataProperty(value, "frameHash", artifactPath, (message, _path) =>
+    invalidArtifact(message),
   );
   const profile = nativeDataProperty(value, "profile", artifactPath, (message, _path) =>
     invalidArtifact(message),
@@ -110,14 +104,10 @@ function detachNativeEntry(
   const style = nativeDataProperty(entry, "style", artifactPath, (message, _path) =>
     invalidArtifact(message),
   );
-  const semanticOwner = nativeDataAlias(
-    entry,
-    "semanticOwner",
-    "semantic_owner",
-    artifactPath,
-    (message, _path) => invalidArtifact(message),
+  const semanticOwner = nativeDataProperty(entry, "semanticOwner", artifactPath, (message, _path) =>
+    invalidArtifact(message),
   );
-  const hitOwner = nativeDataAlias(entry, "hitOwner", "hit_owner", artifactPath, (message, _path) =>
+  const hitOwner = nativeDataProperty(entry, "hitOwner", artifactPath, (message, _path) =>
     invalidArtifact(message),
   );
   return {

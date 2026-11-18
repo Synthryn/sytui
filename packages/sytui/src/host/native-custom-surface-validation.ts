@@ -290,7 +290,7 @@ function validateNativeInputMetadata(
   artifactPath: string,
   invalidArtifact: (message: string, artifactPath: string) => Error,
 ): void {
-  for (const key of ["semanticOwner", "semantic_owner", "hitOwner", "hit_owner"] as const) {
+  for (const key of ["semanticOwner", "hitOwner"] as const) {
     const owner = nativeDataProperty(entry, key, artifactPath, invalidArtifact);
     if (owner !== undefined && owner !== null && typeof owner !== "string") {
       throw invalidArtifact(`custom surface ${key} must be a string`, artifactPath);
@@ -331,7 +331,7 @@ export function validateNativeMetadata(
   invalidArtifact: (message: string, artifactPath: string) => Error,
   addMetadata?: (value: string) => void,
 ): void {
-  for (const key of ["semanticOwner", "semantic_owner", "hitOwner", "hit_owner"] as const) {
+  for (const key of ["semanticOwner", "hitOwner"] as const) {
     const owner = nativeDataProperty(entry, key, artifactPath, invalidArtifact);
     if (owner !== undefined && owner !== null) {
       validateOwner(owner, key, artifactPath, invalidArtifact);
@@ -549,17 +549,4 @@ export function requiredNonEmptyString(
   const text = requiredString(value, label, artifactPath, invalidArtifact);
   if (text.length === 0) throw invalidArtifact(`the ${label} was empty`, artifactPath);
   return text;
-}
-
-export function nativeDataAlias(
-  record: NativeCustomSurfaceRecord,
-  preferred: string,
-  alternate: string,
-  artifactPath: string,
-  invalidArtifact: (message: string, artifactPath: string) => Error,
-): unknown {
-  const value = nativeDataProperty(record, preferred, artifactPath, invalidArtifact);
-  return value === undefined
-    ? nativeDataProperty(record, alternate, artifactPath, invalidArtifact)
-    : value;
 }

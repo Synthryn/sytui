@@ -100,12 +100,7 @@ function scene(
     },
   );
   return Object.freeze({
-    rootId: nullableString(
-      value.root_id ?? value.rootId,
-      "native scene root ID",
-      artifactPath,
-      invalidArtifact,
-    ),
+    rootId: nullableString(value.rootId, "native scene root ID", artifactPath, invalidArtifact),
     nodes: Object.freeze(nodes),
   });
 }
@@ -131,7 +126,7 @@ function focus(
     throw invalidArtifact("the artifact returned no native focus", artifactPath);
   return Object.freeze({
     focusedNodeId: nullableString(
-      value.focused_node_id ?? value.focusedNodeId,
+      value.focusedNodeId,
       "focused node ID",
       artifactPath,
       invalidArtifact,
@@ -153,25 +148,25 @@ function semantic(
     semanticNode(entry, artifactPath, invalidArtifact),
   );
   const textualProjection = array(
-    value.textual_projection ?? value.textualProjection,
+    value.textualProjection,
     "semantic textual projection",
     artifactPath,
     invalidArtifact,
   ).map((entry, index) => semanticProjection(entry, index, artifactPath, invalidArtifact));
   const liveUpdates = array(
-    value.live_updates ?? value.liveUpdates,
+    value.liveUpdates,
     "semantic live updates",
     artifactPath,
     invalidArtifact,
   ).map((entry) => semanticLiveUpdate(entry, artifactPath, invalidArtifact));
   const contractId = requiredString(
-    value.spec_contract_id ?? value.specContractId,
+    value.specContractId,
     "semantic contract ID",
     artifactPath,
     invalidArtifact,
   );
   const sourceRevision = requiredString(
-    value.spec_revision ?? value.specRevision,
+    value.specRevision,
     "semantic contract revision",
     artifactPath,
     invalidArtifact,
@@ -185,14 +180,14 @@ function semantic(
   const snapshot = Object.freeze({
     spec: Object.freeze({ contractId, revision: ACCESSIBILITY_REVISION }),
     sessionGeneration: requiredString(
-      value.session_generation ?? value.sessionGeneration,
+      value.sessionGeneration,
       "semantic session generation",
       artifactPath,
       invalidArtifact,
     ),
     revision: requiredString(value.revision, "semantic revision", artifactPath, invalidArtifact),
     focusedNodeId: nullableString(
-      value.focused_node_id ?? value.focusedNodeId,
+      value.focusedNodeId,
       "semantic focused node ID",
       artifactPath,
       invalidArtifact,
@@ -200,12 +195,7 @@ function semantic(
     nodes: Object.freeze(nodes),
     textualProjection: Object.freeze(textualProjection),
     liveUpdates: Object.freeze(liveUpdates),
-    fullResync: bool(
-      value.full_resync ?? value.fullResync,
-      "semantic full-resync flag",
-      artifactPath,
-      invalidArtifact,
-    ),
+    fullResync: bool(value.fullResync, "semantic full-resync flag", artifactPath, invalidArtifact),
   });
   const validation = validateContractValue("AccessibilitySnapshot", snapshot);
   if (!validation.ok || !isNativeSemanticSnapshot(snapshot)) {
@@ -239,12 +229,7 @@ function semanticNode(
     ),
     id: requiredString(value.id, "semantic node ID", artifactPath, invalidArtifact),
     name: requiredString(value.name, "semantic name", artifactPath, invalidArtifact),
-    parentId: nullableString(
-      value.parent_id ?? value.parentId,
-      "semantic parent ID",
-      artifactPath,
-      invalidArtifact,
-    ),
+    parentId: nullableString(value.parentId, "semantic parent ID", artifactPath, invalidArtifact),
     redacted: bool(value.redacted, "semantic redaction flag", artifactPath, invalidArtifact),
     relationships: stringArray(
       value.relationships,
@@ -269,11 +254,7 @@ function semanticNode(
       ),
       selected: bool(state.selected, "semantic selected state", artifactPath, invalidArtifact),
     }),
-    textRange: semanticTextRange(
-      value.text_range ?? value.textRange,
-      artifactPath,
-      invalidArtifact,
-    ),
+    textRange: semanticTextRange(value.textRange, artifactPath, invalidArtifact),
     value: nullableString(value.value, "semantic value", artifactPath, invalidArtifact),
   });
 }
@@ -304,7 +285,7 @@ function semanticProjection(
   }
   return Object.freeze({
     nodeId: requiredString(
-      value.node_id ?? value.nodeId,
+      value.nodeId,
       "semantic projection node ID",
       artifactPath,
       invalidArtifact,
@@ -329,7 +310,7 @@ function semanticLiveUpdate(
   }
   return Object.freeze({
     nodeId: requiredString(
-      value.node_id ?? value.nodeId,
+      value.nodeId,
       "semantic live update node ID",
       artifactPath,
       invalidArtifact,
@@ -392,17 +373,12 @@ function input(
     throw invalidArtifact("the artifact returned an invalid native input", artifactPath);
   return Object.freeze({
     callbackToken: nullableString(
-      value.callback_token ?? value.callbackToken,
+      value.callbackToken,
       "input callback token",
       artifactPath,
       invalidArtifact,
     ),
-    commandId: requiredString(
-      value.command_id ?? value.commandId,
-      "input command ID",
-      artifactPath,
-      invalidArtifact,
-    ),
+    commandId: requiredString(value.commandId, "input command ID", artifactPath, invalidArtifact),
     key: requiredString(value.key, "input key", artifactPath, invalidArtifact),
     modifiers: stringArray(value.modifiers, "input modifiers", artifactPath, invalidArtifact),
     outcome: requiredString(value.outcome, "input outcome", artifactPath, invalidArtifact),
@@ -414,38 +390,28 @@ function input(
     ),
     route: requiredString(value.route, "input route", artifactPath, invalidArtifact),
     sequence: requiredString(value.sequence, "input sequence", artifactPath, invalidArtifact),
-    targetId: nullableString(
-      value.target_id ?? value.targetId,
-      "input target ID",
-      artifactPath,
-      invalidArtifact,
-    ),
+    targetId: nullableString(value.targetId, "input target ID", artifactPath, invalidArtifact),
     targetGeneration: nullableString(
-      value.target_generation ?? value.targetGeneration,
+      value.targetGeneration,
       "input target generation",
       artifactPath,
       invalidArtifact,
     ),
     sessionGeneration: requiredString(
-      value.session_generation ?? value.sessionGeneration,
+      value.sessionGeneration,
       "input session generation",
       artifactPath,
       invalidArtifact,
     ),
     sceneRevision: requiredString(
-      value.scene_revision ?? value.sceneRevision,
+      value.sceneRevision,
       "input scene revision",
       artifactPath,
       invalidArtifact,
     ),
-    rootEpoch: requiredString(
-      value.root_epoch ?? value.rootEpoch,
-      "input root epoch",
-      artifactPath,
-      invalidArtifact,
-    ),
+    rootEpoch: requiredString(value.rootEpoch, "input root epoch", artifactPath, invalidArtifact),
     routeGeneration: requiredString(
-      value.route_generation ?? value.routeGeneration,
+      value.routeGeneration,
       "input route generation",
       artifactPath,
       invalidArtifact,
@@ -470,8 +436,8 @@ function events(
         entry.modifiers === null || entry.modifiers === undefined
           ? undefined
           : stringArray(entry.modifiers, "native event modifiers", artifactPath, invalidArtifact);
-      const targetGeneration = optional("target_generation") ?? optional("targetGeneration");
-      const callbackToken = optional("callback_token") ?? optional("callbackToken");
+      const targetGeneration = optional("targetGeneration");
+      const callbackToken = optional("callbackToken");
       return Object.freeze(
         omitUndefined({
           callbackToken,
@@ -484,33 +450,33 @@ function events(
             artifactPath,
             invalidArtifact,
           ),
-          targetId: optional("target_id") || optional("targetId") || undefined,
-          actionId: optional("action_id") || optional("actionId") || undefined,
-          commandId: optional("command_id") || optional("commandId") || undefined,
-          inputRoute: optional("input_route") || optional("inputRoute") || undefined,
+          targetId: optional("targetId") || undefined,
+          actionId: optional("actionId") || undefined,
+          commandId: optional("commandId") || undefined,
+          inputRoute: optional("inputRoute") || undefined,
           outcome: optional("outcome") || undefined,
           registration: optional("registration"),
           targetGeneration,
           sessionGeneration: requiredString(
-            entry.session_generation ?? entry.sessionGeneration,
+            entry.sessionGeneration,
             "native event session generation",
             artifactPath,
             invalidArtifact,
           ),
           sceneRevision: requiredString(
-            entry.scene_revision ?? entry.sceneRevision,
+            entry.sceneRevision,
             "native event scene revision",
             artifactPath,
             invalidArtifact,
           ),
           rootEpoch: requiredString(
-            entry.root_epoch ?? entry.rootEpoch,
+            entry.rootEpoch,
             "native event root epoch",
             artifactPath,
             invalidArtifact,
           ),
           routeGeneration: requiredString(
-            entry.route_generation ?? entry.routeGeneration,
+            entry.routeGeneration,
             "native event route generation",
             artifactPath,
             invalidArtifact,
@@ -536,11 +502,7 @@ export function nativeAuthoritySnapshot(
     scene: scene(value.scene, artifactPath, invalidArtifact),
     style: style(value.style, artifactPath, invalidArtifact),
     focus: focus(value.focus, artifactPath, invalidArtifact),
-    semanticSnapshot: semantic(
-      value.semantic_snapshot ?? value.semanticSnapshot,
-      artifactPath,
-      invalidArtifact,
-    ),
+    semanticSnapshot: semantic(value.semanticSnapshot, artifactPath, invalidArtifact),
     input: input(value.input, artifactPath, invalidArtifact),
     events: events(value.events, artifactPath, invalidArtifact),
   });

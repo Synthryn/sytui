@@ -15,10 +15,10 @@ export function nativeInputCaretCandidate(
   if (value === undefined || value === null) return null;
   if (!isRecord(value))
     throw invalid("the artifact returned an invalid native caret candidate", artifactPath);
-  const requiredAlias = (snake: string, camel: string): string => {
-    const candidate = value[snake] ?? value[camel];
+  const requiredField = (key: string): string => {
+    const candidate = value[key];
     if (typeof candidate !== "string")
-      throw invalid(`the artifact returned an invalid native caret ${camel}`, artifactPath);
+      throw invalid(`the artifact returned an invalid native caret ${key}`, artifactPath);
     return candidate;
   };
   const target = optionalTarget(value.target, artifactPath, invalid);
@@ -42,7 +42,7 @@ export function nativeInputCaretCandidate(
   if (session === "0" || node === "0" || generation === "0")
     throw invalid("the artifact returned an invalid native caret target", artifactPath);
   const transaction = canonicalUint64(
-    requiredAlias("transaction", "transaction"),
+    requiredField("transaction"),
     "transaction",
     artifactPath,
     invalid,
@@ -51,28 +51,28 @@ export function nativeInputCaretCandidate(
   if (transaction === "0")
     throw invalid("the artifact returned an invalid native caret transaction", artifactPath);
   const sessionGeneration = canonicalUint64(
-    requiredAlias("session_generation", "sessionGeneration"),
+    requiredField("sessionGeneration"),
     "session generation",
     artifactPath,
     invalid,
     "native caret",
   );
   const sceneRevision = canonicalUint64(
-    requiredAlias("scene_revision", "sceneRevision"),
+    requiredField("sceneRevision"),
     "scene revision",
     artifactPath,
     invalid,
     "native caret",
   );
   const rootEpoch = canonicalUint64(
-    requiredAlias("root_epoch", "rootEpoch"),
+    requiredField("rootEpoch"),
     "root epoch",
     artifactPath,
     invalid,
     "native caret",
   );
   const sourceOffsetUtf16 = requiredNumber(
-    { sourceOffsetUtf16: value.source_offset_utf16 ?? value.sourceOffsetUtf16 },
+    { sourceOffsetUtf16: value.sourceOffsetUtf16 },
     "sourceOffsetUtf16",
     artifactPath,
     invalid,

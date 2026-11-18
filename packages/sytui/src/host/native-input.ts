@@ -47,11 +47,11 @@ function nativeInputAdmission(
     throw invalid("the artifact returned an invalid input admission witness", artifactPath);
   }
   const sequence = value.sequence;
-  const rawAdmissionId = value.admission_id ?? value.admissionId;
+  const rawAdmissionId = value.admissionId;
   const admissionId = rawAdmissionId === "" ? undefined : rawAdmissionId;
   const transaction = value.transaction;
-  const sceneRevision = value.scene_revision ?? value.sceneRevision;
-  const rootEpoch = value.root_epoch ?? value.rootEpoch;
+  const sceneRevision = value.sceneRevision;
+  const rootEpoch = value.rootEpoch;
   if (
     typeof sequence !== "string" ||
     (admissionId !== undefined && typeof admissionId !== "string") ||
@@ -93,7 +93,7 @@ export function nativeInputFeedAcknowledgement(
     throw invalid("the artifact returned an invalid input feed acknowledgement", artifactPath);
   }
   const count = value.count;
-  const rawAdmissionId = value.admission_id ?? value.admissionId;
+  const rawAdmissionId = value.admissionId;
   const admissionId = rawAdmissionId === "" ? null : rawAdmissionId;
   if (
     typeof count !== "number" ||
@@ -377,19 +377,14 @@ export function nativeHitTestReceipt(
   const owner = optionalTarget(value.owner, artifactPath, invalid);
   if (target === null || owner === null)
     throw invalid("the artifact returned an incomplete native hit receipt", artifactPath);
-  const requiredAlias = (snake: string, camel: string): string => {
-    const candidate = value[snake] ?? value[camel];
+  const requiredField = (key: string): string => {
+    const candidate = value[key];
     if (typeof candidate !== "string")
-      throw invalid(`the artifact returned an invalid native hit ${camel}`, artifactPath);
+      throw invalid(`the artifact returned an invalid native hit ${key}`, artifactPath);
     return candidate;
   };
-  const sequence = canonicalUint64(
-    requiredAlias("sequence", "sequence"),
-    "sequence",
-    artifactPath,
-    invalid,
-  );
-  const rawAdmission = value.admission_id ?? value.admissionId;
+  const sequence = canonicalUint64(requiredField("sequence"), "sequence", artifactPath, invalid);
+  const rawAdmission = value.admissionId;
   const admissionId =
     rawAdmission === null || rawAdmission === undefined
       ? null
@@ -399,38 +394,38 @@ export function nativeHitTestReceipt(
             throw invalid("the artifact returned an invalid native hit admission id", artifactPath);
           })();
   const transaction = canonicalUint64(
-    requiredAlias("transaction", "transaction"),
+    requiredField("transaction"),
     "transaction",
     artifactPath,
     invalid,
   );
   const sessionGeneration = canonicalUint64(
-    requiredAlias("session_generation", "sessionGeneration"),
+    requiredField("sessionGeneration"),
     "session generation",
     artifactPath,
     invalid,
   );
   const sceneRevision = canonicalUint64(
-    requiredAlias("scene_revision", "sceneRevision"),
+    requiredField("sceneRevision"),
     "scene revision",
     artifactPath,
     invalid,
   );
   const rootEpoch = canonicalUint64(
-    requiredAlias("root_epoch", "rootEpoch"),
+    requiredField("rootEpoch"),
     "root epoch",
     artifactPath,
     invalid,
   );
   const pointerId = canonicalUint64(
-    requiredAlias("pointer_id", "pointerId"),
+    requiredField("pointerId"),
     "pointer id",
     artifactPath,
     invalid,
   );
   hitTestTarget(target, "target", artifactPath, invalid);
   hitTestTarget(owner, "owner", artifactPath, invalid);
-  const visibleValue = value.visible_rect ?? value.visibleRect;
+  const visibleValue = value.visibleRect;
   if (!isRecord(visibleValue))
     throw invalid("the artifact returned an invalid native hit visible rectangle", artifactPath);
   const column = requiredNumber(value, "column", artifactPath, invalid);
@@ -449,12 +444,12 @@ export function nativeHitTestReceipt(
     invalid,
   );
   const paintOrder = requiredNumber(
-    { paintOrder: value.paint_order ?? value.paintOrder },
+    { paintOrder: value.paintOrder },
     "paintOrder",
     artifactPath,
     invalid,
   );
-  const { captured, selectionStartAllowed = value.selection_start_allowed } = value;
+  const { captured, selectionStartAllowed } = value;
   if (typeof captured !== "boolean" || typeof selectionStartAllowed !== "boolean")
     throw invalid("the artifact returned invalid native hit capture flags", artifactPath);
   return Object.freeze({
@@ -485,21 +480,21 @@ export function nativeInputRecord(
   if (!isRecord(raw))
     throw invalid("the artifact returned a non-object native parser record", artifactPath);
   const sequence = requiredString(raw, "sequence", artifactPath, invalid);
-  const routeGeneration = raw.route_generation ?? raw.routeGeneration;
+  const routeGeneration = raw.routeGeneration;
   if (typeof routeGeneration !== "string" || routeGeneration.length === 0)
     throw invalid("the artifact returned an invalid native parser route generation", artifactPath);
   const kind = requiredString(raw, "kind", artifactPath, invalid);
-  const rawInputOffset = Object.hasOwn(raw, "input_offset") ? raw.input_offset : raw.inputOffset;
+  const rawInputOffset = raw.inputOffset;
   const inputOffset = nativeInputOffset(rawInputOffset, kind, artifactPath, invalid);
   const target = optionalTarget(raw.target, artifactPath, invalid);
-  const hitTestPresence = raw.hit_test_present ?? raw.hitTestPresent;
+  const hitTestPresence = raw.hitTestPresent;
   if (hitTestPresence !== undefined && typeof hitTestPresence !== "boolean")
     throw invalid("the artifact returned an invalid native hit-test presence flag", artifactPath);
-  const hasHitTestField = Object.hasOwn(raw, "hit_test") || Object.hasOwn(raw, "hitTest");
+  const hasHitTestField = Object.hasOwn(raw, "hitTest");
   // Preserve an explicit native miss. `null` is an authoritative Rust
   // hit-test result; collapsing it with `undefined` would silently fall back
   // to the TypeScript hit map and can dispatch through a disabled overlay.
-  const hitTestValue = Object.hasOwn(raw, "hit_test") ? raw.hit_test : raw.hitTest;
+  const hitTestValue = raw.hitTest;
   const hitTest = hasHitTestField
     ? nativeHitTestReceipt(hitTestValue, artifactPath, invalid)
     : hitTestPresence === true
@@ -536,15 +531,9 @@ function parserKeyEvent(
   artifactPath: string,
   invalid: NativeInputInvalid,
 ): InputKeyEvent {
-  const eventType =
-    optionalString(raw, "event_type", artifactPath, invalid) ??
-    optionalString(raw, "eventType", artifactPath, invalid);
-  const shiftedKey =
-    optionalString(raw, "shifted_key", artifactPath, invalid) ??
-    optionalString(raw, "shiftedKey", artifactPath, invalid);
-  const baseLayoutKey =
-    optionalString(raw, "base_layout_key", artifactPath, invalid) ??
-    optionalString(raw, "baseLayoutKey", artifactPath, invalid);
+  const eventType = optionalString(raw, "eventType", artifactPath, invalid);
+  const shiftedKey = optionalString(raw, "shiftedKey", artifactPath, invalid);
+  const baseLayoutKey = optionalString(raw, "baseLayoutKey", artifactPath, invalid);
   const text = optionalString(raw, "text", artifactPath, invalid);
   return Object.freeze({
     type: "key",
@@ -590,9 +579,7 @@ function parserMouseEvent(
   );
   const column = requiredNumber(raw, "column", artifactPath, invalid);
   const row = requiredNumber(raw, "row", artifactPath, invalid);
-  const pointerIdRaw =
-    optionalString(raw, "pointer_id", artifactPath, invalid) ??
-    optionalString(raw, "pointerId", artifactPath, invalid);
+  const pointerIdRaw = optionalString(raw, "pointerId", artifactPath, invalid);
   const pointerId =
     pointerIdRaw === undefined
       ? 0
@@ -601,9 +588,7 @@ function parserMouseEvent(
     throw invalid("the artifact returned an out-of-range native pointer id", artifactPath);
   const delta = signedDelta(raw.delta, "delta", artifactPath, invalid);
   const deltaColumn =
-    optionalSignedDelta(raw.delta_column, "delta_column", artifactPath, invalid) ??
-    optionalSignedDelta(raw.deltaColumn, "deltaColumn", artifactPath, invalid) ??
-    0;
+    optionalSignedDelta(raw.deltaColumn, "deltaColumn", artifactPath, invalid) ?? 0;
   return Object.freeze({
     type: "mouse",
     action,
@@ -631,8 +616,7 @@ function parserReplyEvent(
   return Object.freeze({
     type: "reply",
     kind: enumValue(
-      optionalString(raw, "reply_kind", artifactPath, invalid) ??
-        optionalString(raw, "replyKind", artifactPath, invalid),
+      optionalString(raw, "replyKind", artifactPath, invalid),
       ["osc", "dcs", "apc", "csi", "ss3"] as const,
       "reply kind",
       artifactPath,
@@ -653,8 +637,7 @@ function parserControlEvent(
   return Object.freeze({
     type: "control",
     kind: enumValue(
-      optionalString(raw, "control_kind", artifactPath, invalid) ??
-        optionalString(raw, "controlKind", artifactPath, invalid),
+      optionalString(raw, "controlKind", artifactPath, invalid),
       ["csi", "ss3", "osc", "dcs", "apc", "c0"] as const,
       "control kind",
       artifactPath,
@@ -715,7 +698,7 @@ function parserCompositionEvent(
   const preedit = requiredString(raw, "preedit", artifactPath, invalid);
   const cursor = requiredNumber(
     {
-      cursor: raw.composition_cursor ?? raw.compositionCursor,
+      cursor: raw.compositionCursor,
     },
     "cursor",
     artifactPath,
@@ -744,8 +727,7 @@ function parserErrorEvent(
   return Object.freeze({
     type: "error",
     code: enumValue(
-      optionalString(raw, "error_code", artifactPath, invalid) ??
-        optionalString(raw, "errorCode", artifactPath, invalid),
+      optionalString(raw, "errorCode", artifactPath, invalid),
       [
         "SYTUI_INPUT_INVALID_TIMESTAMP",
         "SYTUI_INPUT_MALFORMED_UTF8",
@@ -760,16 +742,14 @@ function parserErrorEvent(
       invalid,
     ),
     class: enumValue(
-      optionalString(raw, "error_class", artifactPath, invalid) ??
-        optionalString(raw, "errorClass", artifactPath, invalid),
+      optionalString(raw, "errorClass", artifactPath, invalid),
       ["invalid-input", "resource-limit", "stale-generation"] as const,
       "error class",
       artifactPath,
       invalid,
     ),
     terminalOutcome: enumValue(
-      optionalString(raw, "terminal_outcome", artifactPath, invalid) ??
-        optionalString(raw, "terminalOutcome", artifactPath, invalid),
+      optionalString(raw, "terminalOutcome", artifactPath, invalid),
       ["rejected", "unavailable"] as const,
       "terminal outcome",
       artifactPath,

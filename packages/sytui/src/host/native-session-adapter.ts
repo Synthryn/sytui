@@ -205,7 +205,7 @@ function nativeOptionalContextCommit(
   receiverGuard: NativeSessionReceiverGuard,
   invalidArtifact: NativeArtifactFailure,
 ): Pick<NativeSessionHandle, "commitWithContext"> {
-  const commitWithContext = value.commit_with_context ?? value.commitWithContext;
+  const commitWithContext = value.commitWithContext;
   if (!isFunction(commitWithContext)) return {};
   const tracker = contextDeltaTracker(value);
   return {
@@ -267,9 +267,8 @@ function nativeOptionalInputMethods(
   receiverGuard: NativeSessionReceiverGuard,
   invalidArtifact: NativeArtifactFailure,
 ): NativeOptionalSessionMethods {
-  const drainInputEventsWithProvenance =
-    value.drain_input_events_with_provenance ?? value.drainInputEventsWithProvenance;
-  const feedInputWithAdmission = value.feed_input_with_admission ?? value.feedInputWithAdmission;
+  const drainInputEventsWithProvenance = value.drainInputEventsWithProvenance;
+  const feedInputWithAdmission = value.feedInputWithAdmission;
   const { eof, signal, composition } = value;
   return {
     ...nativeOptionalContextCommit(value, artifactPath, receiverGuard, invalidArtifact),
@@ -300,8 +299,8 @@ function nativeOptionalInputMethods(
         }
       : {}),
     ...nativeOptionalInputDeadlineMethods(
-      value.pending_input_deadline ?? value.pendingInputDeadline,
-      value.advance_input ?? value.advanceInput,
+      value.pendingInputDeadline,
+      value.advanceInput,
       value,
       artifactPath,
       receiverGuard,
@@ -352,7 +351,7 @@ function nativeOptionalHitTestMethod(
   receiverGuard: NativeSessionReceiverGuard,
   invalidArtifact: NativeArtifactFailure,
 ): Pick<NativeSessionHandle, "hitTest"> {
-  const hitTest = value.hit_test ?? value.hitTest;
+  const hitTest = value.hitTest;
   if (!isFunction(hitTest)) return {};
   return {
     hitTest: guardedNativeMethod<
@@ -374,7 +373,7 @@ function nativeOptionalInputCaretMethod(
   receiverGuard: NativeSessionReceiverGuard,
   invalidArtifact: NativeArtifactFailure,
 ): Pick<NativeSessionHandle, "inputCaretAt"> {
-  const inputCaretAt = value.input_caret_at ?? value.inputCaretAt;
+  const inputCaretAt = value.inputCaretAt;
   if (!isFunction(inputCaretAt)) return {};
   return {
     inputCaretAt: guardedNativeMethod<[NativeInputCaretQuery], NativeInputCaretCandidate | null>(
@@ -414,14 +413,14 @@ function nativeOptionalMotionMethods(
   | "cancelMotion"
   | "testAdvanceMotionClock"
 > {
-  const start = value.start_motion ?? value.startMotion;
-  const poll = value.poll_motion ?? value.pollMotion;
-  const nextWake = value.next_motion_wake ?? value.nextMotionWake;
-  const wakeDelay = value.motion_wake_delay_micros ?? value.motionWakeDelayMicros;
-  const pending = value.pending_motion ?? value.pendingMotion;
-  const commit = value.commit_motion_frame ?? value.commitMotionFrame;
-  const cancel = value.cancel_motion ?? value.cancelMotion;
-  const advanceClock = value.test_advance_motion_clock ?? value.testAdvanceMotionClock;
+  const start = value.startMotion;
+  const poll = value.pollMotion;
+  const nextWake = value.nextMotionWake;
+  const wakeDelay = value.motionWakeDelayMicros;
+  const pending = value.pendingMotion;
+  const commit = value.commitMotionFrame;
+  const cancel = value.cancelMotion;
+  const advanceClock = value.testAdvanceMotionClock;
   return {
     ...(isFunction(start)
       ? {
@@ -558,14 +557,14 @@ export function nativeOptionalSessionMethods(
   receiverGuard: NativeSessionReceiverGuard,
   invalidArtifact: NativeArtifactFailure,
 ): NativeOptionalSessionMethods {
-  const lastAppliedCommit = value.last_applied_commit ?? value.lastAppliedCommit;
+  const lastAppliedCommit = value.lastAppliedCommit;
   const snapshot = value.snapshot;
-  const terminalObservation = value.terminal_observation ?? value.terminalObservation;
-  const pendingReadyEvents = value.pending_ready_events ?? value.pendingReadyEvents;
-  const pendingReadyInputEvents = value.pending_ready_input_events ?? value.pendingReadyInputEvents;
-  const setMouseModeLease = value.set_mouse_mode_lease ?? value.setMouseModeLease;
-  const writeClipboardText = value.write_clipboard_text ?? value.writeClipboardText;
-  const mouseModeRestoreStatus = value.mouse_mode_restore_status ?? value.mouseModeRestoreStatus;
+  const terminalObservation = value.terminalObservation;
+  const pendingReadyEvents = value.pendingReadyEvents;
+  const pendingReadyInputEvents = value.pendingReadyInputEvents;
+  const setMouseModeLease = value.setMouseModeLease;
+  const writeClipboardText = value.writeClipboardText;
+  const mouseModeRestoreStatus = value.mouseModeRestoreStatus;
   return {
     ...nativeOptionalFailedCommitMethods(value, artifactPath, receiverGuard, invalidArtifact),
     ...nativeOptionalOutputRecoveryTransaction(value, artifactPath, invalidArtifact, receiverGuard),

@@ -9,8 +9,8 @@ export function nativeOptionalCompletionReceipts(
   receiverGuard: NativeSessionReceiverGuard,
   invalidArtifact: NativeArtifactError,
 ): Pick<NativeSessionHandle, "completionReceipt" | "enableCompletionReceipts"> {
-  const enable = value.enable_completion_receipts ?? value.enableCompletionReceipts;
-  const read = value.completion_receipt ?? value.completionReceipt;
+  const enable = value.enableCompletionReceipts;
+  const read = value.completionReceipt;
   return {
     ...(typeof enable === "function"
       ? {
@@ -44,22 +44,18 @@ function nativeCompletionReceipt(
   if (typeof value !== "object") {
     throw invalidArtifact("the artifact returned an invalid completion receipt", artifactPath);
   }
-  const phase = (name: string, wireName: string): number =>
-    phaseMicros(
-      Reflect.get(value, name) ?? Reflect.get(value, wireName),
-      artifactPath,
-      invalidArtifact,
-    );
+  const phase = (name: string): number =>
+    phaseMicros(Reflect.get(value, name), artifactPath, invalidArtifact);
   const receipt: NativeCompletionReceipt = {
-    applyMicros: phase("applyMicros", "apply_micros"),
-    styleMicros: phase("styleMicros", "style_micros"),
-    layoutMicros: phase("layoutMicros", "layout_micros"),
-    compositionMicros: phase("compositionMicros", "composition_micros"),
-    damageMicros: phase("damageMicros", "damage_micros"),
-    outputMicros: phase("outputMicros", "output_micros"),
-    receiptMicros: phase("receiptMicros", "receipt_micros"),
-    schedulingMicros: phase("schedulingMicros", "scheduling_micros"),
-    totalMicros: phase("totalMicros", "total_micros"),
+    applyMicros: phase("applyMicros"),
+    styleMicros: phase("styleMicros"),
+    layoutMicros: phase("layoutMicros"),
+    compositionMicros: phase("compositionMicros"),
+    damageMicros: phase("damageMicros"),
+    outputMicros: phase("outputMicros"),
+    receiptMicros: phase("receiptMicros"),
+    schedulingMicros: phase("schedulingMicros"),
+    totalMicros: phase("totalMicros"),
   };
   const phaseSum =
     receipt.applyMicros +

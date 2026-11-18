@@ -31,13 +31,13 @@ describe("native frame validation", () => {
     // measured the span; the host does not second-guess it in either direction.
     for (const profile of ["sytui-unicode-17-narrow-v1", "sytui-unicode-17-cjk-wide-v1"]) {
       const narrow = validFrame();
-      narrow.unicode_profile = profile;
+      narrow.unicodeProfile = profile;
       spans(narrow)[0] = { ...spans(narrow)[0], width: 1, text: "\u00b7" };
-      narrow.empty_runs = [{ start: 1, count: 2, style_id: "0" }];
+      narrow.emptyRuns = [{ start: 1, count: 2, styleId: "0" }];
       expect(nativeFrameSnapshot(narrow, ARTIFACT_PATH)?.spans[0]?.width).toBe(1);
 
       const wide = validFrame();
-      wide.unicode_profile = profile;
+      wide.unicodeProfile = profile;
       at(spans(wide), 0).text = "\u00b7";
       expect(nativeFrameSnapshot(wide, ARTIFACT_PATH)?.spans[0]?.width).toBe(2);
     }
@@ -61,32 +61,28 @@ describe("native frame validation", () => {
     }
   });
 
-  it("rejects missing, unknown, and conflicting frame profiles", () => {
+  it("rejects missing and unknown frame profiles", () => {
     const missing = validFrame();
-    delete missing.unicode_profile;
+    delete missing.unicodeProfile;
     expect(() => nativeFrameSnapshot(missing, ARTIFACT_PATH)).toThrow(/profile/);
 
     const unknown = validFrame();
-    unknown.unicode_profile = "sytui-unicode-18-narrow-v1";
+    unknown.unicodeProfile = "sytui-unicode-18-narrow-v1";
     expect(() => nativeFrameSnapshot(unknown, ARTIFACT_PATH)).toThrow(/profile/);
-
-    const conflicting = validFrame();
-    conflicting.unicodeProfile = "sytui-unicode-17-cjk-wide-v1";
-    expect(() => nativeFrameSnapshot(conflicting, ARTIFACT_PATH)).toThrow(/aliases disagree/);
   });
 
   it("enforces aggregate frame text and span budgets before publishing", () => {
     const value = validFrame();
     value.columns = 32_768;
     value.rows = 3;
-    value.empty_runs = [];
+    value.emptyRuns = [];
     value.spans = Array.from({ length: 65_537 }, (_, index) => ({
       id: String(index + 1),
       row: Math.floor(index / 32_768),
       column: index % 32_768,
       width: 1,
       text: "a",
-      style_id: "0",
+      styleId: "0",
     }));
     expect(() => nativeFrameSnapshot(value, ARTIFACT_PATH)).toThrow(/aggregate UTF-8/);
   });
@@ -99,8 +95,8 @@ describe("native frame validation", () => {
       [(value) => (at(emptyRuns(value), 0).count = 0), /outside the frame viewport/],
       [(value) => (at(emptyRuns(value), 0).start = -1), /outside the frame viewport/],
       [(value) => emptyRuns(value).pop(), /cell 2 is missing/],
-      [(value) => (value.empty_runs = [1]), /empty run 0 is not an object/],
-      [(value) => delete value.empty_runs, /incomplete native frame tables/],
+      [(value) => (value.emptyRuns = [1]), /empty run 0 is not an object/],
+      [(value) => delete value.emptyRuns, /incomplete native frame tables/],
       [(value) => (at(spans(value), 0).width = 1), /cell 1 is missing/],
     ];
 
@@ -114,10 +110,10 @@ describe("native frame validation", () => {
   it("covers each cell exactly once across several empty runs", () => {
     const value = validFrame();
     value.columns = 6;
-    value.empty_runs = [
-      { start: 2, count: 1, style_id: "0" },
-      { start: 3, count: 2, style_id: "7" },
-      { start: 5, count: 1, style_id: "0" },
+    value.emptyRuns = [
+      { start: 2, count: 1, styleId: "0" },
+      { start: 3, count: 2, styleId: "7" },
+      { start: 5, count: 1, styleId: "0" },
     ];
 
     const cells = nativeFrameSnapshot(value, ARTIFACT_PATH)?.cells;
@@ -133,7 +129,7 @@ describe("native frame validation", () => {
 
   it("rejects overlapping spans even when each cell is otherwise well-formed", () => {
     const value = validFrame();
-    spans(value).push({ id: "2", row: 0, column: 1, width: 1, text: "c", style_id: "0" });
+    spans(value).push({ id: "2", row: 0, column: 1, width: 1, text: "c", styleId: "0" });
 
     expect(() => nativeFrameSnapshot(value, ARTIFACT_PATH)).toThrowError(
       "native frame span 2 overlaps another span",
@@ -148,9 +144,9 @@ describe("native frame validation", () => {
       column: 0,
       width: 2,
       text: "ab",
-      style_id: "0",
-      source_start: 1,
-      source_end: 3,
+      styleId: "0",
+      sourceStart: 1,
+      sourceEnd: 3,
     };
 
     expect(nativeFrameSnapshot(value, ARTIFACT_PATH)?.spans[0]).toMatchObject({
@@ -161,7 +157,7 @@ describe("native frame validation", () => {
 
   it("preserves the nonzero native source owner identity", () => {
     const value = validFrame();
-    at(spans(value), 0).source_node = "42";
+    at(spans(value), 0).sourceNode = "42";
 
     expect(nativeFrameSnapshot(value, ARTIFACT_PATH)?.spans[0]?.sourceNode).toBe("42");
   });
@@ -170,7 +166,7 @@ describe("native frame validation", () => {
     const value = validFrame();
     at(spans(value), 0).selectable = true;
     at(spans(value), 0).selected = true;
-    at(spans(value), 0).renderer_selected = true;
+    at(spans(value), 0).rendererSelected = true;
 
     const snapshot = nativeFrameSnapshot(value, ARTIFACT_PATH);
     expect(snapshot?.spans[0]).toMatchObject({
@@ -190,7 +186,7 @@ describe("native frame validation", () => {
 
   it("rejects renderer selection without selectable and combined selected metadata", () => {
     const value = validFrame();
-    at(spans(value), 0).renderer_selected = true;
+    at(spans(value), 0).rendererSelected = true;
 
     expect(() => nativeFrameSnapshot(value, ARTIFACT_PATH)).toThrow(
       "native frame span 0 selection metadata is invalid",
@@ -198,9 +194,9 @@ describe("native frame validation", () => {
   });
 
   it.each([
-    { source_start: 1 },
-    { source_start: 3, source_end: 1 },
-    { source_start: 65_537, source_end: 65_538 },
+    { sourceStart: 1 },
+    { sourceStart: 3, sourceEnd: 1 },
+    { sourceStart: 65_537, sourceEnd: 65_538 },
   ])("rejects malformed source offsets %#", (offsets) => {
     const value = validFrame();
     Object.assign(at(spans(value), 0), offsets);
@@ -212,7 +208,7 @@ describe("native frame validation", () => {
 
   it("rejects a zero native source owner identity", () => {
     const value = validFrame();
-    at(spans(value), 0).source_node = "0";
+    at(spans(value), 0).sourceNode = "0";
 
     expect(() => nativeFrameSnapshot(value, ARTIFACT_PATH)).toThrowError(
       "native frame span 0 source node is out of range",
@@ -222,12 +218,12 @@ describe("native frame validation", () => {
 
 function validFrame(): Record<string, unknown> {
   return {
-    frame_hash: "9",
-    unicode_profile: "sytui-unicode-17-narrow-v1",
+    frameHash: "9",
+    unicodeProfile: "sytui-unicode-17-narrow-v1",
     columns: 3,
     rows: 1,
-    spans: [{ id: "1", row: 0, column: 0, width: 2, text: "ab", style_id: "0" }],
-    empty_runs: [{ start: 2, count: 1, style_id: "0" }],
+    spans: [{ id: "1", row: 0, column: 0, width: 2, text: "ab", styleId: "0" }],
+    emptyRuns: [{ start: 2, count: 1, styleId: "0" }],
     cursor: null,
   };
 }
@@ -237,7 +233,7 @@ function spans(value: Record<string, unknown>): Record<string, unknown>[] {
 }
 
 function emptyRuns(value: Record<string, unknown>): Record<string, unknown>[] {
-  return records(value.empty_runs, "empty_runs");
+  return records(value.emptyRuns, "emptyRuns");
 }
 
 function records(value: unknown, label: string): Record<string, unknown>[] {
@@ -256,7 +252,7 @@ function isRecordArray(value: readonly unknown[]): value is Record<string, unkno
 }
 
 const header = (): Record<string, unknown> => {
-  const { spans: _spans, empty_runs: _runs, ...rest } = validFrame();
+  const { spans: _spans, emptyRuns: _runs, ...rest } = validFrame();
   return rest;
 };
 
@@ -307,7 +303,7 @@ describe("header-only native frames", () => {
     expect(() => nativeFrameSnapshot(header(), ARTIFACT_PATH)).toThrow(/incomplete native frame/);
     const other = nativeFrameSnapshot(header(), ARTIFACT_PATH, () => ({
       ...validFrame(),
-      frame_hash: "10",
+      frameHash: "10",
     }));
     expect(() => retainedNativeFrame(other)).toThrow(/replaced before its tables were read/);
   });

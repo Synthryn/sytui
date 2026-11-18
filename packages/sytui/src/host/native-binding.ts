@@ -390,9 +390,9 @@ export function asNativeBinding(
   const nativeSessionConstructor = candidate.NativeSession;
   const nativeMotionAuthoringConstructor =
     candidate.NativeMotionAuthoring ?? candidate.MotionAuthoring;
-  const nativeWrapWindow = candidate.wrap_window ?? candidate.wrapWindow;
-  const nativeWrapRowCount = candidate.wrap_row_count ?? candidate.wrapRowCount;
-  const nativeMessages = candidate.native_messages ?? candidate.nativeMessages;
+  const nativeWrapWindow = candidate.wrapWindow;
+  const nativeWrapRowCount = candidate.wrapRowCount;
+  const nativeMessages = candidate.nativeMessages;
   if (typeof nativeMessages !== "function") {
     throw invalidNativeArtifact("the artifact did not expose native messages", artifactPath);
   }

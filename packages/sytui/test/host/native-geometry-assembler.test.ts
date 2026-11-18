@@ -12,7 +12,7 @@ type Wire = Record<string, unknown>;
 
 const asWire = (value: unknown): Wire =>
   typeof value === "object" && value !== null ? Object.fromEntries(Object.entries(value)) : {};
-const nativeNode = (value: unknown): string => String(asWire(value).native_node);
+const nativeNode = (value: unknown): string => String(asWire(value).nativeNode);
 
 interface Snapshot {
   readonly session: number;
@@ -32,12 +32,12 @@ function random(seed: number): () => number {
   };
 }
 
-const wide = (native: string): Wire => ({ node: native, generation: "1", native_node: native });
+const wide = (native: string): Wire => ({ node: native, generation: "1", nativeNode: native });
 
 const target = (native: number): Wire => ({
   node: String(1000 + native),
   generation: "1",
-  native_node: String(native),
+  nativeNode: String(native),
 });
 
 /** Optional fields follow from the arguments, so every sequence covers present and absent ones. */
@@ -47,18 +47,18 @@ function placement(native: number, order: number, visible: boolean, width: numbe
     node: String(1000 + native),
     generation: "1",
     owner: native % 2 === 0 ? "1001" : null,
-    native_node: String(native),
-    native_owner: native % 2 === 0 ? "1" : null,
+    nativeNode: String(native),
+    nativeOwner: native % 2 === 0 ? "1" : null,
     rect: { column: 0, row: order - (scrolled ? 7 : 0), width, height: 1 },
-    content_rect: { column: 0, row: order, width, height: 1 },
-    clipped_rect: width % 3 === 0 ? { column: 0, row: order, width: width - 1, height: 1 } : null,
-    scroll_extent: { width, height: scrolled ? 9 : 1 },
-    scroll_offset: { columns: 0, rows: scrolled ? 7 : 0 },
+    contentRect: { column: 0, row: order, width, height: 1 },
+    clippedRect: width % 3 === 0 ? { column: 0, row: order, width: width - 1, height: 1 } : null,
+    scrollExtent: { width, height: scrolled ? 9 : 1 },
+    scrollOffset: { columns: 0, rows: scrolled ? 7 : 0 },
     visible,
-    is_overlay: width % 7 === 0,
-    z_index: width % 7 === 0 ? -2 : 0,
-    source_order: order,
-    ...(width % 5 === 0 ? { backdrop: true, modal_scope: target(1) } : {}),
+    isOverlay: width % 7 === 0,
+    zIndex: width % 7 === 0 ? -2 : 0,
+    sourceOrder: order,
+    ...(width % 5 === 0 ? { backdrop: true, modalScope: target(1) } : {}),
   };
 }
 
@@ -68,21 +68,21 @@ function hitRegion(native: number, owner: number, width: number): Wire {
     target: target(native),
     owner: target(owner),
     rect: { column: 0, row: native, width, height: 1 },
-    clip_rect: width % 2 === 0 ? clip : null,
-    owner_span: width % 3 === 0 ? { column: -1, row: native, width: 80, height: 1 } : null,
-    scroll_offset: { columns: 0, rows: width % 4 },
+    clipRect: width % 2 === 0 ? clip : null,
+    ownerSpan: width % 3 === 0 ? { column: -1, row: native, width: 80, height: 1 } : null,
+    scrollOffset: { columns: 0, rows: width % 4 },
     visible: width % 5 !== 0,
-    paint_order: native,
+    paintOrder: native,
     backdrop: false,
     ...(width % 6 === 0
       ? {
-          modal_scope: target(1),
-          pointer_events: "none",
+          modalScope: target(1),
+          pointerEvents: "none",
           disabled: true,
-          rounded_mask: {
+          roundedMask: {
             bounds: clip,
             depth: 1,
-            shape_generation: "4294967297",
+            shapeGeneration: "4294967297",
             data: Uint8Array.of(1, 0),
           },
         }
@@ -90,7 +90,7 @@ function hitRegion(native: number, owner: number, width: number): Wire {
   };
 }
 
-/** Mirrors the native `keyed_delta`: null means the host must receive a full snapshot. */
+/** Mirrors the native `keyedDelta`: null means the host must receive a full snapshot. */
 function keyedDelta(
   baseline: readonly Wire[],
   current: readonly Wire[],
@@ -119,9 +119,9 @@ function keyedDelta(
 function witness(snapshot: Snapshot, transaction: number): Wire {
   return {
     transaction: String(transaction),
-    session_generation: String(snapshot.session),
-    scene_revision: String(transaction),
-    root_epoch: String(transaction),
+    sessionGeneration: String(snapshot.session),
+    sceneRevision: String(transaction),
+    rootEpoch: String(transaction),
     columns: snapshot.columns,
     rows: snapshot.rows,
   };
@@ -129,11 +129,11 @@ function witness(snapshot: Snapshot, transaction: number): Wire {
 
 function fullWire(snapshot: Snapshot, transaction: number): Wire {
   return {
-    geometry_hash: String(transaction),
+    geometryHash: String(transaction),
     witness: witness(snapshot, transaction),
-    active_conditions: [],
+    activeConditions: [],
     placements: snapshot.placements,
-    hit_regions: snapshot.hitRegions,
+    hitRegions: snapshot.hitRegions,
   };
 }
 
@@ -146,7 +146,7 @@ function nativeWire(
   baseline: Snapshot | undefined,
   transaction: number,
 ): Wire & { readonly packed: PackedGeometryWire } {
-  const header = { ...fullWire(snapshot, transaction), placements: [], hit_regions: [] };
+  const header = { ...fullWire(snapshot, transaction), placements: [], hitRegions: [] };
   if (
     baseline !== undefined &&
     baseline.session === snapshot.session &&
@@ -154,7 +154,7 @@ function nativeWire(
     baseline.rows === snapshot.rows
   ) {
     const placements = keyedDelta(baseline.placements, snapshot.placements, (entry) =>
-      String(entry.native_node),
+      String(entry.nativeNode),
     );
     const hitRegions = keyedDelta(
       baseline.hitRegions,
@@ -194,8 +194,8 @@ function mutate(snapshot: Snapshot, next: () => number, counter: { value: number
     const index = pick(placements);
     const old = at(placements, index);
     placements[index] = placement(
-      Number(old.native_node),
-      Number(old.source_order),
+      Number(old.nativeNode),
+      Number(old.sourceOrder),
       next() < 0.5,
       1 + Math.floor(next() * 40),
     );
@@ -207,7 +207,7 @@ function mutate(snapshot: Snapshot, next: () => number, counter: { value: number
     const index = pick(placements);
     const removed = at(placements.splice(index, 1), 0);
     hitRegions = hitRegions.filter(
-      (region) => nativeNode(region.target) !== String(removed.native_node),
+      (region) => nativeNode(region.target) !== String(removed.nativeNode),
     );
   } else if (roll < 0.7 && placements.length > 1) {
     const first = pick(placements);
@@ -307,7 +307,7 @@ describe("native geometry delta assembly", () => {
 
     const masked = {
       ...hitRegion(3, 1, 12),
-      rounded_mask: { ...asWire(hitRegion(3, 1, 12).rounded_mask), data: Uint8Array.of(1, 1) },
+      roundedMask: { ...asWire(hitRegion(3, 1, 12).roundedMask), data: Uint8Array.of(1, 1) },
     };
     // An entry ahead of the retained ones cannot be sent as a delta.
     const changed = {
@@ -372,7 +372,7 @@ describe("native geometry delta assembly", () => {
     const first = initial();
     const assembler = new NativeGeometryAssembler();
     assembler.apply(nativeWire(first, undefined, 1), "fixture", fail);
-    const legacy = { ...fullWire(first, 2), delta: true, placements: [], hit_regions: [] };
+    const legacy = { ...fullWire(first, 2), delta: true, placements: [], hitRegions: [] };
     expect(() => assembler.apply(legacy, "fixture", fail)).toThrow(
       /geometry delta without packed entries/u,
     );
@@ -399,7 +399,7 @@ describe("native geometry delta assembly", () => {
     };
     const expected = {
       ...first,
-      placements: [...first.placements.filter((entry) => entry.native_node !== "2"), readded],
+      placements: [...first.placements.filter((entry) => entry.nativeNode !== "2"), readded],
       hitRegions: [region],
     };
     expect(assembler.apply(wire, "fixture", fail)).toStrictEqual(

@@ -153,7 +153,7 @@ export function nativeSurfaceAdapter(
 ): void {
   const sessionIdentity = Object.freeze({});
   const adapter = nativeCustomSurfaceSessionAdapter(
-    value.render_custom_surface ?? value.renderCustomSurface,
+    value.renderCustomSurface,
     value,
     artifactPath,
     sessionIdentity,

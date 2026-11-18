@@ -2,7 +2,6 @@ import type { NativeCustomSurfaceRenderRequest } from "./native-custom-surface-p
 import {
   MAX_CUSTOM_SURFACE_METADATA_BYTES,
   nativeArray,
-  nativeDataAlias,
   nativeDataProperty,
   nativeRecord,
   requiredCoordinate,
@@ -105,10 +104,9 @@ function validateNativeOutputMetadata(
   const clipped = nativeDataProperty(source, "clipped", artifactPath, invalidArtifact);
   if (typeof clipped !== "boolean")
     throw invalidArtifact("native custom surface clipped must be boolean", artifactPath);
-  const malformed = nativeDataAlias(
+  const malformed = nativeDataProperty(
     source,
     "malformedTextClusters",
-    "malformed_text_clusters",
     artifactPath,
     invalidArtifact,
   );
@@ -129,13 +127,7 @@ function validateNativeOutputMetadata(
   if (profile !== request.profile || columns !== request.columns || rows !== request.rows) {
     throw invalidArtifact("native custom surface output does not match its request", artifactPath);
   }
-  const frameHash = nativeDataAlias(
-    source,
-    "frameHash",
-    "frame_hash",
-    artifactPath,
-    invalidArtifact,
-  );
+  const frameHash = nativeDataProperty(source, "frameHash", artifactPath, invalidArtifact);
   if (typeof frameHash !== "string" || !/^(0|[1-9][0-9]*)$/u.test(frameHash)) {
     throw invalidArtifact("native custom surface frame hash is not canonical", artifactPath);
   }

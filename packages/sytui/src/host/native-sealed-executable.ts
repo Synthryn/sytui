@@ -12,7 +12,7 @@ export function sealedExecutableFactory(
 ): {
   readonly createSealedExecutable?: (this: unknown, bytes: Uint8Array) => NativeSealedExecutable;
 } {
-  const value = candidate.create_sealed_executable ?? candidate.createSealedExecutable;
+  const value = candidate.createSealedExecutable;
   if (typeof value !== "function") return {};
   return {
     createSealedExecutable(this: unknown, bytes: Uint8Array): NativeSealedExecutable {

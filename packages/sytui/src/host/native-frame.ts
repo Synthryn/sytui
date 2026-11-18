@@ -119,23 +119,8 @@ export function nativeFrameSnapshot(
       artifactPath,
     );
   }
-  const frameHash = nativeFrameUint64(
-    value.frame_hash ?? value.frameHash,
-    "native frame hash",
-    artifactPath,
-  );
-  const unicodeProfileValue = value.unicode_profile ?? value.unicodeProfile;
-  if (
-    value.unicode_profile !== undefined &&
-    value.unicodeProfile !== undefined &&
-    value.unicode_profile !== value.unicodeProfile
-  ) {
-    throw new NativeLoaderError(
-      "SYTUI_NATIVE_ARTIFACT_INVALID",
-      "native frame Unicode profile aliases disagree",
-      artifactPath,
-    );
-  }
+  const frameHash = nativeFrameUint64(value.frameHash, "native frame hash", artifactPath);
+  const unicodeProfileValue = value.unicodeProfile;
   if (!isUnicodeProfileId(unicodeProfileValue)) {
     throw new NativeLoaderError(
       "SYTUI_NATIVE_ARTIFACT_INVALID",
@@ -147,7 +132,7 @@ export function nativeFrameSnapshot(
   const columns = nativeFrameDimension(value.columns, "native frame columns", artifactPath);
   const rows = nativeFrameDimension(value.rows, "native frame rows", artifactPath);
   const spansValue = value.spans;
-  const runsValue = value.empty_runs ?? value.emptyRuns;
+  const runsValue = value.emptyRuns;
   if (columns * rows > MAX_NATIVE_FRAME_CELLS) {
     throw new NativeLoaderError(
       "SYTUI_NATIVE_ARTIFACT_INVALID",
@@ -339,7 +324,7 @@ function nativeFrameCells(
       spanId: null,
       headOffset: null,
       styleId: nativeFrameUint64(
-        run.style_id ?? run.styleId,
+        run.styleId,
         `native frame empty run ${runIndex} style ID`,
         artifactPath,
       ),
@@ -406,21 +391,21 @@ function nativeFrameSpan(
   const width = value.width;
   const text = value.text;
   const styleId = nativeFrameUint64(
-    value.style_id ?? value.styleId ?? "0",
+    value.styleId ?? "0",
     `native frame span ${index} style ID`,
     artifactPath,
   );
   const sourceStart = nativeFrameNullableOffset(
-    value.source_start ?? value.sourceStart ?? null,
+    value.sourceStart ?? null,
     `native frame span ${index} source start`,
     artifactPath,
   );
   const sourceEnd = nativeFrameNullableOffset(
-    value.source_end ?? value.sourceEnd ?? null,
+    value.sourceEnd ?? null,
     `native frame span ${index} source end`,
     artifactPath,
   );
-  const sourceNodeValue = value.source_node ?? value.sourceNode ?? null;
+  const sourceNodeValue = value.sourceNode ?? null;
   const sourceNode =
     sourceNodeValue === null || sourceNodeValue === undefined
       ? null
@@ -544,7 +529,7 @@ function nativeFrameSelectionMetadata(
 ): NativeFrameSelectionMetadata {
   const selectable = value.selectable ?? false;
   const selected = value.selected ?? false;
-  const rendererSelected = value.renderer_selected ?? value.rendererSelected ?? false;
+  const rendererSelected = value.rendererSelected ?? false;
   if (
     typeof selectable !== "boolean" ||
     typeof selected !== "boolean" ||

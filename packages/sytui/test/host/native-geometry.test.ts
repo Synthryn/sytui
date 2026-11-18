@@ -11,7 +11,7 @@ const fail = (message: string, artifactPath: string): Error =>
 function geometry(
   extra: Readonly<Record<string, unknown>> = {},
 ): Readonly<Record<string, unknown>> {
-  return { geometry_hash: "1", placements: [], ...extra };
+  return { geometryHash: "1", placements: [], ...extra };
 }
 
 describe("native geometry validation", () => {
@@ -23,17 +23,17 @@ describe("native geometry validation", () => {
             node: "1",
             generation: "1",
             owner: null,
-            native_node: "1",
-            native_owner: null,
+            nativeNode: "1",
+            nativeOwner: null,
             rect: { column: 0, row: 0, width: 20, height: 10 },
-            content_rect: { column: 0, row: 0, width: 20, height: 10 },
-            clipped_rect: null,
-            scroll_extent: { width: 20, height: 120 },
-            scroll_offset: { columns: 0, rows: 47 },
+            contentRect: { column: 0, row: 0, width: 20, height: 10 },
+            clippedRect: null,
+            scrollExtent: { width: 20, height: 120 },
+            scrollOffset: { columns: 0, rows: 47 },
             visible: true,
-            is_overlay: false,
-            z_index: 0,
-            source_order: 0,
+            isOverlay: false,
+            zIndex: 0,
+            sourceOrder: 0,
           },
         ],
       }),
@@ -53,17 +53,17 @@ describe("native geometry validation", () => {
       node: "101",
       generation: "2",
       owner: null,
-      native_node: "11",
-      native_owner: null,
+      nativeNode: "11",
+      nativeOwner: null,
       rect: { column: 0, row: 0, width: 20, height: 20 },
-      content_rect: { column: 0, row: 0, width: 20, height: 20 },
-      clipped_rect: null,
-      scroll_extent: { width: 20, height: 120 },
-      scroll_offset: { columns: 0, rows: 80 },
+      contentRect: { column: 0, row: 0, width: 20, height: 20 },
+      clippedRect: null,
+      scrollExtent: { width: 20, height: 120 },
+      scrollOffset: { columns: 0, rows: 80 },
       visible: true,
-      is_overlay: false,
-      z_index: 0,
-      source_order: 0,
+      isOverlay: false,
+      zIndex: 0,
+      sourceOrder: 0,
       visibleChildAnchor: {
         child: { node: "202", generation: "3", nativeNode: "22" },
         intraChildRow: 4,
@@ -74,24 +74,24 @@ describe("native geometry validation", () => {
       node: "202",
       generation: "3",
       owner: "101",
-      native_node: "22",
-      native_owner: "11",
+      nativeNode: "22",
+      nativeOwner: "11",
       rect: { column: 0, row: 3, width: 20, height: 10 },
-      content_rect: { column: 0, row: 3, width: 20, height: 10 },
-      clipped_rect: null,
-      scroll_extent: { width: 20, height: 10 },
-      scroll_offset: { columns: 0, rows: 0 },
+      contentRect: { column: 0, row: 3, width: 20, height: 10 },
+      clippedRect: null,
+      scrollExtent: { width: 20, height: 10 },
+      scrollOffset: { columns: 0, rows: 0 },
       visible: true,
-      is_overlay: false,
-      z_index: 0,
-      source_order: 1,
+      isOverlay: false,
+      zIndex: 0,
+      sourceOrder: 1,
     };
     const parsed = parseNativeGeometry(geometry({ placements: [owner, child] }), "fixture", fail);
     const projected = parseNativeGeometry(
       geometry({
         placements: [
-          { ...owner, is_overlay: true },
-          { ...child, is_overlay: true },
+          { ...owner, isOverlay: true },
+          { ...child, isOverlay: true },
         ],
       }),
       "fixture",
@@ -110,7 +110,7 @@ describe("native geometry validation", () => {
     });
     expect(
       parseNativeGeometry(
-        geometry({ placements: [{ ...owner, visible_child_anchor: null }] }),
+        geometry({ placements: [{ ...owner, visibleChildAnchor: null }] }),
         "fixture",
         fail,
       )?.placements[0]?.visibleChildAnchor,
@@ -150,14 +150,14 @@ describe("native geometry validation", () => {
     ).toThrow(/stale native visible child anchor/u);
     expect(() =>
       parseNativeGeometry(
-        geometry({ placements: [owner, { ...child, is_overlay: true }] }),
+        geometry({ placements: [owner, { ...child, isOverlay: true }] }),
         "fixture",
         fail,
       ),
     ).toThrow(/stale native visible child anchor/u);
     expect(() =>
       parseNativeGeometry(
-        geometry({ placements: [{ ...owner, is_overlay: true }, child] }),
+        geometry({ placements: [{ ...owner, isOverlay: true }, child] }),
         "fixture",
         fail,
       ),
@@ -167,14 +167,14 @@ describe("native geometry validation", () => {
   it("bounds hit regions and active conditions before reading entries", () => {
     expect(() =>
       parseNativeGeometry(
-        geometry({ hit_regions: Array.from({ length: 65_537 }) }),
+        geometry({ hitRegions: Array.from({ length: 65_537 }) }),
         "fixture",
         fail,
       ),
     ).toThrow(/too many native geometry hit regions/u);
     expect(() =>
       parseNativeGeometry(
-        geometry({ active_conditions: Array.from({ length: NATIVE_WIRE_LIMITS.maxRecords + 1 }) }),
+        geometry({ activeConditions: Array.from({ length: NATIVE_WIRE_LIMITS.maxRecords + 1 }) }),
         "fixture",
         fail,
       ),
@@ -185,7 +185,7 @@ describe("native geometry validation", () => {
     expect(() =>
       parseNativeGeometry(
         geometry({
-          active_conditions: ["😀".repeat(Math.floor(NATIVE_WIRE_LIMITS.maxTextBytes / 4) + 1)],
+          activeConditions: ["😀".repeat(Math.floor(NATIVE_WIRE_LIMITS.maxTextBytes / 4) + 1)],
         }),
         "fixture",
         fail,
@@ -194,7 +194,7 @@ describe("native geometry validation", () => {
     expect(() =>
       parseNativeGeometry(
         geometry({
-          active_conditions: ["a".repeat(NATIVE_WIRE_LIMITS.maxTextBytes), "b"],
+          activeConditions: ["a".repeat(NATIVE_WIRE_LIMITS.maxTextBytes), "b"],
         }),
         "fixture",
         fail,
@@ -202,7 +202,7 @@ describe("native geometry validation", () => {
     ).toThrow(/too many native layout condition bytes/u);
 
     const parsed = parseNativeGeometry(
-      geometry({ active_conditions: ["a".repeat(NATIVE_WIRE_LIMITS.maxTextBytes)] }),
+      geometry({ activeConditions: ["a".repeat(NATIVE_WIRE_LIMITS.maxTextBytes)] }),
       "fixture",
       fail,
     );
@@ -214,7 +214,7 @@ describe("native geometry validation", () => {
     const hitRegions = Array.from({ length: 65_537 }, () => null);
     try {
       expect(() =>
-        parseNativeGeometry(geometry({ hit_regions: hitRegions }), "fixture", fail),
+        parseNativeGeometry(geometry({ hitRegions: hitRegions }), "fixture", fail),
       ).toThrow(/too many native geometry hit regions/u);
       expect(ownKeys.mock.calls.some(([value]) => value === hitRegions)).toBe(false);
     } finally {
@@ -223,7 +223,7 @@ describe("native geometry validation", () => {
   });
 
   it("rejects sparse and accessor-backed geometry tables without invoking getters", () => {
-    for (const field of ["placements", "hit_regions", "active_conditions"] as const) {
+    for (const field of ["placements", "hitRegions", "activeConditions"] as const) {
       expect(() =>
         parseNativeGeometry(
           geometry({ [field]: Object.assign([], { length: 1 }) }),
@@ -250,7 +250,7 @@ describe("native geometry validation", () => {
   });
 
   it("rejects proxied geometry tables before any bounded read", () => {
-    for (const field of ["placements", "hit_regions", "active_conditions"] as const) {
+    for (const field of ["placements", "hitRegions", "activeConditions"] as const) {
       let reads = 0;
       const proxy = new Proxy([], {
         getOwnPropertyDescriptor() {
@@ -268,7 +268,7 @@ describe("native geometry validation", () => {
   it("accepts a cross-realm geometry table", () => {
     const activeConditions: unknown = runInNewContext('["wide"]');
     const parsed = parseNativeGeometry(
-      geometry({ active_conditions: activeConditions }),
+      geometry({ activeConditions: activeConditions }),
       "fixture",
       fail,
     );

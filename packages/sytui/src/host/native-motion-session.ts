@@ -218,14 +218,14 @@ export function nativeMotionStart(
   const frame = nativeMotionFrame(record.frame, artifactPath, invalidArtifact);
   const identity = nativeDecimal(
     record,
-    ["identity"],
+    "identity",
     "native motion identity",
     artifactPath,
     invalidArtifact,
   );
   const generation = nativeDecimal(
     record,
-    ["generation"],
+    "generation",
     "native motion generation",
     artifactPath,
     invalidArtifact,
@@ -245,7 +245,7 @@ export function nativeMotionStart(
     active,
     nextWakeMicros: nativeNullableDecimal(
       record,
-      ["next_wake_micros", "nextWakeMicros"],
+      "nextWakeMicros",
       "native motion wake",
       artifactPath,
       invalidArtifact,
@@ -277,36 +277,36 @@ function nativeMotionFrame(
   const record = nativeRecord(value, "native motion frame", artifactPath, invalidArtifact);
   const identity = nativeDecimal(
     record,
-    ["identity"],
+    "identity",
     "native motion identity",
     artifactPath,
     invalidArtifact,
   );
   const generation = nativeDecimal(
     record,
-    ["generation"],
+    "generation",
     "native motion generation",
     artifactPath,
     invalidArtifact,
   );
   const sequence = nativeDecimal(
     record,
-    ["sequence"],
+    "sequence",
     "native motion sequence",
     artifactPath,
     invalidArtifact,
   );
   const timeMicros = nativeUnsignedDecimal(
     record,
-    ["time_micros", "timeMicros"],
+    "timeMicros",
     "native motion timestamp",
     artifactPath,
     invalidArtifact,
   );
   const phase = record.phase;
   const progress = record.progress;
-  const easedProgress = record.eased_progress ?? record.easedProgress;
-  const finalFrame = record.final_frame ?? record.finalFrame;
+  const easedProgress = record.easedProgress;
+  const finalFrame = record.finalFrame;
   if (
     typeof phase !== "string" ||
     typeof progress !== "number" ||
@@ -365,14 +365,14 @@ function nativeMotionValue(
   );
   const propertyName = stringField(
     property,
-    ["name"],
+    "name",
     "native motion property name",
     artifactPath,
     invalidArtifact,
   );
   const propertyMode = stringField(
     property,
-    ["mode"],
+    "mode",
     "native motion property mode",
     artifactPath,
     invalidArtifact,
@@ -384,14 +384,14 @@ function nativeMotionValue(
       mode: propertyMode,
       valueKind: stringField(
         property,
-        ["value_kind", "valueKind"],
+        "valueKind",
         "native motion value kind",
         artifactPath,
         invalidArtifact,
       ),
       invalidation: stringField(
         property,
-        ["invalidation"],
+        "invalidation",
         "native motion invalidation",
         artifactPath,
         invalidArtifact,
@@ -422,7 +422,7 @@ function nativeMotionValue(
     length: nullableRecord(record.length, "native motion length", artifactPath, invalidArtifact),
     color: nullableRecord(record.color, "native motion color", artifactPath, invalidArtifact),
     semanticColor: nullableRecord(
-      record.semantic_color ?? record.semanticColor,
+      record.semanticColor,
       "native motion semantic color",
       artifactPath,
       invalidArtifact,
@@ -465,14 +465,14 @@ export function nativeMotionCommitAcknowledgement(
     cancelled: record.cancelled,
     transaction: nativeDecimal(
       record,
-      ["transaction"],
+      "transaction",
       "native motion transaction",
       artifactPath,
       invalidArtifact,
     ),
     nextWakeMicros: nativeNullableDecimal(
       record,
-      ["next_wake_micros", "nextWakeMicros"],
+      "nextWakeMicros",
       "native motion wake",
       artifactPath,
       invalidArtifact,
@@ -506,12 +506,12 @@ function nativeRecord(
 
 function nativeDecimal(
   record: Readonly<Record<string, unknown>>,
-  keys: readonly string[],
+  key: string,
   operation: string,
   artifactPath: string,
   invalidArtifact: NativeArtifactFailure,
 ): string {
-  const value = keys.map((key) => record[key]).find((candidate) => candidate !== undefined);
+  const value = record[key];
   if (typeof value !== "string" || !/^[1-9][0-9]{0,19}$/u.test(value)) {
     throw invalidArtifact(`the artifact returned an invalid ${operation}`, artifactPath);
   }
@@ -520,24 +520,24 @@ function nativeDecimal(
 
 function nativeNullableDecimal(
   record: Readonly<Record<string, unknown>>,
-  keys: readonly string[],
+  key: string,
   operation: string,
   artifactPath: string,
   invalidArtifact: NativeArtifactFailure,
 ): string | null {
-  const value = keys.map((key) => record[key]).find((candidate) => candidate !== undefined);
+  const value = record[key];
   if (value === null || value === undefined) return null;
-  return nativeUnsignedDecimal({ value }, ["value"], operation, artifactPath, invalidArtifact);
+  return nativeUnsignedDecimal({ value }, "value", operation, artifactPath, invalidArtifact);
 }
 
 function nativeUnsignedDecimal(
   record: Readonly<Record<string, unknown>>,
-  keys: readonly string[],
+  key: string,
   operation: string,
   artifactPath: string,
   invalidArtifact: NativeArtifactFailure,
 ): string {
-  const value = keys.map((key) => record[key]).find((candidate) => candidate !== undefined);
+  const value = record[key];
   if (typeof value !== "string" || !/^(?:0|[1-9][0-9]{0,19})$/u.test(value)) {
     throw invalidArtifact(`the artifact returned an invalid ${operation}`, artifactPath);
   }
@@ -550,12 +550,12 @@ function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
 
 function stringField(
   record: Readonly<Record<string, unknown>>,
-  keys: readonly string[],
+  key: string,
   operation: string,
   artifactPath: string,
   invalidArtifact: NativeArtifactFailure,
 ): string {
-  const value = keys.map((key) => record[key]).find((candidate) => candidate !== undefined);
+  const value = record[key];
   if (typeof value !== "string")
     throw invalidArtifact(`the artifact returned an invalid ${operation}`, artifactPath);
   return value;

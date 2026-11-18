@@ -44,7 +44,6 @@ const candidate: NativeInputCaretCandidate = {
 
 function nativeSessionValue(
   method?: (...args: readonly unknown[]) => unknown,
-  methodName: "input_caret_at" | "inputCaretAt" = "input_caret_at",
 ): Record<string, unknown> {
   const value: Record<string, unknown> = {
     dispose: () => undefined,
@@ -62,7 +61,7 @@ function nativeSessionValue(
     setWakeHandler: () => undefined,
     wakeCount: () => 0,
   };
-  if (method !== undefined) value[methodName] = method;
+  if (method !== undefined) value.inputCaretAt = method;
   return value;
 }
 
@@ -76,7 +75,7 @@ function requireInputCaretAt(
 
 function loadedConstructor(method?: (...args: readonly unknown[]) => unknown): new () => unknown {
   return class NativeSession {
-    readonly #methods = nativeSessionValue(method, "inputCaretAt");
+    readonly #methods = nativeSessionValue(method);
 
     constructor() {
       Object.assign(this, this.#methods);
@@ -102,11 +101,11 @@ describe("native input caret adapter", () => {
             calls.push(args[0]);
             return {
               transaction: "1",
-              session_generation: "9",
-              scene_revision: "4",
-              root_epoch: "2",
+              sessionGeneration: "9",
+              sceneRevision: "4",
+              rootEpoch: "2",
               target: { session: "1", node: "9002", generation: "1" },
-              source_offset_utf16: 2,
+              sourceOffsetUtf16: 2,
               affinity: "leading",
             };
           }),

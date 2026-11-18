@@ -100,7 +100,7 @@ export function parseRecord(event: Readonly<Record<string, unknown>>) {
     {
       bytes: new Uint8Array(),
       admissions: [nativeInputAdmission(1)],
-      events: [{ sequence: "1", route_generation: "native-source", kind: "key", ...event }],
+      events: [{ sequence: "1", routeGeneration: "native-source", kind: "key", ...event }],
     },
     "native-input-offsets",
     (message) => new Error(message),

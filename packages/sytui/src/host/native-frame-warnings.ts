@@ -9,7 +9,7 @@ export function nativeOptionalFrameWarnings(
   receiverGuard: NativeSessionReceiverGuard,
   invalidArtifact: NativeArtifactError,
 ): Pick<NativeSessionHandle, "lastFrameWarnings"> {
-  const lastFrameWarnings = value.last_frame_warnings ?? value.lastFrameWarnings;
+  const lastFrameWarnings = value.lastFrameWarnings;
   if (typeof lastFrameWarnings !== "function") return {};
   return {
     lastFrameWarnings(this: unknown): readonly NativeFrameWarning[] {
@@ -33,8 +33,7 @@ function nativeFrameWarnings(
       throw invalidArtifact("the artifact returned an invalid frame warning", artifactPath);
     }
     const code: unknown = Reflect.get(entry, "code");
-    const sourceOrder: unknown =
-      Reflect.get(entry, "sourceOrder") ?? Reflect.get(entry, "source_order");
+    const sourceOrder: unknown = Reflect.get(entry, "sourceOrder");
     const message: unknown = Reflect.get(entry, "message");
     if (
       typeof code !== "string" ||

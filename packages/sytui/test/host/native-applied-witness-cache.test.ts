@@ -5,9 +5,9 @@ import type { NativeSessionValue } from "../../src/host/native-session-types.ts"
 
 const witness = (transaction: string) => ({
   transaction,
-  session_generation: "1",
-  scene_revision: "1",
-  root_epoch: "1",
+  sessionGeneration: "1",
+  sceneRevision: "1",
+  rootEpoch: "1",
   columns: 80,
   rows: 24,
 });

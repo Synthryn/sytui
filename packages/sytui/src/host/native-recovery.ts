@@ -4,11 +4,8 @@ type NativeArtifactFailure = (message: string, artifactPath: string) => Error;
 type NativeRecoveryMethod = (...args: readonly unknown[]) => unknown;
 
 export type NativeSessionRecoveryValue = Readonly<Record<string, unknown>> & {
-  readonly failed_commit_transaction?: NativeRecoveryMethod;
   readonly failedCommitTransaction?: NativeRecoveryMethod;
-  readonly failed_commit_requires_recovery?: NativeRecoveryMethod;
   readonly failedCommitRequiresRecovery?: NativeRecoveryMethod;
-  readonly output_recovery_transaction?: NativeRecoveryMethod;
   readonly outputRecoveryTransaction?: NativeRecoveryMethod;
 };
 
@@ -18,8 +15,7 @@ export function nativeOptionalOutputRecoveryTransaction(
   invalidArtifact: NativeArtifactFailure,
   receiverGuard: (receiver: unknown) => void,
 ): Pick<NativeSessionHandle, "outputRecoveryTransaction"> {
-  const outputRecoveryTransaction =
-    value.output_recovery_transaction ?? value.outputRecoveryTransaction;
+  const outputRecoveryTransaction = value.outputRecoveryTransaction;
   if (typeof outputRecoveryTransaction !== "function") return {};
   return {
     outputRecoveryTransaction(this: unknown): string | null {
@@ -41,8 +37,7 @@ export function nativeOptionalFailedCommitRecovery(
   artifactPath: string,
   invalidArtifact: NativeArtifactFailure,
 ): Pick<NativeSessionHandle, "failedCommitRequiresRecovery"> {
-  const failedCommitRequiresRecovery =
-    value.failed_commit_requires_recovery ?? value.failedCommitRequiresRecovery;
+  const failedCommitRequiresRecovery = value.failedCommitRequiresRecovery;
   if (typeof failedCommitRequiresRecovery !== "function") return {};
   return {
     failedCommitRequiresRecovery(): boolean {
@@ -63,7 +58,7 @@ export function nativeOptionalFailedCommitTransaction(
   artifactPath: string,
   invalidArtifact: NativeArtifactFailure,
 ): Pick<NativeSessionHandle, "failedCommitTransaction"> {
-  const failedCommitTransaction = value.failed_commit_transaction ?? value.failedCommitTransaction;
+  const failedCommitTransaction = value.failedCommitTransaction;
   if (typeof failedCommitTransaction !== "function") return {};
   return {
     failedCommitTransaction(): string | null {

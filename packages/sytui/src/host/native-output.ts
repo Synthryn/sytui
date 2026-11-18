@@ -398,7 +398,7 @@ export function normalizeNativeOutputWatermark(
     optionalString(value, "frame") ??
     optionalString(value, "frameId") ??
     optionalString(value, "targetFrameId");
-  const rootEpoch = optionalString(value, "rootEpoch") ?? optionalString(value, "root_epoch");
+  const rootEpoch = optionalString(value, "rootEpoch");
   if (
     typeof transaction !== "string" ||
     transaction.length === 0 ||

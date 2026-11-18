@@ -108,7 +108,7 @@ export function nativeRequiredSessionMethods(
   invalidArtifact: NativeArtifactFailure,
 ): NativeRequiredSessionMethods {
   const { dispose, isDisposed, commit, drainEvents, pendingEvents } = value;
-  const resetHost = value.reset_host_geometry ?? value.resetHostGeometry;
+  const resetHost = value.resetHostGeometry;
   const resetHostGeometry = isFunction(resetHost) ? resetHost : undefined;
   const geometry = new NativeGeometryAssembler();
   const disposeSession = (): void => {

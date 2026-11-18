@@ -25,11 +25,8 @@ export function nativeVectorGraphicsEvidenceMethods(
   receiverGuard: NativeSessionReceiverGuard,
   invalidArtifact: NativeArtifactFailure,
 ): Pick<NativeSessionHandle, "bindHostRouteWitness" | "nativeVectorGraphicsEvidence"> {
-  const bind = nativeMethod(value, ["bind_host_route_witness", "bindHostRouteWitness"]);
-  const read = nativeMethod(value, [
-    "native_vector_graphics_evidence",
-    "nativeVectorGraphicsEvidence",
-  ]);
+  const bind = nativeMethod(value, "bindHostRouteWitness");
+  const read = nativeMethod(value, "nativeVectorGraphicsEvidence");
   if (bind.kind === "absent" && read.kind === "absent") return {};
   if (bind.kind !== "found" || read.kind !== "found") {
     throw invalidArtifact(
@@ -61,18 +58,13 @@ export function nativeVectorGraphicsEvidenceMethods(
   };
 }
 
-function nativeMethod(value: object, names: readonly string[]): NativeMethodLookup {
-  let found: NativeMethod | undefined;
-  for (const name of names) {
-    const lookup = nativePropertyDescriptor(value, name);
-    if (lookup.kind === "invalid") return lookup;
-    if (lookup.kind === "absent") continue;
-    if (!("value" in lookup.descriptor) || !isFunction(lookup.descriptor.value)) {
-      return { kind: "invalid" };
-    }
-    found ??= lookup.descriptor.value;
+function nativeMethod(value: object, name: string): NativeMethodLookup {
+  const lookup = nativePropertyDescriptor(value, name);
+  if (lookup.kind !== "found") return lookup;
+  if (!("value" in lookup.descriptor) || !isFunction(lookup.descriptor.value)) {
+    return { kind: "invalid" };
   }
-  return found === undefined ? { kind: "absent" } : { kind: "found", method: found };
+  return { kind: "found", method: lookup.descriptor.value };
 }
 
 function nativePropertyDescriptor(

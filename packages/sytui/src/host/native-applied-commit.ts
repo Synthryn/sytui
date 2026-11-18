@@ -21,14 +21,14 @@ export function nativeAppliedCommit(
     throw invalidArtifact("the artifact returned an invalid applied commit witness", artifactPath);
   }
   const transaction = value.transaction;
-  const sessionGeneration = value.session_generation ?? value.sessionGeneration;
-  const sceneRevision = value.scene_revision ?? value.sceneRevision;
-  const rootEpoch = value.root_epoch ?? value.rootEpoch;
+  const sessionGeneration = value.sessionGeneration;
+  const sceneRevision = value.sceneRevision;
+  const rootEpoch = value.rootEpoch;
   const frame = value.frame;
   const columns = value.columns;
   const rows = value.rows;
-  const ansiSpansValue = value.ansi_spans ?? value.ansiSpans;
-  const motionWake = value.motion_wake_delay_micros ?? value.motionWakeDelayMicros;
+  const ansiSpansValue = value.ansiSpans;
+  const motionWake = value.motionWakeDelayMicros;
   if (
     typeof transaction !== "string" ||
     typeof sessionGeneration !== "string" ||
@@ -51,11 +51,7 @@ export function nativeAppliedCommit(
     geometryAssembler === undefined
       ? parseNativeGeometry(value.geometry, artifactPath, invalidArtifact)
       : geometryAssembler.apply(value.geometry, artifactPath, invalidArtifact);
-  const nativeFrame = nativeFrameSnapshot(
-    value.native_frame ?? value.nativeFrame,
-    artifactPath,
-    fetchFrame,
-  );
+  const nativeFrame = nativeFrameSnapshot(value.nativeFrame, artifactPath, fetchFrame);
   const ansiSpans =
     ansiSpansValue === undefined
       ? undefined
@@ -95,8 +91,8 @@ function nativeAnsiSpans(
       const row = candidate.row;
       const column = candidate.column;
       const width = candidate.width;
-      const start = candidate.start ?? candidate.byte_start;
-      const end = candidate.end ?? candidate.byte_end;
+      const start = candidate.start;
+      const end = candidate.end;
       if (
         !isSafeCount(row) ||
         !isSafeCount(column) ||

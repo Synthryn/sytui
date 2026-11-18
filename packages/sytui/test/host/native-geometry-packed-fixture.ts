@@ -1,5 +1,5 @@
 /**
- * Packs object-form geometry entries (the snake_case native wire) into the record tables the
+ * Packs object-form geometry entries (the camelCase native wire) into the record tables the
  * native event drain sends. Written from the layout documented on the native
  * `NativeGeometryPacked`, independently of the host decoder under test.
  */
@@ -18,7 +18,7 @@ function id(value: unknown): number[] {
 
 function target(value: unknown): number[] {
   const entry = record(value);
-  return [...id(entry.node), ...id(entry.generation), ...id(entry.native_node)];
+  return [...id(entry.node), ...id(entry.generation), ...id(entry.nativeNode)];
 }
 
 function rect(value: unknown): number[] {
@@ -27,65 +27,65 @@ function rect(value: unknown): number[] {
 }
 
 function placementWords(placement: Wire): number[] {
-  const anchor = record(placement.visible_child_anchor);
-  const extent = record(placement.scroll_extent);
-  const offset = record(placement.scroll_offset);
+  const anchor = record(placement.visibleChildAnchor);
+  const extent = record(placement.scrollExtent);
+  const offset = record(placement.scrollOffset);
   return [
     flag(0, present(placement.owner)) |
-      flag(1, present(placement.native_owner)) |
-      flag(2, present(placement.clipped_rect)) |
+      flag(1, present(placement.nativeOwner)) |
+      flag(2, present(placement.clippedRect)) |
       flag(3, placement.visible === true) |
-      flag(4, placement.is_overlay === true) |
+      flag(4, placement.isOverlay === true) |
       flag(5, placement.backdrop === true) |
-      flag(6, present(placement.modal_scope)) |
-      flag(7, present(placement.visible_child_anchor)),
+      flag(6, present(placement.modalScope)) |
+      flag(7, present(placement.visibleChildAnchor)),
     ...id(placement.node),
     ...id(placement.generation),
     ...id(placement.owner),
-    ...id(placement.native_node),
-    ...id(placement.native_owner),
+    ...id(placement.nativeNode),
+    ...id(placement.nativeOwner),
     ...rect(placement.rect),
-    ...rect(placement.content_rect),
-    ...rect(placement.clipped_rect),
+    ...rect(placement.contentRect),
+    ...rect(placement.clippedRect),
     Number(extent.width),
     Number(extent.height),
     Number(offset.columns),
     Number(offset.rows),
-    Number(placement.z_index),
-    Number(placement.source_order),
-    ...target(placement.modal_scope),
+    Number(placement.zIndex),
+    Number(placement.sourceOrder),
+    ...target(placement.modalScope),
     ...target(anchor.child),
-    Number(anchor.intra_child_row ?? 0),
-    Number(anchor.viewport_row ?? 0),
+    Number(anchor.intraChildRow ?? 0),
+    Number(anchor.viewportRow ?? 0),
   ];
 }
 
 function hitRegionWords(region: Wire, masks: number[]): number[] {
-  const offset = record(region.scroll_offset);
-  const mask = record(region.rounded_mask);
+  const offset = record(region.scrollOffset);
+  const mask = record(region.roundedMask);
   const data = mask.data instanceof Uint8Array ? [...mask.data] : [];
   masks.push(...data);
   return [
-    flag(0, present(region.clip_rect)) |
-      flag(1, present(region.owner_span)) |
+    flag(0, present(region.clipRect)) |
+      flag(1, present(region.ownerSpan)) |
       flag(2, region.visible === true) |
       flag(3, region.backdrop === true) |
-      flag(4, present(region.modal_scope)) |
-      flag(5, region.pointer_events === "none") |
+      flag(4, present(region.modalScope)) |
+      flag(5, region.pointerEvents === "none") |
       flag(6, region.disabled === true) |
-      flag(7, present(region.rounded_mask)),
+      flag(7, present(region.roundedMask)),
     ...target(region.target),
     ...target(region.owner),
     ...rect(region.rect),
-    ...rect(region.clip_rect),
-    ...rect(region.owner_span),
+    ...rect(region.clipRect),
+    ...rect(region.ownerSpan),
     Number(offset.columns),
     Number(offset.rows),
-    Number(region.paint_order),
-    ...target(region.modal_scope),
+    Number(region.paintOrder),
+    ...target(region.modalScope),
     ...rect(mask.bounds),
     Number(mask.depth ?? 0),
-    ...id(mask.shape_generation),
+    ...id(mask.shapeGeneration),
     data.length,
   ];
 }

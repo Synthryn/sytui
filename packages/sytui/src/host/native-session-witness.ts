@@ -24,7 +24,7 @@ export function nativeSemanticEvents(
   }
   return Object.freeze(
     value.map((event: unknown) => {
-      const nodeCount = isRecord(event) ? (event.node_count ?? event.nodeCount) : undefined;
+      const nodeCount = isRecord(event) ? event.nodeCount : undefined;
       if (
         !isRecord(event) ||
         event.kind !== "commit" ||
@@ -63,7 +63,7 @@ function nativeStyleDiagnostics(
   artifactPath: string,
   invalidArtifact: InvalidArtifact,
 ): NativeStyleDiagnostic[] {
-  const raw = event.styleDiagnostics ?? event.style_diagnostics;
+  const raw = event.styleDiagnostics;
   if (raw === undefined || raw === null) return [];
   if (!Array.isArray(raw)) {
     throw invalidArtifact("the artifact returned malformed style diagnostics", artifactPath);
@@ -80,7 +80,7 @@ function nativeStyleDiagnostic(
     throw invalidArtifact("the artifact returned a malformed style diagnostic", artifactPath);
   }
   const { handle, candidate, property, value, code, reason, remedy } = raw;
-  const programId = raw.programId ?? raw.program_id;
+  const programId = raw.programId;
   if (
     typeof handle !== "string" ||
     !isSafeCount(programId) ||
