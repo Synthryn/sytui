@@ -42,8 +42,7 @@ describe("terminal app render request series", () => {
     await request;
     // The invalidation did not end the event loop's turns: a timer still fires between frames.
     const before = renders();
-    await new Promise<void>((resolve) => setTimeout(resolve, 20));
-    expect(renders()).toBeGreaterThan(before);
+    await vi.waitFor(() => expect(renders()).toBeGreaterThan(before), { timeout: 2000 });
     await app.close();
   });
 

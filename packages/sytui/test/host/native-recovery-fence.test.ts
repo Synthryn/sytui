@@ -502,7 +502,7 @@ describe("native recovery fence", () => {
     expect(fence.queueSubmission(new Uint8Array(2), reason)).toBe(true);
 
     const resumed = fence.resume(token);
-    await new Promise<void>((resolve) => setTimeout(resolve, 5));
+    await new Promise<void>((resolve) => setImmediate(resolve));
     expect(order).toEqual(["start 1"]);
     releases[0]?.();
     await resumed;

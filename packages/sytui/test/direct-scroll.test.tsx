@@ -1,6 +1,6 @@
 /** @jsxImportSource sytui */
 import { createElement, useState, type ReactElement } from "react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { DirectScrollEvent, DirectScrollInfo } from "../src/react/index.ts";
 import { render, type RenderResult } from "../src/testing.ts";
 
@@ -204,7 +204,6 @@ describe("direct scrolling", () => {
     // The rows are re-keyed every 20 rows of scroll, as a virtual list swaps its window.
     const result = await mount(createElement(Remounting));
     await result.user.scroll(result.getByText("row01"), 150);
-    await new Promise((resolve) => setTimeout(resolve, 50));
-    expect(shown(result)[0]).toBe("row150");
+    await vi.waitFor(() => expect(shown(result)[0]).toBe("row150"));
   });
 });
