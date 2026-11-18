@@ -43,7 +43,6 @@ function routeState(className, exclusion, verdicts, approximation) {
 /** @type {readonly (readonly [(c: string, r: string, note: string, state: string) => boolean, string, string])[]} */
 const CAUSES = [
   [(c, r, note) => note.startsWith("Transforms "), "ENGINE", "SYTUI_LIMIT_ENGINE_TRANSFORM"],
-  [(c, r, note) => note.startsWith("Motion "), "UNKNOWN", "SYTUI_LIMIT_UNKNOWN_KITTY_MOTION"],
   [(c) => /^print:|^\[mask-type:/u.test(c), "HARD", "SYTUI_LIMIT_NO_TERMINAL_FEATURE"],
   [(c, r) => r === "cell" && /^(?:blur|backdrop-blur)/u.test(c), "HARD", "SYTUI_LIMIT_CELL_FILTER"],
   [(c, r) => r === "cell" && /^(?:mix-blend|isolate)/u.test(c), "HARD", "SYTUI_LIMIT_CELL_BLEND"],
@@ -135,7 +134,14 @@ export function supportRows(rows, cellVerdicts, kittyVerdicts, fidelityRows = []
       causes.length === 2 && causes[0][1] === causes[1][1]
         ? causes[0][1]
         : causes.map(([route, text]) => `${route}: ${text}`).join("; ");
-    return { category, className, cell, kitty, cause, note: notes.filter(Boolean).join(" ") };
+    return {
+      category,
+      className,
+      cell,
+      kitty,
+      cause,
+      note: notes.filter(Boolean).join(" "),
+    };
   });
 }
 
