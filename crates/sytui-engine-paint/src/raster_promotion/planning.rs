@@ -490,7 +490,7 @@ impl<'a> PlannerAnalysis<'a> {
                 for candidate in candidates.iter().copied() {
                     let enclosing = candidate.context != entry.context
                         && is_descendant(&self.order, candidate.context, entry.context, budget)?;
-                    if (candidate.before || !plain) && !(plain && enclosing) {
+                    if !plain || (candidate.before && !enclosing) {
                         shared.push(candidate);
                     }
                 }
