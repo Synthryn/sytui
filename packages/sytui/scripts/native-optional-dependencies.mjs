@@ -1,5 +1,5 @@
 // Source manifests carry no platform `optionalDependencies`: the `@sytui/native-<cell>` packages are
-// private and unpublished, so listing them breaks `npm ci`. They are injected at pack/stage time.
+// private and unpublished, so listing them breaks `pnpm install --frozen-lockfile`. They are injected at pack/stage time.
 
 export const NATIVE_DEPENDENT_PACKAGES = Object.freeze(["sytui"]);
 

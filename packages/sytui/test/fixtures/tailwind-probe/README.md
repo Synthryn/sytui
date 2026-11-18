@@ -51,7 +51,7 @@ definite container.
 From `packages/sytui`:
 
 ```sh
-npx vitest run test/tailwind-probe-matrix.test.tsx test/tailwind-probe-kitty.test.tsx
+pnpm exec vitest run test/tailwind-probe-matrix.test.tsx test/tailwind-probe-kitty.test.tsx
 ```
 
 `tailwind-probe-matrix.test.tsx` (cell route, `baseline.json`) and `tailwind-probe-kitty.test.tsx`
