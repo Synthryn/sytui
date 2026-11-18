@@ -199,6 +199,7 @@ export default {
     notes: [
       "The Label and description name and describe the `grid` of tags; each tag is a `row` with one `gridcell`.",
       "Roving focus: one tag is the Tab stop; remove buttons are off the Tab walk.",
+      "A tag and its remove button have a pointer target at least 48 px high (whole rows on the cell route), so the chip is a larger target than its text.",
     ],
   },
   source: `const Demo = () => (

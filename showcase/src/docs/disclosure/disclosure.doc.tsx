@@ -146,6 +146,7 @@ export default {
     notes: [
       "The trigger is a `button` with aria-expanded; the open panel is a `group` named by it.",
       "A collapsed panel is not mounted.",
+      "The trigger is a medium control (three rows, at least 48 px high); the whole header row is the pointer target.",
     ],
   },
   source: `const Demo = () => (

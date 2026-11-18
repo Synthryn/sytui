@@ -238,6 +238,7 @@ export default {
     states: ["checked", "disabled"],
     notes: [
       "Enter does not toggle, as in React Aria.",
+      "The drawn control is small; its pointer target is at least 48 by 48 CSS px (whole cells on the cell route), so a click in the rows or columns around it still counts.",
       "The accessibility contract carries a boolean checked: the mixed state publishes as unchecked (aria-checked stays mixed on the element).",
       "Invalid, read-only and required are styling states; the contract does not carry them.",
     ],

@@ -185,6 +185,7 @@ export default {
     states: ["checked", "disabled"],
     notes: [
       "Enter does not flip it, as in React Aria.",
+      "The drawn control is small; its pointer target is at least 48 by 48 CSS px (whole cells on the cell route), so a click in the rows or columns around it still counts.",
       "Read-only is a styling state; the accessibility contract does not carry it.",
     ],
   },

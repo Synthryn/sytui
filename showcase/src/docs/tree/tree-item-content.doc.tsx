@@ -8,7 +8,7 @@ const content =
   ({ hasChildItems, isExpanded, level }: TreeItemRenderProps) => (
     <>
       {hasChildItems ? (
-        <Button slot="chevron" className="flex">
+        <Button slot="chevron">
           <span className="text-xl">{isExpanded ? "▾" : "▸"}</span>
         </Button>
       ) : (
@@ -81,7 +81,7 @@ const content =
   ({ hasChildItems, isExpanded, level }: TreeItemRenderProps) => (
     <>
       {hasChildItems ? (
-        <Button slot="chevron" className="flex">
+        <Button slot="chevron">
           <span className="text-xl">{isExpanded ? "▾" : "▸"}</span>
         </Button>
       ) : (

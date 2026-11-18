@@ -191,6 +191,7 @@ export default {
       "A group with neither a Label nor aria-label is not published.",
       "The group publishes its `orientation` (vertical by default).",
       "Disabled radios are skipped by Tab and the arrow keys.",
+      "The drawn control is small; its pointer target is at least 48 by 48 CSS px (whole cells on the cell route), so a click in the rows or columns around it still counts.",
     ],
   },
   source: `const Demo = () => (
