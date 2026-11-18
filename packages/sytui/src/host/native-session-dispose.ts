@@ -12,14 +12,14 @@ export function disposeNativeSessionWithRetry(
   session: { dispose(): void },
   windowMs: number = DISPOSE_RETRY_WINDOW_MS,
 ): void {
-  const deadline = Date.now() + windowMs;
+  const deadline = performance.now() + windowMs;
   const pause = new Int32Array(new SharedArrayBuffer(4));
   for (;;) {
     try {
       session.dispose();
       return;
     } catch (error: unknown) {
-      if (!isNativeIncompleteDisposal(error) || Date.now() >= deadline) throw error;
+      if (!isNativeIncompleteDisposal(error) || performance.now() >= deadline) throw error;
       Atomics.wait(pause, 0, 0, DISPOSE_RETRY_PAUSE_MS);
     }
   }

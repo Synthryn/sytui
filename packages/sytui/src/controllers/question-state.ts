@@ -27,10 +27,7 @@ export function createQuestionState(
 }
 
 export function defaultQuestionInstanceToken(): string {
-  if (typeof globalThis.crypto?.randomUUID === "function") {
-    return `question-${globalThis.crypto.randomUUID()}`;
-  }
-  return `question-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+  return `question-${globalThis.crypto.randomUUID()}`;
 }
 
 export function disposeQuestionState(state: QuestionQueueState): void {

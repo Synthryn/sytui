@@ -36,10 +36,10 @@ export function nativeBackpressureWait(): {
   readonly expired: () => boolean;
   readonly wait: () => Promise<void>;
 } {
-  const deadline = Date.now() + BACKPRESSURE_WAIT_LIMIT_MS;
+  const deadline = performance.now() + BACKPRESSURE_WAIT_LIMIT_MS;
   let delay = BACKPRESSURE_FIRST_DELAY_MS;
   return {
-    expired: () => Date.now() >= deadline,
+    expired: () => performance.now() >= deadline,
     wait: () => {
       const current = delay;
       delay = Math.min(delay * 2, BACKPRESSURE_MAX_DELAY_MS);

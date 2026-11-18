@@ -97,10 +97,7 @@ let tokenNamespaceSequence = 0n;
 
 export function defaultTokenNamespace(): string {
   const sequence = (tokenNamespaceSequence++).toString(36);
-  if (typeof globalThis.crypto?.randomUUID === "function") {
-    return `${sequence}-${globalThis.crypto.randomUUID()}`;
-  }
-  return `${sequence}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+  return `${sequence}-${globalThis.crypto.randomUUID()}`;
 }
 
 export function safeTokenFactory(factory: () => string): unknown {

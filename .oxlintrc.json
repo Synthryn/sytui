@@ -66,6 +66,20 @@
       { "name": "setImmediate", "message": "Start timers through src/runtime/timers.ts." },
       { "name": "clearImmediate", "message": "Start timers through src/runtime/timers.ts." }
     ],
+    "no-restricted-properties": [
+      "error",
+      {
+        "object": "Date",
+        "property": "now",
+        "message": "Read the wall clock through an injected clock; deadlines use performance.now()."
+      },
+      {
+        "object": "Math",
+        "property": "random",
+        "message": "Use crypto.randomUUID() for identifiers."
+      }
+    ],
+    "node/no-process-env": "error",
     "preserve-caught-error": "error",
     "react/rules-of-hooks": "error",
     "react/exhaustive-deps": "error",
@@ -118,6 +132,186 @@
         "**/private-showcase/**"
       ],
       "rules": { "no-restricted-globals": "off" }
+    },
+    {
+      "files": [
+        "**/src/env/env.ts",
+        "**/*.config.ts",
+        "vitest.base.ts",
+        "**/test/**",
+        "**/scripts/**",
+        "qualification/**",
+        "**/showcase/**",
+        "**/private-showcase/**"
+      ],
+      "rules": { "node/no-process-env": "off" }
+    },
+    {
+      "files": [
+        "**/test/**",
+        "**/scripts/**",
+        "qualification/**",
+        "**/showcase/**",
+        "**/private-showcase/**"
+      ],
+      "rules": { "no-restricted-properties": "off" }
+    },
+    {
+      "files": ["**/src/env/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "**/runtime/**",
+                  "**/spec/**",
+                  "**/core/**",
+                  "**/controllers/**",
+                  "**/jsx/**",
+                  "**/host/**",
+                  "**/react/**"
+                ],
+                "message": "The env area may import only: nothing (scripts/check/dependency-edges.json)."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["**/src/runtime/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "**/env/**",
+                  "**/spec/**",
+                  "**/core/**",
+                  "**/controllers/**",
+                  "**/jsx/**",
+                  "**/host/**",
+                  "**/react/**"
+                ],
+                "message": "The runtime area may import only: nothing (scripts/check/dependency-edges.json)."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["**/src/spec/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "**/env/**",
+                  "**/core/**",
+                  "**/controllers/**",
+                  "**/jsx/**",
+                  "**/host/**",
+                  "**/react/**"
+                ],
+                "message": "The spec area may import only: runtime (scripts/check/dependency-edges.json)."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["**/src/core/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "**/env/**",
+                  "**/controllers/**",
+                  "**/jsx/**",
+                  "**/host/**",
+                  "**/react/**"
+                ],
+                "message": "The core area may import only: runtime, spec (scripts/check/dependency-edges.json)."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["**/src/controllers/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["**/env/**", "**/spec/**", "**/jsx/**", "**/host/**", "**/react/**"],
+                "message": "The controllers area may import only: core, runtime (scripts/check/dependency-edges.json)."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["**/src/jsx/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["**/env/**", "**/controllers/**", "**/host/**", "**/react/**"],
+                "message": "The jsx area may import only: core, runtime, spec (scripts/check/dependency-edges.json)."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["**/src/host/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["**/controllers/**", "**/react/**"],
+                "message": "The host area may import only: core, env, jsx, runtime, spec (scripts/check/dependency-edges.json)."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["**/src/react/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["**/spec/**", "**/core/**", "**/controllers/**", "**/host/**"],
+                "message": "The react area may import only: env, jsx, runtime (scripts/check/dependency-edges.json)."
+              }
+            ]
+          }
+        ]
+      }
     },
     {
       "files": [
