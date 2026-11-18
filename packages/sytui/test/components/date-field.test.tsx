@@ -53,7 +53,12 @@ const shown = (view: Mounted): string =>
   view
     .frame()
     .split("\n")
-    .map((line) => line.replaceAll(/[\u2500-\u257f]/gu, " ").trim().replaceAll("\u202f", " "))
+    .map((line) =>
+      line
+        .replaceAll(/[\u2500-\u257f]/gu, " ")
+        .trim()
+        .replaceAll("\u202f", " "),
+    )
     .find((line) => line !== "") ?? "";
 
 /** Presses the cell of the first character of `text` on screen (segments share a text run). */
