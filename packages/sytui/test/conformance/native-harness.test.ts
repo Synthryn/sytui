@@ -8,6 +8,7 @@ import {
   type NativeTestHarness,
 } from "../support/conformance/index.ts";
 import type { NativeAppliedCommit, NativeCommitContext } from "../../src/host/index.ts";
+import { NATIVE_WIRE_PROTOCOL_REVISION } from "../../src/spec/generated/native-wire.ts";
 
 function u64(value: number): number[] {
   const bytes: number[] = [];
@@ -89,9 +90,9 @@ function rootBatch(transaction: number): Uint8Array {
     0x59,
     0x54,
     0x4d,
+    NATIVE_WIRE_PROTOCOL_REVISION.major,
     0,
-    0,
-    1,
+    NATIVE_WIRE_PROTOCOL_REVISION.minor,
     0,
     2,
     0,
@@ -111,9 +112,9 @@ function childBatch(transaction: number): Uint8Array {
     0x59,
     0x54,
     0x4d,
+    NATIVE_WIRE_PROTOCOL_REVISION.major,
     0,
-    0,
-    1,
+    NATIVE_WIRE_PROTOCOL_REVISION.minor,
     0,
     3,
     0,
@@ -179,9 +180,9 @@ function denseChildBatch(
     0x59,
     0x54,
     0x4d,
+    NATIVE_WIRE_PROTOCOL_REVISION.major,
     0,
-    0,
-    1,
+    NATIVE_WIRE_PROTOCOL_REVISION.minor,
     0,
     update ? 2 : 3,
     0,
