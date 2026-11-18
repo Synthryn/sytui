@@ -635,6 +635,7 @@ impl LayoutMapper {
                 | "fontWeight"
                 | "fontFamily"
                 | "fontSize"
+                | "fontPx"
                 | "textPolicy" => {}
                 _ => {
                     return Err(LayoutMappingError::invalid(format!(
@@ -703,7 +704,7 @@ impl LayoutMapper {
         node.text = policy.is_authored().then(|| LayoutText {
             content: Arc::from(""),
             policy,
-            size: display_size(styles),
+            size: self.layout_size(styles),
         });
         if let (Some(minimum), Some(maximum)) = (node.min_width, node.max_width) {
             if minimum > maximum {

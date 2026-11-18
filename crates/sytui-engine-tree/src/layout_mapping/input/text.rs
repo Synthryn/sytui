@@ -188,6 +188,32 @@ pub(crate) fn display_size(styles: &BTreeMap<String, PropertyValue>) -> u32 {
     }
 }
 
+/// CSS pixels of base text (`text-base`, and text with no size), drawn at the cell's own size.
+const BASE_FONT_PX: i64 = 16;
+/// Glyph growth per CSS pixel above base: `text-xl` (20px) stays 1.2x so its ink fits the row.
+const GLYPH_GROWTH_PER_PX: f32 = 0.05;
+
+/// Height of the glyphs a node's text draws, in cell heights, on the pixel route. Display
+/// sizes (`text-2xl` and up) are whole cells; `text-xs` to `text-xl` stay inside one row and
+/// scale from the cell: `px / 16` below base, then a fixed growth that never exceeds the row.
+pub(crate) fn glyph_scale(styles: &BTreeMap<String, PropertyValue>) -> f32 {
+    let size = display_size(styles);
+    if size > 1 {
+        return size as f32;
+    }
+    match styles.get("fontPx") {
+        Some(PropertyValue::Integer(px)) => {
+            let px = (*px).clamp(1, 23);
+            if px <= BASE_FONT_PX {
+                px as f32 / BASE_FONT_PX as f32
+            } else {
+                1.0 + (px - BASE_FONT_PX) as f32 * GLYPH_GROWTH_PER_PX
+            }
+        }
+        _ => 1.0,
+    }
+}
+
 fn parse_white_space(value: &str) -> Result<LayoutWhiteSpace, LayoutMappingError> {
     Ok(match value {
         "normal" => LayoutWhiteSpace::Normal,
@@ -244,4 +270,31 @@ fn parse_word_break(value: &str) -> Result<LayoutWordBreak, LayoutMappingError> 
         "keep-all" => LayoutWordBreak::KeepAll,
         _ => return Err(LayoutMappingError::invalid(format!("unsupported word-break {value:?}"))),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn scale(size: i64, px: Option<i64>) -> f32 {
+        let mut styles = BTreeMap::from([("fontSize".to_owned(), PropertyValue::Integer(size))]);
+        styles.extend(px.map(|px| ("fontPx".to_owned(), PropertyValue::Integer(px))));
+        glyph_scale(&styles)
+    }
+
+    #[test]
+    fn glyph_scale_strictly_increases_from_xs_to_2xl_and_base_is_the_cell_size() {
+        let scales = [
+            scale(1, Some(12)),
+            scale(1, Some(14)),
+            scale(1, None),
+            scale(1, Some(18)),
+            scale(1, Some(20)),
+            scale(2, None),
+        ];
+        assert!(scales.windows(2).all(|pair| pair[0] < pair[1]), "{scales:?}");
+        assert!((scales[2] - 1.0).abs() < f32::EPSILON);
+        // Up to xl the glyph stays inside the row it shares with the cell grid.
+        assert!(scales[4] <= 1.25, "{scales:?}");
+    }
 }

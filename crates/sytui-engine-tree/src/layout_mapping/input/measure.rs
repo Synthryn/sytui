@@ -6,6 +6,12 @@ use super::{
 };
 
 impl LayoutMapper {
+    /// Cells a text cell spans in layout: the display size on the pixel route, always 1 on the
+    /// cell route, which cannot draw larger glyphs and must not clip a layout sized for them.
+    pub(super) fn layout_size(&self, styles: &BTreeMap<String, PropertyValue>) -> u32 {
+        if self.display_fonts.is_some() { display_size(styles) } else { 1 }
+    }
+
     pub(super) fn measured_intrinsic(
         &self,
         id: NodeId,
@@ -156,7 +162,7 @@ impl LayoutMapper {
         let height = u32::try_from(height).map_err(|_| {
             LayoutMappingError::limit("text measurement height exceeds native bounds")
         })?;
-        let size = display_size(&node.styles);
+        let size = self.layout_size(&node.styles);
         let width = self.display_width(node, text).unwrap_or_else(|| width.saturating_mul(size));
         Ok(Some(MeasuredIntrinsic {
             size: LayoutSize { width, height: height.saturating_mul(size) },

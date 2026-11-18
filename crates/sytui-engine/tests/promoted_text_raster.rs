@@ -423,8 +423,15 @@ fn display_typography_makes_only_its_own_text_pixels() {
     );
 }
 
-/// A card sized by its own text, drawn at `size` cells per text cell.
+/// A card sized by its own text, drawn at `size` cells per text cell on the pixel route.
 fn heading(label: &str, size: i64, extra: &[(&str, PropertyValue)]) -> Engine {
+    let mut engine = heading_on_cells(label, size, extra);
+    engine.set_cell_pixel_metrics(Some(PixelDimensions::try_new(CELL.0, CELL.1).expect("cell")));
+    engine
+}
+
+/// The same card laid out on the cell route.
+fn heading_on_cells(label: &str, size: i64, extra: &[(&str, PropertyValue)]) -> Engine {
     let mut styles = vec![
         white(),
         ("width", text("auto")),
@@ -448,7 +455,8 @@ fn card_cells(engine: &mut Engine) -> (u32, u32) {
 #[test]
 fn a_display_size_reserves_its_rows_and_columns_and_is_drawn_that_tall() {
     let mut engine = heading("Hello", 2, &[]);
-    assert_eq!(card_cells(&mut engine), (10, 2), "each of five text cells is two cells square");
+    // The sans face is proportional: the card is as wide as the shaped ink needs.
+    assert_eq!(card_cells(&mut engine), (8, 2), "two rows tall, as wide as its shaped ink");
 
     let frame = frame(&mut engine);
     let ink = ink_box(text_surface(&frame)).expect("the surface draws the label");
@@ -506,6 +514,108 @@ fn on_the_pixel_route_a_display_size_reserves_the_width_of_its_shaped_ink() {
 
 #[test]
 fn on_the_cell_route_a_display_size_still_reserves_a_column_per_character() {
-    let mut engine = heading("iiii", 2, &[]);
-    assert_eq!(card_cells(&mut engine), (8, 2));
+    // The cell route cannot draw larger glyphs, so no size changes the layout.
+    let mut engine = heading_on_cells("iiii", 2, &[]);
+    assert_eq!(card_cells(&mut engine), (4, 1));
+}
+
+/// The Tailwind sizes as `(class, fontSize cells, fontPx)`; `fontPx` is retained only for
+/// one-row sizes other than base.
+const SIZES: [(&str, i64, Option<i64>); 6] = [
+    ("text-xs", 1, Some(12)),
+    ("text-sm", 1, Some(14)),
+    ("text-base", 1, None),
+    ("text-lg", 1, Some(18)),
+    ("text-xl", 1, Some(20)),
+    ("text-2xl", 2, None),
+];
+
+fn sized(label: &str, cells: i64, px: Option<i64>, pixel_route: bool) -> Engine {
+    let extra: Vec<_> = px.map(|px| ("fontPx", PropertyValue::Integer(px))).into_iter().collect();
+    if pixel_route { heading(label, cells, &extra) } else { heading_on_cells(label, cells, &extra) }
+}
+
+#[test]
+fn on_the_cell_route_no_text_size_changes_the_layout() {
+    for (class, cells, px) in SIZES {
+        let mut engine = sized("Hello", cells, px, false);
+        assert_eq!(card_cells(&mut engine), (5, 1), "{class}");
+    }
+}
+
+#[test]
+fn on_the_pixel_route_text_sizes_keep_the_row_up_to_xl_and_draw_strictly_larger_glyphs() {
+    let mut inks = Vec::new();
+    for (class, cells, px) in SIZES {
+        let mut engine = sized("Hello", cells, px, true);
+        let (width, height) = card_cells(&mut engine);
+        if cells == 1 {
+            assert_eq!((width, height), (5, 1), "{class}: row and column grid are unchanged");
+        }
+        let Some(_) = px.or((cells > 1).then_some(0)) else { continue };
+        let frame = frame(&mut engine);
+        let (left, top, right, bottom) =
+            ink_box(text_surface(&frame)).expect("the surface draws the label");
+        assert!(bottom <= height * CELL.1 && right <= width * CELL.0, "{class}: ink clips");
+        inks.push((class, (bottom - top, right - left)));
+    }
+    // text-base is plain cell text and has no surface; the other five are pixels.
+    for pair in inks.windows(2) {
+        let [(smaller, a), (larger, b)] = pair else { unreachable!() };
+        // Glyphs sit on the fixed column grid, so the ink width may tie; the height may not.
+        assert!(b.0 > a.0 && b.1 >= a.1, "{larger} {b:?} is not larger than {smaller} {a:?}");
+    }
+    assert_eq!(inks.len(), 5);
+}
+
+/// The card with a Tailwind elevation-scale shadow: `(offset y, blur)` logical pixels.
+fn shadowed_card(y: i32, blur: u32) -> Engine {
+    let shadow = sytui_protocol::StyleShadowValue::new(
+        0,
+        y,
+        blur,
+        0,
+        sytui_protocol::StylePaintColor::Rgba { red: 0, green: 0, blue: 0, alpha: 0x80 },
+    )
+    .expect("shadow");
+    let mut engine = card(&[("shadow", PropertyValue::Shadow(Some(shadow)))]);
+    engine.set_cell_pixel_metrics(Some(PixelDimensions::try_new(CELL.0, CELL.1).expect("cell")));
+    engine
+}
+
+#[test]
+fn shadow_presets_are_blurred_offset_layers_on_the_pixel_route_that_grow_with_the_preset() {
+    // The 12x3 card covers (0, 0) to (96, 48) device pixels.
+    let (card_right, card_bottom) = (12 * CELL.0 as i32, 3 * CELL.1 as i32);
+    let mut areas = Vec::new();
+    for (preset, y, blur) in [("sm", 1, 3), ("md", 4, 8), ("lg", 8, 16), ("xl", 12, 24)] {
+        let mut engine = shadowed_card(y, blur);
+        let frame = frame(&mut engine);
+        let [placement] = frame.graphics().placements() else {
+            panic!("{preset}: one shadow layer: {:?}", frame.graphics().placements());
+        };
+        let layer = placement.destination();
+        assert!(
+            layer.x < 0 && layer.x + layer.width as i32 > card_right,
+            "{preset}: the blur reaches past the card's sides: {layer:?}"
+        );
+        assert!(
+            layer.y + layer.height as i32 > card_bottom,
+            "{preset}: the offset moves it below the card: {layer:?}"
+        );
+        // Just under the card's bottom edge the layer is translucent: a blur, not a solid fill.
+        let resource = frame.graphics().resources().first().expect("shadow layer");
+        let alpha = pixel(
+            resource,
+            u32::try_from(card_right / 2 - layer.x).expect("x"),
+            u32::try_from(card_bottom + 2 - layer.y).expect("y"),
+        )[3];
+        assert!(alpha > 0 && alpha < 0x80, "{preset}: blurred alpha {alpha}");
+        areas.push(layer.width * layer.height);
+    }
+    assert!(areas.windows(2).all(|pair| pair[0] <= pair[1]) && areas[0] < areas[3], "{areas:?}");
+    // No shadow, no layer.
+    let mut plain = card(&[]);
+    plain.set_cell_pixel_metrics(Some(PixelDimensions::try_new(CELL.0, CELL.1).expect("cell")));
+    assert!(frame(&mut plain).graphics().placements().is_empty());
 }

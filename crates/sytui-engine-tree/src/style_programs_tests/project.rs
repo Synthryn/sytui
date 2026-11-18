@@ -270,6 +270,17 @@ fn font_size_and_family_project_onto_the_display_size_and_the_bundled_face() {
             "{pixels}px"
         );
     }
+    // One-row sizes keep their pixel size for the pixel route; base and display sizes do not.
+    for (pixels, retained) in
+        [(12.0, Some(12)), (14.0, Some(14)), (16.0, None), (20.0, Some(20)), (24.0, None)]
+    {
+        let projection = project_winners([declaration("font-size", px(pixels))].iter());
+        assert_eq!(
+            projection.styles.get("fontPx"),
+            retained.map(PropertyValue::Integer).as_ref(),
+            "{pixels}px"
+        );
+    }
     for (list, face) in [
         ("ui-monospace, SFMono-Regular, Menlo, \"Courier New\", monospace", "mono"),
         ("ui-sans-serif, system-ui, sans-serif, \"Apple Color Emoji\"", "sans"),

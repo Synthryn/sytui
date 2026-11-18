@@ -150,16 +150,32 @@ fn outline_px(value: &LoweredValue) -> Option<i64> {
 /// `text-2xl` through `text-9xl`.
 const DISPLAY_SIZE_STEPS: [f64; 8] = [24.0, 30.0, 36.0, 48.0, 60.0, 72.0, 96.0, 128.0];
 
-/// Display size in whole cells of a `font-size`: the retained text is drawn that many rows
-/// tall, and anything below `text-2xl` is ordinary one-cell text.
-fn font_size_cells(value: &LoweredValue) -> Option<i64> {
+/// CSS pixels of a `font-size` the projection can resolve without geometry; `%` and viewport
+/// terms need the parent size or the viewport and are dropped.
+fn font_size_px(value: &LoweredValue) -> Option<f64> {
     let LoweredValue::Length(Length::Expr(LengthExpr::Sum(sum))) = value else { return None };
     if sum.percent != 0.0 || sum.vw != 0.0 || sum.vh != 0.0 {
         return None;
     }
-    let px = sum.px + sum.em * 16.0;
+    Some(sum.px + sum.em * 16.0)
+}
+
+/// Display size in whole cells of a font size: the retained text is drawn that many rows
+/// tall, and anything below `text-2xl` stays in one cell (its glyph size is `fontPx`).
+fn font_size_cells(px: f64) -> i64 {
     let steps = (2..).zip(DISPLAY_SIZE_STEPS).take_while(|(_, step)| px >= *step);
-    Some(steps.last().map_or(1, |(cells, _)| cells))
+    steps.last().map_or(1, |(cells, _)| cells)
+}
+
+/// Whole pixels of a one-row font size that is not the base size, the glyph size the pixel
+/// route scales from the cell; `None` for base and display sizes.
+fn one_row_font_px(px: f64) -> Option<i64> {
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "clamped to the one-row pixel range before the cast"
+    )]
+    let whole = px.clamp(1.0, 23.0).round() as i64;
+    (font_size_cells(px) == 1 && whole != 16).then_some(whole)
 }
 
 /// The bundled face a `font-family` list names: its first generic family decides, since the
@@ -481,8 +497,13 @@ pub fn project_winners<'a>(winners: impl Iterator<Item = &'a LoweredDeclaration>
                 }
                 _ => None,
             },
-            LoweredValue::Length(_) if key == "font-size" => font_size_cells(&declaration.value)
-                .map(|cells| ("fontSize", PropertyValue::Integer(cells))),
+            LoweredValue::Length(_) if key == "font-size" => {
+                let px = font_size_px(&declaration.value);
+                if let Some(whole) = px.and_then(one_row_font_px) {
+                    out.styles.insert("fontPx".to_owned(), PropertyValue::Integer(whole));
+                }
+                px.map(|px| ("fontSize", PropertyValue::Integer(font_size_cells(px))))
+            }
             LoweredValue::Length(length) => length_key(key).zip(text(length_text(length))),
             LoweredValue::Color(color) => match (key, color) {
                 ("color", Color::Rgba(rgba)) => text(rgba_text(*rgba)).map(|v| ("foreground", v)),

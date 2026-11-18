@@ -16,7 +16,9 @@ use tiny_skia::Mask;
 
 use crate::RasterCanvas;
 use crate::frame_pipeline::{CellSidecar, build_cell_sidecar, text_frame_for_node};
-use crate::layout_mapping::{LayoutMapper, display_size, proportional_display_request, text_cells};
+use crate::layout_mapping::{
+    LayoutMapper, display_size, glyph_scale, proportional_display_request, text_cells,
+};
 use crate::{
     AnsiColor, AnsiStyleTable, EngineError, EngineState, FontFamily, FontRequest, FontSystem,
     FramePipelineError, FramePipelineOptions, GlyphAtlas, LayoutPlacement, LayoutResult,
@@ -217,7 +219,7 @@ pub(crate) fn font_request(
 }
 
 /// Whether the node's text uses typography terminal cells cannot draw: a
-/// family, a display size, or a weight other than the regular and bold cells
+/// family, a display size, a one-row size other than base, or a weight other than the regular and bold cells
 /// already show.
 pub(super) fn has_display_typography(node: &crate::node::RetainedNode) -> bool {
     let weight = matches!(
@@ -228,7 +230,7 @@ pub(super) fn has_display_typography(node: &crate::node::RetainedNode) -> bool {
         node.styles.get("fontFamily"),
         Some(PropertyValue::Text(name)) if name.as_str() != "sans"
     );
-    weight || family || display_size(&node.styles) > 1
+    weight || family || display_size(&node.styles) > 1 || glyph_scale(&node.styles) != 1.0
 }
 
 /// Whether terminal cells could not show this text exactly, so a surface that
@@ -448,7 +450,10 @@ impl<'a> TextRaster<'a> {
                 FramePipelineError::Engine(EngineError::invalid_input(error.to_string()))
             })?;
         let proportional = proportional_display_request(node).is_some();
-        for run in runs(&frame) {
+        // One-row sizes keep the column grid: each grapheme is drawn alone, centered in its
+        // own cells at the scaled size, instead of a run squeezed back to its cells' width.
+        let scale = if paint.size == 1 { glyph_scale(&node.styles) } else { 1.0 };
+        for run in if scale == 1.0 { runs(&frame) } else { cell_runs(&frame) } {
             let shape = |system: &mut FontSystem, size: f32| {
                 system.shape(&run.text, &paint.request, size, &[]).map_err(|error| {
                     FramePipelineError::Engine(EngineError::invalid_input(error.to_string()))
@@ -463,7 +468,7 @@ impl<'a> TextRaster<'a> {
                 fitted_size(system, &paint.request, nominal, &run.text).map_err(|error| {
                     FramePipelineError::Engine(EngineError::invalid_input(error.to_string()))
                 })?
-            };
+            } * scale;
             let mut shaped = shape(system, fitted)?;
             // The face is proportional, the cells are not: a run never draws
             // wider than the cells that hold (and conceal) its text, so its
@@ -472,6 +477,11 @@ impl<'a> TextRaster<'a> {
             let column = i64::try_from(run.column).unwrap_or(0);
             let left = i64::from(anchor.bounds.x) + column * cell_width;
             let mut room = (f32::saturating_from(run.width)) * (f32::saturating_from(cell_width));
+            let mut inset = 0;
+            if scale != 1.0 {
+                inset = i64::saturating_from(((room - wide) / 2.0).round());
+                room = wide;
+            }
             if proportional {
                 // Its box is its shaped width, not a cell per character.
                 room = f32::saturating_from(
@@ -505,7 +515,7 @@ impl<'a> TextRaster<'a> {
                 + shaped.ascent() * device_scale;
             canvas.draw_text(
                 &image,
-                i32::try_from(left).unwrap_or(i32::MAX).saturating_add(image.origin_x),
+                i32::try_from(left + inset).unwrap_or(i32::MAX).saturating_add(image.origin_x),
                 (i32::saturating_from(baseline.round())).saturating_add(image.origin_y),
                 mask,
             );
@@ -521,6 +531,21 @@ struct Run {
     /// Terminal cells the run covers.
     width: usize,
     text: String,
+}
+
+/// The frame's graphemes, one run each, in row and column order.
+fn cell_runs(frame: &TextFrame) -> Vec<Run> {
+    let mut spans: Vec<_> = frame.spans().iter().collect();
+    spans.sort_by_key(|span| (span.row(), span.column()));
+    spans
+        .into_iter()
+        .map(|span| Run {
+            row: span.row(),
+            column: span.column(),
+            width: span.width(),
+            text: span.text().to_owned(),
+        })
+        .collect()
 }
 
 /// The frame's graphemes joined into contiguous runs per row.
