@@ -149,6 +149,7 @@ export const NATIVE_WIRE_METADATA = Object.freeze({
     } as const),
   } as const),
 } as const);
+export type NativeWireMetadata = typeof NATIVE_WIRE_METADATA;
 
 export const NATIVE_WIRE_CORE_CONTRACT_ID = NATIVE_WIRE_METADATA.source.core.contractId;
 export const NATIVE_WIRE_CORE_REVISION = NATIVE_WIRE_METADATA.source.core.revision;
@@ -170,3 +171,14 @@ export const NATIVE_WIRE_EVENT_MAGIC = Object.freeze([83, 89, 84, 69] as const);
 export const NATIVE_WIRE_MUTATION_TAG_VALUES = Object.freeze([
   1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26,
 ] as const);
+export const NATIVE_WIRE_EVENT_TAG_VALUES = Object.freeze([1, 2, 3, 4, 5, 6, 7] as const);
+
+export type NativeWireCoreRevision = typeof NATIVE_WIRE_CORE_REVISION;
+export type NativeWireRevision = typeof NATIVE_WIRE_REVISION;
+export type NativeWireSpecRevision = typeof NATIVE_WIRE_SPEC_REVISION;
+export type NativeWireProtocolRevision = typeof NATIVE_WIRE_PROTOCOL_REVISION;
+export type NativeWireMutationName = keyof typeof NATIVE_WIRE_MUTATION_TAGS;
+export type NativeWireEventName = keyof typeof NATIVE_WIRE_EVENT_TAGS;
+export type NativeWireLimitName = keyof typeof NATIVE_WIRE_LIMITS;
+export type NativeWireCompatibilityVector = (typeof NATIVE_WIRE_COMPATIBILITY_VECTORS)[number];
+export type NativeWireVectorId = (typeof NATIVE_WIRE_COMPATIBILITY_VECTORS)[number]["id"];
