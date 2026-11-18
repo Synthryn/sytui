@@ -121,13 +121,7 @@ export function createInteractionFinalization(): {
   readonly promise: Promise<void>;
   readonly resolve: () => void;
 } {
-  let resolveFinalization: (() => void) | undefined;
-  const promise = new Promise<void>((resolve) => {
-    resolveFinalization = resolve;
-  });
-  if (resolveFinalization === undefined)
-    throw new Error("render finalization barrier was not initialized");
-  return { promise, resolve: resolveFinalization };
+  return Promise.withResolvers<void>();
 }
 
 export function requestInteractionClose<Value>(

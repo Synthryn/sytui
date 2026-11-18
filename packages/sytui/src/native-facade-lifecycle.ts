@@ -30,9 +30,9 @@ export function attachNativeFacade<State>(
   let resolveRunStart: (() => void) | null = null;
   const beginRun = (): void => {
     if (activeRuns === 0) {
-      runStartBarrier = new Promise<void>((resolve) => {
-        resolveRunStart = resolve;
-      });
+      const barrier = Promise.withResolvers<void>();
+      runStartBarrier = barrier.promise;
+      resolveRunStart = barrier.resolve;
     }
     activeRuns += 1;
   };

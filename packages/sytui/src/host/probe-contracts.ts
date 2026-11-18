@@ -261,25 +261,14 @@ export function observeOperation<Value>(
 }
 
 export function deferredOperation<Value>(): DeferredOperation<Value> {
-  let resolveOperation: ((value: Value) => void) | undefined;
-  const promise = new Promise<Value>((resolve) => {
-    resolveOperation = resolve;
-  });
-  return {
-    promise,
-    resolve(value) {
-      if (resolveOperation === undefined) throw new Error("missing deferred operation resolver");
-      resolveOperation(value);
-    },
-  };
+  const { promise, resolve } = Promise.withResolvers<Value>();
+  return { promise, resolve };
 }
 
 export const defaultLifecycleScheduler: ProbeLifecycleScheduler = Object.freeze({
   schedule(timeoutMs: number): ProbeLifecycleTimer {
-    let timer: Timer | null = null;
-    const expired = new Promise<void>((resolve) => {
-      timer = startTimer(resolve, timeoutMs);
-    });
+    const { promise: expired, resolve } = Promise.withResolvers<void>();
+    let timer: Timer | null = startTimer(resolve, timeoutMs);
     return Object.freeze({
       expired,
       cancel() {

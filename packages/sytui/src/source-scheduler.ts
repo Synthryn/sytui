@@ -174,10 +174,10 @@ class SourceSchedulerRuntime implements SytuiSourceScheduler {
   whenIdle(): Promise<void> {
     if (!this.pending) return Promise.resolve();
     if (this.#idleOperation !== null) return this.#idleOperation;
-    this.#idleOperation = new Promise<void>((resolve) => {
-      this.#resolveIdle = resolve;
-    });
-    return this.#idleOperation;
+    const idle = Promise.withResolvers<void>();
+    this.#idleOperation = idle.promise;
+    this.#resolveIdle = idle.resolve;
+    return idle.promise;
   }
 
   dispose(): void {

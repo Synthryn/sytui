@@ -644,13 +644,6 @@ function createSelectionPaintJob(): Readonly<{
   readonly resolve: () => void;
   readonly reject: (cause: unknown) => void;
 }> {
-  let resolveJob: (() => void) | undefined;
-  let rejectJob: ((cause: unknown) => void) | undefined;
-  const promise = new Promise<void>((resolve, reject) => {
-    resolveJob = resolve;
-    rejectJob = reject;
-  });
-  if (resolveJob === undefined || rejectJob === undefined)
-    throw new Error("native selection paint job callbacks are unavailable");
-  return Object.freeze({ promise, resolve: resolveJob, reject: rejectJob });
+  const { promise, resolve, reject } = Promise.withResolvers<void>();
+  return Object.freeze({ promise, resolve, reject });
 }

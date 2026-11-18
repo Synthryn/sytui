@@ -202,12 +202,9 @@ class DevRunner {
     this.#log = options.log ?? ((line: string) => void process.stderr.write(`${line}\n`));
     this.#entry = resolvePath(this.#cwd, options.entry);
     this.#outDirectory = join(dirname(this.#entry), OUT_DIRECTORY);
-    let finish: ((code: number) => void) | undefined;
-    this.done = new Promise<number>((resolve) => {
-      finish = resolve;
-    });
-    if (finish === undefined) throw new Error("sytui dev: promise executor did not run");
-    this.finish = finish;
+    const exit = Promise.withResolvers<number>();
+    this.done = exit.promise;
+    this.finish = exit.resolve;
   }
 
   begin(): void {
@@ -272,15 +269,15 @@ class DevRunner {
     const current = this.#child;
     this.#child = null;
     if (current === null || current.exitCode !== null || current.signalCode !== null) return;
-    await new Promise<void>((resolve) => {
-      const force = startTimer(() => current.kill("SIGKILL"), KILL_GRACE_MS);
-      current.once("exit", () => {
-        force.cancel();
-        resolve();
-      });
-      // SIGTERM lets the app restore the terminal before it exits.
-      current.kill("SIGTERM");
+    const exited = Promise.withResolvers<void>();
+    const force = startTimer(() => current.kill("SIGKILL"), KILL_GRACE_MS);
+    current.once("exit", () => {
+      force.cancel();
+      exited.resolve();
     });
+    // SIGTERM lets the app restore the terminal before it exits.
+    current.kill("SIGTERM");
+    await exited.promise;
   }
 
   #nodeArguments(): string[] {

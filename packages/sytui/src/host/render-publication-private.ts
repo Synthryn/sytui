@@ -575,18 +575,8 @@ export function beginNativeRenderLayout(
   const bridge = NATIVE_RENDER_BRIDGES.get(host);
   if (bridge === undefined || bridge.closed) return null;
   if (NATIVE_RENDER_LAYOUTS.has(host)) throw new Error("native render layout already pending");
-  let resume: (() => void) | undefined;
-  const resumed = new Promise<void>((resolve) => {
-    resume = resolve;
-  });
-  let settle: (() => void) | undefined;
-  const completed = new Promise<void>((resolve) => {
-    settle = resolve;
-  });
-  const resumeLayout = resume;
-  const settleLayout = settle;
-  if (resumeLayout === undefined || settleLayout === undefined)
-    throw new Error("native render layout signals were not initialized");
+  const { promise: resumed, resolve: resumeLayout } = Promise.withResolvers<void>();
+  const { promise: completed, resolve: settleLayout } = Promise.withResolvers<void>();
   const projected = new Promise<InputInteractionArtifactSnapshot>((resolve, reject) => {
     NATIVE_RENDER_LAYOUTS.set(host, {
       attempt,

@@ -91,10 +91,10 @@ export function createSytuiInteractionLifecycle(
 
   const join = (): Promise<void> => {
     if (activeCallbacks === 0) return Promise.resolve();
-    return new Promise<void>((resolve) => {
-      releaseJoin = resolve;
-      startTimer(() => resolve(), joinTimeoutMs);
-    });
+    const { promise, resolve } = Promise.withResolvers<void>();
+    releaseJoin = resolve;
+    startTimer(resolve, joinTimeoutMs);
+    return promise;
   };
 
   const lifecycle: SytuiInteractionLifecycle = {
@@ -167,20 +167,12 @@ const RESIZE_DISPATCH_REJECTED_RESULT: SytuiInteractionDispatchResult = Object.f
 });
 
 function createDeferredInteractionDispatch<Value>(): DeferredInteractionDispatch<Value> {
-  let resolveOperation: ((value: Value | PromiseLike<Value>) => void) | undefined;
-  let rejectOperation: ((cause?: unknown) => void) | undefined;
-  const promise = new Promise<Value>((resolve, reject) => {
-    resolveOperation = resolve;
-    rejectOperation = reject;
-  });
-  if (resolveOperation === undefined || rejectOperation === undefined) {
-    throw new Error("interaction dispatch deferred operation was not initialized");
-  }
+  const { promise, resolve, reject } = Promise.withResolvers<Value>();
   // The queue owns cancellation admission. Mark its internal rejection as
   // observed before returning so a close racing the caller's await cannot
   // surface an unhandled rejection while preserving the caller's promise.
   observeRejection(promise);
-  return Object.freeze({ promise, resolve: resolveOperation, reject: rejectOperation });
+  return Object.freeze({ promise, resolve, reject });
 }
 
 function createInteractionDispatchQueue(

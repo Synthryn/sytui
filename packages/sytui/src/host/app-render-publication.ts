@@ -107,7 +107,6 @@ export interface DeferredInputRender {
   readonly reject: (cause?: unknown) => void;
 }
 
-const NOOP_INPUT_RENDER: (value?: unknown) => void = () => undefined;
 /**
  * How many times one publication renders again because a pointer press had to be cancelled
  * under it. Presses can keep arriving while a slow frame is prepared, so the bound is generous;
@@ -116,13 +115,7 @@ const NOOP_INPUT_RENDER: (value?: unknown) => void = () => undefined;
 const POINTER_CANCEL_REPLACEMENTS = 16;
 
 export function createDeferredInputRender(): DeferredInputRender {
-  let resolveInput: DeferredInputRender["resolve"] = NOOP_INPUT_RENDER;
-  let rejectInput: DeferredInputRender["reject"] = NOOP_INPUT_RENDER;
-  const promise = new Promise<NodeHostWriteReceipt | null>((resolve, reject) => {
-    resolveInput = resolve;
-    rejectInput = reject;
-  });
-  return { promise, resolve: resolveInput, reject: rejectInput };
+  return Promise.withResolvers<NodeHostWriteReceipt | null>();
 }
 
 interface TerminalRenderCandidate {

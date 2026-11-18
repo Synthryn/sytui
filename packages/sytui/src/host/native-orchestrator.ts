@@ -789,10 +789,10 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
   #whenReconciliationIdle(): Promise<void> {
     if (!this.pending) return Promise.resolve();
     if (this.#idle !== null) return this.#idle;
-    this.#idle = new Promise<void>((resolve) => {
-      this.#resolveIdle = resolve;
-    });
-    return this.#idle;
+    const idle = Promise.withResolvers<void>();
+    this.#idle = idle.promise;
+    this.#resolveIdle = idle.resolve;
+    return idle.promise;
   }
 }
 export function createNativeOrchestrator(options: NativeOrchestratorOptions): NativeOrchestrator {

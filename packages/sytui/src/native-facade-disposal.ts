@@ -138,11 +138,8 @@ const MAX_NATIVE_FACADE_ROUTE_TIMEOUT_MS = 60_000;
 
 const DEFAULT_ROUTE_SCHEDULER: NativeFacadeRouteScheduler = Object.freeze({
   schedule(timeoutMs: number): NativeFacadeRouteTimer {
-    let resolveExpired: (() => void) | null = null;
-    const expired = new Promise<void>((resolve) => {
-      resolveExpired = resolve;
-    });
-    const timer = startTimer(() => resolveExpired?.(), timeoutMs);
+    const { promise: expired, resolve } = Promise.withResolvers<void>();
+    const timer = startTimer(resolve, timeoutMs);
     return Object.freeze({
       expired,
       cancel: () => timer.cancel(),

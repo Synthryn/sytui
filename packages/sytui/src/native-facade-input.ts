@@ -449,23 +449,25 @@ export function admitNativeInput(
           sceneRevision: String(nativeCommit.sceneRevision),
           rootEpoch: String(nativeCommit.rootEpoch),
         });
-  let pending: PendingNativeInput | undefined;
-  const result = new Promise<NodeTerminalNativeInputResult>((resolve, reject) => {
-    pending = {
-      expected: null,
-      admissionId: null,
-      admissionContext,
-      events: [],
-      receipts: [],
-      settled: false,
-      matched: 0,
-      received: 0,
-      resolve,
-      reject,
-      queued: [],
-    };
-    state.setPending(pending);
-  });
+  const {
+    promise: result,
+    resolve,
+    reject,
+  } = Promise.withResolvers<NodeTerminalNativeInputResult>();
+  const pending: PendingNativeInput = {
+    expected: null,
+    admissionId: null,
+    admissionContext,
+    events: [],
+    receipts: [],
+    settled: false,
+    matched: 0,
+    received: 0,
+    resolve,
+    reject,
+    queued: [],
+  };
+  state.setPending(pending);
   observeRejection(result);
   let eventCount: number;
   let admissionId: string | null = null;
@@ -478,43 +480,37 @@ export function admitNativeInput(
       admissionId = acknowledgement.admissionId;
     }
   } catch (error: unknown) {
-    if (pending !== undefined) pending.settled = true;
-    state.rejectPending(error);
-    throw error;
-  }
-  const activePending = pending;
-  if (activePending === undefined) {
-    const error = new Error("native input admission was not initialized");
+    pending.settled = true;
     state.rejectPending(error);
     throw error;
   }
   try {
     validateNativeAdmissionCount(eventCount, state.maxAdmissions);
   } catch (error: unknown) {
-    activePending.settled = true;
+    pending.settled = true;
     state.rejectPending(error);
     throw error;
   }
   if (eventCount === 0) {
     if (admissionId !== null) {
       const error = new Error("native input admission returned an identifier for an empty feed");
-      activePending.settled = true;
+      pending.settled = true;
       state.rejectPending(error);
       throw error;
     }
-    activePending.settled = true;
+    pending.settled = true;
     state.setPending(null);
     return;
   }
   if (admissionId === null || admissionId.length === 0) {
     const error = new Error("native input admission returned no admission identifier");
-    activePending.settled = true;
+    pending.settled = true;
     state.rejectPending(error);
     throw error;
   }
-  activePending.admissionId = admissionId;
-  activePending.expected = eventCount;
-  settleNativeInput(state, activePending);
+  pending.admissionId = admissionId;
+  pending.expected = eventCount;
+  settleNativeInput(state, pending);
   return result;
 }
 

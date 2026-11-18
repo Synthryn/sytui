@@ -353,10 +353,7 @@ export class NativeRecoveryFence<TReason> {
 
   whenInputsIdle(): Promise<void> {
     if (!this.hasInputWork()) return Promise.resolve();
-    this.#inputIdle ??= new Promise<void>((resolve) => {
-      this.#resolveInputIdle = resolve;
-    });
-    return this.#inputIdle;
+    return this.#ensureInputIdle();
   }
 
   async drainDeferredInputs(): Promise<void> {
@@ -391,9 +388,15 @@ export class NativeRecoveryFence<TReason> {
   }
 
   #markInputsPending(): void {
-    this.#inputIdle ??= new Promise<void>((resolve) => {
-      this.#resolveInputIdle = resolve;
-    });
+    void this.#ensureInputIdle();
+  }
+
+  #ensureInputIdle(): Promise<void> {
+    if (this.#inputIdle !== null) return this.#inputIdle;
+    const idle = Promise.withResolvers<void>();
+    this.#resolveInputIdle = idle.resolve;
+    this.#inputIdle = idle.promise;
+    return idle.promise;
   }
 
   #resolveInputsIdle(): void {

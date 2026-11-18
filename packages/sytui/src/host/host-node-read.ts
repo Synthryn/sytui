@@ -821,10 +821,7 @@ export class NodeHostReader {
   private trackNativeInputAdmission<Value>(
     operation: () => Value | PromiseLike<Value>,
   ): Promise<Value> {
-    let settleAdmission: (() => void) | undefined;
-    const admission = new Promise<void>((resolve) => {
-      settleAdmission = resolve;
-    });
+    const { promise: admission, resolve: settleAdmission } = Promise.withResolvers<void>();
     this.#nativeInputAdmissions.add(admission);
     let result: Promise<Value>;
     try {
@@ -834,7 +831,7 @@ export class NodeHostReader {
     }
     const settle = (): void => {
       this.#nativeInputAdmissions.delete(admission);
-      settleAdmission?.();
+      settleAdmission();
     };
     void result.then(settle, settle);
     return result;

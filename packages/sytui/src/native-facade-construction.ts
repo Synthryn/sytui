@@ -234,9 +234,9 @@ export class NativeFacadeRuntime<State> {
         viewportEpoch: () => this.viewportEpoch,
       }),
     );
-    this.failureSignal = new Promise<never>((_resolve, reject) => {
-      this.rejectFailure = reject;
-    });
+    const failure = Promise.withResolvers<never>();
+    this.failureSignal = failure.promise;
+    this.rejectFailure = failure.reject;
     observeRejection(this.failureSignal);
     const sourceBoundary = createNativeFacadeSourceBoundary({
       source: this.source,

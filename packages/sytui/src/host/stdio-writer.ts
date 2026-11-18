@@ -52,7 +52,7 @@ interface DrainWait {
 function waitForDrain(output: StdioWriterOutput): DrainWait {
   let settled = false;
   let failure: Error | undefined;
-  let resolvePromise: (() => void) | undefined;
+  const { promise, resolve } = Promise.withResolvers<void>();
   const onDrain = (): void => {
     finish();
   };
@@ -69,11 +69,8 @@ function waitForDrain(output: StdioWriterOutput): DrainWait {
     output.removeListener("drain", onDrain);
     output.removeListener("error", onError);
     output.removeListener("close", onClose);
-    resolvePromise?.();
+    resolve();
   };
-  const promise = new Promise<void>((resolve) => {
-    resolvePromise = resolve;
-  });
   output.on("drain", onDrain);
   output.on("error", onError);
   output.on("close", onClose);

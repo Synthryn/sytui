@@ -16,10 +16,7 @@ interface AsyncDispatchAdmission {
 }
 
 function createAsyncDispatchAdmission(generation: number): AsyncDispatchAdmission {
-  let complete: (() => void) | undefined;
-  const settled = new Promise<void>((resolve) => {
-    complete = resolve;
-  });
+  const { promise: settled, resolve: complete } = Promise.withResolvers<void>();
   let done = false;
   return {
     generation,
@@ -27,7 +24,7 @@ function createAsyncDispatchAdmission(generation: number): AsyncDispatchAdmissio
     settle: () => {
       if (done) return;
       done = true;
-      complete?.();
+      complete();
     },
   };
 }
@@ -82,10 +79,7 @@ class AsyncInteractionDispatchQueueState implements AsyncInteractionDispatchQueu
   async enqueue<Value>(operation: () => Promise<Value>, cancelled: () => Value): Promise<Value> {
     if (this.#closed || this.#lifecycleSignal.aborted) return cancelled();
     const previous = this.#tail;
-    let release: (() => void) | undefined;
-    const current = new Promise<void>((resolve) => {
-      release = resolve;
-    });
+    const { promise: current, resolve: release } = Promise.withResolvers<void>();
     this.#tail = current;
     this.#pending += 1;
     if (previous === null) this.#active = current;
@@ -102,7 +96,7 @@ class AsyncInteractionDispatchQueueState implements AsyncInteractionDispatchQueu
       this.#lifecycleSignal.aborted ||
       (admission !== undefined && admission.generation !== this.#generation)
     ) {
-      release?.();
+      release();
       this.#pending -= 1;
       if (this.#active === current) this.#active = null;
       if (this.#tail === current) this.#tail = previous;
@@ -113,7 +107,7 @@ class AsyncInteractionDispatchQueueState implements AsyncInteractionDispatchQueu
       return await operation();
     } finally {
       this.#pending -= 1;
-      release?.();
+      release();
       if (this.#active === current) this.#active = null;
       if (this.#tail === current) this.#tail = null;
       admission?.settle();

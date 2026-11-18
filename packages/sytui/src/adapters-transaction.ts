@@ -81,24 +81,17 @@ export async function runSytuiTransaction<Value>(
   const checkedSignal = readAbortSignalOption({ signal: externalSignal }, "transaction options");
   if (!checkedSignal.ok) return checkedSignal;
 
-  const controller = new AbortController();
-  const detachSignals: Array<() => void> = [];
-  if (checkedSignal.value !== undefined) {
-    const signal = checkedSignal.value;
-    if (signal.aborted) return transactionCancelled(action, transactionId, "not-requested");
-    const abort = (): void => controller.abort();
-    signal.addEventListener("abort", abort, { once: true });
-    detachSignals.push(() => signal.removeEventListener("abort", abort));
-  }
+  const signal = checkedSignal.value ?? new AbortController().signal;
+  if (signal.aborted) return transactionCancelled(action, transactionId, "not-requested");
   const context = Object.freeze({
     action,
-    signal: controller.signal,
+    signal,
     transactionId,
   });
   let started = false;
   const executePromise = Promise.resolve()
     .then(async () => {
-      if (controller.signal.aborted) return { ok: "skipped" as const };
+      if (signal.aborted) return { ok: "skipped" as const };
       started = true;
       return { ok: true as const, value: await execute(context) };
     })
@@ -106,47 +99,43 @@ export async function runSytuiTransaction<Value>(
       (value) => value,
       (cause: unknown) => ({ ok: false as const, cause }),
     );
-  try {
-    const result = await raceWithAbort(executePromise, controller.signal);
-    if (result === "aborted" || (!result.ok && controller.signal.aborted)) {
-      // A cancellation receipt must not race execution cleanup. Joining the
-      // operation here fences any late completion before rollback is exposed.
-      await executePromise;
-      return await transactionCancelledWithRollback(action, transactionId, rollback, started);
-    }
-    if (result.ok === "skipped") {
-      return transactionCancelled(action, transactionId, "not-requested");
-    }
-    if (!result.ok) {
-      return await transactionFailed(
-        action,
-        transactionId,
-        rollback,
-        toPublicError(
-          "SYTUI_TRANSACTION_FAILED",
-          "sytui transaction action failed",
-          "repair the action and retry",
-          result.cause,
-        ),
-      );
-    }
-    if (controller.signal.aborted) {
-      return await transactionCancelledWithRollback(action, transactionId, rollback, true);
-    }
-    return success<SytuiTransactionReceipt<Value>>(
-      Object.freeze({
-        action,
-        error: null,
-        outcome: "committed",
-        rollback: "not-requested",
-        rollbackError: null,
-        transactionId,
-        value: result.value,
-      }),
-    );
-  } finally {
-    for (const detach of detachSignals) detach();
+  const result = await raceWithAbort(executePromise, signal);
+  if (result === "aborted" || (!result.ok && signal.aborted)) {
+    // A cancellation receipt must not race execution cleanup. Joining the
+    // operation here fences any late completion before rollback is exposed.
+    await executePromise;
+    return await transactionCancelledWithRollback(action, transactionId, rollback, started);
   }
+  if (result.ok === "skipped") {
+    return transactionCancelled(action, transactionId, "not-requested");
+  }
+  if (!result.ok) {
+    return await transactionFailed(
+      action,
+      transactionId,
+      rollback,
+      toPublicError(
+        "SYTUI_TRANSACTION_FAILED",
+        "sytui transaction action failed",
+        "repair the action and retry",
+        result.cause,
+      ),
+    );
+  }
+  if (signal.aborted) {
+    return await transactionCancelledWithRollback(action, transactionId, rollback, true);
+  }
+  return success<SytuiTransactionReceipt<Value>>(
+    Object.freeze({
+      action,
+      error: null,
+      outcome: "committed",
+      rollback: "not-requested",
+      rollbackError: null,
+      transactionId,
+      value: result.value,
+    }),
+  );
 }
 
 function transactionCancelled<Value>(

@@ -455,16 +455,8 @@ function invalidNativeOutputWatermark(): NodeTerminalHostError {
 }
 
 function createNativeOutputWaiter(): NativeOutputWaiter {
-  let resolvePromise: (() => void) | undefined;
-  let rejectPromise: ((cause: unknown) => void) | undefined;
-  const promise = new Promise<void>((resolve, reject) => {
-    resolvePromise = resolve;
-    rejectPromise = reject;
-  });
-  if (resolvePromise === undefined || rejectPromise === undefined) {
-    throw new Error("native output waiter callbacks unavailable");
-  }
-  return Object.freeze({ promise, reject: rejectPromise, resolve: resolvePromise });
+  const { promise, resolve, reject } = Promise.withResolvers<void>();
+  return Object.freeze({ promise, reject, resolve });
 }
 
 export function isCompleteNativeOutputReceipt(

@@ -572,10 +572,10 @@ function createOperation(
 function operationResult(operation: OutputOperation): boolean | Promise<void> {
   if (operation.error !== undefined) throw operation.error;
   if (operation.done) return true;
-  return new Promise<void>((resolve, reject) => {
-    operation.resolve = resolve;
-    operation.reject = reject;
-  });
+  const { promise, resolve, reject } = Promise.withResolvers<void>();
+  operation.resolve = resolve;
+  operation.reject = reject;
+  return promise;
 }
 
 function callbackValue(first: unknown, second: unknown): WriteCallback | undefined {

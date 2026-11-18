@@ -77,12 +77,12 @@ export class NodeTerminalHostRuntime {
     this.session = options.session;
     this.teardownScheduler = options.teardown.scheduler;
     this.teardownTimeoutMs = validateTeardownTimeout(options.teardown.timeoutMs);
-    this.openCancellation = new Promise<void>((resolve) => {
-      this.openCancellationResolve = resolve;
-    });
-    this.readCancellation = new Promise<void>((resolve) => {
-      this.readCancellationResolve = resolve;
-    });
+    const openCancellation = Promise.withResolvers<void>();
+    this.openCancellation = openCancellation.promise;
+    this.openCancellationResolve = openCancellation.resolve;
+    const readCancellation = Promise.withResolvers<void>();
+    this.readCancellation = readCancellation.promise;
+    this.readCancellationResolve = readCancellation.resolve;
     this.reader = new NodeHostReader({
       handle: this.handle,
       session: this.session,

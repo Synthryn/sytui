@@ -192,13 +192,12 @@ export class NativeSliceSchedulerLifecycle {
     }
     if (idle) return Promise.resolve();
     if (this.#state.idle !== null) return this.#state.idle;
-    const idlePromise = new Promise<void>((resolve, reject) => {
-      this.#state.resolveIdle = resolve;
-      this.#state.rejectIdle = reject;
-    });
-    this.#state.idle = idlePromise;
+    const deferred = Promise.withResolvers<void>();
+    this.#state.resolveIdle = deferred.resolve;
+    this.#state.rejectIdle = deferred.reject;
+    this.#state.idle = deferred.promise;
     this.resolveIdleIfReady();
-    return idlePromise;
+    return deferred.promise;
   }
 
   dispose(): void {

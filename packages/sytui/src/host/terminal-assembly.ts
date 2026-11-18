@@ -703,16 +703,13 @@ function terminalViewport(
 export function defaultTeardownScheduler(): NodeHostTeardownScheduler {
   return {
     schedule(timeoutMs) {
-      let resolveExpired: (() => void) | null = null;
-      const expired = new Promise<void>((resolve) => {
-        resolveExpired = resolve;
-      });
+      const { promise: expired, resolve: resolveExpired } = Promise.withResolvers<void>();
       const deadline = performance.now() + timeoutMs;
       let timer: Timer | undefined;
       const wait = (): void => {
         const remaining = deadline - performance.now();
         if (remaining <= 0) {
-          resolveExpired?.();
+          resolveExpired();
         } else {
           timer = startTimer(wait, Math.min(0x7fffffff, Math.ceil(remaining)));
         }

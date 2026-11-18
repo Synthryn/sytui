@@ -16,7 +16,6 @@ import {
 const MAX_CLIPBOARD_CLEANUP_FAILURES = 16;
 const CLIPBOARD_CLEANUP_FAILURE_MESSAGE = "SyTUI clipboard binding cleanup failed";
 const CLIPBOARD_LIFECYCLES = new WeakMap<object, ClipboardBindingLifecycle>();
-const CLIPBOARD_SIGNAL_CLEANUPS = new WeakMap<object, () => void>();
 
 export function clipboardOperationOptions(
   clipboard: SytuiInputClipboard,
@@ -83,18 +82,7 @@ function compositeClipboardSignal(
   external: AbortSignal | undefined,
 ): AbortSignal {
   if (external === undefined) return pending.controller.signal;
-  const controller = new AbortController();
-  const abort = (): void => controller.abort();
-  const removePending = (): void => pending.controller.signal.removeEventListener("abort", abort);
-  const removeExternal = (): void => external.removeEventListener("abort", abort);
-  pending.controller.signal.addEventListener("abort", abort, { once: true });
-  external.addEventListener("abort", abort, { once: true });
-  if (pending.controller.signal.aborted || external.aborted) controller.abort();
-  CLIPBOARD_SIGNAL_CLEANUPS.set(pending, () => {
-    removePending();
-    removeExternal();
-  });
-  return controller.signal;
+  return AbortSignal.any([pending.controller.signal, external]);
 }
 
 export function createClipboardBindingLifecycle(
@@ -162,8 +150,6 @@ export function createClipboardBindingLifecycle(
       if (pending.get(operation.binding.controller) === operation) {
         pending.delete(operation.binding.controller);
       }
-      CLIPBOARD_SIGNAL_CLEANUPS.get(operation)?.();
-      CLIPBOARD_SIGNAL_CLEANUPS.delete(operation);
     },
     isCurrent: (operation) => {
       if (disposed || operation.controller.signal.aborted) return false;
