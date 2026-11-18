@@ -1,3 +1,4 @@
+import { at } from "../../runtime/indexed.ts";
 /// <reference lib="es2024.string" />
 
 /** Renderer-neutral, bounded data model for line, bar, and area charts. */
@@ -240,7 +241,7 @@ export function decimateChartPointsDetailed(
   }
 
   const indices = decimatedIndices(admitted, limits.maxOutputPoints);
-  const retained = Object.freeze(indices.map((index) => admitted[index]));
+  const retained = Object.freeze(indices.map((index) => at(admitted, index)));
   return Object.freeze({
     points: retained,
     inputCount,

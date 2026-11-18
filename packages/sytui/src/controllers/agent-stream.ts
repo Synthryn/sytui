@@ -1,3 +1,4 @@
+import { at } from "../runtime/indexed.ts";
 import {
   ControllerBase,
   describeCause,
@@ -161,8 +162,7 @@ export class AgentStreamController extends ControllerBase<AgentStreamSnapshot> {
       const normalized: AgentStreamEntry[] = [];
       const ids = new Set<string>();
       for (let index = 0; index < batchLength; index += 1) {
-        const entry = entries[index];
-        const value = normalizeEntry(entry);
+        const value = normalizeEntry(at(entries, index));
         if (!value.ok) return failure(value.error);
         if (this.#state.entryBytes.has(value.value.id) || ids.has(value.value.id)) {
           return failure(

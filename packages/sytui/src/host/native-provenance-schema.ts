@@ -27,45 +27,58 @@ interface CanonicalProvenanceSchema {
     readonly cargoArgs: readonly string[];
   }>;
   readonly producerToolchains: Readonly<Record<string, Readonly<Record<string, unknown>>>>;
-  readonly fields: Readonly<Record<string, readonly string[]>> &
-    Readonly<{
-      readonly digestRecord: readonly string[];
-      readonly attestationCell: readonly string[];
-      readonly attestationTarget: readonly string[];
-      readonly attestationNodeApi: readonly string[];
-      readonly attestation: readonly string[];
-      readonly attestationBuildRecords: readonly string[];
-      readonly provenanceToolchain: readonly string[];
-      readonly windowsProducer: readonly string[];
-      readonly windowsProducerSignature: readonly string[];
-      readonly darwinProducer: readonly string[];
-      readonly darwinProducerXcode: readonly string[];
-      readonly darwinProducerSdk: readonly string[];
-      readonly darwinProducerSignature: readonly string[];
-      readonly provenanceReproducibility: readonly string[];
-      readonly provenanceRebuild: readonly string[];
-      readonly provenanceGlibc: readonly string[];
-      readonly provenanceNotices: readonly string[];
-      readonly provenanceSymbol: readonly string[];
-      readonly provenanceLoad: readonly string[];
-      readonly provenanceInstall: readonly string[];
-      readonly producerToolchain: readonly string[];
-      readonly buildInputs: readonly string[];
-      readonly buildProvenanceCell: readonly string[];
-      readonly buildProvenanceAggregate: readonly string[];
-      readonly buildProvenanceInput: readonly string[];
-      readonly buildProvenanceSource: readonly string[];
-    }>;
+  readonly fields: Readonly<{
+    readonly digestRecord: readonly string[];
+    readonly attestationSource: readonly string[];
+    readonly attestationCell: readonly string[];
+    readonly attestationTarget: readonly string[];
+    readonly attestationNodeApi: readonly string[];
+    readonly attestation: readonly string[];
+    readonly attestationBuildRecords: readonly string[];
+    readonly provenanceToolchain: readonly string[];
+    readonly windowsProducer: readonly string[];
+    readonly windowsProducerSignature: readonly string[];
+    readonly darwinProducer: readonly string[];
+    readonly darwinProducerXcode: readonly string[];
+    readonly darwinProducerSdk: readonly string[];
+    readonly darwinProducerSignature: readonly string[];
+    readonly provenanceReproducibility: readonly string[];
+    readonly provenanceRebuild: readonly string[];
+    readonly provenanceGlibc: readonly string[];
+    readonly provenanceNotices: readonly string[];
+    readonly provenanceSymbol: readonly string[];
+    readonly provenanceLoad: readonly string[];
+    readonly provenanceInstall: readonly string[];
+    readonly producerToolchain: readonly string[];
+    readonly buildInputs: readonly string[];
+    readonly buildProvenanceCell: readonly string[];
+    readonly buildProvenanceAggregate: readonly string[];
+    readonly buildProvenanceInput: readonly string[];
+    readonly buildProvenanceSource: readonly string[];
+  }>;
   readonly paths: Readonly<{
     readonly nativeBuildInputRoots: readonly string[];
     readonly nativeBuildInputFileRoots: readonly string[];
     readonly nativeBuildInputDirectoryRoots: readonly string[];
     readonly requiredNativeBuildInputs: readonly string[];
-    readonly attestationSource: Readonly<Record<string, string>>;
-    readonly provenanceSource: Readonly<Record<string, string>>;
+    readonly attestationSource: Readonly<
+      Record<
+        | "config"
+        | "cargoLock"
+        | "buildScript"
+        | "provenanceScript"
+        | "nativeSliceManifest"
+        | "specManifest"
+        | "dependencyInventory"
+        | "licenseSourceManifest"
+        | "notice",
+        string
+      >
+    >;
+    readonly provenanceSource: Readonly<Record<"config" | "cargoLock", string>>;
     readonly provenanceNoticeFiles: readonly string[];
     readonly attestationNoticeFiles: readonly string[];
-    readonly buildRecords: Readonly<Record<string, string>>;
+    readonly buildRecords: Readonly<Record<"manifest" | "checksums" | "provenance", string>>;
     readonly compatibilityAttestation: string;
     readonly artifactChecksumSuffix: string;
   }>;

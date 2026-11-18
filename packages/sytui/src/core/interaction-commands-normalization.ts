@@ -52,9 +52,9 @@ export function normalizeKeyStroke(input: KeyStroke): InteractionResult<KeyStrok
   }
   const key = input.key.length === 1 ? input.key.toLowerCase() : input.key;
   const normalizedName = key.toLowerCase();
-  const canonical = Object.hasOwn(KEY_ALIASES, normalizedName)
-    ? KEY_ALIASES[normalizedName]
-    : normalizedName;
+  const canonical =
+    (Object.hasOwn(KEY_ALIASES, normalizedName) ? KEY_ALIASES[normalizedName] : undefined) ??
+    normalizedName;
   return success(Object.freeze({ key: canonical, modifiers: normalizeModifiers(modifiers) }));
 }
 

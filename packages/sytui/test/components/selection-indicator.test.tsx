@@ -106,7 +106,7 @@ describe("SharedElement and SelectionIndicator", () => {
       ),
       { columns: 30, rows: 4, painted: true },
     );
-    const [row] = view.frame().split("\n");
+    const [row = ""] = view.frame().split("\n");
     expect(row).toContain("Alpha");
     expect(row).toContain("Bravo");
     // The selected tab is filled with the indicator's colour; the other shows the container.

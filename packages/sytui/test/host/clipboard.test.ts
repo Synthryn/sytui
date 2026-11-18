@@ -1,3 +1,4 @@
+import { at } from "../../src/runtime/indexed.ts";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -194,7 +195,7 @@ describe("route-scoped clipboard provider", () => {
     mutableRoute.routeId = "mutated-terminal";
     mutableRoute.routeGeneration = "12";
     mutableRoute.observedAt = "13";
-    mutableRoute.topology[0].name = "mutated";
+    at(mutableRoute.topology, 0).name = "mutated";
 
     expect(provider.route).toEqual({
       routeId: "mutable-terminal",

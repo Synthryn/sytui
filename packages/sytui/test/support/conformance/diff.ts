@@ -1,3 +1,4 @@
+import { at } from "../../../src/runtime/indexed.ts";
 import { normalizeJsonValue, type JsonObject, type JsonValue } from "../../../src/spec/index.ts";
 
 import { scenarioFailure, scenarioSuccess } from "./errors.ts";
@@ -190,7 +191,7 @@ function sortKeys(keys: string[]): void {
   for (let index = 1; index < keys.length; index += 1) {
     const current = keys[index];
     let insertion = index - 1;
-    while (insertion >= 0 && keys[insertion] > current) {
+    while (insertion >= 0 && at(keys, insertion) > current) {
       keys[insertion + 1] = keys[insertion];
       insertion -= 1;
     }

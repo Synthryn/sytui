@@ -319,7 +319,11 @@ describe("collections: delegate, selectItem and useFilter", () => {
   it("grid layout keeps Up/Down in the column; rtl swaps Left/Right; rect paging", async () => {
     let probe: ListKeyboardDelegate | undefined;
     const itemLayout: ItemLayout = {
-      getItemRect: (key) => ({ ...GRID[String(key)], width: 1, height: 1 }),
+      getItemRect: (key) => {
+        const cell = GRID[String(key)];
+        if (cell === undefined) throw new Error(`no grid cell for ${String(key)}`);
+        return { ...cell, width: 1, height: 1 };
+      },
       getVisibleRect: () => ({ x: 0, y: 0, width: 2, height: 2 }),
     };
     function Probe(): ReactElement {

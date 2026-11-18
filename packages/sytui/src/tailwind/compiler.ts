@@ -2,6 +2,7 @@
  * Official Tailwind v4 compiler -> contract records. The only CSS semantics here are the official
  * `compile()` output; no scanner, no preflight, no terminal resolution.
  */
+import { at } from "../runtime/indexed.ts";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -167,7 +168,7 @@ function buildIndex(css: string): Index {
   root.walkRules((rule) => {
     const ref: RuleRef = { rule, selector: resolveSelector(rule), order: order++ };
     for (const match of ref.selector.matchAll(CLASS_TOKEN)) {
-      const name = unescapeIdent(match[1]);
+      const name = unescapeIdent(at(match, 1));
       const list = byClass.get(name);
       if (list === undefined) byClass.set(name, [ref]);
       else if (list[list.length - 1] !== ref) list.push(ref);
@@ -344,7 +345,7 @@ class Session implements TailwindCompiler {
         important: d.important,
         cssLayer: b.layer,
         specificity: b.specificity,
-        ruleOrder: refs[b.slot].order,
+        ruleOrder: at(refs, b.slot).order,
       })),
       conditions: b.conditions,
       subject: b.subject,

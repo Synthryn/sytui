@@ -1,3 +1,4 @@
+import { at } from "../runtime/indexed.ts";
 import { unreachable } from "../runtime/unreachable.ts";
 /** Small CSS selector parser: just enough structure for specificity and condition mapping. */
 export type Simple =
@@ -33,13 +34,13 @@ export function unescapeIdent(text: string): string {
   if (!text.includes("\\")) return text;
   let out = "";
   for (let i = 0; i < text.length; i++) {
-    const c = text[i];
+    const c = text.charAt(i);
     if (c !== "\\") {
       out += c;
       continue;
     }
     let j = i + 1;
-    while (j < text.length && j - i - 1 < 6 && HEX.test(text[j])) j++;
+    while (j < text.length && j - i - 1 < 6 && HEX.test(text.charAt(j))) j++;
     if (j > i + 1) {
       out += String.fromCodePoint(Number.parseInt(text.slice(i + 1, j), 16) || 0xfffd);
       if (/^\s$/u.test(text[j] ?? "x")) j++;
@@ -71,7 +72,7 @@ class Parser {
   }
   ident(): string {
     const start = this.i;
-    while (this.i < this.src.length && !STOP.includes(this.src[this.i])) {
+    while (this.i < this.src.length && !STOP.includes(this.src.charAt(this.i))) {
       this.skipUnit();
     }
     return unescapeIdent(this.src.slice(start, this.i));
@@ -81,7 +82,7 @@ class Parser {
     let depth = 1;
     let quote = "";
     while (this.i < this.src.length) {
-      const c = this.src[this.i];
+      const c = this.src.charAt(this.i);
       if (c === "\\") this.i++;
       else if (quote !== "") {
         if (c === quote) quote = "";
@@ -99,7 +100,7 @@ class Parser {
     const start = this.i;
     let quote = "";
     while (this.i < this.src.length) {
-      const c = this.src[this.i];
+      const c = this.src.charAt(this.i);
       if (c === "\\") this.i++;
       else if (quote !== "") {
         if (c === quote) quote = "";
@@ -121,7 +122,7 @@ class Parser {
     // A case flag changes matching semantics; keep it visible to the mapper.
     return {
       t: "attr",
-      name: unescapeIdent(m[1]),
+      name: unescapeIdent(at(m, 1)),
       op: (m[2] ?? "") + (m[4] ?? ""),
       value,
     };
@@ -181,7 +182,7 @@ class Parser {
         if (nested) throw new SelectorSyntaxError("unbalanced parenthesis");
         break;
       }
-      const c = this.src[this.i];
+      const c = this.src.charAt(this.i);
       if (c === " " || c === "\t" || c === "\n" || c === "\r" || c === "\f") {
         this.i++;
         endCompound();
@@ -220,7 +221,7 @@ export type Specificity = [number, number, number];
 
 function max(a: Specificity, b: Specificity): Specificity {
   for (let i = 0; i < 3; i++) {
-    if (a[i] !== b[i]) return a[i] > b[i] ? a : b;
+    if (a[i] !== b[i]) return at(a, i) > at(b, i) ? a : b;
   }
   return a;
 }

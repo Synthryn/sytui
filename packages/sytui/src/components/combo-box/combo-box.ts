@@ -373,28 +373,30 @@ export function ComboBox(props: ComboBoxProps): ReactElement {
   const { contains } = useFilter();
   const [markDirty, takeDirty] = useDirtyFlag();
   const openOnBlur = useRef(false);
-  const state = useComboBoxState<unknown>(omitUndefined({
-    ...source,
-    items: merged.items,
-    defaultItems: merged.defaultItems ?? listBox.props.items,
-    disabledKeys: merged.disabledKeys ?? listBox.props.disabledKeys,
-    selectedKey: merged.selectedKey,
-    defaultSelectedKey: merged.defaultSelectedKey,
-    onSelectionChange: (key: Key | null) => {
-      markDirty();
-      merged.onSelectionChange?.(key);
-    },
-    inputValue: merged.inputValue,
-    defaultInputValue: merged.defaultInputValue,
-    onInputChange: merged.onInputChange,
-    onOpenChange: merged.onOpenChange,
-    menuTrigger: merged.menuTrigger,
-    allowsCustomValue: merged.allowsCustomValue,
-    allowsEmptyCollection: merged.allowsEmptyCollection,
-    defaultFilter: merged.defaultFilter ?? contains,
-    isDisabled: merged.isDisabled,
-    isReadOnly: merged.isReadOnly,
-  }));
+  const state = useComboBoxState<unknown>(
+    omitUndefined({
+      ...source,
+      items: merged.items,
+      defaultItems: merged.defaultItems ?? listBox.props.items,
+      disabledKeys: merged.disabledKeys ?? listBox.props.disabledKeys,
+      selectedKey: merged.selectedKey,
+      defaultSelectedKey: merged.defaultSelectedKey,
+      onSelectionChange: (key: Key | null) => {
+        markDirty();
+        merged.onSelectionChange?.(key);
+      },
+      inputValue: merged.inputValue,
+      defaultInputValue: merged.defaultInputValue,
+      onInputChange: merged.onInputChange,
+      onOpenChange: merged.onOpenChange,
+      menuTrigger: merged.menuTrigger,
+      allowsCustomValue: merged.allowsCustomValue,
+      allowsEmptyCollection: merged.allowsEmptyCollection,
+      defaultFilter: merged.defaultFilter ?? contains,
+      isDisabled: merged.isDisabled,
+      isReadOnly: merged.isReadOnly,
+    }),
+  );
   const field = useField({ ...merged, ref: undefined });
   const validation = useComboBoxValidation(merged, state, takeDirty, field.context.focusControl);
   const inputId = useId();

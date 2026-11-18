@@ -245,7 +245,8 @@ const SAFE_CSI_FINALS = new Set([
 ]);
 
 function safeEraseDisplay(body: readonly number[], renderHeight: number): readonly number[] {
-  if (body.length > 1 || (body.length === 1 && (body[0] < 0x30 || body[0] > 0x33))) return [];
+  const [first] = body;
+  if (body.length > 1 || (first !== undefined && (first < 0x30 || first > 0x33))) return [];
   const length = 8 * renderHeight + 2;
   if (!Number.isSafeInteger(length) || length < 0 || length > MAX_TRANSFORMED_BYTES) {
     throw new RangeError("stdio render region is too large to clear safely");

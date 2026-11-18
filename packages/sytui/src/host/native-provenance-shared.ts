@@ -19,7 +19,7 @@ export const NATIVE_INSTALL_POLICY = NATIVE_PROVENANCE_SCHEMA.install;
 export const PROVENANCE_CELL_FIELDS = NATIVE_PROVENANCE_SCHEMA.fields.buildProvenanceCell;
 export const PROVENANCE_INPUT_FIELDS = NATIVE_PROVENANCE_SCHEMA.fields.buildProvenanceInput;
 export const PROVENANCE_SOURCE_FIELDS = NATIVE_PROVENANCE_SCHEMA.fields.buildProvenanceSource;
-export const ATTESTATION_SOURCE_PATHS: Readonly<Record<string, string>> = Object.freeze({
+export const ATTESTATION_SOURCE_PATHS = Object.freeze({
   config: NATIVE_PROVENANCE_SCHEMA.paths.attestationSource.config,
   cargoLock: NATIVE_PROVENANCE_SCHEMA.paths.attestationSource.cargoLock,
   buildScript: NATIVE_PROVENANCE_SCHEMA.paths.attestationSource.buildScript,
@@ -30,7 +30,7 @@ export const ATTESTATION_SOURCE_PATHS: Readonly<Record<string, string>> = Object
   licenseSourceManifest: NATIVE_PROVENANCE_SCHEMA.paths.attestationSource.licenseSourceManifest,
   notice: NATIVE_PROVENANCE_SCHEMA.paths.attestationSource.notice,
 });
-export const PROVENANCE_SOURCE_PATHS: Readonly<Record<string, string>> = Object.freeze({
+export const PROVENANCE_SOURCE_PATHS = Object.freeze({
   config: NATIVE_PROVENANCE_SCHEMA.paths.provenanceSource.config,
   cargoLock: NATIVE_PROVENANCE_SCHEMA.paths.provenanceSource.cargoLock,
 });
@@ -39,7 +39,7 @@ export const GNU_LINKER_CONFIGURATIONS = isRecord(
 )
   ? NATIVE_PROVENANCE_SCHEMA.build.cargo.gnuTargetConfigurations
   : {};
-export const BUILD_RECORD_PATHS: Readonly<Record<string, string>> = Object.freeze({
+export const BUILD_RECORD_PATHS = Object.freeze({
   manifest: NATIVE_PROVENANCE_SCHEMA.paths.buildRecords.manifest,
   checksums: NATIVE_PROVENANCE_SCHEMA.paths.buildRecords.checksums,
   provenance: NATIVE_PROVENANCE_SCHEMA.paths.buildRecords.provenance,

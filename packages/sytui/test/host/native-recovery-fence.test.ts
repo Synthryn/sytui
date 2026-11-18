@@ -1,3 +1,4 @@
+import { at } from "../../src/runtime/indexed.ts";
 import { describe, expect, it } from "vitest";
 
 import type {
@@ -421,7 +422,7 @@ describe("native recovery fence", () => {
     } satisfies NativeCommitContext;
     const copy = cloneNativeCommitSubmission({ bytes: Uint8Array.of(1), context });
     const contextSubmission = requireContextSubmission(copy);
-    targetBindings[0].nativeNode = "mutated";
+    at(targetBindings, 0).nativeNode = "mutated";
     expect(contextSubmission.context.targetBindings?.[0]?.nativeNode).toBe("native");
     expect(Object.isFrozen(copy)).toBe(true);
     expect(Object.isFrozen(contextSubmission.context)).toBe(true);

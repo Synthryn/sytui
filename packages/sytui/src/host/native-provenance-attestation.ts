@@ -27,11 +27,12 @@ function assertAttestationSource(
 }
 
 export function validAttestationSource(value: unknown): value is ProvenanceRecord {
+  const expectedPaths: Readonly<Record<string, string | undefined>> = ATTESTATION_SOURCE_PATHS;
   return (
     isRecord(value) &&
     hasExactKeys(value, NATIVE_PROVENANCE_SCHEMA.fields.attestationSource) &&
     Object.entries(value).every(([field, record]) =>
-      validCanonicalPathRecord(record, ATTESTATION_SOURCE_PATHS[field] ?? ""),
+      validCanonicalPathRecord(record, expectedPaths[field] ?? ""),
     )
   );
 }

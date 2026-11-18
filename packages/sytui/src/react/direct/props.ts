@@ -153,7 +153,9 @@ export function inlineStyleOf(props: Props): string {
       throw new ReactHostError(`style property ${name} must be text or a finite number`);
     }
     const base = name.replace(/^(?:Webkit|Moz|ms|O)(?=[A-Z])/u, "");
-    const unitless = UNITLESS.has(base === name ? name : base[0].toLowerCase() + base.slice(1));
+    const unitless = UNITLESS.has(
+      base === name ? name : base.charAt(0).toLowerCase() + base.slice(1),
+    );
     const text =
       typeof value === "number" && value !== 0 && !custom && !unitless
         ? `${value}px`

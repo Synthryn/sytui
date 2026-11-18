@@ -297,7 +297,7 @@ export class TabsController extends SelectionController {
       );
     }
     this.#focusedIndex = next;
-    this.#focusedItemId = this.snapshot.items[next]?.id;
+    this.#focusedItemId = this.snapshot.items[next]?.id ?? null;
     const committed = this.commitSelectionSnapshot();
     if (!committed.ok) return committed;
     return success(

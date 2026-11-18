@@ -198,10 +198,7 @@ describe("Tabs", () => {
           selectedKey: key,
           onSelectionChange: (next: Key) => {
             seen.push(next);
-            setKey((before) => {
-              const choices: [Key, Key] = [next, before];
-              return choices[Number(next === "c")];
-            });
+            setKey((before) => (next === "c" ? before : next));
           },
         }),
       );

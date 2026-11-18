@@ -87,8 +87,12 @@ describe("Toast", () => {
   });
 
   it("places the stack in the requested corner or centred, start and end ahead of each other", async () => {
-    const top = [await at("top start"), await at("top center"), await at("top end")];
-    const bottom = [await at("bottom start"), await at("bottom center"), await at("bottom end")];
+    const top = [await at("top start"), await at("top center"), await at("top end")] as const;
+    const bottom = [
+      await at("bottom start"),
+      await at("bottom center"),
+      await at("bottom end"),
+    ] as const;
     for (const place of top) expect(place.row).toBeLessThan(4);
     for (const place of bottom) expect(place.row).toBeGreaterThan(SIZE.rows - 5);
     for (const [start, centre, end] of [top, bottom] as const) {

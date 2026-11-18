@@ -36,7 +36,7 @@ export function initialSelectedIds(
   }
   const declared = declaredSelectedIds(items);
   if (declared.length > 0) {
-    return mode === "single" ? Object.freeze([declared[0]]) : declared;
+    return mode === "single" ? Object.freeze(declared.slice(0, 1)) : declared;
   }
   const first = firstEnabled(items);
   return first === undefined ? Object.freeze([]) : Object.freeze([first.id]);

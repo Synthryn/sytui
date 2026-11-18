@@ -1,3 +1,4 @@
+import { at } from "../runtime/indexed.ts";
 import { type FocusManager } from "../core/interaction-focus.ts";
 import { type InteractionError, type InteractionResult } from "../core/interaction-shared.ts";
 import { type PointerRouter } from "../core/interaction-pointer.ts";
@@ -108,7 +109,7 @@ export function commitInteractionLifecyclePublication(
     if (!entered.ok) failures.push(entered.error);
   }
   const lifecycleFailure = lifecycle.takeFailure();
-  if (failures.length > 0) return failure(failures[0]);
+  if (failures.length > 0) return failure(at(failures, 0));
   return lifecycleFailure === null ? success(true) : failure(lifecycleFailure);
 }
 

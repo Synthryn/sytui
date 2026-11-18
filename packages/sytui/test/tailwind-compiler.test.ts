@@ -1,3 +1,4 @@
+import { at } from "../src/runtime/indexed.ts";
 import { readFileSync, readdirSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { createTailwindCompiler, type TailwindCompiler } from "../src/tailwind/compiler.js";
@@ -199,7 +200,7 @@ describe("condition mapping", () => {
 });
 
 const specificity = (candidate: string): readonly number[] =>
-  firstRecord(tw, candidate).declarations[0].specificity;
+  at(firstRecord(tw, candidate).declarations, 0).specificity;
 
 describe("cascade metadata", () => {
   it("computes specificity from the official selector, with :where free and :is maximal", () => {
@@ -253,7 +254,7 @@ describe("cascade metadata", () => {
     expect(px.candidate).toBe("px-2");
     expect(px.programId).toBe(firstId);
     // Official order puts the shorthand before its longhand, so px overrides p.
-    expect(p.declarations[0].ruleOrder).toBeLessThan(px.declarations[0].ruleOrder);
+    expect(at(p.declarations, 0).ruleOrder).toBeLessThan(at(px.declarations, 0).ruleOrder);
   });
 });
 
@@ -433,9 +434,9 @@ describe("caches", () => {
     }
     expect(compiler.css.match(/\.w-\\\[/gu)?.length).toBeLessThan(40);
     const again = compiler.compileClasses("flex w-[80px]");
-    expect(again.records[0].programId).toBe(liveId);
-    expect(again.records[0].declarations[0].ruleOrder).not.toBe(
-      again.records[1].declarations[0].ruleOrder,
+    expect(at(again.records, 0).programId).toBe(liveId);
+    expect(at(at(again.records, 0).declarations, 0).ruleOrder).not.toBe(
+      at(at(again.records, 1).declarations, 0).ruleOrder,
     );
     expect(again.unknown).toEqual([]);
   });

@@ -1,3 +1,4 @@
+import { at } from "../runtime/indexed.ts";
 import { ControllerInputError } from "./shared.ts";
 import {
   DEFAULT_UNICODE_PROFILE,
@@ -138,7 +139,7 @@ function spliceIndependentBoundaries(
   }
   const delta = insertedLength - removedLength;
   for (let oldIndex = end + 1; oldIndex < boundaries.length; oldIndex += 1) {
-    next[oldIndex + delta] = boundaries[oldIndex] + delta;
+    next[oldIndex + delta] = at(boundaries, oldIndex) + delta;
   }
   return Object.freeze(next);
 }

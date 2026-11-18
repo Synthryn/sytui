@@ -1,3 +1,4 @@
+import { at } from "../runtime/indexed.ts";
 import type {
   NativeCommitAcknowledgement,
   NativeCommitSubmission,
@@ -177,7 +178,7 @@ export class NativeSliceSchedulerQueue {
       };
     }
     let failures = 0;
-    const firstEvent = events[0];
+    const firstEvent = at(events, 0);
     if (this.#state.onEvents !== undefined) {
       try {
         await this.#state.onEvents(events);

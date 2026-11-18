@@ -1,3 +1,4 @@
+import { at } from "../runtime/indexed.ts";
 import {
   NATIVE_WIRE_CONTRACT_ID,
   NATIVE_WIRE_REVISION,
@@ -115,19 +116,15 @@ function compareVersions(
   left: readonly [number, number, number],
   right: readonly [number, number, number],
 ): number {
-  for (let index = 0; index < left.length; index += 1) {
-    const difference = left[index] - right[index];
-    if (difference !== 0) return difference;
-  }
-  return 0;
+  return left[0] - right[0] || left[1] - right[1] || left[2] - right[2];
 }
 
 function satisfiesRuntimeRange(version: string, range: string): boolean {
   const versionValue = versionParts(version);
   const rangeMatch = RANGE_PATTERN.exec(range);
   if (versionValue === null || rangeMatch === null) return false;
-  const lower = versionParts(rangeMatch[1]);
-  const upper = versionParts(rangeMatch[2]);
+  const lower = versionParts(at(rangeMatch, 1));
+  const upper = versionParts(at(rangeMatch, 2));
   return (
     lower !== null &&
     upper !== null &&

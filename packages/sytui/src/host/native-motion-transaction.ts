@@ -290,12 +290,15 @@ function nativeMotionValue(
     case "fraction": {
       if (value.kind !== "text") throw incompatibleMotionValue(property, value);
       const match = /^(?<numerator>-?[0-9]+)\/(?<denominator>[1-9][0-9]*)$/u.exec(value.value);
-      if (match?.groups === undefined) throw incompatibleMotionValue(property, value);
+      const { numerator, denominator } = match?.groups ?? {};
+      if (numerator === undefined || denominator === undefined) {
+        throw incompatibleMotionValue(property, value);
+      }
       return Object.freeze({
         property: nativeMotionProperty(property),
         kind: "fraction",
-        numerator: match.groups.numerator,
-        denominator: match.groups.denominator,
+        numerator,
+        denominator,
       });
     }
     case "bytes":

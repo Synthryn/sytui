@@ -1,3 +1,4 @@
+import { at } from "../../src/runtime/indexed.ts";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -33,21 +34,21 @@ describe("native frame validation", () => {
       narrow.unicode_profile = profile;
       spans(narrow)[0] = { ...spans(narrow)[0], width: 1, text: "\u00b7" };
       narrow.empty_runs = [{ start: 1, count: 2, style_id: "0" }];
-      expect(nativeFrameSnapshot(narrow, ARTIFACT_PATH)?.spans[0].width).toBe(1);
+      expect(nativeFrameSnapshot(narrow, ARTIFACT_PATH)?.spans[0]?.width).toBe(1);
 
       const wide = validFrame();
       wide.unicode_profile = profile;
-      spans(wide)[0].text = "\u00b7";
-      expect(nativeFrameSnapshot(wide, ARTIFACT_PATH)?.spans[0].width).toBe(2);
+      at(spans(wide), 0).text = "\u00b7";
+      expect(nativeFrameSnapshot(wide, ARTIFACT_PATH)?.spans[0]?.width).toBe(2);
     }
   });
 
   it("rejects a span whose width leaves a cell of the row uncovered, however often it is read", () => {
     for (let round = 0; round < 2; round += 1) {
-      expect(nativeFrameSnapshot(validFrame(), ARTIFACT_PATH)?.spans[0].width).toBe(2);
+      expect(at(nativeFrameSnapshot(validFrame(), ARTIFACT_PATH)?.spans, 0).width).toBe(2);
 
       const short = validFrame();
-      spans(short)[0].width = 1;
+      at(spans(short), 0).width = 1;
       expect(() => nativeFrameSnapshot(short, ARTIFACT_PATH)).toThrow(/cell 1 is missing/);
     }
   });
@@ -55,7 +56,7 @@ describe("native frame validation", () => {
   it("rejects malformed UTF-16 span text on every presentation", () => {
     for (let round = 0; round < 2; round += 1) {
       const lone = validFrame();
-      spans(lone)[0].text = "a\ud800";
+      at(spans(lone), 0).text = "a\ud800";
       expect(() => nativeFrameSnapshot(lone, ARTIFACT_PATH)).toThrow(/malformed UTF-16/);
     }
   });
@@ -92,15 +93,15 @@ describe("native frame validation", () => {
 
   it("rejects empty runs that overlap spans, leave cells uncovered, or leave the viewport", () => {
     const mutations: readonly [(value: Record<string, unknown>) => void, RegExp][] = [
-      [(value) => (emptyRuns(value)[0].start = 1), /cell 1 claims a used span position/],
-      [(value) => (emptyRuns(value)[0].count = 2), /outside the frame viewport/],
-      [(value) => (emptyRuns(value)[0].start = 3), /outside the frame viewport/],
-      [(value) => (emptyRuns(value)[0].count = 0), /outside the frame viewport/],
-      [(value) => (emptyRuns(value)[0].start = -1), /outside the frame viewport/],
+      [(value) => (at(emptyRuns(value), 0).start = 1), /cell 1 claims a used span position/],
+      [(value) => (at(emptyRuns(value), 0).count = 2), /outside the frame viewport/],
+      [(value) => (at(emptyRuns(value), 0).start = 3), /outside the frame viewport/],
+      [(value) => (at(emptyRuns(value), 0).count = 0), /outside the frame viewport/],
+      [(value) => (at(emptyRuns(value), 0).start = -1), /outside the frame viewport/],
       [(value) => emptyRuns(value).pop(), /cell 2 is missing/],
       [(value) => (value.empty_runs = [1]), /empty run 0 is not an object/],
       [(value) => delete value.empty_runs, /incomplete native frame tables/],
-      [(value) => (spans(value)[0].width = 1), /cell 1 is missing/],
+      [(value) => (at(spans(value), 0).width = 1), /cell 1 is missing/],
     ];
 
     for (const [mutate, message] of mutations) {
@@ -160,16 +161,16 @@ describe("native frame validation", () => {
 
   it("preserves the nonzero native source owner identity", () => {
     const value = validFrame();
-    spans(value)[0].source_node = "42";
+    at(spans(value), 0).source_node = "42";
 
-    expect(nativeFrameSnapshot(value, ARTIFACT_PATH)?.spans[0].sourceNode).toBe("42");
+    expect(nativeFrameSnapshot(value, ARTIFACT_PATH)?.spans[0]?.sourceNode).toBe("42");
   });
 
   it("derives selectable and selected grapheme metadata onto every cell of the span", () => {
     const value = validFrame();
-    spans(value)[0].selectable = true;
-    spans(value)[0].selected = true;
-    spans(value)[0].renderer_selected = true;
+    at(spans(value), 0).selectable = true;
+    at(spans(value), 0).selected = true;
+    at(spans(value), 0).renderer_selected = true;
 
     const snapshot = nativeFrameSnapshot(value, ARTIFACT_PATH);
     expect(snapshot?.spans[0]).toMatchObject({
@@ -189,7 +190,7 @@ describe("native frame validation", () => {
 
   it("rejects renderer selection without selectable and combined selected metadata", () => {
     const value = validFrame();
-    spans(value)[0].renderer_selected = true;
+    at(spans(value), 0).renderer_selected = true;
 
     expect(() => nativeFrameSnapshot(value, ARTIFACT_PATH)).toThrow(
       "native frame span 0 selection metadata is invalid",
@@ -211,7 +212,7 @@ describe("native frame validation", () => {
 
   it("rejects a zero native source owner identity", () => {
     const value = validFrame();
-    spans(value)[0].source_node = "0";
+    at(spans(value), 0).source_node = "0";
 
     expect(() => nativeFrameSnapshot(value, ARTIFACT_PATH)).toThrowError(
       "native frame span 0 source node is out of range",

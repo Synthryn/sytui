@@ -1,3 +1,4 @@
+import { at } from "../../src/runtime/indexed.ts";
 import { describe, expect, it, vi } from "vitest";
 
 import { graphemeMetrics } from "../../src/controllers/index.ts";
@@ -298,7 +299,7 @@ function weekModel(): ChartModel {
     id,
     kind: "line" as const,
     label,
-    points: values.map((value, index) => ({ label: days[index], value })),
+    points: values.map((value, index) => ({ label: at(days, index), value })),
   });
   return normalizeChart([
     series("visits", "Visits", [120, 180, 150, 240, 310, 260, 330]),

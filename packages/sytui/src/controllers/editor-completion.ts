@@ -1,3 +1,4 @@
+import { at } from "../runtime/indexed.ts";
 import {
   ControllerBase,
   ControllerInputError,
@@ -126,7 +127,7 @@ export class EditorCompletionController extends ControllerBase<EditorCompletionS
       enabled.length,
       this.snapshot.loop,
     );
-    return this.select(enabled[targetPosition] ?? enabled[0]);
+    return this.select(enabled[targetPosition] ?? at(enabled, 0));
   }
 
   select(index: number): ControllerResult<EditorCompletionSnapshot> {

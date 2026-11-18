@@ -1,3 +1,4 @@
+import { at } from "../runtime/indexed.ts";
 import { unreachable } from "../runtime/unreachable.ts";
 /**
  * Tailwind CSS v4's built-in color tokens and the bounded color-value parser
@@ -301,7 +302,7 @@ function parseNumericToken(token: string, allowAngle = false): CssColorChannel |
     ? normalized.match(/^([+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?)(deg|grad|rad|turn)$/iu)
     : null;
   if (angle) {
-    const unit = parseAngleUnit(angle[2]);
+    const unit = parseAngleUnit(at(angle, 2));
     const value = Number(angle[1]);
     return unit === null || !Number.isFinite(value) ? null : angleChannel(value, unit);
   }
@@ -340,7 +341,7 @@ function splitTopLevel(input: string, separator: "," | " "): string[] | null {
   let start = 0;
   let quote: string | null = null;
   for (let index = 0; index < input.length; index += 1) {
-    const character = input[index];
+    const character = at(input, index);
     if (quote !== null) {
       if (character === quote && input[index - 1] !== "\\") quote = null;
       continue;
@@ -394,7 +395,7 @@ function parseFunctionalChannels(
   let parts =
     commaParts !== null && commaParts.length > 1 ? commaParts : splitTopLevel(channelBody, " ");
   if (commaParts !== null && commaParts.length === channelCount + 1) {
-    alphaBody ??= commaParts[channelCount];
+    alphaBody ??= commaParts[channelCount] ?? null;
     parts = commaParts.slice(0, channelCount);
   }
   if (parts === null || parts.length !== channelCount) return null;
@@ -414,8 +415,8 @@ function functionBody(
 ): Readonly<{ readonly name: string; readonly body: string }> | null {
   const match = input.match(/^([A-Za-z][A-Za-z0-9-]*)\((.*)\)$/s);
   if (!match) return null;
-  const name = match[1].toLowerCase();
-  const body = match[2].trim();
+  const name = at(match, 1).toLowerCase();
+  const body = at(match, 2).trim();
   let depth = 0;
   let quote: string | null = null;
   for (let index = 0; index < body.length; index += 1) {
@@ -435,7 +436,7 @@ function functionBody(
 function parseHex(input: string): TailwindColorIntent | null {
   const match = input.match(/^#([0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/iu);
   if (!match) return null;
-  const digits = match[1];
+  const digits = at(match, 1);
   const expanded =
     digits.length <= 4
       ? digits
@@ -480,14 +481,16 @@ function colorMixAlpha(
             ? (1 - specifiedTotal) / unspecifiedCount
             : (entry.percentage ?? 0),
         );
-  const alpha = weights.reduce((total, weight, index) => total + weight * alphas[index], 0);
+  const alpha = weights.reduce((total, weight, index) => total + weight * at(alphas, index), 0);
   return Number.isFinite(alpha) ? alpha : null;
 }
 
 function parseColorMix(body: string, depth: number): TailwindColorIntent | null {
   const parts = splitTopLevel(body, ",");
   if (parts === null || parts.length < 3) return null;
-  const interpolation = parts[0].match(/^in\s+(.+)$/iu)?.[1]?.trim();
+  const interpolation = at(parts, 0)
+    .match(/^in\s+(.+)$/iu)?.[1]
+    ?.trim();
   if (!interpolation) return null;
   const colors: Array<
     Readonly<{ readonly color: TailwindColorIntent; readonly percentage: number | null }>
@@ -495,10 +498,10 @@ function parseColorMix(body: string, depth: number): TailwindColorIntent | null 
   for (const part of parts.slice(1)) {
     const tokens = splitTopLevel(part, " ");
     if (tokens === null || tokens.length < 1 || tokens.length > 2) return null;
-    const parsedPercentage = tokens.length === 2 ? parseAlphaToken(tokens[1]) : null;
+    const parsedPercentage = tokens.length === 2 ? parseAlphaToken(at(tokens, 1)) : null;
     if (parsedPercentage === undefined) return null;
     const percentage = parsedPercentage;
-    const color = parseColorInput(tokens[0], depth + 1);
+    const color = parseColorInput(at(tokens, 0), depth + 1);
     if (color === null) return null;
     colors.push(Object.freeze({ color, percentage }));
   }
@@ -545,18 +548,18 @@ function parseVariable(input: string, depth: number): TailwindColorIntent | null
     parts === null ||
     parts.length < 1 ||
     parts.length > 2 ||
-    !/^--[A-Za-z0-9_-]+$/u.test(parts[0])
+    !/^--[A-Za-z0-9_-]+$/u.test(at(parts, 0))
   )
     return null;
   let fallback: TailwindColorIntent | undefined;
   if (parts.length === 2) {
-    const parsedFallback = parseColorInput(parts[1], depth + 1);
+    const parsedFallback = parseColorInput(at(parts, 1), depth + 1);
     if (parsedFallback === null) return null;
     fallback = parsedFallback;
   }
   return Object.freeze({
     kind: "variable",
-    name: parts[0],
+    name: at(parts, 0),
     ...(fallback === undefined ? {} : { fallback }),
     alpha: null,
     terminal: terminalMetadata(null, true),
@@ -618,8 +621,8 @@ function parseColorInput(input: string, depth = 0): TailwindColorIntent | null {
   if (keyword !== null) return keyword;
   const keywordAlpha = normalized.match(/^([a-z]+)\/(.+)$/iu);
   if (keywordAlpha !== null) {
-    const parsedKeyword = parseKeyword(keywordAlpha[1]);
-    const alpha = parseSlashAlphaToken(keywordAlpha[2]);
+    const parsedKeyword = parseKeyword(at(keywordAlpha, 1));
+    const alpha = parseSlashAlphaToken(at(keywordAlpha, 2));
     if (parsedKeyword?.kind === "keyword" && alpha !== undefined) {
       return Object.freeze({
         kind: "keyword",
@@ -644,9 +647,9 @@ function parseColorInput(input: string, depth = 0): TailwindColorIntent | null {
     /^([a-z]+)-(50|100|200|300|400|500|600|700|800|900|950)(?:\/(.+))?$/iu,
   );
   if (!paletteMatch) return null;
-  const nameValue = paletteMatch[1].toLowerCase();
+  const nameValue = at(paletteMatch, 1).toLowerCase();
   const name = isTailwindColorName(nameValue) ? nameValue : null;
-  const shade = parseTailwindShade(paletteMatch[2]);
+  const shade = parseTailwindShade(at(paletteMatch, 2));
   if (name === null || shade === null) return null;
   const alpha = paletteMatch[3] === undefined ? 1 : parseSlashAlphaToken(paletteMatch[3]);
   if (alpha === undefined) return null;
@@ -735,12 +738,9 @@ export function tailwindColorToTerminalLiteral(color: TailwindColorIntent): stri
 
 function cssHexToTruecolor(value: string): string | null {
   const match = /^#(?<red>[0-9a-f]{2})(?<green>[0-9a-f]{2})(?<blue>[0-9a-f]{2})$/iu.exec(value);
-  if (match?.groups === undefined) return null;
-  return truecolor(
-    Number.parseInt(match.groups.red, 16),
-    Number.parseInt(match.groups.green, 16),
-    Number.parseInt(match.groups.blue, 16),
-  );
+  const { red, green, blue } = match?.groups ?? {};
+  if (red === undefined || green === undefined || blue === undefined) return null;
+  return truecolor(Number.parseInt(red, 16), Number.parseInt(green, 16), Number.parseInt(blue, 16));
 }
 
 function oklchToTruecolor(value: string): string | null {

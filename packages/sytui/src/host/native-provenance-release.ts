@@ -3,6 +3,7 @@ import {
   validDarwinProducer,
   type DarwinAppleConfiguration,
 } from "./darwin-producer-provenance.ts";
+import type { NATIVE_PROVENANCE_SCHEMA } from "./native-provenance-schema.ts";
 import {
   validWindowsProducer,
   type WindowsMsvcConfiguration,
@@ -47,7 +48,7 @@ interface BuildInputSchema {
     readonly windowsMsvc: Readonly<WindowsMsvcConfiguration>;
     readonly darwinApple: Readonly<DarwinAppleConfiguration>;
   }>;
-  readonly fields: Readonly<Record<string, readonly string[]>>;
+  readonly fields: (typeof NATIVE_PROVENANCE_SCHEMA)["fields"];
   readonly producerToolchains: Readonly<Record<string, JsonRecord>>;
 }
 

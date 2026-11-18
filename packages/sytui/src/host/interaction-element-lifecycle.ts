@@ -1,3 +1,4 @@
+import { at } from "../runtime/indexed.ts";
 import type { InteractionError, InteractionResult } from "../core/interaction-shared.ts";
 import {
   type InputInteractionLifecycleMetadata,
@@ -212,7 +213,7 @@ export class InputInteractionElementLifecycle {
       const result = this.invoke(next, enter, authorize);
       if (!result.ok) failures.push(result.error);
     }
-    if (failures.length > 0) return failure(failures[0]);
+    if (failures.length > 0) return failure(at(failures, 0));
     return success(true);
   }
 }

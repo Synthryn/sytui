@@ -364,6 +364,19 @@ function renderBraille(
   );
 }
 
+/** Writes `value` at (x, y) when that cell exists and `replaces` accepts what is there. */
+function paintCell<T>(
+  grid: T[][],
+  y: number,
+  x: number,
+  value: T,
+  replaces: (current: T) => boolean = () => true,
+): void {
+  const row = grid[y];
+  const current = row?.[x];
+  if (row !== undefined && current !== undefined && replaces(current)) row[x] = value;
+}
+
 function blankGrid(width: number, height: number): string[][] {
   return Array.from({ length: height }, () => Array<string>(width).fill(" "));
 }
@@ -378,12 +391,12 @@ function drawGridAxes(
   const bottom = Math.min(grid.length - 1, plot.bottom);
   const left = Math.min((grid[0]?.length ?? 1) - 1, plot.left);
   for (let x = left; x <= Math.min((grid[0]?.length ?? 1) - 1, plot.right); x += 1) {
-    if (grid[bottom]?.[x] === " ") grid[bottom][x] = horizontal;
+    paintCell(grid, bottom, x, horizontal, (current) => current === " ");
   }
   for (let y = Math.max(0, plot.top); y <= bottom; y += 1) {
-    if (grid[y]?.[left] === " ") grid[y][left] = vertical;
+    paintCell(grid, y, left, vertical, (current) => current === " ");
   }
-  if (grid[bottom]?.[left] !== undefined) grid[bottom][left] = corner;
+  paintCell(grid, bottom, left, corner);
 }
 
 function drawGridTicks(grid: string[][], geometry: ChartGeometry): void {
@@ -392,12 +405,12 @@ function drawGridTicks(grid: string[][], geometry: ChartGeometry): void {
   for (const tick of geometry.xAxis.ticks) {
     if (!tick.visible) continue;
     const x = plot.left + tick.position;
-    if (grid[bottom]?.[x] !== undefined) grid[bottom][x] = "+";
+    paintCell(grid, bottom, x, "+");
   }
   for (const tick of geometry.yAxis.ticks) {
     if (!tick.visible) continue;
     const y = plot.top + tick.position;
-    if (grid[y]?.[plot.left] !== undefined) grid[y][plot.left] = "+";
+    paintCell(grid, y, plot.left, "+");
   }
 }
 
@@ -409,12 +422,12 @@ function drawLines(grid: string[][], points: readonly (Point | null)[], glyph: s
       continue;
     }
     if (previous === null) {
-      if (grid[current.y]?.[current.x] !== undefined) grid[current.y][current.x] = glyph;
+      paintCell(grid, current.y, current.x, glyph);
       previous = current;
       continue;
     }
     for (const [x, y] of rasterLine(previous.x, previous.y, current.x, current.y)) {
-      if (grid[y]?.[x] !== undefined) grid[y][x] = glyph;
+      paintCell(grid, y, x, glyph);
     }
     previous = current;
   }
@@ -429,8 +442,7 @@ function drawBars(
   const baseline = plot.bottom;
   for (const point of points) {
     const top = Math.max(plot.top, Math.min(baseline, point.y));
-    for (let y = top; y <= baseline; y += 1)
-      if (grid[y]?.[point.x] !== undefined) grid[y][point.x] = glyph;
+    for (let y = top; y <= baseline; y += 1) paintCell(grid, y, point.x, glyph);
   }
 }
 
@@ -444,7 +456,7 @@ function drawArea(
   for (const point of points) {
     if (point === null) continue;
     for (let y = point.y; y <= plot.bottom; y += 1)
-      if (grid[y]?.[point.x] === " ") grid[y][point.x] = glyph;
+      paintCell(grid, y, point.x, glyph, (current) => current === " ");
   }
 }
 
@@ -484,10 +496,8 @@ function drawPixelAxes(
 ): void {
   const bottom = plot.y + plot.height - 1;
   const right = plot.x + plot.width - 1;
-  for (let x = plot.x; x <= right; x += 1)
-    if (pixels[bottom]?.[x] !== undefined) pixels[bottom][x] = true;
-  for (let y = plot.y; y <= bottom; y += 1)
-    if (pixels[y]?.[plot.x] !== undefined) pixels[y][plot.x] = true;
+  for (let x = plot.x; x <= right; x += 1) paintCell(pixels, bottom, x, true);
+  for (let y = plot.y; y <= bottom; y += 1) paintCell(pixels, y, plot.x, true);
 }
 
 function drawPixelTicks(
@@ -500,14 +510,14 @@ function drawPixelTicks(
     if (!tick.visible) continue;
     const x = plot.x + tick.position * 2;
     for (let y = Math.max(plot.y, bottom - 1); y <= bottom; y += 1) {
-      if (pixels[y]?.[x] !== undefined) pixels[y][x] = true;
+      paintCell(pixels, y, x, true);
     }
   }
   for (const tick of geometry.yAxis.ticks) {
     if (!tick.visible) continue;
     const y = plot.y + tick.position * 4;
     for (let x = plot.x; x <= Math.min(plot.x + 1, plot.x + plot.width - 1); x += 1) {
-      if (pixels[y]?.[x] !== undefined) pixels[y][x] = true;
+      paintCell(pixels, y, x, true);
     }
   }
 }
@@ -520,12 +530,12 @@ function drawPixelLines(pixels: boolean[][], points: readonly (Point | null)[]):
       continue;
     }
     if (previous === null) {
-      if (pixels[current.y]?.[current.x] !== undefined) pixels[current.y][current.x] = true;
+      paintCell(pixels, current.y, current.x, true);
       previous = current;
       continue;
     }
     for (const [x, y] of rasterLine(previous.x, previous.y, current.x, current.y)) {
-      if (pixels[y]?.[x] !== undefined) pixels[y][x] = true;
+      paintCell(pixels, y, x, true);
     }
     previous = current;
   }
@@ -539,8 +549,7 @@ function drawPixelBars(
   const baseline = plot.y + plot.height - 1;
   for (const point of points) {
     const top = Math.max(plot.y, Math.min(baseline, point.y));
-    for (let y = top; y <= baseline; y += 1)
-      if (pixels[y]?.[point.x] !== undefined) pixels[y][point.x] = true;
+    for (let y = top; y <= baseline; y += 1) paintCell(pixels, y, point.x, true);
   }
 }
 

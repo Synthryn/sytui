@@ -213,20 +213,23 @@ export function Chart(props: ChartProps): ReactElement {
   const marginTop = labelled && props.showLegend === true ? 1 : 0;
   const plot =
     status === undefined && mode !== "rows" && plotCells
-      ? renderChartCells(model, omitUndefined({
-          emptyLabel,
-          filteredLabel,
-          height,
-          invalidLabel,
-          marginTop,
-          mode,
-          profile: glyphs,
-          showAxes: props.showAxes,
-          showLegend: labelled ? false : props.showLegend,
-          valueSuffix: suffix,
-          width,
-          maxRows: props.maxRows,
-        }))
+      ? renderChartCells(
+          model,
+          omitUndefined({
+            emptyLabel,
+            filteredLabel,
+            height,
+            invalidLabel,
+            marginTop,
+            mode,
+            profile: glyphs,
+            showAxes: props.showAxes,
+            showLegend: labelled ? false : props.showLegend,
+            valueSuffix: suffix,
+            width,
+            maxRows: props.maxRows,
+          }),
+        )
       : undefined;
   const rows =
     status !== undefined

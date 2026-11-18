@@ -1,3 +1,4 @@
+import { at } from "../src/runtime/indexed.ts";
 import { describe, expect, it } from "vitest";
 import { adaptPublicFailure } from "../src/error-boundary.ts";
 import { adaptPublicApp, adaptPublicPromise } from "../src/public-app-boundary.ts";
@@ -494,8 +495,8 @@ describe("public error boundary", () => {
     const run = await app.run();
     expect(Object.hasOwn(run, "leaked")).toBe(false);
     expect(Object.hasOwn(run.close, "leaked")).toBe(false);
-    expect(Object.hasOwn(run.close.issues[0], "leaked")).toBe(false);
-    expect(Object.hasOwn(run.close.steps[0], "leaked")).toBe(false);
+    expect(Object.hasOwn(at(run.close.issues, 0), "leaked")).toBe(false);
+    expect(Object.hasOwn(at(run.close.steps, 0), "leaked")).toBe(false);
 
     const step = await app.step();
     expect(Object.hasOwn(step, "leaked")).toBe(false);
@@ -593,7 +594,7 @@ describe("public error boundary", () => {
     ).toBe(false);
     expect(
       Object.hasOwn(
-        requireDispatchValue((await app.interaction.dispatchBatchAsync([event]))[0]),
+        requireDispatchValue(at(await app.interaction.dispatchBatchAsync([event]), 0)),
         "privateField",
       ),
     ).toBe(false);
@@ -602,7 +603,8 @@ describe("public error boundary", () => {
       requireDispatchValue(await app.interaction.dispatchAsync(event)).command?.pointer,
     ).toEqual(pointer);
     expect(
-      requireDispatchValue((await app.interaction.dispatchBatchAsync([event]))[0]).command?.pointer,
+      requireDispatchValue(at(await app.interaction.dispatchBatchAsync([event]), 0)).command
+        ?.pointer,
     ).toEqual(pointer);
   });
 

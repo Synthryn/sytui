@@ -1,3 +1,4 @@
+import { at } from "../../src/runtime/indexed.ts";
 export interface VirtualCell {
   readonly text: string;
   readonly inverse: boolean;
@@ -83,7 +84,8 @@ export function createVirtualScreen(columns: number, rows: number): VirtualScree
         continue;
       }
       if (character >= " " && character !== "\u007f") {
-        if (cursorColumn < columns) cells[cursorRow][cursorColumn] = { text: character, ...style };
+        if (cursorColumn < columns)
+          at(cells, cursorRow)[cursorColumn] = { text: character, ...style };
         cursorColumn = Math.min(columns, cursorColumn + 1);
       }
       index += 1;
@@ -118,9 +120,9 @@ export function createVirtualScreen(columns: number, rows: number): VirtualScree
       for (const row of cells) row.fill(blank());
     } else if (final === "K") {
       const mode = parameters[0] ?? 0;
-      if (mode === 0) cells[cursorRow].fill(blank(), cursorColumn);
-      else if (mode === 1) cells[cursorRow].fill(blank(), 0, cursorColumn + 1);
-      else if (mode === 2) cells[cursorRow].fill(blank());
+      if (mode === 0) at(cells, cursorRow).fill(blank(), cursorColumn);
+      else if (mode === 1) at(cells, cursorRow).fill(blank(), 0, cursorColumn + 1);
+      else if (mode === 2) at(cells, cursorRow).fill(blank());
     } else if (final === "H" || final === "f") {
       cursorRow = clamp((parameters[0] ?? 1) - 1, 0, rows - 1);
       cursorColumn = clamp((parameters[1] ?? 1) - 1, 0, columns - 1);

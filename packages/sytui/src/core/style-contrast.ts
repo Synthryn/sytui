@@ -1,4 +1,8 @@
-import { parseTerminalColor, type ParsedTerminalColor } from "./style-validation.ts";
+import {
+  parseTerminalColor,
+  type Ansi16ColorName,
+  type ParsedTerminalColor,
+} from "./style-validation.ts";
 
 const COLOR_LITERAL_PREFIXES = [
   "ansi16:",
@@ -130,7 +134,10 @@ function xtermColor(
 }
 
 const ANSI16_PALETTE: Readonly<
-  Record<string, Readonly<{ readonly red: number; readonly green: number; readonly blue: number }>>
+  Record<
+    Ansi16ColorName,
+    Readonly<{ readonly red: number; readonly green: number; readonly blue: number }>
+  >
 > = Object.freeze({
   black: Object.freeze({ red: 0, green: 0, blue: 0 }),
   red: Object.freeze({ red: 128, green: 0, blue: 0 }),
@@ -150,7 +157,9 @@ const ANSI16_PALETTE: Readonly<
   "bright-white": Object.freeze({ red: 255, green: 255, blue: 255 }),
 });
 
-const ANSI16_NAMES = Object.freeze(Object.keys(ANSI16_PALETTE));
+const ANSI16_NAMES: readonly Ansi16ColorName[] = Object.freeze(
+  Object.keys(ANSI16_PALETTE).filter((name): name is Ansi16ColorName => name in ANSI16_PALETTE),
+);
 const XTERM_CUBE_LEVELS = [0, 95, 135, 175, 215, 255] as const;
 const XTERM_GRAYSCALE_START = 8;
 const XTERM_GRAYSCALE_STEP = 10;

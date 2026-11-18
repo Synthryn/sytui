@@ -1,3 +1,4 @@
+import { at } from "../src/runtime/indexed.ts";
 import { describe, expect, it } from "vitest";
 import { createAccessibilitySnapshot } from "../src/core/accessibility.ts";
 import type {
@@ -313,7 +314,7 @@ describe("native input evidence", () => {
       },
     );
 
-    expect(evidence.commit.geometry?.hitRegions?.[0].owner).toMatchObject({
+    expect(evidence.commit.geometry?.hitRegions?.[0]?.owner).toMatchObject({
       node: "99",
       generation: "13",
       nativeNode: "99",

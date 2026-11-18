@@ -1,3 +1,4 @@
+import { omitUndefined } from "../runtime/optional.ts";
 import { TextDecoder, TextEncoder } from "node:util";
 import {
   ACCESSIBILITY_BRIDGE_REVISION,
@@ -640,20 +641,18 @@ function decodeAccessibilityLine(
   if (!hasOnlyLineKeys(object, allowedKeys)) return lineProtocolFailure();
   const bridgeValue: JsonObject =
     object.kind === "action"
-      ? {
+      ? omitUndefined({
           bridgeRevision: object.bridgeRevision,
           kind: "action",
           action: object.action,
           projectionEpoch: object.projectionEpoch,
           projectionIdentity: object.projectionIdentity,
-        }
-      : {
+        })
+      : omitUndefined({
           bridgeRevision: object.bridgeRevision,
           kind: "resync",
-          ...(object.sessionGeneration === undefined
-            ? {}
-            : { sessionGeneration: object.sessionGeneration }),
-        };
+          sessionGeneration: object.sessionGeneration,
+        });
   const decoded = decodeAccessibilityBridgeMessage(bridgeValue);
   if (!decoded.ok || decoded.value.kind === "snapshot") {
     return lineProtocolFailure(decoded.ok ? undefined : decoded.error);

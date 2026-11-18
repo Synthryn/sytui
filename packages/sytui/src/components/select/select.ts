@@ -274,20 +274,22 @@ export function Select(props: SelectProps): ReactElement {
   }
   const source = useCollectionSource<unknown>(listBox.props);
   const [markDirty, takeDirty] = useDirtyFlag();
-  const state = useSelectState<unknown>(omitUndefined({
-    ...source,
-    disabledKeys: merged.disabledKeys ?? listBox.props.disabledKeys,
-    selectedKey: merged.selectedKey,
-    defaultSelectedKey: merged.defaultSelectedKey,
-    onSelectionChange: (key: Key | null) => {
-      markDirty();
-      merged.onSelectionChange?.(key);
-    },
-    isOpen: merged.isOpen,
-    defaultOpen: merged.defaultOpen,
-    onOpenChange: merged.onOpenChange,
-    isDisabled: merged.isDisabled,
-  }));
+  const state = useSelectState<unknown>(
+    omitUndefined({
+      ...source,
+      disabledKeys: merged.disabledKeys ?? listBox.props.disabledKeys,
+      selectedKey: merged.selectedKey,
+      defaultSelectedKey: merged.defaultSelectedKey,
+      onSelectionChange: (key: Key | null) => {
+        markDirty();
+        merged.onSelectionChange?.(key);
+      },
+      isOpen: merged.isOpen,
+      defaultOpen: merged.defaultOpen,
+      onOpenChange: merged.onOpenChange,
+      isDisabled: merged.isDisabled,
+    }),
+  );
   const field = useField({ ...merged, ref: undefined });
   const validation = useSelectValidation(merged, state, takeDirty, field.context.focusControl);
   const triggerId = useId();

@@ -115,7 +115,7 @@ export function verifiedNativeArtifactIdentity(
   }
   const toolchain = provenanceCell.toolchain;
   const rawCompiler = isRecord(toolchain) ? toolchain.rustc : null;
-  const compiler = typeof rawCompiler === "string" ? rawCompiler.split("\n", 1)[0] : null;
+  const compiler = typeof rawCompiler === "string" ? (rawCompiler.split("\n", 1)[0] ?? null) : null;
   const profile = provenanceCell.profile;
   if (
     compiler === null ||

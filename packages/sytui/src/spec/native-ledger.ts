@@ -446,12 +446,12 @@ export function verifyNativeSliceManifest(value: unknown): ContractResult<Native
     mutationTags,
     eventTags,
     limits,
-    inputDeadlineContract: candidate.inputDeadlineContract,
-    presentationContract: candidate.presentationContract,
-    richStyleContract: candidate.richStyleContract,
-    authoringContract: candidate.authoringContract,
-    programContract: candidate.programContract,
-    deltaContract: candidate.deltaContract,
+    inputDeadlineContract: candidate.inputDeadlineContract ?? null,
+    presentationContract: candidate.presentationContract ?? null,
+    richStyleContract: candidate.richStyleContract ?? null,
+    authoringContract: candidate.authoringContract ?? null,
+    programContract: candidate.programContract ?? null,
+    deltaContract: candidate.deltaContract ?? null,
     vectors,
     fuzzSeeds,
     manifestDigest: candidate.manifestDigest,
@@ -495,7 +495,7 @@ export function verifyNativeSliceManifest(value: unknown): ContractResult<Native
   return contractSuccess(manifest);
 }
 
-function parseProtocolRevision(value: JsonValue): NativeSliceProtocolRevision | null {
+function parseProtocolRevision(value: JsonValue | undefined): NativeSliceProtocolRevision | null {
   return isJsonObject(value) &&
     hasExactKeys(value, PROTOCOL_REVISION_KEYS) &&
     value.major === SYTUI_NATIVE_SLICE_PROTOCOL_REVISION.major &&
@@ -504,7 +504,7 @@ function parseProtocolRevision(value: JsonValue): NativeSliceProtocolRevision | 
     : null;
 }
 
-function parseMutationTags(value: JsonValue): NativeSliceMutationTags | null {
+function parseMutationTags(value: JsonValue | undefined): NativeSliceMutationTags | null {
   return isJsonObject(value) &&
     hasExactKeys(value, MUTATION_TAG_KEYS) &&
     valuesMatch(value, EXPECTED_MUTATION_TAGS)
@@ -512,7 +512,7 @@ function parseMutationTags(value: JsonValue): NativeSliceMutationTags | null {
     : null;
 }
 
-function parseEventTags(value: JsonValue): NativeSliceEventTags | null {
+function parseEventTags(value: JsonValue | undefined): NativeSliceEventTags | null {
   return isJsonObject(value) &&
     hasExactKeys(value, EVENT_TAG_KEYS) &&
     valuesMatch(value, EXPECTED_EVENT_TAGS)
@@ -520,7 +520,7 @@ function parseEventTags(value: JsonValue): NativeSliceEventTags | null {
     : null;
 }
 
-function parseLimits(value: JsonValue): NativeSliceLimits | null {
+function parseLimits(value: JsonValue | undefined): NativeSliceLimits | null {
   return isJsonObject(value) &&
     hasExactKeys(value, LIMIT_KEYS) &&
     valuesMatch(value, EXPECTED_LIMITS)
@@ -528,7 +528,7 @@ function parseLimits(value: JsonValue): NativeSliceLimits | null {
     : null;
 }
 
-function parseVectors(value: JsonValue): readonly NativeSliceVector[] | null {
+function parseVectors(value: JsonValue | undefined): readonly NativeSliceVector[] | null {
   if (!isJsonArray(value) || value.length !== EXPECTED_VECTORS.length) return null;
   const vectors: NativeSliceVector[] = [];
   for (let index = 0; index < value.length; index += 1) {
@@ -548,7 +548,7 @@ function parseVectors(value: JsonValue): readonly NativeSliceVector[] | null {
   return Object.freeze(vectors);
 }
 
-function parseFuzzSeeds(value: JsonValue): NativeSliceManifest["fuzzSeeds"] | null {
+function parseFuzzSeeds(value: JsonValue | undefined): NativeSliceManifest["fuzzSeeds"] | null {
   if (!isJsonArray(value) || value.length !== EXPECTED_FUZZ_SEEDS.length) return null;
   for (let index = 0; index < value.length; index += 1) {
     if (value[index] !== EXPECTED_FUZZ_SEEDS[index]) return null;
@@ -593,11 +593,13 @@ function malformedNativeManifest(
   });
 }
 
-function isJsonObject(value: JsonValue): value is Readonly<{ readonly [key: string]: JsonValue }> {
+function isJsonObject(
+  value: JsonValue | undefined,
+): value is Readonly<{ readonly [key: string]: JsonValue }> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
-function isJsonArray(value: JsonValue): value is readonly JsonValue[] {
+function isJsonArray(value: JsonValue | undefined): value is readonly JsonValue[] {
   return Array.isArray(value);
 }
 

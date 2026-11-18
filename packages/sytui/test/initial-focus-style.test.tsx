@@ -1,3 +1,4 @@
+import { at } from "../src/runtime/indexed.ts";
 import { createElement, type ReactElement } from "react";
 import { describe, expect, it } from "vitest";
 
@@ -42,7 +43,7 @@ function labelCells(screen: VirtualScreenSnapshot, label: string): readonly Virt
   const row = screen.rows.findIndex((text) => text.includes(label));
   const column = screen.rows[row]?.indexOf(label);
   if (column === undefined || column < 0) throw new Error(`missing rendered label: ${label}`);
-  return screen.cells[row].slice(column, column + label.length);
+  return at(screen.cells, row).slice(column, column + label.length);
 }
 
 function expectFocus(screen: VirtualScreenSnapshot, focused: string, unfocused: string): void {

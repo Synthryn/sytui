@@ -53,8 +53,8 @@ export class ControllerSet<Controllers extends ControllerSetMap = ControllerSetM
 
   constructor(controllers: Controllers) {
     const controllerMap = new Map<string, Controller<ControllerSnapshot>>();
-    for (const name of Object.keys(controllers)) {
-      controllerMap.set(name, controllers[name]);
+    for (const [name, controller] of Object.entries(controllers)) {
+      controllerMap.set(name, controller);
     }
     this.#controllers = controllerMap;
     try {

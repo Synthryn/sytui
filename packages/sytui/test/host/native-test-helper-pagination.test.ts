@@ -1,3 +1,4 @@
+import { at } from "../../src/runtime/indexed.ts";
 import { omitUndefined } from "../../src/runtime/optional.ts";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -192,7 +193,7 @@ describe("native readiness receipt pagination", () => {
 
   it("binds worker phase content into the stream hash", async () => {
     const all = [receipt("1"), receipt("2")];
-    const workerPhases = workerPhasesFixture(all[1]);
+    const workerPhases = workerPhasesFixture(at(all, 1));
     const changed = {
       ...receipt("2"),
       workerPhases: {

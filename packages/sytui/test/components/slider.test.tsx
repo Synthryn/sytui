@@ -1,3 +1,4 @@
+import { at } from "../../src/runtime/indexed.ts";
 import { createElement as h, type ReactElement } from "react";
 import type { DirectHandle } from "../../src/react/index.ts";
 import { afterEach, describe, expect, it } from "vitest";
@@ -213,7 +214,7 @@ describe("Slider", () => {
       expect(Number(value(view))).toBe(Math.round((middle / (width - 1)) * 100));
       // A hundred values over 150 cells: the thumb lands within a cell of the press.
       expect(thumbColumns(view)).toHaveLength(1);
-      expect(Math.abs(thumbColumns(view)[0] - middle)).toBeLessThanOrEqual(1);
+      expect(Math.abs(at(thumbColumns(view), 0) - middle)).toBeLessThanOrEqual(1);
       expect(changes).toEqual([100, 0, Math.round((middle / (width - 1)) * 100)]);
     });
 

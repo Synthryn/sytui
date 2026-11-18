@@ -1,4 +1,5 @@
 /** Maps official Tailwind selectors and at-rules onto the frozen record condition AST. */
+import { at } from "../runtime/indexed.ts";
 import { unreachable } from "../runtime/unreachable.ts";
 import type { Condition, MediaFeature, STATES } from "./contract.ts";
 import {
@@ -42,7 +43,7 @@ const STATE_BY_PSEUDO: Record<string, (typeof STATES)[number]> = {
 };
 
 function all(children: Condition[]): Condition {
-  return children.length === 1 ? children[0] : { kind: "and", children };
+  return children.length === 1 ? at(children, 0) : { kind: "and", children };
 }
 
 interface RelationMarker {
@@ -64,8 +65,9 @@ function relationMarker(compound: Compound): RelationMarker | undefined {
     const direct = marker(simple);
     if (direct !== undefined) return direct;
     if (simple.t === "pseudo" && simple.name === "where" && simple.args?.length === 1) {
-      const only = simple.args[0].parts;
-      if (only.length === 1 && only[0]?.length === 1) return marker(only[0][0]);
+      const only = at(simple.args, 0).parts;
+      const sole = only.length === 1 ? only[0] : undefined;
+      if (sole?.length === 1) return marker(at(sole, 0));
     }
   }
   return undefined;
@@ -76,7 +78,7 @@ function argConditions(args: Complex[], owner: string): Condition {
   const alternatives = args
     .map((arg) => {
       if (arg.parts.length !== 1) unsupported("combinator inside a state selector");
-      return all(compoundConditions(arg.parts[0], owner));
+      return all(compoundConditions(at(arg.parts, 0), owner));
     })
     .filter((condition) => {
       const key = JSON.stringify(condition);
@@ -94,7 +96,7 @@ function hasConditions(args: Complex[], owner: string): Condition {
       kind: "relation",
       relation: arg.lead === ">" ? "child" : "descendant",
       name: "",
-      inner: all(compoundConditions(arg.parts[0], owner)),
+      inner: all(compoundConditions(at(arg.parts, 0), owner)),
     };
   });
   return all(alternatives.length === 1 ? alternatives : [{ kind: "or", children: alternatives }]);
@@ -169,12 +171,12 @@ function flatten(c: Complex): Complex {
       push(compound, left);
       return;
     }
-    const inner = flatten(pseudo.args[0]);
+    const inner = flatten(at(pseudo.args, 0));
     const rest = compound.filter((_, i) => i !== wrapped);
-    const last = inner.parts[inner.parts.length - 1];
+    const last = inner.parts.at(-1);
     if (rest.length === 0) {
       inner.parts.forEach((p, i) => push(p, i === 0 ? left : inner.combs[i - 1]));
-    } else if (inner.parts.length > 1 && last.length === 1 && last[0]?.t === "univ") {
+    } else if (inner.parts.length > 1 && last?.length === 1 && last[0]?.t === "univ") {
       // `.x:is(ANCESTOR *)`: the wrapped compound's own simples are the subject.
       inner.parts.slice(0, -1).forEach((p, i) => push(p, i === 0 ? left : inner.combs[i - 1]));
       push(rest, inner.combs[inner.combs.length - 1]);
@@ -207,14 +209,14 @@ function holds(compound: Compound, candidate: string): boolean {
 export function mapSelector(selector: string, candidate: string): MappedSelector | undefined {
   const list = parseSelectorList(selector);
   if (list.length !== 1) return unsupported("selector list");
-  const original = list[0];
+  const original = at(list, 0);
   const complex = flatten(original);
   const last = complex.parts.length - 1;
   let owner = last;
-  if (!holds(complex.parts[last], candidate)) {
+  if (!holds(at(complex.parts, last), candidate)) {
     if (marker({ t: "class", name: candidate }) !== undefined) return undefined;
     owner = last - 1;
-    if (owner < 0 || !holds(complex.parts[owner], candidate)) {
+    if (owner < 0 || !holds(at(complex.parts, owner), candidate)) {
       return unsupported("candidate is not the selector subject");
     }
   }
@@ -224,11 +226,11 @@ export function mapSelector(selector: string, candidate: string): MappedSelector
     const comb = complex.combs[owner];
     if (comb !== ">" && comb !== " ") return unsupported(`target combinator ${comb}`);
     subject = comb === ">" ? "child" : "descendant";
-    filter = compoundConditions(complex.parts[last], "");
+    filter = compoundConditions(at(complex.parts, last), "");
   }
-  const conditions = compoundConditions(complex.parts[owner], candidate);
+  const conditions = compoundConditions(at(complex.parts, owner), candidate);
   for (let i = owner - 1; i >= 0; i--) {
-    const compound = complex.parts[i];
+    const compound = at(complex.parts, i);
     const found = relationMarker(compound);
     const comb = complex.combs[i];
     if (found === undefined) {
@@ -284,10 +286,10 @@ function width(feature: string, into: Range): boolean {
   let value: number;
   if (legacy !== null) {
     op = legacy[1] === "min" ? ">=" : "<=";
-    value = columns(legacy[2]);
+    value = columns(at(legacy, 2));
   } else if (modern !== null) {
-    op = modern[1];
-    value = columns(modern[2]);
+    op = at(modern, 1);
+    value = columns(at(modern, 2));
   } else return false;
   // Columns are integers: min is inclusive, max exclusive.
   if (op === ">=") into.min = Math.max(into.min, Math.ceil(value));
@@ -358,7 +360,7 @@ function container(params: string): Condition[] {
   const m = /^(?:([^\s(]+)\s+)?(\(.*)$/u.exec(params.trim());
   if (m === null) return unsupported(`@container ${params}`);
   const range: Range = { min: 0, max: NO_UPPER_BOUND };
-  for (const feature of features(m[2])) {
+  for (const feature of features(at(m, 2))) {
     if (!width(feature, range)) unsupported(`@container ${feature}`);
   }
   // An empty range is still a valid contract value: min inclusive, max exclusive.

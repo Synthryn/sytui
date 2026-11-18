@@ -1,3 +1,4 @@
+import { at } from "../src/runtime/indexed.ts";
 /** @jsxImportSource sytui */
 import { createElement } from "react";
 import { describe, expect, it } from "vitest";
@@ -107,18 +108,24 @@ describe("direct inline styles", () => {
     try {
       const initial = await render({ paddingLeft: 8, backgroundColor: "red" });
       expect(initial.frame.rows[0]).toBe(" inline             ");
-      expect(initial.frame.cells[0][1]).toMatchObject({ text: "i", background: "rgb(255,0,0)" });
+      expect(at(initial.frame.cells, 0)[1]).toMatchObject({
+        text: "i",
+        background: "rgb(255,0,0)",
+      });
       const records = registered(initial.commit);
       expect(records.filter((record) => record.origin === "inline")).toHaveLength(2);
       const label = required(initial.commit.handles.get("label"));
       const updated = await render({ paddingLeft: 16, backgroundColor: "lime" });
       expect(updated.commit.handles.get("label")).toEqual(label);
       expect(updated.frame.rows[0]).toBe("  inline            ");
-      expect(updated.frame.cells[0][2]).toMatchObject({ text: "i", background: "rgb(0,255,0)" });
+      expect(at(updated.frame.cells, 0)[2]).toMatchObject({
+        text: "i",
+        background: "rgb(0,255,0)",
+      });
       expect(decode(updated.commit).some((op) => op.kind === "retire-programs")).toBe(true);
       const removed = await render();
       expect(removed.frame.rows[0]).toBe("inline              ");
-      expect(removed.frame.cells[0][0].background).not.toBe("rgb(0,255,0)");
+      expect(at(at(removed.frame.cells, 0), 0).background).not.toBe("rgb(0,255,0)");
       expect(decode(removed.commit).some((op) => op.kind === "retire-programs")).toBe(true);
     } finally {
       h.root.unmount();
@@ -179,7 +186,7 @@ describe("direct inline styles", () => {
         property: "touch-action",
         component: "view",
       });
-      expect(lastFrame.snapshot().cells[0][2]).toMatchObject({
+      expect(at(lastFrame.snapshot().cells, 0)[2]).toMatchObject({
         text: "s",
         background: "rgb(255,0,0)",
       });

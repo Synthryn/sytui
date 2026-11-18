@@ -60,8 +60,8 @@ class PackedRecords {
 
   /** The non-zero unsigned 64-bit identity at `at`, in canonical decimal. */
   id(at: number): string {
-    const low = this.words[at];
-    const high = this.words[at + 1];
+    const low = this.word(at);
+    const high = this.word(at + 1);
     if (high === 0) {
       if (low === 0) throw this.invalid("hold a zero identity");
       return String(low);
@@ -78,18 +78,17 @@ class PackedRecords {
   }
 
   rect(at: number): NativeGeometryRect {
-    const words = this.words;
     return Object.freeze({
-      column: words[at] | 0,
-      row: words[at + 1] | 0,
-      width: words[at + 2],
-      height: words[at + 3],
+      column: this.word(at) | 0,
+      row: this.word(at + 1) | 0,
+      width: this.word(at + 2),
+      height: this.word(at + 3),
     });
   }
 
   /** The record's flag word, whose bits above the eight the layouts name must be clear. */
   flags(at: number): number {
-    const flags = this.words[at];
+    const flags = this.word(at);
     if (flags > 0xff) throw this.invalid("hold unknown flags");
     return flags;
   }
@@ -97,9 +96,16 @@ class PackedRecords {
   /** Requires the `count` words of a field whose flag bit is clear to be zero. */
   absent(at: number, count: number): null {
     for (let word = at; word < at + count; word += 1) {
-      if (this.words[word] !== 0) throw this.invalid("hold data for an absent field");
+      if (this.word(word) !== 0) throw this.invalid("hold data for an absent field");
     }
     return null;
+  }
+
+  /** The word at `index`; records are whole, so a read past the table is a malformed artifact. */
+  word(index: number): number {
+    const word = this.words[index];
+    if (word === undefined) throw this.invalid("end inside a record");
+    return word;
   }
 
   invalid(problem: string): Error {
@@ -108,7 +114,6 @@ class PackedRecords {
 }
 
 function placementAt(records: PackedRecords, at: number): NativeGeometryPlacement {
-  const words = records.words;
   const flags = records.flags(at);
   const placement = {
     node: records.id(at + 1),
@@ -119,12 +124,12 @@ function placementAt(records: PackedRecords, at: number): NativeGeometryPlacemen
     rect: records.rect(at + 11),
     contentRect: records.rect(at + 15),
     clippedRect: (flags & 4) === 0 ? records.absent(at + 19, 4) : records.rect(at + 19),
-    scrollExtent: Object.freeze({ width: words[at + 23], height: words[at + 24] }),
-    scrollOffset: Object.freeze({ columns: words[at + 25], rows: words[at + 26] }),
+    scrollExtent: Object.freeze({ width: records.word(at + 23), height: records.word(at + 24) }),
+    scrollOffset: Object.freeze({ columns: records.word(at + 25), rows: records.word(at + 26) }),
     visible: (flags & 8) !== 0,
     isOverlay: (flags & 16) !== 0,
-    zIndex: words[at + 27] | 0,
-    sourceOrder: words[at + 28],
+    zIndex: records.word(at + 27) | 0,
+    sourceOrder: records.word(at + 28),
     backdrop: (flags & 32) !== 0,
   };
   if ((flags & 64) === 0) records.absent(at + 29, 6);
@@ -139,8 +144,8 @@ function placementAt(records: PackedRecords, at: number): NativeGeometryPlacemen
       : {
           visibleChildAnchor: Object.freeze({
             child: records.target(at + 35),
-            intraChildRow: words[at + 41],
-            viewportRow: words[at + 42],
+            intraChildRow: records.word(at + 41),
+            viewportRow: records.word(at + 42),
           }),
         }),
   });
@@ -151,7 +156,6 @@ function hitRegionAt(
   at: number,
   mask: Uint8Array | null,
 ): NativeGeometryHitRegion {
-  const words = records.words;
   const flags = records.flags(at);
   const clipRect = (flags & 1) === 0 ? records.absent(at + 17, 4) : records.rect(at + 17);
   let roundedMask: NativeGeometryHitRegion["roundedMask"] = null;
@@ -172,7 +176,7 @@ function hitRegionAt(
     }
     roundedMask = Object.freeze({
       bounds,
-      depth: words[at + 38],
+      depth: records.word(at + 38),
       shapeGeneration: records.id(at + 39),
       data: mask,
     });
@@ -184,9 +188,9 @@ function hitRegionAt(
     rect: records.rect(at + 13),
     clipRect,
     ownerSpan: (flags & 2) === 0 ? records.absent(at + 21, 4) : records.rect(at + 21),
-    scrollOffset: Object.freeze({ columns: words[at + 25], rows: words[at + 26] }),
+    scrollOffset: Object.freeze({ columns: records.word(at + 25), rows: records.word(at + 26) }),
     visible: (flags & 4) !== 0,
-    paintOrder: words[at + 27],
+    paintOrder: records.word(at + 27),
     backdrop: (flags & 8) !== 0,
     pointerEvents,
     disabled: (flags & 64) !== 0,
@@ -213,8 +217,8 @@ function hitRegions(
   let maskStart = 0;
   for (let at = 0; at < records.words.length; at += HIT_REGION_WORDS) {
     let mask: Uint8Array | null = null;
-    if ((records.words[at] & 128) !== 0) {
-      const maskEnd = maskStart + records.words[at + 41];
+    if ((records.word(at) & 128) !== 0) {
+      const maskEnd = maskStart + records.word(at + 41);
       if (maskEnd > masks.length) throw records.invalid("hold truncated rounded mask data");
       mask = masks.slice(maskStart, maskEnd);
       maskStart = maskEnd;

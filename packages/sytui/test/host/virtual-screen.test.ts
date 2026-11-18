@@ -1,3 +1,4 @@
+import { at } from "../../src/runtime/indexed.ts";
 import { describe, expect, it } from "vitest";
 
 import { createVirtualScreen } from "./virtual-screen.ts";
@@ -33,7 +34,7 @@ describe("virtual terminal screen", () => {
   ])("applies CSI 2%s with terminal coordinates", (command, column, row) => {
     const screen = createVirtualScreen(5, 5);
     screen.apply(encoder.encode(`\u001b[3;3H\u001b[2${command}x`));
-    expect(screen.snapshot().cells[row][column].text).toBe("x");
+    expect(at(at(screen.snapshot().cells, row), column).text).toBe("x");
     expect(screen.snapshot().cursor).toEqual({ column: column + 1, row, visible: true });
   });
 
@@ -60,14 +61,14 @@ describe("virtual terminal screen", () => {
     screen.apply(encoder.encode("\u001b[48;5;0m\u001b[7;38;5;7ma"));
     const first = screen.snapshot();
     screen.apply(encoder.encode("\u001b[27;38;5;3mb\u001b[0mc"));
-    expect(first.cells[0][0]).toMatchObject({
+    expect(at(first.cells, 0)[0]).toMatchObject({
       text: "a",
       inverse: true,
       foreground: 7,
       background: 0,
     });
-    expect(screen.snapshot().cells[0].slice(0, 3)).toEqual([
-      first.cells[0][0],
+    expect(at(screen.snapshot().cells, 0).slice(0, 3)).toEqual([
+      at(first.cells, 0)[0],
       expect.objectContaining({ text: "b", inverse: false, foreground: 3, background: 0 }),
       expect.objectContaining({ text: "c", inverse: false, foreground: null, background: null }),
     ]);
@@ -80,7 +81,7 @@ describe("virtual terminal screen", () => {
         "\u001b[1;2;3;4;31;104ma\u001b[22;23;24;38;2;1;2;3;48;2;4;5;6mb\u001b[39;49mc\u001b[91;44md",
       ),
     );
-    expect(screen.snapshot().cells[0].slice(0, 4)).toEqual([
+    expect(at(screen.snapshot().cells, 0).slice(0, 4)).toEqual([
       expect.objectContaining({
         text: "a",
         bold: true,

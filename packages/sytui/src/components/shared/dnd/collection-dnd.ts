@@ -1,3 +1,4 @@
+import { at } from "../../../runtime/indexed.ts";
 import * as React from "react";
 import { createElement, useLayoutEffect, useState, type ReactNode } from "react";
 import type { Key } from "react-stately";
@@ -382,9 +383,10 @@ export class CollectionDnd {
     const keys = this.adapter.keys();
     const after = (index: number): DropTarget | null => {
       const next = keys[index + 1];
+      const key = at(keys, index);
       return (
-        (next === undefined ? find(keys[index], "after") : find(next, "before")) ??
-        (index === keys.length - 1 ? find(keys[index], "after") : null)
+        (next === undefined ? find(key, "after") : find(next, "before")) ??
+        (index === keys.length - 1 ? find(key, "after") : null)
       );
     };
     for (const [index, { key, rect: item }] of rects.entries()) {
