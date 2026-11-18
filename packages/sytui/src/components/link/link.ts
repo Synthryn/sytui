@@ -45,7 +45,7 @@ export interface LinkProps extends RenderProps<LinkRenderProps> {
   onKeyDown?: (event: KeyboardEvent) => void;
   onKeyUp?: (event: KeyboardEvent) => void;
   slot?: string | null;
-  ref?: Ref<DirectHandle>;
+  ref?: Ref<DirectHandle> | undefined;
 }
 
 export const LinkContext = createSlotContext<LinkProps, DirectHandle>();

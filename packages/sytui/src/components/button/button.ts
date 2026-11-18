@@ -77,7 +77,7 @@ export interface ButtonProps extends RenderProps<ButtonRenderProps> {
   onKeyDown?: (event: KeyboardEvent) => void;
   onKeyUp?: (event: KeyboardEvent) => void;
   slot?: string | null;
-  ref?: Ref<DirectHandle>;
+  ref?: Ref<DirectHandle> | undefined;
 }
 
 /** Slot context of `Button`: a parent (a dialog, a field) provides props to the buttons below it. */

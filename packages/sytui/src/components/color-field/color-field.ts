@@ -1,3 +1,4 @@
+import { omitUndefined } from "../../runtime/optional.ts";
 import { FIELD_STACK } from "../shared/spacing.ts";
 import { createElement, useState, type ReactElement, type Ref } from "react";
 import type { DirectHandle } from "../../react/index.ts";
@@ -135,7 +136,7 @@ function HexField(options: {
 }): ReactElement {
   const { merged, frameRef } = options;
   const { isDisabled = false, isReadOnly = false } = merged;
-  const state = useColorFieldState(sharedOptions(merged));
+  const state = useColorFieldState(omitUndefined(sharedOptions(merged)));
   // A colour name is not a hex entry: it is held here until it is whole, then becomes its hex.
   const [name, setName] = useState<string | null>(null);
   const validation = state.displayValidation;
@@ -191,12 +192,12 @@ function ChannelField(options: {
 }): ReactElement {
   const { merged, frameRef, locale, channel } = options;
   const { isDisabled = false, isReadOnly = false } = merged;
-  const state = useColorChannelFieldState({
+  const state = useColorChannelFieldState(omitUndefined({
     ...sharedOptions(merged),
     channel,
     colorSpace: merged.colorSpace ?? spaceOf(channel),
     locale,
-  });
+  }));
   const validation = state.displayValidation;
   // The number field's step: a percentage channel counts in hundredths.
   const range = state.colorValue.getChannelRange(channel);
@@ -252,7 +253,7 @@ function ColorFieldFrame(options: {
   });
   const { ref: inputRef, ...naming } = fieldProps;
   // A mode's own name (the channel) is overridden by the field's.
-  const input: InputProps = {
+  const input: InputProps = omitUndefined({
     ...mode.input,
     ...naming,
     ref: inputRef,
@@ -262,7 +263,7 @@ function ColorFieldFrame(options: {
     isInvalid: mode.isInvalid,
     ...(merged.autoFocus === undefined ? {} : { autoFocus: merged.autoFocus }),
     style: { flexGrow: 1, minWidth: 8 },
-  };
+  });
   return createElement(
     FieldContext.Provider,
     { value: context },

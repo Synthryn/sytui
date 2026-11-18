@@ -1,3 +1,4 @@
+import { omitUndefined } from "../../runtime/optional.ts";
 import {
   createElement,
   useContext,
@@ -138,7 +139,7 @@ function TagListView<T>(props: {
   const { direction } = useLocale();
   const manager = state.selectionManager;
   const settings = group.props;
-  const behavior = useListBehavior(state, {
+  const behavior = useListBehavior(state, omitUndefined({
     orientation: "both",
     layout: "grid",
     autoFocus: settings.autoFocus,
@@ -147,7 +148,7 @@ function TagListView<T>(props: {
     disallowTypeAhead: settings.disallowTypeAhead,
     disallowSelectAll: settings.disallowSelectAll,
     disabledBehavior: settings.disabledBehavior,
-  });
+  }));
   const isEmpty = state.collection.size === 0;
   const values: TagListRenderProps = {
     isEmpty,

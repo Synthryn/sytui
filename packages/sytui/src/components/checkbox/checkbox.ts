@@ -1,3 +1,4 @@
+import { omitUndefined } from "../../runtime/optional.ts";
 import { createContext, createElement, useContext, type ReactElement, type Ref } from "react";
 import { useHitTarget } from "../shared/sizing.ts";
 import { checkboxMark } from "../shared/selection-marks.ts";
@@ -77,18 +78,18 @@ export function Checkbox(props: CheckboxProps): ReactElement {
   const isReadOnly = merged.isReadOnly === true || group?.isReadOnly === true;
   const isInvalid = merged.isInvalid === true || group?.isInvalid === true;
   const isRequired = merged.isRequired === true || group?.isRequired === true;
-  const toggle = useToggleState({
+  const toggle = useToggleState(omitUndefined({
     isReadOnly,
     isSelected: group !== null && value !== undefined ? group.isSelected(value) : merged.isSelected,
     ...(merged.defaultSelected === undefined ? {} : { defaultSelected: merged.defaultSelected }),
-    onChange: (selected) => {
+    onChange: (selected: boolean) => {
       if (group !== null && value !== undefined) {
         if (selected) group.addValue(value);
         else group.removeValue(value);
       }
       merged.onChange?.(selected);
     },
-  });
+  }));
   const isSelected = toggle.isSelected;
   const isIndeterminate = merged.isIndeterminate === true;
   const control = useSelectionControl({

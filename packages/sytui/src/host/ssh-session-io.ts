@@ -1,3 +1,4 @@
+import { omitUndefined } from "../runtime/optional.ts";
 import type { CapabilityObservation, CapabilityObservationReceipt } from "./capability.ts";
 import type { InputEvent } from "./input-types.ts";
 import { rejectInteractionOnAbort } from "./interaction-handlers.ts";
@@ -66,10 +67,10 @@ export function feedSshInput(
       acceptedBytes,
       acceptedBytes + Math.min(context.session.inputChunkBytes, MAX_SSH_INPUT_BYTES),
     );
-    const result = context.session.feedInput(chunk, {
+    const result = context.session.feedInput(chunk, omitUndefined({
       atMs: options.atMs,
       routeGeneration: context.route.routeGeneration,
-    });
+    }));
     acceptedBytes += result.acceptedBytes;
     context.inputBytes += result.acceptedBytes;
     events.push(...result.events);

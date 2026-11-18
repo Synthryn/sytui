@@ -1,3 +1,4 @@
+import { omitUndefined } from "../../runtime/optional.ts";
 import { createElement, type ReactElement, type Ref } from "react";
 import { createCalendar } from "@internationalized/date";
 import type { DirectHandle } from "../../react/index.ts";
@@ -74,7 +75,7 @@ export function useDateFieldOf<T extends DateValue>(merged: DateFieldProps<T>): 
     locale,
     createCalendar,
   };
-  return useDateFieldState<T>(options);
+  return useDateFieldState<T>(omitUndefined(options));
 }
 
 /**

@@ -1,3 +1,4 @@
+import { omitUndefined } from "../../runtime/optional.ts";
 import { createContext, createElement, type ReactElement, type Ref } from "react";
 import type { DirectHandle } from "../../react/index.ts";
 import {
@@ -74,7 +75,7 @@ export function TimeField<T extends TimeValue = TimeValue>(props: TimeFieldProps
     validationBehavior: useValidationBehavior(merged.validationBehavior),
     locale,
   };
-  const field = useTimeFieldState<T>(options);
+  const field = useTimeFieldState<T>(omitUndefined(options));
   const state = useRequired(field, {
     isRequired: merged.isRequired,
     validationBehavior: options.validationBehavior,

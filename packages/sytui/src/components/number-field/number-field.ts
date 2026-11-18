@@ -1,3 +1,4 @@
+import { omitUndefined } from "../../runtime/optional.ts";
 import { FIELD_STACK } from "../shared/spacing.ts";
 import { createElement, useState, type ReactElement, type Ref } from "react";
 import type { DirectHandle } from "../../react/index.ts";
@@ -181,12 +182,12 @@ export function NumberField(props: NumberFieldProps): ReactElement {
       pageStep: step ?? (formatOptions?.style === "percent" ? 0.01 : 1),
     });
   const { ref: inputRef, ...naming } = fieldProps;
-  const input: InputProps = {
+  const input: InputProps = omitUndefined({
     ...naming,
     ref: inputRef,
     role: "spinbutton",
     value: state.inputValue,
-    onChange: (next) => {
+    onChange: (next: string) => {
       if (!isReadOnly && state.validate(next)) state.setInputValue(next);
     },
     isDisabled,
@@ -198,7 +199,7 @@ export function NumberField(props: NumberFieldProps): ReactElement {
     onBlur: () => state.commit(),
     // The text needs room in the group even when a className replaces the defaults.
     style: { flexGrow: 1, minWidth: 8 },
-  };
+  });
 
   // A press steps and leaves the caret in the text.
   const increase = useStepperRepeat({

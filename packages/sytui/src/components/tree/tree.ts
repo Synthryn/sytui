@@ -1,3 +1,4 @@
+import { omitUndefined } from "../../runtime/optional.ts";
 import { HitTargetContext } from "../shared/sizing.ts";
 import {
   createElement,
@@ -146,31 +147,24 @@ const TreeRow = memo(function TreeRow(props: {
   const itemProps = propsOf<TreeItemProps>(node);
   const row = useRef<DirectHandle | null>(null);
   const ref = useMemo(() => mergeRefs<DirectHandle>(row, props.itemRef), [props.itemRef]);
-  const item = useListItem({
-    manager,
-    node,
-    props: {
-      onAction: itemProps.onAction,
-      onHoverStart: itemProps.onHoverStart,
-      onHoverEnd: itemProps.onHoverEnd,
-      onHoverChange: itemProps.onHoverChange,
-    },
-    isTabStop: props.isTabStop,
-    onAction: props.onAction,
-    ref,
-    // Focus already inside the row (the chevron or a button) stays where it is.
-    focus: () => {
-      if (!isWithin(getFocused(), row.current)) row.current?.focus();
-    },
-    dnd: dnd.enabled
-      ? {
-          hostProps: dnd.itemProps(node.key),
-          isDragging: dnd.isDragging(node.key),
-          isDropTarget: dnd.isDropOn(node.key),
-        }
-      : undefined,
-    defaultClassName: "",
-  });
+  const item = useListItem({ manager, node, props: omitUndefined({ onAction: itemProps.onAction,
+  onHoverStart: itemProps.onHoverStart,
+  onHoverEnd: itemProps.onHoverEnd,
+  onHoverChange: itemProps.onHoverChange, }), isTabStop: props.isTabStop,
+  onAction: props.onAction,
+  ref,
+  // Focus already inside the row (the chevron or a button) stays where it is.
+  focus: () => {
+    if (!isWithin(getFocused(), row.current)) row.current?.focus();
+  },
+  dnd: dnd.enabled
+    ? {
+        hostProps: dnd.itemProps(node.key),
+        isDragging: dnd.isDragging(node.key),
+        isDropTarget: dnd.isDropOn(node.key),
+      }
+    : undefined,
+  defaultClassName: "", });
   const hasChildItems = node.hasChildNodes;
   const level = node.level + 1;
   const values: TreeItemRenderProps = {
@@ -302,7 +296,7 @@ function handleSideKey<T>(
 function TreeBody<T>(props: TreeViewProps<T> & { virtual?: VirtualCollection<T> }): ReactElement {
   const { props: merged, state, virtual } = props;
   const { direction } = useLocale();
-  const behavior = useListBehavior(state, {
+  const behavior = useListBehavior(state, omitUndefined({
     autoFocus: merged.autoFocus,
     shouldFocusWrap: merged.shouldFocusWrap,
     escapeKeyBehavior: merged.escapeKeyBehavior,
@@ -311,7 +305,7 @@ function TreeBody<T>(props: TreeViewProps<T> & { virtual?: VirtualCollection<T> 
     disabledBehavior: merged.disabledBehavior,
     ref: props.forwardedRef,
     itemLayout: virtual?.itemLayout,
-  });
+  }));
   const manager = useLiveManager(state.selectionManager);
   const onAction = useEvent(merged.onAction);
   const rows = useMemo(() => visibleNodes(state.collection), [state.collection]);
@@ -457,7 +451,7 @@ function OwnedTree<T>(props: {
     defaultExpandedKeys: merged.defaultExpandedKeys,
     onExpandedChange: merged.onExpandedChange,
   } as const;
-  const state = useTreeState<T>(options);
+  const state = useTreeState<T>(omitUndefined(options));
   // The keys are the same until the items are: expanding does not rebuild the nodes, so the walk over every node runs once per source.
   const checked = useRef<unknown>(null);
   if (checked.current !== source) {

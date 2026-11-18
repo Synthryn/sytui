@@ -1,3 +1,4 @@
+import { omitUndefined } from "../../runtime/optional.ts";
 import { FIELD_STACK, POPUP_OFFSET } from "../shared/spacing.ts";
 import {
   createElement,
@@ -140,7 +141,7 @@ interface TriggerInput {
 /** The props of the trigger `Button`: open and close keys, typeahead on the closed button, focus and naming. */
 function useSelectTrigger(
   input: TriggerInput,
-): ButtonProps & { ref: Ref<DirectHandle> | undefined } {
+): ButtonProps & { ref?: Ref<DirectHandle> | undefined } {
   const { merged, state, triggerId, valueId, controlRef, naming } = input;
   const { direction } = useLocale();
   const { selectedKey } = state;
@@ -171,7 +172,7 @@ function useSelectTrigger(
   };
   const labelledby =
     naming["aria-labelledby"] === undefined ? undefined : `${valueId} ${naming["aria-labelledby"]}`;
-  const triggerProps: ButtonProps & { ref: typeof controlRef } = {
+  const triggerProps: ButtonProps & { ref?: typeof controlRef } = {
     id: triggerId,
     ref: controlRef,
     // A closed select reads as a field, not as the primary action of its form.
@@ -273,12 +274,12 @@ export function Select(props: SelectProps): ReactElement {
   }
   const source = useCollectionSource<unknown>(listBox.props);
   const [markDirty, takeDirty] = useDirtyFlag();
-  const state = useSelectState<unknown>({
+  const state = useSelectState<unknown>(omitUndefined({
     ...source,
     disabledKeys: merged.disabledKeys ?? listBox.props.disabledKeys,
     selectedKey: merged.selectedKey,
     defaultSelectedKey: merged.defaultSelectedKey,
-    onSelectionChange: (key) => {
+    onSelectionChange: (key: Key | null) => {
       markDirty();
       merged.onSelectionChange?.(key);
     },
@@ -286,7 +287,7 @@ export function Select(props: SelectProps): ReactElement {
     defaultOpen: merged.defaultOpen,
     onOpenChange: merged.onOpenChange,
     isDisabled: merged.isDisabled,
-  });
+  }));
   const field = useField({ ...merged, ref: undefined });
   const validation = useSelectValidation(merged, state, takeDirty, field.context.focusControl);
   const triggerId = useId();

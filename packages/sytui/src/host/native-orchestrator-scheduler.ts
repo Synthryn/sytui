@@ -1,3 +1,4 @@
+import { omitUndefined } from "../runtime/optional.ts";
 import {
   NativeOrchestratorAdmission,
   type NativeOrchestratorAdmissionOptions,
@@ -62,7 +63,7 @@ export function createNativeOrchestratorSchedulers(
     scheduleFatalDisposal: factory.scheduleFatalDisposal,
     recordError: factory.recordError,
   } satisfies NativeOrchestratorAdmissionOptions<NativeOrchestratorReconcileReason>);
-  const slice = new NativeSliceScheduler({
+  const slice = new NativeSliceScheduler(omitUndefined({
     session: options.session,
     sessionOwnership: factory.sessionOwnership,
     maxDrain: options.maxDrain,
@@ -99,6 +100,6 @@ export function createNativeOrchestratorSchedulers(
     beforeSessionDispose: factory.beforeSessionDispose,
     onError: (error) => factory.recordError(error),
     onDrainError: (error) => factory.recordError(error),
-  });
+  }));
   return { admission, slice };
 }

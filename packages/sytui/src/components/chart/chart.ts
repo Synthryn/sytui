@@ -1,3 +1,4 @@
+import { omitUndefined } from "../../runtime/optional.ts";
 import { createElement, type ReactElement, type ReactNode, type Ref } from "react";
 import type { DirectHandle } from "../../react/index.ts";
 import { chartCanvas, type ChartCanvasLabel } from "./chart-canvas.ts";
@@ -159,11 +160,11 @@ function paintedPlot(
   labelled: boolean,
 ): ReactElement {
   const { width, height } = box;
-  const canvas = chartCanvas(model, width, height, {
+  const canvas = chartCanvas(model, width, height, omitUndefined({
     marginTop: box.marginTop,
     showAxes: props.showAxes,
     showLegend: props.showLegend,
-  });
+  }));
   return createElement(
     "div",
     { className: "relative", style: { width: cells(width), height: cells(height) } },
@@ -191,10 +192,7 @@ export function Chart(props: ChartProps): ReactElement {
   const emptyLabel = sanitizeChartText(props.emptyLabel, 256, "no data");
   const invalidLabel = sanitizeChartText(props.invalidLabel, 256, "invalid data");
   const filteredLabel = sanitizeChartText(props.filteredLabel, 256, "filtered data");
-  const model = decimateChartModel(modelOf(props, label), {
-    maxInputPoints: props.maxInputPoints,
-    maxOutputPoints: props.maxOutputPoints,
-  });
+  const model = decimateChartModel(modelOf(props, label), omitUndefined({ maxInputPoints: props.maxInputPoints, maxOutputPoints: props.maxOutputPoints }));
   const state = model.state;
   const status = statusText(state, emptyLabel, invalidLabel);
   const mode = props.mode ?? "blocks";
@@ -207,7 +205,7 @@ export function Chart(props: ChartProps): ReactElement {
   const marginTop = labelled && props.showLegend === true ? 1 : 0;
   const plot =
     status === undefined && mode !== "rows" && plotCells
-      ? renderChartCells(model, {
+      ? renderChartCells(model, omitUndefined({
           emptyLabel,
           filteredLabel,
           height,
@@ -220,7 +218,7 @@ export function Chart(props: ChartProps): ReactElement {
           valueSuffix: suffix,
           width,
           maxRows: props.maxRows,
-        })
+        })))
       : undefined;
   const rows =
     status !== undefined

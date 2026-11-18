@@ -1,3 +1,4 @@
+import { omitUndefined } from "../../runtime/optional.ts";
 import { createContext, createElement, type ReactElement, type Ref } from "react";
 import { createCalendar } from "@internationalized/date";
 import type { DirectHandle } from "../../react/index.ts";
@@ -109,7 +110,7 @@ export function DateRangePicker<T extends DateValue = DateValue>(
     validationBehavior,
     createCalendar,
   };
-  const stately = useDateRangePickerState<T>(options);
+  const stately = useDateRangePickerState<T>(omitUndefined(options));
   const state = useRequired(stately, {
     isRequired: merged.isRequired,
     validationBehavior,
@@ -117,7 +118,7 @@ export function DateRangePicker<T extends DateValue = DateValue>(
   });
   const isDisabled = merged.isDisabled === true;
   const isReadOnly = merged.isReadOnly === true;
-  const shared: DateFieldProps<DateValue> = {
+  const shared: DateFieldProps<DateValue> = omitUndefined({
     minValue: merged.minValue,
     maxValue: merged.maxValue,
     placeholderValue: merged.placeholderValue,
@@ -131,16 +132,16 @@ export function DateRangePicker<T extends DateValue = DateValue>(
     // The picker judges the range; each field shows its verdict and holds none of its own.
     isInvalid: state.isInvalid,
     validationBehavior: "aria",
-  };
+  });
   const { dateRange } = state;
   const chosen =
     dateRange !== null && dateRange.start !== null && dateRange.end !== null
       ? { start: dateRange.start, end: dateRange.end }
       : null;
-  const rangeCalendar: RangeCalendarProps<DateValue> = {
+  const rangeCalendar: RangeCalendarProps<DateValue> = omitUndefined({
     autoFocus: true,
     value: chosen,
-    onChange: (range) => state.setDateRange(range),
+    onChange: (range: Parameters<DateRangePickerState["setDateRange"]>[0]) => state.setDateRange(range),
     minValue: merged.minValue,
     maxValue: merged.maxValue,
     isDisabled,
@@ -151,7 +152,7 @@ export function DateRangePicker<T extends DateValue = DateValue>(
     isInvalid: state.isInvalid,
     firstDayOfWeek: merged.firstDayOfWeek,
     pageBehavior: merged.pageBehavior,
-  };
+  });
   return createElement(PickerFrame, {
     props: merged,
     frameRef: ref,

@@ -1,3 +1,4 @@
+import { omitUndefined } from "../../runtime/optional.ts";
 import { createElement, useContext, type ReactElement } from "react";
 import {
   ModalSurfaceContext,
@@ -50,12 +51,8 @@ function ModalSurface(props: ModalProps): ReactElement {
 export function Modal(props: ModalProps): ReactElement {
   const [merged, ref] = useContextProps(props, props.ref, ModalContext);
   const inside = useContext(ModalSurfaceContext) !== null;
-  const content = createElement(ModalSurface, { ...merged, ref });
+  const content = createElement(ModalSurface, omitUndefined({ ...merged, ref }));
   if (inside) return content;
   const { isOpen, defaultOpen, onOpenChange, isDismissable, isKeyboardDismissDisabled } = merged;
-  return createElement(
-    ModalOverlay,
-    { isOpen, defaultOpen, onOpenChange, isDismissable, isKeyboardDismissDisabled },
-    content,
-  );
+  return createElement(ModalOverlay, omitUndefined({ isOpen, defaultOpen, onOpenChange, isDismissable, isKeyboardDismissDisabled }), content);
 }

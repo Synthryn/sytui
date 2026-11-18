@@ -1,3 +1,4 @@
+import { omitUndefined } from "../../runtime/optional.ts";
 import {
   createElement,
   useContext,
@@ -115,17 +116,17 @@ function TabListView<T extends object>(props: {
     isDisabled: settings.isDisabled,
     selectionBehavior: settings.keyboardActivation === "manual" ? "toggle" : "replace",
   };
-  const state = useTabListState<T>(options);
+  const state = useTabListState<T>(omitUndefined(options));
   useMemo(() => assertUniqueKeys(state.collection), [state.collection]);
   const { publish } = tabs;
   const { selectedKey } = state;
   // The panels show the selected tab: the list says which it is, defaults included.
   useLayoutEffect(() => publish(selectedKey), [publish, selectedKey]);
-  const behavior = useListBehavior(state, {
+  const behavior = useListBehavior(state, omitUndefined({
     orientation,
     shouldFocusWrap: true,
     ref: merged.ref,
-  });
+  }));
   const values: TabListRenderProps = { orientation };
   const resolved = useRenderProps({
     className: merged.className,

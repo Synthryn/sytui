@@ -1,3 +1,4 @@
+import { omitUndefined } from "../../runtime/optional.ts";
 import {
   createElement,
   useContext,
@@ -99,7 +100,7 @@ export function TooltipTrigger(props: TooltipTriggerComponentProps): ReactElemen
   const buttonOuter = useContext(ButtonContext);
   const toggleOuter = useContext(ToggleButtonContext);
   const linkOuter = useContext(LinkContext);
-  const triggerProps: TriggerProps = {
+  const triggerProps: TriggerProps = omitUndefined({
     id,
     ref: triggerRef,
     "aria-describedby": state.isOpen ? tooltipId : undefined,
@@ -120,7 +121,7 @@ export function TooltipTrigger(props: TooltipTriggerComponentProps): ReactElemen
       if (event.key.toLowerCase() === "escape" && state.isOpen) state.close(true);
       else event.continuePropagation();
     },
-  };
+  });
   const tooltipProps: TooltipProps = useMemo(() => ({ id: tooltipId, triggerRef }), [tooltipId]);
   const values: ProvidedValue[] = [
     provide(TooltipTriggerStateContext, state),

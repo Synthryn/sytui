@@ -1,3 +1,4 @@
+import { omitUndefined } from "../../runtime/optional.ts";
 import { createContext, createElement, type ReactElement, type Ref } from "react";
 import { createCalendar } from "@internationalized/date";
 import type { DirectHandle } from "../../react/index.ts";
@@ -92,7 +93,7 @@ export function DatePicker<T extends DateValue = DateValue>(
     validationBehavior,
     createCalendar,
   };
-  const stately = useDatePickerState<T>(options);
+  const stately = useDatePickerState<T>(omitUndefined(options));
   const state = useRequired(stately, {
     isRequired: merged.isRequired,
     validationBehavior,
@@ -100,9 +101,9 @@ export function DatePicker<T extends DateValue = DateValue>(
   });
   const isDisabled = merged.isDisabled === true;
   const isReadOnly = merged.isReadOnly === true;
-  const field: DateFieldProps<DateValue> = {
+  const field: DateFieldProps<DateValue> = omitUndefined({
     value: state.value,
-    onChange: (value) => state.setValue(value),
+    onChange: (value: DateValue | null) => state.setValue(value),
     minValue: merged.minValue,
     maxValue: merged.maxValue,
     isDateUnavailable: merged.isDateUnavailable,
@@ -117,11 +118,11 @@ export function DatePicker<T extends DateValue = DateValue>(
     // The picker judges the value; the field shows its verdict and holds none of its own.
     isInvalid: state.isInvalid,
     validationBehavior: "aria",
-  };
-  const calendar: CalendarProps<DateValue> = {
+  });
+  const calendar: CalendarProps<DateValue> = omitUndefined({
     autoFocus: true,
     value: state.dateValue,
-    onChange: (value) => state.setDateValue(value),
+    onChange: (value: DateValue) => state.setDateValue(value),
     minValue: merged.minValue,
     maxValue: merged.maxValue,
     isDisabled,
@@ -131,7 +132,7 @@ export function DatePicker<T extends DateValue = DateValue>(
     isInvalid: state.isInvalid,
     firstDayOfWeek: merged.firstDayOfWeek,
     pageBehavior: merged.pageBehavior,
-  };
+  });
   return createElement(PickerFrame, {
     props: merged,
     frameRef: ref,

@@ -1,3 +1,4 @@
+import { omitUndefined } from "../runtime/optional.ts";
 import type { RouteEvidence } from "../spec/index.ts";
 
 import { CapabilityLedger } from "./capability.ts";
@@ -136,7 +137,7 @@ export function createSshRemoteSessionContext(
     claims.push(modesLease);
     parserLease = claimLease(parser, owner, "SYTUI_SSH_PARSER_IN_USE");
     claims.push(parserLease);
-    session = new TerminalSession({
+    session = new TerminalSession(omitUndefined({
       initialModes: options.initialModes,
       modes,
       parser,
@@ -145,7 +146,7 @@ export function createSshRemoteSessionContext(
       surfaceKind: options.surfaceKind,
       terminalDimensions: dimensions,
       writer: new SerializedWriter(sink),
-    });
+    }));
   } catch (cause: unknown) {
     for (let index = claims.length - 1; index >= 0; index -= 1) {
       claims[index]?.release(owner);

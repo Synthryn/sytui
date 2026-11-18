@@ -1,3 +1,4 @@
+import { omitUndefined } from "../../runtime/optional.ts";
 import {
   createElement,
   useContext,
@@ -85,7 +86,7 @@ export function useListCollectionState<Item>(props: ListCollectionProps<Item>): 
         : (nodes: Iterable<Node<Item>>): Iterable<Node<Item>> => filterNodes(nodes, matches),
     [matches],
   );
-  const state = useListState<Item>({
+  const state = useListState<Item>(omitUndefined({
     ...source,
     filter,
     selectionMode: props.selectionMode ?? "none",
@@ -96,7 +97,7 @@ export function useListCollectionState<Item>(props: ListCollectionProps<Item>): 
     disabledKeys: props.disabledKeys,
     disabledBehavior: props.disabledBehavior,
     disallowEmptySelection: props.disallowEmptySelection,
-  });
+  }));
   useMemo(() => assertUniqueKeys(state.collection), [state.collection]);
   return state;
 }
@@ -271,12 +272,12 @@ export function useListItem(input: ListItemInput): ListItem {
     focus: input.focus,
     ref: input.ref,
   });
-  const { hoverProps, isHovered } = useHover({
+  const { hoverProps, isHovered } = useHover(omitUndefined({
     isDisabled: selectable.isDisabled,
     onHoverStart: props.onHoverStart,
     onHoverEnd: props.onHoverEnd,
     onHoverChange: props.onHoverChange,
-  });
+  }));
   const values: ListItemRenderValues = {
     isHovered,
     isDragging: input.dnd?.isDragging ?? false,

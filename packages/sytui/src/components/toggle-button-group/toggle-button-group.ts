@@ -1,3 +1,4 @@
+import { omitUndefined } from "../../runtime/optional.ts";
 import { createContext, createElement, type ReactElement, type Ref } from "react";
 import { useToggleGroupState, type ToggleGroupState } from "react-stately/useToggleGroupState";
 import type { DirectHandle } from "../../react/index.ts";
@@ -56,7 +57,7 @@ export function ToggleButtonGroup(props: ToggleButtonGroupProps): ReactElement {
   const [merged, ref] = useContextProps(props, props.ref, ToggleButtonGroupContext);
   const orientation = merged.orientation ?? "horizontal";
   const { direction } = useLocale();
-  const state = useToggleGroupState({
+  const state = useToggleGroupState(omitUndefined({
     selectionMode: merged.selectionMode,
     selectedKeys: merged.selectedKeys,
     defaultSelectedKeys: merged.defaultSelectedKeys,
@@ -65,8 +66,8 @@ export function ToggleButtonGroup(props: ToggleButtonGroupProps): ReactElement {
     onSelectionChange:
       merged.onSelectionChange === undefined
         ? undefined
-        : (keys) => merged.onSelectionChange?.(strings(keys)),
-  });
+        : (keys: Set<string | number>) => merged.onSelectionChange?.(strings(keys)),
+  }));
   const values: ToggleButtonGroupRenderProps = { isDisabled: state.isDisabled, orientation };
   const resolved = useRenderProps({
     ...merged,

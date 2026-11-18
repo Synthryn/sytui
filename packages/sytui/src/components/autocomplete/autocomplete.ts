@@ -1,3 +1,4 @@
+import { omitUndefined } from "../../runtime/optional.ts";
 import { createElement, useMemo, useId, useState, type ReactElement, type ReactNode } from "react";
 import { useControlledState } from "react-stately/useControlledState";
 import { SearchFieldContext } from "../search-field/search-field.ts";
@@ -47,7 +48,7 @@ export function Autocomplete(props: AutocompleteProps): ReactElement {
   const id = useId();
   const [activeId, setActiveId] = useState<string | null>(null);
   const virtual = useMemo(() => createVirtualFocus(id, setActiveId), [id]);
-  const input = {
+  const input = omitUndefined({
     value: inputValue,
     onChange: (value: string): void => {
       virtual.clear.current?.();
@@ -74,7 +75,7 @@ export function Autocomplete(props: AutocompleteProps): ReactElement {
     },
     "aria-activedescendant": activeId ?? undefined,
     "aria-autocomplete": "list" as const,
-  };
+  });
   return createElement(Provider, {
     values: [
       provide(InputContext, input),

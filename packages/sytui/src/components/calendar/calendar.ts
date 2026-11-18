@@ -1,3 +1,4 @@
+import { omitUndefined } from "../../runtime/optional.ts";
 import { createContext, createElement, type ReactElement, type Ref } from "react";
 import { createCalendar, type DateDuration } from "@internationalized/date";
 import type { DirectHandle } from "../../react/index.ts";
@@ -40,7 +41,7 @@ export const CalendarStateContext = createContext<CalendarState | null>(null);
 export function Calendar<T extends DateValue = DateValue>(props: CalendarProps<T>): ReactElement {
   const [merged, ref] = useContextProps(props, props.ref, CalendarContext);
   const { locale, direction } = useLocale();
-  const state = useCalendarState<T>({
+  const state = useCalendarState<T>(omitUndefined({
     value: merged.value,
     defaultValue: merged.defaultValue,
     onChange: merged.onChange,
@@ -61,7 +62,7 @@ export function Calendar<T extends DateValue = DateValue>(props: CalendarProps<T
     weeksInMonth: merged.weeksInMonth,
     locale,
     createCalendar,
-  });
+  }));
   return createElement(CalendarFrame<CalendarState>, {
     props: merged,
     frameRef: ref,

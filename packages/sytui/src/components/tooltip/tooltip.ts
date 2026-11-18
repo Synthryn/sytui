@@ -1,3 +1,4 @@
+import { omitUndefined } from "../../runtime/optional.ts";
 import {
   createElement,
   useContext,
@@ -123,5 +124,5 @@ export function Tooltip(props: TooltipProps): ReactElement | null {
   const localState = useOverlayTriggerState(merged);
   const own = merged.isOpen !== undefined || merged.defaultOpen !== undefined;
   const isOpen = own || contextState === null ? localState.isOpen : contextState.isOpen;
-  return isOpen ? createElement(TooltipInner, { ...merged, ref }) : null;
+  return isOpen ? createElement(TooltipInner, omitUndefined({ ...merged, ref })) : null;
 }

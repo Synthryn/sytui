@@ -1,3 +1,4 @@
+import { omitUndefined } from "./runtime/optional.ts";
 import { observeRejection } from "./runtime/promise-observation.ts";
 import { NativeMotionWake } from "./native-motion-wake.ts";
 import { failNativeRenderLayout } from "./host/render-publication-private.ts";
@@ -212,7 +213,7 @@ export class NativeFacadeRuntime<State> {
       disposing: () => this.disposing,
       directEvents: this.source.direct.events,
     });
-    this.resizeNativeInput = createNativeFacadeResizeHandler({
+    this.resizeNativeInput = createNativeFacadeResizeHandler(omitUndefined({
       committedViewport: this.committedViewport,
       disposed: () => this.disposed,
       disposing: () => this.disposing,
@@ -230,7 +231,7 @@ export class NativeFacadeRuntime<State> {
       },
       viewport: this.viewport,
       viewportEpoch: () => this.viewportEpoch,
-    });
+    }));
     this.failureSignal = new Promise<never>((_resolve, reject) => {
       this.rejectFailure = reject;
     });

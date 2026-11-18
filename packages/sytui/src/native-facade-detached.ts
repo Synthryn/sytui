@@ -1,3 +1,4 @@
+import { omitUndefined } from "./runtime/optional.ts";
 import type { NativeInteractionRouteBridge } from "./host/index.ts";
 import {
   detachNativeFacadeResources,
@@ -51,7 +52,7 @@ export function detachNativeFacadeBridgeResources(
   options: NativeFacadeDetachedBridgeOptions,
 ): Promise<void> {
   const { orchestrator, reconciler, session } = options;
-  return detachNativeFacadeResourcesWithStatus({
+  return detachNativeFacadeResourcesWithStatus(omitUndefined({
     routeBridge: options.routeBridge,
     ...(orchestrator === null
       ? {}
@@ -82,7 +83,7 @@ export function detachNativeFacadeBridgeResources(
     onRouteSettled: options.onRouteSettled,
     onStatus: options.onStatus,
     release: options.release,
-  });
+  }));
 }
 
 function detachNativeFacadeResourcesWithStatus(

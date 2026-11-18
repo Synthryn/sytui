@@ -1,3 +1,4 @@
+import { omitUndefined } from "./runtime/optional.ts";
 import { startTimer, type Timer } from "./runtime/timers.ts";
 import { failNativeRenderLayout } from "./host/render-publication-private.ts";
 import { NativeMutationTransactionAllocator } from "./host/native-motion-transaction.ts";
@@ -600,7 +601,7 @@ function createNativeFacadeStartOrchestrator<State>(
     onCommitAcknowledged: (acknowledgement, _reason, applied, kind, submission) => {
       context.output.prepare(acknowledgement.transaction);
       const acknowledgedScene = context.pendingCommits.get(acknowledgement.transaction);
-      return handleNativeFacadeCommitAcknowledged({
+      return handleNativeFacadeCommitAcknowledged(omitUndefined({
         acknowledgement,
         applied,
         kind,
@@ -634,7 +635,7 @@ function createNativeFacadeStartOrchestrator<State>(
         nativeRecoveryTransactions: context.nativeRecovery,
         recoverableOutputFailure: context.recoverableOutputFailure,
         clearRecoverableOutputFailure: context.clearRecoverableOutputFailure,
-      });
+      }));
     },
     beforeSessionDispose: () => context.output.queueAndSettle(),
     reconciler,

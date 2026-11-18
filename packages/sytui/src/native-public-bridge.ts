@@ -1,3 +1,4 @@
+import { omitUndefined } from "./runtime/optional.ts";
 import type { NativeFacadeBridgeOptions } from "./native-facade-options.ts";
 import type { SelectionInputDecision } from "./selection-paint.ts";
 import { environmentValue } from "./env/env.ts";
@@ -336,7 +337,7 @@ function createPublicNativeBridge<State>(
   let closed = false;
   const updateStyleEnvironment = (session: NativeSessionHandle): void =>
     updatePublicNativeStyleEnvironment(session, assembled, nativeBridge);
-  nativeBridge = createNativeFacadeBridge({
+  nativeBridge = createNativeFacadeBridge(omitUndefined({
     source,
     viewport: dimensions,
     rootCommitSource: trackedRoot,
@@ -411,7 +412,7 @@ function createPublicNativeBridge<State>(
       nativeVectorGraphicsEvidence.bindSession(null);
       assembled.host.rejectNativeOutputAuthority(error);
     },
-  });
+  }));
   const bridge = nativeBridge;
   if (bridge === null) throw new Error("native facade bridge was not created");
   assembled.host.enableNativeOutputAuthority();

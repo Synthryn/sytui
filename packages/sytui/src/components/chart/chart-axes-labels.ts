@@ -1,3 +1,4 @@
+import { omitUndefined } from "../../runtime/optional.ts";
 import { graphemeMetrics } from "../../controllers/index.ts";
 import type { ChartModel, ChartSeries } from "./chart-model.ts";
 import type {
@@ -188,7 +189,7 @@ export function updateChartLegend(
     options.hiddenSeries === undefined && options.hiddenSeriesIds === undefined
       ? previous.entries.filter((entry) => entry.hidden).map((entry) => entry.identity)
       : options.hiddenSeries;
-  return createChartLegend(source, { ...options, hiddenSeries, previous });
+  return createChartLegend(source, omitUndefined({ ...options, hiddenSeries, previous }));
 }
 
 export function textWidth(value: string): number {

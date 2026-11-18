@@ -1,3 +1,4 @@
+import { omitUndefined } from "../../runtime/optional.ts";
 import { HitTargetContext } from "../shared/sizing.ts";
 import {
   createContext,
@@ -205,7 +206,7 @@ function ListBoxBody<T>(
   const { props: merged, state, virtual } = props;
   const { direction } = useLocale();
   const orientation = merged.orientation ?? "vertical";
-  const behavior = useListBehavior(state, {
+  const behavior = useListBehavior(state, omitUndefined({
     orientation,
     autoFocus: merged.autoFocus,
     shouldFocusWrap: merged.shouldFocusWrap,
@@ -215,7 +216,7 @@ function ListBoxBody<T>(
     disabledBehavior: merged.disabledBehavior,
     ref: props.forwardedRef,
     itemLayout: virtual?.itemLayout,
-  });
+  }));
   const manager = useLiveManager(state.selectionManager);
   const dnd = useListDnd(state, behavior, {
     hooks: merged.dragAndDropHooks,

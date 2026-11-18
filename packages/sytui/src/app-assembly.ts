@@ -1,3 +1,4 @@
+import { omitUndefined } from "./runtime/optional.ts";
 import { createSelectionInputRelay } from "./selection-paint.ts";
 import { createNodeTerminalApp } from "./host/terminal-factory.ts";
 import { normalizeTerminalResourceProfile } from "./host/resource-profile.ts";
@@ -365,7 +366,7 @@ export function assemblePublicApp<State>(request: PublicAppAssemblyRequest<State
   let forceNativeFullFrameAfterNextRoot: (() => void) | null = null;
   let refreshAfterNativeRead: (() => void) | null = null;
   try {
-    const assembled = assembleConfiguredPublicNodeApp({
+    const assembled = assembleConfiguredPublicNodeApp(omitUndefined({
       advanced,
       dimensions: request.configuredDimensions,
       terminalDimensions: request.configuredDimensions,
@@ -388,7 +389,7 @@ export function assemblePublicApp<State>(request: PublicAppAssemblyRequest<State
       ),
       source: request.source,
       styleEnvironment: request.styleEnvironment,
-    });
+    }));
     assembled.app.app.setInputAdmissionPolicy(request.admitHostInputEvents);
     request.onAssembled(assembled);
     callbacks = bindJobControlCallbacks(assembled.app);
@@ -408,7 +409,7 @@ export function assemblePublicApp<State>(request: PublicAppAssemblyRequest<State
     );
     request.onInteractionApp(interactionApp);
     if (hasDeferredAdmissionFailure) throw deferredAdmissionFailure;
-    const nativeApp = attachPublicNativeApp({
+    const nativeApp = attachPublicNativeApp(omitUndefined({
       assembled,
       consumeInterrupts: request.advanced?.interrupts?.enabled !== false,
       dimensions: request.dimensions,
@@ -424,7 +425,7 @@ export function assemblePublicApp<State>(request: PublicAppAssemblyRequest<State
       nativeVectorGraphicsEvidence,
       onAcceptedAppliedCommit: request.onAcceptedAppliedCommit,
       onAcceptedMotionCommit: request.onAcceptedMotionCommit,
-    });
+    }));
     const selectionPaint = SELECTION_RELAYS.get(request.interaction);
     if (selectionPaint === undefined)
       throw new Error("application selection binding is unavailable");
@@ -469,7 +470,7 @@ function assembleConfiguredPublicNodeApp<State>(
   request: ConfiguredPublicNodeAssemblyRequest<State>,
 ): NodeTerminalApp<State, PublicTypes.UIElement> {
   const { advanced, jobControlOptions } = request;
-  return assemblePublicNodeApp({
+  return assemblePublicNodeApp(omitUndefined({
     ...request,
     ...advanced,
     onRead: request.onRead,
@@ -478,7 +479,7 @@ function assembleConfiguredPublicNodeApp<State>(
     jobControlStop: jobControlOptions.stop,
     resourceProfile: request.resourceProfile,
     terminalOwnership: jobControlOptions.terminalOwnership,
-  });
+  }));
 }
 
 interface PublicNodeAssemblyRequest<State> {

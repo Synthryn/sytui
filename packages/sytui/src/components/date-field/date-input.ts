@@ -1,3 +1,4 @@
+import { omitUndefined } from "../../runtime/optional.ts";
 import {
   createElement,
   Fragment,
@@ -82,7 +83,7 @@ function StandaloneDateInput(props: DateInputProps): ReactElement {
   if (useContext(DateFieldContext) === null) {
     throw new Error("DateInput must be rendered inside a DateField, TimeField or date picker");
   }
-  const [field] = useContextProps({ slot: props.slot }, undefined, DateFieldContext);
+  const [field] = useContextProps(omitUndefined({ slot: props.slot }), undefined, DateFieldContext);
   const state = useDateFieldOf<DateValue>(field);
   const named = field["aria-label"] !== undefined || field["aria-labelledby"] !== undefined;
   const naming = {

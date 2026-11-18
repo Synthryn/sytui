@@ -1,3 +1,4 @@
+import { omitUndefined } from "../runtime/optional.ts";
 import { startTimer, type Timer } from "../runtime/timers.ts";
 import { CommandRegistry } from "../core/interaction-commands.ts";
 import { EventDispatcher } from "../core/interaction-events.ts";
@@ -275,7 +276,7 @@ export function assembleNodeTerminalApp<State, Root>(
   seedExplicitCapabilities(capabilities, route, selection, environment, terminalOwnership);
   const parser = createAssemblyParser(route.routeGeneration, options.parserLimits);
   const writer = new SerializedWriter(stdio.sink);
-  const session = new TerminalSession({
+  const session = new TerminalSession(omitUndefined({
     externalOutputMode: screen.externalOutputMode,
     footerHeight: screen.footerHeight,
     initialModes: defaultInitialModes(selection, rawMode, hostModes),
@@ -286,7 +287,7 @@ export function assembleNodeTerminalApp<State, Root>(
     surfaceId: options.surfaceId ?? "sytui-node-terminal",
     terminalDimensions: dimensions,
     writer,
-  });
+  }));
   sessionRef.current = session;
   const probes = createProbeBroker(capabilities);
   const host = createHost({
@@ -314,7 +315,7 @@ export function assembleNodeTerminalApp<State, Root>(
     explicitDimensions === null
       ? () => refreshStandardViewport(stdio.handle, interaction, route.routeGeneration)
       : undefined;
-  const app = createTerminalApp({
+  const app = createTerminalApp(omitUndefined({
     ...(beforeInitialRender === undefined ? {} : { beforeInitialRender }),
     environment,
     host,
@@ -325,7 +326,7 @@ export function assembleNodeTerminalApp<State, Root>(
     session,
     source: options.source,
     styleEnvironment: options.styleEnvironment,
-  });
+  }));
   return Object.freeze({
     adapter,
     app,
@@ -373,7 +374,7 @@ function assembleAdvancedTerminalApp<State, Root>(
     session: advanced.session,
     teardown: advanced.teardown,
   });
-  const app = createTerminalApp({
+  const app = createTerminalApp(omitUndefined({
     environment,
     host,
     interaction,
@@ -383,7 +384,7 @@ function assembleAdvancedTerminalApp<State, Root>(
     session: advanced.session,
     source: options.source,
     styleEnvironment: options.styleEnvironment,
-  });
+  }));
   return Object.freeze({
     adapter: advanced.adapter,
     app,
@@ -505,7 +506,7 @@ function createStandardTerminalBoundary<State, Root>(
   const jobControl =
     !nativeOwnership && options.jobControl === true && selection.kind === "posix-tty";
   const sessionRef = { current: null as TerminalSession | null };
-  const stdio = createStdioTerminal({
+  const stdio = createStdioTerminal(omitUndefined({
     dimensions,
     input,
     ...(options.inputOwnership === undefined ? {} : { inputOwnership: options.inputOwnership }),
@@ -543,7 +544,7 @@ function createStandardTerminalBoundary<State, Root>(
           },
         }
       : {}),
-  });
+  }));
   return Object.freeze({
     hostModes,
     rawMode,

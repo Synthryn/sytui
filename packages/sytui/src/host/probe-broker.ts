@@ -1,3 +1,4 @@
+import { omitUndefined } from "../runtime/optional.ts";
 import { CapabilityLedgerError, type CapabilityLedger } from "./capability.ts";
 import {
   DEFAULT_LIFECYCLE_TIMEOUT_MS,
@@ -414,7 +415,7 @@ export class ProbeBroker {
 
     let accepted: boolean;
     try {
-      const observation = this.#ledger.observe({
+      const observation = this.#ledger.observe(omitUndefined({
         feature: active.definition.feature,
         state: resolution.state,
         route: active.context.route,
@@ -426,7 +427,7 @@ export class ProbeBroker {
         modeState: resolution.modeState,
         immediatePeer: resolution.immediatePeer,
         presentationObservation: resolution.presentationObservation,
-      });
+      }));
       accepted = observation.outcome === "accepted";
     } catch (cause: unknown) {
       if (cause instanceof ProbeBrokerError) throw cause;

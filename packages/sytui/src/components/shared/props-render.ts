@@ -80,7 +80,14 @@ export interface RenderProps<Values> {
   children?: ChildrenProp<Values>;
 }
 
-export interface UseRenderPropsInput<Values extends RenderValues> extends RenderProps<Values> {
+/**
+ * `className`/`style`/`children` accept `undefined` because callers forward the author's optional
+ * props as they are; `undefined` means "not authored" and falls back to the defaults below.
+ */
+export interface UseRenderPropsInput<Values extends RenderValues> {
+  className?: ClassNameProp<Values> | undefined;
+  style?: StyleProp<Values> | undefined;
+  children?: ChildrenProp<Values> | undefined;
   /** The component's default utilities; replaced by the user's `className`. */
   defaultClassName?: string;
   defaultStyle?: CSSProperties;

@@ -1,3 +1,4 @@
+import { omitUndefined } from "../runtime/optional.ts";
 import { NativeInputDisposalError, NativeInputIdleError } from "./native-input-private.ts";
 import type { NativeCallbackRegistry } from "./callback-registry.ts";
 import {
@@ -133,7 +134,7 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
       options.transactionAllocator ?? new NativeMutationTransactionAllocator();
     this.#reconcileContext = Object.freeze({ transactionAllocator: this.#transactionAllocator });
     this.#onMotionIntents = options.onMotionIntents;
-    this.#motion = new NativeMotionOrchestrator({
+    this.#motion = new NativeMotionOrchestrator(omitUndefined({
       session: options.session,
       allocator: this.#transactionAllocator,
       maxDrain: options.maxDrain,
@@ -147,7 +148,7 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
       onError: (error) => this.#recordError(error),
       onFatal: (error) => this.#scheduleFatalDisposal(error),
       onSettled: options.onMotionSettled,
-    });
+    }));
     this.#renderFeedback = new NativeRenderFeedbackDetector(options.onRenderFeedbackLoop);
     this.#callbackRegistry = options.callbackRegistry;
     this.#onInput = options.onInput;

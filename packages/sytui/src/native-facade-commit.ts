@@ -1,3 +1,4 @@
+import { omitUndefined } from "./runtime/optional.ts";
 import { failNativeRenderLayout } from "./host/render-publication-private.ts";
 import { sameNativeFacadePublicationContext } from "./native-facade-admission.ts";
 import {
@@ -671,7 +672,7 @@ function publishNativeCommitEvidence(
   }
   const retained = options.pendingCommits.get(options.acknowledgement.transaction);
   if (retained !== pending) return;
-  publishAcknowledgedNativeCommit({
+  publishAcknowledgedNativeCommit(omitUndefined({
     acknowledgement: options.acknowledgement,
     applied,
     currentArtifacts: authority.artifacts,
@@ -689,7 +690,7 @@ function publishNativeCommitEvidence(
       if (retained !== undefined && retained === pending) delivery.publish(retained, witness);
       else options.onAcceptedAppliedCommit?.(witness);
     },
-  });
+  }));
   cleanup();
   if (options.recoverableOutputFailure() !== null) options.clearRecoverableOutputFailure();
 }
@@ -715,7 +716,7 @@ function publishNativeMotionEvidence(
       ? authority.artifacts
       : undefined);
   if (artifacts === undefined || artifacts === null) return;
-  publishAcknowledgedNativeMotionCommit({
+  publishAcknowledgedNativeMotionCommit(omitUndefined({
     acknowledgement: options.acknowledgement,
     applied: options.applied,
     context,
@@ -730,7 +731,7 @@ function publishNativeMotionEvidence(
     reportFailure: options.reportFailure,
     pendingPublications: options.pendingPublications,
     routeBridge: options.routeBridge,
-  });
+  }));
 }
 
 function findPendingMotionScene(

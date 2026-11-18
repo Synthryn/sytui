@@ -1,3 +1,4 @@
+import { omitUndefined } from "../../runtime/optional.ts";
 import type { ChartModel } from "./chart-model.ts";
 import {
   boundedDimension,
@@ -22,20 +23,20 @@ export function createChartAxes(
   options: ChartAxesOptions = {},
 ): ChartAxes {
   const domain = chartDomain(source);
-  const x = createChartAxis(domain.x, {
+  const x = createChartAxis(domain.x, omitUndefined({
     orientation: "x",
     length: options.xLength ?? options.width ?? DEFAULT_CHART_WIDTH,
     tickCount: options.xTickCount ?? options.tickCount,
     labelWidth: options.xLabelWidth,
     collision: options.collision,
-  });
-  const y = createChartAxis(domain.y, {
+  }));
+  const y = createChartAxis(domain.y, omitUndefined({
     orientation: "y",
     length: options.yLength ?? options.height ?? DEFAULT_CHART_HEIGHT,
     tickCount: options.yTickCount ?? options.tickCount,
     labelWidth: options.yLabelWidth,
     collision: options.collision,
-  });
+  }));
   return Object.freeze({ x, y });
 }
 
@@ -59,13 +60,13 @@ export function createChartGeometry(
   const bottom = boundedMargin(options.marginBottom ?? margin?.bottom ?? 1, height - top - 1);
   const right = boundedMargin(options.marginRight ?? margin?.right, width - 1);
   const provisionalPlotHeight = Math.max(1, height - top - bottom);
-  const provisionalY = createChartAxis(domain.y, {
+  const provisionalY = createChartAxis(domain.y, omitUndefined({
     orientation: "y",
     length: provisionalPlotHeight,
     tickCount: options.yTickCount ?? options.tickCount,
     labelWidth: options.yLabelWidth,
     collision: options.collision,
-  });
+  }));
   const measuredYLabelWidth = provisionalY.ticks.reduce(
     (maximum, tick) => Math.max(maximum, textWidth(tick.label)),
     1,
@@ -77,20 +78,20 @@ export function createChartGeometry(
   const plot = rect(left, top, plotWidth, plotHeight);
   const yLabelWidth = Math.max(1, left === 0 ? 1 : left - 1);
   const axes = Object.freeze({
-    x: createChartAxis(domain.x, {
+    x: createChartAxis(domain.x, omitUndefined({
       orientation: "x",
       length: plotWidth,
       tickCount: options.xTickCount ?? options.tickCount,
       labelWidth: options.xLabelWidth,
       collision: options.collision,
-    }),
-    y: createChartAxis(domain.y, {
+    })),
+    y: createChartAxis(domain.y, omitUndefined({
       orientation: "y",
       length: plotHeight,
       tickCount: options.yTickCount ?? options.tickCount,
       labelWidth: options.yLabelWidth ?? yLabelWidth,
       collision: options.collision,
-    }),
+    })),
   });
   const margins = Object.freeze({ left, right, top, bottom });
   const frozenDomain = Object.freeze({ x: domain.x, y: domain.y });

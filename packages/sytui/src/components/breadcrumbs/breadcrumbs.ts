@@ -1,3 +1,4 @@
+import { omitUndefined } from "../../runtime/optional.ts";
 import { createElement, type ReactElement, type ReactNode, type Ref } from "react";
 import type { Key, Node } from "react-stately";
 import type { DirectHandle } from "../../react/index.ts";
@@ -60,11 +61,11 @@ function BreadcrumbItem(props: {
     defaultClassName: mirrorRow(BREADCRUMB_CLASS_NAME, direction),
   });
   // The current step is where the user is: its link is marked and cannot be pressed.
-  const link = provide(LinkContext, {
+  const link = provide(LinkContext, omitUndefined({
     "aria-current": isCurrent ? "page" : undefined,
     isDisabled: isDisabled || isCurrent,
     onPress: () => props.onAction?.(node.key),
-  });
+  }));
   return createElement(
     "div",
     toIntrinsicProps({

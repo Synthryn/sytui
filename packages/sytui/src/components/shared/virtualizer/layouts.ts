@@ -17,6 +17,8 @@ export interface ListLayoutOptions {
   padding?: number | undefined;
 }
 
+type ResolvedLayoutOptions = { [K in keyof ListLayoutOptions]-?: number };
+
 /** A mounted node: an item, a section with the rows of it that are mounted, or a table header row. */
 export interface VirtualView<T = unknown> {
   readonly key: Key;
@@ -57,7 +59,7 @@ export class VirtualModel<T = unknown> implements ItemLayout {
    * type `section` hold items as `childNodes`.
    */
   constructor(
-    options: Required<ListLayoutOptions>,
+    options: ResolvedLayoutOptions,
     collection: Collection<Node<T>>,
     leading: readonly Node<T>[],
     rows: readonly Node<T>[],
@@ -239,7 +241,7 @@ export class VirtualModel<T = unknown> implements ItemLayout {
  * Like React Aria's `ListLayout` it is given to `Virtualizer` as `layout` with `layoutOptions`.
  */
 export class ListLayout {
-  protected readonly options: Required<ListLayoutOptions>;
+  protected readonly options: ResolvedLayoutOptions;
 
   constructor(options: ListLayoutOptions = {}) {
     this.options = {

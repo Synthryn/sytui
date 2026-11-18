@@ -1,3 +1,4 @@
+import { omitUndefined } from "../../runtime/optional.ts";
 import { FIELD_STACK, POPUP_OFFSET } from "../shared/spacing.ts";
 import {
   createElement,
@@ -203,7 +204,7 @@ function comboBoxInputProps(input: InputInput): InputProps {
       event.continuePropagation();
     }
   };
-  return {
+  return omitUndefined({
     id: input.inputId,
     ref: input.controlRef,
     role: "combobox",
@@ -237,7 +238,7 @@ function comboBoxInputProps(input: InputInput): InputProps {
     },
     ...(merged.onFocusChange === undefined ? {} : { onFocusChange: merged.onFocusChange }),
     onKeyDown,
-  };
+  });
 }
 
 /** Validation of the value and its registration with the enclosing `Form`. */
@@ -372,14 +373,14 @@ export function ComboBox(props: ComboBoxProps): ReactElement {
   const { contains } = useFilter();
   const [markDirty, takeDirty] = useDirtyFlag();
   const openOnBlur = useRef(false);
-  const state = useComboBoxState<unknown>({
+  const state = useComboBoxState<unknown>(omitUndefined({
     ...source,
     items: merged.items,
     defaultItems: merged.defaultItems ?? listBox.props.items,
     disabledKeys: merged.disabledKeys ?? listBox.props.disabledKeys,
     selectedKey: merged.selectedKey,
     defaultSelectedKey: merged.defaultSelectedKey,
-    onSelectionChange: (key) => {
+    onSelectionChange: (key: Key | null) => {
       markDirty();
       merged.onSelectionChange?.(key);
     },
@@ -393,7 +394,7 @@ export function ComboBox(props: ComboBoxProps): ReactElement {
     defaultFilter: merged.defaultFilter ?? contains,
     isDisabled: merged.isDisabled,
     isReadOnly: merged.isReadOnly,
-  });
+  }));
   const field = useField({ ...merged, ref: undefined });
   const validation = useComboBoxValidation(merged, state, takeDirty, field.context.focusControl);
   const inputId = useId();
@@ -428,14 +429,14 @@ export function ComboBox(props: ComboBoxProps): ReactElement {
     isReadOnly: merged.isReadOnly === true,
     isRequired: merged.isRequired === true,
   });
-  const listBoxProps: ListBoxProps<never> = {
+  const listBoxProps: ListBoxProps<never> = omitUndefined({
     id: listId,
     autoFocus: state.focusStrategy ?? false,
     escapeKeyBehavior: "none",
     ...(naming["aria-label"] === undefined
       ? { "aria-labelledby": naming["aria-labelledby"] }
       : { "aria-label": naming["aria-label"] }),
-  };
+  });
   const values: ComboBoxRenderProps = {
     isOpen: state.isOpen,
     isDisabled: merged.isDisabled === true,

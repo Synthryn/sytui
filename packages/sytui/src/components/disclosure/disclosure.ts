@@ -1,3 +1,4 @@
+import { omitUndefined } from "../../runtime/optional.ts";
 import {
   createContext,
   createElement,
@@ -60,14 +61,14 @@ export function Disclosure(props: DisclosureProps): ReactElement {
   const group = useContext(DisclosureGroupStateContext);
   const generated = useId();
   const key = props.id ?? generated;
-  const state = useDisclosureState({
+  const state = useDisclosureState(omitUndefined({
     isExpanded: group === null ? props.isExpanded : group.expandedKeys.has(key),
     defaultExpanded: props.defaultExpanded,
-    onExpandedChange: (isExpanded) => {
+    onExpandedChange: (isExpanded: boolean) => {
       props.onExpandedChange?.(isExpanded);
       group?.toggleKey(key);
     },
-  });
+  }));
   const isDisabled = props.isDisabled === true || group?.isDisabled === true;
   const panel: DisclosurePanelValue = {
     isExpanded: state.isExpanded,

@@ -58,8 +58,8 @@ export function createCellSurface(options: CellSurfaceOptions): ContractResult<C
     let currentFrame = frame.value;
     const custom = createCustomSurface<null>({
       alt: options.alt,
-      limits: options.limits,
-      onDispose: options.onDispose,
+      ...(options.limits === undefined ? {} : { limits: options.limits }),
+      ...(options.onDispose === undefined ? {} : { onDispose: options.onDispose }),
       protocol: options.protocol,
       render: (_slot: null, _context): CustomSurfaceContent => frameContent(currentFrame),
     });

@@ -1,3 +1,4 @@
+import { omitUndefined } from "../../runtime/optional.ts";
 import { createElement, useContext, type ReactElement, type Ref } from "react";
 import { useToggleState } from "react-stately/useToggleState";
 import type { DirectHandle } from "../../react/index.ts";
@@ -52,7 +53,7 @@ export interface ToggleButtonProps extends RenderProps<ToggleButtonRenderProps> 
   onKeyDown?: (event: KeyboardEvent) => void;
   onKeyUp?: (event: KeyboardEvent) => void;
   slot?: string | null;
-  ref?: Ref<DirectHandle>;
+  ref?: Ref<DirectHandle> | undefined;
 }
 
 export const ToggleButtonContext = createSlotContext<ToggleButtonProps, DirectHandle>();
@@ -64,11 +65,11 @@ const TOGGLE_BUTTON_CLASS_NAME = `relative flex w-fit shrink-0 rounded-lg ${CONT
 export function ToggleButton(props: ToggleButtonProps): ReactElement {
   const [merged, ref] = useContextProps(props, props.ref, ToggleButtonContext);
   const group = useContext(ToggleGroupStateContext);
-  const own = useToggleState({
+  const own = useToggleState(omitUndefined({
     isSelected: merged.isSelected,
     defaultSelected: merged.defaultSelected,
     onChange: merged.onChange,
-  });
+  }));
   if (group !== null && merged.id === undefined) {
     throw new Error("A ToggleButton inside a ToggleButtonGroup needs an `id`.");
   }
@@ -78,7 +79,7 @@ export function ToggleButton(props: ToggleButtonProps): ReactElement {
     if (group === null) own.toggle();
     else group.toggleKey(merged.id ?? "");
   });
-  const { hoverProps, isHovered } = useHover({ ...merged, isDisabled });
+  const { hoverProps, isHovered } = useHover(omitUndefined({ ...merged, isDisabled }));
   const { pressProps, isPressed } = usePress({
     ...merged,
     isDisabled,

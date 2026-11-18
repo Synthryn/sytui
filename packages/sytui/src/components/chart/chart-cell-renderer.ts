@@ -1,3 +1,4 @@
+import { omitUndefined } from "../../runtime/optional.ts";
 import { DEFAULT_UNICODE_PROFILE, type UnicodeProfileId } from "../../core/unicode-profile.ts";
 import { graphemeMetrics } from "../../controllers/index.ts";
 import {
@@ -170,25 +171,25 @@ export function renderChartCells(
     ascii && (requestedMode === "blocks" || requestedMode === "braille") ? "text" : requestedMode;
   assertBoundedRenderArea(width, height, mode);
   const geometry = createChartGeometry(boundedModel, { ...options, height, width });
-  const legend = createChartLegend(boundedModel, {
+  const legend = createChartLegend(boundedModel, omitUndefined({
     hiddenSeries: options.hiddenSeries,
     maxEntries: options.legendMaxEntries,
-  });
-  const fallback = chartTabularFallback(boundedModel, {
+  }));
+  const fallback = chartTabularFallback(boundedModel, omitUndefined({
     emptyLabel: options.emptyLabel,
     filteredLabel: options.filteredLabel,
     invalidLabel: options.invalidLabel,
     maxRows: options.maxRows ?? height,
     valueSuffix: options.valueSuffix,
-  });
+  }));
   if (mode === "table" || !boundedModel.series.some((series) => series.validPointCount > 0)) {
-    const rows = chartTabularRows(boundedModel, {
+    const rows = chartTabularRows(boundedModel, omitUndefined({
       emptyLabel: options.emptyLabel,
       filteredLabel: options.filteredLabel,
       invalidLabel: options.invalidLabel,
       maxRows: options.maxRows ?? height,
       valueSuffix: options.valueSuffix,
-    }).slice(0, height);
+    })).slice(0, height);
     return FREEZE({
       fallback,
       geometry,
