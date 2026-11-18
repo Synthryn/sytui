@@ -827,10 +827,13 @@ async function main() {
     // The first-party closure depends on third-party React packages. The offline
     // consumer install has no registry, so the producer's exact copies are
     // packed and locked like the first-party closure.
-    for (const name of await thirdPartyClosure(exported.exportRoot, candidateManifests)) {
+    for (const [name, directory] of await thirdPartyClosure(
+      exported.exportRoot,
+      candidateManifests,
+    )) {
       const archive = await pack(
         exported.exportRoot,
-        path.join("node_modules", name),
+        directory,
         path.join(freshDirectory, `node_modules-${name.replaceAll("/", "-")}`),
         environment,
         npm,

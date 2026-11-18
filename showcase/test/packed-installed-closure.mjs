@@ -7,8 +7,32 @@ import {
   inspectInstalledTree,
 } from "./packed-consumer-contract.mjs";
 
+/** The installed directory of `name` as seen from `from`; `undefined` when no node_modules above it has it. */
+async function installedDirectory(from, name) {
+  for (let current = from; ; current = path.dirname(current)) {
+    const candidate = path.join(current, "node_modules", ...name.split("/"));
+    try {
+      await readFile(path.join(candidate, "package.json"));
+      return await realpath(candidate);
+    } catch (cause) {
+      if (cause?.code !== "ENOENT") throw cause;
+    }
+    if (path.dirname(current) === current) return undefined;
+  }
+}
+
+/**
+ * Third-party packages the first-party closure needs, as export-relative directories. pnpm links a
+ * package's own dependencies beside its real directory, so each is resolved from its parent.
+ */
 export async function thirdPartyClosure(exportRoot, firstPartyManifests) {
-  const found = new Set();
+  const root = await realpath(exportRoot);
+  const firstPartyDirectories = [
+    path.join(root, "packages/sytui"),
+    path.join(root, "showcase"),
+    root,
+  ];
+  const found = new Map();
   // The packed public declarations import React types, so the consumer needs them too.
   const pending = [
     "@types/react",
@@ -16,20 +40,25 @@ export async function thirdPartyClosure(exportRoot, firstPartyManifests) {
       ...Object.keys(manifest.dependencies ?? {}),
       ...Object.keys(manifest.peerDependencies ?? {}),
     ]),
-  ];
+  ].map((name) => ({ name, parents: firstPartyDirectories }));
   while (pending.length > 0) {
-    const name = pending.pop();
-    if (name === undefined || found.has(name) || firstPartyManifests.has(name)) continue;
-    found.add(name);
-    const manifest = JSON.parse(
-      await readFile(
-        path.join(exportRoot, "node_modules", ...name.split("/"), "package.json"),
-        "utf8",
-      ),
-    );
-    pending.push(...Object.keys(manifest.dependencies ?? {}));
+    const { name, parents } = pending.pop();
+    if (found.has(name) || firstPartyManifests.has(name)) continue;
+    let directory;
+    for (const parent of parents) {
+      directory = await installedDirectory(parent, name);
+      if (directory !== undefined) break;
+    }
+    if (directory === undefined) {
+      throw new Error(`packed external consumer cannot resolve ${name} in the producer export`);
+    }
+    found.set(name, path.relative(root, directory));
+    const manifest = JSON.parse(await readFile(path.join(directory, "package.json"), "utf8"));
+    for (const dependency of Object.keys(manifest.dependencies ?? {})) {
+      pending.push({ name: dependency, parents: [directory] });
+    }
   }
-  return [...found].toSorted((left, right) => left.localeCompare(right));
+  return new Map([...found].toSorted(([left], [right]) => left.localeCompare(right)));
 }
 
 export async function assertInstalledPackages(temporaryDirectory, archives, manifests, lockfile) {
