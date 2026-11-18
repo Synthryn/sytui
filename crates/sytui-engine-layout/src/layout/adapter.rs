@@ -13,12 +13,13 @@ use super::limits::{
 use super::measurement::IntrinsicMeasurementCache;
 use super::model::{
     LayoutCondition, LayoutPlacement, LayoutRect, LayoutRequest, LayoutResult, LayoutScrollIntent,
-    LayoutViewport, MAX_LAYOUT_DEPTH, MAX_LAYOUT_DIMENSION, MAX_LAYOUT_NODES,
+    LayoutViewport, LayoutVisibleChildAnchor, MAX_LAYOUT_DEPTH, MAX_LAYOUT_DIMENSION,
+    MAX_LAYOUT_NODES,
 };
 use super::overlay::presentation_result;
 use super::paths::{build_node_paths, build_placement_ranges};
 use super::solver::LayoutTree;
-use super::types::{NodeBox, NodePlacement, SolveOutput};
+use super::types::{NodeBox, NodePlacement, SolveOutput, SolveWork};
 use super::work::{LayoutCache, LayoutSnapshot};
 
 /// The owned exact layout seam selected for the native engine.
@@ -266,15 +267,7 @@ impl LayoutAdapter {
                 return Ok(result);
             }
         }
-        let mut requested_scroll_intents = BTreeSet::new();
-        for intent in scroll_intents {
-            if intent.node_id == 0 || intent.generation == 0 {
-                return Err(LayoutError::invalid(
-                    "layout scroll intent identities must be non-zero",
-                ));
-            }
-            requested_scroll_intents.insert((intent.node_id, intent.generation));
-        }
+        let requested_scroll_intents = requested_scroll_intent_set(scroll_intents)?;
         let ValidatedDirtyIds {
             ids: mut dirty_ids,
             node_count: validated_nodes,
@@ -355,43 +348,16 @@ impl LayoutAdapter {
             ))
         };
         let overlays = request.overlays.clone();
-        if stable_topology {
-            let Some(snapshot) = layout_cache.snapshot.as_mut() else {
-                return Err(LayoutError::invalid("layout snapshot disappeared during solve"));
-            };
-            snapshot.request = request.into_owned();
-            // The derived `LayoutResult::clone_from` reallocates; the vectors reuse capacity.
-            snapshot.result.viewport = output.result.viewport;
-            snapshot.result.placements.clone_from(&output.result.placements);
-            snapshot.result.active_conditions.clone_from(&output.result.active_conditions);
-            scratch.fingerprints =
-                std::mem::replace(&mut snapshot.fingerprints, output.fingerprints);
-            snapshot.node_paths = node_paths;
-            snapshot.placement_ranges = placement_ranges;
-            snapshot.visible_scroll_anchors = visible_scroll_anchors;
-            // Stable topology means reused nodes remain present in these maps.
-            snapshot.inherited_clips.extend(output.inherited_clips);
-            snapshot.containing_blocks.extend(output.containing_blocks);
-        } else {
-            let Some((inherited_clips, containing_blocks)) = rebuilt_metadata else {
-                return Err(LayoutError::invalid("layout metadata was not rebuilt"));
-            };
-            if let Some(old) = layout_cache.snapshot.take() {
-                scratch.fingerprints = old.fingerprints;
-            }
-            layout_cache.snapshot = Some(LayoutSnapshot {
-                request: request.into_owned(),
-                result: output.result.clone(),
-                fingerprints: output.fingerprints,
-                node_paths,
-                placement_ranges,
-                visible_scroll_anchors,
-                inherited_clips,
-                containing_blocks,
-            });
-        }
-        layout_cache.stats.record(output.work);
-        Ok(presentation_result(output.result, &overlays))
+        let parts = SnapshotParts {
+            stable_topology,
+            node_paths,
+            placement_ranges,
+            visible_scroll_anchors,
+            rebuilt_metadata,
+        };
+        let (result, work) = store_snapshot(layout_cache, scratch, request, output, parts)?;
+        layout_cache.stats.record(work);
+        Ok(presentation_result(result, &overlays))
     }
 
     fn validate_dirty_ids(
@@ -558,6 +524,81 @@ impl LayoutAdapter {
             containing_blocks: context.containing_blocks,
         })
     }
+}
+
+fn requested_scroll_intent_set(
+    scroll_intents: &[LayoutScrollIntent],
+) -> Result<BTreeSet<(u64, u64)>, LayoutError> {
+    let mut requested = BTreeSet::new();
+    for intent in scroll_intents {
+        if intent.node_id == 0 || intent.generation == 0 {
+            return Err(LayoutError::invalid("layout scroll intent identities must be non-zero"));
+        }
+        requested.insert((intent.node_id, intent.generation));
+    }
+    Ok(requested)
+}
+
+/// Solve products that outlive one `solve_incremental_in` call.
+struct SnapshotParts {
+    stable_topology: bool,
+    node_paths: Arc<IdMap<(u64, u64), Vec<usize>>>,
+    placement_ranges: Arc<IdMap<u64, (usize, usize)>>,
+    visible_scroll_anchors: Vec<LayoutVisibleChildAnchor>,
+    rebuilt_metadata: Option<(IdMap<u64, Option<LayoutRect>>, IdMap<u64, Option<NodeBox>>)>,
+}
+
+/// Publish the solved request into the cache, reusing buffers when the topology is stable.
+fn store_snapshot(
+    layout_cache: &mut LayoutCache,
+    scratch: &mut SolveScratch,
+    request: Cow<'_, LayoutRequest>,
+    output: SolveOutput,
+    parts: SnapshotParts,
+) -> Result<(LayoutResult, SolveWork), LayoutError> {
+    let SnapshotParts {
+        stable_topology,
+        node_paths,
+        placement_ranges,
+        visible_scroll_anchors,
+        rebuilt_metadata,
+    } = parts;
+    let SolveOutput { result, work, fingerprints, inherited_clips, containing_blocks } = output;
+    if stable_topology {
+        let Some(snapshot) = layout_cache.snapshot.as_mut() else {
+            return Err(LayoutError::invalid("layout snapshot disappeared during solve"));
+        };
+        snapshot.request = request.into_owned();
+        // The derived `LayoutResult::clone_from` reallocates; the vectors reuse capacity.
+        snapshot.result.viewport = result.viewport;
+        snapshot.result.placements.clone_from(&result.placements);
+        snapshot.result.active_conditions.clone_from(&result.active_conditions);
+        scratch.fingerprints = std::mem::replace(&mut snapshot.fingerprints, fingerprints);
+        snapshot.node_paths = node_paths;
+        snapshot.placement_ranges = placement_ranges;
+        snapshot.visible_scroll_anchors = visible_scroll_anchors;
+        // Stable topology means reused nodes remain present in these maps.
+        snapshot.inherited_clips.extend(inherited_clips);
+        snapshot.containing_blocks.extend(containing_blocks);
+    } else {
+        let Some((inherited_clips, containing_blocks)) = rebuilt_metadata else {
+            return Err(LayoutError::invalid("layout metadata was not rebuilt"));
+        };
+        if let Some(old) = layout_cache.snapshot.take() {
+            scratch.fingerprints = old.fingerprints;
+        }
+        layout_cache.snapshot = Some(LayoutSnapshot {
+            request: request.into_owned(),
+            result: result.clone(),
+            fingerprints,
+            node_paths,
+            placement_ranges,
+            visible_scroll_anchors,
+            inherited_clips,
+            containing_blocks,
+        });
+    }
+    Ok((result, work))
 }
 
 fn complete_node_metadata<T: Copy>(

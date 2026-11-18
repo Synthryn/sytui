@@ -456,82 +456,88 @@ pub fn compose(
         if surface.is_empty() {
             continue;
         }
-        for span in surface.frame().spans() {
-            let Some(row) = translated_coordinate(span.row(), surface.origin().1) else {
-                continue;
-            };
-            let Some(column) = translated_coordinate(span.column(), surface.origin().0) else {
-                continue;
-            };
-            if !span_fits_screen(row, column, span.width(), rows, columns) {
-                continue;
-            }
-            let logical_reject = surface.visibility().is_some_and(|visibility| {
-                surface.mask().is_none()
-                    && !visibility.contains_cell_span_at(span, surface.origin())
-            });
-            let mask_reject = surface
-                .mask()
-                .is_some_and(|mask| !mask.contains_cell_span_at(span, surface.origin()));
-            let clip_reject = surface.visibility().is_none()
-                && surface
-                    .clip()
-                    .is_some_and(|clip| !clip.contains_span(row, column, span.width()));
-            if logical_reject || mask_reject || clip_reject {
-                continue;
-            }
-            screen.composite_span_at(
-                span,
-                row,
-                column,
-                (surface.inverse_hidden, surface.concealed),
-                surface.fade,
-            )?;
-        }
-        if let Some(surface_cursor) = surface.frame().cursor() {
-            if let (Some(row), Some(column)) = (
-                translated_coordinate(surface_cursor.row(), surface.origin().1),
-                translated_coordinate(surface_cursor.column(), surface.origin().0),
-            ) {
-                let translated_cursor = surface_cursor.translated(row, column);
-                // A caret at the end of a line sits one cell past the surface's last cell; it
-                // shows when that last cell does.
-                let past_end = surface_cursor.column() > 0
-                    && surface_cursor.column() == surface.frame().columns();
-                let shown_at = |column: usize| {
-                    let (origin_column, origin_row) = surface.origin();
-                    surface.mask().is_none_or(|mask| {
-                        mask.contains_at(
-                            i32::try_from(column)
-                                .ok()
-                                .and_then(|column| column.checked_add(origin_column))
-                                .unwrap_or(i32::MAX),
-                            i32::try_from(surface_cursor.row())
-                                .ok()
-                                .and_then(|row| row.checked_add(origin_row))
-                                .unwrap_or(i32::MAX),
-                        )
-                    }) && surface.visibility().is_none_or(|visibility| {
-                        surface.mask().is_some()
-                            || visibility.contains_cell_at(
-                                surface_cursor.row(),
-                                column,
-                                1,
-                                surface.origin(),
-                            )
-                    })
-                };
-                if translated_cursor.visible()
-                    && span_fits_screen(row, column, 1, rows, columns)
-                    && (shown_at(surface_cursor.column())
-                        || (past_end && shown_at(surface_cursor.column() - 1)))
-                {
-                    cursor = Some(translated_cursor);
-                }
-            }
+        composite_surface_spans(&mut screen, surface, columns, rows)?;
+        if let Some(translated) = surface_cursor_location(surface, columns, rows) {
+            cursor = Some(translated);
         }
     }
     Ok(CompositeFrame { screen, cursor, warnings: Vec::new() })
+}
+
+fn composite_surface_spans(
+    screen: &mut ScreenBuffer,
+    surface: &PaintSurface,
+    columns: usize,
+    rows: usize,
+) -> Result<(), CompositorError> {
+    for span in surface.frame().spans() {
+        let Some(row) = translated_coordinate(span.row(), surface.origin().1) else {
+            continue;
+        };
+        let Some(column) = translated_coordinate(span.column(), surface.origin().0) else {
+            continue;
+        };
+        if !span_fits_screen(row, column, span.width(), rows, columns) {
+            continue;
+        }
+        let logical_reject = surface.visibility().is_some_and(|visibility| {
+            surface.mask().is_none() && !visibility.contains_cell_span_at(span, surface.origin())
+        });
+        let mask_reject =
+            surface.mask().is_some_and(|mask| !mask.contains_cell_span_at(span, surface.origin()));
+        let clip_reject = surface.visibility().is_none()
+            && surface.clip().is_some_and(|clip| !clip.contains_span(row, column, span.width()));
+        if logical_reject || mask_reject || clip_reject {
+            continue;
+        }
+        screen.composite_span_at(
+            span,
+            row,
+            column,
+            (surface.inverse_hidden, surface.concealed),
+            surface.fade,
+        )?;
+    }
+    Ok(())
+}
+
+/// Where the surface's caret lands on the composed screen, when it is shown.
+fn surface_cursor_location(
+    surface: &PaintSurface,
+    columns: usize,
+    rows: usize,
+) -> Option<CursorLocation> {
+    let surface_cursor = surface.frame().cursor()?;
+    let row = translated_coordinate(surface_cursor.row(), surface.origin().1)?;
+    let column = translated_coordinate(surface_cursor.column(), surface.origin().0)?;
+    let translated_cursor = surface_cursor.translated(row, column);
+    // A caret at the end of a line sits one cell past the surface's last cell; it
+    // shows when that last cell does.
+    let past_end =
+        surface_cursor.column() > 0 && surface_cursor.column() == surface.frame().columns();
+    let shown_at = |column: usize| {
+        let (origin_column, origin_row) = surface.origin();
+        surface.mask().is_none_or(|mask| {
+            mask.contains_at(
+                i32::try_from(column)
+                    .ok()
+                    .and_then(|column| column.checked_add(origin_column))
+                    .unwrap_or(i32::MAX),
+                i32::try_from(surface_cursor.row())
+                    .ok()
+                    .and_then(|row| row.checked_add(origin_row))
+                    .unwrap_or(i32::MAX),
+            )
+        }) && surface.visibility().is_none_or(|visibility| {
+            surface.mask().is_some()
+                || visibility.contains_cell_at(surface_cursor.row(), column, 1, surface.origin())
+        })
+    };
+    (translated_cursor.visible()
+        && span_fits_screen(row, column, 1, rows, columns)
+        && (shown_at(surface_cursor.column())
+            || (past_end && shown_at(surface_cursor.column() - 1))))
+    .then_some(translated_cursor)
 }
 
 fn paint_background(

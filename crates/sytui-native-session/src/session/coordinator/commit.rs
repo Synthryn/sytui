@@ -205,16 +205,14 @@ pub(in crate::session) type AppliedPendingCommit = (
     Option<std::sync::Arc<NativeInteractionGeometry>>,
 );
 
-pub(in crate::session) fn apply_pending_commit(
+/// Hand the pending commit's environment and mutations to the candidate engine.
+fn prepare_candidate(
     candidate: &mut Engine,
     pending: &PendingCommit,
     terminal: &NativeTerminal,
-    previous_focused_node: Option<HostHandle>,
-    previous: PreviousReceipt<'_>,
     rich_budget: &mut dyn sytui_engine::RichStyleBudget,
     completion: &mut Option<FramePhaseTrace>,
-) -> BindingResult<AppliedPendingCommit> {
-    let transaction = commit_transaction(&pending.batch)?;
+) -> BindingResult<()> {
     // The engine enters its own layout, style, composition, damage, and output
     // boundaries on the trace; it comes back out when the commit is assembled.
     candidate.set_phase_trace(completion.take());
@@ -247,7 +245,11 @@ pub(in crate::session) fn apply_pending_commit(
             BindingError::new(kind, format!("mutation batch rejected during execution: {error}"))
         },
     )?;
-    let style_diagnostics: Vec<crate::NativeStyleDiagnostic> = candidate
+    Ok(())
+}
+
+fn take_style_diagnostics(candidate: &mut Engine) -> Vec<crate::NativeStyleDiagnostic> {
+    candidate
         .take_style_diagnostics()
         .into_iter()
         .map(|diagnostic| crate::NativeStyleDiagnostic {
@@ -260,7 +262,61 @@ pub(in crate::session) fn apply_pending_commit(
             reason: diagnostic.reason,
             remedy: diagnostic.remedy,
         })
-        .collect();
+        .collect()
+}
+
+/// Rebuild the interaction geometry and hit regions for a layout that cannot share the
+/// previous commit's; returns the layout after focus reveal and thumb linking.
+fn assemble_geometry(
+    candidate: &mut Engine,
+    pending: &PendingCommit,
+    transaction: u64,
+    mut layout: LayoutResult,
+    rich_budget: &mut dyn sytui_engine::RichStyleBudget,
+) -> BindingResult<(LayoutResult, NativeInteractionGeometry)> {
+    if pending.context.reveal_focus {
+        layout = reveal_focused_node(candidate, pending, transaction, layout, rich_budget)?;
+    }
+    layout = scroll::link_thumbs(candidate, pending, transaction, layout, rich_budget)?;
+    let scroll_anchors = candidate.visible_scroll_anchors(&layout).ok_or_else(|| {
+        BindingError::internal("native layout anchors do not match the committed geometry")
+    })?;
+    let geometry = NativeInteractionGeometry::from_layout(
+        &layout,
+        scroll_anchors,
+        transaction,
+        pending.context.session_generation,
+        pending.context.scene_revision,
+        pending.context.root_epoch,
+        (&pending.context.overlay_backdrops, &pending.context.overlays),
+    )?;
+    let modal_scope = topmost_modal_scope(candidate, &geometry)?;
+    candidate.set_modal_scope(modal_scope).map_err(|error| {
+        BindingError::invalid_input(format!("native modal scope assembly failed: {error}"))
+    })?;
+    let geometry = geometry.bind_targets(
+        &pending.context.target_bindings,
+        &candidate.placement_paint_levels(&layout),
+    )?;
+    let hit_regions = native_hit_regions(candidate, &geometry, modal_scope.is_some())?;
+    candidate.replace_hit_regions(&hit_regions).map_err(|error| {
+        BindingError::invalid_input(format!("native hit geometry assembly failed: {error}"))
+    })?;
+    Ok((layout, geometry))
+}
+
+pub(in crate::session) fn apply_pending_commit(
+    candidate: &mut Engine,
+    pending: &PendingCommit,
+    terminal: &NativeTerminal,
+    previous_focused_node: Option<HostHandle>,
+    previous: PreviousReceipt<'_>,
+    rich_budget: &mut dyn sytui_engine::RichStyleBudget,
+    completion: &mut Option<FramePhaseTrace>,
+) -> BindingResult<AppliedPendingCommit> {
+    let transaction = commit_transaction(&pending.batch)?;
+    prepare_candidate(candidate, pending, terminal, rich_budget, completion)?;
+    let style_diagnostics = take_style_diagnostics(candidate);
     if let Some(feel) = pending.context.scroll.feel {
         candidate.scroll_feel().configure(feel);
     }
@@ -289,34 +345,9 @@ pub(in crate::session) fn apply_pending_commit(
         // entry-less header carries the witness; the worker swaps in the shared snapshot.
         shared.without_entries(pending.context.geometry_witness(transaction))
     } else {
-        if pending.context.reveal_focus {
-            layout = reveal_focused_node(candidate, pending, transaction, layout, rich_budget)?;
-        }
-        layout = scroll::link_thumbs(candidate, pending, transaction, layout, rich_budget)?;
-        let scroll_anchors = candidate.visible_scroll_anchors(&layout).ok_or_else(|| {
-            BindingError::internal("native layout anchors do not match the committed geometry")
-        })?;
-        let geometry = NativeInteractionGeometry::from_layout(
-            &layout,
-            scroll_anchors,
-            transaction,
-            pending.context.session_generation,
-            pending.context.scene_revision,
-            pending.context.root_epoch,
-            (&pending.context.overlay_backdrops, &pending.context.overlays),
-        )?;
-        let modal_scope = topmost_modal_scope(candidate, &geometry)?;
-        candidate.set_modal_scope(modal_scope).map_err(|error| {
-            BindingError::invalid_input(format!("native modal scope assembly failed: {error}"))
-        })?;
-        let geometry = geometry.bind_targets(
-            &pending.context.target_bindings,
-            &candidate.placement_paint_levels(&layout),
-        )?;
-        let hit_regions = native_hit_regions(candidate, &geometry, modal_scope.is_some())?;
-        candidate.replace_hit_regions(&hit_regions).map_err(|error| {
-            BindingError::invalid_input(format!("native hit geometry assembly failed: {error}"))
-        })?;
+        let (revealed, geometry) =
+            assemble_geometry(candidate, pending, transaction, layout, rich_budget)?;
+        layout = revealed;
         geometry
     };
     let (frame, cursor_requires_physical_proof) = commit_frame_for(

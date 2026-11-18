@@ -222,32 +222,7 @@ impl EngineState {
             };
             let changed = self.apply_operation(operation, budget)?;
             if changed {
-                match operation {
-                    Mutation::SetText { handle, .. }
-                    | Mutation::InsertText { handle, .. }
-                    | Mutation::DeleteText { handle, .. } => {
-                        self.native_text_sources.forget(handle.node());
-                    }
-                    Mutation::SetProperty { handle, name, .. }
-                    | Mutation::RemoveProperty { handle, name }
-                        if matches!(
-                            name.as_str(),
-                            "text"
-                                | "nativeSourceText"
-                                | "nativeSourceMap"
-                                | "nativeSourceTracked"
-                                | "selectable"
-                        ) =>
-                    {
-                        self.native_text_sources.forget(handle.node());
-                    }
-                    _ => {}
-                }
-                if let Mutation::SetProperty { handle, name, .. } = operation {
-                    if name.as_str() == crate::scroll_thumb::PROPERTY_SCROLL_THUMB {
-                        self.scroll_thumbs.insert(handle.node());
-                    }
-                }
+                self.note_changed_operation(operation);
             }
             if let Some(intent) = scroll_intent {
                 self.pending_scroll_intents.insert(intent);
@@ -267,6 +242,49 @@ impl EngineState {
         let Some(transaction) = commit else {
             return Err(EngineError::invalid_input("mutation batch is missing commit"));
         };
+        self.refresh_after_batch(pending_dirty, budget, style_parameter_changed)?;
+        self.finish_style_capture(transaction);
+        self.last_transaction = Some(transaction);
+        self.validate_invariants()
+    }
+
+    /// Drop caches an applied operation made stale.
+    fn note_changed_operation(&mut self, operation: &Mutation) {
+        match operation {
+            Mutation::SetText { handle, .. }
+            | Mutation::InsertText { handle, .. }
+            | Mutation::DeleteText { handle, .. } => {
+                self.native_text_sources.forget(handle.node());
+            }
+            Mutation::SetProperty { handle, name, .. }
+            | Mutation::RemoveProperty { handle, name }
+                if matches!(
+                    name.as_str(),
+                    "text"
+                        | "nativeSourceText"
+                        | "nativeSourceMap"
+                        | "nativeSourceTracked"
+                        | "selectable"
+                ) =>
+            {
+                self.native_text_sources.forget(handle.node());
+            }
+            _ => {}
+        }
+        if let Mutation::SetProperty { handle, name, .. } = operation {
+            if name.as_str() == crate::scroll_thumb::PROPERTY_SCROLL_THUMB {
+                self.scroll_thumbs.insert(handle.node());
+            }
+        }
+    }
+
+    /// Re-evaluate program, authored and class styles, then mark what changed dirty.
+    fn refresh_after_batch(
+        &mut self,
+        mut pending_dirty: BTreeMap<(NodeId, NodeGeneration), DirtyFlags>,
+        budget: &mut Option<&mut dyn RichStyleBudget>,
+        style_parameter_changed: bool,
+    ) -> EngineResult<()> {
         self.refresh_program_styles(&mut pending_dirty, budget, true)?;
         self.advance_program_motion(&mut pending_dirty, budget)?;
         if self.authoring.changed
@@ -282,9 +300,7 @@ impl EngineState {
         if !pending_dirty.is_empty() || style_parameter_changed {
             self.mark_pending_dirty(pending_dirty)?;
         }
-        self.finish_style_capture(transaction);
-        self.last_transaction = Some(transaction);
-        self.validate_invariants()
+        Ok(())
     }
 
     pub(super) fn register_style_program(

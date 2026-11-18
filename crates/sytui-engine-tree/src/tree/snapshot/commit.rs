@@ -231,6 +231,53 @@ impl Engine {
         Ok(frame)
     }
 
+    /// Derive the graphics plan for a frame, falling back to cells on a cell-safe limit, and
+    /// return the text sidecar the cell layer reuses.
+    fn plan_graphics(
+        &self,
+        paint: &crate::FramePaintSnapshot,
+        layout: &crate::LayoutResult,
+        options: &FramePipelineOptions,
+        geometry: &PixelGeometry,
+        (profile, budget): (RasterPromotionProfile, GraphicsBudget),
+        rich_budget: &mut Option<&mut dyn crate::RichStyleBudget>,
+    ) -> Result<(GraphicsFramePlan, Option<crate::frame_pipeline::CellSidecar>), FramePipelineError>
+    {
+        let mut text_fonts = self.text_fonts.borrow_mut();
+        let mut raster_cache = self.raster_cache.borrow_mut();
+        let mut text = crate::retained_render::TextRaster::new(
+            &self.state,
+            layout,
+            options,
+            &mut text_fonts,
+            geometry.identity().cell_dimensions(),
+        );
+        let graphics = match crate::retained_render::derive_graphics_plan_with_budget(
+            paint,
+            geometry,
+            self.state.last_graphics.as_ref(),
+            profile,
+            self.state.revision,
+            (budget, rich_budget),
+            &mut crate::retained_render::RasterResources {
+                text: &mut text,
+                cache: &mut raster_cache,
+            },
+        ) {
+            Ok(graphics) => graphics,
+            Err(FramePipelineError::Graphics(error)) if error.is_cell_safe_limit() => {
+                GraphicsFramePlan::cell_fallback_with_budget(
+                    self.state.revision,
+                    Some(geometry),
+                    error,
+                    budget,
+                )
+            }
+            Err(error) => return Err(error),
+        };
+        Ok((graphics, text.into_sidecar()))
+    }
+
     #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     fn build_graphics_frame(
         &mut self,
@@ -260,39 +307,8 @@ impl Engine {
             rich_budget,
         )?;
         self.diagnostics.enter(crate::FramePhase::Composition);
-        let mut text_fonts = self.text_fonts.borrow_mut();
-        let mut raster_cache = self.raster_cache.borrow_mut();
-        let mut text = crate::retained_render::TextRaster::new(
-            &self.state,
-            &layout,
-            options,
-            &mut text_fonts,
-            geometry.identity().cell_dimensions(),
-        );
-        let graphics = match crate::retained_render::derive_graphics_plan_with_budget(
-            &paint,
-            geometry,
-            self.state.last_graphics.as_ref(),
-            profile,
-            self.state.revision,
-            (budget, rich_budget),
-            &mut crate::retained_render::RasterResources {
-                text: &mut text,
-                cache: &mut raster_cache,
-            },
-        ) {
-            Ok(graphics) => graphics,
-            Err(FramePipelineError::Graphics(error)) if error.is_cell_safe_limit() => {
-                GraphicsFramePlan::cell_fallback_with_budget(
-                    self.state.revision,
-                    Some(geometry),
-                    error,
-                    budget,
-                )
-            }
-            Err(error) => return Err(error),
-        };
-        let sidecar = text.into_sidecar();
+        let (graphics, sidecar) =
+            self.plan_graphics(&paint, &layout, options, geometry, (profile, budget), rich_budget)?;
         // A graphics plan that fell back to cells needs the complete cell layer.
         let under_graphics = !graphics.is_cell_only_fallback();
         let key = RenderCacheKey::new(self.state.revision, options.columns, options.profile)

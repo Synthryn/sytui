@@ -311,6 +311,136 @@ pub(crate) fn derive_graphics_plan_with_budget(
     Ok(plan)
 }
 
+/// Everything one placement's paint record is derived from.
+struct RecordContext<'a> {
+    state: &'a EngineState,
+    layout: &'a LayoutResult,
+    geometry: Option<&'a PixelGeometry>,
+    fallbacks: crate::rich_media::CellFallbackIndex,
+    content_sizes: BTreeMap<u64, crate::LayoutSize>,
+}
+
+/// The paint record of one placement, and whether it needs rich-style accounting; `None` when the
+/// placement paints nothing.
+fn placement_record(
+    context: &RecordContext<'_>,
+    placement: &crate::LayoutPlacement,
+    rich_budget: &mut Option<&mut dyn crate::RichStyleBudget>,
+) -> Result<Option<(PlacementPaint, bool)>, FramePipelineError> {
+    let RecordContext { state, layout, geometry, fallbacks, content_sizes } = context;
+    let geometry = *geometry;
+    let pixel_placement = match geometry {
+        Some(geometry) => {
+            Some(geometry.placements().get(placement.source_order).ok_or_else(|| {
+                FramePipelineError::Engine(EngineError::internal(
+                    "graphics geometry placement disappeared during retained frame build",
+                ))
+            })?)
+        }
+        None => None,
+    };
+    let Some(source_id) = placement.paint_source_id() else { return Ok(None) };
+    let Ok(node_id) = NodeId::new(source_id) else {
+        return Ok(None);
+    };
+    let Some(node) = state.nodes.get(&node_id) else {
+        return Ok(None);
+    };
+    if if geometry.is_some() {
+        fallbacks.ancestor(state, node_id).is_some()
+    } else {
+        fallbacks.replaced_child(state, node_id)
+    } {
+        return Ok(None);
+    }
+    let cell_rect =
+        |rect: crate::LayoutRect| PaintRect::new(rect.x, rect.y, rect.width, rect.height);
+    let content_bounds = pixel_placement.map_or_else(
+        || cell_rect(placement.content_rect),
+        |pixel| paint_rect(pixel.content_rect().device()),
+    );
+    let bounds = pixel_placement
+        .map_or_else(|| cell_rect(placement.rect), |pixel| paint_rect(pixel.rect().device()));
+    if bounds.width == 0 || bounds.height == 0 {
+        return Ok(None);
+    }
+    if placement.clipped_rect.is_none() {
+        return Ok(None);
+    }
+    // Shadows extend past the node and are clipped only by the viewport
+    // and ancestor overflow, as in CSS.
+    let Some(clip) = pixel_placement.map_or_else(
+        || placement.inherited_clip.map(cell_rect),
+        |pixel| pixel.inherited_clip().map(|value| paint_rect(value.device())),
+    ) else {
+        return Ok(None);
+    };
+    // Without a pixel witness one authored length unit is one cell, and a
+    // border color alone reserves no layout cell, so only a rounded box
+    // draws it (see `computed_style`).
+    let inherited = if inherits_background(node) {
+        inherited_background(&state.nodes, node)
+    } else {
+        crate::PaintColor::default()
+    };
+    // Containing boxes resolve percentages as layout does: the owner's content box, or the
+    // viewport for roots and overlays.
+    let containing = placement
+        .owner_id
+        .filter(|_| !placement.is_overlay)
+        .and_then(|owner| content_sizes.get(&owner).copied())
+        .unwrap_or(crate::LayoutSize {
+            width: layout.viewport.columns,
+            height: layout.viewport.rows,
+        });
+    let lengths = PaintLengths::new(
+        LayoutMapper::new(state.layout_limits()).with_pixel_metrics(state.cell_pixel_metrics),
+        layout.viewport,
+        Some(containing),
+        geometry.is_some(),
+    );
+    let style = computed_style(
+        node,
+        placement,
+        u32::from(geometry.is_some()),
+        inherited,
+        &lengths,
+        rich_budget,
+    )?;
+    let scale = LengthScale::new(
+        geometry.map_or(LengthScale::LOGICAL_PIXELS_PER_CELL_HEIGHT, |geometry| {
+            geometry.identity().cell_dimensions().height()
+        }),
+    );
+    // Outlines and extra shadow layers reach past the box without a bound the style knows.
+    let extra_shadow = node.styles.contains_key(SHADOW_KEYS[1].0);
+    let clip = style_clip(
+        &style,
+        bounds,
+        clip,
+        scale,
+        node.styles.contains_key("outline-width") || extra_shadow,
+    )?;
+    let rich =
+        style.paint().gradient().is_some() || style.paint().shadow().is_some() || extra_shadow;
+    Ok(Some((
+        PlacementPaint {
+            pixel: geometry.is_some(),
+            hidden: is_hidden(&state.nodes, node),
+            transformed: false,
+            placement: *placement,
+            node_id,
+            style,
+            bounds,
+            content_bounds,
+            clip,
+            scale,
+            levels: super::stacking::StackLevels::default(),
+        },
+        rich,
+    )))
+}
+
 /// Build paint from solved placements, using cells when no pixel witness exists.
 pub(crate) fn build_retained_paint(
     state: &EngineState,
@@ -336,120 +466,19 @@ pub(crate) fn build_retained_paint(
             )
         })
         .collect();
+    let context = RecordContext { state, layout, geometry, fallbacks, content_sizes };
     for placement in &layout.placements {
-        let pixel_placement = match geometry {
-            Some(geometry) => {
-                Some(geometry.placements().get(placement.source_order).ok_or_else(|| {
-                    FramePipelineError::Engine(EngineError::internal(
-                        "graphics geometry placement disappeared during retained frame build",
-                    ))
-                })?)
-            }
-            None => None,
-        };
-        let Some(source_id) = placement.paint_source_id() else { continue };
-        let Ok(node_id) = NodeId::new(source_id) else {
+        let Some((record, rich)) = placement_record(&context, placement, rich_budget)? else {
             continue;
         };
-        let Some(node) = state.nodes.get(&node_id) else {
-            continue;
-        };
-        if if geometry.is_some() {
-            fallbacks.ancestor(state, node_id).is_some()
-        } else {
-            fallbacks.replaced_child(state, node_id)
-        } {
-            continue;
-        }
-        let cell_rect =
-            |rect: crate::LayoutRect| PaintRect::new(rect.x, rect.y, rect.width, rect.height);
-        let content_bounds = pixel_placement.map_or_else(
-            || cell_rect(placement.content_rect),
-            |pixel| paint_rect(pixel.content_rect().device()),
-        );
-        let bounds = pixel_placement
-            .map_or_else(|| cell_rect(placement.rect), |pixel| paint_rect(pixel.rect().device()));
-        if bounds.width == 0 || bounds.height == 0 {
-            continue;
-        }
-        if placement.clipped_rect.is_none() {
-            continue;
-        }
-        // Shadows extend past the node and are clipped only by the viewport
-        // and ancestor overflow, as in CSS.
-        let Some(clip) = pixel_placement.map_or_else(
-            || placement.inherited_clip.map(cell_rect),
-            |pixel| pixel.inherited_clip().map(|value| paint_rect(value.device())),
-        ) else {
-            continue;
-        };
-        // Without a pixel witness one authored length unit is one cell, and a
-        // border color alone reserves no layout cell, so only a rounded box
-        // draws it (see `computed_style`).
-        let inherited = if inherits_background(node) {
-            inherited_background(&state.nodes, node)
-        } else {
-            crate::PaintColor::default()
-        };
-        // Containing boxes resolve percentages as layout does: the owner's content box, or the
-        // viewport for roots and overlays.
-        let containing = placement
-            .owner_id
-            .filter(|_| !placement.is_overlay)
-            .and_then(|owner| content_sizes.get(&owner).copied())
-            .unwrap_or(crate::LayoutSize {
-                width: layout.viewport.columns,
-                height: layout.viewport.rows,
-            });
-        let lengths = PaintLengths::new(
-            LayoutMapper::new(state.layout_limits()).with_pixel_metrics(state.cell_pixel_metrics),
-            layout.viewport,
-            Some(containing),
-            geometry.is_some(),
-        );
-        let style = computed_style(
-            node,
-            placement,
-            u32::from(geometry.is_some()),
-            inherited,
-            &lengths,
-            rich_budget,
-        )?;
-        let scale = LengthScale::new(
-            geometry.map_or(LengthScale::LOGICAL_PIXELS_PER_CELL_HEIGHT, |geometry| {
-                geometry.identity().cell_dimensions().height()
-            }),
-        );
-        // Outlines and extra shadow layers reach past the box without a bound the style knows.
-        let extra_shadow = node.styles.contains_key(SHADOW_KEYS[1].0);
-        let clip = style_clip(
-            &style,
-            bounds,
-            clip,
-            scale,
-            node.styles.contains_key("outline-width") || extra_shadow,
-        )?;
-        records_rich |=
-            style.paint().gradient().is_some() || style.paint().shadow().is_some() || extra_shadow;
+        records_rich |= rich;
         if records_rich {
             if let Some(owner) = rich_budget.as_mut() {
                 crate::reserve_rich_vector(&mut records, 1, &mut records_charge, *owner)
                     .map_err(FramePipelineError::Engine)?;
             }
         }
-        records.push(PlacementPaint {
-            pixel: geometry.is_some(),
-            hidden: is_hidden(&state.nodes, node),
-            transformed: false,
-            placement: *placement,
-            node_id,
-            style,
-            bounds,
-            content_bounds,
-            clip,
-            scale,
-            levels: super::stacking::StackLevels::default(),
-        });
+        records.push(record);
     }
     super::stacking::assign_levels(state, &mut records);
     let normal_ids = records

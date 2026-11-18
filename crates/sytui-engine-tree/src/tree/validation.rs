@@ -67,6 +67,59 @@ impl EngineState {
         Ok(())
     }
 
+    /// Compile one node's class source, keeping the style capture in step when it is selected.
+    fn compile_class_styles(
+        &mut self,
+        handle: HostHandle,
+        authored: &str,
+        budget: &mut Option<&mut dyn crate::RichStyleBudget>,
+    ) -> EngineResult<BTreeMap<String, PropertyValue>> {
+        let context = self.style_context_for_node(handle.node())?;
+        let source = self.style_source_for_node(handle.node(), authored)?;
+        let selected = self.style_capture_selects(handle);
+        if selected && source.is_empty() {
+            self.replace_style_capture(handle, None);
+        }
+        let selected = selected && !source.is_empty();
+        let variants = if selected {
+            Some(self.style_token_variants(handle.node(), authored, context)?)
+        } else {
+            None
+        };
+        let compiler = self
+            .style_compiler
+            .as_mut()
+            .ok_or_else(|| EngineError::invalid_state("canonical style catalog is unavailable"))?;
+        let styles = if selected {
+            let values = super::style_rich::compile_values_captured(
+                compiler,
+                &self.style_theme,
+                &source,
+                context,
+                budget,
+            )?;
+            // Replace before the equal-value `continue` in the update loop.
+            self.replace_style_capture(
+                handle,
+                variants.map(|variants| super::style_capture::CapturedClass {
+                    program: values.program,
+                    assignments: values.assignments,
+                    variants,
+                }),
+            );
+            values.styles
+        } else {
+            super::style_rich::compile_values(
+                compiler,
+                &self.style_theme,
+                &source,
+                context,
+                budget,
+            )?
+        };
+        Ok(styles)
+    }
+
     pub(super) fn refresh_style_classes(
         &mut self,
         pending_dirty: &mut BTreeMap<(NodeId, NodeGeneration), DirtyFlags>,
@@ -83,48 +136,7 @@ impl EngineState {
         let mut updates_charge = 0;
         let mut updates_rich = false;
         for (handle, authored) in sources {
-            let context = self.style_context_for_node(handle.node())?;
-            let source = self.style_source_for_node(handle.node(), &authored)?;
-            let selected = self.style_capture_selects(handle);
-            if selected && source.is_empty() {
-                self.replace_style_capture(handle, None);
-            }
-            let selected = selected && !source.is_empty();
-            let variants = if selected {
-                Some(self.style_token_variants(handle.node(), &authored, context)?)
-            } else {
-                None
-            };
-            let compiler = self.style_compiler.as_mut().ok_or_else(|| {
-                EngineError::invalid_state("canonical style catalog is unavailable")
-            })?;
-            let styles = if selected {
-                let values = super::style_rich::compile_values_captured(
-                    compiler,
-                    &self.style_theme,
-                    &source,
-                    context,
-                    budget,
-                )?;
-                // Replace before the equal-value `continue` in the update loop.
-                self.replace_style_capture(
-                    handle,
-                    variants.map(|variants| super::style_capture::CapturedClass {
-                        program: values.program,
-                        assignments: values.assignments,
-                        variants,
-                    }),
-                );
-                values.styles
-            } else {
-                super::style_rich::compile_values(
-                    compiler,
-                    &self.style_theme,
-                    &source,
-                    context,
-                    budget,
-                )?
-            };
+            let styles = self.compile_class_styles(handle, &authored, budget)?;
             let rich = budget.is_some()
                 && super::rich_residency::rich_map_bytes(
                     &styles,

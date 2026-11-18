@@ -22,20 +22,19 @@ pub(crate) struct CommitOutputContext {
     pub(crate) cursor_requires_physical_proof: bool,
 }
 
-pub(crate) fn write_commit_output(
-    state: &Arc<Mutex<SessionState>>,
-    signal: &Arc<Condvar>,
-    notifier: &WakeNotifier,
+/// Write the frame to the terminal; also returns the byte count a complete cell write must
+/// report.
+fn submit_frame(
     runtime: &mut WorkerRuntime,
     frame: &sytui_engine::CommittedFrame,
     cancel: &Arc<AtomicBool>,
     context: CommitOutputContext,
-) -> Result<Vec<u8>, BindingError> {
+) -> (Result<sytui_terminal::WriteReceipt, CommittedFrameError>, Option<usize>) {
     #[cfg(test)]
     let force_failure = runtime.should_fail_output();
     #[cfg(not(test))]
     let force_failure = false;
-    let (write_result, expected_bytes) = if force_failure {
+    if force_failure {
         (
             Err(CommittedFrameError::Output(BindingError::invalid_state(
                 "native terminal output made partial progress",
@@ -64,7 +63,19 @@ pub(crate) fn write_commit_output(
             ),
             None,
         )
-    };
+    }
+}
+
+pub(crate) fn write_commit_output(
+    state: &Arc<Mutex<SessionState>>,
+    signal: &Arc<Condvar>,
+    notifier: &WakeNotifier,
+    runtime: &mut WorkerRuntime,
+    frame: &sytui_engine::CommittedFrame,
+    cancel: &Arc<AtomicBool>,
+    context: CommitOutputContext,
+) -> Result<Vec<u8>, BindingError> {
+    let (write_result, expected_bytes) = submit_frame(runtime, frame, cancel, context);
     refresh_native_graphics_evidence(state, runtime);
     let receipt = match write_result {
         Ok(receipt) => receipt,

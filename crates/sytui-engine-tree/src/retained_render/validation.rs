@@ -128,7 +128,6 @@ pub(super) fn inherited_background(
     PaintColor::default()
 }
 
-#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 pub(super) fn computed_style(
     node: &crate::node::RetainedNode,
     placement: &crate::LayoutPlacement,
@@ -206,22 +205,7 @@ pub(super) fn computed_style(
     let border = StyleBorder::try_new(border_widths, border_color).map_err(style_error)?;
     let gradient = style_gradient(node, rich_budget, &chain)?;
     let shadow = style_shadow(node, &chain)?;
-    let opacity = match node.styles.get(STYLE_OPACITY) {
-        None => OpacityIntent::default(),
-        Some(PropertyValue::Integer(value)) => {
-            let value = u8::try_from(*value).map_err(|_| {
-                FramePipelineError::Engine(EngineError::invalid_input(
-                    "style opacity must be an integer from 0 through 255",
-                ))
-            })?;
-            OpacityIntent::alpha(value)
-        }
-        Some(_) => {
-            return Err(FramePipelineError::Engine(EngineError::invalid_input(
-                "style opacity must be an integer from 0 through 255",
-            )));
-        }
-    };
+    let opacity = style_opacity(node)?;
     let direction = style_gradient_direction(node)?;
     let paint = StylePaint::try_new(
         foreground,
@@ -236,35 +220,13 @@ pub(super) fn computed_style(
     .with_corner_radii(style_corner_radii(node)?)
     .map_err(style_error)?
     .with_gradient_direction(direction)
-    .with_gradient_shape(match node.styles.get(STYLE_GRADIENT_SHAPE) {
-        None => GradientShape::Line,
-        Some(PropertyValue::Text(value)) if value.as_str() == "linear" => GradientShape::Line,
-        Some(PropertyValue::Text(value)) if value.as_str() == "radial" => GradientShape::Radial,
-        // The conic `from` angle rides in the direction.
-        Some(PropertyValue::Text(value)) if value.as_str() == "conic" => GradientShape::Conic {
-            from: match direction {
-                Some(GradientDirection::Angle(degrees)) => degrees % 360,
-                _ => 0,
-            },
-        },
-        Some(_) => return Err(invalid_style(STYLE_GRADIENT_SHAPE, "linear, radial or conic")),
-    })
+    .with_gradient_shape(style_gradient_shape(node, direction)?)
     .with_shadow_inset(match node.styles.get(STYLE_SHADOW_INSET) {
         None => false,
         Some(PropertyValue::Bool(value)) => *value,
         Some(_) => return Err(invalid_style(STYLE_SHADOW_INSET, "true or false")),
     });
-    let overflow = match node.styles.get(STYLE_OVERFLOW) {
-        Some(PropertyValue::Text(value)) => match value.as_str() {
-            "clip" => LayoutOverflow::Clip,
-            "hidden" => LayoutOverflow::Hidden,
-            "scroll" => LayoutOverflow::Scroll,
-            "visible" => LayoutOverflow::Visible,
-            _ => return Err(invalid_style(STYLE_OVERFLOW, "clip, hidden, scroll, or visible")),
-        },
-        None => LayoutOverflow::Visible,
-        Some(_) => return Err(invalid_style(STYLE_OVERFLOW, "clip, hidden, scroll, or visible")),
-    };
+    let overflow = style_overflow(node)?;
     StyleIR::try_new(
         layout,
         paint,
@@ -277,6 +239,59 @@ pub(super) fn computed_style(
         style_text_policy(node)?,
     )
     .map_err(style_error)
+}
+
+#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
+fn style_opacity(node: &crate::node::RetainedNode) -> Result<OpacityIntent, FramePipelineError> {
+    Ok(match node.styles.get(STYLE_OPACITY) {
+        None => OpacityIntent::default(),
+        Some(PropertyValue::Integer(value)) => {
+            let value = u8::try_from(*value).map_err(|_| {
+                FramePipelineError::Engine(EngineError::invalid_input(
+                    "style opacity must be an integer from 0 through 255",
+                ))
+            })?;
+            OpacityIntent::alpha(value)
+        }
+        Some(_) => {
+            return Err(FramePipelineError::Engine(EngineError::invalid_input(
+                "style opacity must be an integer from 0 through 255",
+            )));
+        }
+    })
+}
+
+fn style_gradient_shape(
+    node: &crate::node::RetainedNode,
+    direction: Option<GradientDirection>,
+) -> Result<GradientShape, FramePipelineError> {
+    Ok(match node.styles.get(STYLE_GRADIENT_SHAPE) {
+        None => GradientShape::Line,
+        Some(PropertyValue::Text(value)) if value.as_str() == "linear" => GradientShape::Line,
+        Some(PropertyValue::Text(value)) if value.as_str() == "radial" => GradientShape::Radial,
+        // The conic `from` angle rides in the direction.
+        Some(PropertyValue::Text(value)) if value.as_str() == "conic" => GradientShape::Conic {
+            from: match direction {
+                Some(GradientDirection::Angle(degrees)) => degrees % 360,
+                _ => 0,
+            },
+        },
+        Some(_) => return Err(invalid_style(STYLE_GRADIENT_SHAPE, "linear, radial or conic")),
+    })
+}
+
+fn style_overflow(node: &crate::node::RetainedNode) -> Result<LayoutOverflow, FramePipelineError> {
+    Ok(match node.styles.get(STYLE_OVERFLOW) {
+        Some(PropertyValue::Text(value)) => match value.as_str() {
+            "clip" => LayoutOverflow::Clip,
+            "hidden" => LayoutOverflow::Hidden,
+            "scroll" => LayoutOverflow::Scroll,
+            "visible" => LayoutOverflow::Visible,
+            _ => return Err(invalid_style(STYLE_OVERFLOW, "clip, hidden, scroll, or visible")),
+        },
+        None => LayoutOverflow::Visible,
+        Some(_) => return Err(invalid_style(STYLE_OVERFLOW, "clip, hidden, scroll, or visible")),
+    })
 }
 
 #[expect(

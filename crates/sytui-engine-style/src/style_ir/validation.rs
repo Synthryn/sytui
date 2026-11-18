@@ -68,7 +68,112 @@ pub(super) fn apply_style_value_observed(
         return Ok(());
     }
 
-    match entry.name() {
+    let name = entry.name();
+    if !lower_layout_property(style, name, value)?
+        && !lower_paint_property(style, name, value, property, recorder.as_deref_mut())?
+    {
+        return Err(StyleError::invalid(format!(
+            "style property {name} has no executable StyleIR lowering"
+        )));
+    }
+    if let Some(recorder) = recorder {
+        for field in assigned_fields(name) {
+            recorder.assign_field(*field, property);
+        }
+    }
+    Ok(())
+}
+
+/// Lower a layout, text or stacking property. Returns whether `name` is one of them.
+fn lower_layout_property(
+    style: &mut StyleIR,
+    name: &str,
+    value: &StyleValue,
+) -> Result<bool, StyleError> {
+    match name {
+        "direction" => {
+            style.layout.direction = match enum_value(value, name)? {
+                "row" => LayoutAxis::Row,
+                "column" => LayoutAxis::Column,
+                _ => return Err(StyleError::invalid("direction must be row or column")),
+            };
+        }
+        "width" => {
+            let length = style_length_value(value, name)?;
+            style.layout.width = length.layout_length().unwrap_or(LayoutLength::Auto);
+            style.typed_width = Some(length);
+        }
+        "height" => {
+            let length = style_length_value(value, name)?;
+            style.layout.height = length.layout_length().unwrap_or(LayoutLength::Auto);
+            style.typed_height = Some(length);
+        }
+        "gap" => {
+            style.layout.gap = fixed_length_value(value, name)?;
+        }
+        "padding" => {
+            let padding = fixed_length_value(value, name)?;
+            style.layout.padding =
+                LayoutInsets { top: padding, right: padding, bottom: padding, left: padding };
+        }
+        "padding-top" => {
+            style.layout.padding.top = fixed_length_value(value, name)?;
+        }
+        "padding-right" => {
+            style.layout.padding.right = fixed_length_value(value, name)?;
+        }
+        "padding-bottom" => {
+            style.layout.padding.bottom = fixed_length_value(value, name)?;
+        }
+        "padding-left" => {
+            style.layout.padding.left = fixed_length_value(value, name)?;
+        }
+        "padding-inline" => {
+            let padding = fixed_length_value(value, name)?;
+            style.layout.padding.left = padding;
+            style.layout.padding.right = padding;
+        }
+        "padding-block" => {
+            let padding = fixed_length_value(value, name)?;
+            style.layout.padding.top = padding;
+            style.layout.padding.bottom = padding;
+        }
+        "justify-content" => {
+            style.layout.justify = parse_justify_value(value, name)?;
+        }
+        "align-items" => {
+            style.layout.align = parse_align_value(value, name)?;
+        }
+        "text-align" => {
+            style.text_align = parse_text_align_value(value, name)?;
+        }
+        "overflow" => {
+            style.overflow = match enum_value(value, name)? {
+                "clip" => LayoutOverflow::Clip,
+                "hidden" => LayoutOverflow::Hidden,
+                "scroll" => LayoutOverflow::Scroll,
+                "visible" => LayoutOverflow::Visible,
+                _ => return Err(StyleError::invalid("overflow has an unknown value")),
+            };
+        }
+        "z-index" => {
+            let z_index = integer_i32_value(value, name)?;
+            style.stacking.z_index = z_index;
+        }
+        _ => return Ok(false),
+    }
+    Ok(true)
+}
+
+/// Lower a paint property. Returns whether `name` is one of them.
+fn lower_paint_property(
+    style: &mut StyleIR,
+    name: &str,
+    value: &StyleValue,
+    property: StylePropertyId,
+    recorder: Option<&mut crate::style_assignment::StyleAssignmentRecorder>,
+) -> Result<bool, StyleError> {
+    match name {
         "background-gradient" => match value {
             StyleValue::Gradient(value) => {
                 style.paint.gradient = super::rich::canonical_gradient(value.as_ref())?;
@@ -81,71 +186,6 @@ pub(super) fn apply_style_value_observed(
             }
             _ => return Err(StyleError::invalid("box-shadow expects a typed shadow")),
         },
-        "direction" => {
-            style.layout.direction = match enum_value(value, entry.name())? {
-                "row" => LayoutAxis::Row,
-                "column" => LayoutAxis::Column,
-                _ => return Err(StyleError::invalid("direction must be row or column")),
-            };
-        }
-        "width" => {
-            let length = style_length_value(value, entry.name())?;
-            style.layout.width = length.layout_length().unwrap_or(LayoutLength::Auto);
-            style.typed_width = Some(length);
-        }
-        "height" => {
-            let length = style_length_value(value, entry.name())?;
-            style.layout.height = length.layout_length().unwrap_or(LayoutLength::Auto);
-            style.typed_height = Some(length);
-        }
-        "gap" => {
-            style.layout.gap = fixed_length_value(value, entry.name())?;
-        }
-        "padding" => {
-            let padding = fixed_length_value(value, entry.name())?;
-            style.layout.padding =
-                LayoutInsets { top: padding, right: padding, bottom: padding, left: padding };
-        }
-        "padding-top" => {
-            style.layout.padding.top = fixed_length_value(value, entry.name())?;
-        }
-        "padding-right" => {
-            style.layout.padding.right = fixed_length_value(value, entry.name())?;
-        }
-        "padding-bottom" => {
-            style.layout.padding.bottom = fixed_length_value(value, entry.name())?;
-        }
-        "padding-left" => {
-            style.layout.padding.left = fixed_length_value(value, entry.name())?;
-        }
-        "padding-inline" => {
-            let padding = fixed_length_value(value, entry.name())?;
-            style.layout.padding.left = padding;
-            style.layout.padding.right = padding;
-        }
-        "padding-block" => {
-            let padding = fixed_length_value(value, entry.name())?;
-            style.layout.padding.top = padding;
-            style.layout.padding.bottom = padding;
-        }
-        "justify-content" => {
-            style.layout.justify = parse_justify_value(value, entry.name())?;
-        }
-        "align-items" => {
-            style.layout.align = parse_align_value(value, entry.name())?;
-        }
-        "text-align" => {
-            style.text_align = parse_text_align_value(value, entry.name())?;
-        }
-        "overflow" => {
-            style.overflow = match enum_value(value, entry.name())? {
-                "clip" => LayoutOverflow::Clip,
-                "hidden" => LayoutOverflow::Hidden,
-                "scroll" => LayoutOverflow::Scroll,
-                "visible" => LayoutOverflow::Visible,
-                _ => return Err(StyleError::invalid("overflow has an unknown value")),
-            };
-        }
         "color" | "background-color" | "border-color" => {
             let color = match value {
                 StyleValue::Color(color) => Some(*color),
@@ -155,7 +195,7 @@ pub(super) fn apply_style_value_observed(
                 _ => None,
             };
             if let Some(color) = color {
-                match entry.name() {
+                match name {
                     "color" => style.paint.foreground = color,
                     "background-color" => style.paint.background = color,
                     _ => {
@@ -163,9 +203,9 @@ pub(super) fn apply_style_value_observed(
                             StyleBorder::try_new(style.paint.border.widths, color)?;
                     }
                 }
-                if let Some(recorder) = recorder.as_deref_mut() {
+                if let Some(recorder) = recorder {
                     recorder.assign_field(
-                        match entry.name() {
+                        match name {
                             "color" => LoweredField::Foreground,
                             "background-color" => LoweredField::Background,
                             _ => LoweredField::BorderColor,
@@ -176,59 +216,45 @@ pub(super) fn apply_style_value_observed(
             }
         }
         "border-width" => {
-            let width = fixed_length_value(value, entry.name())?;
+            let width = fixed_length_value(value, name)?;
             style.paint.border = StyleBorder::try_new(
                 LayoutInsets { top: width, right: width, bottom: width, left: width },
                 style.paint.border.color,
             )?;
         }
         "border-top-width" => {
-            let width = fixed_length_value(value, entry.name())?;
+            let width = fixed_length_value(value, name)?;
             let mut widths = style.paint.border.widths;
             widths.top = width;
             style.paint.border = StyleBorder::try_new(widths, style.paint.border.color)?;
         }
         "border-right-width" => {
-            let width = fixed_length_value(value, entry.name())?;
+            let width = fixed_length_value(value, name)?;
             let mut widths = style.paint.border.widths;
             widths.right = width;
             style.paint.border = StyleBorder::try_new(widths, style.paint.border.color)?;
         }
         "border-bottom-width" => {
-            let width = fixed_length_value(value, entry.name())?;
+            let width = fixed_length_value(value, name)?;
             let mut widths = style.paint.border.widths;
             widths.bottom = width;
             style.paint.border = StyleBorder::try_new(widths, style.paint.border.color)?;
         }
         "border-left-width" => {
-            let width = fixed_length_value(value, entry.name())?;
+            let width = fixed_length_value(value, name)?;
             let mut widths = style.paint.border.widths;
             widths.left = width;
             style.paint.border = StyleBorder::try_new(widths, style.paint.border.color)?;
         }
         "border-radius" => {
-            style.paint.radius = integer_u32_value(value, entry.name())?;
+            style.paint.radius = integer_u32_value(value, name)?;
         }
         "opacity" => {
-            style.paint.opacity = opacity_value(value, entry.name())?;
+            style.paint.opacity = opacity_value(value, name)?;
         }
-        "z-index" => {
-            let z_index = integer_i32_value(value, entry.name())?;
-            style.stacking.z_index = z_index;
-        }
-        _ => {
-            return Err(StyleError::invalid(format!(
-                "style property {} has no executable StyleIR lowering",
-                entry.name()
-            )));
-        }
+        _ => return Ok(false),
     }
-    if let Some(recorder) = recorder {
-        for field in assigned_fields(entry.name()) {
-            recorder.assign_field(*field, property);
-        }
-    }
-    Ok(())
+    Ok(true)
 }
 
 /// Lowered fields written by one property; colors are recorded in their arm

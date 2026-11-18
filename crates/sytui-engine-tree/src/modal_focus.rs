@@ -10,6 +10,15 @@ use sytui_protocol::HostHandle;
 mod views;
 use views::{GraphView, SceneView, ScopeTable, TransitionPlan};
 
+/// The committed modal state a transition plans against.
+#[derive(Clone, Copy)]
+struct Current<'a> {
+    graph: &'a ModalGraph,
+    stack: &'a [ModalEntry],
+    active_scope: usize,
+    focused_node: Option<HostHandle>,
+}
+
 const MAX_SCOPES: usize = 256;
 const MAX_REFERENCES: usize = 65_536;
 const MAX_BYTES: usize = 1_048_576;
@@ -370,73 +379,24 @@ impl ModalFocusPolicy {
             active: 0,
             focused: None,
         };
-        let mut previous = None;
-        for (i, entry) in self.stack[..self.stack_len].iter().enumerate() {
-            let scope = next_table.scope(graph, &entry.scope_id);
-            let keep = match operation {
-                ModalOperation::Replace(_) => scope.is_some_and(|id| graph.scopes[id].modal),
-                ModalOperation::Pop => i + 1 < self.stack_len,
-                ModalOperation::Push { .. } => true,
-            };
-            if keep {
-                let id = scope.ok_or(ModalPolicyError::InvalidInput)?;
-                if previous.is_some_and(|parent| !next_table.descendant(id, parent)) {
-                    return Err(ModalPolicyError::InvalidInput);
-                }
-                previous = Some(id);
-                plan.keep[i] = true;
-            }
-        }
-        let prior_active = next_table.scope(graph, &self.graph.scopes[self.active_scope].id);
-        let root =
-            next_table.scope(graph, &graph.root_scope_id).ok_or(ModalPolicyError::InvalidInput)?;
-        plan.active = previous.unwrap_or_else(|| {
-            if matches!(operation, ModalOperation::Pop) {
-                root
-            } else {
-                prior_active.unwrap_or(root)
-            }
-        });
-        if let ModalOperation::Push { scope_id, invoker } = &operation {
-            valid_id(scope_id)?;
-            let id = next_table.scope(graph, scope_id).ok_or(ModalPolicyError::InvalidInput)?;
-            let scope = &graph.scopes[id];
-            if !scope.modal
-                || self.stack[..self.stack_len].iter().any(|entry| entry.scope_id == *scope_id)
-                || !next_table.descendant(id, plan.active)
-            {
-                return Err(ModalPolicyError::InvalidInput);
-            }
-            plan.capture =
-                capture(invoker.or(scope.invoker), invoker.is_some(), self.focused_node, &scene)?;
-            plan.active = id;
-        }
+        let current = Current {
+            graph: &self.graph,
+            stack: &self.stack[..self.stack_len],
+            active_scope: self.active_scope,
+            focused_node: self.focused_node,
+        };
+        let previous = Self::plan_kept_scopes(current, &operation, graph, &next_table, &mut plan)?;
+        Self::plan_active_scope(
+            current,
+            &operation,
+            graph,
+            &next_table,
+            &scene,
+            previous,
+            &mut plan,
+        )?;
         plan.allowed = next_table.permission(graph, plan.active);
-        if let Some(node) = self.focused_node {
-            if next.eligible(node, &plan.allowed, &scene)? {
-                plan.focused = Some(node);
-            }
-        }
-        if plan.focused.is_none() && self.stack_len > 0 && !plan.keep[self.stack_len - 1] {
-            let top = &self.stack[self.stack_len - 1];
-            let mut current = old_table.scope(&self.graph, &top.scope_id);
-            while let Some(id) = current {
-                if let Some(node) = self.stack[..self.stack_len]
-                    .iter()
-                    .find(|entry| entry.scope_id == self.graph.scopes[id].id)
-                    .and_then(|entry| entry.invoker.node)
-                {
-                    if next.eligible(node, &plan.allowed, &scene)? {
-                        plan.focused = Some(node);
-                        break;
-                    }
-                }
-                current = old_table.parents[id];
-            }
-        }
-        if plan.focused.is_none() {
-            plan.focused = next.first_eligible(&plan.allowed, &scene)?;
-        }
+        Self::plan_focus(current, &old_table, &next, &scene, &mut plan)?;
         let result = match &operation {
             ModalOperation::Replace(_) => ModalReturn::Replaced,
             ModalOperation::Push { .. } => ModalReturn::Node(plan.capture.node),
@@ -482,6 +442,111 @@ impl ModalFocusPolicy {
         self.active_scope = plan.active;
         self.focused_node = plan.focused;
         Ok(result)
+    }
+
+    /// Mark which stacked scopes survive the operation; returns the innermost kept scope.
+    fn plan_kept_scopes(
+        current: Current<'_>,
+        operation: &ModalOperation,
+        graph: &ModalGraph,
+        next_table: &ScopeTable,
+        plan: &mut TransitionPlan,
+    ) -> Result<Option<usize>, ModalPolicyError> {
+        let mut previous = None;
+        for (i, entry) in current.stack.iter().enumerate() {
+            let scope = next_table.scope(graph, &entry.scope_id);
+            let keep = match *operation {
+                ModalOperation::Replace(_) => scope.is_some_and(|id| graph.scopes[id].modal),
+                ModalOperation::Pop => i + 1 < current.stack.len(),
+                ModalOperation::Push { .. } => true,
+            };
+            if keep {
+                let id = scope.ok_or(ModalPolicyError::InvalidInput)?;
+                if previous.is_some_and(|parent| !next_table.descendant(id, parent)) {
+                    return Err(ModalPolicyError::InvalidInput);
+                }
+                previous = Some(id);
+                plan.keep[i] = true;
+            }
+        }
+        Ok(previous)
+    }
+
+    /// Choose the active scope and, for a push, the focus capture.
+    fn plan_active_scope(
+        current: Current<'_>,
+        operation: &ModalOperation,
+        graph: &ModalGraph,
+        next_table: &ScopeTable,
+        scene: &SceneView<'_, '_>,
+        previous: Option<usize>,
+        plan: &mut TransitionPlan,
+    ) -> Result<(), ModalPolicyError> {
+        let prior_active = next_table.scope(graph, &current.graph.scopes[current.active_scope].id);
+        let root =
+            next_table.scope(graph, &graph.root_scope_id).ok_or(ModalPolicyError::InvalidInput)?;
+        plan.active = previous.unwrap_or_else(|| {
+            if matches!(operation, ModalOperation::Pop) {
+                root
+            } else {
+                prior_active.unwrap_or(root)
+            }
+        });
+        if let ModalOperation::Push { scope_id, invoker } = operation {
+            valid_id(scope_id)?;
+            let id = next_table.scope(graph, scope_id).ok_or(ModalPolicyError::InvalidInput)?;
+            let scope = &graph.scopes[id];
+            if !scope.modal
+                || current.stack.iter().any(|entry| entry.scope_id == *scope_id)
+                || !next_table.descendant(id, plan.active)
+            {
+                return Err(ModalPolicyError::InvalidInput);
+            }
+            plan.capture =
+                capture(invoker.or(scope.invoker), invoker.is_some(), current.focused_node, scene)?;
+            plan.active = id;
+        }
+        Ok(())
+    }
+
+    /// Pick the node that keeps focus: the current one, an earlier invoker, or the first eligible.
+    fn plan_focus(
+        current: Current<'_>,
+        old_table: &ScopeTable,
+        next: &GraphView<'_>,
+        scene: &SceneView<'_, '_>,
+        plan: &mut TransitionPlan,
+    ) -> Result<(), ModalPolicyError> {
+        if let Some(node) = current.focused_node {
+            if next.eligible(node, &plan.allowed, scene)? {
+                plan.focused = Some(node);
+            }
+        }
+        if plan.focused.is_none()
+            && !current.stack.is_empty()
+            && !plan.keep[current.stack.len() - 1]
+        {
+            let top = &current.stack[current.stack.len() - 1];
+            let mut cursor = old_table.scope(current.graph, &top.scope_id);
+            while let Some(id) = cursor {
+                if let Some(node) = current
+                    .stack
+                    .iter()
+                    .find(|entry| entry.scope_id == current.graph.scopes[id].id)
+                    .and_then(|entry| entry.invoker.node)
+                {
+                    if next.eligible(node, &plan.allowed, scene)? {
+                        plan.focused = Some(node);
+                        break;
+                    }
+                }
+                cursor = old_table.parents[id];
+            }
+        }
+        if plan.focused.is_none() {
+            plan.focused = next.first_eligible(&plan.allowed, scene)?;
+        }
+        Ok(())
     }
 
     fn preflight(

@@ -30,6 +30,64 @@ impl EngineState {
         found
     }
 
+    /// Evaluate programs inherited from ancestors: whether each owner's conditions hold and
+    /// this node passes the program filter. Returns the applied programs and the per-program
+    /// outcomes.
+    fn evaluate_inherited(
+        &mut self,
+        inherited: &[(NodeId, ProgramRecord<'_>)],
+        relation: RelationshipNode,
+        handle: sytui_protocol::HostHandle,
+        dark: Option<bool>,
+        force: bool,
+        dirty: &BTreeSet<ConditionTarget>,
+    ) -> EngineResult<(Vec<(NodeId, u32)>, Vec<bool>)> {
+        let mut applied = Vec::new();
+        let mut inherited_active = Vec::new();
+        for (owner, record) in inherited {
+            let Some(owner_handle) = self.nodes.get(owner).map(|n| n.handle) else { continue };
+            let owner_target = ConditionTarget {
+                node: RelationshipNode::new(owner_handle.node(), owner_handle.generation()),
+                program_id: record.program_id,
+                filter: false,
+            };
+            let owner_dark = self.scope_dark(*owner);
+            let mut on = if force || dirty.contains(&owner_target) {
+                self.evaluate_condition(
+                    owner_handle,
+                    owner_target,
+                    record,
+                    &record.conditions,
+                    owner_dark,
+                )?
+            } else if let Some(cached) = self.program_eval.outcomes.get(&owner_target).copied() {
+                cached
+            } else {
+                self.evaluate_condition(
+                    owner_handle,
+                    owner_target,
+                    record,
+                    &record.conditions,
+                    owner_dark,
+                )?
+            };
+            if on {
+                let target =
+                    ConditionTarget { node: relation, program_id: record.program_id, filter: true };
+                let cached = self.program_eval.outcomes.get(&target).copied();
+                on = match cached {
+                    Some(cached) if !force && !dirty.contains(&target) => cached,
+                    _ => self.evaluate_condition(handle, target, record, &record.filter, dark)?,
+                };
+            }
+            if on {
+                applied.push((*owner, record.program_id));
+            }
+            inherited_active.push(on);
+        }
+        Ok((applied, inherited_active))
+    }
+
     /// Recompute one node's retained styles from its attached programs.
     ///
     /// Without `force`, only programs in `dirty` are re-evaluated and nothing is recomputed
@@ -105,49 +163,8 @@ impl EngineState {
             self.program_eval.conditions.release(target);
             self.program_eval.outcomes.remove(&target);
         }
-        let mut applied = Vec::new();
-        let mut inherited_active = Vec::new();
-        for (owner, record) in &inherited {
-            let Some(owner_handle) = self.nodes.get(owner).map(|n| n.handle) else { continue };
-            let owner_target = ConditionTarget {
-                node: RelationshipNode::new(owner_handle.node(), owner_handle.generation()),
-                program_id: record.program_id,
-                filter: false,
-            };
-            let owner_dark = self.scope_dark(*owner);
-            let mut on = if force || dirty.contains(&owner_target) {
-                self.evaluate_condition(
-                    owner_handle,
-                    owner_target,
-                    record,
-                    &record.conditions,
-                    owner_dark,
-                )?
-            } else if let Some(cached) = self.program_eval.outcomes.get(&owner_target).copied() {
-                cached
-            } else {
-                self.evaluate_condition(
-                    owner_handle,
-                    owner_target,
-                    record,
-                    &record.conditions,
-                    owner_dark,
-                )?
-            };
-            if on {
-                let target =
-                    ConditionTarget { node: relation, program_id: record.program_id, filter: true };
-                let cached = self.program_eval.outcomes.get(&target).copied();
-                on = match cached {
-                    Some(cached) if !force && !dirty.contains(&target) => cached,
-                    _ => self.evaluate_condition(handle, target, record, &record.filter, dark)?,
-                };
-            }
-            if on {
-                applied.push((*owner, record.program_id));
-            }
-            inherited_active.push(on);
-        }
+        let (applied, inherited_active) =
+            self.evaluate_inherited(&inherited, relation, handle, dark, force, dirty)?;
         changed |= before.applied != applied;
         if !filtered.is_empty() || !applied.is_empty() {
             self.program_eval.inherited.insert(node_id, InheritedPrograms { filtered, applied });
@@ -157,22 +174,7 @@ impl EngineState {
         }
         self.program_eval.stats.node_restyles += 1;
 
-        let mut groups: Vec<(&str, Vec<&ProgramRecord<'_>>)> = Vec::new();
-        let own = parsed.iter().zip(&active).filter(|(record, _)| record.subject == Subject::Own);
-        let theirs = inherited.iter().map(|(_, record)| record).zip(&inherited_active);
-        for (record, on) in own.chain(theirs) {
-            if !on {
-                continue;
-            }
-            match groups.iter_mut().find(|(candidate, _)| *candidate == record.candidate) {
-                Some((_, members)) => {
-                    if !members.iter().any(|member| member.program_id == record.program_id) {
-                        members.push(record);
-                    }
-                }
-                None => groups.push((record.candidate, vec![record])),
-            }
-        }
+        let groups = group_active_records(&parsed, &active, &inherited, &inherited_active);
         // One variable environment per node: Tailwind composes `--tw-*` across candidates.
         let members: Vec<&ProgramRecord<'_>> =
             groups.iter().flat_map(|(_, members)| members.iter().copied()).collect();
@@ -306,4 +308,30 @@ impl EngineState {
         self.collect_dirty(handle, STYLE_CLASS_DIRTY_FLAGS, pending_dirty);
         Ok(custom_changed)
     }
+}
+
+/// Active programs grouped by candidate, each program once, in first-seen order.
+fn group_active_records<'a, 'r>(
+    parsed: &'r [ProgramRecord<'a>],
+    active: &[bool],
+    inherited: &'r [(NodeId, ProgramRecord<'a>)],
+    inherited_active: &[bool],
+) -> Vec<(&'a str, Vec<&'r ProgramRecord<'a>>)> {
+    let mut groups: Vec<(&str, Vec<&ProgramRecord<'_>>)> = Vec::new();
+    let own = parsed.iter().zip(active).filter(|(record, _)| record.subject == Subject::Own);
+    let theirs = inherited.iter().map(|(_, record)| record).zip(inherited_active);
+    for (record, on) in own.chain(theirs) {
+        if !on {
+            continue;
+        }
+        match groups.iter_mut().find(|(candidate, _)| *candidate == record.candidate) {
+            Some((_, members)) => {
+                if !members.iter().any(|member| member.program_id == record.program_id) {
+                    members.push(record);
+                }
+            }
+            None => groups.push((record.candidate, vec![record])),
+        }
+    }
+    groups
 }

@@ -338,7 +338,6 @@ impl Lowering<'_> {
         if self.sidecar.hidden_fallback_orders.contains(&order) {
             return Ok(());
         }
-        let z_index = stacking.z_index;
         match node {
             PaintNode::Clip(clip) => {
                 if let Some(clip) = intersect(scope.clip, clip.rect) {
@@ -392,6 +391,29 @@ impl Lowering<'_> {
                 }
                 self.visit_all(node.children(), inner)?;
             }
+            PaintNode::Rect(_)
+            | PaintNode::RoundedRect(_)
+            | PaintNode::Gradient(_)
+            | PaintNode::NativeTextAnchor(_)
+            | PaintNode::Path(_)
+            | PaintNode::Custom(_)
+            | PaintNode::Image(_)
+            | PaintNode::Shadow(_)
+            | PaintNode::CellSurface(_) => self.visit_leaf(node, scope)?,
+        }
+        Ok(())
+    }
+
+    /// Paint one node that owns no children.
+    fn visit_leaf(
+        &mut self,
+        node: &PaintNode,
+        scope: &mut Scope,
+    ) -> Result<(), FramePipelineError> {
+        let stacking = node.stacking();
+        let order = stacking.order;
+        let z_index = stacking.z_index;
+        match node {
             PaintNode::Rect(rect) => match rect.border_edge {
                 Some(edge) => {
                     if let Some(border) = self.border(
@@ -458,7 +480,11 @@ impl Lowering<'_> {
                 }
             }
             PaintNode::Shadow(shadow) => self.shadow(order, z_index, scope, shadow),
-            PaintNode::CellSurface(_) => {}
+            PaintNode::CellSurface(_)
+            | PaintNode::Clip(_)
+            | PaintNode::ClipChain(_)
+            | PaintNode::Transform(_)
+            | PaintNode::OpacityGroup(_) => {}
         }
         Ok(())
     }

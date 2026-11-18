@@ -268,6 +268,59 @@ impl StyleThemeResolver<'_> {
         Ok(result)
     }
 
+    /// Validate the literal a token chain ends in and return it with its chain.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "one chain step needs the whole resolution state"
+    )]
+    fn resolve_literal<B: ThemeAccounting>(
+        &self,
+        value: &StyleValue,
+        property: Option<StylePropertyId>,
+        usage: ReferenceUse,
+        root: StyleTokenReference,
+        path: Vec<StyleTokenReference>,
+        diagnostics: &mut Vec<StyleThemeDiagnostic>,
+        account: &mut B,
+    ) -> Result<Option<(StyleValue, Vec<StyleTokenReference>)>, B::Error> {
+        if usage == ReferenceUse::Color
+            && !matches!(value, StyleValue::Color(_) | StyleValue::SemanticColor(_))
+        {
+            budget::path_diagnostic(
+                self.registry,
+                diagnostics,
+                StyleThemeDiagnosticCode::SchemaMismatch,
+                property,
+                (Some(root), path),
+                "rich paint token does not resolve to a color",
+                account,
+            )?;
+            return Ok(None);
+        }
+        if usage != ReferenceUse::Color {
+            if let Some(property) = property {
+                if self
+                    .registry
+                    .get(property)
+                    .is_some_and(|entry| entry.validate_value(value).is_err())
+                {
+                    if usage == ReferenceUse::Value {
+                        budget::schema_diagnostic(
+                            self.registry,
+                            diagnostics,
+                            property,
+                            Some(root),
+                            path,
+                            account,
+                        )?;
+                    }
+                    return Ok(None);
+                }
+            }
+        }
+        return Ok(Some((budget::clone_value(value, account)?, path)));
+    }
+
     fn resolve_reference_inner<B: ThemeAccounting>(
         &self,
         reference: &StyleTokenReference,
@@ -342,42 +395,15 @@ impl StyleThemeResolver<'_> {
                     next
                 }
                 StyleTokenValue::Literal(value) => {
-                    if usage == ReferenceUse::Color
-                        && !matches!(value, StyleValue::Color(_) | StyleValue::SemanticColor(_))
-                    {
-                        budget::path_diagnostic(
-                            self.registry,
-                            diagnostics,
-                            StyleThemeDiagnosticCode::SchemaMismatch,
-                            property,
-                            (Some(root), path),
-                            "rich paint token does not resolve to a color",
-                            account,
-                        )?;
-                        return Ok(None);
-                    }
-                    if usage != ReferenceUse::Color {
-                        if let Some(property) = property {
-                            if self
-                                .registry
-                                .get(property)
-                                .is_some_and(|entry| entry.validate_value(value).is_err())
-                            {
-                                if usage == ReferenceUse::Value {
-                                    budget::schema_diagnostic(
-                                        self.registry,
-                                        diagnostics,
-                                        property,
-                                        Some(root),
-                                        path,
-                                        account,
-                                    )?;
-                                }
-                                return Ok(None);
-                            }
-                        }
-                    }
-                    return Ok(Some((budget::clone_value(value, account)?, path)));
+                    return self.resolve_literal(
+                        value,
+                        property,
+                        usage,
+                        root,
+                        path,
+                        diagnostics,
+                        account,
+                    );
                 }
             };
             let previous = core::mem::replace(&mut current, next);

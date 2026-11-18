@@ -143,72 +143,9 @@ pub(super) fn style_value_from_native(value: &NativeMotionValue) -> BindingResul
             parse_signed_decimal(value.numerator.as_deref(), "native fraction numerator")?,
             parse_unsigned_decimal(value.denominator.as_deref(), "native fraction denominator")?,
         )),
-        "length" => {
-            let length = value
-                .length
-                .as_ref()
-                .ok_or_else(|| motion_invalid("native length motion value is missing"))?;
-            Ok(StyleValue::Length(match length.kind.as_str() {
-                "fixed" => sytui_engine::LayoutLength::Fixed(
-                    length.value.ok_or_else(|| motion_invalid("native fixed length value"))?,
-                ),
-                "percent" => sytui_engine::LayoutLength::Percent(
-                    length.value.ok_or_else(|| motion_invalid("native percent length value"))?,
-                ),
-                "auto" => sytui_engine::LayoutLength::Auto,
-                "flex" => sytui_engine::LayoutLength::Flex {
-                    grow: length.grow.ok_or_else(|| motion_invalid("native flex grow"))?,
-                    shrink: length.shrink.ok_or_else(|| motion_invalid("native flex shrink"))?,
-                },
-                _ => return Err(motion_invalid("native length kind is unsupported")),
-            }))
-        }
-        "color" => {
-            let color = value
-                .color
-                .as_ref()
-                .ok_or_else(|| motion_invalid("native color motion value is missing"))?;
-            Ok(StyleValue::Color(PaintColor::rgba(
-                channel_u8(color.red, "red")?,
-                channel_u8(color.green, "green")?,
-                channel_u8(color.blue, "blue")?,
-                channel_u8(color.alpha, "alpha")?,
-            )))
-        }
-        "semantic-color" => {
-            let color = value
-                .semantic_color
-                .as_ref()
-                .ok_or_else(|| motion_invalid("native semantic color is missing"))?;
-            let semantic = match color.kind.as_str() {
-                "terminal-default" => StyleSemanticColor::TerminalDefault,
-                "token" => StyleSemanticColor::token(
-                    color
-                        .name
-                        .as_deref()
-                        .ok_or_else(|| motion_invalid("native semantic color token is missing"))?,
-                )
-                .map_err(|error| motion_invalid(error.to_string()))?,
-                "ansi16" | "ansi256" => {
-                    let index = channel_u8(
-                        color
-                            .index
-                            .ok_or_else(|| motion_invalid("native palette index is missing"))?,
-                        "palette index",
-                    )?;
-                    if color.kind == "ansi16" && index > 15 {
-                        return Err(motion_invalid("ansi16 color index is outside 0..=15"));
-                    }
-                    if color.kind == "ansi16" {
-                        StyleSemanticColor::Ansi16(index)
-                    } else {
-                        StyleSemanticColor::Ansi256(index)
-                    }
-                }
-                _ => return Err(motion_invalid("native semantic color kind is unsupported")),
-            };
-            Ok(StyleValue::SemanticColor(semantic))
-        }
+        "length" => native_length(value),
+        "color" => native_color(value),
+        "semantic-color" => native_semantic_color(value),
         "text" => Ok(StyleValue::text(
             value.text.clone().ok_or_else(|| motion_invalid("native text value is missing"))?,
         )),
@@ -230,6 +167,73 @@ pub(super) fn style_value_from_native(value: &NativeMotionValue) -> BindingResul
         )),
         _ => Err(motion_invalid("native motion value kind is unsupported")),
     }
+}
+
+fn native_length(value: &NativeMotionValue) -> BindingResult<StyleValue> {
+    let length = value
+        .length
+        .as_ref()
+        .ok_or_else(|| motion_invalid("native length motion value is missing"))?;
+    Ok(StyleValue::Length(match length.kind.as_str() {
+        "fixed" => sytui_engine::LayoutLength::Fixed(
+            length.value.ok_or_else(|| motion_invalid("native fixed length value"))?,
+        ),
+        "percent" => sytui_engine::LayoutLength::Percent(
+            length.value.ok_or_else(|| motion_invalid("native percent length value"))?,
+        ),
+        "auto" => sytui_engine::LayoutLength::Auto,
+        "flex" => sytui_engine::LayoutLength::Flex {
+            grow: length.grow.ok_or_else(|| motion_invalid("native flex grow"))?,
+            shrink: length.shrink.ok_or_else(|| motion_invalid("native flex shrink"))?,
+        },
+        _ => return Err(motion_invalid("native length kind is unsupported")),
+    }))
+}
+
+fn native_color(value: &NativeMotionValue) -> BindingResult<StyleValue> {
+    let color = value
+        .color
+        .as_ref()
+        .ok_or_else(|| motion_invalid("native color motion value is missing"))?;
+    Ok(StyleValue::Color(PaintColor::rgba(
+        channel_u8(color.red, "red")?,
+        channel_u8(color.green, "green")?,
+        channel_u8(color.blue, "blue")?,
+        channel_u8(color.alpha, "alpha")?,
+    )))
+}
+
+fn native_semantic_color(value: &NativeMotionValue) -> BindingResult<StyleValue> {
+    let color = value
+        .semantic_color
+        .as_ref()
+        .ok_or_else(|| motion_invalid("native semantic color is missing"))?;
+    let semantic = match color.kind.as_str() {
+        "terminal-default" => StyleSemanticColor::TerminalDefault,
+        "token" => StyleSemanticColor::token(
+            color
+                .name
+                .as_deref()
+                .ok_or_else(|| motion_invalid("native semantic color token is missing"))?,
+        )
+        .map_err(|error| motion_invalid(error.to_string()))?,
+        "ansi16" | "ansi256" => {
+            let index = channel_u8(
+                color.index.ok_or_else(|| motion_invalid("native palette index is missing"))?,
+                "palette index",
+            )?;
+            if color.kind == "ansi16" && index > 15 {
+                return Err(motion_invalid("ansi16 color index is outside 0..=15"));
+            }
+            if color.kind == "ansi16" {
+                StyleSemanticColor::Ansi16(index)
+            } else {
+                StyleSemanticColor::Ansi256(index)
+            }
+        }
+        _ => return Err(motion_invalid("native semantic color kind is unsupported")),
+    };
+    Ok(StyleValue::SemanticColor(semantic))
 }
 
 fn parse_signed_decimal(value: Option<&str>, label: &str) -> BindingResult<i64> {

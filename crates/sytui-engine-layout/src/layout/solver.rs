@@ -148,6 +148,37 @@ fn lower_style(node: &LayoutNode, parent: ParentContext, root: Option<LayoutView
         width: bound(node.max_width, percent_bounds.max_width),
         height: bound(node.max_height, percent_bounds.max_height),
     };
+    lower_box_model(&mut style, node);
+    style.flex_direction = match (node.direction, node.reverse) {
+        (LayoutAxis::Row, false) => FlexDirection::Row,
+        (LayoutAxis::Row, true) => FlexDirection::RowReverse,
+        (LayoutAxis::Column, false) => FlexDirection::Column,
+        (LayoutAxis::Column, true) => FlexDirection::ColumnReverse,
+    };
+    style.flex_wrap = match (node.wrap || node.flex_wrap, node.wrap_reverse) {
+        (false, _) => FlexWrap::NoWrap,
+        (true, false) => FlexWrap::Wrap,
+        (true, true) => FlexWrap::WrapReverse,
+    };
+    style.justify_content = justification(node.justify);
+    style.align_items = item_alignment(node.align);
+    style.align_content = content_alignment(node.align_content);
+    style.align_self = node.align_self.map(item_alignment);
+    style.justify_items = item_alignment(node.justify_items);
+    style.justify_self = node.justify_self.map(item_alignment);
+    lower_grid(&mut style, node);
+
+    lower_flex_item(&mut style, node, parent);
+    if node.align_self.unwrap_or(parent.align) == LayoutAlign::Baseline && !baseline_evidence(node)
+    {
+        style.align_self = Some(AlignItems::FLEX_START);
+    }
+
+    lower_root_or_intrinsic(&mut style, node, root);
+    style
+}
+
+fn lower_box_model(style: &mut Style, node: &LayoutNode) {
     style.margin = Rect {
         left: margin(node.margin.left, node.margin_auto.left),
         right: margin(node.margin.right, node.margin_auto.right),
@@ -168,23 +199,9 @@ fn lower_style(node: &LayoutNode, parent: ParentContext, root: Option<LayoutView
     };
     style.gap =
         Size { width: length(node.resolved_column_gap()), height: length(node.resolved_row_gap()) };
-    style.flex_direction = match (node.direction, node.reverse) {
-        (LayoutAxis::Row, false) => FlexDirection::Row,
-        (LayoutAxis::Row, true) => FlexDirection::RowReverse,
-        (LayoutAxis::Column, false) => FlexDirection::Column,
-        (LayoutAxis::Column, true) => FlexDirection::ColumnReverse,
-    };
-    style.flex_wrap = match (node.wrap || node.flex_wrap, node.wrap_reverse) {
-        (false, _) => FlexWrap::NoWrap,
-        (true, false) => FlexWrap::Wrap,
-        (true, true) => FlexWrap::WrapReverse,
-    };
-    style.justify_content = justification(node.justify);
-    style.align_items = item_alignment(node.align);
-    style.align_content = content_alignment(node.align_content);
-    style.align_self = node.align_self.map(item_alignment);
-    style.justify_items = item_alignment(node.justify_items);
-    style.justify_self = node.justify_self.map(item_alignment);
+}
+
+fn lower_grid(style: &mut Style, node: &LayoutNode) {
     style.grid_template_columns = node
         .grid
         .columns
@@ -213,13 +230,9 @@ fn lower_style(node: &LayoutNode, parent: ParentContext, root: Option<LayoutView
     };
     style.grid_row =
         Line { start: placement(node.grid_area.row_start), end: placement(node.grid_area.row_end) };
+}
 
-    lower_flex_item(&mut style, node, parent);
-    if node.align_self.unwrap_or(parent.align) == LayoutAlign::Baseline && !baseline_evidence(node)
-    {
-        style.align_self = Some(AlignItems::FLEX_START);
-    }
-
+fn lower_root_or_intrinsic(style: &mut Style, node: &LayoutNode, root: Option<LayoutViewport>) {
     if let Some(viewport) = root {
         // The root always fills the viewport unless it authors another size, and
         // never offsets itself by its own margin.
@@ -246,7 +259,6 @@ fn lower_style(node: &LayoutNode, parent: ParentContext, root: Option<LayoutView
             )));
         }
     }
-    style
 }
 
 /// Flex item rules that are not plain CSS: fractions, fixed-size minimums and
