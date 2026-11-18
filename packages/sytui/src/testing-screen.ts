@@ -205,6 +205,18 @@ function center(span: Span): Pick<TestHandle, "column" | "row"> {
   return { column: span.column + Math.floor(Math.max(1, span.width) / 2), row: span.row };
 }
 
+function within(
+  rect: Pick<Span, "row" | "column" | "width"> & { readonly height: number },
+  span: Span,
+): boolean {
+  return (
+    span.row >= rect.row &&
+    span.row < rect.row + rect.height &&
+    span.column >= rect.column &&
+    span.column + span.width <= rect.column + rect.width
+  );
+}
+
 function queryText(
   app: SytuiApp<null>,
   text: TextMatcher,
@@ -243,13 +255,16 @@ function queryRole(
   }
   const node = found[0];
   if (node === undefined) return null;
-  const spans = runsOf(app);
-  // The node's own text names where it sits; a node named only by role has no text to find.
-  const span = spans.find((candidate) => candidate.text.trim() === node.name.trim());
-  // An `aria-label` that differs from the visible text names no span: the node's own rectangle places it.
   const rect = app.interaction.artifacts?.hitRegions.find(
     (region) => region.visible && String(region.targetId) === node.id,
   )?.rect;
+  // The node's own text names where it sits, but only inside its own rectangle: another element
+  // may show the same words (a column header "Team" beside a Select labelled "Team").
+  const span = runsOf(app).find(
+    (candidate) =>
+      candidate.text.trim() === node.name.trim() && (rect === undefined || within(rect, candidate)),
+  );
+  // An `aria-label` that differs from the visible text names no span: the node's own rectangle places it.
   const at =
     span !== undefined
       ? center(span)

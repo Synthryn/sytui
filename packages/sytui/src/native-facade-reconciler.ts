@@ -3,6 +3,7 @@ import {
   directOverlayFollowup,
   directOverlayKey,
   reusableDirectOverlay,
+  withSubmissionTransaction,
 } from "./direct-overlay-followup.ts";
 import { DirectContextCache } from "./direct-style-states.ts";
 import type { NativeSelectionPaintTicket } from "./selection-paint.ts";
@@ -303,14 +304,17 @@ function takeNativeOverlayFollowup<State>(
   if (followup === undefined) return undefined;
   const authority = options.currentAuthority?.();
   if (authority === undefined || isNativeFacadeCommitCurrent(followup, authority)) {
-    options.pendingCommitQueue.push(followup);
-    options.setNativeRootEpoch(BigInt(followup.context.rootEpoch));
+    const submitted = withSubmissionTransaction(followup, () =>
+      options.source.direct.emptyCommit(),
+    );
+    options.pendingCommitQueue.push(submitted);
+    options.setNativeRootEpoch(BigInt(submitted.context.rootEpoch));
     return Object.freeze({
       submission: Object.freeze({
-        bytes: new Uint8Array(followup.bytes),
-        context: followup.context,
+        bytes: new Uint8Array(submitted.bytes),
+        context: submitted.context,
       }),
-      motionIntents: followup.motionIntents ?? Object.freeze([]),
+      motionIntents: submitted.motionIntents ?? Object.freeze([]),
     });
   }
   overlayFollowups.length = 0;

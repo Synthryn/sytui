@@ -273,3 +273,18 @@ describe("theme and layout", () => {
     });
   }
 });
+
+describe("overlay routing regressions", () => {
+  it("opens the Team filter popover instead of sorting the Team column", async () => {
+    const view = await mount("directory", 150, 60);
+    await view.user.press(view.getByRole("combobox", { name: /^Team/u }));
+    expect(view.queryByRole("listbox", { name: "Teams" })).not.toBeNull();
+    expect(view.queryByRole("columnheader", { name: /^Team/u, sort: "ascending" })).toBeNull();
+  });
+
+  it("opens the header theme dropdown on the Button page", async () => {
+    const view = await mount("button");
+    await chooseTheme(view, "Light");
+    expect(view.frame()).toContain("Light");
+  });
+});

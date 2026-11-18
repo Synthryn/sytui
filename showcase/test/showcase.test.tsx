@@ -167,7 +167,7 @@ describe("filter field", () => {
 
 describe("appearance", () => {
   it("offers every theme in a dropdown and applies the chosen one", async () => {
-    const view = await mount(100, 60, "heading");
+    const view = await mount(100, 60);
     expect(view.queryByRole("combobox", { name: "Theme" })).not.toBeNull();
     expect(view.frame()).toContain("Dark");
     await view.user.press(view.getByRole("combobox", { name: "Theme" }));
@@ -179,7 +179,7 @@ describe("appearance", () => {
   });
 
   it("opens the theme dropdown and picks a theme from the keyboard", async () => {
-    const view = await mount(100, 60, "heading");
+    const view = await mount(100, 60);
     await view.user.keyboard("{Tab}{Enter}");
     expect(view.queryByRole("option", { name: "Gruvbox" })).not.toBeNull();
     await view.user.keyboard("{ArrowDown}{Enter}");
