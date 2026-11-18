@@ -273,26 +273,95 @@ fn mouse_mode_terminal_errors_reach_the_completion() {
 }
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]
-#[test]
+/// Best-effort teardown of a PTY child after a failure: kill it, reap it and join its stderr reader.
+fn abort_pty_child(child: &mut std::process::Child, stderr_reader: std::thread::JoinHandle<()>) {
+    #[expect(
+        clippy::let_underscore_must_use,
+        reason = "the child may already have exited; cleanup is best effort"
+    )]
+    let _ = child.kill();
+    #[expect(
+        clippy::let_underscore_must_use,
+        reason = "teardown join; a worker panic has no caller left to report to"
+    )]
+    let _ = child.wait();
+    #[expect(
+        clippy::let_underscore_must_use,
+        reason = "teardown join; a worker panic has no caller left to report to"
+    )]
+    let _ = stderr_reader.join();
+}
+
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+/// Forward the child's stderr lines to a channel until it closes.
+fn spawn_stderr_reader(
+    child_stderr: std::process::ChildStderr,
+) -> (std::sync::mpsc::Receiver<String>, std::thread::JoinHandle<()>) {
+    let (stderr_sender, stderr_receiver) = std::sync::mpsc::sync_channel(8);
+    let reader = std::thread::spawn(move || {
+        use std::io::BufRead;
+
+        let mut reader = std::io::BufReader::new(child_stderr);
+        loop {
+            let mut line = String::new();
+            match reader.read_line(&mut line) {
+                Ok(0) => break,
+                Ok(_) => {
+                    if stderr_sender.send(line).is_err() {
+                        break;
+                    }
+                }
+                Err(error) => {
+                    #[expect(
+                        clippy::let_underscore_must_use,
+                        reason = "the receiver may already be gone; its side owns the outcome"
+                    )]
+                    let _ = stderr_sender.send(format!("PTY stderr read failed: {error}"));
+                    break;
+                }
+            }
+        }
+    });
+    (stderr_receiver, reader)
+}
+
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+/// Collect the child's stderr until it prints the readiness marker; false on an error line or timeout.
 #[expect(
     clippy::disallowed_methods,
     reason = "The PTY subprocess test needs bounded wall-clock deadlines for real OS IO."
 )]
-#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
-fn physical_mouse_mode_write_failure_fails_closed_and_disposes()
--> Result<(), Box<dyn std::error::Error>> {
-    use rustix::fs::{Mode, OFlags, fcntl_getfl, fcntl_setfl, open};
+fn wait_for_ready_marker(
+    stderr_receiver: &std::sync::mpsc::Receiver<String>,
+    stderr_text: &mut String,
+) -> bool {
+    let startup_deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    loop {
+        let remaining = startup_deadline.saturating_duration_since(std::time::Instant::now());
+        if remaining.is_zero() {
+            return false;
+        }
+        match stderr_receiver.recv_timeout(remaining) {
+            Ok(line) => {
+                stderr_text.push_str(&line);
+                if line.trim() == READY_MARKER {
+                    return true;
+                }
+                if line.starts_with("SYTUI_TEST_MOUSE_PTY_ERROR:") {
+                    return false;
+                }
+            }
+            Err(_) => return false,
+        }
+    }
+}
+
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+/// A PTY master and the 80x24 slave opened on it.
+fn open_pty() -> Result<(std::os::fd::OwnedFd, std::fs::File), Box<dyn std::error::Error>> {
+    use rustix::fs::{Mode, OFlags, open};
     use rustix::pty::{OpenptFlags, grantpt, openpt, ptsname, unlockpt};
     use rustix::termios::{Winsize, tcsetwinsize};
-    use std::io::Write;
-    use std::process::{Command, Stdio};
-
-    const CHILD_MARKER: &str = "SYTUI_TEST_MOUSE_PTY_CHILD";
-    const CONTROL_SOCKET_ENV: &str = "SYTUI_TEST_MOUSE_CONTROL_SOCKET";
-    const READY_MARKER: &str = "SYTUI_TEST_MOUSE_PTY_READY";
-    const ACK_MARKER: &[u8] = b"SYTUI_TEST_MOUSE_ACK";
-    const CHILD_TEST: &str =
-        "session::viewport_tests::physical_child::physical_mouse_mode_write_failure_child";
 
     let master = openpt(OpenptFlags::RDWR | OpenptFlags::NOCTTY)?;
     // The child must not inherit a master that would keep the slave connected.
@@ -303,6 +372,128 @@ fn physical_mouse_mode_write_failure_fails_closed_and_disposes()
     let slave =
         std::fs::File::from(open(&slave_name, OFlags::RDWR | OFlags::NOCTTY, Mode::empty())?);
     tcsetwinsize(&slave, Winsize { ws_row: 24, ws_col: 80, ws_xpixel: 0, ws_ypixel: 0 })?;
+    Ok((master, slave))
+}
+
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+/// Tear the PTY child and its helper threads down after it never reached its write gate.
+fn fail_before_ready(
+    mut child: std::process::Child,
+    drain_stop_sender: &std::sync::mpsc::SyncSender<()>,
+    drain_thread: std::thread::JoinHandle<Result<Vec<u8>, std::io::Error>>,
+    stderr_reader: std::thread::JoinHandle<()>,
+    stderr_receiver: &std::sync::mpsc::Receiver<String>,
+    mut stderr_text: String,
+) -> Box<dyn std::error::Error> {
+    stderr_text.extend(stderr_receiver.try_iter());
+    #[expect(
+        clippy::let_underscore_must_use,
+        reason = "the child may already have exited; cleanup is best effort"
+    )]
+    let _ = child.kill();
+    #[expect(
+        clippy::let_underscore_must_use,
+        reason = "the child may already have exited; cleanup is best effort"
+    )]
+    let _ = child.wait();
+    stop_pty_drain(drain_stop_sender, drain_thread);
+    stderr_text.extend(stderr_receiver.try_iter());
+    #[expect(
+        clippy::let_underscore_must_use,
+        reason = "teardown join; a worker panic has no caller left to report to"
+    )]
+    let _ = stderr_reader.join();
+    format!("PTY child did not reach its write gate: {stderr_text}").into()
+}
+
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+/// Stop the PTY drain thread and discard what it collected.
+fn stop_pty_drain(
+    stop: &std::sync::mpsc::SyncSender<()>,
+    thread: std::thread::JoinHandle<Result<Vec<u8>, std::io::Error>>,
+) {
+    #[expect(
+        clippy::let_underscore_must_use,
+        reason = "the receiver may already be gone; its side owns the outcome"
+    )]
+    let _ = stop.send(());
+    #[expect(
+        clippy::let_underscore_must_use,
+        reason = "teardown join; a worker panic has no caller left to report to"
+    )]
+    let _ = thread.join();
+}
+
+/// Printed by the child once it reaches its write gate.
+const READY_MARKER: &str = "SYTUI_TEST_MOUSE_PTY_READY";
+
+/// Printed by the child once its mode writes are flushed.
+const MOUSE_ACK_MARKER: &[u8] = b"SYTUI_TEST_MOUSE_ACK";
+
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+/// The enable, acknowledgement and release order of the mouse-mode leases in the PTY transcript.
+fn assert_mouse_mode_transcript(output: &[u8]) -> Result<(), Box<dyn std::error::Error>> {
+    let track_enable = b"\x1b[?1003h";
+    let sgr_enable = b"\x1b[?1006h";
+    let track_enable_at = output
+        .windows(track_enable.len())
+        .position(|window| window == track_enable)
+        .ok_or("PTY did not receive DEC any-motion tracking enable")?;
+    let sgr_enable_at = output
+        .windows(sgr_enable.len())
+        .position(|window| window == sgr_enable)
+        .ok_or("PTY did not receive DEC SGR enable")?;
+    let track_disable = b"\x1b[?1003l";
+    let sgr_disable = b"\x1b[?1006l";
+    let ack_at = output
+        .windows(MOUSE_ACK_MARKER.len())
+        .position(|window| window == MOUSE_ACK_MARKER)
+        .ok_or("PTY did not receive the post-flush acknowledgement marker")?;
+    let offsets = |needle: &[u8]| {
+        output
+            .windows(needle.len())
+            .enumerate()
+            .filter_map(|(offset, window)| (window == needle).then_some(offset))
+            .collect::<Vec<_>>()
+    };
+    let track_enable_offsets = offsets(track_enable);
+    let sgr_enable_offsets = offsets(sgr_enable);
+    let track_disable_offsets = offsets(track_disable);
+    let sgr_disable_offsets = offsets(sgr_disable);
+    // Writes after the injected hang-up fail, so primary-screen restoration is outside
+    // this transcript; entry must precede the first mode lease.
+    let alternate_enter = offsets(b"\x1b[?1049h");
+    assert_eq!(alternate_enter.len(), 1, "the physical owner enters the alternate screen once");
+    assert!(alternate_enter[0] < track_enable_at);
+    assert_eq!(track_enable_offsets.len(), 2);
+    assert_eq!(sgr_enable_offsets.len(), 2);
+    assert_eq!(track_disable_offsets.len(), 1);
+    assert_eq!(sgr_disable_offsets.len(), 1);
+    assert!(track_enable_at < sgr_enable_at && sgr_enable_at < ack_at);
+    assert!(
+        ack_at < sgr_disable_offsets[0]
+            && sgr_disable_offsets[0] < track_disable_offsets[0]
+            && track_disable_offsets[0] < track_enable_offsets[1]
+            && track_enable_offsets[1] < sgr_enable_offsets[1]
+    );
+    Ok(())
+}
+
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+#[test]
+#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
+fn physical_mouse_mode_write_failure_fails_closed_and_disposes()
+-> Result<(), Box<dyn std::error::Error>> {
+    use rustix::fs::{OFlags, fcntl_getfl, fcntl_setfl};
+    use std::io::Write;
+    use std::process::{Command, Stdio};
+
+    const CHILD_MARKER: &str = "SYTUI_TEST_MOUSE_PTY_CHILD";
+    const CONTROL_SOCKET_ENV: &str = "SYTUI_TEST_MOUSE_CONTROL_SOCKET";
+    const CHILD_TEST: &str =
+        "session::viewport_tests::physical_child::physical_mouse_mode_write_failure_child";
+
+    let (master, slave) = open_pty()?;
     let child_stdout = slave.try_clone()?;
 
     let (control_listener, control_path) = bind_test_control_socket()?;
@@ -329,16 +520,7 @@ fn physical_mouse_mode_write_failure_fails_closed_and_disposes()
     {
         Ok(child) => child,
         Err(error) => {
-            #[expect(
-                clippy::let_underscore_must_use,
-                reason = "the receiver may already be gone; its side owns the outcome"
-            )]
-            let _ = drain_stop_sender.send(());
-            #[expect(
-                clippy::let_underscore_must_use,
-                reason = "teardown join; a worker panic has no caller left to report to"
-            )]
-            let _ = drain_thread.join();
+            stop_pty_drain(&drain_stop_sender, drain_thread);
             return Err(error.into());
         }
     };
@@ -346,85 +528,19 @@ fn physical_mouse_mode_write_failure_fails_closed_and_disposes()
         .stderr
         .take()
         .ok_or_else(|| std::io::Error::other("PTY child stderr was not captured"))?;
-    let (stderr_sender, stderr_receiver) = std::sync::mpsc::sync_channel(8);
-    let stderr_reader = std::thread::spawn(move || {
-        use std::io::BufRead;
+    let (stderr_receiver, stderr_reader) = spawn_stderr_reader(child_stderr);
 
-        let mut reader = std::io::BufReader::new(child_stderr);
-        loop {
-            let mut line = String::new();
-            match reader.read_line(&mut line) {
-                Ok(0) => break,
-                Ok(_) => {
-                    if stderr_sender.send(line).is_err() {
-                        break;
-                    }
-                }
-                Err(error) => {
-                    #[expect(
-                        clippy::let_underscore_must_use,
-                        reason = "the receiver may already be gone; its side owns the outcome"
-                    )]
-                    let _ = stderr_sender.send(format!("PTY stderr read failed: {error}"));
-                    break;
-                }
-            }
-        }
-    });
-
-    let startup_deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
     let mut stderr_text = String::new();
-    let ready = loop {
-        let remaining = startup_deadline.saturating_duration_since(std::time::Instant::now());
-        if remaining.is_zero() {
-            break false;
-        }
-        match stderr_receiver.recv_timeout(remaining) {
-            Ok(line) => {
-                stderr_text.push_str(&line);
-                if line.trim() == READY_MARKER {
-                    break true;
-                }
-                if line.starts_with("SYTUI_TEST_MOUSE_PTY_ERROR:") {
-                    break false;
-                }
-            }
-            Err(_) => break false,
-        }
-    };
+    let ready = wait_for_ready_marker(&stderr_receiver, &mut stderr_text);
     if !ready {
-        for line in stderr_receiver.try_iter() {
-            stderr_text.push_str(&line);
-        }
-        #[expect(
-            clippy::let_underscore_must_use,
-            reason = "the child may already have exited; cleanup is best effort"
-        )]
-        let _ = child.kill();
-        #[expect(
-            clippy::let_underscore_must_use,
-            reason = "the receiver may already be gone; its side owns the outcome"
-        )]
-        let _ = child.wait();
-        #[expect(
-            clippy::let_underscore_must_use,
-            reason = "the receiver may already be gone; its side owns the outcome"
-        )]
-        let _ = drain_stop_sender.send(());
-        #[expect(
-            clippy::let_underscore_must_use,
-            reason = "teardown join; a worker panic has no caller left to report to"
-        )]
-        let _ = drain_thread.join();
-        for line in stderr_receiver.try_iter() {
-            stderr_text.push_str(&line);
-        }
-        #[expect(
-            clippy::let_underscore_must_use,
-            reason = "teardown join; a worker panic has no caller left to report to"
-        )]
-        let _ = stderr_reader.join();
-        return Err(format!("PTY child did not reach its write gate: {stderr_text}").into());
+        return Err(fail_before_ready(
+            child,
+            &drain_stop_sender,
+            drain_thread,
+            stderr_reader,
+            &stderr_receiver,
+            stderr_text,
+        ));
     }
 
     #[expect(
@@ -435,60 +551,18 @@ fn physical_mouse_mode_write_failure_fails_closed_and_disposes()
     let mut output = match drain_thread.join() {
         Ok(Ok(output)) => output,
         Ok(Err(error)) => {
-            #[expect(
-                clippy::let_underscore_must_use,
-                reason = "the child may already have exited; cleanup is best effort"
-            )]
-            let _ = child.kill();
-            #[expect(
-                clippy::let_underscore_must_use,
-                reason = "teardown join; a worker panic has no caller left to report to"
-            )]
-            let _ = child.wait();
-            #[expect(
-                clippy::let_underscore_must_use,
-                reason = "teardown join; a worker panic has no caller left to report to"
-            )]
-            let _ = stderr_reader.join();
+            abort_pty_child(&mut child, stderr_reader);
             return Err(error.into());
         }
         Err(_) => {
-            #[expect(
-                clippy::let_underscore_must_use,
-                reason = "the child may already have exited; cleanup is best effort"
-            )]
-            let _ = child.kill();
-            #[expect(
-                clippy::let_underscore_must_use,
-                reason = "teardown join; a worker panic has no caller left to report to"
-            )]
-            let _ = child.wait();
-            #[expect(
-                clippy::let_underscore_must_use,
-                reason = "teardown join; a worker panic has no caller left to report to"
-            )]
-            let _ = stderr_reader.join();
+            abort_pty_child(&mut child, stderr_reader);
             return Err("PTY drain thread panicked".into());
         }
     };
     let mut control_stream = match accept_test_control_socket(&control_listener) {
         Ok(stream) => stream,
         Err(error) => {
-            #[expect(
-                clippy::let_underscore_must_use,
-                reason = "the child may already have exited; cleanup is best effort"
-            )]
-            let _ = child.kill();
-            #[expect(
-                clippy::let_underscore_must_use,
-                reason = "teardown join; a worker panic has no caller left to report to"
-            )]
-            let _ = child.wait();
-            #[expect(
-                clippy::let_underscore_must_use,
-                reason = "teardown join; a worker panic has no caller left to report to"
-            )]
-            let _ = stderr_reader.join();
+            abort_pty_child(&mut child, stderr_reader);
             return Err(error.into());
         }
     };
@@ -519,48 +593,5 @@ fn physical_mouse_mode_write_failure_fails_closed_and_disposes()
     }
     assert!(child_status.success(), "PTY child {child_status:?} failed: {stderr_text}");
 
-    let track_enable = b"\x1b[?1003h";
-    let sgr_enable = b"\x1b[?1006h";
-    let track_enable_at = output
-        .windows(track_enable.len())
-        .position(|window| window == track_enable)
-        .ok_or("PTY did not receive DEC any-motion tracking enable")?;
-    let sgr_enable_at = output
-        .windows(sgr_enable.len())
-        .position(|window| window == sgr_enable)
-        .ok_or("PTY did not receive DEC SGR enable")?;
-    let track_disable = b"\x1b[?1003l";
-    let sgr_disable = b"\x1b[?1006l";
-    let ack_at = output
-        .windows(ACK_MARKER.len())
-        .position(|window| window == ACK_MARKER)
-        .ok_or("PTY did not receive the post-flush acknowledgement marker")?;
-    let offsets = |needle: &[u8]| {
-        output
-            .windows(needle.len())
-            .enumerate()
-            .filter_map(|(offset, window)| (window == needle).then_some(offset))
-            .collect::<Vec<_>>()
-    };
-    let track_enable_offsets = offsets(track_enable);
-    let sgr_enable_offsets = offsets(sgr_enable);
-    let track_disable_offsets = offsets(track_disable);
-    let sgr_disable_offsets = offsets(sgr_disable);
-    // Writes after the injected hang-up fail, so primary-screen restoration is outside
-    // this transcript; entry must precede the first mode lease.
-    let alternate_enter = offsets(b"\x1b[?1049h");
-    assert_eq!(alternate_enter.len(), 1, "the physical owner enters the alternate screen once");
-    assert!(alternate_enter[0] < track_enable_at);
-    assert_eq!(track_enable_offsets.len(), 2);
-    assert_eq!(sgr_enable_offsets.len(), 2);
-    assert_eq!(track_disable_offsets.len(), 1);
-    assert_eq!(sgr_disable_offsets.len(), 1);
-    assert!(track_enable_at < sgr_enable_at && sgr_enable_at < ack_at);
-    assert!(
-        ack_at < sgr_disable_offsets[0]
-            && sgr_disable_offsets[0] < track_disable_offsets[0]
-            && track_disable_offsets[0] < track_enable_offsets[1]
-            && track_enable_offsets[1] < sgr_enable_offsets[1]
-    );
-    Ok(())
+    assert_mouse_mode_transcript(&output)
 }

@@ -28,28 +28,20 @@ fn physical_mouse_mode_write_failure_child() {
 }
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]
-#[expect(
-    clippy::disallowed_methods,
-    reason = "The PTY child observes its real stdio and bounds cross-process test waits."
-)]
+/// How many SGR mouse-mode disable sequences were written as their own chunk.
+fn count_sgr_disables(transcript: &[Vec<u8>]) -> usize {
+    transcript.iter().filter(|bytes| bytes.as_slice() == b"\x1b[?1006l").count()
+}
+
+/// Printed once the first mouse acquire is flushed; the parent orders its transcript by it.
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+const ACK_MARKER: &[u8] = b"SYTUI_TEST_MOUSE_ACK";
+
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+/// Verify the child is bound to a physical terminal without graphics evidence; returns the input
+/// route generation.
 #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
-fn run_physical_mouse_mode_write_failure_child() -> Result<(), String> {
-    use std::io::{Read, Write};
-    use std::os::unix::net::UnixStream;
-    use std::sync::mpsc::sync_channel;
-    use std::time::{Duration, Instant};
-
-    const ACK_MARKER: &[u8] = b"SYTUI_TEST_MOUSE_ACK";
-
-    let output_hook = OutputDelayHook::new();
-    output_hook.armed.store(false, Ordering::Release);
-    let restoration_hook = crate::terminal::RestorationHook::new();
-    restoration_hook.armed.store(false, Ordering::Release);
-    let session = Arc::new(NativeSession::with_event_limit_and_stalled_output(
-        8,
-        Arc::clone(&output_hook),
-        Arc::clone(&restoration_hook),
-    ));
+fn check_physical_terminal(session: &NativeSession) -> Result<String, String> {
     let route_generation = session
         .state
         .lock()
@@ -76,6 +68,22 @@ fn run_physical_mouse_mode_write_failure_child() -> Result<(), String> {
     {
         return Err(String::from("PTY child unexpectedly had graphics evidence"));
     }
+    Ok(route_generation)
+}
+
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+/// Acquire the mouse mode, take one input event, release it and acquire it again while the
+/// output write is held.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "The PTY child observes its real stdio and bounds cross-process test waits."
+)]
+fn acquire_then_release_then_reacquire(
+    session: &NativeSession,
+    output_hook: &OutputDelayHook,
+) -> Result<(), String> {
+    use std::io::Write;
+    use std::time::{Duration, Instant};
 
     session
         .set_mouse_mode_lease_handle(true)
@@ -117,9 +125,90 @@ fn run_physical_mouse_mode_write_failure_child() -> Result<(), String> {
     }
     output_hook.release.wait();
     reacquire.wait_handle().map_err(|error| error.message().to_owned())?;
+    Ok(())
+}
 
-    let sgr_disable_writes_before =
-        output_hook.transcript().iter().filter(|bytes| bytes.as_slice() == b"\x1b[?1006l").count();
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "The PTY child observes its real stdio and bounds cross-process test waits."
+)]
+/// After the failed release: the route error, the settled input, the published failure state and
+/// a bounded dispose that retries nothing.
+#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
+fn check_failure_is_fatal(
+    session: &NativeSession,
+    output_hook: &OutputDelayHook,
+    route_generation: &str,
+    write_error_message: &str,
+    transcript_after_release: &[Vec<u8>],
+    sgr_disable_writes_after: usize,
+) -> Result<(), String> {
+    use std::time::{Duration, Instant};
+
+    let unavailable_input = session
+        .drain_input_events_with_provenance_handle(1)
+        .map_err(|error| error.message().to_owned())?;
+    if unavailable_input.events.len() != 1
+        || unavailable_input.events[0].terminal_outcome.as_deref() != Some("unavailable")
+    {
+        return Err(String::from("terminal write failure did not settle completed input"));
+    }
+    {
+        let state =
+            session.state.lock().map_err(|_| String::from("session state lock was poisoned"))?;
+        if state.worker_failure.as_ref().map(crate::BindingError::message)
+            != Some(write_error_message)
+            || state.pending_work_bytes != 0
+            || state.in_flight != 0
+            || !state.work.is_empty()
+            || state.input_parser.route_generation() != route_generation
+        {
+            return Err(String::from("terminal failure state was not published atomically"));
+        }
+    }
+
+    let close_started = Instant::now();
+    if session.dispose_handle().is_ok() {
+        return Err(String::from("dispose silently succeeded with hung-up PTY output"));
+    }
+    if session.mouse_mode_restore_status_handle() != NativeMouseModeRestoreStatus::Unknown {
+        return Err(String::from("dispose changed unknown mouse-mode state to confirmed"));
+    }
+    let transcript_after_dispose = output_hook.transcript();
+    let sgr_disable_writes_after_dispose = count_sgr_disables(&transcript_after_dispose);
+    if sgr_disable_writes_after_dispose != sgr_disable_writes_after {
+        let added_writes =
+            transcript_after_dispose.get(transcript_after_release.len()..).unwrap_or_default();
+        return Err(format!("dispose retried the failed physical mouse release: {added_writes:?}"));
+    }
+    if close_started.elapsed() > Duration::from_secs(3) {
+        return Err(String::from("dispose exceeded the bounded PTY close deadline"));
+    }
+    Ok(())
+}
+
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
+fn run_physical_mouse_mode_write_failure_child() -> Result<(), String> {
+    use std::io::Read;
+    use std::os::unix::net::UnixStream;
+    use std::sync::mpsc::sync_channel;
+    use std::time::Duration;
+
+    let output_hook = OutputDelayHook::new();
+    output_hook.armed.store(false, Ordering::Release);
+    let restoration_hook = crate::terminal::RestorationHook::new();
+    restoration_hook.armed.store(false, Ordering::Release);
+    let session = Arc::new(NativeSession::with_event_limit_and_stalled_output(
+        8,
+        Arc::clone(&output_hook),
+        Arc::clone(&restoration_hook),
+    ));
+    let route_generation = check_physical_terminal(&session)?;
+    acquire_then_release_then_reacquire(&session, &output_hook)?;
+
+    let sgr_disable_writes_before = count_sgr_disables(&output_hook.transcript());
     output_hook.armed.store(true, Ordering::Release);
     let completion =
         session.set_mouse_mode_lease_handle(false).map_err(|error| error.message().to_owned())?;
@@ -176,8 +265,7 @@ fn run_physical_mouse_mode_write_failure_child() -> Result<(), String> {
     if status_after_release != NativeMouseModeRestoreStatus::Unknown {
         return Err(format!("failed physical release was reported as {status_after_release:?}"));
     }
-    let sgr_disable_writes_after =
-        output_hook.transcript().iter().filter(|bytes| bytes.as_slice() == b"\x1b[?1006l").count();
+    let sgr_disable_writes_after = count_sgr_disables(&output_hook.transcript());
     if sgr_disable_writes_after.saturating_sub(sgr_disable_writes_before) != 2 {
         return Err(format!(
             "expected one failed mouse release and one bounded retry, observed {} writes",
@@ -197,45 +285,13 @@ fn run_physical_mouse_mode_write_failure_child() -> Result<(), String> {
             write_error.message()
         ));
     }
-    let unavailable_input = session
-        .drain_input_events_with_provenance_handle(1)
-        .map_err(|error| error.message().to_owned())?;
-    if unavailable_input.events.len() != 1
-        || unavailable_input.events[0].terminal_outcome.as_deref() != Some("unavailable")
-    {
-        return Err(String::from("terminal write failure did not settle completed input"));
-    }
-    {
-        let state =
-            session.state.lock().map_err(|_| String::from("session state lock was poisoned"))?;
-        if state.worker_failure.as_ref().map(crate::BindingError::message)
-            != Some(write_error.message())
-            || state.pending_work_bytes != 0
-            || state.in_flight != 0
-            || !state.work.is_empty()
-            || state.input_parser.route_generation() != route_generation
-        {
-            return Err(String::from("terminal failure state was not published atomically"));
-        }
-    }
-
-    let close_started = Instant::now();
-    if session.dispose_handle().is_ok() {
-        return Err(String::from("dispose silently succeeded with hung-up PTY output"));
-    }
-    if session.mouse_mode_restore_status_handle() != NativeMouseModeRestoreStatus::Unknown {
-        return Err(String::from("dispose changed unknown mouse-mode state to confirmed"));
-    }
-    let transcript_after_dispose = output_hook.transcript();
-    let sgr_disable_writes_after_dispose =
-        transcript_after_dispose.iter().filter(|bytes| bytes.as_slice() == b"\x1b[?1006l").count();
-    if sgr_disable_writes_after_dispose != sgr_disable_writes_after {
-        let added_writes =
-            transcript_after_dispose.get(transcript_after_release.len()..).unwrap_or_default();
-        return Err(format!("dispose retried the failed physical mouse release: {added_writes:?}"));
-    }
-    if close_started.elapsed() > Duration::from_secs(3) {
-        return Err(String::from("dispose exceeded the bounded PTY close deadline"));
-    }
+    check_failure_is_fatal(
+        &session,
+        &output_hook,
+        &route_generation,
+        write_error.message(),
+        &transcript_after_release,
+        sgr_disable_writes_after,
+    )?;
     Ok(())
 }
