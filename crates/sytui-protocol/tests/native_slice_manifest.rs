@@ -187,22 +187,8 @@ fn set_u16(bytes: &mut [u8], offset: usize, value: u16) {
     bytes[offset..offset + 2].copy_from_slice(&value.to_le_bytes());
 }
 
-#[test]
-fn every_manifest_field_matches_protocol_exports_and_vectors() {
-    let manifest = manifest();
-    assert_eq!(manifest["contractId"], "sytui.native.slice");
-    assert_eq!(manifest["revision"], "0.20");
-    assert_eq!(manifest["specRevision"], CURRENT_SPEC_REVISION.to_string());
-    assert_eq!(
-        manifest["protocolRevision"],
-        json!({
-            "major": CURRENT_PROTOCOL_REVISION.major(),
-            "minor": CURRENT_PROTOCOL_REVISION.minor(),
-        })
-    );
-    assert_eq!(manifest["hashAlgorithm"], "sha256");
-    assert_eq!(manifest["mutationMagic"], hex(&MUTATION_MAGIC));
-    assert_eq!(manifest["eventMagic"], hex(&EVENT_MAGIC));
+/// The mutation and event tags and the size limits.
+fn assert_tags_and_limits(manifest: &Value) {
     assert_eq!(
         manifest["mutationTags"],
         json!({
@@ -259,7 +245,10 @@ fn every_manifest_field_matches_protocol_exports_and_vectors() {
             "maxPendingCommits": MAX_PENDING_COMMITS,
         })
     );
+}
 
+/// The program packet contract and the delta contract.
+fn assert_program_and_delta_contracts(manifest: &Value) {
     assert_eq!(manifest["programContract"]["source"]["magic"], hex(&PROGRAM_PACKET_MAGIC));
     assert_eq!(
         manifest["programContract"]["source"]["maximumPacketBytes"],
@@ -281,6 +270,27 @@ fn every_manifest_field_matches_protocol_exports_and_vectors() {
             assert!(delta[section][field].is_string(), "deltaContract.{section}.{field}");
         }
     }
+}
+
+#[test]
+fn every_manifest_field_matches_protocol_exports_and_vectors() {
+    let manifest = manifest();
+    assert_eq!(manifest["contractId"], "sytui.native.slice");
+    assert_eq!(manifest["revision"], "0.20");
+    assert_eq!(manifest["specRevision"], CURRENT_SPEC_REVISION.to_string());
+    assert_eq!(
+        manifest["protocolRevision"],
+        json!({
+            "major": CURRENT_PROTOCOL_REVISION.major(),
+            "minor": CURRENT_PROTOCOL_REVISION.minor(),
+        })
+    );
+    assert_eq!(manifest["hashAlgorithm"], "sha256");
+    assert_eq!(manifest["mutationMagic"], hex(&MUTATION_MAGIC));
+    assert_eq!(manifest["eventMagic"], hex(&EVENT_MAGIC));
+    assert_tags_and_limits(&manifest);
+
+    assert_program_and_delta_contracts(&manifest);
 
     let mutation = mutation_vector();
     let event = event_vector();
