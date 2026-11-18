@@ -23,8 +23,9 @@ napi-build = "2"
 
 # Rust test binaries run without Node hosting their Node-API symbols. Keep
 # dynamic symbol loading on the test dependency only; production addons retain
-# the host-provided GNU/musl Node-API closure.
-[target.'cfg(target_os = "linux")'.dev-dependencies]
+# the host-provided Node-API closure. On macOS the test binary does not link
+# without it either (napi's error drop glue is left undefined).
+[target.'cfg(any(target_os = "linux", target_os = "macos"))'.dev-dependencies]
 napi = { version = "3", default-features = false, features = ["dyn-symbols", "napi4"] }
 
 [lints]
