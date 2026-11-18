@@ -116,10 +116,10 @@ void test(
         sgr(2, column, row + 1, true) +
         sgr(0, column, row + 1, true),
     );
-    await wait(600);
+    await app.settled(0, 300);
     // The page is still live: it takes a filter and a quit like before.
     await app.keys(["s", "l", "\r"]);
-    await wait(600);
+    await app.settled(0, 300);
     assert.equal(ended.event, null, "the app ended: " + app.output.slice(-600));
     assert.equal((await app.quit()).exitCode, 0);
   },
@@ -159,7 +159,8 @@ void test(
     const line = app.screen().split("\n")[header];
     const column = line.indexOf("cell") + 2;
     app.terminal.write(`\u001b[<0;${column};${header + 1}M\u001b[<0;${column};${header + 1}m`);
-    for (let i = 0; i < 300 && count(app.output, ALT_ON) < 2; i += 1) await wait(100);
+    const deadline = performance.now() + 30_000;
+    while (count(app.output, ALT_ON) < 2 && performance.now() < deadline) await wait(25);
     assert.equal(count(app.output, ALT_ON), 2, "the app restarted in a new terminal session");
     assert.equal(count(app.output, ALT_OFF), 1, "the first session restored the terminal");
     await app.until("How you appear");
@@ -202,9 +203,9 @@ for (const { route, env, seed, responder, graphics } of STORMS) {
       for (let step = 0; step < 300 && ended.event === null; step += 1) {
         const data = input.next();
         if (data !== "") app.terminal.write(data);
-        await wait(input.pause());
+        await app.pace(input.pause());
       }
-      await wait(1500);
+      await app.settled();
       assert.equal(ended.event, null, "the app ended during the storm: " + app.output.slice(-2000));
       assert.equal(app.output.includes("\u001b_G"), graphics, "Kitty image commands on the wire");
       assert.equal((await app.quit()).exitCode, 0);

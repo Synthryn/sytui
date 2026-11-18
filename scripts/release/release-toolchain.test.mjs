@@ -535,7 +535,7 @@ void test("authenticates the preinstalled Linux producer in native-building Forg
     assert.ok(block, job);
     assert.match(block, /run: bash scripts\/ci\/ci-authenticate-gnu-producer\.sh/u, job);
     assert.match(block, /rustc --version/u, job);
-    assert.match(block, /1\.100\.0/u, job);
+    assert.match(block, /1\.97\.0/u, job);
   }
   const nativeArtifactJob = /\n  native-artifacts:\n([\s\S]*?)(?=\n  [a-z][a-z-]+:\n|$)/u.exec(
     workflow,

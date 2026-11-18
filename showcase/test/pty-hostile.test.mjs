@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { COLUMNS, KITTY_ENV, kittyTerminal, launch, ROWS, skip, wait } from "./pty-app.mjs";
+import { COLUMNS, KITTY_ENV, kittyTerminal, launch, ROWS, skip } from "./pty-app.mjs";
 import {
   createOwnedDirectory,
   removeOwnedDirectory,
@@ -116,9 +116,9 @@ for (const seed of [2, 3, 5]) {
         for (let step = 0; step < 300 && ended.event === null; step += 1) {
           const data = input.next();
           if (data !== "") app.terminal.write(data);
-          await wait(input.pause());
+          await app.pace(input.pause());
         }
-        await wait(1500);
+        await app.settled();
         // Random reports can spell Ctrl-C in several keyboard encodings. That is the user
         // quitting, not a failure; anything else that ends the app is.
         const quitByKey = ended.event !== null && exitReason(logFile) === "interrupt";
@@ -130,7 +130,7 @@ for (const seed of [2, 3, 5]) {
         // End a paste the stream may have left open, so the quit key is read as a key.
         app.terminal.write("\u001b[201~");
         app.terminal.resize(COLUMNS, ROWS);
-        await wait(300);
+        await app.settled(0, 200);
         assert.equal((await app.quit()).exitCode, 0);
       } finally {
         removeOwnedDirectory(directory);
@@ -152,11 +152,11 @@ void test(
     // Typed into the sidebar filter: a digit, a combining accent and an emoji variation selector.
     // The engine lays that out in one cell; the runtime's own rules call it two.
     app.terminal.write("6\u0301\ufe0f");
-    await wait(400);
+    await app.settled(0, 200);
     app.terminal.write(
       "\u001b[<0;87;7M\u001b[<0;87;7m\u001b[<0;10;3M\u001b[<32;40;3M\u001b[<0;40;3m",
     );
-    await wait(800);
+    await app.settled(0, 300);
     assert.equal(ended.event, null, "the app ended: " + app.output.slice(-800));
     assert.equal((await app.quit()).exitCode, 0);
   },
