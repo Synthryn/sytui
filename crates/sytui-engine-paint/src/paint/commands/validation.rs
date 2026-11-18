@@ -68,25 +68,40 @@ impl PaintList {
         Ok(index)
     }
 
+    /// Admit one node; a rejection leaves the list unchanged.
     pub(super) fn admit_metadata(&mut self, node: &PaintNode) -> Result<(), PaintError> {
-        let mut node_count = self.node_count;
-        let mut clip_count = self.clip_count;
+        let node_count = self.node_count;
+        let clip_count = self.clip_count;
+        let text_budget = self.text_budget.clone();
+        let custom_usage = self.custom_usage;
+        let custom_registrations = self.custom_registrations.clone();
+        let custom_authorities = self.custom_authorities.clone();
+        let admitted = self.admit_metadata_in_place(node);
+        if admitted.is_err() {
+            self.node_count = node_count;
+            self.clip_count = clip_count;
+            self.text_budget = text_budget;
+            self.custom_usage = custom_usage;
+            self.custom_registrations = custom_registrations;
+            self.custom_authorities = custom_authorities;
+        }
+        admitted
+    }
+
+    /// Admit one node without a rollback copy; the caller drops the list on error.
+    pub(super) fn admit_metadata_in_place(&mut self, node: &PaintNode) -> Result<(), PaintError> {
         let mut resources = BTreeMap::new();
-        let mut text_budget = self.text_budget.clone();
-        let mut custom_usage = self.custom_usage;
-        let mut custom_registrations = self.custom_registrations.clone();
-        let mut custom_authorities = self.custom_authorities.clone();
         let output = admit_node(
             node,
             &self.limits,
             1,
-            &mut node_count,
-            &mut clip_count,
+            &mut self.node_count,
+            &mut self.clip_count,
             &mut resources,
-            &mut text_budget,
-            &mut custom_usage,
-            &mut custom_registrations,
-            &mut custom_authorities,
+            &mut self.text_budget,
+            &mut self.custom_usage,
+            &mut self.custom_registrations,
+            &mut self.custom_authorities,
         )?;
         for (identity, generation) in &resources {
             if let Some(active) = self.resources.get(identity) {
@@ -95,15 +110,8 @@ impl PaintList {
                 }
             }
         }
-        let effective_bounds =
+        self.effective_bounds =
             union_bounds(self.effective_bounds, output, self.limits.max_dimension, "paint list")?;
-        self.node_count = node_count;
-        self.clip_count = clip_count;
-        self.effective_bounds = effective_bounds;
-        self.text_budget = text_budget;
-        self.custom_usage = custom_usage;
-        self.custom_registrations = custom_registrations;
-        self.custom_authorities = custom_authorities;
         self.resources.extend(resources);
         Ok(())
     }

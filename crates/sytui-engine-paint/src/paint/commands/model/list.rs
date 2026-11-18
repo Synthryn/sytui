@@ -85,7 +85,7 @@ impl PaintList {
     pub fn from_nodes(nodes: Vec<PaintNode>) -> Result<Self, PaintError> {
         let mut list = Self::new();
         for node in &nodes {
-            list.admit_metadata(node)?;
+            list.admit_metadata_in_place(node)?;
         }
         list.nodes = nodes;
         Ok(list)

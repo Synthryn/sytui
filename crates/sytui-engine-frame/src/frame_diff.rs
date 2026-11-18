@@ -1,6 +1,6 @@
 //! Bounded, deterministic diffs between retained native screens.
 
-use std::{collections::BTreeSet, fmt};
+use std::fmt;
 
 use crate::{CellRole, GlyphId, ScreenBuffer, ScreenBufferError, TextStyle};
 
@@ -202,11 +202,14 @@ pub fn diff_frames(
         operations.push(DiffOperation::Resize { columns, rows });
     }
 
-    let mut starts = BTreeSet::new();
+    let mut starts = Vec::new();
     if let Some(previous) = previous.filter(|_| !resized) {
         collect_span_starts(previous, &mut starts);
     }
     collect_span_starts(next, &mut starts);
+    // Each scan is already ordered, so the stable sort merges two runs.
+    starts.sort();
+    starts.dedup();
 
     let mut shifted_wide_span = false;
     let mut next_cursor = None;
@@ -390,7 +393,7 @@ fn changed_empty_style(
     (previous != next.style()).then_some(next.style())
 }
 
-fn collect_span_starts(screen: &ScreenBuffer, starts: &mut BTreeSet<(usize, usize)>) {
+fn collect_span_starts(screen: &ScreenBuffer, starts: &mut Vec<(usize, usize)>) {
     for row in 0..screen.rows() {
         for column in 0..screen.columns() {
             let Some(cell) = screen.cell(row, column) else { continue };
@@ -401,7 +404,7 @@ fn collect_span_starts(screen: &ScreenBuffer, starts: &mut BTreeSet<(usize, usiz
                 CellRole::Empty => continue,
             };
             if screen.glyph(glyph_id).is_some() {
-                starts.insert((row, head_column));
+                starts.push((row, head_column));
             }
         }
     }
