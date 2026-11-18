@@ -484,11 +484,16 @@ impl<'a> PlannerAnalysis<'a> {
                 reasons
                     .add_reason(RasterPromotionReason::InterleavedStacking)
                     .map_err(paint_error)?;
-                let shared: Vec<_> = candidates
-                    .iter()
-                    .copied()
-                    .filter(|candidate| candidate.before || !plain)
-                    .collect();
+                // A graphic in an enclosing context paints below the whole inner context, so the
+                // surface stays in the text's own context and does not take the enclosing one in.
+                let mut shared = Vec::new();
+                for candidate in candidates.iter().copied() {
+                    let enclosing = candidate.context != entry.context
+                        && is_descendant(&self.order, candidate.context, entry.context, budget)?;
+                    if (candidate.before || !plain) && !(plain && enclosing) {
+                        shared.push(candidate);
+                    }
+                }
                 target = self.interleaving_context(entry.context, &shared, budget)?;
             }
         }
