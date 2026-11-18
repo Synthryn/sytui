@@ -38,7 +38,7 @@ fn width(progress: u16) -> MotionSampledValue {
 
 #[test]
 fn transition_samples_compose_and_withdraw_without_rewriting_source() {
-    let node_bytes = root_packet(1, record(vec![("classUtilities", text("w-9 bg-red-500"))]));
+    let node_bytes = root_packet(1, &record(vec![("classUtilities", text("w-9 bg-red-500"))]));
     let theme_bytes = theme_packet(vec![]);
     let node = decode_style_authoring(&node_bytes).expect("node");
     let theme = decode_style_authoring(&theme_bytes).expect("theme");
@@ -66,7 +66,7 @@ fn transition_samples_compose_and_withdraw_without_rewriting_source() {
 
 #[test]
 fn transition_materializes_defaults_and_expands_shorthands_in_sample_order() {
-    let node_bytes = root_packet(1, record(vec![]));
+    let node_bytes = root_packet(1, &record(vec![]));
     let theme_bytes = theme_packet(vec![]);
     let node = decode_style_authoring(&node_bytes).expect("node");
     let theme = decode_style_authoring(&theme_bytes).expect("theme");
@@ -149,7 +149,7 @@ fn transition_precedes_importance_and_retains_underlying_provenance() {
 
 #[test]
 fn rejected_transition_and_source_validation_retire_temporary_ownership() {
-    let node_bytes = root_packet(1, record(vec![("classUtilities", text("w-9"))]));
+    let node_bytes = root_packet(1, &record(vec![("classUtilities", text("w-9"))]));
     let theme_bytes = theme_packet(vec![]);
     let node = decode_style_authoring(&node_bytes).expect("node");
     let theme = decode_style_authoring(&theme_bytes).expect("theme");
@@ -167,7 +167,7 @@ fn rejected_transition_and_source_validation_retire_temporary_ownership() {
         assert_eq!(quota.held, 0);
     }
     let values = [width(5000)];
-    let invalid_bytes = root_packet(1, record(vec![("classUtilities", text("hover:w-bogus"))]));
+    let invalid_bytes = root_packet(1, &record(vec![("classUtilities", text("hover:w-bogus"))]));
     let invalid = decode_style_authoring(&invalid_bytes).expect("invalid authored utility packet");
     compile_style_authoring(
         &invalid,
@@ -219,7 +219,7 @@ fn unsupported_transition_projection_refuses_before_cascade_allocation() {
 
 #[test]
 fn post_assembly_transition_output_refusal_retires_borrowed_and_owned_candidates() {
-    let node_bytes = root_packet(1, record(vec![("classUtilities", text("w-9"))]));
+    let node_bytes = root_packet(1, &record(vec![("classUtilities", text("w-9"))]));
     let theme_bytes = theme_packet(vec![]);
     let node = decode_style_authoring(&node_bytes).expect("node");
     let theme = decode_style_authoring(&theme_bytes).expect("theme");
@@ -258,7 +258,7 @@ fn post_assembly_transition_output_refusal_retires_borrowed_and_owned_candidates
 
 #[test]
 fn inactive_unprojectable_utility_is_not_silently_discarded() {
-    let node_bytes = root_packet(1, record(vec![("classUtilities", text("hover:z-1"))]));
+    let node_bytes = root_packet(1, &record(vec![("classUtilities", text("hover:z-1"))]));
     let theme_bytes = theme_packet(vec![]);
     let node = decode_style_authoring(&node_bytes).expect("node");
     let theme = decode_style_authoring(&theme_bytes).expect("theme");

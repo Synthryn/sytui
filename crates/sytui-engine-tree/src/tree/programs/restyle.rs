@@ -371,7 +371,7 @@ impl EngineState {
             self.program_eval.projected.insert(node_id);
         }
         let node = self
-            .node_mut(&node_id)
+            .node_mut(node_id)
             .ok_or_else(|| EngineError::internal("validated node disappeared"))?;
         // Rich values (gradient, shadow) are charged to the owner map like the class path does.
         let charge =

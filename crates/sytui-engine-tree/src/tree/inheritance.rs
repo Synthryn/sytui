@@ -98,7 +98,7 @@ impl EngineState {
             }
             let key = (node.handle.node(), node.handle.generation());
             let children = node.children.clone();
-            if let Some(node) = self.node_mut(&id) {
+            if let Some(node) = self.node_mut(id) {
                 node.resolved_foreground = foreground;
                 node.resolved_filter = filter;
                 node.resolved_emphasis = emphasis;

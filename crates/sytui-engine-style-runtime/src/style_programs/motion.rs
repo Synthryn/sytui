@@ -508,13 +508,13 @@ impl ProgramMotion {
         frames
     }
 
-    /// The text a spinning node should show instead of `current` (outer `None`: unchanged).
+    /// The text a spinning node should show instead of `current` (`None`: unchanged).
     pub fn glyph_text(
         &mut self,
         node: NodeId,
         current: Option<&str>,
         glyph: Option<char>,
-    ) -> Option<Option<String>> {
+    ) -> Option<String> {
         let motion = self.nodes.get_mut(&node)?;
         match (glyph, motion.glyph.take()) {
             (Some(glyph), previous) => {
@@ -525,10 +525,10 @@ impl ProgramMotion {
                 };
                 let written = glyph.to_string();
                 motion.glyph = Some((original, written.clone()));
-                (current != Some(written.as_str())).then_some(Some(written))
+                (current != Some(written.as_str())).then_some(written)
             }
             (None, Some((original, written))) => {
-                (current == Some(written.as_str())).then_some(Some(original))
+                (current == Some(written.as_str())).then_some(original)
             }
             (None, None) => None,
         }
@@ -691,22 +691,16 @@ mod tests {
         );
         let frames = motion.frames();
         assert_eq!(frames[0].1.glyph, Some('◜'));
-        assert_eq!(
-            motion.glyph_text(node(), Some("x"), frames[0].1.glyph),
-            Some(Some("◜".to_owned()))
-        );
+        assert_eq!(motion.glyph_text(node(), Some("x"), frames[0].1.glyph), Some("◜".to_owned()));
         motion.now_micros = 300_000;
         let frames = motion.frames();
         assert_eq!(frames[0].1.glyph, Some('◝'));
-        assert_eq!(
-            motion.glyph_text(node(), Some("◜"), frames[0].1.glyph),
-            Some(Some("◝".to_owned()))
-        );
+        assert_eq!(motion.glyph_text(node(), Some("◜"), frames[0].1.glyph), Some("◝".to_owned()));
 
         motion.restyle(node(), &Vec::new(), false, &mut BTreeMap::new(), &BTreeMap::new());
         let frames = motion.frames();
         assert_eq!(frames[0].1.glyph, None);
-        assert_eq!(motion.glyph_text(node(), Some("◝"), None), Some(Some("x".to_owned())));
+        assert_eq!(motion.glyph_text(node(), Some("◝"), None), Some("x".to_owned()));
         assert!(motion.frames().is_empty());
         assert_eq!(motion.wake_delay(), None);
     }

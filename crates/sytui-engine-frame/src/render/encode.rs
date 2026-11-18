@@ -1,4 +1,9 @@
-use super::*;
+use super::{
+    AnsiColorDepth, AnsiEncodeError, AnsiEncodeOptions, AnsiEncoder, AnsiFrame, AnsiFrameSpan,
+    AnsiStyle, BEGIN_SYNCHRONIZED_OUTPUT, CLEAR_AND_HOME, DiffOperation, END_SYNCHRONIZED_OUTPUT,
+    FrameDiff, HIDE_CURSOR, RESET_STYLE, SHOW_CURSOR, SpanPatch, SpanReplacement,
+    StyleSpanReplacement, ansi_patch_style, color_code, fmt, style_sequence,
+};
 
 /// Encode a frame diff with default ANSI capabilities.
 ///
@@ -541,7 +546,8 @@ fn style_delta(active: AnsiStyle, target: AnsiStyle, depth: AnsiColorDepth) -> S
 fn push_cursor_color(output: &mut String, color: Option<[u8; 3]>) {
     match color {
         Some([red, green, blue]) => {
-            output.push_str(&format!("\x1b]12;#{red:02x}{green:02x}{blue:02x}\x1b\\"));
+            let sequence = format!("\x1b]12;#{red:02x}{green:02x}{blue:02x}\x1b\\");
+            output.push_str(&sequence);
         }
         None => output.push_str("\x1b]112\x1b\\"),
     }

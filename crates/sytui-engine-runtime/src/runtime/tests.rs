@@ -99,7 +99,7 @@ fn submit_and_drain_preserve_one_engine_frame_and_output_order() {
     assert_eq!(events[0].frame().rows(), 24);
     assert!(!events[0].frame().is_noop());
     let output = runtime.drain_output(session, usize::MAX).expect("output drain");
-    assert!(!output.is_empty());
+    assert_ne!(output.len(), 0);
 }
 
 #[test]

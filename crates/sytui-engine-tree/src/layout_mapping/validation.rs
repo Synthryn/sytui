@@ -41,7 +41,7 @@ impl LayoutMapper {
                     return Ok(LayoutLength::auto());
                 }
                 if lowered::is_lowered(value) {
-                    let resolved = self.lowered(value, key, context, axis, containing_available)?;
+                    let resolved = Self::lowered(value, key, context, axis, containing_available)?;
                     return match resolved {
                         Resolved::Auto | Resolved::Content => Ok(LayoutLength::auto()),
                         Resolved::Percent(points) if points <= 100_000 => {
@@ -115,7 +115,6 @@ impl LayoutMapper {
     }
 
     fn lowered(
-        &self,
         value: &str,
         key: &str,
         context: &StyleResolutionContext,
@@ -133,7 +132,6 @@ impl LayoutMapper {
 
     /// Whole cells of a lowered or legacy length on `axis`; `None` for `auto` and sizing keywords.
     fn signed_cells(
-        &self,
         value: &PropertyValue,
         key: &str,
         context: &StyleResolutionContext,
@@ -144,7 +142,7 @@ impl LayoutMapper {
             PropertyValue::Integer(value) => Some(*value),
             PropertyValue::Text(text) if lowered::is_lowered(text.as_str()) => {
                 let resolved =
-                    self.lowered(text.as_str(), key, context, axis, containing_available)?;
+                    Self::lowered(text.as_str(), key, context, axis, containing_available)?;
                 match resolved {
                     Resolved::Auto | Resolved::Content => None,
                     Resolved::Cells(cells) => Some(cells),
@@ -183,8 +181,7 @@ impl LayoutMapper {
         if let PropertyValue::Integer(_) = value {
             return self.dimension(value, key);
         }
-        let cells = self
-            .signed_cells(value, key, context, axis, containing_available)?
+        let cells = Self::signed_cells(value, key, context, axis, containing_available)?
             .ok_or_else(|| {
                 LayoutMappingError::invalid(format!("style {key:?} expects a non-negative length"))
             })?;
@@ -206,7 +203,7 @@ impl LayoutMapper {
         if let PropertyValue::Integer(_) = value {
             return self.dimension(value, key).map(Some);
         }
-        match self.signed_cells(value, key, context, axis, containing_available)? {
+        match Self::signed_cells(value, key, context, axis, containing_available)? {
             None => Ok(None),
             Some(cells) => {
                 let cells = u32::try_from(cells.max(0)).unwrap_or(u32::MAX);
@@ -228,7 +225,7 @@ impl LayoutMapper {
         if let PropertyValue::Text(text) = value
             && lowered::is_lowered(text.as_str())
             && let Resolved::Percent(points) =
-                self.lowered(text.as_str(), key, context, axis, containing_available)?
+                Self::lowered(text.as_str(), key, context, axis, containing_available)?
         {
             if points > 100_000 {
                 return Err(LayoutMappingError::limit(format!(
@@ -249,7 +246,7 @@ impl LayoutMapper {
         axis: StyleUnitAxis,
         containing_available: bool,
     ) -> Result<MarginSide, LayoutMappingError> {
-        match self.signed_cells(value, key, context, axis, containing_available)? {
+        match Self::signed_cells(value, key, context, axis, containing_available)? {
             None => Ok(MarginSide::Auto),
             Some(cells) => {
                 let cells = i32::try_from(cells).map_err(|_| {
@@ -284,7 +281,7 @@ impl LayoutMapper {
                     return Ok(LayoutInset::Auto);
                 }
                 if lowered::is_lowered(value) {
-                    return match self.lowered(value, key, context, axis, containing_available)? {
+                    return match Self::lowered(value, key, context, axis, containing_available)? {
                         Resolved::Auto | Resolved::Content => Ok(LayoutInset::Auto),
                         Resolved::Percent(points) if points <= 100_000 => {
                             Ok(LayoutInset::Percent(points))

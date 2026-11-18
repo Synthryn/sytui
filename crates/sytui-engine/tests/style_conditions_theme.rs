@@ -320,5 +320,5 @@ fn unwatch_stops_notifications_and_watch_accumulates() {
     assert_eq!(both.dirty, vec![consumer]);
     s.unwatch(consumer);
     let none = s.apply(update(0, 0, &[("--a", "p"), ("--b", "q")])).expect("update");
-    assert!(none.dirty.is_empty());
+    assert_eq!(none.dirty.len(), 0);
 }

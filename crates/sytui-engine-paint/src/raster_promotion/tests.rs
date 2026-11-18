@@ -240,7 +240,7 @@ fn required_native_fallback_remains_copyable_without_duplicate_cell_text() {
     let paint = PaintIR::from_nodes(vec![PaintNode::opacity_group(bounds(), 128, vec![required])])
         .expect("paint");
     let plan = plan_raster_promotions(&paint).expect("plan");
-    assert!(plan.promotions().is_empty());
+    assert_eq!(plan.promotions().len(), 0);
     let source_order = plan.fallbacks()[0].source_order();
     let selection = TextSelection::new(0, "required".len()).expect("selection");
     assert_eq!(plan.copy_selection(&[(source_order, selection)]).expect("copy"), "required");
@@ -458,7 +458,7 @@ fn required_native_text_is_not_promoted() {
     )])
     .expect("paint");
     let plan = plan_raster_promotions(&paint).expect("plan");
-    assert!(plan.promotions().is_empty());
+    assert_eq!(plan.promotions().len(), 0);
     assert_eq!(plan.fallbacks()[0].reason(), RasterPromotionFallbackReason::NativeRequired);
 }
 
@@ -470,7 +470,7 @@ fn required_text_protects_an_overlapping_allowed_promotion() {
         PaintIR::from_nodes(vec![PaintNode::opacity_group(bounds(), 128, vec![required, allowed])])
             .expect("paint");
     let plan = plan_raster_promotions(&paint).expect("plan");
-    assert!(plan.promotions().is_empty());
+    assert_eq!(plan.promotions().len(), 0);
     assert!(plan.fallbacks().iter().any(
             |fallback| fallback.reason() == RasterPromotionFallbackReason::ProtectedConstraint
         ));
@@ -487,7 +487,7 @@ fn source_less_text_is_protected_before_an_overlapping_promotion() {
     )])
     .expect("paint");
     let plan = plan_raster_promotions(&paint).expect("plan");
-    assert!(plan.promotions().is_empty());
+    assert_eq!(plan.promotions().len(), 0);
     assert!(
         plan.fallbacks()
             .iter()
@@ -508,7 +508,7 @@ fn protected_descendant_suppresses_an_ancestor_promotion() {
         PaintIR::from_nodes(vec![PaintNode::opacity_group(bounds(), 128, vec![required, allowed])])
             .expect("paint");
     let plan = plan_raster_promotions(&paint).expect("plan");
-    assert!(plan.promotions().is_empty());
+    assert_eq!(plan.promotions().len(), 0);
     assert!(plan.fallbacks().iter().any(
             |fallback| fallback.reason() == RasterPromotionFallbackReason::ProtectedConstraint
         ));
@@ -556,7 +556,7 @@ fn rounded_clip_without_mask_proof_falls_back_for_required_text() {
     )])
     .expect("paint");
     let plan = plan_raster_promotions(&paint).expect("plan");
-    assert!(plan.promotions().is_empty());
+    assert_eq!(plan.promotions().len(), 0);
     assert_eq!(plan.fallbacks()[0].reason(), RasterPromotionFallbackReason::NativeRequired);
 }
 

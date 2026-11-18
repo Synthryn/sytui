@@ -338,8 +338,8 @@ fn opaque_raster_dialogs_clear_page_glyphs_but_translucent_scrims_do_not() {
                 )
                 .expect("unchanged frame");
             assert!(again.diff().is_noop());
-            assert!(again.ansi().bytes().is_empty());
-            assert!(again.graphics().damage().is_empty());
+            assert_eq!(again.ansi().bytes(), []);
+            assert_eq!(again.graphics().damage(), []);
             assert_eq!(engine.render_cache_stats().misses, stats.misses);
             assert!(engine.render_cache_stats().hits > stats.hits, "cached composition reused");
         }
@@ -364,6 +364,6 @@ fn opaque_dialogs_also_clear_underlay_on_the_cell_only_route() {
             1 << 63,
             "cell-only fills retain the authored background color"
         );
-        assert!(open.graphics().placements().is_empty());
+        assert_eq!(open.graphics().placements(), []);
     }
 }

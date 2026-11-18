@@ -150,9 +150,9 @@ fn equal_mutations_and_commit_only_batches_are_noops() {
         .apply_batch(&batch(2, vec![Mutation::SetText { handle: text_node, text: text("stable") }]))
         .expect("equal text update");
     assert_eq!(engine.revision(), revision);
-    assert!(engine.dirty_nodes(DirtyFlags::ALL).is_empty());
+    assert_eq!(engine.dirty_nodes(DirtyFlags::ALL).len(), 0);
 
     engine.apply_batch(&batch(3, Vec::new())).expect("commit-only batch");
     assert_eq!(engine.revision(), revision);
-    assert!(engine.dirty_nodes(DirtyFlags::ALL).is_empty());
+    assert_eq!(engine.dirty_nodes(DirtyFlags::ALL).len(), 0);
 }

@@ -39,7 +39,7 @@ fn computed_reads_name_exactly_their_property_and_unattributed_payloads_stay_unk
     let shadow = entry(&set, "shadow");
     assert!(!shadow.is_known(), "rich payloads are not scalar fields");
     assert_eq!((shadow.cause(), shadow.contributor_count()), (StyleAssignmentCause::Unknown, 0));
-    assert!(contributors(shadow).is_empty());
+    assert_eq!(contributors(shadow).len(), 0);
 }
 
 #[test]

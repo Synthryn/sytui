@@ -88,7 +88,7 @@ pub(crate) fn batch(operations: Vec<Mutation>) -> MutationBatch {
 }
 
 /// Split a scene into commit-terminated batches below the protocol record limit.
-fn chunked(ids: &mut Ids, operations: Vec<Mutation>) -> Vec<MutationBatch> {
+fn chunked(ids: &mut Ids, operations: &[Mutation]) -> Vec<MutationBatch> {
     const CHUNK: usize = 3_000;
     operations
         .chunks(CHUNK)
@@ -215,7 +215,7 @@ impl Transcript {
             name: text("offsetRow"),
             value: PropertyValue::Integer(30_000),
         });
-        let initial = chunked(&mut ids, ops);
+        let initial = chunked(&mut ids, &ops);
         let transcript = Self {
             ids,
             scroll,
@@ -322,7 +322,7 @@ impl Dashboard {
                 values.push(value);
             }
         }
-        let initial = chunked(&mut ids, ops);
+        let initial = chunked(&mut ids, &ops);
         (Self { ids, scroll, cards, values }, initial)
     }
 
@@ -402,7 +402,7 @@ impl Leaves {
         for index in 0..leaves {
             label(&mut ops, &mut ids, root, &format!("leaf {index}"), &[]);
         }
-        let initial = chunked(&mut ids, ops);
+        let initial = chunked(&mut ids, &ops);
         (Self { ids, counter }, initial)
     }
 

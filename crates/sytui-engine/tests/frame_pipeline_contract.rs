@@ -125,7 +125,7 @@ fn ansi_frame_warns_only_for_active_nonopaque_style_opacity() {
     lay_out(&mut engine, 20, 1);
     let frame = engine.commit_frame(20).expect("inactive opacity leaves cells valid");
     assert_eq!(frame.screen().text_at(0, 0), Some("o"));
-    assert!(frame.warnings().is_empty());
+    assert_eq!(frame.warnings(), []);
 
     engine
         .set_style_state_evidence(&[(
@@ -299,7 +299,7 @@ fn repeated_commit_without_new_revision_is_a_noop() {
 
     assert_eq!(first.revision(), second.revision());
     assert!(second.is_noop());
-    assert!(second.ansi().bytes().is_empty());
+    assert_eq!(second.ansi().bytes(), []);
     let stats = engine.render_cache_stats();
     assert_eq!(stats.misses, 1);
     assert_eq!(stats.hits, 1);

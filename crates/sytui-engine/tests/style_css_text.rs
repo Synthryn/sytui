@@ -192,7 +192,7 @@ fn unsupported_properties_produce_complete_diagnostics() {
         assert_eq!(d.reason, Reason::UnsupportedProperty);
         assert_eq!(d.reason.code(), "SYTUI_CSS_UNSUPPORTED_PROPERTY");
         assert!(d.detail.contains(property), "{}", d.detail);
-        assert!(!d.remedy.is_empty());
+        assert_ne!(d.remedy, "");
         assert_eq!(d.program_id, 1);
     }
 }
@@ -330,7 +330,7 @@ fn external_theme_values_override_defaults_but_not_the_candidate_set() -> TestRe
 }
 
 #[test]
-fn lowering_is_deterministic_and_ordered_by_program() -> TestResult {
+fn lowering_is_deterministic_and_ordered_by_program() {
     let first = record(10, &[("display", "flex"), ("width", "10px")]);
     let second = record(20, &[("display", "grid")]);
     let a = lower_programs(&[&first, &second], None);
@@ -339,5 +339,4 @@ fn lowering_is_deterministic_and_ordered_by_program() -> TestResult {
     let ids: Vec<_> = a.declarations.iter().map(|d| (d.program_id, d.key)).collect();
     assert_eq!(ids, [(10, "display"), (10, "width"), (20, "display")]);
     assert_eq!(a.declarations[2].order, 0, "order restarts per program");
-    Ok(())
 }

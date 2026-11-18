@@ -508,7 +508,7 @@ mod tests {
         assert_eq!(rows_of(&end), vec![50]);
         let up = feel.run(&[wheel(2, -500, 2_000)], &list(50), false, 0);
         assert_eq!(rows_of(&up), vec![0]);
-        assert!(feel.run(&[wheel(2, -1, 3_000)], &list(0), false, 0).is_empty());
+        assert_eq!(feel.run(&[wheel(2, -1, 3_000)], &list(0), false, 0).len(), 0);
     }
 
     #[test]
@@ -528,7 +528,7 @@ mod tests {
         let placements =
             vec![container(1, None, 40, 10, 0), container(2, Some(1), 20, 10, 10), leaf(3, 2)];
         let scoped = ScrollCommand { scope: Some(2), ..wheel(3, 1, 0) };
-        assert!(feel.run(&[scoped], &placements, false, 0).is_empty());
+        assert_eq!(feel.run(&[scoped], &placements, false, 0).len(), 0);
     }
 
     #[test]
@@ -541,7 +541,7 @@ mod tests {
         for _ in 0..RECENT_COMMITS {
             feel.step(&list(4), false, 0);
         }
-        assert!(feel.run(&[wheel(99, 1, 20)], &list(4), false, 0).is_empty());
+        assert_eq!(feel.run(&[wheel(99, 1, 20)], &list(4), false, 0).len(), 0);
     }
 
     #[test]
@@ -650,7 +650,7 @@ mod tests {
     fn a_plain_scroll_to_ends_a_glide_and_a_smooth_one_glides() {
         let mut feel = ScrollFeel::default();
         let to = |row, smooth| command(ScrollIntent::To { row, smooth });
-        assert!(feel.run(&[to(30, true)], &list(0), false, 0).is_empty());
+        assert_eq!(feel.run(&[to(30, true)], &list(0), false, 0).len(), 0);
         assert!(feel.is_active());
         let at = feel.step(&list(0), false, GLIDE_FRAME_MICROS);
         let top = at.first().map_or(0, |request| request.rows);
@@ -664,7 +664,7 @@ mod tests {
         let mut feel = ScrollFeel::default();
         feel.run(&[command(ScrollIntent::Page(1))], &list(0), false, 0);
         // The layout shows a row the engine did not set.
-        assert!(feel.step(&list(7), false, GLIDE_FRAME_MICROS).is_empty());
+        assert_eq!(feel.step(&list(7), false, GLIDE_FRAME_MICROS).len(), 0);
         assert!(!feel.is_active());
     }
 

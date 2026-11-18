@@ -101,5 +101,5 @@ fn a_screen_wide_group_of_small_shapes_keeps_graphics() {
         "fallback: {:?}",
         frame.graphics().fallback_error()
     );
-    assert!(!frame.graphics().resources().is_empty());
+    assert_ne!(frame.graphics().resources(), []);
 }

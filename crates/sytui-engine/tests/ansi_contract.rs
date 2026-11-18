@@ -292,7 +292,7 @@ fn styled_empty_cells_emit_background_colored_terminal_spaces() {
     let output = encode_frame_diff_with_options(&diff, &options).expect("ANSI");
 
     assert!(output.as_str().contains("\x1b[0;39;48;5;255m    "));
-    assert!(output.spans().is_empty());
+    assert_eq!(output.spans(), []);
 }
 
 #[test]
@@ -462,7 +462,7 @@ fn carried_cursor_and_style_reproduce_the_screen_exactly() {
             let (glyph, sgr) = printed.expect("printed head cell");
             assert_eq!(Some(glyph.as_str()), after.cell_text(cell), "glyph at {row},{column}");
             assert_eq!(
-                sgr.to_string(),
+                sgr.clone(),
                 expected_sgr(cell.style().id()),
                 "style at {row},{column} in {:?}",
                 second.as_str()
@@ -472,7 +472,7 @@ fn carried_cursor_and_style_reproduce_the_screen_exactly() {
     // The delta must not repaint what did not change, and adjacent same-style
     // cells must share one cursor move and one style sequence.
     assert!(second.as_str().matches("\x1b[1;3H").count() <= 1);
-    assert!(first.as_str().matches("\x1b[1;1H").count() == 1);
+    assert_eq!(first.as_str().matches("\x1b[1;1H").count(), 1);
     assert!(
         first.as_str().matches("\x1b[").count() < before.columns() * before.rows(),
         "a frame of runs must be cheaper than a move and a style per cell: {:?}",

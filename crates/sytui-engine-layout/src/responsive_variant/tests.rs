@@ -103,13 +103,13 @@ fn range_bounds_and_missing_or_stale_dimensions_fail_closed() {
     let program = ResponsiveVariantProgram::compile(&[variant]).expect("valid variant");
     let missing = program
         .evaluate(ResponsiveVariantContext::new(LayoutViewport { columns: 80, rows: 24 }, 1));
-    assert!(missing.active_variants().is_empty());
+    assert_eq!(missing.active_variants().len(), 0);
     let stale = container_evaluation(&program, 10, 8, LayoutViewport { columns: 80, rows: 24 });
     let stale = program.evaluate(
         ResponsiveVariantContext::new(LayoutViewport { columns: 80, rows: 24 }, 2)
             .with_container_evaluation(&stale),
     );
-    assert!(stale.active_variants().is_empty());
+    assert_eq!(stale.active_variants().len(), 0);
     assert!(ResponsiveRange::width(Some(8), Some(4)).validate().is_err());
 }
 

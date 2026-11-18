@@ -109,7 +109,7 @@ fn restores_across_removed_ancestors_and_preserves_push_return()
         ModalGraph { root_scope_id: "root".into(), scopes: vec![scope("root", None, vec![a])] };
     assert_eq!(policy.transition(ModalOperation::Replace(next), &scene), Ok(ModalReturn::Replaced));
     assert_eq!(policy.focused_node(), Some(a));
-    assert!(policy.modal_stack().is_empty());
+    assert_eq!(policy.modal_stack(), []);
     Ok(())
 }
 
@@ -294,8 +294,8 @@ fn capacity_preflight_preserves_workspace_and_published_state()
     let base =
         ModalGraph { root_scope_id: "root".into(), scopes: vec![scope("root", None, vec![a])] };
     let mut policy = ModalFocusPolicy::new(base.clone(), &scene, workspace())?;
-    policy.workspace.node_index.push(1234);
-    policy.workspace.candidate_graph_index.push(4321);
+    policy.workspace.nodes.push(1234);
+    policy.workspace.candidate_graph.push(4321);
     let scratch = workspace_snapshot(&policy.workspace);
     let native_handles = (1..=4097).map(|id| handle(id, 1)).collect::<Result<Vec<_>, _>>()?;
     let (large_placements, large_targets, large_nodes) = fixture(&native_handles);
@@ -317,8 +317,8 @@ fn capacity_preflight_preserves_workspace_and_published_state()
     assert_eq!(workspace_snapshot(&policy.workspace), scratch);
     assert_eq!(policy.graph(), &base);
     // Idle spare capacity is owned and charged, even for a tiny graph.
-    policy.workspace.target_index = Vec::with_capacity(MAX_BYTES / size_of::<u32>());
-    policy.workspace.target_index.push(77);
+    policy.workspace.targets = Vec::with_capacity(MAX_BYTES / size_of::<u32>());
+    policy.workspace.targets.push(77);
     let scratch = workspace_snapshot(&policy.workspace);
     assert_eq!(
         policy.transition(ModalOperation::Pop, &scene),
@@ -336,11 +336,11 @@ fn capacity_preflight_preserves_workspace_and_published_state()
 
 fn workspace_snapshot(workspace: &ModalWorkspace) -> Vec<(Vec<u32>, usize)> {
     [
-        &workspace.node_index,
-        &workspace.placement_index,
-        &workspace.target_index,
-        &workspace.live_graph_index,
-        &workspace.candidate_graph_index,
+        &workspace.nodes,
+        &workspace.placements,
+        &workspace.targets,
+        &workspace.live_graph,
+        &workspace.candidate_graph,
     ]
     .into_iter()
     .map(|buffer| (buffer.clone(), buffer.capacity()))
@@ -462,13 +462,12 @@ fn full_ineligible_fallback_has_logarithmic_native_lookup_work()
     let ModalFocusPolicy { graph, mut workspace, .. } = policy;
     let view = SceneView::admit(
         &scene,
-        &mut workspace.node_index,
-        &mut workspace.placement_index,
-        &mut workspace.target_index,
+        &mut workspace.nodes,
+        &mut workspace.placements,
+        &mut workspace.targets,
     )?;
     let table = ScopeTable::build(&graph)?;
-    let graph_view =
-        GraphView::admit(&graph, &table, &mut workspace.live_graph_index, Some(&view))?;
+    let graph_view = GraphView::admit(&graph, &table, &mut workspace.live_graph, Some(&view))?;
     let allowed = table.permission(&graph, 0);
     view.comparisons.set(0);
     assert_eq!(graph_view.first_eligible(&allowed, &view), Ok(None));

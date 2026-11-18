@@ -424,17 +424,17 @@ impl Lowering<'_> {
                         rect.bounds,
                         rect.fill,
                         rect.ascii_lines,
-                    )? {
+                    ) {
                         border.set_edge(edge, rect.bounds, rect.line_style);
                     }
                 }
-                None => self.fill(order, z_index, scope, rect.bounds, rect.fill)?,
+                None => self.fill(order, z_index, scope, rect.bounds, rect.fill),
             },
             PaintNode::RoundedRect(rect) => {
                 self.placements.entry(order).or_default().radii = rect.radii;
                 if rect.stroke == 0 {
                     self.note_box(order, rect.bounds);
-                    self.fill(order, z_index, scope, rect.bounds, rect.fill)?;
+                    self.fill(order, z_index, scope, rect.bounds, rect.fill);
                 } else if let Some(ring) = self.border(
                     order,
                     false,
@@ -443,15 +443,15 @@ impl Lowering<'_> {
                     rect.bounds,
                     rect.fill,
                     rect.ascii_lines,
-                )? {
+                ) {
                     ring.set_ring(rect.bounds, rect.stroke, rect.radii, rect.line_style);
                 }
             }
             PaintNode::Gradient(gradient) => {
                 self.note_box(order, gradient.bounds);
-                self.gradient(order, z_index, scope, gradient)?;
+                self.gradient(order, z_index, scope, gradient);
             }
-            PaintNode::NativeTextAnchor(anchor) => self.text(anchor, scope)?,
+            PaintNode::NativeTextAnchor(anchor) => self.text(anchor, scope),
             PaintNode::Path(path) => {
                 if !self.raster_orders.contains(&order)
                     && let Some(alt) = &path.alt
@@ -514,10 +514,10 @@ impl Lowering<'_> {
         bounds: PaintRect,
         color: PaintColor,
         ascii: bool,
-    ) -> Result<Option<&mut BorderBox>, FramePipelineError> {
+    ) -> Option<&mut BorderBox> {
         // The graphics layer draws no outline, so cells always do; it does draw the borders it owns.
         if !outline && self.raster_orders.contains(&order) {
-            return Ok(None);
+            return None;
         }
         let radii = self.placements.get(&order).map(|state| state.radii);
         let border = match self.borders.entry((order, outline)) {
@@ -529,9 +529,7 @@ impl Lowering<'_> {
                     let rgb = (color.red, color.green, color.blue);
                     let behind =
                         intersect(scope.clip, bounds).and_then(|visible| self.backdrop.at(visible));
-                    let Some(shaded) = shade(scope, behind, rgb, color.alpha) else {
-                        return Ok(None);
-                    };
+                    let shaded = shade(scope, behind, rgb, color.alpha)?;
                     if shaded.unfaded {
                         note_unfaded(&mut self.warnings, order);
                     }
@@ -551,7 +549,7 @@ impl Lowering<'_> {
         {
             border.set_radii(radii);
         }
-        Ok(Some(border))
+        Some(border)
     }
 
     /// Paint each cell of `rect` with the color already behind it, in runs of equal cells.
@@ -601,12 +599,12 @@ impl Lowering<'_> {
         );
     }
 
-    fn text(&mut self, anchor: &NativeTextAnchor, scope: &Scope) -> Result<(), FramePipelineError> {
+    fn text(&mut self, anchor: &NativeTextAnchor, scope: &Scope) {
         let order = anchor.stacking.order;
 
-        let Some(frame) = self.sidecar.text(order) else { return Ok(()) };
+        let Some(frame) = self.sidecar.text(order) else { return };
         let frame = frame.clone();
-        self.push_text(order, anchor.stacking.z_index, scope, anchor.bounds, frame)
+        self.push_text(order, anchor.stacking.z_index, scope, anchor.bounds, frame);
     }
 
     fn push_text(
@@ -616,9 +614,9 @@ impl Lowering<'_> {
         scope: &Scope,
         bounds: PaintRect,
         frame: TextFrame,
-    ) -> Result<(), FramePipelineError> {
+    ) {
         // Text never paints outside the anchor's box, however the frame wrapped.
-        let Some(clip) = intersect(scope.clip, bounds) else { return Ok(()) };
+        let Some(clip) = intersect(scope.clip, bounds) else { return };
         let mut surface = PaintSurface::new(frame, layer_of(self.sidecar, order), order)
             .with_z_index(z_index)
             .with_origin(bounds.x, bounds.y)
@@ -647,7 +645,6 @@ impl Lowering<'_> {
             });
         }
         self.surfaces.push(surface);
-        Ok(())
     }
 
     /// Lower a custom paint node to the cell fallback its author declared, or
@@ -666,7 +663,8 @@ impl Lowering<'_> {
         match custom.registration().fallback() {
             Some(CustomPaintFallback::Cell(CustomPaintCellFallback::Solid { color })) => {
                 let mut inner = scope_here;
-                self.fill(order, z_index, &mut inner, bounds, *color)
+                self.fill(order, z_index, &mut inner, bounds, *color);
+                Ok(())
             }
             Some(CustomPaintFallback::Cell(CustomPaintCellFallback::Text {
                 text,
@@ -714,7 +712,8 @@ impl Lowering<'_> {
         let width = usize::try_from(bounds.width).unwrap_or(usize::MAX);
         let frame = TextRunBuffer::new(&[run], self.profile)?
             .layout(width, TextLayoutOptions::default())?;
-        self.push_text(order, z_index, scope, bounds, frame)
+        self.push_text(order, z_index, scope, bounds, frame);
+        Ok(())
     }
 }
 

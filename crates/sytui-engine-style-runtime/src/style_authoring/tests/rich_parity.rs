@@ -65,7 +65,7 @@ fn rich_class_lists_retain_the_shared_canonical_values() {
         let mut expected =
             fields.map(|field| field.split_once('=').expect("key=value")).collect::<Vec<_>>();
         expected.sort_unstable();
-        let node_bytes = root_packet(1, record(vec![("classUtilities", text(classes))]));
+        let node_bytes = root_packet(1, &record(vec![("classUtilities", text(classes))]));
         let node = decode_style_authoring(&node_bytes).expect("node");
         let mut quota = Quota { held: 0, limit: 4 * 1024 * 1024 };
         let compiled =

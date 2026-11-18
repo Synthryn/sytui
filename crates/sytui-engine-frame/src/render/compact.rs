@@ -1,4 +1,6 @@
-use super::*;
+use super::{
+    AnsiColor, AnsiColorDepth, AnsiStyle, PropertyValue, TextStyle, nearest_ansi16, nearest_ansi256,
+};
 
 /// Marker used for compact styles lowered directly from retained host values.
 ///

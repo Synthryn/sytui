@@ -508,7 +508,7 @@ fn slots_are_bounded_and_list_compilation_is_transactional() {
     let mut compiler = StyleValueCompiler::new(catalog());
     let error = compiler.compile_source(&source).expect_err("slot limit");
     assert_eq!(error.kind(), StyleValueCompileErrorKind::LimitExceeded);
-    assert!(compiler.slots().is_empty());
+    assert_eq!(compiler.slots(), []);
 
     let parsed = tokenize_utility_list("w-1 h-2").expect("list");
     let result = compile_style_source(catalog(), parsed.as_str()).expect("source compilation");

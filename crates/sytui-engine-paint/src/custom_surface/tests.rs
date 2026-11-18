@@ -60,7 +60,7 @@ fn native_renderer_measures_cjk_and_clips_at_twenty_columns() {
     });
     let output = render_custom_surface(request).expect("native render");
     assert!(output.clipped);
-    assert!(output.runs.is_empty());
+    assert_eq!(output.runs.len(), 0);
 }
 
 #[test]

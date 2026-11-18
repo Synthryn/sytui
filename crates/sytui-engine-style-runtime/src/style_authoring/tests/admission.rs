@@ -127,7 +127,7 @@ pub(super) fn theme_packet(extra: Vec<(&str, Vec<u8>)>) -> Vec<u8> {
     ];
     fields.retain(|(name, _)| !extra.iter().any(|(key, _)| key == name));
     fields.extend(extra);
-    root_packet(2, record(fields))
+    root_packet(2, &record(fields))
 }
 
 #[test]

@@ -1,7 +1,7 @@
 use super::{
-    Edges, FramePipelineError, Lowering, MIN_SHADOW_ALPHA, PaintColor, PaintRect, PaletteColor,
-    Rgb, Scope, TextStyle, adopt, edges, intersect, note_unfaded, paint_rect, palette_style,
-    rgb_background, sample_gradient, sample_gradient_at, shade, surround,
+    Edges, Lowering, MIN_SHADOW_ALPHA, PaintColor, PaintRect, PaletteColor, Rgb, Scope, TextStyle,
+    adopt, edges, intersect, note_unfaded, paint_rect, palette_style, rgb_background,
+    sample_gradient, sample_gradient_at, shade, surround,
 };
 
 impl Lowering<'_> {
@@ -12,8 +12,8 @@ impl Lowering<'_> {
         scope: &mut Scope,
         bounds: PaintRect,
         color: PaintColor,
-    ) -> Result<(), FramePipelineError> {
-        let Some(rect) = intersect(scope.clip, bounds) else { return Ok(()) };
+    ) {
+        let Some(rect) = intersect(scope.clip, bounds) else { return };
         // Cells fill a box whose pixels are only its corners. A corner cell
         // keeps the color behind the box: its image sits above cell backgrounds
         // and is transparent outside the arc. A box the pixel route moved is
@@ -51,7 +51,7 @@ impl Lowering<'_> {
                     self.backdrop.paint(cell, behind);
                 }
             }
-            return Ok(());
+            return;
         }
         if self.raster_orders.contains(&order) {
             // Graphics sit below ANSI glyphs, so opaque fills must erase the
@@ -64,7 +64,7 @@ impl Lowering<'_> {
                 );
                 self.push_background(order, z_index, rect, style);
             }
-            return Ok(());
+            return;
         }
         if scope.pixels {
             // The group's image holds the fill at the group's opacity. The cells keep what
@@ -72,7 +72,7 @@ impl Lowering<'_> {
             if color.alpha == u8::MAX {
                 self.keep_behind(order, z_index, rect);
             }
-            return Ok(());
+            return;
         }
         if color.alpha == 0 {
             // Only an explicit `default` fills: it clears what lies beneath
@@ -81,10 +81,9 @@ impl Lowering<'_> {
                 let style = TextStyle::new(crate::COMPACT_STYLE_MARKER);
                 self.push_background(order, z_index, rect, style);
             }
-            return Ok(());
+            return;
         }
         self.fill_cells(order, z_index, scope, rect, color);
-        Ok(())
     }
 
     /// Paint `rect` (already clipped) with `color` composited over what lies behind.
@@ -119,8 +118,8 @@ impl Lowering<'_> {
         z_index: i32,
         scope: &mut Scope,
         gradient: &crate::Gradient,
-    ) -> Result<(), FramePipelineError> {
-        let Some(rect) = intersect(scope.clip, gradient.bounds) else { return Ok(()) };
+    ) {
+        let Some(rect) = intersect(scope.clip, gradient.bounds) else { return };
         if self.raster_orders.contains(&order) {
             if scope.opaque_groups
                 && !gradient.stops.is_empty()
@@ -133,7 +132,7 @@ impl Lowering<'_> {
                     TextStyle::new(crate::COMPACT_STYLE_MARKER),
                 );
             }
-            return Ok(());
+            return;
         }
         let mut run: Option<(PaintRect, Rgb)> = None;
         for row in 0..rect.height {
@@ -178,7 +177,6 @@ impl Lowering<'_> {
                 adopt(scope, shaded);
             }
         }
-        Ok(())
     }
 
     /// Paint a box shadow as background cells composited over what lies behind.

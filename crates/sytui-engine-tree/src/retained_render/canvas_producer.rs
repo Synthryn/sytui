@@ -60,10 +60,6 @@ pub(super) fn append(
 }
 
 /// Scale x coordinates by `across`, y coordinates and the stroke width by `down`.
-#[expect(
-    clippy::similar_names,
-    reason = "path control points and color channels use the conventional parallel short names"
-)]
 pub(super) fn scale_path(path: &mut Path, across: impl Fn(i32) -> i32, down: impl Fn(i32) -> i32) {
     for command in &mut path.commands {
         *command = match *command {

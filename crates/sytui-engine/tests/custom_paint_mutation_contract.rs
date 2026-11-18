@@ -137,7 +137,7 @@ fn custom_paint_attach_replace_remove_is_atomic_and_invalidates_damage() {
     let replaced = engine
         .commit_frame_with_pixel_geometry(FramePipelineOptions::new(4), replacement_geometry)
         .expect("replacement graphics frame");
-    assert!(!replaced.graphics().damage().is_empty());
+    assert_ne!(replaced.graphics().damage(), []);
 
     engine
         .apply_batch(&batch(vec![
@@ -150,7 +150,7 @@ fn custom_paint_attach_replace_remove_is_atomic_and_invalidates_damage() {
     let removed = engine
         .commit_frame_with_pixel_geometry(FramePipelineOptions::new(4), removed_geometry)
         .expect("removed graphics frame");
-    assert!(!removed.graphics().damage().is_empty());
+    assert_ne!(removed.graphics().damage(), []);
 
     let stale = batch(vec![
         Mutation::SetCustomPaint { handle: handle(1, 1, 2), value: Some(first) },

@@ -112,7 +112,6 @@ impl LayoutMapper {
     }
 
     pub(super) fn tracks(
-        &self,
         value: &PropertyValue,
         key: &str,
         context: &StyleResolutionContext,

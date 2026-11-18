@@ -41,7 +41,7 @@ fn display_keywords_and_rejections() -> TestResult {
         assert_eq!(set.diagnostics[0].reason, Reason::UnsupportedValue);
         assert_eq!(set.diagnostics[0].property, "display");
         assert_eq!(set.diagnostics[0].value, css);
-        assert!(!set.diagnostics[0].remedy.is_empty());
+        assert_ne!(set.diagnostics[0].remedy, "");
     }
     Ok(())
 }
@@ -541,7 +541,7 @@ fn box_sizing_container_and_transition_markers() -> TestResult {
 }
 
 #[test]
-fn cascade_metadata_is_carried_through_shorthand_expansion() -> TestResult {
+fn cascade_metadata_is_carried_through_shorthand_expansion() {
     let mut program = record(7, &[("padding", "calc(var(--spacing) * 4)")]);
     program.declarations[0].important = true; // p-4!
     program.declarations[0].rule_order = 42;
@@ -557,5 +557,4 @@ fn cascade_metadata_is_carried_through_shorthand_expansion() -> TestResult {
     }
     let orders: Vec<_> = set.declarations.iter().map(|d| d.order).collect();
     assert_eq!(orders, [0, 1, 2, 3]);
-    Ok(())
 }

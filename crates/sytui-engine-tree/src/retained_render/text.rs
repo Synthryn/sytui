@@ -93,6 +93,11 @@ impl TextFonts {
     }
 }
 
+/// Whether a glyph scale leaves text at its cell size (scales are exactly 1.0 or a computed ratio).
+fn is_unit_scale(scale: f32) -> bool {
+    (scale - 1.0).abs() < f32::EPSILON
+}
+
 /// The size at which a non-monospace face's line height fills `nominal`.
 fn fitted_size(
     system: &mut FontSystem,
@@ -110,7 +115,7 @@ impl fmt::Debug for TextFonts {
         f.debug_struct("TextFonts")
             .field("loaded", &self.system.is_some())
             .field("glyphs", &self.atlas.len())
-            .finish()
+            .finish_non_exhaustive()
     }
 }
 
@@ -249,7 +254,11 @@ pub(super) fn has_display_typography(node: &crate::node::RetainedNode) -> bool {
         Some(PropertyValue::Text(name)) if name.as_str() != "sans"
     );
     let shadow = matches!(node.styles.get("textShadow"), Some(PropertyValue::Shadow(Some(_))));
-    weight || family || shadow || display_size(&node.styles) > 1 || glyph_scale(&node.styles) != 1.0
+    weight
+        || family
+        || shadow
+        || display_size(&node.styles) > 1
+        || !is_unit_scale(glyph_scale(&node.styles))
 }
 
 /// Whether terminal cells could not show this text exactly, so a surface that
@@ -472,7 +481,7 @@ impl<'a> TextRaster<'a> {
         // One-row sizes keep the column grid: each grapheme is drawn alone, centered in its
         // own cells at the scaled size, instead of a run squeezed back to its cells' width.
         let scale = if paint.size == 1 { glyph_scale(&node.styles) } else { 1.0 };
-        for run in if scale == 1.0 { runs(&frame) } else { cell_runs(&frame) } {
+        for run in if is_unit_scale(scale) { runs(&frame) } else { cell_runs(&frame) } {
             let shape = |system: &mut FontSystem, size: f32| {
                 system.shape(&run.text, &paint.request, size, &[]).map_err(|error| {
                     FramePipelineError::Engine(EngineError::invalid_input(error.to_string()))
@@ -497,7 +506,7 @@ impl<'a> TextRaster<'a> {
             let left = i64::from(anchor.bounds.x) + column * cell_width;
             let mut room = (f32::saturating_from(run.width)) * (f32::saturating_from(cell_width));
             let mut inset = 0;
-            if scale != 1.0 {
+            if !is_unit_scale(scale) {
                 inset = i64::saturating_from(((room - wide) / 2.0).round());
                 room = wide;
             }

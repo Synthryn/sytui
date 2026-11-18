@@ -54,6 +54,10 @@ pub(super) fn record<'a>(
     }
 }
 
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "decoded values are consumed once at each call site, like the other field readers"
+)]
 pub(super) fn text<'a>(
     value: StyleAuthoringValue<'a>,
     label: &'static str,
@@ -64,6 +68,10 @@ pub(super) fn text<'a>(
     }
 }
 
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "decoded values are consumed once at each call site, like the other field readers"
+)]
 pub(super) fn boolean(
     value: StyleAuthoringValue<'_>,
     label: &'static str,
@@ -74,6 +82,10 @@ pub(super) fn boolean(
     }
 }
 
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "decoded values are consumed once at each call site, like the other field readers"
+)]
 pub(super) fn integer(
     value: StyleAuthoringValue<'_>,
     minimum: i32,

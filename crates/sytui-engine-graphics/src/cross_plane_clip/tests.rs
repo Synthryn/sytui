@@ -354,7 +354,7 @@ fn damage_planner_keeps_unchanged_paint_empty() {
     let damage = plan_cross_plane_damage(Some(&paint), Some(&paint)).expect("damage");
 
     assert!(damage.is_noop());
-    assert!(damage.regions().is_empty());
+    assert_eq!(damage.regions(), []);
     assert!(!damage.resources_changed());
     assert!(damage.immutable_bitmap_unchanged());
 }

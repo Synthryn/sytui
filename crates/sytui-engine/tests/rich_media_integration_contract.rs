@@ -356,7 +356,7 @@ fn layout_is_identical_between_the_cell_route_and_the_kitty_route() {
             let (mut cell_engine, _) = scene(rich, owner, true, vec![]);
             let _ = cells(&mut cell_engine);
             let (mut kitty_engine, _) = scene(rich, owner, true, vec![]);
-            assert!(!kitty(&mut kitty_engine).graphics().placements().is_empty());
+            assert_ne!(kitty(&mut kitty_engine).graphics().placements(), []);
             let expected = geometry(&mut cell_engine);
             assert!(expected.iter().any(|entry| entry.0 == BOX));
             assert_eq!(geometry(&mut kitty_engine), expected, "{rich:?}");

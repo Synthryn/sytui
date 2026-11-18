@@ -89,6 +89,10 @@ impl<'a, 'b> SceneView<'a, 'b> {
         }
         Ok(view)
     }
+    #[cfg_attr(
+        not(test),
+        expect(clippy::unused_self, reason = "only the test build counts comparisons on self")
+    )]
     fn lookup(&self, index: &[u32], id: u64, key: impl Fn(u32) -> u64) -> Option<usize> {
         index
             .binary_search_by(|ordinal| {

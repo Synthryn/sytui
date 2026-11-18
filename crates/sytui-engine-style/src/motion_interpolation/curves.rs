@@ -107,14 +107,14 @@ fn cubic_bezier_progress(
     let mut low = 0_i128;
     let mut high = PROGRESS_DENOMINATOR;
     for _ in 0..16 {
-        let middle = (low + high) / 2;
+        let middle = i128::midpoint(low, high);
         if cubic_component(middle, x1, x2) < i128::from(progress) * PROGRESS_DENOMINATOR.pow(3) {
             low = middle + 1;
         } else {
             high = middle;
         }
     }
-    let t = (low + high) / 2;
+    let t = i128::midpoint(low, high);
     let value = round_div_signed(cubic_component(t, y1, y2), PROGRESS_DENOMINATOR.pow(3))
         .ok_or_else(|| MotionInterpolationError::arithmetic("cubic-bezier result overflowed"))?;
     u16::try_from(value.clamp(0, PROGRESS_DENOMINATOR)).map_err(|_| {

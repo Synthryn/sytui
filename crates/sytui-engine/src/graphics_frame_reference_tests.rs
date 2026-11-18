@@ -221,7 +221,7 @@ fn invalid_crop_and_unknown_resource_fail_before_mutation() {
         PaintRect::new(0, 0, 2, 2),
     ));
     result.unwrap_err();
-    assert!(plan.placements().is_empty());
+    assert_eq!(plan.placements(), []);
     let reference = resource().resource();
     plan.push_resource(resource()).expect("resource");
     let result = plan.push_placement(
@@ -229,7 +229,7 @@ fn invalid_crop_and_unknown_resource_fail_before_mutation() {
             .with_crop(GraphicsFrameCrop::new(1, 1, 2, 2)),
     );
     result.unwrap_err();
-    assert!(plan.placements().is_empty());
+    assert_eq!(plan.placements(), []);
 }
 
 #[test]
@@ -437,7 +437,7 @@ fn paint_and_resources_reserve_the_same_aggregate_decoded_budget() {
     assert!(paint_first.promotion_bytes() > 0);
     let error = paint_first.push_resource(resource.clone()).expect_err("aggregate budget");
     assert_eq!(error.budget_limit(), Some(GraphicsBudgetLimit::DecodedBytes));
-    assert!(paint_first.resources().is_empty());
+    assert_eq!(paint_first.resources(), []);
 
     let mut resource_first = GraphicsFramePlan::empty_with_budget(budget).expect("plan");
     resource_first.push_resource(resource).expect("resource admission");

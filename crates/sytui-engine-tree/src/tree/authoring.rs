@@ -15,7 +15,7 @@ impl EngineState {
     ) -> EngineResult<bool> {
         let id = self.require_handle(handle)?;
         let owner = budget.as_deref_mut().ok_or_else(missing_budget)?;
-        let node = self.node_mut(&id).ok_or_else(missing_node)?;
+        let node = self.node_mut(id).ok_or_else(missing_node)?;
         let Some(source) = source else {
             let Some(authoring) = node.authoring.as_ref() else {
                 return Ok(false);
@@ -152,7 +152,7 @@ impl EngineState {
                     .with_light_theme(theme.light)
                     .with_ascii(theme.ascii);
                 let output = crate::compile_style_authoring(&view, &theme_view, context, owner)?;
-                let node = self.node_mut(id).ok_or_else(missing_node)?;
+                let node = self.node_mut(*id).ok_or_else(missing_node)?;
                 let authoring = node.authoring.as_mut().ok_or_else(missing_node)?;
                 authoring.last_context = Some(native);
                 authoring.dirty = false;

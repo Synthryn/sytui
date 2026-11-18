@@ -116,8 +116,8 @@ fn validity(aria: &[(&str, &str)]) -> StyleConditionEngine {
 
 #[test]
 fn form_validity_is_published_from_aria_invalid_and_aria_required() {
-    let names = ["invalid", "valid", "required", "optional", "user-invalid", "user-valid"];
     type Case = (&'static [(&'static str, &'static str)], &'static [&'static str]);
+    let names = ["invalid", "valid", "required", "optional", "user-invalid", "user-valid"];
     let cases: [Case; 5] = [
         (&[], &[]),
         (&[("invalid", "true")], &["invalid", "user-invalid"]),
@@ -503,7 +503,7 @@ fn container_updates_are_frozen_after_the_per_frame_budget_to_break_loops() {
     engine.begin_frame();
     let thawed =
         engine.set_container_columns(node(2), Some(if held { 10 } else { 70 })).expect("set");
-    assert!(thawed.diagnostics.is_empty());
+    assert_eq!(thawed.diagnostics.len(), 0);
     assert_eq!(active(&mut engine, 3, &container("", 28, u32::MAX)), !held);
 }
 
@@ -541,7 +541,7 @@ fn state_change_dirties_only_its_dependents() {
     let mut same = evidence(&[ConditionState::Hover]);
     same.add_group("").expect("group");
     let invalidation = engine.set_evidence(node(1), same).expect("set");
-    assert!(invalidation.dirty.is_empty());
+    assert_eq!(invalidation.dirty.len(), 0);
     assert_eq!(engine.generation(), generation);
 }
 
@@ -551,12 +551,9 @@ fn short_circuit_evaluation_depends_only_on_the_evidence_it_read() {
     let t = target(node(2));
     engine.evaluate(t, &Condition::And(vec![state("hover"), state("focus")])).expect("eval");
     // hover is false, so focus was never read and cannot dirty the target.
-    assert!(
-        engine
-            .set_evidence(node(2), evidence(&[ConditionState::Focus]))
-            .expect("set")
-            .dirty
-            .is_empty()
+    assert_eq!(
+        engine.set_evidence(node(2), evidence(&[ConditionState::Focus])).expect("set").dirty.len(),
+        0
     );
     assert_eq!(
         engine.set_evidence(node(2), evidence(&[ConditionState::Hover])).expect("set").dirty,
@@ -581,19 +578,19 @@ fn environment_attribute_and_container_changes_target_their_readers() {
     assert_eq!(engine.set_columns(Some(81)).dirty, vec![responsive]);
     assert!(engine.set_columns(Some(81)).dirty.is_empty(), "unchanged value dirties nothing");
     assert_eq!(engine.set_dark(Some(true)).dirty, vec![dark]);
-    assert!(engine.set_reduced_motion(Some(true)).dirty.is_empty());
+    assert_eq!(engine.set_reduced_motion(Some(true)).dirty.len(), 0);
     assert_eq!(
         engine.set_container_columns(node(2), Some(30)).expect("columns").dirty,
         vec![sized]
     );
-    assert!(engine.set_container_columns(node(1), Some(10)).expect("columns").dirty.is_empty());
+    assert_eq!(engine.set_container_columns(node(1), Some(10)).expect("columns").dirty.len(), 0);
     let mut e = ConditionNodeEvidence::new();
     e.set_attribute(Ns::Data, "x", "1").expect("attr");
     assert_eq!(engine.set_evidence(node(3), e).expect("set").dirty, vec![attr]);
     let mut e = ConditionNodeEvidence::new();
     e.set_attribute(Ns::Data, "y", "1").expect("attr");
     e.set_attribute(Ns::Data, "x", "1").expect("attr");
-    assert!(engine.set_evidence(node(3), e).expect("unrelated attribute").dirty.is_empty());
+    assert_eq!(engine.set_evidence(node(3), e).expect("unrelated attribute").dirty.len(), 0);
 }
 
 #[test]

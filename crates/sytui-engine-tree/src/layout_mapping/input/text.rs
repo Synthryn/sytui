@@ -189,7 +189,7 @@ pub(crate) fn display_size(styles: &BTreeMap<String, PropertyValue>) -> u32 {
 }
 
 /// CSS pixels of base text (`text-base`, and text with no size), drawn at the cell's own size.
-const BASE_FONT_PX: i64 = 16;
+const BASE_FONT_PX: f32 = 16.0;
 /// Glyph growth per CSS pixel above base: `text-xl` (20px) stays 1.2x so its ink fits the row.
 const GLYPH_GROWTH_PER_PX: f32 = 0.05;
 
@@ -199,15 +199,15 @@ const GLYPH_GROWTH_PER_PX: f32 = 0.05;
 pub(crate) fn glyph_scale(styles: &BTreeMap<String, PropertyValue>) -> f32 {
     let size = display_size(styles);
     if size > 1 {
-        return size as f32;
+        return f32::from(u8::try_from(size).unwrap_or(1));
     }
     match styles.get("fontPx") {
         Some(PropertyValue::Integer(px)) => {
-            let px = (*px).clamp(1, 23);
+            let px = f32::from(u8::try_from((*px).clamp(1, 23)).unwrap_or(1));
             if px <= BASE_FONT_PX {
-                px as f32 / BASE_FONT_PX as f32
+                px / BASE_FONT_PX
             } else {
-                1.0 + (px - BASE_FONT_PX) as f32 * GLYPH_GROWTH_PER_PX
+                1.0 + (px - BASE_FONT_PX) * GLYPH_GROWTH_PER_PX
             }
         }
         _ => 1.0,

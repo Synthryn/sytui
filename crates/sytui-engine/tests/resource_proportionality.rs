@@ -181,10 +181,10 @@ fn representative_scene_has_bounded_output_and_resources() {
         )
         .expect("idle frame");
 
-    assert!(!first.graphics().resources().is_empty());
+    assert_ne!(first.graphics().resources(), []);
     assert!(idle.is_noop());
     assert_eq!(idle.ansi().bytes().len(), MAX_IDLE_OUTPUT_BYTES);
-    assert!(idle.graphics().damage().is_empty());
+    assert_eq!(idle.graphics().damage(), []);
     assert!(first.graphics().damage().len() <= MAX_LOCALIZED_DAMAGE_REGIONS);
     assert_eq!(engine.render_cache_stats().hits, 1);
 

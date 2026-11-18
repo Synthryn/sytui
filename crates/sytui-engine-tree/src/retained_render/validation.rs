@@ -156,7 +156,7 @@ pub(super) fn computed_style(
         },
     )
     .map_err(style_error)?;
-    let chain = node.resolved_filter.as_deref().map(parse_chain).unwrap_or_default();
+    let chain = node.resolved_filter.as_deref().map_or_default(parse_chain);
     let background = filter_paint_color(
         if inherits_background(node) {
             inherited_background
@@ -377,7 +377,7 @@ fn style_length(
             // layout resolves; paint asks the same resolver.
             let Some((kind @ ("cells" | "percent" | "fraction"), raw)) = value.split_once(':')
             else {
-                return lengths.length(property, key, axis).map_err(length_error);
+                return lengths.length(property, key, axis).map_err(|error| length_error(&error));
             };
             let value =
                 raw.parse::<u32>().map_err(|_| invalid_style(key, "auto or kind:value length"))?;
@@ -428,13 +428,13 @@ fn style_padding_edge(
             u32::try_from(*value).map_err(|_| invalid_style(class_key, "a non-negative integer"))
         }
         Some(property @ PropertyValue::Text(_)) => {
-            lengths.cells(property, class_key, axis).map_err(length_error)
+            lengths.cells(property, class_key, axis).map_err(|error| length_error(&error))
         }
         Some(_) => Err(invalid_style(class_key, "a non-negative integer or a length")),
     }
 }
 
-fn length_error(error: crate::layout_mapping::LayoutMappingError) -> FramePipelineError {
+fn length_error(error: &crate::layout_mapping::LayoutMappingError) -> FramePipelineError {
     FramePipelineError::Engine(EngineError::invalid_input(error.to_string()))
 }
 
@@ -504,7 +504,7 @@ fn style_border_edge(
             u32::try_from(*value).map_err(|_| invalid_style(class_key, "a non-negative integer"))
         }
         Some(property @ PropertyValue::Text(_)) => {
-            lengths.border_width(property, class_key, axis).map_err(length_error)
+            lengths.border_width(property, class_key, axis).map_err(|error| length_error(&error))
         }
         Some(_) => Err(invalid_style(class_key, "a non-negative integer or a length")),
     }
@@ -652,7 +652,7 @@ fn style_shadow(
 /// The shadow layers after the first (which the style IR holds), top layer first, with the
 /// node's `filter` applied to their colours.
 pub(super) fn extra_shadows(node: &crate::node::RetainedNode) -> Vec<(StyleShadowValue, bool)> {
-    let chain = node.resolved_filter.as_deref().map(parse_chain).unwrap_or_default();
+    let chain = node.resolved_filter.as_deref().map_or_default(parse_chain);
     SHADOW_KEYS[1..]
         .iter()
         .map_while(|(key, inset)| {
@@ -715,7 +715,7 @@ pub(super) fn gradient_line(
     // endpoints of a line through a half-cell centre would then split them by one cell.
     let (dx, dy) = direction.unit_vector(width, height);
     let (dx, dy) = (snap_zero(dx), snap_zero(dy));
-    let half = (width * dx.abs() + height * dy.abs()) / 2.0;
+    let half = f64::midpoint(width * dx.abs(), height * dy.abs());
     let center_x = f64::from(bounds.x) + width / 2.0;
     let center_y = f64::from(bounds.y) + height / 2.0;
     #[expect(

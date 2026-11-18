@@ -55,7 +55,7 @@ fn spare_capacity_counts_actual_allocation_not_length() {
 #[test]
 fn owned_names_with_excess_string_capacity_are_counted() {
     let mut inspection = sample();
-    assert!(!inspection.properties.is_empty());
+    assert_ne!(inspection.properties.len(), 0);
     let before = inspection.checked_heap_bytes().expect("before");
     let name = &mut inspection.properties[0].name;
     let old = name.capacity();

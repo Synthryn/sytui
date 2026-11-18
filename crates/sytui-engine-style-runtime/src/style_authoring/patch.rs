@@ -226,6 +226,10 @@ pub(super) fn emphasis(value: StyleAuthoringValue<'_>) -> AuthoringResult<u8> {
     Ok(flags)
 }
 
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "decoded values are consumed once at each call site, like the other field readers"
+)]
 pub(super) fn opacity(value: StyleAuthoringValue<'_>) -> AuthoringResult<i64> {
     let StyleAuthoringValue::Number(value) = value else {
         return Err(AuthoringError::invalid("opacity"));

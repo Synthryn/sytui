@@ -416,12 +416,12 @@ fn a_translucent_card_fades_its_text() {
             AnsiStyleTable::new().get(frame.screen().cell(cell.0, cell.1).expect("cell").style());
         assert!(style.conceal, "{cell:?}: the image draws the glyph");
         assert_eq!(style.background, AnsiColor::TrueColor { red, green, blue }, "{cell:?}");
-        let (shown, fill, full) =
+        let (shown, fill, whole) =
             (ink(cell, fill)[1], mix(fill, ROOT, CARD_ALPHA)[1], mix(colour, ROOT, CARD_ALPHA)[1]);
         assert!(shown.abs_diff(fill) > 64, "{cell:?}: ink {shown} reads on {fill}");
         assert!(
-            shown.abs_diff(fill) <= full.abs_diff(fill) + 2,
-            "{cell:?}: ink {shown}, not {full}"
+            shown.abs_diff(fill) <= whole.abs_diff(fill) + 2,
+            "{cell:?}: ink {shown}, not {whole}"
         );
     }
 }

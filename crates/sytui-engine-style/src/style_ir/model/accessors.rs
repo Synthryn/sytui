@@ -172,7 +172,7 @@ impl StyleIR {
                             out.insert(
                                 retained_name,
                                 retained_extra_value(entry.name(), value)?,
-                                super::super::lowering::computed(property),
+                                &super::super::lowering::computed(property),
                             );
                         }
                         let Some(value) = (match (entry.name(), value) {
@@ -211,7 +211,7 @@ impl StyleIR {
                 }
             };
             let attribution = out.attribute_main(entry.name(), property);
-            out.insert(retained_name, value, attribution);
+            out.insert(retained_name, value, &attribution);
         }
         if let Some(disabled) = catalog.get_by_name(crate::STYLE_CORE_NAMESPACE, "disabled")
             && properties.clone().any(|property| property == disabled.id())
@@ -220,7 +220,7 @@ impl StyleIR {
             out.insert(
                 "pointerEvents",
                 PropertyValue::Text(retained_text("none")?),
-                super::super::lowering::computed(disabled.id()),
+                &super::super::lowering::computed(disabled.id()),
             );
         }
         Self::compose_stop_gradient(catalog, &computed, &properties, color_depth, &mut out)?;
@@ -240,7 +240,7 @@ impl StyleIR {
             out.insert(
                 "borderWidthsExplicit",
                 PropertyValue::Bool(true),
-                super::super::lowering::Attribution::unknown(),
+                &super::super::lowering::Attribution::unknown(),
             );
             let widths = self.paint().border().widths();
             for (name, value, field) in [
@@ -250,7 +250,7 @@ impl StyleIR {
                 ("borderLeftWidth", widths.left, LoweredField::BorderLeft),
             ] {
                 let attribution = out.attribute_field(field, StyleAssignmentCause::Computed);
-                out.insert(name, PropertyValue::Integer(i64::from(value)), attribution);
+                out.insert(name, PropertyValue::Integer(i64::from(value)), &attribution);
             }
         }
 
@@ -267,7 +267,7 @@ impl StyleIR {
             out.insert(
                 "emphasis",
                 PropertyValue::Text(retained_text(&text)?),
-                super::super::lowering::emphasis(contributors),
+                &super::super::lowering::emphasis(contributors),
             );
         }
         Ok(out.into_styles())

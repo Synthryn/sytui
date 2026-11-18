@@ -65,7 +65,8 @@ fn project_inner(
         }
     }
     budget.reserve(gradient_bytes.checked_add(DIAGNOSTIC_SCRATCH).ok_or_else(overflow)?)?;
-    let mut style = StyleIR::lower_cascade_values(catalog, cascade).map_err(projection_error)?;
+    let mut style = StyleIR::lower_cascade_values(catalog, cascade)
+        .map_err(|error| projection_error(&error))?;
     let grow = catalog
         .get_by_name(crate::STYLE_CORE_NAMESPACE, "flex-grow")
         .filter(|entry| {
@@ -109,7 +110,7 @@ fn project_inner(
     budget.reserve(output_bound.checked_add(scratch).ok_or_else(overflow)?)?;
     let styles = style
         .retained_styles(catalog, |property| cascade.value(property), properties, depth)
-        .map_err(projection_error)?;
+        .map_err(|error| projection_error(&error))?;
     let held = retained_bytes(&styles, text_bound)?;
     if held > output_bound {
         return Err(EngineError::internal("retained projection exceeded its admitted bound"));
@@ -167,7 +168,7 @@ fn map_storage_bytes(entries: usize) -> Option<usize> {
     btree_entry_bytes::<String, PropertyValue>()?.checked_mul(entries.div_ceil(5))
 }
 
-fn projection_error(error: super::StyleError) -> EngineError {
+fn projection_error(error: &super::StyleError) -> EngineError {
     EngineError::invalid_input(error.to_string())
 }
 fn overflow() -> EngineError {

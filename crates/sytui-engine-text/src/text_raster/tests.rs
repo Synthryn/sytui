@@ -88,7 +88,7 @@ fn ligature_cluster_maps_two_source_graphemes_to_one_glyph() {
         with.caret_x(2).expect("interior"),
         with.caret_x(3).expect("end"),
     );
-    assert!((mid - (start + end) / 2.0).abs() < 0.01);
+    assert!((mid - f32::midpoint(start, end)).abs() < 0.01);
     assert_eq!(with.byte_at_x(mid + 0.2), 2);
     assert_eq!(with.text_between(start + 0.1, end - 0.1), "->");
     // Selecting only the first half of the ligature yields the first scalar.
@@ -109,8 +109,8 @@ fn combining_sequence_is_one_selectable_grapheme() {
     assert!(shaped.caret_x(3).is_some());
     assert_eq!(shaped.text_between(0.0, shaped.caret_x(3).expect("x") + 0.1), "e\u{301}");
     // A search for the bare base or the bare mark must not split the grapheme.
-    assert!(shaped.find("e").is_empty());
-    assert!(shaped.find("\u{301}").is_empty());
+    assert_eq!(shaped.find("e").len(), 0);
+    assert_eq!(shaped.find("\u{301}").len(), 0);
     let hits = shaped.find("e\u{301}");
     assert_eq!(hits.len(), 1);
     assert_eq!(hits[0].bytes, 0..3);
@@ -171,7 +171,7 @@ fn arabic_is_shaped_right_to_left_with_maps_into_the_source() {
     let mut system = FontSystem::new();
     let text = "سلام";
     let shaped = shape(&mut system, text, &FontRequest::sans(), 20.0);
-    assert!(!shaped.glyphs().is_empty());
+    assert_ne!(shaped.glyphs().len(), 0);
     // Contextual shaping: glyph count differs from scalar count or forms differ,
     // but every glyph still maps into the source.
     for glyph in shaped.glyphs() {

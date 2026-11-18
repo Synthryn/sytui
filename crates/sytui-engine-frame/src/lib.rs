@@ -10,11 +10,23 @@ mod render;
 mod render_cache;
 mod screen;
 
-use sytui_engine_core::*;
-use sytui_engine_graphics::*;
-use sytui_engine_layout::*;
-use sytui_engine_paint::*;
-use sytui_engine_text::*;
+use sytui_engine_core::{EngineError, EngineResult, RichStyleMeasure, Span, Stage};
+use sytui_engine_graphics::{
+    CrossPlaneClipMask, CrossPlaneClipResult, CrossPlaneClipVisibility,
+    CrossPlaneLogicalVisibility, GraphicsFramePlan, GraphicsFramePlanError, PixelGeometryIdentity,
+    RgbaSurface, cell_span_fits, intersect_interaction_rects, intersect_layout_rects,
+};
+use sytui_engine_layout::{InteractionRect, LayoutRect, LayoutWorkStats, MAX_HIT_REGIONS};
+use sytui_engine_paint::{
+    CornerRadii, Gradient, GradientShape, GradientStop, Image, PaintClip, PaintClipShape,
+    PaintClipSpace, PaintColor, PaintIR, PaintNode, PaintPoint, PaintRect, PaintTransform,
+    PaletteColor, Path, PathCap, PathCommand, PathFillRule, PathJoin, Shadow, style_color,
+};
+use sytui_engine_text::{
+    CellRole, CellSpan, CursorLocation, GlyphId, MAX_LINE_COLUMNS, MAX_TEXT_BUFFER_BYTES,
+    MAX_TEXT_CELLS, MAX_TEXT_ROWS, RasterText, TextCell, TextFrame, TextRunError, TextStyle,
+    UnicodeProfile, default_unicode_profile,
+};
 
 pub use committed_frame::{CommittedFrame, FramePipelineError, FramePipelineOptions, FrameWarning};
 pub use compositor::{

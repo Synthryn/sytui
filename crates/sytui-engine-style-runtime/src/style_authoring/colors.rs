@@ -71,7 +71,7 @@ impl<'a> Colors<'a> {
         }
         if mode == Mode::Rich || !self.has_source(name)? {
             if let Some(value) = color::terminal(name) {
-                return self.lower(value);
+                return self.lower(&value);
             }
             if mode == Mode::Scalar {
                 return semantic_name(name, budget);
@@ -283,12 +283,12 @@ impl<'a> Colors<'a> {
                     return Err(AuthoringError::invalid("scalar theme color"));
                 };
                 if let Some(color) = color::terminal(&value) {
-                    self.lower(color)
+                    self.lower(&color)
                 } else {
                     Ok(StyleValue::SemanticColor(StyleSemanticColor::Token(value)))
                 }
             } else {
-                self.lower(resolved)
+                self.lower(&resolved)
             }
         })();
         let retained = result
@@ -306,7 +306,7 @@ impl<'a> Colors<'a> {
         budget: &mut RichStyleScope<'_, '_>,
     ) -> AuthoringResult<StyleValue> {
         if let Some(value) = color::terminal(value) {
-            self.lower(value)
+            self.lower(&value)
         } else {
             semantic_name(value, budget)
         }
@@ -316,7 +316,7 @@ impl<'a> Colors<'a> {
         style_value(crate::lower_color(value.into(), self.depth))
     }
 
-    fn lower(&self, value: StyleValue) -> AuthoringResult<StyleValue> {
+    fn lower(&self, value: &StyleValue) -> AuthoringResult<StyleValue> {
         Ok(style_value(crate::lower_color(wire_color(value)?, self.depth)))
     }
 
@@ -346,7 +346,7 @@ impl<'a> Colors<'a> {
                     return Ok(Some(DefinitionValue::Text(target)));
                 }
                 if let Some(value) = color::terminal(target) {
-                    return Ok(Some(DefinitionValue::Color(wire_color(value)?)));
+                    return Ok(Some(DefinitionValue::Color(wire_color(&value)?)));
                 }
             }
             return Ok(Some(DefinitionValue::Reference(target)));
@@ -356,7 +356,7 @@ impl<'a> Colors<'a> {
                 return Ok(Some(DefinitionValue::Text(value)));
             }
             if let Some(value) = color::terminal(value) {
-                return Ok(Some(DefinitionValue::Color(wire_color(value)?)));
+                return Ok(Some(DefinitionValue::Color(wire_color(&value)?)));
             }
             if value == name
                 && let Some(value) = builtin(name)
@@ -369,7 +369,7 @@ impl<'a> Colors<'a> {
             return Ok(Some(DefinitionValue::Text(name)));
         }
         if let Some(value) = color::terminal(name) {
-            return Ok(Some(DefinitionValue::Color(wire_color(value)?)));
+            return Ok(Some(DefinitionValue::Color(wire_color(&value)?)));
         }
         Ok(builtin(name).map(DefinitionValue::Color))
     }
@@ -439,17 +439,17 @@ fn graph_bytes(values: &[Option<Definition<'_>>], root: &str) -> AuthoringResult
         .map_err(AuthoringError::from)
 }
 
-pub(super) fn wire_color(value: StyleValue) -> AuthoringResult<WireColor> {
+pub(super) fn wire_color(value: &StyleValue) -> AuthoringResult<WireColor> {
     match value {
-        StyleValue::Color(value) => Ok(value.into()),
+        StyleValue::Color(value) => Ok((*value).into()),
         StyleValue::SemanticColor(StyleSemanticColor::TerminalDefault) => {
             Ok(WireColor::TerminalDefault)
         }
         StyleValue::SemanticColor(StyleSemanticColor::Ansi16(index)) => {
-            Ok(WireColor::Ansi16(index))
+            Ok(WireColor::Ansi16(*index))
         }
         StyleValue::SemanticColor(StyleSemanticColor::Ansi256(index)) => {
-            Ok(WireColor::Ansi256(index))
+            Ok(WireColor::Ansi256(*index))
         }
         _ => Err(AuthoringError::invalid("resolved rich color")),
     }

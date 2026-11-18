@@ -224,7 +224,7 @@ impl super::StyleIR {
         styles.insert(
             "gradient",
             sytui_protocol::PropertyValue::Gradient(retained_gradient(gradient.as_ref(), depth)?),
-            super::lowering::composed(contributors),
+            &super::lowering::composed(contributors),
         );
         Ok(())
     }

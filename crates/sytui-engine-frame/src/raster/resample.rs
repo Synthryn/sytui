@@ -151,9 +151,9 @@ mod tests {
 
     fn mean_and_deviation(values: impl Iterator<Item = u8>) -> (f32, f32) {
         let values: Vec<f32> = values.map(f32::from).collect();
-        let mean = values.iter().sum::<f32>() / values.len() as f32;
-        let variance =
-            values.iter().map(|value| (value - mean).powi(2)).sum::<f32>() / values.len() as f32;
+        let count = f32::from(u16::try_from(values.len()).expect("sample count fits u16"));
+        let mean = values.iter().sum::<f32>() / count;
+        let variance = values.iter().map(|value| (value - mean).powi(2)).sum::<f32>() / count;
         (mean, variance.sqrt())
     }
 

@@ -417,9 +417,9 @@ fn selected_node_class_capture_is_opt_in_current_and_does_not_change_lowered_sty
     let capture = engine.style_class_capture().expect("captured on the next lowering");
     let class = capture.class().expect("class record");
     assert_eq!((capture.handle(), class.transaction()), (child, TransactionId::new(2).ok()));
-    let plan = class.projection_plan().expect("plan");
-    let projection = class.build_projection(plan).expect("projection");
-    assert_eq!(projection.checked_heap_bytes(), Some(plan.heap_bytes()));
+    let projection_plan = class.projection_plan().expect("plan");
+    let projection = class.build_projection(projection_plan).expect("projection");
+    assert_eq!(projection.checked_heap_bytes(), Some(projection_plan.heap_bytes()));
     assert!(
         class.assignments().entry("gap").is_some_and(sytui_engine::StyleAssignmentEntry::is_known)
     );

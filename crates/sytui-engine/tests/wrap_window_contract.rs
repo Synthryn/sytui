@@ -131,7 +131,7 @@ fn a_window_materializes_only_its_rows_for_a_maximum_size_text() {
     let tail = wrap_window(&text, request(columns, total - 2, 12), profile).expect("tail");
     assert_eq!(tail.rows.len(), 2);
     let past = wrap_window(&text, request(columns, total + 9, 12), profile).expect("past end");
-    assert!(past.rows.is_empty());
+    assert_eq!(past.rows.len(), 0);
     assert_eq!(past.total_rows, total);
 }
 

@@ -239,7 +239,7 @@ fn cell_route_paints_alt_or_the_author_fallback_and_never_blank() {
     ] {
         let mut engine = scene(&png(), Some("fill"), Some("Pic"), fallback);
         let frame = kitty(&mut engine, profile);
-        assert!(frame.graphics().placements().is_empty());
+        assert_eq!(frame.graphics().placements(), []);
         let text = plain(&frame);
         assert!(text.contains(expected), "{text:?}");
         assert!(absent.is_empty() || !text.contains(absent), "{text:?}");
@@ -258,12 +258,12 @@ fn corrupt_sources_degrade_to_alt_or_fallback_without_panicking() {
     for source in [vec![1, 2, 3], truncated, Vec::new()] {
         let mut engine = scene(&source, Some("fill"), Some("Bad"), None);
         let frame = kitty(&mut engine, RasterPromotionProfile::conservative());
-        assert!(frame.graphics().resources().is_empty());
+        assert_eq!(frame.graphics().resources(), []);
         assert!(plain(&frame).contains("Bad"));
 
         let mut engine = scene(&source, Some("fill"), Some("Bad"), Some("FB"));
         let frame = kitty(&mut engine, RasterPromotionProfile::conservative());
-        assert!(frame.graphics().resources().is_empty());
+        assert_eq!(frame.graphics().resources(), []);
         assert!(plain(&frame).contains("FB") && !plain(&frame).contains("Bad"));
     }
 }
@@ -276,7 +276,7 @@ fn diagnostics_flag_only_undecodable_image_sources() {
     };
     let mut truncated = png();
     truncated.truncate(20);
-    assert!(codes(&png()).is_empty());
+    assert_eq!(codes(&png()).len(), 0);
     for source in [vec![1, 2, 3], truncated, Vec::new()] {
         assert_eq!(codes(&source), ["SYTUI_IMAGE_DECODE_FAILED"]);
     }

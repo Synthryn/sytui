@@ -50,7 +50,7 @@ fn all_original_channels_reach_the_canonical_retained_bridge() {
     ]);
     let node_bytes = root_packet(
         1,
-        record(vec![
+        &record(vec![
             ("recipe", text("panel")),
             ("conditions", list(&[text("compact")])),
             (
@@ -107,7 +107,7 @@ fn rich_none_and_removed_source_are_distinct_while_owners_overlap() {
     let theme = decode_style_authoring(&theme_bytes).expect("theme");
     let rich_bytes = root_packet(
         1,
-        record(vec![(
+        &record(vec![(
             "style",
             record(vec![(
                 "paint",
@@ -139,19 +139,19 @@ fn rich_none_and_removed_source_are_distinct_while_owners_overlap() {
     );
     assert_eq!(output_only.held, 0);
     let none_bytes =
-        root_packet(1, record(vec![("utilities", text("[background-gradient:none]"))]));
+        root_packet(1, &record(vec![("utilities", text("[background-gradient:none]"))]));
     let none = decode_style_authoring(&none_bytes).expect("none source");
     let next = compile_style_authoring(&none, &theme, context, &mut quota).expect("explicit none");
     assert_eq!(next.styles().get("gradient"), Some(&PropertyValue::Gradient(None)));
     let invalid_bytes = root_packet(
         1,
-        record(vec![("style", record(vec![("paint", record(vec![("gradient", vec![1])]))]))]),
+        &record(vec![("style", record(vec![("paint", record(vec![("gradient", vec![1])]))]))]),
     );
     let invalid = decode_style_authoring(&invalid_bytes).expect("valid envelope, invalid gradient");
     let held = quota.held;
     compile_style_authoring(&invalid, &theme, context, &mut quota).unwrap_err();
     assert_eq!(quota.held, held, "rejection cannot retire existing output owners");
-    let empty_bytes = root_packet(1, record(vec![]));
+    let empty_bytes = root_packet(1, &record(vec![]));
     let empty = decode_style_authoring(&empty_bytes).expect("empty source");
     let removed =
         compile_style_authoring(&empty, &theme, context, &mut quota).expect("removed source");
@@ -177,7 +177,7 @@ fn growth_and_ascii_policy_preserve_final_authoring_semantics() {
     ] {
         let bytes = root_packet(
             1,
-            record(vec![
+            &record(vec![
                 ("utilities", text(utilities)),
                 ("style", record(vec![("glyphProfile", text("unicode"))])),
             ]),
@@ -212,7 +212,7 @@ fn growth_and_ascii_policy_preserve_final_authoring_semantics() {
 
 #[test]
 fn empty_source_does_not_skip_theme_admission_or_consume_style_owners() {
-    let node_bytes = root_packet(1, record(vec![]));
+    let node_bytes = root_packet(1, &record(vec![]));
     let node = decode_style_authoring(&node_bytes).expect("node");
     let theme_bytes = theme_packet(vec![]);
     let theme = decode_style_authoring(&theme_bytes).expect("theme");
@@ -233,7 +233,7 @@ fn empty_source_does_not_skip_theme_admission_or_consume_style_owners() {
 fn adaptive_theme_preferences_do_not_override_explicit_modes() {
     let node_bytes = root_packet(
         1,
-        record(vec![(
+        &record(vec![(
             "style",
             record(vec![("paint", record(vec![("foreground", text("brand"))]))]),
         )]),
@@ -277,7 +277,7 @@ fn adaptive_theme_preferences_do_not_override_explicit_modes() {
 
 #[test]
 fn terminal_named_alias_cycles_refuse_before_activation_or_monochrome_lowering() {
-    let node_bytes = root_packet(1, record(vec![("utilities", text("hover:fg-red"))]));
+    let node_bytes = root_packet(1, &record(vec![("utilities", text("hover:fg-red"))]));
     let node = decode_style_authoring(&node_bytes).expect("node");
     for (depth, active) in [("truecolor", false), ("truecolor", true), ("monochrome", true)] {
         let native = if active {

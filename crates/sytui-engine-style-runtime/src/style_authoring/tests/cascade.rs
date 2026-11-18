@@ -59,7 +59,7 @@ fn recipe_negation_never_promotes_unknown_or_stale_native_evidence() {
     };
     let conditions_packet = root_packet(
         1,
-        record(vec![("conditions", list(&[text("beta"), text("alpha"), text("alpha")]))]),
+        &record(vec![("conditions", list(&[text("beta"), text("alpha"), text("alpha")]))]),
     );
     let source = decode_style_authoring(&conditions_packet).expect("conditions packet");
     let conditions = super::super::node::Node::read(&source).expect("node").conditions;
@@ -363,7 +363,7 @@ fn typed_component_and_inline_patches_share_cascade_and_retained_projection() {
     };
     let component = mixed_component_patch();
     let inline = mixed_inline_patch();
-    let bytes = root_packet(1, record(vec![("componentVariant", component), ("style", inline)]));
+    let bytes = root_packet(1, &record(vec![("componentVariant", component), ("style", inline)]));
     let source = decode_style_authoring(&bytes).expect("source");
     let mut node = super::super::node::Node::read(&source).expect("node");
     let theme_bytes = theme_packet(vec![(
@@ -505,7 +505,7 @@ fn all_matching_recipe_variants_compact_before_component_and_inline_layers() {
         if inline {
             fields.push(("style", record(vec![("layout", record(vec![("width", cells(13.0))]))])));
         }
-        let node_bytes = root_packet(1, record(fields));
+        let node_bytes = root_packet(1, &record(fields));
         let node_source = decode_style_authoring(&node_bytes).expect("node source");
         let mut node = super::super::node::Node::read(&node_source).expect("node");
         let context = if observed {

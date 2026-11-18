@@ -179,6 +179,10 @@ impl Engine {
     ///
     /// # Errors
     /// Refuses quota exhaustion as an execution error, never a cell-fallback diagnostic.
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "public entry point; native-session callers hand over their per-frame options"
+    )]
     pub fn commit_frame_with_rich_budget(
         &mut self,
         options: FramePipelineOptions,

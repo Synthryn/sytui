@@ -115,7 +115,7 @@ fn repeated_headless_frame_is_a_deterministic_noop() {
     let second = engine.frame().expect("second");
     assert!(!first.is_noop());
     assert!(second.is_noop());
-    assert!(second.ansi().bytes().is_empty());
+    assert_eq!(second.ansi().bytes(), []);
 }
 
 #[test]

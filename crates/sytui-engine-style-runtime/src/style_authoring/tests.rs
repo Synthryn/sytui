@@ -37,7 +37,7 @@ fn record(mut values: Vec<(&str, Vec<u8>)>) -> Vec<u8> {
 fn list(values: &[Vec<u8>]) -> Vec<u8> {
     framed(5, values.len(), &values.concat())
 }
-fn root_packet(kind: u8, root: Vec<u8>) -> Vec<u8> {
+fn root_packet(kind: u8, root: &[u8]) -> Vec<u8> {
     let mut bytes = b"SYSA\x00\x00\x01\x00".to_vec();
     bytes.extend_from_slice(&[
         0xda, 0x41, 0xc3, 0x3d, 0x57, 0xcc, 0xf4, 0xa6, 0x11, 0xbd, 0x63, 0x7b, 0x60, 0xe1, 0x36,
@@ -45,11 +45,11 @@ fn root_packet(kind: u8, root: Vec<u8>) -> Vec<u8> {
         0x02, 0xfa,
     ]);
     bytes.push(kind);
-    bytes.extend_from_slice(&root);
+    bytes.extend_from_slice(root);
     bytes
 }
 fn packet(patch: Vec<u8>) -> Vec<u8> {
-    root_packet(1, record(vec![("style", patch)]))
+    root_packet(1, &record(vec![("style", patch)]))
 }
 fn admit(bytes: &[u8]) -> Result<Patch<'_>, AuthoringError> {
     let source = decode_style_authoring(bytes)?;

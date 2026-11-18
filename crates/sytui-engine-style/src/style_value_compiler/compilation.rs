@@ -243,7 +243,7 @@ impl<'a> StyleValueCompiler<'a> {
             if !is_active {
                 declarations
                     .truncate(declaration_start, budget)
-                    .map_err(|error| budget_error(error, token.span(), None))?;
+                    .map_err(|error| budget_error(&error, token.span(), None))?;
                 self.slots.truncate(token_slot_start);
             }
         }
@@ -508,7 +508,7 @@ impl<'a> StyleValueCompiler<'a> {
                 let value = self.parse_value(entry, value, token.body_span())?;
                 compound
                     .push(entry.id(), value, token, budget)
-                    .map_err(|error| budget_error(error, token.span(), Some(entry.id())))?;
+                    .map_err(|error| budget_error(&error, token.span(), Some(entry.id())))?;
             }
             if compound.values.len() != expected_properties.len()
                 || compound
@@ -527,7 +527,7 @@ impl<'a> StyleValueCompiler<'a> {
             }
             declarations
                 .extend(compound, budget)
-                .map_err(|error| budget_error(error, token.span(), None))?;
+                .map_err(|error| budget_error(&error, token.span(), None))?;
             return Ok(());
         }
         if expand_compounds && body == "truncate" {
@@ -625,7 +625,7 @@ impl<'a> StyleValueCompiler<'a> {
         let value = self.parse_value(entry, raw, token.body_span())?;
         declarations
             .push(entry.id(), value, token, budget)
-            .map_err(|error| budget_error(error, token.span(), Some(entry.id())))?;
+            .map_err(|error| budget_error(&error, token.span(), Some(entry.id())))?;
         Ok(())
     }
 }

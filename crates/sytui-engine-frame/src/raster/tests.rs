@@ -1,5 +1,6 @@
 use super::*;
-use crate::{Gradient, RoundedRect, Shadow};
+use crate::{Gradient, Shadow};
+use sytui_engine_paint::RoundedRect;
 
 const WHITE: PaintColor = PaintColor::rgb(255, 255, 255);
 

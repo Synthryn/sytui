@@ -186,11 +186,11 @@ impl<'a> ModalFocusScene<'a> {
 /// Unused capacity is charged; admission and transitions never grow these buffers.
 #[derive(Debug, PartialEq, Eq)]
 pub struct ModalWorkspace {
-    node_index: Vec<u32>,
-    placement_index: Vec<u32>,
-    target_index: Vec<u32>,
-    live_graph_index: Vec<u32>,
-    candidate_graph_index: Vec<u32>,
+    nodes: Vec<u32>,
+    placements: Vec<u32>,
+    targets: Vec<u32>,
+    live_graph: Vec<u32>,
+    candidate_graph: Vec<u32>,
 }
 
 impl ModalWorkspace {
@@ -198,23 +198,19 @@ impl ModalWorkspace {
     /// The session must reserve these allocations even while policy work is idle.
     #[must_use]
     pub const fn new(
-        node_index: Vec<u32>,
-        placement_index: Vec<u32>,
-        target_index: Vec<u32>,
-        live_graph_index: Vec<u32>,
-        candidate_graph_index: Vec<u32>,
+        nodes: Vec<u32>,
+        placements: Vec<u32>,
+        targets: Vec<u32>,
+        live_graph: Vec<u32>,
+        candidate_graph: Vec<u32>,
     ) -> Self {
-        Self { node_index, placement_index, target_index, live_graph_index, candidate_graph_index }
+        Self { nodes, placements, targets, live_graph, candidate_graph }
     }
     fn storage(&self) -> Result<usize, ModalPolicyError> {
         let mut bytes = 0;
-        for buffer in [
-            &self.node_index,
-            &self.placement_index,
-            &self.target_index,
-            &self.live_graph_index,
-            &self.candidate_graph_index,
-        ] {
+        for buffer in
+            [&self.nodes, &self.placements, &self.targets, &self.live_graph, &self.candidate_graph]
+        {
             add_capacity::<u32>(&mut bytes, buffer.capacity())?;
         }
         Ok(bytes)
@@ -226,11 +222,11 @@ impl ModalWorkspace {
         next: usize,
     ) -> Result<(), ModalPolicyError> {
         for (required, capacity) in [
-            (scene.nodes.len(), self.node_index.capacity()),
-            (scene.placements.len(), self.placement_index.capacity()),
-            (scene.targets.len(), self.target_index.capacity()),
-            (old, self.live_graph_index.capacity()),
-            (next, self.candidate_graph_index.capacity()),
+            (scene.nodes.len(), self.nodes.capacity()),
+            (scene.placements.len(), self.placements.capacity()),
+            (scene.targets.len(), self.targets.capacity()),
+            (old, self.live_graph.capacity()),
+            (next, self.candidate_graph.capacity()),
         ] {
             if required > capacity {
                 return Err(ModalPolicyError::LimitExceeded);
@@ -281,14 +277,14 @@ impl ModalFocusPolicy {
         let table = ScopeTable::build(&policy.graph)?;
         let scene = SceneView::admit(
             scene,
-            &mut policy.workspace.node_index,
-            &mut policy.workspace.placement_index,
-            &mut policy.workspace.target_index,
+            &mut policy.workspace.nodes,
+            &mut policy.workspace.placements,
+            &mut policy.workspace.targets,
         )?;
         let graph = GraphView::admit(
             &policy.graph,
             &table,
-            &mut policy.workspace.live_graph_index,
+            &mut policy.workspace.live_graph,
             Some(&scene),
         )?;
         let active = table
@@ -351,15 +347,15 @@ impl ModalFocusPolicy {
         let next_table = ScopeTable::build(graph)?;
         let scene = SceneView::admit(
             scene,
-            &mut self.workspace.node_index,
-            &mut self.workspace.placement_index,
-            &mut self.workspace.target_index,
+            &mut self.workspace.nodes,
+            &mut self.workspace.placements,
+            &mut self.workspace.targets,
         )?;
-        GraphView::admit(&self.graph, &old_table, &mut self.workspace.live_graph_index, None)?;
+        GraphView::admit(&self.graph, &old_table, &mut self.workspace.live_graph, None)?;
         let next = GraphView::admit(
             graph,
             &next_table,
-            &mut self.workspace.candidate_graph_index,
+            &mut self.workspace.candidate_graph,
             Some(&scene),
         )?;
         validate_entries(&self.graph, &old_table, &self.stack[..self.stack_len])?;
@@ -434,11 +430,8 @@ impl ModalFocusPolicy {
         } else if let ModalOperation::Replace(graph) = operation {
             self.graph = graph;
         }
-        std::mem::swap(
-            &mut self.workspace.live_graph_index,
-            &mut self.workspace.candidate_graph_index,
-        );
-        self.workspace.candidate_graph_index.clear();
+        std::mem::swap(&mut self.workspace.live_graph, &mut self.workspace.candidate_graph);
+        self.workspace.candidate_graph.clear();
         self.active_scope = plan.active;
         self.focused_node = plan.focused;
         Ok(result)
@@ -618,12 +611,12 @@ impl ModalFocusPolicy {
             )?;
         }
         for n in [
-            scene.nodes.len().max(self.workspace.node_index.len()),
-            scene.placements.len().max(self.workspace.placement_index.len()),
-            scene.targets.len().max(self.workspace.target_index.len()),
-            old_nodes.max(self.workspace.live_graph_index.len()),
+            scene.nodes.len().max(self.workspace.nodes.len()),
+            scene.placements.len().max(self.workspace.placements.len()),
+            scene.targets.len().max(self.workspace.targets.len()),
+            old_nodes.max(self.workspace.live_graph.len()),
             (if operation.is_some() { next_nodes } else { 0 })
-                .max(self.workspace.candidate_graph_index.len()),
+                .max(self.workspace.candidate_graph.len()),
         ] {
             add(&mut refs, n)?;
         }

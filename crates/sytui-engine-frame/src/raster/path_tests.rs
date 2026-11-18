@@ -1,5 +1,6 @@
 use super::*;
-use crate::{Path, PathCap, PathCommand as C, PathFill, PathFillRule, PathJoin, PathStroke};
+use crate::{Path, PathCap, PathCommand as C, PathFillRule, PathJoin};
+use sytui_engine_paint::{PathFill, PathStroke};
 
 const WHITE: PaintColor = PaintColor::rgb(255, 255, 255);
 fn shape(commands: Vec<C>) -> Path {

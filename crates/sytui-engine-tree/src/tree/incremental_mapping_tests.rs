@@ -144,9 +144,9 @@ fn incremental_mapping_equals_full_mapping_over_random_mutations() {
             } else {
                 LayoutViewport { columns: 40, rows: 12 }
             };
-            let mapper = LayoutMapper::new(engine.state.layout_limits());
+            let layout_mapper = LayoutMapper::new(engine.state.layout_limits());
             let dirty = engine.state.layout_dirty_ids();
-            let (incremental, mapped) = mapper
+            let (incremental, mapped) = layout_mapper
                 .map_state_with_count(
                     &engine.state,
                     &BTreeMap::new(),
@@ -154,7 +154,7 @@ fn incremental_mapping_equals_full_mapping_over_random_mutations() {
                     engine.state.layout_cache.mapping_base(viewport, &dirty),
                 )
                 .expect("incremental mapping");
-            let (full, full_count) = mapper
+            let (full, full_count) = layout_mapper
                 .map_state_with_count(&engine.state, &BTreeMap::new(), viewport, None)
                 .expect("full mapping");
             assert_eq!(incremental, full, "seed {seed} step {step}");

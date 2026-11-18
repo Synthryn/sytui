@@ -147,7 +147,7 @@ impl Engine {
     pub fn clear_dirty(&mut self, handle: HostHandle, flags: DirtyFlags) -> EngineResult<()> {
         let id = self.state.require_handle(handle)?;
         self.state
-            .node_mut(&id)
+            .node_mut(id)
             .ok_or_else(|| EngineError::internal("validated node disappeared"))?
             .dirty
             .clear(flags);

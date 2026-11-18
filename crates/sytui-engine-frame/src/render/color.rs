@@ -1,4 +1,4 @@
-use super::*;
+use super::{AnsiColor, AnsiColorDepth, AnsiStyle};
 
 pub(super) fn style_sequence(style: AnsiStyle, depth: AnsiColorDepth) -> String {
     let mut codes = vec![String::from("0")];

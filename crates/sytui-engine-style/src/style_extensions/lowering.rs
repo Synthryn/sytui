@@ -577,7 +577,7 @@ impl<'a> Reader<'a> {
                     &self.bytes[self.cursor..],
                     MAX_STYLE_EXTENSION_VALUE_BYTES,
                 )
-                .map_err(rich_encoding_error)?;
+                .map_err(|error| rich_encoding_error(&error))?;
                 self.take(used)?;
                 Ok(StyleValue::Gradient(value))
             }
@@ -586,7 +586,7 @@ impl<'a> Reader<'a> {
                     &self.bytes[self.cursor..],
                     MAX_STYLE_EXTENSION_VALUE_BYTES,
                 )
-                .map_err(rich_encoding_error)?;
+                .map_err(|error| rich_encoding_error(&error))?;
                 self.take(used)?;
                 Ok(StyleValue::Shadow(value))
             }
@@ -623,7 +623,7 @@ pub(super) fn stable_digest(bytes: &[u8]) -> u64 {
     hash
 }
 
-fn rich_encoding_error(error: crate::StyleRegistryError) -> StyleExtensionError {
+fn rich_encoding_error(error: &crate::StyleRegistryError) -> StyleExtensionError {
     if error.kind() == crate::StyleRegistryErrorKind::LimitExceeded {
         StyleExtensionError::limit(error.to_string())
     } else {

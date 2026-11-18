@@ -86,6 +86,7 @@ pub struct Span;
 impl Span {
     /// A span that records nothing: the `perf-spans` feature is off.
     #[inline]
+    #[must_use]
     pub const fn start(_stage: Stage) -> Self {
         Self
     }

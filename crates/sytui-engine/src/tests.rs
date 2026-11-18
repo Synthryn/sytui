@@ -280,7 +280,7 @@ fn complete_mutation_batch_reparents_orders_and_updates_typed_state() {
         .expect("complete mutation batch applies");
 
     assert_eq!(engine.node(root).expect("root").children(), &[second, first]);
-    assert!(engine.node(first).expect("first").children().is_empty());
+    assert_eq!(engine.node(first).expect("first").children(), []);
     assert_eq!(engine.node(second).expect("second").children(), &[text_node]);
     assert_eq!(engine.node(text_node).expect("text").text(), Some("ello!"));
     assert_eq!(

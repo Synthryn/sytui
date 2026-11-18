@@ -101,8 +101,11 @@ pub(in super::super) fn context_clip_until(
     Ok(Some(chain))
 }
 
+/// Rectangle arithmetic cannot decide the visible bounds; the caller resolves a per-pixel mask.
+struct NotRectangular;
+
 /// The visible part of `bounds` when rectangle arithmetic alone decides it,
-/// else `None` (the caller then resolves a per-pixel mask).
+/// else [`NotRectangular`].
 ///
 /// That holds when every clip is an untransformed rectangle or a rounded
 /// rectangle whose arcs miss what is left of `bounds`. One rounded clip may
@@ -113,7 +116,7 @@ fn rectangular_visible_bounds(
     context: crate::PaintContextId,
     bounds: PaintRect,
     viewport: PaintRect,
-) -> Option<Option<PaintRect>> {
+) -> Result<Option<PaintRect>, NotRectangular> {
     let shapes = scope_shapes(order, context, None);
     let mut visible = intersect_rect(bounds, viewport);
     let mut rounded = Vec::new();
@@ -124,7 +127,7 @@ fn rectangular_visible_bounds(
                 if clip.transform() != crate::PaintTransform::identity()
                     || clip.space() != crate::PaintClipSpace::Local
                 {
-                    return None;
+                    return Err(NotRectangular);
                 }
                 match clip.shape() {
                     crate::PaintClipShape::Rect(rect) => rect,
@@ -132,13 +135,13 @@ fn rectangular_visible_bounds(
                         rounded.push((bounds, radii));
                         bounds
                     }
-                    crate::PaintClipShape::Empty => return Some(None),
+                    crate::PaintClipShape::Empty => return Ok(None),
                 }
             }
         };
         visible = visible.and_then(|rest| intersect_rect(rest, clip_bounds));
     }
-    let Some(rest) = visible else { return Some(None) };
+    let Some(rest) = visible else { return Ok(None) };
     let mut holding_corners = 0;
     for (clip_bounds, radii) in rounded {
         let mut whole = false;
@@ -146,12 +149,12 @@ fn rectangular_visible_bounds(
             match intersect_rect(square, rest) {
                 None => {}
                 Some(shared) if shared == square => whole = true,
-                Some(_) => return None,
+                Some(_) => return Err(NotRectangular),
             }
         }
         holding_corners += usize::from(whole);
     }
-    (holding_corners <= 1).then_some(Some(rest))
+    if holding_corners <= 1 { Ok(Some(rest)) } else { Err(NotRectangular) }
 }
 
 pub(in super::super) fn context_visible_bounds(
@@ -161,7 +164,7 @@ pub(in super::super) fn context_visible_bounds(
     viewport: PaintRect,
 ) -> Result<Option<PaintRect>, FramePipelineError> {
     let visible = intersect_rect(bounds, viewport);
-    if let Some(visible) = rectangular_visible_bounds(order, context, bounds, viewport) {
+    if let Ok(visible) = rectangular_visible_bounds(order, context, bounds, viewport) {
         return Ok(visible);
     }
     let Some(scope) = context_clip(order, context)? else { return Ok(visible) };

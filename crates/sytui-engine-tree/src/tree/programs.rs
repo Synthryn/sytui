@@ -103,7 +103,7 @@ impl EngineState {
             };
             let text =
                 self.program_eval.motion.glyph_text(node_id, current.as_deref(), shown.glyph);
-            let Some(node) = self.node_mut(&node_id) else { continue };
+            let Some(node) = self.node_mut(node_id) else { continue };
             let handle = node.handle;
             let mut flags = DirtyFlags::NONE;
             for (key, value) in shown.styles {
@@ -120,7 +120,7 @@ impl EngineState {
                 }
             }
             if let Some(text) = text {
-                node.text = text;
+                node.text = Some(text);
                 flags |= DirtyFlags::TEXT | DirtyFlags::LAYOUT | DirtyFlags::PAINT;
             }
             if flags == DirtyFlags::NONE {
@@ -258,7 +258,7 @@ impl EngineState {
         self.render_cache.clear();
         let revision = self.next_revision()?;
         for ((node_id, generation), flags) in pending_dirty {
-            if let Some(node) = self.node_mut(&node_id)
+            if let Some(node) = self.node_mut(node_id)
                 && node.handle.generation() == generation
             {
                 node.dirty.mark(flags, revision);

@@ -108,7 +108,7 @@ impl<'recorder> Lowering<'recorder> {
         }
     }
 
-    pub(super) fn insert(&mut self, name: &str, value: PropertyValue, attribution: Attribution) {
+    pub(super) fn insert(&mut self, name: &str, value: PropertyValue, attribution: &Attribution) {
         if let Some(recorder) = self.recorder.as_deref_mut() {
             recorder.record(
                 name,

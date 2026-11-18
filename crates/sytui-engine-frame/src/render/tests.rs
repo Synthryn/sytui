@@ -1,8 +1,11 @@
 use super::COMPACT_STYLE_MARKER;
+
 use crate::{
-    CompositeClip, LayoutRect, PaintSurface, TextLayoutOptions, TextRun, TextRunBuffer, TextStyle,
-    VisualLayer, compose, default_unicode_profile,
+    CompositeClip, LayoutRect, PaintSurface, TextStyle, VisualLayer, compose,
+    default_unicode_profile,
 };
+use sytui_engine_text::{TextLayoutOptions, TextRun, TextRunBuffer};
+
 fn frame(text: &str, columns: usize) -> crate::TextFrame {
     let run = TextRun::new(text, TextStyle::new(1)).expect("text run");
     TextRunBuffer::new(&[run], default_unicode_profile())

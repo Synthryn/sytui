@@ -151,7 +151,7 @@ fn unrelated_raster_resource_does_not_cover_an_opacity_text_group() {
             RasterPromotionProfile::conservative(),
         )
         .expect("unrelated shape rasterizes");
-    assert!(!baseline.graphics().resources().is_empty());
+    assert_ne!(baseline.graphics().resources(), []);
 
     let opacity = MutationBatch::new(
         CURRENT_PROTOCOL_REVISION,

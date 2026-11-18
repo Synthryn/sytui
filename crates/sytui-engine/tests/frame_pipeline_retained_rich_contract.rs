@@ -318,17 +318,17 @@ fn retained_commit_derives_graphics_from_the_current_layout() {
         .expect("graphics frame");
     assert_eq!(first.graphics().revision(), first.revision());
     assert!(first.graphics().paint().is_some());
-    assert!(!first.graphics().resources().is_empty());
+    assert_ne!(first.graphics().resources(), []);
     assert!(first.graphics().paint().is_some_and(|paint| {
         paint.native_text_sources().any(|(_, source)| source.copy() == "paint")
     }));
-    assert!(!first.graphics().damage().is_empty());
+    assert_ne!(first.graphics().damage(), []);
 
     let second = engine
         .commit_frame_with_pixel_geometry(FramePipelineOptions::new(4), geometry)
         .expect("unchanged graphics frame");
     assert_eq!(second.graphics().revision(), second.revision());
-    assert!(second.graphics().damage().is_empty());
+    assert_eq!(second.graphics().damage(), []);
 
     let update = MutationBatch::new(
         CURRENT_PROTOCOL_REVISION,
@@ -357,7 +357,7 @@ fn retained_commit_derives_graphics_from_the_current_layout() {
     let updated = engine
         .commit_frame_with_pixel_geometry(FramePipelineOptions::new(4), updated_geometry)
         .expect("updated graphics frame");
-    assert!(!updated.graphics().damage().is_empty());
+    assert_ne!(updated.graphics().damage(), []);
 }
 
 /// A 4x2 panel with a translucent gradient, a shadow, a radius and half opacity.
@@ -470,7 +470,7 @@ fn retained_rich_paint_without_text_reaches_bounded_raster_and_stable_cells() {
             .flat_map(|resource| resource.rgba().as_chunks::<4>().0)
             .any(|pixel| pixel[3] != 0)
     );
-    assert!(!frame.graphics().damage().is_empty());
+    assert_ne!(frame.graphics().damage(), []);
 
     let mut cell_engine = Engine::new();
     cell_engine.apply_batch(&batch).expect("cell batch applies");
@@ -553,7 +553,7 @@ fn retained_rich_raster_budget_rejects_combined_thin_groups_before_allocation() 
         )
         .expect("cell-safe budget fallback");
     assert!(frame.graphics().is_cell_only_fallback());
-    assert!(frame.graphics().resources().is_empty());
+    assert_eq!(frame.graphics().resources(), []);
     assert_eq!(frame.graphics().surface_count(), 0);
     assert_eq!(
         frame.graphics().fallback_error().expect("budget diagnostic").budget_limit(),

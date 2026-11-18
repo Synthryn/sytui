@@ -16,7 +16,7 @@ fn utility_alias_expansion_preserves_groups_prefixes_and_utf16_names() {
     let theme = super::super::theme::Theme::read(&theme_source).expect("theme");
     let node_bytes = root_packet(
         1,
-        record(vec![
+        &record(vec![
             ("classUtilities", text("hover:wide p-1")),
             ("utilities", list(&[text("p-3"), text(&unicode)])),
         ]),
@@ -55,7 +55,7 @@ fn alias_cycles_and_expansion_exhaustion_refund_partial_leaves() {
     let source = decode_style_authoring(&theme_bytes).expect("theme packet");
     let theme = super::super::theme::Theme::read(&source).expect("theme");
     for input in ["p-2 cycleA", "many p-2", "p-2 [unterminated"] {
-        let bytes = root_packet(1, record(vec![("classUtilities", text(input))]));
+        let bytes = root_packet(1, &record(vec![("classUtilities", text(input))]));
         let source = decode_style_authoring(&bytes).expect("node packet");
         let node = super::super::node::Node::read(&source).expect("node");
         let mut quota = Quota { held: 0, limit: 4 * 1024 * 1024 };
@@ -130,7 +130,7 @@ fn prepared_utilities_preserve_family_variant_and_group_precedence() {
     let theme = super::super::theme::Theme::read(&theme_source).expect("theme");
     let bytes = root_packet(
         1,
-        record(vec![
+        &record(vec![
             ("classUtilities", text("hover:p-2 p-4 p-1 focus:p-3 pt-9 hover:bold bold")),
             ("utilities", text("p-6")),
         ]),
@@ -175,7 +175,7 @@ fn responsive_utility_precedence_and_inactive_errors_remain_native() {
     let mut scope = crate::RichStyleScope::new(&mut parent);
     let bytes = root_packet(
         1,
-        record(vec![("utilities", text("max-sm:p-2 max-lg:p-4 p-1 sm:p-3 md:p-5"))]),
+        &record(vec![("utilities", text("max-sm:p-2 max-lg:p-4 p-1 sm:p-3 md:p-5"))]),
     );
     let source = decode_style_authoring(&bytes).expect("node packet");
     let node = super::super::node::Node::read(&source).expect("node");
@@ -194,7 +194,7 @@ fn responsive_utility_precedence_and_inactive_errors_remain_native() {
     let held = scope.checkpoint();
     drop(prepared);
     scope.release_after_drop(held).expect("prepared retirement");
-    let bytes = root_packet(1, record(vec![("utilities", text("p-2 hover:[private-unknown:1]"))]));
+    let bytes = root_packet(1, &record(vec![("utilities", text("p-2 hover:[private-unknown:1]"))]));
     let source = decode_style_authoring(&bytes).expect("node packet");
     let node = super::super::node::Node::read(&source).expect("node");
     let result = super::super::utility::prepare(&node, &theme, catalog, context, &mut scope);
@@ -215,7 +215,7 @@ fn prepared_unit_thresholds_use_numeric_order_and_native_evidence() {
     let context =
         StyleCacheContext::new().with_viewport(LayoutViewport { columns: 1000, rows: 24 }, 1);
     for utilities in ["min-900px:p-9 min-640px:p-6", "min-640px:p-6 min-900px:p-9"] {
-        let bytes = root_packet(1, record(vec![("utilities", text(utilities))]));
+        let bytes = root_packet(1, &record(vec![("utilities", text(utilities))]));
         let source = decode_style_authoring(&bytes).expect("node packet");
         let node = super::super::node::Node::read(&source).expect("node");
         let mut quota = Quota { held: 0, limit: 4 * 1024 * 1024 };
@@ -351,7 +351,7 @@ fn utility_execution_transfers_values_into_shared_cascade() {
     let theme = super::super::theme::Theme::read(&theme_source).expect("theme");
     let bytes = root_packet(
         1,
-        record(vec![
+        &record(vec![
             (
                 "classUtilities",
                 text(
@@ -444,7 +444,7 @@ fn axis_padding_utilities_beat_the_shorthand_in_either_class_order() {
     let property =
         |name| catalog.get_by_name(crate::STYLE_CORE_NAMESPACE, name).expect("property").id();
     for classes in ["col p-1 py-0", "py-0 col p-1", "py-0 px-3 p-1"] {
-        let bytes = root_packet(1, record(vec![("classUtilities", text(classes))]));
+        let bytes = root_packet(1, &record(vec![("classUtilities", text(classes))]));
         let source = decode_style_authoring(&bytes).expect("node packet");
         let node = super::super::node::Node::read(&source).expect("node");
         let mut quota = Quota { held: 0, limit: 4 * 1024 * 1024 };
@@ -500,7 +500,7 @@ fn pointer_events_utilities_reach_the_cascade() {
     for classes in
         ["pointer-events-none", "pointer-events-auto", "pointer-events-none pointer-events-auto"]
     {
-        let bytes = root_packet(1, record(vec![("classUtilities", text(classes))]));
+        let bytes = root_packet(1, &record(vec![("classUtilities", text(classes))]));
         let source = decode_style_authoring(&bytes).expect("node packet");
         let node = super::super::node::Node::read(&source).expect("node");
         let mut quota = Quota { held: 0, limit: 4 * 1024 * 1024 };
@@ -544,7 +544,7 @@ fn utility_execution_refuses_invalid_inactive_values_and_output_quota_exhaustion
         "hover:text-[brand]",
         "p-2",
     ] {
-        let bytes = root_packet(1, record(vec![("utilities", text(utilities))]));
+        let bytes = root_packet(1, &record(vec![("utilities", text(utilities))]));
         let source = decode_style_authoring(&bytes).expect("node packet");
         let node = super::super::node::Node::read(&source).expect("node");
         let mut quota = Quota { held: 0, limit: 4 * 1024 * 1024 };

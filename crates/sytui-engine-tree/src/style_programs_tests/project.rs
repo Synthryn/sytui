@@ -50,7 +50,7 @@ fn equal_corner_radii_collapse_to_the_shared_radius_and_full_clamps() {
     ];
     let projection = project_winners(md.iter());
     assert_eq!(projection.styles.get("radius"), Some(&PropertyValue::Integer(6)));
-    assert!(projection.unretained.is_empty());
+    assert_eq!(projection.unretained.len(), 0);
 
     // `rounded-t-lg` only rounds the top corners.
     let top = [
@@ -249,13 +249,13 @@ fn caret_color_retains_an_explicit_colour_and_nothing_for_currentcolor() {
     let explicit = declaration("caret-color", LoweredValue::Color(rgba(0xff, 0x88, 0x00, 255)));
     let projection = project_winners([&explicit].into_iter());
     assert_eq!(text(&projection, "caret-color").as_deref(), Some("truecolor:ff8800"));
-    assert!(projection.unretained.is_empty());
+    assert_eq!(projection.unretained.len(), 0);
 
     let current =
         declaration("caret-color", LoweredValue::Color(Color::CurrentColor { alpha: u8::MAX }));
     let projection = project_winners([&current].into_iter());
     assert!(!projection.styles.contains_key("caret-color"));
-    assert!(projection.unretained.is_empty());
+    assert_eq!(projection.unretained.len(), 0);
 }
 
 #[test]
@@ -271,7 +271,7 @@ fn outlines_retain_style_whole_pixel_width_signed_offset_and_explicit_colour() {
     assert_eq!(projection.styles.get("outline-width"), Some(&PropertyValue::Integer(2)));
     assert_eq!(projection.styles.get("outline-offset"), Some(&PropertyValue::Integer(-4)));
     assert_eq!(text(&projection, "outline-color").as_deref(), Some("truecolor:2b7fff"));
-    assert!(projection.unretained.is_empty());
+    assert_eq!(projection.unretained.len(), 0);
 
     // `currentcolor` is the default and retains nothing; a negative width is invalid.
     let current =
@@ -288,7 +288,7 @@ fn text_transform_is_retained_for_layout_and_paint() {
     let upper = declaration("text-transform", LoweredValue::Keyword("uppercase"));
     let projection = project_winners([&upper].into_iter());
     assert_eq!(text(&projection, "text-transform").as_deref(), Some("uppercase"));
-    assert!(projection.unretained.is_empty());
+    assert_eq!(projection.unretained.len(), 0);
 }
 
 #[test]
@@ -344,7 +344,7 @@ fn pointer_events_keywords_are_retained_for_hit_testing() {
     let winners = [declaration("pointer-events", LoweredValue::Keyword("none"))];
     let projection = project_winners(winners.iter());
     assert_eq!(text(&projection, "pointer-events").as_deref(), Some("none"));
-    assert!(projection.unretained.is_empty());
+    assert_eq!(projection.unretained.len(), 0);
 }
 
 /// The limitation ids a projection raises for declarations the page lists.
@@ -360,7 +360,10 @@ fn declarations_a_limitation_keeps_from_acting_raise_its_id() {
         limit_ids(&[declaration("text-shadow", LoweredValue::Shadows(vec![layer]))]),
         ["SYTUI_LIMIT_CELL_SHADOW_TEXT"]
     );
-    assert!(limit_ids(&[declaration("text-shadow", LoweredValue::Shadows(Vec::new()))]).is_empty());
+    assert_eq!(
+        limit_ids(&[declaration("text-shadow", LoweredValue::Shadows(Vec::new()))]).len(),
+        0
+    );
     assert_eq!(
         limit_ids(&[declaration("letter-spacing", px(1.0))]),
         ["SYTUI_LIMIT_CELL_TEXT_STYLE"]
@@ -375,8 +378,8 @@ fn declarations_a_limitation_keeps_from_acting_raise_its_id() {
     })));
     // A font size that needs the viewport is a limitation, not an unretained key.
     let projection = project_winners([declaration("font-size", viewport)].iter());
-    assert!(projection.unretained.is_empty());
+    assert_eq!(projection.unretained.len(), 0);
     assert_eq!(projection.limits[0].2.id, "SYTUI_LIMIT_ENGINE_FONT_SIZE_UNIT");
     // A size the engine resolves raises nothing.
-    assert!(limit_ids(&[declaration("font-size", px(24.0))]).is_empty());
+    assert_eq!(limit_ids(&[declaration("font-size", px(24.0))]).len(), 0);
 }

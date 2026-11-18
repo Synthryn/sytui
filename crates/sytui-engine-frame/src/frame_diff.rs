@@ -208,7 +208,7 @@ pub fn diff_frames(
     }
     collect_span_starts(next, &mut starts);
     // Each scan is already ordered, so the stable sort merges two runs.
-    starts.sort();
+    starts.sort_unstable();
     starts.dedup();
 
     let mut shifted_wide_span = false;

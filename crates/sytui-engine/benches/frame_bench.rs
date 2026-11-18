@@ -329,9 +329,9 @@ fn measure(
     let mut samples = Vec::with_capacity(frames);
     // The runtime commit edits a fork of the committed engine, which it keeps until the commit
     // lands; `SYTUI_BENCH_HOLD_CLONE` reproduces that fork per frame.
-    let hold = config::hold_clone();
+    let hold_clone = config::hold_clone();
     for index in 0..frames + WARMUP_FRAMES {
-        let held = hold.then(|| {
+        let held = hold_clone.then(|| {
             let mut fork = session.engine.fork_for_commit();
             std::mem::swap(&mut session.engine, &mut fork);
             fork

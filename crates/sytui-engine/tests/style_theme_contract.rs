@@ -62,7 +62,7 @@ fn late_bound_tokens_resolve_with_stable_dependencies() {
     let result = StyleThemeResolver::new(&registry, &theme).resolve_token(&token("panel"));
 
     assert_eq!(result.value(), Some(&StyleValue::Color(PaintColor::rgb(1, 2, 3))));
-    assert!(result.diagnostics().is_empty());
+    assert_eq!(result.diagnostics(), []);
     assert_eq!(result.token_chain(), &[token("panel"), token("surface")]);
     assert!(result.dependencies().contains(&token("panel")));
     assert!(result.dependencies().contains(&token("surface")));
@@ -331,7 +331,7 @@ fn nested_rich_theme_colors_preserve_identity_geometry_and_all_dependencies() {
                 .expect("resolved shadow")
         )))
     );
-    assert!(computed.diagnostics().is_empty());
+    assert_eq!(computed.diagnostics(), []);
     for name in ["surface", "accent", "palette", "shade"] {
         assert!(computed.dependencies().contains(&token(name)), "missing {name}");
     }

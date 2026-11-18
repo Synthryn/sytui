@@ -622,7 +622,7 @@ fn filters_lower_colour_functions_and_report_route_limited_effects() -> TestResu
     assert_eq!(set.diagnostics[0].reason.code(), "SYTUI_STYLE_ROUTE_LIMITED");
     // `drop-shadow()` is drawn (as a box shadow layer), so it is not route-limited.
     let set = lower(&[("filter", "drop-shadow(0 3px 3px rgb(0 0 0 / .12))")]);
-    assert!(set.diagnostics.is_empty());
+    assert_eq!(set.diagnostics.len(), 0);
     assert!(
         matches!(value(&set, "filter")?, LoweredValue::Filter(list) if list.drop_shadows.len() == 1)
     );
@@ -642,6 +642,6 @@ fn filters_lower_colour_functions_and_report_route_limited_effects() -> TestResu
             "{css}"
         );
     }
-    assert!(lower(&[("isolation", "isolate")]).diagnostics.is_empty());
+    assert_eq!(lower(&[("isolation", "isolate")]).diagnostics.len(), 0);
     Ok(())
 }

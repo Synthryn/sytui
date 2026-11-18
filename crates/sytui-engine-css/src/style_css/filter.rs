@@ -64,11 +64,8 @@ impl FilterList {
 /// Canonical retained text of a function chain.
 #[must_use]
 pub fn chain_text(functions: &[FilterFn]) -> String {
-    let mut out = String::new();
+    let mut parts = Vec::with_capacity(functions.len());
     for function in functions {
-        if !out.is_empty() {
-            out.push(' ');
-        }
         let (name, amount, unit) = match *function {
             FilterFn::Brightness(v) => ("brightness", v, ""),
             FilterFn::Contrast(v) => ("contrast", v, ""),
@@ -79,9 +76,9 @@ pub fn chain_text(functions: &[FilterFn]) -> String {
             FilterFn::Saturate(v) => ("saturate", v, ""),
             FilterFn::Sepia(v) => ("sepia", v, ""),
         };
-        out.push_str(&format!("{name}({amount}{unit})"));
+        parts.push(format!("{name}({amount}{unit})"));
     }
-    out
+    parts.join(" ")
 }
 
 /// Parse the retained text of a chain; unknown or malformed entries are skipped.
@@ -299,10 +296,10 @@ mod tests {
         let shadowed =
             parse_filter(&tokenize("drop-shadow(0 3px 3px rgb(0 0 0 / .12))").expect("t"))
                 .expect("f");
-        assert!(shadowed.limited.is_empty());
+        assert_eq!(shadowed.limited.len(), 0);
         assert_eq!([shadowed.drop_shadows[0].y, shadowed.drop_shadows[0].blur], [3.0, 3.0]);
         parse_filter(&tokenize("drop-shadow(0 3px 3px 2px red)").expect("t")).unwrap_err();
-        assert!(parse_filter(&tokenize("none").expect("t")).expect("f").functions.is_empty());
+        assert_eq!(parse_filter(&tokenize("none").expect("t")).expect("f").functions.len(), 0);
         parse_filter(&tokenize("brightness(-1)").expect("t")).unwrap_err();
     }
 }

@@ -71,8 +71,9 @@ fn reparenting_removes_stale_peer_dependency_edges() {
     index.set_state(source, StyleLocalVariantContext::new().with_focus(true)).expect("state");
     assert_eq!(index.evaluate(target).expect("evaluation").active_tokens(), &[true]);
     index.append(second_root, target).expect("reparent");
-    assert!(
-        index.dependents(source, Some(StyleRelationshipKind::Peer)).expect("dependents").is_empty()
+    assert_eq!(
+        index.dependents(source, Some(StyleRelationshipKind::Peer)).expect("dependents").len(),
+        0
     );
     assert_eq!(index.evaluate(target).expect("evaluation").active_tokens(), &[false]);
 }
@@ -112,11 +113,9 @@ fn edge_limit_rejects_program_before_reverse_index_mutation() {
         .set_program(target, program("peer-focus:bg-red peer-selected:bg-blue"))
         .expect_err("edge bound");
     assert_eq!(error.kind(), StyleRelationshipErrorKind::EdgeLimitExceeded);
-    assert!(
-        index
-            .dependents(first_peer, Some(StyleRelationshipKind::Peer))
-            .expect("dependents")
-            .is_empty()
+    assert_eq!(
+        index.dependents(first_peer, Some(StyleRelationshipKind::Peer)).expect("dependents").len(),
+        0
     );
     assert_eq!(index.evaluate(target).expect("evaluation").active_tokens(), &[]);
 }
@@ -141,11 +140,9 @@ fn edge_limit_rejects_reparent_before_topology_or_edges_change() {
     assert_eq!(error.kind(), StyleRelationshipErrorKind::EdgeLimitExceeded);
     assert_eq!(index.parent(target).expect("parent"), Some(first_root));
     assert_eq!(index.children(second_root).expect("children"), vec![first_peer, second_peer]);
-    assert!(
-        index
-            .dependents(first_peer, Some(StyleRelationshipKind::Peer))
-            .expect("dependents")
-            .is_empty()
+    assert_eq!(
+        index.dependents(first_peer, Some(StyleRelationshipKind::Peer)).expect("dependents").len(),
+        0
     );
     assert_eq!(index.evaluate(target).expect("evaluation").active_tokens(), &[false]);
 }

@@ -146,7 +146,7 @@ fn gamut_map(col: Col) -> [f64; 3] {
         return clipped;
     }
     while max - min > EPSILON {
-        let chroma = (min + max) / 2.0;
+        let chroma = f64::midpoint(min, max);
         let candidate = [origin[0], chroma, origin[2]];
         let candidate_rgb = lin_rgb_of(candidate);
         if min_in_gamut && in_gamut(candidate_rgb) {

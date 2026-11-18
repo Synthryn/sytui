@@ -9,7 +9,7 @@ use crate::{
 mod color;
 mod compact;
 mod encode;
-use color::*;
+use color::{ansi_patch_style, color_code, nearest_ansi16, nearest_ansi256, style_sequence};
 pub use compact::*;
 pub use encode::*;
 

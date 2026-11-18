@@ -116,6 +116,10 @@ impl Engine {
     ///
     /// Returns an error when retained nodes, overlays, or the viewport violate
     /// layout bounds.
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "public entry point; native-session callers hand over their overlay list"
+    )]
     pub fn layout_with_overlays(
         &mut self,
         viewport: LayoutViewport,

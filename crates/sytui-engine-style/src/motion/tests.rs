@@ -18,7 +18,7 @@ fn transition_compilation_is_deterministic_and_typed() {
     assert_eq!(first.timing().duration_ms(), 150);
     assert_eq!(first.timing().delay_ms(), 20);
     assert!(first.properties().iter().all(CompiledMotionProperty::is_interpolated));
-    assert!(first.diagnostics().is_empty());
+    assert_eq!(first.diagnostics(), []);
 }
 
 #[test]

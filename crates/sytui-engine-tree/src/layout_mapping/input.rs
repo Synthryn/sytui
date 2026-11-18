@@ -547,16 +547,16 @@ impl LayoutMapper {
                     })?;
                 }
                 "grid-template-columns" => {
-                    node.grid.columns = self.tracks(value, key, context, StyleUnitAxis::Width, containing_available, false)?;
+                    node.grid.columns = Self::tracks(value, key, context, StyleUnitAxis::Width, containing_available, false)?;
                 }
                 "grid-template-rows" => {
-                    node.grid.rows = self.tracks(value, key, context, StyleUnitAxis::Height, containing_available, false)?;
+                    node.grid.rows = Self::tracks(value, key, context, StyleUnitAxis::Height, containing_available, false)?;
                 }
                 "grid-auto-columns" => {
-                    node.grid.auto_columns = self.tracks(value, key, context, StyleUnitAxis::Width, containing_available, true)?;
+                    node.grid.auto_columns = Self::tracks(value, key, context, StyleUnitAxis::Width, containing_available, true)?;
                 }
                 "grid-auto-rows" => {
-                    node.grid.auto_rows = self.tracks(value, key, context, StyleUnitAxis::Height, containing_available, true)?;
+                    node.grid.auto_rows = Self::tracks(value, key, context, StyleUnitAxis::Height, containing_available, true)?;
                 }
                 "grid-auto-flow" => node.grid.flow = lowered::parse_flow(text_of(value, key)?)?,
                 "grid-column-start" | "grid-column-end" | "grid-row-start" | "grid-row-end" => {

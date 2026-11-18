@@ -1,4 +1,4 @@
-use super::*;
+use super::{Arc, CellRole, CellSpan, Deref, DerefMut, GlyphId, HashMap, TextStyle, fmt};
 
 /// A cell retained by a [`ScreenBuffer`].
 ///

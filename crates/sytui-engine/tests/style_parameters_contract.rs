@@ -128,7 +128,7 @@ fn non_winning_slot_updates_do_not_invalidate_computed_properties() {
     let invalidation = program.update_parameters(&batch).expect("update");
 
     assert_eq!(invalidation.parameters(), &[id]);
-    assert!(invalidation.properties().is_empty());
+    assert_eq!(invalidation.properties(), []);
     assert_eq!(
         program.value(property("background-color")),
         Some(&StyleValue::SemanticColor(sytui_engine::StyleSemanticColor::Ansi16(1)))

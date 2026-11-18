@@ -556,7 +556,7 @@ mod tests {
             assert!(!super::is_supported_profile(forged));
             assert_eq!(forged.cell_width("a"), 0);
             let value = segment_utf8_at(b"\t", forged, 0);
-            assert!(value.clusters().is_empty());
+            assert_eq!(value.clusters().len(), 0);
             assert_eq!(value.profile(), DEFAULT_UNICODE_PROFILE);
             let error = super::try_segment_utf8(b"\t", forged).expect_err("forged profile");
             assert!(error.is_profile_invalid());

@@ -157,7 +157,7 @@ fn inward_shadow_does_not_lift_the_ancestor_clip_from_its_body() {
     )
     .expect("inward shadow batch");
     let frame = commit_kitty_frame(&batch, 4, 4);
-    assert!(!frame.graphics().placements().is_empty());
+    assert_ne!(frame.graphics().placements(), []);
     for placement in frame.graphics().placements() {
         let visible = placement.visible_destination().expect("visible placement");
         assert!(
@@ -331,7 +331,7 @@ fn graphics_budget_rejection_falls_back_to_unfaded_cells_for_opacity() {
             budget,
         )
         .expect("a raster budget rejection falls back to unfaded cells");
-    assert!(frame.graphics().resources().is_empty());
+    assert_eq!(frame.graphics().resources(), []);
     assert_eq!(frame.screen().text_at(0, 0), Some("p"));
     let [warning] = frame.warnings() else { panic!("{:?}", frame.warnings()) };
     assert_eq!(warning.code(), "SYTUI_STYLE_UNSUPPORTED_PROPERTY");
@@ -449,7 +449,7 @@ fn typed_rich_values_preserve_palette_geometry_and_removal_damage() {
                 .any(|node| matches!(node, PaintNode::Gradient(_))),
             has_gradient
         );
-        assert!(!frame.graphics().damage().is_empty());
+        assert_ne!(frame.graphics().damage(), []);
     }
     engine
         .apply_batch(

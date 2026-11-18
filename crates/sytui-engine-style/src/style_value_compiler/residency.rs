@@ -112,7 +112,7 @@ fn overflow() -> EngineError {
 }
 
 pub(super) fn budget_error(
-    error: EngineError,
+    error: &EngineError,
     span: crate::ByteSpan,
     property: Option<StylePropertyId>,
 ) -> super::model::StyleValueCompileError {
@@ -141,10 +141,10 @@ impl super::compilation::StyleValueCompiler<'_> {
         let retained = match &result {
             Ok(value) => value
                 .rich_style_bytes(RichStyleMeasure::Resident)
-                .ok_or_else(|| budget_error(overflow(), parsed.span(), None))?,
+                .ok_or_else(|| budget_error(&overflow(), parsed.span(), None))?,
             Err(_) => 0,
         };
-        scope.finish(retained).map_err(|error| budget_error(error, parsed.span(), None))?;
+        scope.finish(retained).map_err(|error| budget_error(&error, parsed.span(), None))?;
         result
     }
 }

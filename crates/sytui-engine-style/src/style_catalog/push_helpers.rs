@@ -358,7 +358,8 @@ pub(super) fn json_string(value: &str) -> String {
             '\r' => output.push_str("\\r"),
             '\t' => output.push_str("\\t"),
             character if character.is_control() => {
-                output.push_str(&format!("\\u{:04x}", u32::from(character)));
+                let escape = format!("\\u{:04x}", u32::from(character));
+                output.push_str(&escape);
             }
             character => output.push(character),
         }

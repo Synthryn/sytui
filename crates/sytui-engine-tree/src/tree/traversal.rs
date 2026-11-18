@@ -172,7 +172,7 @@ impl EngineState {
         let mut node = RetainedNode::new(handle, kind, text.map(str::to_owned));
         node.parent = Some(parent_id);
         self.nodes.insert(handle.node(), std::sync::Arc::new(node));
-        self.node_mut(&parent.node())
+        self.node_mut(parent.node())
             .ok_or_else(|| EngineError::internal("validated parent disappeared"))?
             .children
             .push(handle.node());
@@ -212,17 +212,17 @@ impl EngineState {
             return Ok(false);
         }
         if let Some(old_parent) = old_parent {
-            self.node_mut(&old_parent)
+            self.node_mut(old_parent)
                 .ok_or_else(|| EngineError::internal("retained parent disappeared"))?
                 .children
                 .retain(|id| *id != child_id);
         } else {
             self.detached.remove(&child_id);
         }
-        self.node_mut(&child_id)
+        self.node_mut(child_id)
             .ok_or_else(|| EngineError::internal("validated child disappeared"))?
             .parent = Some(parent_id);
-        self.node_mut(&parent_id)
+        self.node_mut(parent_id)
             .ok_or_else(|| EngineError::internal("validated parent disappeared"))?
             .children
             .push(child_id);
@@ -247,11 +247,11 @@ impl EngineState {
         let mut subtree = Vec::new();
         self.collect_subtree(child_id, &mut subtree)?;
         self.hit_test.remove_nodes(&subtree);
-        self.node_mut(&parent_id)
+        self.node_mut(parent_id)
             .ok_or_else(|| EngineError::internal("validated parent disappeared"))?
             .children
             .retain(|id| *id != child_id);
-        self.node_mut(&child_id)
+        self.node_mut(child_id)
             .ok_or_else(|| EngineError::internal("validated child disappeared"))?
             .parent = None;
         self.detached.insert(child_id);
@@ -270,7 +270,7 @@ impl EngineState {
             .ok_or_else(|| EngineError::internal("validated node disappeared"))?
             .parent;
         if let Some(parent) = parent {
-            self.node_mut(&parent)
+            self.node_mut(parent)
                 .ok_or_else(|| EngineError::internal("retained parent disappeared"))?
                 .children
                 .retain(|child| *child != id);
@@ -373,7 +373,7 @@ impl EngineState {
             return Ok(false);
         }
         if let Some(old_parent) = old_parent {
-            self.node_mut(&old_parent)
+            self.node_mut(old_parent)
                 .ok_or_else(|| EngineError::internal("retained parent disappeared"))?
                 .children
                 .retain(|id| *id != child_id);
@@ -385,11 +385,11 @@ impl EngineState {
             .get(&parent_id)
             .and_then(|node| node.children.iter().position(|id| *id == before_id))
             .ok_or_else(|| EngineError::internal("before node disappeared from parent"))?;
-        self.node_mut(&parent_id)
+        self.node_mut(parent_id)
             .ok_or_else(|| EngineError::internal("retained parent disappeared"))?
             .children
             .insert(before_index, child_id);
-        self.node_mut(&child_id)
+        self.node_mut(child_id)
             .ok_or_else(|| EngineError::internal("validated child disappeared"))?
             .parent = Some(parent_id);
         Ok(true)

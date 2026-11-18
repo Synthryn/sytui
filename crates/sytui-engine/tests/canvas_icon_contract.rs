@@ -344,7 +344,7 @@ fn icon_without_a_drawable_foreground_stays_on_cells_and_an_rgb_one_is_raster_ow
     properties.push(foreground("truecolor:ff0000"));
     let mut engine = scene(properties, false);
     let frame = pixels(&mut engine);
-    assert!(!frame.graphics().placements().is_empty());
+    assert_ne!(frame.graphics().placements(), []);
     assert!(inked(&frame));
     assert!(!plain(&frame).contains("LABEL"));
 }
@@ -363,13 +363,13 @@ fn canvas_of_undrawable_shapes_keeps_its_summary_and_a_mixed_canvas_is_promoted(
     let bytes = sytui_engine::canvas_path::encode(&[clear.clone(), clear.clone()]).expect("encode");
     let mut engine = scene(canvas(&bytes), false);
     let frame = pixels(&mut engine);
-    assert!(frame.graphics().placements().is_empty());
+    assert_eq!(frame.graphics().placements(), []);
     assert!(plain(&frame).contains("SUMMARY"));
 
     let bytes = sytui_engine::canvas_path::encode(&[clear, red]).expect("encode");
     let mut engine = scene(canvas(&bytes), false);
     let frame = pixels(&mut engine);
-    assert!(!frame.graphics().placements().is_empty());
+    assert_ne!(frame.graphics().placements(), []);
     assert!(inked(&frame));
     assert!(!plain(&frame).contains("SUMMARY"));
 }
