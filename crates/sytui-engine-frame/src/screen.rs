@@ -480,6 +480,29 @@ impl ScreenBuffer {
         Ok(())
     }
 
+    /// Give a cell without a background `background`, keeping its glyph.
+    pub(crate) fn fill_missing_background_at(
+        &mut self,
+        row: usize,
+        column: usize,
+        background: TextStyle,
+    ) -> Result<(), ScreenBufferError> {
+        let index = self.checked_index(row, column)?;
+        let cell = &mut self.storage.cells[index];
+        let style = crate::render::inherit_compact_background(cell.style, background);
+        if style == cell.style {
+            return Ok(());
+        }
+        cell.style = style;
+        if let Some(id) = cell.glyph
+            && let Some(slot) = self.storage.glyph_indexes.get(&id).copied()
+            && let Some(glyph) = self.storage.glyphs.get_mut(slot).and_then(Option::as_mut)
+        {
+            glyph.style = style;
+        }
+        Ok(())
+    }
+
     pub(crate) fn write_empty_style_at(
         &mut self,
         row: usize,

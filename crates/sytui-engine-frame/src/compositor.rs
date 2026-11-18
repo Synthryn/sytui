@@ -488,7 +488,15 @@ pub fn compose(
     let mut cursor = None;
     for (position, index) in order.into_iter().enumerate() {
         let surface = &surfaces[index];
-        if surface.veil.is_some() || (surface.is_empty() && surface.background.is_none()) {
+        if let Some(veil) = surface.veil {
+            if veil.background {
+                let above: Vec<Veil> =
+                    veils.iter().filter(|(at, _)| *at > position).map(|(_, veil)| *veil).collect();
+                fill_missing_background(&mut screen, veil, &above)?;
+            }
+            continue;
+        }
+        if surface.is_empty() && surface.background.is_none() {
             continue;
         }
         if !surface.is_positioned()
@@ -601,6 +609,38 @@ fn surface_cursor_location(
         && (shown_at(surface_cursor.column())
             || (past_end && shown_at(surface_cursor.column() - 1))))
     .then_some(translated_cursor)
+}
+
+/// Give the cells under a background veil that still have no background the veil's own color:
+/// the fill shows over the terminal default, and the page glyphs painted before it stay.
+fn fill_missing_background(
+    screen: &mut ScreenBuffer,
+    veil: Veil,
+    above: &[Veil],
+) -> Result<(), ScreenBufferError> {
+    let (red, green, blue) = veil.color;
+    let fill = crate::render::compact_rgb_style(red, green, blue, true, veil.depth);
+    for row in 0..screen.rows() {
+        for column in 0..screen.columns() {
+            if !veil.covers(row, column) {
+                continue;
+            }
+            let style = above
+                .iter()
+                .filter(|above| above.background && above.covers(row, column))
+                .fold(fill, |style, above| {
+                    crate::render::fade_compact_style(
+                        style,
+                        above.color,
+                        above.alpha,
+                        above.depth,
+                        true,
+                    )
+                });
+            screen.fill_missing_background_at(row, column, style)?;
+        }
+    }
+    Ok(())
 }
 
 fn paint_background(

@@ -373,7 +373,7 @@ const PAGE_BACKGROUND: &str = "truecolor:204060";
 
 /// A page of text on a flat background under a modal scrim: a view with no radius, the shape
 /// a modal's translucent backdrop lowers to.
-fn page_under_scrim() -> Engine {
+fn page_under_scrim(background: bool) -> Engine {
     let (root, page, scrim) = (handle(1), handle(2), handle(SCRIM));
     let mut mutations = vec![
         Mutation::CreateRoot { handle: root },
@@ -381,11 +381,13 @@ fn page_under_scrim() -> Engine {
         Mutation::CreateView { handle: scrim, parent: root },
         label(page, &"X".repeat(usize::from(COLUMNS) * usize::from(ROWS))),
         style(page, "foreground", text(PAGE_TEXT)),
-        style(root, "background", text(PAGE_BACKGROUND)),
         style(scrim, "background", text("#00000080")),
         Mutation::Append { parent: root, child: page },
         Mutation::Append { parent: root, child: scrim },
     ];
+    if background {
+        mutations.push(style(root, "background", text(PAGE_BACKGROUND)));
+    }
     mutations.extend(size(root, i64::from(COLUMNS), i64::from(ROWS)));
     mutations.extend(size(page, i64::from(COLUMNS), i64::from(ROWS)));
     mutations.extend(size(scrim, 1, 1));
@@ -407,7 +409,7 @@ fn scrim_overlay() -> Vec<LayoutOverlay> {
 /// dimmed the backgrounds a second time and wiped the page text.
 #[test]
 fn a_scrim_dims_page_text_and_leaves_the_cell_backgrounds_to_its_image() {
-    let mut engine = page_under_scrim();
+    let mut engine = page_under_scrim(true);
     let closed = frame(&mut engine, Vec::new());
     let open = frame(&mut engine, scrim_overlay());
     assert_eq!(open.graphics().placements().len(), 1, "the scrim is one image");
@@ -433,7 +435,7 @@ fn a_scrim_dims_page_text_and_leaves_the_cell_backgrounds_to_its_image() {
 /// glyph colour and the cell background are blended toward the scrim colour.
 #[test]
 fn a_scrim_on_the_cell_route_dims_page_glyphs_and_backgrounds() {
-    let mut engine = page_under_scrim();
+    let mut engine = page_under_scrim(true);
     engine
         .layout_with_overlays(
             LayoutViewport { columns: u32::from(COLUMNS), rows: u32::from(ROWS) },
@@ -446,4 +448,22 @@ fn a_scrim_on_the_cell_route_dims_page_glyphs_and_backgrounds() {
     let style = AnsiStyleTable::new().get(open.screen().cell(4, 20).expect("cell").style());
     assert_eq!(style.foreground, AnsiColor::TrueColor { red: 100, green: 50, blue: 30 });
     assert_eq!(style.background, AnsiColor::TrueColor { red: 16, green: 32, blue: 48 });
+}
+
+/// Over the terminal default background the translucent fill still shows its colour, and the
+/// page glyphs stay, faded.
+#[test]
+fn a_scrim_over_no_background_on_the_cell_route_colours_the_cells_and_keeps_the_glyphs() {
+    let mut engine = page_under_scrim(false);
+    engine
+        .layout_with_overlays(
+            LayoutViewport { columns: u32::from(COLUMNS), rows: u32::from(ROWS) },
+            scrim_overlay(),
+        )
+        .expect("layout");
+    let open = engine.commit_frame(COLUMNS).expect("cell frame");
+    assert_eq!(open.screen().text_at(4, 20), Some("X"), "the page text stays in the cells");
+    let style = AnsiStyleTable::new().get(open.screen().cell(4, 20).expect("cell").style());
+    assert_eq!(style.foreground, AnsiColor::TrueColor { red: 100, green: 50, blue: 30 });
+    assert_eq!(style.background, AnsiColor::TrueColor { red: 0, green: 0, blue: 0 });
 }
