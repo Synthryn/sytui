@@ -21,6 +21,7 @@ use crate::{
 
 mod image;
 mod path;
+mod resample;
 mod shadow;
 use shadow::{finish_shadow_mask, padded_shadow_mask};
 
