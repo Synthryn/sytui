@@ -112,14 +112,12 @@
     },
     {
       // These adopt the latest value into a ref while rendering on purpose: the dependency stamp of
-      // a collection source, the selection manager a memoised item acts through, and the model a
-      // windowed list's callbacks read. Each is read by code that runs before an effect could
-      // publish it (the collection build, a render of the item, a layout event), so an effect-time
-      // write would hand it a stale value.
+      // a collection source and the selection manager a memoised item acts through. Each is read
+      // by code that runs before an effect could publish it (the collection build, a render of
+      // the item), so an effect-time write would hand it a stale value.
       "files": [
         "**/src/components/shared/collections/source.ts",
-        "**/src/components/shared/list-collection.ts",
-        "**/src/components/shared/virtualizer/virtualizer.ts"
+        "**/src/components/shared/list-collection.ts"
       ],
       "rules": { "react/refs": "off" }
     },

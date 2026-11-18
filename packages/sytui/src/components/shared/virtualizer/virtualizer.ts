@@ -13,12 +13,14 @@ import {
 import type { Collection, Key, Node } from "react-stately";
 import { logEvent } from "../../../logging.ts";
 import type { DirectHandle, LayoutEvent } from "../events.ts";
+import { useEvent } from "../utils.ts";
 import type { ItemLayout } from "../collections/index.ts";
 import {
   ListLayout,
   MAX_VIRTUAL_ROWS,
   OVERSCAN_PAGES,
   type ListLayoutOptions,
+  Viewport,
   type VirtualModel,
   type VirtualView,
 } from "./layouts.ts";
@@ -124,56 +126,51 @@ export function useVirtualCollection<T>(
   const { rowHeight, headingHeight, padding } =
     options.layoutOptions ?? context?.layoutOptions ?? {};
   const { collection } = options;
-  const lastModel = useRef<VirtualModel<T> | undefined>(undefined);
+  // One viewport object outlives every model: a rebuilt model keeps the window the host reported.
+  const [viewportRows] = useState(() => new Viewport());
   const model = useMemo(() => {
     const next = new LayoutClass({ rowHeight, headingHeight, padding }).build(collection);
-    if (lastModel.current !== undefined) next.visible = lastModel.current.visible;
+    next.visible = viewportRows;
     return next;
-  }, [LayoutClass, rowHeight, headingHeight, padding, collection]);
-  lastModel.current = model;
+  }, [LayoutClass, rowHeight, headingHeight, padding, collection, viewportRows]);
   const [range, setRange] = useState<Range>({ start: 0, end: FIRST_FRAME_ROWS, rows: 0 });
   const handle = useRef<DirectHandle | null>(null);
-  const live = useRef(model);
-  live.current = model;
 
-  const follow = useCallback((top: number, rows: number): void => {
-    live.current.visible = { top, rows };
-    const margin = Math.ceil(rows * OVERSCAN_PAGES);
-    setRange((previous) =>
-      previous.rows === rows && previous.start <= top && previous.end >= top + rows
-        ? previous
-        : {
-            start: Math.max(0, top - margin),
-            end: top + rows + margin,
-            rows,
-          },
-    );
-  }, []);
-  const scrollToRow = useCallback(
-    (row: number): void => {
-      const { rows } = live.current.visible;
-      const target = Math.max(0, Math.min(Math.trunc(row), live.current.reachable - rows));
-      handle.current?.scrollTo(target);
-      follow(target, rows);
+  const follow = useCallback(
+    (top: number, rows: number): void => {
+      viewportRows.report(top, rows);
+      const margin = Math.ceil(rows * OVERSCAN_PAGES);
+      setRange((previous) =>
+        previous.rows === rows && previous.start <= top && previous.end >= top + rows
+          ? previous
+          : {
+              start: Math.max(0, top - margin),
+              end: top + rows + margin,
+              rows,
+            },
+      );
     },
-    [follow],
+    [viewportRows],
   );
+  const scrollToRow = useEvent((row: number): void => {
+    const { rows } = viewportRows;
+    const target = Math.max(0, Math.min(Math.trunc(row), model.reachable - rows));
+    handle.current?.scrollTo(target);
+    follow(target, rows);
+  });
   /** A key asked for before the viewport was measured: the first layout scrolls to it. */
   const pendingKey = useRef<Key | null>(null);
-  const scrollToKey = useCallback(
-    (key: Key): boolean => {
-      const position = live.current.positionOf(key);
-      if (position === null) return false;
-      const { top, rows } = live.current.visible;
-      if (rows === 0) pendingKey.current = key;
-      else if (position.y < top) scrollToRow(position.y);
-      else if (position.y + position.height > top + rows) {
-        scrollToRow(position.y + position.height - rows);
-      }
-      return true;
-    },
-    [scrollToRow],
-  );
+  const scrollToKey = useEvent((key: Key): boolean => {
+    const position = model.positionOf(key);
+    if (position === null) return false;
+    const { top, rows } = viewportRows;
+    if (rows === 0) pendingKey.current = key;
+    else if (position.y < top) scrollToRow(position.y);
+    else if (position.y + position.height > top + rows) {
+      scrollToRow(position.y + position.height - rows);
+    }
+    return true;
+  });
   const scrollProps = useMemo<VirtualScrollProps>(
     () => ({
       ref: (node) => {
@@ -190,9 +187,8 @@ export function useVirtualCollection<T>(
     [follow, scrollToKey],
   );
   const viewport = useCallback(() => {
-    const { top, rows } = live.current.visible;
-    return { row: top, rows };
-  }, []);
+    return { row: viewportRows.top, rows: viewportRows.rows };
+  }, [viewportRows]);
 
   if (model.contentHeight > MAX_VIRTUAL_ROWS && !warned.has(model)) {
     warned.add(model);

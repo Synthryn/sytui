@@ -36,6 +36,17 @@ export interface VirtualView<T = unknown> {
 const whole = (value: number | undefined, fallback: number, min: number): number =>
   value === undefined || !Number.isFinite(value) ? fallback : Math.max(min, Math.trunc(value));
 
+/** The viewport the host last reported; it outlives the models built while it scrolls. */
+export class Viewport {
+  top = 0;
+  rows = 0;
+
+  report(top: number, rows: number): void {
+    this.top = top;
+    this.rows = rows;
+  }
+}
+
 /** The geometry of a collection under a layout: row positions in O(log n), the mounted window in O(window). */
 export class VirtualModel<T = unknown> implements ItemLayout {
   /** First row past the last item, before the bottom padding. */
@@ -48,7 +59,7 @@ export class VirtualModel<T = unknown> implements ItemLayout {
   readonly #padding: number;
   readonly #collection: Collection<Node<T>>;
   /** The viewport as the owner knows it; `getVisibleRect` reports it. */
-  visible = { top: 0, rows: 0 };
+  visible = new Viewport();
   /** Rows of content, whatever the cap. */
   readonly contentHeight: number;
   /** Rows of content that can be reached. */
