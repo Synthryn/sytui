@@ -359,10 +359,13 @@ process.stdout.write(JSON.stringify({
     );
   });
 
+  // Package-manager bin shims export NODE_PATH, which the producer refuses before any other check.
+  const { NODE_PATH: _shimNodePath, ...producerEnvironment } = process.env;
+
   it("rejects an undeclared platform before invoking cargo", () => {
     const result = spawnSync(process.execPath, [BUILD_SCRIPT], {
       cwd: PACKAGE_ROOT,
-      env: { ...process.env, SYTUI_NATIVE_CELL: "freebsd-x64" },
+      env: { ...producerEnvironment, SYTUI_NATIVE_CELL: "freebsd-x64" },
       encoding: "utf8",
     });
     expect(result.status).toBe(1);
@@ -374,7 +377,7 @@ process.stdout.write(JSON.stringify({
     (jobs) => {
       const result = spawnSync(process.execPath, [BUILD_SCRIPT, "--cargo-jobs", jobs], {
         cwd: PACKAGE_ROOT,
-        env: process.env,
+        env: producerEnvironment,
         encoding: "utf8",
       });
       expect(result.status).toBe(1);
@@ -388,7 +391,7 @@ process.stdout.write(JSON.stringify({
     const result = spawnSync(
       process.execPath,
       [BUILD_SCRIPT, "--verify-reproducible", "--cargo-jobs", "5"],
-      { cwd: PACKAGE_ROOT, env: process.env, encoding: "utf8" },
+      { cwd: PACKAGE_ROOT, env: producerEnvironment, encoding: "utf8" },
     );
     expect(result.status).toBe(1);
     expect(`${result.stdout}\n${result.stderr}`).toContain(
