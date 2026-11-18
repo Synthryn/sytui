@@ -18,12 +18,6 @@ impl TerminalRouteCapabilities {
         }
     }
 
-    /// Alias for [`Self::intersect`] using noun-style terminology.
-    #[must_use]
-    pub fn intersection(&self, other: &Self, session_generation: u64) -> Self {
-        self.intersect(other, session_generation)
-    }
-
     /// Disable graphics while retaining the hop's cell-terminal capabilities.
     #[must_use]
     pub fn without_graphics(mut self) -> Self {

@@ -21,7 +21,7 @@ fn retained_catalog_parity_preserves_author_intent() {
     let retained = style
         .retained_styles(
             catalog,
-            |property| program.computed().value(property),
+            |property| program.computed().get(property),
             properties.iter().copied(),
             crate::StyleColorDepth::TrueColor,
         )
@@ -42,7 +42,7 @@ fn retained_catalog_parity_preserves_author_intent() {
         );
     }
     let opacity = catalog.get_by_name(crate::STYLE_CORE_NAMESPACE, "opacity").expect("opacity");
-    let canonical = program.computed().value(opacity.id()).expect("canonical opacity");
+    let canonical = program.computed().get(opacity.id()).expect("canonical opacity");
     assert_eq!(canonical, &crate::StyleValue::FixedPoint { raw: 500, scale: 3 });
     let registry = crate::StyleRegistry::new(
         crate::CURRENT_STYLE_REGISTRY_REVISION,
@@ -92,7 +92,7 @@ fn explicit_normal_emphasis_clears_a_previous_nonempty_retained_value() {
             style
                 .retained_styles(
                     catalog,
-                    |property| program.computed().value(property),
+                    |property| program.computed().get(property),
                     properties.iter().copied(),
                     crate::StyleColorDepth::TrueColor,
                 )
@@ -142,14 +142,14 @@ fn typed_terminal_colors_survive_raw_values_cascade_and_retained_projection() {
         let retained = style
             .retained_styles(
                 catalog,
-                |property| program.computed().value(property),
+                |property| program.computed().get(property),
                 properties.iter().copied(),
                 crate::StyleColorDepth::TrueColor,
             )
             .expect("retained");
         for (name, key, color, spelling) in expected {
             let id = catalog.get_by_name(crate::STYLE_CORE_NAMESPACE, name).expect("property").id();
-            assert_eq!(program.computed().value(id), Some(&StyleValue::SemanticColor(color)));
+            assert_eq!(program.computed().get(id), Some(&StyleValue::SemanticColor(color)));
             assert!(
                 matches!(retained.get(key), Some(PropertyValue::Text(value)) if value.as_str() == spelling),
                 "{key}: {retained:?}"
@@ -195,7 +195,7 @@ fn retained_compound_effects_respect_source_winners_and_final_safety() {
         let retained = style
             .retained_styles(
                 catalog,
-                |property| program.computed().value(property),
+                |property| program.computed().get(property),
                 properties.iter().copied(),
                 crate::StyleColorDepth::TrueColor,
             )

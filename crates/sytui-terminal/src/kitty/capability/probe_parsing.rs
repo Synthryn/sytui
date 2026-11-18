@@ -19,16 +19,6 @@ pub fn parse_kitty_reply(record: &TerminalInputEvent) -> Result<KittyProbeReply,
     parse_payload(id, payload)
 }
 
-/// Compatibility spelling for [`parse_kitty_reply`].
-///
-/// # Errors
-///
-/// Returns the same error as [`parse_kitty_reply`].
-pub fn parse_kitty_graphics_reply(
-    record: &TerminalInputEvent,
-) -> Result<KittyProbeReply, KittyProbeError> {
-    parse_kitty_reply(record)
-}
 
 /// Parse the bounded payload from an already-correlated KGP reply.
 ///

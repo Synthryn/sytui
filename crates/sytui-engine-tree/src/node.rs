@@ -97,12 +97,6 @@ impl NodeSnapshot {
     pub const fn dirty(&self) -> DirtyState {
         self.dirty
     }
-
-    /// Alias for [`Self::dirty`].
-    #[must_use]
-    pub const fn invalidation(&self) -> DirtyState {
-        self.dirty()
-    }
 }
 
 /// Borrowed read-only view of one node in a retained scene traversal.

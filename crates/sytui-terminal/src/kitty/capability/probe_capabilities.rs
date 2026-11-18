@@ -15,14 +15,8 @@ pub struct KittyProbeCapabilities {
     pub generation: ProbeGeneration,
 }
 
-/// Compatibility spelling for a projected Kitty capability result.
-pub type KittyGraphicsCapabilities = KittyProbeCapabilities;
 
-/// Compatibility spelling for the high-level one-shot result.
-pub type KittyProbeResult = KittyProbeStatus;
 
-/// Compatibility spelling for the high-level one-shot result.
-pub type KittyGraphicsProbeResult = KittyProbeStatus;
 
 impl KittyProbeCapabilities {
     /// Build the conservative disabled result for a generation and route.
@@ -141,11 +135,6 @@ impl KittyProbeCapabilities {
         self.encoding.supports_encoding(GraphicsEncoding::RawRgba)
     }
 
-    /// Compatibility spelling for [`Self::supports_rgba`].
-    #[must_use]
-    pub const fn supports_raw_rgba(&self) -> bool {
-        self.supports_rgba()
-    }
 
     /// Return whether the exact direct transfer was proven.
     #[must_use]

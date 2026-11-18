@@ -321,7 +321,7 @@ fn malformed_and_eof_input_do_not_poison_the_next_feed() {
 
     let mut parser = ChildVtParser::new();
     parser.feed(b"\x1b[");
-    let eof = parser.finish();
+    let eof = parser.end_of_stream();
     assert_eq!(eof.diagnostics[0].kind, ChildVtDiagnosticKind::Truncated);
     assert_eq!(
         parser.feed(b"after").operations,

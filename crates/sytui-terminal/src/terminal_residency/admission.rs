@@ -156,19 +156,6 @@ impl TerminalImageResidencyLedger {
         self.upload(resource, format)
     }
 
-    /// Compatibility spelling for [`Self::upload`].
-    ///
-    /// # Errors
-    ///
-    /// Returns the same errors as [`Self::upload`].
-    pub fn ensure(
-        &mut self,
-        resource: GraphicsResourceKey,
-        format: KittyFormat,
-    ) -> Result<TerminalImageResidency, TerminalImageResidencyError> {
-        self.upload(resource, format)
-    }
-
     fn check_upload_generation(
         &self,
         resource: GraphicsResourceKey,

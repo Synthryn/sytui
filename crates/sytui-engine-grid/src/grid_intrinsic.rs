@@ -154,13 +154,6 @@ impl GridIntrinsicContribution {
     }
 }
 
-/// Compatibility spelling for a content contribution.
-pub type GridContentContribution = GridIntrinsicContribution;
-/// Compatibility spelling for a track contribution.
-pub type GridTrackContribution = GridIntrinsicContribution;
-/// Compatibility spelling for an intrinsic measurement result.
-pub type GridIntrinsicMeasurement = GridIntrinsicContribution;
-
 /// Stable key used by [`GridIntrinsicCache`].
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct GridIntrinsicCacheKey {
@@ -177,9 +170,6 @@ impl GridIntrinsicCacheKey {
         Self { item, constraints }
     }
 }
-
-/// Compatibility spelling for the intrinsic cache key.
-pub type GridIntrinsicKey = GridIntrinsicCacheKey;
 
 /// Limits enforced before intrinsic measurement or grid arithmetic.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -363,9 +353,6 @@ where
         self(item, constraints)
     }
 }
-
-/// Compatibility spelling for the measurement hook.
-pub use GridIntrinsicMeasurer as GridIntrinsicMeasure;
 
 /// Observable result counters for the latest solve.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -573,22 +560,6 @@ impl GridIntrinsicPlanner {
         self.resolve_plan(&expanded, contributions, available, gap)
     }
 
-    /// Alias for [`Self::plan`] using the conventional solver spelling.
-    ///
-    /// # Errors
-    ///
-    /// Returns the same errors as [`Self::plan`].
-    pub fn solve<M: GridIntrinsicMeasurer + ?Sized>(
-        &mut self,
-        tracks: &[GridTrack],
-        available: u32,
-        gap: u32,
-        items: &[GridIntrinsicItem],
-        measurer: &mut M,
-    ) -> Result<GridPlan, GridIntrinsicError> {
-        self.plan(tracks, available, gap, items, measurer)
-    }
-
     fn resolve_plan(
         &self,
         expanded: &[ExpandedTrack],
@@ -622,9 +593,6 @@ impl Default for GridIntrinsicPlanner {
         Self::new()
     }
 }
-
-/// Compatibility spelling for an intrinsic plan result.
-pub type GridIntrinsicPlan = GridPlan;
 
 /// Resolve explicit tracks with a fresh intrinsic planner.
 ///

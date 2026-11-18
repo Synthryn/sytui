@@ -442,9 +442,6 @@ pub struct ResolvedStyleInspection {
     pub(super) truncated: bool,
 }
 
-/// Compatibility spelling for a resolved-style inspection snapshot.
-pub type StyleInspectionSnapshot = ResolvedStyleInspection;
-
 impl ResolvedStyleInspection {
     /// Return this projection's immutable revision.
     #[must_use]
@@ -651,9 +648,6 @@ pub struct VariantInspectionSnapshot {
     pub(super) variants: Vec<StyleVariantInspection>,
     pub(super) truncated: bool,
 }
-
-/// Compatibility spelling for variant inspection snapshots.
-pub type StyleVariantInspectionSnapshot = VariantInspectionSnapshot;
 
 impl VariantInspectionSnapshot {
     /// Return this projection's immutable revision.

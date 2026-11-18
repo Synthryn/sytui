@@ -56,29 +56,11 @@ impl NativeTextAnchor {
         self
     }
 
-    /// Alias for [`Self::with_policy`].
-    #[must_use]
-    pub const fn with_native_policy(self, policy: NativeTextPolicy) -> Self {
-        self.with_policy(policy)
-    }
-
-    /// Alias for [`Self::with_policy`].
-    #[must_use]
-    pub const fn with_preference(self, preference: NativeTextPolicy) -> Self {
-        self.with_policy(preference)
-    }
-
     /// Attach semantic/source text metadata.
     #[must_use]
     pub fn with_source(mut self, source: NativeTextSource) -> Self {
         self.source = Some(source);
         self
-    }
-
-    /// Alias for [`Self::with_source`].
-    #[must_use]
-    pub fn with_text_source(self, source: NativeTextSource) -> Self {
-        self.with_source(source)
     }
 
     /// Attach semantic, copy, and search text inherited from one source string.
@@ -97,12 +79,6 @@ impl NativeTextAnchor {
     pub fn with_promotion(mut self, promotion: RasterPromotionMetadata) -> Self {
         self.promotion = Some(promotion);
         self
-    }
-
-    /// Alias for [`Self::with_promotion`].
-    #[must_use]
-    pub fn with_raster_promotion(self, promotion: RasterPromotionMetadata) -> Self {
-        self.with_promotion(promotion)
     }
 
     /// Attach one raster-promotion reason.
@@ -139,12 +115,6 @@ impl NativeTextAnchor {
         self.policy
     }
 
-    /// Alias for [`Self::policy`].
-    #[must_use]
-    pub const fn native_policy(&self) -> NativeTextPolicy {
-        self.policy()
-    }
-
     /// Return semantic/source text metadata, if supplied.
     #[must_use]
     pub const fn source(&self) -> Option<&NativeTextSource> {
@@ -155,12 +125,6 @@ impl NativeTextAnchor {
     #[must_use]
     pub const fn promotion(&self) -> Option<&RasterPromotionMetadata> {
         self.promotion.as_ref()
-    }
-
-    /// Alias for [`Self::promotion`].
-    #[must_use]
-    pub const fn raster_promotion(&self) -> Option<&RasterPromotionMetadata> {
-        self.promotion()
     }
 
     /// Return whether this anchor carries an explicit raster-promotion reason.
@@ -514,9 +478,6 @@ impl Shadow {
     }
 }
 
-/// Paint-prefixed spelling for Shadow.
-pub type PaintShadow = Shadow;
-
 /// An image resource paint node.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Image {
@@ -634,9 +595,6 @@ impl PaintClipChainNode {
     }
 }
 
-/// Short spelling for [`PaintClipChainNode`].
-pub type ClipChainNode = PaintClipChainNode;
-
 /// A transform node containing an ordered child sequence.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Transform {
@@ -708,6 +666,3 @@ impl OpacityGroup {
         self
     }
 }
-
-/// Short spelling for [`OpacityGroup`].
-pub type Opacity = OpacityGroup;

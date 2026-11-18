@@ -182,9 +182,6 @@ pub struct CustomPaintNodeValue {
     pub fallback: Option<CustomPaintFallback>,
 }
 
-/// Compatibility spelling for a custom-paint mutation value.
-pub type CustomPaintValue = CustomPaintNodeValue;
-
 impl CustomPaintCapability {
     /// Return the stable wire discriminator.
     #[must_use]

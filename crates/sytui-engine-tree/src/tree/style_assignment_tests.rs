@@ -154,7 +154,7 @@ fn assert_edges_name_their_assigner(source: &str) {
             name == "border-width" || name == width_property(key),
             "{source}: {key} was assigned by unrelated {name}"
         );
-        let computed = capture.captured_program().computed().value(assigner).expect("computed");
+        let computed = capture.captured_program().computed().get(assigner).expect("computed");
         let retained = node.styles().get(key).expect("retained edge");
         assert_eq!(
             retained,

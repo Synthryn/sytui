@@ -217,11 +217,6 @@ impl Default for RasterPromotionProfile {
     }
 }
 
-/// Short spelling for [`RasterPromotionCapability`].
-pub type RasterPromotionSupport = RasterPromotionCapability;
-/// Short spelling for [`RasterPromotionProfile`].
-pub type PromotionProfile = RasterPromotionProfile;
-
 /// Checked plan-wide work ceilings.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct RasterPromotionLimits {
@@ -370,22 +365,10 @@ impl RasterPromotionText {
         self.source.copy()
     }
 
-    /// Alias for [`Self::copy_text`].
-    #[must_use]
-    pub fn copy(&self) -> &str {
-        self.copy_text()
-    }
-
     /// Return the search-index text retained with the promotion.
     #[must_use]
     pub fn search_text(&self) -> &str {
         self.source.search()
-    }
-
-    /// Alias for [`Self::search_text`].
-    #[must_use]
-    pub fn search(&self) -> &str {
-        self.search_text()
     }
 
     /// Return the semantic/source text retained with the promotion.
@@ -398,12 +381,6 @@ impl RasterPromotionText {
     #[must_use]
     pub fn source_ranges(&self) -> &[crate::PaintTextRange] {
         self.source.ranges()
-    }
-
-    /// Alias for [`Self::source_ranges`].
-    #[must_use]
-    pub fn ranges(&self) -> &[crate::PaintTextRange] {
-        self.source_ranges()
     }
 
     /// Return one retained source mapping in UTF-16 offsets.
@@ -519,12 +496,6 @@ impl RasterPromotionContext {
         self.context
     }
 
-    /// Alias for [`Self::context`].
-    #[must_use]
-    pub const fn context_id(&self) -> PaintContextId {
-        self.context()
-    }
-
     /// Return the context's preorder source order.
     #[must_use]
     pub const fn source_order(&self) -> usize {
@@ -555,22 +526,10 @@ impl RasterPromotionContext {
         &self.texts
     }
 
-    /// Alias for [`Self::texts`].
-    #[must_use]
-    pub fn text(&self) -> &[RasterPromotionText] {
-        self.texts()
-    }
-
     /// Return every paint-node source order retained by this context.
     #[must_use]
     pub fn source_orders(&self) -> &[usize] {
         &self.source_orders
-    }
-
-    /// Alias for [`Self::source_orders`].
-    #[must_use]
-    pub fn nodes(&self) -> &[usize] {
-        self.source_orders()
     }
 
     /// Return copy-command text for retained anchors in deterministic order.

@@ -3,11 +3,10 @@ use std::collections::BTreeSet;
 use super::{
     BTreeMap, CommittedFrame, DirtyFlags, DirtyState, Engine, EngineError, EngineResult,
     EngineState, FramePipelineError, FramePipelineOptions, GraphicsBudget, GraphicsFramePlan,
-    HitRegion, HitTestIndex, HitTestResult, HostHandle, IntrinsicMeasurementStats,
-    InvalidationState, LayoutAdapter, LayoutError, LayoutLimits, LayoutMapper, LayoutOverlay,
-    LayoutRequest, LayoutResult, LayoutViewport, LayoutVisibleChildAnchor, LayoutWorkStats, NodeId,
-    NodeSnapshot, NodeSnapshotRef, PixelGeometry, RasterPromotionProfile, RenderCacheKey,
-    RenderCacheStats,
+    HitRegion, HitTestIndex, HitTestResult, HostHandle, IntrinsicMeasurementStats, LayoutAdapter,
+    LayoutError, LayoutLimits, LayoutMapper, LayoutOverlay, LayoutRequest, LayoutResult,
+    LayoutViewport, LayoutVisibleChildAnchor, LayoutWorkStats, NodeId, NodeSnapshot,
+    NodeSnapshotRef, PixelGeometry, RasterPromotionProfile, RenderCacheKey, RenderCacheStats,
 };
 
 mod commit;
@@ -60,15 +59,6 @@ impl Engine {
             .get(&id)
             .map(|node| node.dirty)
             .ok_or_else(|| EngineError::internal("validated node disappeared"))
-    }
-
-    /// Alias for [`Self::dirty`].
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when `handle` is stale, foreign, or absent.
-    pub fn invalidation(&self, handle: HostHandle) -> EngineResult<InvalidationState> {
-        self.dirty(handle)
     }
 
     /// Returns retained handles whose dirty state intersects `flags`.

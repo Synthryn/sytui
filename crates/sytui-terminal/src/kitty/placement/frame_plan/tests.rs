@@ -3,7 +3,7 @@ use std::collections::BTreeSet;
 
 use crate::{
     CapabilityConfidence, CapabilityEvidence, CapabilityEvidenceRecord, CapabilityEvidenceSource,
-    KittyGraphicsCapabilities, KittyTransferFrame, KittyTransferPayload, ProbeGeneration,
+    KittyProbeCapabilities, KittyTransferFrame, KittyTransferPayload, ProbeGeneration,
     TerminalTextGeometryCapabilities, TransferLimits, TransferRoute, TransferRouteEvidence,
 };
 use sytui_engine::{
@@ -31,14 +31,14 @@ fn geometry() -> KittyFrameGeometry {
     }
 }
 
-fn proof() -> (TerminalTextGeometryCapabilities, KittyGraphicsCapabilities) {
+fn proof() -> (TerminalTextGeometryCapabilities, KittyProbeCapabilities) {
     proof_for(7, "kitty")
 }
 
 fn proof_for(
     session: u64,
     route: &str,
-) -> (TerminalTextGeometryCapabilities, KittyGraphicsCapabilities) {
+) -> (TerminalTextGeometryCapabilities, KittyProbeCapabilities) {
     let mut text = TerminalTextGeometryCapabilities::new(session);
     text.observe_cell_dimensions(crate::CellDimensions::new(8, 16));
     text.observe_window_pixels(crate::WindowPixels::new(80, 80));
@@ -54,14 +54,14 @@ fn proof_for(
         session,
         1,
     );
-    let graphics = KittyGraphicsCapabilities::complete_static_for_test(
+    let graphics = KittyProbeCapabilities::complete_static_for_test(
         generation,
         TransferRouteEvidence::new(TransferRoute::Local, evidence),
     );
     (text, graphics)
 }
 
-fn interactive_proof() -> (TerminalTextGeometryCapabilities, KittyGraphicsCapabilities) {
+fn interactive_proof() -> (TerminalTextGeometryCapabilities, KittyProbeCapabilities) {
     let (text, mut graphics) = proof();
     graphics.composition.interactive_placement = CapabilityEvidenceRecord::new(
         CapabilityEvidence::Supported,

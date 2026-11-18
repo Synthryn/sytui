@@ -157,12 +157,6 @@ impl StyleProgram {
         self.compilation.extension_identity()
     }
 
-    /// Alias for [`Self::extension_identity`].
-    #[must_use]
-    pub const fn extensions(&self) -> StyleExtensionIdentity {
-        self.extension_identity()
-    }
-
     /// Return the stable identity of this compiled program owner.
     #[must_use]
     pub const fn id(&self) -> StyleProgramId {
@@ -343,7 +337,7 @@ impl StyleProgram {
     /// Return one resolved value, including a resolver-selected fallback.
     #[must_use]
     pub fn value(&self, property: StylePropertyId) -> Option<&StyleValue> {
-        self.computed.value(property)
+        self.computed.get(property)
     }
 
     /// Return all theme token dependencies consulted by this program.
@@ -743,7 +737,7 @@ impl StyleProgram {
                 &capture.unresolved,
             ] {
                 for property in map.keys() {
-                    if self.computed.value(*property).is_some_and(crate::is_rich) {
+                    if self.computed.get(*property).is_some_and(crate::is_rich) {
                         bytes = bytes
                             .checked_add(crate::btree_entry_bytes::<StylePropertyId, usize>()?)?;
                     }

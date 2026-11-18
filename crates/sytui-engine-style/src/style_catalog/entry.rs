@@ -86,12 +86,6 @@ impl StyleCatalogEntry {
         &self.metadata
     }
 
-    /// Alias for [`Self::metadata`].
-    #[must_use]
-    pub const fn entry(&self) -> &StyleRegistryEntry {
-        self.metadata()
-    }
-
     /// Return the stable property identity.
     #[must_use]
     pub const fn id(&self) -> StylePropertyId {
@@ -122,12 +116,6 @@ impl StyleCatalogEntry {
         self.metadata.initial_value()
     }
 
-    /// Alias for [`Self::initial_value`] used by style resolution callers.
-    #[must_use]
-    pub fn default_value(&self) -> &StyleValue {
-        self.initial_value()
-    }
-
     /// Return the inheritance rule.
     #[must_use]
     pub const fn inheritance(&self) -> StyleInheritance {
@@ -147,18 +135,6 @@ impl StyleCatalogEntry {
         self.capability
     }
 
-    /// Alias for [`Self::capability`] used by requirement-oriented callers.
-    #[must_use]
-    pub const fn required_capability(&self) -> StyleCapabilityRequirement {
-        self.capability()
-    }
-
-    /// Explicitly named alias for manifest and compiler consumers.
-    #[must_use]
-    pub const fn capability_requirement(&self) -> StyleCapabilityRequirement {
-        self.capability()
-    }
-
     /// Return whether this property can be set by a frontend.
     #[must_use]
     pub const fn access(&self) -> StyleCatalogAccess {
@@ -169,12 +145,6 @@ impl StyleCatalogEntry {
     #[must_use]
     pub const fn is_authorable(&self) -> bool {
         matches!(self.access(), StyleCatalogAccess::Authorable)
-    }
-
-    /// Compatibility spelling for setter-facing consumers.
-    #[must_use]
-    pub const fn is_settable(&self) -> bool {
-        self.is_authorable()
     }
 
     /// Return whether this property is supplied by the runtime context.
@@ -215,34 +185,16 @@ impl StyleCatalogEntry {
         }
     }
 
-    /// Alias for [`Self::semantic_color`] used by default-resolution callers.
-    #[must_use]
-    pub fn semantic_default(&self) -> Option<StyleColor> {
-        self.semantic_color()
-    }
-
     /// Return the deterministic explanation for the lower-tier degradation.
     #[must_use]
     pub fn degradation_reason(&self) -> &str {
         &self.degradation_reason
     }
 
-    /// Alias for [`Self::degradation_reason`] used by fallback callers.
-    #[must_use]
-    pub fn fallback_reason(&self) -> &str {
-        self.degradation_reason()
-    }
-
     /// Return the complete style-to-paint lowering coverage record.
     #[must_use]
     pub const fn paint_degradation(&self) -> StylePaintDegradation {
         self.paint_degradation
-    }
-
-    /// Alias for [`Self::paint_degradation`] used by coverage consumers.
-    #[must_use]
-    pub const fn paint_coverage(&self) -> StylePaintDegradation {
-        self.paint_degradation()
     }
 
     /// Return the highest executable rich lowering tier.
@@ -275,34 +227,16 @@ impl StyleCatalogEntry {
         self.fallback()
     }
 
-    /// Explicitly named alias for manifest and compiler consumers.
-    #[must_use]
-    pub const fn degradation_category(&self) -> StyleFallbackCategory {
-        self.degradation()
-    }
-
     /// Return the property family.
     #[must_use]
     pub const fn family(&self) -> StylePropertyFamily {
         self.family
     }
 
-    /// Alias for [`Self::family`] used by property inspection callers.
-    #[must_use]
-    pub const fn property_family(&self) -> StylePropertyFamily {
-        self.family()
-    }
-
     /// Return the invalidation class.
     #[must_use]
     pub const fn invalidation(&self) -> StyleInvalidation {
         self.invalidation
-    }
-
-    /// Alias for [`Self::invalidation`] used by invalidation callers.
-    #[must_use]
-    pub const fn invalidation_class(&self) -> StyleInvalidation {
-        self.invalidation()
     }
 
     /// Return the retained invalidation flags.

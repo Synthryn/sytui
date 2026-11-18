@@ -41,7 +41,7 @@ fn public_promotion_command_route_copies_source_without_duplicate_terminal_text(
     assert_eq!(plan.copy_selection(&[(source_order, selection)]).expect("semantic copy"), "界");
     assert_eq!(plan.search("😀").expect("semantic search").len(), 1);
     assert_eq!(
-        paint.ordered().filter(|node| matches!(node, PaintNode::NativeTextAnchor(_))).count(),
+        paint.iter().filter(|node| matches!(node, PaintNode::NativeTextAnchor(_))).count(),
         1,
         "promotion planning must not add hidden duplicate text"
     );

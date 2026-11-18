@@ -155,15 +155,6 @@ impl Runtime {
         Ok(handle)
     }
 
-    /// Alias for [`Self::create_session`].
-    ///
-    /// # Errors
-    ///
-    /// Returns the same errors as [`Self::create_session`].
-    pub fn open_session(&mut self, domain: DomainHandle) -> RuntimeResult<SessionHandle> {
-        self.create_session(domain)
-    }
-
     /// Close one session and discard its pending event/output records.
     ///
     /// # Errors

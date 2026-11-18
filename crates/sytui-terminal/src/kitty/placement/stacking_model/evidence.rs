@@ -137,12 +137,6 @@ impl KittyCellBackgroundProfile {
         }
     }
 
-    /// Alias for [`Self::new`] using explicit observation terminology.
-    #[must_use]
-    pub fn from_context(context: KittyCellBackgroundContext) -> Self {
-        Self::new(context)
-    }
-
     /// Return an explicit supported fixture for unit tests only.
     #[cfg(test)]
     #[must_use]
@@ -170,20 +164,6 @@ impl KittyCellBackgroundProfile {
             user_overrides: [false; 3],
             revision: 1,
         }
-    }
-
-    /// Alias for the test-only supported fixture.
-    #[cfg(test)]
-    #[must_use]
-    pub fn standard(session_generation: u64) -> Self {
-        Self::kitty_protocol(session_generation)
-    }
-
-    /// Alias for the test-only supported fixture.
-    #[cfg(test)]
-    #[must_use]
-    pub fn supported(session_generation: u64) -> Self {
-        Self::kitty_protocol(session_generation)
     }
 
     /// Return the bound terminal context, if one exists.
@@ -457,8 +437,3 @@ impl Default for KittyCellBackgroundProfile {
         Self::unknown(0)
     }
 }
-
-/// Compatibility spelling for a terminal cell-background profile.
-pub type CellBackgroundProfile = KittyCellBackgroundProfile;
-/// Compatibility spelling for a native cell-background profile.
-pub type NativeCellBackgroundProfile = KittyCellBackgroundProfile;

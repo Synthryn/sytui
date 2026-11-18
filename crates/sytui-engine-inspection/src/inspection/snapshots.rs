@@ -12,7 +12,7 @@ mod paint;
 
 pub use graphics::{DamageInspection, GraphicsInspectionSnapshot};
 pub use paint::{
-    PaintContextInspection, PaintIRInspectionSnapshot, PaintInspectionSnapshot,
-    PaintNodeInspection, PaintPromotionFallbackInspection, PaintPromotionInspection,
-    PaintResourceInspection, PaintTextSourceCategory,
+    PaintContextInspection, PaintInspectionSnapshot, PaintNodeInspection,
+    PaintPromotionFallbackInspection, PaintPromotionInspection, PaintResourceInspection,
+    PaintTextSourceCategory,
 };

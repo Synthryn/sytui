@@ -255,12 +255,6 @@ impl ChildVtFeed {
         &self.operations
     }
 
-    /// Alias for callers that use the shorter operation terminology.
-    #[must_use]
-    pub fn ops(&self) -> &[ChildVtOperation] {
-        self.operations()
-    }
-
     /// Return diagnostics without transferring ownership.
     #[must_use]
     pub fn diagnostics(&self) -> &[ChildVtDiagnostic] {

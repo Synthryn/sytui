@@ -6,7 +6,7 @@
 
 use crate::{
     CapabilityConfidence, CapabilityEvidence, CapabilityEvidenceRecord, CapabilityEvidenceSource,
-    CapabilityLedger, CapabilityState, TerminalColorDepth, TerminalSize,
+    CapabilityLedger, TerminalColorDepth, TerminalSize,
 };
 
 mod resolution;
@@ -341,12 +341,6 @@ impl TerminalTextGeometryCapabilities {
         )
     }
 
-    /// Alias for callers that name the feature synchronized updates.
-    #[must_use]
-    pub fn synchronized_updates(&self) -> Option<bool> {
-        self.synchronized_output()
-    }
-
     /// Records declared cell dimensions.
     pub fn declare_cell_dimensions(&mut self, value: CellDimensions) {
         self.geometry_consistent = None;
@@ -596,12 +590,6 @@ impl TerminalTextGeometryCapabilities {
         self.clear_alignment();
     }
 
-    /// Alias for [`Self::reconcile_with_size`].
-    #[must_use]
-    pub fn reconcile(&mut self, size: TerminalSize) -> GeometryConfidence {
-        self.reconcile_with_size(size)
-    }
-
     /// Discards current observed pixel dimensions without touching text or
     /// synchronized-output evidence.
     pub fn clear_observed_geometry(&mut self) {
@@ -688,11 +676,6 @@ impl TerminalTextGeometryCapabilities {
         );
     }
 
-    /// Alias for [`Self::resize`].
-    pub fn on_resize(&mut self) {
-        self.resize();
-    }
-
     fn clear_alignment(&mut self) {
         self.alignment_capture_id = None;
         let _ = self.ledger.clear(NATIVE_TEXT_ALIGNMENT_FEATURE);
@@ -701,7 +684,7 @@ impl TerminalTextGeometryCapabilities {
     fn record(
         &mut self,
         feature: &str,
-        state: CapabilityState,
+        state: CapabilityEvidence,
         source: CapabilityEvidenceSource,
         confidence: CapabilityConfidence,
     ) {
@@ -756,7 +739,7 @@ impl TerminalTextGeometryCapabilities {
     fn reconcile_state(
         &mut self,
         feature: &str,
-        state: Option<CapabilityState>,
+        state: Option<CapabilityEvidence>,
         source: CapabilityEvidenceSource,
         confidence: CapabilityConfidence,
     ) {

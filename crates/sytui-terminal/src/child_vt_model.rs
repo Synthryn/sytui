@@ -20,8 +20,7 @@ mod tests;
 mod validation;
 
 pub use model::{
-    ChildVtCell, ChildVtCellFrame, ChildVtCellModel, ChildVtCellModelLimits, ChildVtCellRole,
-    ChildVtCursorPosition, ChildVtCursorState, ChildVtFrame, ChildVtGrid, ChildVtModel,
+    ChildVtCell, ChildVtCellFrame, ChildVtCellRole, ChildVtCursorState, ChildVtModel,
     ChildVtModelError, ChildVtModelLimits, ChildVtScreen, ChildVtScreenKind, ChildVtStyleId,
     DEFAULT_CHILD_VT_COLUMNS, DEFAULT_CHILD_VT_MAX_BYTES, DEFAULT_CHILD_VT_MAX_CELLS,
     DEFAULT_CHILD_VT_MAX_SCROLLBACK, DEFAULT_CHILD_VT_MAX_STYLES, DEFAULT_CHILD_VT_ROWS,

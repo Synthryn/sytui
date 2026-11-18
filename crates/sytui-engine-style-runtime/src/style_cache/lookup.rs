@@ -411,20 +411,6 @@ impl<'catalog> StyleCache<'catalog> {
         Ok(invalidation)
     }
 
-    /// Alias for [`Self::program`].
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when tokenization or typed value admission fails.
-    pub fn compile(
-        &mut self,
-        source: &str,
-        theme: &StyleTheme,
-        context: StyleCacheContext,
-    ) -> Result<StyleProgram, StyleCacheError> {
-        self.program(source, theme, context)
-    }
-
     /// Return or compute the crate-private `StyleIR` view for one source.
     #[cfg_attr(
         not(test),

@@ -76,7 +76,7 @@ fn rich_theme_exact_boundary_reserves_clone_length_and_refunds_failure() -> Test
     assert_eq!(exact.held, expected);
     assert_eq!(exact.peak, expected);
     assert!(
-        matches!(computed.value(property), Some(StyleValue::Gradient(Some(value))) if value.stops().len() == 2)
+        matches!(computed.get(property), Some(StyleValue::Gradient(Some(value))) if value.stops().len() == 2)
     );
     let mut tight = Quota::new(expected - 1);
     resolver.resolve_style_with_rich_budget(&local, &mut tight).unwrap_err();
@@ -108,7 +108,7 @@ fn repeated_long_color_aliases_retire_each_reference_scratch() -> TestResult {
         + 256 * core::mem::size_of::<StyleGradientStop>()
         + 2 * (31 * tree::<StyleTokenReference, ()>() + 10 * 7 + 21 * 8);
     assert_eq!(quota.held, expected);
-    let Some(StyleValue::Gradient(Some(value))) = computed.value(property) else {
+    let Some(StyleValue::Gradient(Some(value))) = computed.get(property) else {
         return Err("resolved gradient missing".into());
     };
     assert_eq!(value.stops().len(), 256);
@@ -144,7 +144,7 @@ fn semantic_fallback_retains_diagnostic_owners_but_not_failed_paint() -> TestRes
     let mut quota = Quota::new(256 * 1024);
     let computed = StyleThemeResolver::new(&registry, &theme)
         .resolve_style_with_rich_budget(&local, &mut quota)?;
-    assert_eq!(computed.value(property), Some(&StyleValue::Gradient(None)));
+    assert_eq!(computed.get(property), Some(&StyleValue::Gradient(None)));
     let diagnostic = computed.diagnostics.first().ok_or("diagnostic missing")?;
     assert_eq!(diagnostic.code(), StyleThemeDiagnosticCode::Cycle);
     assert_eq!(diagnostic.message(), "SYTUI_THEME_CYCLE: reference cycle (theme:c0 -> theme:c0)");

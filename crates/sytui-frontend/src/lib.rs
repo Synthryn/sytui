@@ -22,10 +22,7 @@ pub use callbacks::{
     CallbackHandle, CallbackLimits, CallbackRegistration, CallbackRegistry, CallbackRegistryError,
     CallbackReservation, DEFAULT_MAX_DISPATCH, EventCallback, MAX_CALLBACKS, MAX_PENDING_CALLBACKS,
 };
-pub use dispatch::{
-    DispatchError, DispatchOutcome, DispatchReport, EventDispatcher, SemanticDispatcher,
-    SemanticEventDispatcher,
-};
+pub use dispatch::{DispatchOutcome, DispatchReport, SemanticDispatcher};
 
 pub use sytui_engine::{
     DomainHandle, Engine, EngineError, EngineErrorKind, Runtime, RuntimeCommitReceipt,
@@ -189,15 +186,6 @@ impl<'runtime> Ui<'runtime> {
         Ok(Self { runtime, session, session_id, next_transaction, _owner_thread: PhantomData })
     }
 
-    /// Alias for [`Self::new`] emphasizing that the runtime session is reused.
-    ///
-    /// # Errors
-    ///
-    /// Returns the same errors as [`Self::new`].
-    pub fn attach(runtime: &'runtime mut Runtime, session: SessionHandle) -> Result<Self, UiError> {
-        Self::new(runtime, session)
-    }
-
     /// Open a fresh runtime session in `domain` and attach an authoring owner.
     ///
     /// # Errors
@@ -261,15 +249,6 @@ impl<'runtime> Ui<'runtime> {
             reserved: Vec::new(),
             reservation_finalized: false,
         })
-    }
-
-    /// Alias for [`Self::transaction`].
-    ///
-    /// # Errors
-    ///
-    /// Returns the same errors as [`Self::transaction`].
-    pub fn begin(&mut self) -> Result<UiTransaction<'_, 'runtime>, UiError> {
-        self.transaction()
     }
 }
 
@@ -342,15 +321,6 @@ impl UiTransaction<'_, '_> {
         Ok(view)
     }
 
-    /// Alias for [`Self::root`].
-    ///
-    /// # Errors
-    ///
-    /// Returns the same errors as [`Self::root`].
-    pub fn create_root(&mut self) -> Result<ViewId, UiError> {
-        self.root()
-    }
-
     /// Create one retained view beneath `parent`.
     ///
     /// # Errors
@@ -365,15 +335,6 @@ impl UiTransaction<'_, '_> {
             return Err(error);
         }
         Ok(view)
-    }
-
-    /// Alias for [`Self::view`].
-    ///
-    /// # Errors
-    ///
-    /// Returns the same errors as [`Self::view`].
-    pub fn create_view(&mut self, parent: ViewId) -> Result<ViewId, UiError> {
-        self.view(parent)
     }
 
     /// Create one retained text node beneath `parent`.
@@ -391,19 +352,6 @@ impl UiTransaction<'_, '_> {
             return Err(error);
         }
         Ok(view)
-    }
-
-    /// Alias for [`Self::text`].
-    ///
-    /// # Errors
-    ///
-    /// Returns the same errors as [`Self::text`].
-    pub fn create_text(
-        &mut self,
-        parent: ViewId,
-        text: impl AsRef<str>,
-    ) -> Result<ViewId, UiError> {
-        self.text(parent, text)
     }
 
     /// Replace the text payload of one retained node.
@@ -523,19 +471,6 @@ impl UiTransaction<'_, '_> {
         let view_handle = self.validate_view(view)?;
         self.push(Mutation::CallbackToken { handle: view_handle, token })?;
         Ok(CallbackBinding { view, token })
-    }
-
-    /// Alias for [`Self::bind_callback`].
-    ///
-    /// # Errors
-    ///
-    /// Returns the same errors as [`Self::bind_callback`].
-    pub fn set_callback(
-        &mut self,
-        view: ViewId,
-        token: CallbackToken,
-    ) -> Result<CallbackBinding, UiError> {
-        self.bind_callback(view, token)
     }
 
     /// Submit the complete transaction atomically to the attached runtime.

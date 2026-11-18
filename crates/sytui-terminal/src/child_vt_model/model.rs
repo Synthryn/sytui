@@ -167,12 +167,6 @@ impl ChildVtStyleId {
     pub const fn value(self) -> usize {
         self.0
     }
-
-    /// Alias for [`Self::value`].
-    #[must_use]
-    pub const fn index(self) -> usize {
-        self.0
-    }
 }
 
 /// A zero-based cursor location and visibility state.
@@ -253,12 +247,6 @@ impl ChildVtCell {
     #[must_use]
     pub fn character(&self) -> Option<char> {
         self.text().and_then(|text| text.chars().next())
-    }
-
-    /// Alias for [`Self::character`].
-    #[must_use]
-    pub fn glyph(&self) -> Option<char> {
-        self.character()
     }
 
     /// Return the interned style identity retained by this cell.
@@ -395,19 +383,6 @@ impl ChildVtModel {
         model.admit_totals()?;
         Ok(model)
     }
-
-    /// Alternate constructor matching parser-style limit-first call sites.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the limits or requested dimensions are invalid.
-    pub fn from_limits(
-        limits: ChildVtModelLimits,
-        columns: usize,
-        rows: usize,
-    ) -> Result<Self, ChildVtModelError> {
-        Self::with_limits(columns, rows, limits)
-    }
 }
 
 impl Default for ChildVtModel {
@@ -430,14 +405,3 @@ impl Default for ChildVtModel {
         })
     }
 }
-
-/// Alias for callers that name the model by its retained cell frame.
-pub type ChildVtCellModel = ChildVtModel;
-/// Alias for callers that use the shorter frame name.
-pub type ChildVtFrame = ChildVtCellFrame;
-/// Alias for callers that call an isolated screen a grid.
-pub type ChildVtGrid = ChildVtScreen;
-/// Alias for callers that name the limits after the retained cell model.
-pub type ChildVtCellModelLimits = ChildVtModelLimits;
-/// Alias for callers that name a cursor location explicitly.
-pub type ChildVtCursorPosition = ChildVtCursorState;

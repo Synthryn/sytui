@@ -57,9 +57,6 @@ impl CapabilityEvidence {
     }
 }
 
-/// Alias used by capability APIs that name the value rather than its source.
-pub type CapabilityState = CapabilityEvidence;
-
 /// Origin of one capability observation.
 ///
 /// Sources are deliberately generic. A terminal name is only an identity hint
@@ -102,9 +99,6 @@ pub enum CapabilityEvidenceSource {
     /// A conservative fallback record.
     Fallback,
 }
-
-/// Alias used by callers that shorten evidence source to source.
-pub type CapabilitySource = CapabilityEvidenceSource;
 
 impl CapabilityEvidenceSource {
     const fn rank(self) -> u8 {
@@ -161,7 +155,7 @@ impl CapabilityConfidence {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct CapabilityEvidenceRecord {
     /// State established by this observation.
-    pub state: CapabilityState,
+    pub state: CapabilityEvidence,
     /// Source that produced this observation.
     pub source: CapabilityEvidenceSource,
     /// Confidence in the observation.
@@ -176,7 +170,7 @@ impl CapabilityEvidenceRecord {
     /// Construct one capability observation.
     #[must_use]
     pub const fn new(
-        state: CapabilityState,
+        state: CapabilityEvidence,
         source: CapabilityEvidenceSource,
         confidence: CapabilityConfidence,
         session_generation: u64,
@@ -189,7 +183,7 @@ impl CapabilityEvidenceRecord {
     #[must_use]
     pub const fn unknown(session_generation: u64) -> Self {
         Self {
-            state: CapabilityState::Unknown,
+            state: CapabilityEvidence::Unknown,
             source: CapabilityEvidenceSource::Unknown,
             confidence: CapabilityConfidence::Unknown,
             session_generation,
@@ -271,7 +265,7 @@ impl CapabilityEvidenceRecord {
 
         let provenance = if candidate.revision >= current.revision { candidate } else { current };
         Self {
-            state: CapabilityState::Unknown,
+            state: CapabilityEvidence::Unknown,
             source: provenance.source,
             confidence: provenance.confidence,
             session_generation: self.session_generation,
@@ -292,7 +286,7 @@ impl CapabilityEvidenceRecord {
         if self.state.is_unsupported() || other.state.is_unsupported() {
             let record = if self.state.is_unsupported() { self } else { other };
             return Self {
-                state: CapabilityState::Unsupported,
+                state: CapabilityEvidence::Unsupported,
                 source: record.source,
                 confidence: record.confidence,
                 session_generation,
@@ -303,7 +297,7 @@ impl CapabilityEvidenceRecord {
             return Self::unknown(session_generation);
         }
         Self {
-            state: CapabilityState::Supported,
+            state: CapabilityEvidence::Supported,
             source: weaker_source(self.source, other.source),
             confidence: weaker_confidence(self.confidence, other.confidence),
             session_generation,
@@ -324,10 +318,10 @@ impl CapabilityEvidenceRecord {
             && (!self.source.proves_support()
                 || matches!(self.confidence, CapabilityConfidence::Unknown))
         {
-            return Self { state: CapabilityState::Unknown, ..self };
+            return Self { state: CapabilityEvidence::Unknown, ..self };
         }
         if self.state.is_unknown() || matches!(self.confidence, CapabilityConfidence::Unknown) {
-            return Self { state: CapabilityState::Unknown, ..self };
+            return Self { state: CapabilityEvidence::Unknown, ..self };
         }
         self
     }
@@ -347,12 +341,12 @@ const fn weaker_confidence(
     if left.rank() <= right.rank() { left } else { right }
 }
 
-const fn same_state(left: CapabilityState, right: CapabilityState) -> bool {
+const fn same_state(left: CapabilityEvidence, right: CapabilityEvidence) -> bool {
     matches!(
         (left, right),
-        (CapabilityState::Supported, CapabilityState::Supported)
-            | (CapabilityState::Unsupported, CapabilityState::Unsupported)
-            | (CapabilityState::Unknown, CapabilityState::Unknown)
+        (CapabilityEvidence::Supported, CapabilityEvidence::Supported)
+            | (CapabilityEvidence::Unsupported, CapabilityEvidence::Unsupported)
+            | (CapabilityEvidence::Unknown, CapabilityEvidence::Unknown)
     )
 }
 
@@ -441,7 +435,7 @@ impl CapabilityLedger {
     pub fn observe(
         &mut self,
         capability: impl Into<String>,
-        state: CapabilityState,
+        state: CapabilityEvidence,
         source: CapabilityEvidenceSource,
         confidence: CapabilityConfidence,
     ) -> CapabilityEvidenceRecord {
@@ -619,12 +613,6 @@ impl TerminalCapabilities {
             mouse: self.mouse && other.mouse,
             bracketed_paste: self.bracketed_paste && other.bracketed_paste,
         }
-    }
-
-    /// Alias for [`Self::intersect`] using noun-style terminology.
-    #[must_use]
-    pub const fn intersection(self, other: Self) -> Self {
-        self.intersect(other)
     }
 }
 

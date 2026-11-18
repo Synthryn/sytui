@@ -71,10 +71,6 @@ impl StyleUnitAxis {
     }
 }
 
-/// Compatibility spelling for callers that describe dimensions as style
-/// axes rather than unit axes.
-pub type StyleAxis = StyleUnitAxis;
-
 /// A compiled style length.
 ///
 /// The `Layout` variant intentionally delegates the already-established
@@ -114,12 +110,6 @@ pub enum StyleLength {
         maximum: Box<Self>,
     },
 }
-
-/// Compatibility spelling for the complete typed style-length value.
-pub type StyleUnit = StyleLength;
-
-/// Compatibility spelling used by style-value consumers.
-pub type StyleLengthValue = StyleLength;
 
 impl StyleLength {
     /// Wrap an existing canonical layout length without changing its meaning.
@@ -610,9 +600,6 @@ pub enum StyleResolutionTarget {
     /// Preserve or derive integer logical native pixels.
     Native,
 }
-
-/// Compatibility spelling for the explicit snapping target.
-pub type StyleSnap = StyleResolutionTarget;
 
 /// A resolved style length or an explicit missing-runtime-input result.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]

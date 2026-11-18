@@ -59,6 +59,3 @@ impl InteractionRect {
         Ok(())
     }
 }
-
-/// An alias for callers that use the shorter hit-test terminology.
-pub type HitRect = InteractionRect;

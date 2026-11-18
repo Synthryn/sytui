@@ -42,12 +42,6 @@ impl MotionInterpolationErrorKind {
             Self::MissingValue => "SYTUI_MOTION_INTERPOLATION_MISSING_VALUE",
         }
     }
-
-    /// Alias for [`Self::as_str`].
-    #[must_use]
-    pub const fn code(self) -> &'static str {
-        self.as_str()
-    }
 }
 
 /// Error returned when a motion sample cannot be represented safely.
@@ -86,7 +80,7 @@ impl MotionInterpolationError {
     /// Return the stable diagnostic code.
     #[must_use]
     pub const fn code(&self) -> &'static str {
-        self.kind.code()
+        self.kind.as_str()
     }
 
     /// Return the actionable detail.

@@ -27,7 +27,7 @@ mod tests {
         let mut ledger = TerminalImageResidencyLedger::new();
 
         let unknown = ledger.upload(key, KittyFormat::Rgba).expect("upload");
-        assert_eq!(unknown.id().get(), DEFAULT_TERMINAL_IMAGE_ID);
+        assert_eq!(unknown.image_id().get(), DEFAULT_TERMINAL_IMAGE_ID);
         assert_eq!(unknown.state(), TerminalImageResidencyState::Unknown);
         assert_eq!(ledger.upload(key, KittyFormat::Rgba), Ok(unknown));
 
@@ -56,7 +56,7 @@ mod tests {
 
         let rgba = ledger.upload(key, KittyFormat::Rgba).expect("rgba");
         let rgb = ledger.upload(key, KittyFormat::Rgb).expect("rgb");
-        assert_ne!(rgba.id(), rgb.id());
+        assert_ne!(rgba.image_id(), rgb.image_id());
         assert_eq!(rgba.resource(), rgb.resource());
         assert_eq!(ledger.len(), 2);
         assert_eq!(resources.resident_bytes(), 4);
@@ -81,7 +81,7 @@ mod tests {
             ))
             .expect("new resource");
         let new_residency = ledger.upload(new, KittyFormat::Rgba).expect("new upload");
-        assert_ne!(old_residency.id(), new_residency.id());
+        assert_ne!(old_residency.image_id(), new_residency.image_id());
         assert!(matches!(
             ledger.confirm(old_residency),
             Err(TerminalImageResidencyError::StaleGeneration { .. })
@@ -101,7 +101,7 @@ mod tests {
         ledger.confirm(old).expect("old confirm");
         ledger.reset();
         let current = ledger.upload(key, KittyFormat::Rgba).expect("current upload");
-        assert_eq!(current.id().get(), DEFAULT_TERMINAL_IMAGE_ID);
+        assert_eq!(current.image_id().get(), DEFAULT_TERMINAL_IMAGE_ID);
         assert_ne!(current.session_generation(), old.session_generation());
         assert!(matches!(
             ledger.confirm(old),
@@ -121,19 +121,19 @@ mod tests {
         let old = ledger.upload(key, KittyFormat::Rgba).expect("old upload");
         ledger.reset();
         let current = ledger.upload(key, KittyFormat::Rgba).expect("current upload");
-        assert_eq!(old.id(), current.id());
+        assert_eq!(old.image_id(), current.image_id());
 
         assert!(matches!(
-            ledger.confirm_id(current.key(), current.id(), old.session_generation()),
+            ledger.confirm_id(current.key(), current.image_id(), old.session_generation()),
             Err(TerminalImageResidencyError::StaleSession { .. })
         ));
         assert!(matches!(
-            ledger.mark_lost_id(current.key(), current.id(), old.session_generation()),
+            ledger.mark_lost_id(current.key(), current.image_id(), old.session_generation()),
             Err(TerminalImageResidencyError::StaleSession { .. })
         ));
         assert_eq!(
             ledger
-                .confirm_id(current.key(), current.id(), current.session_generation())
+                .confirm_id(current.key(), current.image_id(), current.session_generation())
                 .expect("current confirmation")
                 .state(),
             TerminalImageResidencyState::Confirmed
@@ -235,7 +235,7 @@ mod tests {
         let third_key = resource(&mut resources, 3, &[9, 10, 11, 12]);
         let first = ledger.upload(first_key, KittyFormat::Rgba).expect("first");
         let second = ledger.upload(second_key, KittyFormat::Rgba).expect("second");
-        assert_ne!(first.id(), second.id());
+        assert_ne!(first.image_id(), second.image_id());
         assert_eq!(
             ledger.upload(third_key, KittyFormat::Rgba),
             Err(TerminalImageResidencyError::IdExhausted)
@@ -265,11 +265,11 @@ mod tests {
         let mut ledger = TerminalImageResidencyLedger::with_limits(limits).expect("ledger");
 
         let image = ledger.upload(key, KittyFormat::Rgba).expect("skip probe id");
-        assert!(image.id().get() > probe_id);
+        assert!(image.image_id().get() > probe_id);
         ledger.reset();
         let replacement = ledger.upload(key, KittyFormat::Rgba).expect("reserve safe image id");
         assert_ne!(replacement.session_generation(), image.session_generation());
-        assert_ne!(replacement.id().get(), probe_id);
+        assert_ne!(replacement.image_id().get(), probe_id);
     }
 
     #[test]
@@ -282,7 +282,7 @@ mod tests {
             let mut ledger = TerminalImageResidencyLedger::with_limits_for_session(limits, session)
                 .expect("ledger");
             let image = ledger.upload(key, KittyFormat::Rgba).expect("upload");
-            assert_eq!(image.id().get(), 1);
+            assert_eq!(image.image_id().get(), 1);
             let lost = ledger.mark_lost(image).expect("mark lost");
             ledger.remove(lost).expect("remove");
             ledger.reset();
@@ -330,23 +330,23 @@ mod tests {
         let key = resource(&mut resources, 1, &[1, 2, 3, 4]);
         let mut ledger = TerminalImageResidencyLedger::with_limits(limits).expect("ledger");
         let image = ledger.upload(key, KittyFormat::Rgba).expect("upload");
-        assert_eq!(crate::kitty_probe::kitty_runtime_image_reservation_count(image.id()), 1);
+        assert_eq!(crate::kitty_probe::kitty_runtime_image_reservation_count(image.image_id()), 1);
 
         let mut clone = ledger.clone();
-        assert_eq!(crate::kitty_probe::kitty_runtime_image_reservation_count(image.id()), 2);
+        assert_eq!(crate::kitty_probe::kitty_runtime_image_reservation_count(image.image_id()), 2);
         let clone_lost = clone.mark_lost(image).expect("clone loss");
         clone.remove(clone_lost).expect("clone remove");
-        assert_eq!(crate::kitty_probe::kitty_runtime_image_reservation_count(image.id()), 1);
+        assert_eq!(crate::kitty_probe::kitty_runtime_image_reservation_count(image.image_id()), 1);
         drop(clone);
 
         let lost = ledger.mark_lost(image).expect("loss");
         ledger.remove(lost).expect("remove");
-        assert_eq!(crate::kitty_probe::kitty_runtime_image_reservation_count(image.id()), 0);
+        assert_eq!(crate::kitty_probe::kitty_runtime_image_reservation_count(image.image_id()), 0);
 
         let mut dropped = TerminalImageResidencyLedger::with_limits(limits).expect("ledger");
         let replacement = dropped.upload(key, KittyFormat::Rgba).expect("replacement");
-        assert_eq!(crate::kitty_probe::kitty_runtime_image_reservation_count(replacement.id()), 1);
+        assert_eq!(crate::kitty_probe::kitty_runtime_image_reservation_count(replacement.image_id()), 1);
         drop(dropped);
-        assert_eq!(crate::kitty_probe::kitty_runtime_image_reservation_count(replacement.id()), 0);
+        assert_eq!(crate::kitty_probe::kitty_runtime_image_reservation_count(replacement.image_id()), 0);
     }
 }

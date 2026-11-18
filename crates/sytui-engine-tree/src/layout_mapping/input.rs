@@ -416,7 +416,6 @@ impl LayoutMapper {
                 STYLE_FLEX_WRAP | "flexWrap" => {
                     let (wrap, reverse) = parse_flex_wrap(value)?;
                     node.wrap = wrap;
-                    node.flex_wrap = wrap;
                     node.wrap_reverse = reverse;
                 }
                 STYLE_FLEX_GROW | "flexGrow" => node.flex_grow = Self::flex_weight(value, key)?,

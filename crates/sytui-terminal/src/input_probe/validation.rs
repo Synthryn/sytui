@@ -96,12 +96,6 @@ impl InputProbe {
         &self.state.capabilities
     }
 
-    /// Alias for [`Self::capabilities`].
-    #[must_use]
-    pub const fn input_capabilities(&self) -> &InputCapabilities {
-        self.capabilities()
-    }
-
     /// Return whether one selected mode has current positive evidence.
     #[must_use]
     pub fn supports(&self, kind: InputProbeKind) -> bool {

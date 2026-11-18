@@ -47,7 +47,7 @@ fn color_and_synchronization_are_independent() {
 
     capabilities.observe_synchronized_output(false);
     assert!(capabilities.supports_truecolor());
-    assert_eq!(capabilities.synchronized_updates(), Some(false));
+    assert_eq!(capabilities.synchronized_output(), Some(false));
 }
 
 #[test]

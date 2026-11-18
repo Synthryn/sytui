@@ -13,7 +13,7 @@ use super::{PaintNode, PaintNodeIter};
 
 /// Canonical ordered sequence of paint nodes.
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct PaintList {
+pub struct PaintIR {
     pub(in crate::paint::commands) nodes: Vec<PaintNode>,
     pub(in crate::paint::commands) limits: PaintLimits,
     pub(in crate::paint::commands) node_count: usize,
@@ -28,12 +28,7 @@ pub struct PaintList {
     pub(in crate::paint::commands) effective_bounds: Option<PaintRect>,
 }
 
-/// Alias spelling for the paint intermediate representation.
-pub type PaintIr = PaintList;
-/// Contract spelling for the paint intermediate representation.
-pub type PaintIR = PaintList;
-
-impl PaintList {
+impl PaintIR {
     #[must_use]
     pub fn rich_style_bytes(&self, measure: crate::RichStyleMeasure) -> Option<usize> {
         rich_node_storage(&self.nodes, measure)
@@ -245,12 +240,6 @@ impl PaintList {
         writer.finish()
     }
 
-    /// Alias for `serialize_debug`.
-    #[must_use]
-    pub fn debug_string(&self) -> String {
-        self.serialize_debug()
-    }
-
     /// Return a snapshot of the list's currently referenced resources.
     #[must_use]
     pub fn resource_table(&self) -> PaintResourceTable {
@@ -258,13 +247,13 @@ impl PaintList {
     }
 }
 
-impl Default for PaintList {
+impl Default for PaintIR {
     fn default() -> Self {
         Self::new()
     }
 }
 
-impl<'a> IntoIterator for &'a PaintList {
+impl<'a> IntoIterator for &'a PaintIR {
     type Item = &'a PaintNode;
     type IntoIter = PaintNodeIter<'a>;
 

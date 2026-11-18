@@ -232,11 +232,6 @@ impl Default for RasterPromotionPlanner {
     }
 }
 
-/// Short spelling for [`RasterPromotionPlan`].
-pub type PromotionPlan = RasterPromotionPlan;
-/// Short spelling for [`RasterPromotionPlanner`].
-pub type PromotionPlanner = RasterPromotionPlanner;
-
 /// Plan selective promotions using the conservative engine profile.
 ///
 /// # Errors

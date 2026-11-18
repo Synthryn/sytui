@@ -37,24 +37,22 @@ pub use model::{
     MAX_STYLE_INSPECTION_DIAGNOSTICS, MAX_STYLE_INSPECTION_NODES, MAX_STYLE_INSPECTION_PROPERTIES,
     MAX_STYLE_INSPECTION_REGIONS, MAX_STYLE_INSPECTION_VARIANTS, ResolvedStyleInspection,
     StyleDegradationInspection, StyleInspectionDiagnostic, StyleInspectionError,
-    StyleInspectionErrorKind, StyleInspectionSnapshot, StyleProgramSourceInspection,
-    StyleProgramSourceKind, StylePropertyInspection, StyleVariantInspection,
-    StyleVariantInspectionSnapshot, StyleVariantInspectionSource, StyleWinnerInspection,
-    VariantInspectionSnapshot,
+    StyleInspectionErrorKind, StyleProgramSourceInspection, StyleProgramSourceKind,
+    StylePropertyInspection, StyleVariantInspection, StyleVariantInspectionSource,
+    StyleWinnerInspection, VariantInspectionSnapshot,
 };
 pub use projection::StyleInspectionProjectionPlan;
 pub use projection::build_canonical_projection;
 pub use projection::plan_canonical_projection;
 pub use queries::inspect_token_variants;
 pub use queries::{
-    inspect_environment_variants, inspect_graphics_frame, inspect_paint, inspect_paint_ir,
+    inspect_environment_variants, inspect_graphics_frame, inspect_paint_ir,
     inspect_paint_ir_with_graphics, inspect_relationship_variants, inspect_resolved_style,
-    inspect_responsive_variants, inspect_style, inspect_style_cascade, inspect_style_program,
-    inspect_theme_style, inspect_typed_cascade, inspect_typed_style, inspect_variants,
+    inspect_responsive_variants, inspect_style_cascade, inspect_style_program, inspect_theme_style,
+    inspect_typed_cascade, inspect_typed_style,
 };
 pub use snapshots::{
-    DamageInspection, GraphicsInspectionSnapshot, PaintContextInspection,
-    PaintIRInspectionSnapshot, PaintInspectionSnapshot, PaintNodeInspection,
-    PaintPromotionFallbackInspection, PaintPromotionInspection, PaintResourceInspection,
-    PaintTextSourceCategory,
+    DamageInspection, GraphicsInspectionSnapshot, PaintContextInspection, PaintInspectionSnapshot,
+    PaintNodeInspection, PaintPromotionFallbackInspection, PaintPromotionInspection,
+    PaintResourceInspection, PaintTextSourceCategory,
 };

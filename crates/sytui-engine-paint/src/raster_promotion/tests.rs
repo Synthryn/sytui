@@ -591,7 +591,7 @@ fn unsupported_modal_boundary_stays_atomic() {
     let paint = PaintIR::from_nodes(vec![modal_text]).expect("paint");
     let profile =
         RasterPromotionProfile::conservative().with_modal(RasterPromotionCapability::Unsupported);
-    let context = paint.paint_order().expect("order").contexts()[1].id();
+    let context = paint.analyze_stacking().expect("order").contexts()[1].id();
     let marker = RasterPromotionModalMarker::new([context]).expect("marker");
     assert!(
         plan_raster_promotions_with_profile(&paint, profile).expect("unmarked plan").is_empty()

@@ -12,8 +12,7 @@ mod validation;
 mod tests;
 
 pub use model::{
-    MAX_RGBA_SURFACE_BYTES, OffscreenRgbaSurface, OffscreenSurface, OffscreenSurfaceError,
-    OffscreenSurfaceView, OffscreenSurfaceViewMut, RgbaSurface, RgbaSurfaceArithmetic,
-    RgbaSurfaceAxis, RgbaSurfaceError, RgbaSurfaceErrorKind, RgbaSurfaceLayout, RgbaSurfaceLimit,
-    RgbaSurfaceLimits, RgbaSurfaceRect, RgbaSurfaceView, RgbaSurfaceViewMut,
+    MAX_RGBA_SURFACE_BYTES, RgbaSurface, RgbaSurfaceArithmetic, RgbaSurfaceAxis, RgbaSurfaceError,
+    RgbaSurfaceErrorKind, RgbaSurfaceLayout, RgbaSurfaceLimit, RgbaSurfaceLimits, RgbaSurfaceRect,
+    RgbaSurfaceView, RgbaSurfaceViewMut,
 };

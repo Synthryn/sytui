@@ -6,7 +6,7 @@ use sytui_terminal::{
     CellDimensions, CompositionFeature, GeometryConfidence, GraphicsCapabilityProfile, InputEvent,
     InputParser, KITTY_DEVICE_ATTRIBUTES_QUERY, KITTY_GRAPHICS_QUERY, KittyFrameBridge,
     KittyFrameGeometry, KittyFramePlacement, KittyFramePlan, KittyFrameResource,
-    KittyGraphicsCapabilities, KittyStackingBounds, KittyStackingEntry, KittyStackingKind,
+    KittyProbeCapabilities, KittyStackingBounds, KittyStackingEntry, KittyStackingKind,
     KittyStaticFeature, KittyStaticProfile, ProbeGeneration, TerminalSize,
     TerminalTextGeometryCapabilities, TransferRoute, TransferRouteEvidence, WindowPixels,
     lower_kitty_stacking, parse_kitty_reply,
@@ -272,8 +272,8 @@ impl Capture {
             .map_or(FixtureState::Unknown, |record| record.state)
     }
 
-    fn disabled_graphics(generation: &ProbeGeneration) -> KittyGraphicsCapabilities {
-        KittyGraphicsCapabilities::disabled(
+    fn disabled_graphics(generation: &ProbeGeneration) -> KittyProbeCapabilities {
+        KittyProbeCapabilities::disabled(
             generation.clone(),
             TransferRouteEvidence::new(
                 TransferRoute::Unknown,
@@ -424,7 +424,7 @@ fn bridge_plan(generation: &ProbeGeneration) -> KittyFramePlan {
     }
 }
 
-fn admitted_graphics(generation: &ProbeGeneration) -> KittyGraphicsCapabilities {
+fn admitted_graphics(generation: &ProbeGeneration) -> KittyProbeCapabilities {
     let evidence = CapabilityEvidenceRecord::new(
         CapabilityEvidence::Supported,
         CapabilityEvidenceSource::ProbeReply,
@@ -432,7 +432,7 @@ fn admitted_graphics(generation: &ProbeGeneration) -> KittyGraphicsCapabilities 
         generation.session(),
         1,
     );
-    let mut graphics = KittyGraphicsCapabilities::supported(
+    let mut graphics = KittyProbeCapabilities::supported(
         generation.clone(),
         TransferRouteEvidence::new(TransferRoute::Local, evidence),
     );

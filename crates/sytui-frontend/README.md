@@ -12,31 +12,6 @@ I/O, or event dispatcher. `CallbackRegistry` and `SemanticDispatcher` are
 separate owner-thread frontend components. Use the runtime directly when a
 host needs to manage domains, sessions, output, or event queues.
 
-## Canonical names and compatibility aliases
-
-Prefer `Ui::new` and `Ui::transaction`; `Ui::attach` and `Ui::begin` are
-aliases. In `UiTransaction`, prefer `root`, `view`, `text`, and
-`bind_callback`; their aliases are `create_root`, `create_view`, `create_text`,
-and `set_callback`, respectively.
-
-For `CallbackRegistry`, prefer `with_limits`, `for_session`, and
-`with_session_and_limits` over `new_with_limits`, `with_session`, and
-`for_session_with_limits`. Prefer `register_with_token` over
-`register_token` or `register_callback_with_token`, and `remove` over
-`unregister`, `unregister_callback`, or `cancel`. `CallbackReservation::cancel`
-has the alias `dispose`. `CallbackHandle::remove` has aliases `cancel`,
-`dispose`, and `close`; its `disposed` status query returns the inverse of
-`is_active`.
-
-For `SemanticDispatcher`, prefer `register_with_token`, `enqueue`, and
-`dispatch_with_limit` over `register_token` or `register_callback_with_token`,
-`enqueue_event`, and `drain`, respectively. `CallbackRegistry::drain` is also
-an alias for `dispatch_with_limit`.
-
-`SemanticDispatcher` is the canonical dispatcher type. `EventDispatcher` is
-its compatibility spelling, and `SemanticEventDispatcher` is another alias.
-`DispatchError` aliases `CallbackRegistryError`.
-
 ```rust
 use sytui_engine::Runtime;
 use sytui_frontend::Ui;

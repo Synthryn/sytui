@@ -8,7 +8,7 @@ use core::fmt;
 use std::ops::Range;
 
 use crate::{
-    KittyAction, KittyCommand, KittyCommandError, KittyField, KittyFormat, KittyImageId,
+    KittyAction, KittyCommand, KittyCommandError, KittyField, KittyFormat, KittyQueryId,
     KittyQuiet, KittyTempFile, KittyTransferPayload, KittyTransmission, SessionError, TerminalIo,
     TerminalPlatform, TerminalSession, TransferLimits, WritePolicy, WriteReceipt,
 };
@@ -18,8 +18,6 @@ const BASE64_ALPHABET: &[u8; 64] =
 
 /// Maximum encoded payload bytes in one Kitty graphics APC chunk.
 pub const MAX_KITTY_BASE64_CHUNK_BYTES: usize = 4_096;
-/// Compatibility spelling for the encoded Kitty chunk limit.
-pub const MAX_KITTY_CHUNK_BYTES: usize = MAX_KITTY_BASE64_CHUNK_BYTES;
 
 /// A checked error from the Kitty base64 framing boundary.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -166,9 +164,6 @@ impl KittyTransferFramer {
     }
 }
 
-/// Compatibility spelling for callers that name the base64 layer directly.
-pub type KittyBase64Framer = KittyTransferFramer;
-
 impl KittyTransferFrame {
     /// Build a complete serialized transfer from a validated payload.
     ///
@@ -195,7 +190,7 @@ impl KittyTransferFrame {
     /// Returns a framing error when the first chunk does not contain the
     /// required continuation marker or the bounded copy cannot be allocated.
     #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
-    pub fn with_image_id(&self, image_id: KittyImageId) -> Result<Self, KittyFramingError> {
+    pub fn with_image_id(&self, image_id: KittyQueryId) -> Result<Self, KittyFramingError> {
         if self.is_empty() || image_id.get() == 0 {
             return Err(KittyFramingError::Command(KittyCommandError::InvalidId));
         }
@@ -702,7 +697,7 @@ mod tests {
         expected.extend_from_slice(b"\x1b\\");
         assert_eq!(frame.as_bytes(), expected.as_slice());
         assert_eq!(frame.chunk_count(), 1);
-        let identified = frame.with_image_id(KittyImageId::new(9).expect("id")).expect("image id");
+        let identified = frame.with_image_id(KittyQueryId::new(9).expect("id")).expect("image id");
         assert!(identified.as_bytes().starts_with(b"\x1b_Ga=t,f=32,t=t,s=2,v=1,i=9,m=0;"));
     }
 

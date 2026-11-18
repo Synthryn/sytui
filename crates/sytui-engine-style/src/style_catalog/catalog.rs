@@ -170,12 +170,6 @@ impl StyleCatalog {
         self.content_digest
     }
 
-    /// Alias for [`Self::content_digest`].
-    #[must_use]
-    pub const fn digest(&self) -> u64 {
-        self.content_digest()
-    }
-
     /// Return the underlying canonical registry.
     #[must_use]
     pub const fn registry(&self) -> &StyleRegistry {
@@ -186,12 +180,6 @@ impl StyleCatalog {
     #[must_use]
     pub fn entries(&self) -> &[StyleCatalogEntry] {
         &self.entries
-    }
-
-    /// Alias for [`Self::entries`] used by registry consumers.
-    #[must_use]
-    pub fn properties(&self) -> &[StyleCatalogEntry] {
-        self.entries()
     }
 
     /// Return the number of catalog entries.
@@ -223,14 +211,6 @@ impl StyleCatalog {
     /// Return entries in one property family.
     pub fn family(&self, family: StylePropertyFamily) -> impl Iterator<Item = &StyleCatalogEntry> {
         self.entries.iter().filter(move |entry| entry.family() == family)
-    }
-
-    /// Alias for [`Self::family`] used by catalog inspection callers.
-    pub fn entries_in_family(
-        &self,
-        family: StylePropertyFamily,
-    ) -> impl Iterator<Item = &StyleCatalogEntry> {
-        self.family(family)
     }
 
     /// Return only supported properties that may be set by a frontend.

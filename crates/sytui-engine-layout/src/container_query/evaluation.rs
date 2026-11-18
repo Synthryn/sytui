@@ -655,6 +655,3 @@ impl Default for ContainerQueryRuntime {
         Self::new()
     }
 }
-
-/// Compatibility spelling for the runtime evaluator.
-pub type ContainerQueryResolver = ContainerQueryRuntime;

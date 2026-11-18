@@ -36,9 +36,6 @@ impl KittyCellBackgroundSafeAction {
     }
 }
 
-/// Compatibility spelling for an executable fallback action.
-pub type CellBackgroundSafeAction = KittyCellBackgroundSafeAction;
-
 /// Why a cell-background composition cannot stay native.
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub enum KittyCellBackgroundPromotionReason {
@@ -106,9 +103,6 @@ impl KittyCellBackgroundDecision {
     }
 }
 
-/// Compatibility spelling for a profile-aware cell-background decision.
-pub type CellBackgroundDecision = KittyCellBackgroundDecision;
-
 /// One image placement that must use an executable safe fallback action.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct KittyCellBackgroundPromotion {
@@ -174,28 +168,6 @@ pub fn lower_cell_background(
         z_index
     };
     KittyCellBackgroundDecision::Native { z_index }
-}
-
-/// Alias emphasizing that this operation only changes the placement z-index.
-#[must_use]
-pub fn lower_cell_background_z(
-    z_index: i32,
-    alpha: u8,
-    intent: KittyCellBackgroundIntent,
-    profile: &KittyCellBackgroundProfile,
-) -> KittyCellBackgroundDecision {
-    lower_cell_background(z_index, alpha, intent, profile)
-}
-
-/// Compatibility spelling for the profile-aware cell-background lowering.
-#[must_use]
-pub fn resolve_cell_background(
-    z_index: i32,
-    alpha: u8,
-    intent: KittyCellBackgroundIntent,
-    profile: &KittyCellBackgroundProfile,
-) -> KittyCellBackgroundDecision {
-    lower_cell_background(z_index, alpha, intent, profile)
 }
 
 /// Why native text must be raster-promoted before Kitty placement.

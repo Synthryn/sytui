@@ -2,7 +2,7 @@ use std::fmt;
 
 use crate::{
     CapabilityConfidence, CapabilityEvidence, CapabilityEvidenceRecord, CapabilityEvidenceSource,
-    CapabilityLedger, CapabilityState,
+    CapabilityLedger,
 };
 
 /// Ledger feature name for static media display.
@@ -29,12 +29,6 @@ impl CompositionFeature {
     pub const ALL: [Self; 3] =
         [Self::StaticMedia, Self::StaticComposition, Self::InteractivePlacement];
 
-    /// Short alias for the static media tier.
-    pub const MEDIA: Self = Self::StaticMedia;
-    /// Short alias for the static composition tier.
-    pub const COMPOSITION: Self = Self::StaticComposition;
-    /// Short alias for the interactive placement tier.
-    pub const INTERACTIVE: Self = Self::InteractivePlacement;
     /// Return the stable ledger feature name.
     #[must_use]
     pub const fn as_str(self) -> &'static str {
@@ -45,9 +39,6 @@ impl CompositionFeature {
         }
     }
 }
-
-/// Alias used by callers that name the feature tiers explicitly.
-pub type CompositionTier = CompositionFeature;
 
 /// Capability evidence for the independently modelled composition features.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -104,12 +95,6 @@ impl CompositionCapabilities {
         }
     }
 
-    /// Alias for the media-only terminal fixture.
-    #[must_use]
-    pub const fn kitty_media_only(session_generation: u64) -> Self {
-        Self::media_only(session_generation)
-    }
-
     /// Return an explicit supported static-composition fixture.
     #[must_use]
     pub const fn supported(session_generation: u64) -> Self {
@@ -164,12 +149,6 @@ impl CompositionCapabilities {
         }
     }
 
-    /// Alias for [`Self::evidence`].
-    #[must_use]
-    pub const fn state(&self, feature: CompositionFeature) -> CapabilityEvidenceRecord {
-        self.evidence(feature)
-    }
-
     /// Return a copy with one feature's evidence replaced.
     #[must_use]
     pub const fn with_evidence(
@@ -199,7 +178,7 @@ impl CompositionCapabilities {
     pub fn record(
         &mut self,
         feature: CompositionFeature,
-        state: CapabilityState,
+        state: CapabilityEvidence,
         source: CapabilityEvidenceSource,
         confidence: CapabilityConfidence,
     ) -> CapabilityEvidenceRecord {

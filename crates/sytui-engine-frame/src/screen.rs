@@ -703,10 +703,6 @@ impl ScreenBuffer {
     }
 }
 
-/// Compatibility spelling for callers that treat the screen as a cell buffer.
-pub type CellBuffer = ScreenBuffer;
-/// Compatibility spelling for callers that use a screen-oriented name.
-pub type Screen = ScreenBuffer;
 /// A cell alias matching the renderer terminology.
 pub type Cell = ScreenCell;
 

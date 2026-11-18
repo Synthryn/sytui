@@ -43,12 +43,6 @@ impl GridAutoFlow {
     pub const fn is_dense(self) -> bool {
         matches!(self, Self::RowDense | Self::ColumnDense)
     }
-
-    /// Compatibility spelling for [`Self::is_row`].
-    #[must_use]
-    pub const fn axis_is_row(self) -> bool {
-        self.is_row()
-    }
 }
 
 /// One 1-based grid line or bounded span declaration.
@@ -81,18 +75,7 @@ impl GridPlacementLine {
     pub const fn span(span: u32) -> Self {
         Self::Span(span)
     }
-
-    /// Compatibility spelling for [`Self::line`].
-    #[must_use]
-    pub const fn explicit(line: u32) -> Self {
-        Self::line(line)
-    }
 }
-
-/// Compatibility spelling for a line declaration.
-pub type GridLine = GridPlacementLine;
-/// Compatibility spelling for a placement value.
-pub type GridPlacementValue = GridPlacementLine;
 
 /// Four-sided placement declaration for one grid item.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -210,12 +193,6 @@ impl GridPlacementItem {
         Self::from_spec(id, GridPlacementSpec::area(name))
     }
 
-    /// Compatibility spelling for [`Self::area`].
-    #[must_use]
-    pub fn named_area(id: u64, name: impl Into<String>) -> Self {
-        Self::area(id, name)
-    }
-
     /// Return this item's source identity.
     #[must_use]
     pub const fn source_id(&self) -> u64 {
@@ -251,11 +228,6 @@ impl Default for GridPlacementItem {
         Self::new(0)
     }
 }
-
-/// Compatibility spelling for a source grid item.
-pub type GridItem = GridPlacementItem;
-/// Compatibility spelling for a placement declaration.
-pub type GridPlacement = GridPlacementSpec;
 
 /// One validated rectangular named area.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -431,12 +403,6 @@ impl GridPlacementPlan {
         &self.boxes
     }
 
-    /// Compatibility spelling for [`Self::boxes`].
-    #[must_use]
-    pub fn placements(&self) -> &[GridPlacementBox] {
-        self.boxes()
-    }
-
     /// Return the resolved row track boxes, including implicit tracks.
     #[must_use]
     pub fn rows(&self) -> &[GridTrackBox] {
@@ -447,18 +413,6 @@ impl GridPlacementPlan {
     #[must_use]
     pub fn columns(&self) -> &[GridTrackBox] {
         &self.columns
-    }
-
-    /// Return the row tracks, using the explicit track terminology.
-    #[must_use]
-    pub fn row_tracks(&self) -> &[GridTrackBox] {
-        self.rows()
-    }
-
-    /// Return the column tracks, using the explicit track terminology.
-    #[must_use]
-    pub fn column_tracks(&self) -> &[GridTrackBox] {
-        self.columns()
     }
 
     /// Return the number of tracks added implicitly.

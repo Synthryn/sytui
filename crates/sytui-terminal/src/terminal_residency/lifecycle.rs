@@ -1,5 +1,5 @@
 use crate::kitty_probe::{release_kitty_runtime_image_id, retain_kitty_runtime_image_id};
-use crate::{GraphicsResourceKey, KittyImageId};
+use crate::{GraphicsResourceKey, KittyQueryId};
 
 use super::{
     ids::TerminalImageResidencyKey,
@@ -71,7 +71,7 @@ impl TerminalImageResidencyLedger {
     pub fn confirm_id(
         &mut self,
         key: TerminalImageResidencyKey,
-        image_id: KittyImageId,
+        image_id: KittyQueryId,
         session_generation: u64,
     ) -> Result<TerminalImageResidency, TerminalImageResidencyError> {
         self.confirm(Self::token(
@@ -138,18 +138,6 @@ impl TerminalImageResidencyLedger {
         Ok(self.snapshot(token.key, current))
     }
 
-    /// Compatibility spelling for [`Self::mark_lost`].
-    ///
-    /// # Errors
-    ///
-    /// Returns the same errors as [`Self::mark_lost`].
-    pub fn lose(
-        &mut self,
-        token: TerminalImageResidency,
-    ) -> Result<TerminalImageResidency, TerminalImageResidencyError> {
-        self.mark_lost(token)
-    }
-
     /// Mark a residency lost by key, terminal id, and correlated session
     /// generation.
     ///
@@ -159,7 +147,7 @@ impl TerminalImageResidencyLedger {
     pub fn mark_lost_id(
         &mut self,
         key: TerminalImageResidencyKey,
-        image_id: KittyImageId,
+        image_id: KittyQueryId,
         session_generation: u64,
     ) -> Result<TerminalImageResidency, TerminalImageResidencyError> {
         self.mark_lost(Self::token(
@@ -194,7 +182,7 @@ impl TerminalImageResidencyLedger {
     /// Returns `Missing` when the id is not currently retained.
     pub fn lookup_id(
         &self,
-        image_id: KittyImageId,
+        image_id: KittyQueryId,
     ) -> Result<TerminalImageResidency, TerminalImageResidencyError> {
         let key = self
             .by_id
@@ -294,11 +282,6 @@ impl TerminalImageResidencyLedger {
         self.next_id = self.limits.first_id;
         self.id_exhausted = false;
         Ok(())
-    }
-
-    /// Compatibility spelling for [`Self::reset`].
-    pub fn clear(&mut self) {
-        self.reset();
     }
 
     fn transition(

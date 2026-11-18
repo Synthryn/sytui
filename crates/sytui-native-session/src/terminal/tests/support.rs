@@ -235,7 +235,7 @@ pub(super) fn expected_transfer() -> Vec<u8> {
         sytui_terminal::TransferLimits::default_for(sytui_terminal::TransferMedia::Chunked),
     )
     .expect("transfer frame")
-    .with_image_id(sytui_terminal::KittyImageId::new(1).expect("image id"))
+    .with_image_id(sytui_terminal::KittyQueryId::new(1).expect("image id"))
     .expect("image transfer")
     .into_bytes()
 }

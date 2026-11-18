@@ -14,7 +14,7 @@ use super::super::super::{
     types::{PaintError, PaintResourceRef},
 };
 
-/// Kinds of nodes admitted by `PaintList`.
+/// Kinds of nodes admitted by `PaintIR`.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
 pub enum PaintNodeKind {
     /// A vector path.
@@ -83,12 +83,6 @@ impl PaintNode {
         Self::Custom(node)
     }
 
-    /// Alias for [`Self::custom`].
-    #[must_use]
-    pub const fn custom_paint(node: CustomPaintNode) -> Self {
-        Self::Custom(node)
-    }
-
     /// Construct a native text anchor node.
     #[must_use]
     pub const fn native_text_anchor(resource: PaintResourceRef, bounds: PaintRect) -> Self {
@@ -112,12 +106,6 @@ impl PaintNode {
             node.policy = policy;
         }
         self
-    }
-
-    /// Alias for [`Self::with_native_text_policy`].
-    #[must_use]
-    pub fn with_policy(self, policy: NativeTextPolicy) -> Self {
-        self.with_native_text_policy(policy)
     }
 
     /// Attach semantic/source metadata to a native text anchor, leaving other nodes intact.
@@ -235,12 +223,6 @@ impl PaintNode {
     #[must_use]
     pub fn opacity_group(bounds: PaintRect, opacity: u8, children: Vec<Self>) -> Self {
         Self::OpacityGroup(OpacityGroup::new(bounds, opacity, children))
-    }
-
-    /// Alias for [`Self::opacity_group`].
-    #[must_use]
-    pub fn opacity(bounds: PaintRect, opacity: u8, children: Vec<Self>) -> Self {
-        Self::opacity_group(bounds, opacity, children)
     }
 
     /// Replace this node's stacking metadata without changing its paint data.

@@ -189,20 +189,6 @@ impl GridNamedAreas {
         Ok(Self { cells, areas })
     }
 
-    /// Compatibility spelling for [`Self::new`].
-    ///
-    /// # Errors
-    ///
-    /// Returns the same validation error as [`Self::new`].
-    pub fn from_template<R, I, S>(rows: R) -> Result<Self, GridPlacementError>
-    where
-        R: IntoIterator<Item = I>,
-        I: IntoIterator<Item = S>,
-        S: AsRef<str>,
-    {
-        Self::new(rows)
-    }
-
     /// Return the retained token rows.
     #[must_use]
     pub fn rows(&self) -> &[Vec<String>] {

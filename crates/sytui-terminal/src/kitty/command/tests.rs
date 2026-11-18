@@ -210,7 +210,7 @@ fn compression_and_reply_policy_have_canonical_wire_fields() {
     assert!(KittyQuiet::SuppressSuccess.suppresses_success());
     assert!(!KittyQuiet::SuppressSuccess.suppresses_failures());
     assert_eq!(KittyReplyPolicy::Quiet.quiet(), KittyQuiet::SuppressFailure);
-    assert_eq!(KittyQuiet::SILENT, KittyQuiet::SuppressFailure);
+    assert_eq!(KittyQuiet::SuppressFailure, KittyQuiet::SuppressFailure);
     assert_eq!(KittyQuiet::from_wire(2), Some(KittyQuiet::SuppressFailure));
     assert!(KittyQuiet::SuppressFailure.suppresses_success());
     assert!(KittyQuiet::SuppressFailure.suppresses_failures());

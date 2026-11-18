@@ -294,7 +294,6 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
         fingerprint_position_insets(&mut hash, node.inset);
         fingerprint_bool(&mut hash, node.reverse);
         fingerprint_bool(&mut hash, node.wrap);
-        fingerprint_bool(&mut hash, node.flex_wrap);
         fingerprint_bool(&mut hash, node.wrap_reverse);
         fingerprint_layout_length(&mut hash, node.width);
         fingerprint_layout_length(&mut hash, node.height);

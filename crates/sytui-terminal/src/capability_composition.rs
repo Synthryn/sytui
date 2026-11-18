@@ -11,7 +11,7 @@ mod validation;
 
 pub use merge::{
     COMPOSITION_INTERACTIVE_PLACEMENT, COMPOSITION_STATIC_COMPOSITION, COMPOSITION_STATIC_MEDIA,
-    CompositionCapabilities, CompositionCapabilityError, CompositionFeature, CompositionTier,
+    CompositionCapabilities, CompositionCapabilityError, CompositionFeature,
 };
 pub use validation::{
     CompositionError, CropRect, GraphicsResourceId, GraphicsResourceKind,
@@ -27,7 +27,7 @@ mod tests {
 
     #[test]
     fn media_only_does_not_infer_composition_or_interaction() {
-        let capabilities = CompositionCapabilities::kitty_media_only(3);
+        let capabilities = CompositionCapabilities::media_only(3);
         assert!(capabilities.supports(CompositionFeature::StaticMedia));
         assert!(!capabilities.supports(CompositionFeature::StaticComposition));
         assert!(!capabilities.supports(CompositionFeature::InteractivePlacement));

@@ -15,9 +15,9 @@ use super::validation::{
 use crate::kitty::transfer::temp_file::sweep_stale_kitty_temp_files;
 use crate::kitty_crop::KittyCropResult;
 use crate::{
-    GraphicsResourceKey, GraphicsResourceLedger, KittyFrameEnvelope, KittyGraphicsCapabilities,
-    KittyPlacementMode, KittyTempFileLedger, TerminalImageResidencyLedger, TerminalPlacementLedger,
-    TerminalTextGeometryCapabilities,
+    GraphicsResourceKey, GraphicsResourceLedger, KittyFrameEnvelope, KittyPlacementMode,
+    KittyProbeCapabilities, KittyTempFileLedger, TerminalImageResidencyLedger,
+    TerminalPlacementLedger, TerminalTextGeometryCapabilities,
 };
 
 mod budget;
@@ -220,7 +220,7 @@ impl KittyFrameBridge {
         cell_bytes: &[u8],
         plan: &KittyFramePlan,
         geometry: Option<&TerminalTextGeometryCapabilities>,
-        graphics: Option<&KittyGraphicsCapabilities>,
+        graphics: Option<&KittyProbeCapabilities>,
     ) -> Result<(Self, KittyFrameEnvelope), KittyFramePlanError> {
         self.prepare_with_budget(cell_bytes, plan, geometry, graphics, MAX_KITTY_FRAME_OUTPUT_BYTES)
     }
@@ -239,7 +239,7 @@ impl KittyFrameBridge {
         cell_bytes: &[u8],
         plan: &KittyFramePlan,
         geometry: Option<&TerminalTextGeometryCapabilities>,
-        graphics: Option<&KittyGraphicsCapabilities>,
+        graphics: Option<&KittyProbeCapabilities>,
         maximum_output: usize,
     ) -> Result<(Self, KittyFrameEnvelope), KittyFramePlanError> {
         self.prepare_with_graphics_budget(
@@ -265,7 +265,7 @@ impl KittyFrameBridge {
         cell_bytes: &[u8],
         plan: &KittyFramePlan,
         geometry: Option<&TerminalTextGeometryCapabilities>,
-        graphics: Option<&KittyGraphicsCapabilities>,
+        graphics: Option<&KittyProbeCapabilities>,
         maximum_output: usize,
         maximum_encoded_bytes: usize,
     ) -> Result<(Self, KittyFrameEnvelope), KittyFramePlanError> {
@@ -291,7 +291,7 @@ impl KittyFrameBridge {
         cell_bytes: &[u8],
         uploads: &KittyPreparedUploads,
         geometry: Option<&TerminalTextGeometryCapabilities>,
-        graphics: Option<&KittyGraphicsCapabilities>,
+        graphics: Option<&KittyProbeCapabilities>,
         maximum_output: usize,
         maximum_encoded_bytes: usize,
     ) -> Result<(Self, KittyFrameEnvelope), KittyFramePlanError> {
@@ -316,7 +316,7 @@ impl KittyFrameBridge {
         plan: &KittyFramePlan,
         uploads: Option<&KittyPreparedUploads>,
         geometry: Option<&TerminalTextGeometryCapabilities>,
-        graphics: Option<&KittyGraphicsCapabilities>,
+        graphics: Option<&KittyProbeCapabilities>,
         maximum_output: usize,
         maximum_encoded_bytes: usize,
     ) -> Result<(Self, KittyFrameEnvelope), KittyFramePlanError> {

@@ -69,7 +69,11 @@ pub(super) fn assert_input_is_bounded(outer: &CaptureEvidence, mediated: &Captur
             outer.input.supports_keyboard_modifiers(),
         ),
         ("focus", mediated.input.supports_focus(), outer.input.supports_focus()),
-        ("paste", mediated.input.supports_paste(), outer.input.supports_paste()),
+        (
+            "paste",
+            mediated.input.supports_bracketed_paste(),
+            outer.input.supports_bracketed_paste(),
+        ),
         (
             "classic mouse",
             mediated.input.supports_mouse(MouseProtocol::Classic),

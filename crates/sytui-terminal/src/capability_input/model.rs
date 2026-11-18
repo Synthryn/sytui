@@ -24,12 +24,8 @@ pub const INPUT_KEYBOARD_HYPER: &str = "keyboard.hyper";
 pub const INPUT_KEYBOARD_ALTERNATES: &str = "keyboard.alternates";
 /// Ledger feature name for an observed Kitty base-layout key code.
 pub const INPUT_KEYBOARD_BASE_LAYOUT: &str = "keyboard.base-layout";
-/// Compatibility spelling for base-layout key-code evidence.
-pub const INPUT_KEYBOARD_BASE_CODE: &str = INPUT_KEYBOARD_BASE_LAYOUT;
 /// Ledger feature name for associated committed keyboard text.
 pub const INPUT_KEYBOARD_ASSOCIATED_TEXT: &str = "keyboard.associated-text";
-/// Compatibility spelling for associated keyboard text evidence.
-pub const INPUT_KEYBOARD_TEXT: &str = INPUT_KEYBOARD_ASSOCIATED_TEXT;
 /// Ledger feature name for focus reports.
 pub const INPUT_FOCUS: &str = "focus";
 /// Ledger feature name for bracketed paste reports.
@@ -83,9 +79,6 @@ pub enum KeyboardProtocol {
 }
 
 impl KeyboardProtocol {
-    /// Uppercase spelling retained for callers that name the protocol after
-    /// its wire notation.
-    pub const CSI_U: Self = Self::CsiU;
     /// Returns the conservative default protocol version.
     #[must_use]
     pub const fn version(self) -> KeyboardProtocolVersion {
@@ -121,9 +114,6 @@ impl KeyboardProtocolVersion {
     }
 }
 
-/// Alias for callers that use the shorter protocol-version name.
-pub type KeyboardVersion = KeyboardProtocolVersion;
-
 /// Kitty keyboard protocol feature flags.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct KeyboardFlags(u16);
@@ -146,19 +136,6 @@ impl KeyboardFlags {
         | Self::REPORT_ALTERNATE_KEYS
         | Self::REPORT_ALL_KEYS_AS_ESCAPE_CODES
         | Self::REPORT_ASSOCIATED_TEXT;
-    /// Alias for all flags supported by this boundary.
-    pub const ALL: u16 = Self::SUPPORTED;
-    /// Explicit spelling for the accepted wire flag mask.
-    pub const SUPPORTED_FLAGS: u16 = Self::SUPPORTED;
-    /// Alias for the known Kitty keyboard flag mask.
-    pub const KNOWN: u16 = Self::SUPPORTED;
-
-    /// Short alias for the first Kitty flag.
-    pub const DISAMBIGUATE: u16 = Self::DISAMBIGUATE_ESCAPE_CODES;
-    /// Short alias for event-type reporting.
-    pub const REPORT_EVENTS: u16 = Self::REPORT_EVENT_TYPES;
-    /// Short alias for reporting all keys as escape codes.
-    pub const REPORT_ALL_KEYS: u16 = Self::REPORT_ALL_KEYS_AS_ESCAPE_CODES;
 
     /// Constructs flags from their wire bitset.
     #[must_use]
@@ -195,12 +172,6 @@ impl KeyboardFlags {
     pub const fn supported(self) -> Self {
         Self::new(self.0 & Self::SUPPORTED)
     }
-
-    /// Alias for [`Self::supported`] used by negotiation callers.
-    #[must_use]
-    pub const fn accepted(self) -> Self {
-        self.supported()
-    }
 }
 
 /// Evidence for press, repeat, and release key reports.
@@ -213,9 +184,6 @@ pub struct KeyPhaseCapabilities {
     /// Release reports require direct evidence or a trusted route.
     pub release: CapabilityEvidenceRecord,
 }
-
-/// Alias used by callers that name the phase group after keyboard events.
-pub type KeyboardPhaseCapabilities = KeyPhaseCapabilities;
 
 /// Keyboard input capabilities, including enhanced protocol metadata.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -363,6 +331,3 @@ impl Default for InputCapabilities {
         Self::new(0)
     }
 }
-
-/// Alias with the terminal namespace made explicit.
-pub type TerminalInputCapabilities = InputCapabilities;

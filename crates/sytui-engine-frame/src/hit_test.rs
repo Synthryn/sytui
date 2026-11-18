@@ -216,22 +216,10 @@ impl HitTestResult {
         self.target
     }
 
-    /// Returns the target node (explicit handle spelling).
-    #[must_use]
-    pub const fn target_handle(&self) -> HostHandle {
-        self.target()
-    }
-
     /// Returns the semantic owner node.
     #[must_use]
     pub const fn owner(&self) -> HostHandle {
         self.owner
-    }
-
-    /// Returns the semantic owner node (explicit handle spelling).
-    #[must_use]
-    pub const fn owner_handle(&self) -> HostHandle {
-        self.owner()
     }
 
     /// Returns the queried column.

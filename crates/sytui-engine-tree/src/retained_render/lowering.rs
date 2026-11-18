@@ -265,7 +265,7 @@ pub(super) fn build_paint_nodes(
                 content_bounds,
                 source.as_ref().clone(),
             )
-            .with_policy(style.text())
+            .with_native_text_policy(style.text())
             .with_stacking(content);
             let display = super::text::has_display_typography(node);
             // An arc of this box or of a rounded ancestor cuts the text box.

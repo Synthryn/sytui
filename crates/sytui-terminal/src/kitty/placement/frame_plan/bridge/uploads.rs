@@ -3,8 +3,8 @@ use std::{collections::BTreeMap, sync::Arc};
 use super::super::model::{KittyFramePlan, KittyFrameResource};
 use super::KittyFrameBridge;
 use crate::{
-    GraphicsCapabilityProfile, GraphicsContentHash, KittyGraphicsCapabilities,
-    KittyImageColorSpace, KittyPayloadError, KittyTransferPayload, TransferMedia,
+    GraphicsCapabilityProfile, GraphicsContentHash, KittyImageColorSpace, KittyPayloadError,
+    KittyProbeCapabilities, KittyTransferPayload, TransferMedia,
     kitty::transfer::deflate::INTERRUPT_STRIDE_BYTES,
 };
 
@@ -94,7 +94,7 @@ impl KittyFrameBridge {
     pub fn prepare_uploads(
         &self,
         plan: Arc<KittyFramePlan>,
-        graphics: &KittyGraphicsCapabilities,
+        graphics: &KittyProbeCapabilities,
         stop: &mut dyn FnMut() -> bool,
     ) -> KittyPreparedUploads {
         let mut uploads = BTreeMap::new();
@@ -126,7 +126,7 @@ impl KittyFrameBridge {
         &self,
         resource: &KittyFrameResource,
         in_band: bool,
-        graphics: &KittyGraphicsCapabilities,
+        graphics: &KittyProbeCapabilities,
         stop: &mut dyn FnMut() -> bool,
     ) -> Option<PreparedUpload> {
         let hash =

@@ -2,7 +2,7 @@ use super::*;
 
 #[test]
 fn native_graphics_route_markers_are_explicit_and_do_not_infer_support() {
-    use sytui_terminal::{KittyGraphicsCapabilities, ProbeGeneration, TransferRoute};
+    use sytui_terminal::{KittyProbeCapabilities, ProbeGeneration, TransferRoute};
 
     let routes = [
         (NativeGraphicsRoute::from_environment(|_| false, false), TransferRoute::Local, true),
@@ -52,12 +52,11 @@ fn native_graphics_route_markers_are_explicit_and_do_not_infer_support() {
         assert!(!route_evidence.evidence.is_current(10));
         let generation = ProbeGeneration::new(9, route.generation_name()).expect("generation");
         assert!(
-            !KittyGraphicsCapabilities::disabled(generation.clone(), route_evidence)
-                .supports_media(),
+            !KittyProbeCapabilities::disabled(generation.clone(), route_evidence).supports_media(),
             "route evidence alone must not infer Kitty graphics"
         );
         assert_eq!(
-            KittyGraphicsCapabilities::supported(generation, route_evidence).supports_media(),
+            KittyProbeCapabilities::supported(generation, route_evidence).supports_media(),
             probes_allowed,
             "only an allowed, successful route probe may enable Kitty graphics"
         );
@@ -184,7 +183,7 @@ fn host_route_rebind_uses_monotonic_native_probe_time() {
 
 #[test]
 fn unbound_headless_closed_and_explicit_negative_graphics_are_unknown() {
-    use sytui_terminal::KittyGraphicsCapabilities;
+    use sytui_terminal::KittyProbeCapabilities;
 
     let mut terminal = NativeTerminal::new_injected(10, 5, 4 * 1024 * 1024).expect("terminal");
     assert!(terminal.vector_graphics_evidence().is_none());
@@ -202,7 +201,7 @@ fn unbound_headless_closed_and_explicit_negative_graphics_are_unknown() {
 
     let route = terminal.graphics_route.evidence(generation.session());
     terminal.trusted_graphics.as_mut().expect("trusted proof").graphics =
-        KittyGraphicsCapabilities::disabled(generation, route);
+        KittyProbeCapabilities::disabled(generation, route);
     assert!(
         terminal.vector_graphics_evidence().is_none(),
         "negative proof is not positive evidence"

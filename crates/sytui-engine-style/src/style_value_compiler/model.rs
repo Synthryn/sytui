@@ -32,12 +32,6 @@ impl StyleCatalogIdentity {
         self.content_digest
     }
 
-    /// Alias for [`Self::content_digest`].
-    #[must_use]
-    pub const fn digest(self) -> u64 {
-        self.content_digest()
-    }
-
     #[must_use]
     pub const fn from_catalog(catalog: &StyleCatalog) -> Self {
         Self {
@@ -113,12 +107,6 @@ impl StyleValueCompileErrorKind {
             Self::Tokenizer => "SYTUI_STYLE_TOKENIZER",
         }
     }
-
-    /// Alias for the wire-facing diagnostic code.
-    #[must_use]
-    pub const fn code(self) -> &'static str {
-        self.as_str()
-    }
 }
 
 /// A stable error retaining the source span that caused compilation to fail.
@@ -157,12 +145,6 @@ impl StyleValueCompileError {
     /// Return the exact UTF-8 byte span retained by the tokenizer.
     #[must_use]
     pub const fn span(&self) -> ByteSpan {
-        self.span
-    }
-
-    /// Return the source provenance span (an alias for span).
-    #[must_use]
-    pub const fn provenance(&self) -> ByteSpan {
         self.span
     }
 
@@ -436,12 +418,6 @@ impl StyleValueCompilation {
         &self.declarations
     }
 
-    /// Alias for declarations.
-    #[must_use]
-    pub fn values(&self) -> &[CompiledStyleDeclaration] {
-        self.declarations()
-    }
-
     /// Return all dynamic slots in stable allocation order.
     #[must_use]
     pub fn slots(&self) -> &[StyleValueSlot] {
@@ -459,12 +435,6 @@ impl StyleValueCompilation {
     #[must_use]
     pub const fn extension_identity(&self) -> StyleExtensionIdentity {
         self.extensions
-    }
-
-    /// Alias for [`Self::extension_identity`].
-    #[must_use]
-    pub const fn extensions(&self) -> StyleExtensionIdentity {
-        self.extension_identity()
     }
 
     /// Return whether this compilation has no declarations.

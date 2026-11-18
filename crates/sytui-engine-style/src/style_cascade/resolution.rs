@@ -123,12 +123,6 @@ impl StyleCascadeProvenance {
         self.layer
     }
 
-    /// Alias for [`Self::layer`] used by source-oriented callers.
-    #[must_use]
-    pub const fn source(self) -> StyleCascadeLayer {
-        self.layer()
-    }
-
     /// Return the one-based declaration order within the layer.
     #[must_use]
     pub const fn order(self) -> u16 {

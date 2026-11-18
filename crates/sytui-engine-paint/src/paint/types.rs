@@ -405,8 +405,3 @@ impl PaintResourceTable {
         self.generations.is_empty()
     }
 }
-
-/// Short spelling for `PaintResourceRef`.
-pub type ResourceRef = PaintResourceRef;
-/// Identity spelling for `PaintResourceRef`.
-pub type PaintResourceId = PaintResourceRef;

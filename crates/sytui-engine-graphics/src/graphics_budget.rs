@@ -34,9 +34,6 @@ pub const MAX_GRAPHICS_IN_FLIGHT_UPLOADS: usize = 1;
 /// Maximum damage regions retained by one graphics frame.
 pub const MAX_GRAPHICS_DAMAGE_REGIONS: usize = MAX_CROSS_PLANE_DAMAGE_REGIONS;
 
-/// Compatibility spelling for the maximum simultaneous upload count.
-pub const MAX_GRAPHICS_INFLIGHT_UPLOADS: usize = MAX_GRAPHICS_IN_FLIGHT_UPLOADS;
-
 /// The graphics budget that rejected a value.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum GraphicsBudgetLimit {
@@ -327,9 +324,6 @@ pub struct GraphicsBudget {
     /// Maximum simultaneous uploads.
     pub max_in_flight_uploads: usize,
 }
-
-/// Compatibility spelling for the renderer-neutral graphics limits.
-pub type GraphicsFrameLimits = GraphicsBudget;
 
 impl GraphicsBudget {
     /// Return the engine-wide default budget from a const context.

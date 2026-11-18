@@ -2,7 +2,7 @@ use std::hash::Hash;
 
 use crate::kitty_probe::{release_kitty_runtime_image_id, reserve_kitty_runtime_image_id};
 use crate::{
-    GraphicsDimensions, GraphicsResourceId, GraphicsResourceKey, KittyFormat, KittyImageId,
+    GraphicsDimensions, GraphicsResourceId, GraphicsResourceKey, KittyFormat, KittyQueryId,
 };
 
 use super::{model::TerminalImageResidencyLedger, validation::TerminalImageResidencyError};
@@ -13,13 +13,6 @@ pub const MAX_TERMINAL_IMAGE_RESIDENCIES: usize = 65_536;
 pub const DEFAULT_TERMINAL_IMAGE_ID: u32 = 1;
 /// Maximum Kitty image identifier represented by this ledger.
 pub const MAX_TERMINAL_IMAGE_ID: u32 = u32::MAX;
-
-/// Compatibility spelling for the terminal residency bound.
-pub const MAX_TERMINAL_RESIDENCIES: usize = MAX_TERMINAL_IMAGE_RESIDENCIES;
-/// Compatibility spelling for the terminal image identifier type.
-pub type TerminalImageId = KittyImageId;
-/// Compatibility spelling for the terminal format type.
-pub type TerminalImageFormat = KittyFormat;
 
 /// The stable key for one app-resource generation and terminal format.
 ///
@@ -52,12 +45,6 @@ impl TerminalImageResidencyKey {
         self.resource
     }
 
-    /// Compatibility spelling for [`Self::resource`].
-    #[must_use]
-    pub const fn resource_key(self) -> GraphicsResourceKey {
-        self.resource()
-    }
-
     /// Return the stable application identity.
     #[must_use]
     pub const fn resource_id(self) -> GraphicsResourceId {
@@ -85,12 +72,12 @@ impl TerminalImageResidencyKey {
 
 impl TerminalImageResidencyLedger {
     #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
-    pub(super) fn allocate_id(&mut self) -> Result<KittyImageId, TerminalImageResidencyError> {
+    pub(super) fn allocate_id(&mut self) -> Result<KittyQueryId, TerminalImageResidencyError> {
         loop {
             if self.id_exhausted {
                 return Err(TerminalImageResidencyError::IdExhausted);
             }
-            let image_id = KittyImageId::new(self.next_id).map_err(|_| {
+            let image_id = KittyQueryId::new(self.next_id).map_err(|_| {
                 self.id_exhausted = true;
                 TerminalImageResidencyError::IdExhausted
             })?;

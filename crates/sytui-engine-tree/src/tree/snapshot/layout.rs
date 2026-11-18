@@ -169,30 +169,6 @@ impl Engine {
         Ok(result)
     }
 
-    /// Alias for [`Self::layout`] that names the retained incremental path.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when retained nodes or the viewport violate layout bounds.
-    pub fn layout_partial(
-        &mut self,
-        viewport: LayoutViewport,
-    ) -> Result<LayoutResult, LayoutError> {
-        self.layout(viewport)
-    }
-
-    /// Alias for [`Self::layout`] for callers that name retained work directly.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when retained nodes or the viewport violate layout bounds.
-    pub fn layout_incremental(
-        &mut self,
-        viewport: LayoutViewport,
-    ) -> Result<LayoutResult, LayoutError> {
-        self.layout(viewport)
-    }
-
     /// Install or remove the running phase trace.
     ///
     /// While installed, layout and frame assembly enter their phases on it.

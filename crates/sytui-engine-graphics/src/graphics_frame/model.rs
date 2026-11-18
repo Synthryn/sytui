@@ -400,12 +400,6 @@ impl GraphicsFramePlan {
         self.budget
     }
 
-    /// Compatibility spelling for [`Self::budget`].
-    #[must_use]
-    pub const fn limits(&self) -> GraphicsBudget {
-        self.budget()
-    }
-
     /// Return the retained engine revision that produced this plan.
     #[must_use]
     pub const fn revision(&self) -> u64 {
@@ -443,12 +437,6 @@ impl GraphicsFramePlan {
     #[must_use]
     pub const fn promotion(&self) -> Option<&crate::RasterPromotionPlan> {
         self.promotion.as_ref()
-    }
-
-    /// Compatibility spelling for the retained promotion analysis.
-    #[must_use]
-    pub const fn promotion_plan(&self) -> Option<&crate::RasterPromotionPlan> {
-        self.promotion()
     }
 
     /// Return aggregate bounded bytes reserved by promotion allocations.

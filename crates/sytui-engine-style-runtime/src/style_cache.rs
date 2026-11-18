@@ -23,6 +23,6 @@ pub use lookup::StyleCache;
 pub use lookup::rich::captured_compile_count_for_test;
 pub use model::{
     DEFAULT_STYLE_CACHE_ENTRIES, DEFAULT_STYLE_CACHE_WEIGHT, StyleCacheContext, StyleCacheError,
-    StyleCacheErrorKind, StyleCacheGenerations, StyleCacheNodeIdentity, StyleCacheStats,
+    StyleCacheErrorKind, StyleCacheNodeIdentity, StyleCacheStats,
 };
 pub use validation::activate_prefix;

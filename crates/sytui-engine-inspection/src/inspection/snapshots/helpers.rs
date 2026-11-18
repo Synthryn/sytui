@@ -139,7 +139,7 @@ pub(in crate::inspection) fn resource_for_node(node: &PaintNode) -> Option<Paint
 pub(in crate::inspection) fn text_source_category(
     source: &crate::NativeTextSource,
 ) -> PaintTextSourceCategory {
-    if !source.semantic_text().is_empty() {
+    if !source.semantic().is_empty() {
         PaintTextSourceCategory::Semantic
     } else if !source.display_text().is_empty() {
         PaintTextSourceCategory::DisplayOnly

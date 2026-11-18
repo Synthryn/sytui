@@ -28,7 +28,7 @@ use sytui_terminal::{
     CapabilityConfidence, CapabilityEvidence, CapabilityEvidenceRecord, CapabilityEvidenceSource,
     CompositionCapabilities, GeometryConfidence, GraphicsCapabilityProfile, KittyFrameBridge,
     KittyFrameGeometry, KittyFramePlacement, KittyFramePlan, KittyFrameResource,
-    KittyGraphicsCapabilities, KittyStaticFeature, KittyStaticProfile, KittyTransferFrame,
+    KittyProbeCapabilities, KittyStaticFeature, KittyStaticProfile, KittyTransferFrame,
     KittyTransferPayload, PlatformError, ProbeGeneration, TerminalCapabilities, TerminalIo,
     TerminalIoError, TerminalPlatform, TerminalSession, TerminalSize,
     TerminalTextGeometryCapabilities, TransferCapabilities, TransferLimits, TransferMedia,

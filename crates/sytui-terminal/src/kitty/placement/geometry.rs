@@ -11,7 +11,7 @@ use core::fmt;
 
 use crate::kitty_crop::{KittyCropResult, assemble_kitty_placement};
 use crate::{
-    CellDimensions, KittyField, KittyGraphicsCapabilities, TerminalPlacement,
+    CellDimensions, KittyField, KittyProbeCapabilities, TerminalPlacement,
     TerminalTextGeometryCapabilities,
 };
 
@@ -72,7 +72,7 @@ impl std::error::Error for KittyGeometryError {}
 pub(crate) fn lower_geometry(
     result: &KittyCropResult,
     capabilities: &TerminalTextGeometryCapabilities,
-    protocol: Option<&KittyGraphicsCapabilities>,
+    protocol: Option<&KittyProbeCapabilities>,
     expected_generation: u64,
 ) -> Result<Option<Vec<KittyField>>, KittyGeometryError> {
     require_generation(result.generation, expected_generation)?;
@@ -124,7 +124,7 @@ pub(crate) fn assemble_kitty_geometry(
     placement: TerminalPlacement,
     result: KittyCropResult,
     capabilities: &TerminalTextGeometryCapabilities,
-    protocol: Option<&KittyGraphicsCapabilities>,
+    protocol: Option<&KittyProbeCapabilities>,
     expected_generation: u64,
 ) -> Result<Option<crate::KittyCommand>, KittyGeometryError> {
     if placement.session_generation() != expected_generation {
@@ -139,16 +139,6 @@ pub(crate) fn assemble_kitty_geometry(
     assemble_kitty_placement(placement, result, fields)
         .map(Some)
         .map_err(|_| KittyGeometryError::InvalidGeometry)
-}
-
-/// Compatibility spelling matching the crop lowerer's verb.
-pub(crate) fn lower_kitty_geometry(
-    result: &KittyCropResult,
-    capabilities: &TerminalTextGeometryCapabilities,
-    protocol: Option<&KittyGraphicsCapabilities>,
-    expected_generation: u64,
-) -> Result<Option<Vec<KittyField>>, KittyGeometryError> {
-    lower_geometry(result, capabilities, protocol, expected_generation)
 }
 
 fn require_generation(actual: u64, expected: u64) -> Result<(), KittyGeometryError> {
@@ -202,7 +192,7 @@ mod tests {
         capabilities
     }
 
-    fn protocol(session: u64) -> KittyGraphicsCapabilities {
+    fn protocol(session: u64) -> KittyProbeCapabilities {
         let generation = ProbeGeneration::new(session, "pty").expect("generation");
         let record = CapabilityEvidenceRecord::new(
             CapabilityEvidence::Supported,
@@ -211,7 +201,7 @@ mod tests {
             session,
             1,
         );
-        KittyGraphicsCapabilities::complete_static_for_test(
+        KittyProbeCapabilities::complete_static_for_test(
             generation,
             TransferRouteEvidence::new(TransferRoute::Local, record),
         )

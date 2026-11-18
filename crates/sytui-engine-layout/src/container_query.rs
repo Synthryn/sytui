@@ -13,13 +13,12 @@ mod validation;
 
 pub use evaluation::{
     ContainerQueryDependency, ContainerQueryDependencyKind, ContainerQueryDiagnostic,
-    ContainerQueryEvaluation, ContainerQueryResolver, ContainerQueryResult, ContainerQueryRuntime,
-    ContainerQueryState,
+    ContainerQueryEvaluation, ContainerQueryResult, ContainerQueryRuntime, ContainerQueryState,
 };
 pub use model::{
     ContainerIdentity, ContainerQuery, ContainerQueryAxis, ContainerQueryContainer,
     ContainerQueryLimits, ContainerQueryMeasurement, ContainerQueryPredicate, ContainerQueryTarget,
     MAX_CONTAINER_QUERY_CONTAINERS, MAX_CONTAINER_QUERY_NAME_BYTES, MAX_CONTAINER_QUERY_PASSES,
-    MAX_CONTAINER_QUERY_PREDICATES, MAX_CONTAINER_QUERY_QUERIES, QueryContainerMeasurement,
+    MAX_CONTAINER_QUERY_PREDICATES, MAX_CONTAINER_QUERY_QUERIES,
 };
 pub use validation::{ContainerQueryError, ContainerQueryErrorKind};

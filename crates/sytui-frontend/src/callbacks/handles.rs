@@ -71,12 +71,6 @@ impl CallbackReservation {
         }
         matches
     }
-
-    /// Alias for [`Self::cancel`].
-    #[must_use]
-    pub fn dispose(&self) -> bool {
-        self.cancel()
-    }
 }
 
 impl Drop for CallbackReservation {
@@ -143,36 +137,12 @@ impl CallbackHandle {
         })
     }
 
-    /// Compatibility alias for [`Self::is_active`].
-    #[must_use]
-    pub fn disposed(&self) -> bool {
-        !self.is_active()
-    }
-
     /// Remove this exact registration and queued work for it.
     #[must_use]
     pub fn remove(&self) -> bool {
         let Some(state) = self.state.upgrade() else { return false };
         let mut state = state.borrow_mut();
         remove_token(&mut state, self.token, Some(self.registration))
-    }
-
-    /// Alias for [`Self::remove`].
-    #[must_use]
-    pub fn cancel(&self) -> bool {
-        self.remove()
-    }
-
-    /// Alias for [`Self::remove`].
-    #[must_use]
-    pub fn dispose(&self) -> bool {
-        self.remove()
-    }
-
-    /// Alias for [`Self::remove`].
-    #[must_use]
-    pub fn close(&self) -> bool {
-        self.remove()
     }
 }
 

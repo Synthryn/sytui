@@ -1,7 +1,7 @@
 #[cfg(test)]
 use sytui_terminal::TerminalSize;
 use sytui_terminal::{
-    GraphicsEncoding, KittyFrameBridge, KittyFrameGeometry, KittyGraphicsCapabilities,
+    GraphicsEncoding, KittyFrameBridge, KittyFrameGeometry, KittyProbeCapabilities,
     KittyStaticFeature, MAX_KITTY_IN_FLIGHT_UPLOADS, TerminalTextGeometryCapabilities,
 };
 
@@ -12,7 +12,7 @@ use crate::{BindingError, BindingResult, NativeVectorGraphicsEvidence};
 #[derive(Clone, Debug)]
 pub(super) struct TrustedGraphicsEvidence {
     pub(super) geometry: TerminalTextGeometryCapabilities,
-    pub(super) graphics: KittyGraphicsCapabilities,
+    pub(super) graphics: KittyProbeCapabilities,
     pub(super) resize_generation: u64,
     pub(super) host_route_witness: Option<crate::NativeHostRouteWitness>,
 }
@@ -223,7 +223,7 @@ impl NativeTerminal {
             1,
         );
         let route = self.graphics_route.evidence(session_generation);
-        let graphics = KittyGraphicsCapabilities::supported(generation.clone(), route);
+        let graphics = KittyProbeCapabilities::supported(generation.clone(), route);
         let static_evidence = evidence;
         let mut graphics = graphics;
         graphics.encoding =
@@ -332,7 +332,7 @@ impl NativeTerminal {
             1,
         );
         let route = self.graphics_route.evidence(generation.session());
-        let mut graphics = KittyGraphicsCapabilities::supported(generation.clone(), route);
+        let mut graphics = KittyProbeCapabilities::supported(generation.clone(), route);
         graphics.static_profile = KittyStaticFeature::ALL.into_iter().fold(
             sytui_terminal::KittyStaticProfile::unknown(generation.clone()),
             |profile, feature| profile.with_evidence(feature, evidence),

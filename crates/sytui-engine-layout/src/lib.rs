@@ -16,17 +16,17 @@ pub use container_query::{
     ContainerIdentity, ContainerQuery, ContainerQueryAxis, ContainerQueryContainer,
     ContainerQueryDependency, ContainerQueryDependencyKind, ContainerQueryDiagnostic,
     ContainerQueryError, ContainerQueryErrorKind, ContainerQueryEvaluation, ContainerQueryLimits,
-    ContainerQueryMeasurement, ContainerQueryPredicate, ContainerQueryResolver,
-    ContainerQueryResult, ContainerQueryRuntime, ContainerQueryState, ContainerQueryTarget,
+    ContainerQueryMeasurement, ContainerQueryPredicate, ContainerQueryResult,
+    ContainerQueryRuntime, ContainerQueryState, ContainerQueryTarget,
     MAX_CONTAINER_QUERY_CONTAINERS, MAX_CONTAINER_QUERY_NAME_BYTES, MAX_CONTAINER_QUERY_PASSES,
-    MAX_CONTAINER_QUERY_PREDICATES, MAX_CONTAINER_QUERY_QUERIES, QueryContainerMeasurement,
+    MAX_CONTAINER_QUERY_PREDICATES, MAX_CONTAINER_QUERY_QUERIES,
 };
 pub use focus::{
     FocusCandidate, FocusDirection, FocusGeometry, FocusGeometryError, FocusGeometryErrorKind,
     FocusQuery, FocusScrollAdjustment, FocusScrollDelta, FocusTarget, MAX_FOCUS_DEPTH,
     MAX_FOCUS_TARGETS,
 };
-pub use interaction_rect::{HitRect, InteractionRect, MAX_HIT_REGIONS};
+pub use interaction_rect::{InteractionRect, MAX_HIT_REGIONS};
 pub use layout::{
     IntrinsicMeasurementCache, IntrinsicMeasurementLimits, IntrinsicMeasurementStats,
     LayoutAdapter, LayoutAlign, LayoutAspectRatio, LayoutAutoMargin, LayoutAxis, LayoutCache,

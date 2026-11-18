@@ -15,10 +15,9 @@ use std::collections::BTreeMap;
 
 use crate::{
     GraphicsResourceKey, KittyAction, KittyCommand, KittyCommandError, KittyDeleteTarget,
-    KittyField, KittyImageId, KittyPlacementId, SessionError, TerminalImageResidency,
-    TerminalImageResidencyError, TerminalImageResidencyLedger, TerminalIo, TerminalPlacement,
-    TerminalPlacementError, TerminalPlacementLedger, TerminalPlatform, TerminalSession,
-    WritePolicy, WriteReceipt,
+    KittyField, KittyQueryId, SessionError, TerminalImageResidency, TerminalImageResidencyError,
+    TerminalImageResidencyLedger, TerminalIo, TerminalPlacement, TerminalPlacementError,
+    TerminalPlacementLedger, TerminalPlatform, TerminalSession, WritePolicy, WriteReceipt,
 };
 
 /// Maximum cleanup steps in one bounded deletion plan.
@@ -169,8 +168,8 @@ impl From<SessionError> for KittyDeleteError {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) struct KittyDeleteRequest {
     target: KittyDeleteTarget,
-    image_id: Option<KittyImageId>,
-    placement_id: Option<KittyPlacementId>,
+    image_id: Option<KittyQueryId>,
+    placement_id: Option<KittyQueryId>,
 }
 
 impl KittyDeleteRequest {
@@ -182,19 +181,19 @@ impl KittyDeleteRequest {
 
     /// Construct a soft delete for one image id (`d=i`).
     #[must_use]
-    pub(crate) const fn image(image_id: KittyImageId) -> Self {
+    pub(crate) const fn image(image_id: KittyQueryId) -> Self {
         Self::new(KittyDeleteTarget::Image).with_image_id(image_id)
     }
 
     /// Construct a placement-only delete for an image/placement pair.
     #[must_use]
-    pub(crate) const fn placement(image_id: KittyImageId, placement_id: KittyPlacementId) -> Self {
+    pub(crate) const fn placement(image_id: KittyQueryId, placement_id: KittyQueryId) -> Self {
         Self::image(image_id).with_placement_id(placement_id)
     }
 
     /// Construct a hard delete for one image id (`d=I`).
     #[must_use]
-    pub(crate) const fn free_image(image_id: KittyImageId) -> Self {
+    pub(crate) const fn free_image(image_id: KittyQueryId) -> Self {
         Self::new(KittyDeleteTarget::FreeImage).with_image_id(image_id)
     }
 
@@ -206,14 +205,14 @@ impl KittyDeleteRequest {
 
     /// Add an image id field.
     #[must_use]
-    pub(crate) const fn with_image_id(mut self, image_id: KittyImageId) -> Self {
+    pub(crate) const fn with_image_id(mut self, image_id: KittyQueryId) -> Self {
         self.image_id = Some(image_id);
         self
     }
 
     /// Add a placement-id field.
     #[must_use]
-    pub(crate) const fn with_placement_id(mut self, placement_id: KittyPlacementId) -> Self {
+    pub(crate) const fn with_placement_id(mut self, placement_id: KittyQueryId) -> Self {
         self.placement_id = Some(placement_id);
         self
     }
@@ -262,7 +261,7 @@ impl KittyDeleteRequest {
         Ok(fields)
     }
 
-    fn required_image_id(self) -> Result<KittyImageId, KittyDeleteError> {
+    fn required_image_id(self) -> Result<KittyQueryId, KittyDeleteError> {
         self.image_id.ok_or(KittyDeleteError::MissingField {
             target: self.target,
             field: KittyDeleteField::ImageId,
@@ -407,14 +406,6 @@ impl KittyDeletePlan {
         let command = KittyDeleteRequest::free_image(image.image_id()).command()?;
         plan.push(KittyDeleteStep::Image { image, command })?;
         Ok(plan)
-    }
-
-    /// Compatibility spelling for [`Self::for_image`].
-    pub(crate) fn for_retransmit(
-        image: TerminalImageResidency,
-        placements: impl IntoIterator<Item = TerminalPlacement>,
-    ) -> Result<Self, KittyDeleteError> {
-        Self::for_image(image, placements)
     }
 
     /// Build cleanup for every older residency of an application resource.

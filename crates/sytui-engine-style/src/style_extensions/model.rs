@@ -13,12 +13,8 @@ use super::validation::{validate_context_value, validate_name, validate_selector
 pub const STYLE_EXTENSION_MAGIC: [u8; 4] = *b"SYEX";
 /// Stable contract identity for declarative style extensions.
 pub const STYLE_EXTENSION_CONTRACT_ID: &str = "sytui.style-extensions";
-/// Compatibility spelling for callers using the plural contract name.
-pub const STYLE_EXTENSIONS_CONTRACT_ID: &str = STYLE_EXTENSION_CONTRACT_ID;
 /// Revision currently consumed by the engine.
 pub const CURRENT_STYLE_EXTENSION_REVISION: Revision = Revision::new(0, 3);
-/// Compatibility spelling for callers using the plural revision name.
-pub const CURRENT_STYLE_EXTENSIONS_REVISION: Revision = CURRENT_STYLE_EXTENSION_REVISION;
 
 /// Maximum UTF-8 bytes in the extension namespace.
 pub const MAX_STYLE_EXTENSION_NAMESPACE_BYTES: usize = 64;
@@ -159,13 +155,6 @@ pub struct StyleUtilityDefinition {
     pub(super) values: Vec<String>,
 }
 
-/// Compatibility spelling for callers that use "extension" terminology.
-pub type StyleUtilityExtension = StyleUtilityDefinition;
-/// Compatibility spelling for extension utility definitions.
-pub type StyleExtensionUtility = StyleUtilityDefinition;
-/// Compatibility spelling for the utility contract surface.
-pub type StyleExtensionUtilityContract = StyleUtilityDefinition;
-
 impl StyleUtilityDefinition {
     /// Construct a utility mapping to a registry property.
     pub fn new<P>(name: impl Into<String>, property: P) -> Self
@@ -242,12 +231,6 @@ impl StyleUtilityDefinition {
     #[must_use]
     pub fn name(&self) -> &str {
         &self.name
-    }
-
-    /// Alias for [`Self::name`].
-    #[must_use]
-    pub fn utility(&self) -> &str {
-        self.name()
     }
 
     /// Return the property reference, if this is a direct property utility.
@@ -376,11 +359,6 @@ pub struct StyleVariantDefinition {
     pub(super) source: StyleVariantSource,
 }
 
-/// Compatibility spelling for callers that use "extension" terminology.
-pub type StyleVariantExtension = StyleVariantDefinition;
-/// Compatibility spelling for extension variant definitions.
-pub type StyleExtensionVariant = StyleVariantDefinition;
-
 /// Resolved custom variant metadata with the same admission fields as the
 /// canonical [`crate::StyleVariantContract`].
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -504,12 +482,6 @@ impl StyleVariantDefinition {
     #[must_use]
     pub fn name(&self) -> &str {
         &self.name
-    }
-
-    /// Alias for [`Self::name`].
-    #[must_use]
-    pub fn prefix(&self) -> &str {
-        self.name()
     }
 
     /// Return the declarative predicate source.

@@ -16,18 +16,10 @@ pub const MAX_KITTY_COMMAND_FIELDS: usize = 32;
 pub const MAX_KITTY_FIELD_BYTES: usize = 64;
 /// Maximum bytes in the control portion, including the `a=<action>` field.
 pub const MAX_KITTY_CONTROL_BYTES: usize = 1_024;
-/// Compatibility spelling for the control-data bound.
-pub const MAX_KITTY_CONTROL_DATA_BYTES: usize = MAX_KITTY_CONTROL_BYTES;
 /// Maximum payload bytes accepted by one unchunked command.
 pub const MAX_KITTY_PAYLOAD_BYTES: usize = 1_048_576;
 /// Maximum bytes in a complete APC envelope.
 pub const MAX_KITTY_ENVELOPE_BYTES: usize = 1_048_576;
-/// Compatibility spelling for the complete-command bound.
-pub const MAX_KITTY_COMMAND_BYTES: usize = MAX_KITTY_ENVELOPE_BYTES;
-/// Compatibility spelling for the APC envelope bound.
-pub const MAX_KITTY_APC_BYTES: usize = MAX_KITTY_ENVELOPE_BYTES;
-/// Compatibility spelling for the field value bound.
-pub const MAX_KITTY_FIELD_VALUE_BYTES: usize = MAX_KITTY_FIELD_BYTES;
 
 /// A KGP action.
 #[derive(Clone, Copy, Debug, Default, Eq, Ord, PartialEq, PartialOrd)]
@@ -58,11 +50,6 @@ impl KittyAction {
         }
     }
 
-    /// Compatibility spelling for [`Self::wire`].
-    #[must_use]
-    pub const fn as_byte(self) -> u8 {
-        self.wire()
-    }
 
     /// Return the protocol action as a one-character string.
     #[must_use]
@@ -120,18 +107,10 @@ impl KittyReplyPolicy {
 }
 
 impl KittyQuiet {
-    /// Compatibility spelling for the normal reply mode.
-    pub const NORMAL: Self = Self::None;
     /// Suppress successful replies while retaining terminal errors.
     pub const QUERY: Self = Self::SuppressSuccess;
     /// Suppress successful and failure replies.
     pub const QUIET: Self = Self::SuppressFailure;
-    /// Compatibility spelling for suppressing successful replies.
-    pub const SUCCESS: Self = Self::SuppressSuccess;
-    /// Compatibility spelling for fully silent replies.
-    pub const FAILURE: Self = Self::SuppressFailure;
-    /// Clear spelling for the fully silent q=2 mode.
-    pub const SILENT: Self = Self::SuppressFailure;
 
     /// Convert a wire quiet value to its canonical suppression mode.
     #[must_use]
@@ -166,11 +145,6 @@ impl KittyQuiet {
         }
     }
 
-    /// Compatibility spelling for [`Self::wire`].
-    #[must_use]
-    pub const fn as_u8(self) -> u8 {
-        self.wire()
-    }
 }
 
 /// Image format values accepted by KGP.
@@ -183,10 +157,6 @@ pub enum KittyFormat {
 }
 
 impl KittyFormat {
-    /// Compatibility spelling for raw RGB.
-    pub const RAW_RGB: Self = Self::Rgb;
-    /// Compatibility spelling for raw RGBA.
-    pub const RAW_RGBA: Self = Self::Rgba;
 
     /// Return the protocol format integer.
     #[must_use]
@@ -197,11 +167,6 @@ impl KittyFormat {
         }
     }
 
-    /// Compatibility spelling for [`Self::wire`].
-    #[must_use]
-    pub const fn as_u32(self) -> u32 {
-        self.wire()
-    }
 }
 
 impl TryFrom<GraphicsEncoding> for KittyFormat {
@@ -227,8 +192,6 @@ pub enum KittyTransmission {
 }
 
 impl KittyTransmission {
-    /// Compatibility spelling for the direct medium.
-    pub const DIRECT: Self = Self::Direct;
 
     /// Return the protocol selector byte.
     #[must_use]
@@ -239,11 +202,6 @@ impl KittyTransmission {
         }
     }
 
-    /// Compatibility spelling for [`Self::wire`].
-    #[must_use]
-    pub const fn as_byte(self) -> u8 {
-        self.wire()
-    }
 }
 
 /// Cursor movement policy for a placement command.
@@ -266,11 +224,6 @@ impl KittyCursorMovement {
         }
     }
 
-    /// Compatibility spelling for [`Self::wire`].
-    #[must_use]
-    pub const fn as_u8(self) -> u8 {
-        self.wire()
-    }
 }
 
 /// Selector used by a KGP delete command.
@@ -292,11 +245,6 @@ impl KittyDeleteTarget {
         }
     }
 
-    /// Compatibility spelling for [`Self::wire`].
-    #[must_use]
-    pub const fn as_byte(self) -> u8 {
-        self.wire()
-    }
 }
 
 /// Checked KGP APC command.
@@ -494,19 +442,6 @@ impl KittyCommand {
         self.with_compression(declaration.compression)
     }
 
-    /// Compatibility spelling for [`Self::with_payload_declaration`].
-    ///
-    /// # Errors
-    ///
-    /// Returns the declaration validation error from
-    /// [`Self::with_payload_declaration`].
-    pub fn with_graphics_payload(
-        self,
-        declaration: GraphicsPayloadDeclaration,
-        payload: impl AsRef<[u8]>,
-    ) -> Result<Self, KittyCommandError> {
-        self.with_payload_declaration(declaration)?.with_payload(payload)
-    }
 
     /// Validate all fields and the complete envelope without allocating output bytes.
     ///
@@ -560,14 +495,6 @@ impl KittyCommand {
         Ok(())
     }
 
-    /// Compatibility spelling for [`Self::write_to`].
-    ///
-    /// # Errors
-    ///
-    /// Returns the same validation errors as [`Self::write_to`].
-    pub fn append_to(&self, destination: &mut Vec<u8>) -> Result<(), KittyCommandError> {
-        self.write_to(destination)
-    }
 
     fn write_validated(&self, output: &mut Vec<u8>) {
         output.extend_from_slice(KITTY_APC_PREFIX);
@@ -588,30 +515,3 @@ impl KittyCommand {
     }
 }
 
-/// Compatibility aliases for callers that include the KGP domain in names.
-pub type KittyGraphicsCommand = KittyCommand;
-/// Alias for callers that name the builder explicitly.
-pub type KittyCommandBuilder = KittyCommand;
-/// Alias for callers that name the serializer explicitly.
-pub type KittyGraphicsCommandEncoder = KittyCommand;
-/// Alias for the action type.
-pub type KittyCommandAction = KittyAction;
-/// Alias for the field type.
-pub type KittyCommandField = KittyField;
-/// Alias for a positive KGP id. Query ids and image/placement ids share the
-/// same protocol representation.
-pub type KittyId = KittyQueryId;
-/// Alias for a graphics id.
-pub type KittyGraphicsId = KittyQueryId;
-/// Alias for image ids.
-pub type KittyImageId = KittyQueryId;
-/// Alias for image numbers.
-pub type KittyImageNumber = KittyQueryId;
-/// Alias for placement ids.
-pub type KittyPlacementId = KittyQueryId;
-/// Alias for declarations shared with graphics capability admission.
-pub type KittyPayloadDeclaration = GraphicsPayloadDeclaration;
-/// Alias for a KGP payload declaration in graphics terminology.
-pub type KittyGraphicsPayloadDeclaration = GraphicsPayloadDeclaration;
-/// Alias for the quiet value type.
-pub type KittyCommandQuiet = KittyQuiet;

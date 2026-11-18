@@ -155,21 +155,6 @@ impl CallbackRegistry {
         Self::with_optional_session(limits, None)
     }
 
-    /// Compatibility alias for [`Self::with_limits`].
-    ///
-    /// # Errors
-    ///
-    /// Returns [`CallbackRegistryError::InvalidLimit`] for an unsupported bound.
-    pub fn new_with_limits(limits: CallbackLimits) -> Result<Self, CallbackRegistryError> {
-        Self::with_limits(limits)
-    }
-
-    /// Compatibility alias for [`Self::for_session`].
-    #[must_use]
-    pub fn with_session(session: SessionId) -> Self {
-        Self::for_session(session)
-    }
-
     /// Construct a session-bound registry with explicit bounds.
     ///
     /// # Errors
@@ -180,18 +165,6 @@ impl CallbackRegistry {
         limits: CallbackLimits,
     ) -> Result<Self, CallbackRegistryError> {
         Self::with_optional_session(limits, Some(session))
-    }
-
-    /// Compatibility alias for [`Self::with_session_and_limits`].
-    ///
-    /// # Errors
-    ///
-    /// Returns [`CallbackRegistryError::InvalidLimit`] for an unsupported bound.
-    pub fn for_session_with_limits(
-        session: SessionId,
-        limits: CallbackLimits,
-    ) -> Result<Self, CallbackRegistryError> {
-        Self::with_session_and_limits(session, limits)
     }
 
     fn with_optional_session(
@@ -299,38 +272,6 @@ impl CallbackRegistry {
         F: FnMut(&SemanticEvent) + 'static,
     {
         self.register(token, callback)
-    }
-
-    /// Compatibility alias for [`Self::register_with_token`].
-    ///
-    /// # Errors
-    ///
-    /// Returns the same errors as [`Self::register_with_token`].
-    pub fn register_token<F>(
-        &self,
-        token: CallbackToken,
-        callback: F,
-    ) -> Result<CallbackHandle, CallbackRegistryError>
-    where
-        F: FnMut(&SemanticEvent) + 'static,
-    {
-        self.register_with_token(token, callback)
-    }
-
-    /// Compatibility alias for [`Self::register_with_token`].
-    ///
-    /// # Errors
-    ///
-    /// Returns the same errors as [`Self::register_with_token`].
-    pub fn register_callback_with_token<F>(
-        &self,
-        token: CallbackToken,
-        callback: F,
-    ) -> Result<CallbackHandle, CallbackRegistryError>
-    where
-        F: FnMut(&SemanticEvent) + 'static,
-    {
-        self.register_with_token(token, callback)
     }
 
     /// Register a callback using facade callback-binding metadata.
@@ -541,24 +482,6 @@ impl CallbackRegistry {
     pub fn remove(&self, token: CallbackToken) -> bool {
         let mut state = self.state.borrow_mut();
         remove_token(&mut state, token, None)
-    }
-
-    /// Compatibility alias for [`Self::remove`].
-    #[must_use]
-    pub fn unregister(&self, token: CallbackToken) -> bool {
-        self.remove(token)
-    }
-
-    /// Compatibility alias for [`Self::remove`].
-    #[must_use]
-    pub fn unregister_callback(&self, token: CallbackToken) -> bool {
-        self.remove(token)
-    }
-
-    /// Compatibility alias for [`Self::remove`].
-    #[must_use]
-    pub fn cancel(&self, token: CallbackToken) -> bool {
-        self.remove(token)
     }
 
     /// Close the registry and drop callbacks and pending events.

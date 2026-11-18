@@ -1,6 +1,6 @@
 use super::*;
 use crate::{
-    AnsiColor, AnsiStyleTable, BorderEdge, ClipChain, PaintClip, Rect, RoundedRect,
+    AnsiColor, AnsiStyleTable, BorderEdge, PaintClip, PaintClipChain, Rect, RoundedRect,
     StackingMetadata, default_unicode_profile,
 };
 use sytui_engine_core::SaturatingFrom;
@@ -49,8 +49,9 @@ fn bordered_box(width: u32) -> Vec<PaintNode> {
 }
 
 fn rounded(radius: u32, children: Vec<PaintNode>) -> Vec<PaintNode> {
-    let chain = ClipChain::from_clip(PaintClip::rounded_rect(PaintRect::new(1, 1, 6, 4), radius))
-        .expect("chain");
+    let chain =
+        PaintClipChain::from_clip(PaintClip::rounded_rect(PaintRect::new(1, 1, 6, 4), radius))
+            .expect("chain");
     vec![PaintNode::clip_chain(chain, children).with_stacking(stacking())]
 }
 

@@ -272,12 +272,6 @@ impl StyleCascadeTypedValue {
     pub const fn token_provenance(&self) -> Option<&UtilityTokenProvenance> {
         self.token_provenance.as_ref()
     }
-
-    /// Return token metadata as a source alias.
-    #[must_use]
-    pub const fn source(&self) -> Option<&UtilityTokenProvenance> {
-        self.token_provenance()
-    }
 }
 
 /// Deterministic typed cascade values keyed by canonical property identity.
@@ -333,6 +327,3 @@ impl TypedComputedStyle {
         self.values.is_empty()
     }
 }
-
-/// Alias emphasizing that typed computed style is a cascade result.
-pub type StyleCascadeTypedResult = TypedComputedStyle;

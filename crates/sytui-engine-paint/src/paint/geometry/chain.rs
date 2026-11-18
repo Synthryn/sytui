@@ -48,20 +48,6 @@ impl PaintClipChain {
         Self::from_clips_with_limits_iter(clips, PaintLimits::default())
     }
 
-    /// Construct a chain from clip entries.
-    ///
-    /// This is an explicit fallible spelling of [`Self::from_clips`].
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when a clip, parent, transform, or depth is invalid.
-    pub fn try_from_clips<I>(clips: I) -> Result<Self, PaintError>
-    where
-        I: IntoIterator<Item = PaintClip>,
-    {
-        Self::from_clips(clips)
-    }
-
     /// Construct a chain from one clip entry.
     ///
     /// # Errors
@@ -177,15 +163,6 @@ impl PaintClipChain {
         let mut clips = self.clips.to_vec();
         clips.push(clip.without_parent());
         Self::from_clips_with_limits(clips, self.limits)
-    }
-
-    /// Alias for [`Self::with_clip`].
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the resulting chain is invalid.
-    pub fn append(&self, clip: PaintClip) -> Result<Self, PaintError> {
-        self.with_clip(clip)
     }
 
     /// Return entries in deterministic source order.

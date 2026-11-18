@@ -4,12 +4,12 @@ use super::super::super::{
 };
 use super::super::model::{PaintNode, PaintTraversalEvent};
 use super::stacking::{
-    PaintContextEntry, PaintContextId, PaintContextItem, PaintList, PaintOrder, PaintOrderEntry,
+    PaintContextEntry, PaintContextId, PaintContextItem, PaintIR, PaintOrder, PaintOrderEntry,
     PaintOrderError, PaintOrderKey, PaintStackingContext, PaintStackingContextKind,
     PaintStackingScope,
 };
 
-impl PaintList {
+impl PaintIR {
     /// Analyze stacking contexts and paint order without mutating this list.
     ///
     /// The returned view keeps opacity groups, transforms, and isolated
@@ -25,33 +25,6 @@ impl PaintList {
         analyze_stacking(self)
     }
 
-    /// Alias for [`Self::analyze_stacking`].
-    ///
-    /// # Errors
-    ///
-    /// Returns a bounded analysis error when the context view cannot be built.
-    pub fn stacking_order(&self) -> Result<PaintOrder<'_>, PaintOrderError> {
-        self.analyze_stacking()
-    }
-
-    /// Alias for [`Self::analyze_stacking`].
-    ///
-    /// # Errors
-    ///
-    /// Returns a bounded analysis error when the context view cannot be built.
-    pub fn paint_order(&self) -> Result<PaintOrder<'_>, PaintOrderError> {
-        self.analyze_stacking()
-    }
-
-    /// Alias for [`Self::analyze_stacking`].
-    ///
-    /// # Errors
-    ///
-    /// Returns a bounded analysis error when the context view cannot be built.
-    pub fn resolve_paint_order(&self) -> Result<PaintOrder<'_>, PaintOrderError> {
-        self.analyze_stacking()
-    }
-
     /// Return a flat paint order only when all contexts are representable.
     ///
     /// This is intentionally separate from [`Self::paint_order`]: a caller
@@ -62,7 +35,7 @@ impl PaintList {
     /// Returns an unsupported-order error when a structural group would be
     /// lost by flattening.
     pub fn linear_paint_order(&self) -> Result<Vec<PaintOrderEntry<'_>>, PaintOrderError> {
-        let order = self.paint_order()?;
+        let order = self.analyze_stacking()?;
         Ok(order.flatten()?.to_vec())
     }
 }
@@ -76,7 +49,7 @@ struct PaintContextDescriptor<'a> {
     scope: Option<PaintStackingScope<'a>>,
 }
 
-fn analyze_stacking(list: &PaintList) -> Result<PaintOrder<'_>, PaintOrderError> {
+fn analyze_stacking(list: &PaintIR) -> Result<PaintOrder<'_>, PaintOrderError> {
     let mut contexts = vec![PaintStackingContext {
         id: PaintContextId::new(0),
         parent: None,

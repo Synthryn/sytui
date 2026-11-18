@@ -55,20 +55,19 @@ pub use motion_interpolation::{
 pub use style_cascade::{
     ComputedStyle, MAX_STYLE_CASCADE_DECLARATIONS, StyleCascade, StyleCascadeDeclaration,
     StyleCascadeError, StyleCascadeErrorKind, StyleCascadeInput, StyleCascadeLayer,
-    StyleCascadePriority, StyleCascadeProvenance, StyleCascadeResult, StyleCascadeTypedDeclaration,
-    StyleCascadeTypedInput, StyleCascadeTypedResult, StyleCascadeTypedValue, StyleCascadeValue,
-    StyleDeclaration, StyleLayer, StyleProvenance, TypedComputedStyle, resolve_style_cascade,
+    StyleCascadePriority, StyleCascadeProvenance, StyleCascadeTypedDeclaration,
+    StyleCascadeTypedInput, StyleCascadeTypedValue, StyleCascadeValue, TypedComputedStyle,
+    resolve_style_cascade,
 };
 pub use style_catalog::{
     CURRENT_STYLE_CATALOG_REVISION, STYLE_CATALOG_ENTRY_COUNT, STYLE_CATALOG_ID_NAME_LOCK,
     STYLE_CATALOG_MANIFEST_DIGEST, STYLE_UTILITY_INVENTORY, STYLE_VARIANT_INVENTORY,
-    StyleCapability, StyleCapabilityRequirement, StyleCatalog, StyleCatalogAccess,
-    StyleCatalogDependency, StyleCatalogEntry, StyleCatalogValuePolicy, StyleCellOutcome,
-    StyleColor, StyleContextGeneration, StyleContextUnknownPolicy, StyleDegradationCategory,
-    StyleInvalidation, StyleInvalidationClass, StylePaintCellOutcome, StylePaintCoverage,
-    StylePaintDegradation, StylePaintReasonCode, StylePaintRichOutcome, StylePropertyFamily,
-    StyleRichOutcome, StyleSemanticColor, StyleSupport, StyleUtilityContract, StyleVariantContract,
-    canonical_style_catalog, canonical_style_registry,
+    StyleCapabilityRequirement, StyleCatalog, StyleCatalogAccess, StyleCatalogDependency,
+    StyleCatalogEntry, StyleCatalogValuePolicy, StyleColor, StyleContextGeneration,
+    StyleContextUnknownPolicy, StyleInvalidation, StylePaintCellOutcome, StylePaintDegradation,
+    StylePaintReasonCode, StylePaintRichOutcome, StylePropertyFamily, StyleSemanticColor,
+    StyleSupport, StyleUtilityContract, StyleVariantContract, canonical_style_catalog,
+    canonical_style_registry,
 };
 pub use style_environment::{
     StyleAppearanceDecision, StyleCapabilityEvidence, StyleCapabilityReasonCode,
@@ -78,17 +77,15 @@ pub use style_environment::{
     StyleVariantDecision, StyleVariantReasonCode,
 };
 pub use style_extensions::{
-    CURRENT_STYLE_EXTENSION_REVISION, CURRENT_STYLE_EXTENSIONS_REVISION, MAX_STYLE_EXTENSION_BYTES,
+    CURRENT_STYLE_EXTENSION_REVISION, MAX_STYLE_EXTENSION_BYTES,
     MAX_STYLE_EXTENSION_EXPANSION_BYTES, MAX_STYLE_EXTENSION_NAME_BYTES,
     MAX_STYLE_EXTENSION_NAMESPACE_BYTES, MAX_STYLE_EXTENSION_RECURSION,
     MAX_STYLE_EXTENSION_SELECTOR_DEPTH, MAX_STYLE_EXTENSION_UTILITIES,
     MAX_STYLE_EXTENSION_VALUE_BYTES, MAX_STYLE_EXTENSION_VALUES, MAX_STYLE_EXTENSION_VARIANTS,
-    STYLE_EXTENSION_CONTRACT_ID, STYLE_EXTENSION_MAGIC, STYLE_EXTENSIONS_CONTRACT_ID,
-    StyleExtensionDefinition, StyleExtensionError, StyleExtensionErrorKind, StyleExtensionIdentity,
-    StyleExtensionProperty, StyleExtensionRegistry, StyleExtensionUtility,
-    StyleExtensionUtilityContract, StyleExtensionVariant, StyleExtensionVariantContract,
-    StyleUtilityDefinition, StyleUtilityExtension, StyleVariantDefinition, StyleVariantExtension,
-    StyleVariantSource,
+    STYLE_EXTENSION_CONTRACT_ID, STYLE_EXTENSION_MAGIC, StyleExtensionDefinition,
+    StyleExtensionError, StyleExtensionErrorKind, StyleExtensionIdentity, StyleExtensionProperty,
+    StyleExtensionRegistry, StyleExtensionVariantContract, StyleUtilityDefinition,
+    StyleVariantDefinition, StyleVariantSource,
 };
 pub use style_local_variants::{
     MAX_STYLE_DATA_STATE_ENTRIES, MAX_STYLE_DATA_STATE_KEY_BYTES, MAX_STYLE_DATA_STATE_VALUE_BYTES,
@@ -125,18 +122,16 @@ pub use style_theme::{
 };
 pub use style_units::{
     MAX_STYLE_UNIT_DEPTH, MAX_STYLE_UNIT_FLEX_WEIGHT, MAX_STYLE_UNIT_PERCENT_BASIS_POINTS,
-    MAX_STYLE_UNIT_PIXEL_LOGICAL, ResolvedStyleLength, StyleAxis, StyleLength, StyleLengthValue,
-    StyleResolutionContext, StyleResolutionTarget, StyleSnap, StyleUnit, StyleUnitAxis,
-    StyleUnitError, StyleUnitErrorKind, StyleUnresolved,
+    MAX_STYLE_UNIT_PIXEL_LOGICAL, ResolvedStyleLength, StyleLength, StyleResolutionContext,
+    StyleResolutionTarget, StyleUnitAxis, StyleUnitError, StyleUnitErrorKind, StyleUnresolved,
 };
 pub use style_utility::{
     ByteSpan, IMPORTANT_MARKERS_ACCEPTED, InternedUtilityList, MAX_ARBITRARY_NESTING,
     MAX_CLASS_NAME_LENGTH, MAX_CLASS_NAME_TOKENS, MAX_UTILITY_INTERNED_LISTS, MAX_UTILITY_LENGTH,
-    MAX_VARIANT_PREFIXES, ParsedClassList, ParsedUtilityList, ParsedUtilityToken, SourceSpan,
-    StyleUtilityInterner, StyleUtilityParser, UtilityInternId, UtilityInterner, UtilityParseError,
-    UtilityParseErrorKind, UtilityParser, UtilityPrefixKind, UtilityToken, UtilityTokenList,
+    MAX_VARIANT_PREFIXES, ParsedUtilityList, StyleUtilityInterner, StyleUtilityParser,
+    UtilityInternId, UtilityParseError, UtilityParseErrorKind, UtilityPrefixKind, UtilityToken,
     UtilityTokenProvenance, UtilityVariantPrefix, important_markers_accepted, parse_utility_token,
-    tokenize_class_list, tokenize_utility_list,
+    tokenize_utility_list,
 };
 pub use style_value_compiler::{
     CompiledStyleDeclaration, CompiledStyleValue, MAX_STYLE_CUSTOM_PROPERTY_NAME_BYTES,

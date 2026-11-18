@@ -6,9 +6,6 @@ pub const MAX_INVALIDATION_REVISION: u64 = u64::MAX;
 /// A monotonically increasing committed engine revision.
 pub type InvalidationRevision = u64;
 
-/// Alias used by consumers that treat invalidation as the engine revision.
-pub type EngineRevision = InvalidationRevision;
-
 /// One retained work category that can be invalidated independently.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum DirtyKind {
@@ -167,12 +164,6 @@ impl DirtyState {
         self.flags
     }
 
-    /// Alias for [`Self::flags`].
-    #[must_use]
-    pub const fn dirty_flags(self) -> DirtyFlags {
-        self.flags()
-    }
-
     /// Returns whether any retained work is currently dirty.
     #[must_use]
     pub const fn is_dirty(self) -> bool {
@@ -276,9 +267,3 @@ impl DirtyState {
         self.flags = self.flags.difference(flags);
     }
 }
-
-/// Alias emphasizing that this state is attached to one retained node.
-pub type NodeInvalidation = DirtyState;
-
-/// Alias for callers that use invalidation rather than dirty terminology.
-pub type InvalidationState = DirtyState;

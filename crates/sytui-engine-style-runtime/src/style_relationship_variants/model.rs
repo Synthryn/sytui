@@ -47,12 +47,6 @@ impl RelationshipNode {
     pub const fn generation(self) -> NodeGeneration {
         self.generation
     }
-
-    /// Alias for [`Self::id`].
-    #[must_use]
-    pub const fn node_id(self) -> NodeId {
-        self.id()
-    }
 }
 
 /// Relationship family represented by a prefix.
@@ -429,12 +423,6 @@ impl StyleRelationshipUpdateInvalidation {
     #[must_use]
     pub fn targets(&self) -> &[RelationshipNode] {
         &self.targets
-    }
-
-    /// Alias for [`Self::targets`].
-    #[must_use]
-    pub fn nodes(&self) -> &[RelationshipNode] {
-        self.targets()
     }
 
     /// Return the number of invalidated targets.

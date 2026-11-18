@@ -4,8 +4,8 @@ use super::StyleIR;
 use crate::RichStyleScope;
 use crate::style_value_residency::btree_entry_bytes;
 use crate::{
-    EngineError, EngineResult, RichStyleBudget, StyleCascadeLayer, StyleCascadeResult,
-    StyleCatalog, StyleColorDepth, StylePropertyId, StyleValue,
+    ComputedStyle, EngineError, EngineResult, RichStyleBudget, StyleCascadeLayer, StyleCatalog,
+    StyleColorDepth, StylePropertyId, StyleValue,
 };
 use sytui_protocol::PropertyValue;
 
@@ -19,7 +19,7 @@ const MIN_TEXT_BOUND: usize = "bold dim inverse italic underline".len();
 /// Returns an `EngineError` when an argument is invalid or an admission budget is exceeded.
 pub fn project_authoring_cascade(
     catalog: &StyleCatalog,
-    cascade: &StyleCascadeResult,
+    cascade: &ComputedStyle,
     depth: StyleColorDepth,
     legacy_grow: bool,
     budget: &mut RichStyleScope<'_, '_>,
@@ -36,7 +36,7 @@ pub fn project_authoring_cascade(
 
 fn project_inner(
     catalog: &StyleCatalog,
-    cascade: &StyleCascadeResult,
+    cascade: &ComputedStyle,
     depth: StyleColorDepth,
     legacy_grow: bool,
     budget: &mut RichStyleScope<'_, '_>,
@@ -119,7 +119,7 @@ fn project_inner(
 }
 
 fn selected(
-    cascade: &StyleCascadeResult,
+    cascade: &ComputedStyle,
     removed: Option<StylePropertyId>,
     added: Option<StylePropertyId>,
 ) -> impl Clone + Iterator<Item = StylePropertyId> + '_ {

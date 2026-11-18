@@ -164,7 +164,7 @@ impl StyleThemeResolver<'_> {
         if entry.inheritance() == StyleInheritance::Inherited
             && let Some(parent) = parent
             && let (Some(value), Some(provenance)) =
-                (parent.value(property), parent.provenance(property))
+                (parent.get(property), parent.provenance(property))
         {
             let value = budget::clone_value(value, account)?;
             insert_value(computed, property, value, rich, account)?;

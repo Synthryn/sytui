@@ -272,22 +272,6 @@ impl ChildVtCellFrame {
             styles: Arc::clone(&self.styles),
         })
     }
-
-    /// Alias for [`Self::copy_region`].
-    ///
-    /// # Errors
-    ///
-    /// Returns [`ChildVtModelError::InvalidDimensions`] when the region is
-    /// empty or outside this frame.
-    pub fn region(
-        &self,
-        column: usize,
-        row: usize,
-        width: usize,
-        height: usize,
-    ) -> Result<Self, ChildVtModelError> {
-        self.copy_region(column, row, width, height)
-    }
 }
 
 impl ChildVtModel {
@@ -328,12 +312,6 @@ impl ChildVtModel {
     #[must_use]
     pub const fn alternate_screen(&self) -> &ChildVtScreen {
         &self.alternate
-    }
-
-    /// Alias for [`Self::active_screen`].
-    #[must_use]
-    pub const fn screen(&self) -> &ChildVtScreen {
-        self.active_screen()
     }
 
     /// Return the active screen width.

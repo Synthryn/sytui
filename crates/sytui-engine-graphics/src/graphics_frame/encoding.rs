@@ -59,38 +59,6 @@ impl GraphicsFrameResource {
         Ok(Self { resource, width, height, rgba: Arc::from(rgba) })
     }
 
-    /// Compatibility spelling for [`Self::from_vec_with_budget`].
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the reference, dimensions, or decoded bytes are
-    /// outside the supplied limits.
-    pub fn from_vec_with_limits(
-        resource: PaintResourceRef,
-        width: u32,
-        height: u32,
-        rgba: Vec<u8>,
-        limits: GraphicsBudget,
-    ) -> Result<Self, GraphicsFramePlanError> {
-        Self::from_vec_with_budget(resource, width, height, rgba, limits)
-    }
-
-    /// Compatibility spelling for [`Self::new_with_budget`].
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the reference, dimensions, or decoded bytes are
-    /// outside the supplied limits.
-    pub fn new_with_limits(
-        resource: PaintResourceRef,
-        width: u32,
-        height: u32,
-        rgba: impl AsRef<[u8]>,
-        limits: GraphicsBudget,
-    ) -> Result<Self, GraphicsFramePlanError> {
-        Self::new_with_budget(resource, width, height, rgba, limits)
-    }
-
     /// Admit borrowed RGBA bytes, checking all bounds before copying them.
     ///
     /// # Errors
@@ -123,22 +91,6 @@ impl GraphicsFrameResource {
         budget: GraphicsBudget,
     ) -> Result<Self, GraphicsFramePlanError> {
         Self::new_with_budget(resource, width, height, rgba, budget)
-    }
-
-    /// Compatibility spelling for [`Self::from_bytes_with_budget`].
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the reference, dimensions, or decoded bytes are
-    /// outside the supplied limits.
-    pub fn from_bytes_with_limits(
-        resource: PaintResourceRef,
-        width: u32,
-        height: u32,
-        rgba: &[u8],
-        limits: GraphicsBudget,
-    ) -> Result<Self, GraphicsFramePlanError> {
-        Self::from_bytes_with_budget(resource, width, height, rgba, limits)
     }
 
     /// Copy an engine raster surface into one frame resource.

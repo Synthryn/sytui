@@ -98,11 +98,6 @@ impl MouseCoordinateUnit {
     }
 }
 
-/// Compatibility spelling for callers that call the unit a coordinate space.
-pub type MouseCoordinateSpace = MouseCoordinateUnit;
-/// Compatibility spelling for callers that name the wire encoding explicitly.
-pub type MouseReportEncoding = MouseEncoding;
-
 /// One bounded mouse report with explicit coordinate provenance.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct MouseEvent {

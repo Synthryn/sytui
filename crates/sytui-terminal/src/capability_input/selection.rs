@@ -126,23 +126,11 @@ impl KeyboardCapabilities {
             && self.base_layout_key.enables()
     }
 
-    /// Alias for [`Self::supports_base_layout_key`].
-    #[must_use]
-    pub fn supports_base_code(self) -> bool {
-        self.supports_base_layout_key()
-    }
-
     /// Returns whether associated committed text is current and enabled.
     #[must_use]
     pub fn supports_associated_text(self) -> bool {
         self.associated_text.is_current(self.protocol_evidence.session_generation)
             && self.associated_text.enables()
-    }
-
-    /// Alias for [`Self::supports_associated_text`].
-    #[must_use]
-    pub fn supports_text(self) -> bool {
-        self.supports_associated_text()
     }
 }
 
@@ -273,22 +261,10 @@ impl InputCapabilities {
         self.accepts_keyboard(self.keyboard) && self.keyboard.supports_base_layout_key()
     }
 
-    /// Alias for [`Self::supports_keyboard_base_layout`].
-    #[must_use]
-    pub fn supports_keyboard_base_code(self) -> bool {
-        self.supports_keyboard_base_layout()
-    }
-
     /// Returns whether current associated-text evidence is enabled.
     #[must_use]
     pub fn supports_keyboard_associated_text(self) -> bool {
         self.accepts_keyboard(self.keyboard) && self.keyboard.supports_associated_text()
-    }
-
-    /// Alias for [`Self::supports_keyboard_associated_text`].
-    #[must_use]
-    pub fn supports_keyboard_text(self) -> bool {
-        self.supports_keyboard_associated_text()
     }
 
     /// Returns whether focus reports are available.
@@ -301,12 +277,6 @@ impl InputCapabilities {
     #[must_use]
     pub fn supports_bracketed_paste(self) -> bool {
         self.accepts(self.bracketed_paste) && self.bracketed_paste.enables()
-    }
-
-    /// Alias for [`Self::supports_bracketed_paste`].
-    #[must_use]
-    pub fn supports_paste(self) -> bool {
-        self.supports_bracketed_paste()
     }
 
     /// Returns whether a mouse protocol is current and enabled.

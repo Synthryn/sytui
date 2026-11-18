@@ -529,7 +529,7 @@ impl NativeSession {
     }
 
     /// Wait for one exact commit completion without spinning on the state
-    /// mutex. This is used only by the synchronous component-test compatibility
+    /// mutex. This is used only by the synchronous component-test
     /// boundary; production hosts use the wake-driven asynchronous scheduler.
     ///
     /// # Errors

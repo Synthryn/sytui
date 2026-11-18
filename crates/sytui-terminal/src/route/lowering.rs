@@ -16,7 +16,7 @@ impl TerminalRouteCapabilities {
         }
     }
 
-    /// Return derived terminal capabilities for compatibility with platform APIs.
+    /// Return the derived terminal capabilities.
     #[must_use]
     pub fn terminal_capabilities(&self) -> TerminalCapabilities {
         let color_depth = if self.color_depth_generation == self.terminal.session_generation() {

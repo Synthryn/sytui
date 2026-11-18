@@ -219,7 +219,7 @@ fn theme_value_flows_through_cascade_ir_and_context_snapping() {
     let mut local = StyleDeclarations::new();
     local.set(width, StyleValueSource::token(token));
     let themed = StyleThemeResolver::new(catalog.registry(), &theme).resolve_style(&local, None);
-    let themed_width = themed.value(width).expect("resolved theme width").clone();
+    let themed_width = themed.get(width).expect("resolved theme width").clone();
     assert_eq!(themed_width, StyleValue::Length(LayoutLength::Percent(3_500)));
 
     let mut input = StyleCascadeInput::new();

@@ -732,7 +732,7 @@ pub(crate) fn parameters_for_program(
     let mut store = StyleParameterStore::new(program);
     for slot in compilation.slots() {
         let default = computed
-            .value(slot.property())
+            .get(slot.property())
             .cloned()
             .or_else(|| catalog.get(slot.property()).map(|entry| entry.initial_value().clone()))
             .ok_or_else(|| {

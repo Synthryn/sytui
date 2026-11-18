@@ -58,8 +58,7 @@ pub use style_authoring::{
 };
 pub use style_cache::{
     DEFAULT_STYLE_CACHE_ENTRIES, DEFAULT_STYLE_CACHE_WEIGHT, StyleCache, StyleCacheContext,
-    StyleCacheError, StyleCacheErrorKind, StyleCacheGenerations, StyleCacheNodeIdentity,
-    StyleCacheStats,
+    StyleCacheError, StyleCacheErrorKind, StyleCacheNodeIdentity, StyleCacheStats,
 };
 pub use style_dynamic::StyleDynamicClassCompiler;
 pub use style_parameters::{

@@ -249,7 +249,7 @@ fn local_kitty_geometry(identity: &sytui_engine::PixelGeometryIdentity) -> Kitty
 
 fn local_proof(
     geometry: &KittyFrameGeometry,
-) -> (TerminalTextGeometryCapabilities, KittyGraphicsCapabilities) {
+) -> (TerminalTextGeometryCapabilities, KittyProbeCapabilities) {
     let generation =
         ProbeGeneration::new(geometry.session_generation, geometry.route_generation.clone())
             .expect("terminal generation");
@@ -273,7 +273,7 @@ fn local_proof(
         geometry.session_generation,
         1,
     );
-    let graphics = KittyGraphicsCapabilities::complete_static_for_test(
+    let graphics = KittyProbeCapabilities::complete_static_for_test(
         generation,
         TransferRouteEvidence::new(TransferRoute::Local, evidence),
     );
@@ -502,7 +502,7 @@ fn retained_hover_focus_and_raster_damage_cross_the_production_boundaries() {
         TransferLimits::default_for(crate::TransferMedia::Chunked),
     )
     .expect("initial transfer")
-    .with_image_id(crate::KittyImageId::new(1).expect("initial image"))
+    .with_image_id(crate::KittyQueryId::new(1).expect("initial image"))
     .expect("initial image id");
     assert_eq!(initial_frames[0], initial_transfer.as_bytes());
     assert_eq!(initial_frames[1], b"\x1b_Ga=p,i=1,p=1,x=0,y=0,w=10,h=4,c=5,r=2,C=1,z=-1\x1b\\");
@@ -547,7 +547,7 @@ fn retained_hover_focus_and_raster_damage_cross_the_production_boundaries() {
         TransferLimits::default_for(crate::TransferMedia::Chunked),
     )
     .expect("hover transfer")
-    .with_image_id(crate::KittyImageId::new(2).expect("hover image"))
+    .with_image_id(crate::KittyQueryId::new(2).expect("hover image"))
     .expect("hover image id");
     assert_eq!(hover_frames[2], hover_transfer.as_bytes());
     assert_eq!(hover_frames[3], b"\x1b_Ga=p,i=2,p=2,x=0,y=0,w=14,h=4,c=7,r=2,C=1,z=-1\x1b\\");

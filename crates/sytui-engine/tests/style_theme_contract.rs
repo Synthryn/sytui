@@ -80,14 +80,14 @@ fn inherited_values_yield_to_valid_local_overrides() {
     let mut parent_declarations = StyleDeclarations::new();
     parent_declarations.set(id(1), StyleValueSource::token(token("accent")));
     let parent = resolve_style(&registry, &theme, &parent_declarations, None);
-    assert_eq!(parent.value(id(1)), Some(&StyleValue::Color(PaintColor::rgb(10, 20, 30))));
+    assert_eq!(parent.get(id(1)), Some(&StyleValue::Color(PaintColor::rgb(10, 20, 30))));
     assert_eq!(
         parent.provenance(id(1)).expect("parent provenance").origin(),
         StyleValueOrigin::ThemeToken
     );
 
     let child = resolve_style(&registry, &theme, &StyleDeclarations::new(), Some(&parent));
-    assert_eq!(child.value(id(1)), parent.value(id(1)));
+    assert_eq!(child.get(id(1)), parent.get(id(1)));
     let inherited_provenance = child.provenance(id(1)).expect("inherited provenance");
     assert_eq!(inherited_provenance.origin(), StyleValueOrigin::Inherited);
     assert_eq!(inherited_provenance.source(), StyleValueOrigin::ThemeToken);
@@ -96,7 +96,7 @@ fn inherited_values_yield_to_valid_local_overrides() {
     let mut local = StyleDeclarations::new();
     local.set(id(1), StyleValue::Color(PaintColor::rgb(40, 50, 60)));
     let overridden = resolve_style(&registry, &theme, &local, Some(&parent));
-    assert_eq!(overridden.value(id(1)), Some(&StyleValue::Color(PaintColor::rgb(40, 50, 60))));
+    assert_eq!(overridden.get(id(1)), Some(&StyleValue::Color(PaintColor::rgb(40, 50, 60))));
     assert_eq!(
         overridden.provenance(id(1)).expect("local provenance").origin(),
         StyleValueOrigin::Local
@@ -119,7 +119,7 @@ fn cycles_and_missing_tokens_use_initial_fallbacks_and_stable_diagnostics() {
     let cycle_diagnostic = cycle.diagnostics().first().expect("cycle diagnostic");
     assert_eq!(cycle_diagnostic.code(), StyleThemeDiagnosticCode::Cycle);
     assert_eq!(
-        cycle.value(id(1)),
+        cycle.get(id(1)),
         Some(&StyleValue::SemanticColor(StyleSemanticColor::TerminalDefault))
     );
     assert!(cycle.provenance(id(1)).expect("cycle fallback").is_fallback());
@@ -323,9 +323,9 @@ fn nested_rich_theme_colors_preserve_identity_geometry_and_all_dependencies() {
         ])
         .expect("gradient"),
     ));
-    assert_eq!(computed.value(id(139)), Some(&gradient));
+    assert_eq!(computed.get(id(139)), Some(&gradient));
     assert_eq!(
-        computed.value(id(141)),
+        computed.get(id(141)),
         Some(&StyleValue::Shadow(Some(
             StyleShadow::try_new(PaintPoint::new(-2, 1), 3, 4, PaintColor::rgba(9, 8, 7, 6).into())
                 .expect("resolved shadow")
@@ -351,7 +351,7 @@ fn explicit_none_overrides_rich_initial_theme_and_unresolved_initial_never_leaks
     .expect("accent")])
     .expect("theme");
     let inherited = resolve_style(&registry, &theme, &StyleDeclarations::new(), None);
-    let Some(StyleValue::Gradient(Some(gradient))) = inherited.value(id(139)) else {
+    let Some(StyleValue::Gradient(Some(gradient))) = inherited.get(id(139)) else {
         panic!("resolved gradient");
     };
     assert_eq!(
@@ -361,11 +361,11 @@ fn explicit_none_overrides_rich_initial_theme_and_unresolved_initial_never_leaks
     let mut local = StyleDeclarations::new();
     local.set(id(139), StyleValue::Gradient(None));
     let absent = resolve_style(&registry, &theme, &local, None);
-    assert_eq!(absent.value(id(139)), Some(&StyleValue::Gradient(None)));
+    assert_eq!(absent.get(id(139)), Some(&StyleValue::Gradient(None)));
     assert!(!absent.dependencies().contains(&token("accent")));
     let empty = StyleTheme::from_tokens([]).expect("empty theme");
     let fallback = resolve_style(&registry, &empty, &StyleDeclarations::new(), None);
-    assert_eq!(fallback.value(id(139)), Some(&StyleValue::Gradient(None)));
+    assert_eq!(fallback.get(id(139)), Some(&StyleValue::Gradient(None)));
     assert!(fallback.provenance(id(139)).expect("provenance").is_fallback());
     assert_eq!(fallback.diagnostics()[0].code(), StyleThemeDiagnosticCode::Unresolved);
     assert!(fallback.dependencies().contains(&token("accent")));
@@ -399,7 +399,7 @@ fn nested_rich_tokens_reject_non_colors_cycles_and_missing_values() {
     local.set(id(139), StyleValue::Gradient(Some(token_gradient("accent"))));
     for (theme, diagnostic) in themes {
         let computed = resolve_style(&registry, &theme, &local, None);
-        assert_eq!(computed.value(id(139)), Some(&StyleValue::Gradient(None)));
+        assert_eq!(computed.get(id(139)), Some(&StyleValue::Gradient(None)));
         assert_eq!(computed.diagnostics()[0].code(), diagnostic);
         assert!(computed.provenance(id(139)).expect("fallback").is_fallback());
         assert!(computed.dependencies().contains(&token("accent")));

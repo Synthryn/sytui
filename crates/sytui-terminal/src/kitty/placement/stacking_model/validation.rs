@@ -34,9 +34,6 @@ impl fmt::Display for KittyCellBackgroundProfileError {
 
 impl std::error::Error for KittyCellBackgroundProfileError {}
 
-/// Compatibility spelling for a profile-aware cell-background decision.
-pub type CellBackgroundProfileError = KittyCellBackgroundProfileError;
-
 /// Classification for Kitty stacking admission failures.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[non_exhaustive]

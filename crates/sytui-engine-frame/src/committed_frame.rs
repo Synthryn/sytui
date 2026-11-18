@@ -182,12 +182,6 @@ impl CommittedFrame {
         &self.graphics
     }
 
-    /// Compatibility spelling for the renderer-neutral graphics artifact.
-    #[must_use]
-    pub const fn graphics_plan(&self) -> &GraphicsFramePlan {
-        self.graphics()
-    }
-
     /// Attach a validated graphics plan without changing the cell artifact.
     #[must_use]
     pub fn with_graphics(mut self, graphics: GraphicsFramePlan) -> Self {

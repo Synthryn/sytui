@@ -1,7 +1,7 @@
 use std::fmt;
 
 use crate::{
-    CropRect, KittyPlacementId, PlacementOffset, PlacementSize, TerminalImageResidency,
+    CropRect, KittyQueryId, PlacementOffset, PlacementSize, TerminalImageResidency,
     TerminalImageResidencyError,
 };
 
@@ -250,7 +250,7 @@ impl TerminalPlacementUpdate {
 /// A stable placement identity and its current terminal state.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct TerminalPlacement {
-    pub(super) id: KittyPlacementId,
+    pub(super) id: KittyQueryId,
     pub(super) image: TerminalImageResidency,
     pub(super) geometry: TerminalPlacementGeometry,
     pub(super) crop: Option<CropRect>,
@@ -261,7 +261,7 @@ pub struct TerminalPlacement {
 impl TerminalPlacement {
     /// Return the stable Kitty placement id.
     #[must_use]
-    pub const fn id(self) -> KittyPlacementId {
+    pub const fn id(self) -> KittyQueryId {
         self.id
     }
 
@@ -273,7 +273,7 @@ impl TerminalPlacement {
 
     /// Return the terminal image id used by this placement.
     #[must_use]
-    pub const fn image_id(self) -> crate::KittyImageId {
+    pub const fn image_id(self) -> crate::KittyQueryId {
         self.image.image_id()
     }
 
@@ -370,7 +370,7 @@ pub enum TerminalPlacementError {
     /// No placement exists for this id.
     Missing {
         /// Requested placement id.
-        placement_id: KittyPlacementId,
+        placement_id: KittyQueryId,
     },
     /// A token belongs to an earlier or later terminal session.
     StaleSession {
@@ -382,14 +382,14 @@ pub enum TerminalPlacementError {
     /// A token id does not match the retained placement's image identity.
     IdentityCollision {
         /// Colliding placement id.
-        placement_id: KittyPlacementId,
+        placement_id: KittyQueryId,
     },
     /// The live image residency rejected the supplied image token.
     ImageResidency(TerminalImageResidencyError),
     /// The live image residency is known to be lost.
     ImageLost {
         /// Lost image id.
-        image_id: crate::KittyImageId,
+        image_id: crate::KittyQueryId,
     },
     /// Placement geometry has a zero extent.
     InvalidGeometry,

@@ -246,7 +246,7 @@ fn plain_ssh_production_scene_trace_is_in_band_and_falls_back_to_cells()
     bridge = resized_bridge;
     assert_eq!(bridge.residency_count(), 2);
 
-    let rejected = KittyGraphicsCapabilities::rejected(
+    let rejected = KittyProbeCapabilities::rejected(
         ProbeGeneration::new(resized_session_generation, ROUTE_GENERATION)?,
         TransferRouteEvidence::new(TransferRoute::Ssh, evidence(resized_session_generation, 3)),
     );

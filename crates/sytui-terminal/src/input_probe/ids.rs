@@ -23,17 +23,6 @@ pub const MOUSE_PIXEL_MODE_DISABLE: &[u8] = b"\x1b[?1016l\x1b[?1000l";
 /// Pixel-coordinate mode control without the required tracking mode.
 pub const MOUSE_PIXEL_MODE_CONTROL: &[u8] = b"\x1b[?1016h";
 
-/// Compatibility names for callers that describe the controls as queries.
-pub const FOCUS_MODE_QUERY: &[u8] = FOCUS_MODE_ENABLE;
-/// Compatibility name for the bracketed-paste activation query.
-pub const BRACKETED_PASTE_MODE_QUERY: &[u8] = BRACKETED_PASTE_MODE_ENABLE;
-/// Compatibility name for the cell mouse activation query.
-pub const MOUSE_CELL_MODE_QUERY: &[u8] = MOUSE_CELL_MODE_ENABLE;
-/// Compatibility name for the motion mouse activation query.
-pub const MOUSE_MOTION_MODE_QUERY: &[u8] = MOUSE_MOTION_MODE_ENABLE;
-/// Compatibility name for the pixel mouse activation query.
-pub const MOUSE_PIXEL_MODE_QUERY: &[u8] = MOUSE_PIXEL_MODE_ENABLE;
-
 /// Default lifetime for one observation-backed input mode probe.
 pub const DEFAULT_INPUT_PROBE_DEADLINE_MS: u64 = 5_000;
 pub(super) const MAX_INPUT_PROBE_EVENTS: usize = 128;
@@ -164,21 +153,6 @@ impl InputProbeKind {
             Self::MousePixel => &[InputModeControl::MouseCell, InputModeControl::MousePixel],
         }
     }
-}
-
-/// Short aliases for common names used by terminal implementations.
-#[expect(non_upper_case_globals, reason = "Compatibility aliases preserve common terminal naming.")]
-impl InputProbeKind {
-    /// Alias for [`Self::BracketedPaste`].
-    pub const Paste: Self = Self::BracketedPaste;
-    /// Alias for [`Self::MouseCell`].
-    pub const CellMouse: Self = Self::MouseCell;
-    /// Alias for [`Self::MouseCell`].
-    pub const Mouse: Self = Self::MouseCell;
-    /// Alias for [`Self::MouseMotion`].
-    pub const MotionMouse: Self = Self::MouseMotion;
-    /// Alias for [`Self::MousePixel`].
-    pub const PixelMouse: Self = Self::MousePixel;
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

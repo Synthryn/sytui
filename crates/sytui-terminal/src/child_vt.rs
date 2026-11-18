@@ -61,10 +61,3 @@ pub fn parse_child_vt(bytes: &[u8]) -> ChildVtFeed {
     result.diagnostics.extend(end.diagnostics.into_iter().take(remaining));
     result
 }
-
-/// Short alias for [`ChildVtParser`].
-pub type ChildVt = ChildVtParser;
-/// Short alias for [`ChildVtOperation`].
-pub type ChildVtOp = ChildVtOperation;
-/// Alias for the feed result used by integrations that call it a parse result.
-pub type ChildVtParseResult = ChildVtFeed;

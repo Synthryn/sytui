@@ -12,10 +12,10 @@ mod tracks;
 mod validation;
 
 pub use model::{
-    GridAutoFlow, GridItem, GridLine, GridNamedArea, GridNamedAreas, GridNamedAreasInput,
-    GridPlacement, GridPlacementBox, GridPlacementError, GridPlacementErrorKind, GridPlacementItem,
-    GridPlacementLimits, GridPlacementLine, GridPlacementPlan, GridPlacementPlanner,
-    GridPlacementSpec, GridPlacementValue, MAX_GRID_IMPLICIT_TRACKS, MAX_GRID_NAMED_AREAS,
-    MAX_GRID_PLACEMENT_ITEMS, MAX_GRID_PLACEMENT_SPAN, MAX_GRID_PLACEMENT_TRACKS,
+    GridAutoFlow, GridNamedArea, GridNamedAreas, GridNamedAreasInput, GridPlacementBox,
+    GridPlacementError, GridPlacementErrorKind, GridPlacementItem, GridPlacementLimits,
+    GridPlacementLine, GridPlacementPlan, GridPlacementPlanner, GridPlacementSpec,
+    MAX_GRID_IMPLICIT_TRACKS, MAX_GRID_NAMED_AREAS, MAX_GRID_PLACEMENT_ITEMS,
+    MAX_GRID_PLACEMENT_SPAN, MAX_GRID_PLACEMENT_TRACKS,
 };
-pub use placement::{plan_grid_placement, plan_grid_placements};
+pub use placement::plan_grid_placement;

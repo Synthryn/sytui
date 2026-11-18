@@ -28,8 +28,8 @@ fn constructs_every_node_kind_and_preserves_preorder() {
         PaintNode::clip(rect(), vec![child.clone()]),
         PaintNode::transform(rect(), PaintTransform::identity(), vec![child]),
     ];
-    let list = PaintList::from_nodes(nodes).expect("all nodes are valid");
-    let kinds = list.ordered().map(PaintNode::kind).collect::<Vec<_>>();
+    let list = PaintIR::from_nodes(nodes).expect("all nodes are valid");
+    let kinds = list.iter().map(PaintNode::kind).collect::<Vec<_>>();
     assert_eq!(kinds.len(), 11);
     assert_eq!(kinds[0], PaintNodeKind::NativeTextAnchor);
     assert_eq!(kinds[7], PaintNodeKind::Clip);
@@ -42,7 +42,7 @@ fn constructs_every_node_kind_and_preserves_preorder() {
 #[test]
 fn rejected_nodes_do_not_change_order_or_counts() {
     let limits = PaintLimits::new(2, 2, 32).expect("limits");
-    let mut list = PaintList::with_limits(limits).expect("list");
+    let mut list = PaintIR::with_limits(limits).expect("list");
     assert_eq!(list.push(PaintNode::rect(rect(), PaintColor::rgb(1, 2, 3))), Ok(0));
     let error = list
         .push(PaintNode::clip(rect(), vec![PaintNode::rect(rect(), PaintColor::default())]))
@@ -55,12 +55,12 @@ fn rejected_nodes_do_not_change_order_or_counts() {
 #[test]
 fn geometry_and_recursion_limits_reject_malformed_nodes() {
     let bad_rect = PaintNode::rect(PaintRect::new(0, 0, 0, 2), PaintColor::default());
-    let error = PaintList::from_nodes(vec![bad_rect]).expect_err("empty geometry is invalid");
+    let error = PaintIR::from_nodes(vec![bad_rect]).expect_err("empty geometry is invalid");
     assert_eq!(error.kind(), PaintErrorKind::InvalidGeometry);
 
     let limits = PaintLimits::new(8, 1, 32).expect("limits");
     let nested = PaintNode::clip(rect(), vec![PaintNode::rect(rect(), PaintColor::default())]);
-    let mut list = PaintList::with_limits(limits).expect("list");
+    let mut list = PaintIR::with_limits(limits).expect("list");
     let error = list.push(nested).expect_err("nested depth exceeds one");
     assert_eq!(error.kind(), PaintErrorKind::LimitExceeded);
 
@@ -73,16 +73,16 @@ fn geometry_and_recursion_limits_reject_malformed_nodes() {
             GradientStop::new(1, PaintColor::default()),
         ],
     );
-    let error = PaintList::from_nodes(vec![unsorted]).expect_err("stop order is invalid");
+    let error = PaintIR::from_nodes(vec![unsorted]).expect_err("stop order is invalid");
     assert_eq!(error.kind(), PaintErrorKind::InvalidInput);
 }
 
 #[test]
 fn debug_serialization_is_deterministic_and_renderer_neutral() {
     let list =
-        PaintList::from_nodes(vec![PaintNode::image(resource(7), rect())]).expect("image is valid");
+        PaintIR::from_nodes(vec![PaintNode::image(resource(7), rect())]).expect("image is valid");
     let debug = list.serialize_debug();
-    assert_eq!(debug, list.debug_string());
+    assert_eq!(debug, list.serialize_debug());
     assert!(!debug.contains('\u{1b}'));
     assert!(debug.contains("PaintResourceRef"));
     assert!(debug.contains("Image"));
@@ -100,7 +100,7 @@ fn transform_and_resource_validation_are_bounded() {
         PaintTransform::scale(2, 2),
         vec![PaintNode::rect(rect(), PaintColor::default())],
     );
-    let error = PaintList::from_nodes(vec![node]).expect_err("transformed bounds exceed limit");
+    let error = PaintIR::from_nodes(vec![node]).expect_err("transformed bounds exceed limit");
     assert_eq!(error.kind(), PaintErrorKind::InvalidGeometry);
 }
 
@@ -108,7 +108,7 @@ fn transform_and_resource_validation_are_bounded() {
 fn wide_tree_stops_at_the_node_budget_without_partial_admission() {
     let limits = PaintLimits::new(4, 2, 32).expect("limits");
     let children = (0..32).map(|_| PaintNode::rect(rect(), PaintColor::default())).collect();
-    let mut list = PaintList::with_limits(limits).expect("list");
+    let mut list = PaintIR::with_limits(limits).expect("list");
     let error =
         list.push(PaintNode::clip(rect(), children)).expect_err("wide tree exceeds node budget");
     assert_eq!(error.kind(), PaintErrorKind::LimitExceeded);
@@ -119,7 +119,7 @@ fn wide_tree_stops_at_the_node_budget_without_partial_admission() {
 #[test]
 fn max_list_admits_exactly_the_configured_number_of_nodes() {
     let limits = PaintLimits::new(3, 1, 32).expect("limits");
-    let mut list = PaintList::with_limits(limits).expect("list");
+    let mut list = PaintIR::with_limits(limits).expect("list");
     for _ in 0..3 {
         list.push(PaintNode::rect(rect(), PaintColor::default())).expect("node fits");
     }
@@ -187,7 +187,7 @@ fn structural_events_have_scope_depth_and_unique_source_order() {
             order: 7,
             context: false,
         }));
-    let list = PaintList::from_nodes(vec![PaintNode::clip(rect(), vec![child_a, child_b])])
+    let list = PaintIR::from_nodes(vec![PaintNode::clip(rect(), vec![child_a, child_b])])
         .expect("scope is valid");
     let events = list.events().collect::<Vec<_>>();
     assert_eq!(events.len(), 6);
@@ -229,7 +229,7 @@ fn resource_kind_generation_and_missing_entries_are_rejected() {
     assert!(table.require(text).is_err());
     table.require(stale).unwrap();
 
-    let mut list = PaintList::new();
+    let mut list = PaintIR::new();
     list.push(PaintNode::native_text_anchor(text, rect())).expect("text node");
     let error = list
         .push(PaintNode::native_text_anchor(stale, rect()))
@@ -241,7 +241,7 @@ fn resource_kind_generation_and_missing_entries_are_rejected() {
     assert_eq!(error.kind(), PaintErrorKind::InvalidResource);
     let wrong_kind = PaintNode::image(text, rect());
     assert_eq!(
-        PaintList::from_nodes(vec![wrong_kind])
+        PaintIR::from_nodes(vec![wrong_kind])
             .expect_err("text reference cannot back an image")
             .kind(),
         PaintErrorKind::InvalidResource
@@ -326,15 +326,15 @@ fn promoted_text_retains_source_channels_and_unicode_byte_ranges() {
         .with_raster_promotion(promotion.clone());
     assert_eq!(node.raster_promotion(), Some(&promotion));
     assert_eq!(node.text_source().expect("source").copy(), "界面 copy");
-    PaintList::from_nodes(vec![node]).expect("promoted source is admitted");
+    PaintIR::from_nodes(vec![node]).expect("promoted source is admitted");
 }
 
 #[test]
 fn required_native_text_rejects_promotion_and_invalid_source_ranges() {
     let node = PaintNode::native_text_anchor(resource(3), rect())
-        .with_policy(NativeTextPolicy::Required)
+        .with_native_text_policy(NativeTextPolicy::Required)
         .with_promotion_reason(RasterPromotionReason::Opacity);
-    let error = PaintList::from_nodes(vec![node]).expect_err("required text cannot promote");
+    let error = PaintIR::from_nodes(vec![node]).expect_err("required text cannot promote");
     assert_eq!(error.kind(), PaintErrorKind::InvalidInput);
 
     let source = NativeTextSource::new("界")
@@ -381,7 +381,7 @@ fn paint_list_rejects_cumulative_native_text_metadata_exhaustion() {
     let source = NativeTextSource::new(text).expect("source");
     let source_bytes = source.display_len() * 4;
     assert_eq!(source_bytes * 2, MAX_PAINT_TEXT_LIST_BYTES);
-    let mut list = PaintList::new();
+    let mut list = PaintIR::new();
     for id in [10, 11] {
         let node = PaintNode::native_text_with_source(resource(id), rect(), source.clone());
         list.push(node).expect("two anchors fit the aggregate budget");
@@ -399,12 +399,12 @@ fn paint_list_rejects_cumulative_native_text_metadata_exhaustion() {
 #[test]
 fn debug_output_is_capped_with_a_deterministic_marker() {
     let children = (0..256).map(|_| PaintNode::rect(rect(), PaintColor::default())).collect();
-    let list = PaintList::from_nodes(vec![PaintNode::clip(rect(), children)])
+    let list = PaintIR::from_nodes(vec![PaintNode::clip(rect(), children)])
         .expect("wide debug fixture is valid");
     let debug = list.serialize_debug();
     assert!(debug.len() <= MAX_PAINT_DEBUG_BYTES);
     assert!(debug.ends_with(PAINT_DEBUG_TRUNCATION_MARKER));
-    assert_eq!(debug, list.debug_string());
+    assert_eq!(debug, list.serialize_debug());
 }
 
 #[test]
@@ -505,10 +505,10 @@ fn clip_chain_transforms_have_conservative_bounds_and_drive_paint_output() {
         transformed,
         vec![PaintNode::rect(PaintRect::new(0, 0, 32, 32), PaintColor::default())],
     );
-    let list = PaintList::from_nodes(vec![node]).expect("clip chain node is valid");
+    let list = PaintIR::from_nodes(vec![node]).expect("clip chain node is valid");
     assert_eq!(list.effective_bounds(), Some(PaintRect::new(2, 4, 8, 6)));
     assert_eq!(
-        list.ordered().map(PaintNode::kind).collect::<Vec<_>>(),
+        list.iter().map(PaintNode::kind).collect::<Vec<_>>(),
         vec![PaintNodeKind::ClipChain, PaintNodeKind::Rect,]
     );
 }
@@ -516,7 +516,7 @@ fn clip_chain_transforms_have_conservative_bounds_and_drive_paint_output() {
 #[test]
 fn clip_chain_nodes_retain_structural_events_and_resources() {
     let chain = PaintClipChain::from_clip(PaintClip::rect(rect())).expect("clip is valid");
-    let list = PaintList::from_nodes(vec![PaintNode::clip_chain(
+    let list = PaintIR::from_nodes(vec![PaintNode::clip_chain(
         chain,
         vec![PaintNode::image(resource(11), rect())],
     )])
@@ -539,7 +539,7 @@ fn paint_list_rejects_clip_work_after_the_aggregate_budget() {
         PaintClip::rect(rect()).with_parent(0),
     ])
     .expect("two-entry chain is valid");
-    let mut list = PaintList::new();
+    let mut list = PaintIR::new();
     let node = || PaintNode::clip_chain(chain.clone(), Vec::new());
     let accepted = MAX_PAINT_CLIPS / 2;
     for _ in 0..accepted {
@@ -588,8 +588,8 @@ fn stacking_order_sorts_signed_z_and_uses_source_order_for_ties() {
         Rect::new(rect(), PaintColor::rgb(0, 0, 1))
             .with_stacking(StackingMetadata::new(1, 4, false)),
     );
-    let list = PaintList::from_nodes(vec![first, negative, tied]).expect("order is valid");
-    let order = list.paint_order().expect("stacking analysis");
+    let list = PaintIR::from_nodes(vec![first, negative, tied]).expect("order is valid");
+    let order = list.analyze_stacking().expect("stacking analysis");
 
     assert_eq!(
         order.entries().iter().map(|entry| entry.z_index).collect::<Vec<_>>(),
@@ -611,8 +611,8 @@ fn stacking_analysis_keeps_nested_opacity_and_transform_contexts() {
         128,
         vec![PaintNode::transform(rect(), PaintTransform::translation(2, 3), vec![leaf])],
     );
-    let list = PaintList::from_nodes(vec![opacity]).expect("contexts are valid");
-    let order = list.paint_order().expect("stacking analysis");
+    let list = PaintIR::from_nodes(vec![opacity]).expect("contexts are valid");
+    let order = list.analyze_stacking().expect("stacking analysis");
 
     assert_eq!(order.contexts().len(), 3);
     assert_eq!(order.root().child_contexts().collect::<Vec<_>>(), vec![PaintContextId::new(1)]);
@@ -630,13 +630,13 @@ fn stacking_analysis_keeps_nested_opacity_and_transform_contexts() {
 
 #[test]
 fn unsupported_flattening_reports_the_context_instead_of_dropping_it() {
-    let list = PaintList::from_nodes(vec![PaintNode::opacity_group(
+    let list = PaintIR::from_nodes(vec![PaintNode::opacity_group(
         rect(),
         127,
         vec![PaintNode::rect(rect(), PaintColor::default())],
     )])
     .expect("opacity group is valid");
-    let order = list.paint_order().expect("stacking analysis");
+    let order = list.analyze_stacking().expect("stacking analysis");
 
     assert!(!order.is_representable());
     let error = order.flatten().expect_err("opacity cannot be flattened");
@@ -671,8 +671,8 @@ fn clip_and_clip_chain_scopes_keep_descendants_atomic_with_siblings() {
     .with_stacking(StackingMetadata::new(-1, 0, false));
     let sibling = PaintNode::rect(rect(), PaintColor::default())
         .with_stacking(StackingMetadata::new(0, 0, false));
-    let list = PaintList::from_nodes(vec![clipped, sibling, chained]).expect("scopes are valid");
-    let order = list.paint_order().expect("stacking analysis");
+    let list = PaintIR::from_nodes(vec![clipped, sibling, chained]).expect("scopes are valid");
+    let order = list.analyze_stacking().expect("stacking analysis");
 
     assert_eq!(order.contexts().len(), 3);
     assert_eq!(
@@ -700,14 +700,14 @@ fn clip_and_clip_chain_scopes_keep_descendants_atomic_with_siblings() {
 #[test]
 fn translucent_image_keeps_intrinsic_opacity_without_a_synthetic_group() {
     let image = PaintNode::Image(Image::new(resource(12), rect()).with_opacity(127));
-    let list = PaintList::from_nodes(vec![image]).expect("image is valid");
-    let order = list.paint_order().expect("stacking analysis");
+    let list = PaintIR::from_nodes(vec![image]).expect("image is valid");
+    let order = list.analyze_stacking().expect("stacking analysis");
 
     assert_eq!(order.contexts().len(), 1);
     assert_eq!(order.entries().len(), 1);
     assert_eq!(order.entries()[0].context, PaintContextId::new(0));
     assert!(matches!(order.entries()[0].node, PaintNode::Image(image) if image.opacity == 127));
-    order.linearized().unwrap();
+    order.flatten().unwrap();
     list.validate().unwrap();
 }
 
@@ -721,7 +721,7 @@ fn rich_residency_counts_nested_backing_capacity_and_clone_storage() {
     let mut children = Vec::with_capacity(8);
     children.push(PaintNode::gradient(rect(), PaintPoint::new(0, 0), PaintPoint::new(7, 3), stops));
     let child_capacity = children.capacity();
-    let paint = PaintList::from_nodes(vec![PaintNode::clip(rect(), children)]).expect("paint");
+    let paint = PaintIR::from_nodes(vec![PaintNode::clip(rect(), children)]).expect("paint");
     let expected = (paint.nodes.capacity() + child_capacity) * core::mem::size_of::<PaintNode>()
         + stop_capacity * core::mem::size_of::<GradientStop>();
     let expected_clone =
@@ -732,7 +732,7 @@ fn rich_residency_counts_nested_backing_capacity_and_clone_storage() {
     cloned.nodes.clear();
     assert_eq!(cloned.rich_style_bytes(RichStyleMeasure::Resident), Some(0));
     assert_eq!(paint.rich_style_bytes(RichStyleMeasure::Resident), Some(expected));
-    let shadow = PaintList::from_nodes(vec![PaintNode::shadow(
+    let shadow = PaintIR::from_nodes(vec![PaintNode::shadow(
         rect(),
         PaintPoint::new(1, 1),
         0,
@@ -744,7 +744,7 @@ fn rich_residency_counts_nested_backing_capacity_and_clone_storage() {
         shadow.rich_style_bytes(RichStyleMeasure::Resident),
         Some(shadow.nodes.capacity() * core::mem::size_of::<PaintNode>())
     );
-    let plain = PaintList::from_nodes(vec![PaintNode::rect(rect(), PaintColor::rgb(1, 2, 3))])
+    let plain = PaintIR::from_nodes(vec![PaintNode::rect(rect(), PaintColor::rgb(1, 2, 3))])
         .expect("plain");
     assert_eq!(plain.rich_style_bytes(RichStyleMeasure::Resident), Some(0));
 }

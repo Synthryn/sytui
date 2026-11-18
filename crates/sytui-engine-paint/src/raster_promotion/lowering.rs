@@ -212,14 +212,10 @@ impl RasterPromotionPlan {
                 let end = start.saturating_add(matched.len());
                 let (source_range, source_utf16_range) = if source.search() == source.semantic() {
                     let source_range = (start, end);
-                    let utf16_start = source
-                        .semantic_text()
-                        .get(..start)
-                        .map(|prefix| prefix.encode_utf16().count());
-                    let utf16_length = source
-                        .semantic_text()
-                        .get(start..end)
-                        .map(|value| value.encode_utf16().count());
+                    let utf16_start =
+                        source.semantic().get(..start).map(|prefix| prefix.encode_utf16().count());
+                    let utf16_length =
+                        source.semantic().get(start..end).map(|value| value.encode_utf16().count());
                     let utf16_range =
                         utf16_start.zip(utf16_length).and_then(|(utf16_start, utf16_length)| {
                             utf16_start
@@ -268,12 +264,6 @@ impl RasterPromotionPlan {
 }
 
 impl RasterPromotionPlan {
-    /// Return selected contexts as a compatibility alias for [`Self::promotions`].
-    #[must_use]
-    pub fn contexts(&self) -> &[RasterPromotionContext] {
-        self.promotions()
-    }
-
     /// Return blocked candidates in deterministic source order.
     #[must_use]
     pub fn fallbacks(&self) -> &[RasterPromotionFallback] {
@@ -314,18 +304,18 @@ fn resolve_source_selection(
     selection: TextSelection,
 ) -> Result<RasterPromotionSelection, RasterPromotionError> {
     let (start, end) = (selection.start(), selection.end());
-    if end > source.semantic_text().len()
-        || !source.semantic_text().is_char_boundary(start)
-        || !source.semantic_text().is_char_boundary(end)
+    if end > source.semantic().len()
+        || !source.semantic().is_char_boundary(start)
+        || !source.semantic().is_char_boundary(end)
     {
         return Err(RasterPromotionError::invalid(
             "raster promotion selection is outside semantic UTF-8 boundaries",
         ));
     }
-    let semantic_prefix = source.semantic_text().get(..start).ok_or_else(|| {
+    let semantic_prefix = source.semantic().get(..start).ok_or_else(|| {
         RasterPromotionError::invalid("raster promotion selection has an invalid source start")
     })?;
-    let semantic_selection = source.semantic_text().get(start..end).ok_or_else(|| {
+    let semantic_selection = source.semantic().get(start..end).ok_or_else(|| {
         RasterPromotionError::invalid("raster promotion selection has an invalid source end")
     })?;
     let source_utf16_start = semantic_prefix.encode_utf16().count();
@@ -347,8 +337,7 @@ fn display_range_for_source(
     source_end: usize,
 ) -> Option<(usize, usize)> {
     if source.ranges().is_empty() {
-        return (source.display_text() == source.semantic_text())
-            .then_some((source_start, source_end));
+        return (source.display_text() == source.semantic()).then_some((source_start, source_end));
     }
     let mut display_start: Option<usize> = None;
     let mut display_end: Option<usize> = None;
@@ -369,10 +358,10 @@ fn selected_copy_text(
     source_range: (usize, usize),
 ) -> Result<&str, RasterPromotionError> {
     let (start, end) = source_range;
-    if start == 0 && end == source.semantic_text().len() {
+    if start == 0 && end == source.semantic().len() {
         return Ok(source.copy());
     }
-    source.semantic_text().get(start..end).ok_or_else(|| {
+    source.semantic().get(start..end).ok_or_else(|| {
         RasterPromotionError::invalid("raster promotion copy selection is not valid UTF-8")
     })
 }

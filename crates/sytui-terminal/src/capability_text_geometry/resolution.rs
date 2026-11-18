@@ -1,4 +1,4 @@
-use super::{CapabilityConflicts, CapabilityEvidence, CapabilityState, TerminalColorDepth};
+use super::{CapabilityConflicts, CapabilityEvidence, TerminalColorDepth};
 
 pub(super) fn set_value<T: Copy + Eq>(
     slot: &mut Option<T>,
@@ -43,7 +43,7 @@ pub(super) fn mismatched<T: Eq>(declared: Option<T>, observed: Option<T>) -> boo
     matches!((declared, observed), (Some(declared), Some(observed)) if declared != observed)
 }
 
-pub(super) fn color_state(value: TerminalColorDepth) -> CapabilityState {
+pub(super) fn color_state(value: TerminalColorDepth) -> CapabilityEvidence {
     if value == TerminalColorDepth::Monochrome {
         CapabilityEvidence::Unsupported
     } else {
@@ -51,6 +51,6 @@ pub(super) fn color_state(value: TerminalColorDepth) -> CapabilityState {
     }
 }
 
-pub(super) fn bool_state(value: bool) -> CapabilityState {
+pub(super) fn bool_state(value: bool) -> CapabilityEvidence {
     if value { CapabilityEvidence::Supported } else { CapabilityEvidence::Unsupported }
 }

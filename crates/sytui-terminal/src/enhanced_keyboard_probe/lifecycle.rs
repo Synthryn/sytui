@@ -62,15 +62,6 @@ impl EnhancedKeyboardProbe {
         ProbeSpec::new(KEYBOARD_PROBE_NAME, KEYBOARD_PROBE_REQUEST, matcher)
     }
 
-    /// Compatibility spelling for [`Self::specification`].
-    ///
-    /// # Errors
-    ///
-    /// Returns the same fixed-contract error as [`Self::specification`].
-    pub fn spec() -> Result<ProbeSpec, ProbeCoordinationError> {
-        Self::specification()
-    }
-
     /// Return the current generation.
     #[must_use]
     pub const fn generation(&self) -> &ProbeGeneration {
@@ -158,18 +149,6 @@ impl EnhancedKeyboardProbe {
         Ok(prepared)
     }
 
-    /// Prepare a query using explicit verb terminology.
-    ///
-    /// # Errors
-    ///
-    /// Returns the same error as [`Self::start`].
-    pub fn prepare(
-        &mut self,
-        generation: ProbeGeneration,
-    ) -> Result<KeyboardProbeRequest, KeyboardProbeError> {
-        self.start(generation)
-    }
-
     /// Build the pending query submission for [`crate::ProbeDispatcher`].
     ///
     /// The caller must first set the dispatcher generation when it differs
@@ -244,12 +223,6 @@ impl EnhancedKeyboardProbe {
     #[must_use]
     pub fn track_start(&mut self, start: &ProbeStart) -> bool {
         self.bind(start.clone()).is_ok()
-    }
-
-    /// Alias for [`Self::track_start`].
-    #[must_use]
-    pub fn attach(&mut self, start: &ProbeStart) -> bool {
-        self.track_start(start)
     }
 
     /// Observe one parsed terminal record without consuming it.
@@ -406,15 +379,6 @@ impl EnhancedKeyboardProbe {
         self.negotiate(KeyboardFlags::new(KeyboardFlags::SUPPORTED))
     }
 
-    /// Alias for [`Self::negotiate`].
-    ///
-    /// # Errors
-    ///
-    /// Returns the same error as [`Self::negotiate`].
-    pub fn enable(&mut self, requested: KeyboardFlags) -> Result<Vec<u8>, KeyboardProbeError> {
-        self.negotiate(requested)
-    }
-
     /// Start the prepared query through the shared dispatcher.
     ///
     /// # Errors
@@ -499,28 +463,10 @@ impl EnhancedKeyboardProbe {
         self.take_restore()
     }
 
-    /// Alias for [`Self::restore`].
-    #[must_use]
-    pub fn cleanup(&mut self) -> Option<Vec<u8>> {
-        self.restore()
-    }
-
     /// Return the oldest queued restoration without removing it.
     #[must_use]
     pub fn take_restore(&self) -> Option<Vec<u8>> {
         self.restorations.front().map(|restoration| restoration.query.clone())
-    }
-
-    /// Alias for [`Self::take_restore`].
-    #[must_use]
-    pub fn take_cleanup(&self) -> Option<Vec<u8>> {
-        self.take_restore()
-    }
-
-    /// Alias for [`Self::take_restore`] using sequence terminology.
-    #[must_use]
-    pub fn restore_sequence(&self) -> Option<Vec<u8>> {
-        self.take_restore()
     }
 
     /// Return all pending restoration records without removing them.
@@ -539,24 +485,6 @@ impl EnhancedKeyboardProbe {
     #[must_use]
     pub fn drain_restoration_queries(&self) -> Vec<Vec<u8>> {
         self.restoration_queries()
-    }
-
-    /// Alias for [`Self::drain_restoration_queries`].
-    #[must_use]
-    pub fn drain_restorations(&self) -> Vec<Vec<u8>> {
-        self.drain_restoration_queries()
-    }
-
-    /// Alias for [`Self::drain_restoration_queries`].
-    #[must_use]
-    pub fn drain_cleanup_queries(&self) -> Vec<Vec<u8>> {
-        self.drain_restoration_queries()
-    }
-
-    /// Alias for [`Self::drain_restoration_queries`].
-    #[must_use]
-    pub fn drain_restore(&self) -> Vec<Vec<u8>> {
-        self.drain_restoration_queries()
     }
 
     /// Return whether a restoration sequence is queued.
@@ -610,18 +538,6 @@ impl EnhancedKeyboardProbe {
         true
     }
 
-    /// Alias for [`Self::acknowledge_restoration`].
-    #[must_use]
-    pub fn acknowledge_cleanup(&mut self, query: &[u8], successful: bool) -> bool {
-        self.acknowledge_restoration(query, successful)
-    }
-
-    /// Alias for [`Self::acknowledge_restoration`].
-    #[must_use]
-    pub fn acknowledge_restore(&mut self, query: &[u8], successful: bool) -> bool {
-        self.acknowledge_restoration(query, successful)
-    }
-
     /// Queue restoration and clear temporary mode state at shutdown.
     #[must_use]
     pub fn shutdown(&mut self) -> Option<Vec<u8>> {
@@ -633,12 +549,6 @@ impl EnhancedKeyboardProbe {
         self.capabilities = KeyboardProbeCapabilities::disabled(self.generation.clone());
         self.status = KeyboardProbeStatus::Quiet(self.capabilities.clone());
         self.restore()
-    }
-
-    /// Compatibility spelling for [`Self::shutdown`].
-    #[must_use]
-    pub fn close(&mut self) -> Option<Vec<u8>> {
-        self.shutdown()
     }
 
     /// Abort active query work after an output-owner failure and queue the

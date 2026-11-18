@@ -370,9 +370,6 @@ fn keep_update_open(bytes: &mut [u8]) {
     }
 }
 
-/// Compatibility spelling for callers that refer to a Kitty frame directly.
-pub type KittyFrame = KittyFrameEnvelope;
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -473,7 +470,7 @@ mod tests {
     #[test]
     fn checked_placement_command_is_appended_after_cells() {
         let command = KittyCommand::new(KittyAction::Put).with_fields([KittyField::ImageId(
-            crate::KittyImageId::new(1).unwrap_or_else(|_| panic!("image id")),
+            crate::KittyQueryId::new(1).unwrap_or_else(|_| panic!("image id")),
         )]);
         let command = command.unwrap_or_else(|_| panic!("command"));
         let frame = KittyFrameEnvelope::new(b"cell".as_slice())

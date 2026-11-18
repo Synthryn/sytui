@@ -144,12 +144,6 @@ pub fn inspect_style_program(
     super::projection::build_program_projection(catalog, program, plan)
 }
 
-/// Compatibility spelling for callers that name this projection `inspect_style`.
-#[must_use]
-pub fn inspect_style(catalog: &StyleCatalog, style: &ComputedStyle) -> ResolvedStyleInspection {
-    inspect_resolved_style(catalog, style)
-}
-
 /// Resolve and inspect one untyped cascade input.
 ///
 /// # Errors
@@ -370,15 +364,6 @@ pub fn inspect_relationship_variants(
     }
 }
 
-/// Compatibility spelling for environment predicate inspection.
-#[must_use]
-pub fn inspect_variants(
-    environment: StyleEnvironment,
-    prefixes: &[&str],
-) -> VariantInspectionSnapshot {
-    inspect_environment_variants(environment, prefixes)
-}
-
 /// Inspect a `PaintIR` with promotion and stacking metadata.
 ///
 /// # Errors
@@ -387,16 +372,6 @@ pub fn inspect_variants(
 /// cannot produce a bounded projection.
 pub fn inspect_paint_ir(paint: &PaintIR) -> Result<PaintInspectionSnapshot, StyleInspectionError> {
     inspect_paint_ir_with_graphics(paint, None)
-}
-
-/// Compatibility spelling for `PaintIR` inspection.
-///
-/// # Errors
-///
-/// Returns an error when validation, stacking analysis, or promotion planning
-/// cannot produce a bounded projection.
-pub fn inspect_paint(paint: &PaintIR) -> Result<PaintInspectionSnapshot, StyleInspectionError> {
-    inspect_paint_ir(paint)
 }
 
 /// Inspect `PaintIR` together with its optional graphics projection.

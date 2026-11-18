@@ -10,7 +10,7 @@ fn golden_tokens_preserve_order_raw_text_and_byte_provenance() {
     let parsed = tokenize_utility_list(source).expect("class list");
     assert_eq!(parsed.as_str(), source);
     assert_eq!(
-        parsed.tokens().iter().map(UtilityToken::raw).collect::<Vec<_>>(),
+        parsed.tokens().iter().map(UtilityToken::as_str).collect::<Vec<_>>(),
         ["hover:focus:bg-[rgb(1, 2)]", "p-1",]
     );
 
@@ -46,7 +46,7 @@ fn escaping_keeps_reserved_bytes_inside_one_token() {
     let parsed = tokenize_utility_list(r"hover\:literal foo\ bar bg-[url(foo\]bar)]")
         .expect("escaped source");
     assert_eq!(
-        parsed.tokens().iter().map(UtilityToken::raw).collect::<Vec<_>>(),
+        parsed.tokens().iter().map(UtilityToken::as_str).collect::<Vec<_>>(),
         [r"hover\:literal", r"foo\ bar", r"bg-[url(foo\]bar)]",]
     );
     assert_eq!(parsed.tokens()[0].prefixes().len(), 0);
@@ -127,7 +127,7 @@ fn simple_generated_inputs_round_trip_without_reordering() {
         source.push_str(&(index % 10).to_string());
     }
     let parsed = tokenize_utility_list(&source).expect("generated bounded list");
-    let round_trip = parsed.tokens().iter().map(UtilityToken::raw).collect::<Vec<_>>().join(" ");
+    let round_trip = parsed.tokens().iter().map(UtilityToken::as_str).collect::<Vec<_>>().join(" ");
     assert_eq!(round_trip, source.replace('\t', " "));
 }
 

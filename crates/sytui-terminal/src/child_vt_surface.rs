@@ -25,8 +25,6 @@ pub const MAX_CHILD_VT_SURFACE_REGION_CELLS: usize = MAX_CHILD_VT_CELLS;
 pub const DEFAULT_CHILD_VT_SURFACE_REGION_CELLS: usize = DEFAULT_CHILD_VT_MAX_CELLS;
 /// Revision of the bridge-specific error contract.
 pub const CHILD_VT_SURFACE_ERROR_CONTRACT_REVISION: &str = "0.1";
-/// Alias for [`CHILD_VT_SURFACE_ERROR_CONTRACT_REVISION`].
-pub const CHILD_VT_SURFACE_ERROR_REVISION: &str = CHILD_VT_SURFACE_ERROR_CONTRACT_REVISION;
 
 /// State of one child cell-surface bridge.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -452,19 +450,6 @@ impl ChildVtSurface {
         })
     }
 
-    /// Construct a running bridge using limit-first argument order.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the limits or requested dimensions are invalid.
-    pub fn from_limits(
-        limits: ChildVtSurfaceLimits,
-        columns: usize,
-        rows: usize,
-    ) -> Result<Self, ChildVtSurfaceError> {
-        Self::with_limits(columns, rows, limits)
-    }
-
     /// Return the bridge limits.
     #[must_use]
     pub const fn limits(&self) -> ChildVtSurfaceLimits {
@@ -501,12 +486,6 @@ impl ChildVtSurface {
         self.model.frame()
     }
 
-    /// Alias for [`Self::frame`].
-    #[must_use]
-    pub fn snapshot(&self) -> ChildVtCellFrame {
-        self.frame()
-    }
-
     /// Parse and apply one bounded child-output feed.
     ///
     /// # Errors
@@ -520,18 +499,6 @@ impl ChildVtSurface {
         self.model.apply_feed(&feed)?;
         self.parser = parser;
         Ok(ChildVtSurfaceUpdate { feed, frame: self.model.frame() })
-    }
-
-    /// Alias for [`Self::feed`].
-    ///
-    /// # Errors
-    ///
-    /// Returns the same lifecycle or model error as [`Self::feed`].
-    pub fn apply_output(
-        &mut self,
-        bytes: &[u8],
-    ) -> Result<ChildVtSurfaceUpdate, ChildVtSurfaceError> {
-        self.feed(bytes)
     }
 
     /// Finish child output, apply any complete pending text, and retain the
@@ -549,15 +516,6 @@ impl ChildVtSurface {
         self.parser = parser;
         self.state = ChildVtSurfaceState::Exited;
         Ok(ChildVtSurfaceUpdate { feed, frame: self.model.frame() })
-    }
-
-    /// Alias for [`Self::finish`].
-    ///
-    /// # Errors
-    ///
-    /// Returns the same lifecycle or model error as [`Self::finish`].
-    pub fn exit(&mut self) -> Result<ChildVtSurfaceUpdate, ChildVtSurfaceError> {
-        self.finish()
     }
 
     /// Resize both isolated child screens while retaining their top-left data.
@@ -594,16 +552,6 @@ impl ChildVtSurface {
             });
         }
         Ok(ChildVtInput { bytes: bytes.to_vec() })
-    }
-
-    /// Alias for [`Self::admit_input`].
-    ///
-    /// # Errors
-    ///
-    /// Returns the same lifecycle or input-limit error as
-    /// [`Self::admit_input`].
-    pub fn input(&self, bytes: &[u8]) -> Result<ChildVtInput, ChildVtSurfaceError> {
-        self.admit_input(bytes)
     }
 
     /// Copy one bounded visible region for a parent presentation surface.
@@ -655,11 +603,6 @@ impl ChildVtSurface {
         self.state = ChildVtSurfaceState::Closed;
     }
 
-    /// Alias for [`Self::cleanup`].
-    pub fn close(&mut self) {
-        self.cleanup();
-    }
-
     fn require_running(
         &self,
         operation: ChildVtSurfaceOperation,
@@ -671,10 +614,3 @@ impl ChildVtSurface {
         }
     }
 }
-
-/// Alias for callers that use the bridge terminology.
-pub type AnsiCellSurfaceBridge = ChildVtSurface;
-/// Alias for callers that use embedding terminology.
-pub type ChildVtEmbedding = ChildVtSurface;
-/// Alias for the detached frame returned by a child-surface bridge.
-pub type ChildVtSurfaceFrame = ChildVtCellFrame;

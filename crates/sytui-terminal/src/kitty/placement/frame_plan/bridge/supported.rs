@@ -18,12 +18,12 @@ use crate::kitty_placeholder::{PlaceholderRect, encode_placeholder_cells};
 use crate::{
     GraphicsContentHash, GraphicsDimensions, GraphicsEncoding, GraphicsResourceId,
     GraphicsResourceInput, GraphicsResourceKey, GraphicsResourceKind, KittyCursorMovement,
-    KittyField, KittyFormat, KittyFrameEnvelope, KittyGraphicsCapabilities, KittyStackingBounds,
+    KittyField, KittyFormat, KittyFrameEnvelope, KittyProbeCapabilities, KittyStackingBounds,
     KittyStackingEntry, KittyStackingKind, KittyTransferFrame, TerminalImageResidency,
     TerminalPlacementGeometry, TerminalPlacementSpec, TerminalTextGeometryCapabilities,
     TransferLimits,
 };
-use crate::{KittyImageId, KittyTempFile, TransferMedia};
+use crate::{KittyQueryId, KittyTempFile, TransferMedia};
 
 mod placements;
 
@@ -33,7 +33,7 @@ impl KittyFrameBridge {
     fn temp_file_transfer(
         &self,
         resource: &KittyFrameResource,
-        image_id: KittyImageId,
+        image_id: KittyQueryId,
     ) -> Option<KittyTransferFrame> {
         let has_room =
             self.temp_files.lock().unwrap_or_else(std::sync::PoisonError::into_inner).has_room();
@@ -59,7 +59,7 @@ impl KittyFrameBridge {
         cell_bytes: &[u8],
         plan: &KittyFramePlan,
         geometry: Option<&TerminalTextGeometryCapabilities>,
-        graphics: Option<&KittyGraphicsCapabilities>,
+        graphics: Option<&KittyProbeCapabilities>,
         maximum_encoded_bytes: usize,
         uploads: Option<&KittyPreparedUploads>,
     ) -> Result<KittyFrameEnvelope, KittyFramePlanError> {

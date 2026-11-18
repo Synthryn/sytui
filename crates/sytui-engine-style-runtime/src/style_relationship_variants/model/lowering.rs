@@ -41,7 +41,7 @@ impl StyleRelationshipProgram {
                 }
                 predicates.push(predicate);
             }
-            variants.push(StyleRelationshipVariant::new(token_index, token.raw(), predicates));
+            variants.push(StyleRelationshipVariant::new(token_index, token.as_str(), predicates));
         }
         Self::from_variants(variants)
     }
@@ -447,19 +447,6 @@ impl StyleRelationshipIndex {
         let mut invalidated = BTreeSet::new();
         invalidated.insert(node);
         Ok(StyleRelationshipUpdateInvalidation::from_set(invalidated))
-    }
-
-    /// Alias for [`Self::set_program`].
-    ///
-    /// # Errors
-    ///
-    /// Returns an error under the same conditions as [`Self::set_program`].
-    pub fn register_program(
-        &mut self,
-        node: RelationshipNode,
-        program: StyleRelationshipProgram,
-    ) -> Result<StyleRelationshipUpdateInvalidation, StyleRelationshipError> {
-        self.set_program(node, program)
     }
 
     /// Remove one target's compiled relationship program.

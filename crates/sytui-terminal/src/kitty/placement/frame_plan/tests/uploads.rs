@@ -16,7 +16,7 @@ fn image_plan() -> Arc<KittyFramePlan> {
 }
 
 /// Evidence that also proves zlib, so an in-band upload is compressed.
-fn zlib_proof() -> KittyGraphicsCapabilities {
+fn zlib_proof() -> KittyProbeCapabilities {
     let (_, mut graphics) = proof();
     graphics.encoding = crate::GraphicsCapabilityProfile::partial(7);
     graphics
@@ -29,7 +29,7 @@ fn payloads_built() -> usize {
 fn unprepared(
     bridge: &KittyFrameBridge,
     plan: &KittyFramePlan,
-    graphics: &KittyGraphicsCapabilities,
+    graphics: &KittyProbeCapabilities,
 ) -> Vec<u8> {
     let (text, _) = proof();
     bridge
@@ -42,7 +42,7 @@ fn unprepared(
 fn with_uploads(
     bridge: &KittyFrameBridge,
     uploads: &KittyPreparedUploads,
-    graphics: &KittyGraphicsCapabilities,
+    graphics: &KittyProbeCapabilities,
 ) -> (KittyFrameBridge, Vec<u8>) {
     let (text, _) = proof();
     let (candidate, envelope) = bridge

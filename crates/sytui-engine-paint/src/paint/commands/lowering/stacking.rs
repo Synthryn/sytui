@@ -1,7 +1,7 @@
 use std::fmt;
 
 use super::super::super::geometry::{PaintClipChain, PaintRect, PaintTransform, StackingMetadata};
-pub(super) use super::super::model::PaintList;
+pub(super) use super::super::model::PaintIR;
 use super::super::model::{PaintNode, PaintNodeKind};
 
 /// The kind of stacking context represented by a [`PaintStackingContext`].
@@ -21,9 +21,6 @@ pub enum PaintStackingContextKind {
     ClipChain,
 }
 
-/// Short spelling for [`PaintStackingContextKind`].
-pub type StackingContextKind = PaintStackingContextKind;
-
 /// Structural clipping scope retained by an analyzed stacking context.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum PaintStackingScope<'a> {
@@ -32,9 +29,6 @@ pub enum PaintStackingScope<'a> {
     /// One immutable clip chain, including its parent and coordinate metadata.
     ClipChain(&'a PaintClipChain),
 }
-
-/// Short spelling for [`PaintStackingScope`].
-pub type StackingScope<'a> = PaintStackingScope<'a>;
 
 /// Stable identity for one analyzed stacking context.
 #[derive(Clone, Copy, Debug, Default, Eq, Ord, PartialEq, PartialOrd, Hash)]
@@ -65,7 +59,7 @@ pub struct PaintOrderKey {
     pub z_index: i32,
     /// Stable author/source-order hint.
     pub order: u64,
-    /// Unique preorder position assigned by [`PaintList::events`].
+    /// Unique preorder position assigned by [`PaintIR::events`].
     pub source_order: usize,
 }
 
@@ -204,7 +198,7 @@ impl PaintContextItem<'_> {
     }
 }
 
-/// One ordered stacking context derived from a [`PaintList`].
+/// One ordered stacking context derived from a [`PaintIR`].
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct PaintStackingContext<'a> {
     pub(super) id: PaintContextId,
@@ -313,12 +307,6 @@ impl<'a> PaintStackingContext<'a> {
         self.isolated
     }
 
-    /// Alias for [`Self::is_isolated`].
-    #[must_use]
-    pub const fn isolation(&self) -> bool {
-        self.is_isolated()
-    }
-
     /// Return whether a renderer must preserve this context as a group.
     #[must_use]
     pub fn requires_group(&self) -> bool {
@@ -349,11 +337,6 @@ impl<'a> PaintStackingContext<'a> {
             PaintContextItem::Node(_) => None,
             PaintContextItem::Context(entry) => Some(entry.context),
         })
-    }
-
-    /// Alias for [`Self::child_contexts`].
-    pub fn children(&self) -> impl Iterator<Item = PaintContextId> + '_ {
-        self.child_contexts()
     }
 }
 
@@ -393,11 +376,6 @@ impl<'a> PaintOrder<'a> {
     /// Return an iterator over the analyzed entries.
     pub fn iter(&self) -> std::slice::Iter<'_, PaintOrderEntry<'a>> {
         self.entries.iter()
-    }
-
-    /// Alias for [`Self::iter`].
-    pub fn ordered(&self) -> std::slice::Iter<'_, PaintOrderEntry<'a>> {
-        self.iter()
     }
 
     /// Return the original nodes in resolved paint order.
@@ -442,15 +420,6 @@ impl<'a> PaintOrder<'a> {
         }
         Ok(&self.entries)
     }
-
-    /// Alias for [`Self::flatten`].
-    ///
-    /// # Errors
-    ///
-    /// Returns an unsupported-order error when a context requires grouping.
-    pub fn linearized(&self) -> Result<&[PaintOrderEntry<'_>], PaintOrderError> {
-        self.flatten()
-    }
 }
 
 impl<'order, 'list> IntoIterator for &'order PaintOrder<'list> {
@@ -461,8 +430,3 @@ impl<'order, 'list> IntoIterator for &'order PaintOrder<'list> {
         self.entries.iter()
     }
 }
-
-/// Alias for [`PaintOrder`].
-pub type PaintStack<'a> = PaintOrder<'a>;
-/// Alias for [`PaintStackingContext`].
-pub type PaintContext<'a> = PaintStackingContext<'a>;

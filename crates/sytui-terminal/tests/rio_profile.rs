@@ -4,7 +4,7 @@ use sytui_terminal::{
     CapabilityConfidence, CapabilityEvidence, CapabilityEvidenceRecord, CapabilityEvidenceSource,
     CellDimensions, CompositionCapabilities, CompositionFeature, GraphicsCapabilityProfile,
     GraphicsEncoding, InputEvent, InputParser, KittyFrameBridge, KittyFrameGeometry,
-    KittyFramePlacement, KittyFramePlan, KittyFrameResource, KittyGraphicsCapabilities,
+    KittyFramePlacement, KittyFramePlan, KittyFrameResource, KittyProbeCapabilities,
     KittyStaticFeature, KittyStaticProfile, ProbeGeneration, TerminalColorDepth,
     TerminalTextGeometryCapabilities, TransferCapabilities, TransferCapabilityObservation,
     TransferLimits, TransferMedia, TransferReplyExpectation, TransferRoute, TransferRouteEvidence,
@@ -192,10 +192,10 @@ impl RioProfileFixture {
         self
     }
 
-    fn graphics(&self) -> KittyGraphicsCapabilities {
+    fn graphics(&self) -> KittyProbeCapabilities {
         let generation = ProbeGeneration::new(self.generation, RIO_ROUTE)
             .unwrap_or_else(|_| unreachable!("the pinned Rio route is bounded"));
-        KittyGraphicsCapabilities::disabled(
+        KittyProbeCapabilities::disabled(
             generation,
             TransferRouteEvidence::new(
                 TransferRoute::Unknown,
@@ -454,12 +454,12 @@ fn rio_plan() -> KittyFramePlan {
     }
 }
 
-fn admitted_graphics() -> (TerminalTextGeometryCapabilities, KittyGraphicsCapabilities) {
+fn admitted_graphics() -> (TerminalTextGeometryCapabilities, KittyProbeCapabilities) {
     let geometry = full_geometry(7);
     let generation = ProbeGeneration::new(7, RIO_ROUTE)
         .unwrap_or_else(|_| unreachable!("pinned route generation"));
     let evidence = observed(7);
-    let mut graphics = KittyGraphicsCapabilities::supported(
+    let mut graphics = KittyProbeCapabilities::supported(
         generation.clone(),
         TransferRouteEvidence::new(TransferRoute::Local, evidence),
     );

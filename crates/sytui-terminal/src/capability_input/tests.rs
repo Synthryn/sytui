@@ -71,7 +71,7 @@ mod tests {
 
         assert!(keyboard.supports_super());
         assert!(keyboard.supports_hyper());
-        assert!(keyboard.supports_base_code());
+        assert!(keyboard.supports_base_layout_key());
         assert!(!KeyboardCapabilities::kitty().supports_super());
     }
 
@@ -83,7 +83,7 @@ mod tests {
             .unwrap_or_default();
 
         assert!(input.supports_focus());
-        assert!(input.supports_paste());
+        assert!(input.supports_bracketed_paste());
     }
 
     #[test]
@@ -136,7 +136,7 @@ mod tests {
         assert!(!input.supports_keyboard());
         assert!(!input.supports_keyboard_protocol(KeyboardProtocol::Kitty));
         assert!(!input.supports_focus());
-        assert!(!input.supports_paste());
+        assert!(!input.supports_bracketed_paste());
         assert!(!input.supports_mouse(MouseProtocol::Pixel));
     }
 

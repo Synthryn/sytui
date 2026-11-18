@@ -164,11 +164,11 @@ pub(super) fn graphics_capabilities(
     generation: u64,
     static_composition: bool,
     interactive_placement: bool,
-) -> KittyGraphicsCapabilities {
+) -> KittyProbeCapabilities {
     let generation = ProbeGeneration::new(generation, KITTY_ROUTE)
         .unwrap_or_else(|_| unreachable!("the pinned Kitty route is bounded"));
     let evidence = observed(generation.session());
-    let mut graphics = KittyGraphicsCapabilities::supported(
+    let mut graphics = KittyProbeCapabilities::supported(
         generation.clone(),
         TransferRouteEvidence::new(TransferRoute::Local, evidence),
     );

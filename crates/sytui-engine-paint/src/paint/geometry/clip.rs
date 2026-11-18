@@ -17,12 +17,6 @@ pub enum PaintClipSpace {
     Viewport,
 }
 
-/// Alias for callers using the shorter coordinate-space spelling.
-pub type ClipSpace = PaintClipSpace;
-
-/// Alias for callers using the generic paint coordinate-space spelling.
-pub type PaintCoordinateSpace = PaintClipSpace;
-
 /// Corner radii of a rounded rectangle, clockwise from the top-left.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Hash)]
 pub struct CornerRadii {
@@ -182,26 +176,8 @@ pub enum PaintClipKind {
     Empty,
 }
 
-/// Alias for callers using the shorter clip-shape spelling.
-pub type ClipShape = PaintClipShape;
-
-/// Alias for callers using the shorter immutable-chain spelling.
-pub type ClipChain = PaintClipChain;
-
-/// Alias for callers using the explicit coordinate-space spelling.
-pub type ClipCoordinateSpace = PaintClipSpace;
-
 /// Position of an entry in a [`PaintClipChain`].
 pub type PaintClipId = usize;
-
-/// Alias for callers using the shorter clip identifier spelling.
-pub type ClipId = PaintClipId;
-
-/// Alias for callers using the entry spelling.
-pub type PaintClipEntry = PaintClip;
-
-/// Alias for callers using the node spelling.
-pub type PaintClipNode = PaintClip;
 
 /// One immutable clip-chain entry.
 ///

@@ -155,7 +155,7 @@ fn lower_style(node: &LayoutNode, parent: ParentContext, root: Option<LayoutView
         (LayoutAxis::Column, false) => FlexDirection::Column,
         (LayoutAxis::Column, true) => FlexDirection::ColumnReverse,
     };
-    style.flex_wrap = match (node.wrap || node.flex_wrap, node.wrap_reverse) {
+    style.flex_wrap = match (node.wrap, node.wrap_reverse) {
         (false, _) => FlexWrap::NoWrap,
         (true, false) => FlexWrap::Wrap,
         (true, true) => FlexWrap::WrapReverse,
@@ -351,7 +351,7 @@ fn baseline_evidence(node: &LayoutNode) -> bool {
     if node.baseline.is_some() {
         return true;
     }
-    if node.wrap || node.flex_wrap || node.children.is_empty() {
+    if node.wrap || node.children.is_empty() {
         return false;
     }
     let is_row = node.direction == LayoutAxis::Row;

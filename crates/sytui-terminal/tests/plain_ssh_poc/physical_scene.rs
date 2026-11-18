@@ -155,7 +155,7 @@ pub(super) fn plain_ssh_physical_scene_trace() -> Result<(), Box<dyn Error>> {
     bridge = resized_bridge;
     assert_eq!(bridge.residency_count(), 1);
 
-    let disabled = KittyGraphicsCapabilities::disabled(
+    let disabled = KittyProbeCapabilities::disabled(
         ProbeGeneration::new(resized_session_generation, ROUTE_GENERATION)?,
         TransferRouteEvidence::new(
             TransferRoute::Ssh,

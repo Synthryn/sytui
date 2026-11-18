@@ -19,9 +19,6 @@ pub enum InputModePriorState {
     Unknown,
 }
 
-/// Compatibility spelling for callers naming prior state as mode evidence.
-pub type InputModeState = InputModePriorState;
-
 /// A lifecycle/evidence event produced by [`InputProbe`].
 #[derive(Clone, Debug, Eq, PartialEq)]
 #[non_exhaustive]
@@ -129,12 +126,3 @@ pub(super) struct InputProbeState {
 pub struct InputProbe {
     pub(super) state: InputProbeState,
 }
-
-/// Compatibility aliases for callers that use capability terminology.
-pub type InputCapabilityProbe = InputProbe;
-/// Compatibility alias with the terminal namespace made explicit.
-pub type TerminalInputProbe = InputProbe;
-/// Compatibility alias for callers naming the selected capability kind.
-pub type InputCapabilityKind = InputProbeKind;
-/// Compatibility alias with the terminal namespace made explicit.
-pub type TerminalInputCapabilityProbe = InputProbe;

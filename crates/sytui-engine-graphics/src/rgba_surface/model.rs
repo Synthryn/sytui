@@ -222,17 +222,6 @@ pub struct RgbaSurfaceViewMut<'a> {
     pub(super) stride: usize,
 }
 
-/// Compatibility spelling for callers that name the allocation by its role.
-pub type OffscreenSurface = RgbaSurface;
-/// Compatibility spelling for callers that include the pixel format in the name.
-pub type OffscreenRgbaSurface = RgbaSurface;
-/// Compatibility spelling for immutable crop views.
-pub type OffscreenSurfaceView<'a> = RgbaSurfaceView<'a>;
-/// Compatibility spelling for mutable crop views.
-pub type OffscreenSurfaceViewMut<'a> = RgbaSurfaceViewMut<'a>;
-/// Compatibility spelling for the surface error.
-pub type OffscreenSurfaceError = RgbaSurfaceError;
-
 impl RgbaSurface {
     /// Allocate a transparent surface after all bounds and arithmetic checks.
     ///
@@ -289,23 +278,6 @@ impl RgbaSurface {
         surface.origin_x = origin_x;
         surface.origin_y = origin_y;
         Ok(surface)
-    }
-
-    /// Alias for [`Self::with_limits`].
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when dimensions, arithmetic, or memory limits fail.
-    pub fn new_with_limits<W, H>(
-        width: W,
-        height: H,
-        limits: RgbaSurfaceLimits,
-    ) -> Result<Self, RgbaSurfaceError>
-    where
-        W: TryInto<u64>,
-        H: TryInto<u64>,
-    {
-        Self::with_limits(width, height, limits)
     }
 
     /// Check dimensions without allocating.
@@ -409,12 +381,6 @@ impl RgbaSurface {
         self.data.capacity()
     }
 
-    /// Alias for [`Self::byte_len`].
-    #[must_use]
-    pub const fn bytes(&self) -> usize {
-        self.byte_len()
-    }
-
     /// Return all pixels in row-major RGBA byte order.
     #[must_use]
     pub fn data(&self) -> &[u8] {
@@ -486,18 +452,6 @@ impl RgbaSurfaceLayout {
     #[must_use]
     pub const fn memory_bytes(self) -> usize {
         self.total_memory_bytes
-    }
-
-    /// Alias for [`Self::byte_len`].
-    #[must_use]
-    pub const fn bytes(self) -> usize {
-        self.byte_len()
-    }
-
-    /// Alias for [`Self::memory_bytes`].
-    #[must_use]
-    pub const fn total_memory(self) -> usize {
-        self.memory_bytes()
     }
 }
 

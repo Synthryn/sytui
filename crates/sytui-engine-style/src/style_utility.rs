@@ -229,12 +229,6 @@ impl UtilityVariantPrefix {
         &self.source[self.span.as_range()]
     }
 
-    /// Alias for [`Self::as_str`] used by source-oriented callers.
-    #[must_use]
-    pub fn raw(&self) -> &str {
-        self.as_str()
-    }
-
     /// Return the source span for this prefix.
     #[must_use]
     pub const fn span(&self) -> ByteSpan {
@@ -279,12 +273,6 @@ impl UtilityToken {
         &self.source[self.span.as_range()]
     }
 
-    /// Alias for [`Self::as_str`] used by source-oriented callers.
-    #[must_use]
-    pub fn raw(&self) -> &str {
-        self.as_str()
-    }
-
     /// Return the complete token source span.
     #[must_use]
     pub const fn span(&self) -> ByteSpan {
@@ -313,12 +301,6 @@ impl UtilityToken {
     #[must_use]
     pub fn prefixes(&self) -> &[UtilityVariantPrefix] {
         &self.prefixes
-    }
-
-    /// Alias for [`Self::prefixes`] used by class-oriented callers.
-    #[must_use]
-    pub fn variants(&self) -> &[UtilityVariantPrefix] {
-        self.prefixes()
     }
 
     /// Return whether the token has no variant prefixes.
@@ -386,12 +368,6 @@ impl ParsedUtilityList {
         &self.source
     }
 
-    /// Alias for [`Self::as_str`] used by round-trip callers.
-    #[must_use]
-    pub fn source(&self) -> &str {
-        self.as_str()
-    }
-
     /// Return the source span for the complete input.
     #[must_use]
     pub fn span(&self) -> ByteSpan {
@@ -427,15 +403,6 @@ impl ParsedUtilityList {
         self.tokens.get(index)
     }
 }
-
-/// Compatibility spelling for callers that refer to a class list directly.
-pub type ParsedClassList = ParsedUtilityList;
-/// Compatibility spelling for callers that refer to a tokenized utility list.
-pub type UtilityTokenList = ParsedUtilityList;
-/// Compatibility spelling for callers that refer to a parsed token directly.
-pub type ParsedUtilityToken = UtilityToken;
-/// Compatibility spelling for source-oriented callers.
-pub type SourceSpan = ByteSpan;
 
 /// Stateless parser for the bounded utility grammar.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -479,9 +446,6 @@ impl StyleUtilityParser {
     }
 }
 
-/// Compatibility spelling for the stateless parser.
-pub type UtilityParser = StyleUtilityParser;
-
 /// Tokenize one ordered class list with exact source provenance.
 ///
 /// # Errors
@@ -524,16 +488,6 @@ pub fn tokenize_utility_list(source: &str) -> Result<ParsedUtilityList, UtilityP
     }
 
     Ok(ParsedUtilityList { source, tokens })
-}
-
-/// Compatibility spelling for callers that use `class` terminology.
-///
-/// # Errors
-///
-/// Returns [`UtilityParseError`] when the source violates a bounded
-/// class-list, token, escape, delimiter, or identifier rule.
-pub fn tokenize_class_list(source: &str) -> Result<ParsedClassList, UtilityParseError> {
-    tokenize_utility_list(source)
 }
 
 /// Parse one source containing exactly one utility token.

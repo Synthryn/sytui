@@ -11,7 +11,7 @@ fn file_evidence() -> CapabilityEvidenceRecord {
     )
 }
 
-fn prepared(graphics: &KittyGraphicsCapabilities) -> (KittyFrameBridge, Vec<u8>) {
+fn prepared(graphics: &KittyProbeCapabilities) -> (KittyFrameBridge, Vec<u8>) {
     let plan = bridge_plan(ClipRect::new(0, 0, 8, 16), Some(ClipRect::new(0, 0, 8, 16)));
     let (text, _) = proof();
     let (bridge, envelope) = KittyFrameBridge::new()

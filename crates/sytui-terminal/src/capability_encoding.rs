@@ -8,7 +8,6 @@ use core::fmt;
 
 use crate::{
     CapabilityConfidence, CapabilityEvidence, CapabilityEvidenceRecord, CapabilityEvidenceSource,
-    CapabilityState,
 };
 
 /// Maximum encoded payload admitted by the graphics capability boundary.
@@ -252,10 +251,6 @@ impl GraphicsPayloadDeclaration {
     }
 }
 
-/// Alias emphasizing that this declaration is the bounded graphics payload
-/// value admitted by the terminal capability seam.
-pub type GraphicsPayload = GraphicsPayloadDeclaration;
-
 /// Independent evidence for image encodings and zlib compression.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct GraphicsCapabilityProfile {
@@ -376,7 +371,7 @@ impl GraphicsCapabilityProfile {
     pub fn observe_encoding(
         &mut self,
         encoding: GraphicsEncoding,
-        state: CapabilityState,
+        state: CapabilityEvidence,
         source: CapabilityEvidenceSource,
         confidence: CapabilityConfidence,
     ) -> Result<CapabilityEvidenceRecord, GraphicsCapabilityError> {
@@ -401,7 +396,7 @@ impl GraphicsCapabilityProfile {
     pub fn observe_compression(
         &mut self,
         compression: GraphicsCompression,
-        state: CapabilityState,
+        state: CapabilityEvidence,
         source: CapabilityEvidenceSource,
         confidence: CapabilityConfidence,
     ) -> Result<CapabilityEvidenceRecord, GraphicsCapabilityError> {

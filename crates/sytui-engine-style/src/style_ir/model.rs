@@ -5,10 +5,10 @@ use sytui_protocol::PropertyValue;
 use crate::TextAlign;
 
 use crate::{
-    LayoutAlign, LayoutAxis, LayoutInsets, LayoutJustify, LayoutLength, LayoutOverflow,
-    MAX_PAINT_DIMENSION, NativeTextPolicy, ResolvedStyleLength, StackingMetadata,
-    StyleCascadeProvenance, StyleCascadeResult, StyleCatalog, StyleComputedStyle, StyleLength,
-    StylePropertyId, StyleResolutionContext, StyleResolutionTarget, StyleValue,
+    ComputedStyle, LayoutAlign, LayoutAxis, LayoutInsets, LayoutJustify, LayoutLength,
+    LayoutOverflow, MAX_PAINT_DIMENSION, NativeTextPolicy, ResolvedStyleLength, StackingMetadata,
+    StyleCascadeProvenance, StyleCatalog, StyleComputedStyle, StyleLength, StylePropertyId,
+    StyleResolutionContext, StyleResolutionTarget, StyleValue,
 };
 
 use crate::style_assignment::{LoweredField, StyleAssignmentCause};
@@ -305,7 +305,7 @@ impl StyleIR {
     /// `StyleIR` fields or violates the canonical value schema.
     pub fn try_from_cascade(
         catalog: &StyleCatalog,
-        cascade: &StyleCascadeResult,
+        cascade: &ComputedStyle,
     ) -> Result<Self, StyleError> {
         let mut style = Self::lower_cascade_values(catalog, cascade)?;
         style.cascade_provenance = Some(
@@ -320,7 +320,7 @@ impl StyleIR {
 
     pub(super) fn lower_cascade_values(
         catalog: &StyleCatalog,
-        cascade: &StyleCascadeResult,
+        cascade: &ComputedStyle,
     ) -> Result<Self, StyleError> {
         let mut style = Self::default();
         for (property, winner) in cascade.values() {

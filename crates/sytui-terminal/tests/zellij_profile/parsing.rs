@@ -121,10 +121,10 @@ pub(super) fn mediated_route(capture: &Capture) -> TerminalRouteCapabilities {
     capture.observed_route(CapabilityEvidenceSource::RouteObservation)
 }
 
-pub(super) fn disabled_graphics() -> KittyGraphicsCapabilities {
+pub(super) fn disabled_graphics() -> KittyProbeCapabilities {
     let generation = ProbeGeneration::new(SESSION_GENERATION, ROUTE)
         .unwrap_or_else(|_| unreachable!("route generation"));
-    KittyGraphicsCapabilities::disabled(
+    KittyProbeCapabilities::disabled(
         generation,
         TransferRouteEvidence::new(
             TransferRoute::Unknown,

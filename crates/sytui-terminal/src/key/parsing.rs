@@ -4,8 +4,8 @@ use crate::{MouseEncoding, TerminalSignal, TerminalSize};
 
 use super::model::{
     CONTROL_STRING_TIMEOUT_MS, CompositionPhase, InputErrorClass, InputErrorCode, InputEvent,
-    InputFeedResult, InputParserLimits, InputParserState, InputStringKind, Key, KeyParseError,
-    MAX_INPUT_BUFFER_BYTES, RELEASED_ESCAPE_STRING_GATE_MS, TerminalInputEvent,
+    InputFeedResult, InputParserLimits, InputParserState, InputStringKind, KeyParseError,
+    RELEASED_ESCAPE_STRING_GATE_MS, TerminalInputEvent,
 };
 use super::valid_utf16_offset;
 
@@ -534,45 +534,6 @@ impl InputParser {
         route_generation: &str,
     ) -> InputFeedResult {
         self.feed_with_generation_and_offsets(bytes, at_ms, session_generation, route_generation).0
-    }
-
-    /// Compatibility wrapper returning only ordinary key records. Rich
-    /// terminal records should use [`Self::feed`] instead.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when bytes exceed the compatibility buffer, are
-    /// malformed UTF-8, or encode a rich record that cannot be represented as
-    /// a plain key.
-    pub fn push(&mut self, bytes: &[u8]) -> Result<Vec<Key>, KeyParseError> {
-        if self.pending_len().saturating_add(bytes.len()) > MAX_INPUT_BUFFER_BYTES {
-            self.clear();
-            return Err(KeyParseError::TooLong);
-        }
-        let result = self.feed(bytes, self.last_timestamp);
-        let mut keys = Vec::new();
-        for record in result.events {
-            match record.event {
-                InputEvent::Key(event) => keys.push(event.key),
-                InputEvent::Text(text) => keys.extend(text.chars().map(Key::Character)),
-                InputEvent::Error(error) => {
-                    self.clear();
-                    return Err(match error.code {
-                        InputErrorCode::MalformedUtf8 => KeyParseError::InvalidUtf8,
-                        InputErrorCode::LimitExceeded => KeyParseError::TooLong,
-                        _ => KeyParseError::UnsupportedSequence,
-                    });
-                }
-                _ => {
-                    self.clear();
-                    return Err(KeyParseError::UnsupportedSequence);
-                }
-            }
-        }
-        if !result.remainder.is_empty() {
-            return Err(KeyParseError::TooLong);
-        }
-        Ok(keys)
     }
 
     /// Change route generation, cancelling incomplete controls and active IME.

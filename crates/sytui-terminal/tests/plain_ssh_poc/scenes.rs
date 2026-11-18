@@ -16,10 +16,10 @@ pub(super) fn ssh_transfer_capabilities(session_generation: u64) -> TransferCapa
 
 pub(super) fn ssh_graphics_capabilities(
     session_generation: u64,
-) -> Result<KittyGraphicsCapabilities, Box<dyn Error>> {
+) -> Result<KittyProbeCapabilities, Box<dyn Error>> {
     let generation = ProbeGeneration::new(session_generation, ROUTE_GENERATION)?;
     let route = TransferRouteEvidence::new(TransferRoute::Ssh, evidence(session_generation, 1));
-    let mut capabilities = KittyGraphicsCapabilities::supported(generation.clone(), route);
+    let mut capabilities = KittyProbeCapabilities::supported(generation.clone(), route);
     let evidence = evidence(session_generation, 1);
     capabilities.encoding = GraphicsCapabilityProfile::partial(session_generation);
     capabilities.static_profile = KittyStaticFeature::ALL
@@ -158,7 +158,7 @@ pub(super) fn prepare_remote_frame(
     cell_bytes: &[u8],
     plan: &KittyFramePlan,
     text: &TerminalTextGeometryCapabilities,
-    graphics: &KittyGraphicsCapabilities,
+    graphics: &KittyProbeCapabilities,
     profile: RemoteLinkProfile,
     generation: &ProbeGeneration,
 ) -> Result<(KittyFrameBridge, sytui_terminal::KittyFrameEnvelope, bool), Box<dyn Error>> {
@@ -265,7 +265,7 @@ pub(super) fn physical_write(
 pub(super) fn physical_kitty_probe(
     session: &mut TerminalSession<PhysicalRecordingIo, PhysicalTerminalPlatform>,
     generation: &ProbeGeneration,
-) -> Result<KittyGraphicsCapabilities, Box<dyn Error>> {
+) -> Result<KittyProbeCapabilities, Box<dyn Error>> {
     let route = TransferRouteEvidence::new(TransferRoute::Ssh, evidence(generation.session(), 1));
     let mut probe = KittyGraphicsProbe::new(route);
     let request = probe.start(generation.clone())?;

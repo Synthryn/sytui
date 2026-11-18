@@ -117,19 +117,6 @@ impl InputProbe {
         Ok(starts)
     }
 
-    /// Alias for [`Self::start`].
-    ///
-    /// # Errors
-    ///
-    /// Returns the same error as [`Self::start`].
-    pub fn start_pending(
-        &mut self,
-        dispatcher: &mut crate::ProbeDispatcher,
-        at_ms: u64,
-    ) -> Result<Vec<ProbeStart>, InputProbeError> {
-        self.start(dispatcher, at_ms)
-    }
-
     /// Poll and dispatch records through the shared dispatcher.
     ///
     /// # Errors
@@ -203,24 +190,6 @@ impl InputProbe {
             .collect()
     }
 
-    /// Alias for [`Self::drain_restoration_queries`].
-    #[must_use]
-    pub fn drain_restorations(&mut self) -> Vec<Vec<u8>> {
-        self.drain_restoration_queries()
-    }
-
-    /// Alias for [`Self::drain_restoration_queries`].
-    #[must_use]
-    pub fn drain_cleanup_queries(&mut self) -> Vec<Vec<u8>> {
-        self.drain_restoration_queries()
-    }
-
-    /// Alias for [`Self::drain_restoration_queries`].
-    #[must_use]
-    pub fn drain_restore(&mut self) -> Vec<Vec<u8>> {
-        self.drain_restoration_queries()
-    }
-
     /// Return whether reset work is waiting.
     #[must_use]
     pub fn has_restoration_queries(&self) -> bool {
@@ -255,12 +224,6 @@ impl InputProbe {
         true
     }
 
-    /// Alias for [`Self::acknowledge_restoration`].
-    #[must_use]
-    pub fn acknowledge_restore(&mut self, query: &[u8], accepted_bytes: usize) -> bool {
-        self.acknowledge_restoration(query, accepted_bytes)
-    }
-
     /// Reset the adapter for a new generation without owning the dispatcher.
     ///
     /// Any active temporary controls are queued for restoration before the
@@ -291,15 +254,6 @@ impl InputProbe {
         self.state.active = std::array::from_fn(|_| None);
         self.state.attempts = [0; 5];
         self.state.control_refs = [0; 6];
-    }
-
-    /// Alias for [`Self::set_generation`].
-    #[expect(
-        clippy::needless_pass_by_value,
-        reason = "The reset alias accepts ownership for callers that replace a generation."
-    )]
-    pub fn reset(&mut self, generation: ProbeGeneration) {
-        self.set_generation(&generation);
     }
 
     /// Queue restoration for every active mode and clear local probe tokens.

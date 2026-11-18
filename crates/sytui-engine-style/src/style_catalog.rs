@@ -43,10 +43,9 @@ pub use constants::{
 pub use contracts::{StyleUtilityContract, StyleVariantContract};
 pub use entry::StyleCatalogEntry;
 pub use metadata::{
-    StyleCapability, StyleCapabilityRequirement, StyleCatalogValuePolicy, StyleCellOutcome,
-    StyleColor, StyleDegradationCategory, StyleInvalidation, StyleInvalidationClass,
-    StylePaintCellOutcome, StylePaintCoverage, StylePaintDegradation, StylePaintReasonCode,
-    StylePaintRichOutcome, StylePropertyFamily, StyleRichOutcome, StyleSupport,
+    StyleCapabilityRequirement, StyleCatalogValuePolicy, StyleColor, StyleInvalidation,
+    StylePaintCellOutcome, StylePaintDegradation, StylePaintReasonCode, StylePaintRichOutcome,
+    StylePropertyFamily, StyleSupport,
 };
 pub use utilities::STYLE_UTILITY_INVENTORY;
 pub use variants::STYLE_VARIANT_INVENTORY;

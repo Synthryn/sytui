@@ -38,9 +38,6 @@ pub enum ProbeObservationKind {
     MousePixel,
 }
 
-/// Compatibility spelling for callers naming the observation as input.
-pub type ProbeInputKind = ProbeObservationKind;
-
 /// Bounded ownership metadata retained for an active input probe.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ProbeOwnershipSnapshot {
@@ -101,9 +98,6 @@ pub trait ProbeEventSink {
     fn probe_resized(&mut self, _size: TerminalSize) {}
 }
 
-/// Compatibility spelling for callers that name adapters rather than sinks.
-pub use ProbeEventSink as ProbeAdapter;
-
 /// The single session owner of asynchronous probe coordination.
 #[derive(Debug)]
 pub struct ProbeDispatcher {
@@ -124,9 +118,6 @@ struct ProbeOwnership {
     query_bytes: usize,
     write_acknowledged: bool,
 }
-
-/// Compatibility spelling that makes session ownership explicit.
-pub type SessionProbeDispatcher = ProbeDispatcher;
 
 impl ProbeDispatcher {
     /// Construct a dispatcher with a fresh bounded coordinator.
@@ -264,20 +255,6 @@ impl ProbeDispatcher {
             Err(error) => return Err(error),
         };
         Ok(self.take(vec![cancelled], sinks))
-    }
-
-    /// Alias for [`Self::acknowledge_write`].
-    ///
-    /// # Errors
-    ///
-    /// Returns the same ownership or bounds error as [`Self::acknowledge_write`].
-    pub fn acknowledge_probe_write(
-        &mut self,
-        token: crate::ProbeToken,
-        accepted_bytes: usize,
-        sinks: &mut [&mut dyn ProbeEventSink],
-    ) -> Result<Vec<ProbeEvent>, ProbeCoordinationError> {
-        self.acknowledge_write(token, accepted_bytes, sinks)
     }
 
     /// Admit one query and notify passive sinks of its token.
@@ -531,25 +508,6 @@ impl ProbeDispatcher {
         sinks: &mut [&mut dyn ProbeEventSink],
     ) -> Result<Vec<ProbeEvent>, ProbeCoordinationError> {
         self.poll([record], at_ms, sinks)
-    }
-
-    /// Dispatch one parser observation through the shared coordinator.
-    ///
-    /// This is an explicit alias for [`Self::receive`] for adapters whose
-    /// completion signal is a focus, paste, or mouse record rather than a
-    /// terminal reply.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when timestamp or generation coordination cannot
-    /// advance.
-    pub fn observe(
-        &mut self,
-        record: TerminalInputEvent,
-        at_ms: u64,
-        sinks: &mut [&mut dyn ProbeEventSink],
-    ) -> Result<Vec<ProbeEvent>, ProbeCoordinationError> {
-        self.receive(record, at_ms, sinks)
     }
 
     /// Rotate the probe generation for a known viewport resize.

@@ -111,9 +111,9 @@ pub(crate) struct EmittedCommand {
 
 pub(crate) struct NativeInputDispatch {
     pub(crate) command:
-        Option<(EmittedCommand, Result<DispatchOutcome, sytui_frontend::DispatchError>)>,
+        Option<(EmittedCommand, Result<DispatchOutcome, sytui_frontend::CallbackRegistryError>)>,
     pub(crate) emitted: Option<EmittedCommand>,
-    pub(crate) key: Result<DispatchOutcome, sytui_frontend::DispatchError>,
+    pub(crate) key: Result<DispatchOutcome, sytui_frontend::CallbackRegistryError>,
 }
 
 pub(crate) struct NativeInputDispatcher {

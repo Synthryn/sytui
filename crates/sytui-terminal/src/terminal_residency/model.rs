@@ -1,7 +1,7 @@
 use std::{collections::BTreeMap, fmt};
 
 use crate::{
-    GraphicsDimensions, GraphicsResourceId, GraphicsResourceKey, KittyFormat, KittyImageId,
+    GraphicsDimensions, GraphicsResourceId, GraphicsResourceKey, KittyFormat, KittyQueryId,
 };
 
 use super::{ids::TerminalImageResidencyKey, validation::TerminalImageResidencyLimits};
@@ -23,9 +23,6 @@ pub enum TerminalImageResidencyState {
 }
 
 impl TerminalImageResidencyState {
-    /// Compatibility spelling for an upload awaiting acknowledgement.
-    pub const UPLOADED: Self = Self::Unknown;
-
     /// Return whether this state has no terminal acknowledgement.
     #[must_use]
     pub const fn is_unknown(self) -> bool {
@@ -70,7 +67,7 @@ impl fmt::Display for TerminalImageResidencyState {
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub struct TerminalImageResidency {
     pub(super) key: TerminalImageResidencyKey,
-    pub(super) image_id: KittyImageId,
+    pub(super) image_id: KittyQueryId,
     pub(super) state: TerminalImageResidencyState,
     pub(super) session_generation: u64,
 }
@@ -86,12 +83,6 @@ impl TerminalImageResidency {
     #[must_use]
     pub const fn resource(self) -> GraphicsResourceKey {
         self.key.resource()
-    }
-
-    /// Compatibility spelling for [`Self::resource`].
-    #[must_use]
-    pub const fn resource_key(self) -> GraphicsResourceKey {
-        self.resource()
     }
 
     /// Return the stable application identity.
@@ -114,14 +105,8 @@ impl TerminalImageResidency {
 
     /// Return the Kitty image identifier.
     #[must_use]
-    pub const fn image_id(self) -> KittyImageId {
+    pub const fn image_id(self) -> KittyQueryId {
         self.image_id
-    }
-
-    /// Compatibility spelling for [`Self::image_id`].
-    #[must_use]
-    pub const fn id(self) -> KittyImageId {
-        self.image_id()
     }
 
     /// Return the terminal image format.
@@ -176,7 +161,7 @@ pub struct TerminalImageResidencyLedgerStats {
 
 #[derive(Clone, Copy, Debug)]
 pub(super) struct ResidencyEntry {
-    pub(super) image_id: KittyImageId,
+    pub(super) image_id: KittyQueryId,
     pub(super) state: TerminalImageResidencyState,
 }
 
@@ -185,15 +170,12 @@ pub(super) struct ResidencyEntry {
 pub struct TerminalImageResidencyLedger {
     pub(super) limits: TerminalImageResidencyLimits,
     pub(super) entries: BTreeMap<TerminalImageResidencyKey, ResidencyEntry>,
-    pub(super) by_id: BTreeMap<KittyImageId, TerminalImageResidencyKey>,
+    pub(super) by_id: BTreeMap<KittyQueryId, TerminalImageResidencyKey>,
     pub(super) active_resources: BTreeMap<GraphicsResourceId, GraphicsResourceKey>,
     pub(super) session_generation: u64,
     pub(super) next_id: u32,
     pub(super) id_exhausted: bool,
 }
-
-/// Compatibility spelling for the terminal graphics residency ledger.
-pub type GraphicsResidencyLedger = TerminalImageResidencyLedger;
 
 impl TerminalImageResidencyLedger {
     pub(super) fn snapshot(
@@ -211,7 +193,7 @@ impl TerminalImageResidencyLedger {
 
     pub(super) const fn token(
         key: TerminalImageResidencyKey,
-        image_id: KittyImageId,
+        image_id: KittyQueryId,
         state: TerminalImageResidencyState,
         session_generation: u64,
     ) -> TerminalImageResidency {

@@ -38,32 +38,6 @@ pub fn resolve_cross_plane_clip_with_mask(
     CrossPlaneClipChain::from_chain(chain)?.resolve_with_mask(source)
 }
 
-/// Alias for [`resolve_cross_plane_clip_with_mask`].
-///
-/// # Errors
-///
-/// Returns an error when chain geometry, transform support, source geometry, or
-/// bounded mask allocation is invalid.
-pub fn resolve_clip_chain_with_mask(
-    chain: &PaintClipChain,
-    source: PaintRect,
-) -> Result<CrossPlaneClipVisibility, CrossPlaneClipError> {
-    resolve_cross_plane_clip_with_mask(chain, source)
-}
-
-/// Alias for [`resolve_cross_plane_clip`].
-///
-/// # Errors
-///
-/// Returns an error when the chain contains unsupported geometry or `source`
-/// is outside the bounded `PaintIR` coordinate domain.
-pub fn resolve_clip_chain(
-    chain: &PaintClipChain,
-    source: PaintRect,
-) -> Result<CrossPlaneClipResult, CrossPlaneClipError> {
-    resolve_cross_plane_clip(chain, source)
-}
-
 /// Compute the repaint/clear union for old and new visible bounds.
 ///
 /// Equal bounds return `None`, while a removed or narrowed visible rectangle
@@ -105,19 +79,6 @@ pub fn damage_regions(
     }
     let bounds = damage_from_visible(previous, current)?;
     Ok(CrossPlaneDamage::new(previous, current, bounds))
-}
-
-/// Alias for [`damage_bounds`].
-///
-/// # Errors
-///
-/// Returns an error when a non-empty bound is malformed or the union cannot be
-/// represented in the bounded `PaintIR` coordinate domain.
-pub fn cross_plane_damage(
-    previous: Option<PaintRect>,
-    current: Option<PaintRect>,
-) -> Result<Option<PaintRect>, CrossPlaneClipError> {
-    damage_bounds(previous, current)
 }
 
 pub(crate) fn intersect_paint_rects(

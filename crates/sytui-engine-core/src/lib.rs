@@ -13,8 +13,7 @@ pub use error::{EngineError, EngineErrorKind};
 pub use graphics_content_hash::{GRAPHICS_RESOURCE_DIGEST_BYTES, GraphicsResourceContentHash};
 pub use handles::HandleArena;
 pub use invalidation::{
-    DirtyFlags, DirtyKind, DirtyState, EngineRevision, InvalidationRevision, InvalidationState,
-    MAX_INVALIDATION_REVISION, NodeInvalidation,
+    DirtyFlags, DirtyKind, DirtyState, InvalidationRevision, MAX_INVALIDATION_REVISION,
 };
 pub use rich_style_budget::{BTREE_NODE_ALLOCATION_FLOOR, RichStyleBudget};
 pub use saturating::SaturatingFrom;

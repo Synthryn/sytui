@@ -45,12 +45,6 @@ impl CrossPlaneClipResult {
         self.visible
     }
 
-    /// Return the canonical visible rectangle using the common rect spelling.
-    #[must_use]
-    pub const fn visible_rect(self) -> Option<PaintRect> {
-        self.visible_bounds()
-    }
-
     /// Return this result as typed logical cell visibility.
     #[must_use]
     pub const fn logical_visibility(self) -> CrossPlaneLogicalVisibility {
@@ -335,12 +329,6 @@ impl CrossPlaneClipResult {
         hash.wrapping_mul(1_099_511_628_211)
     }
 
-    /// Return a stable geometry fingerprint using the generic spelling.
-    #[must_use]
-    pub fn fingerprint(self) -> u64 {
-        self.geometry_hash()
-    }
-
     /// Compute damage needed to move from this visibility to `next`.
     ///
     /// The old and new visible bounds are unioned. Consequently a narrowed or
@@ -355,8 +343,3 @@ impl CrossPlaneClipResult {
         CrossPlaneDamage::between(self, next)
     }
 }
-
-/// Alias emphasizing that the clip result is the shared visible geometry.
-pub type CrossPlaneVisibility = CrossPlaneClipResult;
-/// Alias for callers that use the resolved-result spelling.
-pub type ResolvedCrossPlaneClip = CrossPlaneClipResult;

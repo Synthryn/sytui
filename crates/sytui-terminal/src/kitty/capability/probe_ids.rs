@@ -34,8 +34,6 @@ pub const KITTY_PROBE_QUERY: &[u8] = b"\x1b_Gi=31,s=1,v=1,a=q,t=d,f=24;AAAA\x1b\
 /// The complete bounded raw-RGBA query paired with the DA1 query.
 pub const KITTY_RGBA_PROBE_QUERY: &[u8] =
     b"\x1b_Gi=32,s=1,v=1,a=q,t=d,f=32,o=z;eNpjYGBgAAAABAAB\x1b\\\x1b[c";
-/// Compatibility spelling for the complete Kitty capability query.
-pub const KITTY_QUERY: &[u8] = KITTY_PROBE_QUERY;
 /// Maximum bytes emitted by one encoded Kitty capability query.
 pub const MAX_KITTY_QUERY_BYTES: usize = 128;
 /// Maximum printable bytes retained in one Kitty reply message.
@@ -79,8 +77,6 @@ fn process_kitty_wire_ids() -> std::sync::MutexGuard<'static, KittyWireIdNamespa
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd, Hash)]
 pub struct KittyQueryId(NonZeroU32);
 
-/// Compatibility spelling for callers that call the query id a probe id.
-pub type KittyProbeId = KittyQueryId;
 
 impl KittyQueryId {
     /// Construct a Kitty id. Kitty reserves zero, so it is rejected.

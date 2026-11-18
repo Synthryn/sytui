@@ -82,7 +82,6 @@ proptest! {
         let _fed = parser.feed(&bytes, 0);
         let _advanced = parser.advance(10_000);
         let _ended = parser.eof(20_000);
-        let _plain = InputParser::new().push(&bytes);
         let _single = parse_key(&bytes);
     }
 

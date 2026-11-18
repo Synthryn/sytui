@@ -506,7 +506,7 @@ impl AsyncProbeCoordinator {
         count
     }
 
-    // Compatibility surface used by TerminalSession's existing bounded probe
+    // Synchronous admission used by TerminalSession's bounded probe
     // methods. These remain synchronous and do not enter correlation history.
     pub(crate) fn admit(
         &mut self,

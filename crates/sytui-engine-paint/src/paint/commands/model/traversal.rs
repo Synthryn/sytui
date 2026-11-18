@@ -1,9 +1,9 @@
 use std::{fmt, slice::Iter};
 
 use super::super::super::text::NativeTextSource;
-use super::{PaintList, PaintNode};
+use super::{PaintIR, PaintNode};
 
-impl PaintList {
+impl PaintIR {
     /// Return an iterator over canonical preorder paint order.
     ///
     /// Cell and graphics lowerers should consume this iterator rather than
@@ -11,12 +11,6 @@ impl PaintList {
     #[must_use]
     pub fn iter(&self) -> PaintNodeIter<'_> {
         PaintNodeIter { pending: vec![self.nodes.iter()], max_depth: self.limits.max_depth }
-    }
-
-    /// Alias for iter.
-    #[must_use]
-    pub fn ordered(&self) -> PaintNodeIter<'_> {
-        self.iter()
     }
 
     /// Return structural enter/exit events in canonical preorder.
@@ -31,12 +25,6 @@ impl PaintList {
             next_source_order: 0,
             max_depth: self.limits.max_depth,
         }
-    }
-
-    /// Alias for events.
-    #[must_use]
-    pub fn traverse(&self) -> PaintEventIter<'_> {
-        self.events()
     }
 
     /// Return native-text sources in canonical preorder.

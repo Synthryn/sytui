@@ -35,8 +35,7 @@ mod visibility;
 mod tests;
 
 pub use api::{
-    cross_plane_damage, damage_bounds, damage_regions, resolve_clip_chain,
-    resolve_clip_chain_with_mask, resolve_cross_plane_clip, resolve_cross_plane_clip_with_mask,
+    damage_bounds, damage_regions, resolve_cross_plane_clip, resolve_cross_plane_clip_with_mask,
 };
 pub use chain::CrossPlaneClipChain;
 pub use damage::CrossPlaneDamage;
@@ -50,8 +49,8 @@ pub use error::{
 };
 pub use logical::{CrossPlaneLogicalVisibility, CrossPlaneVisibilityBinding};
 pub use mask::CrossPlaneClipMask;
-pub use result::{CrossPlaneClipResult, CrossPlaneVisibility, ResolvedCrossPlaneClip};
-pub use visibility::{CrossPlaneClipVisibility, RoundedClipMask, RoundedClipVisibility};
+pub use result::CrossPlaneClipResult;
+pub use visibility::CrossPlaneClipVisibility;
 
 // These helpers are part of the existing crate-internal lowering seam. Keep
 // their paths stable while their implementations live in focused modules.

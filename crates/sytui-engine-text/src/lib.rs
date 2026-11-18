@@ -16,7 +16,7 @@ pub use image_decode::{DecodedImage, ImageDecodeError, ImageDecodeLimits, decode
 pub use line_layout::{
     LineBreakOpportunity, LineLayoutError, MAX_LINE_COLUMNS, MAX_WRAP_WINDOW_ROWS, WrapWindow,
     WrapWindowRequest, WrapWindowRow, WrappedLine, hard_bound, truncate_text, truncate_to_cells,
-    wrap_line_breaks, wrap_row_count, wrap_text, wrap_text_at, wrap_window,
+    wrap_row_count, wrap_text, wrap_text_at, wrap_window,
 };
 pub use text_cache::{
     DEFAULT_TEXT_CACHE_ENTRIES, DEFAULT_TEXT_CACHE_WEIGHT, TextCache, TextCacheError,

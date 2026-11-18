@@ -14,7 +14,7 @@ use crate::kitty_crop::{KittyCropRequest, KittyCropResult, KittyPixelGeometry, l
 use crate::kitty_delete::KittyDeletePlan;
 use crate::{
     GraphicsDimensions, GraphicsResourceKey, KittyCommand, KittyFrameEnvelope, KittyFramingError,
-    KittyGraphicsCapabilities, KittyStaticFeature, TerminalImageResidency, TerminalPlacement,
+    KittyProbeCapabilities, KittyStaticFeature, TerminalImageResidency, TerminalPlacement,
     TerminalPlacementGeometry, TerminalTextGeometryCapabilities, TransferMedia,
 };
 
@@ -493,7 +493,7 @@ pub(super) fn failure_cleanup_commands(
 
 pub(super) fn supports_in_place_update(
     plan: &KittyFramePlan,
-    graphics: &KittyGraphicsCapabilities,
+    graphics: &KittyProbeCapabilities,
 ) -> bool {
     graphics.generation.session() == plan.geometry.session_generation
         && graphics.generation.route() == plan.geometry.route_generation
@@ -506,7 +506,7 @@ pub(super) fn supports_in_place_update(
 pub(super) fn proof_matches(
     plan: &KittyFramePlan,
     geometry: Option<&TerminalTextGeometryCapabilities>,
-    graphics: Option<&KittyGraphicsCapabilities>,
+    graphics: Option<&KittyProbeCapabilities>,
 ) -> bool {
     let Some(geometry) = geometry else { return false };
     let Some(graphics) = graphics else { return false };
@@ -521,7 +521,7 @@ pub(super) fn proof_matches(
 fn static_profile_matches(
     plan: &KittyFramePlan,
     geometry: &TerminalTextGeometryCapabilities,
-    graphics: &KittyGraphicsCapabilities,
+    graphics: &KittyProbeCapabilities,
 ) -> bool {
     let profile = &graphics.static_profile;
     let generation = &graphics.generation;
@@ -620,7 +620,7 @@ fn geometry_matches(
         })
 }
 
-fn graphics_matches(plan: &KittyFramePlan, capabilities: &KittyGraphicsCapabilities) -> bool {
+fn graphics_matches(plan: &KittyFramePlan, capabilities: &KittyProbeCapabilities) -> bool {
     capabilities.generation.session() == plan.geometry.session_generation
         && capabilities.generation.route() == plan.geometry.route_generation
         && capabilities.transfer.session_generation == plan.geometry.session_generation

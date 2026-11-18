@@ -449,6 +449,3 @@ impl Drop for ChildPty {
         }
     }
 }
-
-/// Alias naming the child PTY owner as a session.
-pub type ChildPtySession = ChildPty;

@@ -27,8 +27,7 @@ impl StyleUtilityContract {
     /// Return the first canonical property receiving this utility.
     ///
     /// Compound utilities expose their complete emitted set through
-    /// [`Self::properties`]. This compatibility accessor is retained for
-    /// callers that only need a representative property.
+    /// [`Self::properties`].
     #[must_use]
     pub const fn property(self) -> &'static str {
         if self.properties.is_empty() { "" } else { self.properties[0] }

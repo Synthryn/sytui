@@ -44,11 +44,6 @@ impl NativeTextPolicy {
     }
 }
 
-/// Alias for callers that describe this field as a text preference.
-pub type NativeTextPreference = NativeTextPolicy;
-/// Alias for callers that describe this field as a rendering policy.
-pub type TextRenderingPolicy = NativeTextPolicy;
-
 /// Stable reason supplied when native text is promoted to raster output.
 #[repr(u8)]
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd, Hash)]
@@ -94,12 +89,6 @@ impl RasterPromotionReason {
         }
     }
 
-    /// Alias for [`Self::code`].
-    #[must_use]
-    pub const fn as_str(self) -> &'static str {
-        self.code()
-    }
-
     /// Resolve a numeric reason code.
     #[must_use]
     pub const fn from_numeric_code(code: u8) -> Option<Self> {
@@ -122,13 +111,6 @@ impl TryFrom<u8> for RasterPromotionReason {
             .ok_or_else(|| PaintError::invalid("unknown raster promotion reason code"))
     }
 }
-
-/// Alias for the reason code used by a text lowerer.
-pub type PromotionReason = RasterPromotionReason;
-/// Alias for callers using the text-specific spelling.
-pub type TextPromotionReason = RasterPromotionReason;
-/// Alias for callers using the paint-specific spelling.
-pub type PaintPromotionReason = RasterPromotionReason;
 
 /// Bounded, canonical set of reasons for promoting one native text anchor.
 #[derive(Clone, Debug, Default, Eq, Hash, PartialEq)]
@@ -238,13 +220,6 @@ impl RasterPromotionMetadata {
     }
 }
 
-/// Alias for the promotion metadata retained by a paint node.
-pub type PromotionMetadata = RasterPromotionMetadata;
-/// Alias for callers using the text-specific spelling.
-pub type TextPromotionMetadata = RasterPromotionMetadata;
-/// Alias for callers using the paint-specific spelling.
-pub type PaintPromotionMetadata = RasterPromotionMetadata;
-
 /// One display-to-source mapping retained with native or promoted text.
 ///
 /// Offsets are UTF-8 byte offsets, matching [`crate::UnicodeCluster`] and the
@@ -290,20 +265,6 @@ impl PaintTextRange {
         Ok(range)
     }
 
-    /// Alias for [`Self::new`].
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when either side is empty or exceeds the text bound.
-    pub fn try_new(
-        display_start: usize,
-        display_end: usize,
-        source_start: usize,
-        source_end: usize,
-    ) -> Result<Self, PaintError> {
-        Self::new(display_start, display_end, source_start, source_end)
-    }
-
     /// Return the display-text byte range.
     #[must_use]
     pub const fn display_range(self) -> (usize, usize) {
@@ -316,13 +277,6 @@ impl PaintTextRange {
         (self.source_start, self.source_end)
     }
 }
-
-/// Alias matching the source-range terminology used by text runs.
-pub type TextSourceRange = PaintTextRange;
-/// Alias for a native-text source range.
-pub type NativeTextSourceRange = PaintTextRange;
-/// Alias for callers using the shorter range spelling.
-pub type SourceRange = PaintTextRange;
 
 /// Semantic text retained independently from native glyphs or raster pixels.
 ///
@@ -512,19 +466,6 @@ impl NativeTextSource {
         Ok(self)
     }
 
-    /// Alias for [`Self::with_source_ranges`].
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the range iterator exceeds its bound or a range
-    /// is outside a display/source UTF-8 boundary.
-    pub fn with_ranges<I>(self, source_ranges: I) -> Result<Self, PaintError>
-    where
-        I: IntoIterator<Item = PaintTextRange>,
-    {
-        self.with_source_ranges(source_ranges)
-    }
-
     /// Replace display text represented by native glyphs or raster pixels.
     ///
     /// # Errors
@@ -562,34 +503,16 @@ impl NativeTextSource {
         self.display_text.len()
     }
 
-    /// Return semantic text using the explicit channel spelling.
-    #[must_use]
-    pub fn semantic_text(&self) -> &str {
-        self.semantic()
-    }
-
     /// Return copy-command text.
     #[must_use]
     pub fn copy(&self) -> &str {
         &self.copy_text
     }
 
-    /// Return copy-command text using the explicit channel spelling.
-    #[must_use]
-    pub fn copy_text(&self) -> &str {
-        self.copy()
-    }
-
     /// Return search-index text.
     #[must_use]
     pub fn search(&self) -> &str {
         &self.search_text
-    }
-
-    /// Return search-index text using the explicit channel spelling.
-    #[must_use]
-    pub fn search_text(&self) -> &str {
-        self.search()
     }
 
     /// Return semantic source text used by source ranges.
@@ -602,12 +525,6 @@ impl NativeTextSource {
     #[must_use]
     pub fn ranges(&self) -> &[PaintTextRange] {
         &self.source_ranges
-    }
-
-    /// Return source mappings using the explicit channel spelling.
-    #[must_use]
-    pub fn source_ranges(&self) -> &[PaintTextRange] {
-        self.ranges()
     }
 
     /// Return one source range in the existing UTF-16 offset space.
@@ -640,10 +557,3 @@ impl NativeTextSource {
         )
     }
 }
-
-/// Alias for semantic text metadata attached to a paint anchor.
-pub type NativeTextMetadata = NativeTextSource;
-/// Alias for callers using the generic text-source spelling.
-pub type TextSource = NativeTextSource;
-/// Alias for callers using the semantic metadata spelling.
-pub type SemanticTextMetadata = NativeTextSource;

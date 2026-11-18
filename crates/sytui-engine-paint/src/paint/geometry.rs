@@ -117,12 +117,6 @@ impl StackingMetadata {
         self
     }
 
-    /// Alias for [`Self::with_order`].
-    #[must_use]
-    pub const fn with_source_order(self, order: u64) -> Self {
-        self.with_order(order)
-    }
-
     /// Replace the isolation flag.
     #[must_use]
     pub const fn with_isolation(mut self, isolated: bool) -> Self {
@@ -135,16 +129,7 @@ impl StackingMetadata {
     pub const fn is_isolated(self) -> bool {
         self.context
     }
-
-    /// Alias for [`Self::is_isolated`].
-    #[must_use]
-    pub const fn isolation(self) -> bool {
-        self.is_isolated()
-    }
 }
-
-/// Paint-prefixed spelling for `StackingMetadata`.
-pub type PaintStacking = StackingMetadata;
 
 /// The square each rounded corner of `bounds` occupies, with the radius the
 /// rasterizer uses (clamped to half the shorter side).

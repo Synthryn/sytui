@@ -697,7 +697,7 @@ pub(super) fn native_input_observation(
 
 fn native_keyboard_observation(
     pending: &PendingInput,
-    outcome: &Result<DispatchOutcome, sytui_frontend::DispatchError>,
+    outcome: &Result<DispatchOutcome, sytui_frontend::CallbackRegistryError>,
     receipt: Option<DispatchOutcome>,
     key: String,
     modifiers: Vec<String>,
@@ -768,25 +768,25 @@ fn input_scene_revision(pending: &PendingInput) -> String {
 fn dispatch_failure_is_stale(dispatch: &NativeInputDispatch) -> bool {
     matches!(
         dispatch.key,
-        Err(sytui_frontend::DispatchError::StaleToken(_)
-            | sytui_frontend::DispatchError::ForeignTarget { .. })
+        Err(sytui_frontend::CallbackRegistryError::StaleToken(_)
+            | sytui_frontend::CallbackRegistryError::ForeignTarget { .. })
     ) || matches!(
         dispatch.command.as_ref().map(|(_, receipt)| receipt),
-        Some(Err(sytui_frontend::DispatchError::StaleToken(_)
-            | sytui_frontend::DispatchError::ForeignTarget { .. }))
+        Some(Err(sytui_frontend::CallbackRegistryError::StaleToken(_)
+            | sytui_frontend::CallbackRegistryError::ForeignTarget { .. }))
     )
 }
 
 fn dispatch_outcome_name(
-    outcome: &Result<DispatchOutcome, sytui_frontend::DispatchError>,
+    outcome: &Result<DispatchOutcome, sytui_frontend::CallbackRegistryError>,
 ) -> &'static str {
     match outcome {
         Ok(DispatchOutcome::Ignored { .. }) => "ignored",
         Ok(DispatchOutcome::Queued { .. }) => "queued",
         Ok(DispatchOutcome::Dispatched { .. }) => "dispatched",
         Err(
-            sytui_frontend::DispatchError::StaleToken(_)
-            | sytui_frontend::DispatchError::ForeignTarget { .. },
+            sytui_frontend::CallbackRegistryError::StaleToken(_)
+            | sytui_frontend::CallbackRegistryError::ForeignTarget { .. },
         ) => "stale",
         // Other errors and future outcome kinds.
         _ => "rejected",

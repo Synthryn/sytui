@@ -334,7 +334,7 @@ fn shear_and_rotation_are_deferred_instead_of_using_conservative_bounds() {
 fn unchanged_visibility_has_no_damage() {
     let visible = Some(rect(1, 1, 2, 2));
     assert_eq!(damage_bounds(visible, visible), Ok(None));
-    assert_eq!(cross_plane_damage(None, None), Ok(None));
+    assert_eq!(damage_bounds(None, None), Ok(None));
 }
 
 #[test]

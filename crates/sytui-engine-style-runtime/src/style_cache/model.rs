@@ -73,12 +73,6 @@ impl StyleCacheContext {
         self
     }
 
-    /// Alias for [`Self::with_state`] naming the local variant boundary.
-    #[must_use]
-    pub const fn with_local_state(self, identity: StyleCacheNodeIdentity, generation: u64) -> Self {
-        self.with_state(identity, generation)
-    }
-
     /// Attach a relationship-index target and its current index generation.
     #[must_use]
     pub const fn with_relationship(mut self, target: RelationshipNode, generation: u64) -> Self {
@@ -469,7 +463,3 @@ const fn relationship_state_index(kind: StyleRelationshipKind, state: StyleLocal
     };
     offset + local_state_index(state)
 }
-
-/// Compatibility spelling for callers that refer to the style cache key
-/// inputs as generations.
-pub type StyleCacheGenerations = StyleCacheContext;

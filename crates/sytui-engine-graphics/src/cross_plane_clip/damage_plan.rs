@@ -185,12 +185,6 @@ impl CrossPlaneDamagePlan {
         self.effect_outset
     }
 
-    /// Return effect-outset damage using the shorter effect spelling.
-    #[must_use]
-    pub const fn effect(self) -> CrossPlaneDamage {
-        self.effect_outset()
-    }
-
     /// Return placement damage.
     #[must_use]
     pub const fn placement(self) -> CrossPlaneDamage {

@@ -7,7 +7,7 @@ use super::super::{
     types::{PaintError, PaintLimits},
     validation::{PaintTextBudget, admit_node, union_bounds},
 };
-use super::model::{PaintList, PaintNode};
+use super::model::{PaintIR, PaintNode};
 
 impl PaintNode {
     /// Return checked effective output bounds after transforms and effects.
@@ -53,7 +53,7 @@ impl PaintNode {
     }
 }
 
-impl PaintList {
+impl PaintIR {
     /// Admit one node at the end of the list.
     ///
     /// Validation occurs before mutation, so rejection leaves order unchanged.

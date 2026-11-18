@@ -33,19 +33,17 @@ pub use cross_plane_clip::{
     CrossPlaneClipChain, CrossPlaneClipError, CrossPlaneClipErrorKind, CrossPlaneClipMask,
     CrossPlaneClipResult, CrossPlaneClipVisibility, CrossPlaneDamage, CrossPlaneDamageKind,
     CrossPlaneDamagePlan, CrossPlaneDamagePlanner, CrossPlaneLogicalVisibility,
-    CrossPlaneVisibility, CrossPlaneVisibilityBinding, MAX_CROSS_PLANE_CLIPS,
-    MAX_CROSS_PLANE_DAMAGE_NODES, MAX_CROSS_PLANE_DAMAGE_REGIONS, MAX_CROSS_PLANE_MASK_BYTES,
-    MAX_CROSS_PLANE_MASK_DEPTH, MAX_CROSS_PLANE_MASK_PIXELS, MAX_CROSS_PLANE_MASK_WORK_PIXELS,
-    ResolvedCrossPlaneClip, RoundedClipMask, RoundedClipVisibility, cross_plane_damage,
-    damage_bounds, damage_regions, plan_cross_plane_damage, resolve_clip_chain,
-    resolve_clip_chain_with_mask, resolve_cross_plane_clip, resolve_cross_plane_clip_with_mask,
+    CrossPlaneVisibilityBinding, MAX_CROSS_PLANE_CLIPS, MAX_CROSS_PLANE_DAMAGE_NODES,
+    MAX_CROSS_PLANE_DAMAGE_REGIONS, MAX_CROSS_PLANE_MASK_BYTES, MAX_CROSS_PLANE_MASK_DEPTH,
+    MAX_CROSS_PLANE_MASK_PIXELS, MAX_CROSS_PLANE_MASK_WORK_PIXELS, damage_bounds, damage_regions,
+    plan_cross_plane_damage, resolve_cross_plane_clip, resolve_cross_plane_clip_with_mask,
 };
 pub use graphics_budget::{
     GraphicsBudget, GraphicsBudgetArithmetic, GraphicsBudgetError, GraphicsBudgetErrorKind,
-    GraphicsBudgetLimit, GraphicsFrameLimits, MAX_GRAPHICS_DAMAGE_REGIONS,
-    MAX_GRAPHICS_DECODED_BYTES, MAX_GRAPHICS_ENCODED_BYTES, MAX_GRAPHICS_HEIGHT,
-    MAX_GRAPHICS_IN_FLIGHT_UPLOADS, MAX_GRAPHICS_INFLIGHT_UPLOADS, MAX_GRAPHICS_PIXELS,
-    MAX_GRAPHICS_PLACEMENTS, MAX_GRAPHICS_RESOURCES, MAX_GRAPHICS_SURFACES, MAX_GRAPHICS_WIDTH,
+    GraphicsBudgetLimit, MAX_GRAPHICS_DAMAGE_REGIONS, MAX_GRAPHICS_DECODED_BYTES,
+    MAX_GRAPHICS_ENCODED_BYTES, MAX_GRAPHICS_HEIGHT, MAX_GRAPHICS_IN_FLIGHT_UPLOADS,
+    MAX_GRAPHICS_PIXELS, MAX_GRAPHICS_PLACEMENTS, MAX_GRAPHICS_RESOURCES, MAX_GRAPHICS_SURFACES,
+    MAX_GRAPHICS_WIDTH,
 };
 pub use graphics_frame::{
     GraphicsDeferral, GraphicsFrameCrop, GraphicsFramePlacement, GraphicsFramePlan,
@@ -63,10 +61,9 @@ pub use pixel_geometry::{
     PixelRect, map_layout_to_pixels,
 };
 pub use rgba_surface::{
-    MAX_RGBA_SURFACE_BYTES, OffscreenRgbaSurface, OffscreenSurface, OffscreenSurfaceError,
-    OffscreenSurfaceView, OffscreenSurfaceViewMut, RgbaSurface, RgbaSurfaceArithmetic,
-    RgbaSurfaceAxis, RgbaSurfaceError, RgbaSurfaceErrorKind, RgbaSurfaceLayout, RgbaSurfaceLimit,
-    RgbaSurfaceLimits, RgbaSurfaceRect, RgbaSurfaceView, RgbaSurfaceViewMut,
+    MAX_RGBA_SURFACE_BYTES, RgbaSurface, RgbaSurfaceArithmetic, RgbaSurfaceAxis, RgbaSurfaceError,
+    RgbaSurfaceErrorKind, RgbaSurfaceLayout, RgbaSurfaceLimit, RgbaSurfaceLimits, RgbaSurfaceRect,
+    RgbaSurfaceView, RgbaSurfaceViewMut,
 };
 
 // Sibling seam, not re-exported by `sytui-engine`.

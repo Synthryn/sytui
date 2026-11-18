@@ -160,18 +160,6 @@ impl StyleExtensionRegistry {
         }
     }
 
-    /// Alias for [`Self::register_utility`].
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the utility is not admissible.
-    pub fn register_utility_contract(
-        &mut self,
-        definition: StyleUtilityDefinition,
-    ) -> Result<(), StyleExtensionError> {
-        self.register_utility(definition)
-    }
-
     /// Register one custom variant definition.
     ///
     /// # Errors
@@ -224,18 +212,6 @@ impl StyleExtensionRegistry {
             }
         }
         Ok(())
-    }
-
-    /// Alias for [`Self::register_variant`].
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the variant is not admissible.
-    pub fn register_variant_contract(
-        &mut self,
-        definition: StyleVariantDefinition,
-    ) -> Result<(), StyleExtensionError> {
-        self.register_variant(definition)
     }
 
     /// Return a registered custom utility.

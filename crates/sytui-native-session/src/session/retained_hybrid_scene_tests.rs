@@ -8,7 +8,7 @@ use sytui_protocol::{
     NodeId, PropertyValue, SessionId, TransactionId,
 };
 use sytui_terminal::{
-    KittyImageId, KittyTransferFrame, KittyTransferPayload, TransferLimits, TransferMedia,
+    KittyQueryId, KittyTransferFrame, KittyTransferPayload, TransferLimits, TransferMedia,
 };
 
 const INITIAL_COLUMNS: u32 = 10;
@@ -337,7 +337,7 @@ fn expected_transfer_chunks(plan: &GraphicsFramePlan, image_ids: &[u32]) -> Vec<
             KittyTransferFrame::new(&payload, TransferLimits::default_for(TransferMedia::Chunked))
                 .expect("transfer frame")
                 .with_image_id(
-                    KittyImageId::new(*image_ids.get(index).expect("image id")).expect("image id"),
+                    KittyQueryId::new(*image_ids.get(index).expect("image id")).expect("image id"),
                 )
                 .expect("image transfer");
         frames.extend(transfer.chunks().map(ToOwned::to_owned));

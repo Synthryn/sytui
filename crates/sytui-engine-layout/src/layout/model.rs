@@ -356,8 +356,6 @@ pub struct LayoutNode {
     pub reverse: bool,
     /// Allow children to form multiple lines when the main axis is full.
     pub wrap: bool,
-    /// Compatibility spelling for callers using the canonical flex property name.
-    pub flex_wrap: bool,
     /// Place wrapped lines from the trailing cross-axis edge.
     pub wrap_reverse: bool,
     /// Requested width.
@@ -493,7 +491,6 @@ impl LayoutNode {
             inset: LayoutPositionInsets::default(),
             reverse: false,
             wrap: false,
-            flex_wrap: false,
             wrap_reverse: false,
             width: LayoutLength::default(),
             height: LayoutLength::default(),

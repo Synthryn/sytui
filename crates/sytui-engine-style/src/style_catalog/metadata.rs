@@ -1,4 +1,4 @@
-use super::{DirtyFlags, StyleFallbackCategory};
+use super::DirtyFlags;
 
 /// A closed family of `StyleIR` properties.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -173,9 +173,6 @@ impl StyleInvalidation {
     }
 }
 
-/// Alias emphasizing that an invalidation value is a property class.
-pub type StyleInvalidationClass = StyleInvalidation;
-
 impl From<StyleInvalidation> for DirtyFlags {
     fn from(value: StyleInvalidation) -> Self {
         value.flags()
@@ -239,13 +236,6 @@ impl StyleCapabilityRequirement {
         }
     }
 }
-
-/// Compatibility spelling for callers that call the field a capability.
-pub type StyleCapability = StyleCapabilityRequirement;
-
-/// Compatibility spelling for callers that call fallback the degradation
-/// category.
-pub type StyleDegradationCategory = StyleFallbackCategory;
 
 /// Whether a catalog entry is accepted by SyTUI or is retained only as an
 /// explicit diagnostic boundary for a browser/document property.
@@ -537,12 +527,6 @@ impl StylePaintReasonCode {
             }
         }
     }
-
-    /// Alias for [`Self::as_str`] used by diagnostic consumers.
-    #[must_use]
-    pub const fn code(self) -> &'static str {
-        self.as_str()
-    }
 }
 
 /// Complete style-to-paint lowering coverage for one catalog entry.
@@ -572,34 +556,16 @@ impl StylePaintDegradation {
         self.rich
     }
 
-    /// Alias for [`Self::rich`] used by manifest consumers.
-    #[must_use]
-    pub const fn rich_outcome(self) -> StylePaintRichOutcome {
-        self.rich()
-    }
-
     /// Return the safe cell-tier result.
     #[must_use]
     pub const fn cell(self) -> StylePaintCellOutcome {
         self.cell
     }
 
-    /// Alias for [`Self::cell`] used by manifest consumers.
-    #[must_use]
-    pub const fn cell_outcome(self) -> StylePaintCellOutcome {
-        self.cell()
-    }
-
     /// Return the capability predicate required by the rich outcome.
     #[must_use]
     pub const fn capability(self) -> StyleCapabilityRequirement {
         self.capability
-    }
-
-    /// Alias for [`Self::capability`] used by requirement consumers.
-    #[must_use]
-    pub const fn required_capability(self) -> StyleCapabilityRequirement {
-        self.capability()
     }
 
     /// Return the stable reason enum.
@@ -620,13 +586,6 @@ impl StylePaintDegradation {
         self.reason.explanation()
     }
 }
-
-/// Compatibility spelling for rich style outcomes.
-pub type StyleRichOutcome = StylePaintRichOutcome;
-/// Compatibility spelling for cell style outcomes.
-pub type StyleCellOutcome = StylePaintCellOutcome;
-/// Compatibility spelling for style degradation records.
-pub type StylePaintCoverage = StylePaintDegradation;
 
 impl StylePropertyFamily {
     /// Stable family order used by the manifest and completeness checks.

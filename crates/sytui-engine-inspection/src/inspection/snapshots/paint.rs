@@ -329,9 +329,6 @@ pub struct PaintInspectionSnapshot {
     pub(in crate::inspection) graphics: Option<GraphicsInspectionSnapshot>,
 }
 
-/// Compatibility spelling for `PaintIR` inspection snapshots.
-pub type PaintIRInspectionSnapshot = PaintInspectionSnapshot;
-
 impl PaintInspectionSnapshot {
     /// Return this projection's immutable revision.
     #[must_use]

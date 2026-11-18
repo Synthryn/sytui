@@ -67,12 +67,6 @@ impl SynchronizedOutputCapability {
     pub const fn is_supported(self) -> bool {
         self.effective_evidence.enables()
     }
-
-    /// Alias for callers that use capability terminology.
-    #[must_use]
-    pub const fn is_enabled(self) -> bool {
-        self.is_supported()
-    }
 }
 
 /// A passive boundary for shared probe dispatch.
@@ -132,16 +126,6 @@ impl SynchronizedOutputProbe {
         ProbeSpec::new(SYNCHRONIZED_OUTPUT_PROBE_NAME, SYNCHRONIZED_OUTPUT_PROBE_REQUEST, matcher)
     }
 
-    /// Alias for callers that shorten the specification name.
-    ///
-    /// # Errors
-    ///
-    /// Returns the same fixed-contract validation error as
-    /// [`Self::specification`].
-    pub fn spec() -> Result<ProbeSpec, ProbeCoordinationError> {
-        Self::specification()
-    }
-
     /// Return the current session and route generation.
     #[must_use]
     pub const fn generation(&self) -> &ProbeGeneration {
@@ -182,11 +166,6 @@ impl SynchronizedOutputProbe {
             Some(ProbeIdentity { token: start.token, generation: start.generation.clone() });
         self.completed = None;
         true
-    }
-
-    /// Alias for callers that use token attachment terminology.
-    pub fn attach(&mut self, start: &ProbeStart) -> bool {
-        self.track_start(start)
     }
 
     /// Apply one event emitted by the shared coordinator.
@@ -325,6 +304,3 @@ impl Default for SynchronizedOutputProbe {
         Self::new()
     }
 }
-
-/// Compatibility alias for callers that name the result as route evidence.
-pub type SynchronizedOutputRouteEvidence = SynchronizedOutputCapability;

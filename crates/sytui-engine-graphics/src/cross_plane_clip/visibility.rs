@@ -49,12 +49,6 @@ impl CrossPlaneClipVisibility {
         self.visibility.visible_bounds()
     }
 
-    /// Return the canonical visible bounds using the rectangle spelling.
-    #[must_use]
-    pub const fn visible_rect(&self) -> Option<PaintRect> {
-        self.visible_bounds()
-    }
-
     /// Return whether at least one exact pixel remains visible.
     #[must_use]
     pub fn is_visible(&self) -> bool {
@@ -179,12 +173,6 @@ impl CrossPlaneClipVisibility {
         self.visibility.geometry_hash()
     }
 
-    /// Return a stable geometry fingerprint using the generic spelling.
-    #[must_use]
-    pub fn fingerprint(&self) -> u64 {
-        self.geometry_hash()
-    }
-
     /// Return damage between this and another rounded visibility resolution.
     ///
     /// # Errors
@@ -237,8 +225,3 @@ impl CrossPlaneClipVisibility {
         (self.visibility, self.mask)
     }
 }
-
-/// Alias emphasizing that rounded clipping is the only mask-producing path.
-pub type RoundedClipMask = CrossPlaneClipMask;
-/// Alias for callers that use the resolved rounded-visibility spelling.
-pub type RoundedClipVisibility = CrossPlaneClipVisibility;

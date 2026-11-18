@@ -378,12 +378,6 @@ impl StyleValueProvenance {
         self.source
     }
 
-    /// Alias for [`Self::source`] used by dependency and cascade consumers.
-    #[must_use]
-    pub const fn ultimate_origin(&self) -> StyleValueOrigin {
-        self.source()
-    }
-
     /// Return the token path used to resolve this value.
     #[must_use]
     pub fn token_chain(&self) -> &[StyleTokenReference] {
@@ -504,12 +498,6 @@ impl StyleComputedStyle {
         self.values.get(&property)
     }
 
-    /// Alias for [`Self::get`].
-    #[must_use]
-    pub fn value(&self, property: StylePropertyId) -> Option<&StyleValue> {
-        self.get(property)
-    }
-
     /// Return all computed values in stable property order.
     #[must_use]
     pub fn values(&self) -> &BTreeMap<StylePropertyId, StyleValue> {
@@ -532,12 +520,6 @@ impl StyleComputedStyle {
     #[must_use]
     pub fn property_dependencies(&self, property: StylePropertyId) -> Option<&StyleDependencySet> {
         self.property_dependencies.get(&property)
-    }
-
-    /// Alias for [`Self::property_dependencies`].
-    #[must_use]
-    pub fn dependencies_for(&self, property: StylePropertyId) -> Option<&StyleDependencySet> {
-        self.property_dependencies(property)
     }
 
     /// Return deterministic diagnostics produced while computing this style.

@@ -214,11 +214,6 @@ pub struct GeometryProbe {
     state: GeometryProbeState,
 }
 
-/// Alias using the longer discovery terminology.
-pub type GeometryDiscovery = GeometryProbe;
-/// Alias with the terminal namespace made explicit.
-pub type TerminalGeometryProbe = GeometryProbe;
-
 impl GeometryProbe {
     /// Construct a passive geometry adapter with default generation.
     ///

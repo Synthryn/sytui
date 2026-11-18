@@ -180,12 +180,6 @@ impl MotionCompileErrorKind {
             Self::MissingKeyframes => "SYTUI_MOTION_MISSING_KEYFRAMES",
         }
     }
-
-    /// Alias for [`Self::as_str`].
-    #[must_use]
-    pub const fn code(self) -> &'static str {
-        self.as_str()
-    }
 }
 
 /// Error returned when a typed motion declaration cannot be compiled.
@@ -224,7 +218,7 @@ impl MotionCompileError {
     /// Return the stable diagnostic code.
     #[must_use]
     pub const fn code(&self) -> &'static str {
-        self.kind.code()
+        self.kind.as_str()
     }
 
     /// Return the property identity associated with this error, when known.
@@ -282,12 +276,6 @@ impl MotionDiagnosticCode {
             Self::MotionSimplified => "SYTUI_MOTION_SIMPLIFIED",
         }
     }
-
-    /// Alias for [`Self::as_str`].
-    #[must_use]
-    pub const fn code(self) -> &'static str {
-        self.as_str()
-    }
 }
 
 /// One stable non-fatal motion diagnostic.
@@ -323,7 +311,7 @@ impl MotionDiagnostic {
     /// Return the stable diagnostic code.
     #[must_use]
     pub const fn code(&self) -> &'static str {
-        self.code.code()
+        self.code.as_str()
     }
 
     /// Return the associated property identity, when known.

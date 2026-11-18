@@ -9,9 +9,8 @@ use sytui_terminal::{
     CapabilityConfidence, CapabilityEvidence, CapabilityEvidenceRecord, CapabilityEvidenceSource,
     CellDimensions, GraphicsCapabilityProfile, GraphicsContentHash, KittyFrameBridge,
     KittyFrameGeometry, KittyFramePlacement, KittyFramePlan, KittyFrameResource,
-    KittyGraphicsCapabilities, KittyStaticFeature, KittyStaticProfile, ProbeGeneration,
-    TerminalSize, TerminalTextGeometryCapabilities, TransferRoute, TransferRouteEvidence,
-    WindowPixels,
+    KittyProbeCapabilities, KittyStaticFeature, KittyStaticProfile, ProbeGeneration, TerminalSize,
+    TerminalTextGeometryCapabilities, TransferRoute, TransferRouteEvidence, WindowPixels,
 };
 
 const PHYSICAL_FIXTURE: &str = include_str!("fixtures/tmux-3.7c-kitty-macos-arm64.json");
@@ -126,7 +125,7 @@ fn bridge_plan(generation: &ProbeGeneration) -> KittyFramePlan {
     }
 }
 
-fn admitted_graphics(generation: &ProbeGeneration) -> KittyGraphicsCapabilities {
+fn admitted_graphics(generation: &ProbeGeneration) -> KittyProbeCapabilities {
     let evidence = CapabilityEvidenceRecord::new(
         CapabilityEvidence::Supported,
         CapabilityEvidenceSource::ProbeReply,
@@ -134,7 +133,7 @@ fn admitted_graphics(generation: &ProbeGeneration) -> KittyGraphicsCapabilities 
         generation.session(),
         1,
     );
-    let mut graphics = KittyGraphicsCapabilities::supported(
+    let mut graphics = KittyProbeCapabilities::supported(
         generation.clone(),
         TransferRouteEvidence::new(TransferRoute::Local, evidence),
     );
@@ -233,7 +232,7 @@ fn unsupported_tmux_graphics_keep_cells_and_cleanup_idempotent() {
     let generation = ProbeGeneration::new(SESSION_GENERATION, ROUTE).expect("bounded route");
     let geometry = bridge_geometry(&generation);
     let plan = bridge_plan(&generation);
-    let disabled = KittyGraphicsCapabilities::disabled(
+    let disabled = KittyProbeCapabilities::disabled(
         generation.clone(),
         TransferRouteEvidence::new(
             TransferRoute::Multiplexer,

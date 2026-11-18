@@ -452,6 +452,3 @@ impl Default for ContainerQueryLimits {
         }
     }
 }
-
-/// Compatibility spelling for a measured query container.
-pub type QueryContainerMeasurement = ContainerQueryMeasurement;

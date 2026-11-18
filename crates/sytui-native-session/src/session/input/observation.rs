@@ -33,8 +33,8 @@ pub(crate) fn native_hit_test_receipt(
     target_bindings: &[TargetBinding],
     witness: NativeHitTestWitness,
 ) -> BindingResult<NativeHitTestReceipt> {
-    let target = public_hit_test_handle(result.target_handle(), target_bindings, "hit target")?;
-    let owner = public_hit_test_handle(result.owner_handle(), target_bindings, "hit owner")?;
+    let target = public_hit_test_handle(result.target(), target_bindings, "hit target")?;
+    let owner = public_hit_test_handle(result.owner(), target_bindings, "hit owner")?;
     let visible_rect = result.visible_rect();
     Ok(NativeHitTestReceipt {
         sequence: witness.sequence.to_string(),

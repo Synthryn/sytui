@@ -65,15 +65,6 @@ impl Engine {
         self.update_rich_in_place(budget, |state, budget| state.apply_batch(batch, budget))
     }
 
-    /// Alias for [`Self::apply_batch`].
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the batch is invalid for the current retained tree.
-    pub fn apply(&mut self, batch: &MutationBatch) -> EngineResult<()> {
-        self.apply_batch(batch)
-    }
-
     /// Configure runtime evidence used by subsequent dynamic class mutations.
     ///
     /// Context-dependent class prefixes without an owning runtime boundary

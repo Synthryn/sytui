@@ -103,20 +103,6 @@ impl GraphicsFramePlan {
         Ok(plan)
     }
 
-    /// Construct a geometry-bound plan under explicit graphics limits.
-    ///
-    /// This compatibility spelling mirrors other engine limit APIs.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the supplied limits are invalid.
-    pub fn for_geometry_with_limits(
-        geometry: &PixelGeometry,
-        limits: GraphicsBudget,
-    ) -> Result<Self, GraphicsFramePlanError> {
-        Self::for_geometry_with_budget(geometry, limits)
-    }
-
     /// Replace the plan budget after validating all already-admitted data.
     ///
     /// # Errors
@@ -127,27 +113,6 @@ impl GraphicsFramePlan {
         self.budget = budget;
         self.validate()?;
         Ok(self)
-    }
-
-    /// Compatibility spelling for [`Self::with_budget`].
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the new budget cannot admit this plan.
-    pub fn with_budget_checked(
-        self,
-        budget: GraphicsBudget,
-    ) -> Result<Self, GraphicsFramePlanError> {
-        self.with_budget(budget)
-    }
-
-    /// Compatibility spelling for [`Self::with_budget`].
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the new limits cannot admit this plan.
-    pub fn with_limits(self, limits: GraphicsBudget) -> Result<Self, GraphicsFramePlanError> {
-        self.with_budget(limits)
     }
 
     /// Construct a geometry-bound plan and retain the current [`PaintIR`]
@@ -189,21 +154,6 @@ impl GraphicsFramePlan {
         budget: GraphicsBudget,
     ) -> Result<Self, GraphicsFramePlanError> {
         Self::for_geometry_with_budget(geometry, budget)?.with_paint_profile(paint, profile)
-    }
-
-    /// Compatibility spelling for [`Self::for_geometry_with_paint_profile_and_budget`].
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the limits, paint, or promotion analysis cannot
-    /// be admitted.
-    pub fn for_geometry_with_paint_profile_and_limits(
-        geometry: &PixelGeometry,
-        paint: PaintIR,
-        profile: crate::RasterPromotionProfile,
-        limits: GraphicsBudget,
-    ) -> Result<Self, GraphicsFramePlanError> {
-        Self::for_geometry_with_paint_profile_and_budget(geometry, paint, profile, limits)
     }
 
     /// Attach an admitted [`PaintIR`] snapshot.

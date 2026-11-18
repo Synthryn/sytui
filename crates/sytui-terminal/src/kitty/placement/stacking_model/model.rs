@@ -40,17 +40,6 @@ pub enum KittyCellBackgroundIntent {
 }
 
 impl KittyCellBackgroundIntent {
-    /// Compatibility spelling for the default intent.
-    pub const DEFAULT: Self = Self::Default;
-    /// Compatibility spelling for intentional transparency.
-    pub const TRANSPARENT: Self = Self::Transparent;
-    /// Compatibility spelling for an explicitly transparent intent.
-    pub const TRANSPARENT_INTENT: Self = Self::Transparent;
-    /// Compatibility spelling for an authored background.
-    pub const NON_DEFAULT: Self = Self::NonDefault;
-    /// Compatibility spelling for an authored non-default background.
-    pub const NON_DEFAULT_BACKGROUND: Self = Self::NonDefault;
-
     /// Return whether no explicit intent was supplied.
     #[must_use]
     pub const fn is_absent(self) -> bool {
@@ -108,11 +97,6 @@ impl fmt::Display for KittyCellBackgroundIntent {
         f.write_str(self.as_str())
     }
 }
-
-/// Compatibility spelling for native cell background intent.
-pub type CellBackgroundIntent = KittyCellBackgroundIntent;
-/// Compatibility spelling that emphasizes the native cell owner.
-pub type NativeCellBackgroundIntent = KittyCellBackgroundIntent;
 
 /// A bounded rectangular footprint used when checking text/graphics overlap.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -300,30 +284,6 @@ impl KittyStackingEntry {
         self
     }
 
-    /// Alias for [`Self::with_cell_background_intent`].
-    #[must_use]
-    pub const fn with_background_intent(self, intent: KittyCellBackgroundIntent) -> Self {
-        self.with_cell_background_intent(intent)
-    }
-
-    /// Alias for [`Self::with_cell_background_intent`].
-    #[must_use]
-    pub const fn with_cell_background(self, intent: KittyCellBackgroundIntent) -> Self {
-        self.with_cell_background_intent(intent)
-    }
-
-    /// Alias for [`Self::with_cell_background_intent`].
-    #[must_use]
-    pub const fn with_native_cell_background(self, intent: KittyCellBackgroundIntent) -> Self {
-        self.with_cell_background_intent(intent)
-    }
-
-    /// Alias for [`Self::with_cell_background_intent`].
-    #[must_use]
-    pub const fn with_background(self, intent: KittyCellBackgroundIntent) -> Self {
-        self.with_cell_background_intent(intent)
-    }
-
     /// Mark this image as below native text.
     #[must_use]
     pub const fn below_text(self) -> Self {
@@ -355,12 +315,6 @@ impl KittyStackingEntry {
     #[must_use]
     pub fn z_field(self) -> KittyField {
         KittyField::ZIndex(i64::from(self.effective_z_index()))
-    }
-
-    /// Alias for [`Self::z_field`] emphasizing emission semantics.
-    #[must_use]
-    pub fn effective_z_field(self) -> KittyField {
-        self.z_field()
     }
 
     /// Return whether Kitty draws this image under native text.

@@ -112,15 +112,6 @@ impl StyleExtensionRegistry {
         Ok(())
     }
 
-    /// Alias emphasizing the catalog admission boundary.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when a property or predicate is not admitted by the
-    /// catalog.
-    pub fn validate_catalog(&self, catalog: &StyleCatalog) -> Result<(), StyleExtensionError> {
-        self.validate_against(catalog)
-    }
     pub(super) fn resolve_property<'a>(
         &self,
         catalog: &'a StyleCatalog,

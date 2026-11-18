@@ -16,9 +16,6 @@ use sytui_protocol::{
 use crate::callbacks::{Admission, BatchAdmission, CallbackHandle, CallbackRegistry};
 use crate::{CallbackBinding, CallbackLimits, CallbackRegistryError};
 
-/// Errors returned by [`SemanticDispatcher`].
-pub type DispatchError = CallbackRegistryError;
-
 /// Result of routing one typed semantic event.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[non_exhaustive]
@@ -199,8 +196,8 @@ impl SemanticDispatcher {
     ///
     /// # Errors
     ///
-    /// Returns [`DispatchError::InvalidLimit`] for an unsupported bound.
-    pub fn with_limits(limits: CallbackLimits) -> Result<Self, DispatchError> {
+    /// Returns [`CallbackRegistryError::InvalidLimit`] for an unsupported bound.
+    pub fn with_limits(limits: CallbackLimits) -> Result<Self, CallbackRegistryError> {
         Ok(Self { callbacks: CallbackRegistry::with_limits(limits)? })
     }
 
@@ -214,11 +211,11 @@ impl SemanticDispatcher {
     ///
     /// # Errors
     ///
-    /// Returns [`DispatchError::InvalidLimit`] for an unsupported bound.
+    /// Returns [`CallbackRegistryError::InvalidLimit`] for an unsupported bound.
     pub fn with_session_and_limits(
         session: sytui_protocol::SessionId,
         limits: CallbackLimits,
-    ) -> Result<Self, DispatchError> {
+    ) -> Result<Self, CallbackRegistryError> {
         Ok(Self { callbacks: CallbackRegistry::with_session_and_limits(session, limits)? })
     }
 
@@ -237,7 +234,7 @@ impl SemanticDispatcher {
         &self,
         registration: K,
         callback: F,
-    ) -> Result<CallbackHandle, DispatchError>
+    ) -> Result<CallbackHandle, CallbackRegistryError>
     where
         K: Into<crate::CallbackRegistration>,
         F: FnMut(&SemanticEvent) + 'static,
@@ -250,7 +247,7 @@ impl SemanticDispatcher {
     /// # Errors
     ///
     /// Returns a callback registration error when the registry bound is reached.
-    pub fn register_callback<F>(&self, callback: F) -> Result<CallbackHandle, DispatchError>
+    pub fn register_callback<F>(&self, callback: F) -> Result<CallbackHandle, CallbackRegistryError>
     where
         F: FnMut(&SemanticEvent) + 'static,
     {
@@ -266,43 +263,11 @@ impl SemanticDispatcher {
         &self,
         token: CallbackToken,
         callback: F,
-    ) -> Result<CallbackHandle, DispatchError>
+    ) -> Result<CallbackHandle, CallbackRegistryError>
     where
         F: FnMut(&SemanticEvent) + 'static,
     {
         self.callbacks.register_with_token(token, callback)
-    }
-
-    /// Compatibility alias for [`Self::register_with_token`].
-    ///
-    /// # Errors
-    ///
-    /// Returns the same errors as [`Self::register_with_token`].
-    pub fn register_token<F>(
-        &self,
-        token: CallbackToken,
-        callback: F,
-    ) -> Result<CallbackHandle, DispatchError>
-    where
-        F: FnMut(&SemanticEvent) + 'static,
-    {
-        self.register_with_token(token, callback)
-    }
-
-    /// Compatibility alias for [`Self::register_with_token`].
-    ///
-    /// # Errors
-    ///
-    /// Returns the same errors as [`Self::register_with_token`].
-    pub fn register_callback_with_token<F>(
-        &self,
-        token: CallbackToken,
-        callback: F,
-    ) -> Result<CallbackHandle, DispatchError>
-    where
-        F: FnMut(&SemanticEvent) + 'static,
-    {
-        self.register_with_token(token, callback)
     }
 
     /// Register a callback using a retained facade binding.
@@ -314,7 +279,7 @@ impl SemanticDispatcher {
         &self,
         binding: CallbackBinding,
         callback: F,
-    ) -> Result<CallbackHandle, DispatchError>
+    ) -> Result<CallbackHandle, CallbackRegistryError>
     where
         F: FnMut(&SemanticEvent) + 'static,
     {
@@ -330,7 +295,7 @@ impl SemanticDispatcher {
         &self,
         target: impl Into<sytui_protocol::HostHandle>,
         callback: F,
-    ) -> Result<CallbackHandle, DispatchError>
+    ) -> Result<CallbackHandle, CallbackRegistryError>
     where
         F: FnMut(&SemanticEvent) + 'static,
     {
@@ -342,7 +307,7 @@ impl SemanticDispatcher {
     /// # Errors
     ///
     /// Returns a stale-token, foreign-session, or pending-bound error.
-    pub fn enqueue(&self, event: SemanticEvent) -> Result<DispatchOutcome, DispatchError> {
+    pub fn enqueue(&self, event: SemanticEvent) -> Result<DispatchOutcome, CallbackRegistryError> {
         let kind = event.kind();
         let sequence = event.sequence();
         match self.callbacks.admit(event)? {
@@ -353,15 +318,6 @@ impl SemanticDispatcher {
         }
     }
 
-    /// Alias for [`Self::enqueue`].
-    ///
-    /// # Errors
-    ///
-    /// Returns the same errors as [`Self::enqueue`].
-    pub fn enqueue_event(&self, event: SemanticEvent) -> Result<DispatchOutcome, DispatchError> {
-        self.enqueue(event)
-    }
-
     /// Admit a batch without invoking application callbacks.
     ///
     /// # Errors
@@ -370,7 +326,7 @@ impl SemanticDispatcher {
     pub fn enqueue_events(
         &self,
         events: impl IntoIterator<Item = SemanticEvent>,
-    ) -> Result<DispatchReport, DispatchError> {
+    ) -> Result<DispatchReport, CallbackRegistryError> {
         let BatchAdmission { accepted, ignored } = self.callbacks.admit_batch(events)?;
         let mut report = DispatchReport { accepted, ignored, ..DispatchReport::default() };
         report.pending = self.callbacks.pending();
@@ -381,9 +337,9 @@ impl SemanticDispatcher {
     ///
     /// # Errors
     ///
-    /// Returns [`DispatchError::Reentrant`] when called from an active callback
-    /// or [`DispatchError::CallbackPanicked`] after a callback panic is caught.
-    pub fn dispatch(&self) -> Result<DispatchReport, DispatchError> {
+    /// Returns [`CallbackRegistryError::Reentrant`] when called from an active callback
+    /// or [`CallbackRegistryError::CallbackPanicked`] after a callback panic is caught.
+    pub fn dispatch(&self) -> Result<DispatchReport, CallbackRegistryError> {
         let maximum = self.callbacks.limits().max_per_dispatch();
         self.dispatch_with_limit(maximum)
     }
@@ -393,9 +349,12 @@ impl SemanticDispatcher {
     /// # Errors
     ///
     /// Returns an invalid-limit, reentrant-dispatch, or caught callback-panic error.
-    pub fn dispatch_with_limit(&self, maximum: usize) -> Result<DispatchReport, DispatchError> {
+    pub fn dispatch_with_limit(
+        &self,
+        maximum: usize,
+    ) -> Result<DispatchReport, CallbackRegistryError> {
         if maximum == 0 || maximum > self.callbacks.max_pending() {
-            return Err(DispatchError::InvalidLimit {
+            return Err(CallbackRegistryError::InvalidLimit {
                 name: "max_per_dispatch",
                 value: maximum,
                 maximum: self.callbacks.max_pending(),
@@ -419,7 +378,7 @@ impl SemanticDispatcher {
             let callback_result = catch_unwind(AssertUnwindSafe(|| (entry.callback)(&work.event)));
             self.callbacks.restore_callback(work.token, entry);
             if callback_result.is_err() {
-                return Err(DispatchError::CallbackPanicked);
+                return Err(CallbackRegistryError::CallbackPanicked);
             }
             report.dispatched += 1;
             match command {
@@ -434,15 +393,6 @@ impl SemanticDispatcher {
         Ok(report)
     }
 
-    /// Compatibility alias for [`Self::dispatch_with_limit`].
-    ///
-    /// # Errors
-    ///
-    /// Returns the same errors as [`Self::dispatch_with_limit`].
-    pub fn drain(&self, maximum: usize) -> Result<DispatchReport, DispatchError> {
-        self.dispatch_with_limit(maximum)
-    }
-
     /// Admit and immediately dispatch one event when no earlier event is
     /// pending. Existing queue order is preserved when work is already
     /// waiting; in that case this returns [`DispatchOutcome::Queued`].
@@ -451,9 +401,12 @@ impl SemanticDispatcher {
     ///
     /// Returns a stale-token, foreign-session, pending-bound, reentrant, or
     /// caught callback-panic error.
-    pub fn dispatch_event(&self, event: SemanticEvent) -> Result<DispatchOutcome, DispatchError> {
+    pub fn dispatch_event(
+        &self,
+        event: SemanticEvent,
+    ) -> Result<DispatchOutcome, CallbackRegistryError> {
         if self.callbacks.is_dispatching() {
-            return Err(DispatchError::Reentrant);
+            return Err(CallbackRegistryError::Reentrant);
         }
         let kind = event.kind();
         let sequence = event.sequence();
@@ -468,12 +421,13 @@ impl SemanticDispatcher {
         }
         let report = self.dispatch_with_limit(1)?;
         if report.dispatched == 1 {
-            let token = outcome.token().ok_or(DispatchError::InvalidInput(
+            let token = outcome.token().ok_or(CallbackRegistryError::InvalidInput(
                 "queued callback event did not carry a token",
             ))?;
-            let registration = outcome.registration().ok_or(DispatchError::InvalidInput(
-                "queued callback event did not carry a registration",
-            ))?;
+            let registration =
+                outcome.registration().ok_or(CallbackRegistryError::InvalidInput(
+                    "queued callback event did not carry a registration",
+                ))?;
             return Ok(DispatchOutcome::Dispatched {
                 kind,
                 sequence,
@@ -494,7 +448,7 @@ impl SemanticDispatcher {
     pub fn dispatch_events(
         &self,
         events: impl IntoIterator<Item = SemanticEvent>,
-    ) -> Result<DispatchReport, DispatchError> {
+    ) -> Result<DispatchReport, CallbackRegistryError> {
         let admitted = self.enqueue_events(events)?;
         let mut report = self.dispatch()?;
         report.accepted = report.accepted.saturating_add(admitted.accepted);
@@ -516,18 +470,13 @@ impl SemanticDispatcher {
     }
 }
 
-/// Compatibility spelling for callers that name the event source first.
-pub type EventDispatcher = SemanticDispatcher;
-/// Explicit semantic-event spelling for public documentation.
-pub type SemanticEventDispatcher = SemanticDispatcher;
-
 impl CallbackRegistry {
     /// Admit one event without invoking its callback.
     ///
     /// # Errors
     ///
     /// Returns the same errors as [`SemanticDispatcher::enqueue`].
-    pub fn enqueue(&self, event: SemanticEvent) -> Result<DispatchOutcome, DispatchError> {
+    pub fn enqueue(&self, event: SemanticEvent) -> Result<DispatchOutcome, CallbackRegistryError> {
         SemanticDispatcher { callbacks: self.clone() }.enqueue(event)
     }
 
@@ -539,7 +488,7 @@ impl CallbackRegistry {
     pub fn enqueue_events(
         &self,
         events: impl IntoIterator<Item = SemanticEvent>,
-    ) -> Result<DispatchReport, DispatchError> {
+    ) -> Result<DispatchReport, CallbackRegistryError> {
         SemanticDispatcher { callbacks: self.clone() }.enqueue_events(events)
     }
 
@@ -548,7 +497,10 @@ impl CallbackRegistry {
     /// # Errors
     ///
     /// Returns the same errors as [`SemanticDispatcher::dispatch_event`].
-    pub fn dispatch_event(&self, event: SemanticEvent) -> Result<DispatchOutcome, DispatchError> {
+    pub fn dispatch_event(
+        &self,
+        event: SemanticEvent,
+    ) -> Result<DispatchOutcome, CallbackRegistryError> {
         SemanticDispatcher { callbacks: self.clone() }.dispatch_event(event)
     }
 
@@ -556,9 +508,9 @@ impl CallbackRegistry {
     ///
     /// # Errors
     ///
-    /// Returns [`DispatchError::Reentrant`] when called from an active callback
-    /// or [`DispatchError::CallbackPanicked`] after a callback panic is caught.
-    pub fn dispatch(&self) -> Result<DispatchReport, DispatchError> {
+    /// Returns [`CallbackRegistryError::Reentrant`] when called from an active callback
+    /// or [`CallbackRegistryError::CallbackPanicked`] after a callback panic is caught.
+    pub fn dispatch(&self) -> Result<DispatchReport, CallbackRegistryError> {
         SemanticDispatcher { callbacks: self.clone() }.dispatch()
     }
 
@@ -567,17 +519,11 @@ impl CallbackRegistry {
     /// # Errors
     ///
     /// Returns an invalid-limit, reentrant-dispatch, or caught callback-panic error.
-    pub fn dispatch_with_limit(&self, maximum: usize) -> Result<DispatchReport, DispatchError> {
+    pub fn dispatch_with_limit(
+        &self,
+        maximum: usize,
+    ) -> Result<DispatchReport, CallbackRegistryError> {
         SemanticDispatcher { callbacks: self.clone() }.dispatch_with_limit(maximum)
-    }
-
-    /// Compatibility alias for [`Self::dispatch_with_limit`].
-    ///
-    /// # Errors
-    ///
-    /// Returns the same errors as [`Self::dispatch_with_limit`].
-    pub fn drain(&self, maximum: usize) -> Result<DispatchReport, DispatchError> {
-        self.dispatch_with_limit(maximum)
     }
 
     /// Admit and dispatch a batch in deterministic event order.
@@ -588,7 +534,7 @@ impl CallbackRegistry {
     pub fn dispatch_events(
         &self,
         events: impl IntoIterator<Item = SemanticEvent>,
-    ) -> Result<DispatchReport, DispatchError> {
+    ) -> Result<DispatchReport, CallbackRegistryError> {
         SemanticDispatcher { callbacks: self.clone() }.dispatch_events(events)
     }
 }

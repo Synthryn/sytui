@@ -136,22 +136,6 @@ impl<'catalog> StyleDynamicClassCompiler<'catalog> {
         self.cache.captured_program_with_rich_budget(source, theme, context, budget)
     }
 
-    /// Alias for [`Self::compile`] using the source-oriented compiler naming
-    /// used by the other style boundaries.
-    ///
-    /// # Errors
-    ///
-    /// Returns the existing tokenizer or typed compiler diagnostics when the
-    /// source is malformed, outside a bound, or unsupported.
-    pub fn compile_source(
-        &mut self,
-        source: &str,
-        theme: &StyleTheme,
-        context: StyleCacheContext,
-    ) -> Result<StyleProgram, StyleCacheError> {
-        self.compile(source, theme, context)
-    }
-
     /// Remove retained programs and parser residency.
     pub fn clear(&mut self) {
         self.cache.clear();

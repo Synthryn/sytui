@@ -165,25 +165,6 @@ impl GridPlacementPlanner {
     ) -> Result<GridPlacementPlan, GridPlacementError> {
         self.plan(rows, columns, items, flow, None::<&GridNamedAreas>)
     }
-
-    /// Alias for [`Self::plan`].
-    ///
-    /// # Errors
-    ///
-    /// Returns the same validation or placement error as [`Self::plan`].
-    pub fn solve<'a, A>(
-        &self,
-        rows: &GridPlan,
-        columns: &GridPlan,
-        items: &[GridPlacementItem],
-        flow: GridAutoFlow,
-        named_areas: A,
-    ) -> Result<GridPlacementPlan, GridPlacementError>
-    where
-        A: GridNamedAreasInput<'a>,
-    {
-        self.plan(rows, columns, items, flow, named_areas)
-    }
 }
 
 impl Default for GridPlacementPlanner {
@@ -209,20 +190,6 @@ where
     A: GridNamedAreasInput<'a>,
 {
     GridPlacementPlanner::new().plan(rows, columns, items, flow, named_areas)
-}
-
-/// Compatibility spelling for [`plan_grid_placement`].
-///
-/// # Errors
-///
-/// Returns a placement error when the supplied tracks or items are invalid.
-pub fn plan_grid_placements(
-    rows: &GridPlan,
-    columns: &GridPlan,
-    items: &[GridPlacementItem],
-    flow: GridAutoFlow,
-) -> Result<GridPlacementPlan, GridPlacementError> {
-    GridPlacementPlanner::new().plan_without_areas(rows, columns, items, flow)
 }
 
 fn place_definite(

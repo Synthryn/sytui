@@ -6,7 +6,7 @@ use sytui_terminal::{
     CellDimensions, CompositionCapabilities, CompositionFeature, GeometryConfidence,
     GraphicsCapabilityProfile, GraphicsEncoding, InputCapabilities, InputEvent, InputParser,
     KeyPhase, KeyboardProtocol, KittyFrameBridge, KittyFrameGeometry, KittyFramePlacement,
-    KittyFramePlan, KittyFrameResource, KittyGraphicsCapabilities, KittyProbeReply, MouseProtocol,
+    KittyFramePlan, KittyFrameResource, KittyProbeCapabilities, KittyProbeReply, MouseProtocol,
     ProbeGeneration, TerminalRouteCapabilities, TerminalSize, TerminalTextGeometryCapabilities,
     TransferCapabilities, TransferCapabilityObservation, TransferLimits, TransferMedia,
     TransferReplyExpectation, TransferRoute, TransferRouteEvidence, WindowPixels,

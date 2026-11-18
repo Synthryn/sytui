@@ -1,6 +1,6 @@
 use std::fmt;
 
-use crate::{GraphicsEncoding, GraphicsResourceId, KittyImageId};
+use crate::{GraphicsEncoding, GraphicsResourceId, KittyQueryId};
 
 use super::{
     ids::{
@@ -149,7 +149,7 @@ pub enum TerminalImageResidencyError {
     /// No residency currently owns this terminal image id.
     MissingId {
         /// Requested terminal image id.
-        image_id: KittyImageId,
+        image_id: KittyQueryId,
     },
     /// The application resource generation is not current.
     StaleGeneration {
@@ -182,7 +182,7 @@ pub enum TerminalImageResidencyError {
     /// A newly allocated id is already owned by another residency.
     IdCollision {
         /// Colliding terminal image id.
-        image_id: KittyImageId,
+        image_id: KittyQueryId,
     },
     /// A state transition is not valid for the current state.
     InvalidTransition {

@@ -488,16 +488,6 @@ impl ChildPty {
         Ok(self.snapshot())
     }
 
-    /// Alias for [`Self::close`], useful for parent-shutdown hooks.
-    ///
-    /// # Errors
-    ///
-    /// Returns a termination or task-cleanup error while still finalizing the
-    /// owner as closed.
-    pub fn shutdown(&mut self) -> Result<ChildPtySnapshot, ChildPtyError> {
-        self.close()
-    }
-
     fn handle_event(
         &mut self,
         event: ChildPtyEvent,

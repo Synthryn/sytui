@@ -122,15 +122,6 @@ impl ChildVtModel {
         Ok(())
     }
 
-    /// Alias for [`Self::apply_operations`].
-    ///
-    /// # Errors
-    ///
-    /// Returns the first admission error.
-    pub fn apply_ops(&mut self, operations: &[ChildVtOperation]) -> Result<(), ChildVtModelError> {
-        self.apply_operations(operations)
-    }
-
     /// Resize both isolated screens, preserving their top-left contents.
     ///
     /// # Errors

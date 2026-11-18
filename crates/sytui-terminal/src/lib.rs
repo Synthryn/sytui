@@ -61,30 +61,28 @@ mod terminal_residency;
 
 pub use capabilities::{
     CapabilityConfidence, CapabilityEvidence, CapabilityEvidenceRecord, CapabilityEvidenceSource,
-    CapabilityLedger, CapabilitySource, CapabilityState, TerminalCapabilities,
-    TerminalCapabilityProbe, TerminalColorDepth, TerminalSize,
+    CapabilityLedger, TerminalCapabilities, TerminalCapabilityProbe, TerminalColorDepth,
+    TerminalSize,
 };
 pub use capability_composition::{
     COMPOSITION_INTERACTIVE_PLACEMENT, COMPOSITION_STATIC_COMPOSITION, COMPOSITION_STATIC_MEDIA,
     CompositionCapabilities, CompositionCapabilityError, CompositionError, CompositionFeature,
-    CompositionTier, CropRect, GraphicsResourceId, GraphicsResourceKind, MAX_COMPOSITION_RESOURCES,
-    PlacementOffset, PlacementSize, PlacementTextLayer,
+    CropRect, GraphicsResourceId, GraphicsResourceKind, MAX_COMPOSITION_RESOURCES, PlacementOffset,
+    PlacementSize, PlacementTextLayer,
 };
 pub use capability_encoding::{
     DimensionAxis, GraphicsCapabilityError, GraphicsCapabilityProfile, GraphicsCompression,
-    GraphicsDimensions, GraphicsEncoding, GraphicsPayload, GraphicsPayloadDeclaration,
-    GraphicsPayloadError, MAX_GRAPHICS_DIMENSION, MAX_GRAPHICS_PAYLOAD_BYTES, MAX_GRAPHICS_PIXELS,
+    GraphicsDimensions, GraphicsEncoding, GraphicsPayloadDeclaration, GraphicsPayloadError,
+    MAX_GRAPHICS_DIMENSION, MAX_GRAPHICS_PAYLOAD_BYTES, MAX_GRAPHICS_PIXELS,
 };
 pub use capability_input::{
     INPUT_BRACKETED_PASTE, INPUT_FOCUS, INPUT_KEYBOARD_ALTERNATES, INPUT_KEYBOARD_ASSOCIATED_TEXT,
-    INPUT_KEYBOARD_BASE_CODE, INPUT_KEYBOARD_BASE_LAYOUT, INPUT_KEYBOARD_CLASSIC,
-    INPUT_KEYBOARD_CSI_U, INPUT_KEYBOARD_HYPER, INPUT_KEYBOARD_KITTY, INPUT_KEYBOARD_MODIFIERS,
-    INPUT_KEYBOARD_PRESS, INPUT_KEYBOARD_RELEASE, INPUT_KEYBOARD_REPEAT, INPUT_KEYBOARD_SUPER,
-    INPUT_KEYBOARD_TEXT, INPUT_MOUSE_CELL, INPUT_MOUSE_CLASSIC, INPUT_MOUSE_MOTION,
-    INPUT_MOUSE_PIXEL, InputCapabilities, InputCapabilityError, KeyPhaseCapabilities,
-    KeyboardCapabilities, KeyboardFlags, KeyboardPhaseCapabilities, KeyboardProtocol,
-    KeyboardProtocolVersion, KeyboardVersion, MouseCapabilities, MouseProtocol,
-    TerminalInputCapabilities,
+    INPUT_KEYBOARD_BASE_LAYOUT, INPUT_KEYBOARD_CLASSIC, INPUT_KEYBOARD_CSI_U, INPUT_KEYBOARD_HYPER,
+    INPUT_KEYBOARD_KITTY, INPUT_KEYBOARD_MODIFIERS, INPUT_KEYBOARD_PRESS, INPUT_KEYBOARD_RELEASE,
+    INPUT_KEYBOARD_REPEAT, INPUT_KEYBOARD_SUPER, INPUT_MOUSE_CELL, INPUT_MOUSE_CLASSIC,
+    INPUT_MOUSE_MOTION, INPUT_MOUSE_PIXEL, InputCapabilities, InputCapabilityError,
+    KeyPhaseCapabilities, KeyboardCapabilities, KeyboardFlags, KeyboardProtocol,
+    KeyboardProtocolVersion, MouseCapabilities, MouseProtocol,
 };
 pub use capability_text_geometry::{
     CELL_DIMENSIONS_FEATURE, COLOR_DEPTH_FEATURE, CellDimensions, GeometryConfidence,
@@ -102,8 +100,8 @@ pub use child_pty::PosixChildPtySpawner;
 pub use child_pty::{
     ChildPty, ChildPtyCommand, ChildPtyError, ChildPtyExit, ChildPtyKiller, ChildPtyLimits,
     ChildPtyOptions, ChildPtyParts, ChildPtyPoll, ChildPtyProcess, ChildPtyReader,
-    ChildPtyReaderControl, ChildPtyResizer, ChildPtySession, ChildPtySnapshot, ChildPtySpawner,
-    ChildPtyState, ChildPtyStopReason, DEFAULT_CHILD_PTY_MAX_BUFFERED_OUTPUT_BYTES,
+    ChildPtyReaderControl, ChildPtyResizer, ChildPtySnapshot, ChildPtySpawner, ChildPtyState,
+    ChildPtyStopReason, DEFAULT_CHILD_PTY_MAX_BUFFERED_OUTPUT_BYTES,
     DEFAULT_CHILD_PTY_MAX_INPUT_BYTES, DEFAULT_CHILD_PTY_MAX_OUTPUT_BYTES,
     DEFAULT_CHILD_PTY_READ_BYTES, MAX_CHILD_PTY_ARGUMENT_BYTES, MAX_CHILD_PTY_ARGUMENTS,
     MAX_CHILD_PTY_BUFFERED_OUTPUT_BYTES, MAX_CHILD_PTY_DIAGNOSTICS, MAX_CHILD_PTY_EXECUTABLE_BYTES,
@@ -112,21 +110,19 @@ pub use child_pty::{
 };
 pub use child_pty_input::{
     CHILD_PTY_PRIMARY_POINTER_ID, ChildPtyInputBridge, ChildPtyInputError, ChildPtyInputRecord,
-    ChildPtyInputSession, DEFAULT_CHILD_PTY_INPUT_RECORD_BYTES, MAX_CHILD_PTY_INPUT_RECORD_BYTES,
+    DEFAULT_CHILD_PTY_INPUT_RECORD_BYTES, MAX_CHILD_PTY_INPUT_RECORD_BYTES,
     MAX_CHILD_PTY_POINTER_CAPTURES,
 };
 pub use child_vt::{
-    ChildVt, ChildVtControl, ChildVtControlFamily, ChildVtCursor, ChildVtDiagnostic,
-    ChildVtDiagnosticKind, ChildVtErase, ChildVtError, ChildVtFeed, ChildVtLimit, ChildVtLimits,
-    ChildVtMode, ChildVtOp, ChildVtOperation, ChildVtParseResult, ChildVtParser,
-    ChildVtParserState, ChildVtStyle, DEFAULT_CHILD_VT_MAX_ESCAPE_BYTES,
-    DEFAULT_CHILD_VT_MAX_INPUT_BYTES, DEFAULT_CHILD_VT_MAX_OPERATIONS,
-    DEFAULT_CHILD_VT_MAX_PARAM_VALUE, DEFAULT_CHILD_VT_MAX_PARAMS, DEFAULT_CHILD_VT_MAX_TEXT_BYTES,
-    parse_child_vt,
+    ChildVtControl, ChildVtControlFamily, ChildVtCursor, ChildVtDiagnostic, ChildVtDiagnosticKind,
+    ChildVtErase, ChildVtError, ChildVtFeed, ChildVtLimit, ChildVtLimits, ChildVtMode,
+    ChildVtOperation, ChildVtParser, ChildVtParserState, ChildVtStyle,
+    DEFAULT_CHILD_VT_MAX_ESCAPE_BYTES, DEFAULT_CHILD_VT_MAX_INPUT_BYTES,
+    DEFAULT_CHILD_VT_MAX_OPERATIONS, DEFAULT_CHILD_VT_MAX_PARAM_VALUE, DEFAULT_CHILD_VT_MAX_PARAMS,
+    DEFAULT_CHILD_VT_MAX_TEXT_BYTES, parse_child_vt,
 };
 pub use child_vt_model::{
-    ChildVtCell, ChildVtCellFrame, ChildVtCellModel, ChildVtCellModelLimits, ChildVtCellRole,
-    ChildVtCursorPosition, ChildVtCursorState, ChildVtFrame, ChildVtGrid, ChildVtModel,
+    ChildVtCell, ChildVtCellFrame, ChildVtCellRole, ChildVtCursorState, ChildVtModel,
     ChildVtModelError, ChildVtModelLimits, ChildVtScreen, ChildVtScreenKind, ChildVtStyleId,
     DEFAULT_CHILD_VT_COLUMNS, DEFAULT_CHILD_VT_MAX_BYTES, DEFAULT_CHILD_VT_MAX_CELLS,
     DEFAULT_CHILD_VT_MAX_SCROLLBACK, DEFAULT_CHILD_VT_MAX_STYLES, DEFAULT_CHILD_VT_ROWS,
@@ -135,12 +131,11 @@ pub use child_vt_model::{
     MAX_CHILD_VT_STYLES, MAX_CHILD_VT_TEXT_BYTES,
 };
 pub use child_vt_surface::{
-    AnsiCellSurfaceBridge, CHILD_VT_SURFACE_ERROR_CONTRACT_REVISION,
-    CHILD_VT_SURFACE_ERROR_REVISION, ChildVtEmbedding, ChildVtInput, ChildVtSurface,
-    ChildVtSurfaceError, ChildVtSurfaceErrorKind, ChildVtSurfaceFrame, ChildVtSurfaceLimits,
-    ChildVtSurfaceOperation, ChildVtSurfaceRect, ChildVtSurfaceState, ChildVtSurfaceUpdate,
-    DEFAULT_CHILD_VT_SURFACE_INPUT_BYTES, DEFAULT_CHILD_VT_SURFACE_REGION_CELLS,
-    MAX_CHILD_VT_SURFACE_INPUT_BYTES, MAX_CHILD_VT_SURFACE_REGION_CELLS,
+    CHILD_VT_SURFACE_ERROR_CONTRACT_REVISION, ChildVtInput, ChildVtSurface, ChildVtSurfaceError,
+    ChildVtSurfaceErrorKind, ChildVtSurfaceLimits, ChildVtSurfaceOperation, ChildVtSurfaceRect,
+    ChildVtSurfaceState, ChildVtSurfaceUpdate, DEFAULT_CHILD_VT_SURFACE_INPUT_BYTES,
+    DEFAULT_CHILD_VT_SURFACE_REGION_CELLS, MAX_CHILD_VT_SURFACE_INPUT_BYTES,
+    MAX_CHILD_VT_SURFACE_REGION_CELLS,
 };
 pub use clipboard::{
     ClipboardWriteError, MAX_CLIPBOARD_WRITE_BYTES, encode_osc52_clipboard_write,
@@ -153,28 +148,20 @@ pub use cursor_position_probe::{
     CursorProbeError, parse_cursor_position_report,
 };
 pub use enhanced_keyboard_probe::{
-    DEFAULT_ENHANCED_KEYBOARD_PROBE_DEADLINE_MS, DEFAULT_KEYBOARD_PROBE_DEADLINE_MS,
-    ENHANCED_KEYBOARD_PROBE_NAME, ENHANCED_KEYBOARD_QUERY, EnhancedKeyboardCapabilities,
-    EnhancedKeyboardProbe, EnhancedKeyboardProbeError, EnhancedKeyboardProbeReply,
-    EnhancedKeyboardProbeRequest, EnhancedKeyboardProbeStart, EnhancedKeyboardProbeStatus,
-    KEYBOARD_PROBE_NAME, KEYBOARD_PROBE_REQUEST, KITTY_KEYBOARD_CANCEL, KITTY_KEYBOARD_DISABLE,
-    KITTY_KEYBOARD_ENABLE, KITTY_KEYBOARD_POP, KITTY_KEYBOARD_PROBE_QUERY,
-    KITTY_KEYBOARD_PROBE_REQUEST, KITTY_KEYBOARD_QUERY, KITTY_KEYBOARD_RESET,
-    KITTY_KEYBOARD_RESTORE, KeyboardModeRestoration, KeyboardProbe, KeyboardProbeCapabilities,
-    KeyboardProbeError, KeyboardProbeEvent, KeyboardProbeReply, KeyboardProbeRequest,
-    KeyboardProbeStart, KeyboardProbeStatus, MAX_KEYBOARD_PROBE_QUERY_BYTES,
+    DEFAULT_KEYBOARD_PROBE_DEADLINE_MS, EnhancedKeyboardProbe, KEYBOARD_PROBE_NAME,
+    KEYBOARD_PROBE_REQUEST, KITTY_KEYBOARD_CANCEL, KITTY_KEYBOARD_DISABLE, KITTY_KEYBOARD_ENABLE,
+    KITTY_KEYBOARD_POP, KITTY_KEYBOARD_QUERY, KITTY_KEYBOARD_RESET, KeyboardModeRestoration,
+    KeyboardProbeCapabilities, KeyboardProbeError, KeyboardProbeEvent, KeyboardProbeReply,
+    KeyboardProbeRequest, KeyboardProbeStart, KeyboardProbeStatus, MAX_KEYBOARD_PROBE_QUERY_BYTES,
     MAX_KEYBOARD_PROBE_REPLY_BYTES, MAX_KEYBOARD_RESTORATION_QUERIES, encode_keyboard_flags,
-    keyboard_probe_query, kitty_keyboard_disable, kitty_keyboard_enable, kitty_keyboard_query,
-    kitty_keyboard_reset, parse_keyboard_probe_payload, parse_keyboard_probe_reply,
-    parse_keyboard_probe_reply_payload, parse_keyboard_reply, parse_keyboard_reply_payload,
-    parse_kitty_keyboard_reply,
+    keyboard_probe_query, kitty_keyboard_disable, kitty_keyboard_enable, kitty_keyboard_reset,
+    parse_keyboard_probe_payload, parse_keyboard_probe_reply,
 };
 pub use events::{AssembledInput, EventAssemblyError, TerminalEventAssembler};
 pub use geometry_probe::{
-    CELL_DIMENSIONS_QUERY, CELL_DIMENSIONS_REPORT, DEFAULT_GEOMETRY_DEADLINE_MS, GeometryDiscovery,
-    GeometryProbe, GeometryProbeError, GeometryProbeEvent, GeometryProbeKind, GeometryReport,
-    GeometryReportError, GeometrySnapshot, MAX_GEOMETRY_REPORT_BYTES, TerminalGeometryProbe,
-    WINDOW_PIXELS_QUERY, WINDOW_PIXELS_REPORT,
+    CELL_DIMENSIONS_QUERY, CELL_DIMENSIONS_REPORT, DEFAULT_GEOMETRY_DEADLINE_MS, GeometryProbe,
+    GeometryProbeError, GeometryProbeEvent, GeometryProbeKind, GeometryReport, GeometryReportError,
+    GeometrySnapshot, MAX_GEOMETRY_REPORT_BYTES, WINDOW_PIXELS_QUERY, WINDOW_PIXELS_REPORT,
 };
 pub use graphics_resource::{
     GRAPHICS_CONTENT_HASH_BYTES, GraphicsContentHash, GraphicsResourceArithmetic,
@@ -186,14 +173,11 @@ pub use graphics_resource::{
     MAX_GRAPHICS_RESOURCE_PIXELS,
 };
 pub use input_probe::{
-    BRACKETED_PASTE_MODE_DISABLE, BRACKETED_PASTE_MODE_ENABLE, BRACKETED_PASTE_MODE_QUERY,
-    DEFAULT_INPUT_PROBE_DEADLINE_MS, FOCUS_MODE_DISABLE, FOCUS_MODE_ENABLE, FOCUS_MODE_QUERY,
-    InputCapabilityKind, InputCapabilityProbe, InputModePriorState, InputModeRestoration,
-    InputModeState, InputProbe, InputProbeError, InputProbeEvent, InputProbeKind,
-    MOUSE_CELL_MODE_DISABLE, MOUSE_CELL_MODE_ENABLE, MOUSE_CELL_MODE_QUERY,
-    MOUSE_MOTION_MODE_DISABLE, MOUSE_MOTION_MODE_ENABLE, MOUSE_MOTION_MODE_QUERY,
+    BRACKETED_PASTE_MODE_DISABLE, BRACKETED_PASTE_MODE_ENABLE, DEFAULT_INPUT_PROBE_DEADLINE_MS,
+    FOCUS_MODE_DISABLE, FOCUS_MODE_ENABLE, InputModePriorState, InputModeRestoration, InputProbe,
+    InputProbeError, InputProbeEvent, InputProbeKind, MOUSE_CELL_MODE_DISABLE,
+    MOUSE_CELL_MODE_ENABLE, MOUSE_MOTION_MODE_DISABLE, MOUSE_MOTION_MODE_ENABLE,
     MOUSE_PIXEL_MODE_CONTROL, MOUSE_PIXEL_MODE_DISABLE, MOUSE_PIXEL_MODE_ENABLE,
-    MOUSE_PIXEL_MODE_QUERY, TerminalInputCapabilityProbe, TerminalInputProbe,
 };
 pub use io::{PlatformError, TerminalIo, TerminalIoError, TerminalPlatform};
 pub use key::{
@@ -204,19 +188,12 @@ pub use key::{
     KeyParseError, MAX_INPUT_BUFFER_BYTES, TerminalInputEvent, parse_key,
 };
 pub use kitty_command::{
-    KITTY_APC_PREFIX, KITTY_APC_TERMINATOR, KittyAction, KittyCommand, KittyCommandAction,
-    KittyCommandBuilder, KittyCommandError, KittyCommandField, KittyCommandQuiet,
-    KittyCursorMovement, KittyDeleteTarget, KittyField, KittyFormat, KittyGraphicsCommand,
-    KittyGraphicsCommandEncoder, KittyGraphicsId, KittyGraphicsPayloadDeclaration, KittyId,
-    KittyImageId, KittyImageNumber, KittyPayloadDeclaration, KittyPlacementId, KittyQuiet,
-    KittyReplyPolicy, KittyTransmission, MAX_KITTY_APC_BYTES, MAX_KITTY_COMMAND_BYTES,
-    MAX_KITTY_COMMAND_FIELDS, MAX_KITTY_CONTROL_BYTES, MAX_KITTY_CONTROL_DATA_BYTES,
-    MAX_KITTY_ENVELOPE_BYTES, MAX_KITTY_FIELD_BYTES, MAX_KITTY_FIELD_VALUE_BYTES,
-    MAX_KITTY_PAYLOAD_BYTES, encode_kitty_command,
+    KITTY_APC_PREFIX, KITTY_APC_TERMINATOR, KittyAction, KittyCommand, KittyCommandError,
+    KittyCursorMovement, KittyDeleteTarget, KittyField, KittyFormat, KittyQuiet, KittyReplyPolicy,
+    KittyTransmission, MAX_KITTY_COMMAND_FIELDS, MAX_KITTY_CONTROL_BYTES, MAX_KITTY_ENVELOPE_BYTES,
+    MAX_KITTY_FIELD_BYTES, MAX_KITTY_PAYLOAD_BYTES, encode_kitty_command,
 };
-pub use kitty_frame::{
-    KittyFrame, KittyFrameEnvelope, SYNCHRONIZED_OUTPUT_END, SYNCHRONIZED_OUTPUT_START,
-};
+pub use kitty_frame::{KittyFrameEnvelope, SYNCHRONIZED_OUTPUT_END, SYNCHRONIZED_OUTPUT_START};
 pub use kitty_frame_plan::{
     DEFAULT_KITTY_NEAR_VISIBLE_CELLS, KittyFrameBridge, KittyFrameGeometry, KittyFramePlacement,
     KittyFramePlan, KittyFramePlanError, KittyFramePlanErrorKind, KittyFrameResource,
@@ -224,9 +201,8 @@ pub use kitty_frame_plan::{
     MAX_KITTY_IN_FLIGHT_UPLOADS,
 };
 pub use kitty_framing::{
-    KittyBase64Framer, KittyFramingError, KittyTransferFrame, KittyTransferFramer,
-    MAX_KITTY_BASE64_CHUNK_BYTES, MAX_KITTY_CHUNK_BYTES, encode_kitty_transfer,
-    frame_kitty_payload, write_kitty_transfer,
+    KittyFramingError, KittyTransferFrame, KittyTransferFramer, MAX_KITTY_BASE64_CHUNK_BYTES,
+    encode_kitty_transfer, frame_kitty_payload, write_kitty_transfer,
 };
 pub use kitty_payload::{
     KittyPayloadArithmetic, KittyPayloadError, KittyPayloadErrorKind, KittyPayloadMetadata,
@@ -237,33 +213,29 @@ pub use kitty_placeholder::{
     KittyPlaceholderBackground, KittyPlacementMode,
 };
 pub use kitty_probe::{
-    DEFAULT_KITTY_PROBE_DEADLINE_MS, DeviceAttributesReply, KITTY_DEVICE_ATTRIBUTES_QUERY,
-    KITTY_GRAPHICS_QUERY, KITTY_GRAPHICS_QUERY_ID, KITTY_GRAPHICS_QUERY_PAYLOAD, KITTY_PROBE_QUERY,
-    KITTY_QUERY, KITTY_RGBA_GRAPHICS_QUERY, KITTY_RGBA_GRAPHICS_QUERY_ID,
-    KITTY_RGBA_GRAPHICS_QUERY_PAYLOAD, KITTY_RGBA_PROBE_QUERY, KittyDeviceAttributes,
-    KittyGraphicsCapabilities, KittyGraphicsProbe, KittyGraphicsProbeResult, KittyGraphicsReply,
-    KittyProbe, KittyProbeCapabilities, KittyProbeError, KittyProbeId, KittyProbeIdAllocator,
-    KittyProbeReply, KittyProbeRequest, KittyProbeResult, KittyProbeStart, KittyProbeStatus,
+    DEFAULT_KITTY_PROBE_DEADLINE_MS, KITTY_DEVICE_ATTRIBUTES_QUERY, KITTY_GRAPHICS_QUERY,
+    KITTY_GRAPHICS_QUERY_ID, KITTY_GRAPHICS_QUERY_PAYLOAD, KITTY_PROBE_QUERY,
+    KITTY_RGBA_GRAPHICS_QUERY, KITTY_RGBA_GRAPHICS_QUERY_ID, KITTY_RGBA_GRAPHICS_QUERY_PAYLOAD,
+    KITTY_RGBA_PROBE_QUERY, KittyDeviceAttributes, KittyGraphicsProbe, KittyProbeCapabilities,
+    KittyProbeError, KittyProbeReply, KittyProbeRequest, KittyProbeStart, KittyProbeStatus,
     KittyQueryId, KittyQueryIdAllocator, KittyStaticProbe, KittyStaticProbeRequest,
     MAX_KITTY_DA_FIELDS, MAX_KITTY_QUERY_BYTES, MAX_KITTY_REPLY_BYTES, is_device_attributes,
     kitty_graphics_query, kitty_probe_query, kitty_probe_query_for_encoding,
-    kitty_probe_query_with_reply_policy, parse_device_attributes, parse_kitty_graphics_reply,
-    parse_kitty_reply, parse_kitty_reply_payload,
+    kitty_probe_query_with_reply_policy, parse_device_attributes, parse_kitty_reply,
+    parse_kitty_reply_payload,
 };
 pub use kitty_profile::{KittyStaticFeature, KittyStaticProfile};
 pub use kitty_stacking::{
-    CellBackgroundDecision, CellBackgroundIntent, CellBackgroundProfile,
-    CellBackgroundProfileError, CellBackgroundSafeAction, KITTY_Z_INDEX_CELL_BACKGROUND_THRESHOLD,
-    KittyCellBackgroundContext, KittyCellBackgroundDecision, KittyCellBackgroundIntent,
-    KittyCellBackgroundProfile, KittyCellBackgroundProfileError, KittyCellBackgroundPromotion,
+    KITTY_Z_INDEX_CELL_BACKGROUND_THRESHOLD, KittyCellBackgroundContext,
+    KittyCellBackgroundDecision, KittyCellBackgroundIntent, KittyCellBackgroundProfile,
+    KittyCellBackgroundProfileError, KittyCellBackgroundPromotion,
     KittyCellBackgroundPromotionReason, KittyCellBackgroundSafeAction, KittyRasterPromotion,
     KittyRasterPromotionReason, KittyStackingBounds, KittyStackingEntry, KittyStackingError,
     KittyStackingErrorKind, KittyStackingKey, KittyStackingKind, KittyStackingPlan,
     MAX_KITTY_CELL_BACKGROUND_PROFILE_BYTES, MAX_KITTY_STACKING_COMPARISONS,
-    MAX_KITTY_STACKING_ENTRIES, MAX_KITTY_STACKING_PROMOTION_REFERENCES,
-    NativeCellBackgroundIntent, NativeCellBackgroundProfile, lower_cell_background,
-    lower_cell_background_z, lower_kitty_stacking, lower_kitty_stacking_with_cell_background,
-    lower_kitty_stacking_with_profile, resolve_cell_background,
+    MAX_KITTY_STACKING_ENTRIES, MAX_KITTY_STACKING_PROMOTION_REFERENCES, lower_cell_background,
+    lower_kitty_stacking, lower_kitty_stacking_with_cell_background,
+    lower_kitty_stacking_with_profile,
 };
 pub use kitty_temp_file::{
     KittyTempFile, KittyTempFileError, KittyTempFileLedger, MAX_PENDING_KITTY_TEMP_FILES,
@@ -287,8 +259,7 @@ pub use probe_coordination::{
     ProbeSpec, ProbeStart,
 };
 pub use probe_dispatcher::{
-    ProbeAdapter, ProbeDispatcher, ProbeEventSink, ProbeInputKind, ProbeObservationKind,
-    ProbeOwnershipSnapshot, ProbeSubmission, SessionProbeDispatcher,
+    ProbeDispatcher, ProbeEventSink, ProbeObservationKind, ProbeOwnershipSnapshot, ProbeSubmission,
 };
 pub use probe_limits::{
     DEFAULT_MAX_DEADLINE_MS, DEFAULT_MAX_DIAGNOSTIC_BYTES, DEFAULT_MAX_DIAGNOSTICS,
@@ -299,11 +270,11 @@ pub use probe_limits::{
     ProbeRequest, ProbeToken, StartupBudget,
 };
 pub use records::{
-    MouseAction, MouseButton, MouseCoordinateSpace, MouseCoordinateUnit, MouseEncoding, MouseEvent,
-    MouseReportEncoding, RecordParseError, parse_mouse, parse_mouse_with_encoding, parse_resize,
+    MouseAction, MouseButton, MouseCoordinateUnit, MouseEncoding, MouseEvent, RecordParseError,
+    parse_mouse, parse_mouse_with_encoding, parse_resize,
 };
 pub use route::{
-    CAPABILITY_IMAGES, DEFAULT_SCREEN_FOOTER_HEIGHT, ScreenMode, TerminalGraphicsCapabilities,
+    CAPABILITY_IMAGES, DEFAULT_SCREEN_FOOTER_HEIGHT, TerminalGraphicsCapabilities,
     TerminalRouteCapabilities, TerminalScreenGeometry, TerminalScreenMode,
 };
 pub use sha256::sha256_hex;
@@ -315,7 +286,7 @@ pub use synchronized_output_probe::{
     SYNCHRONIZED_OUTPUT_PROBE_REQUEST, SYNCHRONIZED_OUTPUT_QUERY,
     SYNCHRONIZED_OUTPUT_REPLY_COMMAND, SYNCHRONIZED_OUTPUT_REPLY_PREFIX,
     SYNCHRONIZED_OUTPUT_ROUTE_FEATURE, SynchronizedOutputCapability, SynchronizedOutputProbe,
-    SynchronizedOutputRouteEvidence, parse_synchronized_output_reply,
+    parse_synchronized_output_reply,
 };
 pub use sytui_protocol::KeyPhase;
 pub use terminal_placement::{
@@ -326,8 +297,7 @@ pub use terminal_placement::{
     TerminalPlacementUpdate,
 };
 pub use terminal_residency::{
-    DEFAULT_TERMINAL_IMAGE_ID, GraphicsResidencyLedger, MAX_TERMINAL_IMAGE_ID,
-    MAX_TERMINAL_IMAGE_RESIDENCIES, MAX_TERMINAL_RESIDENCIES, TerminalImageFormat, TerminalImageId,
+    DEFAULT_TERMINAL_IMAGE_ID, MAX_TERMINAL_IMAGE_ID, MAX_TERMINAL_IMAGE_RESIDENCIES,
     TerminalImageResidency, TerminalImageResidencyError, TerminalImageResidencyErrorKind,
     TerminalImageResidencyKey, TerminalImageResidencyLedger, TerminalImageResidencyLedgerStats,
     TerminalImageResidencyLimit, TerminalImageResidencyLimits, TerminalImageResidencyState,

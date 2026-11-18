@@ -19,14 +19,13 @@ pub use admission::RasterPromotionModalMarker;
 pub use model::{
     MAX_RASTER_PROMOTION_BYTES, MAX_RASTER_PROMOTION_COMPARISONS, MAX_RASTER_PROMOTION_CONTEXTS,
     MAX_RASTER_PROMOTION_PIXELS, MAX_RASTER_PROMOTION_REASONS, MAX_RASTER_PROMOTION_TEXT,
-    MAX_RASTER_PROMOTION_TEXT_BYTES, MAX_RASTER_PROMOTION_WORK, PromotionProfile,
-    RasterPromotionCapability, RasterPromotionContext, RasterPromotionFallback,
-    RasterPromotionFallbackReason, RasterPromotionLimits, RasterPromotionPlan,
-    RasterPromotionProfile, RasterPromotionSearchMatch, RasterPromotionSelection,
-    RasterPromotionSupport, RasterPromotionText,
+    MAX_RASTER_PROMOTION_TEXT_BYTES, MAX_RASTER_PROMOTION_WORK, RasterPromotionCapability,
+    RasterPromotionContext, RasterPromotionFallback, RasterPromotionFallbackReason,
+    RasterPromotionLimits, RasterPromotionPlan, RasterPromotionProfile, RasterPromotionSearchMatch,
+    RasterPromotionSelection, RasterPromotionText,
 };
 pub use planning::{
-    PromotionPlan, PromotionPlanner, RasterPromotionPlanner, plan_raster_promotions,
-    plan_raster_promotions_with_modal_marker, plan_raster_promotions_with_profile,
+    RasterPromotionPlanner, plan_raster_promotions, plan_raster_promotions_with_modal_marker,
+    plan_raster_promotions_with_profile,
 };
 pub use validation::{RasterPromotionError, RasterPromotionErrorKind};

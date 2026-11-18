@@ -239,19 +239,6 @@ impl CrossPlaneClipChain {
         Ok(CrossPlaneClipVisibility { visibility, mask })
     }
 
-    /// Alias for [`Self::resolve_with_mask`].
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when source geometry, transform support, or bounded
-    /// mask allocation is invalid.
-    pub fn resolve_rounded(
-        &self,
-        source: PaintRect,
-    ) -> Result<CrossPlaneClipVisibility, CrossPlaneClipError> {
-        self.resolve_with_mask(source)
-    }
-
     /// Build an exact rounded mask for one source rectangle.
     ///
     /// `None` means the source is empty, fully clipped, or the chain is
@@ -268,19 +255,6 @@ impl CrossPlaneClipChain {
     ) -> Result<Option<CrossPlaneClipMask>, CrossPlaneClipError> {
         let visibility = self.resolve(source)?;
         self.mask_for_resolved(visibility)
-    }
-
-    /// Alias for [`Self::mask_for`].
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when source geometry, transform support, or bounded
-    /// mask allocation is invalid.
-    pub fn rounded_mask(
-        &self,
-        source: PaintRect,
-    ) -> Result<Option<CrossPlaneClipMask>, CrossPlaneClipError> {
-        self.mask_for(source)
     }
 
     /// Resolve one layout rectangle and build an exact rounded mask when
@@ -309,19 +283,6 @@ impl CrossPlaneClipChain {
         source: InteractionRect,
     ) -> Result<CrossPlaneClipVisibility, CrossPlaneClipError> {
         self.resolve_with_mask(paint_rect_from_interaction(source)?)
-    }
-
-    /// Alias for [`Self::mask_for`].
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when source geometry, transform support, or bounded
-    /// mask allocation is invalid.
-    pub fn resolve_mask(
-        &self,
-        source: PaintRect,
-    ) -> Result<Option<CrossPlaneClipMask>, CrossPlaneClipError> {
-        self.mask_for(source)
     }
 
     fn mask_for_resolved(
@@ -472,21 +433,6 @@ impl CrossPlaneClipChain {
             if requires_mask { self.shape_generation } else { 0 },
             requires_mask,
         ))
-    }
-
-    /// Resolve a source rectangle under this chain.
-    ///
-    /// This is an alias for [`Self::resolve`].
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when `source` is malformed or outside the bounded
-    /// `PaintIR` coordinate domain.
-    pub fn resolve_rect(
-        &self,
-        source: PaintRect,
-    ) -> Result<CrossPlaneClipResult, CrossPlaneClipError> {
-        self.resolve(source)
     }
 }
 

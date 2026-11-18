@@ -67,16 +67,16 @@ fn copied_region_keeps_wide_graphemes_atomic_and_isolated() {
 #[test]
 fn resize_input_exit_and_cleanup_are_deterministic() {
     let mut surface = ChildVtSurface::new(4, 2).expect("surface limits");
-    let input = surface.input(b"\x1b[A").expect("input handoff");
+    let input = surface.admit_input(b"\x1b[A").expect("input handoff");
     assert_eq!(input.bytes(), b"\x1b[A");
     surface.feed(b"before").expect("output");
     surface.resize(2, 3).expect("resize");
-    let update = surface.exit().expect("exit");
+    let update = surface.finish().expect("exit");
     assert_eq!(surface.state(), ChildVtSurfaceState::Exited);
     assert_eq!(update.frame.columns(), 2);
     assert!(matches!(surface.feed(b"late"), Err(ChildVtSurfaceError::InvalidState { .. })));
-    assert!(matches!(surface.input(b"late"), Err(ChildVtSurfaceError::InvalidState { .. })));
-    let error = surface.input(b"late").expect_err("input after exit is rejected");
+    assert!(matches!(surface.admit_input(b"late"), Err(ChildVtSurfaceError::InvalidState { .. })));
+    let error = surface.admit_input(b"late").expect_err("input after exit is rejected");
     assert_eq!(error.kind(), ChildVtSurfaceErrorKind::InvalidState);
     assert_eq!(error.revision(), CHILD_VT_SURFACE_ERROR_CONTRACT_REVISION);
     assert!(error.cell_surface_error().is_none());
@@ -98,7 +98,7 @@ fn input_and_style_limits_are_admitted_before_mutation() {
         ..ChildVtSurfaceLimits::DEFAULT
     };
     let mut surface = ChildVtSurface::with_limits(2, 1, limits).expect("surface limits");
-    let error = surface.input(b"abc").expect_err("input limit");
+    let error = surface.admit_input(b"abc").expect_err("input limit");
     assert!(matches!(&error, ChildVtSurfaceError::InputLimitExceeded { actual: 3, maximum: 2 }));
     assert_eq!(error.kind(), ChildVtSurfaceErrorKind::InputLimitExceeded);
     assert!(error.cell_surface_error().is_none());

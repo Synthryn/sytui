@@ -301,15 +301,6 @@ impl CrossPlaneClipMask {
         }
         Ok(())
     }
-
-    /// Alias for [`Self::apply_to`].
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when target geometry or mask indexing is inconsistent.
-    pub fn apply(&self, surface: &mut crate::RgbaSurface) -> Result<(), CrossPlaneClipError> {
-        self.apply_to(surface)
-    }
 }
 
 #[cfg(test)]

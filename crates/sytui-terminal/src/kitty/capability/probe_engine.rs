@@ -7,8 +7,6 @@ pub enum KittyProbeReply {
     Error { id: KittyQueryId, message: String },
 }
 
-/// Compatibility spelling for a parsed KGP reply.
-pub type KittyGraphicsReply = KittyProbeReply;
 
 impl KittyProbeReply {
     /// Return the response id.
@@ -43,11 +41,7 @@ pub struct KittyDeviceAttributes {
     pub parameters: Vec<u32>,
 }
 
-/// Compatibility spelling for primary device-attributes replies.
-pub type DeviceAttributesReply = KittyDeviceAttributes;
 
-/// Compatibility spelling for the bounded id allocator.
-pub type KittyProbeIdAllocator = KittyQueryIdAllocator;
 
 impl KittyDeviceAttributes {
 }
@@ -81,8 +75,6 @@ pub struct KittyGraphicsProbe {
     status: KittyProbeStatus,
 }
 
-/// Compatibility spelling for the stateful KGP adapter.
-pub type KittyProbe = KittyGraphicsProbe;
 
 impl Drop for KittyGraphicsProbe {
     fn drop(&mut self) {
@@ -454,30 +446,6 @@ impl KittyGraphicsProbe {
         Ok(prepared)
     }
 
-    /// Prepare a query using a more explicit verb.
-    ///
-    /// # Errors
-    ///
-    /// Returns the same error as [`Self::start`].
-    pub fn prepare(
-        &mut self,
-        generation: ProbeGeneration,
-    ) -> Result<KittyProbeRequest, KittyProbeError> {
-        self.start(generation)
-    }
-
-    /// Prepare a query with an explicit reply-verbosity policy.
-    ///
-    /// # Errors
-    ///
-    /// Returns the same error as [`Self::start_with_reply_policy`].
-    pub fn prepare_with_reply_policy(
-        &mut self,
-        generation: ProbeGeneration,
-        reply_policy: KittyReplyPolicy,
-    ) -> Result<KittyProbeRequest, KittyProbeError> {
-        self.start_with_reply_policy(generation, reply_policy)
-    }
 
     /// Associate a dispatcher-issued start with the prepared query.
     ///

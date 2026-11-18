@@ -52,28 +52,6 @@ pub fn parse_keyboard_probe_reply(
     parse_keyboard_probe_payload(payload)
 }
 
-/// Compatibility spelling for [`parse_keyboard_probe_reply`].
-///
-/// # Errors
-///
-/// Returns the same error as [`parse_keyboard_probe_reply`].
-pub fn parse_kitty_keyboard_reply(
-    record: &TerminalInputEvent,
-) -> Result<KeyboardProbeReply, KeyboardProbeError> {
-    parse_keyboard_probe_reply(record)
-}
-
-/// Compatibility spelling for [`parse_keyboard_probe_reply`].
-///
-/// # Errors
-///
-/// Returns the same error as [`parse_keyboard_probe_reply`].
-pub fn parse_keyboard_reply(
-    record: &TerminalInputEvent,
-) -> Result<KeyboardProbeReply, KeyboardProbeError> {
-    parse_keyboard_probe_reply(record)
-}
-
 /// Parse the bounded payload from an already-correlated reply event.
 ///
 /// # Errors
@@ -105,36 +83,8 @@ pub fn parse_keyboard_probe_payload(
     })
 }
 
-/// Compatibility spelling for [`parse_keyboard_probe_payload`].
-///
-/// # Errors
-///
-/// Returns the same bounded parsing error as [`parse_keyboard_probe_payload`].
-pub fn parse_keyboard_probe_reply_payload(
-    payload: &str,
-) -> Result<KeyboardProbeReply, KeyboardProbeError> {
-    parse_keyboard_probe_payload(payload)
-}
-
-/// Compatibility spelling for [`parse_keyboard_probe_payload`].
-///
-/// # Errors
-///
-/// Returns the same bounded parsing error as [`parse_keyboard_probe_payload`].
-pub fn parse_keyboard_reply_payload(
-    payload: &str,
-) -> Result<KeyboardProbeReply, KeyboardProbeError> {
-    parse_keyboard_probe_payload(payload)
-}
-
 /// Return the fixed Kitty keyboard capability query.
 #[must_use]
 pub const fn keyboard_probe_query() -> &'static [u8] {
-    KITTY_KEYBOARD_QUERY
-}
-
-/// Compatibility spelling for [`keyboard_probe_query`].
-#[must_use]
-pub const fn kitty_keyboard_query() -> &'static [u8] {
     KITTY_KEYBOARD_QUERY
 }

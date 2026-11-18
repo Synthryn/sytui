@@ -221,9 +221,6 @@ impl StyleUtilityInterner {
     }
 }
 
-/// Compatibility spelling for the bounded interner.
-pub type UtilityInterner = StyleUtilityInterner;
-
 impl UtilityTokenProvenance {
     pub(crate) fn rich_storage_bytes(&self, measure: crate::RichStyleMeasure) -> Option<usize> {
         crate::vector_bytes(&self.prefixes, measure)

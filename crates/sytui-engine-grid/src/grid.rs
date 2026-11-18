@@ -149,12 +149,6 @@ impl GridTrack {
         Self::size(StyleLength::fraction(weight))
     }
 
-    /// Compatibility spelling for [`Self::fr`].
-    #[must_use]
-    pub const fn fraction(weight: u32) -> Self {
-        Self::fr(weight)
-    }
-
     /// Construct a canonical flex track with explicit grow and shrink data.
     #[must_use]
     pub const fn flex(grow: u32, shrink: u32) -> Self {
@@ -231,12 +225,6 @@ impl GridTrackBox {
     /// Return the quantized width.
     #[must_use]
     pub const fn size(self) -> u32 {
-        self.size
-    }
-
-    /// Compatibility spelling for the quantized width.
-    #[must_use]
-    pub const fn length(self) -> u32 {
         self.size
     }
 }
@@ -497,20 +485,6 @@ impl GridPlanner {
             tracks: boxes,
         })
     }
-
-    /// Alias with the conventional available-size-first argument order.
-    ///
-    /// # Errors
-    ///
-    /// Returns the same validation or arithmetic error as [`Self::plan`].
-    pub fn solve(
-        &self,
-        available: u32,
-        tracks: &[GridTrack],
-        gap: u32,
-    ) -> Result<GridPlan, GridError> {
-        self.plan(tracks, available, gap)
-    }
 }
 
 impl Default for GridPlanner {
@@ -518,15 +492,6 @@ impl Default for GridPlanner {
         Self::new()
     }
 }
-
-/// Compatibility spelling for a planner result.
-pub type GridTrackPlan = GridPlan;
-/// Compatibility spelling for one computed track box.
-pub type GridBox = GridTrackBox;
-/// Compatibility spelling for the explicit track definition.
-pub type GridTrackDefinition = GridTrack;
-/// Compatibility spelling for a planner.
-pub type GridTrackPlanner = GridPlanner;
 
 /// Resolve explicit grid tracks with canonical limits.
 ///

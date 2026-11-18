@@ -87,11 +87,6 @@ impl ChildVtParser {
         self.feed_text_bytes = 0;
     }
 
-    /// Alias for [`Self::reset`].
-    pub fn clear(&mut self) {
-        self.reset();
-    }
-
     /// Feed child output and return typed operations plus bounded diagnostics.
     ///
     /// At most `max_input_bytes` are consumed. Excess bytes are deliberately
@@ -144,10 +139,6 @@ impl ChildVtParser {
         result
     }
 
-    /// Alias for [`Self::end_of_stream`].
-    pub fn finish(&mut self) -> ChildVtFeed {
-        self.end_of_stream()
-    }
     pub(super) fn reset_state(&mut self) {
         self.state = ChildVtParserState::Ground;
         self.sequence_len = 0;

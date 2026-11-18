@@ -42,7 +42,7 @@ fn supported_corpus_survives_one_byte_chunking() {
         chunked.extend(result.operations);
         diagnostics.extend(result.diagnostics);
     }
-    let end = parser.finish();
+    let end = parser.end_of_stream();
     chunked.extend(end.operations);
     diagnostics.extend(end.diagnostics);
 

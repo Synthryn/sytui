@@ -36,12 +36,7 @@ pub enum GraphicsResourceKind {
     Composition,
 }
 
-impl GraphicsResourceKind {
-    /// Compatibility spelling for a static media resource.
-    pub const STATIC_MEDIA: Self = Self::Media;
-    /// Compatibility spelling for a static composition resource.
-    pub const STATIC_COMPOSITION: Self = Self::Composition;
-}
+impl GraphicsResourceKind {}
 
 /// Signed placement translation in terminal-cell coordinates.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -108,12 +103,7 @@ pub enum PlacementTextLayer {
     AboveText,
 }
 
-impl PlacementTextLayer {
-    /// Compatibility spelling for the below-text layer.
-    pub const BELOW_TEXT: Self = Self::BelowText;
-    /// Compatibility spelling for the above-text layer.
-    pub const ABOVE_TEXT: Self = Self::AboveText;
-}
+impl PlacementTextLayer {}
 
 /// Error returned when a graphics resource identity is zero.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

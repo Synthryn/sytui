@@ -19,9 +19,6 @@ pub struct KeyboardProbeReply {
     pub reported_flags: KeyboardFlags,
 }
 
-/// Compatibility spelling for a parsed enhanced-keyboard reply.
-pub type EnhancedKeyboardProbeReply = KeyboardProbeReply;
-
 /// Evidence collected independently for one keyboard generation.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct KeyboardProbeCapabilities {
@@ -59,9 +56,6 @@ pub struct KeyboardProbeCapabilities {
     /// Evidence that a key carried associated committed text.
     pub associated_text: CapabilityEvidenceRecord,
 }
-
-/// Compatibility spelling for callers that use the longer capability name.
-pub type EnhancedKeyboardCapabilities = KeyboardProbeCapabilities;
 
 impl KeyboardProbeCapabilities {
     /// Construct a conservative capability set for `generation`.
@@ -269,22 +263,10 @@ impl KeyboardProbeCapabilities {
         current(self.base_layout_key, self.generation.session())
     }
 
-    /// Alias for [`Self::supports_base_layout_key`].
-    #[must_use]
-    pub fn supports_base_code(&self) -> bool {
-        self.supports_base_layout_key()
-    }
-
     /// Return whether associated committed text was directly observed.
     #[must_use]
     pub fn supports_associated_text(&self) -> bool {
         current(self.associated_text, self.generation.session())
-    }
-
-    /// Alias for [`Self::supports_associated_text`].
-    #[must_use]
-    pub fn supports_text(&self) -> bool {
-        self.supports_associated_text()
     }
 
     pub(super) fn observe_key(&mut self, event: &KeyEvent) {
@@ -377,9 +359,6 @@ impl KeyboardProbeStatus {
     }
 }
 
-/// Compatibility spelling for the enhanced keyboard status.
-pub type EnhancedKeyboardProbeStatus = KeyboardProbeStatus;
-
 /// A keyboard probe lifecycle event uses the shared coordinator event shape.
 pub type KeyboardProbeEvent = ProbeEvent;
 
@@ -401,9 +380,6 @@ impl KeyboardProbeRequest {
         &self.query
     }
 }
-
-/// Compatibility spelling for a prepared enhanced keyboard query.
-pub type EnhancedKeyboardProbeRequest = KeyboardProbeRequest;
 
 /// A dispatcher-issued keyboard probe start.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -428,9 +404,6 @@ impl KeyboardProbeStart {
         }
     }
 }
-
-/// Compatibility spelling for an enhanced keyboard probe start.
-pub type EnhancedKeyboardProbeStart = KeyboardProbeStart;
 
 /// Errors returned by keyboard query parsing and negotiation.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -488,9 +461,6 @@ impl From<ProbeCoordinationError> for KeyboardProbeError {
     }
 }
 
-/// Compatibility spelling for enhanced keyboard query errors.
-pub type EnhancedKeyboardProbeError = KeyboardProbeError;
-
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) enum KeyboardProbeStage {
     Query,
@@ -536,9 +506,6 @@ pub struct EnhancedKeyboardProbe {
     pub(super) incomplete_mode: Option<(ProbeGeneration, KeyboardFlags)>,
     pub(super) restorations: VecDeque<KeyboardModeRestoration>,
 }
-
-/// Compatibility spelling for the passive adapter.
-pub type KeyboardProbe = EnhancedKeyboardProbe;
 
 fn live_evidence(session: u64) -> CapabilityEvidenceRecord {
     CapabilityEvidenceRecord::new(

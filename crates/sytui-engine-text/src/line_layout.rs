@@ -134,20 +134,6 @@ pub fn wrap_text_at<T: AsRef<[u8]>>(
     Ok(wrapping::wrap_clusters(segmented.clusters(), columns, initial_column, profile))
 }
 
-/// Compatibility spelling for callers that name the operation after its
-/// line-break policy.
-///
-/// # Errors
-///
-/// Returns an error when `input` or the requested columns exceed layout bounds.
-pub fn wrap_line_breaks<T: AsRef<[u8]>>(
-    input: T,
-    columns: usize,
-    profile: UnicodeProfile,
-) -> Result<Vec<WrappedLine>, LineLayoutError> {
-    wrap_text(input, columns, profile)
-}
-
 /// Return the longest grapheme-safe prefix that fits one terminal line.
 ///
 /// # Errors

@@ -15,11 +15,11 @@ mod validation;
 
 pub use ids::{
     DEFAULT_TERMINAL_IMAGE_ID, MAX_TERMINAL_IMAGE_ID, MAX_TERMINAL_IMAGE_RESIDENCIES,
-    MAX_TERMINAL_RESIDENCIES, TerminalImageFormat, TerminalImageId, TerminalImageResidencyKey,
+    TerminalImageResidencyKey,
 };
 pub use model::{
-    GraphicsResidencyLedger, TerminalImageResidency, TerminalImageResidencyLedger,
-    TerminalImageResidencyLedgerStats, TerminalImageResidencyState,
+    TerminalImageResidency, TerminalImageResidencyLedger, TerminalImageResidencyLedgerStats,
+    TerminalImageResidencyState,
 };
 pub use validation::{
     TerminalImageResidencyError, TerminalImageResidencyErrorKind, TerminalImageResidencyLimit,

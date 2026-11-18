@@ -84,12 +84,6 @@ impl TransferRoute {
     pub const fn is_supported(self) -> bool {
         matches!(self, Self::Local | Self::Ssh | Self::Multiplexer)
     }
-
-    /// Alias that makes route gating explicit at call sites.
-    #[must_use]
-    pub const fn is_usable(self) -> bool {
-        self.is_supported()
-    }
 }
 
 /// Evidence that identifies the route shared by all transfer media.
@@ -123,11 +117,6 @@ pub enum TransferReplyExpectation {
 }
 
 impl TransferReplyExpectation {
-    /// Compatibility spelling for callers that use the long acknowledgement name.
-    pub const CHUNK_ACKNOWLEDGEMENT: Self = Self::Ack;
-    /// Compatibility spelling for callers that call an acknowledgement an ACK.
-    pub const ACKNOWLEDGEMENT: Self = Self::Ack;
-
     /// Returns whether a reply is required.
     #[must_use]
     pub const fn is_required(self) -> bool {
@@ -242,18 +231,12 @@ impl TransferCapability {
     /// Returns whether this medium is safe to dispatch.
     #[must_use]
     pub const fn is_enabled(self) -> bool {
-        self.route.is_usable()
+        self.route.is_supported()
             && !(matches!(self.route, TransferRoute::Ssh) && self.media.is_local_only())
             && self.route_evidence.enables()
             && self.evidence.enables()
             && self.route_evidence.session_generation == self.evidence.session_generation
             && self.limits.is_valid()
-    }
-
-    /// Alias for callers that ask whether a medium is supported.
-    #[must_use]
-    pub const fn is_supported(self) -> bool {
-        self.is_enabled()
     }
 
     /// Returns whether the medium accepts this complete payload size.
@@ -416,12 +399,6 @@ impl TransferCapabilities {
     #[must_use]
     pub const fn get(self, media: TransferMedia) -> TransferCapability {
         self.media[media.index()]
-    }
-
-    /// Alias for [`Self::get`].
-    #[must_use]
-    pub const fn capability(self, media: TransferMedia) -> TransferCapability {
-        self.get(media)
     }
 
     /// Return a copy that enables the temporary-file medium when `evidence` proves it for this

@@ -170,20 +170,6 @@ impl LayoutAdapter {
         )
     }
 
-    /// Alias emphasizing that only invalidated retained work is recomputed.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the request or retained cache state cannot be solved.
-    pub fn solve_partial(
-        &self,
-        request: &LayoutRequest,
-        layout_cache: &mut LayoutCache,
-        dirty_ids: &[u64],
-    ) -> Result<LayoutResult, LayoutError> {
-        self.solve_incremental(request, layout_cache, dirty_ids)
-    }
-
     /// Validate and solve one request using caller-owned retained cache state.
     pub(crate) fn solve_with_cache(
         &self,

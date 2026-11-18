@@ -35,7 +35,7 @@ fn kitty_cleanup_resize_and_movement_keep_fallbacks_bounded() {
     assert!(contains(resized.as_bytes(), b"a=p"));
     assert_eq!(resized_bridge.placement_count(), 2);
 
-    let disabled = KittyGraphicsCapabilities::disabled(
+    let disabled = KittyProbeCapabilities::disabled(
         ProbeGeneration::new(7, KITTY_ROUTE).expect("generation"),
         TransferRouteEvidence::new(TransferRoute::Unknown, CapabilityEvidenceRecord::unknown(7)),
     );
@@ -65,7 +65,7 @@ fn kitty_cleanup_resize_and_movement_keep_fallbacks_bounded() {
 
 #[test]
 fn kitty_capture_evidence_is_observed_and_unknown_optional_features_fail_closed() {
-    let media_only = KittyGraphicsCapabilities::supported(
+    let media_only = KittyProbeCapabilities::supported(
         ProbeGeneration::new(7, KITTY_ROUTE).expect("generation"),
         TransferRouteEvidence::new(TransferRoute::Local, observed(7)),
     );
@@ -116,7 +116,7 @@ fn kitty_capture_evidence_is_observed_and_unknown_optional_features_fail_closed(
 fn static_profile_keeps_generic_kgp_and_optional_operations_independent() {
     let generation = ProbeGeneration::new(7, KITTY_ROUTE).expect("generation");
     let route = TransferRouteEvidence::new(TransferRoute::Local, observed(7));
-    let generic = KittyGraphicsCapabilities::supported(generation.clone(), route);
+    let generic = KittyProbeCapabilities::supported(generation.clone(), route);
     assert!(generic.supports_media());
     assert!(
         KittyStaticFeature::ALL
@@ -124,7 +124,7 @@ fn static_profile_keeps_generic_kgp_and_optional_operations_independent() {
             .all(|feature| !generic.supports_static_feature(feature))
     );
 
-    let static_graphics = KittyGraphicsCapabilities::supported(generation.clone(), route)
+    let static_graphics = KittyProbeCapabilities::supported(generation.clone(), route)
         .with_static_profile(complete_static_profile(generation.clone()));
     assert!(
         KittyStaticFeature::ALL

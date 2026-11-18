@@ -70,7 +70,7 @@ fn static_kitty_lowering_falls_back_when_any_required_feature_is_missing() {
     }
 
     let generation = ProbeGeneration::new(7, KITTY_ROUTE).expect("generation");
-    let generic_query = KittyGraphicsCapabilities::supported(
+    let generic_query = KittyProbeCapabilities::supported(
         generation,
         TransferRouteEvidence::new(TransferRoute::Local, observed(7)),
     );
@@ -238,7 +238,7 @@ fn kitty_query_formats_chunking_and_ids_use_bounded_protocol_vectors() {
         .expect("image identity");
     assert!(contains(identified.chunks().next().expect("first chunk"), b"i=99"));
 
-    let mut allocator = KittyProbeIdAllocator::new(u32::MAX - 1).expect("allocator");
+    let mut allocator = KittyQueryIdAllocator::new(u32::MAX - 1).expect("allocator");
     assert_eq!(allocator.allocate().expect("first id").get(), u32::MAX - 1);
     assert_eq!(allocator.allocate().expect("second id").get(), u32::MAX);
     allocator.allocate().unwrap_err();

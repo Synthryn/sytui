@@ -135,8 +135,8 @@ pub(super) fn prefixed_source(parent: &UtilityToken, child: &UtilityToken) -> St
     let prefixes = parent
         .prefixes()
         .iter()
-        .map(crate::UtilityVariantPrefix::raw)
-        .chain(child.prefixes().iter().map(crate::UtilityVariantPrefix::raw))
+        .map(crate::UtilityVariantPrefix::as_str)
+        .chain(child.prefixes().iter().map(crate::UtilityVariantPrefix::as_str))
         .collect::<Vec<_>>();
     format!("{}:{}", prefixes.join(":"), child.body())
 }

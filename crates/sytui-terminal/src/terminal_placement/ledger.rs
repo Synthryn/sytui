@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use crate::{CropRect, KittyPlacementId, TerminalImageResidency, TerminalImageResidencyLedger};
+use crate::{CropRect, KittyQueryId, TerminalImageResidency, TerminalImageResidencyLedger};
 
 use super::validation::validate_image;
 use super::{
@@ -20,7 +20,7 @@ pub(super) struct PlacementEntry {
 #[derive(Clone, Debug)]
 pub struct TerminalPlacementLedger {
     pub(super) limits: TerminalPlacementLimits,
-    pub(super) entries: BTreeMap<KittyPlacementId, PlacementEntry>,
+    pub(super) entries: BTreeMap<KittyQueryId, PlacementEntry>,
     pub(super) session_generation: u64,
     pub(super) next_id: u32,
     pub(super) id_exhausted: bool,
@@ -101,7 +101,7 @@ impl TerminalPlacementLedger {
     pub fn lookup(
         &mut self,
         images: &TerminalImageResidencyLedger,
-        placement_id: KittyPlacementId,
+        placement_id: KittyQueryId,
     ) -> Result<TerminalPlacement, TerminalPlacementError> {
         self.invalidate_stale(images);
         let entry = self
@@ -117,7 +117,7 @@ impl TerminalPlacementLedger {
     pub fn contains(
         &mut self,
         images: &TerminalImageResidencyLedger,
-        placement_id: KittyPlacementId,
+        placement_id: KittyQueryId,
     ) -> bool {
         self.invalidate_stale(images);
         self.entries.contains_key(&placement_id)
@@ -166,11 +166,7 @@ impl TerminalPlacementLedger {
         self.entries.is_empty()
     }
 
-    pub(super) fn snapshot(
-        &self,
-        id: KittyPlacementId,
-        entry: PlacementEntry,
-    ) -> TerminalPlacement {
+    pub(super) fn snapshot(&self, id: KittyQueryId, entry: PlacementEntry) -> TerminalPlacement {
         TerminalPlacement {
             id,
             image: entry.image,
@@ -188,11 +184,11 @@ impl TerminalPlacementLedger {
     }
 
     #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
-    pub(super) fn allocate_id(&mut self) -> Result<KittyPlacementId, TerminalPlacementError> {
+    pub(super) fn allocate_id(&mut self) -> Result<KittyQueryId, TerminalPlacementError> {
         if self.id_exhausted {
             return Err(TerminalPlacementError::IdExhausted);
         }
-        let id = KittyPlacementId::new(self.next_id).map_err(|_| {
+        let id = KittyQueryId::new(self.next_id).map_err(|_| {
             self.id_exhausted = true;
             TerminalPlacementError::IdExhausted
         })?;

@@ -69,7 +69,6 @@ pub use io::{
 pub use lifecycle::ChildPty;
 #[cfg(unix)]
 pub use process::PosixChildPtySpawner;
-pub use shutdown::ChildPtySession;
 pub use validation::{
     ChildPtyCommand, ChildPtyError, ChildPtyExit, ChildPtyLimits, ChildPtyOptions, ChildPtyPoll,
     ChildPtySnapshot, ChildPtyState, ChildPtyStopReason,

@@ -356,7 +356,7 @@ impl EngineState {
                         && !name.starts_with("peer-")
                         && parse_local_data_prefix(prefix).is_none()
                 })
-                .map(crate::UtilityVariantPrefix::raw)
+                .map(crate::UtilityVariantPrefix::as_str)
                 .collect::<Vec<_>>();
             if prefixes.is_empty() {
                 active_tokens.push(token.body().to_owned());
@@ -406,7 +406,7 @@ pub(super) fn style_program_values_inner(
             catalog,
             |property| {
                 let computed = program.computed();
-                let value = computed.value(property)?;
+                let value = computed.get(property)?;
                 // A resolver-selected fallback is not an authored semantic token.
                 if matches!(
                     value,

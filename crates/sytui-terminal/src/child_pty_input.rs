@@ -277,11 +277,6 @@ impl ChildPtyInputBridge {
         self.captures.remove(&pointer_id)
     }
 
-    /// Alias for [`Self::release_capture`].
-    pub fn release_pointer(&mut self, pointer_id: u64) -> bool {
-        self.release_capture(pointer_id)
-    }
-
     /// Release all pointer captures held by this route.
     pub fn release_captures(&mut self) {
         self.captures.clear();
@@ -385,21 +380,6 @@ impl ChildPtyInputBridge {
             self.child_identity = None;
         }
         result
-    }
-
-    /// Alias for [`Self::route_change`].
-    ///
-    /// # Errors
-    ///
-    /// Returns the same child termination or cleanup error as
-    /// [`Self::route_change`].
-    pub fn set_route_generation(
-        &mut self,
-        child: &mut ChildPty,
-        session_generation: u64,
-        route_generation: impl Into<String>,
-    ) -> Result<ChildPtySnapshot, ChildPtyInputError> {
-        self.route_change(child, session_generation, route_generation)
     }
 
     /// Forward one parser record after checking generation and focus ownership.
@@ -655,9 +635,6 @@ impl ChildPtyInputBridge {
         Ok(())
     }
 }
-
-/// Alias for callers that use session terminology.
-pub type ChildPtyInputSession = ChildPtyInputBridge;
 
 #[cfg(test)]
 mod tests;

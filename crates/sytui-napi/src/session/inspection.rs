@@ -147,7 +147,7 @@ impl NativeSession {
 
     /// Waits for the exact commit transaction to become drainable, using the
     /// native worker condition variable and a bounded monotonic deadline.
-    /// This compatibility method is intentionally synchronous; production
+    /// This method is intentionally synchronous (headless tests); production
     /// hosts use the wake-driven asynchronous scheduler instead.
     ///
     /// # Errors

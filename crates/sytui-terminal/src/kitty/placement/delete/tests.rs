@@ -47,8 +47,8 @@ fn fixture() -> Fixture {
 
 #[test]
 fn owned_selectors_encode_exact_wire_fields() {
-    let image = KittyImageId::new(9).expect("image id");
-    let placement = KittyPlacementId::new(4).expect("placement id");
+    let image = KittyQueryId::new(9).expect("image id");
+    let placement = KittyQueryId::new(4).expect("placement id");
     let cases = [
         (KittyDeleteRequest::image(image), b"\x1b_Ga=d,i=9,d=i\x1b\\".as_slice()),
         (

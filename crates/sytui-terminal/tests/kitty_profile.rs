@@ -4,13 +4,14 @@ use sytui_terminal::{
     CellDimensions, CompositionCapabilities, CompositionFeature, GeometryConfidence,
     GraphicsCapabilityProfile, GraphicsCompression, GraphicsEncoding, InputCapabilities,
     InputEvent, InputParser, KittyFormat, KittyFrameBridge, KittyFrameGeometry,
-    KittyFramePlacement, KittyFramePlan, KittyFrameResource, KittyGraphicsCapabilities,
-    KittyGraphicsProbe, KittyProbeIdAllocator, KittyProbeReply, KittyQueryId, KittyStackingBounds,
-    KittyStackingEntry, KittyStackingKind, KittyStaticFeature, KittyStaticProfile,
-    KittyTransferFramer, KittyTransferPayload, ProbeGeneration, TerminalColorDepth, TerminalSize,
-    TerminalTextGeometryCapabilities, TransferCapabilityObservation, TransferLimits, TransferMedia,
-    TransferReplyExpectation, TransferRoute, TransferRouteEvidence, WindowPixels,
-    lower_kitty_stacking, parse_kitty_reply, parse_kitty_reply_payload,
+    KittyFramePlacement, KittyFramePlan, KittyFrameResource, KittyGraphicsProbe,
+    KittyProbeCapabilities, KittyProbeReply, KittyQueryId, KittyQueryIdAllocator,
+    KittyStackingBounds, KittyStackingEntry, KittyStackingKind, KittyStaticFeature,
+    KittyStaticProfile, KittyTransferFramer, KittyTransferPayload, ProbeGeneration,
+    TerminalColorDepth, TerminalSize, TerminalTextGeometryCapabilities,
+    TransferCapabilityObservation, TransferLimits, TransferMedia, TransferReplyExpectation,
+    TransferRoute, TransferRouteEvidence, WindowPixels, lower_kitty_stacking, parse_kitty_reply,
+    parse_kitty_reply_payload,
 };
 
 #[path = "kitty_profile/artifact.rs"]

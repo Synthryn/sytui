@@ -21,9 +21,6 @@ pub enum TerminalScreenMode {
     SplitFooter,
 }
 
-/// Compatibility spelling for [`TerminalScreenMode`].
-pub type ScreenMode = TerminalScreenMode;
-
 /// Default footer height for [`TerminalScreenMode::SplitFooter`].
 pub const DEFAULT_SCREEN_FOOTER_HEIGHT: u16 = 12;
 

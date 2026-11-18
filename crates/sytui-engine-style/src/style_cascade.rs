@@ -374,21 +374,6 @@ impl ComputedStyle {
     }
 }
 
-/// Alias emphasizing that a computed style is the cascade result.
-pub type StyleCascadeResult = ComputedStyle;
-
-/// Compatibility spelling for callers that refer to a cascade layer as a
-/// style layer.
-pub type StyleLayer = StyleCascadeLayer;
-
-/// Compatibility spelling for callers that refer to a cascade declaration as
-/// a style declaration.
-pub type StyleDeclaration = StyleCascadeDeclaration;
-
-/// Compatibility spelling for callers that refer to cascade provenance as
-/// style provenance.
-pub type StyleProvenance = StyleCascadeProvenance;
-
 /// Compact resolver over the canonical style catalog.
 #[derive(Debug)]
 pub struct StyleCascade<'a> {
