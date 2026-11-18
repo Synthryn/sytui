@@ -273,6 +273,7 @@ export function truncateChartText(
     }
     return value.slice(0, end);
   } catch {
+    // Measurement is a refinement; code-unit truncation is the safe bound without it.
     return value.slice(0, maximum);
   }
 }
@@ -288,6 +289,7 @@ export function padChartText(
   try {
     used = graphemeMetrics(text).widths.reduce((sum, current) => sum + current, 0);
   } catch {
+    // Same bound as truncation when cells cannot be measured.
     used = text.length;
   }
   return `${text}${" ".repeat(Math.max(0, width - used))}`;

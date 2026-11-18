@@ -822,12 +822,8 @@ export class NativeInteractionRouteBridge {
 
 function parseSession(value: string): bigint | null {
   if (!/^(0|[1-9][0-9]*)$/u.test(value)) return null;
-  try {
-    const parsed = BigInt(value);
-    return parsed <= MAX_UINT64 ? parsed : null;
-  } catch {
-    return null;
-  }
+  const parsed = BigInt(value);
+  return parsed <= MAX_UINT64 ? parsed : null;
 }
 
 function nativeEventTarget(event: SemanticEvent): SemanticEventTarget | null {

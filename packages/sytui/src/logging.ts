@@ -3,6 +3,8 @@ import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { sanitizeSytuiReceiptText } from "./core/diagnostic-text.ts";
 import { environmentValue, logSetting } from "./env/env.ts";
+import { safeErrorName } from "./errors.ts";
+import { isNativeError } from "./native-safe.ts";
 
 export type LogLevel = "error" | "warn" | "info" | "debug" | "trace";
 /** A JSON value a log record may carry; strings are sanitized at any depth. */
@@ -38,6 +40,17 @@ export function logEvent(
   } catch (cause: unknown) {
     return cause instanceof Error ? cause : new Error("diagnostic log write failed");
   }
+}
+
+/** Records a failure the caller degrades past (a fallback was used instead): the error name and own message, never accessors. */
+export function logSuppressedFailure(event: string, error: unknown): void {
+  const message = isNativeError(error)
+    ? (Object.getOwnPropertyDescriptor(error, "message")?.value as unknown)
+    : undefined;
+  logEvent("warn", event, {
+    error: safeErrorName(error),
+    message: typeof message === "string" ? message : "",
+  });
 }
 
 /**

@@ -47,10 +47,6 @@ export interface SelectionInputDecision {
 type Selection = NativeCommitContext["selection"];
 type Reservation = Awaited<ReturnType<ReturnType<typeof terminalPresentationWriter>["reserve"]>>;
 
-function sameSelection(left: Selection, right: Selection): boolean {
-  return isDeepStrictEqual(left, right);
-}
-
 function changedGeometry(
   left: NativeCommitEvidence["geometry"],
   right: NativeCommitEvidence["geometry"],
@@ -404,7 +400,7 @@ export class SelectionPaintCoordinator<State> {
     if (!decision.handled || this.#closed || runtime.failure !== null) return;
     if (owner !== null && host !== undefined)
       recordTerminalSelectionInput(host.app, decision.event, () => this.current(owner));
-    if (sameSelection(selection, this.#lastRequested)) {
+    if (isDeepStrictEqual(selection, this.#lastRequested)) {
       if (
         runtime.selectionDragging?.() === false &&
         runtime.lastNativeCommit?.nativeFrame !== undefined
@@ -559,7 +555,10 @@ export class SelectionPaintCoordinator<State> {
             }),
         });
         const currentSelection = runtime.selection?.();
-        if (this.current(requested.owner) && !sameSelection(currentSelection, ticket.selection)) {
+        if (
+          this.current(requested.owner) &&
+          !isDeepStrictEqual(currentSelection, ticket.selection)
+        ) {
           this.#lastRequested = currentSelection;
           this.#dirty = { owner: requested.owner, selection: currentSelection };
         }

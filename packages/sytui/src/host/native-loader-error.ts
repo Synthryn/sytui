@@ -12,21 +12,26 @@ export class NativeLoaderError extends Error {
   readonly code: NativeLoaderErrorCode;
   readonly artifactPath: string | null;
 
-  constructor(code: NativeLoaderErrorCode, message: string, artifactPath: string | null = null) {
-    super(`${code}: ${message}`);
+  constructor(
+    code: NativeLoaderErrorCode,
+    message: string,
+    artifactPath: string | null = null,
+    cause?: unknown,
+  ) {
+    super(`${code}: ${message}`, cause === undefined ? undefined : { cause });
     this.name = "NativeLoaderError";
     this.code = code;
     this.artifactPath = artifactPath;
-    markNativeLoaderError(this);
+    OWNED_NATIVE_LOADER_ERRORS.add(this);
   }
 }
 
-function markNativeLoaderError(error: NativeLoaderError): void {
-  OWNED_NATIVE_LOADER_ERRORS.add(error);
-}
-
-export function invalidNativeArtifact(message: string, artifactPath: string): NativeLoaderError {
-  return new NativeLoaderError("SYTUI_NATIVE_ARTIFACT_INVALID", message, artifactPath);
+export function invalidNativeArtifact(
+  message: string,
+  artifactPath: string,
+  cause?: unknown,
+): NativeLoaderError {
+  return new NativeLoaderError("SYTUI_NATIVE_ARTIFACT_INVALID", message, artifactPath, cause);
 }
 
 /** Identify errors constructed by this host module, not prototype lookalikes. */

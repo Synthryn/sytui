@@ -272,12 +272,8 @@ export function inputAdmissionsHaveRootEpoch(
 function parseNativeInputWatermark(value: string | bigint): bigint | null {
   const raw = typeof value === "bigint" ? value.toString(10) : value;
   if (!/^(0|[1-9][0-9]*)$/u.test(raw)) return null;
-  try {
-    const parsed = BigInt(raw);
-    return parsed <= MAX_NATIVE_INPUT_WATERMARK ? parsed : null;
-  } catch {
-    return null;
-  }
+  const parsed = BigInt(raw);
+  return parsed <= MAX_NATIVE_INPUT_WATERMARK ? parsed : null;
 }
 
 function isSemanticEventBatch(value: unknown): value is SemanticEventBatch {

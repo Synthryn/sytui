@@ -1,3 +1,4 @@
+import { isAbortSignal } from "../adapters-internals.ts";
 import { validateContractValue, type RouteEvidence } from "../spec/index.ts";
 
 const ESC = 0x1b;
@@ -465,24 +466,6 @@ function isValidContext(
     if (context.privacy !== "public" && context.privacy !== "private") return false;
     if (typeof context.userGesture !== "boolean") return false;
     return context.route === null || isRouteIdentity(context.route);
-  } catch {
-    return false;
-  }
-}
-
-function isAbortSignal(value: unknown): value is AbortSignal {
-  if (typeof value !== "object" || value === null) return false;
-  try {
-    const candidate = value as {
-      readonly aborted?: unknown;
-      readonly addEventListener?: unknown;
-      readonly removeEventListener?: unknown;
-    };
-    return (
-      typeof candidate.aborted === "boolean" &&
-      typeof candidate.addEventListener === "function" &&
-      typeof candidate.removeEventListener === "function"
-    );
   } catch {
     return false;
   }

@@ -1,6 +1,12 @@
 import { decodeSliceMutationCommit } from "../jsx/index.ts";
 import type { ComponentTiming } from "../react/index.ts";
-import { appendLogRecord, logFilePath, type LogLevel, type LogValue } from "../logging.ts";
+import {
+  appendLogRecord,
+  logFilePath,
+  logSuppressedFailure,
+  type LogLevel,
+  type LogValue,
+} from "../logging.ts";
 import { matchesKeyChord, type ResolvedProfile } from "./options.ts";
 import { OverlayStore } from "./overlay-store.ts";
 
@@ -131,7 +137,8 @@ export class FrameProfiler {
     try {
       session.enableCompletionReceipts?.();
       this.#session = session;
-    } catch {
+    } catch (error: unknown) {
+      logSuppressedFailure("sytui.profile.receipts-unavailable", error);
       this.#session = null;
     }
   }
@@ -228,7 +235,8 @@ export class FrameProfiler {
     let receipt: NativePhases | null = null;
     try {
       receipt = this.#session?.completionReceipt?.(transaction) ?? null;
-    } catch {
+    } catch (error: unknown) {
+      logSuppressedFailure("sytui.profile.receipt-failed", error);
       receipt = null;
     }
     // Older transactions never reached the native session (an aborted frame); report them without it.

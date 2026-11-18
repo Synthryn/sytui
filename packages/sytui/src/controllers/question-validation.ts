@@ -92,22 +92,6 @@ export function withInstanceToken(
   });
 }
 
-// Process-wide uniqueness counter for generated token namespaces; carries no app state.
-let tokenNamespaceSequence = 0n;
-
-export function defaultTokenNamespace(): string {
-  const sequence = (tokenNamespaceSequence++).toString(36);
-  return `${sequence}-${globalThis.crypto.randomUUID()}`;
-}
-
-export function safeTokenFactory(factory: () => string): unknown {
-  try {
-    return factory();
-  } catch {
-    return undefined;
-  }
-}
-
 export function hydrationArray<Value>(
   value: readonly Value[] | undefined,
   field: "pending" | "history",

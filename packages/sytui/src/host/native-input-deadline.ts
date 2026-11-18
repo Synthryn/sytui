@@ -96,6 +96,7 @@ export async function settledInput<Value extends Readonly<{ outcome: string }>>(
   try {
     turn = createTurn();
   } catch {
+    // No late-continuation turn is available; the deadline keeps its place.
     return null;
   }
   try {
@@ -108,6 +109,7 @@ export async function settledInput<Value extends Readonly<{ outcome: string }>>(
       turn.expired.then(() => null),
     ]);
   } catch {
+    // The read's own rejection is surfaced by its owner; here a failed read just loses to the deadline.
     return null;
   } finally {
     turn.cancel();

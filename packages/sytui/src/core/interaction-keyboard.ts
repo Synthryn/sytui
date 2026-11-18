@@ -6,6 +6,7 @@ import {
   interactionAdmission,
   type InteractionAdmission,
 } from "./interaction-admission-private.ts";
+import { logSuppressedFailure } from "../logging.ts";
 import { keySignature, normalizeKeyStroke, type CommandRegistry } from "./interaction-commands.ts";
 import {
   type CompositeKeyContract,
@@ -150,7 +151,8 @@ export class KeyboardRouter {
           let eligible: boolean;
           try {
             eligible = definition.contextPredicate(keyboardContext);
-          } catch {
+          } catch (error: unknown) {
+            logSuppressedFailure("sytui.interaction.context-predicate-failed", error);
             continue;
           }
           const current = checkInteractionAdmission(admission);

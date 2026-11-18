@@ -1,5 +1,6 @@
 import { ASYNC_INTERACTION_ABORTED } from "./interaction-lifecycle.ts";
-import type { InteractionResult } from "../core/interaction-shared.ts";
+import { failure, type InteractionResult } from "../core/interaction-shared.ts";
+import { handlerError } from "./interaction-handlers.ts";
 import type { InputMouseEvent, InputEvent } from "./input-types.ts";
 import type { InputInteractionMouseHandler, InputInteractionReceipt } from "./interaction-host.ts";
 
@@ -18,8 +19,8 @@ export function continuePointerDispatch(
   let handled = false;
   try {
     handled = handler(event) === true;
-  } catch {
-    return result;
+  } catch (cause: unknown) {
+    return result.ok ? failure(handlerError("pointer-continuation", cause)) : result;
   }
   if (!result.ok || !handled) return result;
   return Object.freeze({

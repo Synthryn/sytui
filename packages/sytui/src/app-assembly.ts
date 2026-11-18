@@ -1,5 +1,6 @@
 import { createSelectionInputRelay } from "./selection-paint.ts";
 import { createNodeTerminalApp } from "./host/terminal-factory.ts";
+import { streamIsTTY } from "./host/stdio-utils.ts";
 import { normalizeTerminalResourceProfile } from "./host/resource-profile.ts";
 import {
   DEFAULT_TERMINAL_DIMENSIONS,
@@ -218,11 +219,7 @@ export function hasExplicitViewport(
 function configuredTTY(configured: unknown, stream: StdioInputStream | StdioOutputStream): boolean {
   if (configured === true) return true;
   if (configured !== undefined) return false;
-  try {
-    return stream.isTTY === true;
-  } catch {
-    return false;
-  }
+  return streamIsTTY(stream);
 }
 
 export function resolvePublicTerminalPolicy(

@@ -33,6 +33,7 @@ function runtimeGlibcVersion(): string | null {
       ? header.glibcVersionRuntime
       : null;
   } catch {
+    // The diagnostic report is optional (absent on some runtimes); an unknown libc is not an error.
     return null;
   }
 }

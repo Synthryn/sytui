@@ -198,11 +198,7 @@ function isPositiveUint64(value: unknown): value is string {
 
 function isUint64(value: unknown): value is string {
   if (typeof value !== "string" || !/^(0|[1-9]\d{0,19})$/u.test(value)) return false;
-  try {
-    return BigInt(value) <= UINT64_MAX;
-  } catch {
-    return false;
-  }
+  return BigInt(value) <= UINT64_MAX;
 }
 
 function hasAsciiControl(value: string): boolean {

@@ -47,8 +47,9 @@ export function directionOf(locale: string): Direction {
   let parsed: TextInfoLocale;
   try {
     parsed = new Intl.Locale(locale);
-  } catch {
-    return "ltr";
+  } catch (error: unknown) {
+    if (error instanceof RangeError) return "ltr";
+    throw error;
   }
   const info = parsed.getTextInfo?.() ?? parsed.textInfo;
   if (info !== undefined) return info.direction;

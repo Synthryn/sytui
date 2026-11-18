@@ -519,7 +519,7 @@ export class NativeRecoveryFence<TReason> {
     const operation = this.#startRelease(token);
     void operation.then(
       () => this.#finishQueuedRelease(token),
-      (error: unknown) => this.#finishFailedRelease(token, error),
+      (error: unknown) => this.#failReplay(token, error),
     );
   }
 
@@ -728,15 +728,11 @@ export class NativeRecoveryFence<TReason> {
       const operation = this.#startRelease(token);
       void operation.then(
         () => this.#finishQueuedRelease(token),
-        (error: unknown) => this.#finishFailedRelease(token, error),
+        (error: unknown) => this.#failReplay(token, error),
       );
       return;
     }
     this.#finishRelease(token);
-  }
-
-  #finishFailedRelease(token: NativeRecoveryFenceToken, error: unknown): void {
-    this.#failReplay(token, error);
   }
 
   #finishRelease(token: NativeRecoveryFenceToken): void {

@@ -19,8 +19,17 @@ export function nativeTrustRoot(
   let manifestPath: string;
   try {
     manifestPath = realpathSync(createRequire(resolveFrom).resolve(`${name}/package.json`));
-  } catch {
-    return hostRoot;
+  } catch (error: unknown) {
+    // An uninstalled package (or one without a package.json export) means workspace development.
+    const code = error instanceof Error && "code" in error ? error.code : undefined;
+    if (
+      code === "MODULE_NOT_FOUND" ||
+      code === "ERR_PACKAGE_PATH_NOT_EXPORTED" ||
+      code === "ENOENT"
+    ) {
+      return hostRoot;
+    }
+    throw error;
   }
   const root = dirname(manifestPath);
   if (!existsSync(join(root, "native-artifacts.json"))) return hostRoot;

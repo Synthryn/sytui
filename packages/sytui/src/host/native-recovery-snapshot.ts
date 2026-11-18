@@ -22,7 +22,6 @@ const OBJECT_GET_OWN_PROPERTY_DESCRIPTOR: (
 ) => PropertyDescriptor | undefined = Object.getOwnPropertyDescriptor;
 const REFLECT_APPLY = Reflect.apply;
 const REFLECT_GET_PROTOTYPE_OF = Reflect.getPrototypeOf;
-const OBJECT_GET_PROTOTYPE_OF = (value: object): object | null => REFLECT_GET_PROTOTYPE_OF(value);
 const OBJECT_PROTOTYPE = Object.prototype;
 const OBJECT_SET_PROTOTYPE_OF = Object.setPrototypeOf;
 const REFLECT_OWN_KEYS = Reflect.ownKeys;
@@ -41,7 +40,7 @@ const SNAPSHOT_NODE_BYTES = 16;
 const SNAPSHOT_SCALAR_BYTES = 8;
 const MAX_NATIVE_RECOVERY_BIGINT = (1n << 64n) - 1n;
 
-const TYPED_ARRAY_PROTOTYPE = OBJECT_GET_PROTOTYPE_OF(UINT8_ARRAY_PROTOTYPE) ?? OBJECT_PROTOTYPE;
+const TYPED_ARRAY_PROTOTYPE = REFLECT_GET_PROTOTYPE_OF(UINT8_ARRAY_PROTOTYPE) ?? OBJECT_PROTOTYPE;
 const TYPED_ARRAY_BYTE_LENGTH_DESCRIPTOR = OBJECT_GET_OWN_PROPERTY_DESCRIPTOR(
   TYPED_ARRAY_PROTOTYPE,
   "byteLength",
@@ -395,7 +394,7 @@ function isPlainRecord(value: unknown): value is object {
   if (value === null || typeof value !== "object" || NODE_TYPES_IS_PROXY(value)) return false;
   if (ARRAY_IS_ARRAY(value)) return false;
   try {
-    const prototype = OBJECT_GET_PROTOTYPE_OF(value);
+    const prototype = REFLECT_GET_PROTOTYPE_OF(value);
     return prototype === OBJECT_PROTOTYPE || prototype === null;
   } catch {
     return false;
@@ -514,7 +513,7 @@ function cloneImmutableValue(
     seen.set(value, clone);
     return clone;
   }
-  const prototype = OBJECT_GET_PROTOTYPE_OF(value);
+  const prototype = REFLECT_GET_PROTOTYPE_OF(value);
   if (ARRAY_IS_ARRAY(value)) {
     if (prototype !== ARRAY_PROTOTYPE) {
       throw new TypeError("native recovery snapshot array prototype is invalid");

@@ -25,7 +25,7 @@ import type {
 import { snapshotNativeCommitSubmission } from "./native-recovery-snapshot.ts";
 import { snapshotNativeMotionIntents } from "./native-motion-intent-snapshot.ts";
 import type { NativeRenderFeedbackLoop } from "./native-render-feedback.ts";
-import { isNativeUint8Array } from "./native-safe.ts";
+import { isNativeUint8Array } from "../native-safe.ts";
 
 export interface NativeOrchestratorSourceChange {
   readonly kind: "controller" | "local-action" | "source" | "stream";

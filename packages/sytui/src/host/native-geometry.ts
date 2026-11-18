@@ -160,9 +160,8 @@ function nativeGeometryArray(
   let lengthDescriptor: PropertyDescriptor | undefined;
   try {
     lengthDescriptor = Object.getOwnPropertyDescriptor(value, "length");
-  } catch {
-    // The artifact failure names the unreadable member; the hostile object's own error adds nothing.
-    throw fail(`the artifact returned ${label} with an unreadable length`, artifactPath);
+  } catch (error: unknown) {
+    throw fail(`the artifact returned ${label} with an unreadable length`, artifactPath, error);
   }
   const lengthValue: unknown = lengthDescriptor?.value;
   if (
@@ -178,9 +177,8 @@ function nativeGeometryArray(
   let keys: PropertyKey[];
   try {
     keys = Reflect.ownKeys(value);
-  } catch {
-    // The artifact failure names the unreadable member; the hostile object's own error adds nothing.
-    throw fail(`the artifact returned ${label} with unreadable metadata`, artifactPath);
+  } catch (error: unknown) {
+    throw fail(`the artifact returned ${label} with unreadable metadata`, artifactPath, error);
   }
   if (keys.length !== lengthValue + 1) {
     throw fail(`the artifact returned ${label} that was sparse or accessor-backed`, artifactPath);
@@ -191,9 +189,8 @@ function nativeGeometryArray(
     let descriptor: PropertyDescriptor | undefined;
     try {
       descriptor = Object.getOwnPropertyDescriptor(value, String(index));
-    } catch {
-      // The artifact failure names the unreadable member; the hostile object's own error adds nothing.
-      throw fail(`the artifact returned ${label} with unreadable entries`, artifactPath);
+    } catch (error: unknown) {
+      throw fail(`the artifact returned ${label} with unreadable entries`, artifactPath, error);
     }
     if (descriptor === undefined || !("value" in descriptor) || !descriptor.enumerable) {
       throw fail(`the artifact returned ${label} that was sparse or accessor-backed`, artifactPath);
@@ -708,7 +705,11 @@ function nativeGeometryPlacement(
   });
 }
 
-export type NativeGeometryFailure = (message: string, artifactPath: string) => Error;
+export type NativeGeometryFailure = (
+  message: string,
+  artifactPath: string,
+  cause?: unknown,
+) => Error;
 
 interface NativeGeometryEnvelope {
   readonly geometryHash: string;

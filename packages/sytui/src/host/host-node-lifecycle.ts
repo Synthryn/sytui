@@ -124,6 +124,7 @@ export class NodeTerminalHostLifecycle {
         return;
       }
     } catch {
+      // A failed primed read stays retained for its consumer, which reports it; probing stops here.
       return;
     }
     if (

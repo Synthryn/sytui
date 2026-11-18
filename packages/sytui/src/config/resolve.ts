@@ -25,8 +25,9 @@ export function localeFromSystem(env: Environment): string | undefined {
     if (tag === "C" || tag === "POSIX") return undefined;
     try {
       return Intl.getCanonicalLocales(tag)[0];
-    } catch {
-      return undefined;
+    } catch (error: unknown) {
+      if (error instanceof RangeError) return undefined;
+      throw error;
     }
   }
   return undefined;

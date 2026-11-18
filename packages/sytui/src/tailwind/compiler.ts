@@ -2,6 +2,7 @@
  * Official Tailwind v4 compiler -> contract records. The only CSS semantics here are the official
  * `compile()` output; no scanner, no preflight, no terminal resolution.
  */
+import { logSuppressedFailure } from "../logging.ts";
 import { at } from "../runtime/indexed.ts";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -425,7 +426,9 @@ class Session implements TailwindCompiler {
   private async prepareSpare(): Promise<void> {
     try {
       this.spareReady = await compile(this.source);
-    } catch {
+    } catch (error: unknown) {
+      // The live compiler keeps serving; the next rebuild retries the spare.
+      logSuppressedFailure("sytui.tailwind.spare-failed", error);
       this.spare = undefined;
     }
   }

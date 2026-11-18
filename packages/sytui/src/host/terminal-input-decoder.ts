@@ -102,19 +102,19 @@ export class TerminalInputDecoder {
   }
 
   advance(atMs: number): readonly InputEvent[] {
-    return this.#events(this.#native.advance(this.#time(atMs)));
+    return nativeParserEvents(this.#native.advance(this.#time(atMs)));
   }
 
   eof(atMs?: number): readonly InputEvent[] {
-    return this.#events(this.#native.eof(this.#time(atMs)));
+    return nativeParserEvents(this.#native.eof(this.#time(atMs)));
   }
 
   resize(columns: number, rows: number, atMs?: number): readonly InputEvent[] {
-    return this.#events(this.#native.resize(columns, rows, this.#time(atMs)));
+    return nativeParserEvents(this.#native.resize(columns, rows, this.#time(atMs)));
   }
 
   signal(signal: InputSignal, atMs?: number): readonly InputEvent[] {
-    return this.#events(this.#native.signal(signal, this.#time(atMs)));
+    return nativeParserEvents(this.#native.signal(signal, this.#time(atMs)));
   }
 
   compositionStart(preedit = "", cursor = 0, atMs?: number): readonly InputEvent[] {
@@ -137,7 +137,7 @@ export class TerminalInputDecoder {
     routeGeneration: string,
     options: Readonly<{ readonly atMs?: number }> = {},
   ): readonly InputEvent[] {
-    return this.#events(this.#native.beginRoute(routeGeneration, this.#time(options.atMs)));
+    return nativeParserEvents(this.#native.beginRoute(routeGeneration, this.#time(options.atMs)));
   }
 
   reset(): void {
@@ -150,11 +150,7 @@ export class TerminalInputDecoder {
     cursor: number,
     atMs: number | undefined,
   ): readonly InputEvent[] {
-    return this.#events(this.#native.composition(phase, preedit, cursor, this.#time(atMs)));
-  }
-
-  #events(raw: unknown): readonly InputEvent[] {
-    return nativeParserEvents(raw);
+    return nativeParserEvents(this.#native.composition(phase, preedit, cursor, this.#time(atMs)));
   }
 
   /** Timestamps default to the last one seen; a backwards value is the native parser's to reject. */

@@ -1,3 +1,4 @@
+import { isAbortSignal } from "../adapters-internals.ts";
 import {
   clipboardFailure,
   success,
@@ -238,24 +239,6 @@ export function sanitizeClipboardText(
       removedControls,
     }),
   );
-}
-
-function isAbortSignal(value: unknown): value is AbortSignal {
-  if (typeof value !== "object" || value === null) return false;
-  try {
-    const candidate = value as {
-      readonly aborted?: unknown;
-      readonly addEventListener?: unknown;
-      readonly removeEventListener?: unknown;
-    };
-    return (
-      typeof candidate.aborted === "boolean" &&
-      typeof candidate.addEventListener === "function" &&
-      typeof candidate.removeEventListener === "function"
-    );
-  } catch {
-    return false;
-  }
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

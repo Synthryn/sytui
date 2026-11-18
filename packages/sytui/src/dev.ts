@@ -84,21 +84,28 @@ interface EsbuildApi {
   readonly build: (options: Record<string, unknown>) => Promise<void>;
 }
 
+/** Resolves an optional dependency from `base`; only "not installed" is null, other failures throw. */
+function resolveOptional(base: string, name: string): string | null {
+  try {
+    return createRequire(base).resolve(name);
+  } catch (error: unknown) {
+    if (isRecord(error) && error.code === "MODULE_NOT_FOUND") return null;
+    throw error;
+  }
+}
+
 async function loadEsbuild(directory: string): Promise<EsbuildApi | null> {
   for (const base of [join(directory, "noop.js"), import.meta.url]) {
-    try {
-      const path = createRequire(base).resolve("esbuild");
-      // Optional, runtime-resolved dependency: esbuild is not a dependency of sytui.
-      const loaded: unknown = await import(pathToFileURL(path).href);
-      const api = isRecord(loaded) && isRecord(loaded.default) ? loaded.default : loaded;
-      if (isRecord(api) && typeof api.build === "function") {
-        const build = api.build;
-        return {
-          build: async (options) => void (await Reflect.apply(build, api, [options])),
-        };
-      }
-    } catch {
-      // Try the next resolution root.
+    const path = resolveOptional(base, "esbuild");
+    if (path === null) continue;
+    // Optional, runtime-resolved dependency: esbuild is not a dependency of sytui.
+    const loaded: unknown = await import(pathToFileURL(path).href);
+    const api = isRecord(loaded) && isRecord(loaded.default) ? loaded.default : loaded;
+    if (isRecord(api) && typeof api.build === "function") {
+      const build = api.build;
+      return {
+        build: async (options) => void (await Reflect.apply(build, api, [options])),
+      };
     }
   }
   return null;
@@ -129,12 +136,7 @@ function isText(value: unknown): value is { readonly text: string } {
 }
 
 function devtoolsAvailable(directory: string): boolean {
-  try {
-    createRequire(join(directory, "noop.js")).resolve("react-devtools-core");
-    return true;
-  } catch {
-    return false;
-  }
+  return resolveOptional(join(directory, "noop.js"), "react-devtools-core") !== null;
 }
 
 const DEVTOOLS_PRELOAD = (

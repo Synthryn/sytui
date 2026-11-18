@@ -5,11 +5,7 @@ import {
   subscribeAcceptedRenderPublication,
   type RenderPublicationAttempt,
 } from "./host/render-publication-private.ts";
-import type {
-  NativeInteractionRouteBridge,
-  NativeOrchestrator,
-  NativeSessionHandle,
-} from "./host/index.ts";
+import type { NativeInteractionRouteBridge, NativeOrchestrator } from "./host/index.ts";
 import type { NativeRootCommit } from "./native-root.ts";
 import { nativeError } from "./native-output-boundary.ts";
 import {
@@ -62,6 +58,7 @@ import {
   rememberAbortedRootEpoch,
 } from "./native-facade-root-support.ts";
 import { startNativeFacade } from "./native-facade-start.ts";
+import { nativeMouseModeRestoreConfirmed } from "./native-session-lease.ts";
 import { assertNativeFacadeRuntimeHealthy } from "./native-facade-validation.ts";
 import { applyNativeFacadeViewport } from "./native-facade-resize.ts";
 import type { NativeFacadeRuntime } from "./native-facade-construction.ts";
@@ -174,7 +171,7 @@ export class NativeFacadeOperations<State> {
     try {
       applyNativeFacadeViewport(runtime, columns, rows);
     } catch (error: unknown) {
-      this.recordError(error);
+      this.#runtime.recordError(error);
       throw nativeError(error);
     }
   }
@@ -324,8 +321,8 @@ export class NativeFacadeOperations<State> {
       setOrchestrator: (orchestrator) => (runtime.orchestrator = orchestrator),
       setRemoveInputIngress: (remove) => (runtime.removeInputIngress = remove),
       requestReconcile: (source) => runtime.notifySourceCommit?.(source),
-      recordError: (error) => this.recordError(error),
-      recordRecoverableOutputError: (error) => this.recordRecoverableOutputError(error),
+      recordError: (error) => this.#runtime.recordError(error),
+      recordRecoverableOutputError: (error) => this.#runtime.recordRecoverableOutputError(error),
       disposeNow: () => this.disposeNow(),
       disposeRequested: () => runtime.disposeRequested,
       takeTerminalDisposalPending: () => {
@@ -442,7 +439,7 @@ export class NativeFacadeOperations<State> {
                 runtime.session = null;
               }
             },
-            recordError: (error) => this.recordError(error),
+            recordError: (error) => this.#runtime.recordError(error),
           },
           failures,
         ),
@@ -455,7 +452,7 @@ export class NativeFacadeOperations<State> {
         }
       },
       inputIngressHost: runtime.inputIngressHost,
-      onError: (error: unknown) => this.recordError(error),
+      onError: (error: unknown) => this.#runtime.recordError(error),
       outputFailure: () => runtime.output.failure,
       outputTail: () => runtime.output.tail,
       ...(releaseNativeMouseModeLease === null
@@ -469,7 +466,7 @@ export class NativeFacadeOperations<State> {
             },
           }),
       rejectPendingNativeInput: () =>
-        this.rejectPendingNativeInput(new Error("native facade bridge is disposing")),
+        this.#runtime.rejectPendingNativeInput(new Error("native facade bridge is disposing")),
       routeBridge: nativeRouteBridge,
       onDisposalComplete: () => setNativeFacadeDisposalStatus(this.#owner, "complete"),
       onDisposalFailed: () => setNativeFacadeDisposalStatus(this.#owner, "failed"),
@@ -497,11 +494,11 @@ export class NativeFacadeOperations<State> {
       reconciler: nativeReconciler,
       session: runtime.sessionOwnership === "app" ? session : null,
       disposeSource: () => runtime.sourceBoundary.dispose(),
-      onError: (error: unknown) => this.recordError(error),
+      onError: (error: unknown) => this.#runtime.recordError(error),
       onFailure: (routeSettled) =>
         setNativeFacadeDisposalStatus(this.#owner, routeSettled ? "failed" : "uncertain"),
       onRouteSettled: (error: unknown) => {
-        if (error !== null) this.recordError(error);
+        if (error !== null) this.#runtime.recordError(error);
       },
       onStatus: (status) => {
         const completed = status === "complete" && runtime.nativeMouseModeLeaseRelease === null;
@@ -620,7 +617,7 @@ export class NativeFacadeOperations<State> {
       cancelledCorrelations: runtime.cancelledNativeRootCorrelations,
       pendingCommitQueue: runtime.pendingCommitQueue,
       pendingNativePublications: runtime.pendingNativePublications,
-      recordError: (error) => this.recordError(error),
+      recordError: (error) => this.#runtime.recordError(error),
       removeNativeOutputRootEpoch: (rootEpoch) => runtime.output.removeRootEpoch(rootEpoch),
       requestBackgroundDrain: () => this.requestBackgroundDrain(),
       setAppliedRootEpoch: (epoch) => void (runtime.appliedRootEpoch = epoch),
@@ -741,7 +738,7 @@ export class NativeFacadeOperations<State> {
       )
     )
       return;
-    this.recordError(error);
+    this.#runtime.recordError(error);
   }
 
   private retirePublicationObservers(): void {
@@ -766,11 +763,11 @@ export class NativeFacadeOperations<State> {
           runtime.committedRootEpoch,
           (evidence) => this.#capabilities.setLastNativeCommit(evidence),
           () => this.#capabilities.nativeCommitAuthority(),
-          (error) => this.recordError(error),
+          (error) => this.#runtime.recordError(error),
         ),
       assertHealthy: () =>
         assertNativeFacadeHealthy(runtime.failure, runtime.orchestrator?.lastError),
-      recordError: (error) => this.recordError(error),
+      recordError: (error) => this.#runtime.recordError(error),
     });
   }
 
@@ -795,28 +792,7 @@ export class NativeFacadeOperations<State> {
       setRunning: (running) => (runtime.backgroundRunning = running),
       drain: () => this.drainAfterNativeIdle(),
       setTail: (tail) => void (runtime.backgroundTail = tail),
-      recordError: (error) => this.recordError(error),
+      recordError: (error) => this.#runtime.recordError(error),
     });
-  }
-
-  private recordError(error: unknown): void {
-    this.#runtime.recordError(error);
-  }
-
-  private recordRecoverableOutputError(error: unknown): void {
-    this.#runtime.recordRecoverableOutputError(error);
-  }
-
-  private rejectPendingNativeInput(error: unknown): void {
-    this.#runtime.rejectPendingNativeInput(error);
-  }
-}
-
-function nativeMouseModeRestoreConfirmed(session: NativeSessionHandle | null): boolean {
-  if (session === null) return false;
-  try {
-    return session.mouseModeRestoreStatus?.call(session) === "ConfirmedRestored";
-  } catch {
-    return false;
   }
 }

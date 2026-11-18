@@ -5,6 +5,7 @@ import {
   type KeyStroke,
   type PointerEventMetadata,
 } from "../core/interaction-shared.ts";
+import { safeErrorName } from "../errors.ts";
 import { isSafeHyperlinkUri } from "../core/link-policy.ts";
 import { normalizeKeyStroke } from "../core/interaction-commands-normalization.ts";
 import type { ActionBinding, SceneSnapshot } from "../spec/index.ts";
@@ -15,7 +16,6 @@ export const MAX_ACTION_LEASES = 4_096;
 const COMMAND_PATTERN = /^[A-Za-z0-9@][A-Za-z0-9@._:+/-]{0,127}$/u;
 /** Keep link labels bounded before they enter an app-owned opener. */
 export const MAX_ACTION_LINK_DISPLAY_LENGTH = 4_096;
-const MAX_ERROR_NAME_LENGTH = 128;
 
 export interface UIActionContext {
   readonly nodeId: string;
@@ -720,48 +720,6 @@ function describeCause(cause: unknown): string {
     return "<unreadable error>";
   }
   return `<${safeErrorName(cause)}>`;
-}
-
-function safeErrorName(cause: unknown): string {
-  if (cause === null) return "null";
-  if (typeof cause !== "object" && typeof cause !== "function") return typeof cause;
-  let current: object | null = cause;
-  for (let depth = 0; depth < 8 && current !== null; depth += 1) {
-    let descriptor: PropertyDescriptor | undefined;
-    try {
-      descriptor = Object.getOwnPropertyDescriptor(current, "name");
-    } catch {
-      return "Error";
-    }
-    if (descriptor !== undefined) {
-      if ("value" in descriptor && typeof descriptor.value === "string") {
-        return boundedErrorName(descriptor.value);
-      }
-      if (descriptor.get !== undefined || descriptor.set !== undefined) return "Error";
-    }
-    try {
-      current = Reflect.getPrototypeOf(current);
-    } catch {
-      return "Error";
-    }
-  }
-  return "Error";
-}
-
-function boundedErrorName(value: string): string {
-  if (value.length === 0 || value.length > MAX_ERROR_NAME_LENGTH) return "Error";
-  for (let index = 0; index < value.length; index += 1) {
-    const code = value.charCodeAt(index);
-    const asciiWord =
-      (code >= 0x30 && code <= 0x39) ||
-      (code >= 0x41 && code <= 0x5a) ||
-      (code >= 0x61 && code <= 0x7a) ||
-      code === 0x2e ||
-      code === 0x2d ||
-      code === 0x5f;
-    if (!asciiWord) return "Error";
-  }
-  return value;
 }
 
 class ActionInputError extends Error {

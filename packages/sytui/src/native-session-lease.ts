@@ -140,3 +140,13 @@ export function markNativeSessionHostClosed(owner: object): void {
   HOST_CLOSED.add(owner);
   releaseNativeSessionLease(owner);
 }
+
+/** Whether the native session reports its mouse mode as confirmed restored; an unreadable status is "not confirmed". */
+export function nativeMouseModeRestoreConfirmed(session: NativeSessionHandle | null): boolean {
+  if (session === null) return false;
+  try {
+    return session.mouseModeRestoreStatus?.call(session) === "ConfirmedRestored";
+  } catch {
+    return false;
+  }
+}

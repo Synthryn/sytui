@@ -400,6 +400,7 @@ function resolvedTargetAllowance(
       return undefined;
     }
   } catch {
+    // An unparseable node id grants no earlier-commit allowance; the record fails closed.
     return undefined;
   }
   return (commit) => unchanged(commit, nodes);

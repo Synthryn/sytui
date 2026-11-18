@@ -390,8 +390,9 @@ export function decodeProgramRecord(bytes: Uint8Array): ProgramRecord {
     const b = take(count(RECORD_LIMITS.textBytes));
     try {
       return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(b);
-    } catch {
-      return fail("tailwind_record.value");
+    } catch (error: unknown) {
+      if (error instanceof TypeError) return fail("tailwind_record.value");
+      throw error;
     }
   };
   const boolean = (): boolean => {

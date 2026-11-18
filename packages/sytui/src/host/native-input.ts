@@ -17,7 +17,7 @@ import type {
   InputResizeEvent,
   InputTextEvent,
 } from "./input-types.ts";
-import { isNativeUint8Array } from "./native-safe.ts";
+import { isNativeUint8Array } from "../native-safe.ts";
 import { attachNativeRecordHitTest, nativeInputOffset } from "./native-input-private.ts";
 
 type NativeArtifactInvalid = (message: string, artifactPath: string) => Error;
@@ -330,12 +330,7 @@ function hitTestTarget(
   const parse = (candidate: string, field: string): bigint => {
     if (!/^[1-9][0-9]*$/u.test(candidate))
       throw invalid(`the artifact returned an invalid native hit ${label} ${field}`, artifactPath);
-    try {
-      return BigInt(candidate);
-    } catch {
-      // BigInt's SyntaxError only restates the invalid digits the artifact error already reports.
-      throw invalid(`the artifact returned an invalid native hit ${label} ${field}`, artifactPath);
-    }
+    return BigInt(candidate);
   };
   return {
     session: parse(target.session, "session"),
@@ -354,13 +349,7 @@ export function canonicalUint64(
   const invalidValue = `the artifact returned an invalid ${subject} ${label}`;
   const outOfRange = `the artifact returned an out-of-range ${subject} ${label}`;
   if (!/^(0|[1-9][0-9]*)$/u.test(value)) throw invalid(invalidValue, artifactPath);
-  let parsed: bigint;
-  try {
-    parsed = BigInt(value);
-  } catch {
-    // BigInt's SyntaxError only restates the invalid digits the artifact error already reports.
-    throw invalid(invalidValue, artifactPath);
-  }
+  const parsed = BigInt(value);
   if (parsed > (1n << 64n) - 1n) throw invalid(outOfRange, artifactPath);
   return parsed.toString(10);
 }

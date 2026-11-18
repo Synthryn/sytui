@@ -87,6 +87,23 @@ export function namespacedToken(
   return `${source.slice(0, sourceLength)}-${marker}`;
 }
 
+// Process-wide uniqueness counter for generated token namespaces; carries no app state.
+let tokenNamespaceSequence = 0n;
+
+export function defaultTokenNamespace(): string {
+  const sequence = (tokenNamespaceSequence++).toString(36);
+  return `${sequence}-${globalThis.crypto.randomUUID()}`;
+}
+
+/** A throwing token factory falls back to the generated namespace token, so the queue keeps accepting requests. */
+export function safeTokenFactory(factory: () => string): unknown {
+  try {
+    return factory();
+  } catch {
+    return undefined;
+  }
+}
+
 export function mintInstanceToken(options: InstanceTokenOptions): string {
   for (let attempt = 0; attempt < 32; attempt += 1) {
     const token = namespacedToken(

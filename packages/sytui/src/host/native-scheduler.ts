@@ -52,7 +52,7 @@ export class NativeSliceScheduler {
     this.#queue = new NativeSliceSchedulerQueue(this.#state, {
       reportEventError: (error, event) => this.#reportEventError(error, event),
       reportInputError: (error) => this.#reportInputError(error),
-      failTerminal: (error) => this.#failTerminal(error),
+      failTerminal: (error) => this.#lifecycle.failTerminal(error),
     });
     this.#state.session.setWakeHandler(() => {
       if (this.#state.closed) return;
@@ -144,10 +144,6 @@ export class NativeSliceScheduler {
   /** Await active semantic routing before releasing the native session. */
   disposeAsync(): Promise<void> {
     return this.#lifecycle.disposeAsync();
-  }
-
-  #failTerminal(error: unknown): void {
-    this.#lifecycle.failTerminal(error);
   }
 
   #scheduleFollowup(): void {

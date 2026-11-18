@@ -6,7 +6,11 @@ import {
   type ClipboardRoute,
   type ClipboardWriteReceipt,
 } from "./controllers/index.ts";
-import { SytuiAppError as SytuiAppErrorClass, type SytuiAppError } from "./errors.ts";
+import {
+  safeErrorName,
+  SytuiAppError as SytuiAppErrorClass,
+  type SytuiAppError,
+} from "./errors.ts";
 
 const MAX_PUBLIC_CLIPBOARD_TEXT_LENGTH = 65_536;
 const MAX_PUBLIC_CLIPBOARD_ERROR_TEXT_LENGTH = 256;
@@ -99,12 +103,13 @@ export async function invokeClipboardRead(
   let result: unknown;
   try {
     result = await method.call(capability.owner, options);
-  } catch {
-    // Clipboard capability errors can carry clipboard contents, so they never reach the public error.
+  } catch (error: unknown) {
+    // Capability errors can carry clipboard contents: only the bounded error name reaches the public error.
     throw clipboardInputFailure(
       "a non-throwing clipboard read capability",
       "clipboard read capability threw",
       "return a typed clipboard read result",
+      error,
     );
   }
   const validated = validateClipboardResult(result, "read-text", validateClipboardReadReceipt);
@@ -121,12 +126,13 @@ export async function invokeClipboardWrite(
   let result: unknown;
   try {
     result = await method.call(capability.owner, text, options);
-  } catch {
-    // Clipboard capability errors can carry clipboard contents, so they never reach the public error.
+  } catch (error: unknown) {
+    // Capability errors can carry clipboard contents: only the bounded error name reaches the public error.
     throw clipboardInputFailure(
       "a non-throwing clipboard write capability",
       "clipboard write capability threw",
       "return a typed clipboard write result",
+      error,
     );
   }
   const validated = validateClipboardResult(result, "write-text", (receipt) =>
@@ -334,19 +340,16 @@ export function normalizePublicClipboardRoute(value: unknown): ClipboardRoute | 
   ) {
     return null;
   }
-  try {
-    if (BigInt(routeGeneration) > UINT64_MAX) return null;
-  } catch {
-    return null;
-  }
+  if (BigInt(routeGeneration) > UINT64_MAX) return null;
   return Object.freeze({ routeId, routeGeneration });
 }
 
-export function malformedClipboardCapabilityFailure(): SytuiAppError {
+export function malformedClipboardCapabilityFailure(thrown?: unknown): SytuiAppError {
   return clipboardInputFailure(
     "a structurally valid clipboard capability",
     "malformed clipboard capability",
     "provide callable readText/writeText methods and a valid route",
+    thrown,
   );
 }
 
@@ -366,11 +369,13 @@ export function clipboardInputFailure(
   expected: string,
   received: string,
   remedy: string,
+  thrown?: unknown,
 ): SytuiAppError {
+  const detail = thrown === undefined ? "" : `; threw ${safeErrorName(thrown)}`;
   return new SytuiAppErrorClass({
     code: "SYTUI_APP_INPUT_FAILURE",
     message: received,
     remedy,
-    cause: `expected ${expected}; received ${received}`,
+    cause: `expected ${expected}; received ${received}${detail}`,
   });
 }

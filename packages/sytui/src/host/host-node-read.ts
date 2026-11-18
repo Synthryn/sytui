@@ -653,6 +653,7 @@ export class NodeHostReader {
         try {
           timer.cancel();
         } catch {
+          // Cancelling is best effort; the timer has either fired or been released already.
           return;
         }
       },

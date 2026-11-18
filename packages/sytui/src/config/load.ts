@@ -19,13 +19,23 @@ const TYPESCRIPT_LOAD_CODES = new Set([
   "ERR_UNSUPPORTED_NODE_MODULES_TYPE_STRIPPING",
 ]);
 
+/** A path that does not exist (or has a non-directory parent) is an expected entry state; other I/O errors are not. */
+function isMissingPath(error: unknown): boolean {
+  return (
+    error instanceof Error &&
+    "code" in error &&
+    (error.code === "ENOENT" || error.code === "ENOTDIR")
+  );
+}
+
 /** The nearest directory holding a `package.json`, walking up from `entry`; `cwd` when there is none. */
 export function findProjectRoot(entry: string | undefined, cwd: string): string {
   if (entry !== undefined) {
     let directory: string;
     try {
       directory = dirname(realpathSync(resolve(cwd, entry)));
-    } catch {
+    } catch (error: unknown) {
+      if (!isMissingPath(error)) throw error;
       directory = dirname(resolve(cwd, entry));
     }
     for (;;) {

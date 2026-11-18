@@ -249,11 +249,7 @@ function validateCommitEvidence(
 
 function parseDecimal(value: string): bigint | null {
   if (!/^(0|[1-9][0-9]*)$/u.test(value)) return null;
-  try {
-    return BigInt(value);
-  } catch {
-    return null;
-  }
+  return BigInt(value);
 }
 
 interface CheckedTarget {

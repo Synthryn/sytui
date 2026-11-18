@@ -10,6 +10,7 @@ import type {
 import type { UnicodeProfileId } from "../core/unicode-profile.ts";
 import type { ContractResult } from "../spec/index.ts";
 
+import { logSuppressedFailure } from "../logging.ts";
 import { createElement, createViewportElement } from "./elements.ts";
 import { nativeAdmissionFor, type NativeSurfaceAdmission } from "./native-admission.ts";
 import { UIInputError } from "./shared.ts";
@@ -254,7 +255,8 @@ function mountedDescriptor<Slot>(
   let result: ContractResult<CustomSurfaceSnapshot> | undefined;
   try {
     result = (authority ?? options.nativeAdmission)?.(descriptor);
-  } catch {
+  } catch (error: unknown) {
+    logSuppressedFailure("sytui.custom-surface.admission-failed", error);
     result = undefined;
   }
   if (result?.ok && result.value.status === "rendered") {

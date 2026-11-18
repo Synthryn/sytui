@@ -1,4 +1,4 @@
-import { isNativeError } from "./native-safe.ts";
+import { isNativeError } from "../native-safe.ts";
 
 export interface NativeOrchestratorRemainingDisposalContext {
   readonly sourceDisposed: boolean;

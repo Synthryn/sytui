@@ -11,10 +11,12 @@ import {
 } from "./shared.ts";
 import {
   isBoundedToken as isBoundedApprovalToken,
+  defaultTokenNamespace,
   isPlainRecord as isRecord,
   mintInstanceToken,
   namespacedToken,
   normalizeApprovalRequest,
+  safeTokenFactory,
 } from "./queue-validation.ts";
 
 export type ApprovalRisk = "low" | "medium" | "high" | "critical";
@@ -330,22 +332,6 @@ export class ApprovalQueueController extends ControllerBase<ApprovalQueueSnapsho
       this.snapshot.pending.some((request) => request.instanceToken === token) ||
       this.snapshot.history.some((record) => record.instanceToken === token)
     );
-  }
-}
-
-// Process-wide uniqueness counter for generated token namespaces; carries no app state.
-let tokenNamespaceSequence = 0n;
-
-function defaultTokenNamespace(): string {
-  const sequence = (tokenNamespaceSequence++).toString(36);
-  return `${sequence}-${globalThis.crypto.randomUUID()}`;
-}
-
-function safeTokenFactory(factory: () => string): unknown {
-  try {
-    return factory();
-  } catch {
-    return undefined;
   }
 }
 

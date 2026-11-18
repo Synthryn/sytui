@@ -348,6 +348,7 @@ function failTerminal(
     try {
       options.failTerminal(normalized);
     } catch {
+      // The terminal handler failing must not mask the failure being reported.
       return normalized;
     }
     return normalized;

@@ -144,6 +144,7 @@ function stateFailureIsEmpty(state: NativeFacadeErrorState): boolean {
   try {
     return state.getFailure() === null;
   } catch {
+    // An unreadable failure slot is treated as empty so the new failure replaces it.
     return true;
   }
 }

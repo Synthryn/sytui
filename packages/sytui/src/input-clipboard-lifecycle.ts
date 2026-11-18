@@ -1,3 +1,4 @@
+import { isAbortSignal } from "./adapters-internals.ts";
 import type { ClipboardOperationOptions } from "./controllers/index.ts";
 import type { SytuiInputBinding, SytuiTextInputController } from "./input-binding.ts";
 import type {
@@ -26,9 +27,8 @@ export function clipboardOperationOptions(
   let defaults: SytuiInputClipboardOperationOptions | undefined;
   try {
     defaults = clipboard.options;
-  } catch {
-    // A throwing options getter is the malformed capability; its error is the hostile object's.
-    throw malformedClipboardCapabilityFailure();
+  } catch (error: unknown) {
+    throw malformedClipboardCapabilityFailure(error);
   }
   if (defaults !== undefined && defaults !== null && !isObjectLike(defaults)) {
     throw malformedClipboardCapabilityFailure();
@@ -57,24 +57,6 @@ export function clipboardOperationOptions(
     signal,
     userGesture: true,
   });
-}
-
-function isAbortSignal(value: unknown): value is AbortSignal {
-  if (!isObjectLike(value)) return false;
-  try {
-    const candidate = value as {
-      readonly aborted?: unknown;
-      readonly addEventListener?: unknown;
-      readonly removeEventListener?: unknown;
-    };
-    return (
-      typeof candidate.aborted === "boolean" &&
-      typeof candidate.addEventListener === "function" &&
-      typeof candidate.removeEventListener === "function"
-    );
-  } catch {
-    return false;
-  }
 }
 
 function compositeClipboardSignal(

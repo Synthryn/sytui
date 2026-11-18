@@ -47,7 +47,8 @@ import {
   commitNativeSubmission,
   isNativePreAdmissionDesyncRejection,
 } from "./native-commit-dispatch.ts";
-import { isNativeUint8Array, nativeFailure } from "./native-safe.ts";
+import { isNativeUint8Array } from "../native-safe.ts";
+import { nativeFailure } from "./native-safe.ts";
 import {
   aggregateDisposeFailures,
   rollbackNativeOrchestratorConstruction,

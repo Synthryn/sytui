@@ -7,7 +7,7 @@ import {
   type ControllerDispatch,
   type ControllerResult,
 } from "./shared.ts";
-import { mintInstanceToken } from "./queue-validation.ts";
+import { defaultTokenNamespace, mintInstanceToken, safeTokenFactory } from "./queue-validation.ts";
 import { TextInputController } from "./text-input.ts";
 import {
   customInputKey,
@@ -26,7 +26,6 @@ import {
 } from "./question-state.ts";
 import {
   boundedMaximum,
-  defaultTokenNamespace,
   hydrationArray,
   isBoundedIndex,
   isBoundedToken,
@@ -34,7 +33,6 @@ import {
   normalizeHistory,
   normalizeRequest,
   normalizeRequests,
-  safeTokenFactory,
   withInstanceToken,
 } from "./question-validation.ts";
 import {
