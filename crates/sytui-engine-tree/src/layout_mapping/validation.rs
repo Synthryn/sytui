@@ -1,3 +1,5 @@
+#![expect(clippy::map_err_ignore, reason = "the source adds nothing")]
+
 use std::collections::BTreeMap;
 
 use sytui_protocol::PropertyValue;
@@ -170,7 +172,6 @@ impl LayoutMapper {
     }
 
     /// Non-negative whole cells on `axis` (padding, border, gap).
-    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub(super) fn cells(
         &self,
         value: &PropertyValue,
@@ -242,7 +243,6 @@ impl LayoutMapper {
             .map(|cells| (cells, None))
     }
 
-    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub(super) fn margin_side(
         &self,
         value: &PropertyValue,
@@ -263,7 +263,6 @@ impl LayoutMapper {
         }
     }
 
-    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub(super) fn inset(
         &self,
         value: &PropertyValue,
@@ -335,7 +334,6 @@ impl LayoutMapper {
         }
     }
 
-    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub(super) fn flex_weight(value: &PropertyValue, key: &str) -> Result<u32, LayoutMappingError> {
         let parsed;
         let value = match value {
@@ -431,7 +429,6 @@ impl LayoutMapper {
         properties.get(key).map_or(Ok(fallback), |value| self.dimension(value, key))
     }
 
-    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub(super) fn integer(&self, value: i64, key: &str) -> Result<u32, LayoutMappingError> {
         let value = u32::try_from(value).map_err(|_| {
             LayoutMappingError::invalid(format!(
@@ -447,7 +444,6 @@ impl LayoutMapper {
         Ok(value)
     }
 
-    #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub(super) fn token_integer(value: &str, key: &str) -> Result<u32, LayoutMappingError> {
         let value = value.parse::<u32>().map_err(|_| {
             LayoutMappingError::invalid(format!("style {key:?} token must contain an integer"))
@@ -484,7 +480,6 @@ fn parse_retained_style_length(value: &str, key: &str) -> Result<StyleLength, La
     parse_retained_style_length_at_depth(value, key, 0)
 }
 
-#[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 fn parse_retained_style_length_at_depth(
     value: &str,
     key: &str,
