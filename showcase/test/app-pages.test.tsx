@@ -258,6 +258,46 @@ describe("editor layout", () => {
   });
 });
 
+const lineWith = (view: RenderResult, text: string): string =>
+  view
+    .frame()
+    .split("\n")
+    .find((line) => line.includes(text)) ?? "";
+
+describe("editor code pane", () => {
+  const HEAD = "// Start the app";
+  const TAIL = "cut off at the pane edge.";
+  for (const [columns, rows] of [
+    [80, 24],
+    [200, 50],
+  ] as const) {
+    it(`scrolls long lines sideways in ${String(columns)}x${String(rows)}`, async () => {
+      const view = await mount("editor-layout", columns, rows);
+      // The line is wider than the pane: its start is drawn, its end is not, and a thumb says so.
+      expect(lineWith(view, HEAD)).not.toBe("");
+      expect(view.frame()).not.toContain(TAIL);
+      expect(view.frame()).toContain("━");
+      for (const line of view.frame().split("\n")) expect(line.length).toBeLessThanOrEqual(columns);
+      await view.user.press(view.getByRole("tab", { name: "main.ts" }));
+      await view.user.keyboard("{Tab}");
+      await view.user.keyboard("{End}");
+      expect(lineWith(view, TAIL)).not.toBe("");
+      expect(lineWith(view, TAIL).indexOf(TAIL) + TAIL.length).toBeLessThanOrEqual(columns);
+      expect(view.frame()).not.toContain(HEAD);
+      await view.user.keyboard("{Home}");
+      expect(view.frame()).toContain(HEAD);
+      expect(view.frame()).not.toContain(TAIL);
+      await view.user.keyboard("{ArrowRight}");
+      expect(view.frame()).not.toContain(HEAD);
+      await view.user.keyboard("{ArrowLeft}");
+      expect(view.frame()).toContain(HEAD);
+      // The pane fits its rows, so the wheel turns sideways.
+      await view.user.scroll(view.getByRole("region", { name: "Code" }), 1);
+      expect(view.frame()).not.toContain(HEAD);
+    });
+  }
+});
+
 describe("theme and layout", () => {
   it("shows the tokens of the theme picked in the dropdown", async () => {
     const view = await mount("token-editor");

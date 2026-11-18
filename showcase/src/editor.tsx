@@ -1,4 +1,4 @@
-import { useState, type ReactElement } from "react";
+import { useRef, useState, type ReactElement } from "react";
 import {
   Button,
   Menu,
@@ -13,18 +13,20 @@ import {
   TreeItem,
   TreeItemContent,
   useRenderContext,
+  type DirectHandle,
+  type DirectWheelEvent,
   type TreeItemRenderProps,
 } from "sytui";
 import { pageWidth, screenRows } from "./app-page.ts";
-import { wrapCode } from "./highlight.ts";
+import { sliceTokens, wrapCode } from "./highlight.ts";
 import { CODE_COLOR, ROLE } from "./page.tsx";
 
 const FILES: Readonly<Record<string, string>> = {
   "src/main.ts": [
+    "// Start the app on the terminal and wait for it to exit; a line this long scrolls sideways instead of being cut off at the pane edge.",
     'import { run } from "sytui";',
     'import { App } from "./app.tsx";',
     "",
-    "// Start the app on the terminal and wait for it to exit.",
     "const handle = run(<App />);",
     "await handle.waitUntilExit();",
   ].join("\n"),
@@ -82,26 +84,119 @@ function folder(id: string, children: readonly string[]): ReactElement {
   );
 }
 
-/** The code of one buffer: a line-number gutter and highlighted lines, scrolling inside its pane. */
+/** The key and the wheel steps of the code pane, in columns. */
+const KEY_STEP = 4;
+
+/** What the pane takes from a key stroke: the arrow and home/end keys that move the view sideways. */
+interface PaneKey {
+  readonly key: string;
+  readonly modifiers: readonly string[];
+  preventDefault(): void;
+}
+
+/** The scroll bar under the code: a thumb in a track as wide as the code viewport, shown while the lines overflow it. */
+function HorizontalBar(props: {
+  readonly room: number;
+  readonly total: number;
+  readonly left: number;
+  readonly moveTo: (left: number) => void;
+}): ReactElement {
+  const { room, total, left, moveTo } = props;
+  const hidden = total - room;
+  const size = Math.max(1, Math.round((room * room) / total));
+  const start = Math.round(((room - size) * left) / hidden);
+  return (
+    <span
+      className="whitespace-pre text-muted-foreground"
+      aria-hidden
+      {...{
+        onPointerDown: (event: { readonly button: string; readonly localColumn: number }) => {
+          if (event.button === "primary") moveTo(Math.round((event.localColumn / room) * hidden));
+        },
+        onWheel: (event: DirectWheelEvent) => moveTo(left + Math.sign(event.deltaRow) * KEY_STEP),
+      }}
+    >
+      {`${"─".repeat(start)}${"━".repeat(size)}${"─".repeat(room - size - start)}`}
+    </span>
+  );
+}
+
+/** The code of one buffer: a line-number gutter and highlighted lines that never wrap; they scroll sideways when wider than the pane. */
 function CodePane(props: { source: string }): ReactElement {
   const lines = props.source.split("\n");
   const gutter = String(lines.length).length;
+  const pane = useRef<DirectHandle | null>(null);
+  const [width, setWidth] = useState(0);
+  const [offset, setOffset] = useState(0);
+  const longest = Math.max(...lines.map((line) => line.length));
+  // Padding takes one column on each side and the gutter its digits and a two column gap.
+  const room = Math.max(1, width - 2 - gutter - 2);
+  const hidden = Math.max(0, longest - room);
+  const left = Math.min(offset, hidden);
+  const moveTo = (to: number): void => setOffset(Math.max(0, Math.min(hidden, to)));
+  const measure = (): void => {
+    const rect = pane.current?.getRect() ?? null;
+    if (rect !== null && rect.width !== width) setWidth(rect.width);
+  };
+  const onKeyDown = (event: PaneKey): void => {
+    const step = KEY_STEP;
+    const to =
+      event.key === "ArrowLeft"
+        ? left - step
+        : event.key === "ArrowRight"
+          ? left + step
+          : event.key === "Home"
+            ? 0
+            : event.key === "End"
+              ? hidden
+              : null;
+    if (to === null || event.modifiers.length > 0) return;
+    event.preventDefault();
+    moveTo(to);
+  };
+  // A pane with nothing to scroll down turns the wheel sideways; otherwise the wheel scrolls down and up.
+  const onWheel = (event: DirectWheelEvent): void => {
+    const scroll = pane.current?.getScroll() ?? null;
+    const view = pane.current?.getRect() ?? null;
+    if (scroll !== null && view !== null && scroll.extent.height > view.height) {
+      if (pane.current !== null) event.scroll(pane.current);
+    } else moveTo(left + Math.sign(event.deltaRow) * KEY_STEP);
+  };
   return (
-    <div className="flex flex-col flex-1 min-h-0 overflow-y-auto px-1 py-1">
-      {lines.map((line, index) => (
-        <div key={index} className="flex flex-row gap-2">
-          <span className="whitespace-pre text-muted-foreground">
-            {String(index + 1).padStart(gutter)}
-          </span>
-          <div className="flex flex-row">
-            {(wrapCode(line, Number.MAX_SAFE_INTEGER)[0] ?? []).map((token, at) => (
-              <span key={at} className={`whitespace-pre ${CODE_COLOR[token.kind]}`}>
-                {token.text}
-              </span>
-            ))}
+    <div className="flex flex-col flex-1 min-h-0">
+      <div
+        {...ROLE.region}
+        aria-label="Code"
+        className="flex flex-col flex-1 min-h-0 overflow-y-auto px-1 py-1"
+        tabIndex={0}
+        {...{ ref: pane, onLayoutChange: measure, onKeyDown, onWheel }}
+      >
+        {lines.map((line, index) => (
+          <div key={index} className="flex flex-row gap-2">
+            <span className="whitespace-pre text-muted-foreground">
+              {String(index + 1).padStart(gutter)}
+            </span>
+            <div className="flex flex-row">
+              {sliceTokens(
+                wrapCode(line, Number.MAX_SAFE_INTEGER)[0] ?? [],
+                left,
+                left + room,
+                0,
+              ).map((token, at) => (
+                <span key={at} className={`whitespace-pre ${CODE_COLOR[token.kind]}`}>
+                  {token.text}
+                </span>
+              ))}
+            </div>
           </div>
+        ))}
+      </div>
+      {hidden > 0 ? (
+        <div className="flex flex-row px-1">
+          <span className="whitespace-pre">{" ".repeat(gutter + 2)}</span>
+          <HorizontalBar room={room} total={longest} left={left} moveTo={moveTo} />
         </div>
-      ))}
+      ) : null}
     </div>
   );
 }

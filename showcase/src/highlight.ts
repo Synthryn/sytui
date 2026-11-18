@@ -100,7 +100,7 @@ export function wrapCode(line: string, width: number): readonly (readonly CodeTo
 }
 
 /** The part of `tokens` between two offsets of their line, led by `indent` plain spaces. */
-function sliceTokens(
+export function sliceTokens(
   tokens: readonly CodeToken[],
   from: number,
   to: number,
