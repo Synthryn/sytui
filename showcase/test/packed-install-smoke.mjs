@@ -11,7 +11,6 @@ import {
   realpath,
   rm,
   stat,
-  symlink,
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -330,10 +329,10 @@ async function exportRecordedRevision(sourceRevision, temporaryDirectory, enviro
 }
 
 async function assertFreshExportSources(exportRoot) {
-  const rootManifestPath = path.join(exportRoot, "package.json");
-  const rootManifest = JSON.parse(await readFile(rootManifestPath, "utf8"));
-  if (rootManifest?.workspaces === undefined) {
-    throw new Error("packed external consumer source export has no workspace manifest");
+  try {
+    await stat(path.join(exportRoot, "pnpm-workspace.yaml"));
+  } catch (cause) {
+    throw new Error("packed external consumer source export has no workspace manifest", { cause });
   }
   for (const directory of packageDirectories) {
     const packageRoot = path.join(exportRoot, directory);
@@ -378,6 +377,18 @@ async function readExportManifests(exportRoot) {
   return manifests;
 }
 
+const SKIPPED_DEPENDENCY_ENTRIES = new Set([".cache", ".vite", ".vite-temp", ".vitest-cache"]);
+
+function copyDependencyTree(from, to) {
+  return cp(from, to, {
+    recursive: true,
+    verbatimSymlinks: true,
+    filter: (entry) => !SKIPPED_DEPENDENCY_ENTRIES.has(path.basename(entry)),
+  });
+}
+
+// pnpm keeps every package in node_modules/.pnpm and links it into place with relative symlinks,
+// so the producer's tree is copied verbatim: the links then resolve inside the export.
 async function copyWorkspaceDependencies(exportRoot) {
   const source = await findWorkspaceDependencies();
   const destination = path.join(exportRoot, "node_modules");
@@ -385,44 +396,19 @@ async function copyWorkspaceDependencies(exportRoot) {
   try {
     metadata = await lstat(source);
   } catch (cause) {
-    throw new Error("packed external consumer requires npm dependencies in the producer checkout", {
+    throw new Error("packed external consumer requires dependencies in the producer checkout", {
       cause,
     });
   }
   if (!metadata.isDirectory() || metadata.isSymbolicLink()) {
     throw new Error("packed external consumer producer node_modules must be a real directory");
   }
-  await mkdir(destination);
-  for (const entry of await readdir(source, { withFileTypes: true })) {
-    if (
-      entry.name === "sytui-showcase" ||
-      entry.name === "@sytui" ||
-      entry.name === "sytui" ||
-      entry.name === ".cache" ||
-      entry.name === ".vite" ||
-      entry.name === ".vite-temp" ||
-      entry.name === ".vitest-cache"
-    ) {
-      continue;
-    }
-    await cp(await realpath(path.join(source, entry.name)), path.join(destination, entry.name), {
-      recursive: true,
-      verbatimSymlinks: true,
-    });
-  }
+  await copyDependencyTree(source, destination);
   for (const directory of packageDirectories) {
-    const packageRoot = path.join(exportRoot, directory);
-    const manifest = JSON.parse(await readFile(path.join(packageRoot, "package.json"), "utf8"));
-    if (typeof manifest.name !== "string") {
-      throw new Error(`packed external consumer source is missing ${directory}`);
-    }
-    const linkPath = path.join(destination, ...manifest.name.split("/"));
-    await mkdir(path.dirname(linkPath), { recursive: true });
-    const linkTarget =
-      process.platform === "win32"
-        ? packageRoot
-        : path.relative(path.dirname(linkPath), packageRoot);
-    await symlink(linkTarget, linkPath, process.platform === "win32" ? "junction" : "dir");
+    await copyDependencyTree(
+      path.join(repositoryDirectory, directory, "node_modules"),
+      path.join(exportRoot, directory, "node_modules"),
+    );
   }
   await assertExportSymlinks(exportRoot, destination, { allowMissing: true });
   return destination;
