@@ -105,6 +105,10 @@ pub(crate) fn parse_target(value: &Value) -> Result<NativeGeometryTarget, Reques
     })
 }
 
+#[expect(
+    clippy::map_err_ignore,
+    reason = "the discarded source adds nothing to the returned error"
+)]
 pub(crate) fn parse_hit_test_mask(
     object: &Map<String, Value>,
 ) -> Result<NativeHitTestMask, RequestError> {
@@ -121,16 +125,14 @@ pub(crate) fn parse_hit_test_mask(
                     .and_then(Value::as_i64)
                     .ok_or_else(|| RequestError::invalid("mask column is invalid"))?,
             )
-            .ok()
-            .ok_or_else(|| RequestError::invalid("mask column is out of range"))?,
+            .map_err(|_| RequestError::invalid("mask column is out of range"))?,
             row: i32::try_from(
                 bounds
                     .get("row")
                     .and_then(Value::as_i64)
                     .ok_or_else(|| RequestError::invalid("mask row is invalid"))?,
             )
-            .ok()
-            .ok_or_else(|| RequestError::invalid("mask row is out of range"))?,
+            .map_err(|_| RequestError::invalid("mask row is out of range"))?,
             width: u32_field(bounds, "width")?,
             height: u32_field(bounds, "height")?,
         },

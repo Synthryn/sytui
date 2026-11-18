@@ -120,6 +120,10 @@ fn pack_placement(words: &mut Vec<u32>, placement: &NativeGeometryPlacement) -> 
     Ok(())
 }
 
+#[expect(
+    clippy::map_err_ignore,
+    reason = "the discarded source adds nothing to the returned error"
+)]
 fn pack_hit_region(
     words: &mut Vec<u32>,
     masks: &mut Vec<u8>,
@@ -154,8 +158,7 @@ fn pack_hit_region(
     let mask_bytes = mask.map_or(&[][..], |mask| mask.data.as_slice());
     words.push(
         u32::try_from(mask_bytes.len())
-            .ok()
-            .ok_or_else(|| BindingError::internal("native hit region rounded mask is too large"))?,
+            .map_err(|_| BindingError::internal("native hit region rounded mask is too large"))?,
     );
     masks.extend_from_slice(mask_bytes);
     Ok(())
@@ -176,8 +179,9 @@ fn id_words(value: u64) -> [u32; 2] {
 }
 
 fn push_id(words: &mut Vec<u32>, value: Option<&str>) -> BindingResult<()> {
-    let value = value.map_or(Ok(0), str::parse::<u64>).ok().ok_or_else(|| {
+    let value = value.map_or(Ok(0), str::parse::<u64>).map_err(|cause| {
         BindingError::internal("native geometry identity is not an unsigned 64-bit integer")
+            .with_source(&cause)
     })?;
     words.extend(id_words(value));
     Ok(())

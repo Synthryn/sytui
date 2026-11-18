@@ -53,21 +53,23 @@ pub(crate) fn worker_completion_json(receipt: &NativeWorkerCompletionReceipt) ->
     })
 }
 
+#[expect(
+    clippy::map_err_ignore,
+    reason = "the discarded source adds nothing to the returned error"
+)]
 pub(crate) fn readiness_receipt_cursor(value: Option<&Value>) -> Result<usize, RequestError> {
     let Some(value) = value else { return Ok(0) };
     let number = match value {
         Value::String(value) => value
             .parse::<u64>()
-            .ok()
-            .ok_or_else(|| RequestError::invalid("readiness receipt cursor must be a uint64"))?,
+            .map_err(|_| RequestError::invalid("readiness receipt cursor must be a uint64"))?,
         Value::Number(value) => value
             .as_u64()
             .ok_or_else(|| RequestError::invalid("readiness receipt cursor must be a uint64"))?,
         _ => return Err(RequestError::invalid("readiness receipt cursor must be a uint64")),
     };
     usize::try_from(number)
-        .ok()
-        .ok_or_else(|| RequestError::invalid("readiness receipt cursor exceeds the host bound"))
+        .map_err(|_| RequestError::invalid("readiness receipt cursor exceeds the host bound"))
 }
 
 pub(crate) fn parse_readiness_ack(

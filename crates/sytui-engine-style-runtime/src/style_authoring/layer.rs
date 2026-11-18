@@ -41,6 +41,10 @@ impl<'a> Layer<'a> {
         self.set_property(property, value, budget)
     }
 
+    #[expect(
+        clippy::map_err_ignore,
+        reason = "the discarded source adds nothing to the returned error"
+    )]
     pub(super) fn set_property(
         &mut self,
         property: StylePropertyId,
@@ -51,8 +55,7 @@ impl<'a> Layer<'a> {
             self.catalog.get(property).ok_or(AuthoringError::invalid("canonical property"))?;
         entry
             .validate_authorable_value(&value)
-            .ok()
-            .ok_or_else(|| AuthoringError::invalid("canonical property value"))?;
+            .map_err(|_| AuthoringError::invalid("canonical property value"))?;
         let order = self.next_order;
         self.next_order = order.checked_add(1).ok_or_else(overflow)?;
         if !self.values.contains_key(&property) {

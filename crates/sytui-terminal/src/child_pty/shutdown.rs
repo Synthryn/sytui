@@ -221,6 +221,10 @@ fn remember_construction_cleanup(
     }
 }
 
+#[expect(
+    clippy::map_err_ignore,
+    reason = "the discarded source adds nothing to the returned error"
+)]
 pub(super) fn finish_construction_cleanup(
     task: JoinHandle<()>,
     operation: &'static str,
@@ -236,7 +240,7 @@ pub(super) fn finish_construction_cleanup(
         remember_construction_cleanup(permit, PendingConstructionCleanup::Task(task));
         return Err(ChildPtyError::Cleanup(operation));
     }
-    task.join().ok().ok_or(ChildPtyError::Cleanup(operation))
+    task.join().map_err(|_| ChildPtyError::Cleanup(operation))
 }
 
 fn spawn_process_cleanup_task(

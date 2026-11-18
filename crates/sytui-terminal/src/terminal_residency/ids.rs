@@ -84,12 +84,16 @@ impl TerminalImageResidencyKey {
 }
 
 impl TerminalImageResidencyLedger {
+    #[expect(
+        clippy::map_err_ignore,
+        reason = "the discarded source adds nothing to the returned error"
+    )]
     pub(super) fn allocate_id(&mut self) -> Result<KittyImageId, TerminalImageResidencyError> {
         loop {
             if self.id_exhausted {
                 return Err(TerminalImageResidencyError::IdExhausted);
             }
-            let image_id = KittyImageId::new(self.next_id).ok().ok_or_else(|| {
+            let image_id = KittyImageId::new(self.next_id).map_err(|_| {
                 self.id_exhausted = true;
                 TerminalImageResidencyError::IdExhausted
             })?;

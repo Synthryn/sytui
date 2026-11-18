@@ -254,6 +254,10 @@ fn paint_color(value: StyleValue) -> AuthoringResult<StylePaintColor> {
     }
 }
 
+#[expect(
+    clippy::map_err_ignore,
+    reason = "the discarded source adds nothing to the returned error"
+)]
 fn gradient(
     value: StyleAuthoringValue<'_>,
     colors: &mut Colors<'_>,
@@ -276,9 +280,8 @@ fn gradient(
             "gradient stop",
         )?;
         let position = fields::integer(stop.require(0)?, 0, 10_000, "gradient position")?;
-        let position = u16::try_from(position)
-            .ok()
-            .ok_or_else(|| AuthoringError::invalid("gradient position"))?;
+        let position =
+            u16::try_from(position).map_err(|_| AuthoringError::invalid("gradient position"))?;
         let color = colors.resolve(
             fields::text(stop.require(1)?, "gradient color")?,
             Mode::Rich,
@@ -286,15 +289,18 @@ fn gradient(
         )?;
         stops.push(
             StyleGradientStop::try_new(position, paint_color(color)?)
-                .ok()
-                .ok_or_else(|| AuthoringError::invalid("gradient stop"))?,
+                .map_err(|_| AuthoringError::invalid("gradient stop"))?,
         );
     }
     Ok(StyleValue::Gradient(Some(
-        StyleGradient::try_new(stops).ok().ok_or_else(|| AuthoringError::invalid("gradient"))?,
+        StyleGradient::try_new(stops).map_err(|_| AuthoringError::invalid("gradient"))?,
     )))
 }
 
+#[expect(
+    clippy::map_err_ignore,
+    reason = "the discarded source adds nothing to the returned error"
+)]
 fn shadow(
     value: StyleAuthoringValue<'_>,
     colors: &mut Colors<'_>,
@@ -318,7 +324,6 @@ fn shadow(
         colors.resolve(fields::text(fields.require(3)?, "shadow color")?, Mode::Rich, budget)?;
     Ok(StyleValue::Shadow(Some(
         StyleShadow::try_new(PaintPoint::new(x, y), blur, spread, paint_color(color)?)
-            .ok()
-            .ok_or_else(|| AuthoringError::invalid("shadow"))?,
+            .map_err(|_| AuthoringError::invalid("shadow"))?,
     )))
 }

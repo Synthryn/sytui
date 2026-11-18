@@ -611,11 +611,14 @@ pub(super) fn native_input_dispatch(
     Ok(Some(dispatch))
 }
 
+#[expect(
+    clippy::map_err_ignore,
+    reason = "the discarded source adds nothing to the returned error"
+)]
 fn reserve_owner_event_sequence(state: &Arc<Mutex<SessionState>>) -> BindingResult<EventSequence> {
     let mut state = state
         .lock()
-        .ok()
-        .ok_or_else(|| BindingError::internal("native session state lock is poisoned"))?;
+        .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
     let mut assembler = state.assembler()?.clone();
     let sequence = assembler.reserve_owner_sequence().map_err(|error| {
         BindingError::invalid_state(format!("native owner event sequence failed: {error}"))

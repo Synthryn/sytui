@@ -139,14 +139,17 @@ pub(super) struct PosixChildState {
 
 #[cfg(unix)]
 impl ChildPtyProcess for PosixChildProcess {
+    #[expect(
+        clippy::map_err_ignore,
+        reason = "the discarded source adds nothing to the returned error"
+    )]
     fn try_wait(&mut self) -> io::Result<Option<ChildPtyExit>> {
         use std::os::unix::process::ExitStatusExt;
 
         let mut state = self
             .state
             .lock()
-            .ok()
-            .ok_or_else(|| io::Error::other("child PTY process state lock poisoned"))?;
+            .map_err(|_| io::Error::other("child PTY process state lock poisoned"))?;
         if state.reaped {
             return Err(io::Error::from(io::ErrorKind::NotFound));
         }
@@ -207,18 +210,21 @@ struct PosixChildKiller {
 
 #[cfg(unix)]
 impl ChildPtyKiller for PosixChildKiller {
+    #[expect(
+        clippy::map_err_ignore,
+        reason = "the discarded source adds nothing to the returned error"
+    )]
     fn kill(&self) -> io::Result<()> {
         let mut state = self
             .state
             .lock()
-            .ok()
-            .ok_or_else(|| io::Error::other("child PTY process state lock poisoned"))?;
+            .map_err(|_| io::Error::other("child PTY process state lock poisoned"))?;
         if state.reaped {
             return Err(io::Error::from(io::ErrorKind::NotFound));
         }
         match rustix::process::kill_process_group(state.pid, rustix::process::Signal::KILL) {
             Ok(()) => Ok(()),
-            Err(group_error) => state.child.kill().ok().ok_or_else(|| io::Error::from(group_error)),
+            Err(group_error) => state.child.kill().map_err(|_| io::Error::from(group_error)),
         }
     }
 }

@@ -141,6 +141,10 @@ fn check_limit(resource: &'static str, actual: u64, maximum: u64) -> Result<(), 
     Ok(())
 }
 
+#[expect(
+    clippy::map_err_ignore,
+    reason = "the discarded source adds nothing to the returned error"
+)]
 fn pixel_bytes(
     width: u32,
     height: u32,
@@ -155,12 +159,16 @@ fn pixel_bytes(
     check_limit("pixels", pixels, limits.max_pixels.min(4 * 1024 * 1024))?;
     let bytes = pixels * 4;
     check_limit("decoded bytes", bytes, limits.max_decoded_bytes.min(16 * 1024 * 1024) as u64)?;
-    usize::try_from(bytes).ok().ok_or(ImageDecodeError::AllocationFailed)
+    usize::try_from(bytes).map_err(|_| ImageDecodeError::AllocationFailed)
 }
 
+#[expect(
+    clippy::map_err_ignore,
+    reason = "the discarded source adds nothing to the returned error"
+)]
 fn buffer(size: usize) -> Result<Vec<u8>, ImageDecodeError> {
     let mut bytes = Vec::new();
-    bytes.try_reserve_exact(size).ok().ok_or(ImageDecodeError::AllocationFailed)?;
+    bytes.try_reserve_exact(size).map_err(|_| ImageDecodeError::AllocationFailed)?;
     bytes.resize(size, 0);
     Ok(bytes)
 }

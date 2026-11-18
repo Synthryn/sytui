@@ -48,6 +48,10 @@ pub fn ease_motion_progress(
     }
 }
 
+#[expect(
+    clippy::map_err_ignore,
+    reason = "the discarded source adds nothing to the returned error"
+)]
 fn step_progress(progress: u16, count: u16, start: bool) -> Result<u16, MotionInterpolationError> {
     validate_progress(progress)?;
     if count == 0 {
@@ -66,7 +70,7 @@ fn step_progress(progress: u16, count: u16, start: bool) -> Result<u16, MotionIn
     let progress = u32::from(progress);
     if start && progress == 0 {
         let value = u32::from(MOTION_PROGRESS_MAX) / count;
-        return u16::try_from(value).ok().ok_or_else(|| {
+        return u16::try_from(value).map_err(|_| {
             MotionInterpolationError::arithmetic("motion steps progress was not representable")
         });
     }
@@ -86,11 +90,15 @@ fn step_progress(progress: u16, count: u16, start: bool) -> Result<u16, MotionIn
         .checked_mul(u32::from(MOTION_PROGRESS_MAX))
         .ok_or_else(|| MotionInterpolationError::arithmetic("motion steps progress overflowed"))?
         / count;
-    u16::try_from(value.min(u32::from(MOTION_PROGRESS_MAX))).ok().ok_or_else(|| {
+    u16::try_from(value.min(u32::from(MOTION_PROGRESS_MAX))).map_err(|_| {
         MotionInterpolationError::arithmetic("motion steps progress was not representable")
     })
 }
 
+#[expect(
+    clippy::map_err_ignore,
+    reason = "the discarded source adds nothing to the returned error"
+)]
 fn cubic_bezier_progress(
     progress: u16,
     x1: i128,
@@ -115,7 +123,7 @@ fn cubic_bezier_progress(
     let t = (low + high) / 2;
     let value = round_div_signed(cubic_component(t, y1, y2), PROGRESS_DENOMINATOR.pow(3))
         .ok_or_else(|| MotionInterpolationError::arithmetic("cubic-bezier result overflowed"))?;
-    u16::try_from(value.clamp(0, PROGRESS_DENOMINATOR)).ok().ok_or_else(|| {
+    u16::try_from(value.clamp(0, PROGRESS_DENOMINATOR)).map_err(|_| {
         MotionInterpolationError::arithmetic("cubic-bezier result was not representable")
     })
 }
@@ -211,6 +219,10 @@ pub fn interpolate_style_value(
     }
 }
 
+#[expect(
+    clippy::map_err_ignore,
+    reason = "the discarded source adds nothing to the returned error"
+)]
 fn interpolate_signed(from: i64, to: i64, progress: u16) -> Result<i64, MotionInterpolationError> {
     let delta = i128::from(to)
         .checked_sub(i128::from(from))
@@ -224,11 +236,15 @@ fn interpolate_signed(from: i64, to: i64, progress: u16) -> Result<i64, MotionIn
         .ok_or_else(|| MotionInterpolationError::arithmetic("motion value numerator overflowed"))?;
     let value = round_div_signed(numerator, PROGRESS_DENOMINATOR)
         .ok_or_else(|| MotionInterpolationError::arithmetic("motion value division overflowed"))?;
-    i64::try_from(value).ok().ok_or_else(|| {
+    i64::try_from(value).map_err(|_| {
         MotionInterpolationError::arithmetic("motion value result was not representable")
     })
 }
 
+#[expect(
+    clippy::map_err_ignore,
+    reason = "the discarded source adds nothing to the returned error"
+)]
 fn interpolate_fraction(
     from_numerator: i64,
     from_denominator: u64,
@@ -256,22 +272,25 @@ fn interpolate_fraction(
         .and_then(|value| value.checked_add(right.checked_mul(i128::from(progress))?))
         .ok_or_else(|| MotionInterpolationError::arithmetic("fraction interpolation overflowed"))?;
     let divisor = i128::try_from(gcd_i128(numerator.unsigned_abs(), denominator.unsigned_abs()))
-        .ok()
-        .ok_or_else(|| {
+        .map_err(|_| {
             MotionInterpolationError::arithmetic("fraction divisor was not representable")
         })?;
     let numerator = numerator / divisor;
     let denominator = denominator / divisor;
     Ok(StyleValue::Fraction {
-        numerator: i64::try_from(numerator).ok().ok_or_else(|| {
+        numerator: i64::try_from(numerator).map_err(|_| {
             MotionInterpolationError::arithmetic("fraction numerator was not representable")
         })?,
-        denominator: u64::try_from(denominator).ok().ok_or_else(|| {
+        denominator: u64::try_from(denominator).map_err(|_| {
             MotionInterpolationError::arithmetic("fraction denominator was not representable")
         })?,
     })
 }
 
+#[expect(
+    clippy::map_err_ignore,
+    reason = "the discarded source adds nothing to the returned error"
+)]
 fn reduce_fraction(
     numerator: i64,
     denominator: u64,
@@ -281,13 +300,16 @@ fn reduce_fraction(
     }
     let divisor =
         i128::try_from(gcd_i128(u128::from(numerator.unsigned_abs()), u128::from(denominator)))
-            .ok()
-            .ok_or_else(|| {
+            .map_err(|_| {
                 MotionInterpolationError::arithmetic("fraction divisor was not representable")
             })?;
     Ok((i128::from(numerator) / divisor, i128::from(denominator) / divisor))
 }
 
+#[expect(
+    clippy::map_err_ignore,
+    reason = "the discarded source adds nothing to the returned error"
+)]
 fn interpolate_length(
     from: LayoutLength,
     to: LayoutLength,
@@ -296,13 +318,11 @@ fn interpolate_length(
     let value = match (from, to) {
         (LayoutLength::Fixed(from), LayoutLength::Fixed(to)) => LayoutLength::Fixed(
             u32::try_from(interpolate_unsigned(u64::from(from), u64::from(to), progress)?)
-                .ok()
-                .ok_or_else(|| MotionInterpolationError::bounds("fixed length exceeded bounds"))?,
+                .map_err(|_| MotionInterpolationError::bounds("fixed length exceeded bounds"))?,
         ),
         (LayoutLength::Percent(from), LayoutLength::Percent(to)) => LayoutLength::Percent(
             u32::try_from(interpolate_unsigned(u64::from(from), u64::from(to), progress)?)
-                .ok()
-                .ok_or_else(|| {
+                .map_err(|_| {
                     MotionInterpolationError::bounds("percentage length exceeded bounds")
                 })?,
         ),
@@ -315,15 +335,13 @@ fn interpolate_length(
                 u64::from(to_grow),
                 progress,
             )?)
-            .ok()
-            .ok_or_else(|| MotionInterpolationError::bounds("flex grow exceeded bounds"))?,
+            .map_err(|_| MotionInterpolationError::bounds("flex grow exceeded bounds"))?,
             shrink: u32::try_from(interpolate_unsigned(
                 u64::from(from_shrink),
                 u64::from(to_shrink),
                 progress,
             )?)
-            .ok()
-            .ok_or_else(|| MotionInterpolationError::bounds("flex shrink exceeded bounds"))?,
+            .map_err(|_| MotionInterpolationError::bounds("flex shrink exceeded bounds"))?,
         },
         (LayoutLength::Auto, LayoutLength::Auto) => {
             return Err(MotionInterpolationError::new(
@@ -342,6 +360,10 @@ fn interpolate_length(
     Ok(StyleValue::Length(value))
 }
 
+#[expect(
+    clippy::map_err_ignore,
+    reason = "the discarded source adds nothing to the returned error"
+)]
 fn interpolate_unsigned(
     from: u64,
     to: u64,
@@ -362,8 +384,7 @@ fn interpolate_unsigned(
     let value = round_div_signed(numerator, PROGRESS_DENOMINATOR)
         .ok_or_else(|| MotionInterpolationError::arithmetic("unsigned division overflowed"))?;
     u64::try_from(value)
-        .ok()
-        .ok_or_else(|| MotionInterpolationError::bounds("unsigned interpolation became negative"))
+        .map_err(|_| MotionInterpolationError::bounds("unsigned interpolation became negative"))
 }
 
 fn interpolate_color(
@@ -379,11 +400,14 @@ fn interpolate_color(
     ))
 }
 
+#[expect(
+    clippy::map_err_ignore,
+    reason = "the discarded source adds nothing to the returned error"
+)]
 fn interpolate_channel(from: u8, to: u8, progress: u16) -> Result<u8, MotionInterpolationError> {
     let value = interpolate_signed(i64::from(from), i64::from(to), progress)?;
     u8::try_from(value)
-        .ok()
-        .ok_or_else(|| MotionInterpolationError::bounds("color channel exceeded bounds"))
+        .map_err(|_| MotionInterpolationError::bounds("color channel exceeded bounds"))
 }
 
 /// Interpolate the accepted integer-coefficient [`PaintTransform`] form.
@@ -432,6 +456,10 @@ pub fn interpolate_paint_transform_with_bounds(
     Ok(result)
 }
 
+#[expect(
+    clippy::map_err_ignore,
+    reason = "the discarded source adds nothing to the returned error"
+)]
 fn interpolate_signed_i32(
     from: i32,
     to: i32,
@@ -439,8 +467,7 @@ fn interpolate_signed_i32(
 ) -> Result<i32, MotionInterpolationError> {
     let value = interpolate_signed(i64::from(from), i64::from(to), progress)?;
     i32::try_from(value)
-        .ok()
-        .ok_or_else(|| MotionInterpolationError::bounds("transform component exceeded bounds"))
+        .map_err(|_| MotionInterpolationError::bounds("transform component exceeded bounds"))
 }
 
 fn round_div_signed(numerator: i128, denominator: i128) -> Option<i128> {

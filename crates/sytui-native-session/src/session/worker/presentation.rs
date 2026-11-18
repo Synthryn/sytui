@@ -14,6 +14,10 @@ pub(super) struct PresentationDecision {
 
 /// Hand the laid-out frame to the host for its decision. `false` when presentation is not
 /// deferred and the frame is written at once.
+#[expect(
+    clippy::map_err_ignore,
+    reason = "the discarded source adds nothing to the returned error"
+)]
 pub(super) fn publish_prepared_presentation(
     state: &Arc<Mutex<SessionState>>,
     signal: &Arc<Condvar>,
@@ -23,8 +27,8 @@ pub(super) fn publish_prepared_presentation(
     event_bytes: usize,
     applied_bytes: usize,
 ) -> Result<bool, ()> {
-    let dispatch = notifier.dispatch.lock().ok().ok_or(())?;
-    let mut guard = state.lock().ok().ok_or(())?;
+    let dispatch = notifier.dispatch.lock().map_err(|_| ())?;
+    let mut guard = state.lock().map_err(|_| ())?;
     if !guard.deferred_presentation {
         return Ok(false);
     }
@@ -67,13 +71,17 @@ pub(super) fn presentation_abandoned(state: &Mutex<SessionState>) -> Option<bool
     }
 }
 
+#[expect(
+    clippy::map_err_ignore,
+    reason = "the discarded source adds nothing to the returned error"
+)]
 pub(super) fn await_presentation_decision(
     state: &Arc<Mutex<SessionState>>,
     signal: &Arc<Condvar>,
     pending_bytes: usize,
     applied_bytes: usize,
 ) -> Result<PresentationDecision, ()> {
-    let mut guard = state.lock().ok().ok_or(())?;
+    let mut guard = state.lock().map_err(|_| ())?;
     loop {
         if guard.disposed {
             return Err(());
@@ -97,6 +105,6 @@ pub(super) fn await_presentation_decision(
             }
             return Ok(PresentationDecision { discard, completion });
         }
-        guard = signal.wait(guard).ok().ok_or(())?;
+        guard = signal.wait(guard).map_err(|_| ())?;
     }
 }

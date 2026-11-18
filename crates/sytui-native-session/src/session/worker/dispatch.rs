@@ -39,6 +39,10 @@ impl WakeNotifier {
         self.dispatch_held_for(Some(operation))
     }
 
+    #[expect(
+        clippy::map_err_ignore,
+        reason = "the discarded source adds nothing to the returned error"
+    )]
     fn dispatch_held_for(&self, operation: Option<WorkerOperationKind>) -> BindingResult<()> {
         #[cfg(not(test))]
         let _ = operation;
@@ -50,10 +54,10 @@ impl WakeNotifier {
             }
         }
         let wake_handler = {
-            let handler =
-                self.handler.lock().ok().ok_or_else(|| {
-                    BindingError::internal("native session wake lock is poisoned")
-                })?;
+            let handler = self
+                .handler
+                .lock()
+                .map_err(|_| BindingError::internal("native session wake lock is poisoned"))?;
             handler.as_ref().cloned()
         };
         if let Some(wake_handler) = wake_handler {

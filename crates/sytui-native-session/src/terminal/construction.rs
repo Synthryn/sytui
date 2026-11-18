@@ -122,9 +122,9 @@ impl NativeTerminal {
         // the probe coordinator before any reply can be trusted.
         let generation =
             ProbeGeneration::new(physical.ownership_epoch(), graphics_route.generation_name())
-                .ok()
-                .ok_or_else(|| {
+                .map_err(|cause| {
                     BindingError::invalid_state("native physical probe generation invalid")
+                        .with_source(&cause)
                 })?;
         session.reconnect_probes(generation, runtime_kitty_clock.now_ms()).map_err(|error| {
             BindingError::invalid_state(format!("native physical probe generation failed: {error}"))

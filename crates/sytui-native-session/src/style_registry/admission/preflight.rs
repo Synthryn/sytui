@@ -367,7 +367,9 @@ fn preflight_style_value(
         }
         "semantic-color" => {
             let Some(value) = optional_raw(object, &["value"])? else { return Ok(()) };
-            if value.get_type().ok().ok_or_else(|| raw_error("style semantic color value"))?
+            if value
+                .get_type()
+                .map_err(|cause| raw_error("style semantic color value").with_source(&cause))?
                 == ValueType::String
             {
                 preflight_text_field(
@@ -431,7 +433,9 @@ fn preflight_rich_color(
 ) -> BindingResult<()> {
     let value = optional_raw(object, &["color"])?
         .ok_or_else(|| BindingError::invalid_input("rich paint color is required"))?;
-    if value.get_type().ok().ok_or_else(|| raw_error("rich paint color"))? == ValueType::String {
+    if value.get_type().map_err(|cause| raw_error("rich paint color").with_source(&cause))?
+        == ValueType::String
+    {
         preflight_text_field(object, &["color"], 16, target, budget, "rich paint color")?;
     } else {
         preflight_style_value_object(
@@ -497,7 +501,10 @@ fn preflight_utility(object: &Object<'_>, budget: &mut InputBudget) -> BindingRe
         "style extension utility expansion",
     )?;
     if let Some(property) = optional_raw(object, &["property"])? {
-        match property.get_type().ok().ok_or_else(|| raw_error("style utility property"))? {
+        match property
+            .get_type()
+            .map_err(|cause| raw_error("style utility property").with_source(&cause))?
+        {
             ValueType::String => {
                 preflight_text_field(
                     object,
@@ -614,18 +621,17 @@ fn preflight_text_field(
     let Some(key) = present_key(object, keys)? else { return Ok(None) };
     let value = object
         .get::<Unknown>(key)
-        .ok()
-        .ok_or_else(|| raw_error(label))?
+        .map_err(|cause| raw_error(label).with_source(&cause))?
         .ok_or_else(|| raw_error(label))?;
-    if value.get_type().ok().ok_or_else(|| raw_error(label))? != ValueType::String {
+    if value.get_type().map_err(|cause| raw_error(label).with_source(&cause))? != ValueType::String
+    {
         return Err(raw_error(label));
     }
     let string = object
         .get::<JsString>(key)
-        .ok()
-        .ok_or_else(|| raw_error(label))?
+        .map_err(|cause| raw_error(label).with_source(&cause))?
         .ok_or_else(|| raw_error(label))?;
-    let bytes = string.utf8_len().ok().ok_or_else(|| raw_error(label))?;
+    let bytes = string.utf8_len().map_err(|cause| raw_error(label).with_source(&cause))?;
     if bytes > maximum {
         return Err(BindingError::invalid_input(format!("{label} exceeds its byte limit")));
     }
@@ -633,8 +639,7 @@ fn preflight_text_field(
     Ok(Some(
         object
             .get::<String>(key)
-            .ok()
-            .ok_or_else(|| raw_error(label))?
+            .map_err(|cause| raw_error(label).with_source(&cause))?
             .ok_or_else(|| raw_error(label))?,
     ))
 }
@@ -649,24 +654,27 @@ fn preflight_array_text(
 ) -> BindingResult<()> {
     let value = array
         .get::<Unknown>(index)
-        .ok()
-        .ok_or_else(|| raw_error(label))?
+        .map_err(|cause| raw_error(label).with_source(&cause))?
         .ok_or_else(|| raw_error(label))?;
-    if value.get_type().ok().ok_or_else(|| raw_error(label))? != ValueType::String {
+    if value.get_type().map_err(|cause| raw_error(label).with_source(&cause))? != ValueType::String
+    {
         return Err(raw_error(label));
     }
     let string = array
         .get::<JsString>(index)
-        .ok()
-        .ok_or_else(|| raw_error(label))?
+        .map_err(|cause| raw_error(label).with_source(&cause))?
         .ok_or_else(|| raw_error(label))?;
-    let bytes = string.utf8_len().ok().ok_or_else(|| raw_error(label))?;
+    let bytes = string.utf8_len().map_err(|cause| raw_error(label).with_source(&cause))?;
     if bytes > maximum {
         return Err(BindingError::invalid_input(format!("{label} exceeds its byte limit")));
     }
     budget.add(bytes + 4, target, label)
 }
 
+#[expect(
+    clippy::map_err_ignore,
+    reason = "the discarded source adds nothing to the returned error"
+)]
 fn preflight_bytes_field(
     object: &Object<'_>,
     keys: &[&str],
@@ -674,42 +682,39 @@ fn preflight_bytes_field(
     target: BudgetTarget,
 ) -> BindingResult<()> {
     let Some(value) = optional_raw(object, keys)? else { return Ok(()) };
-    if value.is_buffer().ok().ok_or_else(|| raw_error("style byte value"))? {
+    if value.is_buffer().map_err(|cause| raw_error("style byte value").with_source(&cause))? {
         let key = present_key(object, keys)?.ok_or_else(|| raw_error("style byte value"))?;
         let buffer = object
             .get::<Buffer>(key)
-            .ok()
-            .ok_or_else(|| raw_error("style byte value"))?
+            .map_err(|cause| raw_error("style byte value").with_source(&cause))?
             .ok_or_else(|| raw_error("style byte value"))?;
         if buffer.len() > MAX_STYLE_INITIAL_BYTES {
             return Err(BindingError::invalid_input("style byte value exceeds its byte limit"));
         }
         return budget.add(buffer.len() + 4, target, "style byte value");
     }
-    if value.is_typedarray().ok().ok_or_else(|| raw_error("style byte value"))? {
+    if value.is_typedarray().map_err(|cause| raw_error("style byte value").with_source(&cause))? {
         let key = present_key(object, keys)?.ok_or_else(|| raw_error("style byte value"))?;
         let bytes = object
             .get::<Uint8Array>(key)
-            .ok()
-            .ok_or_else(|| raw_error("style byte value"))?
+            .map_err(|cause| raw_error("style byte value").with_source(&cause))?
             .ok_or_else(|| raw_error("style byte value"))?;
         if bytes.len() > MAX_STYLE_INITIAL_BYTES {
             return Err(BindingError::invalid_input("style byte value exceeds its byte limit"));
         }
         return budget.add(bytes.len() + 4, target, "style byte value");
     }
-    if !value.is_array().ok().ok_or_else(|| raw_error("style byte value"))? {
+    if !value.is_array().map_err(|cause| raw_error("style byte value").with_source(&cause))? {
         return Err(raw_error("style byte value"));
     }
     let key = present_key(object, keys)?.ok_or_else(|| raw_error("style byte value"))?;
     let array = object
         .get::<Array>(key)
-        .ok()
-        .ok_or_else(|| raw_error("style byte value"))?
+        .map_err(|cause| raw_error("style byte value").with_source(&cause))?
         .ok_or_else(|| raw_error("style byte value"))?;
     bounded_count(array.len(), MAX_STYLE_INITIAL_BYTES, "style byte value")?;
     budget.add(
-        usize::try_from(array.len()).ok().ok_or_else(|| raw_error("style byte value"))? + 4,
+        usize::try_from(array.len()).map_err(|_| raw_error("style byte value"))? + 4,
         target,
         "style byte value",
     )

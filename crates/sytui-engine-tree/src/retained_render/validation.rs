@@ -128,6 +128,10 @@ pub(super) fn inherited_background(
     PaintColor::default()
 }
 
+#[expect(
+    clippy::map_err_ignore,
+    reason = "the discarded source adds nothing to the returned error"
+)]
 pub(super) fn computed_style(
     node: &crate::node::RetainedNode,
     placement: &crate::LayoutPlacement,
@@ -208,7 +212,7 @@ pub(super) fn computed_style(
     let opacity = match node.styles.get(STYLE_OPACITY) {
         None => OpacityIntent::default(),
         Some(PropertyValue::Integer(value)) => {
-            let value = u8::try_from(*value).ok().ok_or_else(|| {
+            let value = u8::try_from(*value).map_err(|_| {
                 FramePipelineError::Engine(EngineError::invalid_input(
                     "style opacity must be an integer from 0 through 255",
                 ))
@@ -340,6 +344,10 @@ fn style_axis(
     }
 }
 
+#[expect(
+    clippy::map_err_ignore,
+    reason = "the discarded source adds nothing to the returned error"
+)]
 fn style_length(
     node: &crate::node::RetainedNode,
     lengths: &PaintLengths,
@@ -350,8 +358,7 @@ fn style_length(
         None => Ok(LayoutLength::auto()),
         Some(PropertyValue::Integer(value)) => u32::try_from(*value)
             .map(LayoutLength::fixed)
-            .ok()
-            .ok_or_else(|| invalid_style(key, "a non-negative integer or a length token")),
+            .map_err(|_| invalid_style(key, "a non-negative integer or a length token")),
         Some(property @ PropertyValue::Text(text)) => {
             let value = text.as_str();
             if value == "auto" {
@@ -363,10 +370,8 @@ fn style_length(
             else {
                 return lengths.length(property, key, axis).map_err(length_error);
             };
-            let value = raw
-                .parse::<u32>()
-                .ok()
-                .ok_or_else(|| invalid_style(key, "auto or kind:value length"))?;
+            let value =
+                raw.parse::<u32>().map_err(|_| invalid_style(key, "auto or kind:value length"))?;
             match kind {
                 "cells" => Ok(LayoutLength::fixed(value)),
                 "percent" => Ok(LayoutLength::percent(value)),
@@ -378,16 +383,24 @@ fn style_length(
     }
 }
 
+#[expect(
+    clippy::map_err_ignore,
+    reason = "the discarded source adds nothing to the returned error"
+)]
 fn style_u32(node: &crate::node::RetainedNode, key: &str) -> Result<u32, FramePipelineError> {
     match node.styles.get(key) {
         None => Ok(0),
         Some(PropertyValue::Integer(value)) => {
-            u32::try_from(*value).ok().ok_or_else(|| invalid_style(key, "a non-negative integer"))
+            u32::try_from(*value).map_err(|_| invalid_style(key, "a non-negative integer"))
         }
         Some(_) => Err(invalid_style(key, "a non-negative integer")),
     }
 }
 
+#[expect(
+    clippy::map_err_ignore,
+    reason = "the discarded source adds nothing to the returned error"
+)]
 fn style_padding_edge(
     node: &crate::node::RetainedNode,
     lengths: &PaintLengths,
@@ -408,9 +421,9 @@ fn style_padding_edge(
         .or_else(|| node.styles.get(STYLE_PADDING));
     match value {
         None => Ok(0),
-        Some(PropertyValue::Integer(value)) => u32::try_from(*value)
-            .ok()
-            .ok_or_else(|| invalid_style(class_key, "a non-negative integer")),
+        Some(PropertyValue::Integer(value)) => {
+            u32::try_from(*value).map_err(|_| invalid_style(class_key, "a non-negative integer"))
+        }
         Some(property @ PropertyValue::Text(_)) => {
             lengths.cells(property, class_key, axis).map_err(length_error)
         }
@@ -458,6 +471,10 @@ pub(crate) fn style_border_widths(
     })
 }
 
+#[expect(
+    clippy::map_err_ignore,
+    reason = "the discarded source adds nothing to the returned error"
+)]
 fn style_border_edge(
     node: &crate::node::RetainedNode,
     lengths: &PaintLengths,
@@ -483,9 +500,9 @@ fn style_border_edge(
     match value {
         None if node.styles.contains_key("border") => Ok(implicit_width),
         None => Ok(0),
-        Some(PropertyValue::Integer(value)) => u32::try_from(*value)
-            .ok()
-            .ok_or_else(|| invalid_style(class_key, "a non-negative integer")),
+        Some(PropertyValue::Integer(value)) => {
+            u32::try_from(*value).map_err(|_| invalid_style(class_key, "a non-negative integer"))
+        }
         Some(property @ PropertyValue::Text(_)) => {
             lengths.border_width(property, class_key, axis).map_err(length_error)
         }
@@ -571,6 +588,10 @@ fn parse_hex_color(value: &str) -> Option<PaintColor> {
     ))
 }
 
+#[expect(
+    clippy::map_err_ignore,
+    reason = "the discarded source adds nothing to the returned error"
+)]
 fn style_gradient(
     node: &crate::node::RetainedNode,
     rich_budget: &mut Option<&mut dyn crate::RichStyleBudget>,
@@ -601,14 +622,16 @@ fn style_gradient(
             StyleGradientStop::new(stop.position(), filter_style_color(stop.color(), chain))
         })
         .collect::<Result<Vec<_>, _>>()
-        .ok()
-        .ok_or_else(|| invalid_style(STYLE_GRADIENT, "a typed gradient"))?;
+        .map_err(|_| invalid_style(STYLE_GRADIENT, "a typed gradient"))?;
     StyleGradientValue::new(stops)
         .map(Some)
-        .ok()
-        .ok_or_else(|| invalid_style(STYLE_GRADIENT, "a typed gradient"))
+        .map_err(|_| invalid_style(STYLE_GRADIENT, "a typed gradient"))
 }
 
+#[expect(
+    clippy::map_err_ignore,
+    reason = "the discarded source adds nothing to the returned error"
+)]
 fn style_shadow(
     node: &crate::node::RetainedNode,
     chain: &[FilterFn],
@@ -629,8 +652,7 @@ fn style_shadow(
         filter_style_color(value.color(), chain),
     )
     .map(Some)
-    .ok()
-    .ok_or_else(|| invalid_style(STYLE_SHADOW, "a typed shadow"))
+    .map_err(|_| invalid_style(STYLE_SHADOW, "a typed shadow"))
 }
 
 /// The shadow layers after the first (which the style IR holds), top layer first, with the
@@ -719,17 +741,21 @@ fn snap_zero(value: f64) -> f64 {
     if value.abs() < 1e-9 { 0.0 } else { value }
 }
 
+#[expect(
+    clippy::map_err_ignore,
+    reason = "the discarded source adds nothing to the returned error"
+)]
 pub(super) fn end_point(
     bounds: PaintRect,
     axis: &str,
     label: &str,
 ) -> Result<PaintPoint, FramePipelineError> {
-    let width = i32::try_from(bounds.width).ok().ok_or_else(|| {
+    let width = i32::try_from(bounds.width).map_err(|_| {
         FramePipelineError::Engine(EngineError::invalid_input(format!(
             "{label} {axis} width exceeds the admitted coordinate range"
         )))
     })?;
-    let height = i32::try_from(bounds.height).ok().ok_or_else(|| {
+    let height = i32::try_from(bounds.height).map_err(|_| {
         FramePipelineError::Engine(EngineError::invalid_input(format!(
             "{label} {axis} height exceeds the admitted coordinate range"
         )))

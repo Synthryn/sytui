@@ -121,13 +121,17 @@ pub(crate) fn encode_value(
     Ok(())
 }
 
+#[expect(
+    clippy::map_err_ignore,
+    reason = "the discarded source adds nothing to the returned error"
+)]
 fn encode_payload(bytes: &mut Vec<u8>, payload: &CustomPaintPayload) -> Result<(), ProtocolError> {
     bytes.push(payload.tag());
     match payload {
         CustomPaintPayload::Solid { color } => put_color(bytes, *color),
         CustomPaintPayload::Text { text } => put_text(bytes, text)?,
         CustomPaintPayload::Path { commands, fill } => {
-            put_u32(bytes, u32::try_from(commands.len()).ok().ok_or(CodecError::LengthOverflow)?);
+            put_u32(bytes, u32::try_from(commands.len()).map_err(|_| CodecError::LengthOverflow)?);
             for command in commands {
                 put_path_command(bytes, *command);
             }
@@ -238,8 +242,12 @@ fn put_option_rect(bytes: &mut Vec<u8>, rect: Option<ClipRect>) {
     }
 }
 
+#[expect(
+    clippy::map_err_ignore,
+    reason = "the discarded source adds nothing to the returned error"
+)]
 fn put_text(bytes: &mut Vec<u8>, text: &BoundedText) -> Result<(), ProtocolError> {
-    put_u32(bytes, u32::try_from(text.len()).ok().ok_or(CodecError::LengthOverflow)?);
+    put_u32(bytes, u32::try_from(text.len()).map_err(|_| CodecError::LengthOverflow)?);
     bytes.extend_from_slice(text.as_bytes());
     Ok(())
 }

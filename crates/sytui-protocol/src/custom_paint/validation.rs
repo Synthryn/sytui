@@ -120,8 +120,12 @@ pub(super) fn validate_text(text: &str, allow_empty: bool) -> Result<(), Protoco
     Ok(())
 }
 
+#[expect(
+    clippy::map_err_ignore,
+    reason = "the discarded source adds nothing to the returned error"
+)]
 pub(super) fn validate_rect(rect: ClipRect) -> Result<(), ProtocolError> {
-    rect.validate().ok().ok_or_else(|| {
+    rect.validate().map_err(|_| {
         ProtocolError::from(CodecError::InvalidOperation { tag: MUTATION_TAG_SET_CUSTOM_PAINT })
     })?;
     validate_coordinate(i64::from(rect.x))?;

@@ -298,6 +298,10 @@ fn encode_sgr_mouse(event: &MouseEvent, maximum: usize) -> Result<Vec<u8>, Child
     bounded(encoded.into_bytes(), maximum)
 }
 
+#[expect(
+    clippy::map_err_ignore,
+    reason = "the discarded source adds nothing to the returned error"
+)]
 fn encode_x10_mouse(event: &MouseEvent, maximum: usize) -> Result<Vec<u8>, ChildPtyInputError> {
     if event.column > 222 || event.row > 222 {
         return Err(ChildPtyInputError::MouseCoordinateLimit);
@@ -306,15 +310,15 @@ fn encode_x10_mouse(event: &MouseEvent, maximum: usize) -> Result<Vec<u8>, Child
     let Some(code) = code.checked_add(32) else {
         return Err(ChildPtyInputError::MouseCoordinateLimit);
     };
-    let code = u8::try_from(code).ok().ok_or(ChildPtyInputError::MouseCoordinateLimit)?;
+    let code = u8::try_from(code).map_err(|_| ChildPtyInputError::MouseCoordinateLimit)?;
     let mut encoded = Vec::with_capacity(6);
     encoded.extend_from_slice(b"\x1b[M");
     encoded.push(code);
     encoded.push(
-        u8::try_from(event.column + 33).ok().ok_or(ChildPtyInputError::MouseCoordinateLimit)?,
+        u8::try_from(event.column + 33).map_err(|_| ChildPtyInputError::MouseCoordinateLimit)?,
     );
     encoded
-        .push(u8::try_from(event.row + 33).ok().ok_or(ChildPtyInputError::MouseCoordinateLimit)?);
+        .push(u8::try_from(event.row + 33).map_err(|_| ChildPtyInputError::MouseCoordinateLimit)?);
     bounded(encoded, maximum)
 }
 

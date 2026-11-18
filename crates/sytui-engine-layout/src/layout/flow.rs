@@ -135,6 +135,10 @@ impl SolveContext<'_, '_> {
         }
     }
 
+    #[expect(
+        clippy::map_err_ignore,
+        reason = "the discarded source adds nothing to the returned error"
+    )]
     pub(crate) fn place_fallback_root(
         &mut self,
         child: &LayoutNode,
@@ -142,8 +146,8 @@ impl SolveContext<'_, '_> {
         content: NodeBox,
         clip: Option<LayoutRect>,
     ) -> Result<(), LayoutError> {
-        let width = u32::try_from(content.width).ok().ok_or_else(LayoutError::overflow)?;
-        let height = u32::try_from(content.height).ok().ok_or_else(LayoutError::overflow)?;
+        let width = u32::try_from(content.width).map_err(|_| LayoutError::overflow())?;
+        let height = u32::try_from(content.height).map_err(|_| LayoutError::overflow())?;
         let visits = self.tree.compute_filling(child.id, width, height, self.measurement_cache)?;
         self.measurement_visits = self.measurement_visits.saturating_add(visits);
         self.place_or_reuse(
@@ -157,6 +161,10 @@ impl SolveContext<'_, '_> {
         )
     }
 
+    #[expect(
+        clippy::map_err_ignore,
+        reason = "the discarded source adds nothing to the returned error"
+    )]
     fn scroll_geometry(
         &self,
         node: &LayoutNode,
@@ -193,14 +201,12 @@ impl SolveContext<'_, '_> {
             return Ok(geometry);
         }
         let child_top = child_box.y - geometry.leading_y - content.y;
-        let child_height =
-            u32::try_from(child_box.height).ok().ok_or_else(LayoutError::overflow)?;
+        let child_height = u32::try_from(child_box.height).map_err(|_| LayoutError::overflow())?;
         // A shrunken child cannot retain a row it no longer contains.
         let intra_row = anchor.intra_child_row.min(child_height.saturating_sub(1));
         let rows = child_top + i64::from(intra_row) - i64::from(anchor.viewport_row);
         geometry.offset.rows = u32::try_from(rows.clamp(0, i64::from(max_rows)))
-            .ok()
-            .ok_or_else(LayoutError::overflow)?;
+            .map_err(|_| LayoutError::overflow())?;
         Ok(geometry)
     }
 

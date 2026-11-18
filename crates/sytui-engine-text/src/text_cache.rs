@@ -192,14 +192,17 @@ impl TextCache {
     /// # Errors
     ///
     /// Returns an error when the runs or Unicode profile exceed configured bounds.
+    #[expect(
+        clippy::map_err_ignore,
+        reason = "the discarded source adds nothing to the returned error"
+    )]
     pub fn runs(
         &mut self,
         runs: &[TextRun],
         profile: UnicodeProfile,
     ) -> Result<TextRunBuffer, TextCacheError> {
         crate::unicode::validate_unicode_profile(profile)
-            .ok()
-            .ok_or(TextCacheError::Runs(TextRunError::InvalidProfile))?;
+            .map_err(|_| TextCacheError::Runs(TextRunError::InvalidProfile))?;
         validate_runs(runs)?;
         let payload = run_payload(runs);
         let key = CacheKey::payload(CacheKind::Runs, payload, profile);

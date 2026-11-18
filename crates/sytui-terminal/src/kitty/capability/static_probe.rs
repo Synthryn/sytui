@@ -240,8 +240,9 @@ impl KittyStaticProbe {
         Ok(Some(prepared))
     }
 
+    #[expect(clippy::map_err_ignore, reason = "the discarded source adds nothing to the returned error")]
     fn stage_commands(&self, stage: KittyStaticStage) -> Result<Vec<u8>, KittyProbeError> {
-        let encode = |command: KittyCommand| command.encode().ok().ok_or(KittyProbeError::InvalidId);
+        let encode = |command: KittyCommand| command.encode().map_err(|_| KittyProbeError::InvalidId);
         let image = KittyField::ImageId(self.image);
         let stay = KittyField::CursorMovement(KittyCursorMovement::Stay);
         let placement = KittyField::PlacementId(KittyQueryId::new(stage.placement())?);
@@ -272,7 +273,7 @@ impl KittyStaticProbe {
                         .with_field(KittyField::ZIndex(-1))
                         .with_field(stay.clone())
                         .with_payload(KITTY_STATIC_PROBE_PAYLOAD)
-                        .ok().ok_or(KittyProbeError::InvalidId)?,
+                        .map_err(|_| KittyProbeError::InvalidId)?,
                 )?;
                 bytes.extend(encode(
                     put()
@@ -305,7 +306,7 @@ impl KittyStaticProbe {
                         .with_field(KittyField::Height(1))
                         .with_field(image)
                         .with_payload(&name)
-                        .ok().ok_or(KittyProbeError::InvalidId)?,
+                        .map_err(|_| KittyProbeError::InvalidId)?,
                 )
             }
         }

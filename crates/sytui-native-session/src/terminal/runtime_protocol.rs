@@ -35,8 +35,9 @@ pub(super) fn collect_runtime_kitty_cleanup_commands(
                 "native Kitty cleanup command exceeds the reply correlation bound",
             ));
         }
-        let command = std::str::from_utf8(&body[..command_end]).ok().ok_or_else(|| {
+        let command = std::str::from_utf8(&body[..command_end]).map_err(|cause| {
             BindingError::invalid_state("native Kitty cleanup command is not valid UTF-8")
+                .with_source(&cause)
         })?;
         let mut action = None;
         let mut has_placement = false;

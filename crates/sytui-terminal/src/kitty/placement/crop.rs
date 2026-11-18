@@ -57,12 +57,16 @@ impl KittyPixelGeometry {
     ///
     /// A zero-area clip clears visibility; otherwise the clip is intersected
     /// with the already retained destination visibility.
+    #[expect(
+        clippy::map_err_ignore,
+        reason = "the discarded source adds nothing to the returned error"
+    )]
     pub(crate) fn with_clip(mut self, clip: KittyPixelRect) -> Result<Self, KittyCropError> {
         if !clip.is_non_empty() {
             self.visible_destination = None;
             return Ok(self);
         }
-        clip.validate().ok().ok_or(KittyCropError::InvalidRectangle)?;
+        clip.validate().map_err(|_| KittyCropError::InvalidRectangle)?;
         self.visible_destination =
             self.visible_destination.and_then(|visible| visible.intersect(clip));
         Ok(self)
@@ -70,12 +74,16 @@ impl KittyPixelGeometry {
 
     /// Attach visibility resolved by the engine without importing the engine
     /// crate into the terminal crate.
+    #[expect(
+        clippy::map_err_ignore,
+        reason = "the discarded source adds nothing to the returned error"
+    )]
     pub(crate) fn with_resolved_visibility(
         mut self,
         visible: Option<ClipRect>,
     ) -> Result<Self, KittyCropError> {
         self.visible_destination = if let Some(rect) = visible {
-            rect.validate().ok().ok_or(KittyCropError::InvalidRectangle)?;
+            rect.validate().map_err(|_| KittyCropError::InvalidRectangle)?;
             Some(rect)
         } else {
             None
@@ -372,6 +380,10 @@ fn edges(rect: KittyPixelRect) -> Result<(i64, i64, i64, i64), KittyCropError> {
     Ok((x, y, right, bottom))
 }
 
+#[expect(
+    clippy::map_err_ignore,
+    reason = "the discarded source adds nothing to the returned error"
+)]
 fn clamp_source_crop(
     resource: crate::GraphicsDimensions,
     crop: Option<CropRect>,
@@ -397,13 +409,17 @@ fn clamp_source_crop(
         return Ok(None);
     }
     Ok(Some(CropRect::new(
-        u32::try_from(left).ok().ok_or(KittyCropError::ArithmeticOverflow)?,
-        u32::try_from(top).ok().ok_or(KittyCropError::ArithmeticOverflow)?,
-        u32::try_from(right - left).ok().ok_or(KittyCropError::ArithmeticOverflow)?,
-        u32::try_from(bottom - top).ok().ok_or(KittyCropError::ArithmeticOverflow)?,
+        u32::try_from(left).map_err(|_| KittyCropError::ArithmeticOverflow)?,
+        u32::try_from(top).map_err(|_| KittyCropError::ArithmeticOverflow)?,
+        u32::try_from(right - left).map_err(|_| KittyCropError::ArithmeticOverflow)?,
+        u32::try_from(bottom - top).map_err(|_| KittyCropError::ArithmeticOverflow)?,
     )))
 }
 
+#[expect(
+    clippy::map_err_ignore,
+    reason = "the discarded source adds nothing to the returned error"
+)]
 fn map_visible_to_source(
     source: CropRect,
     destination: KittyPixelRect,
@@ -437,28 +453,36 @@ fn map_visible_to_source(
         return Ok(None);
     }
     Ok(Some(CropRect::new(
-        u32::try_from(left).ok().ok_or(KittyCropError::ArithmeticOverflow)?,
-        u32::try_from(top).ok().ok_or(KittyCropError::ArithmeticOverflow)?,
-        u32::try_from(right - left).ok().ok_or(KittyCropError::ArithmeticOverflow)?,
-        u32::try_from(bottom - top).ok().ok_or(KittyCropError::ArithmeticOverflow)?,
+        u32::try_from(left).map_err(|_| KittyCropError::ArithmeticOverflow)?,
+        u32::try_from(top).map_err(|_| KittyCropError::ArithmeticOverflow)?,
+        u32::try_from(right - left).map_err(|_| KittyCropError::ArithmeticOverflow)?,
+        u32::try_from(bottom - top).map_err(|_| KittyCropError::ArithmeticOverflow)?,
     )))
 }
 
+#[expect(
+    clippy::map_err_ignore,
+    reason = "the discarded source adds nothing to the returned error"
+)]
 fn scaled_floor(offset: i64, extent: i64, source_extent: u32) -> Result<u64, KittyCropError> {
-    let offset = u128::try_from(offset).ok().ok_or(KittyCropError::ArithmeticOverflow)?;
-    let extent = u128::try_from(extent).ok().ok_or(KittyCropError::ArithmeticOverflow)?;
+    let offset = u128::try_from(offset).map_err(|_| KittyCropError::ArithmeticOverflow)?;
+    let extent = u128::try_from(extent).map_err(|_| KittyCropError::ArithmeticOverflow)?;
     let numerator =
         offset.checked_mul(u128::from(source_extent)).ok_or(KittyCropError::ArithmeticOverflow)?;
-    u64::try_from(numerator / extent).ok().ok_or(KittyCropError::ArithmeticOverflow)
+    u64::try_from(numerator / extent).map_err(|_| KittyCropError::ArithmeticOverflow)
 }
 
+#[expect(
+    clippy::map_err_ignore,
+    reason = "the discarded source adds nothing to the returned error"
+)]
 fn scaled_ceil(offset: i64, extent: i64, source_extent: u32) -> Result<u64, KittyCropError> {
-    let offset = u128::try_from(offset).ok().ok_or(KittyCropError::ArithmeticOverflow)?;
-    let extent = u128::try_from(extent).ok().ok_or(KittyCropError::ArithmeticOverflow)?;
+    let offset = u128::try_from(offset).map_err(|_| KittyCropError::ArithmeticOverflow)?;
+    let extent = u128::try_from(extent).map_err(|_| KittyCropError::ArithmeticOverflow)?;
     let numerator =
         offset.checked_mul(u128::from(source_extent)).ok_or(KittyCropError::ArithmeticOverflow)?;
     let rounded = numerator.checked_add(extent - 1).ok_or(KittyCropError::ArithmeticOverflow)?;
-    u64::try_from(rounded / extent).ok().ok_or(KittyCropError::ArithmeticOverflow)
+    u64::try_from(rounded / extent).map_err(|_| KittyCropError::ArithmeticOverflow)
 }
 
 fn floor_div(value: i64, divisor: i64) -> i64 {
@@ -470,6 +494,10 @@ fn ceil_div(value: i64, divisor: i64) -> Result<i64, KittyCropError> {
     Ok(-negated.div_euclid(divisor))
 }
 
+#[expect(
+    clippy::map_err_ignore,
+    reason = "the discarded source adds nothing to the returned error"
+)]
 fn cell_footprint(
     visible: KittyPixelRect,
     cell: CellDimensions,
@@ -478,19 +506,21 @@ fn cell_footprint(
     let columns = cell_span(left, right, cell.width)?;
     let rows = cell_span(top, bottom, cell.height)?;
     let x = i32::try_from(floor_div(left, i64::from(cell.width)))
-        .ok()
-        .ok_or(KittyCropError::ArithmeticOverflow)?;
+        .map_err(|_| KittyCropError::ArithmeticOverflow)?;
     let y = i32::try_from(floor_div(top, i64::from(cell.height)))
-        .ok()
-        .ok_or(KittyCropError::ArithmeticOverflow)?;
+        .map_err(|_| KittyCropError::ArithmeticOverflow)?;
     Ok(TerminalPlacementGeometry::new(x, y, columns, rows))
 }
 
+#[expect(
+    clippy::map_err_ignore,
+    reason = "the discarded source adds nothing to the returned error"
+)]
 fn cell_span(start: i64, end: i64, cell: u32) -> Result<u32, KittyCropError> {
     let end_cell = ceil_div(end, i64::from(cell))?;
     let start_cell = floor_div(start, i64::from(cell));
     let span = end_cell.checked_sub(start_cell).ok_or(KittyCropError::ArithmeticOverflow)?;
-    u32::try_from(span).ok().ok_or(KittyCropError::ArithmeticOverflow)
+    u32::try_from(span).map_err(|_| KittyCropError::ArithmeticOverflow)
 }
 
 #[cfg(test)]

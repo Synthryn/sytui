@@ -48,6 +48,10 @@ impl GridPlacementPlanner {
     /// Returns an error for invalid lines/spans, duplicate identities,
     /// collisions, unknown or malformed areas, out-of-range definite lines,
     /// or bounded implicit-track/coordinate failures.
+    #[expect(
+        clippy::map_err_ignore,
+        reason = "the discarded source adds nothing to the returned error"
+    )]
     pub fn plan<'a, A>(
         &self,
         rows: &GridPlan,
@@ -133,17 +137,13 @@ impl GridPlacementPlanner {
             boxes.push(GridPlacementBox {
                 id: item.id,
                 row_start: u32::try_from(position.row_start)
-                    .ok()
-                    .ok_or_else(|| GridPlacementError::overflow("grid row index overflowed"))?,
+                    .map_err(|_| GridPlacementError::overflow("grid row index overflowed"))?,
                 row_end: u32::try_from(position.row_end)
-                    .ok()
-                    .ok_or_else(|| GridPlacementError::overflow("grid row index overflowed"))?,
+                    .map_err(|_| GridPlacementError::overflow("grid row index overflowed"))?,
                 column_start: u32::try_from(position.column_start)
-                    .ok()
-                    .ok_or_else(|| GridPlacementError::overflow("grid column index overflowed"))?,
+                    .map_err(|_| GridPlacementError::overflow("grid column index overflowed"))?,
                 column_end: u32::try_from(position.column_end)
-                    .ok()
-                    .ok_or_else(|| GridPlacementError::overflow("grid column index overflowed"))?,
+                    .map_err(|_| GridPlacementError::overflow("grid column index overflowed"))?,
                 rect,
             });
         }

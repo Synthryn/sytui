@@ -207,12 +207,15 @@ impl FontSystem {
     /// # Errors
     ///
     /// [`FontError::Unreadable`] when the file cannot be read or holds no face.
+    #[expect(
+        clippy::map_err_ignore,
+        reason = "the discarded source adds nothing to the returned error"
+    )]
     pub fn add_font_file(&mut self, path: &Path) -> Result<(), FontError> {
         let before = self.db.len();
         self.db
             .load_font_file(path)
-            .ok()
-            .ok_or_else(|| FontError::Unreadable(path.display().to_string()))?;
+            .map_err(|_| FontError::Unreadable(path.display().to_string()))?;
         if self.db.len() == before {
             return Err(FontError::Unreadable(path.display().to_string()));
         }

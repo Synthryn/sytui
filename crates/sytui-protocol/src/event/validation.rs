@@ -120,6 +120,10 @@ pub(super) fn delta(value: i32) -> Result<(), ProtocolError> {
     Ok(())
 }
 
+#[expect(
+    clippy::map_err_ignore,
+    reason = "the discarded source adds nothing to the returned error"
+)]
 pub(super) fn usize_from_u32(value: u32) -> Result<usize, ProtocolError> {
-    usize::try_from(value).ok().ok_or_else(|| CodecError::LengthOverflow.into())
+    usize::try_from(value).map_err(|_| CodecError::LengthOverflow.into())
 }

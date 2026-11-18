@@ -140,6 +140,10 @@ impl PaintTransform {
     /// # Errors
     ///
     /// Returns an error when the transformed point cannot be represented.
+    #[expect(
+        clippy::map_err_ignore,
+        reason = "the discarded source adds nothing to the returned error"
+    )]
     pub fn apply(self, point: PaintPoint) -> Result<PaintPoint, PaintError> {
         let x = i64::from(self.m11)
             .checked_mul(i64::from(point.x))
@@ -155,12 +159,11 @@ impl PaintTransform {
             .ok_or_else(|| {
                 PaintError::overflow("paint transform vertical coordinate overflowed")
             })?;
-        let x = i32::try_from(x).ok().ok_or_else(|| {
+        let x = i32::try_from(x).map_err(|_| {
             PaintError::overflow("paint transform horizontal coordinate overflowed")
         })?;
-        let y = i32::try_from(y).ok().ok_or_else(|| {
-            PaintError::overflow("paint transform vertical coordinate overflowed")
-        })?;
+        let y = i32::try_from(y)
+            .map_err(|_| PaintError::overflow("paint transform vertical coordinate overflowed"))?;
         Ok(PaintPoint::new(x, y))
     }
 }

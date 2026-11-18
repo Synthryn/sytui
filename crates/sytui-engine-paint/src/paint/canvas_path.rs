@@ -115,16 +115,17 @@ pub fn decode(bytes: &[u8], bounds: PaintRect) -> Result<Vec<Path>, PaintError> 
 ///
 /// # Errors
 /// Rejects invalid geometry and payloads exceeding shape, command or byte bounds.
+#[expect(
+    clippy::map_err_ignore,
+    reason = "the discarded source adds nothing to the returned error"
+)]
 pub fn encode(paths: &[Path]) -> Result<Vec<u8>, PaintError> {
     if paths.len() > MAX_CANVAS_SHAPES {
         return Err(PaintError::limit("too many canvas shapes"));
     }
     let mut out = vec![1];
     out.extend_from_slice(
-        &u16::try_from(paths.len())
-            .ok()
-            .ok_or_else(|| PaintError::limit("shape count"))?
-            .to_le_bytes(),
+        &u16::try_from(paths.len()).map_err(|_| PaintError::limit("shape count"))?.to_le_bytes(),
     );
     for path in paths {
         path.validate()?;
@@ -153,8 +154,7 @@ pub fn encode(paths: &[Path]) -> Result<Vec<u8>, PaintError> {
         }
         out.extend_from_slice(
             &u16::try_from(path.commands.len())
-                .ok()
-                .ok_or_else(|| PaintError::limit("command count"))?
+                .map_err(|_| PaintError::limit("command count"))?
                 .to_le_bytes(),
         );
         for command in &path.commands {
@@ -183,10 +183,13 @@ fn color(out: &mut Vec<u8>, color: PaintColor) {
 }
 struct Reader<'a>(&'a [u8]);
 impl Reader<'_> {
+    #[expect(
+        clippy::map_err_ignore,
+        reason = "the discarded source adds nothing to the returned error"
+    )]
     fn take<const N: usize>(&mut self) -> Result<[u8; N], PaintError> {
         let bytes = self.0.get(..N).ok_or_else(|| PaintError::invalid("truncated canvas path"))?;
-        let value =
-            bytes.try_into().ok().ok_or_else(|| PaintError::invalid("truncated canvas path"))?;
+        let value = bytes.try_into().map_err(|_| PaintError::invalid("truncated canvas path"))?;
         self.0 = &self.0[N..];
         Ok(value)
     }

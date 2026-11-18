@@ -72,6 +72,10 @@ impl From<KittyFramingError> for KittyFramePlanError {
     }
 }
 
+#[expect(
+    clippy::map_err_ignore,
+    reason = "the discarded source adds nothing to the returned error"
+)]
 pub(super) fn validate_plan(plan: &KittyFramePlan) -> Result<(), KittyFramePlanError> {
     if plan.geometry.session_generation == 0
         || plan.geometry.route_generation.is_empty()
@@ -156,7 +160,7 @@ pub(super) fn validate_plan(plan: &KittyFramePlan) -> Result<(), KittyFramePlanE
                 "Kitty frame placement identities must be non-zero and unique",
             ));
         }
-        placement.destination.validate().ok().ok_or_else(|| {
+        placement.destination.validate().map_err(|_| {
             KittyFramePlanError::new(
                 KittyFramePlanErrorKind::Geometry,
                 "Kitty frame destination is empty",
@@ -359,6 +363,10 @@ pub(super) fn resource_identity(resource: GraphicsResourceKey) -> (u64, u64) {
     (resource.id().get(), resource.generation())
 }
 
+#[expect(
+    clippy::map_err_ignore,
+    reason = "the discarded source adds nothing to the returned error"
+)]
 fn validate_visible_destination(
     plan: &KittyFramePlan,
     placement: &KittyFramePlacement,
@@ -366,7 +374,7 @@ fn validate_visible_destination(
     let Some(visible) = placement.visible_destination else {
         return Ok(());
     };
-    visible.validate().ok().ok_or_else(|| {
+    visible.validate().map_err(|_| {
         KittyFramePlanError::new(
             KittyFramePlanErrorKind::Geometry,
             "Kitty frame visible destination is empty",

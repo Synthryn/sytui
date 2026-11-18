@@ -40,6 +40,10 @@ use output::*;
     clippy::too_many_lines,
     reason = "Commit execution keeps candidate rendering and bounded output publication atomic."
 )]
+#[expect(
+    clippy::map_err_ignore,
+    reason = "the discarded source adds nothing to the returned error"
+)]
 pub(crate) fn execute_commit(
     state: &Arc<Mutex<SessionState>>,
     signal: &Arc<Condvar>,
@@ -174,8 +178,7 @@ pub(crate) fn execute_commit(
     };
     let candidate_charge = match state
         .lock()
-        .ok()
-        .ok_or_else(|| BindingError::internal("native session state lock is poisoned"))
+        .map_err(|_| BindingError::internal("native session state lock is poisoned"))
         .and_then(|guard| rich_budget.prepare_candidate(&guard, &candidate))
     {
         Ok(charge) => charge,

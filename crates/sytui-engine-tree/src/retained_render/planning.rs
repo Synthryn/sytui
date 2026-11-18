@@ -526,6 +526,10 @@ pub(crate) fn build_retained_paint(
 /// Expand raster bounds to whole cells. Kitty scales an image to the cells it
 /// is placed on, so a surface whose edges fall inside a cell, such as one
 /// widened by a shadow, would be stretched instead of shown pixel for pixel.
+#[expect(
+    clippy::map_err_ignore,
+    reason = "the discarded source adds nothing to the returned error"
+)]
 pub(super) fn align_to_cells(
     bounds: PaintRect,
     cell: crate::PixelDimensions,
@@ -543,10 +547,10 @@ pub(super) fn align_to_cells(
     let right = -(-right).div_euclid(cell_width) * cell_width;
     let bottom = -(-bottom).div_euclid(cell_height) * cell_height;
     Ok(PaintRect::new(
-        i32::try_from(left).ok().ok_or_else(overflow)?,
-        i32::try_from(top).ok().ok_or_else(overflow)?,
-        u32::try_from(right - left).ok().ok_or_else(overflow)?,
-        u32::try_from(bottom - top).ok().ok_or_else(overflow)?,
+        i32::try_from(left).map_err(|_| overflow())?,
+        i32::try_from(top).map_err(|_| overflow())?,
+        u32::try_from(right - left).map_err(|_| overflow())?,
+        u32::try_from(bottom - top).map_err(|_| overflow())?,
     ))
 }
 

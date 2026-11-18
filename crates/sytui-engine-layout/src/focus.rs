@@ -283,6 +283,10 @@ impl FocusGeometry {
     /// # Errors
     ///
     /// Returns an error when `target_id` is not present or the geometry is invalid.
+    #[expect(
+        clippy::map_err_ignore,
+        reason = "the discarded source adds nothing to the returned error"
+    )]
     pub fn scroll_into_view(
         placements: &[LayoutPlacement],
         target_id: u64,
@@ -326,10 +330,10 @@ impl FocusGeometry {
             let next_rows =
                 checked_offset(current.scroll_offset.rows, delta.rows)?.min(u64::from(max_rows));
             let requested_offset = LayoutScroll {
-                columns: u32::try_from(next_columns).ok().ok_or_else(|| {
+                columns: u32::try_from(next_columns).map_err(|_| {
                     FocusGeometryError::overflow("focus horizontal scroll offset overflows")
                 })?,
-                rows: u32::try_from(next_rows).ok().ok_or_else(|| {
+                rows: u32::try_from(next_rows).map_err(|_| {
                     FocusGeometryError::overflow("focus vertical scroll offset overflows")
                 })?,
             };
@@ -425,6 +429,10 @@ fn effective_viewport(
         .map(|viewport| viewport.filter(|rect| rect.width > 0 && rect.height > 0))
 }
 
+#[expect(
+    clippy::map_err_ignore,
+    reason = "the discarded source adds nothing to the returned error"
+)]
 fn intersect_rect(
     left: LayoutRect,
     right: LayoutRect,
@@ -450,20 +458,20 @@ fn intersect_rect(
     }
     Ok(Some(LayoutRect {
         x: i32::try_from(x)
-            .ok()
-            .ok_or_else(|| FocusGeometryError::overflow("focus viewport x exceeds range"))?,
+            .map_err(|_| FocusGeometryError::overflow("focus viewport x exceeds range"))?,
         y: i32::try_from(y)
-            .ok()
-            .ok_or_else(|| FocusGeometryError::overflow("focus viewport y exceeds range"))?,
+            .map_err(|_| FocusGeometryError::overflow("focus viewport y exceeds range"))?,
         width: u32::try_from(end_x - x)
-            .ok()
-            .ok_or_else(|| FocusGeometryError::overflow("focus viewport width exceeds range"))?,
+            .map_err(|_| FocusGeometryError::overflow("focus viewport width exceeds range"))?,
         height: u32::try_from(end_y - y)
-            .ok()
-            .ok_or_else(|| FocusGeometryError::overflow("focus viewport height exceeds range"))?,
+            .map_err(|_| FocusGeometryError::overflow("focus viewport height exceeds range"))?,
     }))
 }
 
+#[expect(
+    clippy::map_err_ignore,
+    reason = "the discarded source adds nothing to the returned error"
+)]
 fn score(
     source: LayoutRect,
     candidate: LayoutRect,
@@ -494,8 +502,7 @@ fn score(
     };
     Ok(Some((
         u64::try_from(primary)
-            .ok()
-            .ok_or_else(|| FocusGeometryError::overflow("focus primary distance overflows"))?,
+            .map_err(|_| FocusGeometryError::overflow("focus primary distance overflows"))?,
         secondary,
     )))
 }
@@ -506,6 +513,10 @@ fn center(origin: i32, extent: u32) -> Result<i64, FocusGeometryError> {
         .ok_or_else(|| FocusGeometryError::overflow("focus rectangle center overflows"))
 }
 
+#[expect(
+    clippy::map_err_ignore,
+    reason = "the discarded source adds nothing to the returned error"
+)]
 fn axis_gap(
     first_origin: i32,
     first_extent: u32,
@@ -526,8 +537,7 @@ fn axis_gap(
         0
     };
     u64::try_from(gap)
-        .ok()
-        .ok_or_else(|| FocusGeometryError::overflow("focus secondary distance overflows"))
+        .map_err(|_| FocusGeometryError::overflow("focus secondary distance overflows"))
 }
 
 fn reveal_delta(
@@ -564,16 +574,22 @@ fn reveal_delta(
     })
 }
 
+#[expect(
+    clippy::map_err_ignore,
+    reason = "the discarded source adds nothing to the returned error"
+)]
 fn checked_offset(current: u32, delta: i64) -> Result<u64, FocusGeometryError> {
     let value = i64::from(current)
         .checked_add(delta)
         .ok_or_else(|| FocusGeometryError::overflow("focus scroll offset overflows"))?
         .max(0);
-    u64::try_from(value)
-        .ok()
-        .ok_or_else(|| FocusGeometryError::overflow("focus scroll offset overflows"))
+    u64::try_from(value).map_err(|_| FocusGeometryError::overflow("focus scroll offset overflows"))
 }
 
+#[expect(
+    clippy::map_err_ignore,
+    reason = "the discarded source adds nothing to the returned error"
+)]
 fn translate(rect: LayoutRect, delta: FocusScrollDelta) -> Result<LayoutRect, FocusGeometryError> {
     let x = i64::from(rect.x)
         .checked_sub(delta.columns)
@@ -582,12 +598,10 @@ fn translate(rect: LayoutRect, delta: FocusScrollDelta) -> Result<LayoutRect, Fo
         .checked_sub(delta.rows)
         .ok_or_else(|| FocusGeometryError::overflow("focus target translation overflows"))?;
     Ok(LayoutRect {
-        x: i32::try_from(x).ok().ok_or_else(|| {
-            FocusGeometryError::overflow("focus target translation exceeds range")
-        })?,
-        y: i32::try_from(y).ok().ok_or_else(|| {
-            FocusGeometryError::overflow("focus target translation exceeds range")
-        })?,
+        x: i32::try_from(x)
+            .map_err(|_| FocusGeometryError::overflow("focus target translation exceeds range"))?,
+        y: i32::try_from(y)
+            .map_err(|_| FocusGeometryError::overflow("focus target translation exceeds range"))?,
         width: rect.width,
         height: rect.height,
     })

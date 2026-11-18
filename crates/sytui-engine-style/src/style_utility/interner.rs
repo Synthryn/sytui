@@ -125,6 +125,10 @@ impl StyleUtilityInterner {
     ///
     /// Returns [`UtilityParseError`] when the source is malformed, exceeds a
     /// grammar bound, or the interner has reached its entry limit.
+    #[expect(
+        clippy::map_err_ignore,
+        reason = "the discarded source adds nothing to the returned error"
+    )]
     pub fn intern(&mut self, source: &str) -> Result<InternedUtilityList, UtilityParseError> {
         if source.len() > MAX_CLASS_NAME_LENGTH {
             return Err(UtilityParseError::new(
@@ -146,7 +150,7 @@ impl StyleUtilityInterner {
             ));
         }
         let parsed = Arc::new(tokenize_utility_list(source)?);
-        let index = u32::try_from(self.values.len()).ok().ok_or_else(|| {
+        let index = u32::try_from(self.values.len()).map_err(|_| {
             UtilityParseError::new(
                 UtilityParseErrorKind::InternerFull,
                 ByteSpan::from_ordered(0, source.len().min(MAX_CLASS_NAME_LENGTH)),

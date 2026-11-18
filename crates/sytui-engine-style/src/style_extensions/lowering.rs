@@ -443,8 +443,12 @@ impl<'a> Reader<'a> {
         ]))
     }
 
+    #[expect(
+        clippy::map_err_ignore,
+        reason = "the discarded source adds nothing to the returned error"
+    )]
     pub(super) fn string(&mut self, maximum: usize) -> Result<String, StyleExtensionError> {
-        let length = usize::try_from(self.u32()?).ok().ok_or_else(|| {
+        let length = usize::try_from(self.u32()?).map_err(|_| {
             StyleExtensionError::invalid(
                 StyleExtensionErrorKind::InvalidEncoding,
                 "style extension string length is unrepresentable",
@@ -455,7 +459,7 @@ impl<'a> Reader<'a> {
                 "style extension string exceeds its byte limit",
             ));
         }
-        std::str::from_utf8(self.take(length)?).map(str::to_owned).ok().ok_or_else(|| {
+        std::str::from_utf8(self.take(length)?).map(str::to_owned).map_err(|_| {
             StyleExtensionError::invalid(
                 StyleExtensionErrorKind::InvalidEncoding,
                 "style extension string is not UTF-8",
@@ -477,9 +481,13 @@ impl<'a> Reader<'a> {
         }
     }
 
+    #[expect(
+        clippy::map_err_ignore,
+        reason = "the discarded source adds nothing to the returned error"
+    )]
     pub(super) fn count(&mut self, maximum: usize) -> Result<usize, StyleExtensionError> {
         let raw = self.u32()?;
-        let value = usize::try_from(raw).ok().ok_or_else(|| {
+        let value = usize::try_from(raw).map_err(|_| {
             StyleExtensionError::invalid(
                 StyleExtensionErrorKind::InvalidEncoding,
                 "style extension count is unrepresentable",

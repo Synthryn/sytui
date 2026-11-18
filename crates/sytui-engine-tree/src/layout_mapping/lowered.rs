@@ -250,6 +250,10 @@ pub(super) fn cells_of(resolved: Resolved, basis: &Basis) -> Option<i64> {
 /// Decode the lowered `aspect-ratio` (`auto` or reduced `width/height` thousandths of a pixel
 /// ratio) into cell space: a pixel ratio `w / h` on cells of `cw x ch` pixels spans
 /// `w * ch / (h * cw)` cells wide per cell high.
+#[expect(
+    clippy::map_err_ignore,
+    reason = "the discarded source adds nothing to the returned error"
+)]
 pub(super) fn aspect_ratio(
     text: &str,
     context: &StyleResolutionContext,
@@ -260,7 +264,7 @@ pub(super) fn aspect_ratio(
     let invalid = || LayoutMappingError::invalid(format!("unsupported aspect-ratio {text:?}"));
     let (width, height) = text.split_once('/').ok_or_else(invalid)?;
     let (width, height): (u64, u64) =
-        (width.parse().ok().ok_or_else(invalid)?, height.parse().ok().ok_or_else(invalid)?);
+        (width.parse().map_err(|_| invalid())?, height.parse().map_err(|_| invalid())?);
     let metric = |axis: StyleUnitAxis| {
         u64::from(
             context
@@ -352,6 +356,10 @@ fn top_level_words(text: &str) -> Vec<&str> {
 }
 
 /// Decode a lowered track list (`none`, space-separated tracks, `repeat(n, ...)`) to expanded tracks.
+#[expect(
+    clippy::map_err_ignore,
+    reason = "the discarded source adds nothing to the returned error"
+)]
 pub(super) fn parse_tracks(
     text: &str,
     basis: &Basis,
@@ -365,7 +373,7 @@ pub(super) fn parse_tracks(
     for word in top_level_words(text) {
         if let Some(inner) = word.strip_prefix("repeat(").and_then(|rest| rest.strip_suffix(')')) {
             let (count, list) = inner.split_once(',').ok_or_else(invalid)?;
-            let count: usize = count.trim().parse().ok().ok_or_else(invalid)?;
+            let count: usize = count.trim().parse().map_err(|_| invalid())?;
             let mut group = Vec::new();
             for part in top_level_words(list.trim()) {
                 group.push(one_track(part, basis).ok_or_else(invalid)?);
@@ -386,15 +394,19 @@ pub(super) fn parse_tracks(
     Ok(tracks)
 }
 
+#[expect(
+    clippy::map_err_ignore,
+    reason = "the discarded source adds nothing to the returned error"
+)]
 pub(super) fn parse_line(text: &str) -> Result<LayoutGridLine, LayoutMappingError> {
     let invalid = || LayoutMappingError::invalid(format!("unsupported grid placement {text:?}"));
     if text == "auto" {
         return Ok(LayoutGridLine::Auto);
     }
     if let Some(span) = text.strip_prefix("span ") {
-        return span.trim().parse().map(LayoutGridLine::Span).ok().ok_or_else(invalid);
+        return span.trim().parse().map(LayoutGridLine::Span).map_err(|_| invalid());
     }
-    text.parse().map(LayoutGridLine::Line).ok().ok_or_else(invalid)
+    text.parse().map(LayoutGridLine::Line).map_err(|_| invalid())
 }
 
 pub(super) fn parse_flow(text: &str) -> Result<LayoutGridFlow, LayoutMappingError> {

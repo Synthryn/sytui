@@ -32,6 +32,10 @@ fn physical_mouse_mode_write_failure_child() {
     clippy::disallowed_methods,
     reason = "The PTY child observes its real stdio and bounds cross-process test waits."
 )]
+#[expect(
+    clippy::map_err_ignore,
+    reason = "the discarded source adds nothing to the returned error"
+)]
 fn run_physical_mouse_mode_write_failure_child() -> Result<(), String> {
     use std::io::{Read, Write};
     use std::os::unix::net::UnixStream;
@@ -52,17 +56,13 @@ fn run_physical_mouse_mode_write_failure_child() -> Result<(), String> {
     let route_generation = session
         .state
         .lock()
-        .ok()
-        .ok_or_else(|| String::from("session state lock was poisoned"))?
+        .map_err(|_| String::from("session state lock was poisoned"))?
         .input_parser
         .route_generation()
         .to_owned();
     {
-        let state = session
-            .state
-            .lock()
-            .ok()
-            .ok_or_else(|| String::from("session state lock was poisoned"))?;
+        let state =
+            session.state.lock().map_err(|_| String::from("session state lock was poisoned"))?;
         let observation = state
             .terminal_observation
             .as_ref()
@@ -155,17 +155,13 @@ fn run_physical_mouse_mode_write_failure_child() -> Result<(), String> {
     });
     started_rx
         .recv_timeout(Duration::from_secs(5))
-        .ok()
-        .ok_or_else(|| String::from("route update did not start"))?;
+        .map_err(|_| String::from("route update did not start"))?;
     if !matches!(session.wake_dispatch.try_lock(), Err(std::sync::TryLockError::WouldBlock)) {
         return Err(String::from("mouse write did not hold dispatch through output"));
     }
     {
-        let state = session
-            .state
-            .lock()
-            .ok()
-            .ok_or_else(|| String::from("session state lock was poisoned"))?;
+        let state =
+            session.state.lock().map_err(|_| String::from("session state lock was poisoned"))?;
         if !output_hook.transcript().iter().any(|bytes| bytes == b"\x1b[?1006l") {
             return Err(String::from("release command did not reach the physical writer"));
         }
@@ -194,8 +190,7 @@ fn run_physical_mouse_mode_write_failure_child() -> Result<(), String> {
     let transcript_after_release = output_hook.transcript();
     let route_error = route_update
         .join()
-        .ok()
-        .ok_or_else(|| String::from("route update thread panicked"))?
+        .map_err(|_| String::from("route update thread panicked"))?
         .err()
         .ok_or_else(|| String::from("route update succeeded after terminal write failure"))?;
     if route_error.message() != write_error.message() {
@@ -214,11 +209,8 @@ fn run_physical_mouse_mode_write_failure_child() -> Result<(), String> {
         return Err(String::from("terminal write failure did not settle completed input"));
     }
     {
-        let state = session
-            .state
-            .lock()
-            .ok()
-            .ok_or_else(|| String::from("session state lock was poisoned"))?;
+        let state =
+            session.state.lock().map_err(|_| String::from("session state lock was poisoned"))?;
         if state.worker_failure.as_ref().map(crate::BindingError::message)
             != Some(write_error.message())
             || state.pending_work_bytes != 0

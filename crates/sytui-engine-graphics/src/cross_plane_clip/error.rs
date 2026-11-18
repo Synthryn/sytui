@@ -107,11 +107,14 @@ impl From<PaintError> for CrossPlaneClipError {
     }
 }
 
+#[expect(
+    clippy::map_err_ignore,
+    reason = "the discarded source adds nothing to the returned error"
+)]
 pub(super) fn next_shape_generation() -> Result<u64, CrossPlaneClipError> {
     NEXT_CROSS_PLANE_SHAPE_GENERATION
         .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |current| current.checked_add(1))
-        .ok()
-        .ok_or_else(|| {
+        .map_err(|_| {
             CrossPlaneClipError::new(
                 CrossPlaneClipErrorKind::LimitExceeded,
                 "cross-plane clip shape generation is exhausted",

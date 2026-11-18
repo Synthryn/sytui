@@ -2,15 +2,17 @@ use super::types::*;
 use super::*;
 
 impl NativeSession {
+    #[expect(
+        clippy::map_err_ignore,
+        reason = "the discarded source adds nothing to the returned error"
+    )]
     pub fn drain_output_handle(&self, maximum: u32) -> BindingResult<Vec<u8>> {
         let maximum = usize::try_from(maximum)
-            .ok()
-            .ok_or_else(|| BindingError::invalid_input("output drain count is out of range"))?;
+            .map_err(|_| BindingError::invalid_input("output drain count is out of range"))?;
         let mut state = self
             .state
             .lock()
-            .ok()
-            .ok_or_else(|| BindingError::internal("native session state lock is poisoned"))?;
+            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
         if state.disposed {
             return Err(BindingError::invalid_state("native session is already disposed"));
         }
@@ -38,14 +40,17 @@ impl NativeSession {
         Ok(output)
     }
 
+    #[expect(
+        clippy::map_err_ignore,
+        reason = "the discarded source adds nothing to the returned error"
+    )]
     pub fn peek_output_with_provenance_handle(
         &self,
     ) -> BindingResult<Option<NativeOutputChunkData>> {
         let state = self
             .state
             .lock()
-            .ok()
-            .ok_or_else(|| BindingError::internal("native session state lock is poisoned"))?;
+            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
         if state.disposed {
             return Err(BindingError::invalid_state("native session is already disposed"));
         }
@@ -58,15 +63,17 @@ impl NativeSession {
     }
 
     /// Clones the next bounded output bytes across retained records without consuming them.
+    #[expect(
+        clippy::map_err_ignore,
+        reason = "the discarded source adds nothing to the returned error"
+    )]
     pub fn preview_output_handle(&self, maximum: u32) -> BindingResult<Vec<u8>> {
         let maximum = usize::try_from(maximum)
-            .ok()
-            .ok_or_else(|| BindingError::invalid_input("output preview count is out of range"))?;
+            .map_err(|_| BindingError::invalid_input("output preview count is out of range"))?;
         let state = self
             .state
             .lock()
-            .ok()
-            .ok_or_else(|| BindingError::internal("native session state lock is poisoned"))?;
+            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
         if state.disposed {
             return Err(BindingError::invalid_state("native session is already disposed"));
         }
@@ -93,18 +100,20 @@ impl NativeSession {
     /// complete bounded acknowledgement plan. Production bindings retain the
     /// single-record peek/drain surface.
     #[cfg(feature = "standalone")]
+    #[expect(
+        clippy::map_err_ignore,
+        reason = "the discarded source adds nothing to the returned error"
+    )]
     pub fn preview_output_records_with_provenance_handle(
         &self,
         maximum: u32,
     ) -> BindingResult<Vec<NativeOutputChunkData>> {
         let maximum = usize::try_from(maximum)
-            .ok()
-            .ok_or_else(|| BindingError::invalid_input("output preview count is out of range"))?;
+            .map_err(|_| BindingError::invalid_input("output preview count is out of range"))?;
         let state = self
             .state
             .lock()
-            .ok()
-            .ok_or_else(|| BindingError::internal("native session state lock is poisoned"))?;
+            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
         if state.disposed {
             return Err(BindingError::invalid_state("native session is already disposed"));
         }
@@ -130,10 +139,10 @@ impl NativeSession {
                 transaction: record.transaction.to_string(),
                 frame: record.frame.clone(),
                 root_epoch: record.root_epoch.to_string(),
-                offset: u32::try_from(record.offset).ok().ok_or_else(|| {
+                offset: u32::try_from(record.offset).map_err(|_| {
                     BindingError::internal("native output offset exceeds Node-API range")
                 })?,
-                total: u32::try_from(record.bytes.len()).ok().ok_or_else(|| {
+                total: u32::try_from(record.bytes.len()).map_err(|_| {
                     BindingError::internal("native output size exceeds Node-API range")
                 })?,
             });
@@ -141,18 +150,20 @@ impl NativeSession {
         Ok(records)
     }
 
+    #[expect(
+        clippy::map_err_ignore,
+        reason = "the discarded source adds nothing to the returned error"
+    )]
     pub fn drain_output_with_provenance_handle(
         &self,
         maximum: u32,
     ) -> BindingResult<Option<NativeOutputChunkData>> {
         let maximum = usize::try_from(maximum)
-            .ok()
-            .ok_or_else(|| BindingError::invalid_input("output drain count is out of range"))?;
+            .map_err(|_| BindingError::invalid_input("output drain count is out of range"))?;
         let mut state = self
             .state
             .lock()
-            .ok()
-            .ok_or_else(|| BindingError::internal("native session state lock is poisoned"))?;
+            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
         if state.disposed {
             return Err(BindingError::invalid_state("native session is already disposed"));
         }
@@ -176,12 +187,11 @@ impl NativeSession {
             transaction: record.transaction.to_string(),
             frame: record.frame.clone(),
             root_epoch: record.root_epoch.to_string(),
-            offset: u32::try_from(record.offset).ok().ok_or_else(|| {
+            offset: u32::try_from(record.offset).map_err(|_| {
                 BindingError::internal("native output offset exceeds Node-API range")
             })?,
-            total: u32::try_from(record.bytes.len()).ok().ok_or_else(|| {
-                BindingError::internal("native output size exceeds Node-API range")
-            })?,
+            total: u32::try_from(record.bytes.len())
+                .map_err(|_| BindingError::internal("native output size exceeds Node-API range"))?,
         };
         record.offset += count;
         if record.offset == record.bytes.len() {
@@ -192,12 +202,15 @@ impl NativeSession {
         Ok(Some(chunk))
     }
 
+    #[expect(
+        clippy::map_err_ignore,
+        reason = "the discarded source adds nothing to the returned error"
+    )]
     pub fn pending_output_handle(&self) -> BindingResult<usize> {
         let state = self
             .state
             .lock()
-            .ok()
-            .ok_or_else(|| BindingError::internal("native session state lock is poisoned"))?;
+            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
         if state.disposed {
             return Err(BindingError::invalid_state("native session is already disposed"));
         }

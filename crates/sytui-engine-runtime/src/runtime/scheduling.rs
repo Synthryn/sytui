@@ -262,22 +262,27 @@ fn allocate_identifier(next: &mut u64, kind: RuntimeIdentifierKind) -> RuntimeRe
     Ok(id)
 }
 
+#[expect(
+    clippy::map_err_ignore,
+    reason = "the discarded source adds nothing to the returned error"
+)]
 fn next_runtime_id() -> RuntimeResult<RuntimeId> {
     let value = NEXT_RUNTIME_ID
         .fetch_update(Ordering::AcqRel, Ordering::Acquire, |value| value.checked_add(1))
-        .ok()
-        .ok_or(RuntimeError::IdentifierExhausted(RuntimeIdentifierKind::Domain))?;
+        .map_err(|_| RuntimeError::IdentifierExhausted(RuntimeIdentifierKind::Domain))?;
     let id = NonZeroU64::new(value)
         .ok_or(RuntimeError::IdentifierExhausted(RuntimeIdentifierKind::Domain))?;
     Ok(RuntimeId(id))
 }
 
+#[expect(
+    clippy::map_err_ignore,
+    reason = "the discarded source adds nothing to the returned error"
+)]
 fn next_session_id() -> RuntimeResult<SessionId> {
     let value = NEXT_SESSION_ID
         .fetch_update(Ordering::AcqRel, Ordering::Acquire, |value| value.checked_add(1))
-        .ok()
-        .ok_or(RuntimeError::IdentifierExhausted(RuntimeIdentifierKind::Session))?;
+        .map_err(|_| RuntimeError::IdentifierExhausted(RuntimeIdentifierKind::Session))?;
     SessionId::new(value)
-        .ok()
-        .ok_or(RuntimeError::IdentifierExhausted(RuntimeIdentifierKind::Session))
+        .map_err(|_| RuntimeError::IdentifierExhausted(RuntimeIdentifierKind::Session))
 }

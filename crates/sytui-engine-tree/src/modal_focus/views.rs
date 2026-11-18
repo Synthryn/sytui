@@ -4,11 +4,15 @@ use super::{
     valid_id, validate_owners, validate_placement, validate_target,
 };
 
+#[expect(
+    clippy::map_err_ignore,
+    reason = "the discarded source adds nothing to the returned error"
+)]
 fn ordinals(buffer: &mut Vec<u32>, len: usize) -> Result<(), ModalPolicyError> {
     // Capacity and counts are checked before any workspace population.
     buffer.clear();
     for i in 0..len {
-        buffer.push(u32::try_from(i).ok().ok_or(ModalPolicyError::LimitExceeded)?);
+        buffer.push(u32::try_from(i).map_err(|_| ModalPolicyError::LimitExceeded)?);
     }
     Ok(())
 }

@@ -150,13 +150,17 @@ impl TerminalIo for ConstrainedRemoteSink {
         clippy::disallowed_methods,
         reason = "The test-only constrained-link adapter injects one bounded physical delay profile."
     )]
+    #[expect(
+        clippy::map_err_ignore,
+        reason = "the discarded source adds nothing to the returned error"
+    )]
     fn write(&mut self, bytes: &[u8]) -> Result<usize, TerminalIoError> {
         let count = bytes.len().min(self.profile.bytes_per_write);
-        let mut state = self.trace.state.lock().ok().ok_or(TerminalIoError::Failed)?;
+        let mut state = self.trace.state.lock().map_err(|_| TerminalIoError::Failed)?;
         state.writes.push(bytes[..count].to_vec());
         state.output.extend_from_slice(&bytes[..count]);
         drop(state);
-        let mut link_stats = self.stats.lock().ok().ok_or(TerminalIoError::Failed)?;
+        let mut link_stats = self.stats.lock().map_err(|_| TerminalIoError::Failed)?;
         link_stats.bytes = link_stats.bytes.saturating_add(count);
         link_stats.writes = link_stats.writes.saturating_add(1);
         link_stats.virtual_delay_ms =
@@ -205,8 +209,12 @@ impl RemoteFeedSink {
 }
 
 impl TerminalIo for RemoteFeedSink {
+    #[expect(
+        clippy::map_err_ignore,
+        reason = "the discarded source adds nothing to the returned error"
+    )]
     fn read(&mut self, buffer: &mut [u8]) -> Result<usize, TerminalIoError> {
-        let mut state = self.trace.state.lock().ok().ok_or(TerminalIoError::Failed)?;
+        let mut state = self.trace.state.lock().map_err(|_| TerminalIoError::Failed)?;
         let count = buffer.len().min(state.input.len());
         for slot in buffer.iter_mut().take(count) {
             if let Some(byte) = state.input.pop_front() {
@@ -216,15 +224,23 @@ impl TerminalIo for RemoteFeedSink {
         if count == 0 { Err(TerminalIoError::WouldBlock) } else { Ok(count) }
     }
 
+    #[expect(
+        clippy::map_err_ignore,
+        reason = "the discarded source adds nothing to the returned error"
+    )]
     fn write(&mut self, bytes: &[u8]) -> Result<usize, TerminalIoError> {
-        let mut state = self.trace.state.lock().ok().ok_or(TerminalIoError::Failed)?;
+        let mut state = self.trace.state.lock().map_err(|_| TerminalIoError::Failed)?;
         state.writes.push(bytes.to_vec());
         state.output.extend_from_slice(bytes);
         Ok(bytes.len())
     }
 
+    #[expect(
+        clippy::map_err_ignore,
+        reason = "the discarded source adds nothing to the returned error"
+    )]
     fn flush(&mut self) -> Result<(), TerminalIoError> {
-        let mut state = self.trace.state.lock().ok().ok_or(TerminalIoError::Failed)?;
+        let mut state = self.trace.state.lock().map_err(|_| TerminalIoError::Failed)?;
         state.flushes = state.flushes.saturating_add(1);
         Ok(())
     }
@@ -252,8 +268,12 @@ impl TerminalPlatform for RemotePlatform {
         TerminalCapabilities::unavailable()
     }
 
+    #[expect(
+        clippy::map_err_ignore,
+        reason = "the discarded source adds nothing to the returned error"
+    )]
     fn size(&self) -> Result<TerminalSize, PlatformError> {
-        self.size.lock().map(|size| *size).ok().ok_or(PlatformError::Failed)
+        self.size.lock().map(|size| *size).map_err(|_| PlatformError::Failed)
     }
 
     fn enable_raw_mode(&mut self) -> Result<(), PlatformError> {

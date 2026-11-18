@@ -130,6 +130,10 @@ pub(super) fn project_bounds(
     Ok(PixelBounds { logical, device: project_rect(logical, witness)? })
 }
 
+#[expect(
+    clippy::map_err_ignore,
+    reason = "the discarded source adds nothing to the returned error"
+)]
 fn project_rect(
     logical: LayoutRect,
     witness: &PixelGeometryWitness,
@@ -149,18 +153,20 @@ fn project_rect(
             .checked_sub(i64::from(x))
             .ok_or_else(|| PixelGeometryError::overflow("projected width overflowed"))?,
     )
-    .ok()
-    .ok_or_else(|| PixelGeometryError::overflow("projected width exceeds device bounds"))?;
+    .map_err(|_| PixelGeometryError::overflow("projected width exceeds device bounds"))?;
     let height = u32::try_from(
         i64::from(bottom)
             .checked_sub(i64::from(y))
             .ok_or_else(|| PixelGeometryError::overflow("projected height overflowed"))?,
     )
-    .ok()
-    .ok_or_else(|| PixelGeometryError::overflow("projected height exceeds device bounds"))?;
+    .map_err(|_| PixelGeometryError::overflow("projected height exceeds device bounds"))?;
     Ok(PixelRect { x, y, width, height })
 }
 
+#[expect(
+    clippy::map_err_ignore,
+    reason = "the discarded source adds nothing to the returned error"
+)]
 fn snap_edge(edge: i64, pixels_per_cell: u32, axis: &str) -> Result<i32, PixelGeometryError> {
     // Cell metrics are integral pixels. Multiplying each edge (rather than
     // rounding widths independently) makes nested edges share one pixel
@@ -168,7 +174,7 @@ fn snap_edge(edge: i64, pixels_per_cell: u32, axis: &str) -> Result<i32, PixelGe
     let scaled = i128::from(edge)
         .checked_mul(i128::from(pixels_per_cell))
         .ok_or_else(|| PixelGeometryError::overflow(format!("projected {axis} overflowed")))?;
-    i32::try_from(scaled).ok().ok_or_else(|| {
+    i32::try_from(scaled).map_err(|_| {
         PixelGeometryError::overflow(format!("projected {axis} exceeds device bounds"))
     })
 }

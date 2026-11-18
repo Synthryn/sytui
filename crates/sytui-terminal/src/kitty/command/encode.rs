@@ -166,6 +166,7 @@ fn is_known_key(key: u8) -> bool {
     )
 }
 
+#[expect(clippy::map_err_ignore, reason = "the discarded source adds nothing to the returned error")]
 fn validate_custom(key: u8, value: &[u8]) -> Result<(), KittyCommandError> {
     // Format and compression are typed fields.  Keeping their custom spellings
     // out prevents typed/custom mixtures from bypassing cross-field checks; the
@@ -179,7 +180,7 @@ fn validate_custom(key: u8, value: &[u8]) -> Result<(), KittyCommandError> {
     {
         return Err(KittyCommandError::InvalidField { key });
     }
-    let text = core::str::from_utf8(value).ok().ok_or(KittyCommandError::InvalidField { key })?;
+    let text = core::str::from_utf8(value).map_err(|_| KittyCommandError::InvalidField { key })?;
     match key {
         b'q' => match text {
             "0" | "1" | "2" => Ok(()),
@@ -201,11 +202,11 @@ fn validate_custom(key: u8, value: &[u8]) -> Result<(), KittyCommandError> {
         b'i' | b'I' | b'p' => validate_custom_id(key, text),
         b's' | b'v' | b'w' | b'h' | b'c' | b'r' => text
             .parse::<u64>()
-            .ok().ok_or(KittyCommandError::InvalidField { key })
+            .map_err(|_| KittyCommandError::InvalidField { key })
             .and_then(|number| validate_positive(key, number)),
         b'x' | b'y' | b'X' | b'Y' | b'N' => text
             .parse::<u64>()
-            .ok().ok_or(KittyCommandError::InvalidField { key })
+            .map_err(|_| KittyCommandError::InvalidField { key })
             .and_then(|number| validate_u32(key, number)),
         b'C' => match text {
             "0" | "1" => Ok(()),
@@ -213,15 +214,16 @@ fn validate_custom(key: u8, value: &[u8]) -> Result<(), KittyCommandError> {
         },
         b'z' => text
             .parse::<i64>()
-            .ok().ok_or(KittyCommandError::InvalidField { key })
+            .map_err(|_| KittyCommandError::InvalidField { key })
             .and_then(|number| validate_i32(key, number)),
         b'd' if matches!(text, "i" | "I") => Ok(()),
         _ => Err(KittyCommandError::InvalidField { key }),
     }
 }
 
+#[expect(clippy::map_err_ignore, reason = "the discarded source adds nothing to the returned error")]
 fn validate_custom_id(key: u8, text: &str) -> Result<(), KittyCommandError> {
-    let value = text.parse::<u64>().ok().ok_or(KittyCommandError::InvalidField { key })?;
+    let value = text.parse::<u64>().map_err(|_| KittyCommandError::InvalidField { key })?;
     if value == 0 {
         return Err(KittyCommandError::InvalidId);
     }

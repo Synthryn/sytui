@@ -629,6 +629,10 @@ fn rect_edges(rect: PaintRect) -> (i64, i64, i64, i64) {
     )
 }
 
+#[expect(
+    clippy::map_err_ignore,
+    reason = "the discarded source adds nothing to the returned error"
+)]
 fn rect_from_edges(
     left: i64,
     top: i64,
@@ -641,17 +645,13 @@ fn rect_from_edges(
         return Err(PaintError::geometry(format!("{label} is empty")));
     }
     let x = i32::try_from(left)
-        .ok()
-        .ok_or_else(|| PaintError::overflow(format!("{label} horizontal origin overflowed")))?;
+        .map_err(|_| PaintError::overflow(format!("{label} horizontal origin overflowed")))?;
     let y = i32::try_from(top)
-        .ok()
-        .ok_or_else(|| PaintError::overflow(format!("{label} vertical origin overflowed")))?;
+        .map_err(|_| PaintError::overflow(format!("{label} vertical origin overflowed")))?;
     let width = u32::try_from(right - left)
-        .ok()
-        .ok_or_else(|| PaintError::overflow(format!("{label} width overflowed")))?;
+        .map_err(|_| PaintError::overflow(format!("{label} width overflowed")))?;
     let height = u32::try_from(bottom - top)
-        .ok()
-        .ok_or_else(|| PaintError::overflow(format!("{label} height overflowed")))?;
+        .map_err(|_| PaintError::overflow(format!("{label} height overflowed")))?;
     let rect = PaintRect::new(x, y, width, height);
     validate_rect(rect, dimension, label)?;
     Ok(rect)

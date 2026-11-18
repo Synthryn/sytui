@@ -101,6 +101,10 @@ impl HandleArena {
         self.allocate_with_state(SlotState::Reserved)
     }
 
+    #[expect(
+        clippy::map_err_ignore,
+        reason = "the discarded source adds nothing to the returned error"
+    )]
     fn allocate_with_state(&mut self, state: SlotState) -> EngineResult<HostHandle> {
         self.ensure_open()?;
         if let Some(&node) = self.free.first() {
@@ -117,16 +121,14 @@ impl HandleArena {
         }
 
         let node = NodeId::new(self.next_node)
-            .ok()
-            .ok_or_else(|| EngineError::invalid_state("node handle identifier overflow"))?;
+            .map_err(|_| EngineError::invalid_state("node handle identifier overflow"))?;
         if self.next_node == u64::MAX {
             self.next_node = 0;
         } else {
             self.next_node += 1;
         }
         let generation = NodeGeneration::new(1)
-            .ok()
-            .ok_or_else(|| EngineError::internal("initial node generation is invalid"))?;
+            .map_err(|_| EngineError::internal("initial node generation is invalid"))?;
         self.slots.insert(node, HandleSlot::with_state(generation, state));
         Ok(HostHandle::new(self.session, node, generation))
     }
@@ -391,14 +393,17 @@ impl HandleSlot {
     }
 }
 
+#[expect(
+    clippy::map_err_ignore,
+    reason = "the discarded source adds nothing to the returned error"
+)]
 fn next_generation(generation: NodeGeneration) -> EngineResult<NodeGeneration> {
     let next = generation
         .get()
         .checked_add(1)
         .ok_or_else(|| EngineError::invalid_state("node handle generation overflow"))?;
     NodeGeneration::new(next)
-        .ok()
-        .ok_or_else(|| EngineError::invalid_state("node handle generation overflow"))
+        .map_err(|_| EngineError::invalid_state("node handle generation overflow"))
 }
 
 #[cfg(test)]

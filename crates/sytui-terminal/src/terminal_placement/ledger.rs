@@ -187,11 +187,15 @@ impl TerminalPlacementLedger {
             .retain(|_, entry| validate_image(images, session_generation, entry.image).is_ok());
     }
 
+    #[expect(
+        clippy::map_err_ignore,
+        reason = "the discarded source adds nothing to the returned error"
+    )]
     pub(super) fn allocate_id(&mut self) -> Result<KittyPlacementId, TerminalPlacementError> {
         if self.id_exhausted {
             return Err(TerminalPlacementError::IdExhausted);
         }
-        let id = KittyPlacementId::new(self.next_id).ok().ok_or_else(|| {
+        let id = KittyPlacementId::new(self.next_id).map_err(|_| {
             self.id_exhausted = true;
             TerminalPlacementError::IdExhausted
         })?;

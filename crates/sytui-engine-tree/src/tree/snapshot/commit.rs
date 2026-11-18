@@ -54,6 +54,10 @@ impl Engine {
         Ok(frame)
     }
 
+    #[expect(
+        clippy::map_err_ignore,
+        reason = "the discarded source adds nothing to the returned error"
+    )]
     fn build_cell_frame(
         &mut self,
         options: &FramePipelineOptions,
@@ -65,8 +69,7 @@ impl Engine {
             ))
         })?;
         crate::validate_unicode_profile(options.profile)
-            .ok()
-            .ok_or(FramePipelineError::Text(crate::TextRunError::InvalidProfile))?;
+            .map_err(|_| FramePipelineError::Text(crate::TextRunError::InvalidProfile))?;
         let key = RenderCacheKey::new(self.state.revision, options.columns, options.profile)
             .with_color_depth(options.ansi.capabilities.color_depth);
         self.diagnostics.enter(crate::FramePhase::Style);
@@ -231,6 +234,10 @@ impl Engine {
         Ok(frame)
     }
 
+    #[expect(
+        clippy::map_err_ignore,
+        reason = "the discarded source adds nothing to the returned error"
+    )]
     fn build_graphics_frame(
         &mut self,
         options: &FramePipelineOptions,
@@ -250,8 +257,7 @@ impl Engine {
             )))
         })?;
         crate::validate_unicode_profile(options.profile)
-            .ok()
-            .ok_or(FramePipelineError::Text(crate::TextRunError::InvalidProfile))?;
+            .map_err(|_| FramePipelineError::Text(crate::TextRunError::InvalidProfile))?;
         self.diagnostics.enter(crate::FramePhase::Style);
         let paint = crate::retained_render::build_retained_paint(
             &self.state,

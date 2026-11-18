@@ -108,6 +108,10 @@ pub fn sample_motion_timing(
     sample_running_timeline(timing, active_ms, Some(duration), paused)
 }
 
+#[expect(
+    clippy::map_err_ignore,
+    reason = "the discarded source adds nothing to the returned error"
+)]
 fn sample_running_timeline(
     timing: MotionTiming,
     active_ms: u64,
@@ -126,8 +130,7 @@ fn sample_running_timeline(
             .ok_or_else(|| MotionInterpolationError::arithmetic("motion progress overflowed"))?
             / duration,
     )
-    .ok()
-    .ok_or_else(|| MotionInterpolationError::arithmetic("motion progress was not representable"))?;
+    .map_err(|_| MotionInterpolationError::arithmetic("motion progress was not representable"))?;
     let progress = direction_progress(timing.direction(), iteration, raw);
     Ok(MotionTimingSample {
         phase: MotionTimelinePhase::Active,
@@ -298,6 +301,10 @@ pub fn sample_compiled_keyframes(
     Ok(Some(sample))
 }
 
+#[expect(
+    clippy::map_err_ignore,
+    reason = "the discarded source adds nothing to the returned error"
+)]
 fn sample_property(
     property: &CompiledMotionProperty,
     values: &[(u16, &CompiledMotionValue)],
@@ -379,7 +386,7 @@ fn sample_property(
             ));
         }
         let local = u32::from(progress - left_offset) * u32::from(MOTION_PROGRESS_MAX) / span;
-        let local = u16::try_from(local).ok().ok_or_else(|| {
+        let local = u16::try_from(local).map_err(|_| {
             MotionInterpolationError::arithmetic("keyframe segment progress was not representable")
         })?;
         return sample_compiled_values(left, right, local);

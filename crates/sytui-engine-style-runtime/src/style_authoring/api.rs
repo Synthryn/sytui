@@ -113,6 +113,10 @@ pub fn compile_style_authoring(
     })
 }
 
+#[expect(
+    clippy::map_err_ignore,
+    reason = "the discarded source adds nothing to the returned error"
+)]
 fn compile_inner(
     node: &StyleAuthoring<'_>,
     theme: &StyleAuthoring<'_>,
@@ -120,8 +124,7 @@ fn compile_inner(
     budget: &mut RichStyleScope<'_, '_>,
 ) -> AuthoringResult<StyleAuthoringCompilation> {
     let catalog = crate::canonical_style_catalog()
-        .ok()
-        .ok_or_else(|| EngineError::internal("canonical authoring catalog is invalid"))?;
+        .map_err(|_| EngineError::internal("canonical authoring catalog is invalid"))?;
     let (input, legacy_grow) = assembly::assemble(node, theme, catalog, context, budget)?;
     if input.declarations().is_empty() && context.transition.is_empty() {
         return Ok(StyleAuthoringCompilation { styles: BTreeMap::new(), reservation_bytes: 0 });

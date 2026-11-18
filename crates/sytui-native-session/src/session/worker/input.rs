@@ -261,11 +261,12 @@ pub(crate) fn bound_target_handle(
             "pointer target generation mismatch for native node {native_node}"
         )));
     }
-    let node = NodeId::new(binding.public_node)
-        .ok()
-        .ok_or_else(|| BindingError::invalid_input("public pointer target node is invalid"))?;
-    let generation = NodeGeneration::new(binding.generation).ok().ok_or_else(|| {
+    let node = NodeId::new(binding.public_node).map_err(|cause| {
+        BindingError::invalid_input("public pointer target node is invalid").with_source(&cause)
+    })?;
+    let generation = NodeGeneration::new(binding.generation).map_err(|cause| {
         BindingError::invalid_input("public pointer target generation is invalid")
+            .with_source(&cause)
     })?;
     Ok(HostHandle::new(target.session(), node, generation))
 }

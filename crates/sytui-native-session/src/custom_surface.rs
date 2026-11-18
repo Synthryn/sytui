@@ -166,8 +166,12 @@ fn native_limits(limits: &NativeCustomSurfaceLimits) -> BindingResult<CustomSurf
     })
 }
 
+#[expect(
+    clippy::map_err_ignore,
+    reason = "the discarded source adds nothing to the returned error"
+)]
 fn native_limit(value: u32, label: &str) -> BindingResult<usize> {
-    usize::try_from(value).ok().ok_or_else(|| {
+    usize::try_from(value).map_err(|_| {
         BindingError::cell_surface(
             CellSurfaceErrorKind::InvalidLimit,
             format!("{label} is out of range"),
@@ -175,13 +179,16 @@ fn native_limit(value: u32, label: &str) -> BindingResult<usize> {
     })
 }
 
+#[expect(
+    clippy::map_err_ignore,
+    reason = "the discarded source adds nothing to the returned error"
+)]
 pub fn native_custom_surface_output(
     output: CustomSurfaceRenderOutput,
 ) -> BindingResult<NativeCustomSurfaceRenderOutput> {
-    let malformed_text_clusters =
-        u32::try_from(output.malformed_text_clusters).ok().ok_or_else(|| {
-            BindingError::internal("custom surface malformed text count exceeds Node-API range")
-        })?;
+    let malformed_text_clusters = u32::try_from(output.malformed_text_clusters).map_err(|_| {
+        BindingError::internal("custom surface malformed text count exceeds Node-API range")
+    })?;
     Ok(NativeCustomSurfaceRenderOutput {
         cells: output.cells.into_iter().map(native_cell_output).collect(),
         runs: output.runs.into_iter().map(native_run_output).collect(),

@@ -20,8 +20,12 @@ impl NativePresentationCompletion {
     /// # Errors
     ///
     /// Returns the native output error or a worker/disposal interruption.
+    #[expect(
+        clippy::map_err_ignore,
+        reason = "the discarded source adds nothing to the returned error"
+    )]
     pub fn wait_handle(&self) -> BindingResult<()> {
-        self.receiver.recv().ok().ok_or_else(|| {
+        self.receiver.recv().map_err(|_| {
             BindingError::invalid_state("native presentation interrupted by worker disposal")
         })?
     }
@@ -120,12 +124,15 @@ impl NativeTerminalControlCompletion {
         }
     }
 
+    #[expect(
+        clippy::map_err_ignore,
+        reason = "the discarded source adds nothing to the returned error"
+    )]
     fn disconnected_error(&self) -> BindingResult<()> {
         let state = self
             .state
             .lock()
-            .ok()
-            .ok_or_else(|| BindingError::internal("native session state lock is poisoned"))?;
+            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
         if state.disposed {
             Err(BindingError::invalid_state("native session is already disposed"))
         } else if let Some(error) = state.worker_failure.clone() {

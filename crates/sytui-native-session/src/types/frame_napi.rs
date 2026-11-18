@@ -22,6 +22,10 @@ pub(super) struct NativeFrameEmptyRun {
 /// Group the empty cells of `cells` into style runs.
 ///
 /// A flagged empty cell cannot be rebuilt from a run, so it is an error.
+#[expect(
+    clippy::map_err_ignore,
+    reason = "the discarded source adds nothing to the returned error"
+)]
 pub(crate) fn empty_runs(cells: &[NativeFrameCell]) -> napi::Result<Vec<NativeFrameEmptyRun>> {
     let mut runs: Vec<NativeFrameEmptyRun> = Vec::new();
     for (index, cell) in cells.iter().enumerate() {
@@ -39,8 +43,7 @@ pub(crate) fn empty_runs(cells: &[NativeFrameCell]) -> napi::Result<Vec<NativeFr
             ));
         }
         let index = u32::try_from(index)
-            .ok()
-            .ok_or_else(|| napi::Error::from_reason("native frame cell index exceeds u32"))?;
+            .map_err(|_| napi::Error::from_reason("native frame cell index exceeds u32"))?;
         match runs.last_mut() {
             Some(run) if run.start + run.count == index && run.style_id == cell.style_id => {
                 run.count += 1;

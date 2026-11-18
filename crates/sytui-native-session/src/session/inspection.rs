@@ -159,15 +159,16 @@ impl InspectionState {
 
 fn native_handle(session: u64, node: u64, generation: u64) -> BindingResult<HostHandle> {
     Ok(HostHandle::new(
-        SessionId::new(session)
-            .ok()
-            .ok_or_else(|| BindingError::invalid_input("style inspection session is invalid"))?,
-        NodeId::new(node)
-            .ok()
-            .ok_or_else(|| BindingError::invalid_input("style inspection node is invalid"))?,
-        NodeGeneration::new(generation)
-            .ok()
-            .ok_or_else(|| BindingError::invalid_input("style inspection generation is invalid"))?,
+        SessionId::new(session).map_err(|cause| {
+            BindingError::invalid_input("style inspection session is invalid").with_source(&cause)
+        })?,
+        NodeId::new(node).map_err(|cause| {
+            BindingError::invalid_input("style inspection node is invalid").with_source(&cause)
+        })?,
+        NodeGeneration::new(generation).map_err(|cause| {
+            BindingError::invalid_input("style inspection generation is invalid")
+                .with_source(&cause)
+        })?,
     ))
 }
 
@@ -461,6 +462,10 @@ impl SessionState {
         }
     }
 
+    #[expect(
+        clippy::map_err_ignore,
+        reason = "the discarded source adds nothing to the returned error"
+    )]
     fn style_inspection_refusal(
         &self,
         query: &NativeStyleInspectionQuery,
@@ -474,7 +479,7 @@ impl SessionState {
         let Some(selection) = self.inspection.selection else {
             return Err(ReadRefusal::Unselected);
         };
-        let requested = parse_target(&query.target).ok().ok_or(ReadRefusal::UnknownTarget)?;
+        let requested = parse_target(&query.target).map_err(|_| ReadRefusal::UnknownTarget)?;
         let (session, node, generation) = selection.public;
         if requested.0 != session {
             return Err(ReadRefusal::ForeignTarget);
@@ -688,6 +693,10 @@ impl NativeSession {
     ///
     /// Returns `InvalidInput` for malformed or unbound targets and
     /// `InvalidState` after disposal.
+    #[expect(
+        clippy::map_err_ignore,
+        reason = "the discarded source adds nothing to the returned error"
+    )]
     pub fn select_style_inspection_handle(
         &self,
         target: Option<&NativeInputTarget>,
@@ -696,8 +705,7 @@ impl NativeSession {
         let mut state = self
             .state
             .lock()
-            .ok()
-            .ok_or_else(|| BindingError::internal("native session state lock is poisoned"))?;
+            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
         if state.disposed {
             return Err(BindingError::invalid_state("native session is already disposed"));
         }
@@ -743,6 +751,10 @@ impl NativeSession {
     ///
     /// Returns `InvalidInput` for malformed identifiers and `Internal` when
     /// the state lock is poisoned.
+    #[expect(
+        clippy::map_err_ignore,
+        reason = "the discarded source adds nothing to the returned error"
+    )]
     pub fn read_style_inspection_handle(
         &self,
         query: &NativeStyleInspectionQuery,
@@ -755,8 +767,7 @@ impl NativeSession {
         let state = self
             .state
             .lock()
-            .ok()
-            .ok_or_else(|| BindingError::internal("native session state lock is poisoned"))?;
+            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
         Ok(state.read_style_inspection(query))
     }
 }

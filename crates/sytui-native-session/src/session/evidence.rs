@@ -10,23 +10,29 @@ impl NativeSession {
     /// # Errors
     ///
     /// Returns a binding error when native session state cannot be read.
+    #[expect(
+        clippy::map_err_ignore,
+        reason = "the discarded source adds nothing to the returned error"
+    )]
     pub fn native_vector_graphics_evidence_handle(
         &self,
     ) -> BindingResult<Option<NativeVectorGraphicsEvidence>> {
         let state = self
             .state
             .lock()
-            .ok()
-            .ok_or_else(|| BindingError::internal("native session state lock is poisoned"))?;
+            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
         Ok(native_vector_graphics_evidence_snapshot(&state))
     }
 
+    #[expect(
+        clippy::map_err_ignore,
+        reason = "the discarded source adds nothing to the returned error"
+    )]
     pub fn last_frame_revision_handle(&self) -> BindingResult<Option<u64>> {
         let state = self
             .state
             .lock()
-            .ok()
-            .ok_or_else(|| BindingError::internal("native session state lock is poisoned"))?;
+            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
         if state.disposed {
             return Err(BindingError::invalid_state("native session is already disposed"));
         }
@@ -34,24 +40,30 @@ impl NativeSession {
     }
 
     /// Return the non-fatal warnings of the most recently assembled frame.
+    #[expect(
+        clippy::map_err_ignore,
+        reason = "the discarded source adds nothing to the returned error"
+    )]
     pub fn last_frame_warnings_handle(&self) -> BindingResult<Vec<NativeFrameWarning>> {
         let state = self
             .state
             .lock()
-            .ok()
-            .ok_or_else(|| BindingError::internal("native session state lock is poisoned"))?;
+            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
         if state.disposed {
             return Err(BindingError::invalid_state("native session is already disposed"));
         }
         Ok(state.last_frame_warnings.clone())
     }
 
+    #[expect(
+        clippy::map_err_ignore,
+        reason = "the discarded source adds nothing to the returned error"
+    )]
     pub fn last_applied_commit_handle(&self) -> BindingResult<Option<NativeAppliedCommit>> {
         let state = self
             .state
             .lock()
-            .ok()
-            .ok_or_else(|| BindingError::internal("native session state lock is poisoned"))?;
+            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
         if state.disposed {
             return Err(BindingError::invalid_state("native session is already disposed"));
         }
@@ -59,12 +71,15 @@ impl NativeSession {
     }
 
     /// Return the transaction of the retained applied commit without marshalling its frame.
+    #[expect(
+        clippy::map_err_ignore,
+        reason = "the discarded source adds nothing to the returned error"
+    )]
     pub fn last_applied_commit_transaction_handle(&self) -> BindingResult<Option<String>> {
         let state = self
             .state
             .lock()
-            .ok()
-            .ok_or_else(|| BindingError::internal("native session state lock is poisoned"))?;
+            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
         if state.disposed {
             return Err(BindingError::invalid_state("native session is already disposed"));
         }
@@ -72,24 +87,30 @@ impl NativeSession {
     }
 
     /// Return a counter that changes whenever the applied commit witness changes.
+    #[expect(
+        clippy::map_err_ignore,
+        reason = "the discarded source adds nothing to the returned error"
+    )]
     pub fn last_applied_commit_epoch_handle(&self) -> BindingResult<u64> {
         let state = self
             .state
             .lock()
-            .ok()
-            .ok_or_else(|| BindingError::internal("native session state lock is poisoned"))?;
+            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
         if state.disposed {
             return Err(BindingError::invalid_state("native session is already disposed"));
         }
         Ok(state.last_applied_commit_epoch)
     }
 
+    #[expect(
+        clippy::map_err_ignore,
+        reason = "the discarded source adds nothing to the returned error"
+    )]
     pub fn terminal_observation_handle(&self) -> BindingResult<Option<NativeTerminalObservation>> {
         let state = self
             .state
             .lock()
-            .ok()
-            .ok_or_else(|| BindingError::internal("native session state lock is poisoned"))?;
+            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
         if state.disposed {
             return Err(BindingError::invalid_state("native session is already disposed"));
         }
@@ -97,6 +118,10 @@ impl NativeSession {
     }
 
     /// Resolves one cell through the Rust-owned retained hit-test index.
+    #[expect(
+        clippy::map_err_ignore,
+        reason = "the discarded source adds nothing to the returned error"
+    )]
     pub fn hit_test_handle(
         &self,
         column: u32,
@@ -109,8 +134,7 @@ impl NativeSession {
         let state = self
             .state
             .lock()
-            .ok()
-            .ok_or_else(|| BindingError::internal("native session state lock is poisoned"))?;
+            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
         if state.disposed {
             return Err(BindingError::invalid_state("native session is already disposed"));
         }
@@ -143,6 +167,10 @@ impl NativeSession {
         clippy::too_many_lines,
         reason = "Mask replacement keeps witness, resident-byte, and hit-map updates atomic."
     )]
+    #[expect(
+        clippy::map_err_ignore,
+        reason = "the discarded source adds nothing to the returned error"
+    )]
     pub fn set_hit_test_masks_handle(&self, masks: &[NativeHitTestMask]) -> BindingResult<bool> {
         if masks.len() > MAX_TARGET_BINDINGS {
             return Err(BindingError::invalid_input(
@@ -162,8 +190,7 @@ impl NativeSession {
         let mut state = self
             .state
             .lock()
-            .ok()
-            .ok_or_else(|| BindingError::internal("native session state lock is poisoned"))?;
+            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
         if state.disposed {
             return Err(BindingError::invalid_state("native session is already disposed"));
         }
@@ -273,6 +300,10 @@ impl NativeSession {
     }
 
     /// Captures a pointer against the current generation-bound hit map.
+    #[expect(
+        clippy::map_err_ignore,
+        reason = "the discarded source adds nothing to the returned error"
+    )]
     pub fn capture_pointer_handle(
         &self,
         request: &NativeHitTestCaptureRequest,
@@ -283,8 +314,7 @@ impl NativeSession {
         let mut state = self
             .state
             .lock()
-            .ok()
-            .ok_or_else(|| BindingError::internal("native session state lock is poisoned"))?;
+            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
         if state.disposed {
             return Err(BindingError::invalid_state("native session is already disposed"));
         }
@@ -327,6 +357,10 @@ impl NativeSession {
     }
 
     /// Releases a pointer capture only when its current witness still matches.
+    #[expect(
+        clippy::map_err_ignore,
+        reason = "the discarded source adds nothing to the returned error"
+    )]
     pub fn release_pointer_capture_handle(
         &self,
         request: &NativeHitTestReleaseRequest,
@@ -336,8 +370,7 @@ impl NativeSession {
         let mut state = self
             .state
             .lock()
-            .ok()
-            .ok_or_else(|| BindingError::internal("native session state lock is poisoned"))?;
+            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
         if state.disposed {
             return Err(BindingError::invalid_state("native session is already disposed"));
         }
@@ -385,13 +418,16 @@ impl NativeSession {
     }
 
     /// Releases all pointer captures owned by one current generation-bound target.
+    #[expect(
+        clippy::map_err_ignore,
+        reason = "the discarded source adds nothing to the returned error"
+    )]
     pub fn release_target_handle(&self, target: &NativeGeometryTarget) -> BindingResult<bool> {
         let target_handle = native_geometry_handle(target, "target release")?;
         let mut state = self
             .state
             .lock()
-            .ok()
-            .ok_or_else(|| BindingError::internal("native session state lock is poisoned"))?;
+            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
         if state.disposed {
             return Err(BindingError::invalid_state("native session is already disposed"));
         }
@@ -409,12 +445,15 @@ impl NativeSession {
     }
 
     /// Returns the latest Rust-owned retained-tree and interaction snapshot.
+    #[expect(
+        clippy::map_err_ignore,
+        reason = "the discarded source adds nothing to the returned error"
+    )]
     pub fn authority_snapshot_handle(&self) -> BindingResult<Option<NativeAuthoritySnapshot>> {
         let state = self
             .state
             .lock()
-            .ok()
-            .ok_or_else(|| BindingError::internal("native session state lock is poisoned"))?;
+            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
         if state.disposed {
             return Err(BindingError::invalid_state("native session is already disposed"));
         }
@@ -430,24 +469,30 @@ impl NativeSession {
         self.wake_count.load(Ordering::Acquire)
     }
 
+    #[expect(
+        clippy::map_err_ignore,
+        reason = "the discarded source adds nothing to the returned error"
+    )]
     pub fn pending_events_handle(&self) -> BindingResult<usize> {
         let state = self
             .state
             .lock()
-            .ok()
-            .ok_or_else(|| BindingError::internal("native session state lock is poisoned"))?;
+            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
         if state.disposed {
             return Err(BindingError::invalid_state("native session is already disposed"));
         }
         Ok(state.pending_commit_len())
     }
 
+    #[expect(
+        clippy::map_err_ignore,
+        reason = "the discarded source adds nothing to the returned error"
+    )]
     pub fn pending_ready_events_handle(&self) -> BindingResult<usize> {
         let state = self
             .state
             .lock()
-            .ok()
-            .ok_or_else(|| BindingError::internal("native session state lock is poisoned"))?;
+            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
         if state.disposed {
             return Err(BindingError::invalid_state("native session is already disposed"));
         }
@@ -477,6 +522,10 @@ impl NativeSession {
         self.wait_for_commit_until(transaction, timeout)
     }
 
+    #[expect(
+        clippy::map_err_ignore,
+        reason = "the discarded source adds nothing to the returned error"
+    )]
     fn wait_for_commit_until(&self, transaction: &str, timeout: Duration) -> BindingResult<bool> {
         let transaction = parse_binding_id(transaction, "commit transaction", false)?;
         let transaction = transaction.to_string();
@@ -484,8 +533,7 @@ impl NativeSession {
         let mut state = self
             .state
             .lock()
-            .ok()
-            .ok_or_else(|| BindingError::internal("native session state lock is poisoned"))?;
+            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
         loop {
             match commit_wait_decision(&state, &transaction, false)? {
                 CommitWaitDecision::Ready => return Ok(true),
@@ -496,10 +544,11 @@ impl NativeSession {
             if remaining.is_zero() {
                 return Ok(false);
             }
-            let (next_state, wait_result) =
-                self.worker.signal.wait_timeout(state, remaining).ok().ok_or_else(|| {
-                    BindingError::internal("native session state lock is poisoned")
-                })?;
+            let (next_state, wait_result) = self
+                .worker
+                .signal
+                .wait_timeout(state, remaining)
+                .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
             state = next_state;
             match commit_wait_decision(&state, &transaction, wait_result.timed_out())? {
                 CommitWaitDecision::Ready => return Ok(true),
@@ -509,12 +558,15 @@ impl NativeSession {
         }
     }
 
+    #[expect(
+        clippy::map_err_ignore,
+        reason = "the discarded source adds nothing to the returned error"
+    )]
     pub fn pending_ready_input_events_handle(&self) -> BindingResult<usize> {
         let state = self
             .state
             .lock()
-            .ok()
-            .ok_or_else(|| BindingError::internal("native session state lock is poisoned"))?;
+            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
         if state.disposed {
             return Err(BindingError::invalid_state("native session is already disposed"));
         }
@@ -525,18 +577,23 @@ impl NativeSession {
     }
 
     #[cfg(any(feature = "napi", test))]
+    #[expect(
+        clippy::map_err_ignore,
+        reason = "the discarded source adds nothing to the returned error"
+    )]
     pub(super) fn replace_wake_handler(
         &self,
         wake_handler: Option<WakeHandler>,
     ) -> BindingResult<()> {
-        let _dispatch = self.wake_dispatch.lock().ok().ok_or_else(|| {
-            BindingError::internal("native session wake dispatch lock is poisoned")
-        })?;
+        let _dispatch = self
+            .wake_dispatch
+            .lock()
+            .map_err(|_| BindingError::internal("native session wake dispatch lock is poisoned"))?;
         let should_rearm = {
-            let state =
-                self.state.lock().ok().ok_or_else(|| {
-                    BindingError::internal("native session state lock is poisoned")
-                })?;
+            let state = self
+                .state
+                .lock()
+                .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
             if state.disposed && wake_handler.is_some() {
                 return Err(BindingError::invalid_state(
                     "cannot install a wake handler on a disposed native session",
@@ -547,10 +604,10 @@ impl NativeSession {
                     "cannot install a wake handler on a failed native session",
                 ));
             }
-            let mut handler =
-                self.wake_handler.lock().ok().ok_or_else(|| {
-                    BindingError::internal("native session wake lock is poisoned")
-                })?;
+            let mut handler = self
+                .wake_handler
+                .lock()
+                .map_err(|_| BindingError::internal("native session wake lock is poisoned"))?;
             if let Some(previous) = handler.take() {
                 match release_wake_handler(previous) {
                     Ok(()) => {}
@@ -608,11 +665,14 @@ impl NativeSession {
     }
 
     #[cfg(test)]
+    #[expect(
+        clippy::map_err_ignore,
+        reason = "the discarded source adds nothing to the returned error"
+    )]
     pub(crate) fn last_graphics_plan_for_test(&self) -> BindingResult<Option<GraphicsFramePlan>> {
         self.state
             .lock()
-            .ok()
-            .ok_or_else(|| BindingError::internal("native session state lock is poisoned"))
+            .map_err(|_| BindingError::internal("native session state lock is poisoned"))
             .map(|state| state.last_graphics.clone())
     }
 }

@@ -201,6 +201,10 @@ pub struct NativeOutputChunkData {
     pub total: u32,
 }
 
+#[expect(
+    clippy::map_err_ignore,
+    reason = "the discarded source adds nothing to the returned error"
+)]
 pub(crate) fn output_chunk_metadata(record: &OutputRecord) -> BindingResult<NativeOutputChunkData> {
     Ok(NativeOutputChunkData {
         bytes: record.bytes[record.offset..].to_vec(),
@@ -208,10 +212,8 @@ pub(crate) fn output_chunk_metadata(record: &OutputRecord) -> BindingResult<Nati
         frame: record.frame.clone(),
         root_epoch: record.root_epoch.to_string(),
         offset: u32::try_from(record.offset)
-            .ok()
-            .ok_or_else(|| BindingError::internal("native output offset exceeds Node-API range"))?,
+            .map_err(|_| BindingError::internal("native output offset exceeds Node-API range"))?,
         total: u32::try_from(record.bytes.len())
-            .ok()
-            .ok_or_else(|| BindingError::internal("native output size exceeds Node-API range"))?,
+            .map_err(|_| BindingError::internal("native output size exceeds Node-API range"))?,
     })
 }

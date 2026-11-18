@@ -270,6 +270,10 @@ impl TerminalEventAssembler {
         })
     }
 
+    #[expect(
+        clippy::map_err_ignore,
+        reason = "the discarded source adds nothing to the returned error"
+    )]
     fn normalize_mouse_event(
         &self,
         mut event: MouseEvent,
@@ -290,11 +294,9 @@ impl TerminalEventAssembler {
             return Err(EventAssemblyError::PixelGeometryUnavailable);
         };
         event.column = u16::try_from(u32::from(event.column) / geometry.cell.width)
-            .ok()
-            .ok_or(EventAssemblyError::PixelGeometryUnavailable)?;
+            .map_err(|_| EventAssemblyError::PixelGeometryUnavailable)?;
         event.row = u16::try_from(u32::from(event.row) / geometry.cell.height)
-            .ok()
-            .ok_or(EventAssemblyError::PixelGeometryUnavailable)?;
+            .map_err(|_| EventAssemblyError::PixelGeometryUnavailable)?;
         Ok(event)
     }
 }

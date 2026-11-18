@@ -570,12 +570,16 @@ fn text_for_node(node: &crate::node::RetainedNode) -> Option<&str> {
     }
 }
 
+#[expect(
+    clippy::map_err_ignore,
+    reason = "the discarded source adds nothing to the returned error"
+)]
 fn native_text_source(
     node: &crate::node::RetainedNode,
     text: &str,
 ) -> Result<NativeTextSource, FramePipelineError> {
     let run = crate::frame_pipeline::text_run_for_node(node, text)?;
-    let semantic = std::str::from_utf8(run.source_bytes()).ok().ok_or_else(|| {
+    let semantic = std::str::from_utf8(run.source_bytes()).map_err(|_| {
         FramePipelineError::Engine(EngineError::invalid_input(
             "native source text is not valid UTF-8",
         ))

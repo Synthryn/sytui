@@ -365,6 +365,10 @@ fn execute_terminal_control(
     let _ = completion.send(result);
 }
 
+#[expect(
+    clippy::map_err_ignore,
+    reason = "the discarded source adds nothing to the returned error"
+)]
 fn validate_terminal_control_generation(
     state: &Arc<Mutex<SessionState>>,
     command: &NativeTerminalControl,
@@ -372,8 +376,7 @@ fn validate_terminal_control_generation(
     let generation = command.generation();
     let guard = state
         .lock()
-        .ok()
-        .ok_or_else(|| BindingError::internal("native session state lock is poisoned"))?;
+        .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
     if guard.disposed {
         return Err(BindingError::invalid_state("native session is already disposed"));
     }

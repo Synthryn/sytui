@@ -6,6 +6,10 @@ use super::{
     StyleAuthoringValue,
 };
 
+#[expect(
+    clippy::map_err_ignore,
+    reason = "the discarded source adds nothing to the returned error"
+)]
 pub(super) fn root(kind: StyleAuthoringKind, mut root: StyleAuthoringRecord<'_>) -> Result<usize> {
     let (fields, required) = match kind {
         StyleAuthoringKind::Node => (NODE_FIELDS, NODE_REQUIRED),
@@ -22,7 +26,7 @@ pub(super) fn root(kind: StyleAuthoringKind, mut root: StyleAuthoringRecord<'_>)
             .enumerate()
             .find(|(_, (key, _))| *key == entry.key)
             .ok_or_else(|| root.reader.error(Kind::RootField))?;
-        let shift = u32::try_from(index).ok().ok_or_else(|| root.reader.error(Kind::Limit))?;
+        let shift = u32::try_from(index).map_err(|_| root.reader.error(Kind::Limit))?;
         seen |= 1_u64.checked_shl(shift).ok_or_else(|| root.reader.error(Kind::Limit))?;
         let strings = matches!(*shape, "text-list" | "text-or-text-list");
         let valid = match *shape {
@@ -46,7 +50,7 @@ pub(super) fn root(kind: StyleAuthoringKind, mut root: StyleAuthoringRecord<'_>)
             .position(|(key, _)| key == name)
             .ok_or_else(|| root.reader.error(Kind::RootField))?;
         let bit = 1_u64
-            .checked_shl(u32::try_from(index).ok().ok_or_else(|| root.reader.error(Kind::Limit))?)
+            .checked_shl(u32::try_from(index).map_err(|_| root.reader.error(Kind::Limit))?)
             .ok_or_else(|| root.reader.error(Kind::Limit))?;
         if seen & bit == 0 {
             return Err(root.reader.error(Kind::RootField));

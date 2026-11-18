@@ -117,6 +117,10 @@ impl RichStyleBudget for RichStyleScope<'_, '_> {
 
 /// Charge a vector when it first owns rich data, and cover old/new backing
 /// overlap before growth. Non-rich pixel buffers keep their existing budgets.
+#[expect(
+    clippy::map_err_ignore,
+    reason = "the discarded source adds nothing to the returned error"
+)]
 pub fn reserve_rich_vector<T>(
     values: &mut Vec<T>,
     additional: usize,
@@ -153,8 +157,7 @@ pub fn reserve_rich_vector<T>(
         budget.reserve(next)?;
         values
             .try_reserve_exact(capacity - values.len())
-            .ok()
-            .ok_or_else(|| crate::EngineError::invalid_state("rich vector allocation failed"))?;
+            .map_err(|_| crate::EngineError::invalid_state("rich vector allocation failed"))?;
         budget.release_after_drop(previous)?;
         *charged = next;
     }

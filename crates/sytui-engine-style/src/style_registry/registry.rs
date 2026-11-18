@@ -346,6 +346,10 @@ impl StyleRegistry {
     ///
     /// Returns an error when the payload is unsupported, malformed, truncated,
     /// non-canonical, or exceeds a bound.
+    #[expect(
+        clippy::map_err_ignore,
+        reason = "the discarded source adds nothing to the returned error"
+    )]
     pub fn from_bytes(bytes: &[u8]) -> Result<Self, StyleRegistryError> {
         if bytes.len() > MAX_STYLE_REGISTRY_BYTES {
             return Err(limit_error("style registry payload exceeds its byte budget"));
@@ -360,8 +364,7 @@ impl StyleRegistry {
             .map_err(incompatible_revision)?;
         let range_count = usize::from(reader.u16()?);
         let entry_count = usize::try_from(reader.u32()?)
-            .ok()
-            .ok_or_else(|| invalid_encoding("entry count cannot be represented"))?;
+            .map_err(|_| invalid_encoding("entry count cannot be represented"))?;
         if range_count > MAX_STYLE_EXTENSION_RANGES || entry_count > MAX_STYLE_REGISTRY_ENTRIES {
             return Err(limit_error("style registry header count exceeds its budget"));
         }

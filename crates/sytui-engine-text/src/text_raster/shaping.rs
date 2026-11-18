@@ -293,6 +293,10 @@ fn is_default_ignorable(c: char) -> bool {
 }
 
 impl ShapedText {
+    #[expect(
+        clippy::map_err_ignore,
+        reason = "the discarded source adds nothing to the returned error"
+    )]
     fn push_run(
         &mut self,
         text: &str,
@@ -306,15 +310,14 @@ impl ShapedText {
         for (offset, ch) in text[range.clone()].char_indices() {
             buffer.push(
                 u32::from(ch),
-                u32::try_from(range.start + offset).ok().ok_or(ShapeError::Shaper)?,
+                u32::try_from(range.start + offset).map_err(|_| ShapeError::Shaper)?,
             );
         }
         buffer.guess_segment_properties();
         buffer.set_direction(if rtl { Direction::RightToLeft } else { Direction::LeftToRight });
         let shaper_font = ShaperFont::new(&face.font);
         harfrust::shape(&shaper_font, &mut buffer, ShapeOptions::new().features(features))
-            .ok()
-            .ok_or(ShapeError::Shaper)?;
+            .map_err(|_| ShapeError::Shaper)?;
         let face_index = self.face_index(face);
         let k = size / face.units_per_em;
         let infos = buffer.glyph_infos();

@@ -315,6 +315,10 @@ fn scan_text(bytes: &[u8], cursor: &mut usize, maximum: u32) -> Result<usize, Pr
     Ok(text.len())
 }
 
+#[expect(
+    clippy::map_err_ignore,
+    reason = "the discarded source adds nothing to the returned error"
+)]
 fn read_borrowed_text<'a>(
     bytes: &'a [u8],
     cursor: &mut usize,
@@ -330,7 +334,7 @@ fn read_borrowed_text<'a>(
         .into());
     }
     let payload = take(bytes, cursor, usize_from_u32(length)?)?;
-    core::str::from_utf8(payload).ok().ok_or_else(|| crate::ValueError::InvalidUtf8.into())
+    core::str::from_utf8(payload).map_err(|_| crate::ValueError::InvalidUtf8.into())
 }
 
 fn read_i32(bytes: &[u8], cursor: &mut usize) -> Result<i32, ProtocolError> {

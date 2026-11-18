@@ -329,12 +329,15 @@ impl GraphicsResourceLedger {
         self.resident_bytes = 0;
     }
 
+    #[expect(
+        clippy::map_err_ignore,
+        reason = "the discarded source adds nothing to the returned error"
+    )]
     fn allocate_bytes(bytes: &[u8]) -> Result<Arc<[u8]>, GraphicsResourceError> {
         let mut owned = Vec::new();
         owned
             .try_reserve_exact(bytes.len())
-            .ok()
-            .ok_or(GraphicsResourceError::AllocationFailed { bytes: bytes.len() })?;
+            .map_err(|_| GraphicsResourceError::AllocationFailed { bytes: bytes.len() })?;
         owned.extend_from_slice(bytes);
         Ok(Arc::from(owned.into_boxed_slice()))
     }

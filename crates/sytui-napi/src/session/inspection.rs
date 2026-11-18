@@ -115,8 +115,9 @@ impl NativeSession {
         self.inner
             .pending_events_handle()
             .and_then(|count| {
-                u32::try_from(count).ok().ok_or_else(|| {
+                u32::try_from(count).map_err(|cause| {
                     BindingError::internal("event queue length exceeds Node-API range")
+                        .with_source(&cause)
                 })
             })
             .map_err(Into::into)
@@ -133,8 +134,9 @@ impl NativeSession {
         self.inner
             .pending_ready_events_handle()
             .and_then(|count| {
-                u32::try_from(count).ok().ok_or_else(|| {
+                u32::try_from(count).map_err(|cause| {
                     BindingError::internal("ready event queue length exceeds Node-API range")
+                        .with_source(&cause)
                 })
             })
             .map_err(Into::into)
@@ -165,8 +167,9 @@ impl NativeSession {
         self.inner
             .pending_ready_input_events_handle()
             .and_then(|count| {
-                u32::try_from(count).ok().ok_or_else(|| {
+                u32::try_from(count).map_err(|cause| {
                     BindingError::internal("ready input queue length exceeds Node-API range")
+                        .with_source(&cause)
                 })
             })
             .map_err(Into::into)

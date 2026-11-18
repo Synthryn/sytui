@@ -86,6 +86,10 @@ pub(super) fn extension_error(error: &StyleExtensionError) -> napi::Error {
     )))
 }
 
+#[expect(
+    clippy::map_err_ignore,
+    reason = "the discarded source adds nothing to the returned error"
+)]
 pub(super) fn parse_value_type(object: &Object<'_>) -> BindingResult<StyleValueType> {
     ensure_record(object, "style value type")?;
     let kind =
@@ -105,8 +109,7 @@ pub(super) fn parse_value_type(object: &Object<'_>) -> BindingResult<StyleValueT
         .map_err(|error| registry_binding_error(&error)),
         "fixed-point" => StyleValueType::fixed_point(
             u8::try_from(number_value(object, &["scale"], "style fixed-point scale")?)
-                .ok()
-                .ok_or_else(|| raw_error("style fixed-point scale"))?,
+                .map_err(|_| raw_error("style fixed-point scale"))?,
             signed_decimal(
                 &string_value(object, &["minRaw", "min_raw"], 64, "style fixed-point minimum")?,
                 "style fixed-point minimum",
@@ -193,6 +196,10 @@ pub(super) fn parse_value_type(object: &Object<'_>) -> BindingResult<StyleValueT
     }
 }
 
+#[expect(
+    clippy::map_err_ignore,
+    reason = "the discarded source adds nothing to the returned error"
+)]
 pub(crate) fn parse_style_value(object: &Object<'_>) -> BindingResult<StyleValue> {
     ensure_record(object, "style initial value")?;
     let kind =
@@ -209,8 +216,7 @@ pub(crate) fn parse_style_value(object: &Object<'_>) -> BindingResult<StyleValue
                 "style fixed-point raw value",
             )?,
             u8::try_from(number_value(object, &["scale"], "style fixed-point scale")?)
-                .ok()
-                .ok_or_else(|| raw_error("style fixed-point scale"))?,
+                .map_err(|_| raw_error("style fixed-point scale"))?,
         )),
         "fraction" => Ok(StyleValue::fraction(
             signed_decimal(
@@ -281,12 +287,14 @@ fn parse_color(object: &Object<'_>) -> BindingResult<PaintColor> {
 
 fn parse_semantic_color(object: &Object<'_>, keys: &[&str]) -> BindingResult<StyleValue> {
     let value = required_raw_property(object, keys, "style semantic color value")?;
-    match value.get_type().ok().ok_or_else(|| raw_error("style semantic color value"))? {
+    match value
+        .get_type()
+        .map_err(|cause| raw_error("style semantic color value").with_source(&cause))?
+    {
         ValueType::String => {
             let text = object
                 .get::<String>(keys[0])
-                .ok()
-                .ok_or_else(|| raw_error("style semantic color value"))?
+                .map_err(|cause| raw_error("style semantic color value").with_source(&cause))?
                 .ok_or_else(|| raw_error("style semantic color value"))?;
             match text.as_str() {
                 "terminal-default" => {
@@ -298,8 +306,7 @@ fn parse_semantic_color(object: &Object<'_>, keys: &[&str]) -> BindingResult<Sty
         ValueType::Object => {
             let value_object = object
                 .get::<Object>(keys[0])
-                .ok()
-                .ok_or_else(|| raw_error("style semantic color value"))?
+                .map_err(|cause| raw_error("style semantic color value").with_source(&cause))?
                 .ok_or_else(|| raw_error("style semantic color value"))?;
             let kind = string_value(
                 &value_object,
@@ -344,60 +351,59 @@ fn parse_semantic_color(object: &Object<'_>, keys: &[&str]) -> BindingResult<Sty
 
 fn parse_bytes(object: &Object<'_>, keys: &[&str]) -> BindingResult<Vec<u8>> {
     let value = required_raw_property(object, keys, "style byte value")?;
-    if value.is_buffer().ok().ok_or_else(|| raw_error("style byte value"))? {
+    if value.is_buffer().map_err(|cause| raw_error("style byte value").with_source(&cause))? {
         let key = keys[0];
         let buffer = object
             .get::<Buffer>(key)
-            .ok()
-            .ok_or_else(|| raw_error("style byte value"))?
+            .map_err(|cause| raw_error("style byte value").with_source(&cause))?
             .ok_or_else(|| raw_error("style byte value"))?;
         if buffer.len() > MAX_STYLE_INITIAL_BYTES {
             return Err(BindingError::invalid_input("style byte value exceeds its byte limit"));
         }
         return Ok(buffer.to_vec());
     }
-    if value.is_typedarray().ok().ok_or_else(|| raw_error("style byte value"))? {
+    if value.is_typedarray().map_err(|cause| raw_error("style byte value").with_source(&cause))? {
         let key = present_key(object, keys)?.ok_or_else(|| raw_error("style byte value"))?;
         let bytes = object
             .get::<Uint8Array>(key)
-            .ok()
-            .ok_or_else(|| raw_error("style byte value"))?
+            .map_err(|cause| raw_error("style byte value").with_source(&cause))?
             .ok_or_else(|| raw_error("style byte value"))?;
         if bytes.len() > MAX_STYLE_INITIAL_BYTES {
             return Err(BindingError::invalid_input("style byte value exceeds its byte limit"));
         }
         return Ok(bytes.to_vec());
     }
-    if !value.is_array().ok().ok_or_else(|| raw_error("style byte value"))? {
+    if !value.is_array().map_err(|cause| raw_error("style byte value").with_source(&cause))? {
         return Err(raw_error("style byte value"));
     }
     let key = keys[0];
     let array = object
         .get::<Array>(key)
-        .ok()
-        .ok_or_else(|| raw_error("style byte value"))?
+        .map_err(|cause| raw_error("style byte value").with_source(&cause))?
         .ok_or_else(|| raw_error("style byte value"))?;
     bounded_count(array.len(), MAX_STYLE_INITIAL_BYTES, "style byte value")?;
     let mut bytes = Vec::with_capacity(array.len() as usize);
     for index in 0..array.len() {
         let item = array
             .get::<Unknown>(index)
-            .ok()
-            .ok_or_else(|| raw_error("style byte value"))?
+            .map_err(|cause| raw_error("style byte value").with_source(&cause))?
             .ok_or_else(|| raw_error("style byte value"))?;
-        if item.get_type().ok().ok_or_else(|| raw_error("style byte value"))? != ValueType::Number {
+        if item.get_type().map_err(|cause| raw_error("style byte value").with_source(&cause))?
+            != ValueType::Number
+        {
             return Err(raw_error("style byte value"));
         }
         let value = array
             .get::<f64>(index)
-            .ok()
-            .ok_or_else(|| raw_error("style byte value"))?
+            .map_err(|cause| raw_error("style byte value").with_source(&cause))?
             .ok_or_else(|| raw_error("style byte value"))?;
         if !value.is_finite() || value.fract() != 0.0 || !(0.0..=255.0).contains(&value) {
             return Err(raw_error("style byte value"));
         }
-        let byte =
-            value.to_string().parse::<u8>().ok().ok_or_else(|| raw_error("style byte value"))?;
+        let byte = value
+            .to_string()
+            .parse::<u8>()
+            .map_err(|cause| raw_error("style byte value").with_source(&cause))?;
         bytes.push(byte);
     }
     Ok(bytes)
@@ -407,7 +413,7 @@ pub(super) fn parse_support(object: &Object<'_>) -> BindingResult<StyleSupport> 
     let Some(value) = optional_raw(object, &["support"])? else {
         return Ok(StyleSupport::Accepted);
     };
-    if value.get_type().ok().ok_or_else(|| raw_error("style property support"))?
+    if value.get_type().map_err(|cause| raw_error("style property support").with_source(&cause))?
         == ValueType::String
     {
         let support = string_value(
@@ -428,8 +434,7 @@ pub(super) fn parse_support(object: &Object<'_>) -> BindingResult<StyleSupport> 
     }
     let support = object
         .get::<Object>("support")
-        .ok()
-        .ok_or_else(|| raw_error("style property support"))?
+        .map_err(|cause| raw_error("style property support").with_source(&cause))?
         .ok_or_else(|| raw_error("style property support"))?;
     let kind = string_value(
         &support,
@@ -452,10 +457,9 @@ pub(super) fn parse_support(object: &Object<'_>) -> BindingResult<StyleSupport> 
 }
 
 pub(super) fn parse_revision(value: &str, label: &str) -> BindingResult<Revision> {
-    value
-        .parse()
-        .ok()
-        .ok_or_else(|| BindingError::invalid_input(format!("{label} must be major.minor")))
+    value.parse().map_err(|cause| {
+        BindingError::invalid_input(format!("{label} must be major.minor")).with_source(&cause)
+    })
 }
 
 pub(super) fn optional_revision(

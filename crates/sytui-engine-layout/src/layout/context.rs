@@ -282,6 +282,10 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
         Ok(())
     }
 
+    #[expect(
+        clippy::map_err_ignore,
+        reason = "the discarded source adds nothing to the returned error"
+    )]
     fn subtree_fingerprint(&self, node: &LayoutNode) -> Result<u64, LayoutError> {
         let mut hash = 14_695_981_039_346_656_037_u64;
         fingerprint_u64(&mut hash, node.id);
@@ -337,7 +341,7 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
         fingerprint_option_u32(&mut hash, node.baseline);
         fingerprint_u64(
             &mut hash,
-            u64::try_from(node.children.len()).ok().ok_or_else(LayoutError::overflow)?,
+            u64::try_from(node.children.len()).map_err(|_| LayoutError::overflow())?,
         );
         for child in &node.children {
             let child_fingerprint = self

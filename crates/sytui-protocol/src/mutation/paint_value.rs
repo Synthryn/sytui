@@ -79,6 +79,10 @@ pub(super) fn gradient_size(value: Option<&StyleGradientValue>) -> usize {
     })
 }
 
+#[expect(
+    clippy::map_err_ignore,
+    reason = "the discarded source adds nothing to the returned error"
+)]
 pub(super) fn put_gradient(
     bytes: &mut Vec<u8>,
     value: Option<&StyleGradientValue>,
@@ -88,7 +92,7 @@ pub(super) fn put_gradient(
         return Ok(());
     };
     bytes.push(1);
-    let count = u16::try_from(gradient.stops().len()).ok().ok_or(CodecError::LengthOverflow)?;
+    let count = u16::try_from(gradient.stops().len()).map_err(|_| CodecError::LengthOverflow)?;
     bytes.extend_from_slice(&count.to_le_bytes());
     for stop in gradient.stops() {
         bytes.extend_from_slice(&stop.position().to_le_bytes());

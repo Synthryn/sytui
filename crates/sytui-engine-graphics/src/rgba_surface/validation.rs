@@ -156,6 +156,10 @@ impl RgbaSurfaceLayout {
     }
 }
 
+#[expect(
+    clippy::map_err_ignore,
+    reason = "the discarded source adds nothing to the returned error"
+)]
 fn checked_layout(
     width: u64,
     height: u64,
@@ -179,11 +183,11 @@ fn checked_layout(
             maximum: limits.max_height,
         });
     }
-    let width = usize::try_from(width).ok().ok_or({
-        RgbaSurfaceError::ArithmeticOverflow { operation: RgbaSurfaceArithmetic::Dimension }
+    let width = usize::try_from(width).map_err(|_| RgbaSurfaceError::ArithmeticOverflow {
+        operation: RgbaSurfaceArithmetic::Dimension,
     })?;
-    let height = usize::try_from(height).ok().ok_or({
-        RgbaSurfaceError::ArithmeticOverflow { operation: RgbaSurfaceArithmetic::Dimension }
+    let height = usize::try_from(height).map_err(|_| RgbaSurfaceError::ArithmeticOverflow {
+        operation: RgbaSurfaceArithmetic::Dimension,
     })?;
     let pixels = width
         .checked_mul(height)
@@ -214,10 +218,10 @@ fn checked_layout(
         });
     }
     Ok(RgbaSurfaceLayout {
-        width: u32::try_from(width).ok().ok_or(RgbaSurfaceError::ArithmeticOverflow {
+        width: u32::try_from(width).map_err(|_| RgbaSurfaceError::ArithmeticOverflow {
             operation: RgbaSurfaceArithmetic::Dimension,
         })?,
-        height: u32::try_from(height).ok().ok_or(RgbaSurfaceError::ArithmeticOverflow {
+        height: u32::try_from(height).map_err(|_| RgbaSurfaceError::ArithmeticOverflow {
             operation: RgbaSurfaceArithmetic::Dimension,
         })?,
         stride,

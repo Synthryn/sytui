@@ -14,15 +14,19 @@ pub fn encode_frame_diff(diff: &FrameDiff) -> Result<AnsiFrame, AnsiEncodeError>
 /// # Errors
 ///
 /// Returns an error when the diff dimensions or output exceed `options` limits.
+#[expect(
+    clippy::map_err_ignore,
+    reason = "the discarded source adds nothing to the returned error"
+)]
 pub fn encode_frame_diff_with_options(
     diff: &FrameDiff,
     options: &AnsiEncodeOptions,
 ) -> Result<AnsiFrame, AnsiEncodeError> {
     let (columns, rows) = diff.dimensions();
     let columns_u16 =
-        u16::try_from(columns).ok().ok_or(AnsiEncodeError::InvalidDimensions { columns, rows })?;
+        u16::try_from(columns).map_err(|_| AnsiEncodeError::InvalidDimensions { columns, rows })?;
     let rows_u16 =
-        u16::try_from(rows).ok().ok_or(AnsiEncodeError::InvalidDimensions { columns, rows })?;
+        u16::try_from(rows).map_err(|_| AnsiEncodeError::InvalidDimensions { columns, rows })?;
     if options.maximum_bytes == 0 && !diff.is_noop() {
         return Err(AnsiEncodeError::OutputLimitExceeded { actual: 1, maximum: 0 });
     }

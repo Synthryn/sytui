@@ -9,6 +9,10 @@ use crate::{
 };
 use crate::{RichStyleMeasure, RichStyleScope};
 
+#[expect(
+    clippy::map_err_ignore,
+    reason = "the discarded source adds nothing to the returned error"
+)]
 pub fn compile_single_admitted(
     catalog: &StyleCatalog,
     source: &str,
@@ -24,8 +28,7 @@ pub fn compile_single_admitted(
     budget.reserve(single_compilation_bound(catalog, source.len()).ok_or_else(overflow)?)?;
     let result = (|| {
         let parsed = crate::tokenize_utility_list(source)
-            .ok()
-            .ok_or_else(|| EngineError::invalid_input("invalid expanded utility syntax"))?;
+            .map_err(|_| EngineError::invalid_input("invalid expanded utility syntax"))?;
         if parsed.len() != 1 {
             return Err(EngineError::invalid_input("expanded utility must be one token"));
         }

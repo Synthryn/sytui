@@ -24,6 +24,10 @@ const CUSTOM_PAINT_POINT_BYTES: usize = 8;
 
 use crate::{CodecError, ProtocolError};
 
+#[expect(
+    clippy::map_err_ignore,
+    reason = "the discarded source adds nothing to the returned error"
+)]
 fn usize_from_u32(value: u32) -> Result<usize, ProtocolError> {
-    usize::try_from(value).ok().ok_or_else(|| CodecError::LengthOverflow.into())
+    usize::try_from(value).map_err(|_| CodecError::LengthOverflow.into())
 }

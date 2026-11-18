@@ -148,22 +148,29 @@ impl CommitContext {
         clippy::too_many_lines,
         reason = "Commit context validation keeps all bounded witness fields together."
     )]
+    #[expect(
+        clippy::map_err_ignore,
+        reason = "the discarded source adds nothing to the returned error"
+    )]
     pub(crate) fn from_context(
         context: NativeCommitContext,
         base: &ContextBase,
     ) -> BindingResult<(Self, ContextBase)> {
         let delta = context.delta;
         let parse = |value: String, label: &str| {
-            value.parse::<u64>().ok().ok_or_else(|| {
-                BindingError::invalid_input(format!("{label} must be an unsigned 64-bit integer"))
+            value.parse::<u64>().map_err(|cause| {
+                ({
+                    BindingError::invalid_input(format!(
+                        "{label} must be an unsigned 64-bit integer"
+                    ))
+                })
+                .with_source(&cause)
             })
         };
-        let columns = u16::try_from(context.columns).ok().ok_or_else(|| {
-            BindingError::invalid_input("commit context columns are out of range")
-        })?;
+        let columns = u16::try_from(context.columns)
+            .map_err(|_| BindingError::invalid_input("commit context columns are out of range"))?;
         let rows = u16::try_from(context.rows)
-            .ok()
-            .ok_or_else(|| BindingError::invalid_input("commit context rows are out of range"))?;
+            .map_err(|_| BindingError::invalid_input("commit context rows are out of range"))?;
         if columns == 0 || rows == 0 {
             return Err(BindingError::invalid_input("commit context dimensions must be non-zero"));
         }

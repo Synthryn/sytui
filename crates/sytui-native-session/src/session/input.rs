@@ -20,14 +20,20 @@ impl NativeSession {
     /// # Errors
     ///
     /// Rejects a zero timeout or a poisoned session lock.
+    #[expect(
+        clippy::map_err_ignore,
+        reason = "the discarded source adds nothing to the returned error"
+    )]
     pub fn set_standalone_escape_timeout_handle(&self, timeout_ms: u32) -> BindingResult<()> {
         let mut state = self
             .state
             .lock()
-            .ok()
-            .ok_or_else(|| BindingError::internal("native session state lock is poisoned"))?;
-        state.input_parser.set_standalone_escape_timeout_ms(u64::from(timeout_ms)).ok().ok_or_else(
-            || BindingError::invalid_input("standalone Escape timeout must be positive"),
+            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+        state.input_parser.set_standalone_escape_timeout_ms(u64::from(timeout_ms)).map_err(
+            |cause| {
+                BindingError::invalid_input("standalone Escape timeout must be positive")
+                    .with_source(&cause)
+            },
         )
     }
 
@@ -44,19 +50,24 @@ impl NativeSession {
         clippy::too_many_lines,
         reason = "Input admission keeps parser cloning, byte accounting, and authority invalidation atomic."
     )]
+    #[expect(
+        clippy::map_err_ignore,
+        reason = "the discarded source adds nothing to the returned error"
+    )]
     pub fn feed_input_with_admission_handle(&self, bytes: &[u8]) -> BindingResult<InputFeedAck> {
         if bytes.is_empty() {
             self.ensure_input_admission_available()?;
             return Ok(InputFeedAck { count: 0, admission_id: None });
         }
-        let _dispatch = self.wake_dispatch.lock().ok().ok_or_else(|| {
-            BindingError::internal("native session wake dispatch lock is poisoned")
-        })?;
+        let _dispatch = self
+            .wake_dispatch
+            .lock()
+            .map_err(|_| BindingError::internal("native session wake dispatch lock is poisoned"))?;
         let (event_count, should_wake, admission_id) = {
-            let mut state =
-                self.state.lock().ok().ok_or_else(|| {
-                    BindingError::internal("native session state lock is poisoned")
-                })?;
+            let mut state = self
+                .state
+                .lock()
+                .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
             if state.disposed {
                 return Err(BindingError::invalid_state("native session is already disposed"));
             }
@@ -157,7 +168,7 @@ impl NativeSession {
             self.wake_count.fetch_add(1, Ordering::AcqRel);
             self.dispatch_wake_locked()?;
         }
-        let count = u32::try_from(event_count).ok().ok_or_else(|| {
+        let count = u32::try_from(event_count).map_err(|_| {
             BindingError::internal("native input queue length exceeds Node-API range")
         })?;
         Ok(InputFeedAck {
@@ -166,12 +177,15 @@ impl NativeSession {
         })
     }
 
+    #[expect(
+        clippy::map_err_ignore,
+        reason = "the discarded source adds nothing to the returned error"
+    )]
     pub fn pending_input_deadline_handle(&self) -> BindingResult<InputDeadlineMetadata> {
         let state = self
             .state
             .lock()
-            .ok()
-            .ok_or_else(|| BindingError::internal("native session state lock is poisoned"))?;
+            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
         if state.disposed {
             return Err(BindingError::invalid_state("native session is already disposed"));
         }
@@ -184,8 +198,7 @@ impl NativeSession {
                 deadline.saturating_sub(state.input_parser.pending_timeout_ms())
             }),
             timeout_ms: u32::try_from(state.input_parser.pending_timeout_ms())
-                .ok()
-                .ok_or_else(|| BindingError::internal("native input timeout exceeds uint32"))?,
+                .map_err(|_| BindingError::internal("native input timeout exceeds uint32"))?,
         })
     }
 
@@ -201,24 +214,27 @@ impl NativeSession {
         clippy::too_many_lines,
         reason = "Resize admission keeps parser cloning, byte accounting, and viewport publication atomic."
     )]
+    #[expect(
+        clippy::map_err_ignore,
+        reason = "the discarded source adds nothing to the returned error"
+    )]
     pub fn resize_handle(&self, columns: u32, rows: u32) -> BindingResult<NativeResizeAck> {
         let columns = u16::try_from(columns)
-            .ok()
-            .ok_or_else(|| BindingError::invalid_input("terminal columns are out of range"))?;
+            .map_err(|_| BindingError::invalid_input("terminal columns are out of range"))?;
         let rows = u16::try_from(rows)
-            .ok()
-            .ok_or_else(|| BindingError::invalid_input("terminal rows are out of range"))?;
+            .map_err(|_| BindingError::invalid_input("terminal rows are out of range"))?;
         if columns == 0 || rows == 0 {
             return Err(BindingError::invalid_input("terminal dimensions must be non-zero"));
         }
-        let _dispatch = self.wake_dispatch.lock().ok().ok_or_else(|| {
-            BindingError::internal("native session wake dispatch lock is poisoned")
-        })?;
+        let _dispatch = self
+            .wake_dispatch
+            .lock()
+            .map_err(|_| BindingError::internal("native session wake dispatch lock is poisoned"))?;
         let should_wake = {
-            let mut state =
-                self.state.lock().ok().ok_or_else(|| {
-                    BindingError::internal("native session state lock is poisoned")
-                })?;
+            let mut state = self
+                .state
+                .lock()
+                .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
             if state.disposed {
                 return Err(BindingError::invalid_state("native session is already disposed"));
             }
@@ -365,6 +381,10 @@ impl NativeSession {
         })
     }
 
+    #[expect(
+        clippy::map_err_ignore,
+        reason = "the discarded source adds nothing to the returned error"
+    )]
     fn admit_parser_operation_for_generation<Operation>(
         &self,
         expected_generation: Option<u64>,
@@ -374,14 +394,15 @@ impl NativeSession {
     where
         Operation: FnOnce(&mut InputParser, u64) -> (Vec<TerminalInputEvent>, Vec<Option<u64>>),
     {
-        let _dispatch = self.wake_dispatch.lock().ok().ok_or_else(|| {
-            BindingError::internal("native session wake dispatch lock is poisoned")
-        })?;
+        let _dispatch = self
+            .wake_dispatch
+            .lock()
+            .map_err(|_| BindingError::internal("native session wake dispatch lock is poisoned"))?;
         let (event_count, should_wake, admission_id) = {
-            let mut state =
-                self.state.lock().ok().ok_or_else(|| {
-                    BindingError::internal("native session state lock is poisoned")
-                })?;
+            let mut state = self
+                .state
+                .lock()
+                .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
             if state.disposed {
                 return Err(BindingError::invalid_state("native session is already disposed"));
             }
@@ -463,7 +484,7 @@ impl NativeSession {
             self.wake_count.fetch_add(1, Ordering::AcqRel);
             self.dispatch_wake_locked()?;
         }
-        let count = u32::try_from(event_count).ok().ok_or_else(|| {
+        let count = u32::try_from(event_count).map_err(|_| {
             BindingError::internal("native input queue length exceeds Node-API range")
         })?;
         Ok(InputFeedAck {
@@ -472,16 +493,19 @@ impl NativeSession {
         })
     }
 
+    #[expect(
+        clippy::map_err_ignore,
+        reason = "the discarded source adds nothing to the returned error"
+    )]
     pub fn drain_input_events_handle(&self, maximum: u32) -> BindingResult<Vec<u8>> {
         let requested = maximum;
         let maximum = usize::try_from(maximum)
-            .ok()
-            .ok_or_else(|| BindingError::invalid_input("input drain count is out of range"))?;
+            .map_err(|_| BindingError::invalid_input("input drain count is out of range"))?;
         {
-            let state =
-                self.state.lock().ok().ok_or_else(|| {
-                    BindingError::internal("native session state lock is poisoned")
-                })?;
+            let state = self
+                .state
+                .lock()
+                .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
             if state.disposed {
                 return Err(BindingError::invalid_state("native session is already disposed"));
             }
@@ -501,18 +525,20 @@ impl NativeSession {
         Ok(self.drain_input_events_with_provenance_handle(requested)?.bytes)
     }
 
+    #[expect(
+        clippy::map_err_ignore,
+        reason = "the discarded source adds nothing to the returned error"
+    )]
     pub fn drain_input_events_with_provenance_handle(
         &self,
         maximum: u32,
     ) -> BindingResult<InputDrain> {
         let maximum = usize::try_from(maximum)
-            .ok()
-            .ok_or_else(|| BindingError::invalid_input("input drain count is out of range"))?;
+            .map_err(|_| BindingError::invalid_input("input drain count is out of range"))?;
         let mut state = self
             .state
             .lock()
-            .ok()
-            .ok_or_else(|| BindingError::internal("native session state lock is poisoned"))?;
+            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
         if state.disposed {
             return Err(BindingError::invalid_state("native session is already disposed"));
         }
@@ -545,30 +571,35 @@ impl NativeSession {
     }
 
     /// Clones the next bounded provenance drain without consuming it.
+    #[expect(
+        clippy::map_err_ignore,
+        reason = "the discarded source adds nothing to the returned error"
+    )]
     pub fn preview_input_events_with_provenance_handle(
         &self,
         maximum: u32,
     ) -> BindingResult<InputDrain> {
         let maximum = usize::try_from(maximum)
-            .ok()
-            .ok_or_else(|| BindingError::invalid_input("input preview count is out of range"))?;
+            .map_err(|_| BindingError::invalid_input("input preview count is out of range"))?;
         let state = self
             .state
             .lock()
-            .ok()
-            .ok_or_else(|| BindingError::internal("native session state lock is poisoned"))?;
+            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
         if state.disposed {
             return Err(BindingError::invalid_state("native session is already disposed"));
         }
         input_drain_snapshot(&state, maximum)
     }
 
+    #[expect(
+        clippy::map_err_ignore,
+        reason = "the discarded source adds nothing to the returned error"
+    )]
     pub fn pending_input_events_handle(&self) -> BindingResult<usize> {
         let state = self
             .state
             .lock()
-            .ok()
-            .ok_or_else(|| BindingError::internal("native session state lock is poisoned"))?;
+            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
         if state.disposed {
             return Err(BindingError::invalid_state("native session is already disposed"));
         }

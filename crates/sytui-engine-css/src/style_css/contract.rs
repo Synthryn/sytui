@@ -124,16 +124,24 @@ impl<'a> Reader<'a> {
         let b = self.take(4)?;
         Ok(u32::from_le_bytes([b[0], b[1], b[2], b[3]]))
     }
+    #[expect(
+        clippy::map_err_ignore,
+        reason = "the discarded source adds nothing to the returned error"
+    )]
     fn count(&mut self, max: usize) -> Result<usize> {
-        let count = usize::try_from(self.u32()?).ok().ok_or(ContractError::Limit)?;
+        let count = usize::try_from(self.u32()?).map_err(|_| ContractError::Limit)?;
         if count > max {
             return Err(ContractError::Limit);
         }
         Ok(count)
     }
+    #[expect(
+        clippy::map_err_ignore,
+        reason = "the discarded source adds nothing to the returned error"
+    )]
     fn text(&mut self) -> Result<&'a str> {
         let count = self.count(MAX_TEXT_BYTES)?;
-        let text = std::str::from_utf8(self.take(count)?).ok().ok_or(ContractError::Value)?;
+        let text = std::str::from_utf8(self.take(count)?).map_err(|_| ContractError::Value)?;
         if text.contains('\0') {
             return Err(ContractError::Value);
         }

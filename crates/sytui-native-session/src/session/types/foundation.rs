@@ -241,17 +241,25 @@ impl DisposalGate {
     ///
     /// The guard serializes the operation with the transition from `Open` to `Closing`.
     #[cfg(feature = "napi")]
+    #[expect(
+        clippy::map_err_ignore,
+        reason = "the discarded source adds nothing to the returned error"
+    )]
     pub(crate) fn lock_open(&self) -> BindingResult<std::sync::MutexGuard<'_, DisposalState>> {
-        let state =
-            self.state.lock().ok().ok_or_else(|| {
-                BindingError::internal("native session disposal lock is poisoned")
-            })?;
+        let state = self
+            .state
+            .lock()
+            .map_err(|_| BindingError::internal("native session disposal lock is poisoned"))?;
         if !matches!(state.phase, DisposalPhase::Open) {
             return Err(BindingError::invalid_state("native session is already disposed"));
         }
         Ok(state)
     }
 
+    #[expect(
+        clippy::map_err_ignore,
+        reason = "the discarded source adds nothing to the returned error"
+    )]
     pub(crate) fn run<F>(&self, cleanup: F) -> BindingResult<()>
     where
         F: FnOnce() -> BindingResult<()>,
@@ -259,9 +267,10 @@ impl DisposalGate {
         let owner = std::thread::current().id();
         let mut waiting_for = None;
         let attempt = {
-            let mut state = self.state.lock().ok().ok_or_else(|| {
-                BindingError::internal("native session disposal lock is poisoned")
-            })?;
+            let mut state = self
+                .state
+                .lock()
+                .map_err(|_| BindingError::internal("native session disposal lock is poisoned"))?;
             loop {
                 match state.phase {
                     DisposalPhase::Closed => return Ok(()),
@@ -288,7 +297,7 @@ impl DisposalGate {
                             state.waiters = state.waiters.saturating_add(1);
                             waiting_for = Some(attempt);
                         }
-                        state = self.changed.wait(state).ok().ok_or_else(|| {
+                        state = self.changed.wait(state).map_err(|_| {
                             BindingError::internal("native session disposal lock is poisoned")
                         })?;
                         if let Some((completed, outcome)) = state.last_outcome.as_ref() {
@@ -304,10 +313,10 @@ impl DisposalGate {
         };
 
         let outcome = cleanup();
-        let mut state =
-            self.state.lock().ok().ok_or_else(|| {
-                BindingError::internal("native session disposal lock is poisoned")
-            })?;
+        let mut state = self
+            .state
+            .lock()
+            .map_err(|_| BindingError::internal("native session disposal lock is poisoned"))?;
         state.last_outcome = Some((attempt, outcome.clone()));
         state.phase = if outcome.is_ok() { DisposalPhase::Closed } else { DisposalPhase::Open };
         self.changed.notify_all();

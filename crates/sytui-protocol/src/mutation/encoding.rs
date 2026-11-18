@@ -32,13 +32,17 @@ impl MutationBatch {
     /// # Errors
     ///
     /// Returns an error when the batch exceeds `limits` or cannot be encoded.
+    #[expect(
+        clippy::map_err_ignore,
+        reason = "the discarded source adds nothing to the returned error"
+    )]
     pub fn encode_with_limits(&self, limits: Limits) -> Result<Vec<u8>, ProtocolError> {
         limits.validate()?;
         validate_operations(self.revision, &self.operations)?;
         let (text_bytes, media_bytes) = payload_bytes(&self.operations, limits)?;
         let encoded_size = encoded_size(&self.operations)?;
         limits.validate_batch(encoded_size, self.operations.len(), 1, text_bytes, media_bytes)?;
-        let count = u16::try_from(self.operations.len()).ok().ok_or(CodecError::LengthOverflow)?;
+        let count = u16::try_from(self.operations.len()).map_err(|_| CodecError::LengthOverflow)?;
         let mut bytes = Vec::with_capacity(encoded_size);
         bytes.extend_from_slice(&MUTATION_MAGIC);
         put_u16(&mut bytes, self.revision.major());
@@ -327,6 +331,10 @@ fn encode_operation(bytes: &mut Vec<u8>, operation: &Mutation) -> Result<(), Pro
     Ok(())
 }
 
+#[expect(
+    clippy::map_err_ignore,
+    reason = "the discarded source adds nothing to the returned error"
+)]
 fn put_property_value(bytes: &mut Vec<u8>, value: &PropertyValue) -> Result<(), ProtocolError> {
     match value {
         PropertyValue::Bool(value) => {
@@ -343,7 +351,7 @@ fn put_property_value(bytes: &mut Vec<u8>, value: &PropertyValue) -> Result<(), 
         }
         PropertyValue::Bytes(value) => {
             bytes.push(3);
-            let length = u32::try_from(value.len()).ok().ok_or(CodecError::LengthOverflow)?;
+            let length = u32::try_from(value.len()).map_err(|_| CodecError::LengthOverflow)?;
             put_u32(bytes, length);
             bytes.extend_from_slice(value.as_bytes());
         }
@@ -366,6 +374,10 @@ fn put_style_parameter_id(bytes: &mut Vec<u8>, parameter: StyleParameterId) {
     put_u32(bytes, parameter.slot_index());
 }
 
+#[expect(
+    clippy::map_err_ignore,
+    reason = "the discarded source adds nothing to the returned error"
+)]
 fn put_style_parameter_value(
     bytes: &mut Vec<u8>,
     value: &StyleParameterValue,
@@ -421,7 +433,7 @@ fn put_style_parameter_value(
             put_text(bytes, value)?;
         }
         StyleParameterValue::Bytes(value) => {
-            let length = u32::try_from(value.len()).ok().ok_or(CodecError::LengthOverflow)?;
+            let length = u32::try_from(value.len()).map_err(|_| CodecError::LengthOverflow)?;
             put_u32(bytes, length);
             bytes.extend_from_slice(value.as_bytes());
         }
@@ -435,9 +447,13 @@ pub(super) fn put_handle(bytes: &mut Vec<u8>, handle: HostHandle) {
     put_u64(bytes, handle.generation().get());
 }
 
+#[expect(
+    clippy::map_err_ignore,
+    reason = "the discarded source adds nothing to the returned error"
+)]
 fn put_text(bytes: &mut Vec<u8>, text: &BoundedText) -> Result<(), ProtocolError> {
     let text_bytes = text.as_bytes();
-    let length = u32::try_from(text_bytes.len()).ok().ok_or(CodecError::LengthOverflow)?;
+    let length = u32::try_from(text_bytes.len()).map_err(|_| CodecError::LengthOverflow)?;
     put_u32(bytes, length);
     bytes.extend_from_slice(text_bytes);
     Ok(())

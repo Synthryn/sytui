@@ -12,6 +12,18 @@ pub enum ClipboardWriteError {
     TooLarge,
 }
 
+impl std::fmt::Display for ClipboardWriteError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::TooLarge => {
+                write!(f, "clipboard text exceeds {MAX_CLIPBOARD_WRITE_BYTES} bytes")
+            }
+        }
+    }
+}
+
+impl std::error::Error for ClipboardWriteError {}
+
 /// Encode `text` as one OSC 52 write to the system clipboard (`c`).
 ///
 /// The payload is base64, so terminal controls inside the text cannot escape

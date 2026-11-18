@@ -273,6 +273,10 @@ impl BorderBox {
     }
 
     #[expect(clippy::too_many_arguments, reason = "one border line needs its whole paint context")]
+    #[expect(
+        clippy::map_err_ignore,
+        reason = "the discarded source adds nothing to the returned error"
+    )]
     fn line_surface(
         &self,
         text: &str,
@@ -284,7 +288,7 @@ impl BorderBox {
         profile: UnicodeProfile,
     ) -> Result<PaintSurface, FramePipelineError> {
         let run = TextRun::new(text, style)?;
-        let width = usize::try_from(edge.width).ok().ok_or_else(|| {
+        let width = usize::try_from(edge.width).map_err(|_| {
             FramePipelineError::Engine(EngineError::invalid_input(
                 "cell border width cannot be represented by the frame pipeline",
             ))

@@ -100,6 +100,10 @@ pub(super) fn transform_rect_optional(
     rect_from_edges(min_x, min_y, max_x, max_y, dimension, label).map(Some)
 }
 
+#[expect(
+    clippy::map_err_ignore,
+    reason = "the discarded source adds nothing to the returned error"
+)]
 pub(super) fn transform_rect_edges(
     bounds: PaintRect,
     transform: PaintTransform,
@@ -107,11 +111,9 @@ pub(super) fn transform_rect_edges(
 ) -> Result<(i64, i64, i64, i64), PaintError> {
     let (_left, _top, right, bottom) = rect_edges(bounds);
     let right = i32::try_from(right)
-        .ok()
-        .ok_or_else(|| PaintError::overflow(format!("{label} horizontal edge overflowed")))?;
+        .map_err(|_| PaintError::overflow(format!("{label} horizontal edge overflowed")))?;
     let bottom = i32::try_from(bottom)
-        .ok()
-        .ok_or_else(|| PaintError::overflow(format!("{label} vertical edge overflowed")))?;
+        .map_err(|_| PaintError::overflow(format!("{label} vertical edge overflowed")))?;
     let corners = [
         PaintPoint::new(bounds.x, bounds.y),
         PaintPoint::new(right, bounds.y),

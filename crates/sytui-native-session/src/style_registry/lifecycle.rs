@@ -35,9 +35,13 @@ impl NativeStyleRegistry {
     /// Returns a binding error when the declaration is malformed, exceeds a
     /// bound, conflicts with existing metadata, or is rejected by the Rust
     /// style registry.
+    #[expect(
+        clippy::map_err_ignore,
+        reason = "the discarded source adds nothing to the returned error"
+    )]
     pub fn register(&self, registration: Object<'_>) -> napi::Result<NativeStyleRegistrySnapshot> {
         let parsed = parse_registration(&registration)?;
-        let mut guard = self.state.lock().ok().ok_or_else(|| {
+        let mut guard = self.state.lock().map_err(|_| {
             napi::Error::from(BindingError::internal("style registry lock is poisoned"))
         })?;
         let candidate = append_registration(guard.as_ref(), parsed)?;

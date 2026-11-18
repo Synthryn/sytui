@@ -64,6 +64,10 @@ pub(crate) fn commit(server: &mut Server, request: &Request) -> Result<Value, Re
     Ok(commit_ack_json(&acknowledgement))
 }
 
+#[expect(
+    clippy::map_err_ignore,
+    reason = "the discarded source adds nothing to the returned error"
+)]
 pub(crate) fn await_commit_completion(
     server: &mut Server,
     response_id: &str,
@@ -105,8 +109,7 @@ pub(crate) fn await_commit_completion(
         ));
     }
     let count = u32::try_from(preview.len())
-        .ok()
-        .ok_or_else(|| RequestError::internal("event preview count exceeds uint32"))?;
+        .map_err(|_| RequestError::internal("event preview count exceeds uint32"))?;
     let receipt = server
         .readiness_probe
         .receipts
@@ -212,6 +215,10 @@ pub(crate) fn output_metadata_json(metadata: &OutputMetadata) -> Value {
     })
 }
 
+#[expect(
+    clippy::map_err_ignore,
+    reason = "the discarded source adds nothing to the returned error"
+)]
 pub(crate) fn preview_output_metadata(
     session: &NativeSession,
     transaction: &str,
@@ -225,8 +232,7 @@ pub(crate) fn preview_output_metadata(
         ));
     }
     let bytes = u32::try_from(preview.bytes.len())
-        .ok()
-        .ok_or_else(|| RequestError::internal("completion output size exceeds uint32"))?;
+        .map_err(|_| RequestError::internal("completion output size exceeds uint32"))?;
     if bytes == 0 {
         return Err(RequestError::internal("completion evidence output contained an empty chunk"));
     }
@@ -240,6 +246,10 @@ pub(crate) fn preview_output_metadata(
     }))
 }
 
+#[expect(
+    clippy::map_err_ignore,
+    reason = "the discarded source adds nothing to the returned error"
+)]
 pub(crate) fn drain_output_metadata(
     server: &mut Server,
     transaction: &str,
@@ -259,8 +269,7 @@ pub(crate) fn drain_output_metadata(
         ));
     }
     let maximum = u32::try_from(preview.bytes.len())
-        .ok()
-        .ok_or_else(|| RequestError::internal("completion output size exceeds uint32"))?;
+        .map_err(|_| RequestError::internal("completion output size exceeds uint32"))?;
     let drained = server
         .session_ref()?
         .drain_output_with_provenance_handle(maximum)
@@ -271,8 +280,7 @@ pub(crate) fn drain_output_metadata(
     }
     let actual = OutputMetadata {
         bytes: u32::try_from(preview.bytes.len())
-            .ok()
-            .ok_or_else(|| RequestError::internal("completion output size exceeds uint32"))?,
+            .map_err(|_| RequestError::internal("completion output size exceeds uint32"))?,
         chunks: 1,
         frame: preview.frame,
         root_epoch: preview.root_epoch,

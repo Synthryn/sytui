@@ -53,20 +53,25 @@ impl NativeSession {
         )
     }
 
+    #[expect(
+        clippy::map_err_ignore,
+        reason = "the discarded source adds nothing to the returned error"
+    )]
     fn submit_mouse_mode_lease_operation_handle(
         &self,
         enabled: bool,
         requested_generation: Option<ProbeGeneration>,
     ) -> BindingResult<NativeTerminalControlCompletion> {
         let (completion_sender, completion_receiver) = std::sync::mpsc::sync_channel(1);
-        let _dispatch = self.wake_dispatch.lock().ok().ok_or_else(|| {
-            BindingError::internal("native session wake dispatch lock is poisoned")
-        })?;
+        let _dispatch = self
+            .wake_dispatch
+            .lock()
+            .map_err(|_| BindingError::internal("native session wake dispatch lock is poisoned"))?;
         {
-            let mut state =
-                self.state.lock().ok().ok_or_else(|| {
-                    BindingError::internal("native session state lock is poisoned")
-                })?;
+            let mut state = self
+                .state
+                .lock()
+                .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
             if state.disposed {
                 return Err(BindingError::invalid_state("native session is already disposed"));
             }
@@ -87,9 +92,9 @@ impl NativeSession {
                 state.input_parser.session_generation(),
                 state.input_parser.route_generation().to_owned(),
             )
-            .ok()
-            .ok_or_else(|| {
+            .map_err(|cause| {
                 BindingError::invalid_state("native mouse mode command generation is invalid")
+                    .with_source(&cause)
             })?;
             if requested_generation
                 .as_ref()
@@ -137,19 +142,24 @@ impl NativeSession {
     /// Returns an error when the text is too large, the session or worker is
     /// unavailable, the terminal is not physical, output recovery is pending, or
     /// the work queue is full.
+    #[expect(
+        clippy::map_err_ignore,
+        reason = "the discarded source adds nothing to the returned error"
+    )]
     pub fn write_clipboard_text_handle(
         &self,
         text: &str,
     ) -> BindingResult<NativeTerminalControlCompletion> {
         let (completion_sender, completion_receiver) = std::sync::mpsc::sync_channel(1);
-        let _dispatch = self.wake_dispatch.lock().ok().ok_or_else(|| {
-            BindingError::internal("native session wake dispatch lock is poisoned")
-        })?;
+        let _dispatch = self
+            .wake_dispatch
+            .lock()
+            .map_err(|_| BindingError::internal("native session wake dispatch lock is poisoned"))?;
         {
-            let mut state =
-                self.state.lock().ok().ok_or_else(|| {
-                    BindingError::internal("native session state lock is poisoned")
-                })?;
+            let mut state = self
+                .state
+                .lock()
+                .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
             if state.disposed {
                 return Err(BindingError::invalid_state("native session is already disposed"));
             }
@@ -164,17 +174,17 @@ impl NativeSession {
                 ));
             }
             // The worker wraps the sequence for the terminal's route (tmux).
-            let payload =
-                sytui_terminal::encode_osc52_clipboard_write(text).ok().ok_or_else(|| {
-                    BindingError::invalid_input("native clipboard text exceeds the write bound")
-                })?;
+            let payload = sytui_terminal::encode_osc52_clipboard_write(text).map_err(|cause| {
+                BindingError::invalid_input("native clipboard text exceeds the write bound")
+                    .with_source(&cause)
+            })?;
             let generation = ProbeGeneration::new(
                 state.input_parser.session_generation(),
                 state.input_parser.route_generation().to_owned(),
             )
-            .ok()
-            .ok_or_else(|| {
+            .map_err(|cause| {
                 BindingError::invalid_state("native clipboard write generation is invalid")
+                    .with_source(&cause)
             })?;
             if state.pending_work_len() >= state.event_limit {
                 return Err(BindingError::invalid_state("native session event queue is full"));
@@ -205,6 +215,10 @@ impl NativeSession {
     ///
     /// Returns a binding error when the witness is malformed, the session or
     /// worker is unavailable, output recovery is pending, or the work queue is full.
+    #[expect(
+        clippy::map_err_ignore,
+        reason = "the discarded source adds nothing to the returned error"
+    )]
     pub fn bind_host_route_witness_handle(
         &self,
         witness: Option<NativeHostRouteWitness>,
@@ -212,14 +226,15 @@ impl NativeSession {
         if let Some(witness) = witness.as_ref() {
             validate_host_route_witness(witness)?;
         }
-        let _dispatch = self.wake_dispatch.lock().ok().ok_or_else(|| {
-            BindingError::internal("native session wake dispatch lock is poisoned")
-        })?;
+        let _dispatch = self
+            .wake_dispatch
+            .lock()
+            .map_err(|_| BindingError::internal("native session wake dispatch lock is poisoned"))?;
         let should_wake = {
-            let mut state =
-                self.state.lock().ok().ok_or_else(|| {
-                    BindingError::internal("native session state lock is poisoned")
-                })?;
+            let mut state = self
+                .state
+                .lock()
+                .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
             if state.disposed {
                 return Err(BindingError::invalid_state("native session is already disposed"));
             }
@@ -236,22 +251,22 @@ impl NativeSession {
                 format!("native-graphics-{}", state.next_native_route_generation);
             let generation =
                 ProbeGeneration::new(state.input_parser.session_generation(), route_generation)
-                    .ok()
-                    .ok_or_else(|| {
+                    .map_err(|cause| {
                         BindingError::invalid_state("native graphics probe generation is invalid")
+                            .with_source(&cause)
                     })?;
             let mut parser = InputParser::with_generation(generation.session(), generation.route())
-                .ok()
-                .ok_or_else(|| {
+                .map_err(|cause| {
                     BindingError::invalid_state("native input route generation is invalid")
+                        .with_source(&cause)
                 })?;
             parser
                 .set_standalone_escape_timeout_ms(
                     state.input_parser.limits().standalone_escape_timeout_ms,
                 )
-                .ok()
-                .ok_or_else(|| {
+                .map_err(|cause| {
                     BindingError::internal("native input timeout configuration is invalid")
+                        .with_source(&cause)
                 })?;
             parser.set_mouse_encoding(state.input_parser.mouse_encoding());
             let next_native_route_generation =
@@ -281,12 +296,15 @@ impl NativeSession {
         Ok(true)
     }
 
+    #[expect(
+        clippy::map_err_ignore,
+        reason = "the discarded source adds nothing to the returned error"
+    )]
     pub(in crate::session) fn ensure_input_admission_available(&self) -> BindingResult<()> {
         let state = self
             .state
             .lock()
-            .ok()
-            .ok_or_else(|| BindingError::internal("native session state lock is poisoned"))?;
+            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
         if state.disposed {
             return Err(BindingError::invalid_state("native session is already disposed"));
         }
@@ -296,31 +314,40 @@ impl NativeSession {
 
     /// Test-only: freeze the engine motion clock and move it forward, so transitions and
     /// animations advance only when a test says so.
+    #[expect(
+        clippy::map_err_ignore,
+        reason = "the discarded source adds nothing to the returned error"
+    )]
     pub fn test_advance_motion_clock_handle(&self, millis: u32) -> BindingResult<()> {
         self.state
             .lock()
-            .ok()
-            .ok_or_else(|| BindingError::internal("native session state lock is poisoned"))?
+            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?
             .motion_clock
             .advance(u64::from(millis) * 1_000);
         Ok(())
     }
 
+    #[expect(
+        clippy::map_err_ignore,
+        reason = "the discarded source adds nothing to the returned error"
+    )]
     pub fn is_disposed_handle(&self) -> BindingResult<bool> {
         let state = self
             .state
             .lock()
-            .ok()
-            .ok_or_else(|| BindingError::internal("native session state lock is poisoned"))?;
+            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
         Ok(state.disposed && self.wake_cleanup_complete.load(Ordering::Acquire))
     }
 
+    #[expect(
+        clippy::map_err_ignore,
+        reason = "the discarded source adds nothing to the returned error"
+    )]
     pub fn ensure_custom_paint_available_handle(&self) -> BindingResult<()> {
         let state = self
             .state
             .lock()
-            .ok()
-            .ok_or_else(|| BindingError::internal("native session state lock is poisoned"))?;
+            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
         if state.disposed {
             return Err(BindingError::invalid_state("native session is already disposed"));
         }
@@ -329,12 +356,15 @@ impl NativeSession {
     }
 
     #[cfg(feature = "napi")]
+    #[expect(
+        clippy::map_err_ignore,
+        reason = "the discarded source adds nothing to the returned error"
+    )]
     fn ensure_motion_available_handle(&self) -> BindingResult<()> {
         let state = self
             .state
             .lock()
-            .ok()
-            .ok_or_else(|| BindingError::internal("native session state lock is poisoned"))?;
+            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
         if state.disposed {
             return Err(BindingError::invalid_state("native session is already disposed"));
         }
@@ -342,14 +372,17 @@ impl NativeSession {
     }
 
     #[cfg(feature = "napi")]
+    #[expect(
+        clippy::map_err_ignore,
+        reason = "the discarded source adds nothing to the returned error"
+    )]
     fn motion_owner_handle(
         &self,
     ) -> BindingResult<std::sync::MutexGuard<'_, Option<MotionOwner<NativeMotionClock>>>> {
         let mut owner = self
             .motion_owner
             .lock()
-            .ok()
-            .ok_or_else(|| BindingError::internal("native motion owner lock is poisoned"))?;
+            .map_err(|_| BindingError::internal("native motion owner lock is poisoned"))?;
         if owner.is_none() {
             *owner = Some(
                 MotionOwner::new(
@@ -398,9 +431,13 @@ impl NativeSession {
     }
 
     #[cfg(feature = "napi")]
+    #[expect(
+        clippy::map_err_ignore,
+        reason = "the discarded source adds nothing to the returned error"
+    )]
     pub fn poll_motion_handle(&self, maximum: u32) -> BindingResult<Vec<NativeMotionFrame>> {
         self.ensure_motion_available_handle()?;
-        let maximum = usize::try_from(maximum).ok().ok_or_else(|| {
+        let maximum = usize::try_from(maximum).map_err(|_| {
             BindingError::invalid_input("native motion drain count is out of range")
         })?;
         if maximum == 0 {

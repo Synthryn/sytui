@@ -202,6 +202,10 @@ impl TextRun {
         }
     }
 
+    #[expect(
+        clippy::map_err_ignore,
+        reason = "the discarded source adds nothing to the returned error"
+    )]
     pub(super) fn source_utf16_length(&self) -> Result<usize, TextRunError> {
         match &self.source {
             TextRunSource::SelfText { .. } => {
@@ -209,7 +213,7 @@ impl TextRun {
             }
             TextRunSource::Mapped { text, .. } => {
                 let source =
-                    std::str::from_utf8(text).ok().ok_or(TextRunError::InvalidSourceMap)?;
+                    std::str::from_utf8(text).map_err(|_| TextRunError::InvalidSourceMap)?;
                 Ok(source.encode_utf16().count())
             }
         }

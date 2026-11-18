@@ -81,11 +81,14 @@ impl IntoPropertyValue for i64 {
 }
 
 impl IntoPropertyValue for u64 {
+    #[expect(
+        clippy::map_err_ignore,
+        reason = "the discarded source adds nothing to the returned error"
+    )]
     fn into_property_value(self) -> Result<PropertyValue, UiError> {
         i64::try_from(self)
             .map(PropertyValue::Integer)
-            .ok()
-            .ok_or(UiError::InvalidInput("integer value exceeds the protocol i64 range"))
+            .map_err(|_| UiError::InvalidInput("integer value exceeds the protocol i64 range"))
     }
 }
 

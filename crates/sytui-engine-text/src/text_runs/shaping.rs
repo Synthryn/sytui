@@ -31,10 +31,13 @@ impl TextRunBuffer {
     /// # Errors
     ///
     /// Returns an error when the profile, runs, or retained text bounds are invalid.
+    #[expect(
+        clippy::map_err_ignore,
+        reason = "the discarded source adds nothing to the returned error"
+    )]
     pub fn new(runs: &[TextRun], profile: UnicodeProfile) -> Result<Self, TextRunError> {
         crate::unicode::validate_unicode_profile(profile)
-            .ok()
-            .ok_or(TextRunError::InvalidProfile)?;
+            .map_err(|_| TextRunError::InvalidProfile)?;
         if runs.len() > MAX_TEXT_RUNS {
             return Err(TextRunError::RunLimitExceeded {
                 actual: runs.len(),

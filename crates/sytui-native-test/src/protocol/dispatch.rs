@@ -325,6 +325,10 @@ pub(crate) fn input(server: &mut Server, request: &Request) -> Result<Value, Req
     }
 }
 
+#[expect(
+    clippy::map_err_ignore,
+    reason = "the discarded source adds nothing to the returned error"
+)]
 pub(crate) fn output(server: &mut Server, request: &Request) -> Result<Value, RequestError> {
     let action = request
         .op
@@ -335,8 +339,7 @@ pub(crate) fn output(server: &mut Server, request: &Request) -> Result<Value, Re
             let maximum =
                 drain_limit(request.value.get("maximum").or_else(|| request.value.get("max")))?;
             let requested = usize::try_from(maximum)
-                .ok()
-                .ok_or_else(|| RequestError::invalid("output drain limit exceeds usize"))?;
+                .map_err(|_| RequestError::invalid("output drain limit exceeds usize"))?;
             if requested == 0 {
                 return Ok(Value::Null);
             }

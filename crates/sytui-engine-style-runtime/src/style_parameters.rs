@@ -75,12 +75,16 @@ impl StyleParameterId {
     ///
     /// Returns an error when the identity cannot satisfy the protocol's
     /// lifetime bounds.
+    #[expect(
+        clippy::map_err_ignore,
+        reason = "the discarded source adds nothing to the returned error"
+    )]
     pub fn to_protocol(self) -> Result<sytui_protocol::StyleParameterId, StyleParameterError> {
         sytui_protocol::StyleParameterId::new(
             self.program.get(),
             self.slot.owner(),
             self.slot.generation(),
-            u32::try_from(self.slot.get()).ok().ok_or_else(|| {
+            u32::try_from(self.slot.get()).map_err(|_| {
                 StyleParameterError::new(
                     StyleParameterErrorKind::InvalidValue,
                     "style slot index exceeds the protocol representation",

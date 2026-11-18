@@ -152,6 +152,10 @@ impl PlacementState {
         Ok(())
     }
 
+    #[expect(
+        clippy::map_err_ignore,
+        reason = "the discarded source adds nothing to the returned error"
+    )]
     pub(super) fn rect(&self, position: Position) -> Result<LayoutRect, GridPlacementError> {
         let first_column = self.columns.get(position.column_start).ok_or_else(|| {
             GridPlacementError::invalid("grid placement column range is outside tracks")
@@ -180,10 +184,10 @@ impl PlacementState {
             ));
         }
         Ok(LayoutRect {
-            x: i32::try_from(first_column.start).ok().ok_or_else(|| {
+            x: i32::try_from(first_column.start).map_err(|_| {
                 GridPlacementError::overflow("grid placement x coordinate overflowed")
             })?,
-            y: i32::try_from(first_row.start).ok().ok_or_else(|| {
+            y: i32::try_from(first_row.start).map_err(|_| {
                 GridPlacementError::overflow("grid placement y coordinate overflowed")
             })?,
             width,

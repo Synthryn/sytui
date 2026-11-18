@@ -172,6 +172,10 @@ pub(super) fn write_value(
     Ok(())
 }
 
+#[expect(
+    clippy::map_err_ignore,
+    reason = "the discarded source adds nothing to the returned error"
+)]
 pub(super) fn read_value(
     reader: &mut Reader<'_>,
     value_type: &StyleValueType,
@@ -228,8 +232,7 @@ pub(super) fn read_value(
         }
         StyleValueType::Bytes { max_bytes } => {
             let length = usize::try_from(reader.u32()?)
-                .ok()
-                .ok_or_else(|| invalid_encoding("byte length cannot be represented"))?;
+                .map_err(|_| invalid_encoding("byte length cannot be represented"))?;
             if length > usize::try_from(*max_bytes).unwrap_or(usize::MAX) {
                 return Err(schema_mismatch("initial bytes exceed schema bounds"));
             }

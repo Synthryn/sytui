@@ -210,12 +210,15 @@ impl NativeSession {
     ///
     /// Returns `InvalidState` after disposal and `Internal` when the state
     /// lock is poisoned.
+    #[expect(
+        clippy::map_err_ignore,
+        reason = "the discarded source adds nothing to the returned error"
+    )]
     pub fn enable_frame_inspection_handle(&self, enabled: bool) -> BindingResult<()> {
         let mut state = self
             .state
             .lock()
-            .ok()
-            .ok_or_else(|| BindingError::internal("native session state lock is poisoned"))?;
+            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
         if state.disposed {
             return Err(BindingError::invalid_state("native session is already disposed"));
         }
@@ -234,6 +237,10 @@ impl NativeSession {
     ///
     /// Returns `InvalidInput` for malformed identifiers and `Internal` when
     /// the state lock is poisoned.
+    #[expect(
+        clippy::map_err_ignore,
+        reason = "the discarded source adds nothing to the returned error"
+    )]
     pub fn read_frame_inspection_handle(
         &self,
         query: &NativeFrameInspectionQuery,
@@ -245,8 +252,7 @@ impl NativeSession {
         let state = self
             .state
             .lock()
-            .ok()
-            .ok_or_else(|| BindingError::internal("native session state lock is poisoned"))?;
+            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
         Ok(state.read_frame_inspection(query))
     }
 }

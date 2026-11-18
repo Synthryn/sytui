@@ -10,6 +10,10 @@ pub(super) fn encoded_size(source: Option<&OwnedStyleAuthoring>) -> usize {
     1 + source.map_or(0, |source| 4 + source.as_bytes().len())
 }
 
+#[expect(
+    clippy::map_err_ignore,
+    reason = "the discarded source adds nothing to the returned error"
+)]
 pub(super) fn encode(
     bytes: &mut Vec<u8>,
     source: Option<&OwnedStyleAuthoring>,
@@ -19,7 +23,7 @@ pub(super) fn encode(
         return Ok(());
     };
     let source = source.as_bytes();
-    let length = u32::try_from(source.len()).ok().ok_or(CodecError::LengthOverflow)?;
+    let length = u32::try_from(source.len()).map_err(|_| CodecError::LengthOverflow)?;
     bytes.push(1);
     bytes.extend_from_slice(&length.to_le_bytes());
     bytes.extend_from_slice(source);

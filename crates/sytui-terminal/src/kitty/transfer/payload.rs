@@ -358,6 +358,10 @@ impl KittyTransferPayload {
     ///
     /// Returns [`KittyPayloadError`] when the format, dimensions, stride, or
     /// source bytes are outside the bounded direct-payload contract.
+    #[expect(
+        clippy::map_err_ignore,
+        reason = "the discarded source adds nothing to the returned error"
+    )]
     fn raw(
         format: KittyFormat,
         width: u32,
@@ -412,8 +416,7 @@ impl KittyTransferPayload {
         let mut owned = Vec::new();
         owned
             .try_reserve_exact(packed_bytes)
-            .ok()
-            .ok_or(KittyPayloadError::AllocationFailed { bytes: packed_bytes })?;
+            .map_err(|_| KittyPayloadError::AllocationFailed { bytes: packed_bytes })?;
         for row in bytes.chunks_exact(stride) {
             owned.extend_from_slice(&row[..row_bytes]);
         }
@@ -585,6 +588,10 @@ impl KittyTransferPayload {
     ///
     /// Returns [`KittyPayloadError::CompressionMalformed`] for invalid zlib
     /// bytes or a decoded length that does not match the original payload.
+    #[expect(
+        clippy::map_err_ignore,
+        reason = "the discarded source adds nothing to the returned error"
+    )]
     pub fn decompress(&self) -> Result<Vec<u8>, KittyPayloadError> {
         if self.metadata.payload_bytes != self.bytes.len() {
             return Err(KittyPayloadError::CompressionMalformed);
@@ -595,8 +602,7 @@ impl KittyTransferPayload {
         let expected = expected_raw_bytes(self.metadata)?;
         let decoded =
             miniz_oxide::inflate::decompress_to_vec_zlib_with_limit(&self.bytes, expected)
-                .ok()
-                .ok_or(KittyPayloadError::CompressionMalformed)?;
+                .map_err(|_| KittyPayloadError::CompressionMalformed)?;
         if decoded.len() != expected {
             return Err(KittyPayloadError::CompressionMalformed);
         }
@@ -715,13 +721,16 @@ fn expected_raw_bytes(metadata: KittyPayloadMetadata) -> Result<usize, KittyPayl
     Ok(expected)
 }
 
+#[expect(
+    clippy::map_err_ignore,
+    reason = "the discarded source adds nothing to the returned error"
+)]
 fn clone_bounded(bytes: &[u8]) -> Result<Vec<u8>, KittyPayloadError> {
     validate_opaque_len(bytes.len())?;
     let mut owned = Vec::new();
     owned
         .try_reserve_exact(bytes.len())
-        .ok()
-        .ok_or(KittyPayloadError::AllocationFailed { bytes: bytes.len() })?;
+        .map_err(|_| KittyPayloadError::AllocationFailed { bytes: bytes.len() })?;
     owned.extend_from_slice(bytes);
     Ok(owned)
 }

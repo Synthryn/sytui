@@ -133,6 +133,10 @@ pub(crate) fn execute_deferred_uploads(
     runtime.deferred_uploads = deferred.next(step);
 }
 
+#[expect(
+    clippy::map_err_ignore,
+    reason = "the discarded source adds nothing to the returned error"
+)]
 fn follow_up_frame(
     state: &Arc<Mutex<SessionState>>,
     signal: &Arc<Condvar>,
@@ -176,8 +180,7 @@ fn follow_up_frame(
     };
     let Ok(charge) = state
         .lock()
-        .ok()
-        .ok_or_else(|| BindingError::internal("native session state lock is poisoned"))
+        .map_err(|_| BindingError::internal("native session state lock is poisoned"))
         .and_then(|guard| rich_budget.prepare_candidate(&guard, &candidate))
     else {
         return Step::Retry;

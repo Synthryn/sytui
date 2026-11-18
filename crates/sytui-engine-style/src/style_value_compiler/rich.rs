@@ -39,6 +39,10 @@ pub(super) fn validate_gradient_shape(value: &str) -> Result<(), String> {
 }
 
 /// `x y blur spread color`, in logical pixels; the color is a rich paint literal.
+#[expect(
+    clippy::map_err_ignore,
+    reason = "the discarded source adds nothing to the returned error"
+)]
 pub(super) fn parse_shadow(value: &str) -> Result<StyleValue, String> {
     let fields = value.split_ascii_whitespace().collect::<Vec<_>>();
     let [x, y, blur, spread, color] = fields.as_slice() else {
@@ -46,14 +50,13 @@ pub(super) fn parse_shadow(value: &str) -> Result<StyleValue, String> {
     };
     let signed = |field: &str| {
         parse_integer(field).and_then(|value| {
-            i32::try_from(value).ok().ok_or_else(|| "shadow offset is too large".to_owned())
+            i32::try_from(value).map_err(|_| "shadow offset is too large".to_owned())
         })
     };
     let extent = |field: &str| {
         parse_integer(field).and_then(|value| {
             u32::try_from(value)
-                .ok()
-                .ok_or_else(|| "shadow blur and spread must not be negative".to_owned())
+                .map_err(|_| "shadow blur and spread must not be negative".to_owned())
         })
     };
     let color = parse_color(color)?;

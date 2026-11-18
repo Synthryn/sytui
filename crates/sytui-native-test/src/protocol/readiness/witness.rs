@@ -278,6 +278,10 @@ pub(crate) fn validate_readiness_event_mapping(
     Ok(())
 }
 
+#[expect(
+    clippy::map_err_ignore,
+    reason = "the discarded source adds nothing to the returned error"
+)]
 pub(crate) fn validate_readiness_output_plan(
     probe: &ReadinessProbe,
     records: &[ReadinessOutputWitness],
@@ -293,8 +297,7 @@ pub(crate) fn validate_readiness_output_plan(
             return Err(RequestError::state("readiness output provenance is invalid"));
         }
         let remaining = usize::try_from(record.total - record.offset)
-            .ok()
-            .ok_or_else(|| RequestError::internal("readiness output size exceeds usize"))?;
+            .map_err(|_| RequestError::internal("readiness output size exceeds usize"))?;
         if record.bytes.len() != remaining {
             return Err(RequestError::state("readiness output provenance is truncated"));
         }

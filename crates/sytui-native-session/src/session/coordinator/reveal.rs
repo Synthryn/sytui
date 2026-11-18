@@ -148,9 +148,9 @@ fn reveal_batch(
             )?);
         }
     }
-    let transaction = TransactionId::new(transaction)
-        .ok()
-        .ok_or_else(|| BindingError::internal("committed transaction identity is invalid"))?;
+    let transaction = TransactionId::new(transaction).map_err(|cause| {
+        BindingError::internal("committed transaction identity is invalid").with_source(&cause)
+    })?;
     operations.push(Mutation::Commit { transaction });
     MutationBatch::new(CURRENT_PROTOCOL_REVISION, operations).map_err(|error| {
         BindingError::internal(format!("native focus reveal batch is invalid: {error}"))
@@ -177,9 +177,12 @@ fn owner_handle(
         .ok_or_else(|| BindingError::internal("focus scroll owner is not a live retained node"))
 }
 
+#[expect(
+    clippy::map_err_ignore,
+    reason = "the discarded source adds nothing to the returned error"
+)]
 pub(super) fn set_offset(handle: HostHandle, name: &str, offset: u32) -> BindingResult<Mutation> {
     let name = BoundedText::try_from_str(name, MAX_TEXT_BYTES)
-        .ok()
-        .ok_or_else(|| BindingError::internal("scroll offset property name is invalid"))?;
+        .map_err(|_| BindingError::internal("scroll offset property name is invalid"))?;
     Ok(Mutation::SetProperty { handle, name, value: PropertyValue::Integer(i64::from(offset)) })
 }

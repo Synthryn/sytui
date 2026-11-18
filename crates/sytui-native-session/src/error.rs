@@ -2,6 +2,7 @@
 
 #[cfg(feature = "napi")]
 use napi::{Error as NapiError, Status};
+use std::{error::Error, fmt};
 use sytui_protocol::CellSurfaceErrorKind;
 
 /// Result returned by binding-internal operations before Node-API conversion.
@@ -53,19 +54,64 @@ impl BindingErrorKind {
     }
 }
 
+/// Rendered underlying failure kept for the [`std::error::Error::source`] chain.
+#[derive(Clone, Debug)]
+struct SourceDetail(String);
+
+impl fmt::Display for SourceDetail {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl Error for SourceDetail {}
+
 /// Typed error produced by the private binding boundary.
-#[derive(Clone, Debug, Eq, PartialEq)]
+///
+/// Equality compares the observable error (category, fence marker, message); the
+/// diagnostic source chain is not part of it.
+#[derive(Clone, Debug)]
 pub struct BindingError {
     kind: BindingErrorKind,
     cell_surface_kind: Option<CellSurfaceErrorKind>,
     output_fenced: bool,
     message: String,
+    source: Option<SourceDetail>,
+}
+
+impl PartialEq for BindingError {
+    fn eq(&self, other: &Self) -> bool {
+        self.kind == other.kind
+            && self.cell_surface_kind == other.cell_surface_kind
+            && self.output_fenced == other.output_fenced
+            && self.message == other.message
+    }
+}
+
+impl Eq for BindingError {}
+
+impl fmt::Display for BindingError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}: {}", self.code(), self.message)
+    }
+}
+
+impl Error for BindingError {
+    fn source(&self) -> Option<&(dyn Error + 'static)> {
+        self.source.as_ref().map(|detail| detail as &(dyn Error + 'static))
+    }
 }
 
 impl BindingError {
     /// Creates a typed binding error.
     pub fn new(kind: BindingErrorKind, message: impl Into<String>) -> Self {
-        Self { kind, cell_surface_kind: None, output_fenced: false, message: message.into() }
+        Self {
+            kind,
+            cell_surface_kind: None,
+            output_fenced: false,
+            message: message.into(),
+            source: None,
+        }
     }
 
     /// Creates an invalid custom-surface error with its protocol category.
@@ -75,7 +121,15 @@ impl BindingError {
             cell_surface_kind: Some(kind),
             output_fenced: false,
             message: message.into(),
+            source: None,
         }
+    }
+
+    /// Records the failure that caused this error for the [`std::error::Error::source`] chain.
+    #[must_use]
+    pub fn with_source(mut self, cause: &impl Error) -> Self {
+        self.source = Some(SourceDetail(cause.to_string()));
+        self
     }
 
     /// Creates an invalid-input error.
@@ -142,5 +196,18 @@ impl From<BindingError> for NapiError {
     fn from(error: BindingError) -> Self {
         let reason = format!("{}: {}", error.code(), error.message);
         Self::new(error.kind.status(), reason)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn source_is_chained_but_not_compared() {
+        let cause = "x".parse::<u32>().unwrap_err();
+        let error = BindingError::invalid_input("bad").with_source(&cause);
+        assert_eq!(error.source().map(ToString::to_string), Some(cause.to_string()));
+        assert_eq!(error, BindingError::invalid_input("bad"));
     }
 }

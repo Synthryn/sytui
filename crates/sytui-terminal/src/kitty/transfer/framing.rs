@@ -193,6 +193,10 @@ impl KittyTransferFrame {
     ///
     /// Returns a framing error when the first chunk does not contain the
     /// required continuation marker or the bounded copy cannot be allocated.
+    #[expect(
+        clippy::map_err_ignore,
+        reason = "the discarded source adds nothing to the returned error"
+    )]
     pub fn with_image_id(&self, image_id: KittyImageId) -> Result<Self, KittyFramingError> {
         if self.is_empty() || image_id.get() == 0 {
             return Err(KittyFramingError::Command(KittyCommandError::InvalidId));
@@ -213,8 +217,7 @@ impl KittyTransferFrame {
         let mut bytes = Vec::new();
         bytes
             .try_reserve_exact(capacity)
-            .ok()
-            .ok_or(KittyFramingError::AllocationFailed { bytes: capacity })?;
+            .map_err(|_| KittyFramingError::AllocationFailed { bytes: capacity })?;
         bytes.extend_from_slice(&first[..marker_at]);
         bytes.extend_from_slice(insertion.as_bytes());
         bytes.extend_from_slice(&first[marker_at..]);
@@ -232,6 +235,10 @@ impl KittyTransferFrame {
         Ok(Self { bytes, chunks: ranges })
     }
 
+    #[expect(
+        clippy::map_err_ignore,
+        reason = "the discarded source adds nothing to the returned error"
+    )]
     fn new_with_quiet(
         payload: &KittyTransferPayload,
         limits: TransferLimits,
@@ -265,20 +272,17 @@ impl KittyTransferFrame {
         let mut output = Vec::new();
         output
             .try_reserve_exact(capacity)
-            .ok()
-            .ok_or(KittyFramingError::AllocationFailed { bytes: capacity })?;
+            .map_err(|_| KittyFramingError::AllocationFailed { bytes: capacity })?;
         let mut serialized_chunks = Vec::new();
         serialized_chunks
             .try_reserve_exact(chunks.len())
-            .ok()
-            .ok_or(KittyFramingError::AllocationFailed { bytes: chunks.len() })?;
+            .map_err(|_| KittyFramingError::AllocationFailed { bytes: chunks.len() })?;
         for (index, range) in chunks.iter().enumerate() {
             let mut encoded = Vec::new();
             let encoded_len = base64_len(range.len())?;
             encoded
                 .try_reserve_exact(encoded_len)
-                .ok()
-                .ok_or(KittyFramingError::AllocationFailed { bytes: encoded_len })?;
+                .map_err(|_| KittyFramingError::AllocationFailed { bytes: encoded_len })?;
             encode_base64(&payload.bytes()[range.clone()], &mut encoded);
 
             let start = output.len();
@@ -307,14 +311,17 @@ impl KittyTransferFrame {
     ///
     /// Returns an error when the file does not hold exactly `width * height`
     /// RGBA pixels or the command envelope rejects its fields.
+    #[expect(
+        clippy::map_err_ignore,
+        reason = "the discarded source adds nothing to the returned error"
+    )]
     pub fn temp_file(
         object: &KittyTempFile,
         width: u32,
         height: u32,
     ) -> Result<Self, KittyFramingError> {
         let expected = usize::try_from(u64::from(width) * u64::from(height) * 4)
-            .ok()
-            .ok_or(KittyFramingError::ArithmeticOverflow)?;
+            .map_err(|_| KittyFramingError::ArithmeticOverflow)?;
         if width == 0 || height == 0 || object.len() != expected {
             return Err(KittyFramingError::TempFileSizeMismatch { expected, actual: object.len() });
         }
@@ -462,6 +469,10 @@ fn command(
     KittyCommand::new(action).with_fields(fields).map_err(KittyFramingError::Command)
 }
 
+#[expect(
+    clippy::map_err_ignore,
+    reason = "the discarded source adds nothing to the returned error"
+)]
 fn chunk_ranges(
     payload_len: usize,
     limits: TransferLimits,
@@ -493,8 +504,7 @@ fn chunk_ranges(
     let mut ranges = Vec::new();
     ranges
         .try_reserve_exact(chunk_count)
-        .ok()
-        .ok_or(KittyFramingError::AllocationFailed { bytes: chunk_count })?;
+        .map_err(|_| KittyFramingError::AllocationFailed { bytes: chunk_count })?;
     let mut offset = 0usize;
     while offset < payload_len {
         let remaining = payload_len - offset;

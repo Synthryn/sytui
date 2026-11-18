@@ -35,6 +35,10 @@ pub(crate) enum CellLayer<'paint> {
 }
 
 /// Lower a cell-coordinate paint list to the composed cell screen.
+#[expect(
+    clippy::map_err_ignore,
+    reason = "the discarded source adds nothing to the returned error"
+)]
 pub(crate) fn build_composite(
     state: &EngineState,
     options: &FramePipelineOptions,
@@ -53,7 +57,7 @@ pub(crate) fn build_composite(
             "a frame requires a current layout for its columns; solve the viewport first",
         ))
     })?;
-    let rows = usize::try_from(layout.viewport.rows).ok().ok_or_else(|| {
+    let rows = usize::try_from(layout.viewport.rows).map_err(|_| {
         FramePipelineError::Engine(EngineError::invalid_input(
             "layout viewport rows cannot be represented by the frame pipeline",
         ))

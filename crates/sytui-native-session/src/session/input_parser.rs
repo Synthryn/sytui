@@ -50,10 +50,13 @@ pub struct NativeInputParser {
     sequence: u64,
 }
 
+#[expect(
+    clippy::map_err_ignore,
+    reason = "the discarded source adds nothing to the returned error"
+)]
 fn timestamp(at_ms: i64) -> BindingResult<u64> {
     u64::try_from(at_ms)
-        .ok()
-        .ok_or_else(|| BindingError::invalid_input("native input timestamp must not be negative"))
+        .map_err(|_| BindingError::invalid_input("native input timestamp must not be negative"))
 }
 
 impl NativeInputParser {
@@ -62,12 +65,15 @@ impl NativeInputParser {
     /// # Errors
     ///
     /// Returns an invalid-input error for zero or unsafe limits or a malformed route.
+    #[expect(
+        clippy::map_err_ignore,
+        reason = "the discarded source adds nothing to the returned error"
+    )]
     pub fn new(options: NativeInputParserOptions) -> BindingResult<Self> {
         let mut limits = InputParserLimits::default();
         let size = |value: u32| {
             usize::try_from(value)
-                .ok()
-                .ok_or_else(|| BindingError::invalid_input("input parser limit is out of range"))
+                .map_err(|_| BindingError::invalid_input("input parser limit is out of range"))
         };
         if let Some(bytes) = options.max_input_bytes {
             limits.max_input_bytes = size(bytes)?;
@@ -84,9 +90,10 @@ impl NativeInputParser {
         if let Some(timeout) = options.standalone_escape_timeout_ms {
             limits.standalone_escape_timeout_ms = u64::from(timeout);
         }
-        let mut parser = InputParser::with_limits(limits)
-            .ok()
-            .ok_or_else(|| BindingError::invalid_input("native input parser limits are invalid"))?;
+        let mut parser = InputParser::with_limits(limits).map_err(|cause| {
+            BindingError::invalid_input("native input parser limits are invalid")
+                .with_source(&cause)
+        })?;
         if let Some(route) = options.route_generation {
             if !parser.begin_route(&route, 0).is_empty() {
                 return Err(BindingError::invalid_input("native input route is invalid"));
@@ -112,13 +119,16 @@ impl NativeInputParser {
     /// # Errors
     ///
     /// Returns an internal error when the deadline exceeds the Node-API range.
+    #[expect(
+        clippy::map_err_ignore,
+        reason = "the discarded source adds nothing to the returned error"
+    )]
     pub fn pending_deadline_at_ms(&self) -> BindingResult<Option<i64>> {
         self.parser
             .pending_deadline_at_ms()
             .map(|deadline| {
                 i64::try_from(deadline)
-                    .ok()
-                    .ok_or_else(|| BindingError::internal("native input deadline exceeds range"))
+                    .map_err(|_| BindingError::internal("native input deadline exceeds range"))
             })
             .transpose()
     }
@@ -128,6 +138,10 @@ impl NativeInputParser {
     /// # Errors
     ///
     /// Returns an error for a negative timestamp or an event beyond the Node-API range.
+    #[expect(
+        clippy::map_err_ignore,
+        reason = "the discarded source adds nothing to the returned error"
+    )]
     pub fn feed(
         &mut self,
         bytes: &[u8],
@@ -140,8 +154,7 @@ impl NativeInputParser {
         let (result, offsets) =
             self.parser.feed_with_generation_and_offsets(bytes, at_ms, generation, &route);
         let accepted = u32::try_from(result.accepted_bytes)
-            .ok()
-            .ok_or_else(|| BindingError::internal("native input byte count exceeds range"))?;
+            .map_err(|_| BindingError::internal("native input byte count exceeds range"))?;
         Ok(NativeInputParserBatch {
             events: self.records(&result.events, &offsets)?,
             accepted,

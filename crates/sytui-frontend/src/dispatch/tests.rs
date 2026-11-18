@@ -7,31 +7,43 @@ use sytui_protocol::{
 
 use super::*;
 
+#[expect(
+    clippy::map_err_ignore,
+    reason = "the discarded source adds nothing to the returned error"
+)]
 fn text(value: &str) -> Result<BoundedText, CallbackRegistryError> {
     BoundedText::try_from_str(value, sytui_protocol::MAX_TEXT_BYTES)
-        .ok()
-        .ok_or(CallbackRegistryError::InvalidInput("test text is out of bounds"))
+        .map_err(|_| CallbackRegistryError::InvalidInput("test text is out of bounds"))
 }
 
+#[expect(
+    clippy::map_err_ignore,
+    reason = "the discarded source adds nothing to the returned error"
+)]
 fn token(value: u64) -> Result<CallbackToken, CallbackRegistryError> {
     CallbackToken::new(value)
-        .ok()
-        .ok_or(CallbackRegistryError::InvalidInput("test token must be non-zero"))
+        .map_err(|_| CallbackRegistryError::InvalidInput("test token must be non-zero"))
 }
 
+#[expect(
+    clippy::map_err_ignore,
+    reason = "the discarded source adds nothing to the returned error"
+)]
 fn sequence(value: u64) -> Result<EventSequence, CallbackRegistryError> {
     EventSequence::new(value)
-        .ok()
-        .ok_or(CallbackRegistryError::InvalidInput("test sequence must be non-zero"))
+        .map_err(|_| CallbackRegistryError::InvalidInput("test sequence must be non-zero"))
 }
 
+#[expect(
+    clippy::map_err_ignore,
+    reason = "the discarded source adds nothing to the returned error"
+)]
 fn target(session: u64, node: u64) -> Result<HostHandle, CallbackRegistryError> {
     Ok(HostHandle::new(
-        SessionId::new(session).ok().ok_or(CallbackRegistryError::InvalidInput("test session"))?,
-        NodeId::new(node).ok().ok_or(CallbackRegistryError::InvalidInput("test node"))?,
+        SessionId::new(session).map_err(|_| CallbackRegistryError::InvalidInput("test session"))?,
+        NodeId::new(node).map_err(|_| CallbackRegistryError::InvalidInput("test node"))?,
         NodeGeneration::new(1)
-            .ok()
-            .ok_or(CallbackRegistryError::InvalidInput("test generation"))?,
+            .map_err(|_| CallbackRegistryError::InvalidInput("test generation"))?,
     ))
 }
 
@@ -51,13 +63,16 @@ fn key(
     })
 }
 
+#[expect(
+    clippy::map_err_ignore,
+    reason = "the discarded source adds nothing to the returned error"
+)]
 fn pointer(seq: u64, target: HostHandle) -> Result<SemanticEvent, CallbackRegistryError> {
     Ok(SemanticEvent::Pointer {
         sequence: sequence(seq)?,
         target: Some(target),
         pointer: PointerId::new(2)
-            .ok()
-            .ok_or(CallbackRegistryError::InvalidInput("test pointer"))?,
+            .map_err(|_| CallbackRegistryError::InvalidInput("test pointer"))?,
         phase: PointerPhase::Release,
         button: PointerButton::Primary,
         column: 1,
@@ -95,6 +110,10 @@ fn key_and_command_tokens_share_one_owner_callback() -> Result<(), CallbackRegis
 }
 
 #[test]
+#[expect(
+    clippy::map_err_ignore,
+    reason = "the discarded source adds nothing to the returned error"
+)]
 fn pointer_and_focus_target_bindings_route_in_order() -> Result<(), CallbackRegistryError> {
     let dispatcher = SemanticDispatcher::new();
     let calls = Rc::new(RefCell::new(Vec::new()));
@@ -109,8 +128,7 @@ fn pointer_and_focus_target_bindings_route_in_order() -> Result<(), CallbackRegi
         sequence: sequence(2)?,
         target: Some(target),
         pointer: PointerId::new(2)
-            .ok()
-            .ok_or(CallbackRegistryError::InvalidInput("test pointer"))?,
+            .map_err(|_| CallbackRegistryError::InvalidInput("test pointer"))?,
         phase: PointerPhase::Release,
         button: PointerButton::Primary,
         column: 1,
@@ -417,6 +435,10 @@ fn in_flight_self_removal_before_panic_keeps_target_state_consistent()
 }
 
 #[test]
+#[expect(
+    clippy::map_err_ignore,
+    reason = "the discarded source adds nothing to the returned error"
+)]
 fn staged_replacement_preserves_same_target_binding() -> Result<(), CallbackRegistryError> {
     let dispatcher = SemanticDispatcher::new();
     let target = target(1, 26)?;
@@ -439,8 +461,7 @@ fn staged_replacement_preserves_same_target_binding() -> Result<(), CallbackRegi
         sequence: sequence(1)?,
         target: Some(target),
         pointer: PointerId::new(3)
-            .ok()
-            .ok_or(CallbackRegistryError::InvalidInput("test pointer"))?,
+            .map_err(|_| CallbackRegistryError::InvalidInput("test pointer"))?,
         phase: PointerPhase::Release,
         button: PointerButton::Primary,
         column: 1,
@@ -481,10 +502,14 @@ fn per_dispatch_bound_cannot_exceed_pending_bound() {
 }
 
 #[test]
+#[expect(
+    clippy::map_err_ignore,
+    reason = "the discarded source adds nothing to the returned error"
+)]
 fn stale_and_foreign_token_targets_fail_before_callback_invocation()
 -> Result<(), CallbackRegistryError> {
     let session =
-        SessionId::new(10).ok().ok_or(CallbackRegistryError::InvalidInput("test session"))?;
+        SessionId::new(10).map_err(|_| CallbackRegistryError::InvalidInput("test session"))?;
     let dispatcher = SemanticDispatcher::for_session(session);
     let callback_token = token(10)?;
     let _handle = dispatcher.register_with_token(callback_token, |_| {})?;

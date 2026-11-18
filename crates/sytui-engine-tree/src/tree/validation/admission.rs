@@ -50,6 +50,10 @@ impl EngineState {
             == Some(value)
     }
 
+    #[expect(
+        clippy::map_err_ignore,
+        reason = "the discarded source adds nothing to the returned error"
+    )]
     pub(in super::super) fn validate_overlay_owners(
         &self,
         overlays: &[LayoutOverlay],
@@ -61,7 +65,7 @@ impl EngineState {
                     "overlay owner cannot be the synthetic layout root",
                 ));
             }
-            let owner_id = NodeId::new(overlay.owner_id).ok().ok_or_else(|| {
+            let owner_id = NodeId::new(overlay.owner_id).map_err(|_| {
                 LayoutError::mapped(
                     crate::LayoutErrorKind::InvalidInput,
                     format!("overlay owner {} is not a valid retained node", overlay.owner_id),

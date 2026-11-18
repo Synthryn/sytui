@@ -247,16 +247,20 @@ pub fn validate_placement(placement: &LayoutPlacement) -> Result<(), GeometryFai
     Ok(())
 }
 
+#[expect(
+    clippy::map_err_ignore,
+    reason = "the discarded source adds nothing to the returned error"
+)]
 pub(super) fn validate_rect(rect: LayoutRect) -> Result<(), GeometryFailure> {
     let _ = rect
         .x
-        .checked_add(i32::try_from(rect.width).ok().ok_or_else(|| {
+        .checked_add(i32::try_from(rect.width).map_err(|_| {
             GeometryFailure::overflow("focus rectangle width exceeds coordinate range")
         })?)
         .ok_or_else(|| GeometryFailure::overflow("focus rectangle right edge overflows"))?;
     let _ = rect
         .y
-        .checked_add(i32::try_from(rect.height).ok().ok_or_else(|| {
+        .checked_add(i32::try_from(rect.height).map_err(|_| {
             GeometryFailure::overflow("focus rectangle height exceeds coordinate range")
         })?)
         .ok_or_else(|| GeometryFailure::overflow("focus rectangle bottom edge overflows"))?;

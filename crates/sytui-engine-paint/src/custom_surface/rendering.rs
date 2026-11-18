@@ -73,8 +73,12 @@ impl NativeState {
         Ok(())
     }
 
+    #[expect(
+        clippy::map_err_ignore,
+        reason = "the discarded source adds nothing to the returned error"
+    )]
     fn reserve(&mut self, row: i32, column: i32, width: u32) -> Result<(), CustomSurfaceError> {
-        let width = i32::try_from(width).ok().ok_or_else(|| {
+        let width = i32::try_from(width).map_err(|_| {
             CustomSurfaceError::structured(
                 CellSurfaceErrorKind::InvalidBounds,
                 "visual width exceeds coordinate range",
@@ -238,6 +242,10 @@ fn visible(clip: CustomSurfaceRect, column: i32, row: i32, width: u32) -> bool {
         && column >= clip.column
         && clip_end_column.is_some_and(|end| end_column <= end)
 }
+#[expect(
+    clippy::map_err_ignore,
+    reason = "the discarded source adds nothing to the returned error"
+)]
 fn render_cell(
     cell: &CustomSurfaceCellInput,
     input: &CustomSurfaceRenderInput,
@@ -252,13 +260,12 @@ fn render_cell(
     state.add_text(&decoded.text, input.limits)?;
     state.malformed_text_clusters =
         state.malformed_text_clusters.saturating_add(decoded.malformed_count);
-    let segmented =
-        crate::try_segment_utf8(decoded.text.as_bytes(), profile).ok().ok_or_else(|| {
-            CustomSurfaceError::structured(
-                CellSurfaceErrorKind::LimitExceeded,
-                "cell text exceeds native Unicode limits",
-            )
-        })?;
+    let segmented = crate::try_segment_utf8(decoded.text.as_bytes(), profile).map_err(|_| {
+        CustomSurfaceError::structured(
+            CellSurfaceErrorKind::LimitExceeded,
+            "cell text exceeds native Unicode limits",
+        )
+    })?;
     state.malformed_text_clusters =
         state.malformed_text_clusters.saturating_add(segmented.malformed_count());
     let cluster = segmented.clusters().first().ok_or_else(|| {
@@ -277,7 +284,7 @@ fn render_cell(
             "cell text must contain one bounded non-breaking grapheme",
         ));
     }
-    let width = u32::try_from(cluster.width).ok().ok_or_else(|| {
+    let width = u32::try_from(cluster.width).map_err(|_| {
         CustomSurfaceError::structured(
             CellSurfaceErrorKind::InvalidBounds,
             "cell width exceeds native range",
@@ -310,6 +317,10 @@ fn render_cell(
     Ok(())
 }
 
+#[expect(
+    clippy::map_err_ignore,
+    reason = "the discarded source adds nothing to the returned error"
+)]
 fn render_run(
     run: &CustomSurfaceRunInput,
     input: &CustomSurfaceRenderInput,
@@ -324,13 +335,12 @@ fn render_run(
     state.add_text(&decoded.text, input.limits)?;
     state.malformed_text_clusters =
         state.malformed_text_clusters.saturating_add(decoded.malformed_count);
-    let segmented =
-        crate::try_segment_utf8(decoded.text.as_bytes(), profile).ok().ok_or_else(|| {
-            CustomSurfaceError::structured(
-                CellSurfaceErrorKind::LimitExceeded,
-                "run text exceeds native Unicode limits",
-            )
-        })?;
+    let segmented = crate::try_segment_utf8(decoded.text.as_bytes(), profile).map_err(|_| {
+        CustomSurfaceError::structured(
+            CellSurfaceErrorKind::LimitExceeded,
+            "run text exceeds native Unicode limits",
+        )
+    })?;
     state.malformed_text_clusters =
         state.malformed_text_clusters.saturating_add(segmented.malformed_count());
     let (base_column, base_row) = absolute_coordinate(input.origin, run.column, run.row)?;
@@ -360,7 +370,7 @@ fn render_run(
             row = row.saturating_add(1);
             column = wrap_column;
         }
-        let width = u32::try_from(width).ok().ok_or_else(|| {
+        let width = u32::try_from(width).map_err(|_| {
             CustomSurfaceError::structured(
                 CellSurfaceErrorKind::InvalidBounds,
                 "run width exceeds native range",

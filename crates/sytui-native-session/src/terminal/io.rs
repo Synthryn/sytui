@@ -50,11 +50,15 @@ impl InjectedTerminalIo {
         }
     }
 
+    #[expect(
+        clippy::map_err_ignore,
+        reason = "the discarded source adds nothing to the returned error"
+    )]
     pub(super) fn maximum_output(&self) -> BindingResult<usize> {
-        let buffer =
-            self.buffer.lock().ok().ok_or_else(|| {
-                BindingError::internal("injected terminal buffer lock is poisoned")
-            })?;
+        let buffer = self
+            .buffer
+            .lock()
+            .map_err(|_| BindingError::internal("injected terminal buffer lock is poisoned"))?;
         Ok(buffer.maximum_output)
     }
 
@@ -66,11 +70,15 @@ impl InjectedTerminalIo {
         }
     }
 
+    #[expect(
+        clippy::map_err_ignore,
+        reason = "the discarded source adds nothing to the returned error"
+    )]
     pub(super) fn take_output(&self, maximum: usize) -> BindingResult<Vec<u8>> {
-        let mut buffer =
-            self.buffer.lock().ok().ok_or_else(|| {
-                BindingError::internal("injected terminal buffer lock is poisoned")
-            })?;
+        let mut buffer = self
+            .buffer
+            .lock()
+            .map_err(|_| BindingError::internal("injected terminal buffer lock is poisoned"))?;
         if buffer.closed {
             return Err(BindingError::invalid_state("injected native terminal is closed"));
         }
@@ -78,11 +86,15 @@ impl InjectedTerminalIo {
         Ok(buffer.output.drain(..count).collect())
     }
 
+    #[expect(
+        clippy::map_err_ignore,
+        reason = "the discarded source adds nothing to the returned error"
+    )]
     pub(super) fn close(&self) -> BindingResult<()> {
-        let mut buffer =
-            self.buffer.lock().ok().ok_or_else(|| {
-                BindingError::internal("injected terminal buffer lock is poisoned")
-            })?;
+        let mut buffer = self
+            .buffer
+            .lock()
+            .map_err(|_| BindingError::internal("injected terminal buffer lock is poisoned"))?;
         buffer.closed = true;
         buffer.input.clear();
         Ok(())
@@ -90,8 +102,12 @@ impl InjectedTerminalIo {
 }
 
 impl TerminalIo for InjectedTerminalIo {
+    #[expect(
+        clippy::map_err_ignore,
+        reason = "the discarded source adds nothing to the returned error"
+    )]
     fn read(&mut self, bytes: &mut [u8]) -> Result<usize, TerminalIoError> {
-        let mut buffer = self.buffer.lock().ok().ok_or(TerminalIoError::Failed)?;
+        let mut buffer = self.buffer.lock().map_err(|_| TerminalIoError::Failed)?;
         if buffer.closed {
             return Err(TerminalIoError::Closed);
         }
@@ -107,8 +123,12 @@ impl TerminalIo for InjectedTerminalIo {
         Ok(count)
     }
 
+    #[expect(
+        clippy::map_err_ignore,
+        reason = "the discarded source adds nothing to the returned error"
+    )]
     fn write(&mut self, bytes: &[u8]) -> Result<usize, TerminalIoError> {
-        let mut buffer = self.buffer.lock().ok().ok_or(TerminalIoError::Failed)?;
+        let mut buffer = self.buffer.lock().map_err(|_| TerminalIoError::Failed)?;
         if buffer.closed {
             return Err(TerminalIoError::Closed);
         }
@@ -137,8 +157,12 @@ impl TerminalIo for InjectedTerminalIo {
         Ok(bytes.len())
     }
 
+    #[expect(
+        clippy::map_err_ignore,
+        reason = "the discarded source adds nothing to the returned error"
+    )]
     fn flush(&mut self) -> Result<(), TerminalIoError> {
-        let buffer = self.buffer.lock().ok().ok_or(TerminalIoError::Failed)?;
+        let buffer = self.buffer.lock().map_err(|_| TerminalIoError::Failed)?;
         if buffer.closed { Err(TerminalIoError::Closed) } else { Ok(()) }
     }
 }
@@ -169,20 +193,28 @@ impl InjectedTerminalPlatform {
         }
     }
 
+    #[expect(
+        clippy::map_err_ignore,
+        reason = "the discarded source adds nothing to the returned error"
+    )]
     pub(super) fn set_size(&self, size: TerminalSize) -> BindingResult<()> {
-        let mut state =
-            self.state.lock().ok().ok_or_else(|| {
-                BindingError::internal("injected terminal platform lock is poisoned")
-            })?;
+        let mut state = self
+            .state
+            .lock()
+            .map_err(|_| BindingError::internal("injected terminal platform lock is poisoned"))?;
         state.size = size;
         Ok(())
     }
 
+    #[expect(
+        clippy::map_err_ignore,
+        reason = "the discarded source adds nothing to the returned error"
+    )]
     pub(super) fn close(&self) -> BindingResult<()> {
-        let mut state =
-            self.state.lock().ok().ok_or_else(|| {
-                BindingError::internal("injected terminal platform lock is poisoned")
-            })?;
+        let mut state = self
+            .state
+            .lock()
+            .map_err(|_| BindingError::internal("injected terminal platform lock is poisoned"))?;
         state.closed = true;
         Ok(())
     }
@@ -195,8 +227,12 @@ impl TerminalPlatform for InjectedTerminalPlatform {
             .map_or_else(|_| TerminalCapabilities::unavailable(), |state| state.capabilities)
     }
 
+    #[expect(
+        clippy::map_err_ignore,
+        reason = "the discarded source adds nothing to the returned error"
+    )]
     fn size(&self) -> Result<TerminalSize, PlatformError> {
-        let state = self.state.lock().ok().ok_or(PlatformError::Failed)?;
+        let state = self.state.lock().map_err(|_| PlatformError::Failed)?;
         if state.closed { Err(PlatformError::Failed) } else { Ok(state.size) }
     }
 
@@ -467,11 +503,15 @@ impl PhysicalSessionPlatform {
         }
     }
 
+    #[expect(
+        clippy::map_err_ignore,
+        reason = "the discarded source adds nothing to the returned error"
+    )]
     pub(super) fn with_platform<T>(
         &self,
         operation: impl FnOnce(&mut PhysicalTerminalPlatform) -> Result<T, PlatformError>,
     ) -> Result<T, PlatformError> {
-        let mut platform = self.platform.lock().ok().ok_or(PlatformError::Failed)?;
+        let mut platform = self.platform.lock().map_err(|_| PlatformError::Failed)?;
         let platform = platform.as_mut().ok_or(PlatformError::Unsupported)?;
         operation(platform)
     }

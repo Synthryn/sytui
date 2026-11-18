@@ -95,6 +95,10 @@ impl<'a> JsonParser<'a> {
         }
     }
 
+    #[expect(
+        clippy::map_err_ignore,
+        reason = "the discarded source adds nothing to the returned error"
+    )]
     fn string(&mut self) -> Result<String, String> {
         if self.input.get(self.cursor) != Some(&b'"') {
             return Err("JSON string is missing its opening quote".to_owned());
@@ -128,11 +132,9 @@ impl<'a> JsonParser<'a> {
                                 .ok_or_else(|| "truncated JSON unicode escape".to_owned())?;
                             self.cursor += 4;
                             let text = str::from_utf8(digits)
-                                .ok()
-                                .ok_or_else(|| "invalid JSON unicode escape".to_owned())?;
+                                .map_err(|_| "invalid JSON unicode escape".to_owned())?;
                             let code = u32::from_str_radix(text, 16)
-                                .ok()
-                                .ok_or_else(|| "invalid JSON unicode escape".to_owned())?;
+                                .map_err(|_| "invalid JSON unicode escape".to_owned())?;
                             let character = char::from_u32(code)
                                 .ok_or_else(|| "invalid JSON unicode scalar".to_owned())?;
                             output.push(character);
@@ -158,8 +160,7 @@ impl<'a> JsonParser<'a> {
                         bytes.extend_from_slice(rest);
                         output.push_str(
                             str::from_utf8(&bytes)
-                                .ok()
-                                .ok_or_else(|| "invalid UTF-8 in JSON string".to_owned())?,
+                                .map_err(|_| "invalid UTF-8 in JSON string".to_owned())?,
                         );
                     } else {
                         let character = char::from_u32(u32::from(byte))
@@ -173,6 +174,10 @@ impl<'a> JsonParser<'a> {
         Err("unterminated JSON string".to_owned())
     }
 
+    #[expect(
+        clippy::map_err_ignore,
+        reason = "the discarded source adds nothing to the returned error"
+    )]
     fn number(&mut self) -> Result<String, String> {
         let start = self.cursor;
         if self.input.get(self.cursor) == Some(&b'-') {
@@ -211,8 +216,7 @@ impl<'a> JsonParser<'a> {
             }
         }
         Ok(str::from_utf8(&self.input[start..self.cursor])
-            .ok()
-            .ok_or_else(|| "invalid JSON number".to_owned())?
+            .map_err(|_| "invalid JSON number".to_owned())?
             .to_owned())
     }
 

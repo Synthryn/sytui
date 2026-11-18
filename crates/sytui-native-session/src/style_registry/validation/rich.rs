@@ -14,22 +14,33 @@ pub(in crate::style_registry) fn rich_fields(
     allowed: &[&str],
 ) -> BindingResult<()> {
     ensure_record(object, "rich style record")?;
-    let names = object.get_property_names().ok().ok_or_else(|| raw_error("rich style fields"))?;
-    let count = names.get_array_length().ok().ok_or_else(|| raw_error("rich style fields"))?;
+    let names = object
+        .get_property_names()
+        .map_err(|cause| raw_error("rich style fields").with_source(&cause))?;
+    let count = names
+        .get_array_length()
+        .map_err(|cause| raw_error("rich style fields").with_source(&cause))?;
     if usize::try_from(count).unwrap_or(usize::MAX) > allowed.len() {
         return Err(BindingError::invalid_input("rich style record contains unknown fields"));
     }
     let maximum = allowed.iter().map(|name| name.len()).max().unwrap_or(0);
     for index in 0..count {
-        let name: JsString =
-            names.get_element(index).ok().ok_or_else(|| raw_error("rich style field"))?;
-        if name.utf8_len().ok().ok_or_else(|| raw_error("rich style field"))? > maximum {
+        let name: JsString = names
+            .get_element(index)
+            .map_err(|cause| raw_error("rich style field").with_source(&cause))?;
+        if name.utf8_len().map_err(|cause| raw_error("rich style field").with_source(&cause))?
+            > maximum
+        {
             return Err(BindingError::invalid_input("rich style record contains an unknown field"));
         }
-        let name = name.into_utf8().ok().ok_or_else(|| raw_error("rich style field"))?;
-        let name = name.as_str().ok().ok_or_else(|| raw_error("rich style field"))?;
+        let name =
+            name.into_utf8().map_err(|cause| raw_error("rich style field").with_source(&cause))?;
+        let name =
+            name.as_str().map_err(|cause| raw_error("rich style field").with_source(&cause))?;
         if !allowed.contains(&name)
-            || !object.has_own_property(name).ok().ok_or_else(|| raw_error("rich style field"))?
+            || !object
+                .has_own_property(name)
+                .map_err(|cause| raw_error("rich style field").with_source(&cause))?
         {
             return Err(BindingError::invalid_input(
                 "rich style record contains an unknown or inherited field",
@@ -43,15 +54,19 @@ pub(in crate::style_registry) fn rich_payload<'a>(
     object: &Object<'a>,
 ) -> BindingResult<Option<Object<'a>>> {
     rich_fields(object, &["kind", "value"])?;
-    if !object.has_own_property("value").ok().ok_or_else(|| raw_error("rich style value"))? {
+    if !object
+        .has_own_property("value")
+        .map_err(|cause| raw_error("rich style value").with_source(&cause))?
+    {
         return Err(BindingError::invalid_input("rich style value is required"));
     }
     let value = object
         .get::<Unknown>("value")
-        .ok()
-        .ok_or_else(|| raw_error("rich style value"))?
+        .map_err(|cause| raw_error("rich style value").with_source(&cause))?
         .ok_or_else(|| raw_error("rich style value"))?;
-    if value.get_type().ok().ok_or_else(|| raw_error("rich style value"))? == ValueType::Null {
+    if value.get_type().map_err(|cause| raw_error("rich style value").with_source(&cause))?
+        == ValueType::Null
+    {
         return Ok(None);
     }
     required_object(object, &["value"], "rich style value").map(Some)
@@ -108,27 +123,31 @@ pub(super) fn parse_shadow(object: &Object<'_>) -> BindingResult<StyleValue> {
         .map_err(|error| registry_binding_error(&error))
 }
 
+#[expect(
+    clippy::map_err_ignore,
+    reason = "the discarded source adds nothing to the returned error"
+)]
 fn position(object: &Object<'_>) -> BindingResult<u16> {
     let position = number_value(object, &["position"], "gradient position")?;
     if position > u32::from(sytui_protocol::MAX_STYLE_PAINT_POSITION) {
         return Err(raw_error("gradient position"));
     }
-    u16::try_from(position).ok().ok_or_else(|| raw_error("gradient position"))
+    u16::try_from(position).map_err(|_| raw_error("gradient position"))
 }
 
 fn coordinate(object: &Object<'_>, key: &str) -> BindingResult<i32> {
     let raw = object
         .get::<Unknown>(key)
-        .ok()
-        .ok_or_else(|| raw_error("shadow offset"))?
+        .map_err(|cause| raw_error("shadow offset").with_source(&cause))?
         .ok_or_else(|| raw_error("shadow offset"))?;
-    if raw.get_type().ok().ok_or_else(|| raw_error("shadow offset"))? != ValueType::Number {
+    if raw.get_type().map_err(|cause| raw_error("shadow offset").with_source(&cause))?
+        != ValueType::Number
+    {
         return Err(raw_error("shadow offset"));
     }
     let value = object
         .get::<f64>(key)
-        .ok()
-        .ok_or_else(|| raw_error("shadow offset"))?
+        .map_err(|cause| raw_error("shadow offset").with_source(&cause))?
         .ok_or_else(|| raw_error("shadow offset"))?;
     if !value.is_finite()
         || value.fract() != 0.0
@@ -136,12 +155,14 @@ fn coordinate(object: &Object<'_>, key: &str) -> BindingResult<i32> {
     {
         return Err(raw_error("shadow offset"));
     }
-    value.to_string().parse().ok().ok_or_else(|| raw_error("shadow offset"))
+    value.to_string().parse().map_err(|cause| raw_error("shadow offset").with_source(&cause))
 }
 
 fn paint_color(object: &Object<'_>) -> BindingResult<StylePaintColor> {
     let raw = super::required_raw_property(object, &["color"], "rich paint color")?;
-    if raw.get_type().ok().ok_or_else(|| raw_error("rich paint color"))? == ValueType::Object {
+    if raw.get_type().map_err(|cause| raw_error("rich paint color").with_source(&cause))?
+        == ValueType::Object
+    {
         let color = required_object(object, &["color"], "rich paint color")?;
         let kind = string_value(&color, &["kind"], 16, "rich color kind")?;
         let fields: &[&str] = match kind.as_str() {

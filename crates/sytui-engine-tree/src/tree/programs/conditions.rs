@@ -52,13 +52,17 @@ impl EngineState {
     }
 
     /// Commit the node evidence differences to the condition engine.
+    #[expect(
+        clippy::map_err_ignore,
+        reason = "the discarded source adds nothing to the returned error"
+    )]
     pub(super) fn feed_condition_evidence(
         &mut self,
         dirty: &mut BTreeSet<ConditionTarget>,
     ) -> EngineResult<()> {
         let mut next = BTreeMap::new();
         for (id, (_, context)) in &self.style_state_evidence {
-            let node = NodeId::new(*id).ok().ok_or_else(|| {
+            let node = NodeId::new(*id).map_err(|_| {
                 EngineError::invalid_input("style state evidence node ID is invalid")
             })?;
             next.insert(node, condition_evidence(context).map_err(condition_error)?);

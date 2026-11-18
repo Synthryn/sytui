@@ -5,6 +5,10 @@ use super::{
     PaintClipChain, PaintClipShape, PaintRect,
 };
 
+#[expect(
+    clippy::map_err_ignore,
+    reason = "the discarded source adds nothing to the returned error"
+)]
 pub(super) fn mask_pixel_count(bounds: PaintRect) -> Result<usize, CrossPlaneClipError> {
     if bounds.width == 0 || bounds.height == 0 {
         return Err(CrossPlaneClipError::geometry(
@@ -12,11 +16,9 @@ pub(super) fn mask_pixel_count(bounds: PaintRect) -> Result<usize, CrossPlaneCli
         ));
     }
     let width = usize::try_from(bounds.width)
-        .ok()
-        .ok_or_else(|| CrossPlaneClipError::overflow("cross-plane mask width overflowed"))?;
+        .map_err(|_| CrossPlaneClipError::overflow("cross-plane mask width overflowed"))?;
     let height = usize::try_from(bounds.height)
-        .ok()
-        .ok_or_else(|| CrossPlaneClipError::overflow("cross-plane mask height overflowed"))?;
+        .map_err(|_| CrossPlaneClipError::overflow("cross-plane mask height overflowed"))?;
     let pixels = width
         .checked_mul(height)
         .ok_or_else(|| CrossPlaneClipError::overflow("cross-plane mask pixel count overflowed"))?;
@@ -31,6 +33,10 @@ pub(super) fn mask_pixel_count(bounds: PaintRect) -> Result<usize, CrossPlaneCli
     Ok(pixels)
 }
 
+#[expect(
+    clippy::map_err_ignore,
+    reason = "the discarded source adds nothing to the returned error"
+)]
 pub(super) fn build_rounded_mask(
     chain: &PaintClipChain,
     bounds: PaintRect,
@@ -48,8 +54,7 @@ pub(super) fn build_rounded_mask(
     }
     let pixels = mask_pixel_count(bounds)?;
     let width = usize::try_from(bounds.width)
-        .ok()
-        .ok_or_else(|| CrossPlaneClipError::overflow("cross-plane mask width overflowed"))?;
+        .map_err(|_| CrossPlaneClipError::overflow("cross-plane mask width overflowed"))?;
     let rounded_count = chain
         .clips()
         .iter()
@@ -82,8 +87,7 @@ pub(super) fn build_rounded_mask(
         };
         for y in 0..bounds.height {
             let mask_y = usize::try_from(y)
-                .ok()
-                .ok_or_else(|| CrossPlaneClipError::overflow("cross-plane mask row overflowed"))?;
+                .map_err(|_| CrossPlaneClipError::overflow("cross-plane mask row overflowed"))?;
             let row = mask_y
                 .checked_mul(width)
                 .ok_or_else(|| CrossPlaneClipError::overflow("cross-plane mask row overflowed"))?;
@@ -92,7 +96,7 @@ pub(super) fn build_rounded_mask(
                 .ok_or_else(|| CrossPlaneClipError::overflow("cross-plane mask y overflowed"))?;
             for x in 0..bounds.width {
                 let index = row
-                    .checked_add(usize::try_from(x).ok().ok_or_else(|| {
+                    .checked_add(usize::try_from(x).map_err(|_| {
                         CrossPlaneClipError::overflow("cross-plane mask column overflowed")
                     })?)
                     .ok_or_else(|| {
@@ -125,6 +129,10 @@ pub(super) struct TransformedRoundedShape {
     pub(super) radii: super::rounded::ScaledCornerRadii,
 }
 
+#[expect(
+    clippy::map_err_ignore,
+    reason = "the discarded source adds nothing to the returned error"
+)]
 pub(super) fn rounded_corner_conflict(
     chain: &PaintClipChain,
     visible: Option<PaintRect>,
@@ -142,15 +150,9 @@ pub(super) fn rounded_corner_conflict(
         let Some(shape_edges) = edges_paint(shape.bounds) else { return Ok(false) };
         // The straight edges start past the widest corner on each axis.
         let radius_x = i64::try_from(shape.radii.iter().map(|radius| radius.0).max().unwrap_or(0))
-            .ok()
-            .ok_or_else(|| {
-                CrossPlaneClipError::overflow("cross-plane rounded radius overflowed")
-            })?;
+            .map_err(|_| CrossPlaneClipError::overflow("cross-plane rounded radius overflowed"))?;
         let radius_y = i64::try_from(shape.radii.iter().map(|radius| radius.1).max().unwrap_or(0))
-            .ok()
-            .ok_or_else(|| {
-                CrossPlaneClipError::overflow("cross-plane rounded radius overflowed")
-            })?;
+            .map_err(|_| CrossPlaneClipError::overflow("cross-plane rounded radius overflowed"))?;
         let x_interior = visible_edges.0 >= shape_edges.0 + radius_x
             && visible_edges.2 <= shape_edges.2 - radius_x;
         let y_interior = visible_edges.1 >= shape_edges.1 + radius_y

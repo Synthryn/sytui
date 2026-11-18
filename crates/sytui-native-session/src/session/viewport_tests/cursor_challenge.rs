@@ -71,6 +71,10 @@ pub(super) fn last_cup_before(bytes: &[u8], end: usize) -> (u32, u32) {
     clippy::disallowed_methods,
     reason = "The PTY subprocess test needs bounded wall-clock deadlines for real OS IO."
 )]
+#[expect(
+    clippy::map_err_ignore,
+    reason = "the discarded source adds nothing to the returned error"
+)]
 pub(super) fn run_cursor_challenge_child(
     late: bool,
 ) -> Result<CursorChallengeRun, Box<dyn std::error::Error>> {
@@ -151,8 +155,8 @@ pub(super) fn run_cursor_challenge_child(
     let (sender, receiver) = std::sync::mpsc::sync_channel(1);
     let status = wait_for_pty_child(&mut child, &receiver, &mut stderr_text)?;
     drop(sender);
-    let stderr = stderr_reader.join().ok().ok_or("PTY stderr reader panicked")?;
-    let master = responder.join().ok().ok_or("PTY responder panicked")?;
+    let stderr = stderr_reader.join().map_err(|_| "PTY stderr reader panicked")?;
+    let master = responder.join().map_err(|_| "PTY responder panicked")?;
     assert!(status.success(), "PTY child {status:?} failed: {stderr}");
     Ok(CursorChallengeRun { master, stderr })
 }

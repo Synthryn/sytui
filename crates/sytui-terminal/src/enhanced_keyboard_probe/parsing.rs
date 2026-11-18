@@ -82,6 +82,10 @@ pub fn parse_keyboard_reply(
 /// non-decimal, [`KeyboardProbeError::ReplyTooLong`] when it exceeds the
 /// bounded reply size, or [`KeyboardProbeError::InvalidFlags`] when it does
 /// not fit the wire flag representation.
+#[expect(
+    clippy::map_err_ignore,
+    reason = "the discarded source adds nothing to the returned error"
+)]
 pub fn parse_keyboard_probe_payload(
     payload: &str,
 ) -> Result<KeyboardProbeReply, KeyboardProbeError> {
@@ -94,7 +98,7 @@ pub fn parse_keyboard_probe_payload(
     if !payload.bytes().all(|byte| byte.is_ascii_digit()) {
         return Err(KeyboardProbeError::MalformedReply);
     }
-    let value = payload.parse::<u16>().ok().ok_or(KeyboardProbeError::InvalidFlags)?;
+    let value = payload.parse::<u16>().map_err(|_| KeyboardProbeError::InvalidFlags)?;
     let reported_flags = KeyboardFlags::new(value);
     Ok(KeyboardProbeReply {
         protocol: KeyboardProtocol::Kitty,

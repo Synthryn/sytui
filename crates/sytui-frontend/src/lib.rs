@@ -246,10 +246,14 @@ impl<'runtime> Ui<'runtime> {
     ///
     /// Returns [`UiError`] when the session or transaction identifier is
     /// stale or exhausted.
+    #[expect(
+        clippy::map_err_ignore,
+        reason = "the discarded source adds nothing to the returned error"
+    )]
     pub fn transaction(&mut self) -> Result<UiTransaction<'_, 'runtime>, UiError> {
         self.runtime.session_id(self.session)?;
         let value = self.next_transaction;
-        let transaction = TransactionId::new(value).ok().ok_or(UiError::TransactionExhausted)?;
+        let transaction = TransactionId::new(value).map_err(|_| UiError::TransactionExhausted)?;
         self.next_transaction = value.checked_add(1).unwrap_or(0);
         Ok(UiTransaction {
             ui: self,

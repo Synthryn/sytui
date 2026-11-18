@@ -95,6 +95,10 @@ fn containing_content_dimension(dimension: ContainingDimension, inset: u32) -> u
     }
 }
 
+#[expect(
+    clippy::map_err_ignore,
+    reason = "the discarded source adds nothing to the returned error"
+)]
 fn declared_dimension(
     length: LayoutLength,
     containing: Option<u32>,
@@ -118,7 +122,7 @@ fn declared_dimension(
                     .checked_add(1)
                     .ok_or_else(|| LayoutMappingError::limit("declared percentage overflows"))?
             };
-            Ok(Some(u32::try_from(rounded).ok().ok_or_else(|| {
+            Ok(Some(u32::try_from(rounded).map_err(|_| {
                 LayoutMappingError::limit("declared percentage exceeds layout bounds")
             })?))
         }
@@ -142,6 +146,10 @@ fn declared_scrollbar_rows(node: &LayoutNode) -> u32 {
     }
 }
 
+#[expect(
+    clippy::map_err_ignore,
+    reason = "the discarded source adds nothing to the returned error"
+)]
 fn containing_dimension(
     length: LayoutLength,
     fallback: Option<u32>,
@@ -166,9 +174,11 @@ fn containing_dimension(
                     .checked_add(1)
                     .ok_or_else(|| LayoutMappingError::limit("containing percentage overflows"))?
             };
-            Ok(Some(ContainingDimension::BorderBox(u32::try_from(rounded).ok().ok_or_else(
-                || LayoutMappingError::limit("containing percentage exceeds bounds"),
-            )?)))
+            Ok(Some(ContainingDimension::BorderBox(
+                u32::try_from(rounded).map_err(|_| {
+                    LayoutMappingError::limit("containing percentage exceeds bounds")
+                })?,
+            )))
         }
         LayoutLength::Auto => Ok(intrinsic.map(ContainingDimension::ContentBox)),
         // Flex allocation depends on sibling tracks, gaps, and shrinkage; the

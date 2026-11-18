@@ -211,6 +211,10 @@ impl NativeSession {
     ///
     /// Returns `InvalidState` for a stale receipt or disposed session and `InvalidInput` for an
     /// altered or malformed receipt.
+    #[expect(
+        clippy::map_err_ignore,
+        reason = "the discarded source adds nothing to the returned error"
+    )]
     pub fn input_caret_at_handle(
         &self,
         query: &NativeInputCaretQuery,
@@ -218,8 +222,7 @@ impl NativeSession {
         let state = self
             .state
             .lock()
-            .ok()
-            .ok_or_else(|| BindingError::internal("native session state lock is poisoned"))?;
+            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
         if state.disposed {
             return Err(BindingError::invalid_state("native session is already disposed"));
         }

@@ -38,17 +38,19 @@ impl NativeFrameSnapshot {
         Ok(Self { spans, cells, ..header })
     }
 
+    #[expect(
+        clippy::map_err_ignore,
+        reason = "the discarded source adds nothing to the returned error"
+    )]
     fn header(
         screen: &ScreenBuffer,
         cursor: Option<CursorLocation>,
         profile: UnicodeProfile,
     ) -> BindingResult<Self> {
         let columns = u32::try_from(screen.columns())
-            .ok()
-            .ok_or_else(|| BindingError::internal("native frame columns exceed Node-API range"))?;
+            .map_err(|_| BindingError::internal("native frame columns exceed Node-API range"))?;
         let rows = u32::try_from(screen.rows())
-            .ok()
-            .ok_or_else(|| BindingError::internal("native frame rows exceed Node-API range"))?;
+            .map_err(|_| BindingError::internal("native frame rows exceed Node-API range"))?;
         let cursor = cursor.map(native_frame_cursor).transpose()?;
         let frame_hash = native_frame_hash(screen, cursor.as_ref(), profile);
         Ok(Self {
@@ -144,6 +146,10 @@ fn native_frame_head_cell(
     })
 }
 
+#[expect(
+    clippy::map_err_ignore,
+    reason = "the discarded source adds nothing to the returned error"
+)]
 fn native_frame_span(
     screen: &ScreenBuffer,
     row: usize,
@@ -158,24 +164,21 @@ fn native_frame_span(
         .glyph(glyph_id)
         .ok_or_else(|| BindingError::internal("native head cell refers to a missing glyph"))?;
     let row = u32::try_from(row)
-        .ok()
-        .ok_or_else(|| BindingError::internal("native frame span row exceeds Node-API range"))?;
+        .map_err(|_| BindingError::internal("native frame span row exceeds Node-API range"))?;
     let column = u32::try_from(column)
-        .ok()
-        .ok_or_else(|| BindingError::internal("native frame span column exceeds Node-API range"))?;
+        .map_err(|_| BindingError::internal("native frame span column exceeds Node-API range"))?;
     let width = u32::try_from(glyph.width())
-        .ok()
-        .ok_or_else(|| BindingError::internal("native frame span width exceeds Node-API range"))?;
+        .map_err(|_| BindingError::internal("native frame span width exceeds Node-API range"))?;
     if width == 0 || glyph.text().is_empty() {
         return Err(BindingError::internal("native head cell has an empty retained grapheme"));
     }
     let source_range = glyph.source_utf16_range();
     let (source_start, source_end) = if glyph.source_tracked() {
         (
-            Some(u32::try_from(source_range.0).ok().ok_or_else(|| {
+            Some(u32::try_from(source_range.0).map_err(|_| {
                 BindingError::internal("native frame span source start exceeds Node-API range")
             })?),
-            Some(u32::try_from(source_range.1).ok().ok_or_else(|| {
+            Some(u32::try_from(source_range.1).map_err(|_| {
                 BindingError::internal("native frame span source end exceeds Node-API range")
             })?),
         )
@@ -199,6 +202,10 @@ fn native_frame_span(
     })
 }
 
+#[expect(
+    clippy::map_err_ignore,
+    reason = "the discarded source adds nothing to the returned error"
+)]
 fn native_frame_continuation_cell(
     screen: &ScreenBuffer,
     row: usize,
@@ -214,9 +221,8 @@ fn native_frame_continuation_cell(
     let span_id = span_ids.get(head_index).and_then(Clone::clone).ok_or_else(|| {
         BindingError::internal("native continuation cell has no preceding head grapheme")
     })?;
-    let head_offset = u32::try_from(column.saturating_sub(head_column)).ok().ok_or_else(|| {
-        BindingError::internal("native continuation offset exceeds Node-API range")
-    })?;
+    let head_offset = u32::try_from(column.saturating_sub(head_column))
+        .map_err(|_| BindingError::internal("native continuation offset exceeds Node-API range"))?;
     Ok(NativeFrameCell {
         kind: String::from("continuation"),
         span_id: Some(span_id),
@@ -256,14 +262,16 @@ fn native_frame_style_id(cell: sytui_engine::ScreenCell) -> String {
     selected.to_string()
 }
 
+#[expect(
+    clippy::map_err_ignore,
+    reason = "the discarded source adds nothing to the returned error"
+)]
 fn native_frame_cursor(cursor: CursorLocation) -> BindingResult<NativeFrameCursor> {
     Ok(NativeFrameCursor {
         column: u32::try_from(cursor.column())
-            .ok()
-            .ok_or_else(|| BindingError::internal("native cursor column exceeds Node-API range"))?,
+            .map_err(|_| BindingError::internal("native cursor column exceeds Node-API range"))?,
         row: u32::try_from(cursor.row())
-            .ok()
-            .ok_or_else(|| BindingError::internal("native cursor row exceeds Node-API range"))?,
+            .map_err(|_| BindingError::internal("native cursor row exceeds Node-API range"))?,
         visible: cursor.visible(),
         shape: match cursor.shape() {
             CursorShape::Bar => String::from("bar"),

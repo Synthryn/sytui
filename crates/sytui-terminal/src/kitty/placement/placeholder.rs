@@ -222,11 +222,14 @@ impl PlaceholderRect {
     /// # Errors
     ///
     /// Returns a static reason when the footprint starts left of or above the screen.
+    #[expect(
+        clippy::map_err_ignore,
+        reason = "the discarded source adds nothing to the returned error"
+    )]
     pub(crate) fn of(footprint: crate::TerminalPlacementGeometry) -> Result<Self, &'static str> {
         let origin = |value| {
             u32::try_from(value)
-                .ok()
-                .ok_or("Kitty placeholder placement has no absolute terminal origin")
+                .map_err(|_| "Kitty placeholder placement has no absolute terminal origin")
         };
         Ok(Self {
             column: origin(footprint.x)?,

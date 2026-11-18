@@ -121,6 +121,10 @@ pub(crate) fn plan_program_projection(
 /// Returns a limit error when an allocation fails or the plan no longer
 /// describes the program, and an invalid-input error for a foreign or
 /// uncaptured program. Nothing is retained on failure.
+#[expect(
+    clippy::map_err_ignore,
+    reason = "the discarded source adds nothing to the returned error"
+)]
 pub(crate) fn build_program_projection(
     catalog: &StyleCatalog,
     program: &StyleProgram,
@@ -129,17 +133,16 @@ pub(crate) fn build_program_projection(
     let capture = require_capture(catalog, program)?;
     let (items, truncated) = walk(catalog, program);
     let mut properties = Vec::new();
-    properties.try_reserve_exact(plan.properties).ok().ok_or_else(|| {
-        StyleInspectionError::limit("style inspection property allocation failed")
-    })?;
+    properties
+        .try_reserve_exact(plan.properties)
+        .map_err(|_| StyleInspectionError::limit("style inspection property allocation failed"))?;
     for (entry, value) in items {
         if properties.len() >= plan.properties {
             return Err(StyleInspectionError::limit("style inspection plan is stale"));
         }
         let mut name = String::new();
-        name.try_reserve_exact(entry.name().len()).ok().ok_or_else(|| {
-            StyleInspectionError::limit("style inspection name allocation failed")
-        })?;
+        name.try_reserve_exact(entry.name().len())
+            .map_err(|_| StyleInspectionError::limit("style inspection name allocation failed"))?;
         name.push_str(entry.name());
         let id = entry.id();
         let mut property = property_inspection_named(
@@ -152,7 +155,7 @@ pub(crate) fn build_program_projection(
         properties.push(property);
     }
     let mut diagnostics = Vec::new();
-    diagnostics.try_reserve_exact(plan.diagnostics).ok().ok_or_else(|| {
+    diagnostics.try_reserve_exact(plan.diagnostics).map_err(|_| {
         StyleInspectionError::limit("style inspection diagnostic allocation failed")
     })?;
     diagnostics.extend(program.computed().diagnostics().iter().take(plan.diagnostics).map(
@@ -244,10 +247,13 @@ fn annotate_winner(
         });
 }
 
+#[expect(
+    clippy::map_err_ignore,
+    reason = "the discarded source adds nothing to the returned error"
+)]
 fn canonical() -> Result<&'static StyleCatalog, StyleInspectionError> {
     crate::canonical_style_catalog()
-        .ok()
-        .ok_or_else(|| StyleInspectionError::invalid("canonical style catalog is unavailable"))
+        .map_err(|_| StyleInspectionError::invalid("canonical style catalog is unavailable"))
 }
 
 /// Plan a program projection against the canonical catalog.

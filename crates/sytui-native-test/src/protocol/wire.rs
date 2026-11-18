@@ -327,6 +327,10 @@ impl<W: Write> Write for CappedWriter<W> {
     }
 }
 
+#[expect(
+    clippy::map_err_ignore,
+    reason = "the discarded source adds nothing to the returned error"
+)]
 pub(crate) fn serialized_len_capped(
     value: &impl Serialize,
     maximum: usize,
@@ -334,11 +338,14 @@ pub(crate) fn serialized_len_capped(
 ) -> Result<usize, RequestError> {
     let mut writer = CappedWriter::new(io::sink(), maximum);
     serde_json::to_writer(&mut writer, value)
-        .ok()
-        .ok_or_else(|| RequestError::state(format!("{label} exceeds its byte limit")))?;
+        .map_err(|_| RequestError::state(format!("{label} exceeds its byte limit")))?;
     Ok(writer.written)
 }
 
+#[expect(
+    clippy::map_err_ignore,
+    reason = "the discarded source adds nothing to the returned error"
+)]
 pub(crate) fn serialize_json_capped(
     value: &impl Serialize,
     maximum: usize,
@@ -346,8 +353,7 @@ pub(crate) fn serialize_json_capped(
 ) -> Result<Vec<u8>, RequestError> {
     let mut writer = CappedWriter::new(Vec::new(), maximum);
     serde_json::to_writer(&mut writer, value)
-        .ok()
-        .ok_or_else(|| RequestError::state(format!("{label} exceeds its byte limit")))?;
+        .map_err(|_| RequestError::state(format!("{label} exceeds its byte limit")))?;
     Ok(writer.into_inner())
 }
 

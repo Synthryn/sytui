@@ -193,19 +193,22 @@ impl WorkerHandle {
     }
 
     /// Request worker cancellation and wait for terminal IO to quiesce.
+    #[expect(
+        clippy::map_err_ignore,
+        reason = "the discarded source adds nothing to the returned error"
+    )]
     pub(crate) fn stop_and_join(&self) -> BindingResult<()> {
         self.cancel.store(true, Ordering::Release);
         self.signal.notify_all();
         let deadline = shutdown_deadline();
-        let mut finished = self.finished.0.lock().ok().ok_or_else(|| {
+        let mut finished = self.finished.0.lock().map_err(|_| {
             BindingError::internal("native session worker completion lock is poisoned")
         })?;
         while !*finished {
             let join_finished = self
                 .join
                 .lock()
-                .ok()
-                .ok_or_else(|| BindingError::internal("native session worker lock is poisoned"))?
+                .map_err(|_| BindingError::internal("native session worker lock is poisoned"))?
                 .as_ref()
                 .is_none_or(std::thread::JoinHandle::is_finished);
             if join_finished {
@@ -217,7 +220,7 @@ impl WorkerHandle {
                 return Err(BindingError::internal(INCOMPLETE_DISPOSAL));
             }
             let (next_finished, wait_result) =
-                self.finished.1.wait_timeout(finished, remaining).ok().ok_or_else(|| {
+                self.finished.1.wait_timeout(finished, remaining).map_err(|_| {
                     BindingError::internal("native session worker completion lock is poisoned")
                 })?;
             finished = next_finished;
@@ -229,22 +232,24 @@ impl WorkerHandle {
         let join = self
             .join
             .lock()
-            .ok()
-            .ok_or_else(|| BindingError::internal("native session worker lock is poisoned"))?
+            .map_err(|_| BindingError::internal("native session worker lock is poisoned"))?
             .take();
         let Some(join) = join else { return Ok(()) };
         if join.thread().id() == std::thread::current().id() {
             return Err(BindingError::internal("native session worker cannot join itself"));
         }
-        join.join().ok().ok_or_else(|| BindingError::internal(WORKER_PANIC_MESSAGE))
+        join.join().map_err(|_| BindingError::internal(WORKER_PANIC_MESSAGE))
     }
 
+    #[expect(
+        clippy::map_err_ignore,
+        reason = "the discarded source adds nothing to the returned error"
+    )]
     pub(crate) fn try_join_finished(&self) -> BindingResult<bool> {
         let mut join_slot = self
             .join
             .lock()
-            .ok()
-            .ok_or_else(|| BindingError::internal("native session worker lock is poisoned"))?;
+            .map_err(|_| BindingError::internal("native session worker lock is poisoned"))?;
         let Some(join) = join_slot.as_ref() else { return Ok(true) };
         if !join.is_finished() {
             return Ok(false);
@@ -256,7 +261,7 @@ impl WorkerHandle {
             .take()
             .ok_or_else(|| BindingError::internal("native session worker handle changed"))?;
         drop(join_slot);
-        join.join().ok().ok_or_else(|| BindingError::internal(WORKER_PANIC_MESSAGE))?;
+        join.join().map_err(|_| BindingError::internal(WORKER_PANIC_MESSAGE))?;
         Ok(true)
     }
 }
@@ -324,6 +329,10 @@ fn supervise_worker_loop(
     }
 }
 
+#[expect(
+    clippy::map_err_ignore,
+    reason = "the discarded source adds nothing to the returned error"
+)]
 pub(crate) fn initialize_physical_input_parser(
     state: &Arc<Mutex<SessionState>>,
     terminal: &NativeTerminal,
@@ -337,12 +346,13 @@ pub(crate) fn initialize_physical_input_parser(
         })?;
     let mut guard = state
         .lock()
-        .ok()
-        .ok_or_else(|| BindingError::internal("native session state lock is poisoned"))?;
+        .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
     parser
         .set_standalone_escape_timeout_ms(guard.input_parser.limits().standalone_escape_timeout_ms)
-        .ok()
-        .ok_or_else(|| BindingError::internal("native input timeout configuration is invalid"))?;
+        .map_err(|cause| {
+            BindingError::internal("native input timeout configuration is invalid")
+                .with_source(&cause)
+        })?;
     guard.input_parser = parser;
     Ok(())
 }

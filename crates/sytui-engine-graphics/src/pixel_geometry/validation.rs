@@ -450,6 +450,10 @@ impl PixelGeometry {
         }
     }
 
+    #[expect(
+        clippy::map_err_ignore,
+        reason = "the discarded source adds nothing to the returned error"
+    )]
     fn capture_edge_coordinate(&self, target: PixelEdgeTarget) -> Result<i32, PixelGeometryError> {
         let (rect, side) = match target {
             PixelEdgeTarget::Viewport { side } => (self.bounds.device, side),
@@ -486,7 +490,7 @@ impl PixelGeometry {
             PixelEdgeSide::Top => Ok(rect.y),
             PixelEdgeSide::Right => rect
                 .x
-                .checked_add(i32::try_from(rect.width).ok().ok_or_else(|| {
+                .checked_add(i32::try_from(rect.width).map_err(|_| {
                     PixelGeometryError::alignment("pixel alignment edge exceeds device bounds")
                 })?)
                 .ok_or_else(|| {
@@ -494,7 +498,7 @@ impl PixelGeometry {
                 }),
             PixelEdgeSide::Bottom => rect
                 .y
-                .checked_add(i32::try_from(rect.height).ok().ok_or_else(|| {
+                .checked_add(i32::try_from(rect.height).map_err(|_| {
                     PixelGeometryError::alignment("pixel alignment edge exceeds device bounds")
                 })?)
                 .ok_or_else(|| {

@@ -298,12 +298,14 @@ fn parse_variant(object: &Object<'_>) -> BindingResult<StyleVariantDefinition> {
 
 fn optional_property(object: &Object<'_>) -> BindingResult<Option<StyleExtensionProperty>> {
     let Some(value) = optional_raw(object, &["property"])? else { return Ok(None) };
-    match value.get_type().ok().ok_or_else(|| raw_error("style utility property"))? {
+    match value
+        .get_type()
+        .map_err(|cause| raw_error("style utility property").with_source(&cause))?
+    {
         ValueType::String => Ok(Some(StyleExtensionProperty::Name(
             object
                 .get::<String>("property")
-                .ok()
-                .ok_or_else(|| raw_error("style utility property"))?
+                .map_err(|cause| raw_error("style utility property").with_source(&cause))?
                 .ok_or_else(|| raw_error("style utility property"))?,
         ))),
         ValueType::Number => Ok(Some(StyleExtensionProperty::Id(
@@ -313,8 +315,7 @@ fn optional_property(object: &Object<'_>) -> BindingResult<Option<StyleExtension
         ValueType::Object => {
             let reference = object
                 .get::<Object>("property")
-                .ok()
-                .ok_or_else(|| raw_error("style utility property"))?
+                .map_err(|cause| raw_error("style utility property").with_source(&cause))?
                 .ok_or_else(|| raw_error("style utility property"))?;
             if let Some(id) = optional_number(&reference, &["id"])? {
                 return Ok(Some(StyleExtensionProperty::Id(

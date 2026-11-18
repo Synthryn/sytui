@@ -84,6 +84,7 @@
             }
         }
 
+        #[expect(clippy::map_err_ignore, reason = "the discarded source adds nothing to the returned error")]
         fn string(&mut self) -> Result<String, &'static str> {
             if self.bytes.get(self.cursor) != Some(&b'"') {
                 return Err("JSON string is missing its opening quote");
@@ -114,9 +115,9 @@
                                     .ok_or("truncated JSON unicode escape")?;
                                 self.cursor += 4;
                                 let text = str::from_utf8(digits)
-                                    .ok().ok_or("invalid JSON unicode escape")?;
+                                    .map_err(|_| "invalid JSON unicode escape")?;
                                 let code = u32::from_str_radix(text, 16)
-                                    .ok().ok_or("invalid JSON unicode escape")?;
+                                    .map_err(|_| "invalid JSON unicode escape")?;
                                 output.push(char::from_u32(code).ok_or("invalid JSON scalar")?);
                             }
                             _ => return Err("invalid JSON escape"),
@@ -131,7 +132,7 @@
                             .get(start..start + width)
                             .ok_or("truncated UTF-8 in JSON string")?;
                         let text =
-                            str::from_utf8(rest).ok().ok_or("invalid UTF-8 in JSON string")?;
+                            str::from_utf8(rest).map_err(|_| "invalid UTF-8 in JSON string")?;
                         if width > 1 {
                             self.cursor += width - 1;
                         }
@@ -142,6 +143,7 @@
             Err("unterminated JSON string")
         }
 
+        #[expect(clippy::map_err_ignore, reason = "the discarded source adds nothing to the returned error")]
         fn number(&mut self) -> Result<String, &'static str> {
             let start = self.cursor;
             if self.bytes.get(self.cursor) == Some(&b'-') {
@@ -180,7 +182,7 @@
                 }
             }
             Ok(str::from_utf8(&self.bytes[start..self.cursor])
-                .ok().ok_or("invalid JSON number")?
+                .map_err(|_| "invalid JSON number")?
                 .to_owned())
         }
 

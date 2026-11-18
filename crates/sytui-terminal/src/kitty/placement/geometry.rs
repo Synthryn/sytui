@@ -119,6 +119,10 @@ pub(crate) fn lower_geometry(
 /// Crop, source, footprint, and z-index fields are emitted exactly once by
 /// [`crate::kitty_crop::assemble_kitty_placement`].  This wrapper contributes
 /// only the geometry fields returned by [`lower_geometry`].
+#[expect(
+    clippy::map_err_ignore,
+    reason = "the discarded source adds nothing to the returned error"
+)]
 pub(crate) fn assemble_kitty_geometry(
     placement: TerminalPlacement,
     result: KittyCropResult,
@@ -137,8 +141,7 @@ pub(crate) fn assemble_kitty_geometry(
     };
     assemble_kitty_placement(placement, result, fields)
         .map(Some)
-        .ok()
-        .ok_or(KittyGeometryError::InvalidGeometry)
+        .map_err(|_| KittyGeometryError::InvalidGeometry)
 }
 
 /// Compatibility spelling matching the crop lowerer's verb.
@@ -168,14 +171,18 @@ fn observed_cell(capabilities: &TerminalTextGeometryCapabilities) -> Option<Cell
     (cell.is_valid() && window.is_valid()).then_some(cell)
 }
 
+#[expect(
+    clippy::map_err_ignore,
+    reason = "the discarded source adds nothing to the returned error"
+)]
 fn checked_offset(origin: i32, cell_extent: u32) -> Result<u32, KittyGeometryError> {
     if cell_extent == 0 {
         return Err(KittyGeometryError::InvalidGeometry);
     }
     let cell_extent = i64::from(cell_extent);
     let offset = i64::from(origin).rem_euclid(cell_extent);
-    let offset = u32::try_from(offset).ok().ok_or(KittyGeometryError::InvalidGeometry)?;
-    (offset < u32::try_from(cell_extent).ok().ok_or(KittyGeometryError::InvalidGeometry)?)
+    let offset = u32::try_from(offset).map_err(|_| KittyGeometryError::InvalidGeometry)?;
+    (offset < u32::try_from(cell_extent).map_err(|_| KittyGeometryError::InvalidGeometry)?)
         .then_some(offset)
         .ok_or(KittyGeometryError::InvalidGeometry)
 }

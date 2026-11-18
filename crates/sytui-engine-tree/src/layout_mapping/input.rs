@@ -60,6 +60,10 @@ impl LayoutMapper {
     /// `base` is the previous mapping of this tree at the same viewport; `dirty` lists the nodes
     /// whose retained inputs changed since then. The result equals a full mapping. The returned
     /// count covers only freshly lowered nodes.
+    #[expect(
+        clippy::map_err_ignore,
+        reason = "the discarded source adds nothing to the returned error"
+    )]
     pub(crate) fn map_state_with_count(
         &self,
         state: &EngineState,
@@ -70,7 +74,7 @@ impl LayoutMapper {
         self.limits.validate().map_err(|error| {
             LayoutMappingError::invalid(format!("invalid layout limits: {error}"))
         })?;
-        let synthetic_id = NodeId::new(SYNTHETIC_LAYOUT_ROOT_ID).ok().ok_or_else(|| {
+        let synthetic_id = NodeId::new(SYNTHETIC_LAYOUT_ROOT_ID).map_err(|_| {
             LayoutMappingError::invalid("synthetic layout root identity is invalid")
         })?;
         if state.nodes.contains_key(&synthetic_id) {
@@ -362,6 +366,10 @@ impl LayoutMapper {
         clippy::too_many_lines,
         reason = "The retained style vocabulary stays in one deterministic lowering match."
     )]
+    #[expect(
+        clippy::map_err_ignore,
+        reason = "the discarded source adds nothing to the returned error"
+    )]
     fn map_styles_for_parent_with_context(
         &self,
         styles: &BTreeMap<String, PropertyValue>,
@@ -539,7 +547,7 @@ impl LayoutMapper {
                     let PropertyValue::Integer(order) = value else {
                         return Err(LayoutMappingError::invalid("style \"order\" expects an integer"));
                     };
-                    node.order = i32::try_from(*order).ok().ok_or_else(|| {
+                    node.order = i32::try_from(*order).map_err(|_| {
                         LayoutMappingError::limit("style \"order\" is outside the 32-bit range")
                     })?;
                 }

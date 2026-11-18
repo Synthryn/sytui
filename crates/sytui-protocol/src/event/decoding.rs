@@ -293,6 +293,10 @@ fn scan_optional_text(
     }
 }
 
+#[expect(
+    clippy::map_err_ignore,
+    reason = "the discarded source adds nothing to the returned error"
+)]
 fn scan_text(bytes: &[u8], cursor: &mut usize, maximum: u32) -> Result<usize, ProtocolError> {
     let length = read_u32(bytes, cursor)?;
     if length > maximum {
@@ -303,9 +307,9 @@ fn scan_text(bytes: &[u8], cursor: &mut usize, maximum: u32) -> Result<usize, Pr
         }
         .into());
     }
-    let length = usize::try_from(length).ok().ok_or(CodecError::LengthOverflow)?;
+    let length = usize::try_from(length).map_err(|_| CodecError::LengthOverflow)?;
     let payload = take(bytes, cursor, length)?;
-    core::str::from_utf8(payload).ok().ok_or(ValueError::InvalidUtf8)?;
+    core::str::from_utf8(payload).map_err(|_| ValueError::InvalidUtf8)?;
     Ok(length)
 }
 
@@ -361,6 +365,10 @@ fn read_handle(bytes: &[u8], cursor: &mut usize) -> Result<HostHandle, ProtocolE
     Ok(HostHandle::new(session, node, generation))
 }
 
+#[expect(
+    clippy::map_err_ignore,
+    reason = "the discarded source adds nothing to the returned error"
+)]
 fn read_text(bytes: &[u8], cursor: &mut usize, maximum: u32) -> Result<BoundedText, ProtocolError> {
     let length = read_u32(bytes, cursor)?;
     if length > maximum {
@@ -371,7 +379,7 @@ fn read_text(bytes: &[u8], cursor: &mut usize, maximum: u32) -> Result<BoundedTe
         }
         .into());
     }
-    let length = usize::try_from(length).ok().ok_or(CodecError::LengthOverflow)?;
+    let length = usize::try_from(length).map_err(|_| CodecError::LengthOverflow)?;
     BoundedText::try_from_bytes(take(bytes, cursor, length)?, maximum)
 }
 

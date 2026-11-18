@@ -27,13 +27,17 @@ impl TerminalIo for PhysicalRecordingIo {
         self.inner.read(buffer)
     }
 
+    #[expect(
+        clippy::map_err_ignore,
+        reason = "the discarded source adds nothing to the returned error"
+    )]
     fn write(&mut self, bytes: &[u8]) -> Result<usize, TerminalIoError> {
         let input = &bytes[..bytes.len().min(self.profile.bytes_per_write)];
         let written = self.inner.write(input)?;
         if let Ok(mut output) = self.output.lock() {
             output.extend_from_slice(&bytes[..written]);
         }
-        let mut link_stats = self.stats.lock().ok().ok_or(TerminalIoError::Failed)?;
+        let mut link_stats = self.stats.lock().map_err(|_| TerminalIoError::Failed)?;
         link_stats.bytes = link_stats.bytes.saturating_add(written);
         link_stats.writes = link_stats.writes.saturating_add(1);
         link_stats.virtual_delay_ms =

@@ -159,9 +159,9 @@ impl NativeTerminal {
             current_generation.session(),
             current_generation.route().to_owned(),
         )
-        .ok()
-        .ok_or_else(|| {
+        .map_err(|cause| {
             BindingError::invalid_state("native graphics probe generation is invalid")
+                .with_source(&cause)
         })?;
         let switch_to_rgba = self.kitty_probe.as_ref().is_some_and(|probe| {
             probe.encoding() == GraphicsEncoding::RawRgb

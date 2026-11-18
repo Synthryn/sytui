@@ -128,6 +128,10 @@ pub(crate) fn capture_pointer(
     Ok(result)
 }
 
+#[expect(
+    clippy::map_err_ignore,
+    reason = "the discarded source adds nothing to the returned error"
+)]
 pub(crate) fn flush(server: &mut Server, response_id: &str) -> Result<(), RequestError> {
     for _ in 0..256 {
         let pending = diagnostics_counts(server.session_ref()?)?;
@@ -159,13 +163,13 @@ pub(crate) fn flush(server: &mut Server, response_id: &str) -> Result<(), Reques
         let output_preview = if pending.2 == 0 {
             Vec::new()
         } else {
-            let output =
-                server
-                    .session_ref()?
-                    .preview_output_handle(u32::try_from(MAX_CAPTURE_BYTES).ok().ok_or_else(
-                        || RequestError::internal("capture byte limit exceeds uint32"),
-                    )?)
-                    .map_err(map_binding)?;
+            let output = server
+                .session_ref()?
+                .preview_output_handle(
+                    u32::try_from(MAX_CAPTURE_BYTES)
+                        .map_err(|_| RequestError::internal("capture byte limit exceeds uint32"))?,
+                )
+                .map_err(map_binding)?;
             if output.len() != pending.2 {
                 return Err(RequestError::state("capture output exceeds its byte limit"));
             }
@@ -201,8 +205,7 @@ pub(crate) fn flush(server: &mut Server, response_id: &str) -> Result<(), Reques
             Vec::new()
         } else {
             let event_count = u32::try_from(event_preview.len())
-                .ok()
-                .ok_or_else(|| RequestError::internal("event preview count exceeds uint32"))?;
+                .map_err(|_| RequestError::internal("event preview count exceeds uint32"))?;
             server.session_ref()?.drain_events_handle(event_count).map_err(map_binding)?
         };
         if !event_witnesses_match(&events, &expected_event_witnesses) {
@@ -218,8 +221,7 @@ pub(crate) fn flush(server: &mut Server, response_id: &str) -> Result<(), Reques
         );
         if let Some(preview) = input_preview.as_ref().filter(|preview| !preview.events.is_empty()) {
             let count = u32::try_from(preview.events.len())
-                .ok()
-                .ok_or_else(|| RequestError::internal("input preview count exceeds uint32"))?;
+                .map_err(|_| RequestError::internal("input preview count exceeds uint32"))?;
             let drained = server
                 .session_ref()?
                 .drain_input_events_with_provenance_handle(count)
@@ -275,13 +277,16 @@ pub(crate) fn retain_flushed_capture(
     Ok(())
 }
 
+#[expect(
+    clippy::map_err_ignore,
+    reason = "the discarded source adds nothing to the returned error"
+)]
 pub(crate) fn drain_output_exact(server: &Server, length: usize) -> Result<Vec<u8>, RequestError> {
     let mut output = Vec::with_capacity(length);
     while output.len() < length {
         let remaining = length.saturating_sub(output.len());
         let maximum = u32::try_from(remaining)
-            .ok()
-            .ok_or_else(|| RequestError::internal("output drain size exceeds uint32"))?;
+            .map_err(|_| RequestError::internal("output drain size exceeds uint32"))?;
         let chunk = server.session_ref()?.drain_output_handle(maximum).map_err(map_binding)?;
         if chunk.is_empty() {
             return Err(RequestError::internal(
@@ -380,6 +385,10 @@ pub(crate) fn append_output(server: &mut Server, bytes: &[u8]) -> Result<(), Req
     Ok(())
 }
 
+#[expect(
+    clippy::map_err_ignore,
+    reason = "the discarded source adds nothing to the returned error"
+)]
 pub(crate) fn drain_input_into_capture(
     server: &mut Server,
     maximum: u32,
@@ -396,8 +405,7 @@ pub(crate) fn drain_input_into_capture(
         .ok_or_else(|| RequestError::state("capture resident size overflowed"))?;
     preflight_capture_update(server, &[], &admissions, &events, &[])?;
     let count = u32::try_from(preview.events.len())
-        .ok()
-        .ok_or_else(|| RequestError::internal("input preview count exceeds uint32"))?;
+        .map_err(|_| RequestError::internal("input preview count exceeds uint32"))?;
     let drain = server
         .session_ref()?
         .drain_input_events_with_provenance_handle(count)
