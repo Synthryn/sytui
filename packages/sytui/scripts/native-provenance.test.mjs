@@ -68,7 +68,7 @@ test("native builds select deterministic linker flags by target", () => {
       platformAbi: "darwin",
       target: "x86_64-apple-darwin",
     }),
-    "-C link-arg=-Wl,-install_name,/sytui/libsytui_napi.dylib",
+    "-C link-arg=-Wl,-install_name,/sytui/libsytui_napi.dylib -C link-arg=-Wl,-S",
   );
   assert.equal(
     deterministicLinkerFlags({

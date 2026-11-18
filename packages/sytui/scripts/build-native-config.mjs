@@ -169,7 +169,9 @@ export function deterministicLinkerFlags(cell) {
     return targetConfiguration.rustflags.join(" ");
   }
   if (GNU_TARGET_CONFIGURATIONS[cell.target] !== undefined) return "";
-  if (cell.os === "darwin") return "-C link-arg=-Wl,-install_name,/sytui/libsytui_napi.dylib";
+  if (cell.os === "darwin") {
+    return "-C link-arg=-Wl,-install_name,/sytui/libsytui_napi.dylib -C link-arg=-Wl,-S";
+  }
   if (
     cell.os === "win32" &&
     cell.platformAbi === "msvc" &&

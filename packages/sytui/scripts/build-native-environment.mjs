@@ -150,6 +150,9 @@ export function buildEnvironment(
     ...(darwinProducer === null || darwinProducer === undefined
       ? {}
       : {
+          // rustc strips Mach-O debug info with rust-objcopy, which needs the llvm-tools
+          // component; ld64 -S (link flag) drops the debug map instead.
+          CARGO_PROFILE_RELEASE_STRIP: "none",
           CC: darwinProducer.clang,
           CXX: darwinProducer.clang,
           DEVELOPER_DIR: darwinProducer.developerDir,
