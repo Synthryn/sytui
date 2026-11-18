@@ -521,7 +521,7 @@ void test(
       );
       try {
         assert.equal(execution.environment.RUSTUP_HOME, rustupHome);
-        assert.equal(execution.environment.RUSTUP_TOOLCHAIN, "1.100.0");
+        assert.equal(execution.environment.RUSTUP_TOOLCHAIN, "1.97.0");
         assert.notEqual(execution.environment.CARGO_HOME, callerCargoHome);
         assert.equal(execution.environment.CARGO_NET_OFFLINE, "false");
         assert.equal(execution.environment.CARGO_HTTP_CAINFO, "/etc/ssl/cargo.pem");
@@ -539,7 +539,7 @@ void test(
           encoding: "utf8",
         });
         assert.equal(result.status, 0, result.stderr);
-        assert.equal(result.stdout, "cargo 1.100.0 (fixture)\n");
+        assert.equal(result.stdout, "cargo 1.97.0 (fixture)\n");
       } finally {
         execution.cleanup();
       }
@@ -679,7 +679,7 @@ void test(
       try {
         writeFileSync(
           join(fixture, "rust-toolchain.toml"),
-          '[toolchain]\nchannel = "1.100.0"\nprofile = "minimal"\ncomponents = ["rustfmt", "clippy"]\n',
+          '[toolchain]\nchannel = "1.97.0"\nprofile = "minimal"\ncomponents = ["rustfmt", "clippy"]\n',
         );
         cpSync(join(ROOT, "release-toolchain.json"), join(fixture, "release-toolchain.json"));
         cpSync(join(ROOT, "Cargo.lock"), join(fixture, "Cargo.lock"));
@@ -728,7 +728,7 @@ void test(
       try {
         writeFileSync(
           join(fixture, "rust-toolchain.toml"),
-          '[toolchain]\nchannel = "1.100.0"\nprofile = "minimal"\ncomponents = ["rustfmt", "clippy"]\n',
+          '[toolchain]\nchannel = "1.97.0"\nprofile = "minimal"\ncomponents = ["rustfmt", "clippy"]\n',
         );
         cpSync(join(ROOT, "release-toolchain.json"), join(fixture, "release-toolchain.json"));
         cpSync(join(ROOT, "Cargo.lock"), join(fixture, "Cargo.lock"));

@@ -701,7 +701,7 @@ void test("authenticates a cross-target rust-std archive separately from its exe
     const toolchain = resolvePinnedReleaseToolchain(fixture, target);
     assert.equal(toolchain.host, installed.target);
     assert.equal(toolchain.target, target);
-    assert.equal(toolchain.name, `1.100.0-${installed.target}`);
+    assert.equal(toolchain.name, `1.97.0-${installed.target}`);
     appendFileSync(targetLibrary, "changed\n");
     assert.throws(
       () => resolvePinnedReleaseToolchain(fixture, target),
