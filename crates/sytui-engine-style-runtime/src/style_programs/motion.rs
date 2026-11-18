@@ -318,6 +318,24 @@ impl NodeMotion {
             .is_ok_and(|sample| !sample.is_terminal())
     }
 
+    /// Delay to the next visible change of a live keyframe animation. A linear spin shows one of
+    /// four glyphs, so it only needs a frame at each quarter turn; anything else runs per frame.
+    fn animation_wake(&self, now: u64) -> u64 {
+        let (Some((Keyframes::Spin, timing)), Some(start)) =
+            (self.declared.animation, self.animation_start)
+        else {
+            return FRAME_MICROS;
+        };
+        let quarter = u64::from(timing.duration_ms()) * 250;
+        let elapsed = now.saturating_sub(start);
+        let delay = u64::from(timing.delay_ms()) * 1_000;
+        if timing.easing() != MotionEasing::Linear || quarter == 0 || elapsed < delay {
+            return FRAME_MICROS;
+        }
+        // The millisecond margin keeps the wake past the boundary after the sampler truncates.
+        quarter - (elapsed - delay) % quarter + 1_000
+    }
+
     fn shown(&self, now: u64) -> Shown {
         let mut styles = Vec::new();
         for key in REMEMBERED {
@@ -520,8 +538,15 @@ impl ProgramMotion {
     pub fn wake_delay(&self) -> Option<u64> {
         self.nodes
             .values()
-            .any(|motion| motion.animation_live(self.now_micros) || !motion.tracks.is_empty())
-            .then_some(FRAME_MICROS)
+            .filter_map(|motion| {
+                if !motion.tracks.is_empty() {
+                    return Some(FRAME_MICROS);
+                }
+                motion
+                    .animation_live(self.now_micros)
+                    .then(|| motion.animation_wake(self.now_micros))
+            })
+            .min()
     }
 }
 
@@ -531,7 +556,10 @@ mod tests {
 
     use sytui_protocol::{NodeId, PropertyValue};
 
-    use super::{ProgramMotion, Shown};
+    use super::{
+        Declared, FRAME_MICROS, Keyframes, MotionEasing, MotionRepeat, MotionTiming, NodeMotion,
+        ProgramMotion, Shown,
+    };
     use crate::style_css::LoweredValue;
 
     type Declarations = Vec<(&'static str, LoweredValue)>;
@@ -698,5 +726,27 @@ mod tests {
         motion.now_micros = 500_000;
         let frames = motion.frames();
         assert_eq!(shown(&frames[0].1, "top"), None, "on the ground at 50%");
+    }
+
+    #[test]
+    fn a_linear_spin_wakes_only_at_each_quarter_turn() {
+        let timing = MotionTiming::new(1000)
+            .with_easing(MotionEasing::Linear)
+            .with_repeat(MotionRepeat::Infinite);
+        let mut state = NodeMotion {
+            declared: Declared {
+                properties: Vec::new(),
+                timing: MotionTiming::new(0),
+                animation: Some((Keyframes::Spin, timing)),
+            },
+            authored: BTreeMap::new(),
+            tracks: BTreeMap::new(),
+            animation_start: Some(1_000_000),
+            glyph: None,
+            overlaid: false,
+        };
+        assert_eq!(state.animation_wake(1_100_000), 151_000);
+        state.declared.animation = Some((Keyframes::Pulse, timing));
+        assert_eq!(state.animation_wake(1_100_000), FRAME_MICROS);
     }
 }
