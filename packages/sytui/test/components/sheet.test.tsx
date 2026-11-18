@@ -1,5 +1,5 @@
-import { createElement as h } from "react";
-import { afterEach, describe, expect, it } from "vitest";
+import { createElement as h, type CSSProperties, type ReactElement } from "react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { DirectHandle, DirectRect } from "../../src/react/index.ts";
 import { Button } from "../../src/components/button/index.ts";
 import { Dialog } from "../../src/components/dialog/index.ts";
@@ -48,6 +48,43 @@ describe("Sheet", () => {
     await view.user.press(view.getByText("open"));
     expect(panelRect(refs)).toMatchObject(expected);
   });
+
+  it.each([
+    ["left", "-100% 0px"],
+    ["right", "100% 0px"],
+    ["top", "0px -100%"],
+    ["bottom", "0px 100%"],
+  ] as const)(
+    "slides in from the %s edge: off it first, then released over 200 ms",
+    async (side, from) => {
+      const styles: (CSSProperties | undefined)[] = [];
+      const sheet = (): ReactElement =>
+        h(
+          DialogTrigger,
+          null,
+          h(Button, { id: "open" }, "open"),
+          h(
+            Sheet,
+            {
+              side,
+              style: ({ defaultStyle }) => {
+                styles.push(defaultStyle);
+                return { ...defaultStyle };
+              },
+            },
+            h(Dialog, { "aria-label": "Panel" }, "body"),
+          ),
+        );
+      const view = await mount(sheet(), SIZE);
+      await view.user.press(view.getByText("open"));
+      await vi.waitFor(() => expect(styles.at(-1)?.transitionDuration).toBe("200ms"));
+      expect(styles[0]).toEqual({ translate: from });
+      expect(styles.at(-1)).toMatchObject({
+        translate: "0px 0px",
+        transitionProperty: "translate",
+      });
+    },
+  );
 
   it("defaults to the right edge", async () => {
     const refs: { panel?: DirectHandle | null } = {};

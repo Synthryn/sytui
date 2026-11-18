@@ -2,6 +2,7 @@ export {
   ToastRegion,
   ToastRegionContext,
   ToastQueue,
+  type ToastPlacement,
   type ToastRegionProps,
   type ToastRegionRenderProps,
 } from "./toast-region.ts";

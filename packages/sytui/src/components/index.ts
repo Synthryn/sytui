@@ -331,6 +331,7 @@ export {
   ToastContent,
   ToastContext,
   ToastStateContext,
+  type ToastPlacement,
   type ToastRegionProps,
   type ToastRegionRenderProps,
   type ToastContentProps,

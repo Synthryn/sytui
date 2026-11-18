@@ -106,6 +106,10 @@ interface SubmenuLink {
   id: string;
 }
 
+/** Shown at the trailing edge of an item that opens a submenu; it points the way the submenu opens. */
+const SUBMENU_CHEVRON = "\u203a";
+const SUBMENU_CHEVRON_RTL = "\u2039";
+
 function MenuItemView(props: OptionProps & { submenu?: SubmenuLink }): ReactElement {
   const { node, state, submenu } = props;
   const manager = state.selectionManager;
@@ -207,7 +211,16 @@ function MenuItemView(props: OptionProps & { submenu?: SubmenuLink }): ReactElem
             : "menuitem",
       ref: selectable.ref,
     }),
-    content(children),
+    isTrigger
+      ? [
+          createElement("div", { key: "label", className: "flex-1" }, content(children)),
+          createElement(
+            "span",
+            { key: "chevron", "aria-hidden": true },
+            direction === "rtl" ? SUBMENU_CHEVRON_RTL : SUBMENU_CHEVRON,
+          ),
+        ]
+      : content(children),
   );
 }
 

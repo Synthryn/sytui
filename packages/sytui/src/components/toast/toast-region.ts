@@ -38,6 +38,14 @@ export interface ToastRegionRenderProps<Content> extends RenderValues {
   visibleToasts: QueuedToast<Content>[];
 }
 
+export type ToastPlacement =
+  | "top start"
+  | "top center"
+  | "top end"
+  | "bottom start"
+  | "bottom center"
+  | "bottom end";
+
 export interface ToastRegionProps<Content> extends Omit<
   RenderProps<ToastRegionRenderProps<Content>>,
   "children"
@@ -45,6 +53,8 @@ export interface ToastRegionProps<Content> extends Omit<
   id?: string;
   /** The queue the region shows. */
   queue: ToastQueue<Content>;
+  /** Where the stack sits in the container, one cell in. Default `"bottom end"`; start and end follow the text direction. */
+  placement?: ToastPlacement;
   /** Renders one toast: `({ toast }) => <Toast toast={toast}>...</Toast>`. */
   children: (renderProps: { toast: QueuedToast<Content> }) => ReactNode;
   /** Names the region. Default `"Notifications"`, translated. */
@@ -56,8 +66,16 @@ export interface ToastRegionProps<Content> extends Omit<
 /** Slot context of `ToastRegion`. */
 export const ToastRegionContext = createSlotContext<ToastRegionProps<never>, DirectHandle>();
 
-/** Bottom-right of the container it is rendered in, one cell in; the toasts stack upwards. */
-const TOAST_REGION_CLASS_NAME = "flex flex-col";
+/**
+ * A centred stack spans the container's width so that its toasts can be centred; the region lets
+ * presses through and only the stack takes them. The others hug their corner.
+ */
+const TOAST_REGION_CLASS_NAMES = {
+  corner: "flex flex-col",
+  center: "flex flex-col w-full items-center pointer-events-none",
+} as const;
+
+const TOAST_STACK_CLASS_NAME = "flex flex-col pointer-events-auto";
 
 const regionString = defineStrings<"label">({
   en: { label: "Notifications" },
@@ -68,8 +86,8 @@ const regionString = defineStrings<"label">({
 
 /**
  * The stack of a queue's visible toasts, on the system layer above any modal and pinned to the
- * bottom-right corner of the container it is rendered in (render it directly in the application
- * root). While the pointer is over it or focus is inside it, every toast's timeout is paused.
+ * `placement` (default the bottom-end corner) of the container it is rendered in (render it directly
+ * in the application root). While the pointer is over it or focus is inside it, every toast's timeout is paused.
  * It renders nothing while the queue is empty.
  */
 export function ToastRegion<Content>(props: ToastRegionProps<Content>): ReactElement | null {
@@ -78,7 +96,9 @@ export function ToastRegion<Content>(props: ToastRegionProps<Content>): ReactEle
   const ref = useMemo(() => mergeRefs(contextRef, region), [contextRef]);
   const { queue } = props;
   const state = useToastQueue(queue);
-  const { locale } = useLocale();
+  const { locale, direction } = useLocale();
+  const [vertical, horizontal] = (props.placement ?? "bottom end").split(" ");
+  const trailing = (horizontal === "end") !== (direction === "rtl");
   const [hovered, setHovered] = useState(false);
   const [within, setWithin] = useState(false);
   // Timers only run while resumed: pause first so a running one is not started twice. A new toast
@@ -144,9 +164,14 @@ export function ToastRegion<Content>(props: ToastRegionProps<Content>): ReactEle
     ...merged,
     children: undefined,
     values,
-    defaultClassName: TOAST_REGION_CLASS_NAME,
+    defaultClassName: TOAST_REGION_CLASS_NAMES[horizontal === "center" ? "center" : "corner"],
   });
   if (state.visibleToasts.length === 0) return null;
+  const centred = horizontal === "center";
+  const pointerProps = { onHoverStart, onHoverEnd, onFocusWithin, onBlurWithin };
+  const toasts = state.visibleToasts.map((toast) =>
+    createElement(Fragment, { key: toast.key }, props.children({ toast })),
+  );
   return createElement(
     "overlay",
     toIntrinsicProps(
@@ -155,25 +180,26 @@ export function ToastRegion<Content>(props: ToastRegionProps<Content>): ReactEle
         className,
         style,
         ...attributes,
-        onHoverStart,
-        onHoverEnd,
-        onFocusWithin,
-        onBlurWithin,
+        ...(centred ? {} : pointerProps),
         layer: "system",
-        placementRight: 1,
-        placementBottom: 1,
+        ...(vertical === "top" ? { placementRow: 1 } : { placementBottom: 1 }),
+        ...(horizontal === "center"
+          ? {}
+          : trailing
+            ? { placementRight: 1 }
+            : { placementColumn: 1 }),
         role: "region",
         "aria-label": merged["aria-label"] ?? regionString(locale, "label"),
         ref,
       },
-      ["layer", "placementRight", "placementBottom"],
+      ["layer", "placementColumn", "placementRow", "placementRight", "placementBottom"],
     ),
     createElement(
       Provider,
       { values: [provide(ToastStateContext, state)] },
-      ...state.visibleToasts.map((toast) =>
-        createElement(Fragment, { key: toast.key }, props.children({ toast })),
-      ),
+      centred
+        ? createElement("div", { className: TOAST_STACK_CLASS_NAME, ...pointerProps }, ...toasts)
+        : toasts,
     ),
   );
 }

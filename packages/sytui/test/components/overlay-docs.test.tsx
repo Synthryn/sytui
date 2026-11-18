@@ -1,3 +1,4 @@
+import { createElement as h } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import dialogDoc from "../../../../showcase/src/docs/dialog/dialog.doc.tsx";
 import modalDoc from "../../../../showcase/src/docs/modal/modal.doc.tsx";
@@ -10,7 +11,8 @@ import tooltipDoc from "../../../../showcase/src/docs/tooltip/tooltip.doc.tsx";
 import tooltipTriggerDoc from "../../../../showcase/src/docs/tooltip/tooltip-trigger.doc.tsx";
 import type { ComponentDoc } from "../../../../showcase/src/docs/shared/doc.ts";
 import { checkDoc, DOC_TIMEOUT } from "./check-doc.ts";
-import { unmountAll } from "./support.ts";
+import { boxOf } from "./layout-support.ts";
+import { mount, unmountAll } from "./support.ts";
 
 const CASES: readonly (readonly [ComponentDoc, string])[] = [
   [dialogDoc, "dialog/dialog.doc.tsx"],
@@ -35,4 +37,15 @@ describe("overlay doc modules", () => {
     },
     DOC_TIMEOUT,
   );
+});
+
+describe("dialog footer", () => {
+  afterEach(unmountAll);
+  it("closes with a one-row button that does not stretch", async () => {
+    const view = await mount(h(dialogDoc.Demo), { columns: 60, rows: 16 });
+    await view.user.press(view.getByText("Discard"));
+    const button = view.getByRole("button", { name: "Keep editing" });
+    expect(button).toBeDefined();
+    expect(boxOf("button").height).toBeLessThanOrEqual(3);
+  });
 });

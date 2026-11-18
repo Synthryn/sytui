@@ -4,7 +4,13 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { Button } from "../../src/components/button/index.ts";
 import { Text } from "../../src/components/text/index.ts";
 import toastDoc from "../../../../showcase/src/docs/toast/toast.doc.tsx";
-import { Toast, ToastContent, ToastQueue, ToastRegion } from "../../src/components/toast/index.ts";
+import {
+  Toast,
+  ToastContent,
+  ToastQueue,
+  ToastRegion,
+  type ToastPlacement,
+} from "../../src/components/toast/index.ts";
 import { focusedText } from "./list-support.ts";
 import { mount, unmountAll, type Mounted } from "./support.ts";
 
@@ -51,6 +57,17 @@ const FAKE: Parameters<typeof vi.useFakeTimers>[0] = {
   shouldAdvanceTime: true,
 };
 
+async function at(placement: ToastPlacement): Promise<{ row: number; column: number }> {
+  const queue = new ToastQueue<Content>();
+  const region = (): ReactElement => h(ToastRegion<Content>, { queue, placement, children: Item });
+  const view = await mount(region(), SIZE);
+  queue.add({ title: "Saved" });
+  await view.rerender(region());
+  const { row, column } = view.getByText("Saved", { exact: false });
+  await unmountAll();
+  return { row: Number(row), column: Number(column) };
+}
+
 describe("Toast", () => {
   afterEach(async () => {
     // Unmount on the real clock: the host's shutdown waits on timers.
@@ -72,6 +89,35 @@ describe("Toast", () => {
     expect(nodes.find((entry) => entry.role === "region")?.name).toBe("Notifications");
     const alert = nodes.find((entry) => entry.role === "alert");
     expect(alert?.name).toBe("Saved");
+  });
+
+  it("places the stack in the requested corner or centred, start and end ahead of each other", async () => {
+    const top = [await at("top start"), await at("top center"), await at("top end")];
+    const bottom = [await at("bottom start"), await at("bottom center"), await at("bottom end")];
+    for (const place of top) expect(place.row).toBeLessThan(4);
+    for (const place of bottom) expect(place.row).toBeGreaterThan(SIZE.rows - 5);
+    for (const [start, centre, end] of [top, bottom] as const) {
+      expect(start.column).toBeLessThan(centre.column);
+      expect(centre.column).toBeLessThan(end.column);
+    }
+  });
+
+  it("leaves the page beside a centred stack pressable beside it", async () => {
+    const queue = new ToastQueue<Content>();
+    const pressed: string[] = [];
+    const page = (): ReactElement =>
+      h(
+        "view",
+        { className: "w-full h-full flex-col" },
+        h(Button, { onPress: () => pressed.push("page") }, "go"),
+        h(ToastRegion<Content>, { queue, placement: "top center", children: Item }),
+      );
+    const view = await mount(page(), SIZE);
+    const { row, column } = view.getByText("go");
+    queue.add({ title: "Saved" });
+    await view.rerender(page());
+    await view.user.pointer({ column: Number(column), row: Number(row) });
+    expect(pressed).toEqual(["page"]);
   });
 
   it("describes the toast by its description", async () => {

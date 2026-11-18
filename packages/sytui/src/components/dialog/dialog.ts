@@ -102,7 +102,9 @@ export function Dialog(props: DialogProps): ReactElement {
           provide(HeadingContext, {
             slots: { [DEFAULT_SLOT]: {}, title: { id: titleId, level: 2 } },
           }),
-          provide(ButtonContext, { slots: { [DEFAULT_SLOT]: {}, close: { onPress: close } } }),
+          provide(ButtonContext, {
+            slots: { [DEFAULT_SLOT]: {}, close: { size: "sm", onPress: close } },
+          }),
         ],
       },
       children,

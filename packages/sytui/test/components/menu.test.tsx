@@ -26,7 +26,7 @@ import { mount, unmountAll, type Mounted } from "./support.ts";
 const SIZE = { columns: 60, rows: 24 };
 
 const docPath = (file: string): string =>
-  new URL(`../../src/components/menu/${file}`, import.meta.url).pathname;
+  new URL(`../../../../showcase/src/docs/menu/${file}`, import.meta.url).pathname;
 
 interface PageOptions {
   log?: string[];
@@ -171,25 +171,25 @@ describe("Menu", () => {
     expect(focusedText()).toBe("Cut");
     await view.user.keyboard("{Escape}");
     await view.user.keyboard("{ArrowUp}");
-    expect(focusedText()).toBe("Share");
+    expect(focusedText()).toBe("Share\u203a");
   });
 
   it("moves with arrows (skipping disabled items, wrapping) and typeahead", async () => {
     const view = await mount(page(), SIZE);
     await view.user.keyboard("{Enter}");
     await pressKeys(view, "{ArrowDown}", "{ArrowDown}");
-    expect(focusedText()).toBe("Share");
+    expect(focusedText()).toBe("Share\u203a");
     await view.user.keyboard("{ArrowDown}");
     expect(focusedText()).toBe("Cut");
     await view.user.keyboard("{End}");
-    expect(focusedText()).toBe("Share");
+    expect(focusedText()).toBe("Share\u203a");
   });
 
   it("typeahead moves focus to the item starting with the typed text", async () => {
     const view = await mount(page(), SIZE);
     await view.user.keyboard("{Enter}");
     await view.user.keyboard("sh");
-    expect(focusedText()).toBe("Share");
+    expect(focusedText()).toBe("Share\u203a");
   });
 
   it("runs the action on Enter, Space and a press, closes, and restores focus to the trigger", async () => {
@@ -252,7 +252,7 @@ describe("Menu", () => {
     it("ArrowRight opens, focusing the first item, and ArrowLeft closes back to the trigger item", async () => {
       const view = await mount(page(), SIZE);
       await pressKeys(view, "{Enter}", "{End}");
-      expect(focusedText()).toBe("Share");
+      expect(focusedText()).toBe("Share\u203a");
       expect(nodeOf(view, "menuitem", "Share")).toMatchObject({ state: { expanded: false } });
       await view.user.keyboard("{ArrowRight}");
       expect(names(view, "menu")).toEqual(["Actions", "Share"]);
@@ -260,8 +260,17 @@ describe("Menu", () => {
       expect(nodeOf(view, "menuitem", "Share")).toMatchObject({ state: { expanded: true } });
       await view.user.keyboard("{ArrowLeft}");
       expect(names(view, "menu")).toEqual(["Actions"]);
-      expect(focusedText()).toBe("Share");
+      expect(focusedText()).toBe("Share\u203a");
       expect(nodeOf(view, "menuitem", "Share")).toMatchObject({ state: { expanded: false } });
+    });
+
+    it("marks only the submenu trigger with a chevron, hidden from its name", async () => {
+      const view = await mount(page(), SIZE);
+      await pressKeys(view, "{Enter}");
+      const rows = view.frame().split("\n");
+      expect(rows.filter((row) => row.includes("\u203a"))).toHaveLength(1);
+      expect(rows.find((row) => row.includes("Share"))).toContain("\u203a");
+      expect(nodeOf(view, "menuitem", "Share")).toBeDefined();
     });
 
     it("Enter and a press open the submenu without acting", async () => {
@@ -282,10 +291,10 @@ describe("Menu", () => {
       expect(focusedText()).toBe("Deep");
       await view.user.keyboard("{Escape}");
       expect(names(view, "menu")).toEqual(["Actions", "Share"]);
-      expect(focusedText()).toBe("More");
+      expect(focusedText()).toBe("More\u203a");
       await view.user.keyboard("{Escape}");
       expect(names(view, "menu")).toEqual(["Actions"]);
-      expect(focusedText()).toBe("Share");
+      expect(focusedText()).toBe("Share\u203a");
       await view.user.keyboard("{Escape}");
       expect(names(view, "menu")).toEqual([]);
       expect(getFocused()?.id).toBe("trigger");
@@ -306,7 +315,7 @@ describe("Menu", () => {
       await view.user.keyboard("m");
       expect(focusedText()).toBe("Mail");
       await view.user.keyboard("{ArrowDown}");
-      expect(focusedText()).toBe("More");
+      expect(focusedText()).toBe("More\u203a");
     });
 
     it("mirrors the open and close keys in a right-to-left locale", async () => {
@@ -321,7 +330,7 @@ describe("Menu", () => {
       expect(names(view, "menu")).toEqual(["Actions", "Share"]);
       await view.user.keyboard("{ArrowRight}");
       expect(names(view, "menu")).toEqual(["Actions"]);
-      expect(focusedText()).toBe("Share");
+      expect(focusedText()).toBe("Share\u2039");
     });
   });
 
