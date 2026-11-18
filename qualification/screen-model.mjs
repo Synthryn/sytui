@@ -1,5 +1,5 @@
 // Minimal cell screen for cell-route assertions: absolute cursor addressing,
-// printable text, erase-display, the 24-bit background of each cell, and the
+// printable text, erase-display, the 24-bit background and foreground of each cell, and the
 // conceal attribute (SGR 8). Other colors, modes, OSC and APC are parsed and
 // discarded. Enough for hosts that address every cell with CUP.
 const ESC = 0x1b;
@@ -16,12 +16,12 @@ export function renderCells(bytes, size) {
 /**
  * @param {Uint8Array | string} bytes
  * @param {{ columns: number, rows: number }} size
- * @returns {{ rows: string[], backgrounds: (string | null)[][] }} the right-trimmed
- *   rows and the background of every cell
+ * @returns {{ rows: string[], backgrounds: (string | null)[][], foregrounds: (string | null)[][] }}
+ *   the right-trimmed rows and the background and foreground of every cell
  */
 export function renderStyledCells(bytes, size) {
-  const { grid, backgrounds } = paint(bytes, size);
-  return { rows: grid.map((cells) => cells.join("").trimEnd()), backgrounds };
+  const { grid, backgrounds, foregrounds } = paint(bytes, size);
+  return { rows: grid.map((cells) => cells.join("").trimEnd()), backgrounds, foregrounds };
 }
 
 /**
@@ -42,17 +42,20 @@ export function renderConcealedMask(bytes, size) {
 }
 
 /**
- * The background (`#rrggbb`, `indexed:n`, `null` for the default) and conceal
+ * The background and foreground (`#rrggbb`, `indexed:n`, `null` for the default) and conceal
  * state a run of SGR parameters leaves.
  */
 function nextStyle(current, params) {
   const values = params === "" ? [0] : params.split(/[;:]/u).map(Number);
-  let { background, concealed } = current;
+  let { background, foreground, concealed } = current;
   for (let at = 0; at < values.length; at += 1) {
     const value = values[at];
     if (value === 0) {
       background = null;
+      foreground = null;
       concealed = false;
+    } else if (value === 39) {
+      foreground = null;
     } else if (value === 49) {
       background = null;
     } else if (value === 28) {
@@ -64,13 +67,17 @@ function nextStyle(current, params) {
       background = `#${[red, green, blue].map((part) => part.toString(16).padStart(2, "0")).join("")}`;
       at += 4;
     } else if ((value === 48 || value === 38) && values[at + 1] === 5) {
-      background = value === 48 ? `indexed:${String(values[at + 2])}` : background;
+      const indexed = `indexed:${String(values[at + 2])}`;
+      background = value === 48 ? indexed : background;
+      foreground = value === 38 ? indexed : foreground;
       at += 2;
     } else if (value === 38 && values[at + 1] === 2) {
+      const [red, green, blue] = values.slice(at + 2, at + 5);
+      foreground = `#${[red, green, blue].map((part) => part.toString(16).padStart(2, "0")).join("")}`;
       at += 4;
     }
   }
-  return { background, concealed };
+  return { background, foreground, concealed };
 }
 
 function paint(bytes, size) {
@@ -79,8 +86,9 @@ function paint(bytes, size) {
     Array.from({ length: size.rows }, () => Array.from({ length: size.columns }, () => value));
   const grid = fill(" ");
   const backgrounds = fill(null);
+  const foregrounds = fill(null);
   const hidden = fill(false);
-  let style = { background: null, concealed: false };
+  let style = { background: null, foreground: null, concealed: false };
   let row = 0;
   let col = 0;
   const chars = Array.from(text);
@@ -94,6 +102,7 @@ function paint(bytes, size) {
       } else if (char >= " " && row < size.rows && col < size.columns) {
         grid[row][col] = char;
         backgrounds[row][col] = style.background;
+        foregrounds[row][col] = style.foreground;
         hidden[row][col] = style.concealed;
         col += 1;
       }
@@ -117,6 +126,7 @@ function paint(bytes, size) {
         for (let at = 0; at < size.rows; at += 1) {
           grid[at].fill(" ");
           backgrounds[at].fill(null);
+          foregrounds[at].fill(null);
           hidden[at].fill(false);
         }
       } else if (final === "m" && /^[\d;:]*$/u.test(params)) {
@@ -137,5 +147,5 @@ function paint(bytes, size) {
       index += 1;
     }
   }
-  return { grid, backgrounds, hidden };
+  return { grid, backgrounds, foregrounds, hidden };
 }

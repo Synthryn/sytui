@@ -1,7 +1,10 @@
 // A modal opened from the built showcase (`dialog` and `sheet` pages, Tab x3 then Enter) on both
 // routes: the page behind is dimmed by a scrim, the dialog is centred in the viewport and its
 // description is separated from the footer button, and the page's own images stay their own
-// images instead of being re-drawn into one surface that spans the screen.
+// images instead of being re-drawn into one surface that spans the screen. On the Kitty route the
+// scrim is one image over everything behind it: no page image rises above it, the cell
+// backgrounds stay undimmed under it (it dims them once), and the page text stays in the cells
+// with its colour dimmed by the scrim's alpha, as glyphs sit above every image.
 //
 // Requires `npm run build` (the showcase's dist) and the native host build.
 import assert from "node:assert/strict";
@@ -39,6 +42,12 @@ function cellRun(page, sends) {
   return renderStyledCells(run.transcript.subarray(0, run.stepOffsets.at(-1).offset), VIEWPORT);
 }
 
+function screenOf(run) {
+  return renderStyledCells(run.transcript.subarray(0, run.stepOffsets.at(-1).offset), VIEWPORT);
+}
+
+const channels = (hex) => [1, 3, 5].map((at) => Number.parseInt(hex.slice(at, at + 2), 16));
+
 const same = (a, b) => a.row === b.row && a.col === b.col && a.c === b.c && a.r === b.r;
 
 function locate(rows, needle) {
@@ -73,6 +82,51 @@ for (const page of ["dialog", "sheet"]) {
       }
     },
   );
+}
+
+for (const page of ["dialog", "sheet"]) {
+  void test(`a ${page} leaves no page image above its scrim on the Kitty route`, { skip }, () => {
+    const open = placements(openShowcase(STANDARD, [page], OPEN));
+    const scrim = Math.max(
+      ...open
+        .filter((placement) => placement.c === VIEWPORT.columns)
+        .map((placement) => placement.z),
+    );
+    const above = open.filter((placement) => placement.z > scrim).toSorted((a, b) => a.z - b.z);
+    const surface = above.shift();
+    assert.ok(surface !== undefined, "the modal surface is placed above the scrim");
+    assert.ok(above.length > 0, "the modal's own images are placed above its surface");
+    for (const placement of above) {
+      assert.ok(
+        placement.col >= surface.col &&
+          placement.row >= surface.row &&
+          placement.col + placement.c <= surface.col + surface.c &&
+          placement.row + placement.r <= surface.row + surface.r,
+        `the image at row ${String(placement.row)}, column ${String(placement.col)} lies inside the modal surface`,
+      );
+    }
+  });
+
+  void test(`a ${page} dims the page text through its colour on the Kitty route`, { skip }, () => {
+    const closed = screenOf(openShowcase(STANDARD, [page], []));
+    const open = screenOf(openShowcase(STANDARD, [page], OPEN));
+    const { row, col } = locate(closed.rows, "SyTUI showcase");
+    assert.equal(open.rows[row].slice(col, col + 14), "SyTUI showcase", "the text stays");
+    assert.equal(
+      open.backgrounds[row][col],
+      closed.backgrounds[row][col],
+      "the scrim image dims the background, not the cell",
+    );
+    const before = channels(closed.foregrounds[row][col]);
+    const after = channels(open.foregrounds[row][col]);
+    assert.equal(before.length, 3, "the page text has a true colour");
+    for (const [at, channel] of before.entries()) {
+      assert.ok(
+        Math.abs(after[at] - channel / 2) <= 1,
+        `the glyph is dimmed by half: ${String(channel)} -> ${String(after[at])}`,
+      );
+    }
+  });
 }
 
 void test("a dialog is centred in the viewport on the Kitty route", { skip }, () => {

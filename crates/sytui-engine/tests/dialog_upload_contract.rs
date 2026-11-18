@@ -10,9 +10,9 @@ use std::collections::BTreeSet;
 use sytui_engine::SaturatingFrom;
 
 use sytui_engine::{
-    CommittedFrame, Engine, FramePipelineOptions, LayoutOverlay, LayoutRect, LayoutViewport,
-    PixelDimensions, PixelGeometry, PixelGeometryEvidence, PixelGeometryGeneration,
-    PixelGeometryWitness, RasterPromotionProfile,
+    AnsiColor, AnsiStyleTable, CommittedFrame, Engine, FramePipelineOptions, LayoutOverlay,
+    LayoutRect, LayoutViewport, PixelDimensions, PixelGeometry, PixelGeometryEvidence,
+    PixelGeometryGeneration, PixelGeometryWitness, RasterPromotionProfile,
 };
 use sytui_protocol::{
     BoundedText, CURRENT_PROTOCOL_REVISION, HostHandle, MAX_TEXT_BYTES, Mutation, MutationBatch,
@@ -366,4 +366,65 @@ fn opaque_dialogs_also_clear_underlay_on_the_cell_only_route() {
         );
         assert_eq!(open.graphics().placements(), []);
     }
+}
+
+const PAGE_TEXT: &str = "truecolor:c8643c";
+const PAGE_BACKGROUND: &str = "truecolor:204060";
+
+/// A page of text on a flat background under a modal scrim: a view with no radius, the shape
+/// a modal's translucent backdrop lowers to.
+fn page_under_scrim() -> Engine {
+    let (root, page, scrim) = (handle(1), handle(2), handle(SCRIM));
+    let mut mutations = vec![
+        Mutation::CreateRoot { handle: root },
+        Mutation::CreateView { handle: page, parent: root },
+        Mutation::CreateView { handle: scrim, parent: root },
+        label(page, &"X".repeat(usize::from(COLUMNS) * usize::from(ROWS))),
+        style(page, "foreground", text(PAGE_TEXT)),
+        style(root, "background", text(PAGE_BACKGROUND)),
+        style(scrim, "background", text("#00000080")),
+        Mutation::Append { parent: root, child: page },
+        Mutation::Append { parent: root, child: scrim },
+    ];
+    mutations.extend(size(root, i64::from(COLUMNS), i64::from(ROWS)));
+    mutations.extend(size(page, i64::from(COLUMNS), i64::from(ROWS)));
+    mutations.extend(size(scrim, 1, 1));
+    mutations.push(Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") });
+    let mut engine = Engine::new();
+    engine
+        .apply_batch(&MutationBatch::new(CURRENT_PROTOCOL_REVISION, mutations).expect("batch"))
+        .expect("scene");
+    engine
+}
+
+fn scrim_overlay() -> Vec<LayoutOverlay> {
+    let full = LayoutRect { x: 0, y: 0, width: u32::from(COLUMNS), height: u32::from(ROWS) };
+    vec![LayoutOverlay::rectangle(91, SCRIM, full, 2, false)]
+}
+
+/// Glyphs sit above every image, so the scrim image dims the cell backgrounds on its own and
+/// the cells fade only the glyph colour. The scrim used to be painted by the cells as well: they
+/// dimmed the backgrounds a second time and wiped the page text.
+#[test]
+fn a_scrim_dims_page_text_and_leaves_the_cell_backgrounds_to_its_image() {
+    let mut engine = page_under_scrim();
+    let closed = frame(&mut engine, Vec::new());
+    let open = frame(&mut engine, scrim_overlay());
+    assert_eq!(open.graphics().placements().len(), 1, "the scrim is one image");
+    let cell = |frame: &CommittedFrame| {
+        assert_eq!(frame.screen().text_at(4, 20), Some("X"), "the page text stays in the cells");
+        AnsiStyleTable::new().get(frame.screen().cell(4, 20).expect("cell").style())
+    };
+    let (before, after) = (cell(&closed), cell(&open));
+    assert_eq!(after.background, before.background, "the image dims the background, not the cell");
+    assert_eq!(
+        before.foreground,
+        AnsiColor::TrueColor { red: 0xc8, green: 0x64, blue: 0x3c },
+        "the closed page paints its own text colour"
+    );
+    assert_eq!(
+        after.foreground,
+        AnsiColor::TrueColor { red: 100, green: 50, blue: 30 },
+        "the glyph is dimmed by the scrim's alpha"
+    );
 }

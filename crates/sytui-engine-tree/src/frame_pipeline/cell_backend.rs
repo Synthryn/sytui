@@ -21,7 +21,8 @@ use crate::{
     AnsiColorDepth, CompositeClip, CompositeFrame, CornerRadii, CustomPaintCellFallback,
     CustomPaintFallback, GradientStop, GraphicsFramePlan, LayoutRect, NativeTextAnchor, PaintColor,
     PaintIR, PaintNode, PaintRect, PaintSurface, PaintTransform, PaletteColor, TextFrame,
-    TextLayoutOptions, TextRun, TextRunBuffer, TextStyle, UnicodeProfile, VisualLayer, compose,
+    TextLayoutOptions, TextRun, TextRunBuffer, TextStyle, UnicodeProfile, Veil, VisualLayer,
+    compose,
 };
 
 mod sample;
@@ -59,6 +60,13 @@ pub(super) fn raster_owned_orders(
             }
             PaintNode::Path(path) => path.is_drawable(),
             PaintNode::RoundedRect(_) | PaintNode::Gradient(_) => true,
+            // A flat translucent fill (a modal scrim) is an image over the cells it covers.
+            PaintNode::Rect(rect) => {
+                rect.border_edge.is_none()
+                    && rect.fill.alpha != 0
+                    && rect.fill.alpha != u8::MAX
+                    && graphics.has_raster_coverage(node.stacking().order)
+            }
             PaintNode::Image(image) => {
                 image.decoded.is_some() && graphics.has_raster_coverage(image.stacking.order)
             }
@@ -585,6 +593,26 @@ impl Lowering<'_> {
             |behind| rgb_background(behind, self.depth),
         );
         self.push_background(order, z_index, rect, style);
+    }
+
+    /// Fade the glyphs of the text cells painted before this translucent fill, which the
+    /// graphics layer draws as an image: images sit below glyphs, so the cells would stay bright.
+    fn push_veil(&mut self, order: u64, z_index: i32, rect: PaintRect, color: PaintColor) {
+        if self.depth == AnsiColorDepth::Monochrome {
+            return;
+        }
+        let veil = Veil {
+            bounds: layout_rect(rect),
+            color: (color.red, color.green, color.blue),
+            alpha: u8::MAX - color.alpha,
+            depth: self.depth,
+        };
+        self.surfaces.push(
+            PaintSurface::new(self.empty.clone(), layer_of(self.sidecar, order), order)
+                .with_z_index(z_index)
+                .with_origin(rect.x, rect.y)
+                .with_veil(veil),
+        );
     }
 
     fn push_background(&mut self, order: u64, z_index: i32, rect: PaintRect, style: TextStyle) {

@@ -63,6 +63,8 @@ impl Lowering<'_> {
                     |behind| rgb_background(behind, self.depth),
                 );
                 self.push_background(order, z_index, rect, style);
+            } else if scope.opaque_groups && color.alpha != 0 {
+                self.push_veil(order, z_index, rect, color);
             }
             return;
         }

@@ -27,10 +27,10 @@ use sytui_engine_frame::{
     CompositeClip, CompositeFrame, Fade, FrameDiagnostics, FramePaintSnapshot, FramePhase,
     FramePhaseTrace, FramePipelineError, FramePipelineOptions, FrameProducerInspection,
     FrameWarning, HitRegion, HitTestIndex, HitTestResult, MAX_SCREEN_MEMORY_BYTES, PaintSurface,
-    RasterCanvas, RasterClipShape, RenderCache, RenderCacheKey, RenderCacheStats, VisualLayer,
-    clip_mask, compact_color, compact_palette_style, compact_reverse_style, compact_rgb_style,
-    compact_style_from_parts, compose, finish_frame, property_text, shadow_effect_bounds,
-    truecolor_rgba,
+    RasterCanvas, RasterClipShape, RenderCache, RenderCacheKey, RenderCacheStats, Veil,
+    VisualLayer, clip_mask, compact_color, compact_palette_style, compact_reverse_style,
+    compact_rgb_style, compact_style_from_parts, compose, finish_frame, property_text,
+    shadow_effect_bounds, truecolor_rgba,
 };
 #[cfg(test)]
 use sytui_engine_graphics::*;
