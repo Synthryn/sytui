@@ -284,8 +284,32 @@ Development diagnostics come from the runtime itself: set `SYTUI_LOG` (or the
 `logging` config setting) to log, `SYTUI_PROFILE=1` to record per-frame
 profiles, and `strictUtilities: true` to turn a dropped utility class into an
 error. A failed run rejects `waitUntilExit()` with a typed `SytuiError`; format
-it with `formatSytuiError`. Profile output and the diagnostics overlay are
-documented in the [facade README](../README.md#profiling).
+it with `formatSytuiError`.
+
+### Profiling
+
+`SYTUI_PROFILE=1` (or `run(app, { profile: true })`, or
+`profile: { budgetMs, overlayKey, file }`) turns on developer profiling.
+`SYTUI_PROFILE=file=<path>` also picks the output file (default: the `SYTUI_LOG`
+file, else `sytui-<pid>.jsonl` in `$XDG_STATE_HOME/sytui`, or
+`~/Library/Logs/sytui` on macOS and `~/.local/state/sytui` elsewhere). Off,
+nothing is installed: no React `Profiler`, no timer, no log line.
+
+- `sytui.profile.frame` (one JSONL record per frame): `trigger`
+  (`key`/`pointer`/`resize`/`state`), `total_ms` (input to applied native
+  commit), `js_ms`, `render_ms`, `react_render_ms`, `react_commits`, `components`
+  (top by self ms: `name`, `renders`, `self_ms`; self times need a development
+  React build), `ops`, `nodes`, `encoded_bytes` and `native` (the
+  completion-receipt stages: apply, style, layout, composition, damage, output,
+  receipt, scheduling). `output_bytes` is `null` until the native receipt
+  reports it.
+- `sytui.profile.slow` (warn) when a frame exceeds `budgetMs` (default 16),
+  naming its top components and op counts.
+- On exit, after the terminal is restored, `sytui.profile.summary` (p50/p95/max
+  frame ms, slowest components, idle CPU %) goes to the log and stderr.
+- `f12` (`overlayKey`, any chord such as `ctrl+shift+p`) toggles a corner box
+  with the last frame, p95 and FPS. The key is consumed; the box refreshes on a
+  250 ms timer that runs only while it is shown.
 
 ## Accessibility
 
