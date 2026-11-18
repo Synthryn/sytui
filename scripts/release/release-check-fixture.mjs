@@ -294,9 +294,9 @@ function writeFixtureComponentManifests({
   );
 }
 
-export function writeTrustedRustupFixture(fixture, cargoOutput = "cargo 1.97.0 (fixture)\n") {
+export function writeTrustedRustupFixture(fixture, cargoOutput = "cargo 1.100.0 (fixture)\n") {
   const target = hostTarget();
-  const channel = "1.97.0";
+  const channel = "1.100.0";
   const rustupHome = join(fixture, ".rustup");
   const toolchainDirectory = join(rustupHome, "toolchains", `${channel}-${target}`);
   const binDirectory = join(toolchainDirectory, "bin");
@@ -343,13 +343,13 @@ if (args[0] === "metadata") {
     `#!${process.execPath}
 import { resolve } from "node:path";
 const args = process.argv.slice(2);
-process.stdout.write(args[0] === "--print" && args[1] === "sysroot" ? resolve(import.meta.dirname, "..") + "\\n" : "rustc 1.97.0 (fixture)\\n");
+process.stdout.write(args[0] === "--print" && args[1] === "sysroot" ? resolve(import.meta.dirname, "..") + "\\n" : "rustc 1.100.0 (fixture)\\n");
 `,
   );
   for (const executable of [rustdoc, cargoFmt, rustfmt, cargoClippy, clippyDriver]) {
     writeFileSync(
       executable,
-      `#!${process.execPath}\nprocess.stdout.write(${JSON.stringify(`${executable.split("/").at(-1)} 1.97.0 (fixture)\n`)});\n`,
+      `#!${process.execPath}\nprocess.stdout.write(${JSON.stringify(`${executable.split("/").at(-1)} 1.100.0 (fixture)\n`)});\n`,
     );
   }
   writeFileSync(rustcDriver, "rustc driver fixture\n");
