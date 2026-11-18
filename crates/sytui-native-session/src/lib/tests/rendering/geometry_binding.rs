@@ -170,77 +170,79 @@ pub(super) fn committed_scroll_area_emits_generation_bound_anchor_with_applied_w
     assert_eq!(geometry.witness.rows, 2);
 }
 
+/// Two overlapping rectangle overlays: 100 over node 1, and 101 as a backdrop over node 2.
+fn modal_overlay_context() -> crate::NativeCommitContext {
+    crate::NativeCommitContext {
+        session_generation: String::from("9"),
+        scene_revision: String::from("4"),
+        root_epoch: String::from("2"),
+        columns: 80,
+        rows: 24,
+        frame: None,
+        unicode_profile: None,
+        style_states: None,
+        target_bindings: Some(vec![
+            crate::NativeTargetBinding {
+                public_node: String::from("9001"),
+                native_node: String::from("1"),
+                generation: String::from("1"),
+            },
+            crate::NativeTargetBinding {
+                public_node: String::from("9002"),
+                native_node: String::from("2"),
+                generation: String::from("1"),
+            },
+        ]),
+        overlays: Some(vec![
+            crate::NativeOverlay {
+                kind: String::from("rectangle"),
+                id: String::from("100"),
+                owner: String::from("1"),
+                x: 0,
+                y: 0,
+                width: Some(8),
+                height: Some(4),
+                z_index: 2,
+                clip_to_owner: Some(false),
+                retained_root: None,
+                backdrop: Some(false),
+            },
+            crate::NativeOverlay {
+                kind: String::from("rectangle"),
+                id: String::from("101"),
+                owner: String::from("2"),
+                x: 0,
+                y: 0,
+                width: Some(8),
+                height: Some(4),
+                z_index: 2,
+                clip_to_owner: Some(false),
+                retained_root: None,
+                backdrop: Some(true),
+            },
+        ]),
+        color_depth: None,
+        no_color: None,
+        profile: None,
+        capability_snapshot: None,
+        reduced_motion: None,
+        modes: None,
+        full_frame: None,
+        recovery_of_transaction: None,
+        reveal_focus: None,
+        scroll: None,
+        dark: None,
+        hover_capable: None,
+        selection: None,
+        delta: None,
+    }
+}
+
 #[test]
 pub(super) fn applied_geometry_binds_modal_scope_to_native_hit_targets() {
     let session = NativeSession::with_event_limit(2);
     session
-        .commit_with_context_handle(
-            &interactive_root_batch(1),
-            crate::NativeCommitContext {
-                session_generation: String::from("9"),
-                scene_revision: String::from("4"),
-                root_epoch: String::from("2"),
-                columns: 80,
-                rows: 24,
-                frame: None,
-                unicode_profile: None,
-                style_states: None,
-                target_bindings: Some(vec![
-                    crate::NativeTargetBinding {
-                        public_node: String::from("9001"),
-                        native_node: String::from("1"),
-                        generation: String::from("1"),
-                    },
-                    crate::NativeTargetBinding {
-                        public_node: String::from("9002"),
-                        native_node: String::from("2"),
-                        generation: String::from("1"),
-                    },
-                ]),
-                overlays: Some(vec![
-                    crate::NativeOverlay {
-                        kind: String::from("rectangle"),
-                        id: String::from("100"),
-                        owner: String::from("1"),
-                        x: 0,
-                        y: 0,
-                        width: Some(8),
-                        height: Some(4),
-                        z_index: 2,
-                        clip_to_owner: Some(false),
-                        retained_root: None,
-                        backdrop: Some(false),
-                    },
-                    crate::NativeOverlay {
-                        kind: String::from("rectangle"),
-                        id: String::from("101"),
-                        owner: String::from("2"),
-                        x: 0,
-                        y: 0,
-                        width: Some(8),
-                        height: Some(4),
-                        z_index: 2,
-                        clip_to_owner: Some(false),
-                        retained_root: None,
-                        backdrop: Some(true),
-                    },
-                ]),
-                color_depth: None,
-                no_color: None,
-                profile: None,
-                capability_snapshot: None,
-                reduced_motion: None,
-                modes: None,
-                full_frame: None,
-                recovery_of_transaction: None,
-                reveal_focus: None,
-                scroll: None,
-                dark: None,
-                hover_capable: None,
-                selection: None,
-                delta: None,
-            },
-        )
+        .commit_with_context_handle(&interactive_root_batch(1), modal_overlay_context())
         .expect("modal contextual commit accepted");
     let events = drain_ready_events(&session, 1);
     let applied = events[0].applied.as_ref().expect("applied modal witness");

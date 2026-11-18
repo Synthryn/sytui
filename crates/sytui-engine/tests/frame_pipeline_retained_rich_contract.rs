@@ -352,11 +352,11 @@ fn retained_commit_derives_graphics_from_the_current_layout() {
     assert!(!updated.graphics().damage().is_empty());
 }
 
-#[test]
-fn retained_rich_paint_without_text_reaches_bounded_raster_and_stable_cells() {
+/// A 4x2 panel with a translucent gradient, a shadow, a radius and half opacity.
+fn rich_panel_batch() -> MutationBatch {
     let root = handle(1);
     let panel = handle(2);
-    let batch = MutationBatch::new(
+    MutationBatch::new(
         CURRENT_PROTOCOL_REVISION,
         vec![
             Mutation::CreateRoot { handle: root },
@@ -401,7 +401,12 @@ fn retained_rich_paint_without_text_reaches_bounded_raster_and_stable_cells() {
             Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") },
         ],
     )
-    .expect("rich paint batch");
+    .expect("rich paint batch")
+}
+
+#[test]
+fn retained_rich_paint_without_text_reaches_bounded_raster_and_stable_cells() {
+    let batch = rich_panel_batch();
 
     let mut graphics_engine = Engine::new();
     graphics_engine.apply_batch(&batch).expect("rich paint batch applies");

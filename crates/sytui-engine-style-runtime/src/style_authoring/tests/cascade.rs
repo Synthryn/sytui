@@ -256,12 +256,9 @@ fn scalar_names_and_rich_theme_colors_keep_distinct_source_semantics() {
     assert_eq!(tiny.held, 0);
 }
 
-#[test]
-fn typed_component_and_inline_patches_share_cascade_and_retained_projection() {
-    use crate::{
-        RichStyleBudget, StyleCascade, StyleCascadeInput, StyleCascadeLayer, StyleColorDepth,
-    };
-    let component = record(vec![
+/// The component recipe patch of the shared-cascade test.
+fn mixed_component_patch() -> Vec<u8> {
+    record(vec![
         (
             "layout",
             record(vec![
@@ -284,8 +281,12 @@ fn typed_component_and_inline_patches_share_cascade_and_retained_projection() {
             ]),
         ),
         ("interaction", record(vec![("disabled", vec![2]), ("pointerEvents", text("auto"))])),
-    ]);
-    let inline = record(vec![
+    ])
+}
+
+/// The inline patch of the shared-cascade test; it overrides part of the component patch.
+fn mixed_inline_patch() -> Vec<u8> {
+    record(vec![
         (
             "layout",
             record(vec![
@@ -305,7 +306,63 @@ fn typed_component_and_inline_patches_share_cascade_and_retained_projection() {
             ]),
         ),
         ("interaction", record(vec![("disabled", vec![1]), ("focusable", vec![2])])),
-    ]);
+    ])
+}
+
+/// The retained values the shared-cascade test expects.
+fn assert_mixed_retained(
+    retained: &std::collections::BTreeMap<String, sytui_protocol::PropertyValue>,
+) {
+    for (name, expected) in [
+        ("padding", 1),
+        ("padding-top", 4),
+        ("padding-left", 1),
+        ("borderWidth", 2),
+        ("borderTopWidth", 0),
+        ("borderLeftWidth", 5),
+        ("opacity", 128),
+    ] {
+        assert_eq!(
+            retained.get(name),
+            Some(&sytui_protocol::PropertyValue::Integer(expected)),
+            "{name}"
+        );
+    }
+    for (name, expected) in [
+        ("overflow", "scroll"),
+        ("overflowX", "scroll"),
+        ("overflowY", "scroll"),
+        ("pointerEvents", "auto"),
+        ("emphasis", ""),
+        ("foreground", "blue"),
+        ("background", "transparent"),
+    ] {
+        let Some(sytui_protocol::PropertyValue::Text(value)) = retained.get(name) else {
+            panic!("missing {name}");
+        };
+        assert_eq!(value.as_str(), expected, "{name}");
+    }
+    assert_eq!(retained.get("disabled"), Some(&sytui_protocol::PropertyValue::Bool(false)));
+    assert_eq!(retained.get("focusable"), Some(&sytui_protocol::PropertyValue::Bool(true)));
+    assert_eq!(
+        retained.get("borderWidthsExplicit"),
+        Some(&sytui_protocol::PropertyValue::Bool(true))
+    );
+    let Some(sytui_protocol::PropertyValue::Gradient(Some(gradient))) = retained.get("gradient")
+    else {
+        panic!("gradient");
+    };
+    assert_eq!(gradient.stops()[0].color(), sytui_protocol::StylePaintColor::Ansi16(1));
+    assert_eq!(gradient.stops()[1].color(), sytui_protocol::StylePaintColor::Ansi16(7));
+}
+
+#[test]
+fn typed_component_and_inline_patches_share_cascade_and_retained_projection() {
+    use crate::{
+        RichStyleBudget, StyleCascade, StyleCascadeInput, StyleCascadeLayer, StyleColorDepth,
+    };
+    let component = mixed_component_patch();
+    let inline = mixed_inline_patch();
     let bytes = root_packet(1, record(vec![("componentVariant", component), ("style", inline)]));
     let source = decode_style_authoring(&bytes).expect("source");
     let mut node = super::super::node::Node::read(&source).expect("node");
@@ -356,47 +413,7 @@ fn typed_component_and_inline_patches_share_cascade_and_retained_projection() {
             StyleColorDepth::TrueColor,
         )
         .expect("retained");
-    for (name, expected) in [
-        ("padding", 1),
-        ("padding-top", 4),
-        ("padding-left", 1),
-        ("borderWidth", 2),
-        ("borderTopWidth", 0),
-        ("borderLeftWidth", 5),
-        ("opacity", 128),
-    ] {
-        assert_eq!(
-            retained.get(name),
-            Some(&sytui_protocol::PropertyValue::Integer(expected)),
-            "{name}"
-        );
-    }
-    for (name, expected) in [
-        ("overflow", "scroll"),
-        ("overflowX", "scroll"),
-        ("overflowY", "scroll"),
-        ("pointerEvents", "auto"),
-        ("emphasis", ""),
-        ("foreground", "blue"),
-        ("background", "transparent"),
-    ] {
-        let Some(sytui_protocol::PropertyValue::Text(value)) = retained.get(name) else {
-            panic!("missing {name}");
-        };
-        assert_eq!(value.as_str(), expected, "{name}");
-    }
-    assert_eq!(retained.get("disabled"), Some(&sytui_protocol::PropertyValue::Bool(false)));
-    assert_eq!(retained.get("focusable"), Some(&sytui_protocol::PropertyValue::Bool(true)));
-    assert_eq!(
-        retained.get("borderWidthsExplicit"),
-        Some(&sytui_protocol::PropertyValue::Bool(true))
-    );
-    let Some(sytui_protocol::PropertyValue::Gradient(Some(gradient))) = retained.get("gradient")
-    else {
-        panic!("gradient");
-    };
-    assert_eq!(gradient.stops()[0].color(), sytui_protocol::StylePaintColor::Ansi16(1));
-    assert_eq!(gradient.stops()[1].color(), sytui_protocol::StylePaintColor::Ansi16(7));
+    assert_mixed_retained(&retained);
     drop(retained);
     drop(style);
     drop(computed);
@@ -406,13 +423,12 @@ fn typed_component_and_inline_patches_share_cascade_and_retained_projection() {
     assert_eq!(quota.held, 0);
 }
 
-#[test]
-fn all_matching_recipe_variants_compact_before_component_and_inline_layers() {
-    use crate::{
-        LayoutLength, RichStyleBudget, StyleCacheContext, StyleCascade, StyleCascadeInput,
-        StyleCascadeLayer, StyleColorDepth, StyleLocalStateKey, StyleValue,
-    };
-    let width = |value| record(vec![("kind", text("cells")), ("value", number(value))]);
+fn cells(value: f64) -> Vec<u8> {
+    record(vec![("kind", text("cells")), ("value", number(value))])
+}
+
+/// A `panel` recipe with 257 focus variants and a compound variant, all under one condition.
+fn panel_recipe_theme() -> Vec<u8> {
     let when = record(vec![
         ("state", record(vec![("focus", vec![1])])),
         ("conditions", list(&[text("on")])),
@@ -423,7 +439,7 @@ fn all_matching_recipe_variants_compact_before_component_and_inline_layers() {
             "style",
             record(vec![(
                 "layout",
-                record(vec![("width", width(2.0)), ("paddingTop", number(2.0))]),
+                record(vec![("width", cells(2.0)), ("paddingTop", number(2.0))]),
             )]),
         ),
     ]);
@@ -434,7 +450,7 @@ fn all_matching_recipe_variants_compact_before_component_and_inline_layers() {
             "style",
             record(vec![(
                 "layout",
-                record(vec![("width", width(7.0)), ("paddingTop", number(7.0))]),
+                record(vec![("width", cells(7.0)), ("paddingTop", number(7.0))]),
             )]),
         ),
     ]));
@@ -442,20 +458,29 @@ fn all_matching_recipe_variants_compact_before_component_and_inline_layers() {
         ("when", when),
         (
             "style",
-            record(vec![("layout", record(vec![("width", width(9.0)), ("height", width(4.0))]))]),
+            record(vec![("layout", record(vec![("width", cells(9.0)), ("height", cells(4.0))]))]),
         ),
     ]);
-    let bytes = theme_packet(vec![(
+    theme_packet(vec![(
         "recipes",
         record(vec![(
             "panel",
             record(vec![
-                ("base", record(vec![("layout", record(vec![("width", width(1.0))]))])),
+                ("base", record(vec![("layout", record(vec![("width", cells(1.0))]))])),
                 ("variants", list(&variants)),
                 ("compoundVariants", list(&[compound])),
             ]),
         )]),
-    )]);
+    )])
+}
+
+#[test]
+fn all_matching_recipe_variants_compact_before_component_and_inline_layers() {
+    use crate::{
+        LayoutLength, RichStyleBudget, StyleCacheContext, StyleCascade, StyleCascadeInput,
+        StyleCascadeLayer, StyleColorDepth, StyleLocalStateKey, StyleValue,
+    };
+    let bytes = panel_recipe_theme();
     let source = decode_style_authoring(&bytes).expect("theme packet");
     let theme = super::super::theme::Theme::read(&source).expect("recipe theme");
     let catalog = crate::canonical_style_catalog().expect("catalogue");
@@ -473,12 +498,12 @@ fn all_matching_recipe_variants_compact_before_component_and_inline_layers() {
                 "componentVariant",
                 record(vec![(
                     "layout",
-                    record(vec![("width", width(11.0)), ("paddingTop", number(11.0))]),
+                    record(vec![("width", cells(11.0)), ("paddingTop", number(11.0))]),
                 )]),
             ));
         }
         if inline {
-            fields.push(("style", record(vec![("layout", record(vec![("width", width(13.0))]))])));
+            fields.push(("style", record(vec![("layout", record(vec![("width", cells(13.0))]))])));
         }
         let node_bytes = root_packet(1, record(fields));
         let node_source = decode_style_authoring(&node_bytes).expect("node source");

@@ -305,12 +305,8 @@ fn canonical_registry_facade_contains_the_same_rows() {
     assert_eq!(registry.entries().len(), STYLE_CATALOG_ENTRY_COUNT);
 }
 
-/// Explicit artifact writer sharing the conformance test's serializers.
-#[test]
-#[ignore = "artifact generator; run explicitly after a catalog revision"]
-fn regenerate_catalog_artifacts() {
-    let catalog = StyleCatalog::try_canonical().expect("catalog");
-    let mut document = JsonParser::new(MANIFEST).parse();
+/// Rewrite the revision, entry and inventory sections of the manifest from the catalog.
+fn insert_catalog_sections(document: &mut JsonValue, catalog: &StyleCatalog) {
     let root = document.as_object_mut_for_test();
     root.insert(
         "revision".to_owned(),
@@ -378,6 +374,15 @@ fn regenerate_catalog_artifacts() {
             },
         )),
     );
+}
+
+/// Explicit artifact writer sharing the conformance test's serializers.
+#[test]
+#[ignore = "artifact generator; run explicitly after a catalog revision"]
+fn regenerate_catalog_artifacts() {
+    let catalog = StyleCatalog::try_canonical().expect("catalog");
+    let mut document = JsonParser::new(MANIFEST).parse();
+    insert_catalog_sections(&mut document, &catalog);
     let digest = sha256_hex(canonical_json(&manifest_digest_payload(&document)).as_bytes());
     let metadata = catalog
         .frontend_metadata()
@@ -420,6 +425,64 @@ fn regenerate_catalog_artifacts() {
         .expect("digest write");
 }
 
+/// Check one palette-context vector whose variant carries a gradient or shadow value.
+fn check_rich_context_vector(vector: &BTreeMap<String, JsonValue>) {
+    let gradient = manifest_string(vector, "id") == "gradient-context";
+    let value = if gradient {
+        StyleValue::Gradient(Some(
+            crate::StyleGradient::try_new(vec![
+                crate::StyleGradientStop::try_new(
+                    0,
+                    crate::StylePaintColor::Semantic(crate::StyleSemanticColor::Ansi16(12)),
+                )
+                .expect("palette stop"),
+                crate::StyleGradientStop::try_new(
+                    0,
+                    crate::StylePaintColor::Semantic(crate::StyleSemanticColor::Token(
+                        "brand".to_owned(),
+                    )),
+                )
+                .expect("token stop"),
+                crate::StyleGradientStop::try_new(
+                    10000,
+                    crate::StylePaintColor::Rgba(crate::PaintColor::rgba(1, 2, 3, 128)),
+                )
+                .expect("alpha stop"),
+            ])
+            .expect("gradient"),
+        ))
+    } else {
+        StyleValue::Shadow(Some(
+            crate::StyleShadow::try_new(
+                crate::PaintPoint::new(-32768, 32768),
+                32768,
+                0,
+                crate::StylePaintColor::Semantic(crate::StyleSemanticColor::Ansi256(200)),
+            )
+            .expect("shadow"),
+        ))
+    };
+    let property =
+        StylePropertyId::new(if gradient { 139 } else { 141 }).expect("property");
+    let variant = crate::StyleVariantDefinition::context("palette", property, value);
+    let mut expected =
+        crate::StyleExtensionRegistry::new("plugin.palette", Revision::new(0, 3))
+            .expect("registry");
+    expected.register_variant(variant.clone()).expect("rich context");
+    let bytes = decode_hex(manifest_string(vector, "hex"));
+    assert_eq!(expected.canonical_bytes().expect("encoding"), bytes);
+    assert_eq!(
+        crate::StyleExtensionRegistry::from_bytes(&bytes).expect("decoding"),
+        expected
+    );
+    let mut old = bytes;
+    old[6] = 2;
+    crate::StyleExtensionRegistry::from_bytes(&old).unwrap_err();
+    let mut old = crate::StyleExtensionRegistry::new("plugin.palette", Revision::new(0, 2))
+        .expect("old registry");
+    assert!(old.register_variant(variant).is_err());
+}
+
 #[test]
 fn extension_manifest_matches_versioned_palette_and_rich_grammar() {
     let document =
@@ -459,60 +522,7 @@ fn extension_manifest_matches_versioned_palette_and_rich_grammar() {
     for vector in vectors {
         let vector = manifest_object(vector, "extension vector");
         if matches!(manifest_string(vector, "id"), "gradient-context" | "shadow-context") {
-            let gradient = manifest_string(vector, "id") == "gradient-context";
-            let value = if gradient {
-                StyleValue::Gradient(Some(
-                    crate::StyleGradient::try_new(vec![
-                        crate::StyleGradientStop::try_new(
-                            0,
-                            crate::StylePaintColor::Semantic(crate::StyleSemanticColor::Ansi16(12)),
-                        )
-                        .expect("palette stop"),
-                        crate::StyleGradientStop::try_new(
-                            0,
-                            crate::StylePaintColor::Semantic(crate::StyleSemanticColor::Token(
-                                "brand".to_owned(),
-                            )),
-                        )
-                        .expect("token stop"),
-                        crate::StyleGradientStop::try_new(
-                            10000,
-                            crate::StylePaintColor::Rgba(crate::PaintColor::rgba(1, 2, 3, 128)),
-                        )
-                        .expect("alpha stop"),
-                    ])
-                    .expect("gradient"),
-                ))
-            } else {
-                StyleValue::Shadow(Some(
-                    crate::StyleShadow::try_new(
-                        crate::PaintPoint::new(-32768, 32768),
-                        32768,
-                        0,
-                        crate::StylePaintColor::Semantic(crate::StyleSemanticColor::Ansi256(200)),
-                    )
-                    .expect("shadow"),
-                ))
-            };
-            let property =
-                StylePropertyId::new(if gradient { 139 } else { 141 }).expect("property");
-            let variant = crate::StyleVariantDefinition::context("palette", property, value);
-            let mut expected =
-                crate::StyleExtensionRegistry::new("plugin.palette", Revision::new(0, 3))
-                    .expect("registry");
-            expected.register_variant(variant.clone()).expect("rich context");
-            let bytes = decode_hex(manifest_string(vector, "hex"));
-            assert_eq!(expected.canonical_bytes().expect("encoding"), bytes);
-            assert_eq!(
-                crate::StyleExtensionRegistry::from_bytes(&bytes).expect("decoding"),
-                expected
-            );
-            let mut old = bytes;
-            old[6] = 2;
-            crate::StyleExtensionRegistry::from_bytes(&old).unwrap_err();
-            let mut old = crate::StyleExtensionRegistry::new("plugin.palette", Revision::new(0, 2))
-                .expect("old registry");
-            assert!(old.register_variant(variant).is_err());
+            check_rich_context_vector(vector);
             continue;
         }
         let (revision, color) = match manifest_string(vector, "id") {

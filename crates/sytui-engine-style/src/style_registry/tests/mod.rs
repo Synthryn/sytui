@@ -549,6 +549,38 @@ fn hex(bytes: &[u8]) -> String {
     })
 }
 
+fn golden_gradient() -> StyleValue {
+    StyleValue::Gradient(Some(
+        StyleGradient::try_new(vec![
+            StyleGradientStop::try_new(0, StyleSemanticColor::TerminalDefault.into())
+                .expect("default"),
+            StyleGradientStop::try_new(
+                0,
+                StyleSemanticColor::token("accent").expect("token").into(),
+            )
+            .expect("themed"),
+            StyleGradientStop::try_new(10_000, PaintColor::rgba(1, 2, 3, 4).into()).expect("rgba"),
+            StyleGradientStop::try_new(10_000, StyleSemanticColor::Ansi16(12).into())
+                .expect("ansi16"),
+            StyleGradientStop::try_new(10_000, StyleSemanticColor::Ansi256(200).into())
+                .expect("ansi256"),
+        ])
+        .expect("gradient"),
+    ))
+}
+
+fn golden_shadow() -> StyleValue {
+    StyleValue::Shadow(Some(
+        StyleShadow::try_new(
+            crate::PaintPoint::new(-1, 2),
+            3,
+            4,
+            StyleSemanticColor::token("shade").expect("token").into(),
+        )
+        .expect("shadow"),
+    ))
+}
+
 fn golden_registry() -> StyleRegistry {
     let extension_id = STYLE_PROPERTY_ID_EXTENSION_MIN + 1;
     StyleRegistry::new(
@@ -609,43 +641,8 @@ fn golden_registry() -> StyleRegistry {
                 StyleValueType::SemanticColor,
                 StyleValue::SemanticColor(StyleSemanticColor::token("accent").expect("token")),
             ),
-            core_entry(
-                11,
-                "gradient",
-                StyleValueType::Gradient,
-                StyleValue::Gradient(Some(
-                    StyleGradient::try_new(vec![
-                        StyleGradientStop::try_new(0, StyleSemanticColor::TerminalDefault.into())
-                            .expect("default"),
-                        StyleGradientStop::try_new(
-                            0,
-                            StyleSemanticColor::token("accent").expect("token").into(),
-                        )
-                        .expect("themed"),
-                        StyleGradientStop::try_new(10_000, PaintColor::rgba(1, 2, 3, 4).into())
-                            .expect("rgba"),
-                        StyleGradientStop::try_new(10_000, StyleSemanticColor::Ansi16(12).into())
-                            .expect("ansi16"),
-                        StyleGradientStop::try_new(10_000, StyleSemanticColor::Ansi256(200).into())
-                            .expect("ansi256"),
-                    ])
-                    .expect("gradient"),
-                )),
-            ),
-            core_entry(
-                12,
-                "shadow",
-                StyleValueType::Shadow,
-                StyleValue::Shadow(Some(
-                    StyleShadow::try_new(
-                        crate::PaintPoint::new(-1, 2),
-                        3,
-                        4,
-                        StyleSemanticColor::token("shade").expect("token").into(),
-                    )
-                    .expect("shadow"),
-                )),
-            ),
+            core_entry(11, "gradient", StyleValueType::Gradient, golden_gradient()),
+            core_entry(12, "shadow", StyleValueType::Shadow, golden_shadow()),
             core_entry(13, "gradient-none", StyleValueType::Gradient, StyleValue::Gradient(None)),
             core_entry(14, "shadow-none", StyleValueType::Shadow, StyleValue::Shadow(None)),
             StyleRegistryEntry::new(
