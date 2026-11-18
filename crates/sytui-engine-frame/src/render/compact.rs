@@ -115,19 +115,38 @@ pub(crate) fn fade_compact_style(
     depth: AnsiColorDepth,
     background: bool,
 ) -> TextStyle {
-    let Some(ansi) = compact_style(style.id()) else { return style };
-    let fade = |color: AnsiColor| match color {
+    blend_compact_style(style, backdrop, alpha, depth, |color| {
+        if background { blend_color(color, backdrop, alpha, depth) } else { CompactColor::Default }
+    })
+}
+
+/// Blend only a compact style's foreground toward `backdrop`, as a translucent veil drawn
+/// over the glyph composites it. The background stays: the veil's image above the cell
+/// already covers it.
+pub(crate) fn veil_compact_style(
+    style: TextStyle,
+    backdrop: (u8, u8, u8),
+    alpha: u8,
+    depth: AnsiColorDepth,
+) -> TextStyle {
+    blend_compact_style(style, backdrop, alpha, depth, |color| match color {
         AnsiColor::Default => CompactColor::Default,
-        AnsiColor::Ansi16(index) | AnsiColor::Ansi256(index) => {
-            let (red, green, blue) = crate::style_color::ansi256_rgb(index);
-            faded_color((red, green, blue), backdrop, alpha, depth)
-        }
-        AnsiColor::TrueColor { red, green, blue } => {
-            faded_color((red, green, blue), backdrop, alpha, depth)
-        }
-    };
-    let foreground = fade(ansi.foreground);
-    let background = if background { fade(ansi.background) } else { CompactColor::Default };
+        AnsiColor::Ansi16(index) => CompactColor::Ansi16(index),
+        AnsiColor::Ansi256(index) => CompactColor::Ansi256(index),
+        AnsiColor::TrueColor { red, green, blue } => CompactColor::TrueColor { red, green, blue },
+    })
+}
+
+fn blend_compact_style(
+    style: TextStyle,
+    backdrop: (u8, u8, u8),
+    alpha: u8,
+    depth: AnsiColorDepth,
+    background: impl FnOnce(AnsiColor) -> CompactColor,
+) -> TextStyle {
+    let Some(ansi) = compact_style(style.id()) else { return style };
+    let foreground = blend_color(ansi.foreground, backdrop, alpha, depth);
+    let background_field = background(ansi.background);
     if foreground.is_default() && ansi.background == AnsiColor::Default {
         return style;
     }
@@ -136,8 +155,26 @@ pub(crate) fn fade_compact_style(
         COMPACT_STYLE_MARKER
             | attributes
             | (compact_color_field(foreground) << COMPACT_FOREGROUND_SHIFT)
-            | (compact_color_field(background) << COMPACT_BACKGROUND_SHIFT),
+            | (compact_color_field(background_field) << COMPACT_BACKGROUND_SHIFT),
     )
+}
+
+fn blend_color(
+    color: AnsiColor,
+    backdrop: (u8, u8, u8),
+    alpha: u8,
+    depth: AnsiColorDepth,
+) -> CompactColor {
+    match color {
+        AnsiColor::Default => CompactColor::Default,
+        AnsiColor::Ansi16(index) | AnsiColor::Ansi256(index) => {
+            let (red, green, blue) = crate::style_color::ansi256_rgb(index);
+            faded_color((red, green, blue), backdrop, alpha, depth)
+        }
+        AnsiColor::TrueColor { red, green, blue } => {
+            faded_color((red, green, blue), backdrop, alpha, depth)
+        }
+    }
 }
 
 fn faded_color(

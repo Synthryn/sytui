@@ -61,7 +61,7 @@ pub use screen::{
 
 // Sibling seam, not re-exported by `sytui-engine`.
 pub use committed_frame::{FramePaintSnapshot, finish_frame};
-pub use compositor::Fade;
+pub use compositor::{Fade, Veil};
 pub use frame_trace::FrameDiagnostics;
 pub use raster::{RasterCanvas, RasterClipShape, clip_mask, shadow_effect_bounds};
 pub use render::{

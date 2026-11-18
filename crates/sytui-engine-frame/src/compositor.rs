@@ -80,6 +80,35 @@ pub struct PaintSurface {
     inverse_hidden: bool,
     concealed: bool,
     fade: Option<Fade>,
+    veil: Option<Veil>,
+}
+
+/// A translucent colour over a box that the graphics layer draws as an image.
+///
+/// The image covers the cell backgrounds beneath it but glyphs stay above every image, so the
+/// veil fades the foreground of the text cells under it, in the surfaces painted before it.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Veil {
+    /// The cells the veil covers.
+    pub bounds: LayoutRect,
+    /// The colour of the veil.
+    pub color: (u8, u8, u8),
+    /// How much of the glyph colour shows through, `0..=255`.
+    pub alpha: u8,
+    /// The color depth the faded colors are quantized to.
+    pub depth: crate::AnsiColorDepth,
+}
+
+impl Veil {
+    pub(crate) fn covers(&self, row: usize, column: usize) -> bool {
+        let (Ok(row), Ok(column)) = (i64::try_from(row), i64::try_from(column)) else {
+            return false;
+        };
+        (i64::from(self.bounds.y)..i64::from(self.bounds.y) + i64::from(self.bounds.height))
+            .contains(&row)
+            && (i64::from(self.bounds.x)..i64::from(self.bounds.x) + i64::from(self.bounds.width))
+                .contains(&column)
+    }
 }
 
 /// Group opacity applied to a surface's own text colors.
@@ -115,6 +144,7 @@ impl PaintSurface {
             inverse_hidden: false,
             concealed: false,
             fade: None,
+            veil: None,
         }
     }
 
@@ -265,6 +295,13 @@ impl PaintSurface {
     #[must_use]
     pub const fn with_fade(mut self, fade: Fade) -> Self {
         self.fade = Some(fade);
+        self
+    }
+
+    /// Make this surface a veil over the text cells of the surfaces painted before it.
+    #[must_use]
+    pub const fn with_veil(mut self, veil: Veil) -> Self {
+        self.veil = Some(veil);
         self
     }
 
@@ -429,10 +466,15 @@ pub fn compose(
         (surface.layer().rank(), surface.z_index(), surface.paint_order(), *index)
     });
 
+    let veils: Vec<(usize, Veil)> = order
+        .iter()
+        .enumerate()
+        .filter_map(|(position, index)| surfaces[*index].veil.map(|veil| (position, veil)))
+        .collect();
     let mut cursor = None;
-    for index in order {
+    for (position, index) in order.into_iter().enumerate() {
         let surface = &surfaces[index];
-        if surface.is_empty() && surface.background.is_none() {
+        if surface.veil.is_some() || (surface.is_empty() && surface.background.is_none()) {
             continue;
         }
         if !surface.is_positioned()
@@ -456,7 +498,9 @@ pub fn compose(
         if surface.is_empty() {
             continue;
         }
-        composite_surface_spans(&mut screen, surface, columns, rows)?;
+        let above: Vec<Veil> =
+            veils.iter().filter(|(at, _)| *at > position).map(|(_, veil)| *veil).collect();
+        composite_surface_spans(&mut screen, surface, (columns, rows), &above)?;
         if let Some(translated) = surface_cursor_location(surface, columns, rows) {
             cursor = Some(translated);
         }
@@ -467,8 +511,8 @@ pub fn compose(
 fn composite_surface_spans(
     screen: &mut ScreenBuffer,
     surface: &PaintSurface,
-    columns: usize,
-    rows: usize,
+    (columns, rows): (usize, usize),
+    veils: &[Veil],
 ) -> Result<(), CompositorError> {
     for span in surface.frame().spans() {
         let Some(row) = translated_coordinate(span.row(), surface.origin().1) else {
@@ -496,6 +540,7 @@ fn composite_surface_spans(
             column,
             (surface.inverse_hidden, surface.concealed),
             surface.fade,
+            veils,
         )?;
     }
     Ok(())
