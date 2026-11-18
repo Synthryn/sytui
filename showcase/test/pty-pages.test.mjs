@@ -32,9 +32,9 @@ void test(
     skip,
   },
   async () => {
-    const { app, rows, rowCells } = await openPage("text", "Plain themed text");
-    const row = rows.findIndex((line) => line.includes("Plain themed text"));
-    const letter = rowCells(row).find((cell) => cell.character === "P");
+    const { app, rows, rowCells } = await openPage("text", "text-base");
+    const row = rows.findIndex((line) => line.includes("text-base"));
+    const letter = rowCells(row).find((cell) => cell.character === "t");
     assert.ok(letter?.style.foreground.startsWith("truecolor:"), "the text has a 24-bit colour");
     assert.ok(!letter.style.attributes.includes("strikethrough"));
     assert.equal((await app.quit()).exitCode, 0);
