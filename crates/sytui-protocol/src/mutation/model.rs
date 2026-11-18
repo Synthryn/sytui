@@ -10,12 +10,19 @@ use crate::{
 pub const MUTATION_MAGIC: [u8; 4] = *b"SYTM";
 /// Bytes in the batch header before the first operation.
 pub const MUTATION_HEADER_BYTES: usize = 10;
+/// Wire tag of the `CreateRoot` mutation.
 pub const MUTATION_TAG_CREATE_ROOT: u8 = 1;
+/// Wire tag of the `CreateView` mutation.
 pub const MUTATION_TAG_CREATE_VIEW: u8 = 2;
+/// Wire tag of the `CreateText` mutation.
 pub const MUTATION_TAG_CREATE_TEXT: u8 = 3;
+/// Wire tag of the `SetText` mutation.
 pub const MUTATION_TAG_SET_TEXT: u8 = 4;
+/// Wire tag of the `Append` mutation.
 pub const MUTATION_TAG_APPEND: u8 = 5;
+/// Wire tag of the `CallbackToken` mutation.
 pub const MUTATION_TAG_CALLBACK_TOKEN: u8 = 6;
+/// Wire tag of the `Commit` mutation.
 pub const MUTATION_TAG_COMMIT: u8 = 7;
 /// Remove a child relationship while retaining the node and its descendants.
 pub const MUTATION_TAG_REMOVE: u8 = 8;
@@ -69,128 +76,211 @@ pub(super) const U64_BYTES: usize = 8;
 /// A typed value carried by a property or style mutation.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PropertyValue {
+    /// A boolean.
     Bool(bool),
+    /// A signed integer.
     Integer(i64),
+    /// Bounded text.
     Text(BoundedText),
+    /// Bounded bytes.
     Bytes(BoundedBytes),
+    /// A gradient, or `None` to clear it.
     Gradient(Option<crate::StyleGradientValue>),
+    /// A shadow, or `None` to clear it.
     Shadow(Option<crate::StyleShadowValue>),
 }
 
 /// Every retained host change is represented by one bounded operation.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Mutation {
+    /// Create the root node.
     CreateRoot {
+        /// The node.
         handle: HostHandle,
     },
+    /// Create a view under a parent.
     CreateView {
+        /// The node.
         handle: HostHandle,
+        /// The parent node.
         parent: HostHandle,
     },
+    /// Create a text node under a parent.
     CreateText {
+        /// The node.
         handle: HostHandle,
+        /// The parent node.
         parent: HostHandle,
+        /// The text.
         text: BoundedText,
     },
+    /// Replace a text node's content.
     SetText {
+        /// The node.
         handle: HostHandle,
+        /// The text.
         text: BoundedText,
     },
+    /// Append a child to a parent.
     Append {
+        /// The parent node.
         parent: HostHandle,
+        /// The child node.
         child: HostHandle,
     },
+    /// Attach a callback token to a node.
     CallbackToken {
+        /// The node.
         handle: HostHandle,
+        /// The callback token.
         token: CallbackToken,
     },
+    /// Detach a child from its parent.
     Remove {
+        /// The parent node.
         parent: HostHandle,
+        /// The child node.
         child: HostHandle,
     },
+    /// Delete a detached node.
     Delete {
+        /// The node.
         handle: HostHandle,
     },
+    /// Insert a child before a sibling.
     InsertBefore {
+        /// The parent node.
         parent: HostHandle,
+        /// The child node.
         child: HostHandle,
+        /// The sibling the child goes before.
         before: HostHandle,
     },
+    /// Set a node property.
     SetProperty {
+        /// The node.
         handle: HostHandle,
+        /// The name.
         name: BoundedText,
+        /// The value.
         value: PropertyValue,
     },
+    /// Remove a node property.
     RemoveProperty {
+        /// The node.
         handle: HostHandle,
+        /// The name.
         name: BoundedText,
     },
+    /// Set a node style.
     SetStyle {
+        /// The node.
         handle: HostHandle,
+        /// The name.
         name: BoundedText,
+        /// The value.
         value: PropertyValue,
     },
+    /// Remove a node style.
     RemoveStyle {
+        /// The node.
         handle: HostHandle,
+        /// The name.
         name: BoundedText,
     },
+    /// Insert text into a text node.
     InsertText {
+        /// The node.
         handle: HostHandle,
+        /// UTF-8 byte offset into the text.
         offset: u32,
+        /// The text.
         text: BoundedText,
     },
+    /// Delete a range of a text node.
     DeleteText {
+        /// The node.
         handle: HostHandle,
+        /// UTF-8 byte offset into the text.
         offset: u32,
+        /// Bytes to delete.
         length: u32,
     },
+    /// Set a style parameter.
     SetStyleParameter {
+        /// The style parameter.
         parameter: StyleParameterId,
+        /// The value.
         value: StyleParameterValue,
     },
+    /// Set a node's style classes.
     SetStyleClasses {
+        /// The node.
         handle: HostHandle,
+        /// The space-separated class source.
         source: BoundedText,
     },
+    /// Set or clear a node's custom paint.
     SetCustomPaint {
+        /// The node.
         handle: HostHandle,
+        /// The value.
         value: Option<CustomPaintNodeValue>,
     },
+    /// Set or clear a node's style-authoring source.
     SetStyleAuthoring {
+        /// The node.
         handle: HostHandle,
+        /// The authoring source, or `None` to clear it.
         source: Option<OwnedStyleAuthoring>,
     },
     /// Register official program record packets; an existing identity is replaced.
     RegisterPrograms {
+        /// Encoded program packets.
         packets: Vec<Vec<u8>>,
     },
     /// Replace one node's complete attached program set; empty detaches.
     AttachPrograms {
+        /// The node.
         handle: HostHandle,
+        /// Program identifiers.
         program_ids: Vec<u32>,
+        /// The theme scope the programs attach under.
         theme_scope_id: u32,
     },
     /// Retire registered programs that are no longer attached.
     RetirePrograms {
+        /// Program identifiers.
         program_ids: Vec<u32>,
     },
     /// Create or replace a theme scope (`parent_scope_id` 0 is the session root scope).
     SetThemeScope {
+        /// The theme scope.
         scope_id: u32,
+        /// The parent theme scope.
         parent_scope_id: u32,
+        /// Scope variables as name and value pairs.
         variables: Vec<(BoundedText, BoundedText)>,
     },
     /// Remove a leaf theme scope.
     RemoveThemeScope {
+        /// The theme scope.
         scope_id: u32,
     },
+    /// Set the session's style-authoring theme.
     SetStyleAuthoringTheme {
+        /// The session the theme belongs to.
         session: SessionId,
+        /// The authoring source, or `None` to clear it.
         source: Option<OwnedStyleAuthoring>,
+        /// Whether this is the light theme.
         light: bool,
+        /// Whether the theme is ASCII-only.
         ascii: bool,
     },
+    /// End the batch and commit the transaction.
     Commit {
+        /// The transaction being committed.
         transaction: TransactionId,
     },
 }
@@ -203,11 +293,13 @@ pub struct MutationBatch {
 }
 
 impl MutationBatch {
+    /// The protocol revision.
     #[must_use]
     pub fn revision(&self) -> ProtocolRevision {
         self.revision
     }
 
+    /// The mutations, in order.
     #[must_use]
     pub fn operations(&self) -> &[Mutation] {
         &self.operations

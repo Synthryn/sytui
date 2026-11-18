@@ -44,6 +44,7 @@ mod enabled {
     }
 
     impl Span {
+        /// Start timing `stage`; the elapsed time is added to this thread's totals on drop.
         #[expect(
             clippy::disallowed_methods,
             reason = "Stage timing is a diagnostic wall clock that never feeds frame output."

@@ -148,52 +148,99 @@ impl SemanticLive {
 /// Closed role vocabulary shared by the scene and accessibility contracts.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum SemanticRole {
+    /// The ARIA `application` role.
     Application,
+    /// The ARIA `alert` role.
     Alert,
+    /// The ARIA `button` role.
     Button,
+    /// The ARIA `checkbox` role.
     Checkbox,
+    /// The ARIA `chart` role.
     Chart,
+    /// The ARIA `cell` role.
     Cell,
+    /// The ARIA `columnheader` role.
     ColumnHeader,
+    /// The ARIA `combobox` role.
     Combobox,
+    /// The ARIA `dialog` role.
     Dialog,
+    /// The ARIA `document` role.
     Document,
+    /// The ARIA `form` role.
     Form,
+    /// The ARIA `grid` role.
     Grid,
+    /// The ARIA `heading` role.
     Heading,
+    /// The ARIA `link` role.
     Link,
+    /// The ARIA `listbox` role.
     Listbox,
+    /// The ARIA `list` role.
     List,
+    /// The ARIA `listitem` role.
     ListItem,
+    /// The ARIA `log` role.
     Log,
+    /// The ARIA `menu` role.
     Menu,
+    /// The ARIA `menuitem` role.
     MenuItem,
+    /// The ARIA `option` role.
     Option,
+    /// The ARIA `progressbar` role.
     Progressbar,
+    /// The ARIA `radio` role.
     Radio,
+    /// The ARIA `region` role.
     Region,
+    /// The ARIA `row` role.
     Row,
+    /// The ARIA `separator` role.
     Separator,
+    /// The ARIA `status` role.
     Status,
+    /// The ARIA `switch` role.
     Switch,
+    /// The ARIA `tab` role.
     Tab,
+    /// The ARIA `tablist` role.
     Tablist,
+    /// The ARIA `tabpanel` role.
     Tabpanel,
+    /// The ARIA `textbox` role.
     Textbox,
+    /// The ARIA `toolbar` role.
     Toolbar,
+    /// The ARIA `tree` role.
     Tree,
+    /// The ARIA `treeitem` role.
     TreeItem,
+    /// The ARIA `slider` role.
     Slider,
+    /// The ARIA `spinbutton` role.
     Spinbutton,
+    /// The ARIA `group` role.
     Group,
+    /// The ARIA `radiogroup` role.
     Radiogroup,
+    /// The ARIA `tooltip` role.
     Tooltip,
+    /// The ARIA `meter` role.
     Meter,
+    /// The ARIA `searchbox` role.
     Searchbox,
+    /// The ARIA `gridcell` role.
     Gridcell,
+    /// The ARIA `menuitemcheckbox` role.
     MenuItemCheckbox,
+    /// The ARIA `menuitemradio` role.
     MenuItemRadio,
+    /// The ARIA `alertdialog` role.
     AlertDialog,
+    /// The ARIA `navigation` role.
     Navigation,
 }
 

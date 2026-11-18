@@ -38,65 +38,126 @@ pub enum CustomPaintSemanticRole {
 /// RGBA color carried by a custom-paint value.
 #[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq)]
 pub struct CustomPaintColor {
+    /// Red channel.
     pub red: u8,
+    /// Green channel.
     pub green: u8,
+    /// Blue channel.
     pub blue: u8,
+    /// Alpha channel.
     pub alpha: u8,
 }
 
 /// Signed point in custom-paint coordinates.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub struct CustomPaintPoint {
+    /// Horizontal coordinate.
     pub x: i32,
+    /// Vertical coordinate.
     pub y: i32,
 }
 
 /// One bounded custom-paint path command.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum CustomPaintPathCommand {
+    /// Start a subpath.
     MoveTo(CustomPaintPoint),
+    /// Straight segment.
     LineTo(CustomPaintPoint),
-    QuadTo { control: CustomPaintPoint, to: CustomPaintPoint },
-    CubicTo { control_a: CustomPaintPoint, control_b: CustomPaintPoint, to: CustomPaintPoint },
+    /// Quadratic curve.
+    QuadTo {
+        /// The control point.
+        control: CustomPaintPoint,
+        /// The end point.
+        to: CustomPaintPoint,
+    },
+    /// Cubic curve.
+    CubicTo {
+        /// The first control point.
+        control_a: CustomPaintPoint,
+        /// The second control point.
+        control_b: CustomPaintPoint,
+        /// The end point.
+        to: CustomPaintPoint,
+    },
+    /// Close the subpath.
     Close,
 }
 
 /// Typed payload schema discriminator.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum CustomPaintPayloadKind {
+    /// A single-color fill.
     Solid,
+    /// A text run.
     Text,
+    /// A filled path.
     Path,
 }
 
 /// Typed custom-paint payload.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum CustomPaintPayload {
-    Solid { color: CustomPaintColor },
-    Text { text: BoundedText },
-    Path { commands: Vec<CustomPaintPathCommand>, fill: CustomPaintColor },
+    /// A single-color fill.
+    Solid {
+        /// The fill color.
+        color: CustomPaintColor,
+    },
+    /// A text run.
+    Text {
+        /// The text.
+        text: BoundedText,
+    },
+    /// A filled path.
+    Path {
+        /// The path commands.
+        commands: Vec<CustomPaintPathCommand>,
+        /// The fill color.
+        fill: CustomPaintColor,
+    },
 }
 
 /// Cell-safe fallback retained with a custom-paint value.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum CustomPaintCellFallback {
-    Solid { color: CustomPaintColor },
-    Text { text: BoundedText, foreground: CustomPaintColor, background: CustomPaintColor },
+    /// A single-color cell fill.
+    Solid {
+        /// The fill color.
+        color: CustomPaintColor,
+    },
+    /// A text run drawn in cells.
+    Text {
+        /// The text.
+        text: BoundedText,
+        /// Text color.
+        foreground: CustomPaintColor,
+        /// Cell background.
+        background: CustomPaintColor,
+    },
 }
 
 /// Explicit custom-paint output policy.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum CustomPaintFallback {
+    /// Draw this cell fallback where custom paint is unavailable.
     Cell(CustomPaintCellFallback),
-    Unsupported { capability: CustomPaintCapability },
+    /// Show nothing and report the missing capability.
+    Unsupported {
+        /// The capability the fallback needs.
+        capability: CustomPaintCapability,
+    },
 }
 
 /// Semantic metadata retained independently from custom pixels.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct CustomPaintSemantics {
+    /// The semantic role.
     pub role: CustomPaintSemanticRole,
+    /// The accessible label.
     pub label: BoundedText,
+    /// The current value, if any.
     pub value: Option<BoundedText>,
+    /// A longer description, if any.
     pub description: Option<BoundedText>,
 }
 

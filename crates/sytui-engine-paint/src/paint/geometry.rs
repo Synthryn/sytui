@@ -173,8 +173,9 @@ pub fn corner_squares(bounds: PaintRect, radii: CornerRadii) -> impl Iterator<It
 /// half-pixel radius clamp exact and leave room for the slack.
 const ARC_UNITS: i64 = 4;
 
-/// Whether a `bounds` box rounded by `radii` contains `inner`, which lies
-/// within `bounds`: a rounded clip then cuts `inner` exactly as its bounding
+/// Whether a `bounds` box rounded by `radii` contains `inner`, which lies within `bounds`.
+///
+/// A rounded clip then cuts `inner` exactly as its bounding
 /// rectangle does. A crossing of up to a quarter pixel counts as inside: no
 /// glyph inks the very corner of its cell.
 #[must_use]

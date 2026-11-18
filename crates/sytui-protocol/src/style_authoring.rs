@@ -11,28 +11,44 @@ use reader::Reader;
 
 type Result<T, E = StyleAuthoringError> = core::result::Result<T, E>;
 
+/// Why a style-authoring packet was rejected.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[non_exhaustive]
 pub enum StyleAuthoringErrorKind {
+    /// The magic bytes are wrong.
     Magic,
+    /// The revision is unsupported.
     Revision,
+    /// The digest does not match.
     Digest,
+    /// The packet ends early.
     Truncated,
+    /// A limit was exceeded.
     Limit,
+    /// A value tag is unknown.
     Tag,
+    /// Text is not UTF-8.
     Utf8,
+    /// A value is invalid.
     Value,
+    /// A root field is missing or unknown.
     RootField,
+    /// Keys are not in canonical order.
     Order,
+    /// Bytes follow the packet.
     Trailing,
 }
+/// A rejected style-authoring packet.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[non_exhaustive]
 pub struct StyleAuthoringError {
+    /// The reason.
     pub kind: StyleAuthoringErrorKind,
+    /// Byte offset of the failure.
     pub offset: usize,
 }
 impl StyleAuthoringError {
+    /// A stable machine-readable code.
     #[must_use]
     pub const fn code(self) -> &'static str {
         match self.kind {
@@ -57,27 +73,40 @@ impl fmt::Display for StyleAuthoringError {
 }
 impl core::error::Error for StyleAuthoringError {}
 
+/// Whether the packet styles a node or a theme.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum StyleAuthoringKind {
+    /// A node style.
     Node,
+    /// A theme.
     Theme,
 }
+/// One decoded style-authoring value.
 #[derive(Clone, Debug)]
 pub enum StyleAuthoringValue<'a> {
+    /// A boolean.
     Boolean(bool),
+    /// A number.
     Number(f64),
+    /// Text.
     Text(&'a str),
+    /// A list.
     List(StyleAuthoringList<'a>),
+    /// A record.
     Record(StyleAuthoringRecord<'a>),
 }
+/// One key and value of a record.
 #[derive(Clone, Debug)]
 pub struct StyleAuthoringEntry<'a> {
+    /// The key.
     pub key: &'a str,
+    /// The value.
     pub value: StyleAuthoringValue<'a>,
 }
 
 macro_rules! source_list {
     ($name:ident, $item:ident, $read:ident) => {
+        /// Lazy decoder over the items of a style-authoring list or record.
         #[derive(Clone, Debug)]
         pub struct $name<'a> {
             reader: Reader<'a>,
@@ -107,6 +136,7 @@ macro_rules! source_list {
 source_list!(StyleAuthoringList, StyleAuthoringValue, value);
 source_list!(StyleAuthoringRecord, StyleAuthoringEntry, entry);
 
+/// A validated style-authoring packet, borrowed from its bytes.
 #[derive(Clone, Debug)]
 pub struct StyleAuthoring<'a> {
     kind: StyleAuthoringKind,
@@ -114,14 +144,17 @@ pub struct StyleAuthoring<'a> {
     values: usize,
 }
 impl<'a> StyleAuthoring<'a> {
+    /// Whether the packet styles a node or a theme.
     #[must_use]
     pub const fn kind(&self) -> StyleAuthoringKind {
         self.kind
     }
+    /// The root record.
     #[must_use]
     pub fn root(&self) -> StyleAuthoringRecord<'a> {
         self.root.clone()
     }
+    /// The number of values in the packet.
     #[must_use]
     pub const fn value_count(&self) -> usize {
         self.values

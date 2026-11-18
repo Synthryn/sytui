@@ -60,7 +60,9 @@ impl From<PaintColor> for sytui_protocol::StylePaintColor {
     }
 }
 
-/// A paint colour after a `filter` chain. The terminal default has no RGB and a transparent
+/// A paint colour after a `filter` chain.
+///
+/// The terminal default has no RGB and a transparent
 /// colour paints nothing, so both stay as authored; a colour the chain leaves unchanged keeps its
 /// palette identity.
 #[must_use]

@@ -6,16 +6,27 @@ use crate::Revision;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum LimitKind {
+    /// Encoded batch size.
     BatchBytes,
+    /// Record count.
     Records,
+    /// Nesting depth.
     NestingDepth,
+    /// Text length.
     TextBytes,
+    /// Media payload size.
     MediaBytes,
+    /// Encoded event batch size.
     EventBytes,
+    /// Diagnostic payload size.
     DiagnosticBytes,
+    /// Commits awaiting acknowledgement.
     PendingCommits,
+    /// Byte-string length.
     Bytes,
+    /// Style-parameter payload.
     StyleParameter,
+    /// Style-paint payload.
     StylePaint,
 }
 
@@ -42,25 +53,45 @@ impl fmt::Display for LimitKind {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum ValueKind {
+    /// A byte string.
     Bytes,
+    /// A text string.
     Text,
+    /// A session identifier.
     SessionId,
+    /// A node identifier.
     NodeId,
+    /// A node generation.
     NodeGeneration,
+    /// A transaction identifier.
     TransactionId,
+    /// A callback token.
     CallbackToken,
+    /// An event sequence number.
     EventSequence,
+    /// A pointer identifier.
     PointerId,
+    /// A modifier bit set.
     Modifiers,
+    /// A pointer coordinate.
     Coordinate,
+    /// A viewport dimension.
     Viewport,
+    /// A style program identifier.
     StyleProgramId,
+    /// A style slot owner.
     StyleSlotOwner,
+    /// A style-parameter fraction denominator.
     StyleParameterDenominator,
+    /// A style-parameter theme token.
     StyleParameterToken,
+    /// A paint color.
     StylePaintColor,
+    /// A gradient.
     StyleGradient,
+    /// A gradient stop position.
     StyleGradientPosition,
+    /// A shadow geometry.
     StyleShadowGeometry,
 }
 
@@ -96,17 +127,55 @@ impl fmt::Display for ValueKind {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum CodecError {
+    /// The batch does not start with the expected magic bytes.
     InvalidMagic,
-    Truncated { offset: usize, needed: usize, remaining: usize },
-    UnknownOperation { tag: u8 },
-    TrailingBytes { offset: usize, remaining: usize },
+    /// The input ended inside a record.
+    Truncated {
+        /// Byte offset.
+        offset: usize,
+        /// Bytes needed.
+        needed: usize,
+        /// Bytes left.
+        remaining: usize,
+    },
+    /// A mutation tag is not defined.
+    UnknownOperation {
+        /// The unrecognized tag.
+        tag: u8,
+    },
+    /// Bytes follow the last record.
+    TrailingBytes {
+        /// Byte offset.
+        offset: usize,
+        /// Bytes left.
+        remaining: usize,
+    },
+    /// The batch has no records.
     EmptyBatch,
+    /// The batch has no commit record.
     CommitMissing,
-    CommitNotLast { index: usize },
-    MultipleCommits { index: usize },
-    InvalidOperation { tag: u8 },
+    /// The commit record is not the last.
+    CommitNotLast {
+        /// Record index.
+        index: usize,
+    },
+    /// The batch has more than one commit.
+    MultipleCommits {
+        /// Record index.
+        index: usize,
+    },
+    /// A record is not valid at its position.
+    InvalidOperation {
+        /// The unrecognized tag.
+        tag: u8,
+    },
+    /// A length does not fit the address space.
     LengthOverflow,
-    UnknownEvent { tag: u8 },
+    /// An event tag is not defined.
+    UnknownEvent {
+        /// The unrecognized tag.
+        tag: u8,
+    },
 }
 
 impl fmt::Display for CodecError {
@@ -146,8 +215,22 @@ impl core::error::Error for CodecError {}
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum LimitError {
-    Invalid { kind: LimitKind, maximum: u64 },
-    Exceeded { kind: LimitKind, actual: u64, maximum: u64 },
+    /// A configured limit is zero or otherwise unusable.
+    Invalid {
+        /// The limit or value category.
+        kind: LimitKind,
+        /// The limit.
+        maximum: u64,
+    },
+    /// A value is larger than its limit.
+    Exceeded {
+        /// The limit or value category.
+        kind: LimitKind,
+        /// The observed value.
+        actual: u64,
+        /// The limit.
+        maximum: u64,
+    },
 }
 
 impl fmt::Display for LimitError {
@@ -169,11 +252,30 @@ impl core::error::Error for LimitError {}
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum ValueError {
-    Empty { kind: ValueKind },
-    Zero { kind: ValueKind },
-    OutOfRange { kind: ValueKind, actual: i64 },
+    /// The value must not be empty.
+    Empty {
+        /// The limit or value category.
+        kind: ValueKind,
+    },
+    /// The value must not be zero.
+    Zero {
+        /// The limit or value category.
+        kind: ValueKind,
+    },
+    /// The value is outside its range.
+    OutOfRange {
+        /// The limit or value category.
+        kind: ValueKind,
+        /// The observed value.
+        actual: i64,
+    },
+    /// The bytes are not UTF-8.
     InvalidUtf8,
-    InvalidOrder { kind: ValueKind },
+    /// Values are not in the required order.
+    InvalidOrder {
+        /// The limit or value category.
+        kind: ValueKind,
+    },
 }
 
 impl fmt::Display for ValueError {
@@ -279,11 +381,21 @@ impl core::error::Error for CellSurfaceError {}
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum RevisionError {
+    /// The string is empty.
     Empty,
+    /// The string is not `major.minor`.
     InvalidFormat,
+    /// A component has a leading zero.
     LeadingZero,
+    /// A component does not fit its integer type.
     ComponentOverflow,
-    Incompatible { supported: Revision, requested: Revision },
+    /// The requested revision is newer than the supported one.
+    Incompatible {
+        /// The newest supported revision.
+        supported: Revision,
+        /// The revision asked for.
+        requested: Revision,
+    },
 }
 
 impl fmt::Display for RevisionError {
@@ -306,11 +418,17 @@ impl core::error::Error for RevisionError {}
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum ProtocolError {
+    /// A configured limit was violated.
     Limit(LimitError),
+    /// A value invariant failed.
     Value(ValueError),
+    /// A revision is malformed or unsupported.
     Revision(RevisionError),
+    /// A batch is malformed.
     Codec(CodecError),
+    /// A cell surface is invalid.
     CellSurface(CellSurfaceError),
+    /// A style-authoring packet is invalid.
     StyleAuthoring(crate::StyleAuthoringError),
 }
 

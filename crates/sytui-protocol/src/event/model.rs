@@ -10,12 +10,19 @@ use crate::{
 pub const EVENT_MAGIC: [u8; 4] = *b"SYTE";
 /// Bytes in an event batch header before the first event record.
 pub const EVENT_HEADER_BYTES: usize = 10;
+/// Wire tag of a key event.
 pub const EVENT_TAG_KEY: u8 = 1;
+/// Wire tag of a pointer event.
 pub const EVENT_TAG_POINTER: u8 = 2;
+/// Wire tag of a resize event.
 pub const EVENT_TAG_RESIZE: u8 = 3;
+/// Wire tag of a focus event.
 pub const EVENT_TAG_FOCUS: u8 = 4;
+/// Wire tag of a command event.
 pub const EVENT_TAG_COMMAND: u8 = 5;
+/// Wire tag of a diagnostic event.
 pub const EVENT_TAG_DIAGNOSTIC: u8 = 6;
+/// Wire tag of a lifecycle event.
 pub const EVENT_TAG_LIFECYCLE: u8 = 7;
 
 /// Maximum coordinate accepted from a terminal pointer report.
@@ -29,16 +36,24 @@ pub const MAX_VIEWPORT_DIMENSION: u16 = u16::MAX;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum EventKind {
+    /// A key press, repeat or release.
     Key,
+    /// A pointer move, press, release or wheel.
     Pointer,
+    /// A viewport resize.
     Resize,
+    /// A focus change.
     Focus,
+    /// A command and its outcome.
     Command,
+    /// A diagnostic message.
     Diagnostic,
+    /// A session lifecycle change.
     Lifecycle,
 }
 
 impl EventKind {
+    /// The wire tag.
     #[must_use]
     pub const fn tag(self) -> u8 {
         match self {
@@ -74,12 +89,16 @@ impl EventKind {
 /// Keyboard phase reported by the terminal boundary.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum KeyPhase {
+    /// The key went down.
     Press,
+    /// The key is held and repeating.
     Repeat,
+    /// The key went up.
     Release,
 }
 
 impl KeyPhase {
+    /// The wire tag.
     #[must_use]
     pub const fn tag(self) -> u8 {
         match self {
@@ -102,14 +121,20 @@ impl KeyPhase {
 /// Pointer phase reported by the terminal boundary.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PointerPhase {
+    /// The pointer interaction was cancelled.
     Cancel,
+    /// The pointer moved.
     Move,
+    /// A button went down.
     Press,
+    /// A button went up.
     Release,
+    /// The wheel turned.
     Wheel,
 }
 
 impl PointerPhase {
+    /// The wire tag.
     #[must_use]
     pub const fn tag(self) -> u8 {
         match self {
@@ -136,13 +161,18 @@ impl PointerPhase {
 /// Pointer button associated with a pointer phase.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PointerButton {
+    /// No button.
     None,
+    /// The primary button.
     Primary,
+    /// The middle button.
     Middle,
+    /// The secondary button.
     Secondary,
 }
 
 impl PointerButton {
+    /// The wire tag.
     #[must_use]
     pub const fn tag(self) -> u8 {
         match self {
@@ -169,9 +199,13 @@ impl PointerButton {
 pub struct Modifiers(u16);
 
 impl Modifiers {
+    /// Shift.
     pub const SHIFT: u16 = 1 << 0;
+    /// Alt or Option.
     pub const ALT: u16 = 1 << 1;
+    /// Control.
     pub const CONTROL: u16 = 1 << 2;
+    /// Meta.
     pub const META: u16 = 1 << 3;
     /// The Kitty super (Windows/Command) modifier.
     pub const SUPER: u16 = 1 << 4;
@@ -180,6 +214,7 @@ impl Modifiers {
     const LEGACY_KNOWN: u16 = Self::SHIFT | Self::ALT | Self::CONTROL | Self::META;
     const KNOWN: u16 = Self::LEGACY_KNOWN | Self::SUPER | Self::HYPER;
 
+    /// The empty set.
     #[must_use]
     pub const fn empty() -> Self {
         Self(0)
@@ -218,11 +253,13 @@ impl Modifiers {
         Ok(Self(bits))
     }
 
+    /// The raw bits.
     #[must_use]
     pub const fn bits(self) -> u16 {
         self.0
     }
 
+    /// Whether every bit in `modifier` is set.
     #[must_use]
     pub const fn contains(self, modifier: u16) -> bool {
         self.0 & modifier == modifier
@@ -233,12 +270,16 @@ impl Modifiers {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum CommandOutcome {
+    /// The command ran.
     Accepted,
+    /// The command was refused.
     Rejected,
+    /// The command was cancelled before it ran.
     Cancelled,
 }
 
 impl CommandOutcome {
+    /// The wire tag.
     #[must_use]
     pub const fn tag(self) -> u8 {
         match self {
@@ -261,12 +302,16 @@ impl CommandOutcome {
 /// Severity attached to a bounded diagnostic.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DiagnosticSeverity {
+    /// Informational.
     Info,
+    /// Recoverable problem.
     Warning,
+    /// Failure.
     Error,
 }
 
 impl DiagnosticSeverity {
+    /// The wire tag.
     #[must_use]
     pub const fn tag(self) -> u8 {
         match self {
@@ -290,15 +335,22 @@ impl DiagnosticSeverity {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum LifecycleOutcome {
+    /// An open transition began.
     OpenStarted,
+    /// An open transition finished.
     OpenCompleted,
+    /// A close transition began.
     CloseStarted,
+    /// A close transition finished.
     CloseCompleted,
+    /// Output and engine state may have diverged.
     Desynchronized,
+    /// The session was disposed.
     Disposed,
 }
 
 impl LifecycleOutcome {
+    /// The wire tag.
     #[must_use]
     pub const fn tag(self) -> u8 {
         match self {
@@ -328,60 +380,105 @@ impl LifecycleOutcome {
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum SemanticEvent {
+    /// A key event.
     Key {
+        /// Position in the event stream.
         sequence: EventSequence,
+        /// The node the event is for, if any.
         target: Option<HostHandle>,
+        /// The callback that handles it.
         token: Option<CallbackToken>,
+        /// The key name.
         key: BoundedText,
+        /// Text the key produced, if any.
         text: Option<BoundedText>,
+        /// Held modifiers.
         modifiers: Modifiers,
+        /// Press, repeat or release.
         phase: KeyPhase,
     },
+    /// A pointer event.
     Pointer {
+        /// Position in the event stream.
         sequence: EventSequence,
+        /// The node the event is for, if any.
         target: Option<HostHandle>,
+        /// The pointer.
         pointer: PointerId,
+        /// Pointer phase.
         phase: PointerPhase,
+        /// The button involved.
         button: PointerButton,
+        /// Pointer column.
         column: i32,
+        /// Pointer row.
         row: i32,
+        /// Column movement.
         delta_column: i32,
+        /// Row movement.
         delta_row: i32,
+        /// Held modifiers.
         modifiers: Modifiers,
     },
+    /// A viewport resize.
     Resize {
+        /// Position in the event stream.
         sequence: EventSequence,
+        /// Viewport columns.
         columns: u16,
+        /// Viewport rows.
         rows: u16,
     },
+    /// A focus change.
     Focus {
+        /// Position in the event stream.
         sequence: EventSequence,
+        /// The node the event is for, if any.
         target: Option<HostHandle>,
+        /// Whether the target gained focus.
         focused: bool,
     },
+    /// A command outcome.
     Command {
+        /// Position in the event stream.
         sequence: EventSequence,
+        /// The node the event is for, if any.
         target: Option<HostHandle>,
+        /// The callback that handles it.
         token: CallbackToken,
+        /// The command name.
         command: BoundedText,
+        /// How the command resolved.
         outcome: CommandOutcome,
     },
+    /// A diagnostic.
     Diagnostic {
+        /// Position in the event stream.
         sequence: EventSequence,
+        /// The node the event is for, if any.
         target: Option<HostHandle>,
+        /// How serious it is.
         severity: DiagnosticSeverity,
+        /// A stable machine-readable code.
         code: BoundedText,
+        /// Human-readable detail.
         detail: BoundedText,
     },
+    /// A lifecycle change.
     Lifecycle {
+        /// Position in the event stream.
         sequence: EventSequence,
+        /// The session.
         session: SessionId,
+        /// The lifecycle stage reached.
         outcome: LifecycleOutcome,
+        /// Optional detail.
         detail: Option<BoundedText>,
     },
 }
 
 impl SemanticEvent {
+    /// The event's kind.
     #[must_use]
     pub const fn kind(&self) -> EventKind {
         match self {
@@ -395,6 +492,7 @@ impl SemanticEvent {
         }
     }
 
+    /// The event's sequence number.
     #[must_use]
     pub const fn sequence(&self) -> EventSequence {
         match self {
@@ -496,21 +594,25 @@ impl EventBatch {
         Ok(Self { revision, events })
     }
 
+    /// The protocol revision the batch was encoded with.
     #[must_use]
     pub const fn revision(&self) -> Revision {
         self.revision
     }
 
+    /// The events, in order.
     #[must_use]
     pub fn events(&self) -> &[SemanticEvent] {
         &self.events
     }
 
+    /// Whether the batch has no events.
     #[must_use]
     pub fn is_empty(&self) -> bool {
         self.events.is_empty()
     }
 
+    /// The encoded size in bytes.
     pub fn encoded_size(&self) -> usize {
         EVENT_HEADER_BYTES + self.events.iter().map(SemanticEvent::encoded_size).sum::<usize>()
     }

@@ -201,6 +201,7 @@ impl ScannedMutationBatch<'_> {
     pub const fn rich_queue_bytes(&self) -> usize {
         self.rich_queue_bytes
     }
+    /// The transaction the batch commits.
     #[must_use]
     pub const fn transaction(&self) -> TransactionId {
         self.transaction

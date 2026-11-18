@@ -94,8 +94,9 @@ const NO_CELL_EFFECT: [&str; 5] = [
     "container-type",
 ];
 const ZERO_WIDTH: &str = "sum(0,0,0,0,0,0)";
-/// Retained keys of the shadow layers (value, inset flag): the first is the one the style IR
-/// holds, the rest are the extra layers of a multi-layer `box-shadow` such as a ring plus a
+/// Retained keys of the shadow layers (value, inset flag).
+///
+/// The first is the one the style IR holds, the rest are the extra layers of a multi-layer `box-shadow` such as a ring plus a
 /// drop shadow (Tailwind composes at most five).
 pub const SHADOW_KEYS: [(&str, &str); 5] = [
     ("shadow", "shadowInset"),

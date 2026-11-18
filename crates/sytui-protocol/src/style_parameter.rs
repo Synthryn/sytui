@@ -19,24 +19,39 @@ pub const MAX_STYLE_PARAMETER_FLEX_WEIGHT: u32 = 1_000_000;
 
 /// Typed style-parameter value discriminants.
 pub const STYLE_PARAMETER_VALUE_TAG_BOOL: u8 = 0;
+/// Value tag of a integer parameter.
 pub const STYLE_PARAMETER_VALUE_TAG_INTEGER: u8 = 1;
+/// Value tag of a fixed-point parameter.
 pub const STYLE_PARAMETER_VALUE_TAG_FIXED_POINT: u8 = 2;
+/// Value tag of a fraction parameter.
 pub const STYLE_PARAMETER_VALUE_TAG_FRACTION: u8 = 3;
+/// Value tag of a length parameter.
 pub const STYLE_PARAMETER_VALUE_TAG_LENGTH: u8 = 4;
+/// Value tag of a color parameter.
 pub const STYLE_PARAMETER_VALUE_TAG_COLOR: u8 = 5;
+/// Value tag of a semantic-color parameter.
 pub const STYLE_PARAMETER_VALUE_TAG_SEMANTIC_COLOR: u8 = 6;
+/// Value tag of a text parameter.
 pub const STYLE_PARAMETER_VALUE_TAG_TEXT: u8 = 7;
+/// Value tag of a bytes parameter.
 pub const STYLE_PARAMETER_VALUE_TAG_BYTES: u8 = 8;
+/// Value tag of a enum parameter.
 pub const STYLE_PARAMETER_VALUE_TAG_ENUM: u8 = 9;
 /// Canonical layout-length discriminants.
 pub const STYLE_PARAMETER_LENGTH_TAG_AUTO: u8 = 0;
+/// Length tag of a fixed length.
 pub const STYLE_PARAMETER_LENGTH_TAG_FIXED: u8 = 1;
+/// Length tag of a percent length.
 pub const STYLE_PARAMETER_LENGTH_TAG_PERCENT: u8 = 2;
+/// Length tag of a flex length.
 pub const STYLE_PARAMETER_LENGTH_TAG_FLEX: u8 = 3;
 /// Semantic-color discriminants.
 pub const STYLE_PARAMETER_SEMANTIC_COLOR_TAG_DEFAULT: u8 = 0;
+/// Semantic-color tag of a theme token.
 pub const STYLE_PARAMETER_SEMANTIC_COLOR_TAG_TOKEN: u8 = 1;
+/// Semantic-color tag of a 16-color index.
 pub const STYLE_PARAMETER_SEMANTIC_COLOR_TAG_ANSI16: u8 = 2;
+/// Semantic-color tag of a 256-color index.
 pub const STYLE_PARAMETER_SEMANTIC_COLOR_TAG_ANSI256: u8 = 3;
 
 /// Typed layout value carried by a style-parameter update.
@@ -49,7 +64,12 @@ pub enum StyleParameterLength {
     /// Percentage in basis points.
     Percent(u32),
     /// Flex grow/shrink weights.
-    Flex { grow: u32, shrink: u32 },
+    Flex {
+        /// Grow weight.
+        grow: u32,
+        /// Shrink weight.
+        shrink: u32,
+    },
 }
 
 /// Semantic color value carried by a style-parameter update.
@@ -59,7 +79,9 @@ pub enum StyleParameterSemanticColor {
     TerminalDefault,
     /// Resolve a bounded theme token at the style boundary.
     Token(BoundedText),
+    /// A 16-color palette index.
     Ansi16(u8),
+    /// A 256-color palette index.
     Ansi256(u8),
 }
 
@@ -71,13 +93,32 @@ pub enum StyleParameterValue {
     /// Signed integer value.
     Integer(i64),
     /// Fixed-point raw value and decimal scale.
-    FixedPoint { raw: i64, scale: u8 },
+    FixedPoint {
+        /// The scaled integer.
+        raw: i64,
+        /// Decimal places.
+        scale: u8,
+    },
     /// Fraction numerator and positive denominator.
-    Fraction { numerator: i64, denominator: u64 },
+    Fraction {
+        /// The numerator.
+        numerator: i64,
+        /// The positive denominator.
+        denominator: u64,
+    },
     /// Canonical layout length.
     Length(StyleParameterLength),
     /// RGBA color channels.
-    Color { red: u8, green: u8, blue: u8, alpha: u8 },
+    Color {
+        /// Red channel.
+        red: u8,
+        /// Green channel.
+        green: u8,
+        /// Blue channel.
+        blue: u8,
+        /// Alpha channel.
+        alpha: u8,
+    },
     /// Terminal default, palette identity or bounded theme token.
     SemanticColor(StyleParameterSemanticColor),
     /// Bounded UTF-8 text.

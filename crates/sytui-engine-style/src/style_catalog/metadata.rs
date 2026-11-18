@@ -187,8 +187,9 @@ impl From<StyleInvalidation> for DirtyFlags {
     }
 }
 
-/// Minimum independently observed capability needed for the strongest
-/// lowering of one accepted property.  The value is a feature predicate, not
+/// Minimum independently observed capability for the strongest lowering of one property.
+///
+/// The value is a feature predicate, not
 /// a terminal-brand check; lower tiers use the entry's fallback category.
 #[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum StyleCapabilityRequirement {

@@ -20,16 +20,19 @@ pub const CURRENT_PROTOCOL_REVISION: ProtocolRevision = Revision::new(0, 7);
 pub const CURRENT_SPEC_REVISION: SpecRevision = Revision::new(0, 15);
 
 impl Revision {
+    /// A revision from its components.
     #[must_use]
     pub const fn new(major: u16, minor: u16) -> Self {
         Self { major, minor }
     }
 
+    /// The major component.
     #[must_use]
     pub const fn major(self) -> u16 {
         self.major
     }
 
+    /// The minor component.
     #[must_use]
     pub const fn minor(self) -> u16 {
         self.minor

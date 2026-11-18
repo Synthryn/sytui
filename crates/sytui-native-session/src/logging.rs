@@ -9,8 +9,9 @@ use tracing_appender::non_blocking::WorkerGuard;
 
 static LOGGER: OnceLock<Result<Option<WorkerGuard>, String>> = OnceLock::new();
 
-/// Initialise once, from the host's `<level>[,file=<path>]` setting, without making diagnostic
-/// I/O a session-startup dependency. The first session decides; later settings are ignored.
+/// Initialise once, from the host's `<level>[,file=<path>]` setting.
+///
+/// Diagnostic I/O is not a session-startup dependency. The first session decides; later settings are ignored.
 /// Configuration/open/subscriber errors remain available through this result, never stderr.
 pub fn initialize(setting: Option<&str>) -> &'static Result<Option<WorkerGuard>, String> {
     LOGGER.get_or_init(|| create_logger(setting))

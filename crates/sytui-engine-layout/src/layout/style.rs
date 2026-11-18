@@ -63,7 +63,9 @@ pub struct LayoutAutoMargin {
     pub left: bool,
 }
 
-/// Percentage minimum/maximum sizes in basis points of the containing block. The solver resolves
+/// Percentage minimum/maximum sizes in basis points of the containing block.
+///
+/// The solver resolves
 /// them against the definite containing size, so they need no containing context while mapping;
 /// a side set here replaces the fixed bound of the same name on [`super::LayoutNode`].
 #[derive(Clone, Copy, Debug, Default, Eq, Ord, PartialEq, PartialOrd, Hash)]

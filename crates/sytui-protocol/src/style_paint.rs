@@ -3,17 +3,33 @@ use alloc::vec::Vec;
 
 use crate::{LimitError, LimitKind, ProtocolError, ValueError, ValueKind};
 
+/// Most stops in one gradient.
 pub const MAX_STYLE_PAINT_STOPS: usize = 256;
+/// Gradient stop position of 100%, in basis points.
 pub const MAX_STYLE_PAINT_POSITION: u16 = 10_000;
+/// Largest shadow offset, blur or spread.
 pub const MAX_STYLE_PAINT_DIMENSION: u32 = crate::MAX_STYLE_PARAMETER_DIMENSION;
 
 /// A resolved terminal identity. Theme references must resolve before transport.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum StylePaintColor {
+    /// The terminal's default color.
     TerminalDefault,
+    /// A 16-color palette index.
     Ansi16(u8),
+    /// A 256-color palette index.
     Ansi256(u8),
-    Rgba { red: u8, green: u8, blue: u8, alpha: u8 },
+    /// A direct color.
+    Rgba {
+        /// Red channel.
+        red: u8,
+        /// Green channel.
+        green: u8,
+        /// Blue channel.
+        blue: u8,
+        /// Alpha channel.
+        alpha: u8,
+    },
 }
 
 impl StylePaintColor {
@@ -55,10 +71,12 @@ impl StyleGradientStop {
         Ok(Self { position, color })
     }
 
+    /// The stop's position in basis points.
     #[must_use]
     pub const fn position(self) -> u16 {
         self.position
     }
+    /// The stop's color.
     #[must_use]
     pub const fn color(self) -> StylePaintColor {
         self.color
@@ -97,6 +115,7 @@ impl StyleGradientValue {
         Ok(Self { stops })
     }
 
+    /// The stops, in order.
     #[must_use]
     pub fn stops(&self) -> &[StyleGradientStop] {
         &self.stops
@@ -154,22 +173,27 @@ impl StyleShadowValue {
         Ok(Self { offset_x, offset_y, blur_radius, spread, color })
     }
 
+    /// Horizontal offset.
     #[must_use]
     pub const fn offset_x(self) -> i32 {
         self.offset_x
     }
+    /// Vertical offset.
     #[must_use]
     pub const fn offset_y(self) -> i32 {
         self.offset_y
     }
+    /// Blur radius.
     #[must_use]
     pub const fn blur_radius(self) -> u32 {
         self.blur_radius
     }
+    /// Spread distance.
     #[must_use]
     pub const fn spread(self) -> u32 {
         self.spread
     }
+    /// The shadow color.
     #[must_use]
     pub const fn color(self) -> StylePaintColor {
         self.color

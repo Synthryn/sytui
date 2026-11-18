@@ -60,8 +60,9 @@ impl MonotonicClock for NativeMotionClock {
     }
 }
 
-/// Process-local monotonic clock used only by the standalone native test
-/// helper. The same origin is shared by admission, worker publication, and
+/// Process-local monotonic clock used only by the standalone native test helper.
+///
+/// The same origin is shared by admission, worker publication, and
 /// observation so reported intervals never subtract unrelated clocks.
 #[derive(Clone, Debug)]
 pub struct NativeReadyPublicationClock {

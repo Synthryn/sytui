@@ -1,7 +1,8 @@
 use super::Revision;
 
-/// Retained `background` literal for CSS `background-color: inherit`: the parent's
-/// computed background. It is distinct from the legacy `inherit` marker, which only
+/// Retained `background` literal for CSS `background-color: inherit`.
+///
+/// It stands for the parent's computed background and is distinct from the legacy `inherit` marker, which only
 /// preserves a nonopaque underlay and is left unchanged.
 pub const CSS_INHERIT_BACKGROUND: &str = "css-inherit";
 

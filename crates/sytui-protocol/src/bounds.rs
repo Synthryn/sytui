@@ -261,46 +261,55 @@ impl Limits {
         Ok(())
     }
 
+    /// Largest encoded mutation batch, in bytes.
     #[must_use]
     pub const fn max_batch_bytes(self) -> u32 {
         self.max_batch_bytes
     }
 
+    /// Most records in one batch.
     #[must_use]
     pub const fn max_records(self) -> u32 {
         self.max_records
     }
 
+    /// Deepest record nesting.
     #[must_use]
     pub const fn max_nesting_depth(self) -> u16 {
         self.max_nesting_depth
     }
 
+    /// Largest text value, in bytes.
     #[must_use]
     pub const fn max_text_bytes(self) -> u32 {
         self.max_text_bytes
     }
 
+    /// Largest media payload, in bytes.
     #[must_use]
     pub const fn max_media_bytes(self) -> u32 {
         self.max_media_bytes
     }
 
+    /// Largest media payload per batch, in bytes.
     #[must_use]
     pub const fn max_media_batch_bytes(self) -> u32 {
         self.max_media_batch_bytes
     }
 
+    /// Largest encoded event batch, in bytes.
     #[must_use]
     pub const fn max_event_bytes(self) -> u32 {
         self.max_event_bytes
     }
 
+    /// Largest diagnostic payload, in bytes.
     #[must_use]
     pub const fn max_diagnostic_bytes(self) -> u32 {
         self.max_diagnostic_bytes
     }
 
+    /// Most commits awaiting acknowledgement.
     #[must_use]
     pub const fn max_pending_commits(self) -> u16 {
         self.max_pending_commits
@@ -392,26 +401,31 @@ impl BoundedBytes {
         Ok(Self { inner: bytes })
     }
 
+    /// The bytes.
     #[must_use]
     pub fn as_slice(&self) -> &[u8] {
         &self.inner
     }
 
+    /// The bytes.
     #[must_use]
     pub fn as_bytes(&self) -> &[u8] {
         self.as_slice()
     }
 
+    /// Length in bytes.
     #[must_use]
     pub fn len(&self) -> usize {
         self.inner.len()
     }
 
+    /// Whether there are no bytes.
     #[must_use]
     pub fn is_empty(&self) -> bool {
         self.inner.is_empty()
     }
 
+    /// Take the bytes.
     #[must_use]
     pub fn into_vec(self) -> Vec<u8> {
         self.inner
@@ -453,26 +467,31 @@ impl BoundedText {
         Ok(Self { inner: String::from(text) })
     }
 
+    /// The text.
     #[must_use]
     pub fn as_str(&self) -> &str {
         &self.inner
     }
 
+    /// The UTF-8 bytes.
     #[must_use]
     pub fn as_bytes(&self) -> &[u8] {
         self.inner.as_bytes()
     }
 
+    /// Length in bytes.
     #[must_use]
     pub fn len(&self) -> usize {
         self.inner.len()
     }
 
+    /// Whether the text is empty.
     #[must_use]
     pub fn is_empty(&self) -> bool {
         self.inner.is_empty()
     }
 
+    /// Take the text.
     #[must_use]
     pub fn into_string(self) -> String {
         self.inner

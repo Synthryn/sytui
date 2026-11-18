@@ -192,7 +192,9 @@ fn ellipsize(line: &str, columns: usize, marker: &str, force: bool) -> String {
     format!("{prefix}{marker}")
 }
 
-/// The display text cell paint draws: `flow_lines` clipped to `columns`, with
+/// The display text cell paint draws.
+///
+/// It is `flow_lines` clipped to `columns`, with
 /// `truncate` and `line-clamp` ellipses. Joined by `\n`, every row fits, and the
 /// row count equals the height [`measure`] reports.
 #[must_use]

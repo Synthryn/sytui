@@ -337,7 +337,9 @@ fn pointer_button(button: MouseButton) -> PointerButton {
     }
 }
 
-/// Result of assembling one parser record. Terminal-only events remain
+/// Result of assembling one parser record.
+///
+/// Terminal-only events remain
 /// inspectable so hosts can route paste, replies, controls, signals,
 /// composition, EOF, and parser diagnostics without silently dropping them.
 #[derive(Clone, Debug, Eq, PartialEq)]
