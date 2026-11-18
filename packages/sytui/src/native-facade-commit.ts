@@ -42,7 +42,6 @@ import {
 } from "./native-facade-publication.ts";
 import { isNativeUint8Array } from "./native-safe.ts";
 export { isNativeFacadeCommitCurrent, type NativeFacadeCommitAuthority };
-export { sameNativeFacadePublicationContext } from "./native-facade-admission.ts";
 export {
   createNativeFacadeCommitAdmissionHandler,
   registerNativeFacadeCommit,
