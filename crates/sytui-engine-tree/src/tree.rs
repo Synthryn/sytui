@@ -108,8 +108,8 @@ pub struct EngineState {
     programs: crate::ProgramStore,
     program_eval: crate::ProgramEval,
     scroll_feel: crate::ScrollFeel,
-    /// Nodes that ever carried `scrollThumb`; entries of deleted or changed nodes are skipped.
-    scroll_thumbs: BTreeSet<NodeId>,
+    /// Nodes that ever carried `scrollId` or `scrollThumbFor`; entries of deleted or changed nodes are skipped.
+    scroll_links: BTreeSet<NodeId>,
     style_compiler: Option<StyleDynamicClassCompiler<'static>>,
     style_cache_context: StyleCacheContext,
     style_state_evidence: BTreeMap<u64, (u64, StyleLocalVariantContext)>,

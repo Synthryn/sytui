@@ -272,8 +272,12 @@ impl EngineState {
             _ => {}
         }
         if let Mutation::SetProperty { handle, name, .. } = operation {
-            if name.as_str() == crate::scroll_thumb::PROPERTY_SCROLL_THUMB {
-                self.scroll_thumbs.insert(handle.node());
+            if matches!(
+                name.as_str(),
+                crate::scroll_thumb::PROPERTY_SCROLL_ID
+                    | crate::scroll_thumb::PROPERTY_SCROLL_THUMB_FOR
+            ) {
+                self.scroll_links.insert(handle.node());
             }
         }
     }

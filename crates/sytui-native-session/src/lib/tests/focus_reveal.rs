@@ -292,32 +292,47 @@ fn reduced_motion_reveals_at_once() {
     session.dispose_handle().assert_value("dispose");
 }
 
-/// A 8x3 scroll area (2) of ten one-row children, then a 2x3 track (13) whose thumb (14) the
-/// engine places from the area's scroll state.
-fn thumb_scene() -> Vec<u8> {
+/// A 8x3 scroll area (2) of ten one-row children and a 2x3 track (13) whose thumb (14) the engine
+/// places from the area's scroll state. The thumb names the area; with `track_first` the track is
+/// created before the area, so no sibling order links them.
+fn thumb_scene(track_first: bool, thumb_for: &str) -> Vec<u8> {
     let mut operations = vec![
         Mutation::CreateRoot { handle: handle(1) },
-        Mutation::CreateView { handle: handle(2), parent: handle(1) },
         style(1, "direction", PropertyValue::Text(text("row"))),
-        column(2),
-        scroll(2),
     ];
     operations.extend(size(1, 10, 6));
-    operations.extend(size(2, 8, 3));
-    for row in 3..=12 {
-        operations.push(Mutation::CreateView { handle: handle(row), parent: handle(2) });
-        operations.extend(size(row, 8, 1));
-    }
-    operations.push(Mutation::CreateView { handle: handle(13), parent: handle(1) });
-    operations.push(column(13));
-    operations.extend(size(13, 2, 3));
-    operations.push(Mutation::CreateView { handle: handle(14), parent: handle(13) });
-    operations.push(style(14, "width", PropertyValue::Integer(1)));
-    operations.push(Mutation::SetProperty {
+    let mut track =
+        vec![Mutation::CreateView { handle: handle(13), parent: handle(1) }, column(13)];
+    track.extend(size(13, 2, 3));
+    track.push(Mutation::CreateView { handle: handle(14), parent: handle(13) });
+    track.push(style(14, "width", PropertyValue::Integer(1)));
+    track.push(Mutation::SetProperty {
         handle: handle(14),
-        name: text("scrollThumb"),
-        value: PropertyValue::Bool(true),
+        name: text("scrollThumbFor"),
+        value: PropertyValue::Text(text(thumb_for)),
     });
+    let mut area = vec![
+        Mutation::CreateView { handle: handle(2), parent: handle(1) },
+        column(2),
+        scroll(2),
+        Mutation::SetProperty {
+            handle: handle(2),
+            name: text("scrollId"),
+            value: PropertyValue::Text(text("panel")),
+        },
+    ];
+    area.extend(size(2, 8, 3));
+    for row in 3..=12 {
+        area.push(Mutation::CreateView { handle: handle(row), parent: handle(2) });
+        area.extend(size(row, 8, 1));
+    }
+    if track_first {
+        operations.extend(track);
+        operations.extend(area);
+    } else {
+        operations.extend(area);
+        operations.extend(track);
+    }
     wire(1, operations)
 }
 
@@ -333,10 +348,9 @@ fn thumb(applied: &crate::NativeAppliedCommit) -> (i32, u32) {
     (rect.row, rect.height)
 }
 
-#[test]
-fn the_thumb_moves_in_the_commit_that_scrolls_its_container() {
+fn thumb_follows_scroll(track_first: bool) {
     let session = NativeSession::with_event_limit(4);
-    let first = commit(&session, &thumb_scene(), context(None, None));
+    let first = commit(&session, &thumb_scene(track_first, "panel"), context(None, None));
     // Ten rows in a three-row view: a one-row thumb at the top of its three-row track.
     assert_eq!(thumb(&first), (0, 1));
     session.test_advance_motion_clock_handle(0).assert_value("freeze");
@@ -349,5 +363,24 @@ fn the_thumb_moves_in_the_commit_that_scrolls_its_container() {
     let ended = commit(&session, &touch(3), scrolling(immediate(context(None, None)), end));
     assert_eq!(offset_rows(&ended, 2), 7);
     assert_eq!(thumb(&ended), (2, 1));
+    session.dispose_handle().assert_value("dispose");
+}
+
+#[test]
+fn the_thumb_moves_in_the_commit_that_scrolls_its_container() {
+    thumb_follows_scroll(false);
+}
+
+#[test]
+fn the_thumb_finds_its_container_by_name_not_by_sibling_order() {
+    thumb_follows_scroll(true);
+}
+
+#[test]
+fn a_thumb_naming_no_container_is_not_placed() {
+    let session = NativeSession::with_event_limit(4);
+    let first = commit(&session, &thumb_scene(false, "missing"), context(None, None));
+    // Unlinked, the thumb is never given rows (linked, the same scene gives it `(0, 1)`).
+    assert_eq!(thumb(&first), (0, 0));
     session.dispose_handle().assert_value("dispose");
 }

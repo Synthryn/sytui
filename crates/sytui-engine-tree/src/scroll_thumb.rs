@@ -1,9 +1,10 @@
-//! A scrollbar thumb the engine places itself, in the commit that scrolls its container.
+//! A scroll-linked thumb the engine places itself, in the commit that scrolls its container.
 //!
-//! The host marks a view with the property `scrollThumb` inside a track view whose previous
-//! sibling is the scroll container. After each solve the engine derives the thumb's top margin
-//! and height from that container's offset and extent, so the thumb moves in the frame that
-//! moves the content, with no host round trip.
+//! The host names a scroll container with the property `scrollId` and marks a view as its thumb
+//! with `scrollThumbFor`, carrying that name. The thumb sits in a track view; its position in the
+//! tree relative to the container does not matter. After each solve the engine derives the
+//! thumb's top margin and height from the container's offset and extent, so the thumb moves in
+//! the frame that moves the content, with no host round trip.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -14,8 +15,10 @@ use sytui_protocol::NodeId;
 
 use crate::{LayoutPlacement, node::RetainedNode};
 
-/// Marks a view as the thumb of the scroll container before its track.
-pub(crate) const PROPERTY_SCROLL_THUMB: &str = "scrollThumb";
+/// Names a scroll container so thumbs can refer to it.
+pub(crate) const PROPERTY_SCROLL_ID: &str = "scrollId";
+/// Marks a view as the thumb of the scroll container named by this text.
+pub(crate) const PROPERTY_SCROLL_THUMB_FOR: &str = "scrollThumbFor";
 /// Rows between the top of the track and the thumb, written by the engine.
 pub(crate) const PROPERTY_THUMB_TOP: &str = "thumbTop";
 /// Rows the thumb covers, written by the engine; zero hides it.
@@ -51,6 +54,13 @@ pub(crate) fn thumb_rows(offset: u32, extent: u32, viewport: u32, track: u32) ->
     (u32::try_from(top).unwrap_or(0), u32::try_from(size).unwrap_or(0))
 }
 
+fn text<'a>(node: &'a RetainedNode, name: &str) -> Option<&'a str> {
+    match node.properties.get(name)? {
+        PropertyValue::Text(value) => Some(value.as_str()),
+        _ => None,
+    }
+}
+
 fn integer(node: &RetainedNode, name: &str) -> Option<u32> {
     match node.properties.get(name)? {
         PropertyValue::Integer(value) => u32::try_from(*value).ok(),
@@ -59,17 +69,24 @@ fn integer(node: &RetainedNode, name: &str) -> Option<u32> {
 }
 
 /// The edits that bring every live thumb to the rows its container's solved scroll state asks for.
+/// `linked` holds every node that ever carried `scrollId` or `scrollThumbFor`.
 pub(crate) fn thumb_edits(
     nodes: &BTreeMap<NodeId, Arc<RetainedNode>>,
-    thumbs: &BTreeSet<NodeId>,
+    linked: &BTreeSet<NodeId>,
     placements: &[LayoutPlacement],
 ) -> Vec<ScrollThumbEdit> {
     let mut edits = Vec::new();
-    for id in thumbs {
+    for id in linked {
         let Some(node) = nodes.get(id) else { continue };
-        if node.properties.get(PROPERTY_SCROLL_THUMB) != Some(&PropertyValue::Bool(true)) {
+        let Some(name) = text(node, PROPERTY_SCROLL_THUMB_FOR) else { continue };
+        // The first container of that name in node order; names are meant to be unique.
+        let Some(container_id) = linked.iter().find(|other| {
+            nodes
+                .get(other)
+                .is_some_and(|candidate| text(candidate, PROPERTY_SCROLL_ID) == Some(name))
+        }) else {
             continue;
-        }
+        };
         let Some(thumb) = placements.iter().find(|p| p.id == id.get() && !p.is_overlay) else {
             continue;
         };
@@ -81,13 +98,7 @@ pub(crate) fn thumb_edits(
         };
         let Some(container) = placements
             .iter()
-            .filter(|p| {
-                !p.is_overlay
-                    && p.owner_id == track.owner_id
-                    && p.source_order < track.source_order
-                    && p.scroll_axes.rows
-            })
-            .max_by_key(|p| p.source_order)
+            .find(|p| p.id == container_id.get() && !p.is_overlay && p.scroll_axes.rows)
         else {
             continue;
         };

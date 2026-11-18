@@ -122,7 +122,7 @@ impl Engine {
     pub fn scroll_thumb_edits(&self, layout: &crate::LayoutResult) -> Vec<crate::ScrollThumbEdit> {
         crate::scroll_thumb::thumb_edits(
             &self.state.nodes,
-            &self.state.scroll_thumbs,
+            &self.state.scroll_links,
             &layout.placements,
         )
     }
@@ -259,7 +259,7 @@ impl EngineState {
             programs: crate::ProgramStore::default(),
             program_eval: crate::ProgramEval::default(),
             scroll_feel: crate::ScrollFeel::default(),
-            scroll_thumbs: std::collections::BTreeSet::new(),
+            scroll_links: std::collections::BTreeSet::new(),
             style_compiler: crate::canonical_style_catalog()
                 .ok()
                 .map(StyleDynamicClassCompiler::new),
