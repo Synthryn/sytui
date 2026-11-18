@@ -1,3 +1,4 @@
+import { omitUndefined } from "../../src/runtime/optional.ts";
 import { type InputEvent } from "../../src/host/index.ts";
 import {
   observeNativeRootProjection,
