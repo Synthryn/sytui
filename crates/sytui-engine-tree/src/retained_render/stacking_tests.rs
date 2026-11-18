@@ -91,8 +91,12 @@ fn pixels(engine: &mut Engine) -> CommittedFrame {
 }
 
 fn pixels_over(engine: &mut Engine, overlays: Vec<LayoutOverlay>) -> CommittedFrame {
+    pixels_in_rows(engine, overlays, 1)
+}
+
+fn pixels_in_rows(engine: &mut Engine, overlays: Vec<LayoutOverlay>, rows: u32) -> CommittedFrame {
     let layout = engine
-        .layout_with_overlays(LayoutViewport { columns: u32::from(COLUMNS), rows: 1 }, overlays)
+        .layout_with_overlays(LayoutViewport { columns: u32::from(COLUMNS), rows }, overlays)
         .expect("layout");
     let generation = PixelGeometryGeneration::new(1, "kitty", 1).expect("generation");
     let observed = |width, height| {
@@ -105,7 +109,7 @@ fn pixels_over(engine: &mut Engine, overlays: Vec<LayoutOverlay>) -> CommittedFr
         layout.viewport,
         generation.clone(),
         observed(8, 16),
-        observed(u32::from(COLUMNS) * 8, 16),
+        observed(u32::from(COLUMNS) * 8, rows * 16),
     )
     .expect("witness");
     let geometry = PixelGeometry::from_observed(&layout, Some(&witness), &generation)
@@ -448,4 +452,58 @@ fn sibling_contexts_with_equal_z_index_paint_in_source_order() {
     mutations.extend(layer(4, 1, 5, BLUE));
     mutations.extend(layer(5, 4, 1, YELLOW));
     assert_paints(mutations, &[], &[RED, GREEN, BLUE, YELLOW]);
+}
+
+#[test]
+fn a_last_row_fill_inside_a_rounded_bordered_frame_paints_in_the_graphics_raster() {
+    // A framed column (2: border, radius, hidden overflow) ending in a filled one-row child (3).
+    const ROWS: u32 = 5;
+    let mut mutations = vec![
+        Mutation::RegisterPrograms {
+            packets: vec![program(
+                7,
+                &[
+                    ("display", "flex"),
+                    ("flex-direction", "column"),
+                    ("border-style", "solid"),
+                    ("border-width", "1px"),
+                    ("border-color", "#888888"),
+                    ("background-color", "#202020"),
+                    ("border-radius", "0.75rem"),
+                    ("overflow", "hidden"),
+                ],
+            )],
+        },
+        Mutation::CreateRoot { handle: handle(1) },
+        style(1, "width", PropertyValue::Integer(i64::from(COLUMNS))),
+        style(1, "height", PropertyValue::Integer(i64::from(ROWS))),
+        Mutation::CreateView { handle: handle(2), parent: handle(1) },
+        Mutation::Append { parent: handle(1), child: handle(2) },
+        style(2, "width", PropertyValue::Integer(i64::from(COLUMNS))),
+        style(2, "height", PropertyValue::Integer(i64::from(ROWS))),
+        Mutation::AttachPrograms { handle: handle(2), program_ids: vec![7], theme_scope_id: 0 },
+        Mutation::CreateView { handle: handle(3), parent: handle(2) },
+        Mutation::Append { parent: handle(2), child: handle(3) },
+        style(3, "height", PropertyValue::Integer(1)),
+        style(3, "margin-top", PropertyValue::Integer(2)),
+        fill(3, BLUE),
+    ];
+    let mut engine = {
+        mutations
+            .push(Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") });
+        let mut engine = Engine::new();
+        engine
+            .apply_batch(&MutationBatch::new(CURRENT_PROTOCOL_REVISION, mutations).expect("batch"))
+            .expect("batch applies");
+        engine
+    };
+    let frame = pixels_in_rows(&mut engine, Vec::new(), ROWS);
+    assert!(fills(&frame).contains(&PaintColor::rgb(0, 0, 255)));
+    // The frame is one raster; the child's fill must survive in its last inner row (pixel row 3).
+    let resource = frame.graphics().resources().first().expect("frame raster");
+    let at = |x: usize, y: usize| {
+        let start = (y * resource.width() as usize + x) * 4;
+        resource.rgba()[start..start + 4].to_vec()
+    };
+    assert_eq!(at(24, 56), [0, 0, 255, 255]);
 }

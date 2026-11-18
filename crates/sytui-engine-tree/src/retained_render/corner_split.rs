@@ -69,6 +69,8 @@ pub(super) fn cell_filled_boxes<'a>(
     let mut beneath: Vec<PaintRect> = Vec::new();
     // The bounds pixels fill so far: a cell fill over one of them would not show.
     let mut filled: Vec<PaintRect> = Vec::new();
+    // The cell-filled boxes with their context, until a window over them draws them in pixels.
+    let mut cell_boxes: Vec<(PaintContextId, PaintRect)> = Vec::new();
     let mut base = 0;
     for entry in order.entries() {
         base = base.max(entry.source_order + 1);
@@ -98,10 +100,19 @@ pub(super) fn cell_filled_boxes<'a>(
         match corner_blocks(entry, order, geometry).filter(|_| split) {
             Some((blocks, interior)) if !beneath.iter().any(covered) => {
                 beneath.extend(blocks.iter().copied());
+                cell_boxes.push((entry.context, bounds));
                 boxes.insert(entry.source_order, (blocks, interior));
             }
             _ => {
-                beneath.push(align_to_cells(bounds, cell)?);
+                let window = align_to_cells(bounds, cell)?;
+                // Windows merge, and a surface draws every box it touches in pixels over the
+                // cells, so a box under this one is a fill that hides what cells put over it.
+                cell_boxes.retain(|&(context, under)| {
+                    let Some(drawn) = intersect_rect(under, window) else { return true };
+                    filled.extend(visible(order, context, drawn));
+                    false
+                });
+                beneath.push(window);
                 let shown = |bounds| visible(order, entry.context, bounds);
                 filled.extend(filled_bounds(entry.node).and_then(shown));
             }
