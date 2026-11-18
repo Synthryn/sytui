@@ -23,7 +23,12 @@ const SHEET_EXIT_MS = 200;
 const options = (): ReactElement[] =>
   ["Apple", "Banana"].map((name) => h(ListBoxItem, { id: name.toLowerCase(), key: name }, name));
 
-/** name, the key that opens it, and the page: each opens and closes in one presented frame. */
+/**
+ * name, the key that opens it, and the page. Each opens in one presented frame and closes in one,
+ * except a sheet: it stays up through its exit transition with the page showing, dimmed, under
+ * its scrim. Focus returns to the trigger the moment it is dismissed, so its focus ring is one
+ * visible frame and the scrim leaving is the next.
+ */
 const surfaces: readonly (readonly [string, string, ReactElement])[] = [
   [
     "menu",
@@ -107,19 +112,18 @@ describe("overlay presentation", () => {
 
   it.each(surfaces)(
     "%s opens and closes in the expected number of presented frames",
-    async (_name, key, page) => {
+    async (name, key, page) => {
       const view = await mount(h("view", { className: "flex-col" }, page), {
         ...SIZE,
         painted: true,
       });
       await view.user.keyboard("{Tab}");
       expect(await frames(view, () => view.user.keyboard(key))).toBe(1);
-      // A sheet keeps its frame until its exit transition ends, so the close frame is the last one.
       const closed = await frames(view, async () => {
         await view.user.keyboard("{Escape}");
         await new Promise((resolve) => setTimeout(resolve, SHEET_EXIT_MS * 2));
       });
-      expect(closed).toBe(1);
+      expect(closed).toBe(name === "sheet" ? 2 : 1);
     },
   );
 
