@@ -90,14 +90,6 @@ export function logFilePath(): string {
   );
 }
 
-export interface LogRecord {
-  readonly level: LogLevel;
-  readonly event: string;
-  readonly fields: Readonly<Record<string, LogValue>>;
-  /** ISO timestamp taken when the record was produced; defaults to the time of the write. */
-  readonly at?: string;
-}
-
 /** Append one JSONL record to `file` regardless of the log level (the caller already decided). */
 export function appendLogRecord(
   file: string,
@@ -105,22 +97,11 @@ export function appendLogRecord(
   event: string,
   fields: Readonly<Record<string, LogValue>>,
 ): Error | null {
-  return appendLogRecords(file, [{ level, event, fields }]);
-}
-
-/** Append several records with one open and one write, for callers that batch per-frame output. */
-export function appendLogRecords(file: string, records: readonly LogRecord[]): Error | null {
   try {
-    const written = new Date().toISOString();
     // Callers supply diagnostic metadata only, never terminal input or application values.
-    const lines = records
-      .map(({ level, event, fields, at = written }) => {
-        const safeFields = Object.fromEntries(
-          Object.entries(fields).map(([key, value]) => [key, sanitizeLogValue(value)]),
-        );
-        return `${JSON.stringify({ timestamp: at, level, event, ...safeFields })}\n`;
-      })
-      .join("");
+    const safeFields = Object.fromEntries(
+      Object.entries(fields).map(([key, value]) => [key, sanitizeLogValue(value)]),
+    );
     // A link at the path is refused: the record must not land in a file someone else chose.
     const descriptor = openSync(
       file,
@@ -128,7 +109,10 @@ export function appendLogRecords(file: string, records: readonly LogRecord[]): E
       0o600,
     );
     try {
-      writeSync(descriptor, lines);
+      writeSync(
+        descriptor,
+        `${JSON.stringify({ timestamp: new Date().toISOString(), level, event, ...safeFields })}\n`,
+      );
     } finally {
       closeSync(descriptor);
     }
