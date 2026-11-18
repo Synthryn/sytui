@@ -90,6 +90,7 @@ function isRecord(value) {
   return value !== null && typeof value === "object";
 }
 
+/** @returns {never} */
 function fail(code, message) {
   throw new Error(`${code}: ${message}`);
 }
@@ -144,7 +145,7 @@ function currentLinuxLibc() {
   const glibcVersion = report?.header?.glibcVersionRuntime;
   if (typeof glibcVersion === "string" && glibcVersion.length > 0) return "gnu";
   if (report !== undefined) return "musl";
-  fail(
+  return fail(
     "SYTUI_NATIVE_PLATFORM_UNSUPPORTED",
     "cannot identify the Linux libc; set SYTUI_NATIVE_LIBC to glibc, gnu, or musl",
   );

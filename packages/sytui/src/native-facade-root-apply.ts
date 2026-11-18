@@ -1,7 +1,5 @@
-import {
-  sameNativeFacadePublicationContext as samePublicationContext,
-  type NativeFacadeAppliedPublication,
-} from "./native-facade-commit.ts";
+import { sameNativeFacadePublicationContext as samePublicationContext } from "./native-facade-admission.ts";
+import type { NativeFacadeAppliedPublication } from "./native-facade-commit.ts";
 import {
   isNativeFacadeCommitCurrent,
   type NativeFacadeCommitAuthority,

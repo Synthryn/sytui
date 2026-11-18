@@ -314,7 +314,7 @@ function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
 
 function readRoute(value: unknown): CaptureRenderRoute {
   if (value === "cell" || value === "synthetic" || value === "kitty-rich") return value;
-  invalid("renderRoute", "must be cell, synthetic, or kitty-rich");
+  return invalid("renderRoute", "must be cell, synthetic, or kitty-rich");
 }
 
 function readScreenshot(value: unknown, route: CaptureRenderRoute): CaptureScreenshot {
@@ -385,7 +385,7 @@ function readSgrDepth(value: unknown): CaptureSgrDepth {
   if (value === "none" || value === "ansi16" || value === "ansi256" || value === "truecolor") {
     return value;
   }
-  invalid("actualSgrDepth", "must be none, ansi16, ansi256, or truecolor");
+  return invalid("actualSgrDepth", "must be none, ansi16, ansi256, or truecolor");
 }
 
 function readLiveness(value: unknown): CaptureLiveness {

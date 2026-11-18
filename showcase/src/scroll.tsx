@@ -10,6 +10,12 @@ import {
 } from "react";
 import type { DirectHandle, DirectWheelEvent } from "sytui";
 
+/** Hands `node` to a caller's function or object ref. */
+function assignRef(ref: Ref<DirectHandle> | undefined, node: DirectHandle | null): void {
+  if (typeof ref === "function") ref(node);
+  else if (ref !== null && ref !== undefined) ref.current = node;
+}
+
 /** What the scrollbar track receives of a pointer: the pressed button and the row inside the track. */
 interface TrackPointer {
   readonly button: string;
@@ -65,8 +71,7 @@ function useSharedHandle(
   const attach = useCallback(
     (node: DirectHandle | null): void => {
       panel.current = node;
-      if (typeof outer === "function") outer(node);
-      else if (outer !== null && outer !== undefined) outer.current = node;
+      assignRef(outer, node);
     },
     [outer],
   );

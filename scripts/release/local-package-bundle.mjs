@@ -22,7 +22,8 @@ import {
   packageEntries,
   PUBLIC_PACKAGE_NAMES,
 } from "../../packages/sytui/scripts/pack-smoke-support.mjs";
-import { assertPackedArchive, runCommand } from "../../packages/sytui/scripts/pack-check.mjs";
+import { assertPackedArchive } from "../../packages/sytui/scripts/pack-check.mjs";
+import { runCommand } from "../../packages/sytui/scripts/pack-run-command.mjs";
 import { packOfflineExternalPackages } from "../../packages/sytui/scripts/pack-consumer-support.mjs";
 import {
   CANONICAL_NODE_ENGINE,

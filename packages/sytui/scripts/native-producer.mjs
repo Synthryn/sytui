@@ -517,7 +517,7 @@ function symbolCheck(
     ) {
       return Object.freeze({ tool: "dumpbin", symbol: nativeSymbol });
     }
-    fail("SYTUI_NATIVE_SYMBOL_MISSING", `${crate} does not export ${nativeSymbol}`);
+    return fail("SYTUI_NATIVE_SYMBOL_MISSING", `${crate} does not export ${nativeSymbol}`);
   }
   if (gnuProducer !== null && gnuProducer !== undefined) {
     const result = spawnSync(
@@ -540,7 +540,10 @@ function symbolCheck(
         symbol: nativeSymbol,
       });
     }
-    fail("SYTUI_NATIVE_SYMBOL_MISSING", `${crate} does not export ${nativeSymbol} for ${cell.id}`);
+    return fail(
+      "SYTUI_NATIVE_SYMBOL_MISSING",
+      `${crate} does not export ${nativeSymbol} for ${cell.id}`,
+    );
   }
   if (darwinProducer !== null && darwinProducer !== undefined) {
     const result = spawnSync(
@@ -561,7 +564,10 @@ function symbolCheck(
     ) {
       return Object.freeze({ tool: "nm", symbol: nativeSymbol });
     }
-    fail("SYTUI_NATIVE_SYMBOL_MISSING", `${crate} does not export ${nativeSymbol} for ${cell.id}`);
+    return fail(
+      "SYTUI_NATIVE_SYMBOL_MISSING",
+      `${crate} does not export ${nativeSymbol} for ${cell.id}`,
+    );
   }
   const tools =
     cell.os === "win32"
@@ -591,7 +597,10 @@ function symbolCheck(
       `no symbol inspection tool is available for ${cell.id}; install nm, llvm-nm, readelf, or dumpbin`,
     );
   }
-  fail("SYTUI_NATIVE_SYMBOL_MISSING", `${crate} does not export ${nativeSymbol} for ${cell.id}`);
+  return fail(
+    "SYTUI_NATIVE_SYMBOL_MISSING",
+    `${crate} does not export ${nativeSymbol} for ${cell.id}`,
+  );
 }
 
 function dynamicDependencyCheck(artifactPath, cell, gnuProducer) {

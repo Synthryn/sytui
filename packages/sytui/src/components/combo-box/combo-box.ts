@@ -55,7 +55,7 @@ import {
   useContextProps,
 } from "../shared/slots.ts";
 import { defineStrings } from "../shared/strings.ts";
-import { mergeRefs, useEvent } from "../shared/utils.ts";
+import { mergeRefs, useDirtyFlag, useEvent } from "../shared/utils.ts";
 import { ComboBoxStateContext } from "./combo-box-state.ts";
 
 export interface ComboBoxRenderProps extends RenderValues {
@@ -155,15 +155,17 @@ interface InputInput {
   controlRef: Ref<DirectHandle> | undefined;
   naming: { "aria-label"?: string; "aria-labelledby"?: string; "aria-describedby"?: string };
   virtual: VirtualFocus;
-  /** Whether a change of the text or the choice is waiting for its validation to show. */
-  dirty: { current: boolean };
+  /** Marks that a change of the text or the choice is waiting for its validation to show. */
+  markDirty: () => void;
+  /** Reads and clears that mark. */
+  takeDirty: () => boolean;
   /** Whether the popup was open when the input lost focus (a press on the button blurs it). */
   openOnBlur: { current: boolean };
 }
 
 /** The props of the `Input`: the text, the combobox wiring and the keys that drive the popup. */
 function comboBoxInputProps(input: InputInput): InputProps {
-  const { merged, state, validation, virtual, dirty, openOnBlur } = input;
+  const { merged, state, validation, virtual, markDirty, takeDirty, openOnBlur } = input;
   const editable = merged.isDisabled !== true && merged.isReadOnly !== true;
   const focusedKey = state.selectionManager.focusedKey;
   const onKeyDown = (event: KeyboardEvent): void => {
@@ -214,7 +216,7 @@ function comboBoxInputProps(input: InputInput): InputProps {
     ...input.naming,
     value: state.inputValue,
     onChange: (value: string) => {
-      dirty.current = true;
+      markDirty();
       state.setInputValue(value);
     },
     isDisabled: merged.isDisabled === true,
@@ -230,10 +232,7 @@ function comboBoxInputProps(input: InputInput): InputProps {
     onBlur: (event: StateEvent) => {
       openOnBlur.current = state.isOpen;
       state.setFocused(false);
-      if (dirty.current) {
-        dirty.current = false;
-        validation.commitValidation();
-      }
+      if (takeDirty()) validation.commitValidation();
       merged.onBlur?.(event);
     },
     ...(merged.onFocusChange === undefined ? {} : { onFocusChange: merged.onFocusChange }),
@@ -245,7 +244,7 @@ function comboBoxInputProps(input: InputInput): InputProps {
 function useComboBoxValidation(
   merged: ComboBoxProps,
   state: ComboBoxState<unknown>,
-  dirty: { current: boolean },
+  takeDirty: () => boolean,
   focus: () => void,
 ): FormValidationState {
   const form = useContext(FormStateContext);
@@ -268,10 +267,8 @@ function useComboBoxValidation(
   // A choice is what the user commits: its validation shows once the new value has rendered.
   const commit = useEvent((): void => validation.commitValidation());
   useEffect(() => {
-    if (!dirty.current) return;
-    dirty.current = false;
-    commit();
-  }, [selectedKey, dirty, commit]);
+    if (takeDirty()) commit();
+  }, [selectedKey, takeDirty, commit]);
   useFormField(form, {
     name: merged.name,
     validationBehavior: behavior,
@@ -373,7 +370,7 @@ export function ComboBox(props: ComboBoxProps): ReactElement {
   }
   const source = useCollectionSource<unknown>(listBox.props);
   const { contains } = useFilter();
-  const dirty = useRef(false);
+  const [markDirty, takeDirty] = useDirtyFlag();
   const openOnBlur = useRef(false);
   const state = useComboBoxState<unknown>({
     ...source,
@@ -383,7 +380,7 @@ export function ComboBox(props: ComboBoxProps): ReactElement {
     selectedKey: merged.selectedKey,
     defaultSelectedKey: merged.defaultSelectedKey,
     onSelectionChange: (key) => {
-      dirty.current = true;
+      markDirty();
       merged.onSelectionChange?.(key);
     },
     inputValue: merged.inputValue,
@@ -398,7 +395,7 @@ export function ComboBox(props: ComboBoxProps): ReactElement {
     isReadOnly: merged.isReadOnly,
   });
   const field = useField({ ...merged, ref: undefined });
-  const validation = useComboBoxValidation(merged, state, dirty, field.context.focusControl);
+  const validation = useComboBoxValidation(merged, state, takeDirty, field.context.focusControl);
   const inputId = useId();
   const listId = useId();
   const virtual = useMemo(() => createVirtualFocus(listId), [listId]);
@@ -414,7 +411,8 @@ export function ComboBox(props: ComboBoxProps): ReactElement {
     controlRef,
     naming,
     virtual,
-    dirty,
+    markDirty,
+    takeDirty,
     openOnBlur,
   });
   const buttonProps = toggleButtonProps({

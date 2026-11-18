@@ -77,14 +77,16 @@ export function SharedElement(props: SharedElementProps): ReactElement {
   const [offset, setOffset] = useState<CSSProperties | null>(null);
   const placed = useRef<DirectRect | null>(null);
   const origin = useRef<DirectRect | null>(null);
+  const arrive = useEvent((): void => {
+    const previous = store?.departed.get(name);
+    if (store === null || previous === undefined) return;
+    store.departed.delete(name);
+    origin.current = previous;
+    setPhase("hidden");
+  });
   useLayoutEffect(() => {
     if (store === null) return undefined;
-    const previous = store.departed.get(name);
-    if (previous !== undefined) {
-      store.departed.delete(name);
-      origin.current = previous;
-      setPhase("hidden");
-    }
+    arrive();
     return () => {
       const rect = placed.current;
       if (rect === null) return;
@@ -94,7 +96,7 @@ export function SharedElement(props: SharedElementProps): ReactElement {
         if (store.departed.get(name) === rect) store.departed.delete(name);
       });
     };
-  }, [store, name]);
+  }, [store, name, arrive]);
   const onLayoutChange = useEvent((event: LayoutEvent): void => {
     placed.current = event.rect;
     const from = origin.current;

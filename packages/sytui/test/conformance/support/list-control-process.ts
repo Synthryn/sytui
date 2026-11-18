@@ -167,6 +167,7 @@ function operationPayload(operation: LargeListControlOperation): JsonValue {
     case "pointer-jump":
       return { index: operation.index, kind: operation.kind };
     case "resize":
+    default:
       return {
         kind: operation.kind,
         viewport: { columns: operation.viewport.columns, rows: operation.viewport.rows },

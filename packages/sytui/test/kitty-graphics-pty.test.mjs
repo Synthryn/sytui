@@ -257,7 +257,10 @@ async function runAgainstKitty(
 
   let replyTail = Promise.resolve();
   const reply = (text) => {
-    if (!splitReplies) return terminal.write(text);
+    if (!splitReplies) {
+      terminal.write(text);
+      return;
+    }
     replyTail = replyTail.then(
       () =>
         new Promise((resolve) =>

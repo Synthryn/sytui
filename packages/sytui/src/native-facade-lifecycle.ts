@@ -114,7 +114,7 @@ export function attachNativeFacade<State>(
         await bridge.whenIdle();
       } catch (cause: unknown) {
         if (cause instanceof NativeInputIdleError) throw cause;
-        return observeNativeFailure(closeAfterFailure(app, bridge, cause));
+        await observeNativeFailure(closeAfterFailure(app, bridge, cause));
       }
     },
     dispose: async () =>

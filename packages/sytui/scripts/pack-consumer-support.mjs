@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import { readFileSync, writeFileSync } from "node:fs";
 import { externalPackageDirectories, tarballDigests } from "./pack-registry.mjs";
-import { runCommand } from "./pack-check.mjs";
+import { runCommand } from "./pack-run-command.mjs";
 
 export function packOfflineExternalPackages(tarballs, entries, additionalNames, pack) {
   for (const [name, directory] of externalPackageDirectories(

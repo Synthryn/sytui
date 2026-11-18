@@ -6,6 +6,20 @@ function isHandler(value: unknown): value is Handler {
   return typeof value === "function";
 }
 
+/** A mark that is set by a change and read-and-cleared by whoever acts on it. */
+export function useDirtyFlag(): readonly [mark: () => void, take: () => boolean] {
+  const flag = useRef(false);
+  const mark = useCallback((): void => {
+    flag.current = true;
+  }, []);
+  const take = useCallback((): boolean => {
+    const was = flag.current;
+    flag.current = false;
+    return was;
+  }, []);
+  return [mark, take];
+}
+
 /** A callback with a stable identity that always runs the latest `callback`. */
 export function useEvent<Args extends unknown[], Result>(
   callback: ((...args: Args) => Result) | undefined,

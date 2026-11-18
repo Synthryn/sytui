@@ -467,6 +467,7 @@ function frameOperationName(operation: LargeListControlOperation, index: number)
     case "pointer-jump":
       return `pointer-jump-${String(operation.index)}`;
     case "resize":
+    default:
       return `resize-${String(index)}-${String(operation.viewport.columns)}x${String(operation.viewport.rows)}`;
   }
 }

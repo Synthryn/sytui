@@ -88,7 +88,7 @@ function canonicalPath(path) {
     if (error instanceof Error && error.message.startsWith("SYTUI_NATIVE_LINKER_UNTRUSTED:")) {
       throw error;
     }
-    fail(`producer input cannot be inspected: ${path}`, error);
+    return fail(`producer input cannot be inspected: ${path}`, error);
   }
 }
 
@@ -99,7 +99,7 @@ function existingDirectory(path) {
     return resolve(realpathSync(path)).toLowerCase() === resolve(path).toLowerCase();
   } catch (error) {
     if (isMissing(error)) return false;
-    fail(`producer directory cannot be inspected: ${path}`, error);
+    return fail(`producer directory cannot be inspected: ${path}`, error);
   }
 }
 
@@ -110,7 +110,7 @@ function directoryNames(path) {
       .filter((name) => existingDirectory(join(path, name)))
       .toSorted(compareOrdinal);
   } catch (error) {
-    fail(`producer directory cannot be read: ${path}`, error);
+    return fail(`producer directory cannot be read: ${path}`, error);
   }
 }
 
@@ -147,7 +147,7 @@ function latestCompleteRoot(paths, required, label) {
         return lstatSync(join(path, requiredPath)).isFile();
       } catch (error) {
         if (isMissing(error)) return false;
-        fail(`${label} input cannot be inspected: ${join(path, requiredPath)}`, error);
+        return fail(`${label} input cannot be inspected: ${join(path, requiredPath)}`, error);
       }
     }),
   );

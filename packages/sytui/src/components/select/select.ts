@@ -57,7 +57,7 @@ import {
   useContextProps,
 } from "../shared/slots.ts";
 import { defineStrings } from "../shared/strings.ts";
-import { mergeRefs, useEvent } from "../shared/utils.ts";
+import { mergeRefs, useDirtyFlag, useEvent } from "../shared/utils.ts";
 import { SelectStateContext } from "./select-state.ts";
 import { SelectValueContext, type SelectValueProps } from "./select-value.ts";
 
@@ -216,7 +216,7 @@ function useSelectTrigger(
 function useSelectValidation(
   merged: SelectProps,
   state: SelectState<unknown>,
-  dirty: { current: boolean },
+  takeDirty: () => boolean,
   focus: () => void,
 ): FormValidationState {
   const form = useContext(FormStateContext);
@@ -238,10 +238,8 @@ function useSelectValidation(
   // A choice is what the user commits: its validation shows once the new value has rendered.
   const commit = useEvent((): void => validation.commitValidation());
   useEffect(() => {
-    if (!dirty.current) return;
-    dirty.current = false;
-    commit();
-  }, [selectedKey, dirty, commit]);
+    if (takeDirty()) commit();
+  }, [selectedKey, takeDirty, commit]);
   useFormField(form, {
     name: merged.name,
     validationBehavior: behavior,
@@ -274,14 +272,14 @@ export function Select(props: SelectProps): ReactElement {
     throw new Error("A Select needs a ListBox among its children (inside its Popover)");
   }
   const source = useCollectionSource<unknown>(listBox.props);
-  const dirty = useRef(false);
+  const [markDirty, takeDirty] = useDirtyFlag();
   const state = useSelectState<unknown>({
     ...source,
     disabledKeys: merged.disabledKeys ?? listBox.props.disabledKeys,
     selectedKey: merged.selectedKey,
     defaultSelectedKey: merged.defaultSelectedKey,
     onSelectionChange: (key) => {
-      dirty.current = true;
+      markDirty();
       merged.onSelectionChange?.(key);
     },
     isOpen: merged.isOpen,
@@ -290,7 +288,7 @@ export function Select(props: SelectProps): ReactElement {
     isDisabled: merged.isDisabled,
   });
   const field = useField({ ...merged, ref: undefined });
-  const validation = useSelectValidation(merged, state, dirty, field.context.focusControl);
+  const validation = useSelectValidation(merged, state, takeDirty, field.context.focusControl);
   const triggerId = useId();
   const valueId = useId();
   const triggerRef = useRef<DirectHandle | null>(null);

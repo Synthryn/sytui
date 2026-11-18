@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { adaptPublicApp, adaptPublicFailure, adaptPublicPromise } from "../src/error-boundary.ts";
+import { adaptPublicFailure } from "../src/error-boundary.ts";
+import { adaptPublicApp, adaptPublicPromise } from "../src/public-app-boundary.ts";
 import { NativeLoaderError, type NativeLoaderErrorCode } from "../src/host/index.ts";
 import { isOwnedNativeCursorCapabilityError } from "../src/host/native-cell-opacity-error-private.ts";
 import { nativeOutputCommitCall } from "../src/host/native-cell-opacity-error.ts";

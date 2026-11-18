@@ -34,10 +34,13 @@ export function useStepperRepeat(props: UseStepperRepeatProps): StepperRepeat {
   });
   const step = useEvent(props.step);
   const repeat = useEvent((delay: number): void => {
-    timer.current = startTimer(() => {
-      step();
-      repeat(REPEAT_INTERVAL_MS);
-    }, delay);
+    function tick(wait: number): void {
+      timer.current = startTimer(() => {
+        step();
+        tick(REPEAT_INTERVAL_MS);
+      }, wait);
+    }
+    tick(delay);
   });
   useEffect(() => {
     if (props.isDisabled) stop();

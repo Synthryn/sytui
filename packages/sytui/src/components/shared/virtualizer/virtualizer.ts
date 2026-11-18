@@ -124,17 +124,17 @@ export function useVirtualCollection<T>(
   const { rowHeight, headingHeight, padding } =
     options.layoutOptions ?? context?.layoutOptions ?? {};
   const { collection } = options;
-  const model = useMemo(
-    () => new LayoutClass({ rowHeight, headingHeight, padding }).build(collection),
-    [LayoutClass, rowHeight, headingHeight, padding, collection],
-  );
+  const lastModel = useRef<VirtualModel<T> | undefined>(undefined);
+  const model = useMemo(() => {
+    const next = new LayoutClass({ rowHeight, headingHeight, padding }).build(collection);
+    if (lastModel.current !== undefined) next.visible = lastModel.current.visible;
+    return next;
+  }, [LayoutClass, rowHeight, headingHeight, padding, collection]);
+  lastModel.current = model;
   const [range, setRange] = useState<Range>({ start: 0, end: FIRST_FRAME_ROWS, rows: 0 });
   const handle = useRef<DirectHandle | null>(null);
   const live = useRef(model);
-  if (live.current !== model) {
-    model.visible = live.current.visible;
-    live.current = model;
-  }
+  live.current = model;
 
   const follow = useCallback((top: number, rows: number): void => {
     live.current.visible = { top, rows };

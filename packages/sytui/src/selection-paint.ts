@@ -1,6 +1,6 @@
 import { observeRejection } from "./runtime/promise-observation.ts";
 import { NativeInputIdleError } from "./host/native-input-publication-private.ts";
-import { SelectionPaintCustody, type PaintOwner } from "./native-facade-capabilities.ts";
+import { SelectionPaintCustody, type PaintOwner } from "./native-facade-paint-custody.ts";
 import { nativeOutputWatermark } from "./native-facade-output.ts";
 import { assertNativeFacadeRuntimeHealthy } from "./native-facade-validation.ts";
 import { isDeepStrictEqual } from "node:util";
@@ -62,29 +62,6 @@ function changedGeometry(
     !isDeepStrictEqual(left.hitRegions, right.hitRegions) ||
     !isDeepStrictEqual(left.activeConditions, right.activeConditions)
   );
-}
-
-const PAINT_EVIDENCE = new WeakMap<NativeCommitEvidence, NativeSelectionPaintTicket>();
-export function withSelectionPaintEvidence(
-  commit: NativeCommitEvidence,
-  ticket: NativeSelectionPaintTicket,
-  publish: () => void,
-): void {
-  if (PAINT_EVIDENCE.has(commit)) throw new Error("native paint evidence is already in delivery");
-  PAINT_EVIDENCE.set(commit, ticket);
-  try {
-    publish();
-  } finally {
-    PAINT_EVIDENCE.delete(commit);
-  }
-}
-export function takeSelectionPaintEvidence(
-  commit: NativeCommitEvidence | null,
-): NativeSelectionPaintTicket | undefined {
-  if (commit === null) return undefined;
-  const ticket = PAINT_EVIDENCE.get(commit);
-  PAINT_EVIDENCE.delete(commit);
-  return ticket;
 }
 
 export class NativeSelectionPaintTicket {

@@ -16,7 +16,7 @@
     "promise/catch-or-return": "error",
     "typescript/no-floating-promises": "error",
     "typescript/await-thenable": "error",
-    "typescript/consistent-return": "off",
+    "typescript/consistent-return": "error",
     "typescript/no-base-to-string": "error",
     "typescript/no-duplicate-type-constituents": "error",
     "typescript/no-misused-spread": "error",
@@ -36,7 +36,7 @@
     "import/default": "error",
     "import/named": "error",
     "import/namespace": "error",
-    "import/no-cycle": "off",
+    "import/no-cycle": "error",
     "import/no-default-export": "error",
     "oxc/no-barrel-file": "error",
     "unicorn/prefer-node-protocol": "error",
@@ -69,18 +69,37 @@
     "preserve-caught-error": "error",
     "react/rules-of-hooks": "error",
     "react/exhaustive-deps": "error",
+    // Off on purpose: the 9 findings are deliberate re-run triggers (a value the effect reacts to
+    // but does not read); react/exhaustive-deps still blocks missing dependencies.
     "react/exhaustive-effect-dependencies": "off",
     "react/globals": "off",
-    "react/immutability": "off",
+    "react/immutability": "error",
     "react/memo-dependencies": "off",
     "react/no-children-prop": "off",
-    "react/purity": "off",
+    "react/purity": "error",
     "react/react-in-jsx-scope": "off",
+    // Off on purpose: 160 findings, ~150 are `useContextProps(props, props.ref, ...)` passing the
+    // React 19 ref prop through without reading `.current`; the rest are store-in-ref reads.
     "react/refs": "off",
-    "react/set-state-in-effect": "off",
+    "react/set-state-in-effect": "error",
     "react/void-use-memo": "off"
   },
   "overrides": [
+    {
+      // Tests observe renders by mutating probes during render, set state in a layout effect on
+      // purpose (unmount within one commit), and busy-wait to make a render slow.
+      "files": ["**/test/**"],
+      "rules": {
+        "react/immutability": "off",
+        "react/purity": "off",
+        "react/set-state-in-effect": "off"
+      }
+    },
+    {
+      // CollectionDnd is an external store the render adopts the latest adapter into.
+      "files": ["**/src/components/shared/dnd/collection-dnd.ts"],
+      "rules": { "react/immutability": "off" }
+    },
     {
       "files": ["**/*.test-d.ts"],
       "rules": { "react/rules-of-hooks": "off", "vitest/require-top-level-describe": "off" }

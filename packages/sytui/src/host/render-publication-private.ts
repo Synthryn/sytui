@@ -640,7 +640,7 @@ export async function stageNativeRenderLayout(
   evidence: NativeInteractionEvidence,
 ): Promise<NativeRenderLayoutDecision | undefined> {
   const layout = NATIVE_RENDER_LAYOUTS.get(host);
-  if (layout === undefined) return;
+  if (layout === undefined) return undefined;
   layout.claimed = true;
   try {
     const attempt = layout.attempt;

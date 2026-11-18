@@ -23,8 +23,8 @@ import {
   assertLegalAssets,
   assertPackedArchive,
   assertPackedLegalAssets,
-  runCommand,
 } from "./pack-check.mjs";
+import { runCommand } from "./pack-run-command.mjs";
 import { assertPackagedGnuProducers } from "./gnu-producer-schema.mjs";
 import { assertPackedNativeProvenance, extractPackedFile } from "./pack-native-extraction.mjs";
 import provenanceSchema from "../native-provenance-schema.json" with { type: "json" };
@@ -189,7 +189,7 @@ test("preserves direct child arguments across platform command paths", () => {
   const commandDirectory = join(temporaryDirectory, "npm bin & path");
   const commandPath = join(commandDirectory, "npm.cmd");
   const scriptPath = join(temporaryDirectory, "capture args.mjs");
-  const moduleUrl = pathToFileURL(join(import.meta.dirname, "pack-check.mjs")).href;
+  const moduleUrl = pathToFileURL(join(import.meta.dirname, "pack-run-command.mjs")).href;
   mkdirSync(commandDirectory, { recursive: true });
   writeFileSync(
     commandPath,

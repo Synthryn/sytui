@@ -6,7 +6,8 @@ import {
   type NativeRootProjectionReceipt,
   type NativeRenderLayoutDecision,
 } from "./host/render-publication-private.ts";
-import { withSelectionPaintEvidence, type NativeSelectionPaintTicket } from "./selection-paint.ts";
+import { withSelectionPaintEvidence } from "./selection-paint-evidence.ts";
+import type { NativeSelectionPaintTicket } from "./selection-paint.ts";
 import type {
   InputInteractionArtifactSnapshot,
   InputInteractionHost,

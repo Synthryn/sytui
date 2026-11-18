@@ -272,6 +272,7 @@ export async function dispatchHostEventAsync(
         case "reply":
           return context.receipt(event, "ignored", false, null, null, null);
         case "signal":
+        default:
           if (event.signal === "suspend") {
             const cancelled = await context.cancelPointerAsync(dispatchGeneration);
             if (!cancelled.ok) return failure(cancelled.error);

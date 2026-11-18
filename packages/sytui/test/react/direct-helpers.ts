@@ -83,6 +83,7 @@ function value(property: Extract<SliceMutation, { kind: "set-property" }>["value
     case "bytes":
     case "gradient":
     case "shadow":
+    default:
       return property.kind;
   }
 }
@@ -138,6 +139,7 @@ export function describe(
       case "set-style-authoring":
       case "set-style-authoring-theme":
       case "set-style-parameter":
+      default:
         return op.kind;
     }
   });

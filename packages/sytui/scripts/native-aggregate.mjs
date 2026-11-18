@@ -352,7 +352,7 @@ function createAggregatePathHelpers(context) {
       const path = join(inputDirectory, entry.name);
       if (entry.isDirectory()) return aggregateInputFiles(path);
       if (entry.isFile()) return [path];
-      fail("SYTUI_NATIVE_AGGREGATE_INPUT_INVALID", `input is not a regular file: ${path}`);
+      return fail("SYTUI_NATIVE_AGGREGATE_INPUT_INVALID", `input is not a regular file: ${path}`);
     });
   }
 

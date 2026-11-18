@@ -420,7 +420,8 @@ function runInvalidVector(vector: InvalidVector): ContractResult<unknown> {
       return canonicalizeContractJson(vector.schemaId, vector.jsonText);
     case "value":
       return canonicalizeContractValue(vector.schemaId, vector.value);
-    case "runtime-cycle": {
+    case "runtime-cycle":
+    default: {
       const cycle: { self?: unknown } = {};
       cycle.self = cycle;
       return canonicalizeContractValue(vector.schemaId, cycle);

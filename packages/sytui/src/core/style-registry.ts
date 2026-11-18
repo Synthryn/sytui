@@ -2,14 +2,36 @@ import { snapshotRegistration } from "./style-registry-input.ts";
 import { contractSuccess, type ContractResult } from "../spec/index.ts";
 
 import { normalizeSnapshot, styleRegistryFailure } from "./style-registry-normalize.ts";
+import {
+  CURRENT_STYLE_EXTENSION_REVISION,
+  CURRENT_STYLE_REGISTRY_REVISION,
+  DEFAULT_STYLE_REGISTRY_NAMESPACE,
+  MAX_STYLE_EXTENSION_BYTES,
+  MAX_STYLE_EXTENSION_RANGES,
+  MAX_STYLE_EXTENSION_UTILITIES,
+  MAX_STYLE_EXTENSION_VARIANTS,
+  MAX_STYLE_REGISTRY_BYTES,
+  MAX_STYLE_REGISTRY_ENTRIES,
+  type STYLE_EXTENSION_CONTRACT_ID,
+  type STYLE_REGISTRY_CONTRACT_ID,
+} from "./style-registry-constants.ts";
+
+export {
+  CURRENT_STYLE_CATALOG_REVISION,
+  CURRENT_STYLE_EXTENSION_REVISION,
+  CURRENT_STYLE_REGISTRY_REVISION,
+  DEFAULT_STYLE_REGISTRY_NAMESPACE,
+  MAX_STYLE_EXTENSION_BYTES,
+  MAX_STYLE_EXTENSION_RANGES,
+  MAX_STYLE_EXTENSION_UTILITIES,
+  MAX_STYLE_EXTENSION_VARIANTS,
+  MAX_STYLE_REGISTRY_BYTES,
+  MAX_STYLE_REGISTRY_ENTRIES,
+  STYLE_EXTENSION_CONTRACT_ID,
+  STYLE_REGISTRY_CONTRACT_ID,
+} from "./style-registry-constants.ts";
 
 const freeze = Object.freeze;
-export const MAX_STYLE_REGISTRY_BYTES = 256 * 1024;
-export const MAX_STYLE_EXTENSION_BYTES = 512 * 1024;
-export const MAX_STYLE_REGISTRY_ENTRIES = 512;
-export const MAX_STYLE_EXTENSION_RANGES = 64;
-export const MAX_STYLE_EXTENSION_UTILITIES = 128;
-export const MAX_STYLE_EXTENSION_VARIANTS = 64;
 const MAX_STYLE_NESTING = 16;
 const REGISTRATION_LIMITS = Object.freeze({
   registry: MAX_STYLE_REGISTRY_BYTES,
@@ -20,19 +42,6 @@ const REGISTRATION_LIMITS = Object.freeze({
   variants: MAX_STYLE_EXTENSION_VARIANTS,
   nesting: MAX_STYLE_NESTING,
 });
-
-/** Stable identity for canonical StyleRegistry metadata and bytes. */
-export const STYLE_REGISTRY_CONTRACT_ID = "sytui.style-registry" as const;
-/** Stable identity for declarative utility and variant bytes. */
-export const STYLE_EXTENSION_CONTRACT_ID = "sytui.style-extensions" as const;
-/** Current canonical `StyleRegistry` wire revision consumed by the engine. */
-export const CURRENT_STYLE_REGISTRY_REVISION = "0.5" as const;
-/** Current canonical StyleIR catalog revision used for admission metadata. */
-export const CURRENT_STYLE_CATALOG_REVISION = "0.20" as const;
-/** Current declarative utility/variant revision consumed by the engine. */
-export const CURRENT_STYLE_EXTENSION_REVISION = "0.3" as const;
-
-export const DEFAULT_STYLE_REGISTRY_NAMESPACE = "sytui.extensions";
 
 type StyleRegistryAccess = "authorable" | "context-only";
 type StyleRegistryDependency =
