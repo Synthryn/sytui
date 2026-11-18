@@ -12,8 +12,8 @@ const Demo = () => (
   <NumberField defaultValue={3} minValue={0} maxValue={10} className="flex flex-col gap-1">
     <Label>Quantity</Label>
     <Group>
-      <Button slot="decrement" />
       <Input />
+      <Button slot="decrement" />
       <Button slot="increment" />
     </Group>
     <Text slot="description">Between 0 and 10</Text>
@@ -26,8 +26,8 @@ const Demo = () => (
 const DisabledAndInvalid = () => (
   <NumberField defaultValue={1} aria-label="Count" isDisabled isInvalid>
     <Group>
-      <Button slot="decrement" />
       <Input />
+      <Button slot="decrement" />
       <Button slot="increment" />
     </Group>
   </NumberField>
@@ -38,8 +38,8 @@ const DisabledAndInvalid = () => (
 const ReadOnlyAndRequired = () => (
   <NumberField defaultValue={1} aria-label="Count" isReadOnly isRequired>
     <Group>
-      <Button slot="decrement" />
       <Input />
+      <Button slot="decrement" />
       <Button slot="increment" />
     </Group>
   </NumberField>
@@ -50,8 +50,8 @@ const ReadOnlyAndRequired = () => (
 const SmallExample = () => (
   <NumberField defaultValue={1} aria-label="Count">
     <Group size="sm">
-      <Button slot="decrement" />
       <Input />
+      <Button slot="decrement" />
       <Button slot="increment" />
     </Group>
   </NumberField>
@@ -64,40 +64,40 @@ const StatesExample = () => (
     <NumberField defaultValue={3}>
       <Label>Default</Label>
       <Group>
-        <Button slot="decrement" />
         <Input />
+        <Button slot="decrement" />
         <Button slot="increment" />
       </Group>
     </NumberField>
     <NumberField defaultValue={3} isReadOnly>
       <Label>Read-only</Label>
       <Group>
-        <Button slot="decrement" />
         <Input />
+        <Button slot="decrement" />
         <Button slot="increment" />
       </Group>
     </NumberField>
     <NumberField defaultValue={3} isDisabled>
       <Label>Disabled</Label>
       <Group>
-        <Button slot="decrement" />
         <Input />
+        <Button slot="decrement" />
         <Button slot="increment" />
       </Group>
     </NumberField>
     <NumberField defaultValue={3} isRequired>
       <Label>Required</Label>
       <Group>
-        <Button slot="decrement" />
         <Input />
+        <Button slot="decrement" />
         <Button slot="increment" />
       </Group>
     </NumberField>
     <NumberField defaultValue={3} isInvalid>
       <Label>Invalid</Label>
       <Group>
-        <Button slot="decrement" />
         <Input />
+        <Button slot="decrement" />
         <Button slot="increment" />
       </Group>
     </NumberField>
@@ -121,40 +121,40 @@ export default {
     <NumberField defaultValue={3}>
       <Label>Default</Label>
       <Group>
-        <Button slot="decrement" />
         <Input />
+        <Button slot="decrement" />
         <Button slot="increment" />
       </Group>
     </NumberField>
     <NumberField defaultValue={3} isReadOnly>
       <Label>Read-only</Label>
       <Group>
-        <Button slot="decrement" />
         <Input />
+        <Button slot="decrement" />
         <Button slot="increment" />
       </Group>
     </NumberField>
     <NumberField defaultValue={3} isDisabled>
       <Label>Disabled</Label>
       <Group>
-        <Button slot="decrement" />
         <Input />
+        <Button slot="decrement" />
         <Button slot="increment" />
       </Group>
     </NumberField>
     <NumberField defaultValue={3} isRequired>
       <Label>Required</Label>
       <Group>
-        <Button slot="decrement" />
         <Input />
+        <Button slot="decrement" />
         <Button slot="increment" />
       </Group>
     </NumberField>
     <NumberField defaultValue={3} isInvalid>
       <Label>Invalid</Label>
       <Group>
-        <Button slot="decrement" />
         <Input />
+        <Button slot="decrement" />
         <Button slot="increment" />
       </Group>
     </NumberField>
@@ -167,8 +167,8 @@ export default {
       source: `const DisabledAndInvalid = () => (
   <NumberField defaultValue={1} aria-label="Count" isDisabled isInvalid>
     <Group>
-      <Button slot="decrement" />
       <Input />
+      <Button slot="decrement" />
       <Button slot="increment" />
     </Group>
   </NumberField>
@@ -180,8 +180,8 @@ export default {
       source: `const ReadOnlyAndRequired = () => (
   <NumberField defaultValue={1} aria-label="Count" isReadOnly isRequired>
     <Group>
-      <Button slot="decrement" />
       <Input />
+      <Button slot="decrement" />
       <Button slot="increment" />
     </Group>
   </NumberField>
@@ -193,8 +193,8 @@ export default {
       source: `const SmallExample = () => (
   <NumberField defaultValue={1} aria-label="Count">
     <Group size="sm">
-      <Button slot="decrement" />
       <Input />
+      <Button slot="decrement" />
       <Button slot="increment" />
     </Group>
   </NumberField>
@@ -325,8 +325,8 @@ export default {
   <NumberField defaultValue={3} minValue={0} maxValue={10} className="flex flex-col gap-1">
     <Label>Quantity</Label>
     <Group>
-      <Button slot="decrement" />
       <Input />
+      <Button slot="decrement" />
       <Button slot="increment" />
     </Group>
     <Text slot="description">Between 0 and 10</Text>

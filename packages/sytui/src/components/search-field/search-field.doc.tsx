@@ -12,6 +12,7 @@ const Demo = () => (
       <>
         <Label>Search</Label>
         <Group>
+          <span className="mr-[8px]">⌕</span>
           <Input placeholder="Find a component" />
           {isEmpty ? null : <Button>✕</Button>}
         </Group>
@@ -24,7 +25,10 @@ const Demo = () => (
 // #region variant: Empty
 const EmptyExample = () => (
   <SearchField aria-label="Search">
-    <Input placeholder="Find a component" />
+    <Group>
+      <span className="mr-[8px]">⌕</span>
+      <Input placeholder="Find a component" />
+    </Group>
   </SearchField>
 );
 // #endregion
@@ -50,7 +54,10 @@ export default {
       Demo: EmptyExample,
       source: `const EmptyExample = () => (
   <SearchField aria-label="Search">
-    <Input placeholder="Find a component" />
+    <Group>
+      <span className="mr-[8px]">⌕</span>
+      <Input placeholder="Find a component" />
+    </Group>
   </SearchField>
 );`,
     },
@@ -185,6 +192,7 @@ export default {
       <>
         <Label>Search</Label>
         <Group>
+          <span className="mr-[8px]">⌕</span>
           <Input placeholder="Find a component" />
           {isEmpty ? null : <Button>✕</Button>}
         </Group>

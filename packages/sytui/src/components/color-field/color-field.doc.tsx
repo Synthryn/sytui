@@ -1,5 +1,8 @@
 import type { ComponentDoc } from "../shared/doc.ts";
+import { ColorPicker } from "../color-picker/color-picker.ts";
+import { ColorSwatch } from "../color-swatch/color-swatch.ts";
 import { FieldError } from "../field-error/field-error.ts";
+import { Group } from "../group/group.ts";
 import { Label } from "../label/label.ts";
 import { Text } from "../text/text.ts";
 import { Input } from "../text-field/input.ts";
@@ -7,12 +10,17 @@ import { ColorField } from "./color-field.ts";
 
 // #region demo
 const Demo = () => (
-  <ColorField defaultValue="#e5484d" isRequired>
-    <Label>Accent</Label>
-    <Input />
-    <Text slot="description">A hex colour</Text>
-    <FieldError />
-  </ColorField>
+  <ColorPicker defaultValue="#e5484d">
+    <ColorField isRequired>
+      <Label>Accent colour</Label>
+      <Group>
+        <ColorSwatch />
+        <Input />
+      </Group>
+      <Text slot="description">Type a hex code or a CSS colour name such as tomato.</Text>
+      <FieldError />
+    </ColorField>
+  </ColorPicker>
 );
 // #endregion
 
@@ -236,11 +244,16 @@ export default {
     ],
   },
   source: `const Demo = () => (
-  <ColorField defaultValue="#e5484d" isRequired>
-    <Label>Accent</Label>
-    <Input />
-    <Text slot="description">A hex colour</Text>
-    <FieldError />
-  </ColorField>
+  <ColorPicker defaultValue="#e5484d">
+    <ColorField isRequired>
+      <Label>Accent colour</Label>
+      <Group>
+        <ColorSwatch />
+        <Input />
+      </Group>
+      <Text slot="description">Type a hex code or a CSS colour name such as tomato.</Text>
+      <FieldError />
+    </ColorField>
+  </ColorPicker>
 );`,
 } satisfies ComponentDoc;

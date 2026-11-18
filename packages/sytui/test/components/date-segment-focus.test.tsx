@@ -1,0 +1,81 @@
+import { createElement as h } from "react";
+import { Time } from "@internationalized/date";
+import { afterEach, describe, expect, it } from "vitest";
+import { Button } from "../../src/components/button/button.ts";
+import { DateInput, DateSegment } from "../../src/components/date-field/index.ts";
+import { TimeField } from "../../src/components/time-field/index.ts";
+import { mount, unmountAll, type Mounted } from "./support.ts";
+
+const marked = ({ text, isFocused }: { text: string; isFocused: boolean }): string =>
+  isFocused ? `[${text}]` : text;
+
+const form = async (): Promise<Mounted> =>
+  mount(
+    h(
+      "view",
+      { className: "flex-col" },
+      h(Button, null, "before"),
+      h(
+        TimeField,
+        { "aria-label": "Time", defaultValue: new Time(14, 30) },
+        h(DateInput, {
+          children: (segment) => h(DateSegment, { segment, children: marked }),
+        }),
+      ),
+      h(Button, null, "after"),
+    ),
+    { columns: 50, rows: 10, painted: true },
+  );
+
+/** The text of the focused segment, `null` while focus is outside the field. */
+const focused = (view: Mounted): string | null => /\[([^\]]*)\]/u.exec(view.frame())?.[1] ?? null;
+
+const where = (view: Mounted, text: string): { row: number; column: number } => {
+  const lines = view.frame().split("\n");
+  const row = lines.findIndex((line) => line.includes(text));
+  return { row, column: lines[row]?.indexOf(text) ?? -1 };
+};
+
+async function press(view: Mounted, text: string): Promise<void> {
+  const at = where(view, text);
+  await view.user.pointer({ ...at, action: "down" });
+  await view.user.pointer({ ...at, action: "up" });
+}
+
+describe("date segment focus", () => {
+  afterEach(unmountAll);
+
+  it("a click focuses the segment under it, and a click elsewhere leaves the field", async () => {
+    const view = await form();
+    await press(view, "30");
+    expect(focused(view)).toBe("30");
+    await press(view, "2");
+    expect(focused(view)).toBe("2");
+    await press(view, "after");
+    expect(focused(view)).toBeNull();
+  });
+
+  it("Tab and Shift+Tab leave the field from the last and the first segment", async () => {
+    const view = await form();
+    await press(view, "30");
+    await view.user.keyboard("{Tab}");
+    expect(focused(view)).toMatch(/^[AP]M$/u);
+    await view.user.keyboard("{Tab}");
+    expect(focused(view)).toBeNull();
+    await view.user.keyboard("{Shift+Tab}");
+    expect(focused(view)).toMatch(/^[AP]M$/u);
+    await press(view, "2");
+    await view.user.keyboard("{Shift+Tab}");
+    expect(focused(view)).toBeNull();
+  });
+
+  it("a hovered segment paints apart from an idle one", async () => {
+    const view = await form();
+    const { row, column } = where(view, "30");
+    const idle = view.cellAt(row, column).background;
+    await view.user.pointer({ row, column, action: "move" });
+    expect(view.cellAt(row, column).background).not.toEqual(idle);
+    await view.user.pointer({ ...where(view, "after"), action: "move" });
+    expect(view.cellAt(row, column).background).toEqual(idle);
+  });
+});

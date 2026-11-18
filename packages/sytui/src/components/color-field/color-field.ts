@@ -6,12 +6,15 @@ import { FieldErrorContext } from "../field-error/field-error.ts";
 import { LabelContext } from "../label/label.ts";
 import { handleKey } from "../number-field/number-field.ts";
 import {
+  hexOf,
+  parseColor,
   spaceOf,
   type Color,
   type ColorChannel,
   type ColorSpace,
   type ColorValue,
 } from "../shared/color.ts";
+import { COLOR_NAMES } from "../shared/color-names.ts";
 import type { KeyboardEvent } from "../shared/events.ts";
 import { FieldContext, useField } from "../shared/field.ts";
 import { useLocale } from "../shared/i18n.ts";
@@ -118,6 +121,14 @@ export function ColorField(props: ColorFieldProps): ReactElement {
     : createElement(ChannelField, { merged, frameRef: ref, locale, channel: merged.channel });
 }
 
+/** Whether `text` is the start of a CSS colour name (or all of one). */
+function isNamePrefix(text: string): boolean {
+  const lower = text.toLowerCase();
+  return (
+    /^[a-z]+$/u.test(lower) && [...COLOR_NAMES.keys()].some((known) => known.startsWith(lower))
+  );
+}
+
 function HexField(options: {
   merged: ColorFieldProps;
   frameRef: Ref<DirectHandle> | undefined;
@@ -125,24 +136,39 @@ function HexField(options: {
   const { merged, frameRef } = options;
   const { isDisabled = false, isReadOnly = false } = merged;
   const state = useColorFieldState(sharedOptions(merged));
+  // A colour name is not a hex entry: it is held here until it is whole, then becomes its hex.
+  const [name, setName] = useState<string | null>(null);
   const validation = state.displayValidation;
+  const commit = (): void => {
+    const hex = name === null ? undefined : COLOR_NAMES.get(name.toLowerCase());
+    setName(null);
+    if (hex !== undefined) state.setColorValue(parseColor(hex));
+    // A name that never became whole leaves the colour as it was.
+    else if (name !== null)
+      state.setInputValue(state.colorValue === null ? "" : hexOf(state.colorValue));
+    else state.commit();
+  };
   const mode: Mode = {
-    isEmpty: state.inputValue === "",
+    isEmpty: state.inputValue === "" && name === null,
     isInvalid: merged.isInvalid === true || validation.isInvalid,
     validationErrors: validation.validationErrors,
     input: {
       role: "textbox",
-      value: state.inputValue,
+      value: name ?? state.inputValue,
       onChange: (next) => {
-        if (!isReadOnly && state.validate(next)) state.setInputValue(next);
+        if (isReadOnly) return;
+        if (state.validate(next)) {
+          setName(null);
+          state.setInputValue(next);
+        } else if (isNamePrefix(next)) setName(next);
       },
-      onBlur: () => state.commit(),
+      onBlur: commit,
       onKeyDown: (event: KeyboardEvent) => {
         const plain = !event.modifiers.some((key) =>
           ["ctrl", "alt", "meta", "super"].includes(key),
         );
         const edit = plain && !isReadOnly && !isDisabled;
-        if (event.key === "Enter") state.commit();
+        if (event.key === "Enter") commit();
         else if (edit && event.key === "ArrowUp") {
           event.preventDefault();
           state.increment();
