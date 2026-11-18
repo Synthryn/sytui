@@ -34,7 +34,14 @@ const ROOT = fileURLToPath(new URL("../../../", import.meta.url));
 const BURST_GAP_MS = 50;
 const KEY_QUIET_S = 0.2;
 const FRAME_SPLIT_MS = 5;
-const click = (row) => `\x1b[<0;5;${row}M\x1b[<0;5;${row}m`;
+const ESC = String.fromCodePoint(27);
+/** The whole write of one caret blink edge: hide the cursor, or park and show it. */
+const CARET_BLINK_EDGE = new RegExp(
+  `^(?:${ESC}\\[\\?25l|${ESC}\\[\\d+;\\d+H${ESC}\\[\\?25h)$`,
+  "u",
+);
+const clickAt = (column, row) => `\x1b[<0;${column};${row}M\x1b[<0;${column};${row}m`;
+const click = (row) => clickAt(5, row);
 
 /** Each scenario: app command, a regex that marks the first frame, and a per-key `send` generator. */
 const SCENARIOS = {
@@ -68,29 +75,30 @@ const SCENARIOS = {
     key: (index) => `\x1b[<35;5;${4 + (index % 10)}M`,
   },
   // R-46 interaction scenarios. Key repeat: a held key arrives as bursts of one byte per repeat in a
-  // single read, so each step types ten characters at once into the first text field.
+  // single read, so each step types ten characters at once into the demo text field (focused by a click at 150x45).
   "keyrepeat-text-field": {
     command: ["showcase/dist/main.js", "text-field"],
     ready: "SyTUI showcase",
-    key: (index) => (index === 0 ? "\t" : "a".repeat(10)),
+    key: (index) => (index === 0 ? clickAt(80, 15) : "a".repeat(10)),
   },
-  // Select spam: open the first select and move through it back and forth, ten reports a step.
+  // Select spam: click the select button open (column 80, row 15 at 150x45), then move through the list back and
+  // forth, six arrow presses a step.
   "select-spam": {
     command: ["showcase/dist/main.js", "select"],
     ready: "SyTUI showcase",
-    key: (index) => (index === 0 ? "\t\r" : "\x1b[B".repeat(3) + "\x1b[A".repeat(3)),
+    key: (index) => (index === 0 ? clickAt(80, 15) : "\x1b[B".repeat(3) + "\x1b[A".repeat(3)),
   },
   // Colour area drag: press on the plane, then thirty motion reports of a pointer sweeping across it
-  // in one read (a fast drag), alternating direction. Column/row are 1-based terminal cells.
+  // in one read (a fast drag), alternating direction over the plane (columns 78-107, row 15) at 150x45. Column/row are 1-based cells.
   "colorarea-drag": {
     command: ["showcase/dist/main.js", "color-area"],
     ready: "SyTUI showcase",
     key: (index) => {
       const sweep = Array.from({ length: 30 }, (_, step) => {
-        const column = index % 2 === 0 ? 50 + step : 79 - step;
+        const column = (index % 2 === 0 ? step : 29 - step) + 78;
         return `\x1b[<32;${column};15M`;
       }).join("");
-      return index === 0 ? `\x1b[<0;50;15M${sweep}` : sweep;
+      return index === 0 ? `\x1b[<0;78;15M${sweep}` : sweep;
     },
   },
   // Arrow keys inside the sidebar, two Tabs from the search field.
@@ -233,6 +241,8 @@ async function runSteps({ terminal, steps, silent, geometry, readyMarker }) {
   let readyChunk = -1;
   const readyPattern = new RegExp(readyMarker, "u");
   terminal.onData((data) => {
+    // A focused text caret blinks on its own twice a second; that is not an answer to input.
+    if (CARET_BLINK_EDGE.test(data)) return;
     lastOutput = now();
     nodePtyChunks.push({ ms: lastOutput, bytes: Buffer.byteLength(data) });
     seen = (seen + data).slice(-4096);
