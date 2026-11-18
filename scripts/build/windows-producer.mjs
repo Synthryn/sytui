@@ -534,6 +534,40 @@ function verifyLinkAudit(audit, producer, environment) {
   }
 }
 
+function assertCopiedFilesUnchanged(copied, snapshotRoot) {
+  for (const {
+    destinationIdentity,
+    destinationRecord,
+    source,
+    sourceIdentity,
+    sourceRecord,
+  } of copied) {
+    const snapshotPath = join(snapshotRoot, ...destinationRecord.path.split("/"));
+    let actualSnapshot;
+    let actualSource;
+    try {
+      if (
+        !canonicalPath(snapshotPath).metadata.isFile() ||
+        !canonicalPath(source).metadata.isFile() ||
+        JSON.stringify(stableFileIdentity(snapshotPath)) !== JSON.stringify(destinationIdentity) ||
+        JSON.stringify(stableFileIdentity(source)) !== JSON.stringify(sourceIdentity)
+      ) {
+        fail(`producer input is not a regular file: ${destinationRecord.path}`);
+      }
+      actualSnapshot = digestFile(snapshotPath, destinationRecord.path);
+      actualSource = digestFile(source, sourceRecord.path);
+    } catch (error) {
+      fail(`producer input cannot be reverified: ${destinationRecord.path}`, error);
+    }
+    if (
+      JSON.stringify(actualSnapshot) !== JSON.stringify(destinationRecord) ||
+      JSON.stringify(actualSource) !== JSON.stringify(sourceRecord)
+    ) {
+      fail(`producer input changed after authentication: ${destinationRecord.path}`);
+    }
+  }
+}
+
 export function snapshotWindowsMsvcProducer({
   cell,
   configuration,
@@ -593,38 +627,7 @@ export function snapshotWindowsMsvcProducer({
     );
     const assertUnchanged = () => {
       guard.assertHeld();
-      for (const {
-        destinationIdentity,
-        destinationRecord,
-        source,
-        sourceIdentity,
-        sourceRecord,
-      } of copied) {
-        const snapshotPath = join(snapshotRoot, ...destinationRecord.path.split("/"));
-        let actualSnapshot;
-        let actualSource;
-        try {
-          if (
-            !canonicalPath(snapshotPath).metadata.isFile() ||
-            !canonicalPath(source).metadata.isFile() ||
-            JSON.stringify(stableFileIdentity(snapshotPath)) !==
-              JSON.stringify(destinationIdentity) ||
-            JSON.stringify(stableFileIdentity(source)) !== JSON.stringify(sourceIdentity)
-          ) {
-            fail(`producer input is not a regular file: ${destinationRecord.path}`);
-          }
-          actualSnapshot = digestFile(snapshotPath, destinationRecord.path);
-          actualSource = digestFile(source, sourceRecord.path);
-        } catch (error) {
-          fail(`producer input cannot be reverified: ${destinationRecord.path}`, error);
-        }
-        if (
-          JSON.stringify(actualSnapshot) !== JSON.stringify(destinationRecord) ||
-          JSON.stringify(actualSource) !== JSON.stringify(sourceRecord)
-        ) {
-          fail(`producer input changed after authentication: ${destinationRecord.path}`);
-        }
-      }
+      assertCopiedFilesUnchanged(copied, snapshotRoot);
     };
     const cleanup = () => {
       guard.release();

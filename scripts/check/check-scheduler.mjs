@@ -111,6 +111,28 @@ function runShell(task, baseEnv, spawnProcess) {
   });
 }
 
+function skipBlockedTasks(tasks, status, settle) {
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const task of tasks) {
+      if (status.get(task.id) !== "pending") continue;
+      const blocker = (task.deps ?? []).find((dep) => {
+        const depStatus = status.get(dep);
+        return depStatus === "failed" || depStatus === "skipped" || depStatus === "cancelled";
+      });
+      if (blocker === undefined) continue;
+      settle(task, {
+        status: "skipped",
+        reason: `dependency ${blocker} did not pass`,
+        startMs: null,
+        durationMs: 0,
+      });
+      changed = true;
+    }
+  }
+}
+
 /**
  * Runs `tasks` honouring dependencies, CPU/memory budgets and locks.
  * Longest-remaining-path first; a failure skips dependents and (by default)
@@ -150,27 +172,7 @@ export async function runTasks(
     onFinish(results.get(task.id));
   };
 
-  const skipBlocked = () => {
-    let changed = true;
-    while (changed) {
-      changed = false;
-      for (const task of tasks) {
-        if (status.get(task.id) !== "pending") continue;
-        const blocker = (task.deps ?? []).find((dep) => {
-          const depStatus = status.get(dep);
-          return depStatus === "failed" || depStatus === "skipped" || depStatus === "cancelled";
-        });
-        if (blocker === undefined) continue;
-        settle(task, {
-          status: "skipped",
-          reason: `dependency ${blocker} did not pass`,
-          startMs: null,
-          durationMs: 0,
-        });
-        changed = true;
-      }
-    }
-  };
+  const skipBlocked = () => skipBlockedTasks(tasks, status, settle);
 
   const cancelRemaining = (reason) => {
     cancelled = true;

@@ -502,6 +502,60 @@ function runtimeSupport(root, family) {
   return "supported";
 }
 
+const PATTERN_REGISTRATIONS = new Set([
+  "functional",
+  "functionalUtility",
+  "spacingUtility",
+  "colorUtility",
+  "borderSideUtility",
+  "maskEdgeUtility",
+  "maskStopUtility",
+  "gradientStopUtility",
+]);
+
+function registrationName(callText) {
+  if (callText.includes("utilities.static")) return "static";
+  if (callText.includes("utilities.functional")) return "functional";
+  return (
+    callText.match(
+      /(?:staticUtility|functionalUtility|spacingUtility|colorUtility|borderSideUtility|maskEdgeUtility|maskStopUtility|gradientStopUtility)/u,
+    )?.[0] ?? "unsupported"
+  );
+}
+
+function isPatternRegistration(name, root, rootValue) {
+  return PATTERN_REGISTRATIONS.has(name) || root.includes("*") || rootValue.interpolated;
+}
+
+function unsupportedRootReason(support, normalized, family) {
+  if (support !== "unsupported") return undefined;
+  if (isMarginRoot(normalized)) return "the current terminal-cell runtime has no margin route";
+  if (family === "layout-position") {
+    return "the current terminal-cell runtime has no display or position route";
+  }
+  return "the source registration does not expose one bounded emitted property family";
+}
+
+function registrationVariants(name, normalized, pattern, body) {
+  const supportsNegative = /\bsupportsNegative\s*(?:=|:)\s*true\b/gu.test(body);
+  if (name === "spacingUtility") {
+    return [
+      ...(supportsNegative ? [{ root: `-${normalized}-px`, pattern: false }] : []),
+      { root: `${normalized}-px`, pattern: false },
+      ...(supportsNegative ? [{ root: `-${normalized}`, pattern: true }] : []),
+      { root: normalized, pattern: true },
+    ];
+  }
+  if (name === "functionalUtility") {
+    return [
+      ...(supportsNegative ? [{ root: `-${normalized}`, pattern: true }] : []),
+      { root: normalized, pattern: true },
+    ];
+  }
+  if (PATTERN_REGISTRATIONS.has(name)) return [{ root: normalized, pattern: true }];
+  return [{ root: normalized, pattern }];
+}
+
 function registrationEntries(source, start, end) {
   const contexts = loopContexts(source, start, end);
   const functions = functionRanges(source, start, end);
@@ -512,13 +566,7 @@ function registrationEntries(source, start, end) {
     const body = source.slice(offset, callEnd + 1);
     const prefix = source.slice(Math.max(start, offset - 32), offset);
     if (/\bfunction(?:\s+[A-Za-z_$][\w$]*)?\s*$/u.test(prefix)) continue;
-    const name = match[0].includes("utilities.static")
-      ? "static"
-      : match[0].includes("utilities.functional")
-        ? "functional"
-        : (match[0].match(
-            /(?:staticUtility|functionalUtility|spacingUtility|colorUtility|borderSideUtility|maskEdgeUtility|maskStopUtility|gradientStopUtility)/u,
-          )?.[0] ?? "unsupported");
+    const name = registrationName(match[0]);
     if (functions.some(([left, right]) => offset > left && offset < right)) continue;
     const args = callArguments(source, offset + match[0].length - 1, callEnd);
     const first = args[0];
@@ -528,29 +576,12 @@ function registrationEntries(source, start, end) {
     for (const rootValue of roots) {
       const root = normalizeRoot(rootValue.value);
       if (root === "" || root.includes("=>")) continue;
-      const pattern =
-        name === "functional" ||
-        name === "functionalUtility" ||
-        name === "spacingUtility" ||
-        name === "colorUtility" ||
-        name === "borderSideUtility" ||
-        name === "maskEdgeUtility" ||
-        name === "maskStopUtility" ||
-        name === "gradientStopUtility" ||
-        root.includes("*") ||
-        rootValue.interpolated;
+      const pattern = isPatternRegistration(name, root, rootValue);
       const normalized = root.replace(MATCH_PATTERN, "");
       const family = familyForProperties(properties) ?? familyHint(normalized);
       const emittedProperties = properties;
       const support = runtimeSupport(normalized, family);
-      const unsupportedReason =
-        support === "unsupported"
-          ? isMarginRoot(normalized)
-            ? "the current terminal-cell runtime has no margin route"
-            : family === "layout-position"
-              ? "the current terminal-cell runtime has no display or position route"
-              : "the source registration does not expose one bounded emitted property family"
-          : undefined;
+      const unsupportedReason = unsupportedRootReason(support, normalized, family);
       const add = (entry) =>
         entries.push({
           sourceLine: sourceLine(source, offset),
@@ -563,29 +594,7 @@ function registrationEntries(source, start, end) {
           support,
           ...(unsupportedReason === undefined ? {} : { unsupportedReason }),
         });
-      if (name === "spacingUtility") {
-        const supportsNegative = /\bsupportsNegative\s*(?:=|:)\s*true\b/gu.test(body);
-        if (supportsNegative) add({ root: `-${normalized}-px`, pattern: false });
-        add({ root: `${normalized}-px`, pattern: false });
-        if (supportsNegative) add({ root: `-${normalized}`, pattern: true });
-        add({ root: normalized, pattern: true });
-      } else if (name === "functionalUtility") {
-        const supportsNegative = /\bsupportsNegative\s*(?:=|:)\s*true\b/gu.test(body);
-        if (supportsNegative) add({ root: `-${normalized}`, pattern: true });
-        add({ root: normalized, pattern: true });
-      } else if (
-        name === "functional" ||
-        name === "functionalUtility" ||
-        name === "colorUtility" ||
-        name === "borderSideUtility" ||
-        name === "maskEdgeUtility" ||
-        name === "maskStopUtility" ||
-        name === "gradientStopUtility"
-      ) {
-        add({ root: normalized, pattern: true });
-      } else {
-        add({ root: normalized, pattern });
-      }
+      for (const variant of registrationVariants(name, normalized, pattern, body)) add(variant);
     }
   }
   return entries;

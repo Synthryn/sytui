@@ -128,86 +128,94 @@ const PROOF_JOBS = [
   "perf",
 ];
 
-function proofResponse(url, state) {
+function proofPullResponse(state) {
+  const { head, base, scenario, repository } = state;
+  state.prReads += 1;
+  const pr = {
+    state: "open",
+    base: { ref: "master", sha: base, repo: { full_name: repository } },
+    head: { ref: "staging", sha: head, repo: { full_name: repository } },
+    merge_commit_sha: null,
+  };
+  if (scenario === "exact-absent") delete pr.merge_commit_sha;
+  if (scenario === "fork") pr.head.repo.full_name = "other/sytui";
+  if (scenario === "wrong-branch") pr.head.ref = "topic";
+  if (scenario === "changed-base") pr.base.sha = "4".repeat(40);
+  if (scenario === "retarget" && state.prReads === 2) pr.base.ref = "staging";
+  if (scenario === "changed-head" && state.prReads === 2) pr.head.sha = "4".repeat(40);
+  return scenario === "oversize" ? { ...pr, padding: "x".repeat(1_048_577) } : pr;
+}
+
+function proofRunsResponse(url, state) {
   const { head, base, scenario, origin, repository } = state;
-  if (url.pathname.endsWith("/pulls/7")) {
-    state.prReads += 1;
-    const pr = {
-      state: "open",
-      base: { ref: "master", sha: base, repo: { full_name: repository } },
-      head: { ref: "staging", sha: head, repo: { full_name: repository } },
-      merge_commit_sha: null,
-    };
-    if (scenario === "exact-absent") delete pr.merge_commit_sha;
-    if (scenario === "fork") pr.head.repo.full_name = "other/sytui";
-    if (scenario === "wrong-branch") pr.head.ref = "topic";
-    if (scenario === "changed-base") pr.base.sha = "4".repeat(40);
-    if (scenario === "retarget" && state.prReads === 2) pr.base.ref = "staging";
-    if (scenario === "changed-head" && state.prReads === 2) pr.head.sha = "4".repeat(40);
-    return scenario === "oversize" ? { ...pr, padding: "x".repeat(1_048_577) } : pr;
-  }
+  if (
+    url.searchParams.get("event") !== "push" ||
+    url.searchParams.get("status") !== "success" ||
+    url.searchParams.get("ref") !== "refs/heads/staging" ||
+    url.searchParams.get("head_sha") !== head ||
+    url.searchParams.get("workflow_id") !== "ci.yml" ||
+    url.searchParams.get("limit") !== "2"
+  )
+    return undefined;
+  const run = {
+    id: 99,
+    index_in_repo: 9,
+    status: "success",
+    event: "push",
+    trigger_event: "push",
+    commit_sha: head,
+    workflow_id: "ci.yml",
+    repository: { full_name: repository },
+    html_url: `${origin}/${repository}/actions/runs/9`,
+    event_payload: JSON.stringify({
+      ref: "refs/heads/staging",
+      after: head,
+      repository: { full_name: repository },
+    }),
+  };
+  if (scenario === "wrong-run") run.commit_sha = base;
+  if (scenario === "manual-run") run.trigger_event = "workflow_dispatch";
+  return scenario === "ambiguous"
+    ? { total_count: 2, workflow_runs: [run, { ...run, id: 100 }] }
+    : { total_count: 1, workflow_runs: [run] };
+}
+
+function proofStatusResponse(url, state) {
+  const { head, scenario, repository } = state;
+  if (url.searchParams.get("limit") !== "100") return undefined;
+  const statuses = PROOF_JOBS.map((name, index) => ({
+    context: `CI / ${name} (push)`,
+    status: "success",
+    creator: null,
+    description: "Successful in 1m2s",
+    target_url: `/${repository}/actions/runs/9/jobs/${index}`,
+  }));
+  if (scenario === "missing-job") statuses.pop();
+  if (scenario === "missing-pty-job") statuses.splice(PROOF_JOBS.indexOf("pty"), 1);
+  if (scenario === "skipped-job") statuses[2].description = "Has been skipped";
+  if (scenario === "failed-job") statuses[0].status = "failure";
+  if (scenario === "user-status") statuses[0].creator = { login: "user" };
+  if (scenario === "unknown-receipt") statuses[0].description = "Completed";
+  if (scenario === "wrong-job-run") statuses[0].target_url = `/${repository}/actions/runs/8/jobs/0`;
+  if (scenario === "duplicate-job") statuses.push({ ...statuses[0] });
+  return {
+    sha: head,
+    state: "failure",
+    total_count: statuses.length + (scenario === "partial-statuses" ? 1 : 0),
+    statuses,
+  };
+}
+
+function proofResponse(url, state) {
+  const { head, base, scenario } = state;
+  if (url.pathname.endsWith("/pulls/7")) return proofPullResponse(state);
   if (url.pathname.endsWith(`/compare/${head}...${base}`)) {
     return scenario === "divergent"
       ? { total_commits: 1, commits: [{ sha: base }], files: [{}] }
       : { total_commits: 0, commits: [], files: [] };
   }
-  if (url.pathname.endsWith("/actions/runs")) {
-    if (
-      url.searchParams.get("event") !== "push" ||
-      url.searchParams.get("status") !== "success" ||
-      url.searchParams.get("ref") !== "refs/heads/staging" ||
-      url.searchParams.get("head_sha") !== head ||
-      url.searchParams.get("workflow_id") !== "ci.yml" ||
-      url.searchParams.get("limit") !== "2"
-    )
-      return undefined;
-    const run = {
-      id: 99,
-      index_in_repo: 9,
-      status: "success",
-      event: "push",
-      trigger_event: "push",
-      commit_sha: head,
-      workflow_id: "ci.yml",
-      repository: { full_name: repository },
-      html_url: `${origin}/${repository}/actions/runs/9`,
-      event_payload: JSON.stringify({
-        ref: "refs/heads/staging",
-        after: head,
-        repository: { full_name: repository },
-      }),
-    };
-    if (scenario === "wrong-run") run.commit_sha = base;
-    if (scenario === "manual-run") run.trigger_event = "workflow_dispatch";
-    return scenario === "ambiguous"
-      ? { total_count: 2, workflow_runs: [run, { ...run, id: 100 }] }
-      : { total_count: 1, workflow_runs: [run] };
-  }
-  if (url.pathname.endsWith(`/commits/${head}/status`)) {
-    if (url.searchParams.get("limit") !== "100") return undefined;
-    const statuses = PROOF_JOBS.map((name, index) => ({
-      context: `CI / ${name} (push)`,
-      status: "success",
-      creator: null,
-      description: "Successful in 1m2s",
-      target_url: `/${repository}/actions/runs/9/jobs/${index}`,
-    }));
-    if (scenario === "missing-job") statuses.pop();
-    if (scenario === "missing-pty-job") statuses.splice(PROOF_JOBS.indexOf("pty"), 1);
-    if (scenario === "skipped-job") statuses[2].description = "Has been skipped";
-    if (scenario === "failed-job") statuses[0].status = "failure";
-    if (scenario === "user-status") statuses[0].creator = { login: "user" };
-    if (scenario === "unknown-receipt") statuses[0].description = "Completed";
-    if (scenario === "wrong-job-run")
-      statuses[0].target_url = `/${repository}/actions/runs/8/jobs/0`;
-    if (scenario === "duplicate-job") statuses.push({ ...statuses[0] });
-    return {
-      sha: head,
-      state: "failure",
-      total_count: statuses.length + (scenario === "partial-statuses" ? 1 : 0),
-      statuses,
-    };
-  }
+  if (url.pathname.endsWith("/actions/runs")) return proofRunsResponse(url, state);
+  if (url.pathname.endsWith(`/commits/${head}/status`)) return proofStatusResponse(url, state);
   if (url.pathname.endsWith("/contents/.forgejo/workflows/ci.yml")) {
     return {
       type: "file",
