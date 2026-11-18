@@ -318,7 +318,7 @@ impl StyleThemeResolver<'_> {
                 }
             }
         }
-        return Ok(Some((budget::clone_value(value, account)?, path)));
+        Ok(Some((budget::clone_value(value, account)?, path)))
     }
 
     fn resolve_reference_inner<B: ThemeAccounting>(

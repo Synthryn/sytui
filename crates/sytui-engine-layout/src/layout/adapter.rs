@@ -539,13 +539,16 @@ fn requested_scroll_intent_set(
     Ok(requested)
 }
 
+/// Clip rectangles and boxes rebuilt for a changed topology.
+type RebuiltMetadata = (IdMap<u64, Option<LayoutRect>>, IdMap<u64, Option<NodeBox>>);
+
 /// Solve products that outlive one `solve_incremental_in` call.
 struct SnapshotParts {
     stable_topology: bool,
     node_paths: Arc<IdMap<(u64, u64), Vec<usize>>>,
     placement_ranges: Arc<IdMap<u64, (usize, usize)>>,
     visible_scroll_anchors: Vec<LayoutVisibleChildAnchor>,
-    rebuilt_metadata: Option<(IdMap<u64, Option<LayoutRect>>, IdMap<u64, Option<NodeBox>>)>,
+    rebuilt_metadata: Option<RebuiltMetadata>,
 }
 
 /// Publish the solved request into the cache, reusing buffers when the topology is stable.

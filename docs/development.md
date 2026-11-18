@@ -267,6 +267,9 @@ This command runs the workspace format, check, Clippy, tests, and locked
 metadata checks. It may access the Cargo registry; native development does not
 require a checked-in dependency source tree.
 
+Clippy denies functions over 100 lines (`too_many_lines`, threshold in `clippy.toml`),
+tests included. Split a long function into named steps; do not add an expectation.
+
 The native session mouse-write failure test pauses the physical writer, captures
 its successful mode transitions, then closes every PTY master before releasing
 the writer. This produces a real slave write failure on Linux and macOS.

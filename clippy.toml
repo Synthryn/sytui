@@ -9,6 +9,10 @@ allow-print-in-tests = true
 # duplicate disappears when png moves to 0.9 (upstream dependency, not ours).
 allowed-duplicate-crates = ["miniz_oxide"]
 
+# Functions stay within 100 lines (`too_many_lines` is denied in the workspace lints); split
+# a long one into named steps instead of raising the limit.
+too-many-lines-threshold = 100
+
 # Keep project identity and protocol terminology intact in documentation.
 doc-valid-idents = [
   "SyTUI",

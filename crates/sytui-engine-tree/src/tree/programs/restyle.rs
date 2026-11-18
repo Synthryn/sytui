@@ -6,6 +6,9 @@ use super::{
     lower_programs, project_winners, rebuild_styles, release_rich, reserve_rich, rich_map_bytes,
 };
 
+/// The inherited programs that applied (owner, program) and whether each is active here.
+type EvaluatedInherited = (Vec<(NodeId, u32)>, Vec<bool>);
+
 impl EngineState {
     /// Programs attached to ancestors of `node` whose subject reaches it, nearest ancestor first.
     pub(super) fn inherited_shared(&self, node: NodeId) -> Vec<(NodeId, Arc<OwnedProgramRecord>)> {
@@ -41,7 +44,7 @@ impl EngineState {
         dark: Option<bool>,
         force: bool,
         dirty: &BTreeSet<ConditionTarget>,
-    ) -> EngineResult<(Vec<(NodeId, u32)>, Vec<bool>)> {
+    ) -> EngineResult<EvaluatedInherited> {
         let mut applied = Vec::new();
         let mut inherited_active = Vec::new();
         for (owner, record) in inherited {

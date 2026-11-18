@@ -138,6 +138,7 @@ redundant_clone = "deny"
 needless_collect = "deny"
 missing_safety_doc = "deny"
 disallowed_methods = "deny"
+too_many_lines = "deny"
 
 # Exception hygiene.
 allow_attributes = "deny"
