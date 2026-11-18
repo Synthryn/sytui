@@ -98,8 +98,8 @@ pub(super) fn inherits_background(node: &crate::node::RetainedNode) -> bool {
 /// Resolve CSS `background-color: inherit` against the retained parent chain.
 ///
 /// The nearest ancestor that is not itself inheriting supplies its computed
-/// background. An ancestor with no color, `transparent` or the legacy `inherit`
-/// marker, or no ancestor at all (the root), yields CSS's initial `transparent`:
+/// background. An ancestor with no color or `transparent`, or no ancestor at all
+/// (the root), yields CSS's initial `transparent`:
 /// a nonopaque background that lets the underlay show through. A terminal
 /// `default` background is an explicit opaque fill and is inherited as such.
 pub(super) fn inherited_background(

@@ -126,7 +126,7 @@ fn background_class_values_preserve_transparency_and_terminal_default() {
         ("bg-[#aa3300] bg-[#ff000000]", "transparent"),
         ("bg-default", "default"),
         ("bg-[#000000]", "truecolor:000000"),
-        // CSS `inherit` is its own literal; the legacy `inherit` marker is not reachable here.
+        // CSS `inherit` is its own literal.
         ("bg-inherit", "css-inherit"),
         ("bg-[#aa3300] bg-inherit", "css-inherit"),
         ("bg-inherit bg-[#aa3300]", "truecolor:aa3300"),

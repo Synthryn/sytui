@@ -2,8 +2,7 @@ use super::Revision;
 
 /// Retained `background` literal for CSS `background-color: inherit`.
 ///
-/// It stands for the parent's computed background and is distinct from the legacy `inherit` marker, which only
-/// preserves a nonopaque underlay and is left unchanged.
+/// It stands for the parent's computed background.
 pub const CSS_INHERIT_BACKGROUND: &str = "css-inherit";
 
 /// The catalog contract revision. This is independent from the registry wire

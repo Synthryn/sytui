@@ -154,9 +154,6 @@ fn paint_value(
             let source = fields::text(value, "paint color")?;
             let value = if index == 1 && source == "transparent" {
                 StyleValue::Color(PaintColor::default())
-            } else if index == 1 && source == "inherit" {
-                budget.reserve(source.len())?;
-                StyleValue::SemanticColor(StyleSemanticColor::Token(source.to_owned()))
             } else {
                 colors.resolve(source, Mode::Scalar, budget)?
             };

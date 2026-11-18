@@ -150,11 +150,11 @@ fn a_colored_parent_background_covers_the_underlay_like_the_written_out_color() 
 }
 
 #[test]
-fn an_absent_transparent_or_legacy_marker_parent_stays_nonopaque() {
+fn an_absent_or_transparent_parent_stays_nonopaque() {
     let nonopaque = cells(&scene(None, None, None));
     // Cells 2 and 3 still show the red underlay.
     assert_eq!(nonopaque[2].1, nonopaque[0].1);
-    for parent in [None, Some("transparent"), Some("inherit")] {
+    for parent in [None, Some("transparent")] {
         let expected = cells(&scene(parent, None, None));
         assert_eq!(cells(&scene(parent, None, Some(INHERIT))), expected, "{parent:?}");
     }

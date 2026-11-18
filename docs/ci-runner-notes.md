@@ -92,7 +92,7 @@ scan or an injected test fixture.
 Native background class lowering preserves transparent/no-paint, terminal-default
 paint and opaque RGB as distinct values. Inline backgrounds still override
 classes; removing an override restores the class background. This does not add
-partial-alpha blending or change the legacy `inherit` marker.
+partial-alpha blending.
 
 Style compiler builds normalize their actual workspace root to `/sytui` while
 preserving explicit Cargo flag precedence and tokenization. If implicit Cargo

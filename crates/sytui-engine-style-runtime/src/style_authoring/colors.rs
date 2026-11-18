@@ -140,7 +140,7 @@ impl<'a> Colors<'a> {
             return Ok(UtilitySelection::Intent(name));
         }
         // `bg-inherit` is CSS `background-color: inherit`, resolved against the parent at paint
-        // time; the legacy `inherit` marker stays reachable only through the paint patch.
+        // time.
         if kind == UtilityColor::Background && name == "inherit" {
             return Ok(UtilitySelection::Intent(crate::CSS_INHERIT_BACKGROUND));
         }
