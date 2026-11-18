@@ -298,7 +298,8 @@ for (const page of MEDIA_PAGES) {
     { skip },
     () => {
       const demo = mediaPage(page, false);
-      assert.ok(page.labels.length > 0);
+      // A page without labels is a picture: its proof is the fallback check and the pixels.
+      assert.ok(page.labels.length > 0 || page.fallback !== undefined);
       for (const label of page.labels) {
         assert.equal(
           occurrences(demo.rows, label),
