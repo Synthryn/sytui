@@ -21,11 +21,13 @@ export function launch(
   size = { columns: COLUMNS, rows: ROWS },
   observer,
 ) {
+  // The caller's colour switches would turn the app monochrome; a test opts into them through `env`.
+  const { NO_COLOR: _noColor, FORCE_COLOR: _forceColor, ...inherited } = process.env;
   const terminal = nodePty.spawn(process.execPath, [join("dist", "main.js")], {
     cols: size.columns,
     rows: size.rows,
     cwd: ROOT,
-    env: { ...process.env, TERM: "xterm-256color", ...env },
+    env: { ...inherited, TERM: "xterm-256color", ...env },
     name: "xterm-256color",
   });
   const model = createTerminalModel(size.columns, size.rows, observer);
