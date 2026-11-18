@@ -195,7 +195,7 @@ fn parser_dependency_is_bounded_and_terminal_is_injected() {
     let parser = dependency(&package, "vte");
     assert_eq!(parser.map(|dependency| dependency.requirement.as_str()), Some("^0.15.0"));
     assert!(parser.is_some_and(|dependency| {
-        dependency.kind.is_none()
+        dependency.kind.as_deref() == Some("dev")
             && !dependency.uses_default_features
             && !dependency.has_cjk_feature
     }));

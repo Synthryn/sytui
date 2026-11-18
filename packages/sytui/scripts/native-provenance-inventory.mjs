@@ -36,7 +36,7 @@ const SOURCE_REVISION_PATTERN = /^[0-9a-f]{40}$/u;
 const CARGO_TARGET_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_.-]*$/u;
 const CRATES_IO_SOURCE = "registry+https://github.com/rust-lang/crates.io-index";
 const REQUIRED_CRATE_NAMES = Object.freeze(
-  "memchr napi unicode-segmentation unicode-width vte".split(" "),
+  "memchr napi unicode-segmentation unicode-width".split(" "),
 );
 const CARGO_NETWORK_ENVIRONMENT = Object.freeze(
   "HTTP_PROXY HTTPS_PROXY ALL_PROXY NO_PROXY http_proxy https_proxy all_proxy no_proxy SSL_CERT_FILE SSL_CERT_DIR CURL_CA_BUNDLE CARGO_HTTP_PROXY CARGO_HTTP_CAINFO CARGO_HTTP_TIMEOUT CARGO_HTTP_LOW_SPEED_LIMIT CARGO_HTTP_MULTIPLEXING CARGO_HTTP_CHECK_REVOKE CARGO_NET_RETRY CARGO_NET_GIT_FETCH_WITH_CLI CARGO_REGISTRIES_CRATES_IO_PROTOCOL".split(

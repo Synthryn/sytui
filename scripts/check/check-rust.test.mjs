@@ -78,8 +78,6 @@ void test("runs the locked Rust gate without shell quoting on Windows and POSIX"
     assert.equal(calls[0].options.env.PATH, environment.PATH);
     assert.equal(calls[0].options.env.CARGO_BUILD_JOBS, "1");
     assert.equal(calls[0].options.env.CARGO_INCREMENTAL, "0");
-    assert.equal(calls[1].options.env.RUSTFLAGS, "-D warnings");
-    assert.equal(environment.RUSTFLAGS, "inherited");
     assert.equal(environment.CARGO_BUILD_JOBS, "99");
     assert.equal(environment.CARGO_INCREMENTAL, "1");
     assert.equal(

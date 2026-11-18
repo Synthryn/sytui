@@ -13,11 +13,7 @@ targets = [
 [advisories]
 unmaintained = "workspace"
 yanked = "deny"
-ignore = [
-  # The fix (time 0.3.47) needs Rust 1.88; the workspace pins 1.85. time reaches the build only
-  # through tracing-appender, which formats rolling-file names and never parses RFC 2822 input.
-  { id = "RUSTSEC-2026-0009", reason = "unreachable: no RFC 2822 parsing; fixed release needs Rust 1.88 > pinned 1.85" },
-]
+ignore = []
 
 [licenses]
 confidence-threshold = 0.93

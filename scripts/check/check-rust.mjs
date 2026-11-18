@@ -8,7 +8,7 @@ import { rustDevEnvironment } from "../build/cargo-dev.mjs";
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 
 const RESOURCE_SAFE_ENVIRONMENT = Object.freeze({
-  // Rust 1.85 clippy can abort in rustc's incremental cleanup on macOS.
+  // Clippy can abort in rustc's incremental cleanup on macOS.
   CARGO_BUILD_JOBS: "1",
   CARGO_INCREMENTAL: "0",
 });
@@ -23,7 +23,7 @@ const CHECKS = Object.freeze([
   Object.freeze({
     scope: "static",
     args: ["check", "--workspace", "--all-targets", "--all-features", "--locked"],
-    rustflags: "-D warnings",
+    warnings: "deny",
   }),
   Object.freeze({
     scope: "static",
@@ -80,9 +80,9 @@ export function runRustChecks({
     }
     const result = run(
       check.args,
-      check.rustflags === undefined
+      check.warnings === undefined
         ? cargoEnvironment
-        : { ...cargoEnvironment, RUSTFLAGS: check.rustflags },
+        : { ...cargoEnvironment, CARGO_BUILD_WARNINGS: check.warnings },
     );
     if (result.error !== undefined) throw result.error;
     if (result.status !== 0) return result.status ?? 1;

@@ -12,10 +12,10 @@ default = []
 
 [dependencies]
 fontdb = { version = "0.24.0", default-features = false, features = ["std", "fs", "memmap"] }
-harfrust = "0.15.0"
+harfrust = "0.16.0"
 png = { version = "0.18.0", default-features = false }
-zune-jpeg = { version = "0.5.5", default-features = false, features = ["std"] }
-skrifa = "0.49.0"
+zune-jpeg = { version = "0.5.15", default-features = false, features = ["std"] }
+skrifa = "0.50.0"
 sytui-engine-core = { workspace = true }
 sytui-protocol = { workspace = true }
 tiny-skia = { version = "0.12.0", default-features = false, features = ["std", "simd"] }
@@ -24,7 +24,8 @@ unicode-segmentation = { version = "1.13.3", default-features = false }
 unicode-width = { version = "0.2.2", default-features = false, features = ["cjk"] }
 
 [dev-dependencies]
-sha2 = { version = "0.10.9", default-features = false }
+proptest = { version = "1.12.0", default-features = false, features = ["std"] }
+sha2 = { version = "0.11.0", default-features = false }
 
 [lints]
 workspace = true

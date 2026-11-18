@@ -21,7 +21,7 @@ test("native notices enumerate the locked closure with exact per-crate files", (
   const notice = readFileSync(NOTICE_PATH, "utf8");
   assert.equal(inventory.packageName, "sytui");
   assert.equal(inventory.crate, "sytui-napi");
-  for (const name of ["napi", "vte", "unicode-segmentation", "unicode-width"]) {
+  for (const name of ["napi", "unicode-segmentation", "unicode-width"]) {
     const entry = inventory.packages.find((candidate) => candidate.name === name);
     assert.ok(entry, name);
     for (const file of entry.licenseFiles) {
@@ -53,7 +53,7 @@ test("native notices retain the pinned Unicode line-break source and license", (
 
 test("native inventory excludes workspace and producer dev-only feature activation", () => {
   const inventory = JSON.parse(readFileSync(INVENTORY_PATH, "utf8"));
-  assert.equal(inventory.packages.length, 99);
+  assert.equal(inventory.packages.length, 98);
   const rustix = inventory.packages.find((candidate) => candidate.name === "rustix");
   assert.ok(rustix);
   assert.deepEqual(rustix.features, [
