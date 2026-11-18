@@ -7,7 +7,7 @@ import { Button } from "../src/index.ts";
 import { createHostedApp } from "../src/react-app.ts";
 import { registerLoadedNativeSession } from "../src/host/native.ts";
 import { appOptions, namedNodeId, TestInput, TestOutput } from "./public-facade-fixtures.ts";
-import { FramedFakeNativeSession } from "./native-facade-fixtures.ts";
+import { FramedFakeNativeSession } from "./native-facade-fake-session.ts";
 
 /** A narrow terminal shows the action button; a wide one shows plain text instead. */
 function Responsive(props: { readonly presses: string[] }): ReactElement {

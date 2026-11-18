@@ -30,23 +30,25 @@ import { flushPendingNativePublications } from "../src/native-facade-commit.ts";
 import type { SytuiCellFrame, UIElement } from "../src/public-types.ts";
 import {
   appFixture,
-  element,
   encodedNativeKey,
-  FakeNativeSession,
-  FramedFakeNativeSession,
   nativeCommitContext,
   nativeInputEvidence,
   nativeInputKey,
   nativeInteractionArtifacts,
   nativeOutputReceipt,
   outputChunk,
-  requireNativeOutputWatermark,
   renderContext,
-  ScriptedFramedNativeSession,
-  type ScriptedOutputStep,
   directSource,
   fakeDirectOutput,
 } from "./native-facade-fixtures.ts";
+import {
+  element,
+  FakeNativeSession,
+  FramedFakeNativeSession,
+  requireNativeOutputWatermark,
+  ScriptedFramedNativeSession,
+  type ScriptedOutputStep,
+} from "./native-facade-fake-session.ts";
 
 describe("native public facade bridge", () => {
   it("does not resolve public idle before a delayed native commit completes", async () => {

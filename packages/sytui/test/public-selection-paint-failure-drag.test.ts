@@ -9,7 +9,8 @@ import { type NativeTextSelection } from "../src/host/index.ts";
 import { createNativeFacadeBridge } from "../src/native-facade.ts";
 
 import { TestInput, TestOutput, appOptions } from "./public-facade-fixtures.ts";
-import { FramedFakeNativeSession, directSource } from "./native-facade-fixtures.ts";
+import { directSource } from "./native-facade-fixtures.ts";
+import { FramedFakeNativeSession } from "./native-facade-fake-session.ts";
 import { createSourceApp } from "../src/host-app.ts";
 import { createTestFrameSource } from "./support/host-source.ts";
 import {

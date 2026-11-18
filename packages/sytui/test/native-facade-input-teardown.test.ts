@@ -20,25 +20,27 @@ import { routeNativeInputRecords } from "../src/native-facade-input.ts";
 import type { SytuiApp, SytuiAppSnapshot, SytuiRenderRoot } from "../src/facade-types.ts";
 import type { SytuiCellFrame, UIElement } from "../src/public-types.ts";
 import {
-  AbortAfterNativeAdmissionSession,
   appFixture,
   createNativeOutputHost,
-  element,
-  FakeNativeSession,
-  FramedFakeNativeSession,
   nativeFrame,
   nativeFrameForRootKey,
   nativeInputEvidence,
   nativeInputKeyRecord,
   nativeInteractionArtifacts,
   nativeOutputReceipt,
-  requireNativeIngress,
   renderContext,
   directSource,
   fakeDirectOutput,
   throwForCommitPhase,
   withTimeout,
 } from "./native-facade-fixtures.ts";
+import {
+  AbortAfterNativeAdmissionSession,
+  element,
+  FakeNativeSession,
+  FramedFakeNativeSession,
+  requireNativeIngress,
+} from "./native-facade-fake-session.ts";
 import type { FrameSource } from "../src/host-source.ts";
 import { requireAggregateError } from "./native-facade-support.ts";
 import { omitUndefined } from "../src/runtime/optional.ts";

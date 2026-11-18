@@ -26,20 +26,22 @@ import {
 
 import {
   createNativeOutputHost,
-  element,
-  FakeNativeSession,
-  FramedFakeNativeSession,
   nativeCommitContext,
   nativeInteractionArtifacts,
   nativeOutputReceipt,
   recoveryFacadeFixture,
-  requireNativeOutputWatermark,
   renderContext,
   directSource,
   fakeDirectOutput,
-  overlayNodes,
   sourceWithSubscribeFailure,
 } from "./native-facade-fixtures.ts";
+import {
+  element,
+  FakeNativeSession,
+  FramedFakeNativeSession,
+  requireNativeOutputWatermark,
+  overlayNodes,
+} from "./native-facade-fake-session.ts";
 
 import { requireArtifactPreparation, requireError, overlayTree } from "./native-facade-support.ts";
 import { omitUndefined } from "../src/runtime/optional.ts";

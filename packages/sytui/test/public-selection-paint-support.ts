@@ -31,12 +31,11 @@ import { trackNativeRoot } from "../src/native-facade.ts";
 import type { NativeRootCommit } from "../src/native-root.ts";
 
 import {
-  FramedFakeNativeSession,
   renderContext,
   createNativeOutputHost,
   nativeInteractionArtifacts,
-  element,
 } from "./native-facade-fixtures.ts";
+import { FramedFakeNativeSession, element } from "./native-facade-fake-session.ts";
 
 import { createTestFrameSource } from "./support/host-source.ts";
 import { omitUndefinedFor } from "../src/runtime/optional.ts";

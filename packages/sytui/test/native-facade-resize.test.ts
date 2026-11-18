@@ -7,7 +7,7 @@ import { InputInteractionHost } from "../src/host/index.ts";
 import { describe, expect, it, vi } from "vitest";
 
 import { createNativeFacadeResizeHandler } from "../src/native-facade-resize.ts";
-import { FakeNativeSession } from "./native-facade-fixtures.ts";
+import { FakeNativeSession } from "./native-facade-fake-session.ts";
 
 describe("native facade physical resize", () => {
   it("forwards a physical resize when the mapped footer viewport is unchanged", async () => {

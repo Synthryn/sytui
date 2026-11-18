@@ -1,15 +1,12 @@
 import assert from "node:assert/strict";
-import { spawn, spawnSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { cp } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { existsSync, mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import process from "node:process";
-import { fileURLToPath } from "node:url";
 import { after, test } from "node:test";
-import { graphemeMetrics, graphemeSegments } from "../../dist/controllers/text-input-graphemes.js";
-import { supportsCanonicalNodeVersion } from "../../../../scripts/release/release-package-contract.mjs";
 import { isSuccessfulConptyExit } from "./packed-conpty-exit.mjs";
 import {
   DRAG_PTY_SCRIPT,
@@ -29,23 +26,46 @@ import {
   createPtyResizePipe,
   createPtyResizeWriter,
   expectAnsiVisibleText,
-  ptyResizeCommand,
 } from "./pty-resize-sync.mjs";
-
-const PTY_ROOT = fileURLToPath(new URL(".", import.meta.url));
-const DEMO = join(PTY_ROOT, "program.mjs");
-const DRAG_APP = join(PTY_ROOT, "drag-app.mjs");
-const PHYSICAL_RESIZE_APP = join(PTY_ROOT, "physical-resize-app.mjs");
-const DRAG_PUBLIC_CONSUMER = process.env.SYTUI_TEST_PTY_PUBLIC_CONSUMER ?? "";
-const ANSI_CSI = new RegExp(`${String.fromCodePoint(0x1b)}\\[[0-?]*[ -/]*[@-~]`, "gu");
-const ALT_SCREEN_SETUP = "\u001b[?1049h";
-const ALT_SCREEN_TEARDOWN = "\u001b[?1049l";
-const CURSOR_HIDE = "\u001b[?25l";
-const CURSOR_SHOW = "\u001b[?25h";
-const FRAME_END = "\u001b[?2026l";
-const TIMEOUT_MS = 8_000;
-const NODE_PTY_PROBE_TIMEOUT_MS = 1_000;
-const NODE_PTY_PROBE_OUTPUT = "sytui-pty-probe";
+import { renderTerminalOutput, renderTerminalFrame } from "./pty-terminal-frame.mjs";
+import {
+  FRAME_MODEL_FIXTURES,
+  FRAME_MODEL_VALID_FIXTURES,
+  CONPTY_EXIT_FIXTURES,
+} from "./pty-frame-fixtures.mjs";
+import {
+  detectPtyPrimitive,
+  expectPtyAvailable,
+  scriptPtyAvailable,
+  unsupportedReason,
+  runtimeSupported,
+} from "./pty-primitive.mjs";
+import {
+  PTY_ROOT,
+  DEMO,
+  DRAG_APP,
+  PHYSICAL_RESIZE_APP,
+  DRAG_PUBLIC_CONSUMER,
+  ALT_SCREEN_SETUP,
+  ALT_SCREEN_TEARDOWN,
+  CURSOR_HIDE,
+  CURSOR_SHOW,
+  FRAME_END,
+  TIMEOUT_MS,
+  NODE_PTY_PROBE_TIMEOUT_MS,
+  NODE_PTY_PROBE_OUTPUT,
+} from "./pty-constants.mjs";
+import {
+  countOccurrences,
+  runWithExpect,
+  runWithScript,
+  once,
+  completePtyPromise,
+  clearPtyTimers,
+  stripTerminalBytes,
+  writeScenarioInput,
+  shellWord,
+} from "./pty-script-runner.mjs";
 const SCENARIOS = Object.freeze([
   Object.freeze({ name: "q", input: "q", mode: "q" }),
   Object.freeze({ name: "Ctrl-C", input: "\u0003", mode: "ctrl-c" }),
@@ -70,53 +90,6 @@ const MOUSE_TEARDOWN = "\u001b[?1003l";
 const MOUSE_EXTENDED_TEARDOWN = "\u001b[?1006l";
 const BRACKETED_PASTE_SETUP = "\u001b[?2004h";
 const BRACKETED_PASTE_TEARDOWN = "\u001b[?2004l";
-const FRAME_MODEL_FIXTURES = Object.freeze([
-  Object.freeze({
-    name: "write overflow",
-    viewport: Object.freeze({ columns: 52, rows: 14 }),
-    value: `${"A".repeat(52)}B`,
-    reason: "write",
-  }),
-  Object.freeze({
-    name: "wide grapheme overflow",
-    viewport: Object.freeze({ columns: 52, rows: 14 }),
-    value: "\u001b[1;52H界",
-    reason: "write",
-  }),
-  Object.freeze({
-    name: "default dimensions are not substituted",
-    viewport: Object.freeze({ columns: 52, rows: 14 }),
-    value: "\u001b[24;80H",
-    reason: "cursor",
-  }),
-  Object.freeze({
-    name: "stale frame dimensions after resize",
-    viewport: Object.freeze({ columns: 44, rows: 10 }),
-    value: "\u001b[12;1H",
-    reason: "cursor",
-  }),
-]);
-const FRAME_MODEL_VALID_FIXTURES = Object.freeze([
-  Object.freeze({
-    name: "combining grapheme fits the final cell",
-    viewport: Object.freeze({ columns: 52, rows: 14 }),
-    value: "\u001b[1;52He\u0301",
-    expectedWidth: 1,
-  }),
-]);
-
-const CONPTY_EXIT_FIXTURES = Object.freeze([
-  Object.freeze({ name: "absent signal", exitCode: 0, expected: true }),
-  Object.freeze({ name: "zero signal", exitCode: 0, signal: 0, expected: true }),
-  Object.freeze({ name: "nonzero signal", exitCode: 0, signal: 1, expected: false }),
-  Object.freeze({ name: "nonzero exit code", exitCode: 1, expected: false }),
-  Object.freeze({
-    name: "nonzero exit code and zero signal",
-    exitCode: 1,
-    signal: 0,
-    expected: false,
-  }),
-]);
 
 for (const fixture of CONPTY_EXIT_FIXTURES) {
   void test(`packed ConPTY exit predicate handles ${fixture.name}`, () => {
@@ -760,207 +733,6 @@ function assertPtyResult(scenario, result) {
   }
 }
 
-function renderTerminalOutput(value, columns = 80, rows = 24) {
-  return renderTerminalScreen(value, columns, rows)
-    .map((line) => line.trimEnd())
-    .join("\n");
-}
-
-function renderTerminalFrame(value, viewport) {
-  return parseTerminalFrame(value, viewport, true);
-}
-
-function renderTerminalScreen(value, columns, rows) {
-  return parseTerminalFrame(value, { columns, rows }, false).screen;
-}
-
-function parseTerminalFrame(value, viewport, enforceBounds) {
-  const { columns, rows } = viewport;
-  if (!Number.isSafeInteger(columns) || columns <= 0) {
-    throw new Error("terminal viewport columns must be a positive integer");
-  }
-  if (!Number.isSafeInteger(rows) || rows <= 0) {
-    throw new Error("terminal viewport rows must be a positive integer");
-  }
-  const cells = new Map();
-  const cursorExtent = createObservedExtent();
-  const writeExtent = createObservedExtent();
-  let row = 0;
-  let column = 0;
-  observeExtent(cursorExtent, row, column);
-  let state = "ground";
-  let sequence = "";
-
-  const moveCursor = (nextRow, nextColumn, operation = "cursor") => {
-    if (enforceBounds) {
-      assertViewportCoordinate(operation, nextRow, nextColumn, viewport);
-    } else {
-      nextRow = Math.max(0, Math.min(rows - 1, nextRow));
-      nextColumn = Math.max(0, Math.min(columns - 1, nextColumn));
-    }
-    row = nextRow;
-    column = nextColumn;
-    observeExtent(cursorExtent, row, column);
-  };
-
-  const writeCharacter = (character, width) => {
-    if (enforceBounds) {
-      assertViewportSpan("write", row, column, width, viewport);
-    } else if (row < 0 || row >= rows || column < 0 || column + width > columns) {
-      return;
-    }
-    let line = cells.get(row);
-    if (line === undefined) {
-      line = new Map();
-      cells.set(row, line);
-    }
-    line.set(column, character);
-    for (let offset = 1; offset < width; offset += 1) line.set(column + offset, "");
-    observeExtent(writeExtent, row, column, width);
-    column += width;
-    if (!enforceBounds) column = Math.min(columns - 1, column);
-  };
-
-  const clearScreen = () => cells.clear();
-  const clearLine = () => {
-    if (row < 0 || row >= rows || column >= columns) return;
-    const line = cells.get(row);
-    if (line === undefined) return;
-    for (let index = column; index < columns; index += 1) line.delete(index);
-  };
-
-  for (const { text: character } of graphemeSegments(value)) {
-    const code = character.codePointAt(0);
-    if (code === undefined) continue;
-    if (state === "ground") {
-      if (code === 0x1b) {
-        state = "escape";
-      } else if (code === 0x0d) {
-        moveCursor(row, 0);
-      } else if (code === 0x0a) {
-        moveCursor(row + 1, Math.min(column, columns - 1));
-      } else if (code === 0x08) {
-        moveCursor(row, Math.max(0, column - 1));
-      } else if (code >= 0x20 && code !== 0x7f) {
-        writeCharacter(character, terminalGraphemeWidth(character));
-      }
-      continue;
-    }
-    if (state === "escape") {
-      if (character === "[") {
-        state = "csi";
-        sequence = "";
-      } else if (character === "]") {
-        state = "osc";
-      } else {
-        state = "ground";
-      }
-      continue;
-    }
-    if (state === "osc") {
-      if (code === 0x07) state = "ground";
-      else if (code === 0x1b) state = "osc-escape";
-      continue;
-    }
-    if (state === "osc-escape") {
-      state = character === "\\" ? "ground" : "osc";
-      continue;
-    }
-    if (code >= 0x40 && code <= 0x7e) {
-      applyCsi(sequence, character, row, column, moveCursor, clearScreen, clearLine);
-      state = "ground";
-      sequence = "";
-    } else {
-      sequence += character;
-    }
-  }
-  return {
-    viewport: Object.freeze({ columns, rows }),
-    screen: renderSparseScreen(cells, columns, rows),
-    observed: Object.freeze({
-      cursor: finalizeObservedExtent(cursorExtent),
-      writes: finalizeObservedExtent(writeExtent),
-    }),
-  };
-}
-
-function renderSparseScreen(cells, columns, rows) {
-  return Array.from({ length: rows }, (_, row) => {
-    const line = Array(columns).fill(" ");
-    for (const [column, character] of cells.get(row) ?? []) line[column] = character;
-    return line.join("");
-  });
-}
-
-function applyCsi(sequence, final, row, column, moveCursor, clearScreen, clearLine) {
-  const privateMarker = sequence.startsWith("?") ? "?" : "";
-  const parameters = sequence.slice(privateMarker.length).split(";");
-  const value = (index, fallback) => {
-    const parsed = Number.parseInt(parameters[index] ?? "", 10);
-    return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : fallback;
-  };
-  if (final === "H" || final === "f") {
-    moveCursor(value(0, 1) - 1, value(1, 1) - 1);
-  } else if (final === "G" || final === "`") {
-    moveCursor(row, value(0, 1) - 1);
-  } else if (final === "d") {
-    moveCursor(value(0, 1) - 1, column);
-  } else if (final === "C" || final === "a") {
-    moveCursor(row, column + value(0, 1));
-  } else if (final === "D") {
-    moveCursor(row, Math.max(0, column - value(0, 1)));
-  } else if (final === "J" && (sequence === "2" || sequence === "3" || sequence === "?2")) {
-    clearScreen();
-  } else if (final === "K") {
-    clearLine();
-  }
-}
-
-function createObservedExtent() {
-  return { count: 0, minRow: null, minColumn: null, maxRow: null, maxColumn: null };
-}
-
-function observeExtent(extent, row, column, width = 1) {
-  extent.count += 1;
-  extent.minRow = extent.minRow === null ? row : Math.min(extent.minRow, row);
-  extent.minColumn = extent.minColumn === null ? column : Math.min(extent.minColumn, column);
-  extent.maxRow = extent.maxRow === null ? row : Math.max(extent.maxRow, row);
-  const lastColumn = column + width - 1;
-  extent.maxColumn =
-    extent.maxColumn === null ? lastColumn : Math.max(extent.maxColumn, lastColumn);
-}
-
-function finalizeObservedExtent(extent) {
-  return Object.freeze({ ...extent });
-}
-
-function assertViewportCoordinate(operation, row, column, viewport) {
-  assertViewportSpan(operation, row, column, 1, viewport);
-}
-
-function assertViewportSpan(operation, row, column, width, viewport) {
-  if (
-    !Number.isSafeInteger(row) ||
-    !Number.isSafeInteger(column) ||
-    !Number.isSafeInteger(width) ||
-    width <= 0 ||
-    row < 0 ||
-    row >= viewport.rows ||
-    column < 0 ||
-    column + width > viewport.columns
-  ) {
-    throw new Error(
-      `terminal ${operation} is outside active viewport ${viewport.columns}x${viewport.rows}: ${
-        row + 1
-      };${column + 1}`,
-    );
-  }
-}
-
-function terminalGraphemeWidth(value) {
-  return graphemeMetrics(value).widths[0] ?? 1;
-}
-
 function errorMessage(result) {
   return result.error?.message ?? "PTY process failed";
 }
@@ -1017,39 +789,6 @@ async function loadNodePty() {
   } catch {
     return null;
   }
-}
-
-function detectPtyPrimitive() {
-  if (!POSIX_PLATFORMS.has(process.platform)) return null;
-  if (expectPtyAvailable()) return "expect";
-  if (scriptPtyAvailable()) return "script";
-  return null;
-}
-
-function expectPtyAvailable() {
-  const result = spawnSync("expect", ["-v"], { encoding: "utf8" });
-  return !result.error && result.status === 0;
-}
-
-function scriptPtyAvailable() {
-  if (!POSIX_PLATFORMS.has(process.platform)) return false;
-  const probeArguments =
-    process.platform === "linux" ? ["-q", "-c", "true", "/dev/null"] : ["-q", "/dev/null", "true"];
-  const result = spawnSync("script", probeArguments, { encoding: "utf8" });
-  return !result.error && result.status === 0;
-}
-
-function unsupportedReason() {
-  if (!POSIX_PLATFORMS.has(process.platform)) {
-    return "skipped: real POSIX PTYs are unavailable on this platform";
-  }
-  return "skipped: neither node-pty, expect, nor script is installed for the POSIX PTY smoke";
-}
-
-function runtimeSupported() {
-  return (
-    typeof process.versions.bun === "string" || supportsCanonicalNodeVersion(process.versions.node)
-  );
 }
 
 function runWithNodePty(module, scenario) {
@@ -1143,238 +882,4 @@ function runWithNodePty(module, scenario) {
       setTimeout(() => settle({ signal, status: exitCode }), 5);
     });
   });
-}
-
-function countOccurrences(value, needle) {
-  let count = 0;
-  let offset = 0;
-  while (true) {
-    const index = value.indexOf(needle, offset);
-    if (index < 0) return count;
-    count += 1;
-    offset = index + needle.length;
-  }
-}
-
-function runWithExpect(scenario, resizePipe) {
-  const result = spawnSync("expect", ["-c", expectScript(scenario, resizePipe)], {
-    cwd: PTY_ROOT,
-    encoding: "utf8",
-    env: { ...process.env, COLORTERM: "", NO_COLOR: "", TERM: "xterm-256color" },
-    maxBuffer: 256 * 1024,
-    timeout: TIMEOUT_MS,
-    killSignal: "SIGKILL",
-  });
-  return {
-    error: result.error,
-    status: result.status,
-    stderr: result.stderr ?? "",
-    stdout: result.stdout ?? "",
-  };
-}
-
-function runWithScript(scenario, scriptExecutable = "script", timeoutMs = TIMEOUT_MS) {
-  const temporaryDirectory = mkdtempSync(join(tmpdir(), "sytui-pty-smoke-"));
-  let resizePipe;
-  let resizeWriter;
-  try {
-    resizePipe = createPtyResizePipe(temporaryDirectory);
-    resizeWriter = createPtyResizeWriter(resizePipe);
-  } catch (error) {
-    rmSync(temporaryDirectory, { force: true, recursive: true });
-    return Promise.resolve({ error, signal: null, status: null, stderr: "", stdout: "" });
-  }
-  return new Promise((resolve) => {
-    let child;
-    try {
-      child = spawn(scriptExecutable, scriptArguments(scenario, resizePipe), {
-        cwd: PTY_ROOT,
-        env: { ...process.env, COLORTERM: "", NO_COLOR: "", TERM: "xterm-256color" },
-        stdio: ["pipe", "pipe", "pipe"],
-      });
-    } catch (error) {
-      try {
-        resizeWriter.destroy();
-      } finally {
-        rmSync(temporaryDirectory, { force: true, recursive: true });
-      }
-      resolve({ error, signal: null, status: null, stderr: "", stdout: "" });
-      return;
-    }
-    let stdout = "";
-    let stderr = "";
-    let phase = "first-frame";
-    let resizeError;
-    const screen = createTerminalModel(80, 24);
-    const settle = once((result) => {
-      clearTimeout(timeout);
-      resizeWriter.destroy();
-      rmSync(temporaryDirectory, { force: true, recursive: true });
-      completePtyPromise(resolve, { ...result, stderr, stdout });
-    });
-    const writeResize = (value, end = false) => {
-      try {
-        if (end) resizeWriter.end(value);
-        else resizeWriter.write(value);
-      } catch (cause) {
-        resizeError = cause instanceof Error ? cause : new Error(String(cause));
-        child.kill("SIGTERM");
-      }
-    };
-    const timeout = setTimeout(() => {
-      child.kill("SIGKILL");
-      settle({ error: new Error(`script PTY exceeded ${timeoutMs}ms`) });
-    }, timeoutMs);
-    child.stdout.setEncoding("utf8");
-    child.stderr.setEncoding("utf8");
-    child.stdout.on("data", (chunk) => {
-      stdout += chunk;
-      screen.replay(chunk);
-      const visible = screen.snapshot().join("\n");
-      if (phase === "first-frame" && visible.includes("viewport 80x24")) {
-        phase = "resize";
-        writeResize("40 8\n");
-        screen.resize(40, 8);
-      } else if (phase === "resize" && visible.includes("viewport 40x8")) {
-        phase = "enter";
-        writeInput(child, "\r");
-      } else if (phase === "enter" && visible.includes("keyboard enter")) {
-        phase = "resize-again";
-        writeResize("20 30\n", true);
-        screen.resize(20, 30);
-      } else if (phase === "resize-again" && visible.includes("viewport 20x30")) {
-        phase = "exit";
-        for (const input of scenarioChunks(scenario)) writeInput(child, input);
-      }
-    });
-    child.stderr.on("data", (chunk) => {
-      stderr += chunk;
-    });
-    child.once("error", (error) => settle({ error }));
-    child.once("close", (status, signal) => {
-      if (resizeError !== undefined) {
-        settle({ error: resizeError, status, signal });
-        return;
-      }
-      if (phase !== "exit") {
-        settle({ error: new Error(`script PTY stopped during ${phase}`), status, signal });
-        return;
-      }
-      settle({ status, signal });
-    });
-  });
-}
-
-function once(handler) {
-  let called = false;
-  return (value) => {
-    if (called) return;
-    called = true;
-    handler(value);
-  };
-}
-
-function completePtyPromise(resolve, result) {
-  resolve(result);
-}
-
-function clearPtyTimers(timers) {
-  for (const timer of timers) clearTimeout(timer);
-}
-
-function scriptArguments(scenario, resizePipe) {
-  const command = ptyShellCommand(scenario.mode, resizePipe);
-  if (process.platform === "linux") return ["-qefc", command, "/dev/null"];
-  return ["-q", "/dev/null", "sh", "-c", command];
-}
-
-function writeInput(child, input) {
-  if (!child.stdin.destroyed) child.stdin.write(input);
-}
-
-function expectScript(scenario, resizePipe) {
-  const inputCommands = scenarioChunks(scenario).map((chunk) => `send -- "${expectInput(chunk)}"`);
-  const appCommand =
-    resizePipe === undefined
-      ? ptyAppCommand(scenario.mode)
-      : ptyShellCommand(scenario.mode, resizePipe);
-  const resizeCommand = (columns, rows) =>
-    resizePipe === undefined
-      ? [`exec stty rows ${rows} columns ${columns} < $spawn_tty`, "exec kill -WINCH $app_pid"]
-      : [`exec sh -c ${tclWord(`printf '%s\\n' '${columns} ${rows}' > ${shellWord(resizePipe)}`)}`];
-  return [
-    "set timeout 7",
-    "log_user 1",
-    `spawn sh -c ${tclWord(appCommand)}`,
-    "set spawn_tty $spawn_out(slave,name)",
-    "set app_pid [exp_pid -i $spawn_id]",
-    `expect -re {${expectAnsiVisibleText("viewport 80x24")}}`,
-    `expect -exact ${tclWord(FRAME_END)}`,
-    ...resizeCommand(40, 8),
-    `expect -re {${expectAnsiVisibleText("viewport 40x8")}}`,
-    `expect -exact ${tclWord(FRAME_END)}`,
-    'send -- "\\r"',
-    `expect -exact ${tclWord(FRAME_END)}`,
-    ...resizeCommand(20, 30),
-    `expect -re {${expectAnsiVisibleText("viewport 20x30")}}`,
-    `expect -exact ${tclWord(FRAME_END)}`,
-    ...inputCommands,
-    "expect eof",
-    "set status [wait]",
-    "exit [lindex $status 3]",
-  ].join("\n");
-}
-
-function expectInput(input) {
-  return [...input]
-    .map((character) => {
-      if (character === "\u0003") return "\\003";
-      if (character === "\u0004") return "\\004";
-      if (character === "\u0007") return "\\007";
-      if (character === "\u001a") return "\\032";
-      if (character === "\u001b") return "\\033";
-      if (character === "\\") return "\\\\";
-      if (character === '"') return '\\"';
-      if (character === "$") return "\\$";
-      if (character === "[") return "\\[";
-      if (character === "]") return "\\]";
-      return character;
-    })
-    .join("");
-}
-
-function ptyShellCommand(mode, resizePipe) {
-  return `${ptyResizeCommand(resizePipe, 2)} ${ptyAppCommand(mode)}`;
-}
-
-function ptyAppCommand(mode) {
-  const commandArguments = [process.execPath, DEMO];
-  if (mode !== "q") commandArguments.push(`--${mode}`);
-  const command = commandArguments.map(shellWord).join(" ");
-  return `exec ${command}`;
-}
-
-function stripTerminalBytes(value) {
-  return value.replaceAll(ANSI_CSI, "").replaceAll("\r", "");
-}
-
-function scenarioChunks(scenario) {
-  return scenario.inputChunks ?? [scenario.input];
-}
-
-function writeScenarioInput(terminal, scenario) {
-  for (const chunk of scenarioChunks(scenario)) terminal.write(chunk);
-}
-
-function tclWord(value) {
-  return `"${value
-    .replaceAll("\\", "\\\\")
-    .replaceAll('"', '\\"')
-    .replaceAll("$", "\\$")
-    .replaceAll("[", "\\[")
-    .replaceAll("]", "\\]")}"`;
-}
-
-function shellWord(value) {
-  return `'${value.replaceAll("'", "'\\''")}'`;
 }

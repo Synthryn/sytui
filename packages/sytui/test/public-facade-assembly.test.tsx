@@ -15,7 +15,7 @@ import { registerLoadedNativeSession } from "../src/host/native.ts";
 import { nativeOutputCommitCall } from "../src/host/native-cell-opacity-error.ts";
 import type { UIActionContext } from "../src/jsx/index.ts";
 
-import { FramedFakeNativeSession } from "./native-facade-fixtures.ts";
+import { FramedFakeNativeSession } from "./native-facade-fake-session.ts";
 import {
   appOptions,
   assertNoInternalFacadeFields,

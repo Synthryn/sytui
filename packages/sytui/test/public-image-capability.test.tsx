@@ -6,7 +6,7 @@ import {
   type PublicNativePointerAdmission,
 } from "../src/public-interaction.ts";
 import { type SytuiAdvancedAppOptions } from "../src/index.ts";
-import { FramedFakeNativeSession } from "./native-facade-fixtures.ts";
+import { FramedFakeNativeSession } from "./native-facade-fake-session.ts";
 import { appOptions, TestInput, TestOutput } from "./public-facade-fixtures.ts";
 import { createSourceApp } from "../src/host-app.ts";
 import type { SourceAppOptions } from "../src/host-source.ts";

@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { registerLoadedNativeSession } from "../src/host/native.ts";
 import { resolvePublicNativeSession } from "../src/native-public-bridge.ts";
 import { acquireNativeSessionLease } from "../src/native-session-lease.ts";
-import { FramedFakeNativeSession } from "./native-facade-fixtures.ts";
+import { FramedFakeNativeSession } from "./native-facade-fake-session.ts";
 import { appOptions, TestInput, TestOutput } from "./public-facade-fixtures.ts";
 import { createSourceApp } from "../src/host-app.ts";
 import { staticSource } from "./support/host-source.ts";

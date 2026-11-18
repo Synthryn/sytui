@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { registerLoadedNativeSession } from "../src/host/native.ts";
-import { FramedFakeNativeSession } from "./native-facade-fixtures.ts";
+import { FramedFakeNativeSession } from "./native-facade-fake-session.ts";
 import {
   appOptions,
   TestInput,

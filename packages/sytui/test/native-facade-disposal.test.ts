@@ -14,7 +14,8 @@ import {
   markNativeSessionHostClosed,
   registerNativeSessionLease,
 } from "../src/native-session-lease.ts";
-import { appFixture, FakeNativeSession, directSource } from "./native-facade-fixtures.ts";
+import { appFixture, directSource } from "./native-facade-fixtures.ts";
+import { FakeNativeSession } from "./native-facade-fake-session.ts";
 
 interface ScheduledRouteTimer {
   readonly cancel: () => void;

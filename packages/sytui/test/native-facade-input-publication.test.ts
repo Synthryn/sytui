@@ -23,14 +23,8 @@ import {
   trackNativeRoot,
 } from "../src/native-facade.ts";
 import type { SytuiApp } from "../src/facade-types.ts";
-import {
-  requireNativeIngress,
-  directSource,
-  FakeNativeSession,
-  appFixture,
-  renderContext,
-  element,
-} from "./native-facade-fixtures.ts";
+import { directSource, appFixture, renderContext } from "./native-facade-fixtures.ts";
+import { requireNativeIngress, FakeNativeSession, element } from "./native-facade-fake-session.ts";
 
 function required<Value>(value: Value | null | undefined, message: string): Value {
   if (value === null || value === undefined) throw new Error(message);

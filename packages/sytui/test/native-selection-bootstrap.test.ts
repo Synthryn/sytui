@@ -13,13 +13,12 @@ import { TextSelectionController } from "../src/controllers/index.ts";
 
 import { createNativeFacadeBridge, trackNativeRoot } from "../src/native-facade.ts";
 import {
-  element,
-  FakeNativeSession,
   nativeInteractionArtifacts,
   renderContext,
   fakeDirectOutput,
   sourceFixture,
 } from "./native-facade-fixtures.ts";
+import { element, FakeNativeSession } from "./native-facade-fake-session.ts";
 
 describe("native selection frame bootstrap", () => {
   it("publishes a deferred first native frame to text selection", async () => {

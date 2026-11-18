@@ -10,7 +10,10 @@ import { fileURLToPath } from "node:url";
 import { createProbeResponder } from "../../../../../scripts/bench/pty-latency/probes.mjs";
 import { decodeRgbaUploads, replayGraphics } from "../../../../../qualification/kitty-model.mjs";
 import { supportsCanonicalNodeVersion } from "../../../../../scripts/release/release-package-contract.mjs";
-import { createOwnedDirectory, removeOwnedDirectory } from "../../../../../scripts/release/owned-temporary-directory.mjs";
+import {
+  createOwnedDirectory,
+  removeOwnedDirectory,
+} from "../../../../../scripts/release/owned-temporary-directory.mjs";
 import { loadNodePty, ptySupport } from "../../pty/node-pty-test-helper.mjs";
 
 const ROOT = fileURLToPath(new URL("../../../../../", import.meta.url));

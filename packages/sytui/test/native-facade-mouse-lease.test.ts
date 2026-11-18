@@ -14,12 +14,8 @@ import { FocusManager } from "../src/core/interaction-focus.ts";
 import { HitTester } from "../src/core/interaction-pointer.ts";
 import type * as NativeFacadeRouting from "../src/native-facade-routing.ts";
 import { createNativeFacadeBridge } from "../src/native-facade.ts";
-import {
-  FakeNativeSession,
-  nativeInteractionArtifacts,
-  requireNativeIngress,
-  directSource,
-} from "./native-facade-fixtures.ts";
+import { nativeInteractionArtifacts, directSource } from "./native-facade-fixtures.ts";
+import { FakeNativeSession, requireNativeIngress } from "./native-facade-fake-session.ts";
 
 const routeSettlementControl = vi.hoisted(() => ({
   settlement: null as Promise<void> | null,

@@ -13,15 +13,14 @@ import { FocusManager } from "../src/core/interaction-focus.ts";
 import { HitTester } from "../src/core/interaction-pointer.ts";
 import { createNativeFacadeBridge, trackNativeRoot } from "../src/native-facade.ts";
 import {
-  FakeNativeSession,
   createNativeOutputHost,
-  element,
   nativeInteractionArtifacts,
   nativeOutputReceipt,
   renderContext,
   directSource,
   fakeDirectOutput,
 } from "./native-facade-fixtures.ts";
+import { FakeNativeSession, element } from "./native-facade-fake-session.ts";
 import { frame } from "./host/frame-fixture.ts";
 
 function realConsumer(

@@ -12,12 +12,8 @@ import {
   type NativeAppliedCommit,
 } from "../src/host/index.ts";
 import { decodeSliceMutationBatch } from "../src/jsx/index.ts";
-import {
-  directSource,
-  FakeNativeSession,
-  nativeOutputReceipt,
-  overlayNodes,
-} from "./native-facade-fixtures.ts";
+import { directSource, nativeOutputReceipt } from "./native-facade-fixtures.ts";
+import { FakeNativeSession, overlayNodes } from "./native-facade-fake-session.ts";
 import { createNativeFacadeBridge } from "../src/native-facade.ts";
 import type { NativeRootCommit } from "../src/native-root.ts";
 
