@@ -187,6 +187,44 @@ impl NativeTerminal {
         )
     }
 
+    /// Settle the terminal before a frame write: pending replies, interrupted graphics cleanup and
+    /// the cursor proof. Returns the output limit of the frame.
+    fn begin_graphics_frame(
+        &mut self,
+        maximum_writes: usize,
+        cancel: &AtomicBool,
+        cursor_requires_physical_proof: bool,
+    ) -> Result<usize, CommittedFrameError> {
+        self.poll_runtime_kitty_replies().map_err(CommittedFrameError::Output)?;
+        self.recover_graphics_cleanup(maximum_writes, cancel)
+            .map_err(CommittedFrameError::Output)?;
+        if cursor_requires_physical_proof && !self.has_current_physical_cursor_proof() {
+            return Err(CommittedFrameError::Preparation(BindingError::invalid_state(
+                "physical cursor proof changed before the frame write",
+            )));
+        }
+        self.maximum_output().map_err(CommittedFrameError::Preparation)
+    }
+
+    /// Choose how this frame's images are placed and align the encoder with it.
+    fn select_placement_route(
+        &mut self,
+        direct_unsupported: bool,
+        screen: Option<&sytui_engine::ScreenBuffer>,
+    ) {
+        let placement_mode =
+            sytui_terminal::KittyPlacementMode::select(self.behind_tmux, direct_unsupported);
+        if self.graphics.placement_mode() != placement_mode
+            || self.graphics.behind_tmux() != self.behind_tmux
+        {
+            self.graphics = std::mem::take(&mut self.graphics)
+                .with_placement_route(placement_mode, self.behind_tmux);
+        }
+        self.graphics.set_placeholder_backdrop(
+            screen.filter(|_| placement_mode.is_placeholder()).map(placeholder_backdrop),
+        );
+    }
+
     pub(crate) fn write_committed_graphics_frame_checked(
         &mut self,
         cell_bytes: &[u8],
@@ -197,15 +235,8 @@ impl NativeTerminal {
         cursor_requires_physical_proof: bool,
     ) -> Result<WriteReceipt, CommittedFrameError> {
         let uploads = self.prepared_uploads.take();
-        self.poll_runtime_kitty_replies().map_err(CommittedFrameError::Output)?;
-        self.recover_graphics_cleanup(maximum_writes, cancel)
-            .map_err(CommittedFrameError::Output)?;
-        if cursor_requires_physical_proof && !self.has_current_physical_cursor_proof() {
-            return Err(CommittedFrameError::Preparation(BindingError::invalid_state(
-                "physical cursor proof changed before the frame write",
-            )));
-        }
-        let maximum_output = self.maximum_output().map_err(CommittedFrameError::Preparation)?;
+        let maximum_output =
+            self.begin_graphics_frame(maximum_writes, cancel, cursor_requires_physical_proof)?;
         let maximum_encoded_bytes = graphics
             .map_or(sytui_terminal::MAX_KITTY_ENCODED_BYTES, |graphics| {
                 graphics.budget().max_encoded_bytes
@@ -233,20 +264,11 @@ impl NativeTerminal {
         };
         let trusted_geometry = trusted.geometry.clone();
         let trusted_graphics = trusted.graphics.clone();
-        let placement_mode = sytui_terminal::KittyPlacementMode::select(
-            self.behind_tmux,
+        self.select_placement_route(
             trusted_graphics
                 .static_profile
                 .direct_placement_unsupported(&trusted_graphics.generation),
-        );
-        if self.graphics.placement_mode() != placement_mode
-            || self.graphics.behind_tmux() != self.behind_tmux
-        {
-            self.graphics = std::mem::take(&mut self.graphics)
-                .with_placement_route(placement_mode, self.behind_tmux);
-        }
-        self.graphics.set_placeholder_backdrop(
-            screen.filter(|_| placement_mode.is_placeholder()).map(placeholder_backdrop),
+            screen,
         );
         let source = self.graphics.clone();
         self.reserve_graphics_upload().map_err(CommittedFrameError::Preparation)?;

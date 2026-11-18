@@ -3,13 +3,35 @@ use super::model::{KeyboardProbeStage, PendingKeyboardReply};
 use super::{
     DEFAULT_KEYBOARD_PROBE_DEADLINE_MS, EnhancedKeyboardProbe, InputEvent, InputReplyKind,
     KEYBOARD_PROBE_NAME, KITTY_KEYBOARD_CANCEL, KITTY_KEYBOARD_POP, KeyboardFlags,
-    KeyboardModeRestoration, KeyboardProbeCapabilities, KeyboardProbeError, KeyboardProbeRequest,
-    KeyboardProbeStatus, MAX_KEYBOARD_PROBE_QUERY_BYTES, MAX_KEYBOARD_RESTORATION_QUERIES,
-    ProbeEvent, ProbeEventSink, ProbeGeneration, ProbeMatcher, ProbeRequest, ProbeSpec, ProbeStart,
-    ProbeToken, TerminalInputEvent, parse_keyboard_probe_payload,
+    KeyboardModeRestoration, KeyboardProbeCapabilities, KeyboardProbeError, KeyboardProbeReply,
+    KeyboardProbeRequest, KeyboardProbeStatus, MAX_KEYBOARD_PROBE_QUERY_BYTES,
+    MAX_KEYBOARD_RESTORATION_QUERIES, ProbeEvent, ProbeEventSink, ProbeGeneration, ProbeMatcher,
+    ProbeRequest, ProbeSpec, ProbeStart, ProbeToken, TerminalInputEvent,
+    parse_keyboard_probe_payload,
 };
 
 impl EnhancedKeyboardProbe {
+    /// Record the flags the terminal accepted after a confirming query, keeping the capabilities
+    /// the first query observed.
+    fn accept_confirmation(&mut self, generation: &ProbeGeneration, reply: &KeyboardProbeReply) {
+        let previous = self.capabilities.clone();
+        let accepted =
+            KeyboardFlags::new(reply.flags.supported().bits() & self.requested_flags.bits());
+        self.current_flags = reply.flags.supported();
+        self.capabilities = KeyboardProbeCapabilities::supported(generation.clone(), accepted);
+        self.capabilities.phases = previous.phases;
+        self.capabilities.modifiers = previous.modifiers;
+        self.capabilities.super_modifier = previous.super_modifier;
+        self.capabilities.hyper_modifier = previous.hyper_modifier;
+        self.capabilities.alternate_keys = previous.alternate_keys;
+        self.capabilities.base_layout_key = previous.base_layout_key;
+        self.capabilities.associated_text = previous.associated_text;
+        self.capabilities.refresh_keyboard();
+        self.status = KeyboardProbeStatus::Supported(self.capabilities.clone());
+        self.negotiated_flags = accepted;
+        self.queue_restore();
+    }
+
     pub(super) fn apply_one_event(&mut self, event: &ProbeEvent) {
         match event {
             ProbeEvent::Completed { token, name, generation, payload }
@@ -36,24 +58,7 @@ impl EnhancedKeyboardProbe {
                         self.status = KeyboardProbeStatus::Supported(self.capabilities.clone());
                     }
                     (Some(KeyboardProbeStage::Confirming), Ok(reply)) => {
-                        let previous = self.capabilities.clone();
-                        let accepted = KeyboardFlags::new(
-                            reply.flags.supported().bits() & self.requested_flags.bits(),
-                        );
-                        self.current_flags = reply.flags.supported();
-                        self.capabilities =
-                            KeyboardProbeCapabilities::supported(generation.clone(), accepted);
-                        self.capabilities.phases = previous.phases;
-                        self.capabilities.modifiers = previous.modifiers;
-                        self.capabilities.super_modifier = previous.super_modifier;
-                        self.capabilities.hyper_modifier = previous.hyper_modifier;
-                        self.capabilities.alternate_keys = previous.alternate_keys;
-                        self.capabilities.base_layout_key = previous.base_layout_key;
-                        self.capabilities.associated_text = previous.associated_text;
-                        self.capabilities.refresh_keyboard();
-                        self.status = KeyboardProbeStatus::Supported(self.capabilities.clone());
-                        self.negotiated_flags = accepted;
-                        self.queue_restore();
+                        self.accept_confirmation(generation, &reply);
                     }
                     (_, Err(_)) => {
                         self.capabilities = KeyboardProbeCapabilities::disabled(generation.clone());

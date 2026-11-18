@@ -256,85 +256,91 @@ fn log_worker_failure(stage: FailureStage, error: &BindingError, transaction: Op
     );
 }
 
-pub(crate) fn publish_worker_outcome(
-    state: &Arc<Mutex<SessionState>>,
-    signal: &Arc<Condvar>,
-    notifier: &WakeNotifier,
-    outcome: WorkerOutcome,
-) {
-    let stage = match &outcome {
-        WorkerOutcome::Startup { .. } => FailureStage::Startup,
-        WorkerOutcome::Commit { .. } => FailureStage::Commit,
-        WorkerOutcome::Output { .. } => FailureStage::Output,
-        WorkerOutcome::StaleCommit { .. } => FailureStage::Superseded,
-    };
-    let (
-        error,
-        output_desynchronized,
-        work_kind,
-        fail_closed,
-        preserve_work,
-        transaction,
-        full_frame,
-        clear_output,
-        resident_bytes,
-    ) = match outcome {
-        WorkerOutcome::Startup { error } => {
-            (error, false, None, true, false, None, false, true, None)
-        }
-        WorkerOutcome::Commit { error, transaction, full_frame, resident_bytes } => {
-            // A preparation/lowering failure never reached the terminal. Keep
-            // earlier accepted output records available to the headless host.
-            (
+/// How one worker outcome is recorded in the session state.
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each flag is an independent session-state effect of the outcome"
+)]
+struct OutcomePlan {
+    error: BindingError,
+    output_desynchronized: bool,
+    /// The outcome ends an in-flight work item.
+    has_work: bool,
+    fail_closed: bool,
+    preserve_work: bool,
+    transaction: Option<u64>,
+    full_frame: bool,
+    clear_output: bool,
+    resident_bytes: Option<usize>,
+}
+
+impl OutcomePlan {
+    fn new(outcome: WorkerOutcome) -> Self {
+        match outcome {
+            WorkerOutcome::Startup { error } => Self {
                 error,
-                false,
-                Some(true),
+                output_desynchronized: false,
+                has_work: false,
+                fail_closed: true,
+                preserve_work: false,
+                transaction: None,
+                full_frame: false,
+                clear_output: true,
+                resident_bytes: None,
+            },
+            // A preparation/lowering failure never reached the terminal. Keep earlier accepted
+            // output records available to the headless host.
+            WorkerOutcome::Commit { error, transaction, full_frame, resident_bytes } => Self {
+                error,
+                output_desynchronized: false,
+                has_work: true,
+                fail_closed: full_frame,
+                preserve_work: !full_frame,
+                transaction: Some(transaction),
                 full_frame,
-                !full_frame,
-                Some(transaction),
+                clear_output: false,
+                resident_bytes: Some(resident_bytes),
+            },
+            WorkerOutcome::Output { error, transaction, full_frame, resident_bytes } => Self {
+                error,
+                output_desynchronized: true,
+                has_work: true,
+                fail_closed: full_frame,
+                preserve_work: !full_frame,
+                transaction: Some(transaction),
                 full_frame,
-                false,
-                Some(resident_bytes),
-            )
+                clear_output: true,
+                resident_bytes: Some(resident_bytes),
+            },
+            WorkerOutcome::StaleCommit { transaction, recovery, resident_bytes } => Self {
+                error: stale_commit_error(),
+                output_desynchronized: false,
+                has_work: true,
+                fail_closed: false,
+                preserve_work: true,
+                transaction: Some(transaction),
+                full_frame: recovery,
+                clear_output: false,
+                resident_bytes: Some(resident_bytes),
+            },
         }
-        WorkerOutcome::Output { error, transaction, full_frame, resident_bytes } => (
-            error,
-            true,
-            Some(true),
-            full_frame,
-            !full_frame,
-            Some(transaction),
-            full_frame,
-            true,
-            Some(resident_bytes),
-        ),
-        WorkerOutcome::StaleCommit { transaction, recovery, resident_bytes } => (
-            stale_commit_error(),
-            false,
-            Some(true),
-            false,
-            true,
-            Some(transaction),
-            recovery,
-            false,
-            Some(resident_bytes),
-        ),
-    };
-    log_worker_failure(stage, &error, transaction);
-    if work_kind.is_some() {
-        #[cfg(test)]
-        notifier.panic_worker_at(WorkerOperationKind::Commit, WorkerPanicPoint::BeforePublication);
     }
-    let _dispatch = crate::lock::lock(&notifier.dispatch);
-    let ready_edge = {
-        let mut guard = crate::lock::lock(state);
-        if guard.disposed {
-            signal.notify_all();
-            return;
-        }
-        if guard.worker_failure.is_some() {
-            signal.notify_all();
-            return;
+
+    /// Record the outcome; the result is the ready edge, or `None` when the session ignores it.
+    fn record(self, guard: &mut SessionState) -> Option<bool> {
+        let Self {
+            error,
+            output_desynchronized,
+            has_work,
+            fail_closed,
+            preserve_work,
+            transaction,
+            full_frame,
+            clear_output,
+            resident_bytes,
+        } = self;
+        if guard.disposed || guard.worker_failure.is_some() {
+            return None;
         }
         if fail_closed {
             guard.worker_failure = Some(error.clone());
@@ -353,14 +359,14 @@ pub(crate) fn publish_worker_outcome(
         }
         let ready_edge = !guard.has_ready_work();
         if output_desynchronized && preserve_work {
-            if let Err(accounting_error) = cancel_queued_mouse_mode_leases(&mut guard) {
+            if let Err(accounting_error) = cancel_queued_mouse_mode_leases(guard) {
                 guard.worker_failure = Some(accounting_error);
             }
         }
         let (canceled_commits, canceled_input) = if preserve_work {
             (Vec::new(), Vec::new())
         } else {
-            match take_terminal_failure_outcomes(&mut guard, &error) {
+            match take_terminal_failure_outcomes(guard, &error) {
                 Ok(outcomes) => outcomes,
                 Err(accounting_error) => {
                     guard.worker_failure = Some(accounting_error);
@@ -373,24 +379,51 @@ pub(crate) fn publish_worker_outcome(
             transaction,
             recovery_required: output_desynchronized && !full_frame,
         }));
-        if work_kind.is_some() {
-            mark_in_flight_published(&mut guard, false);
+        if has_work {
+            mark_in_flight_published(guard, false);
             if let Some(resident_bytes) = resident_bytes {
-                finish_in_flight(&mut guard, true, resident_bytes, false);
+                finish_in_flight(guard, true, resident_bytes, false);
             }
             guard.in_flight_work = None;
         }
         guard.completed.extend(canceled_commits);
         guard.completed_input.extend(canceled_input);
-        ready_edge
+        Some(ready_edge)
+    }
+}
+
+pub(crate) fn publish_worker_outcome(
+    state: &Arc<Mutex<SessionState>>,
+    signal: &Arc<Condvar>,
+    notifier: &WakeNotifier,
+    outcome: WorkerOutcome,
+) {
+    let failure_stage = match &outcome {
+        WorkerOutcome::Startup { .. } => FailureStage::Startup,
+        WorkerOutcome::Commit { .. } => FailureStage::Commit,
+        WorkerOutcome::Output { .. } => FailureStage::Output,
+        WorkerOutcome::StaleCommit { .. } => FailureStage::Superseded,
     };
-    if work_kind.is_some() {
+    let plan = OutcomePlan::new(outcome);
+    let has_work = plan.has_work;
+    log_worker_failure(failure_stage, &plan.error, plan.transaction);
+    if has_work {
+        #[cfg(test)]
+        notifier.panic_worker_at(WorkerOperationKind::Commit, WorkerPanicPoint::BeforePublication);
+    }
+    let _dispatch = crate::lock::lock(&notifier.dispatch);
+    let recorded = plan.record(&mut crate::lock::lock(state));
+    let Some(ready_edge) = recorded else {
+        signal.notify_all();
+        return;
+    };
+    if has_work {
         #[cfg(test)]
         notifier.panic_worker_at(WorkerOperationKind::Commit, WorkerPanicPoint::AfterPublication);
     }
     signal.notify_all();
     if ready_edge {
-        if work_kind.is_some() {
+        if has_work {
             #[expect(
                 clippy::let_underscore_must_use,
                 reason = "best-effort wake notification after the outcome is already recorded"

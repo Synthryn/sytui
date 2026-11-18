@@ -34,6 +34,80 @@ pub(crate) struct WorkerHandle {
     pub(crate) join: Mutex<Option<JoinHandle<()>>>,
 }
 
+/// Publish a startup failure, answer the waiting starter and mark the worker finished.
+fn fail_startup(
+    state: &Arc<Mutex<SessionState>>,
+    signal: &Arc<Condvar>,
+    notifier: &WakeNotifier,
+    startup_sender: &std::sync::mpsc::SyncSender<
+        BindingResult<Arc<NativeTerminalRestorationOwner>>,
+    >,
+    finished: &Arc<(Mutex<bool>, Condvar)>,
+    error: BindingError,
+) {
+    publish_worker_outcome(
+        state,
+        signal,
+        notifier,
+        WorkerOutcome::Startup { error: error.clone() },
+    );
+    #[expect(
+        clippy::let_underscore_must_use,
+        reason = "the receiver may already be gone; its side owns the outcome"
+    )]
+    let _ = startup_sender.send(Err(error));
+    mark_worker_finished(finished);
+}
+
+/// Publish that the worker thread could not be spawned and mark it finished.
+fn publish_spawn_failure(
+    state: &Arc<Mutex<SessionState>>,
+    signal: &Arc<Condvar>,
+    notifier: &WakeNotifier,
+    finished: &Arc<(Mutex<bool>, Condvar)>,
+) {
+    let error = BindingError::internal(WORKER_SPAWN_FAILURE_MESSAGE);
+    publish_worker_outcome(state, signal, notifier, WorkerOutcome::Startup { error });
+    mark_worker_finished(finished);
+}
+
+/// Serve a worker whose runtime started: publish its terminal, answer the starter, run the loop
+/// and release terminal restoration once the loop has quiesced.
+fn run_started_worker(
+    mut runtime: WorkerRuntime,
+    state: &Arc<Mutex<SessionState>>,
+    signal: &Arc<Condvar>,
+    notifier: &WakeNotifier,
+    cancel: &Arc<AtomicBool>,
+    startup_sender: &std::sync::mpsc::SyncSender<
+        BindingResult<Arc<NativeTerminalRestorationOwner>>,
+    >,
+    finished: &Arc<(Mutex<bool>, Condvar)>,
+) {
+    {
+        let mut guard = crate::lock::lock(state);
+        guard.terminal_observation = Some(runtime.terminal.observation());
+    };
+    if let Err(error) = initialize_physical_input_parser(state, &runtime.terminal) {
+        #[expect(
+            clippy::let_underscore_must_use,
+            reason = "best-effort cleanup; the entry may already be gone and no caller can act on a failure"
+        )]
+        let _ = runtime.terminal.close();
+        fail_startup(state, signal, notifier, startup_sender, finished, error);
+        return;
+    }
+    let restoration_owner = runtime.terminal.restoration_owner();
+    #[expect(
+        clippy::let_underscore_must_use,
+        reason = "the receiver may already be gone; its side owns the outcome"
+    )]
+    let _ = startup_sender.send(Ok(Arc::clone(&restoration_owner)));
+    supervise_worker_loop(state, signal, notifier, runtime, cancel);
+    mark_worker_finished(finished);
+    restoration_owner.release_after_worker_quiesced();
+}
+
 impl WorkerHandle {
     #[cfg_attr(
         test,
@@ -82,62 +156,24 @@ impl WorkerHandle {
                 trusted_graphics,
             );
             match runtime {
-                Ok(mut runtime) => {
-                    {
-                        let mut guard = crate::lock::lock(&worker_state);
-                        guard.terminal_observation = Some(runtime.terminal.observation());
-                    };
-                    if let Err(error) =
-                        initialize_physical_input_parser(&worker_state, &runtime.terminal)
-                    {
-                        #[expect(
-                            clippy::let_underscore_must_use,
-                            reason = "best-effort cleanup; the entry may already be gone and no caller can act on a failure"
-                        )]
-                        let _ = runtime.terminal.close();
-                        publish_worker_outcome(
-                            &worker_state,
-                            &worker_signal,
-                            &worker_notifier,
-                            WorkerOutcome::Startup { error: error.clone() },
-                        );
-                        #[expect(
-                            clippy::let_underscore_must_use,
-                            reason = "the receiver may already be gone; its side owns the outcome"
-                        )]
-                        let _ = startup_sender.send(Err(error));
-                        mark_worker_finished(&worker_finished_signal);
-                        return;
-                    }
-                    let restoration_owner = runtime.terminal.restoration_owner();
-                    #[expect(
-                        clippy::let_underscore_must_use,
-                        reason = "the receiver may already be gone; its side owns the outcome"
-                    )]
-                    let _ = startup_sender.send(Ok(Arc::clone(&restoration_owner)));
-                    supervise_worker_loop(
-                        &worker_state,
-                        &worker_signal,
-                        &worker_notifier,
-                        runtime,
-                        &worker_cancel,
-                    );
-                    mark_worker_finished(&worker_finished_signal);
-                    restoration_owner.release_after_worker_quiesced();
-                }
+                Ok(runtime) => run_started_worker(
+                    runtime,
+                    &worker_state,
+                    &worker_signal,
+                    &worker_notifier,
+                    &worker_cancel,
+                    &startup_sender,
+                    &worker_finished_signal,
+                ),
                 Err(error) => {
-                    publish_worker_outcome(
+                    fail_startup(
                         &worker_state,
                         &worker_signal,
                         &worker_notifier,
-                        WorkerOutcome::Startup { error: error.clone() },
+                        &startup_sender,
+                        &worker_finished_signal,
+                        error,
                     );
-                    #[expect(
-                        clippy::let_underscore_must_use,
-                        reason = "the receiver may already be gone; its side owns the outcome"
-                    )]
-                    let _ = startup_sender.send(Err(error));
-                    mark_worker_finished(&worker_finished_signal);
                 }
             }
         };
@@ -152,9 +188,7 @@ impl WorkerHandle {
                 receive_worker_startup(&startup_receiver, &state, &signal, notifier, &cancel),
             )
         } else {
-            let error = BindingError::internal(WORKER_SPAWN_FAILURE_MESSAGE);
-            publish_worker_outcome(&state, &signal, notifier, WorkerOutcome::Startup { error });
-            mark_worker_finished(&worker_finished);
+            publish_spawn_failure(&state, &signal, notifier, &worker_finished);
             (None, NativeTerminalRestorationOwner::noop())
         };
         Self {
