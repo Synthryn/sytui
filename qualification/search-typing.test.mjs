@@ -60,7 +60,7 @@ delays.forEach((replyTailDelaySeconds, index) => {
         `no graphics reply is typed into the screen:\n${screen}`,
       );
       assert.ok(
-        rows.some((row) => row.includes("vector canvas on Kitty graphics terminals.")),
+        rows.some((row) => row.includes("vector canvas on graphics terminals")),
         `the Chart page opened:\n${screen}`,
       );
       assert.ok(
