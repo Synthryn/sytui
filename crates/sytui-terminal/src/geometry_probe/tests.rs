@@ -111,7 +111,7 @@ fn resize_and_reconnect_clear_derived_dimensions_before_reacquiring() {
     assert!(probe.supports_compositing());
     let mut dispatcher = crate::ProbeDispatcher::new(limits()).expect("dispatcher");
     let events = probe.resize(&mut dispatcher, TerminalSize::new(80, 24), 1).expect("resize");
-    assert!(events.is_empty());
+    assert!(events.is_empty(), "{events:?}");
     assert_eq!(probe.capabilities().cell_dimensions(), None);
     assert_eq!(probe.capabilities().window_pixels(), None);
     assert!(!probe.supports_compositing());

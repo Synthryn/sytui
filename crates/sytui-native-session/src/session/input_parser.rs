@@ -17,7 +17,7 @@ use super::input::{
     blank_native_input_event, parse_composition_cursor, parse_composition_phase, parse_signal,
     populate_native_input_event,
 };
-use super::*;
+use super::{BindingError, BindingResult, InputParser, NativeInputEvent, TerminalInputEvent};
 
 /// Parser construction options; absent limits keep the native defaults.
 #[cfg_attr(feature = "napi", napi(object))]

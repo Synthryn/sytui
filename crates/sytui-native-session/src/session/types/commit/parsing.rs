@@ -1,4 +1,12 @@
-use super::*;
+use super::{
+    AnsiColorDepth, BTreeSet, BindingError, BindingResult, CapabilityEvidence,
+    MAX_CAPABILITY_EVIDENCE, MAX_CAPABILITY_FIELD_BYTES, MAX_PROFILE_NAME_BYTES,
+    MAX_STYLE_DATA_STATE_ENTRIES, MAX_TARGET_BINDINGS, NativeAnsiSpan, NativeCapabilitySnapshot,
+    NativeOutputProfile, NativeStyleStateEvidence, NativeTerminalModes, NativeTextSelection,
+    OutputProfileKind, ParsedCapabilitySnapshot, ParsedOutputProfile, ParsedScroll,
+    ParsedTerminalModes, ScreenPoint, ScreenSelection, StyleCacheNodeIdentity, StyleLocalStateKey,
+    StyleLocalVariantContext, UnicodeProfile, unicode_profile,
+};
 use crate::{NativeScrollCommand, NativeScrollInput};
 
 pub(crate) fn parse_color_depth(value: &str) -> BindingResult<AnsiColorDepth> {
@@ -17,13 +25,13 @@ pub(crate) fn parse_text_selection(
     value: NativeTextSelection,
     columns: u16,
     rows: u16,
-) -> BindingResult<ScreenSelection> {
+) -> ScreenSelection {
     let point = |point: crate::NativeTextSelectionPoint| {
         let row = point.row.min(u32::from(rows).saturating_sub(1)) as usize;
         let column = point.column.min(u32::from(columns).saturating_sub(1)) as usize;
         ScreenPoint::new(row, column)
     };
-    Ok(ScreenSelection::new(point(value.anchor), point(value.extent)))
+    ScreenSelection::new(point(value.anchor), point(value.extent))
 }
 
 pub(crate) fn parse_unicode_profile(value: &str) -> BindingResult<UnicodeProfile> {

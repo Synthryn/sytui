@@ -1,8 +1,22 @@
-use super::super::*;
-use super::*;
+use super::super::{
+    Arc, BTreeMap, BindingError, BindingResult, DEFAULT_COLUMNS, DEFAULT_OUTPUT_BYTES,
+    DEFAULT_ROWS, InputParser, NativeEventObservation, NativeFrameWarning, NativeInputObservation,
+    NativeInteractionGeometry, NativeTerminalObservation, SessionId, TerminalEventAssembler,
+    VecDeque,
+};
+use super::{
+    AppliedCommit, CommitContext, CompletedCommit, CompletedInput, DEFAULT_COMPLETED_EVENT_BYTES,
+    DEFAULT_EVENT_LIMIT, DEFAULT_PENDING_WORK_BYTES, DEFAULT_RESIDENT_WORK_BYTES, InFlightWork,
+    MAX_AUTHORITY_SNAPSHOT_TEXT_BYTES, MAX_COMPLETION_RECEIPTS, MAX_PENDING_OUTPUT_RECORDS,
+    NativeHostRouteWitness, NativeVectorGraphicsEvidence, OutputRecord, PendingWork,
+    PreparedPresentation, WorkerCompletionReceiptState, commit_context_allocated_bytes,
+    output_recovery_error, queued_rich_bytes,
+};
 use crate::messages::{QUEUE_FULL_REFUSAL, RESIDENT_LIMIT_REFUSAL};
 use sytui_engine::BTREE_NODE_ALLOCATION_FLOOR;
 
+#[cfg(test)]
+use sytui_engine::GraphicsFramePlan;
 #[expect(
     clippy::struct_excessive_bools,
     reason = "Session admission and lifecycle gates are independent state bits."
@@ -610,7 +624,7 @@ impl SessionState {
                 if !self.worker_completion_probe_enabled {
                     return true;
                 }
-                event.transaction.parse::<u64>().ok().is_some_and(|transaction| {
+                event.transaction.parse::<u64>().is_ok_and(|transaction| {
                     self.worker_completion_receipts
                         .get(&transaction)
                         .is_some_and(|state| state.ready_signaled)

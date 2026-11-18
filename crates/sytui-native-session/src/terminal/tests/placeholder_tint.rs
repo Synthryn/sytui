@@ -72,7 +72,7 @@ fn text_over_a_focus_ring_is_written_over_the_ring_colour_and_put_back_when_the_
     assert!(output.ends_with(&tinted), "{output:?}");
 
     // The text did not change, so the cell diff is empty: only the bridge can put the cells back.
-    assert!(blurred.ansi().bytes().is_empty());
+    assert!(blurred.ansi().bytes().is_empty(), "an unchanged frame diffs to no bytes");
     let output = write_behind_tmux(&mut terminal, &blurred);
     let restored =
         format!("\x1b7\x1b[1;1H\x1b[0m{}\x1b[1;2H\x1b[0m{}\x1b[0m\x1b8", glyph('a'), glyph('b'));

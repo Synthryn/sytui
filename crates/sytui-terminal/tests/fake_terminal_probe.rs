@@ -86,7 +86,7 @@ fn timeout_and_malformed_bytes_are_parser_events_without_sleeping() {
     let mut peer = FakeTerminalPeer::with_parser(parser);
     peer.push_script(FakeTerminalAction::reply(b"\x1b[")).expect("script action");
     peer.write(b"probe").expect("probe write");
-    assert!(peer.poll_events().is_empty());
+    assert_eq!(peer.poll_events(), [] as [sytui_terminal::TerminalInputEvent; 0]);
 
     peer.advance(10);
     assert!(matches!(
@@ -117,7 +117,7 @@ fn resize_reconnect_and_close_are_ordered_peer_events() {
     peer.push_script(FakeTerminalAction::close(0)).expect("close script");
 
     peer.write(b"reconnect").expect("reconnect write");
-    assert!(peer.poll_events().is_empty());
+    assert_eq!(peer.poll_events(), [] as [sytui_terminal::TerminalInputEvent; 0]);
     assert_eq!(peer.route_generation(), "route-2");
 
     peer.write(b"resize").expect("resize write");
@@ -179,7 +179,7 @@ fn delayed_bytes_keep_their_pre_reconnect_route() {
     peer.schedule_bytes(b"old", 10, 0).expect("delayed input");
     peer.push_script(FakeTerminalAction::reconnect("route-2", 0)).expect("reconnect script");
     peer.write(b"reconnect").expect("reconnect write");
-    assert!(peer.poll_events().is_empty());
+    assert_eq!(peer.poll_events(), [] as [sytui_terminal::TerminalInputEvent; 0]);
     assert_eq!(peer.route_generation(), "route-2");
 
     peer.advance(10);
@@ -263,8 +263,8 @@ fn resident_memory_bounds_replenish_after_consumption_and_drain() {
     byte_history.set_maximum_exchange_bytes(3).expect("exchange byte limit");
     byte_history.push_script(FakeTerminalAction::reply(b"a")).expect("script");
     assert_eq!(byte_history.write(b"one"), Err(TerminalIoError::Failed));
-    assert!(byte_history.output().is_empty());
-    assert!(byte_history.exchanges().is_empty());
+    assert_eq!(byte_history.output(), []);
+    assert_eq!(byte_history.exchanges(), []);
     byte_history.set_maximum_exchange_bytes(4).expect("replenished exchange byte limit");
     byte_history.write(b"one").expect("bounded exchange");
     assert_eq!(byte_history.exchange_bytes(), 4);
@@ -279,14 +279,14 @@ fn failed_reply_scheduling_accepts_no_output() {
     pending_full.schedule_bytes(b"x", 0, 0).expect("pending input");
     pending_full.push_script(FakeTerminalAction::reply(b"reply")).expect("reply script");
     assert_eq!(pending_full.write(b"request"), Err(TerminalIoError::Failed));
-    assert!(pending_full.output().is_empty());
+    assert_eq!(pending_full.output(), []);
     assert_eq!(pending_full.exchanges().last().expect("exchange").accepted_bytes, 0);
 
     let mut overflow = FakeTerminalPeer::default();
     overflow.advance(u64::MAX);
     overflow.push_script(FakeTerminalAction::reply_after(b"reply", 1)).expect("reply script");
     assert_eq!(overflow.write(b"request"), Err(TerminalIoError::Failed));
-    assert!(overflow.output().is_empty());
+    assert_eq!(overflow.output(), []);
     assert_eq!(overflow.exchanges().last().expect("exchange").accepted_bytes, 0);
 }
 
@@ -295,7 +295,7 @@ fn direct_close_emits_one_eof_on_the_next_poll() {
     let mut peer = FakeTerminalPeer::default();
     peer.close();
     assert!(matches!(peer.poll_events().as_slice(), [record] if record.event == InputEvent::Eof));
-    assert!(peer.poll_events().is_empty());
+    assert_eq!(peer.poll_events(), [] as [sytui_terminal::TerminalInputEvent; 0]);
 }
 
 #[test]
@@ -418,7 +418,7 @@ fn async_probe_timeout_cancel_close_and_reconnect_fence_late_routes() {
         reconnect.as_slice(),
         [sytui_terminal::ProbeEvent::Cancelled { token, .. }] if *token == old.token
     ));
-    assert!(coordinator.close_with_events().is_empty());
+    assert_eq!(coordinator.close_with_events(), [] as [sytui_terminal::ProbeEvent; 0]);
 }
 
 #[test]
@@ -464,7 +464,10 @@ fn session_probe_queue_is_bounded_and_cleared_on_restore() {
         })
         .expect("queue bounded record");
     session.restore().expect("restore session");
-    assert!(session.drain_input_events(usize::MAX).is_empty());
+    assert_eq!(
+        session.drain_input_events(usize::MAX),
+        [] as [sytui_terminal::TerminalInputEvent; 0]
+    );
 
     let mut bounded = TerminalSession::open_headless_with_probe_limits(
         FakeTerminalPeer::default(),

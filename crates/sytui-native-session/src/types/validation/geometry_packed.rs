@@ -460,7 +460,7 @@ mod tests {
             .packed_snapshot()
             .expect("packed snapshot");
         assert_eq!(packed.placements, moved.placements);
-        assert!(packed.hit_regions.is_empty());
+        assert_eq!(packed.hit_regions, [] as [u32; 0]);
         assert_eq!(packed.removed_placements, [2, 0]);
         assert_eq!(packed.removed_hit_regions, [2, 0, 1, 0]);
         assert_eq!(packed.placements[PLACEMENT_WORDS + 7..PLACEMENT_WORDS + 9], [0, 1 << 8]);

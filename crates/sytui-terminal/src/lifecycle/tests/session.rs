@@ -137,7 +137,7 @@ fn unverified_optional_modes_are_not_acquired_or_emitted() {
         calls.lock().map_or_else(|_| Vec::new(), |calls| calls.clone()),
         vec![FakePlatformOperation::EnableRawMode]
     );
-    assert!(session.io().output().is_empty());
+    assert_eq!(session.io().output(), []);
     assert!(matches!(
         session.set_cursor_visible(false),
         Err(SessionError::Platform(PlatformError::Unsupported))
@@ -146,7 +146,7 @@ fn unverified_optional_modes_are_not_acquired_or_emitted() {
         session.set_synchronized_output(true),
         Err(SessionError::Platform(PlatformError::Unsupported))
     ));
-    assert!(session.io().output().is_empty());
+    assert_eq!(session.io().output(), []);
     session.restore().expect("raw-only session restores");
 }
 
@@ -312,7 +312,7 @@ fn public_probe_boundary_rejects_hostile_query_before_output() {
     let hostile = vec![0; 4_097];
     assert!(matches!(session.write_probe_query(token, &hostile), Err(SessionError::Probe(_))));
     assert_eq!(session.probe_mode(), ProbeMode::Cell);
-    assert!(session.io().output().is_empty());
+    assert_eq!(session.io().output(), []);
     assert_eq!(session.outstanding_probes(), 1);
     session.mark_probe_enhanced();
     assert!(matches!(

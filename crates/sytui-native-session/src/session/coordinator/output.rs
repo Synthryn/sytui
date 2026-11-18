@@ -95,6 +95,10 @@ pub(in crate::session) fn snapshot_cursor_for_current_route(
     terminal.matches_host_route(route, &snapshot.route_generation).then_some(true)
 }
 
+#[expect(
+    clippy::fn_params_excessive_bools,
+    reason = "each flag is an independent capability proof named at the one call site"
+)]
 fn cursor_capability(
     headless: bool,
     plain_output: bool,

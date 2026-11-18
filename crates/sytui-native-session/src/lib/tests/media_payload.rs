@@ -13,11 +13,11 @@ fn crc32(chunks: &[&[u8]]) -> u32 {
     !crc
 }
 
-fn chunk(png: &mut Vec<u8>, kind: &[u8; 4], data: &[u8]) {
+fn chunk(png: &mut Vec<u8>, kind: [u8; 4], data: &[u8]) {
     png.extend_from_slice(&u32::saturating_from(data.len()).to_be_bytes());
-    png.extend_from_slice(kind);
+    png.extend_from_slice(&kind);
     png.extend_from_slice(data);
-    png.extend_from_slice(&crc32(&[kind, data]).to_be_bytes());
+    png.extend_from_slice(&crc32(&[&kind, data]).to_be_bytes());
 }
 
 /// An opaque RGBA PNG of deterministic noise stored without compression, so its size
@@ -54,9 +54,9 @@ fn noise_png(width: u32, height: u32) -> Vec<u8> {
     header.extend_from_slice(&height.to_be_bytes());
     header.extend_from_slice(&[8, 6, 0, 0, 0]);
     let mut png = vec![0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a];
-    chunk(&mut png, b"IHDR", &header);
-    chunk(&mut png, b"IDAT", &zlib);
-    chunk(&mut png, b"IEND", &[]);
+    chunk(&mut png, *b"IHDR", &header);
+    chunk(&mut png, *b"IDAT", &zlib);
+    chunk(&mut png, *b"IEND", &[]);
     png
 }
 

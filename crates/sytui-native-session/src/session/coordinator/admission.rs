@@ -45,7 +45,7 @@ impl NativeSession {
     /// the command generation is stale, output recovery is pending, or the work queue is full.
     pub fn submit_mouse_mode_lease_command_handle(
         &self,
-        command: NativeMouseModeLeaseCommand,
+        command: &NativeMouseModeLeaseCommand,
     ) -> BindingResult<NativeTerminalControlCompletion> {
         self.submit_mouse_mode_lease_operation_handle(
             command.enabled(),
@@ -392,7 +392,7 @@ impl NativeSession {
     #[cfg(feature = "napi")]
     pub fn start_motion_handle(
         &self,
-        request: NativeMotionStartRequest,
+        request: &NativeMotionStartRequest,
     ) -> BindingResult<Option<NativeMotionStart>> {
         self.start_motion_handle_with(request, || {})
     }
@@ -400,14 +400,14 @@ impl NativeSession {
     #[cfg(feature = "napi")]
     fn start_motion_handle_with<F>(
         &self,
-        request: NativeMotionStartRequest,
+        request: &NativeMotionStartRequest,
         before_admission: F,
     ) -> BindingResult<Option<NativeMotionStart>>
     where
         F: FnOnce(),
     {
         self.ensure_motion_available_handle()?;
-        let request = motion_start_request(&request)?;
+        let request = motion_start_request(request)?;
         before_admission();
         // MotionOwner::start is synchronous and callback-free. Keep admission
         // locked until its state mutation completes so disposal cannot win
@@ -600,7 +600,7 @@ mod motion_disposal_tests {
         let start_entered = Arc::clone(&entered);
         let start_release = Arc::clone(&release);
         let start = std::thread::spawn(move || {
-            starting_session.start_motion_handle_with(request(), move || {
+            starting_session.start_motion_handle_with(&request(), move || {
                 start_entered.wait();
                 start_release.wait();
             })
@@ -635,7 +635,7 @@ mod motion_disposal_tests {
     fn disposal_cancels_admitted_motion_and_is_idempotent() {
         let session = NativeSession::with_event_limit(2);
         session
-            .start_motion_handle(request())
+            .start_motion_handle(&request())
             .expect("Rust motion admission")
             .expect("transition is admitted");
         assert_eq!(

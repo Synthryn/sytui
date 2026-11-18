@@ -51,7 +51,7 @@ fn cleanup_preparation_failure_emits_no_graphics_bytes() {
         .expect_err("cleanup preparation failure");
     assert!(matches!(failure, CommittedFrameError::Preparation(_)));
     assert!(!hook.load(Ordering::Acquire));
-    assert!(terminal.take_output(usize::MAX).expect("output").is_empty());
+    assert_eq!(terminal.take_output(usize::MAX).expect("output"), [] as [u8; 0]);
     assert_eq!(terminal.graphics.resource_count(), 0);
     assert_eq!(terminal.graphics.residency_count(), 0);
     assert_eq!(terminal.graphics.placement_count(), 0);

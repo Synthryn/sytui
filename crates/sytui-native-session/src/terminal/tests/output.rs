@@ -13,7 +13,7 @@ fn injected_terminal_rejects_mouse_mode_lease_without_output() {
     let mut terminal = NativeTerminal::new_injected(80, 24, 1024).expect("injected terminal");
 
     assert!(terminal.set_mouse_mode_lease(true).is_err());
-    assert!(terminal.take_output(usize::MAX).expect("headless output").is_empty());
+    assert_eq!(terminal.take_output(usize::MAX).expect("headless output"), [] as [u8; 0]);
     terminal.set_mouse_mode_lease(false).expect("headless release is a no-op");
     terminal.close().expect("headless close succeeds");
 }
@@ -260,7 +260,7 @@ fn unchanged_committed_graphics_plan_emits_only_changed_cell_bytes() {
     terminal
         .write_committed_graphics_frame(b"cells", Some(&plan), 8, &AtomicBool::new(false))
         .expect("unchanged frame");
-    assert!(terminal.take_output(usize::MAX).expect("unchanged output").is_empty());
+    assert_eq!(terminal.take_output(usize::MAX).expect("unchanged output"), [] as [u8; 0]);
 }
 
 #[test]

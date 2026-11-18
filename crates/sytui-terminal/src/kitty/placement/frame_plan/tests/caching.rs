@@ -239,6 +239,6 @@ fn cleanup_snapshot_drops_resource_payloads_but_keeps_failure_cleanup() {
         .prepare_cleanup_after_failure(&snapshot, b"", 1 << 20, &generation)
         .expect("snapshot cleanup")
         .1;
-    assert!(!full.as_bytes().is_empty());
+    assert_ne!(full.as_bytes(), []);
     assert_eq!(full.as_bytes(), slim.as_bytes());
 }

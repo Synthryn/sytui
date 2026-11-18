@@ -39,7 +39,7 @@ fn generated_artifact_matches_the_rust_role_policy() {
     for fixture in artifact["fixtures"].as_array().expect("semantic fixtures") {
         let role = fixture["semantic"]["role"].as_str().expect("fixture role");
         assert!(SemanticRole::parse(role).is_some(), "fixture role {role} is unsupported");
-        assert!(!fixture["semantic"]["name"].as_str().unwrap_or("").trim().is_empty());
+        assert_ne!(fixture["semantic"]["name"].as_str().unwrap_or("").trim(), "");
         assert!(fixture["disclosure"]["cell"].as_bool().unwrap_or(false));
         assert!(fixture["disclosure"]["nativeText"].as_bool().unwrap_or(false));
         assert!(fixture["disclosure"]["raster"].as_bool().unwrap_or(false));

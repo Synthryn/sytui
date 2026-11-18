@@ -1,10 +1,11 @@
-use super::super::accounting::commit_context_allocated_bytes;
+use super::super::accounting::{commit_context_allocated_bytes, pending_input_resident_bytes};
+use super::super::work::PendingInput;
 use super::{
-    CommitContext, CompletedInput, DEFAULT_PENDING_WORK_BYTES, InputEvent, PendingInput,
-    PendingWork, QUEUE_FULL_REFUSAL, RESIDENT_LIMIT_REFUSAL, SessionState, TerminalInputEvent,
-    pending_input_resident_bytes,
+    CommitContext, CompletedInput, DEFAULT_PENDING_WORK_BYTES, PendingWork, QUEUE_FULL_REFUSAL,
+    RESIDENT_LIMIT_REFUSAL, SessionState,
 };
 use std::sync::Arc;
+use sytui_terminal::{InputEvent, TerminalInputEvent};
 
 fn pending_input(context: &Arc<CommitContext>, context_bytes: usize) -> PendingInput {
     let record = TerminalInputEvent {

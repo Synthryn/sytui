@@ -114,7 +114,10 @@ mod tests {
 
     #[test]
     fn a_frame_without_empty_cells_has_no_runs() {
-        assert!(empty_runs(&[cell("head", "a")]).expect("runs").is_empty());
+        assert!(
+            empty_runs(&[cell("head", "a")]).expect("runs").is_empty(),
+            "a head cell carries no empty run"
+        );
     }
 
     #[test]

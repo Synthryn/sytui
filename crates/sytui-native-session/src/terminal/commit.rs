@@ -12,13 +12,13 @@ use crate::BindingError;
 impl sytui_engine::GraphicsDeferral for NativeTerminal {
     fn deferred_source_orders(
         &self,
-        graphics: &sytui_engine::GraphicsFramePlan,
+        plan: &sytui_engine::GraphicsFramePlan,
     ) -> std::collections::BTreeSet<usize> {
-        if graphics.is_cell_only_fallback() {
+        if plan.is_cell_only_fallback() {
             return std::collections::BTreeSet::new();
         }
-        self.lower_committed_graphics(graphics)
-            .map(|plan| self.graphics.deferred_source_orders(&plan))
+        self.lower_committed_graphics(plan)
+            .map(|lowered| self.graphics.deferred_source_orders(&lowered))
             .into_iter()
             .flatten()
             .filter_map(|order| usize::try_from(order).ok())

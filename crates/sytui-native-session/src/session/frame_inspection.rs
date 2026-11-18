@@ -10,7 +10,7 @@ use sytui_engine::FrameProducerInspection;
 
 use super::inspection::{InspectionWitness, applied_witness};
 use super::types::parse_binding_id;
-use super::*;
+use super::{BindingError, BindingResult, Engine, NativeSession, SessionState};
 use crate::{
     NativeFrameCompactObservation, NativeFrameEncoderObservation, NativeFrameInspectionQuery,
     NativeFrameInspectionRead, NativeFrameInspectionWitness, NativeFrameLayoutObservation,

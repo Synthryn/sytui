@@ -1,5 +1,16 @@
-use super::super::*;
-use super::*;
+use super::super::{
+    AnsiColorDepth, BTreeSet, BindingError, BindingResult, DEFAULT_COLUMNS, DEFAULT_ROWS,
+    LayoutOverlay, LayoutViewport, MAX_STYLE_DATA_STATE_ENTRIES, NativeAnsiSpan,
+    NativeAppliedCommit, NativeCapabilitySnapshot, NativeCommitContext, NativeFrameSnapshot,
+    NativeInteractionGeometry, NativeOutputProfile, NativeStyleStateEvidence, NativeTerminalModes,
+    NativeTextSelection, ScreenPoint, ScreenSelection, StyleCacheNodeIdentity, StyleLocalStateKey,
+    StyleLocalVariantContext, TargetBinding, UnicodeProfile, default_unicode_profile,
+    unicode_profile,
+};
+use super::{
+    MAX_CAPABILITY_EVIDENCE, MAX_CAPABILITY_FIELD_BYTES, MAX_PROFILE_NAME_BYTES,
+    MAX_TARGET_BINDINGS,
+};
 use crate::NativeGeometryWitness;
 use sytui_terminal::CapabilityEvidence;
 
@@ -167,10 +178,7 @@ impl CommitContext {
         if columns == 0 || rows == 0 {
             return Err(BindingError::invalid_input("commit context dimensions must be non-zero"));
         }
-        let selection = context
-            .selection
-            .map(|value| parse_text_selection(value, columns, rows))
-            .transpose()?;
+        let selection = context.selection.map(|value| parse_text_selection(value, columns, rows));
         let frame = match context.frame {
             Some(value) if value.is_empty() => {
                 return Err(BindingError::invalid_input(

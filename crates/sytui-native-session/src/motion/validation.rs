@@ -536,6 +536,7 @@ pub(super) fn motion_limit(message: impl Into<String>) -> BindingError {
     BindingError::invalid_input(format!("SYTUI_MOTION_LIMIT_EXCEEDED: {}", message.into()))
 }
 
+#[expect(clippy::needless_pass_by_value, reason = "used as a `map_err` function item")]
 pub(super) fn motion_binding_error(error: MotionCompileError) -> BindingError {
     BindingError::invalid_input(format!("{}: {}", error.code(), error.message()))
 }

@@ -572,7 +572,7 @@ fn production_native_session_derives_one_hybrid_scene_end_to_end() {
         );
     }
     assert!(movement_graphics.iter().all(|frame| frame.ends_with(b"\x1b\\")));
-    assert!(!movement_cells.is_empty());
+    assert!(!movement_cells.is_empty(), "movement repaints the cells");
     // Resources are content-addressed: scrolled content is a new resource.
     let movement_resource_ids = graphics_resource_ids(&session);
     assert_eq!(movement_resource_ids.len(), initial_resource_ids.len());
@@ -585,7 +585,7 @@ fn production_native_session_derives_one_hybrid_scene_end_to_end() {
         .expect("cached idle admission");
     let idle_event = wait_for_ready_commit(&session);
     assert!(idle_event[0].applied.is_some());
-    assert!(session.drain_output_handle(u32::MAX).expect("idle output").is_empty());
+    assert_eq!(session.drain_output_handle(u32::MAX).expect("idle output"), [] as [u8; 0]);
     assert_eq!(graphics_resource_ids(&session), movement_resource_ids);
 
     session
@@ -630,10 +630,10 @@ fn production_native_session_derives_one_hybrid_scene_end_to_end() {
             .position(|resource| resource.resource() == placement.resource())
             .expect("placed resource")
     };
-    let deleted = deletes.len();
-    let uploaded = dismissed_graphics.len() - 2;
-    assert_eq!(dismissed_graphics[..deleted], deletes);
-    let mut sent = dismissed_graphics[deleted..uploaded].to_vec();
+    let delete_count = deletes.len();
+    let upload_end = dismissed_graphics.len() - 2;
+    assert_eq!(dismissed_graphics[..delete_count], deletes);
+    let mut sent = dismissed_graphics[delete_count..upload_end].to_vec();
     sent.sort();
     let image_ids = [[3, 4], [4, 3]]
         .into_iter()
@@ -652,7 +652,7 @@ fn production_native_session_derives_one_hybrid_scene_end_to_end() {
             .into_bytes(),
     ];
     // Old image out first, both uploads next, placements last.
-    assert_eq!(dismissed_graphics[uploaded..], placements);
+    assert_eq!(dismissed_graphics[upload_end..], placements);
     assert_eq!(pointer_target(&session, 1, 1), "4");
 
     session.resize_handle(REFLOW_COLUMNS, REFLOW_ROWS).expect("reflow resize");
@@ -668,7 +668,7 @@ fn production_native_session_derives_one_hybrid_scene_end_to_end() {
     assert_eq!((reflow_applied.columns, reflow_applied.rows), (REFLOW_COLUMNS, REFLOW_ROWS));
     let reflow_output = session.drain_output_handle(u32::MAX).expect("reflow output");
     let (reflow_graphics, reflow_cells) = split_output(&reflow_output);
-    assert!(!reflow_cells.is_empty());
+    assert!(!reflow_cells.is_empty(), "reflow repaints the cells");
     let reflow_plan =
         session.last_graphics_plan_for_test().expect("reflow graphics plan").expect("reflow plan");
     // The root canvas paints the whole 12x6-cell viewport, so the surface is the viewport
@@ -707,8 +707,8 @@ fn production_native_session_derives_one_hybrid_scene_end_to_end() {
         forced_cells,
         b"SCROLLABLE  \n            \n            \nMODAL       \n            \n            "
     );
-    assert!(forced_plan.resources().is_empty());
-    assert!(forced_plan.placements().is_empty());
+    assert_eq!(forced_plan.resources(), []);
+    assert_eq!(forced_plan.placements(), []);
     // Clearing the previous viewport-sized root surface damages its full extent.
     assert_eq!(forced_plan.damage(), &[sytui_engine::PaintRect::new(0, 0, 96, 96)]);
 

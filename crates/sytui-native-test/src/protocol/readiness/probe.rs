@@ -98,13 +98,15 @@ impl ReadinessProbe {
                 continue;
             };
             if let Some(elapsed) =
-                clock.interval_micros(receipt.submitted_at_micros, publication_micros)
+                ReadinessClock::interval_micros(receipt.submitted_at_micros, publication_micros)
             {
                 receipt.worker_ready_publication_micros = Some(elapsed);
                 receipt.worker_completion = Some(worker_completion);
                 if receipt.first_ready_edge_micros.is_none() {
-                    receipt.first_ready_edge_micros =
-                        clock.interval_micros(receipt.submitted_at_micros, clock.now_micros());
+                    receipt.first_ready_edge_micros = ReadinessClock::interval_micros(
+                        receipt.submitted_at_micros,
+                        clock.now_micros(),
+                    );
                 }
             }
         }
@@ -167,8 +169,10 @@ impl ReadinessProbe {
                     .iter()
                     .find(|(transaction, _)| transaction == &event.transaction)
             {
-                receipt.worker_ready_publication_micros =
-                    clock.interval_micros(receipt.submitted_at_micros, *publication_micros);
+                receipt.worker_ready_publication_micros = ReadinessClock::interval_micros(
+                    receipt.submitted_at_micros,
+                    *publication_micros,
+                );
             }
             if receipt.worker_completion.is_none() {
                 receipt.worker_completion = worker_completions
@@ -177,8 +181,10 @@ impl ReadinessProbe {
                     .map(|(_, completion)| *completion);
             }
             if receipt.first_ready_edge_micros.is_none() {
-                receipt.first_ready_edge_micros =
-                    clock.interval_micros(receipt.submitted_at_micros, clock.now_micros());
+                receipt.first_ready_edge_micros = ReadinessClock::interval_micros(
+                    receipt.submitted_at_micros,
+                    clock.now_micros(),
+                );
             }
         }
     }

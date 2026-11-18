@@ -22,7 +22,7 @@ use super::types::{CommitContext, MAX_AUTHORITY_SNAPSHOT_TEXT_BYTES, PendingInpu
 use super::worker::{EmittedCommand, NativeInputDispatch, NativeInputDispatcher};
 
 pub(super) fn focusable_node(engine: &Engine, handle: HostHandle) -> bool {
-    engine.node_ref(handle).ok().is_some_and(|node| focusable(engine, &node))
+    engine.node_ref(handle).is_ok_and(|node| focusable(engine, &node))
 }
 
 fn focusable(engine: &Engine, node: &NodeSnapshotRef<'_>) -> bool {
@@ -34,10 +34,7 @@ fn focusable(engine: &Engine, node: &NodeSnapshotRef<'_>) -> bool {
 
 pub(super) fn semantic_focusable_node(engine: &Engine, handle: HostHandle) -> bool {
     focusable_node(engine, handle)
-        && engine
-            .node_ref(handle)
-            .ok()
-            .is_some_and(|node| semantic_role_ref(node.properties()).is_some())
+        && engine.node_ref(handle).is_ok_and(|node| semantic_role_ref(node.properties()).is_some())
 }
 
 /// Structure-shared authority observables of one applied commit. Nodes sit
@@ -651,8 +648,7 @@ pub(super) fn native_input_observation(
     let command_id = dispatch
         .command
         .as_ref()
-        .map(|(command, _)| command.command.as_str().to_owned())
-        .unwrap_or_default();
+        .map_or_default(|(command, _)| command.command.as_str().to_owned());
     let outcome = if command_receipt.is_some() {
         "completed"
     } else if dispatch_failure_is_stale(dispatch) {

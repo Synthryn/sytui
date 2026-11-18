@@ -86,7 +86,7 @@ pub(super) fn run_tmux_opt_in_child() -> Result<CursorChallengeRun, Box<dyn std:
         text
     });
     let (sender, receiver) = std::sync::mpsc::sync_channel(1);
-    let drain = std::thread::spawn(move || drain_pty_until_stopped(master_file, receiver));
+    let drain = std::thread::spawn(move || drain_pty_until_stopped(master_file, &receiver));
     let mut stderr_text = String::new();
     let (_unused, status_receiver) = std::sync::mpsc::sync_channel(1);
     let status = wait_for_pty_child(&mut child, &status_receiver, &mut stderr_text)?;
@@ -196,7 +196,7 @@ pub(super) fn run_tmux_opt_in_child_body() -> Result<(), String> {
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 pub(super) fn drain_pty_until_stopped(
     mut master: std::fs::File,
-    stop: std::sync::mpsc::Receiver<()>,
+    stop: &std::sync::mpsc::Receiver<()>,
 ) -> Result<Vec<u8>, std::io::Error> {
     use std::io::Read;
     use std::time::Duration;

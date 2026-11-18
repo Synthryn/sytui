@@ -54,7 +54,7 @@ fn a_discarded_frame_leaves_no_output_and_no_graphics_state() {
     terminal.prepare_graphics_uploads(&graphics, &mut || false);
     terminal.discard_prepared_uploads();
 
-    assert!(terminal.take_output(usize::MAX).expect("output").is_empty());
+    assert_eq!(terminal.take_output(usize::MAX).expect("output"), [] as [u8; 0]);
     assert!(!terminal.has_graphics_state(), "no image became resident");
     assert_eq!(terminal.graphics_uploads_in_flight, 0, "no upload slot is held");
     assert_eq!(terminal.deferred_upload_count(&graphics), 0);
@@ -90,7 +90,7 @@ fn a_preparation_stopped_for_a_discard_leaves_no_output_and_no_graphics_state() 
     let mut terminal = stopped_inside_the_image(&graphics);
     terminal.discard_prepared_uploads();
 
-    assert!(terminal.take_output(usize::MAX).expect("output").is_empty());
+    assert_eq!(terminal.take_output(usize::MAX).expect("output"), [] as [u8; 0]);
     assert!(!terminal.has_graphics_state(), "no image became resident");
     assert_eq!(terminal.graphics_uploads_in_flight, 0, "no upload slot is held");
     assert_eq!(terminal.deferred_upload_count(&graphics), 0);

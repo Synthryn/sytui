@@ -120,15 +120,12 @@ pub(super) fn valid_utf16_offset(text: &str, offset: usize) -> bool {
 }
 
 pub(super) fn safe_payload(bytes: &[u8]) -> String {
-    let mut output = String::new();
-    for byte in bytes {
-        if (0x20..=0x7e).contains(byte) && *byte != 0x1b {
-            output.push(char::from(*byte));
-        } else if *byte == 0x09 {
-            output.push_str("\\t");
-        } else {
-            output.push_str(&format!("\\x{byte:02x}"));
-        }
-    }
-    output
+    bytes
+        .iter()
+        .map(|&byte| match byte {
+            0x20..=0x7e => char::from(byte).to_string(),
+            0x09 => "\\t".to_owned(),
+            _ => format!("\\x{byte:02x}"),
+        })
+        .collect()
 }

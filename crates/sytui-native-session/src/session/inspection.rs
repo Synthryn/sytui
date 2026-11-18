@@ -13,7 +13,10 @@ use sytui_engine::{
 };
 
 use super::types::parse_binding_id;
-use super::*;
+use super::{
+    AppliedCommit, BindingError, BindingResult, Engine, HostHandle, NativeInputTarget,
+    NativeSession, NodeGeneration, NodeId, SessionId, SessionState,
+};
 use crate::{
     NativeStyleAssignmentEntry, NativeStyleAssignmentInspection, NativeStyleClassInspection,
     NativeStyleDegradation, NativeStyleInspectionDiagnostic, NativeStyleInspectionQuery,
@@ -297,6 +300,7 @@ impl SessionState {
     }
 }
 
+#[expect(clippy::needless_pass_by_value, reason = "used as a `map_err` function item")]
 fn refusal_of(error: sytui_engine::StyleInspectionError) -> Refusal {
     match error.kind() {
         sytui_engine::StyleInspectionErrorKind::LimitExceeded => Refusal::LimitExceeded,

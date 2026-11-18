@@ -80,8 +80,7 @@ fn stale_selection_is_clamped_and_ordered_in_shrunken_commit_viewport() {
         },
         20,
         40,
-    )
-    .expect("selection");
+    );
 
     assert_eq!(selection.start(), ScreenPoint::new(39, 3));
     assert_eq!(selection.end(), ScreenPoint::new(39, 5));

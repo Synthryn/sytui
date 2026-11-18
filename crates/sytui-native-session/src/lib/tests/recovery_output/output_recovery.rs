@@ -215,7 +215,7 @@ fn output_queue_backpressure_recovers_after_the_stalled_record_drains() {
         .expect("recovery output drain")
         .expect("recovery output record");
     assert_eq!(recovery_output.transaction, "4");
-    assert!(!recovery_output.bytes.is_empty());
+    assert_ne!(recovery_output.bytes, [] as [u8; 0]);
     session.dispose_handle().expect("dispose");
 }
 

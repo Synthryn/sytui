@@ -75,14 +75,16 @@ pub struct NativeWrapWindowOutput {
 pub fn native_wrap_window(
     request: NativeWrapWindowRequest,
 ) -> BindingResult<NativeWrapWindowOutput> {
+    let NativeWrapWindowRequest { text, columns, initial_column, first_row, row_limit, profile } =
+        request;
     let engine = WrapWindowRequest {
-        columns: to_usize(request.columns, "wrap columns")?,
-        initial_column: to_usize(request.initial_column, "wrap initial column")?,
-        first_row: to_usize(request.first_row, "wrap first row")?,
-        row_limit: to_usize(request.row_limit, "wrap row limit")?,
+        columns: to_usize(columns, "wrap columns")?,
+        initial_column: to_usize(initial_column, "wrap initial column")?,
+        first_row: to_usize(first_row, "wrap first row")?,
+        row_limit: to_usize(row_limit, "wrap row limit")?,
     };
-    let profile = resolve_profile(request.profile.as_deref())?;
-    let window = wrap_window(&request.text, engine, profile)
+    let profile = resolve_profile(profile.as_deref())?;
+    let window = wrap_window(&text, engine, profile)
         .map_err(|error| BindingError::invalid_input(error.to_string()))?;
     let rows = window.rows.into_iter().map(native_row).collect::<BindingResult<Vec<_>>>()?;
     Ok(NativeWrapWindowOutput {
@@ -99,11 +101,12 @@ pub fn native_wrap_window(
 /// Returns an invalid-input error when the request is outside the bounded
 /// layout contract.
 pub fn native_wrap_row_count(request: NativeWrapRowCountRequest) -> BindingResult<u32> {
-    let profile = resolve_profile(request.profile.as_deref())?;
+    let NativeWrapRowCountRequest { text, columns, initial_column, profile } = request;
+    let profile = resolve_profile(profile.as_deref())?;
     let rows = wrap_row_count(
-        &request.text,
-        to_usize(request.columns, "wrap columns")?,
-        to_usize(request.initial_column, "wrap initial column")?,
+        &text,
+        to_usize(columns, "wrap columns")?,
+        to_usize(initial_column, "wrap initial column")?,
         profile,
     )
     .map_err(|error| BindingError::invalid_input(error.to_string()))?;

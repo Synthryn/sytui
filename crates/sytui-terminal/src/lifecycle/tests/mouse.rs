@@ -220,5 +220,5 @@ fn headless_session_rejects_mouse_mode_lease_without_writing() {
         session.acquire_mouse_mode_lease(),
         Err(SessionError::Platform(PlatformError::Unsupported))
     );
-    assert!(session.io().output().is_empty());
+    assert_eq!(session.io().output(), []);
 }

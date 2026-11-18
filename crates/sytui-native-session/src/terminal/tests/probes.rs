@@ -99,7 +99,7 @@ fn next_probe_waits_while_a_geometry_query_awaits_its_reply() {
     assert!(geometry_active(&terminal, GeometryProbeKind::WindowPixels));
     assert!(!geometry_active(&terminal, GeometryProbeKind::CellDimensions));
     assert!(!kitty_in_flight(&terminal));
-    assert!(terminal.take_output(1 << 20).expect("no second query").is_empty());
+    assert_eq!(terminal.take_output(1 << 20).expect("no second query"), [] as [u8; 0]);
 }
 
 #[test]

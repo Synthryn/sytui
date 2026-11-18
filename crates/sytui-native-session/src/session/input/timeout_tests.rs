@@ -7,7 +7,10 @@ fn native_deadline_reports_rust_selected_escape_and_sequence_windows() {
     session.set_standalone_escape_timeout_handle(125).expect("configure timeout");
     {
         let mut state = session.state.lock().expect("state");
-        assert!(state.input_parser.feed(b"\x1b", 100).events.is_empty());
+        assert_eq!(
+            state.input_parser.feed(b"\x1b", 100).events,
+            [] as [sytui_terminal::TerminalInputEvent; 0]
+        );
     };
     let escape = session.pending_input_deadline_handle().expect("escape deadline");
     assert!(escape.pending);
@@ -15,7 +18,10 @@ fn native_deadline_reports_rust_selected_escape_and_sequence_windows() {
     assert_eq!(escape.origin, 100);
     {
         let mut state = session.state.lock().expect("state");
-        assert!(state.input_parser.feed(b"[", 200).events.is_empty());
+        assert_eq!(
+            state.input_parser.feed(b"[", 200).events,
+            [] as [sytui_terminal::TerminalInputEvent; 0]
+        );
     };
     let sequence = session.pending_input_deadline_handle().expect("sequence deadline");
     assert!(sequence.pending);

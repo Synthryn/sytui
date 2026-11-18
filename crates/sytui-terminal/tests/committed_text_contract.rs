@@ -11,7 +11,7 @@ use sytui_terminal::{
 
 fn only_event(parser: &mut InputParser, input: &str, at_ms: u64) -> TerminalInputEvent {
     let result = parser.feed(input.as_bytes(), at_ms);
-    assert!(result.remainder.is_empty());
+    assert_eq!(result.remainder, [] as [u8; 0]);
     assert_eq!(result.events.len(), 1);
     result.events.into_iter().next().expect("one parser event")
 }

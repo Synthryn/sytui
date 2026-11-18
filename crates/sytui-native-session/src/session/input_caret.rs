@@ -1,6 +1,6 @@
-use super::input::*;
-use super::types::*;
-use super::*;
+use super::input::native_hit_test_receipt;
+use super::types::{AppliedCommit, NativeHitTestWitness, parse_binding_id};
+use super::{BindingError, BindingResult, NativeHitTestReceipt, NativeInputTarget, NativeSession};
 use crate::{NativeInputCaretCandidate, NativeInputCaretQuery};
 
 fn input_caret_receipt_witness(

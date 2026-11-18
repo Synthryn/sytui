@@ -29,7 +29,7 @@ impl NativeSession {
         &self,
         request: NativeMotionStartRequest,
     ) -> napi::Result<Option<NativeMotionStart>> {
-        self.inner.start_motion_handle(request).map_err(Into::into)
+        self.inner.start_motion_handle(&request).map_err(Into::into)
     }
 
     /// Drains due Rust-sampled transition frames.

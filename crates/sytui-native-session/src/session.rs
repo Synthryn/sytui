@@ -16,14 +16,14 @@ mod types;
 mod worker;
 
 pub use input_parser::{NativeInputParser, NativeInputParserBatch, NativeInputParserOptions};
-#[cfg(any(feature = "standalone", test))]
+#[cfg(any(feature = "standalone", all(test, feature = "napi")))]
 pub(super) use types::CompletedCommit;
 pub(crate) use types::NativeTerminalControl;
-#[cfg(test)]
+#[cfg(all(test, any(feature = "napi", feature = "standalone")))]
 pub(super) use types::WorkerCompletionReceiptState;
-#[cfg(test)]
+#[cfg(all(test, feature = "napi"))]
 pub(crate) use types::WorkerOperationKind;
-#[cfg(test)]
+#[cfg(all(test, feature = "napi"))]
 pub(crate) use types::with_shutdown_timeout as with_test_shutdown_timeout;
 pub(super) use types::{
     AppliedCommit, AssembledInputRecord, ContextBase, DEFAULT_EVENT_LIMIT, DisposalGate,
@@ -52,7 +52,6 @@ pub(super) use worker::{OutputFailureHook, RenderDelayHook};
 
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
-use std::mem::size_of;
 use std::rc::Rc;
 use std::sync::mpsc::sync_channel;
 use std::sync::{
@@ -68,8 +67,6 @@ use napi::{
     bindgen_prelude::Function,
     threadsafe_function::{ThreadsafeFunction, ThreadsafeFunctionCallMode},
 };
-#[cfg(test)]
-use sytui_engine::GraphicsFramePlan;
 use sytui_engine::{
     AnsiCapabilities, AnsiColorDepth, CrossPlaneClipMask, Engine, FramePipelineOptions, HitRegion,
     HitTestIndex, HitTestResult, InteractionRect, LayoutOverlay, LayoutResult, LayoutViewport,

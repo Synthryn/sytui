@@ -24,7 +24,7 @@ fn text_and_utf8_are_emitted_without_escape_bytes() {
 #[test]
 fn split_utf8_and_controls_recover_across_feeds() {
     let mut parser = ChildVtParser::new();
-    assert!(parser.feed(&[0xC3]).operations.is_empty());
+    assert!(parser.feed(&[0xC3]).operations.is_empty(), "a partial sequence emits nothing");
     assert_eq!(
         parser.feed(&[0xA9, b'\n']).operations,
         vec![
@@ -52,7 +52,7 @@ fn cursor_erase_style_mode_and_alternate_screen_are_typed() {
             ChildVtOperation::AlternateScreen { enabled: true },
         ]
     );
-    assert!(feed.diagnostics.is_empty());
+    assert!(feed.diagnostics.is_empty(), "supported controls raise no diagnostics");
 }
 
 #[test]
@@ -164,7 +164,7 @@ fn split_string_st_recovers_when_backslash_crosses_the_byte_limit() {
         prefix.extend_from_slice(b"xxxxx\x1b");
 
         let first = parser.feed(&prefix);
-        assert!(first.operations.is_empty());
+        assert!(first.operations.is_empty(), "an unterminated string emits nothing");
         assert_eq!(
             first.diagnostics,
             vec![ChildVtDiagnostic {
@@ -234,12 +234,12 @@ fn discarded_strings_recognize_terminators_after_escape() {
                 ]
             );
 
-            assert!(parser.feed(b"\x1b").operations.is_empty());
+            assert!(parser.feed(b"\x1b").operations.is_empty(), "a lone escape emits nothing");
             assert_eq!(parser.state(), ChildVtParserState::Discard);
 
             let recovered = parser.feed(ending);
             assert_eq!(recovered.operations, vec![ChildVtOperation::Text(String::from("OK"))]);
-            assert!(recovered.diagnostics.is_empty());
+            assert!(recovered.diagnostics.is_empty(), "recovery raises no diagnostics");
             assert_eq!(recovered.accepted_bytes, ending.len());
             assert_eq!(recovered.dropped_bytes, 0);
             assert_eq!(parser.state(), ChildVtParserState::Ground);
@@ -290,7 +290,7 @@ fn eight_bit_csi_is_supported_without_becoming_text() {
             ChildVtOperation::Text(String::from("right")),
         ]
     );
-    assert!(feed.diagnostics.is_empty());
+    assert!(feed.diagnostics.is_empty(), "an eight-bit CSI raises no diagnostics");
 }
 
 #[test]
@@ -314,7 +314,7 @@ fn sequence_limits_recover_at_final_and_string_terminators() {
 fn malformed_and_eof_input_do_not_poison_the_next_feed() {
     let mut parser = ChildVtParser::new();
     let malformed = parser.feed(b"\x1b[31:");
-    assert!(malformed.diagnostics.is_empty());
+    assert!(malformed.diagnostics.is_empty(), "an incomplete CSI waits for more input");
     let eof = parser.end_of_stream();
     assert_eq!(eof.diagnostics[0].kind, ChildVtDiagnosticKind::Malformed);
     assert_eq!(parser.feed(b"ok").operations, vec![ChildVtOperation::Text(String::from("ok"))]);

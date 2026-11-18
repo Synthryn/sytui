@@ -415,16 +415,17 @@ fn bound_hit_regions(
                 generation: target_placement.generation.clone(),
                 native_node: target_native.to_string(),
             };
-            let owner = owner_binding
-                .map(|owner_binding| NativeGeometryTarget {
+            let owner = owner_binding.map_or_else(
+                || target.clone(),
+                |owner_binding| NativeGeometryTarget {
                     node: owner_binding.public_node.to_string(),
                     generation: owner_placement.map_or_else(
                         || placement.generation.clone(),
                         |owner| owner.generation.clone(),
                     ),
                     native_node: owner_native.to_string(),
-                })
-                .unwrap_or_else(|| target.clone());
+                },
+            );
             Some(NativeGeometryHitRegion {
                 target,
                 owner,

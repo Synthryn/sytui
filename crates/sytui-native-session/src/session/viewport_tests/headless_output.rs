@@ -34,7 +34,7 @@ fn failed_frame_lowering_does_not_publish_engine_or_output_state() {
         .expect("next frame can recover without a terminal repaint");
     let events = drain_ready_events(&session, 1);
     assert_eq!(events[0].transaction, "2");
-    assert!(!session.drain_output_handle(u32::MAX).expect("recovered output").is_empty());
+    assert_ne!(session.drain_output_handle(u32::MAX).expect("recovered output"), [] as [u8; 0]);
 }
 
 #[test]

@@ -1,5 +1,7 @@
 use super::*;
-use sytui_protocol::TransactionId;
+use sytui_protocol::{
+    BoundedText, CURRENT_PROTOCOL_REVISION, Mutation, MutationBatch, TransactionId,
+};
 
 fn handle(node: u64) -> HostHandle {
     native_handle(1, node, 1).expect("handle")

@@ -121,7 +121,7 @@ fn stalled_output_backpressures_on_record_count_and_resumes_fifo() {
         .expect("first output record");
     assert_eq!(first.transaction, "1");
     assert_eq!(first.offset, 0);
-    assert!(!first.bytes.is_empty());
+    assert_ne!(first.bytes, [] as [u8; 0]);
     assert_eq!(first.total as usize, first.bytes.len());
 
     let event = drain_ready_events(&session, 1);
@@ -133,7 +133,7 @@ fn stalled_output_backpressures_on_record_count_and_resumes_fifo() {
             .expect("queued output record");
         assert_eq!(output.transaction, transaction);
         assert_eq!(output.offset, 0);
-        assert!(!output.bytes.is_empty());
+        assert_ne!(output.bytes, [] as [u8; 0]);
         assert_eq!(output.total as usize, output.bytes.len());
     }
     assert_eq!(session.pending_output_handle().expect("empty output queue"), 0);

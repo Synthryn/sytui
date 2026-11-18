@@ -34,7 +34,7 @@ use super::witness::{refresh_completed_input_witness, refresh_pending_input_witn
 use crate::BindingError;
 
 mod output;
-use output::*;
+use output::{CommitOutputContext, frame_warnings, log_frame_commit, write_commit_output};
 
 #[expect(
     clippy::too_many_lines,

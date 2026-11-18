@@ -388,7 +388,7 @@ fn structural_input_caret_accepts_a_direct_semantic_textbox_root() {
         snapshot.scene.nodes.iter().find(|node| node.id == "1").assert_value("root scene node");
     assert_eq!(scene_root.kind, "view");
     assert_eq!(scene_root.text.as_deref(), Some(value));
-    assert!(scene_root.children.is_empty());
+    assert_eq!(scene_root.children, [] as [std::string::String; 0]);
     let semantic_root = snapshot
         .semantic_snapshot
         .nodes

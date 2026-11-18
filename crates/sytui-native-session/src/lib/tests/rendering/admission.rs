@@ -105,7 +105,7 @@ fn admission_ack_does_not_execute_engine_before_drain() {
     assert_eq!(applied.root_epoch, "0");
     assert_eq!(applied.columns, 80);
     assert_eq!(applied.rows, 24);
-    assert!(!applied.geometry.geometry_hash.is_empty());
+    assert_ne!(applied.geometry.geometry_hash, "");
     assert_eq!(applied.geometry.placements.len(), 2);
     let root = applied
         .geometry
@@ -126,7 +126,7 @@ fn admission_ack_does_not_execute_engine_before_drain() {
     assert_eq!(applied.geometry.witness.root_epoch, "0");
     assert_eq!(applied.geometry.witness.columns, 80);
     assert_eq!(applied.geometry.witness.rows, 24);
-    assert!(applied.geometry.hit_regions.is_empty());
+    assert!(applied.geometry.hit_regions.is_empty(), "a bare viewport has no hit regions");
     let viewport = applied
         .geometry
         .placements
@@ -208,7 +208,7 @@ fn draining_a_commit_assembles_one_bounded_frame_for_the_terminal_writer() {
     assert_eq!(child.source_order, 2);
     assert_eq!(session.last_frame_revision_handle().expect("revision query"), Some(2));
     assert!(session.pending_output_handle().expect("output query") > 0);
-    assert!(!session.drain_output_handle(u32::MAX).expect("output drains").is_empty());
+    assert_ne!(session.drain_output_handle(u32::MAX).expect("output drains"), [] as [u8; 0]);
 }
 
 #[test]

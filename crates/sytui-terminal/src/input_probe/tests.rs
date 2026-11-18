@@ -36,11 +36,14 @@ fn unknown_prior_mode_ignores_observations_without_restoring() {
     let mut dispatcher = ProbeDispatcher::default();
     let mut probe = InputProbe::new([InputProbeKind::Focus], ProbeLimits::DEFAULT).expect("probe");
     assert_eq!(probe.prior_state(InputProbeKind::Focus), InputModePriorState::Unknown);
-    assert!(probe.start(&mut dispatcher, 0).expect("no start").is_empty());
+    assert!(
+        probe.start(&mut dispatcher, 0).expect("no start").is_empty(),
+        "an unowned probe sends no query"
+    );
 
     let events =
         probe.poll(&mut dispatcher, [record(InputEvent::Focus(true))], 1).expect("observation");
-    assert!(events.is_empty());
+    assert!(events.is_empty(), "{events:?}");
     assert!(!probe.supports(InputProbeKind::Focus));
     assert!(!probe.has_restoration_queries());
 }
@@ -50,7 +53,7 @@ fn unknown_prior_mode_ignores_failures_without_restoring() {
     let mut dispatcher = ProbeDispatcher::default();
     let mut probe = InputProbe::new([InputProbeKind::Focus], ProbeLimits::DEFAULT).expect("probe");
     let events = probe.poll(&mut dispatcher, [record(InputEvent::Eof)], 1).expect("failure");
-    assert!(events.is_empty());
+    assert!(events.is_empty(), "{events:?}");
     assert_eq!(dispatcher.outstanding(), 0);
     assert!(!probe.has_restoration_queries());
 }
@@ -89,7 +92,10 @@ fn observation_waits_for_write_acknowledgement() {
         .with_prior_state(InputProbeKind::Focus, InputModePriorState::Disabled);
     let starts = probe.start(&mut dispatcher, 0).expect("start");
     let records = [record(InputEvent::Focus(true))];
-    assert!(probe.poll(&mut dispatcher, records, 1).expect("before ack").is_empty());
+    assert!(
+        probe.poll(&mut dispatcher, records, 1).expect("before ack").is_empty(),
+        "no event precedes the acknowledgement"
+    );
     assert!(!probe.supports(InputProbeKind::Focus));
     assert_eq!(dispatcher.outstanding(), 1);
     acknowledge(&mut dispatcher, &mut probe, &starts);
@@ -104,7 +110,10 @@ fn prior_owned_modes_are_not_activated_or_reset() {
     let mut probe = InputProbe::new([InputProbeKind::Focus], ProbeLimits::DEFAULT)
         .expect("probe")
         .with_prior_state(InputProbeKind::Focus, InputModePriorState::Enabled);
-    assert!(probe.start(&mut dispatcher, 0).expect("no owned start").is_empty());
+    assert!(
+        probe.start(&mut dispatcher, 0).expect("no owned start").is_empty(),
+        "an unowned probe sends no query"
+    );
     dispatcher.close(&mut [&mut probe]);
     assert!(!probe.has_restoration_queries());
     assert!(probe.supports(InputProbeKind::Focus));
@@ -177,7 +186,10 @@ fn dispatcher_timestamp_error_cleans_owned_mode_tokens() {
         Err(InputProbeError::Coordination(ProbeCoordinationError::InvalidTimestamp))
     ));
     assert_eq!(dispatcher.outstanding(), 0);
-    assert!(!probe.drain_restoration_queries().is_empty());
+    assert!(
+        !probe.drain_restoration_queries().is_empty(),
+        "the owner still owes restoration queries"
+    );
 }
 
 #[test]
@@ -224,7 +236,10 @@ fn mouse_observations_enable_each_selected_feature() {
     probe.poll(&mut dispatcher, [record(InputEvent::Mouse(mouse))], 1).expect("cell/pixel");
     assert!(probe.capabilities().mouse.supports_cell());
     assert!(!probe.capabilities().mouse.supports_motion());
-    assert!(probe.start(&mut dispatcher, 1).expect("blocked motion").is_empty());
+    assert!(
+        probe.start(&mut dispatcher, 1).expect("blocked motion").is_empty(),
+        "blocked motion sends no query"
+    );
 
     let mut restores = probe.drain_restoration_queries();
     for query in &restores {
@@ -283,7 +298,10 @@ fn timeout_and_close_queue_mode_resets_without_leaks() {
     assert_eq!(dispatcher.outstanding(), 2);
     dispatcher.close(&mut [&mut probe]);
     assert_eq!(dispatcher.outstanding(), 0);
-    assert!(!probe.drain_restoration_queries().is_empty());
+    assert!(
+        !probe.drain_restoration_queries().is_empty(),
+        "the owner still owes restoration queries"
+    );
 }
 
 #[test]
@@ -402,11 +420,17 @@ fn pixel_probe_refuses_to_share_dec_1000_with_an_unproven_cell_owner() {
     let mut probe = InputProbe::new([InputProbeKind::MousePixel], ProbeLimits::DEFAULT)
         .expect("probe")
         .with_prior_state(InputProbeKind::MousePixel, InputModePriorState::Disabled);
-    assert!(probe.start(&mut dispatcher, 0).expect("unproven cell owner").is_empty());
+    assert!(
+        probe.start(&mut dispatcher, 0).expect("unproven cell owner").is_empty(),
+        "an unproven cell owner sends no query"
+    );
     assert_eq!(dispatcher.outstanding(), 0);
 
     probe.set_prior_state(InputProbeKind::MouseCell, InputModePriorState::Enabled);
-    assert!(probe.start(&mut dispatcher, 1).expect("enabled cell owner").is_empty());
+    assert!(
+        probe.start(&mut dispatcher, 1).expect("enabled cell owner").is_empty(),
+        "an enabled cell owner sends no query"
+    );
     assert!(!probe.has_restoration_queries());
 
     probe.set_prior_state(InputProbeKind::MouseCell, InputModePriorState::Disabled);
@@ -429,8 +453,11 @@ fn stale_restoration_blocks_new_mouse_probe_until_handed_off() {
     let next = ProbeGeneration::new(1, "route-2").expect("generation");
     dispatcher.reconnect(next, 1, &mut [&mut probe]).expect("reconnect");
 
-    assert!(probe.drain_restoration_queries().is_empty());
-    assert!(probe.start(&mut dispatcher, 2).expect("blocked").is_empty());
+    assert!(probe.drain_restoration_queries().is_empty(), "no restoration is owed");
+    assert!(
+        probe.start(&mut dispatcher, 2).expect("blocked").is_empty(),
+        "a blocked probe sends no query"
+    );
     let stale = probe.drain_stale_restorations();
     assert_eq!(stale.len(), 1);
     assert_eq!(stale[0].generation, ProbeGeneration::default());

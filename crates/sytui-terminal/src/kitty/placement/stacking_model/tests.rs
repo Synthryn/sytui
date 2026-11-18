@@ -41,7 +41,7 @@ fn alpha_images_preserve_text_and_native_cell_background_layers() -> Result<(), 
         cell,
         entry(4, 1, 3).with_alpha(127).above_text(),
     ])?;
-    assert!(plan.promotions().is_empty());
+    assert_eq!(plan.promotions(), []);
     Ok(())
 }
 
@@ -72,7 +72,7 @@ fn mismatched_above_text_negative_z_promotes_one_sided_overlap() -> Result<(), K
     assert_eq!(plan.promoted_text_ids().collect::<Vec<_>>(), [2]);
     assert_eq!(plan.promotions()[0].reason, KittyRasterPromotionReason::TextLayerMismatch);
     assert_eq!(plan.promotions()[0].before_graphics, [1]);
-    assert!(plan.promotions()[0].after_graphics.is_empty());
+    assert_eq!(plan.promotions()[0].after_graphics, [] as [u64; 0]);
     assert!(plan.native_text().next().is_none());
     Ok(())
 }
@@ -87,7 +87,7 @@ fn mismatched_below_text_nonnegative_z_promotes_one_sided_overlap() -> Result<()
     let plan = lower_kitty_stacking_with_profile([text, image], &profile)?;
     assert_eq!(plan.promoted_text_ids().collect::<Vec<_>>(), [1]);
     assert_eq!(plan.promotions()[0].reason, KittyRasterPromotionReason::TextLayerMismatch);
-    assert!(plan.promotions()[0].before_graphics.is_empty());
+    assert_eq!(plan.promotions()[0].before_graphics, [] as [u64; 0]);
     assert_eq!(plan.promotions()[0].after_graphics, [2]);
     assert!(plan.native_text().next().is_none());
     Ok(())
@@ -146,7 +146,7 @@ fn matching_text_layer_survives_overlapping_two_sided_order() -> Result<(), Kitt
     let profile = KittyCellBackgroundProfile::kitty_protocol(7);
     let plan = lower_kitty_stacking_with_profile([below, text, above], &profile)?;
     assert!(plan.is_representable());
-    assert!(plan.promotions().is_empty());
+    assert_eq!(plan.promotions(), []);
     Ok(())
 }
 
@@ -263,7 +263,7 @@ fn explicit_intent_wins_over_overlapping_inherited_cells() -> Result<(), KittySt
     let image = plan.images().next().expect("explicit image");
     assert_eq!(image.cell_background_intent(), KittyCellBackgroundIntent::Default);
     assert_eq!(image.effective_z_index(), -1);
-    assert!(plan.cell_background_promotions().is_empty());
+    assert_eq!(plan.cell_background_promotions(), []);
     Ok(())
 }
 
@@ -281,8 +281,8 @@ fn profile_aware_lowering_keeps_default_and_transparent_underlays_native()
             &profile,
         )?;
         assert_eq!(plan.images().next().map(|image| image.z_index), Some(-1));
-        assert!(plan.cell_background_promotions().is_empty());
-        assert!(plan.promotions().is_empty());
+        assert_eq!(plan.cell_background_promotions(), []);
+        assert_eq!(plan.promotions(), []);
     }
     Ok(())
 }
@@ -307,8 +307,8 @@ fn profile_aware_lowering_places_non_default_background_below_cell_threshold()
         "the first under-cell image receives the lowest bounded z slot"
     );
     assert!(image.is_below_cell_background());
-    assert!(plan.cell_background_promotions().is_empty());
-    assert!(plan.promotions().is_empty());
+    assert_eq!(plan.cell_background_promotions(), []);
+    assert_eq!(plan.promotions(), []);
     Ok(())
 }
 
@@ -422,7 +422,7 @@ fn unknown_profile_promotes_visible_negative_images_without_contrast_claims()
     );
     assert!(plan.images().next().is_none());
     assert!(plan.native_images().next().is_none());
-    assert!(plan.promotions().is_empty());
+    assert_eq!(plan.promotions(), []);
     assert!(!plan.is_representable());
     Ok(())
 }
@@ -556,7 +556,7 @@ fn dense_images_without_native_cells_lower_in_linear_time() -> Result<(), KittyS
         lower_kitty_stacking_with_profile(entries, &KittyCellBackgroundProfile::kitty_protocol(7))?;
     assert!(started.elapsed() < std::time::Duration::from_secs(20), "lowering was not linear");
     assert_eq!(plan.images().count(), usize::saturating_from(IMAGES));
-    assert!(plan.cell_background_promotions().is_empty());
+    assert_eq!(plan.cell_background_promotions(), []);
     Ok(())
 }
 

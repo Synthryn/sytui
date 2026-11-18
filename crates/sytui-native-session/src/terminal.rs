@@ -110,6 +110,7 @@ pub(super) fn process_image_color_space() -> sytui_terminal::KittyImageColorSpac
 }
 
 /// Whether every frame crosses a link slow enough to feel (SSH or Mosh, even behind a multiplexer).
+#[cfg(any(feature = "napi", test))]
 pub(crate) fn is_high_latency_route(present: impl FnMut(&str) -> bool) -> bool {
     ["MOSH_CONNECTION", "MOSH_IP", "MOSH_PORT", "SSH_CONNECTION", "SSH_CLIENT", "SSH_TTY"]
         .into_iter()

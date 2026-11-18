@@ -36,7 +36,7 @@ pub(super) fn stale_cursor_proof_rejects_positioned_bytes_before_any_write() {
         true,
     );
     assert!(matches!(result, Err(CommittedFrameError::Preparation(_))));
-    assert!(terminal.take_output(1_024).expect("output").is_empty());
+    assert_eq!(terminal.take_output(1_024).expect("output"), [] as [u8; 0]);
 }
 
 /// A committed 4x1 frame: `label` over a root that paints a graphics surface.
@@ -106,7 +106,7 @@ pub(in super::super) fn shadowed_label_frame(label_text: &str) -> sytui_engine::
     let frame = engine
         .commit_frame_with_pixel_geometry(FramePipelineOptions::new(4), geometry)
         .expect("frame");
-    assert!(!frame.graphics().resources().is_empty());
+    assert_ne!(frame.graphics().resources(), []);
     frame
 }
 
@@ -136,7 +136,7 @@ pub(super) fn retained_engine_graphics_are_consumed_by_the_native_bridge() {
             &AtomicBool::new(false),
         )
         .expect("unchanged graphics frame");
-    assert!(terminal.take_output(usize::MAX).expect("idle output").is_empty());
+    assert_eq!(terminal.take_output(usize::MAX).expect("idle output"), [] as [u8; 0]);
     assert_eq!(terminal.graphics_uploads_in_flight, 0);
 }
 

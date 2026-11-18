@@ -1,6 +1,29 @@
-use super::input::*;
-use super::types::*;
-use super::*;
+#[cfg(feature = "napi")]
+use super::Function;
+use super::input::native_hit_test_receipt;
+#[cfg(test)]
+use super::types::CompletedInput;
+use super::types::{
+    COMPLETION_WAIT_TIMEOUT, CompletedCommit, MAX_NATIVE_TEST_HIT_MASK_BYTES, MAX_TARGET_BINDINGS,
+    NativeHitTestWitness, NativeVectorGraphicsEvidence, PendingWork, SessionState,
+    completion_deadline, native_interaction_geometry_resident_bytes, parse_binding_id,
+    remaining_completion_time,
+};
+#[cfg(any(feature = "napi", test))]
+use super::types::{WakeHandler, WakeHandlerInner};
+use super::{
+    Arc, BindingError, BindingResult, Duration, NativeAppliedCommit, NativeAuthoritySnapshot,
+    NativeFrameWarning, NativeGeometryTarget, NativeHitTestCaptureRequest, NativeHitTestMask,
+    NativeHitTestReceipt, NativeHitTestReleaseRequest, NativeInteractionGeometry, NativeSession,
+    NativeTerminalObservation, Ordering, ensure_hit_witness, native_geometry_handle,
+    native_rounded_mask, same_geometry_target,
+};
+#[cfg(any(feature = "napi", test))]
+use super::{WakeHandlerReleaseError, release_wake_handler};
+#[cfg(test)]
+use std::sync::atomic::AtomicU64;
+#[cfg(test)]
+use sytui_engine::GraphicsFramePlan;
 
 impl NativeSession {
     /// Return only positive media and compositing evidence for the current host route.

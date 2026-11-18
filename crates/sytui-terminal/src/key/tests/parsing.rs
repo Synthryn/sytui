@@ -159,8 +159,8 @@ fn parser_offsets_split_sgr_and_x10_at_their_first_byte() {
     let mut parser = InputParser::new();
     let sgr = b"\x1b[<0;2;3M";
     let (first, first_offsets) = parser.feed_with_generation_and_offsets(&sgr[..5], 1, 0, "0");
-    assert!(first.events.is_empty());
-    assert!(first_offsets.is_empty());
+    assert!(first.events.is_empty(), "nothing is emitted");
+    assert!(first_offsets.is_empty(), "nothing is emitted");
 
     let (rest, rest_offsets) = parser.feed_with_generation_and_offsets(&sgr[5..], 2, 0, "0");
     assert!(matches!(rest.events[0].event, InputEvent::Mouse(_)));
@@ -168,11 +168,11 @@ fn parser_offsets_split_sgr_and_x10_at_their_first_byte() {
 
     let x10_start = sgr.len() as u64;
     let (header, header_offsets) = parser.feed_with_generation_and_offsets(b"\x1b[M", 3, 0, "0");
-    assert!(header.events.is_empty());
-    assert!(header_offsets.is_empty());
+    assert!(header.events.is_empty(), "nothing is emitted");
+    assert!(header_offsets.is_empty(), "nothing is emitted");
     let (payload, payload_offsets) = parser.feed_with_generation_and_offsets(&[96, 33], 4, 0, "0");
-    assert!(payload.events.is_empty());
-    assert!(payload_offsets.is_empty());
+    assert!(payload.events.is_empty(), "nothing is emitted");
+    assert!(payload_offsets.is_empty(), "nothing is emitted");
     let (last, last_offsets) = parser.feed_with_generation_and_offsets(&[34], 5, 0, "0");
     assert!(matches!(last.events[0].event, InputEvent::Mouse(_)));
     assert_eq!(last_offsets, [Some(x10_start)]);
@@ -200,8 +200,8 @@ fn parser_offsets_skip_malformed_and_timed_out_discarded_prefixes() {
     assert!(matches!(timed_out[0].event, InputEvent::Error(_)));
     assert_eq!(offsets, [None]);
     let (discarded, offsets) = parser.feed_with_generation_and_offsets(b"7;A", 12, 0, "0");
-    assert!(discarded.events.is_empty());
-    assert!(offsets.is_empty());
+    assert!(discarded.events.is_empty(), "nothing is emitted");
+    assert!(offsets.is_empty(), "nothing is emitted");
     let (key, offsets) = parser.feed_with_generation_and_offsets(b"\x1b[A", 13, 0, "0");
     assert!(matches!(key.events[0].event, InputEvent::Key(_)));
     assert_eq!(offsets, [Some(7)]);
@@ -232,13 +232,13 @@ fn parser_timeout_escape_keeps_its_sequence_start_offset() {
 #[test]
 fn standalone_escape_uses_its_own_configurable_deadline() {
     let mut parser = InputParser::new();
-    assert!(parser.feed(b"\x1b", 100).events.is_empty());
+    assert!(parser.feed(b"\x1b", 100).events.is_empty(), "nothing is emitted");
     assert_eq!(parser.pending_deadline_at_ms(), Some(150));
-    assert!(parser.advance(149).is_empty());
+    assert!(parser.advance(149).is_empty(), "nothing is emitted");
     assert_eq!(parser.advance(150)[0].event, InputEvent::Key(KeyEvent::plain(Key::Escape)));
     // What stays pending is only the gate in which a late control string may still begin.
     assert_eq!(parser.pending_deadline_at_ms(), Some(170));
-    assert!(parser.advance(5_100).is_empty());
+    assert!(parser.advance(5_100).is_empty(), "nothing is emitted");
     assert_eq!(parser.pending_deadline_at_ms(), None);
 
     let mut parser = InputParser::with_limits(InputParserLimits {
@@ -246,8 +246,8 @@ fn standalone_escape_uses_its_own_configurable_deadline() {
         ..InputParserLimits::default()
     })
     .expect("limits");
-    assert!(parser.feed(b"\x1b", 1).events.is_empty());
-    assert!(parser.advance(125).is_empty());
+    assert!(parser.feed(b"\x1b", 1).events.is_empty(), "nothing is emitted");
+    assert!(parser.advance(125).is_empty(), "nothing is emitted");
     assert_eq!(parser.advance(126)[0].event, InputEvent::Key(KeyEvent::plain(Key::Escape)));
     assert!(parser.set_standalone_escape_timeout_ms(0).is_err());
     InputParser::with_limits(InputParserLimits {
@@ -260,30 +260,30 @@ fn standalone_escape_uses_its_own_configurable_deadline() {
 #[test]
 fn escape_continuations_keep_sequence_alt_and_paste_contracts() {
     let mut parser = InputParser::new();
-    assert!(parser.feed(b"\x1b", 100).events.is_empty());
+    assert!(parser.feed(b"\x1b", 100).events.is_empty(), "nothing is emitted");
     assert_eq!(parser.feed(b"[A", 149).events[0].event, InputEvent::Key(KeyEvent::plain(Key::Up)));
 
-    assert!(parser.feed(b"\x1b", 200).events.is_empty());
-    assert!(parser.feed(b"[", 249).events.is_empty());
+    assert!(parser.feed(b"\x1b", 200).events.is_empty(), "nothing is emitted");
+    assert!(parser.feed(b"[", 249).events.is_empty(), "nothing is emitted");
     assert_eq!(parser.pending_deadline_at_ms(), Some(5_249));
-    assert!(parser.advance(300).is_empty());
+    assert!(parser.advance(300).is_empty(), "nothing is emitted");
     assert_eq!(parser.feed(b"A", 301).events[0].event, InputEvent::Key(KeyEvent::plain(Key::Up)));
 
-    assert!(parser.feed(b"\x1b", 400).events.is_empty());
+    assert!(parser.feed(b"\x1b", 400).events.is_empty(), "nothing is emitted");
     let alt = parser.feed(b"x", 449);
     assert!(matches!(&alt.events[0].event, InputEvent::Key(event)
         if event.key == Key::Character('x') && event.modifiers.bits() == Modifiers::ALT));
 
-    assert!(parser.feed(b"\x1b", 500).events.is_empty());
-    assert!(parser.feed(b"[200~hello\x1b", 549).events.is_empty());
-    assert!(parser.advance(600).is_empty());
+    assert!(parser.feed(b"\x1b", 500).events.is_empty(), "nothing is emitted");
+    assert!(parser.feed(b"[200~hello\x1b", 549).events.is_empty(), "nothing is emitted");
+    assert!(parser.advance(600).is_empty(), "nothing is emitted");
     assert_eq!(
         parser.feed(b"[201~", 601).events[0].event,
         InputEvent::Paste(String::from("hello"))
     );
 
-    assert!(parser.feed(b"\x1b[", 700).events.is_empty());
-    assert!(parser.advance(5_699).is_empty());
+    assert!(parser.feed(b"\x1b[", 700).events.is_empty(), "nothing is emitted");
+    assert!(parser.advance(5_699).is_empty(), "nothing is emitted");
     assert!(matches!(parser.advance(5_700)[0].event, InputEvent::Error(_)));
 }
 
@@ -291,9 +291,9 @@ fn escape_continuations_keep_sequence_alt_and_paste_contracts() {
 fn parser_route_reset_starts_a_new_offset_stream_and_rejects_stale_bytes() {
     let mut parser = InputParser::new();
     let (partial, offsets) = parser.feed_with_generation_and_offsets(b"\x1b[", 1, 0, "0");
-    assert!(partial.events.is_empty());
-    assert!(offsets.is_empty());
-    assert!(parser.begin_route("route-2", 2).is_empty());
+    assert!(partial.events.is_empty(), "nothing is emitted");
+    assert!(offsets.is_empty(), "nothing is emitted");
+    assert!(parser.begin_route("route-2", 2).is_empty(), "nothing is emitted");
 
     let (stale, stale_offsets) = parser.feed_with_generation_and_offsets(b"\x1b[A", 3, 0, "0");
     assert_eq!(stale.accepted_bytes, 0);

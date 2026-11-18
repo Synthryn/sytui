@@ -175,7 +175,7 @@ fn disabled_scrollback_does_not_consume_the_byte_budget() {
     let mut model = ChildVtModel::with_limits(2, 1, limits).expect("visible cells");
     model.apply(ChildVtOperation::Text("ab\r\ncd".into())).expect("scroll without retention");
     assert_eq!(model.retained_bytes(), 2);
-    assert!(model.scrollback().is_empty());
+    assert!(model.scrollback().is_empty(), "disabled scrollback keeps no lines");
 }
 
 #[test]

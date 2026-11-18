@@ -147,7 +147,10 @@ impl CompactNativeAppliedCommit {
     }
 
     pub(crate) fn to_native(&self) -> BindingResult<NativeAppliedCommit> {
-        self.to_native_with_geometry(self.geometry.as_ref().clone(), self.native_frame.to_native()?)
+        Ok(self.to_native_with_geometry(
+            self.geometry.as_ref().clone(),
+            self.native_frame.to_native()?,
+        ))
     }
 
     /// The full frame of this commit, for a host that received only its header.
@@ -183,13 +186,13 @@ impl CompactNativeAppliedCommit {
             None => self.geometry.packed_snapshot()?,
         };
         // The host drain carries the frame header only; the tables are read on demand.
-        self.to_native_with_geometry(
+        Ok(self.to_native_with_geometry(
             NativeInteractionGeometry {
                 packed: Some(packed),
                 ..self.geometry.without_entries(self.geometry.witness.clone())
             },
             self.native_frame.to_header(),
-        )
+        ))
     }
 
     /// The shared geometry may predate this commit, so the witness is always this commit's.
@@ -197,7 +200,7 @@ impl CompactNativeAppliedCommit {
         &self,
         mut geometry: NativeInteractionGeometry,
         native_frame: NativeFrameSnapshot,
-    ) -> BindingResult<NativeAppliedCommit> {
+    ) -> NativeAppliedCommit {
         geometry.witness = NativeGeometryWitness {
             transaction: self.transaction.clone(),
             session_generation: self.session_generation.clone(),
@@ -206,7 +209,7 @@ impl CompactNativeAppliedCommit {
             columns: self.columns,
             rows: self.rows,
         };
-        Ok(NativeAppliedCommit {
+        NativeAppliedCommit {
             transaction: self.transaction.clone(),
             session_generation: self.session_generation.clone(),
             scene_revision: self.scene_revision.clone(),
@@ -218,7 +221,7 @@ impl CompactNativeAppliedCommit {
             native_frame,
             ansi_spans: self.ansi_spans.clone(),
             motion_wake_delay_micros: self.motion_wake_delay_micros.clone(),
-        })
+        }
     }
 }
 

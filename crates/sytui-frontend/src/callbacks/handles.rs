@@ -37,7 +37,7 @@ impl CallbackReservation {
     #[must_use]
     pub fn is_active(&self) -> bool {
         self.state.upgrade().is_some_and(|state| {
-            state.try_borrow().ok().is_some_and(|state| {
+            state.try_borrow().is_ok_and(|state| {
                 state
                     .staged
                     .get(&self.token)
@@ -130,7 +130,7 @@ impl CallbackHandle {
     #[must_use]
     pub fn is_active(&self) -> bool {
         self.state.upgrade().is_some_and(|state| {
-            state.try_borrow().ok().is_some_and(|state| {
+            state.try_borrow().is_ok_and(|state| {
                 state
                     .entries
                     .get(&self.token)

@@ -256,7 +256,7 @@ impl ReadinessClock {
         self.native.now_micros()
     }
 
-    fn interval_micros(&self, started_at: u64, finished_at: u64) -> Option<u64> {
+    fn interval_micros(started_at: u64, finished_at: u64) -> Option<u64> {
         finished_at.checked_sub(started_at)
     }
 }

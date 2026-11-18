@@ -94,17 +94,17 @@ impl InjectedTerminalIo {
 
 impl TerminalIo for InjectedTerminalIo {
     #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
-    fn read(&mut self, bytes: &mut [u8]) -> Result<usize, TerminalIoError> {
-        let mut buffer = self.buffer.lock().map_err(|_| TerminalIoError::Failed)?;
-        if buffer.closed {
+    fn read(&mut self, buffer: &mut [u8]) -> Result<usize, TerminalIoError> {
+        let mut state = self.buffer.lock().map_err(|_| TerminalIoError::Failed)?;
+        if state.closed {
             return Err(TerminalIoError::Closed);
         }
-        let count = bytes.len().min(buffer.input.len());
+        let count = buffer.len().min(state.input.len());
         if count == 0 {
             return Err(TerminalIoError::WouldBlock);
         }
-        for slot in bytes.iter_mut().take(count) {
-            if let Some(value) = buffer.input.pop_front() {
+        for slot in buffer.iter_mut().take(count) {
+            if let Some(value) = state.input.pop_front() {
                 *slot = value;
             }
         }

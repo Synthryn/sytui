@@ -153,9 +153,9 @@ fn route_stripping_late_replies_and_generation_changes_never_upgrade_evidence() 
     peer.schedule_bytes(b"\x1b[?2026;1$y", 1, 0).expect("delayed reply");
     peer.push_script(FakeTerminalAction::reconnect("route-2", 0)).expect("route change");
     peer.write(b"reconnect").expect("route write");
-    assert!(peer.poll_events().is_empty());
+    assert_eq!(peer.poll_events(), [] as [sytui_terminal::TerminalInputEvent; 0]);
     peer.advance(1);
-    assert!(!peer.poll_events().is_empty());
+    assert_ne!(peer.poll_events(), [] as [sytui_terminal::TerminalInputEvent; 0]);
     for event in coordinator.poll(SYNCHRONIZED_OUTPUT_PROBE_DEADLINE_MS + 1).expect("timeout") {
         probe.apply_event(event);
     }

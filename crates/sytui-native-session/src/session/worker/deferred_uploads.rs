@@ -81,7 +81,7 @@ impl DeferredUploads {
 }
 
 /// How one follow-up attempt ended.
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Step {
     /// The session is gone or the frame cannot ever be sent: the follow-up ends.
     End,

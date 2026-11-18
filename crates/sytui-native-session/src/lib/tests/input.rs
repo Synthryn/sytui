@@ -153,7 +153,7 @@ fn mixed_input_provenance_tracks_native_event_sequences_across_bounded_drains() 
     let second =
         session.drain_input_events_with_provenance_handle(2).expect("second bounded drain");
     let second_batch = EventBatch::decode(&second.bytes).expect("second event batch");
-    assert!(second_batch.events().is_empty());
+    assert_eq!(second_batch.events(), []);
     assert_eq!(second.admissions.len(), 1);
     assert_eq!(second.events.len(), 1);
     assert_eq!(second.events[0].sequence, second.admissions[0].sequence);

@@ -2,6 +2,7 @@ use super::*;
 use crate::{
     BindingErrorKind, NativeCommitContextDelta, NativeStyleDataState, NativeTargetBinding,
 };
+use std::collections::BTreeMap;
 
 fn context(
     targets: Vec<NativeTargetBinding>,

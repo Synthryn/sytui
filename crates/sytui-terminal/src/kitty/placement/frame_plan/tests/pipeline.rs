@@ -401,7 +401,7 @@ fn retained_hover_focus_and_raster_damage_cross_the_production_boundaries() {
     assert_eq!(native_envelope.as_bytes(), native_frame.ansi().bytes());
     let (native_prefix, native_frames) = local_apc_frames(native_envelope.as_bytes());
     assert_eq!(native_prefix, native_frame.ansi().bytes());
-    assert!(native_frames.is_empty());
+    assert_eq!(native_frames, [] as [&[u8]; 0]);
 
     let mut raster = Engine::new();
     raster.apply_batch(&local_scene()).expect("raster scene");
@@ -526,7 +526,7 @@ fn retained_hover_focus_and_raster_damage_cross_the_production_boundaries() {
             .iter()
             .any(|operation| { matches!(operation, sytui_engine::DiffOperation::ReplaceStyle(_)) })
     );
-    assert!(!raster_output.ansi().bytes().is_empty());
+    assert_ne!(raster_output.ansi().bytes(), []);
     let new_kitty = local_kitty_plan(&new_plan);
     let (next_bridge, hover_envelope) = bridge
         .prepare(raster_output.ansi().bytes(), &new_kitty, Some(&text_proof), Some(&graphics_proof))
@@ -554,7 +554,7 @@ fn retained_hover_focus_and_raster_damage_cross_the_production_boundaries() {
     let (_, repeat_envelope) = next_bridge
         .prepare(&[], &new_kitty, Some(&text_proof), Some(&graphics_proof))
         .expect("unchanged hover envelope");
-    assert!(repeat_envelope.as_bytes().is_empty());
+    assert_eq!(repeat_envelope.as_bytes(), []);
     assert!(next_bridge.has_state());
     assert_eq!(new_bounds.x + i32::try_from(new_bounds.width).expect("effect width"), 22);
 

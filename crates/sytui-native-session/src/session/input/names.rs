@@ -1,4 +1,7 @@
-use super::*;
+use super::{
+    BindingError, BindingResult, CompositionPhase, InputControlKind, InputErrorClass,
+    InputErrorCode, InputReplyKind, Key, TerminalSignal,
+};
 
 pub(crate) fn key_name(key: &Key) -> String {
     match key {

@@ -665,7 +665,7 @@ fn physical_kgp_replies_are_correlated_and_cleanup_is_explicit() {
     assert!(placement_cleanup.reply.windows(2).any(|window| window == b"OK"));
     let image_cleanup = capture.operation(Feature::ImageTeardown, "17").expect("image cleanup");
     assert_eq!(image_cleanup.state, FixtureState::Supported);
-    assert!(image_cleanup.reply.is_empty());
+    assert_eq!(image_cleanup.reply, [] as [u8; 0]);
 }
 
 fn hex(value: &str) -> Vec<u8> {

@@ -1,5 +1,15 @@
-use super::types::*;
-use super::*;
+use super::types::{
+    CommitContext, CompletedCommit, DEFAULT_RESIDENT_WORK_BYTES, NativePresentationCompletion,
+    PendingCommit, PendingWork, SessionState, ViewportSnapshot,
+    native_interaction_geometry_resident_bytes, output_recovery_error, parse_binding_id,
+    pending_commit_resident_bytes_for,
+};
+use super::{
+    Arc, BindingError, BindingResult, CommitAck, CompactNativeAppliedCommit, MutationBatch,
+    NativeCommitContext, NativeEvent, NativeFrameSnapshot, NativeSession, Ordering,
+};
+#[cfg(feature = "napi")]
+use super::{CustomSurfaceRenderInput, CustomSurfaceRenderOutput, render_custom_surface};
 
 /// Frames the host drain keeps readable after delivering their headers.
 const MAX_HOST_FRAMES: usize = 8;
@@ -669,6 +679,7 @@ fn commit_chunks(bytes: &[u8]) -> BindingResult<Vec<&[u8]>> {
 mod admission_tests {
     use super::*;
     use std::cell::Cell;
+    use sytui_protocol::{CURRENT_PROTOCOL_REVISION, Limits, Mutation};
 
     #[test]
     fn byte_refusal_precedes_owned_decode_and_exact_limit_admits() {

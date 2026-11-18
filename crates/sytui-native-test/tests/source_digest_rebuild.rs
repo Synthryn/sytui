@@ -156,7 +156,7 @@ fn create_temporary_directory() -> io::Result<PathBuf> {
             temporary.join(format!("sytui-native-source-digest-{}-{attempt}", std::process::id()));
         match fs::create_dir(&path) {
             Ok(()) => return Ok(path),
-            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => continue,
+            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
             Err(error) => return Err(error),
         }
     }
@@ -221,7 +221,10 @@ fn source_digest(target: &Path) -> TestResult<String> {
     let executable =
         target.join("debug").join(format!("sytui-native-test{}", std::env::consts::EXE_SUFFIX));
     let output: Output = Command::new(&executable).output().map_err(|error| {
-        io::Error::other(format!("could not start fixture executable {executable:?}: {error}"))
+        io::Error::other(format!(
+            "could not start fixture executable {}: {error}",
+            executable.display()
+        ))
     })?;
     if !output.status.success() {
         return Err(io::Error::other(format!(

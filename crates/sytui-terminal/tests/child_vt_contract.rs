@@ -75,7 +75,7 @@ fn private_cursor_and_erase_controls_fail_closed() {
         b"\x1b[?3X".as_slice(),
     ] {
         let feed = parse_child_vt(bytes);
-        assert!(feed.operations.is_empty());
+        assert_eq!(feed.operations, [] as [sytui_terminal::ChildVtOperation; 0]);
         assert_eq!(feed.diagnostics.len(), 1);
         assert_eq!(feed.diagnostics[0].family, ChildVtControlFamily::Csi);
         assert_eq!(feed.diagnostics[0].kind, ChildVtDiagnosticKind::UnsupportedPrivate);
@@ -89,7 +89,7 @@ fn encoded_c1_scalars_are_rejected_before_text_operations() {
         let mut encoded = [0; 4];
         let bytes = character.encode_utf8(&mut encoded).as_bytes();
         let feed = parse_child_vt(bytes);
-        assert!(feed.operations.is_empty());
+        assert_eq!(feed.operations, [] as [sytui_terminal::ChildVtOperation; 0]);
         assert_eq!(feed.diagnostics.len(), 1);
         assert_eq!(feed.diagnostics[0].family, ChildVtControlFamily::Utf8);
         assert_eq!(feed.diagnostics[0].kind, ChildVtDiagnosticKind::Unsupported);
@@ -106,11 +106,17 @@ fn sos_and_pm_remain_discarded_across_split_terminators() {
         (b"\x9E".as_slice(), b"\x9C".as_slice()),
     ] {
         let mut parser = ChildVtParser::new();
-        assert!(parser.feed(start).operations.is_empty());
+        assert_eq!(parser.feed(start).operations, [] as [sytui_terminal::ChildVtOperation; 0]);
         assert_eq!(parser.state(), ChildVtParserState::Discard);
-        assert!(parser.feed(b"payload").operations.is_empty());
-        assert!(parser.feed(&terminator[..1]).operations.is_empty());
-        assert!(parser.feed(&terminator[1..]).operations.is_empty());
+        assert_eq!(parser.feed(b"payload").operations, [] as [sytui_terminal::ChildVtOperation; 0]);
+        assert_eq!(
+            parser.feed(&terminator[..1]).operations,
+            [] as [sytui_terminal::ChildVtOperation; 0]
+        );
+        assert_eq!(
+            parser.feed(&terminator[1..]).operations,
+            [] as [sytui_terminal::ChildVtOperation; 0]
+        );
         assert_eq!(
             parser.feed(b"after").operations,
             vec![ChildVtOperation::Text(String::from("after"))]

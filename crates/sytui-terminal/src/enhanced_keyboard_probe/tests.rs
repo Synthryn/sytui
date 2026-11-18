@@ -244,7 +244,7 @@ fn failed_keyboard_push_does_not_queue_pop() {
     assert!(events.iter().any(|event| matches!(event, ProbeEvent::Cancelled { .. })));
     assert_eq!(dispatcher.outstanding(), 0);
     assert!(!probe.has_pending_cleanup());
-    assert!(probe.restorations().is_empty());
+    assert!(probe.restorations().is_empty(), "a failed push owes no restoration");
 }
 
 #[test]

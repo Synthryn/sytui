@@ -77,7 +77,7 @@ fn a_frame_takes_its_prepared_payload_and_is_the_same_bytes() {
     // The image is resident now, so nothing is left to prepare for the same plan.
     let uploads = candidate.prepare_uploads(Arc::clone(&plan), &graphics, &mut || false);
     assert_eq!(payloads_built(), before + 1);
-    assert!(with_uploads(&candidate, &uploads, &graphics).1.is_empty());
+    assert_eq!(with_uploads(&candidate, &uploads, &graphics).1, [] as [u8; 0]);
 }
 
 #[test]

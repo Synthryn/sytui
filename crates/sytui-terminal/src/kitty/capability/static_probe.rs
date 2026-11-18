@@ -358,11 +358,11 @@ impl KittyStaticProbe {
         let Some(reply) = outcome else { return };
         self.request = None;
         self.token = None;
-        self.settle(stage, reply);
+        self.settle(stage, reply.as_ref());
     }
 
-    fn settle(&mut self, stage: KittyStaticStage, reply: Option<KittyProbeReply>) {
-        let state = match reply {
+    fn settle(&mut self, stage: KittyStaticStage, reply: Option<&KittyProbeReply>) {
+        let verdict = match reply {
             Some(KittyProbeReply::Success { .. }) => Some(CapabilityEvidence::Supported),
             Some(KittyProbeReply::Error { .. }) => Some(CapabilityEvidence::Unsupported),
             None => None,
@@ -383,7 +383,7 @@ impl KittyStaticProbe {
             })
         };
         let profile = self.profile.clone();
-        self.stage = match (stage, state) {
+        self.stage = match (stage, verdict) {
             (KittyStaticStage::Display, Some(evidence)) => {
                 let profile = record(profile, &TRANSMIT_FEATURES, evidence);
                 let profile = record(profile, &PLACE_FEATURES, evidence);

@@ -422,7 +422,7 @@ pub(super) fn read_child_pty(
                 );
                 break;
             }
-            Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
+            Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
             Err(error) if error.kind() == io::ErrorKind::WouldBlock => {
                 if !control.cancelled.load(Ordering::Acquire) {
                     thread::park_timeout(CHILD_PTY_POLL_INTERVAL);

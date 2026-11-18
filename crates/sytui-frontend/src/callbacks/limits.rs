@@ -7,6 +7,10 @@ use super::{
 pub type EventCallback = Box<dyn FnMut(&SemanticEvent) + 'static>;
 
 /// Limits applied before callback or event state is admitted.
+#[expect(
+    clippy::struct_field_names,
+    reason = "the max_ prefix names the bound that each accessor and error reports"
+)]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct CallbackLimits {
     pub(super) max_callbacks: usize,

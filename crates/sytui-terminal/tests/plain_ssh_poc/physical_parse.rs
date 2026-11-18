@@ -163,7 +163,7 @@ pub(super) struct PendingKittyTransfer {
 }
 
 pub(super) fn finish_kitty_transfer(
-    transfer: PendingKittyTransfer,
+    transfer: &PendingKittyTransfer,
     expected_payload_bytes: usize,
     expected_payload_sha256: &str,
 ) -> Result<(), String> {
@@ -250,7 +250,7 @@ pub(super) fn parse_physical_capture(
                     Some(more) if more == b"0" => {
                         counts.direct_frames = counts.direct_frames.saturating_add(1);
                         finish_kitty_transfer(
-                            PendingKittyTransfer {
+                            &PendingKittyTransfer {
                                 width,
                                 height,
                                 encoded: command.payload.clone(),
@@ -291,7 +291,7 @@ pub(super) fn parse_physical_capture(
                     .ok_or_else(|| "Kitty continuation has no transfer".to_owned())?;
                 let mut transfer = transfer;
                 transfer.encoded.extend_from_slice(&command.payload);
-                finish_kitty_transfer(transfer, expected_payload_bytes, expected_payload_sha256)?;
+                finish_kitty_transfer(&transfer, expected_payload_bytes, expected_payload_sha256)?;
             }
             None => return Err(format!("unsupported Kitty control {:?}", command.control)),
         }

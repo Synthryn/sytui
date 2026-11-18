@@ -61,7 +61,10 @@ fn mouse_mode_completion_waits_across_queued_timeout_until_worker_settles() {
     assert!(state.in_flight_work.is_none());
     assert_eq!(state.pending_work_bytes, 0);
     drop(state);
-    assert!(!session.drain_output_handle(u32::MAX).expect("completed frame output").is_empty());
+    assert_ne!(
+        session.drain_output_handle(u32::MAX).expect("completed frame output"),
+        [] as [u8; 0]
+    );
 }
 
 #[test]
@@ -117,7 +120,7 @@ fn mouse_mode_write_serializes_route_change_after_generation_check() {
     let generation = mark_test_terminal_physical(&session);
     let current_route = generation.route().to_owned();
     let completion = session
-        .submit_mouse_mode_lease_command_handle(NativeMouseModeLeaseCommand::Release(generation))
+        .submit_mouse_mode_lease_command_handle(&NativeMouseModeLeaseCommand::Release(generation))
         .expect("mouse release queued");
     hook.entered.wait();
     assert!(matches!(session.wake_dispatch.try_lock(), Err(std::sync::TryLockError::WouldBlock)));
@@ -162,13 +165,13 @@ fn in_flight_mouse_mode_completion_precedes_overlapping_dispose() {
     let session = Arc::new(session);
     let generation = mark_test_terminal_physical(&session);
     let completion = session
-        .submit_mouse_mode_lease_command_handle(NativeMouseModeLeaseCommand::Release(generation))
+        .submit_mouse_mode_lease_command_handle(&NativeMouseModeLeaseCommand::Release(generation))
         .expect("mouse release queued");
     hook.entered.wait();
     let close_session = Arc::clone(&session);
     let (started, started_rx) = std::sync::mpsc::sync_channel(1);
     let (closed, closed_rx) = std::sync::mpsc::sync_channel(1);
-    let closer = std::thread::spawn(move || {
+    let close_thread = std::thread::spawn(move || {
         started.send(()).expect("test remains open");
         closed.send(close_session.dispose_handle()).expect("test remains open");
     });
@@ -182,7 +185,7 @@ fn in_flight_mouse_mode_completion_precedes_overlapping_dispose() {
         .recv_timeout(std::time::Duration::from_secs(5))
         .expect("close completion")
         .expect("close succeeds");
-    closer.join().expect("close thread joins");
+    close_thread.join().expect("close thread joins");
     assert!(session.state.lock().expect("session state").disposed);
 }
 
@@ -195,13 +198,13 @@ fn dispose_winning_while_mouse_mode_is_queued_returns_explicit_error() {
     render.entered.wait();
     let generation = mark_test_terminal_physical(&session);
     let completion = session
-        .submit_mouse_mode_lease_command_handle(NativeMouseModeLeaseCommand::Release(generation))
+        .submit_mouse_mode_lease_command_handle(&NativeMouseModeLeaseCommand::Release(generation))
         .expect("mouse release queued behind commit");
 
     let close_session = Arc::clone(&session);
     let (started, started_rx) = std::sync::mpsc::sync_channel(1);
     let (closed, closed_rx) = std::sync::mpsc::sync_channel(1);
-    let closer = std::thread::spawn(move || {
+    let close_thread = std::thread::spawn(move || {
         started.send(()).expect("test remains open");
         closed.send(close_session.dispose_handle()).expect("test remains open");
     });
@@ -214,7 +217,7 @@ fn dispose_winning_while_mouse_mode_is_queued_returns_explicit_error() {
         .recv_timeout(std::time::Duration::from_secs(5))
         .expect("close completion")
         .expect("close succeeds");
-    closer.join().expect("close thread joins");
+    close_thread.join().expect("close thread joins");
 
     let error = completion.wait_handle().expect_err("closed session rejects queued command");
     assert_eq!(error.message(), "native session is already disposed");
@@ -504,7 +507,7 @@ fn physical_mouse_mode_write_failure_fails_closed_and_disposes()
     let drain_master = master_file.try_clone()?;
     let (drain_stop_sender, drain_stop_receiver) = std::sync::mpsc::sync_channel(1);
     let drain_thread =
-        std::thread::spawn(move || drain_pty_until_stopped(drain_master, drain_stop_receiver));
+        std::thread::spawn(move || drain_pty_until_stopped(drain_master, &drain_stop_receiver));
 
     let mut child = match Command::new(std::env::current_exe()?)
         .args(["--exact", CHILD_TEST, "--quiet"])

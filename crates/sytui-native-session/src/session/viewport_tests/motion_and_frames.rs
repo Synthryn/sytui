@@ -65,7 +65,7 @@ pub(super) fn drain_ready_events(session: &NativeSession, maximum: u32) -> Vec<c
 pub(super) fn native_motion_commit_acceptance_controls_playback_and_rejection_cancels() {
     let session = NativeSession::with_event_limit(2);
     let start = session
-        .start_motion_handle(native_motion_request(None))
+        .start_motion_handle(&native_motion_request(None))
         .expect("motion start")
         .expect("full motion is admitted");
     assert!(!start.active);
@@ -84,7 +84,7 @@ pub(super) fn native_motion_commit_acceptance_controls_playback_and_rejection_ca
     assert_eq!(session.pending_motion_handle().expect("cancelled motion"), 0);
 
     let start = session
-        .start_motion_handle(native_motion_request(None))
+        .start_motion_handle(&native_motion_request(None))
         .expect("motion restart")
         .expect("full motion is admitted");
     let accepted = session
@@ -108,7 +108,7 @@ pub(super) fn native_motion_commit_acceptance_controls_playback_and_rejection_ca
 pub(super) fn native_motion_reduced_policy_is_terminal_without_a_wake() {
     let session = NativeSession::with_event_limit(2);
     let start = session
-        .start_motion_handle(native_motion_request(Some("reduced")))
+        .start_motion_handle(&native_motion_request(Some("reduced")))
         .expect("reduced motion start")
         .expect("reduced motion frame");
     assert!(start.frame.final_frame);

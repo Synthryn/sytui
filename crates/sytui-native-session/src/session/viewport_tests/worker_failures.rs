@@ -15,7 +15,7 @@ fn output_desynchronization_cancels_queued_mouse_mode_command() {
 
     let generation = mark_test_terminal_physical(&session);
     let completion = session
-        .submit_mouse_mode_lease_command_handle(NativeMouseModeLeaseCommand::Release(generation))
+        .submit_mouse_mode_lease_command_handle(&NativeMouseModeLeaseCommand::Release(generation))
         .expect("mouse release queued");
     render.release.wait();
 
@@ -39,7 +39,7 @@ fn queued_mouse_mode_command_gets_worker_failure_when_prior_work_panics() {
 
     let generation = mark_test_terminal_physical(&session);
     let completion = session
-        .submit_mouse_mode_lease_command_handle(NativeMouseModeLeaseCommand::Release(generation))
+        .submit_mouse_mode_lease_command_handle(&NativeMouseModeLeaseCommand::Release(generation))
         .expect("mouse release queued behind commit");
     hook.release.wait();
 
@@ -59,7 +59,7 @@ fn in_flight_mouse_mode_panic_releases_queue_accounting_and_fails_ack() {
     );
     let generation = mark_test_terminal_physical(&session);
     let completion = session
-        .submit_mouse_mode_lease_command_handle(NativeMouseModeLeaseCommand::Release(generation))
+        .submit_mouse_mode_lease_command_handle(&NativeMouseModeLeaseCommand::Release(generation))
         .expect("mouse release queued");
     hook.entered.wait();
     hook.release.wait();

@@ -1,4 +1,11 @@
-use super::super::*;
+use super::super::{
+    Arc, BindingError, BindingResult, Condvar, DEFAULT_OUTPUT_BYTES, Duration, Instant,
+    MAX_EVENT_BYTES, MAX_PENDING_COMMITS, Mutex,
+};
+#[cfg(feature = "napi")]
+use super::super::{Status, ThreadsafeFunction};
+#[cfg(test)]
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 /// Host-selected route identity bound to one native graphics proof.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -129,6 +136,10 @@ pub(crate) const MAX_CAPABILITY_EVIDENCE: usize = 256;
 pub(crate) const MAX_CAPABILITY_FIELD_BYTES: usize = 128;
 pub(crate) const MAX_PROFILE_NAME_BYTES: usize = 128;
 
+#[cfg_attr(
+    any(target_os = "macos", target_os = "linux"),
+    expect(clippy::unnecessary_wraps, reason = "other platforms refuse the lease")
+)]
 pub(crate) fn ensure_native_mouse_mode_platform_supported() -> BindingResult<()> {
     #[cfg(any(target_os = "macos", target_os = "linux"))]
     {

@@ -221,12 +221,12 @@ fn parser_is_split_stable_and_reports_timeout_and_eof() {
         ..InputParserLimits::default()
     })
     .expect("limits");
-    assert!(parser.feed(b"\x1b[1;5", 1).events.is_empty());
+    assert!(parser.feed(b"\x1b[1;5", 1).events.is_empty(), "nothing is emitted");
     assert!(matches!(
         parser.feed(b"A", 2).events[0].event,
         InputEvent::Key(KeyEvent { key: Key::Up, .. })
     ));
-    assert!(parser.feed(b"\x1b[", 3).events.is_empty());
+    assert!(parser.feed(b"\x1b[", 3).events.is_empty(), "nothing is emitted");
     assert!(matches!(
         parser.feed(b"", 14).events[0].event,
         InputEvent::Error(InputParserError { code: InputErrorCode::SequenceTimeout, .. })
@@ -249,7 +249,7 @@ fn parser_keeps_text_before_malformed_input_diagnostic() {
 #[test]
 fn parser_preserves_route_and_external_semantics() {
     let mut parser = InputParser::new();
-    assert!(parser.begin_route("next", 1).is_empty());
+    assert!(parser.begin_route("next", 1).is_empty(), "nothing is emitted");
     assert_eq!(parser.session_generation(), 1);
     let resize = parser.resize(80, 24, 2);
     assert!(matches!(resize[0].event, InputEvent::Resize(TerminalSize { columns: 80, rows: 24 })));
@@ -353,7 +353,7 @@ fn interrupted_paste_clears_on_timeout_and_route_change() {
         ..InputParserLimits::default()
     })
     .expect("limits");
-    assert!(timed_out.feed(b"\x1b[200~partial", 1).events.is_empty());
+    assert!(timed_out.feed(b"\x1b[200~partial", 1).events.is_empty(), "nothing is emitted");
     assert!(matches!(
         timed_out.advance(11).as_slice(),
         [TerminalInputEvent {
@@ -372,9 +372,12 @@ fn interrupted_paste_clears_on_timeout_and_route_change() {
     ));
 
     let mut routed = InputParser::new();
-    assert!(routed.feed(b"\x1b[200~old", 1).events.is_empty());
-    assert!(routed.begin_route("next", 2).is_empty());
-    assert!(routed.feed_with_route(b"\x1b[201~", 3, "next").events.is_empty());
+    assert!(routed.feed(b"\x1b[200~old", 1).events.is_empty(), "nothing is emitted");
+    assert!(routed.begin_route("next", 2).is_empty(), "nothing is emitted");
+    assert!(
+        routed.feed_with_route(b"\x1b[201~", 3, "next").events.is_empty(),
+        "nothing is emitted"
+    );
     assert!(matches!(
         routed
             .feed_with_route(b"\x1b[200~new\x1b[201~", 4, "next")
@@ -384,8 +387,8 @@ fn interrupted_paste_clears_on_timeout_and_route_change() {
     ));
 
     let mut stale_route = InputParser::new();
-    assert!(stale_route.feed(b"\x1b[200~old", 1).events.is_empty());
-    assert!(stale_route.begin_route("new", 2).is_empty());
+    assert!(stale_route.feed(b"\x1b[200~old", 1).events.is_empty(), "nothing is emitted");
+    assert!(stale_route.begin_route("new", 2).is_empty(), "nothing is emitted");
     assert!(matches!(
         stale_route.feed_with_route(b"\x1b[201~", 3, "old").events.as_slice(),
         [TerminalInputEvent {
@@ -402,10 +405,16 @@ fn interrupted_paste_clears_on_timeout_and_route_change() {
     ));
 
     let mut current_route = InputParser::new();
-    assert!(current_route.feed(b"\x1b[200~old", 1).events.is_empty());
-    assert!(current_route.begin_route("new", 2).is_empty());
-    assert!(current_route.feed_with_route(b"stale", 3, "new").events.is_empty());
-    assert!(current_route.feed_with_route(b"\x1b[201~", 4, "new").events.is_empty());
+    assert!(current_route.feed(b"\x1b[200~old", 1).events.is_empty(), "nothing is emitted");
+    assert!(current_route.begin_route("new", 2).is_empty(), "nothing is emitted");
+    assert!(
+        current_route.feed_with_route(b"stale", 3, "new").events.is_empty(),
+        "nothing is emitted"
+    );
+    assert!(
+        current_route.feed_with_route(b"\x1b[201~", 4, "new").events.is_empty(),
+        "nothing is emitted"
+    );
     assert!(matches!(
         current_route.feed_with_route(b"fresh", 5, "new").events.as_slice(),
         [TerminalInputEvent { event: InputEvent::Text(text), .. }] if text == "fresh"
@@ -416,7 +425,7 @@ fn interrupted_paste_clears_on_timeout_and_route_change() {
 fn interrupted_paste_quarantine_covers_lifecycle_fences_reset_and_expiry() {
     for operation in 0..5 {
         let mut parser = InputParser::new();
-        assert!(parser.feed(b"\x1b[200~old", 1).events.is_empty());
+        assert!(parser.feed(b"\x1b[200~old", 1).events.is_empty(), "nothing is emitted");
         match operation {
             0 => {
                 let _ = parser.composition(CompositionPhase::Cancel, "", 0, 2);
@@ -441,7 +450,10 @@ fn interrupted_paste_quarantine_covers_lifecycle_fences_reset_and_expiry() {
             )),
         }
         let route = parser.route_generation().to_owned();
-        assert!(parser.feed_with_route(b"stale\x1b[201~", 3, &route).events.is_empty());
+        assert!(
+            parser.feed_with_route(b"stale\x1b[201~", 3, &route).events.is_empty(),
+            "nothing is emitted"
+        );
         assert!(matches!(
             parser.feed(b"fresh", 4).events.as_slice(),
             [TerminalInputEvent { event: InputEvent::Text(text), .. }] if text == "fresh"
@@ -454,7 +466,7 @@ fn interrupted_paste_quarantine_covers_lifecycle_fences_reset_and_expiry() {
         ..InputParserLimits::default()
     })
     .expect("limits");
-    assert!(expiring.feed(b"\x1b[200~old", 1).events.is_empty());
+    assert!(expiring.feed(b"\x1b[200~old", 1).events.is_empty(), "nothing is emitted");
     assert!(matches!(
         expiring.advance(11).as_slice(),
         [TerminalInputEvent {
@@ -465,7 +477,7 @@ fn interrupted_paste_quarantine_covers_lifecycle_fences_reset_and_expiry() {
             ..
         }]
     ));
-    assert!(expiring.advance(22).is_empty());
+    assert!(expiring.advance(22).is_empty(), "nothing is emitted");
     assert!(matches!(
         expiring.feed_with_route(b"fresh", 23, "0").events.as_slice(),
         [TerminalInputEvent { event: InputEvent::Text(text), .. }] if text == "fresh"

@@ -38,6 +38,10 @@ impl From<core::NativeMouseModeRestoreStatus> for NativeMouseModeRestoreStatus {
 ///
 /// Durations are decimal microsecond strings measured on one Rust monotonic
 /// clock; they carry no relation to any JavaScript clock.
+#[expect(
+    clippy::struct_field_names,
+    reason = "the unit suffix is part of the JavaScript field names"
+)]
 #[derive(Clone, Debug, Eq, PartialEq)]
 #[napi(object)]
 pub struct NativeCompletionReceipt {

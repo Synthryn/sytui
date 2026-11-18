@@ -177,8 +177,9 @@ fn cell_color(
             .get(row.checked_add(from)?.checked_mul(4)?..row.checked_add(to)?.checked_mul(4)?)
     };
     // One pixel settles most cells: text usually sits on a background the image repeats.
-    let middle = (left + right) / 2;
-    let &[red, green, blue, alpha] = pixels((top + bottom) / 2, middle, middle + 1)? else {
+    let middle = usize::midpoint(left, right);
+    let &[red, green, blue, alpha] = pixels(usize::midpoint(top, bottom), middle, middle + 1)?
+    else {
         return None;
     };
     if alpha != u8::MAX || own == KittyPlaceholderBackground::Rgb(red, green, blue) {
