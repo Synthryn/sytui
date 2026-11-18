@@ -27,10 +27,12 @@ fn fixture() -> Value {
 
 fn decode_hex(input: &str) -> Vec<u8> {
     let input = input.trim();
-    assert!(input.len() % 2 == 0, "tmux trace has complete bytes");
+    assert!(input.len().is_multiple_of(2), "tmux trace has complete bytes");
     input
         .as_bytes()
-        .chunks_exact(2)
+        .as_chunks::<2>()
+        .0
+        .iter()
         .map(|pair| {
             let text = std::str::from_utf8(pair).expect("tmux trace is ASCII hex");
             u8::from_str_radix(text, 16).expect("tmux trace contains valid hex")

@@ -353,7 +353,7 @@ fn text_metadata_builders_are_fallible_and_bounded() {
     let range = PaintTextRange::new(0, 1, 0, 1).expect("range");
     let error = NativeTextSource::new("x")
         .expect("source")
-        .with_source_ranges(std::iter::repeat(range).take(MAX_PAINT_TEXT_RANGES + 1))
+        .with_source_ranges(std::iter::repeat_n(range, MAX_PAINT_TEXT_RANGES + 1))
         .expect_err("range iterator is capped before collection");
     assert_eq!(error.kind(), PaintErrorKind::LimitExceeded);
 }

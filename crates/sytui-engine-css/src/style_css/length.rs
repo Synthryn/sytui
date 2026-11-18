@@ -107,10 +107,10 @@ pub(super) fn parse_length(tokens: &[Tok], rule: LenRule) -> Res<Length> {
     if let (false, LengthExpr::Sum(sum)) = (rule.negative, &expr) {
         let parts = [sum.px, sum.percent, sum.vw, sum.vh, sum.em, sum.ch];
         let mut non_zero = parts.iter().filter(|value| **value != 0.0);
-        if let (Some(only), None) = (non_zero.next(), non_zero.next()) {
-            if *only < 0.0 {
-                return invalid("negative lengths are not accepted here");
-            }
+        if let (Some(only), None) = (non_zero.next(), non_zero.next())
+            && *only < 0.0
+        {
+            return invalid("negative lengths are not accepted here");
         }
     }
     Ok(Length::Expr(expr))

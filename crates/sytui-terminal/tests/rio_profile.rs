@@ -351,7 +351,7 @@ fn all(states: &[FixtureState]) -> FixtureState {
     if states.is_empty() {
         return FixtureState::Unknown;
     }
-    if states.iter().any(|state| *state == FixtureState::Unsupported) {
+    if states.contains(&FixtureState::Unsupported) {
         FixtureState::Unsupported
     } else if states.iter().all(|state| *state == FixtureState::Supported) {
         FixtureState::Supported

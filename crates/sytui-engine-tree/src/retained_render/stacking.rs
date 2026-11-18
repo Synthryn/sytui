@@ -239,10 +239,10 @@ pub(crate) fn box_levels(state: &crate::EngineState, layout: &crate::LayoutResul
     stacking.assign(
         0,
         &mut |member, level| {
-            if let Member::Own(index) | Member::Whole(index) = member {
-                if let Some(slot) = levels.get_mut(index) {
-                    *slot = level;
-                }
+            if let Member::Own(index) | Member::Whole(index) = member
+                && let Some(slot) = levels.get_mut(index)
+            {
+                *slot = level;
             }
         },
         &mut None,

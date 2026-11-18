@@ -238,18 +238,11 @@ pub fn diff_frames(
         }
         // A cleared span that becomes a styled fill is repainted by the style run, so
         // clearing it first would only draw every cell twice.
-        if let (Some(old), None) = (old.as_ref(), new.as_ref()) {
-            if !old.cursor
-                && is_covered_by_style_fill(
-                    previous.filter(|_| !resized),
-                    next,
-                    row,
-                    column,
-                    old.width,
-                )
-            {
-                continue;
-            }
+        if let (Some(old), None) = (old.as_ref(), new.as_ref())
+            && !old.cursor
+            && is_covered_by_style_fill(previous.filter(|_| !resized), next, row, column, old.width)
+        {
+            continue;
         }
         operations.push(DiffOperation::ReplaceSpan(SpanReplacement {
             row,
@@ -308,14 +301,12 @@ fn merge_adjacent_style_runs(operations: &mut Vec<DiffOperation>) {
     for operation in operations.drain(..) {
         if let (Some(DiffOperation::ReplaceStyle(last)), DiffOperation::ReplaceStyle(next)) =
             (merged.last_mut(), &operation)
+            && last.row == next.row
+            && last.style == next.style
+            && last.column.saturating_add(last.width) == next.column
         {
-            if last.row == next.row
-                && last.style == next.style
-                && last.column.saturating_add(last.width) == next.column
-            {
-                last.width = last.width.saturating_add(next.width);
-                continue;
-            }
+            last.width = last.width.saturating_add(next.width);
+            continue;
         }
         merged.push(operation);
     }

@@ -114,12 +114,11 @@ pub(super) fn runtime_kitty_reply_expectations(
             };
             if let (Some(operation), Some(image)) = (operation, image) {
                 let mut reply = format!("Gi={image}");
-                if matches!(operation, RuntimeKittyOperation::Placement)
-                    || (matches!(operation, RuntimeKittyOperation::Delete) && placement.is_some())
+                if (matches!(operation, RuntimeKittyOperation::Placement)
+                    || (matches!(operation, RuntimeKittyOperation::Delete) && placement.is_some()))
+                    && let Some(placement) = placement
                 {
-                    if let Some(placement) = placement {
-                        reply.push_str(&format!(",p={placement}"));
-                    }
+                    reply.push_str(&format!(",p={placement}"));
                 }
                 if !quiet.is_some_and(KittyQuiet::suppresses_failures) {
                     expectations.push(RuntimeKittyReplyExpectation {

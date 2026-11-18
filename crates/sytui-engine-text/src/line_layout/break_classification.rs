@@ -179,7 +179,7 @@ fn classify_boundary(
         return LineBreakOpportunity::Prohibited;
     }
     if previous == BreakClass::RI && next == BreakClass::RI {
-        return if context.regional_indicator_run[left_index] % 2 == 0 {
+        return if context.regional_indicator_run[left_index].is_multiple_of(2) {
             LineBreakOpportunity::Allowed
         } else {
             LineBreakOpportunity::Prohibited

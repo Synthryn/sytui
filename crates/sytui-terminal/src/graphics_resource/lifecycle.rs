@@ -421,19 +421,19 @@ impl GraphicsResourceLedger {
 
     fn remove_content(&mut self, key: GraphicsResourceKey) {
         let mut remove_hash = false;
-        if let Some(blobs) = self.content.get_mut(&key.hash()) {
-            if let Some(index) = blobs.iter().position(|blob| {
+        if let Some(blobs) = self.content.get_mut(&key.hash())
+            && let Some(index) = blobs.iter().position(|blob| {
                 blob.kind == key.kind()
                     && blob.format == key.format()
                     && blob.dimensions == key.dimensions()
-            }) {
-                if blobs[index].resources > 1 {
-                    blobs[index].resources -= 1;
-                } else {
-                    let blob = blobs.remove(index);
-                    self.resident_bytes -= blob.bytes.len();
-                    remove_hash = blobs.is_empty();
-                }
+            })
+        {
+            if blobs[index].resources > 1 {
+                blobs[index].resources -= 1;
+            } else {
+                let blob = blobs.remove(index);
+                self.resident_bytes -= blob.bytes.len();
+                remove_hash = blobs.is_empty();
             }
         }
         if remove_hash {

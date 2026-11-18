@@ -418,18 +418,17 @@ impl LayoutState {
             self.cursor_location = cursor_before_atom(options.cursor, atom, self.row, self.column);
         }
         if atom.kind == UnicodeClusterKind::HardBreak {
-            if self.cursor_location.is_none() {
-                if let Some(requested) = options.cursor {
-                    if requested.offset < atom.source_end {
-                        self.cursor_location = Some(CursorLocation {
-                            row: self.row,
-                            column: self.column,
-                            shape: requested.shape,
-                            visible: requested.visible,
-                            color: requested.color,
-                        });
-                    }
-                }
+            if self.cursor_location.is_none()
+                && let Some(requested) = options.cursor
+                && requested.offset < atom.source_end
+            {
+                self.cursor_location = Some(CursorLocation {
+                    row: self.row,
+                    column: self.column,
+                    shape: requested.shape,
+                    visible: requested.visible,
+                    color: requested.color,
+                });
             }
             self.row = self.row.saturating_add(1);
             self.column = 0;
@@ -468,18 +467,18 @@ impl LayoutState {
             selectable: atom.selectable,
             cursor,
         });
-        if self.cursor_location.is_none() {
-            if let Some(requested) = options.cursor {
-                if requested.offset > atom.source_start && requested.offset < atom.source_end {
-                    self.cursor_location = Some(CursorLocation {
-                        row: self.row,
-                        column: self.column,
-                        shape: requested.shape,
-                        visible: requested.visible,
-                        color: requested.color,
-                    });
-                }
-            }
+        if self.cursor_location.is_none()
+            && let Some(requested) = options.cursor
+            && requested.offset > atom.source_start
+            && requested.offset < atom.source_end
+        {
+            self.cursor_location = Some(CursorLocation {
+                row: self.row,
+                column: self.column,
+                shape: requested.shape,
+                visible: requested.visible,
+                color: requested.color,
+            });
         }
         self.column = self.column.saturating_add(width);
         self.cell_count = self.cell_count.saturating_add(width);

@@ -418,9 +418,8 @@ fn mapped_unsupported_variants_use_the_stable_property_diagnostic() {
     for contract in catalog().variant_contracts().iter().filter(|contract| !contract.is_supported())
     {
         let source = format!("{}:bg-red", variant_sample(contract.prefix()));
-        let error = match compile_style_utility(catalog(), &token(&source)) {
-            Ok(_) => panic!("mapped unsupported variant unexpectedly compiled: {source}"),
-            Err(error) => error,
+        let Err(error) = compile_style_utility(catalog(), &token(&source)) else {
+            panic!("mapped unsupported variant unexpectedly compiled: {source}")
         };
         assert_eq!(
             error.kind(),

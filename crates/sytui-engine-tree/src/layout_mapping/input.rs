@@ -150,10 +150,11 @@ impl LayoutMapper {
         previous: Option<PriorMapping<'_>>,
     ) -> Result<Arc<LayoutNode>, LayoutMappingError> {
         let id_value = id.get();
-        if let Some(previous) = &previous {
-            if previous.same_context && !previous.reuse.touched.contains(&id_value) {
-                return Ok(Arc::clone(previous.node));
-            }
+        if let Some(previous) = &previous
+            && previous.same_context
+            && !previous.reuse.touched.contains(&id_value)
+        {
+            return Ok(Arc::clone(previous.node));
         }
         if context.depth >= self.limits.max_depth {
             return Err(LayoutMappingError::limit(format!(
@@ -707,19 +708,15 @@ impl LayoutMapper {
             policy,
             size: self.layout_size(styles),
         });
-        if let (Some(minimum), Some(maximum)) = (node.min_width, node.max_width) {
-            if minimum > maximum {
-                return Err(LayoutMappingError::invalid(
-                    "minimum width cannot exceed maximum width",
-                ));
-            }
+        if let (Some(minimum), Some(maximum)) = (node.min_width, node.max_width)
+            && minimum > maximum
+        {
+            return Err(LayoutMappingError::invalid("minimum width cannot exceed maximum width"));
         }
-        if let (Some(minimum), Some(maximum)) = (node.min_height, node.max_height) {
-            if minimum > maximum {
-                return Err(LayoutMappingError::invalid(
-                    "minimum height cannot exceed maximum height",
-                ));
-            }
+        if let (Some(minimum), Some(maximum)) = (node.min_height, node.max_height)
+            && minimum > maximum
+        {
+            return Err(LayoutMappingError::invalid("minimum height cannot exceed maximum height"));
         }
         Ok(())
     }

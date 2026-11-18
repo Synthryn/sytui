@@ -245,12 +245,11 @@ impl FontSystem {
     ) -> Arc<LoadedFace> {
         let probe: Vec<char> = grapheme.chars().filter(|c| !is_default_ignorable(*c)).collect();
         let emoji = prefers_emoji(grapheme);
-        if emoji {
-            if let Some(face) =
+        if emoji
+            && let Some(face) =
                 self.emoji_face(chain).filter(|f| probe.iter().all(|c| f.covers(*c)))
-            {
-                return face;
-            }
+        {
+            return face;
         }
         if let Some(face) = chain.iter().find(|face| probe.iter().all(|c| face.covers(*c))) {
             return Arc::clone(face);

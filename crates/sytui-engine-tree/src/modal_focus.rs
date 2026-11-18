@@ -415,8 +415,8 @@ impl ModalFocusPolicy {
             })
         });
         let mut len = 0;
-        for i in 0..self.stack_len {
-            if plan.keep[i] {
+        for (i, &keep) in plan.keep.iter().enumerate().take(self.stack_len) {
+            if keep {
                 if i != len {
                     self.stack.swap(i, len);
                 }
@@ -517,10 +517,10 @@ impl ModalFocusPolicy {
         scene: &SceneView<'_, '_>,
         plan: &mut TransitionPlan,
     ) -> Result<(), ModalPolicyError> {
-        if let Some(node) = current.focused_node {
-            if next.eligible(node, &plan.allowed, scene)? {
-                plan.focused = Some(node);
-            }
+        if let Some(node) = current.focused_node
+            && next.eligible(node, &plan.allowed, scene)?
+        {
+            plan.focused = Some(node);
         }
         if plan.focused.is_none()
             && !current.stack.is_empty()
@@ -534,11 +534,10 @@ impl ModalFocusPolicy {
                     .iter()
                     .find(|entry| entry.scope_id == current.graph.scopes[id].id)
                     .and_then(|entry| entry.invoker.node)
+                    && next.eligible(node, &plan.allowed, scene)?
                 {
-                    if next.eligible(node, &plan.allowed, scene)? {
-                        plan.focused = Some(node);
-                        break;
-                    }
+                    plan.focused = Some(node);
+                    break;
                 }
                 cursor = old_table.parents[id];
             }

@@ -39,16 +39,16 @@ impl StyleValueCompiler<'_> {
             ));
         }
         let (hint, value) = split_type_hint(raw);
-        if let Some(hint) = hint {
-            if !hint_matches_schema(hint, entry.value_type()) {
-                return Err(compile_error(
-                    StyleValueCompileErrorKind::AmbiguousValue,
-                    source,
-                    Some(entry.id()),
-                    raw,
-                    "value type hint does not match the property schema",
-                ));
-            }
+        if let Some(hint) = hint
+            && !hint_matches_schema(hint, entry.value_type())
+        {
+            return Err(compile_error(
+                StyleValueCompileErrorKind::AmbiguousValue,
+                source,
+                Some(entry.id()),
+                raw,
+                "value type hint does not match the property schema",
+            ));
         }
         if is_dynamic_value(value) {
             if matches!(entry.value_type(), StyleValueType::Gradient | StyleValueType::Shadow) {
@@ -619,7 +619,7 @@ pub(super) fn parse_scaled(value: &str, scale: u8) -> Result<i64, String> {
     let scale = usize::from(scale);
     let sign = if value.starts_with('-') { -1_i128 } else { 1_i128 };
     let value = value.strip_prefix('-').or_else(|| value.strip_prefix('+')).unwrap_or(value);
-    let (whole, fraction) = value.split_once('.').map_or((value, ""), |parts| parts);
+    let (whole, fraction) = value.split_once('.').unwrap_or((value, ""));
     if whole.is_empty() && fraction.is_empty()
         || !whole.bytes().all(|byte| byte.is_ascii_digit())
         || !fraction.bytes().all(|byte| byte.is_ascii_digit())
@@ -681,7 +681,7 @@ fn parse_opacity(value: &str, scale: u8) -> Result<i64, String> {
 pub(super) fn parse_decimal(value: &str, fraction_digits: u8) -> Result<i64, String> {
     let sign = if value.starts_with('-') { -1_i128 } else { 1_i128 };
     let value = value.strip_prefix('-').or_else(|| value.strip_prefix('+')).unwrap_or(value);
-    let (whole, fraction) = value.split_once('.').map_or((value, ""), |parts| parts);
+    let (whole, fraction) = value.split_once('.').unwrap_or((value, ""));
     if whole.is_empty() && fraction.is_empty()
         || !whole.bytes().all(|byte| byte.is_ascii_digit())
         || !fraction.bytes().all(|byte| byte.is_ascii_digit())

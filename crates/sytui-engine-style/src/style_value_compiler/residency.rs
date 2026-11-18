@@ -75,25 +75,25 @@ impl DeclarationBuffer {
         let mut released = 0_usize;
         if self.rich {
             for declaration in &self.values[length..] {
-                if let CompiledStyleValue::Static(value) = &declaration.value {
-                    if crate::style_value_residency::is_rich(value) {
-                        released = released
-                            .checked_add(
-                                crate::style_value_residency::value_bytes(
-                                    value,
-                                    RichStyleMeasure::Resident,
-                                )
-                                .ok_or_else(overflow)?,
+                if let CompiledStyleValue::Static(value) = &declaration.value
+                    && crate::style_value_residency::is_rich(value)
+                {
+                    released = released
+                        .checked_add(
+                            crate::style_value_residency::value_bytes(
+                                value,
+                                RichStyleMeasure::Resident,
                             )
-                            .and_then(|bytes| {
-                                bytes.checked_add(
-                                    declaration
-                                        .provenance
-                                        .rich_storage_bytes(RichStyleMeasure::Resident)?,
-                                )
-                            })
-                            .ok_or_else(overflow)?;
-                    }
+                            .ok_or_else(overflow)?,
+                        )
+                        .and_then(|bytes| {
+                            bytes.checked_add(
+                                declaration
+                                    .provenance
+                                    .rich_storage_bytes(RichStyleMeasure::Resident)?,
+                            )
+                        })
+                        .ok_or_else(overflow)?;
                 }
             }
         }

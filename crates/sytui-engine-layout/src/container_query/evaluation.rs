@@ -631,19 +631,18 @@ impl ContainerQueryRuntime {
         passes: usize,
         diagnostic: ContainerQueryDiagnostic,
     ) -> ContainerQueryResult {
-        if let Some(stable) = &self.stable {
-            if stable.generation == generation
-                && stable.initial == *initial_identity
-                && stable.containers == containers
-                && stable.queries == queries
-            {
-                return ContainerQueryResult {
-                    layout: stable.result.layout.clone(),
-                    evaluation: stable.result.evaluation.clone(),
-                    passes,
-                    diagnostic: Some(diagnostic),
-                };
-            }
+        if let Some(stable) = &self.stable
+            && stable.generation == generation
+            && stable.initial == *initial_identity
+            && stable.containers == containers
+            && stable.queries == queries
+        {
+            return ContainerQueryResult {
+                layout: stable.result.layout.clone(),
+                evaluation: stable.result.evaluation.clone(),
+                passes,
+                diagnostic: Some(diagnostic),
+            };
         }
         let mut evaluation = initial_evaluation;
         evaluation.active_predicates.clear();

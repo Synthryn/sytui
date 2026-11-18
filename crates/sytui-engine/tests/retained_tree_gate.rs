@@ -14,7 +14,9 @@ const TS_UPDATE_FRAME: &str = "5359544d00000100020004010000000000000002000000000
 fn decode_hex(hex: &str) -> Vec<u8> {
     assert_eq!(hex.len() % 2, 0);
     hex.as_bytes()
-        .chunks_exact(2)
+        .as_chunks::<2>()
+        .0
+        .iter()
         .map(|pair| {
             u8::from_str_radix(std::str::from_utf8(pair).expect("hex is UTF-8"), 16)
                 .expect("hex byte")

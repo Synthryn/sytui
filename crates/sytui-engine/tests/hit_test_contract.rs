@@ -245,7 +245,7 @@ fn replacement_rejects_bounds_atomically() {
     let first = region(handle(1, 1), InteractionRect::new(0, 0, 2, 2));
     let second = region(handle(2, 1), InteractionRect::new(2, 0, 2, 2));
     let mut index = HitTestIndex::with_max_regions(1);
-    index.replace(&[first.clone()]).expect("initial region");
+    index.replace(std::slice::from_ref(&first)).expect("initial region");
 
     index.replace(&[first.clone(), second]).unwrap_err();
     assert_eq!(index.region_count(), 1);

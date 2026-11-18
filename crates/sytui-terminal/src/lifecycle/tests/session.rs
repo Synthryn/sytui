@@ -155,9 +155,8 @@ fn zero_terminal_dimensions_fail_before_mode_acquisition() {
     let io = FakeTerminalIo::default();
     let mut platform = FakeTerminalPlatform::default();
     platform.set_size(TerminalSize::new(0, 24));
-    let error = match TerminalSession::open(io, platform) {
-        Ok(_) => panic!("zero width is unavailable"),
-        Err(error) => error,
+    let Err(error) = TerminalSession::open(io, platform) else {
+        panic!("zero width is unavailable")
     };
     assert!(matches!(error, OpenError::InvalidSize(TerminalSize { columns: 0, rows: 24 })));
 }

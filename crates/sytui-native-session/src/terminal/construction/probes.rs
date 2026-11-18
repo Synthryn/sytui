@@ -395,14 +395,14 @@ impl NativeTerminal {
         }
         // Kitty answers the graphics query before the trailing DA1, so a DA1 with no
         // graphics reply is a negative answer, not a slow one.
-        if da1_for.is_none() {
-            if let Some(probe) = self.kitty_probe.as_mut() {
-                #[expect(
-                    clippy::let_underscore_must_use,
-                    reason = "a rejected or redundant update leaves the owner state unchanged by contract"
-                )]
-                let _ = probe.observe_record(record);
-            }
+        if da1_for.is_none()
+            && let Some(probe) = self.kitty_probe.as_mut()
+        {
+            #[expect(
+                clippy::let_underscore_must_use,
+                reason = "a rejected or redundant update leaves the owner state unchanged by contract"
+            )]
+            let _ = probe.observe_record(record);
         }
         let events = match &mut self.backend {
             NativeTerminalBackend::Physical { session, .. } => {

@@ -48,7 +48,9 @@ pub(crate) fn parse_color(value: &str) -> Result<PaintColor, String> {
                 .collect::<Option<Vec<_>>>(),
             6 | 8 => hex
                 .as_bytes()
-                .chunks_exact(2)
+                .as_chunks::<2>()
+                .0
+                .iter()
                 .map(|pair| Some(hex_digit(pair[0])? * 16 + hex_digit(pair[1])?))
                 .collect::<Option<Vec<_>>>(),
             _ => None,

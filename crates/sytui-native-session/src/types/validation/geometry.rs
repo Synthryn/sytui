@@ -424,7 +424,7 @@ fn bound_hit_regions(
                     ),
                     native_node: owner_native.to_string(),
                 })
-                .map_or_else(|| target.clone(), |owner| owner);
+                .unwrap_or_else(|| target.clone());
             Some(NativeGeometryHitRegion {
                 target,
                 owner,

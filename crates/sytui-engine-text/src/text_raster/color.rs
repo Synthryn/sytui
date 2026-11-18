@@ -194,17 +194,9 @@ impl PathSink for Outline {
     fn line_to(&mut self, x: f32, y: f32) {
         self.0.line_to(x, y);
     }
-    #[expect(
-        clippy::similar_names,
-        reason = "path control points and color channels use the conventional parallel short names"
-    )]
     fn quad_to(&mut self, cx0: f32, cy0: f32, x: f32, y: f32) {
         self.0.quad_to(cx0, cy0, x, y);
     }
-    #[expect(
-        clippy::similar_names,
-        reason = "path control points and color channels use the conventional parallel short names"
-    )]
     fn curve_to(&mut self, cx0: f32, cy0: f32, cx1: f32, cy1: f32, x: f32, y: f32) {
         self.0.cubic_to(cx0, cy0, cx1, cy1, x, y);
     }
@@ -332,7 +324,7 @@ fn bitmap(font: &Font, glyph: GlyphId, px: f32, phase: f32) -> Option<ColorBitma
         Pixels::Png(data) => decode_png(data)?,
         Pixels::Bgra(bgra) => {
             let mut rgba = Vec::with_capacity(bgra.data().len());
-            for pixel in bgra.data().chunks_exact(4) {
+            for pixel in bgra.data().as_chunks::<4>().0 {
                 rgba.extend_from_slice(&[pixel[2], pixel[1], pixel[0], pixel[3]]);
             }
             Pixmap::from_vec(rgba, tiny_skia::IntSize::from_wh(bgra.width(), bgra.height())?)?
@@ -409,7 +401,7 @@ fn prefilter(mut source: Pixmap, target_w: f32, target_h: f32) -> Pixmap {
 fn decode_png(data: &[u8]) -> Option<Pixmap> {
     let image = decode_image(data, ImageDecodeLimits::default()).ok()?;
     let mut rgba = image.rgba;
-    for pixel in rgba.chunks_exact_mut(4) {
+    for pixel in rgba.as_chunks_mut::<4>().0 {
         let alpha = u32::from(pixel[3]);
         for channel in &mut pixel[..3] {
             *channel = u8::saturating_from((u32::from(*channel) * alpha + 127) / 255);

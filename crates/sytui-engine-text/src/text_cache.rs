@@ -291,10 +291,10 @@ impl TextCache {
     }
 
     fn remove(&mut self, key: &CacheKey) {
-        if let Some(entry) = self.entries.remove(key) {
-            if let Some(index) = self.order.iter().position(|candidate| *candidate == entry.id) {
-                self.order.remove(index);
-            }
+        if let Some(entry) = self.entries.remove(key)
+            && let Some(index) = self.order.iter().position(|candidate| *candidate == entry.id)
+        {
+            self.order.remove(index);
         }
     }
 

@@ -201,13 +201,14 @@ pub struct LayoutPositionInsets {
 /// Percent values are expressed in basis points (`10_000` is 100%). Values up
 /// to `100_000` remain admissible so authored over-sized tracks are preserved
 /// without parsing or evaluating floating-point values at the native boundary.
-#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd, Hash)]
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd, Hash, Default)]
 pub enum LayoutLength {
     /// A fixed number of terminal cells.
     Fixed(u32),
     /// A percentage of the containing content dimension in basis points.
     Percent(u32),
     /// Size from intrinsic content or the container's default viewport size.
+    #[default]
     Auto,
     /// An intrinsic base size that participates in flex distribution.
     Flex {
@@ -241,12 +242,6 @@ impl LayoutLength {
     #[must_use]
     pub const fn flex(grow: u32, shrink: u32) -> Self {
         Self::Flex { grow, shrink }
-    }
-}
-
-impl Default for LayoutLength {
-    fn default() -> Self {
-        Self::Auto
     }
 }
 

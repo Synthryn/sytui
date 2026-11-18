@@ -52,14 +52,13 @@ where
             cells.push(row);
             break;
         }
-        if let Some(width) = cells.first().map(Vec::len) {
-            if row.len() != width {
-                structural_error = Some(GridPlacementError::invalid(
-                    "grid named-area template must be rectangular",
-                ));
-                cells.push(row);
-                break;
-            }
+        if let Some(width) = cells.first().map(Vec::len)
+            && row.len() != width
+        {
+            structural_error =
+                Some(GridPlacementError::invalid("grid named-area template must be rectangular"));
+            cells.push(row);
+            break;
         }
         cells.push(row);
         if cells.len() > MAX_GRID_PLACEMENT_TRACKS {

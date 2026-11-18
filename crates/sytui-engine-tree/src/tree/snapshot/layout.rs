@@ -69,10 +69,9 @@ impl Engine {
         if dirty_ids.is_empty()
             && self.state.pending_scroll_intents.is_empty()
             && self.state.layout_revision == self.state.revision
+            && let Some(result) = self.state.layout_cache.no_op_result_for_viewport(viewport)
         {
-            if let Some(result) = self.state.layout_cache.no_op_result_for_viewport(viewport) {
-                return Ok(result);
-            }
+            return Ok(result);
         }
         let _span = crate::Span::start(crate::Stage::Layout);
         let (root, mapped_nodes) = LayoutMapper::new(limits)

@@ -363,10 +363,10 @@ impl EngineState {
             .ok_or_else(|| EngineError::internal("retained handle arena disappeared"))?;
         let mut first_error = None;
         for handle in handles {
-            if let Err(error) = arena.abandon_reservation(*handle) {
-                if first_error.is_none() {
-                    first_error = Some(error);
-                }
+            if let Err(error) = arena.abandon_reservation(*handle)
+                && first_error.is_none()
+            {
+                first_error = Some(error);
             }
         }
         first_error.map_or(Ok(()), Err)

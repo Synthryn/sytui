@@ -33,7 +33,7 @@ impl InputParser {
             parsed.as_ref(),
             Some(parsed)
                 if final_byte == 'y'
-                    && self.csi_intermediates.as_slice() == [b'$']
+                    && self.csi_intermediates.as_slice() == *b"$"
                     && parsed.private_marker == Some('?')
                     && parsed
                         .parameters
@@ -84,15 +84,13 @@ impl InputParser {
             && parsed.private_marker.is_none()
             && parsed.parameters.len() == 3
             && parsed.parameters[0] == Some(8)
+            && let (Some(rows), Some(columns)) = (parsed.parameters[1], parsed.parameters[2])
+            && let (Ok(columns), Ok(rows)) = (u16::try_from(columns), u16::try_from(rows))
+            && columns > 0
+            && rows > 0
         {
-            if let (Some(rows), Some(columns)) = (parsed.parameters[1], parsed.parameters[2]) {
-                if let (Ok(columns), Ok(rows)) = (u16::try_from(columns), u16::try_from(rows)) {
-                    if columns > 0 && rows > 0 {
-                        self.emit(events, InputEvent::Resize(TerminalSize::new(columns, rows)));
-                        return true;
-                    }
-                }
-            }
+            self.emit(events, InputEvent::Resize(TerminalSize::new(columns, rows)));
+            return true;
         }
         if final_byte == 'M' || final_byte == 'm' {
             if parsed.parameters.is_empty() && parsed.private_marker.is_none() && final_byte == 'M'
@@ -102,13 +100,11 @@ impl InputParser {
             }
             if parsed.private_marker == Some('<')
                 && parsed.subparameters.iter().all(|field| field.len() == 1)
-            {
-                if let Some(mouse) =
+                && let Some(mouse) =
                     parse_sgr_mouse(&parsed.parameters, final_byte == 'm', self.mouse_encoding)
-                {
-                    self.emit_mouse(events, mouse);
-                    return true;
-                }
+            {
+                self.emit_mouse(events, mouse);
+                return true;
             }
         }
         if final_byte == '~' {
@@ -139,24 +135,23 @@ impl InputParser {
                 self.emit_key(events, key);
                 return true;
             }
-            if let Some(number) = parsed.parameters.first().copied().flatten() {
-                if let Some(key) = tilde_key(number) {
-                    if let Some((modifiers, phase)) = csi_modifiers(&parsed, true) {
-                        self.emit_key(
-                            events,
-                            KeyEvent {
-                                key,
-                                modifiers,
-                                protocol: KeyboardProtocol::Classic,
-                                phase,
-                                shifted_key: None,
-                                base_layout_key: None,
-                                text: None,
-                            },
-                        );
-                        return true;
-                    }
-                }
+            if let Some(number) = parsed.parameters.first().copied().flatten()
+                && let Some(key) = tilde_key(number)
+                && let Some((modifiers, phase)) = csi_modifiers(&parsed, true)
+            {
+                self.emit_key(
+                    events,
+                    KeyEvent {
+                        key,
+                        modifiers,
+                        protocol: KeyboardProtocol::Classic,
+                        phase,
+                        shifted_key: None,
+                        base_layout_key: None,
+                        text: None,
+                    },
+                );
+                return true;
             }
         }
         if final_byte == 'E'
@@ -192,30 +187,28 @@ impl InputParser {
             );
             return true;
         }
-        if let Some(key) = csi_key(final_byte) {
-            if parsed.subparameters.first().is_none_or(|field| field.len() == 1)
-                && parsed.subparameters.len() <= 2
-            {
-                if let Some((modifiers, phase)) = csi_modifiers(&parsed, true) {
-                    let previous = key == Key::Tab
-                        && (parsed.parameters.is_empty() || modifiers.contains(Modifiers::SHIFT));
-                    let key = if previous { Key::Previous } else { key };
-                    let modifiers = if previous { without_shift(modifiers) } else { modifiers };
-                    self.emit_key(
-                        events,
-                        KeyEvent {
-                            key,
-                            modifiers,
-                            protocol: KeyboardProtocol::Classic,
-                            phase,
-                            shifted_key: None,
-                            base_layout_key: None,
-                            text: None,
-                        },
-                    );
-                    return true;
-                }
-            }
+        if let Some(key) = csi_key(final_byte)
+            && parsed.subparameters.first().is_none_or(|field| field.len() == 1)
+            && parsed.subparameters.len() <= 2
+            && let Some((modifiers, phase)) = csi_modifiers(&parsed, true)
+        {
+            let previous = key == Key::Tab
+                && (parsed.parameters.is_empty() || modifiers.contains(Modifiers::SHIFT));
+            let key = if previous { Key::Previous } else { key };
+            let modifiers = if previous { without_shift(modifiers) } else { modifiers };
+            self.emit_key(
+                events,
+                KeyEvent {
+                    key,
+                    modifiers,
+                    protocol: KeyboardProtocol::Classic,
+                    phase,
+                    shifted_key: None,
+                    base_layout_key: None,
+                    text: None,
+                },
+            );
+            return true;
         }
         if matches!(final_byte, 'c' | 'n' | 'R')
             && parsed.subparameters.iter().all(|field| field.len() == 1)
@@ -239,7 +232,7 @@ impl InputParser {
     pub(super) fn finish_string(&mut self, events: &mut Vec<TerminalInputEvent>) {
         let kind = self.sequence_kind;
         let payload = safe_payload(&self.string_bytes);
-        let (command, body) = payload.split_once(';').map_or((payload.as_str(), ""), |parts| parts);
+        let (command, body) = payload.split_once(';').unwrap_or((payload.as_str(), ""));
         self.abort_pending();
         if let Some(kind) = kind {
             let kind = match kind {

@@ -47,7 +47,7 @@ fn minmax_and_bounded_repeat_are_deterministic() -> Result<(), Box<dyn Error>> {
     assert_eq!(edges(&plan), vec![(0, 8, 8)]);
 
     let repeated = GridTrack::repeat_many(2, [GridTrack::fixed(2), GridTrack::fr(1)]);
-    let first = plan_grid(&[repeated.clone()], 10, 1)?;
+    let first = plan_grid(std::slice::from_ref(&repeated), 10, 1)?;
     let second = plan_grid(&[repeated], 10, 1)?;
     assert_eq!(first, second);
     assert_eq!(first.tracks().len(), 4);

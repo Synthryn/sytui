@@ -177,9 +177,10 @@ impl ChildPtyOptions {
 }
 
 /// Lifecycle state for one child PTY owner.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Default)]
 pub enum ChildPtyState {
     /// No child resources have been acquired.
+    #[default]
     Idle,
     /// The PTY and child are being attached to reader/waiter tasks.
     Starting,
@@ -193,12 +194,6 @@ pub enum ChildPtyState {
     Failed,
     /// The owner was explicitly closed.
     Closed,
-}
-
-impl Default for ChildPtyState {
-    fn default() -> Self {
-        Self::Idle
-    }
 }
 
 /// Why an active child PTY was stopped.

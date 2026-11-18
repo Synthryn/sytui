@@ -214,8 +214,7 @@ impl CrossPlaneClipChain {
         )?;
         let requires_mask = self.requires_mask_for(visibility.visible_bounds())?;
         visibility.requires_mask = requires_mask;
-        visibility.shape_hash =
-            requires_mask.then(|| clip_chain_fingerprint(&self.chain)).unwrap_or(0);
+        visibility.shape_hash = if requires_mask { clip_chain_fingerprint(&self.chain) } else { 0 };
         visibility.shape_generation = if requires_mask { self.shape_generation } else { 0 };
         Ok(visibility)
     }
@@ -469,7 +468,7 @@ impl CrossPlaneClipChain {
                 placement.generation,
                 placement.source_order,
             )),
-            requires_mask.then(|| clip_chain_fingerprint(&self.chain)).unwrap_or(0),
+            if requires_mask { clip_chain_fingerprint(&self.chain) } else { 0 },
             if requires_mask { self.shape_generation } else { 0 },
             requires_mask,
         ))

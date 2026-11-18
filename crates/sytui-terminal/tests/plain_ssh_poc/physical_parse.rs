@@ -1,11 +1,11 @@
 use super::*;
 
 pub(super) fn decode_hex(value: &str) -> Result<Vec<u8>, Box<dyn Error>> {
-    if value.len() % 2 != 0 {
+    if !value.len().is_multiple_of(2) {
         return Err(std::io::Error::other("hex fixture has odd length").into());
     }
     let mut bytes = Vec::with_capacity(value.len() / 2);
-    for pair in value.as_bytes().chunks_exact(2) {
+    for pair in value.as_bytes().as_chunks::<2>().0 {
         let text = std::str::from_utf8(pair)?;
         bytes.push(u8::from_str_radix(text, 16)?);
     }
@@ -98,11 +98,11 @@ pub(super) fn base64_value(byte: u8) -> Option<u8> {
 }
 
 pub(super) fn decode_base64(value: &[u8]) -> Result<Vec<u8>, String> {
-    if value.len() % 4 != 0 {
+    if !value.len().is_multiple_of(4) {
         return Err(format!("base64 payload has length {}", value.len()));
     }
     let mut decoded = Vec::with_capacity(value.len().saturating_mul(3) / 4);
-    for (index, quartet) in value.chunks_exact(4).enumerate() {
+    for (index, quartet) in value.as_chunks::<4>().0.iter().enumerate() {
         let last = index.saturating_add(1) == value.len() / 4;
         let first = base64_value(quartet[0])
             .ok_or_else(|| format!("invalid base64 byte 0x{:02x}", quartet[0]))?;
@@ -184,11 +184,21 @@ pub(super) fn finish_kitty_transfer(
             decoded.len()
         ));
     }
-    let digest = format!("{:x}", Sha256::digest(&decoded));
+    let digest = sha256_hex(&decoded);
     if digest != expected_payload_sha256 {
         return Err(format!("Kitty transfer digest {digest} != {expected_payload_sha256}"));
     }
     Ok(())
+}
+
+fn sha256_hex(bytes: &[u8]) -> String {
+    const DIGITS: &[u8; 16] = b"0123456789abcdef";
+    let mut hex = String::with_capacity(64);
+    for byte in Sha256::digest(bytes) {
+        hex.push(char::from(DIGITS[usize::from(byte >> 4)]));
+        hex.push(char::from(DIGITS[usize::from(byte & 15)]));
+    }
+    hex
 }
 
 pub(super) fn parse_physical_capture(

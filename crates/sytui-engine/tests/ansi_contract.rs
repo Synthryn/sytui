@@ -462,7 +462,7 @@ fn carried_cursor_and_style_reproduce_the_screen_exactly() {
             let (glyph, sgr) = printed.expect("printed head cell");
             assert_eq!(Some(glyph.as_str()), after.cell_text(cell), "glyph at {row},{column}");
             assert_eq!(
-                format!("{sgr}"),
+                sgr.to_string(),
                 expected_sgr(cell.style().id()),
                 "style at {row},{column} in {:?}",
                 second.as_str()

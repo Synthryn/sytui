@@ -357,26 +357,23 @@ impl ChildPty {
         self.buffered_output_bytes.store(0, Ordering::Release);
         let mut cleanup_error = None;
         let mut kill_failed = false;
-        if let Some(reader_control) = self.reader_control.as_ref() {
-            if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| reader_control.interrupt()))
+        if let Some(reader_control) = self.reader_control.as_ref()
+            && std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| reader_control.interrupt()))
                 .is_err()
-            {
-                let failure = ChildPtyError::Cleanup("reader-control");
-                self.error.get_or_insert(failure);
-                cleanup_error = Some(failure);
-            }
+        {
+            let failure = ChildPtyError::Cleanup("reader-control");
+            self.error.get_or_insert(failure);
+            cleanup_error = Some(failure);
         }
-        if kill {
-            if let Some(killer) = self.killer.as_ref() {
-                if let Err(error) = killer.kill() {
-                    if error.kind() != io::ErrorKind::NotFound {
-                        kill_failed = true;
-                        let failure = ChildPtyError::Kill(error.kind());
-                        self.error.get_or_insert(failure);
-                        cleanup_error = Some(failure);
-                    }
-                }
-            }
+        if kill
+            && let Some(killer) = self.killer.as_ref()
+            && let Err(error) = killer.kill()
+            && error.kind() != io::ErrorKind::NotFound
+        {
+            kill_failed = true;
+            let failure = ChildPtyError::Kill(error.kind());
+            self.error.get_or_insert(failure);
+            cleanup_error = Some(failure);
         }
         if let Some(task) = self.reader_task.take() {
             for _ in 0..CHILD_PTY_CLEANUP_CHECKS {

@@ -374,13 +374,13 @@ impl StyleTheme {
         use crate::style_value_residency::{btree_entry_bytes, is_rich, value_bytes};
         let mut bytes = 0_usize;
         for (key, value) in &self.tokens {
-            if let StyleTokenValue::Literal(value) = value {
-                if is_rich(value) {
-                    bytes = bytes
-                        .checked_add(btree_entry_bytes::<StyleTokenReference, StyleTokenValue>()?)?
-                        .checked_add(key.rich_storage_bytes(measure)?)?
-                        .checked_add(value_bytes(value, measure)?)?;
-                }
+            if let StyleTokenValue::Literal(value) = value
+                && is_rich(value)
+            {
+                bytes = bytes
+                    .checked_add(btree_entry_bytes::<StyleTokenReference, StyleTokenValue>()?)?
+                    .checked_add(key.rich_storage_bytes(measure)?)?
+                    .checked_add(value_bytes(value, measure)?)?;
             }
         }
         let rich_key = |key: &StyleTokenReference| {

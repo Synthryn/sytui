@@ -77,13 +77,13 @@ pub(super) fn plan<'a>(
             return Ok(Some(Plan::Literal(color)));
         }
         if name.starts_with('#') {
-            if let StyleValue::Color(color) = value {
-                if matches!(
+            if let StyleValue::Color(color) = value
+                && matches!(
                     sytui_protocol::StylePaintColor::from(*color),
                     sytui_protocol::StylePaintColor::Rgba { alpha: 255, .. }
-                ) {
-                    return Ok(Some(Plan::Literal(*color)));
-                }
+                )
+            {
+                return Ok(Some(Plan::Literal(*color)));
             }
             return Err(AuthoringError::Unsupported("non-opaque utility color"));
         }

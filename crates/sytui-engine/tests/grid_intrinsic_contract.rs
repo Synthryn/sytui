@@ -160,7 +160,7 @@ fn bounded_measurement_converges_and_rejects_oscillation() -> Result<(), Box<dyn
     let limits = GridIntrinsicLimits::new(1, 16, 2, 32)?;
     let mut bounded = GridIntrinsicPlanner::with_limits(limits);
     let mut oscillating = |_: &GridIntrinsicItem, constraints: GridIntrinsicConstraints| {
-        let width = if constraints.width % 2 == 0 { 1 } else { 2 };
+        let width = if constraints.width.is_multiple_of(2) { 1 } else { 2 };
         Ok(contribution(width, width))
     };
     let error = bounded

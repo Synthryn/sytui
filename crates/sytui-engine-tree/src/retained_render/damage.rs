@@ -15,10 +15,9 @@ pub(super) fn damage_regions(
                 || next.crop() != old.crop()
                 || next.z_index() != old.z_index()
                 || next.source_order() != old.source_order()
-        }) {
-            if let Some(bounds) = old.visible_destination() {
-                push_damage(&mut damage, bounds);
-            }
+        }) && let Some(bounds) = old.visible_destination()
+        {
+            push_damage(&mut damage, bounds);
         }
     }
     for next in current.placements() {
@@ -30,10 +29,9 @@ pub(super) fn damage_regions(
                 || old.crop() != next.crop()
                 || old.z_index() != next.z_index()
                 || old.source_order() != next.source_order()
-        }) {
-            if let Some(bounds) = next.visible_destination() {
-                push_damage(&mut damage, bounds);
-            }
+        }) && let Some(bounds) = next.visible_destination()
+        {
+            push_damage(&mut damage, bounds);
         }
     }
     coalesce_damage(damage)

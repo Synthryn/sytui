@@ -149,29 +149,29 @@ pub const MAX_PENDING_COMMITS: u16 = 256;
 /// Independent budgets applied before a value enters the private wire model.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Limits {
-    max_batch_bytes: u32,
-    max_records: u32,
-    max_nesting_depth: u16,
-    max_text_bytes: u32,
-    max_media_bytes: u32,
-    max_media_batch_bytes: u32,
-    max_event_bytes: u32,
-    max_diagnostic_bytes: u32,
-    max_pending_commits: u16,
+    batch_bytes: u32,
+    records: u32,
+    nesting_depth: u16,
+    text_bytes: u32,
+    media_bytes: u32,
+    media_batch_bytes: u32,
+    event_bytes: u32,
+    diagnostic_bytes: u32,
+    pending_commits: u16,
 }
 
 impl Limits {
     /// The default limits used by native sessions.
     pub const DEFAULT: Self = Self {
-        max_batch_bytes: MAX_BATCH_BYTES,
-        max_records: MAX_RECORDS,
-        max_nesting_depth: MAX_NESTING_DEPTH,
-        max_text_bytes: MAX_TEXT_BYTES,
-        max_media_bytes: MAX_MEDIA_BYTES,
-        max_media_batch_bytes: MAX_MEDIA_BATCH_BYTES,
-        max_event_bytes: MAX_EVENT_BYTES,
-        max_diagnostic_bytes: MAX_DIAGNOSTIC_BYTES,
-        max_pending_commits: MAX_PENDING_COMMITS,
+        batch_bytes: MAX_BATCH_BYTES,
+        records: MAX_RECORDS,
+        nesting_depth: MAX_NESTING_DEPTH,
+        text_bytes: MAX_TEXT_BYTES,
+        media_bytes: MAX_MEDIA_BYTES,
+        media_batch_bytes: MAX_MEDIA_BATCH_BYTES,
+        event_bytes: MAX_EVENT_BYTES,
+        diagnostic_bytes: MAX_DIAGNOSTIC_BYTES,
+        pending_commits: MAX_PENDING_COMMITS,
     };
 
     /// Construct a custom set of non-zero limits with the default media budgets.
@@ -189,15 +189,15 @@ impl Limits {
         max_pending_commits: u16,
     ) -> Result<Self, LimitError> {
         let limits = Self {
-            max_batch_bytes,
-            max_records,
-            max_nesting_depth,
-            max_text_bytes,
-            max_media_bytes: MAX_MEDIA_BYTES,
-            max_media_batch_bytes: MAX_MEDIA_BATCH_BYTES,
-            max_event_bytes,
-            max_diagnostic_bytes,
-            max_pending_commits,
+            batch_bytes: max_batch_bytes,
+            records: max_records,
+            nesting_depth: max_nesting_depth,
+            text_bytes: max_text_bytes,
+            media_bytes: MAX_MEDIA_BYTES,
+            media_batch_bytes: MAX_MEDIA_BATCH_BYTES,
+            event_bytes: max_event_bytes,
+            diagnostic_bytes: max_diagnostic_bytes,
+            pending_commits: max_pending_commits,
         };
         match limits.validate() {
             Ok(()) => Ok(limits),
@@ -215,7 +215,8 @@ impl Limits {
         max_media_bytes: u32,
         max_media_batch_bytes: u32,
     ) -> Result<Self, LimitError> {
-        let limits = Self { max_media_bytes, max_media_batch_bytes, ..self };
+        let limits =
+            Self { media_bytes: max_media_bytes, media_batch_bytes: max_media_batch_bytes, ..self };
         match limits.validate() {
             Ok(()) => Ok(limits),
             Err(error) => Err(error),
@@ -228,34 +229,34 @@ impl Limits {
     ///
     /// Returns an error when any configured limit is zero.
     pub const fn validate(self) -> Result<(), LimitError> {
-        if self.max_batch_bytes == 0 {
+        if self.batch_bytes == 0 {
             return Err(LimitError::Invalid { kind: LimitKind::BatchBytes, maximum: 0 });
         }
-        if self.max_records == 0 {
+        if self.records == 0 {
             return Err(LimitError::Invalid { kind: LimitKind::Records, maximum: 0 });
         }
-        if self.max_nesting_depth == 0 {
+        if self.nesting_depth == 0 {
             return Err(LimitError::Invalid { kind: LimitKind::NestingDepth, maximum: 0 });
         }
-        if self.max_text_bytes == 0 {
+        if self.text_bytes == 0 {
             return Err(LimitError::Invalid { kind: LimitKind::TextBytes, maximum: 0 });
         }
-        if self.max_media_bytes == 0 {
+        if self.media_bytes == 0 {
             return Err(LimitError::Invalid { kind: LimitKind::Bytes, maximum: 0 });
         }
-        if self.max_media_batch_bytes < self.max_media_bytes {
+        if self.media_batch_bytes < self.media_bytes {
             return Err(LimitError::Invalid {
                 kind: LimitKind::MediaBytes,
-                maximum: self.max_media_batch_bytes as u64,
+                maximum: self.media_batch_bytes as u64,
             });
         }
-        if self.max_event_bytes == 0 {
+        if self.event_bytes == 0 {
             return Err(LimitError::Invalid { kind: LimitKind::EventBytes, maximum: 0 });
         }
-        if self.max_diagnostic_bytes == 0 {
+        if self.diagnostic_bytes == 0 {
             return Err(LimitError::Invalid { kind: LimitKind::DiagnosticBytes, maximum: 0 });
         }
-        if self.max_pending_commits == 0 {
+        if self.pending_commits == 0 {
             return Err(LimitError::Invalid { kind: LimitKind::PendingCommits, maximum: 0 });
         }
         Ok(())
@@ -264,55 +265,55 @@ impl Limits {
     /// Largest encoded mutation batch, in bytes.
     #[must_use]
     pub const fn max_batch_bytes(self) -> u32 {
-        self.max_batch_bytes
+        self.batch_bytes
     }
 
     /// Most records in one batch.
     #[must_use]
     pub const fn max_records(self) -> u32 {
-        self.max_records
+        self.records
     }
 
     /// Deepest record nesting.
     #[must_use]
     pub const fn max_nesting_depth(self) -> u16 {
-        self.max_nesting_depth
+        self.nesting_depth
     }
 
     /// Largest text value, in bytes.
     #[must_use]
     pub const fn max_text_bytes(self) -> u32 {
-        self.max_text_bytes
+        self.text_bytes
     }
 
     /// Largest media payload, in bytes.
     #[must_use]
     pub const fn max_media_bytes(self) -> u32 {
-        self.max_media_bytes
+        self.media_bytes
     }
 
     /// Largest media payload per batch, in bytes.
     #[must_use]
     pub const fn max_media_batch_bytes(self) -> u32 {
-        self.max_media_batch_bytes
+        self.media_batch_bytes
     }
 
     /// Largest encoded event batch, in bytes.
     #[must_use]
     pub const fn max_event_bytes(self) -> u32 {
-        self.max_event_bytes
+        self.event_bytes
     }
 
     /// Largest diagnostic payload, in bytes.
     #[must_use]
     pub const fn max_diagnostic_bytes(self) -> u32 {
-        self.max_diagnostic_bytes
+        self.diagnostic_bytes
     }
 
     /// Most commits awaiting acknowledgement.
     #[must_use]
     pub const fn max_pending_commits(self) -> u16 {
-        self.max_pending_commits
+        self.pending_commits
     }
 
     /// Validate aggregate batch budgets without allocating or decoding.
@@ -328,11 +329,11 @@ impl Limits {
         text_bytes: usize,
         media_bytes: usize,
     ) -> Result<(), LimitError> {
-        check(LimitKind::BatchBytes, bytes, u64::from(self.max_batch_bytes))?;
-        check(LimitKind::Records, records, u64::from(self.max_records))?;
-        check(LimitKind::NestingDepth, nesting_depth, u64::from(self.max_nesting_depth))?;
-        check(LimitKind::TextBytes, text_bytes, u64::from(self.max_text_bytes))?;
-        check(LimitKind::MediaBytes, media_bytes, u64::from(self.max_media_batch_bytes))
+        check(LimitKind::BatchBytes, bytes, u64::from(self.batch_bytes))?;
+        check(LimitKind::Records, records, u64::from(self.records))?;
+        check(LimitKind::NestingDepth, nesting_depth, u64::from(self.nesting_depth))?;
+        check(LimitKind::TextBytes, text_bytes, u64::from(self.text_bytes))?;
+        check(LimitKind::MediaBytes, media_bytes, u64::from(self.media_batch_bytes))
     }
 
     /// Validate a poll's event budget.
@@ -341,7 +342,7 @@ impl Limits {
     ///
     /// Returns an error when the event budget is exceeded.
     pub fn validate_event_bytes(self, bytes: usize) -> Result<(), LimitError> {
-        check(LimitKind::EventBytes, bytes, u64::from(self.max_event_bytes))
+        check(LimitKind::EventBytes, bytes, u64::from(self.event_bytes))
     }
 
     /// Validate a diagnostic budget.
@@ -350,7 +351,7 @@ impl Limits {
     ///
     /// Returns an error when the diagnostic budget is exceeded.
     pub fn validate_diagnostic_bytes(self, bytes: usize) -> Result<(), LimitError> {
-        check(LimitKind::DiagnosticBytes, bytes, u64::from(self.max_diagnostic_bytes))
+        check(LimitKind::DiagnosticBytes, bytes, u64::from(self.diagnostic_bytes))
     }
 
     /// Validate the number of acknowledgements waiting for a session.
@@ -359,7 +360,7 @@ impl Limits {
     ///
     /// Returns an error when the pending-commit budget is exceeded.
     pub fn validate_pending_commits(self, count: usize) -> Result<(), LimitError> {
-        check(LimitKind::PendingCommits, count, u64::from(self.max_pending_commits))
+        check(LimitKind::PendingCommits, count, u64::from(self.pending_commits))
     }
 }
 

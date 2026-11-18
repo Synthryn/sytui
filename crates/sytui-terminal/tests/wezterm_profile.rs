@@ -1,4 +1,4 @@
-use std::{collections::BTreeMap, fmt::Write};
+use std::collections::BTreeMap;
 
 use sytui_protocol::ClipRect;
 use sytui_terminal::{
@@ -312,7 +312,7 @@ fn parse_u64(fields: &BTreeMap<&str, &str>, key: &str) -> Result<u64, String> {
 
 #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 fn parse_hex(value: &str) -> Result<Vec<u8>, String> {
-    if value.len() % 2 != 0 {
+    if !value.len().is_multiple_of(2) {
         return Err(format!("hex value {value:?} has odd length"));
     }
     (0..value.len())
@@ -578,9 +578,11 @@ fn profile_downgrade_cleans_admitted_graphics_before_cell_fallback() {
 }
 
 fn hex(bytes: &[u8]) -> String {
+    const DIGITS: &[u8; 16] = b"0123456789abcdef";
     let mut result = String::with_capacity(bytes.len() * 2);
     for byte in bytes {
-        write!(result, "{byte:02x}").expect("writing to a String cannot fail");
+        result.push(char::from(DIGITS[usize::from(byte >> 4)]));
+        result.push(char::from(DIGITS[usize::from(byte & 15)]));
     }
     result
 }

@@ -176,7 +176,7 @@ fn constructors_and_insertions_reject_oversized_iterators_without_retaining_them
     assert_eq!(error.kind(), MotionCompileErrorKind::InvalidValue);
 
     let error =
-        TransitionDeclaration::new(std::iter::repeat("opacity").take(MAX_MOTION_PROPERTIES + 1), 1)
+        TransitionDeclaration::new(std::iter::repeat_n("opacity", MAX_MOTION_PROPERTIES + 1), 1)
             .expect_err("transition property bound");
     assert_eq!(error.kind(), MotionCompileErrorKind::LimitExceeded);
 

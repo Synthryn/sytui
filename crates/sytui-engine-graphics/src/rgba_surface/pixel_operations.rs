@@ -54,7 +54,7 @@ impl RgbaSurface {
 
     /// Fill every pixel with one RGBA value.
     pub fn fill(&mut self, pixel: [u8; RGBA_BYTES_PER_PIXEL]) {
-        for destination in self.data.chunks_exact_mut(RGBA_BYTES_PER_PIXEL) {
+        for destination in self.data.as_chunks_mut::<RGBA_BYTES_PER_PIXEL>().0 {
             destination.copy_from_slice(&pixel);
         }
     }

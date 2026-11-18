@@ -265,7 +265,7 @@ fn allocate_identifier(next: &mut u64, kind: RuntimeIdentifierKind) -> RuntimeRe
 #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 fn next_runtime_id() -> RuntimeResult<RuntimeId> {
     let value = NEXT_RUNTIME_ID
-        .fetch_update(Ordering::AcqRel, Ordering::Acquire, |value| value.checked_add(1))
+        .try_update(Ordering::AcqRel, Ordering::Acquire, |value| value.checked_add(1))
         .map_err(|_| RuntimeError::IdentifierExhausted(RuntimeIdentifierKind::Domain))?;
     let id = NonZeroU64::new(value)
         .ok_or(RuntimeError::IdentifierExhausted(RuntimeIdentifierKind::Domain))?;
@@ -275,7 +275,7 @@ fn next_runtime_id() -> RuntimeResult<RuntimeId> {
 #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
 fn next_session_id() -> RuntimeResult<SessionId> {
     let value = NEXT_SESSION_ID
-        .fetch_update(Ordering::AcqRel, Ordering::Acquire, |value| value.checked_add(1))
+        .try_update(Ordering::AcqRel, Ordering::Acquire, |value| value.checked_add(1))
         .map_err(|_| RuntimeError::IdentifierExhausted(RuntimeIdentifierKind::Session))?;
     SessionId::new(value)
         .map_err(|_| RuntimeError::IdentifierExhausted(RuntimeIdentifierKind::Session))

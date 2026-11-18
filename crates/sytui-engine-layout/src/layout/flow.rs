@@ -276,8 +276,8 @@ pub(super) fn committed_scroll_anchors(
             let owner = placement_of(node.id)
                 .filter(|placement| placement.generation == node.generation)
                 .ok_or_else(|| LayoutError::invalid("scroll anchor owner placement is missing"))?;
-            if owner.scroll_axes.rows {
-                if let Some(anchor) = visible_child_anchor(
+            if owner.scroll_axes.rows
+                && let Some(anchor) = visible_child_anchor(
                     node,
                     owner.content_rect.y,
                     node.children.iter().filter_map(|child| {
@@ -287,9 +287,9 @@ pub(super) fn committed_scroll_anchors(
                         let placement = placement_of(child.id)?;
                         (placement.generation == child.generation).then_some((&**child, placement))
                     }),
-                ) {
-                    anchors.push(anchor);
-                }
+                )
+            {
+                anchors.push(anchor);
             }
         }
         stack.extend(node.children.iter().rev().map(|child| &**child));

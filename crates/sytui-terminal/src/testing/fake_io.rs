@@ -119,11 +119,11 @@ impl TerminalIo for FakeTerminalIo {
             self.output.extend_from_slice(&bytes[..accepted]);
             return Ok(count);
         }
-        if let Some((boundary, error)) = self.failure_after {
-            if self.output.len() >= boundary {
-                self.failure_after = None;
-                return Err(error);
-            }
+        if let Some((boundary, error)) = self.failure_after
+            && self.output.len() >= boundary
+        {
+            self.failure_after = None;
+            return Err(error);
         }
         self.write_calls = self.write_calls.saturating_add(1);
         let mut count = self.maximum_write.unwrap_or(bytes.len()).min(bytes.len());

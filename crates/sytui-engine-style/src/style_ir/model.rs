@@ -344,17 +344,15 @@ impl StyleIR {
             LayoutAxis::Row => (&mut self.layout.width, &mut self.typed_width, "width"),
             LayoutAxis::Column => (&mut self.layout.height, &mut self.typed_height, "height"),
         };
-        if *length == LayoutLength::Auto
+        (*length == LayoutLength::Auto
             && typed
                 .as_ref()
-                .is_none_or(|value| matches!(value, StyleLength::Layout(LayoutLength::Auto)))
-        {
+                .is_none_or(|value| matches!(value, StyleLength::Layout(LayoutLength::Auto))))
+        .then(|| {
             *length = LayoutLength::Flex { grow: 1, shrink: 1 };
             *typed = Some(StyleLength::fraction(1));
-            Some(property)
-        } else {
-            None
-        }
+            property
+        })
     }
 
     /// Construct a computed style from theme-resolved values.

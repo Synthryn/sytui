@@ -426,20 +426,20 @@ fn decode_surface_text(
     let mut index = 0;
     while let Some(&unit) = utf16.get(index) {
         if (0xd800..=0xdbff).contains(&unit) {
-            if let Some(&low) = utf16.get(index + 1) {
-                if (0xdc00..=0xdfff).contains(&low) {
-                    let code_point =
-                        0x1_0000 + ((u32::from(unit) - 0xd800) << 10) + (u32::from(low) - 0xdc00);
-                    let character = char::from_u32(code_point).ok_or_else(|| {
-                        CustomSurfaceError::structured(
-                            CellSurfaceErrorKind::InvalidContinuation,
-                            "UTF-16 surrogate pair is outside the Unicode scalar range",
-                        )
-                    })?;
-                    text.push(character);
-                    index += 2;
-                    continue;
-                }
+            if let Some(&low) = utf16.get(index + 1)
+                && (0xdc00..=0xdfff).contains(&low)
+            {
+                let code_point =
+                    0x1_0000 + ((u32::from(unit) - 0xd800) << 10) + (u32::from(low) - 0xdc00);
+                let character = char::from_u32(code_point).ok_or_else(|| {
+                    CustomSurfaceError::structured(
+                        CellSurfaceErrorKind::InvalidContinuation,
+                        "UTF-16 surrogate pair is outside the Unicode scalar range",
+                    )
+                })?;
+                text.push(character);
+                index += 2;
+                continue;
             }
             text.push('\u{fffd}');
             malformed_count = malformed_count.saturating_add(1);

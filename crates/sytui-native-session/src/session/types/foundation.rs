@@ -273,12 +273,11 @@ impl DisposalGate {
                 match state.phase {
                     DisposalPhase::Closed => return Ok(()),
                     DisposalPhase::Open => {
-                        if state.waiters != 0 {
-                            if let Some((completed, outcome)) = state.last_outcome.as_ref() {
-                                if *completed == state.next_attempt {
-                                    return outcome.clone();
-                                }
-                            }
+                        if state.waiters != 0
+                            && let Some((completed, outcome)) = state.last_outcome.as_ref()
+                            && *completed == state.next_attempt
+                        {
+                            return outcome.clone();
                         }
                         let attempt = state.next_attempt.checked_add(1).ok_or_else(|| {
                             BindingError::internal("native session disposal attempt was exhausted")
@@ -298,12 +297,12 @@ impl DisposalGate {
                         state = self.changed.wait(state).map_err(|_| {
                             BindingError::internal("native session disposal lock is poisoned")
                         })?;
-                        if let Some((completed, outcome)) = state.last_outcome.as_ref() {
-                            if *completed == attempt {
-                                let outcome = outcome.clone();
-                                state.waiters = state.waiters.saturating_sub(1);
-                                return outcome;
-                            }
+                        if let Some((completed, outcome)) = state.last_outcome.as_ref()
+                            && *completed == attempt
+                        {
+                            let outcome = outcome.clone();
+                            state.waiters = state.waiters.saturating_sub(1);
+                            return outcome;
                         }
                     }
                 }

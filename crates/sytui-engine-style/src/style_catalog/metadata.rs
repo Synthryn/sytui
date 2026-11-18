@@ -61,18 +61,13 @@ impl StylePropertyFamily {
 
 /// Semantic terminal color default used when a concrete RGBA value would lose
 /// the terminal's configured default or a theme token.
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Default)]
 pub enum StyleColor {
     /// Use the terminal's current default foreground/background color.
+    #[default]
     TerminalDefault,
     /// Resolve a named theme token through the Rust style resolver.
     Token(&'static str),
-}
-
-impl Default for StyleColor {
-    fn default() -> Self {
-        Self::TerminalDefault
-    }
 }
 
 impl StyleColor {

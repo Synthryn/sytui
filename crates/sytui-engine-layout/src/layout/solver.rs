@@ -562,15 +562,15 @@ impl LayoutTree {
         visited: &mut usize,
     ) -> Result<NodeId, LayoutError> {
         *visited += 1;
-        if let (true, Some(shared)) = (node.children.is_empty(), shared) {
-            if let Some(entry) = self.entries.get_mut(&node.id).filter(|entry| {
+        if let (true, Some(shared)) = (node.children.is_empty(), shared)
+            && let Some(entry) = self.entries.get_mut(&node.id).filter(|entry| {
                 entry.parent == parent
                     && entry.depth == depth
                     && entry.source.as_ref().is_some_and(|source| Arc::ptr_eq(source, shared))
-            }) {
-                entry.epoch = self.epoch;
-                return Ok(entry.node);
-            }
+            })
+        {
+            entry.epoch = self.epoch;
+            return Ok(entry.node);
         }
         let mut order: Vec<&Arc<LayoutNode>> = node.children.iter().collect();
         if order.iter().any(|child| child.order != 0) {

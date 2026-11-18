@@ -83,7 +83,7 @@ fn touch(transaction: u64) -> Vec<u8> {
         vec![Mutation::SetProperty {
             handle: handle(1),
             name: text("hovered"),
-            value: PropertyValue::Bool(transaction % 2 == 0),
+            value: PropertyValue::Bool(transaction.is_multiple_of(2)),
         }],
     )
 }

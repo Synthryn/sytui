@@ -210,21 +210,21 @@ impl<'catalog> StyleCache<'catalog> {
 
     fn ensure_room(&mut self, weight: usize) -> bool {
         while self.resident_weight.saturating_add(weight) > self.max_weight {
-            if let Some((stamp, intern_id, context)) = self.lru.pop_first() {
-                if let Some(entry) = self.entries.remove(&(intern_id, context)) {
-                    self.resident_weight = self.resident_weight.saturating_sub(entry.weight);
-                    self.stats.evictions = self.stats.evictions.saturating_add(1);
-                    debug_assert_eq!(entry.stamp, stamp);
-                    continue;
-                }
+            if let Some((stamp, intern_id, context)) = self.lru.pop_first()
+                && let Some(entry) = self.entries.remove(&(intern_id, context))
+            {
+                self.resident_weight = self.resident_weight.saturating_sub(entry.weight);
+                self.stats.evictions = self.stats.evictions.saturating_add(1);
+                debug_assert_eq!(entry.stamp, stamp);
+                continue;
             }
-            if let Some((stamp, intern_id)) = self.compilation_lru.pop_first() {
-                if let Some(entry) = self.compilations.remove(&intern_id) {
-                    self.resident_weight = self.resident_weight.saturating_sub(entry.weight);
-                    self.stats.evictions = self.stats.evictions.saturating_add(1);
-                    debug_assert_eq!(entry.stamp, stamp);
-                    continue;
-                }
+            if let Some((stamp, intern_id)) = self.compilation_lru.pop_first()
+                && let Some(entry) = self.compilations.remove(&intern_id)
+            {
+                self.resident_weight = self.resident_weight.saturating_sub(entry.weight);
+                self.stats.evictions = self.stats.evictions.saturating_add(1);
+                debug_assert_eq!(entry.stamp, stamp);
+                continue;
             }
             if !self.interned.is_empty() {
                 // The interner only exposes generation-scoped clearing. A
@@ -333,10 +333,10 @@ impl<'catalog> StyleCache<'catalog> {
         context: StyleCacheContext,
     ) -> Result<StyleProgram, StyleCacheError> {
         let key = self.key(interned, context);
-        if self.interned.contains_key(&interned.id()) {
-            if let Some(program) = self.get_program(&key, theme, &mut None)? {
-                return Ok(program);
-            }
+        if self.interned.contains_key(&interned.id())
+            && let Some(program) = self.get_program(&key, theme, &mut None)?
+        {
+            return Ok(program);
         }
         self.stats.misses = self.stats.misses.saturating_add(1);
         let cacheable = self.interned.contains_key(&interned.id());
@@ -441,15 +441,13 @@ impl<'catalog> StyleCache<'catalog> {
     ) -> Result<StyleIR, StyleCacheError> {
         let (interned, mut cacheable) = self.intern_source(source)?;
         let key = self.key(&interned, context);
-        if cacheable {
-            if let Some(entry) = self.entries.get(&key) {
-                if entry.program.is_stale(theme) {
-                    self.remove(&key);
-                } else if let Some(style_ir) = entry.style_ir.clone() {
-                    self.stats.hits = self.stats.hits.saturating_add(1);
-                    self.touch(&key);
-                    return Ok(style_ir);
-                }
+        if cacheable && let Some(entry) = self.entries.get(&key) {
+            if entry.program.is_stale(theme) {
+                self.remove(&key);
+            } else if let Some(style_ir) = entry.style_ir.clone() {
+                self.stats.hits = self.stats.hits.saturating_add(1);
+                self.touch(&key);
+                return Ok(style_ir);
             }
         }
         let program = self.program_from_interned(&interned, theme, context)?;
@@ -563,23 +561,21 @@ impl<'catalog> StyleCache<'catalog> {
         budget: &mut Option<&mut dyn crate::RichStyleBudget>,
     ) -> Result<(StyleValueCompilation, bool), StyleCacheError> {
         let id = interned.id();
-        if cacheable {
-            if let Some(entry) = self.compilations.get(&id) {
-                if budget.is_some() {
-                    crate::reserve_rich(
-                        budget,
-                        entry
-                            .compilation
-                            .rich_style_bytes(crate::RichStyleMeasure::Clone)
-                            .ok_or_else(rich::overflow)?,
-                    )
-                    .map_err(StyleCacheError::Resource)?;
-                }
-                let compilation = entry.compilation.clone();
-                self.touch_compilation(id);
-                self.touch_interned_if_resident(id);
-                return Ok((compilation, true));
+        if cacheable && let Some(entry) = self.compilations.get(&id) {
+            if budget.is_some() {
+                crate::reserve_rich(
+                    budget,
+                    entry
+                        .compilation
+                        .rich_style_bytes(crate::RichStyleMeasure::Clone)
+                        .ok_or_else(rich::overflow)?,
+                )
+                .map_err(StyleCacheError::Resource)?;
             }
+            let compilation = entry.compilation.clone();
+            self.touch_compilation(id);
+            self.touch_interned_if_resident(id);
+            return Ok((compilation, true));
         }
         let result = match budget.as_mut() {
             Some(owner) => StyleValueCompiler::new(self.catalog).compile_list_with_rich_budget(

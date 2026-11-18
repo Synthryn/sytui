@@ -89,10 +89,10 @@ pub(super) fn utility_value<'a>(property: &str, raw: &'a str) -> Option<std::bor
     if property == "background-gradient-direction" {
         return gradient_angle(value).map(std::borrow::Cow::Owned);
     }
-    if matches!(property, "width" | "height") {
-        if let Some(percent) = fraction_percent(value) {
-            return Some(std::borrow::Cow::Owned(percent));
-        }
+    if matches!(property, "width" | "height")
+        && let Some(percent) = fraction_percent(value)
+    {
+        return Some(std::borrow::Cow::Owned(percent));
     }
     Some(std::borrow::Cow::Borrowed(value))
 }

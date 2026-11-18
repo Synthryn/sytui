@@ -279,10 +279,9 @@ impl StyleCacheContext {
     fn relationship_state(self, prefix: &str) -> Option<bool> {
         let (kind, suffix) = if let Some(suffix) = prefix.strip_prefix("group-") {
             (StyleRelationshipKind::Group, suffix)
-        } else if let Some(suffix) = prefix.strip_prefix("peer-") {
-            (StyleRelationshipKind::Peer, suffix)
         } else {
-            return None;
+            let suffix = prefix.strip_prefix("peer-")?;
+            (StyleRelationshipKind::Peer, suffix)
         };
         let state = match suffix {
             "hover" => StyleLocalStateKey::Hover,

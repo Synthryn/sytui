@@ -49,7 +49,7 @@ impl GraphicsContentHash {
             }
         }
         let mut digest = [0_u8; GRAPHICS_CONTENT_HASH_BYTES];
-        for (bytes, lane) in digest.chunks_exact_mut(8).zip(lanes) {
+        for (bytes, lane) in digest.as_chunks_mut::<8>().0.iter_mut().zip(lanes) {
             bytes.copy_from_slice(&lane.to_le_bytes());
         }
         Some(Self(digest))

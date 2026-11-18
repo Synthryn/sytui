@@ -187,10 +187,10 @@ impl<C: MonotonicClock> DeadlineScheduler<C> {
         let due_micros =
             self.clock.now_micros().checked_add(delay_micros).ok_or(DeadlineError::Overflow)?;
         if previous_due == due_micros {
-            if let Some(entries) = self.entries.get_mut(&previous_due) {
-                if let Some(entry) = entries.iter_mut().find(|entry| entry.token == token) {
-                    entry.kind = kind;
-                }
+            if let Some(entries) = self.entries.get_mut(&previous_due)
+                && let Some(entry) = entries.iter_mut().find(|entry| entry.token == token)
+            {
+                entry.kind = kind;
             }
             return Ok(());
         }

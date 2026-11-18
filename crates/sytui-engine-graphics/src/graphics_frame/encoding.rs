@@ -210,7 +210,9 @@ impl GraphicsFrameResource {
         let mut rgba = surface.into_data();
         let uniform = rgba.len() > crate::RGBA_BYTES_PER_PIXEL
             && rgba
-                .chunks_exact(crate::RGBA_BYTES_PER_PIXEL)
+                .as_chunks::<{ crate::RGBA_BYTES_PER_PIXEL }>()
+                .0
+                .iter()
                 .all(|pixel| pixel == &rgba[..crate::RGBA_BYTES_PER_PIXEL]);
         if uniform {
             rgba.truncate(crate::RGBA_BYTES_PER_PIXEL);

@@ -36,14 +36,14 @@ impl StylePaintColor {
     /// # Errors
     /// Refuses an ANSI16 index outside its sixteen-entry palette.
     pub fn validate(self) -> Result<(), ProtocolError> {
-        if let Self::Ansi16(index) = self {
-            if index > 15 {
-                return Err(ValueError::OutOfRange {
-                    kind: ValueKind::StylePaintColor,
-                    actual: i64::from(index),
-                }
-                .into());
+        if let Self::Ansi16(index) = self
+            && index > 15
+        {
+            return Err(ValueError::OutOfRange {
+                kind: ValueKind::StylePaintColor,
+                actual: i64::from(index),
             }
+            .into());
         }
         Ok(())
     }

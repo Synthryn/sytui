@@ -159,7 +159,7 @@ fn retained_bytes(
 }
 
 fn map_storage_bytes(entries: usize) -> Option<usize> {
-    // Rust 1.85 BTreeMap has at least five entries per non-root node and
+    // Rust BTreeMap has at least five entries per non-root node and
     // one in a nonempty root: at most ceil(entries / 5) allocated nodes.
     // Projection starts empty and only inserts, so an empty result has no
     // allocated root. Keep the full sparse-node bound, but charge it per

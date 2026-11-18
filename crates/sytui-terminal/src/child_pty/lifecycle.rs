@@ -596,12 +596,10 @@ impl ChildPty {
         }
         if self.error.is_none()
             && !self.stop_reason.is_some_and(|reason| reason == ChildPtyStopReason::Failed)
+            && let Some(exit) = self.exit
+            && !exit.success()
         {
-            if let Some(exit) = self.exit {
-                if !exit.success() {
-                    self.error = Some(ChildPtyError::ProcessExit(exit));
-                }
-            }
+            self.error = Some(ChildPtyError::ProcessExit(exit));
         }
         let cleanup_error = self.terminate_resources(false).err();
         self.state = if self.close_requested {

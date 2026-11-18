@@ -301,12 +301,12 @@ impl CustomPaintGeometry {
             .validate()
             .map_err(|error| CustomPaintError::invalid_damage(error.to_string()))?;
         let visible = intersect(self.bounds, self.clip);
-        if let Some(visible) = visible {
-            if !contains(self.damage, visible) {
-                return Err(CustomPaintError::invalid_damage(
-                    "custom paint damage must contain clipped output bounds",
-                ));
-            }
+        if let Some(visible) = visible
+            && !contains(self.damage, visible)
+        {
+            return Err(CustomPaintError::invalid_damage(
+                "custom paint damage must contain clipped output bounds",
+            ));
         }
         Ok(())
     }

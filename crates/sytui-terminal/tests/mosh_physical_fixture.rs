@@ -66,11 +66,16 @@ fn physical_mosh_fixture_binds_route_and_cell_transport() {
 
 fn decode_hex(input: &str) -> Result<Vec<u8>, &'static str> {
     let bytes = input.as_bytes();
-    if bytes.len() % 2 != 0 {
+    if !bytes.len().is_multiple_of(2) {
         return Err("hex fixture has complete bytes");
     }
 
-    bytes.chunks_exact(2).map(|pair| Ok((nibble(pair[0])? << 4) | nibble(pair[1])?)).collect()
+    bytes
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|pair| Ok((nibble(pair[0])? << 4) | nibble(pair[1])?))
+        .collect()
 }
 
 fn nibble(byte: u8) -> Result<u8, &'static str> {

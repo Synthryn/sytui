@@ -41,11 +41,11 @@ pub(crate) fn handle_line(server: &mut Server, line: &[u8]) -> Value {
             .response(Some(&request.id));
     }
     let numeric_request_id = canonical_request_number(&request.id);
-    if let Some(number) = numeric_request_id {
-        if server.last_numeric_request_id.is_some_and(|previous| number <= previous) {
-            return RequestError::invalid("request ID is stale or out of order")
-                .response(Some(&request.id));
-        }
+    if let Some(number) = numeric_request_id
+        && server.last_numeric_request_id.is_some_and(|previous| number <= previous)
+    {
+        return RequestError::invalid("request ID is stale or out of order")
+            .response(Some(&request.id));
     }
     if server.seen_request_ids.len() >= MAX_REQUESTS {
         return RequestError::state("request ID budget is exhausted").response(Some(&request.id));

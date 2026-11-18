@@ -521,10 +521,10 @@ impl ChildVtModel {
         }
         let mut spans = Vec::new();
         for column in start..end.min(self.columns()) {
-            if let Some(head) = self.span_start(row, column) {
-                if !spans.contains(&head) {
-                    spans.push(head);
-                }
+            if let Some(head) = self.span_start(row, column)
+                && !spans.contains(&head)
+            {
+                spans.push(head);
             }
         }
         let columns = self.columns();

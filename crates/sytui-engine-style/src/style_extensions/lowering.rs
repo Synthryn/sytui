@@ -44,13 +44,14 @@ impl StyleExtensionRegistry {
         };
         let value =
             definition.value.clone().or(captured).or_else(|| definition.values.first().cloned());
-        if let Some(value) = &value {
-            if !definition.values.is_empty() && definition.values.binary_search(value).is_err() {
-                return Err(StyleExtensionError::invalid(
-                    StyleExtensionErrorKind::InvalidValue,
-                    format!("custom utility value {value:?} is outside its declared vocabulary"),
-                ));
-            }
+        if let Some(value) = &value
+            && !definition.values.is_empty()
+            && definition.values.binary_search(value).is_err()
+        {
+            return Err(StyleExtensionError::invalid(
+                StyleExtensionErrorKind::InvalidValue,
+                format!("custom utility value {value:?} is outside its declared vocabulary"),
+            ));
         }
         Ok(Some(ResolvedStyleUtility { property, value, expansion: definition.expansion.clone() }))
     }

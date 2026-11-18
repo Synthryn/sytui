@@ -95,12 +95,10 @@ impl EngineState {
                 }
                 at = self.nodes.get(&ancestor).and_then(|n| n.parent);
             }
-            if flags[2] {
-                if let Some(evidence) = next.get_mut(&owner) {
-                    evidence
-                        .set_state(ConditionState::FocusWithin, true)
-                        .map_err(condition_error)?;
-                }
+            if flags[2]
+                && let Some(evidence) = next.get_mut(&owner)
+            {
+                evidence.set_state(ConditionState::FocusWithin, true).map_err(condition_error)?;
             }
         }
         for (node, evidence) in &next {

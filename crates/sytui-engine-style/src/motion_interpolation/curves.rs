@@ -151,10 +151,9 @@ pub fn interpolate_style_value(
         StyleValue::Fraction { denominator: from_denominator, .. },
         StyleValue::Fraction { denominator: to_denominator, .. },
     ) = (from, to)
+        && (*from_denominator == 0 || *to_denominator == 0)
     {
-        if *from_denominator == 0 || *to_denominator == 0 {
-            return Err(MotionInterpolationError::bounds("fraction denominator must be positive"));
-        }
+        return Err(MotionInterpolationError::bounds("fraction denominator must be positive"));
     }
     match (from, to) {
         (StyleValue::Integer(from), StyleValue::Integer(to)) => {

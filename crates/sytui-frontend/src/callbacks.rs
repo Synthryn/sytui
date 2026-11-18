@@ -379,10 +379,10 @@ impl CallbackRegistry {
         let mut state = self.state.borrow_mut();
         ensure_open(&state)?;
         validate_session(state.owner_session, target.session())?;
-        if let Some(previous) = state.targets.get(&target) {
-            if *previous != token {
-                return Err(CallbackRegistryError::TargetAlreadyRegistered(target));
-            }
+        if let Some(previous) = state.targets.get(&target)
+            && *previous != token
+        {
+            return Err(CallbackRegistryError::TargetAlreadyRegistered(target));
         }
         let old_target =
             state.entries.get(&token).ok_or(CallbackRegistryError::StaleToken(token))?.target;
@@ -511,10 +511,10 @@ impl CallbackRegistry {
         }
         if let Some(target) = target {
             validate_session(state.owner_session, target.session())?;
-            if let Some(owner) = state.targets.get(&target) {
-                if *owner != replaces_token {
-                    return Err(CallbackRegistryError::TargetAlreadyRegistered(target));
-                }
+            if let Some(owner) = state.targets.get(&target)
+                && *owner != replaces_token
+            {
+                return Err(CallbackRegistryError::TargetAlreadyRegistered(target));
             }
         }
         let registration = next_registration(&mut state)?;
@@ -586,13 +586,12 @@ impl CallbackRegistry {
     ) -> Result<CallbackHandle, CallbackRegistryError> {
         let mut state = self.state.borrow_mut();
         ensure_open(&state)?;
-        if let Some(token) = requested_token {
-            if state.entries.contains_key(&token)
+        if let Some(token) = requested_token
+            && (state.entries.contains_key(&token)
                 || state.staged.contains_key(&token)
-                || state.in_flight.contains_key(&token)
-            {
-                return Err(CallbackRegistryError::DuplicateToken(token));
-            }
+                || state.in_flight.contains_key(&token))
+        {
+            return Err(CallbackRegistryError::DuplicateToken(token));
         }
         if let Some(target) = target {
             validate_session(state.owner_session, target.session())?;
@@ -640,13 +639,12 @@ impl CallbackRegistry {
             state.staged.insert(token, staged);
             return Err(CallbackRegistryError::StaleToken(replaces_token));
         }
-        if let Some(target) = staged.target {
-            if let Some(previous) = state.targets.get(&target) {
-                if *previous != staged.replaces_token {
-                    state.staged.insert(token, staged);
-                    return Err(CallbackRegistryError::TargetAlreadyRegistered(target));
-                }
-            }
+        if let Some(target) = staged.target
+            && let Some(previous) = state.targets.get(&target)
+            && *previous != staged.replaces_token
+        {
+            state.staged.insert(token, staged);
+            return Err(CallbackRegistryError::TargetAlreadyRegistered(target));
         }
         let old = state
             .entries

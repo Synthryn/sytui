@@ -70,14 +70,13 @@ impl GridPlacementPlanner {
             )));
         }
         let named_areas = named_areas.into_named_areas();
-        if let Some(areas) = named_areas {
-            if areas.row_count() > rows.tracks().len()
-                || areas.column_count() > columns.tracks().len()
-            {
-                return Err(GridPlacementError::invalid(
-                    "grid named-area template is outside resolved grid tracks",
-                ));
-            }
+        if let Some(areas) = named_areas
+            && (areas.row_count() > rows.tracks().len()
+                || areas.column_count() > columns.tracks().len())
+        {
+            return Err(GridPlacementError::invalid(
+                "grid named-area template is outside resolved grid tracks",
+            ));
         }
 
         let mut state = PlacementState::new(rows, columns, self.limits.max_dimension)?;

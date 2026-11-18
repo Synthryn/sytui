@@ -88,10 +88,10 @@ impl NativeInputParser {
             BindingError::invalid_input("native input parser limits are invalid")
                 .with_source(&cause)
         })?;
-        if let Some(route) = options.route_generation {
-            if !parser.begin_route(&route, 0).is_empty() {
-                return Err(BindingError::invalid_input("native input route is invalid"));
-            }
+        if let Some(route) = options.route_generation
+            && !parser.begin_route(&route, 0).is_empty()
+        {
+            return Err(BindingError::invalid_input("native input route is invalid"));
         }
         Ok(Self { parser, sequence: 0 })
     }

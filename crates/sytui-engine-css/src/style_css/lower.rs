@@ -75,13 +75,13 @@ fn lower_one(
     declaration: &Declaration<'_>,
 ) -> Result<super::props::Fields, Fail> {
     let tokens = vars.substitute(tokenize(declaration.value)?)?;
-    if let [Tok::Ident(word)] = tokens.as_slice() {
-        if CSS_WIDE.contains(&word.as_str()) {
-            return Err(Fail {
-                reason: Reason::UnsupportedValue,
-                detail: format!("CSS-wide keyword `{word}` has no terminal cascade meaning"),
-            });
-        }
+    if let [Tok::Ident(word)] = tokens.as_slice()
+        && CSS_WIDE.contains(&word.as_str())
+    {
+        return Err(Fail {
+            reason: Reason::UnsupportedValue,
+            detail: format!("CSS-wide keyword `{word}` has no terminal cascade meaning"),
+        });
     }
     lower_property(&declaration.property.to_ascii_lowercase(), &tokens)
 }
@@ -131,9 +131,10 @@ pub fn lower_programs(
             match lower_one(&mut vars, declaration) {
                 Ok(fields) => {
                     for (key, value) in fields {
-                        if let LoweredValue::Filter(list) = &value {
-                            if !list.limited.is_empty() {
-                                set.diagnostics.push(Diagnostic::new(
+                        if let LoweredValue::Filter(list) = &value
+                            && !list.limited.is_empty()
+                        {
+                            set.diagnostics.push(Diagnostic::new(
                                     program.program_id,
                                     declaration.property,
                                     declaration.value,
@@ -143,7 +144,6 @@ pub fn lower_programs(
                                         list.limited.join("() and ")
                                     ),
                                 ));
-                            }
                         }
                         set.declarations.push(LoweredDeclaration {
                             program_id: program.program_id,

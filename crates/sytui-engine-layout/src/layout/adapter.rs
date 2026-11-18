@@ -262,10 +262,11 @@ impl LayoutAdapter {
                 self.limits.max_nodes,
             ));
         }
-        if scroll_intents.is_empty() && !dirty_ids.is_empty() {
-            if let Some(result) = layout_cache.unchanged_result_for_dirty(&request, dirty_ids) {
-                return Ok(result);
-            }
+        if scroll_intents.is_empty()
+            && !dirty_ids.is_empty()
+            && let Some(result) = layout_cache.unchanged_result_for_dirty(&request, dirty_ids)
+        {
+            return Ok(result);
         }
         let requested_scroll_intents = requested_scroll_intent_set(scroll_intents)?;
         let ValidatedDirtyIds {
@@ -281,10 +282,10 @@ impl LayoutAdapter {
             &mut scratch.admitted,
         )?;
         dirty_ids.extend(active_scroll_intents.iter().map(|(id, _)| *id));
-        if dirty_ids.is_empty() {
-            if let Some(result) = layout_cache.no_op_result_for_request(&request, validated_nodes) {
-                return Ok(result);
-            }
+        if dirty_ids.is_empty()
+            && let Some(result) = layout_cache.no_op_result_for_request(&request, validated_nodes)
+        {
+            return Ok(result);
         }
 
         let previous = layout_cache.snapshot.as_ref();

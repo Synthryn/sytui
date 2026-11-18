@@ -143,18 +143,17 @@ pub(super) fn reserve_ir(
         if catalog
             .get(*property)
             .is_some_and(|entry| entry.is_supported() && entry.name() == "background-gradient")
+            && let StyleValue::Gradient(Some(value)) = value
         {
-            if let StyleValue::Gradient(Some(value)) = value {
-                bytes = bytes
-                    .checked_add(
-                        value
-                            .stops()
-                            .len()
-                            .checked_mul(core::mem::size_of::<sytui_protocol::StyleGradientStop>())
-                            .ok_or_else(overflow)?,
-                    )
-                    .ok_or_else(overflow)?;
-            }
+            bytes = bytes
+                .checked_add(
+                    value
+                        .stops()
+                        .len()
+                        .checked_mul(core::mem::size_of::<sytui_protocol::StyleGradientStop>())
+                        .ok_or_else(overflow)?,
+                )
+                .ok_or_else(overflow)?;
         }
     }
     reserve_rich(budget, bytes)

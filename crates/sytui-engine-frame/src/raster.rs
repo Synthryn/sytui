@@ -157,7 +157,7 @@ impl RasterCanvas {
     ///
     /// Returns [`FramePipelineError`] when the input or the current state is rejected.
     pub fn into_surface(self) -> Result<Option<RgbaSurface>, FramePipelineError> {
-        if self.pixmap.data().chunks_exact(4).all(|pixel| pixel[3] == 0) {
+        if self.pixmap.data().as_chunks::<4>().0.iter().all(|pixel| pixel[3] == 0) {
             return Ok(None);
         }
         let mut surface = RgbaSurface::with_origin(
@@ -168,7 +168,7 @@ impl RasterCanvas {
         )
         .map_err(|error| raster_error(error.to_string()))?;
         for (target, source) in
-            surface.data_mut().chunks_exact_mut(4).zip(self.pixmap.pixels().iter())
+            surface.data_mut().as_chunks_mut::<4>().0.iter_mut().zip(self.pixmap.pixels().iter())
         {
             let color = source.demultiply();
             target.copy_from_slice(&[color.red(), color.green(), color.blue(), color.alpha()]);

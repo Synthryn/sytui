@@ -66,7 +66,7 @@ fn label_ink(frame: &CommittedFrame) -> Option<(i32, i32, i32, i32)> {
             .expect("surface resource");
         let destination = placement.destination();
         let width = resource.width() as usize;
-        for (index, pixel) in resource.rgba().chunks_exact(4).enumerate() {
+        for (index, pixel) in resource.rgba().as_chunks::<4>().0.iter().enumerate() {
             // A uniform surface is one pixel the terminal scales: a fill, never a glyph.
             if resource.rgba().len() == 4 || pixel[..3].iter().any(|channel| *channel < 200) {
                 continue;

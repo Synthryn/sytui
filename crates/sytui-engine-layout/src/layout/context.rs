@@ -372,19 +372,19 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
             self.validate_optional_bound(condition.max_columns, "condition maximum columns")?;
             self.validate_optional_bound(condition.min_rows, "condition minimum rows")?;
             self.validate_optional_bound(condition.max_rows, "condition maximum rows")?;
-            if let (Some(minimum), Some(maximum)) = (condition.min_columns, condition.max_columns) {
-                if minimum > maximum {
-                    return Err(LayoutError::invalid(
-                        "condition minimum columns cannot exceed maximum columns",
-                    ));
-                }
+            if let (Some(minimum), Some(maximum)) = (condition.min_columns, condition.max_columns)
+                && minimum > maximum
+            {
+                return Err(LayoutError::invalid(
+                    "condition minimum columns cannot exceed maximum columns",
+                ));
             }
-            if let (Some(minimum), Some(maximum)) = (condition.min_rows, condition.max_rows) {
-                if minimum > maximum {
-                    return Err(LayoutError::invalid(
-                        "condition minimum rows cannot exceed maximum rows",
-                    ));
-                }
+            if let (Some(minimum), Some(maximum)) = (condition.min_rows, condition.max_rows)
+                && minimum > maximum
+            {
+                return Err(LayoutError::invalid(
+                    "condition minimum rows cannot exceed maximum rows",
+                ));
             }
         }
         Ok(())
@@ -471,12 +471,12 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
         if let Some(value) = maximum {
             self.validate_dimension(value, "maximum dimension")?;
         }
-        if let (Some(minimum), Some(maximum)) = (minimum, maximum) {
-            if minimum > maximum {
-                return Err(LayoutError::invalid_owned(format!(
-                    "minimum {axis} cannot exceed maximum {axis}"
-                )));
-            }
+        if let (Some(minimum), Some(maximum)) = (minimum, maximum)
+            && minimum > maximum
+        {
+            return Err(LayoutError::invalid_owned(format!(
+                "minimum {axis} cannot exceed maximum {axis}"
+            )));
         }
         Ok(())
     }

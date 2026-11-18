@@ -185,7 +185,11 @@ fn cell_color(
         return None;
     }
     for y in top..bottom {
-        if !pixels(y, left, right)?.chunks_exact(4).all(|pixel| pixel == [red, green, blue, alpha])
+        if !pixels(y, left, right)?
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .all(|pixel| *pixel == [red, green, blue, alpha])
         {
             return None;
         }

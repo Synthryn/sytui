@@ -453,17 +453,17 @@ impl Lowering<'_> {
             }
             PaintNode::NativeTextAnchor(anchor) => self.text(anchor, scope)?,
             PaintNode::Path(path) => {
-                if !self.raster_orders.contains(&order) {
-                    if let Some(alt) = &path.alt {
-                        let (bounds, summary) = self
-                            .sidecar
-                            .icon_cells
-                            .get(&order)
-                            .map_or((path.bounds, alt.as_str()), |(bounds, glyph)| {
-                                (*bounds, glyph.as_deref().unwrap_or(alt))
-                            });
-                        self.summary(order, z_index, scope, bounds, summary, TextStyle::default())?;
-                    }
+                if !self.raster_orders.contains(&order)
+                    && let Some(alt) = &path.alt
+                {
+                    let (bounds, summary) = self
+                        .sidecar
+                        .icon_cells
+                        .get(&order)
+                        .map_or((path.bounds, alt.as_str()), |(bounds, glyph)| {
+                            (*bounds, glyph.as_deref().unwrap_or(alt))
+                        });
+                    self.summary(order, z_index, scope, bounds, summary, TextStyle::default())?;
                 }
             }
             PaintNode::Custom(custom) => self.custom(order, z_index, scope, custom)?,
@@ -546,10 +546,10 @@ impl Lowering<'_> {
             }
         };
         border.set_ascii(ascii);
-        if let Some(radii) = radii {
-            if !border.has_radii() {
-                border.set_radii(radii);
-            }
+        if let Some(radii) = radii
+            && !border.has_radii()
+        {
+            border.set_radii(radii);
         }
         Ok(Some(border))
     }

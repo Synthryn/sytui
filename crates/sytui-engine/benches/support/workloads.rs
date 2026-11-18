@@ -233,7 +233,7 @@ impl Transcript {
     pub(crate) fn stream_tick(&mut self) -> Vec<Mutation> {
         self.ticks += 1;
         let mut ops = Vec::new();
-        if self.ticks % LINE_TICKS == 0 {
+        if self.ticks.is_multiple_of(LINE_TICKS) {
             self.stream_text = String::new();
             self.stream_node =
                 label(&mut ops, &mut self.ids, self.last_block, &self.stream_text, &[]);

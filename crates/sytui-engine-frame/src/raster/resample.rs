@@ -90,9 +90,11 @@ pub(super) fn resample(source: &Source<'_>, width: usize, height: usize) -> Opti
     for (row, out_row) in across.chunks_exact_mut(width * 4).enumerate() {
         let start = ((crop_y + row) * source.width + crop_x) * 4;
         let line = source.rgba.get(start..start + crop_width * 4)?;
-        for (taps, out) in horizontal.iter().zip(out_row.chunks_exact_mut(4)) {
+        for (taps, out) in horizontal.iter().zip(out_row.as_chunks_mut::<4>().0) {
             let mut sum = [0.0_f32; 4];
-            for (weight, pixel) in taps.weights.iter().zip(line[taps.first * 4..].chunks_exact(4)) {
+            for (weight, pixel) in
+                taps.weights.iter().zip(line[taps.first * 4..].as_chunks::<4>().0)
+            {
                 let alpha = f32::from(pixel[3]) / 255.0;
                 sum[0] += weight * f32::from(pixel[0]) / 255.0 * alpha;
                 sum[1] += weight * f32::from(pixel[1]) / 255.0 * alpha;
@@ -105,7 +107,7 @@ pub(super) fn resample(source: &Source<'_>, width: usize, height: usize) -> Opti
     let vertical = taps(crop_height, height);
     let mut pixmap = Pixmap::new(u32::try_from(width).ok()?, u32::try_from(height).ok()?)?;
     for (taps, out_row) in vertical.iter().zip(pixmap.data_mut().chunks_exact_mut(width * 4)) {
-        for (column, out) in out_row.chunks_exact_mut(4).enumerate() {
+        for (column, out) in out_row.as_chunks_mut::<4>().0.iter_mut().enumerate() {
             let mut sum = [0.0_f32; 4];
             for (offset, weight) in taps.weights.iter().enumerate() {
                 let at = ((taps.first + offset) * width + column) * 4;
@@ -161,7 +163,7 @@ mod tests {
         for (width, height) in [(9, 5), (37, 23), (90, 61)] {
             let pixmap = resample(&whole(&rgba, 37, 23), width, height).unwrap();
             assert!(
-                pixmap.data().chunks_exact(4).all(|pixel| pixel == [200, 100, 50, 255]),
+                pixmap.data().as_chunks::<4>().0.iter().all(|pixel| *pixel == [200, 100, 50, 255]),
                 "{width}x{height}"
             );
         }
@@ -179,7 +181,8 @@ mod tests {
             }
         }
         let pixmap = resample(&whole(&rgba, 64, 64), 16, 16).unwrap();
-        let (mean, deviation) = mean_and_deviation(pixmap.data().chunks_exact(4).map(|p| p[0]));
+        let (mean, deviation) =
+            mean_and_deviation(pixmap.data().as_chunks::<4>().0.iter().map(|p| p[0]));
         assert!((mean - 127.5).abs() <= 1.0, "mean {mean}");
         assert!(deviation <= 1.5, "deviation {deviation}");
     }
@@ -195,13 +198,14 @@ mod tests {
             }
         }
         let pixmap = resample(&whole(&rgba, 32, 16), 8, 4).unwrap();
-        for pixel in pixmap.data().chunks_exact(4) {
+        for pixel in pixmap.data().as_chunks::<4>().0 {
             assert!(pixel[0] <= pixel[3] && pixel[1] <= pixel[3] && pixel[2] <= pixel[3]);
             if pixel[3] > 0 {
                 assert_eq!(pixel[0], pixel[3], "colour follows coverage: {pixel:?}");
             }
         }
-        let alphas: Vec<u8> = pixmap.data().chunks_exact(4).take(8).map(|p| p[3]).collect();
+        let alphas: Vec<u8> =
+            pixmap.data().as_chunks::<4>().0.iter().take(8).map(|p| p[3]).collect();
         assert_eq!(alphas.first(), Some(&255));
         assert_eq!(alphas.last(), Some(&0));
     }
@@ -215,7 +219,7 @@ mod tests {
             })
             .collect();
         let pixmap = resample(&whole(&rgba, 16, 1), 64, 1).unwrap();
-        let ramp: Vec<u8> = pixmap.data().chunks_exact(4).map(|p| p[0]).collect();
+        let ramp: Vec<u8> = pixmap.data().as_chunks::<4>().0.iter().map(|p| p[0]).collect();
         assert!(ramp.iter().all(|value| (10..=180).contains(value)), "{ramp:?}");
         assert!(ramp.windows(2).all(|pair| pair[0] <= pair[1] + 1), "{ramp:?}");
     }
@@ -231,7 +235,7 @@ mod tests {
         }
         let source = Source { rgba: &rgba, width: 16, height: 8, crop: (8, 0, 8, 8) };
         let pixmap = resample(&source, 4, 4).unwrap();
-        assert!(pixmap.data().chunks_exact(4).all(|pixel| pixel == [0, 0, 255, 255]));
+        assert!(pixmap.data().as_chunks::<4>().0.iter().all(|pixel| *pixel == [0, 0, 255, 255]));
     }
 
     #[test]

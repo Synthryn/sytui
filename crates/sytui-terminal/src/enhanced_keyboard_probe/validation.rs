@@ -213,17 +213,14 @@ impl ProbeEventSink for EnhancedKeyboardProbe {
     }
 
     fn probe_input(&mut self, record: &TerminalInputEvent) {
-        if let Some(token) = self.token {
-            if same_generation(record, &self.generation) {
-                if let InputEvent::Reply { kind, command, payload } = &record.event {
-                    if *kind == InputReplyKind::Csi && command == "u" {
-                        self.pending_reply = Some(PendingKeyboardReply {
-                            token,
-                            reply: parse_keyboard_probe_payload(payload),
-                        });
-                    }
-                }
-            }
+        if let Some(token) = self.token
+            && same_generation(record, &self.generation)
+            && let InputEvent::Reply { kind, command, payload } = &record.event
+            && *kind == InputReplyKind::Csi
+            && command == "u"
+        {
+            self.pending_reply =
+                Some(PendingKeyboardReply { token, reply: parse_keyboard_probe_payload(payload) });
         }
         if same_generation(record, &self.generation)
             && matches!(record.event, InputEvent::Error(_) | InputEvent::Eof)

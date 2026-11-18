@@ -73,15 +73,14 @@ impl NativeSession {
             return Err(BindingError::invalid_state("native session is already disposed"));
         }
         #[cfg(feature = "standalone")]
-        if let Ok(transaction) = transaction.parse::<u64>() {
-            if let Some(timestamp) = state
+        if let Ok(transaction) = transaction.parse::<u64>()
+            && let Some(timestamp) = state
                 .worker_completion_receipts
                 .get(&transaction)
                 .filter(|state| state.ready_signaled)
                 .and_then(|state| state.ready_publication_micros)
-            {
-                return Ok(Some(timestamp));
-            }
+        {
+            return Ok(Some(timestamp));
         }
         Ok(state.completed.iter().find_map(|completion| match completion {
             CompletedCommit::Event { event, .. } if event.transaction == transaction => {

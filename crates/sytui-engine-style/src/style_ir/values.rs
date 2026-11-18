@@ -60,9 +60,10 @@ impl StyleBorder {
 }
 
 /// Intent for applying alpha to a style's paint.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Default)]
 pub enum OpacityIntent {
     /// Paint is fully opaque.
+    #[default]
     Opaque,
     /// Paint is fully transparent.
     Transparent,
@@ -70,12 +71,6 @@ pub enum OpacityIntent {
     Alpha(u8),
     /// Alpha applies to the composed group.
     Group(u8),
-}
-
-impl Default for OpacityIntent {
-    fn default() -> Self {
-        Self::Opaque
-    }
 }
 
 impl OpacityIntent {
@@ -155,18 +150,13 @@ pub enum CellShadowFallback {
 }
 
 /// Cell-safe representation of a style opacity intent.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Default)]
 pub enum CellOpacityFallback {
     /// No alpha work is required.
+    #[default]
     Opaque,
     /// The lowerer must preblend against the cell backdrop.
     Preblend(u8),
-}
-
-impl Default for CellOpacityFallback {
-    fn default() -> Self {
-        Self::Opaque
-    }
 }
 
 /// Direction of a linear gradient, as CSS `linear-gradient` defines it.

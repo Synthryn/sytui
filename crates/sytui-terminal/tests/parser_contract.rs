@@ -27,8 +27,8 @@ fn parser_preserves_split_utf8_and_escape_sequences() {
     let mut parser = Parser::new();
     let mut performer = RecordingPerformer::default();
 
-    parser.advance(&mut performer, "é\x1b[1;5D"[..2].as_bytes());
-    parser.advance(&mut performer, "é\x1b[1;5D"[2..].as_bytes());
+    parser.advance(&mut performer, &"é\x1b[1;5D".as_bytes()[..2]);
+    parser.advance(&mut performer, &"é\x1b[1;5D".as_bytes()[2..]);
 
     assert_eq!(performer.printed, "é");
     assert_eq!(performer.csi, vec![(vec![vec![1], vec![5]], 'D')]);

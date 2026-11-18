@@ -48,10 +48,10 @@ pub(super) fn family_key(body: &str) -> u32 {
 
 fn canonical_parts(body: &str) -> (&str, &str) {
     for &(alias, target) in ALIASES {
-        if let Some(suffix) = body.strip_prefix(alias) {
-            if suffix.is_empty() || suffix.starts_with('-') {
-                return (target, suffix);
-            }
+        if let Some(suffix) = body.strip_prefix(alias)
+            && (suffix.is_empty() || suffix.starts_with('-'))
+        {
+            return (target, suffix);
         }
     }
     (body, "")

@@ -187,10 +187,10 @@ pub fn reserve_rich(
     budget: &mut Option<&mut dyn RichStyleBudget>,
     bytes: usize,
 ) -> EngineResult<()> {
-    if bytes != 0 {
-        if let Some(owner) = budget {
-            owner.reserve(bytes)?;
-        }
+    if bytes != 0
+        && let Some(owner) = budget
+    {
+        owner.reserve(bytes)?;
     }
     Ok(())
 }
@@ -202,10 +202,10 @@ pub fn release_rich(
     budget: &mut Option<&mut dyn RichStyleBudget>,
     bytes: usize,
 ) -> EngineResult<()> {
-    if bytes != 0 {
-        if let Some(owner) = budget {
-            owner.release_after_drop(bytes)?;
-        }
+    if bytes != 0
+        && let Some(owner) = budget
+    {
+        owner.release_after_drop(bytes)?;
     }
     Ok(())
 }

@@ -66,7 +66,7 @@ fn resize_rechecks_predicates_and_reports_only_affected_consumer() {
     let runtime = ContainerQueryRuntime::new();
     let container = ContainerQueryContainer::new(ContainerIdentity::new(1, 1));
     let first = runtime
-        .evaluate(&wide, &[container.clone()], std::slice::from_ref(&query), 1)
+        .evaluate(&wide, std::slice::from_ref(&container), std::slice::from_ref(&query), 1)
         .expect("wide query should evaluate");
     let second = runtime
         .evaluate(&narrow, &[container], std::slice::from_ref(&query), 1)

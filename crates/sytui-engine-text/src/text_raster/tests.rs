@@ -11,7 +11,7 @@ fn shape(system: &mut FontSystem, text: &str, request: &FontRequest, size: f32) 
 }
 
 fn ink(image: &RasterText) -> u64 {
-    image.rgba.chunks_exact(4).map(|px| u64::from(px[3])).sum()
+    image.rgba.as_chunks::<4>().0.iter().map(|px| u64::from(px[3])).sum()
 }
 
 struct Case {
@@ -269,7 +269,7 @@ fn image_covers_ink_overhang_and_layout_box() {
             >= i64::saturating_from((shaped.ascent() + shaped.descent()).floor())
     );
     // Premultiplied invariant: no channel exceeds alpha.
-    assert!(image.rgba.chunks_exact(4).all(|px| px[..3].iter().all(|c| *c <= px[3])));
+    assert!(image.rgba.as_chunks::<4>().0.iter().all(|px| px[..3].iter().all(|c| *c <= px[3])));
     assert!(rasterize(&mut GlyphAtlas::default(), &shaped, [0, 0, 0, 255], 0.0).is_none());
 }
 
@@ -316,7 +316,7 @@ fn ltr_paragraph_keeps_latin_in_place_and_reverses_the_arabic_run() {
     assert!((def.1 - shaped.advance()).abs() < 0.01);
     // Inside the Arabic word the logical start is on the right.
     let mut letters = WORD.char_indices().map(|(i, c)| span(&shaped, &WORD[i..i + c.len_utf8()]));
-    let (first, last) = (letters.next().expect("first"), letters.last().expect("last"));
+    let (first, last) = (letters.next().expect("first"), letters.next_back().expect("last"));
     assert!(first.0 > last.0, "first letter {first:?} right of last {last:?}");
     assert!((first.1 - word.1).abs() < 0.01);
     // Caret edges of the whole line follow the LTR paragraph.
@@ -338,7 +338,7 @@ fn rtl_paragraph_starts_at_the_right_edge_with_latin_to_its_left() {
     assert!(abc.1 < word.0);
     assert!(abc.0.abs() < 0.01);
     let mut letters = "abc".char_indices().map(|(i, _)| span(&shaped, &"abc"[i..=i]));
-    let (a, c) = (letters.next().expect("a"), letters.last().expect("c"));
+    let (a, c) = (letters.next().expect("a"), letters.next_back().expect("c"));
     assert!(a.0 < c.0);
     // Caret edges of the whole line follow the RTL paragraph.
     assert!((shaped.caret_x(0).expect("start") - width).abs() < 0.01);
@@ -448,14 +448,18 @@ fn emoji_render_in_their_own_colors_whatever_the_text_color() {
     // and the rocket flame carry R and G high with B low) are present.
     let yellow = blue
         .rgba
-        .chunks_exact(4)
+        .as_chunks::<4>()
+        .0
+        .iter()
         .filter(|px| px[3] == 255 && px[0] > 200 && px[1] > 150 && px[2] < 90)
         .count();
     assert!(yellow > 100, "yellow emoji pixels: {yellow}");
     // And not a single-color silhouette: many distinct opaque colors.
     let distinct: std::collections::HashSet<[u8; 3]> = blue
         .rgba
-        .chunks_exact(4)
+        .as_chunks::<4>()
+        .0
+        .iter()
         .filter(|px| px[3] == 255)
         .map(|px| [px[0], px[1], px[2]])
         .collect();
@@ -470,7 +474,7 @@ fn text_alpha_is_the_opacity_of_a_color_glyph() {
     let full = rasterize(&mut atlas, &shaped, [255, 255, 255, 255], 2.0).expect("opaque");
     let half = rasterize(&mut atlas, &shaped, [255, 255, 255, 128], 2.0).expect("translucent");
     assert_eq!(full.rgba.len(), half.rgba.len());
-    for (a, b) in full.rgba.chunks_exact(4).zip(half.rgba.chunks_exact(4)) {
+    for (a, b) in full.rgba.as_chunks::<4>().0.iter().zip(half.rgba.as_chunks::<4>().0.iter()) {
         // Premultiplied: every channel scales by 128/255.
         for channel in 0..4 {
             let expected = (u32::from(a[channel]) * 128 + 127) / 255;
@@ -511,7 +515,9 @@ fn emoji_presentation_selector_draws_a_red_heart_whatever_the_text_color() {
         rasterize(&mut GlyphAtlas::default(), &shaped, [0, 0, 255, 255], 2.0).expect("raster");
     let red = image
         .rgba
-        .chunks_exact(4)
+        .as_chunks::<4>()
+        .0
+        .iter()
         .filter(|px| px[3] == 255 && px[0] > 180 && px[1] < 100 && px[2] < 100)
         .count();
     assert!(red > 100, "red heart pixels: {red}");
@@ -547,7 +553,7 @@ fn colr_v0_layers_paint_with_their_cpal_colors() {
     assert_eq!(pixel(&image, 0, -7)[3], 0, "left of the layers");
     assert_eq!(pixel(&image, 6, 3)[3], 0, "below the baseline");
     // The text color is not used: no green anywhere.
-    assert!(image.rgba.chunks_exact(4).all(|px| px[1] == 0));
+    assert!(image.rgba.as_chunks::<4>().0.iter().all(|px| px[1] == 0));
 }
 
 #[test]

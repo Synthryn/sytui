@@ -229,10 +229,11 @@ impl EngineState {
             .collect();
         let mut measured = BTreeMap::new();
         for placement in &result.placements {
-            if containers.contains(&placement.id) && !placement.is_overlay {
-                if let Ok(node) = NodeId::new(placement.id) {
-                    measured.insert(node, placement.content_rect.width);
-                }
+            if containers.contains(&placement.id)
+                && !placement.is_overlay
+                && let Ok(node) = NodeId::new(placement.id)
+            {
+                measured.insert(node, placement.content_rect.width);
             }
         }
         if measured == self.program_eval.container_fed {
@@ -257,10 +258,10 @@ impl EngineState {
         self.render_cache.clear();
         let revision = self.next_revision()?;
         for ((node_id, generation), flags) in pending_dirty {
-            if let Some(node) = self.node_mut(&node_id) {
-                if node.handle.generation() == generation {
-                    node.dirty.mark(flags, revision);
-                }
+            if let Some(node) = self.node_mut(&node_id)
+                && node.handle.generation() == generation
+            {
+                node.dirty.mark(flags, revision);
             }
         }
         self.revision = revision;

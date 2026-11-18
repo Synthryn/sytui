@@ -303,7 +303,10 @@ fn pinned_cross_language_canvas_bytes_are_encoded_and_decoded() {
         .map(|i| u8::from_str_radix(&hex[i..i + 2], 16).expect("hex"))
         .collect();
     let shape = Path::new(PaintRect::new(0, 0, 8, 8), vec![C::MoveTo(-256, 128)]);
-    assert_eq!(sytui_engine::canvas_path::encode(&[shape.clone()]).expect("encode"), bytes);
+    assert_eq!(
+        sytui_engine::canvas_path::encode(std::slice::from_ref(&shape)).expect("encode"),
+        bytes
+    );
     assert_eq!(
         sytui_engine::canvas_path::decode(&bytes, shape.bounds).expect("decode"),
         vec![shape]
@@ -317,7 +320,11 @@ fn foreground(color: &str) -> Mutation {
     }
 }
 fn inked(frame: &sytui_engine::CommittedFrame) -> bool {
-    frame.graphics().resources().iter().any(|r| r.rgba().chunks_exact(4).any(|p| p[3] != 0))
+    frame
+        .graphics()
+        .resources()
+        .iter()
+        .any(|r| r.rgba().as_chunks::<4>().0.iter().any(|p| p[3] != 0))
 }
 #[test]
 fn icon_without_a_drawable_foreground_stays_on_cells_and_an_rgb_one_is_raster_owned() {

@@ -306,10 +306,10 @@ impl EngineState {
             // Precedence: the node's own declarations (the evaluator's environment), the
             // nearest ancestor's, the theme scope, then the `@property` initial value.
             let lookup = |name: &str| -> Option<String> {
-                if !isolated.contains(name) {
-                    if let Some(value) = self.inherited_custom_property(node_id, name) {
-                        return Some(value);
-                    }
+                if !isolated.contains(name)
+                    && let Some(value) = self.inherited_custom_property(node_id, name)
+                {
+                    return Some(value);
                 }
                 let resolution = scopes.resolve_variable(scope, name).ok()?;
                 reads.borrow_mut().extend(resolution.reads);

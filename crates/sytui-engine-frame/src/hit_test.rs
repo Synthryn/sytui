@@ -24,9 +24,10 @@ impl ScrollOffset {
 }
 
 /// The visual layer used to resolve overlapping hit regions.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Default)]
 pub enum VisualLayer {
     /// Ordinary application content.
+    #[default]
     Content,
     /// Persistent chrome above content.
     Chrome,
@@ -49,12 +50,6 @@ impl VisualLayer {
             Self::Modal => 3,
             Self::System => 4,
         }
-    }
-}
-
-impl Default for VisualLayer {
-    fn default() -> Self {
-        Self::Content
     }
 }
 
@@ -552,38 +547,38 @@ impl HitTestIndex {
         column: i64,
         row: i64,
     ) -> EngineResult<Option<HitTestResult>> {
-        if pointer_id != 0 {
-            if let Some(target) = self.captured(pointer_id) {
-                let mut selected = None;
-                for region in self
-                    .regions
-                    .iter()
-                    .filter(|region| region.target == target && self.region_allowed(region))
-                {
-                    let Ok(visible_rect) = visible_rect(region) else {
-                        continue;
-                    };
-                    if !has_queryable_area(visible_rect) {
-                        continue;
-                    }
-                    let candidate = HitTestResult {
-                        target: region.target,
-                        owner: region.owner,
-                        column,
-                        row,
-                        visible_rect,
-                        layer: region.layer,
-                        paint_order: region.paint_order,
-                        captured: true,
-                        actionable: region.actionable,
-                    };
-                    if selected.as_ref().is_none_or(|current| is_higher(&candidate, current)) {
-                        selected = Some(candidate);
-                    }
+        if pointer_id != 0
+            && let Some(target) = self.captured(pointer_id)
+        {
+            let mut selected = None;
+            for region in self
+                .regions
+                .iter()
+                .filter(|region| region.target == target && self.region_allowed(region))
+            {
+                let Ok(visible_rect) = visible_rect(region) else {
+                    continue;
+                };
+                if !has_queryable_area(visible_rect) {
+                    continue;
                 }
-                if selected.is_some() {
-                    return Ok(selected);
+                let candidate = HitTestResult {
+                    target: region.target,
+                    owner: region.owner,
+                    column,
+                    row,
+                    visible_rect,
+                    layer: region.layer,
+                    paint_order: region.paint_order,
+                    captured: true,
+                    actionable: region.actionable,
+                };
+                if selected.as_ref().is_none_or(|current| is_higher(&candidate, current)) {
+                    selected = Some(candidate);
                 }
+            }
+            if selected.is_some() {
+                return Ok(selected);
             }
         }
         self.hit_test(column, row)

@@ -104,10 +104,10 @@ impl PaintList {
             &mut self.custom_authorities,
         )?;
         for (identity, generation) in &resources {
-            if let Some(active) = self.resources.get(identity) {
-                if active != generation {
-                    return Err(PaintError::resource("resource generation is stale"));
-                }
+            if let Some(active) = self.resources.get(identity)
+                && active != generation
+            {
+                return Err(PaintError::resource("resource generation is stale"));
             }
         }
         self.effective_bounds =

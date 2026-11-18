@@ -731,10 +731,10 @@ impl<'a> Projector<'a> {
                     .zip(self.emphasis)
                     .filter_map(|(w, on)| on.then_some(w))
                     .collect();
-            if !words.is_empty() {
-                if let Some(value) = text(words.join(" ")) {
-                    out.styles.insert("emphasis".to_owned(), value);
-                }
+            if !words.is_empty()
+                && let Some(value) = text(words.join(" "))
+            {
+                out.styles.insert("emphasis".to_owned(), value);
             }
         }
         self.out

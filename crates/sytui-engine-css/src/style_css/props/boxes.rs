@@ -101,9 +101,8 @@ pub(super) const BORDER_STYLES: &[(&str, &str)] = &[
 
 fn side_value(family: Family, tokens: &[Tok]) -> Res<LoweredValue> {
     Ok(match family {
-        Family::Margin => LoweredValue::Length(parse_length(tokens, SIGNED_AUTO)?),
+        Family::Margin | Family::Inset => LoweredValue::Length(parse_length(tokens, SIGNED_AUTO)?),
         Family::Padding => LoweredValue::Length(parse_length(tokens, UNSIGNED)?),
-        Family::Inset => LoweredValue::Length(parse_length(tokens, SIGNED_AUTO)?),
         Family::BorderWidth => LoweredValue::Length(border_width_value(tokens)?),
         Family::BorderStyle => LoweredValue::Keyword(keyword(tokens, BORDER_STYLES)?),
         Family::BorderColor => LoweredValue::Color(parse_color(tokens)?),

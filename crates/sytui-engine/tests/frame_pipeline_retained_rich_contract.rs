@@ -467,7 +467,7 @@ fn retained_rich_paint_without_text_reaches_bounded_raster_and_stable_cells() {
             .graphics()
             .resources()
             .iter()
-            .flat_map(|resource| resource.rgba().chunks_exact(4))
+            .flat_map(|resource| resource.rgba().as_chunks::<4>().0)
             .any(|pixel| pixel[3] != 0)
     );
     assert!(!frame.graphics().damage().is_empty());

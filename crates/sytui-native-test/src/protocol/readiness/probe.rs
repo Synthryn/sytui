@@ -162,14 +162,13 @@ impl ReadinessProbe {
             receipt.drain_event_count = receipt.drain_event_count.saturating_add(1);
             receipt.drain_decode_count =
                 receipt.drain_decode_count.saturating_add(u64::from(decoded_events > 0));
-            if receipt.worker_ready_publication_micros.is_none() {
-                if let Some((_, publication_micros)) = publication_micros
+            if receipt.worker_ready_publication_micros.is_none()
+                && let Some((_, publication_micros)) = publication_micros
                     .iter()
                     .find(|(transaction, _)| transaction == &event.transaction)
-                {
-                    receipt.worker_ready_publication_micros =
-                        clock.interval_micros(receipt.submitted_at_micros, *publication_micros);
-                }
+            {
+                receipt.worker_ready_publication_micros =
+                    clock.interval_micros(receipt.submitted_at_micros, *publication_micros);
             }
             if receipt.worker_completion.is_none() {
                 receipt.worker_completion = worker_completions

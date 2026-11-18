@@ -385,10 +385,10 @@ pub(super) fn evaluate(tokens: &[Tok]) -> Res<Calc> {
     }
     if let Calc::Len(expr) = &value {
         check_expr(expr, true)?;
-    } else if let Calc::Num(number) = value {
-        if number.is_nan() {
-            return invalid("calc() produced NaN");
-        }
+    } else if let Calc::Num(number) = value
+        && number.is_nan()
+    {
+        return invalid("calc() produced NaN");
     }
     Ok(value)
 }

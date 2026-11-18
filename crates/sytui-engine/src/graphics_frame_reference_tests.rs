@@ -475,7 +475,7 @@ fn reference_scene_builds_one_plan_and_forced_cell_artifacts() {
     let resource = GraphicsFrameResource::from_surface(image, &raster).expect("raster resource");
     assert_eq!(resource.byte_len(), 16 * 8 * RGBA_BYTES_PER_PIXEL);
     assert_eq!(resource.rgba(), raster.data());
-    assert!(raster.data().chunks_exact(4).any(|pixel| pixel[3] != 0));
+    assert!(raster.data().as_chunks::<4>().0.iter().any(|pixel| pixel[3] != 0));
     let samples = [
         raster.pixel(0, 0),
         raster.pixel(1, 1),

@@ -148,10 +148,10 @@ impl EngineState {
     pub(crate) fn validate_cell_fallbacks(&self) -> Result<(), EngineError> {
         let index = self.cell_fallback_index();
         for node in self.nodes.values() {
-            if let Some(marker) = node.properties.get(CELL_FALLBACK) {
-                if !matches!(marker, PropertyValue::Bool(_)) {
-                    return Err(EngineError::invalid_input("cellFallback must be boolean"));
-                }
+            if let Some(marker) = node.properties.get(CELL_FALLBACK)
+                && !matches!(marker, PropertyValue::Bool(_))
+            {
+                return Err(EngineError::invalid_input("cellFallback must be boolean"));
             }
             if is_cell_fallback(&node.properties) {
                 if node.kind != NodeKind::View || node.parent.is_none() {

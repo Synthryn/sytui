@@ -499,14 +499,14 @@ impl StyleRelationshipIndex {
         let mut targets = BTreeSet::new();
         if let Some(keys) = self.source_keys.get(&source.id) {
             for key in keys {
-                if kind.is_none_or(|expected| expected == key.kind) {
-                    if let Some(values) = self.reverse.get(key) {
-                        targets.extend(
-                            values.iter().filter_map(|target| {
-                                self.nodes.get(target).map(|entry| entry.handle)
-                            }),
-                        );
-                    }
+                if kind.is_none_or(|expected| expected == key.kind)
+                    && let Some(values) = self.reverse.get(key)
+                {
+                    targets.extend(
+                        values
+                            .iter()
+                            .filter_map(|target| self.nodes.get(target).map(|entry| entry.handle)),
+                    );
                 }
             }
         }

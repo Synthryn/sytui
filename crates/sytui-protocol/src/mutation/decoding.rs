@@ -395,7 +395,7 @@ pub(super) fn scan_operation(
     let mut rich_wire_bytes = 0;
     let mut media_bytes = 0;
     let text_bytes = match tag {
-        MUTATION_TAG_CREATE_ROOT => {
+        MUTATION_TAG_CREATE_ROOT | MUTATION_TAG_DELETE => {
             scan_handle(bytes, cursor)?;
             0
         }
@@ -417,17 +417,13 @@ pub(super) fn scan_operation(
             scan_handle(bytes, cursor)?;
             scan_text(bytes, cursor, maximum_text_bytes)?
         }
-        MUTATION_TAG_SET_TEXT => {
+        MUTATION_TAG_SET_TEXT | MUTATION_TAG_SET_STYLE_CLASSES => {
             scan_handle(bytes, cursor)?;
             scan_text(bytes, cursor, maximum_text_bytes)?
         }
         MUTATION_TAG_CALLBACK_TOKEN => {
             scan_handle(bytes, cursor)?;
             CallbackToken::new(read_u64(bytes, cursor)?)?;
-            0
-        }
-        MUTATION_TAG_DELETE => {
-            scan_handle(bytes, cursor)?;
             0
         }
         MUTATION_TAG_INSERT_BEFORE => {
@@ -481,10 +477,6 @@ pub(super) fn scan_operation(
             let parameter = read_style_parameter_id(bytes, cursor)?;
             parameter.validate()?;
             scan_style_parameter_value(bytes, cursor, maximum_text_bytes, revision)?
-        }
-        MUTATION_TAG_SET_STYLE_CLASSES => {
-            scan_handle(bytes, cursor)?;
-            scan_text(bytes, cursor, maximum_text_bytes)?
         }
         MUTATION_TAG_SET_STYLE_AUTHORING => {
             scan_handle(bytes, cursor)?;

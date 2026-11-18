@@ -53,18 +53,16 @@ impl CsiState {
     }
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Default)]
 enum ControlState {
+    #[default]
     Ground,
     Escape,
     Csi(CsiState),
-    String { kind: StringKind, escaped: bool },
-}
-
-impl Default for ControlState {
-    fn default() -> Self {
-        Self::Ground
-    }
+    String {
+        kind: StringKind,
+        escaped: bool,
+    },
 }
 
 /// Terminal controls observed on bytes accepted by the output adapter.

@@ -133,12 +133,12 @@ impl StyleUtilityInterner {
                 ByteSpan::from_ordered(0, source.len()),
             ));
         }
-        if let Some(id) = self.by_source.get(source).copied() {
-            if id.owner == self.owner && id.generation == self.generation {
-                if let Some(parsed) = self.values.get(id.index as usize) {
-                    return Ok(InternedUtilityList { id, parsed: Arc::clone(parsed) });
-                }
-            }
+        if let Some(id) = self.by_source.get(source).copied()
+            && id.owner == self.owner
+            && id.generation == self.generation
+            && let Some(parsed) = self.values.get(id.index as usize)
+        {
+            return Ok(InternedUtilityList { id, parsed: Arc::clone(parsed) });
         }
         if self.values.len() >= self.max_entries {
             return Err(UtilityParseError::new(

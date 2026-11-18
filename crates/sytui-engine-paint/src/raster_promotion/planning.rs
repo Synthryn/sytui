@@ -414,11 +414,11 @@ impl<'a> PlannerAnalysis<'a> {
             return Ok((RasterPromotionMetadata::default(), entry.context));
         }
         let mut reasons = RasterPromotionMetadata::default();
-        if let PaintNode::NativeTextAnchor(anchor) = entry.node {
-            if let Some(explicit) = &anchor.promotion {
-                for reason in explicit.reasons() {
-                    reasons.add_reason(*reason).map_err(paint_error)?;
-                }
+        if let PaintNode::NativeTextAnchor(anchor) = entry.node
+            && let Some(explicit) = &anchor.promotion
+        {
+            for reason in explicit.reasons() {
+                reasons.add_reason(*reason).map_err(paint_error)?;
             }
         }
         let direct_context = entry.context;

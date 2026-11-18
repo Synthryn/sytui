@@ -491,13 +491,13 @@ impl StyleValueCompilation {
         let mut rich = false;
         let mut bytes = 0_usize;
         for declaration in &self.declarations {
-            if let CompiledStyleValue::Static(value) = &declaration.value {
-                if crate::style_value_residency::is_rich(value) {
-                    rich = true;
-                    bytes = bytes
-                        .checked_add(crate::style_value_residency::value_bytes(value, measure)?)?
-                        .checked_add(declaration.provenance.rich_storage_bytes(measure)?)?;
-                }
+            if let CompiledStyleValue::Static(value) = &declaration.value
+                && crate::style_value_residency::is_rich(value)
+            {
+                rich = true;
+                bytes = bytes
+                    .checked_add(crate::style_value_residency::value_bytes(value, measure)?)?
+                    .checked_add(declaration.provenance.rich_storage_bytes(measure)?)?;
             }
         }
         if rich {

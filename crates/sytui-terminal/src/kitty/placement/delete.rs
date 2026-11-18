@@ -439,13 +439,13 @@ impl KittyDeletePlan {
             .filter(|image| image.resource_id() == replacement.id())
             .map(TerminalImageResidency::generation)
             .max();
-        if let Some(current) = current_generation {
-            if replacement.generation() < current {
-                return Err(KittyDeleteError::StaleReplacement {
-                    current,
-                    replacement: replacement.generation(),
-                });
-            }
+        if let Some(current) = current_generation
+            && replacement.generation() < current
+        {
+            return Err(KittyDeleteError::StaleReplacement {
+                current,
+                replacement: replacement.generation(),
+            });
         }
 
         let mut old_images = images

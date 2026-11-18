@@ -287,87 +287,86 @@ impl<'a> StyleValueCompiler<'a> {
         budget: &mut Option<&mut dyn RichStyleBudget>,
     ) -> Result<(), StyleValueCompileError> {
         let body = token.unescaped_body();
-        if let Some(extensions) = self.extensions {
-            if let Some(resolved) = extensions
+        if let Some(extensions) = self.extensions
+            && let Some(resolved) = extensions
                 .resolve_utility(self.catalog, &body)
                 .map_err(|error| extension_error(&error, token.body_span(), None, &body))?
-            {
-                self.validate_variants(token, alias_origin_span)?;
-                if let Some(expansion) = resolved.expansion {
-                    if stack.len() >= crate::MAX_STYLE_EXTENSION_RECURSION
-                        || stack.iter().any(|item| item == &body)
-                    {
-                        return Err(compile_error(
-                            StyleValueCompileErrorKind::ExtensionCycle,
-                            token.body_span(),
-                            None,
-                            body,
-                            "custom utility alias graph contains a cycle",
-                        ));
-                    }
-                    // Synthetic expansion variants report at the source alias.
-                    let alias_origin_span = alias_origin_span.unwrap_or(token.span());
-                    stack.push(body);
-                    let parsed = crate::tokenize_utility_list(&expansion).map_err(|error| {
+        {
+            self.validate_variants(token, alias_origin_span)?;
+            if let Some(expansion) = resolved.expansion {
+                if stack.len() >= crate::MAX_STYLE_EXTENSION_RECURSION
+                    || stack.iter().any(|item| item == &body)
+                {
+                    return Err(compile_error(
+                        StyleValueCompileErrorKind::ExtensionCycle,
+                        token.body_span(),
+                        None,
+                        body,
+                        "custom utility alias graph contains a cycle",
+                    ));
+                }
+                // Synthetic expansion variants report at the source alias.
+                let alias_origin_span = alias_origin_span.unwrap_or(token.span());
+                stack.push(body);
+                let parsed = crate::tokenize_utility_list(&expansion).map_err(|error| {
+                    compile_error(
+                        StyleValueCompileErrorKind::Tokenizer,
+                        token.body_span(),
+                        None,
+                        expansion.clone(),
+                        error.to_string(),
+                    )
+                })?;
+                for child in parsed.iter() {
+                    let source = prefixed_source(token, child);
+                    let child = crate::parse_utility_token(&source).map_err(|error| {
                         compile_error(
                             StyleValueCompileErrorKind::Tokenizer,
                             token.body_span(),
                             None,
-                            expansion.clone(),
+                            source.clone(),
                             error.to_string(),
                         )
                     })?;
-                    for child in parsed.iter() {
-                        let source = prefixed_source(token, child);
-                        let child = crate::parse_utility_token(&source).map_err(|error| {
-                            compile_error(
-                                StyleValueCompileErrorKind::Tokenizer,
-                                token.body_span(),
-                                None,
-                                source.clone(),
-                                error.to_string(),
-                            )
-                        })?;
-                        self.compile_token_expanded(
-                            &child,
-                            stack,
-                            Some(alias_origin_span),
-                            declarations,
-                            expand_compounds,
-                            budget,
-                        )?;
-                    }
-                    stack.pop();
-                    return Ok(());
+                    self.compile_token_expanded(
+                        &child,
+                        stack,
+                        Some(alias_origin_span),
+                        declarations,
+                        expand_compounds,
+                        budget,
+                    )?;
                 }
-                let property = resolved.property.ok_or_else(|| {
-                    compile_error(
-                        StyleValueCompileErrorKind::InvalidValue,
-                        token.body_span(),
-                        None,
-                        body.clone(),
-                        "custom utility property mapping is missing",
-                    )
-                })?;
-                let value = resolved.value.ok_or_else(|| {
-                    compile_error(
-                        StyleValueCompileErrorKind::InvalidValue,
-                        token.body_span(),
-                        Some(property),
-                        body.clone(),
-                        "custom utility value is missing",
-                    )
-                })?;
-                self.push_property_declarations(
-                    token,
-                    property,
-                    &value,
-                    expand_compounds,
-                    declarations,
-                    budget,
-                )?;
+                stack.pop();
                 return Ok(());
             }
+            let property = resolved.property.ok_or_else(|| {
+                compile_error(
+                    StyleValueCompileErrorKind::InvalidValue,
+                    token.body_span(),
+                    None,
+                    body.clone(),
+                    "custom utility property mapping is missing",
+                )
+            })?;
+            let value = resolved.value.ok_or_else(|| {
+                compile_error(
+                    StyleValueCompileErrorKind::InvalidValue,
+                    token.body_span(),
+                    Some(property),
+                    body.clone(),
+                    "custom utility value is missing",
+                )
+            })?;
+            self.push_property_declarations(
+                token,
+                property,
+                &value,
+                expand_compounds,
+                declarations,
+                budget,
+            )?;
+            return Ok(());
         }
         self.validate_variants(token, alias_origin_span)?;
         if let Some(property) = unsupported_utility_property(&body) {
@@ -379,40 +378,40 @@ impl<'a> StyleValueCompiler<'a> {
                 "utility has no retained terminal-cell semantics",
             ));
         }
-        if !self.catalog.utility_contracts().iter().any(|contract| contract.utility() == body) {
-            if let Some(property) = super::rich::unsupported_rich_utility(&body) {
+        if !self.catalog.utility_contracts().iter().any(|contract| contract.utility() == body)
+            && let Some(property) = super::rich::unsupported_rich_utility(&body)
+        {
+            return Err(compile_error(
+                StyleValueCompileErrorKind::UnsupportedProperty,
+                token.body_span(),
+                None,
+                property,
+                "utility has no drawable rich paint semantics",
+            ));
+        }
+        if body.starts_with('[')
+            && body.ends_with(']')
+            && let Some((property, value)) = split_property_pair(&body[1..body.len() - 1])
+        {
+            if property == "visibility" {
                 return Err(compile_error(
                     StyleValueCompileErrorKind::UnsupportedProperty,
                     token.body_span(),
                     None,
                     property,
-                    "utility has no drawable rich paint semantics",
+                    "visibility has no retained terminal-cell semantics",
                 ));
             }
-        }
-        if body.starts_with('[') && body.ends_with(']') {
-            if let Some((property, value)) = split_property_pair(&body[1..body.len() - 1]) {
-                if property == "visibility" {
-                    return Err(compile_error(
-                        StyleValueCompileErrorKind::UnsupportedProperty,
-                        token.body_span(),
-                        None,
-                        property,
-                        "visibility has no retained terminal-cell semantics",
-                    ));
-                }
-                if let Some(entry) = self.catalog.get_by_name(crate::STYLE_CORE_NAMESPACE, property)
-                {
-                    self.push_property_declarations(
-                        token,
-                        entry.id(),
-                        value,
-                        expand_compounds,
-                        declarations,
-                        budget,
-                    )?;
-                    return Ok(());
-                }
+            if let Some(entry) = self.catalog.get_by_name(crate::STYLE_CORE_NAMESPACE, property) {
+                self.push_property_declarations(
+                    token,
+                    entry.id(),
+                    value,
+                    expand_compounds,
+                    declarations,
+                    budget,
+                )?;
+                return Ok(());
             }
         }
         let mut compound_contract = None;

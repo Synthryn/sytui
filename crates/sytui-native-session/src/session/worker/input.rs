@@ -100,15 +100,14 @@ pub(crate) fn execute_input(
             return;
         }
     };
-    if let Some(dispatch) = dispatch {
-        if let Some((input, events)) =
+    if let Some(dispatch) = dispatch
+        && let Some((input, events)) =
             native_input_observation(&runtime.input_dispatcher, &pending, &dispatch)
+    {
         {
-            {
-                let mut guard = crate::lock::lock(state);
-                guard.last_input_observation = Some(input);
-                guard.last_event_observations = events;
-            }
+            let mut guard = crate::lock::lock(state);
+            guard.last_input_observation = Some(input);
+            guard.last_event_observations = events;
         }
     }
     publish_input_event(state, signal, notifier, pending, WorkerOperationKind::Input);

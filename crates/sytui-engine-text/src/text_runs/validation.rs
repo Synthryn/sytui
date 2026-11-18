@@ -13,21 +13,15 @@ pub(super) fn validate_layout_options(
             maximum: crate::MAX_LINE_COLUMNS,
         });
     }
-    if let Some(selection) = options.selection {
-        if selection.end > source_length {
-            return Err(TextRunError::InvalidSelection {
-                start: selection.start,
-                end: selection.end,
-            });
-        }
+    if let Some(selection) = options.selection
+        && selection.end > source_length
+    {
+        return Err(TextRunError::InvalidSelection { start: selection.start, end: selection.end });
     }
-    if let Some(cursor) = options.cursor {
-        if cursor.offset > source_length {
-            return Err(TextRunError::InvalidCursor {
-                actual: cursor.offset,
-                maximum: source_length,
-            });
-        }
+    if let Some(cursor) = options.cursor
+        && cursor.offset > source_length
+    {
+        return Err(TextRunError::InvalidCursor { actual: cursor.offset, maximum: source_length });
     }
     Ok(())
 }

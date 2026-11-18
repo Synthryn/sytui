@@ -216,10 +216,11 @@ impl ChildVtModel {
                     newline_mode = false;
                 }
             }
-            if let ChildVtOperation::Mode(mode) = operation {
-                if !mode.private && mode.mode == 20 {
-                    newline_mode = mode.enabled;
-                }
+            if let ChildVtOperation::Mode(mode) = operation
+                && !mode.private
+                && mode.mode == 20
+            {
+                newline_mode = mode.enabled;
             }
         }
         if potential_cells > self.limits.max_cells {

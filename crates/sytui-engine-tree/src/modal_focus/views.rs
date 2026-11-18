@@ -244,10 +244,10 @@ impl<'a> GraphView<'a> {
         }
         if let Some(scene) = scene {
             for scope in &graph.scopes {
-                if let Some(ModalInvoker::Explicit(node)) = scope.invoker {
-                    if !scene.present(node) {
-                        return Err(ModalPolicyError::InvalidInput);
-                    }
+                if let Some(ModalInvoker::Explicit(node)) = scope.invoker
+                    && !scene.present(node)
+                {
+                    return Err(ModalPolicyError::InvalidInput);
                 }
                 for node in &scope.nodes {
                     if !scene.present(*node)

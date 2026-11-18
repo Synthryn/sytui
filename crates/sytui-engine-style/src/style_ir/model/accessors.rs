@@ -213,16 +213,15 @@ impl StyleIR {
             let attribution = out.attribute_main(entry.name(), property);
             out.insert(retained_name, value, attribution);
         }
-        if let Some(disabled) = catalog.get_by_name(crate::STYLE_CORE_NAMESPACE, "disabled") {
-            if properties.clone().any(|property| property == disabled.id())
-                && matches!(computed(disabled.id()), Some(StyleValue::Boolean(true)))
-            {
-                out.insert(
-                    "pointerEvents",
-                    PropertyValue::Text(retained_text("none")?),
-                    super::super::lowering::computed(disabled.id()),
-                );
-            }
+        if let Some(disabled) = catalog.get_by_name(crate::STYLE_CORE_NAMESPACE, "disabled")
+            && properties.clone().any(|property| property == disabled.id())
+            && matches!(computed(disabled.id()), Some(StyleValue::Boolean(true)))
+        {
+            out.insert(
+                "pointerEvents",
+                PropertyValue::Text(retained_text("none")?),
+                super::super::lowering::computed(disabled.id()),
+            );
         }
         Self::compose_stop_gradient(catalog, &computed, &properties, color_depth, &mut out)?;
         let has_border_width = properties.any(|property| {

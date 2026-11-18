@@ -458,15 +458,12 @@ pub(crate) fn execute_commit(
     let pixel_mouse_geometry = runtime.terminal.trusted_graphics_geometry();
 
     let output_len = output.len();
-    let output_frame = pending.context.frame.clone().map_or_else(
-        || {
-            applied_witness.as_ref().map_or_else(
-                || format!("native-{transaction}"),
-                |applied| applied.frame_hash().to_owned(),
-            )
-        },
-        |frame| frame,
-    );
+    let output_frame = pending.context.frame.clone().unwrap_or_else(|| {
+        applied_witness.as_ref().map_or_else(
+            || format!("native-{transaction}"),
+            |applied| applied.frame_hash().to_owned(),
+        )
+    });
     let output_root_epoch = pending.context.root_epoch;
     let deferred_uploads = DeferredUploads::after_commit(
         deferred_cells,
@@ -549,16 +546,16 @@ pub(crate) fn execute_commit(
             return;
         }
         let ready_edge = !guard.has_ready_work();
-        if let Some(output) = output.take() {
-            if !output.is_empty() {
-                guard.output.push_back(OutputRecord {
-                    transaction,
-                    frame: output_frame,
-                    root_epoch: output_root_epoch,
-                    bytes: output,
-                    offset: 0,
-                });
-            }
+        if let Some(output) = output.take()
+            && !output.is_empty()
+        {
+            guard.output.push_back(OutputRecord {
+                transaction,
+                frame: output_frame,
+                root_epoch: output_root_epoch,
+                bytes: output,
+                offset: 0,
+            });
         }
         if let Some(trace) = completion.as_ref() {
             guard.record_completion_receipt(

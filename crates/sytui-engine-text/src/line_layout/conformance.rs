@@ -68,6 +68,16 @@ fn cache_dir() -> PathBuf {
     )
 }
 
+fn sha256_hex(bytes: &[u8]) -> String {
+    const DIGITS: &[u8; 16] = b"0123456789abcdef";
+    let mut hex = String::with_capacity(64);
+    for byte in Sha256::digest(bytes) {
+        hex.push(char::from(DIGITS[usize::from(byte >> 4)]));
+        hex.push(char::from(DIGITS[usize::from(byte & 15)]));
+    }
+    hex
+}
+
 fn load_corpus(cache: &Path) -> Result<String, CorpusError> {
     let path = cache.join(CORPUS_FILE);
     let bytes = match std::fs::read(&path) {
@@ -80,7 +90,7 @@ fn load_corpus(cache: &Path) -> Result<String, CorpusError> {
             )));
         }
     };
-    let digest = format!("{:x}", Sha256::digest(&bytes));
+    let digest = sha256_hex(&bytes);
     if digest != CORPUS_SHA256 {
         return Err(CorpusError::Changed(format!(
             "{} has SHA-256 {digest}, expected {CORPUS_SHA256}; delete it and re-download",
@@ -105,7 +115,7 @@ fn download(cache: &Path, path: &Path) -> Result<Vec<u8>, CorpusError> {
             String::from_utf8_lossy(&output.stderr).trim()
         )));
     }
-    let digest = format!("{:x}", Sha256::digest(&output.stdout));
+    let digest = sha256_hex(&output.stdout);
     if digest != CORPUS_SHA256 {
         return Err(CorpusError::Changed(format!(
             "{CORPUS_URL} has SHA-256 {digest}, expected {CORPUS_SHA256}"

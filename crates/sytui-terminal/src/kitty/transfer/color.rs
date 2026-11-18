@@ -59,7 +59,7 @@ fn srgb_to_display_p3(rgb: [u8; 3]) -> [u8; 3] {
 /// Convert `pixels` in place. UI surfaces hold few distinct colors: `converted` keeps each
 /// one that was already worked out.
 fn convert_pixels(converted: &mut HashMap<[u8; 3], [u8; 3]>, pixels: &mut [u8]) {
-    for pixel in pixels.chunks_exact_mut(4) {
+    for pixel in pixels.as_chunks_mut::<4>().0 {
         let rgb = [pixel[0], pixel[1], pixel[2]];
         let mapped = *converted.entry(rgb).or_insert_with(|| srgb_to_display_p3(rgb));
         pixel[..3].copy_from_slice(&mapped);

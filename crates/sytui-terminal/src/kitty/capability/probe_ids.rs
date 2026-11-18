@@ -202,13 +202,11 @@ fn allocate_process_kitty_query_id() -> Result<KittyQueryId, KittyProbeError> {
             namespace.next_probe_id += 1;
         }
         namespace.probe_order.push_back(candidate);
-        if namespace.probe_order.len() > MAX_PROCESS_KITTY_PROBE_RESERVATIONS {
-            if let Some(retired) = namespace.probe_order.pop_front() {
-                if !namespace.active_probe_ids.contains_key(&retired) {
+        if namespace.probe_order.len() > MAX_PROCESS_KITTY_PROBE_RESERVATIONS
+            && let Some(retired) = namespace.probe_order.pop_front()
+                && !namespace.active_probe_ids.contains_key(&retired) {
                     namespace.probe_ids.remove(&retired);
                 }
-            }
-        }
         return Ok(id);
     }
 }

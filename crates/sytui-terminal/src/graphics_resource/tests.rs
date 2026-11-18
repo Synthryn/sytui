@@ -143,6 +143,7 @@ fn identical_content_deduplicates_without_terminal_identity() {
     let same = source;
     let first = ledger.insert(rgba(1, &source)).expect("first");
     source[0] = 9;
+    assert_ne!(source, same, "the caller buffer changed after the first insert");
     let second = ledger.insert(rgba(2, &same)).expect("second");
 
     assert_ne!(first.id(), second.id());

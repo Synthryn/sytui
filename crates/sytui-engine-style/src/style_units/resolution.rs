@@ -216,7 +216,7 @@ pub(super) fn round_half_even(numerator: u128, denominator: u128) -> Result<u128
     let doubled = remainder
         .checked_mul(2)
         .ok_or_else(|| StyleUnitError::overflow("style length rounding overflowed"))?;
-    if doubled < denominator || (doubled == denominator && quotient % 2 == 0) {
+    if doubled < denominator || (doubled == denominator && quotient.is_multiple_of(2)) {
         Ok(quotient)
     } else {
         quotient

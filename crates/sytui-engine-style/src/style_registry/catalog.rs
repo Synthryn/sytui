@@ -160,9 +160,10 @@ impl StyleContextGeneration {
 
 /// A semantic terminal color reference preserved in canonical `StyleValue`
 /// defaults rather than prematurely lowered to RGBA.
-#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Default)]
 pub enum StyleSemanticColor {
     /// Use the terminal's configured default color.
+    #[default]
     TerminalDefault,
     /// Resolve a bounded theme token through the Rust style resolver.
     Token(String),
@@ -170,12 +171,6 @@ pub enum StyleSemanticColor {
     Ansi16(u8),
     /// Preserve an indexed terminal palette slot.
     Ansi256(u8),
-}
-
-impl Default for StyleSemanticColor {
-    fn default() -> Self {
-        Self::TerminalDefault
-    }
 }
 
 impl StyleSemanticColor {

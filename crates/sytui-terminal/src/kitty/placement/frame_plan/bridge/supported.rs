@@ -288,10 +288,10 @@ impl KittyFrameBridge {
             let transfer = (|| -> Result<KittyTransferFrame, KittyFramePlanError> {
                 // The file holds raw pixels, so no zlib pass; any failure falls back to the
                 // in-band chunked transfer below.
-                if graphics.transfer.supports(TransferMedia::TemporaryFile) {
-                    if let Some(transfer) = self.temp_file_transfer(resource, image.image_id()) {
-                        return Ok(transfer);
-                    }
+                if graphics.transfer.supports(TransferMedia::TemporaryFile)
+                    && let Some(transfer) = self.temp_file_transfer(resource, image.image_id())
+                {
+                    return Ok(transfer);
                 }
                 let prepared = uploads.and_then(|uploads| {
                     uploads.payload(self.image_color_space, &graphics.encoding, (id, generation))

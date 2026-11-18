@@ -666,35 +666,35 @@ where
         // Reapply the fence only after the synchronized-output and cursor
         // controls have been successfully restored.
         self.output_fenced = false;
-        if snapshot.intent.synchronized_output {
-            if let Err(error) = self.set_synchronized_output(true) {
-                return self.rollback_reacquire(
-                    error,
-                    raw_attempted,
-                    raw_acquired,
-                    alternate_attempted,
-                );
-            }
+        if snapshot.intent.synchronized_output
+            && let Err(error) = self.set_synchronized_output(true)
+        {
+            return self.rollback_reacquire(
+                error,
+                raw_attempted,
+                raw_acquired,
+                alternate_attempted,
+            );
         }
-        if snapshot.intent.cursor_hidden {
-            if let Err(error) = self.set_cursor_visible(false) {
-                return self.rollback_reacquire(
-                    error,
-                    raw_attempted,
-                    raw_acquired,
-                    alternate_attempted,
-                );
-            }
+        if snapshot.intent.cursor_hidden
+            && let Err(error) = self.set_cursor_visible(false)
+        {
+            return self.rollback_reacquire(
+                error,
+                raw_attempted,
+                raw_acquired,
+                alternate_attempted,
+            );
         }
-        if snapshot.mouse_tracking || snapshot.sgr_mouse {
-            if let Err(error) = self.set_mouse_modes(snapshot.mouse_tracking, snapshot.sgr_mouse) {
-                return self.rollback_reacquire(
-                    error,
-                    raw_attempted,
-                    raw_acquired,
-                    alternate_attempted,
-                );
-            }
+        if (snapshot.mouse_tracking || snapshot.sgr_mouse)
+            && let Err(error) = self.set_mouse_modes(snapshot.mouse_tracking, snapshot.sgr_mouse)
+        {
+            return self.rollback_reacquire(
+                error,
+                raw_attempted,
+                raw_acquired,
+                alternate_attempted,
+            );
         }
         self.output_fenced = snapshot.output_fenced;
         if !retain_snapshot {

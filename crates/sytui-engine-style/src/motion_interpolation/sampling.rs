@@ -166,7 +166,7 @@ fn reverses(direction: MotionDirection, iteration: u64) -> bool {
         MotionDirection::Normal => false,
         MotionDirection::Reverse => true,
         MotionDirection::Alternate => iteration % 2 == 1,
-        MotionDirection::AlternateReverse => iteration % 2 == 0,
+        MotionDirection::AlternateReverse => iteration.is_multiple_of(2),
     }
 }
 

@@ -183,21 +183,20 @@ pub(super) fn build_paint_nodes(
         node.styles.get("glyphProfile"),
         Some(PropertyValue::Text(profile)) if profile.as_str() == "ascii"
     );
-    if let (Some(color), Ok(last)) = (cell_ring, i32::try_from(bounds.width.saturating_sub(1))) {
-        if bounds.width >= 2 {
-            let edges = [
-                (crate::BorderEdge::Left, bounds.x),
-                (crate::BorderEdge::Right, bounds.x.saturating_add(last)),
-            ];
-            for (side, x) in edges {
-                let mut edge =
-                    crate::Rect::new(PaintRect::new(x, bounds.y, 1, bounds.height), color)
-                        .with_border_edge(side);
-                if ascii_lines {
-                    edge = edge.with_ascii_lines();
-                }
-                body.push(PaintNode::Rect(edge).with_stacking(stacking), rich_budget)?;
+    if let (Some(color), Ok(last)) = (cell_ring, i32::try_from(bounds.width.saturating_sub(1)))
+        && bounds.width >= 2
+    {
+        let edges = [
+            (crate::BorderEdge::Left, bounds.x),
+            (crate::BorderEdge::Right, bounds.x.saturating_add(last)),
+        ];
+        for (side, x) in edges {
+            let mut edge = crate::Rect::new(PaintRect::new(x, bounds.y, 1, bounds.height), color)
+                .with_border_edge(side);
+            if ascii_lines {
+                edge = edge.with_ascii_lines();
             }
+            body.push(PaintNode::Rect(edge).with_stacking(stacking), rich_budget)?;
         }
     }
     let line_styles = border_line_styles(node);

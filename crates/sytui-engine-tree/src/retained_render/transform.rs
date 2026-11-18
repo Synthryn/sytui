@@ -161,24 +161,22 @@ pub(super) fn apply(
         moved,
     });
     let child_indices = children.get(&record.placement.id).cloned().unwrap_or_default();
-    if moved {
-        if let Some(record) = records.get_mut(index) {
-            record.transformed = true;
-            record.bounds = bounds;
-            record.content_bounds = content_bounds;
-            // An inherited clip inside the transformed ancestor's box is that ancestor's own
-            // overflow clip: it moves with the ancestor, an outer clip stays put.
-            if let (Some(clip), Some(inherited)) = (record.clip, inherited) {
-                if contains_rect(inherited.owner, clip) {
-                    record.clip = Some(inherited.affine.rect(clip));
-                }
-            }
-            // A zero scale collapses the box: keep one pixel for admission and paint nothing.
-            if record.bounds.width == 0 || record.bounds.height == 0 {
-                record.hidden = true;
-                record.bounds.width = record.bounds.width.max(1);
-                record.bounds.height = record.bounds.height.max(1);
-            }
+    if moved && let Some(record) = records.get_mut(index) {
+        record.transformed = true;
+        record.bounds = bounds;
+        record.content_bounds = content_bounds;
+        // An inherited clip inside the transformed ancestor's box is that ancestor's own
+        // overflow clip: it moves with the ancestor, an outer clip stays put.
+        if let (Some(clip), Some(inherited)) = (record.clip, inherited)
+            && contains_rect(inherited.owner, clip)
+        {
+            record.clip = Some(inherited.affine.rect(clip));
+        }
+        // A zero scale collapses the box: keep one pixel for admission and paint nothing.
+        if record.bounds.width == 0 || record.bounds.height == 0 {
+            record.hidden = true;
+            record.bounds.width = record.bounds.width.max(1);
+            record.bounds.height = record.bounds.height.max(1);
         }
     }
     for child in child_indices {

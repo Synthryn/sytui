@@ -208,10 +208,10 @@ pub(super) fn validate_session(
     expected: Option<SessionId>,
     actual: SessionId,
 ) -> Result<(), CallbackRegistryError> {
-    if let Some(expected) = expected {
-        if expected != actual {
-            return Err(CallbackRegistryError::ForeignSession { expected, actual });
-        }
+    if let Some(expected) = expected
+        && expected != actual
+    {
+        return Err(CallbackRegistryError::ForeignSession { expected, actual });
     }
     Ok(())
 }
@@ -222,14 +222,13 @@ pub(super) fn allocate_token(
     let start = state.next_token.max(1);
     let mut token = start;
     loop {
-        if let Ok(value) = CallbackToken::new(token) {
-            if !state.entries.contains_key(&value)
-                && !state.staged.contains_key(&value)
-                && !state.in_flight.contains_key(&value)
-            {
-                state.next_token = token.checked_add(1).unwrap_or(1);
-                return Ok(value);
-            }
+        if let Ok(value) = CallbackToken::new(token)
+            && !state.entries.contains_key(&value)
+            && !state.staged.contains_key(&value)
+            && !state.in_flight.contains_key(&value)
+        {
+            state.next_token = token.checked_add(1).unwrap_or(1);
+            return Ok(value);
         }
         token = token.checked_add(1).unwrap_or(1);
         if token == start {
@@ -256,10 +255,10 @@ pub(super) fn remove_token(
     token: CallbackToken,
     expected_registration: Option<u64>,
 ) -> bool {
-    if let Some(entry) = state.entries.get(&token) {
-        if expected_registration.is_some_and(|expected| expected != entry.registration) {
-            return false;
-        }
+    if let Some(entry) = state.entries.get(&token)
+        && expected_registration.is_some_and(|expected| expected != entry.registration)
+    {
+        return false;
     }
     let Some(entry) = state.entries.remove(&token) else {
         let Some(in_flight) = state.in_flight.get(&token).copied() else {
@@ -285,10 +284,10 @@ fn remove_target_if_owned(
     token: CallbackToken,
     target: Option<HostHandle>,
 ) {
-    if let Some(target) = target {
-        if state.targets.get(&target) == Some(&token) {
-            state.targets.remove(&target);
-        }
+    if let Some(target) = target
+        && state.targets.get(&target) == Some(&token)
+    {
+        state.targets.remove(&target);
     }
 }
 
@@ -313,10 +312,10 @@ pub(super) fn route(
     let Some(entry) = state.entries.get(&token) else {
         return Err(CallbackRegistryError::StaleToken(token));
     };
-    if let Some(expected) = entry.target {
-        if target != Some(expected) {
-            return Err(CallbackRegistryError::ForeignTarget { expected, actual: target });
-        }
+    if let Some(expected) = entry.target
+        && target != Some(expected)
+    {
+        return Err(CallbackRegistryError::ForeignTarget { expected, actual: target });
     }
     Ok(Some((token, entry.registration, entry.target)))
 }

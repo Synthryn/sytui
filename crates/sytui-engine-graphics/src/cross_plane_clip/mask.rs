@@ -210,7 +210,7 @@ impl CrossPlaneClipMask {
             for (coverage, pixel) in self
                 .pixels
                 .iter()
-                .zip(surface.data_mut().chunks_exact_mut(crate::RGBA_BYTES_PER_PIXEL))
+                .zip(surface.data_mut().as_chunks_mut::<{ crate::RGBA_BYTES_PER_PIXEL }>().0)
             {
                 if *coverage == 0 {
                     pixel.fill(0);

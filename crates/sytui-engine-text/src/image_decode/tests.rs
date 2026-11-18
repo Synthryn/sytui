@@ -180,7 +180,7 @@ fn decodes_baseline_progressive_and_gray_jpeg() -> Result<(), Box<dyn std::error
         let decoded = decode_image(&bytes, ImageDecodeLimits::default())?;
         assert_eq!((decoded.width, decoded.height), (8, 8));
         assert_eq!(decoded.rgba.len(), 256);
-        for pixel in decoded.rgba.chunks_exact(4) {
+        for pixel in decoded.rgba.as_chunks::<4>().0 {
             assert!(pixel[..3].iter().all(|&value| value.abs_diff(128) <= 1));
             assert_eq!(pixel[3], 255);
         }

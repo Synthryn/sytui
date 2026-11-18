@@ -42,16 +42,16 @@ pub(super) fn append(
 }
 
 pub(crate) fn label(node: &crate::node::RetainedNode, name: &str) -> String {
-    if let Some(PropertyValue::Text(label)) = node.properties.get(crate::rich_media::ICON_LABEL) {
-        if !label.as_str().is_empty() {
-            return label
-                .as_str()
-                .chars()
-                .filter(char::is_ascii)
-                .filter(|c| !c.is_ascii_control())
-                .take(128)
-                .collect();
-        }
+    if let Some(PropertyValue::Text(label)) = node.properties.get(crate::rich_media::ICON_LABEL)
+        && !label.as_str().is_empty()
+    {
+        return label
+            .as_str()
+            .chars()
+            .filter(char::is_ascii)
+            .filter(|c| !c.is_ascii_control())
+            .take(128)
+            .collect();
     }
     format!(
         "[{}]",

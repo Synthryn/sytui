@@ -114,10 +114,8 @@ impl StyleCache<'_> {
         self.retire_changes(before, budget)?;
         let (interned, mut cacheable) = interned?;
         let key = self.key(&interned, context);
-        if cacheable {
-            if let Some(program) = self.get_program(&key, theme, budget)? {
-                return Ok(program);
-            }
+        if cacheable && let Some(program) = self.get_program(&key, theme, budget)? {
+            return Ok(program);
         }
         self.stats.misses = self.stats.misses.saturating_add(1);
         let (compilation, compilation_cacheable) =

@@ -415,8 +415,7 @@ impl FakeTerminalPeer {
     pub fn poll_events(&mut self) -> Vec<TerminalInputEvent> {
         let mut events = Vec::new();
         let mut deferred = Vec::new();
-        loop {
-            let Some(first) = self.pending.first() else { break };
+        while let Some(first) = self.pending.first() {
             if first.due_ms > self.now_ms {
                 break;
             }

@@ -182,12 +182,12 @@ impl AuthoritySnapshot {
         next.session_generation = context.session_generation.to_string();
         next.revision = transaction.to_string();
         next.focused_node_id = focused_node.map(|handle| handle.node().get().to_string());
-        if let Some(focused) = next.focused_node_id.as_deref() {
-            if next.semantic_node(focused).is_none() {
-                return Err(BindingError::invalid_input(
-                    "focused node is missing from the semantic snapshot",
-                ));
-            }
+        if let Some(focused) = next.focused_node_id.as_deref()
+            && next.semantic_node(focused).is_none()
+        {
+            return Err(BindingError::invalid_input(
+                "focused node is missing from the semantic snapshot",
+            ));
         }
         ensure_authority_snapshot_text_budget(next.text_bytes, MAX_AUTHORITY_SNAPSHOT_TEXT_BYTES)?;
         Ok(Some(next))
@@ -333,12 +333,12 @@ pub(super) fn authority_snapshot(
         }
     }
     let focused_node_id = focused_node.map(|handle| handle.node().get().to_string());
-    if let Some(focused) = focused_node_id.as_deref() {
-        if !semantic.iter().any(|node| node.id == focused) {
-            return Err(BindingError::invalid_input(
-                "focused node is missing from the semantic snapshot",
-            ));
-        }
+    if let Some(focused) = focused_node_id.as_deref()
+        && !semantic.iter().any(|node| node.id == focused)
+    {
+        return Err(BindingError::invalid_input(
+            "focused node is missing from the semantic snapshot",
+        ));
     }
     let mut snapshot = AuthoritySnapshot {
         root_id,

@@ -365,10 +365,10 @@ pub(crate) fn enforce_geometry_bounds(
         return Err(RequestError::invalid("native hit region count exceeds its bound"));
     }
     for region in &value.hit_regions {
-        if let Some(mask) = region.rounded_mask.as_ref() {
-            if mask.data.len() > MAX_MASK_BYTES || mask.depth > MAX_MASK_DEPTH {
-                return Err(RequestError::invalid("native hit mask exceeds its bound"));
-            }
+        if let Some(mask) = region.rounded_mask.as_ref()
+            && (mask.data.len() > MAX_MASK_BYTES || mask.depth > MAX_MASK_DEPTH)
+        {
+            return Err(RequestError::invalid("native hit mask exceeds its bound"));
         }
     }
     Ok(())

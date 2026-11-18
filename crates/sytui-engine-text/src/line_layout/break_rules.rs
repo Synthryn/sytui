@@ -79,20 +79,19 @@ pub(super) fn is_word_initial_hyphen(
         .checked_sub(1)
         .and_then(|index| context.infos.get(index))
         .map(|info| info.resolved);
-    before.is_none()
-        || before.is_some_and(|value| {
-            matches!(
-                value,
-                BreakClass::BK
-                    | BreakClass::CR
-                    | BreakClass::LF
-                    | BreakClass::NL
-                    | BreakClass::SP
-                    | BreakClass::ZW
-                    | BreakClass::CB
-                    | BreakClass::GL
-            )
-        })
+    before.is_none_or(|value| {
+        matches!(
+            value,
+            BreakClass::BK
+                | BreakClass::CR
+                | BreakClass::LF
+                | BreakClass::NL
+                | BreakClass::SP
+                | BreakClass::ZW
+                | BreakClass::CB
+                | BreakClass::GL
+        )
+    })
 }
 
 pub(super) fn is_hebrew_hyphen_boundary(

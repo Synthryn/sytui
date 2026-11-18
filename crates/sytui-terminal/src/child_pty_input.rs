@@ -629,21 +629,18 @@ impl ChildPtyInputBridge {
         session_generation: u64,
         route_generation: &str,
     ) -> Result<(), ChildPtyInputError> {
-        if let Some(expected) = self.session_generation {
-            if expected != session_generation {
-                return Err(ChildPtyInputError::StaleSession {
-                    expected,
-                    actual: session_generation,
-                });
-            }
+        if let Some(expected) = self.session_generation
+            && expected != session_generation
+        {
+            return Err(ChildPtyInputError::StaleSession { expected, actual: session_generation });
         }
-        if let Some(expected) = self.route_generation.as_deref() {
-            if expected != route_generation {
-                return Err(ChildPtyInputError::StaleRoute {
-                    expected: expected.to_owned(),
-                    actual: route_generation.to_owned(),
-                });
-            }
+        if let Some(expected) = self.route_generation.as_deref()
+            && expected != route_generation
+        {
+            return Err(ChildPtyInputError::StaleRoute {
+                expected: expected.to_owned(),
+                actual: route_generation.to_owned(),
+            });
         }
         Ok(())
     }

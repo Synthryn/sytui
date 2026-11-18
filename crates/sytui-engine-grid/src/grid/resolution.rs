@@ -157,10 +157,10 @@ pub(super) fn resolve_track(
         StyleLength::MinMax { minimum, maximum } => {
             let minimum = resolve_minimum(minimum, available, max_dimension)?;
             let maximum = resolve_maximum(maximum, available, max_dimension)?;
-            if let Some(limit) = maximum.maximum {
-                if minimum.size.compare(limit)? == std::cmp::Ordering::Greater {
-                    return Err(GridError::invalid("grid minmax minimum exceeds maximum"));
-                }
+            if let Some(limit) = maximum.maximum
+                && minimum.size.compare(limit)? == std::cmp::Ordering::Greater
+            {
+                return Err(GridError::invalid("grid minmax minimum exceeds maximum"));
             }
             Ok(ResolvedTrack { size: minimum.size, maximum: maximum.maximum, flex: maximum.flex })
         }
@@ -219,12 +219,12 @@ pub(super) fn distribute(tracks: &mut [ResolvedTrack], target: Rational) -> Resu
             let weight = track.flex.unwrap_or_else(|| Rational::integer(1));
             let share = current_free.multiply(weight)?.divide(total_weight)?;
             let proposed = track.size.add(share)?;
-            if let Some(maximum) = track.maximum {
-                if proposed.compare(maximum)? == std::cmp::Ordering::Greater {
-                    track.size = maximum;
-                    active[index] = false;
-                    froze = true;
-                }
+            if let Some(maximum) = track.maximum
+                && proposed.compare(maximum)? == std::cmp::Ordering::Greater
+            {
+                track.size = maximum;
+                active[index] = false;
+                froze = true;
             }
         }
         if froze {

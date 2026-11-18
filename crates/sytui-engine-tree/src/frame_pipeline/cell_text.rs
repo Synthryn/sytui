@@ -418,8 +418,7 @@ fn estimate_overlay_frame_bytes(
         ))
     })?;
     let span_count = cells.min(source_bytes);
-    let span_capacity =
-        if span_count == 0 { 0 } else { span_count.checked_mul(2).unwrap_or(usize::MAX).max(4) };
+    let span_capacity = if span_count == 0 { 0 } else { span_count.saturating_mul(2).max(4) };
     let span_text_bytes = source_bytes.checked_mul(profile.tab_size.max(1)).ok_or_else(|| {
         FramePipelineError::Engine(EngineError::invalid_input(
             "overlay paint resident-byte accounting overflowed",
@@ -621,12 +620,12 @@ pub(crate) fn text_run_for_node(
             .with_selectable(selectable)
             .with_source_owner(node.handle.node().get()));
     }
-    if let Some(source_text) = source_text {
-        if source_text != text {
-            return Err(FramePipelineError::Engine(EngineError::invalid_input(
-                "native source text metadata differs without a source mapping",
-            )));
-        }
+    if let Some(source_text) = source_text
+        && source_text != text
+    {
+        return Err(FramePipelineError::Engine(EngineError::invalid_input(
+            "native source text metadata differs without a source mapping",
+        )));
     }
     let run =
         if tracked { TextRun::new(text, style)? } else { TextRun::new_untracked(text, style)? };

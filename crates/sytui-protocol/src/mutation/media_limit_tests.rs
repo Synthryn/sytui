@@ -80,12 +80,12 @@ fn media_property_one_byte_over_the_limit_is_refused_everywhere() {
         })
     );
     // The encoder refuses a value that was admitted under a wider caller-chosen maximum.
-    let wide =
+    let oversized =
         PropertyValue::Bytes(BoundedBytes::try_from_slice(&too_large, u32::MAX).expect("wide"));
     let wide_batch = batch(vec![Mutation::SetProperty {
         handle: handle(1),
         name: text("image.source"),
-        value: wide,
+        value: oversized,
     }]);
     assert!(matches!(
         wide_batch.encode(),

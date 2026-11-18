@@ -156,22 +156,21 @@ impl StyleThemeResolver<'_> {
                 result
             }
             StyleValueSource::Literal(value) => {
-                if let Some(property) = property {
-                    if self
+                if let Some(property) = property
+                    && self
                         .registry
                         .get(property)
                         .is_some_and(|entry| entry.validate_value(value).is_err())
-                    {
-                        budget::schema_diagnostic(
-                            self.registry,
-                            diagnostics,
-                            property,
-                            None,
-                            Vec::new(),
-                            account,
-                        )?;
-                        return Ok(None);
-                    }
+                {
+                    budget::schema_diagnostic(
+                        self.registry,
+                        diagnostics,
+                        property,
+                        None,
+                        Vec::new(),
+                        account,
+                    )?;
+                    return Ok(None);
                 }
                 Some((budget::clone_value(value, account)?, Vec::new()))
             }
@@ -297,26 +296,21 @@ impl StyleThemeResolver<'_> {
             )?;
             return Ok(None);
         }
-        if usage != ReferenceUse::Color {
-            if let Some(property) = property {
-                if self
-                    .registry
-                    .get(property)
-                    .is_some_and(|entry| entry.validate_value(value).is_err())
-                {
-                    if usage == ReferenceUse::Value {
-                        budget::schema_diagnostic(
-                            self.registry,
-                            diagnostics,
-                            property,
-                            Some(root),
-                            path,
-                            account,
-                        )?;
-                    }
-                    return Ok(None);
-                }
+        if usage != ReferenceUse::Color
+            && let Some(property) = property
+            && self.registry.get(property).is_some_and(|entry| entry.validate_value(value).is_err())
+        {
+            if usage == ReferenceUse::Value {
+                budget::schema_diagnostic(
+                    self.registry,
+                    diagnostics,
+                    property,
+                    Some(root),
+                    path,
+                    account,
+                )?;
             }
+            return Ok(None);
         }
         Ok(Some((budget::clone_value(value, account)?, path)))
     }

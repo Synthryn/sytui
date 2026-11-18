@@ -254,10 +254,9 @@ impl SessionState {
         // `record_completion_receipt` instead.
         if let (true, CompletedCommit::Event { event, .. }) =
             (self.worker_completion_probe_enabled, &completed)
+            && let Ok(transaction) = event.transaction.parse::<u64>()
         {
-            if let Ok(transaction) = event.transaction.parse::<u64>() {
-                self.worker_completion_receipts.remove(&transaction);
-            }
+            self.worker_completion_receipts.remove(&transaction);
         }
         self.completed_event_bytes = remaining;
         Ok(Some(completed))

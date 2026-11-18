@@ -98,10 +98,10 @@ impl TerminalImageResidencyLedger {
         let key = TerminalImageResidencyKey::new(resource, format);
         self.check_upload_generation(resource)?;
 
-        if let Some(entry) = self.entries.get(&key).copied() {
-            if !entry.state.is_lost() {
-                return Ok(self.snapshot(key, entry));
-            }
+        if let Some(entry) = self.entries.get(&key).copied()
+            && !entry.state.is_lost()
+        {
+            return Ok(self.snapshot(key, entry));
         }
 
         let stale_count = self.stale_key_count(resource);

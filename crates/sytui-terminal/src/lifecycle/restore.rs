@@ -410,11 +410,11 @@ where
                 }
             }
         }
-        if self.output.cursor_colored() {
-            if let Err(error) = self.write_control(RESET_CURSOR_COLOR) {
-                self.control_retry |= RETRY_OUTPUT;
-                return Err(error.error);
-            }
+        if self.output.cursor_colored()
+            && let Err(error) = self.write_control(RESET_CURSOR_COLOR)
+        {
+            self.control_retry |= RETRY_OUTPUT;
+            return Err(error.error);
         }
         if had_pending_control || had_active_control {
             self.output.mark_cleanup_complete();

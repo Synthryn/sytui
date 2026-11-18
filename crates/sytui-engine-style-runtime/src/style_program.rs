@@ -551,11 +551,9 @@ fn compile_style_program_inner(
             declaration.value(),
             budget,
         )?;
-        if has_source {
-            if let Some(capture) = &mut winner_capture {
-                rich::reserve_winner(declaration.property(), declaration.value(), capture, budget)?;
-                capture.local.insert(declaration.property(), index);
-            }
+        if has_source && let Some(capture) = &mut winner_capture {
+            rich::reserve_winner(declaration.property(), declaration.value(), capture, budget)?;
+            capture.local.insert(declaration.property(), index);
         }
         if let Some(capture) = &mut winner_capture {
             if declaration.value().style_length().is_some() {

@@ -331,7 +331,9 @@ fn decode_hex(value: &str) -> Vec<u8> {
     assert_eq!(value, value.to_ascii_lowercase(), "hex vector is not canonical lowercase");
     value
         .as_bytes()
-        .chunks_exact(2)
+        .as_chunks::<2>()
+        .0
+        .iter()
         .map(|pair| {
             let high = char::from(pair[0]).to_digit(16).expect("hex high nibble");
             let low = char::from(pair[1]).to_digit(16).expect("hex low nibble");
@@ -465,7 +467,7 @@ fn sha256_hex(value: &[u8]) -> String {
     }
     padded.extend_from_slice(&bit_length.to_be_bytes());
     let mut state = INITIAL;
-    for chunk in padded.chunks_exact(64) {
+    for chunk in padded.as_chunks::<64>().0 {
         let mut words = [0_u32; 64];
         for (index, word) in words[..16].iter_mut().enumerate() {
             let offset = index * 4;

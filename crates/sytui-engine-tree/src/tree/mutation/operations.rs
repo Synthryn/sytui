@@ -78,10 +78,10 @@ impl EngineState {
     pub(in super::super) fn operation_targets(&self, operation: &Mutation) -> Vec<HostHandle> {
         let mut targets = Vec::new();
         let add_parent = |targets: &mut Vec<HostHandle>, id: NodeId| {
-            if let Some(node) = self.nodes.get(&id) {
-                if let Some(parent) = node.parent.and_then(|parent| self.nodes.get(&parent)) {
-                    push_target(targets, parent.handle);
-                }
+            if let Some(node) = self.nodes.get(&id)
+                && let Some(parent) = node.parent.and_then(|parent| self.nodes.get(&parent))
+            {
+                push_target(targets, parent.handle);
             }
         };
         match operation {
@@ -111,10 +111,10 @@ impl EngineState {
                 push_target(&mut targets, *child);
                 add_parent(&mut targets, parent.node());
                 add_parent(&mut targets, child.node());
-                if let Some(node) = self.nodes.get(&child.node()) {
-                    if let Some(old_parent) = node.parent.and_then(|id| self.nodes.get(&id)) {
-                        push_target(&mut targets, old_parent.handle);
-                    }
+                if let Some(node) = self.nodes.get(&child.node())
+                    && let Some(old_parent) = node.parent.and_then(|id| self.nodes.get(&id))
+                {
+                    push_target(&mut targets, old_parent.handle);
                 }
             }
             Mutation::InsertBefore { parent, child, before } => {
@@ -123,10 +123,10 @@ impl EngineState {
                 push_target(&mut targets, *before);
                 add_parent(&mut targets, parent.node());
                 add_parent(&mut targets, child.node());
-                if let Some(node) = self.nodes.get(&child.node()) {
-                    if let Some(old_parent) = node.parent.and_then(|id| self.nodes.get(&id)) {
-                        push_target(&mut targets, old_parent.handle);
-                    }
+                if let Some(node) = self.nodes.get(&child.node())
+                    && let Some(old_parent) = node.parent.and_then(|id| self.nodes.get(&id))
+                {
+                    push_target(&mut targets, old_parent.handle);
                 }
             }
             Mutation::RegisterPrograms { .. } | Mutation::SetThemeScope { .. } => {

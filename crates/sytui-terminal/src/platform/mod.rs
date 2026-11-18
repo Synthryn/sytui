@@ -81,7 +81,7 @@ impl TerminalOwnershipLease {
         {
             return Err(TerminalAdapterError::AlreadyOwned);
         }
-        let epoch = if let Ok(previous) = PROCESS_TERMINAL_OWNERSHIP_EPOCH.fetch_update(
+        let epoch = if let Ok(previous) = PROCESS_TERMINAL_OWNERSHIP_EPOCH.try_update(
             Ordering::AcqRel,
             Ordering::Acquire,
             |current| current.checked_add(1),
@@ -334,7 +334,7 @@ fn prepare_terminfo_reaper_with(
 ) -> Option<TerminfoReaper> {
     // ponytail: one outstanding probe bounds stalled children and waiters; raise only if concurrent physical opens matter.
     let token = TERMINFO_REAPER_EPOCH
-        .fetch_update(Ordering::AcqRel, Ordering::Acquire, |epoch| epoch.checked_add(1))
+        .try_update(Ordering::AcqRel, Ordering::Acquire, |epoch| epoch.checked_add(1))
         .ok()?
         .checked_add(1)?;
     if TERMINFO_REAPER_OWNER

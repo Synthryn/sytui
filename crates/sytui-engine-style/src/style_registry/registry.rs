@@ -372,9 +372,7 @@ impl StyleRegistry {
                     .checked_mul(12)
                     .ok_or_else(|| limit_error("style registry size overflow"))?,
             )
-            .and_then(|value| {
-                value.checked_add(entry_count.checked_mul(context_bytes).unwrap_or(usize::MAX))
-            })
+            .and_then(|value| value.checked_add(entry_count.saturating_mul(context_bytes)))
             .ok_or_else(|| limit_error("style registry size overflow"))?;
         if minimum > bytes.len() || minimum > MAX_STYLE_REGISTRY_BYTES {
             return Err(limit_error("style registry payload cannot satisfy its aggregate budget"));

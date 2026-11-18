@@ -44,15 +44,14 @@ pub(crate) fn parse_output_profile(
             ));
         }
     };
-    if let Some(name) = profile.name.as_ref() {
-        if name.is_empty()
+    if let Some(name) = profile.name.as_ref()
+        && (name.is_empty()
             || name.len() > MAX_PROFILE_NAME_BYTES
-            || name.chars().any(char::is_control)
-        {
-            return Err(BindingError::invalid_input(
-                "commit context output profile name must be a bounded non-control string",
-            ));
-        }
+            || name.chars().any(char::is_control))
+    {
+        return Err(BindingError::invalid_input(
+            "commit context output profile name must be a bounded non-control string",
+        ));
     }
     if kind == OutputProfileKind::Terminfo && profile.name.is_none() {
         return Err(BindingError::invalid_input(
@@ -88,15 +87,14 @@ pub(crate) fn parse_capability_snapshot(
             "commit context capability evidence exceeds the bounded evidence limit",
         ));
     }
-    if let Some(route) = snapshot.route.as_ref() {
-        if route.is_empty()
+    if let Some(route) = snapshot.route.as_ref()
+        && (route.is_empty()
             || route.len() > MAX_CAPABILITY_FIELD_BYTES
-            || route.chars().any(char::is_control)
-        {
-            return Err(BindingError::invalid_input(
-                "capability snapshot route must be a bounded non-control string",
-            ));
-        }
+            || route.chars().any(char::is_control))
+    {
+        return Err(BindingError::invalid_input(
+            "capability snapshot route must be a bounded non-control string",
+        ));
     }
     let route = snapshot.route;
     let route_generation = snapshot.route_generation.clone();

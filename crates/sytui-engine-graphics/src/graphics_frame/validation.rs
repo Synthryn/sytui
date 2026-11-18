@@ -47,17 +47,16 @@ impl GraphicsFramePlan {
                 ));
             }
         }
-        if let Some(error) = &self.fallback {
-            if error.kind() != GraphicsFramePlanErrorKind::LimitExceeded
+        if let Some(error) = &self.fallback
+            && (error.kind() != GraphicsFramePlanErrorKind::LimitExceeded
                 || self.paint.is_some()
                 || !self.resources.is_empty()
                 || !self.placements.is_empty()
-                || !self.damage.is_empty()
-            {
-                return Err(GraphicsFramePlanError::invalid(
-                    "graphics frame cell fallback contains graphical plan data",
-                ));
-            }
+                || !self.damage.is_empty())
+        {
+            return Err(GraphicsFramePlanError::invalid(
+                "graphics frame cell fallback contains graphical plan data",
+            ));
         }
         if let Some(paint) = &self.paint {
             paint.validate()?;

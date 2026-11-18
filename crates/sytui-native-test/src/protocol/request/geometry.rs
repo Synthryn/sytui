@@ -92,10 +92,10 @@ pub(crate) fn parse_target(value: &Value) -> Result<NativeGeometryTarget, Reques
         return Err(RequestError::invalid("target must be an object"));
     };
     for key in ["session", "sessionId", "session_id"] {
-        if let Some(value) = object.get(key) {
-            if value.as_str() != Some("1") {
-                return Err(RequestError::invalid("target belongs to another session"));
-            }
+        if let Some(value) = object.get(key)
+            && value.as_str() != Some("1")
+        {
+            return Err(RequestError::invalid("target belongs to another session"));
         }
     }
     Ok(NativeGeometryTarget {

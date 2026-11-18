@@ -92,7 +92,7 @@ impl Runtime {
                 .map_err(RuntimeError::Frame)?;
             let bytes = frame.ansi().bytes().to_vec();
             let frame = runtime_frame(&frame, bytes.len());
-            let actual = state.output_bytes.checked_add(bytes.len()).unwrap_or(usize::MAX);
+            let actual = state.output_bytes.saturating_add(bytes.len());
             if actual > state.options.maximum_output_bytes {
                 return Err(RuntimeError::OutputQueueFull {
                     actual,
@@ -177,7 +177,7 @@ impl Runtime {
         if state.events.len() >= maximum_events {
             return Err(RuntimeError::EventQueueFull { maximum: maximum_events });
         }
-        let actual = state.cell_frame_bytes.checked_add(bytes.len()).unwrap_or(usize::MAX);
+        let actual = state.cell_frame_bytes.saturating_add(bytes.len());
         if actual > MAX_RUNTIME_OUTPUT_BYTES {
             return Err(RuntimeError::OutputQueueFull {
                 actual,

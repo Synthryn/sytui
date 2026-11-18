@@ -161,54 +161,46 @@ impl StyleThemeResolver<'_> {
     ) -> Result<(), B::Error> {
         let property = entry.id();
         let rich = budget::rich_property(self.registry, Some(property));
-        if entry.inheritance() == StyleInheritance::Inherited {
-            if let Some(parent) = parent {
-                if let (Some(value), Some(provenance)) =
-                    (parent.value(property), parent.provenance(property))
-                {
-                    let value = budget::clone_value(value, account)?;
-                    insert_value(computed, property, value, rich, account)?;
-                    if B::ACTIVE && rich {
-                        account.charge(super::rich_residency::token_vector_bytes(
-                            &provenance.token_chain,
-                            RichStyleMeasure::Clone,
-                        ))?;
-                    }
-                    let mut inherited = provenance.clone();
-                    inherited.origin = StyleValueOrigin::Inherited;
-                    insert_provenance(computed, property, inherited, rich, account)?;
-                    if let Some(parent_dependencies) = parent.property_dependencies(property) {
-                        budget::extend_dependencies(
-                            dependencies,
-                            parent_dependencies,
-                            rich,
-                            account,
-                        )?;
-                    }
-                    return Ok(());
-                }
+        if entry.inheritance() == StyleInheritance::Inherited
+            && let Some(parent) = parent
+            && let (Some(value), Some(provenance)) =
+                (parent.value(property), parent.provenance(property))
+        {
+            let value = budget::clone_value(value, account)?;
+            insert_value(computed, property, value, rich, account)?;
+            if B::ACTIVE && rich {
+                account.charge(super::rich_residency::token_vector_bytes(
+                    &provenance.token_chain,
+                    RichStyleMeasure::Clone,
+                ))?;
             }
+            let mut inherited = provenance.clone();
+            inherited.origin = StyleValueOrigin::Inherited;
+            insert_provenance(computed, property, inherited, rich, account)?;
+            if let Some(parent_dependencies) = parent.property_dependencies(property) {
+                budget::extend_dependencies(dependencies, parent_dependencies, rich, account)?;
+            }
+            return Ok(());
         }
-        if let StyleValue::SemanticColor(StyleSemanticColor::Token(name)) = entry.initial_value() {
-            if let Ok(reference) = StyleTokenReference::named(name.clone()) {
-                budget::insert_dependency(dependencies, &reference, false, account)?;
-                if self.theme.token(&reference).is_some() {
-                    if let Some((value, token_chain)) = self.resolve_reference(
-                        &reference,
-                        Some(property),
-                        ReferenceUse::Initial,
-                        dependencies,
-                        &mut computed.diagnostics,
-                        account,
-                    )? {
-                        insert_value(computed, property, value, rich, account)?;
-                        let mut provenance =
-                            StyleValueProvenance::new(StyleValueOrigin::ThemeToken);
-                        provenance.token_chain = token_chain;
-                        insert_provenance(computed, property, provenance, rich, account)?;
-                        return Ok(());
-                    }
-                }
+        if let StyleValue::SemanticColor(StyleSemanticColor::Token(name)) = entry.initial_value()
+            && let Ok(reference) = StyleTokenReference::named(name.clone())
+        {
+            budget::insert_dependency(dependencies, &reference, false, account)?;
+            if self.theme.token(&reference).is_some()
+                && let Some((value, token_chain)) = self.resolve_reference(
+                    &reference,
+                    Some(property),
+                    ReferenceUse::Initial,
+                    dependencies,
+                    &mut computed.diagnostics,
+                    account,
+                )?
+            {
+                insert_value(computed, property, value, rich, account)?;
+                let mut provenance = StyleValueProvenance::new(StyleValueOrigin::ThemeToken);
+                provenance.token_chain = token_chain;
+                insert_provenance(computed, property, provenance, rich, account)?;
+                return Ok(());
             }
         }
         let mut initial = budget::clone_value(entry.initial_value(), account)?;

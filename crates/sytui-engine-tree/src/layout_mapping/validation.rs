@@ -225,19 +225,17 @@ impl LayoutMapper {
         axis: StyleUnitAxis,
         containing_available: bool,
     ) -> Result<(Option<u32>, Option<u32>), LayoutMappingError> {
-        if let PropertyValue::Text(text) = value {
-            if lowered::is_lowered(text.as_str()) {
-                if let Resolved::Percent(points) =
-                    self.lowered(text.as_str(), key, context, axis, containing_available)?
-                {
-                    if points > 100_000 {
-                        return Err(LayoutMappingError::limit(format!(
-                            "style {key:?} percentage exceeds 100000 basis points"
-                        )));
-                    }
-                    return Ok((None, Some(points)));
-                }
+        if let PropertyValue::Text(text) = value
+            && lowered::is_lowered(text.as_str())
+            && let Resolved::Percent(points) =
+                self.lowered(text.as_str(), key, context, axis, containing_available)?
+        {
+            if points > 100_000 {
+                return Err(LayoutMappingError::limit(format!(
+                    "style {key:?} percentage exceeds 100000 basis points"
+                )));
             }
+            return Ok((None, Some(points)));
         }
         self.optional_cells(value, key, context, axis, containing_available)
             .map(|cells| (cells, None))

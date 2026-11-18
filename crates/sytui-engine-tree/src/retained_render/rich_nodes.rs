@@ -19,11 +19,11 @@ impl RichPaintNodes {
         budget: &mut Option<&mut dyn RichStyleBudget>,
     ) -> Result<(), FramePipelineError> {
         let (rich, scratch) = node_info(&node)?;
-        if self.rich || rich {
-            if let Some(owner) = budget.as_mut() {
-                reserve_rich_vector(&mut self.nodes, 1, &mut self.charged, *owner)
-                    .map_err(FramePipelineError::Engine)?;
-            }
+        if (self.rich || rich)
+            && let Some(owner) = budget.as_mut()
+        {
+            reserve_rich_vector(&mut self.nodes, 1, &mut self.charged, *owner)
+                .map_err(FramePipelineError::Engine)?;
         }
         self.nodes.push(node);
         self.rich |= rich;
@@ -53,21 +53,21 @@ impl RichPaintNodes {
         other: Self,
         budget: &mut Option<&mut dyn RichStyleBudget>,
     ) -> Result<(), FramePipelineError> {
-        if self.rich || other.rich {
-            if let Some(owner) = budget.as_mut() {
-                reserve_rich_vector(&mut self.nodes, other.nodes.len(), &mut self.charged, *owner)
-                    .map_err(FramePipelineError::Engine)?;
-            }
+        if (self.rich || other.rich)
+            && let Some(owner) = budget.as_mut()
+        {
+            reserve_rich_vector(&mut self.nodes, other.nodes.len(), &mut self.charged, *owner)
+                .map_err(FramePipelineError::Engine)?;
         }
         self.rich |= other.rich;
         self.validation_scratch = self.validation_scratch.max(other.validation_scratch);
         for node in other.nodes {
             self.nodes.push(node);
         }
-        if other.charged != 0 {
-            if let Some(owner) = budget.as_mut() {
-                owner.release_after_drop(other.charged).map_err(FramePipelineError::Engine)?;
-            }
+        if other.charged != 0
+            && let Some(owner) = budget.as_mut()
+        {
+            owner.release_after_drop(other.charged).map_err(FramePipelineError::Engine)?;
         }
         Ok(())
     }
@@ -80,10 +80,10 @@ impl RichPaintNodes {
     ) -> Result<Self, FramePipelineError> {
         let charged =
             if self.rich && budget.is_some() { core::mem::size_of::<PaintNode>() } else { 0 };
-        if charged != 0 {
-            if let Some(owner) = budget.as_mut() {
-                owner.reserve(charged).map_err(FramePipelineError::Engine)?;
-            }
+        if charged != 0
+            && let Some(owner) = budget.as_mut()
+        {
+            owner.reserve(charged).map_err(FramePipelineError::Engine)?;
         }
         let node = wrapper(self.nodes);
         let nodes = vec![node];

@@ -47,10 +47,10 @@ pub(super) fn append(
     if paths.is_empty() {
         paths.push(Path::new(record.content_bounds, Vec::new()));
     }
-    if !state.has_cell_fallback(record.node_id) {
-        if let Some(PropertyValue::Text(alt)) = node.properties.get(crate::rich_media::CANVAS_ALT) {
-            paths[0].alt = Some(alt.as_str().chars().take(4096).collect());
-        }
+    if !state.has_cell_fallback(record.node_id)
+        && let Some(PropertyValue::Text(alt)) = node.properties.get(crate::rich_media::CANVAS_ALT)
+    {
+        paths[0].alt = Some(alt.as_str().chars().take(4096).collect());
     }
     for mut path in paths {
         path.stacking = stacking;

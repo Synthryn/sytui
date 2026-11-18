@@ -144,10 +144,6 @@ impl PathSink for Sink {
         let (x, y) = self.p(x, y);
         self.0.line_to(x, y);
     }
-    #[expect(
-        clippy::similar_names,
-        reason = "path control points and color channels use the conventional parallel short names"
-    )]
     fn quad_to(&mut self, cx0: f32, cy0: f32, x: f32, y: f32) {
         let (a, b) = self.p(cx0, cy0);
         let (x, y) = self.p(x, y);
@@ -155,7 +151,6 @@ impl PathSink for Sink {
     }
     #[expect(
         clippy::many_single_char_names,
-        clippy::similar_names,
         reason = "path control points and color channels use the conventional parallel short names"
     )]
     fn curve_to(&mut self, cx0: f32, cy0: f32, cx1: f32, cy1: f32, x: f32, y: f32) {
@@ -212,7 +207,7 @@ fn raster_glyph(face: &LoadedFace, glyph: u32, px: f32, phase: f32) -> GlyphBitm
         Transform::from_translate(-(f32::saturating_from(left)), -(f32::saturating_from(top))),
         None,
     );
-    let pixels = pixmap.data().chunks_exact(4).map(|px| px[3]).collect();
+    let pixels = pixmap.data().as_chunks::<4>().0.iter().map(|px| px[3]).collect();
     GlyphBitmap { left, top, width, height, pixels, color: false }
 }
 

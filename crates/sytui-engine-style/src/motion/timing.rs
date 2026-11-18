@@ -43,11 +43,12 @@ pub enum MotionStatus {
 }
 
 /// Easing function retained as typed data for the interpolation phase.
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Default)]
 pub enum MotionEasing {
     /// Constant progress.
     Linear,
     /// Standard ease curve.
+    #[default]
     Ease,
     /// Accelerating curve.
     EaseIn,
@@ -63,12 +64,6 @@ pub enum MotionEasing {
     CubicBezier { x1: i16, y1: i16, x2: i16, y2: i16 },
     /// A bounded steps curve.
     Steps { count: u16, start: bool },
-}
-
-impl Default for MotionEasing {
-    fn default() -> Self {
-        Self::Ease
-    }
 }
 
 impl MotionEasing {
@@ -355,10 +350,10 @@ impl MotionCompiler<'_> {
         if timing.delay_ms() > self.limits.max_delay_ms {
             return Err(MotionCompileError::limit("motion delay exceeds configured limit"));
         }
-        if let MotionRepeat::Count(value) = timing.repeat() {
-            if value > self.limits.max_repeat {
-                return Err(MotionCompileError::limit("motion repeat exceeds configured limit"));
-            }
+        if let MotionRepeat::Count(value) = timing.repeat()
+            && value > self.limits.max_repeat
+        {
+            return Err(MotionCompileError::limit("motion repeat exceeds configured limit"));
         }
         Ok(timing)
     }

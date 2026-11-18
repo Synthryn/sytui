@@ -66,13 +66,11 @@ impl Helper {
             return Err(io::Error::other("test payload must be an object").into());
         };
         let mut request = self.envelope(request_id, op);
-        if !matches!(op, "lifecycle" | "lifecycle.create" | "create" | "open") {
-            if let Some((session_id, generation)) = self.scope.as_ref() {
-                request.entry("sessionId").or_insert_with(|| Value::String(session_id.clone()));
-                request
-                    .entry("sessionGeneration")
-                    .or_insert_with(|| Value::String(generation.clone()));
-            }
+        if !matches!(op, "lifecycle" | "lifecycle.create" | "create" | "open")
+            && let Some((session_id, generation)) = self.scope.as_ref()
+        {
+            request.entry("sessionId").or_insert_with(|| Value::String(session_id.clone()));
+            request.entry("sessionGeneration").or_insert_with(|| Value::String(generation.clone()));
         }
         request.extend(payload);
         let response = self.send(&Value::Object(request))?;

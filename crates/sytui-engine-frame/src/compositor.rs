@@ -443,12 +443,12 @@ pub fn compose(
                 rows: surface.frame().rows(),
             });
         }
-        if let Some(visibility) = surface.visibility() {
-            if !visibility.is_valid() {
-                return Err(CompositorError::InvalidClip(
-                    surface.clip().unwrap_or(CompositeClip::new(0, 0, 0, 0)),
-                ));
-            }
+        if let Some(visibility) = surface.visibility()
+            && !visibility.is_valid()
+        {
+            return Err(CompositorError::InvalidClip(
+                surface.clip().unwrap_or(CompositeClip::new(0, 0, 0, 0)),
+            ));
         }
         if let Some(background) = surface.background {
             paint_background(&mut screen, surface, background)?;
@@ -597,7 +597,7 @@ fn preflight_background_work(
             .right
             .saturating_sub(bounds.left)
             .saturating_mul(bounds.bottom.saturating_sub(bounds.top));
-        actual = actual.checked_add(cells).unwrap_or(usize::MAX);
+        actual = actual.saturating_add(cells);
         if actual > maximum {
             return Err(CompositorError::BackgroundCellLimitExceeded { actual, maximum });
         }

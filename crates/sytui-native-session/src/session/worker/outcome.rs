@@ -40,28 +40,29 @@ pub(crate) fn finish_in_flight(
     } else {
         state.in_flight_input = state.in_flight_input.saturating_sub(1);
     }
-    if !retain_pending && !state.disposed {
-        if let Err(error) = state.release_pending_work(resident_bytes) {
-            state.worker_failure = Some(error);
-        }
+    if !retain_pending
+        && !state.disposed
+        && let Err(error) = state.release_pending_work(resident_bytes)
+    {
+        state.worker_failure = Some(error);
     }
 }
 
 pub(crate) fn finish_host_route_binding(state: &mut SessionState, resident_bytes: usize) {
     state.in_flight = state.in_flight.saturating_sub(1);
-    if !state.disposed {
-        if let Err(error) = state.release_pending_work(resident_bytes) {
-            state.worker_failure = Some(error);
-        }
+    if !state.disposed
+        && let Err(error) = state.release_pending_work(resident_bytes)
+    {
+        state.worker_failure = Some(error);
     }
 }
 
 pub(crate) fn finish_terminal_control(state: &mut SessionState, resident_bytes: usize) {
     state.in_flight = state.in_flight.saturating_sub(1);
-    if !state.disposed {
-        if let Err(error) = state.release_pending_work(resident_bytes) {
-            state.worker_failure = Some(error);
-        }
+    if !state.disposed
+        && let Err(error) = state.release_pending_work(resident_bytes)
+    {
+        state.worker_failure = Some(error);
     }
 }
 
@@ -346,10 +347,8 @@ impl OutcomePlan {
             guard.worker_failure = Some(error.clone());
         }
         guard.output_desynchronized |= output_desynchronized;
-        if output_desynchronized {
-            if let Some(transaction) = transaction {
-                guard.recovery_transaction.get_or_insert(transaction);
-            }
+        if output_desynchronized && let Some(transaction) = transaction {
+            guard.recovery_transaction.get_or_insert(transaction);
         }
         if full_frame {
             guard.full_frame_pending = false;
@@ -358,10 +357,11 @@ impl OutcomePlan {
             guard.output.clear();
         }
         let ready_edge = !guard.has_ready_work();
-        if output_desynchronized && preserve_work {
-            if let Err(accounting_error) = cancel_queued_mouse_mode_leases(guard) {
-                guard.worker_failure = Some(accounting_error);
-            }
+        if output_desynchronized
+            && preserve_work
+            && let Err(accounting_error) = cancel_queued_mouse_mode_leases(guard)
+        {
+            guard.worker_failure = Some(accounting_error);
         }
         let (canceled_commits, canceled_input) = if preserve_work {
             (Vec::new(), Vec::new())

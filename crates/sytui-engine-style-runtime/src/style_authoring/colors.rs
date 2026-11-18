@@ -144,10 +144,10 @@ impl<'a> Colors<'a> {
         if kind == UtilityColor::Background && name == "inherit" {
             return Ok(UtilitySelection::Intent(crate::CSS_INHERIT_BACKGROUND));
         }
-        if kind == UtilityColor::Background {
-            if let Some(literal) = palette_literal(name)? {
-                return Ok(UtilitySelection::Literal(literal));
-            }
+        if kind == UtilityColor::Background
+            && let Some(literal) = palette_literal(name)?
+        {
+            return Ok(UtilitySelection::Literal(literal));
         }
         if self.has_source(name)? {
             let literal = self.utility_alias_literal(name, kind == UtilityColor::Border)?;
@@ -156,18 +156,18 @@ impl<'a> Colors<'a> {
                 None => UtilitySelection::Theme(name),
             });
         }
-        if kind == UtilityColor::Text {
-            if let Some(literal) = palette_literal(name)? {
-                return Ok(UtilitySelection::Literal(literal));
-            }
+        if kind == UtilityColor::Text
+            && let Some(literal) = palette_literal(name)?
+        {
+            return Ok(UtilitySelection::Literal(literal));
         }
         if color::terminal(name).is_some() {
             return Ok(UtilitySelection::Literal(name));
         }
-        if kind == UtilityColor::Border {
-            if let Some(literal) = palette_literal(name)? {
-                return Ok(UtilitySelection::Literal(literal));
-            }
+        if kind == UtilityColor::Border
+            && let Some(literal) = palette_literal(name)?
+        {
+            return Ok(UtilitySelection::Literal(literal));
         }
         Err(AuthoringError::invalid("unresolved utility color"))
     }
@@ -203,10 +203,8 @@ impl<'a> Colors<'a> {
             if color::terminal(current).is_some() {
                 return Ok(Some(current));
             }
-            if border {
-                if let Some(literal) = palette_literal(current)? {
-                    return Ok(Some(literal));
-                }
+            if border && let Some(literal) = palette_literal(current)? {
+                return Ok(Some(literal));
             }
             return Err(AuthoringError::invalid("unresolved utility color alias"));
         }
@@ -360,10 +358,10 @@ impl<'a> Colors<'a> {
             if let Some(value) = color::terminal(value) {
                 return Ok(Some(DefinitionValue::Color(wire_color(value)?)));
             }
-            if value == name {
-                if let Some(value) = builtin(name) {
-                    return Ok(Some(DefinitionValue::Color(value)));
-                }
+            if value == name
+                && let Some(value) = builtin(name)
+            {
+                return Ok(Some(DefinitionValue::Color(value)));
             }
             return Ok(Some(DefinitionValue::Reference(value)));
         }

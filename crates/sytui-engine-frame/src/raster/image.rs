@@ -43,7 +43,9 @@ impl RasterCanvas {
         } else {
             let mut pixels = Pixmap::new(decoded.width, decoded.height)
                 .ok_or_else(|| raster_error("image pixmap allocation failed"))?;
-            for (target, rgba) in pixels.pixels_mut().iter_mut().zip(decoded.rgba.chunks_exact(4)) {
+            for (target, rgba) in
+                pixels.pixels_mut().iter_mut().zip(decoded.rgba.as_chunks::<4>().0)
+            {
                 *target =
                     tiny_skia::ColorU8::from_rgba(rgba[0], rgba[1], rgba[2], rgba[3]).premultiply();
             }

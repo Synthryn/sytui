@@ -3,7 +3,7 @@ use super::*;
 pub(super) fn all_states(states: &[FixtureState]) -> FixtureState {
     if states.is_empty() {
         FixtureState::Unknown
-    } else if states.iter().any(|state| *state == FixtureState::Unsupported) {
+    } else if states.contains(&FixtureState::Unsupported) {
         FixtureState::Unsupported
     } else if states.iter().all(|state| *state == FixtureState::Supported) {
         FixtureState::Supported

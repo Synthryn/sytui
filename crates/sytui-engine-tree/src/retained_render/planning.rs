@@ -480,11 +480,9 @@ pub(crate) fn build_retained_paint(
             continue;
         };
         records_rich |= rich;
-        if records_rich {
-            if let Some(owner) = rich_budget.as_mut() {
-                crate::reserve_rich_vector(&mut records, 1, &mut records_charge, *owner)
-                    .map_err(FramePipelineError::Engine)?;
-            }
+        if records_rich && let Some(owner) = rich_budget.as_mut() {
+            crate::reserve_rich_vector(&mut records, 1, &mut records_charge, *owner)
+                .map_err(FramePipelineError::Engine)?;
         }
         records.push(record);
     }
@@ -499,10 +497,10 @@ pub(crate) fn build_retained_paint(
         if record.placement.is_overlay {
             continue;
         }
-        if let Some(owner_id) = record.placement.owner_id {
-            if normal_ids.contains(&owner_id) {
-                children.entry(owner_id).or_default().push(index);
-            }
+        if let Some(owner_id) = record.placement.owner_id
+            && normal_ids.contains(&owner_id)
+        {
+            children.entry(owner_id).or_default().push(index);
         }
     }
     // Cells keep the layout box: only the pixel route moves and scales.

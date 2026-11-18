@@ -645,10 +645,10 @@ impl ProbeDispatcher {
                     sink.probe_event(event);
                 }
             }
-            if is_terminal_event(event) {
-                if let Some(owner) = self.remove_owner(token) {
-                    self.retire_owner(owner);
-                }
+            if is_terminal_event(event)
+                && let Some(owner) = self.remove_owner(token)
+            {
+                self.retire_owner(owner);
             }
         }
         events

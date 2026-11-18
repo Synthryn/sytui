@@ -78,10 +78,10 @@ pub(super) fn validate_gradient_stop(value: &str, parsed: &StyleValue) -> Result
     if value.contains('(') {
         return Err(MESSAGE.to_owned());
     }
-    if let Some((_, alpha)) = value.split_once('/') {
-        if !matches!(alpha, "100" | "100%") {
-            return Err(MESSAGE.to_owned());
-        }
+    if let Some((_, alpha)) = value.split_once('/')
+        && !matches!(alpha, "100" | "100%")
+    {
+        return Err(MESSAGE.to_owned());
     }
     match parsed {
         StyleValue::Color(color) if color.alpha != u8::MAX => Err(MESSAGE.to_owned()),
