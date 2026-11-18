@@ -48,11 +48,11 @@ import {
   type StdioSignalSource,
   type StdioTerminal,
 } from "./stdio.ts";
-import { TerminalSession, type SessionParser } from "./session.ts";
+import { TerminalSession } from "./session.ts";
 import {
   factoryError,
   isRecord,
-  rejectLegacyAssemblyOverrides,
+  rejectStandaloneAssemblyOverrides,
   validateAdvancedAssembly,
   resolveProfile,
 } from "./terminal-assembly-validation.ts";
@@ -131,10 +131,6 @@ export interface NodeTerminalAppFactoryOptions<State, Root> extends Omit<
 > {
   /** Supply every low-level boundary together, never piecemeal. */
   readonly advanced?: NodeTerminalAppAdvancedAssembly;
-  /** @deprecated use `advanced` for low-level assembly overrides. */
-  readonly adapter?: PlatformAdapter;
-  /** @deprecated use `advanced` for low-level assembly overrides. */
-  readonly capabilities?: CapabilityLedger;
   readonly clock?: NodeHostClock;
   /** Trusted initial viewport for hosts without a reliable stream size. */
   readonly dimensions?: TerminalDimensions;
@@ -149,16 +145,10 @@ export interface NodeTerminalAppFactoryOptions<State, Root> extends Omit<
   readonly externalOutputMode?: ExternalOutputMode;
   /** Request application mouse reports or leave terminal selection untouched. */
   readonly mouseCapture?: PlatformMouseCapturePolicy;
-  /** @deprecated use `advanced` for low-level assembly overrides. */
-  readonly handle?: NodeTerminalHandle;
-  /** @deprecated use `advanced` for low-level assembly overrides. */
-  readonly host?: NodeTerminalHost;
-  /** @deprecated use `advanced` for low-level assembly overrides. */
-  readonly initialModes?: readonly TerminalMode[];
   readonly input?: StdioInputStream;
   /** Leave stdin flow with the caller instead of owning pause/resume calls. */
   readonly inputOwnership?: StdioInputOwnership;
-  /** @deprecated use `advanced` for low-level assembly overrides. */
+  /** Reuse an existing interaction host instead of creating one. */
   readonly interaction?: InputInteractionHost;
   readonly interactionOptions?: InputInteractionHostOptions;
   /** Restore and reacquire POSIX terminal modes around job-control signals. */
@@ -171,32 +161,16 @@ export interface NodeTerminalAppFactoryOptions<State, Root> extends Omit<
   readonly jobControlResume?: () => void;
   readonly onRead?: (receipt: NodeHostReadReceipt) => void;
   readonly output?: StdioOutputStream;
-  /** @deprecated use `advanced` for low-level assembly overrides. */
-  readonly parser?: SessionParser;
   /** Bounded parser controls used to align transport deadlines with keymaps. */
   readonly parserLimits?: Readonly<Partial<InputLimits>>;
-  /** @deprecated use `advanced` for low-level assembly overrides. */
-  readonly platformSelection?: PlatformProfileSelection;
   readonly profile?: PlatformEncoderProfile;
   /** Optional controlling-terminal resize source for non-TTY stdout routes. */
   readonly resizeSource?: StdioResizeSource;
-  /** @deprecated use `advanced` for low-level assembly overrides. */
-  readonly probes?: ProbeBroker;
   readonly rawMode?: boolean;
   /** Explicit process signal boundary; no process listeners are implicit. */
   readonly signalSource?: StdioSignalSource;
   /** Explicit job-control signal boundary; no process listeners are implicit. */
   readonly jobControlSource?: StdioJobControlSignalSource;
-  /** @deprecated use `advanced` for low-level assembly overrides. */
-  readonly route?: RouteEvidence;
-  /** @deprecated use `advanced` for low-level assembly overrides. */
-  readonly routeConfiguration?: PlatformRouteConfiguration;
-  /** @deprecated use `advanced` for low-level assembly overrides. */
-  readonly routeGeneration?: string;
-  /** @deprecated use `advanced` for low-level assembly overrides. */
-  readonly session?: TerminalSession;
-  /** @deprecated use `advanced` for low-level assembly overrides. */
-  readonly stdio?: StdioTerminal;
   readonly surfaceId?: string;
   readonly teardown?: Readonly<{
     readonly scheduler: NodeHostTeardownScheduler;
@@ -208,8 +182,6 @@ export interface NodeTerminalAppFactoryOptions<State, Root> extends Omit<
    * responsibilities even when this is `"native"`.
    */
   readonly terminalOwnership?: NodeTerminalOutputOwnership;
-  /** @deprecated use `advanced` for low-level assembly overrides. */
-  readonly writer?: SerializedWriter;
 }
 
 /** The complete standard assembly returned by the high-level Node factory. */
@@ -245,7 +217,7 @@ export function assembleNodeTerminalApp<State, Root>(
     return assembleAdvancedTerminalApp(options, advanced, createTerminalApp, environment);
   }
 
-  rejectLegacyAssemblyOverrides(options);
+  rejectStandaloneAssemblyOverrides(options);
   const selection = selectNodePlatformProfile(options, environment);
   const route = createPlatformRouteEvidence(selection);
   const explicitDimensions =

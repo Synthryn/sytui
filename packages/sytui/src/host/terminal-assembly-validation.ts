@@ -72,7 +72,7 @@ const ADVANCED_MIXED_OPTION_KEYS = Object.freeze([
   "terminalOwnership",
 ] as const);
 
-export function rejectLegacyAssemblyOverrides<State, Root>(
+export function rejectStandaloneAssemblyOverrides<State, Root>(
   options: NodeTerminalAppFactoryOptions<State, Root>,
 ): void {
   const supplied = STANDALONE_ASSEMBLY_OPTION_KEYS.filter((key) => definedOption(options, key));

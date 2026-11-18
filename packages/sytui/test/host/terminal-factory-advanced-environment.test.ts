@@ -177,12 +177,11 @@ describe("terminal app factory", () => {
 
   it("rejects standalone low-level overrides instead of mixing assemblies", () => {
     const injected = inputs();
-    expect(() =>
-      createNodeTerminalApp({
-        ...factoryOptions(new FactoryInput(), new FactoryOutput()),
-        host: injected.host,
-      }),
-    ).toThrowError(
+    const mixed = {
+      ...factoryOptions(new FactoryInput(), new FactoryOutput()),
+      host: injected.host,
+    };
+    expect(() => createNodeTerminalApp(mixed)).toThrowError(
       expect.objectContaining({
         code: "SYTUI_APP_INVALID_STATE",
       }),
