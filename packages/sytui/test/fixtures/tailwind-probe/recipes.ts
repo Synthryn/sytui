@@ -220,8 +220,8 @@ const focus = async (mounted: Actor, on: boolean): Promise<void> => {
     await mounted.user.keyboard("{Tab}");
     return;
   }
-  await mounted.user.pointer({ column: 1, row: 1, action: "down" });
-  await mounted.user.pointer({ column: 1, row: 1, action: "up" });
+  await mounted.user.pointer({ column: 0, row: 0, action: "down" });
+  await mounted.user.pointer({ column: 0, row: 0, action: "up" });
 };
 const press = async (mounted: Actor, on: boolean): Promise<void> =>
   mounted.user.pointer({ column: 1, row: 1, action: on ? "down" : "up" });
@@ -427,10 +427,15 @@ function variantScene(row: Row, probe: string): Scene {
     scene = (classes, on) =>
       h(
         "view",
-        { onPress: () => undefined, "aria-label": "outer", className: "w-full" },
-        standard({ probe: cx(probe, "opacity-50"), focusable: false })(classes, on),
+        null,
+        h("view", { key: "s", onPress: () => undefined, className: "w-[32px] h-[16px]" }),
+        h(
+          "view",
+          { key: "o", onPress: () => undefined, "aria-label": "outer", className: "w-full" },
+          standard({ probe: cx(probe, "opacity-50"), focusable: false })(classes, on),
+        ),
       );
-  } else if (className.startsWith("focus:")) {
+  } else if (/^focus(?:-visible)?:/u.test(className)) {
     // The first focusable control is focused on mount: a preceding one keeps the probe unfocused until Tab.
     scene = (classes, on) =>
       h(

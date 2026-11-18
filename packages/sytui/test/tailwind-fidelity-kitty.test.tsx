@@ -14,7 +14,7 @@ import { recipe } from "./fixtures/tailwind-probe/recipes.ts";
 const COLUMNS = 80;
 const ROWS = 24;
 // Classes the pixel route draws as image placements rather than cell attributes.
-const PIXEL_DRAWN = ["border", "border-2", "rounded", "rounded-full", "shadow-lg", "ring-2"];
+const PIXEL_DRAWN = ["rounded", "rounded-full", "shadow-lg", "ring-2"];
 const skip = process.platform === "win32" || (await kittyTerminalSkip()) !== false;
 const rows = inventory.filter((row) =>
   fidelity.some(({ className }) => className === row.className),

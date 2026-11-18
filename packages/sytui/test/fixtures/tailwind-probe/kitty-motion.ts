@@ -21,8 +21,11 @@ export type KittyMotionVerifier = (context: KittyMotionContext) => Promise<void>
 const DEADLINE_MS = 10_000;
 /** How long a frame stream that must stay silent is watched. */
 const SILENCE_MS = 600;
-/** Frames a transition writes beyond the one a change without a transition writes. */
-const EXTRA_FRAMES = 2;
+/**
+ * Frames a transition writes beyond the one a change without a transition writes (measured: one
+ * frame instant, 9-10 for a 150 ms transition), and frames an animation writes before the check.
+ */
+const EXTRA_FRAMES = 4;
 const TIMER_SLACK_MS = 5;
 
 async function mounted<Result>(
@@ -67,14 +70,14 @@ function hovered(
 ): Promise<Hovered> {
   const { terminal, user } = context;
   return mounted(context, classes, environment, async () => {
-    const rest = terminal.evidence().shape;
+    const rest = terminal.live().shape;
     const mark = terminal.mark();
     const sent = performance.now();
     await user.pointer({ column: 1, row: 1, action: "move" });
-    const target = final ?? terminal.evidence().shape;
     const since = (): number => performance.now() - sent;
     await terminal.until((live) => live.shape !== rest, "the hover change to begin", DEADLINE_MS);
     const began = since();
+    const target = final ?? terminal.live().shape;
     await terminal.until(
       (live) => live.shape === target,
       "the hover change to settle",
@@ -115,7 +118,7 @@ const retimes =
   (row: string, option: "began" | "settled", atLeastMs: number): KittyMotionVerifier =>
   async (context) => {
     const base = `${HOVER_COLOR} transition-colors`;
-    const control = await instant(context, base);
+    const control = await instant(context, HOVER_COLOR);
     const run = await hovered(context, `${base} ${row}`, null, control.final);
     assert.ok(
       run[option] >= atLeastMs - TIMER_SLACK_MS,

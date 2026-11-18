@@ -14,7 +14,7 @@ export interface FidelityRow {
 }
 
 const QUANTIZED = "Whole cells: SYTUI_LIMIT_CELL_QUANTIZATION.";
-const CELL_LINE = "The cell route draws a one-cell line glyph, not a pixel width.";
+const CELL_LINE = "A square border is a one-cell line glyph on both routes, not a pixel width.";
 
 export const fidelity: readonly FidelityRow[] = [
   { className: "flex", cell: "exact", kitty: "exact", note: "" },
@@ -30,8 +30,8 @@ export const fidelity: readonly FidelityRow[] = [
   { className: "uppercase", cell: "exact", kitty: "exact", note: "" },
   { className: "truncate", cell: "exact", kitty: "exact", note: "" },
   { className: "bg-blue-600", cell: "exact", kitty: "exact", note: "" },
-  { className: "border", cell: "approximate", kitty: "exact", note: CELL_LINE },
-  { className: "border-2", cell: "approximate", kitty: "exact", note: CELL_LINE },
+  { className: "border", cell: "approximate", kitty: "approximate", note: CELL_LINE },
+  { className: "border-2", cell: "approximate", kitty: "approximate", note: CELL_LINE },
   {
     className: "rounded",
     cell: "approximate",

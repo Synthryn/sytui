@@ -131,7 +131,7 @@
   "animate-ping": "works",
   "animate-[wiggle_1s_ease-in-out_infinite]": "deferred",
   "hover:bg-blue-500": "works",
-  "focus:ring-2": "partial",
+  "focus:ring-2": "works",
   "focus-visible:outline": "works",
   "active:scale-95": "deferred",
   "disabled:opacity-50": "works",
