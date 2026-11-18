@@ -363,6 +363,54 @@ void test("rejects open spec history and forged native revision metadata", () =>
   }
 });
 
+function manifestAliasCases() {
+  const expected = /revision ledger does not close manifest history/u;
+  const CORE = "spec/sytui/manifest.json";
+  const NATIVE = "spec/sytui/native-slice-manifest.json";
+  const copied = (label, destination, source) => ({
+    label,
+    mutate(fixture) {
+      copyCurrentManifestAliases(fixture);
+      writeFileSync(destination(fixture), readFileSync(join(fixture, source)));
+    },
+    expected,
+  });
+  const modified = (label, relativePath) => ({
+    label,
+    mutate(fixture) {
+      copyCurrentManifestAliases(fixture);
+      const path = join(fixture, relativePath);
+      writeFileSync(path, `${readFileSync(path, "utf8")}\n`);
+    },
+    expected,
+  });
+  const at = (relativePath) => (fixture) => join(fixture, relativePath);
+  return [
+    copied("unknown core alias", (fixture) => futureManifestAlias(fixture, "contract"), CORE),
+    copied(
+      "unknown native alias",
+      (fixture) => futureManifestAlias(fixture, "nativeContract"),
+      NATIVE,
+    ),
+    copied("unknown core suffix", at("spec/sytui/manifest-foo.json"), CORE),
+    copied("unknown native suffix", at("spec/sytui/native-slice-manifest-foo.json"), NATIVE),
+    copied("unknown empty core suffix", at("spec/sytui/manifest-.json"), CORE),
+    copied(
+      "unknown nonhyphenated native suffix",
+      at("spec/sytui/native-slice-manifestfoo.json"),
+      NATIVE,
+    ),
+    copied("unknown newline core suffix", at("spec/sytui/manifest\nfoo.json"), CORE),
+    copied(
+      "unknown newline native suffix",
+      at("spec/sytui/native-slice-manifest\nfoo.json"),
+      NATIVE,
+    ),
+    modified("modified core alias", "spec/sytui/manifest-0.13.json"),
+    modified("modified native alias", "spec/sytui/native-slice-manifest-0.15.json"),
+  ];
+}
+
 void test("rejects every manifest alias beside the single current manifest", () => {
   const root = join(import.meta.dirname, "../..");
   assert.doesNotThrow(() => {
@@ -372,114 +420,7 @@ void test("rejects every manifest alias beside the single current manifest", () 
     );
   });
 
-  const cases = [
-    {
-      label: "unknown core alias",
-      mutate(fixture) {
-        copyCurrentManifestAliases(fixture);
-        writeFileSync(
-          futureManifestAlias(fixture, "contract"),
-          readFileSync(join(fixture, "spec/sytui/manifest.json")),
-        );
-      },
-      expected: /revision ledger does not close manifest history/u,
-    },
-    {
-      label: "unknown native alias",
-      mutate(fixture) {
-        copyCurrentManifestAliases(fixture);
-        writeFileSync(
-          futureManifestAlias(fixture, "nativeContract"),
-          readFileSync(join(fixture, "spec/sytui/native-slice-manifest.json")),
-        );
-      },
-      expected: /revision ledger does not close manifest history/u,
-    },
-    {
-      label: "unknown core suffix",
-      mutate(fixture) {
-        copyCurrentManifestAliases(fixture);
-        writeFileSync(
-          join(fixture, "spec/sytui/manifest-foo.json"),
-          readFileSync(join(fixture, "spec/sytui/manifest.json")),
-        );
-      },
-      expected: /revision ledger does not close manifest history/u,
-    },
-    {
-      label: "unknown native suffix",
-      mutate(fixture) {
-        copyCurrentManifestAliases(fixture);
-        writeFileSync(
-          join(fixture, "spec/sytui/native-slice-manifest-foo.json"),
-          readFileSync(join(fixture, "spec/sytui/native-slice-manifest.json")),
-        );
-      },
-      expected: /revision ledger does not close manifest history/u,
-    },
-    {
-      label: "unknown empty core suffix",
-      mutate(fixture) {
-        copyCurrentManifestAliases(fixture);
-        writeFileSync(
-          join(fixture, "spec/sytui/manifest-.json"),
-          readFileSync(join(fixture, "spec/sytui/manifest.json")),
-        );
-      },
-      expected: /revision ledger does not close manifest history/u,
-    },
-    {
-      label: "unknown nonhyphenated native suffix",
-      mutate(fixture) {
-        copyCurrentManifestAliases(fixture);
-        writeFileSync(
-          join(fixture, "spec/sytui/native-slice-manifestfoo.json"),
-          readFileSync(join(fixture, "spec/sytui/native-slice-manifest.json")),
-        );
-      },
-      expected: /revision ledger does not close manifest history/u,
-    },
-    {
-      label: "unknown newline core suffix",
-      mutate(fixture) {
-        copyCurrentManifestAliases(fixture);
-        writeFileSync(
-          join(fixture, "spec/sytui/manifest\nfoo.json"),
-          readFileSync(join(fixture, "spec/sytui/manifest.json")),
-        );
-      },
-      expected: /revision ledger does not close manifest history/u,
-    },
-    {
-      label: "unknown newline native suffix",
-      mutate(fixture) {
-        copyCurrentManifestAliases(fixture);
-        writeFileSync(
-          join(fixture, "spec/sytui/native-slice-manifest\nfoo.json"),
-          readFileSync(join(fixture, "spec/sytui/native-slice-manifest.json")),
-        );
-      },
-      expected: /revision ledger does not close manifest history/u,
-    },
-    {
-      label: "modified core alias",
-      mutate(fixture) {
-        copyCurrentManifestAliases(fixture);
-        const path = join(fixture, "spec/sytui/manifest-0.13.json");
-        writeFileSync(path, `${readFileSync(path, "utf8")}\n`);
-      },
-      expected: /revision ledger does not close manifest history/u,
-    },
-    {
-      label: "modified native alias",
-      mutate(fixture) {
-        copyCurrentManifestAliases(fixture);
-        const path = join(fixture, "spec/sytui/native-slice-manifest-0.15.json");
-        writeFileSync(path, `${readFileSync(path, "utf8")}\n`);
-      },
-      expected: /revision ledger does not close manifest history/u,
-    },
-  ];
+  const cases = manifestAliasCases();
   for (const testCase of cases) {
     const fixture = writeMinimalReleaseFixture();
     try {

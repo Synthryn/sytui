@@ -12,6 +12,7 @@ import {
 } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { createOwnedDirectory } from "./owned-temporary-directory.mjs";
+import { writeAggregateCandidate } from "./release-check-fixture-aggregate.mjs";
 const ROOT = resolve(import.meta.dirname, "../..");
 
 function compareOrdinal(left, right) {

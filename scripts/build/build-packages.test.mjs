@@ -133,6 +133,10 @@ export function registerBuildPackageTests() {
     }
   });
 
+  registerDefaultAndAsyncAdmissionTests();
+}
+
+function registerDefaultAndAsyncAdmissionTests() {
   void test("keeps default builds on the package build script", () => {
     const root = fixture();
     const calls = [];

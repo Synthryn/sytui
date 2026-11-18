@@ -374,12 +374,12 @@
     {
       "files": ["**/scripts/**/*.mjs", "**/scripts/**/*.ts"],
       "rules": {
-        "max-lines": ["error", { "max": 1000, "skipBlankLines": true, "skipComments": true }],
+        "max-lines": ["error", { "max": 800, "skipBlankLines": true, "skipComments": true }],
         "max-lines-per-function": [
           "error",
-          { "max": 200, "skipBlankLines": true, "skipComments": true }
+          { "max": 120, "skipBlankLines": true, "skipComments": true }
         ],
-        "complexity": ["error", { "max": 65 }]
+        "complexity": ["error", { "max": 30 }]
       }
     }
   ],
