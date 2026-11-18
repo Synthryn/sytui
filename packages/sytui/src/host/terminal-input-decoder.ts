@@ -18,7 +18,7 @@ class FeedResult extends Array<InputEvent> implements InputFeedResult {
   declare readonly acceptedBytes: number;
   declare readonly remainder: Uint8Array;
 
-  static get [Symbol.species](): ArrayConstructor {
+  static override get [Symbol.species](): ArrayConstructor {
     return Array;
   }
 

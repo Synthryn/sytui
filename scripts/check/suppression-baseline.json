@@ -3,6 +3,6 @@
   "tsExpectError": 0,
   "tsNocheck": 0,
   "lintDisable": 17,
-  "rustAllow": 11,
+  "rustAllow": 0,
   "rustExpectWithoutReason": 0
 }

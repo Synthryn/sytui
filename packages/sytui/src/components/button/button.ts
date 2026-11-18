@@ -96,7 +96,7 @@ export const BUTTON_VARIANT_CLASS_NAMES: Readonly<Record<ButtonVariant, string>>
 });
 
 /** Padding of each size: vertical padding comes in whole rows. */
-const BUTTON_SIZE_CLASS_NAMES: Readonly<Record<ButtonSize, string>> = Object.freeze({
+export const BUTTON_SIZE_CLASS_NAMES: Readonly<Record<ButtonSize, string>> = Object.freeze({
   sm: CONTROL_PADDING.sm,
   md: `${CONTROL_PADDING.md} font-medium`,
   lg: `${CONTROL_PADDING.lg} font-medium`,

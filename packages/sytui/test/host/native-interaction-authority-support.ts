@@ -291,6 +291,7 @@ export function pendingPointerFixture() {
         entered.resolve();
         return release.promise;
       }
+      return undefined;
     },
   });
   const current = artifacts();
