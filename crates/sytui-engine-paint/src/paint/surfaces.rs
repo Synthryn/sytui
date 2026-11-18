@@ -529,6 +529,8 @@ pub struct Image {
     /// Bounded semantic summary used when pixels cannot be rendered.
     pub alt: Option<String>,
     pub decoded: Option<std::sync::Arc<crate::DecodedImage>>,
+    /// Scale with nearest-neighbour sampling (`image-rendering: pixelated`) instead of Lanczos.
+    pub pixelated: bool,
     /// Opacity (0 is transparent and 255 is opaque).
     pub opacity: u8,
     /// Metadata for a later stacking resolver.
@@ -545,6 +547,7 @@ impl Image {
             source: None,
             alt: None,
             decoded: None,
+            pixelated: false,
             opacity: u8::MAX,
             stacking: StackingMetadata { z_index: 0, order: 0, context: false },
         }
@@ -554,6 +557,13 @@ impl Image {
     #[must_use]
     pub const fn with_source(mut self, source: PaintRect) -> Self {
         self.source = Some(source);
+        self
+    }
+
+    /// Scale with nearest-neighbour sampling.
+    #[must_use]
+    pub const fn with_pixelated(mut self, pixelated: bool) -> Self {
+        self.pixelated = pixelated;
         self
     }
 

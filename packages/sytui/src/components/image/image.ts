@@ -83,6 +83,8 @@ export interface ImageProps extends Omit<RenderProps<ImageRenderProps>, "childre
   fit?: ImageFit;
   /** A source rectangle in pixels. */
   crop?: ImageCrop;
+  /** `"pixelated"` scales with nearest-neighbour sampling (`image-rendering: pixelated`). Default `"smooth"`. */
+  rendering?: "smooth" | "pixelated";
   /** Shows `loadingLabel` on the cell route and draws no pixels. */
   loading?: boolean;
   /** A failure message: shows `errorLabel` (or the message) and draws no pixels. */
@@ -97,7 +99,13 @@ export interface ImageProps extends Omit<RenderProps<ImageRenderProps>, "childre
 
 const IMAGE_CLASS_NAME = "overflow-hidden";
 
-const RAW_PROPS = ["image.source", "image.alt", "image.fit", "image.crop"] as const;
+const RAW_PROPS = [
+  "image.source",
+  "image.alt",
+  "image.fit",
+  "image.crop",
+  "image.rendering",
+] as const;
 
 function sourceBytes(source: MediaSource): Uint8Array {
   return Uint8Array.from(atob(source.data), (char) => char.charCodeAt(0));
@@ -181,6 +189,7 @@ export function Image(props: ImageProps): ReactElement {
       "aria-live": failed ? "assertive" : loading ? "polite" : undefined,
       "image.alt": alt,
       "image.fit": fit,
+      "image.rendering": props.rendering === "pixelated" ? "pixelated" : undefined,
       "image.source": source === undefined || loading || failed ? undefined : sourceBytes(source),
       "image.crop": crop === undefined ? undefined : cropBytes(crop),
     },

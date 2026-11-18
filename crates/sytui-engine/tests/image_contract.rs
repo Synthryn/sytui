@@ -159,6 +159,29 @@ fn fit_modes_map_a_2x1_source_into_the_32x32_content_box() {
 }
 
 #[test]
+fn pixelated_rendering_keeps_the_source_colours_where_smooth_scaling_blends_the_seam() {
+    // The 2x1 source fills 32x32, so the red/blue seam sits at x = 16.
+    let seam = |rendering: Option<&str>| {
+        let mut engine = scene(&png(), Some("fill"), Some("two pixels"), None);
+        if let Some(rendering) = rendering {
+            apply(
+                &mut engine,
+                vec![property(2, "image.rendering", PropertyValue::Text(text(rendering)))],
+                2,
+            );
+        }
+        let frame = kitty(&mut engine, RasterPromotionProfile::conservative());
+        let resource = frame.graphics().resources().first().expect("resource");
+        (14..18).map(|x| resource.rgba()[(8 * 32 + x) * 4..][..4].to_vec()).collect::<Vec<_>>()
+    };
+    let hard = seam(Some("pixelated"));
+    assert!(hard.iter().all(|pixel| *pixel == RED || *pixel == BLUE), "{hard:?}");
+    assert_eq!((hard[1].as_slice(), hard[2].as_slice()), (&RED[..], &BLUE[..]));
+    let smooth = seam(None);
+    assert!(smooth.iter().any(|pixel| *pixel != RED && *pixel != BLUE), "{smooth:?}");
+}
+
+#[test]
 fn author_crop_selects_source_pixels_before_fit() {
     let mut engine = scene(&png(), Some("fill"), Some("blue half"), None);
     apply(

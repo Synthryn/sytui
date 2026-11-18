@@ -180,6 +180,7 @@ fn node(
             hasher.rect(image.bounds, origin);
             hasher.debug(&image.source);
             image.opacity.hash(hasher);
+            image.pixelated.hash(hasher);
             // The decoded pixels are identified by the digest of their source.
             image.decoded.as_ref().map(|decoded| decoded.content_hash).hash(hasher);
         }

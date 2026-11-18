@@ -108,6 +108,10 @@ pub(super) fn produce(
         crate::Image::new(resource, destination).with_source(source).with_stacking(stacking);
     image.alt = alt;
     image.decoded = Some(decoded);
+    image.pixelated = matches!(
+        node.properties.get(crate::rich_media::IMAGE_RENDERING),
+        Some(PropertyValue::Text(mode)) if mode.as_str() == "pixelated"
+    );
     Some(PaintNode::Image(image))
 }
 

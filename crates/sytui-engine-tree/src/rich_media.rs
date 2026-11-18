@@ -13,6 +13,7 @@ pub const IMAGE_SOURCE: &str = "image.source";
 pub const IMAGE_ALT: &str = "image.alt";
 pub const IMAGE_FIT: &str = "image.fit";
 pub const IMAGE_CROP: &str = "image.crop";
+pub const IMAGE_RENDERING: &str = "image.rendering";
 pub const CANVAS_PATHS: &str = "canvas.paths";
 pub const CANVAS_ALT: &str = "canvas.alt";
 pub const ICON_NAME: &str = "icon.name";

@@ -69,21 +69,46 @@ pub(super) struct Source<'a> {
     pub(super) crop: (usize, usize, usize, usize),
 }
 
+/// Whether the crop lies inside a well-formed `source` and the target has pixels.
+fn admits(source: &Source<'_>, width: usize, height: usize) -> Option<()> {
+    let (crop_x, crop_y, crop_width, crop_height) = source.crop;
+    (width != 0
+        && height != 0
+        && crop_width != 0
+        && crop_height != 0
+        && crop_x.checked_add(crop_width)? <= source.width
+        && crop_y.checked_add(crop_height)? <= source.height
+        && source.rgba.len() >= source.width.checked_mul(source.height)?.checked_mul(4)?)
+    .then_some(())
+}
+
+/// Resample the crop of `source` to `width` x `height` pixels by taking the nearest source
+/// pixel (`image-rendering: pixelated`): no blending, so every output pixel is a source pixel.
+///
+/// `None` when the crop leaves the image, the buffer is short, or a size is zero.
+pub(super) fn nearest(source: &Source<'_>, width: usize, height: usize) -> Option<Pixmap> {
+    admits(source, width, height)?;
+    let (crop_x, crop_y, crop_width, crop_height) = source.crop;
+    let mut pixmap = Pixmap::new(u32::try_from(width).ok()?, u32::try_from(height).ok()?)?;
+    for (row, out_row) in pixmap.pixels_mut().chunks_exact_mut(width).enumerate() {
+        let y = crop_y + row * crop_height / height;
+        for (column, out) in out_row.iter_mut().enumerate() {
+            let x = crop_x + column * crop_width / width;
+            let at = (y * source.width + x) * 4;
+            let [red, green, blue, alpha] =
+                *source.rgba.get(at..at + 4)?.as_chunks::<4>().0.first()?;
+            *out = tiny_skia::ColorU8::from_rgba(red, green, blue, alpha).premultiply();
+        }
+    }
+    Some(pixmap)
+}
+
 /// Resample the crop of `source` to `width` x `height` premultiplied pixels.
 ///
 /// `None` when the crop leaves the image, the buffer is short, or a size is zero.
 pub(super) fn resample(source: &Source<'_>, width: usize, height: usize) -> Option<Pixmap> {
+    admits(source, width, height)?;
     let (crop_x, crop_y, crop_width, crop_height) = source.crop;
-    if width == 0
-        || height == 0
-        || crop_width == 0
-        || crop_height == 0
-        || crop_x.checked_add(crop_width)? > source.width
-        || crop_y.checked_add(crop_height)? > source.height
-        || source.rgba.len() < source.width.checked_mul(source.height)?.checked_mul(4)?
-    {
-        return None;
-    }
     let horizontal = taps(crop_width, width);
     // Horizontal pass: premultiplied f32 rows of the cropped height at the target width.
     let mut across = vec![0.0_f32; width.checked_mul(crop_height)?.checked_mul(4)?];
@@ -222,6 +247,47 @@ mod tests {
         let ramp: Vec<u8> = pixmap.data().as_chunks::<4>().0.iter().map(|p| p[0]).collect();
         assert!(ramp.iter().all(|value| (10..=180).contains(value)), "{ramp:?}");
         assert!(ramp.windows(2).all(|pair| pair[0] <= pair[1] + 1), "{ramp:?}");
+    }
+
+    /// A 2x2 image of four distinct opaque colours.
+    fn quad() -> Vec<u8> {
+        [[255, 0, 0, 255], [0, 255, 0, 255], [0, 0, 255, 255], [255, 255, 0, 255]].concat()
+    }
+
+    #[test]
+    fn nearest_upscaling_replicates_source_pixels_without_blending() {
+        let rgba = quad();
+        let pixmap = nearest(&whole(&rgba, 2, 2), 6, 4).unwrap();
+        let rows: Vec<&[u8]> = pixmap.data().chunks_exact(6 * 4).collect();
+        let source = |x: usize, y: usize| &rgba[(y * 2 + x) * 4..][..4];
+        for (y, row) in rows.iter().enumerate() {
+            for (x, pixel) in row.chunks_exact(4).enumerate() {
+                assert_eq!(pixel, source(x / 3, y / 2), "({x}, {y})");
+            }
+        }
+        // Lanczos of the same input blends the seam; nearest keeps only the four source colours.
+        let smooth = resample(&whole(&rgba, 2, 2), 6, 4).unwrap();
+        assert_ne!(smooth.data(), pixmap.data());
+    }
+
+    #[test]
+    fn nearest_downscaling_picks_one_source_pixel_per_output_pixel() {
+        let rgba: Vec<u8> = (0..16_u8).flat_map(|value| [value * 16, 0, 0, 255]).collect();
+        let pixmap = nearest(&whole(&rgba, 4, 4), 2, 2).unwrap();
+        let reds: Vec<u8> = pixmap.data().chunks_exact(4).map(|pixel| pixel[0]).collect();
+        // Output (x, y) reads source (2x, 2y): indices 0, 2, 8 and 10.
+        assert_eq!(reds, [0, 32, 128, 160]);
+    }
+
+    #[test]
+    fn nearest_honours_the_crop_and_refuses_what_resample_refuses() {
+        let rgba = quad();
+        let source = Source { crop: (1, 1, 1, 1), ..whole(&rgba, 2, 2) };
+        let pixmap = nearest(&source, 3, 3).unwrap();
+        assert!(pixmap.data().chunks_exact(4).all(|pixel| pixel == [255, 255, 0, 255]));
+        let outside = Source { crop: (1, 1, 2, 2), ..whole(&rgba, 2, 2) };
+        assert!(nearest(&outside, 2, 2).is_none());
+        assert!(nearest(&whole(&rgba, 2, 2), 0, 2).is_none());
     }
 
     #[test]

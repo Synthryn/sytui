@@ -38,6 +38,11 @@ describe("Image", () => {
     expect(image.props.style).toMatchObject({ width: "16ch", height: "3ch" });
   });
 
+  it("retains nearest-neighbour scaling only when asked for pixelated rendering", async () => {
+    await mount(h(Image, { alt: "Swatch", bounds, source, rendering: "pixelated" }));
+    expect(withProp("image.source").props["image.rendering"]).toBe("pixelated");
+  });
+
   it("draws the author fallback on the cell route and falls back to alt", async () => {
     const authored = await mount(
       h(Image, { alt: "Swatch", bounds, source, cellFallback: "FALLIMG" }),

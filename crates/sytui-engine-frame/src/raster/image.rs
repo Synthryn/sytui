@@ -18,8 +18,8 @@ impl RasterCanvas {
             return Ok(());
         }
         let (x, y, width, height) = self.local(image.bounds)?;
-        // A crop shown at another size is filtered with Lanczos-3 into exactly its device
-        // pixels, then placed 1:1; a crop at its own size needs no filter.
+        // A crop shown at another size is filtered with Lanczos-3 (nearest neighbour when
+        // pixelated) into exactly its device pixels, then placed 1:1; a crop at its own size needs no filter.
         let resampled = if (crop.width, crop.height) == (image.bounds.width, image.bounds.height) {
             None
         } else {
@@ -35,7 +35,8 @@ impl RasterCanvas {
                     to_usize(crop.height).unwrap_or(0),
                 ),
             };
-            resample::resample(
+            let scale = if image.pixelated { resample::nearest } else { resample::resample };
+            scale(
                 &source,
                 to_usize(image.bounds.width).unwrap_or(0),
                 to_usize(image.bounds.height).unwrap_or(0),
