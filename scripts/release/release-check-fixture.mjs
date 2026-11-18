@@ -264,9 +264,6 @@ export function refreshCargoLock(fixture) {
   assert.equal(result.status, 0, result.stderr);
 }
 
-<<<<<<< HEAD
-export function writeTrustedRustupFixture(fixture, cargoOutput = "cargo 1.97.0 (fixture)\n") {
-=======
 function writeFixtureComponentManifests({
   rustlibDirectory,
   target,
@@ -297,8 +294,7 @@ function writeFixtureComponentManifests({
   );
 }
 
-export function writeTrustedRustupFixture(fixture, cargoOutput = "cargo 1.100.0 (fixture)\n") {
->>>>>>> f864cf7cc (refactor(scripts): move aggregate fixtures into their own module)
+export function writeTrustedRustupFixture(fixture, cargoOutput = "cargo 1.97.0 (fixture)\n") {
   const target = hostTarget();
   const channel = "1.97.0";
   const rustupHome = join(fixture, ".rustup");

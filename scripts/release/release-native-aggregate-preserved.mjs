@@ -5,11 +5,7 @@ import nativeProvenanceSchema from "../../packages/sytui/native-provenance-schem
 import { createNativeProvenanceSchema } from "../../packages/sytui/scripts/native-provenance-schema.mjs";
 import { assertPinnedReleaseToolchainIdentity } from "./release-toolchain.mjs";
 import { canonicalJson } from "../lib/canonical-json.mjs";
-import {
-  isRecord,
-  assertExactKeys,
-  readJson,
-} from "./release-native-aggregate-support.mjs";
+import { isRecord, assertExactKeys, readJson } from "./release-native-aggregate-support.mjs";
 import {
   regularFile,
   aggregateInputDirectory,

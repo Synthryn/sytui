@@ -11,7 +11,6 @@ import {
   NATIVE_REPRODUCIBILITY,
   CANONICAL_NATIVE_CELLS,
   isRecord,
-  assertExactKeys,
   readJson,
   assertExact,
 } from "./release-native-aggregate-support.mjs";

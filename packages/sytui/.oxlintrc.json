@@ -57,19 +57,6 @@
       }
     },
     {
-      "files": [
-        "**/test/**/*.ts",
-        "**/test/**/*.tsx",
-        "**/test/**/*.mjs",
-        "**/test/**/*.mts",
-        "**/test/**/*.js",
-        "**/test/**/*.jsx"
-      ],
-      "rules": {
-        "max-lines": ["error", { "max": 2300, "skipBlankLines": true, "skipComments": true }]
-      }
-    },
-    {
       "files": ["**/*.mjs"],
       "rules": {
         "typescript/no-floating-promises": "off"

@@ -3,7 +3,7 @@ import { readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
 import path from "node:path";
 import { assertNativeAggregateCandidate } from "../../scripts/release/release-check.mjs";
-import { writeAggregateCandidate } from "../../scripts/release/release-check-fixture.mjs";
+import { writeAggregateCandidate } from "../../scripts/release/release-check-fixture-aggregate.mjs";
 import {
   nativeBuildInputRecords,
   sourceTreeSha256 as sourceTreeDigest,

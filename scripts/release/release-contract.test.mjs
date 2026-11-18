@@ -363,6 +363,8 @@ void test("rejects open spec history and forged native revision metadata", () =>
   }
 });
 
+const at = (relativePath) => (fixture) => join(fixture, relativePath);
+
 function manifestAliasCases() {
   const expected = /revision ledger does not close manifest history/u;
   const CORE = "spec/sytui/manifest.json";
@@ -384,7 +386,6 @@ function manifestAliasCases() {
     },
     expected,
   });
-  const at = (relativePath) => (fixture) => join(fixture, relativePath);
   return [
     copied("unknown core alias", (fixture) => futureManifestAlias(fixture, "contract"), CORE),
     copied(
@@ -421,6 +422,7 @@ void test("rejects every manifest alias beside the single current manifest", () 
   });
 
   const cases = manifestAliasCases();
+  assert.notEqual(cases.length, 0);
   for (const testCase of cases) {
     const fixture = writeMinimalReleaseFixture();
     try {

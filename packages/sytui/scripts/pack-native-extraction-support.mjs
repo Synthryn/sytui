@@ -377,10 +377,11 @@ function assertPackagedConfigCells(verified, schema) {
   return cellIds;
 }
 
+const unsafeSegment = (segment) => segment === "" || segment === "." || segment === "..";
+
 function isMalformedConfigCell(cell, verified, schema, seen) {
   const segments = (path) =>
     typeof path === "string" ? path.slice(verified.artifactDirectory.length + 1).split("/") : [];
-  const unsafeSegment = (segment) => segment === "" || segment === "." || segment === "..";
   return (
     typeof cell.id !== "string" ||
     cell.id.length === 0 ||
