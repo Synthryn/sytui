@@ -43,12 +43,12 @@ import {
 } from "../build/windows-producer.mjs";
 import { writeTrustedRustupFixture } from "./release-check-fixture.mjs";
 import {
-  assertPinnedProducerCommands,
   pinnedReleaseToolchainIdentity,
   resolvePinnedReleaseToolchain,
   snapshotPinnedReleaseToolchain,
   verifyPinnedReleaseToolchain,
 } from "./release-toolchain.mjs";
+import { assertPinnedProducerCommands } from "./release-toolchain-commands.mjs";
 await import("./release-toolchain-retained.test.mjs");
 
 const ROOT = resolve(import.meta.dirname, "../..");

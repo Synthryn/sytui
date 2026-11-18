@@ -16,12 +16,12 @@ import { dirname, join, relative, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import provenanceSchema from "../native-provenance-schema.json" with { type: "json" };
 import {
-  assertPinnedProducerCommands,
   assertPinnedReleaseToolchainUnchanged,
   resolvePinnedReleaseToolchain,
   snapshotPinnedReleaseToolchain,
   verifyPinnedReleaseToolchain,
 } from "../../../scripts/release/release-toolchain.mjs";
+import { assertPinnedProducerCommands } from "../../../scripts/release/release-toolchain-commands.mjs";
 import * as windowsProducerTools from "../../../scripts/build/windows-producer.mjs";
 import { createNativeAggregateHelpers } from "./native-aggregate.mjs";
 import {

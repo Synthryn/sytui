@@ -20,6 +20,7 @@ import {
 import { dirname, isAbsolute, join, relative, resolve, sep, win32 } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { gunzipSync } from "node:zlib";
+import { isTrustedWindowsNpmCli } from "./windows-npm-trust.mjs";
 
 const TAR_COMMAND = process.platform === "win32" ? "tar.exe" : "tar";
 const CLOSURE_SCHEMA_VERSION = "0.1";
@@ -44,44 +45,6 @@ const DEFAULT_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const ARCHIVE_READ_FLAGS = constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0);
 const SEMANTIC_DIRECTORY_FLAGS =
   constants.O_RDONLY | (constants.O_DIRECTORY ?? 0) | (constants.O_NOFOLLOW ?? 0);
-
-function windowsPathChain(path) {
-  const chain = [];
-  let current = path;
-  while (true) {
-    chain.push(current);
-    const parent = win32.dirname(current);
-    if (parent === current) return chain.toReversed();
-    current = parent;
-  }
-}
-
-function comparableWindowsPath(path) {
-  if (typeof path !== "string") return null;
-  const normalized = win32.normalize(path);
-  return (normalized.length > 3 ? normalized.replace(/[\\/]$/u, "") : normalized).toLowerCase();
-}
-
-function isTrustedWindowsNpmCli(path, lstat, realpath) {
-  for (const entry of windowsPathChain(path)) {
-    let metadata;
-    try {
-      metadata = lstat(entry);
-    } catch {
-      return false;
-    }
-    if (metadata.isSymbolicLink()) return false;
-    let canonical;
-    try {
-      canonical = realpath(entry);
-    } catch {
-      return false;
-    }
-    if (comparableWindowsPath(canonical) !== comparableWindowsPath(entry)) return false;
-    if (entry === path ? !metadata.isFile() : !metadata.isDirectory()) return false;
-  }
-  return true;
-}
 
 export function resolveNpmInvocation({
   platform = process.platform,

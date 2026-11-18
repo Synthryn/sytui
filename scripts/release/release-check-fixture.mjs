@@ -177,6 +177,7 @@ export function writeMinimalReleaseFixture({ availableNativeCellIds } = {}) {
     "packages/sytui/scripts/native-provenance-build-inputs.mjs",
     "packages/sytui/scripts/native-provenance-format.mjs",
     "scripts/release/release-toolchain.mjs",
+    "scripts/release/release-toolchain-commands.mjs",
     "scripts/build/windows-producer.mjs",
   ]) {
     const target = join(fixture, path);
