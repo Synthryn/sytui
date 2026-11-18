@@ -6,6 +6,7 @@ mod model;
 mod paint_value;
 mod programs;
 mod validation;
+mod wire_read;
 
 #[cfg(test)]
 mod media_limit_tests;

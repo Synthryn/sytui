@@ -5,13 +5,14 @@
 //! frozen `sytui.tailwind.records` layout and refuses malformed records atomically.
 use alloc::vec::Vec;
 
-use super::decoding::{read_handle, read_text, read_u32, scan_text, take};
+use super::decoding::scan_text;
 use super::model::{
     MAX_PROGRAM_OPERATION_ITEMS, MAX_PROGRAM_PACKET_BYTES, MAX_THEME_SCOPE_OPERATION_VARIABLES,
     MUTATION_TAG_ATTACH_PROGRAMS, MUTATION_TAG_REGISTER_PROGRAMS, MUTATION_TAG_REMOVE_THEME_SCOPE,
     MUTATION_TAG_RETIRE_PROGRAMS, MUTATION_TAG_SET_THEME_SCOPE, Mutation, PROGRAM_PACKET_MAGIC,
 };
 use super::validation::usize_from_u32;
+use super::wire_read::{read_handle, read_text, read_u32, take};
 use crate::{BoundedText, CodecError, LimitError, LimitKind, ProtocolError};
 
 fn invalid(tag: u8) -> ProtocolError {

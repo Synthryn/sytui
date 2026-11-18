@@ -1,6 +1,6 @@
-use super::decoding::{read_i64, read_text, read_u32, read_u64, take};
 use super::model::{MUTATION_TAG_SET_PROPERTY, PropertyValue};
 use super::validation::usize_from_u32;
+use super::wire_read::{read_i64, read_text, read_u32, read_u64, take};
 use crate::{
     BoundedBytes, CodecError, ProtocolError, StyleParameterLength, StyleParameterSemanticColor,
     StyleParameterValue,

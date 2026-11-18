@@ -3,7 +3,6 @@ use alloc::vec::Vec;
 
 use super::decode_value::{read_property_value, read_style_parameter_value};
 
-use super::model::U64_BYTES;
 use super::model::{
     MUTATION_HEADER_BYTES, MUTATION_MAGIC, MUTATION_TAG_APPEND, MUTATION_TAG_ATTACH_PROGRAMS,
     MUTATION_TAG_CALLBACK_TOKEN, MUTATION_TAG_COMMIT, MUTATION_TAG_CREATE_ROOT,
@@ -21,10 +20,10 @@ use super::validation::{
     require_style_classes_revision, require_style_parameter_revision,
     require_style_program_revision, usize_from_u32, validate_operations,
 };
+use super::wire_read::{read_handle, read_i64, read_text, read_u16, read_u32, read_u64, take};
 use crate::{
-    BoundedText, CURRENT_PROTOCOL_REVISION, CallbackToken, CodecError, HostHandle, Limits,
-    MAX_RECORDS, NodeGeneration, NodeId, ProtocolError, ProtocolRevision, Revision, SessionId,
-    StyleParameterId, TransactionId,
+    CURRENT_PROTOCOL_REVISION, CallbackToken, CodecError, Limits, MAX_RECORDS, ProtocolError,
+    ProtocolRevision, Revision, SessionId, StyleParameterId, TransactionId,
 };
 
 impl MutationBatch {
@@ -734,68 +733,4 @@ fn read_style_parameter_id(
         read_u32(bytes, cursor)?,
         read_u32(bytes, cursor)?,
     )
-}
-
-pub(super) fn read_handle(bytes: &[u8], cursor: &mut usize) -> Result<HostHandle, ProtocolError> {
-    let session = SessionId::new(read_u64(bytes, cursor)?)?;
-    let node = NodeId::new(read_u64(bytes, cursor)?)?;
-    let generation = NodeGeneration::new(read_u64(bytes, cursor)?)?;
-    Ok(HostHandle::new(session, node, generation))
-}
-
-pub(super) fn read_text(
-    bytes: &[u8],
-    cursor: &mut usize,
-    maximum: u32,
-) -> Result<BoundedText, ProtocolError> {
-    let length = read_u32(bytes, cursor)?;
-    if length > maximum {
-        return Err(crate::LimitError::Exceeded {
-            kind: crate::LimitKind::TextBytes,
-            actual: u64::from(length),
-            maximum: u64::from(maximum),
-        }
-        .into());
-    }
-    let text_bytes =
-        take(bytes, cursor, usize::try_from(length).map_err(|_| CodecError::LengthOverflow)?)?;
-    BoundedText::try_from_bytes(text_bytes, maximum)
-}
-
-pub(super) fn read_u16(bytes: &[u8], cursor: &mut usize) -> Result<u16, ProtocolError> {
-    let value = take(bytes, cursor, 2)?;
-    Ok(u16::from_le_bytes([value[0], value[1]]))
-}
-
-pub(super) fn read_u32(bytes: &[u8], cursor: &mut usize) -> Result<u32, ProtocolError> {
-    let value = take(bytes, cursor, 4)?;
-    Ok(u32::from_le_bytes([value[0], value[1], value[2], value[3]]))
-}
-
-pub(super) fn read_u64(bytes: &[u8], cursor: &mut usize) -> Result<u64, ProtocolError> {
-    let value = take(bytes, cursor, U64_BYTES)?;
-    Ok(u64::from_le_bytes([
-        value[0], value[1], value[2], value[3], value[4], value[5], value[6], value[7],
-    ]))
-}
-
-pub(super) fn read_i64(bytes: &[u8], cursor: &mut usize) -> Result<i64, ProtocolError> {
-    let value = take(bytes, cursor, U64_BYTES)?;
-    Ok(i64::from_le_bytes([
-        value[0], value[1], value[2], value[3], value[4], value[5], value[6], value[7],
-    ]))
-}
-
-pub(super) fn take<'a>(
-    bytes: &'a [u8],
-    cursor: &mut usize,
-    count: usize,
-) -> Result<&'a [u8], ProtocolError> {
-    let remaining = bytes.len().saturating_sub(*cursor);
-    if remaining < count {
-        return Err(CodecError::Truncated { offset: *cursor, needed: count, remaining }.into());
-    }
-    let start = *cursor;
-    *cursor += count;
-    Ok(&bytes[start..*cursor])
 }

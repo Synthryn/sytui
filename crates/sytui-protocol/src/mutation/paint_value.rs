@@ -1,6 +1,6 @@
 use alloc::vec::Vec;
 
-use super::decoding::{read_u16, read_u32, take};
+use super::wire_read::{read_u16, read_u32, take};
 use crate::{
     CodecError, MAX_STYLE_PAINT_STOPS, ProtocolError, StyleGradientStop, StyleGradientValue,
     StylePaintColor, StyleShadowValue,

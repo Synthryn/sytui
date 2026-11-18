@@ -167,8 +167,7 @@ impl EngineState {
         parsed: &[ProgramRecord<'_>],
         inherited: &[(NodeId, ProgramRecord<'_>)],
         set: &LoweredSet,
-        limits: &[(u32, &'static str, &'static sytui_engine_style_runtime::Limit)],
-        unretained: Vec<(u32, &'static str, String)>,
+        projection: &mut sytui_engine_style_runtime::Projection,
     ) {
         for diagnostic in &set.diagnostics {
             self.program_eval.report_lowering(
@@ -177,7 +176,7 @@ impl EngineState {
                 diagnostic.clone(),
             );
         }
-        for (program_id, key, limit) in limits {
+        for (program_id, key, limit) in &projection.limits {
             let candidate = candidate_of(parsed, inherited, *program_id);
             // `leading-*` is the line-height limit; the line height a `text-*` size sets with its
             // font size is not the user's to remove.
@@ -188,7 +187,7 @@ impl EngineState {
             }
             self.program_eval.report_limit(handle, candidate, *program_id, key, limit);
         }
-        for (program_id, key, value) in unretained {
+        for (program_id, key, value) in std::mem::take(&mut projection.unretained) {
             self.program_eval.report_unretained(
                 handle,
                 candidate_of(parsed, inherited, program_id),
@@ -334,15 +333,8 @@ impl EngineState {
                 winners.insert(declaration.key, (rank, declaration));
             }
         }
-        let projection = project_winners(winners.values().map(|(_, declaration)| *declaration));
-        self.report_findings(
-            handle,
-            &parsed,
-            &inherited,
-            &set,
-            &projection.limits,
-            projection.unretained,
-        );
+        let mut projection = project_winners(winners.values().map(|(_, declaration)| *declaration));
+        self.report_findings(handle, &parsed, &inherited, &set, &mut projection);
 
         let mut styles = projection.styles;
         self.apply_css_initial_flow(node_id, &mut styles);

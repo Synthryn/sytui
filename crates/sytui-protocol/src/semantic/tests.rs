@@ -1,4 +1,7 @@
+use alloc::{collections::BTreeMap, string::String};
+
 use super::*;
+use crate::mutation::PropertyValue;
 
 fn text(value: &str) -> crate::BoundedText {
     crate::BoundedText::try_from_str(value, crate::MAX_TEXT_BYTES).expect("text")

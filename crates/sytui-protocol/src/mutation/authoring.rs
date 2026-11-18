@@ -1,7 +1,7 @@
 use alloc::vec::Vec;
 
-use super::decoding::{read_u32, read_u64, take};
 use super::validation::usize_from_u32;
+use super::wire_read::{read_u32, read_u64, take};
 use crate::{
     CodecError, OwnedStyleAuthoring, ProtocolError, StyleAuthoringKind, decode_style_authoring,
 };
