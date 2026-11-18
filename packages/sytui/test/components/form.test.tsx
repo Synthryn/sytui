@@ -73,6 +73,11 @@ describe("Form", () => {
   });
   afterEach(unmountAll);
 
+  it("the page demo shows one required marker on its label", async () => {
+    const view = await mount(h(doc.Demo));
+    view.getByText("User *", { exact: true });
+  });
+
   it("publishes a named form that parents its fields", async () => {
     const view = await mount(form({ "aria-label": "Sign in" }, labelled("User")));
     view.getByRole("form", { name: "Sign in" });

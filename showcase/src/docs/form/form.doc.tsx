@@ -5,7 +5,7 @@ import { Button, FieldError, Form, Input, Label, TextField } from "sytui";
 const Demo = () => (
   <Form aria-label="Sign in" onSubmit={() => undefined}>
     <TextField name="user" isRequired>
-      <Label>User *</Label>
+      <Label>User</Label>
       <Input />
       <FieldError />
     </TextField>
@@ -119,7 +119,7 @@ export default {
   source: `const Demo = () => (
   <Form aria-label="Sign in" onSubmit={() => undefined}>
     <TextField name="user" isRequired>
-      <Label>User *</Label>
+      <Label>User</Label>
       <Input />
       <FieldError />
     </TextField>
