@@ -1,21 +1,19 @@
 import { createElement as h, type ReactElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { render, type RenderOptions } from "../src/testing.ts";
-import { TestOutputStream } from "../src/testing-streams.ts";
+import { captureTestOutput } from "./support/spies.ts";
 
 // The testing clock is frozen at render: transitions and animations move only through
 // `user.advanceTime`, so every sample below is deterministic. The test terminal is 256-colour,
 // so a sample is the SGR parameters the first cell was painted with.
 
-let written = "";
+let captured: ReturnType<typeof captureTestOutput>;
 const ESC = String.fromCharCode(27);
 const FIRST_CELL = new RegExp(`${ESC}\\[1;1H${ESC}\\[([0-9;]*)m`, "u");
-const decoder = new TextDecoder();
 
 /** The style the first cell was last painted with since the previous sample; null when unpainted. */
 function sample(): string | null {
-  const painted = FIRST_CELL.exec(written)?.[1] ?? null;
-  written = "";
+  const painted = FIRST_CELL.exec(captured.take())?.[1] ?? null;
   return painted;
 }
 
@@ -53,13 +51,7 @@ async function withScene(
 
 describe("native motion clock", () => {
   beforeEach(() => {
-    written = "";
-    vi.spyOn(TestOutputStream.prototype, "write").mockImplementation((...args: unknown[]) => {
-      const [bytes] = args;
-      if (typeof bytes === "string") written += bytes;
-      else if (bytes instanceof Uint8Array) written += decoder.decode(bytes);
-      return true;
-    });
+    captured = captureTestOutput();
   });
 
   afterEach(() => {

@@ -6,19 +6,18 @@ import { createSourceApp } from "../src/host-app.ts";
 import { observedHeadlessNativeSession } from "../src/native-public-bridge.ts";
 import { TestInputStream, TestOutputStream } from "../src/testing-streams.ts";
 import { createUser } from "../src/testing-user.ts";
+import { captureTestOutput } from "./support/spies.ts";
 
 // Unlike `render()` this never freezes the motion clock: frames come only from the native motion
 // wake, as in a real terminal. The first cell's SGR parameters are the colour sample.
 
-let written = "";
+let captured: ReturnType<typeof captureTestOutput>;
 const ESC = String.fromCharCode(27);
 const FIRST_CELL = new RegExp(`${ESC}\\[1;1H${ESC}\\[([0-9;]*)m`, "gu");
-const decoder = new TextDecoder();
 
 /** Every distinct style the first cell was painted with since the previous call. */
 function paints(): string[] {
-  const seen = [...written.matchAll(FIRST_CELL)].map((match) => match[1] ?? "");
-  written = "";
+  const seen = [...captured.take().matchAll(FIRST_CELL)].map((match) => match[1] ?? "");
   return [...new Set(seen)];
 }
 
@@ -93,13 +92,7 @@ async function realTime(
 
 describe("native motion in real time", () => {
   beforeEach(() => {
-    written = "";
-    vi.spyOn(TestOutputStream.prototype, "write").mockImplementation((...args: unknown[]) => {
-      const [bytes] = args;
-      if (typeof bytes === "string") written += bytes;
-      else if (bytes instanceof Uint8Array) written += decoder.decode(bytes);
-      return true;
-    });
+    captured = captureTestOutput();
   });
 
   afterEach(() => {
@@ -124,7 +117,7 @@ describe("native motion in real time", () => {
         // The hover colour alone is one paint; a real-time run adds in-between steps.
         expect(paints().length).toBeGreaterThan(2);
         await sleep(300);
-        expect(written).toBe("");
+        expect(captured.take()).toBe("");
       },
     );
   });

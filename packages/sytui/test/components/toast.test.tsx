@@ -13,6 +13,7 @@ import {
 } from "../../src/components/toast/index.ts";
 import { focusedText } from "./list-support.ts";
 import { mount, unmountAll, type Mounted } from "./support.ts";
+import { FAKE_CLOCK } from "../support/fake-clock.ts";
 
 interface Content {
   title: string;
@@ -50,12 +51,6 @@ async function tick(view: Mounted, queue: ToastQueue<Content>, ms: number): Prom
   // A fresh element: the same one would let React skip the render the queue change asked for.
   await view.rerender(app(queue));
 }
-
-// The clock also follows real time, so the harness's own waits resolve; steps keep a wide margin around each delay.
-const FAKE: Parameters<typeof vi.useFakeTimers>[0] = {
-  toFake: ["setTimeout", "clearTimeout", "Date"],
-  shouldAdvanceTime: true,
-};
 
 async function at(placement: ToastPlacement): Promise<{ row: number; column: number }> {
   const queue = new ToastQueue<Content>();
@@ -133,7 +128,7 @@ describe("Toast", () => {
   it("closes after its timeout", async () => {
     const queue = new ToastQueue<Content>();
     const view = await mount(app(queue), SIZE);
-    vi.useFakeTimers(FAKE);
+    vi.useFakeTimers(FAKE_CLOCK);
     queue.add({ title: "Saved" }, { timeout: 1000 });
     await view.rerender(app(queue));
     await tick(view, queue, 800);
@@ -145,7 +140,7 @@ describe("Toast", () => {
   it("pauses the timeout while the pointer is over the region", async () => {
     const queue = new ToastQueue<Content>();
     const view = await mount(app(queue), SIZE);
-    vi.useFakeTimers(FAKE);
+    vi.useFakeTimers(FAKE_CLOCK);
     queue.add({ title: "Saved" }, { timeout: 1000 });
     await view.rerender(app(queue));
     await view.user.hover(view.getByText("Saved", { exact: false }));
@@ -171,7 +166,7 @@ describe("Toast", () => {
   it("shows at most maxVisibleToasts, newest first, and brings the older one back when it closes", async () => {
     const queue = new ToastQueue<Content>({ maxVisibleToasts: 1 });
     const view = await mount(app(queue), SIZE);
-    vi.useFakeTimers(FAKE);
+    vi.useFakeTimers(FAKE_CLOCK);
     queue.add({ title: "First" });
     const second = queue.add({ title: "Second" });
     await view.rerender(app(queue));

@@ -1,6 +1,7 @@
 import { createElement as h, useState, type ReactElement } from "react";
 import { useListState, type Key, type Selection } from "react-stately";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { FAKE_CLOCK } from "../support/fake-clock.ts";
 import {
   ListKeyboardDelegate,
   assertUniqueKeys,
@@ -48,7 +49,10 @@ const focusAfter = async (
 };
 
 describe("collections: builder", () => {
-  afterEach(unmountAll);
+  afterEach(async () => {
+    vi.useRealTimers();
+    await unmountAll();
+  });
 
   it("renders static items as options with names", async () => {
     const view = await mount(h(HarnessListBox, { "aria-label": "Fruit" }, ...staticItems()));
@@ -228,11 +232,12 @@ describe("collections: keyboard, typeahead and selection", () => {
   it("typeahead matches prefixes, ignores case and accents, and resets after a pause", async () => {
     const view = await mount(h(HarnessListBox, null, ...staticItems()));
     await view.user.keyboard("{Tab}");
+    vi.useFakeTimers(FAKE_CLOCK);
     expect(await focusAfter(view, "c")).toBe("opt-cherry");
     expect(await focusAfter(view, "e")).toBe("opt-cherry");
-    await new Promise((resolve) => setTimeout(resolve, 1100));
+    await vi.advanceTimersByTimeAsync(1100);
     expect(await focusAfter(view, "e")).toBe("opt-éclair");
-    await new Promise((resolve) => setTimeout(resolve, 1100));
+    await vi.advanceTimersByTimeAsync(1100);
     expect(await focusAfter(view, "b")).toBe("opt-banana");
   });
 

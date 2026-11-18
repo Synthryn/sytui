@@ -1,21 +1,8 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import { TextInputController } from "../../src/controllers/index.ts";
+import { spyOnSegmentation, type SegmentationStats } from "../support/spies.ts";
 
-const segmentation = vi.hoisted(() => ({
-  calls: 0,
-  maximumInputLength: 0,
-}));
-
-type SegmentMethod = (this: Intl.Segmenter, text: string) => Intl.Segments;
-const nativeSegment: unknown = Object.getOwnPropertyDescriptor(
-  Intl.Segmenter.prototype,
-  "segment",
-)?.value;
-if (!isSegmentMethod(nativeSegment)) throw new Error("Intl.Segmenter.segment is unavailable");
-
-function isSegmentMethod(value: unknown): value is SegmentMethod {
-  return typeof value === "function";
-}
+const segmentation: SegmentationStats = { calls: 0, maximumInputLength: 0 };
 
 function dispatch(
   controller: TextInputController,
@@ -32,14 +19,7 @@ function insert(controller: TextInputController, text: string): void {
 
 describe("TextInputController long-value editing budget", () => {
   beforeEach(() => {
-    vi.spyOn(Intl.Segmenter.prototype, "segment").mockImplementation(function (
-      this: Intl.Segmenter,
-      text: string,
-    ) {
-      segmentation.calls += 1;
-      segmentation.maximumInputLength = Math.max(segmentation.maximumInputLength, text.length);
-      return Reflect.apply(nativeSegment, this, [text]);
-    });
+    spyOnSegmentation(segmentation);
   });
 
   it("skips Unicode segmentation for an independent ASCII value", () => {

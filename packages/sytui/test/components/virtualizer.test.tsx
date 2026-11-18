@@ -3,7 +3,6 @@
 import { readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { setTimeout as sleep } from "node:timers/promises";
 import { createElement, useState, type ReactElement } from "react";
 import {
   Cell,
@@ -126,7 +125,10 @@ async function wheel(result: RenderResult, notches: number): Promise<void> {
     await result.user.scroll(result.getByText(lines(result)[1] ?? ""), Math.min(left, 150));
   }
 }
-const tick = (): Promise<void> => sleep(40);
+/** Flushes the frame the last scroll or resize asked for: one frame on the testing clock. */
+const tick = async (): Promise<void> => {
+  await mounted?.user.advanceTime(0);
+};
 
 describe("virtualizer in cells", () => {
   afterEach(async () => {

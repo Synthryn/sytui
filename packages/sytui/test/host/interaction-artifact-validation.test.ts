@@ -11,6 +11,7 @@ import {
   type InputInteractionArtifactPreparation,
   type InputInteractionArtifactSnapshot,
 } from "../../src/host/interaction-artifacts.ts";
+import { spyOnRegistryReplacements } from "../support/spies.ts";
 import { freezeArtifactSnapshot } from "../../src/host/interaction-artifact-sharing.ts";
 import { InputInteractionHost } from "../../src/host/interaction-host.ts";
 import {
@@ -134,7 +135,7 @@ describe("incremental artifact validation", () => {
 
   it("hands the hit tester only the regions it has not validated before", () => {
     const { memo, first } = warmedMemo();
-    const replace = vi.spyOn(HitTester.prototype, "replace");
+    const { regions: replace } = spyOnRegistryReplacements();
     const next = freezeArtifactSnapshot(mutations["adds a valid hit region"](artifacts()), first);
 
     expect(validateArtifactSnapshot(next, limits, memo).ok).toBe(true);
@@ -146,7 +147,7 @@ describe("incremental artifact validation", () => {
 
   it("validates an unchanged publication without touching any registry", () => {
     const { memo, first } = warmedMemo();
-    const replace = vi.spyOn(HitTester.prototype, "replace");
+    const { regions: replace } = spyOnRegistryReplacements();
     const again = freezeArtifactSnapshot(artifacts(), first);
 
     expect(again.hitRegions).toBe(first.hitRegions);
@@ -228,10 +229,7 @@ describe("the producer and projected publications of one frame", () => {
   it("validates the projected snapshot only where it differs from the producer's", () => {
     const { host, producer } = pageSwitch();
     const first = prepared(host, producer);
-    const targets = vi.spyOn(EventDispatcher.prototype, "replaceTargets");
-    const commands = vi.spyOn(CommandRegistry.prototype, "replace");
-    const scopes = vi.spyOn(FocusManager.prototype, "replaceScopes");
-    const regions = vi.spyOn(HitTester.prototype, "replace");
+    const { targets, commands, scopes, regions } = spyOnRegistryReplacements();
 
     const second = prepared(host, projected(producer));
 
@@ -264,7 +262,7 @@ describe("the producer and projected publications of one frame", () => {
   it("validates a target the projection changed", () => {
     const { host, producer } = pageSwitch();
     const first = prepared(host, producer);
-    const targets = vi.spyOn(EventDispatcher.prototype, "replaceTargets");
+    const { targets } = spyOnRegistryReplacements();
     const hidden = { ...target(4n), focusable: false, visible: false };
 
     const second = prepared(

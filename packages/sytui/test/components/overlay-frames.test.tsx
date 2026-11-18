@@ -15,6 +15,7 @@ import { Toast, ToastContent, ToastQueue, ToastRegion } from "../../src/componen
 import { Tooltip, TooltipTrigger } from "../../src/components/tooltip/index.ts";
 import { Input } from "../../src/components/text-field/index.ts";
 import { mount, unmountAll, type Mounted } from "./support.ts";
+import { FAKE_CLOCK } from "../support/fake-clock.ts";
 
 const SIZE = { columns: 60, rows: 16 };
 
@@ -170,7 +171,7 @@ describe("overlay presentation", () => {
       h(TooltipTrigger, null, h(Button, { id: "a" }, "alpha"), h(Tooltip, null, "tip")),
     );
     const view = await mount(element, { ...SIZE, painted: true });
-    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"], shouldAdvanceTime: true });
+    vi.useFakeTimers(FAKE_CLOCK);
     await view.user.hover(view.getByText("alpha"));
     const count = await frames(view, async () => {
       await vi.advanceTimersByTimeAsync(700);

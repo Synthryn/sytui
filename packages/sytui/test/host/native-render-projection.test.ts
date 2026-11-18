@@ -1,10 +1,10 @@
-import { createElement, type ReactElement } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
-
 import { CommandRegistry } from "../../src/core/interaction-commands.ts";
 import { EventDispatcher } from "../../src/core/interaction-events.ts";
 import { FocusManager } from "../../src/core/interaction-focus.ts";
 import { HitTester } from "../../src/core/interaction-pointer.ts";
+import { createElement, type ReactElement } from "react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
 import {
   InputInteractionHost,
   type InputInteractionPublicationLease,
@@ -21,6 +21,7 @@ import type {
   NativeGeometryWitness,
   NativeInteractionGeometry,
 } from "../../src/host/native-geometry.ts";
+import { spyOnRegistryReplacements } from "../support/spies.ts";
 import { adoptRenderProjection } from "../../src/host/native-interaction-projection.ts";
 import {
   beginNativeRenderLayout,
@@ -186,8 +187,7 @@ describe("publishing evidence its render already projected", () => {
   it("leaves the committed snapshot and the registries as the frame set them", async () => {
     const { host, bridge, committed, published } = await renderedFrame();
     const republished = watchReplacements(host);
-    const regions = vi.spyOn(HitTester.prototype, "replace");
-    const targets = vi.spyOn(EventDispatcher.prototype, "replaceTargets");
+    const { regions, targets } = spyOnRegistryReplacements();
 
     expect(bridge.publish(published)).toEqual({ ok: true, value: true });
 

@@ -1,6 +1,5 @@
 /** @jsxImportSource sytui */
 import { createElement, useRef, type ReactElement } from "react";
-import { setTimeout as sleep } from "node:timers/promises";
 import { afterEach, describe, expect, it } from "vitest";
 import type { DirectHandle } from "../src/react/index.ts";
 import type { LayoutEvent } from "../src/components/shared/events.ts";
@@ -109,11 +108,11 @@ describe("onLayoutChange and the public scroll handle", () => {
       extent: { width: 30, height: 10 },
     });
     held.handle?.scrollTo(5);
-    await sleep(50);
+    await result.user.advanceTime(0);
     expect(held.handle?.getScroll()?.offset.row).toBe(5);
     expect(result.frame().split("\n")[0]).toBe("row05");
     held.handle?.scrollTo(500);
-    await sleep(50);
+    await result.user.advanceTime(0);
     expect(held.handle?.getScroll()?.offset.row).toBe(6);
   });
 });

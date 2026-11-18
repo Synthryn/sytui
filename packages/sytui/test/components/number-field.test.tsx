@@ -1,5 +1,6 @@
 import { createElement as h, type ReactElement } from "react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { FAKE_CLOCK } from "../support/fake-clock.ts";
 import { FieldError } from "../../src/components/field-error/field-error.ts";
 import { Group } from "../../src/components/group/group.ts";
 import { Label } from "../../src/components/label/label.ts";
@@ -40,7 +41,10 @@ async function focused(props: NumberFieldProps = {}, steppers = true): Promise<M
 }
 
 describe("NumberField", () => {
-  afterEach(unmountAll);
+  afterEach(async () => {
+    vi.useRealTimers();
+    await unmountAll();
+  });
 
   defineLeafCells({
     doc,
@@ -240,12 +244,13 @@ describe("NumberField", () => {
   it("keeps stepping while a step button is held and stops on release", async () => {
     const view = await focused({ defaultValue: 0 }, true);
     const button = view.getByText("+");
+    vi.useFakeTimers(FAKE_CLOCK);
     await view.user.pointer({ target: button, action: "down" });
-    await new Promise((resolve) => setTimeout(resolve, 900));
+    await vi.advanceTimersByTimeAsync(900);
     await view.user.pointer({ target: button, action: "up" });
     const held = Number(spin(view).value);
     expect(held).toBeGreaterThan(2);
-    await new Promise((resolve) => setTimeout(resolve, 300));
+    await vi.advanceTimersByTimeAsync(300);
     expect(Number(spin(view).value)).toBe(held);
   });
 
