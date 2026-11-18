@@ -432,7 +432,11 @@ impl ScreenBuffer {
         });
         let own = if concealed { crate::render::concealed(own) } else { own };
         let own = veils.iter().filter(|veil| veil.covers(row, column)).fold(own, |own, veil| {
-            crate::render::veil_compact_style(own, veil.color, veil.alpha, veil.depth)
+            if veil.background {
+                crate::render::fade_compact_style(own, veil.color, veil.alpha, veil.depth, true)
+            } else {
+                crate::render::veil_compact_style(own, veil.color, veil.alpha, veil.depth)
+            }
         });
         let style = crate::render::inherit_compact_background(own, underlay);
         self.write_span_at_with_style(span, row, column, style)

@@ -66,7 +66,7 @@ impl Lowering<'_> {
                 );
                 self.push_background(order, z_index, rect, style);
             } else if scope.opaque_groups && color.alpha != 0 {
-                self.push_veil(order, z_index, rect, color);
+                self.push_veil(order, z_index, rect, color, false);
             }
             return;
         }
@@ -84,6 +84,20 @@ impl Lowering<'_> {
             if color.palette == Some(PaletteColor::Default) {
                 let style = TextStyle::new(crate::COMPACT_STYLE_MARKER);
                 self.push_background(order, z_index, rect, style);
+            }
+            return;
+        }
+        if color.alpha != u8::MAX && !scope.in_group() {
+            // Page glyphs under a translucent fill stay, faded; a background would wipe them.
+            let behind = self.backdrop.at(rect);
+            if let Some(shaded) =
+                shade(scope, behind, (color.red, color.green, color.blue), color.alpha)
+            {
+                if shaded.unfaded {
+                    note_unfaded(&mut self.warnings, order);
+                }
+                self.push_veil(order, z_index, rect, color, true);
+                self.backdrop.paint(rect, shaded.visible);
             }
             return;
         }

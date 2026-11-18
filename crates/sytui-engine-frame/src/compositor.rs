@@ -97,6 +97,9 @@ pub struct Veil {
     pub alpha: u8,
     /// The color depth the faded colors are quantized to.
     pub depth: crate::AnsiColorDepth,
+    /// Whether the veil also fades the cell backgrounds. An image veil leaves them to its
+    /// image; the cell route has no image, so its veil fades them itself.
+    pub background: bool,
 }
 
 impl Veil {
@@ -503,14 +506,14 @@ pub fn compose(
                 surface.clip().unwrap_or(CompositeClip::new(0, 0, 0, 0)),
             ));
         }
+        let above: Vec<Veil> =
+            veils.iter().filter(|(at, _)| *at > position).map(|(_, veil)| *veil).collect();
         if let Some(background) = surface.background {
-            paint_background(&mut screen, surface, background)?;
+            paint_background(&mut screen, surface, background, &above)?;
         }
         if surface.is_empty() {
             continue;
         }
-        let above: Vec<Veil> =
-            veils.iter().filter(|(at, _)| *at > position).map(|(_, veil)| *veil).collect();
         composite_surface_spans(&mut screen, surface, (columns, rows), &above)?;
         if let Some(translated) = surface_cursor_location(surface, columns, rows) {
             cursor = Some(translated);
@@ -604,6 +607,7 @@ fn paint_background(
     screen: &mut ScreenBuffer,
     surface: &PaintSurface,
     background: SurfaceBackground,
+    veils: &[Veil],
 ) -> Result<(), ScreenBufferError> {
     let Some(bounds) =
         clipped_background_bounds(screen.columns(), screen.rows(), surface, background)
@@ -625,7 +629,15 @@ fn paint_background(
                 surface.clip().is_none_or(|clip| clip.contains_span(row, column, 1))
             };
             if visible {
-                screen.write_empty_style_at(row, column, background.style)?;
+                let style = veils
+                    .iter()
+                    .filter(|veil| veil.background && veil.covers(row, column))
+                    .fold(background.style, |style, veil| {
+                        crate::render::fade_compact_style(
+                            style, veil.color, veil.alpha, veil.depth, true,
+                        )
+                    });
+                screen.write_empty_style_at(row, column, style)?;
             }
         }
     }

@@ -595,9 +595,17 @@ impl Lowering<'_> {
         self.push_background(order, z_index, rect, style);
     }
 
-    /// Fade the glyphs of the text cells painted before this translucent fill, which the
-    /// graphics layer draws as an image: images sit below glyphs, so the cells would stay bright.
-    fn push_veil(&mut self, order: u64, z_index: i32, rect: PaintRect, color: PaintColor) {
+    /// Fade the glyphs of the text cells painted before this translucent fill. With an image
+    /// drawing the fill the glyphs would stay bright, as images sit below them; without one
+    /// (`background`) the cell backgrounds fade too, so the page keeps its text under the fill.
+    fn push_veil(
+        &mut self,
+        order: u64,
+        z_index: i32,
+        rect: PaintRect,
+        color: PaintColor,
+        background: bool,
+    ) {
         if self.depth == AnsiColorDepth::Monochrome {
             return;
         }
@@ -606,6 +614,7 @@ impl Lowering<'_> {
             color: (color.red, color.green, color.blue),
             alpha: u8::MAX - color.alpha,
             depth: self.depth,
+            background,
         };
         self.surfaces.push(
             PaintSurface::new(self.empty.clone(), layer_of(self.sidecar, order), order)

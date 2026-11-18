@@ -73,7 +73,13 @@ fn styled_frame(text: &str, style: TextStyle) -> crate::TextFrame {
 }
 
 fn veil(bounds: LayoutRect) -> crate::Veil {
-    crate::Veil { bounds, color: (0, 0, 0), alpha: 128, depth: crate::AnsiColorDepth::TrueColor }
+    crate::Veil {
+        bounds,
+        color: (0, 0, 0),
+        alpha: 128,
+        depth: crate::AnsiColorDepth::TrueColor,
+        background: false,
+    }
 }
 
 #[test]
