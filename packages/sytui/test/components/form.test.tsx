@@ -75,7 +75,8 @@ describe("Form", () => {
 
   it("the page demo shows one required marker on its label", async () => {
     const view = await mount(h(doc.Demo));
-    view.getByText("User *", { exact: true });
+    expect(view.queryByText("User *", { exact: true })).not.toBeNull();
+    expect(view.queryByText("User * *")).toBeNull();
   });
 
   it("publishes a named form that parents its fields", async () => {
