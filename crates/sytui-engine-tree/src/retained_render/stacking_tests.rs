@@ -507,3 +507,80 @@ fn a_last_row_fill_inside_a_rounded_bordered_frame_paints_in_the_graphics_raster
     };
     assert_eq!(at(24, 56), [0, 0, 255, 255]);
 }
+
+#[test]
+fn a_rounded_bordered_frame_shows_its_own_fill_wherever_a_child_has_none() {
+    // A framed column (2: border, radius, hidden overflow, own fill) of three rows: a child
+    // without a fill (3), a filled child (4), and a row (5) of a filled box (6) beside a
+    // child without a fill (7).
+    const ROWS: u32 = 7;
+    const FRAME: AnsiColor = AnsiColor::TrueColor { red: 0x20, green: 0x20, blue: 0x20 };
+    let mut mutations = vec![
+        Mutation::RegisterPrograms {
+            packets: vec![program(
+                7,
+                &[
+                    ("display", "flex"),
+                    ("flex-direction", "column"),
+                    ("border-style", "solid"),
+                    ("border-width", "1px"),
+                    ("border-color", "#888888"),
+                    ("background-color", "#202020"),
+                    ("border-radius", "0.75rem"),
+                    ("overflow", "hidden"),
+                ],
+            )],
+        },
+        Mutation::CreateRoot { handle: handle(1) },
+        style(1, "width", PropertyValue::Integer(i64::from(COLUMNS))),
+        style(1, "height", PropertyValue::Integer(i64::from(ROWS))),
+        Mutation::CreateView { handle: handle(2), parent: handle(1) },
+        Mutation::Append { parent: handle(1), child: handle(2) },
+        style(2, "width", PropertyValue::Integer(i64::from(COLUMNS))),
+        style(2, "height", PropertyValue::Integer(i64::from(ROWS))),
+        Mutation::AttachPrograms { handle: handle(2), program_ids: vec![7], theme_scope_id: 0 },
+        Mutation::CreateView { handle: handle(3), parent: handle(2) },
+        Mutation::Append { parent: handle(2), child: handle(3) },
+        style(3, "height", PropertyValue::Integer(1)),
+        Mutation::CreateView { handle: handle(4), parent: handle(2) },
+        Mutation::Append { parent: handle(2), child: handle(4) },
+        style(4, "height", PropertyValue::Integer(1)),
+        fill(4, BLUE),
+        Mutation::CreateView { handle: handle(5), parent: handle(2) },
+        Mutation::Append { parent: handle(2), child: handle(5) },
+        word(5, "flex-direction", "row"),
+        style(5, "height", PropertyValue::Integer(2)),
+        Mutation::CreateView { handle: handle(6), parent: handle(5) },
+        Mutation::Append { parent: handle(5), child: handle(6) },
+        style(6, "width", PropertyValue::Integer(2)),
+        fill(6, GREEN),
+        Mutation::CreateView { handle: handle(7), parent: handle(5) },
+        Mutation::Append { parent: handle(5), child: handle(7) },
+        style(7, "width", PropertyValue::Integer(2)),
+    ];
+    mutations.push(Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") });
+    let mut engine = Engine::new();
+    engine
+        .apply_batch(&MutationBatch::new(CURRENT_PROTOCOL_REVISION, mutations).expect("batch"))
+        .expect("batch applies");
+    let frame = pixels_in_rows(&mut engine, Vec::new(), ROWS);
+    let resource = frame.graphics().resources().first().expect("frame raster");
+    // What shows at the middle of a cell: the raster's pixel where it paints one, else the
+    // cell's own background.
+    let shown = |row: usize, column: usize| {
+        let (x, y) = (column * 8 + 4, row * 16 + 8);
+        let start = (y * resource.width() as usize + x) * 4;
+        let pixel = &resource.rgba()[start..start + 4];
+        if pixel[3] == u8::MAX {
+            AnsiColor::TrueColor { red: pixel[0], green: pixel[1], blue: pixel[2] }
+        } else {
+            let cell = frame.screen().cell(row, column).expect("cell");
+            AnsiStyleTable::new().get(cell.style()).background
+        }
+    };
+    assert_eq!(shown(1, 3), FRAME, "frame fill under a child without one");
+    assert_eq!(shown(2, 3), rgb(BLUE));
+    assert_eq!(shown(3, 1), rgb(GREEN));
+    assert_eq!(shown(3, 4), FRAME, "frame fill beside a filled sibling");
+    assert_eq!(shown(5, 3), FRAME, "frame fill below every child");
+}
