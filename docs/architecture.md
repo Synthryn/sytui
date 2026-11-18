@@ -137,10 +137,10 @@ the sources import against them.
 | ------------- | --------------------------------------- |
 | `env`         | nothing                                 |
 | `runtime`     | nothing                                 |
-| `spec`        | nothing                                 |
-| `core`        | `spec`                                  |
+| `spec`        | `runtime`                               |
+| `core`        | `runtime`, `spec`                       |
 | `controllers` | `core`, `runtime`                       |
-| `jsx`         | `core`, `spec`                          |
+| `jsx`         | `core`, `runtime`, `spec`               |
 | `host`        | `core`, `env`, `jsx`, `runtime`, `spec` |
 | `react`       | `env`, `jsx`, `runtime`                 |
 
