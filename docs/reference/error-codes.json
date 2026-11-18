@@ -1120,20 +1120,6 @@
     "remedy": ""
   },
   {
-    "code": "SYTUI_NATIVE_TEST_COMPILER_DIGEST",
-    "area": "NATIVE",
-    "file": "crates/sytui-native-test/src/protocol/wire.rs",
-    "message": ": env!(),             ",
-    "remedy": ""
-  },
-  {
-    "code": "SYTUI_NATIVE_TEST_COMPILER_VERSION",
-    "area": "NATIVE",
-    "file": "crates/sytui-native-test/src/protocol/wire.rs",
-    "message": ": env!(),             ",
-    "remedy": ""
-  },
-  {
     "code": "SYTUI_NATIVE_TEST_HELPER_INVALID",
     "area": "NATIVE",
     "file": "packages/sytui/src/host/native-test-helper-provenance.ts",
@@ -1159,27 +1145,6 @@
     "area": "NATIVE",
     "file": "crates/sytui-native-test/src/protocol/mod.rs",
     "message": ",             Self::Internal => ",
-    "remedy": ""
-  },
-  {
-    "code": "SYTUI_NATIVE_TEST_PROFILE",
-    "area": "NATIVE",
-    "file": "crates/sytui-native-test/src/protocol/wire.rs",
-    "message": ": env!(),             ",
-    "remedy": ""
-  },
-  {
-    "code": "SYTUI_NATIVE_TEST_SOURCE_DIGEST",
-    "area": "NATIVE",
-    "file": "crates/sytui-native-test/src/protocol/wire.rs",
-    "message": ": env!(),             ",
-    "remedy": ""
-  },
-  {
-    "code": "SYTUI_NATIVE_TEST_TARGET",
-    "area": "NATIVE",
-    "file": "crates/sytui-native-test/src/protocol/wire.rs",
-    "message": ": env!(),             ",
     "remedy": ""
   },
   {
@@ -1872,55 +1837,6 @@
     "code": "SYTUI_STYLE_UNSUPPORTED_SYNTAX",
     "area": "STYLE",
     "file": "packages/sytui/src/spec/errors.ts",
-    "message": "",
-    "remedy": ""
-  },
-  {
-    "code": "SYTUI_TEST_CURSOR_CHILD",
-    "area": "TEST",
-    "file": "crates/sytui-native-session/src/session/viewport_tests/cursor_challenge.rs",
-    "message": "",
-    "remedy": ""
-  },
-  {
-    "code": "SYTUI_TEST_MOUSE_ACK",
-    "area": "TEST",
-    "file": "crates/sytui-native-session/src/session/viewport_tests/mouse_mode.rs",
-    "message": ", target_os = ",
-    "remedy": ""
-  },
-  {
-    "code": "SYTUI_TEST_MOUSE_CONTROL_SOCKET",
-    "area": "TEST",
-    "file": "crates/sytui-native-session/src/session/viewport_tests/mouse_mode.rs",
-    "message": "",
-    "remedy": ""
-  },
-  {
-    "code": "SYTUI_TEST_MOUSE_PTY_CHILD",
-    "area": "TEST",
-    "file": "crates/sytui-native-session/src/session/viewport_tests/mouse_mode.rs",
-    "message": ";     const CHILD_TEST: &str =         ",
-    "remedy": ""
-  },
-  {
-    "code": "SYTUI_TEST_MOUSE_PTY_READY",
-    "area": "TEST",
-    "file": "crates/sytui-native-session/src/session/viewport_tests/mouse_mode.rs",
-    "message": ";  #[cfg(any(target_os = ",
-    "remedy": ""
-  },
-  {
-    "code": "SYTUI_TEST_TMUX_CHILD",
-    "area": "TEST",
-    "file": "crates/sytui-native-session/src/session/viewport_tests/tmux_pty.rs",
-    "message": "",
-    "remedy": ""
-  },
-  {
-    "code": "SYTUI_TEST_UNICODE_CACHE",
-    "area": "TEST",
-    "file": "crates/sytui-engine-text/src/config.rs",
     "message": "",
     "remedy": ""
   },

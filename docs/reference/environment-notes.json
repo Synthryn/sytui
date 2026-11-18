@@ -143,6 +143,986 @@
     "SYTUI_STYLE_NO_EFFECT": {
       "cause": "The class is accepted but has no effect on the active route.",
       "fix": "See the Limitations page for the cause and an alternative."
+    },
+    "SYTUI_ACCESSIBILITY_BRIDGE_CLOSED": {
+      "cause": "The accessibility bridge was used after it was closed.",
+      "fix": "Create a new bridge for the next app instance; do not call it after close."
+    },
+    "SYTUI_ACCESSIBILITY_BRIDGE_INVALID_GENERATION": {
+      "cause": "An accessibility update carried a generation number the bridge does not accept (out of order or not a safe integer).",
+      "fix": "Publish updates with the generation the bridge handed out, in increasing order."
+    },
+    "SYTUI_ACCESSIBILITY_HOST_CLOSED": {
+      "cause": "The accessibility host process connection was used after it closed.",
+      "fix": "Start a fresh accessibility host before sending more messages."
+    },
+    "SYTUI_ACCESSIBILITY_HOST_CONTRACT_UNSUPPORTED": {
+      "cause": "The accessibility host speaks a contract revision this SyTUI build does not support.",
+      "fix": "Update the host and SyTUI to matching versions."
+    },
+    "SYTUI_ACCESSIBILITY_HOST_LINE_LIMIT": {
+      "cause": "The accessibility host sent a protocol line longer than the allowed limit.",
+      "fix": "Fix the host to emit shorter lines; do not raise the limit for untrusted hosts."
+    },
+    "SYTUI_ACCESSIBILITY_HOST_NEGOTIATION_REQUIRED": {
+      "cause": "A message arrived before the accessibility host finished version negotiation.",
+      "fix": "Complete the negotiation handshake before sending requests."
+    },
+    "SYTUI_ACCESSIBILITY_HOST_PROTOCOL_MALFORMED": {
+      "cause": "The accessibility host sent a line that is not valid protocol JSON.",
+      "fix": "Fix the host's output; it must emit one valid JSON object per line."
+    },
+    "SYTUI_ACCESSIBILITY_HOST_TRANSPORT_FAILURE": {
+      "cause": "Reading from or writing to the accessibility host failed.",
+      "fix": "Check that the host process is still running, then reconnect."
+    },
+    "SYTUI_ACCESSIBILITY_HOST_UNAVAILABLE": {
+      "cause": "No accessibility host could be reached.",
+      "fix": "Install or start the accessibility host, or run without it."
+    },
+    "SYTUI_ADAPTER_INPUT_INVALID": {
+      "cause": "An adapter call received a malformed or oversized input object.",
+      "fix": "Pass a complete, bounded input of the documented shape."
+    },
+    "SYTUI_APP_ACTION_HANDLER_MISSING": {
+      "cause": "A key binding fired a command that has no handler registered.",
+      "fix": "Register the command in `actions`, or set `actionPolicy` to \"allow-unmanaged\"."
+    },
+    "SYTUI_APP_ARTIFACT_FAILURE": {
+      "cause": "The app could not read or write a build artifact it needs (for example the native addon).",
+      "fix": "Rebuild with `npm run build` and check file permissions."
+    },
+    "SYTUI_APP_ENCODE_FAILURE": {
+      "cause": "The app could not encode a frame into terminal output.",
+      "fix": "Report it with the frame content; it usually means a value the encoder cannot represent."
+    },
+    "SYTUI_APP_FAILURE": {
+      "cause": "The app threw an error the framework could not map to a more specific code.",
+      "fix": "Read the attached cause, fix the failing component or handler, and run again."
+    },
+    "SYTUI_APP_INPUT_FAILURE": {
+      "cause": "Input arrived faster than the interaction queue can dispatch it.",
+      "fix": "Await pending dispatches before sending more input."
+    },
+    "SYTUI_APP_INVALID_STATE": {
+      "cause": "Input was sent while the app was closing or already closed.",
+      "fix": "Await app close and do not dispatch input afterwards."
+    },
+    "SYTUI_APP_RENDER_FAILURE": {
+      "cause": "The app could not be assembled or rendered with the given options.",
+      "fix": "Read the message for the invalid option and correct it."
+    },
+    "SYTUI_APP_WRITE_FAILURE": {
+      "cause": "Writing to the terminal failed; the native cursor capability is unavailable.",
+      "fix": "Run in a terminal that supports cursor control, or select a plain streaming profile."
+    },
+    "SYTUI_BOUNDARY_CYCLE": {
+      "cause": "A theme token alias points back to itself through other aliases.",
+      "fix": "Remove the alias cycle from the theme."
+    },
+    "SYTUI_BOUNDARY_DUPLICATE_KEY": {
+      "cause": "A JSON document at a trust boundary repeats an object key.",
+      "fix": "Remove the duplicate key."
+    },
+    "SYTUI_BOUNDARY_INVALID_UNICODE": {
+      "cause": "A string passed to a custom surface contains invalid UTF-16 (a lone surrogate).",
+      "fix": "Pass well-formed Unicode strings."
+    },
+    "SYTUI_BOUNDARY_LIMIT_EXCEEDED": {
+      "cause": "A value passed to a custom surface is larger or deeper than the allowed bound.",
+      "fix": "Shrink the payload to within the documented limits."
+    },
+    "SYTUI_BOUNDARY_MALFORMED_JSON": {
+      "cause": "A document at a trust boundary is not valid JSON.",
+      "fix": "Fix the JSON syntax."
+    },
+    "SYTUI_BOUNDARY_UNSAFE_NUMBER": {
+      "cause": "A number is not finite or not a safe integer where one is required.",
+      "fix": "Pass finite numbers; use safe integers for ids and counts."
+    },
+    "SYTUI_CANVAS_PATHS_INVALID": {
+      "cause": "The canvas path payload is malformed or too large, so only a cell summary is drawn.",
+      "fix": "Supply a bounded, well-formed path list."
+    },
+    "SYTUI_CAPABILITY_INVALID_EVIDENCE": {
+      "cause": "Capability evidence given to the ledger is malformed.",
+      "fix": "Pass evidence from the probe or host API unchanged."
+    },
+    "SYTUI_CAPABILITY_LIMIT_EXCEEDED": {
+      "cause": "The capability ledger holds more entries than its limit.",
+      "fix": "Reuse one ledger per terminal and drop stale evidence."
+    },
+    "SYTUI_CLIPBOARD_CONTEXT_INVALID": {
+      "cause": "A clipboard request was made from a context that cannot own the clipboard.",
+      "fix": "Request the clipboard from a user-input handler of the active app."
+    },
+    "SYTUI_CLIPBOARD_PAYLOAD_INVALID": {
+      "cause": "The clipboard payload is not valid text.",
+      "fix": "Pass a well-formed string."
+    },
+    "SYTUI_CLIPBOARD_PAYLOAD_LIMIT": {
+      "cause": "The clipboard payload exceeds the size limit.",
+      "fix": "Shorten the text before copying."
+    },
+    "SYTUI_CLIPBOARD_PERMISSION_DENIED": {
+      "cause": "The terminal refused clipboard access.",
+      "fix": "Allow OSC 52 clipboard access in the terminal settings."
+    },
+    "SYTUI_CLIPBOARD_ROUTE_INVALID": {
+      "cause": "The clipboard route is not a valid terminal route.",
+      "fix": "Use the route of the current terminal session."
+    },
+    "SYTUI_CLIPBOARD_ROUTE_STALE": {
+      "cause": "The clipboard route belongs to an earlier terminal session.",
+      "fix": "Request the route again after reconnecting."
+    },
+    "SYTUI_CLIPBOARD_UNAVAILABLE": {
+      "cause": "Clipboard writes need a native physical terminal and none is attached.",
+      "fix": "Run the app in a real terminal rather than a headless or SSH-less test host."
+    },
+    "SYTUI_CLIPBOARD_WRITE_FAILED": {
+      "cause": "The native clipboard write failed.",
+      "fix": "Read the message; check terminal clipboard support and retry."
+    },
+    "SYTUI_CONDITION_BUDGET_EXCEEDED": {
+      "cause": "A style condition (media, container or supports query) took too long to evaluate.",
+      "fix": "Simplify the condition to fit the evaluation budget."
+    },
+    "SYTUI_CONDITION_CONTAINER_LOOP": {
+      "cause": "A container size depends on its own query results.",
+      "fix": "Avoid container sizes that depend on their own query results."
+    },
+    "SYTUI_CONDITION_INVALID_MEDIA_VALUE": {
+      "cause": "A boolean media feature was compared with a value other than 0 or 1.",
+      "fix": "Compare boolean media features with 0 or 1."
+    },
+    "SYTUI_CONDITION_SUPPORTS_UNDECIDED": {
+      "cause": "A `supports-*` query has no published verdict.",
+      "fix": "Publish a verdict for the query or remove it."
+    },
+    "SYTUI_CONDITION_UNSUPPORTED": {
+      "cause": "The variant needs a condition the terminal host does not implement.",
+      "fix": "Remove the variant."
+    },
+    "SYTUI_CONTRACT_REVISION_UNSUPPORTED": {
+      "cause": "A style bundle or extension was built for a contract revision this build does not support.",
+      "fix": "Rebuild the bundle with the matching SyTUI version."
+    },
+    "SYTUI_CSS_INVALID_VALUE": {
+      "cause": "A CSS value is malformed for its property.",
+      "fix": "Correct the value; see the Tailwind support page."
+    },
+    "SYTUI_CSS_LIMIT_EXCEEDED": {
+      "cause": "CSS input is larger or more nested than the engine allows.",
+      "fix": "Split or shrink the stylesheet."
+    },
+    "SYTUI_CSS_UNRESOLVED_VARIABLE": {
+      "cause": "A `var(--name)` has no definition and no fallback.",
+      "fix": "Define the variable on an ancestor or add a fallback."
+    },
+    "SYTUI_CSS_UNSUPPORTED_PROPERTY": {
+      "cause": "The CSS property has no terminal equivalent.",
+      "fix": "Remove it; see the Limitations page."
+    },
+    "SYTUI_CSS_UNSUPPORTED_VALUE": {
+      "cause": "The property is supported but this value is not.",
+      "fix": "Use a supported value; see the Tailwind support page."
+    },
+    "SYTUI_CSS_VARIABLE_CYCLE": {
+      "cause": "CSS custom properties refer to each other in a loop.",
+      "fix": "Break the cycle between the variables."
+    },
+    "SYTUI_EDITOR_ADAPTER_CLOSED": {
+      "cause": "The external editor adapter was used after it closed.",
+      "fix": "Create a fresh editor adapter before starting another handoff."
+    },
+    "SYTUI_EDITOR_BUSY": {
+      "cause": "An external editor handoff is already running.",
+      "fix": "Wait for the active handoff to finish before retrying."
+    },
+    "SYTUI_EDITOR_HANDOFF_FAILED": {
+      "cause": "The caller-owned editor bridge threw or returned a bad result.",
+      "fix": "Repair the editor bridge and retry."
+    },
+    "SYTUI_EDITOR_REQUEST_INVALID": {
+      "cause": "The editor request has an unbounded path, invalid text, or unknown mode.",
+      "fix": "Use a bounded path, well-formed content and a supported mode."
+    },
+    "SYTUI_EDITOR_TIMEOUT": {
+      "cause": "The editor handoff did not finish within its timeout.",
+      "fix": "Finish or cancel the editor session, then retry."
+    },
+    "SYTUI_EDITOR_TIMEOUT_INVALID": {
+      "cause": "The editor timeout is not a valid number of milliseconds.",
+      "fix": "Use a whole number of milliseconds within the documented maximum."
+    },
+    "SYTUI_EVENT_INVALID_INPUT": {
+      "cause": "The semantic event decoder received something that is not a byte buffer.",
+      "fix": "Pass the Uint8Array from the native session unchanged."
+    },
+    "SYTUI_EVENT_INVALID_MAGIC": {
+      "cause": "The event buffer does not start with the expected header.",
+      "fix": "Do not modify event buffers; match the native addon and package versions."
+    },
+    "SYTUI_EVENT_INVALID_UTF8": {
+      "cause": "An event string is not valid UTF-8.",
+      "fix": "Report it; it means the native addon produced a corrupt buffer."
+    },
+    "SYTUI_EVENT_INVALID_VALUE": {
+      "cause": "An event field holds a value outside its allowed range.",
+      "fix": "Match the native addon and package versions."
+    },
+    "SYTUI_EVENT_LIMIT_EXCEEDED": {
+      "cause": "An event buffer is larger than the decoder's limit.",
+      "fix": "Drain events more often; report it if it persists."
+    },
+    "SYTUI_EVENT_REVISION_UNSUPPORTED": {
+      "cause": "The event buffer uses a revision this package cannot decode.",
+      "fix": "Install matching package and native addon versions."
+    },
+    "SYTUI_EVENT_TRAILING_BYTES": {
+      "cause": "Extra bytes follow a complete event buffer.",
+      "fix": "Pass exactly one event buffer; match the addon and package versions."
+    },
+    "SYTUI_EVENT_TRUNCATED": {
+      "cause": "The event buffer ends before the event is complete.",
+      "fix": "Pass the whole buffer; match the addon and package versions."
+    },
+    "SYTUI_EVENT_UNKNOWN_EVENT": {
+      "cause": "The buffer holds an event kind this package does not know.",
+      "fix": "Install matching package and native addon versions."
+    },
+    "SYTUI_EXTENSION_API_RANGE_INVALID": {
+      "cause": "An extension declares an API version range that cannot be parsed.",
+      "fix": "Declare a valid semver range for the SyTUI extension API."
+    },
+    "SYTUI_EXTENSION_API_RANGE_MISSING": {
+      "cause": "An extension does not declare which API versions it supports.",
+      "fix": "Add the supported API range to the extension manifest."
+    },
+    "SYTUI_EXTENSION_API_UNSUPPORTED": {
+      "cause": "The extension's API range does not include this SyTUI version.",
+      "fix": "Update the extension or SyTUI so the ranges overlap."
+    },
+    "SYTUI_EXTENSION_CAPABILITY_DENIED": {
+      "cause": "The extension uses a capability it was not granted.",
+      "fix": "Grant the capability in the host configuration or remove the use."
+    },
+    "SYTUI_EXTENSION_TERMINAL_AUTHORITY_DENIED": {
+      "cause": "The extension tried to control the terminal directly.",
+      "fix": "Use the public component API; extensions never write terminal output."
+    },
+    "SYTUI_GRAPH_CYCLE": {
+      "cause": "A dependency graph (extensions, themes or bundles) contains a cycle.",
+      "fix": "Remove the circular dependency."
+    },
+    "SYTUI_HOST_CLOCK_INVALID": {
+      "cause": "The injected monotonic clock returned a value that is not finite and non-negative.",
+      "fix": "Inject a clock that returns finite, non-negative milliseconds."
+    },
+    "SYTUI_HOST_HANDLE_FAILURE": {
+      "cause": "Operating on a native host handle failed.",
+      "fix": "Read the cause; recreate the host if the handle is lost."
+    },
+    "SYTUI_HOST_HANDLE_REFUSED": {
+      "cause": "The native host refused the handle operation.",
+      "fix": "Check the host state and arguments, then retry with a fresh handle."
+    },
+    "SYTUI_HOST_INVALID_STATE": {
+      "cause": "A host call was made in a state that does not allow it (for example closing before native input is attached).",
+      "fix": "Attach native input before closing the terminal host."
+    },
+    "SYTUI_HOST_OPEN_FAILURE": {
+      "cause": "The terminal host could not be opened.",
+      "fix": "Check that stdin and stdout are terminals and that the native addon loads."
+    },
+    "SYTUI_HOST_ROUTE_MISMATCH": {
+      "cause": "A host call used a route that is not the host's current route.",
+      "fix": "Use the route returned by the current host."
+    },
+    "SYTUI_HOST_TEARDOWN_FAILURE": {
+      "cause": "Restoring the terminal while closing the host failed.",
+      "fix": "Run `reset` in the terminal; report the cause if it repeats."
+    },
+    "SYTUI_HOST_TEARDOWN_TIMEOUT": {
+      "cause": "Restoring the terminal took longer than the allowed time.",
+      "fix": "Run `reset` in the terminal; check that the terminal is responsive."
+    },
+    "SYTUI_HOST_TEARDOWN_UNCERTAIN": {
+      "cause": "It is unknown whether the terminal was fully restored.",
+      "fix": "Run `reset` in the terminal before using it again."
+    },
+    "SYTUI_HOST_TRANSACTION_INVALID": {
+      "cause": "A native-only render was written with no native output attached.",
+      "fix": "Attach a native output bridge before writing a native-only render."
+    },
+    "SYTUI_ICON_UNKNOWN": {
+      "cause": "The icon name does not exist, so only its text label is drawn.",
+      "fix": "Use a name from the icon set."
+    },
+    "SYTUI_ID_OUT_OF_RANGE": {
+      "cause": "A node or resource id is outside the allowed range.",
+      "fix": "Use ids within the documented range."
+    },
+    "SYTUI_IMAGE_DECODE_FAILED": {
+      "cause": "The image bytes could not be decoded.",
+      "fix": "Supply a bounded PNG or JPEG."
+    },
+    "SYTUI_INPUT_INVALID_TIMESTAMP": {
+      "cause": "An input event carried a timestamp that is not monotonic or not finite.",
+      "fix": "Feed input with a monotonic clock in milliseconds."
+    },
+    "SYTUI_INPUT_LIMIT_EXCEEDED": {
+      "cause": "Input data exceeded a parser limit (sequence length or queue size).",
+      "fix": "Feed input in smaller chunks."
+    },
+    "SYTUI_INPUT_MALFORMED_CONTROL": {
+      "cause": "The input stream contains a malformed control sequence.",
+      "fix": "Check the terminal or pipe feeding input; the sequence was dropped."
+    },
+    "SYTUI_INPUT_MALFORMED_UTF8": {
+      "cause": "The input stream contains invalid UTF-8.",
+      "fix": "Check the terminal encoding; the bytes were replaced."
+    },
+    "SYTUI_INPUT_ROUTE_TAIL_QUARANTINED": {
+      "cause": "Input from an earlier route was set aside after the route changed.",
+      "fix": "None needed; re-send the input if it was meant for the new route."
+    },
+    "SYTUI_INPUT_SEQUENCE_TIMEOUT": {
+      "cause": "An escape sequence started but did not finish in time.",
+      "fix": "Raise the keymap sequence timeout or check the terminal's key encoding."
+    },
+    "SYTUI_INPUT_TRUNCATED": {
+      "cause": "The input stream ended in the middle of a sequence.",
+      "fix": "Feed complete sequences; check the terminal or pipe."
+    },
+    "SYTUI_KEYMAP_CANONICALIZE_FAILED": {
+      "cause": "A key sequence could not be normalized.",
+      "fix": "Pass an array of valid key strokes."
+    },
+    "SYTUI_KEYMAP_COMPILE_FAILED": {
+      "cause": "The application keymap could not be compiled.",
+      "fix": "Read the cause; fix conflicting or invalid bindings."
+    },
+    "SYTUI_KEYMAP_FORMAT_FAILED": {
+      "cause": "A key sequence could not be formatted for display.",
+      "fix": "Pass normalized key strokes."
+    },
+    "SYTUI_KEYMAP_PARSE_FAILED": {
+      "cause": "A key sequence string could not be parsed.",
+      "fix": "Use the documented key syntax, such as `ctrl+k`."
+    },
+    "SYTUI_MANIFEST_MALFORMED": {
+      "cause": "A manifest file is malformed.",
+      "fix": "Validate it against the schema and fix the reported field."
+    },
+    "SYTUI_MODE_CLOSED": {
+      "cause": "A terminal mode was requested after the mode manager closed.",
+      "fix": "Acquire modes from a live terminal route."
+    },
+    "SYTUI_MODE_CONTROLLER_FAILURE": {
+      "cause": "The mode controller failed while setting or restoring a terminal mode.",
+      "fix": "Restore the mode manager through a fresh terminal route."
+    },
+    "SYTUI_MODE_INVALID_SURFACE": {
+      "cause": "A mode lease named a surface that does not exist.",
+      "fix": "Acquire the lease for a surface the app owns."
+    },
+    "SYTUI_MODE_LIMIT_EXCEEDED": {
+      "cause": "Too many mode leases are held at once.",
+      "fix": "Release an existing mode lease before acquiring another."
+    },
+    "SYTUI_MOTION_DISABLED": {
+      "cause": "Motion is turned off for this app or by reduced-motion.",
+      "fix": "None needed; enable motion to see the animation."
+    },
+    "SYTUI_MOTION_DUPLICATE": {
+      "cause": "Two animations or keyframes use the same name or offset.",
+      "fix": "Give each a unique name or offset."
+    },
+    "SYTUI_MOTION_INTERPOLATION_ARITHMETIC_OVERFLOW": {
+      "cause": "Interpolating between two values overflowed.",
+      "fix": "Use values closer together."
+    },
+    "SYTUI_MOTION_INTERPOLATION_BOUNDS_EXCEEDED": {
+      "cause": "An interpolated value left its allowed bounds.",
+      "fix": "Keep values within the property's range."
+    },
+    "SYTUI_MOTION_INTERPOLATION_INVALID_PROGRESS": {
+      "cause": "Animation progress is not a finite number.",
+      "fix": "Pass finite progress, normally between 0 and 1."
+    },
+    "SYTUI_MOTION_INTERPOLATION_INVALID_TIMING": {
+      "cause": "Duration, delay or iteration count is invalid.",
+      "fix": "Use finite, non-negative timings."
+    },
+    "SYTUI_MOTION_INTERPOLATION_MISSING_VALUE": {
+      "cause": "A keyframe is missing a value the animation needs.",
+      "fix": "Provide a value in every keyframe that animates the property."
+    },
+    "SYTUI_MOTION_INTERPOLATION_PROPERTY_MISMATCH": {
+      "cause": "The two keyframe values belong to different properties.",
+      "fix": "Animate one property per track."
+    },
+    "SYTUI_MOTION_INTERPOLATION_UNSUPPORTED_VALUE": {
+      "cause": "The value cannot be interpolated.",
+      "fix": "Animate a numeric or colour value instead."
+    },
+    "SYTUI_MOTION_INTERPOLATION_VALUE_KIND_MISMATCH": {
+      "cause": "The from and to values are of different kinds (for example length and colour).",
+      "fix": "Use the same kind of value in both keyframes."
+    },
+    "SYTUI_MOTION_INVALID_VALUE": {
+      "cause": "A motion value is malformed.",
+      "fix": "Correct the value; see the motion page."
+    },
+    "SYTUI_MOTION_LIMIT_EXCEEDED": {
+      "cause": "The animation has more keyframes, tracks or animations than allowed.",
+      "fix": "Reduce their number."
+    },
+    "SYTUI_MOTION_MISSING_KEYFRAMES": {
+      "cause": "An animation is defined with no keyframes.",
+      "fix": "Add at least two keyframes."
+    },
+    "SYTUI_MOTION_NON_ANIMATABLE_PROPERTY": {
+      "cause": "The property cannot be animated.",
+      "fix": "Animate a different property."
+    },
+    "SYTUI_MOTION_SIMPLIFIED": {
+      "cause": "The animation was simplified because the terminal cannot show it fully.",
+      "fix": "None needed; see the motion page for what is simplified."
+    },
+    "SYTUI_MOTION_UNKNOWN_PROPERTY": {
+      "cause": "The animated property name is not known.",
+      "fix": "Check the spelling."
+    },
+    "SYTUI_MOTION_UNSUPPORTED_PROPERTY": {
+      "cause": "The property is known but not animatable in a terminal.",
+      "fix": "Animate a supported property; see the motion page."
+    },
+    "SYTUI_MOTION_VALUE_KIND_MISMATCH": {
+      "cause": "A keyframe value does not match the kind the property expects.",
+      "fix": "Use the kind of value the property takes."
+    },
+    "SYTUI_NAPI_INTERNAL": {
+      "cause": "The native addon hit an internal error.",
+      "fix": "Report it with the message; rebuild the addon."
+    },
+    "SYTUI_NAPI_INVALID_INPUT": {
+      "cause": "The native addon rejected an argument as malformed.",
+      "fix": "Read the message for the field and correct it."
+    },
+    "SYTUI_NAPI_INVALID_STATE": {
+      "cause": "A native addon call was made in a state that does not allow it.",
+      "fix": "Check call order, such as use after close."
+    },
+    "SYTUI_NAPI_NODE_LIMIT_EXCEEDED": {
+      "cause": "The tree has more nodes than the native engine allows.",
+      "fix": "Virtualize long lists or reduce the number of rendered nodes."
+    },
+    "SYTUI_NAPI_STALE_GENERATION": {
+      "cause": "A native call used a handle from an earlier tree generation.",
+      "fix": "Use handles from the latest commit."
+    },
+    "SYTUI_NAPI_UNSUPPORTED": {
+      "cause": "The native addon does not support the requested operation.",
+      "fix": "Update the addon, or avoid the feature on this platform."
+    },
+    "SYTUI_NATIVE_API_UNSUPPORTED": {
+      "cause": "The loaded native addon lacks an API this package needs.",
+      "fix": "Rebuild or reinstall so the addon and package versions match."
+    },
+    "SYTUI_NATIVE_ARTIFACT_INTEGRITY_FAILED": {
+      "cause": "The native addon file does not match its recorded checksum.",
+      "fix": "Reinstall the package or rebuild with `npm run build`."
+    },
+    "SYTUI_NATIVE_ARTIFACT_INVALID": {
+      "cause": "The native addon, or one of its handles, has an unexpected shape.",
+      "fix": "Rebuild or reinstall so the addon and package versions match."
+    },
+    "SYTUI_NATIVE_ARTIFACT_MISSING": {
+      "cause": "The native addon file was not found.",
+      "fix": "Build it with `npm run build`, or install a platform package that ships it."
+    },
+    "SYTUI_NATIVE_CURSOR_CAPABILITY_REQUIRED": {
+      "cause": "Physical terminal output needs cursor controls and the cursor capability is off or not bound to this route.",
+      "fix": "Configure `cursor=true` with a capability route bound to the current native route, or select a plain streaming profile."
+    },
+    "SYTUI_NATIVE_FRAME_INSPECTION_INPUT": {
+      "cause": "The frame inspection request is malformed.",
+      "fix": "Pass a request of the documented shape."
+    },
+    "SYTUI_NATIVE_FRAME_INSPECTION_UNAVAILABLE": {
+      "cause": "The native addon does not export frame inspection.",
+      "fix": "Rebuild or reinstall the native addon."
+    },
+    "SYTUI_NATIVE_INPUT_DISPOSAL_REENTRANT": {
+      "cause": "Native input was disposed from inside one of its own callbacks.",
+      "fix": "Dispose it after the callback returns."
+    },
+    "SYTUI_NATIVE_INPUT_IDLE_REENTRANT": {
+      "cause": "Native input idle was awaited from inside one of its own callbacks.",
+      "fix": "Return from the callback before awaiting idle."
+    },
+    "SYTUI_NATIVE_PLATFORM_UNSUPPORTED": {
+      "cause": "No native addon is shipped for this OS, CPU or libc.",
+      "fix": "Build from a checkout with `npm run build`, or use a supported platform."
+    },
+    "SYTUI_NATIVE_STYLE_INSPECTION_INPUT": {
+      "cause": "The style inspection request is malformed.",
+      "fix": "Pass a request of the documented shape."
+    },
+    "SYTUI_NATIVE_STYLE_INSPECTION_UNAVAILABLE": {
+      "cause": "The native addon does not export style inspection.",
+      "fix": "Rebuild or reinstall so it exports selectStyleInspection and readStyleInspection."
+    },
+    "SYTUI_NATIVE_TEST_HELPER_INVALID": {
+      "cause": "The native test helper binary failed its provenance check.",
+      "fix": "Rebuild the helper with the repository build script."
+    },
+    "SYTUI_NATIVE_TEST_INTERNAL": {
+      "cause": "The native test helper hit an internal error.",
+      "fix": "Report it with the message."
+    },
+    "SYTUI_NATIVE_TEST_INVALID_INPUT": {
+      "cause": "The native test helper rejected a request as malformed.",
+      "fix": "Fix the request fields named in the message."
+    },
+    "SYTUI_NATIVE_TEST_INVALID_STATE": {
+      "cause": "A native test helper request arrived in the wrong state.",
+      "fix": "Check the order of helper calls."
+    },
+    "SYTUI_NATIVE_TEST_UNSUPPORTED": {
+      "cause": "The native test helper does not support the request.",
+      "fix": "Rebuild the helper at the matching version."
+    },
+    "SYTUI_PLATFORM_BUILD_UNSUPPORTED": {
+      "cause": "This build of the platform adapter is not supported.",
+      "fix": "Use a supported SyTUI build."
+    },
+    "SYTUI_PLATFORM_CONFIGURATION_INVALID": {
+      "cause": "The platform adapter configuration is invalid.",
+      "fix": "Correct the option named in the message."
+    },
+    "SYTUI_PLATFORM_ROUTE_MISMATCH": {
+      "cause": "The adapter was called with a route that is not its own.",
+      "fix": "Use the route from the same adapter."
+    },
+    "SYTUI_PLATFORM_VERSION_UNSUPPORTED": {
+      "cause": "The platform version is older or newer than this build supports.",
+      "fix": "Update SyTUI or the platform."
+    },
+    "SYTUI_PROBE_CLOSED": {
+      "cause": "A terminal probe was used after it closed.",
+      "fix": "Start a new probe."
+    },
+    "SYTUI_PROBE_INVALID_DEFINITION": {
+      "cause": "A probe definition is malformed.",
+      "fix": "Fix the definition fields named in the message."
+    },
+    "SYTUI_PROBE_INVALID_TIMESTAMP": {
+      "cause": "A probe was given a timestamp that is not monotonic or not finite.",
+      "fix": "Use a monotonic clock in milliseconds."
+    },
+    "SYTUI_PROBE_LEASE_FAILURE": {
+      "cause": "The probe could not get exclusive use of the input parser.",
+      "fix": "Restore the parser lease before starting another probe."
+    },
+    "SYTUI_PROBE_LIFECYCLE_TIMEOUT": {
+      "cause": "The terminal did not reply to a probe in time.",
+      "fix": "Treat the capability as unknown; check that the terminal answers queries."
+    },
+    "SYTUI_PROBE_QUERY_FAILURE": {
+      "cause": "Sending the probe query failed.",
+      "fix": "Restore the query sink and keep controls inside the encoder."
+    },
+    "SYTUI_PROBE_RESOLVER_FAILURE": {
+      "cause": "The probe reply resolver threw.",
+      "fix": "Fix the resolver; retry in a fresh capability epoch."
+    },
+    "SYTUI_REENTRANT_QUEUE_WAIT": {
+      "cause": "A callback awaited the queue that is running it, which would deadlock.",
+      "fix": "Return from the callback before awaiting that work."
+    },
+    "SYTUI_REVISION_MALFORMED": {
+      "cause": "A revision field is not a valid revision number.",
+      "fix": "Use the revision values the package publishes."
+    },
+    "SYTUI_SESSION_CLOSED": {
+      "cause": "The terminal session was used after it closed.",
+      "fix": "Open a new session."
+    },
+    "SYTUI_SESSION_INVALID_STATE": {
+      "cause": "A session call was made in a state that does not allow it, or the parser lacks a needed feature.",
+      "fix": "Check call order; configure a parser that supports the feature."
+    },
+    "SYTUI_SESSION_OPEN_FAILURE": {
+      "cause": "The terminal session could not be opened.",
+      "fix": "Check the terminal, parser and writer options."
+    },
+    "SYTUI_SESSION_RECOVERY_REQUIRED": {
+      "cause": "Output was invalidated or is uncertain and needs a full frame.",
+      "fix": "Rebuild and submit a complete frame."
+    },
+    "SYTUI_SESSION_RESTORE_FAILURE": {
+      "cause": "Restoring terminal modes at session close failed.",
+      "fix": "Run `reset` in the terminal."
+    },
+    "SYTUI_SESSION_ROUTE_MISMATCH": {
+      "cause": "A session call used a route that is not the session's route.",
+      "fix": "Use the route of the current session."
+    },
+    "SYTUI_SESSION_WRITE_FAILURE": {
+      "cause": "Writing session output failed.",
+      "fix": "Check that the output stream is open and writable."
+    },
+    "SYTUI_SSH_CALLBACK_FAILURE": {
+      "cause": "A caller-supplied callback of the SSH session threw.",
+      "fix": "Repair the callback before opening another remote session."
+    },
+    "SYTUI_SSH_CAPABILITIES_IN_USE": {
+      "cause": "The capability ledger already belongs to another remote session.",
+      "fix": "Create one capability ledger per remote session."
+    },
+    "SYTUI_SSH_CLOSED": {
+      "cause": "The SSH session was used after disconnect or close.",
+      "fix": "Create a fresh session."
+    },
+    "SYTUI_SSH_ENVIRONMENT_INVALID": {
+      "cause": "The forwarded terminal environment has a name not allowed or a value out of bounds.",
+      "fix": "Forward only allowlisted names with bounded values."
+    },
+    "SYTUI_SSH_INVALID_ROUTE": {
+      "cause": "The SSH session was given a route that is not valid.",
+      "fix": "Provide a route from the authenticated caller."
+    },
+    "SYTUI_SSH_INVALID_STATE": {
+      "cause": "Incompatible SSH session options were combined (`modes` with `modeController`).",
+      "fix": "Pass only one of them."
+    },
+    "SYTUI_SSH_INVALID_STREAM": {
+      "cause": "The stream given to the SSH session is not a usable duplex stream.",
+      "fix": "Provide the channel's duplex stream."
+    },
+    "SYTUI_SSH_MODES_IN_USE": {
+      "cause": "The modes object already belongs to another remote session.",
+      "fix": "Create modes per remote session."
+    },
+    "SYTUI_SSH_PARSER_IN_USE": {
+      "cause": "The input parser already belongs to another remote session.",
+      "fix": "Create a parser per remote session."
+    },
+    "SYTUI_SSH_PAYLOAD_LIMIT": {
+      "cause": "An SSH payload is larger than the limit.",
+      "fix": "Send smaller payloads."
+    },
+    "SYTUI_SSH_RESIZE_UNAVAILABLE": {
+      "cause": "The session cannot resize because the channel exposes no resize.",
+      "fix": "Use a channel with window-change support."
+    },
+    "SYTUI_SSH_ROUTE_STALE": {
+      "cause": "Output was for an earlier route of the SSH session.",
+      "fix": "Render again for the current route."
+    },
+    "SYTUI_SSH_SERVER_CHANNEL_IN_USE": {
+      "cause": "The channel is already admitted to the SSH session server.",
+      "fix": "Close the existing session or use a fresh channel identity."
+    },
+    "SYTUI_SSH_SERVER_CLOSED": {
+      "cause": "The SSH session server adapter was used after close.",
+      "fix": "Create a fresh adapter."
+    },
+    "SYTUI_SSH_SERVER_INVALID_CHANNEL": {
+      "cause": "The channel given to the server is invalid.",
+      "fix": "Provide a route and duplex stream from the authenticated caller."
+    },
+    "SYTUI_SSH_SERVER_LIMIT": {
+      "cause": "The server already holds its maximum number of channels.",
+      "fix": "Close an active session or raise the session limit."
+    },
+    "SYTUI_SSH_STREAM_IN_USE": {
+      "cause": "The stream already belongs to another remote session.",
+      "fix": "Use one stream per remote session."
+    },
+    "SYTUI_SSH_TRANSPORT_FAILURE": {
+      "cause": "Writing output to the SSH channel failed.",
+      "fix": "Check the connection; open a new session."
+    },
+    "SYTUI_STYLE_AMBIGUOUS_VALUE": {
+      "cause": "An arbitrary value could mean more than one type (for example length or colour).",
+      "fix": "Add a type hint, such as `text-[length:10px]`."
+    },
+    "SYTUI_STYLE_BUNDLE_DECODE_FAILED": {
+      "cause": "A style bundle file could not be decoded.",
+      "fix": "Rebuild the bundle."
+    },
+    "SYTUI_STYLE_BUNDLE_INVALIDATE_FAILED": {
+      "cause": "Invalidating the loaded style bundle failed.",
+      "fix": "Restart the app; report it if it repeats."
+    },
+    "SYTUI_STYLE_BUNDLE_LOAD_FAILED": {
+      "cause": "A style bundle file could not be read.",
+      "fix": "Check the path and permissions."
+    },
+    "SYTUI_STYLE_BUNDLE_PUBLISH_FAILED": {
+      "cause": "Publishing a new style bundle to the engine failed.",
+      "fix": "Read the cause; rebuild the bundle."
+    },
+    "SYTUI_STYLE_BUNDLE_WATCH_FAILED": {
+      "cause": "Watching the style bundle for changes failed.",
+      "fix": "Check the path; restart the dev command."
+    },
+    "SYTUI_STYLE_CONTEXT_ONLY_PROPERTY": {
+      "cause": "The property only works inside a specific parent (for example a grid item outside a grid).",
+      "fix": "Place the element inside the required container."
+    },
+    "SYTUI_STYLE_CONTROL_CHARACTER": {
+      "cause": "A class contains a control character.",
+      "fix": "Remove it from the class string."
+    },
+    "SYTUI_STYLE_CYCLE": {
+      "cause": "Style definitions refer to each other in a loop.",
+      "fix": "Break the cycle."
+    },
+    "SYTUI_STYLE_DANGLING_ESCAPE": {
+      "cause": "A class ends with a lone backslash.",
+      "fix": "Remove the backslash or escape a character after it."
+    },
+    "SYTUI_STYLE_EMPTY_ARBITRARY_VALUE": {
+      "cause": "A class has an empty arbitrary value, such as `w-[]`.",
+      "fix": "Put a value inside the brackets."
+    },
+    "SYTUI_STYLE_EMPTY_UTILITY": {
+      "cause": "A class has a variant but no utility, such as `hover:`.",
+      "fix": "Add the utility after the variant."
+    },
+    "SYTUI_STYLE_EMPTY_VARIANT": {
+      "cause": "A class has an empty variant, such as `:flex`.",
+      "fix": "Name the variant before the colon."
+    },
+    "SYTUI_STYLE_EXTENSION_CONFLICT": {
+      "cause": "Two style extensions define the same name.",
+      "fix": "Rename one extension or remove it."
+    },
+    "SYTUI_STYLE_EXTENSION_CYCLE": {
+      "cause": "Style extensions depend on each other in a loop.",
+      "fix": "Break the cycle."
+    },
+    "SYTUI_STYLE_EXTENSION_REVISION": {
+      "cause": "A style extension was built for a different contract revision.",
+      "fix": "Rebuild the extension with this SyTUI version."
+    },
+    "SYTUI_STYLE_IMPORTANT_MARKER_UNSUPPORTED": {
+      "cause": "The `!` important marker is not supported in this position.",
+      "fix": "Remove it; use a more specific class instead."
+    },
+    "SYTUI_STYLE_INTERNER_FULL": {
+      "cause": "The style string table is full.",
+      "fix": "Reduce the number of distinct dynamic class strings."
+    },
+    "SYTUI_STYLE_INVALID_CHARACTER": {
+      "cause": "A class contains a character not allowed in class names.",
+      "fix": "Remove it, or escape it inside an arbitrary value."
+    },
+    "SYTUI_STYLE_INVALID_VALUE": {
+      "cause": "The value is not valid for the utility.",
+      "fix": "Correct the value; see the Tailwind support page."
+    },
+    "SYTUI_STYLE_INVALID_VARIABLE": {
+      "cause": "A CSS variable name in a class is invalid.",
+      "fix": "Use a name starting with `--`."
+    },
+    "SYTUI_STYLE_INVALID_VARIANT": {
+      "cause": "The variant is invalid or not allowed here.",
+      "fix": "Check the spelling; see the Tailwind support page."
+    },
+    "SYTUI_STYLE_LIMIT_EXCEEDED": {
+      "cause": "A class or stylesheet exceeds a style compiler limit.",
+      "fix": "Shorten or split it."
+    },
+    "SYTUI_STYLE_MULTIPLE_TOKENS": {
+      "cause": "A single class slot holds more than one class.",
+      "fix": "Pass one class per token, separated by spaces."
+    },
+    "SYTUI_STYLE_NESTING_TOO_DEEP": {
+      "cause": "Brackets or parentheses in a class are nested too deeply.",
+      "fix": "Flatten the value."
+    },
+    "SYTUI_STYLE_NON_ASCII_IDENTIFIER": {
+      "cause": "A class identifier has non-ASCII characters outside an arbitrary value.",
+      "fix": "Use ASCII names; non-ASCII text is allowed only in quoted values."
+    },
+    "SYTUI_STYLE_NOT_RETAINED": {
+      "cause": "The utility is valid but the terminal style has no field for it yet.",
+      "fix": "Remove the utility; see the Limitations page."
+    },
+    "SYTUI_STYLE_ROUTE_LIMITED": {
+      "cause": "The class is valid but has no effect on the active render route.",
+      "fix": "See the Limitations page for the cause and an alternative."
+    },
+    "SYTUI_STYLE_SOURCE_CONSTRUCTED_FRAGMENT": {
+      "cause": "A class is built from string pieces, so the scanner cannot see it.",
+      "fix": "Write the whole class name in source, or safelist it."
+    },
+    "SYTUI_STYLE_SOURCE_EMPTY_GLOB": {
+      "cause": "A style source glob matched no files.",
+      "fix": "Fix the glob or the base directory."
+    },
+    "SYTUI_STYLE_SOURCE_FILE_TOO_LARGE": {
+      "cause": "A scanned source file is larger than the limit.",
+      "fix": "Split the file or exclude it from the sources."
+    },
+    "SYTUI_STYLE_SOURCE_INCOMPLETE_STRING": {
+      "cause": "A source string literal is unterminated.",
+      "fix": "Fix the syntax error in the file."
+    },
+    "SYTUI_STYLE_SOURCE_INVALID_ROOT": {
+      "cause": "The style source root is not a usable directory.",
+      "fix": "Point it at an existing directory."
+    },
+    "SYTUI_STYLE_SOURCE_INVALID_UTF8": {
+      "cause": "A scanned source file is not valid UTF-8.",
+      "fix": "Re-save the file as UTF-8 or exclude it."
+    },
+    "SYTUI_STYLE_SOURCE_SCAN_LIMIT_EXCEEDED": {
+      "cause": "The scan covered more files or bytes than the limit.",
+      "fix": "Narrow the source globs."
+    },
+    "SYTUI_STYLE_SOURCE_TOKEN_TOO_LONG": {
+      "cause": "A candidate class in source is longer than the limit.",
+      "fix": "Shorten it, or exclude the file."
+    },
+    "SYTUI_STYLE_SOURCE_TOO_LONG": {
+      "cause": "A source text is longer than the limit.",
+      "fix": "Split the file or narrow the scan."
+    },
+    "SYTUI_STYLE_SOURCE_TOO_MANY_CANDIDATES": {
+      "cause": "The scan found more class candidates than the limit.",
+      "fix": "Narrow the source globs."
+    },
+    "SYTUI_STYLE_TOKEN_TOO_LONG": {
+      "cause": "A class is longer than the limit.",
+      "fix": "Shorten it."
+    },
+    "SYTUI_STYLE_TOKENIZER": {
+      "cause": "The class could not be split into variants and a utility.",
+      "fix": "Check brackets, colons and escapes in the class."
+    },
+    "SYTUI_STYLE_TOO_MANY_TOKENS": {
+      "cause": "A class string holds more classes than the limit.",
+      "fix": "Split the styling across elements or use a component."
+    },
+    "SYTUI_STYLE_TOO_MANY_VARIANTS": {
+      "cause": "A class stacks more variants than the limit.",
+      "fix": "Remove variants or combine conditions."
+    },
+    "SYTUI_STYLE_UNCLOSED_DELIMITER": {
+      "cause": "A bracket or parenthesis in a class is not closed.",
+      "fix": "Close it."
+    },
+    "SYTUI_STYLE_UNKNOWN_PROPERTY": {
+      "cause": "The CSS property named in the class is not known.",
+      "fix": "Check the spelling."
+    },
+    "SYTUI_STYLE_UNKNOWN_UTILITY": {
+      "cause": "The utility is not known to the compiler.",
+      "fix": "Check the spelling; see the Tailwind support page."
+    },
+    "SYTUI_STYLE_UNMATCHED_CLOSING_DELIMITER": {
+      "cause": "A class has a closing bracket with no opening one.",
+      "fix": "Remove it or add the opening bracket."
+    },
+    "SYTUI_STYLE_UNSUPPORTED_CAPABILITY": {
+      "cause": "The class needs a capability the active host or route lacks.",
+      "fix": "See the Limitations page; use a route that has the capability."
+    },
+    "SYTUI_STYLE_UNSUPPORTED_CLASS": {
+      "cause": "The class is valid Tailwind but cannot be shown in a terminal.",
+      "fix": "See the Limitations page for the cause and an alternative."
+    },
+    "SYTUI_STYLE_UNSUPPORTED_FUNCTION": {
+      "cause": "A CSS function in the value is not supported.",
+      "fix": "Use a supported function; see the Tailwind support page."
+    },
+    "SYTUI_STYLE_UNSUPPORTED_PROPERTY": {
+      "cause": "The property is known but has no terminal equivalent.",
+      "fix": "See the Limitations page."
+    },
+    "SYTUI_STYLE_UNSUPPORTED_SYNTAX": {
+      "cause": "The class uses CSS syntax the compiler does not support.",
+      "fix": "Rewrite it with supported syntax."
+    },
+    "SYTUI_THEME_CYCLE": {
+      "cause": "Theme tokens alias each other in a loop.",
+      "fix": "Remove the cycle."
+    },
+    "SYTUI_THEME_DEPTH_EXCEEDED": {
+      "cause": "Theme aliases are chained deeper than the limit.",
+      "fix": "Flatten the alias chain."
+    },
+    "SYTUI_THEME_SCHEMA_MISMATCH": {
+      "cause": "The theme does not match the expected schema or version.",
+      "fix": "Update the theme to the current schema."
+    },
+    "SYTUI_THEME_UNKNOWN_PROPERTY": {
+      "cause": "The theme names a property that does not exist.",
+      "fix": "Check the spelling; remove it."
+    },
+    "SYTUI_THEME_UNRESOLVED": {
+      "cause": "A theme token refers to a token that is not defined.",
+      "fix": "Define the token or fix the reference."
+    },
+    "SYTUI_TRANSACTION_CANCELLED": {
+      "cause": "The transaction action was cancelled.",
+      "fix": "Restore application state before retrying."
+    },
+    "SYTUI_TRANSACTION_FAILED": {
+      "cause": "The transaction action threw.",
+      "fix": "Read the cause, repair the action and retry."
+    },
+    "SYTUI_TRANSACTION_INPUT_INVALID": {
+      "cause": "The transaction options are missing or unreadable.",
+      "fix": "Pass bounded options and callbacks."
+    },
+    "SYTUI_TRANSACTION_ROLLBACK_FAILED": {
+      "cause": "Rolling back a failed transaction also failed.",
+      "fix": "Restore application state by hand before retrying."
+    },
+    "SYTUI_UNKNOWN_ERROR": {
+      "cause": "A value that is not an Error was thrown.",
+      "fix": "Throw Error objects; read the cause field."
+    },
+    "SYTUI_WRITER_CLOSED": {
+      "cause": "The terminal writer was used after it closed.",
+      "fix": "Create a new writer."
+    },
+    "SYTUI_WRITER_DESYNCHRONIZED": {
+      "cause": "The writer cannot tell what the terminal has received.",
+      "fix": "Rebuild and write a complete frame."
+    },
+    "SYTUI_WRITER_FAILED": {
+      "cause": "Writing to the output stream failed.",
+      "fix": "Check that the stream is open and writable."
+    },
+    "SYTUI_WRITER_INVALID_RESULT": {
+      "cause": "The output sink returned something the writer cannot interpret.",
+      "fix": "Make the sink return the documented result."
+    },
+    "SYTUI_WRITER_QUEUE_LIMIT": {
+      "cause": "Too many bytes are queued for writing.",
+      "fix": "Slow down rendering, or wait for drain."
+    },
+    "SYTUI_WRITER_SINK_FAILURE": {
+      "cause": "The output sink threw.",
+      "fix": "Repair the sink."
+    },
+    "SYTUI_WRITER_SUSPENDED": {
+      "cause": "The writer is suspended and cannot accept output.",
+      "fix": "Resume it first."
+    },
+    "SYTUI_WRITER_TRANSACTION_LIMIT": {
+      "cause": "A write transaction is larger than the limit.",
+      "fix": "Split the output into smaller transactions."
     }
   }
 }
