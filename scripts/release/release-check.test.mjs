@@ -18,7 +18,6 @@ import test from "node:test";
 import { buildPackages } from "../build/build-packages.mjs";
 import {
   assertReleaseContract,
-  assertNativeAggregateCandidate,
   assertSupportedReleaseHost,
   createReleaseEnvironment,
   releaseHelp,
@@ -29,12 +28,9 @@ import {
   writeMinimalReleaseFixture,
   writeTrustedRustupFixture,
 } from "./release-check-fixture.mjs";
-import { writeAggregateCandidate } from "./release-check-fixture-aggregate.mjs";
 import { assertRustLegalAssets } from "./release-rust-legal.mjs";
 import {
   ROOT,
-  NATIVE_CELL_MUTATIONS,
-  changeAggregateDuringTests,
   aggregateSnapshot,
   releaseEnvironmentDirectories,
   withRustExecution,
