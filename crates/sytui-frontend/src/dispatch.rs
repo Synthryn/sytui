@@ -24,22 +24,38 @@ pub type DispatchError = CallbackRegistryError;
 #[non_exhaustive]
 pub enum DispatchOutcome {
     /// The event has no callback route (for example resize or an unbound key).
-    Ignored { kind: EventKind, sequence: EventSequence },
+    Ignored {
+        /// The event kind.
+        kind: EventKind,
+        /// The event's sequence number.
+        sequence: EventSequence,
+    },
     /// The event was admitted and is waiting for an owner dispatch turn.
     Queued {
+        /// The event kind.
         kind: EventKind,
+        /// The event's sequence number.
         sequence: EventSequence,
+        /// The callback the event is queued for.
         token: CallbackToken,
+        /// The registration generation that admitted the event.
         registration: u64,
+        /// The event's target, if it has one.
         target: Option<HostHandle>,
     },
     /// The owner invoked the callback for the event.
     Dispatched {
+        /// The event kind.
         kind: EventKind,
+        /// The event's sequence number.
         sequence: EventSequence,
+        /// The callback that ran.
         token: CallbackToken,
+        /// The registration generation that admitted the event.
         registration: u64,
+        /// The event's target, if it has one.
         target: Option<HostHandle>,
+        /// The command outcome the callback returned, if any.
         command: Option<CommandOutcome>,
     },
 }

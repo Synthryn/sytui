@@ -1,4 +1,5 @@
 //! Style, paint and graphics inspection snapshots for the retained UI engine
+#![deny(missing_docs)]
 
 mod inspection;
 #[cfg(test)]

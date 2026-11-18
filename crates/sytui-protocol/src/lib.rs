@@ -3,6 +3,7 @@
 //! This crate contains bounded wire values and codecs without runtime,
 //! framework, or binding dependencies. Values are validated before allocation
 //! or crossing the native boundary.
+#![warn(missing_docs)]
 
 #![no_std]
 #![deny(clippy::cast_possible_truncation)]

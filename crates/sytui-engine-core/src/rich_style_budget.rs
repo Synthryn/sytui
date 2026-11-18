@@ -19,13 +19,17 @@ pub trait RichStyleBudget {
     fn release_after_drop(&mut self, bytes: usize) -> EngineResult<()>;
 }
 
+/// Which size of a buffer a budget charges.
 #[derive(Clone, Copy, Debug)]
 pub enum RichStyleMeasure {
+    /// Allocated capacity.
     Resident,
+    /// Length only, as a clone would allocate.
     Clone,
 }
 
 impl RichStyleMeasure {
+    /// The element count this measure charges.
     #[must_use]
     pub const fn count(self, length: usize, capacity: usize) -> usize {
         match self {
@@ -35,6 +39,7 @@ impl RichStyleMeasure {
     }
 }
 
+/// The bytes `values` costs under `measure`, or `None` on overflow.
 #[must_use]
 pub fn vector_bytes<T>(values: &Vec<T>, measure: RichStyleMeasure) -> Option<usize> {
     measure.count(values.len(), values.capacity()).checked_mul(core::mem::size_of::<T>())
@@ -52,6 +57,7 @@ pub struct RichStyleScope<'a, 'b> {
 }
 
 impl<'a, 'b> RichStyleScope<'a, 'b> {
+    /// A scope that holds nothing yet.
     pub fn new(parent: &'a mut Option<&'b mut dyn RichStyleBudget>) -> Self {
         Self { parent, held: 0 }
     }
@@ -64,11 +70,14 @@ impl<'a, 'b> RichStyleScope<'a, 'b> {
         Self { parent, held: owned }
     }
 
+    /// The bytes held now, for a later [`Self::settle_since`].
     #[must_use]
     pub const fn checkpoint(&self) -> usize {
         self.held
     }
 
+    /// Release what was charged since `checkpoint`, keeping `retained` bytes.
+    ///
     /// # Errors
     ///
     /// Returns an `EngineError` when an argument is invalid or an admission budget is exceeded.

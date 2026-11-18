@@ -11,7 +11,12 @@ pub enum UiError {
     /// The retained engine rejected a handle or operation.
     Engine(EngineError),
     /// A view belongs to another runtime session.
-    ForeignHandle { expected: SessionId, actual: SessionId },
+    ForeignHandle {
+        /// The session the dispatcher is attached to.
+        expected: SessionId,
+        /// The session the view names.
+        actual: SessionId,
+    },
     /// A view has not been accepted by the attached runtime, or its generation
     /// is no longer live.
     StaleHandle(ViewId),

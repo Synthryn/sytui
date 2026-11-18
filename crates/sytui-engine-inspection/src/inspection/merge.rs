@@ -69,6 +69,7 @@ pub struct StyleMergeInspection {
 }
 
 impl StyleMergeInspection {
+    /// Merge the class and inline style maps and record which source wins each key.
     #[must_use]
     pub fn from_maps(
         class: &BTreeMap<String, sytui_protocol::PropertyValue>,

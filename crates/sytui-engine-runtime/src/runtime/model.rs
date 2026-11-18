@@ -78,7 +78,12 @@ pub enum RuntimeError {
     /// The supplied session handle is not live.
     InvalidSession(SessionHandle),
     /// A mutation handle belongs to another runtime session.
-    ForeignSession { expected: SessionId, actual: SessionId },
+    ForeignSession {
+        /// The session that owns the runtime.
+        expected: SessionId,
+        /// The session the handle names.
+        actual: SessionId,
+    },
     /// A runtime identifier could not be allocated.
     IdentifierExhausted(RuntimeIdentifierKind),
     /// The submitted batch or its configured limits failed protocol checks.
@@ -90,9 +95,17 @@ pub enum RuntimeError {
     /// The retained layout could not be solved for the batch result.
     Layout(LayoutError),
     /// The completed-event queue reached its configured protocol bound.
-    EventQueueFull { maximum: usize },
+    EventQueueFull {
+        /// The event limit.
+        maximum: usize,
+    },
     /// The output queue reached its byte bound.
-    OutputQueueFull { actual: usize, maximum: usize },
+    OutputQueueFull {
+        /// The queued bytes after the rejected frame.
+        actual: usize,
+        /// The byte limit.
+        maximum: usize,
+    },
     /// A batch invariant that protocol validation normally guarantees was absent.
     InvalidInput(&'static str),
 }

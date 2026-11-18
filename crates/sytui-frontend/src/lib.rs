@@ -6,6 +6,7 @@
 //! [`sytui_engine::Runtime`]. Scene, layout, style, and focus semantics remain
 //! engine-owned; [`SemanticDispatcher`] keeps callback execution in the
 //! frontend owner.
+#![deny(missing_docs)]
 
 use std::{collections::BTreeSet, fmt, marker::PhantomData, rc::Rc};
 

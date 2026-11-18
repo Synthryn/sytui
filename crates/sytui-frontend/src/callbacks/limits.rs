@@ -136,23 +136,46 @@ pub enum CallbackRegistryError {
     /// A token no longer identifies a live callback.
     StaleToken(CallbackToken),
     /// A target belongs to a different session than the registry.
-    ForeignSession { expected: SessionId, actual: SessionId },
+    ForeignSession {
+        /// The registry's session.
+        expected: SessionId,
+        /// The target's session.
+        actual: SessionId,
+    },
     /// A callback was registered for a different generation-checked target.
-    ForeignTarget { expected: HostHandle, actual: Option<HostHandle> },
+    ForeignTarget {
+        /// The target the callback was registered for.
+        expected: HostHandle,
+        /// The target the event names, if any.
+        actual: Option<HostHandle>,
+    },
     /// A callback panicked while the owner was invoking it.
     CallbackPanicked,
     /// A second callback attempted to claim one exact retained target.
     TargetAlreadyRegistered(HostHandle),
     /// The callback registry bound was reached.
-    CallbackLimitExceeded { maximum: usize },
+    CallbackLimitExceeded {
+        /// The callback limit.
+        maximum: usize,
+    },
     /// The pending event bound was reached.
-    PendingLimitExceeded { maximum: usize },
+    PendingLimitExceeded {
+        /// The pending-event limit.
+        maximum: usize,
+    },
     /// The callback-token space is exhausted.
     TokenExhausted,
     /// The internal registration-generation space is exhausted.
     RegistrationExhausted,
     /// A requested limit is outside the supported bound.
-    InvalidLimit { name: &'static str, value: usize, maximum: usize },
+    InvalidLimit {
+        /// The limit that was set.
+        name: &'static str,
+        /// The rejected value.
+        value: usize,
+        /// The largest supported value.
+        maximum: usize,
+    },
     /// The caller supplied an invalid authoring value.
     InvalidInput(&'static str),
 }

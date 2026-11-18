@@ -1,4 +1,5 @@
 //! Engine error type, handle arena, invalidation flags, perf spans and bounded-budget helpers.
+#![deny(missing_docs)]
 
 mod error;
 mod graphics_content_hash;

@@ -1,4 +1,5 @@
 //! Thin Node-API adapter for the private Rust-owned native session core.
+#![deny(missing_docs)]
 
 use napi::Env;
 use napi::bindgen_prelude::{Buffer, Function, Object};
@@ -96,6 +97,7 @@ pub fn native_messages() -> NativeMessages {
     }
 }
 
+/// Compiles motion declarations into timelines.
 #[napi]
 #[derive(Debug)]
 pub struct NativeMotionAuthoring {
@@ -108,18 +110,21 @@ pub struct NativeMotionAuthoring {
     reason = "Node-API adapter methods expose generated napi::Result errors."
 )]
 impl NativeMotionAuthoring {
+    /// A compiler with no state.
     #[napi(constructor)]
     #[must_use]
     pub fn new() -> Self {
         Self { inner: core::NativeMotionAuthoring::new() }
     }
 
+    /// Compile one declaration record into a timeline.
     #[napi]
     pub fn compile(&self, declarations: Object<'_>) -> napi::Result<NativeMotionTimeline> {
         self.inner.compile(declarations)
     }
 }
 
+/// Registers style properties and returns the registry snapshot.
 #[napi]
 #[expect(
     missing_debug_implementations,
@@ -135,12 +140,14 @@ pub struct NativeStyleRegistry {
     reason = "Node-API adapter methods expose generated napi::Result errors."
 )]
 impl NativeStyleRegistry {
+    /// An empty registry.
     #[napi(constructor)]
     #[must_use]
     pub fn new() -> Self {
         Self { inner: core::NativeStyleRegistry::new() }
     }
 
+    /// Validate and register one registration record.
     #[napi]
     pub fn register(&self, registration: Object<'_>) -> napi::Result<NativeStyleRegistrySnapshot> {
         self.inner.register(registration)

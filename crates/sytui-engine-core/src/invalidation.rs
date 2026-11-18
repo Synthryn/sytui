@@ -256,6 +256,7 @@ impl DirtyState {
         self.hit_test_revision
     }
 
+    /// Set `flags` and stamp each flagged kind with `revision`.
     pub fn mark(&mut self, flags: DirtyFlags, revision: InvalidationRevision) {
         self.flags |= flags;
         for kind in flags.iter() {
@@ -270,6 +271,7 @@ impl DirtyState {
         }
     }
 
+    /// Clear `flags`; the revisions stay.
     pub fn clear(&mut self, flags: DirtyFlags) {
         self.flags = self.flags.difference(flags);
     }

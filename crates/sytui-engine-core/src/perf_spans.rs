@@ -83,6 +83,7 @@ pub struct Span;
 
 #[cfg(not(feature = "perf-spans"))]
 impl Span {
+    /// A span that records nothing: the `perf-spans` feature is off.
     #[inline]
     pub const fn start(_stage: Stage) -> Self {
         Self

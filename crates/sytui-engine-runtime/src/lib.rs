@@ -1,4 +1,5 @@
 //! Runtime commit scheduler and headless engine for the retained UI engine
+#![deny(missing_docs)]
 
 mod headless;
 mod runtime;

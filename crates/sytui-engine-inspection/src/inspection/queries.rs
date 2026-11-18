@@ -476,6 +476,7 @@ pub fn inspect_paint_ir_with_graphics(
         graphics,
     })
 }
+/// Summarize a graphics frame plan: placements, resources, damage and the bounded paint tree.
 pub fn inspect_graphics_frame(plan: &GraphicsFramePlan) -> GraphicsInspectionSnapshot {
     let damage_plan = plan.damage_plan().copied();
     let all = damage_plan.map_or_else(

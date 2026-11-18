@@ -22,6 +22,7 @@ mod motion;
 mod output;
 pub use evidence::*;
 
+/// One native session: the retained engine, its terminal and its worker.
 #[napi]
 #[expect(
     missing_debug_implementations,
