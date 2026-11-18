@@ -742,13 +742,6 @@
     "remedy": ""
   },
   {
-    "code": "SYTUI_LIMIT",
-    "area": "LIMIT",
-    "file": "crates/sytui-engine-style-runtime/src/style_programs/limits.rs",
-    "message": ", one.id);             assert!([",
-    "remedy": ""
-  },
-  {
     "code": "SYTUI_LIMIT_CELL_BLEND",
     "area": "LIMIT",
     "file": "crates/sytui-engine-style-runtime/src/style_programs/limits.rs",
@@ -1893,28 +1886,28 @@
     "code": "SYTUI_TEST_MOUSE_ACK",
     "area": "TEST",
     "file": "crates/sytui-native-session/src/session/viewport_tests/mouse_mode.rs",
-    "message": "",
+    "message": ", target_os = ",
     "remedy": ""
   },
   {
     "code": "SYTUI_TEST_MOUSE_CONTROL_SOCKET",
     "area": "TEST",
     "file": "crates/sytui-native-session/src/session/viewport_tests/mouse_mode.rs",
-    "message": ";     const ACK_MARKER: &[u8] = b",
+    "message": "",
     "remedy": ""
   },
   {
     "code": "SYTUI_TEST_MOUSE_PTY_CHILD",
     "area": "TEST",
     "file": "crates/sytui-native-session/src/session/viewport_tests/mouse_mode.rs",
-    "message": ";     const READY_MARKER: &str = ",
+    "message": ";     const CHILD_TEST: &str =         ",
     "remedy": ""
   },
   {
     "code": "SYTUI_TEST_MOUSE_PTY_READY",
     "area": "TEST",
     "file": "crates/sytui-native-session/src/session/viewport_tests/mouse_mode.rs",
-    "message": ";     const CHILD_TEST: &str =         ",
+    "message": ";  #[cfg(any(target_os = ",
     "remedy": ""
   },
   {

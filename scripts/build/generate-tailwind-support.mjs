@@ -79,6 +79,7 @@ const CAUSES = [
 ];
 
 /** Cause name of a `SYTUI_LIMIT_*` id, from the section of docs/limitations.md that lists it. */
+/** @param {string} id */
 function limitCause(id) {
   const family = id.slice("SYTUI_LIMIT_".length).split("_")[0];
   return family === "CELL" || family === "NO" ? "HARD" : family;
@@ -87,6 +88,11 @@ function limitCause(id) {
 /**
  * `Cause id` of a non-`works` row on one route, or "" for `works`. An inventory row that names
  * its limitation id uses it; the rules cover the rest.
+ * @param {string} className
+ * @param {string} route
+ * @param {string} state
+ * @param {string} note
+ * @param {string | null} [limit]
  */
 export function causeOf(className, route, state, note, limit = null) {
   if (state === "works") return "";

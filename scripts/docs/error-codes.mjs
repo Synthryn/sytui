@@ -6,7 +6,8 @@
 // shrinking baseline `docs/reference/error-codes-undocumented.json`, or when the baseline or the
 // notes name a code the source no longer has. `--write` regenerates the JSON.
 // Environment-variable names and error codes are different lists: names the notes file documents
-// as variables are skipped here.
+// as variables are skipped here, and so is a bare area prefix such as `SYTUI_LIMIT`. A
+// `SYTUI_LIMIT_*` id is documented by its row on docs/limitations.md.
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -15,6 +16,7 @@ import { readSource, ROOT, sourceFiles } from "./source-files.mjs";
 export const ERROR_CODES_PATH = "docs/reference/error-codes.json";
 const NOTES_PATH = "docs/reference/environment-notes.json";
 const BASELINE_PATH = "docs/reference/error-codes-undocumented.json";
+const LIMITATIONS_PATH = "docs/limitations.md";
 
 /** `{code, area, file, message, remedy}` for every `SYTUI_*` code the shipped source names. */
 export function scanErrorCodes(environmentNames, files = sourceFiles(), read = readSource) {
@@ -24,7 +26,7 @@ export function scanErrorCodes(environmentNames, files = sourceFiles(), read = r
     for (const [index, line] of lines.entries()) {
       for (const match of line.matchAll(/"(SYTUI_[A-Z0-9_]+)"/gu)) {
         const code = match[1];
-        if (environmentNames.has(code) || codes.has(code)) continue;
+        if (environmentNames.has(code) || codes.has(code) || !code.slice(6).includes("_")) continue;
         const window = lines
           .slice(index, index + 8)
           .join(" ")
@@ -58,8 +60,12 @@ export function checkErrorCodes(notes, codes = loadErrorCodes()) {
     problems.push(`${ERROR_CODES_PATH} is out of date; run npm run docs:reference:write`);
   const known = new Set(fresh.map((entry) => entry.code));
   const baseline = new Set(readJson(BASELINE_PATH));
+  const limitations = readFileSync(join(ROOT, LIMITATIONS_PATH), "utf8");
   for (const entry of fresh) {
-    const documented = entry.remedy !== "" || entry.code in notes.errorExplanations;
+    const documented =
+      entry.remedy !== "" ||
+      entry.code in notes.errorExplanations ||
+      (entry.code.startsWith("SYTUI_LIMIT_") && limitations.includes(`\`${entry.code}\``));
     if (!documented && !baseline.has(entry.code))
       problems.push(
         `${entry.code} (${entry.file}) has no cause and fix: add a remedy string next to it or an errorExplanations entry in ${NOTES_PATH}`,
