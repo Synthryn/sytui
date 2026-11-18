@@ -50,7 +50,8 @@ const SOURCE_ROOTS: [&str; 40] = [
 ];
 
 fn main() -> Result<(), Box<dyn Error>> {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let (manifest_dir, target, profile) = cargo_environment()?;
+    let root = Path::new(&manifest_dir);
     let mut sources = Vec::new();
     let mut source_directories = Vec::new();
     for relative in SOURCE_ROOTS {
@@ -78,7 +79,6 @@ fn main() -> Result<(), Box<dyn Error>> {
     .trim()
     .to_owned();
     let compiler_digest = file_digest(&rustc)?;
-    let (target, profile) = cargo_environment()?;
     println!("cargo:rustc-env=SYTUI_NATIVE_TEST_SOURCE_DIGEST={source_digest}");
     println!("cargo:rustc-env=SYTUI_NATIVE_TEST_COMPILER_VERSION={compiler_version}");
     println!("cargo:rustc-env=SYTUI_NATIVE_TEST_COMPILER_DIGEST={compiler_digest}");
@@ -89,10 +89,10 @@ fn main() -> Result<(), Box<dyn Error>> {
 
 #[expect(
     clippy::disallowed_methods,
-    reason = "Cargo supplies the target and profile directly to the build-script boundary."
+    reason = "Cargo supplies the manifest directory, target and profile to the build-script boundary at run time; a compile-time manifest path breaks when a shared target reuses the script from another checkout."
 )]
-fn cargo_environment() -> Result<(String, String), std::env::VarError> {
-    Ok((std::env::var("TARGET")?, std::env::var("PROFILE")?))
+fn cargo_environment() -> Result<(String, String, String), std::env::VarError> {
+    Ok((std::env::var("CARGO_MANIFEST_DIR")?, std::env::var("TARGET")?, std::env::var("PROFILE")?))
 }
 
 fn collect_sources(
