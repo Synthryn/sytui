@@ -9,6 +9,22 @@ interface Warning {
   readonly token: string;
   readonly code: string;
   readonly reason: string;
+  /** The limitation id: the code of advice, or what a refusal's reason leads with. */
+  readonly limit: string | undefined;
+}
+
+const LIMIT_ID = /^SYTUI_LIMIT_[A-Z_]+/u;
+
+/** One log record as a `Warning`; anything else the log holds is not about a class. */
+function toWarning(line: string): Warning[] {
+  const record: unknown = JSON.parse(line);
+  if (typeof record !== "object" || record === null) return [];
+  const token: unknown = Reflect.get(record, "token");
+  const code: unknown = Reflect.get(record, "code");
+  const reason: unknown = Reflect.get(record, "reason");
+  if (typeof token !== "string" || typeof code !== "string" || typeof reason !== "string")
+    return [];
+  return [{ token, code, reason, limit: (LIMIT_ID.exec(code) ?? LIMIT_ID.exec(reason))?.[0] }];
 }
 
 /** Every class warned about while `classes` render, one element each, as the dev log records it. */
@@ -35,17 +51,12 @@ async function warningsFor(
     } catch {
       // Nothing was logged, so the file was never created.
     }
-    return log
-      .split("\n")
-      .filter(Boolean)
-      .map((line) => JSON.parse(line) as Warning);
+    return log.split("\n").filter(Boolean).flatMap(toWarning);
   } finally {
     vi.unstubAllEnvs();
     rmSync(directory, { recursive: true, force: true });
   }
 }
-
-const LIMIT_ID = /^SYTUI_LIMIT_[A-Z_]+/u;
 
 const EXPECTED: Readonly<Record<string, string>> = {
   "text-shadow-sm": "SYTUI_LIMIT_CELL_SHADOW_TEXT",
@@ -86,16 +97,7 @@ describe("limitation warnings", () => {
 
   it("names the limitation id of every class a route cannot honour, once", async () => {
     const warnings = await warningsFor(Object.keys(EXPECTED));
-    const named = Object.fromEntries(
-      // Advice carries the id as its code; a dropped class leads its reason with it.
-      warnings.map(
-        (warning) =>
-          [
-            warning.token,
-            (LIMIT_ID.exec(warning.code) ?? LIMIT_ID.exec(warning.reason))?.[0],
-          ] as const,
-      ),
-    );
+    const named = Object.fromEntries(warnings.map((warning) => [warning.token, warning.limit]));
     expect(named).toEqual(EXPECTED);
     expect(warnings).toHaveLength(Object.keys(EXPECTED).length);
   });

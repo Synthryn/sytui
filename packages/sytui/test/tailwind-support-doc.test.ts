@@ -14,6 +14,7 @@ const row = (
   className: string;
   exclusion: string | null;
   kittyExclusion: string | null;
+  limit?: string;
 } => ({
   category: "Family",
   className,

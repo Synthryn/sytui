@@ -17,21 +17,19 @@ async function lines(element: ReactElement): Promise<string[]> {
   return view.frame().split("\n");
 }
 
-/** The first cell of "ab" and the background colour of every cell of the first rows. */
-async function paint(element: ReactElement) {
+/** The background colour of every cell of the first rows and rows of ten columns. */
+async function backgrounds(element: ReactElement) {
   const view = await mount(element, { columns: 20, rows: 8, painted: true });
-  const backgrounds = Array.from({ length: 6 }, (_, row) =>
+  return Array.from({ length: 6 }, (_, row) =>
     Array.from({ length: 10 }, (_unused, column) => view.cellAt(row, column).background),
   );
-  const flags = (() => {
-    try {
-      const { bold, italic, underline } = view.cell("ab");
-      return { bold, italic, underline };
-    } catch {
-      return null;
-    }
-  })();
-  return { backgrounds, flags };
+}
+
+/** The emphasis attributes of the painted "ab". */
+async function emphasis(className: string) {
+  const view = await mount(h("view", {}, text(className)), { columns: 20, rows: 8, painted: true });
+  const { bold, italic, underline } = view.cell("ab");
+  return { bold, italic, underline };
 }
 
 const bordered = (extra: string): ReactElement =>
@@ -44,7 +42,7 @@ describe("cell route fidelity of the twenty most used classes", () => {
   afterEach(unmountAll);
 
   it("grades exactly the classes the fidelity table lists", () => {
-    expect(fidelity.map((row) => row.className).sort()).toEqual(
+    expect(fidelity.map((row) => row.className).toSorted()).toEqual(
       [
         "flex",
         "items-center",
@@ -66,11 +64,12 @@ describe("cell route fidelity of the twenty most used classes", () => {
         "shadow-lg",
         "opacity-50",
         "ring-2",
-      ].sort(),
+      ].toSorted(),
     );
+    // A row without a note is exact on both routes; every other row says why.
     expect(
-      fidelity.filter((row) => row.cell === "approximate" || row.kitty === "approximate"),
-    ).toSatisfy((rows: typeof fidelity) => rows.every((row) => row.note !== ""));
+      new Set(fidelity.filter((row) => row.note === "").map((row) => row.cell + row.kitty)),
+    ).toEqual(new Set(["exactexact"]));
   });
 
   it("lays out flex, alignment and width exactly", async () => {
@@ -100,17 +99,17 @@ describe("cell route fidelity of the twenty most used classes", () => {
   });
 
   it("draws emphasis, case, truncation and colour as cell attributes and glyphs", async () => {
-    expect((await paint(h("view", {}, text("font-bold")))).flags).toEqual({
+    expect(await emphasis("font-bold")).toEqual({
       bold: true,
       italic: false,
       underline: false,
     });
-    expect((await paint(h("view", {}, text("italic")))).flags).toEqual({
+    expect(await emphasis("italic")).toEqual({
       bold: false,
       italic: true,
       underline: false,
     });
-    expect((await paint(h("view", {}, text("underline")))).flags).toEqual({
+    expect(await emphasis("underline")).toEqual({
       bold: false,
       italic: false,
       underline: true,
@@ -118,7 +117,7 @@ describe("cell route fidelity of the twenty most used classes", () => {
     expect(await lines(h("view", {}, text("uppercase")))).toEqual(["AB"]);
     expect(await lines(h("view", {}, text("w-[48px] truncate", "abcdefgh")))).toEqual(["abcde…"]);
     // The test terminal has 256 colours: blue-600 is its nearest index.
-    expect((await paint(h("view", {}, text("bg-blue-600")))).backgrounds[0]?.[0]).toBe(27);
+    expect((await backgrounds(h("view", {}, text("bg-blue-600"))))[0]?.[0]).toBe(27);
   });
 
   it("draws a border as one-cell line glyphs, whatever its width, and a radius as corner glyphs", async () => {
@@ -139,12 +138,11 @@ describe("cell route fidelity of the twenty most used classes", () => {
   });
 
   it("blends opacity against a known backdrop exactly, and shifts a shadow by one cell row", async () => {
-    const opaque = (await paint(backdrop(box("bg-blue-600 w-[48px] h-[48px]")))).backgrounds;
-    const half = (await paint(backdrop(box("bg-blue-600 opacity-50 w-[48px] h-[48px]"))))
-      .backgrounds;
+    const opaque = await backgrounds(backdrop(box("bg-blue-600 w-[48px] h-[48px]")));
+    const half = await backgrounds(backdrop(box("bg-blue-600 opacity-50 w-[48px] h-[48px]")));
     expect([opaque[0]?.[0], half[0]?.[0], half[3]?.[0]]).toEqual([27, 24, 235]);
-    const flat = (await paint(card(""))).backgrounds;
-    const shadowed = (await paint(card("shadow-lg"))).backgrounds;
+    const flat = await backgrounds(card(""));
+    const shadowed = await backgrounds(card("shadow-lg"));
     // The row under the box is darker than the backdrop; nothing else changes.
     expect(flat[4]?.slice(1, 7)).toEqual(Array<number | string | null>(6).fill(235));
     expect(shadowed[4]?.slice(1, 7)).toEqual(Array<number | string | null>(6).fill(233));
