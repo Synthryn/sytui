@@ -787,7 +787,7 @@
     "code": "SYTUI_LIMIT_ENGINE_FONT_SIZE_UNIT",
     "area": "LIMIT",
     "file": "crates/sytui-engine-style-runtime/src/style_programs/limits.rs",
-    "message": "a font size in %, vw or vh needs the parent size or the viewport when the style is read, so it is dropped",
+    "message": "a font size in %, vw, vh or ch needs the parent size, the viewport or the cell size when the style is read, so it is dropped",
     "remedy": ""
   },
   {

@@ -383,3 +383,44 @@ fn declarations_a_limitation_keeps_from_acting_raise_its_id() {
     // A size the engine resolves raises nothing.
     assert_eq!(limit_ids(&[declaration("font-size", px(24.0))]).len(), 0);
 }
+
+fn sum(px: f64, set: impl FnOnce(&mut LengthSum)) -> LengthExpr {
+    let mut sum = LengthSum { px, ..LengthSum::default() };
+    set(&mut sum);
+    LengthExpr::Sum(sum)
+}
+
+fn font_size(expr: LengthExpr) -> LoweredValue {
+    LoweredValue::Length(Length::Expr(expr))
+}
+
+#[test]
+fn font_sizes_in_rem_and_resolvable_functions_resolve_and_the_rest_warn() {
+    // 1.5rem is 24px by lowering: text-2xl, two rows.
+    let projection = project_winners([declaration("font-size", px(24.0))].iter());
+    assert_eq!(projection.styles.get("fontSize"), Some(&PropertyValue::Integer(2)));
+    // min(20px, 30px) is 20px and max(12px, 14px) is 14px: one-row sizes keep their pixels.
+    for (expr, wanted) in [
+        (LengthExpr::Min(vec![sum(20.0, |_| {}), sum(30.0, |_| {})]), 20),
+        (LengthExpr::Max(vec![sum(12.0, |_| {}), sum(14.0, |_| {})]), 14),
+    ] {
+        let projection = project_winners([declaration("font-size", font_size(expr))].iter());
+        assert_eq!(projection.styles.get("fontPx"), Some(&PropertyValue::Integer(wanted)));
+        assert_eq!(projection.limits.len(), 0);
+    }
+    // A term that needs the parent, the viewport or the cell size is never read as px alone.
+    let unresolvable = [
+        sum(0.0, |s| s.percent = 50.0),
+        sum(0.0, |s| s.vw = 5.0),
+        sum(0.0, |s| s.vh = 2.0),
+        sum(0.0, |s| s.ch = 3.0),
+        LengthExpr::Max(vec![sum(16.0, |_| {}), sum(0.0, |s| s.vw = 2.0)]),
+        LengthExpr::Min(vec![sum(32.0, |_| {}), sum(0.0, |s| s.ch = 1.0)]),
+    ];
+    for expr in unresolvable {
+        let projection = project_winners([declaration("font-size", font_size(expr))].iter());
+        assert_eq!(projection.styles.get("fontSize"), None);
+        assert_eq!(projection.styles.get("fontPx"), None);
+        assert_eq!(projection.limits[0].2.id, "SYTUI_LIMIT_ENGINE_FONT_SIZE_UNIT");
+    }
+}

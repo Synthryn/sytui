@@ -17,6 +17,8 @@ pub struct Limit {
     /// The declaration is dropped, so strict mode refuses it; otherwise it is kept and only
     /// advised about.
     pub dropped: bool,
+    /// The Kitty route draws the declaration, so the limitation is advice on the cell route only.
+    pub cell_only: bool,
 }
 
 impl Limit {
@@ -24,31 +26,42 @@ impl Limit {
     pub(crate) fn describe(&self) -> String {
         format!("{} ({}): {}", self.id, self.cause, self.note)
     }
+
+    /// Whether a declaration raising this limit is worth reporting when the route draws pixels
+    /// (`pixel_route`) or only cells.
+    #[must_use]
+    pub const fn reported_on(&self, pixel_route: bool) -> bool {
+        !(self.cell_only && pixel_route)
+    }
 }
 
 const fn limit(id: &'static str, cause: &'static str, note: &'static str) -> Limit {
-    Limit { id, cause, note, dropped: false }
+    Limit { id, cause, note, dropped: false, cell_only: false }
 }
 
 const fn dropped(limit: Limit) -> Limit {
     Limit { dropped: true, ..limit }
 }
 
+const fn cell_only(limit: Limit) -> Limit {
+    Limit { cell_only: true, ..limit }
+}
+
 pub(crate) const FONT_SIZE_UNIT: Limit = dropped(limit(
     "SYTUI_LIMIT_ENGINE_FONT_SIZE_UNIT",
     "ENGINE",
-    "a font size in %, vw or vh needs the parent size or the viewport when the style is read, so it is dropped",
+    "a font size in %, vw, vh or ch needs the parent size, the viewport or the cell size when the style is read, so it is dropped",
 ));
-pub(crate) const SHADOW_DROP: Limit = limit(
+pub(crate) const SHADOW_DROP: Limit = cell_only(limit(
     "SYTUI_LIMIT_DESIGN_SHADOW_DROP",
     "DESIGN",
     "drop-shadow follows the element's box, not the shape of what it paints",
-);
-pub(crate) const SHADOW_TEXT: Limit = limit(
+));
+pub(crate) const SHADOW_TEXT: Limit = cell_only(limit(
     "SYTUI_LIMIT_CELL_SHADOW_TEXT",
     "HARD",
     "a glyph has no second colour layer on the cell route; the Kitty route draws the first layer only",
-);
+));
 pub(crate) const TEXT_METRICS: Limit = limit(
     "SYTUI_LIMIT_CELL_TEXT_STYLE",
     "DESIGN",
@@ -161,6 +174,17 @@ mod tests {
             assert!(one.id.starts_with("SYTUI_LIMIT"), "{}", one.id);
             assert!(["HARD", "DESIGN", "ENGINE", "UNKNOWN"].contains(&one.cause), "{}", one.id);
             assert!(ALL[index + 1..].iter().all(|other| other.id != one.id), "{}", one.id);
+        }
+    }
+
+    #[test]
+    fn shadow_advice_is_for_the_cell_route_and_other_limits_apply_everywhere() {
+        for shadow in [&SHADOW_DROP, &SHADOW_TEXT] {
+            assert!(shadow.reported_on(false), "{}", shadow.id);
+            assert!(!shadow.reported_on(true), "{}", shadow.id);
+        }
+        for limit in [&FILTER, &BLEND, &TRANSFORM, &FONT_SIZE_UNIT] {
+            assert!(limit.reported_on(true) && limit.reported_on(false), "{}", limit.id);
         }
     }
 

@@ -176,7 +176,11 @@ impl EngineState {
                 diagnostic.clone(),
             );
         }
+        let pixel_route = self.cell_pixel_metrics.is_some();
         for (program_id, key, limit) in &projection.limits {
+            if !limit.reported_on(pixel_route) {
+                continue;
+            }
             let candidate = candidate_of(parsed, inherited, *program_id);
             // `leading-*` is the line-height limit; the line height a `text-*` size sets with its
             // font size is not the user's to remove.

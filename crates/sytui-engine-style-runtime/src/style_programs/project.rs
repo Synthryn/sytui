@@ -155,14 +155,28 @@ fn outline_px(value: &LoweredValue) -> Option<i64> {
 /// `text-2xl` through `text-9xl`.
 const DISPLAY_SIZE_STEPS: [f64; 8] = [24.0, 30.0, 36.0, 48.0, 60.0, 72.0, 96.0, 128.0];
 
-/// CSS pixels of a `font-size` the projection can resolve without geometry; `%` and viewport
-/// terms need the parent size or the viewport and are dropped.
+/// CSS pixels of a `font-size` the projection can resolve without geometry; `%`, viewport and
+/// `ch` terms need the parent size, the viewport or the cell size and are dropped, and so is a
+/// `min()`/`max()`/`clamp()` with one of them.
 fn font_size_px(value: &LoweredValue) -> Option<f64> {
-    let LoweredValue::Length(Length::Expr(LengthExpr::Sum(sum))) = value else { return None };
-    if sum.percent != 0.0 || sum.vw != 0.0 || sum.vh != 0.0 {
-        return None;
+    fn resolve(expr: &LengthExpr) -> Option<f64> {
+        match expr {
+            LengthExpr::Sum(sum)
+                if sum.percent != 0.0 || sum.vw != 0.0 || sum.vh != 0.0 || sum.ch != 0.0 =>
+            {
+                None
+            }
+            LengthExpr::Sum(sum) => Some(sum.px + sum.em * 16.0),
+            LengthExpr::Min(terms) => {
+                terms.iter().map(resolve).try_fold(f64::INFINITY, |a, t| Some(a.min(t?)))
+            }
+            LengthExpr::Max(terms) => {
+                terms.iter().map(resolve).try_fold(f64::NEG_INFINITY, |a, t| Some(a.max(t?)))
+            }
+        }
     }
-    Some(sum.px + sum.em * 16.0)
+    let LoweredValue::Length(Length::Expr(expr)) = value else { return None };
+    resolve(expr).filter(|px| px.is_finite())
 }
 
 /// Display size in whole cells of a font size: the retained text is drawn that many rows
