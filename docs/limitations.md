@@ -108,14 +108,14 @@ Behaviour the components and engine guarantee, or do not.
 
 ### Chart labels
 
-`Chart` with `profile="paint"` or `"auto"` prints text around its plot: a value
-at every y tick, the authored point labels under the plot (one that would touch
-its neighbour is left out) and, with `showLegend`, a row of coloured swatches and
-series labels above it. The engine has no text that only the graphics route
-paints, so the labels are cell text over the plot's margins on both routes and
-the cell plot leaves its own legend out. They need a generated cell plot under
-them: a chart whose fallback is the table (`mode` unset or `"table"`) or an
-authored `cellFallback` stays unlabelled.
+`Chart` prints text around its plot: a value at every y tick, the authored
+point labels under the plot (one that would touch its neighbour is left out)
+and, with `showLegend`, a row of coloured swatches and series labels above it.
+The engine has no text that only the graphics route paints, so the labels are
+cell text over the plot's margins on both routes and the cell plot leaves its
+own legend out. `Chart` does not know the route: it emits one description and
+the engine draws the canvas or the cell plot. `mode="table"`, `mode="rows"` and
+an authored `cellFallback` are text only and carry no margin labels.
 
 ### Private incubation
 

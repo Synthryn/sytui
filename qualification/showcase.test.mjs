@@ -216,7 +216,7 @@ const MEDIA_PAGES = [
     name: "Image",
     slug: "image",
     describes: "A PNG or JPEG in a box",
-    source: "// SUNSET_PNG is the base64",
+    source: "// PHOTO_JPEG is the base64",
     labels: [],
     fallback: "[a sun setting behind three ridges]",
     pixels({ image, top, bottom }) {
@@ -224,8 +224,8 @@ const MEDIA_PAGES = [
       for (let at = top * image.width; at < bottom * image.width; at += 1) {
         if (image.placed[at] === 1) colours.add(image.rgba.readUIntBE(at * 4, 3));
       }
-      // The PNG has 48 colours; the page around it a handful.
-      assert.ok(colours.size >= 40, `the picture is drawn: ${String(colours.size)} colours`);
+      // A photograph has thousands of colours; the page around it a handful.
+      assert.ok(colours.size >= 200, `the picture is drawn: ${String(colours.size)} colours`);
     },
   },
   {

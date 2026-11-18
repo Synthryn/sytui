@@ -95,11 +95,14 @@ const frame = shellFrame(session);
 // #region demo
 // `frame` is a CellFrame: the grid of styled cells a child terminal emulator produces.
 const Demo = () => (
-  <TerminalSurface
-    frame={frame}
-    label="build shell"
-    className="flex-col overflow-hidden bg-[#18181b] text-[#e4e4e7]"
-  />
+  <div className="flex-col w-fit overflow-hidden rounded-lg border border-border">
+    <div className="bg-muted text-muted-foreground px-1">build shell</div>
+    <TerminalSurface
+      frame={frame}
+      label="build shell"
+      className="flex-col overflow-hidden bg-[#18181b] text-[#e4e4e7]"
+    />
+  </div>
 );
 // #endregion
 
@@ -223,10 +226,13 @@ export default {
   },
   source: `// \`frame\` is a CellFrame: the grid of styled cells a child terminal emulator produces.
 const Demo = () => (
-  <TerminalSurface
-    frame={frame}
-    label="build shell"
-    className="flex-col overflow-hidden bg-[#18181b] text-[#e4e4e7]"
-  />
+  <div className="flex-col w-fit overflow-hidden rounded-lg border border-border">
+    <div className="bg-muted text-muted-foreground px-1">build shell</div>
+    <TerminalSurface
+      frame={frame}
+      label="build shell"
+      className="flex-col overflow-hidden bg-[#18181b] text-[#e4e4e7]"
+    />
+  </div>
 );`,
 } satisfies ComponentDoc;

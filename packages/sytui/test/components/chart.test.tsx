@@ -16,12 +16,14 @@ describe("Chart", () => {
     doc,
     docFile: new URL("../../../../showcase/src/docs/chart/chart.doc.tsx", import.meta.url).pathname,
     element: h(Chart, { label: "Counts", points, width: 30 }),
-    text: "Alpha: 3",
+    text: "Alpha",
     token: null,
   });
 
-  it("draws one text row per point and summarises the data for assistive technology", async () => {
-    const view = await mount(h(Chart, { label: "Counts", points, width: 30, valueSuffix: "ms" }));
+  it("mode rows draws one text row per point and summarises the data for assistive technology", async () => {
+    const view = await mount(
+      h(Chart, { label: "Counts", points, width: 30, valueSuffix: "ms", mode: "rows" }),
+    );
     expect(view.frame()).toContain("Alpha");
     expect(view.frame()).toContain("9ms");
     expect(spokenValue(view, "chart", "Counts")).toContain("Beta: 9ms");
@@ -41,22 +43,17 @@ describe("Chart", () => {
     expect(invalid.frame()).toContain("bad");
   });
 
-  it("draws the cell plot on the cell route and retains the vector layers for graphics", async () => {
-    const series = [
-      { id: "s", kind: "bar", points: [{ value: 1 }, { value: 4 }, { value: 2 }] },
-    ] as const;
-    const plot = await mount(
-      h(Chart, { label: "Load", series, mode: "blocks", width: 20, height: 4 }),
-    );
-    expect(plot.frame()).toMatch(/[▁▂▃▄▅▆▇█]/u);
-    await plot.unmount();
-    const paint = await mount(
-      h(Chart, { label: "Load", series, mode: "blocks", profile: "paint", width: 20, height: 4 }),
-    );
+  it("labels a chart with default props: one plot, the same text on every route", async () => {
+    const view = await mount(h(Chart, { label: "Counts", points, width: 30, height: 6 }));
+    const lines = view.frame().split("\n");
+    expect(lines[1]).toMatch(/^8 \+/u);
+    expect(lines[5]).toContain("Alpha");
+    expect(lines[5]).toContain("Beta");
+    expect(view.frame()).toMatch(/[▁▂▃▄▅▆▇█]/u);
     expect(
       mountedInstances().some((instance) => instance.props["canvas.paths"] instanceof Uint8Array),
     ).toBe(true);
-    expect(paint.frame()).toMatch(/[▁▂▃▄▅▆▇█]/u);
+    expect(withProp("canvas.paths").parent?.children).toHaveLength(2);
   });
 
   it("prints the legend, the values and the point labels once, in the margins of the plot", async () => {
@@ -72,7 +69,7 @@ describe("Chart", () => {
       },
     ] as const;
     const chart = { label: "Week", series, showLegend: true, width: 30, height: 6 } as const;
-    const view = await mount(h(Chart, { ...chart, mode: "blocks", profile: "paint" }));
+    const view = await mount(h(Chart, { ...chart, mode: "blocks" }));
     const lines = view.frame().split("\n");
     expect(lines[0]).toBe("    ■ Visits");
     expect(lines[1]).toMatch(/^300 \+/u);
@@ -81,13 +78,13 @@ describe("Chart", () => {
     expect(withProp("canvas.paths").parent?.children).toHaveLength(2);
     await view.unmount();
 
-    const table = await mount(h(Chart, { ...chart, profile: "paint" }));
+    const table = await mount(h(Chart, { ...chart, mode: "table" }));
     expect(table.frame()).toContain("Mon: 120");
     expect(table.frame()).not.toContain("■");
-    expect(withProp("canvas.paths").parent?.children).toHaveLength(1);
+    expect(mountedInstances().some((instance) => "canvas.paths" in instance.props)).toBe(false);
   });
 
-  it("replaces the generated rows with an authored fallback", async () => {
+  it("replaces the generated plot and its labels with an authored fallback", async () => {
     const view = await mount(
       h(Chart, { label: "Load", points, cellFallback: h("text", null, "FALLCHART") }),
     );

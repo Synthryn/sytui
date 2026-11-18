@@ -258,8 +258,9 @@ GIF, WebP and payloads above the wire limit are refused with a clear error, and
 a source that fails to decode degrades to the same fallback. Force a backend
 with the `renderer` setting (`"auto"`, `"kitty"` or `"cell"`) in
 `sytui.config.ts` or `run`'s options; `auto` detects the terminal. A `Chart`
-(`label`, `points` or `series`, `width`) reads as text rows on cells and keeps
-a text summary, so a 20-column or no-color view stays useful:
+(`label`, `points` or `series`, `width`) is one plot: pixels on a graphics
+terminal, cells elsewhere, with the same value ticks and point labels as text
+in the margins on both, and a text summary for assistive technology:
 
 ```tsx
 import { Chart, run } from "sytui";

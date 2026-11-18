@@ -3,7 +3,7 @@ export {
   type ChartCellMode,
   type ChartModel,
   type ChartPointInput,
-  type ChartProfile,
+  type ChartMode,
   type ChartProps,
   type ChartRenderProps,
   type ChartSeriesInput,

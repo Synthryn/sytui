@@ -36,16 +36,7 @@ const series = [
 ] as const;
 
 const Demo = () => (
-  <Chart
-    label="Traffic this week"
-    series={series}
-    width={64}
-    height={12}
-    mode="blocks"
-    profile="auto"
-    showAxes
-    showLegend
-  />
+  <Chart label="Traffic this week" series={series} width={64} height={12} showAxes showLegend />
 );
 // #endregion
 
@@ -54,8 +45,6 @@ const PlotExample = () => (
   <Chart
     label="Load"
     series={[{ id: "load", kind: "line", points: [{ value: 1 }, { value: 4 }, { value: 2 }] }]}
-    mode="blocks"
-    profile="auto"
     width={20}
     height={4}
   />
@@ -71,7 +60,7 @@ export default {
   slug: "chart",
   group: "Media",
   description:
-    "Bars, lines or areas as text rows, a cell plot, or a vector canvas on Kitty graphics terminals.",
+    "Bars, lines or areas drawn as a vector canvas on graphics terminals and as a cell plot elsewhere, labelled the same way.",
   Demo,
   variants: [
     {
@@ -81,8 +70,6 @@ export default {
   <Chart
     label="Load"
     series={[{ id: "load", kind: "line", points: [{ value: 1 }, { value: 4 }, { value: 2 }] }]}
-    mode="blocks"
-    profile="auto"
     width={20}
     height={4}
   />
@@ -147,20 +134,17 @@ export default {
       description: "Compact rows show each value.",
     },
     {
+      name: "mode",
+      type: '"blocks" | "braille" | "text" | "table" | "rows"',
+      default: '"blocks"',
+      description:
+        "Cell plot style. `table` is a text table and `rows` one text row per point; both are text only.",
+    },
+    {
       name: "cellFallback",
       type: "ReactNode",
-      description: "What the cell route shows in place of the generated rows.",
-    },
-    {
-      name: "mode",
-      type: '"blocks" | "braille" | "text" | "table"',
-      description: "Draws a cell plot instead of compact rows.",
-    },
-    {
-      name: "profile",
-      type: '"paint" | "auto" | "cell" | ChartUnicodeProfile',
       description:
-        "`paint` and `auto` draw a vector canvas on graphics terminals; `cell` forces the plot. With a `mode` other than `table` and no `cellFallback` the plot is labelled on both routes: values at the y ticks and point labels under it.",
+        "Advanced: replaces the generated cell plot and its labels on the cell route; the author then labels it.",
     },
     {
       name: "unicodeProfile",
@@ -168,12 +152,11 @@ export default {
       description: "Glyph set of the cell plot.",
     },
     { name: "maxRows", type: "number", description: "Caps the rows of the cell plot." },
-    { name: "showAxes", type: "boolean", description: "Draws axes on the plot routes." },
+    { name: "showAxes", type: "boolean", description: "Draws axes on the plot." },
     {
       name: "showLegend",
       type: "boolean",
-      description:
-        "Draws a legend: on the first row of the cell plot, or as swatches on a row of its own above a labelled plot.",
+      description: "Draws a legend as swatches and series labels on a row above the plot.",
     },
     {
       name: "className",
@@ -236,15 +219,6 @@ const series = [
 ] as const;
 
 const Demo = () => (
-  <Chart
-    label="Traffic this week"
-    series={series}
-    width={64}
-    height={12}
-    mode="blocks"
-    profile="auto"
-    showAxes
-    showLegend
-  />
+  <Chart label="Traffic this week" series={series} width={64} height={12} showAxes showLegend />
 );`,
 } satisfies ComponentDoc;

@@ -26,8 +26,8 @@ import {
   type RenderValues,
 } from "../shared/props-render.ts";
 
-/** Cell Unicode profile, or the cell/paint/auto rendering preference. */
-export type ChartProfile = ChartUnicodeProfile | "cell" | "paint" | "auto";
+/** `"rows"` is one text row per point; the others draw a plot (`"table"` as text only). */
+export type ChartMode = ChartCellMode | "rows";
 export type { ChartCellMode, ChartModel, ChartPointInput, ChartSeriesInput };
 
 export interface ChartRenderProps extends RenderValues {
@@ -48,7 +48,7 @@ export interface ChartProps extends Omit<RenderProps<ChartRenderProps>, "childre
   label?: string;
   /** Cells wide, 1 to 512. Default 40. */
   width?: number;
-  /** Cells high of the plot. Default 1 for the bar rows, 8 for the plot routes. */
+  /** Cells high of the plot. Default 8, or 1 for `mode="rows"`. */
   height?: number;
   /** Fixed top of the bar scale of the compact rows. */
   maxValue?: number;
@@ -60,15 +60,14 @@ export interface ChartProps extends Omit<RenderProps<ChartRenderProps>, "childre
   maxOutputPoints?: number;
   /** Compact rows show each value. Default true. */
   showValues?: boolean;
-  /** What the cell route shows in place of the generated rows. */
+  /** Replaces the generated cell plot, and with it the labels, on the cell route. */
   cellFallback?: ReactNode;
-  /** Cell plot: `"blocks"` (default), `"braille"`, `"text"` or `"table"`. Setting it replaces the compact rows. */
-  mode?: ChartCellMode;
   /**
-   * `"paint"` and `"auto"` draw a vector canvas on a graphics terminal with the cell plot as its
-   * fallback; `"cell"` forces the cell plot; a Unicode profile id selects the glyph set.
+   * `"blocks"` (default), `"braille"` and `"text"` draw one plot that is labelled the same way on
+   * every terminal; `"table"` is a text table and `"rows"` one text row per point.
    */
-  profile?: ChartProfile;
+  mode?: ChartMode;
+  /** Glyph set of the cell plot. */
   unicodeProfile?: ChartUnicodeProfile;
   maxRows?: number;
   showAxes?: boolean;
@@ -96,12 +95,6 @@ function statusText(
 ): string | undefined {
   if (state === "empty") return emptyLabel;
   return state === "invalid" ? invalidLabel : undefined;
-}
-
-function unicodeProfile(profile: ChartProfile | undefined): ChartUnicodeProfile | undefined {
-  return profile === undefined || profile === "cell" || profile === "paint" || profile === "auto"
-    ? undefined
-    : profile;
 }
 
 /** One `label  ####... value` row per point, or `label: value` when narrow. */
@@ -157,23 +150,13 @@ function chartLabels(labels: readonly ChartCanvasLabel[]): ReactElement {
   );
 }
 
-/**
- * Whether the chart prints labels in the margins of its plot. The engine has no pixel-only text,
- * so they are cell text on both routes: they need a generated cell plot under them, whose margins
- * are blank and whose own legend is then left out.
- */
-function hasLabels(props: ChartProps, paint: boolean): boolean {
-  return (
-    paint && props.cellFallback === undefined && props.mode !== undefined && props.mode !== "table"
-  );
-}
-
 /** The vector canvas over its cell fallback, with the labels beside the plot. */
 function paintedPlot(
   model: ChartModel,
   props: ChartProps,
   box: { label: string; width: number; height: number; marginTop: number },
   fallback: ReactNode,
+  labelled: boolean,
 ): ReactElement {
   const { width, height } = box;
   const canvas = chartCanvas(model, width, height, {
@@ -191,14 +174,15 @@ function paintedPlot(
       shapes: canvas.shapes,
       cellFallback: fallback,
     }),
-    hasLabels(props, true) ? chartLabels(canvas.labels) : null,
+    labelled ? chartLabels(canvas.labels) : null,
   );
 }
 
 /**
- * A chart of bars, lines or areas. By default one text row per point; `mode` draws a cell plot
- * (blocks, braille, text or table) and `profile="paint"` a vector canvas on graphics terminals
- * with that plot as its cell fallback.
+ * A chart of bars, lines or areas. It describes one plot: a graphics terminal draws the vector
+ * canvas and every other terminal the cell plot of the same geometry, with the same value ticks,
+ * point labels and legend as text in the margins. `mode` picks the cell plot, `"table"` and
+ * `"rows"` are text only.
  */
 export function Chart(props: ChartProps): ReactElement {
   const label = sanitizeChartText(props.label, 256, "chart");
@@ -213,23 +197,23 @@ export function Chart(props: ChartProps): ReactElement {
   });
   const state = model.state;
   const status = statusText(state, emptyLabel, invalidLabel);
-  const paint = props.profile === "paint" || props.profile === "auto";
-  const cellOnly = props.profile === "cell";
-  const glyphs = unicodeProfile(props.profile) ?? props.unicodeProfile;
-  const height =
-    props.height ?? (props.mode === undefined && !paint && !cellOnly ? 1 : DEFAULT_PLOT_HEIGHT);
+  const mode = props.mode ?? "blocks";
+  const glyphs = props.unicodeProfile;
+  const height = props.height ?? (mode === "rows" ? 1 : DEFAULT_PLOT_HEIGHT);
   const plotCells = Number.isInteger(height) && height >= 1 && height <= MAX_CANVAS_CELLS;
-  const labelled = hasLabels(props, paint);
+  const authored = props.cellFallback !== undefined;
+  const drawn = mode !== "rows" && mode !== "table";
+  const labelled = drawn && !authored;
   const marginTop = labelled && props.showLegend === true ? 1 : 0;
   const plot =
-    status === undefined && (props.mode !== undefined || cellOnly || paint) && plotCells
+    status === undefined && mode !== "rows" && plotCells
       ? renderChartCells(model, {
           emptyLabel,
           filteredLabel,
           height,
           invalidLabel,
           marginTop,
-          mode: cellOnly ? "table" : (props.mode ?? "table"),
+          mode,
           profile: glyphs,
           showAxes: props.showAxes,
           showLegend: labelled ? false : props.showLegend,
@@ -253,7 +237,7 @@ export function Chart(props: ChartProps): ReactElement {
       ...rows.map((row, index) => createElement("span", { key: index }, row)),
     );
   const painted =
-    paint && plot !== undefined && model.series.some((series) => series.validPointCount > 0);
+    drawn && plot !== undefined && model.series.some((series) => series.validPointCount > 0);
   const summary = safeText(
     status ??
       model.series
@@ -286,7 +270,7 @@ export function Chart(props: ChartProps): ReactElement {
       }),
     },
     painted
-      ? paintedPlot(model, props, { label, width, height, marginTop }, fallback)
+      ? paintedPlot(model, props, { label, width, height, marginTop }, fallback, labelled)
       : (props.cellFallback ??
           rows.map((row, index) => createElement("span", { key: index }, row))),
   );

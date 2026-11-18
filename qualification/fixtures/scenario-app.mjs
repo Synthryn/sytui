@@ -83,7 +83,6 @@ function chartsView() {
         width: 20,
         height: 5,
         mode: "blocks",
-        profile: "paint",
         cellFallback: h("text", null, "FALLCHART"),
         series: [
           {
@@ -108,7 +107,6 @@ function chartsView() {
         width: 16,
         height: 1,
         mode: "blocks",
-        profile: "paint",
         cellFallback: h(Chart, {
           label: "latency",
           width: 8,

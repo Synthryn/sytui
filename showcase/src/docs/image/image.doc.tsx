@@ -1,25 +1,56 @@
 import type { ComponentDoc } from "../shared/doc.ts";
 import { Image } from "sytui";
+import { PHOTO_JPEG } from "./photo.ts";
 
 // #region demo
-// SUNSET_PNG is the base64 of a 96x48 PNG; any PNG or JPEG works the same way.
+// PHOTO_JPEG is the base64 of a 960x640 JPEG; any PNG or JPEG works the same way.
 const Demo = () => (
   <Image
-    alt="A sun setting behind three ridges"
-    bounds={{ columns: 48, rows: 12 }}
-    source={{ mimeType: "image/png", data: SUNSET_PNG, width: 96, height: 48 }}
-    cellFallback="[a sun setting behind three ridges]"
+    alt="A lake at dusk under mountain ridges"
+    bounds={{ columns: 48, rows: 16 }}
+    source={{ mimeType: "image/jpeg", data: PHOTO_JPEG, width: 960, height: 640 }}
+    cellFallback="[a lake at dusk under mountain ridges]"
   />
 );
 // #endregion
 
-const SUNSET_PNG = [
-  "iVBORw0KGgoAAAANSUhEUgAAAGAAAAAwBAMAAAAcOGL8AAAAJFBMVEUeG0sxLoFDOMptS9ioVaj/8bjgYH7yhFz5qFpb",
-  "P6P80nc7KnrRMM4OAAAA6klEQVR42t2VsQ3CMBBFf++KFViBFRgBI0QPGyAmQCIDIHEwAVS0yMshJ/bFl+QSTBGhvMKx",
-  "/79nlwEmwCyTfxTmmYwgLDL5R2GZyYCwyhOstbapYK9jS9Yy7BF2lWC/FsJ844l84ahxiIIV8QjCWePEgoh1geftZkCg",
-  "kmvnCwW1hIIiHQIR4Sl5UM0lCFxSW0jn2RAd6KbOB2MrOlBiUBsW4l3wS/f18RF5F6qP84jBuxKhLkWtRkjKpNYjpCXX",
-  "PRFE6dy7OR8MPsFl8qPw8r9HjgCYsBeFPxhwHItqb5xSoI6rIu6NVkyAD+i2/r3QwBIHAAAAAElFTkSuQmCC",
-].join("");
+// #region variant: Fit
+const FitExample = () => (
+  <div className="flex-row gap-2">
+    {(["contain", "cover", "fill"] as const).map((fit) => (
+      <div key={fit} className="flex-col">
+        <span>{fit}</span>
+        <Image
+          alt={`Lake at dusk, ${fit}`}
+          bounds={{ columns: 20, rows: 4 }}
+          fit={fit}
+          source={{ mimeType: "image/jpeg", data: PHOTO_JPEG, width: 960, height: 640 }}
+          cellFallback={`[${fit}]`}
+        />
+      </div>
+    ))}
+  </div>
+);
+// #endregion
+
+// #region variant: Sizes
+const SizesExample = () => (
+  <div className="flex-row gap-2 items-start">
+    <Image
+      alt="Lake at dusk, small"
+      bounds={{ columns: 16, rows: 5 }}
+      source={{ mimeType: "image/jpeg", data: PHOTO_JPEG, width: 960, height: 640 }}
+      cellFallback="[small]"
+    />
+    <Image
+      alt="Lake at dusk, large"
+      bounds={{ columns: 60, rows: 20 }}
+      source={{ mimeType: "image/jpeg", data: PHOTO_JPEG, width: 960, height: 640 }}
+      cellFallback="[large]"
+    />
+  </div>
+);
+// #endregion
 
 // #region variant: Loading
 const LoadingExample = () => <Image alt="Avatar" bounds={{ columns: 16, rows: 3 }} loading />;
@@ -37,6 +68,46 @@ export default {
     "A PNG or JPEG in a box of terminal cells: pixels on a Kitty graphics terminal, author text everywhere else.",
   Demo,
   variants: [
+    {
+      title: "Fit",
+      Demo: FitExample,
+      source: `const FitExample = () => (
+  <div className="flex-row gap-2">
+    {(["contain", "cover", "fill"] as const).map((fit) => (
+      <div key={fit} className="flex-col">
+        <span>{fit}</span>
+        <Image
+          alt={\`Lake at dusk, \${fit}\`}
+          bounds={{ columns: 20, rows: 4 }}
+          fit={fit}
+          source={{ mimeType: "image/jpeg", data: PHOTO_JPEG, width: 960, height: 640 }}
+          cellFallback={\`[\${fit}]\`}
+        />
+      </div>
+    ))}
+  </div>
+);`,
+    },
+    {
+      title: "Sizes",
+      Demo: SizesExample,
+      source: `const SizesExample = () => (
+  <div className="flex-row gap-2 items-start">
+    <Image
+      alt="Lake at dusk, small"
+      bounds={{ columns: 16, rows: 5 }}
+      source={{ mimeType: "image/jpeg", data: PHOTO_JPEG, width: 960, height: 640 }}
+      cellFallback="[small]"
+    />
+    <Image
+      alt="Lake at dusk, large"
+      bounds={{ columns: 60, rows: 20 }}
+      source={{ mimeType: "image/jpeg", data: PHOTO_JPEG, width: 960, height: 640 }}
+      cellFallback="[large]"
+    />
+  </div>
+);`,
+    },
     {
       title: "Loading",
       Demo: LoadingExample,
@@ -123,13 +194,13 @@ export default {
       "The graphics route and the cell route share the name and the box, so layout never changes with the terminal.",
     ],
   },
-  source: `// SUNSET_PNG is the base64 of a 96x48 PNG; any PNG or JPEG works the same way.
+  source: `// PHOTO_JPEG is the base64 of a 960x640 JPEG; any PNG or JPEG works the same way.
 const Demo = () => (
   <Image
-    alt="A sun setting behind three ridges"
-    bounds={{ columns: 48, rows: 12 }}
-    source={{ mimeType: "image/png", data: SUNSET_PNG, width: 96, height: 48 }}
-    cellFallback="[a sun setting behind three ridges]"
+    alt="A lake at dusk under mountain ridges"
+    bounds={{ columns: 48, rows: 16 }}
+    source={{ mimeType: "image/jpeg", data: PHOTO_JPEG, width: 960, height: 640 }}
+    cellFallback="[a lake at dusk under mountain ridges]"
   />
 );`,
 } satisfies ComponentDoc;

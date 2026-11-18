@@ -1,5 +1,5 @@
 import assert from "node:assert";
-import { createElement as h, isValidElement } from "react";
+import { createElement as h, isValidElement, type ReactElement } from "react";
 import { describe, expect, it } from "vitest";
 import type { CellSurfaceFrame } from "../../src/core/cell-surface.ts";
 import type { VirtualCell } from "../host/virtual-screen.ts";
@@ -193,9 +193,10 @@ describe("TerminalSurface", () => {
 
   it("documents a shell session whose frame the CellFrame contract accepts", async () => {
     const demo = doc.Demo();
-    assert(isValidElement<{ frame: unknown }>(demo));
-    expect(validateContractValue("CellFrame", demo.props.frame)).toMatchObject({ ok: true });
-    expect(demo.props.frame).toMatchObject({ columns: 56, rows: 8 });
+    assert(isValidElement<{ children: readonly ReactElement<{ frame: unknown }>[] }>(demo));
+    const shown = demo.props.children[1]?.props.frame;
+    expect(validateContractValue("CellFrame", shown)).toMatchObject({ ok: true });
+    expect(shown).toMatchObject({ columns: 56, rows: 8 });
     const view = await mount(demo);
     expect(view.frame()).toContain("app on main $ npm test");
     expect(view.frame()).toContain(" WARN  test/cache.test.ts: 1 test skipped");
