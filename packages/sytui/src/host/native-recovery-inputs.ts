@@ -10,6 +10,7 @@ import {
   nativeRecordHitTest,
 } from "./native-input-private.ts";
 import { cloneNativeSnapshotWithSize } from "./native-recovery-snapshot.ts";
+import { isRecord, isNonEmptyString } from "../runtime/guards.ts";
 
 export interface NativeInputPublicationWatermark {
   readonly transaction: bigint;
@@ -341,16 +342,8 @@ function isBigInt(value: unknown): value is bigint {
   return typeof value === "bigint";
 }
 
-function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
-  return value !== null && typeof value === "object" && !Array.isArray(value);
-}
-
 function isBoundedInteger(value: unknown, minimum: number, maximum: number): value is number {
   return (
     typeof value === "number" && Number.isSafeInteger(value) && value >= minimum && value <= maximum
   );
-}
-
-function isNonEmptyString(value: unknown): value is string {
-  return typeof value === "string" && value.length > 0;
 }

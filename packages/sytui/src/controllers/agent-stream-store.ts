@@ -1,4 +1,5 @@
 import type { AgentStreamEntry } from "./agent-stream-types.ts";
+import { arrayIndex } from "./shared.ts";
 
 const AGENT_STREAM_BLOCK_SIZE = 64;
 
@@ -428,14 +429,4 @@ export function createEntriesView(store: EntryStore): readonly AgentStreamEntry[
       return Reflect.preventExtensions(current);
     },
   });
-}
-
-function arrayIndex(property: string): number | undefined {
-  const index = Number(property);
-  return Number.isSafeInteger(index) &&
-    index >= 0 &&
-    index < 4_294_967_295 &&
-    String(index) === property
-    ? index
-    : undefined;
 }

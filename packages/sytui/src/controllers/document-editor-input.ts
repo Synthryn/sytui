@@ -1,8 +1,6 @@
 import {
   DocumentInputError,
   documentError,
-  failure,
-  success,
   type DocumentError,
   type DocumentRange,
   type DocumentResult,
@@ -53,6 +51,7 @@ import {
   DEFAULT_TEXT_INPUT_WORD_POLICY,
   type TextInputWordPolicy,
 } from "./text-input-navigation.ts";
+import { success, failure } from "../runtime/result.ts";
 
 const MAX_DOCUMENT_INPUT_HISTORY = 256;
 const MAX_DOCUMENT_INPUT_VALUE_LENGTH = 65_536;

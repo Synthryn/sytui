@@ -1,4 +1,5 @@
 import type { NativeCustomSurfaceRenderRequest } from "./native-custom-surface-private.ts";
+import { colorLiteralPayload, looksLikeColorLiteral } from "../core/style-validation-primitives.ts";
 
 const MAX_CUSTOM_SURFACE_OWNER_LENGTH = 128;
 const MAX_CUSTOM_SURFACE_STYLE_ATTRIBUTES = 5;
@@ -26,16 +27,6 @@ const ANSI16_COLOR_NAMES = [
   "bright-white",
 ] as const;
 const ANSI16_COLOR_NAME_SET = new Set<string>(ANSI16_COLOR_NAMES);
-const COLOR_LITERAL_PREFIXES = [
-  "ansi16:",
-  "ansi16-",
-  "ansi256:",
-  "ansi256-",
-  "truecolor:",
-  "truecolor-",
-  "rgb:",
-  "rgb-",
-] as const;
 const CUSTOM_SURFACE_STYLE_ATTRIBUTES = new Set(["bold", "dim", "inverse", "italic", "underline"]);
 
 export interface NativeCustomSurfaceRecord {
@@ -421,25 +412,6 @@ function isSupportedColorLiteral(value: string): boolean {
     colorLiteralPayload(normalized, "truecolor") ?? colorLiteralPayload(normalized, "rgb");
   if (truecolor !== null && /^[0-9a-f]{6}$/u.test(truecolor)) return true;
   return /^#[0-9a-f]{6}$/u.test(normalized);
-}
-
-function colorLiteralPayload(
-  value: string,
-  kind: "ansi16" | "ansi256" | "truecolor" | "rgb",
-): string | null {
-  for (const separator of [":", "-"] as const) {
-    const prefix = `${kind}${separator}`;
-    if (value.startsWith(prefix)) return value.slice(prefix.length);
-  }
-  return null;
-}
-
-function looksLikeColorLiteral(value: string): boolean {
-  const normalized = value.toLowerCase();
-  return (
-    normalized.startsWith("#") ||
-    COLOR_LITERAL_PREFIXES.some((prefix) => normalized.startsWith(prefix))
-  );
 }
 
 export function nativeArray(

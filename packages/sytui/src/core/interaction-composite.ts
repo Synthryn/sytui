@@ -3,14 +3,14 @@ import { keySignature, normalizeKeyStroke } from "./interaction-commands.ts";
 import {
   errorRecord,
   DEFAULT_COMPOSITE_TIMEOUT_MS,
-  failure,
   MAX_COMPOSITE_KEYS,
   MAX_COMPOSITE_TIMEOUT_MS,
-  success,
   validIdentifier,
   type InteractionResult,
   type KeyStroke,
 } from "./interaction-shared.ts";
+import { success, failure } from "../runtime/result.ts";
+import { compareOrdinal } from "../runtime/text.ts";
 
 export interface CompositeKeyProgress {
   readonly resolution: CompositeKeyResolution;
@@ -229,14 +229,14 @@ export class CompositeKeyRouter {
     for (const entry of this.#contracts.values()) {
       if (!eligible(entry)) continue;
       if (entry.signature === signature.value) {
-        if (exact === undefined || compareStableText(entry.contract.id, exact.contract.id) < 0) {
+        if (exact === undefined || compareOrdinal(entry.contract.id, exact.contract.id) < 0) {
           exact = entry;
         }
         continue;
       }
       if (
         entry.signature.startsWith(prefixSignature) &&
-        (prefix === undefined || compareStableText(entry.contract.id, prefix.contract.id) < 0)
+        (prefix === undefined || compareOrdinal(entry.contract.id, prefix.contract.id) < 0)
       ) {
         prefix = entry;
       }
@@ -394,7 +394,7 @@ export class CompositeKeyRouter {
 
 function sortedEntries(entries: ReadonlyMap<string, CompositeKeyEntry>): CompositeKeyEntry[] {
   return [...entries.values()].toSorted((left, right) =>
-    compareStableText(left.contract.id, right.contract.id),
+    compareOrdinal(left.contract.id, right.contract.id),
   );
 }
 
@@ -462,11 +462,11 @@ function derivedConflicts(derived: CompositeKeyDerived): readonly CompositeKeyCo
   }
   conflicts.sort(
     (left, right) =>
-      compareStableText(left.signature, right.signature) ||
+      compareOrdinal(left.signature, right.signature) ||
       conflictKindRank(left.kind) - conflictKindRank(right.kind) ||
-      compareStableText(left.conflictingSignature, right.conflictingSignature) ||
-      compareStableText(left.contractId, right.contractId) ||
-      compareStableText(left.conflictingContractId, right.conflictingContractId),
+      compareOrdinal(left.conflictingSignature, right.conflictingSignature) ||
+      compareOrdinal(left.contractId, right.contractId) ||
+      compareOrdinal(left.conflictingContractId, right.conflictingContractId),
   );
   return (derived.conflicts = Object.freeze(conflicts));
 }
@@ -486,8 +486,4 @@ function cloneKeyStroke(stroke: KeyStroke): KeyStroke {
 
 function conflictKindRank(kind: CompositeKeyConflictDiagnostic["kind"]): number {
   return kind === "exact" ? 0 : 1;
-}
-
-function compareStableText(left: string, right: string): number {
-  return left < right ? -1 : left > right ? 1 : 0;
 }

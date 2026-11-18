@@ -15,12 +15,8 @@ import {
   pruneReleased,
   record,
 } from "./mode-lease-ownership.ts";
-import {
-  assertOpen,
-  assertSynchronous,
-  isPromiseLike,
-  toModeError,
-} from "./mode-lease-validation.ts";
+import { assertOpen, assertSynchronous, toModeError } from "./mode-lease-validation.ts";
+import { isPromiseLike } from "../runtime/guards.ts";
 
 export function suspend(owner: ModeLeaseOwnership): Promise<ModeRestoreReport> {
   return enqueue(owner, async () => {

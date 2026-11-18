@@ -8,7 +8,8 @@ import type {
   SytuiInputMouseEvent,
   SytuiPointerMetadata,
 } from "./public-types.ts";
-import { pointerAxis, pointerSign } from "./pointer-metadata.ts";
+import { pointerSign } from "./pointer-metadata.ts";
+import { pointerAxis } from "./core/interaction-pointer-metadata.ts";
 
 export interface SytuiInputHitRegion {
   readonly targetId: bigint;

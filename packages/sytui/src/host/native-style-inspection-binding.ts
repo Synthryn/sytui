@@ -10,14 +10,9 @@ import type {
   NativeStyleInspectionQuery,
   NativeStyleInspectionRead,
 } from "./native-style-inspection-types.ts";
+import { isFunction } from "../runtime/guards.ts";
 
 type NativeArtifactFailure = (message: string, artifactPath: string) => Error;
-
-type NativeMethod = (...args: readonly unknown[]) => unknown;
-
-function isMethod(value: unknown): value is NativeMethod {
-  return typeof value === "function";
-}
 
 /**
  * Adapt the optional select/read exports. Callers are validated before the
@@ -32,7 +27,7 @@ export function nativeOptionalStyleInspectionMethods(
   const select = value.selectStyleInspection;
   const read = value.readStyleInspection;
   return {
-    ...(isMethod(select)
+    ...(isFunction(select)
       ? {
           selectStyleInspection: function (this: unknown, target: NativeInputTarget | null): void {
             receiverGuard(this);
@@ -40,7 +35,7 @@ export function nativeOptionalStyleInspectionMethods(
           },
         }
       : {}),
-    ...(isMethod(read)
+    ...(isFunction(read)
       ? {
           readStyleInspection: function (
             this: unknown,

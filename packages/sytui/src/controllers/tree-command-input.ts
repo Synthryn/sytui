@@ -1,12 +1,11 @@
 import {
-  failure,
   invalidInput,
   isFiniteInteger,
-  success,
   type ControllerInput,
   type ControllerResult,
 } from "./shared.ts";
 import type { TreeVisibleItem } from "./tree.ts";
+import { success, failure } from "../runtime/result.ts";
 
 export type TreeCommand =
   | Readonly<{

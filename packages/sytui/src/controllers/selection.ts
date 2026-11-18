@@ -1,9 +1,7 @@
 import { SelectionController } from "./selection-controller.ts";
 import {
   ControllerInputError,
-  failure,
   invalidInput,
-  success,
   type ControllerDispatch,
   type ControllerInput,
   type ControllerItem,
@@ -19,6 +17,7 @@ import {
   resolveTarget,
 } from "./selection-model.ts";
 import { createMenuControllerClass } from "./menu-controller.ts";
+import { success, failure } from "../runtime/result.ts";
 
 export type SelectionMode = "single" | "multiple";
 

@@ -1,3 +1,4 @@
+import { success, failure } from "../runtime/result.ts";
 export const MAX_DOCUMENT_LENGTH = 1_073_741_824;
 export const MAX_DOCUMENT_WINDOW_LENGTH = 1_048_576;
 export const MAX_DOCUMENT_WINDOW_LINES = 4_096;
@@ -108,14 +109,6 @@ export interface DocumentSourceOptions {
 }
 
 export type DocumentSourceInput = DocumentSource | DocumentSourceOptions | string;
-
-export function success<Value>(value: Value): DocumentResult<Value> {
-  return Object.freeze({ ok: true as const, value });
-}
-
-export function failure<Value>(error: DocumentError): DocumentResult<Value> {
-  return Object.freeze({ ok: false as const, error });
-}
 
 export function documentError(
   code: DocumentErrorCode,
@@ -570,7 +563,7 @@ function countNewlinesInText(text: string, range: DocumentRange): number {
   return count;
 }
 
-function checkedRange(
+export function checkedRange(
   value: DocumentRange,
   length: number,
   maximum: number,
@@ -617,7 +610,7 @@ function checkedRange(
   return success({ start: value.start, end: value.end });
 }
 
-function checkedLineRange(
+export function checkedLineRange(
   value: DocumentLineRange,
   lineCount: number | undefined,
   maximum: number,
@@ -679,10 +672,10 @@ function sourceFailure(operation: string, cause: unknown): DocumentError {
   );
 }
 
-function isBoundedInteger(value: number, minimum: number, maximum: number): boolean {
+export function isBoundedInteger(value: number, minimum: number, maximum: number): boolean {
   return Number.isSafeInteger(value) && value >= minimum && value <= maximum;
 }
 
-function isNonNegativeBigint(value: bigint): boolean {
+export function isNonNegativeBigint(value: bigint): boolean {
   return value >= 0n;
 }

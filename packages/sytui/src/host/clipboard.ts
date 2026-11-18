@@ -1,5 +1,5 @@
-import { isAbortSignal } from "../adapters-internals.ts";
 import { validateContractValue, type RouteEvidence } from "../spec/index.ts";
+import { isAbortSignal, isPromiseLike } from "../runtime/guards.ts";
 
 const ESC = 0x1b;
 const BEL = 0x07;
@@ -438,15 +438,6 @@ function base64(bytes: Uint8Array): string {
     output += third === undefined ? "=" : BASE64[value & 0x3f];
   }
   return output;
-}
-
-function isPromiseLike<Value>(value: unknown): value is PromiseLike<Value> {
-  return (
-    typeof value === "object" &&
-    value !== null &&
-    "then" in value &&
-    typeof value.then === "function"
-  );
 }
 
 function isValidContext(

@@ -3,9 +3,7 @@ import {
   ControllerBase,
   ControllerInputError,
   describeCause,
-  failure,
   invalidInput,
-  success,
   type ControllerInput,
   type ControllerResult,
   type ControllerItem,
@@ -45,6 +43,7 @@ import type {
   SelectionSnapshot,
   SelectionState,
 } from "./selection.ts";
+import { success, failure } from "../runtime/result.ts";
 
 export class SelectionController extends ControllerBase<SelectionSnapshot> {
   #selectionExplicit: boolean;

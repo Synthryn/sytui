@@ -1,14 +1,14 @@
 import type { NativeTerminalObservation } from "./native-public-types.ts";
 import {
   hasExactOwnDataProperties,
-  isRecord as isNativeRecord,
+  isNonProxyRecord as isNativeRecord,
 } from "./host-node-validation-primitives.ts";
+import { isSafeCount, isCanonicalUint64 } from "../runtime/guards.ts";
 
 type NativeArtifactFailure = (message: string, artifactPath: string) => Error;
 
 const MAX_NATIVE_FIELD_BYTES = 128;
 const NATIVE_FIELD_ENCODER = new TextEncoder();
-const UINT64_MAX = 18_446_744_073_709_551_615n;
 
 export function nativeTerminalObservation(
   value: unknown,
@@ -97,10 +97,6 @@ export function nativeTerminalObservation(
   });
 }
 
-function isSafeCount(value: unknown): value is number {
-  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
-}
-
 function isNativeField(value: unknown): value is string {
   if (
     typeof value !== "string" ||
@@ -127,9 +123,4 @@ function normalizeHostRouteStamp(
     return [route, generation, epoch];
   }
   return null;
-}
-
-function isCanonicalUint64(value: unknown): value is string {
-  if (typeof value !== "string" || !/^(0|[1-9]\d{0,19})$/u.test(value)) return false;
-  return BigInt(value) <= UINT64_MAX;
 }

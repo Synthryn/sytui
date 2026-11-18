@@ -9,8 +9,6 @@ import {
   decimalId,
   describeUnknown,
   errorRecord,
-  failure,
-  success,
   type InteractionResult,
   MAX_INTERACTION_DEPTH,
   MAX_INTERACTION_TARGETS,
@@ -21,6 +19,7 @@ import {
   type PointerGesture,
   type PointerPhase,
 } from "./interaction-shared.ts";
+import { success, failure } from "../runtime/result.ts";
 
 export type InteractionEventKind = "keyboard" | "pointer" | "programmatic" | "wheel";
 export type InteractionEventPhase = "capture" | "target" | "bubble";

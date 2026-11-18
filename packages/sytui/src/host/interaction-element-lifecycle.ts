@@ -4,6 +4,7 @@ import {
   type InputInteractionLifecycleMetadata,
   type InputInteractionLifecycleTarget,
 } from "./interaction-artifacts.ts";
+import { success, failure } from "../runtime/result.ts";
 
 type LifecycleHook = "onBlur" | "onFocus" | "onPointerEnter" | "onPointerLeave";
 
@@ -228,12 +229,4 @@ function lifecycleError(operation: string, received: string): InteractionError {
     severity: "error",
     redacted: true,
   });
-}
-
-function success<Value>(value: Value): InteractionResult<Value> {
-  return Object.freeze({ ok: true as const, value });
-}
-
-function failure<Value>(error: InteractionError): InteractionResult<Value> {
-  return Object.freeze({ ok: false as const, error });
 }

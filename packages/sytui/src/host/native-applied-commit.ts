@@ -2,6 +2,7 @@ import type { NativeAnsiSpan, NativeAppliedCommit } from "./native-public-types.
 import { parseNativeGeometry } from "./native-geometry.ts";
 import type { NativeGeometryAssembler } from "./native-geometry-assembler.ts";
 import { nativeFrameSnapshot, type NativeFrameFetch } from "./native-frame.ts";
+import { isRecord, isSafeCount } from "../runtime/guards.ts";
 
 type NativeArtifactFailure = (message: string, artifactPath: string) => Error;
 
@@ -114,12 +115,4 @@ function nativeAnsiSpans(
       return Object.freeze({ row, column, width, start, end });
     }),
   );
-}
-
-function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
-  return value !== null && typeof value === "object";
-}
-
-function isSafeCount(value: unknown): value is number {
-  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
 }

@@ -1,11 +1,11 @@
 import {
-  success,
   type DocumentLineRange,
   type DocumentLineWindow,
   type DocumentResult,
   type DocumentSource,
 } from "./document-source.ts";
 import type { DocumentLineEdit } from "./document-editor-helpers.ts";
+import { success } from "../runtime/result.ts";
 
 export interface DocumentLineMapSegment {
   readonly currentStart: number;

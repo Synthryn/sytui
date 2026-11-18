@@ -1,13 +1,12 @@
 import {
   ControllerInputError,
-  failure,
   invalidInput,
   isFiniteInteger,
-  success,
   type ControllerInput,
   type ControllerItem,
   type ControllerResult,
   MAX_CONTROLLER_ITEMS,
+  sameIds,
 } from "./shared.ts";
 import type {
   SelectionControllerOptions,
@@ -21,6 +20,7 @@ import type {
   SelectionState,
   SelectionTarget,
 } from "./selection.ts";
+import { success, failure } from "../runtime/result.ts";
 
 export function initialSelectedIds(
   items: readonly ControllerItem[],
@@ -340,10 +340,6 @@ export function sameSnapshotContent(left: SelectionSnapshot, right: SelectionSna
     sameIds(left.selectedIds, right.selectedIds) &&
     sameItems(left.items, right.items)
   );
-}
-
-export function sameIds(left: readonly string[], right: readonly string[]): boolean {
-  return left.length === right.length && left.every((id, index) => id === right[index]);
 }
 
 function sameItems(left: readonly ControllerItem[], right: readonly ControllerItem[]): boolean {

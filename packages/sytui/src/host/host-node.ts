@@ -65,7 +65,7 @@ export class NodeTerminalHost {
     return this.#lifecycle.open();
   }
 
-  async read(): Promise<NodeHostReadReceipt> {
+  read(): Promise<NodeHostReadReceipt> {
     return this.#lifecycle.read();
   }
 
@@ -141,12 +141,12 @@ export class NodeTerminalHost {
     return this.#capabilities.resize(columns, rows);
   }
 
-  async write(transaction: TerminalTransaction): Promise<NodeHostWriteReceipt> {
+  write(transaction: TerminalTransaction): Promise<NodeHostWriteReceipt> {
     return this.#capabilities.write(transaction);
   }
 
   /** Admit a native-only render and wait for its applied output acknowledgement. */
-  async writeNativeOnly(transaction: TerminalTransaction): Promise<NodeHostWriteReceipt> {
+  writeNativeOnly(transaction: TerminalTransaction): Promise<NodeHostWriteReceipt> {
     return this.#capabilities.writeNativeOnly(transaction);
   }
 
@@ -154,7 +154,7 @@ export class NodeTerminalHost {
    * Serialize host-forwarded native frame bytes through the injected output
    * stream. Native-direct output bypasses this method.
    */
-  async writeNativeOutput(
+  writeNativeOutput(
     bytes: Uint8Array,
     watermark?: NativeOutputWatermarkInput,
   ): Promise<NodeHostWriteReceipt> {

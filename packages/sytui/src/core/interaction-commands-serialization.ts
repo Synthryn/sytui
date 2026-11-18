@@ -1,8 +1,6 @@
 import {
   actionIdValue,
   errorRecord,
-  failure,
-  success,
   type CommandArgumentField,
   type CommandArgumentValue,
   type CommandArgumentSchema,
@@ -17,6 +15,8 @@ import {
   type StoredCommand,
 } from "./interaction-shared.ts";
 import { matchedKeyboardInput } from "./interaction-commands-normalization.ts";
+import { success, failure } from "../runtime/result.ts";
+import { isUnknownArray } from "../runtime/guards.ts";
 
 export interface CommandLegendEntry {
   readonly commandId: string;
@@ -35,10 +35,6 @@ function isCommandSource(value: unknown): value is CommandDefinition["source"] {
     value === "application" ||
     value === "library"
   );
-}
-
-function isUnknownArray(value: unknown): value is readonly unknown[] {
-  return Array.isArray(value);
 }
 
 function hasValidCommandHeader(definition: CommandDefinition): boolean {

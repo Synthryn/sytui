@@ -2,8 +2,6 @@ import {
   MAX_DOCUMENT_WINDOW_LENGTH,
   MAX_DOCUMENT_WINDOW_LINES,
   documentError,
-  failure,
-  success,
   type DocumentLineRange,
   type DocumentLineWindow,
   type DocumentResult,
@@ -17,6 +15,7 @@ import {
   type DocumentPiece,
 } from "./document-editor-helpers.ts";
 import { readDocumentLineMapWindow, type DocumentLineMapSegment } from "./document-editor-lines.ts";
+import { success, failure } from "../runtime/result.ts";
 
 type DocumentLineHistory = readonly (readonly DocumentLineEdit[] | null)[];
 

@@ -2,6 +2,7 @@ import { SytuiAppError } from "../errors.ts";
 import { parseKeyChord } from "../profile/options.ts";
 import type { SytuiTheme } from "../public-types.ts";
 import type { SytuiConfig, SytuiLoggingConfig, SytuiProfileConfig } from "./types.ts";
+import { isRecord } from "../runtime/guards.ts";
 
 export const LOG_LEVELS = ["off", "error", "warn", "info", "debug", "trace"] as const;
 const RENDERERS = ["auto", "kitty", "cell"] as const;
@@ -31,10 +32,6 @@ export function configError(path: string, expected: string, cause?: unknown): Sy
     remedy: "correct this setting in sytui.config.* or in the options passed to run()",
     cause,
   });
-}
-
-function isRecord(value: unknown): value is Record_ {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 // Full theme validation happens when the theme is resolved for a frame.

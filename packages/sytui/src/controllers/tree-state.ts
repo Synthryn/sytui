@@ -1,5 +1,6 @@
 import { ControllerInputError, MAX_CONTROLLER_ITEMS, MAX_TEXT_LENGTH } from "./shared.ts";
 import type { TreeControllerItem, TreeItemState, TreeLoadState } from "./tree.ts";
+import { isRecord } from "../runtime/guards.ts";
 
 export const MAX_TREE_DEPTH = 64;
 
@@ -167,10 +168,6 @@ function assertValidTreeItem(
   if (item.loadState !== undefined && !validLoadState(item.loadState)) {
     throw new ControllerInputError("tree loadState is invalid");
   }
-}
-
-function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function normalizeLoadState(

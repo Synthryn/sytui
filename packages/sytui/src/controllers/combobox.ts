@@ -1,8 +1,6 @@
 import {
   MAX_TEXT_LENGTH,
-  failure,
   isFiniteInteger,
-  success,
   type ControllerDispatch,
   type ControllerInput,
   type ControllerItem,
@@ -13,6 +11,7 @@ import {
   type SelectionControllerOptions,
   type SelectionSnapshot,
 } from "./selection.ts";
+import { success, failure } from "../runtime/result.ts";
 
 export interface ComboboxSnapshot extends SelectionSnapshot {
   readonly query: string;

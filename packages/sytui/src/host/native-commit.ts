@@ -1,4 +1,5 @@
 import type { NativeCommitAcknowledgement } from "./native-public-types.ts";
+import { isRecord } from "../runtime/guards.ts";
 export { nativeAppliedCommit } from "./native-applied-commit.ts";
 
 type NativeArtifactFailure = (message: string, artifactPath: string) => Error;
@@ -25,8 +26,4 @@ export function nativeCommitAcknowledgement(
     );
   }
   return Object.freeze({ accepted: value.accepted, transaction, queued, woke });
-}
-
-function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
-  return value !== null && typeof value === "object";
 }

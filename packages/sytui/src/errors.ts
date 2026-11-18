@@ -1,4 +1,5 @@
 import { sanitizeSytuiReceiptText } from "./core/diagnostic-text.ts";
+import { isRecord } from "./runtime/guards.ts";
 
 const MAX_ERROR_TEXT_LENGTH = 256;
 const MAX_ERROR_CODE_LENGTH = 80;
@@ -182,12 +183,12 @@ function isSafeCode(value: unknown): value is string {
   );
 }
 
-function isBoundedText(value: unknown): value is string {
+function isBoundedErrorText(value: unknown): value is string {
   return typeof value === "string" && value.length > 0 && value.length <= MAX_ERROR_TEXT_LENGTH;
 }
 
 function isSafeDiagnostic(value: unknown): value is string {
-  return isBoundedText(value) && sanitizeDiagnostic(value, "") === value;
+  return isBoundedErrorText(value) && sanitizeDiagnostic(value, "") === value;
 }
 
 function sanitizeDiagnostic(value: unknown, fallback: string): string {
@@ -216,10 +217,6 @@ function sanitizeCause(value: unknown, fallback: string): string {
     return fallback;
   }
   return fallback;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
 }
 
 /** A bounded ASCII error name read without running accessors; a hostile or unnamed value is "Error". */

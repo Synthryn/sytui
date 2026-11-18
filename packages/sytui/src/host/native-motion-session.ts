@@ -1,6 +1,7 @@
 import type { MotionCompiledTiming } from "../core/motion-authoring.ts";
 
 import type { NativeSessionHandle } from "./native-public-types.ts";
+import { isRecord } from "../runtime/guards.ts";
 
 /** A compiled property identity accepted by the native motion owner. */
 export interface NativeMotionProperty {
@@ -542,10 +543,6 @@ function nativeUnsignedDecimal(
     throw invalidArtifact(`the artifact returned an invalid ${operation}`, artifactPath);
   }
   return value;
-}
-
-function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
-  return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
 function stringField(

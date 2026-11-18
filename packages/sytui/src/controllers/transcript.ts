@@ -1,15 +1,15 @@
 import {
   ControllerBase,
   describeCause,
-  failure,
   invalidInput,
   isFiniteInteger,
-  success,
   type ControllerDispatch,
   type ControllerInput,
   type ControllerResult,
   type ControllerSnapshot,
 } from "./shared.ts";
+import { success, failure } from "../runtime/result.ts";
+import { utf8ByteLength } from "../runtime/text.ts";
 
 /** Stable key accepted by the transcript store and by UI element identities. */
 export type TranscriptKey = string | number | bigint;
@@ -555,29 +555,6 @@ function entryByteLength(entry: TranscriptEntry): number {
   if (entry.label !== undefined) bytes += utf8ByteLength(entry.label);
   if (entry.language !== undefined) bytes += utf8ByteLength(entry.language);
   if (entry.role !== undefined) bytes += utf8ByteLength(entry.role);
-  return bytes;
-}
-
-function utf8ByteLength(value: string): number {
-  let bytes = 0;
-  for (let index = 0; index < value.length; index++) {
-    const code = value.charCodeAt(index);
-    if (code <= 0x7f) {
-      bytes += 1;
-    } else if (code <= 0x7ff) {
-      bytes += 2;
-    } else if (code >= 0xd800 && code <= 0xdbff && index + 1 < value.length) {
-      const next = value.charCodeAt(index + 1);
-      if (next >= 0xdc00 && next <= 0xdfff) {
-        bytes += 4;
-        index += 1;
-      } else {
-        bytes += 3;
-      }
-    } else {
-      bytes += 3;
-    }
-  }
   return bytes;
 }
 

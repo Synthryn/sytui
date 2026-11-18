@@ -1,5 +1,5 @@
 import { attachNativeDispatchGuard } from "./interaction-native-dispatch.ts";
-import type { InteractionError, InteractionResult } from "../core/interaction-shared.ts";
+import type { InteractionResult } from "../core/interaction-shared.ts";
 import type { InputInteractionHost, InputInteractionReceipt } from "./interaction-host.ts";
 import type { InputMouseEvent, InputEvent } from "./input-types.ts";
 import type { NativeInputRecord } from "./native.ts";
@@ -8,6 +8,8 @@ import {
   validateNativeTarget,
   type NativeIdentityIndex,
   type NativeInputAdmission,
+  routeError,
+  staleError,
 } from "./native-interaction-evidence.ts";
 import { nativeRecordHitTest, nativeRecordRouteCancellation } from "./native-input-private.ts";
 import type { NativeHitTestReceipt } from "./native-public-types.ts";
@@ -22,50 +24,10 @@ import {
   routeWheelBurst,
   wheelBurstPrefix,
 } from "./interaction-wheel-receipts.ts";
+import { success, failure } from "../runtime/result.ts";
+import { compareReceiptTarget } from "./native-interaction-events.ts";
 
-function routeError(
-  code: InteractionError["code"],
-  operation: string,
-  expected: string,
-  received: string,
-  remedy: string,
-): InteractionError {
-  return Object.freeze({
-    code,
-    operation,
-    expected: Object.freeze([expected]),
-    received: Object.freeze([received]),
-    remedy,
-    severity: "error" as const,
-    redacted: true as const,
-  });
-}
-
-function failure<Value>(error: InteractionError): InteractionResult<Value> {
-  return Object.freeze({ ok: false as const, error });
-}
-
-function success<Value>(value: Value): InteractionResult<Value> {
-  return Object.freeze({ ok: true as const, value });
-}
-
-function staleError(
-  operation: string,
-  expected: string,
-  received: string,
-): InteractionResult<never> {
-  return failure(
-    routeError(
-      "interaction-target-invalid",
-      operation,
-      expected,
-      received,
-      "discard stale native evidence or input and wait for the next committed sequence",
-    ),
-  );
-}
-
-function parsePositiveUint64(value: string, label: string): bigint {
+export function parsePositiveUint64(value: string, label: string): bigint {
   if (!/^[1-9][0-9]*$/u.test(value)) throw new TypeError(`${label} must be positive decimal`);
   const parsed = BigInt(value);
   if (parsed > (1n << 64n) - 1n) throw new RangeError(`${label} exceeds the unsigned 64-bit bound`);
@@ -160,7 +122,7 @@ function validateInputRecordAdmission(
   }
 }
 
-function canonicalDecimal(value: string, label: string): string {
+export function canonicalDecimal(value: string, label: string): string {
   if (!/^(0|[1-9][0-9]*)$/u.test(value)) throw new TypeError(`${label} must be decimal`);
   const parsed = BigInt(value);
   if (parsed > (1n << 64n) - 1n) throw new RangeError(`${label} exceeds the unsigned 64-bit bound`);
@@ -498,25 +460,6 @@ function prepareNativeInputRecord(
   if (!sequence.ok) return sequence;
   const route = prepareNativeInputRecordAuthority(context, record, admission);
   return route.ok ? success({ ...route.value, sequence: sequence.value }) : route;
-}
-
-function compareReceiptTarget(
-  receipt: InputInteractionReceipt,
-  target: SemanticEventTarget | null,
-): InteractionResult<InputInteractionReceipt> {
-  // Pointer capture intentionally keeps dispatching to the captured target
-  // even when current native geometry reports another target.
-  if (target === null || receipt.targetId === target.node || receipt.pointer?.captured === true)
-    return success(receipt);
-  return failure(
-    routeError(
-      "interaction-target-invalid",
-      "interaction.native.route",
-      `TypeScript route target ${target.node.toString(10)}`,
-      receipt.targetId?.toString(10) ?? "none",
-      "discard stale native target evidence and publish the current geometry",
-    ),
-  );
 }
 
 function inputRecordLimitFailure(

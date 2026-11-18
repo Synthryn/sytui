@@ -1,5 +1,5 @@
 import type { FocusManager } from "../core/interaction-focus.ts";
-import type { InteractionError, InteractionResult } from "../core/interaction-shared.ts";
+import type { InteractionResult } from "../core/interaction-shared.ts";
 import { projectNativeEvidence, stageRenderProjection } from "./native-interaction-projection.ts";
 import {
   validateNativeEvidence,
@@ -412,48 +412,6 @@ export function createNativePresentationPreparer(
       },
     });
   };
-}
-
-export function routeError(
-  code: InteractionError["code"],
-  operation: string,
-  expected: string,
-  received: string,
-  remedy: string,
-): InteractionError {
-  return Object.freeze({
-    code,
-    operation,
-    expected: Object.freeze([expected]),
-    received: Object.freeze([received]),
-    remedy,
-    severity: "error" as const,
-    redacted: true as const,
-  });
-}
-
-export function failure<Value>(error: InteractionError): InteractionResult<Value> {
-  return Object.freeze({ ok: false as const, error });
-}
-
-export function success<Value>(value: Value): InteractionResult<Value> {
-  return Object.freeze({ ok: true as const, value });
-}
-
-export function targetError(
-  operation: string,
-  expected: string,
-  received: string,
-): InteractionResult<never> {
-  return failure(
-    routeError(
-      "interaction-target-invalid",
-      operation,
-      expected,
-      received,
-      "publish current native target evidence before routing the event",
-    ),
-  );
 }
 
 interface RootProjectionBridge {

@@ -7,6 +7,7 @@ import type { InputInteractionReceipt } from "./interaction-host.ts";
 import { hoverOwnerFor } from "./interaction-mouse.ts";
 import type { InputInteractionElementLifecycle } from "./interaction-element-lifecycle.ts";
 import type { LifecycleContext } from "./interaction-lifecycle.ts";
+import { success, failure } from "../runtime/result.ts";
 
 export type InteractionHostLifecycleContextOptions = Omit<
   LifecycleContext,
@@ -111,12 +112,4 @@ export function commitInteractionLifecyclePublication(
   const lifecycleFailure = lifecycle.takeFailure();
   if (failures.length > 0) return failure(at(failures, 0));
   return lifecycleFailure === null ? success(true) : failure(lifecycleFailure);
-}
-
-function success<Value>(value: Value): InteractionResult<Value> {
-  return Object.freeze({ ok: true as const, value });
-}
-
-function failure<Value>(error: InteractionError): InteractionResult<Value> {
-  return Object.freeze({ ok: false as const, error });
 }

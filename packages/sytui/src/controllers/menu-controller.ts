@@ -1,8 +1,6 @@
 import {
   ControllerInputError,
-  failure,
   invalidInput,
-  success,
   type ControllerInput,
   type ControllerItem,
   type ControllerDispatch,
@@ -25,6 +23,7 @@ import {
   type InteractionTimingPolicy,
   type InteractionTimer,
 } from "./timing.ts";
+import { success, failure } from "../runtime/result.ts";
 
 const MAX_MENU_SUBMENU_DELAY_MS = 60_000;
 const DEFAULT_MENU_SUBMENU_DELAY_MS = 150;

@@ -3,13 +3,7 @@ import { nativeClipboard } from "./app-clipboard.ts";
 import type { SytuiApp, SytuiCloseReport } from "./facade-types.ts";
 import type { NativeFacadeBridge } from "./native-facade.ts";
 import { nativeFacadeDisposalStatus } from "./native-facade-disposal.ts";
-import { isNativeError } from "./native-safe.ts";
-
-function nativeError(value: unknown): Error {
-  return isNativeError(value)
-    ? value
-    : new Error("native facade operation failed", { cause: value });
-}
+import { isNativeError, nativeFailure } from "./native-safe.ts";
 
 /** Attach the bridge to every public lifecycle entry without changing its shape. */
 export function attachNativeFacade<State>(
@@ -282,7 +276,7 @@ async function closeWithBridge<State>(
   }
   if (failures.length === 0) return report;
   if (disposalStatus === "uncertain" || disposalStatus === "pending") {
-    if (failures.length === 1) throw nativeError(failures[0]);
+    if (failures.length === 1) throw nativeFailure(failures[0]);
     throw new AggregateError(failures, "native facade close failed");
   }
   return appendNativeCloseFailures(report, failures);
@@ -409,7 +403,7 @@ async function closeAfterFailure<State>(
     }
   }
   if (app.snapshot.state === "closed") bridge.hostClosed();
-  if (failures.length === 1) throw nativeError(failures[0]);
+  if (failures.length === 1) throw nativeFailure(failures[0]);
   throw new AggregateError(failures, "native facade failed");
 }
 

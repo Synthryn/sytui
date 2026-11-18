@@ -28,17 +28,17 @@ import {
 } from "./platform-adapter.ts";
 import {
   isFacadeOptions,
-  isRecord,
   rejectUnsupportedNodeJobControl,
   rejectUnsupportedNodeScreenMode,
   resolveNodeTerminalOwnership,
   validateFactoryOptions,
   validateScreenConfiguration,
 } from "./terminal-assembly-validation.ts";
+import { isRecord, isCanonicalUint64 } from "../runtime/guards.ts";
+import { isPlatformRouteHint } from "./platform-selection.ts";
 
 const MAX_NATIVE_OBSERVATION_FIELD_BYTES = 128;
 const NATIVE_OBSERVATION_ENCODER = new TextEncoder();
-const UINT64_MAX = 18_446_744_073_709_551_615n;
 
 export type {
   NodeTerminalApp,
@@ -347,11 +347,6 @@ function isNativeObservationField(value: unknown): value is string {
   return true;
 }
 
-function isCanonicalUint64(value: unknown): value is string {
-  if (typeof value !== "string" || !/^(0|[1-9]\d{0,19})$/u.test(value)) return false;
-  return BigInt(value) <= UINT64_MAX;
-}
-
 function conservativeHostEnvironment(
   ambient: Readonly<{
     readonly noColor: boolean;
@@ -417,15 +412,4 @@ function readRouteHint(value: unknown): PlatformRouteHint | undefined {
   } catch {
     return undefined;
   }
-}
-
-function isPlatformRouteHint(value: unknown): value is PlatformRouteHint {
-  return (
-    value === "direct" ||
-    value === "pipe" ||
-    value === "ssh" ||
-    value === "tmux" ||
-    value === "zellij" ||
-    value === "screen"
-  );
 }

@@ -2,10 +2,8 @@ import { unreachable } from "../runtime/unreachable.ts";
 import {
   ControllerInputError,
   describeCause,
-  failure,
   invalidInput,
   isFiniteInteger,
-  success,
   type ControllerInput,
   type ControllerResult,
 } from "./shared.ts";
@@ -49,6 +47,7 @@ import {
   toggleId,
 } from "./table-input.ts";
 import { TableControllerCore } from "./table-core.ts";
+import { success, failure } from "../runtime/result.ts";
 
 function unchangedTableDispatch(
   commandId: string,

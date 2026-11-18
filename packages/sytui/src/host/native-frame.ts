@@ -1,5 +1,7 @@
 import { NativeLoaderError } from "./native-loader-error.ts";
 import { isUnicodeProfileId, type UnicodeProfileId } from "../core/unicode-profile.ts";
+import { isRecord, isSafeCount } from "../runtime/guards.ts";
+import { utf8ByteLength } from "../runtime/text.ts";
 
 export interface NativeFrameSpan {
   readonly id: string;
@@ -58,14 +60,6 @@ interface NativeFrameBudget {
   textBytes: number;
   textUnits: number;
   spanCells: number;
-}
-
-function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
-  return value !== null && typeof value === "object";
-}
-
-function isSafeCount(value: unknown): value is number {
-  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
 }
 
 function nativeFrameUint64(
@@ -634,13 +628,4 @@ function nativeSpanTextFacts(text: string, profile: UnicodeProfileId): NativeSpa
   byText.set(text, facts);
   spanTextFactCodeUnits += text.length;
   return facts;
-}
-
-function utf8ByteLength(value: string): number {
-  let bytes = 0;
-  for (const character of value) {
-    const codePoint = character.codePointAt(0) ?? 0;
-    bytes += codePoint <= 0x7f ? 1 : codePoint <= 0x7ff ? 2 : codePoint <= 0xffff ? 3 : 4;
-  }
-  return bytes;
 }

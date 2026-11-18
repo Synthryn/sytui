@@ -11,6 +11,7 @@ import {
   SytuiAppError as SytuiAppErrorClass,
   type SytuiAppError,
 } from "./errors.ts";
+import { isRecord } from "./runtime/guards.ts";
 
 const MAX_PUBLIC_CLIPBOARD_TEXT_LENGTH = 65_536;
 const MAX_PUBLIC_CLIPBOARD_ERROR_TEXT_LENGTH = 256;
@@ -55,7 +56,7 @@ export function isBoundedClipboardText(value: string): boolean {
 export function validatePublicClipboardCapability(
   value: unknown,
 ): ValidatedClipboardCapability | null {
-  if (!isObjectLike(value)) return null;
+  if (!isRecord(value)) return null;
   try {
     const candidate = value as {
       readonly readText?: unknown;
@@ -147,7 +148,7 @@ function validateClipboardResult<Value>(
   operation: "read-text" | "write-text",
   validateReceipt: (value: unknown) => Value | null,
 ): ValidatedClipboardResult<Value> | null {
-  if (!isObjectLike(value)) return null;
+  if (!isRecord(value)) return null;
   try {
     const ok = readPublicDataField(value, "ok");
     if (ok === true) {
@@ -171,7 +172,7 @@ function validateClipboardResult<Value>(
 }
 
 function validateClipboardReadReceipt(value: unknown): ClipboardReadReceipt | null {
-  if (!isObjectLike(value)) return null;
+  if (!isRecord(value)) return null;
   const operation = readPublicDataField(value, "operation");
   const status = readPublicDataField(value, "status");
   const text = readPublicDataField(value, "text");
@@ -199,7 +200,7 @@ function validateClipboardReadReceipt(value: unknown): ClipboardReadReceipt | nu
 }
 
 function validateClipboardWriteReceipt(value: unknown, text: string): ClipboardWriteReceipt | null {
-  if (!isObjectLike(value)) return null;
+  if (!isRecord(value)) return null;
   const operation = readPublicDataField(value, "operation");
   const status = readPublicDataField(value, "status");
   const bytes = readPublicDataField(value, "bytes");
@@ -227,7 +228,7 @@ function validateClipboardError(
   value: unknown,
   operation: "read-text" | "write-text",
 ): { readonly code: ClipboardErrorCode; readonly remedy: string } | null {
-  if (!isObjectLike(value)) return null;
+  if (!isRecord(value)) return null;
   const code = readPublicDataField(value, "code");
   const operationName = readPublicDataField(value, "operation");
   const expected = readPublicDataField(value, "expected");
@@ -315,10 +316,6 @@ function isUnsafeClipboardControl(codePoint: number): boolean {
   return codePoint <= 0x1f || codePoint === 0x7f || (codePoint >= 0x80 && codePoint <= 0x9f);
 }
 
-export function isObjectLike(value: unknown): value is object {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
 function readPublicDataField(record: object, key: string): unknown {
   const descriptor = Object.getOwnPropertyDescriptor(record, key);
   if (descriptor === undefined || !("value" in descriptor)) {
@@ -328,7 +325,7 @@ function readPublicDataField(record: object, key: string): unknown {
 }
 
 export function normalizePublicClipboardRoute(value: unknown): ClipboardRoute | null {
-  if (!isObjectLike(value)) return null;
+  if (!isRecord(value)) return null;
   const routeId = readPublicDataField(value, "routeId");
   const routeGeneration = readPublicDataField(value, "routeGeneration");
   if (

@@ -1,4 +1,4 @@
-import { serializeCanonicalJson, type JsonValue } from "./json.ts";
+import { serializeCanonicalJson, type JsonValue, isJsonArray } from "./json.ts";
 import { isStableJson } from "./json-stable.ts";
 import { UINT64_CANONICAL_PATTERN } from "./schema-builders.ts";
 import type { JsonSchemaDocument, JsonSchemaNode } from "./schema-documents.ts";
@@ -7,7 +7,6 @@ import {
   appendValidationPath,
   asJsonObject,
   codePointLength,
-  isJsonArray,
   MAX_SCHEMA_DEPTH,
   UINT64_MAX,
   issue as baseIssue,

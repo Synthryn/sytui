@@ -3,6 +3,7 @@ import { validateContractValue, type RouteEvidence } from "../spec/index.ts";
 import { type CapabilityLedger } from "./capability.ts";
 import type { SshDuplexStream, SshStreamWriteResult } from "./ssh-transport.ts";
 import type { WriterWriteResult } from "./writer.ts";
+import { isRecord } from "../runtime/guards.ts";
 
 export const MAX_SSH_INPUT_BYTES = 4_194_304;
 const MAX_SSH_REASON_BYTES = 512;
@@ -223,10 +224,6 @@ export function normalizeSshEnvironment(
   return Object.freeze(environment);
 }
 
-function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
-  return value !== null && typeof value === "object" && !Array.isArray(value);
-}
-
 export function inputBytes(input: unknown): Uint8Array {
   const bytes = typeof input === "string" ? new TextEncoder().encode(input) : input;
   if (!(bytes instanceof Uint8Array)) throw new SshRemoteSessionError("SYTUI_SSH_INVALID_STREAM");
@@ -240,14 +237,6 @@ export function safeByteLength(value: unknown): number {
   if (value instanceof Uint8Array) return Math.min(value.byteLength, MAX_SSH_INPUT_BYTES);
   if (typeof value !== "string") return 0;
   return Math.min(new TextEncoder().encode(value).byteLength, MAX_SSH_INPUT_BYTES);
-}
-
-export function isPromiseLike(value: unknown): value is PromiseLike<SshStreamWriteResult> {
-  return (
-    value !== null &&
-    (typeof value === "object" || typeof value === "function") &&
-    typeof Reflect.get(value, "then") === "function"
-  );
 }
 
 export function normalizeStreamWrite(

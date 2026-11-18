@@ -8,12 +8,9 @@ import {
   validWindowsProducer,
   type WindowsMsvcConfiguration,
 } from "./windows-producer-provenance.ts";
+import { isRecord } from "../runtime/guards.ts";
 
 type JsonRecord = Readonly<Record<string, unknown>>;
-
-function isRecord(value: unknown): value is JsonRecord {
-  return value !== null && typeof value === "object" && !Array.isArray(value);
-}
 
 function canonicalValue(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(canonicalValue);

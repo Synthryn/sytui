@@ -46,16 +46,6 @@ function pendingModeOperationError(): ModeLeaseError {
   );
 }
 
-export function isPromiseLike(value: unknown): value is PromiseLike<unknown> {
-  if (typeof value !== "object" || value === null) return false;
-  try {
-    const then: unknown = Reflect.get(value, "then");
-    return typeof then === "function";
-  } catch {
-    return false;
-  }
-}
-
 export function validateRequest(mode: TerminalMode, request: ModeLeaseRequest): void {
   if (request.surfaceId.length === 0 || request.surfaceId.length > 128) {
     throw new ModeLeaseError(

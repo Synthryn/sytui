@@ -1,10 +1,8 @@
 import {
   ControllerInputError,
   describeCause,
-  failure,
   invalidInput,
   isFiniteInteger,
-  success,
   type ControllerResult,
 } from "./shared.ts";
 import { type TextInputController, type TextInputSnapshot } from "./text-input.ts";
@@ -14,6 +12,7 @@ import {
   MAX_EDITOR_COMMAND_ID_LENGTH,
   MAX_EDITOR_COMMAND_LABEL_LENGTH,
 } from "./editor-tool-limits.ts";
+import { success, failure } from "../runtime/result.ts";
 
 export interface EditorCommandDefinition {
   readonly id: string;

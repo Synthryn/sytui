@@ -5,6 +5,7 @@ import {
   parseNativeGeometryVisibleChildAnchor,
   validateNativeGeometryVisibleChildAnchors,
 } from "./native-geometry-visible-anchor.ts";
+import { isRecord, isUint32 } from "../runtime/guards.ts";
 
 export interface NativeGeometryRect {
   readonly column: number;
@@ -115,23 +116,10 @@ export const MAX_NATIVE_GEOMETRY_HIT_REGIONS = MAX_NATIVE_GEOMETRY_PLACEMENTS;
 const MAX_NATIVE_GEOMETRY_ACTIVE_CONDITIONS = NATIVE_WIRE_LIMITS.maxRecords;
 const MAX_NATIVE_GEOMETRY_ACTIVE_CONDITION_BYTES = NATIVE_WIRE_LIMITS.maxTextBytes;
 const MAX_UINT64 = (1n << 64n) - 1n;
-const MAX_UINT32 = 4_294_967_295;
 const MIN_INT32 = -2_147_483_648;
 const MAX_INT32 = 2_147_483_647;
 
 type NativeGeometryRecord = Readonly<Record<string, unknown>>;
-
-export function isRecord(value: unknown): value is NativeGeometryRecord {
-  return value !== null && typeof value === "object";
-}
-
-function isSafeCount(value: unknown): value is number {
-  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
-}
-
-function isUint32(value: unknown): value is number {
-  return isSafeCount(value) && value <= MAX_UINT32;
-}
 
 function isInt32(value: unknown): value is number {
   return (

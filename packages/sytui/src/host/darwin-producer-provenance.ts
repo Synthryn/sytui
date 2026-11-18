@@ -1,18 +1,12 @@
 import { sha256Hex } from "./native-hash.ts";
+import { isRecord } from "../runtime/guards.ts";
+import { compareOrdinal } from "../runtime/text.ts";
 type RecordValue = Readonly<Record<string, unknown>>;
 
 export interface DarwinAppleConfiguration {
   readonly sdk: string;
   readonly requiredFiles: readonly string[];
   readonly signatureFiles: readonly string[];
-}
-
-function isRecord(value: unknown): value is RecordValue {
-  return value !== null && typeof value === "object" && !Array.isArray(value);
-}
-
-function compareOrdinal(left: string, right: string): number {
-  return left < right ? -1 : left > right ? 1 : 0;
 }
 
 function hasExactKeys(value: RecordValue, fields: readonly string[]): boolean {

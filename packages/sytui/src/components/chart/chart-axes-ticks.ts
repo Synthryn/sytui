@@ -1,4 +1,10 @@
-import { invertChartValue, type ChartNumericDomain, type ChartScale } from "./chart-model.ts";
+import {
+  invertChartValue,
+  type ChartNumericDomain,
+  type ChartScale,
+  clampUnit,
+  canonicalZero,
+} from "./chart-model.ts";
 import {
   applyLabelCollision,
   boundedCount,
@@ -180,13 +186,4 @@ function invertibleRatio(value: number, domain: ChartNumericDomain): number | nu
   const denominator = domain.max / magnitude - domain.min / magnitude;
   if (!Number.isFinite(denominator) || denominator === 0) return null;
   return clampUnit((value / magnitude - domain.min / magnitude) / denominator);
-}
-
-function clampUnit(value: number): number {
-  if (!Number.isFinite(value)) return value < 0 ? 0 : 1;
-  return Math.max(0, Math.min(1, value));
-}
-
-function canonicalZero(value: number): number {
-  return value === 0 ? 0 : value;
 }

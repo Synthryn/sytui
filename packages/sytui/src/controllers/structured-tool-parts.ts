@@ -3,9 +3,7 @@ import {
   ControllerBase,
   ControllerInputError,
   describeCause,
-  failure,
   invalidInput,
-  success,
   type ControllerDispatch,
   type ControllerInput,
   type ControllerResult,
@@ -18,6 +16,7 @@ import {
   normalizeStructuredToolPart,
   type StructuredToolPartNormalizationLimits,
 } from "./structured-tool-part-normalize.ts";
+import { success, failure } from "../runtime/result.ts";
 
 /** Lifecycle states shared by a structured tool call and its individual parts. */
 export type StructuredToolPartStatus = "queued" | "running" | "completed" | "failed" | "cancelled";

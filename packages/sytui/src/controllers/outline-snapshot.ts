@@ -1,9 +1,7 @@
 import {
   ControllerInputError,
-  failure,
   invalidInput,
   MAX_TEXT_LENGTH,
-  success,
   type ControllerResult,
 } from "./shared.ts";
 import {
@@ -14,8 +12,8 @@ import {
   type OutlineReceipt,
   type OutlineSnapshot,
 } from "./outline-types.ts";
-import type { TreeControllerItem, TreeSnapshot } from "./tree.ts";
-import { findItem } from "./outline-model.ts";
+import { findItem, type TreeControllerItem, type TreeSnapshot } from "./tree.ts";
+import { success, failure } from "../runtime/result.ts";
 
 export interface OutlineHistoryState {
   readonly items: readonly TreeControllerItem[];

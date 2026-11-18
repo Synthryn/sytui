@@ -1,12 +1,11 @@
 import {
   errorRecord,
-  failure,
   normalizeModifiers,
-  success,
   type InteractionResult,
   type KeyModifier,
   type PointerEventMetadata,
 } from "./interaction-shared.ts";
+import { success, failure } from "../runtime/result.ts";
 
 const MAX_POINTER_COORDINATE = 1_000_000;
 const MAX_POINTER_ID = 0x7fffffff;
@@ -120,4 +119,16 @@ function validPointerCoordinate(value: number): boolean {
 
 function validPointerDelta(value: number): boolean {
   return Number.isSafeInteger(value) && Math.abs(value) <= MAX_POINTER_COORDINATE;
+}
+
+export function pointerAxis(
+  deltaColumn: number,
+  deltaRow: number,
+): "both" | "horizontal" | "none" | "vertical" {
+  const horizontal = deltaColumn !== 0;
+  const vertical = deltaRow !== 0;
+  if (horizontal && vertical) return "both";
+  if (horizontal) return "horizontal";
+  if (vertical) return "vertical";
+  return "none";
 }

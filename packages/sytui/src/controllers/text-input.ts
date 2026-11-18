@@ -1,10 +1,8 @@
 import {
   ControllerBase,
   ControllerInputError,
-  failure,
   invalidInput,
   isFiniteInteger,
-  success,
   type ControllerDispatch,
   type ControllerInput,
   type ControllerResult,
@@ -90,6 +88,7 @@ import {
   type TextInputEditContext,
 } from "./text-input-edit-operations.ts";
 import { dispatchTextInputPointer } from "./text-input-pointer.ts";
+import { success, failure } from "../runtime/result.ts";
 
 export interface TextInputSnapshot extends ControllerSnapshot {
   readonly kind: "text-input";

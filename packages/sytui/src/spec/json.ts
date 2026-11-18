@@ -6,7 +6,12 @@ import {
   type ContractErrorCode,
   type ContractResult,
 } from "./errors.ts";
-import { compareUtf16 } from "./canonical-hash.ts";
+import {
+  compareUtf16,
+  isCanonicalArrayIndex,
+  isHighSurrogate,
+  isLowSurrogate,
+} from "./canonical-hash.ts";
 import { markStableJson, stableJsonStats } from "./json-stable.ts";
 
 export type JsonValue = null | boolean | number | string | readonly JsonValue[] | JsonObject;
@@ -738,12 +743,6 @@ function serializedSizeLimit(path: JsonPath, maximum: number | null): never {
   );
 }
 
-function isCanonicalArrayIndex(key: string, length: number): boolean {
-  if (!/^(0|[1-9][0-9]*)$/u.test(key)) return false;
-  const index = Number(key);
-  return Number.isSafeInteger(index) && index >= 0 && index < length && String(index) === key;
-}
-
 function appendObjectPath(path: string, key: string): string {
   if (/^[A-Za-z_][A-Za-z0-9_-]{0,63}$/u.test(key)) return `${path}.${key}`;
   return `${path}[<key:length=${key.length}>]`;
@@ -823,14 +822,6 @@ function isNonZeroDigit(value: string): boolean {
   return value >= "1" && value <= "9";
 }
 
-function isHighSurrogate(value: number): boolean {
-  return value >= 0xd800 && value <= 0xdbff;
-}
-
-function isLowSurrogate(value: number): boolean {
-  return value >= 0xdc00 && value <= 0xdfff;
-}
-
-function isJsonArray(value: JsonValue): value is readonly JsonValue[] {
+export function isJsonArray(value: JsonValue): value is readonly JsonValue[] {
   return Array.isArray(value);
 }

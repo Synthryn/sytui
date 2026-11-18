@@ -1,6 +1,6 @@
 import { unreachable } from "../runtime/unreachable.ts";
 import type { ContractErrorCode } from "./errors.ts";
-import type { JsonObject, JsonValue } from "./json.ts";
+import { isJsonArray, type JsonObject, type JsonValue } from "./json.ts";
 import type { JsonSchemaNode } from "./schema-documents.ts";
 
 export interface ValidationIssue {
@@ -120,10 +120,6 @@ export function asJsonObject(value: JsonValue | undefined): JsonObject | null {
 
 export function asJsonArray(value: JsonValue | undefined): readonly JsonValue[] | null {
   return Array.isArray(value) ? value : null;
-}
-
-export function isJsonArray(value: JsonValue): value is readonly JsonValue[] {
-  return Array.isArray(value);
 }
 
 export function stringField(value: JsonObject | null, key: string): string | null {

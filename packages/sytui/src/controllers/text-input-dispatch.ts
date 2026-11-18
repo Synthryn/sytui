@@ -1,11 +1,7 @@
-import {
-  ControllerInputError,
-  success,
-  type ControllerDispatch,
-  type ControllerResult,
-} from "./shared.ts";
+import { ControllerInputError, type ControllerDispatch, type ControllerResult } from "./shared.ts";
 import { isDelete, type TextCommand } from "./text-input-commands.ts";
 import type { TextInputSnapshot } from "./text-input.ts";
+import { success } from "../runtime/result.ts";
 
 export function textInputDispatchResult(
   commandId: string,

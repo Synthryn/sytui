@@ -1,4 +1,3 @@
-import { isAbortSignal } from "./adapters-internals.ts";
 import type { ClipboardOperationOptions } from "./controllers/index.ts";
 import type { SytuiInputBinding, SytuiTextInputController } from "./input-binding.ts";
 import type {
@@ -8,11 +7,11 @@ import type {
   SytuiInputClipboardOperationOptions,
 } from "./input-clipboard.ts";
 import {
-  isObjectLike,
   malformedClipboardCapabilityFailure,
   normalizePublicClipboardRoute,
   type ValidatedClipboardCapability,
 } from "./input-clipboard-boundary.ts";
+import { isAbortSignal, isRecord } from "./runtime/guards.ts";
 
 const MAX_CLIPBOARD_CLEANUP_FAILURES = 16;
 const CLIPBOARD_CLEANUP_FAILURE_MESSAGE = "SyTUI clipboard binding cleanup failed";
@@ -30,7 +29,7 @@ export function clipboardOperationOptions(
   } catch (error: unknown) {
     throw malformedClipboardCapabilityFailure(error);
   }
-  if (defaults !== undefined && defaults !== null && !isObjectLike(defaults)) {
+  if (defaults !== undefined && defaults !== null && !isRecord(defaults)) {
     throw malformedClipboardCapabilityFailure();
   }
   const configuredRouteValue = defaults?.route ?? capability.route ?? undefined;

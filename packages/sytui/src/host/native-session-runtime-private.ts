@@ -8,12 +8,12 @@ import {
 import type { NativeSessionReceiverGuard } from "./native-loaded-session.ts";
 import {
   assertNativeSessionValue,
-  isFunction,
   nativeCount,
   nativeOptionalSessionMethods,
 } from "./native-session-adapter.ts";
 import { nativeRequiredSessionMethods } from "./native-required-session-methods.ts";
 import type { NativeSessionDiagnostics, NativeSessionHandle } from "./native-public-types.ts";
+import { isFunction } from "../runtime/guards.ts";
 
 const getOwnPropertyDescriptor = Object.getOwnPropertyDescriptor;
 const freeze = Object.freeze;

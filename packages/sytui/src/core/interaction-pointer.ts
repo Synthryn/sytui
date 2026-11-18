@@ -13,14 +13,13 @@ import type {
 import {
   decimalId,
   errorRecord,
-  failure,
-  success,
   type InteractionResult,
   type InteractionError,
   MAX_INTERACTION_TARGETS,
   type NodeId,
   type PointerButton,
 } from "./interaction-shared.ts";
+import { success, failure } from "../runtime/result.ts";
 
 export type VisualLayer = "chrome" | "content" | "modal" | "popover" | "system";
 

@@ -2,19 +2,9 @@ import type {
   SytuiCommandInvocation,
   SytuiInputMouseEvent,
   SytuiInputPointerEvent,
-  SytuiPointerAxis,
   SytuiPointerMetadata,
 } from "./public-types.ts";
-
-/** Determine the active wheel axis without discarding diagonal samples. */
-export function pointerAxis(deltaColumn: number, deltaRow: number): SytuiPointerAxis {
-  const horizontal = deltaColumn !== 0;
-  const vertical = deltaRow !== 0;
-  if (horizontal && vertical) return "both";
-  if (horizontal) return "horizontal";
-  if (vertical) return "vertical";
-  return "none";
-}
+import { pointerAxis } from "./core/interaction-pointer-metadata.ts";
 
 /** Reduce an aggregated command delta for the controller's one-step mouse shape. */
 export function pointerSign(value: number): -1 | 0 | 1 {

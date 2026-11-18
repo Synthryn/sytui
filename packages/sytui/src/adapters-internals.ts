@@ -6,6 +6,9 @@ import type {
   SytuiExternalEditorReceipt,
   SytuiExternalEditorRequest,
 } from "./adapters.ts";
+import { success } from "./runtime/result.ts";
+import { utf8ByteLength } from "./runtime/text.ts";
+import { isRecord, isAbortSignal } from "./runtime/guards.ts";
 
 const MAX_ADAPTER_ID_LENGTH = 128;
 const MAX_ADAPTER_LABEL_LENGTH = 256;
@@ -122,7 +125,7 @@ export function editorReceipt(
   const content = checkedCompletion.value.content ?? null;
   return success(
     Object.freeze({
-      bytes: content === null ? 0 : utf8Bytes(content),
+      bytes: content === null ? 0 : utf8ByteLength(content),
       content,
       error:
         checkedCompletion.value.error === undefined
@@ -138,19 +141,6 @@ export function editorReceipt(
       requestId: request.requestId,
     }),
   );
-}
-
-export function isAbortSignal(value: unknown): value is AbortSignal {
-  try {
-    return (
-      isRecord(value) &&
-      typeof value.aborted === "boolean" &&
-      typeof value.addEventListener === "function" &&
-      typeof value.removeEventListener === "function"
-    );
-  } catch {
-    return false;
-  }
 }
 
 export function readAbortSignalOption(
@@ -265,14 +255,6 @@ function malformed<Value>(subject: string): SytuiAdapterResult<Value> {
   );
 }
 
-export function success<Value>(value: Value): SytuiAdapterResult<Value> {
-  return Object.freeze({ ok: true as const, value });
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
-}
-
 export function isSafeIdentifier(value: unknown): value is string {
   return (
     typeof value === "string" &&
@@ -296,7 +278,7 @@ function isBoundedText(
 }
 
 function isSafeContent(value: unknown, maxBytes: number): value is string {
-  return typeof value === "string" && isSafeText(value, true) && utf8Bytes(value) <= maxBytes;
+  return typeof value === "string" && isSafeText(value, true) && utf8ByteLength(value) <= maxBytes;
 }
 
 function isSafeText(value: string, allowWhitespace: boolean): boolean {
@@ -324,5 +306,3 @@ function isWellFormedText(value: string): boolean {
   }
   return true;
 }
-
-const utf8Bytes = (value: string): number => new TextEncoder().encode(value).byteLength;

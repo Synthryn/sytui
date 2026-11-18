@@ -1,16 +1,15 @@
 import {
   ControllerBase,
   ControllerInputError,
-  failure,
   invalidInput,
   isFiniteInteger,
-  success,
   type ControllerDispatch,
   type ControllerInput,
   type ControllerResult,
   type ControllerSnapshot,
   MAX_CONTROLLER_ITEMS,
 } from "./shared.ts";
+import { success, failure } from "../runtime/result.ts";
 
 export interface VirtualizationSnapshot extends ControllerSnapshot {
   readonly kind: "virtualization";

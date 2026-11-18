@@ -1,11 +1,11 @@
 import type { NativeInputCaretCandidate } from "./native-public-types.ts";
 import {
   canonicalUint64,
-  isRecord,
   optionalTarget,
   requiredNumber,
   type NativeInputInvalid,
 } from "./native-input.ts";
+import { isRecord } from "../runtime/guards.ts";
 
 export function nativeInputCaretCandidate(
   value: unknown,

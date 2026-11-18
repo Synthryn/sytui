@@ -1,6 +1,7 @@
 import { isNativeUint8Array } from "../native-safe.ts";
 import type { NativeSessionReceiverGuard } from "./native-loaded-session.ts";
 import type { NativeBindingCandidate, NativeSealedExecutable } from "./native-session-types.ts";
+import { isRecord } from "../runtime/guards.ts";
 
 const REQUIRED_LINUX_SEALS = 0x0f;
 
@@ -49,8 +50,4 @@ export function sealedExecutableFactory(
       return Object.freeze({ fd, size, sha256, seals });
     },
   };
-}
-
-function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
-  return value !== null && typeof value === "object" && !Array.isArray(value);
 }

@@ -7,6 +7,7 @@ import {
 import { readFileSync } from "node:fs";
 import { dirname, isAbsolute, relative, resolve } from "node:path";
 import { sha256Hex } from "./native-hash.ts";
+import { isRecord } from "../runtime/guards.ts";
 
 export type NativeArtifactErrorCode =
   | "SYTUI_NATIVE_ARTIFACT_INVALID"
@@ -93,10 +94,6 @@ const NATIVE_CELL_PATTERN = /^(?:darwin|linux|win32)-[a-z0-9]+(?:-(?:gnu|musl))?
 const SHA256_PATTERN = /^[a-f0-9]{64}$/u;
 const VERSION_PATTERN = /^(\d+)(?:\.(\d+))?(?:\.(\d+))?(?:[-+].*)?$/u;
 const RANGE_PATTERN = /^\s*>=\s*(\d+(?:\.\d+){0,2})\s+<\s*(\d+(?:\.\d+){0,2})\s*$/u;
-
-function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
-  return value !== null && typeof value === "object";
-}
 
 function versionParts(value: string): readonly [number, number, number] | null {
   const match = VERSION_PATTERN.exec(value);

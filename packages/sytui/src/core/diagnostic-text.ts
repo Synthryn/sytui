@@ -56,7 +56,7 @@ function isBidiControl(code: number): boolean {
   );
 }
 
-function terminalEscapeEnd(value: string, start: number): number | null {
+export function terminalEscapeEnd(value: string, start: number): number | null {
   const next = value.charCodeAt(start + 1);
   if (next === 0x5b) {
     for (let index = start + 2; index < value.length; index += 1) {

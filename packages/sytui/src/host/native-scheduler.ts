@@ -1,11 +1,11 @@
 import type { NativeSemanticEvent } from "./native.ts";
-import { nativeFailure } from "./native-safe.ts";
+import { DEFAULT_MACROTASK_SCHEDULER } from "./callback-registry.ts";
+import { nativeFailure } from "../native-safe.ts";
 import { NativeSliceSchedulerLifecycle } from "./native-scheduler-lifecycle.ts";
 import { NativeSliceSchedulerQueue } from "./native-scheduler-queue.ts";
 import { NativeSliceSchedulerState } from "./native-scheduler-state.ts";
 import {
   boundedNativeSliceDrain,
-  DEFAULT_MACROTASK_SCHEDULER,
   isNativeSlicePriority,
   resolveNativeSessionOwnership,
   type NativeSliceDrainReport,

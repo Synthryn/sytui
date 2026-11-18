@@ -3,6 +3,7 @@ import { join } from "node:path";
 
 import { packageRoot } from "./package-root.ts";
 import { type WindowsMsvcConfiguration } from "./windows-producer-provenance.ts";
+import { isRecord, isStringArray } from "../runtime/guards.ts";
 
 interface CanonicalProvenanceSchema {
   readonly schemaVersion: string;
@@ -84,10 +85,6 @@ interface CanonicalProvenanceSchema {
   }>;
 }
 
-function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
-  return value !== null && typeof value === "object" && !Array.isArray(value);
-}
-
 function isCargoJobsPolicy(
   value: unknown,
 ): value is CanonicalProvenanceSchema["build"]["cargoJobs"] {
@@ -101,10 +98,6 @@ function isCargoJobsPolicy(
     value.minimum === 1 &&
     value.maximum === 4
   );
-}
-
-function isStringArray(value: unknown): value is readonly string[] {
-  return Array.isArray(value) && value.every((entry) => typeof entry === "string");
 }
 
 function isStringRecord(value: unknown): value is Readonly<Record<string, string>> {

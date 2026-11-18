@@ -3,6 +3,7 @@ import type { TerminalTransaction } from "../spec/index.ts";
 
 import type { SessionOutputReceipt, TerminalSessionSnapshot } from "./session.ts";
 import { NodeTerminalHostError, type NodeHostWriteReceipt } from "./host-node-contracts.ts";
+import { isRecord } from "../runtime/guards.ts";
 
 interface NativeOutputBarrier {
   readonly transactionId: string;
@@ -410,10 +411,6 @@ export function normalizeNativeOutputWatermark(
     throw invalidNativeOutputWatermark();
   }
   return Object.freeze({ transaction, frame, rootEpoch });
-}
-
-function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
-  return value !== null && typeof value === "object";
 }
 
 function optionalString(

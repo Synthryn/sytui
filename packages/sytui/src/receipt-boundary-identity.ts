@@ -1,5 +1,4 @@
 import type { SytuiInteractionReceipt } from "./index.ts";
-import { pointerAxis } from "./pointer-metadata.ts";
 import { adaptPointerIdentity } from "./receipt-pointer-contract.ts";
 import { sanitizeSytuiReceiptText } from "./core/diagnostic-text.ts";
 import {
@@ -17,6 +16,7 @@ import {
   requiredField,
   requiredString,
 } from "./receipt-boundary-validation.ts";
+import { pointerAxis } from "./core/interaction-pointer-metadata.ts";
 
 type PublicCommandInvocation = NonNullable<SytuiInteractionReceipt["command"]>;
 type PublicCommandArgument = PublicCommandInvocation["arguments"][string];

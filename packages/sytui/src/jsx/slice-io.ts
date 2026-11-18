@@ -85,3 +85,9 @@ export function readHandle(view: DataView, offset: number): SliceHandle {
     generation: readU64(view, offset + U64_BYTES * 2),
   };
 }
+
+export function assertU32(value: number, label: string): void {
+  if (!Number.isSafeInteger(value) || value < 0 || value > 0xffff_ffff) {
+    throw new SliceMutationError("invalid-value", `${label} must be a uint32`);
+  }
+}

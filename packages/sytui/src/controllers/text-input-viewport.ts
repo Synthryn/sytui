@@ -178,7 +178,7 @@ function visualLineMetrics(
   return { startIndex: 0, endIndex: end - start, cellOffsets: offsets, baseCell: 0 };
 }
 
-function lowerBound(values: readonly number[], target: number): number {
+export function lowerBound(values: readonly number[], target: number): number {
   let start = 0;
   let end = values.length;
   while (start < end) {

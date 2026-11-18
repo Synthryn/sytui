@@ -1,4 +1,4 @@
-import { failure, invalidInput, isFiniteInteger, type ControllerResult } from "./shared.ts";
+import { invalidInput, isFiniteInteger, type ControllerResult } from "./shared.ts";
 import type { TextInputMetricsCache } from "./text-input-metrics.ts";
 import { type TextInputNavigationCache, visualLineRanges } from "./text-input-navigation.ts";
 import { textInputCaretFor, textInputLayoutLines } from "./text-input-layout.ts";
@@ -12,6 +12,7 @@ import {
   type TextInputViewportSize,
 } from "./text-input-viewport.ts";
 import type { TextInputSnapshot } from "./text-input.ts";
+import { failure } from "../runtime/result.ts";
 
 interface TextInputViewportContext {
   readonly snapshot: TextInputSnapshot;

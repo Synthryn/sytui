@@ -1,5 +1,5 @@
 import { invalidNativeArtifact } from "./native-loader-error.ts";
-import { nativeFailureMessage } from "./native-safe.ts";
+import { nativeFailureMessage } from "../native-safe.ts";
 
 /** Messages the Rust core owns and the host classifies native errors by. */
 export interface NativeMessages {

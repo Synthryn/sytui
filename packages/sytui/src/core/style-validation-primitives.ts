@@ -187,7 +187,7 @@ function isAnsi16ColorName(value: string): value is Ansi16ColorName {
   return ANSI16_COLOR_NAME_SET.has(value);
 }
 
-function colorLiteralPayload(
+export function colorLiteralPayload(
   value: string,
   kind: "ansi16" | "ansi256" | "truecolor" | "rgb",
 ): string | null {
@@ -198,7 +198,7 @@ function colorLiteralPayload(
   return null;
 }
 
-function looksLikeColorLiteral(value: string): boolean {
+export function looksLikeColorLiteral(value: string): boolean {
   const normalized = value.toLowerCase();
   return (
     normalized.startsWith("#") ||

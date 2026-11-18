@@ -3,13 +3,13 @@ import { types as nodeTypes } from "node:util";
 import {
   MAX_NATIVE_GEOMETRY_HIT_REGIONS,
   MAX_NATIVE_GEOMETRY_PLACEMENTS,
-  isRecord,
   type NativeGeometryFailure,
   type NativeGeometryHitRegion,
   type NativeGeometryPlacement,
   type NativeGeometryRect,
   type NativeGeometryTarget,
 } from "./native-geometry.ts";
+import { isRecord } from "../runtime/guards.ts";
 
 // The record layouts are documented on `NativeGeometryPacked` in the native session crate.
 const PLACEMENT_WORDS = 43;

@@ -1,4 +1,5 @@
 import type { StructuredToolPart } from "./structured-tool-parts.ts";
+import { arrayIndex } from "./shared.ts";
 
 const STRUCTURED_TOOL_PART_BLOCK_SIZE = 64;
 interface StoredPart {
@@ -184,16 +185,6 @@ export function createPartsView(store: PartStore): readonly StructuredToolPart[]
       return false;
     },
   });
-}
-
-function arrayIndex(property: string): number | undefined {
-  const index = Number(property);
-  return Number.isSafeInteger(index) &&
-    index >= 0 &&
-    index < 4_294_967_295 &&
-    String(index) === property
-    ? index
-    : undefined;
 }
 
 function storedPart(slot: number, part: StructuredToolPart): StoredPart {

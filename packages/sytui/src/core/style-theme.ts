@@ -27,6 +27,9 @@ import {
   validateThemeTokenName,
   validateTheme,
 } from "./style-validation.ts";
+import { isRecord } from "../runtime/guards.ts";
+import { toHex } from "./tailwind-colors.ts";
+import { xtermColor } from "./style-contrast.ts";
 
 export const DEFAULT_THEME: StyleTheme & {
   readonly tokens: Readonly<
@@ -174,9 +177,6 @@ const ANSI16_PALETTE: Readonly<
 const ANSI16_NAMES: readonly Ansi16ColorName[] = Object.keys(ANSI16_PALETTE).filter(
   (name): name is Ansi16ColorName => name in ANSI16_PALETTE,
 );
-const XTERM_CUBE_LEVELS = [0, 95, 135, 175, 215, 255] as const;
-const XTERM_GRAYSCALE_START = 8;
-const XTERM_GRAYSCALE_STEP = 10;
 
 /** The immutable environment used by the renderer after boundary validation. */
 export interface ResolvedStyleEnvironment {
@@ -306,27 +306,6 @@ function nearestAnsi256Index(
   return closest;
 }
 
-function xtermColor(
-  index: number,
-): Readonly<{ readonly red: number; readonly green: number; readonly blue: number }> {
-  if (index < 16) {
-    const name = ANSI16_NAMES[index];
-    if (name !== undefined) return ANSI16_PALETTE[name];
-  }
-  if (index < 232) {
-    const cubeIndex = index - 16;
-    const red = XTERM_CUBE_LEVELS[Math.floor(cubeIndex / 36)];
-    const green = XTERM_CUBE_LEVELS[Math.floor((cubeIndex % 36) / 6)];
-    const blue = XTERM_CUBE_LEVELS[cubeIndex % 6];
-    if (red !== undefined && green !== undefined && blue !== undefined) {
-      return Object.freeze({ red, green, blue });
-    }
-  }
-  const gray =
-    XTERM_GRAYSCALE_START + (Math.max(232, Math.min(index, 255)) - 232) * XTERM_GRAYSCALE_STEP;
-  return Object.freeze({ red: gray, green: gray, blue: gray });
-}
-
 function colorDistance(
   left: Readonly<{ readonly red: number; readonly green: number; readonly blue: number }>,
   right: Readonly<{ readonly red: number; readonly green: number; readonly blue: number }>,
@@ -335,10 +314,6 @@ function colorDistance(
   const green = left.green - right.green;
   const blue = left.blue - right.blue;
   return red * red + green * green + blue * blue;
-}
-
-function toHex(value: number): string {
-  return value.toString(16).padStart(2, "0");
 }
 
 /** Resolve one authored paint value against the active theme. */
@@ -554,10 +529,6 @@ function canonicalJson(value: unknown): string {
       .join(",")}}`;
   }
   return "null";
-}
-
-function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function freezeGlyphs(

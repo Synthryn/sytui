@@ -6,6 +6,7 @@ import { createRequire } from "node:module";
 import { basename, dirname, extname, join, resolve as resolvePath } from "node:path";
 import { pathToFileURL } from "node:url";
 import { processEnvironment } from "./env/env.ts";
+import { isRecord } from "./runtime/guards.ts";
 
 const DEV_USAGE =
   "usage: sytui dev <entry> [--watch <path>]... [-- <app arguments>]\n" +
@@ -123,10 +124,6 @@ function buildFailureText(cause: unknown): string {
       .join("; ");
   }
   return String(cause);
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
 }
 
 function isText(value: unknown): value is { readonly text: string } {

@@ -51,7 +51,6 @@ import {
 import { TerminalSession } from "./session.ts";
 import {
   factoryError,
-  isRecord,
   rejectStandaloneAssemblyOverrides,
   validateAdvancedAssembly,
   resolveProfile,
@@ -59,6 +58,7 @@ import {
 import type { PlatformEncoderProfile } from "./platform-profile.ts";
 import type { ExternalOutputMode, ScreenMode, TerminalScreenOptions } from "./screen.ts";
 import type { NativeTerminalObservation } from "./native-public-types.ts";
+import { isRecord } from "../runtime/guards.ts";
 
 /** Public source/facade options retain one explicit session witness. */
 export interface TerminalAppFactoryOptions<State, Root> extends TerminalAppFacadeOptions<

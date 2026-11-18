@@ -25,6 +25,7 @@ import type {
   InteractionError,
   InteractionResult,
 } from "../core/interaction-shared.ts";
+import { success, failure } from "../runtime/result.ts";
 
 const HANDLER_CAUSES = new WeakMap<InteractionError, unknown>();
 
@@ -516,14 +517,6 @@ function asyncHandlerError(operation: string): InteractionError {
     severity: "error" as const,
     redacted: true as const,
   });
-}
-
-function success<Value>(value: Value): InteractionResult<Value> {
-  return Object.freeze({ ok: true as const, value });
-}
-
-function failure<Value>(error: InteractionError): InteractionResult<Value> {
-  return Object.freeze({ ok: false as const, error });
 }
 
 export type InputInteractionHandlerResult = boolean | void;

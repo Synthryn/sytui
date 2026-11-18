@@ -1,4 +1,4 @@
-import type { TreeControllerItem } from "./tree.ts";
+import { findItem, type TreeControllerItem } from "./tree.ts";
 
 export interface LocatedItem {
   readonly item: TreeControllerItem;
@@ -11,20 +11,6 @@ export interface RemovedItem {
   readonly removed: TreeControllerItem | undefined;
   readonly parentId: string | null;
   readonly index: number;
-}
-
-export function findItem(
-  items: readonly TreeControllerItem[],
-  id: string,
-): TreeControllerItem | undefined {
-  for (const item of items) {
-    if (item.id === id) return item;
-    if (item.children !== undefined) {
-      const found = findItem(item.children, id);
-      if (found !== undefined) return found;
-    }
-  }
-  return undefined;
 }
 
 export function isValidDropTarget(items: readonly TreeControllerItem[], targetId: string): boolean {

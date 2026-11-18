@@ -11,6 +11,7 @@ import {
   type NodeId,
   type StoredCommand,
 } from "./interaction-shared.ts";
+import { allowedInCommandContext } from "./interaction-commands-validation.ts";
 
 interface CommandLegendRoute {
   readonly signature: string;
@@ -116,7 +117,7 @@ function formatKeySignatureToken(token: string): string {
   return [...modifiers, label].join("+");
 }
 
-function formatPointerSignature(signature: string): string {
+export function formatPointerSignature(signature: string): string {
   if (typeof signature !== "string" || signature.length === 0 || signature.length > 256) {
     return "pointer input";
   }
@@ -327,31 +328,4 @@ function commandIsActive(definition: CommandDefinition, context: CommandContext)
     }
   }
   return true;
-}
-
-function allowedInCommandContext(definition: CommandDefinition, context: CommandContext): boolean {
-  return allowedInModal(definition, context) && allowedInFocusScope(definition, context);
-}
-
-function allowedInFocusScope(definition: CommandDefinition, context: CommandContext): boolean {
-  if (definition.focusScopeId === undefined) return true;
-  const activeScope = context.focusScopeId ?? context.modalScopeId;
-  return activeScope === definition.focusScopeId;
-}
-
-function allowedInModal(definition: CommandDefinition, context: CommandContext): boolean {
-  if (context.modalScopeId === null) return true;
-  if (definition.source === "host-safety" || definition.source === "modal-scope") return true;
-  if (
-    context.inputRoute === "pointer" &&
-    definition.targetId !== undefined &&
-    definition.targetId !== null
-  ) {
-    return true;
-  }
-  return (
-    definition.targetId !== undefined &&
-    definition.targetId !== null &&
-    definition.targetId === context.focusedNodeId
-  );
 }

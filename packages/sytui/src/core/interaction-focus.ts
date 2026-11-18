@@ -2,8 +2,6 @@ import { validateFocusScopeReplacement } from "./interaction-reconciliation.ts";
 import {
   decimalId,
   errorRecord,
-  failure,
-  success,
   validIdentifier,
   type InteractionError,
   type InteractionResult,
@@ -12,6 +10,7 @@ import {
   MAX_INTERACTION_TARGETS,
   type NodeId,
 } from "./interaction-shared.ts";
+import { success, failure } from "../runtime/result.ts";
 
 export type FocusDirection = "down" | "left" | "next" | "previous" | "right" | "up";
 

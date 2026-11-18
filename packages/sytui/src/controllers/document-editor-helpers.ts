@@ -1,20 +1,20 @@
 import {
-  MAX_DOCUMENT_LENGTH,
   MAX_DOCUMENT_WINDOW_LENGTH,
   documentError,
   describeDocumentCause,
-  failure,
-  success,
   type DocumentLine,
   type DocumentLineRange,
   type DocumentReadOptions,
   type DocumentResult,
   type DocumentRange,
   type DocumentVersion,
+  isNonNegativeBigint,
+  checkedRange,
 } from "./document-source.ts";
 import type { DocumentEdit, DocumentEditBatch } from "./document-editor.ts";
 import { graphemeBoundaries } from "./text-input-graphemes.ts";
 import { omitUndefined } from "../runtime/optional.ts";
+import { success, failure } from "../runtime/result.ts";
 
 const TEXT_ENCODER = new TextEncoder();
 const MIN_GRAPHEME_CONTEXT_LENGTH = 64;
@@ -560,117 +560,10 @@ export function normalizeExpectation(
   return success(omitUndefined({ expectedGeneration: generation, expectedRevision: revision }));
 }
 
-export function checkedRange(
-  value: DocumentRange,
-  length: number,
-  maximum: number,
-  operation: string,
-): DocumentResult<DocumentRange> {
-  if (
-    value === null ||
-    typeof value !== "object" ||
-    !isBoundedInteger(value.start, 0, length) ||
-    !isBoundedInteger(value.end, 0, length)
-  ) {
-    return failure(
-      documentError(
-        "invalid-input",
-        operation,
-        [`a range within [0, ${length}]`],
-        ["invalid range"],
-        "use integer UTF-16 offsets within the document",
-      ),
-    );
-  }
-  if (value.end < value.start) {
-    return failure(
-      documentError(
-        "invalid-input",
-        operation,
-        ["a non-inverted range"],
-        [`${String(value.start)}..${String(value.end)}`],
-        "set end greater than or equal to start",
-      ),
-    );
-  }
-  if (value.end - value.start > maximum) {
-    return failure(
-      documentError(
-        "limit-exceeded",
-        operation,
-        [`a range no longer than ${maximum}`],
-        [String(value.end - value.start)],
-        "request a smaller virtual range window",
-      ),
-    );
-  }
-  return success({ start: value.start, end: value.end });
-}
-
-export function checkedLineRange(
-  value: DocumentLineRange,
-  lineCount: number | undefined,
-  maximum: number,
-  operation: string,
-): DocumentResult<DocumentLineRange> {
-  const upper = lineCount ?? MAX_DOCUMENT_LENGTH + 1;
-  if (
-    value === null ||
-    typeof value !== "object" ||
-    !isBoundedInteger(value.start, 0, upper) ||
-    !isBoundedInteger(value.end, 0, upper)
-  ) {
-    return failure(
-      documentError(
-        "invalid-input",
-        operation,
-        [
-          lineCount === undefined
-            ? "bounded line indexes"
-            : `line indexes within [0, ${lineCount}]`,
-        ],
-        ["invalid line range"],
-        "use integer line indexes within the document",
-      ),
-    );
-  }
-  if (value.end < value.start) {
-    return failure(
-      documentError(
-        "invalid-input",
-        operation,
-        ["a non-inverted line range"],
-        [`${String(value.start)}..${String(value.end)}`],
-        "set end greater than or equal to start",
-      ),
-    );
-  }
-  if (value.end - value.start > maximum) {
-    return failure(
-      documentError(
-        "limit-exceeded",
-        operation,
-        [`at most ${maximum} lines`],
-        [String(value.end - value.start)],
-        "request a smaller virtual line window",
-      ),
-    );
-  }
-  return success({ start: value.start, end: value.end });
-}
-
 function isDocumentVersionLike(
   value: DocumentReadOptions | Partial<DocumentVersion>,
 ): value is Partial<DocumentVersion> {
   return "generation" in value || "revision" in value;
-}
-
-function isBoundedInteger(value: number, minimum: number, maximum: number): boolean {
-  return Number.isSafeInteger(value) && value >= minimum && value <= maximum;
-}
-
-function isNonNegativeBigint(value: bigint): boolean {
-  return value >= 0n;
 }
 
 function isWellFormedText(text: string): boolean {

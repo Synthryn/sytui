@@ -1,3 +1,4 @@
+import { isObjectLike } from "../core/custom-surface-authority.ts";
 interface NativeCustomSurfacePoint {
   readonly column: number;
   readonly row: number;
@@ -127,8 +128,4 @@ export function nativeCustomSurfaceReceiptOperation(
   | undefined {
   if (!isObjectLike(value)) return undefined;
   return NATIVE_CUSTOM_SURFACE_RECEIPT_OPERATIONS.get(value);
-}
-
-function isObjectLike(value: unknown): value is object {
-  return value !== null && (typeof value === "object" || typeof value === "function");
 }

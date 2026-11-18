@@ -26,7 +26,9 @@ import {
   type AccessibilityNativeHostResult,
   type AccessibilityNativeHostSnapshotMessage,
   type AccessibilityNativeHostTransport,
+  isAccessibilityContractRevision,
 } from "./accessibility-host.ts";
+import { failure } from "../runtime/result.ts";
 
 /** The host-neutral wire envelope used by the optional line transport. */
 export const ACCESSIBILITY_LINE_PROTOCOL = "sytui.accessibility" as const;
@@ -273,7 +275,7 @@ function receiveLineTransport(
   encoder: TextEncoder,
 ): AccessibilityNativeHostResult<AccessibilityLineInput> {
   if (state.closed)
-    return hostFailure(new AccessibilityNativeHostError("SYTUI_ACCESSIBILITY_HOST_CLOSED"));
+    return failure(new AccessibilityNativeHostError("SYTUI_ACCESSIBILITY_HOST_CLOSED"));
   const text = decodeCompleteLine(line, decoder, encoder, normalized.limits);
   if (!text.ok) return text;
   return decodeAccessibilityLine(
@@ -299,11 +301,7 @@ function feedLineTransport(
 ): Promise<readonly AccessibilityNativeHostResult<AccessibilityLineInput>[]> {
   if (state.closed) {
     return Promise.resolve(
-      Object.freeze([
-        hostFailure<AccessibilityLineInput>(
-          new AccessibilityNativeHostError("SYTUI_ACCESSIBILITY_HOST_CLOSED"),
-        ),
-      ]),
+      Object.freeze([failure(new AccessibilityNativeHostError("SYTUI_ACCESSIBILITY_HOST_CLOSED"))]),
     );
   }
   const decodedChunk = decodeChunk(
@@ -326,9 +324,7 @@ function feedLineTransport(
     state.bufferedBytes = 0;
     return Promise.resolve(
       Object.freeze([
-        hostFailure<AccessibilityLineInput>(
-          new AccessibilityNativeHostError("SYTUI_ACCESSIBILITY_HOST_LINE_LIMIT"),
-        ),
+        failure(new AccessibilityNativeHostError("SYTUI_ACCESSIBILITY_HOST_LINE_LIMIT")),
       ]),
     );
   }
@@ -538,18 +534,16 @@ function decodeCompleteLine(
   try {
     text = typeof line === "string" ? line : decoder.decode(line, { stream: false });
   } catch (cause: unknown) {
-    return hostFailure(
+    return failure(
       new AccessibilityNativeHostError("SYTUI_ACCESSIBILITY_HOST_PROTOCOL_MALFORMED", cause),
     );
   }
   if (text.endsWith("\r")) text = text.slice(0, -1);
   if (text.length === 0 || text.includes("\n") || text.includes("\r")) {
-    return hostFailure(
-      new AccessibilityNativeHostError("SYTUI_ACCESSIBILITY_HOST_PROTOCOL_MALFORMED"),
-    );
+    return failure(new AccessibilityNativeHostError("SYTUI_ACCESSIBILITY_HOST_PROTOCOL_MALFORMED"));
   }
   if (encoder.encode(text).byteLength > limits.maxLineBytes) {
-    return hostFailure(new AccessibilityNativeHostError("SYTUI_ACCESSIBILITY_HOST_LINE_LIMIT"));
+    return failure(new AccessibilityNativeHostError("SYTUI_ACCESSIBILITY_HOST_LINE_LIMIT"));
   }
   return contractSuccess(text);
 }
@@ -565,7 +559,7 @@ function decodeChunk(
 ): AccessibilityNativeHostResult<string> {
   const rawBytes = typeof chunk === "string" ? encoder.encode(chunk).byteLength : chunk.byteLength;
   if (rawBytes > limits.maxBufferedBytes) {
-    return hostFailure(new AccessibilityNativeHostError("SYTUI_ACCESSIBILITY_HOST_LINE_LIMIT"));
+    return failure(new AccessibilityNativeHostError("SYTUI_ACCESSIBILITY_HOST_LINE_LIMIT"));
   }
   try {
     if (typeof chunk === "string") {
@@ -578,7 +572,7 @@ function decodeChunk(
     markByteMode();
     return contractSuccess(decoder.decode(chunk, { stream: true }));
   } catch (cause: unknown) {
-    return hostFailure(
+    return failure(
       new AccessibilityNativeHostError("SYTUI_ACCESSIBILITY_HOST_PROTOCOL_MALFORMED", cause),
     );
   }
@@ -609,7 +603,7 @@ function decodeAccessibilityLine(
       !hello.value.accessibilityContractRevisions.includes(normalized.accessibilityContractRevision)
     ) {
       rejectNegotiation("rejected");
-      return hostFailure(
+      return failure(
         new AccessibilityNativeHostError("SYTUI_ACCESSIBILITY_HOST_CONTRACT_UNSUPPORTED"),
       );
     }
@@ -617,7 +611,7 @@ function decodeAccessibilityLine(
     return contractSuccess(Object.freeze({ kind: "hello" as const, hello: hello.value }));
   }
   if (negotiation !== "accepted") {
-    return hostFailure(
+    return failure(
       new AccessibilityNativeHostError("SYTUI_ACCESSIBILITY_HOST_NEGOTIATION_REQUIRED"),
     );
   }
@@ -723,7 +717,7 @@ function dispatchLineInput(
 }
 
 function lineProtocolFailure(cause?: unknown): AccessibilityNativeHostResult<never> {
-  return hostFailure(
+  return failure(
     new AccessibilityNativeHostError("SYTUI_ACCESSIBILITY_HOST_PROTOCOL_MALFORMED", cause),
   );
 }
@@ -761,16 +755,4 @@ function isHello(
   value: AccessibilityLineHello | AccessibilityNativeHostSnapshotMessage,
 ): value is AccessibilityLineHello {
   return value.kind === "hello";
-}
-
-function hostFailure<Value>(
-  error: AccessibilityNativeHostError,
-): AccessibilityNativeHostResult<Value> {
-  return Object.freeze({ ok: false as const, error });
-}
-
-function isAccessibilityContractRevision(
-  value: unknown,
-): value is AccessibilityNativeHostContractRevision {
-  return value === ACCESSIBILITY_REVISION;
 }

@@ -8,6 +8,7 @@ import type {
   NativeFrameLayoutObservation,
   NativeFrameProducerInspection,
 } from "./native-frame-inspection-types.ts";
+import { isRecord } from "../runtime/guards.ts";
 
 type Invalid = (message: string, artifactPath: string) => Error;
 type Rec = Readonly<Record<string, unknown>>;
@@ -33,10 +34,6 @@ export class NativeFrameInspectionInputError extends Error {
   }
 }
 
-function isRec(value: unknown): value is Rec {
-  return value !== null && typeof value === "object" && !Array.isArray(value);
-}
-
 function isId(value: unknown, allowZero: boolean): value is string {
   return (
     typeof value === "string" &&
@@ -57,7 +54,7 @@ function canonicalId(value: unknown, label: string, allowZero: boolean): string 
 
 /** Validate and freeze a read query before it reaches the binding. */
 export function nativeFrameInspectionQuery(query: unknown): NativeFrameInspectionQuery {
-  if (!isRec(query)) {
+  if (!isRecord(query)) {
     throw new NativeFrameInspectionInputError("frame inspection query must be an object");
   }
   return Object.freeze({
@@ -94,7 +91,7 @@ class Reader {
   }
 
   record(value: unknown, what: string): Rec {
-    if (!isRec(value)) return this.fail(`an invalid native frame inspection ${what}`);
+    if (!isRecord(value)) return this.fail(`an invalid native frame inspection ${what}`);
     return value;
   }
 

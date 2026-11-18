@@ -15,6 +15,7 @@ import {
   type STYLE_EXTENSION_CONTRACT_ID,
   type STYLE_REGISTRY_CONTRACT_ID,
 } from "./style-registry-constants.ts";
+import { isRecord } from "../runtime/guards.ts";
 
 export {
   CURRENT_STYLE_CATALOG_REVISION,
@@ -385,10 +386,6 @@ export function createStyleRegistry(
   };
   const registry: StyleRegistry = { register };
   return freeze(registry);
-}
-
-function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
-  return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
 function nativeRegistrationInput(

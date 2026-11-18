@@ -10,8 +10,8 @@ import {
   discardPendingNativeCommit,
   shouldAdmitNativeCommit,
 } from "./native-facade-root-support.ts";
-import { isNativeUint8Array } from "./native-safe.ts";
 import type { NativeRootCommit } from "./native-root.ts";
+import { isNativeUint8Array } from "./native-safe.ts";
 
 /** Live scene identity used to fence native work that crosses an await. */
 export interface NativeFacadeCommitAuthority {

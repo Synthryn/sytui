@@ -10,14 +10,9 @@ import type {
 import type { NativeSessionReceiverGuard } from "./native-loaded-session.ts";
 import type { NativeSessionHandle } from "./native-public-types.ts";
 import type { NativeSessionValue } from "./native-session-types.ts";
+import { isFunction } from "../runtime/guards.ts";
 
 type NativeArtifactFailure = (message: string, artifactPath: string) => Error;
-
-type NativeMethod = (...args: readonly unknown[]) => unknown;
-
-function isMethod(value: unknown): value is NativeMethod {
-  return typeof value === "function";
-}
 
 /**
  * Adapt the optional arm/read exports. Callers are validated before the
@@ -32,7 +27,7 @@ export function nativeOptionalFrameInspectionMethods(
   const enable = value.enableFrameInspection;
   const read = value.readFrameInspection;
   return {
-    ...(isMethod(enable)
+    ...(isFunction(enable)
       ? {
           enableFrameInspection: function (this: unknown, enabled: boolean): void {
             receiverGuard(this);
@@ -40,7 +35,7 @@ export function nativeOptionalFrameInspectionMethods(
           },
         }
       : {}),
-    ...(isMethod(read)
+    ...(isFunction(read)
       ? {
           readFrameInspection: function (
             this: unknown,

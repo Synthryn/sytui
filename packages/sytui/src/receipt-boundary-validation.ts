@@ -1,3 +1,4 @@
+import { isRecord } from "./runtime/guards.ts";
 const MAX_PUBLIC_RECEIPT_ITEMS = 65_536;
 export const MAX_PUBLIC_ARGUMENTS = 1_024;
 export const MAX_PUBLIC_STRING_LENGTH = 1_048_576;
@@ -173,8 +174,4 @@ export function nullableTimestamp(value: unknown, label: string): number | null 
   if (typeof value !== "number" || !Number.isFinite(value) || value < 0)
     throw new TypeError(`invalid ${label}`);
   return value;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
 }

@@ -7,16 +7,13 @@ import {
   type NativeArtifactErrorCode,
 } from "./native-artifact.ts";
 import { NATIVE_PROVENANCE_SCHEMA, type ProvenanceRecord } from "./native-provenance.ts";
+import { isRecord } from "../runtime/guards.ts";
 
 type NativeArtifactFailure = (
   code: NativeArtifactErrorCode,
   message: string,
   artifactPath?: string,
 ) => Error;
-
-function isRecord(value: unknown): value is ProvenanceRecord {
-  return value !== null && typeof value === "object" && !Array.isArray(value);
-}
 
 export function readNativeProvenanceRecord(
   path: string,

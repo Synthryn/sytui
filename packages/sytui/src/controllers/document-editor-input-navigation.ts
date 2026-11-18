@@ -1,7 +1,5 @@
 import {
   documentError,
-  failure,
-  success,
   type DocumentError,
   type DocumentRange,
   type DocumentResult,
@@ -23,6 +21,7 @@ import {
   lineCellColumn,
   type TextInputWordPolicy,
 } from "./text-input-navigation.ts";
+import { success, failure } from "../runtime/result.ts";
 
 const MAX_DOCUMENT_INPUT_NAVIGATION_WINDOW = 65_536;
 

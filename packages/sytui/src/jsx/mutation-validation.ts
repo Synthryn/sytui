@@ -5,6 +5,7 @@ import { validateCustomPaintNode } from "./custom-paint-slice.ts";
 import { validatePropertyValue } from "./mutation-value-slice.ts";
 import { validateStyleParameterId, validateStyleParameterValue } from "./style-parameter-slice.ts";
 import type { SliceHandle, SliceMutation } from "./mutation-slice.ts";
+import { assertU64, assertU32 } from "./slice-io.ts";
 
 export function validateMutationOperation(operation: SliceMutation): void {
   if (isStyleFamily(operation)) {
@@ -153,16 +154,4 @@ function validateText(text: string): Uint8Array {
     throw new SliceMutationError("batch-limit", "text exceeds its byte limit");
   }
   return bytes;
-}
-
-function assertU64(value: bigint, label: string): void {
-  if (typeof value !== "bigint" || value <= 0n || value > (1n << 64n) - 1n) {
-    throw new SliceMutationError("invalid-identifier", `${label} must be a non-zero uint64`);
-  }
-}
-
-function assertU32(value: number, label: string): void {
-  if (!Number.isSafeInteger(value) || value < 0 || value > 0xffff_ffff) {
-    throw new SliceMutationError("invalid-value", `${label} must be a uint32`);
-  }
 }

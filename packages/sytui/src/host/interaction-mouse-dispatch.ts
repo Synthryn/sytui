@@ -13,7 +13,7 @@ import {
   type InputInteractionLifecycle,
 } from "./interaction-handlers.ts";
 import { ASYNC_INTERACTION_ABORTED } from "./interaction-lifecycle.ts";
-import { dispatchPointerCommand, failure, success } from "./interaction-dispatch-support.ts";
+import { dispatchPointerCommand } from "./interaction-dispatch-support.ts";
 import {
   HOVER_ABORTED,
   hoverMotionQueues,
@@ -38,6 +38,7 @@ import {
 import { needsPointerCommand } from "./interaction-pointer-state.ts";
 import { hoverTarget, validateMouseEvent } from "./interaction-mouse-validation.ts";
 import { prepareMouseEvent, prepareMouseEventAsync } from "./interaction-mouse-normalization.ts";
+import { success, failure } from "../runtime/result.ts";
 
 export function dispatchMouseEvent<Receipt>(
   options: MouseDispatchOptions<Receipt>,

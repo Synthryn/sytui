@@ -21,7 +21,7 @@ import type { FrameSource } from "./host-source.ts";
 import type { NativeRootCommit, NativeRootCommitSource } from "./native-root.ts";
 import type { NativeInputIngressHost } from "./native-facade-options.ts";
 import type { NativeFacadeInputCallbacks } from "./native-facade-input-callbacks.ts";
-import { nativeError, type NativeOutputHandler } from "./native-output-boundary.ts";
+import { type NativeOutputHandler } from "./native-output-boundary.ts";
 import {
   createNativeFacadeCommitAdmission,
   type NativeFacadeCommitAuthority,
@@ -49,6 +49,7 @@ import { isStaleGenerationRefusal } from "./host/native-stale-generation.ts";
 import type { nativeOutputContext } from "./native-facade-context.ts";
 import type { NativeFacadeOutputQueue } from "./native-facade-output-queue.ts";
 import { omitUndefinedFor } from "./runtime/optional.ts";
+import { nativeFailure } from "./native-safe.ts";
 
 type NativeFacadeSource = NativeOrchestratorSource;
 type NativeMouseModeLeaseOutcome =
@@ -325,7 +326,7 @@ export async function startNativeFacade<State>(
         cause: cleanupError,
       });
     }
-    throw nativeError(error);
+    throw nativeFailure(error);
   }
 }
 

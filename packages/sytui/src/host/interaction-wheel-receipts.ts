@@ -7,7 +7,7 @@ import {
   invokeInputSync,
   type InputInteractionLifecycle,
 } from "./interaction-handlers.ts";
-import { failure } from "./interaction-dispatch-support.ts";
+import { failure } from "../runtime/result.ts";
 
 /**
  * A burst the native route dispatches as its first event. The host dispatches the summed delta

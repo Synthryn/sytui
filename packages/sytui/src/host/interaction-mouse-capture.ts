@@ -7,7 +7,7 @@ import type {
 import type { PointerOutcome } from "../core/interaction-pointer.ts";
 import type { InputMouseEvent } from "./input-types.ts";
 import { invokeCommandAsync, invokeCommandSync } from "./interaction-handlers.ts";
-import { failure, success, dispatchPointerCommand } from "./interaction-dispatch-support.ts";
+import { dispatchPointerCommand } from "./interaction-dispatch-support.ts";
 import {
   hoverMotionQueues,
   hoverOwners,
@@ -20,6 +20,7 @@ import {
   hasMousePointerRoute,
   inputMouseButtonValue,
 } from "./interaction-mouse-utils.ts";
+import { success, failure } from "../runtime/result.ts";
 
 export function captureDragPointer<Receipt>(
   options: MouseDispatchOptions<Receipt>,

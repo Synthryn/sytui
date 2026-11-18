@@ -1,4 +1,5 @@
 import { isSytuiError, type SytuiError } from "./errors.ts";
+import { isRecord } from "./runtime/guards.ts";
 
 /** Keep local failure reports useful without turning them into stack traces. */
 export const MAX_LOCAL_FAILURE_DIAGNOSTIC_BYTES = 1_024;
@@ -276,8 +277,4 @@ function isCategory(value: unknown): value is SytuiFailureDiagnosticCategory {
     value === "theme" ||
     value === "unknown"
   );
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
 }

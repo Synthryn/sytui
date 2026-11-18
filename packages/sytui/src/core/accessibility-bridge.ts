@@ -17,6 +17,7 @@ import {
 } from "../spec/index.ts";
 
 import { createAccessibilitySnapshot, type AccessibilityProjectionInput } from "./accessibility.ts";
+import { isCanonicalUint64 } from "../runtime/guards.ts";
 
 const UINT64_MAX = 18_446_744_073_709_551_615n;
 
@@ -488,11 +489,6 @@ function isBridgeAction(value: string): value is BridgeAction["action"] {
     value === "increment" ||
     value === "set-value"
   );
-}
-
-function isCanonicalUint64(value: unknown): value is string {
-  if (typeof value !== "string" || !/^(0|[1-9][0-9]{0,19})$/u.test(value)) return false;
-  return BigInt(value) <= UINT64_MAX;
 }
 
 function isProjectionIdentity(value: unknown): value is string {

@@ -3,14 +3,13 @@ import {
   ControllerBase,
   ControllerInputError,
   describeCause,
-  failure,
   invalidInput,
   isFiniteInteger,
-  success,
   type ControllerDispatch,
   type ControllerInput,
   type ControllerResult,
   type ControllerSnapshot,
+  validateBoolean,
 } from "./shared.ts";
 import { type TextInputController, type TextInputSnapshot } from "./text-input.ts";
 import {
@@ -20,6 +19,7 @@ import {
   MAX_EDITOR_COMPLETION_LABEL_LENGTH,
   MAX_EDITOR_REPLACEMENT_LENGTH,
 } from "./editor-tool-limits.ts";
+import { success, failure } from "../runtime/result.ts";
 
 export interface EditorCompletionItem {
   readonly id: string;
@@ -290,11 +290,6 @@ function validateCompletionLimit(value: number): number {
   if (!isFiniteInteger(value) || value < 1 || value > MAX_EDITOR_COMPLETION_ITEMS) {
     throw new ControllerInputError(`maxItems must be between 1 and ${MAX_EDITOR_COMPLETION_ITEMS}`);
   }
-  return value;
-}
-
-function validateBoolean(value: boolean, name: string): boolean {
-  if (typeof value !== "boolean") throw new ControllerInputError(`${name} must be boolean`);
   return value;
 }
 

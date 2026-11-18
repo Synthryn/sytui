@@ -1,7 +1,8 @@
-import { success, type ControllerDispatch, type ControllerResult } from "./shared.ts";
+import { type ControllerDispatch, type ControllerResult } from "./shared.ts";
 import type { TranscriptWindow } from "./transcript.ts";
 import type { TranscriptSearchResult } from "./transcript-search-matcher.ts";
 import type { TranscriptSearchSnapshot } from "./transcript-search-snapshot.ts";
+import { success } from "../runtime/result.ts";
 
 export type TranscriptActionId =
   | "transcript.search.next"

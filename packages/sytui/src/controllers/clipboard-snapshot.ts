@@ -116,10 +116,6 @@ export interface ClipboardWriteReceipt {
   readonly removedControls: number;
 }
 
-export function success<Value>(value: Value): ClipboardResult<Value> {
-  return Object.freeze({ ok: true as const, value });
-}
-
 export function clipboardFailure<Value>(
   code: ClipboardErrorCode,
   operation: ClipboardError["operation"],

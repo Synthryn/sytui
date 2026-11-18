@@ -34,7 +34,7 @@ import {
   isKeyRelease,
   keyTextReceipt,
 } from "./interaction-keyboard.ts";
-import { createCommandContext, failure, success } from "./interaction-dispatch-support.ts";
+import { createCommandContext } from "./interaction-dispatch-support.ts";
 import type {
   InputInteractionAsyncCompositionHandler,
   InputInteractionAsyncCommandHandler,
@@ -50,6 +50,7 @@ import type {
   InputInteractionTextHandler,
 } from "./interaction-host.ts";
 import { isFocusedTextInput, normalizedInputKey } from "./interaction-event-normalization.ts";
+import { success, failure } from "../runtime/result.ts";
 
 type Receipt = (
   event: InputEvent,

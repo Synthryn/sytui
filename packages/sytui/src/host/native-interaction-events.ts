@@ -1,5 +1,5 @@
 import { unreachable } from "../runtime/unreachable.ts";
-import type { InteractionError, InteractionResult } from "../core/interaction-shared.ts";
+import type { InteractionResult } from "../core/interaction-shared.ts";
 import type { InputInteractionReceipt } from "./interaction-host.ts";
 import type {
   InputControlEvent,
@@ -10,34 +10,10 @@ import type {
   InputResizeEvent,
 } from "./input-types.ts";
 import type { SemanticEvent, SemanticEventTarget } from "./event-decoder.ts";
+import { success, failure } from "../runtime/result.ts";
+import { routeError } from "./native-interaction-evidence.ts";
 
 const MAX_NATIVE_POINTER_ID = 0x7fffffff;
-
-function routeError(
-  code: InteractionError["code"],
-  operation: string,
-  expected: string,
-  received: string,
-  remedy: string,
-): InteractionError {
-  return Object.freeze({
-    code,
-    operation,
-    expected: Object.freeze([expected]),
-    received: Object.freeze([received]),
-    remedy,
-    severity: "error" as const,
-    redacted: true as const,
-  });
-}
-
-function failure<Value>(error: InteractionError): InteractionResult<Value> {
-  return Object.freeze({ ok: false as const, error });
-}
-
-function success<Value>(value: Value): InteractionResult<Value> {
-  return Object.freeze({ ok: true as const, value });
-}
 
 function pointerId(value: bigint): number {
   if (value < 0n || value > BigInt(MAX_NATIVE_POINTER_ID))

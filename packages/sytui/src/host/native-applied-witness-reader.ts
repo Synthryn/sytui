@@ -2,13 +2,10 @@ import type { NativeAppliedCommit, NativeSessionHandle } from "./native-public-t
 import type { NativeSessionValue } from "./native-session-types.ts";
 import { nativeAppliedCommit } from "./native-applied-commit.ts";
 import { nativeCellOpacityCall } from "./native-cell-opacity-error.ts";
+import { isFunction } from "../runtime/guards.ts";
 
 type NativeArtifactFailure = (message: string, artifactPath: string) => Error;
 type NativeSessionReceiverGuard = (receiver: unknown) => void;
-
-function isFunction(value: unknown): value is (...args: readonly unknown[]) => unknown {
-  return typeof value === "function";
-}
 
 /**
  * The newest drained commit witness per session. Native installs the retained witness after the

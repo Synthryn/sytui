@@ -17,6 +17,7 @@ import {
   type ContractResult,
 } from "../spec/index.ts";
 import { AccessibilityNativeHostError } from "./accessibility-host-error.ts";
+import { failure } from "../runtime/result.ts";
 
 export type AccessibilityNativeHostContractRevision = typeof ACCESSIBILITY_REVISION;
 
@@ -124,11 +125,11 @@ export class AccessibilityNativeHost {
     AccessibilityNativeHostResult<AccessibilityBridgeProjection | AccessibilityBridgeActionReceipt>
   > {
     if (this.#closed)
-      return hostFailure(new AccessibilityNativeHostError("SYTUI_ACCESSIBILITY_HOST_CLOSED"));
+      return failure(new AccessibilityNativeHostError("SYTUI_ACCESSIBILITY_HOST_CLOSED"));
     const decoded = decodeAccessibilityBridgeMessage(message);
     if (!decoded.ok) return decoded;
     if (decoded.value.kind === "snapshot") {
-      return hostFailure(
+      return failure(
         new AccessibilityNativeHostError(
           "SYTUI_ACCESSIBILITY_HOST_TRANSPORT_FAILURE",
           new Error("native host snapshot input is not accepted"),
@@ -142,7 +143,7 @@ export class AccessibilityNativeHost {
       const actionSink = this.#actionSink;
       if (actionSink !== undefined) {
         if (this.#pendingActions >= MAX_PENDING_ACTIONS) {
-          return hostFailure(
+          return failure(
             new AccessibilityNativeHostError(
               "SYTUI_ACCESSIBILITY_HOST_TRANSPORT_FAILURE",
               new Error("optional accessibility host action queue is full"),
@@ -161,10 +162,10 @@ export class AccessibilityNativeHost {
             }),
           );
           if (actionOutcome.kind === "closed" || this.#closed || epoch !== this.#operationEpoch) {
-            return hostFailure(new AccessibilityNativeHostError("SYTUI_ACCESSIBILITY_HOST_CLOSED"));
+            return failure(new AccessibilityNativeHostError("SYTUI_ACCESSIBILITY_HOST_CLOSED"));
           }
           if (actionOutcome.kind === "failed") {
-            return hostFailure(
+            return failure(
               actionOutcome.cause instanceof AccessibilityNativeHostError
                 ? actionOutcome.cause
                 : new AccessibilityNativeHostError(
@@ -192,14 +193,14 @@ export class AccessibilityNativeHost {
     for (const pending of this.#sendQueue) {
       this.settleSend(
         pending,
-        hostFailure(new AccessibilityNativeHostError("SYTUI_ACCESSIBILITY_HOST_CLOSED")),
+        failure(new AccessibilityNativeHostError("SYTUI_ACCESSIBILITY_HOST_CLOSED")),
       );
     }
     this.#sendQueue.length = 0;
     if (this.#sendInFlight !== null) {
       this.settleSend(
         this.#sendInFlight,
-        hostFailure(new AccessibilityNativeHostError("SYTUI_ACCESSIBILITY_HOST_CLOSED")),
+        failure(new AccessibilityNativeHostError("SYTUI_ACCESSIBILITY_HOST_CLOSED")),
       );
     }
     if (this.#transport.close === undefined) return;
@@ -215,13 +216,13 @@ export class AccessibilityNativeHost {
   ): Promise<AccessibilityNativeHostResult<AccessibilityBridgeProjection>> {
     if (this.#closed) {
       return Promise.resolve(
-        hostFailure(new AccessibilityNativeHostError("SYTUI_ACCESSIBILITY_HOST_CLOSED")),
+        failure(new AccessibilityNativeHostError("SYTUI_ACCESSIBILITY_HOST_CLOSED")),
       );
     }
     const messageResult = makeSnapshotMessage(projection);
     if (!messageResult.ok) {
       return Promise.resolve(
-        hostFailure(
+        failure(
           new AccessibilityNativeHostError(
             "SYTUI_ACCESSIBILITY_HOST_CONTRACT_UNSUPPORTED",
             messageResult.error,
@@ -232,7 +233,7 @@ export class AccessibilityNativeHost {
     const message = messageResult.value;
     if (this.#sendQueue.length + (this.#sendInFlight === null ? 0 : 1) >= MAX_PENDING_SENDS) {
       return Promise.resolve(
-        hostFailure(
+        failure(
           new AccessibilityNativeHostError(
             "SYTUI_ACCESSIBILITY_HOST_TRANSPORT_FAILURE",
             new Error("optional accessibility host send queue is full"),
@@ -267,7 +268,7 @@ export class AccessibilityNativeHost {
       if (this.#closed || pending.epoch !== this.#operationEpoch) {
         this.settleSend(
           pending,
-          hostFailure(new AccessibilityNativeHostError("SYTUI_ACCESSIBILITY_HOST_CLOSED")),
+          failure(new AccessibilityNativeHostError("SYTUI_ACCESSIBILITY_HOST_CLOSED")),
         );
       } else {
         this.settleSend(pending, contractSuccess(pending.projection));
@@ -275,7 +276,7 @@ export class AccessibilityNativeHost {
     } catch (cause: unknown) {
       this.settleSend(
         pending,
-        hostFailure(
+        failure(
           cause instanceof AccessibilityNativeHostError
             ? cause
             : new AccessibilityNativeHostError("SYTUI_ACCESSIBILITY_HOST_TRANSPORT_FAILURE", cause),
@@ -556,7 +557,7 @@ function invalidTransport(
   return Object.freeze({ ok: false as const, cause });
 }
 
-function isAccessibilityContractRevision(
+export function isAccessibilityContractRevision(
   value: unknown,
 ): value is AccessibilityNativeHostContractRevision {
   return value === ACCESSIBILITY_REVISION;
@@ -600,10 +601,4 @@ function readDataProperty(value: object, key: string): DataPropertyResult {
 
 function isTransportCallable(value: unknown): value is TransportCallable {
   return typeof value === "function";
-}
-
-function hostFailure<Value>(
-  error: AccessibilityNativeHostError,
-): AccessibilityNativeHostResult<Value> {
-  return Object.freeze({ ok: false as const, error });
 }

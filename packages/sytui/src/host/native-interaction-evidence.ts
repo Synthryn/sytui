@@ -11,6 +11,7 @@ import {
   artifactTarget,
   validateNativeModalGeometry,
 } from "./native-modal-scope.ts";
+import { success, failure } from "../runtime/result.ts";
 
 const MAX_UINT64 = (1n << 64n) - 1n;
 const MAX_NATIVE_EVIDENCE_RECORDS = 65_536;
@@ -273,7 +274,7 @@ function nativeTarget(value: NativeInteractionTarget, label: string): CheckedTar
   return checked;
 }
 
-function routeError(
+export function routeError(
   code: InteractionError["code"],
   operation: string,
   expected: string,
@@ -289,14 +290,6 @@ function routeError(
     severity: "error" as const,
     redacted: true as const,
   });
-}
-
-function failure<Value>(error: InteractionError): InteractionResult<Value> {
-  return Object.freeze({ ok: false as const, error });
-}
-
-function success<Value>(value: Value): InteractionResult<Value> {
-  return Object.freeze({ ok: true as const, value });
 }
 
 function identityKey(target: NativeInteractionTarget): string {
@@ -337,7 +330,7 @@ export function matchingArtifactRegion(
   return index.get(target.node)?.get(owner.node);
 }
 
-function targetError(
+export function targetError(
   operation: string,
   expected: string,
   received: string,
@@ -789,5 +782,21 @@ export function validateNativeEvidence(
     expectedSession,
     sceneRevision,
     commit.value,
+  );
+}
+
+export function staleError(
+  operation: string,
+  expected: string,
+  received: string,
+): InteractionResult<never> {
+  return failure(
+    routeError(
+      "interaction-target-invalid",
+      operation,
+      expected,
+      received,
+      "discard stale native evidence or input and wait for the next committed sequence",
+    ),
   );
 }

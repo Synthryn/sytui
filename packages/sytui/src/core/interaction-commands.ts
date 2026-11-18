@@ -1,9 +1,7 @@
 import { commandAdmission, checkInteractionAdmission } from "./interaction-admission-private.ts";
 import {
   errorRecord,
-  failure,
   pointerSignature,
-  success,
   validateArguments,
   type CommandConflictDiagnostic,
   type CommandContext,
@@ -36,6 +34,7 @@ import {
   validateContextPredicate,
 } from "./interaction-commands-validation.ts";
 import { serializeCommandInvocation } from "./interaction-commands-serialization.ts";
+import { success, failure } from "../runtime/result.ts";
 
 export { keySignature, normalizeKeyStroke };
 

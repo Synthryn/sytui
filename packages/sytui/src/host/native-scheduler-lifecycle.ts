@@ -2,7 +2,7 @@ import { disposeNativeSessionWithRetry } from "./native-session-dispose.ts";
 import type { NativeSliceDrainReport } from "./native-scheduler-validation.ts";
 import type { NativeSessionHandle } from "./native.ts";
 import { isNativeError } from "../native-safe.ts";
-import { nativeFailure } from "./native-safe.ts";
+import { nativeFailure } from "../native-safe.ts";
 import type { NativeSliceSchedulerState } from "./native-scheduler-state.ts";
 
 export interface NativeSliceDisposalContext {

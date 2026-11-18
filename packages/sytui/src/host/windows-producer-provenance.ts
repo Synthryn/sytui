@@ -1,4 +1,6 @@
 import { createHash } from "node:crypto";
+import { isRecord } from "../runtime/guards.ts";
+import { compareOrdinal } from "../runtime/text.ts";
 
 export interface WindowsMsvcConfiguration {
   readonly codeSigning: Readonly<{ readonly eku: string; readonly rootSha256: readonly string[] }>;
@@ -15,10 +17,6 @@ export interface WindowsMsvcConfiguration {
 }
 
 type RecordValue = Readonly<Record<string, unknown>>;
-
-function compareOrdinal(left: string, right: string): number {
-  return left < right ? -1 : left > right ? 1 : 0;
-}
 
 function producerPaths(configuration: WindowsMsvcConfiguration): string[] {
   return [
@@ -90,8 +88,4 @@ export function validWindowsProducer(
     /^[a-f0-9]{64}$/u.test(value.sha256) &&
     value.sha256 === producerDigest(records)
   );
-}
-
-function isRecord(value: unknown): value is RecordValue {
-  return value !== null && typeof value === "object" && !Array.isArray(value);
 }

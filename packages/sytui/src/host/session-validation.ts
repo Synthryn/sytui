@@ -2,8 +2,9 @@ import type { InputEvent } from "./index.ts";
 import { ModeLeaseError } from "./mode-lease.ts";
 import { WriterError } from "./writer.ts";
 import { isNativeUint8Array } from "../native-safe.ts";
-import { nativeFailureMessage } from "./native-safe.ts";
+import { nativeFailureMessage } from "../native-safe.ts";
 import type { SessionOutput, SessionRuntime } from "./session-receipt.ts";
+import { isRecord } from "../runtime/guards.ts";
 
 export type TerminalSessionErrorCode =
   | "SYTUI_SESSION_INVALID_STATE"
@@ -88,10 +89,6 @@ function malformedOutputError(): TerminalSessionError {
     "malformed output payload",
     "provide output bytes and frame metadata with the declared types",
   );
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
 }
 
 export function hasEvent(events: readonly InputEvent[], type: InputEvent["type"]): boolean {

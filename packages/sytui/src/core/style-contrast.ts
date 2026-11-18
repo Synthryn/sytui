@@ -112,7 +112,7 @@ function linearChannel(value: number): number {
   return channel <= 0.03928 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
 }
 
-function xtermColor(
+export function xtermColor(
   index: number,
 ): Readonly<{ readonly red: number; readonly green: number; readonly blue: number }> {
   if (index < 16) {

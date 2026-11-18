@@ -17,9 +17,7 @@ import {
 import {
   errorRecord,
   describeUnknown,
-  failure,
   MAX_INTERACTION_DEPTH,
-  success,
   sourceRank,
   isKnownKeyName,
   type CommandContext,
@@ -36,6 +34,7 @@ import type {
   EventDispatcher,
   InteractionInput,
 } from "./interaction-events.ts";
+import { success, failure } from "../runtime/result.ts";
 
 export { CompositeKeyRouter } from "./interaction-composite.ts";
 export type { CompositeKeyDiagnostics, CompositeKeyInspection } from "./interaction-composite.ts";

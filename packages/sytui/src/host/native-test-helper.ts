@@ -14,7 +14,6 @@ import {
   assertRegularFile,
   digest,
   HELPER_PROTOCOL_REVISION,
-  isRecord,
   isResponse,
   NativeTestHelperError,
   readProvenance,
@@ -22,6 +21,7 @@ import {
   validateHandshake,
   type NativeTestHelperResponse,
 } from "./native-test-helper-provenance.ts";
+import { isRecord } from "../runtime/guards.ts";
 
 export type { NativeTestHelperResponse } from "./native-test-helper-provenance.ts";
 

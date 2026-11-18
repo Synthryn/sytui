@@ -1,4 +1,5 @@
 import type { SytuiInputCompositionPhase } from "./public-types.ts";
+import { optionalField, nonNegativeInteger, requiredEnum } from "./receipt-boundary-validation.ts";
 
 const MAX_COMPOSITION_TEXT_LENGTH = 1_048_576;
 
@@ -70,36 +71,9 @@ function validCompositionOffset(value: string, offset: number): boolean {
   return !(previous >= 0xd800 && previous <= 0xdbff && current >= 0xdc00 && current <= 0xdfff);
 }
 
-function optionalField(record: Record<string, unknown>, key: string): unknown {
-  return Object.hasOwn(record, key) ? record[key] : undefined;
-}
-
 function requiredString(value: unknown, label: string): string {
   if (typeof value !== "string" || value.length > MAX_COMPOSITION_TEXT_LENGTH) {
     throw new TypeError(`invalid ${label}`);
   }
   return value;
-}
-
-function nonNegativeInteger(value: unknown, label: string): number {
-  if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0) {
-    throw new TypeError(`invalid ${label}`);
-  }
-  return value;
-}
-
-function requiredEnum<Value extends string>(
-  value: unknown,
-  allowed: readonly Value[],
-  label: string,
-): Value {
-  if (!isAllowed(value, allowed)) throw new TypeError(`invalid ${label}`);
-  return value;
-}
-
-function isAllowed<Value extends string>(
-  value: unknown,
-  allowed: readonly Value[],
-): value is Value {
-  return allowed.some((candidate) => candidate === value);
 }

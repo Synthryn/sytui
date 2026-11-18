@@ -14,6 +14,7 @@ import {
   verifyManifest,
   type ContractManifest,
   type FeatureRevision,
+  hasExactKeys,
 } from "./manifest.ts";
 import { normalizeJsonValue } from "./json.ts";
 import {
@@ -22,6 +23,7 @@ import {
   revisionsMatch,
   type RevisionReference,
 } from "./revision.ts";
+import { isRecord } from "../runtime/guards.ts";
 
 const MAX_AXIS_ITEMS = 64;
 const MAX_VERSION_LENGTH = 128;
@@ -57,10 +59,6 @@ const UNKNOWN_CAPABILITY_KEYS = Object.freeze([
   "routeGeneration",
   "state",
 ]);
-
-interface UnknownObject {
-  readonly [key: string]: unknown;
-}
 
 interface PackageAxis {
   readonly packageId: string;
@@ -286,7 +284,7 @@ function parseSupport(
     return malformedNegotiation("descriptor-safe compatibility support", value, context);
   }
   const envelope = normalized.value;
-  if (!isUnknownObject(envelope) || !hasExactKeys(envelope, SUPPORT_KEYS)) {
+  if (!isRecord(envelope) || !hasExactKeys(envelope, SUPPORT_KEYS)) {
     return malformedNegotiation("closed compatibility support envelope", value, context);
   }
   const adaptersValue = envelope.adapters;
@@ -343,7 +341,7 @@ function parseRequest(
     return malformedNegotiation("descriptor-safe compatibility request", value, context);
   }
   const envelope = normalized.value;
-  if (!isUnknownObject(envelope) || !hasExactKeys(envelope, REQUEST_KEYS)) {
+  if (!isRecord(envelope) || !hasExactKeys(envelope, REQUEST_KEYS)) {
     return malformedNegotiation("closed compatibility request envelope", value, context);
   }
   const adaptersValue = envelope.adapters;
@@ -402,7 +400,7 @@ function parseRequest(
 
 function parsePackage(value: unknown): PackageAxis | null {
   if (
-    !isUnknownObject(value) ||
+    !isRecord(value) ||
     !hasExactKeys(value, PACKAGE_KEYS) ||
     !isContractIdentifier(value.packageId) ||
     typeof value.version !== "string" ||
@@ -416,7 +414,7 @@ function parsePackage(value: unknown): PackageAxis | null {
 
 function parseSpec(value: unknown): Readonly<RevisionReference & { semanticHash: string }> | null {
   if (
-    !isUnknownObject(value) ||
+    !isRecord(value) ||
     !hasExactKeys(value, SPEC_KEYS) ||
     !isContractIdentifier(value.contractId) ||
     typeof value.revision !== "string" ||
@@ -436,7 +434,7 @@ function parseRevisions(value: readonly unknown[]): readonly RevisionReference[]
   const revisions: RevisionReference[] = [];
   for (const candidate of value) {
     if (
-      !isUnknownObject(candidate) ||
+      !isRecord(candidate) ||
       !hasExactKeys(candidate, REVISION_KEYS) ||
       !isContractIdentifier(candidate.contractId) ||
       !isExactV0Revision(candidate.revision) ||
@@ -455,7 +453,7 @@ function parseFeatures(value: readonly unknown[]): readonly FeatureRevision[] | 
   const features: FeatureRevision[] = [];
   for (const candidate of value) {
     if (
-      !isUnknownObject(candidate) ||
+      !isRecord(candidate) ||
       !hasExactKeys(candidate, FEATURE_KEYS) ||
       !isContractIdentifier(candidate.featureId) ||
       !isExactV0Revision(candidate.revision) ||
@@ -481,7 +479,7 @@ function parseCapabilities(value: readonly unknown[]): readonly CapabilityEviden
   const capabilities: CapabilityEvidence[] = [];
   for (const candidate of value) {
     if (
-      !isUnknownObject(candidate) ||
+      !isRecord(candidate) ||
       !isContractIdentifier(candidate.capabilityId) ||
       !isCanonicalGeneration(candidate.routeGeneration) ||
       capabilities.some((capability) => capability.capabilityId === candidate.capabilityId)
@@ -686,15 +684,4 @@ function malformedNegotiation(
     remedy: "provide a closed bounded compatibility support and request envelope",
     context,
   });
-}
-
-function isUnknownObject(value: unknown): value is UnknownObject {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function hasExactKeys(value: UnknownObject, expected: readonly string[]): boolean {
-  return (
-    Object.keys(value).length === expected.length &&
-    expected.every((key) => Object.hasOwn(value, key))
-  );
 }

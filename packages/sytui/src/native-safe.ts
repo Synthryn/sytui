@@ -19,3 +19,12 @@ export function isNativeError(value: unknown): value is Error {
 export function nativeFailure(value: unknown, fallback = "native facade operation failed"): Error {
   return isNativeError(value) ? value : new Error(fallback, { cause: value });
 }
+
+export function nativeFailureMessage(value: unknown, fallback: string): string {
+  if (!isNativeError(value)) return fallback;
+  try {
+    return typeof value.message === "string" && value.message.length > 0 ? value.message : fallback;
+  } catch {
+    return fallback;
+  }
+}

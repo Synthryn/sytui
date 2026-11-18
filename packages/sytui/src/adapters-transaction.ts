@@ -4,10 +4,10 @@ import {
   isSafeIdentifier,
   readAbortSignalOption,
   raceWithAbort,
-  success,
   toPublicError,
 } from "./adapters-internals.ts";
 import type { SytuiAdapterResult } from "./adapters.ts";
+import { success } from "./runtime/result.ts";
 
 export interface SytuiTransactionContext {
   readonly action: string;

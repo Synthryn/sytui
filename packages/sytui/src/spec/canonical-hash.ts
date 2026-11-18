@@ -579,16 +579,16 @@ export function compareUtf16(left: string, right: string): number {
   return 0;
 }
 
-function isCanonicalArrayIndex(key: string, length: number): boolean {
+export function isCanonicalArrayIndex(key: string, length: number): boolean {
   if (!/^(0|[1-9][0-9]*)$/u.test(key)) return false;
   const index = Number(key);
   return Number.isSafeInteger(index) && index >= 0 && index < length && String(index) === key;
 }
 
-function isHighSurrogate(value: number): boolean {
+export function isHighSurrogate(value: number): boolean {
   return value >= 0xd800 && value <= 0xdbff;
 }
 
-function isLowSurrogate(value: number): boolean {
+export function isLowSurrogate(value: number): boolean {
   return value >= 0xdc00 && value <= 0xdfff;
 }

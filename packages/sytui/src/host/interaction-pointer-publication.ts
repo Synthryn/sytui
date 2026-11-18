@@ -12,6 +12,7 @@ import type { InputInteractionPublicationState } from "./interaction-publication
 import { isPointerTargetAllowed } from "./interaction-pointer-authorization.ts";
 import type { ActivePointerState } from "./interaction-pointer-state.ts";
 import { pointerTargetEnabled } from "./interaction-wheel.ts";
+import { success } from "../runtime/result.ts";
 
 export interface PointerPublicationOptions {
   readonly activePointer: ActivePointerState | null;
@@ -126,8 +127,4 @@ function finishCancellation(
 ): InteractionResult<boolean> {
   const result = cancel();
   return result.ok ? success(true) : Object.freeze({ ok: false as const, error: result.error });
-}
-
-function success<Value>(value: Value): InteractionResult<Value> {
-  return Object.freeze({ ok: true as const, value });
 }

@@ -1,9 +1,7 @@
 import {
   ControllerBase,
   ControllerInputError,
-  failure,
   invalidInput,
-  success,
   type ControllerDispatch,
   type ControllerInput,
   type ControllerResult,
@@ -18,6 +16,7 @@ import {
   normalizeApprovalRequest,
   safeTokenFactory,
 } from "./queue-validation.ts";
+import { success, failure } from "../runtime/result.ts";
 
 export type ApprovalRisk = "low" | "medium" | "high" | "critical";
 export type ApprovalDecision = "approved" | "rejected" | "deferred";

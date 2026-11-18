@@ -1,9 +1,7 @@
 import {
   ControllerInputError,
   describeCause,
-  failure,
   invalidInput,
-  success,
   type ControllerResult,
 } from "./shared.ts";
 import type { ApprovalRequest, ApprovalRisk } from "./approval.ts";
@@ -14,6 +12,7 @@ import type {
   QuestionRequest,
   QuestionRequestSnapshot,
 } from "./question.ts";
+import { success, failure } from "../runtime/result.ts";
 
 export interface ApprovalValidationLimits {
   readonly id: number;

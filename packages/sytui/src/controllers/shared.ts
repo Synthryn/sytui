@@ -1,4 +1,5 @@
 import type { KeyModifier, PointerGesture } from "../core/interaction-shared.ts";
+import { success, failure } from "../runtime/result.ts";
 
 export const MAX_CONTROLLER_ITEMS = 65_536;
 export const MAX_CONTROLLER_LISTENERS = 4_096;
@@ -132,14 +133,6 @@ export class ControllerInputError extends Error {
     super(message, options);
     this.name = "ControllerInputError";
   }
-}
-
-export function success<Value>(value: Value): ControllerResult<Value> {
-  return Object.freeze({ ok: true as const, value });
-}
-
-export function failure<Value>(error: ControllerError): ControllerResult<Value> {
-  return Object.freeze({ ok: false as const, error });
 }
 
 export function errorRecord(
@@ -313,4 +306,30 @@ export abstract class ControllerBase<
   }
 
   abstract dispatch(input: ControllerInput): ControllerResult<ControllerDispatch<State>>;
+}
+
+export function sameIds(left: readonly string[], right: readonly string[]): boolean {
+  return left.length === right.length && left.every((id, index) => id === right[index]);
+}
+
+export function validateBoolean(value: boolean, name: string): boolean {
+  if (typeof value !== "boolean") throw new ControllerInputError(`${name} must be boolean`);
+  return value;
+}
+
+export function arrayIndex(property: string): number | undefined {
+  const index = Number(property);
+  return Number.isSafeInteger(index) &&
+    index >= 0 &&
+    index < 4_294_967_295 &&
+    String(index) === property
+    ? index
+    : undefined;
+}
+
+export function validateLimit(value: number, name: string, maximum: number): number {
+  if (!isFiniteInteger(value) || value < 1 || value > maximum) {
+    throw new ControllerInputError(`${name} must be between 1 and ${maximum}`);
+  }
+  return value;
 }

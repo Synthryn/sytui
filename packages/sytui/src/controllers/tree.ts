@@ -1,13 +1,12 @@
 import {
   ControllerBase,
   ControllerInputError,
-  failure,
   invalidInput,
-  success,
   type ControllerDispatch,
   type ControllerInput,
   type ControllerResult,
   type ControllerSnapshot,
+  sameIds,
 } from "./shared.ts";
 import {
   adjacentEnabled,
@@ -29,6 +28,7 @@ import {
   type TreeCommand,
   type TreeMutation,
 } from "./tree-model.ts";
+import { success, failure } from "../runtime/result.ts";
 
 export type TreeLoadState = "ready" | "unloaded" | "loading" | "error";
 
@@ -581,7 +581,7 @@ function retainedSelectedIds(
   return selectedIdsFromItems(items);
 }
 
-function findItem(
+export function findItem(
   items: readonly TreeControllerItem[],
   id: string,
 ): TreeControllerItem | undefined {
@@ -593,10 +593,6 @@ function findItem(
     }
   }
   return undefined;
-}
-
-function sameIds(left: readonly string[], right: readonly string[]): boolean {
-  return left.length === right.length && left.every((id, index) => id === right[index]);
 }
 
 function isSelectedIdList(value: unknown): value is readonly string[] {

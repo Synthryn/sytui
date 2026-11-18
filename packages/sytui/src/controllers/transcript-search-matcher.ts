@@ -1,12 +1,13 @@
 import {
   ControllerInputError,
-  failure,
   invalidInput,
   isFiniteInteger,
-  success,
   type ControllerResult,
 } from "./shared.ts";
 import type { TranscriptEntry, TranscriptKey } from "./transcript.ts";
+import { success, failure } from "../runtime/result.ts";
+import { escapeRegExp, isWordCharacter } from "./search-text.ts";
+import { utf8ByteLength } from "../runtime/text.ts";
 
 /** Maximum UTF-16 units accepted in a literal transcript search query. */
 const MAX_TRANSCRIPT_SEARCH_QUERY_LENGTH = 4_096;
@@ -201,27 +202,6 @@ function entryKey(value: TranscriptKey): string {
   return `${typeof value}:${String(value)}`;
 }
 
-function utf8ByteLength(value: string): number {
-  let bytes = 0;
-  for (let index = 0; index < value.length; index += 1) {
-    const code = value.charCodeAt(index);
-    if (code <= 0x7f) bytes += 1;
-    else if (code <= 0x7ff) bytes += 2;
-    else if (code >= 0xd800 && code <= 0xdbff && index + 1 < value.length) {
-      const next = value.charCodeAt(index + 1);
-      if (next >= 0xdc00 && next <= 0xdfff) {
-        bytes += 4;
-        index += 1;
-      } else bytes += 3;
-    } else bytes += 3;
-  }
-  return bytes;
-}
-
-function escapeRegExp(value: string): string {
-  return value.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
-}
-
 function isWholeWord(text: string, start: number, end: number): boolean {
   return (
     !isWordCharacter(previousCodePoint(text, start)) && !isWordCharacter(nextCodePoint(text, end))
@@ -241,12 +221,6 @@ function previousCodePoint(text: string, index: number): string | undefined {
 function nextCodePoint(text: string, index: number): string | undefined {
   const codePoint = text.codePointAt(index);
   return codePoint === undefined ? undefined : String.fromCodePoint(codePoint);
-}
-
-const WORD_CHARACTER = /^[\p{Letter}\p{Number}_]$/u;
-
-function isWordCharacter(value: string | undefined): boolean {
-  return value !== undefined && WORD_CHARACTER.test(value);
 }
 
 function describeValue(value: unknown): string {

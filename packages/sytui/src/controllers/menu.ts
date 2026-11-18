@@ -1,9 +1,7 @@
 import {
   ControllerInputError,
-  failure,
   isFiniteInteger,
   invalidInput,
-  success,
   type ControllerDispatch,
   type ControllerInput,
   type ControllerResult,
@@ -14,6 +12,7 @@ import {
   type MenuSnapshot,
   type SelectionSnapshot,
 } from "./selection.ts";
+import { success, failure } from "../runtime/result.ts";
 
 export interface ContextMenuSnapshot extends MenuSnapshot {
   readonly open: boolean;

@@ -6,8 +6,6 @@ import {
   DocumentSource,
   describeDocumentCause,
   documentError,
-  failure,
-  success,
   type DocumentError,
   type DocumentLineRange,
   type DocumentLineWindow,
@@ -17,10 +15,12 @@ import {
   type DocumentResult,
   type DocumentSourceInput,
   type DocumentVersion,
+  isBoundedInteger,
+  isNonNegativeBigint,
+  checkedRange,
+  checkedLineRange,
 } from "./document-source.ts";
 import {
-  checkedLineRange,
-  checkedRange,
   buildLineEdits,
   countNewlines,
   compactPieces,
@@ -42,6 +42,7 @@ import {
   createDocumentLineMap,
   type DocumentLineMapSegment,
 } from "./document-editor-lines.ts";
+import { success, failure } from "../runtime/result.ts";
 
 const MAX_DOCUMENT_EDITS = 4_096;
 const MAX_DOCUMENT_INSERT_LENGTH = MAX_DOCUMENT_WINDOW_LENGTH;
@@ -744,14 +745,6 @@ function boundedOption(value: number, minimum: number, maximum: number, label: s
     );
   }
   return value;
-}
-
-function isBoundedInteger(value: number, minimum: number, maximum: number): boolean {
-  return Number.isSafeInteger(value) && value >= minimum && value <= maximum;
-}
-
-function isNonNegativeBigint(value: bigint): boolean {
-  return value >= 0n;
 }
 
 export type {

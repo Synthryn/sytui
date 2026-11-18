@@ -1,7 +1,6 @@
 import {
   ControllerInputError,
   isFiniteInteger,
-  success,
   type ControllerItem,
   type ControllerResult,
   validateItems,
@@ -23,6 +22,8 @@ import type {
   TableViewport,
   TableViewportInput,
 } from "./table-types.ts";
+import { success } from "../runtime/result.ts";
+import { isRecord } from "../runtime/guards.ts";
 
 export function tableSelectionOptions(options: TableControllerOptions): SelectionControllerOptions {
   if (options === null || typeof options !== "object") {
@@ -488,10 +489,6 @@ function isTableCellAddress(value: unknown): value is TableCellAddress {
     columnId.length > 0 &&
     columnId.length <= 256
   );
-}
-
-function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function cellKey(cell: TableCellAddress): string {

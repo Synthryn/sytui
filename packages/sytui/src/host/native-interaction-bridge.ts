@@ -4,10 +4,6 @@ import { observeRejection } from "../runtime/promise-observation.ts";
 import {
   registerNativeRootProjectionBridge,
   publishNativeRootProjection,
-  routeError,
-  targetError,
-  failure,
-  success,
   registerNativePresentationBridge,
   createNativePresentationPreparer,
 } from "./render-publication-private.ts";
@@ -34,6 +30,8 @@ import {
   dispatchNativeInputRecordConsumed,
   dispatchNativeInputRecordsBatchAsync,
   type NativeInputRecordRouteContext,
+  parsePositiveUint64,
+  canonicalDecimal,
 } from "./native-input-record-route.ts";
 import { isRenderProjection, projectNativeEvidence } from "./native-interaction-projection.ts";
 import {
@@ -43,7 +41,11 @@ import {
   type NativeInputAdmission,
   type NativeIdentityIndex,
   type NativeInteractionEvidence,
+  routeError,
+  staleError,
+  targetError,
 } from "./native-interaction-evidence.ts";
+import { success, failure } from "../runtime/result.ts";
 
 export type {
   NativeCommitEvidence,
@@ -67,29 +69,6 @@ export interface NativeInteractionRouteBridgeOptions {
   readonly maxEvents?: number;
   /** Maximum time to wait for an uncancellable callback during teardown. */
   readonly teardownTimeoutMs?: number;
-}
-
-function staleError(
-  operation: string,
-  expected: string,
-  received: string,
-): InteractionResult<never> {
-  return failure(
-    routeError(
-      "interaction-target-invalid",
-      operation,
-      expected,
-      received,
-      "discard stale native evidence or input and wait for the next committed sequence",
-    ),
-  );
-}
-
-function parsePositiveUint64(value: string, label: string): bigint {
-  if (!/^[1-9][0-9]*$/u.test(value)) throw new TypeError(`${label} must be positive decimal`);
-  const parsed = BigInt(value);
-  if (parsed > MAX_UINT64) throw new RangeError(`${label} exceeds the unsigned 64-bit bound`);
-  return parsed;
 }
 
 function validateEventSequence(event: SemanticEvent, previous: bigint): InteractionResult<bigint> {
@@ -160,14 +139,6 @@ function validateInputAdmission(
       cause instanceof Error ? cause.message : "malformed input admission watermark",
     );
   }
-}
-
-function canonicalDecimal(value: string, label: string): string {
-  if (!/^(0|[1-9][0-9]*)$/u.test(value)) throw new TypeError(`${label} must be decimal`);
-  const parsed = BigInt(value);
-  if (parsed < 0n || parsed > MAX_UINT64)
-    throw new RangeError(`${label} exceeds the unsigned 64-bit bound`);
-  return parsed.toString(10);
 }
 
 function validateLifecycleSession(
@@ -578,7 +549,7 @@ export class NativeInteractionRouteBridge {
     batch: SemanticEventBatch,
   ): readonly InteractionResult<NativeInteractionDispatchValue>[] {
     if (batch.events.length > this.#maxEvents) {
-      const rejected = failure<NativeInteractionDispatchValue>(
+      const rejected = failure(
         routeError(
           "interaction-limit-exceeded",
           "interaction.native.route.batch",
@@ -600,7 +571,7 @@ export class NativeInteractionRouteBridge {
       return Promise.resolve(this.dispatchBatch(batch));
     if (batch.events.length > this.#maxEvents) return Promise.resolve(this.dispatchBatch(batch));
     if (admissions.length !== 0 && admissions.length !== batch.events.length) {
-      const rejected = failure<NativeInteractionDispatchValue>(
+      const rejected = failure(
         routeError(
           "interaction-target-invalid",
           "interaction.native.route.batch",

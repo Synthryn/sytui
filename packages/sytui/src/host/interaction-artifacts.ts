@@ -9,6 +9,7 @@ import {
 } from "../core/interaction-shared.ts";
 import type { AccessibilitySnapshot, Uint64String } from "../spec/index.ts";
 import { DEEP_FROZEN } from "./interaction-artifact-sharing.ts";
+import { success, failure } from "../runtime/result.ts";
 
 /**
  * Host-neutral interaction metadata supplied with one native commit.
@@ -677,12 +678,4 @@ function validateLifecycleTargets(
 
 function isCanonicalUint64(value: string): boolean {
   return /^(?:0|[1-9][0-9]*)$/u.test(value) && BigInt(value) <= 18_446_744_073_709_551_615n;
-}
-
-function success<Value>(value: Value): InteractionResult<Value> {
-  return Object.freeze({ ok: true as const, value });
-}
-
-function failure<Value>(error: InteractionError): InteractionResult<Value> {
-  return Object.freeze({ ok: false as const, error });
 }

@@ -2,7 +2,6 @@ import { startTimer, type Timer } from "../runtime/timers.ts";
 import {
   adapterFailure,
   clipboardFailure,
-  success,
   type ClipboardError,
   type ClipboardOperationContext,
   type ClipboardOperationOptions,
@@ -19,6 +18,7 @@ import {
   validateTimeout,
 } from "./clipboard-validation.ts";
 import type { ClipboardCapabilityState } from "./clipboard-state.ts";
+import { success } from "../runtime/result.ts";
 
 export async function readClipboardText(
   state: ClipboardCapabilityState,

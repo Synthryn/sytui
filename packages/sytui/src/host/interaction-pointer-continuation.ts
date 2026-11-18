@@ -1,5 +1,6 @@
 import { ASYNC_INTERACTION_ABORTED } from "./interaction-lifecycle.ts";
-import { failure, type InteractionResult } from "../core/interaction-shared.ts";
+import type { InteractionResult } from "../core/interaction-shared.ts";
+import { failure } from "../runtime/result.ts";
 import { handlerError } from "./interaction-handlers.ts";
 import type { InputMouseEvent, InputEvent } from "./input-types.ts";
 import type { InputInteractionMouseHandler, InputInteractionReceipt } from "./interaction-host.ts";

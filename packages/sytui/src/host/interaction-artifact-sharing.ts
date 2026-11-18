@@ -3,6 +3,7 @@ import { types as nodeTypes } from "node:util";
 import { DEEP_FROZEN } from "../core/interaction-prepared-private.ts";
 import { normalizeJsonValue } from "../spec/index.ts";
 import type { InputInteractionArtifactSnapshot } from "./interaction-artifacts.ts";
+import { isUnknownArray } from "../runtime/guards.ts";
 
 /** Arrays of the snapshot and the field whose value identifies an item across publications. */
 const ARTIFACT_FIELDS: Readonly<Record<string, SharedField>> = {
@@ -275,8 +276,4 @@ function freezeLifecycleTargets(value: unknown): unknown {
       return Object.freeze(clone);
     }),
   );
-}
-
-function isUnknownArray(value: unknown): value is readonly unknown[] {
-  return Array.isArray(value);
 }

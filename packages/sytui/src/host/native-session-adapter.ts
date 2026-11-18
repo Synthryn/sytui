@@ -62,20 +62,9 @@ import { nativeOutputCommitCall } from "./native-cell-opacity-error.ts";
 import { cloneNativeCommitContext } from "./native-recovery-snapshot.ts";
 import { NativeContextDeltaTracker } from "./native-context-delta.ts";
 import { nativeTerminalObservation } from "./native-terminal-observation-adapter.ts";
+import { isRecord, isSafeCount, isFunction } from "../runtime/guards.ts";
 
 export type NativeArtifactFailure = (message: string, artifactPath: string) => Error;
-
-export function isFunction(value: unknown): value is (...args: readonly unknown[]) => unknown {
-  return typeof value === "function";
-}
-
-function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
-  return value !== null && typeof value === "object";
-}
-
-export function isSafeCount(value: unknown): value is number {
-  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
-}
 
 function nativeInputDeadline(
   value: unknown,

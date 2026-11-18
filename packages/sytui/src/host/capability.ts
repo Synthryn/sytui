@@ -571,13 +571,13 @@ function invalidEvidence(
   return new CapabilityLedgerError("SYTUI_CAPABILITY_INVALID_EVIDENCE", expected, received, remedy);
 }
 
-function safeReceived(value: string): string {
+export function safeReceived(value: string): string {
   if (containsControl(value)) return "control-containing value";
   if (SENSITIVE_DIAGNOSTIC_PATTERN.test(value)) return "<redacted>";
   return /^[A-Za-z0-9@._:+/-]{1,128}$/u.test(value) ? value : `<string:${value.length}>`;
 }
 
-function containsControl(value: string): boolean {
+export function containsControl(value: string): boolean {
   for (const character of value) {
     const codePoint = character.codePointAt(0);
     if (codePoint === undefined) return true;

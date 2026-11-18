@@ -13,6 +13,7 @@ import {
   type SliceStyleParameterSemanticColor,
 } from "./style-parameter-slice.ts";
 import { SliceMutationError } from "./mutation-slice-error.ts";
+import { isStringArray } from "../runtime/guards.ts";
 
 const MAX_INT64 = (1n << 63n) - 1n;
 const MIN_INT64 = -(1n << 63n);
@@ -327,7 +328,7 @@ function validateNumberBound(value: number, minimum: number, maximum: number, la
 }
 
 function validateEnumSchema(values: readonly string[]): void {
-  if (!isReadonlyArray(values) || values.length === 0 || values.length > MAX_ENUM_VALUES) {
+  if (!isStringArray(values) || values.length === 0 || values.length > MAX_ENUM_VALUES) {
     throw new SliceMutationError("invalid-value", "enum schema vocabulary is malformed");
   }
   let bytes = 0;
@@ -345,10 +346,6 @@ function validateEnumSchema(values: readonly string[]): void {
   if (bytes > MAX_VALUE_BYTES) {
     throw new SliceMutationError("batch-limit", "enum schema vocabulary exceeds its byte bound");
   }
-}
-
-function isReadonlyArray(value: unknown): value is readonly string[] {
-  return Array.isArray(value) && value.every((item) => typeof item === "string");
 }
 
 function validateValue(schema: StyleParameterSchema, value: SliceStyleParameterValue): void {

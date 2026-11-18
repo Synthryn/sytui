@@ -19,12 +19,9 @@ import type {
 } from "./input-types.ts";
 import { isNativeUint8Array } from "../native-safe.ts";
 import { attachNativeRecordHitTest, nativeInputOffset } from "./native-input-private.ts";
+import { isRecord } from "../runtime/guards.ts";
 
 type NativeArtifactInvalid = (message: string, artifactPath: string) => Error;
-
-export function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
-  return value !== null && typeof value === "object";
-}
 
 function nativeBytes(
   value: unknown,

@@ -22,6 +22,7 @@ import {
   validateNativeCustomSurfaceRequest,
 } from "./native-custom-surface-validation.ts";
 import type { NativeSessionValue } from "./native-session-types.ts";
+import { isFunction } from "../runtime/guards.ts";
 
 interface NativeCustomSurfaceReceiptRecord {
   readonly descriptor: object;
@@ -163,8 +164,4 @@ export function nativeSurfaceAdapter(
   );
   registerSession(sessionIdentity);
   if (adapter !== undefined) bindNativeCustomSurfaceSession(session, adapter);
-}
-
-function isFunction(value: unknown): value is (...args: readonly unknown[]) => unknown {
-  return typeof value === "function";
 }

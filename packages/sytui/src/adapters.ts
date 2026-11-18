@@ -6,7 +6,6 @@ import {
   editorAdapterClosed,
   editorCancelled,
   editorReceipt,
-  isAbortSignal,
   readEditorHandoffOptions,
   readEditorRequest,
   readEditorTimeout,
@@ -14,6 +13,7 @@ import {
   type EditorAbortReason,
   type ActiveEditorHandoff,
 } from "./adapters-internals.ts";
+import { isAbortSignal } from "./runtime/guards.ts";
 
 export {
   runSytuiTransaction,

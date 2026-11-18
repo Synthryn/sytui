@@ -1,12 +1,10 @@
 import { CommandRegistry, normalizeKeyStroke } from "./interaction-commands.ts";
 import {
   errorRecord,
-  failure,
   MAX_COMPOSITE_KEY_LENGTH,
   MAX_INTERACTION_BINDINGS,
   MAX_INTERACTION_COMMANDS,
   validIdentifier,
-  success,
   type CommandContext,
   type CommandDefinition,
   type InteractionResult,
@@ -14,6 +12,9 @@ import {
   type KeyStroke,
 } from "./interaction-shared.ts";
 import { displayKeySequence, type CommandKeymapInspection } from "./interaction-keymap.ts";
+import { success, failure } from "../runtime/result.ts";
+import { hasControlCharacter } from "../runtime/text.ts";
+import { isUnknownArray } from "../runtime/guards.ts";
 
 /** Maximum characters accepted by the human keymap syntax. */
 const MAX_KEYMAP_SOURCE_LENGTH = 256;
@@ -254,7 +255,7 @@ function flattenKeymapInput(
       typeof layer !== "object" ||
       typeof layer.id !== "string" ||
       !validIdentifier(layer.id) ||
-      !isReadonlyArray(layer.commands)
+      !isUnknownArray(layer.commands)
     ) {
       return invalidKeymap(
         "named layers with valid IDs and command arrays",
@@ -329,7 +330,7 @@ function isKeymapCommandSpec(value: unknown): value is KeymapCommandSpec {
 
 function isKeymapDocument(value: unknown): value is KeymapDocument {
   if (value === null || typeof value !== "object") return false;
-  return isReadonlyArray(Reflect.get(value, "layers"));
+  return isUnknownArray(Reflect.get(value, "layers"));
 }
 
 function isKeymapCompileOptions(value: unknown): value is KeymapCompileOptions {
@@ -356,15 +357,11 @@ function isKeymapCompileOptions(value: unknown): value is KeymapCompileOptions {
 }
 
 function isKeymapCommandArray(value: KeymapInput): value is readonly KeymapCommandSpec[] {
-  return isReadonlyArray(value);
-}
-
-function isReadonlyArray(value: unknown): value is readonly unknown[] {
-  return Array.isArray(value);
+  return isUnknownArray(value);
 }
 
 function isKeyStrokeArray(value: unknown): value is readonly KeyStroke[] {
-  if (!isReadonlyArray(value)) return false;
+  if (!isUnknownArray(value)) return false;
   for (const item of value) {
     if (!isKeyStrokeValue(item)) return false;
   }
@@ -374,14 +371,6 @@ function isKeyStrokeArray(value: unknown): value is readonly KeyStroke[] {
 function isKeyStrokeValue(value: unknown): value is KeyStroke {
   if (value === null || typeof value !== "object") return false;
   return typeof Reflect.get(value, "key") === "string";
-}
-
-function hasControlCharacter(value: string): boolean {
-  for (const character of value) {
-    const code = character.codePointAt(0);
-    if (code !== undefined && (code <= 0x1f || code === 0x7f)) return true;
-  }
-  return false;
 }
 
 function isCommandSource(value: string): value is CommandDefinition["source"] {

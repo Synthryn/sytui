@@ -1,4 +1,4 @@
-import { failure, invalidInput, success, type ControllerResult } from "./shared.ts";
+import { invalidInput, type ControllerResult } from "./shared.ts";
 import {
   MAX_AGENT_STREAM_ID_LENGTH,
   MAX_AGENT_STREAM_TEXT_LENGTH,
@@ -7,7 +7,8 @@ import {
   type AgentStreamEntryStatus,
   type AgentStreamUpdate,
 } from "./agent-stream-types.ts";
-import { utf8ByteLength } from "./agent-stream-text.ts";
+import { success, failure } from "../runtime/result.ts";
+import { utf8ByteLength } from "../runtime/text.ts";
 
 export function normalizeEntries(entries: readonly AgentStreamEntry[]): AgentStreamEntry[] {
   const normalized: AgentStreamEntry[] = [];

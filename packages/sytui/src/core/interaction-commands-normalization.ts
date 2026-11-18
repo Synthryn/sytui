@@ -2,13 +2,12 @@ import {
   KEY_ALIASES,
   MAX_COMPOSITE_KEY_LENGTH,
   errorRecord,
-  failure,
   normalizeModifiers,
-  success,
   type InteractionResult,
   type KeyModifier,
   type KeyStroke,
 } from "./interaction-shared.ts";
+import { success, failure } from "../runtime/result.ts";
 
 export function normalizeKeyStroke(input: KeyStroke): InteractionResult<KeyStroke> {
   if (input.key.length === 0 || input.key.length > 64) {

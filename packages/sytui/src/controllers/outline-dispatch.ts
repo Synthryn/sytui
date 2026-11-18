@@ -1,11 +1,6 @@
-import {
-  failure,
-  invalidInput,
-  success,
-  type ControllerInput,
-  type ControllerResult,
-} from "./shared.ts";
+import { invalidInput, type ControllerInput, type ControllerResult } from "./shared.ts";
 import type { OutlineDispatch, OutlineReceipt, OutlineSnapshot } from "./outline-types.ts";
+import { success, failure } from "../runtime/result.ts";
 
 type CommandInput = Extract<ControllerInput, { readonly kind: "command" }>;
 

@@ -1,5 +1,6 @@
 import { RegionSafeOutput } from "./region-safe-output.ts";
 import type { TerminalScreenGeometry, TerminalScreenOptions } from "./screen.ts";
+import { concatBytes } from "./stdio-utils.ts";
 
 type OutputWrite = (bytes: Uint8Array, callback?: WriteCallback) => boolean;
 type CapturedWrite = (...arguments_: unknown[]) => boolean;
@@ -599,16 +600,6 @@ function inheritedWrite(output: object): unknown {
 
 function isOutputWriteMethod(value: unknown): value is OutputWriteMethod {
   return typeof value === "function";
-}
-
-function concatBytes(chunks: readonly Uint8Array[]): Uint8Array {
-  const output = new Uint8Array(chunks.reduce((length, chunk) => length + chunk.byteLength, 0));
-  let offset = 0;
-  for (const chunk of chunks) {
-    output.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-  return output;
 }
 
 function toCapturedBytes(value: unknown, encoding: unknown): Uint8Array {

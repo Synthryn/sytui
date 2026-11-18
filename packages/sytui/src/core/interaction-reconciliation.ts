@@ -1,24 +1,17 @@
 import type { FocusScopeDefinition } from "./interaction-focus.ts";
-import type { InteractionError, InteractionResult } from "./interaction-shared.ts";
+import {
+  validIdentifier,
+  type InteractionError,
+  type InteractionResult,
+} from "./interaction-shared.ts";
 import type { InteractionTarget } from "./interaction-events.ts";
 import { DEEP_FROZEN, replacementValidations } from "./interaction-prepared-private.ts";
+import { success, failure } from "../runtime/result.ts";
 
 type NodeId = bigint;
 
 function decimalId(value: NodeId): string {
   return value.toString(10);
-}
-
-function validIdentifier(value: string): boolean {
-  return /^[A-Za-z0-9@][A-Za-z0-9@._:+/-]{0,127}$/u.test(value);
-}
-
-function failure<Value>(error: InteractionError): InteractionResult<Value> {
-  return Object.freeze({ ok: false as const, error });
-}
-
-function success<Value>(value: Value): InteractionResult<Value> {
-  return Object.freeze({ ok: true as const, value });
 }
 
 function errorRecord(

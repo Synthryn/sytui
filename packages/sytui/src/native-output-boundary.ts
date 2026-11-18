@@ -1,16 +1,10 @@
 import type { NativeOutputWatermark, NodeHostWriteReceipt } from "./host/index.ts";
-import { isNativeError } from "./native-safe.ts";
+import { isRecord } from "./runtime/guards.ts";
 
 export type NativeOutputHandler = (
   bytes: Uint8Array,
   watermark?: NativeOutputWatermark,
 ) => NodeHostWriteReceipt | PromiseLike<NodeHostWriteReceipt>;
-
-export function nativeError(value: unknown): Error {
-  return isNativeError(value)
-    ? value
-    : new Error("native facade operation failed", { cause: value });
-}
 
 export function assertNativeOutputReceipt(
   receipt: unknown,
@@ -43,8 +37,4 @@ export function assertNativeOutputReceipt(
       `native facade output writer rejected ${expectedFrameId}; evidence publication stopped`,
     );
   }
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }

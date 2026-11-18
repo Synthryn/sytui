@@ -13,11 +13,8 @@ import type {
 } from "./platform-adapter.ts";
 import type { ColorDepth } from "../core/style-types.ts";
 import type { EncoderProfile } from "./platform-profile.ts";
-import {
-  isPlatformIdentifier,
-  isRecord,
-  isSupportedConptyBuild,
-} from "./platform-adapter-validation.ts";
+import { isPlatformIdentifier, isSupportedConptyBuild } from "./platform-adapter-validation.ts";
+import { isNonProxyRecord } from "./host-node-validation-primitives.ts";
 
 const ADAPTER_VERSION = "0.1";
 const CONFIGURATION_REVISION = "0.1";
@@ -300,7 +297,7 @@ interface ProfileSelectionEvidence {
 }
 
 function parseProfileSelectionInput(value: unknown): ProfileSelectionEvidence | null {
-  if (!isRecord(value)) return null;
+  if (!isNonProxyRecord(value)) return null;
 
   const allowed = new Set<string>([
     "conptyBuild",
@@ -394,7 +391,7 @@ function withRoute(
   );
 }
 
-function isPlatformRouteHint(value: unknown): value is PlatformRouteHint {
+export function isPlatformRouteHint(value: unknown): value is PlatformRouteHint {
   return (
     value === "direct" ||
     value === "pipe" ||
@@ -407,7 +404,7 @@ function isPlatformRouteHint(value: unknown): value is PlatformRouteHint {
 
 function parseModeCapabilities(value: unknown): PlatformModeCapabilities | null | undefined {
   if (value === undefined) return undefined;
-  if (!isRecord(value)) return null;
+  if (!isNonProxyRecord(value)) return null;
   const allowed = new Set<string>([
     "alternateScreen",
     "bracketedPaste",

@@ -4,10 +4,8 @@ import {
   bindingKeys,
   commandsOverlap,
   errorRecord,
-  failure,
   pointerSignature,
   sourceRank,
-  success,
   type CommandConflictDiagnostic,
   type CommandDefinition,
   type CommandRegistration,
@@ -29,6 +27,7 @@ import {
   snapshotCommandDefinition,
   type CommandLegendEntry,
 } from "./interaction-commands-serialization.ts";
+import { success, failure } from "../runtime/result.ts";
 
 const PREPARED_COMMANDS = new WeakMap<
   readonly CommandDefinition[],

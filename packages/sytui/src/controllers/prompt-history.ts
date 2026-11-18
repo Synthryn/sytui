@@ -1,15 +1,16 @@
 import {
   ControllerBase,
   ControllerInputError,
-  failure,
   invalidInput,
   isFiniteInteger,
-  success,
   type ControllerDispatch,
   type ControllerInput,
   type ControllerResult,
   type ControllerSnapshot,
+  validateLimit,
 } from "./shared.ts";
+import { success, failure } from "../runtime/result.ts";
+import { utf8ByteLength } from "../runtime/text.ts";
 
 const MAX_PROMPT_HISTORY_ENTRIES = 256;
 const MAX_PROMPT_HISTORY_STASHES = 64;
@@ -455,15 +456,8 @@ function isValidIndex(index: number, entries: readonly PromptHistoryEntry[]): bo
   return isFiniteInteger(index) && index >= 0 && index < entries.length;
 }
 
-function validateLimit(value: number, name: string, maximum: number): number {
-  if (!isFiniteInteger(value) || value < 1 || value > maximum) {
-    throw new ControllerInputError(`${name} must be between 1 and ${maximum}`);
-  }
-  return value;
-}
-
 function bytesForEntries(entries: readonly PromptHistoryEntry[]): number {
-  return entries.reduce((total, entry) => total + utf8Bytes(entry.value), 0);
+  return entries.reduce((total, entry) => total + utf8ByteLength(entry.value), 0);
 }
 
 function trimEntries(
@@ -474,21 +468,4 @@ function trimEntries(
   while (entries.length > maximumEntries || bytesForEntries(entries) > maximumBytes) {
     entries.pop();
   }
-}
-
-function utf8Bytes(value: string): number {
-  let bytes = 0;
-  for (let index = 0; index < value.length; index += 1) {
-    const code = value.charCodeAt(index);
-    if (code <= 0x7f) bytes += 1;
-    else if (code <= 0x7ff) bytes += 2;
-    else if (code >= 0xd800 && code <= 0xdbff && index + 1 < value.length) {
-      const next = value.charCodeAt(index + 1);
-      if (next >= 0xdc00 && next <= 0xdfff) {
-        bytes += 4;
-        index += 1;
-      } else bytes += 3;
-    } else bytes += 3;
-  }
-  return bytes;
 }

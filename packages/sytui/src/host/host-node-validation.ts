@@ -35,7 +35,6 @@ import {
   MAX_MODE_RESTORE_RECORDS,
   MAX_SESSION_CLOSE_ERRORS,
   MAX_TEARDOWN_TIMEOUT_MS,
-  UINT64_MAX,
   type NodeHostReadReceipt,
   type NodeHostTeardownTimer,
   type NodeTerminalHandleCloseResult,
@@ -48,7 +47,8 @@ import {
 import {
   hasExactOwnDataProperties,
   isPromiseLike,
-  isRecord,
+  isNonProxyRecord,
+  isUint64String,
 } from "./host-node-validation-primitives.ts";
 
 export function assertActiveHost(state: NodeTerminalHostState): void {
@@ -63,7 +63,7 @@ export function assertActiveHost(state: NodeTerminalHostState): void {
 }
 
 export function requireHandleOpenResult(value: unknown): NodeTerminalHandleOpenResult {
-  if (!isRecord(value)) throw invalidHandleResult("open");
+  if (!isNonProxyRecord(value)) throw invalidHandleResult("open");
   if (hasExactOwnDataProperties(value, ["outcome"]) && value.outcome === "opened") {
     return Object.freeze({ outcome: "opened" });
   }
@@ -78,7 +78,7 @@ export function requireHandleOpenResult(value: unknown): NodeTerminalHandleOpenR
 }
 
 export function requireHandleReadResult(value: unknown): NodeTerminalHandleReadResult {
-  if (!isRecord(value)) throw invalidHandleResult("read");
+  if (!isNonProxyRecord(value)) throw invalidHandleResult("read");
   if (
     hasExactOwnDataProperties(value, ["input", "outcome"]) &&
     value.outcome === "input" &&
@@ -108,7 +108,7 @@ export function requireHandleReadResult(value: unknown): NodeTerminalHandleReadR
 }
 
 export function requireHandleCloseResult(value: unknown): NodeTerminalHandleCloseResult {
-  if (!isRecord(value)) throw invalidHandleResult("close", "SYTUI_HOST_TEARDOWN_FAILURE");
+  if (!isNonProxyRecord(value)) throw invalidHandleResult("close", "SYTUI_HOST_TEARDOWN_FAILURE");
   if (hasExactOwnDataProperties(value, ["outcome"]) && value.outcome === "closed") {
     return Object.freeze({ outcome: "closed" });
   }
@@ -135,7 +135,11 @@ function invalidHandleResult(
 }
 
 export function requireTeardownTimer(value: unknown): NodeHostTeardownTimer {
-  if (!isRecord(value) || !isPromiseLike(value.expired) || typeof value.cancel !== "function") {
+  if (
+    !isNonProxyRecord(value) ||
+    !isPromiseLike(value.expired) ||
+    typeof value.cancel !== "function"
+  ) {
     throw new NodeTerminalHostError(
       "SYTUI_HOST_TEARDOWN_FAILURE",
       "an injected teardown timer with one expiration promise and cancel operation",
@@ -186,12 +190,12 @@ type SessionCloseReportValidation =
 
 function validateSessionCloseReport(value: unknown): SessionCloseReportValidation {
   if (
-    !isRecord(value) ||
+    !isNonProxyRecord(value) ||
     !hasExactOwnDataProperties(value, ["errors", "modeReport", "state", "writer"]) ||
     value.state !== "closed" ||
-    !isRecord(value.modeReport) ||
+    !isNonProxyRecord(value.modeReport) ||
     !hasExactOwnDataProperties(value.modeReport, ["errors", "restored"]) ||
-    !isRecord(value.writer) ||
+    !isNonProxyRecord(value.writer) ||
     !hasExactOwnDataProperties(value.writer, [
       "activeAcceptedByteOffset",
       "activeTransactionId",
@@ -263,7 +267,7 @@ function validateSessionCloseReport(value: unknown): SessionCloseReportValidatio
 
 function isProbeBrokerSnapshot(value: unknown): value is ProbeBrokerSnapshot {
   return (
-    isRecord(value) &&
+    isNonProxyRecord(value) &&
     hasExactOwnDataProperties(value, [
       "active",
       "cleanupPending",
@@ -296,7 +300,7 @@ function isActiveProbeSnapshot(
   epoch: string,
 ): value is ActiveProbeSnapshot {
   if (
-    !isRecord(value) ||
+    !isNonProxyRecord(value) ||
     !hasExactOwnDataProperties(value, [
       "deadlineMs",
       "epoch",
@@ -375,7 +379,7 @@ function isTerminalModeRestoreRecord(
   value: unknown,
 ): value is SessionCloseReport["modeReport"]["restored"][number] {
   return (
-    isRecord(value) &&
+    isNonProxyRecord(value) &&
     hasExactOwnDataProperties(value, [
       "count",
       "mode",
@@ -674,13 +678,6 @@ function isNonNegativeSafeInteger(value: unknown): value is number {
 
 function isBoundedString(value: unknown, maximumLength: number): value is string {
   return typeof value === "string" && value.length > 0 && value.length <= maximumLength;
-}
-
-function isUint64String(value: unknown): value is string {
-  if (typeof value !== "string" || value.length > 20 || !/^(?:0|[1-9][0-9]*)$/u.test(value)) {
-    return false;
-  }
-  return BigInt(value) <= UINT64_MAX;
 }
 
 export function decodeBase64(value: string): Uint8Array {

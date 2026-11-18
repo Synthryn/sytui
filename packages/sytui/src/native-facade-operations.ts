@@ -7,7 +7,6 @@ import {
 } from "./host/render-publication-private.ts";
 import type { NativeInteractionRouteBridge, NativeOrchestrator } from "./host/index.ts";
 import type { NativeRootCommit } from "./native-root.ts";
-import { nativeError } from "./native-output-boundary.ts";
 import {
   nativeFacadeDisposalStatus,
   setNativeFacadeDisposalStatus,
@@ -63,6 +62,7 @@ import { assertNativeFacadeRuntimeHealthy } from "./native-facade-validation.ts"
 import { applyNativeFacadeViewport } from "./native-facade-resize.ts";
 import type { NativeFacadeRuntime } from "./native-facade-construction.ts";
 import type { NativeFacadeCapabilities } from "./native-facade-capabilities.ts";
+import { nativeFailure } from "./native-safe.ts";
 
 /** Owns native facade startup, scheduling, root commits, and disposal. */
 export class NativeFacadeOperations<State> {
@@ -172,7 +172,7 @@ export class NativeFacadeOperations<State> {
       applyNativeFacadeViewport(runtime, columns, rows);
     } catch (error: unknown) {
       this.#runtime.recordError(error);
-      throw nativeError(error);
+      throw nativeFailure(error);
     }
   }
 

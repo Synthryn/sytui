@@ -2,9 +2,10 @@ import type { CommandRegistry } from "../core/interaction-commands.ts";
 import type { EventDispatcher } from "../core/interaction-events.ts";
 import type { FocusManager } from "../core/interaction-focus.ts";
 import type { HitTester } from "../core/interaction-pointer.ts";
-import type { InteractionError, InteractionResult } from "../core/interaction-shared.ts";
+import type { InteractionResult } from "../core/interaction-shared.ts";
 import { artifactError, type InputInteractionArtifactSnapshot } from "./interaction-artifacts.ts";
 import { forgetPointerFocus, pendingPointerFocus } from "./interaction-pointer-focus-pending.ts";
+import { success, failure } from "../runtime/result.ts";
 
 export interface InputInteractionRegistries {
   readonly commands: CommandRegistry;
@@ -313,14 +314,6 @@ export function failClosed(
       ),
     );
   }
-}
-
-function success<Value>(value: Value): InteractionResult<Value> {
-  return Object.freeze({ ok: true as const, value });
-}
-
-function failure<Value>(error: InteractionError): InteractionResult<Value> {
-  return Object.freeze({ ok: false as const, error });
 }
 
 // A press on an inactive roving row lands on content whose node the next render may replace,

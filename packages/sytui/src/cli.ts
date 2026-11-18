@@ -6,6 +6,7 @@ import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseDevArguments, runDev, SytuiDevError } from "./dev.ts";
 import { generateSytuiStarter, SytuiStarterError, type SytuiStarterOptions } from "./starter.ts";
+import { isRecord } from "./runtime/guards.ts";
 
 const USAGE =
   "usage: sytui starter <directory> [--name <package-name>]\n" +
@@ -19,10 +20,6 @@ const VERSION =
   isRecord(PACKAGE_METADATA) && typeof PACKAGE_METADATA.version === "string"
     ? PACKAGE_METADATA.version
     : "0.0.0";
-
-function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 function parseStarterArguments(arguments_: readonly string[]): SytuiStarterOptions {
   if (arguments_.length === 0) {

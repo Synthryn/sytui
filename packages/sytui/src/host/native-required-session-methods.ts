@@ -14,8 +14,6 @@ import type {
 import {
   contextDeltaTracker,
   guardedNativeMethod,
-  isFunction,
-  isSafeCount,
   nativeBytes,
   nativeCount,
   nativeRevision,
@@ -23,6 +21,7 @@ import {
 } from "./native-session-adapter.ts";
 import type { NativeSessionValue } from "./native-session-types.ts";
 import { nativeResizeAcknowledgement } from "./native-session-witness.ts";
+import { isSafeCount, isFunction } from "../runtime/guards.ts";
 
 type NativeRequiredIoMethods = Pick<
   NativeRequiredSessionMethods,

@@ -1,11 +1,11 @@
 import { createHash } from "node:crypto";
 
 import {
-  isRecord,
   NativeTestHelperError,
   SHA256,
   type NativeTestHelperResponse,
 } from "./native-test-helper-provenance.ts";
+import { isRecord } from "../runtime/guards.ts";
 
 export const NATIVE_TEST_READINESS_SCHEMA = "sytui.native-test-readiness:0.4" as const;
 const MAX_READINESS_PAGE = 256;

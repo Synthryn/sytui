@@ -3,13 +3,13 @@ import {
   describeCause,
   errorRecord,
   MAX_CONTROLLER_LISTENERS,
-  success,
   type ControllerResult,
 } from "./shared.ts";
 import { extractSelection } from "./text-selection-geometry.ts";
 import type { TextSelectionFrame } from "./text-selection-frame.ts";
 import type { TextInputWordPolicy } from "./text-input-navigation.ts";
 import type { TextSelectionRuntime } from "./text-selection-state.ts";
+import { success } from "../runtime/result.ts";
 
 export type TextSelectionGranularity = "cell" | "word" | "line";
 

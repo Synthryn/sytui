@@ -2,11 +2,9 @@ import type { RouteEvidence } from "../spec/index.ts";
 import type { ColorDepth } from "../core/style-types.ts";
 import {
   formatBuild,
-  hasExactOwnDataProperties,
   isAdapterVersion,
   isBuildPart,
   isPlatformIdentifier,
-  isRecord,
   isSupportedConptyBuild,
   parseRouteEvidence,
 } from "./platform-adapter-validation.ts";
@@ -18,6 +16,7 @@ import {
   selectPlatformProfileFromAdapters,
 } from "./platform-selection.ts";
 import type { PlatformEncoderProfile } from "./platform-profile.ts";
+import { hasExactOwnDataProperties, isNonProxyRecord } from "./host-node-validation-primitives.ts";
 
 const ADAPTER_VERSION = "0.1";
 const CONFIGURATION_REVISION = "0.1";
@@ -369,7 +368,7 @@ export function selectPlatformProfile(input: unknown): PlatformProfileSelection 
  */
 export function parseTerminalDimensions(value: unknown): TerminalDimensions | null {
   if (
-    !isRecord(value) ||
+    !isNonProxyRecord(value) ||
     !hasExactOwnDataProperties(value, ["columns", "rows"]) ||
     !isPositiveDimension(value.columns) ||
     !isPositiveDimension(value.rows)
@@ -522,7 +521,7 @@ function validateConptyRoute(configuration: unknown): PlatformAdapterValidation 
 
 function parsePosixTtyRoute(configuration: unknown): ParsedPosixTtyRoute | PlatformAdapterError {
   if (
-    !isRecord(configuration) ||
+    !isNonProxyRecord(configuration) ||
     !hasExactOwnDataProperties(configuration, [
       "adapterVersion",
       "configurationRevision",
@@ -549,7 +548,7 @@ function parsePosixTtyRoute(configuration: unknown): ParsedPosixTtyRoute | Platf
 
 function parsePlainRoute(configuration: unknown): ParsedPlainRoute | PlatformAdapterError {
   if (
-    !isRecord(configuration) ||
+    !isNonProxyRecord(configuration) ||
     !hasExactOwnDataProperties(configuration, [
       "adapterVersion",
       "configurationRevision",
@@ -576,7 +575,7 @@ function parsePlainRoute(configuration: unknown): ParsedPlainRoute | PlatformAda
 
 function parseConptyRoute(configuration: unknown): ParsedConptyRoute | PlatformAdapterError {
   if (
-    !isRecord(configuration) ||
+    !isNonProxyRecord(configuration) ||
     !hasExactOwnDataProperties(configuration, [
       "adapterVersion",
       "build",
@@ -639,7 +638,7 @@ function parseCommonConfiguration(
 
 function parsePosixProfile(value: unknown): PosixTtyProfile | PlatformAdapterError {
   if (
-    !isRecord(value) ||
+    !isNonProxyRecord(value) ||
     !hasExactOwnDataProperties(value, ["kind", "revision", "terminfoProfile"]) ||
     value.kind !== "posix-tty" ||
     value.revision !== CONFIGURATION_REVISION ||
@@ -659,7 +658,7 @@ function parsePosixProfile(value: unknown): PosixTtyProfile | PlatformAdapterErr
 
 function parsePlainProfile(value: unknown): PlainTerminalProfile | PlatformAdapterError {
   if (
-    !isRecord(value) ||
+    !isNonProxyRecord(value) ||
     !hasExactOwnDataProperties(value, ["kind", "revision"]) ||
     value.kind !== "plain" ||
     value.revision !== CONFIGURATION_REVISION
@@ -674,7 +673,7 @@ function parsePlainProfile(value: unknown): PlainTerminalProfile | PlatformAdapt
 
 function parseConptyProfile(value: unknown): ConptyAnsiVtProfile | PlatformAdapterError {
   if (
-    !isRecord(value) ||
+    !isNonProxyRecord(value) ||
     !hasExactOwnDataProperties(value, ["kind", "revision"]) ||
     value.kind !== "conpty-ansi-vt" ||
     value.revision !== CONFIGURATION_REVISION
@@ -689,7 +688,7 @@ function parseConptyProfile(value: unknown): ConptyAnsiVtProfile | PlatformAdapt
 
 function parseBuild(value: unknown): ConptyBuildConfiguration | PlatformAdapterError {
   if (
-    !isRecord(value) ||
+    !isNonProxyRecord(value) ||
     !hasExactOwnDataProperties(value, ["build", "major", "minor"]) ||
     !isBuildPart(value.major) ||
     !isBuildPart(value.minor) ||
@@ -702,7 +701,7 @@ function parseBuild(value: unknown): ConptyBuildConfiguration | PlatformAdapterE
 
 function parseConptyTeardown(value: unknown): ConptyTeardownConfiguration | PlatformAdapterError {
   if (
-    !isRecord(value) ||
+    !isNonProxyRecord(value) ||
     !hasExactOwnDataProperties(value, ["kind", "revision"]) ||
     value.kind !== "close-pseudoconsole-handle" ||
     value.revision !== CONFIGURATION_REVISION

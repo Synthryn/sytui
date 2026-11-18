@@ -1,6 +1,7 @@
 import type { NativeSessionHandle } from "./native-public-types.ts";
 import type { NativeSessionValue } from "./native-session-types.ts";
 import type { NativeSessionReceiverGuard } from "./native-loaded-session.ts";
+import { isFunction } from "../runtime/guards.ts";
 
 type NativeArtifactFailure = (message: string, artifactPath: string) => Error;
 type NativeHostRouteWitness = NonNullable<
@@ -207,8 +208,4 @@ function hasAsciiControl(value: string): boolean {
     if (code === undefined || code <= 0x1f || code === 0x7f) return true;
   }
   return false;
-}
-
-function isFunction(value: unknown): value is (...args: readonly unknown[]) => unknown {
-  return typeof value === "function";
 }

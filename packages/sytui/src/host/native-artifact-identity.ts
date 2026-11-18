@@ -5,6 +5,7 @@ import {
   type ProvenanceRecord,
 } from "./native-provenance.ts";
 import { sha256Hex } from "./native-hash.ts";
+import { isRecord } from "../runtime/guards.ts";
 
 const SOURCE_REVISION_PATTERN = /^[a-f0-9]{40}$/u;
 const defineProperty = Object.defineProperty;
@@ -64,10 +65,6 @@ export interface VerifiedNativeArtifactInput {
   readonly attestation: ProvenanceRecord;
   readonly attestationPath: string;
   readonly provenance: ProvenanceRecord;
-}
-
-function isRecord(value: unknown): value is ProvenanceRecord {
-  return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
 function requiredString(value: ProvenanceRecord, field: string): string | null {

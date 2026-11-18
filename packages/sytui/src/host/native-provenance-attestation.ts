@@ -7,7 +7,6 @@ import {
   SOURCE_REVISION_PATTERN,
   fail,
   hasExactKeys,
-  isRecord,
   validCanonicalPathRecord,
   validDigest,
   validNativeBuildInputs,
@@ -15,6 +14,7 @@ import {
   verifyBuildInput,
 } from "./native-provenance-shared.ts";
 import type { ProvenanceFailure, ProvenanceRecord } from "./native-provenance-types.ts";
+import { isRecord } from "../runtime/guards.ts";
 
 function assertAttestationSource(
   attestation: ProvenanceRecord,

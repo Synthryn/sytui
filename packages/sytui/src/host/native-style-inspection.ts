@@ -20,6 +20,7 @@ import type {
   NativeStyleVariantToken,
   NativeStyleWinner,
 } from "./native-style-inspection-types.ts";
+import { isRecord } from "../runtime/guards.ts";
 
 /** Hard bounds the Rust producer enforces; a larger payload is a contract violation. */
 export const NATIVE_STYLE_INSPECTION_LIMITS = Object.freeze({
@@ -65,10 +66,6 @@ export class NativeStyleInspectionInputError extends Error {
   }
 }
 
-function isRec(value: unknown): value is Rec {
-  return value !== null && typeof value === "object" && !Array.isArray(value);
-}
-
 function canonicalId(value: unknown, label: string, allowZero: boolean): string {
   if (typeof value !== "string" || !UINT64.test(value) || BigInt(value) > MAX_UINT64) {
     throw new NativeStyleInspectionInputError(
@@ -83,7 +80,7 @@ function canonicalId(value: unknown, label: string, allowZero: boolean): string 
 
 /** Validate a selection target before it reaches the binding. */
 export function nativeStyleInspectionTarget(target: unknown): NativeInputTarget {
-  if (!isRec(target)) {
+  if (!isRecord(target)) {
     throw new NativeStyleInspectionInputError("style inspection target must be an object");
   }
   const record = target;
@@ -96,7 +93,7 @@ export function nativeStyleInspectionTarget(target: unknown): NativeInputTarget 
 
 /** Validate and freeze a read query before it reaches the binding. */
 export function nativeStyleInspectionQuery(query: unknown): NativeStyleInspectionQuery {
-  if (!isRec(query)) {
+  if (!isRecord(query)) {
     throw new NativeStyleInspectionInputError("style inspection query must be an object");
   }
   const record = query;
@@ -127,7 +124,7 @@ class Reader {
   }
 
   record(value: unknown, what: string): Rec {
-    if (!isRec(value)) return this.fail(`an invalid native style inspection ${what}`);
+    if (!isRecord(value)) return this.fail(`an invalid native style inspection ${what}`);
     return value;
   }
 

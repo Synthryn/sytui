@@ -4,6 +4,11 @@ import type {
   SytuiKeySequenceContract,
   SytuiKeySequenceProgress,
 } from "./key-sequence-types.ts";
+import {
+  readRecord,
+  nullableTimestamp,
+  nonNegativeInteger,
+} from "./receipt-boundary-validation.ts";
 
 const MAX_ITEMS = 512;
 const MAX_TEXT = 1_048_576;
@@ -104,17 +109,6 @@ function adaptArray<Value>(
   return Object.freeze(value.map(adapt));
 }
 
-function readRecord(value: unknown, label: string): Record<string, unknown> {
-  if (!isRecord(value) || Array.isArray(value)) {
-    throw new TypeError(`invalid ${label}`);
-  }
-  return value;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
-}
-
 function isModifier(value: unknown): value is (typeof MODIFIERS)[number] {
   return MODIFIERS.some((modifier) => modifier === value);
 }
@@ -131,21 +125,6 @@ function text(value: unknown, label: string): string {
 
 function nullableText(value: unknown, label: string): string | null {
   return value === null ? null : text(value, label);
-}
-
-function nullableTimestamp(value: unknown, label: string): number | null {
-  if (value === null) return null;
-  if (typeof value !== "number" || !Number.isFinite(value) || value < 0) {
-    throw new TypeError(`invalid ${label}`);
-  }
-  return value;
-}
-
-function nonNegativeInteger(value: unknown, label: string): number {
-  if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0) {
-    throw new TypeError(`invalid ${label}`);
-  }
-  return value;
 }
 
 function boolean(value: unknown, label: string): boolean {

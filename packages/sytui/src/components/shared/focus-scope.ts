@@ -164,7 +164,7 @@ export function useFocusScope(
 }
 
 /** Whether `target` sits inside an overlay that is itself inside `root` (that overlay owns its Tab). */
-function inNestedOverlay(root: DirectHandle | null, target: DirectHandle): boolean {
+export function inNestedOverlay(root: DirectHandle | null, target: DirectHandle): boolean {
   const rootInstance = root === null ? undefined : instanceOfHandle(root);
   for (
     let node = instanceOfHandle(target)?.parent ?? null;

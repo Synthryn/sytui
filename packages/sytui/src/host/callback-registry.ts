@@ -61,7 +61,7 @@ interface CallbackWork {
   readonly event: NativeCallbackEvent;
 }
 
-const DEFAULT_MACROTASK_SCHEDULER: NativeCallbackMacrotaskScheduler = (task) => {
+export const DEFAULT_MACROTASK_SCHEDULER: NativeCallbackMacrotaskScheduler = (task) => {
   startTimer(task, 0);
 };
 

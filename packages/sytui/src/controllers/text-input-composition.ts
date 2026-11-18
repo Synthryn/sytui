@@ -1,11 +1,6 @@
 import { cursorBoundary, graphemeBoundaries } from "./text-input-graphemes.ts";
-import {
-  failure,
-  invalidInput,
-  isFiniteInteger,
-  success,
-  type ControllerResult,
-} from "./shared.ts";
+import { invalidInput, isFiniteInteger, type ControllerResult } from "./shared.ts";
+import { success, failure } from "../runtime/result.ts";
 
 /** Bounded composing text keeps IME previews from becoming an untracked buffer. */
 const MAX_TEXT_INPUT_COMPOSITION_LENGTH = 16_384;

@@ -11,7 +11,7 @@ import {
 } from "react";
 import { useSubmenuTriggerState } from "react-stately/useMenuTriggerState";
 import type { Key, ListState, Node } from "react-stately";
-import { instanceOfHandle, type DirectHandle } from "../../react/index.ts";
+import type { DirectHandle } from "../../react/index.ts";
 import type { DirectKeyEvent } from "../../direct-events.ts";
 import { HeaderContext, useSelectableItem } from "../shared/collections/index.ts";
 import type { LayoutEvent, PressEvent, StateEvent } from "../shared/events.ts";
@@ -40,6 +40,7 @@ import { MENU_ITEM_CLASS_NAME, type MenuItemRenderProps } from "./menu-item.ts";
 import { MENU_SECTION_CLASS_NAME, type MenuSectionProps } from "./menu-section.ts";
 import { RootMenuTriggerStateContext, SubmenuStateContext } from "./menu-state.ts";
 import type { SubmenuItemProps } from "./submenu-trigger.ts";
+import { inNestedOverlay } from "../shared/focus-scope.ts";
 
 export interface MenuRenderProps extends RenderValues {
   /** The menu has no items. */
@@ -71,19 +72,6 @@ export const MenuContext = createSlotContext<MenuProps<never>, DirectHandle>();
 
 /** A surface of its own: a menu is a card of commands, also outside a popover. */
 const MENU_CLASS_NAME = "flex flex-col min-w-[20ch] rounded-lg bg-card py-[16px] overflow-hidden";
-
-/** Whether `target` sits inside an overlay that is itself inside `root` (a submenu owns its own keys). */
-function inNestedOverlay(root: DirectHandle | null, target: DirectHandle): boolean {
-  const rootInstance = root === null ? undefined : instanceOfHandle(root);
-  for (
-    let node = instanceOfHandle(target)?.parent ?? null;
-    node !== null && node !== rootInstance;
-    node = node.parent
-  ) {
-    if (node.kind === "overlay") return true;
-  }
-  return false;
-}
 
 /** Calls a handler a hook put in a plain props record. */
 function callProp(props: Readonly<Record<string, unknown>>, name: string, event: unknown): void {

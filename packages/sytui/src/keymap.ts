@@ -10,6 +10,7 @@ import {
 import {
   formatKeySignature as formatCoreKeySignature,
   type CommandKeymapInspection,
+  formatPointerSignature,
 } from "./core/interaction-keymap.ts";
 import { normalizeKeyStroke } from "./core/interaction-commands-normalization.ts";
 import {
@@ -45,7 +46,7 @@ export function parseKeySequence(
       Object.freeze(sequence.map(copyKeyStroke)),
     );
   } catch (cause: unknown) {
-    return failure("SYTUI_KEYMAP_PARSE_FAILED", "parse a key sequence", cause);
+    return publicFailure("SYTUI_KEYMAP_PARSE_FAILED", "parse a key sequence", cause);
   }
 }
 
@@ -56,7 +57,7 @@ export function formatKeySequence(
   try {
     return adaptResult(formatCoreKeySequence(sequence), (value) => value);
   } catch (cause: unknown) {
-    return failure("SYTUI_KEYMAP_FORMAT_FAILED", "format a key sequence", cause);
+    return publicFailure("SYTUI_KEYMAP_FORMAT_FAILED", "format a key sequence", cause);
   }
 }
 
@@ -169,7 +170,7 @@ export function compileKeymap(
       }),
     });
   } catch (cause: unknown) {
-    return failure("SYTUI_KEYMAP_COMPILE_FAILED", "compile an application keymap", cause);
+    return publicFailure("SYTUI_KEYMAP_COMPILE_FAILED", "compile an application keymap", cause);
   }
 }
 
@@ -224,12 +225,12 @@ function normalizePublicSequence(
   input: readonly PublicTypes.SytuiKeyStroke[],
 ): PublicResult<readonly PublicTypes.SytuiKeyStroke[]> {
   if (!isKeyStrokeArray(input)) {
-    return failure("SYTUI_KEYMAP_CANONICALIZE_FAILED", "canonicalize a key sequence", input);
+    return publicFailure("SYTUI_KEYMAP_CANONICALIZE_FAILED", "canonicalize a key sequence", input);
   }
   const sequence: PublicTypes.SytuiKeyStroke[] = [];
   for (const stroke of input) {
     if (!isPublicKeyStroke(stroke)) {
-      return failure("SYTUI_KEYMAP_CANONICALIZE_FAILED", "canonicalize a key sequence", stroke);
+      return publicFailure("SYTUI_KEYMAP_CANONICALIZE_FAILED", "canonicalize a key sequence", stroke);
     }
     const normalized = normalizeKeyStroke(toCoreKeyStroke(stroke));
     if (!normalized.ok) return failureFromCore(normalized.error);
@@ -450,13 +451,6 @@ function normalizedTransportTimeout(value: number | undefined): number {
   return Math.max(1, normalizedTimeout(value));
 }
 
-function formatPointerSignature(signature: string): string {
-  if (typeof signature !== "string" || signature.length === 0 || signature.length > 256) {
-    return "pointer input";
-  }
-  return signature.replace(":", " ");
-}
-
 function adaptResult<Input, Output>(
   result:
     | { readonly ok: true; readonly value: Input }
@@ -490,7 +484,7 @@ function failureFromCore(error: CoreError): PublicResult<never> {
   });
 }
 
-function failure(code: string, operation: string, cause: unknown): PublicResult<never> {
+function publicFailure(code: string, operation: string, cause: unknown): PublicResult<never> {
   return Object.freeze({
     ok: false as const,
     error: Object.freeze({

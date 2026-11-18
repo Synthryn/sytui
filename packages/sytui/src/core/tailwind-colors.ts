@@ -787,7 +787,7 @@ function truecolor(red: number, green: number, blue: number): string {
   return `truecolor:${toHex(red)}${toHex(green)}${toHex(blue)}`;
 }
 
-function toHex(value: number): string {
+export function toHex(value: number): string {
   return value.toString(16).padStart(2, "0");
 }
 

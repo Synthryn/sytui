@@ -1,10 +1,4 @@
-import {
-  failure,
-  invalidInput,
-  success,
-  type ControllerError,
-  type ControllerResult,
-} from "./shared.ts";
+import { invalidInput, type ControllerError, type ControllerResult } from "./shared.ts";
 import { cursorBoundary } from "./text-input-graphemes.ts";
 import {
   lineIndexAt,
@@ -15,6 +9,7 @@ import {
 import type { TextInputHistory, TextHistory } from "./text-input-history.ts";
 import type { TextInputMetricsCache } from "./text-input-metrics.ts";
 import type { TextInputSnapshot } from "./text-input.ts";
+import { success, failure } from "../runtime/result.ts";
 
 export interface TextInputEditContext {
   readonly snapshot: TextInputSnapshot;

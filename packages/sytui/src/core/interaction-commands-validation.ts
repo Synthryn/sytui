@@ -1,15 +1,15 @@
 import {
   describeUnknown,
   errorRecord,
-  failure,
   sourceRank,
-  success,
   validIdentifier,
   type CommandContext,
   type CommandDefinition,
   type InteractionResult,
   type StoredCommand,
 } from "./interaction-shared.ts";
+import { success, failure } from "../runtime/result.ts";
+import { compareOrdinal } from "../runtime/text.ts";
 
 export function normalizeLimit(value: number | undefined, maximum: number): number {
   if (value === undefined || !Number.isFinite(value)) return maximum;
@@ -25,7 +25,7 @@ export function commandIncluded(
 
 export function compareStoredCommandPriority(left: StoredCommand, right: StoredCommand): number {
   const rank = sourceRank(right.definition.source) - sourceRank(left.definition.source);
-  return rank === 0 ? compareStableText(left.definition.id, right.definition.id) : rank;
+  return rank === 0 ? compareOrdinal(left.definition.id, right.definition.id) : rank;
 }
 
 export function keyboardRouteMatches(
@@ -102,10 +102,6 @@ export function shorterPrefix(left: string, right: string): string | null {
   if (right.startsWith(`${left}>`)) return left;
   if (left.startsWith(`${right}>`)) return right;
   return null;
-}
-
-function compareStableText(left: string, right: string): number {
-  return left < right ? -1 : left > right ? 1 : 0;
 }
 
 export function validateContextPredicate(

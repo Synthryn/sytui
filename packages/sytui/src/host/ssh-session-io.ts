@@ -11,11 +11,11 @@ import type { SshResizeContext, SshResizeReceipt, SshStreamWriteResult } from ".
 import {
   createSshRemoteSessionError,
   inputBytes,
-  isPromiseLike,
   MAX_SSH_INPUT_BYTES,
   normalizeStreamWrite,
 } from "./ssh-session-validation.ts";
 import type { WriterSnapshot, WriterWriteResult } from "./writer.ts";
+import { isPromiseLike } from "../runtime/guards.ts";
 
 export function feedSshInput(
   context: SshRemoteSessionContext,

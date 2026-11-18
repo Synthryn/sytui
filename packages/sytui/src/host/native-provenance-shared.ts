@@ -11,6 +11,7 @@ import {
 } from "./native-provenance-release.ts";
 import { NATIVE_PROVENANCE_SCHEMA } from "./native-provenance-schema.ts";
 import type { ProvenanceRecord } from "./native-provenance-types.ts";
+import { isRecord } from "../runtime/guards.ts";
 
 const SHA256_PATTERN = /^[a-f0-9]{64}$/u;
 export const SOURCE_REVISION_PATTERN = /^[a-f0-9]{40}$/u;
@@ -44,10 +45,6 @@ export const BUILD_RECORD_PATHS = Object.freeze({
   checksums: NATIVE_PROVENANCE_SCHEMA.paths.buildRecords.checksums,
   provenance: NATIVE_PROVENANCE_SCHEMA.paths.buildRecords.provenance,
 });
-
-export function isRecord(value: unknown): value is ProvenanceRecord {
-  return value !== null && typeof value === "object" && !Array.isArray(value);
-}
 
 export function hasExactKeys(value: ProvenanceRecord, fields: readonly string[]): boolean {
   const keys = Object.keys(value);

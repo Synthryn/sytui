@@ -1,6 +1,7 @@
 import type { NativeOutputChunk, NativeSessionHandle } from "./native-public-types.ts";
 import type { NativeSessionReceiverGuard } from "./native-loaded-session.ts";
 import { isNativeUint8Array } from "../native-safe.ts";
+import { isRecord, isSafeCount, isFunction } from "../runtime/guards.ts";
 
 type NativeArtifactError = (message: string, artifactPath: string) => Error;
 
@@ -70,18 +71,6 @@ export function nativeOptionalOutputMethods(
         }
       : {}),
   };
-}
-
-function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
-  return value !== null && typeof value === "object";
-}
-
-function isFunction(value: unknown): value is (...args: readonly unknown[]) => unknown {
-  return typeof value === "function";
-}
-
-function isSafeCount(value: unknown): value is number {
-  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
 }
 
 function nativeBytes(

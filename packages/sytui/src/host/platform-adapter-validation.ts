@@ -3,12 +3,16 @@ import { types as nodeTypes } from "node:util";
 import { validateContractValue, type RouteEvidence, type RouteHop } from "../spec/index.ts";
 
 import type { ConptyBuildConfiguration, PlatformAdapterError } from "./platform-adapter.ts";
+import {
+  hasExactOwnDataProperties,
+  isUint64String,
+  isNonProxyRecord,
+} from "./host-node-validation-primitives.ts";
 
 const MAX_TEXT_LENGTH = 128;
 const MAX_IDENTIFIER_LENGTH = 64;
 const MAX_BUILD_PART = 65_535;
 const MAX_ROUTE_HOPS = 32;
-const UINT64_MAX = 18_446_744_073_709_551_615n;
 const MINIMUM_CONPTY_BUILD = 17_763;
 const PLATFORM_IDENTIFIER_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._+:-]*$/u;
 const VERSION_PATTERN = /^(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)$/u;
@@ -18,7 +22,7 @@ export function parseRouteEvidence(
   failure: (expected: string, received: string) => PlatformAdapterError,
 ): RouteEvidence | PlatformAdapterError {
   if (
-    !isRecord(value) ||
+    !isNonProxyRecord(value) ||
     !hasExactOwnDataProperties(value, ["observedAt", "routeGeneration", "routeId", "topology"]) ||
     !isBoundedText(value.routeId) ||
     !isUint64String(value.routeGeneration)
@@ -50,7 +54,7 @@ function parseRouteHop(
   failure: (expected: string, received: string) => PlatformAdapterError,
 ): RouteHop | PlatformAdapterError {
   if (
-    !isRecord(value) ||
+    !isNonProxyRecord(value) ||
     !hasExactOwnDataProperties(value, ["configurationHash", "kind", "name", "version"]) ||
     !isBoundedText(value.name)
   ) {
@@ -82,7 +86,7 @@ function parseRouteHop(
 
 export function isSupportedConptyBuild(value: unknown): value is ConptyBuildConfiguration {
   if (
-    !isRecord(value) ||
+    !isNonProxyRecord(value) ||
     !hasExactOwnDataProperties(value, ["build", "major", "minor"]) ||
     !isBuildPart(value.major) ||
     !isBuildPart(value.minor) ||
@@ -99,38 +103,6 @@ export function isSupportedConptyBuild(value: unknown): value is ConptyBuildConf
 
 export function formatBuild(build: ConptyBuildConfiguration): string {
   return `${build.major}.${build.minor}.${build.build}`;
-}
-
-export function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
-  return (
-    !nodeTypes.isProxy(value) &&
-    value !== null &&
-    typeof value === "object" &&
-    !Array.isArray(value)
-  );
-}
-
-export function hasExactOwnDataProperties(
-  value: Readonly<Record<string, unknown>>,
-  expected: readonly string[],
-): boolean {
-  try {
-    const prototype: unknown = Object.getPrototypeOf(value);
-    if (prototype !== Object.prototype && prototype !== null) return false;
-    const keys = Reflect.ownKeys(value);
-    if (
-      keys.length !== expected.length ||
-      keys.some((key) => typeof key !== "string" || !expected.includes(key))
-    ) {
-      return false;
-    }
-    return expected.every((key) => {
-      const descriptor = Object.getOwnPropertyDescriptor(value, key);
-      return descriptor !== undefined && "value" in descriptor && descriptor.enumerable === true;
-    });
-  } catch {
-    return false;
-  }
 }
 
 function readClosedArray(value: unknown, maximumLength: number): readonly unknown[] | null {
@@ -200,13 +172,6 @@ export function isBuildPart(value: unknown): value is number {
     value >= 0 &&
     value <= MAX_BUILD_PART
   );
-}
-
-function isUint64String(value: unknown): value is string {
-  if (typeof value !== "string" || value.length > 20 || !/^(?:0|[1-9][0-9]*)$/u.test(value)) {
-    return false;
-  }
-  return BigInt(value) <= UINT64_MAX;
 }
 
 function isSha256(value: unknown): value is string {

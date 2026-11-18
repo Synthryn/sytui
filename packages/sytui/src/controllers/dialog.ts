@@ -2,15 +2,16 @@ import {
   ControllerBase,
   ControllerInputError,
   describeCause,
-  failure,
   invalidInput,
-  success,
   type ControllerDispatch,
   type ControllerInput,
   type ControllerResult,
   type ControllerSnapshot,
   MAX_CONTROLLER_ITEMS,
+  sameIds,
+  validateBoolean,
 } from "./shared.ts";
+import { success, failure } from "../runtime/result.ts";
 
 export interface DialogSnapshot extends ControllerSnapshot {
   readonly kind: "dialog";
@@ -279,15 +280,6 @@ export class DialogController extends ControllerBase<DialogSnapshot> {
 function dialogFocusIndex(ids: readonly string[], target: number | string): number {
   if (typeof target === "string") return ids.indexOf(target);
   return Number.isSafeInteger(target) && target >= 0 && target < ids.length ? target : -1;
-}
-
-function sameIds(left: readonly string[], right: readonly string[]): boolean {
-  return left.length === right.length && left.every((id, index) => id === right[index]);
-}
-
-function validateBoolean(value: boolean, name: string): boolean {
-  if (typeof value !== "boolean") throw new ControllerInputError(`${name} must be boolean`);
-  return value;
 }
 
 function validateInvoker(value: string | null): string | null {

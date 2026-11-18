@@ -1,6 +1,7 @@
 import { types as nodeTypes } from "node:util";
+import { UINT64_MAX } from "./host-node-contracts.ts";
 
-export function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
+export function isNonProxyRecord(value: unknown): value is Readonly<Record<string, unknown>> {
   return (
     !nodeTypes.isProxy(value) &&
     value !== null &&
@@ -33,5 +34,16 @@ export function hasExactOwnDataProperties(
 }
 
 export function isPromiseLike(value: unknown): value is PromiseLike<unknown> {
-  return isRecord(value) && typeof value.then === "function";
+  return isNonProxyRecord(value) && typeof value.then === "function";
+}
+
+export function isUint64String(value: unknown): value is string {
+  if (typeof value !== "string" || value.length > 20 || !/^(?:0|[1-9][0-9]*)$/u.test(value)) {
+    return false;
+  }
+  try {
+    return BigInt(value) <= UINT64_MAX;
+  } catch {
+    return false;
+  }
 }

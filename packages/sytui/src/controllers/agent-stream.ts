@@ -2,9 +2,7 @@ import { at } from "../runtime/indexed.ts";
 import {
   ControllerBase,
   describeCause,
-  failure,
   invalidInput,
-  success,
   type ControllerDispatch,
   type ControllerInput,
   type ControllerResult,
@@ -44,9 +42,10 @@ import {
   appendText,
   normalizeTextDelta,
   replaceText,
-  utf8ByteLength,
   type AgentStreamTextDelta,
 } from "./agent-stream-text.ts";
+import { success, failure } from "../runtime/result.ts";
+import { utf8ByteLength } from "../runtime/text.ts";
 
 export type {
   AgentStreamControllerOptions,

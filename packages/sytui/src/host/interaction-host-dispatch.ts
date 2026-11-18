@@ -47,9 +47,9 @@ import {
 } from "./interaction-wheel-receipts.ts";
 import { hoverOwnerFor } from "./interaction-mouse.ts";
 import { continuePointerDispatch } from "./interaction-pointer-continuation.ts";
-import { failure } from "./interaction-dispatch-support.ts";
 import { ignoredInteractionReceipt } from "./interaction-host-validation.ts";
 import type { ValidatedNativeHitTest } from "./interaction-native-hit-test.ts";
+import { failure } from "../runtime/result.ts";
 
 type Receipt = (
   event: InputEvent,

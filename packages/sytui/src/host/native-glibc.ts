@@ -1,5 +1,6 @@
 import { selectAttestedProvenanceCell } from "./native-artifact-identity.ts";
 import type { ProvenanceRecord } from "./native-provenance.ts";
+import { isRecord } from "../runtime/guards.ts";
 
 type GlibcFailure = (
   code: "SYTUI_NATIVE_ARTIFACT_INVALID" | "SYTUI_NATIVE_PLATFORM_UNSUPPORTED",
@@ -8,10 +9,6 @@ type GlibcFailure = (
 ) => Error;
 
 const VERSION_PATTERN = /^\d+(?:\.\d+)+$/u;
-
-function isRecord(value: unknown): value is ProvenanceRecord {
-  return value !== null && typeof value === "object" && !Array.isArray(value);
-}
 
 function compareVersions(left: string, right: string): number | null {
   if (!VERSION_PATTERN.test(left) || !VERSION_PATTERN.test(right)) return null;

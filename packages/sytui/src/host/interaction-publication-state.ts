@@ -23,7 +23,7 @@ import {
   failClosed,
   type InputInteractionRegistries,
 } from "./interaction-publication.ts";
-import { failure, success } from "./interaction-dispatch-support.ts";
+import { success, failure } from "../runtime/result.ts";
 
 interface FocusRequest {
   readonly nodeId: bigint;

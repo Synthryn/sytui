@@ -9,6 +9,8 @@ import { safeErrorName } from "../errors.ts";
 import { isSafeHyperlinkUri } from "../core/link-policy.ts";
 import { normalizeKeyStroke } from "../core/interaction-commands-normalization.ts";
 import type { ActionBinding, SceneSnapshot } from "../spec/index.ts";
+import { success, failure } from "../runtime/result.ts";
+import { pointerAxis } from "../core/interaction-pointer-metadata.ts";
 
 const MAX_HANDLERS = 4_096;
 /** Keep layered action ownership bounded per registry. */
@@ -97,18 +99,6 @@ export function actionPointerForInvocation(
     ...(wheel === undefined ? {} : { wheel }),
   };
   return Object.freeze(action);
-}
-
-function pointerAxis(
-  deltaColumn: number,
-  deltaRow: number,
-): "both" | "horizontal" | "none" | "vertical" {
-  const horizontal = deltaColumn !== 0;
-  const vertical = deltaRow !== 0;
-  if (horizontal && vertical) return "both";
-  if (horizontal) return "horizontal";
-  if (vertical) return "vertical";
-  return "none";
 }
 
 function wheelMetadata(
@@ -684,14 +674,6 @@ function describeActionInput(value: unknown): string {
   if (typeof value === "string") return value;
   if (value === null) return "<null>";
   return `<${typeof value}>`;
-}
-
-function success<Value>(value: Value): UIActionResult<Value> {
-  return Object.freeze({ ok: true as const, value });
-}
-
-function failure<Value>(errorValue: UIActionError): UIActionResult<Value> {
-  return Object.freeze({ ok: false as const, error: errorValue });
 }
 
 function error(

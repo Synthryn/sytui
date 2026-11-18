@@ -7,6 +7,7 @@ import type {
   NativeSemanticEvent,
   NativeStyleDiagnostic,
 } from "./native-public-types.ts";
+import { isRecord, isSafeCount } from "../runtime/guards.ts";
 export { nativeAppliedCommit };
 
 type InvalidArtifact = (message: string, artifactPath: string) => Error;
@@ -119,12 +120,4 @@ export function nativeResizeAcknowledgement(
     );
   }
   return Object.freeze({ columns, rows, sequence, woke });
-}
-
-function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
-  return value !== null && typeof value === "object";
-}
-
-function isSafeCount(value: unknown): value is number {
-  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
 }

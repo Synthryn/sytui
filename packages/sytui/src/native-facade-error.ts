@@ -1,4 +1,3 @@
-import { nativeError } from "./native-output-boundary.ts";
 import { nativeFailure } from "./native-safe.ts";
 
 interface NativeFacadeErrorState {
@@ -59,7 +58,7 @@ export function takeNativeFacadeFailureRejection(
 export function assertNativeFacadeHealthy(failure: unknown, orchestratorFailure: unknown): void {
   const error = failure ?? orchestratorFailure ?? null;
   if (error === null) return;
-  throw nativeError(error);
+  throw nativeFailure(error);
 }
 
 export function ignoreNativeCommitAdmissionObserverError(
@@ -90,7 +89,7 @@ export function recordNativeFacadeError(error: unknown, state: NativeFacadeError
   if (stateFailureIsEmpty(state)) {
     setStateFailure(failure, state);
     try {
-      state.takeFailureRejection()?.(nativeError(failure));
+      state.takeFailureRejection()?.(nativeFailure(failure));
     } catch (cause: unknown) {
       recordStateFailure(nativeFailure(cause, "native facade failure settlement failed"), state);
     }

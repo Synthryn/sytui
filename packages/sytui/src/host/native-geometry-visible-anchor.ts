@@ -4,6 +4,7 @@ import type {
   NativeGeometryTarget,
   NativeGeometryVisibleChildAnchor,
 } from "./native-geometry.ts";
+import { isRecord, isUint32 } from "../runtime/guards.ts";
 
 type NativeGeometryTargetParser = (
   value: unknown,
@@ -81,14 +82,4 @@ export function validateNativeGeometryVisibleChildAnchors(
 
 function nativeGeometryTargetKey(target: NativeGeometryTarget): string {
   return `${target.node}\u0000${target.generation}\u0000${target.nativeNode}`;
-}
-
-function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
-  return value !== null && typeof value === "object";
-}
-
-function isUint32(value: unknown): value is number {
-  return (
-    typeof value === "number" && Number.isSafeInteger(value) && value >= 0 && value <= 0xffff_ffff
-  );
 }

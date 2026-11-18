@@ -10,9 +10,8 @@ import {
   MAX_CONTROLLER_LISTENERS,
   describeCause,
   errorRecord,
-  failure,
-  success,
 } from "./shared.ts";
+import { success, failure } from "../runtime/result.ts";
 
 /** A named collection of caller-owned controllers with one observation seam. */
 export type ControllerSetMap = Readonly<Record<string, Controller<ControllerSnapshot>>>;

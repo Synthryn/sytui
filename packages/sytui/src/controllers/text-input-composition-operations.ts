@@ -13,8 +13,9 @@ import {
 } from "./text-input-history.ts";
 import type { TextInputMetricsCache } from "./text-input-metrics.ts";
 import type { TextInputViewport } from "./text-input-viewport.ts";
-import { invalidInput, type ControllerError, type ControllerResult } from "./shared.ts";
+import { invalidInput, type ControllerResult } from "./shared.ts";
 import type { TextInputSnapshot } from "./text-input.ts";
+import { success, failure } from "../runtime/result.ts";
 
 export type TextInputCompositionKind =
   | "composition-start"
@@ -372,12 +373,4 @@ function invalidComposition(
   expected: string,
 ): ControllerResult<TextInputSnapshot> {
   return failure(invalidInput(operation, received, expected));
-}
-
-function success<Value>(value: Value): ControllerResult<Value> {
-  return Object.freeze({ ok: true as const, value });
-}
-
-function failure<Value>(error: ControllerError): ControllerResult<Value> {
-  return Object.freeze({ ok: false as const, error });
 }

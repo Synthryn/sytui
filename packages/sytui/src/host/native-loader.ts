@@ -50,6 +50,7 @@ import {
 } from "./native-loader-integrity.ts";
 import { sha256Hex } from "./native-hash.ts";
 import { packageRoot } from "./package-root.ts";
+import { isRecord } from "../runtime/guards.ts";
 export { selectAttestedProvenanceCell } from "./native-artifact-identity.ts";
 
 const PACKAGE_ROOT = packageRoot();
@@ -65,10 +66,6 @@ const NATIVE_TARGETS: Readonly<Record<string, string>> = Object.freeze({
   "win32-x64": "x86_64-pc-windows-msvc",
 });
 const nativeBindingCache = createNativeBindingCache<NativeBinding>(16);
-
-function isRecord(value: unknown): value is JsonRecord {
-  return value !== null && typeof value === "object";
-}
 
 function requiredString(value: JsonRecord, field: string): string | null {
   const fieldValue = value[field];

@@ -1,8 +1,6 @@
 import {
   describeCause,
-  failure,
   invalidInput,
-  success,
   type ControllerDispatch,
   type ControllerInput,
   type ControllerResult,
@@ -21,6 +19,7 @@ import {
   normalizeEntry,
 } from "./agent-stream-validation.ts";
 import { nextActiveIdFor } from "./agent-stream-anchoring.ts";
+import { success, failure } from "../runtime/result.ts";
 
 export interface AgentStreamCommandHost {
   readonly snapshot: AgentStreamSnapshot;
@@ -162,9 +161,7 @@ export function dispatchAgentStreamCommand(
       ? complete(id)
       : input.commandId === "stream.cancel"
         ? cancel(id)
-        : failure<AgentStreamSnapshot>(
-            invalidInput("agentStream.dispatch", input.commandId, "stream.complete/cancel"),
-          );
+        : failure(invalidInput("agentStream.dispatch", input.commandId, "stream.complete/cancel"));
   if (!result.ok) return result;
   return success({
     commandId: input.commandId,

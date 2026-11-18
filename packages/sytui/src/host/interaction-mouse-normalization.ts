@@ -9,7 +9,6 @@ import {
   type MouseDispatchOptions,
   type PreparedMouseEvent,
 } from "./interaction-mouse-model.ts";
-import { failure, success } from "./interaction-dispatch-support.ts";
 import { dispatchPointerLifecycle, nextActivePointerState } from "./interaction-pointer-state.ts";
 import {
   pointerAncestry,
@@ -18,6 +17,7 @@ import {
 } from "./interaction-pointer-focus.ts";
 import { forgetPointerFocus, rememberPointerFocus } from "./interaction-pointer-focus-pending.ts";
 import { pointerInput, pointerMetadata } from "./interaction-event-normalization.ts";
+import { success, failure } from "../runtime/result.ts";
 
 export function prepareMouseEvent<Receipt>(
   options: MouseDispatchOptions<Receipt>,

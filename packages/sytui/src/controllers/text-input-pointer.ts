@@ -1,5 +1,4 @@
 import {
-  failure,
   invalidInput,
   isFiniteInteger,
   type ControllerDispatch,
@@ -16,6 +15,8 @@ import {
 } from "./text-input-navigation.ts";
 import type { TextInputMetricsCache } from "./text-input-metrics.ts";
 import type { TextInputSnapshot } from "./text-input.ts";
+import { failure } from "../runtime/result.ts";
+import { lowerBound } from "./text-input-viewport.ts";
 
 /** Cell-relative pointer coordinates accepted by a text input controller. */
 interface TextInputPointerPosition {
@@ -254,16 +255,4 @@ function textInputOffsetAt(
     if (position.column < cell) return boundaries[index + 1];
   }
   return boundaries[last] ?? line.end;
-}
-
-function lowerBound(values: readonly number[], target: number): number {
-  let start = 0;
-  let end = values.length;
-  while (start < end) {
-    const middle = start + Math.floor((end - start) / 2);
-    const value = values[middle];
-    if (value === undefined || value >= target) end = middle;
-    else start = middle + 1;
-  }
-  return start;
 }

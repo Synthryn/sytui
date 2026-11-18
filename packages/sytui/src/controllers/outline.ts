@@ -1,10 +1,8 @@
 import {
   ControllerBase,
   ControllerInputError,
-  failure,
   invalidInput,
   isFiniteInteger,
-  success,
   type ControllerInput,
   type ControllerResult,
 } from "./shared.ts";
@@ -22,10 +20,10 @@ import {
   type TreeItemState,
   type TreeControllerOptions,
   type TreeVisibleRows,
+  findItem,
 } from "./tree.ts";
 import {
   containsDescendant,
-  findItem,
   findLocation,
   insertItem,
   isValidDropTarget,
@@ -57,6 +55,7 @@ import {
 import { dispatchOutlineCommand, dispatchReceipt } from "./outline-dispatch.ts";
 import { dispatchOutlineDrag, type OutlineCapturedPointer } from "./outline-drag.ts";
 import { omitUndefinedFor } from "../runtime/optional.ts";
+import { success, failure } from "../runtime/result.ts";
 
 interface HistoryEntry {
   readonly before: OutlineHistoryState;

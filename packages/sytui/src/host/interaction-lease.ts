@@ -1,6 +1,7 @@
-import type { InteractionError, InteractionResult } from "../core/interaction-shared.ts";
+import type { InteractionResult } from "../core/interaction-shared.ts";
 
 import { artifactError } from "./interaction-artifacts.ts";
+import { success, failure } from "../runtime/result.ts";
 
 export interface InputInteractionPublicationLease {
   readonly token: symbol;
@@ -67,12 +68,4 @@ export class InputInteractionPublicationLeaseManager {
     this.#lease = null;
     return success(true);
   }
-}
-
-function success<Value>(value: Value): InteractionResult<Value> {
-  return Object.freeze({ ok: true as const, value });
-}
-
-function failure<Value>(error: InteractionError): InteractionResult<Value> {
-  return Object.freeze({ ok: false as const, error });
 }

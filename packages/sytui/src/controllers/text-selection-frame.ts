@@ -1,4 +1,5 @@
 import { isUnicodeProfileId, type UnicodeProfileId } from "../core/unicode-profile.ts";
+import { utf8ByteLength } from "../runtime/text.ts";
 
 export interface TextSelectionFrame {
   /** Canonical profile that produced all span widths in this frame. */
@@ -149,15 +150,6 @@ function normalizeSpan(span: TextSelectionSpan, index: number): TextSelectionSpa
     selected: span.selected === true,
     rendererSelected: span.rendererSelected === true,
   });
-}
-
-function utf8ByteLength(value: string): number {
-  let bytes = 0;
-  for (const character of value) {
-    const codePoint = character.codePointAt(0) ?? 0;
-    bytes += codePoint <= 0x7f ? 1 : codePoint <= 0x7ff ? 2 : codePoint <= 0xffff ? 3 : 4;
-  }
-  return bytes;
 }
 
 function validSpanShape(span: TextSelectionSpan, columns: number, rows: number): boolean {

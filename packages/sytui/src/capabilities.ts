@@ -11,6 +11,7 @@ import type {
   SytuiCapabilityState,
   SytuiPointerCapability,
 } from "./react/index.ts";
+import { isNonEmptyString } from "./runtime/guards.ts";
 export type {
   SytuiCapabilityState,
   SytuiCapabilityRecognition,
@@ -196,10 +197,6 @@ function imageCapabilityRecord(
     conflict: false,
     contactPolicy: null,
   });
-}
-
-function isNonEmptyString(value: unknown): value is string {
-  return typeof value === "string" && value.length > 0;
 }
 
 function matchesWitness(left: HostRouteWitness | null, right: HostRouteWitness): boolean {

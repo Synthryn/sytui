@@ -6,13 +6,10 @@ import {
 } from "../core/interaction-shared.ts";
 import type { InputMouseEvent } from "./input-types.ts";
 import { invokeInputAsync, invokeInputSync } from "./interaction-handlers.ts";
-import {
-  createCommandContext,
-  hasPointerCommandRoute,
-  success,
-} from "./interaction-dispatch-support.ts";
+import { createCommandContext, hasPointerCommandRoute } from "./interaction-dispatch-support.ts";
 import type { ActivePointerState } from "./interaction-pointer-state.ts";
 import type { MouseDispatchOptions, PreparedMouseEvent } from "./interaction-mouse-model.ts";
+import { success } from "../runtime/result.ts";
 
 export function pointerCommandTarget(prepared: PreparedMouseEvent): bigint | null {
   if (

@@ -10,6 +10,8 @@ import {
   type CapabilityModeState,
   type CapabilityRecognition,
   type CapabilityState,
+  safeReceived,
+  containsControl,
 } from "./capability.ts";
 import type { InputReplyEvent } from "./index.ts";
 
@@ -22,8 +24,6 @@ const MAX_REPLIES = 64;
 const MAX_QUERY_PARAMETERS = 32;
 const MAX_QUERY_PARAMETER_LENGTH = 128;
 const UINT64_MAX = 18_446_744_073_709_551_615n;
-const SENSITIVE_DIAGNOSTIC_PATTERN =
-  /\b(?:gh[oprsu]|github_pat|glpat|npm|pk|rk|sk|xox[baprs])[-_][A-Za-z0-9_-]{4,}\b|\bAKIA[0-9A-Z]{16}\b|\bBearer\s+[A-Za-z0-9._~+/=-]{4,}|\b(?:access[_-]?token|api[_-]?key|auth[_-]?token|credential|passwd|password|secret)\b\s*[:=]\s*[^\s,;]+|-----BEGIN\s+(?:EC\s+|OPENSSH\s+|RSA\s+)?PRIVATE\s+KEY-----/iu;
 
 export interface TerminalProbeQuery {
   readonly family: string;
@@ -413,23 +413,8 @@ function validateQueryParameter(value: string): string {
   );
 }
 
-function containsControl(value: string): boolean {
-  for (const character of value) {
-    const codePoint = character.codePointAt(0);
-    if (codePoint === undefined) return true;
-    if (codePoint <= 0x1f || (codePoint >= 0x7f && codePoint <= 0x9f)) return true;
-  }
-  return false;
-}
-
 function invalidDefinition(expected: string, received: string, remedy: string): ProbeBrokerError {
   return new ProbeBrokerError("SYTUI_PROBE_INVALID_DEFINITION", expected, received, remedy);
-}
-
-function safeReceived(value: string): string {
-  if (containsControl(value)) return "control-containing value";
-  if (SENSITIVE_DIAGNOSTIC_PATTERN.test(value)) return "<redacted>";
-  return /^[A-Za-z0-9@._:+/-]{1,128}$/u.test(value) ? value : `<string:${value.length}>`;
 }
 
 export function brokerFailure(

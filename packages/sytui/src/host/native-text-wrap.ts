@@ -10,6 +10,7 @@ import {
 } from "../jsx/index.ts";
 
 import { invalidNativeArtifact } from "./native-loader-error.ts";
+import { isRecord } from "../runtime/guards.ts";
 
 const MAX_U32 = 0xffff_ffff;
 const UTF8 = new TextEncoder();
@@ -95,10 +96,6 @@ function checkedText(request: TextWrapRowCountRequest): CheckedText {
 
 function isU32(value: unknown): value is number {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 && value <= MAX_U32;
-}
-
-function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
-  return typeof value === "object" && value !== null;
 }
 
 function checkedWindow(

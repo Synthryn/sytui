@@ -1,3 +1,4 @@
+import { success, failure } from "../runtime/result.ts";
 export type ActionId = bigint;
 export type NodeId = bigint;
 
@@ -245,14 +246,6 @@ export const KEY_ALIASES: Readonly<Record<string, string>> = Object.freeze({
   " ": "space",
   tab: "tab",
 });
-
-export function success<Value>(value: Value): InteractionResult<Value> {
-  return Object.freeze({ ok: true as const, value });
-}
-
-export function failure<Value>(error: InteractionError): InteractionResult<Value> {
-  return Object.freeze({ ok: false as const, error });
-}
 
 export function errorRecord(
   code: InteractionErrorCode,

@@ -1,9 +1,7 @@
 import {
   describeCause,
-  failure,
   invalidInput,
   isFiniteInteger,
-  success,
   type ControllerItem,
   type ControllerResult,
 } from "./shared.ts";
@@ -57,6 +55,7 @@ import {
   validCell,
 } from "./table-model.ts";
 import { sameTableSnapshot, sameViewport } from "./table-input.ts";
+import { success, failure } from "../runtime/result.ts";
 
 export class TableControllerCore extends SelectionController {
   protected tableSelectionExplicit = false;

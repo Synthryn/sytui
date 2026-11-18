@@ -1,6 +1,7 @@
 import { types as nodeTypes } from "node:util";
 
 import type { NativeCommitContext, NativeCommitSubmission } from "./native.ts";
+import { isNonEmptyString } from "../runtime/guards.ts";
 
 // Match the native 16 MiB resident-work ceiling; inner batches retain their wire bounds.
 export const MAX_NATIVE_MUTATION_COMMIT_BYTES = 16 * 1024 * 1024;
@@ -821,10 +822,6 @@ function isBoundedArray(value: unknown): value is readonly unknown[] {
     length >= 0 &&
     length <= MAX_NATIVE_CONTEXT_COLLECTION_LENGTH
   );
-}
-
-function isNonEmptyString(value: unknown): value is string {
-  return typeof value === "string" && value.length > 0;
 }
 
 function isBoundedInteger(value: unknown, minimum: number, maximum: number): value is number {

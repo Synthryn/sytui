@@ -1,14 +1,13 @@
 import {
   ControllerBase,
   ControllerInputError,
-  failure,
   invalidInput,
   isFiniteInteger,
-  success,
   type ControllerDispatch,
   type ControllerInput,
   type ControllerResult,
   type ControllerSnapshot,
+  validateBoolean,
 } from "./shared.ts";
 import { type TextInputController, type TextInputSnapshot } from "./text-input.ts";
 import {
@@ -17,6 +16,8 @@ import {
   MAX_EDITOR_SEARCH_QUERY_LENGTH,
   MAX_EDITOR_SEARCH_TEXT_LENGTH,
 } from "./editor-tool-limits.ts";
+import { success, failure } from "../runtime/result.ts";
+import { escapeRegExp, isWordCharacter } from "./search-text.ts";
 
 export interface EditorSearchMatch {
   readonly start: number;
@@ -283,9 +284,7 @@ export class EditorSearchController extends ControllerBase<EditorSearchSnapshot>
             ? shift
               ? this.previous()
               : this.next()
-            : failure<EditorSearchSnapshot>(
-                invalidInput("editor.search.keyboard", input.key, "Enter, F3, or Escape"),
-              );
+            : failure(invalidInput("editor.search.keyboard", input.key, "Enter, F3, or Escape"));
       if (!result.ok) return result;
       const commandId =
         input.key === "Escape"
@@ -507,20 +506,10 @@ function nextCodePoint(text: string, index: number): string | undefined {
   return String.fromCodePoint(codePoint);
 }
 
-const WORD_CHARACTER = /^[\p{Letter}\p{Number}_]$/u;
-
-function isWordCharacter(value: string | undefined): boolean {
-  return value !== undefined && WORD_CHARACTER.test(value);
-}
-
 function activeSearchIndex(matches: readonly EditorSearchMatch[], requested: number): number {
   if (matches.length === 0) return -1;
   if (requested < 0) return 0;
   return Math.min(requested, matches.length - 1);
-}
-
-function escapeRegExp(value: string): string {
-  return value.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
 }
 
 function validateEditorText(value: string, operation: string): string {
@@ -597,10 +586,5 @@ function validateSearchMatchLimit(value: number): number {
   if (!isFiniteInteger(value) || value < 1 || value > MAX_EDITOR_SEARCH_MATCHES) {
     throw new ControllerInputError(`maxMatches must be between 1 and ${MAX_EDITOR_SEARCH_MATCHES}`);
   }
-  return value;
-}
-
-function validateBoolean(value: boolean, name: string): boolean {
-  if (typeof value !== "boolean") throw new ControllerInputError(`${name} must be boolean`);
   return value;
 }

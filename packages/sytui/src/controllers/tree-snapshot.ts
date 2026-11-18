@@ -1,10 +1,9 @@
 import {
-  failure,
   invalidInput,
   isFiniteInteger,
-  success,
   type ControllerResult,
   MAX_CONTROLLER_ITEMS,
+  sameIds,
 } from "./shared.ts";
 import type { TreeControllerItem, TreeSnapshot, TreeVisibleItem, TreeVisibleRows } from "./tree.ts";
 import {
@@ -14,6 +13,7 @@ import {
   treeItemError,
   treeLoadState,
 } from "./tree-state.ts";
+import { success, failure } from "../runtime/result.ts";
 
 const MAX_TREE_READ_ROWS = 256;
 
@@ -234,10 +234,6 @@ function sameSnapshotSelection(left: TreeSnapshotLike, right: TreeSnapshotLike):
     left.selectionAnchorId === right.selectionAnchorId &&
     sameIds(left.selectedIds, right.selectedIds)
   );
-}
-
-function sameIds(left: readonly string[], right: readonly string[]): boolean {
-  return left.length === right.length && left.every((id, index) => id === right[index]);
 }
 
 function sameVisibleContent(

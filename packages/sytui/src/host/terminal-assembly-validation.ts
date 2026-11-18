@@ -26,6 +26,8 @@ import type {
 } from "./terminal-assembly.ts";
 import type { PlatformEncoderProfile } from "./platform-profile.ts";
 import { resolveScreenOptions } from "./screen.ts";
+import { isRecord } from "../runtime/guards.ts";
+import { hasControlCharacter } from "../runtime/text.ts";
 
 const STANDALONE_ASSEMBLY_OPTION_KEYS = Object.freeze([
   "adapter",
@@ -509,18 +511,6 @@ export function isFacadeOptions(
   return (
     isRecord(options) && ("source" in options || "renderRoot" in options || "session" in options)
   );
-}
-
-export function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function hasControlCharacter(value: string): boolean {
-  for (const character of value) {
-    const code = character.codePointAt(0);
-    if (code !== undefined && (code <= 0x1f || code === 0x7f)) return true;
-  }
-  return false;
 }
 
 export function factoryError(expected: string, received: string): TerminalAppError {

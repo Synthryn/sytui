@@ -1,5 +1,6 @@
 import { unreachable } from "../runtime/unreachable.ts";
 import { SliceMutationError } from "./mutation-slice-error.ts";
+import { assertU64, assertU32, writeU64 } from "./slice-io.ts";
 
 export const SLICE_MAX_STYLE_PARAMETER_SLOTS = 64;
 export const SLICE_MAX_STYLE_PARAMETER_VALUE_BYTES = 4_096;
@@ -547,27 +548,10 @@ function readStyleParameterText(
   return { value, offset: payloadOffset + length };
 }
 
-function assertU64(value: bigint, label: string): void {
-  if (typeof value !== "bigint" || value <= 0n || value > MAX_U64) {
-    throw new SliceMutationError("invalid-identifier", `${label} must be a non-zero uint64`);
-  }
-}
-
-function assertU32(value: number, label: string): void {
-  if (!Number.isSafeInteger(value) || value < 0 || value > 0xffff_ffff) {
-    throw new SliceMutationError("invalid-value", `${label} must be a uint32`);
-  }
-}
-
 function assertByte(value: number, label: string): void {
   if (!Number.isInteger(value) || value < 0 || value > 255) {
     throw new SliceMutationError("invalid-value", `${label} is malformed`);
   }
-}
-
-function writeU64(bytes: Uint8Array, offset: number, value: bigint): void {
-  assertU64(value, "identifier");
-  new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).setBigUint64(offset, value, true);
 }
 
 function ensureAvailable(view: DataView, offset: number, length: number): void {

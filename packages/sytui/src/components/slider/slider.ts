@@ -22,6 +22,7 @@ import {
   type RenderValues,
 } from "../shared/props-render.ts";
 import { createSlotContext, provide, Provider, useContextProps } from "../shared/slots.ts";
+import { percent } from "../shared/color.ts";
 import { useLocale } from "../shared/i18n.ts";
 import { useMergedRefProp, useEvent, useContentStable } from "../shared/utils.ts";
 import { LabelContext } from "../label/label.ts";
@@ -227,8 +228,6 @@ export interface SliderTrackProps extends RenderProps<SliderTrackRenderProps> {
   id?: string;
   ref?: Ref<DirectHandle>;
 }
-
-const percent = (fraction: number): string => `${String(Number((fraction * 100).toFixed(2)))}%`;
 
 /**
  * The rail the thumbs move along, and the surface that is pressed and dragged. A press moves the

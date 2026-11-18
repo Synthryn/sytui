@@ -1,7 +1,5 @@
-import { isAbortSignal } from "../adapters-internals.ts";
 import {
   clipboardFailure,
-  success,
   type ClipboardError,
   type ClipboardOperationOptions,
   type ClipboardPrivacyPolicy,
@@ -9,6 +7,8 @@ import {
   type ClipboardRoute,
   type ClipboardTextSanitization,
 } from "./clipboard-snapshot.ts";
+import { success } from "../runtime/result.ts";
+import { isAbortSignal } from "../runtime/guards.ts";
 
 /** Default upper bound for one text clipboard operation. */
 export const DEFAULT_CLIPBOARD_MAX_BYTES = 1_048_576;
@@ -59,7 +59,7 @@ export function validateTimeout(timeoutMs: number): number {
 export function normalizeRoute(route: unknown): ClipboardRoute | null {
   if (route === undefined) return null;
   try {
-    if (!isRecord(route)) return null;
+    if (!isPlainDataRecord(route)) return null;
     const routeId = route.routeId;
     const routeGeneration = route.routeGeneration;
     if (
@@ -83,7 +83,7 @@ export function normalizeOperationOptions(
   operation: ClipboardError["operation"],
 ): ClipboardResult<ClipboardOperationOptions> {
   if (options === undefined) return success(Object.freeze({}));
-  if (!isRecord(options)) {
+  if (!isPlainDataRecord(options)) {
     return clipboardFailure(
       "clipboard-invalid-input",
       operation,
@@ -241,7 +241,7 @@ export function sanitizeClipboardText(
   );
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
+function isPlainDataRecord(value: unknown): value is Record<string, unknown> {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
   try {
     return (

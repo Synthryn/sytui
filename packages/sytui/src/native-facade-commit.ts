@@ -40,8 +40,8 @@ import {
   publishSelectionPaintEvidence,
   stageAcknowledgedNativeRender,
 } from "./native-facade-publication.ts";
-import { isNativeUint8Array } from "./native-safe.ts";
 import { omitUndefinedFor } from "./runtime/optional.ts";
+import { isNativeUint8Array } from "./native-safe.ts";
 export { isNativeFacadeCommitCurrent, type NativeFacadeCommitAuthority };
 export {
   createNativeFacadeCommitAdmissionHandler,

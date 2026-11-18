@@ -1,15 +1,16 @@
 import {
   ControllerBase,
   ControllerInputError,
-  failure,
   invalidInput,
   isFiniteInteger,
-  success,
   type ControllerDispatch,
   type ControllerInput,
   type ControllerResult,
   type ControllerSnapshot,
+  validateLimit,
 } from "./shared.ts";
+import { success, failure } from "../runtime/result.ts";
+import { isRecord } from "../runtime/guards.ts";
 
 const MAX_PROMPT_COMPLETION_CANDIDATES = 512;
 const MAX_PROMPT_COMPLETION_QUERY_LENGTH = 4_096;
@@ -499,10 +500,6 @@ function normalizeItems(items: unknown, maxItems: number): readonly PromptComple
   return Object.freeze(normalized);
 }
 
-function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
 function enabledIndexes(items: readonly PromptCompletionItem[]): readonly number[] {
   return Object.freeze(
     items.reduce<number[]>((indexes, item, index) => {
@@ -520,13 +517,6 @@ function moveIndex(current: number, amount: number, length: number, loop: boolea
   const next = current + amount;
   if (loop) return ((next % length) + length) % length;
   return Math.max(0, Math.min(length - 1, next));
-}
-
-function validateLimit(value: number, name: string, maximum: number): number {
-  if (!isFiniteInteger(value) || value < 1 || value > maximum) {
-    throw new ControllerInputError(`${name} must be between 1 and ${maximum}`);
-  }
-  return value;
 }
 
 function normalizeQuery(value: string): string {

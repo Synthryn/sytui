@@ -1,10 +1,5 @@
-import {
-  failure,
-  invalidInput,
-  success,
-  type ControllerInput,
-  type ControllerResult,
-} from "./shared.ts";
+import { invalidInput, type ControllerInput, type ControllerResult } from "./shared.ts";
+import { success, failure } from "../runtime/result.ts";
 
 export type MovementKind =
   | "left"

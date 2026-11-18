@@ -1,9 +1,7 @@
 import {
   ControllerBase,
   ControllerInputError,
-  failure,
   invalidInput,
-  success,
   type ControllerDispatch,
   type ControllerResult,
 } from "./shared.ts";
@@ -51,6 +49,7 @@ import {
   type QuestionRequestSnapshot,
   type QuestionResolution,
 } from "./question-snapshot.ts";
+import { success, failure } from "../runtime/result.ts";
 
 /**
  * Bounded, transport-neutral question lifecycle state.

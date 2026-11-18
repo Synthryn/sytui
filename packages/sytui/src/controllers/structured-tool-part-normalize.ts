@@ -1,12 +1,12 @@
 import {
   ControllerInputError,
   describeCause,
-  failure,
   invalidInput,
-  success,
   type ControllerResult,
 } from "./shared.ts";
 import type { StructuredToolPart, StructuredToolPartStatus } from "./structured-tool-parts.ts";
+import { success, failure } from "../runtime/result.ts";
+import { isRecord } from "../runtime/guards.ts";
 
 export interface StructuredToolPartNormalizationLimits {
   readonly maxParts: number;
@@ -193,10 +193,6 @@ function malformedPartResult(): ControllerResult<StructuredToolPart> {
 
 function malformedInitialParts(cause: unknown): ControllerInputError {
   return new ControllerInputError(`structured tool parts are malformed (${describeCause(cause)})`);
-}
-
-function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function isStatus(value: unknown): value is StructuredToolPartStatus {

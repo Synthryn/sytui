@@ -12,7 +12,6 @@ import {
   buildProfileIsSupported,
   fail,
   hasExactKeys,
-  isRecord,
   validCanonicalPathRecord,
   validDigest,
   validProvenanceArtifact,
@@ -26,6 +25,7 @@ import {
   verifyBuildInput,
 } from "./native-provenance-shared.ts";
 import type { ProvenanceFailure, ProvenanceRecord } from "./native-provenance-types.ts";
+import { isRecord } from "../runtime/guards.ts";
 
 const AGGREGATE_INVARIANT_FIELDS = ["source", "notices", "install"] as const;
 const REPRODUCIBILITY_SEMANTIC_FIELDS = [

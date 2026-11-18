@@ -11,12 +11,9 @@ import type {
   NativeStyleSnapshot,
 } from "./native-public-types.ts";
 import { omitUndefined } from "../runtime/optional.ts";
+import { isRecord } from "../runtime/guards.ts";
 
 type NativeArtifactFailure = (message: string, artifactPath: string) => Error;
-
-function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
-  return value !== null && typeof value === "object" && !Array.isArray(value);
-}
 
 function requiredString(
   value: unknown,

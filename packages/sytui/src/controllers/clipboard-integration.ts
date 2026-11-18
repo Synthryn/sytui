@@ -10,20 +10,13 @@ import type {
 } from "./document-editor-input.ts";
 import {
   errorRecord,
-  failure as controllerFailure,
   invalidInput,
-  success as controllerSuccess,
   type ControllerError,
   type ControllerResult,
 } from "./shared.ts";
 import type { TextInputController, TextInputSnapshot } from "./text-input.ts";
-import {
-  documentError,
-  failure as documentFailure,
-  success as documentSuccess,
-  type DocumentError,
-  type DocumentResult,
-} from "./document-source.ts";
+import { documentError, type DocumentError, type DocumentResult } from "./document-source.ts";
+import { success, failure } from "../runtime/result.ts";
 
 /** Writes a text-input selection through the injected clipboard boundary. */
 export async function copyTextInputToClipboard(
@@ -32,14 +25,14 @@ export async function copyTextInputToClipboard(
   options: ClipboardOperationOptions = {},
 ): Promise<ControllerResult<ClipboardWriteReceipt>> {
   const copied = controller.copy();
-  if (!copied.ok) return controllerFailure(copied.error);
+  if (!copied.ok) return failure(copied.error);
   try {
     const written = await clipboard.writeText(copied.value, options);
     if (!written.ok)
-      return controllerFailure(clipboardControllerError("input.copy-clipboard", written.error));
-    return controllerSuccess(written.value);
+      return failure(clipboardControllerError("input.copy-clipboard", written.error));
+    return success(written.value);
   } catch (cause: unknown) {
-    return controllerFailure(clipboardControllerThrown("input.copy-clipboard", cause));
+    return failure(clipboardControllerThrown("input.copy-clipboard", cause));
   }
 }
 
@@ -51,7 +44,7 @@ export async function pasteTextInputFromClipboard(
 ): Promise<ControllerResult<TextInputSnapshot>> {
   const before = controller.snapshot;
   if (before.composition !== null) {
-    return controllerFailure(
+    return failure(
       invalidInput(
         "input.paste-clipboard",
         "active composition",
@@ -63,12 +56,11 @@ export async function pasteTextInputFromClipboard(
   try {
     read = await clipboard.readText(options);
   } catch (cause: unknown) {
-    return controllerFailure(clipboardControllerThrown("input.paste-clipboard", cause));
+    return failure(clipboardControllerThrown("input.paste-clipboard", cause));
   }
-  if (!read.ok)
-    return controllerFailure(clipboardControllerError("input.paste-clipboard", read.error));
+  if (!read.ok) return failure(clipboardControllerError("input.paste-clipboard", read.error));
   if (controller.snapshot.revision !== before.revision) {
-    return controllerFailure(
+    return failure(
       invalidInput(
         "input.paste-clipboard",
         "editor changed during clipboard read",
@@ -87,28 +79,27 @@ export async function cutTextInputToClipboard(
 ): Promise<ControllerResult<TextInputSnapshot>> {
   const before = controller.snapshot;
   if (before.composition !== null) {
-    return controllerFailure(
+    return failure(
       invalidInput("input.cut-clipboard", "active composition", "end or cancel composition first"),
     );
   }
-  if (before.selectionStart === before.selectionEnd) return controllerSuccess(before);
+  if (before.selectionStart === before.selectionEnd) return success(before);
   const copied = controller.copy();
-  if (!copied.ok) return controllerFailure(copied.error);
+  if (!copied.ok) return failure(copied.error);
   let written: Awaited<ReturnType<ClipboardCapability["writeText"]>>;
   try {
     written = await clipboard.writeText(copied.value, options);
   } catch (cause: unknown) {
-    return controllerFailure(clipboardControllerThrown("input.cut-clipboard", cause));
+    return failure(clipboardControllerThrown("input.cut-clipboard", cause));
   }
-  if (!written.ok)
-    return controllerFailure(clipboardControllerError("input.cut-clipboard", written.error));
+  if (!written.ok) return failure(clipboardControllerError("input.cut-clipboard", written.error));
   const current = controller.snapshot;
   if (
     current.revision !== before.revision ||
     current.selectionStart !== before.selectionStart ||
     current.selectionEnd !== before.selectionEnd
   ) {
-    return controllerFailure(
+    return failure(
       invalidInput(
         "input.cut-clipboard",
         "editor changed during clipboard write",
@@ -126,15 +117,15 @@ export async function copyDocumentInputToClipboard(
   options: ClipboardOperationOptions = {},
 ): Promise<DocumentResult<ClipboardWriteReceipt>> {
   const copied = controller.copy();
-  if (!copied.ok) return documentFailure(copied.error);
+  if (!copied.ok) return failure(copied.error);
   try {
     const written = await clipboard.writeText(copied.value, options);
     if (!written.ok) {
-      return documentFailure(documentClipboardError("editor-input.copy-clipboard", written.error));
+      return failure(documentClipboardError("editor-input.copy-clipboard", written.error));
     }
-    return documentSuccess(written.value);
+    return success(written.value);
   } catch (cause: unknown) {
-    return documentFailure(documentClipboardThrown("editor-input.copy-clipboard", cause));
+    return failure(documentClipboardThrown("editor-input.copy-clipboard", cause));
   }
 }
 
@@ -146,7 +137,7 @@ export async function pasteDocumentInputFromClipboard(
 ): Promise<DocumentResult<DocumentEditorInputSnapshot>> {
   const before = controller.snapshot;
   if (before.composition !== null) {
-    return documentFailure(
+    return failure(
       documentError(
         "invalid-input",
         "editor-input.paste-clipboard",
@@ -160,13 +151,12 @@ export async function pasteDocumentInputFromClipboard(
   try {
     read = await clipboard.readText(options);
   } catch (cause: unknown) {
-    return documentFailure(documentClipboardThrown("editor-input.paste-clipboard", cause));
+    return failure(documentClipboardThrown("editor-input.paste-clipboard", cause));
   }
-  if (!read.ok)
-    return documentFailure(documentClipboardError("editor-input.paste-clipboard", read.error));
+  if (!read.ok) return failure(documentClipboardError("editor-input.paste-clipboard", read.error));
   const current = controller.snapshot;
   if (current.generation !== before.generation || current.revision !== before.revision) {
-    return documentFailure(
+    return failure(
       documentError(
         "stale-revision",
         "editor-input.paste-clipboard",
@@ -181,8 +171,8 @@ export async function pasteDocumentInputFromClipboard(
     commandId: "input.paste",
     text: read.value.text,
   });
-  if (!inserted.ok) return documentFailure(inserted.error);
-  return documentSuccess(inserted.value.snapshot);
+  if (!inserted.ok) return failure(inserted.error);
+  return success(inserted.value.snapshot);
 }
 
 /** Copies and removes a document-input selection after host acceptance. */
@@ -193,7 +183,7 @@ export async function cutDocumentInputToClipboard(
 ): Promise<DocumentResult<DocumentEditorInputSnapshot>> {
   const before = controller.snapshot;
   if (before.composition !== null) {
-    return documentFailure(
+    return failure(
       documentError(
         "invalid-input",
         "editor-input.cut-clipboard",
@@ -205,15 +195,15 @@ export async function cutDocumentInputToClipboard(
   }
   const copied = controller.copy();
   if (!copied.ok) return copied;
-  if (before.selectedLength === 0) return documentSuccess(before);
+  if (before.selectedLength === 0) return success(before);
   let written: Awaited<ReturnType<ClipboardCapability["writeText"]>>;
   try {
     written = await clipboard.writeText(copied.value, options);
   } catch (cause: unknown) {
-    return documentFailure(documentClipboardThrown("editor-input.cut-clipboard", cause));
+    return failure(documentClipboardThrown("editor-input.cut-clipboard", cause));
   }
   if (!written.ok)
-    return documentFailure(documentClipboardError("editor-input.cut-clipboard", written.error));
+    return failure(documentClipboardError("editor-input.cut-clipboard", written.error));
   const current = controller.snapshot;
   if (
     current.generation !== before.generation ||
@@ -222,7 +212,7 @@ export async function cutDocumentInputToClipboard(
     current.selectionStart !== before.selectionStart ||
     current.selectionEnd !== before.selectionEnd
   ) {
-    return documentFailure(
+    return failure(
       documentError(
         "stale-revision",
         "editor-input.cut-clipboard",
@@ -233,8 +223,8 @@ export async function cutDocumentInputToClipboard(
     );
   }
   const cut = controller.cut(() => true);
-  if (!cut.ok) return documentFailure(cut.error);
-  return documentSuccess(cut.value);
+  if (!cut.ok) return failure(cut.error);
+  return success(cut.value);
 }
 
 function clipboardControllerError(operation: string, error: ClipboardError): ControllerError {

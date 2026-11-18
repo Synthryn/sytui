@@ -3,6 +3,7 @@ import type {
   NativeOrchestratorSourceCommit,
 } from "./native-orchestrator-contract.ts";
 import { cloneNativeSnapshot } from "./native-recovery-snapshot.ts";
+import { isRecord } from "../runtime/guards.ts";
 
 export function cloneNativeReconcileReason(
   reason: NativeOrchestratorReconcileReason,
@@ -56,8 +57,4 @@ function isNativeSourceCommit(value: unknown): value is NativeOrchestratorSource
     }
     return change.source === undefined || typeof change.source === "string";
   });
-}
-
-function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
-  return value !== null && typeof value === "object" && !Array.isArray(value);
 }

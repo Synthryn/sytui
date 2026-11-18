@@ -1,15 +1,14 @@
 import {
-  failure,
   invalidInput,
   isFiniteInteger,
-  success,
   type ControllerInput,
   type ControllerItem,
   type ControllerResult,
   MAX_CONTROLLER_ITEMS,
+  sameIds,
 } from "./shared.ts";
 import type { SelectionDispatch, SelectionEventKind } from "./selection.ts";
-import { sameIds, sameSnapshotContent } from "./selection-model.ts";
+import { sameSnapshotContent } from "./selection-model.ts";
 import type {
   TableCellAddress,
   TableColumnItem,
@@ -23,6 +22,7 @@ import type {
 } from "./table-types.ts";
 import { asTableSnapshot, sameCell } from "./table-model.ts";
 import { omitUndefined } from "../runtime/optional.ts";
+import { success, failure } from "../runtime/result.ts";
 
 export function selectionAction(options: TableSelectionAction): {
   readonly toggle: boolean;

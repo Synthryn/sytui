@@ -42,7 +42,7 @@ import type { InputInteractionPublicationLease } from "./interaction-lease.ts";
 import { type InputInteractionRegistries } from "./interaction-publication.ts";
 import { InputInteractionPublicationState } from "./interaction-publication-state.ts";
 import { type ActivePointerState } from "./interaction-pointer-state.ts";
-import { createInteractionReceipt, failure } from "./interaction-dispatch-support.ts";
+import { createInteractionReceipt } from "./interaction-dispatch-support.ts";
 import { ASYNC_INTERACTION_ABORTED, type LifecycleContext } from "./interaction-lifecycle.ts";
 import {
   createAsyncInteractionDispatchQueue,
@@ -86,6 +86,7 @@ import {
   resolveNativeHitTest,
   type ValidatedNativeHitTest,
 } from "./interaction-native-hit-test.ts";
+import { failure } from "../runtime/result.ts";
 export type {
   InputInteractionArtifactLimits,
   InputInteractionArtifactPreparation,
@@ -746,7 +747,7 @@ export class InputInteractionHost {
     const denied = this.admissionFailure();
     if (denied !== null) return Object.freeze(events.map(() => denied));
     if (!this.#dispatchQueue.beginSynchronous(this.#lifecycle.signal.aborted)) {
-      const rejected = failure<InputInteractionReceipt>(SYNCHRONOUS_DISPATCH_BUSY_ERROR);
+      const rejected = failure(SYNCHRONOUS_DISPATCH_BUSY_ERROR);
       return Object.freeze(events.map(() => rejected));
     }
     try {

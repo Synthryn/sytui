@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { lstatSync, readFileSync, realpathSync } from "node:fs";
+import { isRecord, isStringArray } from "../runtime/guards.ts";
 
 export const HELPER_PROTOCOL_REVISION = Object.freeze({ major: 0, minor: 3 });
 export const SHA256 = /^[a-f0-9]{64}$/u;
@@ -178,14 +179,6 @@ export function assertRegularFile(path: string, label: string, maximum: number):
 
 export function digest(bytes: Uint8Array): string {
   return createHash("sha256").update(bytes).digest("hex");
-}
-
-export function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
-  return value !== null && typeof value === "object" && !Array.isArray(value);
-}
-
-function isStringArray(value: unknown): value is readonly string[] {
-  return Array.isArray(value) && value.every((entry) => typeof entry === "string");
 }
 
 export function isResponse(value: unknown): value is NativeTestHelperResponse {

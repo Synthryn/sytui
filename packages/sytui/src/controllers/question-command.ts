@@ -1,11 +1,5 @@
 import { canonicalActionId, isPlainRecord as isRecord } from "./queue-validation.ts";
-import {
-  failure,
-  invalidInput,
-  success,
-  type ControllerDispatch,
-  type ControllerResult,
-} from "./shared.ts";
+import { invalidInput, type ControllerDispatch, type ControllerResult } from "./shared.ts";
 import {
   MAX_QUESTION_ID_LENGTH,
   type QuestionAnswer,
@@ -17,6 +11,7 @@ import {
   type QuestionRequestSnapshot,
 } from "./question-snapshot.ts";
 import { isBoundedToken } from "./question-validation.ts";
+import { success, failure } from "../runtime/result.ts";
 
 const QUESTION_COMMANDS: readonly QuestionCommandInput["commandId"][] = Object.freeze([
   "question.select",

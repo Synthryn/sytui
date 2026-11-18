@@ -1,10 +1,8 @@
 import {
   ControllerBase,
   ControllerInputError,
-  failure,
   invalidInput,
   isFiniteInteger,
-  success,
   type ControllerDispatch,
   type ControllerInput,
   type ControllerResult,
@@ -33,6 +31,7 @@ import {
   type TranscriptSnapshot,
   type TranscriptWindow,
 } from "./transcript.ts";
+import { success, failure } from "../runtime/result.ts";
 
 /** Query options that can be changed without replacing the transcript source. */
 export interface TranscriptSearchOptionsPatch {

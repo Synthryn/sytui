@@ -1,7 +1,6 @@
 import {
   MAX_NATIVE_GEOMETRY_HIT_REGIONS,
   MAX_NATIVE_GEOMETRY_PLACEMENTS,
-  isRecord,
   nativeGeometryEnvelope,
   nativeGeometrySnapshot,
   parseNativeGeometry,
@@ -12,6 +11,7 @@ import {
 } from "./native-geometry.ts";
 import { unpackNativeGeometry } from "./native-geometry-packed.ts";
 import { validateNativeGeometryVisibleChildAnchors } from "./native-geometry-visible-anchor.ts";
+import { isRecord } from "../runtime/guards.ts";
 
 function hitRegionKey(region: NativeGeometryHitRegion): string {
   return `${region.target.nativeNode}/${region.owner.nativeNode}`;

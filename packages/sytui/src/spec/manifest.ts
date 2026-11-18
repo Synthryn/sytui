@@ -14,6 +14,7 @@ import {
   NATIVE_WIRE_CORE_CONTRACT_ID,
   NATIVE_WIRE_CORE_REVISION,
 } from "./generated/native-wire.ts";
+import { isUnknownArray, isRecord } from "../runtime/guards.ts";
 
 export const SYTUI_CORE_CONTRACT_ID = NATIVE_WIRE_CORE_CONTRACT_ID;
 export const SYTUI_CORE_REVISION = NATIVE_WIRE_CORE_REVISION;
@@ -168,7 +169,7 @@ export function verifyManifest(value: unknown): ContractResult<ContractManifest>
   }
   const candidate = normalized.value;
   const context = manifestErrorContext(candidate);
-  if (!isUnknownObject(candidate) || !hasExactKeys(candidate, MANIFEST_KEYS)) {
+  if (!isRecord(candidate) || !hasExactKeys(candidate, MANIFEST_KEYS)) {
     return malformedManifest("contract manifest fields", safeContractValue(candidate), context);
   }
   if (
@@ -284,7 +285,7 @@ export function verifyManifest(value: unknown): ContractResult<ContractManifest>
 }
 
 function parseSchemaHashes(value: unknown): SchemaHashes | null {
-  if (!isUnknownObject(value) || !hasExactKeys(value, CONTRACT_IDS)) return null;
+  if (!isRecord(value) || !hasExactKeys(value, CONTRACT_IDS)) return null;
   for (const contractId of CONTRACT_IDS) {
     if (!isSha256Digest(value[contractId])) return null;
   }
@@ -318,7 +319,7 @@ function parseSchemaHashes(value: unknown): SchemaHashes | null {
 }
 
 function parseArtifactDigests(value: unknown): ContractArtifactDigests | null {
-  if (!isUnknownObject(value) || !hasExactKeys(value, ARTIFACT_DIGEST_KEYS)) return null;
+  if (!isRecord(value) || !hasExactKeys(value, ARTIFACT_DIGEST_KEYS)) return null;
   const canonicalValues = value.canonicalValues;
   const compatibilityMatrix = value.compatibilityMatrix;
   const invalidFixtures = value.invalidFixtures;
@@ -337,7 +338,7 @@ function parseFeatures(value: unknown): readonly FeatureRevision[] | null {
   const features: FeatureRevision[] = [];
   for (const candidate of value) {
     if (
-      !isUnknownObject(candidate) ||
+      !isRecord(candidate) ||
       !hasExactKeys(candidate, FEATURE_KEYS) ||
       !isContractIdentifier(candidate.featureId) ||
       !isExactV0Revision(candidate.revision)
@@ -362,7 +363,7 @@ function parseRevisionRecords(
     const expectedId = CONTRACT_IDS[index];
     if (
       expectedId === undefined ||
-      !isUnknownObject(candidate) ||
+      !isRecord(candidate) ||
       !hasExactKeys(candidate, REVISION_KEYS) ||
       candidate.contractId !== expectedId ||
       !isExactV0Revision(candidate.revision) ||
@@ -395,7 +396,7 @@ function expectedContractRevision(contractId: ContractId, coreRevision: string):
 
 function parseCompatibilityAxes(value: unknown): CompatibilityAxisPolicy | null {
   if (
-    !isUnknownObject(value) ||
+    !isRecord(value) ||
     !hasExactKeys(value, AXIS_KEYS) ||
     value.adapter !== "exact-v0" ||
     value.capability !== "observed-route-evidence" ||
@@ -470,7 +471,7 @@ function canonicalJson(value: unknown): string {
     return JSON.stringify(value);
   }
   if (isUnknownArray(value)) return `[${value.map(canonicalJson).join(",")}]`;
-  if (isUnknownObject(value)) {
+  if (isRecord(value)) {
     const entries = sortedKeys(value).map(
       (key) => `${JSON.stringify(key)}:${canonicalJson(value[key])}`,
     );
@@ -479,15 +480,7 @@ function canonicalJson(value: unknown): string {
   throw new TypeError("manifest digest input must contain only JSON values");
 }
 
-function isUnknownObject(value: unknown): value is UnknownObject {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function isUnknownArray(value: unknown): value is readonly unknown[] {
-  return Array.isArray(value);
-}
-
-function hasExactKeys(value: UnknownObject, expected: readonly string[]): boolean {
+export function hasExactKeys(value: UnknownObject, expected: readonly string[]): boolean {
   return (
     Object.keys(value).length === expected.length &&
     expected.every((key) => Object.hasOwn(value, key))
@@ -525,7 +518,7 @@ function isSupportedSytuiCoreRevision(value: unknown): value is SytuiCoreRevisio
 }
 
 function manifestErrorContext(value: unknown) {
-  if (!isUnknownObject(value)) return contractErrorContext();
+  if (!isRecord(value)) return contractErrorContext();
   return contractErrorContext({
     contractId: SYTUI_CORE_CONTRACT_ID,
     contractRevision: isSupportedSytuiCoreRevision(value.revision) ? value.revision : null,

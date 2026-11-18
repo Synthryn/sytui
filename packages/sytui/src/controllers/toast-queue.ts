@@ -2,10 +2,8 @@ import { startTimer } from "../runtime/timers.ts";
 import {
   ControllerBase,
   describeCause,
-  failure,
   invalidInput,
   isFiniteInteger,
-  success,
   MAX_CONTROLLER_ITEMS,
   type ControllerDispatch,
   type ControllerInput,
@@ -13,6 +11,8 @@ import {
   type ControllerSnapshot,
 } from "./shared.ts";
 import { omitUndefined } from "../runtime/optional.ts";
+import { success, failure } from "../runtime/result.ts";
+import { isRecord, isUnknownArray } from "../runtime/guards.ts";
 
 /** Semantic tones understood by the framework's transient feedback surfaces. */
 type ToastQueueTone = "danger" | "info" | "success" | "warning";
@@ -460,7 +460,7 @@ function toastQueueCommand(input: ControllerInput): ControllerResult<ToastQueueC
 
 function normalizeItems(items: readonly ToastQueueItem[]): readonly ToastQueueItem[] {
   const raw: unknown = items;
-  if (!isReadonlyArray(raw)) throw new Error("toast items must be an array");
+  if (!isUnknownArray(raw)) throw new Error("toast items must be an array");
   if (raw.length > MAX_CONTROLLER_ITEMS) {
     throw new Error(`at most ${MAX_CONTROLLER_ITEMS} toast items are supported`);
   }
@@ -473,10 +473,6 @@ function normalizeItems(items: readonly ToastQueueItem[]): readonly ToastQueueIt
     normalized.push(candidate);
   }
   return Object.freeze(normalized);
-}
-
-function isReadonlyArray(value: unknown): value is readonly unknown[] {
-  return Array.isArray(value);
 }
 
 function normalizeItem(item: unknown): ToastQueueItem {
@@ -530,10 +526,6 @@ function normalizeItem(item: unknown): ToastQueueItem {
     ...(timeoutMs === undefined ? {} : { timeoutMs }),
     ...(durationMs === undefined ? {} : { durationMs }),
   });
-}
-
-function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function optionalItemTimeout(value: unknown, name: string): number | undefined {
