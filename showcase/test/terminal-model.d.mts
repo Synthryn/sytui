@@ -21,7 +21,15 @@ export interface TerminalModelCellObservation {
 export interface TerminalModelPaintStyle {
   readonly foreground: string;
   readonly background: string;
-  readonly attributes: readonly ("bold" | "dim" | "inverse" | "italic" | "underline")[];
+  readonly underlineColor: string;
+  readonly attributes: readonly (
+    | "bold"
+    | "dim"
+    | "inverse"
+    | "italic"
+    | "strikethrough"
+    | "underline"
+  )[];
 }
 
 export interface TerminalModelObserver {

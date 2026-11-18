@@ -15,7 +15,12 @@ export const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 export const skip = nodePty === null ? "node-pty unavailable" : false;
 
 /** The showcase on a pseudo-terminal, with the screen model and a few helpers. */
-export function launch(env = {}, responder = null, size = { columns: COLUMNS, rows: ROWS }) {
+export function launch(
+  env = {},
+  responder = null,
+  size = { columns: COLUMNS, rows: ROWS },
+  observer,
+) {
   const terminal = nodePty.spawn(process.execPath, [join("dist", "main.js")], {
     cols: size.columns,
     rows: size.rows,
@@ -23,7 +28,7 @@ export function launch(env = {}, responder = null, size = { columns: COLUMNS, ro
     env: { ...process.env, TERM: "xterm-256color", ...env },
     name: "xterm-256color",
   });
-  const model = createTerminalModel(size.columns, size.rows);
+  const model = createTerminalModel(size.columns, size.rows, observer);
   const session = { terminal, model, output: "" };
   terminal.onData((chunk) => {
     session.output += chunk;

@@ -26,6 +26,8 @@ export function createTerminalModel(columns, rows, observer) {
     dim: false,
     italic: false,
     underline: false,
+    strikethrough: false,
+    underlineColor: "default",
     inverse: false,
   };
 
@@ -276,8 +278,10 @@ export function createTerminalModel(columns, rows, observer) {
             ...(paint.dim ? ["dim"] : []),
             ...(paint.italic ? ["italic"] : []),
             ...(paint.underline ? ["underline"] : []),
+            ...(paint.strikethrough ? ["strikethrough"] : []),
             ...(paint.inverse ? ["inverse"] : []),
           ]),
+          underlineColor: paint.underlineColor,
         }),
       }),
     );
@@ -314,6 +318,8 @@ export function createTerminalModel(columns, rows, observer) {
         next.dim = false;
         next.italic = false;
         next.underline = false;
+        next.strikethrough = false;
+        next.underlineColor = "default";
         next.inverse = false;
         next.conceal = false;
       } else if (value === 1) next.bold = true;
@@ -321,6 +327,7 @@ export function createTerminalModel(columns, rows, observer) {
       else if (value === 3) next.italic = true;
       else if (value === 4) next.underline = true;
       else if (value === 7) next.inverse = true;
+      else if (value === 9) next.strikethrough = true;
       // Concealed text sits under a Kitty image; the model keeps the characters.
       else if (value === 8) next.conceal = true;
       else if (value === 28) next.conceal = false;
@@ -330,13 +337,15 @@ export function createTerminalModel(columns, rows, observer) {
       } else if (value === 23) next.italic = false;
       else if (value === 24) next.underline = false;
       else if (value === 27) next.inverse = false;
+      else if (value === 29) next.strikethrough = false;
+      else if (value === 59) next.underlineColor = "default";
       else if (value === 39) next.foreground = "default";
       else if (value === 49) next.background = "default";
       else if (value >= 30 && value <= 37) next.foreground = ansiColor(value - 30);
       else if (value >= 40 && value <= 47) next.background = ansiColor(value - 40);
       else if (value >= 90 && value <= 97) next.foreground = ansiColor(value - 90 + 8);
       else if (value >= 100 && value <= 107) next.background = ansiColor(value - 100 + 8);
-      else if (value === 38 || value === 48) {
+      else if (value === 38 || value === 48 || value === 58) {
         const mode = values[index + 1];
         if (mode === 5) {
           const color = ansiColor(values[index + 2]);
@@ -344,7 +353,8 @@ export function createTerminalModel(columns, rows, observer) {
             throw new Error("malformed terminal model SGR indexed color");
           }
           if (value === 38) next.foreground = color;
-          else next.background = color;
+          else if (value === 48) next.background = color;
+          else next.underlineColor = color;
           index += 2;
           continue;
         }
@@ -352,7 +362,8 @@ export function createTerminalModel(columns, rows, observer) {
           const color = ansiTruecolor(values[index + 2], values[index + 3], values[index + 4]);
           if (color === undefined) throw new Error("malformed terminal model SGR truecolor");
           if (value === 38) next.foreground = color;
-          else next.background = color;
+          else if (value === 48) next.background = color;
+          else next.underlineColor = color;
           index += 4;
           continue;
         }

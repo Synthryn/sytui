@@ -1,0 +1,45 @@
+import { describe, expect, it } from "vitest";
+import { createTerminalModel, type TerminalModelCellObservation } from "./terminal-model.mjs";
+
+const ESC = "\u001b";
+
+/** The observation of every character written by `output`. */
+function writes(output: string): readonly TerminalModelCellObservation[] {
+  const seen: TerminalModelCellObservation[] = [];
+  createTerminalModel(20, 2, { onCell: (cell) => seen.push(cell) }).replay(output);
+  return seen.filter((cell) => cell.kind === "write");
+}
+
+describe("terminal model SGR", () => {
+  it("sets and clears strike-through", () => {
+    const [on, off] = writes(`${ESC}[9ma${ESC}[29mb`);
+    expect(on?.style.attributes).toEqual(["strikethrough"]);
+    expect(off?.style.attributes).toEqual([]);
+  });
+
+  it("clears strike-through and the underline colour with a reset", () => {
+    const [, after] = writes(`${ESC}[9;58;5;1ma${ESC}[0mb`);
+    expect(after?.style.attributes).toEqual([]);
+    expect(after?.style.underlineColor).toBe("default");
+  });
+
+  it("reads 24-bit and indexed colours of the foreground, background and underline", () => {
+    const [cell] = writes(`${ESC}[38;2;18;52;86;48;2;1;2;3;58;2;255;0;16ma`);
+    expect(cell?.style).toMatchObject({
+      foreground: "truecolor:123456",
+      background: "truecolor:010203",
+      underlineColor: "truecolor:ff0010",
+    });
+    const [indexed] = writes(`${ESC}[38;5;1;58;5;200ma${ESC}[59m`);
+    expect(indexed?.style).toMatchObject({ foreground: "red", underlineColor: "ansi256:200" });
+  });
+
+  it("drops the underline colour with SGR 59", () => {
+    const [, after] = writes(`${ESC}[58;5;1ma${ESC}[39;49;59mb`);
+    expect(after?.style.underlineColor).toBe("default");
+  });
+
+  it("still refuses a truncated 24-bit colour", () => {
+    expect(() => writes(`${ESC}[38;2;1;2m`)).toThrow("malformed terminal model SGR truecolor");
+  });
+});
