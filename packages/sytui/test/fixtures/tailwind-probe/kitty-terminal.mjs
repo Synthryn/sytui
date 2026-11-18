@@ -3,15 +3,14 @@
 // pixel route, and reads back what that terminal would show: the cell grid with its attributes and
 // the placed images with their pixels.
 import { createHash } from "node:crypto";
-import { mkdtempSync, rmSync } from "node:fs";
 import { createServer } from "node:net";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { createProbeResponder } from "../../../../../scripts/bench/pty-latency/probes.mjs";
 import { decodeRgbaUploads, replayGraphics } from "../../../../../qualification/kitty-model.mjs";
 import { supportsCanonicalNodeVersion } from "../../../../../scripts/release/release-package-contract.mjs";
+import { createOwnedDirectory, removeOwnedDirectory } from "../../../../../scripts/release/owned-temporary-directory.mjs";
 import { loadNodePty, ptySupport } from "../../pty/node-pty-test-helper.mjs";
 
 const ROOT = fileURLToPath(new URL("../../../../../", import.meta.url));
@@ -197,7 +196,7 @@ export async function kittyTerminalSkip() {
 export async function openKittyTerminal({ env = {} } = {}) {
   const nodePty = await loadNodePty();
   if (nodePty === null) throw new Error("node-pty is unavailable");
-  const directory = mkdtempSync(join(tmpdir(), "sytui-tailwind-probe-"));
+  const directory = createOwnedDirectory("sytui-tailwind-probe-");
   const socketPath = join(directory, "control.sock");
   const server = createServer();
   const connected = Promise.withResolvers();
@@ -251,7 +250,12 @@ export async function openKittyTerminal({ env = {} } = {}) {
     connected.reject(new Error(`the scene server exited: ${segment.slice(-400)}`));
     fail("the scene server exited");
   });
-  const socket = await connected.promise;
+  const socket = await connected.promise.catch((error) => {
+    terminal.kill();
+    server.close();
+    removeOwnedDirectory(directory);
+    throw error;
+  });
   const command = async (fields) => {
     if (exited) throw new Error("the scene server exited");
     const { promise, resolve, reject } = Promise.withResolvers();
@@ -311,7 +315,7 @@ export async function openKittyTerminal({ env = {} } = {}) {
       socket.destroy();
       if (!exited) terminal.kill();
       await new Promise((resolve) => server.close(resolve));
-      rmSync(directory, { force: true, recursive: true });
+      removeOwnedDirectory(directory);
     },
   };
 }

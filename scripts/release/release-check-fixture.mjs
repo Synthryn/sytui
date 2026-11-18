@@ -5,14 +5,13 @@ import {
   chmodSync,
   cpSync,
   mkdirSync,
-  mkdtempSync,
   readdirSync,
   readFileSync,
   realpathSync,
   writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
+import { createOwnedDirectory } from "./owned-temporary-directory.mjs";
 import nativeProvenanceSchema from "../../packages/sytui/native-provenance-schema.json" with { type: "json" };
 
 const ROOT = resolve(import.meta.dirname, "../..");
@@ -123,7 +122,7 @@ function fixtureToolchainTreeSha256(directory, components, target) {
 }
 
 export function writeMinimalReleaseFixture({ availableNativeCellIds } = {}) {
-  const fixture = mkdtempSync(join(tmpdir(), "sytui-release-check-"));
+  const fixture = createOwnedDirectory("sytui-release-check-");
   mkdirSync(join(fixture, "packages"), { recursive: true });
   cpSync(join(ROOT, "package.json"), join(fixture, "package.json"));
   cpSync(join(ROOT, "package-lock.json"), join(fixture, "package-lock.json"));

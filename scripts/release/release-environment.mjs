@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 
-import { lstatSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { lstatSync, mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -10,6 +10,7 @@ import {
   snapshotPinnedReleaseToolchain,
   verifyPinnedReleaseToolchain,
 } from "./release-toolchain.mjs";
+import { createOwnedDirectory, removeOwnedDirectory } from "./owned-temporary-directory.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const NPM_RELEASE_REGISTRY = "http://127.0.0.1:9/";
@@ -110,7 +111,7 @@ export function createReleaseEnvironment(
   assertSupportedReleaseHost();
   const installedToolchain = resolvePinnedReleaseToolchain(root);
   const toolchainChannel = installedToolchain.channel;
-  const temporaryDirectory = mkdtempSync(join(temporaryRoot, "sytui-release-check-"));
+  const temporaryDirectory = createOwnedDirectory("sytui-release-check-", temporaryRoot);
   const homeDirectory = join(temporaryDirectory, "home");
   const cargoHomeDirectory = join(temporaryDirectory, "cargo-home");
   const emptyGlobalNpmrc = join(temporaryDirectory, "empty-global.npmrc");
@@ -120,7 +121,7 @@ export function createReleaseEnvironment(
   let toolchain;
   const cleanup = () => {
     toolchain?.cleanup();
-    rmSync(temporaryDirectory, { force: true, recursive: true });
+    removeOwnedDirectory(temporaryDirectory);
   };
   try {
     toolchain = snapshotPinnedReleaseToolchain(installedToolchain, {

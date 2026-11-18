@@ -3,8 +3,7 @@
 import { execFileSync } from "node:child_process";
 import { Buffer } from "node:buffer";
 import { createHash } from "node:crypto";
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import provenanceSchema from "../native-provenance-schema.json" with { type: "json" };
@@ -14,6 +13,10 @@ import {
   expressionLicenseIds,
   SPDX_IDS,
 } from "./native-provenance-schema.mjs";
+import {
+  createOwnedDirectory,
+  removeOwnedDirectory,
+} from "../../../scripts/release/owned-temporary-directory.mjs";
 
 const PACKAGE_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const REPOSITORY_ROOT = resolve(PACKAGE_ROOT, "../..");
@@ -121,7 +124,7 @@ function nativeArtifactConfig(root = REPOSITORY_ROOT) {
 }
 
 function cargoMetadata(callback, cargo = "cargo", inherited = process.env) {
-  const cargoHome = mkdtempSync(join(tmpdir(), "sytui-native-metadata-cargo-home-"));
+  const cargoHome = createOwnedDirectory("sytui-native-metadata-cargo-home-");
   const environment = Object.fromEntries(
     ["PATH", "HOME", "USERPROFILE", "HOMEDRIVE", "HOMEPATH", ...CARGO_NETWORK_ENVIRONMENT].flatMap(
       (name) => {
@@ -148,7 +151,7 @@ function cargoMetadata(callback, cargo = "cargo", inherited = process.env) {
     const metadata = JSON.parse(output);
     return callback(metadata, cargoTreeFeatures(metadata, cargo, environment));
   } finally {
-    rmSync(cargoHome, { recursive: true, force: true });
+    removeOwnedDirectory(cargoHome);
   }
 }
 

@@ -16,6 +16,7 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
+import { createOwnedDirectory } from "../../scripts/release/owned-temporary-directory.mjs";
 import { promisify } from "node:util";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { gunzipSync } from "node:zlib";
@@ -1200,7 +1201,9 @@ async function main() {
   const startedAt = performance.now();
   const keepTemporaryDirectory = process.argv.includes("--adversarial-prepare");
   await assertFixtureContract();
-  const temporaryDirectory = await mkdtemp(path.join(tmpdir(), "sytui-showcase-pack-"));
+  const temporaryDirectory = keepTemporaryDirectory
+    ? await mkdtemp(path.join(tmpdir(), "sytui-showcase-pack-"))
+    : createOwnedDirectory("sytui-showcase-pack-");
   let producerRevision = "unknown";
   let facadeArchiveHash = "unknown";
   let installLockHash = "unknown";
