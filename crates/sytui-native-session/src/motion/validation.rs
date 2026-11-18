@@ -1,5 +1,6 @@
 use napi::JsValue;
 use napi::bindgen_prelude::{Array, Object, Unknown, ValueType};
+use sytui_engine::SaturatingFrom;
 use sytui_engine::{
     MotionCompileError, MotionDirection, MotionEasing, MotionFill, MotionPlayState, MotionPolicy,
     MotionPropertyRef, MotionRepeat, MotionTiming, PaintColor, StyleSemanticColor, StyleValue,
@@ -304,7 +305,7 @@ pub(super) fn number_u32_from_object(
     if !value.is_finite() || value.fract() != 0.0 || !(0.0..=f64::from(u32::MAX)).contains(&value) {
         return Err(motion_invalid(label));
     }
-    Ok(value as u32)
+    Ok(u32::saturating_from(value))
 }
 
 #[expect(
@@ -332,7 +333,7 @@ pub(super) fn number_i16(object: &Object<'_>, keys: &[&str], label: &str) -> Bin
     {
         return Err(motion_invalid(label));
     }
-    Ok(value as i16)
+    Ok(i16::saturating_from(value))
 }
 
 pub(super) fn optional_number(object: &Object<'_>, keys: &[&str]) -> BindingResult<Option<u32>> {
@@ -352,7 +353,7 @@ pub(super) fn number_u32_from_unknown(value: &Unknown<'_>, label: &str) -> Bindi
     if !value.is_finite() || value.fract() != 0.0 || !(0.0..=f64::from(u32::MAX)).contains(&value) {
         return Err(motion_invalid(label));
     }
-    Ok(value as u32)
+    Ok(u32::saturating_from(value))
 }
 
 pub(super) fn required_bool(object: &Object<'_>, keys: &[&str]) -> BindingResult<bool> {

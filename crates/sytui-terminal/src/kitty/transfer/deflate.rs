@@ -57,6 +57,7 @@ pub(super) fn zlib_until(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use sytui_engine::SaturatingFrom;
 
     fn noise(len: usize) -> Vec<u8> {
         let mut state = 0x2545_f491_u32;
@@ -70,8 +71,9 @@ mod tests {
 
     #[test]
     fn a_stream_compressed_in_strides_is_the_bytes_of_one_compressed_whole() {
-        let gradient: Vec<u8> =
-            (0..5 * INTERRUPT_STRIDE_BYTES + 7).map(|index| (index / 97) as u8).collect();
+        let gradient: Vec<u8> = (0..5 * INTERRUPT_STRIDE_BYTES + 7)
+            .map(|index| u8::saturating_from((index / 97)))
+            .collect();
         for bytes in [
             Vec::new(),
             vec![7; 3],

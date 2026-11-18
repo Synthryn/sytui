@@ -9,6 +9,7 @@
 //! source text carried by the paint anchors, never these pixels.
 
 use std::fmt;
+use sytui_engine_core::SaturatingFrom;
 
 use sytui_protocol::{NodeId, PropertyValue};
 use tiny_skia::Mask;
@@ -68,7 +69,7 @@ impl TextFonts {
         let advance = if let Some(advance) = self.advances.get(&key) {
             *advance
         } else {
-            let nominal = LOGICAL_CELL_HEIGHT * size as f32;
+            let nominal = LOGICAL_CELL_HEIGHT * f32::saturating_from(size);
             let (system, _) = self.parts();
             let mut widest = 0.0_f32;
             for line in text.split('\n') {
@@ -81,10 +82,12 @@ impl TextFonts {
             self.advances.insert(key, widest);
             widest
         };
-        let device = advance * cell.height() as f32 / LOGICAL_CELL_HEIGHT;
+        let device = advance * f32::saturating_from(cell.height()) / LOGICAL_CELL_HEIGHT;
         // The shaped advance is a float; a hair of slack keeps an exact
         // multiple of a cell from rounding up a whole extra cell.
-        Ok(((device / cell.width() as f32 - 1e-3).ceil().max(1.0)) as u32)
+        Ok(u32::saturating_from(
+            ((device / f32::saturating_from(cell.width()) - 1e-3).ceil().max(1.0)),
+        ))
     }
 }
 
@@ -430,11 +433,16 @@ impl<'a> TextRaster<'a> {
         let size = i64::from(paint.size);
         let cell_width = i64::from(self.cell.width()) * size;
         let cell_height = i64::from(self.cell.height()) * size;
-        let device_scale = self.cell.height() as f32 / LOGICAL_CELL_HEIGHT;
+        let device_scale = f32::saturating_from(self.cell.height()) / LOGICAL_CELL_HEIGHT;
         let nominal = LOGICAL_CELL_HEIGHT * f32::from(u8::try_from(paint.size).unwrap_or(1));
         let (system, atlas) = self.fonts.parts();
         let mono_size = (paint.request.family == FontFamily::Mono)
-            .then(|| system.size_for_advance(&paint.request, cell_width as f32 / device_scale))
+            .then(|| {
+                system.size_for_advance(
+                    &paint.request,
+                    f32::saturating_from(cell_width) / device_scale,
+                )
+            })
             .transpose()
             .map_err(|error| {
                 FramePipelineError::Engine(EngineError::invalid_input(error.to_string()))
@@ -463,10 +471,12 @@ impl<'a> TextRaster<'a> {
             let wide = shaped.advance() * device_scale;
             let column = i64::try_from(run.column).unwrap_or(0);
             let left = i64::from(anchor.bounds.x) + column * cell_width;
-            let mut room = (run.width as f32) * (cell_width as f32);
+            let mut room = (f32::saturating_from(run.width)) * (f32::saturating_from(cell_width));
             if proportional {
                 // Its box is its shaped width, not a cell per character.
-                room = (i64::from(anchor.bounds.x) + i64::from(anchor.bounds.width) - left) as f32;
+                room = f32::saturating_from(
+                    (i64::from(anchor.bounds.x) + i64::from(anchor.bounds.width) - left),
+                );
             }
             if wide > room && room > 0.0 {
                 fitted *= room / wide;
@@ -488,13 +498,15 @@ impl<'a> TextRaster<'a> {
             let Some(image) = rasterize(atlas, &shaped, paint.color, device_scale) else {
                 continue;
             };
-            let baseline = top as f32
-                + (cell_height as f32 - (shaped.ascent() + shaped.descent()) * device_scale) / 2.0
+            let baseline = f32::saturating_from(top)
+                + (f32::saturating_from(cell_height)
+                    - (shaped.ascent() + shaped.descent()) * device_scale)
+                    / 2.0
                 + shaped.ascent() * device_scale;
             canvas.draw_text(
                 &image,
                 i32::try_from(left).unwrap_or(i32::MAX).saturating_add(image.origin_x),
-                (baseline.round() as i32).saturating_add(image.origin_y),
+                (i32::saturating_from(baseline.round())).saturating_add(image.origin_y),
                 mask,
             );
         }

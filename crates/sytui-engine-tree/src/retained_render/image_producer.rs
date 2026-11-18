@@ -1,5 +1,6 @@
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, PoisonError};
+use sytui_engine_core::SaturatingFrom;
 
 use crate::{
     DecodedImage, GraphicsResourceContentHash, ImageDecodeError, ImageDecodeLimits, PaintNode,
@@ -118,15 +119,17 @@ fn fit_rect(bounds: PaintRect, width: u32, height: u32, fit: &str) -> (PaintRect
     if fit == "cover" {
         if u64::from(width) * u64::from(bounds.height) > u64::from(height) * u64::from(bounds.width)
         {
-            source.width =
-                ((u64::from(height) * u64::from(bounds.width) / u64::from(bounds.height)) as u32)
-                    .max(1);
-            source.x = ((width - source.width) / 2) as i32;
+            source.width = (u32::saturating_from(
+                (u64::from(height) * u64::from(bounds.width) / u64::from(bounds.height)),
+            ))
+            .max(1);
+            source.x = i32::saturating_from(((width - source.width) / 2));
         } else {
-            source.height =
-                ((u64::from(width) * u64::from(bounds.height) / u64::from(bounds.width)) as u32)
-                    .max(1);
-            source.y = ((height - source.height) / 2) as i32;
+            source.height = (u32::saturating_from(
+                (u64::from(width) * u64::from(bounds.height) / u64::from(bounds.width)),
+            ))
+            .max(1);
+            source.y = i32::saturating_from(((height - source.height) / 2));
         }
         return (bounds, source);
     }
@@ -139,21 +142,32 @@ fn fit_rect(bounds: PaintRect, width: u32, height: u32, fit: &str) -> (PaintRect
     {
         (
             bounds.width,
-            ((u64::from(height) * u64::from(bounds.width) / u64::from(width)) as u32).max(1),
+            (u32::saturating_from(
+                (u64::from(height) * u64::from(bounds.width) / u64::from(width)),
+            ))
+            .max(1),
         )
     } else {
         (
-            ((u64::from(width) * u64::from(bounds.height) / u64::from(height)) as u32).max(1),
+            (u32::saturating_from(
+                (u64::from(width) * u64::from(bounds.height) / u64::from(height)),
+            ))
+            .max(1),
             bounds.height,
         )
     };
     if native {
-        source = PaintRect::new(((width - w) / 2) as i32, ((height - h) / 2) as i32, w, h);
+        source = PaintRect::new(
+            i32::saturating_from(((width - w) / 2)),
+            i32::saturating_from(((height - h) / 2)),
+            w,
+            h,
+        );
     }
     (
         PaintRect::new(
-            bounds.x + ((bounds.width - w) / 2) as i32,
-            bounds.y + ((bounds.height - h) / 2) as i32,
+            bounds.x + i32::saturating_from(((bounds.width - w) / 2)),
+            bounds.y + i32::saturating_from(((bounds.height - h) / 2)),
             w,
             h,
         ),

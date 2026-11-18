@@ -1,4 +1,5 @@
 use super::*;
+use sytui_engine_core::SaturatingFrom;
 
 impl RasterCanvas {
     pub(super) fn draw_image(
@@ -27,8 +28,8 @@ impl RasterCanvas {
             0.0,
             0.0,
             sy,
-            x - coord(crop.x as u32) * sx,
-            y - coord(crop.y as u32) * sy,
+            x - coord(u32::saturating_from(crop.x)) * sx,
+            y - coord(u32::saturating_from(crop.y)) * sy,
         );
         let shader = tiny_skia::Pattern::new(
             pixels.as_ref(),

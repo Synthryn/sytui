@@ -1,4 +1,5 @@
 use std::path::PathBuf;
+use sytui_engine_core::SaturatingFrom;
 
 use super::*;
 
@@ -262,8 +263,11 @@ fn image_covers_ink_overhang_and_layout_box() {
     let image =
         rasterize(&mut GlyphAtlas::default(), &shaped, [0, 0, 0, 255], 1.0).expect("raster");
     assert!(image.origin_y < 0, "ascender above baseline");
-    assert!(image.width as f32 >= shaped.advance().ceil());
-    assert!(i64::from(image.height) >= (shaped.ascent() + shaped.descent()).floor() as i64);
+    assert!(f32::saturating_from(image.width) >= shaped.advance().ceil());
+    assert!(
+        i64::from(image.height)
+            >= i64::saturating_from((shaped.ascent() + shaped.descent()).floor())
+    );
     // Premultiplied invariant: no channel exceeds alpha.
     assert!(image.rgba.chunks_exact(4).all(|px| px[..3].iter().all(|c| *c <= px[3])));
     assert!(rasterize(&mut GlyphAtlas::default(), &shaped, [0, 0, 0, 255], 0.0).is_none());
@@ -428,7 +432,7 @@ const EMOJI_LINE: &str = "😀👍🚀";
 fn pixel(image: &RasterText, x: i32, y: i32) -> [u8; 4] {
     let (col, row) = (x - image.origin_x, y - image.origin_y);
     assert!(col >= 0 && row >= 0, "({x}, {y}) is outside the image");
-    let at = (row as usize * image.width as usize + col as usize) * 4;
+    let at = (usize::saturating_from(row) * image.width as usize + usize::saturating_from(col)) * 4;
     [image.rgba[at], image.rgba[at + 1], image.rgba[at + 2], image.rgba[at + 3]]
 }
 
@@ -493,7 +497,10 @@ fn emoji_sit_on_the_baseline_and_do_not_replace_text_glyphs() {
     assert!(face.1 - face.0 > (a.1 - a.0) * 1.5, "{face:?} vs {a:?}");
     let image =
         rasterize(&mut GlyphAtlas::default(), &shaped, [0, 0, 0, 255], 1.0).expect("raster");
-    assert!(image.origin_y < 0 && image.origin_y + image.height as i32 > 0, "spans the baseline");
+    assert!(
+        image.origin_y < 0 && image.origin_y + i32::saturating_from(image.height) > 0,
+        "spans the baseline"
+    );
 }
 
 #[test]

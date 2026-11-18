@@ -11,6 +11,7 @@ use skrifa::font::Font;
 use skrifa::font::glyph::color::{Brush, ColorStop, CompositeMode, Extend, PaintSink};
 use skrifa::font::glyph::outline::{DrawMemory, DrawOptions, PathSink};
 use skrifa::raw::types::{BoundingBox, Matrix};
+use sytui_engine_core::SaturatingFrom;
 use tiny_skia::{
     BlendMode, Color, FillRule, FilterQuality, GradientStop, LinearGradient, Mask, Paint,
     PathBuilder, Pixmap, PixmapPaint, Point, RadialGradient, Shader, SpreadMode, Transform,
@@ -49,12 +50,17 @@ fn layered(font: &Font, glyph: GlyphId, px: f32, phase: f32) -> Option<ColorBitm
     let extents = color_glyph.extents().ok()?;
     let upem = f32::from(font.metrics().units_per_em);
     let scale = px / upem;
-    let left = (extents.x_bearing * scale + phase).floor() as i32 - 1;
-    let top = (-extents.y_bearing * scale).floor() as i32 - 1;
-    let right = ((extents.x_bearing + extents.width) * scale + phase).ceil() as i32 + 1;
-    let bottom = ((-extents.y_bearing + extents.height) * scale).ceil() as i32 + 1;
+    let left = i32::saturating_from((extents.x_bearing * scale + phase).floor()) - 1;
+    let top = i32::saturating_from((-extents.y_bearing * scale).floor()) - 1;
+    let right =
+        i32::saturating_from(((extents.x_bearing + extents.width) * scale + phase).ceil()) + 1;
+    let bottom = i32::saturating_from(((-extents.y_bearing + extents.height) * scale).ceil()) + 1;
     let (width, height) = (u32::try_from(right - left).ok()?, u32::try_from(bottom - top).ok()?);
-    if width == 0 || height == 0 || width as f32 > MAX_EDGE || height as f32 > MAX_EDGE {
+    if width == 0
+        || height == 0
+        || f32::saturating_from(width) > MAX_EDGE
+        || f32::saturating_from(height) > MAX_EDGE
+    {
         return None;
     }
     let palette = font.palettes().get(0);
@@ -63,7 +69,14 @@ fn layered(font: &Font, glyph: GlyphId, px: f32, phase: f32) -> Option<ColorBitm
     let mut painter = Painter {
         outlines: font.outline_glyphs(),
         palette: palette.as_ref().map_or(&[][..], |palette| palette.colors()),
-        base: Transform::from_row(scale, 0.0, 0.0, -scale, phase - left as f32, -(top as f32)),
+        base: Transform::from_row(
+            scale,
+            0.0,
+            0.0,
+            -scale,
+            phase - f32::saturating_from(left),
+            -(f32::saturating_from(top)),
+        ),
         transforms: vec![Transform::identity()],
         open,
         clips: Vec::new(),
@@ -106,7 +119,12 @@ impl Painter<'_> {
                 .get(usize::from(index))
                 .map_or([0, 0, 0, 255], |c| [c.red, c.green, c.blue, c.alpha])
         };
-        Color::from_rgba8(r, g, b, (f32::from(a) * alpha.clamp(0.0, 1.0)).round() as u8)
+        Color::from_rgba8(
+            r,
+            g,
+            b,
+            u8::saturating_from((f32::from(a) * alpha.clamp(0.0, 1.0)).round()),
+        )
     }
 
     fn stops(&self, stops: &[ColorStop]) -> Vec<GradientStop> {
@@ -152,9 +170,12 @@ impl Painter<'_> {
     }
 
     fn fill_mask(&mut self, paint: &Paint<'_>, mask: Option<&Mask>) {
-        let Some(rect) =
-            tiny_skia::Rect::from_xywh(0.0, 0.0, self.size.0 as f32, self.size.1 as f32)
-        else {
+        let Some(rect) = tiny_skia::Rect::from_xywh(
+            0.0,
+            0.0,
+            f32::saturating_from(self.size.0),
+            f32::saturating_from(self.size.1),
+        ) else {
             return;
         };
         if let Some((layer, _)) = self.layers.last_mut() {
@@ -314,26 +335,26 @@ fn bitmap(font: &Font, glyph: GlyphId, px: f32, phase: f32) -> Option<ColorBitma
     let upem = f32::from(font.metrics().units_per_em);
     let extents = bitmap.extents();
     let to_px = px / upem;
-    let x = (bitmap.x_bearing() as f32 + extents.x_bearing) * to_px + phase;
-    let y = -(bitmap.y_bearing() as f32 + extents.y_bearing) * to_px;
+    let x = (f32::saturating_from(bitmap.x_bearing()) + extents.x_bearing) * to_px + phase;
+    let y = -(f32::saturating_from(bitmap.y_bearing()) + extents.y_bearing) * to_px;
     let (w, h) = (extents.width * to_px, extents.height * to_px);
     if !(w >= 1.0 && h >= 1.0 && w <= MAX_EDGE && h <= MAX_EDGE) {
         return None;
     }
-    let left = x.floor() as i32;
-    let top = y.floor() as i32;
-    let width = (x + w).ceil() as i32 - left;
-    let height = (y + h).ceil() as i32 - top;
+    let left = i32::saturating_from(x.floor());
+    let top = i32::saturating_from(y.floor());
+    let width = i32::saturating_from((x + w).ceil()) - left;
+    let height = i32::saturating_from((y + h).ceil()) - top;
     let mut target = Pixmap::new(u32::try_from(width).ok()?, u32::try_from(height).ok()?)?;
     let source = prefilter(source, w, h);
     let paint = PixmapPaint { quality: FilterQuality::Bilinear, ..PixmapPaint::default() };
     let transform = Transform::from_row(
-        w / source.width() as f32,
+        w / f32::saturating_from(source.width()),
         0.0,
         0.0,
-        h / source.height() as f32,
-        x - left as f32,
-        y - top as f32,
+        h / f32::saturating_from(source.height()),
+        x - f32::saturating_from(left),
+        y - f32::saturating_from(top),
     );
     target.draw_pixmap(0, 0, source.as_ref(), &paint, transform, None);
     Some(ColorBitmap {
@@ -350,7 +371,11 @@ fn bitmap(font: &Font, glyph: GlyphId, px: f32, phase: f32) -> Option<ColorBitma
 fn prefilter(mut source: Pixmap, target_w: f32, target_h: f32) -> Pixmap {
     loop {
         let (w, h) = (source.width(), source.height());
-        if (w as f32) < target_w * 2.0 || (h as f32) < target_h * 2.0 || w < 2 || h < 2 {
+        if (f32::saturating_from(w)) < target_w * 2.0
+            || (f32::saturating_from(h)) < target_h * 2.0
+            || w < 2
+            || h < 2
+        {
             return source;
         }
         let (nw, nh) = (w / 2, h / 2);
@@ -364,7 +389,7 @@ fn prefilter(mut source: Pixmap, target_w: f32, target_h: f32) -> Pixmap {
                         u32::from(data[((2 * y + dy) * w as usize + 2 * x + dx) * 4 + channel])
                     };
                     let sum = at(0, 0) + at(1, 0) + at(0, 1) + at(1, 1);
-                    out[(y * nw as usize + x) * 4 + channel] = ((sum + 2) / 4) as u8;
+                    out[(y * nw as usize + x) * 4 + channel] = u8::saturating_from(((sum + 2) / 4));
                 }
             }
         }
@@ -379,7 +404,7 @@ fn decode_png(data: &[u8]) -> Option<Pixmap> {
     for pixel in rgba.chunks_exact_mut(4) {
         let alpha = u32::from(pixel[3]);
         for channel in &mut pixel[..3] {
-            *channel = ((u32::from(*channel) * alpha + 127) / 255) as u8;
+            *channel = u8::saturating_from(((u32::from(*channel) * alpha + 127) / 255));
         }
     }
     Pixmap::from_vec(rgba, tiny_skia::IntSize::from_wh(image.width, image.height)?)

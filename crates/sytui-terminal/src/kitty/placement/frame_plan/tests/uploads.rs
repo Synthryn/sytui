@@ -1,4 +1,5 @@
 use std::sync::Arc;
+use sytui_engine::SaturatingFrom;
 
 use super::super::bridge::PAYLOADS_BUILT;
 use super::*;
@@ -237,7 +238,14 @@ fn preparation_bench() {
     // A card: flat fill with a gradient band, like the showcase's rounded surfaces.
     let card = |len: usize| {
         (0..len / 4)
-            .flat_map(|pixel| [(pixel / 640) as u8, 58, (pixel % 640 / 3) as u8, 255])
+            .flat_map(|pixel| {
+                [
+                    u8::saturating_from((pixel / 640)),
+                    58,
+                    u8::saturating_from((pixel % 640 / 3)),
+                    255,
+                ]
+            })
             .collect()
     };
     let cases: [(&str, u32, u32, Vec<u8>); 7] = [

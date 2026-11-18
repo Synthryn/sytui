@@ -7,6 +7,7 @@
 //! dialog surface and its scrim, never the cards and captions underneath.
 
 use std::collections::BTreeSet;
+use sytui_engine::SaturatingFrom;
 
 use sytui_engine::{
     CommittedFrame, Engine, FramePipelineOptions, LayoutOverlay, LayoutRect, LayoutViewport,
@@ -79,7 +80,7 @@ fn scene() -> Engine {
         mutations.push(Mutation::CreateView { handle: card, parent: root });
         mutations.extend(size(card, 13, 4));
         mutations.push(style(card, "radius", PropertyValue::Integer(8)));
-        mutations.push(style(card, "background", text(colors[index as usize])));
+        mutations.push(style(card, "background", text(colors[usize::saturating_from(index)])));
         let shadow = StyleShadowValue::new(
             1,
             1,

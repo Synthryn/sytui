@@ -6,7 +6,7 @@ pub use sytui_engine_core::{
     BTREE_NODE_ALLOCATION_FLOOR, DirtyFlags, DirtyKind, DirtyState, EngineError, EngineErrorKind,
     EngineResult, EngineRevision, GRAPHICS_RESOURCE_DIGEST_BYTES, GraphicsResourceContentHash,
     HandleArena, InvalidationRevision, InvalidationState, MAX_INVALIDATION_REVISION,
-    NodeInvalidation, RichStyleBudget,
+    NodeInvalidation, RichStyleBudget, SaturatingFrom,
 };
 pub use sytui_engine_frame::{
     AnsiCapabilities, AnsiColor, AnsiColorDepth, AnsiEncodeError, AnsiEncodeOptions, AnsiEncoder,

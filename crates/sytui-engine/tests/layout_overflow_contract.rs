@@ -2,6 +2,7 @@
 
 mod layout_common;
 use layout_common::*;
+use sytui_engine::SaturatingFrom;
 
 use sytui_engine::{
     LayoutAdapter, LayoutAlign, LayoutAxis, LayoutCondition, LayoutErrorKind, LayoutInset,
@@ -568,7 +569,7 @@ fn fractional_flex_children_keep_padding_and_gaps_at_half_cell_boundaries() {
 #[test]
 fn fractional_flex_children_preserve_insets_for_every_indivisible_split() {
     for count in 2..=9 {
-        for columns in (count as u32 * 4)..=(count as u32 * 4 + 40) {
+        for columns in (u32::saturating_from(count) * 4)..=(u32::saturating_from(count) * 4 + 40) {
             for gap in 0..=2 {
                 assert_padding_and_gaps_survive(count, columns, gap);
             }

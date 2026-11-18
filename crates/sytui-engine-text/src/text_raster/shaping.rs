@@ -2,6 +2,7 @@
 
 use std::ops::Range;
 use std::sync::Arc;
+use sytui_engine_core::SaturatingFrom;
 
 use harfrust::{Buffer, Direction, Feature, ShapeOptions, ShaperFont, Tag};
 use unicode_bidi::BidiInfo;
@@ -347,11 +348,11 @@ impl ShapedText {
             self.glyphs.push(ShapedGlyph {
                 face: face_index,
                 glyph: info.glyph_id,
-                x: pen + pos.x_offset as f32 * k,
-                y: -(pos.y_offset as f32) * k,
+                x: pen + f32::saturating_from(pos.x_offset) * k,
+                y: -(f32::saturating_from(pos.y_offset)) * k,
                 cluster: cluster_index,
             });
-            pen += pos.x_advance as f32 * k;
+            pen += f32::saturating_from(pos.x_advance) * k;
             if let Some(cluster) = run_clusters.last_mut() {
                 cluster.glyphs.end = glyph_index + 1;
                 cluster.x1 = pen;
@@ -377,10 +378,13 @@ impl ShapedText {
         for cluster in &self.clusters {
             let slice = &self.source[cluster.bytes.clone()];
             let graphemes: Vec<(usize, &str)> = slice.grapheme_indices(true).collect();
-            let n = graphemes.len().max(1) as f32;
+            let n = f32::saturating_from(graphemes.len().max(1));
             let width = cluster.x1 - cluster.x0;
             for (i, (offset, grapheme)) in graphemes.iter().enumerate() {
-                let (a, b) = (width * i as f32 / n, width * (i + 1) as f32 / n);
+                let (a, b) = (
+                    width * f32::saturating_from(i) / n,
+                    width * f32::saturating_from((i + 1)) / n,
+                );
                 let (lo, hi) = if cluster.rtl {
                     (cluster.x1 - b, cluster.x1 - a)
                 } else {

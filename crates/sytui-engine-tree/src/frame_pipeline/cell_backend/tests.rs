@@ -3,6 +3,7 @@ use crate::{
     AnsiColor, AnsiStyleTable, BorderEdge, ClipChain, PaintClip, Rect, RoundedRect,
     StackingMetadata, default_unicode_profile,
 };
+use sytui_engine_core::SaturatingFrom;
 
 const BORDER: PaintColor = PaintColor::rgb(10, 20, 30);
 const FILL: PaintColor = PaintColor::rgb(200, 100, 50);
@@ -41,9 +42,9 @@ fn bordered_box(width: u32) -> Vec<PaintNode> {
     vec![
         PaintNode::rect(bounds, FILL).with_stacking(stacking()),
         edge(BorderEdge::Top, PaintRect::new(1, 1, 6, width)),
-        edge(BorderEdge::Bottom, PaintRect::new(1, 5 - width as i32, 6, width)),
+        edge(BorderEdge::Bottom, PaintRect::new(1, 5 - i32::saturating_from(width), 6, width)),
         edge(BorderEdge::Left, PaintRect::new(1, 1, width, 4)),
-        edge(BorderEdge::Right, PaintRect::new(7 - width as i32, 1, width, 4)),
+        edge(BorderEdge::Right, PaintRect::new(7 - i32::saturating_from(width), 1, width, 4)),
     ]
 }
 

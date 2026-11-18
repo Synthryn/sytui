@@ -24,6 +24,7 @@ use std::{
     sync::atomic::{AtomicUsize, Ordering},
     time::Instant,
 };
+use sytui_engine::SaturatingFrom;
 
 use sytui_engine::{
     Engine, FramePipelineOptions, LayoutViewport, PixelDimensions, PixelGeometry,
@@ -231,7 +232,8 @@ struct Stats {
 fn stats(mut values: Vec<f64>) -> Stats {
     values.sort_by(f64::total_cmp);
     let at = |fraction: f64| {
-        let index = ((values.len() as f64 * fraction).ceil() as usize).saturating_sub(1);
+        let index =
+            ((f64::saturating_from(values.len()) * fraction).ceil() as usize).saturating_sub(1);
         values.get(index).copied().unwrap_or(0.0)
     };
     Stats { median: at(0.5), p95: at(0.95), max: values.last().copied().unwrap_or(0.0) }
@@ -249,11 +251,11 @@ impl Report {
 
     fn json(&self) -> String {
         let micros = |pick: &dyn Fn(&Sample) -> u64| {
-            let s = self.column(|sample| pick(sample) as f64 / 1_000.0);
+            let s = self.column(|sample| f64::saturating_from(pick(sample)) / 1_000.0);
             format!("{{\"median\":{:.1},\"p95\":{:.1},\"max\":{:.1}}}", s.median, s.p95, s.max)
         };
         let bytes = |pick: &dyn Fn(&Sample) -> usize| {
-            let s = self.column(|sample| pick(sample) as f64);
+            let s = self.column(|sample| f64::saturating_from(pick(sample)));
             format!("{{\"median\":{:.0},\"p95\":{:.0},\"max\":{:.0}}}", s.median, s.p95, s.max)
         };
         let mut out = format!("{{\"name\":\"{}\",\"frames\":{},", self.name, self.samples.len());
@@ -278,11 +280,12 @@ impl Report {
     }
 
     fn row(&self) -> String {
-        let total = self.column(|s| s.total_ns() as f64 / 1_000.0);
-        let bytes = self.column(|s| s.bytes as f64);
-        let layout_alloc = self.column(|s| s.layout_alloc_bytes as f64).median;
-        let frame_alloc = self.column(|s| s.frame_alloc_bytes as f64).median;
-        let stage = |index: usize| self.column(|s| s.stages[index] as f64 / 1_000.0).median;
+        let total = self.column(|s| f64::saturating_from(s.total_ns()) / 1_000.0);
+        let bytes = self.column(|s| f64::saturating_from(s.bytes));
+        let layout_alloc = self.column(|s| f64::saturating_from(s.layout_alloc_bytes)).median;
+        let frame_alloc = self.column(|s| f64::saturating_from(s.frame_alloc_bytes)).median;
+        let stage =
+            |index: usize| self.column(|s| f64::saturating_from(s.stages[index]) / 1_000.0).median;
         format!(
             "{:<26} {:>6} {:>9.0} {:>9.0} {:>9.0} | lay {:>6.0} pnt {:>6.0} gfx {:>6.0} cel {:>6.0} dif {:>5.0} ans {:>5.0} | {:>8.0} {:>8.0} | alloc layout {:>9.0} frame {:>9.0}",
             self.name,

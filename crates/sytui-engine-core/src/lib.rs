@@ -6,6 +6,7 @@ mod handles;
 mod invalidation;
 pub mod perf_spans;
 mod rich_style_budget;
+mod saturating;
 
 pub use error::{EngineError, EngineErrorKind};
 pub use graphics_content_hash::{GRAPHICS_RESOURCE_DIGEST_BYTES, GraphicsResourceContentHash};
@@ -15,6 +16,7 @@ pub use invalidation::{
     MAX_INVALIDATION_REVISION, NodeInvalidation,
 };
 pub use rich_style_budget::{BTREE_NODE_ALLOCATION_FLOOR, RichStyleBudget};
+pub use saturating::SaturatingFrom;
 
 // Sibling seam, not re-exported by `sytui-engine`.
 pub use rich_style_budget::{

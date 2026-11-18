@@ -2,6 +2,7 @@
 
 use std::collections::HashMap;
 use std::sync::Arc;
+use sytui_engine_core::SaturatingFrom;
 
 use skrifa::GlyphId;
 use skrifa::font::glyph::outline::{DrawMemory, DrawOptions, PathSink};
@@ -184,10 +185,10 @@ fn raster_glyph(face: &LoadedFace, glyph: u32, px: f32, phase: f32) -> GlyphBitm
     }
     let Some(path) = sink.0.finish() else { return empty_bitmap() };
     let b = path.bounds();
-    let left = b.left().floor() as i32 - 1;
-    let top = b.top().floor() as i32 - 1;
-    let right = b.right().ceil() as i32 + 1;
-    let bottom = b.bottom().ceil() as i32 + 1;
+    let left = i32::saturating_from(b.left().floor()) - 1;
+    let top = i32::saturating_from(b.top().floor()) - 1;
+    let right = i32::saturating_from(b.right().ceil()) + 1;
+    let bottom = i32::saturating_from(b.bottom().ceil()) + 1;
     let (Ok(width), Ok(height)) = (u32::try_from(right - left), u32::try_from(bottom - top)) else {
         return empty_bitmap();
     };
@@ -199,7 +200,7 @@ fn raster_glyph(face: &LoadedFace, glyph: u32, px: f32, phase: f32) -> GlyphBitm
         &path,
         &paint,
         FillRule::Winding,
-        Transform::from_translate(-(left as f32), -(top as f32)),
+        Transform::from_translate(-(f32::saturating_from(left)), -(f32::saturating_from(top))),
         None,
     );
     let pixels = pixmap.data().chunks_exact(4).map(|px| px[3]).collect();
@@ -239,20 +240,20 @@ pub fn rasterize(
     if !scale.is_finite() || scale <= 0.0 || px > MAX_DEVICE_SIZE {
         return None;
     }
-    let quant = |v: f32| (v * 64.0).round() as u32;
+    let quant = |v: f32| u32::saturating_from((v * 64.0).round());
     let mut placed: Vec<(i32, i32, Arc<GlyphBitmap>)> = Vec::with_capacity(text.glyphs().len());
     let mut bounds = (
         0,
-        (-text.ascent() * scale).floor() as i32,
-        (text.advance() * scale).ceil() as i32,
-        (text.descent() * scale).ceil() as i32,
+        i32::saturating_from((-text.ascent() * scale).floor()),
+        i32::saturating_from((text.advance() * scale).ceil()),
+        i32::saturating_from((text.descent() * scale).ceil()),
     );
     for glyph in text.glyphs() {
         let face = text.faces().get(glyph.face)?;
         // Nudge by 1/1024 px so float error at a phase edge (7.9999 vs 8.0) never picks the previous phase.
         let x = glyph.x * scale + 1.0 / 1024.0;
         let ix = x.floor();
-        let phase = (((x - ix) * f32::from(PHASES)) as u8).min(PHASES - 1);
+        let phase = (u8::saturating_from(((x - ix) * f32::from(PHASES)))).min(PHASES - 1);
         let key = GlyphKey {
             face: face.key,
             glyph: glyph.glyph,
@@ -264,13 +265,13 @@ pub fn rasterize(
         if bitmap.width == 0 {
             continue;
         }
-        let gx = ix as i32 + bitmap.left;
-        let gy = (glyph.y * scale).round() as i32 + bitmap.top;
+        let gx = i32::saturating_from(ix) + bitmap.left;
+        let gy = i32::saturating_from((glyph.y * scale).round()) + bitmap.top;
         bounds = (
             bounds.0.min(gx),
             bounds.1.min(gy),
-            bounds.2.max(gx + bitmap.width as i32),
-            bounds.3.max(gy + bitmap.height as i32),
+            bounds.2.max(gx + i32::saturating_from(bitmap.width)),
+            bounds.3.max(gy + i32::saturating_from(bitmap.height)),
         );
         placed.push((gx, gy, bitmap));
     }
@@ -310,8 +311,8 @@ fn blend(dst: &mut [u8], width: u32, at: (i32, i32), glyph: &GlyphBitmap, color:
                 let alpha = div255(coverage * a);
                 [div255(r * alpha), div255(g * alpha), div255(b * alpha), alpha]
             };
-            let x = at.0 as usize + col;
-            let y = at.1 as usize + row;
+            let x = usize::saturating_from(at.0) + col;
+            let y = usize::saturating_from(at.1) + row;
             let offset = (y * width as usize + x) * 4;
             for (channel, s) in dst[offset..offset + 4].iter_mut().zip(src) {
                 let d = u32::from(*channel);

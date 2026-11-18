@@ -3,6 +3,7 @@ use crate::{
     CapabilityConfidence, CapabilityEvidence, CapabilityEvidenceRecord, CapabilityEvidenceSource,
     CellDimensions, KittyCommand, KittyField, ProbeGeneration, WindowPixels,
 };
+use sytui_engine::SaturatingFrom;
 
 const FOOTPRINT: KittyStackingBounds = KittyStackingBounds::new(0, 0, 2, 1);
 
@@ -554,7 +555,7 @@ fn dense_images_without_native_cells_lower_in_linear_time() -> Result<(), KittyS
     let plan =
         lower_kitty_stacking_with_profile(entries, &KittyCellBackgroundProfile::kitty_protocol(7))?;
     assert!(started.elapsed() < std::time::Duration::from_secs(20), "lowering was not linear");
-    assert_eq!(plan.images().count(), IMAGES as usize);
+    assert_eq!(plan.images().count(), usize::saturating_from(IMAGES));
     assert!(plan.cell_background_promotions().is_empty());
     Ok(())
 }

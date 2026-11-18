@@ -7,6 +7,7 @@
 #[expect(dead_code, reason = "each test binary uses a subset of the helpers")]
 mod graphics_transform_common;
 use graphics_transform_common::*;
+use sytui_engine::SaturatingFrom;
 
 use sytui_engine::{
     AnsiStyleTable, CommittedFrame, Engine, NoGraphicsDeferral, ProgramEnvironment,
@@ -363,7 +364,7 @@ fn composed(frame: &CommittedFrame, cell: (u32, u32)) -> (usize, Vec<[u8; 4]>) {
                     continue;
                 }
                 let source = |at: i32, origin: i32, shown: u32, stored: u32| {
-                    (at - origin) as usize * stored as usize / shown as usize
+                    usize::saturating_from((at - origin)) * stored as usize / shown as usize
                 };
                 let from = source(y, destination.y, destination.height, resource.height())
                     * resource.width() as usize

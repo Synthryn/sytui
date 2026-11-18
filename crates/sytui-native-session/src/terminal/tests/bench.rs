@@ -12,6 +12,7 @@
 )]
 
 use std::{io::Write as _, sync::atomic::AtomicBool, time::Instant};
+use sytui_engine::SaturatingFrom;
 
 use sytui_engine::{
     Engine, FramePipelineOptions, LayoutViewport, PixelDimensions, PixelGeometry,
@@ -102,12 +103,12 @@ impl Replay {
 
 fn percentile(values: &mut [f64], fraction: f64) -> f64 {
     values.sort_by(f64::total_cmp);
-    let index = ((values.len() as f64 * fraction).ceil() as usize).saturating_sub(1);
+    let index = ((f64::saturating_from(values.len()) * fraction).ceil() as usize).saturating_sub(1);
     values.get(index).copied().unwrap_or(0.0)
 }
 
 fn report(name: &str, mut microseconds: Vec<f64>, bytes: &[usize]) {
-    let mut sizes: Vec<f64> = bytes.iter().map(|&b| b as f64).collect();
+    let mut sizes: Vec<f64> = bytes.iter().map(|&b| f64::saturating_from(b)).collect();
     let line = format!(
         "{{\"name\":\"{name}\",\"route\":\"kitty-wire\",\"frames\":{},\"totalUs\":{{\"median\":{:.1},\"p95\":{:.1}}},\"wireBytes\":{{\"median\":{:.0},\"p95\":{:.0},\"sum\":{}}}}}",
         microseconds.len(),

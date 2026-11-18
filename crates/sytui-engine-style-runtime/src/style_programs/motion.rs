@@ -5,6 +5,7 @@
 //! state only while it declares a transition or animation, and [`ProgramMotion::wake_delay`] is
 //! `None` whenever nothing plays, so an idle session schedules no work.
 use std::collections::BTreeMap;
+use sytui_engine_core::SaturatingFrom;
 
 use sytui_protocol::{BoundedText, NodeId, PropertyValue};
 
@@ -106,7 +107,11 @@ fn easing(text: &str) -> Option<MotionEasing> {
         let (count, position) = args.split_once(',')?;
         let count: f64 = count.parse().ok()?;
         #[expect(clippy::cast_possible_truncation, reason = "bounded by the contract below")]
-        return MotionEasing::steps(count.clamp(1.0, 4096.0) as u16, position == "start").ok();
+        return MotionEasing::steps(
+            u16::saturating_from(count.clamp(1.0, 4096.0)),
+            position == "start",
+        )
+        .ok();
     }
     text.parse().ok()
 }

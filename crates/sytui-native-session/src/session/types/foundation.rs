@@ -120,6 +120,10 @@ pub(crate) const DEFAULT_COMPLETED_EVENT_BYTES: usize = 16 * DEFAULT_OUTPUT_BYTE
 pub(crate) const MAX_AUTHORITY_SNAPSHOT_TEXT_BYTES: usize = DEFAULT_OUTPUT_BYTES;
 pub(crate) const MAX_TARGET_BINDINGS: usize = 65_536;
 pub(crate) const MAX_NATIVE_TEST_HIT_MASK_BYTES: usize = MAX_EVENT_BYTES as usize;
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "const context cannot call the saturating conversion; MAX_LAYOUT_NODES is far below u32::MAX"
+)]
 pub(crate) const NATIVE_ENGINE_MAX_RECORDS: u32 = sytui_engine::MAX_LAYOUT_NODES as u32;
 pub(crate) const MAX_CAPABILITY_EVIDENCE: usize = 256;
 pub(crate) const MAX_CAPABILITY_FIELD_BYTES: usize = 128;

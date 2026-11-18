@@ -1,4 +1,5 @@
 #![expect(clippy::expect_used, reason = "Contract fixtures fail immediately on invalid setup.")]
+use sytui_engine::SaturatingFrom;
 use sytui_engine::{Engine, rich_media::MAX_RETAINED_MEDIA_BYTES};
 use sytui_protocol::{
     BoundedBytes, BoundedText, CURRENT_PROTOCOL_REVISION, HostHandle, Limits, MAX_MEDIA_BYTES,
@@ -75,7 +76,7 @@ fn retained_media_across_nodes_is_bounded_and_refusal_is_atomic() {
     let per_batch = u64::from(Limits::DEFAULT.max_media_batch_bytes() / MAX_MEDIA_BYTES);
     let mut engine = engine_with_views(slots + 1);
     let nodes = (2..2 + slots).collect::<Vec<_>>();
-    for (index, chunk) in nodes.chunks(per_batch as usize).enumerate() {
+    for (index, chunk) in nodes.chunks(usize::saturating_from(per_batch)).enumerate() {
         let operations = chunk.iter().map(|node| blob(*node, "image.source", full)).collect();
         engine.apply_batch(&batch(2 + index as u64, operations)).expect("within residency");
     }

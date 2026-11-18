@@ -5,6 +5,7 @@ use super::{
 };
 use crate::{GraphicsEncoding, GraphicsResourceId, GraphicsResourceKind};
 use sytui_engine::GraphicsResourceContentHash;
+use sytui_engine::SaturatingFrom;
 
 const CONTENT_HASH_VECTORS: &[&[u8]] = &[b"", b"abc", &[1, 2, 3, 4]];
 
@@ -49,7 +50,8 @@ const ABCD_DIGEST: [u8; 32] = {
 #[test]
 fn a_digest_taken_in_strides_is_the_engine_digest() {
     assert_eq!(GraphicsContentHash::from_bytes(b"abcd").as_bytes(), ABCD_DIGEST);
-    let bytes: Vec<u8> = (0..1000_u32).map(|index| (index * 7 + index / 13) as u8).collect();
+    let bytes: Vec<u8> =
+        (0..1000_u32).map(|index| u8::saturating_from((index * 7 + index / 13))).collect();
     for stride in [1, 3, 64, 999, 1000, 4096] {
         let mut asked = 0;
         let digest = GraphicsContentHash::from_bytes_until(&bytes, stride, &mut || {
