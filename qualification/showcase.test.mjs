@@ -29,7 +29,7 @@ const ROWS = 24;
 const VIEWPORT = { columns: COLUMNS, rows: ROWS };
 const ALT_SCREEN_EXIT = "\u001b[?1049l";
 // At 80 columns the sidebar folds behind Menu; the page title is scaled only on the Kitty route.
-const ANCHORS = ["SyTUI showcase", "Menu", "Search components", "^C quit"];
+const ANCHORS = ["SyTUI", "Menu", "Search components", "^C quit"];
 
 const runs = new Map();
 function showcase(cell) {
@@ -105,11 +105,12 @@ void test("showcase doc page at 80x24: Kitty route uploads clean graphics", { sk
 });
 
 void test("showcase doc page at 80x24: pixels carry the theme colours", { skip }, async () => {
-  const { DEFAULT_COMPONENT_THEME } = await import("sytui");
+  // The showcase opens on its dark theme, not the library default.
+  const { THEMES } = await import("sytui-showcase");
   const run = showcase(false);
   // The page as drawn today: cards and the primary button are pixel surfaces; nothing on it is bordered.
   for (const token of ["--color-card", "--color-primary"]) {
-    const color = DEFAULT_COMPONENT_THEME[token];
+    const color = THEMES.dark[token];
     assert.ok(countColor(run, color) > 50, `${token} ${color} is in the uploaded pixels`);
   }
 });
