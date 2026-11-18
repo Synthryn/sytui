@@ -38,13 +38,13 @@ function routeState(className, exclusion, verdicts) {
 // never ships without a cause.
 /** @type {readonly (readonly [(c: string, r: string, note: string, state: string) => boolean, string, string])[]} */
 const CAUSES = [
-  [(c, r, note) => /^Transforms /u.test(note), "ENGINE", "SYTUI_LIMIT_ENGINE_TRANSFORM"],
-  [(c, r, note) => /^Motion /u.test(note), "UNKNOWN", "SYTUI_LIMIT_UNKNOWN_KITTY_MOTION"],
+  [(c, r, note) => note.startsWith("Transforms "), "ENGINE", "SYTUI_LIMIT_ENGINE_TRANSFORM"],
+  [(c, r, note) => note.startsWith("Motion "), "UNKNOWN", "SYTUI_LIMIT_UNKNOWN_KITTY_MOTION"],
   [(c) => /^print:|^\[mask-type:/u.test(c), "HARD", "SYTUI_LIMIT_NO_TERMINAL_FEATURE"],
   [(c, r) => r === "cell" && /^(?:blur|backdrop-blur)/u.test(c), "HARD", "SYTUI_LIMIT_CELL_FILTER"],
   [(c, r) => r === "cell" && /^(?:mix-blend|isolate)/u.test(c), "HARD", "SYTUI_LIMIT_CELL_BLEND"],
-  [(c, r) => r === "cell" && /^text-shadow/u.test(c), "HARD", "SYTUI_LIMIT_CELL_SHADOW_TEXT"],
-  [(c, r) => r === "cell" && /^bg-\[url/u.test(c), "HARD", "SYTUI_LIMIT_CELL_IMAGE_BACKGROUND"],
+  [(c, r) => r === "cell" && c.startsWith("text-shadow"), "HARD", "SYTUI_LIMIT_CELL_SHADOW_TEXT"],
+  [(c, r) => r === "cell" && c.startsWith("bg-[url"), "HARD", "SYTUI_LIMIT_CELL_IMAGE_BACKGROUND"],
   [
     (c, r) => r === "cell" && /^(?:\*\*:)?text-|^font-|^tracking-|^leading-/u.test(c),
     "DESIGN",
@@ -55,7 +55,7 @@ const CAUSES = [
     "ENGINE",
     "SYTUI_LIMIT_ENGINE_TEXT_STYLE",
   ],
-  [(c) => /^starting:/u.test(c), "ENGINE", "SYTUI_LIMIT_ENGINE_MOTION_STARTING"],
+  [(c) => c.startsWith("starting:"), "ENGINE", "SYTUI_LIMIT_ENGINE_MOTION_STARTING"],
   [
     (c) => /^(?:mix-blend|isolate|blur|backdrop-blur|bg-\[url)/u.test(c),
     "ENGINE",
