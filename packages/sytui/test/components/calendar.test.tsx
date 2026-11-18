@@ -5,7 +5,7 @@ import {
   getDayOfWeek,
   type DateValue,
 } from "@internationalized/date";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   Calendar,
   CalendarCell,
@@ -121,7 +121,10 @@ async function intoGrid(view: Mounted): Promise<void> {
 }
 
 describe("Calendar", () => {
-  afterEach(unmountAll);
+  afterEach(() => {
+    vi.useRealTimers();
+    return unmountAll();
+  });
 
   defineLeafCells({
     doc,
@@ -438,6 +441,9 @@ describe("Calendar", () => {
   it("flags today, the outside month and the selection as render props and data attributes", async () => {
     const todays: number[] = [];
     const outside: string[] = [];
+    // A pinned clock: June 2026 starts on a Monday, so it always has outside-month cells.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(2026, 5, 15, 12));
     const view = await mount(
       // No `defaultValue`: the calendar opens on the current month, which is where today is.
       h(

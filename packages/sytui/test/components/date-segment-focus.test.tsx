@@ -1,8 +1,8 @@
 import { createElement as h } from "react";
-import { Time } from "@internationalized/date";
+import { CalendarDate, Time } from "@internationalized/date";
 import { afterEach, describe, expect, it } from "vitest";
 import { Button } from "../../src/components/button/button.ts";
-import { DateInput, DateSegment } from "../../src/components/date-field/index.ts";
+import { DateField, DateInput, DateSegment } from "../../src/components/date-field/index.ts";
 import { TimeField } from "../../src/components/time-field/index.ts";
 import { mount, unmountAll, type Mounted } from "./support.ts";
 
@@ -77,5 +77,55 @@ describe("date segment focus", () => {
     expect(view.cellAt(row, column).background).not.toEqual(idle);
     await view.user.pointer({ ...where(view, "after"), action: "move" });
     expect(view.cellAt(row, column).background).toEqual(idle);
+  });
+
+  it("a segment that takes focus repaints nothing outside the field", async () => {
+    const view = await form();
+    const beforeRow = where(view, "before");
+    const afterRow = where(view, "after");
+    const paint = () => [
+      view.cellAt(beforeRow.row, beforeRow.column),
+      view.cellAt(afterRow.row, afterRow.column),
+    ];
+    const idle = paint();
+    await press(view, "30");
+    expect(paint()).toEqual(idle);
+    await press(view, "after");
+    expect(focused(view)).toBeNull();
+    expect(view.cellAt(beforeRow.row, beforeRow.column)).toEqual(idle[0]);
+  });
+
+  it("a date field with three segments can be left by Tab, Shift+Tab and a click", async () => {
+    const view = await mount(
+      h(
+        "view",
+        { className: "flex-col" },
+        h(Button, null, "before"),
+        h(
+          DateField,
+          { "aria-label": "Date", defaultValue: new CalendarDate(2026, 6, 10) },
+          h(DateInput, {
+            children: (segment) => h(DateSegment, { segment, children: marked }),
+          }),
+        ),
+        h(Button, null, "after"),
+      ),
+      { columns: 50, rows: 10, painted: true },
+    );
+    await press(view, "10");
+    expect(focused(view)).toBe("10");
+    await view.user.keyboard("{Tab}");
+    expect(focused(view)).toBe("2026");
+    await view.user.keyboard("{Tab}");
+    expect(focused(view)).toBeNull();
+    await view.user.keyboard("{Shift+Tab}");
+    expect(focused(view)).toBe("2026");
+    await view.user.keyboard("{Shift+Tab}{Shift+Tab}");
+    expect(focused(view)).toBe("6");
+    await view.user.keyboard("{Shift+Tab}");
+    expect(focused(view)).toBeNull();
+    await press(view, "2026");
+    await press(view, "before");
+    expect(focused(view)).toBeNull();
   });
 });
