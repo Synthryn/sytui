@@ -101,7 +101,7 @@ fn create_fixture(workspace: &Path, package: &Path) -> io::Result<()> {
     )?;
     write_file(
         &package.join("Cargo.toml"),
-        "[package]\nname = \"sytui-native-test\"\nversion = \"0.0.0\"\nedition = \"2024\"\nbuild = \"build.rs\"\n\n[build-dependencies]\nsha2 = { version = \"=0.10.9\", default-features = false }\n",
+        "[package]\nname = \"sytui-native-test\"\nversion = \"0.0.0\"\nedition = \"2024\"\nbuild = \"build.rs\"\n\n[build-dependencies]\nsha2 = { version = \"=0.11.1\", default-features = false }\n",
     )?;
     write_file(&package.join("build.rs"), BUILD_SCRIPT)?;
     write_file(
