@@ -1,12 +1,7 @@
 import type { ContractResult } from "../spec/index.ts";
 
 import { resolveTheme, type ResolvedStyleEnvironment } from "./style-theme.ts";
-import type {
-  ResolvedTheme,
-  StyleEnvironment,
-  StyleTheme,
-  ThemeGlyph,
-} from "./style-types.ts";
+import type { ResolvedTheme, StyleEnvironment, StyleTheme, ThemeGlyph } from "./style-types.ts";
 import { invalid, validateGlyph, validateIdentifier } from "./style-validation.ts";
 
 /** A token reference that remains assignable to the compiler's string fields. */

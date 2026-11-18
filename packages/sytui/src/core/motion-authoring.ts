@@ -1,7 +1,4 @@
-import type {
-  StyleInitialValue,
-  StylePropertyReference,
-} from "./style-registry.ts";
+import type { StyleInitialValue, StylePropertyReference } from "./style-registry.ts";
 
 type MotionPolicy = "full" | "reduced" | "disabled";
 
