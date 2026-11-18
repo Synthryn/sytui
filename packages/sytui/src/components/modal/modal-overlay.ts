@@ -4,11 +4,14 @@ import {
   createElement,
   useContext,
   useMemo,
+  useEffect,
   useRef,
+  useState,
   type ReactElement,
   type Ref,
   type RefObject,
 } from "react";
+import { startTimer } from "../../runtime/timers.ts";
 import { instanceOfHandle, type DirectHandle } from "../../react/index.ts";
 import { useOverlayTriggerState } from "react-stately/useOverlayTriggerState";
 import type { OverlayTriggerProps, OverlayTriggerState } from "react-stately";
@@ -34,7 +37,7 @@ import { PopoverContext } from "../popover/popover.ts";
 export interface ModalOverlayRenderProps extends RenderValues {
   /** Reserved for enter animations; always false. */
   isEntering: boolean;
-  /** Reserved for exit animations; always false. */
+  /** The overlay has closed and stays mounted for its `exitDuration`. */
   isExiting: boolean;
 }
 
@@ -47,6 +50,8 @@ export interface ModalOverlayProps
   isKeyboardDismissDisabled?: boolean;
   /** The id of the element that opened the modal: focus returns to it on close. A `DialogTrigger` provides it. */
   invokerId?: string;
+  /** Milliseconds the overlay stays mounted after it closes, with `isExiting` true, so an exit animation can play. Default 0. */
+  exitDuration?: number;
   slot?: string | null;
   ref?: Ref<DirectHandle>;
 }
@@ -63,10 +68,14 @@ const MODAL_OVERLAY_CLASS_NAME = "w-full h-full flex flex-col items-center justi
  */
 export const ModalSurfaceContext = createContext<RefObject<DirectHandle | null> | null>(null);
 
+/** True in the surface of a modal overlay that has closed and waits out its `exitDuration`. */
+export const ModalExitingContext = createContext(false);
+
 const HOST_PROPS = ["layer", "invokerId"];
 
 interface OverlayInnerProps extends ModalOverlayProps {
   state: OverlayTriggerState;
+  isExiting: boolean;
 }
 
 /** Whether `inner` is `outer` or inside it. */
@@ -118,7 +127,7 @@ function ModalOverlayInner(props: OverlayInnerProps): ReactElement {
     if (contains(root.current, getFocused())) return;
     if (manager.focusFirst({ accept: tabStop }) === null) manager.focusFirst();
   };
-  const values: ModalOverlayRenderProps = { isEntering: false, isExiting: false };
+  const values: ModalOverlayRenderProps = { isEntering: false, isExiting: props.isExiting };
   const { children, ...resolved } = useRenderProps({
     ...props,
     values,
@@ -147,6 +156,7 @@ function ModalOverlayInner(props: OverlayInnerProps): ReactElement {
         values: [
           provide(OverlayTriggerStateContext, state),
           provide(OverlayModalContext, true),
+          provide(ModalExitingContext, props.isExiting),
           provide(ModalSurfaceContext, surface),
           provide(ButtonContext, null),
           provide(PopoverContext, null),
@@ -170,7 +180,20 @@ export function ModalOverlay(props: ModalOverlayProps): ReactElement | null {
   const localState = useOverlayTriggerState(merged);
   const own = merged.isOpen !== undefined || merged.defaultOpen !== undefined;
   const state = own || contextState === null ? localState : contextState;
-  return state.isOpen
-    ? createElement(ModalOverlayInner, omitUndefined({ ...merged, state, ref }))
+  const { exitDuration = 0 } = merged;
+  const [wasOpen, setWasOpen] = useState(state.isOpen);
+  const [leaving, setLeaving] = useState(false);
+  if (wasOpen !== state.isOpen) {
+    setWasOpen(state.isOpen);
+    setLeaving(wasOpen && exitDuration > 0);
+  }
+  useEffect(() => {
+    if (!leaving) return undefined;
+    const timer = startTimer(() => setLeaving(false), exitDuration);
+    return () => timer.cancel();
+  }, [leaving, exitDuration]);
+  const isExiting = leaving && !state.isOpen;
+  return state.isOpen || isExiting
+    ? createElement(ModalOverlayInner, omitUndefined({ ...merged, state, ref, isExiting }))
     : null;
 }

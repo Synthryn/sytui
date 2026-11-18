@@ -104,18 +104,86 @@ describe("Sheet", () => {
     await view.user.press(view.getByText("underlay"));
     expect(log).toEqual([]);
     await view.user.keyboard("{Escape}");
-    expect(view.queryByText("Close")).toBeNull();
+    await vi.waitFor(() => expect(view.queryByText("Close")).toBeNull());
     expect(getFocused()?.id).toBe("open");
     await view.user.keyboard("{Enter}");
     await view.user.press(view.getByText("Close"));
-    expect(view.queryByText("Close")).toBeNull();
+    await vi.waitFor(() => expect(view.queryByText("Close")).toBeNull());
+  });
+
+  it("keeps Tab and Shift+Tab inside the open sheet", async () => {
+    const view = await mount(
+      h(
+        "view",
+        { className: "flex-col" },
+        h(Button, { id: "underlay" }, "underlay"),
+        h(
+          DialogTrigger,
+          null,
+          h(Button, { id: "open" }, "open"),
+          h(
+            Sheet,
+            null,
+            h(
+              Dialog,
+              { "aria-label": "Panel" },
+              h(Button, { id: "first" }, "first"),
+              h(Button, { id: "second", slot: "close" }, "second"),
+            ),
+          ),
+        ),
+      ),
+      SIZE,
+    );
+    await view.user.press(view.getByText("open"));
+    for (const key of ["{Tab}", "{Shift+Tab}"]) {
+      for (let index = 0; index < 6; index += 1) {
+        await view.user.keyboard(key);
+        expect(["first", "second"]).toContain(getFocused()?.id);
+      }
+    }
   });
 
   it("closes on a press beside the panel when dismissable", async () => {
     const view = await mount(page("right", {}, []), SIZE);
     await view.user.press(view.getByText("open"));
     await view.user.pointer({ column: 1, row: 8 });
-    expect(view.queryByText("Close")).toBeNull();
+    await vi.waitFor(() => expect(view.queryByText("Close")).toBeNull());
+  });
+
+  it.each([
+    ["left", "-100% 0px"],
+    ["right", "100% 0px"],
+    ["top", "0px -100%"],
+    ["bottom", "0px 100%"],
+  ] as const)("slides back out through the %s edge on close, then unmounts", async (side, to) => {
+    const seen: { exiting: boolean; style: CSSProperties | undefined }[] = [];
+    const view = await mount(
+      h(
+        DialogTrigger,
+        null,
+        h(Button, { id: "open" }, "open"),
+        h(
+          Sheet,
+          {
+            side,
+            style: ({ isExiting, defaultStyle }) => {
+              seen.push({ exiting: isExiting, style: defaultStyle });
+              return { ...defaultStyle };
+            },
+          },
+          h(Dialog, { "aria-label": "Panel" }, h(Button, { slot: "close" }, "Close")),
+        ),
+      ),
+      SIZE,
+    );
+    await view.user.press(view.getByText("open"));
+    await vi.waitFor(() => expect(seen.at(-1)?.style?.transitionDuration).toBe("200ms"));
+    expect(seen.some((entry) => entry.exiting)).toBe(false);
+    await view.user.press(view.getByText("Close"));
+    const exit = seen.find((entry) => entry.exiting);
+    expect(exit?.style).toMatchObject({ translate: to, transitionDuration: "200ms" });
+    await vi.waitFor(() => expect(view.queryByText("Close")).toBeNull());
   });
 });
 

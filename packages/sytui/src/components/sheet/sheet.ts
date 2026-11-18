@@ -11,6 +11,7 @@ import {
 import { startTimer } from "../../runtime/timers.ts";
 import type { DirectHandle } from "../../react/index.ts";
 import {
+  ModalExitingContext,
   ModalOverlay,
   ModalSurfaceContext,
   type ModalOverlayProps,
@@ -31,12 +32,14 @@ export interface SheetRenderProps extends RenderValues {
   side: SheetSide;
   /** The panel is still off its edge, about to slide in. */
   isEntering: boolean;
-  /** Reserved for exit animations; always false. */
+  /** The sheet has closed and the panel is sliding back out through its edge. */
   isExiting: boolean;
 }
 
 export interface SheetProps
-  extends RenderProps<SheetRenderProps>, Omit<ModalOverlayProps, keyof RenderProps<never>> {
+  extends
+    RenderProps<SheetRenderProps>,
+    Omit<ModalOverlayProps, keyof RenderProps<never> | "exitDuration"> {
   /** The edge the panel is docked to. Default `"right"`. */
   side?: SheetSide;
   ref?: Ref<DirectHandle>;
@@ -74,14 +77,16 @@ const OFFSCREEN: Readonly<Record<SheetSide, CSSProperties>> = {
 };
 
 /**
- * The slide: the motion engine never transitions an element's first evaluation, so the panel is
+ * The slide, in and back out: the motion engine never transitions an element's first evaluation, so the panel is
  * committed off its edge first and released on the next turn. The engine honours reduced motion, and
  * a cell terminal ignores translate, so the panel simply appears there.
  */
+const SLIDE_MS = 200;
+
 const SLIDE: CSSProperties = {
   translate: "0px 0px",
   transitionProperty: "translate",
-  transitionDuration: "200ms",
+  transitionDuration: `${SLIDE_MS}ms`,
   transitionTimingFunction: "ease-out",
 };
 
@@ -90,17 +95,18 @@ const SHEET_CLASS_NAME = "flex flex-col border border-border rounded-lg bg-card 
 function SheetPanel(props: SheetProps): ReactElement {
   const surface = useContext(ModalSurfaceContext);
   const { side = "right" } = props;
+  const isExiting = useContext(ModalExitingContext);
   const [entered, setEntered] = useState(false);
   useEffect(() => {
     const timer = startTimer(() => setEntered(true), 0);
     return () => timer.cancel();
   }, []);
-  const values: SheetRenderProps = { side, isEntering: !entered, isExiting: false };
+  const values: SheetRenderProps = { side, isEntering: !entered, isExiting };
   const { children, className, ...resolved } = useRenderProps({
     ...props,
     values,
     defaultClassName: `${SHEET_CLASS_NAME} ${SIZE_CLASS_NAMES[side]}`,
-    defaultStyle: entered ? SLIDE : OFFSCREEN[side],
+    defaultStyle: isExiting ? { ...SLIDE, ...OFFSCREEN[side] } : entered ? SLIDE : OFFSCREEN[side],
   });
   return createElement(
     "div",
@@ -131,6 +137,7 @@ export function Sheet(props: SheetProps): ReactElement | null {
       isDismissable,
       isKeyboardDismissDisabled,
       invokerId: props.invokerId,
+      exitDuration: SLIDE_MS,
       className: OVERLAY_CLASS_NAMES[props.side ?? "right"],
     }),
     createElement(SheetPanel, props),

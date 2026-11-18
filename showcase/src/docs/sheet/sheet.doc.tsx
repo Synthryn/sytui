@@ -64,12 +64,12 @@ export default {
     {
       name: "isEntering",
       type: "boolean",
-      description: "Reserved for enter animations; always false.",
+      description: "The panel is still off its edge, about to slide in.",
     },
     {
       name: "isExiting",
       type: "boolean",
-      description: "Reserved for exit animations; always false.",
+      description: "The sheet has closed and the panel is sliding back out through its edge.",
     },
   ],
   dataAttributes: [{ name: "data-side", description: "The docked edge." }],
@@ -83,7 +83,7 @@ export default {
     states: [],
     notes: [
       "A Sheet is a modal: the page below is inert.",
-      "The default panel is half the viewport deep; slide animation arrives with the motion work.",
+      "The default panel is half the viewport deep. It slides in from its edge and back out on close (cell terminals show it at once).",
     ],
   },
   source: `const Demo = () => (

@@ -60,6 +60,13 @@ export default {
       description:
         "The id of the element that opened it: focus returns there. A DialogTrigger provides it.",
     },
+    {
+      name: "exitDuration",
+      type: "number",
+      default: "0",
+      description:
+        "Milliseconds it stays mounted after closing, with isExiting true, so an exit animation can play.",
+    },
     { name: "slot", type: "string | null", description: "Slot name for ModalContext." },
   ],
   renderProps: [
@@ -71,7 +78,7 @@ export default {
     {
       name: "isExiting",
       type: "boolean",
-      description: "Reserved for exit animations; always false.",
+      description: "It has closed and waits out its exitDuration.",
     },
   ],
   dataAttributes: [],
