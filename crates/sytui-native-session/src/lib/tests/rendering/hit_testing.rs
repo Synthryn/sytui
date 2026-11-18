@@ -321,3 +321,88 @@ fn native_hit_receipt_routes_decorative_overlap_and_gates_selection_start() {
     assert_eq!(plain.target.node, "9004");
     assert!(plain.selection_start_allowed);
 }
+
+#[test]
+fn pointer_press_receipt_allows_selection_start_only_on_selectable_text() {
+    let text =
+        |value: &str| BoundedText::try_from_str(value, MAX_TEXT_BYTES).expect("bounded text");
+    let batch = MutationBatch::new(
+        CURRENT_PROTOCOL_REVISION,
+        vec![
+            Mutation::CreateRoot { handle: handle(1) },
+            Mutation::SetStyle {
+                handle: handle(1),
+                name: text("width"),
+                value: PropertyValue::Integer(8),
+            },
+            Mutation::SetStyle {
+                handle: handle(1),
+                name: text("height"),
+                value: PropertyValue::Integer(4),
+            },
+            // Row 0: text no author marked selectable. Row 1: text that is.
+            Mutation::CreateText { handle: handle(2), parent: handle(1), text: text("plain") },
+            Mutation::CreateText { handle: handle(3), parent: handle(1), text: text("chosen") },
+            Mutation::SetProperty {
+                handle: handle(3),
+                name: text("selectable"),
+                value: PropertyValue::Bool(true),
+            },
+            Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") },
+        ],
+    )
+    .expect("selection batch")
+    .encode()
+    .expect("encoded selection batch");
+    let session = NativeSession::with_event_limit(4);
+    session
+        .commit_with_context_handle(
+            &batch,
+            crate::NativeCommitContext {
+                session_generation: String::from("9"),
+                scene_revision: String::from("4"),
+                root_epoch: String::from("2"),
+                columns: 8,
+                rows: 4,
+                frame: None,
+                unicode_profile: None,
+                style_states: None,
+                target_bindings: Some(
+                    (1..=3)
+                        .map(|node: u64| crate::NativeTargetBinding {
+                            public_node: (9000 + node).to_string(),
+                            native_node: node.to_string(),
+                            generation: String::from("1"),
+                        })
+                        .collect(),
+                ),
+                overlays: None,
+                color_depth: None,
+                no_color: None,
+                profile: None,
+                capability_snapshot: None,
+                reduced_motion: None,
+                modes: None,
+                full_frame: None,
+                recovery_of_transaction: None,
+                selection: None,
+                reveal_focus: None,
+                scroll: None,
+                dark: None,
+                hover_capable: None,
+                delta: None,
+            },
+        )
+        .expect("selection commit accepted");
+    drain_ready_events(&session, 1);
+
+    // The host reads the whole frame to learn whether a press lands on selectable text; the
+    // receipt carries the answer so a press elsewhere costs it nothing.
+    let press_allowed = |sequence: &[u8]| {
+        assert_eq!(session.feed_input_handle(sequence).expect("pointer input"), 1);
+        let drain = drain_ready_input(&session, 1);
+        drain.events[0].hit_test.as_ref().expect("press hit receipt").selection_start_allowed
+    };
+    assert!(!press_allowed(b"\x1b[<0;2;1M"), "plain text is not selectable");
+    assert!(press_allowed(b"\x1b[<0;2;2M"), "selectable text starts a selection");
+}

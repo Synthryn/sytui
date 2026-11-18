@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use sytui_engine::ScreenBuffer;
+use sytui_engine::{CellRole, ScreenBuffer};
 
 use crate::{
     BindingError, BindingResult, NativeAnsiSpan, NativeAppliedCommit, NativeEvent,
@@ -68,6 +68,16 @@ impl RetainedNativeFrame {
 
     pub(crate) const fn contains_cell(&self, column: u32, row: u32) -> bool {
         column < self.header.columns && row < self.header.rows
+    }
+
+    /// Whether one cell shows selectable text, read from the screen without building the tables.
+    pub(crate) fn selectable_at(&self, column: u32, row: u32) -> bool {
+        let (Ok(row), Ok(column)) = (usize::try_from(row), usize::try_from(column)) else {
+            return false;
+        };
+        self.screen
+            .cell(row, column)
+            .is_some_and(|cell| cell.role() != CellRole::Empty && cell.selectable())
     }
 
     /// The span covering one cell, read from the screen without building the tables.

@@ -9,7 +9,9 @@ use super::outcome::{publish_input_error, publish_input_event};
 use super::runtime::WorkerRuntime;
 use crate::{BindingError, BindingResult, TargetBinding};
 use sytui_engine::{Engine, HitTestResult};
-use sytui_protocol::{HostHandle, NodeGeneration, NodeId, SemanticEvent as ProtocolSemanticEvent};
+use sytui_protocol::{
+    HostHandle, NodeGeneration, NodeId, PointerPhase, SemanticEvent as ProtocolSemanticEvent,
+};
 
 pub(crate) fn execute_input(
     state: &Arc<Mutex<SessionState>>,
@@ -56,7 +58,7 @@ pub(crate) fn execute_input(
     }
     pending.hit_test = match pending.protocol_event.as_ref() {
         Some(event) => match resolve_hit_test(&runtime.engine, event) {
-            Ok(hit_test) => hit_test,
+            Ok(hit_test) => with_press_selectability(state, event, hit_test),
             Err(error) => {
                 publish_input_error(
                     state,
@@ -228,6 +230,26 @@ pub(crate) fn resolve_input_target(
         }));
     }
     Ok(None)
+}
+
+/// A press may start a selection only on selectable text. The committed screen answers that
+/// without the host reading the whole frame; an input racing a commit keeps the permissive default.
+fn with_press_selectability(
+    state: &Arc<Mutex<SessionState>>,
+    event: &ProtocolSemanticEvent,
+    hit_test: Option<HitTestResult>,
+) -> Option<HitTestResult> {
+    let hit = hit_test?;
+    if !matches!(event, ProtocolSemanticEvent::Pointer { phase: PointerPhase::Press, .. }) {
+        return Some(hit);
+    }
+    let guard = crate::lock::lock(state);
+    let Some(applied) = guard.last_applied_commit.as_ref() else { return Some(hit) };
+    let selectable = match (u32::try_from(hit.column()), u32::try_from(hit.row())) {
+        (Ok(column), Ok(row)) => applied.applied.native_frame.selectable_at(column, row),
+        _ => false,
+    };
+    Some(hit.with_selectable_text(selectable))
 }
 
 pub(crate) fn resolve_hit_test(

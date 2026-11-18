@@ -205,6 +205,8 @@ pub struct HitTestResult {
     paint_order: u64,
     captured: bool,
     actionable: bool,
+    /// Whether the cell under the pointer shows selectable text; `true` until a frame says otherwise.
+    selectable_text: bool,
 }
 
 impl HitTestResult {
@@ -276,11 +278,19 @@ impl HitTestResult {
         self.actionable
     }
 
-    /// Returns whether a primary press at this hit may start text selection.
-    /// Text is selectable everywhere except inside actionable elements.
+    /// Returns whether a primary press at this hit may start text selection:
+    /// only on selectable text, and never inside an actionable element.
     #[must_use]
     pub const fn selection_start_allowed(&self) -> bool {
-        !self.actionable
+        !self.actionable && self.selectable_text
+    }
+
+    /// Records whether the cell under the pointer shows selectable text, as the
+    /// committed frame reports it.
+    #[must_use]
+    pub const fn with_selectable_text(mut self, selectable_text: bool) -> Self {
+        self.selectable_text = selectable_text;
+        self
     }
 }
 
@@ -513,6 +523,7 @@ impl HitTestIndex {
                 paint_order: region.paint_order,
                 captured: false,
                 actionable: region.actionable,
+                selectable_text: true,
             };
             if region.actionable
                 && selected_actionable.as_ref().is_none_or(|current| is_higher(&candidate, current))
@@ -572,6 +583,7 @@ impl HitTestIndex {
                     paint_order: region.paint_order,
                     captured: true,
                     actionable: region.actionable,
+                    selectable_text: true,
                 };
                 if selected.as_ref().is_none_or(|current| is_higher(&candidate, current)) {
                     selected = Some(candidate);
