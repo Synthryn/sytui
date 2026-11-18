@@ -21,8 +21,6 @@ import type { InputLimits } from "./input-types.ts";
 import { TerminalInputDecoder } from "./terminal-input-decoder.ts";
 import type { TerminalMode } from "./mode-lease.ts";
 import {
-  PLAIN_ADAPTER,
-  POSIX_TTY_ADAPTER,
   DEFAULT_TERMINAL_DIMENSIONS,
   createPlatformRouteConfiguration,
   createPlatformRouteEvidence,
@@ -263,7 +261,7 @@ export function assembleNodeTerminalApp<State, Root>(
     output,
   );
   const { hostModes, rawMode, screen, sessionRef, stdio } = terminal;
-  const adapter = selection.adapter ?? fallbackAdapter(selection);
+  const adapter = selection.adapter;
   const routeConfiguration = requirePlatformRouteConfiguration(
     route,
     selection,
@@ -461,10 +459,6 @@ function resolveResizeSource<State, Root>(
     return PROCESS_RESIZE_SOURCE;
   }
   return undefined;
-}
-
-function fallbackAdapter(selection: PlatformProfileSelection): PlatformAdapter {
-  return selection.kind === "plain" ? PLAIN_ADAPTER : POSIX_TTY_ADAPTER;
 }
 
 function requirePlatformRouteConfiguration(

@@ -46,6 +46,7 @@ const OWN_STEPS = {
     step("rust-lines", npm("check:rust-lines"), "npm run check:rust-lines"),
     step("suppressions", npm("check:suppressions"), "npm run check:suppressions"),
     step("todo-markers", npm("check:todo-markers"), "npm run check:todo-markers"),
+    step("comments", npm("check:comments"), "npm run check:comments"),
     step("unit-fast", npm("test:release"), "npm run check:light"),
   ],
   // staging: everything that needs a build, the full unit suites and the pseudo-terminal suites.

@@ -1,6 +1,12 @@
 import { decodeSliceMutationCommit } from "../jsx/index.ts";
 import type { ComponentTiming } from "../react/index.ts";
-import { appendLogRecord, logFilePath, type LogLevel, type LogValue } from "../logging.ts";
+import {
+  appendLogRecords,
+  logFilePath,
+  type LogLevel,
+  type LogRecord,
+  type LogValue,
+} from "../logging.ts";
 import { matchesKeyChord, type ResolvedProfile } from "./options.ts";
 import { OverlayStore } from "./overlay-store.ts";
 
@@ -90,6 +96,8 @@ function describeOperations(encoded: Uint8Array): {
   return { transaction, ops, nodes: nodes.size };
 }
 
+const LOG_BATCH = 64;
+
 /**
  * Developer profiling of one running app (D-23). It only ever exists when profiling is on:
  * with it off nothing constructs it, no `Profiler` wraps the tree and no timer runs.
@@ -100,6 +108,7 @@ export class FrameProfiler {
   readonly options: ResolvedProfile;
   readonly overlay: OverlayStore;
   readonly #file: string;
+  readonly #buffered: LogRecord[] = [];
   readonly #pending = new Map<string, FrameRecord>();
   readonly #durations: number[] = [];
   readonly #frameTimes: number[] = [];
@@ -341,9 +350,15 @@ export class FrameProfiler {
     return `${last.toFixed(1)}ms p95 ${percentile(sorted, 0.95).toFixed(1)}ms ${this.#frameTimes.length}fps`;
   }
 
+  /** Records are written in batches so a profiled frame does not pay a file open and write. */
   #write(level: LogLevel, event: string, fields: Readonly<Record<string, LogValue>>): void {
+    this.#buffered.push({ level, event, fields, at: new Date().toISOString() });
+    if (this.#buffered.length >= LOG_BATCH || event === "sytui.profile.summary") this.#flush();
+  }
+
+  #flush(): void {
     // Profiling is diagnostic: a failed write never interrupts the session.
-    appendLogRecord(this.#file, level, event, fields);
+    appendLogRecords(this.#file, this.#buffered.splice(0));
   }
 }
 

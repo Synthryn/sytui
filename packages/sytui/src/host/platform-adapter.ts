@@ -103,7 +103,7 @@ export interface PlatformProfileSelectionInput {
 
 export interface PlatformProfileSelection {
   readonly kind: "plain" | PlatformAdapterKind;
-  readonly adapter: PlatformAdapter | null;
+  readonly adapter: PlatformAdapter;
   readonly profile: PlatformEncoderProfile;
   readonly rawMode: boolean;
   /** Explicit mouse policy retained for advanced-selection consistency checks. */

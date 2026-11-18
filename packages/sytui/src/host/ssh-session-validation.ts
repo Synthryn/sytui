@@ -1,7 +1,6 @@
 import { validateContractValue, type RouteEvidence } from "../spec/index.ts";
 
 import { type CapabilityLedger } from "./capability.ts";
-import { parseTerminalDimensions, type TerminalDimensions } from "./platform-adapter.ts";
 import type { SshDuplexStream, SshStreamWriteResult } from "./ssh-transport.ts";
 import type { WriterWriteResult } from "./writer.ts";
 

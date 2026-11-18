@@ -122,7 +122,6 @@ export function validateAdvancedAssembly<State, Root>(
   validateAdvancedSelection(advanced);
   if (
     advanced.adapter.kind !== advanced.selection.kind ||
-    advanced.selection.adapter === null ||
     advanced.selection.adapter.kind !== advanced.adapter.kind ||
     advanced.selection.adapter !== advanced.adapter
   ) {

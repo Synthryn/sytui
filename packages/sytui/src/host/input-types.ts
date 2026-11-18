@@ -168,11 +168,8 @@ export type InputEvent =
 /**
  * Events emitted by one parser feed, with explicit byte-accounting metadata.
  *
- * The value remains an array for source compatibility with existing event
- * consumers. `remainder` owns the first bounded copy of bytes that were not
- * admitted by the feed's event or byte budget. If more bytes remain,
- * `remainderContinuation` exposes them one bounded chunk at a time; callers
- * can feed each chunk in order without materializing an unbounded tail.
+ * The value is the array of events. `remainder` owns the bytes that were not
+ * admitted by the feed's event or byte budget; feed them again, in order, to continue.
  */
 export interface InputFeedResult extends ReadonlyArray<InputEvent> {
   /** Alias for the array value, useful when a feed is passed as a receipt. */

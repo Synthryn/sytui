@@ -233,7 +233,6 @@ export function rowsOnly<Item>(
 
 /** How a column takes its share of a row: a cell is a flex item whose basis, growth and bounds come from the column. */
 export interface Sizing {
-  /** Cells. */
   readonly cells: number;
   /** Percent of the row. */
   readonly percent: number;

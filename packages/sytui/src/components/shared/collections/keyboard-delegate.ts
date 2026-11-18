@@ -10,7 +10,7 @@ export interface Rect {
 
 /**
  * Where items are, for layouts the key order alone cannot navigate: grids (rows of several
- * items) and page movement. A virtualizer layout satisfies it; so does `rectsOf` for rendered items.
+ * items) and page movement. A virtualizer layout satisfies it; so does `itemLayoutOf` for rendered items.
  */
 export interface ItemLayout {
   getItemRect(key: Key): Rect | null;

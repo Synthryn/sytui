@@ -70,6 +70,7 @@ void test("each warn-only check blocks the tier it belongs to", () => {
   assert.equal(tierOf("rust-static"), "light");
   assert.equal(tierOf("suppressions"), "light");
   assert.equal(tierOf("todo-markers"), "light");
+  assert.equal(tierOf("comments"), "light");
 });
 
 void test("a failing blocking step fails its tier and every tier above it", () => {
