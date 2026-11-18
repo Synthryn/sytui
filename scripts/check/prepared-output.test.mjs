@@ -516,6 +516,27 @@ void test("root builds reject inputs edited while packages build", () => {
   }
 });
 
+void test("a first build in a fresh checkout copies the package notices before fingerprinting inputs", () => {
+  const root = fixture();
+  try {
+    write(root, "LICENSE", "license\n");
+    write(root, "THIRD-PARTY-NOTICES", "notices\n");
+    write(
+      root,
+      "packages/sytui/package.json",
+      '{"name":"sytui","files":["LICENSE","THIRD-PARTY-NOTICES"],"scripts":{"build":"pnpm run build:typescript && pnpm run build:native","build:typescript":"tsc -p tsconfig.build.json"},"native":{"artifact":"dist/native/sytui-napi.node"}}\n',
+    );
+    buildAndRecordPackages({
+      root,
+      execute: (plan) => emitFixtureOutputs(root, plan),
+      stage: () => {},
+    });
+    assertPreparedOutputs(root);
+  } finally {
+    rmSync(root, { force: true, recursive: true });
+  }
+});
+
 void test("root prepared tests verify package identity before and after the assertions", () => {
   const root = fixture();
   try {

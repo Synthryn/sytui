@@ -207,6 +207,8 @@ export function buildAndRecordPackages({
   execute = runPackageBuild,
   stage = stageNativePackages,
 } = {}) {
+  // The notice copies are build inputs: make them before fingerprinting, or a fresh checkout's first build changes its own inputs.
+  syncPackageNotices(root);
   const preparedInputs = capturePreparedInputs(root);
   buildPackages({ root, execute });
   stage(root);
