@@ -1,8 +1,8 @@
 import { createElement as h, type ReactElement } from "react";
 import { afterEach, describe, expect, it } from "vitest";
-import dateField from "../../src/components/date-field/date-field.doc.tsx";
-import numberField from "../../src/components/number-field/number-field.doc.tsx";
-import searchField from "../../src/components/search-field/search-field.doc.tsx";
+import dateField from "../../../../showcase/src/docs/date-field/date-field.doc.tsx";
+import numberField from "../../../../showcase/src/docs/number-field/number-field.doc.tsx";
+import searchField from "../../../../showcase/src/docs/search-field/search-field.doc.tsx";
 import { mount, unmountAll } from "./support.ts";
 
 const lineOf = (frame: string, text: string): string => {

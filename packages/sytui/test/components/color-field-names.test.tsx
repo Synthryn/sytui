@@ -1,7 +1,7 @@
 import { createElement as h } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import { ColorField } from "../../src/components/color-field/index.ts";
-import doc from "../../src/components/color-field/color-field.doc.tsx";
+import doc from "../../../../showcase/src/docs/color-field/color-field.doc.tsx";
 import type { Color } from "../../src/components/shared/color.ts";
 import { Input } from "../../src/components/text-field/index.ts";
 import { mount, unmountAll } from "./support.ts";

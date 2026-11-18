@@ -74,6 +74,10 @@ describe("React runtime compatibility", () => {
       mkdirSync(react, { recursive: true });
       cpSync(join(packageRoot, "dist"), join(facade, "dist"), { recursive: true });
       cpSync(join(packageRoot, "package.json"), join(facade, "package.json"));
+      // The package root files an install ships next to `dist` (the provenance schema loads with the native addon).
+      for (const file of ["native-artifacts.json", "native-provenance-schema.json"]) {
+        cpSync(join(packageRoot, file), join(facade, file));
+      }
       writeFileSync(
         join(react, "package.json"),
         JSON.stringify({
