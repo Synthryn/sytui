@@ -2,7 +2,7 @@
   "tsIgnore": 0,
   "tsExpectError": 0,
   "tsNocheck": 0,
-  "lintDisable": 17,
+  "lintDisable": 16,
   "rustAllow": 0,
   "rustExpectWithoutReason": 0
 }
