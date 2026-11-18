@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createProbeResponder } from "./probes.mjs";
-import { checkBudget, keyFrameTotals, measureBursts, parseBudget, summarize } from "./stats.mjs";
+import { checkBudget, inputFrameTotals, measureBursts, parseBudget, summarize } from "./stats.mjs";
 
 void test("summarize reports n, p50, p95 and max over unsorted input", () => {
   const values = Array.from({ length: 21 }, (_, index) => (20 - index) * 10);
@@ -77,16 +77,17 @@ void test("frameEnd closes the ready frame at the first 50 ms gap", async () => 
 const frame = (trigger, total) =>
   JSON.stringify({ event: "sytui.profile.frame", trigger, total_ms: total });
 
-void test("keyFrameTotals keeps measured keypress frames and skips other records", () => {
+void test("inputFrameTotals keeps measured key and pointer frames and skips other records", () => {
   const lines = [
     frame("state", 140),
     frame("key", 39.5),
+    frame("pointer", 12),
     JSON.stringify({ event: "sytui.profile.slow", trigger: "key", frame_ms: 39.5 }),
     frame("key", null),
     "{not json",
     frame("key", 25),
     "",
   ].join("\n");
-  assert.deepEqual(keyFrameTotals(lines), [39.5, 25]);
+  assert.deepEqual(inputFrameTotals(lines), [39.5, 12, 25]);
   assert.deepEqual(parseBudget("frame.p95=16"), [{ metric: "frame", limit: "p95", max: 16 }]);
 });

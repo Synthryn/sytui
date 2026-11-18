@@ -128,6 +128,9 @@ export const QUICK_SCENARIOS = Object.freeze([
   "leaf-2000-direct",
   "leaf-2000-direct-frame",
   "counter",
+  "select-spam",
+  "colorarea-drag",
+  "shared-element-swap",
 ]);
 
 const ANSWERED_SHARE = 0.9;

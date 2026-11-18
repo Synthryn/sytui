@@ -3,7 +3,7 @@
  * Input-to-output latency of a terminal app in a real PTY (design C2 5.1).
  *
  * usage: node scripts/bench/pty-latency/run.mjs --scenario showcase-tab|showcase-page|showcase-wheel|showcase-trackpad|showcase-hover|showcase-arrow|leaf-2000|leaf-2000-direct
- *          |list-10k|counter [--route cell|kitty] [--keys N] [--budget p50=33,p95=50] [--cols N --rows N]
+ *          |list-10k|counter|select-spam|colorarea-drag|shared-element-swap|keyrepeat-text-field|animation-spin|animation-transition|animation-transition-slow-link [--route cell|kitty] [--keys N] [--budget p50=33,p95=50] [--cols N --rows N]
  *          [--idle SECONDS] [--profile]
  *
  * Besides latency it reports the first complete frame (the end of the output burst holding
@@ -28,7 +28,7 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { loadNodePty } from "../../../packages/sytui/test/pty/node-pty-test-helper.mjs";
 import { createProbeResponder } from "./probes.mjs";
-import { checkBudget, keyFrameTotals, measureBursts, parseBudget, summarize } from "./stats.mjs";
+import { checkBudget, inputFrameTotals, measureBursts, parseBudget, summarize } from "./stats.mjs";
 
 const ROOT = fileURLToPath(new URL("../../../", import.meta.url));
 const BURST_GAP_MS = 50;
@@ -81,24 +81,24 @@ const SCENARIOS = {
     ready: "SyTUI showcase",
     key: (index) => (index === 0 ? clickAt(80, 15) : "a".repeat(10)),
   },
-  // Select spam: click the select button open (column 80, row 15 at 150x45), then move through the list back and
-  // forth, six arrow presses a step.
+  // Select spam: click the select button open (column 80, row 18 at 150x45 on the Kitty route), then move through the list back and
+  // forth over the three options, one arrow press a step (two down, two up).
   "select-spam": {
     command: ["showcase/dist/main.js", "select"],
     ready: "SyTUI showcase",
-    key: (index) => (index === 0 ? clickAt(80, 15) : "\x1b[B".repeat(3) + "\x1b[A".repeat(3)),
+    key: (index) => (index === 0 ? clickAt(80, 18) : (index - 1) % 4 < 2 ? "\x1b[B" : "\x1b[A"),
   },
-  // Colour area drag: press on the plane, then thirty motion reports of a pointer sweeping across it
-  // in one read (a fast drag), alternating direction over the plane (columns 78-107, row 15) at 150x45. Column/row are 1-based cells.
+  // Colour area drag: press on the plane, then motion reports of a pointer sweeping across it
+  // in one read (a fast drag), alternating direction over the plane (columns 72-98, row 18 at 150x45). Column/row are 1-based cells.
   "colorarea-drag": {
     command: ["showcase/dist/main.js", "color-area"],
     ready: "SyTUI showcase",
     key: (index) => {
-      const sweep = Array.from({ length: 30 }, (_, step) => {
-        const column = (index % 2 === 0 ? step : 29 - step) + 78;
-        return `\x1b[<32;${column};15M`;
+      const sweep = Array.from({ length: 27 }, (_, step) => {
+        const column = (index % 2 === 0 ? step : 26 - step) + 72;
+        return `\x1b[<32;${column};18M`;
       }).join("");
-      return index === 0 ? `\x1b[<0;78;15M${sweep}` : sweep;
+      return index === 0 ? `\x1b[<0;72;18M${sweep}` : sweep;
     },
   },
   // Arrow keys inside the sidebar, two Tabs from the search field.
@@ -135,6 +135,19 @@ const SCENARIOS = {
     ready: "animation: ready",
     env: { SYTUI_BENCH_ANIMATION: "transition" },
     animate: 6,
+  },
+  // The same transition on an ssh route: the engine paces its frames at the slow-link interval.
+  "animation-transition-slow-link": {
+    command: ["scripts/bench/pty-latency/fixtures/animation.mjs"],
+    ready: "animation: ready",
+    env: { SYTUI_BENCH_ANIMATION: "transition", SSH_TTY: "/dev/pts/0" },
+    animate: 6,
+  },
+  // Shared element transition: click Swap (row 19, column 73 at 150x45 on the Kitty route), which glides the square over 400 ms.
+  "shared-element-swap": {
+    command: ["showcase/dist/main.js", "shared-element-transition"],
+    ready: "SyTUI showcase",
+    key: () => clickAt(73, 19),
   },
   // 10,000-row windowed list: ArrowDown x30, PageDown x30, then End/Home jumps.
   "list-10k": {
@@ -214,7 +227,8 @@ export function frameIntervals(chunks, start, end, splitMs = FRAME_SPLIT_MS) {
 export function buildSteps(scenario, keys, idleSeconds = 0) {
   return [
     // Probes may time out before the first frame (cell route), so wait for the frame itself.
-    { at: 0, when: scenario.ready, quiet: 1, wait: 15 },
+    // A running animation never goes quiet, so its first step waits for the marker alone.
+    { at: 0, when: scenario.ready, quiet: scenario.animate === undefined ? 1 : 0, wait: 15 },
     ...(idleSeconds > 0 ? [{ at: 0, idle: idleSeconds }] : []),
     ...(scenario.animate === undefined ? [] : [{ at: 0, hold: scenario.animate }]),
     ...Array.from({ length: scenario.animate === undefined ? keys : 0 }, (_, index) => ({
@@ -276,15 +290,18 @@ async function runSteps({ terminal, steps, silent, geometry, readyMarker }) {
       const ready =
         elapsed >= earliest &&
         (!step.output || lastOutput > lastStep) &&
-        (step.when === undefined || new RegExp(step.when, "u").test(seen)) &&
+        (step.when === undefined ||
+          (step.when === readyMarker ? readySeen : new RegExp(step.when, "u").test(seen))) &&
         elapsed - Math.max(lastOutput, lastStep) >= (step.quiet ?? 0) * 1000;
       if (ready || elapsed >= latest) break;
       await new Promise((resolve) => setTimeout(resolve, 2));
     }
     if (exited) break;
     lastStep = now();
-    // The first step waits for the first frame, so this is the post-startup sample.
-    processSamples.startup ??= record(sampleProcess(terminal.pid));
+    // The first step waits for the first frame, so this is the post-startup sample. A running
+    // animation scenario skips it: sampling the child right at its first frame ended it (macOS).
+    if (!steps.some((candidate) => candidate.hold !== undefined))
+      processSamples.startup ??= record(sampleProcess(terminal.pid));
     if (step.hold !== undefined) {
       holdStart = now();
       await new Promise((resolve) => setTimeout(resolve, step.hold * 1000));
@@ -387,7 +404,7 @@ export async function measure({
   let frame = null;
   if (profileDir !== null) {
     try {
-      frame = round(summarize(keyFrameTotals(readFileSync(profileFile, "utf8"))));
+      frame = round(summarize(inputFrameTotals(readFileSync(profileFile, "utf8"))));
     } catch {
       frame = null;
     } finally {

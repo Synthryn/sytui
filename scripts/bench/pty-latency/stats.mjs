@@ -40,12 +40,12 @@ export function measureBursts(chunks, sends, gapMs = 50) {
 }
 
 /**
- * Frame time of each keypress-triggered `sytui.profile.frame` record in a `SYTUI_PROFILE` JSONL
+ * Frame time of each key- or pointer-triggered `sytui.profile.frame` record in a `SYTUI_PROFILE` JSONL
  * file: `total_ms` is state change (input, React render and commit, JS lowering) to the applied
  * native commit (apply, style, layout, composition, damage, output). Frames whose native commit
  * never reported (`total_ms: null`) and malformed lines are skipped.
  */
-export function keyFrameTotals(jsonl) {
+export function inputFrameTotals(jsonl) {
   const totals = [];
   for (const line of jsonl.split("\n")) {
     let record;
@@ -56,7 +56,7 @@ export function keyFrameTotals(jsonl) {
     }
     if (
       record?.event === "sytui.profile.frame" &&
-      record.trigger === "key" &&
+      (record.trigger === "key" || record.trigger === "pointer") &&
       typeof record.total_ms === "number"
     )
       totals.push(record.total_ms);

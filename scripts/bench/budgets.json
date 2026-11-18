@@ -8,7 +8,11 @@
     "showcase-page": { "keys": 30, "idle": 5 },
     "showcase-tab": { "keys": 30 },
     "counter": { "keys": 5, "idle": 5 },
-    "animation-transition": { "keys": 1 }
+    "animation-transition": { "keys": 1 },
+    "animation-transition-slow-link": { "keys": 1 },
+    "select-spam": { "keys": 9 },
+    "colorarea-drag": { "keys": 8, "profile": true },
+    "shared-element-swap": { "keys": 8, "profile": true }
   },
   "budgets": [
     {
@@ -150,6 +154,76 @@
       "max": 150,
       "unit": "MB",
       "label": "RSS peak (Counter)"
+    },
+    {
+      "scenario": "select-spam",
+      "metric": "firstByte.p50",
+      "max": 80,
+      "unit": "ms",
+      "label": "select arrow press p50 (open list, back and forth)"
+    },
+    {
+      "scenario": "select-spam",
+      "metric": "firstByte.p95",
+      "max": 150,
+      "unit": "ms",
+      "label": "select arrow press p95 (open list, back and forth)"
+    },
+    {
+      "scenario": "colorarea-drag",
+      "metric": "firstByte.p50",
+      "max": 50,
+      "unit": "ms",
+      "label": "colour area drag sweep p50 (first byte)"
+    },
+    {
+      "scenario": "colorarea-drag",
+      "metric": "firstByte.p95",
+      "max": 80,
+      "unit": "ms",
+      "label": "colour area drag sweep p95 (first byte)"
+    },
+    {
+      "scenario": "colorarea-drag",
+      "metric": "frame.p95",
+      "max": 70,
+      "unit": "ms",
+      "label": "colour area drag frame p95 (JS+native frame)"
+    },
+    {
+      "scenario": "shared-element-swap",
+      "metric": "firstByte.p50",
+      "max": 50,
+      "unit": "ms",
+      "label": "shared element swap click p50 (first byte)"
+    },
+    {
+      "scenario": "shared-element-swap",
+      "metric": "firstByte.p95",
+      "max": 75,
+      "unit": "ms",
+      "label": "shared element swap click p95 (first byte)"
+    },
+    {
+      "scenario": "shared-element-swap",
+      "metric": "frame.p95",
+      "max": 70,
+      "unit": "ms",
+      "label": "shared element swap frame p95 (JS+native frame)"
+    },
+    {
+      "scenario": "animation-transition-slow-link",
+      "metric": "frameInterval.p95",
+      "max": 70,
+      "unit": "ms",
+      "label": "frame interval p95 (running transition, ssh route)"
+    },
+    {
+      "scenario": "animation-transition-slow-link",
+      "metric": "frameInterval.n",
+      "max": 160,
+      "unit": "frames",
+      "label": "frames in a 6 s transition (ssh route; about 100 at the 50 ms slow-link pace, 320 at 16 ms)"
     }
   ],
   "frameBench": { "tolerance": 0.25, "floorUs": 50, "bytesTolerance": 0.05, "frames": 200 }

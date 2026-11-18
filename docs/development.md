@@ -127,20 +127,31 @@ budgets. It builds when outputs are missing, runs the PTY scenarios
 frame bench (`scripts/bench/run.mjs`, three runs, medians) against the committed
 `scripts/bench/baseline.json`. It prints a table and exits 1 on any miss.
 
-| Metric                                                           | Budget                                   |
-| ---------------------------------------------------------------- | ---------------------------------------- |
-| Keypress to first output byte (showcase page, tab)               | p50 <= 33 ms, p95 <= 50 ms               |
-| Leaf update, 2,000 nodes (`leaf-2000-direct`, JS + native frame) | p95 <= 20 ms                             |
-| Keypress to first output byte (`leaf-2000-direct`, `list-10k`)   | p50 <= 33 ms, p95 <= 50 ms               |
-| List key update, 10,000 rows (`list-10k-frame`)                  | p95 <= 28 ms                             |
-| Frame interval of a running transform transition                 | p95 <= 20 ms                             |
-| Cold start to first complete frame (Counter)                     | <= 300 ms                                |
-| Cold start to first complete frame (showcase)                    | <= 392 ms                                |
-| Cold mount to first frame (10,000-row list)                      | <= 571 ms                                |
-| Idle CPU over 5 s after startup (Counter, showcase)              | <= 1% (Counter), <= 2% (showcase)        |
-| RSS after showcase start, peak over the scenario                 | <= 228 MB, <= 306 MB                     |
-| RSS peak (Counter, 10,000-row list)                              | <= 150 MB, <= 230 MB                     |
-| Frame bench median/p95 per scenario                              | <= baseline +25% (+50 us); bytes p95 +5% |
+| Metric                                                                   | Budget                                            |
+| ------------------------------------------------------------------------ | ------------------------------------------------- |
+| Keypress to first output byte (showcase page, tab)                       | p50 <= 33 ms, p95 <= 50 ms                        |
+| Leaf update, 2,000 nodes (`leaf-2000-direct`, JS + native frame)         | p95 <= 20 ms                                      |
+| Keypress to first output byte (`leaf-2000-direct`, `list-10k`)           | p50 <= 33 ms, p95 <= 50 ms                        |
+| List key update, 10,000 rows (`list-10k-frame`)                          | p95 <= 28 ms                                      |
+| Frame interval of a running transform transition                         | p95 <= 20 ms                                      |
+| Select arrow press, open list, back and forth (`select-spam`)            | p50 <= 80 ms, p95 <= 150 ms                       |
+| Colour area drag sweep (`colorarea-drag`), first byte; JS + native frame | p50 <= 50 ms, p95 <= 80 ms; frame p95 <= 70 ms    |
+| Shared element swap click (`shared-element-swap`), first byte; frame     | p50 <= 50 ms, p95 <= 75 ms; frame p95 <= 70 ms    |
+| Running transition on an ssh route (`animation-transition-slow-link`)    | frame interval p95 <= 70 ms; <= 160 frames in 6 s |
+| Cold start to first complete frame (Counter)                             | <= 300 ms                                         |
+| Cold start to first complete frame (showcase)                            | <= 392 ms                                         |
+| Cold mount to first frame (10,000-row list)                              | <= 571 ms                                         |
+| Idle CPU over 5 s after startup (Counter, showcase)                      | <= 1% (Counter), <= 2% (showcase)                 |
+| RSS after showcase start, peak over the scenario                         | <= 228 MB, <= 306 MB                              |
+| RSS peak (Counter, 10,000-row list)                                      | <= 150 MB, <= 230 MB                              |
+| Frame bench median/p95 per scenario                                      | <= baseline +25% (+50 us); bytes p95 +5%          |
+
+The interaction rows (`select-spam`, `colorarea-drag`, `shared-element-swap`, the ssh
+transition) were set on 2026-11-18 from three-run medians at a 1-minute load of about 10, so
+they carry load margin rather than the quiet-machine margin below; tighten them with the
+rule below on a quiet machine. On an ssh or Mosh route (`SSH_TTY`, `SSH_CONNECTION`,
+`SSH_CLIENT`, `MOSH_*`) transitions and animations are paced at 50 ms instead of 16 ms, which
+is why the ssh row budgets a frame count: about 100 frames in 6 s against 320.
 
 ### Measuring and updating budgets
 
@@ -202,7 +213,8 @@ intentional frame-bench change, refresh the baseline on a quiet machine with
 `node scripts/bench/check-budgets.mjs --write-baseline` and commit it with the numbers.
 
 `npm run check:perf:quick` is the short tier and the last step of `npm run check`: the
-showcase, 2,000-leaf and counter scenarios, median of three runs each, without the frame
+showcase, 2,000-leaf and counter scenarios plus the three interaction scenarios (`select-spam`,
+`colorarea-drag`, `shared-element-swap`), median of three runs each, without the frame
 bench. The check graph starts it only after every other step has finished, so it measures an
 otherwise idle machine; run alone it is a few minutes. It never retries: a missed budget
 prints the measured value beside the budget and fails the step, and the median of three is
