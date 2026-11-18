@@ -11,6 +11,8 @@ pub(crate) const END_SYNCHRONIZED_OUTPUT: &[u8] = b"\x1b[?2026l";
 pub(crate) const SHOW_CURSOR: &[u8] = b"\x1b[?25h";
 /// OSC 112: return the terminal's cursor colour to its configured default.
 pub(crate) const RESET_CURSOR_COLOR: &[u8] = b"\x1b]112\x1b\\";
+/// DECSCUSR 0: return the cursor to the shape the terminal is configured with.
+pub(crate) const RESET_CURSOR_SHAPE: &[u8] = b"\x1b[0 q";
 pub(crate) const STRING_TERMINATOR: &[u8] = b"\x1b\\";
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -77,6 +79,8 @@ pub(crate) struct OutputState {
     cursor_hidden: bool,
     /// An OSC 12 set the cursor colour and no OSC 112 has reset it.
     cursor_colored: bool,
+    /// A DECSCUSR chose a cursor shape and no `CSI 0 SP q` has restored the default.
+    cursor_shaped: bool,
     /// The first bytes of the OSC string being read: enough to tell OSC 12 from OSC 112.
     osc_head: [u8; 4],
     osc_len: u8,
@@ -142,6 +146,10 @@ impl OutputState {
         self.cursor_colored
     }
 
+    pub(crate) const fn cursor_shaped(self) -> bool {
+        self.cursor_shaped
+    }
+
     pub(crate) const fn style_dirty(self) -> bool {
         self.style_dirty
     }
@@ -155,6 +163,7 @@ impl OutputState {
             || self.synchronized_output
             || self.cursor_hidden
             || self.cursor_colored
+            || self.cursor_shaped
             || self.style_dirty
             || self.cleanup_required
     }
@@ -164,6 +173,7 @@ impl OutputState {
             && !self.synchronized_output
             && !self.cursor_hidden
             && !self.cursor_colored
+            && !self.cursor_shaped
             && !self.style_dirty
         {
             self.cleanup_required = false;
@@ -241,6 +251,14 @@ impl OutputState {
 
         if final_byte == b'm' {
             self.style_dirty = !csi.is(b"0") && !csi.is(b"");
+        }
+
+        if final_byte == b'q' {
+            if csi.is(b" ") || csi.is(b"0 ") {
+                self.cursor_shaped = false;
+            } else if (b'1'..=b'6').any(|digit| csi.is(&[digit, b' '])) {
+                self.cursor_shaped = true;
+            }
         }
     }
 }

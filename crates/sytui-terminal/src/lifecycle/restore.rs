@@ -4,8 +4,8 @@ use super::model::{
     SuspendSnapshot, TerminalSession,
 };
 use crate::output::{
-    END_SYNCHRONIZED_OUTPUT, PendingControl, RESET_CURSOR_COLOR, RESET_STYLE, SHOW_CURSOR,
-    STRING_TERMINATOR,
+    END_SYNCHRONIZED_OUTPUT, PendingControl, RESET_CURSOR_COLOR, RESET_CURSOR_SHAPE, RESET_STYLE,
+    SHOW_CURSOR, STRING_TERMINATOR,
 };
 use crate::{PlatformError, TerminalIo, TerminalIoError, TerminalPlatform};
 
@@ -333,6 +333,7 @@ where
         let had_active_control = self.output.synchronized_output()
             || self.output.cursor_hidden()
             || self.output.cursor_colored()
+            || self.output.cursor_shaped()
             || self.intent.synchronized_output
             || self.intent.cursor_hidden
             || self.control_retry & (RETRY_SYNCHRONIZED_OUTPUT | RETRY_CURSOR) != 0;
@@ -412,6 +413,12 @@ where
         }
         if self.output.cursor_colored()
             && let Err(error) = self.write_control(RESET_CURSOR_COLOR)
+        {
+            self.control_retry |= RETRY_OUTPUT;
+            return Err(error.error);
+        }
+        if self.output.cursor_shaped()
+            && let Err(error) = self.write_control(RESET_CURSOR_SHAPE)
         {
             self.control_retry |= RETRY_OUTPUT;
             return Err(error.error);

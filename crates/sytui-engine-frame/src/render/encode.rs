@@ -1,8 +1,9 @@
 use super::{
     AnsiColorDepth, AnsiEncodeError, AnsiEncodeOptions, AnsiEncoder, AnsiFrame, AnsiFrameSpan,
-    AnsiStyle, BEGIN_SYNCHRONIZED_OUTPUT, CLEAR_AND_HOME, DiffOperation, END_SYNCHRONIZED_OUTPUT,
-    FrameDiff, HIDE_CURSOR, RESET_STYLE, SHOW_CURSOR, SpanPatch, SpanReplacement,
-    StyleSpanReplacement, ansi_patch_style, color_code, fmt, style_sequence,
+    AnsiStyle, BEGIN_SYNCHRONIZED_OUTPUT, CARET_SHAPE_BAR, CARET_SHAPE_DEFAULT, CLEAR_AND_HOME,
+    DiffOperation, END_SYNCHRONIZED_OUTPUT, FrameDiff, HIDE_CURSOR, RESET_STYLE, SHOW_CURSOR,
+    SpanPatch, SpanReplacement, StyleSpanReplacement, ansi_patch_style, color_code, fmt,
+    style_sequence,
 };
 
 /// Encode a frame diff with default ANSI capabilities.
@@ -80,6 +81,7 @@ pub fn encode_frame_diff_with_options(
         if options.capabilities.cursor && !options.plain_output {
             match diff.cursor() {
                 Some((row, column)) => {
+                    replacement_context.output.output.push_str(CARET_SHAPE_BAR);
                     replacement_context.output.output.push_str(&cursor_position(row, column));
                     replacement_context.output.output.push_str(SHOW_CURSOR);
                     if options.caret_color && diff.cursor_color() != diff.previous_cursor_color() {
@@ -88,6 +90,7 @@ pub fn encode_frame_diff_with_options(
                 }
                 None if diff.cursor_was_visible() => {
                     replacement_context.output.output.push_str(HIDE_CURSOR);
+                    replacement_context.output.output.push_str(CARET_SHAPE_DEFAULT);
                     if options.caret_color && diff.previous_cursor_color().is_some() {
                         push_cursor_color(replacement_context.output.output, None);
                     }

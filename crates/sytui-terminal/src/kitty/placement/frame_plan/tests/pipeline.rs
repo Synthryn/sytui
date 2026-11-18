@@ -358,8 +358,8 @@ fn retained_hover_focus_and_raster_damage_cross_the_production_boundaries() {
     );
     assert_eq!(native_frame.diff().cursor(), Some((0, 1)));
     assert!(
-        native_frame.ansi().as_str().contains("\x1b[1;2H\x1b[?25h"),
-        "the hardware cursor is parked on the caret cell: {:?}",
+        native_frame.ansi().as_str().contains("\x1b[6 q\x1b[1;2H\x1b[?25h"),
+        "the hardware cursor is a bar parked on the caret cell: {:?}",
         native_frame.ansi().as_str()
     );
     assert!(!native_frame.diff().is_noop());

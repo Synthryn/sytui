@@ -501,7 +501,14 @@ fn caret_is_parked_after_the_last_patch_of_every_frame() {
     let after = screen("ac", 4, 1, caret(0));
     let ansi = encode_between(Some(&before), &after);
     // Only column 1 changed, so the terminal cursor ends there unless it is moved back.
-    assert!(ansi.ends_with("\x1b[0m\x1b[1;1H\x1b[?25h\x1b[?2026l"), "{ansi:?}");
+    assert!(ansi.ends_with("\x1b[0m\x1b[6 q\x1b[1;1H\x1b[?25h\x1b[?2026l"), "{ansi:?}");
+}
+
+#[test]
+fn caret_is_a_bar_because_a_block_hides_under_graphics_placed_below_text() {
+    let after = screen("ab", 4, 1, caret(0));
+    let ansi = encode_between(None, &after);
+    assert!(ansi.contains("\x1b[6 q\x1b[1;1H\x1b[?25h"), "{ansi:?}");
 }
 
 #[test]
@@ -509,8 +516,8 @@ fn caret_that_leaves_the_frame_hides_the_cursor() {
     let before = screen("ab", 4, 1, caret(0));
     let after = screen("ab", 4, 1, TextLayoutOptions::default());
     let ansi = encode_between(Some(&before), &after);
-    assert!(ansi.contains("\x1b[?25l"), "{ansi:?}");
-    assert!(!ansi.contains("\x1b[?25h"), "{ansi:?}");
+    assert!(ansi.contains("\x1b[?25l\x1b[0 q"), "{ansi:?}");
+    assert!(!ansi.contains("\x1b[?25h") && !ansi.contains("\x1b[6 q"), "{ansi:?}");
 }
 
 #[test]
@@ -538,7 +545,10 @@ fn caret_color_sets_the_cursor_colour_after_the_cursor_is_shown() {
     let before = screen("ab", 4, 1, caret(0));
     let after = screen("ac", 4, 1, caret(0));
     let ansi = encode_colored(&before, &after, (Some([0xff, 0x88, 0x00]), None), true);
-    assert!(ansi.ends_with("\x1b[1;1H\x1b[?25h\x1b]12;#ff8800\x1b\\\x1b[?2026l"), "{ansi:?}");
+    assert!(
+        ansi.ends_with("\x1b[6 q\x1b[1;1H\x1b[?25h\x1b]12;#ff8800\x1b\\\x1b[?2026l"),
+        "{ansi:?}"
+    );
 }
 
 #[test]

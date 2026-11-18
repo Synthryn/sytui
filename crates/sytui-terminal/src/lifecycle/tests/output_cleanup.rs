@@ -299,3 +299,26 @@ fn restore_leaves_the_cursor_colour_alone_once_a_frame_reset_it() {
     session.restore().expect("restore");
     assert!(!session.io().output().ends_with(b"\x1b]112\x1b\\"), "{:?}", session.io().output());
 }
+
+#[test]
+fn restore_resets_a_cursor_shape_the_frames_set() {
+    let io = FakeTerminalIo::default();
+    let platform = FakeTerminalPlatform::default();
+    let mut session = TerminalSession::open(io, platform).expect("fake platform opens");
+    session.write_frame(b"\x1b[6 q\x1b[1;1H\x1b[?25h").expect("frame with a bar caret");
+    session.restore().expect("cursor shape is released");
+    assert!(session.io().output().ends_with(b"\x1b[0 q"), "{:?}", session.io().output());
+}
+
+#[test]
+fn restore_leaves_the_cursor_shape_alone_once_a_frame_reset_it() {
+    let io = FakeTerminalIo::default();
+    let platform = FakeTerminalPlatform::default();
+    let mut session = TerminalSession::open(io, platform).expect("fake platform opens");
+    session
+        .write_frame(b"\x1b[6 q\x1b[?25h\x1b[?25l\x1b[0 q")
+        .expect("frame sets then resets the cursor shape");
+    session.restore().expect("restore");
+    let output = String::from_utf8_lossy(session.io().output());
+    assert_eq!(output.matches("\x1b[0 q").count(), 1, "only the frame's own reset: {output:?}");
+}
