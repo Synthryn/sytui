@@ -22,6 +22,7 @@ import type {
   TableViewport,
 } from "./table-types.ts";
 import { asTableSnapshot, sameCell } from "./table-model.ts";
+import { omitUndefined } from "../runtime/optional.ts";
 
 export function selectionAction(options: TableSelectionAction): {
   readonly toggle: boolean;
@@ -233,7 +234,7 @@ export function rowInput(
       kind: "command",
       commandId: "selection.select",
       ...(target.value.rowIndex === undefined ? {} : { index: target.value.rowIndex }),
-      modifiers: input.modifiers,
+      ...(input.modifiers === undefined ? {} : { modifiers: input.modifiers }),
     });
   }
   if (input.kind !== "command") return success(input);
@@ -555,7 +556,7 @@ function selectionCommand(
   ) {
     return undefined;
   }
-  return success({
+  return success(omitUndefined({
     kind: "select",
     target: tableTargetForCommand(input, snapshot),
     targetType:
@@ -570,7 +571,7 @@ function selectionCommand(
       input.commandId === "table.toggle" || input.commandId === "table.toggle-select" || toggle,
     extend: shift,
     commandId: input.commandId,
-  });
+  }));
 }
 
 function moveCommand(

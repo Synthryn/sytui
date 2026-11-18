@@ -127,7 +127,8 @@ export interface TerminalAppHostEnvironment {
  * come from the owning terminal host afterward.
  */
 export function createFacadeInteractionHost(
-  options: Partial<InputInteractionHostOptions> = {},
+  /** `undefined` clears an inherited callback. */
+  options: { [K in keyof InputInteractionHostOptions]?: InputInteractionHostOptions[K] | undefined } = {},
   viewport: Readonly<{ readonly columns: number; readonly rows: number }> = {
     columns: 80,
     rows: 24,
@@ -554,15 +555,19 @@ export function createTerminalAppFacade<State, Root>(
       }
       const sourceContext: TerminalFrameRenderContext = {
         ...(textWrap === undefined ? {} : { textWrap }),
-        height: context.height,
-        terminalViewport:
-          context.terminalWidth === undefined || context.terminalHeight === undefined
-            ? undefined
-            : Object.freeze({ columns: context.terminalWidth, rows: context.terminalHeight }),
-        terminalHeight: context.terminalHeight,
-        terminalWidth: context.terminalWidth,
+        ...(context.height === undefined ? {} : { height: context.height }),
+        ...(context.terminalWidth === undefined || context.terminalHeight === undefined
+          ? {}
+          : {
+              terminalViewport: Object.freeze({
+                columns: context.terminalWidth,
+                rows: context.terminalHeight,
+              }),
+            }),
+        ...(context.terminalHeight === undefined ? {} : { terminalHeight: context.terminalHeight }),
+        ...(context.terminalWidth === undefined ? {} : { terminalWidth: context.terminalWidth }),
         viewport: context.interaction.viewport ?? DEFAULT_SOURCE_VIEWPORT,
-        width: context.width,
+        ...(context.width === undefined ? {} : { width: context.width }),
         styleEnvironment: styleEnvironmentState.value,
       };
       return renderRoot(source.render(source.getSnapshot(), sourceContext), context);

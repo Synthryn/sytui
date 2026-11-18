@@ -1,4 +1,3 @@
-import { omitUndefined } from "../runtime/optional.ts";
 import { NativeInputDisposalError, NativeInputIdleError } from "./native-input-private.ts";
 import type { NativeCallbackRegistry } from "./callback-registry.ts";
 import {
@@ -72,6 +71,7 @@ import {
   type NativeOrchestratorScheduler,
   type NativeOrchestratorSource,
 } from "./native-orchestrator-contract.ts";
+import { omitUndefinedFor } from "../runtime/optional.ts";
 type MutationTransactionAllocator = NativeOrchestratorReconcileContext["transactionAllocator"];
 const DEFAULT_MAX_PENDING = 64;
 const INITIAL_REASON: NativeOrchestratorReconcileReason = Object.freeze({ kind: "initial" });
@@ -134,7 +134,7 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
       options.transactionAllocator ?? new NativeMutationTransactionAllocator();
     this.#reconcileContext = Object.freeze({ transactionAllocator: this.#transactionAllocator });
     this.#onMotionIntents = options.onMotionIntents;
-    this.#motion = new NativeMotionOrchestrator(omitUndefined({
+    this.#motion = new NativeMotionOrchestrator(omitUndefinedFor({
       session: options.session,
       allocator: this.#transactionAllocator,
       maxDrain: options.maxDrain,

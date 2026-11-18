@@ -1,4 +1,3 @@
-import { omitUndefined } from "../runtime/optional.ts";
 import {
   NativeOrchestratorAdmission,
   type NativeOrchestratorAdmissionOptions,
@@ -12,6 +11,7 @@ import type { NativeRecoveryFence } from "./native-recovery-fence.ts";
 import { cloneNativeReconcileReason } from "./native-orchestrator-reason.ts";
 import { NativeSliceScheduler } from "./native-scheduler.ts";
 import type { NativeSessionOwnership } from "./native-session-types.ts";
+import { omitUndefinedFor } from "../runtime/optional.ts";
 
 export interface NativeOrchestratorSchedulerFactoryOptions {
   readonly options: NativeOrchestratorOptions;
@@ -63,7 +63,7 @@ export function createNativeOrchestratorSchedulers(
     scheduleFatalDisposal: factory.scheduleFatalDisposal,
     recordError: factory.recordError,
   } satisfies NativeOrchestratorAdmissionOptions<NativeOrchestratorReconcileReason>);
-  const slice = new NativeSliceScheduler(omitUndefined({
+  const slice = new NativeSliceScheduler(omitUndefinedFor({
     session: options.session,
     sessionOwnership: factory.sessionOwnership,
     maxDrain: options.maxDrain,

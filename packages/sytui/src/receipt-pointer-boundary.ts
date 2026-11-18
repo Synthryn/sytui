@@ -97,7 +97,7 @@ export function adaptInputMouseEvent(
     isPrimary,
     contactCount,
     contactPolicy,
-    ...(deltaRow === undefined ? {} : { axis, deltaColumn, deltaRow }),
+    ...(deltaRow === undefined || axis === undefined ? {} : { axis, deltaColumn, deltaRow }),
   });
 }
 

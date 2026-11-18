@@ -72,7 +72,7 @@ function freezeShared(
     const field = Object.hasOwn(fields, key) ? fields[key] : undefined;
     Object.defineProperty(clone, key, {
       configurable: false,
-      enumerable: descriptor.enumerable,
+      enumerable: descriptor.enumerable ?? false,
       value:
         field === undefined
           ? deepCloneAndFreeze(descriptor.value, seen)
@@ -251,7 +251,7 @@ function deepCloneAndFreeze(value: unknown, seen: WeakMap<object, object>): unkn
     if (descriptor === undefined || !("value" in descriptor)) continue;
     Object.defineProperty(clone, key, {
       configurable: false,
-      enumerable: descriptor.enumerable,
+      enumerable: descriptor.enumerable ?? false,
       value: deepCloneAndFreeze(descriptor.value, seen),
       writable: false,
     });

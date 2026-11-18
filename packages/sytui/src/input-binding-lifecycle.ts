@@ -26,7 +26,7 @@ function withInputBindingCleanup<State>(
       return app.snapshot;
     },
     interaction: app.interaction,
-    textSelection: app.textSelection,
+    ...(app.textSelection === undefined ? {} : { textSelection: app.textSelection }),
     keymap: app.keymap,
     capabilities: app.capabilities,
     clipboard: app.clipboard,

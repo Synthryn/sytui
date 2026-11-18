@@ -47,7 +47,7 @@ export function attachNativeFacade<State>(
       return app.snapshot;
     },
     interaction: app.interaction,
-    textSelection: app.textSelection,
+    ...(app.textSelection === undefined ? {} : { textSelection: app.textSelection }),
     capabilities: app.capabilities,
     clipboard: nativeClipboard(bridge),
     keymap: app.keymap,

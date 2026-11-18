@@ -10,6 +10,7 @@ import type {
   NativeSemanticSnapshot,
   NativeStyleSnapshot,
 } from "./native-public-types.ts";
+import { omitUndefined } from "../runtime/optional.ts";
 
 type NativeArtifactFailure = (message: string, artifactPath: string) => Error;
 
@@ -471,34 +472,24 @@ function events(
           : stringArray(entry.modifiers, "native event modifiers", artifactPath, invalidArtifact);
       const targetGeneration = optional("target_generation") ?? optional("targetGeneration");
       const callbackToken = optional("callback_token") ?? optional("callbackToken");
-      return Object.freeze({
-        ...(callbackToken === undefined ? {} : { callbackToken }),
+      return Object.freeze(omitUndefined({
+        callbackToken,
         kind: requiredString(entry.kind, "native event kind", artifactPath, invalidArtifact),
-        ...(optional("key") === undefined ? {} : { key: optional("key") }),
-        ...(modifiers === undefined ? {} : { modifiers }),
+        key: optional("key"),
+        modifiers,
         sequence: requiredString(
           entry.sequence,
           "native event sequence",
           artifactPath,
           invalidArtifact,
         ),
-        ...((optional("target_id") ?? optional("targetId"))
-          ? { targetId: optional("target_id") ?? optional("targetId") }
-          : {}),
-        ...((optional("action_id") ?? optional("actionId"))
-          ? { actionId: optional("action_id") ?? optional("actionId") }
-          : {}),
-        ...((optional("command_id") ?? optional("commandId"))
-          ? { commandId: optional("command_id") ?? optional("commandId") }
-          : {}),
-        ...((optional("input_route") ?? optional("inputRoute"))
-          ? { inputRoute: optional("input_route") ?? optional("inputRoute") }
-          : {}),
-        ...(optional("outcome") ? { outcome: optional("outcome") } : {}),
-        ...(optional("registration") === undefined
-          ? {}
-          : { registration: optional("registration") }),
-        ...(targetGeneration === undefined ? {} : { targetGeneration }),
+        targetId: optional("target_id") || optional("targetId") || undefined,
+        actionId: optional("action_id") || optional("actionId") || undefined,
+        commandId: optional("command_id") || optional("commandId") || undefined,
+        inputRoute: optional("input_route") || optional("inputRoute") || undefined,
+        outcome: optional("outcome") || undefined,
+        registration: optional("registration"),
+        targetGeneration,
         sessionGeneration: requiredString(
           entry.session_generation ?? entry.sessionGeneration,
           "native event session generation",
@@ -523,7 +514,7 @@ function events(
           artifactPath,
           invalidArtifact,
         ),
-      });
+      }));
     }),
   );
 }

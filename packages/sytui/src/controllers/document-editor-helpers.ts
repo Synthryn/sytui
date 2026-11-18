@@ -14,6 +14,7 @@ import {
 } from "./document-source.ts";
 import type { DocumentEdit, DocumentEditBatch } from "./document-editor.ts";
 import { graphemeBoundaries } from "./text-input-graphemes.ts";
+import { omitUndefined } from "../runtime/optional.ts";
 
 const TEXT_ENCODER = new TextEncoder();
 const MIN_GRAPHEME_CONTEXT_LENGTH = 64;
@@ -556,7 +557,7 @@ export function normalizeExpectation(
       ),
     );
   }
-  return success({ expectedGeneration: generation, expectedRevision: revision });
+  return success(omitUndefined({ expectedGeneration: generation, expectedRevision: revision }));
 }
 
 export function checkedRange(

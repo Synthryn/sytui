@@ -76,7 +76,6 @@ function installLoadedSessionPrototypeGuards(prototype: object): void {
     configurable: false,
     enumerable: false,
     get: invalidLoadedSessionReceiver,
-    set: undefined,
   });
 }
 
@@ -166,7 +165,7 @@ export function loadedNativeSession(
     // The immutable own properties installed below are the runtime adapter.
     // Keep only declarations here so the class does not carry a second,
     // shadowed implementation of every session operation.
-    declare readonly artifactIdentity: NativeArtifactIdentity | undefined;
+    declare readonly artifactIdentity?: NativeArtifactIdentity;
     declare readonly headless: boolean;
     declare readonly dispose: NativeSessionHandle["dispose"];
     declare readonly close: NativeSessionHandle["close"];
@@ -176,8 +175,8 @@ export function loadedNativeSession(
     declare readonly pendingEvents: NativeSessionHandle["pendingEvents"];
     declare readonly pendingReadyEvents: NonNullable<NativeSessionHandle["pendingReadyEvents"]>;
     declare readonly feedInput: NativeSessionHandle["feedInput"];
-    declare readonly pendingInputDeadline?: NativeSessionHandle["pendingInputDeadline"];
-    declare readonly advanceInput?: NativeSessionHandle["advanceInput"];
+    declare readonly pendingInputDeadline?: NonNullable<NativeSessionHandle["pendingInputDeadline"]>;
+    declare readonly advanceInput?: NonNullable<NativeSessionHandle["advanceInput"]>;
     declare readonly drainInputEvents: NativeSessionHandle["drainInputEvents"];
     declare readonly pendingInputEvents: NativeSessionHandle["pendingInputEvents"];
     declare readonly pendingReadyInputEvents: NonNullable<
@@ -187,20 +186,20 @@ export function loadedNativeSession(
     declare readonly drainOutput: NativeSessionHandle["drainOutput"];
     declare readonly pendingOutput: NativeSessionHandle["pendingOutput"];
     declare readonly lastFrameRevision: NativeSessionHandle["lastFrameRevision"];
-    declare readonly terminalObservation?: NativeSessionHandle["terminalObservation"];
-    declare readonly bindHostRouteWitness?: NativeSessionHandle["bindHostRouteWitness"];
-    declare readonly nativeVectorGraphicsEvidence?: NativeSessionHandle["nativeVectorGraphicsEvidence"];
-    declare readonly inputCaretAt?: NativeSessionHandle["inputCaretAt"];
-    declare readonly selectStyleInspection?: NativeSessionHandle["selectStyleInspection"];
-    declare readonly readStyleInspection?: NativeSessionHandle["readStyleInspection"];
-    declare readonly enableFrameInspection?: NativeSessionHandle["enableFrameInspection"];
-    declare readonly readFrameInspection?: NativeSessionHandle["readFrameInspection"];
-    declare readonly setMouseModeLease?: NativeSessionHandle["setMouseModeLease"];
-    declare readonly writeClipboardText?: NativeSessionHandle["writeClipboardText"];
-    declare readonly mouseModeRestoreStatus?: NativeSessionHandle["mouseModeRestoreStatus"];
-    declare readonly lastFrameWarnings?: NativeSessionHandle["lastFrameWarnings"];
-    declare readonly enableCompletionReceipts?: NativeSessionHandle["enableCompletionReceipts"];
-    declare readonly completionReceipt?: NativeSessionHandle["completionReceipt"];
+    declare readonly terminalObservation?: NonNullable<NativeSessionHandle["terminalObservation"]>;
+    declare readonly bindHostRouteWitness?: NonNullable<NativeSessionHandle["bindHostRouteWitness"]>;
+    declare readonly nativeVectorGraphicsEvidence?: NonNullable<NativeSessionHandle["nativeVectorGraphicsEvidence"]>;
+    declare readonly inputCaretAt?: NonNullable<NativeSessionHandle["inputCaretAt"]>;
+    declare readonly selectStyleInspection?: NonNullable<NativeSessionHandle["selectStyleInspection"]>;
+    declare readonly readStyleInspection?: NonNullable<NativeSessionHandle["readStyleInspection"]>;
+    declare readonly enableFrameInspection?: NonNullable<NativeSessionHandle["enableFrameInspection"]>;
+    declare readonly readFrameInspection?: NonNullable<NativeSessionHandle["readFrameInspection"]>;
+    declare readonly setMouseModeLease?: NonNullable<NativeSessionHandle["setMouseModeLease"]>;
+    declare readonly writeClipboardText?: NonNullable<NativeSessionHandle["writeClipboardText"]>;
+    declare readonly mouseModeRestoreStatus?: NonNullable<NativeSessionHandle["mouseModeRestoreStatus"]>;
+    declare readonly lastFrameWarnings?: NonNullable<NativeSessionHandle["lastFrameWarnings"]>;
+    declare readonly enableCompletionReceipts?: NonNullable<NativeSessionHandle["enableCompletionReceipts"]>;
+    declare readonly completionReceipt?: NonNullable<NativeSessionHandle["completionReceipt"]>;
     declare readonly diagnostics: NativeSessionHandle["diagnostics"];
     declare readonly setWakeHandler: NativeSessionHandle["setWakeHandler"];
     declare readonly wakeCount: NativeSessionHandle["wakeCount"];
@@ -230,7 +229,6 @@ export function loadedNativeSession(
           receiverGuard(this);
           return artifactIdentity;
         },
-        set: undefined,
       });
       defineProperty(this, "headless", {
         configurable: false,
@@ -239,7 +237,6 @@ export function loadedNativeSession(
           receiverGuard(this);
           return false;
         },
-        set: undefined,
       });
       installLoadedSessionDelegates(this, handle, receiverGuard);
       installNativeLoadedSessionMethods(this, this.#handle, receiverGuard);

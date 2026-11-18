@@ -1,4 +1,3 @@
-import { omitUndefined } from "./runtime/optional.ts";
 import { observeRejection } from "./runtime/promise-observation.ts";
 import { NativeMotionWake } from "./native-motion-wake.ts";
 import { failNativeRenderLayout } from "./host/render-publication-private.ts";
@@ -41,6 +40,7 @@ import {
   recordNativeFacadeRuntimeRecoverableError,
   rejectNativeFacadeRuntimeInput,
 } from "./native-facade-validation.ts";
+import { omitUndefinedFor } from "./runtime/optional.ts";
 
 interface SourceWithIdle<State> extends FrameSource<State> {
   readonly whenIdle?: () => Promise<void>;
@@ -213,7 +213,7 @@ export class NativeFacadeRuntime<State> {
       disposing: () => this.disposing,
       directEvents: this.source.direct.events,
     });
-    this.resizeNativeInput = createNativeFacadeResizeHandler(omitUndefined({
+    this.resizeNativeInput = createNativeFacadeResizeHandler(omitUndefinedFor({
       committedViewport: this.committedViewport,
       disposed: () => this.disposed,
       disposing: () => this.disposing,

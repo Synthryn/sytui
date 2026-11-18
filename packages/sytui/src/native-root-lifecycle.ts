@@ -27,7 +27,7 @@ export function createNativeRootLifecycleOutput(
   let commitStarted = false;
   const createCommit = (phase: NativeRootCommit["phase"], epoch: bigint): NativeRootCommit =>
     Object.freeze({
-      artifacts: output.artifacts,
+      ...(output.artifacts === undefined ? {} : { artifacts: output.artifacts }),
       epoch,
       phase,
       ...(output.frame === undefined

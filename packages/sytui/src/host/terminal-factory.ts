@@ -154,7 +154,7 @@ function resolveNodeEnvironment<State, Root>(
     ...(dimensions === null ? {} : { dimensions }),
     ...(hostEnvironment.colorTerm === undefined ? {} : { colorTerm: hostEnvironment.colorTerm }),
     inputIsTTY,
-    noColor: hostEnvironment.noColor,
+    ...(hostEnvironment.noColor === undefined ? {} : { noColor: hostEnvironment.noColor }),
     outputIsTTY,
     platform: options.environment?.platform ?? process.platform,
     // An injected hint can only narrow the stream's real capability. Treating

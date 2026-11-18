@@ -56,6 +56,7 @@ import {
 } from "./outline-types.ts";
 import { dispatchOutlineCommand, dispatchReceipt } from "./outline-dispatch.ts";
 import { dispatchOutlineDrag, type OutlineCapturedPointer } from "./outline-drag.ts";
+import { omitUndefinedFor } from "../runtime/optional.ts";
 
 interface HistoryEntry {
   readonly before: OutlineHistoryState;
@@ -75,13 +76,13 @@ export class OutlineController extends ControllerBase<OutlineSnapshot> {
     if (options === null || typeof options !== "object") {
       throw new ControllerInputError("outline options must be an object");
     }
-    const treeOptions: TreeControllerOptions = {
+    const treeOptions = omitUndefinedFor<TreeControllerOptions>({
       items: options.items,
       activeId: options.activeId,
       selectedId: options.selectedId,
       selectedIds: options.selectedIds,
       selectionMode: options.selectionMode,
-    };
+    });
     const tree = new TreeController(treeOptions);
     const maxHistory = options.maxHistory ?? MAX_OUTLINE_HISTORY;
     const historyOwner = options.historyOwner ?? "outline";
@@ -106,12 +107,12 @@ export class OutlineController extends ControllerBase<OutlineSnapshot> {
         isValidDropTarget(normalized, this.#capturedPointer.itemId)
           ? this.#capturedPointer
           : null;
-      const tree = new TreeController({
+      const tree = new TreeController(omitUndefinedFor<TreeControllerOptions>({
         items: normalized,
         activeId: this.snapshot.activeId ?? undefined,
         selectedIds,
         selectionMode: this.snapshot.selectionMode,
-      });
+      }));
       const next = toOutlineSnapshot(
         tree.snapshot,
         retainEditing(this.snapshot.editing, normalized),
@@ -645,12 +646,12 @@ export class OutlineController extends ControllerBase<OutlineSnapshot> {
   }
 
   private treeProjection(): TreeController {
-    return new TreeController({
+    return new TreeController(omitUndefinedFor<TreeControllerOptions>({
       items: this.snapshot.items,
       activeId: this.snapshot.activeId ?? undefined,
       selectedIds: this.snapshot.selectedIds,
       selectionMode: this.snapshot.selectionMode,
-    });
+    }));
   }
 
   private commitTreeSnapshot(
@@ -769,12 +770,12 @@ export class OutlineController extends ControllerBase<OutlineSnapshot> {
     try {
       const normalized = validateTreeItems(items);
       const before = historyState(this.snapshot);
-      const tree = new TreeController({
+      const tree = new TreeController(omitUndefinedFor<TreeControllerOptions>({
         items: normalized,
         activeId: this.snapshot.activeId ?? undefined,
         selectedIds: retainSelectedIds(normalized, this.snapshot.selectedIds),
         selectionMode: this.snapshot.selectionMode,
-      });
+      }));
       const next = toOutlineSnapshot(
         tree.snapshot,
         null,
@@ -810,12 +811,12 @@ export class OutlineController extends ControllerBase<OutlineSnapshot> {
     canUndo: boolean,
     canRedo: boolean,
   ): ControllerResult<OutlineSnapshot> {
-    const tree = new TreeController({
+    const tree = new TreeController(omitUndefinedFor<TreeControllerOptions>({
       items: state.items,
       activeId: state.activeId ?? undefined,
       selectedIds: state.selectedIds,
       selectionMode: this.snapshot.selectionMode,
-    });
+    }));
     return this.commit(
       toOutlineSnapshot(
         tree.snapshot,

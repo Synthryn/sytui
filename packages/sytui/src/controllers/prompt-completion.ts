@@ -46,7 +46,7 @@ export interface PromptCompletionSnapshot extends ControllerSnapshot {
   readonly activeIndex: number;
   readonly loop: boolean;
   readonly requestGeneration: bigint;
-  readonly error?: string;
+  readonly error?: string | undefined;
 }
 
 export interface PromptCompletionControllerOptions {

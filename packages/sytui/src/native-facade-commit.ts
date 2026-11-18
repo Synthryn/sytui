@@ -1,4 +1,3 @@
-import { omitUndefined } from "./runtime/optional.ts";
 import { failNativeRenderLayout } from "./host/render-publication-private.ts";
 import { sameNativeFacadePublicationContext } from "./native-facade-admission.ts";
 import {
@@ -42,6 +41,7 @@ import {
   stageAcknowledgedNativeRender,
 } from "./native-facade-publication.ts";
 import { isNativeUint8Array } from "./native-safe.ts";
+import { omitUndefinedFor } from "./runtime/optional.ts";
 export { isNativeFacadeCommitCurrent, type NativeFacadeCommitAuthority };
 export {
   createNativeFacadeCommitAdmissionHandler,
@@ -672,7 +672,7 @@ function publishNativeCommitEvidence(
   }
   const retained = options.pendingCommits.get(options.acknowledgement.transaction);
   if (retained !== pending) return;
-  publishAcknowledgedNativeCommit(omitUndefined({
+  publishAcknowledgedNativeCommit(omitUndefinedFor({
     acknowledgement: options.acknowledgement,
     applied,
     currentArtifacts: authority.artifacts,
@@ -716,7 +716,7 @@ function publishNativeMotionEvidence(
       ? authority.artifacts
       : undefined);
   if (artifacts === undefined || artifacts === null) return;
-  publishAcknowledgedNativeMotionCommit(omitUndefined({
+  publishAcknowledgedNativeMotionCommit(omitUndefinedFor({
     acknowledgement: options.acknowledgement,
     applied: options.applied,
     context,

@@ -1,4 +1,3 @@
-import { omitUndefined } from "./runtime/optional.ts";
 import {
   failNativeRenderLayout,
   observeNativeRootProjection,
@@ -33,6 +32,7 @@ import type {
   NativeFacadePendingCommit,
   NativeFacadePendingPublication,
 } from "./native-facade-commit.ts";
+import { omitUndefinedFor } from "./runtime/optional.ts";
 
 interface NativeEvidencePublisherOptions {
   readonly interaction: InputInteractionHost | undefined;
@@ -131,7 +131,7 @@ export function publishAcknowledgedNativeCommit(options: {
     queuePendingNativePublication(options, evidence, witness.rootEpoch);
     return;
   }
-  const publication = publishNativeEvidence(omitUndefined({
+  const publication = publishNativeEvidence(omitUndefinedFor({
     evidence,
     interaction: options.interaction,
     onPublished: options.onPublished,
@@ -182,7 +182,7 @@ function acknowledgedNativeEvidence(
       rootEpoch: applied.rootEpoch,
       viewport: Object.freeze({ columns: applied.columns, rows: applied.rows }),
       geometry: normalizedGeometry,
-      nativeFrame,
+      ...(nativeFrame === undefined ? {} : { nativeFrame }),
     }),
     artifacts,
     normalizedGeometry,
@@ -256,7 +256,7 @@ export function publishAcknowledgedNativeMotionCommit(options: {
     );
     return;
   }
-  const publication = publishNativeEvidence(omitUndefined({
+  const publication = publishNativeEvidence(omitUndefinedFor({
     evidence,
     interaction: options.interaction,
     onPublished: options.onPublished,
@@ -414,7 +414,7 @@ export function flushPendingNativePublications(
       index += 1;
       continue;
     }
-    const publication = publishNativeEvidence(omitUndefined({ ...options, evidence: pending.evidence }));
+    const publication = publishNativeEvidence(omitUndefinedFor({ ...options, evidence: pending.evidence }));
     if (publication === "busy" || publication === "deferred") {
       if (publication === "busy") retryAfterRenderFinalization(options, rootEpoch);
       index += 1;
@@ -439,7 +439,7 @@ export function flushPendingNativePublicationsForEpoch(
       onPublished,
       pendingPublications,
       routeBridge,
-      currentAuthority,
+      ...(currentAuthority === undefined ? {} : { currentAuthority }),
       ...(reportFailure === undefined ? {} : { reportFailure }),
     },
     rootEpoch,

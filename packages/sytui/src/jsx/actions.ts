@@ -422,7 +422,7 @@ export class UIActionRegistry {
         : input.kind === "pointer"
           ? {
               gesture: input.gesture,
-              button: input.button,
+              ...(input.button === undefined ? {} : { button: input.button }),
               ...(input.pointer === undefined ? {} : { pointer: input.pointer }),
             }
           : {}),
@@ -594,7 +594,9 @@ function keyboardInputSignature(
 ): KeyboardSignature | null {
   if (input.sequence !== undefined) return keyboardSequenceSignature(input.sequence);
   if (input.key === undefined) return null;
-  return keyboardSequenceSignature([{ key: input.key, modifiers: input.modifiers }]);
+  return keyboardSequenceSignature([
+    { key: input.key, ...(input.modifiers === undefined ? {} : { modifiers: input.modifiers }) },
+  ]);
 }
 
 function keyboardRouteSignature(keys: readonly string[]): KeyboardSignature | null {

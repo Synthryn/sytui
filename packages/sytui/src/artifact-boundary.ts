@@ -127,8 +127,8 @@ function copyHitRegion(value: SytuiHitRegion): SytuiHitRegion {
   return Object.freeze({
     ...value,
     rect: copyRect(value.rect),
-    clipRect: copyNullableRect(value.clipRect),
-    ownerSpan: copyNullableRect(value.ownerSpan),
+    ...(value.clipRect === undefined ? {} : { clipRect: copyNullableRect(value.clipRect) }),
+    ...(value.ownerSpan === undefined ? {} : { ownerSpan: copyNullableRect(value.ownerSpan) }),
     ...(value.scrollOffset === undefined
       ? {}
       : { scrollOffset: Object.freeze({ ...value.scrollOffset }) }),
@@ -139,8 +139,6 @@ function copyRect(value: SytuiInteractionRect): SytuiInteractionRect {
   return Object.freeze({ ...value });
 }
 
-function copyNullableRect(
-  value: SytuiInteractionRect | null | undefined,
-): SytuiInteractionRect | null | undefined {
-  return value === null || value === undefined ? value : copyRect(value);
+function copyNullableRect(value: SytuiInteractionRect | null): SytuiInteractionRect | null {
+  return value === null ? value : copyRect(value);
 }

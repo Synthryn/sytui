@@ -152,7 +152,7 @@ export function adaptPublicApp<State>(
       }
     },
     interaction,
-    textSelection: app.textSelection,
+    ...(app.textSelection === undefined ? {} : { textSelection: app.textSelection }),
     capabilities: app.capabilities,
     clipboard: app.clipboard,
     get keymap(): SytuiApp<State>["keymap"] {

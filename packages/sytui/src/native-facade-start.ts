@@ -1,4 +1,3 @@
-import { omitUndefined } from "./runtime/optional.ts";
 import { startTimer, type Timer } from "./runtime/timers.ts";
 import { failNativeRenderLayout } from "./host/render-publication-private.ts";
 import { NativeMutationTransactionAllocator } from "./host/native-motion-transaction.ts";
@@ -46,6 +45,7 @@ import { establishNativeSessionLease } from "./native-session-lease.ts";
 import { isStaleGenerationRefusal } from "./host/native-stale-generation.ts";
 import type { nativeOutputContext } from "./native-facade-context.ts";
 import type { NativeFacadeOutputQueue } from "./native-facade-output-queue.ts";
+import { omitUndefinedFor } from "./runtime/optional.ts";
 
 type NativeFacadeSource = NativeOrchestratorSource;
 type NativeMouseModeLeaseOutcome =
@@ -601,7 +601,7 @@ function createNativeFacadeStartOrchestrator<State>(
     onCommitAcknowledged: (acknowledgement, _reason, applied, kind, submission) => {
       context.output.prepare(acknowledgement.transaction);
       const acknowledgedScene = context.pendingCommits.get(acknowledgement.transaction);
-      return handleNativeFacadeCommitAcknowledged(omitUndefined({
+      return handleNativeFacadeCommitAcknowledged(omitUndefinedFor({
         acknowledgement,
         applied,
         kind,

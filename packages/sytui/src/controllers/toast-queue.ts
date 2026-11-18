@@ -12,6 +12,7 @@ import {
   type ControllerResult,
   type ControllerSnapshot,
 } from "./shared.ts";
+import { omitUndefined } from "../runtime/optional.ts";
 
 /** Semantic tones understood by the framework's transient feedback surfaces. */
 type ToastQueueTone = "danger" | "info" | "success" | "warning";
@@ -423,12 +424,14 @@ function toastQueueCommand(input: ControllerInput): ControllerResult<ToastQueueC
     }
     if (input.commandId === "toast-queue.dismiss" || input.commandId === "toast.dismiss") {
       if (input.text !== undefined || input.itemId !== undefined)
-        return success({
-          kind: "dismiss",
-          commandId: input.commandId,
-          id: input.text ?? input.itemId,
-        });
-      return success({ kind: "dismiss", commandId: input.commandId, index: input.index });
+        return success(
+          omitUndefined({
+            kind: "dismiss",
+            commandId: input.commandId,
+            id: input.text ?? input.itemId,
+          }),
+        );
+      return success(omitUndefined({ kind: "dismiss", commandId: input.commandId, index: input.index }));
     }
     if (input.commandId === "toast-queue.dismiss-oldest") {
       return success({ kind: "dismiss", commandId: input.commandId });
@@ -441,12 +444,14 @@ function toastQueueCommand(input: ControllerInput): ControllerResult<ToastQueueC
     return failure(invalidInput("toast-queue.keyboard", input.key, "Escape"));
   }
   if (input.gesture === "activate" || input.gesture === "context") {
-    return success({
-      kind: "dismiss",
-      commandId: "toast-queue.dismiss",
-      id: input.itemId,
-      index: input.itemId === undefined ? input.index : undefined,
-    });
+    return success(
+      omitUndefined({
+        kind: "dismiss",
+        commandId: "toast-queue.dismiss",
+        id: input.itemId,
+        index: input.itemId === undefined ? input.index : undefined,
+      }),
+    );
   }
   return failure(invalidInput("toast-queue.pointer", input.gesture, "activate or context"));
 }

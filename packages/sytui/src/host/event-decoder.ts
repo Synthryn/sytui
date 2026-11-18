@@ -306,7 +306,7 @@ function nonZero(value: bigint, field: string, cursor: Cursor): bigint {
 function invalidValue(message: string, offset: number, tag?: number): SemanticEventDecoderError {
   return new SemanticEventDecoderError("SYTUI_EVENT_INVALID_VALUE", message, {
     offset,
-    tag,
+    ...(tag === undefined ? {} : { tag }),
   });
 }
 
@@ -407,7 +407,7 @@ function utf8Continuation(
 function invalidUtf8(offset: number, tag: number): SemanticEventDecoderError {
   return new SemanticEventDecoderError("SYTUI_EVENT_INVALID_UTF8", "text is not valid UTF-8", {
     offset,
-    tag,
+    ...(tag === undefined ? {} : { tag }),
   });
 }
 

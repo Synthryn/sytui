@@ -15,9 +15,13 @@ const FLOW = "flex flex-row flex-wrap";
 const flow = (className = "", props?: Props): Entry => ({
   host: "view",
   className: className === "" ? FLOW : `${FLOW} ${className}`,
-  props,
+  ...(props === undefined ? {} : { props }),
 });
-const block = (className = "", props?: Props): Entry => ({ host: "view", className, props });
+const block = (className = "", props?: Props): Entry => ({
+  host: "view",
+  className,
+  ...(props === undefined ? {} : { props }),
+});
 const focusable: Props = { tabIndex: 0 };
 
 const TABLE: ReadonlyMap<string, Entry> = new Map<string, Entry>([

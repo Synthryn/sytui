@@ -120,7 +120,7 @@ export function createInputInteractionArtifactSnapshot(
   return Object.freeze({
     accessibility: source.accessibility,
     bindings: source.bindings,
-    commandTargets: source.commandTargets,
+    ...(source.commandTargets === undefined ? {} : { commandTargets: source.commandTargets }),
     focusOrder: source.focusOrder,
     focusScopes: source.focusScopes,
     hitRegions: source.hitRegions,

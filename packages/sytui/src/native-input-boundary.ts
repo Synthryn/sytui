@@ -594,7 +594,9 @@ function nativeHitRegionForArtifact(
       paintOrder: nativeHitRegion?.paintOrder ?? region.paintOrder,
       visible: nativeHitRegion?.visible ?? targetPlacement?.visible ?? region.visible,
       pointerEvents: nativeHitRegion?.pointerEvents ?? region.pointerEvents,
-      disabled: nativeHitRegion?.disabled ?? region.disabled,
+      ...(nativeHitRegion?.disabled === undefined && region.disabled === undefined
+        ? {}
+        : { disabled: nativeHitRegion?.disabled ?? region.disabled }),
       ...(nativeHitRegion?.roundedMask === undefined
         ? {}
         : { roundedMask: nativeHitRegion.roundedMask }),

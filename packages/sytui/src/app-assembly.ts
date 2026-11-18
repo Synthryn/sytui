@@ -1,4 +1,3 @@
-import { omitUndefined } from "./runtime/optional.ts";
 import { createSelectionInputRelay } from "./selection-paint.ts";
 import { createNodeTerminalApp } from "./host/terminal-factory.ts";
 import { normalizeTerminalResourceProfile } from "./host/resource-profile.ts";
@@ -33,6 +32,7 @@ import type { TextSelectionController } from "./controllers/index.ts";
 import { createActionInteractionOptions } from "./input-binding.ts";
 import {
   attachPublicNativeApp,
+  type PublicNativeAppOptions,
   CONSERVATIVE_NATIVE_OBSERVATION,
   publicNativeTerminalOwnership,
   resolvePublicNativeSession,
@@ -59,6 +59,7 @@ import {
 import type * as PublicTypes from "./public-types.ts";
 import type { FrameSource, SourceAppOptions } from "./host-source.ts";
 import { resolveJobControlOptions, type JobControlOptions } from "./job-control-boundary.ts";
+import { omitUndefinedFor } from "./runtime/optional.ts";
 
 type FacadeInteraction = ReturnType<typeof createFacadeInteractionHost>;
 type InterruptLifecycle = ReturnType<typeof createInterruptLifecycle>;
@@ -366,7 +367,7 @@ export function assemblePublicApp<State>(request: PublicAppAssemblyRequest<State
   let forceNativeFullFrameAfterNextRoot: (() => void) | null = null;
   let refreshAfterNativeRead: (() => void) | null = null;
   try {
-    const assembled = assembleConfiguredPublicNodeApp(omitUndefined({
+    const assembled = assembleConfiguredPublicNodeApp(omitUndefinedFor<ConfiguredPublicNodeAssemblyRequest<State>>({
       advanced,
       dimensions: request.configuredDimensions,
       terminalDimensions: request.configuredDimensions,
@@ -409,7 +410,7 @@ export function assemblePublicApp<State>(request: PublicAppAssemblyRequest<State
     );
     request.onInteractionApp(interactionApp);
     if (hasDeferredAdmissionFailure) throw deferredAdmissionFailure;
-    const nativeApp = attachPublicNativeApp(omitUndefined({
+    const nativeApp = attachPublicNativeApp(omitUndefinedFor<PublicNativeAppOptions<State>>({
       assembled,
       consumeInterrupts: request.advanced?.interrupts?.enabled !== false,
       dimensions: request.dimensions,
@@ -470,7 +471,7 @@ function assembleConfiguredPublicNodeApp<State>(
   request: ConfiguredPublicNodeAssemblyRequest<State>,
 ): NodeTerminalApp<State, PublicTypes.UIElement> {
   const { advanced, jobControlOptions } = request;
-  return assemblePublicNodeApp(omitUndefined({
+  return assemblePublicNodeApp(omitUndefinedFor<PublicNodeAssemblyRequest<State>>({
     ...request,
     ...advanced,
     onRead: request.onRead,

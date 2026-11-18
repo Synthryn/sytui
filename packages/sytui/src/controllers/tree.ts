@@ -49,8 +49,8 @@ export interface TreeControllerItem {
   readonly disabled?: boolean;
   readonly state?: TreeItemState;
   readonly loadState?: TreeLoadState;
-  readonly loading?: boolean;
-  readonly error?: string;
+  readonly loading?: boolean | undefined;
+  readonly error?: string | undefined;
 }
 
 export interface TreeVisibleItem {
