@@ -328,16 +328,7 @@ where
         Ok(())
     }
 
-    pub(super) fn cleanup_output(&mut self) -> Result<(), TerminalIoError> {
-        let had_pending_control = self.output.pending_control().is_some();
-        let had_active_control = self.output.synchronized_output()
-            || self.output.cursor_hidden()
-            || self.output.cursor_colored()
-            || self.output.cursor_shaped()
-            || self.intent.synchronized_output
-            || self.intent.cursor_hidden
-            || self.control_retry & (RETRY_SYNCHRONIZED_OUTPUT | RETRY_CURSOR) != 0;
-
+    fn close_pending_control(&mut self) -> Result<(), TerminalIoError> {
         if let Some(pending) = self.output.pending_control() {
             let closes_sync = matches!(pending, PendingControl::Escape | PendingControl::Csi)
                 && (self.intent.synchronized_output || self.output.synchronized_output());
@@ -380,6 +371,20 @@ where
                 self.control_retry &= !RETRY_CURSOR;
             }
         }
+        Ok(())
+    }
+
+    pub(super) fn cleanup_output(&mut self) -> Result<(), TerminalIoError> {
+        let had_pending_control = self.output.pending_control().is_some();
+        let had_active_control = self.output.synchronized_output()
+            || self.output.cursor_hidden()
+            || self.output.cursor_colored()
+            || self.output.cursor_shaped()
+            || self.intent.synchronized_output
+            || self.intent.cursor_hidden
+            || self.control_retry & (RETRY_SYNCHRONIZED_OUTPUT | RETRY_CURSOR) != 0;
+
+        self.close_pending_control()?;
 
         if self.intent.synchronized_output
             || self.output.synchronized_output()
