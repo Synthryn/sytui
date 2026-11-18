@@ -6,6 +6,7 @@ import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "nod
 import { dirname, join, posix } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { componentPages } from "./components.mjs";
+import { loadErrorCodes } from "./error-codes.mjs";
 import { environmentTable, loadNotes, renderEnvironment, renderErrorCodes } from "./reference.mjs";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
@@ -107,7 +108,7 @@ async function stagePages() {
   for (const [source, site] of map)
     pages[site] = rewriteLinks(readFileSync(join(ROOT, source), "utf8"), source, map);
   const notes = loadNotes();
-  const codes = JSON.parse(readFileSync(join(ROOT, "docs/reference/error-codes.json"), "utf8"));
+  const codes = loadErrorCodes();
   Object.assign(pages, await componentPages());
   pages["reference/environment.md"] = renderEnvironment(environmentTable(notes));
   pages["reference/error-codes.md"] = renderErrorCodes(codes, notes.errorExplanations);

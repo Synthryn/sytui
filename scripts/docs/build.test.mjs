@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { brokenLinks, rewriteLinks, siteMap, slug } from "./build.mjs";
-import { scanEnvironment, scanErrorCodes } from "./reference.mjs";
+import { checkErrorCodes, loadErrorCodes, scanErrorCodes } from "./error-codes.mjs";
+import { loadNotes, scanEnvironment } from "./reference.mjs";
 
 const map = siteMap(["architecture.md", "development.md"]);
 
@@ -52,5 +53,17 @@ void test("the scans find reads and codes", () => {
         remedy: "",
       },
     ],
+  );
+});
+
+void test("the error-code list is current and a code without cause and fix fails the check", () => {
+  const notes = loadNotes();
+  assert.deepEqual(checkErrorCodes(notes), []);
+  const codes = loadErrorCodes();
+  assert.match(checkErrorCodes(notes, codes.slice(1)).join("\n"), /out of date/u);
+  const undocumented = { ...notes, errorExplanations: {} };
+  assert.match(
+    checkErrorCodes(undocumented).join("\n"),
+    /SYTUI_NATIVE_LOAD_FAILED .* has no cause and fix/u,
   );
 });

@@ -1,20 +1,18 @@
 // Environment-variable and error-code references, generated from source.
 //
 // `docs/reference/environment-notes.json` is the only hand-written part: a description per
-// variable. The scan finds every variable the shipped code reads and every `SYTUI_*` code it
-// names; `--check` fails when a read variable has no note, a note names nothing the source
-// mentions, or `docs/reference/error-codes.json` is out of date. `--write` regenerates the JSON.
-import { execFileSync } from "node:child_process";
-import { readFileSync, writeFileSync } from "node:fs";
+// variable. The scan finds every variable the shipped code reads; `--check` fails when a read
+// variable has no note or a note names nothing the source mentions. Error codes come from the
+// list `error-codes.mjs` emits (`docs/reference/error-codes.json`), which `--check` also verifies
+// and `--write` regenerates.
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { pathToFileURL } from "node:url";
+import { checkErrorCodes, loadErrorCodes, writeErrorCodes } from "./error-codes.mjs";
+import { readSource, ROOT, sourceFiles } from "./source-files.mjs";
 
-const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const NOTES_PATH = "docs/reference/environment-notes.json";
-const CODES_PATH = "docs/reference/error-codes.json";
 
-const TEST_PATH = /(?:\.test\.|\/tests?\/|tests\.rs$|_tests?\.rs$|\/benches\/|\.d\.ts$)/u;
-// Test, qualification and benchmark variables are not part of the user surface.
 const MAINTAINER_ONLY = /^SYTUI_(?:TEST|QUAL|BENCH)_/u;
 const NAME = String.raw`[A-Z][A-Z0-9_]+`;
 const ENV_READS = [
@@ -35,19 +33,6 @@ const ENV_LISTS = [
 
 const byCodePoint = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 
-function shipped(path) {
-  return !TEST_PATH.test(path) && /\.(?:ts|tsx|rs)$/u.test(path);
-}
-
-function sourceFiles() {
-  return execFileSync("git", ["ls-files", "packages/sytui/src", ":(glob)crates/*/src/**"], {
-    cwd: ROOT,
-    encoding: "utf8",
-  })
-    .split("\n")
-    .filter((path) => path !== "" && shipped(path));
-}
-
 /** Variables the shipped code reads, with the side(s) that read them. */
 export function scanEnvironment(files = sourceFiles(), read = readSource) {
   const found = new Map();
@@ -66,38 +51,6 @@ export function scanEnvironment(files = sourceFiles(), read = readSource) {
         for (const name of match[1].matchAll(/"([A-Z0-9_]+)"/gu)) add(name[1], path);
   }
   return found;
-}
-
-function readSource(path) {
-  return readFileSync(join(ROOT, path), "utf8");
-}
-
-/** `{code, area, file, message}` for every `SYTUI_*` code the shipped source names. */
-export function scanErrorCodes(environmentNames, files = sourceFiles(), read = readSource) {
-  const codes = new Map();
-  for (const path of files) {
-    const lines = read(path).split("\n");
-    for (const [index, line] of lines.entries()) {
-      for (const match of line.matchAll(/"(SYTUI_[A-Z0-9_]+)"/gu)) {
-        const code = match[1];
-        if (environmentNames.has(code) || codes.has(code)) continue;
-        const window = lines
-          .slice(index, index + 8)
-          .join(" ")
-          .replace(match[0], "");
-        const text = (pattern) => pattern.exec(window)?.[1] ?? "";
-        codes.set(code, {
-          code,
-          area: code.split("_")[1],
-          file: path,
-          message:
-            text(/\b(?:received|message)\s*:\s*"([^"\n]+)"/u) || text(/"([^"\n]{12,}\s[^"\n]*)"/u),
-          remedy: text(/\bremedy\s*:\s*"([^"\n]+)"/u),
-        });
-      }
-    }
-  }
-  return [...codes.values()].toSorted((a, b) => a.code.localeCompare(b.code));
 }
 
 export function loadNotes() {
@@ -175,22 +128,16 @@ export function renderErrorCodes(codes, explanations) {
 
 function main(mode) {
   const notes = loadNotes();
-  const found = scanEnvironment();
-  const table = environmentTable(notes, found);
-  const problems = [...table.problems];
-  const codes = scanErrorCodes(new Set(Object.keys(notes.variables)));
-  for (const code of Object.keys(notes.errorExplanations))
-    if (!codes.some((entry) => entry.code === code))
-      problems.push(`${NOTES_PATH} explains ${code}, which the source no longer names`);
-  const generated = `${JSON.stringify(codes, null, 2)}\n`;
-  if (mode === "--write") writeFileSync(join(ROOT, CODES_PATH), generated);
-  else if (readFileSync(join(ROOT, CODES_PATH), "utf8") !== generated)
-    problems.push(`${CODES_PATH} is out of date; run npm run docs:reference:write`);
+  const table = environmentTable(notes, scanEnvironment());
+  if (mode === "--write") writeErrorCodes(notes);
+  const problems = [...table.problems, ...checkErrorCodes(notes)];
   if (problems.length > 0) {
     console.error(problems.join("\n"));
     process.exit(1);
   }
-  console.log(`reference ok: ${table.rows.length} variables, ${codes.length} error codes`);
+  console.log(
+    `reference ok: ${table.rows.length} variables, ${loadErrorCodes().length} error codes`,
+  );
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href)
