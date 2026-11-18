@@ -97,11 +97,13 @@ describe("Sheet", () => {
   it("is a modal: focus goes in, the page is inert, Escape and the close slot return focus", async () => {
     const log: string[] = [];
     const view = await mount(page("right", {}, log), SIZE);
+    // The scrim takes the page's text out of the frame, so it is found before the sheet opens.
+    const underlay = view.getByText("underlay");
     await view.user.keyboard("{Tab}");
     expect(getFocused()?.id).toBe("open");
     await view.user.keyboard("{Enter}");
     expect(getFocused()?.id).toBe("inner");
-    await view.user.press(view.getByText("underlay"));
+    await view.user.press(underlay);
     expect(log).toEqual([]);
     await view.user.keyboard("{Escape}");
     await vi.waitFor(() => expect(view.queryByText("Close")).toBeNull());

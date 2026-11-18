@@ -132,6 +132,12 @@ function WithPopover(): ReactElement {
   );
 }
 
+const footerBody = (refs: Refs): ReactNode[] => [
+  h(Heading, { key: "title", slot: "title" }, "Title"),
+  h("text", { key: "text", ref: refTo(refs, "text") }, "Unsaved changes will be lost."),
+  h(Button, { key: "close", slot: "close", ref: refTo(refs, "close") }, "Keep editing"),
+];
+
 const open = (view: Mounted): Promise<void> => view.user.press(view.getByText("open"));
 const focusedId = (): string | undefined => getFocused()?.id ?? undefined;
 
@@ -161,6 +167,28 @@ describe("Modal and Dialog", () => {
       await open(view);
       const dialog = rect(refs, "dialog");
       expect(Math.abs(dialog.row + dialog.height / 2 - SIZE.rows / 2)).toBeLessThanOrEqual(1);
+    });
+  });
+
+  describe("footer", () => {
+    it("separates the description from a small close button that does not stretch", async () => {
+      const refs: Refs = {};
+      const view = await mount(page({ refs, body: footerBody(refs) }), SIZE);
+      await open(view);
+      const text = rect(refs, "text");
+      const close = rect(refs, "close");
+      expect(close.row).toBeGreaterThan(text.row + text.height);
+      expect(close.height).toBe(1);
+      expect(close.width).toBeLessThan("Keep editing".length + 6);
+    });
+  });
+
+  describe("scrim", () => {
+    it("dims the page behind the modal", async () => {
+      const view = await mount(page(), { ...SIZE, painted: true });
+      const before = view.cellAt(0, 1).background;
+      await open(view);
+      expect(view.cellAt(0, 1).background).not.toEqual(before);
     });
   });
 
@@ -282,8 +310,10 @@ describe("Modal and Dialog", () => {
     it("ignores presses on the page and keeps Tab inside", async () => {
       const log: string[] = [];
       const view = await mount(page({ log }), SIZE);
+      // The scrim takes the page's text out of the frame, so it is found before the modal opens.
+      const underlay = view.getByText("underlay");
       await open(view);
-      await view.user.press(view.getByText("underlay"));
+      await view.user.press(underlay);
       expect(log).toEqual([]);
       for (let index = 0; index < 20; index += 1) {
         await view.user.keyboard("{Tab}");
@@ -368,13 +398,14 @@ describe("Modal and Dialog", () => {
     it("keeps Tab inside the top modal and the underlays inert", async () => {
       const log: string[] = [];
       const view = await mount(h(Nested, { log }), SIZE);
+      const underlay = view.getByText("underlay");
       await view.user.press(view.getByText("outer"));
       await view.user.press(view.getByText("inner"));
       for (let index = 0; index < 12; index += 1) {
         await view.user.keyboard("{Tab}");
         expect(["i1", "i2"]).toContain(focusedId());
       }
-      await view.user.press(view.getByText("underlay"));
+      await view.user.press(underlay);
       expect(log).toEqual([]);
     });
 

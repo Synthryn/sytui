@@ -106,6 +106,8 @@ describe("pointer wheel while a modal dialog is open", () => {
     await user.scroll(getByText("in01"), 2);
     expect(queryByText("in01")).toBeNull();
     getByText("in04");
+    // The scrim hides the list's labels while the dialog is open: read it once the dialog is gone.
+    await user.keyboard("{Escape}");
     expect(firstRow(mounted)).toBe("row00");
   });
 });

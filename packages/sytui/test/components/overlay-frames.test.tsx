@@ -18,6 +18,7 @@ import { mount, unmountAll, type Mounted } from "./support.ts";
 import { FAKE_CLOCK } from "../support/fake-clock.ts";
 
 const SIZE = { columns: 60, rows: 16 };
+const SHEET_EXIT_MS = 200;
 
 const options = (): ReactElement[] =>
   ["Apple", "Banana"].map((name) => h(ListBoxItem, { id: name.toLowerCase(), key: name }, name));
@@ -113,7 +114,12 @@ describe("overlay presentation", () => {
       });
       await view.user.keyboard("{Tab}");
       expect(await frames(view, () => view.user.keyboard(key))).toBe(1);
-      expect(await frames(view, () => view.user.keyboard("{Escape}"))).toBe(1);
+      // A sheet keeps its frame until its exit transition ends, so the close frame is the last one.
+      const closed = await frames(view, async () => {
+        await view.user.keyboard("{Escape}");
+        await new Promise((resolve) => setTimeout(resolve, SHEET_EXIT_MS * 2));
+      });
+      expect(closed).toBe(1);
     },
   );
 
