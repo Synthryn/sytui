@@ -1,3 +1,4 @@
+import { unreachable } from "../runtime/unreachable.ts";
 import { SliceMutationError } from "./mutation-slice-error.ts";
 
 export const SLICE_MAX_STYLE_PARAMETER_SLOTS = 64;
@@ -137,6 +138,8 @@ export function styleParameterValueTextBytes(value: SliceStyleParameterValue): n
     case "length":
     case "color":
       return 0;
+    default:
+      return unreachable(value);
   }
 }
 

@@ -1,3 +1,4 @@
+import { unreachable } from "../runtime/unreachable.ts";
 /** Small CSS selector parser: just enough structure for specificity and condition mapping. */
 export type Simple =
   | { t: "class" | "id" | "type"; name: string }
@@ -246,6 +247,8 @@ function simpleSpecificity(s: Simple): Specificity {
       }
       return [0, 1, 0];
     }
+    default:
+      return unreachable(s);
   }
 }
 

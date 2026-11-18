@@ -1,3 +1,4 @@
+import { unreachable } from "./runtime/unreachable.ts";
 import { observeRejection } from "./runtime/promise-observation.ts";
 import type {
   InputInteractionReceipt,
@@ -674,6 +675,8 @@ function nativeReadEvent(event: SemanticEvent, routeGeneration: string): InputEv
     case "diagnostic":
     case "lifecycle":
       return null;
+    default:
+      return unreachable(event);
   }
 }
 

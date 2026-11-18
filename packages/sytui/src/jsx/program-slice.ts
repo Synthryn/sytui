@@ -1,3 +1,4 @@
+import { unreachable } from "../runtime/unreachable.ts";
 import { NATIVE_WIRE_MUTATION_TAGS } from "../spec/index.ts";
 import { SliceMutationError } from "./mutation-slice-error.ts";
 import type { SliceHandle, SliceMutation } from "./mutation-slice.ts";
@@ -191,6 +192,8 @@ export function encodeProgramOperation(operation: ProgramMutation): Uint8Array {
       u32(new DataView(bytes.buffer), 1, operation.scopeId);
       return bytes;
     }
+    default:
+      return unreachable(operation);
   }
 }
 

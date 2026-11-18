@@ -1,3 +1,4 @@
+import { unreachable } from "../runtime/unreachable.ts";
 import {
   ControllerBase,
   ControllerInputError,
@@ -682,6 +683,8 @@ function mergePart(
       };
     case "tool-hint":
       return { ...base, kind: "tool-hint", hint: patch.hint ?? current.hint };
+    default:
+      return unreachable(current);
   }
 }
 

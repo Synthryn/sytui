@@ -1,3 +1,4 @@
+import { unreachable } from "./runtime/unreachable.ts";
 import type { SytuiApp, SytuiInteractionReceipt, SytuiStepReceipt } from "./index.ts";
 import { adaptInputTextCompositionFields } from "./receipt-composition-boundary.ts";
 import { adaptKeyboardUnhandledReason } from "./receipt-keyboard-boundary.ts";
@@ -205,6 +206,8 @@ export function adaptInputEvent(value: unknown): PublicInputEvent {
       return Object.freeze({ routeGeneration, type });
     case "error":
       return adaptInputErrorEvent(event, routeGeneration);
+    default:
+      return unreachable(type);
   }
 }
 

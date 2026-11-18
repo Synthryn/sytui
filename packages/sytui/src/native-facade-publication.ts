@@ -193,7 +193,7 @@ export async function stageAcknowledgedNativeRender(
   pending: NativeFacadePendingCommit | undefined,
   applied: NativeAppliedCommit,
 ): Promise<NativeRenderLayoutDecision | undefined> {
-  if (interaction === undefined || pending?.artifacts === undefined) return;
+  if (interaction === undefined || pending?.artifacts === undefined) return undefined;
   try {
     return await stageNativeRenderLayout(
       interaction,

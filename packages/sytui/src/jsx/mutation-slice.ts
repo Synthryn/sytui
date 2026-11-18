@@ -1,3 +1,4 @@
+import { unreachable } from "../runtime/unreachable.ts";
 import {
   encodeAuthoringOperation,
   readAuthoringOperation,
@@ -401,6 +402,8 @@ function operationTextBytes(operation: SliceMutation): number {
     case "insert-before":
     case "remove":
       return 0;
+    default:
+      return unreachable(operation);
   }
 }
 

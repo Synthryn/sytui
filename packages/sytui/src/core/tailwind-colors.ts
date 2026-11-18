@@ -1,3 +1,4 @@
+import { unreachable } from "../runtime/unreachable.ts";
 /**
  * Tailwind CSS v4's built-in color tokens and the bounded color-value parser
  * used by the style authoring layer. Values mirror the official theme:
@@ -727,6 +728,8 @@ export function tailwindColorToTerminalLiteral(color: TailwindColorIntent): stri
     case "rgb":
     case "variable":
       return null;
+    default:
+      return unreachable(color);
   }
 }
 

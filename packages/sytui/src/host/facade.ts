@@ -1,3 +1,4 @@
+import { unreachable } from "../runtime/unreachable.ts";
 import { fireAndReport } from "../runtime/promise-observation.ts";
 import { waitForScheduledTerminalAppRender } from "./app-render-publication.ts";
 import { assertInteractionQueueWait, isInteractionOperationOwner } from "./interaction-handlers.ts";
@@ -811,6 +812,8 @@ function colorDepthRank(depth: NonNullable<StyleEnvironment["colorDepth"]>): num
       return 2;
     case "truecolor":
       return 3;
+    default:
+      return unreachable(depth);
   }
 }
 

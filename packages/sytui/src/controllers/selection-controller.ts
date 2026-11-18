@@ -1,3 +1,4 @@
+import { unreachable } from "../runtime/unreachable.ts";
 import {
   ControllerBase,
   ControllerInputError,
@@ -346,6 +347,8 @@ export class SelectionController extends ControllerBase<SelectionSnapshot> {
       case "first":
       case "last":
         return this.dispatchNavigation(previous, command.value);
+      default:
+        return unreachable(command.value);
     }
   }
 

@@ -1,3 +1,4 @@
+import { unreachable } from "./runtime/unreachable.ts";
 import type { NativeSessionHandle } from "./host/index.ts";
 import type {
   SytuiCapabilityContactPolicy,
@@ -311,6 +312,8 @@ function publicSource(source: CapabilityLedgerRecordLike["source"]): SytuiCapabi
     case "identity":
     case "fallback":
       return "environment";
+    default:
+      return unreachable(source);
   }
 }
 

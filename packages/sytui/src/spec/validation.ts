@@ -1,3 +1,4 @@
+import { unreachable } from "../runtime/unreachable.ts";
 import {
   contractErrorContext,
   contractFailure,
@@ -94,6 +95,8 @@ function validateCrossReferences(
     case "RouteEvidence":
     case "TaskOutcome":
       return null;
+    default:
+      return unreachable(schemaId);
   }
 }
 
@@ -187,5 +190,7 @@ function schemaContractId(schemaId: ContractSchemaId): string {
     case "SceneSnapshot":
     case "TaskOutcome":
       return "sytui.core";
+    default:
+      return unreachable(schemaId);
   }
 }

@@ -1,3 +1,4 @@
+import { unreachable } from "../runtime/unreachable.ts";
 import type { ContractErrorCode } from "./errors.ts";
 import type { JsonObject, JsonValue } from "./json.ts";
 import type { JsonSchemaNode } from "./schema-documents.ts";
@@ -108,6 +109,8 @@ export function matchesType(type: NonNullable<JsonSchemaNode["type"]>, value: Js
       return asJsonObject(value) !== null;
     case "string":
       return typeof value === "string";
+    default:
+      return unreachable(type);
   }
 }
 

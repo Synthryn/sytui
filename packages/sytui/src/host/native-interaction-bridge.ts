@@ -1,3 +1,4 @@
+import { unreachable } from "../runtime/unreachable.ts";
 import { startTimer, type Timer } from "../runtime/timers.ts";
 import { observeRejection } from "../runtime/promise-observation.ts";
 import {
@@ -840,6 +841,8 @@ function nativeEventTarget(event: SemanticEvent): SemanticEventTarget | null {
     case "resize":
     case "lifecycle":
       return null;
+    default:
+      return unreachable(event);
   }
 }
 

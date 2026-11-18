@@ -1,3 +1,4 @@
+import { unreachable } from "../runtime/unreachable.ts";
 import {
   isContractIdentifier,
   type CapabilityEvidenceRecord,
@@ -395,6 +396,8 @@ function evidenceRank(observation: StoredObservation): number {
       return 300;
     case "identity":
       return 0;
+    default:
+      return unreachable(observation);
   }
 }
 
@@ -417,6 +420,8 @@ function contractSource(
     case "identity":
     case "fallback":
       return "environment";
+    default:
+      return unreachable(source);
   }
 }
 

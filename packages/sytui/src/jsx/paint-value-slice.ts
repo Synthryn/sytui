@@ -1,3 +1,4 @@
+import { unreachable } from "../runtime/unreachable.ts";
 import { SliceMutationError } from "./mutation-slice-error.ts";
 
 type SlicePaintColor =
@@ -132,6 +133,8 @@ function writeColor(bytes: Uint8Array, offset: number, value: SlicePaintColor): 
     case "rgba":
       bytes.set([3, value.red, value.green, value.blue, value.alpha], offset);
       return offset + 5;
+    default:
+      return unreachable(value);
   }
 }
 

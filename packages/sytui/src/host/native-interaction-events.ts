@@ -1,3 +1,4 @@
+import { unreachable } from "../runtime/unreachable.ts";
 import type { InteractionError, InteractionResult } from "../core/interaction-shared.ts";
 import type { InputInteractionReceipt } from "./interaction-host.ts";
 import type {
@@ -149,6 +150,8 @@ export function nativeInputEvent(event: SemanticEvent, routeGeneration: string):
         payload: event.detail ?? "",
         routeGeneration,
       } satisfies InputReplyEvent);
+    default:
+      return unreachable(event);
   }
 }
 

@@ -1,3 +1,4 @@
+import { unreachable } from "../runtime/unreachable.ts";
 import {
   ControllerInputError,
   describeCause,
@@ -236,6 +237,8 @@ export class TableController extends TableControllerCore {
         return this.scrollDispatch(operation);
       case "scroll-to":
         return this.scrollToDispatch(operation);
+      default:
+        return unreachable(operation);
     }
   }
 

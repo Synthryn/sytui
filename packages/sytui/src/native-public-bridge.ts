@@ -638,13 +638,13 @@ export function attachPublicNativeApp<State>(options: PublicNativeAppOptions<Sta
     const first = renderedBackend === null;
     renderedBackend = backend;
     renderedReuploads = reuploads;
-    if (first && backend === "cell") return;
-    if (backendRepaint !== null) return;
+    if (first && backend === "cell") return undefined;
+    if (backendRepaint !== null) return undefined;
     backendRepaint = bridge
       .whenIdle()
       .then(async () => {
-        if (bridge.disposed || bridge.session !== session) return;
-        if (options.assembled.app.snapshot.state !== "active") return;
+        if (bridge.disposed || bridge.session !== session) return undefined;
+        if (options.assembled.app.snapshot.state !== "active") return undefined;
         bridge.forceNativeFullFrameAfterNextRoot();
         await options.assembled.app.invalidate();
         return undefined;
@@ -672,10 +672,10 @@ export function attachPublicNativeApp<State>(options: PublicNativeAppOptions<Sta
         session === null ||
         assembled.app.snapshot.state !== "active"
       )
-        return;
+        return undefined;
       const witness = assembled.capabilities.snapshot;
       const key = JSON.stringify([witness.route, witness.routeGeneration, witness.epoch]);
-      if (pendingRefreshes.has(key)) return;
+      if (pendingRefreshes.has(key)) return undefined;
       const refresh = bridge
         .whenIdle()
         .then(async () => {
@@ -688,7 +688,7 @@ export function attachPublicNativeApp<State>(options: PublicNativeAppOptions<Sta
             current.routeGeneration !== witness.routeGeneration ||
             current.epoch !== witness.epoch
           )
-            return;
+            return undefined;
           const before = assembled.app.styleEnvironment;
           updatePublicNativeStyleEnvironment(session, assembled, bridge);
           const after = assembled.app.styleEnvironment;

@@ -1,4 +1,5 @@
 /** Maps official Tailwind selectors and at-rules onto the frozen record condition AST. */
+import { unreachable } from "../runtime/unreachable.ts";
 import type { Condition, MediaFeature, STATES } from "./contract.ts";
 import {
   complexSpecificity,
@@ -141,6 +142,8 @@ function simpleConditions(s: Simple, owner: string): Condition[] {
       }
       return unsupported(`:${s.name}`);
     }
+    default:
+      return unreachable(s);
   }
 }
 

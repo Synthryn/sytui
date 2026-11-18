@@ -1,3 +1,4 @@
+import { unreachable } from "./runtime/unreachable.ts";
 /** A rectangle in terminal cells. */
 export interface PlacementRect {
   readonly column: number;
@@ -86,6 +87,8 @@ function room(
       return viewport.columns - padding - (trigger.column + trigger.width + offset);
     case "left":
       return trigger.column - offset - padding;
+    default:
+      return unreachable(side);
   }
 }
 
@@ -104,6 +107,8 @@ function mainOrigin(
       return trigger.column + trigger.width + offset;
     case "left":
       return trigger.column - size.width - offset;
+    default:
+      return unreachable(side);
   }
 }
 

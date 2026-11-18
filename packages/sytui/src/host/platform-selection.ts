@@ -1,3 +1,4 @@
+import { unreachable } from "../runtime/unreachable.ts";
 import type { RouteEvidence } from "../spec/index.ts";
 
 import type {
@@ -602,6 +603,8 @@ function routeHop(route: PlatformRouteHint | undefined): Readonly<{
       return { kind: "zellij", name: "zellij" };
     case "pipe":
       return { kind: "terminal", name: "pipe" };
+    default:
+      return unreachable(route);
   }
 }
 

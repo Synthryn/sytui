@@ -62,7 +62,9 @@ function flag(value: unknown): boolean | undefined {
 
 /** `semantics.state.disabled`, the input-style spelling of a disabled control. */
 function semanticDisabled(semantics: unknown): unknown {
-  if (typeof semantics !== "object" || semantics === null || !("state" in semantics)) return;
+  if (typeof semantics !== "object" || semantics === null || !("state" in semantics)) {
+    return undefined;
+  }
   const { state } = semantics;
   return typeof state === "object" && state !== null && "disabled" in state
     ? state.disabled
