@@ -140,14 +140,6 @@ pub(super) fn validate_utility_inventory(catalog: &StyleCatalog) -> Result<(), S
                 ));
             }
             let Some(entry) = catalog.get_by_name(STYLE_CORE_NAMESPACE, property) else {
-                // Registries before 0.5 predate the rich value schemas, so their
-                // utilities cannot reference the rich paint properties.
-                if catalog.registry_revision().major() == 0
-                    && catalog.registry_revision().minor() < 5
-                    && matches!(*property, "background-gradient" | "box-shadow")
-                {
-                    continue;
-                }
                 return Err(StyleRegistryError::new_for_catalog(
                     "style utility contract property is absent from the catalog",
                 ));

@@ -264,11 +264,15 @@ fn extension_ranges_require_the_same_stable_owner() {
 }
 
 #[test]
-fn version_compatibility_is_minor_forward_only() {
-    let supported = StyleRegistry::new(Revision::new(0, 2), [], []).expect("registry");
-    assert!(supported.supports_revision(Revision::new(0, 1)));
-    assert!(!supported.supports_revision(Revision::new(0, 3)));
-    assert!(!supported.supports_revision(Revision::new(1, 0)));
+fn only_the_current_revision_is_accepted() {
+    let current = StyleRegistry::default();
+    let revision = current.revision();
+    current.require_revision(revision).expect("current revision");
+    for other in [Revision::new(0, revision.minor() - 1), Revision::new(0, revision.minor() + 1)] {
+        current.require_revision(other).unwrap_err();
+        StyleRegistry::new(other, [], []).unwrap_err();
+    }
+    current.require_revision(Revision::new(1, revision.minor())).unwrap_err();
 }
 
 #[test]

@@ -11,8 +11,8 @@ use super::model::{
 use super::validation::{coordinate, delta, usize_from_u32, validate_events};
 use crate::{
     BoundedText, CURRENT_PROTOCOL_REVISION, CallbackToken, CodecError, EventSequence, HostHandle,
-    LimitKind, Limits, MAX_RECORDS, PointerId, ProtocolError, ProtocolRevision, Revision,
-    SessionId, ValueError, ValueKind,
+    LimitKind, Limits, MAX_RECORDS, PointerId, ProtocolError, Revision, SessionId, ValueError,
+    ValueKind,
 };
 
 impl EventBatch {
@@ -82,7 +82,7 @@ impl EventBatch {
         let mut diagnostic_bytes = 0_usize;
         for _ in 0..count {
             let (_tag, event_text, event_diagnostic) =
-                scan_event(bytes, &mut scan_cursor, limits.max_text_bytes(), revision)?;
+                scan_event(bytes, &mut scan_cursor, limits.max_text_bytes())?;
             text_bytes = text_bytes.checked_add(event_text).ok_or(CodecError::LengthOverflow)?;
             diagnostic_bytes =
                 diagnostic_bytes.checked_add(event_diagnostic).ok_or(CodecError::LengthOverflow)?;
@@ -113,7 +113,7 @@ impl EventBatch {
 
         let mut events = Vec::with_capacity(count);
         for _ in 0..count {
-            events.push(decode_event(bytes, &mut cursor, limits.max_text_bytes(), revision)?);
+            events.push(decode_event(bytes, &mut cursor, limits.max_text_bytes())?);
         }
         validate_events(revision, &events, limits)?;
         Ok(Self { revision, events })
@@ -124,7 +124,6 @@ fn decode_event(
     bytes: &[u8],
     cursor: &mut usize,
     maximum_text_bytes: u32,
-    revision: ProtocolRevision,
 ) -> Result<SemanticEvent, ProtocolError> {
     let tag = take(bytes, cursor, 1)?[0];
     let sequence = EventSequence::new(read_u64(bytes, cursor)?)?;
@@ -135,7 +134,7 @@ fn decode_event(
             token: read_optional_token(bytes, cursor, tag)?,
             key: read_text(bytes, cursor, maximum_text_bytes)?,
             text: read_optional_text(bytes, cursor, maximum_text_bytes, tag)?,
-            modifiers: Modifiers::new_for_revision(read_u16(bytes, cursor)?, revision)?,
+            modifiers: Modifiers::new(read_u16(bytes, cursor)?)?,
             phase: KeyPhase::from_tag(take(bytes, cursor, 1)?[0])?,
         }),
         EVENT_TAG_POINTER => Ok(SemanticEvent::Pointer {
@@ -148,7 +147,7 @@ fn decode_event(
             row: read_i32(bytes, cursor)?,
             delta_column: read_i32(bytes, cursor)?,
             delta_row: read_i32(bytes, cursor)?,
-            modifiers: Modifiers::new_for_revision(read_u16(bytes, cursor)?, revision)?,
+            modifiers: Modifiers::new(read_u16(bytes, cursor)?)?,
         }),
         EVENT_TAG_RESIZE => Ok(SemanticEvent::Resize {
             sequence,
@@ -189,7 +188,6 @@ fn scan_event(
     bytes: &[u8],
     cursor: &mut usize,
     maximum_text_bytes: u32,
-    revision: ProtocolRevision,
 ) -> Result<(u8, usize, usize), ProtocolError> {
     let tag = take(bytes, cursor, 1)?[0];
     let sequence = EventSequence::new(read_u64(bytes, cursor)?)?;
@@ -202,7 +200,7 @@ fn scan_event(
                 return Err(ValueError::Empty { kind: ValueKind::Text }.into());
             }
             let optional_text = scan_optional_text(bytes, cursor, maximum_text_bytes, tag)?;
-            Modifiers::new_for_revision(read_u16(bytes, cursor)?, revision)?;
+            Modifiers::new(read_u16(bytes, cursor)?)?;
             KeyPhase::from_tag(take(bytes, cursor, 1)?[0])?;
             (key_bytes.checked_add(optional_text).ok_or(CodecError::LengthOverflow)?, 0)
         }
@@ -215,7 +213,7 @@ fn scan_event(
             coordinate(read_i32(bytes, cursor)?)?;
             delta(read_i32(bytes, cursor)?)?;
             delta(read_i32(bytes, cursor)?)?;
-            Modifiers::new_for_revision(read_u16(bytes, cursor)?, revision)?;
+            Modifiers::new(read_u16(bytes, cursor)?)?;
             (0, 0)
         }
         EVENT_TAG_RESIZE => {

@@ -38,19 +38,13 @@ impl Revision {
         self.minor
     }
 
-    /// Whether this supported revision can consume `required`.
-    #[must_use]
-    pub const fn is_compatible_with(self, required: Self) -> bool {
-        self.major == required.major && self.minor >= required.minor
-    }
-
-    /// Return an error when this supported revision cannot consume `required`.
+    /// Return an error unless `required` is exactly this supported revision.
     ///
     /// # Errors
     ///
-    /// Returns an error when the major revision differs or the minor revision is too new.
+    /// Returns an error when `required` differs from this revision in major or minor.
     pub const fn require_compatible(self, required: Self) -> Result<(), RevisionError> {
-        if self.is_compatible_with(required) {
+        if self.major == required.major && self.minor == required.minor {
             Ok(())
         } else {
             Err(RevisionError::Incompatible { supported: self, requested: required })

@@ -4,8 +4,8 @@ use alloc::vec::Vec;
 
 use super::validation::validate_events;
 use crate::{
-    BoundedText, CURRENT_PROTOCOL_REVISION, CallbackToken, CodecError, EventSequence, HostHandle,
-    Limits, PointerId, ProtocolError, ProtocolRevision, Revision, SessionId, ValueError, ValueKind,
+    BoundedText, CallbackToken, CodecError, EventSequence, HostHandle, Limits, PointerId,
+    ProtocolError, ProtocolRevision, Revision, SessionId, ValueError, ValueKind,
 };
 
 /// Magic bytes reserved for a semantic event batch.
@@ -214,8 +214,8 @@ impl Modifiers {
     pub const SUPER: u16 = 1 << 4;
     /// The Kitty hyper modifier.
     pub const HYPER: u16 = 1 << 5;
-    const XTERM_KNOWN: u16 = Self::SHIFT | Self::ALT | Self::CONTROL | Self::META;
-    const KNOWN: u16 = Self::XTERM_KNOWN | Self::SUPER | Self::HYPER;
+    const KNOWN: u16 =
+        Self::SHIFT | Self::ALT | Self::CONTROL | Self::META | Self::SUPER | Self::HYPER;
 
     /// Return a set with no modifier held.
     #[must_use]
@@ -223,30 +223,13 @@ impl Modifiers {
         Self(0)
     }
 
-    /// Construct a modifier set from validated current-protocol bits.
+    /// Construct a modifier set from validated bits.
     ///
     /// # Errors
     ///
     /// Returns an error when `bits` contains an unknown modifier.
     pub fn new(bits: u16) -> Result<Self, ProtocolError> {
-        Self::new_for_revision(bits, CURRENT_PROTOCOL_REVISION)
-    }
-
-    /// Construct a modifier set using the mask defined by `revision`.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when `bits` contains a modifier unavailable in the
-    /// requested protocol revision.
-    pub fn new_for_revision(bits: u16, revision: ProtocolRevision) -> Result<Self, ProtocolError> {
-        CURRENT_PROTOCOL_REVISION.require_compatible(revision)?;
-        let known =
-            if revision.major() == CURRENT_PROTOCOL_REVISION.major() && revision.minor() >= 5 {
-                Self::KNOWN
-            } else {
-                Self::XTERM_KNOWN
-            };
-        if bits & !known != 0 {
+        if bits & !Self::KNOWN != 0 {
             return Err(ValueError::OutOfRange {
                 kind: ValueKind::Modifiers,
                 actual: i64::from(bits),

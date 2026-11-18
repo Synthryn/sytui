@@ -106,14 +106,14 @@ fn event_codec_rejects_every_truncated_prefix() {
 #[test]
 fn event_codec_checks_little_endian_header_and_sequence() {
     let encoded = EventBatch::new(
-        Revision::new(0, 5),
+        CURRENT_PROTOCOL_REVISION,
         vec![SemanticEvent::Resize { sequence: sequence(0x0102), columns: 0x0304, rows: 0x0506 }],
     )
     .expect("batch")
     .encode()
     .expect("encode");
 
-    assert_eq!(&encoded[4..10], &[0, 0, 5, 0, 1, 0]);
+    assert_eq!(&encoded[4..10], &[0, 0, 7, 0, 1, 0]);
     assert_eq!(encoded[10], EVENT_TAG_RESIZE);
     assert_eq!(&encoded[11..19], &0x0102_u64.to_le_bytes());
     assert_eq!(&encoded[19..21], &0x0304_u16.to_le_bytes());
@@ -126,7 +126,7 @@ fn event_codec_rejects_unknown_tags_lengths_and_revisions() {
     let mut unknown = vec![0; EVENT_HEADER_BYTES + 1 + core::mem::size_of::<u64>()];
     unknown[..EVENT_MAGIC.len()].copy_from_slice(&EVENT_MAGIC);
     unknown[4..6].copy_from_slice(&0_u16.to_le_bytes());
-    unknown[6..8].copy_from_slice(&1_u16.to_le_bytes());
+    unknown[6..8].copy_from_slice(&CURRENT_PROTOCOL_REVISION.minor().to_le_bytes());
     unknown[8..10].copy_from_slice(&1_u16.to_le_bytes());
     unknown[10] = 0xff;
     unknown[11..19].copy_from_slice(&1_u64.to_le_bytes());
@@ -138,7 +138,7 @@ fn event_codec_rejects_unknown_tags_lengths_and_revisions() {
     let mut huge_text = vec![0; EVENT_HEADER_BYTES + 1 + 8 + 1 + 1 + 4];
     huge_text[..EVENT_MAGIC.len()].copy_from_slice(&EVENT_MAGIC);
     huge_text[4..6].copy_from_slice(&0_u16.to_le_bytes());
-    huge_text[6..8].copy_from_slice(&1_u16.to_le_bytes());
+    huge_text[6..8].copy_from_slice(&CURRENT_PROTOCOL_REVISION.minor().to_le_bytes());
     huge_text[8..10].copy_from_slice(&1_u16.to_le_bytes());
     huge_text[10] = EVENT_TAG_KEY;
     huge_text[11..19].copy_from_slice(&1_u64.to_le_bytes());
@@ -238,11 +238,8 @@ fn modifiers_reject_unknown_bits() {
 }
 
 #[test]
-fn extended_modifier_bits_follow_event_protocol_revision() {
+fn extended_modifier_bits_are_current_revision_only() {
     let modifiers = Modifiers::new(Modifiers::SUPER | Modifiers::HYPER).expect("modifiers");
-    Modifiers::new_for_revision(modifiers.bits(), Revision::new(0, 4)).unwrap_err();
-    Modifiers::new_for_revision(modifiers.bits(), Revision::new(0, 5)).unwrap();
-
     let key = SemanticEvent::Key {
         sequence: sequence(1),
         target: None,
@@ -253,11 +250,11 @@ fn extended_modifier_bits_follow_event_protocol_revision() {
         phase: KeyPhase::Press,
     };
     EventBatch::new(Revision::new(0, 4), vec![key.clone()]).unwrap_err();
-    let current = EventBatch::new(Revision::new(0, 5), vec![key]).expect("current batch");
+    let current = EventBatch::new(CURRENT_PROTOCOL_REVISION, vec![key]).expect("current batch");
     let encoded = current.encode().expect("encode");
     assert_eq!(EventBatch::decode(&encoded).expect("decode"), current);
 
-    let mut legacy = encoded;
-    legacy[6..8].copy_from_slice(&4_u16.to_le_bytes());
-    EventBatch::decode(&legacy).unwrap_err();
+    let mut older = encoded;
+    older[6..8].copy_from_slice(&4_u16.to_le_bytes());
+    EventBatch::decode(&older).unwrap_err();
 }

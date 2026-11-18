@@ -468,7 +468,7 @@ fn check_rich_context_vector(vector: &BTreeMap<String, JsonValue>) {
     let mut expected =
         crate::StyleExtensionRegistry::new("plugin.palette", Revision::new(0, 3))
             .expect("registry");
-    expected.register_variant(variant.clone()).expect("rich context");
+    expected.register_variant(variant).expect("rich context");
     let bytes = decode_hex(manifest_string(vector, "hex"));
     assert_eq!(expected.canonical_bytes().expect("encoding"), bytes);
     assert_eq!(
@@ -478,9 +478,8 @@ fn check_rich_context_vector(vector: &BTreeMap<String, JsonValue>) {
     let mut old = bytes;
     old[6] = 2;
     crate::StyleExtensionRegistry::from_bytes(&old).unwrap_err();
-    let mut old = crate::StyleExtensionRegistry::new("plugin.palette", Revision::new(0, 2))
-        .expect("old registry");
-    assert!(old.register_variant(variant).is_err());
+    crate::StyleExtensionRegistry::new("plugin.palette", Revision::new(0, 2))
+        .expect_err("old registry");
 }
 
 #[test]
@@ -525,32 +524,17 @@ fn extension_manifest_matches_versioned_palette_and_rich_grammar() {
             check_rich_context_vector(vector);
             continue;
         }
-        let (revision, color) = match manifest_string(vector, "id") {
-            "legacy-alias" => (Revision::new(0, 1), None),
-            "ansi16-context" => (Revision::new(0, 2), Some(crate::StyleSemanticColor::Ansi16(12))),
-            "ansi256-context" => {
-                (Revision::new(0, 2), Some(crate::StyleSemanticColor::Ansi256(255)))
-            }
-            _ => panic!("unknown extension vector"),
-        };
-        let mut expected =
-            crate::StyleExtensionRegistry::new("plugin.palette", revision).expect("registry");
-        if let Some(color) = color {
-            expected
-                .register_variant(crate::StyleVariantDefinition::context(
-                    "palette",
-                    StylePropertyId::new(137).expect("color property"),
-                    StyleValue::SemanticColor(color),
-                ))
-                .expect("palette context");
-        } else {
-            expected
-                .register_utility(crate::StyleUtilityDefinition::alias("panel", "p-2"))
-                .expect("legacy alias");
-        }
+        assert!(
+            matches!(
+                manifest_string(vector, "id"),
+                "legacy-alias" | "ansi16-context" | "ansi256-context"
+            ),
+            "unknown extension vector"
+        );
         let bytes = decode_hex(manifest_string(vector, "hex"));
-        assert_eq!(expected.canonical_bytes().expect("encoding"), bytes);
-        assert_eq!(crate::StyleExtensionRegistry::from_bytes(&bytes).expect("decoding"), expected);
+        let error =
+            crate::StyleExtensionRegistry::from_bytes(&bytes).expect_err("historical revision");
+        assert_eq!(error.kind(), crate::StyleExtensionErrorKind::IncompatibleRevision);
     }
 }
 

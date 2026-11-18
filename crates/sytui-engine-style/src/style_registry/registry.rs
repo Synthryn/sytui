@@ -7,8 +7,7 @@ use sytui_protocol::Revision;
 use super::catalog::{
     CURRENT_STYLE_REGISTRY_REVISION, MAX_STYLE_EXTENSION_RANGES, MAX_STYLE_FRONTEND_METADATA_BYTES,
     MAX_STYLE_NAMESPACE_BYTES, MAX_STYLE_PROPERTY_NAME_BYTES, MAX_STYLE_REGISTRY_BYTES,
-    MAX_STYLE_REGISTRY_ENTRIES, STYLE_CORE_NAMESPACE, STYLE_REGISTRY_MAGIC, StyleCatalogAccess,
-    StyleCatalogDependency, StyleContextGeneration, StyleContextUnknownPolicy, StyleExtensionRange,
+    MAX_STYLE_REGISTRY_ENTRIES, STYLE_CORE_NAMESPACE, STYLE_REGISTRY_MAGIC, StyleExtensionRange,
     StylePropertyId, StyleRegistryError, StyleRegistryErrorKind,
 };
 use super::codec::{
@@ -25,7 +24,6 @@ use super::validation::{
     ranges_overlap, schema_frontend_size, string_size, value_frontend_size, value_size,
     value_type_size,
 };
-use super::values::{StyleValue, StyleValueType};
 
 /// Canonical collection of `StyleIR` property metadata.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -51,6 +49,9 @@ impl StyleRegistry {
         I: IntoIterator<Item = StyleRegistryEntry>,
         R: IntoIterator<Item = StyleExtensionRange>,
     {
+        CURRENT_STYLE_REGISTRY_REVISION
+            .require_compatible(revision)
+            .map_err(incompatible_revision)?;
         let entries = collect_bounded(
             entries,
             MAX_STYLE_REGISTRY_ENTRIES,
@@ -135,12 +136,6 @@ impl StyleRegistry {
                 format!("style property identifier {id} is not registered"),
             )
         })
-    }
-
-    /// Return whether this registry can consume a requested older revision.
-    #[must_use]
-    pub fn supports_revision(&self, required: Revision) -> bool {
-        self.revision.is_compatible_with(required)
     }
 
     /// Require this registry to support a requested revision.
@@ -239,26 +234,8 @@ impl StyleRegistry {
                     "core style properties must use the core namespace",
                 ));
             }
-            if self.revision.minor() < 5
-                && matches!(entry.value_type(), StyleValueType::Gradient | StyleValueType::Shadow)
-            {
-                return Err(invalid_encoding("rich values require registry revision 0.5"));
-            }
             entry.value_type().validate()?;
             entry.initial_value().validate_against(entry.value_type())?;
-            if self.revision.minor() < 4
-                && matches!(
-                    entry.initial_value(),
-                    StyleValue::SemanticColor(
-                        super::catalog::StyleSemanticColor::Ansi16(_)
-                            | super::catalog::StyleSemanticColor::Ansi256(_)
-                    )
-                )
-            {
-                return Err(invalid_encoding(
-                    "terminal palette colors require registry revision 0.4",
-                ));
-            }
             entry.validate_context()?;
         }
         for pair in self.extension_ranges.windows(2) {
@@ -326,21 +303,19 @@ impl StyleRegistry {
             write_value(&mut writer, entry.initial_value(), entry.value_type())?;
             writer.u8(inheritance_tag(entry.inheritance()));
             writer.u8(fallback_tag(entry.fallback()));
-            if self.revision.minor() >= 2 {
-                writer.u8(access_tag(entry.access()));
-                writer.u8(dependency_tag(entry.dependency()));
-                writer.u8(unknown_policy_tag(entry.unknown_policy()));
-                writer.u8(generation_tag(entry.generation()));
-            }
+            writer.u8(access_tag(entry.access()));
+            writer.u8(dependency_tag(entry.dependency()));
+            writer.u8(unknown_policy_tag(entry.unknown_policy()));
+            writer.u8(generation_tag(entry.generation()));
         }
         Ok(writer.finish())
     }
 
     /// Decode a canonical registry payload.
     ///
-    /// Older minor revisions are accepted. Future minor revisions and all
-    /// unknown major revisions fail closed. Header counts and aggregate
-    /// budgets are checked before collection allocation.
+    /// Only the current revision is accepted; every other revision fails
+    /// closed. Header counts and aggregate budgets are checked before
+    /// collection allocation.
     ///
     /// # Errors
     ///
@@ -365,7 +340,7 @@ impl StyleRegistry {
         if range_count > MAX_STYLE_EXTENSION_RANGES || entry_count > MAX_STYLE_REGISTRY_ENTRIES {
             return Err(limit_error("style registry header count exceeds its budget"));
         }
-        let context_bytes = if revision.minor() >= 2 { 16 } else { 12 };
+        let context_bytes = 16;
         let minimum = 14_usize
             .checked_add(
                 range_count
@@ -390,29 +365,15 @@ impl StyleRegistry {
             let namespace = reader.string(MAX_STYLE_NAMESPACE_BYTES)?;
             let name = reader.string(MAX_STYLE_PROPERTY_NAME_BYTES)?;
             let value_type = read_value_type(&mut reader)?;
-            if revision.minor() < 5
-                && matches!(value_type, StyleValueType::Gradient | StyleValueType::Shadow)
-            {
-                return Err(invalid_encoding("rich values require registry revision 0.5"));
-            }
             let initial_value = read_value(&mut reader, &value_type)?;
             let inheritance = inheritance_from_tag(reader.u8()?)?;
             let fallback = fallback_from_tag(reader.u8()?)?;
-            let (access, dependency, unknown_policy, generation) = if revision.minor() >= 2 {
-                (
-                    access_from_tag(reader.u8()?)?,
-                    dependency_from_tag(reader.u8()?)?,
-                    unknown_policy_from_tag(reader.u8()?)?,
-                    generation_from_tag(reader.u8()?)?,
-                )
-            } else {
-                (
-                    StyleCatalogAccess::Authorable,
-                    StyleCatalogDependency::None,
-                    StyleContextUnknownPolicy::NotApplicable,
-                    StyleContextGeneration::Static,
-                )
-            };
+            let (access, dependency, unknown_policy, generation) = (
+                access_from_tag(reader.u8()?)?,
+                dependency_from_tag(reader.u8()?)?,
+                unknown_policy_from_tag(reader.u8()?)?,
+                generation_from_tag(reader.u8()?)?,
+            );
             entries.push(
                 StyleRegistryEntry::new(
                     id,
@@ -460,20 +421,12 @@ impl StyleRegistry {
         );
         output.push_str("export type StyleLengthValue =\n  | { readonly kind: \"fixed\"; readonly value: number }\n  | { readonly kind: \"percent\"; readonly value: number }\n  | { readonly kind: \"auto\" }\n  | { readonly kind: \"flex\"; readonly grow: number; readonly shrink: number };\n");
         output.push_str("export type StyleValueType =\n  | { readonly kind: \"boolean\" }\n  | { readonly kind: \"integer\"; readonly min: string; readonly max: string }\n  | { readonly kind: \"fixed-point\"; readonly scale: number; readonly minRaw: string; readonly maxRaw: string }\n  | { readonly kind: \"fraction\"; readonly maxDenominator: string; readonly minNumerator: string; readonly maxNumerator: string }\n  | { readonly kind: \"length\"; readonly maxFixed: number; readonly maxPercent: number; readonly maxFlexWeight: number }\n  | { readonly kind: \"color\" }\n  | { readonly kind: \"semantic-color\" }\n");
-        if self.revision.minor() >= 5 {
-            output.push_str(
-                "  | { readonly kind: \"gradient\" }\n  | { readonly kind: \"shadow\" }\n",
-            );
-        }
+        output.push_str("  | { readonly kind: \"gradient\" }\n  | { readonly kind: \"shadow\" }\n");
         output.push_str("  | { readonly kind: \"text\"; readonly maxBytes: number }\n  | { readonly kind: \"bytes\"; readonly maxBytes: number }\n  | { readonly kind: \"enum\"; readonly values: readonly string[] };\n");
         output.push_str("export type StyleSemanticColor = \"terminal-default\" | { readonly kind: \"token\"; readonly name: string } | { readonly kind: \"ansi16\" | \"ansi256\"; readonly index: number } | { readonly kind: \"rgba\"; readonly red: number; readonly green: number; readonly blue: number; readonly alpha: number };\n");
-        if self.revision.minor() >= 5 {
-            output.push_str("export interface StyleInitialGradient { readonly stops: readonly { readonly position: number; readonly color: StyleSemanticColor }[] }\nexport interface StyleInitialShadow { readonly offset: { readonly x: number; readonly y: number }; readonly blurRadius: number; readonly spread: number; readonly color: StyleSemanticColor }\n");
-        }
+        output.push_str("export interface StyleInitialGradient { readonly stops: readonly { readonly position: number; readonly color: StyleSemanticColor }[] }\nexport interface StyleInitialShadow { readonly offset: { readonly x: number; readonly y: number }; readonly blurRadius: number; readonly spread: number; readonly color: StyleSemanticColor }\n");
         output.push_str("export type StyleInitialValue =\n  | { readonly kind: \"boolean\"; readonly value: boolean }\n  | { readonly kind: \"integer\"; readonly value: string }\n  | { readonly kind: \"fixed-point\"; readonly raw: string; readonly scale: number }\n  | { readonly kind: \"fraction\"; readonly numerator: string; readonly denominator: string }\n  | { readonly kind: \"length\"; readonly value: StyleLengthValue }\n  | { readonly kind: \"color\"; readonly value: { readonly red: number; readonly green: number; readonly blue: number; readonly alpha: number } }\n  | { readonly kind: \"semantic-color\"; readonly value: StyleSemanticColor }\n");
-        if self.revision.minor() >= 5 {
-            output.push_str("  | { readonly kind: \"gradient\"; readonly value: StyleInitialGradient | null }\n  | { readonly kind: \"shadow\"; readonly value: StyleInitialShadow | null }\n");
-        }
+        output.push_str("  | { readonly kind: \"gradient\"; readonly value: StyleInitialGradient | null }\n  | { readonly kind: \"shadow\"; readonly value: StyleInitialShadow | null }\n");
         output.push_str("  | { readonly kind: \"text\"; readonly value: string }\n  | { readonly kind: \"bytes\"; readonly value: readonly number[] }\n  | { readonly kind: \"enum\"; readonly value: string };\n");
         output.push_str("export type StyleRegistryAccess = \"authorable\" | \"context-only\";\n");
         output.push_str("export type StyleRegistryDependency = \"none\" | \"state\" | \"viewport\" | \"container\" | \"capability\" | \"route\" | \"reduced-motion\";\n");
@@ -536,7 +489,7 @@ impl StyleRegistry {
             add_size(&mut size, 8 + string_size(entry.namespace())? + string_size(entry.name())?)?;
             add_size(&mut size, value_type_size(entry.value_type())?)?;
             add_size(&mut size, value_size(entry.initial_value(), entry.value_type())?)?;
-            add_size(&mut size, if self.revision.minor() >= 2 { 6 } else { 2 })?;
+            add_size(&mut size, 6)?;
         }
         if size > MAX_STYLE_REGISTRY_BYTES {
             return Err(limit_error("style registry payload exceeds its byte budget"));

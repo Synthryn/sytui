@@ -442,25 +442,15 @@ fn context_catalog(metadata: &[ContextMetadata], first: u32) -> sytui_engine::St
 }
 
 #[test]
-fn palette_revision_rejects_historical_extension_admission() {
-    let mut legacy =
-        StyleExtensionRegistry::new("plugin.palette", sytui_protocol::Revision::new(0, 1))
-            .expect("legacy registry");
-    let result = legacy.register_variant(StyleVariantDefinition::context(
-        "palette",
-        StylePropertyId::new(137).expect("color id"),
-        StyleValue::SemanticColor(sytui_engine::StyleSemanticColor::Ansi16(12)),
-    ));
-    assert!(result.is_err(), "extension0.1 accepted a new palette value");
-    assert_eq!(
-        result.expect_err("revision refusal").kind(),
-        StyleExtensionErrorKind::IncompatibleRevision
-    );
-    assert_eq!(legacy.variant_count(), 0);
-    legacy.register_utility(StyleUtilityDefinition::alias("panel", "p-2")).expect("legacy utility");
-    let bytes = legacy.canonical_bytes().expect("legacy encoding");
-    assert_eq!(&bytes[4..8], &[0, 0, 1, 0]);
-    assert_eq!(StyleExtensionRegistry::from_bytes(&bytes).expect("legacy decode"), legacy);
+fn historical_extension_revisions_are_refused_at_construction() {
+    for minor in [0, 1, 2] {
+        let result =
+            StyleExtensionRegistry::new("plugin.palette", sytui_protocol::Revision::new(0, minor));
+        assert_eq!(
+            result.expect_err("revision refusal").kind(),
+            StyleExtensionErrorKind::IncompatibleRevision
+        );
+    }
 }
 
 #[test]

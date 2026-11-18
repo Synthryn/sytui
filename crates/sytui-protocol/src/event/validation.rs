@@ -7,21 +7,21 @@ use crate::{
 };
 
 impl SemanticEvent {
-    fn validate(&self, revision: ProtocolRevision, limits: Limits) -> Result<(), ProtocolError> {
+    fn validate(&self, limits: Limits) -> Result<(), ProtocolError> {
         match self {
             Self::Key { key, text, modifiers, .. } => {
                 non_empty(key, ValueKind::Text)?;
                 if let Some(text) = text {
                     limits.validate_batch(0, 0, 0, text.len(), 0)?;
                 }
-                Modifiers::new_for_revision(modifiers.bits(), revision)?;
+                Modifiers::new(modifiers.bits())?;
             }
             Self::Pointer { column, row, delta_column, delta_row, modifiers, .. } => {
                 coordinate(*column)?;
                 coordinate(*row)?;
                 delta(*delta_column)?;
                 delta(*delta_row)?;
-                Modifiers::new_for_revision(modifiers.bits(), revision)?;
+                Modifiers::new(modifiers.bits())?;
             }
             Self::Resize { columns, rows, .. } => {
                 if *columns == 0 || *rows == 0 {
@@ -78,7 +78,7 @@ pub(super) fn validate_events(
     let mut text_bytes = 0_usize;
     let mut diagnostic_bytes = 0_usize;
     for event in events {
-        event.validate(revision, limits)?;
+        event.validate(limits)?;
         encoded_size = encoded_size
             .checked_add(event.encoded_size())
             .ok_or(crate::CodecError::LengthOverflow)?;

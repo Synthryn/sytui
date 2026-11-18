@@ -184,10 +184,10 @@ fn genuine_identity_and_path_count_limits_report_actual_values() {
 }
 
 #[test]
-fn identity_controls_and_compatible_revisions_match_the_engine_contract() {
+fn identity_controls_and_exact_revision_match_the_engine_contract() {
     let mut older = value();
     older.revision = Revision::new(0, 0);
-    older.validate().unwrap();
+    assert!(older.validate().is_err());
 
     let mut future = value();
     future.revision = Revision::new(0, 2);

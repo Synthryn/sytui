@@ -17,11 +17,7 @@ use super::model::{
     MUTATION_TAG_SET_STYLE_CLASSES, MUTATION_TAG_SET_STYLE_PARAMETER, MUTATION_TAG_SET_TEXT,
     MUTATION_TAG_SET_THEME_SCOPE, Mutation, MutationBatch,
 };
-use super::validation::{
-    require_custom_paint_revision, require_style_authoring_revision,
-    require_style_classes_revision, require_style_parameter_revision,
-    require_style_program_revision, usize_from_u32, validate_operations,
-};
+use super::validation::{usize_from_u32, validate_operations};
 use super::wire_read::{read_handle, read_i64, read_text, read_u16, read_u32, read_u64, take};
 use crate::{
     CURRENT_PROTOCOL_REVISION, CallbackToken, CodecError, Limits, MAX_RECORDS, ProtocolError,
@@ -64,7 +60,7 @@ impl MutationBatch {
         let mut rich_queue_bytes = 0_usize;
         let mut rich_wire_bytes = 0_usize;
         for index in 0..count {
-            let tag = scan_operation(bytes, &mut scan_cursor, &limits, revision)?;
+            let tag = scan_operation(bytes, &mut scan_cursor, &limits)?;
             text_bytes =
                 text_bytes.checked_add(tag.text_bytes).ok_or(CodecError::LengthOverflow)?;
             media_bytes =
@@ -228,7 +224,7 @@ impl ScannedMutationBatch<'_> {
                 self.limits.max_media_bytes(),
             )?);
         }
-        validate_operations(self.revision, &operations)?;
+        validate_operations(&operations)?;
         Ok(MutationBatch { revision: self.revision, operations })
     }
 }
@@ -349,17 +345,6 @@ pub(super) struct ScannedOperation {
     transaction: Option<TransactionId>,
 }
 
-fn is_program_tag(tag: u8) -> bool {
-    matches!(
-        tag,
-        MUTATION_TAG_REGISTER_PROGRAMS
-            | MUTATION_TAG_ATTACH_PROGRAMS
-            | MUTATION_TAG_RETIRE_PROGRAMS
-            | MUTATION_TAG_SET_THEME_SCOPE
-            | MUTATION_TAG_REMOVE_THEME_SCOPE
-    )
-}
-
 /// Validate one encoded operation without creating any owned values.
 ///
 /// The decoder runs this pass before reserving the operation vector. Besides
@@ -373,25 +358,9 @@ pub(super) fn scan_operation(
     bytes: &[u8],
     cursor: &mut usize,
     limits: &Limits,
-    revision: ProtocolRevision,
 ) -> Result<ScannedOperation, ProtocolError> {
     let maximum_text_bytes = limits.max_text_bytes();
     let tag = take(bytes, cursor, 1)?[0];
-    if tag == MUTATION_TAG_SET_STYLE_PARAMETER {
-        require_style_parameter_revision(revision)?;
-    }
-    if tag == MUTATION_TAG_SET_STYLE_CLASSES {
-        require_style_classes_revision(revision)?;
-    }
-    if tag == MUTATION_TAG_SET_CUSTOM_PAINT {
-        require_custom_paint_revision(revision)?;
-    }
-    if matches!(tag, MUTATION_TAG_SET_STYLE_AUTHORING | MUTATION_TAG_SET_STYLE_AUTHORING_THEME) {
-        require_style_authoring_revision(revision)?;
-    }
-    if is_program_tag(tag) {
-        require_style_program_revision(revision)?;
-    }
     let mut transaction = None;
     let mut rich_queue_bytes = 0;
     let mut rich_wire_bytes = 0;
@@ -444,7 +413,7 @@ pub(super) fn scan_operation(
                 return Err(CodecError::InvalidOperation { tag }.into());
             }
             let (value_bytes, value_media_bytes, rich_bytes, wire_bytes) =
-                scan_property_value(bytes, cursor, limits, tag, revision)?;
+                scan_property_value(bytes, cursor, limits, tag)?;
             media_bytes = value_media_bytes;
             rich_queue_bytes = rich_bytes;
             rich_wire_bytes = wire_bytes;
@@ -478,7 +447,7 @@ pub(super) fn scan_operation(
         MUTATION_TAG_SET_STYLE_PARAMETER => {
             let parameter = read_style_parameter_id(bytes, cursor)?;
             parameter.validate()?;
-            scan_style_parameter_value(bytes, cursor, maximum_text_bytes, revision)?
+            scan_style_parameter_value(bytes, cursor, maximum_text_bytes)?
         }
         MUTATION_TAG_SET_STYLE_AUTHORING => {
             scan_handle(bytes, cursor)?;
@@ -565,7 +534,6 @@ fn scan_property_value(
     cursor: &mut usize,
     limits: &Limits,
     tag: u8,
-    revision: ProtocolRevision,
 ) -> Result<(usize, usize, usize, usize), ProtocolError> {
     let start = *cursor;
     let kind = take(bytes, cursor, 1)?[0];
@@ -597,7 +565,6 @@ fn scan_property_value(
             if tag != MUTATION_TAG_SET_STYLE {
                 return Err(CodecError::InvalidOperation { tag }.into());
             }
-            super::validation::require_rich_style_revision(revision)?;
             let rich_bytes = if kind == 4 {
                 super::paint_value::scan_gradient(bytes, cursor)?
             } else {
@@ -614,7 +581,6 @@ pub(super) fn scan_style_parameter_value(
     bytes: &[u8],
     cursor: &mut usize,
     maximum_text_bytes: u32,
-    revision: ProtocolRevision,
 ) -> Result<usize, ProtocolError> {
     let tag = take(bytes, cursor, 1)?[0];
     let text_limit = maximum_text_bytes.min(crate::MAX_STYLE_PARAMETER_VALUE_BYTES);
@@ -675,7 +641,6 @@ pub(super) fn scan_style_parameter_value(
                 crate::STYLE_PARAMETER_SEMANTIC_COLOR_TAG_DEFAULT => 0,
                 crate::STYLE_PARAMETER_SEMANTIC_COLOR_TAG_ANSI16
                 | crate::STYLE_PARAMETER_SEMANTIC_COLOR_TAG_ANSI256 => {
-                    super::validation::require_rich_style_revision(revision)?;
                     let index = take(bytes, cursor, 1)?[0];
                     let color = if kind == crate::STYLE_PARAMETER_SEMANTIC_COLOR_TAG_ANSI16 {
                         crate::StyleParameterSemanticColor::Ansi16(index)

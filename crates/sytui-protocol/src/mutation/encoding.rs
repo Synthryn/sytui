@@ -37,7 +37,7 @@ impl MutationBatch {
     #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
     pub fn encode_with_limits(&self, limits: Limits) -> Result<Vec<u8>, ProtocolError> {
         limits.validate()?;
-        validate_operations(self.revision, &self.operations)?;
+        validate_operations(&self.operations)?;
         let (text_bytes, media_bytes) = payload_bytes(&self.operations, limits)?;
         let encoded_size = encoded_size(&self.operations)?;
         limits.validate_batch(encoded_size, self.operations.len(), 1, text_bytes, media_bytes)?;

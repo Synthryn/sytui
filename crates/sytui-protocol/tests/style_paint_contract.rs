@@ -51,7 +51,7 @@ fn shadows_preserve_signed_geometry_and_terminal_identity() {
 }
 
 fn gradient_wire() -> Vec<u8> {
-    let mut bytes = b"SYTM\0\0\x06\0\x02\0".to_vec();
+    let mut bytes = b"SYTM\0\0\x07\0\x02\0".to_vec();
     bytes.push(13);
     for _ in 0..3 {
         bytes.extend_from_slice(&1_u64.to_le_bytes());
@@ -112,10 +112,10 @@ fn rich_mutation_scan_rejects_old_revisions_invalid_stops_and_property_abuse() {
 }
 
 #[test]
-fn rich_none_and_shadow_require_revision_six_and_round_trip() {
+fn rich_none_and_shadow_reject_older_revisions_and_round_trip() {
     use sytui_protocol::{
-        BoundedText, HostHandle, Mutation, MutationBatch, NodeGeneration, NodeId, PropertyValue,
-        Revision, SessionId, TransactionId,
+        BoundedText, CURRENT_PROTOCOL_REVISION, HostHandle, Mutation, MutationBatch,
+        NodeGeneration, NodeId, PropertyValue, Revision, SessionId, TransactionId,
     };
     let handle = HostHandle::new(
         SessionId::new(1).unwrap(),
@@ -144,16 +144,17 @@ fn rich_none_and_shadow_require_revision_six_and_round_trip() {
             Mutation::Commit { transaction: TransactionId::new(1).unwrap() },
         ];
         MutationBatch::new(Revision::new(0, 5), operations.clone()).unwrap_err();
-        let batch = MutationBatch::new(Revision::new(0, 6), operations).unwrap();
+        MutationBatch::new(Revision::new(0, 6), operations.clone()).unwrap_err();
+        let batch = MutationBatch::new(CURRENT_PROTOCOL_REVISION, operations).unwrap();
         assert_eq!(MutationBatch::decode(&batch.encode().unwrap()).unwrap(), batch);
     }
 }
 
 #[test]
-fn parameter_palette_tags_are_independent_revision_six_identities() {
+fn parameter_palette_tags_are_independent_identities_that_reject_older_revisions() {
     use sytui_protocol::{
-        Mutation, MutationBatch, Revision, StyleParameterId, StyleParameterSemanticColor,
-        StyleParameterValue, TransactionId,
+        CURRENT_PROTOCOL_REVISION, Mutation, MutationBatch, Revision, StyleParameterId,
+        StyleParameterSemanticColor, StyleParameterValue, TransactionId,
     };
     for (color, tag, index) in [
         (StyleParameterSemanticColor::Ansi16(12), 2, 12),
@@ -167,14 +168,15 @@ fn parameter_palette_tags_are_independent_revision_six_identities() {
             Mutation::Commit { transaction: TransactionId::new(1).unwrap() },
         ];
         MutationBatch::new(Revision::new(0, 5), operations.clone()).unwrap_err();
-        let batch = MutationBatch::new(Revision::new(0, 6), operations).unwrap();
+        MutationBatch::new(Revision::new(0, 6), operations.clone()).unwrap_err();
+        let batch = MutationBatch::new(CURRENT_PROTOCOL_REVISION, operations).unwrap();
         let mut bytes = batch.encode().unwrap();
         assert_eq!(&bytes[35..38], &[6, tag, index]);
         assert_eq!(MutationBatch::decode(&bytes).unwrap(), batch);
         bytes[6] = 5;
         MutationBatch::decode(&bytes).unwrap_err();
         if tag == 2 {
-            bytes[6] = 6;
+            bytes[6] = 7;
             bytes[37] = 16;
             MutationBatch::decode(&bytes).unwrap_err();
         }

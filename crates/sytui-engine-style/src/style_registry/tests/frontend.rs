@@ -425,42 +425,24 @@ fn terminal_palette_extension_defaults_round_trip_without_text_overloads() {
 }
 
 #[test]
-fn historical_registry_revisions_keep_their_original_encoding() {
-    for minor in 0..=3 {
-        let registry = StyleRegistry::new(
+fn historical_registry_revisions_are_rejected() {
+    let registry = golden_registry();
+    let bytes = registry.canonical_bytes().expect("current bytes");
+    for minor in 0..CURRENT_STYLE_REGISTRY_REVISION.minor() {
+        let mut historical = bytes.clone();
+        historical[6..8].copy_from_slice(&minor.to_le_bytes());
+        assert_eq!(
+            StyleRegistry::from_bytes(&historical).expect_err("historical revision").kind(),
+            crate::StyleRegistryErrorKind::IncompatibleRevision,
+            "minor {minor}"
+        );
+        StyleRegistry::new(
             sytui_protocol::Revision::new(0, minor),
-            [core_entry(
-                1,
-                "color",
-                StyleValueType::SemanticColor,
-                StyleValue::SemanticColor(StyleSemanticColor::TerminalDefault),
-            )],
-            [],
+            registry.entries().iter().cloned(),
+            registry.extension_ranges().iter().cloned(),
         )
-        .expect("historical registry");
-        let bytes = registry.canonical_bytes().expect("historical bytes");
-        assert_eq!(&bytes[4..8], &[0, 0, u8::try_from(minor).expect("minor"), 0]);
-        assert_eq!(StyleRegistry::from_bytes(&bytes).expect("historical decode"), registry);
+        .expect_err("historical revision");
     }
-    let current = golden_registry();
-    let historical = StyleRegistry::new(
-        sytui_protocol::Revision::new(0, 3),
-        current
-            .entries()
-            .iter()
-            .filter(|entry| {
-                !matches!(entry.value_type(), StyleValueType::Gradient | StyleValueType::Shadow)
-            })
-            .cloned(),
-        current.extension_ranges().iter().cloned(),
-    )
-    .expect("historical all-value-kinds registry");
-    let bytes = historical.canonical_bytes().expect("historical golden bytes");
-    assert_eq!(
-        sha256_hex(&bytes),
-        "68b4c50b5198d71d4902b17ccf2a8c5ae48bd39deedd251ccc83c54234bdc922"
-    );
-    assert_eq!(StyleRegistry::from_bytes(&bytes).expect("historical golden decode"), historical);
 }
 
 #[test]

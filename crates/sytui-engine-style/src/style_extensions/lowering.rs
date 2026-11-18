@@ -520,17 +520,8 @@ impl<'a> Reader<'a> {
         }
     }
 
-    pub(super) fn style_value(
-        &mut self,
-        revision: sytui_protocol::Revision,
-    ) -> Result<StyleValue, StyleExtensionError> {
+    pub(super) fn style_value(&mut self) -> Result<StyleValue, StyleExtensionError> {
         let tag = self.u8()?;
-        if revision.minor() < 3 && matches!(tag, 10 | 11) {
-            return Err(StyleExtensionError::new(
-                StyleExtensionErrorKind::IncompatibleRevision,
-                "rich context values require extension revision 0.3",
-            ));
-        }
         match tag {
             0 => match self.u8()? {
                 0 => Ok(StyleValue::Boolean(false)),

@@ -1,4 +1,4 @@
-use super::decoding::{scan_operation, scan_style_parameter_value};
+use super::decoding::scan_style_parameter_value;
 use super::encoding::{U32_BYTES, handle_size, style_parameter_id_size};
 use crate::*;
 
@@ -150,7 +150,7 @@ fn custom_paint_attach_replace_and_remove_round_trip() {
 }
 
 #[test]
-fn custom_paint_operations_require_protocol_revision_four() {
+fn custom_paint_operations_reject_older_protocol_revisions() {
     let operation =
         Mutation::SetCustomPaint { handle: handle(2, 1), value: Some(custom_paint_value()) };
     assert!(matches!(
@@ -175,18 +175,6 @@ fn custom_paint_operations_require_protocol_revision_four() {
     .expect("current bytes");
     encoded[6..8].copy_from_slice(&3_u16.to_le_bytes());
     assert!(matches!(MutationBatch::decode(&encoded), Err(ProtocolError::Revision(_))));
-}
-
-#[test]
-fn custom_paint_scanner_rejects_old_revision_before_payload_fields() {
-    let mut bytes = vec![MUTATION_TAG_SET_CUSTOM_PAINT];
-    bytes.extend_from_slice(&u64::MAX.to_le_bytes());
-    let mut cursor = 0;
-    assert!(matches!(
-        scan_operation(&bytes, &mut cursor, &Limits::DEFAULT, Revision::new(0, 3)),
-        Err(ProtocolError::Revision(_))
-    ));
-    assert_eq!(cursor, 1);
 }
 
 #[test]
@@ -287,7 +275,6 @@ fn style_parameter_length_scanner_rejects_out_of_range_values_before_decode() {
                 truncated_value,
                 &mut cursor,
                 crate::MAX_STYLE_PARAMETER_VALUE_BYTES,
-                CURRENT_PROTOCOL_REVISION,
             ),
             Err(ProtocolError::Codec(CodecError::Truncated { .. }))
         ));
@@ -319,7 +306,6 @@ fn style_parameter_length_scanner_rejects_out_of_range_values_before_decode() {
                 &encoded[value_offset..],
                 &mut cursor,
                 crate::MAX_STYLE_PARAMETER_VALUE_BYTES,
-                CURRENT_PROTOCOL_REVISION,
             ),
             Err(expected),
         );
@@ -345,7 +331,7 @@ fn style_parameter_empty_text_vector_rejects_empty_enum_and_token() {
         }))
     );
     let batch = MutationBatch::new(
-        Revision::new(0, 5),
+        CURRENT_PROTOCOL_REVISION,
         vec![
             Mutation::SetStyleParameter { parameter, value: StyleParameterValue::Text(empty_text) },
             Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") },
@@ -356,7 +342,7 @@ fn style_parameter_empty_text_vector_rejects_empty_enum_and_token() {
     assert_eq!(
         text_vector,
         vec![
-            0x53, 0x59, 0x54, 0x4d, 0x00, 0x00, 0x05, 0x00, 0x02, 0x00, 0x11, 0x01, 0x00, 0x00,
+            0x53, 0x59, 0x54, 0x4d, 0x00, 0x00, 0x07, 0x00, 0x02, 0x00, 0x11, 0x01, 0x00, 0x00,
             0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
             0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x07, 0x00, 0x00, 0x00, 0x00, 0x07, 0x01,
             0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
@@ -377,7 +363,6 @@ fn style_parameter_empty_text_vector_rejects_empty_enum_and_token() {
             &enum_vector[value_offset..value_offset + 5],
             &mut cursor,
             crate::MAX_STYLE_PARAMETER_VALUE_BYTES,
-            CURRENT_PROTOCOL_REVISION,
         ),
         Err(ProtocolError::Value(crate::ValueError::Empty { kind: crate::ValueKind::Text }))
     );
@@ -397,7 +382,6 @@ fn style_parameter_empty_text_vector_rejects_empty_enum_and_token() {
             &token_vector[value_offset..value_offset + 6],
             &mut cursor,
             crate::MAX_STYLE_PARAMETER_VALUE_BYTES,
-            CURRENT_PROTOCOL_REVISION,
         ),
         Err(ProtocolError::Value(crate::ValueError::Empty {
             kind: crate::ValueKind::StyleParameterToken,
@@ -406,22 +390,22 @@ fn style_parameter_empty_text_vector_rejects_empty_enum_and_token() {
 }
 
 #[test]
-fn style_parameter_operations_require_protocol_revision_two() {
+fn style_parameter_operations_reject_older_protocol_revisions() {
     let operation = Mutation::SetStyleParameter {
         parameter: StyleParameterId::new(9, 11, 2, 3).expect("parameter identity"),
         value: StyleParameterValue::Bool(true),
     };
     let commit = Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") };
-    assert!(matches!(
-        MutationBatch::new(Revision::new(0, 1), vec![operation.clone(), commit.clone()]),
-        Err(ProtocolError::Revision(_))
-    ));
-
-    for revision in [Revision::new(0, 2), CURRENT_PROTOCOL_REVISION] {
-        let batch = MutationBatch::new(revision, vec![operation.clone(), commit.clone()])
-            .expect("compatible style parameter revision");
-        assert_eq!(MutationBatch::decode(&batch.encode().expect("encode")).expect("decode"), batch);
+    for revision in [Revision::new(0, 1), Revision::new(0, 2)] {
+        assert!(matches!(
+            MutationBatch::new(revision, vec![operation.clone(), commit.clone()]),
+            Err(ProtocolError::Revision(_))
+        ));
     }
+    let batch =
+        MutationBatch::new(CURRENT_PROTOCOL_REVISION, vec![operation.clone(), commit.clone()])
+            .expect("current style parameter revision");
+    assert_eq!(MutationBatch::decode(&batch.encode().expect("encode")).expect("decode"), batch);
 
     let mut encoded = MutationBatch::new(CURRENT_PROTOCOL_REVISION, vec![operation, commit])
         .expect("current batch")
@@ -429,18 +413,6 @@ fn style_parameter_operations_require_protocol_revision_two() {
         .expect("current bytes");
     encoded[6..8].copy_from_slice(&1_u16.to_le_bytes());
     assert!(matches!(MutationBatch::decode(&encoded), Err(ProtocolError::Revision(_))));
-}
-
-#[test]
-fn style_parameter_scanner_rejects_old_revision_before_payload_fields() {
-    let mut bytes = vec![MUTATION_TAG_SET_STYLE_PARAMETER];
-    bytes.extend_from_slice(&u64::MAX.to_le_bytes());
-    let mut cursor = 0;
-    assert!(matches!(
-        scan_operation(&bytes, &mut cursor, &Limits::DEFAULT, Revision::new(0, 1)),
-        Err(ProtocolError::Revision(_))
-    ));
-    assert_eq!(cursor, 1);
 }
 
 #[test]
@@ -497,6 +469,7 @@ fn malformed_batches_fail_closed() {
     );
     let mut bytes = vec![0; MUTATION_HEADER_BYTES];
     bytes[..4].copy_from_slice(&MUTATION_MAGIC);
+    bytes[6..8].copy_from_slice(&CURRENT_PROTOCOL_REVISION.minor().to_le_bytes());
     assert!(matches!(
         MutationBatch::decode(&bytes),
         Err(ProtocolError::Codec(CodecError::EmptyBatch))
@@ -509,12 +482,14 @@ fn malformed_batches_fail_closed() {
 }
 
 #[test]
-fn future_and_major_revisions_are_rejected() {
+fn older_future_and_major_revisions_are_rejected() {
     let mut bytes = vec![0; MUTATION_HEADER_BYTES];
     bytes[..4].copy_from_slice(&MUTATION_MAGIC);
     bytes[4..6].copy_from_slice(&0_u16.to_le_bytes());
-    bytes[6..8].copy_from_slice(&(CURRENT_PROTOCOL_REVISION.minor() + 1).to_le_bytes());
-    assert!(matches!(MutationBatch::decode(&bytes), Err(ProtocolError::Revision(_))));
+    for minor in [CURRENT_PROTOCOL_REVISION.minor() - 1, CURRENT_PROTOCOL_REVISION.minor() + 1] {
+        bytes[6..8].copy_from_slice(&minor.to_le_bytes());
+        assert!(matches!(MutationBatch::decode(&bytes), Err(ProtocolError::Revision(_))));
+    }
     bytes[4..6].copy_from_slice(&1_u16.to_le_bytes());
     bytes[6..8].copy_from_slice(&0_u16.to_le_bytes());
     assert!(matches!(MutationBatch::decode(&bytes), Err(ProtocolError::Revision(_))));
@@ -557,7 +532,7 @@ fn mutation_codec_rejects_every_truncated_prefix() {
 #[test]
 fn mutation_codec_checks_little_endian_fields() {
     let encoded = MutationBatch::new(
-        Revision::new(0, 1),
+        CURRENT_PROTOCOL_REVISION,
         vec![
             Mutation::CreateRoot { handle: handle(0x0102, 0x0304) },
             Mutation::Commit { transaction: TransactionId::new(0x0506).expect("transaction") },
@@ -567,7 +542,7 @@ fn mutation_codec_checks_little_endian_fields() {
     .encode()
     .expect("encode");
 
-    assert_eq!(&encoded[4..10], &[0, 0, 1, 0, 2, 0]);
+    assert_eq!(&encoded[4..10], &[0, 0, 7, 0, 2, 0]);
     assert_eq!(encoded[10], MUTATION_TAG_CREATE_ROOT);
     assert_eq!(&encoded[11..19], &1_u64.to_le_bytes());
     assert_eq!(&encoded[19..27], &0x0102_u64.to_le_bytes());
@@ -582,7 +557,7 @@ fn mutation_codec_rejects_unknown_tags_property_kinds_and_lengths() {
     let mut unknown = vec![0; MUTATION_HEADER_BYTES + 1];
     unknown[..MUTATION_MAGIC.len()].copy_from_slice(&MUTATION_MAGIC);
     unknown[4..6].copy_from_slice(&0_u16.to_le_bytes());
-    unknown[6..8].copy_from_slice(&1_u16.to_le_bytes());
+    unknown[6..8].copy_from_slice(&CURRENT_PROTOCOL_REVISION.minor().to_le_bytes());
     unknown[8..10].copy_from_slice(&1_u16.to_le_bytes());
     unknown[10] = 0xff;
     assert!(matches!(

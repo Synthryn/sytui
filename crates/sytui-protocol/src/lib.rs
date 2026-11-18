@@ -122,12 +122,12 @@ mod tests {
     }
 
     #[test]
-    fn revision_compatibility_is_minor_forward_only() {
+    fn revision_must_match_exactly() {
         let supported = Revision::new(0, 2);
-        assert!(supported.is_compatible_with(Revision::new(0, 1)));
-        assert!(supported.is_compatible_with(supported));
-        assert!(!supported.is_compatible_with(Revision::new(0, 3)));
-        assert!(!supported.is_compatible_with(Revision::new(1, 0)));
+        assert_eq!(supported.require_compatible(supported), Ok(()));
+        for other in [Revision::new(0, 1), Revision::new(0, 3), Revision::new(1, 2)] {
+            assert!(supported.require_compatible(other).is_err(), "accepted {other}");
+        }
     }
 
     #[test]

@@ -4,12 +4,12 @@
 )]
 
 use sytui_engine::{
-    LayoutLength, PaintColor, StyleDeclarations, StyleFallbackCategory, StyleInheritance,
-    StylePropertyId, StyleRegistry, StyleRegistryEntry, StyleSemanticColor, StyleTheme,
-    StyleThemeDiagnosticCode, StyleThemeResolver, StyleToken, StyleTokenReference, StyleTokenValue,
-    StyleValue, StyleValueOrigin, StyleValueSource, StyleValueType, resolve_style,
+    CURRENT_STYLE_REGISTRY_REVISION, LayoutLength, PaintColor, StyleDeclarations,
+    StyleFallbackCategory, StyleInheritance, StylePropertyId, StyleRegistry, StyleRegistryEntry,
+    StyleSemanticColor, StyleTheme, StyleThemeDiagnosticCode, StyleThemeResolver, StyleToken,
+    StyleTokenReference, StyleTokenValue, StyleValue, StyleValueOrigin, StyleValueSource,
+    StyleValueType, resolve_style,
 };
-use sytui_protocol::Revision;
 
 fn id(value: u32) -> StylePropertyId {
     StylePropertyId::new(value).expect("valid property id")
@@ -17,7 +17,7 @@ fn id(value: u32) -> StylePropertyId {
 
 fn registry() -> StyleRegistry {
     StyleRegistry::new(
-        Revision::new(0, 2),
+        CURRENT_STYLE_REGISTRY_REVISION,
         [
             StyleRegistryEntry::new(
                 id(1),
@@ -242,7 +242,7 @@ fn inherited_dependencies_exclude_non_inherited_parent_properties() {
 
 fn rich_theme_registry(initial: StyleValue) -> StyleRegistry {
     StyleRegistry::new(
-        Revision::new(0, 5),
+        CURRENT_STYLE_REGISTRY_REVISION,
         [
             StyleRegistryEntry::new(
                 id(139),

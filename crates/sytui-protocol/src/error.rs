@@ -391,9 +391,9 @@ pub enum RevisionError {
     LeadingZero,
     /// A component does not fit its integer type.
     ComponentOverflow,
-    /// The requested revision is newer than the supported one.
+    /// The requested revision is not the one supported revision.
     Incompatible {
-        /// The newest supported revision.
+        /// The one supported revision.
         supported: Revision,
         /// The revision asked for.
         requested: Revision,
