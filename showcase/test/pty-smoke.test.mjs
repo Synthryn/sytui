@@ -205,7 +205,8 @@ for (const { route, env, seed, responder, graphics } of STORMS) {
         if (data !== "") app.terminal.write(data);
         await app.pace(input.pause());
       }
-      await app.settled();
+      // No quiet wait: the storm can leave a spinner on screen, which never stops writing.
+      // The clean quit below proves the app drained the backlog alive.
       assert.equal(ended.event, null, "the app ended during the storm: " + app.output.slice(-2000));
       assert.equal(app.output.includes("\u001b_G"), graphics, "Kitty image commands on the wire");
       assert.equal((await app.quit()).exitCode, 0);
