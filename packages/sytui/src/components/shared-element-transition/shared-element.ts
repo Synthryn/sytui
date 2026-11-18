@@ -58,7 +58,7 @@ export function offsetStyle(from: DirectRect, to: DirectRect): CSSProperties {
 /**
  * An element that glides from where a same-named one just was. It is committed three times so the
  * motion engine, which never transitions an element's first evaluation, sees each step: hidden at
- * its new place (no transition, and by `visibility`, since a translucent box makes the engine
+ * its new place (already on its first commit when a same-named element is placed; no transition, and by `visibility`, since a translucent box makes the engine
  * draw everything behind it as one image); once the host reports where that is, shown at the old place
  * (a 1 ms transition); then back at no offset over `duration`. Cell terminals ignore translate and
  * scale, so there it simply appears in its place.
@@ -73,13 +73,20 @@ export function SharedElement(props: SharedElementProps): ReactElement {
   const { name } = props;
   const duration = props.duration ?? DEFAULT_SHARED_ELEMENT_DURATION;
   const store = useContext(SharedElementContext);
-  const [phase, setPhase] = useState<Phase>("rest");
+  // An element that renders while a same-named one is placed is the arrival of a move: commit it hidden at once, not visible first.
+  const [phase, setPhase] = useState<Phase>(() =>
+    store?.placed.has(name) === true ? "hidden" : "rest",
+  );
   const [offset, setOffset] = useState<CSSProperties | null>(null);
   const placed = useRef<DirectRect | null>(null);
   const origin = useRef<DirectRect | null>(null);
   const arrive = useEvent((): void => {
-    const previous = store?.departed.get(name);
-    if (store === null || previous === undefined) return;
+    if (store === null) return;
+    const previous = store.departed.get(name);
+    if (previous === undefined) {
+      setPhase("rest");
+      return;
+    }
     store.departed.delete(name);
     origin.current = previous;
     setPhase("hidden");
@@ -90,6 +97,7 @@ export function SharedElement(props: SharedElementProps): ReactElement {
     return () => {
       const rect = placed.current;
       if (rect === null) return;
+      if (store.placed.get(name) === rect) store.placed.delete(name);
       store.departed.set(name, rect);
       // A departure only counts for arrivals in the same commit.
       queueMicrotask(() => {
@@ -99,6 +107,7 @@ export function SharedElement(props: SharedElementProps): ReactElement {
   }, [store, name, arrive]);
   const onLayoutChange = useEvent((event: LayoutEvent): void => {
     placed.current = event.rect;
+    store?.placed.set(name, event.rect);
     const from = origin.current;
     if (from === null) return;
     origin.current = null;

@@ -4,6 +4,8 @@ import type { DirectRect } from "../../react/index.ts";
 /** Where the `SharedElement`s of one transition scope were when they left, by name. */
 export interface SharedElementStore {
   readonly departed: Map<string, DirectRect>;
+  /** Where each mounted element is, by name: a newcomer reads it while rendering, so it is first committed hidden. */
+  readonly placed: Map<string, DirectRect>;
 }
 
 /** The scope `SharedElement`s read; `null` outside a `SharedElementTransition`. */
@@ -20,6 +22,6 @@ export interface SharedElementTransitionProps {
  */
 export function SharedElementTransition(props: SharedElementTransitionProps): ReactElement {
   const store = useRef<SharedElementStore | null>(null);
-  store.current ??= { departed: new Map() };
+  store.current ??= { departed: new Map(), placed: new Map() };
   return createElement(SharedElementContext.Provider, { value: store.current }, props.children);
 }

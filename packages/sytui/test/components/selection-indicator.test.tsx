@@ -161,7 +161,10 @@ describe("SharedElement and SelectionIndicator", () => {
     expect(styles.some(isStyled)).toBe(false);
     await view.user.press(bravo);
     await vi.waitFor(() => expect(settled()?.transitionDuration).toBe("200ms"));
-    const moved = styles.filter(isStyled);
+    // React may render a commit twice before it bails out, so a repeat is not a step.
+    const moved = styles
+      .filter(isStyled)
+      .filter((style, index, all) => JSON.stringify(style) !== JSON.stringify(all[index - 1]));
     const [hidden, shifted, released] = moved;
     expect(hidden).toEqual({ visibility: "hidden" });
     // The tabs are as wide as each other, so the indicator starts one tab to the left.
@@ -180,6 +183,31 @@ describe("SharedElement and SelectionIndicator", () => {
       scale: "1 1",
       transitionDuration: "200ms",
     });
+  });
+
+  it("is hidden from its very first commit, never shown at its new place first", async () => {
+    // Render and commit order of every indicator: a style evaluation, or its ref (false = attached).
+    const log: string[] = [];
+    const view = await mount(
+      tabs({
+        className: "absolute inset-0 bg-red-500",
+        style: ({ defaultStyle }) => {
+          log.push(JSON.stringify(defaultStyle));
+          return { ...defaultStyle };
+        },
+        ref: (handle) => {
+          log.push(`detached:${handle === null}`);
+        },
+      }),
+      { columns: 30, rows: 4 },
+    );
+    await view.user.press(view.getByRole("tab", { name: "Bravo" }));
+    await vi.waitFor(() =>
+      expect(log.filter((entry) => entry === "detached:false")).toHaveLength(2),
+    );
+    const renders = log.filter((entry) => entry !== "detached:true");
+    const attached = renders.lastIndexOf("detached:false");
+    expect(renders[attached - 1]).toBe('{"visibility":"hidden"}');
   });
 
   it("releases over the duration it is given", async () => {
