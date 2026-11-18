@@ -3,7 +3,7 @@ import type { ComponentDoc } from "../shared/doc.ts";
 import { Button, Text, Toast, ToastContent, ToastQueue, ToastRegion } from "sytui";
 
 // #region demo
-const queue = new ToastQueue<{ title: string }>();
+const queue = new ToastQueue<{ title: string }>({ maxVisibleToasts: 2 });
 queue.add({ title: "Saved" });
 
 const Item = ({ toast }: { toast: QueuedToast<{ title: string }> }) => (
@@ -16,7 +16,7 @@ const Item = ({ toast }: { toast: QueuedToast<{ title: string }> }) => (
 );
 
 const Demo = () => (
-  <div className="flex flex-row items-start w-full min-w-[48ch] h-[64px]">
+  <div className="flex flex-row items-start w-full min-w-[48ch] h-[176px]">
     <Button onPress={() => void queue.add({ title: "Saved" })}>Save</Button>
     <ToastRegion<{ title: string }> queue={queue}>{Item}</ToastRegion>
   </div>
@@ -76,7 +76,7 @@ export default {
       "It renders nothing while the queue is empty.",
     ],
   },
-  source: `const queue = new ToastQueue<{ title: string }>();
+  source: `const queue = new ToastQueue<{ title: string }>({ maxVisibleToasts: 2 });
 queue.add({ title: "Saved" });
 
 const Item = ({ toast }: { toast: QueuedToast<{ title: string }> }) => (
@@ -89,7 +89,7 @@ const Item = ({ toast }: { toast: QueuedToast<{ title: string }> }) => (
 );
 
 const Demo = () => (
-  <div className="flex flex-row items-start w-full min-w-[48ch] h-[64px]">
+  <div className="flex flex-row items-start w-full min-w-[48ch] h-[176px]">
     <Button onPress={() => void queue.add({ title: "Saved" })}>Save</Button>
     <ToastRegion<{ title: string }> queue={queue}>{Item}</ToastRegion>
   </div>

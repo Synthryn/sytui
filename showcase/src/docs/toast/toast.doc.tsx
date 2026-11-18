@@ -3,7 +3,7 @@ import type { ComponentDoc } from "../shared/doc.ts";
 import { Button, Text, Toast, ToastContent, ToastQueue, ToastRegion } from "sytui";
 
 // #region demo
-const queue = new ToastQueue<{ title: string; body: string }>();
+const queue = new ToastQueue<{ title: string; body: string }>({ maxVisibleToasts: 2 });
 queue.add({ title: "Changes saved", body: "Your profile was updated." });
 
 const Item = ({ toast }: { toast: QueuedToast<{ title: string; body: string }> }) => (
@@ -17,7 +17,7 @@ const Item = ({ toast }: { toast: QueuedToast<{ title: string; body: string }> }
 );
 
 const Demo = () => (
-  <div className="flex flex-row items-start w-full min-w-[48ch] h-[64px]">
+  <div className="flex flex-row items-start w-full min-w-[48ch] h-[176px]">
     <Button
       onPress={() => void queue.add({ title: "Changes saved", body: "Your profile was updated." })}
     >
@@ -61,7 +61,7 @@ export default {
     states: [],
     notes: ['Described by Text slot="description"; published as a polite live region.'],
   },
-  source: `const queue = new ToastQueue<{ title: string; body: string }>();
+  source: `const queue = new ToastQueue<{ title: string; body: string }>({ maxVisibleToasts: 2 });
 queue.add({ title: "Changes saved", body: "Your profile was updated." });
 
 const Item = ({ toast }: { toast: QueuedToast<{ title: string; body: string }> }) => (
@@ -75,7 +75,7 @@ const Item = ({ toast }: { toast: QueuedToast<{ title: string; body: string }> }
 );
 
 const Demo = () => (
-  <div className="flex flex-row items-start w-full min-w-[48ch] h-[64px]">
+  <div className="flex flex-row items-start w-full min-w-[48ch] h-[176px]">
     <Button
       onPress={() => void queue.add({ title: "Changes saved", body: "Your profile was updated." })}
     >

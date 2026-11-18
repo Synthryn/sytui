@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { Button } from "../../src/components/button/index.ts";
 import { Text } from "../../src/components/text/index.ts";
 import toastDoc from "../../../../showcase/src/docs/toast/toast.doc.tsx";
+import toastRegionDoc from "../../../../showcase/src/docs/toast/toast-region.doc.tsx";
 import {
   Toast,
   ToastContent,
@@ -11,7 +12,9 @@ import {
   ToastRegion,
   type ToastPlacement,
 } from "../../src/components/toast/index.ts";
+import { publicInstanceOf, type DirectInstance, type DirectRect } from "../../src/react/index.ts";
 import { focusedText } from "./list-support.ts";
+import { mountedInstances } from "./media-support.ts";
 import { mount, unmountAll, type Mounted } from "./support.ts";
 import { FAKE_CLOCK } from "../support/fake-clock.ts";
 
@@ -44,6 +47,12 @@ function app(queue: ToastQueue<Content>) {
     h("text", null, "page"),
     h(ToastRegion<Content>, { queue, children: Item }),
   );
+}
+
+function rectOf(instance: DirectInstance | undefined): DirectRect {
+  const rect = instance === undefined ? null : publicInstanceOf(instance).getRect();
+  if (rect === null) throw new Error("element has no placement");
+  return rect;
 }
 
 async function tick(view: Mounted, queue: ToastQueue<Content>, ms: number): Promise<void> {
@@ -229,4 +238,42 @@ describe("Toast", () => {
     // One contiguous run: a stretched button peeks out again past the toast.
     expect(marks).toMatch(/^0*1+0*$/);
   });
+
+  it.each([
+    ["Toast", toastDoc.Demo],
+    ["ToastRegion", toastRegionDoc.Demo],
+  ])(
+    "keeps the %s demo's stacked toasts inside the demo box, each close button padded off its border",
+    async (_name, Demo) => {
+      const stage = h(
+        "view",
+        { className: "flex flex-col items-center py-1" },
+        h(Text, null, "description above the demo"),
+        h("view", { className: "flex flex-col min-w-[40ch] max-w-full" }, h(Demo)),
+      );
+      const view = await mount(stage, { columns: 80, rows: 30 });
+      await view.rerender(stage);
+      const save = view.getByText("Save");
+      for (let press = 0; press < 3; press += 1) {
+        await view.user.pointer({ column: Number(save.column), row: Number(save.row) });
+        await view.rerender(stage);
+      }
+      const instances = mountedInstances();
+      const demo = rectOf(
+        instances.find((entry) => String(entry.props.className).includes("min-w-[48ch]")),
+      );
+      const alerts = instances.filter((entry) => entry.props.role === "alert");
+      expect(alerts.length).toBeGreaterThan(1);
+      for (const alert of alerts) {
+        const toast = rectOf(alert);
+        expect(toast.row).toBeGreaterThanOrEqual(demo.row);
+        expect(toast.row + toast.height).toBeLessThanOrEqual(demo.row + demo.height);
+        const close = rectOf(alert.children.find((entry) => entry.props.role === "button"));
+        expect(close.column).toBeGreaterThan(toast.column);
+        expect(close.column + close.width).toBeLessThan(toast.column + toast.width);
+        expect(close.row).toBeGreaterThanOrEqual(toast.row);
+        expect(close.row + close.height).toBeLessThanOrEqual(toast.row + toast.height);
+      }
+    },
+  );
 });
