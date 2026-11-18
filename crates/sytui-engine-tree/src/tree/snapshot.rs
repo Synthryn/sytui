@@ -123,6 +123,12 @@ impl Engine {
         self.state.render_cache.clear();
     }
 
+    /// Return the measured terminal cell size, or `None` while the 8x16 fallback applies.
+    #[must_use]
+    pub fn cell_pixel_metrics(&self) -> Option<crate::PixelDimensions> {
+        self.state.cell_pixel_metrics
+    }
+
     /// Return raster-cache counters and current bounded residency.
     #[must_use]
     pub fn raster_cache_stats(&self) -> crate::RasterCacheStats {

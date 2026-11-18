@@ -103,6 +103,10 @@ pub struct HitRegion {
     pub actionable: bool,
     /// Optional exact rounded coverage used after the rectangular clip test.
     pub rounded_mask: Option<crate::CrossPlaneClipMask>,
+    /// An optional hit area, in viewport coordinates, larger than the visible region. A point
+    /// inside it and outside the region hits this region only when no region whose visible
+    /// bounds contain the point outranks it.
+    pub slop: Option<InteractionRect>,
 }
 
 impl HitRegion {
@@ -125,6 +129,7 @@ impl HitRegion {
             modal_backdrop: false,
             actionable: false,
             rounded_mask: None,
+            slop: None,
         }
     }
 
@@ -170,6 +175,46 @@ impl HitRegion {
         self
     }
 
+    /// Returns the visible rectangle: the region translated by its scroll offset and clipped.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when an edge overflows.
+    pub fn visible_bounds(&self) -> EngineResult<InteractionRect> {
+        visible_rect(self)
+    }
+
+    /// Returns the hit area grown to at least `columns` by `rows` cells around the region, split evenly
+    /// (the odd cell goes right and down) and clipped to `bounds`, the visible rectangle of the
+    /// region's parent; store it in [`HitRegion::slop`].
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when an edge overflows.
+    pub fn hit_slop_area(
+        &self,
+        columns: u32,
+        rows: u32,
+        bounds: InteractionRect,
+    ) -> EngineResult<InteractionRect> {
+        let extra_columns = columns.saturating_sub(self.rect.width);
+        let extra_rows = rows.saturating_sub(self.rect.height);
+        let (left, top) = (extra_columns / 2, extra_rows / 2);
+        let grown = InteractionRect::new(
+            self.rect
+                .column
+                .checked_sub(i64::from(left))
+                .ok_or_else(|| EngineError::invalid_input("hit slop left edge overflows"))?,
+            self.rect
+                .row
+                .checked_sub(i64::from(top))
+                .ok_or_else(|| EngineError::invalid_input("hit slop top edge overflows"))?,
+            self.rect.width.saturating_add(extra_columns),
+            self.rect.height.saturating_add(extra_rows),
+        );
+        crate::intersect_interaction_rects(grown, bounds)
+    }
+
     fn validate(&self) -> EngineResult<()> {
         self.rect.validate()?;
         if let Some(clip_rect) = self.clip_rect {
@@ -177,6 +222,9 @@ impl HitRegion {
         }
         if let Some(owner_span) = self.owner_span {
             owner_span.validate()?;
+        }
+        if let Some(slop) = self.slop {
+            slop.validate()?;
         }
         if let Some(mask) = &self.rounded_mask {
             mask.bounds().validate().map_err(|error| {
@@ -484,15 +532,38 @@ impl HitTestIndex {
         }
         let mut selected: Option<HitTestResult> = None;
         let mut selected_actionable: Option<HitTestResult> = None;
+        let mut slop: Option<(i64, HitTestResult)> = None;
+        let mut slop_actionable: Option<(i64, HitTestResult)> = None;
         for region in &self.regions {
             if !self.region_allowed(region) {
                 continue;
             }
             let visible_rect = visible_rect(region)?;
-            if visible_rect.width == 0
-                || visible_rect.height == 0
-                || !contains(visible_rect, column, row)
-            {
+            if !has_area(visible_rect) {
+                continue;
+            }
+            if !contains(visible_rect, column, row) {
+                if let Some(area) = region.slop
+                    && contains(area, column, row)
+                {
+                    let candidate = HitTestResult {
+                        target: region.target,
+                        owner: region.owner,
+                        column,
+                        row,
+                        visible_rect,
+                        layer: region.layer,
+                        paint_order: region.paint_order,
+                        captured: false,
+                        actionable: region.actionable,
+                        selectable_text: true,
+                    };
+                    let distance = distance_to(visible_rect, column, row);
+                    keep_nearest(&mut slop, distance, &candidate);
+                    if region.actionable {
+                        keep_nearest(&mut slop_actionable, distance, &candidate);
+                    }
+                }
                 continue;
             }
             if let Some(mask) = &region.rounded_mask {
@@ -524,6 +595,10 @@ impl HitTestIndex {
                 selected = Some(candidate);
             }
         }
+        // Visible bounds first, slop second: a slop area only takes the point from a region
+        // painted behind its control that contains the whole control (its container).
+        selected = with_slop(selected, slop.map(|(_, hit)| hit));
+        selected_actionable = with_slop(selected_actionable, slop_actionable.map(|(_, hit)| hit));
         // A decorative region passes the pointer through to an actionable
         // region beneath it in the same layer; a higher layer (modal backdrop,
         // popover) still blocks everything below.
@@ -621,6 +696,53 @@ fn region_allowed(active_modal_scope: Option<HostHandle>, region: &HitRegion) ->
         (Some(active), Some(scope)) => active == scope,
         (Some(_), None) => region.modal_backdrop,
     }
+}
+
+fn has_area(rect: InteractionRect) -> bool {
+    rect.width > 0 && rect.height > 0
+}
+
+/// Squared distance from a cell to a rectangle, with a row counted as two columns.
+fn distance_to(rect: InteractionRect, column: i64, row: i64) -> i64 {
+    let gap = |start: i64, extent: u32, at: i64| {
+        (start - at).max(at - (start + i64::from(extent) - 1)).max(0)
+    };
+    let dx = gap(rect.column, rect.width, column);
+    let dy = 2 * gap(rect.row, rect.height, row);
+    dx.saturating_mul(dx).saturating_add(dy.saturating_mul(dy))
+}
+
+fn keep_nearest(best: &mut Option<(i64, HitTestResult)>, distance: i64, candidate: &HitTestResult) {
+    let better = best.as_ref().is_none_or(|(held, hit)| {
+        distance < *held || (distance == *held && is_higher(candidate, hit))
+    });
+    if better {
+        *best = Some((distance, candidate.clone()));
+    }
+}
+
+fn with_slop(visible: Option<HitTestResult>, slop: Option<HitTestResult>) -> Option<HitTestResult> {
+    match (visible, slop) {
+        (Some(visible), Some(slop))
+            if !(is_higher(&slop, &visible) && covers(visible.visible_rect, slop.visible_rect)) =>
+        {
+            Some(visible)
+        }
+        (_, Some(slop)) => Some(slop),
+        (visible, None) => visible,
+    }
+}
+
+fn covers(outer: InteractionRect, inner: InteractionRect) -> bool {
+    let (Ok(outer_right), Ok(outer_bottom), Ok(inner_right), Ok(inner_bottom)) =
+        (outer.right(), outer.bottom(), inner.right(), inner.bottom())
+    else {
+        return false;
+    };
+    outer.column <= inner.column
+        && outer.row <= inner.row
+        && outer_right >= inner_right
+        && outer_bottom >= inner_bottom
 }
 
 fn has_queryable_area(rect: InteractionRect) -> bool {

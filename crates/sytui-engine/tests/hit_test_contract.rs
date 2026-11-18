@@ -438,3 +438,72 @@ fn selection_start_is_blocked_inside_actionables_and_allowed_in_plain_text() {
     assert!(!index.hit_test(1, 0).expect("hit").expect("button").selection_start_allowed());
     assert!(index.hit_test(4, 0).expect("hit").expect("text").selection_start_allowed());
 }
+
+/// A one-cell control at (10, 5) inside a parent covering (0, 0, 40, 20), grown to a 6 by 3 cell target.
+fn slop_control(target: u64, rect: InteractionRect, paint_order: u64) -> HitRegion {
+    let slop = actionable_region(target, rect, paint_order)
+        .hit_slop_area(6, 3, InteractionRect::new(0, 0, 40, 20))
+        .expect("slop");
+    let mut control = actionable_region(target, rect, paint_order);
+    control.slop = Some(slop);
+    control
+}
+
+#[test]
+fn hit_slop_area_grows_evenly_and_clips_to_the_parent() {
+    let control = actionable_region(2, InteractionRect::new(10, 5, 1, 1), 2);
+    let area = |bounds| control.hit_slop_area(6, 3, bounds).expect("slop");
+    assert_eq!(area(InteractionRect::new(0, 0, 40, 20)), InteractionRect::new(8, 4, 6, 3));
+    assert_eq!(area(InteractionRect::new(9, 5, 40, 20)), InteractionRect::new(9, 5, 5, 2));
+    let wide = actionable_region(2, InteractionRect::new(10, 5, 8, 1), 2);
+    let kept = wide.hit_slop_area(6, 3, InteractionRect::new(0, 0, 40, 20)).expect("slop");
+    assert_eq!(kept, InteractionRect::new(10, 4, 8, 3));
+}
+
+#[test]
+fn a_click_outside_a_control_but_inside_its_slop_hits_the_control() {
+    let mut index = HitTestIndex::new();
+    let mut parent = region(handle(1, 1), InteractionRect::new(0, 0, 40, 20));
+    parent.paint_order = 1;
+    index.replace(&[parent, slop_control(2, InteractionRect::new(10, 5, 1, 1), 2)]).expect("index");
+
+    for (column, row) in [(8, 4), (13, 6), (10, 4), (12, 5)] {
+        let hit = index.hit_test(column, row).expect("hit").expect("target");
+        assert_eq!(hit.target(), handle(2, 1), "({column}, {row})");
+    }
+    for (column, row) in [(7, 5), (14, 5), (10, 3), (10, 7)] {
+        let hit = index.hit_test(column, row).expect("hit").expect("target");
+        assert_eq!(hit.target(), handle(1, 1), "({column}, {row})");
+    }
+}
+
+#[test]
+fn a_sibling_visible_bounds_win_over_a_neighbours_slop() {
+    let mut index = HitTestIndex::new();
+    let mut parent = region(handle(1, 1), InteractionRect::new(0, 0, 40, 20));
+    parent.paint_order = 1;
+    // The sibling is painted before the slop owner and sits inside its slop area.
+    index
+        .replace(&[
+            parent,
+            actionable_region(3, InteractionRect::new(12, 5, 1, 1), 2),
+            slop_control(2, InteractionRect::new(10, 5, 1, 1), 3),
+        ])
+        .expect("index");
+    assert_eq!(index.hit_test(12, 5).expect("hit").expect("target").target(), handle(3, 1));
+    assert_eq!(index.hit_test(11, 5).expect("hit").expect("target").target(), handle(2, 1));
+    assert_eq!(index.hit_test(9, 5).expect("hit").expect("target").target(), handle(2, 1));
+}
+
+#[test]
+fn overlapping_slops_go_to_the_nearer_control() {
+    let mut index = HitTestIndex::new();
+    index
+        .replace(&[
+            slop_control(2, InteractionRect::new(10, 5, 1, 1), 2),
+            slop_control(3, InteractionRect::new(14, 5, 1, 1), 3),
+        ])
+        .expect("index");
+    assert_eq!(index.hit_test(11, 5).expect("hit").expect("target").target(), handle(2, 1));
+    assert_eq!(index.hit_test(13, 5).expect("hit").expect("target").target(), handle(3, 1));
+}

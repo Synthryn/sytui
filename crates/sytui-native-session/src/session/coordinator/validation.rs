@@ -6,17 +6,69 @@ use super::super::{
     NativeInteractionGeometry, NodeGeneration, NodeId, PaintRect, PointerEvents, ScrollOffset,
     SessionId, VisualLayer, property_bool, property_text,
 };
+use sytui_protocol::PropertyValue;
 
 pub(in crate::session) fn native_hit_regions(
     engine: &Engine,
     geometry: &NativeInteractionGeometry,
     bind_modal_scopes: bool,
 ) -> BindingResult<Vec<HitRegion>> {
-    geometry
+    let regions = geometry
         .hit_regions
         .iter()
         .map(|region| native_hit_region(engine, region, bind_modal_scopes))
-        .collect::<BindingResult<Vec<_>>>()
+        .collect::<BindingResult<Vec<_>>>()?;
+    apply_hit_slop(engine, regions)
+}
+
+/// The cell size that converts pixel hit slop when the terminal reported none (the 8x16 cell route).
+const REFERENCE_CELL: (u32, u32) = (8, 16);
+
+/// Grows every region whose node has a `hitSlop` property (a minimum hit size in pixels) to the
+/// whole cells covering it, clipped to the parent region's visible rectangle.
+fn apply_hit_slop(engine: &Engine, mut regions: Vec<HitRegion>) -> BindingResult<Vec<HitRegion>> {
+    let (cell_width, cell_height) =
+        engine.cell_pixel_metrics().map_or(REFERENCE_CELL, |cell| (cell.width(), cell.height()));
+    let first_by_node = regions.iter().enumerate().fold(
+        std::collections::BTreeMap::new(),
+        |mut by_node, (index, region)| {
+            by_node.entry(region.target.node().get()).or_insert(index);
+            by_node
+        },
+    );
+    let slop_error =
+        |error| BindingError::invalid_input(format!("native hit slop failed: {error}"));
+    let mut slops = Vec::with_capacity(regions.len());
+    for region in &regions {
+        let node = engine.node_ref(region.target).map_err(|error| {
+            BindingError::invalid_input(format!("native hit target style failed: {error}"))
+        })?;
+        let pixels = match node.properties().get("hitSlop") {
+            Some(PropertyValue::Integer(pixels)) => u32::try_from(*pixels).ok(),
+            _ => None,
+        };
+        let Some(pixels) = pixels.filter(|pixels| *pixels > 0) else {
+            slops.push(None);
+            continue;
+        };
+        let parent = node
+            .parent()
+            .and_then(|parent| first_by_node.get(&parent.node().get()))
+            .map(|index| &regions[*index]);
+        let bounds = match parent {
+            Some(parent) => parent.visible_bounds().map_err(slop_error)?,
+            None => region.rect,
+        };
+        slops.push(Some(
+            region
+                .hit_slop_area(pixels.div_ceil(cell_width), pixels.div_ceil(cell_height), bounds)
+                .map_err(slop_error)?,
+        ));
+    }
+    for (region, slop) in regions.iter_mut().zip(slops) {
+        region.slop = slop;
+    }
+    Ok(regions)
 }
 
 #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
