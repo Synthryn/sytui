@@ -217,6 +217,24 @@ export function assertPackageLock(root, rootManifest, workspaceEntries, entries,
     throw new Error("release package lockfile workspace records are not exact");
   }
 
+  assertPackageLockLinks(root, lockfile, workspaceEntries);
+
+  assertPackageLockWorkspaceRecords(root, lockfile, workspaceEntries, workspaceNames, packageSet);
+
+  const packagePaths = new Set(
+    entries.map(({ directory }) => packageLockWorkspacePath(root, directory)),
+  );
+  if (workspaceByPath.size !== workspacePaths.length) {
+    throw new Error("release package lockfile workspace records are duplicated");
+  }
+  for (const { directory, manifest } of entries) {
+    const path = packageLockWorkspacePath(root, directory);
+    if (!packagePaths.has(path))
+      throw new Error(`release package lockfile package is missing: ${manifest.name}`);
+  }
+}
+
+function assertPackageLockLinks(root, lockfile, workspaceEntries) {
   const expectedLinkRecords = new Map(
     workspaceEntries.map(({ directory, manifest }) => [
       packageLockLinkPath(manifest.name),
@@ -245,7 +263,15 @@ export function assertPackageLock(root, rootManifest, workspaceEntries, entries,
     }
     assertExactKeys(record, ["link", "resolved"], `package lockfile internal link ${path}`);
   }
+}
 
+function assertPackageLockWorkspaceRecords(
+  root,
+  lockfile,
+  workspaceEntries,
+  workspaceNames,
+  packageSet,
+) {
   const packageNames = new Set(workspaceNames);
   for (const { directory, manifest } of workspaceEntries) {
     const path = packageLockWorkspacePath(root, directory);
@@ -298,18 +324,6 @@ export function assertPackageLock(root, rootManifest, workspaceEntries, entries,
         }
       }
     }
-  }
-
-  const packagePaths = new Set(
-    entries.map(({ directory }) => packageLockWorkspacePath(root, directory)),
-  );
-  if (workspaceByPath.size !== workspacePaths.length) {
-    throw new Error("release package lockfile workspace records are duplicated");
-  }
-  for (const { directory, manifest } of entries) {
-    const path = packageLockWorkspacePath(root, directory);
-    if (!packagePaths.has(path))
-      throw new Error(`release package lockfile package is missing: ${manifest.name}`);
   }
 }
 

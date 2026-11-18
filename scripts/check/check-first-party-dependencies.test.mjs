@@ -5,7 +5,8 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
-import { assertCleanReleaseSource, runReleaseCheck } from "../release/release-check.mjs";
+import { runReleaseCheck } from "../release/release-check.mjs";
+import { assertCleanReleaseSource } from "../release/release-check-git.mjs";
 import { runFixtureGit, writeMinimalReleaseFixture } from "../release/release-check-fixture.mjs";
 import {
   areaDependencyGraph,

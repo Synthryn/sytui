@@ -13,12 +13,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { pathToFileURL } from "node:url";
-import {
-  assertCleanReleaseSource,
-  parseArguments,
-  releaseHelp,
-  runReleaseCheck,
-} from "./release-check.mjs";
+import { parseArguments, releaseHelp, runReleaseCheck } from "./release-check.mjs";
+import { assertCleanReleaseSource } from "./release-check-git.mjs";
 import { runFixtureGit, writeMinimalReleaseFixture } from "./release-check-fixture.mjs";
 import { ROOT } from "./release-check-test-support.mjs";
 
@@ -297,7 +293,7 @@ void test(
         `#!/bin/sh\nprintf 'invoked\\n' > ${JSON.stringify(marker)}\nprintf 'git version 99.99.99\\n'\n`,
       );
       chmodSync(fakeGit, 0o755);
-      const moduleUrl = pathToFileURL(join(ROOT, "scripts/release/release-check.mjs")).href;
+      const moduleUrl = pathToFileURL(join(ROOT, "scripts/release/release-check-git.mjs")).href;
       const result = spawnSync(
         process.execPath,
         [
