@@ -67,6 +67,32 @@ const SCENARIOS = {
     ready: "SyTUI showcase",
     key: (index) => `\x1b[<35;5;${4 + (index % 10)}M`,
   },
+  // R-46 interaction scenarios. Key repeat: a held key arrives as bursts of one byte per repeat in a
+  // single read, so each step types ten characters at once into the first text field.
+  "keyrepeat-text-field": {
+    command: ["showcase/dist/main.js", "text-field"],
+    ready: "SyTUI showcase",
+    key: (index) => (index === 0 ? "\t" : "a".repeat(10)),
+  },
+  // Select spam: open the first select and move through it back and forth, ten reports a step.
+  "select-spam": {
+    command: ["showcase/dist/main.js", "select"],
+    ready: "SyTUI showcase",
+    key: (index) => (index === 0 ? "\t\r" : "\x1b[B".repeat(3) + "\x1b[A".repeat(3)),
+  },
+  // Colour area drag: press on the plane, then thirty motion reports of a pointer sweeping across it
+  // in one read (a fast drag), alternating direction. Column/row are 1-based terminal cells.
+  "colorarea-drag": {
+    command: ["showcase/dist/main.js", "color-area"],
+    ready: "SyTUI showcase",
+    key: (index) => {
+      const sweep = Array.from({ length: 30 }, (_, step) => {
+        const column = index % 2 === 0 ? 50 + step : 79 - step;
+        return `\x1b[<32;${column};15M`;
+      }).join("");
+      return index === 0 ? `\x1b[<0;50;15M${sweep}` : sweep;
+    },
+  },
   // Arrow keys inside the sidebar, two Tabs from the search field.
   "showcase-arrow": {
     command: ["showcase/dist/main.js"],

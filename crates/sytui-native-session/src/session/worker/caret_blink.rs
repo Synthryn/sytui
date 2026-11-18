@@ -16,6 +16,9 @@ use super::runtime::WorkerRuntime;
 /// One phase of the blink: a web text field uses about half a second.
 pub(crate) const CARET_BLINK_PHASE: Duration = Duration::from_millis(500);
 
+/// What a frame writes to show the cursor at the caret.
+const PARK: &[u8] = b"\x1b[?25h";
+
 /// Where the caret is, whether it is drawn now, and when the phase flips.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) struct CaretBlink {
@@ -26,22 +29,27 @@ pub(crate) struct CaretBlink {
 }
 
 impl CaretBlink {
-    /// The blink after a frame: `caret` is where the frame parked the cursor and `wrote`
-    /// whether it wrote any bytes. A frame that wrote leaves the caret solid and restarts the
-    /// phase; a frame that wrote nothing leaves a running blink alone.
+    /// The blink after a frame: `caret` is where the frame places the cursor, `wrote` whether it
+    /// wrote any bytes and `parked` whether those bytes showed the cursor (a route without cursor
+    /// addressing never does, and then there is nothing to blink). A frame that wrote leaves the
+    /// caret solid and restarts the phase; a frame that wrote nothing leaves a running blink alone.
     pub(crate) fn after_frame(
         previous: Option<Self>,
         caret: Option<(usize, usize)>,
         wrote: bool,
+        parked: bool,
         now: Instant,
     ) -> Option<Self> {
         let (row, column) = caret?;
-        match previous {
-            Some(running) if !wrote && (running.row, running.column) == (row, column) => {
-                Some(running)
-            }
-            _ => Some(Self { row, column, visible: true, edge: now + CARET_BLINK_PHASE }),
+        if wrote {
+            return parked.then_some(Self {
+                row,
+                column,
+                visible: true,
+                edge: now + CARET_BLINK_PHASE,
+            });
         }
+        previous.filter(|running| (running.row, running.column) == (row, column))
     }
 
     /// Time until the phase flips.
@@ -70,11 +78,6 @@ impl CaretBlink {
     }
 }
 
-/// Whether the terminal can show a blinking caret at all: a real terminal that takes VT controls.
-pub(crate) fn can_blink(runtime: &WorkerRuntime) -> bool {
-    !runtime.terminal.is_headless() && runtime.terminal.capabilities().cursor
-}
-
 /// Remember the caret a written frame parked so the worker can blink it.
 #[expect(
     clippy::disallowed_methods,
@@ -83,11 +86,18 @@ pub(crate) fn can_blink(runtime: &WorkerRuntime) -> bool {
 pub(crate) fn arm_after_frame(
     runtime: &mut WorkerRuntime,
     caret: Option<(usize, usize)>,
-    wrote: bool,
+    ansi: &[u8],
 ) {
-    let caret = caret.filter(|_| can_blink(runtime));
-    runtime.caret_blink =
-        CaretBlink::after_frame(runtime.caret_blink.take(), caret, wrote, Instant::now());
+    // A headless session hands its output to the host, which owns the cursor.
+    let caret = caret.filter(|_| !runtime.terminal.is_headless());
+    let parked = ansi.windows(PARK.len()).any(|window| window == PARK);
+    runtime.caret_blink = CaretBlink::after_frame(
+        runtime.caret_blink.take(),
+        caret,
+        !ansi.is_empty(),
+        parked,
+        Instant::now(),
+    );
 }
 
 /// Time until the next blink edge, if a caret is blinking.
@@ -130,16 +140,20 @@ mod tests {
     #[test]
     fn no_caret_means_no_wake() {
         let now = Instant::now();
-        assert_eq!(CaretBlink::after_frame(None, None, true, now), None);
-        let blink = CaretBlink::after_frame(None, Some((1, 2)), true, now);
-        assert_eq!(CaretBlink::after_frame(blink, None, true, now), None, "a blur ends the blink");
+        assert_eq!(CaretBlink::after_frame(None, None, true, true, now), None);
+        let blink = CaretBlink::after_frame(None, Some((1, 2)), true, true, now);
+        assert_eq!(
+            CaretBlink::after_frame(blink, None, true, true, now),
+            None,
+            "a blur ends the blink"
+        );
     }
 
     #[test]
     fn a_focused_caret_wakes_only_at_blink_edges() {
         // Ten idle seconds: one wake per phase edge, none in between, alternating hide/show.
         let base = Instant::now();
-        let mut blink = CaretBlink::after_frame(None, Some((2, 5)), true, base).unwrap();
+        let mut blink = CaretBlink::after_frame(None, Some((2, 5)), true, true, base).unwrap();
         let mut now = base;
         let mut wakes = Vec::new();
         while now < at(base, 10_000) {
@@ -157,7 +171,7 @@ mod tests {
     #[test]
     fn flipping_before_the_edge_writes_nothing() {
         let base = Instant::now();
-        let mut blink = CaretBlink::after_frame(None, Some((0, 0)), true, base).unwrap();
+        let mut blink = CaretBlink::after_frame(None, Some((0, 0)), true, true, base).unwrap();
         assert_eq!(blink.flip(at(base, 499)), None);
         assert!(blink.flip(at(base, 500)).is_some());
     }
@@ -165,10 +179,10 @@ mod tests {
     #[test]
     fn a_written_frame_restarts_the_blink_solid() {
         let base = Instant::now();
-        let mut blink = CaretBlink::after_frame(None, Some((0, 0)), true, base).unwrap();
+        let mut blink = CaretBlink::after_frame(None, Some((0, 0)), true, true, base).unwrap();
         assert!(blink.flip(at(base, 500)).is_some(), "hidden phase");
         let typed =
-            CaretBlink::after_frame(Some(blink), Some((0, 1)), true, at(base, 600)).unwrap();
+            CaretBlink::after_frame(Some(blink), Some((0, 1)), true, true, at(base, 600)).unwrap();
         assert_eq!(typed.wait(at(base, 600)), CARET_BLINK_PHASE, "full solid phase after a key");
         let mut typed = typed;
         assert_eq!(
@@ -179,10 +193,18 @@ mod tests {
     }
 
     #[test]
+    fn a_route_that_never_showed_the_cursor_does_not_blink() {
+        let base = Instant::now();
+        assert_eq!(CaretBlink::after_frame(None, Some((0, 0)), true, false, base), None);
+        assert_eq!(CaretBlink::after_frame(None, Some((0, 0)), false, false, base), None);
+    }
+
+    #[test]
     fn a_frame_that_wrote_nothing_keeps_the_running_blink() {
         let base = Instant::now();
-        let running = CaretBlink::after_frame(None, Some((4, 4)), true, base).unwrap();
-        let later = CaretBlink::after_frame(Some(running), Some((4, 4)), false, at(base, 300));
+        let running = CaretBlink::after_frame(None, Some((4, 4)), true, true, base).unwrap();
+        let later =
+            CaretBlink::after_frame(Some(running), Some((4, 4)), false, false, at(base, 300));
         assert_eq!(later, Some(running));
     }
 }

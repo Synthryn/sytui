@@ -134,7 +134,7 @@ pub(crate) fn write_commit_output(
             super::super::caret_blink::arm_after_frame(
                 runtime,
                 frame.diff().cursor(),
-                !frame.ansi().bytes().is_empty(),
+                frame.ansi().bytes(),
             );
             if context.full_frame && runtime.terminal.needs_positioned_repaint() {
                 runtime.terminal.mark_positioned_output_committed();
