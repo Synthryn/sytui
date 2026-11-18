@@ -183,16 +183,31 @@ pub(super) fn build_paint_nodes(
         node.styles.get("glyphProfile"),
         Some(PropertyValue::Text(profile)) if profile.as_str() == "ascii"
     );
-    if let (Some(color), Ok(last)) = (cell_ring, i32::try_from(bounds.width.saturating_sub(1)))
-        && bounds.width >= 2
+    if let (Some(color), Ok(last), Ok(bottom)) = (
+        cell_ring,
+        i32::try_from(bounds.width.saturating_sub(1)),
+        i32::try_from(bounds.height.saturating_sub(1)),
+    ) && bounds.width >= 2
     {
-        let edges = [
-            (crate::BorderEdge::Left, bounds.x),
-            (crate::BorderEdge::Right, bounds.x.saturating_add(last)),
+        // A one-row box has no row to spare: the text would be the line.
+        let mut edges = vec![
+            (crate::BorderEdge::Left, PaintRect::new(bounds.x, bounds.y, 1, bounds.height)),
+            (
+                crate::BorderEdge::Right,
+                PaintRect::new(bounds.x.saturating_add(last), bounds.y, 1, bounds.height),
+            ),
         ];
-        for (side, x) in edges {
-            let mut edge = crate::Rect::new(PaintRect::new(x, bounds.y, 1, bounds.height), color)
-                .with_border_edge(side);
+        if bounds.height >= 3 {
+            edges.extend([
+                (crate::BorderEdge::Top, PaintRect::new(bounds.x, bounds.y, bounds.width, 1)),
+                (
+                    crate::BorderEdge::Bottom,
+                    PaintRect::new(bounds.x, bounds.y.saturating_add(bottom), bounds.width, 1),
+                ),
+            ]);
+        }
+        for (side, rect) in edges {
+            let mut edge = crate::Rect::new(rect, color).with_border_edge(side);
             if ascii_lines {
                 edge = edge.with_ascii_lines();
             }

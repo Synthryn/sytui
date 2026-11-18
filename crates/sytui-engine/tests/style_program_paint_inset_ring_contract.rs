@@ -40,7 +40,7 @@ fn an_inset_shadow_paints_the_padding_box_edge_the_offset_points_away_from() {
 }
 
 #[test]
-fn a_ring_is_two_lines_on_the_edges_of_its_own_box_and_never_covers_a_neighbour() {
+fn a_ring_is_a_line_frame_on_the_edges_of_its_own_box_and_never_covers_a_neighbour() {
     // `ring-2 ring-red-500`: `0 0 0 2px`. Cells have no room to draw around the box
     // without painting over whatever sits beside it, so the box wears the ring.
     let mut scene = boxed(6, 3);
@@ -52,12 +52,19 @@ fn a_ring_is_two_lines_on_the_edges_of_its_own_box_and_never_covers_a_neighbour(
     let frame = commit(&mut engine, 20);
     let screen = frame.screen();
     // Box: columns 2..=7, rows 2..=4.
-    for row in 2..=4 {
-        for column in [2, 7] {
-            assert_eq!(screen.text_at(row, column), Some("│"), "edge {row},{column}");
-            assert_eq!(foreground(&frame, row, column), rgb(RED_500), "edge {row},{column}");
-            assert_eq!(background(&frame, row, column), AnsiColor::Ansi16(7));
-        }
+    for (row, column, glyph) in [
+        (2, 2, "┌"),
+        (2, 4, "─"),
+        (2, 7, "┐"),
+        (3, 2, "│"),
+        (3, 7, "│"),
+        (4, 2, "└"),
+        (4, 5, "─"),
+        (4, 7, "┘"),
+    ] {
+        assert_eq!(screen.text_at(row, column), Some(glyph), "edge {row},{column}");
+        assert_eq!(foreground(&frame, row, column), rgb(RED_500), "edge {row},{column}");
+        assert_eq!(background(&frame, row, column), AnsiColor::Ansi16(7));
     }
     for (row, column) in [(1, 1), (1, 5), (1, 8), (3, 1), (3, 8), (5, 1), (5, 4), (5, 8)] {
         assert_eq!(background(&frame, row, column), rgb(WHITE), "beside the box {row},{column}");
@@ -66,9 +73,25 @@ fn a_ring_is_two_lines_on_the_edges_of_its_own_box_and_never_covers_a_neighbour(
             "beside the box {row},{column}"
         );
     }
-    for (row, column) in [(2, 3), (3, 5), (4, 6)] {
+    for (row, column) in [(3, 3), (3, 5), (3, 6)] {
         assert_eq!(background(&frame, row, column), AnsiColor::Ansi16(7), "box {row},{column}");
+        assert!(matches!(screen.text_at(row, column), None | Some(" ")), "box {row},{column}");
     }
+}
+
+#[test]
+fn a_one_row_box_wears_the_ring_on_its_side_columns_only() {
+    let mut scene = boxed(6, 1);
+    scene.push(style(1, "padding", PropertyValue::Integer(2)));
+    scene.push(style(1, "background", word("truecolor:ffffff")));
+    scene.push(style(2, "background", word("white")));
+    let (packets, ids) = composed(&[32, 33]);
+    let mut engine = engine_for(packets, scene, &[(2, &ids)], 20, 8);
+    let frame = commit(&mut engine, 20);
+    let screen = frame.screen();
+    assert_eq!(screen.text_at(2, 2), Some("│"));
+    assert_eq!(screen.text_at(2, 7), Some("│"));
+    assert!(matches!(screen.text_at(2, 4), None | Some(" ")));
 }
 
 /// `outline-2`, an optional `outline-offset-2`, and extra outline declarations on box 2.
