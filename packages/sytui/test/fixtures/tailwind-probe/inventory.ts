@@ -114,6 +114,56 @@ const excluded: Readonly<Record<string, string>> = {
   "pointer-events-none": COMPONENT_DEPENDENT("pointer-events (hit testing)"),
 };
 
+// The limitation (docs/limitations.md) behind a row that is not `works`. The development warning
+// for the class names the same id.
+const WEB_LAYOUT = "SYTUI_LIMIT_ENGINE_WEB_LAYOUT";
+const WEB_HINT = "SYTUI_LIMIT_DESIGN_WEB_HINT";
+const TRANSFORM = "SYTUI_LIMIT_ENGINE_TRANSFORM";
+const PSEUDO = "SYTUI_LIMIT_ENGINE_PSEUDO_ELEMENTS";
+const COLOUR = "SYTUI_LIMIT_UNKNOWN_COLOR_UTILITIES";
+const TEXT_STYLE = "SYTUI_LIMIT_CELL_TEXT_STYLE";
+export const limitIds: Readonly<Record<string, string>> = {
+  "columns-2": WEB_LAYOUT,
+  "float-right": WEB_LAYOUT,
+  "object-cover": WEB_LAYOUT,
+  "snap-x": WEB_LAYOUT,
+  "snap-mandatory": WEB_LAYOUT,
+  "list-disc": WEB_LAYOUT,
+  "table-fixed": WEB_LAYOUT,
+  "sr-only": WEB_LAYOUT,
+  "select-none": WEB_HINT,
+  resize: WEB_HINT,
+  "appearance-none": WEB_HINT,
+  "cursor-pointer": "SYTUI_LIMIT_ENGINE_POINTER_SHAPE",
+  "decoration-2": "SYTUI_LIMIT_ENGINE_TEXT_DECORATION",
+  "placeholder:text-red-500": PSEUDO,
+  "selection:bg-red-500": PSEUDO,
+  "marker:text-red-500": PSEUDO,
+  "file:p-2": PSEUDO,
+  "nth-3:bg-red-500": "SYTUI_LIMIT_ENGINE_NTH_CHILD",
+  inert: "SYTUI_LIMIT_UNKNOWN_FAMILIES",
+  "supports-[display:grid]:flex": "SYTUI_LIMIT_UNKNOWN_FAMILIES",
+  "rotate-45": TRANSFORM,
+  "skew-x-3": TRANSFORM,
+  "origin-center": TRANSFORM,
+  "transform-gpu": TRANSFORM,
+  "perspective-normal": TRANSFORM,
+  "rotate-x-12": TRANSFORM,
+  "blur-sm": "SYTUI_LIMIT_CELL_FILTER",
+  "backdrop-blur-md": "SYTUI_LIMIT_CELL_FILTER",
+  "mix-blend-multiply": "SYTUI_LIMIT_CELL_BLEND",
+  isolate: "SYTUI_LIMIT_CELL_BLEND",
+  "text-shadow-sm": "SYTUI_LIMIT_CELL_SHADOW_TEXT",
+  "drop-shadow-md": "SYTUI_LIMIT_DESIGN_SHADOW_DROP",
+  "bg-[url(/x.png)]": "SYTUI_LIMIT_CELL_IMAGE_BACKGROUND",
+  "starting:opacity-0": "SYTUI_LIMIT_ENGINE_MOTION_STARTING",
+  "leading-tight": TEXT_STYLE,
+  "tracking-wide": TEXT_STYLE,
+  "fill-current": COLOUR,
+  "accent-pink-500": COLOUR,
+  "caret-blue-500": COLOUR,
+};
+
 /** Why the Kitty probe leaves a row out: no terminal has it, or only a frozen clock can sample it. */
 function kittyExclusion(category: string, className: string): string | null {
   const reason = excluded[className];
@@ -135,6 +185,7 @@ export const inventory = Object.freeze(
         /** Why the cell probe leaves the row out, or null. */
         exclusion: excluded[row.className] ?? null,
         kittyExclusion: kittyExclusion(row.category, row.className),
+        limit: limitIds[row.className] ?? null,
       }),
     ),
 );

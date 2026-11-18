@@ -280,10 +280,18 @@ function differs(left: Evidence, right: Evidence, channel: Channel): boolean {
 }
 
 function unsupportedSince(offset: number): string[] {
-  return readFileSync(logPath, "utf8")
-    .slice(offset)
-    .split("\n")
-    .filter((line) => line.includes('"event":"sytui.style.unsupported"'));
+  return (
+    readFileSync(logPath, "utf8")
+      .slice(offset)
+      .split("\n")
+      // A `SYTUI_LIMIT_*` code is advice about a kept declaration (a drop shadow that follows the
+      // box); only a refusal counts against the row.
+      .filter(
+        (line) =>
+          line.includes('"event":"sytui.style.unsupported"') &&
+          !line.includes('"code":"SYTUI_LIMIT_'),
+      )
+  );
 }
 
 /** A fresh session showing `classes` with the recipe's condition switched `on` or off. */
@@ -466,8 +474,8 @@ export function readBaseline(route: RouteName = "cell"): readonly string[] {
 }
 
 export async function measure(routeName: RouteName = "cell"): Promise<Measurement> {
-  assert.equal(inventory.length, 187);
-  assert.equal(new Set(inventory.map((row) => row.className)).size, 187);
+  assert.equal(inventory.length, 209);
+  assert.equal(new Set(inventory.map((row) => row.className)).size, 209);
   mkdirSync(new URL(".cache/", root), { recursive: true });
   writeFileSync(logPath, "");
   const reportPath = fileURLToPath(

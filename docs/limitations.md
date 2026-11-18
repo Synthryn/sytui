@@ -14,6 +14,13 @@ Every limitation has one cause:
 - **UNKNOWN**: not probed or not measured; no claim is made.
 
 A class the engine accepts but cannot honour is dropped from the output; it never raises an error.
+In development (`NODE_ENV` is not `production`) it is logged once per element and class, with its
+id and cause (visible with `SYTUI_LOG=warn`). A refused class keeps the code of its kind
+(`SYTUI_STYLE_UNSUPPORTED_CLASS`, `SYTUI_CSS_UNSUPPORTED_PROPERTY`, `SYTUI_STYLE_ROUTE_LIMITED`,
+`SYTUI_STYLE_NOT_RETAINED`) and its reason leads with the id. A class that is kept but cannot show
+on a route (`text-shadow-*`, `drop-shadow-*`, `leading-*`, `tracking-*`, `fill-*`, `accent-*`) uses
+the id as its code. Production logs none of these, and `strictUtilities` still refuses the refused
+ones. Text sizes and `font-mono` raise nothing: the Kitty route draws them.
 The [Tailwind support](tailwind-support.md) table lists, per utility, whether each route
 measured an effect.
 

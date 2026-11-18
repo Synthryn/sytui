@@ -151,7 +151,9 @@ combine (`inverse dim`), inherit like `font-bold` and `italic`, and take variant
 In development (`NODE_ENV` is not `production`) a class Tailwind compiles to nothing, other than
 the `group` and `peer` markers, is logged once per element and token as `SYTUI_STYLE_UNKNOWN_CLASS`
 (visible with `SYTUI_LOG=warn`), naming the token and the element. Production neither warns nor
-throws for it.
+throws for it. A class a route cannot honour (`float-right`, `blur-sm`, `text-[5vw]`) is logged the
+same way with a `SYTUI_LIMIT_*` id and its cause; [Limitations](../../../docs/limitations.md)
+explains each id.
 
 [Tailwind support](../../../docs/tailwind-support.md) lists, utility by utility and for each route (cells
 and Kitty pixels), what works, what has no effect and what is rejected.

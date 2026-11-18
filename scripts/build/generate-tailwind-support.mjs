@@ -72,11 +72,25 @@ const CAUSES = [
   ],
   [(c) => /^(?:fill|accent|caret)-/u.test(c), "UNKNOWN", "SYTUI_LIMIT_UNKNOWN_COLOR_UTILITIES"],
   [(c, r, note, state) => state === "partial", "UNKNOWN", "SYTUI_LIMIT_UNKNOWN_STATE_PROBE"],
+  // A row the probe skips says in its note where it is verified instead.
+  [(c, r, note, state) => state === "not probed", "UNKNOWN", "SYTUI_LIMIT_UNKNOWN_FAMILIES"],
+  // Every stand-in in the fidelity table comes from drawing in whole cells.
+  [(c, r, note, state) => state === "approximate", "DESIGN", "SYTUI_LIMIT_CELL_QUANTIZATION"],
 ];
 
-/** `Cause id` of a non-`works` row on one route, or "" for `works`. */
-export function causeOf(className, route, state, note) {
+/** Cause name of a `SYTUI_LIMIT_*` id, from the section of docs/limitations.md that lists it. */
+function limitCause(id) {
+  const family = id.slice("SYTUI_LIMIT_".length).split("_")[0];
+  return family === "CELL" || family === "NO" ? "HARD" : family;
+}
+
+/**
+ * `Cause id` of a non-`works` row on one route, or "" for `works`. An inventory row that names
+ * its limitation id uses it; the rules cover the rest.
+ */
+export function causeOf(className, route, state, note, limit = null) {
   if (state === "works") return "";
+  if (limit !== null) return `${limitCause(limit)} \`${limit}\``;
   const rule = CAUSES.find(([matches]) => matches(className, route, note, state));
   if (rule === undefined) {
     throw new Error(`no cause for ${className} on the ${route} route (${state}): add a rule`);
@@ -90,7 +104,7 @@ export function supportRows(rows, cellVerdicts, kittyVerdicts, fidelityRows = []
     const row = fidelityRows.find((candidate) => candidate.className === className);
     return row?.[route] === "approximate" ? row.note : undefined;
   };
-  return rows.map(({ category, className, exclusion, kittyExclusion }) => {
+  return rows.map(({ category, className, exclusion, kittyExclusion, limit = null }) => {
     const [cell, cellNote] = routeState(
       className,
       exclusion,
@@ -108,8 +122,8 @@ export function supportRows(rows, cellVerdicts, kittyVerdicts, fidelityRows = []
         ? [cellNote]
         : [cellNote && `Cell: ${cellNote}`, kittyNote && `Kitty: ${kittyNote}`];
     const causes = [
-      ["Cell", causeOf(className, "cell", cell, cellNote)],
-      ["Kitty", causeOf(className, "kitty", kitty, kittyNote)],
+      ["Cell", causeOf(className, "cell", cell, cellNote, limit)],
+      ["Kitty", causeOf(className, "kitty", kitty, kittyNote, limit)],
     ].filter(([, cause]) => cause !== "");
     const cause =
       causes.length === 2 && causes[0][1] === causes[1][1]
