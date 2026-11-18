@@ -97,7 +97,6 @@ test("compiled facade entrypoint exposes the application lifecycle", () => {
     "DEFAULT_RESOURCE_PROFILE",
     "DEFAULT_SLOT",
     "DEFAULT_STYLE_CONTRAST_RATIO",
-    "DEMO_REGION",
     "DateField",
     "DateFieldContext",
     "DateFieldStateContext",
