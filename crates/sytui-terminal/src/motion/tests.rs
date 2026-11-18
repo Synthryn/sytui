@@ -173,3 +173,16 @@ fn reduced_and_disabled_motion_do_not_arm_wakes() {
         .expect("reduced commit");
     assert!(owner.is_empty());
 }
+
+#[test]
+fn a_late_poll_samples_the_present_instead_of_replaying_the_missed_tick() {
+    let mut owner = MotionOwner::new(FakeClock::new(0), 4, 1).expect("owner");
+    let start = owner.start(request(MotionPolicy::Full)).expect("start").expect("active");
+    owner.commit_frame(start.handle(), start.frame().sequence(), 1, true).expect("initial commit");
+    // The 16 ms tick is due, but the host polls 60 ms late: the previous frame was still in flight.
+    owner.deadlines.clock().advance_millis(76);
+    let frames = owner.poll().expect("late poll");
+    assert_eq!(frames.len(), 1, "missed ticks collapse into one frame");
+    assert_eq!(frames[0].time_micros(), 76_000);
+    assert_eq!(frames[0].timing().progress(), 7_600);
+}

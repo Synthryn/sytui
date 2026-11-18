@@ -447,6 +447,7 @@ impl<C: MonotonicClock> MotionOwner<C> {
             return Ok(Vec::new());
         }
         let due = self.deadlines.poll();
+        let now = self.now_micros();
         let mut frames = Vec::with_capacity(due.len());
         for deadline in due {
             let Some(handle) = self.tokens.remove(&deadline.token) else { continue };
@@ -471,7 +472,10 @@ impl<C: MonotonicClock> MotionOwner<C> {
                 }
                 (timeline.request.clone(), timeline.started_at_micros)
             };
-            let elapsed_ms = elapsed_millis(started_at_micros, deadline.due_micros);
+            // A poll that runs late (the previous frame was still in flight) samples the present:
+            // the ticks it missed are superseded, not replayed as stale positions.
+            let sampled_at_micros = deadline.due_micros.max(now);
+            let elapsed_ms = elapsed_millis(started_at_micros, sampled_at_micros);
             let timing = request.timing;
             let timing_sample = match sample_motion_timing(timing, elapsed_ms, false) {
                 Ok(sample) => sample,
@@ -498,7 +502,7 @@ impl<C: MonotonicClock> MotionOwner<C> {
             let frame = MotionFrame {
                 handle,
                 sequence,
-                time_micros: deadline.due_micros,
+                time_micros: sampled_at_micros,
                 timing: timing_sample,
                 values,
                 final_frame,
