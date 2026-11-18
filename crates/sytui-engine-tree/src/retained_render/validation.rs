@@ -156,7 +156,7 @@ pub(super) fn computed_style(
         },
     )
     .map_err(style_error)?;
-    let chain = node.resolved_filter.as_deref().map_or_default(parse_chain);
+    let chain = node.resolved_filter.as_deref().map(parse_chain).unwrap_or_default();
     let background = filter_paint_color(
         if inherits_background(node) {
             inherited_background
@@ -652,7 +652,7 @@ fn style_shadow(
 /// The shadow layers after the first (which the style IR holds), top layer first, with the
 /// node's `filter` applied to their colours.
 pub(super) fn extra_shadows(node: &crate::node::RetainedNode) -> Vec<(StyleShadowValue, bool)> {
-    let chain = node.resolved_filter.as_deref().map_or_default(parse_chain);
+    let chain = node.resolved_filter.as_deref().map(parse_chain).unwrap_or_default();
     SHADOW_KEYS[1..]
         .iter()
         .map_while(|(key, inset)| {

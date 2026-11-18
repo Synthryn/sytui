@@ -13,7 +13,7 @@ const PARK_INTERVAL: Duration = Duration::from_micros(100);
 const YIELDS: u32 = 2_000;
 /// Lower bound on the wall-clock wait for a worker to reach an expected state.
 /// Generous: a satisfied wait returns immediately, only a real hang pays it.
-pub(crate) const WORKER_WAIT: Duration = Duration::from_secs(60);
+pub(crate) const WORKER_WAIT: Duration = Duration::from_mins(1);
 const PARKS: u32 = 600_000;
 
 /// Polls `ready` until it returns true or the bounded wait is exhausted;

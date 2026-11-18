@@ -179,7 +179,8 @@ impl FontSystem {
             ids.first()
                 .and_then(|id| db.face(*id))
                 .and_then(|face| face.families.first())
-                .map_or_default(|(name, _)| name.clone())
+                .map(|(name, _)| name.clone())
+                .unwrap_or_default()
         };
         let sans = family_of(INTER);
         family_of(INTER_ITALIC);

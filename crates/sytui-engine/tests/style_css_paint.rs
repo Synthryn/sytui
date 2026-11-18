@@ -372,7 +372,7 @@ fn ring_shadow_inset_toggle_and_current_color_default() -> TestResult {
     };
     assert_eq!(shadows.len(), 1);
     assert!(!shadows[0].inset);
-    assert_eq!(shadows[0].spread, 2.0);
+    assert_eq!(shadows[0].spread.to_bits(), 2.0_f64.to_bits());
     assert_eq!(shadows[0].color, Color::CurrentColor { alpha: 255 });
     // `ring-inset` sets --tw-ring-inset to `inset`
     let set = lower(&[
@@ -399,7 +399,7 @@ fn shadow_grammar_rejections() -> TestResult {
     };
     assert!(shadows[0].inset);
     assert_eq!(shadows[0].color, Color::Rgba(Rgba { r: 255, g: 0, b: 0, a: 255 }));
-    assert_eq!(shadows[0].blur, 0.0);
+    assert_eq!(shadows[0].blur.to_bits(), 0.0_f64.to_bits());
     for (css, reason) in [
         ("1px", Reason::InvalidValue),
         ("1px 2px -3px", Reason::InvalidValue),
@@ -466,8 +466,8 @@ fn tailwind_gradient_candidate_set_resolves_variables_across_programs() -> TestR
     assert_eq!(gradient.kind, GradientKind::Linear(LinearDirection::Angle(90.0)));
     assert_eq!(gradient.space, InterpolationSpace::Oklab);
     assert_eq!(gradient.stops.len(), 2);
-    assert_eq!(gradient.stops[0].position, 0.0);
-    assert_eq!(gradient.stops[1].position, 100.0);
+    assert_eq!(gradient.stops[0].position.to_bits(), 0.0_f64.to_bits());
+    assert_eq!(gradient.stops[1].position.to_bits(), 100.0_f64.to_bits());
     let Color::Rgba(first) = gradient.stops[0].color else { return Err("stop 0".into()) };
     let Color::Rgba(last) = gradient.stops[1].color else { return Err("stop 1".into()) };
     assert_close(first, [0xfb, 0x2c, 0x36, 255], 1);
@@ -524,7 +524,7 @@ fn explicit_gradients_cover_directions_spaces_and_stop_resolution() -> TestResul
     // default direction is `to bottom`; descending positions are clamped up
     let set = lower(&[("background-image", "linear-gradient(red 60%, blue 20%)")]);
     assert_eq!(grad(&set)?.kind, GradientKind::Linear(LinearDirection::Angle(180.0)));
-    assert_eq!(grad(&set)?.stops[1].position, 60.0);
+    assert_eq!(grad(&set)?.stops[1].position.to_bits(), 60.0_f64.to_bits());
     // two positions on one colour make two stops
     let set = lower(&[("background-image", "linear-gradient(red 10% 30%, blue)")]);
     assert_eq!(grad(&set)?.stops.len(), 3);

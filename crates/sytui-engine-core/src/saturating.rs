@@ -108,6 +108,6 @@ mod tests {
         assert_eq!(u32::saturating_from(-3.0_f32), 0);
         assert_eq!(u8::saturating_from(999.0_f32), u8::MAX);
         assert_eq!(u32::saturating_from(f32::NAN), 0);
-        assert_eq!(f32::saturating_from(3_u32), 3.0);
+        assert_eq!(f32::saturating_from(3_u32).to_bits(), 3.0_f32.to_bits());
     }
 }

@@ -648,7 +648,8 @@ pub(super) fn native_input_observation(
     let command_id = dispatch
         .command
         .as_ref()
-        .map_or_default(|(command, _)| command.command.as_str().to_owned());
+        .map(|(command, _)| command.command.as_str().to_owned())
+        .unwrap_or_default();
     let outcome = if command_receipt.is_some() {
         "completed"
     } else if dispatch_failure_is_stale(dispatch) {

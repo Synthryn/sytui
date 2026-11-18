@@ -33,7 +33,8 @@ impl EngineState {
             let mut stack = vec![top];
             while let Some(parent) = stack.pop() {
                 let Some(parent_node) = relation(self, parent) else { continue };
-                let children = self.nodes.get(&parent).map_or_default(|n| n.children.clone());
+                let children =
+                    self.nodes.get(&parent).map(|n| n.children.clone()).unwrap_or_default();
                 for child in children {
                     let Some(node) = relation(self, child) else { continue };
                     self.program_eval

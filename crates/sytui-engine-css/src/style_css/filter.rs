@@ -297,7 +297,10 @@ mod tests {
             parse_filter(&tokenize("drop-shadow(0 3px 3px rgb(0 0 0 / .12))").expect("t"))
                 .expect("f");
         assert_eq!(shadowed.limited.len(), 0);
-        assert_eq!([shadowed.drop_shadows[0].y, shadowed.drop_shadows[0].blur], [3.0, 3.0]);
+        assert_eq!(
+            [shadowed.drop_shadows[0].y.to_bits(), shadowed.drop_shadows[0].blur.to_bits()],
+            [3.0_f64.to_bits(); 2]
+        );
         parse_filter(&tokenize("drop-shadow(0 3px 3px 2px red)").expect("t")).unwrap_err();
         assert_eq!(parse_filter(&tokenize("none").expect("t")).expect("f").functions.len(), 0);
         parse_filter(&tokenize("brightness(-1)").expect("t")).unwrap_err();
