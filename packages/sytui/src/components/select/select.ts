@@ -1,5 +1,5 @@
 import { omitUndefined } from "../../runtime/optional.ts";
-import { FIELD_STACK, POPUP_OFFSET } from "../shared/spacing.ts";
+import { FIELD_STACK } from "../shared/spacing.ts";
 import {
   createElement,
   useContext,
@@ -315,7 +315,6 @@ export function Select(props: SelectProps): ReactElement {
     triggerRef,
     trigger: "Select",
     placement: "bottom start",
-    offset: POPUP_OFFSET,
     // The list is at least as wide as the trigger.
     style: ({ defaultStyle }) => {
       const width = triggerRef.current?.getRect()?.width;

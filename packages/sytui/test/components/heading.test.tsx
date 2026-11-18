@@ -36,6 +36,23 @@ describe("Heading", () => {
     expect(classes).toEqual(["text-3xl", "text-2xl", "text-xl", "text-lg", "text-base", "text-sm"]);
   });
 
+  it("keeps every level on one readable row at 20 columns on the cell route", async () => {
+    const levels = [1, 2, 3, 4, 5, 6] as const;
+    const view = await mount(
+      h(
+        "div",
+        { className: "flex flex-col" },
+        ...levels.map((level) => h(Heading, { key: level, level }, `Level ${level} title`)),
+      ),
+      { columns: 20, rows: 8 },
+    );
+    const rows = view.frame().split("\n");
+    for (const level of levels) {
+      expect(rows.filter((row) => row.includes(`Level ${level} title`))).toHaveLength(1);
+    }
+    expect(rows.slice(0, 6).map((row) => row.trimEnd().length)).toEqual(Array(6).fill(13));
+  });
+
   it("takes className and children as functions of the render values", async () => {
     const view = await mount(
       h(Heading, { className: () => "text-primary", children: () => "Computed" }),

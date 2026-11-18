@@ -8,7 +8,7 @@
  * |---|---|---|
  * | {@link FIELD_STACK} | label, control, description and error of one field | 8 |
  * | {@link FORM_STACK} | one field and the next, a field and its submit button | 16 |
- * | {@link POPUP_OFFSET} | a combo box or select and the list under it | one row |
+ * | {@link POPUP_OFFSET} | a trigger or field and the popover under it (the `Popover` default) | one row |
  */
 
 /** The column of one field: its label, its control, then the description and the error. */
@@ -17,5 +17,5 @@ export const FIELD_STACK = "flex flex-col gap-[8px]";
 /** The column of a form (and of an autocomplete: its input, then its list): wider than a field's own gaps so fields read as separate. */
 export const FORM_STACK = "flex flex-col gap-[16px]";
 
-/** Rows between a field and the popup that hangs under it, so the popup never sits on the field's ring. */
+/** Rows between a trigger or field and the popup that hangs under it, so the popup never sits on the field's ring. */
 export const POPUP_OFFSET = 1;

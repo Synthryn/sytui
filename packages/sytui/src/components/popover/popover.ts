@@ -24,6 +24,7 @@ import {
   type RenderValues,
 } from "../shared/props-render.ts";
 import { Provider, createSlotContext, provide, useContextProps } from "../shared/slots.ts";
+import { POPUP_OFFSET } from "../shared/spacing.ts";
 import { mergeRefs } from "../shared/utils.ts";
 import { OverlayModalContext, OverlayTriggerStateContext } from "./overlay-trigger-state.ts";
 
@@ -44,6 +45,7 @@ export interface PopoverProps extends RenderProps<PopoverRenderProps> {
   trigger?: string;
   /** Default `"bottom"`. `top`, `left`, `right`, and the logical `start` and `end`; add ` start` or ` end` to align. */
   placement?: string;
+  /** Cells between the trigger and the popover. Default one row, so the popover never sits on the trigger's ring. */
   offset?: number;
   crossOffset?: number;
   /** Use the opposite side when the preferred one overflows. Default true. */
@@ -93,7 +95,11 @@ function PopoverInner(props: PopoverInnerProps): ReactElement | null {
   if (triggerRef === undefined) {
     throw new Error("Popover needs a triggerRef, or a DialogTrigger around it");
   }
-  const position = useOverlayPosition({ ...props, triggerRef });
+  const position = useOverlayPosition({
+    ...props,
+    triggerRef,
+    offset: props.offset ?? POPUP_OFFSET,
+  });
   return position.isAnchored ? createElement(PopoverOverlay, { ...props, position }) : null;
 }
 

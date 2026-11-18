@@ -180,11 +180,24 @@ describe("Popover", () => {
     await open(view);
     view.getByText("inside");
     const trigger = rect(refs, "trigger");
-    expect(rect(refs, "popover").row).toBe(bottomOf(trigger));
+    // One row of air between the trigger and the popover.
+    expect(rect(refs, "popover").row).toBe(bottomOf(trigger) + 1);
     expect(placementOf(refs)).toBe("bottom");
     expect(instanceOfHandle(handleOf(refs, "popover"))?.props["data-trigger"]).toBe(
       "DialogTrigger",
     );
+  });
+
+  it("sits flush against the trigger with offset 0 and further off with a larger offset", async () => {
+    const flush: Refs = {};
+    const flushView = await mount(page({ refs: flush, gap: 1, popover: { offset: 0 } }), SIZE);
+    await open(flushView);
+    expect(rect(flush, "popover").row).toBe(bottomOf(rect(flush, "trigger")));
+    await flushView.unmount();
+    const far: Refs = {};
+    const farView = await mount(page({ refs: far, gap: 1, popover: { offset: 3 } }), SIZE);
+    await open(farView);
+    expect(rect(far, "popover").row).toBe(bottomOf(rect(far, "trigger")) + 3);
   });
 
   describe("placement", () => {
@@ -193,7 +206,7 @@ describe("Popover", () => {
       const view = await mount(page({ refs, gap: 9 }), SIZE);
       await open(view);
       expect(placementOf(refs)).toBe("top");
-      expect(bottomOf(rect(refs, "popover"))).toBe(rect(refs, "trigger").row);
+      expect(bottomOf(rect(refs, "popover"))).toBe(rect(refs, "trigger").row - 1);
     });
 
     it("stays below with shouldFlip false and clamps into the viewport", async () => {
@@ -217,7 +230,7 @@ describe("Popover", () => {
       );
       await open(view);
       expect(placementOf(refs)).toBe("left");
-      expect(rightOf(rect(refs, "popover"))).toBe(rect(refs, "trigger").column);
+      expect(rightOf(rect(refs, "popover"))).toBe(rect(refs, "trigger").column - 1);
     });
 
     it("shifts along the edge to stay inside the viewport", async () => {

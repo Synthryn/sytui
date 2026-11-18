@@ -161,6 +161,14 @@ describe("Menu", () => {
     expect(nodeOf(view, "menuitem", "Paste")).toMatchObject({ state: { disabled: true } });
   });
 
+  it("leads the Menu page with a trigger that opens the menu", async () => {
+    const view = await mount(h(doc.Demo), SIZE);
+    expect(names(view, "menu")).toEqual([]);
+    await view.user.press(view.getByText("Edit"));
+    expect(names(view, "menu")).toEqual(["Edit"]);
+    expect(names(view, "menuitem")).toEqual(["Cut", "Copy", "Paste"]);
+  });
+
   it("opens on Enter at the first item, and on ArrowDown and ArrowUp at the first and last", async () => {
     const view = await mount(page(), SIZE);
     await view.user.keyboard("{Enter}");

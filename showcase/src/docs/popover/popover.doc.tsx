@@ -17,7 +17,7 @@ const Demo = () => (
 const Beside = () => (
   <DialogTrigger>
     <Button variant="secondary">Open to the side</Button>
-    <Popover placement="end" offset={1} trigger="Open to the side">
+    <Popover placement="end" trigger="Open to the side">
       <span className="px-1">Placed to the right of the button</span>
     </Popover>
   </DialogTrigger>
@@ -38,7 +38,7 @@ export default {
       source: `const Beside = () => (
   <DialogTrigger>
     <Button variant="secondary">Open to the side</Button>
-    <Popover placement="end" offset={1} trigger="Open to the side">
+    <Popover placement="end" trigger="Open to the side">
       <span className="px-1">Placed to the right of the button</span>
     </Popover>
   </DialogTrigger>
@@ -68,7 +68,7 @@ export default {
     {
       name: "offset",
       type: "number",
-      default: "0",
+      default: "1",
       description: "Cells between trigger and popover.",
     },
     {

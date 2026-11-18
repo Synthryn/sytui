@@ -94,6 +94,17 @@ describe("ToggleButtonGroup", () => {
     expect(selected(view)).toEqual(["italic"]);
   });
 
+  it("paints B bold, I italic and U underlined, and the selection styles the sample text", async () => {
+    const view = await mount(h(doc.Demo), { columns: 40, rows: 8, painted: true });
+    expect(view.cell("B")).toMatchObject({ bold: true });
+    expect(view.cell("I")).toMatchObject({ italic: true });
+    expect(view.cell("U")).toMatchObject({ underline: true });
+    expect(view.cell("Sample text")).toMatchObject({ bold: true, italic: false, underline: false });
+    await view.user.press(view.getByRole("button", { name: "Underline" }));
+    await view.user.press(view.getByRole("button", { name: "Bold" }));
+    expect(view.cell("Sample text")).toMatchObject({ bold: false, underline: true });
+  });
+
   it("is controlled by selectedKeys", async () => {
     const view = await mount(h(Controlled));
     expect(selected(view)).toEqual(["italic"]);

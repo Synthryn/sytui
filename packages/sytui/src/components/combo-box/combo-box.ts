@@ -1,5 +1,5 @@
 import { omitUndefined } from "../../runtime/optional.ts";
-import { FIELD_STACK, POPUP_OFFSET } from "../shared/spacing.ts";
+import { FIELD_STACK } from "../shared/spacing.ts";
 import {
   createElement,
   useContext,
@@ -354,7 +354,6 @@ function usePopup(
       triggerRef: anchor,
       trigger: "ComboBox",
       placement: "bottom start",
-      offset: POPUP_OFFSET,
       // The input keeps focus; a press outside moves it, which closes the popup.
       isNonModal: true,
       // The list is at least as wide as the box it hangs under.
