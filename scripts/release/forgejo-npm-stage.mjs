@@ -60,7 +60,10 @@ function run(command, args, options = {}) {
 
 function npm(args, options) {
   const invocation = resolveNpmInvocation({ execPath: process.execPath });
-  return run(invocation.command, [...invocation.args, ...args], options);
+  return run(invocation.command, [...invocation.args, ...args], {
+    ...options,
+    env: { ...process.env, COREPACK_ENABLE_STRICT: "0", ...options?.env },
+  });
 }
 
 export function stagedManifest(manifest, { version, registry, repository, natives }) {

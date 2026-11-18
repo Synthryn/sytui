@@ -1,5 +1,6 @@
-import { lstatSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join, relative, sep } from "node:path";
+import { parseAllDocuments } from "yaml";
 import { canonicalJson } from "../lib/canonical-json.mjs";
 
 const CANONICAL_NODE_ENGINE = ">=22.22.1 <23";
@@ -21,12 +22,12 @@ const REQUIRED_ROOT_RELEASE_SCRIPTS = Object.freeze({
   build: "node scripts/build/build-packages.mjs",
   "build:typescript": "node scripts/build/build-typescript-packages.mjs",
   typecheck: "tsc -p tsconfig.json --noEmit && tsc -p showcase/tsconfig.json --noEmit",
-  test: "npm run test:release && npm run test --workspace=sytui --workspace=showcase --if-present",
+  test: "pnpm run test:release && pnpm --filter=sytui --filter=sytui-showcase run --if-present test",
   "test:prepared": "node scripts/check/run-prepared-package-tests.mjs --root",
   "test:ci-unit":
-    "npm run test:release && npm run build --workspace=showcase && npm run test:unit --workspace=sytui --workspace=showcase --if-present",
+    "pnpm run test:release && pnpm --filter=sytui-showcase run build && pnpm --filter=sytui --filter=sytui-showcase run --if-present test:unit",
   "test:ci-pty":
-    "npm run build --workspace=showcase && npm run test:pty --workspace=sytui --workspace=showcase --if-present",
+    "pnpm --filter=sytui-showcase run build && pnpm --filter=sytui --filter=sytui-showcase run --if-present test:pty",
   "test:prepared:unit": "node scripts/check/run-prepared-package-tests.mjs --root=test:ci-unit",
   "test:prepared:pty": "node scripts/check/run-prepared-package-tests.mjs --root=test:ci-pty",
   "native:authoring-data:check": "node scripts/spec/generate-native-authoring-data.mjs --check",
@@ -50,7 +51,7 @@ const REQUIRED_ROOT_RELEASE_SCRIPTS = Object.freeze({
   "check:todo-markers":
     "node --test scripts/check/check-todo-markers.test.mjs && node scripts/check/check-todo-markers.mjs",
   "format:check": "oxfmt --check .",
-  pack: "npm run pack:check --workspace=sytui --workspace=showcase --if-present",
+  pack: "pnpm --filter=sytui --filter=sytui-showcase run --if-present pack:check",
   "check:light": "node scripts/check/check-tiers.mjs light",
   "check:medium": "node scripts/check/check-tiers.mjs medium",
   "check:heavy": "node scripts/check/check-tiers.mjs heavy",
@@ -58,24 +59,24 @@ const REQUIRED_ROOT_RELEASE_SCRIPTS = Object.freeze({
   "check:rust": "node scripts/check/check-rust.mjs",
   check: "node scripts/check/check-parallel.mjs",
   "check:serial":
-    "npm run check:dependencies && npm run knip && npm run protocol:check --workspace=sytui && npm run native:authoring-data:check && npm run build && npm run typecheck && npm run lint && npm run lint:tests && npm run check:rust-lines && npm run check:suppressions && npm run check:todo-markers && npm run check:comments && npm run check:rust-docs && npm run format:check && npm run tailwind:property-order:check && npm run tailwind:property-order:validate && npm run tailwind:support:check && npm run docs:examples:check && npm run docs:reference:check && npm run docs:components:check && npm run spec:hashes && npm run test:prepared && npm run pack",
+    "pnpm run check:dependencies && pnpm run knip && pnpm --filter=sytui run protocol:check && pnpm run native:authoring-data:check && pnpm run build && pnpm run typecheck && pnpm run lint && pnpm run lint:tests && pnpm run check:rust-lines && pnpm run check:suppressions && pnpm run check:todo-markers && pnpm run check:comments && pnpm run check:rust-docs && pnpm run format:check && pnpm run tailwind:property-order:check && pnpm run tailwind:property-order:validate && pnpm run tailwind:support:check && pnpm run docs:examples:check && pnpm run docs:reference:check && pnpm run docs:components:check && pnpm run spec:hashes && pnpm run test:prepared && pnpm run pack",
 });
 const REQUIRED_PACKAGE_RELEASE_SCRIPTS = Object.freeze({
   sytui: Object.freeze({
-    build: "npm run build:typescript && npm run build:native",
+    build: "pnpm run build:typescript && pnpm run build:native",
     "build:typescript": "tsc -p tsconfig.build.json && node scripts/bundle-package.mjs",
     lint: "oxlint --type-aware --deny-warnings src test scripts",
     "format:check": "oxfmt --config ../../.oxfmtrc.json --check src test scripts",
     "metadata:check": "node --test test/package-metadata.test.mjs",
-    test: "npm run test:unit && npm run test:pty",
+    test: "pnpm run test:unit && pnpm run test:pty",
     "test:unit":
       "node ../../scripts/check/run-prepared-package-tests.mjs && vitest run --config vitest.config.ts && node --test scripts/native-provenance.test.mjs scripts/native-provenance-git-trust.test.mjs scripts/native-provenance-attestation.test.mjs scripts/pack-check.test.mjs test/host/native-import-cycle.test.mjs test/host/host-barrel.test.mjs test/native-provenance-drift.test.mjs test/public-contract-types.test.mjs test/public-import.test.mjs && node --test --test-concurrency=2 test/starter-import.test.mjs",
     "test:pty":
-      "npm run test:native-selection:pty && npm run test:terminal:pty && npm run test:lifecycle:pty && npm run test:pty-harness",
+      "pnpm run test:native-selection:pty && pnpm run test:terminal:pty && pnpm run test:lifecycle:pty && pnpm run test:pty-harness",
     "test:pty-harness": "node --test --test-concurrency=1 test/pty/owned-pty-guardian.test.mjs",
     "test:lifecycle:pty":
       "node --test --test-concurrency=1 test/cursor-probe-pty.test.mjs test/run-exit-pty.test.mjs test/native-mouse-restore-pty.test.mjs test/stalled-output-pty.test.mjs",
-    "pack:check": "npm run metadata:check && node scripts/pack-check.mjs",
+    "pack:check": "pnpm run metadata:check && node scripts/pack-check.mjs",
   }),
 });
 const CANONICAL_RELEASE_PACKAGE_NAMES = Object.freeze(
@@ -86,10 +87,10 @@ const REQUIRED_SHOWCASE_RELEASE_SCRIPTS = Object.freeze({
     build: "tsc -p tsconfig.build.json",
     lint: "oxlint --type-aware --tsconfig tsconfig.build.json --deny-warnings --report-unused-disable-directives src test",
     "format:check": "oxfmt --check src test",
-    test: "npm run build && npm run test:unit && npm run test:pty",
+    test: "pnpm run build && pnpm run test:unit && pnpm run test:pty",
     "test:unit":
       "vitest run --config vitest.config.ts && node --test test/packed-pipeline-adversarial.test.mjs test/packed-consumer-contract.test.mjs",
-    "test:pty": "npm run pty",
+    "test:pty": "pnpm run pty",
   }),
 });
 
@@ -97,235 +98,106 @@ function isRecord(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
-function assertExactKeys(value, expected, label) {
-  if (!isRecord(value)) throw new Error(`release ${label} is malformed`);
-  const actual = Object.keys(value).toSorted(compareStrings);
-  const keys = [...expected].toSorted(compareStrings);
-  if (actual.length !== keys.length || actual.some((key, index) => key !== keys[index])) {
-    throw new Error(`release ${label} has unexpected fields`);
-  }
-  return value;
-}
-
 function compareStrings(left, right) {
   return left.localeCompare(right);
 }
 
-function readJson(path, label, root) {
-  let metadata;
+const MANIFEST_LOCK_FIELDS = ["dependencies", "devDependencies", "optionalDependencies"];
+
+function workspaceLockPath(root, directory) {
+  return relative(root, directory).replaceAll(sep, "/") || ".";
+}
+
+/** The project lock document: pnpm 12 prepends a separate document for its own toolchain. */
+function readLockfile(root) {
+  const path = join(root, "pnpm-lock.yaml");
+  let documents;
   try {
-    metadata = lstatSync(path);
+    documents = parseAllDocuments(readFileSync(path, "utf8")).map((document) => document.toJS());
   } catch (error) {
-    throw new Error(`release ${label} is missing: ${relative(root, path)}`, { cause: error });
+    throw new Error("release package lockfile is missing or not valid YAML", { cause: error });
   }
-  if (metadata.isSymbolicLink() || !metadata.isFile() || metadata.size === 0) {
-    throw new Error(`release ${label} is not a regular file: ${relative(root, path)}`);
-  }
-  try {
-    return JSON.parse(readFileSync(path, "utf8"));
-  } catch (error) {
-    throw new Error(`release ${label} is not valid JSON: ${relative(root, path)}`, {
-      cause: error,
-    });
-  }
-}
-
-function packageLockWorkspacePath(root, directory) {
-  return relative(root, directory).replaceAll(sep, "/");
-}
-
-function packageLockLinkPath(name) {
-  if (typeof name !== "string" || name.length === 0 || name.includes("\\")) {
-    throw new Error(`release package lockfile package name is invalid: ${String(name)}`);
-  }
-  return `node_modules/${name}`;
-}
-
-function internalDependencySections(manifest, record, internalNames, label) {
-  const fields = ["dependencies", "devDependencies", "optionalDependencies", "peerDependencies"];
-  const sections = {};
-  for (const field of fields) {
-    const manifestDependencies = manifest[field] ?? {};
-    const lockDependencies = record[field] ?? {};
-    if (!isRecord(manifestDependencies) || !isRecord(lockDependencies)) {
-      throw new Error(`release ${label} ${field} section is malformed`);
-    }
-    sections[field] = Object.fromEntries(
-      Object.entries(manifestDependencies).filter(([dependency]) => internalNames.has(dependency)),
-    );
-    const lockInternal = Object.fromEntries(
-      Object.entries(lockDependencies).filter(([dependency]) => internalNames.has(dependency)),
-    );
-    if (canonicalJson(sections[field]) !== canonicalJson(lockInternal)) {
-      throw new Error(`release ${label} ${field} internal dependencies are not bidirectional`);
-    }
-  }
-  return sections;
-}
-
-export function assertPackageLock(root, rootManifest, workspaceEntries, entries, packageSet) {
-  const lockfile = readJson(join(root, "package-lock.json"), "package lockfile", root);
-  if (
-    !isRecord(lockfile) ||
-    lockfile.name !== rootManifest.name ||
-    lockfile.version !== packageSet.version ||
-    lockfile.lockfileVersion !== 3 ||
-    lockfile.requires !== true ||
-    !isRecord(lockfile.packages)
-  ) {
+  const lockfile = documents.findLast(
+    (document) => isRecord(document) && isRecord(document.importers),
+  );
+  if (lockfile === undefined || lockfile.lockfileVersion !== "9.0") {
     throw new Error("release package lockfile root identity is stale");
   }
-  const lockRoot = lockfile.packages[""];
-  if (
-    !isRecord(lockRoot) ||
-    lockRoot.name !== rootManifest.name ||
-    lockRoot.version !== packageSet.version ||
-    lockRoot.license !== rootManifest.license ||
-    canonicalJson(lockRoot.workspaces) !== canonicalJson(rootManifest.workspaces) ||
-    canonicalJson(lockRoot.engines) !== canonicalJson(rootManifest.engines)
-  ) {
-    throw new Error("release package lockfile root record is stale");
-  }
+  return lockfile;
+}
 
-  const workspaceByPath = new Map(
-    workspaceEntries.map(({ directory, manifest }) => [
-      packageLockWorkspacePath(root, directory),
-      { directory, manifest },
-    ]),
-  );
-  const workspaceByName = new Map(
-    workspaceEntries.map(({ directory, manifest }) => [
-      manifest.name,
-      {
-        directory,
-        manifest,
-      },
-    ]),
-  );
-  const workspaceNames = new Set(workspaceByName.keys());
-  internalDependencySections(rootManifest, lockRoot, workspaceNames, "root package");
-
-  const workspacePaths = workspaceEntries.map(({ directory }) =>
-    packageLockWorkspacePath(root, directory),
-  );
-  const expectedWorkspacePaths = new Set(workspacePaths);
-  const actualWorkspacePaths = Object.keys(lockfile.packages).filter(
-    (path) => path.startsWith("packages/") || path === "showcase",
-  );
-  if (
-    actualWorkspacePaths.length !== expectedWorkspacePaths.size ||
-    actualWorkspacePaths.some((path) => !expectedWorkspacePaths.has(path))
-  ) {
+// pnpm's frozen install already rejects manifest/lockfile drift; this repeats the part a release
+// depends on so the check also holds for a checkout that never ran an install.
+export function assertPackageLock(root, rootManifest, workspaceEntries, entries) {
+  const lockfile = readLockfile(root);
+  const projects = [
+    { path: ".", directory: root, manifest: rootManifest },
+    ...workspaceEntries.map(({ directory, manifest }) => ({
+      path: workspaceLockPath(root, directory),
+      directory,
+      manifest,
+    })),
+  ];
+  const expectedPaths = projects.map(({ path }) => path).toSorted(compareStrings);
+  const actualPaths = Object.keys(lockfile.importers).toSorted(compareStrings);
+  if (canonicalJson(expectedPaths) !== canonicalJson(actualPaths)) {
     throw new Error("release package lockfile workspace records are not exact");
   }
-
-  assertPackageLockLinks(root, lockfile, workspaceEntries);
-
-  assertPackageLockWorkspaceRecords(root, lockfile, workspaceEntries, workspaceNames, packageSet);
-
-  const packagePaths = new Set(
-    entries.map(({ directory }) => packageLockWorkspacePath(root, directory)),
+  const versionByName = new Map(
+    workspaceEntries.map(({ manifest }) => [manifest.name, manifest.version]),
   );
-  if (workspaceByPath.size !== workspacePaths.length) {
-    throw new Error("release package lockfile workspace records are duplicated");
-  }
-  for (const { directory, manifest } of entries) {
-    const path = packageLockWorkspacePath(root, directory);
-    if (!packagePaths.has(path))
-      throw new Error(`release package lockfile package is missing: ${manifest.name}`);
-  }
-}
-
-function assertPackageLockLinks(root, lockfile, workspaceEntries) {
-  const expectedLinkRecords = new Map(
+  const pathByName = new Map(
     workspaceEntries.map(({ directory, manifest }) => [
-      packageLockLinkPath(manifest.name),
-      packageLockWorkspacePath(root, directory),
+      manifest.name,
+      workspaceLockPath(root, directory),
     ]),
   );
-  const actualLinkRecords = Object.entries(lockfile.packages).filter(
-    ([path, value]) => path.startsWith("node_modules/") && isRecord(value) && value.link === true,
-  );
-  if (actualLinkRecords.length !== expectedLinkRecords.size) {
-    throw new Error("release package lockfile internal link records are not exact");
-  }
-  for (const [path, resolved] of expectedLinkRecords) {
-    const record = lockfile.packages[path];
-    if (!isRecord(record)) {
-      throw new Error(`release package lockfile internal link is missing: ${path}`);
-    }
-    assertExactKeys(record, ["link", "resolved"], `package lockfile internal link ${path}`);
-    if (record.link !== true || record.resolved !== resolved) {
-      throw new Error(`release package lockfile internal link target is stale: ${path}`);
-    }
-  }
-  for (const [path, record] of actualLinkRecords) {
-    if (!expectedLinkRecords.has(path)) {
-      throw new Error(`release package lockfile has an unexpected internal link: ${path}`);
-    }
-    assertExactKeys(record, ["link", "resolved"], `package lockfile internal link ${path}`);
-  }
-}
-
-function assertPackageLockWorkspaceRecords(
-  root,
-  lockfile,
-  workspaceEntries,
-  workspaceNames,
-  packageSet,
-) {
-  const packageNames = new Set(workspaceNames);
-  for (const { directory, manifest } of workspaceEntries) {
-    const path = packageLockWorkspacePath(root, directory);
-    const record = lockfile.packages[path];
-    if (!isRecord(record)) throw new Error(`release package lockfile record is missing: ${path}`);
-    if (manifest.name === "sytui") {
-      if (
-        manifest.dependencies?.["react-reconciler"] !== "0.34.0" ||
-        record.dependencies?.["react-reconciler"] !== "0.34.0" ||
-        manifest.peerDependencies?.react !== ">=19.3.0 <20" ||
-        record.peerDependencies?.react !== ">=19.3.0 <20"
-      ) {
-        throw new Error(
-          "release sytui requires react >=19.3.0 <20 and exact react-reconciler 0.34.0",
-        );
+  for (const { path, directory, manifest } of projects) {
+    const importer = lockfile.importers[path];
+    if (!isRecord(importer)) throw new Error(`release package lockfile record is missing: ${path}`);
+    if (path === "packages/sytui") assertReactPins(manifest, importer);
+    for (const field of MANIFEST_LOCK_FIELDS) {
+      const declared = manifest[field] ?? {};
+      const locked = importer[field] ?? {};
+      if (!isRecord(declared) || !isRecord(locked)) {
+        throw new Error(`release package lockfile ${manifest.name} ${field} section is malformed`);
       }
-    }
-    if (
-      (manifest.name !== "sytui" && record.name !== manifest.name) ||
-      manifest.version !== record.version ||
-      manifest.license !== record.license
-    ) {
-      throw new Error(`release package lockfile record is stale: ${manifest.name}`);
-    }
-    if (
-      (record.engines === undefined) !== (manifest.engines === undefined) ||
-      (record.engines !== undefined &&
-        manifest.engines !== undefined &&
-        canonicalJson(record.engines) !== canonicalJson(manifest.engines))
-    ) {
-      throw new Error(`release package lockfile engines are stale: ${manifest.name}`);
-    }
-    internalDependencySections(
-      manifest,
-      record,
-      workspaceNames,
-      `package lockfile ${manifest.name}`,
-    );
-    for (const field of [
-      "dependencies",
-      "devDependencies",
-      "optionalDependencies",
-      "peerDependencies",
-    ]) {
-      for (const [dependency, version] of Object.entries(manifest[field] ?? {})) {
-        if (packageNames.has(dependency) && version !== packageSet.version) {
+      const lockedSpecifiers = Object.fromEntries(
+        Object.entries(locked).map(([name, record]) => [name, record?.specifier]),
+      );
+      if (canonicalJson(declared) !== canonicalJson(lockedSpecifiers)) {
+        throw new Error(`release package lockfile ${manifest.name} ${field} are stale`);
+      }
+      for (const [dependency, specifier] of Object.entries(declared)) {
+        if (!versionByName.has(dependency)) continue;
+        if (specifier !== versionByName.get(dependency)) {
           throw new Error(
             `release package lockfile ${manifest.name} ${dependency} pin is not exact`,
           );
         }
+        const target = `link:${relative(directory, join(root, pathByName.get(dependency))).replaceAll(sep, "/")}`;
+        if (locked[dependency].version !== target) {
+          throw new Error(
+            `release package lockfile internal link target is stale: ${manifest.name} -> ${dependency}`,
+          );
+        }
       }
     }
+  }
+  for (const { directory, manifest } of entries) {
+    if (!actualPaths.includes(workspaceLockPath(root, directory))) {
+      throw new Error(`release package lockfile package is missing: ${manifest.name}`);
+    }
+  }
+}
+
+function assertReactPins(manifest, importer) {
+  if (
+    manifest.dependencies?.["react-reconciler"] !== "0.34.0" ||
+    importer.dependencies?.["react-reconciler"]?.specifier !== "0.34.0" ||
+    manifest.peerDependencies?.react !== ">=19.3.0 <20"
+  ) {
+    throw new Error("release sytui requires react >=19.3.0 <20 and exact react-reconciler 0.34.0");
   }
 }
 

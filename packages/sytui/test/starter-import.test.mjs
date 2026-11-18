@@ -15,6 +15,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { promisify } from "node:util";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { externalPackageDirectories } from "../scripts/pack-registry.mjs";
 import test, { after } from "node:test";
 import {
   assertPreparedOutputs,
@@ -25,31 +26,10 @@ const execFileAsync = promisify(execFile);
 const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const repositoryRoot = resolve(packageRoot, "../..");
 const localRuntimePackages = Object.freeze(["sytui"]);
-const localToolPackages = Object.freeze([
-  "node_modules/typescript",
-  "node_modules/@types/node",
-  "node_modules/undici-types",
-  "node_modules/react",
-  "node_modules/@types/react",
-  "node_modules/react-reconciler",
-  "node_modules/scheduler",
-  "node_modules/csstype",
-  "node_modules/tailwindcss",
-  "node_modules/postcss",
-  "node_modules/nanoid",
-  "node_modules/picocolors",
-  "node_modules/source-map-js",
-  "node_modules/react-stately",
-  "node_modules/@internationalized/date",
-  "node_modules/@internationalized/number",
-  "node_modules/@internationalized/string",
-  "node_modules/@react-types/shared",
-  "node_modules/@swc/helpers",
-  "node_modules/use-sync-external-store",
-  `node_modules/@typescript/typescript-${process.platform}-${process.arch}`,
-]);
+const toolPackages = Object.freeze(["typescript", "@types/node", "@types/react"]);
 const bunAvailable = commandAvailable("bun");
 const npmCommand = process.platform === "win32" ? "npm.cmd" : "npm";
+const pnpmCommand = process.platform === "win32" ? "pnpm.cmd" : "pnpm";
 const packedTestOptions = Object.freeze({
   concurrency: true,
   timeout: 120_000,
@@ -261,6 +241,11 @@ if (args.includes("pack")) {
     );
     await chmod(join(fakeBin, "npm"), 0o755);
     await writeFile(
+      join(fakeBin, "pnpm"),
+      '#!/bin/sh\nexec "$SYTUI_TEST_NODE" "$SYTUI_TEST_FAKE_NPM" "$SYTUI_TEST_NPM_LOG" "$@"\n',
+    );
+    await chmod(join(fakeBin, "pnpm"), 0o755);
+    await writeFile(
       join(fakeBin, "mktemp"),
       '#!/bin/sh\nmkdir -p "$SYTUI_TEST_PACK_DIR"\nprintf \'%s\\n\' "$SYTUI_TEST_PACK_DIR"\n',
     );
@@ -300,7 +285,7 @@ if (args.includes("pack")) {
     assert.equal(buildRecords.length, localRuntimePackages.length);
     assert.deepEqual(
       buildRecords.map((record) => record.args),
-      packageDirectories.map((directory) => ["--prefix", directory, "run", "build", "--silent"]),
+      packageDirectories.map((directory) => ["--silent", "--dir", directory, "run", "build"]),
     );
     const packRecords = records.filter((record) => record.args.includes("pack"));
     assert.equal(packRecords.length, localRuntimePackages.length);
@@ -316,7 +301,7 @@ if (args.includes("pack")) {
     for (const [index, directory] of packageDirectories.entries()) {
       const buildRecord = buildRecords[index];
       const packRecord = packRecords[index];
-      assert.equal(buildRecord.args[1], directory);
+      assert.equal(buildRecord.args[2], directory);
       assert.ok(records.indexOf(buildRecord) < records.indexOf(packRecord));
     }
     const install = records.find((record) => record.args.includes("install"));
@@ -714,14 +699,8 @@ async function buildLocalRuntimePackages(context) {
   for (const packageDirectory of localRuntimePackages) {
     await runPackedPhase(context, `package build ${packageDirectory}`, () =>
       execFileAsync(
-        npmCommand,
-        [
-          "--prefix",
-          join(repositoryRoot, "packages", packageDirectory),
-          "run",
-          "build",
-          "--silent",
-        ],
+        pnpmCommand,
+        ["--silent", "--dir", join(repositoryRoot, "packages", packageDirectory), "run", "build"],
         {
           cwd: repositoryRoot,
           maxBuffer: 1_000_000,
@@ -762,8 +741,8 @@ async function getPackedArtifacts(context) {
 
 async function packLocalPackages(destination, cacheDirectory, context) {
   const directories = [
-    ...localRuntimePackages.map((name) => join("packages", name)),
-    ...localToolPackages,
+    ...localRuntimePackages.map((name) => join(repositoryRoot, "packages", name)),
+    ...externalPackageDirectories([...localRuntimePackages, ...toolPackages]).values(),
   ];
   const archives = [];
   for (const directory of directories) {
@@ -787,6 +766,7 @@ async function packLocalPackages(destination, cacheDirectory, context) {
         ],
         {
           cwd: packageDirectory,
+          env: { ...process.env, COREPACK_ENABLE_STRICT: "0" },
           maxBuffer: 1_000_000,
         },
       ),
@@ -811,17 +791,18 @@ async function linkLocalRuntimePackages(destination) {
       "dir",
     );
   }
-  const typesDirectory = join(nodeModules, "@types");
-  await mkdir(typesDirectory, { recursive: true });
-  for (const name of ["node", "react"]) {
-    await symlink(
-      resolve(repositoryRoot, "node_modules/@types", name),
-      join(typesDirectory, name),
-      "dir",
-    );
-  }
-  for (const name of ["react", "react-reconciler", "scheduler", "csstype"]) {
-    await symlink(resolve(repositoryRoot, "node_modules", name), join(nodeModules, name), "dir");
+  const installed = externalPackageDirectories(["sytui", "@types/node", "@types/react"]);
+  for (const name of [
+    "@types/node",
+    "@types/react",
+    "react",
+    "react-reconciler",
+    "scheduler",
+    "csstype",
+  ]) {
+    const link = join(nodeModules, name);
+    await mkdir(dirname(link), { recursive: true });
+    await symlink(installed.get(name), link, "dir");
   }
 }
 

@@ -33,7 +33,17 @@ function readJson(path) {
   return JSON.parse(readFileSync(path, "utf8"));
 }
 
-function run(command, args, { cwd, label, env = process.env, capture = false, encoding = "utf8" }) {
+function run(
+  command,
+  args,
+  {
+    cwd,
+    label,
+    env = { ...process.env, COREPACK_ENABLE_STRICT: "0" },
+    capture = false,
+    encoding = "utf8",
+  },
+) {
   process.stdout.write(`clean-consumer: ${label}\n`);
   const result = spawnSync(command, args, {
     cwd,
@@ -126,7 +136,7 @@ export function packClosure(destination, root = ROOT) {
   mkdirSync(destination, { recursive: true });
   const packages = closureDirectories(root).map((directory) => {
     if (!existsSync(join(directory, "dist"))) {
-      throw new Error(`${directory} is not built; run npm run build first`);
+      throw new Error(`${directory} is not built; run pnpm run build first`);
     }
     return {
       name: readJson(join(directory, "package.json")).name,

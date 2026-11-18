@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 import { lstatSync, mkdirSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { delimiter, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { assertCargoConfigurationIsHermetic } from "../../packages/sytui/scripts/build-native-environment.mjs";
@@ -156,6 +156,9 @@ export function createReleaseEnvironment(
       LC_ALL: "C",
       LANG: "C",
       TZ: "UTC",
+      // The gate steps run through pnpm; the replaced HOME must not hide the corepack-cached binary.
+      COREPACK_HOME:
+        inherited.COREPACK_HOME ?? join(inherited.HOME ?? homedir(), ".cache", "node", "corepack"),
       npm_config_audit: "false",
       npm_config_cache: join(temporaryDirectory, "npm-cache"),
       npm_config_fund: "false",

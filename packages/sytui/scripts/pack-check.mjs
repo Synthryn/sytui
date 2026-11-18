@@ -726,6 +726,7 @@ export function runPackCheck(packageDirectory, { requireAggregate = false } = {}
   mkdirSync(consumerDirectory, { recursive: true });
   const environment = addBunWorkerProvenance({
     ...process.env,
+    COREPACK_ENABLE_STRICT: "0",
     npm_config_audit: "false",
     npm_config_cache: cacheDirectory,
     npm_config_fund: "false",

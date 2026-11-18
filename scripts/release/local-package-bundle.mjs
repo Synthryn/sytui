@@ -45,7 +45,7 @@ import {
 } from "./packaged-closure.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
-const HELP = `Usage: npm run bundle:local -- <directory>
+const HELP = `Usage: pnpm run bundle:local <directory>
 
 Materialize the built public SyTUI package closure into a new caller-owned directory.
 The command is offline, does not build or publish packages, and requires a verified
@@ -93,7 +93,7 @@ function assertBuiltPackage(entry) {
     const path = join(entry.directory, file);
     if (!existsSync(path) || !statSync(path).isFile()) {
       throw new Error(
-        `local package bundle package is not built: ${entry.manifest.name}; run npm run build and retry`,
+        `local package bundle package is not built: ${entry.manifest.name}; run pnpm run build and retry`,
       );
     }
   }
@@ -104,7 +104,7 @@ function assertVerifiedNativeArtifact(entry, verify = assertNativePackageProvena
     verify(entry.directory);
   } catch (error) {
     throw new Error(
-      "local package bundle requires a verified native artifact; run npm run build and retry",
+      "local package bundle requires a verified native artifact; run pnpm run build and retry",
       { cause: error },
     );
   }
@@ -302,6 +302,7 @@ function runLocalPackageBundleUnchecked({
   mkdirSync(showcaseOutput);
   const environment = {
     ...process.env,
+    COREPACK_ENABLE_STRICT: "0",
     npm_config_audit: "false",
     npm_config_cache: cacheDirectory,
     npm_config_fund: "false",

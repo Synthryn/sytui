@@ -1,39 +1,32 @@
-import { readFileSync, writeFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
-
-const REPOSITORY_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
+import { execFileSync } from "node:child_process";
+import { mkdirSync } from "node:fs";
+import { join } from "node:path";
+import { externalPackageDirectories } from "../../packages/sytui/scripts/pack-registry.mjs";
+import { packageEntries } from "../../packages/sytui/scripts/pack-smoke-support.mjs";
 
 /**
- * The job's offline npm cache holds the tarballs `npm ci` fetched but no packuments, so a bare
- * lockfile-less resolve cannot find react or sytui's dependencies. Seed the consumer lockfile from
- * the repository lockfile (registry URL + integrity per package) so npm installs straight from that
- * cache. The consumer's `package.json` must already exist in `consumerDirectory`; every
- * `file:` dependency in it needs its source package directory in `packageDirectories`.
+ * Packs every third-party package the given SyTUI packages need from this checkout's installed
+ * dependencies, so an offline consumer installs them as `file:` tarballs: no registry, no npm cache.
+ * Returns `{ name: "file:<tarball>" }` to merge into the consumer's `dependencies`.
  */
-export function writeOfflineConsumerLock(consumerDirectory, packageDirectories) {
-  const repository = JSON.parse(readFileSync(join(REPOSITORY_ROOT, "package-lock.json"), "utf8"));
-  const manifest = JSON.parse(readFileSync(join(consumerDirectory, "package.json"), "utf8"));
-  const packages = {};
-  for (const [path, entry] of Object.entries(repository.packages)) {
-    if (path.startsWith("node_modules/") && entry.link !== true) packages[path] = entry;
-  }
-  for (const [name, directory] of Object.entries(packageDirectories)) {
-    const { version, dependencies, optionalDependencies, peerDependencies, engines } = JSON.parse(
-      readFileSync(join(directory, "package.json"), "utf8"),
+export function packExternalDependencies(packageNames, destination) {
+  mkdirSync(destination, { recursive: true });
+  const windows = process.platform === "win32";
+  const dependencies = {};
+  for (const [name, directory] of externalPackageDirectories(packageNames, packageEntries())) {
+    const output = execFileSync(
+      windows ? "npm.cmd" : "npm",
+      ["pack", "--ignore-scripts", "--pack-destination", destination, "--json", "--loglevel=error"],
+      {
+        cwd: directory,
+        encoding: "utf8",
+        shell: windows,
+        env: { ...process.env, COREPACK_ENABLE_STRICT: "0" },
+      },
     );
-    packages[`node_modules/${name}`] = {
-      version,
-      resolved: manifest.dependencies[name],
-      dependencies,
-      optionalDependencies,
-      peerDependencies,
-      engines,
-    };
+    const filename = JSON.parse(output)[0]?.filename;
+    if (typeof filename !== "string") throw new Error(`npm pack did not archive ${name}`);
+    dependencies[name] = `file:${join(destination, filename)}`;
   }
-  packages[""] = { name: manifest.name, dependencies: manifest.dependencies };
-  writeFileSync(
-    join(consumerDirectory, "package-lock.json"),
-    `${JSON.stringify({ name: manifest.name, lockfileVersion: 3, requires: true, packages }, null, 2)}\n`,
-  );
+  return dependencies;
 }

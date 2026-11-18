@@ -28,6 +28,7 @@ import { nativeConfig } from "./release-native-aggregate-preserved.mjs";
 import { assertRustLegalAssets } from "./release-rust-legal.mjs";
 import { assertSpecHashes } from "../spec/spec-hashes.mjs";
 import { canonicalJson } from "../lib/canonical-json.mjs";
+import { readWorkspacePatterns } from "../check/workspace-patterns.mjs";
 
 export { assertSupportedReleaseHost, createReleaseEnvironment };
 export { assertNativeAggregateCandidate };
@@ -40,7 +41,7 @@ const FORBIDDEN_RELEASE_SWITCHES = Object.freeze([
   "SYTUI_LEGACY",
   "SYTUI_MIGRATION",
 ]);
-const NPM_COMMAND = process.platform === "win32" ? "npm.cmd" : "npm";
+const PNPM_COMMAND = process.platform === "win32" ? "pnpm.cmd" : "pnpm";
 function isRecord(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
@@ -123,14 +124,11 @@ function workspacePatternDirectories(root, pattern) {
 }
 
 function workspacePackageDirectories(root) {
-  const workspaceManifest = readJson(join(root, "package.json"), "root package manifest", root);
-  const workspaces = Array.isArray(workspaceManifest.workspaces)
-    ? workspaceManifest.workspaces
-    : isRecord(workspaceManifest.workspaces) && Array.isArray(workspaceManifest.workspaces.packages)
-      ? workspaceManifest.workspaces.packages
-      : undefined;
-  if (workspaces === undefined || workspaces.length === 0) {
-    throw new Error("release root workspaces are missing");
+  let workspaces;
+  try {
+    workspaces = readWorkspacePatterns(root);
+  } catch (error) {
+    throw new Error("release root workspaces are missing", { cause: error });
   }
   const directories = new Map();
   for (const pattern of workspaces) {
@@ -444,7 +442,7 @@ export function assertReleaseContract(root = ROOT, { rustExecution } = {}) {
   const workspaceEntries = workspacePackageManifests(root);
   assertReleasePackages(root, entries, workspaceEntries, packageSet);
   assertReleaseScriptComposition(rootManifest, workspaceEntries);
-  assertPackageLock(root, rootManifest, workspaceEntries, entries, packageSet);
+  assertPackageLock(root, rootManifest, workspaceEntries, entries);
   assertPackageClosure(metadata, entries);
   assertLegalAssets(root, entries);
   assertRustLegalAssets(root, rustExecution);
@@ -483,10 +481,10 @@ export function parseArguments(argumentsList) {
 export function releaseHelp() {
   return [
     "Usage:",
-    "  npm run release:check       Validate an existing aggregate release candidate",
-    "  npm run publish:dry-run     Run the same gate without publishing",
-    "  npm run release:check -- --help",
-    "  npm run publish:dry-run -- --help",
+    "  pnpm run release:check       Validate an existing aggregate release candidate",
+    "  pnpm run publish:dry-run     Run the same gate without publishing",
+    "  pnpm run release:check --help",
+    "  pnpm run publish:dry-run --help",
     "",
     "The publish dry-run never publishes and forces npm registry requests offline.",
     "Rust gates resolve dependencies online with Cargo.lock and --locked; legal metadata is offline.",
@@ -506,7 +504,7 @@ function runCommand(command, args, root, label, environment) {
     env: environment,
     stdio: "inherit",
     windowsHide: true,
-    shell: process.platform === "win32" && command === NPM_COMMAND,
+    shell: process.platform === "win32" && command === PNPM_COMMAND,
   });
   if (result.error !== undefined)
     throw new Error(`release ${label} failed: ${result.error.message}`);
@@ -555,7 +553,7 @@ export function runReleaseCheck({
     assertAggregateSnapshot(candidateSnapshot, aggregate.directory, root);
     for (const step of GATE_STEPS) {
       process.stdout.write(`release: ${step.label}\n`);
-      execute(NPM_COMMAND, step.args, root, step.label, execution.environment);
+      execute(PNPM_COMMAND, step.args, root, step.label, execution.environment);
       assertCleanReleaseSource(root, source);
       assertAggregateSnapshot(candidateSnapshot, aggregate.directory, root);
     }

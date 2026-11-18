@@ -5,16 +5,13 @@
 import { execFile } from "node:child_process";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { join } from "node:path";
 import { promisify } from "node:util";
 import {
   packagedClosureArchives,
   resolveNpmInvocation,
 } from "../../../../scripts/release/packaged-closure.mjs";
-import { writeOfflineConsumerLock } from "../../../../scripts/release/offline-consumer-lock.mjs";
-
-const PACKAGE_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
+import { packExternalDependencies } from "../../../../scripts/release/offline-consumer-packages.mjs";
 
 const execFileAsync = promisify(execFile);
 const npmInvocation = resolveNpmInvocation({
@@ -75,13 +72,15 @@ async function run() {
           name: "sytui-packed-native-slice",
           private: true,
           type: "module",
-          dependencies: { sytui: `file:${archive}`, react: "19.3.1" },
+          dependencies: {
+            sytui: `file:${archive}`,
+            ...packExternalDependencies(["sytui"], join(temporaryDirectory, "externals")),
+          },
         },
         null,
         2,
       )}\n`,
     );
-    writeOfflineConsumerLock(temporaryDirectory, { sytui: PACKAGE_ROOT });
     await execFileAsync(
       npmInvocation.command,
       [
@@ -91,11 +90,12 @@ async function run() {
         "--offline",
         "--no-audit",
         "--no-fund",
+        "--no-package-lock",
         "--loglevel=error",
       ],
       {
         cwd: temporaryDirectory,
-        env: { ...process.env, npm_config_loglevel: "error" },
+        env: { ...process.env, COREPACK_ENABLE_STRICT: "0", npm_config_loglevel: "error" },
         maxBuffer: 1_000_000,
       },
     );

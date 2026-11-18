@@ -1,10 +1,10 @@
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { join, resolve, sep } from "node:path";
 
 import { packageEntries } from "./pack-smoke-support.mjs";
 
-const ROOT = resolve(import.meta.dirname, "../..");
+const ROOT = resolve(import.meta.dirname, "..");
 
 function sameJson(left, right) {
   return JSON.stringify(left) === JSON.stringify(right);
@@ -52,7 +52,10 @@ export function externalPackageDirectories(packageNames, entries = packageEntrie
     const local = entries.get(name);
     let directory;
     try {
-      directory = local?.directory ?? resolveInstalledPackageDirectory(item.fromDirectory, name);
+      // pnpm links dependencies into place; only the real directory sees the package's own siblings.
+      directory =
+        local?.directory ??
+        realpathSync(resolveInstalledPackageDirectory(item.fromDirectory, name));
     } catch (error) {
       if (item.optional) continue;
       throw error;

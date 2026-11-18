@@ -123,6 +123,7 @@ async function installClosure(temporaryDirectory) {
       cwd: temporaryDirectory,
       env: {
         ...process.env,
+        COREPACK_ENABLE_STRICT: "0",
         npm_config_cache: join(temporaryDirectory, "npm-cache"),
         npm_config_loglevel: "error",
       },

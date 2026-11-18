@@ -10,7 +10,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, relative, resolve, sep } from "node:path";
+import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
 import { parseSync, Visitor } from "oxc-parser";
@@ -22,6 +22,7 @@ import {
   publicExportTargets,
   readPackedArchiveEntries,
 } from "../scripts/pack-smoke-support.mjs";
+import { assertPackageLock } from "../../../scripts/release/release-package-contract.mjs";
 
 const PACKAGE_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const PACKAGES_ROOT = resolve(PACKAGE_ROOT, "..");
@@ -144,18 +145,6 @@ function internalDependencyEntries(manifest) {
     .filter(([dependency]) => EXPECTED_PACKAGE_NAMES.includes(dependency));
 }
 
-const LOCKFILE_WORKSPACE_FIELDS = Object.freeze([
-  "name",
-  "version",
-  "license",
-  "dependencies",
-  "devDependencies",
-  "optionalDependencies",
-  "peerDependencies",
-  "peerDependenciesMeta",
-  "engines",
-]);
-
 function assertRuntimeDependencyDeclarations(entries) {
   const packageNames = [...entries.keys()];
   for (const [name, entry] of entries) {
@@ -189,39 +178,15 @@ function assertRuntimeDependencyDeclarations(entries) {
   }
 }
 
-function assertWorkspaceLockEntry(lockEntry, manifest, workspacePath) {
-  for (const field of LOCKFILE_WORKSPACE_FIELDS) {
-    if (field === "name" && lockEntry[field] === undefined) continue;
-    assert.deepEqual(lockEntry[field] || {}, manifest[field] || {}, `${workspacePath} ${field}`);
-  }
-}
-
 function assertWorkspaceManifestLockfile({
+  root = REPOSITORY_ROOT,
   rootManifest = readJson(ROOT_MANIFEST),
-  lockfile = readJson(join(REPOSITORY_ROOT, "package-lock.json")),
   manifests = workspaceManifests(),
 } = {}) {
-  assert.equal(lockfile.lockfileVersion, 3);
-  assert.deepEqual(lockfile.packages[""].workspaces, rootManifest.workspaces);
-  assert.deepEqual(lockfile.packages[""].devDependencies, rootManifest.devDependencies);
-
   const names = manifests.map(({ manifest }) => manifest.name);
   assert.equal(new Set(names).size, names.length, "workspace package names must be unique");
-  for (const { directory, manifest } of manifests) {
-    const workspacePath = relative(REPOSITORY_ROOT, directory).split(sep).join("/");
-    const lockEntry = lockfile.packages[workspacePath];
-    assert.ok(lockEntry, `lockfile is missing ${workspacePath}`);
-    assertWorkspaceLockEntry(lockEntry, manifest, workspacePath);
-    const link = lockfile.packages[`node_modules/${manifest.name}`];
-    assert.deepEqual(link, { resolved: workspacePath, link: true }, `${manifest.name} link`);
-  }
-
-  const workspaceNames = new Set(names);
-  for (const path of Object.keys(lockfile.packages)) {
-    if (!path.startsWith("node_modules/") || lockfile.packages[path]?.link !== true) continue;
-    const name = path.slice("node_modules/".length);
-    assert.equal(workspaceNames.has(name), true, `stale internal package link: ${name}`);
-  }
+  const entries = manifests.filter(({ manifest }) => manifest.name === "sytui");
+  assertPackageLock(root, rootManifest, manifests, entries);
 }
 
 function assertExportAndArchivePaths() {
@@ -388,9 +353,9 @@ test("requires the declared Node evidence cell in standalone CI", () => {
   assert.match(unicodeJob, /node-version: \$\{\{ matrix\.node-version \}\}/u);
   assert.match(
     unicodeJob,
-    /npm exec --workspace=sytui -- vitest run --config vitest\.config\.ts --project controllers test\/controllers\/unicode-grapheme-contract\.test\.ts/u,
+    /pnpm --filter=sytui exec vitest run --config vitest\.config\.ts --project controllers test\/controllers\/unicode-grapheme-contract\.test\.ts/u,
   );
-  assert.doesNotMatch(unicodeJob, /npm run build/u);
+  assert.doesNotMatch(unicodeJob, /pnpm run build/u);
 });
 
 test("pins the Unicode contract job to the minimum Node cell", () => {
@@ -489,7 +454,7 @@ test("unsets Cargo variables before the native reproducible build", () => {
     })
     .join("\n");
 
-  assert.match(runScript, /^unset CARGO_INCREMENTAL CARGO_TERM_COLOR\nnpm run build$/u);
+  assert.match(runScript, /^unset CARGO_INCREMENTAL CARGO_TERM_COLOR\npnpm run build$/u);
   assert.doesNotMatch(buildStep, /^\s+CARGO_(?:INCREMENTAL|TERM_COLOR):/mu);
 
   const emptyEnvironment = {
@@ -506,7 +471,7 @@ test("unsets Cargo variables before the native reproducible build", () => {
 
   const afterUnset = execFileSync(
     "sh",
-    ["-eu", "-c", runScript.replace("npm run build", presenceProbe)],
+    ["-eu", "-c", runScript.replace("pnpm run build", presenceProbe)],
     { env: emptyEnvironment, encoding: "utf8" },
   );
   assert.equal(afterUnset, "\n\n");
@@ -526,7 +491,7 @@ test("does not rebuild or repack the downloaded closure in runtime jobs", () => 
   for (const command of workflowRunCommands(section)) {
     assert.doesNotMatch(
       command,
-      /\bnpm(?:\s+--prefix\s+\S+)?\s+(?:run\s+(?:build\S*|pack:closure)|pack\b)/u,
+      /\bpnpm(?:\s+--dir\s+\S+)?\s+(?:run\s+(?:build\S*|pack:closure)|pack\b)|\bnpm\s+pack\b/u,
     );
   }
 });
@@ -586,16 +551,26 @@ test("rejects a missing release package from the packed inventory", () => {
   );
 });
 
-test("rejects an unknown workspace package link", () => {
-  const lockfile = readJson(join(REPOSITORY_ROOT, "package-lock.json"));
-  lockfile.packages["node_modules/unknown-showcase"] = {
-    resolved: "showcase",
-    link: true,
-  };
-  assert.throws(
-    () => assertWorkspaceManifestLockfile({ lockfile }),
-    /stale internal package link: unknown-showcase/u,
-  );
+test("rejects a repointed workspace package link", () => {
+  const directory = mkdtempSync(join(tmpdir(), "sytui-lockfile-"));
+  try {
+    const lockfile = readFileSync(join(REPOSITORY_ROOT, "pnpm-lock.yaml"), "utf8");
+    assert.ok(lockfile.includes("version: link:../packages/sytui"));
+    writeFileSync(
+      join(directory, "pnpm-lock.yaml"),
+      lockfile.replace("version: link:../packages/sytui", "version: link:../unknown-showcase"),
+    );
+    const manifests = workspaceManifests().map(({ directory: source, manifest }) => ({
+      directory: join(directory, relative(REPOSITORY_ROOT, source)),
+      manifest,
+    }));
+    assert.throws(
+      () => assertWorkspaceManifestLockfile({ root: directory, manifests }),
+      /internal link target is stale/u,
+    );
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
 });
 
 test("rejects an unexpected package before deriving the release subset", () => {
@@ -646,6 +621,7 @@ test("preserves release metadata in the packed manifest without publishing it", 
         {
           cwd: PACKAGE_ROOT,
           encoding: "utf8",
+          env: { ...process.env, COREPACK_ENABLE_STRICT: "0" },
         },
       ),
     );

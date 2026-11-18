@@ -423,15 +423,15 @@ on a terminal route or publishing the generated application.
 
 The package set may not be published to a registry yet. A plain \`npm install\`
 is not a supported path when using unpublished packages: it would ask the
-registry for packages that are only available in this checkout. Build and
-install the local package archives instead:
+registry for packages that are only available in this checkout. Build the checkout
+with pnpm and install the local package archives instead:
 
 \`\`\`sh
 set -eu
 SYTUI_ROOT=/absolute/path/to/sytui
 APP_ROOT=/absolute/path/to/generated-app
 PACK_DIR="$(mktemp -d)"
-npm --prefix "$SYTUI_ROOT/packages/sytui" run build --silent
+pnpm --silent --dir "$SYTUI_ROOT/packages/sytui" run build
 (cd "$SYTUI_ROOT/packages/sytui" && npm pack \\
   --ignore-scripts --pack-destination "$PACK_DIR" --silent
 )

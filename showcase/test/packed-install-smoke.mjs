@@ -135,6 +135,7 @@ async function createIsolatedEnvironment(temporaryDirectory, npmNode = runtime.c
     TEMP: temporaryDirectory,
     TMP: temporaryDirectory,
     COREPACK_HOME: path.join(homeDirectory, "corepack"),
+    COREPACK_ENABLE_STRICT: "0",
     XDG_CACHE_HOME: path.join(homeDirectory, "cache"),
     XDG_CONFIG_HOME: path.join(homeDirectory, "config"),
     npm_config_audit: "false",

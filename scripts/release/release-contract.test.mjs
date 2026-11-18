@@ -6,7 +6,7 @@ import { join } from "node:path";
 import test from "node:test";
 import { assertReleaseSpecContracts } from "./release-contract.mjs";
 import { assertReleaseContract, createReleaseEnvironment } from "./release-check.mjs";
-import { writeMinimalReleaseFixture } from "./release-check-fixture.mjs";
+import { editFixtureLockfile, writeMinimalReleaseFixture } from "./release-check-fixture.mjs";
 import { assertReleaseScriptComposition } from "./release-package-contract.mjs";
 import { canonicalJson } from "../lib/canonical-json.mjs";
 
@@ -132,7 +132,7 @@ void test("keeps lifecycle PTY regressions in the canonical package test chain",
   const facade = workspaceEntries.find(({ manifest }) => manifest.name === "sytui");
   assert.ok(facade);
   facade.manifest.scripts["test:pty"] = facade.manifest.scripts["test:pty"].replace(
-    " && npm run test:lifecycle:pty",
+    " && pnpm run test:lifecycle:pty",
     "",
   );
   assert.throws(() => assertReleaseScriptComposition(rootManifest, workspaceEntries), {
@@ -147,7 +147,7 @@ void test("keeps the PTY harness suites in the canonical package test chain", ()
   const facade = workspaceEntries.find(({ manifest }) => manifest.name === "sytui");
   assert.ok(facade);
   facade.manifest.scripts["test:pty"] = facade.manifest.scripts["test:pty"].replace(
-    " && npm run test:pty-harness",
+    " && pnpm run test:pty-harness",
     "",
   );
   assert.throws(() => assertReleaseScriptComposition(rootManifest, workspaceEntries), {
@@ -470,17 +470,14 @@ void test("rejects no-op and partial critical release scripts", () => {
 
       const canonicalCheck = rootManifest.scripts["check:serial"];
       const reorderedCheck = canonicalCheck.replace(
-        "npm run knip && npm run protocol:check --workspace=sytui",
-        "npm run protocol:check --workspace=sytui && npm run knip",
+        "pnpm run knip && pnpm --filter=sytui run protocol:check",
+        "pnpm --filter=sytui run protocol:check && pnpm run knip",
       );
-      const missingDependencyCheck = canonicalCheck.replace("npm run check:dependencies && ", "");
-      const missingCheck = canonicalCheck.replace(
-        "npm run protocol:check --workspace=sytui && ",
-        "",
-      );
+      const missingDependencyCheck = canonicalCheck.replace("pnpm run check:dependencies && ", "");
+      const missingCheck = canonicalCheck.replace("pnpm --filter=sytui run protocol:check && ", "");
       const alteredCheck = canonicalCheck.replace(
-        "npm run tailwind:property-order:check",
-        "npm run tailwind:property-order:check --write",
+        "pnpm run tailwind:property-order:check",
+        "pnpm run tailwind:property-order:check --write",
       );
       for (const check of [reorderedCheck, missingDependencyCheck, missingCheck, alteredCheck]) {
         rootManifest.scripts["check:serial"] = check;
@@ -520,35 +517,31 @@ void test("rejects no-op and partial critical release scripts", () => {
 void test("rejects repointed workspace links and extra internal lock edges", () => {
   const cases = [
     {
-      mutate(lockfile) {
-        lockfile.packages["node_modules/sytui"].resolved = "showcase";
+      mutate: (lockfile) => {
+        lockfile.importers.showcase.dependencies.sytui.version = "link:../showcase";
       },
       expected: /internal link target is stale/u,
     },
     {
-      mutate(lockfile) {
-        const facade = lockfile.packages["packages/sytui"];
-        facade.dependencies = { ...facade.dependencies, "sytui-showcase": "0.0.0" };
-      },
-      expected: /internal dependencies are not bidirectional/u,
-    },
-    {
-      mutate(lockfile) {
-        lockfile.packages["node_modules/@sytui/rogue"] = {
-          link: true,
-          resolved: "packages/sytui",
+      mutate: (lockfile) => {
+        lockfile.importers["packages/sytui"].dependencies["sytui-showcase"] = {
+          specifier: "0.0.0",
+          version: "link:../../showcase",
         };
       },
-      expected: /internal link records are not exact|unexpected internal link/u,
+      expected: /dependencies are stale/u,
+    },
+    {
+      mutate: (lockfile) => {
+        lockfile.importers["packages/rogue"] = {};
+      },
+      expected: /workspace records are not exact/u,
     },
   ];
   for (const testCase of cases) {
     const fixture = writeMinimalReleaseFixture();
     try {
-      const path = join(fixture, "package-lock.json");
-      const lockfile = JSON.parse(readFileSync(path, "utf8"));
-      testCase.mutate(lockfile);
-      writeFileSync(path, `${JSON.stringify(lockfile)}\n`);
+      editFixtureLockfile(fixture, testCase.mutate);
       withRustExecution(fixture, (execution) => {
         assert.throws(
           () => assertReleaseContract(fixture, { rustExecution: execution }),
@@ -613,10 +606,14 @@ void test("binds the private package set to its channel and lockfile", () => {
         const manifest = JSON.parse(readFileSync(path, "utf8"));
         manifest[field][dependency] = version;
         writeFileSync(path, `${JSON.stringify(manifest)}\n`);
-        const lockPath = join(fixture, "package-lock.json");
-        const lock = JSON.parse(readFileSync(lockPath, "utf8"));
-        lock.packages["packages/sytui"][field][dependency] = version;
-        writeFileSync(lockPath, `${JSON.stringify(lock)}\n`);
+        if (field === "dependencies") {
+          editFixtureLockfile(fixture, (lockfile) => {
+            lockfile.importers["packages/sytui"].dependencies[dependency] = {
+              specifier: version,
+              version,
+            };
+          });
+        }
       },
       expected,
     })),
@@ -631,24 +628,13 @@ void test("binds the private package set to its channel and lockfile", () => {
       expected: /package set version does not match current channel/u,
     },
     {
-      label: "lock root version",
+      label: "lock specifier drift",
       mutate: (fixture) => {
-        const path = join(fixture, "package-lock.json");
-        const lockfile = JSON.parse(readFileSync(path, "utf8"));
-        lockfile.packages[""].version = "0.0.1";
-        writeFileSync(path, `${JSON.stringify(lockfile)}\n`);
+        editFixtureLockfile(fixture, (lockfile) => {
+          lockfile.importers["packages/sytui"].dependencies.postcss.specifier = "^8.0.0";
+        });
       },
-      expected: /package lockfile root record is stale/u,
-    },
-    {
-      label: "lock workspace version",
-      mutate: (fixture) => {
-        const path = join(fixture, "package-lock.json");
-        const lockfile = JSON.parse(readFileSync(path, "utf8"));
-        lockfile.packages["packages/sytui"].version = "0.0.1";
-        writeFileSync(path, `${JSON.stringify(lockfile)}\n`);
-      },
-      expected: /package lockfile record is stale/u,
+      expected: /package lockfile sytui dependencies are stale/u,
     },
   ];
   for (const testCase of cases) {

@@ -128,7 +128,11 @@ describe("sytui starter", () => {
       const typescriptDirectory = dirname(require.resolve("typescript/package.json"));
       const generatedNodeModules = join(first, "node_modules");
       expect(fs.existsSync(generatedNodeModules)).toBe(false);
-      fs.symlinkSync(dirname(typescriptDirectory), generatedNodeModules, "junction");
+      fs.symlinkSync(
+        join(import.meta.dirname, "../node_modules"),
+        generatedNodeModules,
+        "junction",
+      );
       const compiler = spawnSync(
         process.execPath,
         [join(typescriptDirectory, "bin/tsc"), "-p", join(first, "tsconfig.json"), "--noCheck"],

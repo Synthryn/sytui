@@ -53,6 +53,7 @@ async function pack(directory, destination) {
       cwd: join(repositoryDirectory, directory),
       env: {
         ...process.env,
+        COREPACK_ENABLE_STRICT: "0",
         npm_config_cache: join(destination, "npm-cache", directory.replaceAll("/", "-")),
       },
       maxBuffer: 1_000_000,
@@ -114,7 +115,11 @@ async function main() {
       ],
       {
         cwd: temporaryDirectory,
-        env: { ...process.env, npm_config_cache: join(temporaryDirectory, "npm-cache") },
+        env: {
+          ...process.env,
+          COREPACK_ENABLE_STRICT: "0",
+          npm_config_cache: join(temporaryDirectory, "npm-cache"),
+        },
         maxBuffer: 1_000_000,
       },
     );

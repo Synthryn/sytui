@@ -11,6 +11,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
+import { parseAllDocuments } from "yaml";
 import { createOwnedDirectory } from "./owned-temporary-directory.mjs";
 import { writeAggregateCandidate } from "./release-check-fixture-aggregate.mjs";
 const ROOT = resolve(import.meta.dirname, "../..");
@@ -120,11 +121,23 @@ function fixtureToolchainTreeSha256(directory, components, target) {
   return hash.digest("hex");
 }
 
+/** Applies `edit` to the project lock document (importers) of the fixture's pnpm-lock.yaml. */
+export function editFixtureLockfile(fixture, edit) {
+  const path = join(fixture, "pnpm-lock.yaml");
+  const documents = parseAllDocuments(readFileSync(path, "utf8"));
+  const project = documents.findLast((document) => document.has("importers"));
+  const lockfile = project.toJS();
+  edit(lockfile);
+  project.contents = project.createNode(lockfile);
+  writeFileSync(path, documents.map((document) => String(document)).join("---\n"));
+}
+
 export function writeMinimalReleaseFixture({ availableNativeCellIds } = {}) {
   const fixture = createOwnedDirectory("sytui-release-check-");
   mkdirSync(join(fixture, "packages"), { recursive: true });
   cpSync(join(ROOT, "package.json"), join(fixture, "package.json"));
-  cpSync(join(ROOT, "package-lock.json"), join(fixture, "package-lock.json"));
+  cpSync(join(ROOT, "pnpm-lock.yaml"), join(fixture, "pnpm-lock.yaml"));
+  cpSync(join(ROOT, "pnpm-workspace.yaml"), join(fixture, "pnpm-workspace.yaml"));
   cpSync(join(ROOT, ".gitignore"), join(fixture, ".gitignore"));
   for (const file of ["LICENSE", "THIRD-PARTY-NOTICES"]) {
     cpSync(join(ROOT, file), join(fixture, file));

@@ -312,7 +312,7 @@ void test("fails closed with a stable native-artifact remedy", () => {
             },
           }),
         ),
-      /local package bundle requires a verified native artifact; run npm run build and retry/u,
+      /local package bundle requires a verified native artifact; run pnpm run build and retry/u,
     );
     assert.equal(existsSync(output), false);
   } finally {

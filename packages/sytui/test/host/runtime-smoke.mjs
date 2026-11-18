@@ -18,7 +18,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { writeOfflineConsumerLock } from "../../../../scripts/release/offline-consumer-lock.mjs";
+import { packExternalDependencies } from "../../../../scripts/release/offline-consumer-packages.mjs";
 import { packagedClosureArchives } from "../../../../scripts/release/packaged-closure.mjs";
 
 const PACKAGE_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
@@ -63,7 +63,12 @@ function packageTarball(directory, destination) {
   const output = execFileSync(
     NPM_COMMAND,
     ["pack", "--ignore-scripts", "--pack-destination", destination, "--json", "--loglevel=error"],
-    { cwd: directory, encoding: "utf8", shell: process.platform === "win32" },
+    {
+      cwd: directory,
+      encoding: "utf8",
+      shell: process.platform === "win32",
+      env: { ...process.env, COREPACK_ENABLE_STRICT: "0" },
+    },
   );
   const filename = JSON.parse(output)[0]?.filename;
   if (typeof filename !== "string") {
@@ -81,6 +86,7 @@ function runNpm(args, cwd) {
     shell: process.platform === "win32",
     env: {
       ...process.env,
+      COREPACK_ENABLE_STRICT: "0",
       npm_config_audit: "false",
       npm_config_fund: "false",
       npm_config_loglevel: "error",
@@ -138,7 +144,6 @@ try {
         [native.name]: `file:${packageTarball(native.directory, packsDirectory)}`,
       },
       nativePackage: native.name,
-      nativeDirectory: native.directory,
     });
   }
 
@@ -155,20 +160,28 @@ try {
           name: "sytui-host-runtime-consumer",
           private: true,
           type: "module",
-          dependencies: { ...variant.dependencies, react: "19.3.1" },
+          dependencies: {
+            ...variant.dependencies,
+            ...packExternalDependencies(
+              ["sytui"],
+              join(temporaryDirectory, `externals-${variant.label.replaceAll("/", "-")}`),
+            ),
+          },
         },
         null,
         2,
       )}\n`,
     );
-    writeOfflineConsumerLock(consumerDirectory, {
-      sytui: PACKAGE_ROOT,
-      ...(variant.nativePackage === undefined
-        ? {}
-        : { [variant.nativePackage]: variant.nativeDirectory }),
-    });
     runNpm(
-      ["install", "--ignore-scripts", "--no-audit", "--no-fund", "--offline", "--loglevel=error"],
+      [
+        "install",
+        "--ignore-scripts",
+        "--no-audit",
+        "--no-fund",
+        "--offline",
+        "--no-package-lock",
+        "--loglevel=error",
+      ],
       consumerDirectory,
     );
     const modules = join(consumerDirectory, "node_modules");

@@ -632,6 +632,7 @@ function readPackagedClosureSnapshot(directory, inventory) {
     const manifest = readManifestFile(semantic);
     const environment = {
       ...process.env,
+      COREPACK_ENABLE_STRICT: "0",
       npm_config_loglevel: "error",
     };
     assertRecords(resolved, manifest.packages, "package", environment, semantic);
@@ -779,6 +780,7 @@ export function createPackagedClosure({
   mkdirSync(showcaseOutput, { recursive: true });
   const environment = {
     ...process.env,
+    COREPACK_ENABLE_STRICT: "0",
     npm_config_audit: "false",
     npm_config_fund: "false",
     npm_config_loglevel: "error",

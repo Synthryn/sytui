@@ -24,6 +24,7 @@ import {
   runReleaseCheck,
 } from "./release-check.mjs";
 import {
+  editFixtureLockfile,
   refreshCargoLock,
   writeMinimalReleaseFixture,
   writeTrustedRustupFixture,
@@ -79,11 +80,13 @@ void test("rejects an internal package dependency in the sole release package", 
     const manifestPath = join(fixture, "packages/sytui/package.json");
     const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
     manifest.dependencies["@sytui/jsx"] = "0.0.0";
-    const lockfilePath = join(fixture, "package-lock.json");
-    const lockfile = JSON.parse(readFileSync(lockfilePath, "utf8"));
-    lockfile.packages["packages/sytui"].dependencies["@sytui/jsx"] = "0.0.0";
     writeFileSync(manifestPath, `${JSON.stringify(manifest)}\n`);
-    writeFileSync(lockfilePath, `${JSON.stringify(lockfile)}\n`);
+    editFixtureLockfile(fixture, (lockfile) => {
+      lockfile.importers["packages/sytui"].dependencies["@sytui/jsx"] = {
+        specifier: "0.0.0",
+        version: "link:../jsx",
+      };
+    });
     withRustExecution(fixture, (execution) => {
       const check = () => assertReleaseContract(fixture, { rustExecution: execution });
       assert.throws(check, /declares internal package @sytui\/jsx/u);
