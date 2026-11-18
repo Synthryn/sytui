@@ -306,10 +306,15 @@ const header = (label: string, cells: number): ReactElement => (
   </div>
 );
 
+/** The longest default that stays in its column; a longer one moves under the description, where it has the room. */
+const DEFAULT_COLUMN_MAX = 20;
+const fitsColumn = (row: Row): boolean =>
+  row.default !== undefined && row.default.length + 3 <= DEFAULT_COLUMN_MAX;
+
 function DocTable({ rows }: { rows: readonly Row[] }): ReactElement {
   const width = useContext(WidthContext);
   const hasType = rows.some((row) => row.type !== undefined);
-  const hasDefault = rows.some((row) => row.default !== undefined);
+  const hasDefault = rows.some(fitsColumn);
   if (width < TABLE_FROM) {
     return (
       <div className="flex flex-col">
@@ -338,7 +343,11 @@ function DocTable({ rows }: { rows: readonly Row[] }): ReactElement {
   }
   const nameCells = clamp(longest(rows.map((row) => row.name)) + 3, 10, 26);
   const defaultCells = hasDefault
-    ? clamp(longest(rows.map((row) => row.default ?? "")) + 3, 10, 20)
+    ? clamp(
+        longest(rows.filter(fitsColumn).map((row) => row.default ?? "")) + 3,
+        10,
+        DEFAULT_COLUMN_MAX,
+      )
     : 0;
   const typeCells = hasType
     ? clamp(
@@ -369,11 +378,21 @@ function DocTable({ rows }: { rows: readonly Row[] }): ReactElement {
             ) : null}
             {hasDefault ? (
               <div className="shrink-0 pr-2" style={column(defaultCells)}>
-                <span className="text-foreground whitespace-normal">{row.default ?? ""}</span>
+                <span className="text-foreground whitespace-normal">
+                  {fitsColumn(row) ? row.default : ""}
+                </span>
               </div>
             ) : null}
             <div className="flex flex-col flex-1 min-w-0">
               <Rich text={row.description} />
+              {row.default === undefined || fitsColumn(row) ? null : (
+                <div className="flex flex-row gap-1">
+                  <span className="text-muted-foreground">default</span>
+                  <span className="text-foreground whitespace-normal flex-1 min-w-0">
+                    {row.default}
+                  </span>
+                </div>
+              )}
             </div>
           </div>
           <Rule />

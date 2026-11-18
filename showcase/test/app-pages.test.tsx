@@ -2,6 +2,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { render, type RenderResult } from "sytui/testing";
 import { componentThemeCss } from "sytui";
 import { APP_PAGES, Showcase, THEMES, type ShowcaseProps } from "../src/index.tsx";
+import { ALL_COMPONENT_DOCS } from "../src/docs/docs-registry.ts";
+import { DocPage } from "../src/page.tsx";
 import { themeBlock } from "../src/tokens.tsx";
 
 const SIZES = [40, 80, 150] as const;
@@ -303,5 +305,46 @@ describe("overlay routing regressions", () => {
     const view = await mount("button");
     await chooseTheme(view, "Light");
     expect(view.frame()).toContain("Light");
+  });
+});
+
+describe("header", () => {
+  it("keeps its controls off the window edges and its title and placeholder whole", async () => {
+    for (const columns of [80, 150]) {
+      const view = await mount("keyboard", columns, 24, { onRendererChange: () => undefined });
+      const lines = view.frame().split("\n");
+      expect(lines[0]?.trim(), `top row at ${String(columns)}`).toBe("");
+      const row = lines.find((line) => line.includes("Dark")) ?? "";
+      expect(row.trimEnd().length, `right gap at ${String(columns)}`).toBeLessThanOrEqual(
+        columns - 2,
+      );
+      expect(row).toMatch(/SyTUI/u);
+      expect(row).toMatch(/Search( components)?(?: |$)/u);
+    }
+    const tiny = await mount("keyboard", 20, 12);
+    expect(tiny.frame().split("\n")[1]).toContain("Search");
+  });
+});
+
+describe("props table", () => {
+  it("keeps a long default out of its column, whole beside the word default", async () => {
+    const doc = ALL_COMPONENT_DOCS.find((entry) => entry.slug === "keyboard");
+    if (doc === undefined) throw new Error("no keyboard doc");
+    const view = await render(<DocPage doc={doc} />, {
+      columns: 150,
+      rows: 200,
+      tailwind: { theme: componentThemeCss() },
+    });
+    mounted.push(view);
+    const lines = view.frame().split("\n");
+    const name = lines.findIndex((line) => line.startsWith("className"));
+    const next = lines.findIndex((line, index) => index > name && line.startsWith("style"));
+    expect(name).toBeGreaterThan(-1);
+    // Name row, default line(s) and the rule below: three rows at most, not the seven of a squeezed column.
+    expect(next - name).toBeLessThanOrEqual(4);
+    const cell = lines.slice(name, next).join(" ").replace(/\s+/gu, " ");
+    expect(cell).toContain(
+      'default "bg-secondary text-secondary-foreground font-bold rounded-md px-2 w-fit"',
+    );
   });
 });
