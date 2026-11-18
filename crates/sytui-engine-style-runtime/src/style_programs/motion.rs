@@ -548,11 +548,14 @@ impl ProgramMotion {
         }
     }
 
-    /// Delay until the next frame while anything plays; `None` when the session is idle.
-    pub fn wake_delay(&self) -> Option<u64> {
+    /// Delay until the next frame while anything visible plays; `None` when the session is idle.
+    /// A node `visible` rejects (scrolled out, clipped, hidden) schedules nothing: its state
+    /// follows the clock, so the next commit that shows it samples it where it stands.
+    pub fn wake_delay(&self, visible: impl Fn(NodeId) -> bool) -> Option<u64> {
         self.nodes
-            .values()
-            .filter_map(|motion| {
+            .iter()
+            .filter(|(node, _)| visible(**node))
+            .filter_map(|(_, motion)| {
                 if !motion.tracks.is_empty() {
                     return Some(self.frame_micros);
                 }
@@ -615,24 +618,24 @@ mod tests {
         let declared = transition("color,background-color", 200, "linear");
         let mut styles = styled("background", color("ff0000"));
         motion.restyle(node(), &declared, false, &mut styles, &BTreeMap::new());
-        assert_eq!(motion.wake_delay(), None, "the first style never transitions");
+        assert_eq!(motion.wake_delay(|_| true), None, "the first style never transitions");
 
         motion.now_micros = 1_000_000;
         let shown_before = styles.clone();
         let mut styles = styled("background", color("0000ff"));
         motion.restyle(node(), &declared, false, &mut styles, &shown_before);
         assert_eq!(styles.get("background"), Some(&color("ff0000")), "progress 0 is the old value");
-        assert_eq!(motion.wake_delay(), Some(16_000));
+        assert_eq!(motion.wake_delay(|_| true), Some(16_000));
 
         motion.now_micros = 1_100_000;
         let frames = motion.frames();
         assert_eq!(shown(&frames[0].1, "background"), Some(color("80007f")), "halfway");
-        assert_eq!(motion.wake_delay(), Some(16_000));
+        assert_eq!(motion.wake_delay(|_| true), Some(16_000));
 
         motion.now_micros = 1_200_000;
         let frames = motion.frames();
         assert_eq!(shown(&frames[0].1, "background"), Some(color("0000ff")), "settled");
-        assert_eq!(motion.wake_delay(), None, "a settled transition schedules nothing");
+        assert_eq!(motion.wake_delay(|_| true), None, "a settled transition schedules nothing");
         assert!(motion.frames().is_empty());
     }
 
@@ -655,7 +658,7 @@ mod tests {
         let mut styles = styled("opacity", PropertyValue::Integer(0));
         reduced.restyle(node(), &declared, true, &mut styles, &BTreeMap::new());
         assert_eq!(styles.get("opacity"), Some(&PropertyValue::Integer(0)));
-        assert_eq!(reduced.wake_delay(), None);
+        assert_eq!(reduced.wake_delay(|_| true), None);
     }
 
     #[test]
@@ -672,7 +675,7 @@ mod tests {
         let frames = pulse.frames();
         assert_eq!(shown(&frames[0].1, "opacity"), Some(PropertyValue::Integer(127)));
         assert_eq!(
-            pulse.wake_delay(),
+            pulse.wake_delay(|_| true),
             Some(16_000),
             "an infinite animation keeps the clock running"
         );
@@ -716,7 +719,7 @@ mod tests {
         assert_eq!(frames[0].1.glyph, None);
         assert_eq!(motion.glyph_text(node(), Some("◝"), None), Some("x".to_owned()));
         assert!(motion.frames().is_empty());
-        assert_eq!(motion.wake_delay(), None);
+        assert_eq!(motion.wake_delay(|_| true), None);
     }
 
     #[test]
@@ -770,6 +773,20 @@ mod tests {
         let shown_before = styles.clone();
         let mut styles = styled("background", color("0000ff"));
         motion.restyle(node(), &declared, false, &mut styles, &shown_before);
-        assert_eq!(motion.wake_delay(), Some(50_000));
+        assert_eq!(motion.wake_delay(|_| true), Some(50_000));
+    }
+
+    #[test]
+    fn a_playing_transition_on_a_node_nobody_sees_schedules_no_wake() {
+        let mut motion = ProgramMotion::default();
+        let declared = transition("color,background-color", 200, "linear");
+        let mut styles = styled("background", color("ff0000"));
+        motion.restyle(node(), &declared, false, &mut styles, &BTreeMap::new());
+        motion.now_micros = 1_000_000;
+        let shown_before = styles.clone();
+        let mut styles = styled("background", color("0000ff"));
+        motion.restyle(node(), &declared, false, &mut styles, &shown_before);
+        assert_eq!(motion.wake_delay(|_| false), None);
+        assert_eq!(motion.wake_delay(|_| true), Some(FRAME_MICROS));
     }
 }

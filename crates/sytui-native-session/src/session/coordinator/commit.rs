@@ -370,8 +370,14 @@ pub(in crate::session) fn apply_pending_commit(
     event.style_diagnostics = (!style_diagnostics.is_empty()).then_some(style_diagnostics);
     let mut applied =
         pending.context.applied(transaction, geometry, native_frame, frame.ansi().spans())?;
-    applied.motion_wake_delay_micros =
-        candidate.motion_wake_delay_micros().map(|micros| micros.to_string());
+    applied.motion_wake_delay_micros = candidate
+        .motion_wake_delay_micros(|node| {
+            layout
+                .placements
+                .iter()
+                .any(|placement| placement.id == node.get() && placement.visible)
+        })
+        .map(|micros| micros.to_string());
     event.applied = Some(applied);
     let focused_node =
         committed_focus(candidate, &pending.context.style_states, previous_focused_node)?;

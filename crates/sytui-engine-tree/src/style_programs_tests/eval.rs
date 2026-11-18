@@ -266,7 +266,7 @@ fn transition_declarations_belong_to_the_motion_evaluator_not_the_unretained_rep
     run(&mut engine, vec![attach(3, &[16, 27], 0), attach(4, &[16, 27], 0)]).expect("attach");
     assert_eq!(engine.take_style_diagnostics().len(), 0);
     assert_eq!(style(&engine, 3, "radius").as_deref(), Some("32768"));
-    assert_eq!(engine.motion_wake_delay_micros(), None, "no transition plays");
+    assert_eq!(engine.motion_wake_delay_micros(|_| true), None, "no transition plays");
 }
 
 #[test]

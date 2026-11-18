@@ -108,11 +108,12 @@ impl Engine {
     }
 
     /// Microseconds until the next frame a transition, animation or scroll glide needs; `None`
-    /// when nothing plays, so the host schedules no work.
+    /// when nothing visible plays, so the host schedules no work. `visible` says whether a node
+    /// shows on screen in the solved layout; an animation nobody can see does not wake the host.
     #[must_use]
-    pub fn motion_wake_delay_micros(&self) -> Option<u64> {
+    pub fn motion_wake_delay_micros(&self, visible: impl Fn(NodeId) -> bool) -> Option<u64> {
         let scroll = self.state.scroll_feel.wake_delay_micros();
-        match (self.state.program_eval.motion.wake_delay(), scroll) {
+        match (self.state.program_eval.motion.wake_delay(visible), scroll) {
             (Some(style), Some(scroll)) => Some(style.min(scroll)),
             (style, scroll) => style.or(scroll),
         }
