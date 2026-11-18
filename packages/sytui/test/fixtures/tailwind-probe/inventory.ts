@@ -1,4 +1,5 @@
-// Frozen audit inventory, in original results[] order. The source has no explicit IDs.
+// Frozen audit inventory, in original results[] order (the 187 audit rows, then the T-58 families).
+// The source has no explicit IDs.
 const families: readonly (readonly [string, string])[] = [
   ["Spacing", "p-4 px-4 py-2 m-2 -mt-1 space-x-2 gap-2 gap-x-3 p-[3px] p-px ps-2"],
   ["Sizing", "w-full w-64 w-1/2 h-screen min-w-0 max-w-md size-8 w-[37ch] w-dvw aspect-video"],
@@ -65,6 +66,11 @@ const families: readonly (readonly [string, string])[] = [
     "[mask-type:luminance] bg-[url(/x.png)] text-[length:var(--size)] w-(--sidebar) [--gap:4px] grid-cols-[200px_1fr]",
   ],
   ["Important/negation", "!p-4 p-4! -translate-x-2 *:p-2 **:text-sm"],
+  // T-58: the families the audit inventory did not list. Each is measured like the rest.
+  [
+    "Other families",
+    "columns-2 float-right object-cover snap-x snap-mandatory select-none pointer-events-none list-disc decoration-2 supports-[display:grid]:flex sr-only table-fixed cursor-pointer resize appearance-none placeholder:text-red-500 selection:bg-red-500 marker:text-red-500 file:p-2 inert nth-3:bg-red-500 landscape:hidden",
+  ],
 ];
 
 // Exclusions are frozen before any measurement. Everything else stays eligible.
@@ -104,6 +110,8 @@ const excluded: Readonly<Record<string, string>> = {
   isolate: ROUTE_LIMITED("isolation (only affects blending)"),
   "bg-[url(/x.png)]": ROUTE_LIMITED("background-image: url() (images)"),
   "[mask-type:luminance]": BROWSER_ONLY_MASK,
+  // Hit testing is not visible in a frame; test/native-input-hit-authority.test.ts verifies it.
+  "pointer-events-none": COMPONENT_DEPENDENT("pointer-events (hit testing)"),
 };
 
 /** Why the Kitty probe leaves a row out: no terminal has it, or only a frozen clock can sample it. */

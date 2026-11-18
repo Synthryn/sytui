@@ -228,6 +228,7 @@ const SIZES: Readonly<Record<string, readonly [number, number]>> = {
   "max-md:hidden": [47, 24],
   "min-[40rem]:flex": [40, 24],
   "portrait:hidden": [30, 24],
+  "landscape:hidden": [80, 24],
 };
 const OFF_SIZE: Readonly<Record<string, readonly [number, number]>> = {
   "sm:flex": [39, 24],
@@ -236,6 +237,7 @@ const OFF_SIZE: Readonly<Record<string, readonly [number, number]>> = {
   "max-md:hidden": [48, 24],
   "min-[40rem]:flex": [39, 24],
   "portrait:hidden": [80, 24],
+  "landscape:hidden": [30, 24],
 };
 const ENV: Readonly<Record<string, { off: Environment; on: Environment }>> = {
   "dark:bg-black": { off: { colorScheme: "light" }, on: { colorScheme: "dark" } },

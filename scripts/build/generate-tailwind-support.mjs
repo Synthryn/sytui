@@ -6,6 +6,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { fidelity } from "../../packages/sytui/test/fixtures/tailwind-probe/fidelity.ts";
 import { inventory } from "../../packages/sytui/test/fixtures/tailwind-probe/inventory.ts";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
@@ -13,7 +14,7 @@ const FIXTURES = join(ROOT, "packages/sytui/test/fixtures/tailwind-probe");
 const OUTPUT = join(ROOT, "docs/tailwind-support.md");
 
 const NOT_PROBED = "not probed";
-const MEASURED = ["works", "partial", "no effect", "rejected"];
+const MEASURED = ["works", "approximate", "partial", "no effect", "rejected"];
 
 /** The state and note of a row a route leaves out, from the reason the inventory records. */
 function excludedState(reason) {
@@ -23,14 +24,17 @@ function excludedState(reason) {
   return ["n/a", note];
 }
 
-function routeState(className, exclusion, verdicts) {
+/** A measured `works` that the fidelity table says a route only approximates is `approximate`. */
+function routeState(className, exclusion, verdicts, approximation) {
   if (exclusion !== null) return excludedState(exclusion);
   const verdict = verdicts[className];
   if (verdict === "deferred") return [NOT_PROBED, "Transforms are not executed on this route yet."];
   if (!MEASURED.includes(verdict)) {
     throw new Error(`no recorded verdict for ${className}: record the probe baseline again`);
   }
-  return [verdict, ""];
+  return approximation === undefined || verdict !== "works"
+    ? [verdict, ""]
+    : ["approximate", approximation];
 }
 
 // Cause of a row that is not `works`: [cause, id] from the cause names in docs/limitations.md.
@@ -81,10 +85,24 @@ export function causeOf(className, route, state, note) {
 }
 
 /** One row per inventory entry: the state on each route and what the notes say about it. */
-export function supportRows(rows, cellVerdicts, kittyVerdicts) {
+export function supportRows(rows, cellVerdicts, kittyVerdicts, fidelityRows = []) {
+  const approximation = (className, route) => {
+    const row = fidelityRows.find((candidate) => candidate.className === className);
+    return row?.[route] === "approximate" ? row.note : undefined;
+  };
   return rows.map(({ category, className, exclusion, kittyExclusion }) => {
-    const [cell, cellNote] = routeState(className, exclusion, cellVerdicts);
-    const [kitty, kittyNote] = routeState(className, kittyExclusion, kittyVerdicts);
+    const [cell, cellNote] = routeState(
+      className,
+      exclusion,
+      cellVerdicts,
+      approximation(className, "cell"),
+    );
+    const [kitty, kittyNote] = routeState(
+      className,
+      kittyExclusion,
+      kittyVerdicts,
+      approximation(className, "kitty"),
+    );
     const notes =
       cellNote === kittyNote
         ? [cellNote]
@@ -122,6 +140,9 @@ export function renderSupport(rows) {
     "- `works`: the official Tailwind compiler emits the class, the engine accepts it and the output",
     "  differs from the control; a conditional class also equals the control while inactive and",
     "  comes back after a live switch.",
+    "- `approximate`: the effect shows and is a stand-in for what CSS means (a line glyph for a",
+    "  border, a whole-cell length); the note says which. The twenty most used classes are checked",
+    "  for this in `fidelity.ts`.",
     "- `partial`: the effect shows, but the inactive state differs from the control or a live switch",
     "  does not come back (this includes states the probe cannot switch off, such as focus).",
     "- `no effect`: the class is accepted and the output equals the control. With a note on the cell",
@@ -129,9 +150,6 @@ export function renderSupport(rows) {
     "- `rejected`: the compiler or the engine refuses the class; it is dropped with a warning.",
     "- `not probed`: the route does not measure the row; the note says why.",
     "- `n/a`: no terminal has the feature.",
-    "- `approximate`: reserved for a row the probe can show is drawn with a visible stand-in (for",
-    "  example a blur drawn as a flat tint). The probe detects a change, not its fidelity, so no row",
-    "  carries it yet and a `works` row may be approximate.",
     "",
     "Every row that is not `works` names its cause, from the cause names on the",
     "[Limitations](limitations.md) page, and the `SYTUI_LIMIT_*` id that page, the probe and",
@@ -143,6 +161,9 @@ export function renderSupport(rows) {
     "- `UNKNOWN`: the probe cannot measure it, so no claim is made.",
     "",
     "A row that sits in a status without a cause fails the generator.",
+    "",
+    "The probe detects a change; `fidelity.ts` says, for the twenty most used classes, whether the",
+    "change is exact or approximate. Other rows marked `works` are not graded for fidelity.",
     "",
     `- Cell route: ${totals("cell")}.`,
     `- Kitty route: ${totals("kitty")}.`,
@@ -168,7 +189,7 @@ const verdicts = (name) => JSON.parse(readFileSync(join(FIXTURES, name), "utf8")
 
 function main() {
   const text = renderSupport(
-    supportRows(inventory, verdicts("baseline.json"), verdicts("baseline-kitty.json")),
+    supportRows(inventory, verdicts("baseline.json"), verdicts("baseline-kitty.json"), fidelity),
   );
   if (!process.argv.includes("--check")) {
     writeFileSync(OUTPUT, text);

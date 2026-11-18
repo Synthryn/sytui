@@ -44,6 +44,22 @@ describe("Tailwind support table", () => {
     );
   });
 
+  it("marks a measured row `approximate` on the route the fidelity table says only approximates it", () => {
+    const rows = supportRows(
+      [row("border"), row("flex")],
+      { border: "works", flex: "works" },
+      { border: "works", flex: "works" },
+      [
+        { className: "border", cell: "approximate", kitty: "exact", note: "A line glyph." },
+        { className: "flex", cell: "exact", kitty: "exact", note: "" },
+      ],
+    );
+    expect(rows.map(({ cell, kitty, note }) => [cell, kitty, note])).toEqual([
+      ["approximate", "works", "Cell: A line glyph."],
+      ["works", "works", ""],
+    ]);
+  });
+
   it("refuses a probed row without a recorded verdict instead of guessing a state", () => {
     expect(() => supportRows([row("p-4")], {}, { "p-4": "works" })).toThrow(/p-4/u);
   });

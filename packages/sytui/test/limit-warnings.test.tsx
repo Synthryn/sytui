@@ -1,0 +1,123 @@
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createElement as h } from "react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { render } from "../src/testing.ts";
+
+interface Warning {
+  readonly token: string;
+  readonly code: string;
+  readonly reason: string;
+}
+
+/** Every class warned about while `classes` render, one element each, as the dev log records it. */
+async function warningsFor(
+  classes: readonly string[],
+  options: { readonly strictUtilities?: boolean } = {},
+): Promise<readonly Warning[]> {
+  const directory = mkdtempSync(join(tmpdir(), "sytui-limits-"));
+  const file = join(directory, "log.jsonl");
+  vi.stubEnv("SYTUI_LOG", `warn,file=${file}`);
+  try {
+    const view = await render(
+      h(
+        "view",
+        { className: "flex flex-col" },
+        ...classes.map((className) => h("view", { key: className, className }, h("text", {}, "x"))),
+      ),
+      options,
+    );
+    await view.unmount();
+    let log = "";
+    try {
+      log = readFileSync(file, "utf8");
+    } catch {
+      // Nothing was logged, so the file was never created.
+    }
+    return log
+      .split("\n")
+      .filter(Boolean)
+      .map((line) => JSON.parse(line) as Warning);
+  } finally {
+    vi.unstubAllEnvs();
+    rmSync(directory, { recursive: true, force: true });
+  }
+}
+
+const LIMIT_ID = /^SYTUI_LIMIT_[A-Z_]+/u;
+
+const EXPECTED: Readonly<Record<string, string>> = {
+  "text-shadow-sm": "SYTUI_LIMIT_CELL_SHADOW_TEXT",
+  "drop-shadow-md": "SYTUI_LIMIT_DESIGN_SHADOW_DROP",
+  "leading-tight": "SYTUI_LIMIT_CELL_TEXT_STYLE",
+  "tracking-wide": "SYTUI_LIMIT_CELL_TEXT_STYLE",
+  "accent-pink-500": "SYTUI_LIMIT_UNKNOWN_COLOR_UTILITIES",
+  "fill-current": "SYTUI_LIMIT_UNKNOWN_COLOR_UTILITIES",
+  "text-[5vw]": "SYTUI_LIMIT_ENGINE_FONT_SIZE_UNIT",
+  "text-[50%]": "SYTUI_LIMIT_ENGINE_FONT_SIZE_UNIT",
+  "blur-sm": "SYTUI_LIMIT_CELL_FILTER",
+  "backdrop-blur-md": "SYTUI_LIMIT_CELL_FILTER",
+  "mix-blend-multiply": "SYTUI_LIMIT_CELL_BLEND",
+  "rotate-45": "SYTUI_LIMIT_ENGINE_TRANSFORM",
+  "skew-x-3": "SYTUI_LIMIT_ENGINE_TRANSFORM",
+  "columns-2": "SYTUI_LIMIT_ENGINE_WEB_LAYOUT",
+  "float-right": "SYTUI_LIMIT_ENGINE_WEB_LAYOUT",
+  "object-cover": "SYTUI_LIMIT_ENGINE_WEB_LAYOUT",
+  "list-disc": "SYTUI_LIMIT_ENGINE_WEB_LAYOUT",
+  "table-fixed": "SYTUI_LIMIT_ENGINE_WEB_LAYOUT",
+  "snap-x": "SYTUI_LIMIT_ENGINE_WEB_LAYOUT",
+  "sr-only": "SYTUI_LIMIT_ENGINE_WEB_LAYOUT",
+  "cursor-pointer": "SYTUI_LIMIT_ENGINE_POINTER_SHAPE",
+  "decoration-2": "SYTUI_LIMIT_ENGINE_TEXT_DECORATION",
+  "select-none": "SYTUI_LIMIT_DESIGN_WEB_HINT",
+  resize: "SYTUI_LIMIT_DESIGN_WEB_HINT",
+  "appearance-none": "SYTUI_LIMIT_DESIGN_WEB_HINT",
+  "placeholder:text-red-500": "SYTUI_LIMIT_ENGINE_PSEUDO_ELEMENTS",
+  "selection:bg-red-500": "SYTUI_LIMIT_ENGINE_PSEUDO_ELEMENTS",
+  "nth-3:bg-red-500": "SYTUI_LIMIT_ENGINE_NTH_CHILD",
+  "starting:opacity-0": "SYTUI_LIMIT_ENGINE_MOTION_STARTING",
+};
+
+describe("limitation warnings", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it("names the limitation id of every class a route cannot honour, once", async () => {
+    const warnings = await warningsFor(Object.keys(EXPECTED));
+    const named = Object.fromEntries(
+      // Advice carries the id as its code; a dropped class leads its reason with it.
+      warnings.map(
+        (warning) =>
+          [
+            warning.token,
+            (LIMIT_ID.exec(warning.code) ?? LIMIT_ID.exec(warning.reason))?.[0],
+          ] as const,
+      ),
+    );
+    expect(named).toEqual(EXPECTED);
+    expect(warnings).toHaveLength(Object.keys(EXPECTED).length);
+  });
+
+  it("states the cause with the id", async () => {
+    const warnings = await warningsFor(["text-shadow-sm", "float-right", "drop-shadow-md"]);
+    expect(Object.fromEntries(warnings.map((w) => [w.token, w.reason.split(":")[0]]))).toEqual({
+      "text-shadow-sm": "SYTUI_LIMIT_CELL_SHADOW_TEXT (HARD)",
+      "float-right": "SYTUI_LIMIT_ENGINE_WEB_LAYOUT (ENGINE)",
+      "drop-shadow-md": "SYTUI_LIMIT_DESIGN_SHADOW_DROP (DESIGN)",
+    });
+  });
+
+  it("stays quiet about sizes the Kitty route draws and classes that work", async () => {
+    expect(await warningsFor(["text-sm", "text-xl", "font-mono", "p-4", "rounded-lg"])).toEqual([]);
+  });
+
+  it("is silent in production, where strict mode still refuses a dropped class", async () => {
+    vi.stubEnv("NODE_ENV", "production");
+    expect(await warningsFor(Object.keys(EXPECTED))).toEqual([]);
+    await expect(
+      render(h("view", { className: "float-right" }), { strictUtilities: true }),
+    ).rejects.toThrow(/float/u);
+  });
+});

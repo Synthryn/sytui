@@ -4,9 +4,18 @@
 2026-11-08 audit's `tw-probe.json`, `results[]`. The source has no explicit row ID:
 `id` is its zero-based array index; `className` is the human-readable identity.
 
+The "Other families" category after them (T-58) adds the families the audit did not list:
+`columns-*`, `float-*`, `object-*`, snap utilities, `select-none`, `list-*`, `decoration-*`,
+`supports-*`, `sr-only`, `table-*`, `cursor-*`, `resize`, `appearance`, `placeholder:`,
+`selection:`, `marker:`, `file:`, `inert`, `nth-*` and `landscape`. They are measured like every
+other row, so a class the engine accepts without effect shows as `no effect` and a refused one as
+`rejected`. `fidelity.ts` grades the twenty most used classes as `exact` or `approximate`.
+
 ## Exclusions (frozen before any measurement, rationale in `inventory.ts`)
 
 - `print:hidden`: browser-only (no print-document rendering context in a terminal).
+- `pointer-events-none`: hit testing leaves no mark in a frame; `test/native-input-hit-authority.test.ts`
+  verifies it.
 - D-30 cell no-ops, accepted without effect so no cell can show them: `text-sm`, `text-xl`,
   `text-[length:var(--size)]`, `**:text-sm` (font-size), `font-mono` (font-family),
   `tracking-wide` (letter-spacing), `leading-tight` (line-height).
