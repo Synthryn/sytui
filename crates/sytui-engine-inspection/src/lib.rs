@@ -4,13 +4,9 @@ mod inspection;
 #[cfg(test)]
 mod style_program_tests;
 
-#[cfg(test)]
-use sytui_engine_graphics::*;
 use sytui_engine_graphics::{
     CrossPlaneDamage, CrossPlaneDamagePlan, GraphicsFramePlan, MAX_GRAPHICS_FRAME_DAMAGE_REGIONS,
 };
-#[cfg(test)]
-use sytui_engine_layout::*;
 use sytui_engine_layout::{LayoutLength, ResponsiveVariantEvaluation, ResponsiveVariantProgram};
 #[cfg(test)]
 use sytui_engine_paint::*;
