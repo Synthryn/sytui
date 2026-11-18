@@ -102,9 +102,11 @@ Behaviour the components and engine guarantee, or do not.
   a focus reveal), with the offset, extent and content box of that commit. The
   event arrives after the frame is written, so a position readout set from it
   trails by a frame. Do not drive a scrollbar thumb from it.
-- A `div` with `scrollThumb` inside a track view whose previous sibling is the
-  scroll container is sized and placed by the engine in the same commit that
-  scrolls the container, so the thumb never follows the content by a frame.
+- A scroll-linked thumb: a scrolling `div` carries `scrollId="name"` and any element inside a
+  track view carries `scrollThumbFor="name"`. The engine sizes and places the thumb in the same
+  commit that scrolls the container, wherever the two sit in the tree, so the thumb never follows
+  the content by a frame. A `scrollThumbFor` that names no `scrollId` leaves the thumb without
+  rows.
 - An anchored or owner-relative overlay in a scrolled container follows the
   engine's scroll (the overlay plan is made again from the commit that moved it).
 

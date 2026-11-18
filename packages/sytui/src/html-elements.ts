@@ -67,6 +67,14 @@ interface HtmlProps extends Omit<UICommonProps, "children" | "style">, UIRespons
   readonly onMouseEnter?: (event: DirectStateEvent) => void;
   readonly onMouseLeave?: (event: DirectStateEvent) => void;
   readonly onScroll?: (event: DirectScrollEvent) => void;
+  /** On a scrolling element: the name scroll-linked elements use to refer to it. */
+  readonly scrollId?: string;
+  /**
+   * On an element inside a track: it is the thumb of the scroll container named by `scrollId`. The
+   * engine sizes and places it in the same frame that scrolls the container, wherever the two sit
+   * in the tree; `onScroll` arrives a frame later and cannot do this.
+   */
+  readonly scrollThumbFor?: string;
 }
 
 type HtmlTag =

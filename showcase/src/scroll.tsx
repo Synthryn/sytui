@@ -1,6 +1,7 @@
 import {
   createContext,
   useCallback,
+  useId,
   useRef,
   useState,
   type ReactElement,
@@ -32,6 +33,7 @@ function dragOffset(top: number, travel: number, hidden: number): number | null 
 function Track(props: {
   readonly track: RefObject<DirectHandle | null>;
   readonly thumb: RefObject<DirectHandle | null>;
+  readonly scrollId: string;
   readonly dragging: boolean;
   readonly pointer: {
     readonly onPointerDown: (event: TrackPointer) => void;
@@ -54,10 +56,11 @@ function Track(props: {
         onWheel,
       }}
     >
-      {/* The engine sizes and places the thumb from the scroll state of the view before the track. */}
+      {/* The engine sizes and places the thumb from the scroll state of the view named `scrollId`. */}
       <div
         className={`${props.dragging ? "bg-foreground" : "bg-muted-foreground"} rounded-full w-1`}
-        {...{ ref: props.thumb, scrollThumb: true }}
+        ref={props.thumb}
+        scrollThumbFor={props.scrollId}
       />
     </div>
   );
@@ -96,6 +99,7 @@ export function ScrollPanel(props: {
   readonly handle?: Ref<DirectHandle>;
   readonly children: ReactNode;
 }): ReactElement {
+  const scrollId = useId();
   const [dragging, setDragging] = useState(false);
   const epoch = `${props.contentKey ?? ""}\u0000${String(props.visit ?? 0)}`;
   const [panel, attach] = useSharedHandle(props.handle);
@@ -158,6 +162,7 @@ export function ScrollPanel(props: {
       <div
         key={epoch}
         className={`flex flex-col flex-1 min-w-0 min-h-0 overflow-y-auto ${props.className ?? ""}`}
+        scrollId={scrollId}
         {...{ ref: attach, onLayoutChange: measure }}
       >
         <PanelWidth.Provider value={width}>{props.children}</PanelWidth.Provider>
@@ -165,6 +170,7 @@ export function ScrollPanel(props: {
       <Track
         track={track}
         thumb={thumb}
+        scrollId={scrollId}
         dragging={dragging}
         pointer={{ onPointerDown, onPointerMove, onPointerEnd, onWheel }}
       />
