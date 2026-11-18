@@ -172,8 +172,7 @@ impl StyleConditionEngine {
         let Some(record) = self.nodes.get(&node) else { return Vec::new() };
         self.index
             .children(record.handle)
-            .map(|children| children.into_iter().map(RelationshipNode::id).collect())
-            .unwrap_or_default()
+            .map_or_default(|children| children.into_iter().map(RelationshipNode::id).collect())
     }
 
     // -- topology ---------------------------------------------------------------------

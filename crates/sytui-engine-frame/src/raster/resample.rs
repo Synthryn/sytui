@@ -258,10 +258,10 @@ mod tests {
     fn nearest_upscaling_replicates_source_pixels_without_blending() {
         let rgba = quad();
         let pixmap = nearest(&whole(&rgba, 2, 2), 6, 4).unwrap();
-        let rows: Vec<&[u8]> = pixmap.data().chunks_exact(6 * 4).collect();
+        let (rows, _) = pixmap.data().as_chunks::<{ 6 * 4 }>();
         let source = |x: usize, y: usize| &rgba[(y * 2 + x) * 4..][..4];
         for (y, row) in rows.iter().enumerate() {
-            for (x, pixel) in row.chunks_exact(4).enumerate() {
+            for (x, pixel) in row.as_chunks::<4>().0.iter().enumerate() {
                 assert_eq!(pixel, source(x / 3, y / 2), "({x}, {y})");
             }
         }
@@ -274,7 +274,7 @@ mod tests {
     fn nearest_downscaling_picks_one_source_pixel_per_output_pixel() {
         let rgba: Vec<u8> = (0..16_u8).flat_map(|value| [value * 16, 0, 0, 255]).collect();
         let pixmap = nearest(&whole(&rgba, 4, 4), 2, 2).unwrap();
-        let reds: Vec<u8> = pixmap.data().chunks_exact(4).map(|pixel| pixel[0]).collect();
+        let reds: Vec<u8> = pixmap.data().as_chunks::<4>().0.iter().map(|pixel| pixel[0]).collect();
         // Output (x, y) reads source (2x, 2y): indices 0, 2, 8 and 10.
         assert_eq!(reds, [0, 32, 128, 160]);
     }
@@ -284,7 +284,7 @@ mod tests {
         let rgba = quad();
         let source = Source { crop: (1, 1, 1, 1), ..whole(&rgba, 2, 2) };
         let pixmap = nearest(&source, 3, 3).unwrap();
-        assert!(pixmap.data().chunks_exact(4).all(|pixel| pixel == [255, 255, 0, 255]));
+        assert!(pixmap.data().as_chunks::<4>().0.iter().all(|pixel| *pixel == [255, 255, 0, 255]));
         let outside = Source { crop: (1, 1, 2, 2), ..whole(&rgba, 2, 2) };
         assert!(nearest(&outside, 2, 2).is_none());
         assert!(nearest(&whole(&rgba, 2, 2), 0, 2).is_none());

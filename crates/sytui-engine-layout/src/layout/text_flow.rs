@@ -69,7 +69,7 @@ fn chunk_cells(line: &str, columns: usize) -> Vec<String> {
         let mut head = hard_bound(rest, columns, profile()).unwrap_or_default();
         if head.is_empty() {
             // A glyph wider than the box still advances one cluster.
-            head = rest.chars().next().map(String::from).unwrap_or_default();
+            head = rest.chars().next().map_or_default(String::from);
         }
         rest = &rest[head.len()..];
         out.push(head);
