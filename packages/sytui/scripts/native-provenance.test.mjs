@@ -303,7 +303,7 @@ test("native aggregate requires the complete flat sidecar set", () => {
   }
 });
 
-test("native aggregate verifier requires every cell and reproducibility evidence", () => {
+function aggregateRecordFixture() {
   const reproducibility = {
     sourceDateEpoch: "0",
     incremental: false,
@@ -354,6 +354,11 @@ test("native aggregate verifier requires every cell and reproducibility evidence
       reproducibility,
     })),
   };
+  return { reproducibility, artifacts, manifest, checksums, provenance };
+}
+
+test("native aggregate verifier requires every cell and reproducibility evidence", () => {
+  const { reproducibility, artifacts, manifest, checksums, provenance } = aggregateRecordFixture();
 
   assert.equal(
     assertNativeAggregateRecords({ config: CONFIG, manifest, checksums, provenance }).length,

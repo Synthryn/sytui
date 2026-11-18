@@ -27,6 +27,68 @@ import {
   createCommittedSourceFixture,
 } from "./native-provenance-test-support.mjs";
 
+const aggregateMutations = [
+  {
+    mutate: (value) => {
+      value.runtimeAbi = "node-api-invalid";
+    },
+    error: /aggregate build metadata identity is invalid/u,
+  },
+  {
+    mutate: (value) => {
+      value.notices.files[0].path = "NOTICE";
+    },
+    error: /aggregate native build provenance notice paths are stale/u,
+  },
+  {
+    mutate: (value) => {
+      value.source.config.sha256 = "d".repeat(64);
+    },
+    error: /aggregate build metadata is stale/u,
+  },
+  {
+    mutate: (value) => {
+      value.reproducibility.sourceDateEpoch = "1";
+    },
+    error: /aggregate build metadata is stale/u,
+  },
+  {
+    mutate: (value) => {
+      value.cells[0].reproducibility.rebuild = { checked: true, sha256: "c".repeat(64) };
+    },
+    error: /does not match artifact/u,
+  },
+  {
+    mutate: (value) => {
+      value.cells[0].glibc = { family: "invalid", baseline: "0", maximumRequired: "0" };
+    },
+    error: /GLIBC ABI is invalid/u,
+  },
+  {
+    mutate: (value) => {
+      value.cells[0].source.config.sha256 = "e".repeat(64);
+    },
+    error: /aggregate build metadata is stale/u,
+  },
+  {
+    mutate: (value) => {
+      value.cells[1].source.config.sha256 = "e".repeat(64);
+    },
+    error: /build metadata source binding is stale/u,
+  },
+  {
+    mutate: (value) => {
+      value.cells[1].toolchain.rustc = "";
+    },
+    error: /build provenance toolchain is invalid/u,
+  },
+  {
+    mutate: (value) => {
+      value.cells[1].cell = "linux-x64-rogue";
+    },
+    error: /no config cell/u,
+  },
+];
 function assertAggregateProvenanceMutations({
   provenancePath,
   metadataPath,
@@ -117,68 +179,6 @@ function assertAggregateProvenanceMutations({
     install: singleCell.install,
   };
   assertNativeBuildProvenanceDocument(aggregate);
-  const aggregateMutations = [
-    {
-      mutate: (value) => {
-        value.runtimeAbi = "node-api-invalid";
-      },
-      error: /aggregate build metadata identity is invalid/u,
-    },
-    {
-      mutate: (value) => {
-        value.notices.files[0].path = "NOTICE";
-      },
-      error: /aggregate native build provenance notice paths are stale/u,
-    },
-    {
-      mutate: (value) => {
-        value.source.config.sha256 = "d".repeat(64);
-      },
-      error: /aggregate build metadata is stale/u,
-    },
-    {
-      mutate: (value) => {
-        value.reproducibility.sourceDateEpoch = "1";
-      },
-      error: /aggregate build metadata is stale/u,
-    },
-    {
-      mutate: (value) => {
-        value.cells[0].reproducibility.rebuild = { checked: true, sha256: "c".repeat(64) };
-      },
-      error: /does not match artifact/u,
-    },
-    {
-      mutate: (value) => {
-        value.cells[0].glibc = { family: "invalid", baseline: "0", maximumRequired: "0" };
-      },
-      error: /GLIBC ABI is invalid/u,
-    },
-    {
-      mutate: (value) => {
-        value.cells[0].source.config.sha256 = "e".repeat(64);
-      },
-      error: /aggregate build metadata is stale/u,
-    },
-    {
-      mutate: (value) => {
-        value.cells[1].source.config.sha256 = "e".repeat(64);
-      },
-      error: /build metadata source binding is stale/u,
-    },
-    {
-      mutate: (value) => {
-        value.cells[1].toolchain.rustc = "";
-      },
-      error: /build provenance toolchain is invalid/u,
-    },
-    {
-      mutate: (value) => {
-        value.cells[1].cell = "linux-x64-rogue";
-      },
-      error: /no config cell/u,
-    },
-  ];
   for (const { mutate, error } of aggregateMutations) {
     const mutated = JSON.parse(JSON.stringify(aggregate));
     mutate(mutated);
@@ -239,6 +239,77 @@ function assertSidecarMutations({
   writeFileSync(provenancePath, validProvenance);
 }
 
+function writeFixtureRecords({
+  manifestPath,
+  checksumsPath,
+  provenancePath,
+  cell,
+  artifactRecord,
+  provenanceBuild,
+  target,
+}) {
+  const cellRecord = {
+    cell: cell.id,
+    target: cell.target,
+    artifact: cell.artifact,
+    attestation: cell.attestation,
+    sha256: artifactRecord.sha256,
+    bytes: artifactRecord.bytes,
+    available: true,
+  };
+  writeFileSync(
+    manifestPath,
+    JSON.stringify({
+      built: { cell: cell.id, target: cell.target, artifact: artifactRecord },
+      artifacts: [cellRecord],
+    }),
+  );
+  writeFileSync(
+    checksumsPath,
+    JSON.stringify({ artifacts: [artifactRecord], cells: [cellRecord] }),
+  );
+  writeFileSync(
+    provenancePath,
+    JSON.stringify({
+      schemaVersion: provenanceSchema.buildProvenanceSchemaVersion,
+      packageName: "sytui",
+      crate: "sytui-napi",
+      runtimeAbi: "node-api-4",
+      cell: cell.id,
+      target: cell.target,
+      profile: "release",
+      attestation: cell.attestation,
+      source: {
+        config: digestFileRecord(
+          join(HOST_ROOT, "native-artifacts.json"),
+          "packages/sytui/native-artifacts.json",
+        ),
+        cargoLock: digestFileRecord(join(REPOSITORY_ROOT, "Cargo.lock"), "Cargo.lock"),
+      },
+      toolchain: { rustc: null },
+      reproducibility: {
+        sourceDateEpoch: "0",
+        incremental: false,
+        pathRemapPrefix: "/sytui",
+        rebuild: { checked: false, sha256: null },
+      },
+      notices: {
+        required: true,
+        files: [
+          digestFileRecord(join(REPOSITORY_ROOT, "LICENSE"), "LICENSE"),
+          digestFileRecord(NOTICE_PATH, "THIRD-PARTY-NOTICES"),
+        ],
+      },
+      glibc: fixtureGlibc(provenanceSchema, target.triple),
+      artifact: artifactRecord,
+      symbol: { tool: "fixture", symbol: "napi_register_module_v1" },
+      load: { performed: false, reason: "fixture" },
+      build: provenanceBuild,
+      install: CONFIG.install,
+    }),
+  );
+}
+
 test("native artifact attestation binds Cargo jobs and rejects altered bytes and notice text", () => {
   const fixture = createCommittedSourceFixture("sytui-provenance-attestation-fixture");
   const fixtureHostRoot = join(fixture, "packages/sytui");
@@ -277,80 +348,15 @@ test("native artifact attestation binds Cargo jobs and rejects altered bytes and
       toolchain: pinnedReleaseToolchainIdentity(fixture, target.triple),
       linker: fixtureWindowsLinker(provenanceSchema, target.triple),
     };
-    writeFileSync(
+    writeFixtureRecords({
       manifestPath,
-      JSON.stringify({
-        built: { cell: cell.id, target: cell.target, artifact: artifactRecord },
-        artifacts: [
-          {
-            cell: cell.id,
-            target: cell.target,
-            artifact: cell.artifact,
-            attestation: cell.attestation,
-            sha256: artifactRecord.sha256,
-            bytes: artifactRecord.bytes,
-            available: true,
-          },
-        ],
-      }),
-    );
-    writeFileSync(
       checksumsPath,
-      JSON.stringify({
-        artifacts: [artifactRecord],
-        cells: [
-          {
-            cell: cell.id,
-            target: cell.target,
-            artifact: cell.artifact,
-            attestation: cell.attestation,
-            sha256: artifactRecord.sha256,
-            bytes: artifactRecord.bytes,
-            available: true,
-          },
-        ],
-      }),
-    );
-    writeFileSync(
       provenancePath,
-      JSON.stringify({
-        schemaVersion: provenanceSchema.buildProvenanceSchemaVersion,
-        packageName: "sytui",
-        crate: "sytui-napi",
-        runtimeAbi: "node-api-4",
-        cell: cell.id,
-        target: cell.target,
-        profile: "release",
-        attestation: cell.attestation,
-        source: {
-          config: digestFileRecord(
-            join(HOST_ROOT, "native-artifacts.json"),
-            "packages/sytui/native-artifacts.json",
-          ),
-          cargoLock: digestFileRecord(join(REPOSITORY_ROOT, "Cargo.lock"), "Cargo.lock"),
-        },
-        toolchain: { rustc: null },
-        reproducibility: {
-          sourceDateEpoch: "0",
-          incremental: false,
-          pathRemapPrefix: "/sytui",
-          rebuild: { checked: false, sha256: null },
-        },
-        notices: {
-          required: true,
-          files: [
-            digestFileRecord(join(REPOSITORY_ROOT, "LICENSE"), "LICENSE"),
-            digestFileRecord(NOTICE_PATH, "THIRD-PARTY-NOTICES"),
-          ],
-        },
-        glibc: fixtureGlibc(provenanceSchema, target.triple),
-        artifact: artifactRecord,
-        symbol: { tool: "fixture", symbol: "napi_register_module_v1" },
-        load: { performed: false, reason: "fixture" },
-        build: provenanceBuild,
-        install: CONFIG.install,
-      }),
-    );
+      cell,
+      artifactRecord,
+      provenanceBuild,
+      target,
+    });
     createNativeArtifactAttestation({
       artifactPath,
       metadataPath,
