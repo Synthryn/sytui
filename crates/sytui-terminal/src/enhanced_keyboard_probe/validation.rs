@@ -13,7 +13,7 @@ use super::{
 impl EnhancedKeyboardProbe {
     /// Record the flags the terminal accepted after a confirming query, keeping the capabilities
     /// the first query observed.
-    fn accept_confirmation(&mut self, generation: &ProbeGeneration, reply: &KeyboardProbeReply) {
+    fn accept_confirmation(&mut self, generation: &ProbeGeneration, reply: KeyboardProbeReply) {
         let previous = self.capabilities.clone();
         let accepted =
             KeyboardFlags::new(reply.flags.supported().bits() & self.requested_flags.bits());
@@ -58,7 +58,7 @@ impl EnhancedKeyboardProbe {
                         self.status = KeyboardProbeStatus::Supported(self.capabilities.clone());
                     }
                     (Some(KeyboardProbeStage::Confirming), Ok(reply)) => {
-                        self.accept_confirmation(generation, &reply);
+                        self.accept_confirmation(generation, reply);
                     }
                     (_, Err(_)) => {
                         self.capabilities = KeyboardProbeCapabilities::disabled(generation.clone());

@@ -86,67 +86,82 @@ pub(super) fn extension_error(error: &StyleExtensionError) -> napi::Error {
     )))
 }
 
+/// The `integer` value type.
+fn parse_integer_type(object: &Object<'_>) -> BindingResult<StyleValueType> {
+    StyleValueType::integer(
+        signed_decimal(
+            &string_value(object, &["min"], 64, "style integer minimum")?,
+            "style integer minimum",
+        )?,
+        signed_decimal(
+            &string_value(object, &["max"], 64, "style integer maximum")?,
+            "style integer maximum",
+        )?,
+    )
+    .map_err(|error| registry_binding_error(&error))
+}
+
+/// The `fixed-point` value type.
 #[expect(clippy::map_err_ignore, reason = "the source adds nothing")]
+fn parse_fixed_point_type(object: &Object<'_>) -> BindingResult<StyleValueType> {
+    StyleValueType::fixed_point(
+        u8::try_from(number_value(object, &["scale"], "style fixed-point scale")?)
+            .map_err(|_| raw_error("style fixed-point scale"))?,
+        signed_decimal(
+            &string_value(object, &["minRaw", "min_raw"], 64, "style fixed-point minimum")?,
+            "style fixed-point minimum",
+        )?,
+        signed_decimal(
+            &string_value(object, &["maxRaw", "max_raw"], 64, "style fixed-point maximum")?,
+            "style fixed-point maximum",
+        )?,
+    )
+    .map_err(|error| registry_binding_error(&error))
+}
+
+/// The `fraction` value type.
+fn parse_fraction_type(object: &Object<'_>) -> BindingResult<StyleValueType> {
+    StyleValueType::fraction(
+        unsigned_decimal(
+            &string_value(
+                object,
+                &["maxDenominator", "max_denominator"],
+                64,
+                "style fraction denominator",
+            )?,
+            "style fraction denominator",
+        )?,
+        signed_decimal(
+            &string_value(
+                object,
+                &["minNumerator", "min_numerator"],
+                64,
+                "style fraction minimum",
+            )?,
+            "style fraction minimum",
+        )?,
+        signed_decimal(
+            &string_value(
+                object,
+                &["maxNumerator", "max_numerator"],
+                64,
+                "style fraction maximum",
+            )?,
+            "style fraction maximum",
+        )?,
+    )
+    .map_err(|error| registry_binding_error(&error))
+}
+
 pub(super) fn parse_value_type(object: &Object<'_>) -> BindingResult<StyleValueType> {
     ensure_record(object, "style value type")?;
     let kind =
         string_value(object, &["kind"], MAX_STYLE_PROPERTY_NAME_BYTES, "style value type kind")?;
     match kind.as_str() {
         "boolean" => Ok(StyleValueType::Boolean),
-        "integer" => StyleValueType::integer(
-            signed_decimal(
-                &string_value(object, &["min"], 64, "style integer minimum")?,
-                "style integer minimum",
-            )?,
-            signed_decimal(
-                &string_value(object, &["max"], 64, "style integer maximum")?,
-                "style integer maximum",
-            )?,
-        )
-        .map_err(|error| registry_binding_error(&error)),
-        "fixed-point" => StyleValueType::fixed_point(
-            u8::try_from(number_value(object, &["scale"], "style fixed-point scale")?)
-                .map_err(|_| raw_error("style fixed-point scale"))?,
-            signed_decimal(
-                &string_value(object, &["minRaw", "min_raw"], 64, "style fixed-point minimum")?,
-                "style fixed-point minimum",
-            )?,
-            signed_decimal(
-                &string_value(object, &["maxRaw", "max_raw"], 64, "style fixed-point maximum")?,
-                "style fixed-point maximum",
-            )?,
-        )
-        .map_err(|error| registry_binding_error(&error)),
-        "fraction" => StyleValueType::fraction(
-            unsigned_decimal(
-                &string_value(
-                    object,
-                    &["maxDenominator", "max_denominator"],
-                    64,
-                    "style fraction denominator",
-                )?,
-                "style fraction denominator",
-            )?,
-            signed_decimal(
-                &string_value(
-                    object,
-                    &["minNumerator", "min_numerator"],
-                    64,
-                    "style fraction minimum",
-                )?,
-                "style fraction minimum",
-            )?,
-            signed_decimal(
-                &string_value(
-                    object,
-                    &["maxNumerator", "max_numerator"],
-                    64,
-                    "style fraction maximum",
-                )?,
-                "style fraction maximum",
-            )?,
-        )
-        .map_err(|error| registry_binding_error(&error)),
+        "integer" => parse_integer_type(object),
+        "fixed-point" => parse_fixed_point_type(object),
+        "fraction" => parse_fraction_type(object),
         "length" => Ok(StyleValueType::Length {
             max_fixed: number_value(object, &["maxFixed", "max_fixed"], "style length maxFixed")?,
             max_percent: number_value(

@@ -303,6 +303,59 @@ fn preflight_value_type(object: &Object<'_>, budget: &mut InputBudget) -> Bindin
     Ok(())
 }
 
+fn preflight_semantic_color(
+    object: &Object<'_>,
+    budget: &mut InputBudget,
+    target: BudgetTarget,
+) -> BindingResult<()> {
+    let Some(value) = optional_raw(object, &["value"])? else { return Ok(()) };
+    if value
+        .get_type()
+        .map_err(|cause| raw_error("style semantic color value").with_source(&cause))?
+        == ValueType::String
+    {
+        preflight_text_field(
+            object,
+            &["value"],
+            MAX_STYLE_INITIAL_VALUE_BYTES,
+            target,
+            budget,
+            "style semantic color value",
+        )?;
+    } else if let Some(value) = optional_object(object, &["value"])? {
+        preflight_style_value_object(&value, budget, target)?;
+    }
+    Ok(())
+}
+
+fn preflight_gradient(
+    object: &Object<'_>,
+    budget: &mut InputBudget,
+    target: BudgetTarget,
+) -> BindingResult<()> {
+    if let Some(value) = rich_payload(object)? {
+        rich_fields(&value, &["stops"])?;
+        let stops = optional_array(&value, &["stops"])?
+            .ok_or_else(|| BindingError::invalid_input("gradient stops are required"))?;
+        let count = stops.len();
+        bounded_count(count, sytui_protocol::MAX_STYLE_PAINT_STOPS, "gradient stops")?;
+        if count == 0 {
+            return Err(BindingError::invalid_input("gradient requires stops"));
+        }
+        budget.add(
+            count as usize * core::mem::size_of::<sytui_engine::StyleGradientStop>(),
+            target,
+            "gradient stops",
+        )?;
+        for index in 0..count {
+            let stop = array_object(&stops, index, "gradient stop")?;
+            rich_fields(&stop, &["position", "color"])?;
+            preflight_rich_color(&stop, budget, target)?;
+        }
+    }
+    Ok(())
+}
+
 fn preflight_style_value(
     object: &Object<'_>,
     budget: &mut InputBudget,
@@ -365,47 +418,8 @@ fn preflight_style_value(
         "color" => {
             budget.add(16, target, "style color value")?;
         }
-        "semantic-color" => {
-            let Some(value) = optional_raw(object, &["value"])? else { return Ok(()) };
-            if value
-                .get_type()
-                .map_err(|cause| raw_error("style semantic color value").with_source(&cause))?
-                == ValueType::String
-            {
-                preflight_text_field(
-                    object,
-                    &["value"],
-                    MAX_STYLE_INITIAL_VALUE_BYTES,
-                    target,
-                    budget,
-                    "style semantic color value",
-                )?;
-            } else if let Some(value) = optional_object(object, &["value"])? {
-                preflight_style_value_object(&value, budget, target)?;
-            }
-        }
-        "gradient" => {
-            if let Some(value) = rich_payload(object)? {
-                rich_fields(&value, &["stops"])?;
-                let stops = optional_array(&value, &["stops"])?
-                    .ok_or_else(|| BindingError::invalid_input("gradient stops are required"))?;
-                let count = stops.len();
-                bounded_count(count, sytui_protocol::MAX_STYLE_PAINT_STOPS, "gradient stops")?;
-                if count == 0 {
-                    return Err(BindingError::invalid_input("gradient requires stops"));
-                }
-                budget.add(
-                    count as usize * core::mem::size_of::<sytui_engine::StyleGradientStop>(),
-                    target,
-                    "gradient stops",
-                )?;
-                for index in 0..count {
-                    let stop = array_object(&stops, index, "gradient stop")?;
-                    rich_fields(&stop, &["position", "color"])?;
-                    preflight_rich_color(&stop, budget, target)?;
-                }
-            }
-        }
+        "semantic-color" => preflight_semantic_color(object, budget, target)?,
+        "gradient" => preflight_gradient(object, budget, target)?,
         "shadow" => {
             if let Some(value) = rich_payload(object)? {
                 rich_fields(&value, &["offset", "blurRadius", "spread", "color"])?;
