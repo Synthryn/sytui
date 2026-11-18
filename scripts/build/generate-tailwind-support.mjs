@@ -170,7 +170,7 @@ export function renderSupport(rows) {
     "  border, a whole-cell length); the note says which. The twenty most used classes are checked",
     "  for this in `fidelity.ts`.",
     "- `partial`: the effect shows, but the inactive state differs from the control or a live switch",
-    "  does not come back (this includes states the probe cannot switch off, such as focus).",
+    "  does not come back.",
     "- `no effect`: the class is accepted and the output equals the control. With a note on the cell",
     "  route it is a known no-op by design, recorded rather than measured.",
     "- `rejected`: the compiler or the engine refuses the class; it is dropped with a warning.",

@@ -16,7 +16,7 @@ the pixels of the placed images. Rows marked `works` are held by a regression te
   border, a whole-cell length); the note says which. The twenty most used classes are checked
   for this in `fidelity.ts`.
 - `partial`: the effect shows, but the inactive state differs from the control or a live switch
-  does not come back (this includes states the probe cannot switch off, such as focus).
+  does not come back.
 - `no effect`: the class is accepted and the output equals the control. With a note on the cell
   route it is a known no-op by design, recorded rather than measured.
 - `rejected`: the compiler or the engine refuses the class; it is dropped with a warning.
@@ -37,8 +37,8 @@ A row that sits in a status without a cause fails the generator.
 The probe detects a change; `fidelity.ts` says, for the twenty most used classes, whether the
 change is exact or approximate. Other rows marked `works` are not graded for fidelity.
 
-- Cell route: 146 works, 8 approximate, 2 partial, 17 no effect, 16 rejected, 18 not probed, 2 n/a.
-- Kitty route: 146 works, 2 approximate, 5 partial, 8 no effect, 25 rejected, 21 not probed, 2 n/a.
+- Cell route: 147 works, 8 approximate, 1 partial, 17 no effect, 16 rejected, 18 not probed, 2 n/a.
+- Kitty route: 161 works, 4 approximate, 2 partial, 8 no effect, 26 rejected, 6 not probed, 2 n/a.
 
 ## Spacing
 
@@ -170,8 +170,8 @@ change is exact or approximate. Other rows marked `works` are not graded for fid
 
 | Utility | Cell route | Kitty route | Cause | Note |
 | --- | --- | --- | --- | --- |
-| `border` | approximate | works | Cell: DESIGN `SYTUI_LIMIT_CELL_QUANTIZATION` | Cell: The cell route draws a one-cell line glyph, not a pixel width. |
-| `border-2` | approximate | works | Cell: DESIGN `SYTUI_LIMIT_CELL_QUANTIZATION` | Cell: The cell route draws a one-cell line glyph, not a pixel width. |
+| `border` | approximate | approximate | DESIGN `SYTUI_LIMIT_CELL_QUANTIZATION` | A square border is a one-cell line glyph on both routes, not a pixel width. |
+| `border-2` | approximate | approximate | DESIGN `SYTUI_LIMIT_CELL_QUANTIZATION` | A square border is a one-cell line glyph on both routes, not a pixel width. |
 | `border-t` | works | works |  |  |
 | `rounded` | approximate | works | Cell: DESIGN `SYTUI_LIMIT_CELL_QUANTIZATION` | Cell: The cell route draws a rounded corner glyph on a bordered box only. |
 | `rounded-xl` | works | works |  |  |
@@ -238,34 +238,34 @@ change is exact or approximate. Other rows marked `works` are not graded for fid
 
 | Utility | Cell route | Kitty route | Cause | Note |
 | --- | --- | --- | --- | --- |
-| `transition` | works | not probed | Kitty: UNKNOWN `SYTUI_LIMIT_UNKNOWN_KITTY_MOTION` | Kitty: Motion is verified on the cell route only: sampling it needs the test session's frozen clock. |
-| `transition-all` | works | not probed | Kitty: UNKNOWN `SYTUI_LIMIT_UNKNOWN_KITTY_MOTION` | Kitty: Motion is verified on the cell route only: sampling it needs the test session's frozen clock. |
-| `transition-colors` | works | not probed | Kitty: UNKNOWN `SYTUI_LIMIT_UNKNOWN_KITTY_MOTION` | Kitty: Motion is verified on the cell route only: sampling it needs the test session's frozen clock. |
-| `transition-opacity` | works | not probed | Kitty: UNKNOWN `SYTUI_LIMIT_UNKNOWN_KITTY_MOTION` | Kitty: Motion is verified on the cell route only: sampling it needs the test session's frozen clock. |
-| `duration-200` | works | not probed | Kitty: UNKNOWN `SYTUI_LIMIT_UNKNOWN_KITTY_MOTION` | Kitty: Motion is verified on the cell route only: sampling it needs the test session's frozen clock. |
-| `delay-100` | works | not probed | Kitty: UNKNOWN `SYTUI_LIMIT_UNKNOWN_KITTY_MOTION` | Kitty: Motion is verified on the cell route only: sampling it needs the test session's frozen clock. |
-| `ease-in-out` | works | not probed | Kitty: UNKNOWN `SYTUI_LIMIT_UNKNOWN_KITTY_MOTION` | Kitty: Motion is verified on the cell route only: sampling it needs the test session's frozen clock. |
-| `ease-[cubic-bezier(0.4,0,0.2,1)]` | works | not probed | Kitty: UNKNOWN `SYTUI_LIMIT_UNKNOWN_KITTY_MOTION` | Kitty: Motion is verified on the cell route only: sampling it needs the test session's frozen clock. |
-| `transition-discrete` | not probed | not probed | Cell: ENGINE `SYTUI_LIMIT_ENGINE_TRANSFORM`; Kitty: UNKNOWN `SYTUI_LIMIT_UNKNOWN_KITTY_MOTION` | Cell: Transforms are not executed on this route yet. Kitty: Motion is verified on the cell route only: sampling it needs the test session's frozen clock. |
-| `starting:opacity-0` | rejected | not probed | ENGINE `SYTUI_LIMIT_ENGINE_MOTION_STARTING` | Kitty: Motion is verified on the cell route only: sampling it needs the test session's frozen clock. |
+| `transition` | works | works |  |  |
+| `transition-all` | works | works |  |  |
+| `transition-colors` | works | works |  |  |
+| `transition-opacity` | works | works |  |  |
+| `duration-200` | works | works |  |  |
+| `delay-100` | works | works |  |  |
+| `ease-in-out` | works | works |  |  |
+| `ease-[cubic-bezier(0.4,0,0.2,1)]` | works | works |  |  |
+| `transition-discrete` | not probed | not probed | ENGINE `SYTUI_LIMIT_ENGINE_TRANSFORM` | Transforms are not executed on this route yet. |
+| `starting:opacity-0` | rejected | rejected | ENGINE `SYTUI_LIMIT_ENGINE_MOTION_STARTING` |  |
 
 ## Animations
 
 | Utility | Cell route | Kitty route | Cause | Note |
 | --- | --- | --- | --- | --- |
-| `animate-spin` | works | not probed | Kitty: UNKNOWN `SYTUI_LIMIT_UNKNOWN_KITTY_MOTION` | Kitty: Motion is verified on the cell route only: sampling it needs the test session's frozen clock. |
-| `animate-pulse` | works | not probed | Kitty: UNKNOWN `SYTUI_LIMIT_UNKNOWN_KITTY_MOTION` | Kitty: Motion is verified on the cell route only: sampling it needs the test session's frozen clock. |
-| `animate-bounce` | works | not probed | Kitty: UNKNOWN `SYTUI_LIMIT_UNKNOWN_KITTY_MOTION` | Kitty: Motion is verified on the cell route only: sampling it needs the test session's frozen clock. |
-| `animate-ping` | works | not probed | Kitty: UNKNOWN `SYTUI_LIMIT_UNKNOWN_KITTY_MOTION` | Kitty: Motion is verified on the cell route only: sampling it needs the test session's frozen clock. |
-| `animate-[wiggle_1s_ease-in-out_infinite]` | not probed | not probed | Cell: ENGINE `SYTUI_LIMIT_ENGINE_TRANSFORM`; Kitty: UNKNOWN `SYTUI_LIMIT_UNKNOWN_KITTY_MOTION` | Cell: Transforms are not executed on this route yet. Kitty: Motion is verified on the cell route only: sampling it needs the test session's frozen clock. |
+| `animate-spin` | works | works |  |  |
+| `animate-pulse` | works | works |  |  |
+| `animate-bounce` | works | works |  |  |
+| `animate-ping` | works | works |  |  |
+| `animate-[wiggle_1s_ease-in-out_infinite]` | not probed | not probed | ENGINE `SYTUI_LIMIT_ENGINE_TRANSFORM` | Transforms are not executed on this route yet. |
 
 ## State variants
 
 | Utility | Cell route | Kitty route | Cause | Note |
 | --- | --- | --- | --- | --- |
 | `hover:bg-blue-500` | works | works |  |  |
-| `focus:ring-2` | partial | partial | UNKNOWN `SYTUI_LIMIT_UNKNOWN_STATE_PROBE` |  |
-| `focus-visible:outline` | works | partial | Kitty: UNKNOWN `SYTUI_LIMIT_UNKNOWN_STATE_PROBE` |  |
+| `focus:ring-2` | works | works |  |  |
+| `focus-visible:outline` | works | works |  |  |
 | `active:scale-95` | not probed | works | Cell: ENGINE `SYTUI_LIMIT_ENGINE_TRANSFORM` | Cell: Transforms are not executed on this route yet. |
 | `disabled:opacity-50` | works | works |  |  |
 | `aria-selected:bg-blue-500` | works | works |  |  |
@@ -274,7 +274,7 @@ change is exact or approximate. Other rows marked `works` are not graded for fid
 | `peer-checked:bg-green-500` | works | works |  |  |
 | `has-[:checked]:bg-blue-50` | works | works |  |  |
 | `not-hover:opacity-75` | works | works |  |  |
-| `in-focus:opacity-100` | works | partial | Kitty: UNKNOWN `SYTUI_LIMIT_UNKNOWN_STATE_PROBE` |  |
+| `in-focus:opacity-100` | works | works |  |  |
 | `open:block` | works | works |  |  |
 | `invalid:border-red-500` | works | works |  |  |
 | `first:mt-0` | works | works |  |  |
@@ -298,8 +298,8 @@ change is exact or approximate. Other rows marked `works` are not graded for fid
 | Utility | Cell route | Kitty route | Cause | Note |
 | --- | --- | --- | --- | --- |
 | `dark:bg-black` | works | works |  |  |
-| `motion-reduce:transition-none` | works | not probed | Kitty: UNKNOWN `SYTUI_LIMIT_UNKNOWN_KITTY_MOTION` | Kitty: Motion is verified on the cell route only: sampling it needs the test session's frozen clock. |
-| `motion-safe:animate-spin` | works | not probed | Kitty: UNKNOWN `SYTUI_LIMIT_UNKNOWN_KITTY_MOTION` | Kitty: Motion is verified on the cell route only: sampling it needs the test session's frozen clock. |
+| `motion-reduce:transition-none` | works | works |  |  |
+| `motion-safe:animate-spin` | works | works |  |  |
 | `print:hidden` | n/a | n/a | HARD `SYTUI_LIMIT_NO_TERMINAL_FEATURE` | Print stylesheet selection has no terminal print-document rendering context. |
 | `contrast-more:border` | works | works |  |  |
 | `forced-colors:border` | works | works |  |  |
