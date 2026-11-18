@@ -15,6 +15,7 @@ import type { Color } from "react-stately/Color";
 const Demo = () => (
   <ColorPicker defaultValue="hsl(210, 80%, 50%)">
     <div className="flex flex-col gap-1 w-full">
+      <span>Accent colour</span>
       <ColorSwatch />
       <ColorSlider channel="hue">
         <SliderTrack>
@@ -101,6 +102,7 @@ export default {
   source: `const Demo = () => (
   <ColorPicker defaultValue="hsl(210, 80%, 50%)">
     <div className="flex flex-col gap-1 w-full">
+      <span>Accent colour</span>
       <ColorSwatch />
       <ColorSlider channel="hue">
         <SliderTrack>

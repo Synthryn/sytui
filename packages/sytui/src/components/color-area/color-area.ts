@@ -77,11 +77,15 @@ function useGradientSurface(
   label: string,
 ): ReactElement {
   const { xChannel, yChannel } = channels;
-  // The held channels decide the picture, not the thumb: the PNG is rebuilt only when they change.
+  // The held channels decide the picture, not the thumb: the PNG and the cell rows are rebuilt only when they change, not on every drag step.
   const held = atFraction(atFraction(color, xChannel, 0.5), yChannel, 0.5);
   const inputs = useStableBy({ held, channels }, `${hexOf(held)}|${xChannel}|${yChannel}`);
   const picture = useMemo(
     () => gradientImage(inputs.held, inputs.channels, mirrored),
+    [inputs, mirrored],
+  );
+  const rows = useMemo(
+    () => gradientRows(inputs.held, inputs.channels, mirrored),
     [inputs, mirrored],
   );
   return createElement(
@@ -95,7 +99,7 @@ function useGradientSurface(
     createElement(
       "div",
       { key: "cell-fallback", cellFallback: true, className: "flex-col w-full h-full" },
-      ...gradientRows(color, channels, mirrored),
+      ...rows,
     ),
   );
 }
