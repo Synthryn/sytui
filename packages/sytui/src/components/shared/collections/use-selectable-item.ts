@@ -4,6 +4,7 @@ import type { DirectHandle } from "../../../react/index.ts";
 import type { KeyboardEvent, PressEvent } from "../events.ts";
 import { useFocusable } from "../focus.ts";
 import { usePress } from "../press.ts";
+import { HIT_SLOP } from "../sizing.ts";
 import { hasNonContiguousModifier, hasPrimaryModifier } from "./modifiers.ts";
 import type { CollectionSelectionManager } from "./use-selectable-collection.ts";
 import { VirtualFocusContext, holdSlot, virtualItemId } from "./virtual-focus.ts";
@@ -189,6 +190,7 @@ export function useSelectableItem(props: UseSelectableItemProps): SelectableItem
   });
   return {
     itemProps: {
+      hitSlop: HIT_SLOP,
       ...focusable.focusableProps,
       ...(virtual === null ? {} : { id: virtualItemId(virtual.idPrefix, key) }),
       ...(shouldUseVirtualFocus ? { focusable: false } : {}),

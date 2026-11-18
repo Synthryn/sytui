@@ -30,6 +30,8 @@ interface HtmlProps extends Omit<UICommonProps, "children" | "style">, UIRespons
   readonly hidden?: boolean;
   readonly disabled?: boolean;
   readonly tabIndex?: number;
+  /** Grow the pointer hit area to at least this many CSS px each way, without changing layout or drawing; a sibling's visible bounds still win. */
+  readonly hitSlop?: number;
   readonly role?: string;
   readonly title?: string;
   readonly href?: string;

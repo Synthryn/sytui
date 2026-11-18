@@ -76,7 +76,7 @@ export default {
       type: '"sm" | "md" | "lg"',
       default: '"md"',
       description:
-        "Medium adds a row above and below the label (three rows, the height of a field and a select, so they line up in one row); large adds two; small is one row. A quiet small button keeps a 48 px hit target around its glyph.",
+        "Medium adds a row above and below the label (three rows, the height of a field and a select, so they line up in one row); large adds two; small is one row. A quiet small button keeps a 48 px hit slop around its glyph (the engine grows the hit area; the drawing stays one row).",
     },
     {
       name: "isDisabled",

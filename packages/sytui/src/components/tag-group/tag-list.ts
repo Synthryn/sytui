@@ -55,7 +55,7 @@ export interface TagListProps<T = object> extends CollectionSourceProps<T> {
 const TAG_LIST_CLASS_NAME = "flex flex-row flex-wrap gap-1";
 
 /** The cell holding a tag's content. */
-const TAG_CELL_CLASS_NAME = "flex flex-row items-center gap-1";
+const TAG_CELL_CLASS_NAME = "flex flex-row items-center self-stretch gap-1";
 
 const tagString = defineStrings<"remove">({
   en: { remove: "Remove" },

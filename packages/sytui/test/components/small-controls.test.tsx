@@ -93,7 +93,7 @@ describe("Selection marks", () => {
 
   it("paints a selected box differently from an unselected one", async () => {
     const off = await mount(h(Checkbox, null, "Agree"), OPTIONS);
-    const offBox = off.cellAt(boxOf("checkbox").row + 1, boxOf("checkbox").column + 1).background;
+    const offBox = off.cellAt(boxOf("checkbox").row, boxOf("checkbox").column + 1).background;
     await off.unmount();
     const on = await mount(h(Checkbox, { defaultSelected: true }, "Agree"), OPTIONS);
     expect(on.cell("✓").background).not.toEqual(offBox);
@@ -115,11 +115,11 @@ describe("Selection marks", () => {
 
   it("draws a switch as a track with a thumb that moves to the end when on", async () => {
     const off = await mount(h(Switch, null, "Wifi"), OPTIONS);
-    const track = off.cellAt(boxOf("switch").row + 1, boxOf("switch").column + 1);
+    const track = off.cellAt(boxOf("switch").row, boxOf("switch").column + 1);
     expect(track.background).not.toBeNull();
     await off.unmount();
     const on = await mount(h(Switch, { defaultSelected: true }, "Wifi"), OPTIONS);
-    const row = boxOf("switch").row + 1;
+    const row = boxOf("switch").row;
     const left = on.cellAt(row, boxOf("switch").column + 1).background;
     const right = on.cellAt(row, boxOf("switch").column + 4).background;
     expect(left).not.toEqual(right);
@@ -265,7 +265,7 @@ describe("Selection marks off state", () => {
   it("outlines an unselected checkbox and radio in the border colour", async () => {
     const checkbox = await mount(h(Checkbox, null, "Agree"), OPTIONS);
     const box = boxOf("checkbox");
-    const edge = checkbox.cellAt(box.row + 1, box.column);
+    const edge = checkbox.cellAt(box.row, box.column);
     expect(edge.text).toBe("│");
     expect(edge.foreground).not.toBeNull();
     expect(edge.foreground).not.toEqual(edge.background);
@@ -275,7 +275,7 @@ describe("Selection marks off state", () => {
       OPTIONS,
     );
     const disc = boxOf("radio");
-    const side = radio.cellAt(disc.row + 1, disc.column);
+    const side = radio.cellAt(disc.row, disc.column);
     expect(side.text).toBe("│");
     expect(side.foreground).toEqual(edge.foreground);
   });

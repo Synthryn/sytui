@@ -356,7 +356,7 @@ describe("Table", () => {
       await mount(sized({ selectionMode: "multiple" }), { columns: 36, rows: 6 });
       const [first, ...rest] = rects("columnheader");
       const headers = rects("columnheader");
-      expect([first?.column, first?.width]).toEqual([1, 7]);
+      expect([first?.column, first?.width]).toEqual([1, 4]);
       expect(rest[0]?.width).toBe(6);
       // The columns tile the row: each starts where the one before ends, up to the table's width.
       expect(headers.map((rect) => rect.column)).toEqual(

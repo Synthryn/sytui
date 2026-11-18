@@ -3,13 +3,14 @@ import { afterEach, describe, expect, it } from "vitest";
 import { Button } from "../../src/components/button/button.ts";
 import { Checkbox } from "../../src/components/checkbox/checkbox.ts";
 import { Radio, RadioGroup } from "../../src/components/radio-group/index.ts";
-import { HIT_TARGET } from "../../src/components/shared/sizing.ts";
+import { HIT_SLOP } from "../../src/components/shared/sizing.ts";
+import { ListBox, ListBoxItem } from "../../src/components/list-box/index.ts";
 import { Switch } from "../../src/components/switch/switch.ts";
 import { Tag, TagGroup, TagList } from "../../src/components/tag-group/index.ts";
 import { componentThemeCss } from "../../src/components/shared/tokens.ts";
 import { Disclosure } from "../../src/components/disclosure/disclosure.ts";
 import { DisclosurePanel } from "../../src/components/disclosure/disclosure-panel.ts";
-import { boxOf } from "./layout-support.ts";
+import { boxOf, boxes } from "./layout-support.ts";
 import { mount, unmountAll, type Mounted } from "./support.ts";
 
 /** The first cell of the control's drawn indicator: its first row with a fill. */
@@ -28,9 +29,9 @@ const place = (handle: {
   return { row: handle.row, column: handle.column };
 };
 
-/** The control sits between two lines of text; a click on each neighbouring row is a click beside the glyph. */
+/** The control has one empty row of its parent above and below it; a click on each is a click beside the glyph. */
 const around = (control: ReactElement): ReactElement =>
-  h("div", { className: "flex-col w-[40ch]" }, h("span", null, "above"), control);
+  h("div", { className: "flex-col w-[40ch] py-1" }, control);
 
 /** Clicks the visible glyph, then the rows just above and below it; returns how many presses each produced. */
 async function clicksAround(
@@ -80,7 +81,7 @@ describe("hit target", () => {
     const counts = await clicksAround(
       h(
         RadioGroup,
-        { "aria-label": "Plan" },
+        { "aria-label": "Plan", className: "flex-col py-1" },
         h(Radio, { value: "a", "aria-label": "A", onPress: () => log.push("press") }),
       ),
       null,
@@ -126,7 +127,7 @@ describe("hit target", () => {
     expect(counts).toEqual([1, 1, 1]);
   });
 
-  it("a quiet small button presses from the columns beside its glyph, inside its target box", async () => {
+  it("a quiet small button presses from the columns beside its glyph, inside its slop", async () => {
     const log: string[] = [];
     const view = await mount(
       around(
@@ -140,16 +141,77 @@ describe("hit target", () => {
     );
     const glyph = place(view.getByText("x"));
     const box = boxOf("button");
-    expect(box.width).toBeGreaterThan(1);
-    expect(box.height).toBeGreaterThan(1);
-    for (const column of [box.column, box.column + box.width - 1]) {
+    // 48 px is six 8 px columns on the cell route; the slop splits what the box lacks left and right.
+    const extra = Math.max(0, 6 - box.width);
+    const first = box.column - Math.floor(extra / 2);
+    const last = box.column + box.width - 1 + Math.ceil(extra / 2);
+    for (const column of [first, last]) {
       log.length = 0;
       await view.user.pointer({ row: glyph.row, column, action: "click" });
       expect(log, `click at column ${column}`).toEqual(["press"]);
     }
-    log.length = 0;
-    await view.user.pointer({ row: glyph.row, column: box.column + box.width, action: "click" });
+    for (const column of [first - 1, last + 1]) {
+      log.length = 0;
+      await view.user.pointer({ row: glyph.row, column, action: "click" });
+      expect(log, `click at column ${column}`).toEqual([]);
+    }
+  });
+
+  it("the slop never takes a click from a neighbour's visible bounds", async () => {
+    const log: string[] = [];
+    const small = (name: string): ReactElement =>
+      h(
+        Button,
+        { variant: "quiet", size: "sm", "aria-label": name, onPress: () => log.push(name) },
+        name,
+      );
+    const view = await mount(
+      h("div", { className: "flex-col w-[40ch]" }, small("a"), small("b"), small("c")),
+      { painted: true, tailwind: { theme: componentThemeCss() } },
+    );
+    for (const name of ["a", "b", "c"]) {
+      log.length = 0;
+      await view.user.pointer({ ...place(view.getByText(name)), action: "click" });
+      expect(log, `click on ${name}`).toEqual([name]);
+    }
+  });
+
+  it("the slop does not reach into a neighbour's visible text", async () => {
+    const log: string[] = [];
+    const view = await mount(
+      h(
+        "div",
+        { className: "flex-col w-[40ch]" },
+        h("span", null, "above"),
+        h(
+          Button,
+          { variant: "quiet", size: "sm", "aria-label": "Close", onPress: () => log.push("press") },
+          "x",
+        ),
+        h("span", null, "below"),
+      ),
+      { painted: true, tailwind: { theme: componentThemeCss() } },
+    );
+    const at = place(view.getByText("x"));
+    for (const row of [at.row - 1, at.row + 1]) {
+      await view.user.pointer({ row, column: at.column, action: "click" });
+    }
     expect(log).toEqual([]);
+    await view.user.pointer({ ...at, action: "click" });
+    expect(log).toEqual(["press"]);
+  });
+
+  it("a collection row keeps its one-row height and hit slop does not change the layout", async () => {
+    await mount(
+      h(
+        ListBox,
+        { "aria-label": "Fruit" },
+        h(ListBoxItem, { id: "a" }, "Apple"),
+        h(ListBoxItem, { id: "b" }, "Banana"),
+      ),
+      { painted: true, tailwind: { theme: componentThemeCss() } },
+    );
+    expect(boxes("option").map((row) => row.height)).toEqual([1, 1]);
   });
 
   it("a disclosure trigger presses from every row of its medium box", async () => {
@@ -189,8 +251,7 @@ describe("hit target", () => {
     expect(log).toEqual([]);
   });
 
-  it("the shared target is at least 48 px both ways, rounded up to whole cells", () => {
-    expect(HIT_TARGET).toContain("min-h-[calc(48px+0.49ch)]");
-    expect(HIT_TARGET).toContain("min-w-[calc(48px+0.49ch)]");
+  it("the shared slop is 48 px", () => {
+    expect(HIT_SLOP).toBe(48);
   });
 });

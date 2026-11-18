@@ -1,5 +1,4 @@
 import { omitUndefined } from "../../runtime/optional.ts";
-import { HitTargetContext } from "../shared/sizing.ts";
 import {
   createElement,
   Fragment,
@@ -114,7 +113,6 @@ function GridListRow(props: {
   const { children, ...resolved } = item.resolved;
   const { isDisabled } = item.values;
   const contexts = [
-    provide(HitTargetContext, "width"),
     provide(CheckboxContext, {
       slots: {
         [DEFAULT_SLOT]: {},

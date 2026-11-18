@@ -1,5 +1,4 @@
 import { omitUndefined } from "../../runtime/optional.ts";
-import { HitTargetContext } from "../shared/sizing.ts";
 import {
   createContext,
   createElement,
@@ -147,7 +146,6 @@ const ListBoxOption = memo(function ListBoxOption(props: {
           Provider,
           {
             values: [
-              provide(HitTargetContext, "width"),
               provide(ButtonContext, {
                 slots: {
                   [DEFAULT_SLOT]: {},

@@ -1,5 +1,4 @@
 import { omitUndefined } from "../../runtime/optional.ts";
-import { HitTargetContext } from "../shared/sizing.ts";
 import {
   createElement,
   Fragment,
@@ -191,7 +190,6 @@ const TreeRow = memo(function TreeRow(props: {
   const { className, style, children: _children, ...data } = resolved;
   const { isDisabled } = item.values;
   const contexts = [
-    provide(HitTargetContext, "width"),
     provide(ButtonContext, {
       slots: {
         // The row is the one Tab stop; its other buttons are reached with Left and Right.

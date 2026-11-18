@@ -13,6 +13,7 @@ import {
   type RenderValues,
 } from "./props-render.ts";
 import { selectionScope } from "./selection-scope.ts";
+import { HIT_SLOP } from "./sizing.ts";
 
 /**
  * The default indicator of every selection control. `unicode` is the default; pass
@@ -194,6 +195,7 @@ export function useSelectionRoot<Values extends RenderValues>(
     toIntrinsicProps({
       id: props.id,
       role: input.role,
+      hitSlop: HIT_SLOP,
       "aria-describedby": props["aria-describedby"],
       ...fieldProps,
       ...input.state,

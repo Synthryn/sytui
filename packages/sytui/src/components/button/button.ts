@@ -12,7 +12,7 @@ import type { KeyboardEvent, PressEvent, StateEvent } from "../shared/events.ts"
 import { FormStateContext } from "../form/form-context.ts";
 import { useFocusable } from "../shared/focus.ts";
 import { useFieldSize } from "../shared/field-surface.ts";
-import { CONTROL_PADDING, useHitTarget, type ControlSize } from "../shared/sizing.ts";
+import { CONTROL_PADDING, HIT_SLOP, type ControlSize } from "../shared/sizing.ts";
 import { useHover } from "../shared/hover.ts";
 import { usePress } from "../shared/press.ts";
 import {
@@ -111,9 +111,9 @@ export const BUTTON_SIZE_CLASS_NAMES: Readonly<Record<ButtonSize, string>> = Obj
   lg: CONTROL_PADDING.lg,
 });
 
-/** A quiet small button draws only its glyph, so its box is the 48 px hit target around it. */
-const buttonHitTarget = (variant: ButtonVariant, size: ButtonSize, target: string): string =>
-  variant === "quiet" && size === "sm" ? ` justify-center ${target}` : "";
+/** A quiet small button draws only its glyph, so it centres on the cross axis of a taller row; its hit area comes from `hitSlop`. */
+const buttonPlacement = (variant: ButtonVariant, size: ButtonSize): string =>
+  variant === "quiet" && size === "sm" ? " self-center" : "";
 
 /** A pressable control: Enter, Space and a mouse click press it. */
 export function Button(props: ButtonProps): ReactElement {
@@ -149,12 +149,11 @@ export function Button(props: ButtonProps): ReactElement {
     isPending,
   };
   const size = useFieldSize(merged.size);
-  const hit = useHitTarget();
   const variant = merged.variant ?? "primary";
   const resolved = useRenderProps({
     ...merged,
     values,
-    defaultClassName: `${BUTTON_VARIANT_CLASS_NAMES[variant]} ${BUTTON_SIZE_CLASS_NAMES[size]}${buttonHitTarget(variant, size, hit.glyph)}${isPending ? " relative" : ""}`,
+    defaultClassName: `${BUTTON_VARIANT_CLASS_NAMES[variant]} ${BUTTON_SIZE_CLASS_NAMES[size]}${buttonPlacement(variant, size)}${isPending ? " relative" : ""}`,
   });
   const { children, ...rest } = resolved;
   const labelled = useNoColorBrackets(children);
@@ -167,6 +166,7 @@ export function Button(props: ButtonProps): ReactElement {
       "aria-describedby": merged["aria-describedby"],
       "aria-expanded": merged["aria-expanded"],
       "aria-haspopup": merged["aria-haspopup"],
+      hitSlop: HIT_SLOP,
       ...(isPending ? { "aria-disabled": "true", "aria-busy": "true" } : {}),
       ...rest,
       ...hoverProps,

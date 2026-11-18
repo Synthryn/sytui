@@ -1,6 +1,5 @@
 import { omitUndefined } from "../../runtime/optional.ts";
 import { createContext, createElement, useContext, type ReactElement, type Ref } from "react";
-import { useHitTarget } from "../shared/sizing.ts";
 import { checkboxMark } from "../shared/selection-marks.ts";
 import { useToggleState } from "react-stately/useToggleState";
 import type { CheckboxGroupState } from "react-stately/useCheckboxGroupState";
@@ -67,7 +66,6 @@ const CHECKBOX_CLASS_NAME =
 
 /** A box that is on, off or mixed; Space toggles it, a click toggles it. Inside a `CheckboxGroup` its `value` joins the group's. */
 export function Checkbox(props: CheckboxProps): ReactElement {
-  const hit = useHitTarget();
   const [merged, ref] = useContextProps(props, CheckboxContext);
   const group = useContext(CheckboxGroupStateContext);
   if (group !== null && merged.value === undefined) {
@@ -130,7 +128,7 @@ export function Checkbox(props: CheckboxProps): ReactElement {
     role: "checkbox",
     props: merged,
     values,
-    defaultClassName: `${CHECKBOX_CLASS_NAME} ${hit.glyph}`,
+    defaultClassName: CHECKBOX_CLASS_NAME,
     indicator:
       merged.glyphs === "ascii"
         ? createElement("span", { key: "indicator", className: tone }, glyph)

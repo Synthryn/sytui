@@ -1,4 +1,3 @@
-import { HitTargetContext } from "../shared/sizing.ts";
 import {
   createElement,
   memo,
@@ -111,7 +110,6 @@ function TableCell(props: CellViewProps): ReactElement {
   const inner = useRenderProps({ children: cellProps.children, values });
   const { className, style, children: _children, ...data } = resolved;
   const contexts = [
-    provide(HitTargetContext, "width"),
     provide(CheckboxContext, {
       slots: {
         [DEFAULT_SLOT]: {},
@@ -305,7 +303,6 @@ function HeaderCell(props: HeaderCellProps): ReactElement {
         )
       : children;
   const contexts = [
-    provide(HitTargetContext, "width"),
     provide(CheckboxContext, {
       slots: {
         [DEFAULT_SLOT]: {},

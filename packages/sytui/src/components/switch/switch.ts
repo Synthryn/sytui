@@ -1,5 +1,4 @@
 import { createElement, type ReactElement, type Ref } from "react";
-import { useHitTarget } from "../shared/sizing.ts";
 import { switchMark } from "../shared/selection-marks.ts";
 import { useToggleState } from "react-stately/useToggleState";
 import type { DirectHandle } from "../../react/index.ts";
@@ -53,7 +52,6 @@ const SWITCH_CLASS_NAME =
 
 /** A setting that is on or off and takes effect at once; Space or a click flips it. */
 export function Switch(props: SwitchProps): ReactElement {
-  const hit = useHitTarget();
   const [merged, ref] = useContextProps(props, SwitchContext);
   const isDisabled = merged.isDisabled === true;
   const isReadOnly = merged.isReadOnly === true;
@@ -89,7 +87,7 @@ export function Switch(props: SwitchProps): ReactElement {
     role: "switch",
     props: merged,
     values,
-    defaultClassName: `${SWITCH_CLASS_NAME} ${hit.glyph}`,
+    defaultClassName: SWITCH_CLASS_NAME,
     indicator:
       merged.glyphs === "ascii"
         ? createElement(
