@@ -2,7 +2,7 @@ import { createElement as h } from "react";
 import { Chart, run } from "sytui";
 
 // Chart: graphics terminals draw its vector layers, the cell route shows the author fallback. Product gap: sytui has no Sparkline
-// component yet, so the sparkline is a one-row line Chart whose cell fallback is the block plot.
+// component yet, so the sparkline is a one-row line Chart whose authored cell fallback is a block string.
 const points = [1, 4, 2, 6, 3, 8, 5, 9].map((value, index) => ({ x: index, value }));
 const handle = run(
   h(
@@ -32,13 +32,7 @@ const handle = run(
       width: 16,
       height: 1,
       mode: "blocks",
-      cellFallback: h(Chart, {
-        label: "latency",
-        width: 8,
-        height: 1,
-        mode: "blocks",
-        series: [{ id: "latency", kind: "bar", points }],
-      }),
+      cellFallback: h("text", null, "▁▃▂▅▃▇▄█"),
       // The line is the second series, so its colour differs from the bars of the chart above.
       series: [
         { id: "target", kind: "line", points: points.map(({ x }) => ({ x, value: null })) },

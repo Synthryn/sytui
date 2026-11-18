@@ -99,7 +99,7 @@ function chartsView() {
       }),
       mediaLabel("<-chart"),
     ),
-    // sytui has no Sparkline component: a one-row line Chart whose cell fallback is the block plot.
+    // sytui has no Sparkline component: a one-row line Chart whose authored cell fallback is a block string.
     row(
       "gap-1",
       h(Chart, {
@@ -107,13 +107,7 @@ function chartsView() {
         width: 16,
         height: 1,
         mode: "blocks",
-        cellFallback: h(Chart, {
-          label: "latency",
-          width: 8,
-          height: 1,
-          mode: "blocks",
-          series: [{ id: "latency", kind: "bar", points: sparkPoints }],
-        }),
+        cellFallback: h("text", null, "▁▃▂▅▃▇▄█"),
         series: [{ id: "latency", kind: "line", points: sparkPoints }],
       }),
       mediaLabel("<-spark"),

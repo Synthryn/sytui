@@ -195,7 +195,7 @@ const MEDIA_PAGES = [
   {
     name: "Chart",
     slug: "chart",
-    describes: "vector canvas on Kitty graphics terminals.",
+    describes: "labelled the same way.",
     source: "const point = (label",
     labels: ["Visits", "Sign-ups", "300", "200", "100", ...WEEK],
     pixels(demo) {
@@ -218,7 +218,7 @@ const MEDIA_PAGES = [
     describes: "A PNG or JPEG in a box",
     source: "// PHOTO_JPEG is the base64",
     labels: [],
-    fallback: "[a sun setting behind three ridges]",
+    fallback: "[a lake at dusk under mountain ridges]",
     pixels({ image, top, bottom }) {
       const colours = new Set();
       for (let at = top * image.width; at < bottom * image.width; at += 1) {

@@ -492,8 +492,8 @@ void test(
   },
 );
 
-// Chart and the one-row line Chart (sparkline) with profile="paint": the vector route draws the plot and
-// series as canvas paths; the generated cell plot (or the author's cellFallback)
+// Chart and the one-row line Chart (sparkline) the vector route draws the plot and
+// series as canvas paths; the author's cellFallback
 // is what the cell route shows. Boxes are 20x5 and 16x1 cells.
 const CHART_BOXES = Object.freeze({
   chart: { width: 20, height: 5, label: "<-chart" },

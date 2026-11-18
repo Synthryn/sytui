@@ -100,7 +100,7 @@ const Demo = () => (
     <TerminalSurface
       frame={frame}
       label="build shell"
-      className="flex-col overflow-hidden bg-[#18181b] text-[#e4e4e7]"
+      className="flex-col overflow-hidden bg-[#18181b] px-1 text-[#e4e4e7]"
     />
   </div>
 );
@@ -231,7 +231,7 @@ const Demo = () => (
     <TerminalSurface
       frame={frame}
       label="build shell"
-      className="flex-col overflow-hidden bg-[#18181b] text-[#e4e4e7]"
+      className="flex-col overflow-hidden bg-[#18181b] px-1 text-[#e4e4e7]"
     />
   </div>
 );`,
