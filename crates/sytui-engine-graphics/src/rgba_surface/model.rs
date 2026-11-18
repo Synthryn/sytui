@@ -158,15 +158,15 @@ pub struct RgbaSurfaceLimits {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct RgbaSurfaceLayout {
     /// Surface width in pixels.
-    pub width: u32,
+    pub(super) width: u32,
     /// Surface height in pixels.
-    pub height: u32,
+    pub(super) height: u32,
     /// Bytes between the starts of adjacent rows.
-    pub stride: usize,
+    pub(super) stride: usize,
     /// Pixel bytes required by the complete surface.
-    pub bytes: usize,
+    pub(super) bytes: usize,
     /// Resident bytes required by the backing allocation.
-    pub total_memory_bytes: usize,
+    pub(super) total_memory_bytes: usize,
 }
 
 /// A non-empty pixel rectangle used to create a surface view.
@@ -452,6 +452,24 @@ impl RgbaSurface {
 }
 
 impl RgbaSurfaceLayout {
+    /// Return the surface width in pixels.
+    #[must_use]
+    pub const fn width(self) -> u32 {
+        self.width
+    }
+
+    /// Return the surface height in pixels.
+    #[must_use]
+    pub const fn height(self) -> u32 {
+        self.height
+    }
+
+    /// Return the bytes between the starts of adjacent rows.
+    #[must_use]
+    pub const fn stride(self) -> usize {
+        self.stride
+    }
+
     /// Return the checked pixel count.
     #[must_use]
     pub const fn pixels(self) -> usize {

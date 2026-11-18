@@ -123,6 +123,7 @@ pub struct ProbeStart {
 
 /// A probe lifecycle observation emitted by `AsyncProbeCoordinator`.
 #[derive(Clone, Debug, Eq, PartialEq)]
+#[non_exhaustive]
 pub enum ProbeEvent {
     /// A reply was accepted and the probe is complete.
     Completed {

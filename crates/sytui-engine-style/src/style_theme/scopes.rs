@@ -119,6 +119,7 @@ impl std::error::Error for ThemeScopeError {}
 
 /// Why a variable resolved to the CSS guaranteed-invalid value.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[non_exhaustive]
 pub enum ThemeScopeDiagnosticCode {
     /// Variables reference each other in a cycle; every member is invalid.
     Cycle,

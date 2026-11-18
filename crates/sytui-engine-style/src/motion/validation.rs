@@ -256,6 +256,7 @@ impl std::error::Error for MotionCompileError {}
 
 /// Stable non-fatal diagnostic emitted for a discrete or simplified motion.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[non_exhaustive]
 pub enum MotionDiagnosticCode {
     /// A known property has no typed interpolation contract.
     NonAnimatableProperty,

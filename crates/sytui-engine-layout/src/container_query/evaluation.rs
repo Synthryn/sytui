@@ -257,6 +257,7 @@ impl ContainerQueryDependencies {
 
 /// Deterministic reason a fixed point was not reached.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[non_exhaustive]
 pub enum ContainerQueryDiagnostic {
     /// A non-consecutive state repeated.
     Cycle { first_pass: usize, repeated_pass: usize },

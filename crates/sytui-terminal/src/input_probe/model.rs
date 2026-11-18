@@ -24,6 +24,7 @@ pub type InputModeState = InputModePriorState;
 
 /// A lifecycle/evidence event produced by [`InputProbe`].
 #[derive(Clone, Debug, Eq, PartialEq)]
+#[non_exhaustive]
 pub enum InputProbeEvent {
     /// The shared dispatcher lifecycle event associated with this probe.
     Probe(ProbeEvent),

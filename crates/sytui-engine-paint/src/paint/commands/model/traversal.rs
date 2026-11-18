@@ -100,6 +100,7 @@ impl<'a> Iterator for PaintNodeIter<'a> {
 
 /// Structural paint traversal event.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
 pub enum PaintTraversalEvent<'a> {
     /// A node is entered before any children are visited.
     Enter {

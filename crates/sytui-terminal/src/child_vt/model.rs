@@ -86,6 +86,7 @@ pub enum ChildVtControlFamily {
 
 /// Reason a child VT parser emitted a diagnostic.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
 pub enum ChildVtDiagnosticKind {
     /// A byte or sequence was not valid in the current grammar state.
     Malformed,

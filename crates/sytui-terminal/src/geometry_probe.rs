@@ -178,6 +178,7 @@ pub struct GeometrySnapshot {
 
 /// Events produced after correlating terminal input with geometry queries.
 #[derive(Clone, Debug, Eq, PartialEq)]
+#[non_exhaustive]
 pub enum GeometryProbeEvent {
     /// The underlying bounded coordinator event.
     Probe(ProbeEvent),

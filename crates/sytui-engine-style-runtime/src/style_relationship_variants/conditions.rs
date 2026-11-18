@@ -180,6 +180,7 @@ impl std::error::Error for ConditionError {}
 
 /// Diagnostic codes for conditions that could not be decided.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[non_exhaustive]
 pub enum ConditionDiagnosticCode {
     /// A state, namespace, operator, relation or media feature is not part of the contract.
     UnsupportedCondition,

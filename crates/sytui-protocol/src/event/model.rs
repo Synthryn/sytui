@@ -160,6 +160,7 @@ impl PointerPhase {
 
 /// Pointer button associated with a pointer phase.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum PointerButton {
     /// No button.
     None,
@@ -301,6 +302,7 @@ impl CommandOutcome {
 
 /// Severity attached to a bounded diagnostic.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum DiagnosticSeverity {
     /// Informational.
     Info,

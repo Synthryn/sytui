@@ -595,6 +595,7 @@ impl StyleComputedStyle {
 
 /// Stable diagnostic classification for failed late-bound values.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[non_exhaustive]
 pub enum StyleThemeDiagnosticCode {
     /// A token path revisited a token.
     Cycle,
