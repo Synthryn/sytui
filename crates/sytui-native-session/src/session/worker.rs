@@ -1,3 +1,4 @@
+mod caret_blink;
 mod clocks;
 mod commit;
 mod cursor_wait;

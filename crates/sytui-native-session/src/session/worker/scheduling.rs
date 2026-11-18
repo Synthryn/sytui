@@ -135,7 +135,14 @@ pub(crate) fn worker_loop(
                 }
                 let reply_deadline = runtime.terminal.next_runtime_kitty_reply_deadline();
                 let deferred_wait = runtime.deferred_uploads.as_ref().map(DeferredUploads::wait);
-                if let Some(wait) = reply_deadline.into_iter().chain(deferred_wait).min() {
+                let blink_wait = if guard.output_desynchronized {
+                    None
+                } else {
+                    super::caret_blink::wait(&runtime)
+                };
+                if let Some(wait) =
+                    reply_deadline.into_iter().chain(deferred_wait).chain(blink_wait).min()
+                {
                     let Ok((next_guard, wait_result)) = signal.wait_timeout(guard, wait) else {
                         return;
                     };
@@ -156,6 +163,9 @@ pub(crate) fn worker_loop(
                         }
                         if deferred_wait == Some(wait) {
                             execute_deferred_uploads(state, signal, notifier, &mut runtime, cancel);
+                        }
+                        if blink_wait == Some(wait) {
+                            super::caret_blink::flip(&mut runtime, cancel);
                         }
                         guard = crate::lock::lock(state);
                     }

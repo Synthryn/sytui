@@ -131,6 +131,14 @@ fn caret_at_the_end_of_the_text_is_placed_in_sized_and_content_sized_inputs() {
 }
 
 #[test]
+fn caret_after_text_that_fills_the_row_sits_on_the_last_column() {
+    // The terminal has no column past its last; the caret is shown over the final character.
+    assert_eq!(focused_input_caret(&"a".repeat(19), Some(20)), Some((0, 19)));
+    assert_eq!(focused_input_caret(&"a".repeat(20), Some(20)), Some((0, 19)));
+    assert_eq!(focused_input_caret(&"a".repeat(20), None), Some((0, 19)), "content-sized");
+}
+
+#[test]
 fn blurred_empty_input_has_no_caret_and_nonempty_input_keeps_one_row() {
     let root = handle(1);
     let input = handle(2);

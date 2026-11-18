@@ -36,6 +36,8 @@ pub(crate) struct WorkerRuntime {
     /// The last focus target admitted by the native interaction authority.
     /// Focus is explicit; an eligible node is never selected implicitly.
     pub(crate) focused_node: Option<HostHandle>,
+    /// The caret the last written frame parked, while it blinks.
+    pub(crate) caret_blink: Option<super::caret_blink::CaretBlink>,
     /// Follow-up frames still owed to image uploads the last commit deferred.
     pub(crate) deferred_uploads: Option<DeferredUploads>,
     pub(crate) ready_publication_clock: Arc<Mutex<Option<NativeReadyPublicationClock>>>,
@@ -113,6 +115,7 @@ impl WorkerRuntime {
             frame_columns: DEFAULT_COLUMNS,
             frame_rows: DEFAULT_ROWS,
             focused_node: None,
+            caret_blink: None,
             deferred_uploads: None,
             ready_publication_clock,
             #[cfg(test)]

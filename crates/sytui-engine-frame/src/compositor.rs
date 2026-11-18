@@ -510,7 +510,11 @@ fn surface_cursor_location(
     let surface_cursor = surface.frame().cursor()?;
     let row = translated_coordinate(surface_cursor.row(), surface.origin().1)?;
     let column = translated_coordinate(surface_cursor.column(), surface.origin().0)?;
-    let translated_cursor = surface_cursor.translated(row, column);
+    // The terminal has no column past its last: a caret after text that fills the row sits on
+    // the last column, over the final character.
+    let at_right_edge = column == columns && row < rows;
+    let translated_cursor = surface_cursor
+        .translated(row, if at_right_edge { columns.saturating_sub(1) } else { column });
     // A caret at the end of a line sits one cell past the surface's last cell; it
     // shows when that last cell does.
     let past_end =
@@ -534,7 +538,7 @@ fn surface_cursor_location(
         })
     };
     (translated_cursor.visible()
-        && span_fits_screen(row, column, 1, rows, columns)
+        && (at_right_edge || span_fits_screen(row, column, 1, rows, columns))
         && (shown_at(surface_cursor.column())
             || (past_end && shown_at(surface_cursor.column() - 1))))
     .then_some(translated_cursor)
