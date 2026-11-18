@@ -564,6 +564,27 @@ fn on_the_cell_route_no_text_size_changes_the_layout() {
 }
 
 #[test]
+fn on_the_cell_route_every_text_size_paints_the_same_cells_and_no_pixels() {
+    let paint = |class: &str, cells, px| {
+        let mut engine = sized("Hello", cells, px, false);
+        let layout = engine
+            .layout(LayoutViewport { columns: u32::from(COLUMNS), rows: u32::from(ROWS) })
+            .expect("layout");
+        assert!(layout.placements.iter().any(|placement| placement.id == 2), "{class}");
+        let frame = engine
+            .commit_frame_with_options(FramePipelineOptions::new(COLUMNS))
+            .expect("cell frame");
+        assert!(frame.graphics().placements().is_empty(), "{class}: the cell route has no pixels");
+        frame.ansi().bytes().to_vec()
+    };
+    let [(first, cells, px), rest @ ..] = SIZES;
+    let base = paint(first, cells, px);
+    for (class, cells, px) in rest {
+        assert_eq!(paint(class, cells, px), base, "{class} differs from {first} on cells");
+    }
+}
+
+#[test]
 fn on_the_pixel_route_text_sizes_keep_the_row_up_to_xl_and_draw_strictly_larger_glyphs() {
     let mut inks = Vec::new();
     for (class, cells, px) in SIZES {
