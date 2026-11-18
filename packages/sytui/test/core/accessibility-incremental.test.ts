@@ -6,6 +6,7 @@ import {
   type AccessibilityProjectionInput,
   type AccessibilitySourceNode,
 } from "../../src/core/accessibility.ts";
+import { at } from "../../src/runtime/indexed.ts";
 import type { ContractResult } from "../../src/spec/index.ts";
 
 const state = Object.freeze({ checked: null, disabled: false, expanded: null, selected: false });
@@ -59,7 +60,7 @@ function withChild(
   if (child === undefined) throw new Error("missing accessibility child fixture");
   return {
     ...source,
-    nodes: [source.nodes[0], update(child)],
+    nodes: [at(source.nodes, 0), update(child)],
   };
 }
 
@@ -130,7 +131,7 @@ describe("incremental accessibility projection", () => {
   it("announces only a changed live-region value in an incremental projection", () => {
     const initial = requireValue(createAccessibilitySnapshot(projection()));
     const source = projection();
-    const nodes = [source.nodes[0], { ...source.nodes[1], text: "saved" }];
+    const nodes = [at(source.nodes, 0), { ...at(source.nodes, 1), text: "saved" }];
     const updated = requireValue(
       createAccessibilitySnapshot(
         projection({

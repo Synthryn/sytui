@@ -6,6 +6,7 @@ import {
   type ApprovalRequest,
   type ApprovalQueueOptions,
 } from "../../src/controllers/index.ts";
+import { at } from "../../src/runtime/indexed.ts";
 
 const approval: ApprovalRequest = {
   id: "tool-1",
@@ -23,7 +24,7 @@ describe("agent workflow controllers", () => {
       ok: false,
       error: { code: "controller-invalid-input" },
     });
-    const token = controller.snapshot.pending[0]?.instanceToken;
+    const token = at(controller.snapshot.pending, 0).instanceToken;
     expect(controller.approve("tool-1", token)).toMatchObject({ ok: true });
     expect(controller.snapshot.pending).toEqual([]);
     expect(controller.snapshot.history).toMatchObject([{ id: "tool-1", decision: "approved" }]);
@@ -35,7 +36,7 @@ describe("agent workflow controllers", () => {
 
   it("routes command decisions through the same queue mutation", () => {
     const controller = new ApprovalQueueController({ pending: [approval] });
-    const token = controller.snapshot.pending[0]?.instanceToken;
+    const token = at(controller.snapshot.pending, 0).instanceToken;
     const result = controller.dispatch({
       kind: "command",
       commandId: "approval.reject",
@@ -48,12 +49,12 @@ describe("agent workflow controllers", () => {
 
   it("rejects a stale decision after an ID is reused", () => {
     const controller = new ApprovalQueueController({ pending: [approval] });
-    const firstToken = controller.snapshot.pending[0]?.instanceToken;
+    const firstToken = at(controller.snapshot.pending, 0).instanceToken;
     expect(controller.approve("tool-1", firstToken)).toMatchObject({ ok: true });
     expect(
       controller.enqueue({ ...approval, title: "delete production data", risk: "critical" }),
     ).toMatchObject({ ok: true });
-    const replacementToken = controller.snapshot.pending[0]?.instanceToken;
+    const replacementToken = at(controller.snapshot.pending, 0).instanceToken;
     expect(replacementToken).not.toBe(firstToken);
     expect(controller.approve("tool-1", firstToken)).toMatchObject({
       ok: false,
@@ -69,12 +70,12 @@ describe("agent workflow controllers", () => {
       pending: [approval],
       instanceTokenFactory: tokenFactory,
     });
-    const oldToken = first.snapshot.pending[0]?.instanceToken;
+    const oldToken = at(first.snapshot.pending, 0).instanceToken;
     const restarted = new ApprovalQueueController({
       pending: [approval],
       instanceTokenFactory: tokenFactory,
     });
-    const newToken = restarted.snapshot.pending[0]?.instanceToken;
+    const newToken = at(restarted.snapshot.pending, 0).instanceToken;
     expect(newToken).not.toBe(oldToken);
     expect(restarted.approve(approval.id, oldToken)).toMatchObject({
       ok: false,
@@ -89,7 +90,7 @@ describe("agent workflow controllers", () => {
       pending: [{ ...approval, id }],
       instanceTokenFactory: () => "bounded-token",
     });
-    const token = controller.snapshot.pending[0]?.instanceToken;
+    const token = at(controller.snapshot.pending, 0).instanceToken;
     expect(token?.length).toBeLessThanOrEqual(256);
     expect(controller.approve(id, token)).toMatchObject({ ok: true });
   });
@@ -131,7 +132,7 @@ describe("agent workflow controllers", () => {
       instanceTokenFactory: () => String(generatedTokens.shift()),
     });
     expect(controller.enqueue({ ...approval, id: "same" })).toMatchObject({ ok: true });
-    const token = controller.snapshot.pending[0]?.instanceToken;
+    const token = at(controller.snapshot.pending, 0).instanceToken;
     expect(token).not.toBe("approval-0-x");
     expect(token).not.toBe("x");
   });
@@ -142,15 +143,15 @@ describe("agent workflow controllers", () => {
       instanceTokenFactory: () => "repeated",
     });
     expect(controller.enqueue(approval)).toMatchObject({ ok: true });
-    const firstToken = controller.snapshot.pending[0]?.instanceToken;
+    const firstToken = at(controller.snapshot.pending, 0).instanceToken;
     expect(controller.approve(approval.id, firstToken)).toMatchObject({ ok: true });
     expect(controller.enqueue(approval)).toMatchObject({ ok: true });
-    const secondToken = controller.snapshot.pending[0]?.instanceToken;
+    const secondToken = at(controller.snapshot.pending, 0).instanceToken;
     expect(secondToken).not.toBe(firstToken);
     expect(controller.reject(approval.id, secondToken)).toMatchObject({ ok: true });
     expect(controller.snapshot.history).toHaveLength(1);
     expect(controller.enqueue(approval)).toMatchObject({ ok: true });
-    const replacementToken = controller.snapshot.pending[0]?.instanceToken;
+    const replacementToken = at(controller.snapshot.pending, 0).instanceToken;
     expect(replacementToken).not.toBe(firstToken);
     expect(controller.approve(approval.id, firstToken)).toMatchObject({
       ok: false,
@@ -175,10 +176,10 @@ describe("agent workflow controllers", () => {
       instanceTokenFactory: () => "repeated",
     });
     expect(first.enqueue(approval)).toMatchObject({ ok: true });
-    const firstToken = first.snapshot.pending[0]?.instanceToken;
+    const firstToken = at(first.snapshot.pending, 0).instanceToken;
     expect(first.approve(approval.id, firstToken)).toMatchObject({ ok: true });
     expect(first.enqueue(approval)).toMatchObject({ ok: true });
-    const secondToken = first.snapshot.pending[0]?.instanceToken;
+    const secondToken = at(first.snapshot.pending, 0).instanceToken;
     expect(first.reject(approval.id, secondToken)).toMatchObject({ ok: true });
 
     const restarted = new ApprovalQueueController({
@@ -187,7 +188,7 @@ describe("agent workflow controllers", () => {
       maxHistory: 1,
       instanceTokenFactory: () => "repeated",
     });
-    const restoredToken = restarted.snapshot.pending[0]?.instanceToken;
+    const restoredToken = at(restarted.snapshot.pending, 0).instanceToken;
     expect(restoredToken).not.toBe(firstToken);
     expect(restarted.approve(approval.id, firstToken)).toMatchObject({
       ok: false,
@@ -202,15 +203,15 @@ describe("agent workflow controllers", () => {
       instanceTokenFactory: () => "repeated",
     });
     expect(controller.enqueue(approval)).toMatchObject({ ok: true });
-    const firstToken = controller.snapshot.pending[0]?.instanceToken;
+    const firstToken = at(controller.snapshot.pending, 0).instanceToken;
     expect(controller.approve(approval.id, firstToken)).toMatchObject({ ok: true });
     expect(controller.enqueue(approval)).toMatchObject({ ok: true });
-    const secondToken = controller.snapshot.pending[0]?.instanceToken;
+    const secondToken = at(controller.snapshot.pending, 0).instanceToken;
     expect(controller.reject(approval.id, secondToken)).toMatchObject({ ok: true });
     expect(controller.enqueue({ ...approval, instanceToken: firstToken })).toMatchObject({
       ok: true,
     });
-    const replacementToken = controller.snapshot.pending[0]?.instanceToken;
+    const replacementToken = at(controller.snapshot.pending, 0).instanceToken;
     expect(replacementToken).not.toBe(firstToken);
     expect(controller.approve(approval.id, firstToken)).toMatchObject({
       ok: false,
@@ -246,10 +247,10 @@ describe("agent workflow controllers", () => {
       instanceTokenFactory: () => "repeated",
     });
     expect(live.enqueue(approval)).toMatchObject({ ok: true });
-    const evictedToken = live.snapshot.pending[0]?.instanceToken;
+    const evictedToken = at(live.snapshot.pending, 0).instanceToken;
     expect(live.approve(approval.id, evictedToken)).toMatchObject({ ok: true });
     expect(live.enqueue(approval)).toMatchObject({ ok: true });
-    const retainedToken = live.snapshot.pending[0]?.instanceToken;
+    const retainedToken = at(live.snapshot.pending, 0).instanceToken;
     expect(live.reject(approval.id, retainedToken)).toMatchObject({ ok: true });
 
     const restarted = new ApprovalQueueController({
@@ -260,7 +261,7 @@ describe("agent workflow controllers", () => {
     expect(restarted.enqueue({ ...approval, instanceToken: evictedToken })).toMatchObject({
       ok: true,
     });
-    const replacementToken = restarted.snapshot.pending[0]?.instanceToken;
+    const replacementToken = at(restarted.snapshot.pending, 0).instanceToken;
     expect(replacementToken).not.toBe(evictedToken);
     expect(restarted.approve(approval.id, evictedToken)).toMatchObject({
       ok: false,

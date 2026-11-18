@@ -50,6 +50,7 @@ import {
 import { isNativeUint8Array, nativeFailure } from "./native-safe.ts";
 import {
   aggregateDisposeFailures,
+  rollbackNativeOrchestratorConstruction,
   disposeNativeOrchestratorRemaining,
   finishImmediateNativeOrchestratorDispose,
   finishNativeOrchestratorDispose,
@@ -219,24 +220,12 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
         this.#request({ kind: "source", commit });
       });
     } catch (error: unknown) {
-      const failures: unknown[] = [error];
-      try {
-        this.#slice.disposeForRollback();
-      } catch (cleanupError: unknown) {
-        failures.push(cleanupError);
-      }
-      for (const dispose of [
+      throw rollbackNativeOrchestratorConstruction(error, [
+        () => this.#slice.disposeForRollback(),
         () => this.#reconciler.dispose(),
         () => this.#source.dispose(),
         () => this.#callbackRegistry?.close(),
-      ]) {
-        try {
-          dispose();
-        } catch (cleanupError: unknown) {
-          failures.push(cleanupError);
-        }
-      }
-      throw aggregateDisposeFailures(failures) ?? error;
+      ]);
     }
     if (options.signal !== undefined) {
       const abort = (): void => this.dispose();

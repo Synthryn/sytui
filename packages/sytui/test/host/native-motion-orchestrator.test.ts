@@ -12,6 +12,7 @@ import type {
   NativeMotionStartIntent,
   SliceHandle,
 } from "../../src/jsx/index.ts";
+import { at } from "../../src/runtime/indexed.ts";
 import { loadNativeBinding } from "../../src/host/native-loader.ts";
 import { NativeMotionOrchestrator } from "../../src/host/native-motion-orchestrator.ts";
 
@@ -262,7 +263,7 @@ describe("native lifecycle motion ownership", () => {
       isClosed: () => false,
       commit: () => {
         attempts += 1;
-        return commits[attempts - 1]();
+        return at(commits, attempts - 1)();
       },
       recordAdmission: (_acknowledgement, _reason, _submission, kind) => {
         admissions.push(kind);

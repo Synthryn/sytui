@@ -241,6 +241,22 @@ function comboBoxInputProps(input: InputInput): InputProps {
   });
 }
 
+/** The render-prop values a combo box hands to its `className` and `style` functions. */
+function renderValues(
+  merged: ComboBoxProps,
+  state: ComboBoxState<unknown>,
+  validation: FormValidationState,
+): ComboBoxRenderProps {
+  return {
+    isOpen: state.isOpen,
+    isDisabled: merged.isDisabled === true,
+    isInvalid: validation.displayValidation.isInvalid,
+    isRequired: merged.isRequired === true,
+    isFocused: state.isFocused,
+    ...(state.isOpen ? { state: "open" } : {}),
+  };
+}
+
 /** Validation of the value and its registration with the enclosing `Form`. */
 function useComboBoxValidation(
   merged: ComboBoxProps,
@@ -439,14 +455,7 @@ export function ComboBox(props: ComboBoxProps): ReactElement {
       ? { "aria-labelledby": naming["aria-labelledby"] }
       : { "aria-label": naming["aria-label"] }),
   });
-  const values: ComboBoxRenderProps = {
-    isOpen: state.isOpen,
-    isDisabled: merged.isDisabled === true,
-    isInvalid: validation.displayValidation.isInvalid,
-    isRequired: merged.isRequired === true,
-    isFocused: state.isFocused,
-    ...(state.isOpen ? { state: "open" } : {}),
-  };
+  const values = renderValues(merged, state, validation);
   const resolved = useRenderProps({
     ...merged,
     values,

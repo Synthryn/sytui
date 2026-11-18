@@ -168,11 +168,16 @@ describe("viewport factory settling", () => {
       a: { 20: 4, 4: 4, 10: 4, 6: 4, 8: 4 },
       b: { 20: 10, 10: 10, 4: 6, 6: 8, 8: 10 },
     };
+    const modeWidth = (mode: "a" | "b", from: number): number => {
+      const width = modes[mode][from];
+      if (width === undefined) throw new Error(`no ${mode} width recorded for ${from}`);
+      return width;
+    };
     const owner = (mode: () => "a" | "b") => {
       const widths: number[] = [];
       let current = 0;
       const measure: ViewportLayoutMeasure = (_tree, targets) =>
-        new Map(targets.map((target) => [target, modes[mode()][current]]));
+        new Map(targets.map((target) => [target, modeWidth(mode(), current)]));
       const render = (): void => {
         widths.length = 0;
         resolveViewportTree(

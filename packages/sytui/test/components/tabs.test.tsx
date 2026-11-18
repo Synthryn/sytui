@@ -1,6 +1,7 @@
 import { createElement as h, useState, type ReactElement } from "react";
 import type { Key } from "react-stately";
 import { afterEach, describe, expect, it } from "vitest";
+import { at } from "../../src/runtime/indexed.ts";
 import { I18nProvider } from "../../src/components/shared/i18n.ts";
 import { Tab, TabList, TabPanel, Tabs } from "../../src/components/tabs/index.ts";
 import doc from "../../../../showcase/src/docs/tabs/tabs.doc.tsx";
@@ -198,7 +199,10 @@ describe("Tabs", () => {
           selectedKey: key,
           onSelectionChange: (next: Key) => {
             seen.push(next);
-            setKey((before) => (next === "c" ? before : next));
+            setKey((before) => {
+              const choices: [Key, Key] = [next, before];
+              return at(choices, Number(next === "c"));
+            });
           },
         }),
       );

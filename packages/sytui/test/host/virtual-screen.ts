@@ -52,8 +52,8 @@ export function createVirtualScreen(columns: number, rows: number): VirtualScree
     pending += decoder.decode(bytes, { stream: true });
     let index = 0;
     while (index < pending.length) {
-      const character = pending[index];
-      const code = character?.codePointAt(0);
+      const character = at(pending, index);
+      const code = character.codePointAt(0);
       if (character === "\u001b") {
         const next = applyEscape(pending, index + 1);
         if (next === null) break;
@@ -153,7 +153,7 @@ export function createVirtualScreen(columns: number, rows: number): VirtualScree
 
   const applySgr = (parameters: readonly number[]): void => {
     for (let index = 0; index < parameters.length; index += 1) {
-      const parameter = parameters[index];
+      const parameter = at(parameters, index);
       if (parameter === 0) style = { ...defaultStyle };
       else if (parameter === 1) style = { ...style, bold: true };
       else if (parameter === 2) style = { ...style, dim: true };

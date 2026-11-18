@@ -509,68 +509,51 @@ export class OutlineController extends ControllerBase<OutlineSnapshot> {
   }
 
   undo(owner = this.historyOwner, expectedRevision?: bigint): ControllerResult<OutlineReceipt> {
-    const active = this.active("outline.undo");
-    if (!active.ok) return active;
-    const ownerResult = validateMutationOwner(owner, "outline.undo");
-    if (!ownerResult.ok) return ownerResult;
-    owner = ownerResult.value;
-    const conflict = revisionConflict(this.snapshot.revision, expectedRevision, "undo");
-    if (conflict !== undefined) return success(conflict);
-    const entry = this.#undoStack.at(-1);
-    if (entry === undefined)
-      return success(
-        Object.freeze({ kind: "undo", status: "empty", owner, revision: this.snapshot.revision }),
-      );
-    if (entry.owner !== owner) {
-      return success(
-        Object.freeze({
-          kind: "undo",
-          status: "owner-mismatch",
-          owner,
-          historyOwner: entry.owner,
-          revision: this.snapshot.revision,
-        }),
-      );
-    }
-    const committed = this.restoreHistory(entry.before, this.#undoStack.length > 1, true);
-    if (!committed.ok) return committed;
-    this.#undoStack.pop();
-    this.#redoStack.push(entry);
-    return success(
-      Object.freeze({ kind: "undo", status: "applied", owner, revision: committed.value.revision }),
-    );
+    return this.stepHistory("undo", owner, expectedRevision);
   }
 
   redo(owner = this.historyOwner, expectedRevision?: bigint): ControllerResult<OutlineReceipt> {
-    const active = this.active("outline.redo");
+    return this.stepHistory("redo", owner, expectedRevision);
+  }
+
+  private stepHistory(
+    kind: "undo" | "redo",
+    requestedOwner: string,
+    expectedRevision: bigint | undefined,
+  ): ControllerResult<OutlineReceipt> {
+    const active = this.active(`outline.${kind}`);
     if (!active.ok) return active;
-    const ownerResult = validateMutationOwner(owner, "outline.redo");
+    const ownerResult = validateMutationOwner(requestedOwner, `outline.${kind}`);
     if (!ownerResult.ok) return ownerResult;
-    owner = ownerResult.value;
-    const conflict = revisionConflict(this.snapshot.revision, expectedRevision, "redo");
+    const owner = ownerResult.value;
+    const conflict = revisionConflict(this.snapshot.revision, expectedRevision, kind);
     if (conflict !== undefined) return success(conflict);
-    const entry = this.#redoStack.at(-1);
-    if (entry === undefined)
-      return success(
-        Object.freeze({ kind: "redo", status: "empty", owner, revision: this.snapshot.revision }),
-      );
-    if (entry.owner !== owner) {
-      return success(
-        Object.freeze({
-          kind: "redo",
-          status: "owner-mismatch",
-          owner,
-          historyOwner: entry.owner,
-          revision: this.snapshot.revision,
-        }),
-      );
+    const [from, to] =
+      kind === "undo" ? [this.#undoStack, this.#redoStack] : [this.#redoStack, this.#undoStack];
+    const entry = from.at(-1);
+    const revision = this.snapshot.revision;
+    if (entry === undefined) {
+      return success(Object.freeze({ kind, status: "empty", owner, revision }));
     }
-    const committed = this.restoreHistory(entry.after, true, this.#redoStack.length > 1);
+    if (entry.owner !== owner) {
+      const receipt: OutlineReceipt = {
+        kind,
+        status: "owner-mismatch",
+        owner,
+        historyOwner: entry.owner,
+        revision,
+      };
+      return success(Object.freeze(receipt));
+    }
+    const committed =
+      kind === "undo"
+        ? this.restoreHistory(entry.before, from.length > 1, true)
+        : this.restoreHistory(entry.after, true, from.length > 1);
     if (!committed.ok) return committed;
-    this.#redoStack.pop();
-    this.#undoStack.push(entry);
+    from.pop();
+    to.push(entry);
     return success(
-      Object.freeze({ kind: "redo", status: "applied", owner, revision: committed.value.revision }),
+      Object.freeze({ kind, status: "applied", owner, revision: committed.value.revision }),
     );
   }
 

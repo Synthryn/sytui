@@ -146,7 +146,9 @@ function usedDefaults(
     }
   };
   for (const declaration of declared) scan(declaration.value);
-  for (let at = 0; at < queue.length; at += 1) scan(defaults.get(queue[at] ?? "")?.value ?? "");
+  for (let cursor = 0; cursor < queue.length; cursor += 1) {
+    scan(defaults.get(queue[cursor] ?? "")?.value ?? "");
+  }
   return [...defaults.values()].filter((entry) => used.has(entry.name));
 }
 

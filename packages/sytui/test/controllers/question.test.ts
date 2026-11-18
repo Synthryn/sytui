@@ -11,6 +11,7 @@ import {
   type QuestionQueueOptions,
   type QuestionRequest,
 } from "../../src/controllers/index.ts";
+import { at } from "../../src/runtime/indexed.ts";
 
 const request: QuestionRequest = {
   id: "plan",
@@ -94,7 +95,7 @@ describe("QuestionQueueController", () => {
 
   it("replies with option and free-form answers and records immutable history", () => {
     const controller = controllerWithRequest();
-    const token = controller.snapshot.pending[0]?.instanceToken;
+    const token = at(controller.snapshot.pending, 0).instanceToken;
     expect(controller.reply("plan", token, [["fast"], ["logs", "custom notes"]])).toMatchObject({
       ok: true,
       value: {
@@ -109,7 +110,7 @@ describe("QuestionQueueController", () => {
 
   it("rejects control characters in custom answers", () => {
     const controller = controllerWithRequest();
-    const token = controller.snapshot.pending[0]?.instanceToken;
+    const token = at(controller.snapshot.pending, 0).instanceToken;
     expect(controller.reply("plan", token, [["fast"], ["logs", "\u001b[31msecret"]])).toMatchObject(
       {
         ok: false,
@@ -122,7 +123,7 @@ describe("QuestionQueueController", () => {
 
   it("requires the current instance token before resolving a reused request ID", () => {
     const controller = controllerWithRequest();
-    const oldToken = controller.snapshot.pending[0]?.instanceToken;
+    const oldToken = at(controller.snapshot.pending, 0).instanceToken;
     expect(controller.cancel("plan", oldToken)).toMatchObject({ ok: true });
     expect(controller.enqueue({ ...request, instanceToken: "token-new" })).toMatchObject({
       ok: true,
@@ -277,7 +278,7 @@ describe("QuestionQueueController", () => {
 
   it("supports command dispatch with answer payloads and rejects stale commands", () => {
     const controller = controllerWithRequest();
-    const token = controller.snapshot.pending[0]?.instanceToken;
+    const token = at(controller.snapshot.pending, 0).instanceToken;
     expect(
       controller.dispatch({
         kind: "command",
@@ -377,7 +378,7 @@ describe("QuestionQueueController", () => {
     ).toThrow("unbounded or malformed request");
 
     const controller = controllerWithRequest();
-    const token = controller.snapshot.pending[0]?.instanceToken;
+    const token = at(controller.snapshot.pending, 0).instanceToken;
     expect(controller.reply("plan", token, [["not-an-option"], []])).toMatchObject({
       ok: false,
       error: { code: "controller-invalid-input" },

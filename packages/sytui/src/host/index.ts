@@ -247,11 +247,11 @@ export {
   createTerminalAppFacade,
 } from "./facade.ts";
 export type {
-  TerminalAppHostEnvironment,
   TerminalAppFacadeOptions,
   TerminalFrameSource,
   TerminalFrameRenderContext,
 } from "./facade.ts";
+export type { TerminalAppHostEnvironment } from "./facade-style-environment.ts";
 export { createTerminalApp, runTerminalApp } from "./terminal-factory.ts";
 export { createNodeTerminalApp, runNodeTerminalApp } from "./terminal-factory.ts";
 export type {

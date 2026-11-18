@@ -45,7 +45,7 @@ describe("native frame validation", () => {
 
   it("rejects a span whose width leaves a cell of the row uncovered, however often it is read", () => {
     for (let round = 0; round < 2; round += 1) {
-      expect(at(nativeFrameSnapshot(validFrame(), ARTIFACT_PATH)?.spans, 0).width).toBe(2);
+      expect(nativeFrameSnapshot(validFrame(), ARTIFACT_PATH)?.spans[0]?.width).toBe(2);
 
       const short = validFrame();
       at(spans(short), 0).width = 1;
@@ -203,7 +203,7 @@ describe("native frame validation", () => {
     { source_start: 65_537, source_end: 65_538 },
   ])("rejects malformed source offsets %#", (offsets) => {
     const value = validFrame();
-    Object.assign(spans(value)[0], offsets);
+    Object.assign(at(spans(value), 0), offsets);
 
     expect(() => nativeFrameSnapshot(value, ARTIFACT_PATH)).toThrowError(
       "SYTUI_NATIVE_ARTIFACT_INVALID",

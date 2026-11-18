@@ -108,6 +108,15 @@ function hash(receipts: readonly NativeTestReadinessReceipt[]): string {
     .digest("hex");
 }
 
+function pageRequest(pages: Readonly<Record<string, NativeTestHelperResponse>>) {
+  return (_operation: string, payload: Readonly<Record<string, unknown>>) => {
+    const page = pages[String(payload.cursor)];
+    if (page === undefined) {
+      return Promise.reject(new Error(`no page fixture for cursor ${String(payload.cursor)}`));
+    }
+    return Promise.resolve(page);
+  };
+}
 function response(
   receipts: readonly NativeTestReadinessReceipt[],
   cursor: string,
@@ -148,10 +157,9 @@ describe("native readiness receipt pagination", () => {
   it("checks every page counters and rejects a middle-page stream mutation", async () => {
     const all = [receipt("1"), receipt("2"), receipt("3")];
     const firstPage = response(all.slice(0, 2), "0", 3, all);
-    const mutatedPage = response([all[2]], "2", 3, [all[0], all[1], receipt("4")]);
+    const mutatedPage = response([at(all, 2)], "2", 3, [at(all, 0), at(all, 1), receipt("4")]);
     const pages: Record<string, NativeTestHelperResponse> = { "0": firstPage, "2": mutatedPage };
-    const request = (_operation: string, payload: Readonly<Record<string, unknown>>) =>
-      Promise.resolve(pages[String(payload.cursor)]);
+    const request = pageRequest(pages);
     await expect(
       collectNativeTestReadinessReceipts(request, BUILD, ARTIFACT, {
         acknowledge: false,
@@ -165,12 +173,11 @@ describe("native readiness receipt pagination", () => {
     const baseline = counters(all);
     const changed = { ...baseline, readinessReadCount: baseline.readinessReadCount + 1 };
     const pages: Record<string, NativeTestHelperResponse> = {
-      "0": response([all[0]], "0", 3, all),
-      "1": response([all[1]], "1", 3, all, changed),
-      "2": response([all[2]], "2", 3, all),
+      "0": response([at(all, 0)], "0", 3, all),
+      "1": response([at(all, 1)], "1", 3, all, changed),
+      "2": response([at(all, 2)], "2", 3, all),
     };
-    const request = (_operation: string, payload: Readonly<Record<string, unknown>>) =>
-      Promise.resolve(pages[String(payload.cursor)]);
+    const request = pageRequest(pages);
     await expect(
       collectNativeTestReadinessReceipts(request, BUILD, ARTIFACT, {
         acknowledge: false,
@@ -205,11 +212,10 @@ describe("native readiness receipt pagination", () => {
       },
     };
     const pages: Record<string, NativeTestHelperResponse> = {
-      "0": response([all[0]], "0", 2, all),
-      "1": response([changed], "1", 2, [all[0], changed]),
+      "0": response([at(all, 0)], "0", 2, all),
+      "1": response([changed], "1", 2, [at(all, 0), changed]),
     };
-    const request = (_operation: string, payload: Readonly<Record<string, unknown>>) =>
-      Promise.resolve(pages[String(payload.cursor)]);
+    const request = pageRequest(pages);
     await expect(
       collectNativeTestReadinessReceipts(request, BUILD, ARTIFACT, {
         acknowledge: false,

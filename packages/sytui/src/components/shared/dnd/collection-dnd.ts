@@ -570,13 +570,13 @@ function step(s: Session, delta: number): void {
   const dnd = s.over?.dnd ?? s.source;
   const list = dnd.targets(s);
   if (list.length === 0) return;
-  const at = s.over === null ? -1 : list.findIndex((t) => sameTarget(t, s.over?.target ?? t));
+  const position = s.over === null ? -1 : list.findIndex((t) => sameTarget(t, s.over?.target ?? t));
   const index =
-    at === -1
+    position === -1
       ? delta > 0
         ? 0
         : list.length - 1
-      : Math.min(list.length - 1, Math.max(0, at + delta));
+      : Math.min(list.length - 1, Math.max(0, position + delta));
   const target = list[index];
   if (target !== undefined) setOver(dnd, target, true);
 }
@@ -586,8 +586,8 @@ function stepCollection(s: Session, delta: number): void {
   const all = [...droppables].filter((dnd) => dnd.targets(s).length > 0);
   if (all.length === 0) return;
   const current = s.over?.dnd ?? s.source;
-  const at = all.indexOf(current);
-  const next = all[(Math.max(at, 0) + delta + all.length) % all.length];
+  const position = all.indexOf(current);
+  const next = all[(Math.max(position, 0) + delta + all.length) % all.length];
   const target = next?.targets(s)[0];
   if (next !== undefined && target !== undefined) setOver(next, target, true);
 }

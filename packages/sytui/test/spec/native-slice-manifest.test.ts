@@ -62,8 +62,8 @@ function readManifest(url: URL = manifestUrl): JsonObject {
   return value;
 }
 
-function requireJsonObject(value: JsonValue, message: string): JsonObject {
-  if (!isJsonObject(value)) throw new Error(message);
+function requireJsonObject(value: JsonValue | undefined, message: string): JsonObject {
+  if (value === undefined || !isJsonObject(value)) throw new Error(message);
   return value;
 }
 
@@ -80,7 +80,7 @@ function requireFailureCode(result: ReturnType<typeof verifyNativeSliceManifest>
 }
 
 function manifestVector(manifest: JsonObject, id: string): Uint8Array {
-  const vectors = manifest["vectors"];
+  const vectors = manifest["vectors"] ?? null;
   if (!isJsonArray(vectors)) throw new Error("native slice vectors must be an array");
   for (const candidate of vectors) {
     if (!isJsonObject(candidate) || candidate["id"] !== id) continue;

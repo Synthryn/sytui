@@ -249,7 +249,8 @@ describe("cascade metadata", () => {
     const compiler = await createTailwindCompiler();
     const firstId = firstRecord(compiler, "px-2").programId;
     const second = compiler.compileClasses("px-2 p-4");
-    const [px, p] = second.records;
+    const px = at(second.records, 0);
+    const p = at(second.records, 1);
     expect(second.generation).toBeGreaterThan(1);
     expect(px.candidate).toBe("px-2");
     expect(px.programId).toBe(firstId);

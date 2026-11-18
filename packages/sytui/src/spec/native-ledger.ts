@@ -456,6 +456,14 @@ export function verifyNativeSliceManifest(value: unknown): ContractResult<Native
     fuzzSeeds,
     manifestDigest: candidate.manifestDigest,
   });
+  return checkTrustedManifest(manifest, context);
+}
+
+/** Checks the manifest's digest and revision against the trusted native slice ledger. */
+function checkTrustedManifest(
+  manifest: NativeSliceManifest,
+  context: ReturnType<typeof nativeManifestErrorContext>,
+): ContractResult<NativeSliceManifest> {
   const payload: JsonValue = withoutDigest(manifest);
   const digest = sha256Text(serializeCanonicalJson(payload));
   if (digest !== manifest.manifestDigest) {

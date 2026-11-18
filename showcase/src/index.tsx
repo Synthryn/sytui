@@ -325,7 +325,7 @@ export function Showcase(props: ShowcaseProps = {}): ReactElement {
             <div className="flex flex-col flex-1 min-w-0 bg-card rounded-xl px-4 py-1 mr-2">
               <ScrollPanel
                 className="items-center"
-                contentKey={doc?.slug}
+                {...(doc === undefined ? {} : { contentKey: doc.slug })}
                 visit={visit}
                 handle={pageRef}
               >

@@ -189,10 +189,10 @@ function isJsonArray(value: JsonValue): value is readonly JsonValue[] {
 
 function sortKeys(keys: string[]): void {
   for (let index = 1; index < keys.length; index += 1) {
-    const current = keys[index];
+    const current = at(keys, index);
     let insertion = index - 1;
     while (insertion >= 0 && at(keys, insertion) > current) {
-      keys[insertion + 1] = keys[insertion];
+      keys[insertion + 1] = at(keys, insertion);
       insertion -= 1;
     }
     keys[insertion + 1] = current;

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { NativeGeometryAssembler } from "../../src/host/native-geometry-assembler.ts";
 import { parseNativeGeometry } from "../../src/host/native-geometry.ts";
+import { at } from "../../src/runtime/indexed.ts";
 import { packGeometry, type PackedGeometryWire } from "./native-geometry-packed-fixture.ts";
 
 const fail = (message: string, artifactPath: string): Error =>
@@ -191,7 +192,7 @@ function mutate(snapshot: Snapshot, next: () => number, counter: { value: number
   const roll = next();
   if (roll < 0.35 && placements.length > 0) {
     const index = pick(placements);
-    const old = placements[index];
+    const old = at(placements, index);
     placements[index] = placement(
       Number(old.native_node),
       Number(old.source_order),
@@ -204,17 +205,17 @@ function mutate(snapshot: Snapshot, next: () => number, counter: { value: number
     if (next() < 0.6) hitRegions.push(hitRegion(counter.value, 1, 10));
   } else if (roll < 0.62 && placements.length > 1) {
     const index = pick(placements);
-    const [removed] = placements.splice(index, 1);
+    const removed = at(placements.splice(index, 1), 0);
     hitRegions = hitRegions.filter(
       (region) => nativeNode(region.target) !== String(removed.native_node),
     );
   } else if (roll < 0.7 && placements.length > 1) {
     const first = pick(placements);
     const second = pick(placements);
-    [placements[first], placements[second]] = [placements[second], placements[first]];
+    [placements[first], placements[second]] = [at(placements, second), at(placements, first)];
   } else if (roll < 0.78 && hitRegions.length > 0) {
     const index = pick(hitRegions);
-    const old = hitRegions[index];
+    const old = at(hitRegions, index);
     hitRegions[index] = hitRegion(
       Number(nativeNode(old.target)),
       Number(nativeNode(old.owner)),

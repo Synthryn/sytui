@@ -4,6 +4,7 @@ import {
   type NativeSemanticEvent,
   type NativeSessionHandle,
 } from "../../src/host/index.ts";
+import { at } from "../../src/runtime/indexed.ts";
 import {
   fakeSession,
   failingDisposalSession,
@@ -43,7 +44,7 @@ describe("native slice scheduler", () => {
       drainEvents: (maximum) => pending.splice(0, maximum),
       pendingEvents: () => {
         pendingCalls += 1;
-        return pendingResponses[pendingCalls - 1]();
+        return at(pendingResponses, pendingCalls - 1)();
       },
       feedInput: () => 0,
       drainInputEvents: () => new Uint8Array(),
@@ -107,7 +108,7 @@ describe("native slice scheduler", () => {
       close: () => undefined,
       isDisposed: () => false,
       commit: () => ({ accepted: true, transaction: "3", queued: 1, woke: true }),
-      drainEvents: () => drainSteps[drainStep++](),
+      drainEvents: () => at(drainSteps, drainStep++)(),
       pendingEvents: () => pending,
       feedInput: () => 0,
       drainInputEvents: () => new Uint8Array(),
@@ -479,7 +480,7 @@ describe("native slice scheduler", () => {
       onTerminalFailure: () => {
         terminalCallbacks += 1;
       },
-      reconcile: () => submissions[submissionIndex++],
+      reconcile: () => at(submissions, submissionIndex++),
     });
 
     await expect(scheduler.wake()).resolves.toMatchObject({ commitDrained: 1, more: true });

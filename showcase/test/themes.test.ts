@@ -11,6 +11,13 @@ const channel = (hex: string, at: number): number => {
 const luminance = (hex: string): number =>
   0.2126 * channel(hex, 1) + 0.7152 * channel(hex, 3) + 0.0722 * channel(hex, 5);
 
+/** The `--color-*: #rrggbb` declarations of a Tailwind v4 `@theme` block. */
+const themeEntries = (css: string): Array<[string, string]> =>
+  [...css.matchAll(/^ {2}(--color-[a-z-]+): (#[0-9a-f]{6});$/gmu)].flatMap(
+    ([, name, value]): Array<[string, string]> =>
+      name === undefined || value === undefined ? [] : [[name, value]],
+  );
+
 /** WCAG 2.x contrast ratio of two `#rrggbb` colours. */
 function contrast(first: string, second: string): number {
   const [light, dark] = [luminance(first), luminance(second)].toSorted((a, b) => b - a);
@@ -54,11 +61,7 @@ describe("themes", () => {
     });
 
     it("round-trips through the Tailwind v4 @theme block", () => {
-      const parsed = Object.fromEntries(
-        [...themeBlock(tokens).matchAll(/^ {2}(--color-[a-z-]+): (#[0-9a-f]{6});$/gmu)].map(
-          (match) => [match[1], match[2]],
-        ),
-      );
+      const parsed = Object.fromEntries(themeEntries(themeBlock(tokens)));
       expect(parsed).toEqual(tokens);
     });
   });

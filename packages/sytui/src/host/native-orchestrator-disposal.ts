@@ -126,3 +126,19 @@ export function observeNativeOrchestratorDispose(
     },
   );
 }
+
+/** Runs every release a failed constructor owes, then returns the error to throw: all failures, aggregated. */
+export function rollbackNativeOrchestratorConstruction(
+  error: unknown,
+  releases: readonly (() => void)[],
+): unknown {
+  const failures: unknown[] = [error];
+  for (const release of releases) {
+    try {
+      release();
+    } catch (cleanupError: unknown) {
+      failures.push(cleanupError);
+    }
+  }
+  return aggregateDisposeFailures(failures) ?? error;
+}

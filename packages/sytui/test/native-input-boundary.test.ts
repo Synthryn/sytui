@@ -161,7 +161,7 @@ describe("native input evidence", () => {
 
   it("does not reapply a native placement scroll offset to absolute geometry", () => {
     const source = geometry();
-    const target = source.placements[0];
+    const target = at(source.placements, 0);
     const evidence = nativeEvidence(
       {
         acknowledged: true,
@@ -182,7 +182,7 @@ describe("native input evidence", () => {
             rect: { column: -2, row: 2, width: 5, height: 3 },
             scrollOffset: { columns: 2, rows: 0 },
           },
-          source.placements[1],
+          at(source.placements, 1),
         ],
       }),
     );

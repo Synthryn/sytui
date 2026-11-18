@@ -98,6 +98,12 @@ const mutations: Readonly<Record<string, Mutation>> = {
   "unknown scene revision": (source) => ({ ...source, sceneRevision: "01" }),
 };
 
+function mutation(name: string): Mutation {
+  const found = mutations[name];
+  if (found === undefined) throw new Error(`unknown mutation ${name}`);
+  return found;
+}
+
 function warmedMemo(): { memo: ArtifactValidationMemo; first: InputInteractionArtifactSnapshot } {
   const memo = new ArtifactValidationMemo();
   const first = freezeArtifactSnapshot(artifacts());
@@ -136,7 +142,7 @@ describe("incremental artifact validation", () => {
   it("hands the hit tester only the regions it has not validated before", () => {
     const { memo, first } = warmedMemo();
     const { regions: replace } = spyOnRegistryReplacements();
-    const next = freezeArtifactSnapshot(mutations["adds a valid hit region"](artifacts()), first);
+    const next = freezeArtifactSnapshot(mutation("adds a valid hit region")(artifacts()), first);
 
     expect(validateArtifactSnapshot(next, limits, memo).ok).toBe(true);
 

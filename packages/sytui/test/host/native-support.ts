@@ -366,12 +366,12 @@ export function validAttestationFixture(): Record<string, unknown> {
       provenanceDigest(path),
     ]),
   );
-  const buildRecords = Object.fromEntries(
-    Object.entries(NATIVE_PROVENANCE_SCHEMA.paths.buildRecords).map(([field, path]) => [
-      field,
-      provenanceDigest(path),
-    ]),
-  );
+  const records = NATIVE_PROVENANCE_SCHEMA.paths.buildRecords;
+  const buildRecords = {
+    manifest: provenanceDigest(records.manifest),
+    checksums: provenanceDigest(records.checksums),
+    provenance: provenanceDigest(records.provenance),
+  };
   const build = {
     producer: NATIVE_PROVENANCE_SCHEMA.build.producer,
     profile: "release",

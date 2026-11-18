@@ -43,10 +43,12 @@ function pointerRoot(
       }),
     ),
   );
-  const targetBindings = [
-    ["1", "button"],
-    ["2", "root"],
-  ].map(([publicNode, hostIdentity]) => {
+  const targetBindings = (
+    [
+      ["1", "button"],
+      ["2", "root"],
+    ] as const
+  ).map(([publicNode, hostIdentity]) => {
     const handle = reconciled.handles.get(hostIdentity);
     if (handle === undefined) throw new Error(`native handle is missing for ${publicNode}`);
     return {

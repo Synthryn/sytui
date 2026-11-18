@@ -37,6 +37,12 @@ const GRID: Record<string, { x: number; y: number }> = {
   c: { x: 0, y: 1 },
   d: { x: 1, y: 1 },
 };
+
+function gridCell(key: Key): { x: number; y: number } {
+  const cell = GRID[String(key)];
+  if (cell === undefined) throw new Error(`no grid cell for ${String(key)}`);
+  return cell;
+}
 const fruit = ["Apple", "Banana", "Cherry", "Éclair"];
 const staticItems = (): ReactElement[] =>
   fruit.map((name) => h(HarnessItem, { id: name.toLowerCase(), key: name }, name));
@@ -320,8 +326,7 @@ describe("collections: delegate, selectItem and useFilter", () => {
     let probe: ListKeyboardDelegate | undefined;
     const itemLayout: ItemLayout = {
       getItemRect: (key) => {
-        const cell = GRID[String(key)];
-        if (cell === undefined) throw new Error(`no grid cell for ${String(key)}`);
+        const cell = gridCell(key);
         return { ...cell, width: 1, height: 1 };
       },
       getVisibleRect: () => ({ x: 0, y: 0, width: 2, height: 2 }),

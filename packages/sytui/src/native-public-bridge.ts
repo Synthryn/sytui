@@ -314,6 +314,28 @@ function invalidNativeSession(reason: string): SytuiAppError {
   });
 }
 
+/** Disposes the bridge on host close, leaving a retained disposal failure to the outer lifecycle. */
+async function disposeNativeBridge<State>(
+  bridge: NativeFacadeBridge<State>,
+  nativeVectorGraphicsEvidence: NativeVectorGraphicsEvidenceSource,
+): Promise<void> {
+  // Native disposal failures are included in the attached facade's close
+  // report; they must not prevent the physical host from detaching its
+  // host stream listeners and host-owned flow state; native mode restoration
+  // follows session ownership (app-owned sessions are disposed here,
+  // borrowed sessions remain the caller's responsibility).
+  try {
+    await bridge.dispose();
+  } catch (cause: unknown) {
+    // The bridge retains a disposal failure for the outer lifecycle
+    // boundary. Re-throw unexpected failures so this hook never hides a
+    // failure that cannot be represented in that boundary.
+    if (bridge.lastError === null) throw cause;
+  } finally {
+    nativeVectorGraphicsEvidence.bindSession(null);
+  }
+}
+
 function createPublicNativeBridge<State>(
   source: FrameSource<State>,
   dimensions: TerminalDimensions,
@@ -424,21 +446,7 @@ function createPublicNativeBridge<State>(
     assembled.app.setBeforeHostClose(async () => {
       closed = true;
       nativeSession.disposeIfUnstarted?.();
-      // Native disposal failures are included in the attached facade's close
-      // report; they must not prevent the physical host from detaching its
-      // host stream listeners and host-owned flow state; native mode restoration
-      // follows session ownership (app-owned sessions are disposed here,
-      // borrowed sessions remain the caller's responsibility).
-      try {
-        await bridge.dispose();
-      } catch (cause: unknown) {
-        // The bridge retains a disposal failure for the outer lifecycle
-        // boundary. Re-throw unexpected failures so this hook never hides a
-        // failure that cannot be represented in that boundary.
-        if (bridge.lastError === null) throw cause;
-      } finally {
-        nativeVectorGraphicsEvidence.bindSession(null);
-      }
+      await disposeNativeBridge(bridge, nativeVectorGraphicsEvidence);
     }),
     bridge
   );

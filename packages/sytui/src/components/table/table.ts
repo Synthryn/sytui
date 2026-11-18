@@ -175,24 +175,27 @@ function useTableDnd(
   });
 }
 
+/** The keyboard-behavior options a table view passes down, with absent ones left out. */
+function behaviorOptions(props: TableViewProps & { virtual?: VirtualCollection<object> }) {
+  const { props: merged, virtual } = props;
+  return omitUndefined({
+    autoFocus: merged.autoFocus,
+    shouldFocusWrap: merged.shouldFocusWrap,
+    escapeKeyBehavior: merged.escapeKeyBehavior,
+    disallowTypeAhead: merged.disallowTypeAhead,
+    disallowSelectAll: merged.disallowSelectAll,
+    disabledBehavior: merged.disabledBehavior ?? "selection",
+    ref: props.forwardedRef,
+    itemLayout: virtual?.itemLayout,
+  });
+}
+
 function TableContent(
   props: TableViewProps & { virtual?: VirtualCollection<object> },
 ): ReactElement {
   const { props: merged, state, virtual } = props;
   const { collection } = state;
-  const behavior = useTableBehavior(
-    state,
-    omitUndefined({
-      autoFocus: merged.autoFocus,
-      shouldFocusWrap: merged.shouldFocusWrap,
-      escapeKeyBehavior: merged.escapeKeyBehavior,
-      disallowTypeAhead: merged.disallowTypeAhead,
-      disallowSelectAll: merged.disallowSelectAll,
-      disabledBehavior: merged.disabledBehavior ?? "selection",
-      ref: props.forwardedRef,
-      itemLayout: virtual?.itemLayout,
-    }),
-  );
+  const behavior = useTableBehavior(state, behaviorOptions(props));
   const manager = useLiveManager(state.selectionManager);
   const onAction = useEvent(merged.onRowAction);
   const dnd = useTableDnd(state, behavior, merged);

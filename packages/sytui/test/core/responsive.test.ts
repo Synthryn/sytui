@@ -6,6 +6,7 @@ import {
   type AccessibilityProjectionInput,
 } from "../../src/core/accessibility.ts";
 import type { ContractResult } from "../../src/spec/index.ts";
+import { at } from "../../src/runtime/indexed.ts";
 
 function requireValue<T>(result: ContractResult<T>): T {
   if (!result.ok) throw new Error(result.error.code);
@@ -91,10 +92,10 @@ describe("SyTUI responsive and accessibility core", () => {
         ...projection(),
         nodes: [
           {
-            ...projection().nodes[0],
+            ...at(projection().nodes, 0),
           },
           {
-            ...projection().nodes[1],
+            ...at(projection().nodes, 1),
             value: "secret",
             sensitive: true,
           },

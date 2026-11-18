@@ -414,6 +414,7 @@ export function decodeProgramRecord(bytes: Uint8Array): ProgramRecord {
     if (depth > RECORD_LIMITS.conditionDepth || ++nodes > RECORD_LIMITS.conditionNodes)
       fail("tailwind_record.limit");
     const kind = KINDS[byte()];
+    if (kind === undefined) return fail("tailwind_record.value");
     switch (kind) {
       case "and":
       case "or":

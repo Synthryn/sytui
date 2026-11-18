@@ -300,22 +300,25 @@ function handleSideKey<T>(
   return true;
 }
 
+/** The keyboard-behavior options a tree view passes down, with absent ones left out. */
+function behaviorOptions<T>(props: TreeViewProps<T> & { virtual?: VirtualCollection<T> }) {
+  const { props: merged, virtual } = props;
+  return omitUndefined({
+    autoFocus: merged.autoFocus,
+    shouldFocusWrap: merged.shouldFocusWrap,
+    escapeKeyBehavior: merged.escapeKeyBehavior,
+    disallowTypeAhead: merged.disallowTypeAhead,
+    disallowSelectAll: merged.disallowSelectAll,
+    disabledBehavior: merged.disabledBehavior,
+    ref: props.forwardedRef,
+    itemLayout: virtual?.itemLayout,
+  });
+}
+
 function TreeBody<T>(props: TreeViewProps<T> & { virtual?: VirtualCollection<T> }): ReactElement {
   const { props: merged, state, virtual } = props;
   const { direction } = useLocale();
-  const behavior = useListBehavior(
-    state,
-    omitUndefined({
-      autoFocus: merged.autoFocus,
-      shouldFocusWrap: merged.shouldFocusWrap,
-      escapeKeyBehavior: merged.escapeKeyBehavior,
-      disallowTypeAhead: merged.disallowTypeAhead,
-      disallowSelectAll: merged.disallowSelectAll,
-      disabledBehavior: merged.disabledBehavior,
-      ref: props.forwardedRef,
-      itemLayout: virtual?.itemLayout,
-    }),
-  );
+  const behavior = useListBehavior(state, behaviorOptions(props));
   const manager = useLiveManager(state.selectionManager);
   const onAction = useEvent(merged.onAction);
   const rows = useMemo(() => visibleNodes(state.collection), [state.collection]);

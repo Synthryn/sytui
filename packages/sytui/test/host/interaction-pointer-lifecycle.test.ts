@@ -13,6 +13,7 @@ import {
   type InputEvent,
 } from "../../src/host/index.ts";
 import { createWheelBurst } from "../../src/host/interaction-wheel.ts";
+import { at } from "../../src/runtime/indexed.ts";
 import { omitUndefined } from "../../src/runtime/optional.ts";
 
 function mouse(
@@ -742,7 +743,7 @@ describe("SyTUI pointer lifecycle host bridge", () => {
       { axis: "both", delta: -2, deltaColumn: 2, deltaRow: -2 },
     );
 
-    const oppositeVertical = [sameDirection[0], { ...sameDirection[1], delta: 1 as const }];
+    const oppositeVertical = [at(sameDirection, 0), { ...at(sameDirection, 1), delta: 1 as const }];
     expect(createWheelBurst(oppositeVertical, 0, () => ({ targetId: 2n, ownerId: 2n }))).toBeNull();
 
     const parsed = parser.feed("\x1b[<66;4;3M\x1b[<67;4;3M", { atMs: 3 });

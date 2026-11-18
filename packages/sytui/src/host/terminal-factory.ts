@@ -9,8 +9,8 @@ import {
   createTerminalAppFacade,
   type TerminalAppFacade,
   type TerminalAppFacadeOptions,
-  type TerminalAppHostEnvironment,
 } from "./facade.ts";
+import type { TerminalAppHostEnvironment } from "./facade-style-environment.ts";
 import {
   assembleNodeTerminalApp,
   type NodeTerminalApp,

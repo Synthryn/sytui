@@ -6,6 +6,7 @@ import {
   type CellSurfaceFrame,
 } from "../../src/core/cell-surface.ts";
 import { type CustomSurfaceRenderDescriptor } from "../../src/core/custom-surface.ts";
+import { at } from "../../src/runtime/indexed.ts";
 
 const DIGEST = "0".repeat(64);
 
@@ -145,7 +146,7 @@ describe("CellSurface facade", () => {
 
     const sourceOffsets = {
       ...frame("界"),
-      spans: [{ ...frame("界").spans[0], sourceEnd: 1, sourceStart: 0 }],
+      spans: [{ ...at(frame("界").spans, 0), sourceEnd: 1, sourceStart: 0 }],
     };
     expect(
       createCellSurface({ alt: "source", frame: sourceOffsets, protocol: "demo.source" }),

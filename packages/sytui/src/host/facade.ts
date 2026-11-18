@@ -1,27 +1,20 @@
-import { unreachable } from "../runtime/unreachable.ts";
+import {
+  resolveStyleEnvironment,
+  type NativeSshColorWitness,
+  type TerminalAppHostEnvironment,
+} from "./facade-style-environment.ts";
 import { fireAndReport } from "../runtime/promise-observation.ts";
 import { waitForScheduledTerminalAppRender } from "./app-render-publication.ts";
 import { assertInteractionQueueWait, isInteractionOperationOwner } from "./interaction-handlers.ts";
 import type { NodeHostCloseReport, NodeHostWriteReceipt } from "./host-node.ts";
-import {
-  selectPlatformProfile,
-  type ConptyBuildConfiguration,
-  type PlatformModeCapabilities,
-  type PlatformMouseCapturePolicy,
-  type PlatformProfileSelection,
-  type PlatformRouteHint,
-  type TerminalDimensions,
-} from "./platform-adapter.ts";
-import { capabilityRouteMatches } from "./platform-selection.ts";
+import type { PlatformMouseCapturePolicy } from "./platform-adapter.ts";
 import { CommandRegistry } from "../core/interaction-commands.ts";
 import { EventDispatcher } from "../core/interaction-events.ts";
 import { FocusManager } from "../core/interaction-focus.ts";
 import { HitTester } from "../core/interaction-pointer.ts";
 import { type StyleEnvironment } from "../core/style-types.ts";
-import type { NativeSessionHandle, NativeTerminalObservation } from "./native-public-types.ts";
+import type { NativeTerminalObservation } from "./native-public-types.ts";
 import type { TextWrapProvider } from "../jsx/index.ts";
-import { isLoadedNativeSession } from "./native-session-runtime-private.ts";
-import { configuredViewportMatchesTerminal } from "./terminal-dimensions-trust.ts";
 import { loadNativeTextWrap } from "./native-text-wrap-loader.ts";
 import {
   createTerminalApp,
@@ -39,16 +32,6 @@ import type { ExternalOutputMode, ScreenMode } from "./screen.ts";
 const DEFAULT_SOURCE_VIEWPORT = Object.freeze({ columns: 80, rows: 24 });
 const EMPTY_STYLE_ENVIRONMENT: Readonly<StyleEnvironment> = Object.freeze({});
 const CLEANUP_SUCCESS = Object.freeze({ kind: "success" as const });
-
-type NativeSshColorWitness = Readonly<{
-  readonly session: Pick<
-    NativeSessionHandle,
-    "terminalObservation" | "nativeVectorGraphicsEvidence"
-  >;
-  readonly route: string;
-  readonly routeGeneration: string;
-  readonly epoch: string;
-}>;
 
 type CleanupOutcome =
   | Readonly<{ readonly kind: "success" }>
@@ -100,24 +83,6 @@ export interface TerminalAppFacadeOptions<State, Root> extends Omit<TerminalAppO
   readonly externalOutputMode?: ExternalOutputMode;
   /** Internal lifecycle join that runs immediately before source disposal. */
   readonly beforeSourceCleanup?: () => void | Promise<void>;
-}
-
-export interface TerminalAppHostEnvironment {
-  readonly capabilities?: PlatformModeCapabilities;
-  /** Immutable facts captured by a native terminal owner before rendering. */
-  readonly nativeObservation?: NativeTerminalObservation;
-  readonly dimensions?: TerminalDimensions;
-  /** Optional color capability declaration from COLORTERM. */
-  readonly colorTerm?: string;
-  readonly conptyBuild?: ConptyBuildConfiguration;
-  readonly inputIsTTY?: boolean;
-  readonly platform?: string;
-  readonly noColor?: boolean;
-  readonly outputIsTTY?: boolean;
-  readonly rawModeAvailable?: boolean;
-  readonly remote?: boolean;
-  readonly route?: PlatformRouteHint;
-  readonly term?: string;
 }
 
 /**
@@ -593,298 +558,6 @@ export function createTerminalAppFacade<State, Root>(
   beforeFirstRender.callback = () => facade.runBeforeFirstRender();
   beforeRender.callback = () => facade.runBeforeRender();
   return facade;
-}
-
-function resolveStyleEnvironment<State, Root>(
-  options: TerminalAppFacadeOptions<State, Root>,
-  witness?: NativeSshColorWitness,
-): Readonly<StyleEnvironment> {
-  const hostEnvironment = options.environment ?? {};
-  const outputIsTTY = hostEnvironment.outputIsTTY ?? false;
-  const selection = selectPlatformProfile({
-    ...hostEnvironment,
-    ...(options.mouseCapture === undefined ? {} : { mouseCapture: options.mouseCapture }),
-  });
-  const { nativeObservation, physicalColorDepth, conservativeNoColor, noColorAbsolute } =
-    resolveColorEnvironment(hostEnvironment, outputIsTTY, selection, witness);
-  const defaults: StyleEnvironment = Object.freeze({
-    ascii: conservativeNoColor,
-    colorDepth: conservativeNoColor ? "monochrome" : physicalColorDepth,
-    mouse: selection.modes.mouse,
-    noColor: conservativeNoColor,
-  });
-  const explicit = options.styleEnvironment;
-  if (explicit !== undefined)
-    validateStyleOverride(
-      explicit,
-      defaults,
-      selection.modes.mouse,
-      nativeObservation !== undefined,
-      noColorAbsolute,
-    );
-  const merged = {
-    ...defaults,
-    ...explicit,
-    colorDepth: minColorDepth(
-      explicit?.colorDepth ?? defaults.colorDepth ?? "monochrome",
-      physicalColorDepth,
-    ),
-  };
-  if (merged.noColor === true || merged.colorDepth === "monochrome") {
-    merged.noColor = true;
-    merged.colorDepth = "monochrome";
-  }
-  if (noColorAbsolute) {
-    merged.noColor = true;
-    merged.colorDepth = "monochrome";
-  }
-  return Object.freeze(merged);
-}
-
-function resolveColorEnvironment(
-  hostEnvironment: TerminalAppHostEnvironment,
-  outputIsTTY: boolean,
-  selection: PlatformProfileSelection,
-  witness?: NativeSshColorWitness,
-): Readonly<{
-  readonly nativeObservation: NativeTerminalObservation | undefined;
-  readonly physicalColorDepth: NonNullable<StyleEnvironment["colorDepth"]>;
-  readonly conservativeNoColor: boolean;
-  readonly noColorAbsolute: boolean;
-}> {
-  const nativeObservation = hostEnvironment.nativeObservation;
-  const nativePhysical = nativeObservationIsTrusted(
-    nativeObservation,
-    hostEnvironment,
-    selection,
-    witness,
-  );
-  const nativePhysicalOutput = nativePhysical && nativeObservation?.outputIsTerminal === true;
-  const nativeHeadless =
-    nativeObservation?.headless === true || (nativeObservation !== undefined && !nativePhysical);
-  const noColorAbsolute = hostEnvironment.noColor === true;
-  const routeMatchedCapabilities =
-    capabilityRouteMatches(hostEnvironment.capabilities?.route, selection.route) &&
-    selection.route !== "ssh";
-  const observedColorDepth = nativePhysical
-    ? nativeObservation?.outputIsTerminal === true
-      ? (nativeObservation.colorDepth ?? "monochrome")
-      : "monochrome"
-    : nativeHeadless
-      ? undefined
-      : routeMatchedCapabilities
-        ? colorDepthValue(hostEnvironment.capabilities?.colorDepth)
-        : undefined;
-  const routeColorDepth =
-    nativeHeadless ||
-    selection.route === "ssh" ||
-    (selection.kind === "plain" && !nativePhysicalOutput)
-      ? "monochrome"
-      : termColorDepth(hostEnvironment.colorTerm, hostEnvironment.term);
-  const physicalColorDepth = observedColorDepth ?? routeColorDepth;
-  const conservativeNoColor =
-    noColorAbsolute ||
-    (!outputIsTTY && !nativePhysicalOutput) ||
-    (hostEnvironment.term === "dumb" && !nativePhysicalOutput) ||
-    (selection.kind === "plain" && !nativePhysicalOutput) ||
-    physicalColorDepth === "monochrome";
-  return Object.freeze({
-    nativeObservation,
-    physicalColorDepth,
-    conservativeNoColor,
-    noColorAbsolute,
-  });
-}
-
-function nativeObservationIsTrusted(
-  observation: NativeTerminalObservation | undefined,
-  environment: TerminalAppHostEnvironment,
-  selection: PlatformProfileSelection,
-  witness?: NativeSshColorWitness,
-): boolean {
-  if (
-    observation === undefined ||
-    observation.headless ||
-    environment.remote === true ||
-    (selection.route === "ssh" &&
-      (selection.kind !== "posix-tty" ||
-        selection.profile.kind !== "terminfo" ||
-        selection.profile.name.toLowerCase() !== "xterm-kitty" ||
-        !observation.inputIsTerminal ||
-        !observation.outputIsTerminal ||
-        !nativeSshColorProofMatches(observation, witness)))
-  ) {
-    return false;
-  }
-  const expectedRoute = environment.platform === "win32" ? "windows" : "posix";
-  return (
-    (environment.platform === undefined || observation.route === expectedRoute) &&
-    configuredViewportMatchesTerminal(environment.dimensions, observation)
-  );
-}
-
-function nativeSshColorProofMatches(
-  observation: NativeTerminalObservation,
-  witness: NativeSshColorWitness | undefined,
-): boolean {
-  if (
-    witness === undefined ||
-    !isLoadedNativeSession(witness.session) ||
-    observation.colorDepth !== "truecolor" ||
-    observation.hostRoute !== witness.route ||
-    observation.hostRouteGeneration !== witness.routeGeneration ||
-    observation.hostRouteEpoch !== witness.epoch
-  )
-    return false;
-  try {
-    const current = witness.session.terminalObservation?.call(witness.session);
-    const graphics = witness.session.nativeVectorGraphicsEvidence?.call(witness.session);
-    const after = witness.session.terminalObservation?.call(witness.session);
-    if (
-      current === null ||
-      current === undefined ||
-      after === null ||
-      after === undefined ||
-      graphics === null ||
-      graphics === undefined
-    )
-      return false;
-    const fields = [
-      "route",
-      "columns",
-      "rows",
-      "colorDepth",
-      "inputIsTerminal",
-      "outputIsTerminal",
-      "headless",
-      "hostRoute",
-      "hostRouteGeneration",
-      "hostRouteEpoch",
-      "nativeSessionGeneration",
-      "nativeRouteGeneration",
-      "resizeGeneration",
-    ] as const;
-    return (
-      fields.every(
-        (field) => current[field] === observation[field] && after[field] === observation[field],
-      ) &&
-      graphics.route === witness.route &&
-      graphics.routeGeneration === witness.routeGeneration &&
-      graphics.epoch === witness.epoch &&
-      graphics.nativeSessionGeneration === observation.nativeSessionGeneration &&
-      graphics.nativeRouteGeneration === observation.nativeRouteGeneration &&
-      graphics.resizeGeneration === observation.resizeGeneration
-    );
-  } catch {
-    return false;
-  }
-}
-
-function termColorDepth(
-  colorTerm: string | undefined,
-  term: string | undefined,
-): "monochrome" | "ansi16" | "ansi256" | "truecolor" {
-  const normalizedTerm = term?.trim().toLowerCase() ?? "";
-  if (
-    normalizedTerm.length === 0 ||
-    normalizedTerm === "dumb" ||
-    normalizedTerm === "truecolor" ||
-    normalizedTerm === "24bit" ||
-    normalizedTerm === "unknown"
-  ) {
-    return "monochrome";
-  }
-  const normalizedColorTerm = colorTerm?.trim().toLowerCase() ?? "";
-  if (normalizedColorTerm === "truecolor" || normalizedColorTerm === "24bit") {
-    return "truecolor";
-  }
-  if (normalizedTerm.includes("256color")) return "ansi256";
-  return "ansi16";
-}
-
-function minColorDepth(
-  requested: NonNullable<StyleEnvironment["colorDepth"]>,
-  physical: NonNullable<StyleEnvironment["colorDepth"]>,
-): NonNullable<StyleEnvironment["colorDepth"]> {
-  return colorDepthRank(requested) <= colorDepthRank(physical) ? requested : physical;
-}
-
-function colorDepthRank(depth: NonNullable<StyleEnvironment["colorDepth"]>): number {
-  switch (depth) {
-    case "monochrome":
-      return 0;
-    case "ansi16":
-      return 1;
-    case "ansi256":
-      return 2;
-    case "truecolor":
-      return 3;
-    default:
-      return unreachable(depth);
-  }
-}
-
-function colorDepthValue(value: unknown): StyleEnvironment["colorDepth"] {
-  return value === "monochrome" ||
-    value === "ansi16" ||
-    value === "ansi256" ||
-    value === "truecolor"
-    ? value
-    : undefined;
-}
-
-function validateStyleOverride(
-  override: StyleEnvironment,
-  defaults: StyleEnvironment,
-  mouseCapability: boolean,
-  hasNativeObservation: boolean,
-  noColorAbsolute: boolean,
-): void {
-  if (
-    override.noColor === false &&
-    defaults.noColor === true &&
-    (!hasNativeObservation || noColorAbsolute)
-  ) {
-    throw incoherentStyleOverride("noColor=false cannot override a no-color terminal");
-  }
-  if (
-    override.colorDepth !== undefined &&
-    defaults.noColor === true &&
-    (!hasNativeObservation || noColorAbsolute)
-  ) {
-    if (override.colorDepth !== "monochrome") {
-      throw incoherentStyleOverride("a color depth cannot override a no-color terminal");
-    }
-  }
-  if (
-    override.noColor === true &&
-    override.colorDepth !== undefined &&
-    override.colorDepth !== "monochrome"
-  ) {
-    throw incoherentStyleOverride("noColor=true requires a monochrome color depth");
-  }
-  if (override.noColor === false && override.colorDepth === "monochrome") {
-    throw incoherentStyleOverride("noColor=false cannot use a monochrome color depth");
-  }
-  if (override.mouse !== undefined && override.mouse !== mouseCapability) {
-    throw incoherentStyleOverride(
-      mouseCapability
-        ? "mouse=false cannot override negotiated terminal mouse capture"
-        : "mouse=true requires negotiated terminal mouse capture",
-    );
-  }
-  if (override.ascii === false && defaults.ascii === true) {
-    throw incoherentStyleOverride("ascii=false cannot override a conservative ASCII terminal");
-  }
-}
-
-function incoherentStyleOverride(received: string): TerminalAppError {
-  return new TerminalAppError(
-    "SYTUI_APP_INVALID_STATE",
-    "style overrides coherent with the owning terminal environment",
-    received,
-    "remove the conflicting style override or provide matching terminal evidence",
-  );
 }
 
 function sourceCleanupFailure(failures: readonly unknown[]): CleanupOutcome {
